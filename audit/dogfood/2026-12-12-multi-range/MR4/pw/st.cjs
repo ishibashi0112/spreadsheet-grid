@@ -1,0 +1,11 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await L.open('?tab=client', { viewport: { width: 1900, height: 900 } })
+  await page.waitForTimeout(600)
+  await L.drag(page, 1, 'name', 2, 'name')
+  await L.click(page, 5, 'name', 'Control')
+  console.log('getState keys', JSON.stringify(Object.keys(await page.evaluate(() => window.__mr4.grid.current.getState()))))
+  console.log('aria-multiselectable', await page.evaluate(() => document.querySelector('[role="grid"]').getAttribute('aria-multiselectable')))
+  console.log('rowheader aria-selected', await page.evaluate(() => [...document.querySelectorAll('[role="rowheader"][aria-selected="true"]')].length))
+  await browser.close()
+})()

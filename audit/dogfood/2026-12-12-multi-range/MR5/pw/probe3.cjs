@@ -1,0 +1,13 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.openApp('http://localhost:5795/?mode=signal')
+  console.log(await page.evaluate(() => document.querySelector('[role="row"][aria-rowindex="3"]')?.outerHTML.slice(0, 300)))
+  await L.click(page, await L.cell(page, 'S00002', 'store'))
+  await L.drag(page, await L.cell(page, 'S00002', 'store'), await L.cell(page, 'S00004', 'staff'))
+  await L.click(page, await L.cell(page, 'S00007', 'hours'), 'Control')
+  const s = await L.snap(page)
+  console.log(JSON.stringify(s, null, 1))
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR5/shots/probe3.png' })
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

@@ -38,6 +38,8 @@ export const useGridClipboardController = <T extends object>(
     handleCut: controller.handleCut,
     handlePaste,
     pasteText: controller.pasteText,
+    // 追加(1.19.0 / 実アプリの点検 MR1-04): 範囲をコピーできるか(右クリックの「コピー」を押せない形にする)。
+    canCopyScope: controller.canCopyScope,
   };
 };
 

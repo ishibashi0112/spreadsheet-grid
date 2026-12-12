@@ -1,0 +1,17 @@
+const { open, cellBox, ctrlClick, ctrlDrag, drag, visibleRowKeys } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open('n=20000', { dsf: 2 })
+  const vis = await visibleRowKeys(page)
+  const k = (i) => vis[i].key
+  await drag(page, await cellBox(page, k(0), 'date'), await cellBox(page, k(2), 'dept'))
+  await ctrlDrag(page, await cellBox(page, k(1), 'dept'), await cellBox(page, k(4), 'memo'))
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(7), 'amount')))
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.waitForTimeout(300)
+  const st = await page.evaluate(() => [...document.querySelectorAll('[class*=ssg-selection-overlay]')].map((e) => { const s = getComputedStyle(e); return `${e.className}: border ${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor} outline ${s.outlineWidth} ${s.outlineStyle} ${s.outlineColor} bg ${s.backgroundColor} fca ${s.forcedColorAdjust}` }).concat([(() => { const c = document.querySelector('.ssg-body-cell'); const s = getComputedStyle(c); return `cell: border-right ${s.borderRightWidth} ${s.borderRightColor} bottom ${s.borderBottomWidth} ${s.borderBottomColor}` })(), (() => { const c = document.querySelector('.ssg-active-cell-overlay'); if (!c) return 'no active'; const s = getComputedStyle(c); return `active: border ${s.borderTopWidth} ${s.borderTopColor} outline ${s.outlineWidth} ${s.outlineColor}` })()]))
+  console.log(st.join('\n'))
+  await page.screenshot({ path: '../shots/t13-forced-2x.png', clip: { x: 170, y: 200, width: 600, height: 170 } })
+  await page.emulateMedia({ forcedColors: 'none' })
+  await page.screenshot({ path: '../shots/t13-normal-2x.png', clip: { x: 170, y: 200, width: 600, height: 170 } })
+  await browser.close()
+})()

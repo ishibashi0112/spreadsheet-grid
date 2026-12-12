@@ -107,13 +107,22 @@ export const confineSelectionToDataRows = (input: GridUiState, entry: number): G
   if (selection === null) {
     return state;
   }
-  const collapse = (cell: CellCoord): GridUiState =>
-    sameCell(activeCell, cell) &&
-    selection.type === 'cell' &&
-    sameCell(selection.range.start, cell) &&
-    sameCell(selection.range.end, cell)
+  // 変更(1.19.0 / 実アプリの点検 MR3-02・MR3-03): 入力行から始めた範囲(Ctrl + クリックで入力行を足したときを含む)は、足した範囲も
+  //   外します(入力行は下書きなので、ほかの範囲と一緒には書かない。足したままだと 1 つのセルの貼り付けがほかの範囲にだけ入り、
+  //   入力行は行にならなかった・下部バーが入力行を数えていた)。
+  const collapse = (cell: CellCoord): GridUiState => {
+    if (state.extraSelections !== undefined) {
+      const next: GridUiState = { ...state, selection: { type: 'cell', range: { start: cell, end: cell } }, activeCell: cell };
+      delete next.extraSelections;
+      return next;
+    }
+    return sameCell(activeCell, cell) &&
+      selection.type === 'cell' &&
+      sameCell(selection.range.start, cell) &&
+      sameCell(selection.range.end, cell)
       ? state
       : { ...state, selection: { type: 'cell', range: { start: cell, end: cell } }, activeCell: cell };
+  };
   let next = selection;
   if (selection.type === 'cell') {
     const { start, end } = selection.range;

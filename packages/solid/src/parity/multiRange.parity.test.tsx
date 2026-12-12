@@ -193,4 +193,47 @@ describe('React 版と同じ複数の範囲', () => {
       },
     });
   });
+  // 1.19.0 の実アプリの点検 MR1-02 / MR3-02 / MR3-03: チェックボックスの Ctrl + クリック・入力行を足したとき・下部バーの数。
+  it('チェックボックスの Ctrl + クリックは値を変えずに足す・入力行を足すと前の範囲を外す・バーは入力行を数えない', async () => {
+    type CRow = Row & { e: boolean };
+    let nextId = 100;
+    await expectParity({
+      features: ['multiRangeSelection', 'newRow'],
+      controlledRows: true,
+      watch: ['onRowsChange'],
+      callOrder: 'byName',
+      props: () => {
+        nextId = 100;
+        return {
+          rows: makeRows().map((row) => ({ ...row, e: false })),
+          columns: [...columns, { key: 'e', title: 'E', width: 60, editor: { type: 'checkbox' } }],
+          rowKeyGetter: (row: CRow) => row.id,
+          createRow: () => ({ id: (nextId += 1), a: 0, b: 0, c: 0, d: '', e: false }),
+          newRow: true,
+          rowHeight: 30,
+          height: 360,
+          multiRangeSelection: true,
+        };
+      },
+      steps: async (ctx) => {
+        await click(ctx, cellOf(ctx, 0, 'a'));
+        const checkboxCell = cellOf(ctx, 2, 'e');
+        await click(ctx, checkboxCell, { ctrlKey: true });
+        await ctx.act(() => {
+          fireEvent.click(checkboxCell.querySelector('[role="checkbox"]')!, { ctrlKey: true });
+        });
+        logRanges(ctx, 'チェックボックスを Ctrl で足す');
+        ctx.snapshot('チェックボックスを足した');
+        // 列を 2 つ足す(バーの行の数は入力行を数えない)
+        await click(ctx, ctx.header('b'), { ctrlKey: true });
+        await click(ctx, ctx.header('c'), { ctrlKey: true });
+        logRanges(ctx, '列を 2 つ足す');
+        ctx.snapshot('列を 2 つ足した');
+        // 入力行のセルを Ctrl で足すと、前に足した範囲は外れる
+        await click(ctx, cellOf(ctx, 8, 'a'), { ctrlKey: true });
+        logRanges(ctx, '入力行を足す');
+        ctx.snapshot('入力行を足した');
+      },
+    });
+  });
 });

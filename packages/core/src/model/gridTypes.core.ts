@@ -3463,7 +3463,7 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
    * すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection`
    * で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。
    */
-  selectionRanges?: NonNullable<GridSelection>[] | undefined;
+  selectionRanges?: readonly NonNullable<GridSelection>[] | undefined;
   /** 現在のアクティブセル。 */
   activeCell: CellCoord | null;
   /**
@@ -4208,14 +4208,16 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * すべての範囲(`NonNullable<GridSelection>[]`。1.19.0 から)。足した順で、最後が
    * `getSelection()`(アクティブセルのある範囲)。選択が無ければ `[]`。行の番号は `getSelection()`
-   * と同じ(ページ送りがあっても通し番号)。
+   * と同じ(ページ送りがあっても通し番号)。表の状態の写しを返す(書き換えても選択は変わらない)。
    */
   getSelectionRanges: () => NonNullable<GridSelection>[];
   /**
-   * 範囲をまとめて選ぶ(1.19.0 から。`getSelectionRanges()` の戻りをそのまま渡せる)。
-   * 最後の範囲の始まりにアクティブセルを置く(ラベル行なら `selectRange` と同じく寄せる)。
-   * はみ出しは詰め、重なりはそのまま持つ。`[]` は選択を外す(アクティブセルは残す)。
-   * `multiRangeSelection` が効いていない表では最後の範囲だけを選ぶ(開発時に 1 回警告)。
+   * 範囲をまとめて選ぶ(1.19.0 から。`getSelectionRanges()` の戻りをそのまま渡せる。範囲は
+   * `GridSelection` の形 = `{ type: 'cell', range }` で、`selectRange` の `CellRange` とは違う)。
+   * 最後の範囲の始まりにアクティブセルを置く(ラベル行なら `selectRange` と同じく寄せる。
+   * 行の範囲は今のアクティブセルの列、列の範囲は今のアクティブセルの行)。はみ出しは詰め、
+   * 重なりはそのまま持つ。`[]` は選択を外す(アクティブセルは残す)。`multiRangeSelection`
+   * が効いていない表では最後の範囲だけを選ぶ(開発時に 1 回警告)。
    * ページ送りの表は最後の範囲のページへ替え、そのページに入らない範囲は外す(開発時に警告)。範囲は
    * 100 まで(古い方から外す)。
    */

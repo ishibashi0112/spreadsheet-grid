@@ -87,6 +87,8 @@ export type StandardContextMenuArgs<T> = {
   // コピー / 切り取り / 貼り付け(clipboardController。範囲を渡す)。
   copy: (scope: ClipboardScope) => void;
   cut?: ((scope: ClipboardScope) => void) | undefined;
+  // 追加(1.19.0 / 実アプリの点検 MR1-04・MR2-06): 範囲をコピーできるか(足した範囲がつなげない形なら false = コピーを押せない形)。
+  canCopy?: ((scope: ClipboardScope) => boolean) | undefined;
   pasteText?: ((text: string, scope: ClipboardScope) => boolean) | undefined;
   // クリップボードを読む(navigator.clipboard.readText。無い環境では undefined = 押すと読めなかったときと同じ案内)。
   readClipboardText?: (() => Promise<string>) | undefined;
@@ -362,7 +364,12 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
     direction: 'above' | 'below',
   ): GridContextMenuItem[] => {
     const { texts, rowModel } = current;
-    const count = countDataRowsInRange(rowModel, target.rows[0], target.rows[1]);
+    // 変更(1.19.0 / 実アプリの点検 MR1-05・MR3-07・MR5-02): 足した範囲の中で開いたら、行を削除と同じく範囲の行の和で数えます
+    //   (押せない形のときに「上に 7 行」と「4 行を削除」が並んでいた)。
+    let count = 0;
+    for (const [start, end] of target.rowRuns ?? [target.rows]) {
+      count += countDataRowsInRange(rowModel, start, end);
+    }
     const label =
       count <= 1
         ? direction === 'above'
@@ -565,6 +572,9 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
             id: 'ssg-copy',
             label: texts.contextMenuCopy,
             shortcut: formatContextMenuShortcut('copy', isMac),
+            // 追加(1.19.0 / 実アプリの点検 MR1-04・MR2-06): 足した範囲がつなげない形(行も列もそろわない・重なる)なら押せない形
+            //   (押せるときは今までどおり disabled を持たない)。
+            ...(target.scope.extraSelections !== undefined && current.canCopy?.(target.scope) === false ? { disabled: true } : {}),
             onSelect: () => {
               args?.copy(target.scope);
             },
@@ -579,7 +589,12 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
             id: 'ssg-cut',
             label: texts.contextMenuCut,
             shortcut: formatContextMenuShortcut('cut', isMac),
-            disabled: current.busy || !current.cut || !hasWritableCell(current, target.scope),
+            // 変更(1.19.0 / 実アプリの点検 MR1-04・MR2-06): 足した範囲があると切り取れないので押せない形。
+            disabled:
+              current.busy ||
+              !current.cut ||
+              (target.scope.extraSelections?.length ?? 0) > 0 ||
+              !hasWritableCell(current, target.scope),
             onSelect: () => {
               if (args !== null && !args.busy) {
                 args.cut?.(target.scope);

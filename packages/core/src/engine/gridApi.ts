@@ -918,6 +918,10 @@ export const createGridApi = <T,>(
     }
     return selection;
   };
+  const copySelection = (selection: NonNullable<GridSelection>): NonNullable<GridSelection> =>
+    selection.type === 'cell'
+      ? { type: 'cell', range: { start: { ...selection.range.start }, end: { ...selection.range.end } } }
+      : { ...selection };
   const warnedSelectRanges = new Set<string>();
 
   const handle: SpreadsheetGridHandle<T> = {
@@ -1058,7 +1062,8 @@ export const createGridApi = <T,>(
       if (ui.selection === null) {
         return [];
       }
-      return [...(ui.extraSelections ?? []), ui.selection].map((range) => toAbsoluteSelection(s, range));
+      // 写しを返します(実アプリの点検 MR3-08。状態のオブジェクトそのものを返すと、書き換えたときに表の選択まで変わっていた)。
+      return [...(ui.extraSelections ?? []), ui.selection].map((range) => copySelection(toAbsoluteSelection(s, range)));
     },
 
     // ── フォーカス / 編集の開始(dogfood DU-02)──

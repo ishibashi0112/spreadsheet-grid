@@ -187,6 +187,9 @@ export type ClipboardController<T extends object> = {
   // 追加(1.18.0 / 右クリックの標準の項目): メニューから読んだ文字を Ctrl+V と同じ規則で貼ります(イベントの発火元は見ない)。
   //   貼ったら true(読み取り専用・書き込み口が無い・編集中・空の文字は false)。
   pasteText: (text: string, scope?: ClipboardScope) => boolean;
+  // 追加(1.19.0 / 実アプリの点検 MR1-04・MR2-06): 範囲(scope)をコピーできるか(足した範囲があってつなげないときだけ false)。
+  //   右クリックの標準の項目の「コピー」を押せない形にするのに使います。
+  canCopyScope: (scope: ClipboardScope) => boolean;
 };
 
 // 追加(1.10.0 / 切り取り): クリップボードの文字を比べるための形(Windows の CRLF と末尾の改行の違いを無視)。
@@ -1370,5 +1373,20 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     return true;
   };
 
-  return { update, handleCopy, handleCut, handlePaste, pasteText };
+  const canCopyScope = (scope: ClipboardScope): boolean => {
+    const current = args;
+    if (current === null || current.multiRange === undefined || scope.extraSelections === undefined || scope.extraSelections.length === 0) {
+      return true;
+    }
+    const uiState = withClipboardScope(readLiveUiState(current), scope);
+    return (
+      current.multiRange.planRangeJoin(
+        getSelectionRanges(uiState),
+        getSelectableRowCount(current.rowModel),
+        current.visibleColumns.length,
+      ) !== null
+    );
+  };
+
+  return { update, handleCopy, handleCut, handlePaste, pasteText, canCopyScope };
 };

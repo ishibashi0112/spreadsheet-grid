@@ -287,6 +287,22 @@ const clampExtraSelections = (state: GridUiState, rowCount: number, colCount: nu
   return kept.length > 0 ? { ...state, extraSelections: kept } : withoutExtraSelections(state);
 };
 
+// 2 つの範囲が同じか(種類と端)。
+const isSameRange = (a: NonNullable<GridSelection>, b: NonNullable<GridSelection>): boolean => {
+  if (a.type === 'cell' && b.type === 'cell') {
+    const { start: as, end: ae } = a.range;
+    const { start: bs, end: be } = b.range;
+    return as.row === bs.row && as.col === bs.col && ae.row === be.row && ae.col === be.col;
+  }
+  if (a.type === 'row' && b.type === 'row') {
+    return a.startRow === b.startRow && a.endRow === b.endRow;
+  }
+  if (a.type === 'col' && b.type === 'col') {
+    return a.startCol === b.startCol && a.endCol === b.endCol;
+  }
+  return false;
+};
+
 // 範囲を始める action の足した範囲の扱い('add' は今の範囲を足した範囲へ移す。選択が無ければ普通のクリックと同じ)。
 const startWithExtras = (
   state: GridUiState,
@@ -537,7 +553,7 @@ const reduceGridUiState = (
         },
       };
 
-    case 'selection/end':
+    case 'selection/end': {
       // 変更(11-A2): selection ドラッグ中でなければ state をそのまま返します。
       // 変更理由: window の pointerup は画面上のあらゆるクリックで発火し、
       //           endSelection / endColumnResize が毎回 dispatch されます。
@@ -546,10 +562,26 @@ const reduceGridUiState = (
       if (state.dragState?.type !== 'selection') {
         return state;
       }
+      // 追加(1.19.0 / 実アプリの点検 MR1-08・MR6-07): 足し終えた範囲が直前の範囲と同じなら、足した側を外します(同じ所の
+      //   Ctrl + クリックの繰り返し・Ctrl + ダブルクリックで同じ範囲が 2 つになり、重なる範囲としてコピーできなくなっていた)。
+      //   引いている間は足したまま(Esc で足していた範囲だけ外す決まりのため)、離した時点で決めます。
+      const extras = state.extraSelections;
+      const previous = extras?.[extras.length - 1];
+      if (
+        state.dragState.adding === true &&
+        extras !== undefined &&
+        previous !== undefined &&
+        state.selection !== null &&
+        isSameRange(previous, state.selection)
+      ) {
+        const deduped: GridUiState = { ...state, dragState: null, extraSelections: extras.slice(0, -1) };
+        return extras.length > 1 ? deduped : withoutExtraSelections(deduped);
+      }
       return {
         ...state,
         dragState: null,
       };
+    }
 
     case 'selection/clear': {
       // 追加(1.19.0 / 複数の範囲): 範囲を足しているドラッグの間は、足していた範囲だけを外します(ほかの範囲は残す)。

@@ -278,7 +278,7 @@ import type {
 } from './model/gridTypes';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
-import { peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import { getSelectableRowCount, peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { CheckboxCell } from './editors/CheckboxCell';
@@ -3855,7 +3855,7 @@ export function useGridShell<T extends object>({
   const excelShortcutCommandsEnabled =
     features.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts);
   const fillSelectionEnabled = features.excelShortcuts !== undefined && resolvedExcelShortcuts.fillSelection;
-  const { isWholeGridSelected, handleCopy, handleCut, handlePaste, pasteText: pasteClipboardText } =
+  const { isWholeGridSelected, handleCopy, handleCut, handlePaste, pasteText: pasteClipboardText, canCopyScope } =
     useGridClipboardController({
       rows,
       // 変更(DS-3-3): filteredRows / filteredRowSourceIndexes 配列 → rowModel シームを渡します
@@ -5015,6 +5015,7 @@ export function useGridShell<T extends object>({
     getSpan: getCellSpanAt,
     copy: handleCopy,
     cut: handleCut,
+    canCopy: canCopyScope,
     pasteText: pasteClipboardText,
     readClipboardText:
       typeof navigator !== 'undefined' && navigator.clipboard?.readText !== undefined
@@ -5396,6 +5397,17 @@ export function useGridShell<T extends object>({
   //   旧版(deps=[order])と等価です(no-op dispatch では order 不変 → 参照安定=11-A 維持)。
   // 変更(1.9.0 / ツリーデータ): 木の行の情報(treeRow)を受けます(子を持つ行の集計のある列は集計を出す・renderCell の ctx.tree)。
   //   木の列の字下げと開閉の印は下の renderCellContent が前に置きます。
+  // 追加(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の Ctrl + クリックで
+  //   checkbox 列のセルの値を変えません(範囲を足すたびに承認などの値が切り替わっていた)。足せない表は今までどおり。
+  const toggleCheckboxCellOnClick = useCallback(
+    (cell: CellCoord, event: { ctrlKey: boolean; metaKey: boolean }) => {
+      if (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined) {
+        return;
+      }
+      toggleCheckboxCell(cell);
+    },
+    [multiRangeActive, multiRangeParts, toggleCheckboxCell],
+  );
   const renderBaseCellContent = useCallback(
     (
       row: T,
@@ -5502,8 +5514,8 @@ export function useGridShell<T extends object>({
             label={column.title || column.key}
             checked={isCheckboxChecked(value, cellEditor)}
             readOnly={cellState.readOnly}
-            onToggle={() =>
-              toggleCheckboxCell({ row: rowIndex, col: colIndex })
+            onToggle={(event) =>
+              toggleCheckboxCellOnClick({ row: rowIndex, col: colIndex }, event)
             }
           />
         );
@@ -5595,7 +5607,7 @@ export function useGridShell<T extends object>({
       findCurrentIndex,
       splitTextByFindRanges,
       conditionalFormatFeature,
-      toggleCheckboxCell,
+      toggleCheckboxCellOnClick,
       slots.checkbox,
       applyServerSideCellEdits,
       detailRowEnabled,
@@ -5758,7 +5770,8 @@ export function useGridShell<T extends object>({
     extraSelections: barExtraSelections,
     summarizeRanges: multiRangeActive ? multiRangeParts?.summarizeSelectionRangesForBar : undefined,
     // 範囲は通し番号なので、端はページの先頭 + ページの中の表示行の数で詰めます(件数の leafRowCount はグループ行を数えない)。
-    rangeRowCount: pageStart + viewRowCount,
+    //   入力行は数えません(実アプリの点検 MR3-03。列の範囲の数に入っていた)。
+    rangeRowCount: pageStart + getSelectableRowCount(rowModel),
     rangeRowStart: pageStart,
   });
   // 追加(作り直しの確認 lite-1): 同じく、見出しの「フィルター適用中」の印(漏斗とアクセント色)も出しません

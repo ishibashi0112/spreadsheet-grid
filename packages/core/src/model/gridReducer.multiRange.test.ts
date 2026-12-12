@@ -91,6 +91,31 @@ describe('複数の範囲の reducer', () => {
     expect(cancelled.activeCell).toEqual({ row: 4, col: 4 });
   });
 
+  it('同じセルを続けて Ctrl で押しても(Ctrl + ダブルクリックも)同じ範囲を 2 つ持たない(実アプリの点検 MR1-08・MR6-07)', () => {
+    const once = run(twoRanges(), gridActions.startSelection({ row: 7, col: 7 }, 'add'), gridActions.endSelection());
+    const twice = run(once, gridActions.startSelection({ row: 7, col: 7 }, 'add'), gridActions.endSelection());
+    expect(getSelectionRanges(twice)).toEqual([cellRange(1, 1, 2, 2), cellRange(4, 4, 5, 5), cellRange(7, 7, 7, 7)]);
+    expect(twice.dragState).toBeNull();
+    // 範囲が 1 つだけのときに同じセルを Ctrl で押すと、足した範囲は無くなる(1 つの範囲のまま)。
+    const single = run(
+      createInitialGridUiState(),
+      gridActions.startSelection({ row: 2, col: 2 }),
+      gridActions.endSelection(),
+      gridActions.startSelection({ row: 2, col: 2 }, 'add'),
+      gridActions.endSelection(),
+    );
+    expect(single).not.toHaveProperty('extraSelections');
+    expect(single.selection).toEqual(cellRange(2, 2, 2, 2));
+    // 違うセルへ引いた範囲はそのまま足す。
+    const dragged = run(
+      once,
+      gridActions.startSelection({ row: 7, col: 7 }, 'add'),
+      gridActions.updateSelection({ row: 8, col: 7 }),
+      gridActions.endSelection(),
+    );
+    expect(getSelectionRanges(dragged)).toHaveLength(4);
+  });
+
   it('selection/setRanges は最後の範囲を選択に、アクティブセルを最後の範囲の始まりに置く', () => {
     const state = gridUiReducer(
       createInitialGridUiState(),

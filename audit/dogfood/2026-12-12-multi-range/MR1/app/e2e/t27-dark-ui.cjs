@@ -1,0 +1,13 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open({ scheme: 'dark', viewport: { width: 1100, height: 560 } })
+  await L.drag(page, ['EX-00001', 'applicant'], ['EX-00003', 'dept'])
+  await L.click(page, 'EX-00006', 'amount', ['Control'])
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(150)
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR1/shots/27-dark-notice.png' })
+  const r = await L.cellCenter(page, 'EX-00002', 'dept'); await page.mouse.click(r.x, r.y, { button: 'right' }); await page.waitForTimeout(300)
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR1/shots/27-dark-menu.png' })
+  console.log(await page.evaluate(() => { const n = document.querySelector('.ssg-grid-notice'); return n && getComputedStyle(n).backgroundColor + ' / ' + getComputedStyle(n).color }))
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

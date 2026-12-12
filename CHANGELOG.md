@@ -15,15 +15,16 @@
 
 ### 追加
 
-- 複数の範囲。`multiRangeSelection` で、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出し・列のグループの見出しをクリック・ドラッグすると、今の範囲を残したまま範囲を足せます(Excel と同じ。Mac の `Ctrl+クリック` は今までどおり右クリック、タッチでは足せません)。範囲は 100 まで、`enableRangeSelection` の表だけです。
+- 複数の範囲。`multiRangeSelection` で、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出し・列のグループの見出しをクリック・ドラッグすると、今の範囲を残したまま範囲を足せます(Excel の `Ctrl`+クリックと同じ操作。Mac の `Ctrl+クリック` は今までどおり右クリック、タッチでは足せません)。チェックボックスの列のセルを `Ctrl` で押したときは値を切り替えず、範囲を足します。範囲は 100 まで、`enableRangeSelection` の表だけです。
   - 最後に足した範囲は今までどおりの枠、前に足した範囲は 1px の枠(`.ssg-selection-overlay--extra`)で、塗りは重なった所が濃くなります。アクティブセルとフィルハンドルは最後の範囲にあり、`Shift`+クリック・`Shift`+矢印・`Shift+Space` / `Ctrl+Space` は最後の範囲だけを広げます。足した範囲は普通のクリック・矢印キー・`Tab`・`Ctrl+A`・ページ替えで外れ、並べ替え・絞り込み・列の移動や隠し方・`rows` の差し替え(範囲の端の行が変わったとき)では最後の範囲だけが残り、`Esc` ですべての範囲を外します。
   - `Delete`・1 つのセルをコピーした貼り付け・`Ctrl+Enter`(`excelShortcuts`)・右クリックの「内容を消す」はすべての範囲に効き、元に戻す 1 回で値と範囲が戻ります。コピーは範囲の行がそろう(または列がそろう)ときだけ 1 つの表につなぎ(重なる範囲はつながない)、つなげないとき・切り取り・2 つ以上のセルの貼り付けはアクティブセルの下に案内を出して何もしません。`Ctrl+D` とフィルハンドルは最後の範囲です。
-  - 下部バーは「範囲 B3:D5, F2:F8, A10 ほか 2」とすべての範囲の和のセル・行・列の数、選択範囲の集計も和(重なったセルは 1 回)。検索と置換の「選んだ範囲だけ」・右クリックの標準の項目(範囲の中で開いたとき)・変更の取り消し・AI の道具の `read_selection` / `get_view`(`ranges`)もすべての範囲を読みます。
+  - 下部バーは「範囲 B3:D5, F2:F8, A10 ほか 2」とすべての範囲の和のセル・行・列の数、選択範囲の集計も和(重なったセルは 1 回)。検索と置換の「選んだ範囲だけ」・右クリックの標準の項目(範囲の中で開いたとき。コピーはつなげるときだけ押せ、切り取りと行の挿入は押せない形)・変更の取り消し・AI の道具の `read_selection` / `get_view`(`ranges`)もすべての範囲を読みます。入力行(`newRow`)のある表では、前に足した範囲は入力行の手前で切り、入力行のセルを足すと前に足した範囲は外れます。
   - ハンドルの `getSelectionRanges()`(足した順。最後が `getSelection()`)と `selectRanges(ranges, { scrollIntoView? })`、`getSelectedRows()` はすべての範囲に交差する行、`getExportData({ scope: 'selection', rangeIndex? })`(`rangeIndex` で 1 つの範囲だけ。省くとコピーと同じ規則でつなぐ)、`slotContext.selectionRanges`、右クリックの `params.selectionRanges`(`params.isTargetSelected` はどれかの範囲の中か)。
   - 文言 `selectionMore` ほか 3 キー、`/lite` の `multiRangeSelectionFeature`(`standardFeatures` には入れません。部品が無い構成で `multiRangeSelection` を渡すと、範囲は 1 つのままで開発時に 1 回警告します)。
 
 ### 変更
 
+- セルの近くに出る案内(右クリックの「貼り付け」でクリップボードを読めなかったときの「Ctrl+V で貼り付けてください」など)は、4 秒たつ前でも、次のキー・クリック・ホイール・スクロールで消えるようにしました(前の操作の案内が次の操作の後まで残らないように)。案内の文が長いときは、表の右の端からはみ出さないように左へ寄せます。
 - ドキュメントサイトの URL を、ライブラリの名前に揃えて https://spreadsheet-grid.vercel.app へ移しました。README・npm のページ・同梱の API リファレンスと Skill のリンクも新しい URL です。前の URL(datasheet-grid.vercel.app)は、同じページの新しい URL へ自動で転送します。
 - GitHub のリポジトリの名前も、同じく https://github.com/ishibashi0112/spreadsheet-grid へ変えました。前の URL(ishibashi0112/datasheet-grid)は、Web も git の clone / pull も GitHub が新しい URL へ転送します。
 

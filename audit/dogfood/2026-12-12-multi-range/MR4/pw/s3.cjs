@@ -1,0 +1,67 @@
+// serverSide: 保存の失敗の戻り・未ロードの行を含む範囲・行と列の範囲の Delete
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('?fail=0&delay=50-80')
+  await page.waitForSelector('[role="row"][data-row-index="16"] [data-ssg-col-key="name"]')
+  await page.waitForTimeout(800)
+  // A) 失敗の戻り
+  await L.click(page, 0, 'contact')
+  await page.keyboard.press('Control+c')
+  await L.drag(page, 3, 'contact', 4, 'contact')
+  await L.click(page, 7, 'contact', 'Control')
+  const before = await Promise.all([3, 4, 7].map((r) => L.cellText(page, r, 'contact')))
+  await page.evaluate(() => window.__mr4.server.failNextSaves(1))
+  await L.clearLog(page)
+  await page.keyboard.press('Control+v')
+  await page.waitForTimeout(30)
+  const mid = await Promise.all([3, 4, 7].map((r) => L.cellText(page, r, 'contact')))
+  await page.waitForTimeout(900)
+  const after = await Promise.all([3, 4, 7].map((r) => L.cellText(page, r, 'contact')))
+  console.log('A before', before, '\n  mid', mid, '\n  after', after)
+  console.log('A log', JSON.stringify(await L.log(page)))
+  console.log('A ranges', JSON.stringify(await L.ranges(page)))
+  console.log('A bar', await L.bottomBar(page))
+  await page.screenshot({ path: '../shots/s3-fail.png' })
+
+  // B) 未ロードの行を含む範囲(selectRanges で)→ Delete
+  const loaded = await page.evaluate(() => window.__mr4.serverLog.reads.map((r) => `${r.start}-${r.end}`))
+  console.log('B loaded blocks', loaded.join(','))
+  await page.evaluate(() => {
+    window.__mr4.grid.current.selectRanges([
+      { type: 'cell', range: { start: { row: 1, col: 8 }, end: { row: 2, col: 8 } } },
+      { type: 'cell', range: { start: { row: 50000, col: 8 }, end: { row: 50002, col: 8 } } },
+      { type: 'cell', range: { start: { row: 5, col: 8 }, end: { row: 5, col: 8 } } },
+    ])
+    window.__mr4.grid.current.focus()
+  })
+  await page.waitForTimeout(100)
+  console.log('B ranges', JSON.stringify(await L.ranges(page)))
+  console.log('B bar', await L.bottomBar(page))
+  const rs = await page.evaluate(() => window.__mr4.grid.current.getSelectedRows().map((r) => r.id))
+  console.log('B selectedRows', JSON.stringify(rs))
+  await L.clearLog(page)
+  await page.keyboard.press('Delete')
+  await page.waitForTimeout(500)
+  console.log('B log', JSON.stringify(await L.log(page)))
+  // ノートの上の read_selection
+  const sel = await page.evaluate(() => window.__mr4.agent.execute('customers_read_selection', {}))
+  console.log('B read_selection', JSON.stringify(sel))
+  const ex = await page.evaluate(() => [0, 1, 2, undefined].map((i) => window.__mr4.grid.current.getExportData({ scope: 'selection', rangeIndex: i })))
+  console.log('B export', JSON.stringify(ex))
+
+  // C) 列見出しの Ctrl+クリックで 2 列 → Delete(読み込んだ行だけに書くはず)
+  await L.headerClick(page, 'memo')
+  await L.headerClick(page, 'contact', 'Control')
+  console.log('C ranges', JSON.stringify(await L.ranges(page)))
+  console.log('C bar', await L.bottomBar(page))
+  await L.clearLog(page)
+  await page.keyboard.press('Delete')
+  await page.waitForTimeout(700)
+  const lg = await L.log(page)
+  const ups = lg.filter((e) => e.kind === 'updateRows').flatMap((e) => e.data)
+  const keys = new Set(ups.flatMap((u) => u.changes.map((c) => c.columnKey)))
+  console.log('C updateRows calls', lg.filter((e) => e.kind === 'updateRows').length, 'rows', ups.length, 'min', Math.min(...ups.map((u) => u.rowIndex)), 'max', Math.max(...ups.map((u) => u.rowIndex)), 'cols', [...keys])
+  await page.screenshot({ path: '../shots/s3-cols.png' })
+  console.log(L.noise(logs).join('\n'))
+  await browser.close()
+})()

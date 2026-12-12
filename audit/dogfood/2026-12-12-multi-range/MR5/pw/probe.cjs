@@ -1,0 +1,26 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  const logs = []
+  page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`))
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`))
+  await page.goto('http://localhost:5795/?mode=signal')
+  await page.waitForFunction(() => document.querySelectorAll('[role="gridcell"]').length > 20, null, { timeout: 15000 })
+  await page.waitForTimeout(500)
+  const info = await page.evaluate(() => {
+    const c = document.querySelectorAll('[role="gridcell"]')
+    const out = []
+    for (const el of [...c].slice(0, 4)) out.push(el.outerHTML.slice(0, 400))
+    const hdr = document.querySelectorAll('[role="columnheader"]')
+    out.push([...hdr].slice(0, 3).map((h) => h.outerHTML.slice(0, 300)).join('\n'))
+    const rh = document.querySelectorAll('[role="rowheader"]')
+    out.push([...rh].slice(0, 2).map((h) => h.outerHTML.slice(0, 300)).join('\n'))
+    out.push(document.querySelector('.ssg-bar--bottom')?.outerHTML.slice(0, 1500))
+    return out.join('\n---\n')
+  })
+  console.log(info)
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR5/shots/probe.png' })
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

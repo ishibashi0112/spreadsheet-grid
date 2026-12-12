@@ -1474,6 +1474,13 @@
   .ssg-selection-overlay--extra {
     border-width: 1px;
   }
+  /* ハイコントラスト(forced-colors)では塗りが消え、1px の枠がセルの罫線と見分けられないので、足した範囲は Highlight の
+     2px の点線にします(実アプリの点検 MR3-05)。 */
+  @media (forced-colors: active) {
+    .ssg-selection-overlay--extra {
+      border: 2px dashed Highlight;
+    }
+  }
 
   /* ── 追加(F-2): セル内検索(find)。右上に浮く検索バーと、既定セル内のヒットの <mark>。 ── */
   .ssg-find-bar {

@@ -1,0 +1,83 @@
+## click D2
+ sel={"type":"cell","range":{"start":{"row":1,"col":3},"end":{"row":1,"col":3}}} act={"row":1,"col":3} aria=1 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Cell D2Range D21 cell / 1 row1 column
+ log=active:1,3
+ ov=ov@569,128,110x36
+## Meta+click E5
+ sel={"type":"cell","range":{"start":{"row":4,"col":4},"end":{"row":4,"col":4}}} act={"row":4,"col":4} aria=1 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Cell E5Range E51 cell / 1 row1 column
+ log=active:4,4
+ ov=ov@679,236,110x36
+## Meta+drag B7:C9
+ sel={"type":"cell","range":{"start":{"row":6,"col":1},"end":{"row":8,"col":2}}} act={"row":6,"col":1} aria=6 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Count:6Cell B7Range B7:C96 cells / 3 rows2 columns
+ log=active:6,1
+ ov=ov@189,308,380x108
+## Meta+row header 12
+ sel={"type":"row","startRow":11,"endRow":11} act={"row":11,"col":1} aria=8 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:305.3333Count:8Sum:916Cell B12Range 12:128 cells / 1 row8 columns
+ log=active:11,1
+ ov=ov@65,488,124x36 ov@189,488,980x36
+## Meta+col header G
+ sel={"type":"col","startCol":6,"endCol":6} act={"row":11,"col":6} aria=41 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Count:8,000Cell G12Range G:G8000 cells / 8000 rows1 column
+ log=active:11,6
+ ov=ov@899,92,130x1476
+## Control+click E5
+ sel={"type":"cell","range":{"start":{"row":4,"col":4},"end":{"row":4,"col":4}}} act={"row":4,"col":4} aria=1 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Cell E5Range E51 cell / 1 row1 column
+ log=active:4,4
+ ov=ov@679,236,110x36
+## Escape
+ sel=null act={"row":4,"col":4} aria=0 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Cell E5Range —0 cells / 0 rows0 columns
+ log=
+ ov=
+## drag D2:E4
+ sel={"type":"cell","range":{"start":{"row":1,"col":3},"end":{"row":3,"col":4}}} act={"row":1,"col":3} aria=6 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:94.8333Count:6Sum:569Cell D2Range D2:E46 cells / 3 rows2 columns
+ log=active:1,3
+ ov=ov@569,128,220x108
+## shift click F6
+ sel={"type":"cell","range":{"start":{"row":1,"col":3},"end":{"row":5,"col":5}}} act={"row":1,"col":3} aria=15 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:123.2Count:15Sum:1,848Cell D2Range D2:F615 cells / 5 rows3 columns
+ log=
+ ov=ov@569,128,330x180
+clip="312\t69\t243\n98\t40\t58\n25\t25\t0\n265\t2\t263\n224\t2\t222"
+## Delete
+ sel={"type":"cell","range":{"start":{"row":1,"col":3},"end":{"row":5,"col":5}}} act={"row":1,"col":3} aria=15 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:0Count:5Sum:0Cell D2Range D2:F615 cells / 5 rows3 columns
+ log=rowsChange
+ ov=ov@569,128,330x180
+delete diff: id2.onHand: 312 -> null / id2.reserved: 69 -> null / id3.onHand: 98 -> null / id3.reserved: 40 -> null / id4.onHand: 25 -> null / id4.reserved: 25 -> null / id5.onHand: 265 -> null / id5.reserved: 2 -> null / id6.onHand: 224 -> null / id6.reserved: 2 -> null
+## undo
+ sel={"type":"cell","range":{"start":{"row":1,"col":3},"end":{"row":5,"col":5}}} act={"row":1,"col":3} aria=15 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:123.2Count:15Sum:1,848Cell D2Range D2:F615 cells / 5 rows3 columns
+ log=rowsChange
+ ov=ov@569,128,330x180
+undo diff: 0
+## paste single into D2:E4
+ sel={"type":"cell","range":{"start":{"row":1,"col":3},"end":{"row":3,"col":4}}} act={"row":1,"col":3} aria=6 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:94.8333Count:6Sum:569Cell D2Range D2:E46 cells / 3 rows2 columns
+ log=active:10,3 | active:1,3
+ ov=ov@569,128,220x108
+paste diff: 
+cut clip="Notebook A5 方眼\nBamboo chopsticks 10 pairs"
+## paste cut
+ sel={"type":"cell","range":{"start":{"row":18,"col":1},"end":{"row":18,"col":1}}} act={"row":18,"col":1} aria=1 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Cell B19Range B191 cell / 1 row1 column
+ log=active:1,1 | active:18,1
+ ov=ov@189,725,220x36
+cut-paste diff: 
+menu=["Cut⌘X","Copy⌘C","Paste⌘V","Delete 3 rows","Clear contentsDelete","Filter by \"98\"","Sort ascending","Sort descending"]
+## select all
+ sel={"type":"cell","range":{"start":{"row":0,"col":0},"end":{"row":7999,"col":7}}} act={"row":0,"col":0} aria=328 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Average:168.342Count:64,000Sum:4,040,208Cell A1Range A1:H800064000 cells / 8000 rows8 columns
+ log=active:1,3 | active:0,0
+ ov=ov@65,92,124x1476 ov@189,92,980x1476
+## ArrowDown
+ sel={"type":"cell","range":{"start":{"row":1,"col":0},"end":{"row":1,"col":0}}} act={"row":1,"col":0} aria=1 menus=0 focus=ssg-shell
+ bar=Rows 8000 of 8000Columns 8 of 8Cell A2Range A21 cell / 1 row1 column
+ log=active:1,0
+ ov=ov@65,128,124x36
+logs=

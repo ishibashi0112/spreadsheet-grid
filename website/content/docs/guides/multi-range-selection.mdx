@@ -3,7 +3,7 @@ title: 複数の範囲
 description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(multiRangeSelection)・すべての範囲を読む / まとめて選ぶ
 ---
 
-`multiRangeSelection` を付けると、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押す(引く)たびに、今の範囲を残したまま範囲を足せます(Excel と同じ。1.19.0 から)。離れた列の合計を見る・飛び飛びの行をまとめて消す・2 つの月の列だけをコピーする、といった操作に使います。
+`multiRangeSelection` を付けると、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押す(引く)たびに、今の範囲を残したまま範囲を足せます(Excel の `Ctrl`+クリックと同じ操作。1.19.0 から)。離れた列の合計を見る・飛び飛びの行をまとめて消す・2 つの月の列だけをコピーする、といった操作に使います。
 
 ## デモ(店舗ごとの売上)
 
@@ -32,8 +32,8 @@ description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(m
 | --- | --- |
 | `Ctrl`(`⌘`)を押しながらセルを押す・引く | 今の範囲を残し、押した所から範囲を足す(押して離しただけなら 1 つのセル) |
 | `Ctrl`(`⌘`)を押しながら行番号・列見出し・列のグループの見出しを押す | その行・列の範囲を足す |
-| 選んだ範囲の上で `Ctrl`(`⌘`)を押しながら押す | もう 1 つ範囲を足す(範囲から外すのではない。Excel と同じ) |
-| `Shift`+クリック・`Shift`+矢印 | 最後に足した範囲だけを広げる |
+| 選んだ範囲の上で `Ctrl`(`⌘`)を押しながら押す | もう 1 つ範囲を足す(範囲から外すのではない) |
+| `Shift`+クリック・`Shift`+矢印 | 最後に足した範囲だけを広げる(並べ替えのできる列見出しの `Shift`+クリックは今までどおり並べ替えを足す) |
 | 普通のクリック・矢印キー・`Tab` | 足した範囲を外し、動いた先の 1 セルを選ぶ |
 | `Ctrl/Cmd+A` | 足した範囲を外し、表全体を選ぶ |
 | 並べ替え・絞り込み・列の移動や隠し方 | 最後の範囲だけを残す(番号のずれた範囲を残さない) |
@@ -50,10 +50,10 @@ description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(m
 | 1 つのセルの貼り付け・`Ctrl+Enter`([Excel のキー](/docs/guides/keyboard#excel-のキーexcelshortcuts)) | すべての範囲をその値で埋める |
 | 下部バーの数・[選択範囲の集計](/docs/guides/selection-clipboard#選択範囲の集計) | すべての範囲の和(重なったセルは 1 回) |
 | [検索と置換](/docs/guides/find)の「選んだ範囲だけ」 | すべての範囲 |
-| [右クリックの標準の項目](/docs/guides/context-menu)(範囲の中で開いたとき) | すべての範囲(行の削除は範囲にかかる行。行の挿入は押せない形) |
+| [右クリックの標準の項目](/docs/guides/context-menu)(範囲の中で開いたとき) | すべての範囲(行の削除は範囲にかかる行。コピーはつなげるときだけ押せ、切り取りと行の挿入は押せない形) |
 | [AI エージェントの道具](/docs/guides/ai-agent)の `read_selection` / `get_view` | すべての範囲(`ranges`) |
 | フィルハンドル・`Ctrl+D` / `Ctrl+R` | 最後の範囲 |
-| ハンドルの `getSelection()`・状態の `selection` | 最後の範囲 |
+| ハンドルの `getSelection()` | 最後の範囲 |
 
 ### コピーと貼り付け
 
@@ -66,39 +66,48 @@ description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(m
 ```tsx tab="React"
 const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
-// すべての範囲(足した順。最後が getSelection())
-const ranges = gridRef.current?.getSelectionRanges() ?? [];
+// ボタンなどのイベントで読みます
+const readRanges = () => {
+  // すべての範囲(足した順。最後が getSelection())
+  const ranges = gridRef.current?.getSelectionRanges() ?? [];
+  // 範囲ごとに中身を出す(rangeIndex は getSelectionRanges() の番号)
+  return ranges.map((_, rangeIndex) => gridRef.current?.getExportData({ scope: 'selection', rangeIndex }));
+};
 
 // まとめて選ぶ(2 つ目の列と 4 つ目の列)
-gridRef.current?.selectRanges([
-  { type: 'col', startCol: 1, endCol: 1 },
-  { type: 'col', startCol: 3, endCol: 3 },
-]);
-
-// 範囲ごとに中身を出す(rangeIndex は getSelectionRanges() の番号)
-const first = gridRef.current?.getExportData({ scope: 'selection', rangeIndex: 0 });
+const selectTwoMonths = () => {
+  gridRef.current?.selectRanges([
+    { type: 'col', startCol: 1, endCol: 1 },
+    { type: 'col', startCol: 3, endCol: 3 },
+  ]);
+};
 ```
 ```tsx tab="Solid"
 let grid!: SpreadsheetGridHandle<Row>;
 
-// すべての範囲(足した順。最後が getSelection())
-const ranges = grid.getSelectionRanges();
+// ボタンなどのイベントで読みます(コンポーネントの本体で読むと、描いた時点の範囲しか取れない)
+const readRanges = () => {
+  // すべての範囲(足した順。最後が getSelection())
+  const ranges = grid.getSelectionRanges();
+  // 範囲ごとに中身を出す(rangeIndex は getSelectionRanges() の番号)
+  return ranges.map((_, rangeIndex) => grid.getExportData({ scope: 'selection', rangeIndex }));
+};
 
 // まとめて選ぶ(2 つ目の列と 4 つ目の列)
-grid.selectRanges([
-  { type: 'col', startCol: 1, endCol: 1 },
-  { type: 'col', startCol: 3, endCol: 3 },
-]);
-
-// 範囲ごとに中身を出す(rangeIndex は getSelectionRanges() の番号)
-const first = grid.getExportData({ scope: 'selection', rangeIndex: 0 });
+const selectTwoMonths = () => {
+  grid.selectRanges([
+    { type: 'col', startCol: 1, endCol: 1 },
+    { type: 'col', startCol: 3, endCol: 3 },
+  ]);
+};
 ```
 
-- 範囲の形は `getSelection()` と同じ(`{ type: 'cell', range }` / `{ type: 'row', startRow, endRow }` / `{ type: 'col', startCol, endCol }`)で、位置は並べ替え・絞り込みの後の表示の位置です。`selectRanges` には `getSelectionRanges()` の戻りをそのまま渡せます。
-- `selectRanges` は最後の範囲の始まりにアクティブセルを置き、`{ scrollIntoView: true }` でそこまでスクロールします。フォーカスは移さないので、続けてキー操作を受けたいときは `focus()` も呼びます。`multiRangeSelection` の無い表では最後の範囲だけを選びます(開発時に警告)。
+- 範囲の形は `getSelection()` と同じ(`{ type: 'cell', range }` / `{ type: 'row', startRow, endRow }` / `{ type: 'col', startCol, endCol }`)で、位置は並べ替え・絞り込みの後の表示の位置です。`selectRanges` には `getSelectionRanges()` の戻り(写し)をそのまま渡せます。1 つの範囲を選ぶ `selectRange` は `CellRange`(`{ start, end }`)を受け取るので、形が違います。
+- `selectRanges` は最後の範囲の始まりにアクティブセルを置き(行の範囲は今のアクティブセルの列、列の範囲は今のアクティブセルの行)、`{ scrollIntoView: true }` でそこまでスクロールします。フォーカスは移さないので、続けてキー操作を受けたいときは `focus()` も呼びます。`multiRangeSelection` の無い表では最後の範囲だけを選びます(開発時に警告)。
 - `getSelectedRows()` はすべての範囲にかかる行(重なりは 1 回)、`getExportData({ scope: 'selection' })` は `rangeIndex` を省くとコピーと同じ規則でつなぎます(つなげなければ最後の範囲)。
 - 自前のバー(`renderTopBar` / `renderBottomBar`)の `ctx.selectionRanges`、右クリックメニューの `params.selectionRanges` にもすべての範囲が入ります(`params.isTargetSelected` はどれかの範囲の中か)。
-- 前に足した範囲は状態の保存(`getState()` / `onStateChange`)に入りません。
+- 選択は状態の保存(`getState()` / `onStateChange`)に入りません(範囲が 1 つのときと同じ)。範囲はハンドルで読みます。
+- [入力行](/docs/guides/new-row)のある表では、前に足した範囲は入力行の手前で切ります。入力行のセルを `Ctrl` で足すと、前に足した範囲は外れます(入力行は 1 つだけで書く)。
 
 ## 見た目を変える
 

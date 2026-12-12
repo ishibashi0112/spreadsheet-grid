@@ -112,6 +112,18 @@ describe('複数の範囲のコピー', () => {
     await controller.handleCopy({ selection: cellRange(4, 0, 4, 0), activeCell: { row: 4, col: 0 } });
     expect(writeText).toHaveBeenCalledWith('a4');
   });
+
+  it('canCopyScope: 足した範囲がつなげる形のときだけ true(右クリックのコピーを押せる形にするか。1.19.0 の点検 MR1-04)', () => {
+    const { controller } = setup(createInitialGridUiState());
+    const joinable = { selection: cellRange(1, 0, 2, 0), activeCell: { row: 1, col: 0 }, extraSelections: [cellRange(1, 3, 2, 3)] };
+    const apart = { selection: cellRange(1, 0, 2, 0), activeCell: { row: 1, col: 0 }, extraSelections: [cellRange(3, 3, 4, 3)] };
+    expect(controller.canCopyScope(joinable)).toBe(true);
+    expect(controller.canCopyScope(apart)).toBe(false);
+    // 範囲を足していない scope・機能の無い表はいつも true。
+    expect(controller.canCopyScope({ selection: cellRange(0, 0, 0, 0), activeCell: { row: 0, col: 0 } })).toBe(true);
+    const { controller: plain } = setup(createInitialGridUiState(), { multiRange: undefined });
+    expect(plain.canCopyScope(apart)).toBe(true);
+  });
 });
 
 describe('複数の範囲の貼り付け', () => {

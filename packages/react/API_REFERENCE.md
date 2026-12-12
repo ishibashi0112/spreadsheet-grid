@@ -695,13 +695,13 @@ gridRef.current?.selectRanges([
 
 - **見た目**: 最後に足した範囲は今までどおりの枠、前に足した範囲は 1px の枠(`.ssg-selection-overlay--extra`)。塗りは範囲ごとに重ねるので、重なった所は濃くなる。アクティブセルとフィルハンドルは最後の範囲にある。範囲に入るセルには `aria-selected="true"`。
 - **広げ方と戻り方**: `Shift`+クリック・`Shift`+矢印・`Shift+Space` / `Ctrl+Space`(`excelShortcuts`)は最後の範囲だけを広げる。選んだ範囲の上で `Ctrl` を押しながら押しても、もう 1 つ範囲を足す(外さない)。足した範囲は、普通のクリック・矢印キー・`Tab`(動いた先の 1 セルになる)・`Ctrl+A`(表全体)・ページ替え(アクティブセルの 1 セル)で外れ、並べ替え・絞り込み・列の移動や隠し方・`rows` の差し替え(範囲の端の行が変わったとき)では最後の範囲だけが残る。`Esc` ですべての範囲を外す。元に戻す / やり直すは値と一緒に範囲も戻す。
-- **すべての範囲に効くもの**: `Delete`・1 つのセルをコピーした貼り付け(どの範囲もいっぱいに埋める。`pasteFillsSelection={false}` の表と切り取ったセルの貼り付けは案内だけ)・`Ctrl+Enter`(`excelShortcuts`)・右クリックの「内容を消す」(元に戻す 1 回)、選択範囲の集計と下部バーの数(重なったセルは 1 回)、検索と置換の「選んだ範囲だけ」、右クリックの標準の項目(範囲の中で開いたとき。行の削除は範囲にかかる行で、行の挿入は押せない形)、`getSelectedRows()`、AI の道具の `read_selection` / `get_view`(`ranges`)。
-- **最後の範囲だけに効くもの**: フィルハンドル・`Ctrl+D` / `Ctrl+R`・`Shift` での広げ方・ハンドルの `getSelection()` と `onStateChange` の `selection`。
+- **すべての範囲に効くもの**: `Delete`・1 つのセルをコピーした貼り付け(どの範囲もいっぱいに埋める。`pasteFillsSelection={false}` の表と切り取ったセルの貼り付けは案内だけ)・`Ctrl+Enter`(`excelShortcuts`)・右クリックの「内容を消す」(元に戻す 1 回)、選択範囲の集計と下部バーの数(重なったセルは 1 回)、検索と置換の「選んだ範囲だけ」、右クリックの標準の項目(範囲の中で開いたとき。行の削除は範囲にかかる行で、コピーはつなげるときだけ押せ、切り取りと行の挿入は押せない形)、`getSelectedRows()`、AI の道具の `read_selection` / `get_view`(`ranges`)。
+- **最後の範囲だけに効くもの**: フィルハンドル・`Ctrl+D` / `Ctrl+R`・`Shift` での広げ方・ハンドルの `getSelection()`。
 - **コピー**: 範囲の行がすべてそろう(または列がすべてそろう)ときだけ、表の並びの順に 1 つの表へつないでコピーする(行の範囲はすべての列の、列の範囲はすべての行のセルの範囲として数える。重なる範囲・同じ範囲が 2 つはつながない)。つなげないとき・切り取り(`Ctrl+X`)・2 つ以上のセルの貼り付けは、アクティブセルの下に案内(文言 `copyMultipleRangesUnavailable` / `cutMultipleRangesUnavailable` / `pasteMultipleRangesUnavailable`)を出して何もしない。
 - **下部バー**: 「範囲 B3:D5, F2:F8, A10 ほか 2」(4 つ以上は `selectionMore`)と、すべての範囲の和のセル・行・列の数。自前のバーは `slotContext.selectionRanges`。
 - **エクスポート**: `getExportData({ scope: 'selection' })` はコピーと同じ規則でつなぎ(つなげなければ最後の範囲)、`rangeIndex` で 1 つの範囲だけを出す。
-- **入力行・ページ送り**: 前に足した範囲は入力行(`newRow`)の手前で切る。ページ送りの表では今のページの中だけで、ページを替えると足した範囲は外れる。
-- 状態の保存(`getState()` / `onStateChange`)には前に足した範囲を入れない(今までどおり `selection` だけ)。
+- **入力行・ページ送り**: 前に足した範囲は入力行(`newRow`)の手前で切り、入力行のセルを足すと前に足した範囲は外れる(入力行は 1 つだけで書く)。ページ送りの表では今のページの中だけで、ページを替えると足した範囲は外れる。
+- 選択は状態の保存(`getState()` / `onStateChange`)に入らない(1 つの範囲のときと同じ)。範囲はハンドルの `getSelection()` / `getSelectionRanges()` で読む。`getSelectionRanges()` は写しを返す。
 - `/lite` では機能セットに `multiRangeSelectionFeature` が要る(無いと範囲は 1 つのままで、開発時に 1 回警告)。既定で `Ctrl` で足せるようにするのは 2.0 の候補。
 
 ### フィルハンドル(`fillHandle`)
@@ -1015,7 +1015,7 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 | `target` | `GridContextMenuTarget<T>` | 右クリック対象。`{ type:'cell', rowIndex, colIndex, rowKey, row, column, value }` か `{ type:'rowHeader', rowIndex, rowKey, row }`(行NO ガター)。`rowIndex` はビュー行 index、`colIndex` は画面の列の並び(視覚順 左→中央→右 = `handle.selectCell` と同一空間。行ドラッグのハンドル列・展開トグル列・自動グループ列も数える。列は `column` / `column.key` で見分ける)。 |
 | `clientX` / `clientY` | `number` | 右クリックのビューポート座標(メニュー配置に使用済み。分岐の判断材料にも)。 |
 | `selection` | `GridSelection` | 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 |
-| `selectionRanges` | `NonNullable<GridSelection>[]` | すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection` で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。 |
+| `selectionRanges` | `readonly NonNullable<GridSelection>[]` | すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection` で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。 |
 | `activeCell` | `CellCoord \| null` | 現在のアクティブセル。 |
 | `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか(`multiRangeSelection` で範囲を足していれば、どれかの範囲に含まれるか。1.19.0 から)。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
 | `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。行の項目は行に対象のほかにも未保存のセルがあるとき、選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems` が返す配列に入れる。 |
@@ -2709,8 +2709,8 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `selectRange(range, { scrollIntoView? })` | セル範囲選択(ドラッグ相当)。アンカーは `range.start`。`range.start` がラベル行のときは、範囲はそのままで、アクティブセルだけを範囲の向き(無ければ逆)のデータ行へ寄せる。範囲がラベル行だけのときは、寄せたデータ行の同じ列の範囲にする。 |
 | `clearSelection()` | 選択解除。 |
 | `getSelectedRows()` | 選択に交差する行(distinct)を返す。範囲を足した表(`multiRangeSelection`)ではすべての範囲に交差する行(重なりは 1 回、表の並び順)。serverSide はロード済み行のみ。 |
-| `getSelectionRanges()` | すべての範囲(`NonNullable<GridSelection>[]`。1.19.0 から)。足した順で、最後が `getSelection()`(アクティブセルのある範囲)。選択が無ければ `[]`。行の番号は `getSelection()` と同じ(ページ送りがあっても通し番号)。 |
-| `selectRanges(ranges, { scrollIntoView? })` | 範囲をまとめて選ぶ(1.19.0 から。`getSelectionRanges()` の戻りをそのまま渡せる)。最後の範囲の始まりにアクティブセルを置く(ラベル行なら `selectRange` と同じく寄せる)。はみ出しは詰め、重なりはそのまま持つ。`[]` は選択を外す(アクティブセルは残す)。`multiRangeSelection` が効いていない表では最後の範囲だけを選ぶ(開発時に 1 回警告)。ページ送りの表は最後の範囲のページへ替え、そのページに入らない範囲は外す(開発時に警告)。範囲は 100 まで(古い方から外す)。 |
+| `getSelectionRanges()` | すべての範囲(`NonNullable<GridSelection>[]`。1.19.0 から)。足した順で、最後が `getSelection()`(アクティブセルのある範囲)。選択が無ければ `[]`。行の番号は `getSelection()` と同じ(ページ送りがあっても通し番号)。表の状態の写しを返す(書き換えても選択は変わらない)。 |
+| `selectRanges(ranges, { scrollIntoView? })` | 範囲をまとめて選ぶ(1.19.0 から。`getSelectionRanges()` の戻りをそのまま渡せる。範囲は `GridSelection` の形 = `{ type: 'cell', range }` で、`selectRange` の `CellRange` とは違う)。最後の範囲の始まりにアクティブセルを置く(ラベル行なら `selectRange` と同じく寄せる。行の範囲は今のアクティブセルの列、列の範囲は今のアクティブセルの行)。はみ出しは詰め、重なりはそのまま持つ。`[]` は選択を外す(アクティブセルは残す)。`multiRangeSelection` が効いていない表では最後の範囲だけを選ぶ(開発時に 1 回警告)。ページ送りの表は最後の範囲のページへ替え、そのページに入らない範囲は外す(開発時に警告)。範囲は 100 まで(古い方から外す)。 |
 | `getViewRowIndex(rowKey)` | 行キー(`rowKeyGetter` の値)から今の表示位置(`viewRowIndex`)を返す。表示に無い行(フィルターで外れた / 閉じたグループの中 / serverSide で未ロード)は `-1`。表示されているラベル行(`labelRow`)のキーと、差分の表示の削除の行(`showRemoved`。1.13.0 から)のキーも引ける(グループ行は対象外。どちらもセルを持たないので、その位置へ `selectCell` すると次のデータの行を選ぶ)。並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex` の代わりにこれを使う(`rows` の位置は表示位置と違う)。 |
 | `getColIndex(columnKey)` | 列キーから今の `colIndex`(固定列と、行ドラッグのハンドル列などライブラリが足す列を含む視覚順)を返す。表示していない列(`visible: false` / グループ化中のグループ元列)は `-1`。 |
 | `getRowNumber(rowKey)` | 行キーから、行番号の列に出ている番号(1 始まり)を返す。ラベル行(`labelRow`)は数えないので、ラベル行があると `getViewRowIndex(rowKey) + 1` とは違う。ラベル行のキーと表示に無い行は `null`。「3 行目に誤りがあります」のように、利用者が画面で見る行番号でメッセージを出すときに使う。 |
@@ -3701,7 +3701,7 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 | `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く。strict のスキーマなので、欄はすべて書く = 使わない欄は `null`) | `{ changed, dropped, rowCounts }` |
 | `<name>_go_to_row` | その行へスクロールしてセルを選ぶ(閉じたツリーの親・閉じたグループは開く = `revealRow`) | `{ rowKey, index, column }`(行キーか位置の片方、もう片方は `null`。`column` は列キーか `null` = 今の列) | `{ rowKey?, column }`(`rowKey` は読む / 書く道具を許したときだけ) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 `maxRows` 行まで、既定 50) | `{ start, count, columns }`(`columns` は列キーの配列か `null` = 表示しているすべて) | `{ rowCounts, start, columns, rows: { key, cells }[], more, notLoaded? }` |
-| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。1.19.0 から) |
+| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。上の `truncated` はどれかの範囲が切れたら `true`、上の `notLoaded` / `note` は最後の範囲のもので、ほかの範囲のものは `ranges` のそれぞれに入る。1.19.0 から) |
 | `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, marked, skipped, rowCounts, undoable?, saved? }` |
 
 - **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類)があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。

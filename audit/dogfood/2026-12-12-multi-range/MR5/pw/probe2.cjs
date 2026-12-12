@@ -1,0 +1,15 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  const logs = []
+  page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`))
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`))
+  await page.goto('http://localhost:5795/?mode=signal')
+  await page.waitForTimeout(6000)
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR5/shots/probe.png' })
+  const html = await page.evaluate(() => document.body.innerHTML.slice(0, 3000))
+  console.log(html)
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

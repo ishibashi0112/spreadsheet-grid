@@ -1067,6 +1067,46 @@ describe('差し込み式: multiRangeSelection', () => {
     expect(view.container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
   });
 
+  // 1.19.0 の実アプリの点検 MR1-02: チェックボックスの列のセルを Ctrl で押したら、値を切り替えずに範囲を足す。
+  it('チェックボックスの列の Ctrl + クリックは値を変えずに範囲を足す(範囲を足さない表は今までどおり切り替える)', () => {
+    type CRow = { id: number; name: string; done: boolean };
+    const checkRows: CRow[] = [
+      { id: 1, name: 'x', done: false },
+      { id: 2, name: 'y', done: false },
+    ];
+    const checkColumns: GridColumn<CRow>[] = [
+      { key: 'name', title: '名前', width: 80 },
+      { key: 'done', title: '済み', width: 80, editor: { type: 'checkbox' } },
+    ];
+    const ctrlClickCheckbox = (container: HTMLElement, row: number) => {
+      const cell = cellOf(container, row, 'done');
+      click(cell, { ctrlKey: true });
+      fireEvent.click(cell.querySelector('[role="checkbox"]')!, { ctrlKey: true });
+    };
+    const onRowsChange = vi.fn();
+    const ref = createRef<SpreadsheetGridHandle<CRow>>();
+    const view = render(
+      <MultiRangeOnlyGrid
+        ref={ref}
+        rows={checkRows}
+        columns={checkColumns}
+        onRowsChange={onRowsChange}
+        rowKeyGetter={(r) => r.id}
+        multiRangeSelection
+      />,
+    );
+    click(cellOf(view.container, 0, 'name'));
+    ctrlClickCheckbox(view.container, 1);
+    expect(onRowsChange).not.toHaveBeenCalled();
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    view.rerender(
+      <MultiRangeOnlyGrid ref={ref} rows={checkRows} columns={checkColumns} onRowsChange={onRowsChange} rowKeyGetter={(r) => r.id} />,
+    );
+    ctrlClickCheckbox(view.container, 1);
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect((onRowsChange.mock.calls[0]?.[0] as CRow[])[1]?.done).toBe(true);
+  });
+
   const sizeChip = (container: HTMLElement) => bottomChips(container).find((text) => text?.includes('セル /'));
 
   // 段 3 で直したもの: グループ行のある表で、件数(グループ行を数えない)で範囲の端を詰めて下の範囲を数え落としていた。

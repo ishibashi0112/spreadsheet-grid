@@ -31,6 +31,26 @@ describe('confineSelectionToDataRows', () => {
     expect(next.activeCell).toEqual({ row: 5, col: 1 });
   });
 
+  it('入力行のセルを Ctrl で足したら、前に足した範囲を外して入力行の 1 セルだけにする(1.19.0 の点検 MR3-02)', () => {
+    const cell = { type: 'cell', range: { start: { row: 5, col: 1 }, end: { row: 5, col: 1 } } } as const;
+    const state = withSelection({
+      activeCell: { row: 5, col: 1 },
+      selection: cell,
+      extraSelections: [{ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } } }],
+    });
+    const next = confineSelectionToDataRows(state, entry);
+    expect(next).not.toHaveProperty('extraSelections');
+    expect(next.selection).toEqual(cell);
+    expect(next.activeCell).toEqual({ row: 5, col: 1 });
+    // データの行の範囲を足しているときは、足した範囲を残す。
+    const data = withSelection({
+      activeCell: { row: 1, col: 1 },
+      selection: { type: 'cell', range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } } },
+      extraSelections: [{ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } } }],
+    });
+    expect(confineSelectionToDataRows(data, entry)).toBe(data);
+  });
+
   it('入力行の 1 セルの選択のままアクティブセルだけをデータの行へ移したら、選択もそのセルへ(E5-03)', () => {
     const cell = withSelection({
       activeCell: { row: 2, col: 3 },

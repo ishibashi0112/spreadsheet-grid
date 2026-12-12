@@ -135,6 +135,19 @@ describe('ハンドル(getSelectionRanges / selectRanges / getSelectedRows)', ()
     expect(api.handle.getSelection()).toEqual(cellRange(2, 1, 2, 1));
   });
 
+  it('getSelectionRanges は写しを返す(書き換えても表の選択は変わらない。1.19.0 の点検 MR3-08)', () => {
+    const api = makeApi();
+    const extra = cellRange(0, 0, 1, 0);
+    api.update(makeArgs({ selection: cellRange(2, 1, 2, 1), extraSelections: [extra] }).args);
+    const ranges = api.handle.getSelectionRanges();
+    const first = ranges[0];
+    if (first?.type === 'cell') {
+      first.range.start.row = 9;
+    }
+    expect(extra).toEqual(cellRange(0, 0, 1, 0));
+    expect(api.handle.getSelectionRanges()[0]).toEqual(cellRange(0, 0, 1, 0));
+  });
+
   it('selectRanges は詰めた範囲を 1 回で選び、アクティブセルは最後の範囲の始まり。[] は選択を外す', () => {
     const api = makeApi();
     const { args, actions } = makeArgs();

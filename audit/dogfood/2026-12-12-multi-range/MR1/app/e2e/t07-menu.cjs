@@ -1,0 +1,68 @@
+const L = require('./lib.cjs')
+const dump = async (page, from) => {
+  const log = await page.evaluate(() => window.__app.log)
+  console.log(`  onRowsChange calls: ${log.length - from}`)
+  for (const e of log.slice(from)) console.log(`  len ${e.lengthBefore}->${e.lengthAfter}\n  ` + e.diffs.map((d) => `${d.id}.${d.key}: ${JSON.stringify(d.from)} -> ${JSON.stringify(d.to)}`).join('\n  '))
+  return log.length
+}
+const menu = (page) => page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role^="menuitem"], [role="menu"] [role="separator"]')].map((e) => (e.getAttribute('role') === 'separator' ? '---' : `${e.textContent.trim()}${e.getAttribute('aria-disabled') === 'true' ? '(押せない)' : ''}`)))
+const rclick = async (page, rowKey, colKey) => { const p = await L.cellCenter(page, rowKey, colKey); await page.mouse.click(p.x, p.y, { button: 'right' }); await page.waitForTimeout(200) }
+const choose = async (page, text) => { await page.locator('[role="menu"] [role^="menuitem"]', { hasText: text }).first().click(); await page.waitForTimeout(250) }
+;(async () => {
+  const { browser, page, logs } = await L.open()
+  let n = 0
+  // 1. 範囲の中で「内容を消す」
+  await L.drag(page, ['EX-00001', 'applicant'], ['EX-00002', 'applicant'])
+  await L.click(page, 'EX-00005', 'note', ['Control'])
+  await L.click(page, 'EX-00004', 'amount', ['Control'])
+  await rclick(page, 'EX-00002', 'applicant')
+  console.log('menu in range (B2 = 前の範囲):', await menu(page))
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR1/shots/07-menu-in-range.png' })
+  await choose(page, '内容を消す')
+  n = await dump(page, n)
+  let s = await L.snapshot(page)
+  console.log('  ranges after', s.ranges.map(L.fmtRange))
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200)
+  n = await dump(page, n)
+  console.log('  undo ranges', (await L.snapshot(page)).ranges.map(L.fmtRange))
+  // 2. 範囲の外で「内容を消す」
+  await rclick(page, 'EX-00009', 'applicant')
+  console.log('menu out of range:', await menu(page))
+  await choose(page, '内容を消す')
+  n = await dump(page, n)
+  s = await L.snapshot(page)
+  console.log('  ranges after (should be unchanged)', s.ranges.map(L.fmtRange))
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200); n = await dump(page, n)
+  // 3. 行番号 2 つ → 行を削除
+  await page.keyboard.press('Escape')
+  await L.clickAt(page, await L.rowHeader(page, 'EX-00003'))
+  await L.drag(page, ['EX-00006', 'applicant'], ['EX-00007', 'dept'], ['Control'])
+  s = await L.snapshot(page)
+  console.log('3 ranges', s.ranges.map(L.fmtRange))
+  await rclick(page, 'EX-00006', 'dept')
+  console.log('menu rows:', await menu(page))
+  await choose(page, '行を削除')
+  n = await dump(page, n)
+  const ids = await page.evaluate(() => window.__app.rows().slice(0, 8).map((r) => r.id))
+  console.log('  first ids', ids.join(','))
+  s = await L.snapshot(page)
+  console.log('  ranges after delete rows', s.ranges.map(L.fmtRange), s.bar.slice(-4))
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200)
+  n = await dump(page, n)
+  console.log('  ids after undo', (await page.evaluate(() => window.__app.rows().slice(0, 8).map((r) => r.id))).join(','), (await L.snapshot(page)).ranges.map(L.fmtRange))
+  // 4. 選択範囲の変更を取り消す
+  await page.keyboard.press('Escape')
+  await L.click(page, 'EX-00001', 'applicant'); await page.keyboard.type('AAA'); await page.keyboard.press('Enter')
+  await L.click(page, 'EX-00003', 'applicant'); await page.keyboard.type('BBB'); await page.keyboard.press('Enter')
+  await L.click(page, 'EX-00008', 'applicant'); await page.keyboard.type('CCC'); await page.keyboard.press('Enter')
+  n = (await page.evaluate(() => window.__app.log)).length
+  await L.click(page, 'EX-00001', 'applicant'); await L.click(page, 'EX-00008', 'applicant', ['Control'])
+  await rclick(page, 'EX-00008', 'applicant')
+  console.log('menu revert:', await menu(page))
+  await page.screenshot({ path: '/tmp/dogfood-mr/MR1/shots/07-menu-revert.png' })
+  await choose(page, '選択範囲の変更を取り消す')
+  n = await dump(page, n)
+  console.log('unsaved', await page.textContent('[data-testid="unsaved"]'))
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

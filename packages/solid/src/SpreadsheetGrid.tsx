@@ -3879,6 +3879,7 @@ function GridShellBody<T extends object>(
       getSpan: getCellSpanAt,
       copy: clipboard.handleCopy,
       cut: clipboard.handleCut,
+      canCopy: clipboard.canCopyScope,
       pasteText: clipboard.pasteText,
       readClipboardText:
         typeof navigator !== 'undefined' && navigator.clipboard?.readText !== undefined
@@ -4523,7 +4524,8 @@ function GridShellBody<T extends object>(
           ranges,
           orderedColumns(),
           // 通し番号の範囲を数えるので、区切る前の行の数で端を切ります(ページの中の数だと 2 ページ目以降の範囲を切ってしまう)。
-          pageStart() + viewRowCount(),
+          //   入力行は数えません(実アプリの点検 MR3-03。列の範囲の数に入っていた)。
+          pageStart() + getSelectableRowCount(rowModel()),
           columnNamer(),
           rowNumberer(),
           // 機能の文言(selectionMore)は機能があるときだけ localeTexts に入る(summarize も機能から来る)。
@@ -4987,7 +4989,14 @@ function GridShellBody<T extends object>(
         label={column.title || column.key}
         checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor())}
         readOnly={cell.readOnly}
-        onToggle={() => cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex })}
+        // 変更(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の
+        //   Ctrl + クリックで値を変えません(React 版と同じ)。
+        onToggle={(event) => {
+          if (untrack(multiRangeActive) && multiRangeParts?.classifyRangeClick(event) !== undefined) {
+            return;
+          }
+          cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex });
+        }}
       />
     );
     if (!column.renderCell && !notCheckbox && hasRowEditor(column)) {

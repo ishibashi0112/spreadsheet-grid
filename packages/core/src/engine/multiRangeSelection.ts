@@ -7,7 +7,7 @@
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { CellCoord, GridRowKey, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { showGridNotice } from '../controllers/gridNotice';
-import { findBodyCellElement } from '../utils/bodyCellElement';
+import { findBodyCellElement, findBodyCellElementAt } from '../utils/bodyCellElement';
 import type { FeatureLocaleText } from '../logic/localeText';
 import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import {
@@ -113,7 +113,12 @@ export const showMultiRangeUnavailableNotice = <T,>(params: {
   }
   const rowKey = activeCell === null ? undefined : params.rowModel.getRowKey(activeCell.row);
   const column = activeCell === null ? undefined : params.columns[activeCell.col];
-  const anchor = rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
+  // 行のキーで見つからないとき(グループ行)は行の番号で探します(実アプリの点検 MR3-01: 表の左上に出ていた)。
+  const anchor =
+    activeCell === null || !column
+      ? null
+      : ((rowKey !== undefined && rowKey !== null ? findBodyCellElement(root, rowKey, column.key) : null) ??
+        findBodyCellElementAt(root, activeCell.row, column.key));
   const text =
     params.kind === 'copy'
       ? params.texts.copyMultipleRangesUnavailable

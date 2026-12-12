@@ -6,7 +6,8 @@ import { markClickTarget } from '../primitives/clickTarget';
 type CheckboxCellProps = {
   checked: boolean;
   readOnly: boolean;
-  onToggle: () => void;
+  // 変更(1.19.0 / 実アプリの点検 MR1-02): 押したときの修飾キーを渡します(範囲を足す Ctrl / ⌘ + クリックでは値を変えないため)。
+  onToggle: (event: { ctrlKey: boolean; metaKey: boolean }) => void;
   slot?: GridResolvedSlot | undefined;
   label?: string | undefined;
 };
@@ -20,9 +21,9 @@ export function CheckboxCell(props: CheckboxCellProps) {
       aria-disabled={props.readOnly ? 'true' : undefined}
       class="ssg-cell-checkbox"
       ref={markClickTarget}
-      onClick={() => {
+      onClick={(event) => {
         if (!props.readOnly) {
-          props.onToggle();
+          props.onToggle(event);
         }
       }}
     >
