@@ -1,0 +1,26 @@
+{
+  "name": "mr1-pub118",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5781 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5781 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "1.18.0",
+    "@ishibashi0112/spreadsheet-grid-core": "1.18.0",
+    "@mantine/core": "^8.3.18",
+    "@mantine/hooks": "^8.3.18",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~6.0.3",
+    "vite": "^7.3.7"
+  }
+}

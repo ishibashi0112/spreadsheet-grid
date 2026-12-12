@@ -19,6 +19,8 @@ const KNOWN = [
   { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'history' },
   { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'rowSelectionCommands' },
   { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'edit' },
+  // 1.19.0 の実アプリの点検 MR5-01: 範囲を足したまま rows を差し替え、範囲の端の行が変わって足した範囲を外すとき。
+  { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'multiRange' },
 ];
 
 // console の 1 件から [CODE] と effect の名前を読む(知らせでなければ null)。

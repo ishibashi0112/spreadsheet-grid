@@ -1,0 +1,20 @@
+const { open, cellBox, ctrlClick, drag, visibleRowKeys } = require('./lib.cjs')
+const notice = (page) => page.evaluate(() => [...document.querySelectorAll('.ssg-grid-notice')].map((e) => e.textContent + '(' + getComputedStyle(e).opacity + ')').join(' | '))
+;(async () => {
+  const { browser, page } = await open(process.argv[2] || 'n=20000')
+  const vis = await visibleRowKeys(page)
+  await page.mouse.click(...Object.values(await cellBox(page, vis[0].key, 'memo')))
+  await ctrlClick(page, ...Object.values(await cellBox(page, vis[3].key, 'amount')))
+  await page.evaluate(() => navigator.clipboard.writeText('BEFORE'))
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(200)
+  console.log('cut first ->', await notice(page), 'clip', await page.evaluate(() => navigator.clipboard.readText()), 'copyrange', await page.evaluate(() => !!document.querySelector('.ssg-copy-range-overlay')))
+  for (let t = 0; t < 8; t++) { await page.waitForTimeout(1000); console.log(`t+${t + 1}s`, await notice(page)) }
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200)
+  console.log('copy after ->', await notice(page))
+  // 同じ範囲で 2 回目の Ctrl+C
+  await page.waitForTimeout(5000)
+  console.log('5s later ->', await notice(page))
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200)
+  console.log('copy again ->', await notice(page))
+  await browser.close()
+})()

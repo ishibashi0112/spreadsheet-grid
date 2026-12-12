@@ -25,6 +25,7 @@
 | `createOverflowColumn` | `(columnIndex: number) => GridColumn<T>` | — | 貼り付けが右端の列よりはみ出したとき、足りない列を作る列ファクトリ(`onColumnsChange` と一緒に使う)。 |
 | `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | 貼り付けで書かなかったセルの通知(1.1.0 から)。1 回の貼り付けで 1 回、書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` / `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/ `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` = `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。 |
 | `pasteFillsSelection` | `boolean` | `true` | セルの範囲を選んで貼り付けたとき、コピーした文字が範囲を割り切れれば(1 セルのコピー、範囲の行数と列数がコピーの倍数)範囲いっぱいに繰り返して書く(Excel / Google スプレッドシートと同じ。1.2.0 から)。数えるのはデータ行(ラベル行・グループ行は飛ばす)と合成列でない列。列 / 行の選択と、割り切れないとき・アクティブセルが範囲の外のときは 1 回だけ貼る。書き込みの規則(編集できないセル・`'reject'` の列は飛ばす)と元に戻す 1 回は貼り付けと同じ。serverSide で範囲にまだ読み込んでいない行があるときは 1 回だけ貼る(読み込んだ行にだけ書くと、全選択して貼っても大半の行が書かれないため)。`false` で 1.1 までと同じく範囲の左上から 1 回だけ貼る。 |
+| `multiRangeSelection` | `boolean` | `false` | **複数の範囲**(1.19.0 から)。`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しをクリック・ドラッグすると、今の範囲を残したまま範囲を足す(Mac の `Ctrl+クリック` は今までどおり右クリック)。`Delete`・1 つのセルの貼り付け・`Ctrl+Enter`・選択範囲の集計・下部バーの数・検索の「選んだ範囲だけ」はすべての範囲、フィルハンドルと `Ctrl+D` は最後の範囲に効く。コピーは範囲の行か列がそろうときだけ(ほかはセルの近くに案内)。普通のクリック・矢印キー・`Ctrl+A`・並べ替え・絞り込みなどで最後の範囲だけに戻る。範囲は 100 まで。ハンドルの `getSelectionRanges()` / `selectRanges()`。`/lite` では機能セットに `multiRangeSelectionFeature` が要る。 |
 | `excelShortcuts` | `boolean \| GridExcelShortcutsOptions` | `undefined`(切り取りだけ) | Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X` の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D` 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;` 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。中身は「Excel のキー(`excelShortcuts`)」節。 |
 | `copyFormat` | `'text' \| 'rich'` | `'text'` | コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)でクリップボードへ書く形(1.12.0 から)。`'text'` は今までどおりの TSV だけ。`'rich'` は TSV と一緒に罫線・寄せ・色の付いた表(text/html)も書き、Excel・Google スプレッドシート・Word・メールに貼ると表の形になる(このグリッドへの貼り付けは TSV を読む)。20,000 セルを超える範囲は TSV だけ。中身は「書式つきのコピー(`copyFormat` / `copyHeaders`)」節。 |
 | `copyHeaders` | `boolean` | `false` | コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。`copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドでコピーした見出しつきの文字をそのままこのグリッドへ貼ったときは見出しの行を飛ばす。 |
@@ -605,6 +606,10 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `noteEditorSave` | `保存` | `Save` | メモの画面のボタン。 |
 | `noteEditorDelete` | `削除` | `Delete` | 同上(メモがあるとき)。 |
 | `noteEditorClose` | `閉じる` | `Close` | 同上(見るだけのメモ)。 |
+| `selectionMore` | `ほか {count}` | `+{count} more` | 複数の範囲(`multiRangeSelection`)で範囲が 4 つ以上のときの下部バーの番地の後ろ(「範囲 B3:D5, F2:F8, A10 ほか 2」。1.19.0 から)。 |
+| `copyMultipleRangesUnavailable` | `複数の範囲ではコピーできません` | `Can't copy these ranges together` | 範囲の行も列もそろわないときの `Ctrl+C` の案内(アクティブセルの下に出す)。 |
+| `cutMultipleRangesUnavailable` | `複数の範囲では切り取りできません` | `Can't cut multiple ranges` | 範囲が 2 つ以上のときの `Ctrl+X` の案内。 |
+| `pasteMultipleRangesUnavailable` | `複数の範囲には 1 つのセルだけ貼り付けられます` | `Only a single cell can be pasted into multiple ranges` | 範囲が 2 つ以上のときに 2 つ以上のセルを貼ろうとしたときの案内。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | 同上(開いたグループの閉じるボタン)。 |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
@@ -669,6 +674,35 @@ renderBottomBar={(ctx) => {
   );
 }}
 ```
+
+### 複数の範囲(`multiRangeSelection`)
+
+`multiRangeSelection` を指定すると、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出し・列のグループの見出しを押す(引く)と、今の範囲を残したまま範囲を足せる(Excel と同じ。1.19.0 から)。`enableRangeSelection` の表だけで効き、範囲は 100 まで(超えたら古い方から外す)。Mac の `Ctrl+クリック` は今までどおり右クリックで、タッチでは足せない。
+
+```tsx
+const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+
+<SpreadsheetGrid ref={gridRef} rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />;
+
+// すべての範囲(足した順。最後が getSelection())
+const ranges = gridRef.current?.getSelectionRanges() ?? [];
+// まとめて選ぶ(1 行目から 5 行目の 1〜2 列目と 5 列目)
+gridRef.current?.selectRanges([
+  { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 4, col: 1 } } },
+  { type: 'cell', range: { start: { row: 0, col: 4 }, end: { row: 4, col: 4 } } },
+]);
+```
+
+- **見た目**: 最後に足した範囲は今までどおりの枠、前に足した範囲は 1px の枠(`.ssg-selection-overlay--extra`)。塗りは範囲ごとに重ねるので、重なった所は濃くなる。アクティブセルとフィルハンドルは最後の範囲にある。範囲に入るセルには `aria-selected="true"`。
+- **広げ方と戻り方**: `Shift`+クリック・`Shift`+矢印・`Shift+Space` / `Ctrl+Space`(`excelShortcuts`)は最後の範囲だけを広げる。選んだ範囲の上で `Ctrl` を押しながら押しても、もう 1 つ範囲を足す(外さない)。足した範囲は、普通のクリック・矢印キー・`Tab`(動いた先の 1 セルになる)・`Ctrl+A`(表全体)・ページ替え(アクティブセルの 1 セル)で外れ、並べ替え・絞り込み・列の移動や隠し方・`rows` の差し替え(範囲の端の行が変わったとき)では最後の範囲だけが残る。`Esc` ですべての範囲を外す。元に戻す / やり直すは値と一緒に範囲も戻す。
+- **すべての範囲に効くもの**: `Delete`・1 つのセルをコピーした貼り付け(どの範囲もいっぱいに埋める。`pasteFillsSelection={false}` の表と切り取ったセルの貼り付けは案内だけ)・`Ctrl+Enter`(`excelShortcuts`)・右クリックの「内容を消す」(元に戻す 1 回)、選択範囲の集計と下部バーの数(重なったセルは 1 回)、検索と置換の「選んだ範囲だけ」、右クリックの標準の項目(範囲の中で開いたとき。行の削除は範囲にかかる行で、コピーはつなげるときだけ押せ、切り取りと行の挿入は押せない形)、`getSelectedRows()`、AI の道具の `read_selection` / `get_view`(`ranges`)。
+- **最後の範囲だけに効くもの**: フィルハンドル・`Ctrl+D` / `Ctrl+R`・`Shift` での広げ方・ハンドルの `getSelection()`。
+- **コピー**: 範囲の行がすべてそろう(または列がすべてそろう)ときだけ、表の並びの順に 1 つの表へつないでコピーする(行の範囲はすべての列の、列の範囲はすべての行のセルの範囲として数える。重なる範囲・同じ範囲が 2 つはつながない)。つなげないとき・切り取り(`Ctrl+X`)・2 つ以上のセルの貼り付けは、アクティブセルの下に案内(文言 `copyMultipleRangesUnavailable` / `cutMultipleRangesUnavailable` / `pasteMultipleRangesUnavailable`)を出して何もしない。
+- **下部バー**: 「範囲 B3:D5, F2:F8, A10 ほか 2」(4 つ以上は `selectionMore`)と、すべての範囲の和のセル・行・列の数。自前のバーは `slotContext.selectionRanges`。
+- **エクスポート**: `getExportData({ scope: 'selection' })` はコピーと同じ規則でつなぎ(つなげなければ最後の範囲)、`rangeIndex` で 1 つの範囲だけを出す。
+- **入力行・ページ送り**: 前に足した範囲は入力行(`newRow`)の手前で切り、入力行のセルを足すと前に足した範囲は外れる(入力行は 1 つだけで書く)。ページ送りの表では今のページの中だけで、ページを替えると足した範囲は外れる。
+- 選択は状態の保存(`getState()` / `onStateChange`)に入らない(1 つの範囲のときと同じ)。範囲はハンドルの `getSelection()` / `getSelectionRanges()` で読む。`getSelectionRanges()` は写しを返す。
+- `/lite` では機能セットに `multiRangeSelectionFeature` が要る(無いと範囲は 1 つのままで、開発時に 1 回警告)。既定で `Ctrl` で足せるようにするのは 2.0 の候補。
 
 ### フィルハンドル(`fillHandle`)
 
@@ -981,8 +1015,9 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 | `target` | `GridContextMenuTarget<T>` | 右クリック対象。`{ type:'cell', rowIndex, colIndex, rowKey, row, column, value }` か `{ type:'rowHeader', rowIndex, rowKey, row }`(行NO ガター)。`rowIndex` はビュー行 index、`colIndex` は画面の列の並び(視覚順 左→中央→右 = `handle.selectCell` と同一空間。行ドラッグのハンドル列・展開トグル列・自動グループ列も数える。列は `column` / `column.key` で見分ける)。 |
 | `clientX` / `clientY` | `number` | 右クリックのビューポート座標(メニュー配置に使用済み。分岐の判断材料にも)。 |
 | `selection` | `GridSelection` | 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 |
+| `selectionRanges` | `readonly NonNullable<GridSelection>[]` | すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection` で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。 |
 | `activeCell` | `CellCoord \| null` | 現在のアクティブセル。 |
-| `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
+| `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか(`multiRangeSelection` で範囲を足していれば、どれかの範囲に含まれるか。1.19.0 から)。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
 | `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。行の項目は行に対象のほかにも未保存のセルがあるとき、選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems` が返す配列に入れる。 |
 | `defaultItems` | `GridContextMenuItemName[]` | この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'` つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow` の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。`getContextMenuItems` が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。 |
 
@@ -1350,7 +1385,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 端の行 / 列はラベル行を飛ばし、先頭の列は操作用の合成列(行ドラッグのハンドル列・展開トグル列)を飛ばした最初の列(`←` ではこれらの列へも移れる。自動グループ列には止まる)。`Shift` で範囲を広げるときは今の範囲の終わりから動かす(ドラッグや `Shift`+クリックで選んだ範囲もそのまま広がる。キー操作だけで広げた範囲はこれまでどおり)。アクティブセルが無いとき(`Tab` でグリッドに入った直後など)の最初の矢印 / `Tab` / `Enter` / `PageUp` / `PageDown` は、先頭のセル(ラベル行を飛ばした最初の行 × 上の先頭の列)に止まる(編集は始めない。`Shift+Tab` はグリッドの外へ。`Ctrl/Cmd+End` などは無くても端へ)。キーボードでアクティブセルを動かしたときは、グリッドの中に加えて、グリッドを囲むスクロールする親やページも最小限スクロールしてアクティブセルを見せる(グリッドの下側がウィンドウの外にあるときなど。1.0.2 から。マウスで押したときと、フォーカスがグリッドの外にあるときの命令的な API では動かさない)。
 ページ送り(`pagination`)の表では、キー操作と範囲の選択は今のページの中だけ(`Ctrl/Cmd+End` はそのページの末尾のセル、`Ctrl/Cmd+A` はそのページの行。1.15.0 から)。ページを替えるキーは無い(ページ送りのボタンかハンドルの `setPage`)。
 
-マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。
+マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。 `multiRangeSelection` の表では、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押すと、今の範囲を残したまま範囲を足す(1.19.0 から。「複数の範囲(`multiRangeSelection`)」節)。
 
 編集エディタ内: `Enter` = 確定して下へ(移動先は `editorEnterMove` で変更可。既定 `'down'`)、`Tab` / `Shift+Tab` = 確定して右 / 左へ、`Escape` = キャンセル、フォーカスアウト = 確定。複数行の text エディタ(`editor: { type: 'text', multiline: true }`)は `Alt+Enter` と `Ctrl` / `⌘+Enter` で改行(`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl` / `⌘+Enter` で確定)。`PageUp` / `PageDown` はグリッドをスクロールしない(select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く)。`Home` / `End` は text / number ではカーソルの移動、select では先頭 / 末尾の候補、date では何もしない(どれもグリッドをスクロールしない)。`excelShortcuts` で一括入力が効く表では、`Ctrl` / `⌘+Enter` で選んだ範囲すべてへ書く(1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。値を変えずに確定したとき(F2 → `Enter` など)は書き込まない(`onRowsChange` / `dataSource.updateRows` を呼ばず、undo 履歴にも積まない。確定後の移動はふつうどおり)。IME 変換中(`isComposing`。Safari が変換の確定で送る `keyCode` 229 の keydown も含む)の `Enter` / `Escape` / `Tab` は IME の操作としてのみ扱われ、セル編集の確定 / キャンセルには使われない。
 
@@ -2669,11 +2704,13 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | --- | --- |
 | `getActiveCell()` | 現在のアクティブセル `{ row, col }`(なければ `null`)。`selectCell` / `setActiveCell` / `applyState` の直後に同じ処理の中で読んでも、変えた後の値を返す(選択・行選択・展開行の読み取りも同じ)。 |
 | `setActiveCell(cell \| null, { scrollIntoView? })` | アクティブセル設定(`null` で解除)。`scrollIntoView: true` で可視化も行う(固定列のセルでも縦方向へスクロールする)。中央ペイン(固定でない列)のセルは、指定が無くてもアクティブセルの位置が変わると見える位置までスクロールされる(クリック / キー操作と同じ動き)。ラベル行(`labelRow`)を指したときは、下のデータ行(無ければ上)へ寄せる。フォーカスは移さない(続けてキー操作や入力を受けたいときは `focus()` も呼ぶ)。 |
-| `getSelection()` | 現在の選択状態(`GridSelection`)。 |
+| `getSelection()` | 現在の選択状態(`GridSelection`)。範囲を足した表(`multiRangeSelection`)では最後の範囲(アクティブセルのある範囲)。 |
 | `selectCell(viewRowIndex, colIndex, { scrollIntoView? })` | 単一セル選択(クリック相当)。スクロールの扱いと、ラベル行を指したときの扱いは `setActiveCell` と同じ。クリックと違ってフォーカスは移さない(続けてキー操作や入力を受けたいときは `focus()` も呼ぶ)。 |
 | `selectRange(range, { scrollIntoView? })` | セル範囲選択(ドラッグ相当)。アンカーは `range.start`。`range.start` がラベル行のときは、範囲はそのままで、アクティブセルだけを範囲の向き(無ければ逆)のデータ行へ寄せる。範囲がラベル行だけのときは、寄せたデータ行の同じ列の範囲にする。 |
 | `clearSelection()` | 選択解除。 |
-| `getSelectedRows()` | 選択に交差する行(distinct)を返す。serverSide はロード済み行のみ。 |
+| `getSelectedRows()` | 選択に交差する行(distinct)を返す。範囲を足した表(`multiRangeSelection`)ではすべての範囲に交差する行(重なりは 1 回、表の並び順)。serverSide はロード済み行のみ。 |
+| `getSelectionRanges()` | すべての範囲(`NonNullable<GridSelection>[]`。1.19.0 から)。足した順で、最後が `getSelection()`(アクティブセルのある範囲)。選択が無ければ `[]`。行の番号は `getSelection()` と同じ(ページ送りがあっても通し番号)。表の状態の写しを返す(書き換えても選択は変わらない)。 |
+| `selectRanges(ranges, { scrollIntoView? })` | 範囲をまとめて選ぶ(1.19.0 から。`getSelectionRanges()` の戻りをそのまま渡せる。範囲は `GridSelection` の形 = `{ type: 'cell', range }` で、`selectRange` の `CellRange` とは違う)。最後の範囲の始まりにアクティブセルを置く(ラベル行なら `selectRange` と同じく寄せる。行の範囲は今のアクティブセルの列、列の範囲は今のアクティブセルの行)。はみ出しは詰め、重なりはそのまま持つ。`[]` は選択を外す(アクティブセルは残す)。`multiRangeSelection` が効いていない表では最後の範囲だけを選ぶ(開発時に 1 回警告)。ページ送りの表は最後の範囲のページへ替え、そのページに入らない範囲は外す(開発時に警告)。範囲は 100 まで(古い方から外す)。 |
 | `getViewRowIndex(rowKey)` | 行キー(`rowKeyGetter` の値)から今の表示位置(`viewRowIndex`)を返す。表示に無い行(フィルターで外れた / 閉じたグループの中 / serverSide で未ロード)は `-1`。表示されているラベル行(`labelRow`)のキーと、差分の表示の削除の行(`showRemoved`。1.13.0 から)のキーも引ける(グループ行は対象外。どちらもセルを持たないので、その位置へ `selectCell` すると次のデータの行を選ぶ)。並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex` の代わりにこれを使う(`rows` の位置は表示位置と違う)。 |
 | `getColIndex(columnKey)` | 列キーから今の `colIndex`(固定列と、行ドラッグのハンドル列などライブラリが足す列を含む視覚順)を返す。表示していない列(`visible: false` / グループ化中のグループ元列)は `-1`。 |
 | `getRowNumber(rowKey)` | 行キーから、行番号の列に出ている番号(1 始まり)を返す。ラベル行(`labelRow`)は数えないので、ラベル行があると `getViewRowIndex(rowKey) + 1` とは違う。ラベル行のキーと表示に無い行は `null`。「3 行目に誤りがあります」のように、利用者が画面で見る行番号でメッセージを出すときに使う。 |
@@ -2845,7 +2882,7 @@ const addRow = () => {
 | `'view'`(**既定**) | ビュー行全体(フィルター/ソート/列可視・固定順を反映。行グルーピング中は折りたたみに関係なく全 leaf 行。ページ送り(`pagination`)の表でも全ページ) | 非依存 |
 | `'raw'` | 全ソース行(`rows` 配列順)。**フィルターもソートも無視**(列は可視列・固定順に従う) | 非依存 |
 | `'rendered'` | 仮想化ウィンドウ(いま**描画中**の行のみ・オーバースキャン込み) | **依存** |
-| `'selection'` | 現在の選択範囲(セル/行/列)。選択なしは空 | — |
+| `'selection'` | 現在の選択範囲(セル/行/列)。選択なしは空。`multiRangeSelection` で範囲が 2 つ以上なら、コピーと同じ規則でつないだ行と列(つなげなければ最後の範囲。1.19.0 から) | — |
 | `'page'` | ページ送り(`pagination`)の今のページの行だけ(1.15.0 から。ページ送りが無い表では `'view'` と同じ。入力行は出さない) | 非依存 |
 
 表にない値(型を通さずに渡した、1.0.0 で消した `'all'` / `'visible'` など)は `'view'` として扱い、開発ビルドでだけ console に警告する。
@@ -2860,7 +2897,7 @@ serverSide(SSRM)の注意: `'view'` は未ロード行をスキップ(= ロー�
 | --- | --- |
 | `getExportData(options?)` | 列メタ + 2 次元セルの、シリアライズ非依存な整形済みデータを返す(純粋・副作用なし)。 |
 
-`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)、`includeCellSpans`(既定 `false`。セルの結合(`spanRows` / `colSpan`)の位置を `cellSpans` に入れる。1.16.0 から)、`includeNotes`(既定 `false`。セルのメモ(列の `cellNote` と画面で書いたメモ `cellNotes`)を `notes` に入れる。1.18.0 から)。
+`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)、`includeCellSpans`(既定 `false`。セルの結合(`spanRows` / `colSpan`)の位置を `cellSpans` に入れる。1.16.0 から)、`includeNotes`(既定 `false`。セルのメモ(列の `cellNote` と画面で書いたメモ `cellNotes`)を `notes` に入れる。1.18.0 から)、`rangeIndex`(scope `'selection'` で 1 つの範囲だけを出す。`getSelectionRanges()` の番号(0 = 最初に足した範囲)で、無い番号なら何も出さない。省くと、範囲が 2 つ以上のときはコピーと同じ規則でつなぎ、つなげなければ最後の範囲だけを出す(開発時に警告)。1.19.0 から)。
 
 戻り値 `GridExportData`:
 
@@ -3296,6 +3333,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 0.9KB) |
+| `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.3KB |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3303,10 +3341,10 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 266KB |
-| `/lite` 機能なし | 約 126KB |
-| `/lite` + `standardFeatures` | 約 155KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 160KB |
+| 全部入り(`SpreadsheetGrid`) | 約 274KB |
+| `/lite` 機能なし | 約 130KB |
+| `/lite` + `standardFeatures` | 約 159KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 164KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
@@ -3659,11 +3697,11 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 
 | 道具 | すること | 入力 | 結果 |
 | --- | --- | --- | --- |
-| `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, editableColumns?, otherConditions? }` |
+| `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, ranges?, editableColumns?, otherConditions? }`(`ranges` は範囲が 2 つ以上のときの足した順のすべての範囲。1.19.0 から) |
 | `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く。strict のスキーマなので、欄はすべて書く = 使わない欄は `null`) | `{ changed, dropped, rowCounts }` |
 | `<name>_go_to_row` | その行へスクロールしてセルを選ぶ(閉じたツリーの親・閉じたグループは開く = `revealRow`) | `{ rowKey, index, column }`(行キーか位置の片方、もう片方は `null`。`column` は列キーか `null` = 今の列) | `{ rowKey?, column }`(`rowKey` は読む / 書く道具を許したときだけ) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 `maxRows` 行まで、既定 50) | `{ start, count, columns }`(`columns` は列キーの配列か `null` = 表示しているすべて) | `{ rowCounts, start, columns, rows: { key, cells }[], more, notLoaded? }` |
-| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, notLoaded?, note? }` |
+| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。上の `truncated` はどれかの範囲が切れたら `true`、上の `notLoaded` / `note` は最後の範囲のもので、ほかの範囲のものは `ranges` のそれぞれに入る。1.19.0 から) |
 | `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, marked, skipped, rowCounts, undoable?, saved? }` |
 
 - **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類)があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
@@ -3909,6 +3947,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-row-checkbox` | 行選択 / checkbox 列のチェックボックス。 |
 | `.ssg-cell-editor` | セルエディタの枠。 |
 | `.ssg-copy-range-overlay` | コピー範囲の動く点線(`showCopyRange`)。 |
+| `.ssg-selection-overlay--extra` | 複数の範囲(`multiRangeSelection`)で、最後の範囲より前に足した範囲の枠(1px。塗りは最後の範囲と同じなので、重なった所は濃くなる。最後の範囲には付かない。1.19.0 から)。 |
 | `.ssg-save-indicator` | SSRM の書き戻しの保存状態の印(状態はセルの `data-ssg-save`)。 |
 | `.ssg-detail-card` | 展開行(`detailRow`)のカード。 |
 | `.ssg-label-row-content` | ラベル行(`labelRow`)の中身の器(行は `.ssg-body-row[data-ssg-label-row]`)。 |
@@ -4025,13 +4064,14 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridScrollPosition = { top: number; left: number }`(`getScrollPosition` の返り値 / `setScrollPosition` の基準)
 - `GridScrollEventParams = { top: number; left: number; source: 'user' | 'api'; atBottom?: boolean }`(`onScroll` の引数。`source` の意味は props 表の `onScroll` 行を参照。`atBottom` は末尾にいるか = グリッドはいつも入れる。1.2.0 から)
 - `HeaderRenderContext<T> = { colIndex, width, column, filterValue?, isFiltered? }`
-- `SpreadsheetGridSlotContext<T> = { rows, filteredRows, columns, visibleColumns, globalFilterText, columnFilterValues, sortState, setGlobalFilterText, activeCell, selection, derivedSummary, globalFilterStatus, globalFilterProgress, selectionAggregates, unsavedChanges, pagination, loading }`
+- `SpreadsheetGridSlotContext<T> = { rows, filteredRows, columns, visibleColumns, globalFilterText, columnFilterValues, sortState, setGlobalFilterText, activeCell, selection, selectionRanges, derivedSummary, globalFilterStatus, globalFilterProgress, selectionAggregates, unsavedChanges, pagination, loading }`
   - `derivedSummary` は `SpreadsheetGridDerivedSummary`(行/列/フィルター/ソートの summary 文字列・選択統計などを内包)。helper を import せずトップ/ボトムバーで使える。
   - 開発ビルドでの注意: `ctx` や `rows` / `filteredRows` を子コンポーネントの props にそのまま渡す(`<MyBar ctx={ctx} />` / `<MyBar {...ctx} />` / `<MyBar rows={ctx.filteredRows} />`)と、React 19.2 以降の開発ビルドは Performance Track 向けに props の差分を取るため大きな配列を走査し、100 万行規模ではソート 1 回に数十秒かかることがある。子へは使う値だけを渡す(件数なら `ctx.filteredRows.length` や `derivedSummary`)。本番ビルドには影響しない。内蔵のトップ / ボトムバーも必要な値だけを受け取る。
   - `globalFilterStatus: GlobalFilterStatus`(`'idle' | 'filtering' | 'ready'`)/ `globalFilterProgress: number`(0..1)。グローバルテキストフィルタは行数が大きい(しきい値 50,000 行・条件は `rows.length > 50000`)とき、入力を主スレッドを塞がず時間分割で適用する。適用中は `status='filtering'`・`progress` が進捗(0..1)になる。空/無効は `'idle'`、確定は `'ready'`(progress=1)。50,000 行以下は同期適用のため即 `'ready'`(`'filtering'` を経由しない)。**ローディング表示はグリッドが本体に重ねる組み込み overlay(autosize の計測中 overlay と同じ作法)で行うため、トップバーやカスタム UI 側で扱う必要は通常ない。** この 2 値は、入力の無効化や独自インジケータなどカスタム UI を出したい場合の参照用に公開している。serverSide では基本 `'idle'` / `'ready'`(取得中表示は行スケルトンが担当)。
   - `selectionAggregates?: GridSelectionAggregates | null`(グリッドは常に入れる)。2 セル以上を選んでいるときの選択範囲の集計 `{ status: 'computing' | 'ready'; progress; cellCount; count; numericCount; sum; average; min; max; partial }`(`count` = 空でないセル数、`numericCount` = 数値として数えたセル数、数値が無ければ `sum` / `average` / `min` / `max` は `undefined`、`partial` = SSRM で未読み込みの行を飛ばした)。1 セル以下の選択 / `showSelectionAggregates={false}` / 出す先が無い(ボトムバー非表示で、`renderTopBar` も無い)ときは `null`。走査セル数が 50,000 を超える選択は時間分割で計算し、その間は `status: 'computing'`(値は未確定、`progress` は 0..1 を 5% 刻み)。同じ選択のまま値だけ変わったときは、計算し直すあいだも前の結果(`status: 'ready'`)のままで、終われば差し替わる。既定ボトムバーは平均 / データの個数 / 合計を出す(最小 / 最大はこの値でだけ参照できる)。
   - `unsavedChanges?: GridChangesSummary | null`(グリッドは常に入れる。1.8.0 から)。変更の追跡(`trackChanges`)の未保存の行とセルの数 `{ rowCount, cellCount }`(`trackChanges={{ rows: true }}` のときは `addedCount` / `removedCount` も。1.10.0 から)。`trackChanges` が効いていなければ `null`。
   - `pagination?: GridPaginationContext | null`(グリッドは常に入れる。1.15.0 から)。ページ送り(`pagination`)の今のページと操作(`GridPageInfo` と `pageSizeOptions` / `setPage` / `setPageSize`)。ページ送りが効いていなければ `null`。`renderBottomBar` で差し替えた表はグリッドがページ送りを描かないので、これで描く(「ページ送り(`pagination`)」節)。
+  - `selectionRanges?: readonly NonNullable<GridSelection>[]`(グリッドは常に入れる。1.19.0 から)。すべての範囲(足した順。最後が `selection`)。範囲を足していなければ `[selection]`、選択が無ければ `[]`。自分で下部バーを描く表(`renderBottomBar`)は、これですべての範囲を出せる。
   - `loading?: boolean`(グリッドは常に入れる。1.15.0 から)。`loading` prop の値。
 - `GridPaginationOptions = { pageSize?: number; pageSizeOptions?: readonly number[] | false; autoPageSize?: boolean }`(`pagination` のオブジェクトの形)/ `GridPageInfo = { page, pageCount, pageSize, rowCount, firstRow }`(`onPageChange` の引数・`getPageInfo()` の値)/ `GridPaginationContext = GridPageInfo & { pageSizeOptions, setPage, setPageSize }`(`renderBottomBar` の `ctx.pagination`)。どれも 1.15.0 から、バレルから公開。
 - `GridHeaderFiltersOptions = { operators?: boolean }`(`headerFilters` のオブジェクトの形と列の `headerFilter`。`operators: true` で条件のボタン)/ `ColumnFilterJoin = 'and' | 'or'` / `ColumnFilterSecond<C> = { join: ColumnFilterJoin; condition: C }`(列フィルターの記述子の 2 つ目の条件)。どれも 1.17.0 から、バレルから公開(「見出しのフィルター欄(`headerFilters`)」節・「2 つの条件(`filterConditions`)」節)。

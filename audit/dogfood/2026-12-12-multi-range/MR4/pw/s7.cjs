@@ -1,0 +1,67 @@
+// serverSide: 足し方を混ぜる(スクロールの先・固定列をまたぐ・横に流す・Shift・重なり・Esc・Ctrl+A・矢印・100 個)
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('?fail=0&delay=50-80')
+  await page.waitForSelector('[role="row"][data-row-index="16"] [data-ssg-col-key="name"]')
+  await page.waitForTimeout(800)
+  // 固定列をまたぐドラッグ
+  await L.drag(page, 1, 'code', 3, 'contact')
+  // Ctrl で重なる範囲
+  await L.drag(page, 2, 'name', 5, 'prefecture', 'Control')
+  console.log('A ranges', JSON.stringify(await L.ranges(page)))
+  console.log('A bar', await L.bottomBar(page))
+  console.log('A aria count', (await L.ariaSelected(page)).length)
+  console.log('A overlays', JSON.stringify(await L.overlayReport(page)))
+  await page.screenshot({ path: '../shots/s7-overlap-pinned.png' })
+  // Shift+クリックは最後の範囲だけ広げる
+  await page.keyboard.down('Shift')
+  const p = await L.center(page, 7, 'rank')
+  await page.mouse.click(p.x, p.y)
+  await page.keyboard.up('Shift')
+  console.log('B shift-click ranges', JSON.stringify(await L.ranges(page)))
+  // Shift+矢印
+  await page.keyboard.press('Shift+ArrowDown')
+  console.log('B shift-arrow ranges', JSON.stringify(await L.ranges(page)))
+  // スクロールの先で Ctrl+クリック
+  await page.evaluate(() => window.__mr4.grid.current.scrollToRow(3000, { align: 'start' }))
+  await page.waitForTimeout(1200)
+  const firstVisible = await page.evaluate(() => Math.min(...[...document.querySelectorAll('[role="row"][data-row-index]')].map((r) => Number(r.dataset.rowIndex)).filter((n) => n >= 2990)))
+  await L.click(page, firstVisible + 2, 'memo', 'Control')
+  console.log('C after scroll ranges', JSON.stringify(await L.ranges(page)))
+  console.log('C bar', await L.bottomBar(page))
+  // 横に流した先で Ctrl+ドラッグ
+  await page.evaluate(() => { const s = document.querySelector('.ssg-body-scroll, [class*="scroll"]'); })
+  await page.mouse.move(600, 500)
+  await page.mouse.wheel(600, 0)
+  await page.waitForTimeout(300)
+  await L.drag(page, firstVisible + 4, 'lastDealAt', firstVisible + 6, 'memo', 'Control')
+  console.log('D after hscroll ranges', JSON.stringify(await L.ranges(page)))
+  await page.screenshot({ path: '../shots/s7-scrolled.png' })
+  // 上に戻る
+  await page.evaluate(() => window.__mr4.grid.current.scrollToRow(0, { align: 'start' }))
+  await page.waitForTimeout(800)
+  console.log('E overlays at top', JSON.stringify(await L.overlayReport(page)))
+  await page.screenshot({ path: '../shots/s7-back-top.png' })
+  // Esc
+  await page.keyboard.press('Escape')
+  console.log('F esc ranges', JSON.stringify(await L.ranges(page)), 'selection', JSON.stringify(await page.evaluate(() => window.__mr4.grid.current.getSelection())), 'active', JSON.stringify(await page.evaluate(() => window.__mr4.grid.current.getActiveCell?.())))
+  console.log('F bar', await L.bottomBar(page))
+  // 100 を超える
+  await page.evaluate(() => {
+    const rs = Array.from({ length: 105 }, (_, i) => ({ type: 'cell', range: { start: { row: i * 2, col: 1 }, end: { row: i * 2, col: 1 } } }))
+    window.__mr4.grid.current.selectRanges(rs)
+  })
+  const r105 = await L.ranges(page)
+  console.log('G 105 → kept', r105.length, 'first row', r105[0]?.range?.start?.row, 'last row', r105[r105.length - 1]?.range?.start?.row)
+  console.log('G bar', await L.bottomBar(page))
+  // Ctrl+A / 矢印
+  await page.evaluate(() => window.__mr4.grid.current.focus())
+  await page.keyboard.press('Control+a')
+  console.log('H ctrl+a', JSON.stringify(await L.ranges(page)))
+  await L.click(page, 1, 'name')
+  await L.click(page, 4, 'name', 'Control')
+  await page.keyboard.press('ArrowRight')
+  console.log('H arrow', JSON.stringify(await L.ranges(page)))
+  console.log(L.noise(logs).join('\n'))
+  await browser.close()
+})()

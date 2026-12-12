@@ -1,0 +1,28 @@
+{
+  "name": "inventory-lookup",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3792",
+    "build": "next build",
+    "start": "next start -p 3792"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/dogfood-mr/pack/ishibashi0112-spreadsheet-grid-1.18.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/dogfood-mr/pack/ishibashi0112-spreadsheet-grid-core-1.18.0.tgz",
+    "next": "16.5.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

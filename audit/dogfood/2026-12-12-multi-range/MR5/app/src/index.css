@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; font-size: 14px; }
+.app { display: flex; flex-direction: column; height: 100%; padding: 8px 12px; gap: 6px; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar h1 { font-size: 16px; margin: 0 12px 0 0; }
+.toolbar .status { color: #666; font-size: 12px; }
+.tabs button[aria-pressed='true'] { font-weight: bold; text-decoration: underline; }
+.grid-area { flex: 1; min-height: 0; }
+.my-bar { display: flex; gap: 12px; padding: 4px 8px; font-size: 12px; border-top: 1px solid #ddd; }
+.toast { position: fixed; right: 16px; bottom: 16px; background: #333; color: #fff; padding: 8px 12px; border-radius: 6px; }

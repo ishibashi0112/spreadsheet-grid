@@ -33,7 +33,7 @@ Tool names follow `name` (default `'grid'`). The top 3 are always shown, and the
 | `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter)) |
 | `<name>_go_to_row` | Scrolls to the row by row key or display position and selects a cell (opens closed tree parents) |
 | `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time) |
-| `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells) |
+| `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |
 | `<name>_set_cells` (`editCells`) | Writes cells (up to 500 cells at a time; one undo) |
 
 - Failures don't throw; they return `{ ok: false, error }` (so AI can read and fix them). Cells that couldn't be written come back in `skipped` with a reason (`readOnly` / `notOption` / `invalid` and so on), and cells written but caught by input validation (`validationMode: 'mark'`) come back in `marked` with the message.

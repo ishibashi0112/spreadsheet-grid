@@ -6,11 +6,37 @@
 const NOTICE_CLASS = 'ssg-grid-notice';
 const DEFAULT_DURATION_MS = 4000;
 const GAP = 4;
-// 器の中に収めるための見積もり(1 行の案内の高さと、横に置ける幅。CSS の max-width と同じ)。
+// 器の中に収めるための見積もり(1 行の案内の高さと、横に置ける幅。CSS の max-width と同じ)。幅は文を入れた後に測り直します
+//   (変更 1.19.0 / 実アプリの点検 MR1-06: 見積もりの 320px のままだと、右端の列で短い案内がセルより左へずれていた)。
 const ESTIMATED_HEIGHT = 30;
 const ESTIMATED_WIDTH = 320;
+// 追加(1.19.0 / 実アプリの点検 MR1-01・MR2-05・MR6-06): 次の操作(器の中のキー・押す・ホイール・スクロール)で案内を消します。
+//   残ると、続けて成功したコピーや関係のない行の上に失敗の案内が数秒重なっていた。出した操作のイベントで消さないよう、
+//   見張りは文を入れる次のフレームから付けます。
+const DISMISS_EVENTS = ['keydown', 'pointerdown', 'wheel', 'scroll'] as const;
 
-const timers = /* @__PURE__ */ new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+type NoticeEntry = {
+  timer: ReturnType<typeof setTimeout>;
+  // 見張りを外す(付ける前なら付けない)。
+  stopWatching: () => void;
+};
+
+const entries = /* @__PURE__ */ new WeakMap<HTMLElement, NoticeEntry>();
+
+// 器の案内を消します(出ていなければ何もしない)。
+export const hideGridNotice = (root: HTMLElement): void => {
+  const entry = entries.get(root);
+  if (entry !== undefined) {
+    entries.delete(root);
+    clearTimeout(entry.timer);
+    entry.stopWatching();
+  }
+  for (const child of Array.from(root.children)) {
+    if (child instanceof HTMLElement && child.classList.contains(NOTICE_CLASS)) {
+      child.remove();
+    }
+  }
+};
 
 export const showGridNotice = (
   root: HTMLElement,
@@ -45,19 +71,48 @@ export const showGridNotice = (
   notice.style.left = `${Math.max(0, Math.round(left))}px`;
   notice.textContent = '';
   const target = notice;
+  const previous = entries.get(root);
+  if (previous !== undefined) {
+    clearTimeout(previous.timer);
+    previous.stopWatching();
+  }
+  let stopped = false;
+  let watching = false;
+  const onDismiss = (): void => {
+    hideGridNotice(root);
+  };
+  const stopWatching = (): void => {
+    stopped = true;
+    if (watching) {
+      watching = false;
+      for (const type of DISMISS_EVENTS) {
+        root.removeEventListener(type, onDismiss, true);
+      }
+    }
+  };
   const raf = doc.defaultView?.requestAnimationFrame ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
   raf(() => {
+    if (stopped || !target.isConnected) {
+      return;
+    }
     target.textContent = text;
+    // 文を入れた後の幅で、器の右端からはみ出さない所へ寄せ直します(セルの左端より右へは動かさない)。
+    if (rect !== null) {
+      const width = target.getBoundingClientRect().width;
+      if (width > 0) {
+        const fitted = Math.min(rect.left - rootRect.left, rootRect.width - width - GAP);
+        target.style.left = `${Math.max(0, Math.round(fitted))}px`;
+      }
+    }
+    watching = true;
+    for (const type of DISMISS_EVENTS) {
+      root.addEventListener(type, onDismiss, true);
+    }
   });
-  const previous = timers.get(root);
-  if (previous !== undefined) {
-    clearTimeout(previous);
-  }
-  timers.set(
-    root,
-    setTimeout(() => {
-      timers.delete(root);
-      target.remove();
+  entries.set(root, {
+    timer: setTimeout(() => {
+      hideGridNotice(root);
     }, durationMs),
-  );
+    stopWatching,
+  });
 };

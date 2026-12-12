@@ -33,7 +33,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_set_view` | フィルター・並び・検索・列の表示を変える([ことばで絞り込み](/docs/guides/ai-filter)の答えと同じ形で、同じ検査) |
 | `<name>_go_to_row` | 行キーか表示の位置でその行へスクロールし、セルを選ぶ(閉じたツリーの親は開く) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで) |
-| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで) |
+| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで。[複数の範囲](/docs/guides/multi-range-selection)を選んでいるときは `ranges` に範囲ごと) |
 | `<name>_set_cells`(`editCells`) | セルに書く(1 回 500 セルまで。元に戻す 1 回) |
 
 - 失敗は例外にせず `{ ok: false, error }` を返します(AI が読んで直せるように)。書けなかったセルは `skipped` に理由(`readOnly` / `notOption` / `invalid` など)を付けて、書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルは `marked` にメッセージを付けて返します。

@@ -1,0 +1,33 @@
+const { open, cellBox, ctrlClick, ctrlDrag, drag, snapshot, visibleRowKeys } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('f=excel&n=20000')
+  const vis = await visibleRowKeys(page)
+  const k = (i) => vis[i].key
+  await drag(page, await cellBox(page, k(0), 'owner'), await cellBox(page, k(1), 'owner'))
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(5), 'owner')))
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(7), 'memo')))
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(9), 'id'))) // 書けない
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(3), 'amount'))) // 最後 = 数値
+  await page.keyboard.type('120')
+  await page.keyboard.press('Control+Enter'); await page.waitForTimeout(400)
+  console.log('changes', await page.evaluate(() => window.__changes.length))
+  const d2 = await page.evaluate(() => window.__diff())
+  console.log('ctrl+enter', JSON.stringify(d2.map((c) => `${c.id}.${c.key}=${JSON.stringify(c.after)}`)))
+  const s = await snapshot(page)
+  console.log('ranges after', JSON.stringify(s.ranges), s.bar)
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300)
+  const s2 = await snapshot(page)
+  const same = await page.evaluate(() => { const a = window.__changes[0].prev, b = window.__rows(); let n = 0; for (let i = 0; i < a.length; i++) for (const key of Object.keys(a[i])) if (a[i][key] !== b[i][key]) n++; return n })
+  console.log('after undo diff vs orig', same, JSON.stringify(s2.ranges))
+  // F2 でテキスト列を編集して Ctrl+Enter
+  await drag(page, await cellBox(page, k(0), 'memo'), await cellBox(page, k(0), 'memo'))
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(2), 'memo')))
+  await ctrlClick(page, ...Object.values(await cellBox(page, k(4), 'owner')))
+  await page.keyboard.press('F2')
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText('一括の摘要')
+  await page.keyboard.press('Control+Enter'); await page.waitForTimeout(400)
+  console.log('F2+insertText ctrl+enter', JSON.stringify((await page.evaluate(() => window.__diff())).map((c) => `${c.id}.${c.key}=${JSON.stringify(c.after)}`)))
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

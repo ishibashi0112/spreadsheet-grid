@@ -151,6 +151,26 @@ describe('standardContextMenu', () => {
     expect(asAction(menu.expand('copy', cellParams(0, 0), state)).disabled).toBeUndefined();
   });
 
+  it('足した範囲の中で開いたとき: つなげない範囲はコピーを押せない形、切り取りと挿入はいつも押せない形、挿入の数は範囲の行の和(1.19.0 の点検 MR1-04・MR1-05)', () => {
+    const canCopy = vi.fn(() => false);
+    const { menu } = setup({ canCopy });
+    const extra: GridSelection = { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } } };
+    const selection: GridSelection = { type: 'cell', range: { start: { row: 2, col: 1 }, end: { row: 2, col: 1 } } };
+    const state = { selection, activeCell: { row: 2, col: 1 }, extraSelections: [extra] };
+    expect(asAction(menu.expand('copy', cellParams(2, 1, true), state)).disabled).toBe(true);
+    expect(canCopy).toHaveBeenLastCalledWith({ selection, activeCell: { row: 2, col: 1 }, extraSelections: [extra] });
+    expect(asAction(menu.expand('cut', cellParams(2, 1, true), state)).disabled).toBe(true);
+    const insert = asAction(menu.expand('insertRowAbove', cellParams(2, 1, true), state));
+    expect(insert.disabled).toBe(true);
+    expect(insert.label).toBe('上に 2 行を挿入');
+    // つなげる範囲ならコピーは押せる(disabled を持たない)。範囲の外で開いたら今までどおり。
+    canCopy.mockReturnValue(true);
+    expect(asAction(menu.expand('copy', cellParams(2, 1, true), state)).disabled).toBeUndefined();
+    canCopy.mockReturnValue(false);
+    expect(asAction(menu.expand('copy', cellParams(1, 0, false), state)).disabled).toBeUndefined();
+    expect(asAction(menu.expand('cut', cellParams(1, 0, false), state)).disabled).toBeFalsy();
+  });
+
   it('上に行を挿入: 範囲のデータの行の数だけ作り、rows の中の位置へ足し、足した最初の行へ移る', () => {
     let next = 100;
     const { menu, args } = setup({ createRow: () => ({ id: next++, name: '', qty: null }) });

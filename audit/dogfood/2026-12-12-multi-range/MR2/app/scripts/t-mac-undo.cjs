@@ -1,0 +1,22 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open({ mac: true, failRate: 0 });
+  await L.waitForGrid(page);
+  await L.dragCells(page, [3, 5], [5, 5]);
+  await L.dragCells(page, [3, 6], [5, 6], { mod: 'Meta' });
+  const r0 = await L.snapshotRows(page);
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(200);
+  console.log('Backspace diff', L.diffRows(r0, await L.snapshotRows(page)).length);
+  await page.keyboard.press('Meta+z');
+  await page.waitForTimeout(200);
+  console.log('Meta+z diff', L.diffRows(r0, await L.snapshotRows(page)).length, 'ranges', (await L.ranges(page)).length);
+  await page.keyboard.press('Meta+Shift+z');
+  await page.waitForTimeout(200);
+  console.log('Meta+Shift+z diff', L.diffRows(r0, await L.snapshotRows(page)).length);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('Control+z on mac diff', L.diffRows(r0, await L.snapshotRows(page)).length);
+  console.log('\nlogs:\n' + logs.filter((l) => !l.includes('DevTools') && !l.includes('HMR')).join('\n'));
+  await browser.close();
+})();

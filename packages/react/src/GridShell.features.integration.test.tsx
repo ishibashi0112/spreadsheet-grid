@@ -33,6 +33,7 @@ import { cellSpanFeature } from './features/cellSpan';
 import { contextMenuFeature } from './features/contextMenu';
 import { standardContextMenuFeature } from './features/standardContextMenu';
 import { cellNotesFeature } from './features/cellNotes';
+import { multiRangeSelectionFeature } from './features/multiRangeSelection';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
 import { motionExtrasFeature } from './features/motionExtras';
@@ -110,6 +111,13 @@ const StandardContextMenuGrid = createSpreadsheetGrid({
 const CellNotesOnlyGrid = createSpreadsheetGrid({ features: { cellNotes: cellNotesFeature } });
 const CellNotesMenuGrid = createSpreadsheetGrid({
   features: { contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature, cellNotes: cellNotesFeature },
+});
+const MultiRangeOnlyGrid = createSpreadsheetGrid({ features: { multiRangeSelection: multiRangeSelectionFeature } });
+const MultiRangeGroupingGrid = createSpreadsheetGrid({
+  features: { multiRangeSelection: multiRangeSelectionFeature, grouping: groupingFeature },
+});
+const MultiRangePaginationGrid = createSpreadsheetGrid({
+  features: { multiRangeSelection: multiRangeSelectionFeature, pagination: paginationFeature },
 });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -982,6 +990,179 @@ describe('差し込み式: cellSpan', () => {
     const FullGrid = createSpreadsheetGrid({ features: { cellSpan: cellSpanFeature, serverSide: serverSideFeature } });
     render(<FullGrid dataSource={dataSource} columns={spanColumns} rowKeyGetter={(r) => r.id} />);
     expect(warn.mock.calls.filter(([message]) => String(message).includes('spanRows / colSpan'))).toHaveLength(1);
+  });
+});
+
+describe('差し込み式: multiRangeSelection', () => {
+  type RangeRow = { id: number; a: number; b: number; c: number };
+  const rangeRows: RangeRow[] = [
+    { id: 1, a: 1, b: 2, c: 3 },
+    { id: 2, a: 4, b: 5, c: 6 },
+    { id: 3, a: 7, b: 8, c: 9 },
+  ];
+  const rangeColumns: GridColumn<RangeRow>[] = [
+    { key: 'a', title: 'A', width: 80 },
+    { key: 'b', title: 'B', width: 80 },
+    { key: 'c', title: 'C', width: 80 },
+  ];
+  const bottomChips = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('.ssg-bar--bottom .ssg-bar-chip'))
+      .filter((chip) => chip.closest('.ssg-bar-aggregates') === null)
+      .map((chip) => chip.textContent);
+  const cellOf = (container: HTMLElement, row: number, key: string) =>
+    container.querySelector<HTMLElement>(`[data-row-index="${row}"] [data-ssg-col-key="${key}"]`)!;
+  const click = (cell: HTMLElement, init: { ctrlKey?: boolean; metaKey?: boolean } = {}) => {
+    fireEvent.pointerDown(cell, { button: 0, pointerType: 'mouse', pointerId: 1, ...init });
+    fireEvent.pointerUp(cell, { button: 0, pointerType: 'mouse', pointerId: 1, ...init });
+  };
+
+  it('機能セットに無ければ Ctrl + クリックは今までどおり選び直し、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const { container } = render(
+      <MinimalGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    click(cellOf(container, 0, 'a'));
+    click(cellOf(container, 2, 'c'), { ctrlKey: true, metaKey: true });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(1);
+    expect(container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('multiRangeSelection: multiRangeSelectionFeature'))).toHaveLength(1);
+  });
+
+  it('multiRangeSelection だけを入れた構成では Ctrl + クリックで範囲を足し、枠・セルの印・下部バーに出る', () => {
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const { container } = render(
+      <MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    click(cellOf(container, 0, 'a'));
+    click(cellOf(container, 2, 'c'), { ctrlKey: true, metaKey: true });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    expect(container.querySelectorAll('.ssg-selection-overlay--extra').length).toBeGreaterThan(0);
+    expect(cellOf(container, 0, 'a').getAttribute('aria-selected')).toBe('true');
+    expect(cellOf(container, 2, 'c').getAttribute('aria-selected')).toBe('true');
+    expect(cellOf(container, 1, 'b').getAttribute('aria-selected')).not.toBe('true');
+    expect(bottomChips(container).slice(2, 6)).toEqual(['セル C3', '範囲 A1, C3', '2 セル / 2 行', '2 列']);
+    // Ctrl を押さずに選び直すと 1 つの範囲に戻る。
+    click(cellOf(container, 1, 'b'));
+    expect(ref.current?.getSelectionRanges()).toHaveLength(1);
+    expect(container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
+  });
+
+  it('multiRangeSelection を外したら足した範囲も外す', () => {
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const view = render(
+      <MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    act(() => {
+      ref.current?.selectRanges([
+        { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } } },
+        { type: 'cell', range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } } },
+      ]);
+    });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    view.rerender(<MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} />);
+    expect(ref.current?.getSelectionRanges()).toEqual([
+      { type: 'cell', range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } } },
+    ]);
+    expect(view.container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
+  });
+
+  // 1.19.0 の実アプリの点検 MR1-02: チェックボックスの列のセルを Ctrl で押したら、値を切り替えずに範囲を足す。
+  it('チェックボックスの列の Ctrl + クリックは値を変えずに範囲を足す(範囲を足さない表は今までどおり切り替える)', () => {
+    type CRow = { id: number; name: string; done: boolean };
+    const checkRows: CRow[] = [
+      { id: 1, name: 'x', done: false },
+      { id: 2, name: 'y', done: false },
+    ];
+    const checkColumns: GridColumn<CRow>[] = [
+      { key: 'name', title: '名前', width: 80 },
+      { key: 'done', title: '済み', width: 80, editor: { type: 'checkbox' } },
+    ];
+    const ctrlClickCheckbox = (container: HTMLElement, row: number) => {
+      const cell = cellOf(container, row, 'done');
+      click(cell, { ctrlKey: true });
+      fireEvent.click(cell.querySelector('[role="checkbox"]')!, { ctrlKey: true });
+    };
+    const onRowsChange = vi.fn();
+    const ref = createRef<SpreadsheetGridHandle<CRow>>();
+    const view = render(
+      <MultiRangeOnlyGrid
+        ref={ref}
+        rows={checkRows}
+        columns={checkColumns}
+        onRowsChange={onRowsChange}
+        rowKeyGetter={(r) => r.id}
+        multiRangeSelection
+      />,
+    );
+    click(cellOf(view.container, 0, 'name'));
+    ctrlClickCheckbox(view.container, 1);
+    expect(onRowsChange).not.toHaveBeenCalled();
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    view.rerender(
+      <MultiRangeOnlyGrid ref={ref} rows={checkRows} columns={checkColumns} onRowsChange={onRowsChange} rowKeyGetter={(r) => r.id} />,
+    );
+    ctrlClickCheckbox(view.container, 1);
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect((onRowsChange.mock.calls[0]?.[0] as CRow[])[1]?.done).toBe(true);
+  });
+
+  const sizeChip = (container: HTMLElement) => bottomChips(container).find((text) => text?.includes('セル /'));
+
+  // 段 3 で直したもの: グループ行のある表で、件数(グループ行を数えない)で範囲の端を詰めて下の範囲を数え落としていた。
+  it('行グルーピングの表でも、下の方の範囲を数え落とさない(範囲は表示の行の番号)', () => {
+    type GRow = { id: number; name: string; region: string };
+    const groupRows: GRow[] = [
+      { id: 1, name: 'alpha', region: '東' },
+      { id: 2, name: 'beta', region: '西' },
+      { id: 3, name: 'gamma', region: '東' },
+      { id: 4, name: 'delta', region: '西' },
+    ];
+    const groupColumns: GridColumn<GRow>[] = [
+      { key: 'region', title: '地域', width: 100, rowGroup: true },
+      { key: 'name', title: '名前', width: 120 },
+    ];
+    const ref = createRef<SpreadsheetGridHandle<GRow>>();
+    const { container } = render(
+      <MultiRangeGroupingGrid ref={ref} rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    const col = ref.current?.getColIndex('name') ?? -1;
+    // 表示の行: 東(グループ)・alpha・gamma・西(グループ)・beta・delta。最後の行は 5(件数の 4 より下)。
+    act(() => {
+      ref.current?.selectRanges([
+        { type: 'cell', range: { start: { row: 1, col }, end: { row: 1, col } } },
+        { type: 'cell', range: { start: { row: 5, col }, end: { row: 5, col } } },
+      ]);
+    });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    expect(sizeChip(container)).toBe('2 セル / 2 行');
+  });
+
+  // 別視点の見直し QA-1: ページ送りの表の列の範囲は、そのページの行だけを数える(前のページの行を数えない)。
+  it('ページ送りの表で 2 ページ目の列を 2 つ選ぶと、下部バーはそのページの行だけを数える', () => {
+    const manyRows: RangeRow[] = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, a: index, b: index, c: index }));
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const { container } = render(
+      <MultiRangePaginationGrid
+        ref={ref}
+        rows={manyRows}
+        columns={rangeColumns}
+        rowKeyGetter={(r) => r.id}
+        pagination={{ pageSize: 2 }}
+        multiRangeSelection
+      />,
+    );
+    act(() => {
+      ref.current?.setPage(1);
+    });
+    act(() => {
+      ref.current?.selectRanges([
+        { type: 'col', startCol: 0, endCol: 0 },
+        { type: 'col', startCol: 2, endCol: 2 },
+      ]);
+    });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    expect(sizeChip(container)).toBe('4 セル / 2 行');
   });
 });
 

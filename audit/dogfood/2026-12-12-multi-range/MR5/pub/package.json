@@ -1,0 +1,16 @@
+{
+  "name": "mr5-shift-board-pub",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "1.18.0",
+    "@solidjs/web": "2.0.5",
+    "solid-js": "2.0.5"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  }
+}

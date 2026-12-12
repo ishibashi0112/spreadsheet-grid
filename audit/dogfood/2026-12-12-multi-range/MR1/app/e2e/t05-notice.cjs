@@ -1,0 +1,32 @@
+const L = require('./lib.cjs')
+const notice = (page) => page.evaluate(() => [...document.querySelectorAll('.ssg-grid-notice')].map((e) => e.textContent))
+;(async () => {
+  const { browser, page, logs } = await L.open()
+  await L.click(page, 'EX-00001', 'applicant'); await L.click(page, 'EX-00005', 'amount', ['Control'])
+  await page.keyboard.press('Control+c')
+  const t0 = Date.now()
+  for (let i = 0; i < 12; i++) { await page.waitForTimeout(500); const n = await notice(page); console.log(((Date.now() - t0) / 1000).toFixed(1), n); if (!n.length) break }
+  // 失敗 → すぐ成功のコピー
+  await page.keyboard.press('Control+c')
+  await page.waitForTimeout(200)
+  console.log('fail notice', await notice(page))
+  await L.drag(page, ['EX-00001', 'amount'], ['EX-00003', 'amount']); await L.drag(page, ['EX-00001', 'applicant'], ['EX-00003', 'applicant'], ['Control'])
+  console.log('after selecting new ranges', await notice(page))
+  await page.keyboard.press('Control+c')
+  await page.waitForTimeout(200)
+  console.log('after success copy', await notice(page), JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())))
+  // Escape で消えるか
+  await L.click(page, 'EX-00001', 'applicant'); await L.click(page, 'EX-00005', 'amount', ['Control'])
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(100)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
+  console.log('after Esc', await notice(page))
+  // スクロールで消えるか / 付いていくか
+  await L.click(page, 'EX-00001', 'applicant'); await L.click(page, 'EX-00005', 'amount', ['Control'])
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(100)
+  const before = await page.locator('.ssg-grid-notice').boundingBox()
+  await page.mouse.move(600, 400); await page.mouse.wheel(0, 200); await page.waitForTimeout(300)
+  const after = await page.locator('.ssg-grid-notice').boundingBox().catch(() => null)
+  console.log('notice box before', before, 'after scroll', after)
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

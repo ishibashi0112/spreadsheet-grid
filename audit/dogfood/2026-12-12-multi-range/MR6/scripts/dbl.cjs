@@ -1,0 +1,42 @@
+const { chromium } = require('playwright');
+const BASE = process.argv[2];
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/?mode=multi`);
+  await page.waitForSelector('[data-pane="center"].ssg-body-row');
+  const box = async (r, key) => { const b = await page.locator(`[data-pane="center"].ssg-body-row[data-row-index="${r}"] [data-ssg-col-key="${key}"]`).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const st = () => page.evaluate(() => ({ n: window.__grid.getSelectionRanges().length, bar: document.querySelector('.ssg-bar--bottom .ssg-bar-trailing, .ssg-bar--bottom')?.textContent?.match(/範囲[^0-9]*[^セ]*/)?.[0], editing: !!document.querySelector('[role="group"][aria-label$="を編集"]') }));
+  let [x, y] = await box(9, 'item');
+  await page.mouse.click(x, y);
+  // 同じセルを Ctrl を押しながら 2 回押す(ダブルクリックではなく、間をあけて)
+  [x, y] = await box(10, 'customer');
+  await page.keyboard.down('Control');
+  await page.mouse.click(x, y);
+  await page.waitForTimeout(600);
+  await page.mouse.click(x, y);
+  await page.keyboard.up('Control');
+  const twoClicks = await st();
+  await page.evaluate(() => navigator.clipboard.writeText('前'));
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(300);
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  const notice = await page.evaluate(() => document.querySelector('.ssg-grid-notice')?.textContent);
+  // Ctrl+ダブルクリック
+  await page.keyboard.press('Escape');
+  [x, y] = await box(12, 'item');
+  await page.mouse.click(x, y);
+  [x, y] = await box(13, 'customer');
+  await page.keyboard.down('Control');
+  await page.mouse.dblclick(x, y);
+  await page.keyboard.up('Control');
+  await page.waitForTimeout(200);
+  const dbl = await st();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  const afterEsc = await st();
+  console.log(JSON.stringify({ twoClicks, clip, notice, dbl, afterEsc }));
+  await browser.close();
+})();

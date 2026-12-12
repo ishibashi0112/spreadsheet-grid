@@ -602,6 +602,7 @@ S6-01。`primitives/clickTarget.ts`)/ テーマの CSS のコメントのパッ�
   | `EFFECT_WRITES_OWN_SOURCE` | `newRow` | 入力行にいる間に行の数が変わったとき(1.10.0 から) | アクティブセルを新しい入力行の位置へ付け直す・入力行から出たら下書きを行にする |
   | `EFFECT_WRITES_OWN_SOURCE` | `history` | 元に戻す / やり直すの後(1.9.0 で確認) | 戻した rows を描いた後に履歴の控えを合わせる |
   | `EFFECT_WRITES_OWN_SOURCE` | `rowSelectionCommands` | 行を消した後(1.9.0 で確認) | 消えた行のキーを行の選択から外す |
+  | `EFFECT_WRITES_OWN_SOURCE` | `multiRange` | `multiRangeSelection` で範囲を足したまま `rows` を差し替え、範囲の端の行が変わったとき(1.19.0 から) | 番号のずれた足した範囲を外す |
 
   どれも「変化の後に状態を合わせ直す」処理で、React 版も同じ描き直しをしている(レイアウト effect / effect の中の dispatch。
   React は知らせない)。手間は DOM を 2 回書くぶん。Solid が勧める直し方(合わせ直した値を memo で

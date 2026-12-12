@@ -14,7 +14,7 @@
 //   書き込みは clientSide = handleRowsChange(履歴のラッパ)、serverSide = applyServerSideCellEdits(書き戻し)です。
 //   状態はイベントの時点の store から読みます(getUiState。controllers/liveUiState)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
-import type { CellCoord, GridColumn, GridUiState, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
+import type { CellCoord, GridColumn, GridSelection, GridUiState, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import { buildClearCellEdits, clearCellsInSelection } from '../logic/clearCells';
 import { toggleCheckboxValue } from '../logic/checkboxEditor';
 import { resolveCellParser, writeRowsCell } from '../logic/editorValues';
@@ -103,7 +103,12 @@ export type CellCommands<T extends object> = {
   toggleCheckbox: (cell: CellCoord) => void;
   writeCellValue: (viewIndex: number, row: T, column: GridColumn<T>, nextValue: unknown) => void;
   // 変更(1.18.0 / 右クリックの標準の項目): scope を渡すと今の選択の代わりにその範囲を消します(選択そのものは変えない)。
-  clearSelectedCells: (scope?: { selection: GridUiState['selection']; activeCell: CellCoord }) => void;
+  //   変更(1.19.0 / 複数の範囲): scope の extraSelections(足した範囲)も消します。
+  clearSelectedCells: (scope?: {
+    selection: GridUiState['selection'];
+    activeCell: CellCoord;
+    extraSelections?: GridUiState['extraSelections'];
+  }) => void;
   // 追加(1.18.0 の点検 MN4-03 / MN3-01): そのセル(ページの中の番号)を書き換えられるか(読み取り専用 / canEditCell = ツリーデータの
   //   集計のセルを含む / 列の editable / 合成列 / データの行でない行)。右クリックの切り取り・内容を消すを押せない形にするのに使う。
   canWriteCell: (cell: CellCoord) => boolean;
@@ -202,36 +207,53 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     }
     const current = args;
     const { rows, rowModel, orderedColumns, handleRowsChange, applyServerSideCellEdits } = current;
-    const { selection, activeCell } = scope ?? readLiveUiState(current);
+    const live = scope ?? readLiveUiState(current);
+    const { selection, activeCell } = live;
     const viewRowCount = rowModel.getRowCount();
+    // 追加(1.19.0 / 複数の範囲): 範囲を足していれば、すべての範囲を消します(重なったセルは 1 回。1 回の書き込み)。
+    const extras = live.extraSelections;
+    let ranges: GridSelection[] = extras === undefined ? [selection] : [...extras, selection];
     // 追加(1.10.0 / 入力行): 入力行(アクティブセルだけが入る)では下書きのセルを消します(空の文字を貼ったのと同じ値)。
     if (activeCell !== null && isNewRowAt(rowModel, activeCell.row) && selection?.type !== 'col') {
       const column = orderedColumns[activeCell.col];
       const draft = rowModel.newRow?.hasDraft() ? rowModel.newRow.peekRow() : undefined;
-      if (column === undefined || draft === undefined || !canWrite(current, activeCell.row, activeCell.col, draft, column)) {
+      if (column !== undefined && draft !== undefined && canWrite(current, activeCell.row, activeCell.col, draft, column)) {
+        const clearedValue = resolveCellParser(column)('', draft);
+        const value = getCellValue(draft, column);
+        if (
+          !(Object.is(value, clearedValue) || (isEmptyCellValue(value) && isEmptyCellValue(clearedValue))) &&
+          decideCellWrite(column, draft, clearedValue).action !== 'reject'
+        ) {
+          rowModel.newRow?.writeRow(setCellValue(draft, column, clearedValue));
+        }
+      }
+      // 変更(1.19.0 / 複数の範囲): 足した範囲(入力行の手前で切ってある)があれば、続けてそれも消します(下書きとは別の書き込み)。
+      if (extras === undefined) {
         return;
       }
-      const clearedValue = resolveCellParser(column)('', draft);
-      const value = getCellValue(draft, column);
-      if (Object.is(value, clearedValue) || (isEmptyCellValue(value) && isEmptyCellValue(clearedValue))) {
-        return;
-      }
-      if (decideCellWrite(column, draft, clearedValue).action !== 'reject') {
-        rowModel.newRow?.writeRow(setCellValue(draft, column, clearedValue));
-      }
-      return;
+      ranges = [...extras];
     }
     // serverSide は見えている行を走査してセルの編集の集まりを作り、書き戻しへ流します(全件の rows が無いため)。
     //   読み込んでいない行(スケルトン)は飛ばします。
     if (applyServerSideCellEdits) {
-      const edits = buildClearCellEdits({
-        getRow: (viewIndex) => rowModel.getRow(viewIndex),
-        columns: orderedColumns,
-        selection,
-        activeCell,
-        viewRowCount,
-        canWriteCell: (viewIndex, colIndex, row, column) => canWrite(current, viewIndex, colIndex, row, column),
-      });
+      const edits: ServerSideCellEditInput<T>[] = [];
+      const seen = new Set<string>();
+      for (const range of ranges) {
+        for (const edit of buildClearCellEdits({
+          getRow: (viewIndex) => rowModel.getRow(viewIndex),
+          columns: orderedColumns,
+          selection: range,
+          activeCell,
+          viewRowCount,
+          canWriteCell: (viewIndex, colIndex, row, column) => canWrite(current, viewIndex, colIndex, row, column),
+        })) {
+          const id = `${edit.viewIndex}\u0000${edit.column.key}`;
+          if (!seen.has(id)) {
+            seen.add(id);
+            edits.push(edit);
+          }
+        }
+      }
       if (edits.length > 0) {
         applyServerSideCellEdits(edits);
       }
@@ -240,17 +262,23 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     if (!handleRowsChange) {
       return;
     }
-    const { nextRows, changed } = clearCellsInSelection({
-      rows,
-      resolveSourceIndex: (viewIndex) => rowModel.getSourceIndex(viewIndex),
-      columns: orderedColumns,
-      selection,
-      activeCell,
-      viewRowCount,
-      // canEditCell の rowIndex はビュー行の index(表示 / 編集開始と同じ。audit RD-4)。
-      canWriteCell: (_originalRowIndex, colIndex, row, column, viewIndex) =>
-        canWrite(current, viewIndex, colIndex, row, column),
-    });
+    let nextRows = rows;
+    let changed = false;
+    for (const range of ranges) {
+      const result = clearCellsInSelection({
+        rows: nextRows,
+        resolveSourceIndex: (viewIndex) => rowModel.getSourceIndex(viewIndex),
+        columns: orderedColumns,
+        selection: range,
+        activeCell,
+        viewRowCount,
+        // canEditCell の rowIndex はビュー行の index(表示 / 編集開始と同じ。audit RD-4)。
+        canWriteCell: (_originalRowIndex, colIndex, row, column, viewIndex) =>
+          canWrite(current, viewIndex, colIndex, row, column),
+      });
+      nextRows = result.nextRows;
+      changed ||= result.changed;
+    }
     if (changed) {
       handleRowsChange(nextRows);
     }

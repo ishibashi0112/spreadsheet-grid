@@ -1,0 +1,26 @@
+const { open, cellBox, ctrlClick, ctrlDrag, snapshot, colHeaderBox, rowHeaderBox, visibleRowKeys } = require('./lib.cjs')
+const R = (s) => JSON.stringify(s.ranges) + ' | ' + (s.bar || '').replace(/^.*?(セル [A-Z])/, '$1')
+;(async () => {
+  const { browser, page, logs } = await open('f=colGroups,pinnedCols&n=2000')
+  const vis = (await visibleRowKeys(page)).filter((v) => v.y > 260)
+  const grpBoxes = await page.evaluate(() => [...document.querySelectorAll('[data-ssg-col-group]')].map((e) => { const r = e.getBoundingClientRect(); return [e.getAttribute('data-ssg-col-group'), r.x + r.width / 2, r.y + r.height / 2] }))
+  await page.mouse.click(...Object.values(await cellBox(page, vis[0].key, 'memo')))
+  // 左固定側の「伝票」
+  await ctrlClick(page, grpBoxes[0][1], grpBoxes[0][2])
+  console.log('A ctrl 伝票(左)', R(await snapshot(page)))
+  // 中央側の「伝票」
+  await ctrlClick(page, grpBoxes[1][1], grpBoxes[1][2])
+  console.log('B ctrl 伝票(中央)', R(await snapshot(page)))
+  // Ctrl+列見出しをドラッグ(部門 → 摘要)
+  await ctrlDrag(page, await colHeaderBox(page, 'dept'), await colHeaderBox(page, 'memo'))
+  console.log('C ctrl-drag headers', R(await snapshot(page)))
+  // Ctrl+行番号をドラッグ
+  await ctrlDrag(page, await rowHeaderBox(page, vis[3].key), await rowHeaderBox(page, vis[6].key))
+  console.log('D ctrl-drag row headers', R(await snapshot(page)))
+  // Shift+グループ見出し(最後の範囲を広げる)
+  await page.keyboard.down('Shift'); await page.mouse.click(grpBoxes[4][1], grpBoxes[4][2]); await page.keyboard.up('Shift')
+  console.log('E shift group header', R(await snapshot(page)))
+  await page.screenshot({ path: '../shots/t25.png' })
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

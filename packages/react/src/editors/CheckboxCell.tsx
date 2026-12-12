@@ -9,7 +9,8 @@ import type { GridResolvedSlot } from '../model/gridTypes';
 type CheckboxCellProps = {
   checked: boolean;
   readOnly: boolean;
-  onToggle: () => void;
+  // 変更(1.19.0 / 実アプリの点検 MR1-02): 押したときの修飾キーを渡します(範囲を足す Ctrl / ⌘ + クリックでは値を変えないため)。
+  onToggle: (event: { ctrlKey: boolean; metaKey: boolean }) => void;
   // 追加(slot-props): classNames.checkbox の解決済みスロット(glyph へ転送)。
   slot?: GridResolvedSlot;
   // 追加(audit RD-10): アクセシブル名(列の見出し)。
@@ -30,9 +31,9 @@ export function CheckboxCell({
       aria-label={label}
       aria-disabled={readOnly || undefined}
       className="ssg-cell-checkbox"
-      onClick={() => {
+      onClick={(event) => {
         if (!readOnly) {
-          onToggle();
+          onToggle(event);
         }
       }}
     >
