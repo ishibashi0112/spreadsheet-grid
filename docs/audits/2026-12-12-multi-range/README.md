@@ -13,7 +13,8 @@
 | 4 | API リファレンス(日英)・CHANGELOG・Skill・ガイド(日英)とデモ・プレイグラウンド・型のテスト・`docs/next-major.md` | 済み(段 4 のコミット。API リファレンスに「複数の範囲(`multiRangeSelection`)」の節、ガイド `guides/multi-range-selection`(日英)とデモ、プレイグラウンドの切り替え(「業務アプリ」のプリセットで ON)、型のテスト `multiRange.tsx`(React 版・Solid 版)、`docs/next-major.md` の MR-1、README の機能の行) |
 | 5 | 別視点の見直しの修正 | 済み(段 5 のコミット。2 つの見直し(core と React 版 / Solid 版とドキュメント)の中 3・低 10 をすべて直した。下の「別視点の見直し」。テスト 4,205 件・Solid 版 534 + SSR 13) |
 | 6 | ハーネス `t-multi-range.mjs`・実アプリ 6 本の点検・修正 | 済み(ハーネス 64 項目 = React 版・Solid 版 × Chromium 158 / Firefox 162(geckodriver)/ WebKitGTK 2.52 で 64 / 64。実アプリ 6 本 MR1〜MR6 = `audit/dogfood/2026-12-12-multi-range/`。高 0・中 4・低 約 30、書かない表は 6 本とも 1.18.0 と差なし。中はすべて直し、低は直すか記録。下の「実アプリでの点検」) |
-| 7 | `audit:test` 全体・1.18.0 との回帰比較・全ゲート・大きさの数字・PR | まだ |
+| 7 | `audit:test` 全体・1.18.0 との回帰比較・全ゲート・大きさの数字・PR | 済み(`audit:test` 両版 1,896 / 1,896、書かない表は 1.18.0 と差なし(下の「確かめたこと」)、ゲートは `size:check` の上限の判断を待つほか全部通る、ドキュメントの大きさの数字を今の dist の実測へ) |
+| 8 | 初期 JS の上限(マージのカードでユーザーに聞く)・CLAUDE.md・CI | まだ |
 
 ## 決めたこと
 
@@ -41,7 +42,24 @@
 | 見出しの Ctrl + Shift + クリック | 行番号・列見出しの Shift つきのクリックは足さない(今の範囲を広げる = 1.18.0 と同じ)。セルの Ctrl + Shift + クリックは足した範囲を残して最後の範囲を広げる |
 | 結合と足した範囲 | 足した範囲もセルの範囲は結合のセルいっぱいへ広げる(最後の範囲と同じ。`cellSpanController` の `expandExtraSelections`) |
 | 入力行と `Delete` | 最後の範囲が入力行のときの `Delete` は、入力行の下書きのセルを消してから足した範囲も消す |
-| /lite の機能なしの大きさ | 機能なしの lite が 1.18.0 から +3.4KB(仕様の見込みは +0.6〜1.2KB)。内訳(minify 前の差)は reducer の足した範囲の扱い(仕様で本体に置く所)・ハンドルの `selectRanges` / `getSelectionRanges`(公開のハンドルなので機能なしでも最後の範囲を選ぶ・ページ送り・ラベル行の寄せ)・クリップボードの範囲ごとのコピーの通り道・`getSelectedRows` と標準の右クリックの範囲の和。部品へ移すにはハンドルとクリップボードの内部の関数を 10 個ほど渡す口が要るので、段 5 では移さず、大きさの上限のカードで判断を聞く |
+| /lite の機能なしの大きさ | 機能なしの lite が 1.18.0 から +3.7KB(段 5 の後で +3.4KB、段 6c の点検の修正で +0.3KB。仕様の見込みは +0.6〜1.2KB)。内訳(minify 前の差)は reducer の足した範囲の扱い(仕様で本体に置く所)・ハンドルの `selectRanges` / `getSelectionRanges`(公開のハンドルなので機能なしでも最後の範囲を選ぶ・ページ送り・ラベル行の寄せ)・クリップボードの範囲ごとのコピーの通り道・`getSelectedRows` と標準の右クリックの範囲の和。部品へ移すにはハンドルとクリップボードの内部の関数を 10 個ほど渡す口が要るので、段 5 では移さず、大きさの上限のカードで判断を聞く |
+
+## 確かめたこと
+
+- テスト: 段 5 の後で React 版と core 4,205・Solid 版 534・SSR 13。段 6c の後で 4,216・Solid 版 535・SSR 13。
+- ハーネス `t-multi-range.mjs` 64 項目(段 6): React 版・Solid 版 × Chromium 158 / Firefox 162(geckodriver)/ WebKitGTK 2.52 で 64 / 64。段 6c の後も Chromium で両版 64 / 64。
+- `audit:test` 全体(段 7): Chromium で React 版 1,896 / 1,896・Solid 版 1,896 / 1,896(1.18.0 の 1,832 + `t-multi-range.mjs` の 64。axe の 1 つは `AXE_PATH` が無いので SKIP)。
+- 大きさ(段 7。esbuild の初期 JS): full 274.23 / lite 129.50 / standard 158.68 / solid-full 296.81 / solid-lite 138.33 / solid-standard 171.47KB(1.18.0 の実測から +8.18 / +3.73 / +3.83 / +7.84 / +3.60 / +3.75。ai 15.07・solid-ai 15.74 は同じ、ai-agent は `read_selection` の `ranges` で 17.51 → 17.93)。`/lite` で足すと `multiRangeSelectionFeature` +3.3KB(Solid 版 +3.0KB)。
+- 段 7 のゲート: `tsc -b` と `tsc`(テスト)・eslint 0・`build:lib`・`types:check` 21 通り・`examples:check` 4 つ・Solid 版 typecheck / test 535 / SSR 13・website の `next build`。`size:check` は上限の判断を待つ(上の 6 つが今の上限を超える)。
+
+### 書かない表の回帰比較(1.18.0 と)
+
+`t-diff.mjs` の前の版と比べる形(`SSG_DIFF_HTML=1` = 描いた DOM の全体・通知の順番・作った行とセルの数まで)。1.18.0 のコミット(main の 0f965fa)の作業ツリーのハーネスを 6177 / 6179 で立てて、今のハーネス 5177 / 5179 と比べた。ハーネスの表は `multiRangeSelection` を書いていない(`t-multi-range.mjs` だけが `__setProps` で渡す)。でたらめな操作には `Control` を押したままのクリックも入るので、prop が無い表の `Ctrl+クリック` が 1.18.0 と同じ(範囲を足さない)ことも見ている。
+
+| 版 | 差の無い列 | 差の出た列と切り分け |
+| --- | --- | --- |
+| React 版 | 既定の 5 シナリオ × 6 = 30 / 30、追加(groups / tree / autoheight / `basic&tc=1` / `basic&nr=1`)× 3 = 15 / 15 | 無し |
+| Solid 版 | 既定 30 / 30、追加 12 / 15 | tree 1〜3: 開発時の警告 `HUGE_FAN_OUT`(`treeStage`)の文の中のソースの行番号だけ(1010 → 1023。購読の数を含めて文はほかに同じ。1.9.0 から記録済みで、1.18.0 の比較でも同じ形) |
 
 ## 別視点の見直し(段 5)
 

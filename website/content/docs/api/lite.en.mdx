@@ -73,7 +73,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.6KB (+ 0.9KB lazy) |
-| `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.1KB |
+| `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.3KB |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -81,10 +81,10 @@ Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 266KB |
-| `/lite` with no features | About 126KB |
-| `/lite` + `standardFeatures` | About 155KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 160KB |
+| All-in-one (`SpreadsheetGrid`) | About 274KB |
+| `/lite` with no features | About 130KB |
+| `/lite` + `standardFeatures` | About 159KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 164KB |
 
 - Each feature's estimate is the increase when added alone to "no features"; combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).
