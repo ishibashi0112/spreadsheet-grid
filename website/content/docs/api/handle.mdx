@@ -68,6 +68,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `focus()` | グリッド(キー操作を受ける要素)へフォーカスを移す(`imeDirectInput` 有効時は入力受けへ)。右クリックメニューから開いたモーダルを閉じた後など、キーがグリッドへ届かなくなったときに呼ぶ。 |
 | `focusNewRow()` | 入力行(`newRow`)の最初の編集できるセルへ移り、見える位置へスクロールしてフォーカスをグリッドへ移す(打つとそのまま入力行の編集が始まる。1.10.0 から)。移ったら `true`。入力行が無い(`newRow` が効いていない)・編集できる列が無いときは `false` で何もしない。 |
 | `commitNewRow()` | 入力行(`newRow`)の下書きを今すぐ行にする(`rows` の末尾へ足して `onRowsChange` 1 回。1.10.0 から)。キーボードの保存(`Ctrl+S` など、フォーカスがグリッドに残る操作)の前に呼ぶ。入力行を編集中なら、先にエディタを確定する(フォーカスはグリッドへ戻る)。行にしたら `true`。下書きが無い・入力行が無いときは `false`。 |
+| `stopRowEdit(options?)` | 編集中の行を保存して行の編集を終える(1.20.0 から。`editMode: 'row'`)。開いている欄の打ちかけも書く。保存したら(変わった値が無くても)`true`。検査が通らなければ `false` で、最初のエラーの欄を開く。`{ cancel: true }`(`GridStopRowEditOptions`)は保存せずに取り消して `true`。編集中の行が無ければ `false`。キーボードの保存(`Ctrl+S` など)の前に呼ぶ。 |
 | `startEditing(viewRowIndex, colIndex)` | そのセル(引数なしの `startEditing()` はアクティブセル。片方だけは渡せない)の編集を始める(`F2` と同じ。今の値でエディタを開く)。セルを単一選択にして見える位置へスクロールし、フォーカスもエディタへ移す。始めたら `true`。編集できないセル(`readOnly` / `editable: false` / `canEditCell` / checkbox 列 / グループ行 / ラベル行)・範囲外・編集中は `false` で何もしない。 |
 
 ```tsx

@@ -320,6 +320,10 @@ export type GridApiArgs<T> = {
     | undefined;
   // 追加(1.20.0 / validateRow): setCellValues で書く行の検査(書いて新しくエラーが出るなら文 = その行のセルは書かない)。
   checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
+  // 追加(1.20.0 / editMode: 'row'): setCellValues の関数の形の書き込みの包み(編集中の行へ書いた欄は下書きへ回す)と、
+  //   ハンドルの stopRowEdit の本体(機能 rowEdit の engine/rowEditController)。
+  wrapRowsUpdate?: ((update: (prev: T[]) => T[]) => (prev: T[]) => T[]) | undefined;
+  stopRowEdit?: ((options?: { cancel?: boolean | undefined }) => boolean) | undefined;
   redoRows: () => void;
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
@@ -1247,6 +1251,10 @@ export const createGridApi = <T,>(
       return true;
     },
 
+    // 追加(1.20.0 / editMode: 'row'): 編集中の行を保存して終えます(cancel: true は取り消し)。保存できない(検査を通らない)ときは
+    //   最初のエラーの欄を開いて false。編集中の行が無いときも false。
+    stopRowEdit: (options) => args?.stopRowEdit?.(options) ?? false,
+
     // 追加(1.10.0 の実アプリの点検 E1-03): 入力行の下書きを今すぐ行にします(rows の末尾へ足して onRowsChange 1 回)。入力行を
     //   編集中なら、先にフォーカスをグリッドへ戻してエディタを確定させます(blur の確定が下書きへ書く)。
     commitNewRow: () => {
@@ -2107,10 +2115,11 @@ export const createGridApi = <T,>(
       let called = false;
       // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(行は行キーで引き直す)。1 つも書かなければ
       //   同じ配列を返し、履歴は積みません(core controllers/historyController の applyRows)。
-      clientWrite((prev) => {
+      const update = (prev: T[]): T[] => {
         called = true;
         return applyEdits(prev) as T[];
-      });
+      };
+      clientWrite(s.wrapRowsUpdate ? s.wrapRowsUpdate(update) : update);
       // onRowsChange が無い(履歴が関数を呼ばなかった)ときは書けません。
       if (!called) {
         pending.forEach((write) => skip(write, 'readOnly'));
@@ -2395,6 +2404,7 @@ export const createGridApi = <T,>(
         name === 'startEditing' ||
         name === 'focusNewRow' ||
         name === 'commitNewRow' ||
+        name === 'stopRowEdit' ||
         name === 'goToNextChange' ||
         name === 'goToPrevChange' ||
         name === 'openCellNote'

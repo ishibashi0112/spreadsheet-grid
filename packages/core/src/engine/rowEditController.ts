@@ -73,6 +73,8 @@ export type RowEditStopParams<T> = RowEditStartParams<T> & {
 export type RowEditMessage = {
   text: string;
   columnKey: string | null;
+  // 欄の名前(列の title。空なら key)。行のエラーは null。
+  columnTitle: string | null;
 };
 
 // シェルが描くための今の状態(変わるたびに新しいオブジェクト)。
@@ -146,10 +148,15 @@ export type RowEditController<T> = {
   update: (args: RowEditControllerArgs<T>) => void;
   // 行の編集の下書きを重ねた行モデル(active でなければ base のまま。base が同じなら同じオブジェクト)。
   wrapRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
+  // 検索と置換が探す行モデル(ページの前の全部の行)に下書きを重ねます。編集中の元の行と同じオブジェクトの行を下書きにし、
+  //   下書きが変わるたびに新しいオブジェクトを返します(検索が探し直す)。active でなければ base のまま。
+  wrapSearchRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
   // 編集中の行を下書きにした rows(まとめて書く操作が読む行。直した欄が無ければ渡した rows のまま)。
   wrapRows: (rows: T[]) => T[];
   // まとめて書く操作の書き込みの口を包みます(編集中の行は下書きへ、ほかの行は validateRow で絞る)。
   wrapRowsChange: (change: (nextRows: T[]) => void) => (nextRows: T[]) => void;
+  // 関数の形の書き込み(setCellValues)の包み。編集中の行へ書いた欄は下書きへ回します。
+  wrapRowsUpdate: (update: (prev: T[]) => T[]) => (prev: T[]) => T[];
   wrapServerSideEdits: <A extends unknown[]>(
     apply: (edits: ServerSideCellEditInput<T>[], ...rest: A) => number,
   ) => (edits: ServerSideCellEditInput<T>[], ...rest: A) => number;
@@ -191,8 +198,18 @@ export type RowEditController<T> = {
   getSnapshot: () => RowEditSnapshot<T> | null;
   subscribe: (listener: () => void) => () => void;
   attach: (root: HTMLElement | null) => void;
+  // 保存 / 取消の帯を編集中の行の下(入らなければ上)へ置きます。描いた後と表のスクロールで呼びます。insets は見える所の
+  //   上下で行が隠れる高さ(列見出し・上の固定行 / 合計行・下の固定行)。省くと前に渡した値。
+  layoutStrip: (insets?: RowEditStripInsets) => void;
   dispose: () => void;
 };
+
+export type RowEditStripInsets = { top: number; bottom: number };
+
+// 帯の目印(置いた後に付ける。付いていない間は CSS で隠す)。
+export const ROW_EDIT_STRIP_PLACED_ATTRIBUTE = 'data-ssg-placed';
+const STRIP_GAP = 4;
+const STRIP_SIDE_MARGIN = 6;
 
 // 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。
 type RowEditOp<T> =
@@ -247,9 +264,11 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   let blockMouseDown = false;
   // 包んだ行モデル(base が同じなら同じオブジェクト)と、編集中の行の下書きを重ねた rows の控え。
   let wrapped: { base: RowModel<T>; model: RowModel<T> } | null = null;
+  let wrappedSearch: { base: RowModel<T>; session: RowEditSession<T> | null; version: number; model: RowModel<T> } | null = null;
   let wrappedRows: { rows: T[]; version: number; index: number; out: T[] } | null = null;
   let snapshot: RowEditSnapshot<T> | null = null;
   let snapshotStale = true;
+  let stripInsets: RowEditStripInsets = { top: 0, bottom: 0 };
   const listeners = new Set<() => void>();
 
   const notify = () => {
@@ -533,13 +552,35 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
   };
 
-  // 最初のエラーの欄(無ければ最初の欄)を開きます。
+  // 帯を一瞬光らせます(保存できないまま行を出ようとしたとき。CSS の [data-ssg-flash])。
+  let flashTimer: ReturnType<typeof setTimeout> | null = null;
+  const flashStrip = () => {
+    const shell = args?.gridRootRef.current ?? null;
+    const strip = shell === null ? null : stripOf(shell);
+    if (strip === null) {
+      return;
+    }
+    strip.removeAttribute('data-ssg-flash');
+    // 続けて光らせるときにアニメーションを始めからにします。
+    void strip.offsetWidth;
+    strip.setAttribute('data-ssg-flash', '');
+    if (flashTimer !== null) {
+      clearTimeout(flashTimer);
+    }
+    flashTimer = setTimeout(() => {
+      flashTimer = null;
+      strip.removeAttribute('data-ssg-flash');
+    }, 1300);
+  };
+
+  // 最初のエラーの欄(無ければ最初の欄)を開きます。保存できずに行を出ようとしたときに呼ぶので、帯も光らせます。
   const openFirstError = () => {
     const current = args;
     const s = session;
     if (current === null || s === null || s.viewRow < 0) {
       return;
     }
+    flashStrip();
     const real = realRowOf(current, s);
     if (real === undefined) {
       return;
@@ -613,6 +654,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     const current = args;
     if (current === null || current.validateRow === undefined) {
       return null;
+    }
+    // 編集中の行(元の行か下書き)への書き込みは下書きへ回り、検査は保存のときにします。
+    const s = session;
+    if (s !== null && current.enabled) {
+      const real = realRowOf(current, s);
+      if (real !== undefined && (before === real || before === overlay(s, real))) {
+        return null;
+      }
     }
     return checkRowWrite(current.validateRow, before, after, columnsOf(current));
   };
@@ -708,6 +757,41 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
     change(out);
   };
+
+  // 関数の形の書き込み(setCellValues = 履歴の applyRows)。前の行に下書きを重ねて渡し、編集中の行へ書いた欄は下書きへ回して、
+  //   返す行では元の行に戻します(検査は書き込み側の checkRowWrite)。何も変わらなければ前の配列のまま。
+  const wrapRowsUpdate =
+    (update: (prev: T[]) => T[]) =>
+    (prev: T[]): T[] => {
+      const current = args;
+      const s = session;
+      if (current === null || s === null || !current.enabled || current.applyServerSideCellEdits !== undefined) {
+        return update(prev);
+      }
+      const index = findSourceIndex(current, prev, s.rowKey, s.viewRow);
+      const realRow = index < 0 ? undefined : prev[index];
+      if (realRow === undefined) {
+        return update(prev);
+      }
+      const seen = prev.slice();
+      const before = overlay(s, realRow);
+      seen[index] = before;
+      const next = update(seen);
+      if (next === seen) {
+        return prev;
+      }
+      const after = next[index];
+      let out = next;
+      if (after !== undefined && after !== before && next.length >= prev.length) {
+        if (absorb(current, s, realRow, before, after)) {
+          revalidate(current, s, overlay(s, realRow));
+          notify();
+        }
+        out = next.slice();
+        out[index] = realRow;
+      }
+      return out.length === prev.length && out.every((row, i) => row === prev[i]) ? prev : out;
+    };
 
   const wrapServerSideEdits =
     <A extends unknown[]>(apply: (edits: ServerSideCellEditInput<T>[], ...rest: A) => number) =>
@@ -1320,7 +1404,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       doc.removeEventListener('input', handleInput, true);
       doc.removeEventListener('paste', handlePaste, true);
     }
+    root?.removeEventListener('scroll', handleScroll, true);
     root = next;
+    root?.addEventListener('scroll', handleScroll, true);
     doc = next?.ownerDocument ?? null;
     if (doc !== null) {
       doc.addEventListener('keydown', handleKeyDown, true);
@@ -1423,7 +1509,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     let errorKeys: ReadonlySet<string> = EMPTY_KEYS;
     if (s.errors !== null) {
       if (s.errors.row !== null) {
-        messages.push({ text: s.errors.row, columnKey: null });
+        messages.push({ text: s.errors.row, columnKey: null, columnTitle: null });
       }
       const keys = new Set<string>();
       const ordered = new Set<string>();
@@ -1435,11 +1521,13 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       for (const key of s.errors.fields.keys()) {
         ordered.add(key);
       }
+      const allColumns = columnsOf(current);
       for (const key of ordered) {
         const text = s.errors.fields.get(key);
         if (text !== undefined) {
           keys.add(key);
-          messages.push({ text, columnKey: key });
+          const title = allColumns.find((column) => column.key === key)?.title;
+          messages.push({ text, columnKey: key, columnTitle: title !== undefined && title !== '' ? title : key });
         }
       }
       errorKeys = keys;
@@ -1487,11 +1575,154 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     return model;
   };
 
+  const wrapSearchRowModel = (base: RowModel<T>, active: boolean): RowModel<T> => {
+    if (!active) {
+      return base;
+    }
+    const s = session;
+    const version = s === null ? 0 : s.version;
+    if (wrappedSearch !== null && wrappedSearch.base === base && wrappedSearch.session === s && wrappedSearch.version === version) {
+      return wrappedSearch.model;
+    }
+    if (s === null || s.ops.size === 0) {
+      wrappedSearch = { base, session: s, version, model: base };
+      return base;
+    }
+    // 元の行は探すたびに 1 回だけ読みます(1 行ずつ探さない)。
+    let realCache: { rows: unknown; rowModel: unknown; row: T | undefined } | null = null;
+    const realRow = (): T | undefined => {
+      const current = args;
+      if (current === null || session !== s) {
+        return undefined;
+      }
+      if (realCache === null || realCache.rows !== current.rows || realCache.rowModel !== current.rowModel) {
+        realCache = { rows: current.rows, rowModel: current.rowModel, row: realRowOf(current, s) };
+      }
+      return realCache.row;
+    };
+    const model: RowModel<T> = {
+      ...base,
+      getRow: (index) => {
+        const row = base.getRow(index);
+        if (row === undefined || session !== s) {
+          return row;
+        }
+        return row === realRow() ? overlay(s, row) : row;
+      },
+    };
+    wrappedSearch = { base, session: s, version, model };
+    return model;
+  };
+
+  // ── 帯の置き場所 ──
+
+  const scrollContainerOf = (shell: HTMLElement): HTMLElement | null => {
+    for (const child of Array.from(shell.children)) {
+      if (child instanceof HTMLElement && child.classList.contains('ssg-scroll-container')) {
+        return child;
+      }
+    }
+    return null;
+  };
+
+  const stripOf = (shell: HTMLElement): HTMLElement | null => {
+    for (const child of Array.from(shell.children)) {
+      if (child instanceof HTMLElement && child.hasAttribute('data-ssg-row-edit-strip')) {
+        return child;
+      }
+    }
+    return null;
+  };
+
+  const layoutStrip = (insets?: RowEditStripInsets) => {
+    if (insets !== undefined) {
+      stripInsets = insets;
+    }
+    const shell = args?.gridRootRef.current ?? null;
+    const s = session;
+    if (shell === null || s === null) {
+      return;
+    }
+    const strip = stripOf(shell);
+    if (strip === null) {
+      return;
+    }
+    const container = scrollContainerOf(shell);
+    const hide = () => {
+      strip.removeAttribute(ROW_EDIT_STRIP_PLACED_ATTRIBUTE);
+    };
+    if (container === null || s.viewRow < 0) {
+      hide();
+      return;
+    }
+    // 編集中の行の要素(固定列のペインごとに 1 つ。入れ子の表の行は除く)。
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const el of Array.from(container.querySelectorAll<HTMLElement>(`.ssg-body-row[data-row-index="${s.viewRow}"]`))) {
+      if (el.closest('.ssg-scroll-container') !== container) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) {
+        continue;
+      }
+      top = Math.min(top, rect.top);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    if (top === Infinity) {
+      hide();
+      return;
+    }
+    const shellRect = shell.getBoundingClientRect();
+    // 祖先の拡大縮小(transform: scale / zoom)。位置は CSS の px で書きます。
+    const scale = shell.offsetWidth > 0 && shellRect.width > 0 ? shellRect.width / shell.offsetWidth : 1;
+    const containerRect = container.getBoundingClientRect();
+    const viewLeft = containerRect.left + container.clientLeft * scale;
+    const viewRight = viewLeft + container.clientWidth * scale;
+    const viewTop = containerRect.top + (container.clientTop + stripInsets.top) * scale;
+    const viewBottom = containerRect.top + (container.clientTop + container.clientHeight - stripInsets.bottom) * scale;
+    if (bottom <= viewTop || top >= viewBottom || viewBottom - viewTop <= 0) {
+      hide();
+      return;
+    }
+    const height = strip.offsetHeight * scale;
+    const gap = STRIP_GAP * scale;
+    let y: number;
+    if (bottom + gap + height <= viewBottom) {
+      y = bottom + gap;
+    } else if (top - gap - height >= viewTop) {
+      y = top - gap - height;
+    } else {
+      // 上にも下にも入らない(行が見える所より高い)。見える所の下の端へ寄せます。
+      y = Math.max(viewTop, viewBottom - gap - height);
+    }
+    const borderRight = shell.offsetWidth - shell.clientWidth - shell.clientLeft;
+    const nextTop = (y - shellRect.top) / scale - shell.clientTop;
+    const nextRight = (shellRect.right - viewRight) / scale - borderRight + STRIP_SIDE_MARGIN;
+    const maxWidth = Math.max(0, (viewRight - viewLeft) / scale - STRIP_SIDE_MARGIN * 2);
+    strip.style.top = `${Math.round(nextTop)}px`;
+    strip.style.right = `${Math.round(nextRight)}px`;
+    strip.style.maxWidth = `${Math.floor(maxWidth)}px`;
+    strip.setAttribute(ROW_EDIT_STRIP_PLACED_ATTRIBUTE, '');
+  };
+
+  function handleScroll(event: Event) {
+    if (session === null || root === null) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof HTMLElement && target.classList.contains('ssg-scroll-container') && target.parentElement === root) {
+      layoutStrip();
+    }
+  }
+
   return {
     update,
     wrapRowModel,
+    wrapSearchRowModel,
     wrapRows,
     wrapRowsChange,
+    wrapRowsUpdate,
     wrapServerSideEdits,
     checkRowWrite: checkRow,
     owns,
@@ -1513,8 +1744,13 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       };
     },
     attach,
+    layoutStrip,
     dispose: () => {
       attach(null);
+      if (flashTimer !== null) {
+        clearTimeout(flashTimer);
+        flashTimer = null;
+      }
       args = null;
       session = null;
       listeners.clear();

@@ -407,8 +407,10 @@ export const createInertMultiRangeSelectionController = <T,>(): MultiRangeSelect
 export const createInertRowEditController = <T,>(): RowEditController<T> => ({
   update: noop,
   wrapRowModel: (base) => base,
+  wrapSearchRowModel: (base) => base,
   wrapRows: (rows) => rows,
   wrapRowsChange: (change) => change,
+  wrapRowsUpdate: (update) => update,
   wrapServerSideEdits: (apply) => apply,
   checkRowWrite: () => null,
   owns: () => false,
@@ -425,5 +427,6 @@ export const createInertRowEditController = <T,>(): RowEditController<T> => ({
   getSnapshot: () => null,
   subscribe: () => noop,
   attach: noop,
+  layoutStrip: noop,
   dispose: noop,
 });

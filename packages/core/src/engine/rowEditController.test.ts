@@ -312,7 +312,7 @@ describe('検査を通らないときの保存', () => {
     expect(outcome).toEqual({ type: 'rejected', message: '名前は必須です' });
     expect(t.commitRows).not.toHaveBeenCalled();
     const snap = t.controller.getSnapshot();
-    expect(snap?.messages).toEqual([{ text: '名前は必須です', columnKey: 'name' }]);
+    expect(snap?.messages).toEqual([{ text: '名前は必須です', columnKey: 'name', columnTitle: '名前' }]);
     expect(Array.from(snap?.errorKeys ?? [])).toEqual(['name']);
   });
 
@@ -340,7 +340,7 @@ describe('検査を通らないときの保存', () => {
     t.open({ row: 0, col: 1 });
     const outcome = t.duringKey({ key: 'Enter' }, () => t.controller.commitField({ row: 0, col: 1 }, qtyCol, '9', 'down', undefined));
     expect(outcome).toEqual({ type: 'rejected', message: '5 を超えるならメモが要ります' });
-    expect(t.controller.getSnapshot()?.messages).toEqual([{ text: '5 を超えるならメモが要ります', columnKey: null }]);
+    expect(t.controller.getSnapshot()?.messages).toEqual([{ text: '5 を超えるならメモが要ります', columnKey: null, columnTitle: null }]);
   });
 
   it('stopRowEdit() は保存できなければ false で最初のエラーの欄を開く', () => {

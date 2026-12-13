@@ -9,7 +9,7 @@
 | 0 | 以前に断念した経緯の確認・作り方・ベースライン | 済み(下の「高さの上限」と「ベースライン」) |
 | 1a | core: 高さの累積和を縮めて写す(`computeAutoHeightVerticalGeometry` の scaling)・`getRowHeight` の高さの表・ラベル行と展開行の上限を外す・見ている行を保つ(上の行の高さの変化)・auto-height の測り直しの縮めた表への対応 | 済み(下の「段 1a の確かめ」) |
 | 1b | core: 行単位の編集の状態とコマンド(`editMode: 'row'`・`validateRow`・保存 / 取消・まとめて書く操作の行の検査) | 済み(下の「段 1b の作り」「段 1b の確かめ」) |
-| 2 | React 版 | まだ |
+| 2 | React 版 | 済み(下の「段 2 の作り」「段 2 の確かめ」) |
 | 3 | Solid 版 | まだ |
 | 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイドとデモ・プレイグラウンド・型のテスト | まだ |
 | 5 | 別視点の見直しの修正 | まだ |
@@ -78,3 +78,19 @@
 - `engine/rowEditController.test.ts` 47 件: 始まりと onRowEditStart(通しの番号)・下書きを重ねた行モデル(同じ元なら同じオブジェクト)・元の値へ戻すと直しが消える・外の変更を見せて保存でも残す・Enter = 保存(1 回・その行だけ)・変わらなければ書かない・Tab / Shift+Tab / 最後と最初の欄の帯・canEditCell の欄を飛ばす・blur は留まる・↓ は保存・列の reject・エラーがこの欄 / ほかの欄・見直し・行の全体のエラー・stopRowEdit・取消(Esc / blur / `{ cancel }` / 帯)・元に戻すの前・serverSide の保存と受け付けない場合・行のキーの確定・包み 3 つ(セル単位の検査も)・並び・ほかの行の編集・アクティブセルが外へ・表から外れた・editMode を外す・表の外 / ほかの行 / 同じ行の欄を押す・ルートの Tab / Enter / Esc / ↓・帯の Tab・Excel の 1 行の貼り付け・代役。
 - `controllers/editController.rowEdit.test.ts` 11 件(口への振り分けと答えごとの後処理・取消・flushDraft・セル単位の checkRowWrite)、`logic/rowEdit.test.ts` 17 件、`engine/gridApi.test.ts` に setCellValues の行の検査 3 件、`controllers/historyController.test.ts` に beforeRestore の止め 1 件。
 - ゲート(段 1b の後): tsc 0 / 0・eslint 0・`vp test` 370 files / 4,335 tests・Solid 版 typecheck 0 / test 535 / test:ssr 13。
+
+## 段 2 の作り(React 版)
+
+- 公開の型(core `gridTypes.core.ts`): props `editMode`(`'cell' | 'row'`)/ `validateRow` / `onRowEditStart` / `onRowEditStop` / `getRowHeight(row, ctx)`(`null` / `undefined` は `rowHeight`)、列の `wrapText`、ハンドルの `stopRowEdit({ cancel })`、型 `GridRowHeightContext` / `GridEditMode` / `GridRowValidationResult` / `GridRowEditParams` / `GridRowEditStopParams` / `GridStopRowEditOptions`(React 版の `common.ts`・Solid 版の index から公開)、文言 5 キー(`rowEditSave` / `rowEditCancel` / `rowEditLabel` / `rowEditHint` / `rowValidationSkipped`。英語も)。API リファレンスの表と JSDoc(`docs:jsdoc`)・サイトの API のページ(`docs:api`)は表の行だけ先に足した(ガイドは段 4)。
+- 機能なしの警告: `editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop` は `rowEdit: rowEditFeature`、`getRowHeight` は `rowHeights: rowHeightsFeature`。
+- シェル(`GridShell.tsx`): 行モデルは「元 → ページ → 入力行(entryRowModel)→ 行の編集の下書き(rowModel)」。描く・コピー・エディタはすべて下書きを読む。まとめて書く操作(クリップボード・フィル・置換・Excel のキー・セルのコマンド・`renderCell` の `setValue`)は下書きを重ねた rows(`editRows`)から次の rows を作り、`wrapRowsChange` / `wrapServerSideEdits` を通して書く(編集中の行への書き込みは下書きへ、ほかの行は行の検査)。`setCellValues` は関数の形の `wrapRowsUpdate`。検索は下書きを読む(`wrapSearchRowModel` = 元の行と同じオブジェクトのときだけ下書きに替える)。元に戻すの前は `beforeRestore` が false なら動かさない。行の編集のコントローラの `update` は `editController` の後(`useControllerLifecycle`)。
+- 帯(`view/GridRowEditStrip`、機能の部品 `RowEditStrip`): シェルの直下に絶対位置で置き、描くたびにコントローラが `layoutStrip({ top: 見出しの高さ, bottom: 下の固定の高さ })` で行の要素を測って行の下(入らなければ上)・右寄せに置く。行が見えなくなったら `visibility: hidden`。スクロールはコントローラが capture で受けて置き直す。メッセージ(列の名前 + 文)を押すとその欄、行の全体のエラーは帯の先頭。
+- 固定行の高さ: `resolvePinnedRowHeights`(`ctx.pinned`)で行ごとの高さを出し、`GridPinnedRows` が行ごとの高さと位置で描く(見出し・下の固定の高さもその合計)。
+- 折り返し(`wrapText`): セルに `.ssg-body-cell--wrap`、行が `rowHeight` より高ければ上にそろえる。入る行数は `--ssg-wrap-lines`(行の高さ − 上下の余白)÷ 1 行の高さ。1 行の高さと余白は `utils/wrapText` の `createWrapTextMetricsStore` が表の中のセルを 1 つ測る(密度・テーマ・className・折り返しの列が変わったとき。`useSyncExternalStore`)。
+- 知られた残り(段 5 で見直す): serverSide + ページ送りで、編集中の行への `setCellValues` は下書きへ回らない(ページ送りの serverSide の書き込みは通しの番号の別の口 `applyServerSideCellEditsAbsolute` で、包んでいない)。
+
+## 段 2 の確かめ
+
+- 結合のテスト `SpreadsheetGrid.rowEdit.integration.test.tsx` 12 件(帯と onRowEditStart・Tab で下書き + Enter で保存 = onRowsChange 1 回・元に戻す 1 回で行が戻る・Esc で取消・最後の欄の Tab で保存のボタン・validateRow のメッセージと赤い枠 → 直して保存・`stopRowEdit` / `{ cancel }`・編集中の行への `setCellValues` は下書き・編集中の行の `Delete` は下書き・セル単位の表の貼り付けで検査を通らない行を書かず案内・セル単位の確定の拒否・`/lite` の警告)、`SpreadsheetGrid.rowHeights.integration.test.tsx` 6 件(行ごとの高さ・ctx と null / undefined・正でない値の警告は 1 回・固定行の `ctx.pinned`・折り返しの印と上そろえ・`/lite` の警告)。
+- 実ブラウザ(Chromium 158、ハーネスの basic を `__setProps` で。使い捨てのスクリプト): 帯は行のすぐ下・右寄せ、表の下の端の行では行の上、列の 'reject' はセルのエラーで止まり帯は残る、validateRow の文が帯に出て欄が赤い枠、スクロールで帯が行に付いていき、行が見えなくなると隠れる、Esc で取消。100 万行 × 行ごとの高さ(30 / 80px)で本体の高さは 15,000,040px(上限の中)、`Ctrl+End` で最後の行が下端にそろい列見出しも残る、真ん中へ飛んでも行は隙間なく並ぶ(transform は整数の px)。折り返しの列は 64px の行で 2 行で切れる。ページのエラーなし。
+- ゲート(段 2 の後): tsc 0 / 0・eslint 0・`vp test` 372 files / 4,353 tests・Solid 版 typecheck 0 / test 535 / test:ssr 13。
