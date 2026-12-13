@@ -21,7 +21,7 @@
     "@solidjs/web": "2.0.0",
     "@stylexjs/stylex": "^0.19.2",
     "@vercel/analytics": "^2.0.1",
-    "cnfast": "^0.0.8",
+    "cnfast": "^0.2.0",
     "fumadocs-core": "16.20.4",
     "fumadocs-mdx": "15.2.0",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.20.4",
