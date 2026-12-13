@@ -644,7 +644,7 @@ describe('並び・ほかの行・表の外', () => {
     }
   });
 
-  it('保存できないままほかの行を押したら押した操作を止めて、エラーの欄を開く', () => {
+  it('保存できないままほかの行を押したら押した操作を止めて、エラーの欄を開く', async () => {
     const t = setup();
     const rowEl = document.createElement('div');
     rowEl.className = 'ssg-body-row';
@@ -660,6 +660,9 @@ describe('並び・ほかの行・表の外', () => {
     const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
     cellEl.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
+    // 修正(1.20.0 の実ブラウザの確かめ R6-2): 打ちかけを確定して閉じた直後は、閉じたことが描かれてから(マイクロタスクの後で)開く。
+    await Promise.resolve();
+    await Promise.resolve();
     expect(t.startEdit).toHaveBeenCalledWith({ row: 0, col: 1 });
     const mouse = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     cellEl.dispatchEvent(mouse);

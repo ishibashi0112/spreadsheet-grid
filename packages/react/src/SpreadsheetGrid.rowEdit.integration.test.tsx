@@ -253,6 +253,28 @@ describe('editMode="row": validateRow', () => {
   });
 });
 
+describe('editMode="row": 通らないまま行を出ようとしたとき', () => {
+  it('ほかの行を押して留まったら、エラーの欄(同じ欄)のエディタにフォーカスが戻る(1.20.0 の実ブラウザの確かめ)', async () => {
+    const utils = setup({ validateRow });
+    const input = startEdit(utils, 0, 1);
+    fireEvent.change(input, { target: { value: '' } });
+    const other = utils.container.querySelector<HTMLElement>('.ssg-body-row[data-row-index="1"] .ssg-body-cell[data-ssg-col-key="qty"]')!;
+    fireEvent.pointerDown(other, { button: 0, pointerId: 1, isPrimary: true });
+    fireEvent.mouseDown(other, { button: 0 });
+    fireEvent.pointerUp(other, { button: 0, pointerId: 1, isPrimary: true });
+    fireEvent.mouseUp(other, { button: 0 });
+    fireEvent.click(other, { button: 0 });
+    await flush();
+    expect(rowsChanges).toBe(0);
+    expect(strip(utils.container)?.textContent).toContain('名前は必須です');
+    const reopened = editorInput(utils.container);
+    expect(reopened).not.toBeNull();
+    expect(reopened?.closest('.ssg-body-row, .ssg-cell-editor')).not.toBeNull();
+    expect(utils.ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
+    expect(document.activeElement).toBe(reopened);
+  });
+});
+
 describe('editMode="row": ハンドル', () => {
   it('stopRowEdit() は保存、stopRowEdit({ cancel: true }) は取り消し。行の編集が無ければ false', async () => {
     const utils = setup();

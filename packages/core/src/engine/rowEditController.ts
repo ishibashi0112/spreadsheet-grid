@@ -654,8 +654,20 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }, 1300);
   };
 
+  // 打ちかけを確定してエディタを閉じた直後か(flushLive。閉じたことが描かれるまで)。
+  let justFlushed = false;
   // 最初のエラーの欄(無ければ最初の欄)を開きます。保存できずに行を出ようとしたときに呼ぶので、帯も光らせます。
+  //   修正(1.20.0 の実ブラウザの確かめ): 打ちかけを確定して閉じた直後(flushLive)は、閉じたことが描かれてから開きます。同じ
+  //   描画の中で閉じて同じ欄を開き直すと、エディタが作り直されずフォーカスがルートに残っていた(名前を空にしてほかの行を押した
+  //   後に打った文字が欄へ入らない)。
   const openFirstError = () => {
+    if (justFlushed) {
+      queueMicrotask(openFirstErrorNow);
+      return;
+    }
+    openFirstErrorNow();
+  };
+  const openFirstErrorNow = () => {
     const current = args;
     const s = session;
     if (current === null || s === null || s.viewRow < 0) {
@@ -701,7 +713,15 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     if (!current.flushEditor()) {
       focusRoot();
     }
-    return readLiveUiState(current).editingCell === null;
+    const closed = readLiveUiState(current).editingCell === null;
+    if (closed && !justFlushed) {
+      // 閉じたことの描画(閉じる action で予約されたマイクロタスク)の後で外します。
+      justFlushed = true;
+      queueMicrotask(() => {
+        justFlushed = false;
+      });
+    }
+    return closed;
   };
 
   // 保存してから向きへ動きます(ルートの Enter と帯の「保存」)。
@@ -1553,7 +1573,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       doc.removeEventListener('pointerdown', handlePointerDown, true);
       doc.removeEventListener('mousedown', handleMouseDown, true);
       doc.removeEventListener('contextmenu', handleContextMenu, true);
-      doc.removeEventListener('input', handleInput, true);
+      doc.removeEventListener('input', handleInput);
       doc.removeEventListener('paste', handlePaste, true);
     }
     root?.removeEventListener('scroll', handleScroll, true);
@@ -1565,7 +1585,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       doc.addEventListener('pointerdown', handlePointerDown, true);
       doc.addEventListener('mousedown', handleMouseDown, true);
       doc.addEventListener('contextmenu', handleContextMenu, true);
-      doc.addEventListener('input', handleInput, true);
+      // 修正(1.20.0 の実ブラウザの確かめ): 入力は泡立ちの段で見ます(捕まえる段で知らせると、React がエディタの onChange を
+      //   受ける前に描き直して打った文字を戻していた = 保存できなかった後のエラーが消える 1 文字目が欄に残らない)。
+      doc.addEventListener('input', handleInput);
       doc.addEventListener('paste', handlePaste, true);
     }
   };
