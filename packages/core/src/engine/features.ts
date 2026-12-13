@@ -17,6 +17,7 @@ import type { ConditionalFormatStatsMap, ConditionalFormatStatsResolver } from '
 import type { ChangeHighlightController } from '../controllers/changeHighlightController';
 import type { AutoHeightMeasurer, AutoHeightMeasureSnapshot } from '../controllers/autoHeightMeasurer';
 import type { buildRowHeightStore, createAutoHeightRowMetrics } from '../logic/rowHeightStore';
+import type { createRowHeightsResolver } from '../logic/rowHeights';
 import type { ColumnFilterStage } from './columnFilterStage';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import type { resolveRelativeDateFilterKey } from '../logic/filtering';
@@ -93,6 +94,9 @@ export type GridCoreFeatures = {
   // 行の高さの実測(autoHeight): 描画済みセルの実測 + ResizeObserver のコントローラと、実測高さの行高ストア
   //   (縦レイアウトが prefix-sum の行メトリクスを作る)。
   autoHeight?: AutoHeightFeature;
+  // 追加(1.20.0 / 行ごとの高さ getRowHeight): 関数で決める行ごとの高さの表(縦レイアウトが prefix-sum の行メトリクスにする)。
+  //   無ければ getRowHeight は効かない(一様な rowHeight。auto-height の下限にもならない)。
+  rowHeights?: RowHeightsFeature;
   // フィルター: 行パイプラインの列フィルターの段と、相対日付プリセットの日付の変わり目の見張り(グローバルフィルターの
   //   適用は描画側の機能の hook が担う)。
   //   resolveRelativeDateFilterKey は serverSide の最初の query のキーに相対日付プリセットの範囲を入れるため(initialState で
@@ -182,6 +186,11 @@ export type AutoHeightFeature = {
   createAutoHeightMeasurer: <T>() => AutoHeightMeasurer<T>;
   buildRowHeightStore: typeof buildRowHeightStore;
   createAutoHeightRowMetrics: typeof createAutoHeightRowMetrics;
+};
+
+// 追加(1.20.0): 行ごとの高さの部品。
+export type RowHeightsFeature = {
+  createRowHeightsResolver: typeof createRowHeightsResolver;
 };
 
 const EMPTY_FIND_INDEX: FindIndex = new Map();

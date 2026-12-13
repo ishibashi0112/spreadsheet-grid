@@ -65,14 +65,14 @@ describe('createVerticalLayoutResolver', () => {
   });
 
   // 追加(1.5.0 の後): 物理ボディ高さの上限(maxBodyPx。Firefox だけ下げる)。
-  it('maxBodyPx を下げると、その高さから縮めたスクロールになる(縮めない経路の展開行も使わない)', () => {
+  // 変更(1.20.0): 帯込みで上限を超える展開行も描く(metrics 経路も縮めて写す)。
+  it('maxBodyPx を下げると、その高さから縮めたスクロールになる(展開行も縮めて描く)', () => {
     const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight);
     // 100 行 × 32px = 3,200px。既定の上限では縮めない。
     expect(resolve(baseInputs()).verticalScaleFactor).toBe(1);
     const capped = resolve({ ...baseInputs(), maxBodyPx: 1_600 });
     expect(capped.physicalBodyHeight).toBe(1_600);
     expect(capped.verticalScaleFactor).toBeGreaterThan(1);
-    // 展開行(帯込みで上限を超える)は描かない(縮めない経路は上限まで)。
     const detail = resolve({
       ...baseInputs(),
       maxBodyPx: 1_600,
@@ -80,7 +80,12 @@ describe('createVerticalLayoutResolver', () => {
       expandedDetailRowKeys: new Set([1]),
     });
     expect(detail.detailExtras.length).toBe(1);
-    expect(detail.detailActive).toBe(false);
+    expect(detail.detailActive).toBe(true);
+    expect(detail.physicalBodyHeight).toBe(1_600);
+    expect(detail.rowMetrics.totalBodyHeight).toBe(3_200 + 200);
+    // 可動域の比: (36 + 3,400 - 320) / (36 + 1,600 - 320)。
+    expect(detail.verticalScaleFactor).toBeCloseTo((36 + 3_400 - 320) / (36 + 1_600 - 320), 10);
+    expect(detail.detailEntries.map((entry) => entry.rowKey)).toEqual([1]);
     expect(resolve({ ...baseInputs(), detailRowEnabled: true, expandedDetailRowKeys: new Set([1]) }).detailActive).toBe(true);
   });
 
@@ -186,5 +191,111 @@ describe('createVerticalLayoutResolver × ラベル行の行高', () => {
     expect(result.rowMetrics.detailHeight(1)).toBe(200);
     expect(result.rowMetrics.rowTop(2)).toBe(48 + 32 + 200);
     expect(result.detailEntries.map((entry) => entry.rowKey)).toEqual([2]);
+  });
+});
+
+
+// 追加(1.20.0 / 行ごとの高さ getRowHeight)。
+describe('createVerticalLayoutResolver × getRowHeight', () => {
+  const byId = (row: Row) => (row.id % 2 === 0 ? 64 : undefined);
+
+  it('関数の高さの表で metrics 経路(行ごとの size)になる。undefined の行は rowHeight', () => {
+    const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight, fullCoreFeatures.rowHeights);
+    const result = resolve({ ...baseInputs(), getRowHeight: byId });
+    expect(result.rowHeightsTable).not.toBeNull();
+    expect(result.variableRowHeights).toBe(true);
+    expect(result.autoHeightActive).toBe(false);
+    expect(result.rowMetrics.cellHeight(0)).toBe(32);
+    expect(result.rowMetrics.cellHeight(1)).toBe(64);
+    expect(result.rowMetrics.totalBodyHeight).toBe(50 * 32 + 50 * 64);
+    expect(result.virtualRows[1]).toMatchObject({ index: 1, start: 36 + 32, size: 64 });
+    expect(result.physicalBodyHeight).toBe(4_800);
+    // 同じ入力なら参照不変(関数も呼び直さない)。
+    const again = resolve({ ...baseInputs(), getRowHeight: byId });
+    expect(again.rowMetrics).toBe(result.rowMetrics);
+    expect(again.virtualRows).toBe(result.virtualRows);
+  });
+
+  it('機能セットに rowHeights が無ければ関数は効かない(従来の一様な経路)', () => {
+    const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight);
+    const plain = resolve(baseInputs());
+    const result = resolve({ ...baseInputs(), getRowHeight: byId });
+    expect(result.rowHeightsTable).toBeNull();
+    expect(result.variableRowHeights).toBe(false);
+    expect(result.rowMetrics).toBe(plain.rowMetrics);
+  });
+
+  it('関数を外すと一様な経路へ戻る', () => {
+    const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight, fullCoreFeatures.rowHeights);
+    resolve({ ...baseInputs(), getRowHeight: byId });
+    const back = resolve(baseInputs());
+    expect(back.rowHeightsTable).toBeNull();
+    expect(back.variableRowHeights).toBe(false);
+    expect(back.rowMetrics.totalBodyHeight).toBe(3_200);
+  });
+
+  it('auto-height と一緒なら関数の値を行の下限にする(測る前の推定も下限まで)', () => {
+    const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight, fullCoreFeatures.rowHeights);
+    const result = resolve({ ...baseInputs(), autoHeight: true, getRowHeight: byId });
+    expect(result.autoHeightActive).toBe(true);
+    expect(result.rowHeightStore?.heights[0]).toBe(32);
+    expect(result.rowHeightStore?.heights[1]).toBe(64);
+    expect(result.rowMetrics.totalBodyHeight).toBe(4_800);
+  });
+
+  it('ラベル行の高さは labelRow.height が上書きし、関数は呼ばない', () => {
+    const labelDisplay = {
+      displayOrder: Int32Array.from([-1]),
+      labels: [{ row: rows[0], sourceIndex: 0 }],
+      labelViewIndexes: Int32Array.from([0]),
+    } as unknown as LabelDisplay<Row>;
+    // ビュー行 0 はラベル行(getRow が undefined)。
+    const labelModel: RowModel<Row> = { ...rowModel, getRow: (i) => (i === 0 ? (undefined as unknown as Row) : rows[i]) };
+    const calls: number[] = [];
+    const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight, fullCoreFeatures.rowHeights);
+    const result = resolve({
+      ...baseInputs(),
+      rowModel: labelModel,
+      labelDisplay,
+      labelRowHeight: 48,
+      getRowHeight: (row) => {
+        calls.push(row.id);
+        return 40;
+      },
+    });
+    expect(calls).not.toContain(1);
+    expect(result.rowMetrics.cellHeight(0)).toBe(48);
+    expect(result.rowMetrics.cellHeight(1)).toBe(40);
+  });
+
+  it('論理全高が上限を超えても行ごとの高さのまま縮めて写す(行の数の上限なし)', () => {
+    const big: Row[] = Array.from({ length: 600_000 }, (_, i) => ({ id: i + 1, text: '' }));
+    const bigModel: RowModel<Row> = {
+      getRowCount: () => big.length,
+      getRow: (i) => big[i],
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => big[i]?.id ?? i,
+    };
+    const resolve = createVerticalLayoutResolver<Row>(fullCoreFeatures.autoHeight, fullCoreFeatures.rowHeights);
+    const result = resolve({
+      ...baseInputs(),
+      rowModel: bigModel,
+      viewRowCount: big.length,
+      getRowHeight: (row) => (row.id % 10 === 0 ? 120 : 30),
+    });
+    // 論理全高 = 540,000 × 30 + 60,000 × 120 = 23.4M px(上限 15M を超える)。
+    expect(result.rowMetrics.totalBodyHeight).toBe(23_400_000);
+    expect(result.physicalBodyHeight).toBe(15_000_000);
+    expect(result.verticalScaleFactor).toBeGreaterThan(1);
+    // 末尾までスクロールすると最後の行が窓に入る。
+    const bottom = resolve({
+      ...baseInputs(),
+      rowModel: bigModel,
+      viewRowCount: big.length,
+      getRowHeight: (row) => (row.id % 10 === 0 ? 120 : 30),
+      scrollTop: 15_000_000,
+    });
+    expect(bottom.windowLastRow).toBe(big.length - 1);
+    expect(bottom.virtualRows[bottom.virtualRows.length - 1].size).toBe(120);
   });
 });

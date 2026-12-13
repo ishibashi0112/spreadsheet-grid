@@ -8,6 +8,7 @@ import { createImeInputController } from '../controllers/imeInputController';
 import { createChangeHighlightController } from '../controllers/changeHighlightController';
 import { createAutoHeightMeasurer } from '../controllers/autoHeightMeasurer';
 import { buildRowHeightStore, createAutoHeightRowMetrics } from '../logic/rowHeightStore';
+import { createRowHeightsResolver } from '../logic/rowHeights';
 import { createTotalRowCellsResolver } from '../logic/totalRow';
 import { canStartImeEdit, resolveImeEditText } from '../logic/imeInput';
 import { createConditionalFormatStatsResolver } from '../logic/conditionalFormat';
@@ -53,6 +54,7 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   motionExtras: { createChangeHighlightController },
   export: { createExportCommands },
   autoHeight: { createAutoHeightMeasurer, buildRowHeightStore, createAutoHeightRowMetrics },
+  rowHeights: { createRowHeightsResolver },
   filtering: { createColumnFilterStage, createDateRolloverStore, resolveRelativeDateFilterKey },
   serverSide: { createSaveStatusController },
   labelRow: {

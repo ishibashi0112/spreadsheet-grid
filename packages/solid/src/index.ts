@@ -11,6 +11,7 @@ export type { GridFeature, GridFeatureName, GridFeatures } from './features/type
 // 機能の部品(名前は「機能セットのキー + Feature」。開発時の警告が足すべき部品をこの名前で知らせる)。
 export { exportFeature } from './features/export';
 export { autoHeightFeature } from './features/autoHeight';
+export { rowHeightsFeature } from './features/rowHeights';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { totalRowFeature } from './features/totalRow';
 export { pinnedRowsFeature } from './features/pinnedRows';

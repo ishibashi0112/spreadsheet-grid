@@ -45,6 +45,7 @@ export { exportFeature } from './features/export';
 export { columnMenuFeature } from './features/columnMenu';
 export { toolPanelFeature } from './features/toolPanel';
 export { autoHeightFeature } from './features/autoHeight';
+export { rowHeightsFeature } from './features/rowHeights';
 export { filteringFeature } from './features/filtering';
 export { serverSideFeature } from './features/serverSide';
 export { labelRowFeature } from './features/labelRow';

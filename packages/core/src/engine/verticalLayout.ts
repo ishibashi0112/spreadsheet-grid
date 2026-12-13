@@ -6,6 +6,10 @@
 //     窓端 index / 物理ボディ高さ / 倍率 / overlay 基準オフセット、描画窓内の展開中マスター行(detailEntries)
 //   メモ単位は旧 useMemo と同一です。autoHeightVersion は測定 flush(行高ストアの in-place prefix 更新)後に
 //   メトリクスを作り直させる意図的なトリガー入力です。
+//   追加(1.20.0 / 行ごとの高さ getRowHeight): 関数で決める行ごとの高さの表(logic/rowHeights)を base の行メトリクスにします
+//   (auto-height と一緒なら関数の値を測る高さの下限にする)。行の数の上限はありません。行の高さが行ごとに違う経路
+//   (auto-height・行ごとの高さ・ラベル行の高さ・展開行)の縦ジオメトリも、論理全高が上限(maxBodyPx)を超えたら縮めて写すので、
+//   1.19.0 まであったラベル行の高さの上書きと展開行の「論理全高が上限以内」の gate は外しました。
 import type { GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import {
   AUTO_HEIGHT_MAX_ROWS,
@@ -23,10 +27,11 @@ import {
   type VerticalRow,
 } from '../logic/verticalGeometry';
 import type { RowHeightStore } from '../logic/rowHeightStore';
+import type { RowHeightFn, RowHeightsResolver, RowHeightsTable } from '../logic/rowHeights';
 import { resolveDetailRowExtras, type DetailIndexCache } from '../logic/detailRow';
 import type { LabelDisplay } from '../logic/labelRows';
 import { createMemo } from './memo';
-import type { AutoHeightFeature } from './features';
+import type { AutoHeightFeature, RowHeightsFeature } from './features';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -73,8 +78,10 @@ export type VerticalLayoutInputs<T> = {
   labelDisplay?: LabelDisplay<T> | null;
   labelRowHeight?: number | ((row: T) => number);
   // 追加(1.5.0 の後): 物理ボディ高さの上限(view スライスの maxBodyPx。未指定 = MAX_BODY_PX。Firefox だけ下げる)。
-  //   縮めたスクロールの起動と、縮めない経路(ラベル行高の上書き / 展開行)を使える高さの両方に効きます。
+  //   縮めたスクロールの起動に効きます(1.20.0 から行の高さが行ごとに違う経路も縮めて写す)。
   maxBodyPx?: number | undefined;
+  // 追加(1.20.0 / 行ごとの高さ): props.getRowHeight(機能 rowHeights が無ければ効かない)。
+  getRowHeight?: RowHeightFn<T> | undefined;
 };
 
 export type VerticalLayoutResolution = {
@@ -83,8 +90,13 @@ export type VerticalLayoutResolution = {
   // autoHeight 無効時は null(uniform 経路)。
   rowHeightStore: RowHeightStore | null;
   baseRowMetrics: RowMetrics;
-  // 追加(label-row ②): ラベル行高の上書きが有効か(上書きあり + 論理全高が MAX_BODY_PX 以内)。
+  // 追加(label-row ②): ラベル行高の上書きが有効か(上書きあり。1.20.0 から論理全高の gate は無い)。
   labelHeightActive: boolean;
+  // 追加(1.20.0 / 行ごとの高さ): 関数で決める行ごとの高さの表(getRowHeight が無い / 機能が無いときは null)。
+  rowHeightsTable: RowHeightsTable | null;
+  // 追加(1.20.0): 行の高さが行ごとに違う経路(auto-height・行ごとの高さ・ラベル行の高さ・展開行)か。背の高い行の縦の揃え
+  //   (verticalAlign の 'top')を効かせるかに使います。
+  variableRowHeights: boolean;
   detailExtras: readonly DetailRowExtra[];
   detailActive: boolean;
   rowMetrics: RowMetrics;
@@ -107,12 +119,31 @@ export type VerticalLayoutResolution = {
 
 // 変更(差し込み式 段階 4): 行高ストアの部品は機能セットの autoHeight から受けます(createGridEngine が渡す)。無ければ
 //   auto-height は常に無効(uniform / 展開行 / ラベル行の経路だけ)で、行高ストアのモジュールを持ち込みません。
-export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFeature | undefined) => {
+// 変更(1.20.0): 行ごとの高さの部品も機能セットの rowHeights から受けます(無ければ getRowHeight は効かない)。
+export const createVerticalLayoutResolver = <T,>(
+  autoHeightFeature: AutoHeightFeature | undefined,
+  rowHeightsFeature?: RowHeightsFeature | undefined,
+) => {
+  const rowHeightsResolver: RowHeightsResolver<T> | undefined = rowHeightsFeature?.createRowHeightsResolver<T>();
+  // 追加(1.20.0): 関数で決める行ごとの高さの表。rows(rowModel)・行数・rowHeight・関数が変わったときだけ作り直します
+  //   (作り直しでも、前と同じ行のオブジェクトは控えた値を使い関数を呼ばない = logic/rowHeights)。
+  const memoRowHeightsTable = createMemo(
+    (
+      rowModel: RowModel<T>,
+      viewRowCount: number,
+      rowHeight: number,
+      getRowHeight: RowHeightFn<T> | undefined,
+    ): RowHeightsTable | null =>
+      rowHeightsResolver && getRowHeight
+        ? rowHeightsResolver({ rowModel, rowCount: viewRowCount, rowHeight, getRowHeight })
+        : null,
+  );
   const memoHasAutoHeightColumn = createMemo((visibleColumns: GridColumn<T>[]) =>
     visibleColumns.some((column) => column.autoHeight === true),
   );
   // 行高ストア。order(view 順)/ 行数 / estimate が変わったときだけ作り直します(rowModel は order 変化で
   //   identity が変わるため、これを依存に持てば reorder で再構築されます)。
+  //   変更(1.20.0): getRowHeight があれば、その高さを行ごとの下限にします(lowerBounds)。
   const memoRowHeightStore = createMemo(
     (
       autoHeightActive: boolean,
@@ -120,13 +151,14 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       estimate: number,
       rowModel: RowModel<T>,
       measuredHeights: Map<GridRowKey, number>,
+      lowerBounds: Float64Array | null,
     ): RowHeightStore | null =>
       autoHeightActive && autoHeightFeature
-        ? autoHeightFeature.buildRowHeightStore(viewRowCount, estimate, rowModel.getRowKey, measuredHeights)
+        ? autoHeightFeature.buildRowHeightStore(viewRowCount, estimate, rowModel.getRowKey, measuredHeights, lowerBounds)
         : null,
   );
-  // 行メトリクス(スクロール非依存)。auto-height では prefix-sum 版、uniform では従来版。
-  //   autoHeightVersion は測定 flush 後に作り直させるトリガー(本体では参照しない)。
+  // 行メトリクス(スクロール非依存)。auto-height では prefix-sum 版、行ごとの高さ(1.20.0)ではその表の prefix-sum 版、
+  //   uniform では従来版。autoHeightVersion は測定 flush 後に作り直させるトリガー(本体では参照しない)。
   const memoBaseRowMetrics = createMemo(
     (
       autoHeightActive: boolean,
@@ -134,10 +166,13 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       _autoHeightVersion: number,
       viewRowCount: number,
       rowHeight: number,
+      rowHeightsTable: RowHeightsTable | null,
     ): RowMetrics =>
       autoHeightActive && rowHeightStore && autoHeightFeature
         ? autoHeightFeature.createAutoHeightRowMetrics(rowHeightStore)
-        : createUniformRowMetrics(viewRowCount, rowHeight),
+        : rowHeightsTable
+          ? rowHeightsTable.metrics
+          : createUniformRowMetrics(viewRowCount, rowHeight),
   );
   // 展開中キー集合 → view index 昇順の帯リスト(表示行リストは不変)。走査は clientSide のみ。
   const memoDetailExtras = createMemo(
@@ -189,8 +224,8 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
     (detailActive: boolean, baseRowMetrics: RowMetrics, detailExtras: readonly DetailRowExtra[]): RowMetrics =>
       detailActive ? createDetailRowMetrics(baseRowMetrics, detailExtras) : baseRowMetrics,
   );
-  // 縦ジオメトリ。metrics 駆動(auto-height または展開行あり)は prefix-sum 版、uniform は従来版
-  //   (rowMetrics 非依存で従来と数値一致)。
+  // 縦ジオメトリ。metrics 駆動(auto-height・行ごとの高さ・ラベル行の高さ・展開行)は prefix-sum 版、uniform は従来版
+  //   (rowMetrics 非依存で従来と数値一致)。変更(1.20.0): prefix-sum 版にも maxBodyPx を渡し、論理全高が上限を超えたら縮めて写す。
   const memoGeometry = createMemo(
     (
       metricsGeometryActive: boolean,
@@ -203,7 +238,10 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       maxBodyPx: number,
     ): VerticalGeometry =>
       metricsGeometryActive
-        ? computeAutoHeightVerticalGeometry({ headerHeight, viewportHeight, scrollTop, overscan: ROW_OVERSCAN }, rowMetrics)
+        ? computeAutoHeightVerticalGeometry(
+            { headerHeight, viewportHeight, scrollTop, overscan: ROW_OVERSCAN, maxBodyPx },
+            rowMetrics,
+          )
         : computeVerticalGeometry({
             rowCount: viewRowCount,
             rowHeight,
@@ -253,6 +291,7 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       detailIndexCacheRef,
       labelDisplay,
       labelRowHeight,
+      getRowHeight,
     } = inputs;
     const maxBodyPx = inputs.maxBodyPx ?? MAX_BODY_PX;
     const hasAutoHeightColumn = memoHasAutoHeightColumn(visibleColumns);
@@ -262,8 +301,23 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       autoHeightFeature !== undefined &&
       !isServerSide &&
       shouldUseAutoHeight(autoHeight, hasAutoHeightColumn, viewRowCount, AUTO_HEIGHT_MAX_ROWS);
-    const rowHeightStore = memoRowHeightStore(autoHeightActive, viewRowCount, estimateRowHeight, rowModel, measuredHeights);
-    const baseRowMetrics = memoBaseRowMetrics(autoHeightActive, rowHeightStore, autoHeightVersion, viewRowCount, rowHeight);
+    const rowHeightsTable = memoRowHeightsTable(rowModel, viewRowCount, rowHeight, getRowHeight);
+    const rowHeightStore = memoRowHeightStore(
+      autoHeightActive,
+      viewRowCount,
+      estimateRowHeight,
+      rowModel,
+      measuredHeights,
+      rowHeightsTable?.heights ?? null,
+    );
+    const baseRowMetrics = memoBaseRowMetrics(
+      autoHeightActive,
+      rowHeightStore,
+      autoHeightVersion,
+      viewRowCount,
+      rowHeight,
+      rowHeightsTable,
+    );
     const detailExtras = memoDetailExtras(
       detailRowEnabled,
       expandedDetailRowKeys,
@@ -273,18 +327,16 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       detailIndexCacheRef,
       isServerSide,
     );
-    // 追加(label-row ②): ラベル行高の上書き(clientSide のみ)。上書き後の論理全高が上限(maxBodyPx)を超える構成では
-    //   上書きを諦めて base に戻します(metrics 経路は sf=1 固定のため)。
+    // 追加(label-row ②): ラベル行高の上書き(clientSide のみ)。
+    //   変更(1.20.0): 上書き後の論理全高が上限(maxBodyPx)を超えても上書きします(metrics 経路が縮めて写す。1.19.0 までは
+    //   上書きを諦めて base に戻していた)。
     const labelHeightOverrides = memoLabelHeightOverrides(isServerSide ? null : labelDisplay, labelRowHeight);
     const labelMetrics = memoLabelMetrics(baseRowMetrics, labelHeightOverrides);
-    const labelHeightActive = labelMetrics !== baseRowMetrics && labelMetrics.totalBodyHeight <= maxBodyPx;
-    const heightBaseMetrics = labelHeightActive ? labelMetrics : baseRowMetrics;
-    // 展開行モードの gate: 帯が 1 つ以上あり、帯込みの論理全高が上限(maxBodyPx)以内(metrics 経路は sf=1 固定)。
-    const detailActive =
-      detailExtras.length > 0 &&
-      heightBaseMetrics.totalBodyHeight + detailExtras.reduce((sum, extra) => sum + extra.height, 0) <= maxBodyPx;
-    const rowMetrics = memoRowMetrics(detailActive, heightBaseMetrics, detailExtras);
-    const metricsGeometryActive = autoHeightActive || detailActive || labelHeightActive;
+    const labelHeightActive = labelMetrics !== baseRowMetrics;
+    // 展開行モード: 帯が 1 つ以上あるとき。変更(1.20.0): 帯込みの論理全高が上限を超えても描きます(1.19.0 までは上限以内だけ)。
+    const detailActive = detailExtras.length > 0;
+    const rowMetrics = memoRowMetrics(detailActive, labelMetrics, detailExtras);
+    const metricsGeometryActive = autoHeightActive || detailActive || labelHeightActive || rowHeightsTable !== null;
     const verticalGeometry = memoGeometry(
       metricsGeometryActive,
       rowMetrics,
@@ -303,6 +355,8 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       rowHeightStore,
       baseRowMetrics,
       labelHeightActive,
+      rowHeightsTable,
+      variableRowHeights: metricsGeometryActive,
       detailExtras,
       detailActive,
       rowMetrics,

@@ -219,6 +219,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     { prop: 'showSaveStatus', isUsed: (props) => props.showSaveStatus === true },
   ],
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
+  // 追加(1.20.0 / 行ごとの高さ): prop getRowHeight は段 3(Solid 版の配線)で足します。
+  rowHeights: [],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
   // ツリーデータ(React 版と同じ)。
   treeData: [
@@ -341,11 +343,6 @@ export type ShellDevWarningArgs = {
   autoHeight: () => boolean;
   hasAutoHeightColumn: () => boolean;
   viewRowCount: () => number;
-  detailRowEnabled: () => boolean;
-  detailExtraCount: () => number;
-  detailActive: () => boolean;
-  // 物理ボディ高さの上限(Firefox だけ下げる。警告の文に出す)。
-  maxBodyPx: () => number;
   globalFilterText: () => string;
   columnFilterCount: () => number;
   // 追加(1.8.0): trackChanges が効かない理由(機能があり trackChanges を指定したときだけ。効くなら null)。
@@ -441,20 +438,6 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       );
     }
   });
-  // 展開行が描けない高さ(行の高さの合計 + 帯の高さが上限を超える。開いた状態は保つ)。
-  createChangeEffect(
-    () => args.detailRowEnabled() && args.detailExtraCount() > 0 && !args.detailActive(),
-    (overflow) => {
-      if (overflow) {
-        warnOncePerGrid(
-          warned,
-          'detailMaxBody',
-          `[SpreadsheetGrid] 展開行は論理全高(行高合計 + 帯高)が ${args.maxBodyPx()}px 以内のときだけ描画します(行数上限超過)。展開状態は保持されますが帯は描かれません。\n` +
-            `[SpreadsheetGrid] Detail rows are drawn only while the total height (rows + details) is at most ${args.maxBodyPx()}px (too many rows). The expanded state is kept, but the details are not drawn.`,
-        );
-      }
-    },
-  );
   // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter・onRowsChange が無い。React 版と同じ条件と文言)。
   //   変更(1.8.0 の実アプリでの点検 C1-06): 種類ごとにグリッド 1 つで 1 回だけ(React 版と同じ)。
   const trackChangesWarned = new Set<string>();

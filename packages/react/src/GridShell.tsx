@@ -185,7 +185,6 @@ import {
 // 追加(scroll-space 仮想化): 縦ジオメトリのシーム(uniform window + pixel scaling)です。
 //   1M 行で innerRowStyle.height がブラウザ要素高さ上限を超える機能ブロッカーを解消します。
 import {
-  MAX_BODY_PX,
   AUTO_HEIGHT_MAX_ROWS,
   // 追加(label-row ③.5): 縦固定の現在セクション判定で物理 scrollTop を論理へ換算します。
   physicalToLogicalScrollTop,
@@ -2650,7 +2649,6 @@ export function useGridShell<T extends object>({
     hasAutoHeightColumn,
     autoHeightActive,
     rowHeightStore,
-    baseRowMetrics,
     detailExtras,
     detailActive,
     rowMetrics,
@@ -2713,12 +2711,9 @@ export function useGridShell<T extends object>({
     ],
   );
 
-  // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-26): 行だけで論理全高の上限(MAX_BODY_PX。Firefox は view の maxBodyPx)を
-  //   超える表(約 50 万行〜。Firefox は約 22 万行〜)では
-  //   展開行を描けないので、トグル(▸)を出さず、Enter / Space でも開閉しません(ctx.detail.expandable も false)。
-  //   これまではトグルが出たままで、押すと ▾ になるだけでカードは出なかった。絞り込んで行が減れば出ます。
-  const effectiveMaxBodyPx = maxBodyPx ?? MAX_BODY_PX;
-  const detailDrawable = baseRowMetrics.totalBodyHeight <= effectiveMaxBodyPx;
+  // 変更(1.20.0): 行だけで論理全高の上限を超える表でも展開行を描きます(縦のレイアウトの累積和の経路も縮めて写すため)。
+  //   1.0.1 の AP-26 では上限を超える表(約 50 万行〜)のトグルを出さず、キーでも開閉しなかった。
+  const detailDrawable = true;
 
   // ── セルの結合(1.16.0 / cellSpan) ─────────────────────
   // 追加(1.16.0): 結合の表(core engine/cellSpanController。機能 cellSpan が無ければ代役 = 何もしない表)。serverSide・読み込み中の
@@ -2835,21 +2830,6 @@ export function useGridShell<T extends object>({
         '[SpreadsheetGrid] pagination.autoPageSize does not work with autoHeight (rows of varying height). The grid uses pageSize instead.',
     );
   }, [autoPageSizeWanted, autoHeight]);
-  // gate 外フォールバックの開発時警告(auto-height と同方針。例外は投げない)。
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'production' || !detailRowEnabled) {
-      return;
-    }
-    if (detailExtras.length > 0 && !detailActive) {
-      devWarnedRef.current ??= new Set();
-      warnOncePerGrid(
-        devWarnedRef.current,
-        'detailMaxBody',
-        `[SpreadsheetGrid] 展開行は論理全高(行高合計 + 帯高)が ${effectiveMaxBodyPx}px 以内のときだけ描画します(行数上限超過)。展開状態は保持されますが帯は描かれません。\n` +
-          `[SpreadsheetGrid] Detail rows are drawn only while the total height (rows + details) is at most ${effectiveMaxBodyPx}px (too many rows). The expanded state is kept, but the details are not drawn.`,
-      );
-    }
-  }, [detailRowEnabled, detailExtras, detailActive, effectiveMaxBodyPx]);
   // 追加(detail ③): カードの描画(consumer の render へ DetailRowRenderContext を渡す)と、
   //   カードの sticky 左オフセット / 幅(ビューポートの中央可視幅。列合計がそれより狭ければ列合計)。
   const detailRender = detailRow?.render;

@@ -12,7 +12,12 @@
 //   update の args へ戻して再測定トリガーにします。measuredHeights(rowKey 単位の永続キャッシュ)も本体が持ちます。
 import type { GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import { rebuildPrefixFrom, setMeasuredRowHeight, type RowHeightStore } from '../logic/rowHeightStore';
-import type { RowMetrics, VerticalGeometry } from '../logic/verticalGeometry';
+import {
+  logicalToPhysicalScrollTop,
+  resolveVerticalScale,
+  type RowMetrics,
+  type VerticalGeometry,
+} from '../logic/verticalGeometry';
 import { isInsideDetailCardOf } from '../logic/detailRow';
 import { createValueStore } from '../logic/valueStore';
 
@@ -24,6 +29,13 @@ export type AutoHeightMeasureArgs<T> = {
   autoHeightActive: boolean;
   // 追加(段階 2 DU-32): 測った高さの下限(基準の行の高さ)。器の中身が 1 行でも、行はこれより低くしません。
   minRowHeight?: number;
+  // 追加(1.20.0 / 行ごとの高さ): 行ごとの下限(getRowHeight の値。ビュー行の番号 → 高さ)。あれば minRowHeight の代わりに使います。
+  minRowHeightAt?: ((viewIndex: number) => number) | undefined;
+  // 追加(1.20.0): 縮めた表のアンカー補正に使います(今の縦ジオメトリの率・見出しの高さ・物理ボディ高さの上限)。省略時は
+  //   縮めない表として補正します(1.19.0 まで = 物理の scrollTop を論理の位置として扱う)。
+  verticalScaleFactor?: number | undefined;
+  headerHeight?: number | undefined;
+  maxBodyPx?: number | undefined;
   rowHeightStore: RowHeightStore | null;
   rowMetrics: RowMetrics;
   rowModel: RowModel<T>;
@@ -47,6 +59,10 @@ export type AutoHeightMeasurer<T> = {
 const sameDeps = <T,>(a: AutoHeightMeasureArgs<T>, b: AutoHeightMeasureArgs<T>): boolean =>
   a.autoHeightActive === b.autoHeightActive &&
   a.minRowHeight === b.minRowHeight &&
+  a.minRowHeightAt === b.minRowHeightAt &&
+  a.verticalScaleFactor === b.verticalScaleFactor &&
+  a.headerHeight === b.headerHeight &&
+  a.maxBodyPx === b.maxBodyPx &&
   a.rowHeightStore === b.rowHeightStore &&
   a.rowMetrics === b.rowMetrics &&
   a.rowModel === b.rowModel &&
@@ -157,7 +173,11 @@ export const createAutoHeightMeasurer = <T,>(): AutoHeightMeasurer<T> => {
         if (!Number.isFinite(idx)) {
           return;
         }
-        const height = measureAutoHeightCell(cell, args.minRowHeight ?? 0);
+        // 追加(1.20.0): 行ごとの下限(getRowHeight の値)。器の無いセル(セルの箱の高さを読む)でも下限を下回らせません
+        //   (0 = 隠れている間はそのまま 0 = 記録しない)。
+        const minAt = args.minRowHeightAt?.(idx);
+        const measuredHeight = measureAutoHeightCell(cell, minAt ?? args.minRowHeight ?? 0);
+        const height = minAt !== undefined && measuredHeight > 0 && measuredHeight < minAt ? minAt : measuredHeight;
         const prev = perRow.get(idx);
         // 変更(BR-1 見直し 2026-10-28): 高さ 0(隠れている間)は記録しません。行の高さが 0 になると窓に入る行が増え、
         //   新しく描いた行もまた 0 で測られて、描き直しが止まらなくなる(Maximum update depth exceeded でグリッドが外れる)
@@ -181,17 +201,32 @@ export const createAutoHeightMeasurer = <T,>(): AutoHeightMeasurer<T> => {
 
       if (changed) {
         // 旧 prefix のまま anchor(viewport 上端行)と offset を数値で捕捉してから再構築します。
-        const beforeScrollTop = el.scrollTop;
+        // 変更(1.20.0): 縮めた表(論理全高が上限を超えた表)では物理の scrollTop を今の率で論理の位置へ直してから捕捉し、
+        //   再構築後の全高の率で物理へ戻します(縮めない表では率 1 = 1.19.0 と同じ)。
+        const scaleBefore = args.verticalScaleFactor ?? 1;
+        const beforeScrollTop = el.scrollTop * scaleBefore;
         const anchorRow = rowMetrics.rowAtContentY(beforeScrollTop);
         const anchorTopBefore = rowMetrics.rowTop(anchorRow);
         const offset = beforeScrollTop - anchorTopBefore;
+        const storeTotalBefore = rowHeightStore.prefix[rowHeightStore.rowCount];
         rebuildPrefixFrom(rowHeightStore, minChanged);
         // 修正(audit B-01): 再構築後の位置も捕捉時と同じ装飾済み rowMetrics で読みます(展開行帯 / ラベル行高の
         //   上書きを含む)。未装飾の store.prefix を読むと、アンカーより上の帯の高さぶん scrollTop が上へ飛びます。
         //   装飾は base の prefix を参照で読むため、ここで再構築後の値が返ります。
         const anchorTopAfter = rowMetrics.rowTop(anchorRow);
         // ペイント前(layout フレーム内)に同期適用してジャンプを消します。
-        const targetScrollTop = anchorTopAfter + offset;
+        // 変更(1.20.0): 再構築後の全高(rowMetrics.totalBodyHeight は作った時点の値なので、行高ストアの全高の差を足す)の率で
+        //   物理へ戻します。上限(maxBodyPx)を渡されていなければ率 1。
+        const scaleAfter =
+          args.maxBodyPx !== undefined
+            ? resolveVerticalScale(
+                args.headerHeight ?? 0,
+                rowMetrics.totalBodyHeight + (rowHeightStore.prefix[rowHeightStore.rowCount] - storeTotalBefore),
+                args.viewportHeight,
+                args.maxBodyPx,
+              ).scaleFactor
+            : 1;
+        const targetScrollTop = logicalToPhysicalScrollTop(anchorTopAfter + offset, scaleAfter);
         el.scrollTop = targetScrollTop;
         // 古い全高の上限で止められたら(1px より大きくずれたら)、描き直した後に合わせ直します(DF-24)。
         pendingScrollTop = Math.abs(el.scrollTop - targetScrollTop) > 1 ? targetScrollTop : null;

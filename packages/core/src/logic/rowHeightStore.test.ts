@@ -183,3 +183,23 @@ describe('createAutoHeightRowMetrics (uniform equivalence with createUniformRowM
     });
   }
 });
+
+// 追加(1.20.0 / 行ごとの高さ): getRowHeight の高さを auto-height の行の下限にする。
+describe('buildRowHeightStore の lowerBounds(getRowHeight の値 = 行の下限)', () => {
+  it('推定 / 実測のどちらも下限より低ければ下限、高ければそのまま', () => {
+    const measured = new Map<GridRowKey, number>([
+      [1, 30],
+      [2, 90],
+    ]);
+    const lowerBounds = Float64Array.from([50, 60, 60, 10]);
+    const store = buildRowHeightStore(4, 20, identityKey, measured, lowerBounds);
+    // 行 0: 推定 20 < 下限 50 → 50 / 行 1: 実測 30 < 60 → 60 / 行 2: 実測 90 > 60 → 90 / 行 3: 推定 20 > 10 → 20。
+    expect(Array.from(store.heights)).toEqual([50, 60, 90, 20]);
+    expect(store.prefix[4]).toBe(220);
+  });
+
+  it('下限の長さが行の数に足りないときは使わない(作り直しの途中の古い表)', () => {
+    const store = buildRowHeightStore(3, 20, identityKey, undefined, Float64Array.from([50]));
+    expect(Array.from(store.heights)).toEqual([20, 20, 20]);
+  });
+});

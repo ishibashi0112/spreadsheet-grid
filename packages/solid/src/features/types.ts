@@ -127,6 +127,8 @@ export type SolidGridFeatures = {
   export?: NonNullable<GridCoreFeatures['export']> | undefined;
   // 行の高さの実測(autoHeight): 実測のコントローラ + 行高ストア(core)。描画の部品は無い(セルの器はシェルが描く)。
   autoHeight?: NonNullable<GridCoreFeatures['autoHeight']> | undefined;
+  // 行ごとの高さ(getRowHeight): 関数で決める行ごとの高さの表(core)。描画の部品は無い。
+  rowHeights?: NonNullable<GridCoreFeatures['rowHeights']> | undefined;
   // 条件付き書式: min / max の集計(core)+ データバー / カラースケール(本体の行)+ 状態チップ(セルの中身)。
   conditionalFormat?:
     | (NonNullable<GridCoreFeatures['conditionalFormat']> & {

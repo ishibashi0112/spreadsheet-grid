@@ -220,6 +220,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // 列の autoHeight はグリッドの autoHeight で有効になるので、グリッドの prop だけ見る。
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
+  // 追加(1.20.0 / 行ごとの高さ): prop getRowHeight は段 2(React 版の配線)で足します。
+  rowHeights: [],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
   // 追加(1.9.0 / ツリーデータ)
   treeData: [

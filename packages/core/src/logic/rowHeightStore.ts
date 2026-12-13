@@ -3,9 +3,9 @@
 // 目的(C1: auto-height 本体):
 //   uniform 行高では行位置 = index*rowHeight の純算術で済みますが、auto-height では行ごとに
 //   高さが異なるため prefix-sum(累積和)で rowTop/rowsHeight/rowAtContentY を提供します。
-//   ★gate(論理全高 < MAX_BODY_PX / 行数 <= AUTO_HEIGHT_MAX_ROWS)前提なので、scaling・float32
-//     対策・基準オフセットは休眠(sf=1 / offset=0 / translateY=0)。よって Fenwick 不要・素の
-//     Float64Array prefix-sum で足り、O(n) の前方再構築も n <= 50,000 で安価です。
+//   行数 <= AUTO_HEIGHT_MAX_ROWS の gate があるので Fenwick 不要・素の Float64Array prefix-sum で足り、
+//   O(n) の前方再構築も n <= 50,000 で安価です(1.20.0 から論理全高が MAX_BODY_PX を超えた表は縦ジオメトリが
+//   縮めて写すので、全高の gate はありません)。
 //
 // 設計:
 //   - 行高の実測値は rowKey でキャッシュ(measured: Map)。filter/sort で view 順が変わっても
@@ -50,18 +50,23 @@ export const rebuildPrefixFrom = (
 // view 順(getRowKey)・estimate・既存 measured キャッシュから store を構築します。
 //   heights[i] = measured.get(getRowKey(i)) ?? estimate。prefix は全域を一括構築します。
 //   measured を渡すと再構築でも実測値が維持されます(view 順だけ付け替え)。
+//   追加(1.20.0 / 行ごとの高さ): lowerBounds(ビュー順の行の高さの下限 = getRowHeight の値)を渡すと、行の高さはその値を下回り
+//   ません(未測定の行の推定も max(estimate, 下限))。測るときの下限も同じ値です(controllers/autoHeightMeasurer の minRowHeightAt)。
 export const buildRowHeightStore = (
   rowCount: number,
   estimate: number,
   getRowKey: (viewIndex: number) => GridRowKey,
   measured?: Map<GridRowKey, number>,
+  lowerBounds?: Float64Array | null,
 ): RowHeightStore => {
   const cache = measured ?? new Map<GridRowKey, number>();
   const safeCount = Math.max(rowCount, 0);
   const heights = new Float64Array(safeCount);
+  const bounds = lowerBounds && lowerBounds.length >= safeCount ? lowerBounds : null;
   for (let i = 0; i < safeCount; i += 1) {
     const cached = cache.get(getRowKey(i));
-    heights[i] = cached !== undefined ? cached : estimate;
+    const height = cached !== undefined ? cached : estimate;
+    heights[i] = bounds !== null && bounds[i] > height ? bounds[i] : height;
   }
   // prefix[0]=0 は Float64Array 既定で 0。全域を前方構築します。
   const prefix = new Float64Array(safeCount + 1);
@@ -127,12 +132,13 @@ const rowAtContentYFromPrefix = (
   return Math.min(Math.max(lo, 0), rowCount - 1);
 };
 
-// store の prefix を読む auto-height 版 RowMetrics(uniform と同契約)。
-//   rowTop / rowsHeight は O(1)、rowAtContentY は O(log n)。clamp は防御(正常範囲では no-op)。
-export const createAutoHeightRowMetrics = (
-  store: RowHeightStore,
+// 累積和(prefix)を読む RowMetrics(uniform と同契約)。auto-height の行高ストアと、1.20.0 の行ごとの高さ(logic/rowHeights)が
+//   使います。prefix は参照で読むので、行高ストアの in-place の前方再構築の後も新しい値を返します(totalBodyHeight だけは
+//   作った時点の値)。rowTop / rowsHeight は O(1)、rowAtContentY は O(log n)。clamp は防御(正常範囲では no-op)。
+export const createPrefixRowMetrics = (
+  prefix: Float64Array,
+  rowCount: number,
 ): RowMetrics => {
-  const { prefix, rowCount } = store;
   return {
     rowCount,
     rowTop: (index) => prefix[Math.min(Math.max(index, 0), rowCount)],
@@ -148,3 +154,8 @@ export const createAutoHeightRowMetrics = (
     detailHeight: () => 0,
   };
 };
+
+// store の prefix を読む auto-height 版 RowMetrics(uniform と同契約)。
+export const createAutoHeightRowMetrics = (
+  store: RowHeightStore,
+): RowMetrics => createPrefixRowMetrics(store.prefix, store.rowCount);

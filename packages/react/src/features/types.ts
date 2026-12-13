@@ -448,6 +448,8 @@ export type ReactGridFeatures = {
   } | undefined;
   // 行の高さの実測(autoHeight): 実測のコントローラ + 行高ストア(core)。描画の部品は無い。
   autoHeight?: NonNullable<GridCoreFeatures['autoHeight']> | undefined;
+  // 行ごとの高さ(getRowHeight): 関数で決める行ごとの高さの表(core)。描画の部品は無い。
+  rowHeights?: NonNullable<GridCoreFeatures['rowHeights']> | undefined;
   // ラベル行(labelRow): 配置 / 表示順 / 行モデル / serverSide のラッパ / 縦スクロール固定の解決(core)+ 帯の行と
   //   縦スクロール固定の層の部品。
   labelRow?: NonNullable<GridCoreFeatures['labelRow']> & {

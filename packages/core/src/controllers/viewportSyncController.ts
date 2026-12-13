@@ -7,11 +7,12 @@
 //   3) active cell の「座標」が変わったときだけ可視域へスクロールする(rect 参照だけの変化 = フィルター
 //      確定等ではスクロールしない = scroll-jump 対策)。
 import type { ColumnMeasurement } from '../logic/geometry';
-import type { CellCoord } from '../model/gridTypes.unbound';
+import type { CellCoord, GridRowKey } from '../model/gridTypes.unbound';
 import type { StickyTopInset } from '../logic/scrollTargets';
 import {
   logicalToPhysicalScrollTop,
   physicalToLogicalScrollTop,
+  type RowMetrics,
 } from '../logic/verticalGeometry';
 import { getActiveElement } from '../utils/shadowDom';
 
@@ -265,11 +266,25 @@ export const revealActiveCellInPage = (
 //   変更(1.0.1 の確かめ直し G): 末尾までスクロールしていたときは直しません(1.0.0 と同じく末尾のまま = 足した行が見える)。
 //   末尾を追うログ(行を足すたびに scrollToBottom())で、直して上へ動かしてから末尾へ戻す 2 回の描き直しになり、
 //   100 万行で足すたびに約 100ms の長いタスクが出ていたため。
+//   追加(1.20.0 / 行ごとの高さ): rows(行メトリクス)を渡すと、画面より上の行の高さが変わったときも見ている行を保ちます
+//   (getRowHeight の行を書き換えて背が伸びた・serverSide のブロックが届いた など)。前のコミットで画面の上端にあった行
+//   (アンカー)が同じ番号で同じ行のキーのままなら、その行の上端からのずれを保つ位置へ直します。行の並びが変わったとき
+//   (並べ替え・絞り込み・上に行を足した)はアンカーの番号の行が別の行になるので、今までどおり論理の位置を保ちます(一様な
+//   高さの表は行の top が番号で決まるので、どちらでも 1.19.0 と同じ位置)。auto-height の測り直しは測る側
+//   (autoHeightMeasurer)が同じ描画の中で直すので、token(測った回数 = 測る側の version)が変わったコミットでは直しません。
+export type ScrollAnchorRows = {
+  rowMetrics: RowMetrics;
+  getRowKey: (viewIndex: number) => GridRowKey | undefined;
+  // 行の高さを別の所(auto-height の測り直し)が直した回数。変わったコミットでは直さない。
+  token?: number | undefined;
+};
+
 export type ScrollScaleAnchor = {
   update: (
     scrollElement: HTMLElement | null,
     verticalScaleFactor: number,
     onAnchored: (scrollTop: number) => void,
+    rows?: ScrollAnchorRows,
   ) => void;
 };
 
@@ -278,25 +293,53 @@ export const createScrollScaleAnchor = (): ScrollScaleAnchor => {
   let previousScale = 1;
   // 前のコミットでのスクロールの上限(縮めたスクロールのときだけ測る。末尾にいたかの判定に使う)。
   let previousMaxTop = 0;
+  let previousRows: ScrollAnchorRows | undefined;
   return {
-    update: (scrollElement, verticalScaleFactor, onAnchored) => {
+    update: (scrollElement, verticalScaleFactor, onAnchored, rows) => {
       const element = previousElement;
       const scale = previousScale;
       const maxTop = previousMaxTop;
+      const prevRows = previousRows;
       previousElement = scrollElement;
       previousScale = verticalScaleFactor;
+      previousRows = rows;
       previousMaxTop =
         scrollElement !== null && verticalScaleFactor !== 1
           ? Math.max(scrollElement.scrollHeight - scrollElement.clientHeight, 0)
           : 0;
-      if (scrollElement === null || scrollElement !== element || scale === verticalScaleFactor) {
+      if (scrollElement === null || scrollElement !== element) {
+        return;
+      }
+      const heightsChanged =
+        rows !== undefined &&
+        prevRows !== undefined &&
+        rows.rowMetrics !== prevRows.rowMetrics &&
+        rows.token === prevRows.token;
+      if (rows !== undefined && prevRows !== undefined && rows.token !== prevRows.token) {
+        // 測る側が直した(同じ描画の中で物理の位置も新しい率で直してある)。
+        return;
+      }
+      if (scale === verticalScaleFactor && !heightsChanged) {
         return;
       }
       const before = scrollElement.scrollTop;
       if (maxTop > 0 && before >= maxTop - 1) {
         return;
       }
-      const target = logicalToPhysicalScrollTop(physicalToLogicalScrollTop(before, scale), verticalScaleFactor);
+      const logicalBefore = physicalToLogicalScrollTop(before, scale);
+      let logicalAfter = logicalBefore;
+      if (heightsChanged && rows !== undefined && prevRows !== undefined) {
+        const prevMetrics = prevRows.rowMetrics;
+        const anchorRow = prevMetrics.rowAtContentY(logicalBefore);
+        if (
+          prevMetrics.rowCount > 0 &&
+          anchorRow < rows.rowMetrics.rowCount &&
+          prevRows.getRowKey(anchorRow) === rows.getRowKey(anchorRow)
+        ) {
+          logicalAfter = rows.rowMetrics.rowTop(anchorRow) + (logicalBefore - prevMetrics.rowTop(anchorRow));
+        }
+      }
+      const target = logicalToPhysicalScrollTop(logicalAfter, verticalScaleFactor);
       if (Math.abs(target - before) < 1) {
         return;
       }

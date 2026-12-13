@@ -9,8 +9,11 @@ import {
   createViewportSyncController,
   revealActiveCellInPage,
   scrollCellIntoView,
+  type ScrollAnchorRows,
   type ViewportSyncArgs,
 } from './viewportSyncController';
+import { createPrefixRowMetrics } from '../logic/rowHeightStore';
+import { createUniformRowMetrics, resolveVerticalScale } from '../logic/verticalGeometry';
 
 type ScrollToArgs = { top?: number; left?: number; behavior?: string };
 
@@ -549,6 +552,110 @@ describe('createScrollScaleAnchor(AP-24)', () => {
     raw.scrollTop = 14_000_000;
     anchor.update(element, 2.6, onAnchored);
     expect(raw.scrollTop).toBeCloseTo((14_000_000 * 2.5) / 2.6, 3);
+    expect(onAnchored).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+// 追加(1.20.0 / 行ごとの高さ): 窓より上の行の高さが変わっても、見ている行(行のキー)を保つ。
+describe('createScrollScaleAnchor × 行の高さの変化(1.20.0)', () => {
+  const keys = Array.from({ length: 1000 }, (_, i) => `k${i}`);
+  const rowsOf = (heights: number[], order: string[] = keys, token?: number): ScrollAnchorRows => {
+    const prefix = new Float64Array(heights.length + 1);
+    for (let i = 0; i < heights.length; i += 1) {
+      prefix[i + 1] = prefix[i] + heights[i];
+    }
+    return { rowMetrics: createPrefixRowMetrics(prefix, heights.length), getRowKey: (i) => order[i], token };
+  };
+  const heightsWith = (changes: Record<number, number>) => keys.map((_, i) => changes[i] ?? 30);
+
+  it('縮めない表: 上の行が高くなったら、見ている行の位置へ物理の位置を足す', () => {
+    const { element, raw } = createScrollElement();
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    // 行 100 の中ほど(3,000 + 10)を見ている。
+    raw.scrollTop = 3_010;
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({})));
+    // 行 5 が 30 → 130(+100)。
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 130 })));
+    expect(raw.scrollTop).toBe(3_110);
+    expect(onAnchored).toHaveBeenCalledWith(3_110);
+    // 見ている行より下の行の変化では動かない。
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 130, 500: 90 })));
+    expect(raw.scrollTop).toBe(3_110);
+    expect(onAnchored).toHaveBeenCalledTimes(1);
+    // 見ている行そのものの高さの変化でも、行の上端からの位置は保つ(動かない)。
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 130, 100: 60, 500: 90 })));
+    expect(raw.scrollTop).toBe(3_110);
+    expect(onAnchored).toHaveBeenCalledTimes(1);
+  });
+
+  it('並べ替え・絞り込みで同じ番号に別の行が来たら直さない(論理の位置のまま)', () => {
+    const { element, raw } = createScrollElement();
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    raw.scrollTop = 3_010;
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({})));
+    const reversed = keys.slice().reverse();
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 130 }), reversed));
+    expect(raw.scrollTop).toBe(3_010);
+    expect(onAnchored).not.toHaveBeenCalled();
+  });
+
+  it('測る側(auto-height)が直した描画(token が変わった)では何もしない', () => {
+    const { element, raw } = createScrollElement();
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    raw.scrollTop = 3_010;
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({}), keys, 1));
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 130 }), keys, 2));
+    expect(raw.scrollTop).toBe(3_010);
+    expect(onAnchored).not.toHaveBeenCalled();
+    // 同じ token のまま高さが変われば直す。
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 230 }), keys, 2));
+    expect(raw.scrollTop).toBe(3_110);
+  });
+
+  it('行の表が同じ(メトリクスが同じ参照)なら何もしない・rows を渡さない表は今までどおり', () => {
+    const { element, raw } = createScrollElement();
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    raw.scrollTop = 3_010;
+    const same = rowsOf(heightsWith({}));
+    anchor.update(element, 1, onAnchored, same);
+    anchor.update(element, 1, onAnchored, { ...same });
+    anchor.update(element, 1, onAnchored);
+    anchor.update(element, 1, onAnchored, rowsOf(heightsWith({ 5: 130 })));
+    expect(raw.scrollTop).toBe(3_010);
+    expect(onAnchored).not.toHaveBeenCalled();
+  });
+
+  it('一様な行の表でも、縮めたスクロールの率の変化と見ている行の両方を合わせる', () => {
+    const { element, raw } = createScrollElement();
+    Object.assign(raw, { scrollHeight: 15_000_200, clientHeight: 200 });
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    const count = 600_000;
+    const allKeys = Array.from({ length: count }, (_, i) => i);
+    const uniform = createUniformRowMetrics(count, 30);
+    const before: ScrollAnchorRows = { rowMetrics: uniform, getRowKey: (i) => allKeys[i] };
+    const scaleBefore = resolveVerticalScale(36, uniform.totalBodyHeight, 200, 15_000_000).scaleFactor;
+    // 論理 9,000,015(行 300,000 の上端 + 15)を見ている。
+    const logical = 300_000 * 30 + 15;
+    raw.scrollTop = logical / scaleBefore;
+    anchor.update(element, scaleBefore, onAnchored, before);
+    // 行 10 が 30 → 1,030(+1,000)。論理全高が増えて率も変わる。
+    const heights = new Float64Array(count).fill(30);
+    heights[10] = 1_030;
+    const prefix = new Float64Array(count + 1);
+    for (let i = 0; i < count; i += 1) {
+      prefix[i + 1] = prefix[i] + heights[i];
+    }
+    const after: ScrollAnchorRows = { rowMetrics: createPrefixRowMetrics(prefix, count), getRowKey: (i) => allKeys[i] };
+    const scaleAfter = resolveVerticalScale(36, after.rowMetrics.totalBodyHeight, 200, 15_000_000).scaleFactor;
+    expect(scaleAfter).toBeGreaterThan(scaleBefore);
+    anchor.update(element, scaleAfter, onAnchored, after);
+    expect(raw.scrollTop * scaleAfter).toBeCloseTo(logical + 1_000, 3);
     expect(onAnchored).toHaveBeenCalledTimes(1);
   });
 });

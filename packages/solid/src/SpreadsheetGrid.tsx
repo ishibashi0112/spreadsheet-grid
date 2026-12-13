@@ -118,7 +118,6 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridBarSummary';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import {
-  MAX_BODY_PX,
   physicalToLogicalScrollTop,
   resolvePageTargetRow,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
@@ -1321,12 +1320,8 @@ function GridShellBody<T extends object>(
     autoHeight: () => props.autoHeight ?? false,
     hasAutoHeightColumn: () => vertical().hasAutoHeightColumn,
     viewRowCount,
-    detailRowEnabled,
-    detailExtraCount: () => vertical().detailExtras.length,
-    detailActive: () => vertical().detailActive,
     // 追加(1.15.0 / ページ送り): autoPageSize は行の高さが変わる表では使えない(pageSize で区切る)。
     autoPageSizeWithAutoHeight: () => autoPageSizeWanted() && (props.autoHeight ?? false),
-    maxBodyPx: () => viewMaxBodyPx() ?? MAX_BODY_PX,
     globalFilterText,
     columnFilterCount: () => Object.keys(columnFilters()).length,
     trackChangesUnavailable: () =>
@@ -2368,10 +2363,9 @@ function GridShellBody<T extends object>(
     keyOf: resolvedRowKeyGetter(),
     setExpandedKeys: (keys: ReadonlySet<GridRowKey>) => dispatch(gridActions.setExpandedDetailRowKeys(keys)),
   }), 'render', 'detailKeysPruner');
-  // 行だけで論理の全高の上限を超える表(約 50 万行〜)では展開行を描けないので、トグルを出さずキーでも開閉しない(AP-26)。
-  //   どちらも memo(スクロールのたびに変わる縦のレイアウトから真偽だけを取り出す。renderCell の本体やトグル列の Show が
-  //   ctx.detail.expandable を読んでも、スクロールで作り直さず、isExpandable を呼び直さないように)。
-  const detailDrawable = createMemo(() => vertical().baseRowMetrics.totalBodyHeight <= (viewMaxBodyPx() ?? MAX_BODY_PX));
+  // 変更(1.20.0): 行だけで論理の全高の上限を超える表でも展開行を描く(縦のレイアウトの累積和の経路も縮めて写すため。1.0.1 の
+  //   AP-26 では上限を超える表のトグルを出さず、キーでも開閉しなかった。React 版と同じ)。
+  const detailDrawable = () => true;
   const hasDetailCards = createMemo(() => detailRowEnabled() && vertical().detailEntries.length > 0);
   // 開閉(閉じる前にカードの中のフォーカスを表へ戻す)と、カードと Tab の順は core controllers/detailRowController(React 版と共用)。
   const detailRows = createDetailRowController<T>();

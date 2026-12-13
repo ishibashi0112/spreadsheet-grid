@@ -3,6 +3,7 @@
 // 変更(1.0 の準備): 機能の部品は公開型(中身の見えない GridFeature)なので、公開型の表として入れ忘れを検査してから、
 //   シェルが使う中身の型として読みます(型の付け替えだけ)。
 import { autoHeightFeature } from './autoHeight';
+import { rowHeightsFeature } from './rowHeights';
 import { changeTrackingFeature } from './changeTracking';
 import { diffViewFeature } from './diffView';
 import { rangeDecorationsFeature } from './rangeDecorations';
@@ -78,6 +79,7 @@ export const fullGridFeatures = {
   columnMenu: columnMenuFeature,
   toolPanel: toolPanelFeature,
   autoHeight: autoHeightFeature,
+  rowHeights: rowHeightsFeature,
   filtering: filteringFeature,
   serverSide: serverSideFeature,
   labelRow: labelRowFeature,

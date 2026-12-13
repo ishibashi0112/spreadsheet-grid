@@ -382,7 +382,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     return follow.remap(next, keysFor(state.closedColumnGroupKeys), keysFor(next.closedColumnGroupKeys));
   };
   const resolvePaneLayout = createPaneLayoutResolver<T>();
-  const resolveVerticalLayout = createVerticalLayoutResolver<T>(init.features.autoHeight);
+  const resolveVerticalLayout = createVerticalLayoutResolver<T>(init.features.autoHeight, init.features.rowHeights);
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。

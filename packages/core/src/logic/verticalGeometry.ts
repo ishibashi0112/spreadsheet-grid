@@ -14,9 +14,10 @@
 //   - 行は uniform 行高(estimateSize 定数)なので、窓出しは純粋な算術(firstRow / count)に
 //     潰れます。実測 / 二分探索 / サイズキャッシュは不要です。
 //   - 物理↔論理写像・行窓・ヒットテストを本ファイル 1 か所へ集約します(縦ジオメトリの
-//     シーム)。将来 auto-height モードを足すときは、同じ契約の第二実装(prefix-sum +
-//     二分探索 + ResizeObserver)へ差し替えるだけで、消費側(GridBodyLayer / ヒットテスト /
-//     viewport-sync)は不変に保てます。
+//     シーム)。行の高さが行ごとに違う表(auto-height・ラベル行の高さ・展開行・1.20.0 の
+//     getRowHeight)は、同じ契約の第二実装(prefix-sum + 二分探索の computeAutoHeightVerticalGeometry)
+//     を使い、消費側(GridBodyLayer / ヒットテスト / viewport-sync)は不変に保ちます。
+//     1.20.0 から第二実装も同じ pixel scaling で縮めて写します。
 //
 // 等価性(圧縮不要時の no-op):
 //   logicalBodyHeight <= MAX_BODY_PX のとき scaleFactor = 1 / translateY = 0 となり、
@@ -42,9 +43,11 @@ export const FIREFOX_MAX_BODY_PX = 8_000_000;
 
 // auto-height 行モードの行数上限です(gate)。論理全高 = 行数 × 1 行最大高(~280px)が
 //   MAX_BODY_PX を超えない範囲に行数で gate します(MAX_BODY_PX / 280 ≒ 53,571 を切り下げ)。
-//   これにより auto-height モードでは scaleFactor=1 / windowBaseOffsetPx=0 / translateY=0 が
-//   保証され、scaling・float32 対策・基準オフセットが休眠します。超過時は uniform 行高へ
-//   フォールバックします(上限値・1 行最大高はプロダクト判断で調整可)。
+//   超過時は uniform 行高(getRowHeight があればその高さ = 測らない)へフォールバックします(上限値・1 行最大高は
+//   プロダクト判断で調整可)。
+//   変更(1.20.0): 累積和の窓出し(computeAutoHeightVerticalGeometry)も縮めて写せるようになったので、この上限は縦の座標の
+//   ためではなく、描いた行を測って行高ストアへ入れる手間(測り直しの回数・実測のキャッシュ)のためのものです。行がこの
+//   上限の中でも背が高くて論理全高が上限を超えた表は、縮めて写します。
 export const AUTO_HEIGHT_MAX_ROWS = 50_000;
 
 // auto-height を使うべきか(測定なしで事前判定できる pure gate)。
@@ -201,8 +204,9 @@ export type DetailRowExtra = {
 //     rowAtContentY(y) = y が属する帯のマスター行           (detail 帯の上も同じ行へ解決)
 //   となり、view index の並びは一切変えません(order 配列に 3 値目を足さない設計)。
 //   extras が空なら base と数値一致します(呼び出し側は空のとき base をそのまま使う想定)。
-//   ★ uniform base と組み合わせる場合、呼び出し側は「論理全高 <= MAX_BODY_PX」を gate して
-//     sf=1 の metrics 経路(computeAutoHeightVerticalGeometry)へ流します。
+//   uniform base と組み合わせる場合も metrics 経路(computeAutoHeightVerticalGeometry)へ流します。
+//   変更(1.20.0): 論理全高が MAX_BODY_PX を超える表も、metrics 経路が縮めて写すので帯を描けます(1.19.0 までは
+//     「論理全高 <= MAX_BODY_PX」のときだけ。超えると展開行を描かなかった = AP-26)。
 export const createDetailRowMetrics = (
   base: RowMetrics,
   extras: readonly DetailRowExtra[],
@@ -493,63 +497,94 @@ export const computeVerticalGeometry = ({
 
 export type ComputeAutoHeightVerticalGeometryArgs = {
   headerHeight: number;
-  // スクロールコンテナの可視高さ(clientHeight)。窓の行数に効きます。
+  // スクロールコンテナの可視高さ(clientHeight)。窓の行数と scaleFactor に効きます。
   viewportHeight: number;
-  // 物理 scrollTop。auto-height では sf=1 なので論理 scrollTop と一致します。
+  // 物理 scrollTop(スクロールコンテナの scrollTop そのもの)。縮めない表では論理 scrollTop と一致します。
   scrollTop: number;
   // 窓の上下に先回りで描画する行数(uniform 経路と同じ overscan=20 を渡す想定)。
   overscan: number;
+  // 追加(1.20.0 / 行ごとの高さ): 物理ボディ高さの上限(MAX_BODY_PX。Firefox は FIREFOX_MAX_BODY_PX)。論理全高がこれを
+  //   超えると uniform 経路と同じく縮めて写します。省略時は縮めません(1.19.0 までと同じ = sf=1 固定)。
+  maxBodyPx?: number | undefined;
 };
 
-// auto-height 行の縦ジオメトリ(prefix-sum 版 RowMetrics を窓出し)。
-//   ★gate(論理全高 < MAX_BODY_PX / 行数 <= AUTO_HEIGHT_MAX_ROWS)前提なので、scaleFactor=1 /
-//     windowBaseOffsetPx=0 / translateY=0 に固定されます。scaling・float32 対策・基準オフセットは
-//     休眠し、行/オーバーレイは絶対論理 top(headerHeight + rowTop(i))にそのまま置けます。
-//   窓出しは uniform の純算術(floor(y/rowHeight))の代わりに RowMetrics.rowAtContentY
-//     (prefix 二分探索)で可視域 [scrollTop, scrollTop+viewport] を覆う行を求め、両側に overscan を
-//     足します。estimate 一様・measured 空の RowMetrics を渡すと、共通 index の start は
-//     computeVerticalGeometry(sf=1)と一致し、窓は同じ可視域を被覆します(末尾 overscan の行数は
-//     行高可変の窓計算原理が異なるため厳密一致は保証しません)。
-//   各 row には start に加え size(= cellHeight(i))を載せ、GridBodyLayer が行ごとの高さに使います。
-//   追加(detail): 展開行モード(createDetailRowMetrics で包んだ RowMetrics)でも本関数を使います。
-//     uniform 行高 + 展開行 の組み合わせも、論理全高 <= MAX_BODY_PX を呼び出し側が gate したうえで
-//     ここへ流します(帯が可変高になるため純算術の窓出しは使えない)。
+// 追加(1.20.0 / 行ごとの高さ): 縮めて写すときの物理の全高と率です。computeVerticalGeometry と computeAutoHeightVerticalGeometry、
+//   auto-height の測り直しのアンカー補正(controllers/autoHeightMeasurer)が同じ式を使います。
+//   率 = 論理の可動域 / 物理の可動域(全高の比ではない = 両端の先頭と末尾を一致させる)。縮めない / スクロールできないときは 1。
+export const resolveVerticalScale = (
+  headerHeight: number,
+  logicalBodyHeight: number,
+  viewportHeight: number,
+  maxBodyPx: number,
+): { physicalBodyHeight: number; scaleFactor: number; physicalMax: number } => {
+  const physicalBodyHeight = Math.min(logicalBodyHeight, maxBodyPx);
+  const logicalMax = Math.max(headerHeight + logicalBodyHeight - viewportHeight, 0);
+  const physicalMax = Math.max(headerHeight + physicalBodyHeight - viewportHeight, 0);
+  const scaleFactor = physicalMax > 0 && logicalBodyHeight > physicalBodyHeight ? logicalMax / physicalMax : 1;
+  return { physicalBodyHeight, scaleFactor, physicalMax };
+};
+
+// 行の高さが行ごとに違う表の縦ジオメトリ(prefix-sum 版 RowMetrics を窓出し)。auto-height・ラベル行の高さの上書き・展開行・
+//   行ごとの高さ(getRowHeight)の経路で使います。
+//   変更(1.20.0 / 行ごとの高さ): 論理全高が maxBodyPx を超えるときは uniform 経路(computeVerticalGeometry)と同じく縮めて写します
+//     (物理の全高 = min(論理, 上限)・率 = 論理の可動域 / 物理の可動域・窓は論理の位置で求める・窓の先頭の行の論理の top を
+//     WINDOW_BASE_CHUNK_PX に切り下げた基準を行の start から引いて wrapper の translateY へ畳み込む)。1.19.0 までは sf=1 固定で、
+//     そのため auto-height は 5 万行まで、ラベル行の高さの上書きと展開行は論理全高が上限以内のときだけに絞っていました。
+//     縮めない表(論理全高 <= 上限、または maxBodyPx 省略)では 1.19.0 と数値が同じです(scaleFactor=1 / translateY=0 /
+//     windowBaseOffsetPx=0 / start = headerHeight + rowTop(i))。
+//   窓出しは uniform の純算術(floor(y/rowHeight))の代わりに RowMetrics.rowAtContentY(prefix 二分探索)で可視域
+//     [S_log, S_log + viewport] を覆う行を求め、両側に overscan を足します。estimate 一様・measured 空の RowMetrics を渡すと、
+//     共通 index の start は computeVerticalGeometry と一致し、窓は同じ可視域を被覆します(末尾 overscan の行数は窓計算の原理が
+//     異なるため厳密一致は保証しません)。
+//   各 row には start に加え size(= cellHeight(i))を載せ、GridBodyLayer が行ごとの高さに使います。展開行モードでは
+//     detailSize(帯の高さ)も載せます。
 export const computeAutoHeightVerticalGeometry = (
   {
     headerHeight,
     viewportHeight,
     scrollTop,
     overscan,
+    maxBodyPx,
   }: ComputeAutoHeightVerticalGeometryArgs,
   rowMetrics: RowMetrics,
 ): VerticalGeometry => {
   const rowCount = rowMetrics.rowCount;
   const logicalBodyHeight = rowMetrics.totalBodyHeight;
-  // gate により論理全高 <= MAX_BODY_PX。圧縮は不要で物理 = 論理です。
-  const physicalBodyHeight = logicalBodyHeight;
-
-  // スクロール可動域(uniform と同式)。sf=1 なので物理 = 論理です。
-  const logicalMax = Math.max(
-    headerHeight + logicalBodyHeight - viewportHeight,
-    0,
+  const { physicalBodyHeight, scaleFactor, physicalMax } = resolveVerticalScale(
+    headerHeight,
+    logicalBodyHeight,
+    viewportHeight,
+    maxBodyPx ?? Number.POSITIVE_INFINITY,
   );
-  const clampedScrollTop = Math.min(Math.max(scrollTop, 0), logicalMax);
+  const clampedScrollTop = Math.min(Math.max(scrollTop, 0), physicalMax);
+  // 物理 scrollTop → 論理 scrollTop(縮めない表では同じ値)。
+  const logicalScrollTop = scaleFactor === 1 ? clampedScrollTop : clampedScrollTop * scaleFactor;
 
-  // 窓出し: 可視域 [clampedScrollTop, clampedScrollTop + viewportHeight] を覆う行 + 両側 overscan。
+  // 窓出し: 可視域 [S_log, S_log + viewportHeight] を覆う行 + 両側 overscan。
   //   rowAtContentY は content-top 基準(headerHeight 抜き)の論理 y を取るため、可視域の上端/下端を
   //   そのまま渡します(no-op で uniform の floor(y/rowHeight) と一致)。
-  const firstVisible = rowMetrics.rowAtContentY(clampedScrollTop);
-  const lastVisible = rowMetrics.rowAtContentY(clampedScrollTop + viewportHeight);
+  const firstVisible = rowMetrics.rowAtContentY(logicalScrollTop);
+  const lastVisible = rowMetrics.rowAtContentY(logicalScrollTop + viewportHeight);
   const start = Math.max(firstVisible - overscan, 0);
   const end = Math.min(lastVisible + overscan + 1, rowCount);
+
+  // 描画ウィンドウの基準オフセット(computeVerticalGeometry と同じ考え)。縮めない表では 0(絶対論理 top をそのまま置く)。
+  //   縮めた表では窓の先頭の行の論理 top を WINDOW_BASE_CHUNK_PX へ切り下げた値を基準にし、行 / 重ねの top から引きます
+  //   (行 / 重ねの transform と wrapper の translateY を float32 の正確な整数の範囲に収める)。
+  const windowBaseOffsetPx =
+    scaleFactor === 1 || start >= rowCount
+      ? 0
+      : Math.floor(rowMetrics.rowTop(start) / WINDOW_BASE_CHUNK_PX) * WINDOW_BASE_CHUNK_PX;
+  // wrapper の translateY。D = S_phys - S_log(<= 0)に基準を畳み込みます(行の画面 y = headerHeight + rowTop(i) - S_log)。
+  const translateY = scaleFactor === 1 ? 0 : clampedScrollTop - logicalScrollTop + windowBaseOffsetPx;
 
   const rows: VerticalRow[] = [];
   const rowIndexSet = new Set<number>();
   for (let index = start; index < end; index += 1) {
     const row: VerticalRow = {
       index,
-      // sf=1 / windowBaseOffsetPx=0 なので絶対論理 top をそのまま置きます。
-      start: headerHeight + rowMetrics.rowTop(index),
+      // 絶対論理 top - 基準(縮めない表では基準 0 = 絶対論理 top)。
+      start: headerHeight + rowMetrics.rowTop(index) - windowBaseOffsetPx,
       // セル行ぶんの高さ(detail 帯を含まない。展開行なしでは rowsHeight(i, i) と一致)。
       size: rowMetrics.cellHeight(index),
     };
@@ -565,9 +600,9 @@ export const computeAutoHeightVerticalGeometry = (
   return {
     physicalBodyHeight,
     logicalBodyHeight,
-    scaleFactor: 1,
-    translateY: 0,
-    windowBaseOffsetPx: 0,
+    scaleFactor,
+    translateY,
+    windowBaseOffsetPx,
     rows,
     rowIndexSet,
   };
