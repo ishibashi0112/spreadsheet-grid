@@ -112,6 +112,8 @@ export function Inventory() {
 | Excel やメールに罫線・色の付いた表で貼れるコピーにする・列の名前の行も入れる(`copyFormat` / `copyHeaders`) | 「書式つきのコピー(`copyFormat` / `copyHeaders`)」 |
 | Excel と同じキー(`Ctrl+X` の切り取り・`Ctrl+D` / `Ctrl+R` / `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`)を効かせる・止める(`excelShortcuts`) | 「Excel のキー(`excelShortcuts`)」 |
 | `Ctrl`(Mac は `⌘`)を押しながら離れた範囲をいくつも選ぶ・すべての範囲を読む / まとめて選ぶ(`multiRangeSelection` / `getSelectionRanges` / `selectRanges`) | 「複数の範囲(`multiRangeSelection`)」 |
+| 行ごとに高さを変える・長い文字を高い行で折り返す(`getRowHeight` / 列の `wrapText`) | 「行ごとの高さ(`getRowHeight`)」 |
+| 行の欄をまとめて直して保存 / 取消する・行の検査(`editMode: 'row'` / `validateRow` / `stopRowEdit`) | 「行単位の編集(`editMode: 'row'`)」 |
 | 右クリックメニュー、セルのクリックの通知 | 「コンテキストメニュー」「セル操作の通知」 |
 | 表計算ソフトと同じ右クリックの項目(切り取り・コピー・貼り付け・行の挿入と削除・この値で絞り込む)を出す・自分の項目と混ぜる(`enableContextMenu="standard"` / `params.defaultItems`) | 「コンテキストメニュー」の中の小見出し(標準の項目) |
 | 利用者がセルにメモを書く・書いたメモを Excel へ出す(`cellNotes` / `onCellNotesChange` / `Shift+F2` / `includeNotes`) | 「画面で書けるメモ(`cellNotes`)」 |

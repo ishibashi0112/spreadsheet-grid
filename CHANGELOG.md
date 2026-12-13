@@ -11,6 +11,27 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 行ごとの高さ。`getRowHeight={(row, ctx) => number | undefined}` で、データの行ごとに高さ(px)を決められます(`undefined` / `null` / 0 以下は `rowHeight`。`ctx` は `{ rowIndex, rowKey, pinned? }`)。
+  - 行の数の上限はありません。高さの合計が 15,000,000px(Firefox は 8,000,000px)を超える表も、高さのそろった 100 万行の表と同じようにスクロールの位置を縮めて写します(見えている行の位置・キー操作・`scrollToRow` はずれません)。画面より上の行の高さが変わっても、見ている行は動きません。
+  - 高さは `rows` か関数が変わったときに引き直し、前と同じ行のオブジェクトは呼び直しません(1 つのセルを書いた後は変わった行だけ)。グループ行・ラベル行・合計行・入力行は今の高さのまま、固定行(`pinnedTopRows` / `pinnedBottomRows`)にも使います(`ctx.pinned`)。`autoHeight` の列と一緒なら関数の値を下限に伸びます。`rowHeight` より高い行の縦の揃えは `verticalAlign` のとおりです。
+  - 列の `wrapText: true` で、その列の文字を改行と幅で折り返し、セルの高さで切ります(入りきらない最後の行は「…」。行の高さは測りません)。公開の CSS `.ssg-body-cell--wrap`。
+  - 型 `GridRowHeightContext`、`/lite` の `rowHeightsFeature`(`standardFeatures` には入れません。`wrapText` は本体にあります)。
+- 行単位の編集。`editMode="row"` で、1 つの行の欄をまとめて直し、保存か取消でまとめて決められます(既定は `'cell'` = 今までどおり)。始め方はセル単位と同じで、`Tab` / `Shift+Tab` で欄を移り(編集できない欄は飛ばす)、`Enter` か行の下の帯の「保存」で保存、`Esc` か「取消」で取り消します。最後の欄の `Tab` は「保存」→「取消」→ 最初の欄。ほかの行・表の外を押したときも保存します。
+  - 保存するまで `rows` は変えず、保存は `onRowsChange` 1 回・元に戻す 1 回(serverSide は `updateRows` 1 回)。値が変わっていなければ書きません。直した欄だけを重ねるので、編集の間に外から変わった欄は外の値のまま残ります。
+  - `validateRow(row)` が「列のキー → 文」か文字(行の全体のエラー)を返すと保存せず、帯にメッセージ(押すとその欄へ)、欄に赤い枠(`.ssg-body-cell--row-edit-error`・`aria-invalid`)を出して行に留まります。列の `validate`(`validationMode: 'reject'` の列)も保存のときに見ます。
+  - `validateRow` はセル単位の表でも、貼り付け・`Delete`・フィルハンドル・置換・Excel のキー・`setCellValues`・セルの確定で見ます。書いて新しくエラーが出る行は書かず、セルの近くに案内を出します(`setCellValues` は `skipped` の `'invalid'`、セルの確定はエディタを開いたまま)。
+  - エディタの中で Excel の 1 行(タブ区切り)を貼ると右の欄へ分けて入れ、編集中の行への貼り付け・`Delete`・`setCellValues` はその行の下書きに入ります。編集中の `Ctrl+Z` は行の編集を取り消し、保存した後の `Ctrl+Z` は行ごと戻します。
+  - props `onRowEditStart` / `onRowEditStop`(`reason` は `'save'` / `'cancel'`、`changed`)、ハンドルの `stopRowEdit({ cancel? })`(自前の保存のボタンの前に呼ぶ)、型 `GridEditMode` / `GridRowValidationResult` / `GridRowEditParams` / `GridRowEditStopParams` / `GridStopRowEditOptions`、公開の CSS `.ssg-body-row--row-editing` / `.ssg-row-edit-strip` / `[data-ssg-row-edit-strip]` / `[data-ssg-row-edit-button]`、文言 `rowEditSave` ほか 4 キー、`/lite` の `rowEditFeature`(`standardFeatures` には入れません。部品が無い構成で `editMode="row"` などを渡すと、セル単位のままで開発時に 1 回警告します)。
+
+### 変更
+
+- 展開行(`detailRow`)は、`rows × rowHeight + 展開中の帯の合計` が 15,000,000px(Firefox は 8,000,000px)を超える表でも、スクロールの位置を縮めて写して帯を描き、展開のトグル(▸)も出すようにしました(1.19.0 までは帯を描かず、行だけで上限を超える間はトグルも出さず、開発時に警告していました)。
+- ラベル行の `labelRow.height` も、論理全高が上限を超える表で `rowHeight` に戻さず、指定の高さで描くようにしました。
+
 ## 1.19.0 — 2026-12-12
 
 ### 追加

@@ -71,6 +71,9 @@ type Words = {
   section: (n: number, first: number, last: number) => string;
   noteLowPrice: string;
   noteLowStock: string;
+  // 追加(1.20.0): 行単位の編集の検査(validateRow)の文。
+  nameRequired: string;
+  shippedNeedsQty: string;
   blank: string;
   review: string;
   approval: string;
@@ -111,6 +114,8 @@ const WORDS: Record<Lang, Words> = {
     section: (n, first, last) => `第 ${n} 節(ID ${first} 〜 ${last})`,
     noteLowPrice: '販売単価が 300 円未満です。\n仕入単価を確認してください。',
     noteLowStock: '在庫が少なくなっています。',
+    nameRequired: '商品名は必須です',
+    shippedNeedsQty: '出荷済の行は数量を 1 以上にします',
     blank: '(空白)',
     review: '確認中',
     approval: '要承認',
@@ -149,6 +154,8 @@ const WORDS: Record<Lang, Words> = {
     section: (n, first, last) => `Section ${n} (ID ${first} – ${last})`,
     noteLowPrice: 'The selling price is under 300 yen.\nCheck the purchase price.',
     noteLowStock: 'Stock is running low.',
+    nameRequired: 'Product is required',
+    shippedNeedsQty: 'Shipped rows need a quantity of 1 or more',
     blank: '(Blank)',
     review: 'In review',
     approval: 'Needs approval',
@@ -458,6 +465,9 @@ type Settings = {
   autoHeight: boolean;
   // 伸びた行での縦の揃え(verticalAlign)。'unset' は未指定(auto-height の列は上、ほかは真ん中 = 既定)。
   verticalAlign: 'unset' | 'top' | 'center';
+  // 追加(1.20.0): 行ごとの高さ(getRowHeight)。ON で 3 行に 1 行の長い商品名の行を 60px にし、商品名の列を折り返す(wrapText)。
+  //   autoHeight と違って測らないので、100 万行でも重くならない。
+  rowHeights: boolean;
   // 商品名の列を複数行のエディタで編集する(editor: { type: 'text', multiline: true, enterKey })。'off' は 1 行の入力欄(既定)。
   multilineEditor: 'off' | 'commit' | 'newline';
   // ダイアログ(素の <dialog> の showModal())の中にグリッドを置く。ON でグリッドの代わりに「ダイアログで開く」ボタンを出す。
@@ -508,6 +518,9 @@ type Settings = {
   cellNotes: boolean;
   // 追加(1.19.0): 複数の範囲(multiRangeSelection)。ON で Ctrl / ⌘ を押しながら押すと範囲を足せる(範囲選択が ON のときだけ)。
   multiRangeSelection: boolean;
+  // 追加(1.20.0): 行単位の編集(editMode="row" + validateRow)。ON で行の欄をまとめて直して「保存」「取消」で決める
+  //   (商品名は必須・出荷済の行は数量 1 以上)。
+  rowEdit: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -575,6 +588,7 @@ const DEFAULTS: Settings = {
   headerAlign: 'follow',
   autoHeight: false,
   verticalAlign: 'unset',
+  rowHeights: false,
   multilineEditor: 'off',
   inDialog: false,
   popupContainer: 'auto',
@@ -595,6 +609,7 @@ const DEFAULTS: Settings = {
   standardContextMenu: false,
   cellNotes: false,
   multiRangeSelection: false,
+  rowEdit: false,
 };
 
 // 追加(2026-12-04 デモの見直し): プリセット。押すと Settings をまとめて書き換え、そこからスイッチを 1 つずつ変えられる。
@@ -890,9 +905,25 @@ function buildSnippet(s: Settings, lang: Lang): string {
         '  autoHeight // the product column in columns: autoHeight: true (wraps, and the row grows to fit)',
       ),
     );
-    if (s.verticalAlign !== 'unset') {
-      lines.push(`  verticalAlign="${s.verticalAlign}"`);
-    }
+  }
+  // 追加(1.20.0): 行ごとの高さ(getRowHeight)。関数は部品の外で作る(描くたびに新しい関数だと全部の行の高さを読み直す)。
+  if (s.rowHeights) {
+    lines.push(
+      '  getRowHeight={tallLongNames} // const tallLongNames = (row) => (row.name.length > 30 ? 60 : undefined)',
+      t('  // columns の商品名列: wrapText: true(高くした行で折り返す)', '  // the product column in columns: wrapText: true (wraps in the taller rows)'),
+    );
+  }
+  if ((s.autoHeight || s.rowHeights) && s.verticalAlign !== 'unset') {
+    lines.push(`  verticalAlign="${s.verticalAlign}"`);
+  }
+  // 追加(1.20.0): 行単位の編集(editMode="row")と行の検査(validateRow)。
+  if (s.rowEdit) {
+    lines.push(
+      '  editMode="row"',
+      '  validateRow={(row) =>',
+      `    !row.name ? { name: '${w.nameRequired}' } : row.status === '${shipped}' && row.qty === 0 ? '${w.shippedNeedsQty}' : undefined`,
+      '  }',
+    );
   }
   if (s.multilineEditor !== 'off') {
     lines.push(
@@ -989,7 +1020,12 @@ function buildSnippet(s: Settings, lang: Lang): string {
   return [...lines, ...agentLines].join('\n');
 }
 
-// rowCount / labelRow / autoHeight(長い商品名の行を混ぜる)変更時は key で再マウントし、rows state・undo 履歴・内部状態をリセットする
+// 追加(1.20.0): 行ごとの高さ(getRowHeight)。部品の外で作る(描くたびに新しい関数だと、全部の行の高さを読み直す)。
+//   長い商品名の行だけ 60px(ほかは rowHeight)。固定行・ラベル行の名前は短いので既定の高さ。
+// 商品名は Delete で空(null)になることもあるので文字か確かめる。
+const tallLongNames = (row: Row) => (typeof row.name === 'string' && row.name.length > 30 ? 60 : undefined);
+
+// rowCount / labelRow / autoHeight / rowHeights(長い商品名の行を混ぜる)変更時は key で再マウントし、rows state・undo 履歴・内部状態をリセットする
 function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) {
   // 変更(英語版): 表の中の言葉は言語ごと(英語のページは英語の表)。言語はページで決まり、変わるとページごと作り直す。
   const data = DATA[lang];
@@ -997,10 +1033,11 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
   const t = (ja: string, en: string) => (lang === 'en' ? en : ja);
   const initialRows = useMemo(
     () => {
-      const built = buildRows(settings.rowCount, settings.autoHeight, w);
+      // 長い商品名の行は auto-height と行ごとの高さ(getRowHeight)のどちらでも混ぜる。
+      const built = buildRows(settings.rowCount, settings.autoHeight || settings.rowHeights, w);
       return settings.labelRow ? insertLabelRows(built, w) : built;
     },
-    [settings.rowCount, settings.labelRow, settings.autoHeight, w],
+    [settings.rowCount, settings.labelRow, settings.autoHeight, settings.rowHeights, w],
   );
   // 差分の表示を入れた状態で作り直したとき(プリセットの「差分」)は、最初の行を比べる相手にして見本の変更を入れた行で始める
   //   (押した直後から色が見えるように)。スイッチで後から入れたときは、その時点の行と比べる(下の diffWasOn)。
@@ -1025,6 +1062,12 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
   const dialogRef = useRef<HTMLDialogElement>(null);
   // 追加(1.1.0): 外部更新を applyRows(next, { undoable: false }) で渡すボタン用。
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+  // 追加(1.20.0): 行単位の編集の検査(validateRow)。商品名は必須(その欄のエラー)、出荷済の行は数量 1 以上(行の全体のエラー)。
+  const validateRow = useMemo(
+    () => (row: Row) =>
+      !row.name ? { name: w.nameRequired } : row.status === w.statuses[2] && row.qty === 0 ? w.shippedNeedsQty : undefined,
+    [w],
+  );
   // セルのメモ(cellNote)と条件付き書式(conditionalFormat)。トグルに合わせて状態 / 単価 / 数量の列へ付け外しする(OFF では undefined に戻す)。
   //   数量に負の値を入れると入力エラーとメモが重なり、二重の三角とツールチップ(エラー → メモ)を確認できる。
   const gridColumns = useMemo(
@@ -1035,6 +1078,8 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
             ...column,
             aggFunc: settings.totalRow ? 'count' : undefined,
             autoHeight: settings.autoHeight || undefined,
+            // 追加(1.20.0): 行ごとの高さで高くした行の長い商品名を折り返す。
+            wrapText: settings.rowHeights || undefined,
             editor:
               settings.multilineEditor === 'off'
                 ? undefined
@@ -1127,6 +1172,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       settings.totalRow,
       settings.headerAlign,
       settings.autoHeight,
+      settings.rowHeights,
       settings.multilineEditor,
       settings.strictEditors,
       settings.selectSearch,
@@ -1248,7 +1294,10 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       showFilterChipBar={settings.showFilterChipBar}
       localeText={settings.english ? localeTextEn : undefined}
       autoHeight={settings.autoHeight}
+      getRowHeight={settings.rowHeights ? tallLongNames : undefined}
       verticalAlign={settings.verticalAlign === 'unset' ? undefined : settings.verticalAlign}
+      editMode={settings.rowEdit ? 'row' : undefined}
+      validateRow={settings.rowEdit ? validateRow : undefined}
       enableSorting={settings.enableSorting}
       enableColumnFilter={settings.enableColumnFilter}
       headerFilters={settings.headerFilters === 'off' ? undefined : settings.headerFilters === 'operators' ? { operators: true } : true}
@@ -1835,11 +1884,17 @@ export function Playground() {
             <option value="live">live</option>
           </SelectField>
           <Toggle name={t('行の高さを中身に', 'Row height fits content')} prop="autoHeight" checked={settings.autoHeight} onChange={(v) => set('autoHeight', v)} />
+          <Toggle
+            name={t('行ごとの高さ(長い商品名の行を高く)', 'Per-row heights (taller rows for long names)')}
+            prop="getRowHeight"
+            checked={settings.rowHeights}
+            onChange={(v) => set('rowHeights', v)}
+          />
           <SelectField
             name={t('縦の揃え', 'Vertical align')}
             prop="verticalAlign"
             value={settings.verticalAlign}
-            disabled={!settings.autoHeight}
+            disabled={!settings.autoHeight && !settings.rowHeights}
             onChange={(v) => set('verticalAlign', v as Settings['verticalAlign'])}
           >
             <option value="unset">{t('未指定', 'Not set')}</option>
@@ -1979,6 +2034,7 @@ export function Playground() {
           />
           <Toggle name={t('複数選択(タグ)', 'Multi-select (tags)')} prop="multiple" checked={settings.multiSelect} onChange={(v) => set('multiSelect', v)} />
           <Toggle name={t('入力行', 'Entry row')} prop="newRow" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
+          <Toggle name={t('行単位の編集(保存 / 取消)', 'Row editing (save / cancel)')} prop='editMode="row"' checked={settings.rowEdit} onChange={(v) => set('rowEdit', v)} />
           <Toggle name={t('Excel のキー', 'Excel keys')} prop="excelShortcuts" checked={settings.excelShortcuts} onChange={(v) => set('excelShortcuts', v)} />
           <Toggle name={t('セル内検索(Ctrl+F)', 'Find (Ctrl+F)')} prop="find" checked={settings.find} onChange={(v) => set('find', v)} />
           <Toggle name={t('検索と置換(Ctrl+H)', 'Find and replace (Ctrl+H)')} prop="find.replace" checked={settings.findReplace} onChange={(v) => set('findReplace', v)} />
@@ -2059,7 +2115,7 @@ export function Playground() {
       <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
         <div className="order-first min-w-0 lg:order-none">
           <PlaygroundGrid
-            key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}-${presetRun}`}
+            key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}-${settings.rowHeights}-${presetRun}`}
             settings={settings}
             lang={lang}
           />

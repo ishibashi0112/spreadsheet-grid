@@ -120,7 +120,7 @@ const columns: GridColumn<Order>[] = [
   ```
 - **Selection** — bands aren't cells, so they aren't targets of selection or the active cell. The highlight of a range spanning a band is drawn in parts that avoid the band.
 - **serverSide (`dataSource`)** — works, but when the query (filters / sorting / global filter) changes, **everything closes** (the result set is replaced entirely, and keys of unloaded rows can't be scanned). Bands of unloaded rows aren't shown.
-- **Limit** — when `rows × rowHeight + the total of open bands` exceeds 15,000,000px (about 410,000 rows at 36px; 8,000,000px = about 220,000 rows in Firefox), bands aren't drawn (development warning; the expanded state is kept, and they show once you narrow the rows). While the rows alone exceed this limit, the toggle (▸) isn't shown either, and `Enter` / `Space` don't open or close (`ctx.detail.expandable` is `false` too; since 1.0.1).
+- **No limit** — tables where `rows × rowHeight + the total of open bands` exceeds 15,000,000px (about 410,000 rows at 36px; 8,000,000px = about 220,000 rows in Firefox) still draw the bands and show the toggle (▸), with the scroll position mapped to a shrunk range (since 1.20.0; up to 1.19.0 bands weren't drawn, and the toggle wasn't shown while the rows alone exceeded the limit). How it works is in "How there is no limit on the number of rows" in [Per-row heights](/en/docs/guides/row-height).
 - **With row grouping** — only leaf rows can expand; group rows can't.
 - **Nothing changes without `detailRow`** — no toggle column is inserted, `ctx.detail` is `undefined`, and the handle's detail row API does nothing.
 

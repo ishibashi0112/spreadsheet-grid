@@ -1580,7 +1580,7 @@ export type GridCellValueEdit = {
  * `setCellValues` で書かなかった理由。`notShown` = 今の表示に無い行(無いキー・絞り込みで外れた・閉じた親やグループの中・
  * serverSide で未ロード)、`noColumn` = 表示していない列(無いキー・隠した列)、`readOnly` = 編集できないセル(`readOnly` /
  * `editable: false` / `canEditCell` / 計算列 / `onRowsChange` が無い)、`notOption` = select の列で候補に無い値
- * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)で断られた値、`unchanged` = 今と同じ値。
+ * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)か行の検査(`validateRow`。1.20.0 から)で断られた値、`unchanged` = 今と同じ値。
  */
 export type GridCellValueSkipReason = 'notShown' | 'noColumn' | 'readOnly' | 'notOption' | 'invalid' | 'unchanged';
 
@@ -4544,7 +4544,8 @@ export type SpreadsheetGridHandle<T> = {
    * `null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` /
    * `loadOptions` の列はほかの文字も。1 つだけの配列はその値)、
    * 複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'`
-   * の列で検査に通らない値・今と同じ値は書かない。
+   * の列で検査に通らない値・`validateRow` で行に新しくエラーが出る値(1.20.0 から)
+   * ・今と同じ値は書かない。
    * 書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行は
    * `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide
    * はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、
@@ -5314,9 +5315,10 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` =
    * `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)
    * / `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)
-   * の列は書いて印を付けるので入らない。表の外(`createRow` / `createOverflowColumn`
-   * が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)
-   * は数えない。詳細は「貼り付けで読めない値」節。
+   * の列は書いて印を付けるので入らない。`validateRow`
+   * で書かなかった行のセルも入らない(セルの近くの案内で知らせる。1.20.0 から)。表の外(`createRow` /
+   * `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、
+   * 編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。
    */
   onPasteSkipped?: ((params: GridPasteSkippedParams<T>) => void) | undefined;
   // 追加(1.2.0 / 2026-11-09 実アプリの総点検 A-08): 範囲を選んで貼ったとき、コピーが範囲を割り切れれば範囲いっぱいに
@@ -5804,7 +5806,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * 行の編集を終えたとき(1.20.0 から)。`params` は
    * `{ row, rowKey, rowIndex, reason, changed }`(`reason` は `'save'` / `'cancel'`、`changed`
-   * は値を書いたか(取消は捨てた直しがあったか)、`row` は保存した行(取消は元の行))。
+   * は行の下書きに直しがあったか(保存は開いていた欄の打ちかけも確定してから見る。取消では、
+   * 開いていた欄で打っただけの文字は数えない)、`row` は保存した行(取消は元の行))。
    */
   onRowEditStop?: ((params: GridRowEditStopParams<T>) => void) | undefined;
   // 追加(G-2): IME オンのままの直接入力(Excel / SPREAD と同じ)。true で、編集していないあいだグリッドのフォーカスを

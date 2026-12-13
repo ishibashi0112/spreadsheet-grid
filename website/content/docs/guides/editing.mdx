@@ -7,6 +7,8 @@ description: エディタ種別(text / number / select / date / time / datetime 
 
 `getValue` だけで `setValue` の無い列(計算列)も既定では編集でき、確定した値は行の `row[key]` に足されるだけで表示(`getValue`)は変わりません。計算列は `editable: false` にするか、`setValue` で元の項目へ書き戻してください(開発時は、行に無いプロパティを足した列ごとに 1 回 console.warn で知らせます)。
 
+行の欄をまとめて直して「保存」「取消」で決める表は `editMode="row"` にします([行単位の編集](/docs/guides/row-editing))。
+
 ## デモ
 
 <EditingDemo />

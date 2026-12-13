@@ -73,7 +73,7 @@ const columns: GridColumn<Sale>[] = [
 
 - In a pinned row's ctx, `rowIndex` / `sourceRowIndex` are the position among the pinned rows (from 0), `isActive` / `isSelected` / `isEditing` are `false`, and `readOnly` is `true`. `setValue` in `renderCell` does nothing. Even with detail rows (`detailRow`), ctx has no `detail` (pinned rows don't expand).
 - Validation marks (`validate`) and notes (`cellNote`) aren't shown. Cells of the row drag handle, the detail toggle and the auto group column are empty.
-- The row height is `rowHeight` (`autoHeight` columns don't grow either and are cut to one line). The row header shows a pin mark.
+- The row height is `rowHeight`. `getRowHeight`, when given, is used for pinned rows too (`ctx.pinned` is `'top'` / `'bottom'`; since 1.20.0; [Per-row heights](/en/docs/guides/row-height)). `autoHeight` columns don't grow and are cut to one line. The row header shows a pin mark.
 
 ## Display-only rows
 

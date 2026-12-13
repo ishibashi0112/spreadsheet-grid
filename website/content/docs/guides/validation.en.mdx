@@ -3,7 +3,7 @@ title: Validation
 description: Validate values with validate and the number editor's range, choose between marking and refusing the write (mark / reject), and check everything before saving
 ---
 
-Write cell value checks on the column. Cells that fail get a mark and a message (`'mark'`, the default), or the write itself is stopped (`'reject'`). To check everything before saving, use the handle's `getInvalidCells()` to go through all rows.
+Write cell value checks on the column. Cells that fail get a mark and a message (`'mark'`, the default), or the write itself is stopped (`'reject'`). To check everything before saving, use the handle's `getInvalidCells()` to go through all rows. Combinations of fields (whether the end date is after the start date, and so on) are checked per row with `validateRow` (since 1.20.0; it also guards bulk writes like pasting; [Row editing](/en/docs/guides/row-editing)).
 
 ## Demo (order entry > check everything on submit)
 

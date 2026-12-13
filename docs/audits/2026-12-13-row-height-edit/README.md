@@ -11,7 +11,7 @@
 | 1b | core: 行単位の編集の状態とコマンド(`editMode: 'row'`・`validateRow`・保存 / 取消・まとめて書く操作の行の検査) | 済み(下の「段 1b の作り」「段 1b の確かめ」) |
 | 2 | React 版 | 済み(下の「段 2 の作り」「段 2 の確かめ」) |
 | 3 | Solid 版 | 済み(下の「段 3 の作り」「段 3 の確かめ」) |
-| 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイドとデモ・プレイグラウンド・型のテスト | まだ |
+| 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイドとデモ・プレイグラウンド・型のテスト | 済み(下の「段 4 のドキュメント」) |
 | 5 | 別視点の見直しの修正 | まだ |
 | 6 | ハーネス・3 ブラウザ・実アプリ 6 本の点検 | まだ |
 | 7 | `audit:test` 全体・1.19.0 との回帰比較・全ゲート・大きさ・PR | まだ |
@@ -110,3 +110,14 @@
 - React 版と同じ操作で DOM と通知を比べるテスト `parity/rowEdit.parity.test.tsx` 5 件(帯と行の印・Tab の下書き・Enter で 1 回の onRowsChange・元に戻す 1 回 / validateRow のエラーの帯と赤い欄・保存できない・エラーを押すとその欄・Esc で取消 / 帯の「保存」「取消」と `stopRowEdit` / `{ cancel }` / `Delete` は行の検査で書かない・編集中の行への `setCellValues` は下書き / 行ごとの高さ・固定行の高さ・折り返すセル・背の高い行の揃え・`getRowHeight` と `verticalAlign` の差し替え)と `parity/devWarnings.parity.test.tsx` に 1 件(機能が無いときの 4 つの prop と `getRowHeight`・正でない値の警告は 1 回)。すべて React 版と一致。
 - 実ブラウザ(Chromium 158、Solid 版のハーネス = `audit:dev:solid` の basic、段 2 と同じ使い捨てのスクリプト)20 / 20: 帯の位置(下・右寄せ・下の端では上)・列の reject・帯の文と赤い枠・スクロールで付いていく・見えなくなったら隠す・取消、100 万行 × 行ごとの高さで本体 15,000,040px・`Ctrl+End`・列見出し・真ん中の並び、折り返しの 2 行。開発時の警告(`HUGE_FAN_OUT` ほか)を含めページのエラーなし。
 - ゲート(段 3 の後): eslint 0・Solid 版 typecheck 0 / test 541(59 files)/ test:ssr 13。React 版と core は段 2 から変えていない。
+
+## 段 4 のドキュメント
+
+- API リファレンス(日英。行の数をそろえて 4,161 行):props の `getRowHeight` / `editMode` / `validateRow` / `onRowEditStart` / `onRowEditStop`、列の `wrapText`、ハンドルの `stopRowEdit`、節「行ごとの高さ」「行単位の編集」、キー操作・読み上げの表、auto-height の行数の決まり・展開行とラベル行の上限(上限は無くなった)、CSS の表(`.ssg-body-cell--wrap` / `.ssg-body-row--row-editing` / `.ssg-body-cell--row-edit-error` / `.ssg-row-edit-strip` / `data-ssg-row-edit-strip` / `data-ssg-row-edit-button`)、`/lite` の表(41 個)、文言、`onPasteSkipped` と `setCellValues` の `'invalid'` に `validateRow` を足した。`docs:jsdoc` と `docs:api` で生成。
+- ガイド(日英)を 2 本足した: `guides/row-height`(デモ = 問い合わせの一覧・30 万行に切り替えると 15,000,000px を超える・`Ctrl+End`、節「行の数に上限が無いしくみ」はユーザーに上限の解き方を説明するときの元)と `guides/row-editing`(デモ = 作業の予定・キー操作・保存と取消・検査・まとめて書く操作・`Ctrl+S` の例・通知・見た目・文言・`/lite`)。`Ctrl+S` の例は、編集中かを `onRowEditStart` / `onRowEditStop` で持ち(`stopRowEdit()` は編集中の行が無いときも `false`)、`onRowsChange` に渡った行を控えて送る形(直後の state / signal はまだ前の値のことがある)。
+- ほかのガイドの古い記述を直した: large-data(この範囲では展開行を描かない → 描く)・detail-row(上限 → 上限は無い)・pinned-rows(固定行の高さは `getRowHeight` も)、案内の 1 行: editing・validation・keyboard。
+- README(英日)・Skill(React 版・Solid 版)・CHANGELOG の「## 未リリース」(Solid 版だけの変更は無い)。
+- プレイグラウンドのスイッチ 2 つ: 「行ごとの高さ」(長い商品名の行を 60px・商品名の列を `wrapText`、縦の揃えも選べる)と「行単位の編集」(`editMode="row"` + 商品名は必須・出荷済の行は数量 1 以上)。コードの欄にも出る。
+- 型のテスト `type-tests/src/rowHeightEdit.tsx` / `type-tests/solid/src/rowHeightEdit.tsx`。
+- 確かめ: ドキュメントのテスト 7 本(API リファレンスの日英・サイトのページ・CSS の公開範囲・JSDoc・Skill・英語のページ・exactOptional)50 件と Solid 版の Skill 8 件、`types:check` 21 / 21、eslint 0、サイトの `next build`。本番の起動でガイド 2 本(日英)とプレイグラウンドを Chromium で開き、行の高さ(36 / 60 / 96px)・30 万行で 16,200,000px(英語は 21,000,000px)と `Ctrl+End` で最後の行・行の編集の帯と「件名: 件名は必須です」・`Esc` で元に戻る・`Enter` で 1 回の `onRowsChange`・プレイグラウンドの 60px の行とコードを確かめた(ページのエラーは無し。手元で出る `_vercel/insights` の 404 だけ)。デモの見本の日付に `2027-01-33` があったので日付で数えるように直した。
+- 大きさ(build:lib の後、esbuild。段 7 で上限のカード): full 285.00KB(1.19.0 の 274.23KB から +10.8)・lite 132.30(+2.8)・standard 161.51・solid-full 308.00(+11.2)・solid-lite 141.34・solid-standard 174.44。`/lite` で足すと `rowHeightsFeature` +0.6KB(Solid 版 +0.5)・`rowEditFeature` +8.6KB(Solid 版 +8.3)。縮めて写す累積和と高さの表は本体(機能なしの lite が +2.8KB)。README とガイドの「約 274KB」などの数字は段 7 で測り直して書く。

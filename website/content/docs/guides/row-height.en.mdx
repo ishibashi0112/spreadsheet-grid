@@ -1,0 +1,125 @@
+---
+title: Per-row heights
+description: Vary the height of each row (getRowHeight), wrap long text in taller rows (wrapText), and how there is no limit on the number of rows
+---
+
+`getRowHeight` sets a height (px) for each data row (since 1.20.0). Use it for tables where only rows with long notes are taller, or where the height depends on the kind of row. Wrap long text with the column's `wrapText`. There is no limit on the number of rows.
+
+## Demo (support tickets)
+
+<RowHeightDemo />
+
+- Rows with long notes are 60px, rows with even longer notes 96px, and short rows the default 36px. The note column wraps with `wrapText`, and the last line that doesn't fit ends with "…".
+- Edit a note (double-click or `F2`; `Alt+Enter` for a line break) and only that row's height changes.
+- The "Notice" row at the top is a pinned row. Its height also comes from `getRowHeight` (`ctx.pinned` is `'top'`).
+- "Use 300,000 rows" makes the total height go past 15,000,000px. The scroll position is scaled down, so `Ctrl+End` reaches the last row and keyboard moves stay exact.
+
+## Usage
+
+```tsx tab="React"
+// Create it outside the component (a new function on every render reads every row's height again)
+const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // undefined = rowHeight
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={[
+    { key: 'name', title: 'Name' },
+    { key: 'note', title: 'Note', width: 280, wrapText: true },
+  ]}
+  getRowHeight={getRowHeight}
+/>;
+```
+```tsx tab="Solid"
+const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // undefined = rowHeight
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={[
+    { key: 'name', title: 'Name' },
+    { key: 'note', title: 'Note', width: 280, wrapText: true },
+  ]}
+  getRowHeight={getRowHeight}
+/>;
+```
+
+- Return a height (px). `undefined` / `null` / 0 or less use `rowHeight` (0 or less warns once in development).
+- The second argument is `{ rowIndex, rowKey, pinned? }` (`rowIndex` is the running number in the displayed order).
+- Heights are read again when `rows` or the function changes. Row objects that are the same as before aren't asked again, so after writing one cell only the changed row is asked (tens of ms even with 1,000,000 rows). Sorting and filtering don't ask again either, so a function that varies heights by `ctx.rowIndex` (the position in the order) keeps the earlier values (create the function again if heights depend on the position).
+
+### Heights that depend on values outside the row
+
+When the height depends on something outside the row object, such as a list of open rows or a display toggle, create the function again (when the function changes, every row's height is read again).
+
+```tsx tab="React"
+const getRowHeight = useCallback(
+  (row: Row) => (expanded.has(row.id) ? 120 : undefined),
+  [expanded], // create the function again when expanded changes
+);
+```
+```tsx tab="Solid"
+// Pass the function through a signal, and make a new function when the value changes
+const getRowHeight = createMemo(() => {
+  const open = expanded();
+  return (row: Row) => (open.has(row.id) ? 120 : undefined);
+});
+
+<SpreadsheetGrid rows={rows()} columns={columns} getRowHeight={getRowHeight()} />;
+```
+
+## How there is no limit on the number of rows
+
+Browsers limit the height of a single element (about 33.55 million px in Chrome, about 17.9 million px in Firefox), and position math can't handle steps finer than 1px beyond about 16.78 million px. Firefox also stops following `position: sticky` (column headers and so on) beyond about 8.95 million px.
+
+So the grid keeps the body height at 15,000,000px or less (8,000,000px in Firefox), and in tables whose total height goes past that, it converts the scroll position to a "position in the table" to decide which rows to draw (it scales the scroll position down). This is the mechanism already used for tables of 1,000,000 rows of equal height; since 1.20.0 it works the same way for tables whose rows have different heights.
+
+- Row positions are looked up by binary search in a table of summed row heights (a prefix sum). Each lookup is instant even with 1,000,000 rows. When some rows change height, the function is asked again only for the changed rows, and rebuilding the table takes a dozen or so ms for 1,000,000 rows.
+- Drawn rows are positioned relative to a point near the visible area. Large numbers never go into transforms or `top`, so rows line up without gaps in the middle or at the end of the table.
+- The positions of visible rows, keyboard moves (`Ctrl+End` and so on), `scrollToRow`, click hit testing and row dragging are computed with the converted positions, so they stay exact.
+- While scaled, the scroll bar and the mouse wheel move about "total height ÷ 15,000,000px" times as far (about 1.2 times for 300,000 rows with a total height of 18 million px).
+
+## The rows you are looking at don't move
+
+When rows above the screen change height (for example, a note in an upper row was edited and the row got taller), the rows you are looking at stay where they are. The grid remembers the top visible row and adjusts the scroll position by the change in height. On sorting and filtering, the scroll position is kept.
+
+## With other rows
+
+| Row | Height |
+| --- | --- |
+| Data rows | The value of `getRowHeight` (`rowHeight` when `undefined`) |
+| Group rows, label rows (`labelRow.height`), the total row, the entry row (`newRow`) | Their current heights (the function isn't called) |
+| Pinned rows (`pinnedTopRows` / `pinnedBottomRows`) | The value of `getRowHeight` (`ctx.pinned` is `'top'` / `'bottom'`, `rowIndex` is the index in the pinned rows array) |
+| Rows with an open detail row (`detailRow`) | The row's height + the band's height |
+| Rows with `autoHeight` columns | The function's value is the lower bound and the row grows to fit its content (measured up to 50,000 rows; above that, the function's heights are used as they are) |
+
+In tables with pagination (`pagination`), only the rows of the current page are used. In serverSide (`dataSource`), it applies to loaded rows (rows still loading use `rowHeight`).
+
+## Content of tall rows
+
+Rows taller than `rowHeight` align their content by the grid's or the column's `verticalAlign`. When unset, wrapping columns (`wrapText` and `autoHeight` columns) align to the top and others to the middle. Cells aligned to the top get `.ssg-body-cell--valign-top`.
+
+Wrap long text with the column's `wrapText: true`. Text wraps at line breaks and the column width and is cut at the cell's height (the last line that doesn't fit ends with "…").
+
+| | `wrapText` | `autoHeight` |
+| --- | --- | --- |
+| Row height | Not changed (`getRowHeight` or `rowHeight`) | Grows to fit the content |
+| Measuring | None (light at any row count) | Drawn rows are measured (up to 50,000 rows) |
+| Text that doesn't fit | The last line is cut with "…" | All of it is shown |
+
+```css
+/* Example: smaller text in wrapping cells */
+.my-grid .ssg-body-cell--wrap {
+  font-size: 12px;
+}
+```
+
+## /lite
+
+With `/lite`, add `rowHeightsFeature` to the feature set (it isn't in `standardFeatures`). Without it, rows keep `rowHeight` and a development warning is shown once. `wrapText` is in the core, so text wraps even without the feature.
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, rowHeightsFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, rowHeights: rowHeightsFeature } });
+```
