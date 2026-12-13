@@ -3624,7 +3624,8 @@ export function useGridShell<T extends object>({
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
     // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする。
-    beforeRestore: newRowActive ? engine.newRow.commitDraft : undefined,
+    // 変更(1.20.0): beforeRestore の false は「元に戻さない」なので、入力行の結果(行にしたか)は返しません。
+    beforeRestore: newRowActive ? () => void engine.newRow.commitDraft() : undefined,
   });
   // 追加(1.16.0 / セルの結合): グリッドの書き込み(編集の確定・チェックボックス・貼り付け・切り取り・Delete・置換・Excel のキー・
   //   renderCell の setValue)の後の行に結合の決まりを当てます(縦の結合の左上を書いたら結合のすべての行へ・隠れたセルへの値は

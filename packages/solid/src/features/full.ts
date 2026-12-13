@@ -11,6 +11,7 @@ import { contextMenuFeature } from './contextMenu';
 import { standardContextMenuFeature } from './standardContextMenu';
 import { cellNotesFeature } from './cellNotes';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
+import { rowEditFeature } from './rowEdit';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -66,6 +67,7 @@ export const fullGridFeatures = {
   pagination: paginationFeature,
   cellSpan: cellSpanFeature,
   multiRangeSelection: multiRangeSelectionFeature,
+  rowEdit: rowEditFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

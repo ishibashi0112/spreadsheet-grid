@@ -111,6 +111,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
+  // 追加(1.20.0 / 行単位の編集): prop editMode / validateRow は段 2(React 版の配線)で足します。
+  rowEdit: [],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

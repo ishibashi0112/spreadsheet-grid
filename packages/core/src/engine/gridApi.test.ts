@@ -762,3 +762,52 @@ describe('メモと足した行(1.18.0)', () => {
     expect(second.actions).toContainEqual({ type: 'selection/start', cell: { row: 0, col: 1 } });
   });
 });
+
+// 追加(1.20.0 / validateRow): setCellValues は書いて新しくエラーが出る行のセルを書かない(行ごと、理由は invalid)。
+describe('setCellValues の行の検査(checkRowWrite)', () => {
+  const check = (before: Row, after: Row) => (after.name === '' && before.name !== '' ? '名前は必須です' : null);
+
+  it('clientSide: 通らない行のセルは invalid、ほかの行は書く', () => {
+    const api = createGridApi<Row>(withExport);
+    let written: Row[] | null = null;
+    const applyRowsChange = vi.fn((next: Row[] | ((prev: Row[]) => Row[])) => {
+      written = typeof next === 'function' ? next(rows) : next;
+    });
+    const { args } = makeArgs({ applyRowsChange, checkRowWrite: check });
+    api.update(args);
+    const result = api.handle.setCellValues([
+      { rowKey: 1, columnKey: 'name', value: '' },
+      { rowKey: 2, columnKey: 'name', value: 'B' },
+    ]);
+    expect(result.written).toBe(1);
+    expect(result.skipped).toEqual([{ rowKey: 1, columnKey: 'name', reason: 'invalid', message: '名前は必須です' }]);
+    expect(written).not.toBeNull();
+    expect((written as unknown as Row[])[0]).toBe(rows[0]);
+    expect((written as unknown as Row[])[1]).toEqual({ id: 2, name: 'B' });
+  });
+
+  it('dryRun も同じ結果(書かない)', () => {
+    const api = createGridApi<Row>(withExport);
+    const applyRowsChange = vi.fn();
+    const { args } = makeArgs({ applyRowsChange, checkRowWrite: check });
+    api.update(args);
+    const result = api.handle.setCellValues([{ rowKey: 3, columnKey: 'name', value: '' }], { dryRun: true });
+    expect(result).toEqual({ written: 0, skipped: [{ rowKey: 3, columnKey: 'name', reason: 'invalid', message: '名前は必須です' }], marked: [] });
+    expect(applyRowsChange).not.toHaveBeenCalled();
+  });
+
+  it('serverSide: 通らない行の変更は書き戻さない', () => {
+    const api = createGridApi<Row>(withExport);
+    const applyServerSideCellEdits = vi.fn((edits: unknown[]) => edits.length);
+    const { args } = makeArgs({ isServerSide: true, applyServerSideCellEdits, checkRowWrite: check });
+    api.update(args);
+    const result = api.handle.setCellValues([
+      { rowKey: 1, columnKey: 'name', value: '' },
+      { rowKey: 2, columnKey: 'name', value: 'B' },
+    ]);
+    expect(result.written).toBe(1);
+    expect(result.skipped.map((skip) => skip.reason)).toEqual(['invalid']);
+    expect(applyServerSideCellEdits).toHaveBeenCalledTimes(1);
+    expect((applyServerSideCellEdits.mock.calls[0]?.[0] as { viewIndex: number }[]).map((edit) => edit.viewIndex)).toEqual([1]);
+  });
+});

@@ -558,6 +558,8 @@ export type ReactGridFeatures = {
   // 複数の範囲(1.19.0 / multiRangeSelection): 足した範囲の見張り・つなぎ方・帯・下部バーの数・すべての範囲への書き込み・枠の矩形・
   //   セルの印の引き方(core)+ 下部バーの「ほか N」とコピーできないときの案内の文言の既定。
   multiRangeSelection?: NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults | undefined;
+  // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)。
+  rowEdit?: NonNullable<GridCoreFeatures['rowEdit']> | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。
   treeData?: NonNullable<GridCoreFeatures['treeData']> & FeatureLocaleDefaults & {

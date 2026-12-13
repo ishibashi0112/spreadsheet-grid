@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 0 | 以前に断念した経緯の確認・作り方・ベースライン | 済み(下の「高さの上限」と「ベースライン」) |
 | 1a | core: 高さの累積和を縮めて写す(`computeAutoHeightVerticalGeometry` の scaling)・`getRowHeight` の高さの表・ラベル行と展開行の上限を外す・見ている行を保つ(上の行の高さの変化)・auto-height の測り直しの縮めた表への対応 | 済み(下の「段 1a の確かめ」) |
-| 1b | core: 行単位の編集の状態とコマンド(`editMode: 'row'`・`validateRow`・保存 / 取消・まとめて書く操作の行の検査) | まだ |
+| 1b | core: 行単位の編集の状態とコマンド(`editMode: 'row'`・`validateRow`・保存 / 取消・まとめて書く操作の行の検査) | 済み(下の「段 1b の作り」「段 1b の確かめ」) |
 | 2 | React 版 | まだ |
 | 3 | Solid 版 | まだ |
 | 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイドとデモ・プレイグラウンド・型のテスト | まだ |
@@ -58,3 +58,23 @@
 - 見ている行を保つ: 上の行が高くなれば物理を足す・下の行と見ている行そのものでは動かない・並べ替えでは直さない・auto-height の測り直しの描画では何もしない・率の変化と高さの変化を一緒に(`controllers/viewportSyncController.test.ts`)。auto-height の測り直しの縮めた表のアンカーと行ごとの下限(`controllers/autoHeightMeasurer.test.ts`)。
 - 展開行の上限(1.0.1 の AP-26)を外した: React 版・Solid 版とも、論理の全高が上限を超える表でも ▸ を出して開き、開発時の警告(`detailMaxBody`)も出さない(`SpreadsheetGrid.detail.integration.test.tsx` の 6,000,000px × 3 行・`SpreadsheetGrid.devWarnings.integration.test.tsx`)。`/lite` の部品 `rowHeightsFeature`(React 版・Solid 版。`standardFeatures` には入れない)。機能が無いときの警告の表は段 2 / 3 で `getRowHeight` を足す(今は空)。
 - ゲート(段 1a の後): tsc 0 / 0・eslint 0・`vp test` 367 files / 4,256 tests・Solid 版 typecheck 0 / test 535 / test:ssr 13。
+
+## 段 1b の作り(core。シェルへの配線は段 2 / 3)
+
+- 部品は `engine/rowEditController`(機能 `rowEdit`。`GridCoreFeatures.rowEdit`・`fullCoreFeatures`・`/lite` の `rowEditFeature`(React 版・Solid 版。`standardFeatures` には入れない)。無い構成は代役 = セル単位のまま・検査しない)と `logic/rowEdit`(validateRow の読み方・書いて新しく出たエラーだけ拒む決まり)。
+- 編集中の行は「元の行 + 直した欄」(ops)。rows は保存するまで変えず、`wrapRowModel` が編集中の行の `getRow` に直した欄を重ねた行(下書き)を返す(セルの文字・エディタの初めの値・編集できるか・コピーはどれも下書きを読む)。直した欄だけを重ねるので、編集の間に外から行が変わっても直していない欄は外の値を見せ、保存でも残す。元の値へ打ち直した欄は直しを消す(変わっていなければ書かない)。
+- エディタは 1 つ(`uiState.editingCell`)。`editController` は行の編集の行の確定を口(`EditRowEditPort`: `owns` / `commitField` / `cancelField` / `focusStrip` / `openField` / `commitKeyed`)へ回し、答えで後処理を変える: rejected = 開いたまま / stay = 留まる / field = 次のフレームにその欄を開く(`scheduleAfterEdit` の `then`)/ strip = 帯のボタンへ(移せたらセルへ戻さない。`shouldRestoreFocusAfterEdit` は帯を除く)/ saved = セル単位と同じ移動。Enter と Tab はエディタの確定の向きでは分けられない(どちらも editorEnterMove / 右へ)ので、document の capture で受けたキーがまだ配られている途中か(`eventPhase !== 0`)で決める。Escape の取消は行の編集の取消、キーの無い取消(select の blur など)はその欄だけ。
+- 閉じた後の custom エディタの `ctx.commit` と表から外れた行の打ちかけ(`commitByKey`)も口の `commitKeyed` で下書きへ。`flushDraft()`(エディタの打ちかけを今すぐ確定)を足した(ほかの行・表の外を押したときに blur を待たずに下書きへ書いてから保存する)。
+- 保存: 列の 'reject' の検査(直した列)と validateRow が通るまで保存しない(エラーは帯のメッセージと欄の印。保存できなかった後は打つたびに見直す = input の capture)。clientSide は `commitRows` 1 回(履歴 1 回)、serverSide は書き戻し 1 回(直した欄と fillRow の項目)。受け付けなかったら編集のまま。
+- キーとポインタ(document の capture): 帯の Tab = 保存 → 取消 → 最初の欄(Shift+Tab は逆)・Esc = 取消。エディタの閉じた欄(チェックボックス)のルートのキー: Esc = 取消 / Tab = 次の欄か帯 / Enter = 保存して editorEnterMove の向きへ / ↑↓ PageUp PageDown Ctrl+Home End で行を出るときに保存できなければ止めてエラーの欄へ。表の外を押したら保存(通らなければ編集のまま、外の操作は止めない)、ほかの行を押して保存できなければ押した操作(pointerdown と続く mousedown)を止めてエラーの欄へ、編集中の行の欄を押したらその欄を開く(範囲の選択は始めない)。グリッドのポップアップ(選択の一覧・カレンダー・メニュー)は表の一部。エディタの中の Excel の 1 行(タブ区切り)の貼り付けは右の欄へ分けて下書きへ(貼り付けと同じ規則。保存しない)。
+- 描いた後(`update`): 並びが変わったら行のキーで付いていく(その描画ではエディタの位置はまだ前の並びなので「ほかの行の編集」と見ない)、表から外れた行は通れば保存・通らなければ取消(serverSide は取消)、ほかの行の編集が始まったら保存してから始める(保存できなければその編集をやめてエラーの欄へ)、エディタが閉じている間にアクティブセルが行の外へ移ったら保存、`editMode` を外したら保存(通らなければ取消)。
+- まとめて書く操作の包み: `wrapRows`(編集中の行を下書きにした rows = 操作が読む行)/ `wrapRowsChange`(編集中の行への書き込みは下書きへ回して rows は元の行のまま、ほかの行は `filterRowWritesByValidation` で新しくエラーの出る行を書かない + 案内 `rowValidationSkipped`。中身が変わらなければ呼ばない)/ `wrapServerSideEdits`(編集中の行の変更は下書きへ、決着を待つ呼び出しには済んだと知らせる)。セル単位の表(`editMode` が cell)でも validateRow があればほかの行の検査は効く。セル単位の確定は `EditControllerArgs.checkRowWrite`(新しくエラーが出るならエディタを開いたまま)、`setCellValues` は `GridApiArgs.checkRowWrite`(その行のセルは `invalid`、`dryRun` も同じ)。
+- 元に戻す / やり直す: `beforeRestore` が false を返したら動かさない(`historyController`)。行の編集中は行の編集を取り消すだけ。入力行の `commitDraft` の戻り値で止まらないよう、シェルは結果を捨てて渡す(React 版・Solid 版)。
+- シェルでの順番の注意(段 2 / 3): 行の編集のコントローラの `update` は `editController` の後(エディタの付け替え・表から外れた行の打ちかけの確定が先に済む)。保存の口(`commitRows` / serverSide)は検査で絞らない口。
+- 知られた残り(段 5 で見直す): 縦の結合(`spanRows`)の付け替えで写るほかの行は行の検査を通さない(シェルの onRowsChange の中の付け替えのため)。閉じた後に非同期で届く custom エディタの確定が保存の後なら、ふつうのセルの書き込みになる。
+
+## 段 1b の確かめ(core)
+
+- `engine/rowEditController.test.ts` 47 件: 始まりと onRowEditStart(通しの番号)・下書きを重ねた行モデル(同じ元なら同じオブジェクト)・元の値へ戻すと直しが消える・外の変更を見せて保存でも残す・Enter = 保存(1 回・その行だけ)・変わらなければ書かない・Tab / Shift+Tab / 最後と最初の欄の帯・canEditCell の欄を飛ばす・blur は留まる・↓ は保存・列の reject・エラーがこの欄 / ほかの欄・見直し・行の全体のエラー・stopRowEdit・取消(Esc / blur / `{ cancel }` / 帯)・元に戻すの前・serverSide の保存と受け付けない場合・行のキーの確定・包み 3 つ(セル単位の検査も)・並び・ほかの行の編集・アクティブセルが外へ・表から外れた・editMode を外す・表の外 / ほかの行 / 同じ行の欄を押す・ルートの Tab / Enter / Esc / ↓・帯の Tab・Excel の 1 行の貼り付け・代役。
+- `controllers/editController.rowEdit.test.ts` 11 件(口への振り分けと答えごとの後処理・取消・flushDraft・セル単位の checkRowWrite)、`logic/rowEdit.test.ts` 17 件、`engine/gridApi.test.ts` に setCellValues の行の検査 3 件、`controllers/historyController.test.ts` に beforeRestore の止め 1 件。
+- ゲート(段 1b の後): tsc 0 / 0・eslint 0・`vp test` 370 files / 4,335 tests・Solid 版 typecheck 0 / test 535 / test:ssr 13。

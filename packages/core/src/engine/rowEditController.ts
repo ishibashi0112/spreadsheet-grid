@@ -1,0 +1,1540 @@
+// 追加(1.20.0 / 行単位の編集 editMode: 'row' と行の検査 validateRow): 行の編集のコントローラです(機能の部品。/lite の
+//   rowEditFeature。無い構成ではエンジンが代役を使い、セル単位の編集のまま)。
+//   - 編集中の行は「元の行 + 直した欄」(ops)です。rows は保存するまで変えず、wrapRowModel が編集中の行の getRow に直した欄を
+//     重ねた行(下書き)を返します(セルの文字・エディタの初めの値・編集できるか・コピーはどれも下書きを読む)。直した欄を重ねる
+//     ので、編集の間に外から行が変わっても(applyRows・setCellValues・ポーリング)、直していない欄は外の値を見せ、保存でも残します。
+//   - 開いているエディタは 1 つ(uiState.editingCell)です。エディタの確定は editController が commitField へ回し、下書きへ書いて
+//     次の欄へ移る / 保存する / 帯へ移るを決めます(Enter = 保存、Tab = 次の欄、最後の欄の Tab = 帯の「保存」→「取消」→
+//     最初の欄)。エディタの閉じた欄(チェックボックスの列・編集できない列を押した後)ではルートのキーをここで受けます。
+//   - 保存は Enter・帯の「保存」・ほかの行 / 表の外を押した・↑↓ などで行を出たとき。列の 'reject' の検査と validateRow を通らな
+//     ければ保存せず、エラーを出して最初のエラーの欄を開きます(表の外を押したときは編集のまま)。保存は clientSide なら
+//     commitRows 1 回(元に戻す 1 回)、serverSide なら書き戻し 1 回(行ごとに updateRows 1 回)。値が変わっていなければ書きません。
+//   - まとめて書く操作(貼り付け・Delete・フィルハンドル・置換・Excel のキー・チェックボックス)は wrapRows / wrapRowsChange /
+//     wrapServerSideEdits を通します。編集中の行への書き込みは下書きへ回し(保存するまで rows を変えない)、ほかの行は
+//     validateRow で新しくエラーの出る行を書きません(案内を出す)。
+//   - 元に戻す / やり直すは行の編集を取り消して、履歴は動かしません(beforeRestore が false)。
+import { gridActions, type GridUiAction } from '../model/gridActions';
+import type {
+  CellCoord,
+  EditorCommitDirection,
+  EditorCommitResult,
+  EditorEnterMove,
+  GridColumn,
+  GridRowKey,
+  GridSelectEditorOption,
+  GridUiState,
+  RowModel,
+  SpreadsheetGridProps,
+} from '../model/gridTypes.unbound';
+import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
+import { isUnchangedEditorCommit, parseCommittedValue } from '../logic/editorValues';
+import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
+import { resolveCellValueWrite } from '../logic/cellValueWrites';
+import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
+import { isSyntheticColumnKey } from '../logic/detailRow';
+import { isNewRowAt } from '../logic/newRow';
+import { resolveColumnEditor } from '../logic/columnEditor';
+import { formatLocaleText } from '../logic/localeTextFilters';
+import {
+  checkRowWrite,
+  filterRowWritesByValidation,
+  filterServerSideEditsByValidation,
+  isSameRowValidation,
+  runRowValidation,
+  type RowValidationErrors,
+} from '../logic/rowEdit';
+import { getCellValue, isViewCellEditable, setCellValue } from '../utils/permissions';
+import { findBodyCellElement, findBodyCellElementAt } from '../utils/bodyCellElement';
+import { showGridNotice } from '../controllers/gridNotice';
+import { GRID_POPUP_SELECTOR } from '../controllers/escapeClaimController';
+import { readLiveUiState } from '../controllers/liveUiState';
+
+// 帯の要素の印(シェルが描く。React 版・Solid 版で同じ)。
+export const ROW_EDIT_STRIP_SELECTOR = '[data-ssg-row-edit-strip]';
+export const ROW_EDIT_BUTTON_ATTRIBUTE = 'data-ssg-row-edit-button';
+
+export type RowEditButton = 'save' | 'cancel';
+export type RowEditStopReason = 'save' | 'cancel';
+
+export type RowEditStartParams<T> = {
+  row: T;
+  rowKey: GridRowKey;
+  // 全ページの通しの番号(ハンドル・通知と同じ)。
+  rowIndex: number;
+};
+
+export type RowEditStopParams<T> = RowEditStartParams<T> & {
+  reason: RowEditStopReason;
+  // 値を書いたか(保存で書いた / 取消で捨てた直しがあった)。
+  changed: boolean;
+};
+
+// 帯に並べるメッセージ(列の欄のエラーは columnKey、行の全体のエラーは null)。
+export type RowEditMessage = {
+  text: string;
+  columnKey: string | null;
+};
+
+// シェルが描くための今の状態(変わるたびに新しいオブジェクト)。
+export type RowEditSnapshot<T> = {
+  rowKey: GridRowKey;
+  // 今の並びの番号(ページの中。見えていなければ -1)。
+  viewRow: number;
+  // 下書きの行(行が引けなければ undefined)。
+  draft: T | undefined;
+  // 元の行から変わった欄があるか。
+  changed: boolean;
+  // エラーのある欄の列のキー(赤い枠)。
+  errorKeys: ReadonlySet<string>;
+  messages: readonly RowEditMessage[];
+};
+
+// エディタの確定の行き先(editController が受ける)。
+export type RowEditFieldOutcome =
+  // 書かずにエディタを開いたまま(列の 'reject' の検査 / 保存できず、エラーがこの欄)。
+  | { type: 'rejected'; message: string }
+  // 下書きへ書いてエディタを閉じ、この欄に留まる(方向の無い確定 = ほかを押した blur など)。
+  | { type: 'stay' }
+  // 保存した(セル単位の確定と同じ後処理 = editorEnterMove の向きへ)。
+  | { type: 'saved' }
+  // この欄を開く(次 / 前の欄・保存できずエラーのある別の欄)。
+  | { type: 'field'; cell: CellCoord }
+  // 帯のボタンへ(最後の欄の Tab = 保存、最初の欄の Shift+Tab = 取消)。
+  | { type: 'strip'; button: RowEditButton };
+
+export type RowEditTexts = Partial<{
+  // まとめて書く操作で書かなかった行の案内({count} = 行の数、{message} = 最初のエラーの文)。
+  rowValidationSkipped: string | ((params: { count: number; message: string }) => string);
+}>;
+
+export type RowEditControllerArgs<T> = {
+  // editMode === 'row'(行の編集が効く)。false のときも validateRow があれば、まとめて書く操作とセル単位の確定は検査します。
+  enabled: boolean;
+  uiState: GridUiState;
+  getUiState?: (() => GridUiState) | undefined;
+  rows: T[];
+  // 行の編集の包み(wrapRowModel)の手前の行モデル(入力行の包みの後。ページの中の番号)。
+  rowModel: RowModel<T>;
+  // セルの座標の列(ペインの順の見える列)。
+  visibleColumns: GridColumn<T>[];
+  // すべての列(非表示も。まとめて書く操作の書いた列を読むのに使う)。
+  columns?: GridColumn<T>[] | undefined;
+  readOnly?: boolean | undefined;
+  canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
+  validateRow?: ((row: T) => unknown) | undefined;
+  rowKeyGetter?: ((row: T, index: number) => GridRowKey) | undefined;
+  // clientSide の保存の口(履歴に 1 回積んで onRowsChange。validateRow で絞らない口)。
+  commitRows?: ((nextRows: T[]) => void) | undefined;
+  // serverSide の保存の口(行ごとに updateRows 1 回。受け付けたセルの数)。
+  applyServerSideCellEdits?: ((edits: ServerSideCellEditInput<T>[]) => number) | undefined;
+  dispatch: (action: GridUiAction) => void;
+  gridRootRef: { readonly current: HTMLElement | null };
+  // 欄を開く(アクティブセルにしてエディタを開く。開けない = チェックボックスの列なら false。アクティブセルにはする)。
+  startEdit: (cell: CellCoord) => boolean;
+  // 開いているエディタの打ちかけを確定します(確定する関数があれば true)。
+  flushEditor: () => boolean;
+  // 開いているエディタを書かずに閉じます(editController.cancelEdit)。
+  cancelEditor: () => void;
+  editorEnterMove?: EditorEnterMove | undefined;
+  localeTexts?: ValidationLocaleText | undefined;
+  texts?: RowEditTexts | undefined;
+  onRowEditStart?: ((params: RowEditStartParams<T>) => void) | undefined;
+  onRowEditStop?: ((params: RowEditStopParams<T>) => void) | undefined;
+};
+
+export type RowEditController<T> = {
+  update: (args: RowEditControllerArgs<T>) => void;
+  // 行の編集の下書きを重ねた行モデル(active でなければ base のまま。base が同じなら同じオブジェクト)。
+  wrapRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
+  // 編集中の行を下書きにした rows(まとめて書く操作が読む行。直した欄が無ければ渡した rows のまま)。
+  wrapRows: (rows: T[]) => T[];
+  // まとめて書く操作の書き込みの口を包みます(編集中の行は下書きへ、ほかの行は validateRow で絞る)。
+  wrapRowsChange: (change: (nextRows: T[]) => void) => (nextRows: T[]) => void;
+  wrapServerSideEdits: <A extends unknown[]>(
+    apply: (edits: ServerSideCellEditInput<T>[], ...rest: A) => number,
+  ) => (edits: ServerSideCellEditInput<T>[], ...rest: A) => number;
+  // 1 行の書き込みを validateRow で見ます(拒むなら文。validateRow が無ければ null)。セル単位の確定と setCellValues が使います。
+  checkRowWrite: (before: T, after: T) => string | null;
+  // editController から: この行のエディタの確定をここへ回すか(行の編集が効いていて、データの行)。
+  owns: (viewRow: number) => boolean;
+  commitField: (
+    cell: CellCoord,
+    column: GridColumn<T>,
+    committedValue: unknown,
+    direction: EditorCommitDirection | undefined,
+    option: GridSelectEditorOption | undefined,
+  ) => RowEditFieldOutcome;
+  // editController から: 行のキーで届いた確定(閉じた後の custom エディタの ctx.commit・表から外れた行の打ちかけ)。編集中の行なら
+  //   下書きへ書いて結果を、ほかの行なら null。
+  commitKeyed: (
+    rowKey: GridRowKey,
+    column: GridColumn<T>,
+    committedValue: unknown,
+    option: GridSelectEditorOption | undefined,
+    lost: boolean,
+  ) => EditorCommitResult | null;
+  // editController から: エディタの取消。Escape のキーなら行の編集を取り消して 'row'、それ以外(select の blur など)は
+  //   その欄を閉じるだけで 'field'。編集中の行でなければ null。
+  cancelField: (viewRow: number) => 'row' | 'field' | null;
+  // 帯のボタンへフォーカスを移します(描かれていなければ false)。
+  focusStrip: (button: RowEditButton) => boolean;
+  // 編集中の行のこの欄を開きます(editController の後処理から)。
+  openField: (cell: CellCoord) => void;
+  // シェルの帯から: ボタンを押した / メッセージを押した。
+  pressButton: (button: RowEditButton) => void;
+  pressMessage: (columnKey: string | null) => void;
+  // ハンドルの stopRowEdit。行の編集を終えたら true(保存できなければ false で、最初のエラーの欄を開く)。
+  stopRowEdit: (options?: { cancel?: boolean | undefined }) => boolean;
+  // 履歴の beforeRestore: 行の編集中なら取り消して false(元に戻す / やり直すは動かさない)。
+  beforeRestore: () => boolean;
+  isEditing: () => boolean;
+  getSnapshot: () => RowEditSnapshot<T> | null;
+  subscribe: (listener: () => void) => () => void;
+  attach: (root: HTMLElement | null) => void;
+  dispose: () => void;
+};
+
+// 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。
+type RowEditOp<T> =
+  | { kind: 'column'; column: GridColumn<T>; value: unknown }
+  | { kind: 'field'; key: string; value: unknown };
+
+type RowEditSession<T> = {
+  rowKey: GridRowKey;
+  viewRow: number;
+  ops: Map<string, RowEditOp<T>>;
+  // ops を変えるたびに 1 つ進めます(下書きの控えの鍵)。
+  version: number;
+  errors: RowValidationErrors | null;
+  // 保存しようとして通らなかった後(打つたびに見直す)。
+  validated: boolean;
+  // 控え(同じ元の行と同じ ops なら同じ下書き)。
+  cache: { base: T; version: number; draft: T } | null;
+  // 最後に見たアクティブセルの行(行を出たかを見る)。
+  lastActiveRow: number | null;
+};
+
+const opId = <T,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
+
+const applyOps = <T,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
+  let next = row;
+  for (const op of ops.values()) {
+    next =
+      op.kind === 'column'
+        ? setCellValue(next, op.column, op.value)
+        : ({ ...(next as object), [op.key]: op.value } as T);
+  }
+  return next;
+};
+
+const opDiffers = <T,>(row: T, op: RowEditOp<T>): boolean =>
+  op.kind === 'column'
+    ? !Object.is(getCellValue(row, op.column), op.value)
+    : !Object.is((row as Record<string, unknown>)[op.key], op.value);
+
+const EMPTY_KEYS: ReadonlySet<string> = /* @__PURE__ */ new Set();
+
+const isComposingKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
+
+export const createRowEditController = <T>(): RowEditController<T> => {
+  let args: RowEditControllerArgs<T> | null = null;
+  let session: RowEditSession<T> | null = null;
+  let root: HTMLElement | null = null;
+  let doc: Document | null = null;
+  // 最後に受けたキー(document の capture)。eventPhase が 0 でなければまだ配られている途中 = エディタの確定はこのキーから。
+  let lastKey: KeyboardEvent | null = null;
+  // 押した所を止めたとき、続く mousedown(フォーカスの移動)も止めます。
+  let blockMouseDown = false;
+  // 包んだ行モデル(base が同じなら同じオブジェクト)と、編集中の行の下書きを重ねた rows の控え。
+  let wrapped: { base: RowModel<T>; model: RowModel<T> } | null = null;
+  let wrappedRows: { rows: T[]; version: number; index: number; out: T[] } | null = null;
+  let snapshot: RowEditSnapshot<T> | null = null;
+  let snapshotStale = true;
+  const listeners = new Set<() => void>();
+
+  const notify = () => {
+    snapshotStale = true;
+    for (const listener of Array.from(listeners)) {
+      listener();
+    }
+  };
+
+  const columnsOf = (current: RowEditControllerArgs<T>): GridColumn<T>[] => current.columns ?? current.visibleColumns;
+  const pageStartOf = (current: RowEditControllerArgs<T>): number => current.rowModel.pageStart ?? 0;
+
+  // 編集中の行の元の行(clientSide は rows から行のキーで、serverSide は行モデル)。
+  const findSourceIndex = (current: RowEditControllerArgs<T>, rows: readonly T[], rowKey: GridRowKey, viewRow: number): number => {
+    const keyOf = (row: T, index: number): GridRowKey => (current.rowKeyGetter ? current.rowKeyGetter(row, index) : index);
+    if (viewRow >= 0) {
+      const index = current.rowModel.getSourceIndex(viewRow);
+      const row = index === undefined ? undefined : rows[index];
+      if (index !== undefined && row !== undefined && Object.is(keyOf(row, index), rowKey)) {
+        return index;
+      }
+    }
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      if (row !== undefined && Object.is(keyOf(row, index), rowKey)) {
+        return index;
+      }
+    }
+    return -1;
+  };
+
+  const realRowOf = (current: RowEditControllerArgs<T>, s: RowEditSession<T>): T | undefined => {
+    if (current.applyServerSideCellEdits !== undefined) {
+      return s.viewRow >= 0 ? (current.rowModel.getRow(s.viewRow) as T | undefined) : undefined;
+    }
+    const index = findSourceIndex(current, current.rows, s.rowKey, s.viewRow);
+    return index < 0 ? undefined : current.rows[index];
+  };
+
+  const overlay = (s: RowEditSession<T>, base: T): T => {
+    if (s.ops.size === 0) {
+      return base;
+    }
+    if (s.cache !== null && s.cache.base === base && s.cache.version === s.version) {
+      return s.cache.draft;
+    }
+    const draft = applyOps(base, s.ops);
+    s.cache = { base, version: s.version, draft };
+    return draft;
+  };
+
+  const hasChange = (s: RowEditSession<T>, base: T): boolean => {
+    for (const op of s.ops.values()) {
+      if (opDiffers(base, op)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const setOp = (s: RowEditSession<T>, op: RowEditOp<T>) => {
+    const id = opId(op);
+    s.ops.delete(id);
+    s.ops.set(id, op);
+    s.version += 1;
+  };
+
+  const deleteOp = (s: RowEditSession<T>, id: string) => {
+    if (s.ops.delete(id)) {
+      s.version += 1;
+    }
+  };
+
+  // 欄の値を下書きへ書きます(元の行の値へ戻したら直しを消す)。
+  const writeColumn = (s: RowEditSession<T>, base: T, column: GridColumn<T>, value: unknown) => {
+    const id = `c\u0000${column.key}`;
+    if (Object.is(getCellValue(base, column), value)) {
+      deleteOp(s, id);
+    } else {
+      setOp(s, { kind: 'column', column, value });
+    }
+  };
+
+  // 列の 'reject' の検査(直した列)と validateRow。通れば null。
+  const computeErrors = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, draft: T): RowValidationErrors | null => {
+    const fields = new Map<string, string>();
+    for (const op of s.ops.values()) {
+      if (op.kind !== 'column') {
+        continue;
+      }
+      const decision = decideCellWrite(op.column, draft, op.value, current.localeTexts);
+      if (decision.action === 'reject') {
+        fields.set(op.column.key, decision.message);
+      }
+    }
+    const result = runRowValidation(current.validateRow, draft);
+    let row: string | null = null;
+    if (result !== null) {
+      row = result.row;
+      for (const [key, message] of result.fields) {
+        if (!fields.has(key)) {
+          fields.set(key, message);
+        }
+      }
+    }
+    return fields.size === 0 && row === null ? null : { row, fields };
+  };
+
+  // 保存できなかった後は、下書きが変わるたびに見直します。
+  const revalidate = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, draft: T) => {
+    if (!s.validated) {
+      return;
+    }
+    const next = computeErrors(current, s, draft);
+    if (!isSameRowValidation(next, s.errors)) {
+      s.errors = next;
+    }
+  };
+
+  // 行の編集の欄(編集できるデータ列)の列の番号。
+  const isField = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, draft: T, col: number): boolean => {
+    const column = current.visibleColumns[col];
+    return (
+      column !== undefined &&
+      !isSyntheticColumnKey(column.key) &&
+      isViewCellEditable({ readOnly: current.readOnly, canEditCell: current.canEditCell }, current.rowModel, s.viewRow, col, draft, column)
+    );
+  };
+
+  const nextField = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, draft: T, fromCol: number, step: 1 | -1): number => {
+    for (let col = fromCol + step; col >= 0 && col < current.visibleColumns.length; col += step) {
+      if (isField(current, s, draft, col)) {
+        return col;
+      }
+    }
+    return -1;
+  };
+
+  const firstErrorCol = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, draft: T): number => {
+    const errors = s.errors;
+    if (errors === null) {
+      return -1;
+    }
+    for (let col = 0; col < current.visibleColumns.length; col += 1) {
+      const column = current.visibleColumns[col];
+      if (column !== undefined && errors.fields.has(column.key) && isField(current, s, draft, col)) {
+        return col;
+      }
+    }
+    return -1;
+  };
+
+  const emit = (fn: () => void) => {
+    queueMicrotask(fn);
+  };
+
+  const begin = (current: RowEditControllerArgs<T>, viewRow: number): RowEditSession<T> | null => {
+    const model = current.rowModel;
+    if (viewRow < 0 || viewRow >= model.getRowCount() || isNewRowAt(model, viewRow)) {
+      return null;
+    }
+    const row = model.getRow(viewRow) as T | undefined;
+    if (row === undefined) {
+      return null;
+    }
+    const rowKey = model.getRowKey(viewRow);
+    const s: RowEditSession<T> = {
+      rowKey,
+      viewRow,
+      ops: new Map(),
+      version: 0,
+      errors: null,
+      validated: false,
+      cache: null,
+      lastActiveRow: viewRow,
+    };
+    session = s;
+    const rowIndex = viewRow + pageStartOf(current);
+    const onStart = current.onRowEditStart;
+    if (onStart !== undefined) {
+      emit(() => onStart({ row, rowKey, rowIndex }));
+    }
+    notify();
+    return s;
+  };
+
+  const end = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, reason: RowEditStopReason, row: T | undefined, changed: boolean) => {
+    if (session !== s) {
+      return;
+    }
+    session = null;
+    wrappedRows = null;
+    const onStop = current.onRowEditStop;
+    if (onStop !== undefined && row !== undefined) {
+      const params: RowEditStopParams<T> = { row, rowKey: s.rowKey, rowIndex: s.viewRow + pageStartOf(current), reason, changed };
+      emit(() => onStop(params));
+    }
+    notify();
+  };
+
+  const cancelSession = (current: RowEditControllerArgs<T>, s: RowEditSession<T>) => {
+    const real = realRowOf(current, s);
+    end(current, s, 'cancel', real, real !== undefined && hasChange(s, real));
+  };
+
+  // 保存します(通らなければ false でエラーを出す。行の編集が無ければ true)。
+  const save = (): boolean => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return true;
+    }
+    const real = realRowOf(current, s);
+    if (real === undefined) {
+      // 行が無くなった(serverSide で見えない・消された)。直しは書けないので取り消します。
+      end(current, s, 'cancel', undefined, false);
+      return true;
+    }
+    const changedOps = Array.from(s.ops.values()).filter((op) => opDiffers(real, op));
+    if (changedOps.length === 0) {
+      end(current, s, 'save', real, false);
+      return true;
+    }
+    const draft = overlay(s, real);
+    const errors = computeErrors(current, s, draft);
+    if (errors !== null) {
+      const changed = !isSameRowValidation(errors, s.errors) || !s.validated;
+      s.errors = errors;
+      s.validated = true;
+      if (changed) {
+        notify();
+      }
+      return false;
+    }
+    if (current.applyServerSideCellEdits !== undefined) {
+      if (s.viewRow < 0) {
+        return false;
+      }
+      const edits: ServerSideCellEditInput<T>[] = changedOps.map((op) => ({
+        viewIndex: s.viewRow,
+        column: op.kind === 'column' ? op.column : toFillRowColumn<T>(op.key),
+        value: op.value,
+      }));
+      if (current.applyServerSideCellEdits(edits) === 0) {
+        // 受け付けなかった(取り直しの間など)。編集のまま。
+        return false;
+      }
+    } else if (current.commitRows !== undefined) {
+      const index = findSourceIndex(current, current.rows, s.rowKey, s.viewRow);
+      if (index < 0) {
+        end(current, s, 'cancel', undefined, false);
+        return true;
+      }
+      const next = current.rows.slice();
+      next[index] = draft;
+      current.commitRows(next);
+    } else {
+      // 書く口が無い(onRowsChange が無い)。書けないので取り消します。
+      end(current, s, 'cancel', real, false);
+      return true;
+    }
+    end(current, s, 'save', draft, true);
+    return true;
+  };
+
+  const focusRoot = () => {
+    const el = args?.gridRootRef.current ?? null;
+    if (el !== null && el.isConnected) {
+      el.focus({ preventScroll: true });
+    }
+  };
+
+  const openField = (cell: CellCoord) => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null || cell.row !== s.viewRow) {
+      return;
+    }
+    if (!current.startEdit(cell)) {
+      focusRoot();
+    }
+  };
+
+  // 最初のエラーの欄(無ければ最初の欄)を開きます。
+  const openFirstError = () => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null || s.viewRow < 0) {
+      return;
+    }
+    const real = realRowOf(current, s);
+    if (real === undefined) {
+      return;
+    }
+    const draft = overlay(s, real);
+    let col = firstErrorCol(current, s, draft);
+    if (col < 0) {
+      col = nextField(current, s, draft, -1, 1);
+    }
+    if (col >= 0) {
+      openField({ row: s.viewRow, col });
+    }
+  };
+
+  const focusStrip = (button: RowEditButton): boolean => {
+    const el = args?.gridRootRef.current ?? null;
+    const target =
+      el?.querySelector<HTMLElement>(`${ROW_EDIT_STRIP_SELECTOR} [${ROW_EDIT_BUTTON_ATTRIBUTE}="${button}"]`) ?? null;
+    if (target === null) {
+      return false;
+    }
+    target.focus({ preventScroll: true });
+    return true;
+  };
+
+  // 開いているエディタの打ちかけを確定します(確定する関数の無いエディタはフォーカスをルートへ移して blur で)。確定が通らず
+  //   エディタが開いたままなら false。
+  const flushLive = (): boolean => {
+    const current = args;
+    if (current === null) {
+      return true;
+    }
+    const live = readLiveUiState(current);
+    if (live.editingCell === null) {
+      return true;
+    }
+    if (!current.flushEditor()) {
+      focusRoot();
+    }
+    return readLiveUiState(current).editingCell === null;
+  };
+
+  // 保存してから向きへ動きます(ルートの Enter と帯の「保存」)。
+  const moveAfterSave = (current: RowEditControllerArgs<T>, from: CellCoord, move: EditorEnterMove) => {
+    if (move === 'none') {
+      return;
+    }
+    const rowCount = current.rowModel.getRowCount();
+    const step = move === 'down' ? 1 : move === 'up' ? -1 : 0;
+    let row = from.row;
+    if (step !== 0) {
+      row += step;
+      while (row >= 0 && row < rowCount && current.rowModel.getLabelRow?.(row) !== undefined) {
+        row += step;
+      }
+      if (row < 0 || row >= rowCount) {
+        row = from.row;
+      }
+    }
+    const colStep = move === 'right' ? 1 : move === 'left' ? -1 : 0;
+    const col = Math.min(Math.max(from.col + colStep, 0), Math.max(current.visibleColumns.length - 1, 0));
+    const target = { row, col };
+    current.dispatch(gridActions.startSelection(target));
+    current.dispatch(gridActions.endSelection());
+    current.dispatch(gridActions.activateCell(target));
+  };
+
+  // ── 書き込みの包み ──
+
+  const checkRow = (before: T, after: T): string | null => {
+    const current = args;
+    if (current === null || current.validateRow === undefined) {
+      return null;
+    }
+    return checkRowWrite(current.validateRow, before, after, columnsOf(current));
+  };
+
+  const showSkippedNotice = (current: RowEditControllerArgs<T>, count: number, message: string) => {
+    const el = current.gridRootRef.current;
+    if (el === null) {
+      return;
+    }
+    const text = formatRowValidationSkipped(current.texts?.rowValidationSkipped, count, message);
+    const live = readLiveUiState(current);
+    const active = live.activeCell;
+    const column = active === null ? undefined : current.visibleColumns[active.col];
+    let anchor: HTMLElement | null = null;
+    if (active !== null && column !== undefined) {
+      const rowKey = active.row < current.rowModel.getRowCount() ? current.rowModel.getRowKey(active.row) : undefined;
+      anchor =
+        (rowKey !== undefined && rowKey !== null ? findBodyCellElement(el, rowKey, column.key) : null) ??
+        findBodyCellElementAt(el, active.row, column.key);
+    }
+    showGridNotice(el, anchor, text);
+  };
+
+  const wrapRows = (rows: T[]): T[] => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null || !current.enabled || s.ops.size === 0) {
+      return rows;
+    }
+    if (wrappedRows !== null && wrappedRows.rows === rows && wrappedRows.version === s.version) {
+      return wrappedRows.out;
+    }
+    const index = findSourceIndex(current, rows, s.rowKey, s.viewRow);
+    const base = index < 0 ? undefined : rows[index];
+    if (base === undefined) {
+      return rows;
+    }
+    const out = rows.slice();
+    out[index] = overlay(s, base);
+    wrappedRows = { rows, version: s.version, index, out };
+    return out;
+  };
+
+  // 編集中の行への書き込み(before = 下書き、after = 書いた行)を下書きへ回します。書いた欄があれば true。
+  const absorb = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, real: T, before: T, after: T): boolean => {
+    let wrote = false;
+    for (const column of columnsOf(current)) {
+      const value = getCellValue(after, column);
+      if (!Object.is(getCellValue(before, column), value)) {
+        writeColumn(s, real, column, value);
+        wrote = true;
+      }
+    }
+    return wrote;
+  };
+
+  const wrapRowsChange = (change: (nextRows: T[]) => void) => (nextRows: T[]) => {
+    const current = args;
+    if (current === null) {
+      change(nextRows);
+      return;
+    }
+    const real = current.rows;
+    let out = nextRows;
+    const s = session;
+    if (s !== null && current.enabled && nextRows.length >= real.length) {
+      const seen = wrapRows(real);
+      const index = findSourceIndex(current, real, s.rowKey, s.viewRow);
+      const realRow = index < 0 ? undefined : real[index];
+      const before = index < 0 ? undefined : seen[index];
+      const after = index < 0 ? undefined : nextRows[index];
+      if (realRow !== undefined && before !== undefined && after !== undefined && after !== before) {
+        if (absorb(current, s, realRow, before, after)) {
+          revalidate(current, s, overlay(s, realRow));
+          notify();
+        }
+      }
+      if (index >= 0 && realRow !== undefined && nextRows[index] !== realRow) {
+        out = nextRows.slice();
+        out[index] = realRow;
+      }
+      // 読んだ行(下書きを重ねた rows)のほかの行は rows と同じ。
+    }
+    if (current.validateRow !== undefined) {
+      const filtered = filterRowWritesByValidation(real, out, current.validateRow, columnsOf(current));
+      if (filtered.rejected > 0 && filtered.message !== null) {
+        showSkippedNotice(current, filtered.rejected, filtered.message);
+      }
+      out = filtered.rows;
+    }
+    if (out.length === real.length && out.every((row, index) => row === real[index])) {
+      return;
+    }
+    change(out);
+  };
+
+  const wrapServerSideEdits =
+    <A extends unknown[]>(apply: (edits: ServerSideCellEditInput<T>[], ...rest: A) => number) =>
+    (edits: ServerSideCellEditInput<T>[], ...rest: A): number => {
+      const current = args;
+      if (current === null) {
+        return apply(edits, ...rest);
+      }
+      let others = edits;
+      let absorbed = 0;
+      const s = session;
+      if (s !== null && current.enabled && s.viewRow >= 0) {
+        const mine = edits.filter((edit) => edit.viewIndex === s.viewRow);
+        const real = realRowOf(current, s);
+        if (mine.length > 0 && real !== undefined) {
+          for (const edit of mine) {
+            writeColumn(s, real, edit.column, edit.value);
+          }
+          absorbed = mine.length;
+          revalidate(current, s, overlay(s, real));
+          notify();
+          others = edits.filter((edit) => edit.viewIndex !== s.viewRow);
+        }
+      }
+      if (current.validateRow !== undefined && others.length > 0) {
+        const filtered = filterServerSideEditsByValidation(
+          others,
+          (viewIndex) => current.rowModel.getRow(viewIndex) as T | undefined,
+          current.validateRow,
+          columnsOf(current),
+        );
+        if (filtered.rejected > 0 && filtered.message !== null) {
+          showSkippedNotice(current, filtered.rejected, filtered.message);
+        }
+        others = filtered.edits;
+      }
+      if (others.length === 0) {
+        if (absorbed > 0) {
+          // 下書きへ回しただけ(書き戻しは保存のとき)。決着を待つ呼び出し(setCellValues の saved)には済んだと知らせます。
+          const settle = rest[0];
+          if (typeof settle === 'function') {
+            queueMicrotask(() => (settle as (saved: boolean) => void)(true));
+          }
+        }
+        return absorbed;
+      }
+      return absorbed + apply(others, ...rest);
+    };
+
+  // ── エディタの確定 ──
+
+  const owns = (viewRow: number): boolean => {
+    const current = args;
+    if (current === null || !current.enabled) {
+      return false;
+    }
+    if (session !== null) {
+      return viewRow === session.viewRow;
+    }
+    return !isNewRowAt(current.rowModel, viewRow) && current.rowModel.getRow(viewRow) !== undefined;
+  };
+
+  // いま配られている途中のキー(エディタの確定がこのキーからか)。
+  const keyInFlight = (): KeyboardEvent | null => (lastKey !== null && lastKey.eventPhase !== 0 ? lastKey : null);
+
+  const commitField: RowEditController<T>['commitField'] = (cell, column, committedValue, direction, option) => {
+    const current = args;
+    if (current === null) {
+      return { type: 'stay' };
+    }
+    const s = session !== null && session.viewRow === cell.row ? session : begin(current, cell.row);
+    if (s === null) {
+      return { type: 'stay' };
+    }
+    const real = realRowOf(current, s);
+    if (real === undefined) {
+      return { type: 'stay' };
+    }
+    const draft = overlay(s, real);
+    if (isField(current, s, draft, cell.col) && !isUnchangedEditorCommit(column, getCellValue(draft, column), committedValue, draft)) {
+      if (isUnchangedEditorCommit(column, getCellValue(real, column), committedValue, real)) {
+        // 元の値へ打ち直した(元の値のオブジェクトのまま)。
+        deleteOp(s, `c\u0000${column.key}`);
+      } else {
+        const parsed = parseCommittedValue(column, committedValue, draft, current.localeTexts?.multiSelectSeparator);
+        const decision = decideCellWrite(column, draft, parsed, current.localeTexts);
+        if (decision.action === 'reject') {
+          return { type: 'rejected', message: decision.message };
+        }
+        writeColumn(s, real, column, parsed);
+        if (option !== undefined) {
+          const fill = resolveSelectFillRow(column, draft, s.rowKey, option, columnsOf(current), current.localeTexts);
+          if (fill !== null) {
+            for (const key of Object.keys(fill)) {
+              setOp(s, { kind: 'field', key, value: fill[key] });
+            }
+          }
+        }
+      }
+      revalidate(current, s, overlay(s, real));
+      notify();
+    }
+    const key = keyInFlight();
+    const intent: 'save' | 'next' | 'prev' | 'stay' =
+      key?.key === 'Enter'
+        ? 'save'
+        : key?.key === 'Tab'
+          ? key.shiftKey
+            ? 'prev'
+            : 'next'
+          : direction === 'down' || direction === 'up'
+            ? 'save'
+            : direction === 'right'
+              ? 'next'
+              : direction === 'left'
+                ? 'prev'
+                : 'stay';
+    if (intent === 'stay') {
+      return { type: 'stay' };
+    }
+    if (intent === 'next' || intent === 'prev') {
+      const col = nextField(current, s, overlay(s, real), cell.col, intent === 'next' ? 1 : -1);
+      return col >= 0 ? { type: 'field', cell: { row: cell.row, col } } : { type: 'strip', button: intent === 'next' ? 'save' : 'cancel' };
+    }
+    if (save()) {
+      return { type: 'saved' };
+    }
+    const errorCol = firstErrorCol(current, s, overlay(s, real));
+    if (errorCol === cell.col || errorCol < 0) {
+      const message = s.errors?.fields.get(column.key) ?? s.errors?.row ?? s.errors?.fields.values().next().value;
+      return message === undefined ? { type: 'stay' } : { type: 'rejected', message };
+    }
+    return { type: 'field', cell: { row: cell.row, col: errorCol } };
+  };
+
+  const commitKeyed: RowEditController<T>['commitKeyed'] = (rowKey, column, committedValue, option, lost) => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null || !current.enabled || !Object.is(s.rowKey, rowKey)) {
+      return null;
+    }
+    const real = realRowOf(current, s);
+    if (real === undefined) {
+      return { status: 'noop' };
+    }
+    const draft = overlay(s, real);
+    const col = current.visibleColumns.indexOf(column);
+    if (s.viewRow >= 0 && (col < 0 || !isField(current, s, draft, col))) {
+      return { status: 'noop' };
+    }
+    if (isUnchangedEditorCommit(column, getCellValue(draft, column), committedValue, draft)) {
+      return { status: 'committed' };
+    }
+    const parsed = parseCommittedValue(column, committedValue, draft, current.localeTexts?.multiSelectSeparator);
+    const decision = decideCellWrite(column, draft, parsed, current.localeTexts);
+    if (decision.action === 'reject') {
+      return lost ? { status: 'noop' } : { status: 'rejected', message: decision.message };
+    }
+    writeColumn(s, real, column, parsed);
+    if (option !== undefined) {
+      const fill = resolveSelectFillRow(column, draft, s.rowKey, option, columnsOf(current), current.localeTexts);
+      if (fill !== null) {
+        for (const key of Object.keys(fill)) {
+          setOp(s, { kind: 'field', key, value: fill[key] });
+        }
+      }
+    }
+    revalidate(current, s, overlay(s, real));
+    notify();
+    return { status: 'committed' };
+  };
+
+  const cancelField = (viewRow: number): 'row' | 'field' | null => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null || viewRow !== s.viewRow) {
+      return null;
+    }
+    if (keyInFlight()?.key === 'Escape') {
+      cancelSession(current, s);
+      return 'row';
+    }
+    return 'field';
+  };
+
+  // ── 帯 ──
+
+  const pressButton = (button: RowEditButton) => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return;
+    }
+    if (button === 'cancel') {
+      if (readLiveUiState(current).editingCell !== null) {
+        current.cancelEditor();
+      }
+      cancelSession(current, s);
+      focusRoot();
+      return;
+    }
+    if (!flushLive()) {
+      return;
+    }
+    if (save()) {
+      focusRoot();
+    } else {
+      openFirstError();
+    }
+  };
+
+  const pressMessage = (columnKey: string | null) => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return;
+    }
+    if (columnKey === null) {
+      openFirstError();
+      return;
+    }
+    const col = current.visibleColumns.findIndex((column) => column.key === columnKey);
+    const real = realRowOf(current, s);
+    if (col >= 0 && real !== undefined && isField(current, s, overlay(s, real), col)) {
+      if (!flushLive()) {
+        return;
+      }
+      openField({ row: s.viewRow, col });
+    }
+  };
+
+  const stopRowEdit = (options?: { cancel?: boolean | undefined }): boolean => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return false;
+    }
+    if (options?.cancel === true) {
+      if (readLiveUiState(current).editingCell !== null) {
+        current.cancelEditor();
+      }
+      cancelSession(current, s);
+      return true;
+    }
+    if (!flushLive()) {
+      return false;
+    }
+    if (save()) {
+      return true;
+    }
+    openFirstError();
+    return false;
+  };
+
+  const beforeRestore = (): boolean => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return true;
+    }
+    if (readLiveUiState(current).editingCell !== null) {
+      current.cancelEditor();
+    }
+    cancelSession(current, s);
+    return false;
+  };
+
+  // ── キーとポインタ(document の capture) ──
+
+  const handleStripKey = (event: KeyboardEvent, target: Element) => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return;
+    }
+    const button = target.closest(`[${ROW_EDIT_BUTTON_ATTRIBUTE}]`)?.getAttribute(ROW_EDIT_BUTTON_ATTRIBUTE) ?? null;
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelSession(current, s);
+      focusRoot();
+      return;
+    }
+    if (event.key !== 'Tab') {
+      return;
+    }
+    event.preventDefault();
+    const real = realRowOf(current, s);
+    const draft = real === undefined ? undefined : overlay(s, real);
+    if (event.shiftKey) {
+      if (button === 'cancel') {
+        focusStrip('save');
+      } else if (draft !== undefined) {
+        const col = nextField(current, s, draft, current.visibleColumns.length, -1);
+        if (col >= 0) {
+          openField({ row: s.viewRow, col });
+        }
+      }
+      return;
+    }
+    if (button === 'save') {
+      focusStrip('cancel');
+    } else if (draft !== undefined) {
+      const col = nextField(current, s, draft, -1, 1);
+      if (col >= 0) {
+        openField({ row: s.viewRow, col });
+      }
+    }
+  };
+
+  const isLeaveKey = (event: KeyboardEvent): boolean => {
+    if (event.altKey) {
+      return false;
+    }
+    const mod = event.ctrlKey || event.metaKey;
+    switch (event.key) {
+      case 'ArrowUp':
+      case 'ArrowDown':
+        return !event.shiftKey;
+      case 'PageUp':
+      case 'PageDown':
+        return !event.shiftKey;
+      case 'Home':
+      case 'End':
+        return mod && !event.shiftKey;
+      default:
+        return false;
+    }
+  };
+
+  const handleRootKey = (event: KeyboardEvent) => {
+    const current = args;
+    const s = session;
+    if (current === null || s === null) {
+      return;
+    }
+    const live = readLiveUiState(current);
+    const active = live.activeCell;
+    if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelSession(current, s);
+      return;
+    }
+    if (active === null || active.row !== s.viewRow) {
+      return;
+    }
+    const real = realRowOf(current, s);
+    if (real === undefined) {
+      return;
+    }
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      const col = nextField(current, s, overlay(s, real), active.col, event.shiftKey ? -1 : 1);
+      if (col >= 0) {
+        openField({ row: s.viewRow, col });
+      } else {
+        focusStrip(event.shiftKey ? 'cancel' : 'save');
+      }
+      return;
+    }
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (save()) {
+        moveAfterSave(current, active, event.shiftKey ? 'up' : (current.editorEnterMove ?? 'down'));
+      } else {
+        openFirstError();
+      }
+      return;
+    }
+    if (isLeaveKey(event) && !save()) {
+      event.preventDefault();
+      event.stopPropagation();
+      openFirstError();
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    lastKey = event;
+    const current = args;
+    const el = root;
+    if (current === null || el === null || session === null || !current.enabled || isComposingKey(event)) {
+      return;
+    }
+    const target = event.composedPath()[0];
+    if (!(target instanceof Element) || !el.contains(target)) {
+      return;
+    }
+    if (target.closest(ROW_EDIT_STRIP_SELECTOR) !== null) {
+      handleStripKey(event, target);
+      return;
+    }
+    // エディタの中のキーはエディタが受けます(確定は commitField へ回る)。
+    if (target.closest('.ssg-cell-editor') !== null || readLiveUiState(current).editingCell !== null) {
+      return;
+    }
+    // ルート・入力受け(imeDirectInput)・セルのキーだけ(展開行のカードの中は見ない)。
+    if (target.closest('[data-ssg-detail]') !== null) {
+      return;
+    }
+    handleRootKey(event);
+  };
+
+  // 押したのが編集中の行のどこか(-1 = 行の外、それ以外は列の番号。行見出しは -2)。
+  const hitInRow = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, target: Element): number => {
+    const rowEl = target.closest('.ssg-body-row[data-row-index]');
+    if (rowEl === null || rowEl.closest('[data-ssg-detail]') !== null) {
+      return -1;
+    }
+    if (rowEl.getAttribute('data-row-index') !== String(s.viewRow)) {
+      return -1;
+    }
+    const cellEl = target.closest('.ssg-body-cell[data-ssg-col-key]');
+    if (cellEl === null) {
+      return -2;
+    }
+    const key = cellEl.getAttribute('data-ssg-col-key');
+    return current.visibleColumns.findIndex((column) => column.key === key);
+  };
+
+  // 行の外へ出る前の保存。通らなければ押した操作を止めて、最初のエラーの欄を開きます。
+  const leaveOrBlock = (event: Event) => {
+    if (flushLive() && save()) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    blockMouseDown = true;
+    if (session !== null && args !== null && readLiveUiState(args).editingCell === null) {
+      openFirstError();
+    }
+  };
+
+  const handlePointerDown = (event: PointerEvent) => {
+    blockMouseDown = false;
+    const current = args;
+    const el = root;
+    const s = session;
+    if (current === null || el === null || s === null || !current.enabled) {
+      return;
+    }
+    const path = event.composedPath();
+    const target = path[0];
+    if (!(target instanceof Element)) {
+      return;
+    }
+    if (!path.includes(el)) {
+      // 表の外。グリッドのポップアップ(選択の一覧・カレンダー・メニュー)は表の一部。
+      if (path.some((node) => node instanceof Element && typeof node.closest === 'function' && node.closest(GRID_POPUP_SELECTOR) !== null)) {
+        return;
+      }
+      // 外を押したら保存(通らなければ編集のまま = 外の操作は止めない)。
+      if (flushLive()) {
+        save();
+      }
+      return;
+    }
+    if (target.closest(ROW_EDIT_STRIP_SELECTOR) !== null || target.closest('.ssg-cell-editor') !== null) {
+      return;
+    }
+    // スクロールバー(縦横にスクロールする要素そのもの)を押したときは何もしません。
+    if (target.classList.contains('ssg-scroll-container')) {
+      return;
+    }
+    const hit = hitInRow(current, s, target);
+    if (hit === -2) {
+      return;
+    }
+    if (hit >= 0) {
+      const real = realRowOf(current, s);
+      const draft = real === undefined ? undefined : overlay(s, real);
+      const column = current.visibleColumns[hit];
+      if (draft === undefined || column === undefined || !isField(current, s, draft, hit)) {
+        return;
+      }
+      if (resolveColumnEditor(column, draft)?.type === 'checkbox') {
+        return;
+      }
+      // 欄を押したらその欄を開きます(範囲の選択は始めない)。
+      event.preventDefault();
+      event.stopPropagation();
+      blockMouseDown = true;
+      if (!flushLive()) {
+        return;
+      }
+      openField({ row: s.viewRow, col: hit });
+      return;
+    }
+    leaveOrBlock(event);
+  };
+
+  const handleMouseDown = (event: MouseEvent) => {
+    if (blockMouseDown) {
+      blockMouseDown = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  // 保存できなかった後は、打っている途中の値でも見直します(エラーが消えたらすぐ消す)。
+  const handleInput = (event: Event) => {
+    const current = args;
+    const el = root;
+    const s = session;
+    if (current === null || el === null || s === null || !s.validated) {
+      return;
+    }
+    const target = event.composedPath()[0];
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) || !el.contains(target)) {
+      return;
+    }
+    if (target.closest('.ssg-cell-editor') === null) {
+      return;
+    }
+    const editing = readLiveUiState(current).editingCell;
+    const column = editing === null ? undefined : current.visibleColumns[editing.col];
+    const real = realRowOf(current, s);
+    if (editing === null || editing.row !== s.viewRow || column === undefined || real === undefined) {
+      return;
+    }
+    const draft = overlay(s, real);
+    const parsed = parseCommittedValue(column, target.value, draft, current.localeTexts?.multiSelectSeparator);
+    const probe: RowEditSession<T> = { ...s, ops: new Map(s.ops), cache: null };
+    probe.ops.delete(`c\u0000${column.key}`);
+    if (!Object.is(getCellValue(real, column), parsed)) {
+      probe.ops.set(`c\u0000${column.key}`, { kind: 'column', column, value: parsed });
+    }
+    const next = computeErrors(current, probe, applyOps(real, probe.ops));
+    if (!isSameRowValidation(next, s.errors)) {
+      s.errors = next;
+      notify();
+    }
+  };
+
+  // Excel の 1 行(タブ区切り)をエディタへ貼ったら、右の欄へ分けて下書きへ入れます(まだ保存しない)。
+  const handlePaste = (event: ClipboardEvent) => {
+    const current = args;
+    const el = root;
+    const s = session;
+    if (current === null || el === null || s === null || !current.enabled) {
+      return;
+    }
+    const target = event.composedPath()[0];
+    if (!(target instanceof Element) || !el.contains(target) || target.closest('.ssg-cell-editor') === null) {
+      return;
+    }
+    const editing = readLiveUiState(current).editingCell;
+    if (editing === null || editing.row !== s.viewRow) {
+      return;
+    }
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    const line = text.replace(/\r?\n$/, '');
+    if (!line.includes('\t') || /[\r\n]/.test(line)) {
+      return;
+    }
+    const real = realRowOf(current, s);
+    if (real === undefined) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const values = line.split('\t');
+    let draft = overlay(s, real);
+    let wrote = false;
+    values.forEach((value, offset) => {
+      const col = editing.col + offset;
+      const column = current.visibleColumns[col];
+      if (column === undefined || isSyntheticColumnKey(column.key)) {
+        return;
+      }
+      const decision = resolveCellValueWrite({
+        column,
+        row: draft,
+        value,
+        editable: isField(current, s, draft, col),
+        validationTexts: current.localeTexts,
+      });
+      if (decision.action === 'skip') {
+        return;
+      }
+      writeColumn(s, real, column, decision.value);
+      draft = overlay(s, real);
+      wrote = true;
+    });
+    if (!wrote) {
+      return;
+    }
+    revalidate(current, s, draft);
+    notify();
+    // 開いているエディタを、書いた値で開き直します(エディタの打ちかけは貼った値で置き換わる)。
+    const cell = { row: editing.row, col: editing.col };
+    current.cancelEditor();
+    requestAnimationFrame(() => {
+      if (session === s && args !== null && readLiveUiState(args).editingCell === null) {
+        openField(cell);
+      }
+    });
+  };
+
+  const attach = (next: HTMLElement | null) => {
+    if (next === root) {
+      return;
+    }
+    if (doc !== null) {
+      doc.removeEventListener('keydown', handleKeyDown, true);
+      doc.removeEventListener('pointerdown', handlePointerDown, true);
+      doc.removeEventListener('mousedown', handleMouseDown, true);
+      doc.removeEventListener('input', handleInput, true);
+      doc.removeEventListener('paste', handlePaste, true);
+    }
+    root = next;
+    doc = next?.ownerDocument ?? null;
+    if (doc !== null) {
+      doc.addEventListener('keydown', handleKeyDown, true);
+      doc.addEventListener('pointerdown', handlePointerDown, true);
+      doc.addEventListener('mousedown', handleMouseDown, true);
+      doc.addEventListener('input', handleInput, true);
+      doc.addEventListener('paste', handlePaste, true);
+    }
+  };
+
+  // ── 描いた後 ──
+
+  const update = (next: RowEditControllerArgs<T>) => {
+    args = next;
+    const s = session;
+    if (!next.enabled) {
+      if (s !== null) {
+        // 行の編集が効かなくなった(editMode を変えた)。通れば保存、通らなければ取り消し。
+        if (!save() && session === s) {
+          cancelSession(next, s);
+        }
+      }
+      return;
+    }
+    const model = next.rowModel;
+    // 並びに付いていった描画では、開いているエディタの位置はまだ前の並び(editController が付け替える)。ほかの行の編集とは見ない。
+    let retargeted = false;
+    if (s !== null) {
+      // 並びが変わったら行のキーで付いていきます。
+      const at = s.viewRow;
+      const stillHere =
+        at >= 0 && at < model.getRowCount() && model.getRow(at) !== undefined && Object.is(model.getRowKey(at), s.rowKey);
+      if (!stillHere) {
+        let found = -1;
+        const count = model.getRowCount();
+        for (let row = 0; row < count; row += 1) {
+          if (model.getRow(row) !== undefined && Object.is(model.getRowKey(row), s.rowKey)) {
+            found = row;
+            break;
+          }
+        }
+        if (found >= 0) {
+          s.viewRow = found;
+          s.lastActiveRow = found;
+          retargeted = true;
+          notify();
+        } else if (next.applyServerSideCellEdits !== undefined) {
+          // serverSide で見えなくなった(取り直し)。書けないので取り消します。
+          cancelSession(next, s);
+        } else {
+          // 表から外れた(絞り込み・外から消した)。rows にあれば通るときだけ保存、ほかは取り消し。
+          s.viewRow = -1;
+          if (!save() && session === s) {
+            cancelSession(next, s);
+          }
+        }
+      }
+    }
+    const live = readLiveUiState(next);
+    const editing = live.editingCell;
+    const current = session;
+    if (editing !== null && !isNewRowAt(model, editing.row) && model.getRow(editing.row) !== undefined) {
+      if (current === null) {
+        begin(next, editing.row);
+      } else if (editing.row !== current.viewRow && !retargeted) {
+        // ほかの行の編集が始まった(ハンドルの startEditing・ダブルクリック)。保存できなければ、その編集をやめてエラーの欄へ。
+        if (save()) {
+          begin(next, editing.row);
+        } else {
+          next.cancelEditor();
+          queueMicrotask(openFirstError);
+        }
+      }
+    } else if (current !== null && editing === null) {
+      const activeRow = live.activeCell?.row ?? null;
+      if (activeRow !== null && activeRow !== current.viewRow && current.lastActiveRow === current.viewRow) {
+        // アクティブセルが行の外へ移った(ハンドル・行見出しの選択など)。保存します(通らなければ編集のまま)。
+        current.lastActiveRow = activeRow;
+        save();
+      } else if (activeRow !== null) {
+        current.lastActiveRow = activeRow;
+      }
+    }
+  };
+
+  const getSnapshot = (): RowEditSnapshot<T> | null => {
+    const s = session;
+    const current = args;
+    if (s === null || current === null) {
+      snapshot = null;
+      snapshotStale = false;
+      return null;
+    }
+    if (!snapshotStale && snapshot !== null) {
+      return snapshot;
+    }
+    const real = realRowOf(current, s);
+    const draft = real === undefined ? undefined : overlay(s, real);
+    const messages: RowEditMessage[] = [];
+    let errorKeys: ReadonlySet<string> = EMPTY_KEYS;
+    if (s.errors !== null) {
+      if (s.errors.row !== null) {
+        messages.push({ text: s.errors.row, columnKey: null });
+      }
+      const keys = new Set<string>();
+      const ordered = new Set<string>();
+      for (const column of current.visibleColumns) {
+        if (s.errors.fields.has(column.key)) {
+          ordered.add(column.key);
+        }
+      }
+      for (const key of s.errors.fields.keys()) {
+        ordered.add(key);
+      }
+      for (const key of ordered) {
+        const text = s.errors.fields.get(key);
+        if (text !== undefined) {
+          keys.add(key);
+          messages.push({ text, columnKey: key });
+        }
+      }
+      errorKeys = keys;
+    }
+    snapshot = {
+      rowKey: s.rowKey,
+      viewRow: s.viewRow,
+      draft,
+      changed: real !== undefined && hasChange(s, real),
+      errorKeys,
+      messages,
+    };
+    snapshotStale = false;
+    return snapshot;
+  };
+
+  const wrapRowModel = (base: RowModel<T>, active: boolean): RowModel<T> => {
+    if (!active) {
+      return base;
+    }
+    if (wrapped !== null && wrapped.base === base) {
+      return wrapped.model;
+    }
+    const model: RowModel<T> = {
+      getRowCount: base.getRowCount,
+      getRow: (viewIndex) => {
+        const row = base.getRow(viewIndex);
+        const s = session;
+        if (s === null || viewIndex !== s.viewRow || row === undefined || s.ops.size === 0) {
+          return row;
+        }
+        return overlay(s, row);
+      },
+      getSourceIndex: base.getSourceIndex,
+      getRowKey: base.getRowKey,
+      getGroupRow: base.getGroupRow,
+      getLabelRow: base.getLabelRow,
+      getTreeRow: base.getTreeRow,
+      getRemovedRow: base.getRemovedRow,
+      pageStart: base.pageStart,
+      pageHasMore: base.pageHasMore,
+      newRow: base.newRow,
+    };
+    wrapped = { base, model };
+    return model;
+  };
+
+  return {
+    update,
+    wrapRowModel,
+    wrapRows,
+    wrapRowsChange,
+    wrapServerSideEdits,
+    checkRowWrite: checkRow,
+    owns,
+    commitField,
+    commitKeyed,
+    cancelField,
+    focusStrip,
+    openField,
+    pressButton,
+    pressMessage,
+    stopRowEdit,
+    beforeRestore,
+    isEditing: () => session !== null,
+    getSnapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    attach,
+    dispose: () => {
+      attach(null);
+      args = null;
+      session = null;
+      listeners.clear();
+    },
+  };
+};
+
+// 機能の部品の型(core の GridCoreFeatures.rowEdit)。
+export type RowEditCore = {
+  createRowEditController: <T>() => RowEditController<T>;
+};
+
+// まとめて書く操作で書かなかった行の案内の文(文言が無ければ日本語の既定)。
+export const formatRowValidationSkipped = (
+  template: RowEditTexts['rowValidationSkipped'],
+  count: number,
+  message: string,
+): string =>
+  template === undefined
+    ? `${count} 行は検査を通らないため書きませんでした(${message})`
+    : typeof template === 'function'
+      ? template({ count, message })
+      : formatLocaleText(template, { count, message });

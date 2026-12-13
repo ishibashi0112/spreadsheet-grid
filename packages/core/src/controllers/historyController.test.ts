@@ -67,6 +67,25 @@ describe('historyController', () => {
     expect(setRanges).toEqual({ type: 'selection/setRanges', ranges: [extra, last], active: { row: 0, col: 1 } });
   });
 
+  it('1.20.0: beforeRestore が false なら元に戻す / やり直すをしない(行の編集の取り消しだけ)', () => {
+    const c = createHistoryController<Row>();
+    let abort = true;
+    const beforeRestore = vi.fn(() => (abort ? false : undefined));
+    const t = makeArgs({ beforeRestore });
+    c.update(t.args);
+    const rows2 = [{ id: 2 }];
+    c.handleRowsChange(rows2);
+    c.update({ ...t.args, rows: rows2 });
+    t.onRowsChange.mockClear();
+    c.undo();
+    expect(beforeRestore).toHaveBeenCalledTimes(1);
+    expect(t.onRowsChange).not.toHaveBeenCalled();
+    expect(c.canUndo()).toBe(true);
+    abort = false;
+    c.undo();
+    expect(t.onRowsChange).toHaveBeenLastCalledWith(t.args.rows);
+  });
+
   it('amendRowsChange は直前の変更を差し替え、履歴を積まない(元に戻す 1 回で変更前へ)', () => {
     const c = createHistoryController<Row>();
     const t = makeArgs();

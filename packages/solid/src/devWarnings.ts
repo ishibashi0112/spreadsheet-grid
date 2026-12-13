@@ -118,6 +118,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   ],
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
+  // 追加(1.20.0 / 行単位の編集): prop editMode / validateRow は段 3(Solid 版の配線)で足します。
+  rowEdit: [],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {

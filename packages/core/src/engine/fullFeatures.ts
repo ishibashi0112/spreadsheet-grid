@@ -25,6 +25,7 @@ import { createNewRowController } from './newRowController';
 import { createPaginationController } from './paginationController';
 import { createCellSpanController } from './cellSpanController';
 import { multiRangeSelectionCore } from './multiRangeSelection';
+import { createRowEditController } from './rowEditController';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import {
   collectTreeAncestors,
@@ -81,4 +82,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   pagination: { createPaginationController },
   cellSpan: { createCellSpanController },
   multiRangeSelection: multiRangeSelectionCore,
+  rowEdit: { createRowEditController },
 };

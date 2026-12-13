@@ -74,7 +74,7 @@ import type { LabelExportLine } from '../logic/exportCsv';
 import type { TotalRowCells } from '../logic/totalRow';
 import { scanInvalidCells } from '../logic/validation';
 import { resolveCellValueWrite } from '../logic/cellValueWrites';
-import { createCellWriteDraft, isViewCellEditable, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import { createCellWriteDraft, isViewCellEditable, setCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
@@ -318,6 +318,8 @@ export type GridApiArgs<T> = {
   applyServerSideCellEdits?:
     | ((edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number)
     | undefined;
+  // 追加(1.20.0 / validateRow): setCellValues で書く行の検査(書いて新しくエラーが出るなら文 = その行のセルは書かない)。
+  checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
   redoRows: () => void;
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
@@ -1950,6 +1952,53 @@ export const createGridApi = <T,>(
             }
           }
         }
+        // 追加(1.20.0 / validateRow): 書いて新しくエラーが出る行のセルは書きません(行ごと)。
+        if (s.checkRowWrite !== undefined && serverEdits.length > 0) {
+          const byRow = new Map<number, number[]>();
+          serverEdits.forEach((edit, index) => {
+            const list = byRow.get(edit.viewIndex);
+            if (list === undefined) {
+              byRow.set(edit.viewIndex, [index]);
+            } else {
+              list.push(index);
+            }
+          });
+          const rejected = new Set<number>();
+          for (const [viewIndex, indexes] of byRow) {
+            const before = model.getRow(viewIndex) as T;
+            let after = before;
+            for (const index of indexes) {
+              const edit = serverEdits[index];
+              if (edit !== undefined) {
+                after = setCellValue(after, edit.column, edit.value);
+              }
+            }
+            const message = s.checkRowWrite(before, after);
+            if (message !== null) {
+              for (const index of indexes) {
+                rejected.add(index);
+                const write = accepted[index];
+                if (write !== undefined) {
+                  skip(write, 'invalid', message);
+                }
+              }
+            }
+          }
+          if (rejected.size > 0) {
+            const keptEdits = serverEdits.filter((_, index) => !rejected.has(index));
+            const keptWrites = accepted.filter((_, index) => !rejected.has(index));
+            const rejectedKeys = new Set(
+              accepted.filter((_, index) => rejected.has(index)).map((write) => `${String(write.edit.rowKey)}\u0000${String(write.edit.columnKey)}`),
+            );
+            const keptMarked = marked.filter((mark) => !rejectedKeys.has(`${String(mark.rowKey)}\u0000${String(mark.columnKey)}`));
+            serverEdits.length = 0;
+            serverEdits.push(...keptEdits);
+            accepted.length = 0;
+            accepted.push(...keptWrites);
+            marked.length = 0;
+            marked.push(...keptMarked);
+          }
+        }
         if (serverEdits.length === 0 || dryRun) {
           return { written: serverEdits.length, skipped, marked };
         }
@@ -1972,6 +2021,8 @@ export const createGridApi = <T,>(
       let written = 0;
       const applyEdits = (prev: readonly T[]): readonly T[] => {
         const drafts = new Map<number, CellWriteDraft<T>>();
+        // 追加(1.20.0 / validateRow): 行ごとの書いたセル(検査を通らない行はまとめて書かなかったにする)。
+        const writesByRow = new Map<number, { write: PendingWrite; marked: boolean }[]>();
         const sourceIndexOf = (write: PendingWrite): number | undefined => {
           const index = model.getSourceIndex(write.viewIndex);
           if (index === undefined) {
@@ -2009,6 +2060,35 @@ export const createGridApi = <T,>(
           written += 1;
           if (decision.invalidMessage !== undefined) {
             marked.push({ rowKey: write.edit.rowKey, columnKey: write.edit.columnKey, message: decision.invalidMessage });
+          }
+          const list = writesByRow.get(sourceIndex);
+          const entry = { write, marked: decision.invalidMessage !== undefined };
+          if (list === undefined) {
+            writesByRow.set(sourceIndex, [entry]);
+          } else {
+            list.push(entry);
+          }
+        }
+        if (s.checkRowWrite !== undefined) {
+          for (const [index, draft] of Array.from(drafts)) {
+            const before = prev[index];
+            const message = before === undefined ? null : s.checkRowWrite(before, draft.row);
+            if (message === null) {
+              continue;
+            }
+            drafts.delete(index);
+            for (const { write, marked: wasMarked } of writesByRow.get(index) ?? []) {
+              written -= 1;
+              skip(write, 'invalid', message);
+              if (wasMarked) {
+                const at = marked.findIndex(
+                  (mark) => mark.rowKey === write.edit.rowKey && mark.columnKey === write.edit.columnKey,
+                );
+                if (at >= 0) {
+                  marked.splice(at, 1);
+                }
+              }
+            }
           }
         }
         if (drafts.size === 0) {

@@ -33,6 +33,7 @@ import type { NewRowController } from './newRowController';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { MultiRangeSelectionController } from './multiRangeSelection';
+import type { RowEditController } from './rowEditController';
 import { normalizeStatePage, normalizeStatePageSize, shiftSelectionRows } from '../logic/pagination';
 import {
   createInertAutoHeightMeasurer,
@@ -42,6 +43,7 @@ import {
   createInertPaginationController,
   createInertCellSpanController,
   createInertMultiRangeSelectionController,
+  createInertRowEditController,
   createInertChangeHighlightController,
   createInertConditionalFormatStatsResolver,
   createInertDateRolloverStore,
@@ -163,6 +165,8 @@ export type GridEngine<T> = {
   cellSpan: CellSpanController<T>;
   // 追加(1.19.0 / 複数の範囲): 足した範囲の見張り(機能 multiRangeSelection。無ければ代役 = 何もしない)。
   multiRange: MultiRangeSelectionController<T>;
+  // 追加(1.20.0 / 行単位の編集): 行の編集と行の検査(機能 rowEdit。無ければ代役 = セル単位の編集のまま・検査しない)。
+  rowEdit: RowEditController<T>;
   // 追加(F-3): 条件付き書式の列ごとの min / max(ビュー行から集計。内容が同じなら前回の参照)。
   resolveConditionalFormatStats: ConditionalFormatStatsResolver<T>;
   // 追加(合計行 3A): 合計行のセル値(フィルター後のデータ行から集計。内容が同じなら前回の参照)。
@@ -466,6 +470,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     pagination,
     cellSpan,
     multiRange,
+    rowEdit: init.features.rowEdit?.createRowEditController<T>() ?? createInertRowEditController<T>(),
     // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
     resolveConditionalFormatStats:
       init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??

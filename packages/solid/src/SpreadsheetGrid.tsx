@@ -2583,7 +2583,8 @@ function GridShellBody<T extends object>(
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える(React 版と同じ)。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
     // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする(React 版と同じ)。
-    beforeRestore: newRowActive() ? engine.newRow.commitDraft : undefined,
+    // 変更(1.20.0): beforeRestore の false は「元に戻さない」なので、入力行の結果(行にしたか)は返しません。
+    beforeRestore: newRowActive() ? () => void engine.newRow.commitDraft() : undefined,
   }), 'render', 'history');
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのは描画の段(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)はふつうの effect(外部通知の決まり。React 版と同じ)。

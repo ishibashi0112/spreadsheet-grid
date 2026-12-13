@@ -31,6 +31,7 @@ import { newRowFeature } from './newRow';
 import { paginationFeature } from './pagination';
 import { cellSpanFeature } from './cellSpan';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
+import { rowEditFeature } from './rowEdit';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
@@ -69,6 +70,7 @@ export const fullGridFeatures = {
   pagination: paginationFeature,
   cellSpan: cellSpanFeature,
   multiRangeSelection: multiRangeSelectionFeature,
+  rowEdit: rowEditFeature,
   contextMenu: contextMenuFeature,
   standardContextMenu: standardContextMenuFeature,
   cellNotes: cellNotesFeature,
