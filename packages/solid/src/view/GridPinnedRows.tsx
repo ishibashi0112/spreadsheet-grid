@@ -8,7 +8,7 @@
 //   行は位置で対応させます(keyed={false}。利用側が毎回作り直す集計の行でも、変わった文字だけを書き換える)。
 import { For, Show, createMemo } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import type { CellStyleContext, GridPinnedRowPosition, GridRowKey } from '@ishibashi0112/spreadsheet-grid-core';
+import type { CellStyleContext, GridPinnedRowPosition, GridRowKey, GridVerticalAlign } from '@ishibashi0112/spreadsheet-grid-core';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
 import { resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
@@ -41,6 +41,8 @@ type GridPinnedRowsProps<T> = {
   rowHeights?: readonly number[] | null | undefined;
   // 追加(1.20.0 / 列の wrapText): 折り返したセルの行数を決める寸法(本体と同じ。測れるまでは null)。
   wrapTextMetrics?: WrapTextMetrics | null | undefined;
+  // 追加(1.20.0 の見直し QB-3): 背の高い行での縦の揃え(グリッドの verticalAlign。列の verticalAlign が優先 = 本体と同じ)。
+  verticalAlign?: GridVerticalAlign | undefined;
   // 上: 列見出しの高さ(sticky の top)。下: 合計行の高さ(sticky の bottom)。
   stickyOffset: number;
   // 下だけ: 本体(行の層)の物理の高さ。器の通常の流れの位置を箱の下端にするための空き(上は 0)。
@@ -281,7 +283,10 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                             'ssg-body-cell--chip-compact':
                               rules()?.chips !== undefined && entry().paneLocalSize < CHIP_COMPACT_MAX_WIDTH,
                             'ssg-body-cell--wrap': wrap(),
-                            'ssg-body-cell--valign-top': wrap() && height() > props.rowHeight,
+                            // 修正(1.20.0 の見直し QB-3): 背の高い行の縦の揃えは本体と同じ(React 版と同じ)。
+                            'ssg-body-cell--valign-top':
+                              height() > props.rowHeight &&
+                              (column().verticalAlign ?? props.verticalAlign ?? (wrap() ? 'top' : 'center')) === 'top',
                           },
                         ]}
                         style={{

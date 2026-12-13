@@ -202,4 +202,15 @@ describe('buildRowHeightStore の lowerBounds(getRowHeight の値 = 行の下限
     const store = buildRowHeightStore(3, 20, identityKey, undefined, Float64Array.from([50]));
     expect(Array.from(store.heights)).toEqual([20, 20, 20]);
   });
+
+  it('1.20.0 の見直し QA-7: 測った高さも下限を下回らない(実測の控えは測った値のまま)', () => {
+    const store = buildRowHeightStore(2, 20, identityKey, undefined, Float64Array.from([50, 10]));
+    expect(setMeasuredRowHeight(store, 0, 0, 30)).toBe(false);
+    expect(store.heights[0]).toBe(50);
+    expect(store.measured.get(0)).toBe(30);
+    expect(setMeasuredRowHeight(store, 0, 0, 70)).toBe(true);
+    expect(store.heights[0]).toBe(70);
+    expect(setMeasuredRowHeight(store, 1, 1, 15)).toBe(true);
+    expect(store.heights[1]).toBe(15);
+  });
 });

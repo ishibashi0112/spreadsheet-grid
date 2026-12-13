@@ -236,6 +236,7 @@ export const DEFAULT_ROW_EDIT_LOCALE_TEXT = {
   rowEditLabel: '行の編集',
   rowEditHint: '行を編集中',
   rowValidationSkipped: '{count} 行は検査を通らないため書きませんでした({message})',
+  rowEditDiscarded: '編集中の行が表に見えなくなったため、保存していない直しを取り消しました',
 } satisfies Partial<GridLocaleText>;
 
 // スクロールの吹き出しとものさし(scrollHint の機能)

@@ -187,6 +187,7 @@ import {
 //   1M 行で innerRowStyle.height がブラウザ要素高さ上限を超える機能ブロッカーを解消します。
 import {
   AUTO_HEIGHT_MAX_ROWS,
+  MAX_BODY_PX,
   // 追加(label-row ③.5): 縦固定の現在セクション判定で物理 scrollTop を論理へ換算します。
   physicalToLogicalScrollTop,
   resolvePageTargetRow,
@@ -279,7 +280,10 @@ import type {
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { createWrapTextMetricsStore } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
-import { resolvePinnedRowHeights } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
+import {
+  createStableRowHeights,
+  resolvePinnedRowHeights,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
 import { getSelectableRowCount, peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
@@ -1180,13 +1184,20 @@ export function useGridShell<T extends object>({
   // 変更(1.17.0 / 見出しのフィルター欄): 欄の段の高さも足します(無ければ 0)。
   // 追加(1.20.0 / 行ごとの高さ): 固定行も getRowHeight の高さ(ctx.pinned。機能セットに rowHeights が無ければ rowHeight)。
   const rowHeightFn = features.rowHeights !== undefined ? getRowHeight : undefined;
-  const pinnedTopHeights = useMemo(
-    () => resolvePinnedRowHeights(pinnedTop, 'top', rowHeightFn, rowHeight, resolvedRowKeyGetter),
-    [pinnedTop, rowHeightFn, rowHeight, resolvedRowKeyGetter],
+  //   修正(1.20.0 の見直し QB-5): 中身が同じなら前の配列のまま(関数をその場で書いた getRowHeight でも固定行を描き直さない)。
+  const [stablePinnedTopHeights] = useState(createStableRowHeights);
+  const [stablePinnedBottomHeights] = useState(createStableRowHeights);
+  const pinnedTopHeights = stablePinnedTopHeights(
+    useMemo(
+      () => resolvePinnedRowHeights(pinnedTop, 'top', rowHeightFn, rowHeight, resolvedRowKeyGetter),
+      [pinnedTop, rowHeightFn, rowHeight, resolvedRowKeyGetter],
+    ),
   );
-  const pinnedBottomHeights = useMemo(
-    () => resolvePinnedRowHeights(pinnedBottom, 'bottom', rowHeightFn, rowHeight, resolvedRowKeyGetter),
-    [pinnedBottom, rowHeightFn, rowHeight, resolvedRowKeyGetter],
+  const pinnedBottomHeights = stablePinnedBottomHeights(
+    useMemo(
+      () => resolvePinnedRowHeights(pinnedBottom, 'bottom', rowHeightFn, rowHeight, resolvedRowKeyGetter),
+      [pinnedBottom, rowHeightFn, rowHeight, resolvedRowKeyGetter],
+    ),
   );
   const pinnedTopHeight = pinnedTopHeights ? sumHeights(pinnedTopHeights) : pinnedTopCount * rowHeight;
   const pinnedBottomHeight = pinnedBottomHeights ? sumHeights(pinnedBottomHeights) : pinnedBottomCount * rowHeight;
@@ -2145,6 +2156,24 @@ export function useGridShell<T extends object>({
         : applyServerSideCellEdits,
     [applyServerSideCellEdits, rowEditWired, engine],
   );
+  // 追加(1.20.0 の見直し): ページ送りの表の setCellValues の口(通し番号)も、編集中の行への書き込みを下書きへ回します。
+  //   包む口はページの中の番号で比べるので、ページの中の番号へ直して渡し、書き戻すときに通し番号へ戻します(ほかのページの行は
+  //   行モデルに無いので検査を飛ばしますが、setCellValues は先に checkRowWrite で行ごとに検査しています)。
+  const writeServerSideEditsAbsolute = useMemo(() => {
+    const absolute = applyServerSideCellEditsAbsolute;
+    if (absolute === undefined || !rowEditWired) {
+      return absolute;
+    }
+    const wrapped = engine.rowEdit.wrapServerSideEdits(
+      (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+        absolute(
+          pageStart === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex + pageStart })),
+          onSettled,
+        ),
+    );
+    return (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+      wrapped(pageStart === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex - pageStart })), onSettled);
+  }, [applyServerSideCellEditsAbsolute, pageStart, rowEditWired, engine]);
 
 
   // ── body context menu(バッチ②) ──────────────────────
@@ -2701,6 +2730,7 @@ export function useGridShell<T extends object>({
     detailExtras,
     detailActive,
     rowMetrics,
+    rowHeightsTable,
     virtualRows,
     virtualRowIndexes,
     detailEntries,
@@ -3148,6 +3178,11 @@ export function useGridShell<T extends object>({
     autoHeightActive,
     // 追加(段階 2 DU-32): 測った高さの下限(基準の行の高さ。セルの器は中身の高さなので、1 行でもこれより低くしない)。
     minRowHeight: rowHeight,
+    // 修正(1.20.0 の見直し QA-7): 縮めた表(行ごとの高さ・展開行で論理全高が上限を超えた表)でも、測り直した後に見ている行を
+    //   保つよう、今の率・見出しの高さ・上限を渡します(行ごとの下限は行高ストアが持つ)。
+    verticalScaleFactor,
+    headerHeight,
+    maxBodyPx: maxBodyPx ?? MAX_BODY_PX,
     rowHeightStore,
     rowMetrics,
     rowModel,
@@ -3357,8 +3392,17 @@ export function useGridShell<T extends object>({
     return scheduleActiveCellTooltip(activeCellDomId, gridRootRef.current);
   }, [tooltipActiveRow, tooltipActiveCol, tooltipEditing, activeCellDomId]);
 
+  // 追加(1.20.0 の見直し QA-6): 行ごとの高さ(getRowHeight)の表は、画面より上の行の高さが変わったときに見ている行を保つ
+  //   (行を書き換えて背が伸びた・serverSide のブロックが届いた)。auto-height の測り直しは測る側が直すので、その回数を token に。
+  const rowHeightsActive = rowHeightsTable !== null;
+  const anchorRowKeyGetter = layoutRowModel.getRowKey;
+  const scrollAnchorRows = useMemo(
+    () => (rowHeightsActive ? { rowMetrics, getRowKey: anchorRowKeyGetter, token: autoHeightVersion } : undefined),
+    [rowHeightsActive, rowMetrics, anchorRowKeyGetter, autoHeightVersion],
+  );
   const cancelActiveCellFollow = useGridViewportSync({
     scrollRef: scrollContainerRef,
+    anchorRows: scrollAnchorRows,
     // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-24): 縮めたスクロールで行の数が変わったときに見ている行を保つ(物理の
     //   位置を直したら view スライスへ書き、onScroll の source は 'api')。
     onScrollTopAnchored: (scrollTop) => {
@@ -3700,14 +3744,20 @@ export function useGridShell<T extends object>({
     () =>
       handleRowsChange && cellSpanBaseIndex.active
         ? (next: T[]) => {
-            const reconciled = engine.cellSpan.reconcileWrites(rows, next, { readOnly, canEditCell, validationTexts: localeTexts });
+            // 変更(1.20.0 の見直し): 写した後の行の検査(validateRow)も通す。
+            const reconciled = engine.cellSpan.reconcileWrites(rows, next, {
+              readOnly,
+              canEditCell,
+              validationTexts: localeTexts,
+              checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
+            });
             // 変更(1.16.0 の実アプリの点検 CS6-01): 結合の決まりで何も変わらなかった書き込みは知らせない(元に戻すも積まない)。
             if (reconciled !== rows) {
               handleRowsChange(reconciled);
             }
           }
         : handleRowsChange,
-    [handleRowsChange, cellSpanBaseIndex.active, engine, rows, readOnly, canEditCell, localeTexts],
+    [handleRowsChange, cellSpanBaseIndex.active, engine, rows, readOnly, canEditCell, localeTexts, rowEditWired],
   );
   // 追加(1.20.0 / 行単位の編集と行の検査): まとめて書く操作の書き込みの包み。編集中の行へ書いた欄は下書きへ回し(rows は保存まで
   //   変えない)、ほかの行は validateRow の検査を通らない行を書かずに案内を出します。書く前の行(editRows)は編集中の行に下書きを
@@ -4435,7 +4485,8 @@ export function useGridShell<T extends object>({
     readOnly: editCommitLocked,
     canEditCell,
     validateRow: rowEditParts ? (validateRow as ((row: T) => unknown) | undefined) : undefined,
-    rowKeyGetter: resolvedRowKeyGetter,
+    // 利用者の rowKeyGetter のまま(無い表は行のオブジェクトで見分ける。1.20.0 の見直し QA-1)。
+    rowKeyGetter,
     commitRows: spanRowsChange,
     applyServerSideCellEdits,
     dispatch,
@@ -4560,9 +4611,12 @@ export function useGridShell<T extends object>({
   const editorAlignTop =
     editingColumn !== undefined &&
     editingCellPlacement !== null &&
-    autoHeightActive &&
+    // 変更(1.20.0 の見直し): 行ごとの高さ(getRowHeight)で背の高い行も、折り返す列(wrapText)の既定の上も本体と同じ。
+    (autoHeightActive || rowHeightsTable !== null) &&
     editingCellPlacement.rect.height > rowHeight &&
-    (editingColumn.verticalAlign ?? verticalAlign ?? (editingColumn.autoHeight === true ? 'top' : 'center')) === 'top';
+    (editingColumn.verticalAlign ??
+      verticalAlign ??
+      ((autoHeightActive && editingColumn.autoHeight === true) || editingColumn.wrapText === true ? 'top' : 'center')) === 'top';
   // 追加(1.9.0 / ツリーデータ): 木の列のセルのエディタは字下げと開閉の印の右から(印を隠さない。セルの中身と同じ位置)。
   const editingTreeLevel =
     treeStage && uiState.editingCell && editingColumn !== undefined && editingColumn.key === treeColumnKey
@@ -6036,6 +6090,7 @@ export function useGridShell<T extends object>({
         rowHeight={rowHeight}
         rowHeights={position === 'top' ? pinnedTopHeights : pinnedBottomHeights}
         wrapTextMetrics={wrapTextMetrics}
+        verticalAlign={verticalAlign}
         stickyOffset={position === 'top' ? columnGroupHeight + columnHeaderHeight + headerFilterRowHeight : pinnedBelowTotal ? 0 : totalRowHeight}
         bodyHeight={position === 'top' || pinnedBelowTotal ? 0 : physicalBodyHeight}
         renderEntries={renderEntries}
@@ -6623,7 +6678,7 @@ export function useGridShell<T extends object>({
             controller: engine.pagination,
             fullRowModel: baseRowModel,
             hasNewRow: newRowActive && !loadingEmpty,
-            applyServerSideCellEdits: applyServerSideCellEditsAbsolute,
+            applyServerSideCellEdits: writeServerSideEditsAbsolute,
           },
     // 追加(1.6.0 / 列見出しの多段化): setColumnGroupOpen / getState の closedColumnGroups / エクスポートの段。
     columnGroupTree,
@@ -6691,7 +6746,7 @@ export function useGridShell<T extends object>({
     // 追加(段階 2 DU-21): applyRows の委譲先(履歴に積んでから onRowsChange。1.1.0 から関数の形と undoable: false)。
     applyRowsChange: applyRowsWithHistory,
     // 追加(1.14.0): setCellValues の書いてよいセルの判定と、serverSide の書き込み口。
-    // 変更(1.20.0): serverSide の口は編集中の行への書き込みを下書きへ回す包んだ口(ページ送りの表は通し番号の口のまま)。
+    // 変更(1.20.0): serverSide の口は編集中の行への書き込みを下書きへ回す包んだ口(ページ送りの表は通し番号の包んだ口)。
     canEditCell,
     applyServerSideCellEdits: writeServerSideEdits,
     // 追加(1.20.0 / 行単位の編集と行の検査): setCellValues の行の検査・編集中の行の下書きへの書き込みと、ハンドルの stopRowEdit。

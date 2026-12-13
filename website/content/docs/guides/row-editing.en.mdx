@@ -68,7 +68,8 @@ One field has an editor open at a time, and the other fields show their edited v
 - The row is saved only when the checks pass, written in one go (one `onRowsChange`, one undo). Nothing is written if no value changed.
 - Only the edited fields are laid over the original row, so fields that changed from outside during the edit (another user's update put into `rows`, for example) keep the outside value.
 - serverSide (`dataSource`) calls `updateRows` once; if it's not accepted, the row stays in editing.
-- When the row being edited moves (sorting and so on), the edit follows it. When it leaves the table (filtering and so on), it's saved if the checks pass and canceled if not (serverSide cancels). The same happens when you switch `editMode` back to `'cell'`.
+- When the row being edited moves (sorting, rows added above and so on), the edit follows it (tables without `rowKeyGetter` tell rows apart by the row object). When it leaves the table (filtering, paging, removed from outside and so on), it's saved if the checks pass; if not, it's canceled and, if there were changes, a notice is shown near the cell (serverSide cancels). The same happens when you switch `editMode` back to `'cell'`.
+- When the whole grid is removed (unmounted), unsaved changes are discarded (`onRowEditStop` isn't called).
 - The [entry row](/en/docs/guides/new-row) (`newRow`) stays in cell editing. [Change tracking](/en/docs/guides/change-tracking) marks appear on the saved fields (not while in the draft).
 
 ## Checks
@@ -164,6 +165,8 @@ onSettled(() => {
 
 `stopRowEdit({ cancel: true })` cancels without saving and returns `true`.
 
+The save from pressing outside the grid runs after the pressed button's `click`. A "Cancel" button outside the grid only needs to call `stopRowEdit({ cancel: true })`, and a button that sends data calls `stopRowEdit()` first (as in the example above).
+
 ## Notifications
 
 | prop | Called when | Receives |
@@ -193,7 +196,7 @@ The strip is `role="group"` (named "Row editing"), and the message area is `aria
 
 ## Text
 
-The strip's buttons (`rowEditSave` / `rowEditCancel`), the strip's accessible name (`rowEditLabel`), the text shown when there's no error (`rowEditHint`; an empty string shows nothing) and the bulk-write notice (`rowValidationSkipped`) can be changed with `localeText` ([English and text](/en/docs/guides/localization)).
+The strip's buttons (`rowEditSave` / `rowEditCancel`), the strip's accessible name (`rowEditLabel`), the text shown when there's no error (`rowEditHint`; an empty string shows nothing) the bulk-write notice (`rowValidationSkipped`) and the notice shown when the row being edited disappears (`rowEditDiscarded`) can be changed with `localeText` ([English and text](/en/docs/guides/localization)).
 
 ## /lite
 

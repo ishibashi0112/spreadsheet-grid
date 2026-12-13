@@ -2053,8 +2053,9 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   autoHeight?: boolean | undefined;
   // 追加(段階 2 DU-32): auto-height で背の高くなった行での縦の揃え(グリッドの verticalAlign より優先)。
   /**
-   * auto-height で伸びた行での、この列の中身の縦の揃え(グリッドの `verticalAlign` より優先)。
-   * 書かなければグリッドの指定、それも無ければ `autoHeight` の列は上、ほかの列は真ん中。
+   * 背の高い行(auto-height・`getRowHeight`)での、この列の中身の縦の揃え(グリッドの `verticalAlign`
+   * より優先)。書かなければグリッドの指定、それも無ければ `autoHeight` の列と `wrapText` の列は上、
+   * ほかの列は真ん中。
    */
   verticalAlign?: GridVerticalAlign | undefined;
   // 追加(1.20.0 / 行ごとの高さ): この列の文字を折り返す(測らない。入りきらない最後の行は「…」)。
@@ -3240,6 +3241,8 @@ export type GridLocaleText = {
   rowEditHint: string;
   /** 行の検査(`validateRow`。1.20.0 から)で、貼り付けなどのまとめて書く操作が書かなかった行の案内。`{count}` は行の数、`{message}` は最初のエラーの文。既定 `{count} 行は検査を通らないため書きませんでした({message})`、英語は数で変わる(関数)。 */
   rowValidationSkipped: GridLocaleTextTemplate<{ count: number; message: string }>;
+  /** 行単位の編集で、編集中の行が表に見えなくなり(絞り込み・ページ送り・外から消した・serverSide の取り直し)、検査を通らないなどで保存できなかった直しを取り消したときの案内(1.20.0 から)。既定 `編集中の行が表に見えなくなったため、保存していない直しを取り消しました`、英語 `The row being edited is no longer shown, so its unsaved changes were discarded`。 */
+  rowEditDiscarded: string;
   /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
   unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
   /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */
@@ -5423,10 +5426,11 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   autoHeight?: boolean | undefined;
   // 追加(段階 2 DU-32): auto-height で背の高くなった行での縦の揃え(列の verticalAlign が優先)。
   /**
-   * auto-height で伸びた行(基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ
-   * `autoHeight` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、
-   * `'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。1
-   * 行の行と、auto-height を使わないグリッドではどれも真ん中。詳細は「auto-height 行」節。
+   * 背の高い行(auto-height で伸びた行・`getRowHeight` で高くした行・固定行も含む。基準の
+   * `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列と `wrapText`
+   * の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'`
+   * で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。
+   * 基準の高さの行ではどれも真ん中。詳細は「auto-height 行」節と「行ごとの高さ」節。
    */
   verticalAlign?: GridVerticalAlign | undefined;
   // 追加(1.20.0 / 行ごとの高さ): 行ごとの高さを返す関数(機能 rowHeights。/lite では rowHeightsFeature)。

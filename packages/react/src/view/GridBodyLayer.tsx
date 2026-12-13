@@ -303,7 +303,7 @@ type GridBodyRowProps<T> = {
   // 追加(1.20.0 / 行単位の編集): 編集中の行か(行に .ssg-body-row--row-editing)と、検査(validateRow)を通らない欄の列のキー
   //   (セルに .ssg-body-cell--row-edit-error。無ければ undefined)。
   rowEditing?: boolean | undefined;
-  rowEditErrorKeys?: ReadonlySet<string> | undefined;
+  rowEditErrorKeys?: ReadonlyMap<string, string> | undefined;
   // 追加(1.20.0 / 文字を折り返す列 wrapText): 1 行の高さと上下の余白(測れないときは null = 行数で切らない)。
   wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 追加(1.10.0 / 入力行): 入力行のとき('empty' = 値を書いていない入力行 / 'draft' = 下書き)。'empty' のセルは利用側の関数
@@ -604,7 +604,10 @@ function GridBodyRowInner<T>({
         const resolvedVerticalAlign =
           column.verticalAlign ?? verticalAlign ?? (isAutoHeightCell || isWrapCell ? 'top' : 'center');
         const alignTop = rowHeight > autoHeightMinHeight && resolvedVerticalAlign === 'top';
-        const rowEditError = rowEditErrorKeys?.has(column.key) === true;
+        // 変更(1.20.0 の見直し QB-6): 欄のメッセージはセルのツールチップと読み上げの説明にも出します(帯だけだと、セルに居る
+        //   スクリーンリーダーの利用者に理由が伝わらなかった)。
+        const rowEditErrorText = rowEditErrorKeys?.get(column.key) ?? null;
+        const rowEditError = rowEditErrorText !== null;
 
         // 追加(UI CSS移行): セルの className を合成します。基底(.ssg-body-cell)+ 状態修飾子
         //   (autoheight / readonly / row-hovered)+ 条件付き(行=rowClassName / 列=cellClassName)
@@ -721,7 +724,7 @@ function GridBodyRowInner<T>({
               ? null
               : describeUnsavedCell(column, row, unsavedCells.get(column.key))
             : null;
-        const tooltipText = resolveCellTooltipText(invalidMessage, cellNote, unsavedText);
+        const tooltipText = resolveCellTooltipText(invalidMessage ?? rowEditErrorText, cellNote, unsavedText);
         // 追加(1.13.0 / 差分の表示 showOriginal): 変更のセルの前の値(セルの中に取り消し線で並べる)。
         const originalText =
           unsavedText !== null && describeOriginalValue && unsavedCells !== undefined
@@ -1158,7 +1161,7 @@ type GridBodyLayerProps<T> = {
   // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に足す名札(無ければ undefined)。
   activeCellDecorationText?: string | undefined;
   // 追加(1.20.0 / 行単位の編集): 編集中の行(ページの中の番号)と検査を通らない欄の列のキー(行の編集が無ければ null)。
-  rowEditState?: { viewRow: number; errorKeys: ReadonlySet<string> } | null | undefined;
+  rowEditState?: { viewRow: number; errorKeys: ReadonlyMap<string, string> } | null | undefined;
   // 追加(1.20.0 / wrapText): 折り返すセルの 1 行の高さと上下の余白(折り返す列が無い・測れないときは null)。
   wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 追加(label-row ③): 表示中のラベル行の view index(昇順)。指定時、データ行の行番号はラベル行を飛ばした

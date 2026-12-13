@@ -175,7 +175,8 @@ export const createAutoHeightMeasurer = <T,>(): AutoHeightMeasurer<T> => {
         }
         // 追加(1.20.0): 行ごとの下限(getRowHeight の値)。器の無いセル(セルの箱の高さを読む)でも下限を下回らせません
         //   (0 = 隠れている間はそのまま 0 = 記録しない)。
-        const minAt = args.minRowHeightAt?.(idx);
+        //   修正(1.20.0 の見直し QA-7): 渡されなければ行高ストアの下限(getRowHeight の値)を使います。
+        const minAt = args.minRowHeightAt?.(idx) ?? rowHeightStore.lowerBounds?.[idx];
         const measuredHeight = measureAutoHeightCell(cell, minAt ?? args.minRowHeight ?? 0);
         const height = minAt !== undefined && measuredHeight > 0 && measuredHeight < minAt ? minAt : measuredHeight;
         const prev = perRow.get(idx);

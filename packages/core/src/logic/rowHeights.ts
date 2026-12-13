@@ -68,6 +68,22 @@ export const resolvePinnedRowHeights = <T,>(
         resolveRowHeightValue(getRowHeight, row, { rowIndex: index, rowKey: rowKeyGetter(row, index), pinned: position }, rowHeight),
       );
 
+// 追加(1.20.0 の見直し QB-5): 固定行の高さの配列を、中身が同じなら前の配列のまま返す関数を作ります(関数をその場で書いた
+//   getRowHeight / rowKeyGetter でも、描くたびに新しい配列を渡して固定行を描き直さない)。
+export const sameRowHeights = (a: readonly number[] | null, b: readonly number[] | null): boolean =>
+  a === b || (a !== null && b !== null && a.length === b.length && a.every((value, index) => value === b[index]));
+
+export const createStableRowHeights = () => {
+  let prev: number[] | null = null;
+  return (next: number[] | null): number[] | null => {
+    if (sameRowHeights(prev, next)) {
+      return prev;
+    }
+    prev = next;
+    return next;
+  };
+};
+
 // 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
 declare const process: { env: { NODE_ENV?: string } };
 

@@ -181,6 +181,16 @@ describe('cellSpanController(別視点のレビューの修正)', () => {
     expect(guarded.reconcileWrites(rows, next, {}).map((row) => row.dept)).toEqual(['総務', '総務', '営業', '開発', '開発']);
   });
 
+  it('写した後の行が行の検査(checkRowWrite)に掛かる行へは写さない(1.20.0 の見直し)', () => {
+    const { controller, rows } = setup();
+    const next = rows.slice();
+    next[0] = { ...rows[0], dept: '総務' };
+    const out = controller.reconcileWrites(rows, next, {
+      checkRowWrite: (_before, after) => (after.id === 3 && after.dept === '総務' ? '行のエラー' : null),
+    });
+    expect(out.map((row) => row.dept)).toEqual(['総務', '総務', '営業', '開発', '開発']);
+  });
+
   it('readOnly のときは写さない(左上だけの書き込みは結合を分ける)', () => {
     const { controller, rows } = setup();
     const next = rows.slice();

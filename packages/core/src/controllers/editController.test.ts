@@ -444,6 +444,17 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
     return { c, args, dispatch, onRowsChange, received, unregister, live };
   };
 
+  it('遅れて届いた確定も、行の検査(checkRowWrite)に掛かる行は書かない(1.20.0 の見直し)', () => {
+    const t = setup({ row: 1, col: 0 });
+    const checkRowWrite = vi.fn((_before: NoteRow, after: NoteRow) => (after.note === 'bad' ? '行のエラー' : null));
+    t.c.update({ ...t.args, checkRowWrite });
+    t.c.endEditLeftOpen();
+    t.c.update({ ...t.args, checkRowWrite, uiState: { ...t.args.uiState, editingCell: null, activeCell: { row: 2, col: 1 } } });
+    expect(t.received[0]!('bad')).toEqual({ status: 'rejected', message: '行のエラー' });
+    expect(t.onRowsChange).not.toHaveBeenCalled();
+    expect(checkRowWrite).toHaveBeenCalledTimes(1);
+  });
+
   it('custom エディタが開いたままなら編集を終え、遅れて届いた確定を編集していたセルへ書く(1 回だけ)', () => {
     const t = setup({ row: 1, col: 0 });
     t.c.endEditLeftOpen();

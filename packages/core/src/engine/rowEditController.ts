@@ -86,8 +86,8 @@ export type RowEditSnapshot<T> = {
   draft: T | undefined;
   // 元の行から変わった欄があるか。
   changed: boolean;
-  // エラーのある欄の列のキー(赤い枠)。
-  errorKeys: ReadonlySet<string>;
+  // エラーのある欄の列のキーとメッセージ(赤い枠と、セルのツールチップ・読み上げの説明。1.20.0 の見直し QB-6)。
+  errorKeys: ReadonlyMap<string, string>;
   messages: readonly RowEditMessage[];
 };
 
@@ -107,6 +107,8 @@ export type RowEditFieldOutcome =
 export type RowEditTexts = Partial<{
   // まとめて書く操作で書かなかった行の案内({count} = 行の数、{message} = 最初のエラーの文)。
   rowValidationSkipped: string | ((params: { count: number; message: string }) => string);
+  // 編集中の行が表に無くなって(絞り込み・ページ送り・外から消した・serverSide の取り直し)、保存できない直しを捨てた案内。
+  rowEditDiscarded: string;
 }>;
 
 export type RowEditControllerArgs<T> = {
@@ -124,6 +126,7 @@ export type RowEditControllerArgs<T> = {
   readOnly?: boolean | undefined;
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   validateRow?: ((row: T) => unknown) | undefined;
+  // 利用者の rowKeyGetter(無い表は行のキー = rows の番号なので、行の挿入・削除でずれないよう行のオブジェクトで見分ける)。
   rowKeyGetter?: ((row: T, index: number) => GridRowKey) | undefined;
   // clientSide の保存の口(履歴に 1 回積んで onRowsChange。validateRow で絞らない口)。
   commitRows?: ((nextRows: T[]) => void) | undefined;
@@ -154,7 +157,8 @@ export type RowEditController<T> = {
   // 編集中の行を下書きにした rows(まとめて書く操作が読む行。直した欄が無ければ渡した rows のまま)。
   wrapRows: (rows: T[]) => T[];
   // まとめて書く操作の書き込みの口を包みます(編集中の行は下書きへ、ほかの行は validateRow で絞る)。
-  wrapRowsChange: (change: (nextRows: T[]) => void) => (nextRows: T[]) => void;
+  // 戻り値は書いたか(編集中の行の下書きへ回しただけ・行の検査ですべて外した = false。フィルハンドルが選び直しのボタンを出さない)。
+  wrapRowsChange: (change: (nextRows: T[]) => void) => (nextRows: T[]) => boolean | void;
   // 関数の形の書き込み(setCellValues)の包み。編集中の行へ書いた欄は下書きへ回します。
   wrapRowsUpdate: (update: (prev: T[]) => T[]) => (prev: T[]) => T[];
   wrapServerSideEdits: <A extends unknown[]>(
@@ -219,6 +223,13 @@ type RowEditOp<T> =
 type RowEditSession<T> = {
   rowKey: GridRowKey;
   viewRow: number;
+  // 最後に見た元の行(行が表に無くなったときの onRowEditStop と、rowKeyGetter の無い表で行を見分けるのに使う)。
+  lastRow: T;
+  // 最後に見た全ページの通しの番号(行が表に無くなったときの onRowEditStop)。
+  rowIndex: number;
+  // clientSide の rows の番号とそのときの rows の長さ(rowKeyGetter の無い表で行を見分ける)。
+  sourceIndex: number;
+  rowsLength: number;
   ops: Map<string, RowEditOp<T>>;
   // ops を変えるたびに 1 つ進めます(下書きの控えの鍵)。
   version: number;
@@ -249,7 +260,7 @@ const opDiffers = <T,>(row: T, op: RowEditOp<T>): boolean =>
     ? !Object.is(getCellValue(row, op.column), op.value)
     : !Object.is((row as Record<string, unknown>)[op.key], op.value);
 
-const EMPTY_KEYS: ReadonlySet<string> = /* @__PURE__ */ new Set();
+const EMPTY_KEYS: ReadonlyMap<string, string> = /* @__PURE__ */ new Map();
 
 const isComposingKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
@@ -260,8 +271,11 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   let doc: Document | null = null;
   // 最後に受けたキー(document の capture)。eventPhase が 0 でなければまだ配られている途中 = エディタの確定はこのキーから。
   let lastKey: KeyboardEvent | null = null;
-  // 押した所を止めたとき、続く mousedown(フォーカスの移動)も止めます。
+  // 押した所を止めたとき、続く mousedown(フォーカスの移動)も止めます。右クリックなら続く contextmenu も。
   let blockMouseDown = false;
+  let blockContextMenu = false;
+  // 表の外を押した後の保存(その押した所の click の処理の後に保存する。外のボタンの stopRowEdit({ cancel: true }) を先に効かせる)。
+  let outsideSave: { session: RowEditSession<T>; win: Window; doc: Document; timer: ReturnType<typeof setTimeout> | null } | null = null;
   // 包んだ行モデル(base が同じなら同じオブジェクト)と、編集中の行の下書きを重ねた rows の控え。
   let wrapped: { base: RowModel<T>; model: RowModel<T> } | null = null;
   let wrappedSearch: { base: RowModel<T>; session: RowEditSession<T> | null; version: number; model: RowModel<T> } | null = null;
@@ -282,18 +296,31 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   const pageStartOf = (current: RowEditControllerArgs<T>): number => current.rowModel.pageStart ?? 0;
 
   // 編集中の行の元の行(clientSide は rows から行のキーで、serverSide は行モデル)。
-  const findSourceIndex = (current: RowEditControllerArgs<T>, rows: readonly T[], rowKey: GridRowKey, viewRow: number): number => {
-    const keyOf = (row: T, index: number): GridRowKey => (current.rowKeyGetter ? current.rowKeyGetter(row, index) : index);
-    if (viewRow >= 0) {
-      const index = current.rowModel.getSourceIndex(viewRow);
+  const findSourceIndex = (current: RowEditControllerArgs<T>, rows: readonly T[], s: RowEditSession<T>): number => {
+    const keyOf = current.rowKeyGetter;
+    if (keyOf === undefined) {
+      // 修正(1.20.0 の見直し QA-1): rowKeyGetter の無い表は行のキーが rows の番号で、上に行を足す・消すと同じ番号に別の行が
+      //   来る(下書きを別の行へ保存していた)。行のオブジェクトで見分け、見つからないときに同じ番号の行を同じ行とみなすのは、
+      //   rows の長さが変わっていない(外から行の値を変えた)ときだけ。
+      if (rows[s.sourceIndex] === s.lastRow) {
+        return s.sourceIndex;
+      }
+      const found = rows.indexOf(s.lastRow);
+      if (found >= 0) {
+        return found;
+      }
+      return rows.length === s.rowsLength && s.sourceIndex >= 0 && s.sourceIndex < rows.length ? s.sourceIndex : -1;
+    }
+    if (s.viewRow >= 0) {
+      const index = current.rowModel.getSourceIndex(s.viewRow);
       const row = index === undefined ? undefined : rows[index];
-      if (index !== undefined && row !== undefined && Object.is(keyOf(row, index), rowKey)) {
+      if (index !== undefined && row !== undefined && Object.is(keyOf(row, index), s.rowKey)) {
         return index;
       }
     }
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      if (row !== undefined && Object.is(keyOf(row, index), rowKey)) {
+      if (row !== undefined && Object.is(keyOf(row, index), s.rowKey)) {
         return index;
       }
     }
@@ -302,9 +329,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
   const realRowOf = (current: RowEditControllerArgs<T>, s: RowEditSession<T>): T | undefined => {
     if (current.applyServerSideCellEdits !== undefined) {
-      return s.viewRow >= 0 ? (current.rowModel.getRow(s.viewRow) as T | undefined) : undefined;
+      // 修正(1.20.0 の見直し QA-4): 取り直しの後は同じ番号に別の行が来ることがあるので、行のキーも確かめます。
+      if (s.viewRow < 0 || s.viewRow >= current.rowModel.getRowCount()) {
+        return undefined;
+      }
+      const row = current.rowModel.getRow(s.viewRow) as T | undefined;
+      return row !== undefined && Object.is(current.rowModel.getRowKey(s.viewRow), s.rowKey) ? row : undefined;
     }
-    const index = findSourceIndex(current, current.rows, s.rowKey, s.viewRow);
+    const index = findSourceIndex(current, current.rows, s);
     return index < 0 ? undefined : current.rows[index];
   };
 
@@ -435,9 +467,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       return null;
     }
     const rowKey = model.getRowKey(viewRow);
+    const sourceIndex = model.getSourceIndex(viewRow);
     const s: RowEditSession<T> = {
       rowKey,
       viewRow,
+      lastRow: row,
+      rowIndex: viewRow + pageStartOf(current),
+      sourceIndex: sourceIndex === undefined ? -1 : sourceIndex,
+      rowsLength: current.rows.length,
       ops: new Map(),
       version: 0,
       errors: null,
@@ -446,7 +483,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       lastActiveRow: viewRow,
     };
     session = s;
-    const rowIndex = viewRow + pageStartOf(current);
+    const rowIndex = s.rowIndex;
     const onStart = current.onRowEditStart;
     if (onStart !== undefined) {
       emit(() => onStart({ row, rowKey, rowIndex }));
@@ -461,36 +498,77 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
     session = null;
     wrappedRows = null;
+    clearOutsideSave();
     const onStop = current.onRowEditStop;
-    if (onStop !== undefined && row !== undefined) {
-      const params: RowEditStopParams<T> = { row, rowKey: s.rowKey, rowIndex: s.viewRow + pageStartOf(current), reason, changed };
+    if (onStop !== undefined) {
+      // 修正(1.20.0 の見直し QA-3): 行が表に無くなって終わったときも知らせます(最後に見た行と番号)。
+      const params: RowEditStopParams<T> = {
+        row: row ?? s.lastRow,
+        rowKey: s.rowKey,
+        rowIndex: s.viewRow >= 0 ? s.viewRow + pageStartOf(current) : s.rowIndex,
+        reason,
+        changed,
+      };
       emit(() => onStop(params));
     }
     notify();
   };
 
-  const cancelSession = (current: RowEditControllerArgs<T>, s: RowEditSession<T>) => {
-    const real = realRowOf(current, s);
-    end(current, s, 'cancel', real, real !== undefined && hasChange(s, real));
+  // 案内を出すセル(アクティブセル。描かれていなければ null = 表の上)。
+  const activeCellElement = (current: RowEditControllerArgs<T>, el: HTMLElement): HTMLElement | null => {
+    const active = readLiveUiState(current).activeCell;
+    const column = active === null ? undefined : current.visibleColumns[active.col];
+    if (active === null || column === undefined) {
+      return null;
+    }
+    const rowKey = active.row < current.rowModel.getRowCount() ? current.rowModel.getRowKey(active.row) : undefined;
+    return (
+      (rowKey !== undefined && rowKey !== null ? findBodyCellElement(el, rowKey, column.key) : null) ??
+      findBodyCellElementAt(el, active.row, column.key)
+    );
   };
 
-  // 保存します(通らなければ false でエラーを出す。行の編集が無ければ true)。
-  const save = (): boolean => {
+  const cancelSession = (current: RowEditControllerArgs<T>, s: RowEditSession<T>) => {
+    const real = realRowOf(current, s) ?? s.lastRow;
+    end(current, s, 'cancel', real, hasChange(s, real));
+  };
+
+  // 追加(1.20.0 の見直し QA-4 / QA-8): 編集中の行が表に無くなって、保存できない直しを捨てたときの案内。
+  const showDiscardedNotice = (current: RowEditControllerArgs<T>) => {
+    const el = current.gridRootRef.current;
+    if (el === null) {
+      return;
+    }
+    showGridNotice(el, activeCellElement(current, el), current.texts?.rowEditDiscarded ?? DEFAULT_ROW_EDIT_DISCARDED);
+  };
+
+  // 行が表に無くなった・書けないので取り消します(直しがあれば案内)。
+  const discardSession = (current: RowEditControllerArgs<T>, s: RowEditSession<T>) => {
+    const changed = hasChange(s, s.lastRow);
+    end(current, s, 'cancel', undefined, changed);
+    if (changed) {
+      showDiscardedNotice(current);
+    }
+  };
+
+  // 保存します。'saved' = 保存した(変わっていなければ書かずに終える)/ 'discarded' = 書けないので取り消した(行が無くなった・
+  //   書く口が無い)/ 'invalid' = 検査を通らない(エラーを出して編集のまま)。行の編集が無ければ 'saved'。
+  const saveOutcome = (): 'saved' | 'discarded' | 'invalid' => {
     const current = args;
     const s = session;
     if (current === null || s === null) {
-      return true;
+      return 'saved';
     }
     const real = realRowOf(current, s);
     if (real === undefined) {
       // 行が無くなった(serverSide で見えない・消された)。直しは書けないので取り消します。
-      end(current, s, 'cancel', undefined, false);
-      return true;
+      discardSession(current, s);
+      return 'discarded';
     }
     const changedOps = Array.from(s.ops.values()).filter((op) => opDiffers(real, op));
     if (changedOps.length === 0) {
       end(current, s, 'save', real, false);
-      return true;
+      return 'saved';
     }
     const draft = overlay(s, real);
     const errors = computeErrors(current, s, draft);
@@ -501,11 +579,11 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       if (changed) {
         notify();
       }
-      return false;
+      return 'invalid';
     }
     if (current.applyServerSideCellEdits !== undefined) {
       if (s.viewRow < 0) {
-        return false;
+        return 'invalid';
       }
       const edits: ServerSideCellEditInput<T>[] = changedOps.map((op) => ({
         viewIndex: s.viewRow,
@@ -514,25 +592,28 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       }));
       if (current.applyServerSideCellEdits(edits) === 0) {
         // 受け付けなかった(取り直しの間など)。編集のまま。
-        return false;
+        return 'invalid';
       }
     } else if (current.commitRows !== undefined) {
-      const index = findSourceIndex(current, current.rows, s.rowKey, s.viewRow);
+      const index = findSourceIndex(current, current.rows, s);
       if (index < 0) {
-        end(current, s, 'cancel', undefined, false);
-        return true;
+        discardSession(current, s);
+        return 'discarded';
       }
       const next = current.rows.slice();
       next[index] = draft;
       current.commitRows(next);
     } else {
       // 書く口が無い(onRowsChange が無い)。書けないので取り消します。
-      end(current, s, 'cancel', real, false);
-      return true;
+      end(current, s, 'cancel', real, true);
+      return 'discarded';
     }
     end(current, s, 'save', draft, true);
-    return true;
+    return 'saved';
   };
+
+  // 保存して行を出てよいか(検査を通らなければ false。取り消して終えたときも true = 行の編集はもう無い)。
+  const save = (): boolean => saveOutcome() !== 'invalid';
 
   const focusRoot = () => {
     const el = args?.gridRootRef.current ?? null;
@@ -672,17 +753,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       return;
     }
     const text = formatRowValidationSkipped(current.texts?.rowValidationSkipped, count, message);
-    const live = readLiveUiState(current);
-    const active = live.activeCell;
-    const column = active === null ? undefined : current.visibleColumns[active.col];
-    let anchor: HTMLElement | null = null;
-    if (active !== null && column !== undefined) {
-      const rowKey = active.row < current.rowModel.getRowCount() ? current.rowModel.getRowKey(active.row) : undefined;
-      anchor =
-        (rowKey !== undefined && rowKey !== null ? findBodyCellElement(el, rowKey, column.key) : null) ??
-        findBodyCellElementAt(el, active.row, column.key);
-    }
-    showGridNotice(el, anchor, text);
+    showGridNotice(el, activeCellElement(current, el), text);
   };
 
   const wrapRows = (rows: T[]): T[] => {
@@ -694,7 +765,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     if (wrappedRows !== null && wrappedRows.rows === rows && wrappedRows.version === s.version) {
       return wrappedRows.out;
     }
-    const index = findSourceIndex(current, rows, s.rowKey, s.viewRow);
+    const index = findSourceIndex(current, rows, s);
     const base = index < 0 ? undefined : rows[index];
     if (base === undefined) {
       return rows;
@@ -718,18 +789,18 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     return wrote;
   };
 
-  const wrapRowsChange = (change: (nextRows: T[]) => void) => (nextRows: T[]) => {
+  const wrapRowsChange = (change: (nextRows: T[]) => void) => (nextRows: T[]): boolean => {
     const current = args;
     if (current === null) {
       change(nextRows);
-      return;
+      return true;
     }
     const real = current.rows;
     let out = nextRows;
     const s = session;
     if (s !== null && current.enabled && nextRows.length >= real.length) {
       const seen = wrapRows(real);
-      const index = findSourceIndex(current, real, s.rowKey, s.viewRow);
+      const index = findSourceIndex(current, real, s);
       const realRow = index < 0 ? undefined : real[index];
       const before = index < 0 ? undefined : seen[index];
       const after = index < 0 ? undefined : nextRows[index];
@@ -753,9 +824,10 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       out = filtered.rows;
     }
     if (out.length === real.length && out.every((row, index) => row === real[index])) {
-      return;
+      return false;
     }
     change(out);
+    return true;
   };
 
   // 関数の形の書き込み(setCellValues = 履歴の applyRows)。前の行に下書きを重ねて渡し、編集中の行へ書いた欄は下書きへ回して、
@@ -768,7 +840,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       if (current === null || s === null || !current.enabled || current.applyServerSideCellEdits !== undefined) {
         return update(prev);
       }
-      const index = findSourceIndex(current, prev, s.rowKey, s.viewRow);
+      const index = findSourceIndex(current, prev, s);
       const realRow = index < 0 ? undefined : prev[index];
       if (realRow === undefined) {
         return update(prev);
@@ -938,7 +1010,8 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       return { status: 'noop' };
     }
     const draft = overlay(s, real);
-    const col = current.visibleColumns.indexOf(column);
+    // 修正(1.20.0 の見直し QA-10): 列は key で探します(描くたびに列の定義を作り直す表では、渡された列と今の列が別のオブジェクト)。
+    const col = current.visibleColumns.findIndex((candidate) => candidate.key === column.key);
     if (s.viewRow >= 0 && (col < 0 || !isField(current, s, draft, col))) {
       return { status: 'noop' };
     }
@@ -1039,11 +1112,12 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     if (!flushLive()) {
       return false;
     }
-    if (save()) {
-      return true;
+    // 変更(1.20.0 の見直し QA-3): 保存したときだけ true(行が表に無くなって取り消したときは false)。
+    const outcome = saveOutcome();
+    if (outcome === 'invalid') {
+      openFirstError();
     }
-    openFirstError();
-    return false;
+    return outcome === 'saved';
   };
 
   const beforeRestore = (): boolean => {
@@ -1190,8 +1264,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     if (target.closest('.ssg-cell-editor') !== null || readLiveUiState(current).editingCell !== null) {
       return;
     }
-    // ルート・入力受け(imeDirectInput)・セルのキーだけ(展開行のカードの中は見ない)。
-    if (target.closest('[data-ssg-detail]') !== null) {
+    // 修正(1.20.0 の見直し QA-2 / QB-2): ルートと入力受け(imeDirectInput)のキーだけ。表の中のほかの入力欄(検索バー・見出しの
+    //   フィルター欄・renderCell の中の部品・展開行のカード)のキーは見ません(検索の欄の Esc で下書きが消えていた)。
+    if (target !== el && !target.hasAttribute('data-ssg-ime-input')) {
       return;
     }
     handleRootKey(event);
@@ -1215,20 +1290,77 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   };
 
   // 行の外へ出る前の保存。通らなければ押した操作を止めて、最初のエラーの欄を開きます。
-  const leaveOrBlock = (event: Event) => {
+  const leaveOrBlock = (event: PointerEvent) => {
     if (flushLive() && save()) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
     blockMouseDown = true;
+    // 修正(1.20.0 の見直し QA-12): 右クリックで止めたときは、続く右クリックメニューも出しません(ほかの行の「行を削除」などが
+    //   動いていた)。
+    blockContextMenu = event.button === 2;
     if (session !== null && args !== null && readLiveUiState(args).editingCell === null) {
       openFirstError();
     }
   };
 
+  function clearOutsideSave() {
+    const pending = outsideSave;
+    if (pending === null) {
+      return;
+    }
+    outsideSave = null;
+    if (pending.timer !== null) {
+      clearTimeout(pending.timer);
+    }
+    pending.win.removeEventListener('click', runOutsideSave);
+    pending.doc.removeEventListener('pointerup', handleOutsidePointerUp, true);
+    pending.doc.removeEventListener('pointercancel', handleOutsidePointerUp, true);
+  }
+
+  function runOutsideSave() {
+    const pending = outsideSave;
+    clearOutsideSave();
+    if (pending !== null && session === pending.session) {
+      // 通らなければ編集のまま(外の操作は止めない)。
+      save();
+    }
+  }
+
+  // click が来なかったとき(ドラッグで離した・外の部品が click を止めた)の代わり。タッチの click は少し遅れて来ます。
+  function handleOutsidePointerUp(event: PointerEvent) {
+    const pending = outsideSave;
+    if (pending === null || pending.timer !== null) {
+      return;
+    }
+    pending.timer = setTimeout(runOutsideSave, event.pointerType === 'mouse' || event.pointerType === '' ? 0 : 400);
+  }
+
+  // 修正(1.20.0 の見直し QB-1): 表の外を押したときの保存は、その押した所の click の処理の後(window の click = 押した所の
+  //   ハンドラの後)にします。pointerdown の時点で保存していたので、表の外の「取消」のボタンの stopRowEdit({ cancel: true })
+  //   は、もう保存した後で取り消せなかった。打ちかけは押した時点で下書きへ確定します。
+  const scheduleOutsideSave = (s: RowEditSession<T>, target: Element) => {
+    clearOutsideSave();
+    const ownerDoc = target.ownerDocument;
+    const win = ownerDoc.defaultView;
+    if (win === null) {
+      save();
+      return;
+    }
+    outsideSave = { session: s, win, doc: ownerDoc, timer: null };
+    win.addEventListener('click', runOutsideSave);
+    ownerDoc.addEventListener('pointerup', handleOutsidePointerUp, true);
+    ownerDoc.addEventListener('pointercancel', handleOutsidePointerUp, true);
+  };
+
   const handlePointerDown = (event: PointerEvent) => {
     blockMouseDown = false;
+    blockContextMenu = false;
+    // 前に表の外を押した後の保存がまだなら、先に済ませます。
+    if (outsideSave !== null) {
+      runOutsideSave();
+    }
     const current = args;
     const el = root;
     const s = session;
@@ -1245,9 +1377,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       if (path.some((node) => node instanceof Element && typeof node.closest === 'function' && node.closest(GRID_POPUP_SELECTOR) !== null)) {
         return;
       }
-      // 外を押したら保存(通らなければ編集のまま = 外の操作は止めない)。
+      // 外を押したら保存(通らなければ編集のまま = 外の操作は止めない)。保存はその押した所の click の処理の後。
       if (flushLive()) {
-        save();
+        scheduleOutsideSave(s, target);
       }
       return;
     }
@@ -1263,6 +1395,10 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       return;
     }
     if (hit >= 0) {
+      // 修正(1.20.0 の見直し QA-12): 欄を開くのは左のボタン(とタッチ)だけ。右クリック・中のボタンはふつうの動き(右クリックメニュー)。
+      if (event.button !== 0) {
+        return;
+      }
       const real = realRowOf(current, s);
       const draft = real === undefined ? undefined : overlay(s, real);
       const column = current.visibleColumns[hit];
@@ -1293,6 +1429,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
   };
 
+  const handleContextMenu = (event: MouseEvent) => {
+    if (blockContextMenu) {
+      blockContextMenu = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   // 保存できなかった後は、打っている途中の値でも見直します(エラーが消えたらすぐ消す)。
   const handleInput = (event: Event) => {
     const current = args;
@@ -1315,6 +1459,12 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       return;
     }
     const draft = overlay(s, real);
+    // 修正(1.20.0 の見直し QA-13): 選択のエディタの入力欄は候補を探す文字で、値ではありません(打った文字を値にする
+    //   allowFreeText の 1 つの選択だけは値として見直す)。
+    const editor = resolveColumnEditor(column, draft);
+    if (editor?.type === 'select' && (editor.multiple === true || editor.allowFreeText !== true)) {
+      return;
+    }
     const parsed = parseCommittedValue(column, target.value, draft, current.localeTexts?.multiSelectSeparator);
     const probe: RowEditSession<T> = { ...s, ops: new Map(s.ops), cache: null };
     probe.ops.delete(`c\u0000${column.key}`);
@@ -1397,10 +1547,12 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     if (next === root) {
       return;
     }
+    clearOutsideSave();
     if (doc !== null) {
       doc.removeEventListener('keydown', handleKeyDown, true);
       doc.removeEventListener('pointerdown', handlePointerDown, true);
       doc.removeEventListener('mousedown', handleMouseDown, true);
+      doc.removeEventListener('contextmenu', handleContextMenu, true);
       doc.removeEventListener('input', handleInput, true);
       doc.removeEventListener('paste', handlePaste, true);
     }
@@ -1412,6 +1564,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       doc.addEventListener('keydown', handleKeyDown, true);
       doc.addEventListener('pointerdown', handlePointerDown, true);
       doc.addEventListener('mousedown', handleMouseDown, true);
+      doc.addEventListener('contextmenu', handleContextMenu, true);
       doc.addEventListener('input', handleInput, true);
       doc.addEventListener('paste', handlePaste, true);
     }
@@ -1434,6 +1587,27 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     const model = next.rowModel;
     // 並びに付いていった描画では、開いているエディタの位置はまだ前の並び(editController が付け替える)。ほかの行の編集とは見ない。
     let retargeted = false;
+    if (s !== null && next.applyServerSideCellEdits === undefined && next.rowKeyGetter === undefined) {
+      // 修正(1.20.0 の見直し QA-1): rowKeyGetter の無い表(行のキー = rows の番号)は、行のオブジェクトで見分けた今の番号を
+      //   行のキーにします(上に行を足した・消したら番号が変わる)。
+      const index = findSourceIndex(next, next.rows, s);
+      if (index >= 0) {
+        const row = next.rows[index] as T;
+        // 行のオブジェクトが替わった(外で写した)ときも描き直します(下書きを重ねる行を行のオブジェクトで見るため)。
+        const changed = row !== s.lastRow || !Object.is(s.rowKey, index);
+        s.lastRow = row;
+        s.sourceIndex = index;
+        s.rowsLength = next.rows.length;
+        s.rowKey = index;
+        if (changed) {
+          notify();
+        }
+      } else {
+        // 行が rows から無くなった。次の番号の行を同じ行と見ないよう、表から外れたものとして扱います。
+        s.sourceIndex = -1;
+        s.rowKey = -1;
+      }
+    }
     if (s !== null) {
       // 並びが変わったら行のキーで付いていきます。
       const at = s.viewRow;
@@ -1454,15 +1628,24 @@ export const createRowEditController = <T>(): RowEditController<T> => {
           retargeted = true;
           notify();
         } else if (next.applyServerSideCellEdits !== undefined) {
-          // serverSide で見えなくなった(取り直し)。書けないので取り消します。
-          cancelSession(next, s);
+          // serverSide で見えなくなった(取り直し)。書けないので取り消します(直しがあれば案内)。
+          s.viewRow = -1;
+          discardSession(next, s);
         } else {
-          // 表から外れた(絞り込み・外から消した)。rows にあれば通るときだけ保存、ほかは取り消し。
+          // 表から外れた(絞り込み・ページ送り・外から消した)。rows にあれば通るときだけ保存、ほかは取り消し(直しがあれば案内)。
           s.viewRow = -1;
           if (!save() && session === s) {
-            cancelSession(next, s);
+            discardSession(next, s);
           }
         }
+      }
+      if (session === s && s.viewRow >= 0) {
+        // 最後に見た行と番号(行が表に無くなったときの onRowEditStop・案内)。
+        const real = realRowOf(next, s);
+        if (real !== undefined) {
+          s.lastRow = real;
+        }
+        s.rowIndex = s.viewRow + pageStartOf(next);
       }
     }
     const live = readLiveUiState(next);
@@ -1506,12 +1689,12 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     const real = realRowOf(current, s);
     const draft = real === undefined ? undefined : overlay(s, real);
     const messages: RowEditMessage[] = [];
-    let errorKeys: ReadonlySet<string> = EMPTY_KEYS;
+    let errorKeys: ReadonlyMap<string, string> = EMPTY_KEYS;
     if (s.errors !== null) {
       if (s.errors.row !== null) {
         messages.push({ text: s.errors.row, columnKey: null, columnTitle: null });
       }
-      const keys = new Set<string>();
+      const keys = new Map<string, string>();
       const ordered = new Set<string>();
       for (const column of current.visibleColumns) {
         if (s.errors.fields.has(column.key)) {
@@ -1525,7 +1708,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       for (const key of ordered) {
         const text = s.errors.fields.get(key);
         if (text !== undefined) {
-          keys.add(key);
+          keys.set(key, text);
           const title = allColumns.find((column) => column.key === key)?.title;
           messages.push({ text, columnKey: key, columnTitle: title !== undefined && title !== '' ? title : key });
         }
@@ -1559,7 +1742,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
         if (s === null || viewIndex !== s.viewRow || row === undefined || s.ops.size === 0) {
           return row;
         }
-        return overlay(s, row);
+        // 修正(1.20.0 の見直し QA-9): 並べ替え・取り直しの後、update が付いていくまでの描画では同じ番号に別の行が来るので、
+        //   行のキーも確かめます。
+        //   rowKeyGetter の無い表(行のキー = rows の番号)は、上に行を足すと同じ番号に別の行が来るので行のオブジェクトで見ます。
+        const current = args;
+        const keyless =
+          current !== null && current.rowKeyGetter === undefined && current.applyServerSideCellEdits === undefined;
+        const same = keyless ? row === s.lastRow : Object.is(base.getRowKey(viewIndex), s.rowKey);
+        return same ? overlay(s, row) : row;
       },
       getSourceIndex: base.getSourceIndex,
       getRowKey: base.getRowKey,
@@ -1762,6 +1952,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 export type RowEditCore = {
   createRowEditController: <T>() => RowEditController<T>;
 };
+
+// 編集中の行が表に無くなって直しを捨てた案内の既定の文(文言の表 localeTextFeatures と同じ)。
+const DEFAULT_ROW_EDIT_DISCARDED = '編集中の行が表に見えなくなったため、保存していない直しを取り消しました';
 
 // まとめて書く操作で書かなかった行の案内の文(文言が無ければ日本語の既定)。
 export const formatRowValidationSkipped = (

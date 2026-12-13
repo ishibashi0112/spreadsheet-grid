@@ -313,7 +313,7 @@ describe('検査を通らないときの保存', () => {
     expect(t.commitRows).not.toHaveBeenCalled();
     const snap = t.controller.getSnapshot();
     expect(snap?.messages).toEqual([{ text: '名前は必須です', columnKey: 'name', columnTitle: '名前' }]);
-    expect(Array.from(snap?.errorKeys ?? [])).toEqual(['name']);
+    expect(Array.from(snap?.errorKeys.keys() ?? [])).toEqual(['name']);
   });
 
   it('エラーがほかの欄ならその欄を開く(field)', () => {
@@ -592,19 +592,56 @@ describe('並び・ほかの行・表の外', () => {
     expect(t.controller.isEditing()).toBe(false);
   });
 
-  it('表の外を押したら打ちかけを確定して保存(通らなければ編集のまま)', () => {
+  it('表の外を押したら打ちかけを確定し、その click の処理の後に保存(通らなければ編集のまま)', () => {
     const t = setup();
     t.open({ row: 0, col: 0 });
     t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
     t.outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
     expect(t.flushEditor).toHaveBeenCalled();
+    // 押した時点では保存しない(押した所の click のハンドラを先に)。
+    expect(t.commitRows).not.toHaveBeenCalled();
+    t.outside.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(t.commitRows).toHaveBeenCalledTimes(1);
 
     t.open({ row: 1, col: 0 });
     t.controller.commitField({ row: 1, col: 0 }, nameCol, '', undefined, undefined);
     t.outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    t.outside.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(t.commitRows).toHaveBeenCalledTimes(1);
     expect(t.controller.isEditing()).toBe(true);
+  });
+
+  it('表の外のボタンの click で stopRowEdit({ cancel: true }) を呼ぶと保存せずに取り消す(QB-1)', async () => {
+    const t = setup();
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+    let result: boolean | undefined;
+    t.outside.addEventListener('click', () => {
+      result = t.controller.stopRowEdit({ cancel: true });
+    });
+    t.outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    t.outside.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(result).toBe(true);
+    expect(t.commitRows).not.toHaveBeenCalled();
+    expect(t.controller.isEditing()).toBe(false);
+    await flushMicrotasks();
+    expect(t.onRowEditStop).toHaveBeenCalledWith(expect.objectContaining({ reason: 'cancel', changed: true }));
+  });
+
+  it('表の外で押して click が来なければ、離した後に保存する(ドラッグ・click を止める部品)', () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup();
+      t.open({ row: 0, col: 0 });
+      t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+      t.outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' }));
+      t.outside.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'mouse' }));
+      expect(t.commitRows).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(t.commitRows).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('保存できないままほかの行を押したら押した操作を止めて、エラーの欄を開く', () => {
@@ -707,6 +744,146 @@ describe('エディタの閉じた欄のキー(ルート)', () => {
     t.root.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
     expect(t.startEdit).toHaveBeenCalledWith({ row: 0, col: 0 });
+  });
+});
+
+describe('1.20.0 の見直しの直し', () => {
+  // rowKeyGetter の無い表(行のキー = rows の番号)の行モデル。
+  const indexKeyModel = (rows: Row[]): RowModel<Row> => ({
+    getRow: (i) => rows[i] as Row,
+    getRowCount: () => rows.length,
+    getSourceIndex: (i) => i,
+    getRowKey: (i) => i,
+  });
+
+  it('QA-1: rowKeyGetter の無い表で上に行を足しても、下書きは同じ行に保存する', () => {
+    let rows = makeRows();
+    const t = setup({ rowKeyGetter: undefined, rowModel: indexKeyModel(rows), rows });
+    t.open({ row: 1, col: 0 });
+    t.controller.commitField({ row: 1, col: 0 }, nameCol, 'z', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    rows = [{ id: 0, name: 'new', qty: 0, code: 'X0', memo: '' }, ...rows];
+    // 編集中の行(id 2)は 2 番目へずれた。アクティブセルは番号のまま(1 = 別の行)なので、行を出たとして保存する。
+    expect(t.controller.wrapRowModel(indexKeyModel(rows), true).getRow(1)).toBe(rows[1]);
+    t.setExtra({ rows, rowModel: indexKeyModel(rows) });
+    expect(t.commitRows).toHaveBeenCalledTimes(1);
+    const saved = t.commitRows.mock.calls[0]?.[0];
+    expect(saved?.[1]).toBe(rows[1]);
+    expect(saved?.[2]).toMatchObject({ id: 2, name: 'z' });
+  });
+
+  it('QA-1: rowKeyGetter の無い表で編集中の行が消えたら、ほかの行へ書かずに取り消して知らせる', async () => {
+    let rows = makeRows();
+    const t = setup({ rowKeyGetter: undefined, rowModel: indexKeyModel(rows), rows });
+    t.open({ row: 1, col: 0 });
+    t.controller.commitField({ row: 1, col: 0 }, nameCol, 'z', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    const removed = rows[1];
+    rows = rows.filter((row) => row !== removed);
+    t.setExtra({ rows, rowModel: indexKeyModel(rows) });
+    expect(t.controller.isEditing()).toBe(false);
+    expect(t.commitRows).not.toHaveBeenCalled();
+    await flushMicrotasks();
+    expect(t.onRowEditStop.mock.calls).toEqual([[{ row: removed, rowKey: -1, rowIndex: 1, reason: 'cancel', changed: true }]]);
+  });
+
+  it('QA-3: 編集中の行を外から消したら onRowEditStop を呼び、stopRowEdit は false', async () => {
+    const t = setup();
+    t.open({ row: 1, col: 0 });
+    t.controller.commitField({ row: 1, col: 0 }, nameCol, 'z', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    const removed = t.rows()[1];
+    // 行モデルは前のまま(update の前)に rows だけ消えた: stopRowEdit は書けないので false。
+    const rows = t.rows().filter((row) => row !== removed);
+    t.setExtra({ rows: rows, rowModel: baseModel(t.rows()) });
+    expect(t.controller.stopRowEdit()).toBe(false);
+    expect(t.controller.isEditing()).toBe(false);
+    await flushMicrotasks();
+    expect(t.onRowEditStop).toHaveBeenCalledWith(expect.objectContaining({ row: removed, rowKey: 2, reason: 'cancel', changed: true }));
+  });
+
+  it('QA-4: serverSide で同じ番号に別の行が来たら、別の行で知らせずに取り消す', async () => {
+    const apply = vi.fn<(edits: ServerSideCellEditInput<Row>[]) => number>((edits) => edits.length);
+    const t = setup({ applyServerSideCellEdits: apply, commitRows: undefined });
+    t.open({ row: 1, col: 0 });
+    t.controller.commitField({ row: 1, col: 0 }, nameCol, 'z', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    const original = t.rows()[1];
+    t.setRows(t.rows(), [0, 2]);
+    expect(t.controller.isEditing()).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+    await flushMicrotasks();
+    expect(t.onRowEditStop).toHaveBeenCalledWith(expect.objectContaining({ row: original, rowKey: 2, reason: 'cancel', changed: true }));
+  });
+
+  it('QA-9: 並びが変わった描画で、update の前でも同じ番号の別の行に下書きを重ねない', () => {
+    const t = setup();
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+    const model = t.controller.wrapRowModel(baseModel(t.rows(), [2, 1, 0]), true);
+    expect(model.getRow(0)).toBe(t.rows()[2]);
+    expect(model.getRow(2)).toMatchObject({ id: 1, name: 'a' });
+  });
+
+  it('QA-10: 閉じた後の確定は列を key で探す(列の定義を作り直した表)', () => {
+    const t = setup();
+    t.open({ row: 0, col: 0 });
+    expect(t.controller.commitKeyed(1, { ...nameCol }, 'z', undefined, false)).toEqual({ status: 'committed' });
+    expect(t.model().getRow(0)).toMatchObject({ name: 'z' });
+  });
+
+  it('QA-2: 表の中のほかの入力欄(検索バー)のキーは見ない', () => {
+    const t = setup();
+    const input = document.createElement('input');
+    t.root.appendChild(input);
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    const received: string[] = [];
+    input.addEventListener('keydown', (event) => received.push(event.key));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(received).toEqual(['Escape', 'Enter']);
+    expect(t.controller.isEditing()).toBe(true);
+    expect(t.commitRows).not.toHaveBeenCalled();
+    // 入力受け(imeDirectInput)のキーは見る。
+    const ime = document.createElement('textarea');
+    ime.setAttribute('data-ssg-ime-input', '');
+    t.root.appendChild(ime);
+    ime.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(t.controller.isEditing()).toBe(false);
+  });
+
+  it('QA-12: 編集中の行の欄の右クリックは欄を開かない。保存できないままほかの行を右クリックしたらメニューも出さない', () => {
+    const t = setup();
+    const makeCell = (row: number) => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'ssg-body-row';
+      rowEl.setAttribute('data-row-index', String(row));
+      const cellEl = document.createElement('div');
+      cellEl.className = 'ssg-body-cell';
+      cellEl.setAttribute('data-ssg-col-key', 'qty');
+      rowEl.appendChild(cellEl);
+      t.root.appendChild(rowEl);
+      return cellEl;
+    };
+    const own = makeCell(0);
+    const other = makeCell(2);
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, '', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    t.startEdit.mockClear();
+    const right = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2 });
+    own.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(false);
+    expect(t.startEdit).not.toHaveBeenCalled();
+    const rightOther = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2 });
+    other.dispatchEvent(rightOther);
+    expect(rightOther.defaultPrevented).toBe(true);
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+    other.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    expect(t.controller.isEditing()).toBe(true);
   });
 });
 

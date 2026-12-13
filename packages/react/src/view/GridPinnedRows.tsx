@@ -19,6 +19,7 @@ import type {
   GridPinnedRowPosition,
   GridResolvedSlots,
   GridRowKey,
+  GridVerticalAlign,
   SpreadsheetGridProps,
 } from '../model/gridTypes';
 import type { GridPaneKind } from './GridHeaderRow';
@@ -49,6 +50,8 @@ type GridPinnedRowsProps<T> = {
   rowHeights?: readonly number[] | null | undefined;
   // 追加(1.20.0 / 列の wrapText): 折り返したセルの行数を決める寸法(本体と同じ。測れるまでは null)。
   wrapTextMetrics?: WrapTextMetrics | null | undefined;
+  // 追加(1.20.0 の見直し QB-3): 背の高い行での縦の揃え(グリッドの verticalAlign。列の verticalAlign が優先 = 本体と同じ)。
+  verticalAlign?: GridVerticalAlign | undefined;
   // 上: 列見出しの高さ(sticky の top)。下: 合計行の高さ(sticky の bottom)。
   stickyOffset: number;
   // 下だけ: 本体(行レイヤー)の物理高さ。器の通常フローの位置をボックスの下端にするための空き(上は 0)。
@@ -91,6 +94,7 @@ function GridPinnedRowsInner<T>({
   rowHeight,
   rowHeights = null,
   wrapTextMetrics = null,
+  verticalAlign,
   stickyOffset,
   bodyHeight,
   renderEntries,
@@ -256,7 +260,10 @@ function GridPinnedRowsInner<T>({
                       scaleBackground !== null && 'ssg-body-cell--cf-scale',
                       rules?.chips !== undefined && entry.paneLocalSize < CHIP_COMPACT_MAX_WIDTH && 'ssg-body-cell--chip-compact',
                       wrap && 'ssg-body-cell--wrap',
-                      wrap && height > rowHeight && 'ssg-body-cell--valign-top',
+                      // 修正(1.20.0 の見直し QB-3): 背の高い行の縦の揃えは本体と同じ(列 → グリッド → 折り返す列は上・ほかは真ん中)。
+                      height > rowHeight &&
+                        (column.verticalAlign ?? verticalAlign ?? (wrap ? 'top' : 'center')) === 'top' &&
+                        'ssg-body-cell--valign-top',
                       rowSlot.className,
                       cellSlot.className,
                       slots?.bodyCell?.className,

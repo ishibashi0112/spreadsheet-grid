@@ -119,6 +119,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridBarSummary';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import {
+  MAX_BODY_PX,
   physicalToLogicalScrollTop,
   resolvePageTargetRow,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
@@ -151,7 +152,7 @@ import {
   peekEditRow,
   resolveFirstEditableColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
-import { resolvePinnedRowHeights } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
+import { resolvePinnedRowHeights, sameRowHeights } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
 import { createWrapTextMetricsStore } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 import {
   hasRowEditor,
@@ -187,6 +188,7 @@ import {
   sliceLabelDisplayForPage,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
 import {
+  type ScrollAnchorRows,
   createScrollScaleAnchor,
   createViewportSyncController,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/viewportSyncController';
@@ -590,11 +592,16 @@ function GridShellBody<T extends object>(
   // 追加(1.20.0 / 行ごとの高さ): 固定行も getRowHeight の高さ(ctx.pinned。機能セットに rowHeights が無ければ rowHeight。React 版と
   //   同じ)。行のキーは rowKeyGetter(無ければ番号。resolvedRowKeyGetter と同じ)。
   const pinnedRowKeyGetter = (row: T, index: number): GridRowKey => (props.rowKeyGetter ? props.rowKeyGetter(row, index) : index);
-  const pinnedTopHeights = createMemo(() =>
-    resolvePinnedRowHeights(pinnedTop(), 'top', features.rowHeights ? props.getRowHeight : undefined, rowHeight(), pinnedRowKeyGetter),
+  //   中身が同じなら前の配列のまま(固定行を描き直さない。React 版と同じ。1.20.0 の見直し QB-5)。
+  const pinnedTopHeights = createMemo(
+    () =>
+      resolvePinnedRowHeights(pinnedTop(), 'top', features.rowHeights ? props.getRowHeight : undefined, rowHeight(), pinnedRowKeyGetter),
+    { equals: sameRowHeights },
   );
-  const pinnedBottomHeights = createMemo(() =>
-    resolvePinnedRowHeights(pinnedBottom(), 'bottom', features.rowHeights ? props.getRowHeight : undefined, rowHeight(), pinnedRowKeyGetter),
+  const pinnedBottomHeights = createMemo(
+    () =>
+      resolvePinnedRowHeights(pinnedBottom(), 'bottom', features.rowHeights ? props.getRowHeight : undefined, rowHeight(), pinnedRowKeyGetter),
+    { equals: sameRowHeights },
   );
   const pinnedTopHeight = () => {
     const heights = pinnedTopHeights();
@@ -1240,6 +1247,21 @@ function GridShellBody<T extends object>(
     const apply = applyServerSideCellEdits();
     return apply !== undefined && rowEditWired() ? engine.rowEdit.wrapServerSideEdits(apply) : apply;
   });
+  // 追加(1.20.0 の見直し): ページ送りの表の setCellValues の口(通し番号)も、編集中の行への書き込みを下書きへ回します
+  //   (ページの中の番号へ直して包んだ口へ渡し、書き戻すときに通し番号へ戻す。React 版と同じ)。
+  const writeServerSideEditsAbsolute = createMemo(() => {
+    const absolute = applyServerSideCellEditsAbsolute();
+    if (absolute === undefined || !rowEditWired()) {
+      return absolute;
+    }
+    const offset = pageStart();
+    const wrapped = engine.rowEdit.wrapServerSideEdits(
+      (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+        absolute(offset === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex + offset })), onSettled),
+    );
+    return (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+      wrapped(offset === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex - offset })), onSettled);
+  });
   const viewRowCount = createMemo(() => rowModel().getRowCount());
   // 追加(1.15.0 / ページ送り): 読み上げの行の数(aria-rowcount と本体より下の行の aria-rowindex)。行の aria-rowindex は通し番号なので、
   //   ページ送りのときは全ページの行(入力行を含む)で数えます(React 版と同じ)。
@@ -1751,6 +1773,10 @@ function GridShellBody<T extends object>(
       scrollContainerRef,
       autoHeightActive: vertical().autoHeightActive,
       minRowHeight: rowHeight(),
+      // 修正(1.20.0 の見直し QA-7): 縮めた表でも測り直した後に見ている行を保つ(React 版と同じ)。
+      verticalScaleFactor: vertical().verticalScaleFactor,
+      headerHeight: headerHeight(),
+      maxBodyPx: viewMaxBodyPx() ?? MAX_BODY_PX,
       rowHeightStore: vertical().rowHeightStore,
       rowMetrics: vertical().rowMetrics,
       rowModel: rowModel(),
@@ -2086,9 +2112,12 @@ function GridShellBody<T extends object>(
     return (
       column !== undefined &&
       placement !== null &&
-      autoHeightActive() &&
+      // 変更(1.20.0 の見直し): 行ごとの高さ(getRowHeight)で背の高い行も、折り返す列(wrapText)の既定の上も本体と同じ(React 版と同じ)。
+      (autoHeightActive() || vertical().rowHeightsTable !== null) &&
       placement.rect.height > rowHeight() &&
-      (column.verticalAlign ?? props.verticalAlign ?? (column.autoHeight === true ? 'top' : 'center')) === 'top'
+      (column.verticalAlign ??
+        props.verticalAlign ??
+        ((autoHeightActive() && column.autoHeight === true) || column.wrapText === true ? 'top' : 'center')) === 'top'
     );
   });
   // 追加(1.9.0 / ツリーデータ): 木の列のセルのエディタは字下げと開閉の印の右から(印を隠さない。セルの中身と同じ位置)。
@@ -2289,19 +2318,33 @@ function GridShellBody<T extends object>(
   // 縮めたスクロールの率が変わったときに見ている行を保つ(core の createScrollScaleAnchor)。update の中でスクロールの上限を
   //   測ってスクロールを書くので、React 版のレイアウト effect と同じく DOM を書き終えた後の effect で渡す(段階 3-2)。
   //   React 版は描くたびに測り直すので、縦のレイアウトと見出し / 下端の固定行の高さが変わるたびに呼ぶ。
+  //   追加(1.20.0 の見直し QA-6): 行ごとの高さ(getRowHeight)の表は、画面より上の行の高さが変わったときに見ている行を保つ
+  //   (React 版と同じ。auto-height の測り直しは測る側が直すので、その回数を token に)。
   connectController(
     {
-      update: (verticalScaleFactor: number) => {
-        scaleAnchor.update(scrollContainerRef.current, verticalScaleFactor, (scrollTop) => {
-          engine.scrollSync.markApiScroll();
-          store.setViewState({ scrollTop });
-        });
+      update: (input: { verticalScaleFactor: number; rows: ScrollAnchorRows | undefined }) => {
+        scaleAnchor.update(
+          scrollContainerRef.current,
+          input.verticalScaleFactor,
+          (scrollTop) => {
+            engine.scrollSync.markApiScroll();
+            store.setViewState({ scrollTop });
+          },
+          input.rows,
+        );
       },
     },
     () => {
       headerHeight();
       footerHeight();
-      return vertical().verticalScaleFactor;
+      const layout = vertical();
+      return {
+        verticalScaleFactor: layout.verticalScaleFactor,
+        rows:
+          layout.rowHeightsTable !== null
+            ? { rowMetrics: layout.rowMetrics, getRowKey: layoutRowModel().getRowKey, token: autoHeightSnapshot().version }
+            : undefined,
+      };
     },
     'effect',
     'verticalScaleAnchor',
@@ -2804,6 +2847,8 @@ function GridShellBody<T extends object>(
             readOnly: untrack(readOnly),
             canEditCell: untrack(canEditCell),
             validationTexts: untrack(localeTexts),
+            // 追加(1.20.0 の見直し): 写した後の行の検査(validateRow。React 版と同じ)。
+            checkRowWrite: untrack(rowEditWired) ? engine.rowEdit.checkRowWrite : undefined,
           });
           // 変更(1.16.0 の実アプリの点検 CS6-01): 結合の決まりで何も変わらなかった書き込みは知らせない(React 版と同じ)。
           if (reconciled !== previous) {
@@ -2824,8 +2869,9 @@ function GridShellBody<T extends object>(
     return write && rowEditWired() ? engine.rowEdit.wrapRowsChange(write) : write;
   };
   //   フィルの選び直し(amend)はフィルハンドルが値で受けるので、呼ばれた時点で包むかを決めます。
-  const fillAmendRowsChange = (nextRows: T[]): void =>
+  const fillAmendRowsChange = (nextRows: T[]): void => {
     (untrack(rowEditWired) ? engine.rowEdit.wrapRowsChange(history.amendRowsChange) : history.amendRowsChange)(nextRows);
+  };
   //   下書きは行の編集の状態(rowEditSnapshot)が変わったときに読み直します。
   const editRows = (): T[] => {
     const current = rows();
@@ -3765,7 +3811,8 @@ function GridShellBody<T extends object>(
     readOnly: editCommitLocked(),
     canEditCell: canEditCell(),
     validateRow: rowEditParts ? (props.validateRow as ((row: T) => unknown) | undefined) : undefined,
-    rowKeyGetter: resolvedRowKeyGetter(),
+    // 利用者の rowKeyGetter のまま(無い表は行のオブジェクトで見分ける。1.20.0 の見直し QA-1。React 版と同じ)。
+    rowKeyGetter: props.rowKeyGetter,
     commitRows: spanRowsChange(),
     applyServerSideCellEdits: applyServerSideCellEdits(),
     dispatch,
@@ -3804,7 +3851,7 @@ function GridShellBody<T extends object>(
       return snapshot === null ? null : { viewRow: snapshot.viewRow, errorKeys: snapshot.errorKeys };
     },
     {
-      equals: (a: { viewRow: number; errorKeys: ReadonlySet<string> } | null, b: { viewRow: number; errorKeys: ReadonlySet<string> } | null) =>
+      equals: (a: { viewRow: number; errorKeys: ReadonlyMap<string, string> } | null, b: { viewRow: number; errorKeys: ReadonlyMap<string, string> } | null) =>
         a === b || (a !== null && b !== null && a.viewRow === b.viewRow && a.errorKeys === b.errorKeys),
     },
   );
@@ -4463,7 +4510,7 @@ function GridShellBody<T extends object>(
             controller: engine.pagination,
             fullRowModel: baseRowModel(),
             hasNewRow: newRowActive() && !loadingEmpty(),
-            applyServerSideCellEdits: applyServerSideCellEditsAbsolute(),
+            applyServerSideCellEdits: writeServerSideEditsAbsolute(),
           },
     // 列のグループ(1.6.0): setColumnGroupOpen / getState の closedColumnGroups / エクスポートの段。
     columnGroupTree: columnGroupTree(),
@@ -5506,6 +5553,7 @@ function GridShellBody<T extends object>(
               rowHeight={rowHeight()}
               rowHeights={position === 'top' ? pinnedTopHeights() : pinnedBottomHeights()}
               wrapTextMetrics={wrapTextShownMetrics()}
+              verticalAlign={props.verticalAlign}
               stickyOffset={
                 position === 'top'
                   ? columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight()

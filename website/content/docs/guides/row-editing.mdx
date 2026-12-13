@@ -68,7 +68,8 @@ const validateRow = (row: Task) => {
 - 保存は検査が通ったときだけで、行を 1 回で書きます(`onRowsChange` 1 回・元に戻す 1 回)。値が変わっていなければ書きません。
 - 直した欄だけを元の行に重ねて書くので、編集の間に外から変わった欄(ほかの人の更新を `rows` に入れた、など)は外の値のまま残ります。
 - serverSide(`dataSource`)は `updateRows` を 1 回呼び、受け付けられなければ編集のまま残ります。
-- 編集中の行が並べ替えなどで動いたら付いていきます。絞り込みなどで表から外れたら、検査が通れば保存し、通らなければ取り消します(serverSide は取り消します)。`editMode` を `'cell'` に戻したときも同じです。
+- 編集中の行が並べ替え・上に行を足したなどで動いたら付いていきます(`rowKeyGetter` が無い表は行のオブジェクトで見分けます)。絞り込み・ページ送り・外から消したなどで表から外れたら、検査が通れば保存し、通らなければ取り消して、直しがあればセルの近くに案内を出します(serverSide は取り消します)。`editMode` を `'cell'` に戻したときも同じです。
+- 表ごと外した(アンマウントした)ときは、保存していない直しを捨てます(`onRowEditStop` は呼びません)。
 - [入力行](/docs/guides/new-row)(`newRow`)はセル単位のままです。[変更の追跡](/docs/guides/change-tracking)の印は、保存した欄に付きます(下書きの間は付きません)。
 
 ## 検査
@@ -164,6 +165,8 @@ onSettled(() => {
 
 `stopRowEdit({ cancel: true })` は保存せずに取り消して `true` を返します。
 
+表の外を押したときの保存は、押したボタンの `click` の後に走ります。表の外の「取消」ボタンは `stopRowEdit({ cancel: true })` を呼ぶだけで取り消せ、データを送るボタンは先に `stopRowEdit()` を呼びます(上の例と同じ)。
+
 ## 通知
 
 | prop | 呼ばれるとき | 受け取るもの |
@@ -193,7 +196,7 @@ onSettled(() => {
 
 ## 文言
 
-帯のボタン(`rowEditSave` / `rowEditCancel`)・帯の読み上げの名前(`rowEditLabel`)・エラーが無いときの文(`rowEditHint`。空の文字なら出しません)・まとめて書く操作の案内(`rowValidationSkipped`)は `localeText` で変えられます([英語と文言](/docs/guides/localization))。
+帯のボタン(`rowEditSave` / `rowEditCancel`)・帯の読み上げの名前(`rowEditLabel`)・エラーが無いときの文(`rowEditHint`。空の文字なら出しません)・まとめて書く操作の案内(`rowValidationSkipped`)・編集中の行が見えなくなったときの案内(`rowEditDiscarded`)は `localeText` で変えられます([英語と文言](/docs/guides/localization))。
 
 ## /lite
 

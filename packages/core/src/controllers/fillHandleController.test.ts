@@ -417,6 +417,21 @@ describe('fillHandleController: 埋めたあとのボタン', () => {
   });
 });
 
+describe('fillHandleController: 書かなかった埋め(1.20.0 の見直し QA-5)', () => {
+  it('applyRowsChange が false を返したら(行の検査ですべて外した)ボタンを出さず、選び直しで前の履歴を書き換えない', () => {
+    const controller = createFillHandleController<Row>();
+    const made = makeArgs({ applyRowsChange: vi.fn(() => false) });
+    controller.update(made.args);
+    controller.handlePointerDown(downEvent());
+    dispatchPointer('pointermove', 1, 45, 45);
+    dispatchPointer('pointerup', 1, 45, 45);
+    controller.update({ ...made.args, selection: cellSelection(0, 0, 4, 0) });
+    expect(controller.getSnapshot().status).not.toBe('filled');
+    controller.chooseKind('copy');
+    expect(made.amendRowsChange).not.toHaveBeenCalled();
+  });
+});
+
 describe('fillHandleController: serverSide', () => {
   it('applyServerSideCellEdits へ渡し、選び直しは行キーが同じときだけ上書きする', () => {
     const controller = createFillHandleController<Row>();

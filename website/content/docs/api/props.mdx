@@ -33,7 +33,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `copyHeaders` | `boolean` | `false` | コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。`copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドでコピーした見出しつきの文字をそのままこのグリッドへ貼ったときは見出しの行を飛ばす。 |
 | `rowHeight` | `number` | density 依存(standard: `36`) | uniform 行の行高(px)。未指定時は density プリセット(compact: `28` / comfortable: `44`)から解決。明示指定が常に優先。 |
 | `autoHeight` | `boolean` | `false` | auto-height 行(可変行高)を有効化する**大本のスイッチ**。これに加えて**少なくとも1列に `column.autoHeight: true`** が必要(その列が折り返して行高を駆動)。両方 true かつ**行数 ≤ 50,000**のとき有効(超過時は uniform `rowHeight` へフォールバック)。詳細は「auto-height 行」節。 |
-| `verticalAlign` | `'top' \| 'center'` | — | auto-height で伸びた行(基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。1 行の行と、auto-height を使わないグリッドではどれも真ん中。詳細は「auto-height 行」節。 |
+| `verticalAlign` | `'top' \| 'center'` | — | 背の高い行(auto-height で伸びた行・`getRowHeight` で高くした行・固定行も含む。基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列と `wrapText` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。基準の高さの行ではどれも真ん中。詳細は「auto-height 行」節と「行ごとの高さ」節。 |
 | `getRowHeight` | `(row: T, ctx: GridRowHeightContext) => number \| null \| undefined` | — | **行ごとの高さ**(1.20.0 から)。データの行ごとに高さ(px)を返す(`undefined` / `null` / 0 以下は `rowHeight`)。`ctx` は `{ rowIndex, rowKey, pinned? }`(`rowIndex` は表示の並びの通し番号。固定行にも使い、そのときは `pinned` が `'top'` / `'bottom'` で `rowIndex` は固定行の配列の中の番号)。行の数の上限は無い(高さの合計がブラウザの要素の高さの上限を超える表も、縮めて写す)。グループ行・ラベル行・合計行・入力行は今の高さのまま。`autoHeight` と一緒なら関数の値を下限に中身に合わせて伸びる。高さは `rows` か関数が変わったときに引き直す(前と同じ行のオブジェクトは呼び直さない。関数はコンポーネントの外か `useCallback` で作る = 描くたびに新しい関数だとすべての行を呼び直す)。画面より上の行の高さが変わっても見ている行は動かさない。長い文字は列の `wrapText` で折り返す。`/lite` では機能セットに `rowHeightsFeature` が要る。詳細は「行ごとの高さ」節。 |
 | `estimateRowHeight` | `number` | `rowHeight` | 未測定行の推定行高(px)。 |
 | `headerHeight` | `number` | density 依存(standard: `40`) | ヘッダー行の高さ(px)。未指定時は density プリセット(compact: `32` / comfortable: `48`)から解決。明示指定が常に優先。 |
@@ -622,6 +622,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `rowEditLabel` | `行の編集` | `Row editing` | 同上の帯の読み上げの名前。 |
 | `rowEditHint` | `行を編集中` | `Editing the row` | 同上の帯で、エラーが無いときに出す文(空の文字なら出さない)。 |
 | `rowValidationSkipped` | `{count} 行は検査を通らないため書きませんでした({message})` | (数で変わる) | 行の検査(`validateRow`)で、貼り付け・`Delete`・フィルハンドル・置換などが書かなかった行の案内(1.20.0 から)。`{message}` は最初のエラーの文。 |
+| `rowEditDiscarded` | `編集中の行が表に見えなくなったため、保存していない直しを取り消しました` | `The row being edited is no longer shown, so its unsaved changes were discarded` | 行単位の編集で、編集中の行が表に見えなくなり(絞り込み・ページ送り・外から消した・serverSide の取り直し)、検査を通らないなどで保存できなかった直しを取り消したときの案内(1.20.0 から)。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | 同上(開いたグループの閉じるボタン)。 |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
@@ -1684,12 +1685,12 @@ const validateRow = (row: Row) => {
 - **欄を移る**: `Tab` / `Shift+Tab` で右 / 左の欄へ(打った値は行の下書きに入り、セルにもすぐ出る)。編集できない欄(`readOnly` の列・`canEditCell` が `false`・`editable: false`)は飛ばす。最後の欄の `Tab` は帯の「保存」→「取消」→ 最初の欄(`Shift+Tab` は逆)。編集中の行の欄を押すとその欄を開く。
 - **保存**: `Enter`(複数行の文字の列は列の `enterKey` のまま)か「保存」。検査が通れば行を 1 回で書き(`onRowsChange` 1 回・元に戻す 1 回・serverSide は `updateRows` 1 回で、受け付けられなければ編集のまま)、`editorEnterMove` の向きへ移る。値が変わっていなければ書かない。直した欄だけを重ねるので、編集の間に外から変わった欄は外の値のまま残る。ほかの行・表の外を押したとき、`↑` / `↓` などで行を出たときも保存する。
 - **取消**: `Esc`(エディタの中でも)か「取消」で、行の直しをすべて捨てる。編集中の `Ctrl+Z` も行の編集を取り消す(欄の中では打った文字を戻す)。保存した後の `Ctrl+Z` は行ごと戻す。
-- **検査**: 保存しようとしたときに `validateRow` と、直した欄の列の `validate`(`validationMode: 'reject'` の列)を見る。通らなければ保存せず、帯にメッセージ(「名前: 名前は必須です」。押すとその欄へ。文字を返したときは行の全体のエラーとして先頭に)、欄に赤い枠(`.ssg-body-cell--row-edit-error`・`aria-invalid="true"`)を出し、最初のエラーの欄を開く。ほかの行・表の外を押しても行に留まる。一度通らなかった後は、打つたびに見直す。
+- **検査**: 保存しようとしたときに `validateRow` と、直した欄の列の `validate`(`validationMode: 'reject'` の列)を見る。通らなければ保存せず、帯にメッセージ(「名前: 名前は必須です」。押すとその欄へ。文字を返したときは行の全体のエラーとして先頭に)、欄に赤い枠(`.ssg-body-cell--row-edit-error`・`aria-invalid="true"`。メッセージはセルのツールチップと読み上げの説明にも)を出し、最初のエラーの欄を開く。ほかの行・表の外を押しても行に留まる。一度通らなかった後は、打つたびに見直す。
 - **貼り付け**: エディタの中で Excel の 1 行(タブ区切り)を貼ると、右の欄へ分けて入れる(貼り付けと同じ規則。候補に無い選択の値は入れない。まだ保存しない)。編集中の行への貼り付け・`Delete`・`setCellValues` などのまとめて書く操作も、その行の下書きに入る。
-- **編集中に行が動いたとき**: 並べ替えなどで動いた行には付いていく。絞り込みなどで表から外れたら、検査が通れば保存し、通らなければ取り消す(serverSide は取り消す)。`editMode` を `'cell'` に戻したときも同じ。
-- **ハンドル**: `stopRowEdit()` は保存して `true`(通らなければ `false` で最初のエラーの欄を開く)、`stopRowEdit({ cancel: true })` は取り消す。`Ctrl+S` のような自前の保存のキーやボタンの前に呼ぶ。
+- **編集中に行が動いたとき**: 並べ替え・上に行を足したなどで動いた行には付いていく(`rowKeyGetter` が無い表は行のオブジェクトで見分ける)。絞り込み・ページ送り・外から消したなどで表から外れたら、検査が通れば保存し、通らなければ取り消して、直しがあればセルの近くに案内(文言 `rowEditDiscarded`)を出す(serverSide は取り消す)。どちらも `onRowEditStop` を呼ぶ。`editMode` を `'cell'` に戻したときも同じ。表ごと外した(アンマウントした)ときは、保存していない直しを捨てる(`onRowEditStop` は呼ばない)。
+- **ハンドル**: `stopRowEdit()` は保存して `true`(通らなければ `false` で最初のエラーの欄を開く。行が表から無くなって保存できなかったときも `false`)、`stopRowEdit({ cancel: true })` は取り消す。`Ctrl+S` のような自前の保存のキーや、表の外のボタンの前に呼ぶ(表の外を押したときの保存は、そのボタンの `click` の後。データを送るボタンは先に `stopRowEdit()` を呼ぶ。取り消すボタンは `stopRowEdit({ cancel: true })` だけでよい)。
 - **終わったとき**: `onRowEditStop({ row, rowKey, rowIndex, reason, changed })`。`reason` は `'save'` / `'cancel'`。`changed` は行の下書きに直しがあったか(保存は開いていた欄の打ちかけも確定してから見る。取消では、開いていた欄で打っただけの文字は数えない)。
-- **`validateRow` とまとめて書く操作**: `validateRow` は `editMode` に関係なく、貼り付け・`Delete`・フィルハンドル・置換・Excel のキー(`Ctrl+D` など)・`setCellValues` でも見る。書いて新しくエラーが出る行は書かず(ほかの行は書く)、セルの近くに案内(文言 `rowValidationSkipped`)を出す。`setCellValues` は `skipped` の理由 `'invalid'`。セル単位の表の確定は、その行に新しくエラーが出るならエディタを開いたまま。前から直すところのある行(外から渡した行など)でも、エラーと関係のない欄は書ける(書いた欄のエラーは前から出ていても書かない)。
+- **`validateRow` とまとめて書く操作**: `validateRow` は `editMode` に関係なく、貼り付け・`Delete`・フィルハンドル・置換・Excel のキー(`Ctrl+D` など)・`setCellValues` でも見る。書いて新しくエラーが出る行は書かず(ほかの行は書く)、セルの近くに案内(文言 `rowValidationSkipped`)を出す。`setCellValues` は `skipped` の理由 `'invalid'`。セル単位の表の確定は、その行に新しくエラーが出るならエディタを開いたまま。前から直すところのある行(外から渡した行など)でも、エラーと関係のない欄は書ける(書いた欄のエラーは前から出ていても書かない)。縦に結合したセル(`spanRows`)の値を結合のほかの行へ写すときも、写すと新しくエラーが出る行へは写さない(結合はそこで分かれる)。
 - 変更の追跡(`trackChanges`)の印は、保存した欄に付く(下書きの間は付かない)。
 - `/lite` では機能セットに `rowEditFeature` が要る(無いとセル単位のまま・`validateRow` は見ない。開発時に 1 回警告)。
 

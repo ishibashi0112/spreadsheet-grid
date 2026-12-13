@@ -10,7 +10,14 @@ import type { Ref } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { createSpreadsheetGrid, standardFeatures } from './lite';
 import { installJsdomLayoutStubs } from './testing';
-import type { GridColumn, GridRowEditStopParams, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
+import type {
+  GridColumn,
+  GridRowEditStopParams,
+  ServerSideDataSource,
+  ServerSideUpdateRowsParams,
+  SpreadsheetGridHandle,
+  SpreadsheetGridProps,
+} from './model/gridTypes';
 
 type Row = { id: number; name: string; qty: number | null; memo: string };
 
@@ -171,6 +178,24 @@ describe('editMode="row": 帯と下書き', () => {
     expect(currentRows[1]).toEqual(INITIAL[1]);
   });
 
+  it('変更の追跡(trackChanges)は保存したときだけ印を付ける(下書きの間は 0 件。1.20.0 の見直し)', async () => {
+    const onChangesChange = vi.fn();
+    const utils = setup({ trackChanges: true, onChangesChange });
+    const input = startEdit(utils, 0, 1);
+    fireEvent.change(input, { target: { value: 'ALPHA' } });
+    fireEvent.keyDown(input, { key: 'Tab' });
+    await flush();
+    expect(utils.ref.current?.getChanges().rowCount).toBe(0);
+    expect(utils.container.querySelector('.ssg-body-cell--unsaved')).toBeNull();
+    const qty = editorInput(utils.container)!;
+    fireEvent.keyDown(qty, { key: 'Enter' });
+    await flush();
+    const changes = utils.ref.current?.getChanges();
+    expect(changes?.rowCount).toBe(1);
+    expect(changes?.rows[0]).toMatchObject({ rowKey: 1, columnKeys: ['name'] });
+    expect(utils.container.querySelector('.ssg-body-row[data-row-index="0"] .ssg-body-cell--unsaved')).not.toBeNull();
+  });
+
   it('Escape は行の編集を取り消す(rows は変えない・onRowEditStop は cancel)', async () => {
     const onRowEditStop = vi.fn<(params: GridRowEditStopParams<Row>) => void>();
     const utils = setup({ onRowEditStop });
@@ -279,6 +304,60 @@ describe('editMode="row": ハンドル', () => {
     });
     await flush();
     expect(currentRows[0]).toEqual({ id: 1, name: 'draft', qty: 1, memo: 'from api' });
+  });
+});
+
+describe('editMode="row": serverSide とページ送り(1.20.0 の見直し)', () => {
+  it('2 ページ目の編集中の行へ setCellValues で書いた欄は下書きへ(保存で updateRows 1 回)', async () => {
+    const serverRows: Row[] = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: `r${i + 1}`, qty: i, memo: '' }));
+    const updateRows = vi.fn<(params: ServerSideUpdateRowsParams<Row>) => Promise<void>>(() => Promise.resolve());
+    const dataSource: ServerSideDataSource<Row> = {
+      getRows: (params) =>
+        Promise.resolve({ rows: serverRows.slice(params.startIndex, params.endIndex), totalRowCount: serverRows.length }),
+      updateRows,
+    };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const utils = render(
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns}
+        dataSource={dataSource}
+        rowKeyGetter={(row) => row.id}
+        editMode="row"
+        pagination={{ pageSize: 2 }}
+      />,
+    );
+    await flush();
+    act(() => {
+      ref.current?.setPage(1);
+    });
+    await flush();
+    const shell = utils.container.querySelector<HTMLElement>('.ssg-shell')!;
+    act(() => {
+      ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    const input = editorInput(utils.container)!;
+    expect(input).not.toBeNull();
+    fireEvent.change(input, { target: { value: 'draft' } });
+    fireEvent.keyDown(input, { key: 'Tab' });
+    await flush();
+    act(() => {
+      ref.current?.setCellValues([{ rowKey: 3, columnKey: 'memo', value: 'from api' }]);
+    });
+    await flush();
+    expect(updateRows).not.toHaveBeenCalled();
+    // 行の data-row-index はページの中の番号。
+    expect(cellText(utils.container, 0, 'memo')).toBe('from api');
+    expect(cellText(utils.container, 0, 'name')).toBe('draft');
+    act(() => {
+      ref.current?.stopRowEdit();
+    });
+    await flush();
+    expect(updateRows).toHaveBeenCalledTimes(1);
+    expect(updateRows.mock.calls[0]?.[0].updates.map((change) => change.row)).toEqual([
+      { id: 3, name: 'draft', qty: 2, memo: 'from api' },
+    ]);
   });
 });
 

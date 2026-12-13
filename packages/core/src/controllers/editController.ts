@@ -1138,6 +1138,15 @@ export const createEditController = <T extends object>(): EditController<T> => {
       option === undefined
         ? null
         : resolveSelectFillRow(column, row, target.rowKey, option, current.columns ?? current.visibleColumns, current.localeTexts);
+    // 追加(1.20.0 の見直し / validateRow): 遅れた確定も、書いて新しくエラーが出る行は書きません(エディタの確定と同じ)。
+    if (current.checkRowWrite !== undefined) {
+      const written = setCellValue(row, column, parsedValue);
+      const after = fill === null ? written : ({ ...(written as object), ...fill } as T);
+      const rowError = current.checkRowWrite(row, after);
+      if (rowError !== null) {
+        return lost ? { status: 'noop' } : { status: 'rejected', message: rowError };
+      }
+    }
     if (current.applyServerSideCellEdits !== undefined && located !== null) {
       current.applyServerSideCellEdits([
         { viewIndex: located.row, column, value: parsedValue },

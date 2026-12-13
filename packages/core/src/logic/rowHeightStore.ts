@@ -31,6 +31,8 @@ export type RowHeightStore = {
   prefix: Float64Array;
   // rowKey → 実測高さ(view 非依存の永続キャッシュ)。
   measured: Map<GridRowKey, number>;
+  // 追加(1.20.0 の見直し QA-7): ビュー順の行の高さの下限(getRowHeight の値。無ければ null)。測った高さもこれを下回らせません。
+  lowerBounds?: Float64Array | null | undefined;
 };
 
 // prefix を [fromIndex, rowCount] の範囲で前方再構築します。
@@ -76,6 +78,7 @@ export const buildRowHeightStore = (
     heights,
     prefix,
     measured: cache,
+    lowerBounds: bounds,
   };
   rebuildPrefixFrom(store, 0);
   return store;
@@ -95,10 +98,13 @@ export const setMeasuredRowHeight = (
   }
   // 実測値は view 非依存に保持(view 順が変わっても再測定不要)。
   store.measured.set(rowKey, height);
-  if (store.heights[viewIndex] === height) {
+  // 修正(1.20.0 の見直し QA-7): 行ごとの下限(getRowHeight)を下回らせません(作り直したときの buildRowHeightStore と同じ)。
+  const bound = store.lowerBounds?.[viewIndex];
+  const next = bound !== undefined && bound > height ? bound : height;
+  if (store.heights[viewIndex] === next) {
     return false;
   }
-  store.heights[viewIndex] = height;
+  store.heights[viewIndex] = next;
   return true;
 };
 

@@ -3055,6 +3055,11 @@
       outline: 2px dashed Highlight;
       outline-offset: -3px;
     }
+    /* 追加(1.20.0 の見直し QB-6): 編集中の行の薄い色は消えるので、行(ペインごと)に強調色の枠を引きます。 */
+    .ssg-body-row--row-editing {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
     .ssg-body-cell--invalid::after,
     .ssg-body-cell--has-note::before {
       forced-color-adjust: none;

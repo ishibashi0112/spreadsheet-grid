@@ -290,7 +290,7 @@ type GridBodyLayerProps<T> = {
   activeCellDecorationText?: string | undefined;
   // 追加(1.20.0 / 行単位の編集): 編集中の行(ページの中の番号)と検査(validateRow)を通らない欄の列のキー(行の編集が無ければ
   //   null)。行に .ssg-body-row--row-editing、欄のセルに .ssg-body-cell--row-edit-error と aria-invalid(React 版と同じ)。
-  rowEditState?: { viewRow: number; errorKeys: ReadonlySet<string> } | null | undefined;
+  rowEditState?: { viewRow: number; errorKeys: ReadonlyMap<string, string> } | null | undefined;
   // 追加(1.20.0 / wrapText): 折り返すセルの 1 行の高さと上下の余白(折り返す列が無い・測れないときは null = 行数で切らない)。
   wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)と、結合の中身を留める上の位置
@@ -713,7 +713,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 const rowEditing = createMemo(
                   () => !isEntry && !isRemoved && props.rowEditState != null && props.rowEditState.viewRow === rowIndex(),
                 );
-                const rowEditErrorKeys = createMemo((): ReadonlySet<string> | undefined => {
+                const rowEditErrorKeys = createMemo((): ReadonlyMap<string, string> | undefined => {
                   const state = rowEditing() ? props.rowEditState : null;
                   return state && state.errorKeys.size > 0 ? state.errorKeys : undefined;
                 });
@@ -888,8 +888,10 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   // 背の高い行で上にそろえるか(飾りの無い列は auto-height の器を持たないので既定は真ん中、折り返すセルは上)。
                   // 変更(1.20.0): 行ごとの高さ(getRowHeight)で背の高い行も(auto-height に限らない)。
                   const alignTop = () => alignTopOf(column(), isWrap());
-                  // 追加(1.20.0 / 行単位の編集): 検査(validateRow)を通らない欄。
-                  const rowEditError = () => rowEditErrorKeys()?.has(untrack(unbound).key) === true;
+                  // 追加(1.20.0 / 行単位の編集): 検査(validateRow)を通らない欄。メッセージはセルのツールチップと読み上げの説明にも
+                  //   出します(1.20.0 の見直し QB-6。React 版と同じ)。
+                  const rowEditErrorText = () => rowEditErrorKeys()?.get(untrack(unbound).key) ?? null;
+                  const rowEditError = () => rowEditErrorText() !== null;
                   // この列の検索のヒット。行にヒットがあるときだけ memo にする(項目が作り直されても、同じヒットなら印を作り直さない)。
                   const findRanges = createMemoWhen(
                     () => rowFindHits() !== undefined,
@@ -902,6 +904,10 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   const originalText = originalTextOf(untrack(unbound).key);
                   // 前の値と未保存の三角は 1 つの式で入れる(式が 2 つ並ぶと、どちらも無いセルにも Solid の目印のコメントが入る)。
                   const trailingMark = joinMarks(originalMarkOf(originalText), unsavedMark);
+                  const textCellTooltip = () => {
+                    const error = rowEditErrorText();
+                    return error === null ? unsavedText() : resolveCellTooltipText(error, null, unsavedText());
+                  };
                   return (
                     <div
                       role="gridcell"
@@ -909,11 +915,11 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       aria-selected={isSelected() ? 'true' : 'false'}
                       aria-readonly={readOnlyCell() ? 'true' : undefined}
                       aria-invalid={rowEditError() ? 'true' : undefined}
-                      aria-description={describeCell(unsavedText(), isActive())}
+                      aria-description={describeCell(textCellTooltip(), isActive())}
                       id={isActive() ? props.activeCellDomId : undefined}
                       aria-owns={editingCol() === colIndex() ? props.cellEditorDomId : undefined}
                       data-ssg-col-key={column().key}
-                      data-ssg-tooltip={unsavedText() ?? undefined}
+                      data-ssg-tooltip={textCellTooltip() ?? undefined}
                       data-ssg-tooltip-overflow={cellEnv().showCellOverflowTooltip ? '' : undefined}
                       class={joinClasses(
                         textCellBase().className,
@@ -1166,7 +1172,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       const unsavedMark = unsavedMarkOf(unsavedText);
                       const originalText = originalTextOf(untrack(unbound).key);
                       const trailingMark = joinMarks(originalMarkOf(originalText), unsavedMark);
-                      const tooltipText = () => resolveCellTooltipText(invalidMessage(), cellNote(), unsavedText());
+                      const tooltipText = () => resolveCellTooltipText(invalidMessage() ?? rowEditErrorText(), cellNote(), unsavedText());
                       // auto-height の列のセルは、箱はほかのセルと同じく行の高さで、中身を器(data-autoheight-content)に
                       //   入れて器の高さを測ります(React 版 DU-32)。背の高い行での揃えは、未指定なら auto-height の列が上、
                       //   ほかの列は真ん中(1 行の行ではどれも真ん中)。
@@ -1180,8 +1186,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       const isWrapCell = () => column().wrapText === true && !isAutoHeightCell() && !spanned();
                       // 背の高い行での縦の揃え(未指定は auto-height の器のセルと折り返すセルが上、ほかは真ん中)。
                       const alignTop = () => alignTopOf(column(), autoHeightContent() || isWrapCell());
-                      // 追加(1.20.0 / 行単位の編集): 検査(validateRow)を通らない欄。
-                      const rowEditError = () => rowEditErrorKeys()?.has(untrack(unbound).key) === true;
+                      // 追加(1.20.0 / 行単位の編集): 検査(validateRow)を通らない欄(メッセージはツールチップと読み上げの説明にも)。
+                      const rowEditErrorText = () => rowEditErrorKeys()?.get(untrack(unbound).key) ?? null;
+                      const rowEditError = () => rowEditErrorText() !== null;
                       const markOverflowTooltip = () =>
                         shouldMarkCellOverflowTooltip({
                           enabled: cellEnv().showCellOverflowTooltip,

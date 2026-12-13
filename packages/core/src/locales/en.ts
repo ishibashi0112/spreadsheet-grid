@@ -159,6 +159,7 @@ const GRID_LOCALE_TEXT_EN = {
   rowEditHint: 'Editing the row',
   rowValidationSkipped: ({ count, message }) =>
     `${count} ${count === 1 ? 'row was' : 'rows were'} not written because ${count === 1 ? 'it doesn\'t' : 'they don\'t'} pass the checks (${message})`,
+  rowEditDiscarded: 'The row being edited is no longer shown, so its unsaved changes were discarded',
   unsavedChanges: ({ rows, cells }) =>
     `Unsaved: ${rows} ${rows === 1 ? 'row' : 'rows'}, ${cells} ${cells === 1 ? 'cell' : 'cells'}`,
   unsavedCell: 'Unsaved (was {value})',

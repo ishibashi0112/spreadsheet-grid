@@ -25,7 +25,8 @@
   - `validateRow(row)` が「列のキー → 文」か文字(行の全体のエラー)を返すと保存せず、帯にメッセージ(押すとその欄へ)、欄に赤い枠(`.ssg-body-cell--row-edit-error`・`aria-invalid`)を出して行に留まります。列の `validate`(`validationMode: 'reject'` の列)も保存のときに見ます。
   - `validateRow` はセル単位の表でも、貼り付け・`Delete`・フィルハンドル・置換・Excel のキー・`setCellValues`・セルの確定で見ます。書いて新しくエラーが出る行は書かず、セルの近くに案内を出します(`setCellValues` は `skipped` の `'invalid'`、セルの確定はエディタを開いたまま)。
   - エディタの中で Excel の 1 行(タブ区切り)を貼ると右の欄へ分けて入れ、編集中の行への貼り付け・`Delete`・`setCellValues` はその行の下書きに入ります。編集中の `Ctrl+Z` は行の編集を取り消し、保存した後の `Ctrl+Z` は行ごと戻します。
-  - props `onRowEditStart` / `onRowEditStop`(`reason` は `'save'` / `'cancel'`、`changed`)、ハンドルの `stopRowEdit({ cancel? })`(自前の保存のボタンの前に呼ぶ)、型 `GridEditMode` / `GridRowValidationResult` / `GridRowEditParams` / `GridRowEditStopParams` / `GridStopRowEditOptions`、公開の CSS `.ssg-body-row--row-editing` / `.ssg-row-edit-strip` / `[data-ssg-row-edit-strip]` / `[data-ssg-row-edit-button]`、文言 `rowEditSave` ほか 4 キー、`/lite` の `rowEditFeature`(`standardFeatures` には入れません。部品が無い構成で `editMode="row"` などを渡すと、セル単位のままで開発時に 1 回警告します)。
+  - 編集中の行が並べ替え・絞り込み・`rows` の差し替えで表に見えなくなったら、保存していない直しを取り消してセルの近くに案内を出します(`onRowEditStop` は `'cancel'`)。`rowKeyGetter` の無い表では行のオブジェクトで行を追います(上に行を足しても同じ行のまま)。
+  - props `onRowEditStart` / `onRowEditStop`(`reason` は `'save'` / `'cancel'`、`changed`)、ハンドルの `stopRowEdit({ cancel? })`(自前の保存のボタンの前に呼ぶ)、型 `GridEditMode` / `GridRowValidationResult` / `GridRowEditParams` / `GridRowEditStopParams` / `GridStopRowEditOptions`、公開の CSS `.ssg-body-row--row-editing` / `.ssg-row-edit-strip` / `[data-ssg-row-edit-strip]` / `[data-ssg-row-edit-button]`、文言 `rowEditSave` ほか 5 キー、`/lite` の `rowEditFeature`(`standardFeatures` には入れません。部品が無い構成で `editMode="row"` などを渡すと、セル単位のままで開発時に 1 回警告します)。
 
 ### 変更
 

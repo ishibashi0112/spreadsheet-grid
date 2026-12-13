@@ -207,6 +207,62 @@ describe('React 版と同じ行単位の編集(editMode="row")', () => {
   });
 });
 
+describe('React 版と同じ serverSide とページ送りの行の編集(1.20.0 の見直し)', () => {
+  it('2 ページ目の編集中の行への setCellValues は下書きへ・保存で updateRows 1 回・ほかのページの行はそのまま書く', async () => {
+    const all: Row[] = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: `r${i + 1}`, qty: i, memo: '' }));
+    const updates: unknown[] = [];
+    await expectParity({
+      features: ['rowEdit', 'serverSide', 'pagination'],
+      watch: ['onRowEditStop'],
+      controlledRows: false,
+      props: () => ({
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        editMode: 'row',
+        height: 300,
+        motion: 'off',
+        showSaveStatus: false,
+        pagination: { pageSize: 2 },
+        dataSource: {
+          getRows: async (params: { startIndex: number; endIndex: number }) => ({
+            rows: all.slice(params.startIndex, params.endIndex),
+            totalRowCount: all.length,
+          }),
+          updateRows: async (params: { updates: { rowKey: unknown; row: Row }[] }) => {
+            updates.push(params.updates.map((update) => ({ rowKey: update.rowKey, row: update.row })));
+          },
+        },
+      }),
+      steps: async (ctx) => {
+        updates.length = 0;
+        await ctx.act(() => {}, 100);
+        await ctx.act(() => {
+          call(ctx, 'setPage', 1);
+        }, 100);
+        await startEdit(ctx, 2, 1);
+        await typeInto(ctx, 'draft');
+        await press(ctx, 'Tab', { key: 'Tab' }, editorInput(ctx));
+        await ctx.act(() => {
+          ctx.log(
+            'setCellValues(編集中の行とほかのページの行)',
+            call(ctx, 'setCellValues', [
+              { rowKey: 3, columnKey: 'memo', value: 'from api' },
+              { rowKey: 6, columnKey: 'memo', value: 'other page' },
+            ]),
+          );
+        }, 50);
+        ctx.log('updateRows(保存の前)', JSON.stringify(updates));
+        ctx.snapshot('下書きに入った');
+        await ctx.act(() => {
+          ctx.log('stopRowEdit()', call(ctx, 'stopRowEdit'));
+        }, 50);
+        ctx.log('updateRows(保存の後)', JSON.stringify(updates));
+        ctx.snapshot('保存した後');
+      },
+    });
+  });
+});
+
 describe('React 版と同じ行ごとの高さ(getRowHeight)と折り返す列(wrapText)', () => {
   it('行ごとの高さ・固定行の高さ・折り返すセル・背の高い行の揃え', async () => {
     await expectParity({
