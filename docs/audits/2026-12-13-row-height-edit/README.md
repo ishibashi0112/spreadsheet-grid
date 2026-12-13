@@ -14,7 +14,7 @@
 | 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイドとデモ・プレイグラウンド・型のテスト | 済み(下の「段 4 のドキュメント」) |
 | 5 | 別視点の見直しの修正 | 済み(下の「別視点の見直し(段 5)」) |
 | 6 | ハーネス・3 ブラウザ・実アプリ 6 本の点検と修正 | 済み(下の「実ブラウザの確かめ(段 6)」「実アプリでの点検(段 6b)と修正(段 6c)」) |
-| 7 | `audit:test` 全体・1.19.0 との回帰比較・全ゲート・大きさ・PR | まだ |
+| 7 | `audit:test` 全体・1.19.0 との回帰比較・全ゲート・大きさ・PR | 済み(`audit:test` 両版 1,967 / 1,967、新しい props を書かない表は 1.19.0 と差なし、ゲートは `size:check` の上限の判断を待つほか全部通る、ドキュメントの大きさの数字を今の dist の実測へ。下の「段 7 の確かめ」) |
 
 ## 決めたこと(見本の 8 つの選択。すべておすすめ)
 
@@ -215,3 +215,20 @@ pack した 1.20.0 の候補の tarball(1.19.0 の版の名前のまま)を入�
 | 記録だけ | — | 行の編集中かを読むハンドル(`isRowEditing` など)の要望 / 速く続けて `Tab` と文字を送ったときに次の欄が開く前の文字が落ちることがある(RH4-08 / RH3-05)/ Solid 版の README の診断の案内(RH5-04)/ `/lite` で機能が無いときの警告(RH2-06。確かめると `onRowEditStart` / `onRowEditStop` も警告の表に入っていた) | 次の版の候補。ほかの低 5 件(RH1-07 / RH3-09 / RH3-13 / RH4-10 / RH5-06)も記録だけにしたが、報告の文は作業の途中(会話の切り替え)で失われてここに書けない(アプリのソースは残してある) |
 
 確かめ(段 6c の後): tsc ×2 0・eslint 0・`vp test` 4,390(372 files)・Solid 版 typecheck 0 / test 542 / test:ssr 13・`build:lib`・サイトの `next build`。ハーネス `t-row-height-edit.mjs` に直した所の確かめを 12 項目足した(`Tab` で移った欄の文字が選ばれ打つと置き換わる・帯のボタンに前もって Esc の印・帯の `Ctrl+Z` の取消・帯の `Esc` をグリッドが使う・選択の一覧の `Esc` は一覧だけ・「保存」で開いたエラーの欄の印と説明・ページ送りは押した時点で保存 / 通らなければ替えない・`getRowHeight` を外す / 別の関数に替えても行の途中の位置まで保つ)。71 項目 = Chromium で React 版・Solid 版とも 71 / 71、Firefox 162(geckodriver)と WebKitGTK 2.52 で両版とも 70 / 70(ハイコントラストは SKIP)。大きさ(esbuild): full 287.95 / lite 132.90 / standard 162.07 / solid-full 310.98 / solid-lite 141.93 / solid-standard 175.04KB(段 5 から full +1.65。上限は段 7 のカード)。
+
+## 段 7 の確かめ
+
+- `audit:test` 全体(Chromium 158): React 版 1,967 / 1,967・Solid 版 1,967 / 1,967(40 本。1.19.0 の 1,896 + `t-row-height-edit.mjs` の 71)。
+- 新しい props を書かない表の回帰比較: `t-diff.mjs` の前の版と比べる形(`SSG_DIFF_HTML=1` = 描いた DOM の全体・通知の順番・作った行とセルの数まで)。1.19.0(main の 4c45bfe)の作業ツリーのハーネスを 6177 / 6179 で立てて、今のハーネス 5177 / 5179 と比べた。ハーネスの表は `getRowHeight` / `editMode` / `validateRow` / `wrapText` を書いていない(`t-row-height-edit.mjs` だけが渡す)ので、縮めて写す累積和・高さの表・行の検査の口を通っても 1.19.0 と同じに描くかを見る。
+
+| 版 | 差の無い列 | 差の出た列と切り分け |
+| --- | --- | --- |
+| React 版 | 既定の 5 シナリオ × 6 = 30 / 30、追加(groups / tree / autoheight / `basic&tc=1` / `basic&nr=1`)× 3 = 15 / 15、100 万行(`big`。選択の集計を切って 40 手)× 2 = 2 / 2 | 無し(ハーネス全体を並べて回していた 1 回目は追加で 3 列に差 = エディタの属性の並び・打ち終わりを待つ全体フィルターの適用の時機・作った要素の数。負荷の軽いときに測り直すと 15 / 15。属性の並びは同じ手の測り直しで逆向きにも出た = 描く時機の揺れ) |
+| Solid 版 | 既定 30 / 30、追加 12 / 15、100 万行 × 2 = 2 / 2 | tree 1〜3: 開発時の警告 `HUGE_FAN_OUT`(`treeStage`)の文の中のソースの行番号だけ(1023 → 1051。文はほかに同じ。1.18.0 / 1.19.0 の比較でも同じ形)。並べて回していた 1 回目の label 3(`End` の後の行の使い回しの属性の並び・作った行の数)と `basic&tc=1` 3 は、負荷の軽いときに測り直すと差なし(label 3 は 1.19.0 どうしでも差なし) |
+
+- 100 万行の 1 回目は、選択の集計の「集計中… 30%」の進みの違い(時間分割)だけで止まったので、`SSG_DIFF_PROPS='{"showSelectionAggregates":false}'` で測り直した(1 手ごとに 100 万行の `__rows()` を比べるので 40 手にした)。1 本の実行で 2 つ続けて回すと 2 つ目でブラウザの両方のタブが落ちて止まった(1 手ごとの 100 万行の JSON で 2 つのタブが 2〜3GB まで育つ。1.19.0 のタブも同じ)ので、1 つずつ回し直した。
+- 100 万行の表のメモリ(新しい props は書かない。GC の後の JS ヒープ): 読み込み後・5 回の編集・端への移動とスクロール・並べ替え・元に戻す 5 回のどれも、1.19.0 と今の差は React 版 0.2MB 以内・Solid 版 0.5MB 以内(React 版 190.3 → 210.3MB、Solid 版 190.9 → 212.2MB。DOM の要素の数は同じ)。
+- ゲート: tsc ×2 0・eslint 0・`vp test` 4,390・Solid 版 typecheck 0 / test 542 / test:ssr 13・`build:lib`・`types:check` 21 / 21・`examples:check` 4 / 4・サイトの `next build`。`size:check` は 6 つの構成が上限を超える(上限のカードで聞く)。
+- 大きさ(esbuild): full 287.95KB(1.19.0 の 274.23KB から +13.72)・lite 132.90(+3.40)・standard 162.07(+3.39)・solid-full 310.98(+14.17)・solid-lite 141.93(+3.60)・solid-standard 175.04(+3.57)。ai / ai-agent / solid-ai は不変。`/lite` で足すと `rowHeightsFeature` +0.5KB(Solid 版 +0.5)・`rowEditFeature` +10.8KB(Solid 版 +10.4)、`standardFeatures` + `serverSideFeature` は 166.98KB。段 4 の +8.6KB から増えたのは段 5 / 6c の修正(帯の置き場所・エラーの欄・バーとページ送りの保存・取り直しの間の保存・`Ctrl+Z`・選択の一覧のキーほか)。
+- 機能なしの lite の +3.4KB の中身(npm の 1.19.0 の dist と minify 後の大きさを比べた。合わせて +10.0KB): シェルの配線(行の高さの表を渡す・帯とエラーの欄の口・`wrapText` のセル)+3.8KB、編集の確定の行の編集の口と行の検査(core `editController`)+1.7KB、ハンドル(`stopRowEdit`・`setCellValues` の行の検査、core `gridApi`)+1.5KB、`wrapText` の行の数え方(core `utils/wrapText`。`wrapText` は本体)+1.1KB、見ている行を保つ口(`viewportSyncController`)+0.5KB、機能の代役(`engine/features`)+0.5KB、縮めて写す累積和と高さの表(`verticalGeometry` / `verticalLayout` / `rowHeights`)+0.8KB。全部入りの +43.5KB(minify 後)の多くは行の編集の部品(core `engine/rowEditController` 27.2KB)。
+- ドキュメントの大きさの数字を今の dist の実測へ(README の英日・React 版と Solid 版の README・Skill・サイトのトップ・はじめるの注意・ガイド lite・API リファレンスの日英と `/lite` の表・API リファレンスの Solid の注)。
