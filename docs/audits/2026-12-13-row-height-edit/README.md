@@ -15,7 +15,7 @@
 | 5 | 別視点の見直しの修正 | 済み(下の「別視点の見直し(段 5)」) |
 | 6 | ハーネス・3 ブラウザ・実アプリ 6 本の点検と修正 | 済み(下の「実ブラウザの確かめ(段 6)」「実アプリでの点検(段 6b)と修正(段 6c)」) |
 | 7 | `audit:test` 全体・1.19.0 との回帰比較・全ゲート・大きさ・PR | 済み(`audit:test` 両版 1,967 / 1,967、新しい props を書かない表は 1.19.0 と差なし、ゲートは `size:check` の上限の判断を待つほか全部通る、ドキュメントの大きさの数字を今の dist の実測へ。下の「段 7 の確かめ」) |
-| 8 | 大きさの上限・CLAUDE.md の記録 | 済み(2026-12-13 カードでユーザーの OK: 上限は実測 + 0.5KB = full 288.5 / lite 133.4 / standard 162.6 / solid-full 311.5 / solid-lite 142.5 / solid-standard 175.6KB、1.21.0 までの全部入りの目安は 290KB から 300KB へ)。PR #111 のマージの OK 待ち |
+| 8 | 大きさの上限・CLAUDE.md の記録 | 済み(2026-12-13 カードでユーザーの OK: 上限は実測 + 0.5KB、1.21.0 までの全部入りの目安は 290KB から 300KB へ。依存の更新の PR #110 が先にマージされたので main を取り込み、取り込んだ後の実測で決め直した = full 290.0 / lite 135.0 / standard 164.2 / solid-full 313.1 / solid-lite 144.1 / solid-standard 177.2KB。下の「段 8」)。PR #111 のマージの OK 待ち |
 
 ## 決めたこと(見本の 8 つの選択。すべておすすめ)
 
@@ -233,3 +233,10 @@ pack した 1.20.0 の候補の tarball(1.19.0 の版の名前のまま)を入�
 - 大きさ(esbuild): full 287.95KB(1.19.0 の 274.23KB から +13.72)・lite 132.90(+3.40)・standard 162.07(+3.39)・solid-full 310.98(+14.17)・solid-lite 141.93(+3.60)・solid-standard 175.04(+3.57)。ai / ai-agent / solid-ai は不変。`/lite` で足すと `rowHeightsFeature` +0.5KB(Solid 版 +0.5)・`rowEditFeature` +10.8KB(Solid 版 +10.4)、`standardFeatures` + `serverSideFeature` は 166.98KB。段 4 の +8.6KB から増えたのは段 5 / 6c の修正(帯の置き場所・エラーの欄・バーとページ送りの保存・取り直しの間の保存・`Ctrl+Z`・選択の一覧のキーほか)。
 - 機能なしの lite の +3.4KB の中身(npm の 1.19.0 の dist と minify 後の大きさを比べた。合わせて +10.0KB): シェルの配線(行の高さの表を渡す・帯とエラーの欄の口・`wrapText` のセル)+3.8KB、編集の確定の行の編集の口と行の検査(core `editController`)+1.7KB、ハンドル(`stopRowEdit`・`setCellValues` の行の検査、core `gridApi`)+1.5KB、`wrapText` の行の数え方(core `utils/wrapText`。`wrapText` は本体)+1.1KB、見ている行を保つ口(`viewportSyncController`)+0.5KB、機能の代役(`engine/features`)+0.5KB、縮めて写す累積和と高さの表(`verticalGeometry` / `verticalLayout` / `rowHeights`)+0.8KB。全部入りの +43.5KB(minify 後)の多くは行の編集の部品(core `engine/rowEditController` 27.2KB)。
 - ドキュメントの大きさの数字を今の dist の実測へ(README の英日・React 版と Solid 版の README・Skill・サイトのトップ・はじめるの注意・ガイド lite・API リファレンスの日英と `/lite` の表・API リファレンスの Solid の注)。
+
+## 段 8: 依存の更新(#110)を取り込んだ後(2026-12-13)
+
+- 依存の更新の PR #110(`@tanstack/virtual-core` 3.19.11 → 3.20.0 ほか。約 1.5KB)が先にマージされたので、main を取り込んだ(衝突は `scripts/size-budget.json` だけ。`_note` は 1.19.0 の後に依存の更新の段落 → 1.20.0 の段落の順)。版上げと公開は 2 つの PR をまとめて 1.20.0 として 1 回。
+- 大きさ(esbuild): full 289.48(main の 275.73 から +13.75)・lite 134.44(+3.37)・standard 163.66(+3.33)・solid-full 312.55(+14.16)・solid-lite 143.52(+3.57)・solid-standard 176.61(+3.55)。`standardFeatures` + `serverSideFeature` は 168.62KB。`/lite` で足すと `rowEditFeature` +10.8KB(Solid 版 +10.3)・`rowHeightsFeature` +0.5KB(Solid 版 +0.5)。上限は実測 + 0.5KB(切り上げ)= full 290.0 / lite 135.0 / standard 164.2 / solid-full 313.1 / solid-lite 144.1 / solid-standard 177.2KB。
+- ドキュメントの大きさの数字を取り込んだ後の dist の実測へ(README の英日・React 版と Solid 版の README・Skill・サイトのトップ・はじめるの注意・ガイド lite・API リファレンスの日英と `/lite` の表・API リファレンスの Solid の注)。API リファレンスの `/lite` の表の機能ごとの大きさは古い版の値が残っていた(`fillHandle` 9.8 → 10.7KB・`export` 3.5 → 4.6KB・`newRow` 1.9 → 2.5KB ほか)ので、41 の部品すべてを測り直した(`headerFilters` / `findReplace` / `diffView` / `standardContextMenu` は要る機能の上に足したときの増え方)。
+- 確かめ: `t-row-height-edit.mjs` は React 版・Solid 版とも 71 / 71。tsc ×2 0・eslint 0・`vp test` 4,390・Solid 版 typecheck 0 / test 542 / test:ssr 13・`size:check`・`types:check` 21 / 21・`examples:check` 4 / 4・サイトの `next build`。
