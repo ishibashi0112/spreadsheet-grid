@@ -47,10 +47,11 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
 - Return a height (px). `undefined` / `null` / 0 or less use `rowHeight` (0 or less warns once in development).
 - The second argument is `{ rowIndex, rowKey, pinned? }` (`rowIndex` is the running number in the displayed order).
 - Heights are read again when `rows` or the function changes. Row objects that are the same as before aren't asked again, so after writing one cell only the changed row is asked (tens of ms even with 1,000,000 rows). Sorting and filtering don't ask again either, so a function that varies heights by `ctx.rowIndex` (the position in the order) keeps the earlier values (create the function again if heights depend on the position).
+- The function is called for every row, not only the visible ones (to know the total height and the scroll positions). Avoid heavy work and decide from the row object's values.
 
 ### Heights that depend on values outside the row
 
-When the height depends on something outside the row object, such as a list of open rows or a display toggle, create the function again (when the function changes, every row's height is read again).
+When the height depends on something outside the row object, such as a list of open rows or a display toggle, create the function again (when the function changes, every row's height is read again). Solid doesn't track signals read inside the function either (heights aren't read again when they change), so swap the whole function as in the example below.
 
 ```tsx tab="React"
 const getRowHeight = useCallback(
@@ -81,7 +82,7 @@ So the grid keeps the body height at 15,000,000px or less (8,000,000px in Firefo
 
 ## The rows you are looking at don't move
 
-When rows above the screen change height (for example, a note in an upper row was edited and the row got taller), the rows you are looking at stay where they are. The grid remembers the top visible row and adjusts the scroll position by the change in height. On sorting and filtering, the scroll position is kept.
+When rows above the screen change height (for example, a note in an upper row was edited and the row got taller), the rows you are looking at stay where they are. The grid remembers the top visible row and adjusts the scroll position by the change in height. The same happens when `getRowHeight` is switched to another function or removed (when every row's height changes). On sorting and filtering, the scroll position is kept.
 
 ## With other rows
 
@@ -100,6 +101,8 @@ In tables with pagination (`pagination`), only the rows of the current page are 
 Rows taller than `rowHeight` align their content by the grid's or the column's `verticalAlign`. When unset, wrapping columns (`wrapText` and `autoHeight` columns) align to the top and others to the middle. Cells aligned to the top get `.ssg-body-cell--valign-top`.
 
 Wrap long text with the column's `wrapText: true`. Text wraps at line breaks and the column width and is cut at the cell's height (the last line that doesn't fit ends with "…").
+
+Wrapped text uses `line-height: 1.4` with 0.4em padding above and below. A row that shows n lines needs about "font size × (1.4 × n + 0.8) + 1px (the bottom border)": with 14px text, 52px for 2 lines and 71px for 3 lines. The grid counts the lines that fit from the row height, so the "…" stays in the right place when you change the font size.
 
 | | `wrapText` | `autoHeight` |
 | --- | --- | --- |

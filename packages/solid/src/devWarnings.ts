@@ -421,15 +421,15 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
         warnOncePerGrid(
           warned,
           'autoHeightServerSide',
-          '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高にフォールバックします。\n' +
-            '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height.',
+          '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n' +
+            '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height (or getRowHeight when given).',
         );
       } else if (typeof reason === 'number') {
         warnOncePerGrid(
           warned,
           'autoHeightMaxRows',
-          `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${reason} 行)。uniform 行高にフォールバックします。\n` +
-            `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${reason}). Falling back to a uniform row height.`,
+          `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${reason} 行)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n` +
+            `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${reason}). Falling back to a uniform row height (or getRowHeight when given).`,
         );
       }
     },

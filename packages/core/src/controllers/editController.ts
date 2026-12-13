@@ -81,8 +81,9 @@ export type EditControllerArgs<T extends object> = {
 export type EditRowEditFieldOutcome =
   | { type: 'rejected'; message: string }
   | { type: 'stay' }
+  | { type: 'keep' }
   | { type: 'saved' }
-  | { type: 'field'; cell: CellCoord }
+  | { type: 'field'; cell: CellCoord; select?: boolean | undefined }
   | { type: 'strip'; button: 'save' | 'cancel' };
 
 export type EditRowEditPort<T> = {
@@ -96,7 +97,7 @@ export type EditRowEditPort<T> = {
   ) => EditRowEditFieldOutcome;
   cancelField: (viewRow: number) => 'row' | 'field' | null;
   focusStrip: (button: 'save' | 'cancel') => boolean;
-  openField: (cell: CellCoord) => void;
+  openField: (cell: CellCoord, select?: boolean) => void;
   // 行のキーで届いた確定(閉じた後の custom エディタの ctx.commit・表から外れた行の打ちかけ)。行の編集の行なら下書きへ書いて
   //   結果を返し、ほかの行なら null。
   commitKeyed: (
@@ -803,6 +804,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
         return null;
       case 'rejected':
         return { status: 'rejected', message: outcome.message };
+      case 'keep':
+        // 保存できず、エラーは行の全体(帯)。エディタは開いたまま(この欄のエラーの印は付けない)。
+        return { status: 'committed' };
       case 'strip': {
         editorActionGuardRef.current = true;
         const focused = rowEdit.focusStrip(outcome.button);
@@ -814,7 +818,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
       case 'field': {
         editorActionGuardRef.current = true;
         const immediate = moveFocusToRootFromEditor();
-        scheduleAfterEdit(outcome.cell, null, editingCell.row, immediate, undefined, undefined, rowEdit.openField);
+        const select = outcome.select === true;
+        scheduleAfterEdit(outcome.cell, null, editingCell.row, immediate, undefined, undefined, (cell) => rowEdit.openField(cell, select));
         dispatch(gridActions.stopEdit());
         return { status: 'committed' };
       }

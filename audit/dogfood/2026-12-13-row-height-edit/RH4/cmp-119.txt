@@ -1,0 +1,197 @@
+{
+ "S1": {
+  "ev": [
+   {
+    "type": "updateRows",
+    "data": [
+     {
+      "rowKey": 1,
+      "changes": [
+       {
+        "columnKey": "name",
+        "previousValue": "名前1",
+        "newValue": "新"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "cell": "新✓",
+  "active": "ssg-shell"
+ },
+ "S2": {
+  "ev": [
+   {
+    "type": "updateRows",
+    "data": [
+     {
+      "rowKey": 1,
+      "changes": [
+       {
+        "columnKey": "name",
+        "previousValue": "名前1",
+        "newValue": "新"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "writeError",
+    "data": {
+     "message": "保存できませんでした",
+     "updates": [
+      [
+       {
+        "columnKey": "name",
+        "previousValue": "名前1",
+        "newValue": "新"
+       }
+      ]
+     ]
+    }
+   }
+  ],
+  "cell": "名前1✕",
+  "bar": [
+   "保存に失敗しました(1 行)。値を元に戻しました",
+   "保存に失敗しました。値を戻しました"
+  ]
+ },
+ "S3": {
+  "ev": [
+   {
+    "type": "updateRows",
+    "data": [
+     {
+      "rowKey": 1,
+      "changes": [
+       {
+        "columnKey": "name",
+        "previousValue": "名前1",
+        "newValue": "新"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "range": "21–40 / 200 行",
+  "notice": []
+ },
+ "S4": {
+  "ev": [
+   {
+    "type": "updateRows",
+    "data": [
+     {
+      "rowKey": 1,
+      "changes": [
+       {
+        "columnKey": "name",
+        "previousValue": "名前1",
+        "newValue": "新"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "cell": "新",
+  "notice": []
+ },
+ "S4b": {
+  "ev": [
+   "noopPointerDown",
+   "noopMouseDown",
+   "updateRows",
+   "noopClick"
+  ]
+ },
+ "S5": {
+  "ev": [],
+  "cell": "名前1",
+  "notice": []
+ },
+ "S6": {
+  "written": 0,
+  "skipped": [
+   {
+    "rowKey": 4,
+    "columnKey": "name",
+    "reason": "notShown"
+   }
+  ],
+  "saved": "none",
+  "slow": false,
+  "ev": []
+ },
+ "S8": {
+  "r": {
+   "replaced": 1,
+   "skipped": 0
+  },
+  "ev": [
+   {
+    "type": "rowsChange",
+    "data": [
+     1
+    ]
+   }
+  ],
+  "bar": "1 / 4\n↑\n↓\n×\n置換\nすべて置換\n選んだ範囲だけ\n1 件を置換しました"
+ },
+ "S7": {
+  "r": {
+   "replaced": 4,
+   "skipped": 0
+  },
+  "ev": [
+   {
+    "type": "rowsChange",
+    "data": [
+     1
+    ]
+   },
+   {
+    "type": "rowsChange",
+    "data": [
+     2,
+     3,
+     4,
+     5
+    ]
+   }
+  ],
+  "bar": "0 件\n↑\n↓\n×\n置換\nすべて置換\n選んだ範囲だけ\n4 件を置換しました",
+  "notice": []
+ },
+ "S9": {
+  "ev": [
+   {
+    "type": "rowsChange",
+    "data": [
+     1,
+     2
+    ]
+   }
+  ],
+  "cells": [
+   "",
+   ""
+  ],
+  "undo": [
+   "名前1",
+   "u2@example.jp"
+  ]
+ },
+ "S10": {
+  "active": [
+   "ssg-bar-chip ssg-bar-chip--emphasis ssg-bar-chip--action",
+   "email"
+  ],
+  "ev": []
+ }
+}
+console: 

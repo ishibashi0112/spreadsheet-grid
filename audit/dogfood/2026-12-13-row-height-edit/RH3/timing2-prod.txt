@@ -1,0 +1,2 @@
+run 1 setCellValues 1 cell (memo longer): 75ms calls=1 | setCellValues 1 cell (amount only): 99ms calls=1 | sort amount desc: 794ms calls=0 | sort off: 157ms calls=0 | filter 旅費: 37ms calls=0 | filter off: 122ms calls=0 | undo (Ctrl+Z equivalent: nothing): 7ms calls=0 totalCalls 1000002
+run 2 setCellValues 1 cell (memo longer): 77ms calls=1 | setCellValues 1 cell (amount only): 94ms calls=1 | sort amount desc: 769ms calls=0 | sort off: 145ms calls=0 | filter 旅費: 33ms calls=0 | filter off: 131ms calls=0 | undo (Ctrl+Z equivalent: nothing): 7ms calls=0 totalCalls 1000002

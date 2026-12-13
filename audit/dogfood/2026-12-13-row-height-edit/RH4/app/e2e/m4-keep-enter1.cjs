@@ -1,0 +1,22 @@
+// keep: 1 つの欄だけ直して、refreshServerSide() の直後に Enter
+const { chromium } = require('playwright')
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+;(async () => {
+  const q = process.argv[2] || 'refetch=keep'
+  const gap = Number(process.argv[3] || 0)
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+  await page.goto('http://127.0.0.1:5804/min.html?case=server&' + q)
+  await page.waitForFunction(() => [...document.querySelectorAll('.ssg-body-row[data-row-index="0"]')].some((r) => r.textContent.includes('名前1')))
+  const cell = (i, k) => page.locator(`.ssg-body-row[data-row-index="${i}"] [data-ssg-col-key="${k}"]`).first()
+  const text = (i, k) => page.evaluate(({ i, k }) => { for (const r of document.querySelectorAll(`.ssg-body-row[data-row-index="${i}"]`)) { const c = r.querySelector(`[data-ssg-col-key="${k}"]`); if (c) return c.textContent } return null }, { i, k })
+  const st = () => page.evaluate(() => ({ ev: window.__min.events.map((e) => e.type + (e.data?.reason ? ':' + e.data.reason : '')), strip: document.querySelector('.ssg-row-edit-strip')?.textContent ?? null, editor: document.querySelector('.ssg-cell-editor-input')?.value ?? null, refetching: document.querySelector('.ssg-root').className.includes('refetching'), db: window.__min.db()[2].name }))
+  await cell(2, 'name').dblclick(); await page.keyboard.press('Control+A'); await page.keyboard.type('C3')
+  await page.evaluate(() => window.__grid.current.refreshServerSide())
+  if (gap) await sleep(gap)
+  await page.keyboard.press('Enter'); await sleep(100)
+  console.log(`gap=${gap} after Enter:`, JSON.stringify(await st()), 'cell', await text(2, 'name'))
+  await sleep(1500)
+  console.log(`gap=${gap} after refetch:`, JSON.stringify(await st()), 'cell', await text(2, 'name'))
+  await browser.close()
+})()

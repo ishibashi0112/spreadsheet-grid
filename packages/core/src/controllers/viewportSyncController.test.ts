@@ -658,4 +658,48 @@ describe('createScrollScaleAnchor × 行の高さの変化(1.20.0)', () => {
     expect(raw.scrollTop * scaleAfter).toBeCloseTo(logical + 1_000, 3);
     expect(onAnchored).toHaveBeenCalledTimes(1);
   });
+
+  it('RH3-01: 新しい高さの合計が短くて末尾へ詰められていたら、表が最後に見た位置から見ていた行を探す', () => {
+    const { element, raw } = createScrollElement();
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    const tall = rowsOf(keys.map(() => 100));
+    let known = 50_010;
+    raw.scrollTop = known;
+    anchor.update(element, 1, onAnchored, { ...tall, getScrollTop: () => known });
+    // 100px → 40px(合計 100,000 → 40,000)。描いた時点でブラウザが末尾(40,000 − 200)へ詰めている。
+    Object.assign(raw, { scrollHeight: 40_000, scrollTop: 39_800 });
+    anchor.update(element, 1, onAnchored, { ...rowsOf(keys.map(() => 40)), getScrollTop: () => known });
+    // 見ていた行 500 の上端(20,000)+ 行の中の 10px(低くなった行の中では行の高さで切らない)。
+    expect(raw.scrollTop).toBe(20_010);
+    expect(onAnchored).toHaveBeenCalledWith(20_010);
+    // 詰められていない(末尾でない)ときは今の位置から探す。
+    known = 20_010;
+    raw.scrollTop = 20_010;
+    Object.assign(raw, { scrollHeight: 100_000 });
+    anchor.update(element, 1, onAnchored, { ...rowsOf(keys.map(() => 100)), getScrollTop: () => 99_999 });
+    expect(raw.scrollTop).toBe(50_010);
+    // 行の中の下の方(行 500 の上端 + 80)を見ていて行が 40px になったら、行 500 の中に収める(次の行を先頭にしない)。
+    raw.scrollTop = 50_080;
+    anchor.update(element, 1, onAnchored, { ...rowsOf(keys.map(() => 100)) });
+    anchor.update(element, 1, onAnchored, { ...rowsOf(keys.map(() => 40)) });
+    expect(raw.scrollTop).toBe(20_039);
+  });
+
+  it('RH3-02: 関数を外した・付けた(一様な行 ↔ 行ごとの高さ)ときも見ている行を保つ。どちらも一様な表は今までどおり', () => {
+    const { element, raw } = createScrollElement();
+    const anchor = createScrollScaleAnchor();
+    const onAnchored = vi.fn();
+    const getRowKey = (i: number) => keys[i];
+    raw.scrollTop = 30_010;
+    anchor.update(element, 1, onAnchored, { rowMetrics: createUniformRowMetrics(1000, 100), getRowKey, variable: false });
+    anchor.update(element, 1, onAnchored, { ...rowsOf(keys.map(() => 40)), variable: true });
+    expect(raw.scrollTop).toBe(12_010);
+    anchor.update(element, 1, onAnchored, { rowMetrics: createUniformRowMetrics(1000, 100), getRowKey, variable: false });
+    expect(raw.scrollTop).toBe(30_010);
+    // 一様 → 一様(rowHeight を変えた)は 1.19.0 と同じ(物理の位置のまま)。
+    anchor.update(element, 1, onAnchored, { rowMetrics: createUniformRowMetrics(1000, 50), getRowKey, variable: false });
+    expect(raw.scrollTop).toBe(30_010);
+    expect(onAnchored).toHaveBeenCalledTimes(2);
+  });
 });

@@ -2886,8 +2886,8 @@ export function useGridShell<T extends object>({
       warnOncePerGrid(
         devWarnedRef.current,
         'autoHeightServerSide',
-        '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高にフォールバックします。\n' +
-          '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height.',
+        '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n' +
+          '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height (or getRowHeight when given).',
       );
       return;
     }
@@ -2895,8 +2895,8 @@ export function useGridShell<T extends object>({
       warnOncePerGrid(
         devWarnedRef.current,
         'autoHeightMaxRows',
-        `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${viewRowCount} 行)。uniform 行高にフォールバックします。\n` +
-          `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${viewRowCount}). Falling back to a uniform row height.`,
+        `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${viewRowCount} 行)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n` +
+          `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${viewRowCount}). Falling back to a uniform row height (or getRowHeight when given).`,
       );
     }
   }, [autoHeight, hasAutoHeightColumn, viewRowCount, isServerSide]);
@@ -3396,9 +3396,17 @@ export function useGridShell<T extends object>({
   //   (行を書き換えて背が伸びた・serverSide のブロックが届いた)。auto-height の測り直しは測る側が直すので、その回数を token に。
   const rowHeightsActive = rowHeightsTable !== null;
   const anchorRowKeyGetter = layoutRowModel.getRowKey;
+  //   変更(1.20.0 の実アプリでの点検 RH3-01 / RH3-02): 行ごとの高さの無い表にも渡し(variable で見分ける。関数を外した・付けた
+  //   ときも見ている行を保つ)、表が最後に見たスクロールの位置も渡す(新しい高さの合計が短いと末尾へ詰められるため)。
   const scrollAnchorRows = useMemo(
-    () => (rowHeightsActive ? { rowMetrics, getRowKey: anchorRowKeyGetter, token: autoHeightVersion } : undefined),
-    [rowHeightsActive, rowMetrics, anchorRowKeyGetter, autoHeightVersion],
+    () => ({
+      rowMetrics,
+      getRowKey: anchorRowKeyGetter,
+      token: autoHeightVersion,
+      variable: rowHeightsActive,
+      getScrollTop: () => gridStore.getViewState().scrollTop,
+    }),
+    [rowHeightsActive, rowMetrics, anchorRowKeyGetter, autoHeightVersion, gridStore],
   );
   const cancelActiveCellFollow = useGridViewportSync({
     scrollRef: scrollContainerRef,
@@ -4241,6 +4249,8 @@ export function useGridShell<T extends object>({
     canEditCell,
     // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
     commitRows: (nextRows: T[]) => writeRowsChange?.(nextRows),
+    // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査で断られる行は置換の数に入れない。
+    checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
     // 変更(1.15.0 / ページ送り): 選んだ範囲は通し番号で(探す行モデルが全ページのため)。
     getSelection: () =>
       pageStart === 0
@@ -4482,7 +4492,9 @@ export function useGridShell<T extends object>({
     rowModel: entryRowModel,
     visibleColumns: orderedColumns,
     columns,
-    readOnly: editCommitLocked,
+    // 変更(1.20.0 の実アプリでの点検 RH4-01): 取り直しの間も欄は下書きへ書き、保存は終わってから(書き戻しを受け付けないため)。
+    readOnly,
+    saveLocked: refetchingRows,
     canEditCell,
     validateRow: rowEditParts ? (validateRow as ((row: T) => unknown) | undefined) : undefined,
     // 利用者の rowKeyGetter のまま(無い表は行のオブジェクトで見分ける。1.20.0 の見直し QA-1)。
@@ -4606,6 +4618,11 @@ export function useGridShell<T extends object>({
   const editingColumn = uiState.editingCell
     ? orderedColumns[uiState.editingCell.col]
     : undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH2-01): 行の編集で開いている欄が検査を通らないときのメッセージ(エディタの枠の印)。
+  const editorRowEditError =
+    rowEditState !== null && editingColumn !== undefined && uiState.editingCell?.row === rowEditState.viewRow
+      ? rowEditState.errorKeys.get(editingColumn.key)
+      : undefined;
   // 追加(段階 2 の確かめ直し N3-2): 編集中のセルが上にそろえて描かれているか(GridBodyLayer の alignTop と同じ条件)。
   //   複数行のエディタの 1 行目をセルの文字にそろえるのに使います。
   const editorAlignTop =
@@ -6460,6 +6477,14 @@ export function useGridShell<T extends object>({
       if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
         return true;
       }
+      // 追加(1.20.0 の実アプリでの点検 RH1-02): 行の編集の間は、帯のボタンと表(エディタを閉じた欄・チェックボックスの欄)の
+      //   Escape も使う(行を取り消す。Mantine の Modal と <dialog> まで閉じていた)。
+      if (
+        engine.rowEdit.isEditing() &&
+        (target === root || target.hasAttribute('data-ssg-ime-input') || target.closest('[data-ssg-row-edit-strip]') !== null)
+      ) {
+        return true;
+      }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
         // 変更(1.0.1 の確かめ直し J): コピー範囲の点線を出している間の Escape も、点線を消すのに使う(1 セルのコピーでも)。
         return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || copiedSelection !== null;
@@ -6753,6 +6778,7 @@ export function useGridShell<T extends object>({
     checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
     wrapRowsUpdate: rowEditWired ? engine.rowEdit.wrapRowsUpdate : undefined,
     stopRowEdit: rowEditActive ? engine.rowEdit.stopRowEdit : undefined,
+    flushRowEditSave: rowEditActive ? engine.rowEdit.flushPendingSave : undefined,
     detailRowEnabled,
     detailIsExpandable,
     detailIndexCacheRef: detailIndexCacheHolder,
@@ -7184,6 +7210,7 @@ export function useGridShell<T extends object>({
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
                   leadingInset={editorLeadingInset}
+                  rowEditError={editorRowEditError}
                 />
 
                 <GridBodyLayer
@@ -7468,6 +7495,7 @@ export function useGridShell<T extends object>({
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
                   leadingInset={editorLeadingInset}
+                  rowEditError={editorRowEditError}
                 />
 
                 <GridBodyLayer
@@ -7754,6 +7782,7 @@ export function useGridShell<T extends object>({
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
                   leadingInset={editorLeadingInset}
+                  rowEditError={editorRowEditError}
                 />
 
                 <GridBodyLayer

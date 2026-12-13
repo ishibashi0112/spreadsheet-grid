@@ -124,6 +124,9 @@ type CellEditorLayerProps<T> = {
   alignTop?: boolean;
   // 追加(1.9.0 / ツリーデータ): 枠の左を空ける幅(CSS の長さ。木の列の字下げと開閉の印を隠さない)。
   leadingInset?: string | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH2-01): 行の編集で、開いている欄が検査(validateRow)を通らないときのメッセージ(枠に
+  //   data-ssg-row-edit-error と説明。入力欄の枠を赤くする)。エディタの中の reject の吹き出しとは別(保存のときの検査の結果)。
+  rowEditError?: string | undefined;
 };
 
 // 追加: 編集中セルの上にエディタを重ねる editor layer です。
@@ -154,6 +157,7 @@ export function CellEditorLayer<T>({
   domId,
   alignTop,
   leadingInset,
+  rowEditError,
 }: CellEditorLayerProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -470,6 +474,8 @@ export function CellEditorLayer<T>({
       {...(editorSession
         ? { role: 'group', 'aria-label': editLabel }
         : {})}
+      data-ssg-row-edit-error={editorSession && rowEditError !== undefined ? '' : undefined}
+      aria-description={editorSession ? rowEditError : undefined}
       // 追加(見直し): 編集中のセルが aria-owns でこの枠を子に持ちます(開いているペインの枠だけ)。
       id={isOpen && editorSession ? domId : undefined}
     >

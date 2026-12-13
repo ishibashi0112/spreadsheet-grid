@@ -277,6 +277,12 @@ export type ScrollAnchorRows = {
   getRowKey: (viewIndex: number) => GridRowKey | undefined;
   // 行の高さを別の所(auto-height の測り直し)が直した回数。変わったコミットでは直さない。
   token?: number | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH3-02): 行ごとの高さ(getRowHeight)の表か。前と今のどちらかがそうなら、高さが変わったときに
+  //   見ている行を保ちます(関数を外した・付けたときも)。どちらも違う表は今までどおり(行で保たない)。省けば true。
+  variable?: boolean | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH3-01): 表が最後に見た縦のスクロールの位置(物理。view スライス)。新しい高さの合計が短いと
+  //   描いた時点でブラウザが位置を末尾へ詰めているので、詰められたときはこの位置から見ていた行を探します。
+  getScrollTop?: (() => number) | undefined;
 };
 
 export type ScrollScaleAnchor = {
@@ -310,19 +316,26 @@ export const createScrollScaleAnchor = (): ScrollScaleAnchor => {
       if (scrollElement === null || scrollElement !== element) {
         return;
       }
-      const heightsChanged =
-        rows !== undefined &&
-        prevRows !== undefined &&
-        rows.rowMetrics !== prevRows.rowMetrics &&
-        rows.token === prevRows.token;
-      if (rows !== undefined && prevRows !== undefined && rows.token !== prevRows.token) {
+      const rowsInPlay =
+        rows !== undefined && prevRows !== undefined && (rows.variable !== false || prevRows.variable !== false);
+      const heightsChanged = rowsInPlay && rows.rowMetrics !== prevRows.rowMetrics && rows.token === prevRows.token;
+      if (rowsInPlay && rows.token !== prevRows.token) {
         // 測る側が直した(同じ描画の中で物理の位置も新しい率で直してある)。
         return;
       }
       if (scale === verticalScaleFactor && !heightsChanged) {
         return;
       }
-      const before = scrollElement.scrollTop;
+      const actual = scrollElement.scrollTop;
+      let before = actual;
+      if (heightsChanged && rows.getScrollTop !== undefined) {
+        // 追加(1.20.0 の実アプリでの点検 RH3-01): 末尾へ詰められていたら、表が最後に見た位置から探します(背の高い関数から
+        //   低い関数へ替えると、見ていた行から外れて表の末尾が出ていた)。
+        const known = rows.getScrollTop();
+        if (known > actual + 1 && actual >= scrollElement.scrollHeight - scrollElement.clientHeight - 1) {
+          before = known;
+        }
+      }
       if (maxTop > 0 && before >= maxTop - 1) {
         return;
       }
@@ -336,15 +349,19 @@ export const createScrollScaleAnchor = (): ScrollScaleAnchor => {
           anchorRow < rows.rowMetrics.rowCount &&
           prevRows.getRowKey(anchorRow) === rows.getRowKey(anchorRow)
         ) {
-          logicalAfter = rows.rowMetrics.rowTop(anchorRow) + (logicalBefore - prevMetrics.rowTop(anchorRow));
+          // 変更(1.20.0 の実アプリでの点検 RH3-01): 行の中の位置は新しい行の高さの中に収めます(低くなった行の中の下の方を
+          //   見ていたとき、次の行が先頭になっていた)。
+          const offset = logicalBefore - prevMetrics.rowTop(anchorRow);
+          const nextHeight = rows.rowMetrics.rowsHeight(anchorRow, anchorRow);
+          logicalAfter = rows.rowMetrics.rowTop(anchorRow) + Math.min(offset, Math.max(nextHeight - 1, 0));
         }
       }
       const target = logicalToPhysicalScrollTop(logicalAfter, verticalScaleFactor);
-      if (Math.abs(target - before) < 1) {
+      if (Math.abs(target - actual) < 1) {
         return;
       }
       scrollElement.scrollTop = target;
-      if (scrollElement.scrollTop !== before) {
+      if (scrollElement.scrollTop !== actual) {
         onAnchored(scrollElement.scrollTop);
       }
     },

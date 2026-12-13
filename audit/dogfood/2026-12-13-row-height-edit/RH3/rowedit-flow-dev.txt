@@ -1,0 +1,57 @@
+=== A: 保存(Tab で回って 2 つの欄を直し、Enter)
+before {"id":2,"date":"2020-01-02","dept":"開発部","account":"広告宣伝費","memo":"電話代 10 月分","amount":-214620,"staff":"渡辺 真由美","status":"未承認"}
+focus INPUT[number]  金額 を編集 val=-214620
+rows[1] before save (should be unchanged) {"id":2,"date":"2020-01-02","dept":"開発部","account":"広告宣伝費","memo":"電話代 10 月分","amount":-214620,"staff":"渡辺 真由美","status":"未承認"}
+logs before save ["onRowEditStart {\"rowKey\":2,\"rowIndex\":1}"]
+cells show draft? id=T0000002 / date=2020-01-02 / dept=開発部 / account=広告宣伝費 / memo=キーボードで直した摘要 / amount=-214,620 / staff=渡辺 真由美 / status=未承認
+after Enter {"id":2,"date":"2020-01-02","dept":"開発部","account":"広告宣伝費","memo":"キーボードで直した摘要","amount":12345,"staff":"渡辺 真由美","status":"未承認"} active {"row":2,"col":5} focus DIV  ssg-shell val=
+logs ["onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":2,\"fields\":[\"memo\",\"amount\"]}]}","onRowEditStop {\"rowKey\":2,\"rowIndex\":1,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":2,\"parentId\":null,\"date\":\"2020-01-02\",\"dept\":\"開発部\",\"account\":\"広告宣伝費\",\"memo\":\"キーボードで直した摘要\",\"amount\":12345,\"staff\":\"渡辺 真由美\",\"status\":\"未承認\"}}"]
+strip null
+=== B: 保存の後の Ctrl+Z
+after undo {"id":2,"date":"2020-01-02","dept":"開発部","account":"広告宣伝費","memo":"電話代 10 月分","amount":-214620,"staff":"渡辺 真由美","status":"未承認"}
+logs ["onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":2,\"fields\":[\"memo\",\"amount\"]}]}"]
+after redo {"id":2,"date":"2020-01-02","dept":"開発部","account":"広告宣伝費","memo":"キーボードで直した摘要","amount":12345,"staff":"渡辺 真由美","status":"未承認"}
+logs ["onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":2,\"fields\":[\"memo\",\"amount\"]}]}"]
+=== C: 打ち始めで始めて Esc で取消
+focus DIV  ssg-shell val= strip null
+after Esc unchanged strip null focus DIV  ssg-shell val=
+logs []
+=== D: 検査(摘要を空に・金額 0)
+after Enter {"id":5,"date":"2020-01-05","dept":"開発部","account":"売上高","memo":"タクシー代","amount":-157890,"staff":"高橋 翔","status":"承認済"}
+strip {"text":"摘要: 摘要は必須です | 金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["memo:true","amount:true"],"msgs":["摘要: 摘要は必須です","金額: 金額は 0 以外にします","保存Enter","取消Esc"]} focus TEXTAREA[textarea]  摘要 を編集 val=
+logs ["onRowEditStart {\"rowKey\":5,\"rowIndex\":4}"]
+Shift+Tab -> INPUT[text]  勘定科目 を編集 val=売上高
+Tab -> TEXTAREA[textarea]  摘要 を編集 val=
+after typing 500 {"text":"金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["amount:true"],"msgs":["金額: 金額は 0 以外にします","保存Enter","取消Esc"]}
+after typing memo {"text":"金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["amount:true"],"msgs":["金額: 金額は 0 以外にします","保存Enter","取消Esc"]}
+after Enter {"id":5,"date":"2020-01-05","dept":"開発部","account":"売上高","memo":"タクシー代","amount":-157890,"staff":"高橋 翔","status":"承認済"} {"text":"金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["amount:true"],"msgs":["金額: 金額は 0 以外にします","保存Enter","取消Esc"]}
+logs []
+=== E: 行全体のエラー(未来の日付)を setCellValues で下書きへ
+setCellValues -> {"written":0,"skipped":[{"rowKey":6,"columnKey":"date","reason":"invalid","message":"未来の日付の取引は登録できません"}],"marked":[]} row {"id":6,"date":"2020-01-06","dept":"営業一部","account":"交際費","memo":"倉庫の棚卸しに伴う臨時の人件費","amount":1574580,"staff":"小林 誠","status":"未承認"} strip {"text":"金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["amount:true"],"msgs":["金額: 金額は 0 以外にします","保存Enter","取消Esc"]} focus INPUT[number]  金額 を編集 val=0
+after Enter {"id":6,"date":"2020-01-06","dept":"営業一部","account":"交際費","memo":"倉庫の棚卸しに伴う臨時の人件費","amount":1574580,"staff":"小林 誠","status":"未承認"} strip {"text":"金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["amount:true"],"msgs":["金額: 金額は 0 以外にします","保存Enter","取消Esc"]} focus INPUT[number]  金額 を編集 val=0
+logs []
+stopRowEdit() -> false {"text":"金額: 金額は 0 以外にします | 保存Enter | 取消Esc","y":"512-549","err":["amount:true"],"msgs":["金額: 金額は 0 以外にします","保存Enter","取消Esc"]}
+stopRowEdit({cancel}) -> true row {"id":6,"date":"2020-01-06","dept":"営業一部","account":"交際費","memo":"倉庫の棚卸しに伴う臨時の人件費","amount":1574580,"staff":"小林 誠","status":"未承認"} null
+logs ["onRowEditStop {\"rowKey\":5,\"rowIndex\":4,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":5,\"parentId\":null,\"date\":\"2020-01-05\",\"dept\":\"開発部\",\"account\":\"売上高\",\"memo\":\"タクシー代\",\"amount\":-157890,\"staff\":\"高橋 翔\",\"status\":\"承認済\"}}"]
+=== F: 編集中の Ctrl+Z(欄の外 = 帯のボタンにフォーカス)
+Ctrl+Z in editor -> TEXTAREA[textarea]  摘要 を編集 val=Ctrl+Zの {"text":"行を編集中 | 保存Enter | 取消Esc","y":"604-641","err":[],"msgs":["保存Enter","取消Esc"]}
+Ctrl+Z again -> TEXTAREA[textarea]  摘要 を編集 val=Ctrl+Z {"text":"行を編集中 | 保存Enter | 取消Esc","y":"604-641","err":[],"msgs":["保存Enter","取消Esc"]}
+Ctrl+Z 3 -> TEXTAREA[textarea]  摘要 を編集 val=Ctrl+ {"text":"行を編集中 | 保存Enter | 取消Esc","y":"604-641","err":[],"msgs":["保存Enter","取消Esc"]} row unchanged
+logs ["onRowEditStart {\"rowKey\":7,\"rowIndex\":6}"]
+=== G: ↓ で行を出る
+after ArrowDown in textarea TEXTAREA[textarea]  摘要 を編集 val=会議の弁当↓で保存 {"text":"行を編集中 | 保存Enter | 取消Esc","y":"640-677","err":[],"msgs":["保存Enter","取消Esc"]} active {"row":7,"col":4}
+after ArrowDown in number INPUT[number]  金額 を編集 val=1426589 {"text":"行を編集中 | 保存Enter | 取消Esc","y":"640-677","err":[],"msgs":["保存Enter","取消Esc"]} active {"row":7,"col":5}
+row7 {"id":8,"date":"2020-01-08","dept":"営業一部","account":"外注費","memo":"会議の弁当","amount":1426590,"staff":"佐藤 健太","status":"承認済"}
+logs ["onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":7,\"fields\":[\"memo\",\"amount\"]}]}","onRowEditStop {\"rowKey\":7,\"rowIndex\":6,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":7,\"parentId\":null,\"date\":\"2020-01-07\",\"dept\":\"営業一部\",\"account\":\"広告宣伝費\",\"memo\":\"Ctrl+\",\"amount\":777,\"staff\":\"佐藤 健太\",\"status\":\"承認済\"}}","onRowEditStart {\"rowKey\":8,\"rowIndex\":7}"]
+=== H: IME の変換中の Enter
+Enter during composition -> TEXTAREA[textarea]  摘要 を編集 val=第 3 四半期の決算の修正仕訳。前期に計上した外注費のうち、検収の終わっていなか 行を編集中 | 保存Enter | 取消Esc
+after insertText TEXTAREA[textarea]  摘要 を編集 val=第 3 四半期の決算の修正仕訳。前期に計上した外注費のうち、検収の終わっていなか 行を編集中 | 保存Enter | 取消Esc
+after Enter {"id":10,"date":"2020-01-10","dept":"営業一部","account":"売上高","memo":"第 3 四半期の決算の修正仕訳。前期に計上した外注費のうち、検収の終わっていなかった 2 件(合計 1,240,000 円)を今期へ振り替える。\n監査法人の指摘による。経理部長の承認済み。変換\n","amount":1600510,"staff":"山本 拓也","status":"差戻し"} 
+logs ["onRowEditStop {\"rowKey\":8,\"rowIndex\":7,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":8,\"parentId\":null,\"date\":\"2020-01-08\",\"dept\":\"営業一部\",\"account\":\"外注費\",\"memo\":\"会議の弁当\",\"amount\":1426590,\"staff\":\"佐藤 健太\",\"status\":\"承認済\"}}","onRowEditStart {\"rowKey\":10,\"rowIndex\":9}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":10,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":10,\"rowIndex\":9,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":10,\"parentId\":null,\"date\":\"2020-01-10\",\"dept\":\"営業一部\",\"account\":\"売上高\",\"memo\":\"第 3 四半期の決算の修正仕訳。前期に計上した外注費のうち、検収の終わっていなかった 2 件(合計 1,240,000 円)を今期へ振り替える。\\n監査法人の指摘による。経理部長の承認済み。変換\\n\",\"amount\":1600510,\"staff\":\"山本 拓也\",\"status\":\"差戻し\"}}"]
+=== I: タブ区切りの貼り付け(日付の欄へ 1 行)
+after paste INPUT[date]  日付 を編集 val=2020-03-03 {"text":"行を編集中 | 保存Enter | 取消Esc","y":"771-808","err":[],"msgs":["保存Enter","取消Esc"]}
+cells id=T0000011 / date=2020-03-03 / dept=総務部 / account=旅費交通費 / memo=貼り付けた摘要 / amount=4,321 / staff=佐藤 健太 / status=承認済
+rows unchanged before save? true
+after Enter {"id":11,"date":"2020-03-03","dept":"総務部","account":"旅費交通費","memo":"貼り付けた摘要","amount":4321,"staff":"佐藤 健太","status":"承認済"} null
+logs ["onRowEditStart {\"rowKey\":11,\"rowIndex\":10}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":11,\"fields\":[\"date\",\"dept\",\"account\",\"memo\",\"amount\",\"status\"]}]}","onRowEditStop {\"rowKey\":11,\"rowIndex\":10,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":11,\"parentId\":null,\"date\":\"2020-03-03\",\"dept\":\"総務部\",\"account\":\"旅費交通費\",\"memo\":\"貼り付けた摘要\",\"amount\":4321,\"staff\":\"佐藤 健太\",\"status\":\"承認済\"}}"]
+console []

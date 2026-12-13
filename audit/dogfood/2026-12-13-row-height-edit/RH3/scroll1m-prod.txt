@@ -1,0 +1,55 @@
+total logical height { total: 59163468, n: 1000000 }
+top: st=0 vis=0..11 firstTop=0 active=- issues=0
+scrollTop 0.001 (first row logical frac 0.0010): st=14999 vis=1018..1030 firstTop=-5.48 active=- issues=0
+scrollTop 0.1 (first row logical frac 0.1000): st=1499934 vis=100151..100163 firstTop=-42.19 active=- issues=0
+scrollTop 0.25 (first row logical frac 0.2500): st=3749834 vis=249787..249798 firstTop=-33.69 active=- issues=0
+scrollTop 0.5 (first row logical frac 0.5000): st=7499668 vis=499816..499828 firstTop=-75.69 active=- issues=0
+scrollTop 0.75 (first row logical frac 0.7500): st=11249502 vis=749808..749821 firstTop=-53 active=- issues=0
+scrollTop 0.9 (first row logical frac 0.9000): st=13499402 vis=899836..899849 firstTop=-29 active=- issues=0
+scrollTop 0.999 (first row logical frac 0.9990): st=14984336 vis=999003..999012 firstTop=-38 active=- issues=0
+scrollTop 1 (first row logical frac 1.0000): st=14999336 vis=999988..999999 firstTop=-12 active=- issues=["blank below last visible row: 1.00px (idx 999999)"]
+wheel +500 #0 dFirst=-: st=7000500 vis=466457..466468 firstTop=-24.69 active=- issues=0
+wheel +500 #1 dFirst=35: st=7001000 vis=466492..466506 firstTop=-84.69 active=- issues=0
+wheel +500 #2 dFirst=36: st=7001500 vis=466528..466537 firstTop=-0.69 active=- issues=0
+wheel +500 #3 dFirst=31: st=7002000 vis=466559..466571 firstTop=-33 active=- issues=0
+wheel +500 #4 dFirst=34: st=7002500 vis=466593..466605 firstTop=-37 active=- issues=0
+wheel +500 #5 dFirst=36: st=7003000 vis=466629..466639 firstTop=-37 active=- issues=0
+wheel +500 #6 dFirst=34: st=7003500 vis=466663..466674 firstTop=-53.69 active=- issues=0
+wheel +500 #7 dFirst=29: st=7004000 vis=466692..466702 firstTop=-33.69 active=- issues=0
+wheel -500 #0: st=7003500 vis=466663..466674 firstTop=-53.69 active=- issues=0
+wheel -500 #1: st=7003000 vis=466629..466639 firstTop=-37 active=- issues=0
+wheel -500 #2: st=7002500 vis=466593..466605 firstTop=-37 active=- issues=0
+wheel -500 #3: st=7002000 vis=466559..466571 firstTop=-33 active=- issues=0
+click row1: st=0 vis=0..11 firstTop=0 active=row1/aria3 issues=0
+Ctrl+End: st=14999336 vis=999988..999999 firstTop=-12 active=row999999/aria1000001 issues=["blank below last visible row: 1.00px (idx 999999)"]
+Ctrl+Home: st=0 vis=0..11 firstTop=0 active=row0/aria2 issues=0
+PageDown #0: st=6 vis=0..12 firstTop=-23.67 active=row11/aria13 issues=0
+PageDown #1: st=184 vis=12..24 firstTop=-37.76 active=row23/aria25 issues=0
+PageDown #2: st=328 vis=23..36 firstTop=-25.75 active=row35/aria37 issues=0
+PageDown #3: st=495 vis=35..47 firstTop=-32.46 active=row46/aria48 issues=0
+PageDown #4: st=646 vis=46..60 firstTop=-52.06 active=row59/aria61 issues=0
+PageDown #5: st=801 vis=59..72 firstTop=-3.43 active=row72/aria74 issues=0
+PageDown #6: st=967 vis=72..85 firstTop=-26.2 active=row84/aria86 issues=0
+PageDown #7: st=1146 vis=85..100 firstTop=-44.24 active=row99/aria101 issues=0
+PageDown #8: st=1319 vis=100..111 firstTop=-18.61 active=row110/aria112 issues=0
+PageDown #9: st=1460 vis=110..120 firstTop=-14.77 active=row119/aria121 issues=0
+PageDown #10: st=1624 vis=119..131 firstTop=-41.64 active=row130/aria132 issues=0
+PageDown #11: st=1781 vis=130..140 firstTop=-12.91 active=row139/aria141 issues=0
+PageUp from end #0: st=14999332 vis=999987..999999 firstTop=-83 active=row999988/aria999990 issues=0
+PageUp from end #1: st=14999172 vis=999977..999988 firstTop=-4 active=row999977/aria999979 HIDDEN active 192.2..228.2 vs body 196.2..861.2 issues=0
+PageUp from end #2: st=14999004 vis=999967..999977 firstTop=-5 active=row999967/aria999969 HIDDEN active 191.2..311.2 vs body 196.2..861.2 issues=0
+PageUp from end #3: st=14998854 vis=999958..999967 firstTop=-6 active=row999958/aria999960 HIDDEN active 190.2..226.2 vs body 196.2..861.2 issues=0
+PageUp from end #4: st=14998684 vis=999945..999957 firstTop=-55 active=row999946/aria999948 issues=0
+PageUp from end #5: st=14998532 vis=999937..999946 firstTop=0 active=row999937/aria999939 issues=0
+ArrowDown x10 near end: st=14998560 vis=999939..999948 firstTop=-18 active=row999947/aria999949 issues=0
+setActiveCell 500000: st=7502430 vis=500000..500011 firstTop=-2 active=row500000/aria500002 HIDDEN active 194.2..278.2 vs body 196.2..861.2 issues=0
+ArrowUp x15 from 500000: st=7502205 vis=499985..499996 firstTop=-2.69 active=row499985/aria499987 HIDDEN active 193.5..229.5 vs body 196.2..861.2 issues=0
+scrollToRow(0, start) target top-header=0.00 bottom-gap=629.00: st=0 vis=0..11 firstTop=0 active=rownull/arianull HIDDEN active 29591604.0..29591640.0 vs body 196.2..861.2 issues=0
+scrollToRow(1, start) target top-header=0.50 bottom-gap=628.50: st=9 vis=0..12 firstTop=-35.5 active=rownull/arianull HIDDEN active 29591570.0..29591606.0 vs body 196.2..861.2 issues=0
+scrollToRow(500000, start) target top-header=-2.00 bottom-gap=583.00: st=7502430 vis=500000..500011 firstTop=-2 active=row499985/aria499987 HIDDEN active -693.8..-657.8 vs body 196.2..861.2 issues=0
+scrollToRow(999999, start) target top-header=608.00 bottom-gap=1.00: st=14999336 vis=999988..999999 firstTop=-12 active=rownull/arianull HIDDEN active -29571200.0..-29571164.0 vs body 196.2..861.2 issues=["blank below last visible row: 1.00px (idx 999999)"]
+scrollToRow(500000, center) target top-header=290.00 bottom-gap=291.00: st=7502356 vis=499995..500005 firstTop=-42 active=row499985/aria499987 HIDDEN active -401.8..-365.8 vs body 196.2..861.2 issues=0
+scrollToRow(999999, end) target top-header=608.00 bottom-gap=1.00: st=14999336 vis=999988..999999 firstTop=-12 active=rownull/arianull HIDDEN active -29571200.0..-29571164.0 vs body 196.2..861.2 issues=["blank below last visible row: 1.00px (idx 999999)"]
+scrollToRow(123456, undefined) target top-header=1.56 bottom-gap=607.44: st=1850769 vis=123455..123466 firstTop=-82.44 active=rownull/arianull HIDDEN active 22291502.0..22291538.0 vs body 196.2..861.2 issues=0
+scrollToRow(999998, undefined) target top-header=624.00 bottom-gap=5.00: st=14999322 vis=999987..999999 firstTop=-44 active=rownull/arianull HIDDEN active -29571148.0..-29571112.0 vs body 196.2..861.2 issues=0
+console: []

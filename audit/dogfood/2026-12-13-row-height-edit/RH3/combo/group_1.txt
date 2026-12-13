@@ -1,0 +1,23 @@
+top: vis=0..15 firstTop=0 
+scroll 0.5: vis=499965..499979 firstTop=-1.69 
+scroll 1: vis=999996..1000006 firstTop=-28  ISSUES ["blank below last visible row: 1.00px (idx 1000006)"]
+click: vis=0..15 firstTop=0 active=1 
+Control+End: vis=999996..1000006 firstTop=-28 active=1000006  ISSUES ["blank below last visible row: 1.00px (idx 1000006)"]
+Control+Home: vis=0..15 firstTop=0 active=null 
+PageDown: vis=1..15 firstTop=-19.22 active=15 
+PageDown: vis=15..30 firstTop=-26.27 active=29 
+PageDown: vis=30..42 firstTop=-28.53 active=41 
+ArrowDown: vis=31..43 firstTop=-28.03 active=42 
+ArrowDown: vis=32..43 firstTop=-27.25 active=43 
+Control+End: vis=999996..1000006 firstTop=-28 active=1000006  ISSUES ["blank below last visible row: 1.00px (idx 1000006)"]
+PageUp: vis=999995..1000006 firstTop=-4 active=999995 HIDDEN(active 192.2..228.2 vs body 196.2..861.2) 
+PageUp: vis=999984..999995 firstTop=-5 active=999984 HIDDEN(active 191.2..227.2 vs body 196.2..861.2) 
+ArrowUp: vis=999983..999993 firstTop=-2 active=999983 HIDDEN(active 194.2..278.2 vs body 196.2..861.2) 
+ArrowUp: vis=999981..999992 firstTop=-35 active=999982 
+ArrowUp: vis=999981..999991 firstTop=-3 active=999981 HIDDEN(active 193.2..229.2 vs body 196.2..861.2) 
+scrollToRow(500000,start): vis=500000..500010 firstTop=-2 active=null HIDDEN(active 26054426.0..26054462.0 vs body 196.2..861.2) target top-hb=-2.0 bb-bottom=631.0
+scrollToRow(500000,end): vis=499990..500001 firstTop=-31 active=null HIDDEN(active 26054584.0..26054620.0 vs body 196.2..861.2) target top-hb=625.0 bb-bottom=4.0
+scrollToRow(999999,start): vis=999996..1000006 firstTop=-28 active=999981 HIDDEN(active -687.8..-651.8 vs body 196.2..861.2) target top-hb=100.0 bb-bottom=529.0 ISSUES ["blank below last visible row: 1.00px (idx 1000006)"]
+scrollToRow(0,start): vis=0..15 firstTop=0 active=null HIDDEN(active 33554432.0..33554468.0 vs body 196.2..861.2) target top-hb=0.0 bb-bottom=629.0
+rowCounts {"shown":1000000,"total":1000000,"loading":false} stats {"heightCalls":1000000,"labelCalls":0,"pinnedCalls":0}
+console []

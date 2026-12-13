@@ -43,7 +43,8 @@ export const normalizeValidationResult = (
   result: CellValidationResult,
   fallbackMessage: string = DEFAULT_INVALID_MESSAGE,
 ): { valid: boolean; message: string } => {
-  if (result === true) {
+  // 変更(1.20.0 の実アプリでの点検 RH5-08): 何も返さない(undefined / null)は通った(型の外。前は例外で表が止まっていた)。
+  if (result === true || result === undefined || result === null) {
     return { valid: true, message: '' };
   }
   if (result === false) {

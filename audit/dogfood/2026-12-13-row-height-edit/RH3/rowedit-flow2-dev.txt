@@ -1,0 +1,54 @@
+=== C2: 打ち始め(ASCII)で始めて Esc
+focus TEXTAREA[textarea]  摘要 を編集 txt= val=abc strip 行を編集中 | 保存Enter | 取消Esc
+after Esc unchanged strip null focus DIV  ssg-shell txt=# 伝票番号 ⋮ 1 T0000001 2 T0000002 val= active {"row":3,"col":5}
+logs ["onRowEditStart {\"rowKey\":4,\"rowIndex\":3}","onRowEditStop {\"rowKey\":4,\"rowIndex\":3,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":4,\"parentId\":null,\"date\":\"2020-01-04\",\"dept\":\"開発部\",\"account\":\"広告宣伝費\",\"memo\":\""]
+=== E2: 行全体のエラー(日付を未来に。日付の欄でキー入力)
+focus INPUT[date]  日付 を編集 txt= val=2020-01-06
+typed date -> INPUT[date]  日付 を編集 txt= val=2099-01-01
+after Enter {"id":6,"date":"2020-01-06","dept":"営業一部","account":"交際費","memo":"倉庫の棚卸しに伴う臨時の人件費","amount":1574580,"staff":"小林 誠","status":"未承認"} strip {"text":"未来の日付の取引は登録できません | 保存Enter | 取消Esc","y":"568-605","err":[]} focus INPUT[date]  日付 を編集 txt= val=2099-01-01
+logs ["onRowEditStart {\"rowKey\":6,\"rowIndex\":5}"]
+Tab stops with whole-row error:
+  INPUT[text]  部門 を編集 txt= val=営業一部
+  INPUT[text]  勘定科目 を編集 txt= val=交際費
+  TEXTAREA[textarea]  摘要 を編集 txt= val=倉庫の棚卸しに伴う臨時の人件費
+  INPUT[number]  金額 を編集 txt= val=1574580
+  INPUT[text]  担当 を編集 txt= val=小林 誠
+  INPUT[text]  状態 を編集 txt= val=未承認
+  BUTTON[button] save ssg-row-edit-strip-button ssg- txt=保存Enter val=
+  BUTTON[button] cancel ssg-row-edit-strip-button txt=取消Esc val=
+  INPUT[date]  日付 を編集 txt= val=2099-01-01
+  INPUT[text]  部門 を編集 txt= val=営業一部
+  INPUT[text]  勘定科目 を編集 txt= val=交際費
+after Esc null {"id":6,"date":"2020-01-06","dept":"営業一部","account":"交際費","memo":"倉庫の棚卸しに伴う臨時の人件費","amount":1574580,"staff":"小林 誠","status":"未承認"}
+logs ["onRowEditStop {\"rowKey\":6,\"rowIndex\":5,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":6,\"parentId\":null,\"date\":\"2020-01-06\",\"dept\":\"営業一部\",\"account\":\"交際費\",\"memo\":\"倉"]
+=== E3: 欄のエラーのメッセージへキーボードで行けるか
+strip {"text":"摘要: 摘要は必須です | 保存Enter | 取消Esc","y":"764-801","err":["memo:true"]} focus TEXTAREA[textarea]  摘要 を編集 txt= val=
+Shift+Tab stops with field error:
+  INPUT[text]  勘定科目 を編集 txt= val=外注費
+  INPUT[text]  部門 を編集 txt= val=営業二部
+  INPUT[date]  日付 を編集 txt= val=2020-01-13
+  BUTTON[button] cancel ssg-row-edit-strip-button txt=取消Esc val=
+  BUTTON[button] save ssg-row-edit-strip-button ssg- txt=保存Enter val=
+  INPUT[text]  状態 を編集 txt= val=未承認
+  INPUT[text]  担当 を編集 txt= val=加藤 由美
+  INPUT[number]  金額 を編集 txt= val=333480
+  TEXTAREA[textarea]  摘要 を編集 txt= val=
+logs ["onRowEditStart {\"rowKey\":13,\"rowIndex\":12}","onRowEditStop {\"rowKey\":13,\"rowIndex\":12,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":13,\"parentId\":null,\"date\":\"2020-01-13\",\"dept\":\"営業二部\",\"account\":\"外注費\",\"memo\""]
+=== G2: 数値の欄で ↓(行の編集)
+number after 2x ArrowDown INPUT[number]  金額 を編集 txt= val=1394618 行を編集中 | 保存Enter | 取消Esc active {"row":13,"col":5}
+number after ArrowUp INPUT[number]  金額 を編集 txt= val=1394619
+after Enter {"id":14,"date":"2020-01-14","dept":"営業二部","account":"支払手数料","memo":"名刺印刷","amount":1394619,"staff":"小林 誠","status":"未承認"} was 1394620
+logs ["onRowEditStart {\"rowKey\":14,\"rowIndex\":13}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":14,\"fields\":[\"amount\"]}]}","onRowEditStop {\"rowKey\":14,\"rowIndex\":13,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":14,\"parentId\":null,\"date\":\"2020-01-14\",\"dept\":\"営業二部\",\"account\":\"支払手数料\",\"memo\""]
+focus on BUTTON[button] save ssg-row-edit-strip-button ssg- txt=保存Enter val=
+after ArrowDown on save button BUTTON[button] save ssg-row-edit-strip-button ssg- txt=保存Enter val= 行を編集中 | 保存Enter | 取消Esc active {"row":14,"col":7}
+logs ["onRowEditStart {\"rowKey\":15,\"rowIndex\":14}"]
+logs ["onRowEditStop {\"rowKey\":15,\"rowIndex\":14,\"reason\":\"cancel\",\"changed\":false,\"row\":{\"kind\":\"txn\",\"id\":15,\"parentId\":null,\"date\":\"2020-01-15\",\"dept\":\"総務部\",\"account\":\"広告宣伝費\",\"mem"]
+=== H2: IME(変換の確定を keyCode 229 の Enter で)
+after commit TEXTAREA[textarea]  摘要 を編集 txt= val=第 3 四半期の決算の修正仕訳。前期に計上した外注費のうち、検収の終わっていなか 行を編集中 | 保存Enter | 取消Esc
+after Enter 替える。\n監査法人の指摘による。経理部長の承認済み。変換" 
+logs ["onRowEditStart {\"rowKey\":10,\"rowIndex\":9}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":10,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":10,\"rowIndex\":9,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":10,\"parentId\":null,\"date\":\"2020-01-10\",\"dept\":\"営業一部\",\"account\":\"売上高\",\"memo\":\"第"]
+=== H3: IME で打ち始め(行の編集の始まり)
+composition on grid -> DIV  ssg-shell txt=# 伝票番号 ⋮ 1 T0000001 2 T0000002 val= 
+after insertText -> DIV  ssg-shell txt=# 伝票番号 ⋮ 1 T0000001 2 T0000002 val= 
+logs []
+console []

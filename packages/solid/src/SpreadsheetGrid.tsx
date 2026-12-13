@@ -2340,10 +2340,15 @@ function GridShellBody<T extends object>(
       const layout = vertical();
       return {
         verticalScaleFactor: layout.verticalScaleFactor,
-        rows:
-          layout.rowHeightsTable !== null
-            ? { rowMetrics: layout.rowMetrics, getRowKey: layoutRowModel().getRowKey, token: autoHeightSnapshot().version }
-            : undefined,
+        // 変更(1.20.0 の実アプリでの点検 RH3-01 / RH3-02): 行ごとの高さの無い表にも渡し(variable で見分ける)、表が最後に見た
+        //   スクロールの位置も渡す(React 版と同じ)。
+        rows: {
+          rowMetrics: layout.rowMetrics,
+          getRowKey: layoutRowModel().getRowKey,
+          token: autoHeightSnapshot().version,
+          variable: layout.rowHeightsTable !== null,
+          getScrollTop: () => store.getViewState().scrollTop,
+        },
       };
     },
     'effect',
@@ -3199,6 +3204,8 @@ function GridShellBody<T extends object>(
       canEditCell: canEditCell(),
       // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
       commitRows: (nextRows: T[]) => untrack(writeRowsChange)?.(nextRows),
+      // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査で断られる行は置換の数に入れない(React 版と同じ)。
+      checkRowWrite: rowEditWired() ? engine.rowEdit.checkRowWrite : undefined,
       // 変更(1.15.0 / ページ送り): 選んだ範囲は通し番号で(探す行モデルが全ページのため。React 版と同じ)。
       getSelection: () => {
         const offset = untrack(pageStart);
@@ -3808,7 +3815,9 @@ function GridShellBody<T extends object>(
     rowModel: entryRowModel(),
     visibleColumns: orderedColumns(),
     columns: columns(),
-    readOnly: editCommitLocked(),
+    // 変更(1.20.0 の実アプリでの点検 RH4-01): 取り直しの間も欄は下書きへ書き、保存は終わってから(React 版と同じ)。
+    readOnly: readOnly(),
+    saveLocked: refetchingRows(),
     canEditCell: canEditCell(),
     validateRow: rowEditParts ? (props.validateRow as ((row: T) => unknown) | undefined) : undefined,
     // 利用者の rowKeyGetter のまま(無い表は行のオブジェクトで見分ける。1.20.0 の見直し QA-1。React 版と同じ)。
@@ -3996,6 +4005,14 @@ function GridShellBody<T extends object>(
       }
       // 変更(1.17.0 / レビュー B-3): 見出しのフィルター欄の Escape も(打ちかけを戻して表へ戻るのに使う)。
       if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
+        return true;
+      }
+      // 追加(1.20.0 の実アプリでの点検 RH1-02): 行の編集の間は、帯のボタンと表(エディタを閉じた欄・チェックボックスの欄)の
+      //   Escape も使う(行を取り消す。Mantine の Modal と <dialog> まで閉じていた。React 版と同じ)。
+      if (
+        engine.rowEdit.isEditing() &&
+        (target === root || target.hasAttribute('data-ssg-ime-input') || target.closest('[data-ssg-row-edit-strip]') !== null)
+      ) {
         return true;
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
@@ -4569,6 +4586,7 @@ function GridShellBody<T extends object>(
     checkRowWrite: rowEditWired() ? engine.rowEdit.checkRowWrite : undefined,
     wrapRowsUpdate: rowEditWired() ? engine.rowEdit.wrapRowsUpdate : undefined,
     stopRowEdit: rowEditActive() ? engine.rowEdit.stopRowEdit : undefined,
+    flushRowEditSave: rowEditActive() ? engine.rowEdit.flushPendingSave : undefined,
     // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
     changeTracker,
     changeTrackingActive: changeTrackingActive(),
@@ -5057,6 +5075,13 @@ function GridShellBody<T extends object>(
   const editingColumn = createMemo(() => {
     const cell = ui().editingCell;
     return cell === null ? undefined : (orderedColumns()[cell.col] as unknown as GridColumn<T> | undefined);
+  });
+  // 追加(1.20.0 の実アプリでの点検 RH2-01): 行の編集で開いている欄が検査を通らないときのメッセージ(エディタの枠の印。React 版と同じ)。
+  const editorRowEditError = createMemo(() => {
+    const state = rowEditState();
+    const cell = ui().editingCell;
+    const column = editingColumn();
+    return state !== null && cell !== null && column !== undefined && cell.row === state.viewRow ? state.errorKeys.get(column.key) : undefined;
   });
   const editingSessionInfo = createMemo((): CellEditorSession<T> | null => {
     const cell = ui().editingCell;
@@ -5864,6 +5889,7 @@ function GridShellBody<T extends object>(
             //   セルの文字にそろえる)。
             alignTop={editorAlignTop()}
             leadingInset={editorLeadingInset()}
+            rowEditError={editorRowEditError()}
           />
           <GridBodyLayer<T>
             pane={pane}

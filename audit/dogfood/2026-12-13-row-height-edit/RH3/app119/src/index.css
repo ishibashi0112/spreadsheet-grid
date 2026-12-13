@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.css' layer(components);
+
+html, body, #root { height: 100%; }
+body { font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; }

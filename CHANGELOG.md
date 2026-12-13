@@ -25,13 +25,17 @@
   - `validateRow(row)` が「列のキー → 文」か文字(行の全体のエラー)を返すと保存せず、帯にメッセージ(押すとその欄へ)、欄に赤い枠(`.ssg-body-cell--row-edit-error`・`aria-invalid`)を出して行に留まります。列の `validate`(`validationMode: 'reject'` の列)も保存のときに見ます。
   - `validateRow` はセル単位の表でも、貼り付け・`Delete`・フィルハンドル・置換・Excel のキー・`setCellValues`・セルの確定で見ます。書いて新しくエラーが出る行は書かず、セルの近くに案内を出します(`setCellValues` は `skipped` の `'invalid'`、セルの確定はエディタを開いたまま)。
   - エディタの中で Excel の 1 行(タブ区切り)を貼ると右の欄へ分けて入れ、編集中の行への貼り付け・`Delete`・`setCellValues` はその行の下書きに入ります。編集中の `Ctrl+Z` は行の編集を取り消し、保存した後の `Ctrl+Z` は行ごと戻します。
-  - 編集中の行が並べ替え・絞り込み・`rows` の差し替えで表に見えなくなったら、保存していない直しを取り消してセルの近くに案内を出します(`onRowEditStop` は `'cancel'`)。`rowKeyGetter` の無い表では行のオブジェクトで行を追います(上に行を足しても同じ行のまま)。
+  - 編集中の行が並べ替え・上に行を足したなどで動いたら付いていきます(`rowKeyGetter` の無い表では行のオブジェクトで行を追います)。絞り込み・ページ送り・`rows` の差し替えで表から外れたら、検査が通れば保存し、通らなければ取り消してセルの近くに案内を出します(serverSide は取り消します。どちらも `onRowEditStop` を呼びます)。グリッドの上下のバーとページ送りのボタンは、押した時点で保存してから動きます(通らなければ押したことになりません)。
   - props `onRowEditStart` / `onRowEditStop`(`reason` は `'save'` / `'cancel'`、`changed`)、ハンドルの `stopRowEdit({ cancel? })`(自前の保存のボタンの前に呼ぶ)、型 `GridEditMode` / `GridRowValidationResult` / `GridRowEditParams` / `GridRowEditStopParams` / `GridStopRowEditOptions`、公開の CSS `.ssg-body-row--row-editing` / `.ssg-row-edit-strip` / `[data-ssg-row-edit-strip]` / `[data-ssg-row-edit-button]`、文言 `rowEditSave` ほか 5 キー、`/lite` の `rowEditFeature`(`standardFeatures` には入れません。部品が無い構成で `editMode="row"` などを渡すと、セル単位のままで開発時に 1 回警告します)。
 
 ### 変更
 
 - 展開行(`detailRow`)は、`rows × rowHeight + 展開中の帯の合計` が 15,000,000px(Firefox は 8,000,000px)を超える表でも、スクロールの位置を縮めて写して帯を描き、展開のトグル(▸)も出すようにしました(1.19.0 までは帯を描かず、行だけで上限を超える間はトグルも出さず、開発時に警告していました)。
 - ラベル行の `labelRow.height` も、論理全高が上限を超える表で `rowHeight` に戻さず、指定の高さで描くようにしました。
+
+### 修正
+
+- 列の `validate` が `undefined` / `null` を返す(型の外ですが、`if` の外で何も返さない関数など)と、確定・貼り付けで例外になり表が止まっていました。通ったものとして扱います。
 
 ## 1.19.0 — 2026-12-12
 

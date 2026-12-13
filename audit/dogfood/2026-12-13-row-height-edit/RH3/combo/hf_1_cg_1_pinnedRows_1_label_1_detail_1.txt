@@ -1,0 +1,23 @@
+top: vis=0..3 firstTop=88  ISSUES ["blank above first visible row: 88.00px (idx 0)"]
+scroll 0.5: vis=500315..500325 firstTop=-29.69 
+scroll 1: vis=1000989..1000999 firstTop=-76  ISSUES ["blank below last visible row: 109.00px (idx 1000999)"]
+click: vis=0..3 firstTop=88 active=1  ISSUES ["blank above first visible row: 88.00px (idx 0)"]
+Control+End: vis=1000989..1000999 firstTop=-76 active=1000999  ISSUES ["blank below last visible row: 109.00px (idx 1000999)"]
+Control+Home: vis=0..3 firstTop=88 active=1  ISSUES ["blank above first visible row: 88.00px (idx 0)"]
+PageDown: vis=0..3 firstTop=88 active=3  ISSUES ["blank above first visible row: 88.00px (idx 0)"]
+PageDown: vis=2..4 firstTop=116.68 active=4 
+PageDown: vis=4..10 firstTop=49.88 active=9 
+ArrowDown: vis=4..10 firstTop=-68.51 active=10 
+ArrowDown: vis=5..14 firstTop=-21.83 active=11 
+Control+End: vis=1000989..1000999 firstTop=-76 active=1000999  ISSUES ["blank below last visible row: 109.00px (idx 1000999)"]
+PageUp: vis=1000989..1000999 firstTop=-55 active=1000991  ISSUES ["blank below last visible row: 88.00px (idx 1000999)"]
+PageUp: vis=1000982..1000992 firstTop=-45 active=1000986 
+ArrowUp: vis=1000982..1000992 firstTop=-13 active=1000985 
+ArrowUp: vis=1000981..1000991 firstTop=-30 active=1000984 
+ArrowUp: vis=1000980..1000990 firstTop=-118 active=1000983 
+scrollToRow(500000,start): vis=499998..500006 firstTop=-4 active=null HIDDEN(active 26059476.0..26059512.0 vs body 236.2..861.2) target top-hb=116.0 bb-bottom=425.0
+scrollToRow(500000,end): vis=499992..500002 firstTop=-20.69 active=null HIDDEN(active 29615560.0..29615596.0 vs body 236.2..861.2) target top-hb=431.3 bb-bottom=109.7
+scrollToRow(999999,start): vis=999997..1000008 firstTop=-7 active=null HIDDEN(active 59419.2..59455.2 vs body 236.2..861.2) target top-hb=85.0 bb-bottom=510.0
+scrollToRow(0,start): vis=0..3 firstTop=88 active=null HIDDEN(active 33554432.0..33554468.0 vs body 236.2..861.2) target top-hb=88.0 bb-bottom=507.0 ISSUES ["blank above first visible row: 88.00px (idx 0)"]
+rowCounts {"shown":1000000,"total":1000000,"loading":false} stats {"heightCalls":1000004,"labelCalls":0,"pinnedCalls":4}
+console []

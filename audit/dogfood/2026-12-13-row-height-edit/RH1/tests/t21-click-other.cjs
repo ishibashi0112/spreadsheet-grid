@@ -1,0 +1,15 @@
+// 通らない行のまま、ほかの行のセルを押して打つ
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await L.open()
+  await L.dblclickCell(page, 3, 'customer'); await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  const n0 = await L.logLen(page)
+  await L.clickCell(page, 8, 'customer'); await page.waitForTimeout(250)
+  const st = await page.evaluate(() => ({ editingKey: document.querySelector('.ssg-body-row--row-editing')?.getAttribute('data-row-key'), selected: [...document.querySelectorAll('.ssg-body-cell[aria-selected="true"]')].map((c) => c.closest('.ssg-body-row').getAttribute('data-row-index') + ':' + c.getAttribute('data-ssg-col-key')), focusInEditor: !!document.activeElement?.closest('.ssg-cell-editor'), notice: [...document.querySelectorAll('.ssg-grid-notice')].map((n) => n.textContent) }))
+  console.log('after click row 8:', JSON.stringify(st))
+  await page.screenshot({ path: '../shots/t21-click-other-invalid.png' })
+  await page.keyboard.type('abc'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('log', JSON.stringify((await L.getLog(page, n0)).map((e) => e.type + (e.type === 'onRowsChange' ? JSON.stringify(e.data.changed) : ''))))
+  console.log('row4', (await L.rowById(page, 4)).customer, 'row9', (await L.rowById(page, 9)).customer)
+  await browser.close()
+})()

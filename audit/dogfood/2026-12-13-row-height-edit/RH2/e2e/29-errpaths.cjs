@@ -1,0 +1,22 @@
+const { open } = require('./lib.cjs');
+const ed = (page) => page.evaluate(() => { const e = document.querySelector('.ssg-cell-editor-input'); const cell = e?.closest('.ssg-body-row') ; return e ? { cls: e.className, inv: e.getAttribute('aria-invalid'), val: e.value, bubble: !!document.querySelector('.ssg-cell-editor-error'), col: document.activeElement?.closest?.('[data-ssg-col-key]')?.getAttribute('data-ssg-col-key') ?? null } : null; });
+(async () => {
+  const { browser, page } = await open('/');
+  const cell = (k, c) => page.locator(`.ssg-body-row[data-row-key="${k}"] [data-ssg-col-key="${c}"]`).first();
+  await cell(2, 'hours').dblclick();
+  await page.keyboard.press('Control+a'); await page.keyboard.type('0');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  console.log('Enter', JSON.stringify(await ed(page)));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(200);
+  console.log('Tab to summary', JSON.stringify(await ed(page)));
+  await page.locator('.ssg-row-edit-strip-messages button').first().click(); await page.waitForTimeout(300);
+  console.log('click message -> hours', JSON.stringify(await ed(page)));
+  await page.keyboard.press('Tab'); await page.waitForTimeout(200);
+  await page.click('[data-testid=submit]').catch(async () => { await page.getByRole('button', { name: 'Submit day' }).click(); });
+  await page.waitForTimeout(400);
+  console.log('Submit day (stopRowEdit false)', JSON.stringify(await ed(page)));
+  await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(200);
+  console.log('Tab away and back to hours', JSON.stringify(await ed(page)));
+  await page.screenshot({ path: 'e2e/shots/29-after-message.png', clip: { x: 0, y: 150, width: 1280, height: 250 } });
+  await browser.close();
+})();

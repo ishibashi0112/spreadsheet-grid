@@ -183,22 +183,39 @@ const useValidateRow = (page) =>
   // 見直し QA-6: 画面より上の行の高さが変わっても見ている行は動かない。
   await page.evaluate(() => window.__grid.scrollToRow(120, { align: 'start' }));
   await waitIdle(page, 300);
+  // 行の途中を見ている形にする(行の中の位置も保つかを見る)。
+  await page.evaluate(() => {
+    document.querySelector('.ssg-scroll-container').scrollTop += 20;
+  });
+  await waitIdle(page, 300);
   const firstVisible = () =>
     page.evaluate(() => {
       const sc = document.querySelector('.ssg-scroll-container');
       const top = sc.getBoundingClientRect().top;
+      // 見出しと固定行(sticky)の下端。固定行の高さも getRowHeight で変わるので、行の位置はここからの距離で比べる。
       const header = document.querySelector('.ssg-header-cell')?.getBoundingClientRect().bottom ?? top;
+      const pinned = [...document.querySelectorAll('.ssg-pinned-row, [data-ssg-pinned-row]')].map((el) => el.getBoundingClientRect().bottom);
+      const sticky = Math.max(header, ...pinned);
       const rows = [...document.querySelectorAll('.ssg-body-row[data-row-index]')]
         .map((el) => ({ i: Number(el.getAttribute('data-row-index')), key: el.getAttribute('data-row-key'), r: el.getBoundingClientRect() }))
-        .filter((x) => x.r.bottom > header + 40)
+        .filter((x) => x.r.bottom > sticky + 1)
         .sort((a, b) => a.r.top - b.r.top);
-      return rows[0] ? { key: rows[0].key, top: Math.round(rows[0].r.top) } : null;
+      return rows[0] ? { key: rows[0].key, top: Math.round(rows[0].r.top - sticky) } : null;
     });
   const before = await firstVisible();
   await page.evaluate(() => window.__setProps({ getRowHeight: (row, ctx) => (ctx.pinned ? 50 : row.id < 100 ? 70 : row.id % 5 === 0 ? 96 : row.id % 2 === 0 ? 48 : undefined) }));
   await waitIdle(page, 400);
   const after = await firstVisible();
   check('見ている行を保つ: 上の行の高さが変わっても同じ行が同じ位置(QA-6)', before && after && before.key === after.key && Math.abs(before.top - after.top) <= 2, { before, after });
+  // 実アプリの点検 RH3-01 / RH3-02: getRowHeight を外す(高さのそろった表へ)・付け直すときも見ている行を保つ。
+  await page.evaluate(() => window.__setProps({ getRowHeight: undefined }));
+  await waitIdle(page, 400);
+  const uniform = await firstVisible();
+  check('見ている行を保つ: getRowHeight を外しても同じ行が同じ位置(RH3-02)', before && uniform && before.key === uniform.key && Math.abs(before.top - uniform.top) <= 2, { before, uniform });
+  await page.evaluate(() => window.__setProps({ getRowHeight: (row) => (row.id % 3 === 0 ? 120 : 60) }));
+  await waitIdle(page, 400);
+  const back = await firstVisible();
+  check('見ている行を保つ: 別の getRowHeight を付けても同じ行が同じ位置(RH3-01)', before && back && before.key === back.key && Math.abs(before.top - back.top) <= 2, { before, back });
   check('ページのエラーなし(高さ)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
   await close();
 }
@@ -559,6 +576,102 @@ const useValidateRow = (page) =>
     skip('ハイコントラスト: 編集中の行に枠(QB-6)', 'emulateMedia が無いブラウザ');
   }
   check('ページのエラーなし(キーの無い表・背の高い行)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
+  await close();
+}
+
+// ── 実アプリの点検の修正(段 6c): Tab で文字を選ぶ・帯の Ctrl+Z・Esc の印・選択の一覧の Esc・エラーの欄の印・ページ送りの保存 ──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=120', viewport: { width: 1400, height: 800 } });
+  await page.evaluate(() => window.__grid.applyState({ sort: [] }));
+  await page.evaluate(() => window.__setRows(window.__rows().map((r, i) => (i < 40 ? { ...r, note: `メモ ${r.id}` } : r))));
+  await useRowEdit(page);
+  await useValidateRow(page);
+  await waitIdle(page, 200);
+
+  // RH6-01: Tab / Shift+Tab で移った欄の文字は選んだ状態で開き、打てば置き換わる。
+  await startEdit(page, 2, 'score');
+  await press(page, 'Shift+Tab', 250);
+  const sel = await page.evaluate(() => {
+    const el = document.querySelector('.ssg-cell-editor-input');
+    return el ? { key: el.closest('[data-ssg-col-key]')?.getAttribute('data-ssg-col-key') ?? null, start: el.selectionStart, end: el.selectionEnd, value: el.value } : null;
+  });
+  check('Tab: 移った欄の文字は選んだ状態(RH6-01)', sel && sel.value.length > 0 && sel.start === 0 && sel.end === sel.value.length, sel);
+  await page.keyboard.type('置き換え');
+  await waitIdle(page, 100);
+  const replaced = await page.evaluate(() => document.querySelector('.ssg-cell-editor-input')?.value ?? null);
+  check('Tab: 移った欄で打つと置き換わる(RH6-01)', replaced === '置き換え', replaced);
+
+  // RH2-04: 帯のボタンにいるときの Ctrl+Z も行の編集を取り消す。RH1-02: 行の編集の間は帯の Esc にもグリッドの印。
+  await page.locator('[data-ssg-row-edit-button="save"]').focus();
+  await waitIdle(page, 200);
+  const standing = await page.evaluate(() => document.activeElement?.getAttribute('data-mantine-stop-propagation') ?? null);
+  check('Esc の印: 帯のボタンにも前もって付く(Mantine の Modal を閉じない。RH1-02)', standing !== null, standing);
+  await clearEvents(page);
+  await press(page, 'Control+z', 300);
+  const undoStop = await events(page, 'onRowEditStop');
+  check('帯の Ctrl+Z: 行の編集を取り消す(rows は変えない。RH2-04)', (await strip(page)) === null && undoStop[0]?.payload.reason === 'cancel' && (await rowsChangeCount(page)) === 0 && (await cellTextOf(page, 2, 'note')) === 'メモ 3', { undoStop, note: await cellTextOf(page, 2, 'note') });
+  await startEdit(page, 3, 'name');
+  await page.locator('[data-ssg-row-edit-button="cancel"]').focus();
+  await waitIdle(page, 200);
+  await page.evaluate(() => {
+    window.__escPrevented = null;
+    // グリッドは印を付けた Escape の伝播をルートで止めるので、window の capture(グリッドの capture より後に付けたもの)で見る。
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.__escPrevented = e.defaultPrevented; }, { once: true, capture: true });
+  });
+  await press(page, 'Escape', 250);
+  const escPrevented = await page.evaluate(() => window.__escPrevented);
+  check('Esc の印: 帯の Esc はグリッドが使う(preventDefault)・行を取り消す(RH1-02)', escPrevented === true && (await strip(page)) === null, escPrevented);
+
+  // RH4-06: 選択の一覧を開いている間の Esc は一覧を閉じるだけ(行の編集は続く)。
+  await startEdit(page, 4, 'category');
+  await page.keyboard.press('Alt+ArrowDown');
+  await waitIdle(page, 300);
+  const listOpen = await page.evaluate(() => document.querySelector('.ssg-select-editor-popover [role="listbox"], [role="listbox"]') !== null);
+  await press(page, 'Escape', 250);
+  const afterListEsc = await page.evaluate(() => ({ list: document.querySelector('[role="listbox"]') !== null, editing: document.querySelector('.ssg-body-row--row-editing') !== null }));
+  check('選択の一覧の Esc: 一覧を閉じるだけで行の編集は続く(RH4-06)', listOpen && afterListEsc.list === false && afterListEsc.editing === true, { listOpen, afterListEsc });
+  await press(page, 'Escape', 200);
+  if (await strip(page)) await press(page, 'Escape', 200);
+
+  // RH2-01: 「保存」で開いたエラーの欄のエディタにも印と説明。
+  await startEdit(page, 5, 'name');
+  await typeInEditor(page, '');
+  await press(page, 'Tab', 200);
+  await page.locator('[data-ssg-row-edit-button="save"]').click();
+  await waitIdle(page, 400);
+  const errEditor = await page.evaluate(() => {
+    const el = document.querySelector('.ssg-cell-editor-input');
+    const box = el?.closest('[data-ssg-row-edit-error]');
+    return el ? { key: el.closest('[data-ssg-col-key]')?.getAttribute('data-ssg-col-key') ?? null, marked: box !== null && box !== undefined, description: el.getAttribute('aria-description') ?? box?.getAttribute('aria-description') ?? null, focused: document.activeElement === el } : null;
+  });
+  check('エラーの欄: 「保存」で開いたエディタに印と説明(RH2-01)', errEditor?.marked === true && /名前は必須です/.test(errEditor.description ?? '') && errEditor.focused === true, errEditor);
+  await press(page, 'Escape', 200);
+  if (await strip(page)) await press(page, 'Escape', 200);
+
+  // RH4-02: ページ送りのボタンは押した時点で保存してから替える。通らなければ替えずに最初のエラーの欄。
+  await page.evaluate(() => window.__setProps({ pagination: { pageSize: 20 } }));
+  await waitIdle(page, 300);
+  await clearEvents(page);
+  await startEdit(page, 6, 'name');
+  await typeInEditor(page, 'ページ送りで保存');
+  await page.locator('button[aria-label="次のページ"]').click();
+  await waitIdle(page, 400);
+  const pageAfterSave = await page.evaluate(() => window.__grid.getPageInfo()?.page ?? null);
+  check('ページ送り: 押した時点で保存してから次のページ(RH4-02)', (await rowsChangeCount(page)) === 1 && (await rowsAt(page, [6]))[0].name === 'ページ送りで保存' && pageAfterSave === 1 && (await strip(page)) === null, { pageAfterSave, n: await rowsChangeCount(page) });
+  await startEdit(page, 21, 'name');
+  await typeInEditor(page, '');
+  await page.locator('button[aria-label="次のページ"]').click();
+  await waitIdle(page, 400);
+  const blocked = await page.evaluate(() => ({
+    page: window.__grid.getPageInfo()?.page ?? null,
+    editing: document.querySelector('.ssg-body-row--row-editing') !== null,
+    editorKey: document.querySelector('.ssg-cell-editor-input')?.closest('[data-ssg-col-key]')?.getAttribute('data-ssg-col-key') ?? null,
+  }));
+  const blockedStrip = await strip(page);
+  check('ページ送り: 通らなければページを替えず、最初のエラーの欄を開く(RH4-02)', blocked.page === 1 && blocked.editing && (await rowsChangeCount(page)) === 1 && /名前は必須です/.test(blockedStrip?.text ?? ''), { blocked, blockedStrip });
+  await press(page, 'Escape', 200);
+  if (await strip(page)) await press(page, 'Escape', 200);
+  check('ページのエラーなし(段 6c)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
   await close();
 }
 

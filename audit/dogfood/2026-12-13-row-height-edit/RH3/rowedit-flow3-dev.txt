@@ -1,0 +1,38 @@
+=== J: 表の外(すべて保存ボタン)をマウスで押す
+row id3 {"i":2,"id":3,"date":"2020-01-03","memo":"外を押して保存","amount":1477150,"staff":"佐藤 健太","status":"未承認"} strip null
+logs ["onRowEditStart {\"rowKey\":3,\"rowIndex\":2}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":3,\"fields\":[\"memo\"]}]}","stopRowEdit {\"ok\":true}","onRowEditStop {\"rowKey\":3,\"rowIndex\":2,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":3,\"parentId\":null,\"date\":\"2020-01-03\",\"dept\":\"開発部\",\"account\":\"地代家賃\",\"memo\":\"外を押して保存\",\"amount\":1477150,\"staff\":\"佐藤 健太\",\""]
+toasts 
+=== J2: 表の外の何もない所を押す
+row id3 {"i":2,"id":3,"date":"2020-01-03","memo":"外を押して保存","amount":31,"staff":"佐藤 健太","status":"未承認"} strip null focus BODY  val=
+logs ["onRowEditStart {\"rowKey\":3,\"rowIndex\":2}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":3,\"fields\":[\"amount\"]}]}","onRowEditStop {\"rowKey\":3,\"rowIndex\":2,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":3,\"parentId\":null,\"date\":\"2020-01-03\",\"dept\":\"開発部\",\"account\":\"地代家賃\",\"memo\":\"外を押して保存\",\"amount\":31,\"staff\":\"佐藤 健太\",\"statu"]
+=== K: 編集中に外から同じ行のほかの欄を変える → 保存で外の値が残るか
+during edit {"i":3,"id":4,"date":"2020-01-04","memo":"基幹システムの保守契約(年額)の更新。今年から監視の範囲を広げたため前年より 12% 増。","amount":4444,"staff":"外から変えた担当","status":"承認済"} {"text":"行を編集中 | 保存Enter | 取消Esc","y":"392-429","vis":"visible/flex","editRow":["5@304-388"]} TEXTAREA[textarea] 摘要 を編集 val=外の更新と重ねる
+after save {"i":3,"id":4,"date":"2020-01-04","memo":"外の更新と重ねる","amount":4444,"staff":"外から変えた担当","status":"承認済"}
+logs ["onRowEditStart {\"rowKey\":4,\"rowIndex\":3}","externalUpdate {\"id\":4,\"patch\":{\"staff\":\"外から変えた担当\",\"amount\":4444}}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":4,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":4,\"rowIndex\":3,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":4,\"parentId\":null,\"date\":\"2020-01-04\",\"dept\":\"開発部\",\"account\":\"広告宣伝費\",\"memo\":\"外の更新と重ねる\",\"amount\":4444,\"staff\":\"外から変えた担当\""]
+=== L: 編集中に並べ替え(金額の見出しを押す) → 付いていくか
+after header click null focus DIV ssg-shell val= {"i":5,"id":6,"date":"2020-01-06","memo":"並べ替えの間","amount":1574580,"staff":"小林 誠","status":"未承認"}
+logs ["onRowEditStart {\"rowKey\":6,\"rowIndex\":5}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":6,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":6,\"rowIndex\":5,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":6,\"parentId\":null,\"date\":\"2020-01-06\",\"dept\":\"営業一部\",\"account\":\"交際費\",\"memo\":\"並べ替えの間\",\"amount\":1574580,\"staff\":\"小林 誠\",\"st"]
+after applyState sort (if still editing) null focus DIV ssg-shell val=
+logs []
+=== M: 編集中に API で絞り込み(編集中の行が外れる・検査は通る)
+after filter {"text":"行を編集中 | 保存Enter | 取消Esc","y":"488-525","vis":"visible/flex","editRow":["9@448-484"]} row id8 {"i":7,"id":8,"date":"2020-01-08","memo":"会議の弁当","amount":1426590,"staff":"佐藤 健太","status":"承認済"}
+logs ["onRowEditStart {\"rowKey\":8,\"rowIndex\":7}"]
+=== M2: 絞り込みで外れる・検査が通らない
+after filter {"text":"行を編集中 | 保存Enter | 取消Esc","y":"544-581","vis":"visible/flex","editRow":["10@484-540"]} row id9 {"i":8,"id":9,"date":"2020-01-09","memo":"広告代理店への 10 月分の支払い","amount":24690,"staff":"高橋 翔","status":"承認済"}
+notice 
+logs ["onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":8,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":8,\"rowIndex\":7,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":8,\"parentId\":null,\"date\":\"2020-01-08\",\"dept\":\"営業一部\",\"account\":\"外注費\",\"memo\":\"絞り込みで外れる\",\"amount\":1426590,\"staff\":\"佐藤 健太\",","onRowEditStart {\"rowKey\":9,\"rowIndex\":8}"]
+=== N: 編集中の行を外から消す
+after remove {"text":"行を編集中 | 保存Enter | 取消Esc","y":"544-581","vis":"visible/flex","editRow":["10@484-540"]} id11  focus TEXTAREA[textarea] 摘要 を編集 val=消される行
+logs ["externalRemove {\"id\":11}"]
+=== O: 編集中に外から上に行を足す → 付いていく
+before {"text":"行を編集中 | 保存Enter | 取消Esc","y":"772-809","vis":"visible/flex","editRow":["14@732-768"]} after insert {"text":"行を編集中 | 保存Enter | 取消Esc","y":"808-845","vis":"visible/flex","editRow":["15@768-804"]} focus TEXTAREA[textarea] 摘要 を編集 val=上に行が増えた
+saved {"i":12,"id":13,"date":"2020-01-13","memo":"大阪支店の月額家賃(11 月分)","amount":333480,"staff":"加藤 由美","status":"未承認"}
+logs ["onRowsChange {\"prevLen\":999,\"nextLen\":999,\"changed\":[{\"id\":9,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":9,\"rowIndex\":8,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":9,\"parentId\":null,\"date\":\"2020-01-09\",\"dept\":\"経理部\",\"account\":\"通信費\",\"memo\":\"消される行\",\"amount\":24690,\"staff\":\"高橋 翔\",\"status","onRowEditStart {\"rowKey\":14,\"rowIndex\":12}","externalInsertTop {}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":14,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":14,\"rowIndex\":13,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":14,\"parentId\":null,\"date\":\"2020-01-14\",\"dept\":\"営業二部\",\"account\":\"支払手数料\",\"memo\":\"上に行が増えた\",\"amount\":1394620,\"staff\":\"小林 "]
+=== P: 見える範囲の下端の行 → 帯は上へ
+last visible 13 {"text":"行を編集中 | 保存Enter | 取消Esc","y":"745-782","vis":"visible/flex","editRow":["15@705-741"]}
+after wheel +300 {"text":"行を編集中 | 保存Enter | 取消Esc","y":"445-482","vis":"visible/flex","editRow":["15@405-441"]} focus TEXTAREA[textarea] 摘要 を編集 val=上に行が増えた
+after wheel +3000 (row out of view) {"text":"","y":"445-482","vis":"hidden/flex","editRow":[]} focus TEXTAREA[textarea] 摘要 を編集 val=上に行が増えた
+typed X while away TEXTAREA[textarea] 摘要 を編集 val=上に行が増えたX {"text":"","y":"445-482","vis":"hidden/flex","editRow":["15@148-184"]}
+after Enter null {"row":14,"col":4}
+logs ["onRowEditStart {\"rowKey\":14,\"rowIndex\":13}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":14,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":14,\"rowIndex\":13,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":14,\"parentId\":null,\"date\":\"2020-01-14\",\"dept\":\"営業二部\",\"account\":\"支払手数料\",\"memo\":\"上に行が増えたX\",\"amount\":1394620,\"staff\":\"小林"]
+console []

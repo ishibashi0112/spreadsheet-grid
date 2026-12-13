@@ -1,0 +1,16 @@
+const { open, cellBox, activeInfo, editingCol } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open(`http://localhost:5805/?rows=signal&fail=0`)
+  const b = await cellBox(page, 1, 'name')
+  await page.mouse.dblclick(b.x, b.y)
+  await page.waitForTimeout(200)
+  const rectOf = () => page.evaluate(() => { const e = document.querySelector('.ssg-cell-editor'); const r = e?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height] : null })
+  for (let i = 0; i < 9; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(100) }
+  console.log('after 9 Tab', await editingCol(page), await rectOf(), await activeInfo(page))
+  await page.waitForTimeout(500)
+  console.log('after wait', await editingCol(page), await rectOf(), await activeInfo(page))
+  await page.screenshot({ path: '/tmp/dogfood-rh/RH5/shots/tab-wrap.png', clip: { x: 0, y: 100, width: 700, height: 200 } })
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150)
+  console.log('tab', await editingCol(page), await rectOf(), await activeInfo(page))
+  await browser.close()
+})()

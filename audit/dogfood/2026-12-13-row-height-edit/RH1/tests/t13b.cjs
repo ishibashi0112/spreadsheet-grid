@@ -1,0 +1,23 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await L.open()
+  const cells = (ri, keys) => page.evaluate(({ ri, keys }) => keys.map((k) => document.querySelector(`.ssg-body-row[data-row-index="${ri}"] [data-ssg-col-key="${k}"]`)?.textContent), { ri, keys })
+  let n0 = await L.logLen(page)
+  const ci = 9
+  await L.dblclickCell(page, ci, 'customer'); await page.waitForTimeout(100)
+  await page.keyboard.press('Control+A'); await page.keyboard.type('確定行テスト')
+  await L.clickCell(page, ci, 'amount'); await page.waitForTimeout(100)
+  await page.keyboard.press('Shift+ArrowLeft'); await page.keyboard.press('Shift+ArrowLeft'); await page.keyboard.press('Delete'); await page.waitForTimeout(250)
+  console.log('B cells after Delete', JSON.stringify(await cells(ci, ['customer', 'qty', 'unitPrice', 'amount'])))
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('B log', JSON.stringify(await L.getLog(page, n0)))
+  console.log('B row', JSON.stringify(await L.rowById(page, 10)))
+  // C: orderNo を含む範囲 Delete → orderNo は消えないか(保存まで)
+  n0 = await L.logLen(page)
+  await L.dblclickCell(page, 4, 'customer'); await page.keyboard.press('Control+A'); await page.keyboard.type('東和化成C')
+  await L.clickCell(page, 4, 'rep'); await page.waitForTimeout(100) // opens rep editor
+  await page.keyboard.press('Escape')
+  console.log('C after Esc', JSON.stringify(await L.getLog(page, n0)))
+  console.log('console', JSON.stringify(consoleMsgs.filter((m) => !/vite|DevTools/.test(m.text)).map((m) => m.text.slice(0, 80))))
+  await browser.close()
+})()

@@ -1,0 +1,20 @@
+// 行の編集中に setCellValues / フィルハンドルで書いたとき、計算列(金額)が行に入るか
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await L.open({ path: process.env.P || '/' })
+  let n0 = await L.logLen(page)
+  await L.dblclickCell(page, 4, 'customer'); await page.keyboard.press('Escape') // まず編集を開いて取消(状態を初期化)
+  await page.waitForTimeout(200)
+  await L.dblclickCell(page, 4, 'customer'); await page.waitForTimeout(150)
+  const r = await page.evaluate(() => window.__grid().setCellValues([{ rowKey: 5, columnKey: 'unitPrice', value: 100 }]))
+  console.log('setCellValues', JSON.stringify(r))
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  const row5 = await L.rowById(page, 5)
+  console.log('a setCellValues → row has amount?', 'amount' in row5, JSON.stringify(row5))
+  // b) フィルハンドル: 行 6 を編集中にし、単価 を 行 5→6 へ下へフィル
+  await L.dblclickCell(page, 6, 'customer'); await page.waitForTimeout(150); await page.keyboard.press('Tab')
+  await L.clickCell(page, 5, 'unitPrice'); await page.waitForTimeout(200)
+  console.log('b after click other row: editing', await page.evaluate(() => document.querySelector('.ssg-body-row--row-editing')?.getAttribute('data-row-key') ?? null))
+  console.log('console', JSON.stringify(consoleMsgs.filter((m) => !/vite|DevTools/.test(m.text)).map((m) => m.text.slice(0, 200))))
+  await browser.close()
+})()

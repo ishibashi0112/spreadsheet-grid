@@ -52,13 +52,15 @@ const validateRow = (row: Task) => {
 | Action | What happens |
 | --- | --- |
 | Double-click, `F2`, `Enter`, start typing, the handle's `startEditing()` | Starts editing the row (the same ways as cell editing; the editor opens on that cell) |
-| `Tab` / `Shift+Tab` | Moves to the field on the right / left (what you typed goes into the row's draft). Fields that can't be edited are skipped |
+| `Tab` / `Shift+Tab` | Moves to the field on the right / left (what you typed goes into the row's draft; the text of the field you move to opens selected). Fields that can't be edited are skipped |
 | `Tab` on the last field / `Shift+Tab` on the first field | "Save" → "Cancel" → the first field on the strip (`Shift+Tab` goes backwards) |
 | `Enter`, "Save" | Saves the row and moves in the `editorEnterMove` direction (`Enter` in a multiline text column follows the column's `enterKey`) |
 | `Esc` (also inside an editor), "Cancel" | Throws away all the edits to the row |
+| `Enter` / `Esc` while a select list is open | Picks the option / closes the list (the row is neither saved nor canceled) |
 | Click a field of the row being edited | Opens that field |
-| Click another row or outside the table, leave the row with `↑` / `↓` and so on | Saves (stays on the row if the checks fail) |
-| `Ctrl/Cmd+Z` while editing | Cancels the row edit (inside a field it undoes typing) |
+| Click another row or outside the table, leave the row with `↑` / `↓` and so on | Saves (stays on the row if the checks fail; `↑` / `↓` save, then move) |
+| Press a button in the grid's top or bottom bar or the pager | Saves at the moment of the press, then the button acts (if the checks fail, the press doesn't count and the first field with an error opens) |
+| `Ctrl/Cmd+Z` while editing (also on the strip's buttons) | Cancels the row edit (inside a field it undoes typing) |
 | `Ctrl/Cmd+Z` after saving | Reverts the whole row (one undo) |
 
 One field has an editor open at a time, and the other fields show their edited values. Pasting one Excel row (tab-separated) into an editor spreads it into the fields to the right (same rules as pasting; select values not among the options aren't entered; nothing is saved yet).
@@ -67,10 +69,10 @@ One field has an editor open at a time, and the other fields show their edited v
 
 - The row is saved only when the checks pass, written in one go (one `onRowsChange`, one undo). Nothing is written if no value changed.
 - Only the edited fields are laid over the original row, so fields that changed from outside during the edit (another user's update put into `rows`, for example) keep the outside value.
-- serverSide (`dataSource`) calls `updateRows` once; if it's not accepted, the row stays in editing.
+- serverSide (`dataSource`) calls `updateRows` once; if it's not accepted, the row stays in editing. When the write-back fails after it was sent, the row goes back to its earlier values and the save failure is shown, the same as cell editing. A save made while refetching (`serverSideRefetch: 'keep'`) is written after the refetch ends.
 - When the row being edited moves (sorting, rows added above and so on), the edit follows it (tables without `rowKeyGetter` tell rows apart by the row object). When it leaves the table (filtering, paging, removed from outside and so on), it's saved if the checks pass; if not, it's canceled and, if there were changes, a notice is shown near the cell (serverSide cancels). The same happens when you switch `editMode` back to `'cell'`.
 - When the whole grid is removed (unmounted), unsaved changes are discarded (`onRowEditStop` isn't called).
-- The [entry row](/en/docs/guides/new-row) (`newRow`) stays in cell editing. [Change tracking](/en/docs/guides/change-tracking) marks appear on the saved fields (not while in the draft).
+- The [entry row](/en/docs/guides/new-row) (`newRow`) stays in cell editing, and rows added from the entry row aren't checked with `validateRow` (later edits to them are). [Change tracking](/en/docs/guides/change-tracking) marks appear on the saved fields (not while in the draft).
 
 ## Checks
 
@@ -79,6 +81,8 @@ When you try to save, `validateRow` and the `validate` of the edited fields' col
 - When `validateRow` returns `{ columnKey: message }`, it's an error on that field; a string is an error on the whole row. `undefined` / `null` / empty passes.
 - When the checks fail, the row isn't saved: the strip shows messages ("Title: Title is required"; click to go to the field; the whole-row error comes first), the fields get red borders, and the first field with an error opens. Clicking another row or outside the table keeps you on the row.
 - After the checks fail once, they run again as you type (fixing a field removes its red border).
+- When there is only an error on the whole row, the open field stays open.
+- When `validateRow` returns a key that isn't a column, it's shown in the strip as an error on the whole row (no field is marked) and a development warning is shown once. Return the column's `key`.
 
 ## Bulk writes are guarded too
 
@@ -88,7 +92,7 @@ When you try to save, `validateRow` and the `validate` of the edited fields' col
 - In the `setCellValues` result, the `skipped` reason is `'invalid'` (with `dryRun` too).
 - When you commit one cell in a cell-editing table and the row would get a new error, the editor stays open.
 - A row that already needs fixing (a row passed in from outside, for example) can still be written in fields unrelated to the error (if the written field gets an error, it isn't written even if the error was there before).
-- Pasting, `Delete` and `setCellValues` on the row being edited go into that row's draft (`rows` doesn't change until you save).
+- Pasting, `Delete` and `setCellValues` on the row being edited go into that row's draft (`rows` doesn't change until you save). `setCellValues` counts the cells put into the draft in `written` and shows no notice. In serverSide, `saved` settles when the row is saved (`false` if it's canceled).
 
 ## Saving from code
 
@@ -175,6 +179,8 @@ The save from pressing outside the grid runs after the pressed button's `click`.
 | `onRowEditStop` | A row edit ends | `{ row, rowKey, rowIndex, reason, changed }` (`reason` is `'save'` / `'cancel'`; `row` is the saved row, or the original row for cancel) |
 
 `changed` tells whether the row's draft had edits. On save it's checked after committing what's typed in the open field. On cancel, text only typed into the open field (before moving to another field) isn't counted.
+
+On save, `onRowEditStop` is called in a microtask after the row is written (after `onRowsChange`). `rows` read inside `onRowEditStop` may not have the saved values yet, so use the `row` argument for the saved row.
 
 ## Changing the look
 

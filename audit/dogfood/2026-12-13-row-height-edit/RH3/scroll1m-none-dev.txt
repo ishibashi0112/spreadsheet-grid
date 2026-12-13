@@ -1,0 +1,55 @@
+total logical height { total: 36000000, n: 1000000 }
+top: st=0 vis=0..18 firstTop=0 active=- issues=0
+scrollTop 0.001 (first row logical frac 0.0010): st=14999 vis=999..1018 firstTop=-34.53 active=- issues=0
+scrollTop 0.1 (first row logical frac 0.1000): st=1499934 vis=99998..100016 firstTop=-6.69 active=- issues=0
+scrollTop 0.25 (first row logical frac 0.2500): st=3749834 vis=249995..250013 firstTop=-14.19 active=- issues=0
+scrollTop 0.5 (first row logical frac 0.5000): st=7499668 vis=499990..500009 firstTop=-28.69 active=- issues=0
+scrollTop 0.75 (first row logical frac 0.7500): st=11249502 vis=749986..750004 firstTop=-7 active=- issues=0
+scrollTop 0.9 (first row logical frac 0.9000): st=13499402 vis=899983..900001 firstTop=-15 active=- issues=0
+scrollTop 0.999 (first row logical frac 0.9990): st=14984336 vis=998981..999000 firstTop=-20 active=- issues=0
+scrollTop 1 (first row logical frac 1.0000): st=14999336 vis=999981..999999 firstTop=-20 active=- issues=["blank below last visible row: 1.00px (idx 999999)"]
+wheel +500 #0 dFirst=-: st=7000500 vis=466712..466730 firstTop=-2.69 active=- issues=0
+wheel +500 #1 dFirst=33: st=7001000 vis=466745..466763 firstTop=-14.69 active=- issues=0
+wheel +500 #2 dFirst=33: st=7001500 vis=466778..466797 firstTop=-26.69 active=- issues=0
+wheel +500 #3 dFirst=34: st=7002000 vis=466812..466830 firstTop=-2.69 active=- issues=0
+wheel +500 #4 dFirst=33: st=7002500 vis=466845..466863 firstTop=-14.69 active=- issues=0
+wheel +500 #5 dFirst=33: st=7003000 vis=466878..466897 firstTop=-26.69 active=- issues=0
+wheel +500 #6 dFirst=34: st=7003500 vis=466912..466930 firstTop=-2.69 active=- issues=0
+wheel +500 #7 dFirst=33: st=7004000 vis=466945..466963 firstTop=-14.69 active=- issues=0
+wheel -500 #0: st=7003500 vis=466912..466930 firstTop=-2.69 active=- issues=0
+wheel -500 #1: st=7003000 vis=466878..466897 firstTop=-26.69 active=- issues=0
+wheel -500 #2: st=7002500 vis=466845..466863 firstTop=-14.69 active=- issues=0
+wheel -500 #3: st=7002000 vis=466812..466830 firstTop=-2.69 active=- issues=0
+click row1: st=0 vis=0..18 firstTop=0 active=row1/aria3 issues=0
+Ctrl+End: st=14999336 vis=999981..999999 firstTop=-20 active=row999999/aria1000001 issues=["blank below last visible row: 1.00px (idx 999999)"]
+Ctrl+Home: st=0 vis=0..18 firstTop=0 active=row0/aria2 issues=0
+PageDown #0: st=8 vis=0..18 firstTop=-19.2 active=row18/aria20 issues=0
+PageDown #1: st=278 vis=18..36 firstTop=-19.22 active=row36/aria38 issues=0
+PageDown #2: st=548 vis=36..54 firstTop=-19.23 active=row54/aria56 issues=0
+PageDown #3: st=818 vis=54..72 firstTop=-19.25 active=row72/aria74 issues=0
+PageDown #4: st=1088 vis=72..90 firstTop=-19.27 active=row90/aria92 issues=0
+PageDown #5: st=1358 vis=90..108 firstTop=-19.28 active=row108/aria110 issues=0
+PageDown #6: st=1628 vis=108..126 firstTop=-19.3 active=row126/aria128 issues=0
+PageDown #7: st=1898 vis=126..144 firstTop=-19.32 active=row144/aria146 issues=0
+PageDown #8: st=2168 vis=144..162 firstTop=-19.33 active=row162/aria164 issues=0
+PageDown #9: st=2438 vis=162..180 firstTop=-19.35 active=row180/aria182 issues=0
+PageDown #10: st=2708 vis=180..198 firstTop=-19.37 active=row198/aria200 issues=0
+PageDown #11: st=2978 vis=198..216 firstTop=-19.38 active=row216/aria218 issues=0
+PageUp from end #0: st=14999328 vis=999981..999999 firstTop=-2 active=row999981/aria999983 HIDDEN active 194.2..230.2 vs body 196.2..861.2 issues=0
+PageUp from end #1: st=14999058 vis=999963..999981 firstTop=-2 active=row999963/aria999965 HIDDEN active 194.2..230.2 vs body 196.2..861.2 issues=0
+PageUp from end #2: st=14998788 vis=999945..999963 firstTop=-2 active=row999945/aria999947 HIDDEN active 194.2..230.2 vs body 196.2..861.2 issues=0
+PageUp from end #3: st=14998518 vis=999927..999945 firstTop=-2 active=row999927/aria999929 HIDDEN active 194.2..230.2 vs body 196.2..861.2 issues=0
+PageUp from end #4: st=14998248 vis=999909..999927 firstTop=-2 active=row999909/aria999911 HIDDEN active 194.2..230.2 vs body 196.2..861.2 issues=0
+PageUp from end #5: st=14997978 vis=999891..999909 firstTop=-2 active=row999891/aria999893 HIDDEN active 194.2..230.2 vs body 196.2..861.2 issues=0
+ArrowDown x10 near end: st=14997978 vis=999891..999909 firstTop=-2 active=row999901/aria999903 MISMATCH overlay 551.6-587.6 cell 554.2-590.2 issues=0
+setActiveCell 500000: st=7499806 vis=500000..500018 firstTop=0 active=row500000/aria500002 issues=0
+ArrowUp x15 from 500000: st=7499581 vis=499985..500003 firstTop=0 active=row499985/aria499987 issues=0
+scrollToRow(0, start) target top-header=0.00 bottom-gap=629.00: st=0 vis=0..18 firstTop=0 active=rownull/arianull HIDDEN active 17999656.0..17999692.0 vs body 196.2..861.2 issues=0
+scrollToRow(1, start) target top-header=-0.00 bottom-gap=629.00: st=15 vis=1..19 firstTop=0 active=rownull/arianull HIDDEN active 17999620.0..17999656.0 vs body 196.2..861.2 issues=0
+scrollToRow(500000, start) target top-header=0.00 bottom-gap=629.00: st=7499806 vis=500000..500018 firstTop=0 active=row499985/aria499987 HIDDEN active -343.8..-307.8 vs body 196.2..861.2 issues=0
+scrollToRow(999999, start) target top-header=628.00 bottom-gap=1.00: st=14999336 vis=999981..999999 firstTop=-20 active=rownull/arianull HIDDEN active -17999680.0..-17999644.0 vs body 196.2..861.2 issues=["blank below last visible row: 1.00px (idx 999999)"]
+scrollToRow(500000, center) target top-header=314.31 bottom-gap=314.69: st=7499675 vis=499991..500009 firstTop=-9.69 active=row499985/aria499987 HIDDEN active -29.5..6.5 vs body 196.2..861.2 issues=0
+scrollToRow(999999, end) target top-header=628.00 bottom-gap=1.00: st=14999336 vis=999981..999999 firstTop=-20 active=rownull/arianull HIDDEN active -17999680.0..-17999644.0 vs body 196.2..861.2 issues=["blank below last visible row: 1.00px (idx 999999)"]
+scrollToRow(123456, undefined) target top-header=0.31 bottom-gap=628.69: st=1851792 vis=123456..123474 firstTop=0.31 active=rownull/arianull HIDDEN active 13555240.0..13555276.0 vs body 196.2..861.2 issues=0
+scrollToRow(999998, undefined) target top-header=624.00 bottom-gap=5.00: st=14999322 vis=999980..999999 firstTop=-24 active=rownull/arianull HIDDEN active -17999648.0..-17999612.0 vs body 196.2..861.2 issues=0
+console: []

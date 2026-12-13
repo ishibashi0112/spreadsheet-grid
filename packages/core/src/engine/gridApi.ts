@@ -324,6 +324,9 @@ export type GridApiArgs<T> = {
   //   ハンドルの stopRowEdit の本体(機能 rowEdit の engine/rowEditController)。
   wrapRowsUpdate?: ((update: (prev: T[]) => T[]) => (prev: T[]) => T[]) | undefined;
   stopRowEdit?: ((options?: { cancel?: boolean | undefined }) => boolean) | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH4-02): 表の外を押した後の行の保存(押した所の click の後に回したもの)を今済ませます。表の外の
+  //   ボタンの click で行を替える操作(refreshServerSide・setPage など)を呼んだとき、行が表から外れる前に保存するため。
+  flushRowEditSave?: (() => void) | undefined;
   redoRows: () => void;
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
@@ -1349,6 +1352,7 @@ export const createGridApi = <T,>(
       if (!s?.pagination) {
         return;
       }
+      s.flushRowEditSave?.();
       if (currentUi(s).editingCell !== null) {
         s.focusGrid?.();
       }
@@ -1359,6 +1363,7 @@ export const createGridApi = <T,>(
       if (!s?.pagination) {
         return;
       }
+      s.flushRowEditSave?.();
       if (currentUi(s).editingCell !== null) {
         s.focusGrid?.();
       }
@@ -1628,6 +1633,7 @@ export const createGridApi = <T,>(
       if (!s) {
         return;
       }
+      s.flushRowEditSave?.();
       // 外部入力(deserialize 結果)を現行スキーマへ防御的に正規化してから反映します。
       // 変更(dogfood DU-06): 渡されたスライスだけを変えます(渡さないスライスは今のまま。これまでは `{ sort }` だけ渡すと
       //   列幅とフィルターが既定へ戻っていた)。
@@ -2277,6 +2283,7 @@ export const createGridApi = <T,>(
       if (!s) {
         return;
       }
+      s.flushRowEditSave?.();
       if (!s.isServerSide) {
         // 変更(英語対応): 開発時だけ警告します(本番の JS から文を除く)。
         if (process.env.NODE_ENV !== 'production') {

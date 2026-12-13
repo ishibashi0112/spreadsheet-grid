@@ -72,6 +72,9 @@ export type FindReplaceArgs<T> = {
   readOnly: boolean;
   canEditCell: SpreadsheetGridProps<T>['canEditCell'];
   commitRows: (nextRows: T[]) => void;
+  // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査(`editMode: 'row'` + `validateRow`)。書く前の行と書いた後の行を渡し、断るときは
+  //   メッセージを返します。断られた行は書かず、置換の数ではなく飛ばした数に数えます(書き込み側でも同じ行は書かれないため)。
+  checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
   // 今の選択(イベントの時点の値。「選んだ範囲だけ」を入れたときに読む)と表のビューの行の数。
   getSelection: () => GridSelection;
   // 追加(1.19.0 / 複数の範囲): 今のすべての範囲(足した順。最後が getSelection())。2 つ以上なら「選んだ範囲だけ」はすべての範囲。
@@ -654,8 +657,18 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       if (sourceIndex === undefined) {
         return NO_RESULT;
       }
-      patch({ notice: { kind: 'result', replaced: result.count, skipped: 0 } });
       const nextRows = applyFindReplaceWrites(baseRows, [{ sourceIndex, column: decided.column, value: result.value }]);
+      // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査で断られる置換は書かず、飛ばした当たりとして次へ進みます(書き込み側でも
+      //   書かれないのに「置換しました」と出ていた)。
+      if (nextRows !== baseRows && current.checkRowWrite !== undefined) {
+        const rowError = current.checkRowWrite(baseRows[sourceIndex] as T, nextRows[sourceIndex] as T);
+        if (rowError !== null) {
+          patch({ notice: { kind: 'cellSkipped', reason: 'invalid', message: rowError } });
+          current.find.continueAfter(match.rowIndex, match.colIndex, false);
+          return { replaced: 0, skipped: result.count };
+        }
+      }
+      patch({ notice: { kind: 'result', replaced: result.count, skipped: 0 } });
       // 値が変わらない置換(大文字と小文字だけ違う文字を同じ文字へ など)は書かず、すぐ次へ移ります(行が変わらないので探し直さない)。
       if (nextRows === baseRows) {
         current.find.continueAfter(match.rowIndex, match.colIndex, false);
@@ -698,6 +711,8 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         const startRows = current.rows;
         const scope = store.getSnapshot().scope;
         const writes: FindReplaceWrite<T>[] = [];
+        // 行ごとの置換の数(行の検査で断られた行の数を飛ばした数へ移すため。RH4-04)。
+        const countsByRow = current.checkRowWrite === undefined ? null : new Map<number, number>();
         let replaced = 0;
         let skipped = 0;
         const columnCount = current.columns.length;
@@ -722,6 +737,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
                 continue;
               }
               replaced += result.count;
+              countsByRow?.set(sourceIndex, (countsByRow.get(sourceIndex) ?? 0) + result.count);
               writes.push({ sourceIndex, column: decided.column, value: result.value });
             }
           },
@@ -737,8 +753,28 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         if (args !== null && args.rows !== startRows) {
           continue;
         }
+        let nextRows = applyFindReplaceWrites(startRows, writes);
+        // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査で断られる行は書かず、その行の置換を飛ばした数へ移します。
+        if (nextRows !== startRows && countsByRow !== null && current.checkRowWrite !== undefined) {
+          let kept: T[] | null = null;
+          for (const [sourceIndex, count] of countsByRow) {
+            const before = startRows[sourceIndex];
+            const after = nextRows[sourceIndex];
+            if (before === undefined || after === undefined || after === before) {
+              continue;
+            }
+            if (current.checkRowWrite(before, after) !== null) {
+              kept ??= [...nextRows];
+              kept[sourceIndex] = before;
+              replaced -= count;
+              skipped += count;
+            }
+          }
+          if (kept !== null) {
+            nextRows = kept.every((row, index) => row === startRows[index]) ? (startRows as T[]) : kept;
+          }
+        }
         patch({ running: false, notice: { kind: 'result', replaced, skipped } });
-        const nextRows = applyFindReplaceWrites(startRows, writes);
         if (nextRows !== startRows) {
           current.commitRows(nextRows);
         }

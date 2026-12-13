@@ -2786,7 +2786,8 @@
     border-radius: 4px;
     padding: 1px 8px;
     background-color: var(--ssg-danger-bg);
-    color: var(--ssg-danger);
+    /* 変更(1.20.0 の実アプリでの点検 RH3-08): 薄い赤の地の上でも 4.5:1 以上になるよう、文字を少し濃くします(#dc2626 のままは 4.41:1)。 */
+    color: color-mix(in srgb, var(--ssg-danger) 82%, var(--ssg-panel-text-strong));
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -2832,7 +2833,20 @@
     font: inherit;
     font-size: 10.5px;
     font-weight: 400;
-    opacity: 0.75;
+  }
+  /* 追加(1.20.0 の実アプリでの点検 RH2-03): タッチの端末(pointer: coarse)では帯のボタンとエラーを押しやすい大きさにし、
+     キーの印(Enter / Esc)は出しません(キーボードが無いことが多い)。 */
+  @media (pointer: coarse) {
+    .ssg-row-edit-strip-button {
+      min-height: 36px;
+      padding: 6px 14px;
+    }
+    .ssg-row-edit-strip-error {
+      min-height: 32px;
+    }
+    .ssg-row-edit-strip-button kbd {
+      display: none;
+    }
   }
   /* 追加(G-3): セルのメモ(cellNote)。右上の 10px の三角(--ssg-note-indicator)。入力エラーの 6px の赤い三角
      (::after)はこの上に描かれるため、同じセルにエラーとメモがあっても二重の三角で両方見える。
@@ -3107,7 +3121,8 @@
   /* reject 表示: エディタ input の枠色 + 即時エラーバブル(hover 遅延のある tooltip は使わない)。
      バブルはエディタ wrapper(.ssg-cell-editor / absolute)基準で下側、ビューポート下端では
      --above 修飾子で上側へフリップ。 */
-  .ssg-cell-editor-input--invalid {
+  .ssg-cell-editor-input--invalid,
+  .ssg-cell-editor[data-ssg-row-edit-error] .ssg-cell-editor-input {
     border-color: var(--ssg-invalid);
   }
   .ssg-cell-editor-error {

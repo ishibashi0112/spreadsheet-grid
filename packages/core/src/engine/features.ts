@@ -422,6 +422,7 @@ export const createInertRowEditController = <T,>(): RowEditController<T> => ({
   pressButton: noop,
   pressMessage: noop,
   stopRowEdit: () => false,
+  flushPendingSave: noop,
   beforeRestore: () => true,
   isEditing: () => false,
   getSnapshot: () => null,

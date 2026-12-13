@@ -1,0 +1,29 @@
+{
+  "name": "rh2-daily-reports",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack -p 3802",
+    "build": "next build",
+    "start": "next start -p 3802",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/dogfood-rh/pack/ishibashi0112-spreadsheet-grid-1.19.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/dogfood-rh/pack/ishibashi0112-spreadsheet-grid-core-1.19.0.tgz",
+    "next": "16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

@@ -1,0 +1,28 @@
+// 比べる: セル単位の表で、編集中にページ送り / 再読み込みのボタンを押す
+const { open, sleep, cellLocator, cellText, logs, clearLogs, strip, active } = require('./lib.cjs')
+async function load(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('.ssg-body-row[data-row-index]')].some((r) => !r.hasAttribute('data-skeleton-row')), null, { timeout: 15000 })
+  await sleep(300)
+}
+;(async () => {
+  const { browser, page, consoleMsgs } = await open(`fail=0&delay=500&pagination=1&edit=cell`)
+  await load(page)
+  await (await cellLocator(page, 5, 'name')).dblclick()
+  await page.keyboard.press('Control+A')
+  await page.keyboard.type('株式会社セル単位ページ替え', { delay: 10 })
+  await page.click('.ssg-pager-button[aria-label="次のページ"]')
+  await sleep(1500)
+  console.log('cell mode pager: db row6', await page.evaluate(() => window.__srv.getDbRow(6).name))
+  console.log(JSON.stringify((await logs(page, 'server')).map((e) => e.type)))
+  await clearLogs(page)
+  await page.click('.ssg-pager-button[aria-label="前のページ"]')
+  await sleep(1500)
+  await (await cellLocator(page, 7, 'name')).dblclick()
+  await page.keyboard.press('Control+A')
+  await page.keyboard.type('株式会社セル単位再読込', { delay: 10 })
+  await page.click('[data-testid="refresh"]')
+  await sleep(1500)
+  console.log('cell mode refresh: db row8', await page.evaluate(() => window.__srv.getDbRow(8).name), 'cell', await cellText(page, 7, 'name'))
+  console.log(JSON.stringify((await logs(page, 'server')).map((e) => e.type)))
+  await browser.close()
+})()

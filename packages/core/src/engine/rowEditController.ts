@@ -49,6 +49,9 @@ import { showGridNotice } from '../controllers/gridNotice';
 import { GRID_POPUP_SELECTOR } from '../controllers/escapeClaimController';
 import { readLiveUiState } from '../controllers/liveUiState';
 
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
 // 帯の要素の印(シェルが描く。React 版・Solid 版で同じ)。
 export const ROW_EDIT_STRIP_SELECTOR = '[data-ssg-row-edit-strip]';
 export const ROW_EDIT_BUTTON_ATTRIBUTE = 'data-ssg-row-edit-button';
@@ -97,10 +100,12 @@ export type RowEditFieldOutcome =
   | { type: 'rejected'; message: string }
   // 下書きへ書いてエディタを閉じ、この欄に留まる(方向の無い確定 = ほかを押した blur など)。
   | { type: 'stay' }
+  // 追加(1.20.0 の実アプリでの点検 RH5-02): 下書きへ書いてエディタを開いたまま(保存できず、エラーは行の全体 = 帯のメッセージだけ)。
+  | { type: 'keep' }
   // 保存した(セル単位の確定と同じ後処理 = editorEnterMove の向きへ)。
   | { type: 'saved' }
-  // この欄を開く(次 / 前の欄・保存できずエラーのある別の欄)。
-  | { type: 'field'; cell: CellCoord }
+  // この欄を開く(次 / 前の欄・保存できずエラーのある別の欄)。select = 開いたエディタの文字を選ぶ(キーで次 / 前の欄へ移ったとき)。
+  | { type: 'field'; cell: CellCoord; select?: boolean | undefined }
   // 帯のボタンへ(最後の欄の Tab = 保存、最初の欄の Shift+Tab = 取消)。
   | { type: 'strip'; button: RowEditButton };
 
@@ -124,6 +129,9 @@ export type RowEditControllerArgs<T> = {
   // すべての列(非表示も。まとめて書く操作の書いた列を読むのに使う)。
   columns?: GridColumn<T>[] | undefined;
   readOnly?: boolean | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH4-01): 書き戻しを受け付けない間(serverSide の取り直しで前の行を見せている間)。欄の確定は
+  //   下書きへ書き、保存はその間が終わってから(前は欄が書けず、打った値が消えて「保存した」と知らせていた)。
+  saveLocked?: boolean | undefined;
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   validateRow?: ((row: T) => unknown) | undefined;
   // 利用者の rowKeyGetter(無い表は行のキー = rows の番号なので、行の挿入・削除でずれないよう行のオブジェクトで見分ける)。
@@ -131,7 +139,7 @@ export type RowEditControllerArgs<T> = {
   // clientSide の保存の口(履歴に 1 回積んで onRowsChange。validateRow で絞らない口)。
   commitRows?: ((nextRows: T[]) => void) | undefined;
   // serverSide の保存の口(行ごとに updateRows 1 回。受け付けたセルの数)。
-  applyServerSideCellEdits?: ((edits: ServerSideCellEditInput<T>[]) => number) | undefined;
+  applyServerSideCellEdits?: ((edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number) | undefined;
   dispatch: (action: GridUiAction) => void;
   gridRootRef: { readonly current: HTMLElement | null };
   // 欄を開く(アクティブセルにしてエディタを開く。開けない = チェックボックスの列なら false。アクティブセルにはする)。
@@ -190,12 +198,15 @@ export type RowEditController<T> = {
   // 帯のボタンへフォーカスを移します(描かれていなければ false)。
   focusStrip: (button: RowEditButton) => boolean;
   // 編集中の行のこの欄を開きます(editController の後処理から)。
-  openField: (cell: CellCoord) => void;
+  openField: (cell: CellCoord, select?: boolean) => void;
   // シェルの帯から: ボタンを押した / メッセージを押した。
   pressButton: (button: RowEditButton) => void;
   pressMessage: (columnKey: string | null) => void;
   // ハンドルの stopRowEdit。行の編集を終えたら true(保存できなければ false で、最初のエラーの欄を開く)。
   stopRowEdit: (options?: { cancel?: boolean | undefined }) => boolean;
+  // 追加(1.20.0 の実アプリでの点検 RH4-02): 表の外を押した後の保存(押した所の click の後に回したもの)を今済ませます(ハンドルの
+  //   refreshServerSide / setPage / setPageSize / applyState が先に呼ぶ)。
+  flushPendingSave: () => void;
   // 履歴の beforeRestore: 行の編集中なら取り消して false(元に戻す / やり直すは動かさない)。
   beforeRestore: () => boolean;
   isEditing: () => boolean;
@@ -240,6 +251,13 @@ type RowEditSession<T> = {
   cache: { base: T; version: number; draft: T } | null;
   // 最後に見たアクティブセルの行(行を出たかを見る)。
   lastActiveRow: number | null;
+  // 追加(1.20.0 の実アプリでの点検 RH6-02): 最後にいたこの行の欄の列のキー(行の全体のエラーで開く欄。列が動いても付いていく)。
+  lastFieldKey: string | null;
+  // 追加(1.20.0 の実アプリでの点検 RH4-01): 書き戻しを受け付けない間に保存しようとした(その間が終わったら保存する)。
+  saveWanted: boolean;
+  // 追加(1.20.0 の実アプリでの点検 RH4-03): まとめて書く操作(setCellValues)の書き戻しの決着を待つ呼び出しのうち、この行の下書きへ
+  //   回したもの。行を保存して書き戻しが決着したら(取り消したら false で)知らせます。
+  settles: ((saved: boolean) => void)[];
 };
 
 const opId = <T,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
@@ -262,6 +280,9 @@ const opDiffers = <T,>(row: T, op: RowEditOp<T>): boolean =>
 
 const EMPTY_KEYS: ReadonlyMap<string, string> = /* @__PURE__ */ new Map();
 
+// 文字を選べる入力欄の種類(日付・チェックボックスなどは選ばない)。
+const SELECTABLE_INPUT_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set(['text', 'search', 'number', 'tel', 'url', 'email']);
+
 const isComposingKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
 export const createRowEditController = <T>(): RowEditController<T> => {
@@ -271,9 +292,15 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   let doc: Document | null = null;
   // 最後に受けたキー(document の capture)。eventPhase が 0 でなければまだ配られている途中 = エディタの確定はこのキーから。
   let lastKey: KeyboardEvent | null = null;
+  // 候補の一覧を開いたエディタで受けたキー(lastKey と同じなら、そのキーの確定 / 取消は一覧の操作)。
+  let listKey: KeyboardEvent | null = null;
+  // 最後に見た開いているエディタ(帯を置き直す)。
+  let lastEditing: CellCoord | null = null;
   // 押した所を止めたとき、続く mousedown(フォーカスの移動)も止めます。右クリックなら続く contextmenu も。
   let blockMouseDown = false;
   let blockContextMenu = false;
+  // 表の上下のバーを押して止めたとき、続く click(ページ送りのボタンなど)も止めます。
+  let blockClick = false;
   // 表の外を押した後の保存(その押した所の click の処理の後に保存する。外のボタンの stopRowEdit({ cancel: true }) を先に効かせる)。
   let outsideSave: { session: RowEditSession<T>; win: Window; doc: Document; timer: ReturnType<typeof setTimeout> | null } | null = null;
   // 包んだ行モデル(base が同じなら同じオブジェクト)と、編集中の行の下書きを重ねた rows の控え。
@@ -385,6 +412,24 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   };
 
   // 列の 'reject' の検査(直した列)と validateRow。通れば null。
+  // 追加(1.20.0 の実アプリでの点検 RH2-05 / RH6-03): validateRow が列に無いキーを返したら、開発時に 1 回だけ知らせます
+  //   (帯には行の全体のエラーとして出し、どの欄も開かない。キーの書き間違いに気づけなかった)。
+  const warnedValidateRowKeys = new Set<string>();
+  const warnUnknownValidateRowKeys = (current: RowEditControllerArgs<T>, fields: ReadonlyMap<string, string>) => {
+    for (const key of fields.keys()) {
+      if (warnedValidateRowKeys.has(key) || columnsOf(current).some((column) => column.key === key)) {
+        continue;
+      }
+      warnedValidateRowKeys.add(key);
+      console.warn(
+        `[spreadsheet-grid] validateRow が返したキー \`${key}\` の列がありません。帯には行の全体のエラーとして出します` +
+          '(欄の印は付きません)。列の key を返してください。\n' +
+          `[spreadsheet-grid] validateRow returned the key \`${key}\`, but there is no column with that key. It is shown in the strip ` +
+          'as a row-level error (no field is marked). Return a column key.',
+      );
+    }
+  };
+
   const computeErrors = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, draft: T): RowValidationErrors | null => {
     const fields = new Map<string, string>();
     for (const op of s.ops.values()) {
@@ -400,6 +445,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     let row: string | null = null;
     if (result !== null) {
       row = result.row;
+      if (process.env.NODE_ENV !== 'production') {
+        warnUnknownValidateRowKeys(current, result.fields);
+      }
       for (const [key, message] of result.fields) {
         if (!fields.has(key)) {
           fields.set(key, message);
@@ -481,6 +529,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       validated: false,
       cache: null,
       lastActiveRow: viewRow,
+      lastFieldKey: null,
+      saveWanted: false,
+      settles: [],
     };
     session = s;
     const rowIndex = s.rowIndex;
@@ -499,6 +550,13 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     session = null;
     wrappedRows = null;
     clearOutsideSave();
+    // 下書きへ回した書き込みの決着を待つ呼び出し(保存して書き戻したときは書き戻しの決着で知らせる。ここに残るのは、書き戻さずに
+    //   終えたとき = 取り消し・捨てた(false)と、直しが元に戻っていて書くものが無かったとき(true))。
+    if (s.settles.length > 0) {
+      const settles = s.settles.splice(0);
+      const saved = reason === 'save';
+      queueMicrotask(() => settles.forEach((settle) => settle(saved)));
+    }
     const onStop = current.onRowEditStop;
     if (onStop !== undefined) {
       // 修正(1.20.0 の見直し QA-3): 行が表に無くなって終わったときも知らせます(最後に見た行と番号)。
@@ -585,15 +643,29 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       if (s.viewRow < 0) {
         return 'invalid';
       }
+      if (current.saveLocked === true) {
+        // 取り直しの間は書き戻せません。編集のまま、終わったら保存します(update)。
+        if (!s.saveWanted) {
+          s.saveWanted = true;
+          notify();
+        }
+        return 'invalid';
+      }
       const edits: ServerSideCellEditInput<T>[] = changedOps.map((op) => ({
         viewIndex: s.viewRow,
         column: op.kind === 'column' ? op.column : toFillRowColumn<T>(op.key),
         value: op.value,
       }));
-      if (current.applyServerSideCellEdits(edits) === 0) {
+      const settles = s.settles;
+      const accepted = current.applyServerSideCellEdits(
+        edits,
+        settles.length === 0 ? undefined : (saved) => settles.splice(0).forEach((settle) => settle(saved)),
+      );
+      if (accepted === 0) {
         // 受け付けなかった(取り直しの間など)。編集のまま。
         return 'invalid';
       }
+      s.settles = [];
     } else if (current.commitRows !== undefined) {
       const index = findSourceIndex(current, current.rows, s);
       if (index < 0) {
@@ -622,7 +694,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
   };
 
-  const openField = (cell: CellCoord) => {
+  // 変更(1.20.0 の実アプリでの点検 RH6-01): select = 開いたエディタの文字を全部選びます(Tab などのキーで次 / 前の欄へ移ったとき。
+  //   打った文字で置き換わる = セルの間を Tab で移って打つのと同じ)。前は末尾にキャレットがあり、打った文字が後ろに足されていた。
+  const openField = (cell: CellCoord, select = false) => {
     const current = args;
     const s = session;
     if (current === null || s === null || cell.row !== s.viewRow) {
@@ -630,7 +704,42 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
     if (!current.startEdit(cell)) {
       focusRoot();
+      return;
     }
+    if (select) {
+      selectOpenedEditorText(s, cell, 2);
+    }
+  };
+
+  // 開いたエディタ(フォーカスのある入力欄)の文字を選びます。エディタがフォーカスを取るのは描いた後なので次のフレームで見て、
+  //   まだなら tries の回数だけ待ちます。
+  const selectOpenedEditorText = (s: RowEditSession<T>, cell: CellCoord, tries: number) => {
+    requestAnimationFrame(() => {
+      const current = args;
+      if (current === null || session !== s) {
+        return;
+      }
+      const editing = readLiveUiState(current).editingCell;
+      if (editing === null || editing.row !== cell.row || editing.col !== cell.col) {
+        return;
+      }
+      const shell = current.gridRootRef.current;
+      const active = shell?.ownerDocument.activeElement ?? null;
+      if (
+        shell !== null &&
+        (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+        active.closest('.ssg-cell-editor') !== null &&
+        shell.contains(active)
+      ) {
+        if (active.value !== '' && (active instanceof HTMLTextAreaElement || SELECTABLE_INPUT_TYPES.has(active.type))) {
+          active.select();
+        }
+        return;
+      }
+      if (tries > 1) {
+        selectOpenedEditorText(s, cell, tries - 1);
+      }
+    });
   };
 
   // 帯を一瞬光らせます(保存できないまま行を出ようとしたとき。CSS の [data-ssg-flash])。
@@ -680,8 +789,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
     const draft = overlay(s, real);
     let col = firstErrorCol(current, s, draft);
+    if (col < 0 && s.saveWanted && s.errors === null) {
+      // 取り直しが終わるのを待っている(エラーではない)。
+      return;
+    }
     if (col < 0) {
-      col = nextField(current, s, draft, -1, 1);
+      // 変更(1.20.0 の実アプリでの点検 RH6-02): 欄のエラーが無い(行の全体のエラー)ときは、最後にいた欄を開きます(前は最初の欄)。
+      const last = s.lastFieldKey === null ? -1 : current.visibleColumns.findIndex((column) => column.key === s.lastFieldKey);
+      col = last >= 0 && isField(current, s, draft, last) ? last : nextField(current, s, draft, -1, 1);
     }
     if (col >= 0) {
       openField({ row: s.viewRow, col });
@@ -797,9 +912,28 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   };
 
   // 編集中の行への書き込み(before = 下書き、after = 書いた行)を下書きへ回します。書いた欄があれば true。
+  // 変更(1.20.0 の実アプリでの点検 RH1-01): 合成列と getValue だけの列(計算列)は列の値では比べません。計算列の値はほかの
+  //   列を書くと変わるので、列の値で写すと保存した行に計算した値がその列の key で入っていました(同じ key の本物の項目も
+  //   上書き)。計算列は行の key の項目そのものが書き換わったときだけ、その項目を写します。
   const absorb = (current: RowEditControllerArgs<T>, s: RowEditSession<T>, real: T, before: T, after: T): boolean => {
     let wrote = false;
     for (const column of columnsOf(current)) {
+      if (isSyntheticColumnKey(column.key)) {
+        continue;
+      }
+      if (column.getValue !== undefined && column.setValue === undefined) {
+        const key = column.key;
+        const raw = (after as Record<string, unknown>)[key];
+        if (!Object.is((before as Record<string, unknown>)[key], raw)) {
+          if (Object.is((real as Record<string, unknown>)[key], raw)) {
+            deleteOp(s, `f\u0000${key}`);
+          } else {
+            setOp(s, { kind: 'field', key, value: raw });
+          }
+          wrote = true;
+        }
+        continue;
+      }
       const value = getCellValue(after, column);
       if (!Object.is(getCellValue(before, column), value)) {
         writeColumn(s, real, column, value);
@@ -920,14 +1054,32 @@ export const createRowEditController = <T>(): RowEditController<T> => {
         }
         others = filtered.edits;
       }
-      if (others.length === 0) {
-        if (absorbed > 0) {
-          // 下書きへ回しただけ(書き戻しは保存のとき)。決着を待つ呼び出し(setCellValues の saved)には済んだと知らせます。
-          const settle = rest[0];
-          if (typeof settle === 'function') {
-            queueMicrotask(() => (settle as (saved: boolean) => void)(true));
-          }
+      // 変更(1.20.0 の実アプリでの点検 RH4-03): 下書きへ回した分の決着は、行を保存して書き戻したとき(取り消したら false)に
+      //   知らせます(前はすぐに「保存した」と知らせていた = 行の検査の前で、取り消しても true)。
+      const settle = rest[0];
+      if (absorbed > 0 && s !== null && typeof settle === 'function') {
+        if (others.length === 0) {
+          s.settles.push(settle as (saved: boolean) => void);
+          return absorbed;
         }
+        let remaining = 2;
+        let all = true;
+        const part = (saved: boolean) => {
+          all = all && saved;
+          remaining -= 1;
+          if (remaining === 0) {
+            (settle as (saved: boolean) => void)(all);
+          }
+        };
+        s.settles.push(part);
+        const written = apply(others, ...([part, ...rest.slice(1)] as unknown as A));
+        if (written === 0) {
+          // ほかの行は書かなかった(決着の知らせは来ない)。
+          part(true);
+        }
+        return absorbed + written;
+      }
+      if (others.length === 0) {
         return absorbed;
       }
       return absorbed + apply(others, ...rest);
@@ -948,6 +1100,8 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
   // いま配られている途中のキー(エディタの確定がこのキーからか)。
   const keyInFlight = (): KeyboardEvent | null => (lastKey !== null && lastKey.eventPhase !== 0 ? lastKey : null);
+  // 配っている途中のキーが、候補の一覧を開いたエディタで押されたか(Enter = 候補を選ぶ・Esc = 一覧を閉じる。行は保存 / 取消しない)。
+  const listKeyInFlight = (): boolean => listKey !== null && listKey === keyInFlight();
 
   const commitField: RowEditController<T>['commitField'] = (cell, column, committedValue, direction, option) => {
     const current = args;
@@ -987,9 +1141,12 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       notify();
     }
     const key = keyInFlight();
+    // 変更(1.20.0 の実アプリでの点検 RH3-12): 候補の一覧を開いたエディタの Enter は候補を選ぶだけ(行を保存しない。続けて Enter で保存)。
     const intent: 'save' | 'next' | 'prev' | 'stay' =
       key?.key === 'Enter'
-        ? 'save'
+        ? listKeyInFlight()
+          ? 'stay'
+          : 'save'
         : key?.key === 'Tab'
           ? key.shiftKey
             ? 'prev'
@@ -1006,15 +1163,26 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
     if (intent === 'next' || intent === 'prev') {
       const col = nextField(current, s, overlay(s, real), cell.col, intent === 'next' ? 1 : -1);
-      return col >= 0 ? { type: 'field', cell: { row: cell.row, col } } : { type: 'strip', button: intent === 'next' ? 'save' : 'cancel' };
+      return col >= 0
+        ? { type: 'field', cell: { row: cell.row, col }, select: true }
+        : { type: 'strip', button: intent === 'next' ? 'save' : 'cancel' };
     }
     if (save()) {
       return { type: 'saved' };
     }
     const errorCol = firstErrorCol(current, s, overlay(s, real));
-    if (errorCol === cell.col || errorCol < 0) {
-      const message = s.errors?.fields.get(column.key) ?? s.errors?.row ?? s.errors?.fields.values().next().value;
+    if (errorCol === cell.col) {
+      const message = s.errors?.fields.get(column.key);
       return message === undefined ? { type: 'stay' } : { type: 'rejected', message };
+    }
+    if (errorCol < 0) {
+      // 変更(1.20.0 の実アプリでの点検 RH5-02): 欄のエラーが無い(行の全体のエラー・欄でない列のキーのエラー)ときは、この欄の
+      //   エラーとして見せず(赤い枠と吹き出しを出さない)、エディタを開いたまま帯にメッセージを出します。
+      if (s.errors === null) {
+        return { type: 'stay' };
+      }
+      flashStrip();
+      return { type: 'keep' };
     }
     return { type: 'field', cell: { row: cell.row, col: errorCol } };
   };
@@ -1063,7 +1231,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     if (current === null || s === null || viewRow !== s.viewRow) {
       return null;
     }
-    if (keyInFlight()?.key === 'Escape') {
+    // 変更(1.20.0 の実アプリでの点検 RH4-06 / RH3-04): 候補の一覧を開いたエディタの Esc は一覧(その欄のエディタ)を閉じるだけで、
+    //   行の編集は取り消しません(続けて Esc で取り消す)。
+    if (keyInFlight()?.key === 'Escape' && !listKeyInFlight()) {
       cancelSession(current, s);
       return 'row';
     }
@@ -1169,6 +1339,15 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       focusRoot();
       return;
     }
+    // 追加(1.20.0 の実アプリでの点検 RH2-04 / RH3-06 / RH5-05): 帯の上の Ctrl+Z / Ctrl+Y(Mac は ⌘)は、表の元に戻すと同じく
+    //   行の編集を取り消します(元に戻すはしない。前は何も起きなかった)。
+    const lower = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && (lower === 'z' || lower === 'y')) {
+      event.preventDefault();
+      cancelSession(current, s);
+      focusRoot();
+      return;
+    }
     if (event.key !== 'Tab') {
       return;
     }
@@ -1181,7 +1360,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       } else if (draft !== undefined) {
         const col = nextField(current, s, draft, current.visibleColumns.length, -1);
         if (col >= 0) {
-          openField({ row: s.viewRow, col });
+          openField({ row: s.viewRow, col }, true);
         }
       }
       return;
@@ -1191,7 +1370,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     } else if (draft !== undefined) {
       const col = nextField(current, s, draft, -1, 1);
       if (col >= 0) {
-        openField({ row: s.viewRow, col });
+        openField({ row: s.viewRow, col }, true);
       }
     }
   };
@@ -1242,7 +1421,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       event.stopPropagation();
       const col = nextField(current, s, overlay(s, real), active.col, event.shiftKey ? -1 : 1);
       if (col >= 0) {
-        openField({ row: s.viewRow, col });
+        openField({ row: s.viewRow, col }, true);
       } else {
         focusStrip(event.shiftKey ? 'cancel' : 'save');
       }
@@ -1267,6 +1446,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
   const handleKeyDown = (event: KeyboardEvent) => {
     lastKey = event;
+    listKey = null;
     const current = args;
     const el = root;
     if (current === null || el === null || session === null || !current.enabled || isComposingKey(event)) {
@@ -1282,6 +1462,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
     // エディタの中のキーはエディタが受けます(確定は commitField へ回る)。
     if (target.closest('.ssg-cell-editor') !== null || readLiveUiState(current).editingCell !== null) {
+      // 追加(1.20.0 の実アプリでの点検 RH4-06 / RH3-04 / RH3-12): 候補の一覧を開いたエディタ(aria-expanded)のキーか。
+      listKey = target.closest('[aria-expanded="true"]') !== null && target.closest('.ssg-cell-editor') !== null ? event : null;
+      scheduleLayout();
       return;
     }
     // 修正(1.20.0 の見直し QA-2 / QB-2): ルートと入力受け(imeDirectInput)のキーだけ。表の中のほかの入力欄(検索バー・見出しの
@@ -1377,6 +1560,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   const handlePointerDown = (event: PointerEvent) => {
     blockMouseDown = false;
     blockContextMenu = false;
+    blockClick = false;
     // 前に表の外を押した後の保存がまだなら、先に済ませます。
     if (outsideSave !== null) {
       runOutsideSave();
@@ -1397,6 +1581,25 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       if (path.some((node) => node instanceof Element && typeof node.closest === 'function' && node.closest(GRID_POPUP_SELECTOR) !== null)) {
         return;
       }
+      // 追加(1.20.0 の実アプリでの点検 RH4-02): 表の上下のバー(ページ送り・下部バー・上部バーの検索・フィルターのチップ)は
+      //   グリッドの一部です。押した操作(ページを替える・絞り込む)で行が表から外れる前に、押した時点で保存します(serverSide では
+      //   外れた行の直しを捨てていた)。通らなければ押した操作を止めてエラーの欄へ(ほかの行を押したときと同じ)。
+      const gridRoot = el.parentElement?.closest('.ssg-root') ?? null;
+      if (gridRoot !== null && path.includes(gridRoot)) {
+        if (event.button !== 0) {
+          return;
+        }
+        if (!(flushLive() && save())) {
+          event.preventDefault();
+          event.stopPropagation();
+          blockMouseDown = true;
+          blockClick = true;
+          if (session !== null && readLiveUiState(current).editingCell === null) {
+            openFirstError();
+          }
+        }
+        return;
+      }
       // 外を押したら保存(通らなければ編集のまま = 外の操作は止めない)。保存はその押した所の click の処理の後。
       if (flushLive()) {
         scheduleOutsideSave(s, target);
@@ -1404,6 +1607,15 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       return;
     }
     if (target.closest(ROW_EDIT_STRIP_SELECTOR) !== null || target.closest('.ssg-cell-editor') !== null) {
+      // 追加(1.20.0 の実アプリでの点検 RH1-04): 帯の「取消」を押したときは、開いている欄からフォーカスを動かしません(動かすと
+      //   打ちかけの文字が確定され、取り消した行の changed が true になっていた)。取消は click で欄ごと閉じます。
+      if (
+        event.button === 0 &&
+        target.closest(`[${ROW_EDIT_BUTTON_ATTRIBUTE}="cancel"]`) !== null &&
+        readLiveUiState(current).editingCell !== null
+      ) {
+        blockMouseDown = true;
+      }
       return;
     }
     // スクロールバー(縦横にスクロールする要素そのもの)を押したときは何もしません。
@@ -1449,6 +1661,14 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
   };
 
+  const handleClick = (event: MouseEvent) => {
+    if (blockClick) {
+      blockClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   const handleContextMenu = (event: MouseEvent) => {
     if (blockContextMenu) {
       blockContextMenu = false;
@@ -1462,6 +1682,9 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     const current = args;
     const el = root;
     const s = session;
+    if (s !== null) {
+      scheduleLayout();
+    }
     if (current === null || el === null || s === null || !s.validated) {
       return;
     }
@@ -1572,6 +1795,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       doc.removeEventListener('keydown', handleKeyDown, true);
       doc.removeEventListener('pointerdown', handlePointerDown, true);
       doc.removeEventListener('mousedown', handleMouseDown, true);
+      doc.removeEventListener('click', handleClick, true);
       doc.removeEventListener('contextmenu', handleContextMenu, true);
       doc.removeEventListener('input', handleInput);
       doc.removeEventListener('paste', handlePaste, true);
@@ -1584,6 +1808,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       doc.addEventListener('keydown', handleKeyDown, true);
       doc.addEventListener('pointerdown', handlePointerDown, true);
       doc.addEventListener('mousedown', handleMouseDown, true);
+      doc.addEventListener('click', handleClick, true);
       doc.addEventListener('contextmenu', handleContextMenu, true);
       // 修正(1.20.0 の実ブラウザの確かめ): 入力は泡立ちの段で見ます(捕まえる段で知らせると、React がエディタの onChange を
       //   受ける前に描き直して打った文字を戻していた = 保存できなかった後のエラーが消える 1 文字目が欄に残らない)。
@@ -1661,6 +1886,13 @@ export const createRowEditController = <T>(): RowEditController<T> => {
           }
         }
       }
+      if (session === s && s.viewRow >= 0 && s.saveWanted && next.saveLocked !== true) {
+        // 取り直しが終わった。待っていた保存をします(エディタを開き直していれば、その確定に任せる)。
+        s.saveWanted = false;
+        if (readLiveUiState(next).editingCell === null && !save()) {
+          flashStrip();
+        }
+      }
       if (session === s && s.viewRow >= 0) {
         // 最後に見た行と番号(行が表に無くなったときの onRowEditStop・案内)。
         const real = realRowOf(next, s);
@@ -1673,6 +1905,20 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     const live = readLiveUiState(next);
     const editing = live.editingCell;
     const current = session;
+    // エディタを開いた・閉じたら帯を置き直します(行より背の高いエディタに重ねない。Solid 版は描いた後の置き直しがエディタを見ない)。
+    if (current !== null && editing !== lastEditing) {
+      scheduleLayout();
+    }
+    lastEditing = editing;
+    if (current !== null && current.viewRow >= 0) {
+      const at = editing ?? live.activeCell;
+      if (at !== null && at.row === current.viewRow) {
+        const key = next.visibleColumns[at.col]?.key;
+        if (key !== undefined && !isSyntheticColumnKey(key)) {
+          current.lastFieldKey = key;
+        }
+      }
+    }
     if (editing !== null && !isNewRowAt(model, editing.row) && model.getRow(editing.row) !== undefined) {
       if (current === null) {
         begin(next, editing.row);
@@ -1885,6 +2131,17 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       hide();
       return;
     }
+    // 追加(1.20.0 の実アプリでの点検 RH5-01): 開いているエディタ(行より背の高い複数行の入力欄)とその吹き出しにも重ねません。
+    const editorEl = container.querySelector<HTMLElement>('.ssg-cell-editor[id]');
+    if (editorEl !== null && editorEl.closest('.ssg-scroll-container') === container) {
+      for (const el of [editorEl, ...Array.from(editorEl.querySelectorAll<HTMLElement>('.ssg-cell-editor-error'))]) {
+        const rect = el.getBoundingClientRect();
+        if (rect.height > 0) {
+          top = Math.min(top, rect.top);
+          bottom = Math.max(bottom, rect.bottom);
+        }
+      }
+    }
     const shellRect = shell.getBoundingClientRect();
     // 祖先の拡大縮小(transform: scale / zoom)。位置は CSS の px で書きます。
     const scale = shell.offsetWidth > 0 && shellRect.width > 0 ? shellRect.width / shell.offsetWidth : 1;
@@ -1918,6 +2175,18 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     strip.setAttribute(ROW_EDIT_STRIP_PLACED_ATTRIBUTE, '');
   };
 
+  // エディタの中のキー・入力の後に置き直します(複数行の入力欄が伸びた・吹き出しが出た。描いた後のフレームで 1 回)。
+  let layoutFrame: number | null = null;
+  const scheduleLayout = () => {
+    if (layoutFrame !== null || session === null) {
+      return;
+    }
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = null;
+      layoutStrip();
+    });
+  };
+
   function handleScroll(event: Event) {
     if (session === null || root === null) {
       return;
@@ -1946,6 +2215,11 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     pressButton,
     pressMessage,
     stopRowEdit,
+    flushPendingSave: () => {
+      if (outsideSave !== null) {
+        runOutsideSave();
+      }
+    },
     beforeRestore,
     isEditing: () => session !== null,
     getSnapshot,
@@ -1959,6 +2233,10 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     layoutStrip,
     dispose: () => {
       attach(null);
+      if (layoutFrame !== null) {
+        cancelAnimationFrame(layoutFrame);
+        layoutFrame = null;
+      }
       if (flashTimer !== null) {
         clearTimeout(flashTimer);
         flashTimer = null;

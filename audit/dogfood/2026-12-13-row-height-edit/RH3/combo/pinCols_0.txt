@@ -1,0 +1,23 @@
+top: vis=0..11 firstTop=0 
+scroll 0.5: vis=499816..499828 firstTop=-75.69 
+scroll 1: vis=999988..999999 firstTop=-12  ISSUES ["blank below last visible row: 1.00px (idx 999999)"]
+click: vis=0..11 firstTop=0 active=0 
+Control+End: vis=999988..999999 firstTop=-12 active=999999  ISSUES ["blank below last visible row: 1.00px (idx 999999)"]
+Control+Home: vis=0..11 firstTop=0 active=0 
+PageDown: vis=0..12 firstTop=-23.67 active=11 
+PageDown: vis=12..24 firstTop=-37.76 active=23 
+PageDown: vis=23..36 firstTop=-25.75 active=35 
+ArrowDown: vis=23..37 firstTop=-61.25 active=36 
+ArrowDown: vis=24..38 firstTop=-24.08 active=37 
+Control+End: vis=999988..999999 firstTop=-12 active=999999  ISSUES ["blank below last visible row: 1.00px (idx 999999)"]
+PageUp: vis=999987..999999 firstTop=-83 active=999988 
+PageUp: vis=999977..999988 firstTop=-4 active=999977 HIDDEN(active 192.2..228.2 vs body 196.2..861.2) 
+ArrowUp: vis=999976..999986 firstTop=-6 active=999976 HIDDEN(active 190.2..310.2 vs body 196.2..861.2) 
+ArrowUp: vis=999975..999985 firstTop=-3 active=999975 HIDDEN(active 193.2..277.2 vs body 196.2..861.2) 
+ArrowUp: vis=999974..999984 firstTop=0 active=999974 
+scrollToRow(500000,start): vis=500000..500011 firstTop=-2 active=null HIDDEN(active 26052158.0..26052194.0 vs body 196.2..861.2) target top-hb=-2.0 bb-bottom=583.0
+scrollToRow(500000,end): vis=499990..500001 firstTop=-42 active=null HIDDEN(active 26052306.0..26052342.0 vs body 196.2..861.2) target top-hb=578.0 bb-bottom=3.0
+scrollToRow(999999,start): vis=999988..999999 firstTop=-12 active=999974 HIDDEN(active -691.8..-655.8 vs body 196.2..861.2) target top-hb=608.0 bb-bottom=1.0 ISSUES ["blank below last visible row: 1.00px (idx 999999)"]
+scrollToRow(0,start): vis=0..11 firstTop=0 active=null HIDDEN(active 33554432.0..33554468.0 vs body 196.2..861.2) target top-hb=0.0 bb-bottom=629.0
+rowCounts {"shown":1000000,"total":1000000,"loading":false} stats {"heightCalls":1000000,"labelCalls":0,"pinnedCalls":0}
+console []

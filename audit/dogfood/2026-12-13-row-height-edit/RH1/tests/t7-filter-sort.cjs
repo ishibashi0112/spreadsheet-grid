@@ -1,0 +1,55 @@
+// 編集中の絞り込み・並べ替え
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await L.open()
+  const editingRow = () => page.evaluate(() => { const r = document.querySelector('.ssg-body-row--row-editing'); return r ? `${r.getAttribute('data-row-index')} key=${r.getAttribute('data-row-key')}` : null })
+  const notice = () => page.evaluate(() => [...document.querySelectorAll('[class*="notice"], [role="status"], [role="alert"]')].map((e) => `${e.className}::${e.textContent}`).filter((t) => t.split('::')[1]))
+  const filterBox = '.ssg-root input[placeholder="グローバルフィルター"]'
+  // A: 正しい下書きのまま、グローバルフィルターの欄を押して打つ
+  let n0 = await L.logLen(page)
+  await L.dblclickCell(page, 3, 'customer') // id 4 北斗物産株式会社
+  await page.keyboard.press('Control+A'); await page.keyboard.type('北斗物産 大阪')
+  await page.click(filterBox); await page.waitForTimeout(250)
+  console.log('A click filter: editing', await editingRow(), 'log', JSON.stringify(await L.getLog(page, n0)))
+  await page.keyboard.type('青葉', { delay: 30 }); await page.waitForTimeout(800)
+  console.log('A typed filter: editing', await editingRow(), 'rows id4', (await L.rowById(page, 4)).customer)
+  await page.fill(filterBox, ''); await page.waitForTimeout(600)
+  // B: 検査を通らない下書きのまま、フィルターで行を外す
+  n0 = await L.logLen(page)
+  await L.dblclickCell(page, 4, 'customer') // id 5
+  await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace')
+  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.waitForTimeout(250)
+  console.log('B error set: editing', await editingRow(), 'strip', (await L.stripInfo(page))?.text)
+  await page.click(filterBox); await page.waitForTimeout(200)
+  console.log('B after click filter: editing', await editingRow(), 'focus', JSON.stringify(await L.active(page)))
+  await page.keyboard.type('青葉', { delay: 30 }); await page.waitForTimeout(900)
+  console.log('B typed filter: editing', await editingRow(), 'log', JSON.stringify(await L.getLog(page, n0)), 'notice', JSON.stringify(await notice()))
+  await page.screenshot({ path: '../shots/t7-filtered-out.png' })
+  console.log('rows id5', (await L.rowById(page, 5)).customer)
+  await page.fill(filterBox, ''); await page.waitForTimeout(600)
+  // C: 正しい下書き、ハンドルの applyState で絞り込み(打ちかけの欄あり)
+  n0 = await L.logLen(page)
+  await L.dblclickCell(page, 6, 'customer') // id 7 昭和工業有限会社
+  await page.keyboard.press('Control+A'); await page.keyboard.type('昭和工業 東京')
+  await page.keyboard.press('Tab'); await page.waitForTimeout(100)
+  await page.evaluate(() => window.__grid().applyState({ filters: { columnFilters: { status: { kind: 'set', values: ['保留'] } } } }))
+  await page.waitForTimeout(600)
+  console.log('C applyState filter: editing', await editingRow(), 'log', JSON.stringify(await L.getLog(page, n0)), 'notice', JSON.stringify(await notice()))
+  console.log('rows id7', (await L.rowById(page, 7)).customer)
+  await page.evaluate(() => window.__grid().applyState({ filters: { columnFilters: {} } }))
+  await page.waitForTimeout(600)
+  // D: 並べ替え(applyState sort)で行が動く
+  n0 = await L.logLen(page)
+  await L.dblclickCell(page, 2, 'customer') // id 3 新星食品有限会社
+  await page.keyboard.press('Control+A'); await page.keyboard.type('新星食品 名古屋')
+  await page.evaluate(() => window.__grid().applyState({ sort: [{ columnKey: 'customer', direction: 'asc' }] }))
+  await page.waitForTimeout(600)
+  console.log('D sort: editing', await editingRow(), 'editor', JSON.stringify(await L.editorValue(page)), 'log', JSON.stringify(await L.getLog(page, n0)))
+  const er = await page.evaluate(() => { const r = document.querySelector('.ssg-body-row--row-editing'); if (!r) return null; const b = r.getBoundingClientRect(); return { y: b.y, h: b.height } })
+  console.log('D editing row rect', JSON.stringify(er), 'strip', JSON.stringify(await L.stripInfo(page)))
+  await page.screenshot({ path: '../shots/t7-sorted.png' })
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('D Enter: log', JSON.stringify(await L.getLog(page, n0)))
+  console.log('console', JSON.stringify(consoleMsgs.filter((m) => !/vite|DevTools/.test(m.text))))
+  await browser.close()
+})()

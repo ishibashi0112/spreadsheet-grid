@@ -187,7 +187,7 @@ describe('行の編集の始まりと下書き', () => {
     t.open({ row: 0, col: 0 });
     const outcome = t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', 'right', undefined);
     // 次の編集できる欄(コードは編集できないので飛ばさない = 列の editor が無くても readOnly でなければ書ける)。
-    expect(outcome).toEqual({ type: 'field', cell: { row: 0, col: 1 } });
+    expect(outcome).toEqual({ type: 'field', cell: { row: 0, col: 1 }, select: true });
     expect(t.commitRows).not.toHaveBeenCalled();
     expect(t.rows()[0]?.name).toBe('a');
     expect(t.model().getRow(0)).toMatchObject({ name: 'z', qty: 1 });
@@ -255,10 +255,11 @@ describe('エディタの確定の行き先', () => {
     expect(t.duringKey({ key: 'Tab' }, () => t.controller.commitField({ row: 0, col: 1 }, qtyCol, '1', 'right', undefined))).toEqual({
       type: 'field',
       cell: { row: 0, col: 2 },
+      select: true,
     });
     expect(
       t.duringKey({ key: 'Tab', shiftKey: true }, () => t.controller.commitField({ row: 0, col: 1 }, qtyCol, '1', 'left', undefined)),
-    ).toEqual({ type: 'field', cell: { row: 0, col: 0 } });
+    ).toEqual({ type: 'field', cell: { row: 0, col: 0 }, select: true });
     expect(t.duringKey({ key: 'Tab' }, () => t.controller.commitField({ row: 0, col: 3 }, memoCol, '', 'right', undefined))).toEqual({
       type: 'strip',
       button: 'save',
@@ -274,6 +275,7 @@ describe('エディタの確定の行き先', () => {
     expect(t.duringKey({ key: 'Tab' }, () => t.controller.commitField({ row: 0, col: 0 }, nameCol, 'a', 'right', undefined))).toEqual({
       type: 'field',
       cell: { row: 0, col: 2 },
+      select: true,
     });
   });
 
@@ -287,7 +289,11 @@ describe('エディタの確定の行き先', () => {
   it('キーの無い向き(↓ / ↑)は保存、→ / ← は次 / 前の欄', () => {
     const t = setup();
     t.open({ row: 0, col: 0 });
-    expect(t.controller.commitField({ row: 0, col: 0 }, nameCol, 'q', 'right', undefined)).toEqual({ type: 'field', cell: { row: 0, col: 1 } });
+    expect(t.controller.commitField({ row: 0, col: 0 }, nameCol, 'q', 'right', undefined)).toEqual({
+      type: 'field',
+      cell: { row: 0, col: 1 },
+      select: true,
+    });
     expect(t.controller.commitField({ row: 0, col: 1 }, qtyCol, '1', 'down', undefined)).toEqual({ type: 'saved' });
     expect(t.commitRows).toHaveBeenCalledTimes(1);
   });
@@ -335,11 +341,12 @@ describe('検査を通らないときの保存', () => {
     expect(t.commitRows).toHaveBeenCalledTimes(1);
   });
 
-  it('行の全体のエラーは帯の最初のメッセージ(列のキーは null)', () => {
+  it('行の全体のエラーは帯の最初のメッセージ(列のキーは null)。この欄のエラーにはせずエディタを開いたまま(RH5-02)', () => {
     const t = setup({ validateRow: (row) => (row.qty > 5 && row.memo === '' ? '5 を超えるならメモが要ります' : undefined) });
     t.open({ row: 0, col: 1 });
     const outcome = t.duringKey({ key: 'Enter' }, () => t.controller.commitField({ row: 0, col: 1 }, qtyCol, '9', 'down', undefined));
-    expect(outcome).toEqual({ type: 'rejected', message: '5 を超えるならメモが要ります' });
+    expect(outcome).toEqual({ type: 'keep' });
+    expect(t.model().getRow(0)).toMatchObject({ qty: 9 });
     expect(t.controller.getSnapshot()?.messages).toEqual([{ text: '5 を超えるならメモが要ります', columnKey: null, columnTitle: null }]);
   });
 
@@ -499,8 +506,15 @@ describe('まとめて書く操作の包み', () => {
     expect(t.controller.checkRowWrite(t.rows()[0] as Row, { ...(t.rows()[0] as Row), qty: -1 })).toBe('0 以上にしてください');
   });
 
-  it('serverSide: 編集中の行の変更は下書きへ回し、決着を待つ呼び出しには済んだと知らせる', async () => {
-    const apply = vi.fn<(edits: ServerSideCellEditInput<Row>[], onSettled?: (saved: boolean) => void) => number>((edits) => edits.length);
+  // 変更(1.20.0 の実アプリでの点検 RH4-03): 下書きへ回した分の決着は、行を保存して書き戻したときに知らせる(取り消したら false)。
+  it('serverSide: 編集中の行の変更は下書きへ回し、決着を待つ呼び出しには行を保存した書き戻しの決着で知らせる', async () => {
+    const settles: ((saved: boolean) => void)[] = [];
+    const apply = vi.fn<(edits: ServerSideCellEditInput<Row>[], onSettled?: (saved: boolean) => void) => number>((edits, onSettled) => {
+      if (onSettled !== undefined) {
+        settles.push(onSettled);
+      }
+      return edits.length;
+    });
     const t = setup({ applyServerSideCellEdits: apply, commitRows: undefined });
     t.open({ row: 0, col: 0 });
     const wrapped = t.controller.wrapServerSideEdits(apply);
@@ -508,16 +522,99 @@ describe('まとめて書く操作の包み', () => {
     expect(wrapped([{ viewIndex: 0, column: memoCol, value: 'm' }], settled)).toBe(1);
     expect(apply).not.toHaveBeenCalled();
     await flushMicrotasks();
-    expect(settled).toHaveBeenCalledWith(true);
+    // まだ行を保存していない(行の検査の前)。
+    expect(settled).not.toHaveBeenCalled();
     expect(t.model().getRow(0)).toMatchObject({ memo: 'm' });
-    // ほかの行は検査して書き戻す。
+    t.store.dispatch(gridActions.stopEdit());
+    expect(t.controller.stopRowEdit()).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply.mock.calls[0]?.[0].map((edit) => [edit.viewIndex, edit.column.key, edit.value])).toEqual([[0, 'memo', 'm']]);
+    expect(settled).not.toHaveBeenCalled();
+    settles[0]?.(true);
+    expect(settled).toHaveBeenCalledWith(true);
+
+    // 取り消したら false。
+    t.open({ row: 1, col: 0 });
+    const cancelled = vi.fn();
+    wrapped([{ viewIndex: 1, column: memoCol, value: 'x' }], cancelled);
+    expect(t.controller.stopRowEdit({ cancel: true })).toBe(true);
+    await flushMicrotasks();
+    expect(cancelled).toHaveBeenCalledWith(false);
+
+    // ほかの行は検査して書き戻す(編集中の行が無いとき)。
     expect(
       wrapped([
         { viewIndex: 1, column: memoCol, value: 'n' },
         { viewIndex: 2, column: nameCol, value: '' },
       ]),
     ).toBe(1);
+    expect(apply.mock.calls[1]?.[0].map((edit) => edit.viewIndex)).toEqual([1]);
+  });
+
+  it('serverSide: 編集中の行とほかの行へ同時に書いたら、両方の決着がそろってから知らせる(ほかの行を書かなければ行の保存だけ)', async () => {
+    const settles: ((saved: boolean) => void)[] = [];
+    const apply = vi.fn<(edits: ServerSideCellEditInput<Row>[], onSettled?: (saved: boolean) => void) => number>((edits, onSettled) => {
+      if (onSettled !== undefined) {
+        settles.push(onSettled);
+      }
+      return edits.length;
+    });
+    const t = setup({ applyServerSideCellEdits: apply, commitRows: undefined });
+    t.open({ row: 0, col: 0 });
+    const wrapped = t.controller.wrapServerSideEdits(apply);
+    const settled = vi.fn();
+    expect(
+      wrapped(
+        [
+          { viewIndex: 0, column: memoCol, value: 'm' },
+          { viewIndex: 1, column: memoCol, value: 'n' },
+        ],
+        settled,
+      ),
+    ).toBe(2);
+    // ほかの行はすぐ書き戻す。
     expect(apply.mock.calls[0]?.[0].map((edit) => edit.viewIndex)).toEqual([1]);
+    settles[0]?.(true);
+    expect(settled).not.toHaveBeenCalled();
+    t.store.dispatch(gridActions.stopEdit());
+    expect(t.controller.stopRowEdit()).toBe(true);
+    settles[1]?.(true);
+    expect(settled).toHaveBeenCalledWith(true);
+
+    // 書き戻しが失敗したら false。
+    const failed = vi.fn();
+    t.open({ row: 2, col: 0 });
+    wrapped(
+      [
+        { viewIndex: 2, column: memoCol, value: 'q' },
+        { viewIndex: 0, column: memoCol, value: 'r' },
+      ],
+      failed,
+    );
+    settles[2]?.(false);
+    t.store.dispatch(gridActions.stopEdit());
+    expect(t.controller.stopRowEdit()).toBe(true);
+    settles[3]?.(true);
+    expect(failed).toHaveBeenCalledWith(false);
+  });
+
+  it('serverSide: 取り直しの間(saveLocked)の保存は待ち、終わったら保存する(RH4-01)', () => {
+    const apply = vi.fn<(edits: ServerSideCellEditInput<Row>[]) => number>((edits) => edits.length);
+    const t = setup({ applyServerSideCellEdits: apply, commitRows: undefined });
+    t.open({ row: 0, col: 0 });
+    t.setExtra({ saveLocked: true });
+    expect(t.duringKey({ key: 'Enter' }, () => t.controller.commitField({ row: 0, col: 0 }, nameCol, 'zz', 'down', undefined))).toEqual({
+      type: 'stay',
+    });
+    // 'stay' はエディタを閉じる(editController)。
+    t.store.dispatch(gridActions.stopEdit());
+    t.update();
+    expect(apply).not.toHaveBeenCalled();
+    expect(t.controller.isEditing()).toBe(true);
+    t.setExtra({ saveLocked: false });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply.mock.calls[0]?.[0].map((edit) => [edit.viewIndex, edit.column.key, edit.value])).toEqual([[0, 'name', 'zz']]);
+    expect(t.controller.isEditing()).toBe(false);
   });
 
   it('案内の文(既定と関数)', () => {
@@ -934,4 +1031,245 @@ describe('代役', () => {
     expect(inert.beforeRestore()).toBe(true);
     expect(inert.checkRowWrite(rows[0] as Row, rows[1] as Row)).toBeNull();
   });
+});
+
+describe('1.20.0 の実アプリでの点検の直し', () => {
+  // 計算列(getValue だけ)を含む表。
+  const totalCol: GridColumn<Row> = { key: 'total', title: '計', width: 80, getValue: (row) => row.qty * 10, editable: false };
+  const codeView: GridColumn<Row> = { key: 'code', title: 'コード', width: 80, getValue: (row) => row.code.toLowerCase(), editable: false };
+  // コードの列は表示だけの計算列(同じ key の本物の項目 code がある)。
+  const withComputed = [...columns.filter((column) => column.key !== 'code'), totalCol, codeView];
+
+  it('RH1-01: まとめて書くと計算列の値を保存する行へ書かない(同じ key の本物の項目も上書きしない)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const t = setup({ columns: withComputed, visibleColumns: withComputed });
+    const change = vi.fn<(next: Row[]) => void>();
+    t.open({ row: 0, col: 0 });
+    const seen = t.controller.wrapRows(t.rows());
+    const next = seen.slice();
+    next[0] = { ...(next[0] as Row), qty: 5 };
+    t.controller.wrapRowsChange(change)(next);
+    expect(change).not.toHaveBeenCalled();
+    expect(t.model().getRow(0)).toMatchObject({ qty: 5, code: 'A' });
+    expect(t.model().getRow(0)).not.toHaveProperty('total');
+    t.duringKey({ key: 'Enter' }, () => t.controller.commitField({ row: 0, col: 0 }, nameCol, 'a2', 'down', undefined));
+    await flushMicrotasks();
+    const saved = t.commitRows.mock.calls.at(-1)?.[0] as Row[];
+    expect(saved[0]).toEqual({ id: 1, name: 'a2', qty: 5, memo: '', code: 'A' });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('RH1-01: 関数の形の書き込み(setCellValues)も計算列を写さず、key の項目そのものを書いたときだけ写す', () => {
+    const t = setup({ columns: withComputed, visibleColumns: withComputed });
+    t.open({ row: 1, col: 0 });
+    const out = t.controller.wrapRowsUpdate((prev) => prev.map((row, i) => (i === 1 ? { ...row, qty: 7, code: 'Z' } : row)))(t.rows());
+    expect(out).toBe(t.rows());
+    expect(t.model().getRow(1)).toMatchObject({ qty: 7, code: 'Z' });
+    expect(t.model().getRow(1)).not.toHaveProperty('total');
+    // 元の値へ戻したら直しを消す。
+    t.controller.wrapRowsUpdate((prev) => prev.map((row, i) => (i === 1 ? { ...row, code: 'B' } : row)))(t.rows());
+    expect(t.model().getRow(1)).toMatchObject({ qty: 7, code: 'B' });
+  });
+
+  // 候補の一覧を開いたエディタ(aria-expanded)の入力欄でキーを配る。
+  const editorWithList = (root: HTMLElement, expanded: boolean) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'ssg-cell-editor';
+    const input = document.createElement('input');
+    input.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    wrapper.appendChild(input);
+    root.appendChild(wrapper);
+    return input;
+  };
+  const keyOn = <R,>(target: HTMLElement, init: KeyboardEventInit, fn: () => R): R => {
+    let result: R | undefined;
+    const listener = () => {
+      result = fn();
+    };
+    target.addEventListener('keydown', listener);
+    target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    target.removeEventListener('keydown', listener);
+    return result as R;
+  };
+
+  it('RH4-06 / RH3-04: 候補の一覧を開いたエディタの Esc はその欄を閉じるだけ(行は取り消さない)、閉じた一覧なら取り消す', () => {
+    const t = setup();
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+    t.open({ row: 0, col: 1 });
+    const open = editorWithList(t.root, true);
+    expect(keyOn(open, { key: 'Escape' }, () => t.controller.cancelField(0))).toBe('field');
+    expect(t.controller.isEditing()).toBe(true);
+    expect(t.model().getRow(0)).toMatchObject({ name: 'z' });
+    const closed = editorWithList(t.root, false);
+    expect(keyOn(closed, { key: 'Escape' }, () => t.controller.cancelField(0))).toBe('row');
+    expect(t.controller.isEditing()).toBe(false);
+  });
+
+  it('RH3-12: 候補の一覧を開いたエディタの Enter は候補を選ぶだけ(保存しない)', () => {
+    const t = setup();
+    t.open({ row: 0, col: 0 });
+    const open = editorWithList(t.root, true);
+    expect(keyOn(open, { key: 'Enter' }, () => t.controller.commitField({ row: 0, col: 0 }, nameCol, 'p', 'down', undefined))).toEqual({
+      type: 'stay',
+    });
+    expect(t.commitRows).not.toHaveBeenCalled();
+    expect(t.model().getRow(0)).toMatchObject({ name: 'p' });
+    const closed = editorWithList(t.root, false);
+    expect(keyOn(closed, { key: 'Enter' }, () => t.controller.commitField({ row: 0, col: 0 }, nameCol, 'p', 'down', undefined))).toEqual({
+      type: 'saved',
+    });
+  });
+
+  it('RH6-02: 行の全体のエラーで開くのは最後にいた欄(前は最初の欄)', () => {
+    const t = setup({ validateRow: (row) => (row.name === 'x' ? '行のエラー' : undefined) });
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, 'x', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    t.open({ row: 0, col: 3 });
+    t.store.dispatch(gridActions.stopEdit());
+    t.update();
+    t.startEdit.mockClear();
+    t.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(t.commitRows).not.toHaveBeenCalled();
+    expect(t.startEdit).toHaveBeenCalledWith({ row: 0, col: 3 });
+  });
+
+  it('RH4-02: 表の上下のバー(グリッドのルートの中・表の外)を押したら押した時点で保存し、通らなければ押した操作を止める', () => {
+    const t = setup();
+    const gridRoot = document.createElement('div');
+    gridRoot.className = 'ssg-root';
+    document.body.appendChild(gridRoot);
+    gridRoot.appendChild(t.root);
+    const pager = document.createElement('button');
+    gridRoot.appendChild(pager);
+    const pagerClick = vi.fn();
+    pager.addEventListener('click', pagerClick);
+
+    t.open({ row: 0, col: 0 });
+    t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+    const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
+    pager.dispatchEvent(down);
+    // click を待たずに保存(ページを替える前に)。
+    expect(t.commitRows).toHaveBeenCalledTimes(1);
+    expect(down.defaultPrevented).toBe(false);
+    pager.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(pagerClick).toHaveBeenCalledTimes(1);
+
+    t.open({ row: 1, col: 0 });
+    t.controller.commitField({ row: 1, col: 0 }, nameCol, '', undefined, undefined);
+    t.store.dispatch(gridActions.stopEdit());
+    t.update();
+    const blocked = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
+    pager.dispatchEvent(blocked);
+    expect(blocked.defaultPrevented).toBe(true);
+    const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    pager.dispatchEvent(mouseDown);
+    expect(mouseDown.defaultPrevented).toBe(true);
+    pager.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    // 押した操作(ページ送り)は止め、エラーの欄を開く。
+    expect(pagerClick).toHaveBeenCalledTimes(1);
+    expect(t.commitRows).toHaveBeenCalledTimes(1);
+    expect(t.controller.isEditing()).toBe(true);
+    expect(t.startEdit).toHaveBeenLastCalledWith({ row: 1, col: 0 });
+
+    // 右クリックは保存しない(メニューを開くだけ)。
+    t.store.dispatch(gridActions.stopEdit());
+    t.update();
+    const right = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2 });
+    pager.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(false);
+  });
+
+  it('RH2-04 / RH3-06 / RH5-05: 帯の上の Ctrl+Z / ⌘+Y は行の編集を取り消し、表へフォーカスを戻す', () => {
+    for (const init of [{ key: 'z', ctrlKey: true }, { key: 'y', metaKey: true }, { key: 'Z', ctrlKey: true, shiftKey: true }]) {
+      const t = setup();
+      const strip = document.createElement('div');
+      strip.setAttribute('data-ssg-row-edit-strip', '');
+      const save = document.createElement('button');
+      save.setAttribute(ROW_EDIT_BUTTON_ATTRIBUTE, 'save');
+      strip.append(save);
+      t.root.appendChild(strip);
+      t.open({ row: 0, col: 0 });
+      t.controller.commitField({ row: 0, col: 0 }, nameCol, 'z', undefined, undefined);
+      t.store.dispatch(gridActions.stopEdit());
+      t.update();
+      save.focus();
+      const key = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      save.dispatchEvent(key);
+      expect(key.defaultPrevented).toBe(true);
+      expect(t.controller.isEditing()).toBe(false);
+      expect(t.commitRows).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(t.root);
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('RH2-05 / RH6-03: validateRow が列に無いキーを返したら開発時に 1 回だけ警告し、行の全体のエラーとして保存しない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const t = setup({ validateRow: (row: Row) => (row.name === 'x' ? { nmae: '名前が違います' } : null) });
+      t.open({ row: 0, col: 0 });
+      t.controller.commitField({ row: 0, col: 0 }, nameCol, 'x', undefined, undefined);
+      t.store.dispatch(gridActions.stopEdit());
+      t.update();
+      expect(t.controller.stopRowEdit()).toBe(false);
+      expect(t.controller.stopRowEdit()).toBe(false);
+      expect(t.commitRows).not.toHaveBeenCalled();
+      const calls = warn.mock.calls.filter((call) => String(call[0]).includes('nmae'));
+      expect(calls).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('RH1-04: エディタを開いたまま帯の「取消」を押したら、エディタからフォーカスを動かさない(打ちかけを確定しない)', () => {
+    const t = setup();
+    const strip = document.createElement('div');
+    strip.setAttribute('data-ssg-row-edit-strip', '');
+    const cancel = document.createElement('button');
+    cancel.setAttribute(ROW_EDIT_BUTTON_ATTRIBUTE, 'cancel');
+    const save = document.createElement('button');
+    save.setAttribute(ROW_EDIT_BUTTON_ATTRIBUTE, 'save');
+    strip.append(save, cancel);
+    t.root.appendChild(strip);
+    t.open({ row: 0, col: 0 });
+    cancel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    cancel.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    // 「保存」は今までどおり(フォーカスを動かして打ちかけを確定してから保存)。
+    save.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+    const saveDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    save.dispatchEvent(saveDown);
+    expect(saveDown.defaultPrevented).toBe(false);
+  });
+
+  it('RH6-01: キーで次の欄を開いたら、フォーカスを取った入力欄の文字を全部選ぶ', () => {
+    const t = setup();
+    t.open({ row: 0, col: 0 });
+    const wrapper = document.createElement('div');
+    wrapper.className = 'ssg-cell-editor';
+    const input = document.createElement('input');
+    input.value = 'abc';
+    wrapper.appendChild(input);
+    t.startEdit.mockImplementation((cell) => {
+      t.activate(cell);
+      t.store.dispatch(gridActions.startEdit(cell));
+      t.root.appendChild(wrapper);
+      input.focus();
+      input.setSelectionRange(3, 3);
+      return true;
+    });
+    t.store.dispatch(gridActions.stopEdit());
+    t.update();
+    t.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(t.startEdit).toHaveBeenCalledWith({ row: 0, col: 1 });
+    expect(input.selectionStart).toBe(3);
+    for (const cb of rafCallbacks.splice(0)) cb(0);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(3);
+  });
+
 });

@@ -109,8 +109,25 @@ describe('editController の行の編集の口', () => {
     expect(port.openField).not.toHaveBeenCalled();
     flushRaf();
     expect(t.activated()).toContainEqual({ row: 0, col: 1 });
-    expect(port.openField).toHaveBeenCalledWith({ row: 0, col: 1 });
+    expect(port.openField).toHaveBeenCalledWith({ row: 0, col: 1 }, false);
     expect(t.args.editorActionGuardRef.current).toBe(false);
+  });
+
+  it('keep(行の全体のエラー)はエディタを開いたまま・エラーにしない(RH5-02)', () => {
+    const port = makePort({ type: 'keep' });
+    const t = setup(port);
+    expect(t.c.commitEdit('5', 'down')).toEqual({ status: 'committed' });
+    expect(t.dispatch.mock.calls.some(([a]) => a.type === 'edit/stop')).toBe(false);
+    flushRaf();
+    expect(t.activated()).toEqual([]);
+  });
+
+  it('field の select はキーで移った欄の文字を選ぶ印として openField へ渡す(RH6-01)', () => {
+    const port = makePort({ type: 'field', cell: { row: 0, col: 1 }, select: true });
+    const t = setup(port);
+    t.c.commitEdit('5', 'right');
+    flushRaf();
+    expect(port.openField).toHaveBeenCalledWith({ row: 0, col: 1 }, true);
   });
 
   it('strip は帯のボタンへフォーカスを移し、移せたらセルへ戻さない', () => {
