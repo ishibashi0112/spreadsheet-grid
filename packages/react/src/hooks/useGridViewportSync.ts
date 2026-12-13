@@ -6,6 +6,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import {
   createScrollScaleAnchor,
   createViewportSyncController,
+  type ScrollAnchorRows,
   type ViewportSyncArgs,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/viewportSyncController';
 import { useIsomorphicLayoutEffect } from './useController';
@@ -14,18 +15,21 @@ type UseGridViewportSyncArgs<T> = Omit<ViewportSyncArgs<T>, 'scrollElement'> & {
   scrollRef: RefObject<HTMLDivElement | null>;
   // 追加(1.0.1 / AP-24): 縮めたスクロールの率が変わって物理の位置を直したとき(見ている行を保つ)。
   onScrollTopAnchored: (scrollTop: number) => void;
+  // 追加(1.20.0 の見直し QA-6): 行ごとの高さ(getRowHeight)の表で、画面より上の行の高さが変わったときに見ている行を保つ。
+  anchorRows?: ScrollAnchorRows | undefined;
 };
 
 export const useGridViewportSync = <T,>({
   scrollRef,
   onScrollTopAnchored,
+  anchorRows,
   ...args
 }: UseGridViewportSyncArgs<T>) => {
   const [controller] = useState(() => createViewportSyncController<T>());
   const [scaleAnchor] = useState(createScrollScaleAnchor);
   // 追加(1.0.1 / AP-24): 描く前に直します(レイアウト effect。view スライスへの書き込みで描き直してから描く)。
   useIsomorphicLayoutEffect(() => {
-    scaleAnchor.update(scrollRef.current, args.verticalScaleFactor, onScrollTopAnchored);
+    scaleAnchor.update(scrollRef.current, args.verticalScaleFactor, onScrollTopAnchored, anchorRows);
   });
   useEffect(() => {
     controller.update({ ...args, scrollElement: scrollRef.current });

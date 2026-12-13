@@ -70,6 +70,8 @@ import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { NEW_ROW_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 // 追加(UI CSS移行): className 合成ヘルパー。
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+// 追加(1.20.0 / 文字を折り返す列 wrapText): 行の高さに入る行数。
+import { resolveWrapTextLines, type WrapTextMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 
 // 追加(1.0.2 / 2026-11-09 実アプリの総点検 C-04): 状態チップの余白を詰めてアイコンを外す列の幅(px。これより細い列)。
 //   チップの枠(余白 14 + アイコン 12 + 間 5)とセルの余白で、46px の列では 1 文字も入らず切れていました。
@@ -298,6 +300,12 @@ type GridBodyRowProps<T> = {
   // 子を持つ行の集計(列のキー → 集計値。参照は集計を作り直すまで同じ)。集計のセルは入力の検査の印と条件付き書式を付けず、
   //   書式とメモの文脈の value は集計値(TDA-2)。
   treeAggregates?: Record<string, unknown> | undefined;
+  // 追加(1.20.0 / 行単位の編集): 編集中の行か(行に .ssg-body-row--row-editing)と、検査(validateRow)を通らない欄の列のキー
+  //   (セルに .ssg-body-cell--row-edit-error。無ければ undefined)。
+  rowEditing?: boolean | undefined;
+  rowEditErrorKeys?: ReadonlyMap<string, string> | undefined;
+  // 追加(1.20.0 / 文字を折り返す列 wrapText): 1 行の高さと上下の余白(測れないときは null = 行数で切らない)。
+  wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 追加(1.10.0 / 入力行): 入力行のとき('empty' = 値を書いていない入力行 / 'draft' = 下書き)。'empty' のセルは利用側の関数
   //   (renderCell / valueFormatter / validate / cellClassName の関数 / cellNote)を呼ばず、空の入力行の文字だけを出します。
   //   newRowLabel は行番号の読み上げの名前、newRowPlaceholder は列ごとの空の入力行の文字(参照はシェルで安定)。
@@ -390,6 +398,9 @@ function GridBodyRowInner<T>({
   treeSetSize,
   treeUnmatched = false,
   treeAggregates,
+  rowEditing = false,
+  rowEditErrorKeys,
+  wrapTextMetrics = null,
   newRowState,
   newRowLabel,
   newRowPlaceholder,
@@ -451,6 +462,8 @@ function GridBodyRowInner<T>({
         // 追加(1.13.0 / 差分の表示): 削除の行と、変更を回って着いた削除の行。
         removedRowDescription !== undefined && 'ssg-body-row--removed',
         changeNavTarget && 'ssg-body-row--change-target',
+        // 追加(1.20.0 / 行単位の編集): 編集中の行(公開の契約)。
+        rowEditing && 'ssg-body-row--row-editing',
         rowClassName,
         slots?.bodyRow?.className,
         // 追加(1.16.0 の別視点のレビュー): 縦の結合を描く行(内部のクラス。行の枠は押せず、塗りはセルで)。
@@ -583,11 +596,18 @@ function GridBodyRowInner<T>({
         //   約 4px 上に見え、auto-height の列が 2 つある背の高い行では短い方の枠線が行の途中に出ていました。
         // 変更(1.16.0): 結合のセルの中身は行の高さを決めません(測らない)。
         const isAutoHeightCell = autoHeight && column.autoHeight === true && spanDraw === undefined;
+        // 追加(1.20.0 / wrapText): 文字を折り返すセル(auto-height のセルと結合のセルは除く)。行の高さに入る行数で切ります。
+        const isWrapCell = column.wrapText === true && !isAutoHeightCell && spanDraw === undefined;
         // 背の高い行(auto-height で伸びた行)での縦の揃え。1 行の行ではどれも真ん中です。未指定は auto-height の
         //   列が上(折り返した文章の 1 行目を上にそろえる。これまでと同じ見え方)、ほかの列は真ん中。
+        // 変更(1.20.0): 行ごとの高さ(getRowHeight)で背の高い行も同じ(auto-height に限らない)。折り返す列も既定は上。
         const resolvedVerticalAlign =
-          column.verticalAlign ?? verticalAlign ?? (isAutoHeightCell ? 'top' : 'center');
-        const alignTop = autoHeight && rowHeight > autoHeightMinHeight && resolvedVerticalAlign === 'top';
+          column.verticalAlign ?? verticalAlign ?? (isAutoHeightCell || isWrapCell ? 'top' : 'center');
+        const alignTop = rowHeight > autoHeightMinHeight && resolvedVerticalAlign === 'top';
+        // 変更(1.20.0 の見直し QB-6): 欄のメッセージはセルのツールチップと読み上げの説明にも出します(帯だけだと、セルに居る
+        //   スクリーンリーダーの利用者に理由が伝わらなかった)。
+        const rowEditErrorText = rowEditErrorKeys?.get(column.key) ?? null;
+        const rowEditError = rowEditErrorText !== null;
 
         // 追加(UI CSS移行): セルの className を合成します。基底(.ssg-body-cell)+ 状態修飾子
         //   (autoheight / readonly / row-hovered)+ 条件付き(行=rowClassName / 列=cellClassName)
@@ -704,7 +724,7 @@ function GridBodyRowInner<T>({
               ? null
               : describeUnsavedCell(column, row, unsavedCells.get(column.key))
             : null;
-        const tooltipText = resolveCellTooltipText(invalidMessage, cellNote, unsavedText);
+        const tooltipText = resolveCellTooltipText(invalidMessage ?? rowEditErrorText, cellNote, unsavedText);
         // 追加(1.13.0 / 差分の表示 showOriginal): 変更のセルの前の値(セルの中に取り消し線で並べる)。
         const originalText =
           unsavedText !== null && describeOriginalValue && unsavedCells !== undefined
@@ -728,7 +748,9 @@ function GridBodyRowInner<T>({
           column.align === 'center' && 'ssg-body-cell--align-center',
           column.align === 'right' && 'ssg-body-cell--align-right',
           isAutoHeightCell && 'ssg-body-cell--autoheight',
+          isWrapCell && 'ssg-body-cell--wrap',
           alignTop && 'ssg-body-cell--valign-top',
+          rowEditError && 'ssg-body-cell--row-edit-error',
           readOnlyCell && !isSelected && 'ssg-body-cell--readonly',
           invalidMessage !== null && 'ssg-body-cell--invalid',
           cellNote !== null && 'ssg-body-cell--has-note',
@@ -772,7 +794,7 @@ function GridBodyRowInner<T>({
             aria-readonly={readOnlyCell || undefined}
             // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-35): 検査 NG のセルは aria-invalid、メッセージ(とメモ)は説明として
             //   読ませます(これまではマウスのホバーのツールチップでしか分からなかった)。
-            aria-invalid={invalidMessage !== null || undefined}
+            aria-invalid={invalidMessage !== null || rowEditError || undefined}
             aria-description={cellDescription ?? undefined}
             id={isActive ? activeCellDomId : undefined}
             aria-owns={colIndex === editingColInRow ? cellEditorDomId : undefined}
@@ -822,6 +844,10 @@ function GridBodyRowInner<T>({
               //   1 行表示・セル境界クリップへ寄せ、隣行への被りを防ぎます(短文列は元から 1 行で不変)。
               height: cellHeight,
               ...wrapStyle,
+              // 追加(1.20.0 / wrapText): 行の高さに入る行数(styles.css の -webkit-line-clamp)。
+              ...(isWrapCell && wrapTextMetrics !== null
+                ? ({ '--ssg-wrap-lines': resolveWrapTextLines(rowHeight, wrapTextMetrics) } as CSSProperties)
+                : null),
               zIndex: isActive ? 3 : 1,
             }}
           >
@@ -1134,6 +1160,10 @@ type GridBodyLayerProps<T> = {
   changeNavRowKey?: GridRowKey | null | undefined;
   // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に足す名札(無ければ undefined)。
   activeCellDecorationText?: string | undefined;
+  // 追加(1.20.0 / 行単位の編集): 編集中の行(ページの中の番号)と検査を通らない欄の列のキー(行の編集が無ければ null)。
+  rowEditState?: { viewRow: number; errorKeys: ReadonlyMap<string, string> } | null | undefined;
+  // 追加(1.20.0 / wrapText): 折り返すセルの 1 行の高さと上下の余白(折り返す列が無い・測れないときは null)。
+  wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 追加(label-row ③): 表示中のラベル行の view index(昇順)。指定時、データ行の行番号はラベル行を飛ばした
   //   通し番号になります(未指定 = view index + 1)。
   labelViewIndexes?: Int32Array;
@@ -1231,6 +1261,8 @@ export function GridBodyLayer<T>({
   removedRowLayer,
   changeNavRowKey = null,
   activeCellDecorationText,
+  rowEditState = null,
+  wrapTextMetrics = null,
   labelViewIndexes,
   rowHeaderCellStyle,
   ariaRowOffset = 0,
@@ -1402,6 +1434,13 @@ export function GridBodyLayer<T>({
         treeAggregates={treeRow?.aggregates}
         cellSpans={cellSpans?.forRow(rowIndex)}
         spanStickyTop={spanStickyTop}
+        rowEditing={rowEditState !== null && rowEditState.viewRow === rowIndex}
+        rowEditErrorKeys={
+          rowEditState !== null && rowEditState.viewRow === rowIndex && rowEditState.errorKeys.size > 0
+            ? rowEditState.errorKeys
+            : undefined
+        }
+        wrapTextMetrics={wrapTextMetrics}
       />
     );
   };
@@ -1629,6 +1668,7 @@ export function GridBodyLayer<T>({
               newRowState={draft ? 'draft' : 'empty'}
               newRowLabel={draft ? newRowLayer.draftHeader : newRowLayer.header}
               newRowPlaceholder={newRowLayer.placeholder}
+              wrapTextMetrics={wrapTextMetrics}
             />
           );
         }

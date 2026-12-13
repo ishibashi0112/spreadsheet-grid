@@ -70,7 +70,47 @@ export type EditControllerArgs<T extends object> = {
   columns?: GridColumn<T>[] | undefined;
   // 追加(1.16.0 / セルの結合): 確定の後の移動は結合の端から(Enter は結合の下へ)。結合の無い構成は未指定。
   cellSpans?: KeyboardCellSpans | undefined;
+  // 追加(1.20.0 / 行単位の編集 editMode: 'row'): 行の編集の口(機能 rowEdit の engine/rowEditController。セル単位の編集なら
+  //   未指定)。行の編集の行のエディタの確定と取消をここへ回します(下書きへ書く・次の欄・保存・帯へ)。
+  rowEdit?: EditRowEditPort<T> | undefined;
+  // 追加(1.20.0 / validateRow): セル単位の確定の行の検査(書いて新しくエラーが出るなら文 = エディタを開いたまま)。未指定は見ない。
+  checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
 };
+
+// 追加(1.20.0 / 行単位の編集): 行の編集の口(core engine/rowEditController が満たす。本体は型だけを持つ)。
+export type EditRowEditFieldOutcome =
+  | { type: 'rejected'; message: string }
+  | { type: 'stay' }
+  | { type: 'keep' }
+  | { type: 'saved' }
+  | { type: 'field'; cell: CellCoord; select?: boolean | undefined }
+  | { type: 'strip'; button: 'save' | 'cancel' };
+
+export type EditRowEditPort<T> = {
+  owns: (viewRow: number) => boolean;
+  commitField: (
+    cell: CellCoord,
+    column: GridColumn<T>,
+    committedValue: unknown,
+    direction: EditorCommitDirection | undefined,
+    option: GridSelectEditorOption | undefined,
+  ) => EditRowEditFieldOutcome;
+  cancelField: (viewRow: number) => 'row' | 'field' | null;
+  focusStrip: (button: 'save' | 'cancel') => boolean;
+  openField: (cell: CellCoord, select?: boolean) => void;
+  // 行のキーで届いた確定(閉じた後の custom エディタの ctx.commit・表から外れた行の打ちかけ)。行の編集の行なら下書きへ書いて
+  //   結果を返し、ほかの行なら null。
+  commitKeyed: (
+    rowKey: GridRowKey,
+    column: GridColumn<T>,
+    committedValue: unknown,
+    option: GridSelectEditorOption | undefined,
+    lost: boolean,
+  ) => EditorCommitResult | null;
+};
+
+// 行の編集の帯(シェルが描く)。
+const ROW_EDIT_STRIP_SELECTOR = '[data-ssg-row-edit-strip]';
 
 // 追加(1.4.1 / AP-11): 開いたままの custom エディタの編集をグリッドが終えた(endEditLeftOpen)後に、そのセッションの ctx.commit
 //   を編集していたセルへ書く関数です(onBlur でサーバーの検査を待ってから確定する作りの値を捨てない)。1 回だけ効きます。
@@ -97,6 +137,9 @@ export type EditController<T extends object> = {
   //   打ちかけで預け直す。select / custom は null)。編集していた行が絞り込みから外れてエディタが先に外れても、その行へ確定できる
   //   ように(エディタが外れると blur を待てない)。
   registerDraftFlush: (flush: (() => void) | null) => void;
+  // 追加(1.20.0 / 行単位の編集): 預かった打ちかけの確定を今すぐ呼びます(預かっていれば true)。行の編集でほかの行・表の外を
+  //   押したとき、エディタの blur を待たずに下書きへ書いてから保存するのに使います。
+  flushDraft: () => boolean;
   // 追加(1.4.1 / 2026-11-09 実アプリの総点検 AP-11): グリッドの中を押してフォーカスをルートへ移した直後に呼びます(core
   //   pointerInteractionsController)。custom エディタが開いたまま(onBlur で ctx.commit / ctx.cancel を呼ばない作り)なら、
   //   グリッドが編集を終えます(打ちかけは書かない)。これまではエディタが開いたまま残り、別のセルをダブルクリックするまで
@@ -174,6 +217,10 @@ const shouldRestoreFocusAfterEdit = (root: HTMLElement): boolean => {
   const active = getActiveElement(root);
   // 追加(1.17.0 / 見出しのフィルター欄): 欄(ルートの中の入力欄)を押して確定したときは奪わない。
   if (active !== null && typeof active.closest === 'function' && active.closest('.ssg-header-filter-row') !== null) {
+    return false;
+  }
+  // 追加(1.20.0 / 行単位の編集): 最後の欄の Tab で行の編集の帯のボタンへ移したときも奪わない。
+  if (active !== null && typeof active.closest === 'function' && active.closest(ROW_EDIT_STRIP_SELECTOR) !== null) {
     return false;
   }
   return (
@@ -538,6 +585,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
     targetRowKey?: GridRowKey,
     // 追加(実アプリの点検 S2-01 / S3-01): 動いた先のセルの打ち始めの文字。
     forwardText?: string,
+    // 追加(1.20.0 / 行単位の編集): 動いた先のセルで続けてすること(次の欄のエディタを開く)。
+    then?: (cell: CellCoord) => void,
   ) => {
     const current = args;
     if (current === null) {
@@ -597,7 +646,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
         const target = { row, col: clamp(nextCell.col, 0, Math.max(colCount - 1, 0)) };
         activateSingleCell(target);
         current.editorActionGuardRef.current = false;
-        if (forwardText !== undefined && forwardText !== '') {
+        if (then !== undefined) {
+          then(target);
+        } else if (forwardText !== undefined && forwardText !== '') {
           startTypedEdit(target, forwardText);
         }
         return;
@@ -731,6 +782,62 @@ export const createEditController = <T extends object>(): EditController<T> => {
     return { status: 'committed' };
   };
 
+  // 追加(1.20.0 / 行単位の編集): 行の編集の行のエディタの確定です。下書きへ書いた後、行の編集の決めた先へ移ります。保存したら
+  //   null(セル単位の確定と同じ後処理を続ける)。
+  const commitRowEditField = (
+    current: EditControllerArgs<T>,
+    rowEdit: EditRowEditPort<T>,
+    editingCell: CellCoord,
+    committedValue: unknown,
+    direction: EditorCommitDirection | undefined,
+    option: GridSelectEditorOption | undefined,
+  ): EditorCommitResult | null => {
+    const { visibleColumns, uiState, dispatch, editorActionGuardRef } = current;
+    const column = visibleColumns[editingCell.col];
+    if (!column) {
+      dispatch(gridActions.stopEdit());
+      return { status: 'noop' };
+    }
+    const outcome = rowEdit.commitField(editingCell, column, committedValue, direction, option);
+    switch (outcome.type) {
+      case 'saved':
+        return null;
+      case 'rejected':
+        return { status: 'rejected', message: outcome.message };
+      case 'keep':
+        // 保存できず、エラーは行の全体(帯)。エディタは開いたまま(この欄のエラーの印は付けない)。
+        return { status: 'committed' };
+      case 'strip': {
+        editorActionGuardRef.current = true;
+        const focused = rowEdit.focusStrip(outcome.button);
+        const immediate = focused ? false : moveFocusToRootFromEditor();
+        scheduleAfterEdit(focused ? null : editingCell, null, editingCell.row, immediate);
+        dispatch(gridActions.stopEdit());
+        return { status: 'committed' };
+      }
+      case 'field': {
+        editorActionGuardRef.current = true;
+        const immediate = moveFocusToRootFromEditor();
+        const select = outcome.select === true;
+        scheduleAfterEdit(outcome.cell, null, editingCell.row, immediate, undefined, undefined, (cell) => rowEdit.openField(cell, select));
+        dispatch(gridActions.stopEdit());
+        return { status: 'committed' };
+      }
+      default: {
+        editorActionGuardRef.current = true;
+        const immediate = moveFocusToRootFromEditor();
+        scheduleAfterEdit(
+          editingCell,
+          direction === undefined ? { activeCell: uiState.activeCell, selection: uiState.selection } : null,
+          editingCell.row,
+          immediate,
+        );
+        dispatch(gridActions.stopEdit());
+        return { status: 'committed' };
+      }
+    }
+  };
+
   const commitEdit = (
     committedValue: unknown,
     direction?: EditorCommitDirection,
@@ -781,6 +888,15 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (isNewRowAt(rowModel, editingCell.row)) {
       return commitNewRowEdit(args, editingCell, intendedCell, committedValue, direction, option, forwardText);
     }
+    // 追加(1.20.0 / 行単位の編集): 行の編集の行は行の編集の下書きへ書きます(保存したら下のセル単位と同じ後処理)。
+    let rowEditSaved = false;
+    if (args.rowEdit?.owns(editingCell.row) === true) {
+      const routed = commitRowEditField(args, args.rowEdit, editingCell, committedValue, direction, option);
+      if (routed !== null) {
+        return routed;
+      }
+      rowEditSaved = true;
+    }
     const column = visibleColumns[editingCell.col];
     const originalRowIndex = rowModel.getSourceIndex(editingCell.row);
     const row = applyServerSideCellEdits
@@ -793,6 +909,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     // 追加(監査 RD-6): 確定時点で編集不可(編集中に readOnly へ切替 / canEditCell が false へ変化)なら
     //   書き込まずに編集を終了します(cancel と同じ後処理)。
     if (
+      !rowEditSaved &&
       !isViewCellEditable(
         { readOnly: args.readOnly, canEditCell: args.canEditCell },
         rowModel,
@@ -816,6 +933,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     // 変更(1.12.0 の実アプリの点検 RC3-05): 開いたときの値のまま確定したとき、その間に外(すべて置換・applyRows・親の rows の
     //   差し替え)で値が変わっていたら書きません(外の値を残す。開いたときの値で書き戻していた)。
     const unchanged =
+      rowEditSaved ||
       isUnchangedEditorCommit(column, currentValue, committedValue, row) ||
       (startValue !== undefined &&
         !Object.is(startValue.value, currentValue) &&
@@ -828,6 +946,15 @@ export const createEditController = <T extends object>(): EditController<T> => {
       }
       // 追加(1.7.0): fillRow の項目も同じ 1 回の書き戻しで(行ごとに 1 つの updateRows にまとまる)。
       const fill = resolveFillRow(args, column, row, editingCell.row, option);
+      // 追加(1.20.0 / validateRow): 書いて新しくエラーが出る行は書きません(エディタを開いたまま)。
+      if (args.checkRowWrite !== undefined) {
+        const written = setCellValue(row, column, parsedValue);
+        const after = fill === null ? written : ({ ...(written as object), ...fill } as T);
+        const rowError = args.checkRowWrite(row, after);
+        if (rowError !== null) {
+          return { status: 'rejected', message: rowError };
+        }
+      }
       applyServerSideCellEdits([
         { viewIndex: editingCell.row, column, value: parsedValue },
         ...toFillRowEdits<T>(fill, editingCell.row),
@@ -849,6 +976,14 @@ export const createEditController = <T extends object>(): EditController<T> => {
       //   検査で拒まれない行だけ(結合の決まりと同じ)。
       if (fill !== null) {
         nextRows = writeFillToMergedRows(args, nextRows, editingCell, column, parsedValue, fill);
+      }
+      // 追加(1.20.0 / validateRow): 書いて新しくエラーが出る行は書きません(エディタを開いたまま)。
+      if (args.checkRowWrite !== undefined) {
+        const after = nextRows[originalRowIndex];
+        const rowError = after === undefined ? null : args.checkRowWrite(row, after);
+        if (rowError !== null) {
+          return { status: 'rejected', message: rowError };
+        }
       }
       onRowsChange(nextRows);
     }
@@ -887,14 +1022,28 @@ export const createEditController = <T extends object>(): EditController<T> => {
     lostEditHandled = true;
     lostEditTarget = null;
     // 旧実装と同じ順序: ガード → stopEdit → rAF 予約。
+    const editingRow = args.uiState.editingCell?.row;
     args.editorActionGuardRef.current = true;
     const immediate = moveFocusToRootFromEditor();
     args.dispatch(gridActions.stopEdit());
+    // 追加(1.20.0 / 行単位の編集): Escape なら行の編集を取り消します(select の blur などはその欄を閉じるだけ)。
+    if (editingRow !== undefined) {
+      args.rowEdit?.cancelField(editingRow);
+    }
     scheduleAfterEdit(null, null, undefined, immediate);
   };
 
   const registerDraftFlush = (flush: (() => void) | null) => {
     draftFlush = flush;
+  };
+
+  const flushDraft = (): boolean => {
+    const flush = draftFlush;
+    if (flush === null || args === null || args.editorActionGuardRef.current) {
+      return false;
+    }
+    flush();
+    return true;
   };
 
   // 行と列のキーで決めたセルへの確定です。消えた行への確定(finishLostEdit の中のエディタの blur。1.3.0 / S7-03 / S8-04)と、
@@ -951,6 +1100,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
       entry.writeRow(setCellValue(entryRow, column, parsedEntryValue));
       return { status: 'committed' };
     }
+    // 追加(1.20.0 / 行単位の編集): 行の編集の行の遅れた確定は下書きへ書きます(保存は行の編集が決める)。
+    const rowEditResult = current.rowEdit?.commitKeyed(target.rowKey, column, committedValue, option, lost === true) ?? null;
+    if (rowEditResult !== null) {
+      return rowEditResult;
+    }
     const located = locateIdentity(current, target);
     let row: T | undefined;
     let sourceIndex = -1;
@@ -989,6 +1143,15 @@ export const createEditController = <T extends object>(): EditController<T> => {
       option === undefined
         ? null
         : resolveSelectFillRow(column, row, target.rowKey, option, current.columns ?? current.visibleColumns, current.localeTexts);
+    // 追加(1.20.0 の見直し / validateRow): 遅れた確定も、書いて新しくエラーが出る行は書きません(エディタの確定と同じ)。
+    if (current.checkRowWrite !== undefined) {
+      const written = setCellValue(row, column, parsedValue);
+      const after = fill === null ? written : ({ ...(written as object), ...fill } as T);
+      const rowError = current.checkRowWrite(row, after);
+      if (rowError !== null) {
+        return lost ? { status: 'noop' } : { status: 'rejected', message: rowError };
+      }
+    }
     if (current.applyServerSideCellEdits !== undefined && located !== null) {
       current.applyServerSideCellEdits([
         { viewIndex: located.row, column, value: parsedValue },
@@ -1053,6 +1216,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     commitEdit,
     cancelEdit,
     registerDraftFlush,
+    flushDraft,
     endEditLeftOpen,
     registerLateCommitReceiver,
     dispose: () => {

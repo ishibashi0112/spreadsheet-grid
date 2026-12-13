@@ -526,6 +526,23 @@
   .ssg-body-cell--valign-top:not(.ssg-body-cell--autoheight) {
     padding-top: 0.4em;
   }
+  /* 追加(1.20.0 / 文字を折り返す列 wrapText): 値の改行どおりにも折り返し(auto-height の列と同じ)、上下に 0.4em の余白を取ります。
+     既定の文字(.ssg-cell-value)は行の高さに入る行数(--ssg-wrap-lines。グリッドが行の高さから数えてセルに書く)で切り、入らない
+     分の末尾を「…」にします。行数が分からない所(測れない所)では切らずにセルの枠で隠れます。renderCell の中身は折り返すだけです。
+     auto-height のセル(行が中身に合わせて伸びる)には付きません。 */
+  .ssg-body-cell--wrap {
+    white-space: pre-line;
+    word-break: break-word;
+    line-height: 1.4;
+    padding-block: 0.4em;
+  }
+  .ssg-body-cell--wrap > .ssg-cell-value {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--ssg-wrap-lines);
+    min-width: 0;
+    overflow: hidden;
+  }
 
   /* 追加(③): セル内容の水平寄せ(GridColumn.align)。基底に justify-content 未指定=左のため、
      center / right のときだけ上書きします(text-align は autoHeight 折り返し時の行揃え用)。 */
@@ -554,7 +571,8 @@
      外へ出し(文字の位置と省略の位置は変わらない)、検索のカレントの枠(.ssg-find-mark--current の影)を切らないように
      します。既定の文字のセル(.ssg-cell-value)だけで、renderCell の中身は変えません。 */
   /* 変更(1.16.0 の実アプリの点検 CS3-03): 結合のセルの中身の器(.ssg-cell-span-content)の中の文字も「…」で切ります。 */
-  .ssg-body-cell:not(.ssg-body-cell--autoheight) > .ssg-cell-value,
+  /* 変更(1.20.0): 折り返す列(.ssg-body-cell--wrap)の文字は行数で切るので除きます(余白で次の行が覗かないように)。 */
+  .ssg-body-cell:not(.ssg-body-cell--autoheight, .ssg-body-cell--wrap) > .ssg-cell-value,
   .ssg-body-cell--spanned > .ssg-cell-span-content > .ssg-cell-value {
     min-width: 0;
     max-width: calc(100% + 4px);
@@ -2700,6 +2718,136 @@
     border-left: 6px solid transparent;
     pointer-events: none;
   }
+
+  /* ── 追加(1.20.0 / 行単位の編集 editMode="row"): 編集中の行・検査を通らない欄・保存 / 取消の帯。 ── */
+  /* 編集中の行のセルは薄くアクセント色を混ぜます(どの行を編集しているか分かるように)。 */
+  .ssg-body-row--row-editing > .ssg-body-cell {
+    background-color: color-mix(in srgb, var(--ssg-accent) 5%, var(--ssg-cell-bg));
+  }
+  /* 検査(validateRow)を通らない欄。赤い枠は内側に描きます(セルの外の線は隣のセルに隠れるため)。 */
+  .ssg-body-cell.ssg-body-cell--row-edit-error {
+    background-color: color-mix(in srgb, var(--ssg-invalid) 8%, var(--ssg-cell-bg));
+    outline: 2px solid var(--ssg-invalid);
+    outline-offset: -2px;
+  }
+  /* 帯は表の枠(.ssg-shell)の中に浮かせ、編集中の行の下(入らなければ上)の右端に置きます。置き場所(top / right / max-width)は
+     グリッドが測って書き、置く前と、行が見える所の外にある間は隠します(data-ssg-placed が無い間)。z-index は列見出し(6)・
+     角のセル(7)より上、検索バー(20)より下です。 */
+  .ssg-row-edit-strip {
+    position: absolute;
+    top: 0;
+    right: 6px;
+    z-index: 19;
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 8px;
+    padding: 5px 6px 5px 10px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 6px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    box-shadow: var(--ssg-popover-shadow);
+    font-size: 12.5px;
+    line-height: 1.35;
+    white-space: normal;
+  }
+  .ssg-row-edit-strip:not([data-ssg-placed]) {
+    visibility: hidden;
+  }
+  /* 保存できないまま行を出ようとしたときに一瞬光らせます。 */
+  .ssg-row-edit-strip[data-ssg-flash] {
+    animation: ssg-row-edit-flash 0.6s ease-in-out 2;
+  }
+  @keyframes ssg-row-edit-flash {
+    50% {
+      box-shadow: var(--ssg-popover-shadow), 0 0 0 3px color-mix(in srgb, var(--ssg-invalid) 55%, transparent);
+    }
+  }
+  .ssg-row-edit-strip-messages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    margin-right: auto;
+  }
+  .ssg-row-edit-strip-hint {
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-row-edit-strip-row-error {
+    color: var(--ssg-danger);
+    font-weight: 500;
+  }
+  .ssg-row-edit-strip-error {
+    border: 1px solid color-mix(in srgb, var(--ssg-danger) 40%, transparent);
+    border-radius: 4px;
+    padding: 1px 8px;
+    background-color: var(--ssg-danger-bg);
+    /* 変更(1.20.0 の実アプリでの点検 RH3-08): 薄い赤の地の上でも 4.5:1 以上になるよう、文字を少し濃くします(#dc2626 のままは 4.41:1)。 */
+    color: color-mix(in srgb, var(--ssg-danger) 82%, var(--ssg-panel-text-strong));
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ssg-row-edit-strip-error:is(:hover, :focus-visible) {
+    outline: 2px solid var(--ssg-danger);
+    outline-offset: 0;
+  }
+  .ssg-row-edit-strip-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .ssg-row-edit-strip-button {
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 5px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text-strong);
+    font: inherit;
+    font-weight: 600;
+    padding: 3px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ssg-row-edit-strip-button:hover {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-row-edit-strip-button--save {
+    border-color: var(--ssg-panel-accent);
+    background-color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-contrast);
+  }
+  .ssg-row-edit-strip-button--save:hover {
+    border-color: var(--ssg-accent-strong);
+    background-color: var(--ssg-accent-strong);
+  }
+  .ssg-row-edit-strip-button:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: 1px;
+  }
+  .ssg-row-edit-strip-button kbd {
+    margin-left: 5px;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 400;
+  }
+  /* 追加(1.20.0 の実アプリでの点検 RH2-03): タッチの端末(pointer: coarse)では帯のボタンとエラーを押しやすい大きさにし、
+     キーの印(Enter / Esc)は出しません(キーボードが無いことが多い)。 */
+  @media (pointer: coarse) {
+    .ssg-row-edit-strip-button {
+      min-height: 36px;
+      padding: 6px 14px;
+    }
+    .ssg-row-edit-strip-error {
+      min-height: 32px;
+    }
+    .ssg-row-edit-strip-button kbd {
+      display: none;
+    }
+  }
   /* 追加(G-3): セルのメモ(cellNote)。右上の 10px の三角(--ssg-note-indicator)。入力エラーの 6px の赤い三角
      (::after)はこの上に描かれるため、同じセルにエラーとメモがあっても二重の三角で両方見える。
      文言はエラーと同じカスタムツールチップ(data-ssg-tooltip)で表示する。 */
@@ -2916,6 +3064,16 @@
       outline: 2px dashed Highlight;
       outline-offset: -3px;
     }
+    /* 追加(1.20.0): 行の編集で検査を通らない欄も同じ形で示します。 */
+    .ssg-body-cell.ssg-body-cell--row-edit-error {
+      outline: 2px dashed Highlight;
+      outline-offset: -3px;
+    }
+    /* 追加(1.20.0 の見直し QB-6): 編集中の行の薄い色は消えるので、行(ペインごと)に強調色の枠を引きます。 */
+    .ssg-body-row--row-editing {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
     .ssg-body-cell--invalid::after,
     .ssg-body-cell--has-note::before {
       forced-color-adjust: none;
@@ -2963,7 +3121,8 @@
   /* reject 表示: エディタ input の枠色 + 即時エラーバブル(hover 遅延のある tooltip は使わない)。
      バブルはエディタ wrapper(.ssg-cell-editor / absolute)基準で下側、ビューポート下端では
      --above 修飾子で上側へフリップ。 */
-  .ssg-cell-editor-input--invalid {
+  .ssg-cell-editor-input--invalid,
+  .ssg-cell-editor[data-ssg-row-edit-error] .ssg-cell-editor-input {
     border-color: var(--ssg-invalid);
   }
   .ssg-cell-editor-error {

@@ -44,6 +44,7 @@ const setup = (options?: {
   selection?: FindScope | null;
   canEditCell?: (rowIndex: number) => boolean;
   ranges?: () => NonNullable<GridSelection>[];
+  checkRowWrite?: (before: Row, after: Row) => string | null;
 }) => {
   let rows = seed;
   let selection: GridSelection = toSelection(options?.selection ?? null);
@@ -70,6 +71,7 @@ const setup = (options?: {
       },
       getSelection: () => selection,
       getSelectionRanges: options?.ranges,
+      checkRowWrite: options?.checkRowWrite,
       viewRowCount: rows.length,
       viewSignature: [],
     });
@@ -89,6 +91,43 @@ const setup = (options?: {
 };
 
 describe('findReplaceController', () => {
+  // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査(validateRow)で断られる行は書かず、飛ばした数に数える。
+  it('すべて置換は行の検査で断られる行を書かず、その置換を飛ばした数へ移す', async () => {
+    const t = setup({
+      checkRowWrite: (_before, after) => (after.name.includes('豚まん') && after.origin === 'osaka' ? '豚まんは大阪から出せません' : null),
+    });
+    t.replace.open(true, '関西');
+    await flush();
+    // 関西 = 出荷元の「関西倉庫」2 つ(2 行目と 4 行目)と 3 行目の取引先(readOnly で飛ばす)。4 行目は行の検査で断られる。
+    expect(await t.replace.replaceAll('大阪')).toEqual({ replaced: 1, skipped: 2 });
+    expect(t.commits).toHaveLength(1);
+    expect(t.rows().map((r) => r.origin)).toEqual(['osaka', 'osaka', 'osaka', 'kansai']);
+    expect(t.replace.getSnapshot().notice).toEqual({ kind: 'result', replaced: 1, skipped: 2 });
+  });
+
+  it('すべて置換で断られる行だけなら何も書かない', async () => {
+    const t = setup({ checkRowWrite: () => '書けません' });
+    t.replace.open(true, '関西');
+    await flush();
+    expect(await t.replace.replaceAll('大阪')).toEqual({ replaced: 0, skipped: 3 });
+    expect(t.commits).toHaveLength(0);
+  });
+
+  it('置換(1 件ずつ)は行の検査で断られるとき書かずにメッセージを出し、次の当たりへ進む', async () => {
+    const t = setup({ checkRowWrite: (before) => (before.id === 2 ? '2 行目は書けません' : null) });
+    t.replace.open(true, '関西');
+    await flush();
+    expect(t.replace.replaceCurrent('大阪')).toEqual({ replaced: 0, skipped: 1 });
+    expect(t.replace.getSnapshot().notice).toEqual({ kind: 'cellSkipped', reason: 'invalid', message: '2 行目は書けません' });
+    expect(t.commits).toHaveLength(0);
+    const s = t.find.getSnapshot();
+    // 次は 3 行目の取引先(readOnly)、その次が 4 行目の出荷元。
+    expect(s.matches[s.currentIndex ?? -1]).toMatchObject({ rowIndex: 2, columnKey: 'client' });
+    expect(t.replace.replaceCurrent('大阪')).toEqual({ replaced: 0, skipped: 1 });
+    expect(t.replace.replaceCurrent('大阪')).toEqual({ replaced: 1, skipped: 0 });
+    expect(t.rows()[3]?.origin).toBe('osaka');
+  });
+
   it('すべて置換は 1 回の commitRows で、変えられないセルを飛ばして数える', async () => {
     const t = setup();
     t.replace.open(true, '大阪');

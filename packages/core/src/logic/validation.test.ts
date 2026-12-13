@@ -64,6 +64,12 @@ describe('normalizeValidationResult', () => {
       message: DEFAULT_INVALID_MESSAGE,
     });
   });
+
+  // 追加(1.20.0 の実アプリでの点検 RH5-08): 何も返さない validate(型の外)で例外にしない。
+  it('undefined / null は有効', () => {
+    expect(normalizeValidationResult(undefined as unknown as true)).toEqual({ valid: true, message: '' });
+    expect(normalizeValidationResult(null as unknown as true)).toEqual({ valid: true, message: '' });
+  });
 });
 
 describe('getInvalidMessage', () => {

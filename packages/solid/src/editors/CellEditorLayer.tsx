@@ -97,6 +97,9 @@ type CellEditorLayerProps<T> = {
   alignTop?: boolean | undefined;
   // 追加(1.9.0 / ツリーデータ): 枠の左を空ける幅(CSS の長さ。木の列の字下げと開閉の印を隠さない。React 版と同じ)。
   leadingInset?: string | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH2-01): 行の編集で、開いている欄が検査(validateRow)を通らないときのメッセージ(枠に
+  //   data-ssg-row-edit-error と説明。入力欄の枠を赤くする)。エディタの中の reject の吹き出しとは別(保存のときの検査の結果)。
+  rowEditError?: string | undefined;
 };
 
 type EditorKind = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'dateTime' | 'custom';
@@ -383,6 +386,8 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
           // エディタは行の外に重ねて描くので、どの列を編集しているかを名前で伝えます。
           role={props.session ? 'group' : undefined}
           aria-label={props.session ? editLabel() : undefined}
+          data-ssg-row-edit-error={props.session && props.rowEditError !== undefined ? '' : undefined}
+          aria-description={props.session ? props.rowEditError : undefined}
           // 編集中のセルが aria-owns でこの枠を子に持ちます。
           id={props.session ? props.domId : undefined}
           style={{

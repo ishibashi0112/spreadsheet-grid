@@ -22,6 +22,7 @@ import { DEFAULT_NEW_ROW_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PAGINATION_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_ROW_EDIT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -75,6 +76,7 @@ const DEFAULT_TABLES = {
   pagination: DEFAULT_PAGINATION_LOCALE_TEXT,
   pinnedRows: DEFAULT_PINNED_ROWS_LOCALE_TEXT,
   rowDrag: DEFAULT_ROW_DRAG_LOCALE_TEXT,
+  rowEdit: DEFAULT_ROW_EDIT_LOCALE_TEXT,
   scrollHint: DEFAULT_SCROLL_HINT_LOCALE_TEXT,
   selectSearch: DEFAULT_SELECT_SEARCH_LOCALE_TEXT,
   serverSide: DEFAULT_SERVER_SIDE_LOCALE_TEXT,

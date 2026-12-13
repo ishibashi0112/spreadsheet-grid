@@ -1,0 +1,37 @@
+// スクロール中の帯、↓ で行を出る、右クリックの「行を削除」、見出しの並べ替え
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await L.open({ path: process.env.P || '/' })
+  const editing = () => page.evaluate(() => document.querySelector('.ssg-body-row--row-editing')?.getAttribute('data-row-key') ?? null)
+  const notice = () => page.evaluate(() => [...document.querySelectorAll('.ssg-grid-notice')].map((n) => n.textContent))
+  // 1. スクロールで帯が隠れる / 戻る
+  await L.dblclickCell(page, 2, 'customer'); await page.keyboard.type('A'); await page.waitForTimeout(100)
+  await page.mouse.move(600, 500); await page.mouse.wheel(0, 1500); await page.waitForTimeout(400)
+  console.log('1 scrolled: strip', JSON.stringify(await L.stripInfo(page)), 'editing', await editing(), 'editor', JSON.stringify(await L.editorValue(page)))
+  await page.mouse.wheel(0, -1500); await page.waitForTimeout(400)
+  console.log('1 back: strip', JSON.stringify(await L.stripInfo(page)), 'editor', JSON.stringify(await L.editorValue(page)), 'cell', await L.cellText(page, 2, 'customer'))
+  // 2. ↓ で行を出る(文字のエディタの中)
+  let n0 = await L.logLen(page)
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300)
+  console.log('2 ArrowDown: editing', await editing(), 'log', JSON.stringify((await L.getLog(page, n0)).map((e) => e.type + (e.data.reason ? ':' + e.data.reason : ''))))
+  // 3. 編集中の行を右クリック →「行を削除」
+  n0 = await L.logLen(page)
+  await L.dblclickCell(page, 6, 'customer'); await page.keyboard.type('B'); await page.waitForTimeout(100)
+  const b = await L.cellBox(page, 6, 'rep'); await page.mouse.click(b.x + 10, b.y + b.h / 2, { button: 'right' }); await page.waitForTimeout(300)
+  const items = await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((m) => m.textContent + (m.getAttribute('aria-disabled') === 'true' ? '(無効)' : '')))
+  console.log('3 menu items', JSON.stringify(items), 'editing', await editing())
+  const del = page.locator('[role="menuitem"]', { hasText: '行を削除' })
+  if (await del.count()) { await del.first().click(); await page.waitForTimeout(400) }
+  console.log('3 after delete: editing', await editing(), 'log', JSON.stringify((await L.getLog(page, n0)).map((e) => e.type + (e.data.reason ? ':' + e.data.reason + ':' + e.data.changed : '') + (e.data.changed && Array.isArray(e.data.changed) ? JSON.stringify(e.data.changed) : ''))), 'notice', JSON.stringify(await notice()))
+  console.log('3 rows len', await page.evaluate(() => window.__rows().length), 'row 7 exists?', await page.evaluate(() => !!window.__rows().find((r) => r.id === 7)))
+  // 4. 無効な行の編集中に見出しを押して並べ替え
+  n0 = await L.logLen(page)
+  await L.dblclickCell(page, 1, 'customer'); await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  const h = await page.evaluate(() => { const e = document.querySelector('.ssg-header-cell[data-ssg-col-key="qty"], [role="columnheader"][data-ssg-col-key="qty"]'); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2 - 20, y: r.y + r.height / 2 } })
+  await page.mouse.click(h.x, h.y); await page.waitForTimeout(500)
+  console.log('4 header click while invalid: editing', await editing(), 'sort', JSON.stringify(await page.evaluate(() => window.__grid().getState().sort)), 'notice', JSON.stringify(await notice()), 'log', JSON.stringify((await L.getLog(page, n0)).map((e) => e.type + (e.data.reason ? ':' + e.data.reason : ''))))
+  await page.screenshot({ path: '../shots/t19-sort-invalid.png' })
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  console.log('console', JSON.stringify(consoleMsgs.filter((m) => !/vite|DevTools/.test(m.text)).map((m) => m.text.slice(0, 160))))
+  await browser.close()
+})()

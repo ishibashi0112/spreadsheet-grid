@@ -111,6 +111,13 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
+  // 追加(1.20.0 / 行単位の編集と行の検査)
+  rowEdit: [
+    { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
+    { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },
+    { prop: 'onRowEditStart', isUsed: (props) => props.onRowEditStart !== undefined },
+    { prop: 'onRowEditStop', isUsed: (props) => props.onRowEditStop !== undefined },
+  ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },
@@ -220,6 +227,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // 列の autoHeight はグリッドの autoHeight で有効になるので、グリッドの prop だけ見る。
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
+  // 追加(1.20.0 / 行ごとの高さ)
+  rowHeights: [{ prop: 'getRowHeight', isUsed: (props) => props.getRowHeight !== undefined }],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
   // 追加(1.9.0 / ツリーデータ)
   treeData: [

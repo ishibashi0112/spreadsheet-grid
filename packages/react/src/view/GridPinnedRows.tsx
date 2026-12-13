@@ -19,6 +19,7 @@ import type {
   GridPinnedRowPosition,
   GridResolvedSlots,
   GridRowKey,
+  GridVerticalAlign,
   SpreadsheetGridProps,
 } from '../model/gridTypes';
 import type { GridPaneKind } from './GridHeaderRow';
@@ -36,6 +37,7 @@ import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
+import { resolveWrapTextLines, type WrapTextMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -44,6 +46,12 @@ type GridPinnedRowsProps<T> = {
   leadingWidth: number;
   rows: readonly T[];
   rowHeight: number;
+  // 追加(1.20.0 / 行ごとの高さ): 行ごとの高さ(getRowHeight の ctx.pinned。無ければどの行も rowHeight)。
+  rowHeights?: readonly number[] | null | undefined;
+  // 追加(1.20.0 / 列の wrapText): 折り返したセルの行数を決める寸法(本体と同じ。測れるまでは null)。
+  wrapTextMetrics?: WrapTextMetrics | null | undefined;
+  // 追加(1.20.0 の見直し QB-3): 背の高い行での縦の揃え(グリッドの verticalAlign。列の verticalAlign が優先 = 本体と同じ)。
+  verticalAlign?: GridVerticalAlign | undefined;
   // 上: 列見出しの高さ(sticky の top)。下: 合計行の高さ(sticky の bottom)。
   stickyOffset: number;
   // 下だけ: 本体(行レイヤー)の物理高さ。器の通常フローの位置をボックスの下端にするための空き(上は 0)。
@@ -84,6 +92,9 @@ function GridPinnedRowsInner<T>({
   leadingWidth,
   rows,
   rowHeight,
+  rowHeights = null,
+  wrapTextMetrics = null,
+  verticalAlign,
   stickyOffset,
   bodyHeight,
   renderEntries,
@@ -102,6 +113,14 @@ function GridPinnedRowsInner<T>({
   const entries = renderEntries.filter(Boolean);
   // 見えるセルが無いペインの行は支援技術から隠します(セルを持たない行を表に出さない)。
   const hidden = !ownsRowHeader && entries.length === 0;
+  // 行ごとの高さと上端(行ごとの高さが無ければ rowHeight の等間隔)。
+  const heightOf = (index: number): number => rowHeights?.[index] ?? rowHeight;
+  const tops: number[] = [];
+  let totalHeight = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    tops.push(totalHeight);
+    totalHeight += heightOf(index);
+  }
 
   const renderContent = (row: T, column: GridColumn<T>, ctx: CellStyleContext<T>): ReactNode => {
     if (isSyntheticColumnKey(column.key)) {
@@ -151,11 +170,12 @@ function GridPinnedRowsInner<T>({
       {bodyHeight > 0 && <div aria-hidden="true" style={{ height: bodyHeight }} />}
       <div
         className={cx('ssg-pinned-rows', `ssg-pinned-rows--${position}`)}
-        style={{ [position]: stickyOffset, height: rows.length * rowHeight }}
+        style={{ [position]: stickyOffset, height: totalHeight }}
         onPointerEnter={onPointerEnter}
       >
         {rows.map((row, index) => {
           const rowKey = rowKeyGetter(row, index);
+          const height = heightOf(index);
           const rowSlot = resolveSlotProps<CSSProperties>(
             getRowClassName?.(row, index, { row, rowIndex: index, sourceRowIndex: index, rowKey, isSelected: false, pinned: position }),
           );
@@ -168,7 +188,7 @@ function GridPinnedRowsInner<T>({
               aria-rowindex={ariaRowIndexStart + index}
               aria-hidden={hidden || undefined}
               className={cx('ssg-pinned-row', rowSlot.className)}
-              style={{ ...rowSlot.style, height: rowHeight, top: index * rowHeight }}
+              style={{ ...rowSlot.style, height, top: tops[index] }}
             >
               {ownsRowHeader && (
                 <div
@@ -181,7 +201,7 @@ function GridPinnedRowsInner<T>({
                     rowSlot.className,
                     slots?.rowHeaderCell?.className,
                   )}
-                  style={{ ...slots?.rowHeaderCell?.style, ...rowSlot.style, ...rowHeaderCellStyle, height: rowHeight }}
+                  style={{ ...slots?.rowHeaderCell?.style, ...rowSlot.style, ...rowHeaderCellStyle, height }}
                 >
                   <svg
                     className="ssg-pinned-row-icon"
@@ -221,6 +241,8 @@ function GridPinnedRowsInner<T>({
                     ? conditionalFormat.resolveColorScaleBackground(rules.colorScale, value, stats)
                     : null;
                 const dataBarColor = dataBar ? (dataBar.negative ? rules?.dataBar?.negativeColor : rules?.dataBar?.color) : undefined;
+                // 追加(1.20.0 / 列の wrapText): 折り返すセルは本体と同じ(背の高い行では上にそろえ、入る行数で切る)。
+                const wrap = column.wrapText === true;
                 return (
                   <div
                     key={column.key}
@@ -237,6 +259,11 @@ function GridPinnedRowsInner<T>({
                       dataBar !== null && 'ssg-body-cell--cf-bar',
                       scaleBackground !== null && 'ssg-body-cell--cf-scale',
                       rules?.chips !== undefined && entry.paneLocalSize < CHIP_COMPACT_MAX_WIDTH && 'ssg-body-cell--chip-compact',
+                      wrap && 'ssg-body-cell--wrap',
+                      // 修正(1.20.0 の見直し QB-3): 背の高い行の縦の揃えは本体と同じ(列 → グリッド → 折り返す列は上・ほかは真ん中)。
+                      height > rowHeight &&
+                        (column.verticalAlign ?? verticalAlign ?? (wrap ? 'top' : 'center')) === 'top' &&
+                        'ssg-body-cell--valign-top',
                       rowSlot.className,
                       cellSlot.className,
                       slots?.bodyCell?.className,
@@ -249,7 +276,10 @@ function GridPinnedRowsInner<T>({
                       left: leadingWidth + entry.paneLocalStart,
                       width: entry.paneLocalSize,
                       minWidth: entry.paneLocalSize,
-                      height: rowHeight,
+                      height,
+                      ...(wrap && wrapTextMetrics !== null
+                        ? ({ '--ssg-wrap-lines': resolveWrapTextLines(height, wrapTextMetrics) } as CSSProperties)
+                        : null),
                     }}
                   >
                     {dataBar && (

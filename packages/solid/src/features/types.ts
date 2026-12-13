@@ -42,6 +42,7 @@ import type {
 import type { hasCellSpanColumns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpans';
 import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
 import type { GridPager } from '../view/GridPager';
+import type { GridRowEditStrip } from '../view/GridRowEditStrip';
 import type { GridDiffBarChip } from '../view/GridDiffBar';
 import type { GridLocaleText } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridChip } from '../view/GridChip';
@@ -127,6 +128,8 @@ export type SolidGridFeatures = {
   export?: NonNullable<GridCoreFeatures['export']> | undefined;
   // 行の高さの実測(autoHeight): 実測のコントローラ + 行高ストア(core)。描画の部品は無い(セルの器はシェルが描く)。
   autoHeight?: NonNullable<GridCoreFeatures['autoHeight']> | undefined;
+  // 行ごとの高さ(getRowHeight): 関数で決める行ごとの高さの表(core)。描画の部品は無い。
+  rowHeights?: NonNullable<GridCoreFeatures['rowHeights']> | undefined;
   // 条件付き書式: min / max の集計(core)+ データバー / カラースケール(本体の行)+ 状態チップ(セルの中身)。
   conditionalFormat?:
     | (NonNullable<GridCoreFeatures['conditionalFormat']> & {
@@ -221,6 +224,9 @@ export type SolidGridFeatures = {
   // 追加(1.19.0 / 複数の範囲 multiRangeSelection): Ctrl / ⌘ で範囲を足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの
   //   数・枠の置き場所・できないときの案内。すべて core。React 版と同じ)。
   multiRangeSelection?: (NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults) | undefined;
+  // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
+  //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定(React 版と同じ)。
+  rowEdit?: (NonNullable<GridCoreFeatures['rowEdit']> & FeatureLocaleDefaults & { RowEditStrip: typeof GridRowEditStrip }) | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
   //   セルの部品(React 版と同じ)。
   treeData?:

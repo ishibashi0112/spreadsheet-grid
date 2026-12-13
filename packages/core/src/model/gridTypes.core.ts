@@ -586,6 +586,17 @@ export type CellRenderContext<T, F extends GridFrameworkTypes = GridFrameworkTyp
 /** 固定行の帯。`'top'` は `pinnedTopRows`、`'bottom'` は `pinnedBottomRows`。 */
 export type GridPinnedRowPosition = 'top' | 'bottom';
 
+// 追加(1.20.0 / 行ごとの高さ): getRowHeight の 2 つ目の引数です(core logic/rowHeights の RowHeightContext と同じ形)。
+/**
+ * `getRowHeight` の 2 つ目の引数。`rowIndex` は表示の並びの通し番号(ページ送りのときもすべてのページの通し番号。固定行は
+ * 固定行の配列の中の番号)、`rowKey` は行のキー、`pinned` は固定行の行のとき `'top'` / `'bottom'`(本体の行では `undefined`)。
+ */
+export type GridRowHeightContext = {
+  rowIndex: number;
+  rowKey: GridRowKey;
+  pinned?: GridPinnedRowPosition | undefined;
+};
+
 // 追加(detail ②): renderCell 側から展開行を操作するためのコンテキストです。
 export type CellDetailContext = {
   // この行の展開行が開いているか。
@@ -1191,6 +1202,33 @@ export type EditorCommitDirection = 'down' | 'up' | 'right' | 'left';
 //   その場に留まります。Tab / Shift+Tab(右 / 左)には影響しません。
 export type EditorEnterMove = 'down' | 'up' | 'right' | 'left' | 'none';
 
+// 追加(1.20.0 / 行単位の編集): 編集の単位(editMode)と行の検査(validateRow)・行の編集の通知の引数です。
+/** 編集の単位。`'cell'` はセルごと(既定)、`'row'` は行ごと(行の欄をまとめて直し、保存で 1 回書く)。 */
+export type GridEditMode = 'cell' | 'row';
+/**
+ * `validateRow` の戻り値。`undefined` / `null` / 空の文字 / 空のオブジェクトは通る。文字は行の全体のエラー(帯に出す)、
+ * オブジェクトは「列のキー → 文」(その欄に赤い枠と帯のメッセージ。値が空の文字・`null`・`undefined` の欄は通る)。
+ */
+export type GridRowValidationResult = string | Readonly<Record<string, string | null | undefined>> | null | undefined;
+/** `onRowEditStart` の引数(`rowIndex` は表示の並びの通し番号)。 */
+export type GridRowEditParams<T> = {
+  row: T;
+  rowKey: GridRowKey;
+  rowIndex: number;
+};
+/**
+ * `onRowEditStop` の引数。`reason` は `'save'`(保存した)/ `'cancel'`(取り消した)、`changed` は値を書いたか(保存で書いた /
+ * 取消で捨てた直しがあった)、`row` は保存した行(取消は元の行)。
+ */
+export type GridRowEditStopParams<T> = GridRowEditParams<T> & {
+  reason: 'save' | 'cancel';
+  changed: boolean;
+};
+/** `stopRowEdit` のオプション。`cancel: true` で保存せずに取り消す。 */
+export type GridStopRowEditOptions = {
+  cancel?: boolean | undefined;
+};
+
 // 追加(段階 2 DU-14): 複数行の text エディタ(editor: { type: 'text', multiline: true })の Enter の動きです。
 export type GridTextEditorEnterKey = 'commit' | 'newline';
 
@@ -1542,7 +1580,7 @@ export type GridCellValueEdit = {
  * `setCellValues` で書かなかった理由。`notShown` = 今の表示に無い行(無いキー・絞り込みで外れた・閉じた親やグループの中・
  * serverSide で未ロード)、`noColumn` = 表示していない列(無いキー・隠した列)、`readOnly` = 編集できないセル(`readOnly` /
  * `editable: false` / `canEditCell` / 計算列 / `onRowsChange` が無い)、`notOption` = select の列で候補に無い値
- * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)で断られた値、`unchanged` = 今と同じ値。
+ * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)か行の検査(`validateRow`。1.20.0 から)で断られた値、`unchanged` = 今と同じ値。
  */
 export type GridCellValueSkipReason = 'notShown' | 'noColumn' | 'readOnly' | 'notOption' | 'invalid' | 'unchanged';
 
@@ -2015,10 +2053,19 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   autoHeight?: boolean | undefined;
   // 追加(段階 2 DU-32): auto-height で背の高くなった行での縦の揃え(グリッドの verticalAlign より優先)。
   /**
-   * auto-height で伸びた行での、この列の中身の縦の揃え(グリッドの `verticalAlign` より優先)。
-   * 書かなければグリッドの指定、それも無ければ `autoHeight` の列は上、ほかの列は真ん中。
+   * 背の高い行(auto-height・`getRowHeight`)での、この列の中身の縦の揃え(グリッドの `verticalAlign`
+   * より優先)。書かなければグリッドの指定、それも無ければ `autoHeight` の列と `wrapText` の列は上、
+   * ほかの列は真ん中。
    */
   verticalAlign?: GridVerticalAlign | undefined;
+  // 追加(1.20.0 / 行ごとの高さ): この列の文字を折り返す(測らない。入りきらない最後の行は「…」)。
+  /**
+   * この列の文字を折り返す(1.20.0 から。`getRowHeight` で高くした行の長い文字向け)。
+   * セルの高さで切り、入りきらない最後の行は「…」。行の高さは変えない(測らない。
+   * 中身に合わせて行を伸ばすのは `autoHeight`)。書かなければ 1 行で「…」。
+   * 縦の揃えは書かなければ上(`verticalAlign` が優先)。
+   */
+  wrapText?: boolean | undefined;
   /**
    * 列の表示/非表示。非表示にしても、その列に載った列フィルター / ソートは行の絞り込み /
    * 並べ替えに効き続ける(クイックフィルター = グローバル検索は可視列のみが対象)。
@@ -3184,6 +3231,18 @@ export type GridLocaleText = {
   cutMultipleRangesUnavailable: string;
   /** 同上で、1 つのセルでないものを貼り付けたときの案内。既定 `複数の範囲には 1 つのセルだけ貼り付けられます`、英語 `Only a single cell can be pasted into multiple ranges`。 */
   pasteMultipleRangesUnavailable: string;
+  /** 行単位の編集(`editMode: 'row'`。1.20.0 から)の行の下の帯の「保存」のボタン。既定 `保存`、英語 `Save`。 */
+  rowEditSave: string;
+  /** 同上の「取消」のボタン。既定 `取消`、英語 `Cancel`。 */
+  rowEditCancel: string;
+  /** 同上の帯の読み上げの名前。既定 `行の編集`、英語 `Row editing`。 */
+  rowEditLabel: string;
+  /** 同上の帯で、エラーが無いときに出す文(空の文字なら出さない)。既定 `行を編集中`、英語 `Editing the row`。 */
+  rowEditHint: string;
+  /** 行の検査(`validateRow`。1.20.0 から)で、貼り付けなどのまとめて書く操作が書かなかった行の案内。`{count}` は行の数、`{message}` は最初のエラーの文。既定 `{count} 行は検査を通らないため書きませんでした({message})`、英語は数で変わる(関数)。 */
+  rowValidationSkipped: GridLocaleTextTemplate<{ count: number; message: string }>;
+  /** 行単位の編集で、編集中の行が表に見えなくなり(絞り込み・ページ送り・外から消した・serverSide の取り直し)、検査を通らないなどで保存できなかった直しを取り消したときの案内(1.20.0 から)。既定 `編集中の行が表に見えなくなったため、保存していない直しを取り消しました`、英語 `The row being edited is no longer shown, so its unsaved changes were discarded`。 */
+  rowEditDiscarded: string;
   /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
   unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
   /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */
@@ -4328,6 +4387,15 @@ export type SpreadsheetGridHandle<T> = {
    * 下書きが無い・入力行が無いときは `false`。
    */
   commitNewRow: () => boolean;
+  // 追加(1.20.0 / 行単位の編集): 編集中の行を保存して終える({ cancel: true } は取り消す)。
+  /**
+   * 編集中の行を保存して行の編集を終える(1.20.0 から。`editMode: 'row'`)。
+   * 開いている欄の打ちかけも書く。保存したら(変わった値が無くても)`true`。検査が通らなければ
+   * `false` で、最初のエラーの欄を開く。`{ cancel: true }`(`GridStopRowEditOptions`)
+   * は保存せずに取り消して `true`。編集中の行が無ければ `false`。キーボードの保存(`Ctrl+S` など)
+   * の前に呼ぶ。
+   */
+  stopRowEdit: (options?: GridStopRowEditOptions) => boolean;
 
   // ── エクスポート ──
   // CSV 文字列を返します(純粋・副作用なし)。
@@ -4479,7 +4547,8 @@ export type SpreadsheetGridHandle<T> = {
    * `null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` /
    * `loadOptions` の列はほかの文字も。1 つだけの配列はその値)、
    * 複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'`
-   * の列で検査に通らない値・今と同じ値は書かない。
+   * の列で検査に通らない値・`validateRow` で行に新しくエラーが出る値(1.20.0 から)
+   * ・今と同じ値は書かない。
    * 書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行は
    * `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide
    * はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、
@@ -5249,9 +5318,10 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` =
    * `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)
    * / `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)
-   * の列は書いて印を付けるので入らない。表の外(`createRow` / `createOverflowColumn`
-   * が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)
-   * は数えない。詳細は「貼り付けで読めない値」節。
+   * の列は書いて印を付けるので入らない。`validateRow`
+   * で書かなかった行のセルも入らない(セルの近くの案内で知らせる。1.20.0 から)。表の外(`createRow` /
+   * `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、
+   * 編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。
    */
   onPasteSkipped?: ((params: GridPasteSkippedParams<T>) => void) | undefined;
   // 追加(1.2.0 / 2026-11-09 実アプリの総点検 A-08): 範囲を選んで貼ったとき、コピーが範囲を割り切れれば範囲いっぱいに
@@ -5356,12 +5426,29 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   autoHeight?: boolean | undefined;
   // 追加(段階 2 DU-32): auto-height で背の高くなった行での縦の揃え(列の verticalAlign が優先)。
   /**
-   * auto-height で伸びた行(基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ
-   * `autoHeight` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、
-   * `'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。1
-   * 行の行と、auto-height を使わないグリッドではどれも真ん中。詳細は「auto-height 行」節。
+   * 背の高い行(auto-height で伸びた行・`getRowHeight` で高くした行・固定行も含む。基準の
+   * `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列と `wrapText`
+   * の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'`
+   * で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。
+   * 基準の高さの行ではどれも真ん中。詳細は「auto-height 行」節と「行ごとの高さ」節。
    */
   verticalAlign?: GridVerticalAlign | undefined;
+  // 追加(1.20.0 / 行ごとの高さ): 行ごとの高さを返す関数(機能 rowHeights。/lite では rowHeightsFeature)。
+  /**
+   * **行ごとの高さ**(1.20.0 から)。データの行ごとに高さ(px)を返す(`undefined` / `null` / 0 以下は
+   * `rowHeight`)。`ctx` は `{ rowIndex, rowKey, pinned? }`(`rowIndex` は表示の並びの通し番号。
+   * 固定行にも使い、そのときは `pinned` が `'top'` / `'bottom'` で `rowIndex`
+   * は固定行の配列の中の番号)。
+   * 行の数の上限は無い(高さの合計がブラウザの要素の高さの上限を超える表も、縮めて写す)。
+   * グループ行・ラベル行・合計行・入力行は今の高さのまま。`autoHeight`
+   * と一緒なら関数の値を下限に中身に合わせて伸びる。高さは `rows`
+   * か関数が変わったときに引き直す(前と同じ行のオブジェクトは呼び直さない。
+   * 関数はコンポーネントの外か `useCallback` で作る =
+   * 描くたびに新しい関数だとすべての行を呼び直す)。
+   * 画面より上の行の高さが変わっても見ている行は動かさない。長い文字は列の `wrapText` で折り返す。
+   * `/lite` では機能セットに `rowHeightsFeature` が要る。詳細は「行ごとの高さ」節。
+   */
+  getRowHeight?: ((row: T, ctx: GridRowHeightContext) => number | null | undefined) | undefined;
   // 追加(C1): auto-height の未測定行に使う 1 行の推定高さ(px)。未指定時は rowHeight。
   /**
    * 未測定行の推定行高(px)。
@@ -5689,6 +5776,44 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `'down'`
    */
   editorEnterMove?: EditorEnterMove | undefined;
+  // 追加(1.20.0 / 行単位の編集): 編集の単位と行の検査・行の編集の通知(機能 rowEdit。/lite では rowEditFeature)。
+  /**
+   * **行単位の編集**(1.20.0 から)。`'row'` で、
+   * 編集を始めると行の欄をまとめて直す(始め方はセル単位と同じ =
+   * ダブルクリック・`F2`・打ち始め・`startEditing()`)。`Tab` / `Shift+Tab`
+   * で欄を移り(編集できない欄は飛ばす。最後の欄の `Tab` は行の下に出る帯の「保存」→「取消」→
+   * 最初の欄)、`Enter` か「保存」で行を保存(`onRowsChange` 1 回・元に戻す 1 回・serverSide は
+   * `updateRows` 1 回。値が変わっていなければ書かない。保存の後の移り先は `editorEnterMove`)、`Esc`
+   * か「取消」で取り消す。ほかの行・表の外を押したときも保存する(通らなければ行に留まる)。
+   * 保存するまで `rows` は変えない。`validateRow` と列の `validate`(`validationMode: 'reject'`
+   * の列)が通らなければ保存せず、帯のメッセージ(押すとその欄へ)と欄の赤い枠で知らせる。編集中に
+   * `Ctrl+Z` を押すと行の編集を取り消す(欄の中では打った文字)。`/lite` では機能セットに
+   * `rowEditFeature` が要る。詳細は「行単位の編集」節。
+   *
+   * @defaultValue `'cell'`
+   */
+  editMode?: GridEditMode | undefined;
+  /**
+   * **行の検査**(1.20.0 から)。行(行の編集では直した後の行)を受け取り、「列のキー → 文」
+   * (その欄のエラー)か文字(行の全体のエラー)を返すと通らない(`undefined` / `null` / 空は通る)。
+   * 行の編集の保存のほか、セル単位の確定・貼り付け・`Delete`・フィルハンドル・置換・Excel
+   * のキー・`setCellValues` でも、書いて新しくエラーの出る行は書かない(セルの近くに案内。
+   * セル単位の確定はエディタを開いたまま、`setCellValues` は `skipped` の `'invalid'`)。`/lite`
+   * では機能セットに `rowEditFeature` が要る。
+   */
+  validateRow?: ((row: T) => GridRowValidationResult) | undefined;
+  /**
+   * 行の編集を始めたとき(1.20.0 から)。`params` は `{ row, rowKey, rowIndex }`(`rowIndex`
+   * は表示の並びの通し番号)。
+   */
+  onRowEditStart?: ((params: GridRowEditParams<T>) => void) | undefined;
+  /**
+   * 行の編集を終えたとき(1.20.0 から)。`params` は
+   * `{ row, rowKey, rowIndex, reason, changed }`(`reason` は `'save'` / `'cancel'`、`changed`
+   * は行の下書きに直しがあったか(保存は開いていた欄の打ちかけも確定してから見る。取消では、
+   * 開いていた欄で打っただけの文字は数えない)、`row` は保存した行(取消は元の行))。
+   */
+  onRowEditStop?: ((params: GridRowEditStopParams<T>) => void) | undefined;
   // 追加(G-2): IME オンのままの直接入力(Excel / SPREAD と同じ)。true で、編集していないあいだグリッドのフォーカスを
   //   アクティブセル上の透明な入力受け(input)に置き、IME の変換をそこで始めます。text エディタの編集可能セルでは
   //   変換中の文字をセルの上に表示し、変換を確定すると確定した文字列を初期値に編集を始めます(もう一度 Enter で

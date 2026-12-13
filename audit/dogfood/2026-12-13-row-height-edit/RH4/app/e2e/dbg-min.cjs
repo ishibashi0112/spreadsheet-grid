@@ -1,0 +1,11 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage()
+  page.on('console', (m) => console.log('[c]', m.text().slice(0, 300)))
+  page.on('pageerror', (e) => console.log('[pe]', e.message))
+  await page.goto('http://127.0.0.1:5804/min.html?case=server')
+  await new Promise((r) => setTimeout(r, 2500))
+  console.log(await page.evaluate(() => document.body.innerHTML.slice(0, 1500)))
+  await browser.close()
+})()

@@ -1,0 +1,215 @@
+---
+title: 行単位の編集
+description: 行の欄をまとめて直して保存 / 取消する(editMode="row")・行の検査(validateRow)・まとめて書く操作の守り
+---
+
+`editMode="row"` で、1 つの行の欄をまとめて直し、保存か取消でまとめて決めます(1.20.0 から。既定は `'cell'` = 今までどおり)。注文の明細や予定のように、欄がそろって初めて正しい行になる表に使います。保存するまで `rows` は変えないので、`onRowsChange`(serverSide は `dataSource.updateRows`)は 1 行の保存につき 1 回です。
+
+## デモ(作業の予定)
+
+<RowEditDemo />
+
+- セルをダブルクリック(か `F2`・打ち始め)すると行の編集が始まり、行の下に「保存」「取消」の帯が出ます。
+- `Tab` で右の欄へ移ります(番号の列は編集できないので飛ばします)。最後の欄の `Tab` は「保存」→「取消」→ 最初の欄です。
+- 件名を空にしたり、終わりの日を始まりの日より前にしたりして `Enter` を押すと、保存せずに帯にメッセージが出ます。メッセージを押すとその欄へ移ります。
+- `Esc` か「取消」で、行の直しをすべて捨てます。下の記録で、`onRowsChange` が保存のときに 1 回だけ呼ばれるのが分かります。
+
+## 使い方
+
+```tsx tab="React"
+const validateRow = (row: Task) => {
+  if (!row.title) return { title: '件名は必須です' }; // 列のキー → 文(その欄のエラー)
+  if (row.end < row.start) return '終わりの日は始まりの日より後にします'; // 文字 = 行の全体のエラー
+  return undefined; // 通る
+};
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+/>;
+```
+```tsx tab="Solid"
+const validateRow = (row: Task) => {
+  if (!row.title) return { title: '件名は必須です' }; // 列のキー → 文(その欄のエラー)
+  if (row.end < row.start) return '終わりの日は始まりの日より後にします'; // 文字 = 行の全体のエラー
+  return undefined; // 通る
+};
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+/>;
+```
+
+## キー操作
+
+| 操作 | 動き |
+| --- | --- |
+| ダブルクリック・`F2`・`Enter`・打ち始め・ハンドルの `startEditing()` | 行の編集を始める(セル単位と同じ始め方。始めたセルのエディタが開く) |
+| `Tab` / `Shift+Tab` | 右 / 左の欄へ(打った値は行の下書きに入る。移った欄の文字は選んだ状態で開く)。編集できない欄は飛ばす |
+| 最後の欄の `Tab` / 最初の欄の `Shift+Tab` | 帯の「保存」→「取消」→ 最初の欄(`Shift+Tab` は逆) |
+| `Enter`・「保存」 | 行を保存して、`editorEnterMove` の向きへ移る(複数行の文字の列の `Enter` は列の `enterKey` のまま) |
+| `Esc`(エディタの中でも)・「取消」 | 行の直しをすべて捨てる |
+| 選択の一覧を開いている間の `Enter` / `Esc` | 候補を選ぶ / 一覧を閉じる(行は保存も取消もしない) |
+| 編集中の行の欄を押す | その欄を開く |
+| ほかの行・表の外を押す・`↑` / `↓` などで行を出る | 保存する(通らなければ行に留まる。`↑` / `↓` は保存してから移る) |
+| グリッドの上下のバー・ページ送りのボタンを押す | 押した時点で保存してからボタンが動く(通らなければ押したことにならず、最初のエラーの欄を開く) |
+| 編集中の `Ctrl/Cmd+Z`(帯のボタンにいるときも) | 行の編集を取り消す(欄の中では打った文字を戻す) |
+| 保存した後の `Ctrl/Cmd+Z` | 行ごと戻す(元に戻す 1 回) |
+
+エディタは 1 つの欄ずつ開き、ほかの欄は直した値を見せます。エディタの中で Excel の 1 行(タブ区切り)を貼ると、右の欄へ分けて入れます(貼り付けと同じ規則。候補に無い選択の値は入れません。まだ保存しません)。
+
+## 保存と取消
+
+- 保存は検査が通ったときだけで、行を 1 回で書きます(`onRowsChange` 1 回・元に戻す 1 回)。値が変わっていなければ書きません。
+- 直した欄だけを元の行に重ねて書くので、編集の間に外から変わった欄(ほかの人の更新を `rows` に入れた、など)は外の値のまま残ります。
+- serverSide(`dataSource`)は `updateRows` を 1 回呼び、受け付けられなければ編集のまま残ります。送った後に書き戻しが失敗したときは、セル単位と同じく行を元の値へ戻して保存の失敗を出します。取り直しの間(`serverSideRefetch: 'keep'`)に保存したときは、取り直しが終わってから書きます。
+- 編集中の行が並べ替え・上に行を足したなどで動いたら付いていきます(`rowKeyGetter` が無い表は行のオブジェクトで見分けます)。絞り込み・ページ送り・外から消したなどで表から外れたら、検査が通れば保存し、通らなければ取り消して、直しがあればセルの近くに案内を出します(serverSide は取り消します)。`editMode` を `'cell'` に戻したときも同じです。
+- 表ごと外した(アンマウントした)ときは、保存していない直しを捨てます(`onRowEditStop` は呼びません)。
+- [入力行](/docs/guides/new-row)(`newRow`)はセル単位のままで、入力行から足す行には `validateRow` を使いません(足した後に直すときは使います)。[変更の追跡](/docs/guides/change-tracking)の印は、保存した欄に付きます(下書きの間は付きません)。
+
+## 検査
+
+保存しようとしたときに、`validateRow` と、直した欄の列の `validate`(`validationMode: 'reject'` の列。[入力の検査](/docs/guides/validation))を見ます。
+
+- `validateRow` が `{ 列のキー: 文 }` を返すとその欄のエラー、文字を返すと行の全体のエラーです。`undefined` / `null` / 空なら通ります。
+- 通らなければ保存せず、帯にメッセージ(「件名: 件名は必須です」。押すとその欄へ。行の全体のエラーは先頭)、欄に赤い枠を出し、最初のエラーの欄を開きます。ほかの行・表の外を押しても行に留まります。
+- 一度通らなかった後は、打つたびに見直します(直すとその欄の赤い枠が消えます)。
+- 行の全体のエラーだけのときは、開いていた欄を開いたままにします。
+- `validateRow` が列に無いキーを返したときは、帯に行の全体のエラーとして出し(欄の印は付きません)、開発時に 1 回警告します。列の `key` を返してください。
+
+## まとめて書く操作も守る
+
+`validateRow` は `editMode` に関係なく、貼り付け・`Delete`・[フィルハンドル](/docs/guides/fill-handle)・[置換](/docs/guides/find)・[Excel のキー](/docs/guides/keyboard#excel-のキーexcelshortcuts)(`Ctrl+D` など)・ハンドルの `setCellValues` でも見ます。
+
+- 書いて新しくエラーが出る行は書かず(ほかの行は書きます)、セルの近くに「1 行は検査を通らないため書きませんでした(件名は必須です)」と出します。
+- `setCellValues` の結果では `skipped` の理由が `'invalid'` です(`dryRun` でも同じ)。
+- セル単位の表で 1 つのセルを確定したときは、その行に新しくエラーが出るならエディタを開いたままにします。
+- 前から直すところのある行(外から渡した行など)でも、エラーと関係のない欄は書けます(書いた欄にエラーが出るなら、前からのエラーでも書きません)。
+- 行の編集の間に、編集中の行へ貼り付け・`Delete`・`setCellValues` をすると、その行の下書きに入ります(保存するまで `rows` は変えません)。`setCellValues` は下書きに入れたセルを `written` に数え、案内は出しません。serverSide の `saved` は行を保存したときに決まります(取り消したら `false`)。
+
+## コードから保存する
+
+`Ctrl+S` のような自前の保存のキーやボタンでは、先に `stopRowEdit()` で編集中の行を保存します。開いている欄の打ちかけも書きます。`stopRowEdit()` は編集中の行が無いときも `false` を返すので、編集中かは `onRowEditStart` / `onRowEditStop` で持ちます。保存した行は `stopRowEdit()` の中で呼ばれる `onRowsChange` に渡るので、その行を控えて送ります(すぐ後に読む state / signal はまだ前の値のことがあります)。
+
+```tsx tab="React"
+const gridRef = useRef<SpreadsheetGridHandle<Task>>(null);
+const editing = useRef(false);
+const latestRows = useRef(rows);
+
+const handleRowsChange = (next: Task[]) => {
+  latestRows.current = next;
+  setRows(next);
+};
+
+useEffect(() => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+      event.preventDefault();
+      // 検査が通らなければ false(最初のエラーの欄が開く)ので送らない
+      if (editing.current && gridRef.current?.stopRowEdit() === false) return;
+      void saveAll(latestRows.current);
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+}, []);
+
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  onRowsChange={handleRowsChange}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+  onRowEditStart={() => (editing.current = true)}
+  onRowEditStop={() => (editing.current = false)}
+/>;
+```
+```tsx tab="Solid"
+let grid!: SpreadsheetGridHandle<Task>;
+let editing = false;
+let latestRows: Task[] | undefined; // stopRowEdit() が渡した行
+
+const handleRowsChange = (next: Task[]) => {
+  latestRows = next;
+  setRows(next);
+};
+
+onSettled(() => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+      event.preventDefault();
+      // 検査が通らなければ false(最初のエラーの欄が開く)ので送らない
+      if (editing && !grid.stopRowEdit()) return;
+      void saveAll(latestRows ?? rows());
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+});
+
+<SpreadsheetGrid
+  ref={grid}
+  rows={rows()}
+  onRowsChange={handleRowsChange}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+  onRowEditStart={() => (editing = true)}
+  onRowEditStop={() => (editing = false)}
+/>;
+```
+
+`stopRowEdit({ cancel: true })` は保存せずに取り消して `true` を返します。
+
+表の外を押したときの保存は、押したボタンの `click` の後に走ります。表の外の「取消」ボタンは `stopRowEdit({ cancel: true })` を呼ぶだけで取り消せ、データを送るボタンは先に `stopRowEdit()` を呼びます(上の例と同じ)。
+
+## 通知
+
+| prop | 呼ばれるとき | 受け取るもの |
+| --- | --- | --- |
+| `onRowEditStart` | 行の編集を始めたとき | `{ row, rowKey, rowIndex }`(`rowIndex` は表示の並びの通し番号) |
+| `onRowEditStop` | 行の編集を終えたとき | `{ row, rowKey, rowIndex, reason, changed }`(`reason` は `'save'` / `'cancel'`。`row` は保存した行、取消は元の行) |
+
+`changed` は行の下書きに直しがあったかです。保存は開いていた欄の打ちかけも確定してから見ます。取消では、開いていた欄で打っただけ(まだ欄を移っていない)の文字は数えません。
+
+`onRowEditStop` は、保存のときは行を書いた(`onRowsChange` の)後のマイクロタスクで呼びます。`onRowEditStop` の中で読む `rows` が保存した値になっているとは限らないので、保存した行は引数の `row` を使います。
+
+## 見た目を変える
+
+| クラス / 属性 | 付く所 |
+| --- | --- |
+| `.ssg-body-row--row-editing` | 編集中の行(中のセルはアクセント色を薄く混ぜた背景) |
+| `.ssg-body-cell--row-edit-error` | 検査を通らなかった欄のセル(赤い枠。`aria-invalid="true"`) |
+| `.ssg-row-edit-strip` | 行の下(入らなければ上)に浮かぶ帯(属性 `data-ssg-row-edit-strip`) |
+| `[data-ssg-row-edit-button="save" \| "cancel"]` | 帯の「保存」「取消」のボタン |
+
+```css
+/* 編集中の行を黄色くする例(検査を通らない欄の色は残す) */
+.my-grid .ssg-body-row--row-editing > .ssg-body-cell:not(.ssg-body-cell--row-edit-error) {
+  background: #fff8db;
+}
+```
+
+帯は `role="group"`(名前は「行の編集」)で、メッセージの所は `aria-live="polite"` です。
+
+## 文言
+
+帯のボタン(`rowEditSave` / `rowEditCancel`)・帯の読み上げの名前(`rowEditLabel`)・エラーが無いときの文(`rowEditHint`。空の文字なら出しません)・まとめて書く操作の案内(`rowValidationSkipped`)・編集中の行が見えなくなったときの案内(`rowEditDiscarded`)は `localeText` で変えられます([英語と文言](/docs/guides/localization))。
+
+## /lite
+
+`/lite` では機能セットに `rowEditFeature` を足します(`standardFeatures` には入っていません)。無いと `editMode="row"` はセル単位のままで、`validateRow` も見ず、開発時に 1 回警告します。
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, rowEditFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, rowEdit: rowEditFeature } });
+```

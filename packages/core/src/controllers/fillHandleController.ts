@@ -117,7 +117,9 @@ export type FillHandleControllerArgs<T> = {
   //   見え始める位置まで広げます(既定 0 = 従来どおり)。固定行の上のポインタの扱いは hitTest 側で揃えています。
   stickyTopHeight?: number;
   // clientSide の書き込み(履歴付き)と、選び直しの差し替え(履歴を積まない)。
-  applyRowsChange?: (nextRows: T[]) => void;
+  // 戻り値が false なら書かなかった(1.20.0 の行の編集: 編集中の行の下書きへ回しただけ・行の検査ですべて外した)。選び直しの
+  //   ボタンを出しません(出すと選び直しの amendRowsChange が関係の無い前の履歴を書き換えていた。1.20.0 の見直し QA-5)。
+  applyRowsChange?: (nextRows: T[]) => boolean | void;
   amendRowsChange?: (nextRows: T[]) => void;
   applyServerSideCellEdits?: (edits: FillCellEdit<T>[]) => number;
 };
@@ -474,9 +476,12 @@ export const createFillHandleController = <T,>(): FillHandleController<T> => {
       if (nextRows === current.rows) {
         return;
       }
-      baseRows = current.rows;
+      const before = current.rows;
+      if (current.applyRowsChange(nextRows) === false) {
+        return;
+      }
+      baseRows = before;
       emittedRows.push(nextRows);
-      current.applyRowsChange(nextRows);
     }
     record = {
       source,

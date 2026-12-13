@@ -1,0 +1,13 @@
+active {"row":999999,"col":4}
+last row editing {"text":"行を編集中 | 保存Enter | 取消Esc","y":"763-800","vis":"visible","editRow":["1000000/aria1000001@804-860 h56"],"editor":"804-860"} TEXTAREA[textarea] 摘要 を編集 val=倉庫の棚卸しに伴う臨時の人件費 expected h 56
+after typing (height fn depends on memo length) {"text":"行を編集中 | 保存Enter | 取消Esc","y":"763-800","vis":"visible","editRow":["1000000/aria1000001@804-860 h56"],"editor":"804-860"}
+after save null row {"memo":"最後の行を直した","amount":11} active {"row":999999,"col":5}
+logs ["onRowEditStart {\"rowKey\":1000000,\"rowIndex\":999999}","onRowsChange {\"prevLen\":1000000,\"nextLen\":1000000,\"changed\":[{\"id\":1000000,\"fields\":[\"memo\",\"amount\"]}]}","onRowEditStop {\"rowKey\":1000000,\"rowIndex\":999999,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":1000000,\"parentId\":null,\"date\":\"2026-11-04\",\"dept\":\"総務部\",\""]
+mid editing {"text":"行を編集中 | 保存Enter | 取消Esc","y":"284-321","vis":"visible","editRow":["500001/aria500002@197-281 h84"],"editor":"197-281"}
+scrolled away {"text":"","y":"284-321","vis":"hidden","editRow":[],"editor":"-39247--39163"} scrollTop 7502432 -> 7512432
+scrolled back {"text":"行を編集中 | 保存Enter | 取消Esc","y":"284-321","vis":"visible","editRow":["500001/aria500002@197-281 h84"],"editor":"197-281"} scrollTop 7502432
+after save null row {"memo":"真ん中の行","amount":5}
+logs ["onRowEditStart {\"rowKey\":500001,\"rowIndex\":500000}","onRowsChange {\"prevLen\":1000000,\"nextLen\":1000000,\"changed\":[{\"id\":500001,\"fields\":[\"memo\",\"amount\"]}]}","onRowEditStop {\"rowKey\":500001,\"rowIndex\":500000,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":500001,\"parentId\":null,\"date\":\"2023-06-04\",\"dept\":\"経理部\",\"ac"]
+positions before/during/after save ["500010:769-805","500011:805-841","500012:841-877"] ["500010:769-805","500011:805-841","500012:841-877"] ["500010:703-823","500011:823-859","500012:859-895"] expected h now 120
+logs ["onRowEditStart {\"rowKey\":500011,\"rowIndex\":500010}","onRowsChange {\"prevLen\":1000000,\"nextLen\":1000000,\"changed\":[{\"id\":500011,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":500011,\"rowIndex\":500010,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":500011,\"parentId\":null,\"date\":\"2023-06-04\",\"dept\":\"経理部\",\"ac"]
+console []

@@ -95,6 +95,7 @@ import type {
 } from '../model/gridTypes';
 import type { GridFindBar } from '../view/GridFindBar';
 import type { GridPager } from '../view/GridPager';
+import type { GridRowEditStrip } from '../view/GridRowEditStrip';
 import type { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
 import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
@@ -448,6 +449,8 @@ export type ReactGridFeatures = {
   } | undefined;
   // 行の高さの実測(autoHeight): 実測のコントローラ + 行高ストア(core)。描画の部品は無い。
   autoHeight?: NonNullable<GridCoreFeatures['autoHeight']> | undefined;
+  // 行ごとの高さ(getRowHeight): 関数で決める行ごとの高さの表(core)。描画の部品は無い。
+  rowHeights?: NonNullable<GridCoreFeatures['rowHeights']> | undefined;
   // ラベル行(labelRow): 配置 / 表示順 / 行モデル / serverSide のラッパ / 縦スクロール固定の解決(core)+ 帯の行と
   //   縦スクロール固定の層の部品。
   labelRow?: NonNullable<GridCoreFeatures['labelRow']> & {
@@ -556,6 +559,11 @@ export type ReactGridFeatures = {
   // 複数の範囲(1.19.0 / multiRangeSelection): 足した範囲の見張り・つなぎ方・帯・下部バーの数・すべての範囲への書き込み・枠の矩形・
   //   セルの印の引き方(core)+ 下部バーの「ほか N」とコピーできないときの案内の文言の既定。
   multiRangeSelection?: NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults | undefined;
+  // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
+  //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定。
+  rowEdit?: NonNullable<GridCoreFeatures['rowEdit']> & FeatureLocaleDefaults & {
+    RowEditStrip: typeof GridRowEditStrip;
+  } | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。
   treeData?: NonNullable<GridCoreFeatures['treeData']> & FeatureLocaleDefaults & {

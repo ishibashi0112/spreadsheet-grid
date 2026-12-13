@@ -130,7 +130,8 @@ export type HistoryControllerArgs<T> = {
   noteFollowMove?: ((cell: CellCoord) => void) | undefined;
   // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に呼びます(入力行の下書きを行にする = engine/newRowController
   //   の commitDraft。下書きは履歴に積まないので、先に行にして、元に戻すでその行から消す)。
-  beforeRestore?: (() => void) | undefined;
+  //   変更(1.20.0 / 行単位の編集): false を返したら元に戻す / やり直すをしません(行の編集中は行の編集を取り消すだけ)。
+  beforeRestore?: (() => void | boolean) | undefined;
 };
 
 export type HistoryController<T> = {
@@ -462,15 +463,15 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   };
 
   const undo = () => {
-    if (isActive()) {
-      args?.beforeRestore?.();
+    if (isActive() && args?.beforeRestore?.() === false) {
+      return;
     }
     restoreWith(stack.past[stack.past.length - 1], undoHistory);
   };
 
   const redo = () => {
-    if (isActive()) {
-      args?.beforeRestore?.();
+    if (isActive() && args?.beforeRestore?.() === false) {
+      return;
     }
     restoreWith(stack.future[stack.future.length - 1], redoHistory);
   };

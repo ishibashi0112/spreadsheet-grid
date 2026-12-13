@@ -1,0 +1,11 @@
+const { open, sleep } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open(`fail=0&delay=500&pagination=1`)
+  await sleep(2500)
+  console.log(await page.evaluate(() => document.querySelector('.ssg-pager')?.outerHTML))
+  await page.click('.ssg-pager-button[aria-label="次のページ"]').catch((e) => console.log('click err', e.message))
+  await sleep(2000)
+  console.log(await page.evaluate(() => ({ pager: document.querySelector('.ssg-pager')?.textContent, idx: [...document.querySelectorAll('.ssg-body-row[data-row-index]')].slice(0, 5).map((r) => r.dataset.rowIndex + (r.hasAttribute('data-skeleton-row') ? 's' : '')) })))
+  await page.screenshot({ path: '/tmp/dogfood-rh/RH4/shots/dbg-pager.png' })
+  await browser.close()
+})()

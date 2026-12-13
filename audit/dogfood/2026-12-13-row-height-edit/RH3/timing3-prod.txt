@@ -1,0 +1,6 @@
+n=1000000&h=dense run 1 {"fetchedAt":1406,"firstRows":1755,"renderMs":349,"calls":1000000} switch [{"h":"sparse","ms":226,"calls":1000000},{"h":"dense","ms":263,"calls":1000000},{"h":"flat","ms":213,"calls":1000000},{"h":"dense","ms":238,"calls":1000000}]
+n=1000000&h=dense run 2 {"fetchedAt":1360,"firstRows":1609,"renderMs":249,"calls":1000000} switch [{"h":"sparse","ms":242,"calls":1000000},{"h":"dense","ms":237,"calls":1000000},{"h":"flat","ms":201,"calls":1000000},{"h":"dense","ms":238,"calls":1000000}]
+n=1000000&h=none run 1 {"fetchedAt":1133,"firstRows":1193,"renderMs":60,"calls":0} switch [{"h":"dense","ms":294,"calls":1000000}]
+n=1000000&h=none run 2 {"fetchedAt":1279,"firstRows":1335,"renderMs":56,"calls":0} switch [{"h":"dense","ms":289,"calls":1000000}]
+n=100000&h=dense run 1 {"fetchedAt":923,"firstRows":985,"renderMs":62,"calls":100000} switch [{"h":"sparse","ms":42,"calls":100000}]
+n=100000&h=dense run 2 {"fetchedAt":915,"firstRows":978,"renderMs":63,"calls":100000} switch [{"h":"sparse","ms":40,"calls":100000}]

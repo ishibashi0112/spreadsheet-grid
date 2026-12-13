@@ -1,0 +1,11 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+  await page.goto(process.argv[2] + '?case=server')
+  await page.waitForFunction(() => [...document.querySelectorAll('.ssg-body-row[data-row-index="0"]')].some((r) => r.textContent.includes('名前1')))
+  await new Promise((r) => setTimeout(r, 500))
+  const r = await page.evaluate(() => [1, 2, 3, 4, 5, 6, 30].map((k) => { const res = window.__grid.current.setCellValues([{ rowKey: k, columnKey: 'name', value: 'AI' + k }], { dryRun: true }); return k + ':' + res.written + (res.skipped[0] ? res.skipped[0].reason : '') }))
+  console.log(r.join(' '), await page.evaluate(() => JSON.stringify(window.__grid.current.getRowCounts())))
+  await browser.close()
+})()

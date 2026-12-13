@@ -11,6 +11,7 @@ export type { GridFeature, GridFeatureName, GridFeatures } from './features/type
 // 機能の部品(名前は「機能セットのキー + Feature」。開発時の警告が足すべき部品をこの名前で知らせる)。
 export { exportFeature } from './features/export';
 export { autoHeightFeature } from './features/autoHeight';
+export { rowHeightsFeature } from './features/rowHeights';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { totalRowFeature } from './features/totalRow';
 export { pinnedRowsFeature } from './features/pinnedRows';
@@ -32,6 +33,7 @@ export { rangeDecorationsFeature } from './features/rangeDecorations';
 export { paginationFeature } from './features/pagination';
 export { cellSpanFeature } from './features/cellSpan';
 export { multiRangeSelectionFeature } from './features/multiRangeSelection';
+export { rowEditFeature } from './features/rowEdit';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';
@@ -335,6 +337,14 @@ export type {
   GridCellNote,
   GridCellNoteChange,
   GridExportNote,
+  // 追加(1.20.0 / 行ごとの高さ・行単位の編集): getRowHeight の 2 つ目の引数、editMode、validateRow の戻り値、
+  //   onRowEditStart / onRowEditStop の引数、ハンドルの stopRowEdit の引数。
+  GridRowHeightContext,
+  GridEditMode,
+  GridRowValidationResult,
+  GridRowEditParams,
+  GridRowEditStopParams,
+  GridStopRowEditOptions,
   // 追加(scrollHint): スクロール位置インジケーター(props.scrollHint)の公開型群。
   ScrollHintOptions,
   ScrollHintTrigger,

@@ -117,6 +117,7 @@ import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } fr
 import type {
   DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
+  DEFAULT_ROW_EDIT_LOCALE_TEXT,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 // 追加(選択範囲の集計)
 import { useGridEditController } from './hooks/useGridEditController';
@@ -185,8 +186,8 @@ import {
 // 追加(scroll-space 仮想化): 縦ジオメトリのシーム(uniform window + pixel scaling)です。
 //   1M 行で innerRowStyle.height がブラウザ要素高さ上限を超える機能ブロッカーを解消します。
 import {
-  MAX_BODY_PX,
   AUTO_HEIGHT_MAX_ROWS,
+  MAX_BODY_PX,
   // 追加(label-row ③.5): 縦固定の現在セクション判定で物理 scrollTop を論理へ換算します。
   physicalToLogicalScrollTop,
   resolvePageTargetRow,
@@ -278,6 +279,11 @@ import type {
 } from './model/gridTypes';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { createWrapTextMetricsStore } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
+import {
+  createStableRowHeights,
+  resolvePinnedRowHeights,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
 import { getSelectableRowCount, peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
@@ -341,6 +347,8 @@ const NOOP_CONTROLLER: ControllerLike<unknown> = { update: () => {} };
 // 追加(1.18.0 / 画面で書けるメモ): メモの機能が無いときの画面の状態(閉じたまま)。
 const CLOSED_NOTE_EDITOR_SNAPSHOT: NoteEditorSnapshot = { target: null, layout: null };
 const subscribeNothing = () => () => {};
+// 追加(1.20.0): 固定行の高さの合計。
+const sumHeights = (heights: readonly number[]): number => heights.reduce((sum, height) => sum + height, 0);
 // 追加(1.18.0 / 右クリックの標準の項目): 機能が無い構成の代わりの値(部品が無いので使われない)。
 const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   write: false,
@@ -443,6 +451,8 @@ export function useGridShell<T extends object>({
   estimateRowHeight,
   // 追加(段階 2 DU-32): 背の高い行での縦の揃え(列の verticalAlign が優先)。
   verticalAlign,
+  // 追加(1.20.0 / 行ごとの高さ): 行ごとの高さを返す関数(機能 rowHeights)。
+  getRowHeight,
   headerHeight: headerHeightProp,
   density = 'standard',
   theme = 'light',
@@ -485,6 +495,11 @@ export function useGridShell<T extends object>({
   enableClearOnDelete = true,
   // 追加(enter-move ②): 組み込みエディタの Enter 確定後の移動先です(既定 'down' = 従来どおり)。
   editorEnterMove = 'down',
+  // 追加(1.20.0 / 行単位の編集): 編集の単位・行の検査・行の編集の通知(機能 rowEdit)。
+  editMode = 'cell',
+  validateRow,
+  onRowEditStart,
+  onRowEditStop,
   // 追加(G-2): IME オンのままの直接入力です(既定 false = opt-in)。
   imeDirectInput = false,
   undoHistoryLimit = 100,
@@ -1167,8 +1182,27 @@ export function useGridShell<T extends object>({
   const [headerFilterController] = useState(() => headerFiltersFeature?.createHeaderFilterController() ?? null);
   // 変更(1.6.0 / 列見出しの多段化): 列のグループの段の高さも足します(無ければ 0)。
   // 変更(1.17.0 / 見出しのフィルター欄): 欄の段の高さも足します(無ければ 0)。
-  const headerHeight = columnGroupHeight + columnHeaderHeight + headerFilterRowHeight + pinnedTopCount * rowHeight;
-  const footerHeight = totalRowHeight + pinnedBottomCount * rowHeight;
+  // 追加(1.20.0 / 行ごとの高さ): 固定行も getRowHeight の高さ(ctx.pinned。機能セットに rowHeights が無ければ rowHeight)。
+  const rowHeightFn = features.rowHeights !== undefined ? getRowHeight : undefined;
+  //   修正(1.20.0 の見直し QB-5): 中身が同じなら前の配列のまま(関数をその場で書いた getRowHeight でも固定行を描き直さない)。
+  const [stablePinnedTopHeights] = useState(createStableRowHeights);
+  const [stablePinnedBottomHeights] = useState(createStableRowHeights);
+  const pinnedTopHeights = stablePinnedTopHeights(
+    useMemo(
+      () => resolvePinnedRowHeights(pinnedTop, 'top', rowHeightFn, rowHeight, resolvedRowKeyGetter),
+      [pinnedTop, rowHeightFn, rowHeight, resolvedRowKeyGetter],
+    ),
+  );
+  const pinnedBottomHeights = stablePinnedBottomHeights(
+    useMemo(
+      () => resolvePinnedRowHeights(pinnedBottom, 'bottom', rowHeightFn, rowHeight, resolvedRowKeyGetter),
+      [pinnedBottom, rowHeightFn, rowHeight, resolvedRowKeyGetter],
+    ),
+  );
+  const pinnedTopHeight = pinnedTopHeights ? sumHeights(pinnedTopHeights) : pinnedTopCount * rowHeight;
+  const pinnedBottomHeight = pinnedBottomHeights ? sumHeights(pinnedBottomHeights) : pinnedBottomCount * rowHeight;
+  const headerHeight = columnGroupHeight + columnHeaderHeight + headerFilterRowHeight + pinnedTopHeight;
+  const footerHeight = totalRowHeight + pinnedBottomHeight;
   // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-要望): 下の固定行を合計行の下に置く(小計 → 消費税 → 税込の順)。合計行が無ければ
   //   いつもどおり。下端に固定する高さ(footerHeight)は同じで、並び(描く順・sticky の bottom・aria-rowindex・エクスポート)だけ変わる。
   const pinnedBelowTotal = pinnedBottomRowsPlacement === 'belowTotal' && pinnedBottom !== null && totalRowEnabled;
@@ -1922,6 +1956,14 @@ export function useGridShell<T extends object>({
     rowKeyGetter !== undefined &&
     !readOnly &&
     !newRowHasRowGroup;
+  // ── 追加(1.20.0): 行単位の編集(editMode: 'row')と行の検査(validateRow)──
+  //   実体は engine.rowEdit(core engine/rowEditController。機能 rowEdit が無ければ代役 = セル単位の編集のまま・行の検査もしない)。
+  //   行の編集の間は、編集中の行の値を下書きに持ち(rows は保存まで変えない)、描くための行モデルの編集中の行は下書きを重ねた行です。
+  //   validateRow はセル単位の編集でも効き(確定・まとめて書く操作で行の検査を通らない書き込みを止める)、行の編集では保存のときに。
+  const rowEditParts = features.rowEdit;
+  const rowEditActive = editMode === 'row' && rowEditParts !== undefined;
+  // まとめて書く操作(貼り付け・Delete・フィル・置換・Excel のキー・renderCell の setValue・setCellValues)を包むか。
+  const rowEditWired = rowEditParts !== undefined && (rowEditActive || validateRow !== undefined);
   // ── 追加(1.15.0): ページ送り(pagination)と読み込み中(loading)──
   //   ページ送りの実体は engine.pagination(core engine/paginationController。機能 pagination が無ければ代役 = 区切らない)。
   //   区切る前の行モデル(baseRowModel)を今のページだけの行モデルに包み(番号はページの中の番号)、入力行はその後ろ = 最後のページ
@@ -1960,9 +2002,15 @@ export function useGridShell<T extends object>({
   // 入力行は最後のページにだけ出します(ページの行の数には数えない)。読み込み中で行が無い間は出しません。
   const newRowShown =
     newRowActive && !loadingEmpty && (pageWindow === null || pageWindow.page === pageWindow.pageCount - 1);
-  const rowModel = useMemo(
+  // 変更(1.20.0): 入力行まで重ねた行モデル(縦の配置 = 行の高さは保存した行から。行の編集の下書きでは高さを変えない)。
+  const entryRowModel = useMemo(
     () => engine.newRow.wrapRowModel(pageRowModel, newRowShown),
     [engine, pageRowModel, newRowShown],
+  );
+  // 追加(1.20.0 / 行単位の編集): 編集中の行に下書きを重ねた行モデル(描く・エディタ・コピー・検索はこちら)。行の編集が無ければ同じもの。
+  const rowModel = useMemo(
+    () => engine.rowEdit.wrapRowModel(entryRowModel, rowEditActive),
+    [engine, entryRowModel, rowEditActive],
   );
   // 区切る前の行モデル(検索・条件付き書式の min / max・列幅の自動調整・行選択のすべて選ぶ)。ページ送りが無ければ rowModel のまま。
   const fullRowModel = pageWindow === null ? rowModel : baseRowModel;
@@ -2099,6 +2147,33 @@ export function useGridShell<T extends object>({
             ),
     [applyServerSideCellEditsAbsolute, pageStart],
   );
+  // 追加(1.20.0): serverSide のまとめて書く操作の書き込み口(編集中の行への書き込みは下書きへ・ほかの行は validateRow の検査)。
+  //   行の編集の保存と、エディタの確定(行の検査は checkRowWrite)は包まない口のまま。
+  const writeServerSideEdits = useMemo(
+    () =>
+      applyServerSideCellEdits !== undefined && rowEditWired
+        ? engine.rowEdit.wrapServerSideEdits(applyServerSideCellEdits)
+        : applyServerSideCellEdits,
+    [applyServerSideCellEdits, rowEditWired, engine],
+  );
+  // 追加(1.20.0 の見直し): ページ送りの表の setCellValues の口(通し番号)も、編集中の行への書き込みを下書きへ回します。
+  //   包む口はページの中の番号で比べるので、ページの中の番号へ直して渡し、書き戻すときに通し番号へ戻します(ほかのページの行は
+  //   行モデルに無いので検査を飛ばしますが、setCellValues は先に checkRowWrite で行ごとに検査しています)。
+  const writeServerSideEditsAbsolute = useMemo(() => {
+    const absolute = applyServerSideCellEditsAbsolute;
+    if (absolute === undefined || !rowEditWired) {
+      return absolute;
+    }
+    const wrapped = engine.rowEdit.wrapServerSideEdits(
+      (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+        absolute(
+          pageStart === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex + pageStart })),
+          onSettled,
+        ),
+    );
+    return (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+      wrapped(pageStart === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex - pageStart })), onSettled);
+  }, [applyServerSideCellEditsAbsolute, pageStart, rowEditWired, engine]);
 
 
   // ── body context menu(バッチ②) ──────────────────────
@@ -2640,7 +2715,9 @@ export function useGridShell<T extends object>({
     () => (loadingPlaceholderCount > 0 ? createLoadingPlaceholderRowModel<T>(loadingPlaceholderCount) : null),
     [loadingPlaceholderCount],
   );
-  const layoutRowModel = loadingPlaceholderModel ?? rowModel;
+  // 変更(1.20.0): 縦の配置は下書きを重ねる前の行モデルで(行の高さは保存した行から)。本体の層は下書きを重ねた行モデル(bodyRowModel)。
+  const layoutRowModel = loadingPlaceholderModel ?? entryRowModel;
+  const bodyRowModel = loadingPlaceholderModel ?? rowModel;
   const layoutRowCount = loadingPlaceholderModel ? loadingPlaceholderCount : viewRowCount;
   const pageLabelDisplay = useMemo(
     () => (labelDisplay && pageWindow ? sliceLabelDisplayForPage(labelDisplay, pageWindow) : labelDisplay),
@@ -2650,10 +2727,10 @@ export function useGridShell<T extends object>({
     hasAutoHeightColumn,
     autoHeightActive,
     rowHeightStore,
-    baseRowMetrics,
     detailExtras,
     detailActive,
     rowMetrics,
+    rowHeightsTable,
     virtualRows,
     virtualRowIndexes,
     detailEntries,
@@ -2687,9 +2764,13 @@ export function useGridShell<T extends object>({
         labelDisplay: pageLabelDisplay,
         labelRowHeight: labelRowHeightOption,
         maxBodyPx,
+        // 追加(1.20.0 / 行ごとの高さ): 読み込み中の骨組みの行には使わない(行が無い)。
+        getRowHeight: loadingPlaceholderModel ? undefined : getRowHeight,
       }),
     [
       resolveVerticalLayout,
+      getRowHeight,
+      loadingPlaceholderModel,
       isServerSide,
       autoHeight,
       visibleColumns,
@@ -2713,12 +2794,9 @@ export function useGridShell<T extends object>({
     ],
   );
 
-  // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-26): 行だけで論理全高の上限(MAX_BODY_PX。Firefox は view の maxBodyPx)を
-  //   超える表(約 50 万行〜。Firefox は約 22 万行〜)では
-  //   展開行を描けないので、トグル(▸)を出さず、Enter / Space でも開閉しません(ctx.detail.expandable も false)。
-  //   これまではトグルが出たままで、押すと ▾ になるだけでカードは出なかった。絞り込んで行が減れば出ます。
-  const effectiveMaxBodyPx = maxBodyPx ?? MAX_BODY_PX;
-  const detailDrawable = baseRowMetrics.totalBodyHeight <= effectiveMaxBodyPx;
+  // 変更(1.20.0): 行だけで論理全高の上限を超える表でも展開行を描きます(縦のレイアウトの累積和の経路も縮めて写すため)。
+  //   1.0.1 の AP-26 では上限を超える表(約 50 万行〜)のトグルを出さず、キーでも開閉しなかった。
+  const detailDrawable = true;
 
   // ── セルの結合(1.16.0 / cellSpan) ─────────────────────
   // 追加(1.16.0): 結合の表(core engine/cellSpanController。機能 cellSpan が無ければ代役 = 何もしない表)。serverSide・読み込み中の
@@ -2808,8 +2886,8 @@ export function useGridShell<T extends object>({
       warnOncePerGrid(
         devWarnedRef.current,
         'autoHeightServerSide',
-        '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高にフォールバックします。\n' +
-          '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height.',
+        '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n' +
+          '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height (or getRowHeight when given).',
       );
       return;
     }
@@ -2817,8 +2895,8 @@ export function useGridShell<T extends object>({
       warnOncePerGrid(
         devWarnedRef.current,
         'autoHeightMaxRows',
-        `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${viewRowCount} 行)。uniform 行高にフォールバックします。\n` +
-          `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${viewRowCount}). Falling back to a uniform row height.`,
+        `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${viewRowCount} 行)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n` +
+          `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${viewRowCount}). Falling back to a uniform row height (or getRowHeight when given).`,
       );
     }
   }, [autoHeight, hasAutoHeightColumn, viewRowCount, isServerSide]);
@@ -2835,21 +2913,6 @@ export function useGridShell<T extends object>({
         '[SpreadsheetGrid] pagination.autoPageSize does not work with autoHeight (rows of varying height). The grid uses pageSize instead.',
     );
   }, [autoPageSizeWanted, autoHeight]);
-  // gate 外フォールバックの開発時警告(auto-height と同方針。例外は投げない)。
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'production' || !detailRowEnabled) {
-      return;
-    }
-    if (detailExtras.length > 0 && !detailActive) {
-      devWarnedRef.current ??= new Set();
-      warnOncePerGrid(
-        devWarnedRef.current,
-        'detailMaxBody',
-        `[SpreadsheetGrid] 展開行は論理全高(行高合計 + 帯高)が ${effectiveMaxBodyPx}px 以内のときだけ描画します(行数上限超過)。展開状態は保持されますが帯は描かれません。\n` +
-          `[SpreadsheetGrid] Detail rows are drawn only while the total height (rows + details) is at most ${effectiveMaxBodyPx}px (too many rows). The expanded state is kept, but the details are not drawn.`,
-      );
-    }
-  }, [detailRowEnabled, detailExtras, detailActive, effectiveMaxBodyPx]);
   // 追加(detail ③): カードの描画(consumer の render へ DetailRowRenderContext を渡す)と、
   //   カードの sticky 左オフセット / 幅(ビューポートの中央可視幅。列合計がそれより狭ければ列合計)。
   const detailRender = detailRow?.render;
@@ -3115,6 +3178,11 @@ export function useGridShell<T extends object>({
     autoHeightActive,
     // 追加(段階 2 DU-32): 測った高さの下限(基準の行の高さ。セルの器は中身の高さなので、1 行でもこれより低くしない)。
     minRowHeight: rowHeight,
+    // 修正(1.20.0 の見直し QA-7): 縮めた表(行ごとの高さ・展開行で論理全高が上限を超えた表)でも、測り直した後に見ている行を
+    //   保つよう、今の率・見出しの高さ・上限を渡します(行ごとの下限は行高ストアが持つ)。
+    verticalScaleFactor,
+    headerHeight,
+    maxBodyPx: maxBodyPx ?? MAX_BODY_PX,
     rowHeightStore,
     rowMetrics,
     rowModel,
@@ -3324,8 +3392,25 @@ export function useGridShell<T extends object>({
     return scheduleActiveCellTooltip(activeCellDomId, gridRootRef.current);
   }, [tooltipActiveRow, tooltipActiveCol, tooltipEditing, activeCellDomId]);
 
+  // 追加(1.20.0 の見直し QA-6): 行ごとの高さ(getRowHeight)の表は、画面より上の行の高さが変わったときに見ている行を保つ
+  //   (行を書き換えて背が伸びた・serverSide のブロックが届いた)。auto-height の測り直しは測る側が直すので、その回数を token に。
+  const rowHeightsActive = rowHeightsTable !== null;
+  const anchorRowKeyGetter = layoutRowModel.getRowKey;
+  //   変更(1.20.0 の実アプリでの点検 RH3-01 / RH3-02): 行ごとの高さの無い表にも渡し(variable で見分ける。関数を外した・付けた
+  //   ときも見ている行を保つ)、表が最後に見たスクロールの位置も渡す(新しい高さの合計が短いと末尾へ詰められるため)。
+  const scrollAnchorRows = useMemo(
+    () => ({
+      rowMetrics,
+      getRowKey: anchorRowKeyGetter,
+      token: autoHeightVersion,
+      variable: rowHeightsActive,
+      getScrollTop: () => gridStore.getViewState().scrollTop,
+    }),
+    [rowHeightsActive, rowMetrics, anchorRowKeyGetter, autoHeightVersion, gridStore],
+  );
   const cancelActiveCellFollow = useGridViewportSync({
     scrollRef: scrollContainerRef,
+    anchorRows: scrollAnchorRows,
     // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-24): 縮めたスクロールで行の数が変わったときに見ている行を保つ(物理の
     //   位置を直したら view スライスへ書き、onScroll の source は 'api')。
     onScrollTopAnchored: (scrollTop) => {
@@ -3644,7 +3729,20 @@ export function useGridShell<T extends object>({
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
     // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする。
-    beforeRestore: newRowActive ? engine.newRow.commitDraft : undefined,
+    // 変更(1.20.0): beforeRestore の false は「元に戻さない」なので、入力行の結果(行にしたか)は返しません。
+    // 変更(1.20.0 / 行単位の編集): 行の編集の間の元に戻す / やり直すは、行の編集を取り消すだけ(履歴は動かさない = false)。
+    beforeRestore:
+      newRowActive || rowEditActive
+        ? () => {
+            if (rowEditActive && !engine.rowEdit.beforeRestore()) {
+              return false;
+            }
+            if (newRowActive) {
+              void engine.newRow.commitDraft();
+            }
+            return undefined;
+          }
+        : undefined,
   });
   // 追加(1.16.0 / セルの結合): グリッドの書き込み(編集の確定・チェックボックス・貼り付け・切り取り・Delete・置換・Excel のキー・
   //   renderCell の setValue)の後の行に結合の決まりを当てます(縦の結合の左上を書いたら結合のすべての行へ・隠れたセルへの値は
@@ -3654,15 +3752,38 @@ export function useGridShell<T extends object>({
     () =>
       handleRowsChange && cellSpanBaseIndex.active
         ? (next: T[]) => {
-            const reconciled = engine.cellSpan.reconcileWrites(rows, next, { readOnly, canEditCell, validationTexts: localeTexts });
+            // 変更(1.20.0 の見直し): 写した後の行の検査(validateRow)も通す。
+            const reconciled = engine.cellSpan.reconcileWrites(rows, next, {
+              readOnly,
+              canEditCell,
+              validationTexts: localeTexts,
+              checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
+            });
             // 変更(1.16.0 の実アプリの点検 CS6-01): 結合の決まりで何も変わらなかった書き込みは知らせない(元に戻すも積まない)。
             if (reconciled !== rows) {
               handleRowsChange(reconciled);
             }
           }
         : handleRowsChange,
-    [handleRowsChange, cellSpanBaseIndex.active, engine, rows, readOnly, canEditCell, localeTexts],
+    [handleRowsChange, cellSpanBaseIndex.active, engine, rows, readOnly, canEditCell, localeTexts, rowEditWired],
   );
+  // 追加(1.20.0 / 行単位の編集と行の検査): まとめて書く操作の書き込みの包み。編集中の行へ書いた欄は下書きへ回し(rows は保存まで
+  //   変えない)、ほかの行は validateRow の検査を通らない行を書かずに案内を出します。書く前の行(editRows)は編集中の行に下書きを
+  //   重ねた rows です(下書きから計算した書き込みを下書きと比べるため。行の編集が無ければ rows のまま)。フィルハンドルは結合の
+  //   決まりを当てない handleRowsChange のまま包みます。
+  const writeRowsChange = useMemo(
+    () => (spanRowsChange && rowEditWired ? engine.rowEdit.wrapRowsChange(spanRowsChange) : spanRowsChange),
+    [spanRowsChange, rowEditWired, engine],
+  );
+  const fillRowsChange = useMemo(
+    () => (handleRowsChange && rowEditWired ? engine.rowEdit.wrapRowsChange(handleRowsChange) : handleRowsChange),
+    [handleRowsChange, rowEditWired, engine],
+  );
+  const fillAmendRowsChange = useMemo(
+    () => (amendRowsChange && rowEditWired ? engine.rowEdit.wrapRowsChange(amendRowsChange) : amendRowsChange),
+    [amendRowsChange, rowEditWired, engine],
+  );
+  const editRows = rowEditWired ? engine.rowEdit.wrapRows(rows) : rows;
   // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た)。
   //   行にするのは履歴の包み(handleRowsChange)なので、元に戻す 1 回で消えます。
   useControllerLifecycle(engine.newRow, {
@@ -3857,7 +3978,8 @@ export function useGridShell<T extends object>({
   const fillSelectionEnabled = features.excelShortcuts !== undefined && resolvedExcelShortcuts.fillSelection;
   const { isWholeGridSelected, handleCopy, handleCut, handlePaste, pasteText: pasteClipboardText, canCopyScope } =
     useGridClipboardController({
-      rows,
+      // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します)。
+      rows: editRows,
       // 変更(DS-3-3): filteredRows / filteredRowSourceIndexes 配列 → rowModel シームを渡します
       //   (clipboard consumer 移行)。copy=getRow(i) / paste source 解決=getSourceIndex(i) /
       //   範囲判定=getRowCount() を controller 内で使い分けます。rowModel は DS-3-0 構築済み memo を再利用。
@@ -3930,7 +4052,7 @@ export function useGridShell<T extends object>({
         : undefined,
       // 変更(undo/redo): paste の変更前 rows を履歴へ積むため、生の onRowsChange ではなく
       //   history controller のラッパを渡します(未指定時は undefined 素通しで挙動不変)。
-      onRowsChange: spanRowsChange,
+      onRowsChange: writeRowsChange,
       onColumnsChange,
       // 追加(1.16.0 / セルの結合): 書式つきのコピーの rowspan / colspan。
       cellSpans: engine.cellSpan,
@@ -3948,7 +4070,7 @@ export function useGridShell<T extends object>({
             })
         : undefined,
       // 追加(SSRM 書き戻し): serverSide の paste 書き込み口です(updateRows 指定時のみ定義)。
-      applyServerSideCellEdits,
+      applyServerSideCellEdits: writeServerSideEdits,
       // 追加(proposals ⑪): コピー(TSV)の出力対象行フィルタです。
       isRowExportable,
       dispatch,
@@ -3964,7 +4086,7 @@ export function useGridShell<T extends object>({
     fillHandle,
     readOnly: editLocked,
     isServerSide,
-    rows,
+    rows: editRows,
     rowModel,
     orderedColumns,
     uiState,
@@ -3977,9 +4099,9 @@ export function useGridShell<T extends object>({
     gridRootRef,
     footerHeight,
     stickyTopHeight,
-    handleRowsChange,
-    amendRowsChange,
-    applyServerSideCellEdits,
+    handleRowsChange: fillRowsChange,
+    amendRowsChange: fillAmendRowsChange,
+    applyServerSideCellEdits: writeServerSideEdits,
     viewRowCount,
     paneLayout,
     rowMetrics,
@@ -4057,7 +4179,8 @@ export function useGridShell<T extends object>({
   const findTreeRowModel = treeStage ? rowPipeline.getTreeAllOpenRowModel() : null;
   // 変更(1.15.0 / ページ送り): 全ページを探します(当たりの行は通し番号。ほかのページの当たりへはハンドルの selectCell がページを
   //   替えて移る)。
-  const findSearchRowModel = findTreeRowModel ?? fullRowModel;
+  // 変更(1.20.0 / 行単位の編集): 編集中の行は下書きを探します(置換も下書きの値から書く)。
+  const findSearchRowModel = engine.rowEdit.wrapSearchRowModel(findTreeRowModel ?? fullRowModel, rowEditActive);
   const findToViewRow = useMemo(
     () =>
       treeDisplay && findTreeAllOpenDisplay
@@ -4112,7 +4235,7 @@ export function useGridShell<T extends object>({
   useControllerLifecycle(engine.findReplace, {
     enabled: findReplaceEnabled,
     find: engine.find,
-    rows,
+    rows: editRows,
     rowModel: findSearchRowModel,
     columns: orderedColumns,
     caseSensitive: findCaseSensitive,
@@ -4125,7 +4248,9 @@ export function useGridShell<T extends object>({
     readOnly: editLocked,
     canEditCell,
     // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
-    commitRows: (nextRows: T[]) => spanRowsChange?.(nextRows),
+    commitRows: (nextRows: T[]) => writeRowsChange?.(nextRows),
+    // 追加(1.20.0 の実アプリの点検 RH4-04): 行の検査で断られる行は置換の数に入れない。
+    checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
     // 変更(1.15.0 / ページ送り): 選んだ範囲は通し番号で(探す行モデルが全ページのため)。
     getSelection: () =>
       pageStart === 0
@@ -4350,18 +4475,93 @@ export function useGridShell<T extends object>({
     rowKeyGetter: resolvedRowKeyGetter,
     // 追加(1.7.0 / 検索できる選択エディタ): select の fillRow が書く項目の列(reject の検査に使う。隠した列も含む全部の列)。
     columns,
+    // 追加(1.20.0 / 行単位の編集): editMode: 'row' では確定を行の下書きへ回し(保存は行の編集の口)、validateRow があればセル
+    //   単位の確定でも行を検査します。
+    rowEdit: rowEditActive ? engine.rowEdit : undefined,
+    checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
   }, editController);
+  // ── 行単位の編集(1.20.0) ─────────────────────
+  // 追加(1.20.0 / editMode: 'row' と validateRow): core engine/rowEditController(機能 rowEdit)へ最新の状態を渡します。
+  //   編集中の行は rowModel が下書きを重ねて見せ、保存は commitRows(履歴に 1 回)か serverSide の書き戻し 1 回。エディタの確定の
+  //   後に update が走るよう、エディタのコントローラの後に置きます(同じレイアウト effect の中の順番)。
+  useControllerLifecycle(engine.rowEdit, {
+    enabled: rowEditActive,
+    uiState,
+    getUiState: gridStore.getState,
+    rows,
+    rowModel: entryRowModel,
+    visibleColumns: orderedColumns,
+    columns,
+    // 変更(1.20.0 の実アプリでの点検 RH4-01): 取り直しの間も欄は下書きへ書き、保存は終わってから(書き戻しを受け付けないため)。
+    readOnly,
+    saveLocked: refetchingRows,
+    canEditCell,
+    validateRow: rowEditParts ? (validateRow as ((row: T) => unknown) | undefined) : undefined,
+    // 利用者の rowKeyGetter のまま(無い表は行のオブジェクトで見分ける。1.20.0 の見直し QA-1)。
+    rowKeyGetter,
+    commitRows: spanRowsChange,
+    applyServerSideCellEdits,
+    dispatch,
+    gridRootRef,
+    startEdit: (cell: CellCoord) => {
+      editController.activateSingleCell(cell);
+      return cellCommands.tryStartEdit(cell);
+    },
+    flushEditor: editController.flushDraft,
+    cancelEditor: cancelEdit,
+    editorEnterMove,
+    localeTexts,
+    texts: localeTexts,
+    onRowEditStart,
+    onRowEditStop,
+  });
+  // 帯の置き場所の計算はルート(シェル)を受けてから。行の編集の無い表では付けない。
+  useIsomorphicLayoutEffect(() => {
+    if (!rowEditActive) {
+      return undefined;
+    }
+    engine.rowEdit.attach(gridRootRef.current);
+    return () => engine.rowEdit.attach(null);
+  }, [engine, rowEditActive]);
+  // ── 文字を折り返す列(1.20.0)─────────────────────
+  // 追加(1.20.0 / 列の wrapText): 折り返したセルの行数で切るための 1 行の高さと余白を、本体の中で測ります(見た目の設定が
+  //   変わったら測り直す)。測れるまで(最初の描画・jsdom)は行数で切らずセルの枠で隠すだけ。
+  const wrapTextColumnsShown = orderedColumns.some((column) => column.wrapText === true);
+  const [wrapTextStore] = useState(createWrapTextMetricsStore);
+  const wrapTextMetrics = useSyncExternalStore(wrapTextStore.subscribe, wrapTextStore.getSnapshot, wrapTextStore.getSnapshot);
+  useIsomorphicLayoutEffect(() => {
+    if (wrapTextColumnsShown) {
+      wrapTextStore.measure(scrollContainerRef.current);
+    }
+  }, [wrapTextStore, wrapTextColumnsShown, density, theme, className]);
+  const rowEditSnapshot = useSyncExternalStore(engine.rowEdit.subscribe, engine.rowEdit.getSnapshot, engine.rowEdit.getSnapshot);
+  const rowEditState = useMemo(
+    () => (rowEditSnapshot === null ? null : { viewRow: rowEditSnapshot.viewRow, errorKeys: rowEditSnapshot.errorKeys }),
+    [rowEditSnapshot],
+  );
+  // 文言は機能 rowEdit の既定が入っています(機能があるときだけ描く)。
+  const rowEditStripTexts = useMemo(() => {
+    const texts = localeTexts as FeatureLocaleText<typeof DEFAULT_ROW_EDIT_LOCALE_TEXT>;
+    return { save: texts.rowEditSave, cancel: texts.rowEditCancel, label: texts.rowEditLabel, hint: texts.rowEditHint };
+  }, [localeTexts]);
+  // 帯は描くたびに編集中の行の下(入らなければ上)へ置き直します(スクロールでは engine.rowEdit が置き直す)。子のレイアウト
+  //   effect の後(行が DOM にある)に走るよう、シェルの effect で。見える範囲は列見出しと合計行・下の固定行を除いた所。
+  useIsomorphicLayoutEffect(() => {
+    if (rowEditSnapshot !== null) {
+      engine.rowEdit.layoutStrip({ top: headerHeight, bottom: footerHeight });
+    }
+  });
   // 追加(1.10.0 / Excel のキー): 切り取り以外の 6 つのキーのコマンド(core engine/excelShortcutCommands。機能 excelShortcuts)。
   useControllerLifecycle(engine.excelShortcuts, {
-    rows,
+    rows: editRows,
     rowModel,
     orderedColumns,
     uiState,
     getUiState: gridStore.getState,
     readOnly: editLocked,
     canEditCell,
-    handleRowsChange: spanRowsChange,
-    applyServerSideCellEdits,
+    handleRowsChange: writeRowsChange,
+    applyServerSideCellEdits: writeServerSideEdits,
     dispatch,
     shortcuts: resolvedExcelShortcuts,
     localeTexts,
@@ -4370,15 +4570,15 @@ export function useGridShell<T extends object>({
   });
   // 追加(Solid 版 段階 0-2): セルの操作のコマンド群(core engine/cellCommands)へ最新の状態を渡します。
   useControllerLifecycle(cellCommands, {
-    rows,
+    rows: editRows,
     rowModel,
     orderedColumns,
     uiState,
     getUiState: gridStore.getState,
     readOnly: editLocked,
     canEditCell,
-    handleRowsChange: spanRowsChange,
-    applyServerSideCellEdits,
+    handleRowsChange: writeRowsChange,
+    applyServerSideCellEdits: writeServerSideEdits,
     startEditWithValue,
     dispatch,
   });
@@ -4418,14 +4618,22 @@ export function useGridShell<T extends object>({
   const editingColumn = uiState.editingCell
     ? orderedColumns[uiState.editingCell.col]
     : undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH2-01): 行の編集で開いている欄が検査を通らないときのメッセージ(エディタの枠の印)。
+  const editorRowEditError =
+    rowEditState !== null && editingColumn !== undefined && uiState.editingCell?.row === rowEditState.viewRow
+      ? rowEditState.errorKeys.get(editingColumn.key)
+      : undefined;
   // 追加(段階 2 の確かめ直し N3-2): 編集中のセルが上にそろえて描かれているか(GridBodyLayer の alignTop と同じ条件)。
   //   複数行のエディタの 1 行目をセルの文字にそろえるのに使います。
   const editorAlignTop =
     editingColumn !== undefined &&
     editingCellPlacement !== null &&
-    autoHeightActive &&
+    // 変更(1.20.0 の見直し): 行ごとの高さ(getRowHeight)で背の高い行も、折り返す列(wrapText)の既定の上も本体と同じ。
+    (autoHeightActive || rowHeightsTable !== null) &&
     editingCellPlacement.rect.height > rowHeight &&
-    (editingColumn.verticalAlign ?? verticalAlign ?? (editingColumn.autoHeight === true ? 'top' : 'center')) === 'top';
+    (editingColumn.verticalAlign ??
+      verticalAlign ??
+      ((autoHeightActive && editingColumn.autoHeight === true) || editingColumn.wrapText === true ? 'top' : 'center')) === 'top';
   // 追加(1.9.0 / ツリーデータ): 木の列のセルのエディタは字下げと開閉の印の右から(印を隠さない。セルの中身と同じ位置)。
   const editingTreeLevel =
     treeStage && uiState.editingCell && editingColumn !== undefined && editingColumn.key === treeColumnKey
@@ -5495,8 +5703,20 @@ export function useGridShell<T extends object>({
           // 変更(Solid 版 段階 0-2): 書き込み(reject の列の NG を止める / serverSide は書き戻し / clientSide は履歴のラッパ)は
           //   core engine/cellCommands の writeCellValueTo(Solid 版と共用)。setValue は後で呼ばれることがあるので、行の index と
           //   同じ描いた時点の rows / rowModel / 書き込み口を渡します(今の並びと混ぜると別の行へ書く。別視点のレビュー)。
+          // 変更(1.20.0 / 行単位の編集): 編集中の行は下書きを重ねた rows から書き、書き込みは下書きへ回します(包んだ口)。
           setValue: (nextValue) =>
-            writeCellValueTo({ rows, rowModel, handleRowsChange: spanRowsChange, applyServerSideCellEdits }, rowIndex, row, column, nextValue),
+            writeCellValueTo(
+              {
+                rows: rowEditWired ? engine.rowEdit.wrapRows(rows) : rows,
+                rowModel,
+                handleRowsChange: writeRowsChange,
+                applyServerSideCellEdits: writeServerSideEdits,
+              },
+              rowIndex,
+              row,
+              column,
+              nextValue,
+            ),
         });
       }
       // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセル(行グルーピングのグループ行・合計行と同じ書式)。
@@ -5601,15 +5821,17 @@ export function useGridShell<T extends object>({
     },
     [
       rowModel,
-      spanRowsChange,
+      writeRowsChange,
       rows,
+      rowEditWired,
+      engine,
       findIndex,
       findCurrentIndex,
       splitTextByFindRanges,
       conditionalFormatFeature,
       toggleCheckboxCellOnClick,
       slots.checkbox,
-      applyServerSideCellEdits,
+      writeServerSideEdits,
       detailRowEnabled,
       expandedDetailRowKeys,
       detailIsExpandable,
@@ -5849,7 +6071,7 @@ export function useGridShell<T extends object>({
         // 変更(1.1.0 / 固定行): 下の固定行があるときは本体ぶんの空きは固定行の器が持ちます(合計行はその直後)。
         //   変更(1.2.0 / RV3-要望): 下の固定行を合計行の下に置くときは合計行が持ち、sticky の bottom を固定行の高さぶん上げる。
         bodyHeight={pinnedBottom && !pinnedBelowTotal ? 0 : physicalBodyHeight}
-        stickyBottom={pinnedBelowTotal ? pinnedBottomCount * rowHeight : 0}
+        stickyBottom={pinnedBelowTotal ? pinnedBottomHeight : 0}
         height={totalRowHeight}
         renderEntries={renderEntries}
         cells={totalRowCells}
@@ -5883,6 +6105,9 @@ export function useGridShell<T extends object>({
         leadingWidth={leadingWidth}
         rows={pinnedRows}
         rowHeight={rowHeight}
+        rowHeights={position === 'top' ? pinnedTopHeights : pinnedBottomHeights}
+        wrapTextMetrics={wrapTextMetrics}
+        verticalAlign={verticalAlign}
         stickyOffset={position === 'top' ? columnGroupHeight + columnHeaderHeight + headerFilterRowHeight : pinnedBelowTotal ? 0 : totalRowHeight}
         bodyHeight={position === 'top' || pinnedBelowTotal ? 0 : physicalBodyHeight}
         renderEntries={renderEntries}
@@ -6252,6 +6477,14 @@ export function useGridShell<T extends object>({
       if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
         return true;
       }
+      // 追加(1.20.0 の実アプリでの点検 RH1-02): 行の編集の間は、帯のボタンと表(エディタを閉じた欄・チェックボックスの欄)の
+      //   Escape も使う(行を取り消す。Mantine の Modal と <dialog> まで閉じていた)。
+      if (
+        engine.rowEdit.isEditing() &&
+        (target === root || target.hasAttribute('data-ssg-ime-input') || target.closest('[data-ssg-row-edit-strip]') !== null)
+      ) {
+        return true;
+      }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
         // 変更(1.0.1 の確かめ直し J): コピー範囲の点線を出している間の Escape も、点線を消すのに使う(1 セルのコピーでも)。
         return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || copiedSelection !== null;
@@ -6470,7 +6703,7 @@ export function useGridShell<T extends object>({
             controller: engine.pagination,
             fullRowModel: baseRowModel,
             hasNewRow: newRowActive && !loadingEmpty,
-            applyServerSideCellEdits: applyServerSideCellEditsAbsolute,
+            applyServerSideCellEdits: writeServerSideEditsAbsolute,
           },
     // 追加(1.6.0 / 列見出しの多段化): setColumnGroupOpen / getState の closedColumnGroups / エクスポートの段。
     columnGroupTree,
@@ -6538,8 +6771,14 @@ export function useGridShell<T extends object>({
     // 追加(段階 2 DU-21): applyRows の委譲先(履歴に積んでから onRowsChange。1.1.0 から関数の形と undoable: false)。
     applyRowsChange: applyRowsWithHistory,
     // 追加(1.14.0): setCellValues の書いてよいセルの判定と、serverSide の書き込み口。
+    // 変更(1.20.0): serverSide の口は編集中の行への書き込みを下書きへ回す包んだ口(ページ送りの表は通し番号の包んだ口)。
     canEditCell,
-    applyServerSideCellEdits,
+    applyServerSideCellEdits: writeServerSideEdits,
+    // 追加(1.20.0 / 行単位の編集と行の検査): setCellValues の行の検査・編集中の行の下書きへの書き込みと、ハンドルの stopRowEdit。
+    checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
+    wrapRowsUpdate: rowEditWired ? engine.rowEdit.wrapRowsUpdate : undefined,
+    stopRowEdit: rowEditActive ? engine.rowEdit.stopRowEdit : undefined,
+    flushRowEditSave: rowEditActive ? engine.rowEdit.flushPendingSave : undefined,
     detailRowEnabled,
     detailIsExpandable,
     detailIndexCacheRef: detailIndexCacheHolder,
@@ -6971,6 +7210,7 @@ export function useGridShell<T extends object>({
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
                   leadingInset={editorLeadingInset}
+                  rowEditError={editorRowEditError}
                 />
 
                 <GridBodyLayer
@@ -6979,7 +7219,9 @@ export function useGridShell<T extends object>({
                   pane="left"
                   ownsRowHeader
                   leadingWidth={leftLeadingWidth}
-                  rowModel={layoutRowModel}
+                  rowModel={bodyRowModel}
+                  rowEditState={rowEditState}
+                  wrapTextMetrics={wrapTextMetrics}
                   virtualRows={virtualRows}
                   virtualRowIndexes={virtualRowIndexes}
                   renderEntries={leftRenderEntries}
@@ -7253,6 +7495,7 @@ export function useGridShell<T extends object>({
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
                   leadingInset={editorLeadingInset}
+                  rowEditError={editorRowEditError}
                 />
 
                 <GridBodyLayer
@@ -7261,7 +7504,9 @@ export function useGridShell<T extends object>({
                   pane="center"
                   ownsRowHeader={centerOwnsRowHeader}
                   leadingWidth={centerLeadingWidth}
-                  rowModel={layoutRowModel}
+                  rowModel={bodyRowModel}
+                  rowEditState={rowEditState}
+                  wrapTextMetrics={wrapTextMetrics}
                   virtualRows={virtualRows}
                   virtualRowIndexes={virtualRowIndexes}
                   renderEntries={centerRenderEntries}
@@ -7537,6 +7782,7 @@ export function useGridShell<T extends object>({
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
                   leadingInset={editorLeadingInset}
+                  rowEditError={editorRowEditError}
                 />
 
                 <GridBodyLayer
@@ -7545,7 +7791,9 @@ export function useGridShell<T extends object>({
                   pane="right"
                   ownsRowHeader={false}
                   leadingWidth={rightLeadingWidth}
-                  rowModel={layoutRowModel}
+                  rowModel={bodyRowModel}
+                  rowEditState={rowEditState}
+                  wrapTextMetrics={wrapTextMetrics}
                   virtualRows={virtualRows}
                   virtualRowIndexes={virtualRowIndexes}
                   renderEntries={rightRenderEntries}
@@ -7708,6 +7956,16 @@ export function useGridShell<T extends object>({
               </span>
             </span>
           </div>
+        )}
+
+        {/* 追加(1.20.0 / 行単位の編集): 編集中の行の下に浮く「保存」「取消」の帯(置き場所は engine.rowEdit.layoutStrip)。 */}
+        {rowEditSnapshot !== null && rowEditParts && (
+          <rowEditParts.RowEditStrip
+            messages={rowEditSnapshot.messages}
+            texts={rowEditStripTexts}
+            onPress={engine.rowEdit.pressButton}
+            onMessage={engine.rowEdit.pressMessage}
+          />
         )}
 
         {/* 追加(F-2): セル内検索バー(右上に浮く。ヘッダー直下)。開いているときだけ描画。 */}

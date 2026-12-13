@@ -1,0 +1,27 @@
+// 関数の中で signal を読む getRowHeight(関数は作り直さない)で、signal を変えたとき高さはどうなるか
+const { open } = require('./lib.cjs')
+const url = process.argv[2] ?? 'http://localhost:5805/?rows=signal&height=inside'
+;(async () => {
+  const { browser, page, consoleMsgs } = await open(url)
+  const hs = () => page.evaluate(() => [1, 2, 3, 4, 5, 6].map((k) => { const e = document.querySelector(`.ssg-body-row[data-pane="center"][data-row-key="${k}"]`); return e ? Math.round(e.getBoundingClientRect().height) : null }))
+  console.log('before', await hs())
+  await page.evaluate(() => window.__rh5.setExpanded(new Set([2, 4])))
+  await page.waitForTimeout(400)
+  console.log('expanded {2,4}', await hs())
+  // 行を 1 つ書き換える(行 4 以外)
+  await page.evaluate(() => window.__rh5.externalUpdate(1, { inspector: 'X' }))
+  await page.waitForTimeout(400)
+  console.log('after editing row 1', await hs())
+  await page.evaluate(() => window.__rh5.externalUpdate(4, { inspector: 'Y' }))
+  await page.waitForTimeout(400)
+  console.log('after editing row 4', await hs())
+  // スクロールして戻す
+  await page.evaluate(() => window.__rh5.grid().scrollToRow(5000)); await page.waitForTimeout(300)
+  await page.evaluate(() => window.__rh5.grid().scrollToRow(0)); await page.waitForTimeout(400)
+  console.log('after scroll away/back', await hs())
+  await page.evaluate(() => window.__rh5.setExpanded(new Set()))
+  await page.waitForTimeout(400)
+  console.log('collapse all', await hs())
+  console.log(consoleMsgs.filter((m) => !m.includes('[vite]')).map((m) => m.slice(0, 200)))
+  await browser.close()
+})()

@@ -1,0 +1,215 @@
+---
+title: Row editing
+description: Edit the fields of a row together and save / cancel them at once (editMode="row"), check the whole row (validateRow), and guard bulk writes
+---
+
+With `editMode="row"`, you edit the fields of one row together and decide them at once with Save or Cancel (since 1.20.0; the default `'cell'` works as before). Use it for tables where a row is only valid once its fields agree, like order lines or schedules. `rows` doesn't change until you save, so `onRowsChange` (`dataSource.updateRows` for serverSide) is called once per saved row.
+
+## Demo (task schedule)
+
+<RowEditDemo />
+
+- Double-click a cell (or `F2`, or start typing) to start editing the row. A "Save" / "Cancel" strip appears under the row.
+- `Tab` moves to the field on the right (the No. column isn't editable, so it's skipped). `Tab` on the last field goes to "Save" → "Cancel" → the first field.
+- Clear the title or set the end date before the start date and press `Enter`: the row isn't saved and the strip shows messages. Click a message to go to its field.
+- `Esc` or "Cancel" throws away all the edits to the row. The log below shows that `onRowsChange` is called only once, when you save.
+
+## Usage
+
+```tsx tab="React"
+const validateRow = (row: Task) => {
+  if (!row.title) return { title: 'Title is required' }; // column key → message (an error on that field)
+  if (row.end < row.start) return 'The end date must be after the start date'; // a string = an error on the whole row
+  return undefined; // passes
+};
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+/>;
+```
+```tsx tab="Solid"
+const validateRow = (row: Task) => {
+  if (!row.title) return { title: 'Title is required' }; // column key → message (an error on that field)
+  if (row.end < row.start) return 'The end date must be after the start date'; // a string = an error on the whole row
+  return undefined; // passes
+};
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+/>;
+```
+
+## Keyboard
+
+| Action | What happens |
+| --- | --- |
+| Double-click, `F2`, `Enter`, start typing, the handle's `startEditing()` | Starts editing the row (the same ways as cell editing; the editor opens on that cell) |
+| `Tab` / `Shift+Tab` | Moves to the field on the right / left (what you typed goes into the row's draft; the text of the field you move to opens selected). Fields that can't be edited are skipped |
+| `Tab` on the last field / `Shift+Tab` on the first field | "Save" → "Cancel" → the first field on the strip (`Shift+Tab` goes backwards) |
+| `Enter`, "Save" | Saves the row and moves in the `editorEnterMove` direction (`Enter` in a multiline text column follows the column's `enterKey`) |
+| `Esc` (also inside an editor), "Cancel" | Throws away all the edits to the row |
+| `Enter` / `Esc` while a select list is open | Picks the option / closes the list (the row is neither saved nor canceled) |
+| Click a field of the row being edited | Opens that field |
+| Click another row or outside the table, leave the row with `↑` / `↓` and so on | Saves (stays on the row if the checks fail; `↑` / `↓` save, then move) |
+| Press a button in the grid's top or bottom bar or the pager | Saves at the moment of the press, then the button acts (if the checks fail, the press doesn't count and the first field with an error opens) |
+| `Ctrl/Cmd+Z` while editing (also on the strip's buttons) | Cancels the row edit (inside a field it undoes typing) |
+| `Ctrl/Cmd+Z` after saving | Reverts the whole row (one undo) |
+
+One field has an editor open at a time, and the other fields show their edited values. Pasting one Excel row (tab-separated) into an editor spreads it into the fields to the right (same rules as pasting; select values not among the options aren't entered; nothing is saved yet).
+
+## Save and cancel
+
+- The row is saved only when the checks pass, written in one go (one `onRowsChange`, one undo). Nothing is written if no value changed.
+- Only the edited fields are laid over the original row, so fields that changed from outside during the edit (another user's update put into `rows`, for example) keep the outside value.
+- serverSide (`dataSource`) calls `updateRows` once; if it's not accepted, the row stays in editing. When the write-back fails after it was sent, the row goes back to its earlier values and the save failure is shown, the same as cell editing. A save made while refetching (`serverSideRefetch: 'keep'`) is written after the refetch ends.
+- When the row being edited moves (sorting, rows added above and so on), the edit follows it (tables without `rowKeyGetter` tell rows apart by the row object). When it leaves the table (filtering, paging, removed from outside and so on), it's saved if the checks pass; if not, it's canceled and, if there were changes, a notice is shown near the cell (serverSide cancels). The same happens when you switch `editMode` back to `'cell'`.
+- When the whole grid is removed (unmounted), unsaved changes are discarded (`onRowEditStop` isn't called).
+- The [entry row](/en/docs/guides/new-row) (`newRow`) stays in cell editing, and rows added from the entry row aren't checked with `validateRow` (later edits to them are). [Change tracking](/en/docs/guides/change-tracking) marks appear on the saved fields (not while in the draft).
+
+## Checks
+
+When you try to save, `validateRow` and the `validate` of the edited fields' columns (columns with `validationMode: 'reject'`; [Validation](/en/docs/guides/validation)) are checked.
+
+- When `validateRow` returns `{ columnKey: message }`, it's an error on that field; a string is an error on the whole row. `undefined` / `null` / empty passes.
+- When the checks fail, the row isn't saved: the strip shows messages ("Title: Title is required"; click to go to the field; the whole-row error comes first), the fields get red borders, and the first field with an error opens. Clicking another row or outside the table keeps you on the row.
+- After the checks fail once, they run again as you type (fixing a field removes its red border).
+- When there is only an error on the whole row, the open field stays open.
+- When `validateRow` returns a key that isn't a column, it's shown in the strip as an error on the whole row (no field is marked) and a development warning is shown once. Return the column's `key`.
+
+## Bulk writes are guarded too
+
+`validateRow` is checked whatever `editMode` is: also for pasting, `Delete`, the [fill handle](/en/docs/guides/fill-handle), [replace](/en/docs/guides/find), the [Excel keys](/en/docs/guides/keyboard#excel-keys-excelshortcuts) (`Ctrl+D` and so on) and the handle's `setCellValues`.
+
+- Rows that would get a new error aren't written (other rows are), and a notice near the cell says "1 row was not written because it doesn't pass the checks (Title is required)".
+- In the `setCellValues` result, the `skipped` reason is `'invalid'` (with `dryRun` too).
+- When you commit one cell in a cell-editing table and the row would get a new error, the editor stays open.
+- A row that already needs fixing (a row passed in from outside, for example) can still be written in fields unrelated to the error (if the written field gets an error, it isn't written even if the error was there before).
+- Pasting, `Delete` and `setCellValues` on the row being edited go into that row's draft (`rows` doesn't change until you save). `setCellValues` counts the cells put into the draft in `written` and shows no notice. In serverSide, `saved` settles when the row is saved (`false` if it's canceled).
+
+## Saving from code
+
+For your own save key or button like `Ctrl+S`, save the row being edited first with `stopRowEdit()`. It also writes what's typed in the open field. `stopRowEdit()` returns `false` when no row is being edited too, so keep whether a row is being edited with `onRowEditStart` / `onRowEditStop`. The saved row is passed to `onRowsChange`, called inside `stopRowEdit()`, so keep that row and send it (state / signals read right after may still hold the previous value).
+
+```tsx tab="React"
+const gridRef = useRef<SpreadsheetGridHandle<Task>>(null);
+const editing = useRef(false);
+const latestRows = useRef(rows);
+
+const handleRowsChange = (next: Task[]) => {
+  latestRows.current = next;
+  setRows(next);
+};
+
+useEffect(() => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+      event.preventDefault();
+      // false when the checks fail (the first field with an error opens), so don't send
+      if (editing.current && gridRef.current?.stopRowEdit() === false) return;
+      void saveAll(latestRows.current);
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+}, []);
+
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  onRowsChange={handleRowsChange}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+  onRowEditStart={() => (editing.current = true)}
+  onRowEditStop={() => (editing.current = false)}
+/>;
+```
+```tsx tab="Solid"
+let grid!: SpreadsheetGridHandle<Task>;
+let editing = false;
+let latestRows: Task[] | undefined; // the rows stopRowEdit() passed
+
+const handleRowsChange = (next: Task[]) => {
+  latestRows = next;
+  setRows(next);
+};
+
+onSettled(() => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+      event.preventDefault();
+      // false when the checks fail (the first field with an error opens), so don't send
+      if (editing && !grid.stopRowEdit()) return;
+      void saveAll(latestRows ?? rows());
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+});
+
+<SpreadsheetGrid
+  ref={grid}
+  rows={rows()}
+  onRowsChange={handleRowsChange}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+  onRowEditStart={() => (editing = true)}
+  onRowEditStop={() => (editing = false)}
+/>;
+```
+
+`stopRowEdit({ cancel: true })` cancels without saving and returns `true`.
+
+The save from pressing outside the grid runs after the pressed button's `click`. A "Cancel" button outside the grid only needs to call `stopRowEdit({ cancel: true })`, and a button that sends data calls `stopRowEdit()` first (as in the example above).
+
+## Notifications
+
+| prop | Called when | Receives |
+| --- | --- | --- |
+| `onRowEditStart` | A row edit starts | `{ row, rowKey, rowIndex }` (`rowIndex` is the position in the displayed order across all pages) |
+| `onRowEditStop` | A row edit ends | `{ row, rowKey, rowIndex, reason, changed }` (`reason` is `'save'` / `'cancel'`; `row` is the saved row, or the original row for cancel) |
+
+`changed` tells whether the row's draft had edits. On save it's checked after committing what's typed in the open field. On cancel, text only typed into the open field (before moving to another field) isn't counted.
+
+On save, `onRowEditStop` is called in a microtask after the row is written (after `onRowsChange`). `rows` read inside `onRowEditStop` may not have the saved values yet, so use the `row` argument for the saved row.
+
+## Changing the look
+
+| Class / attribute | Where |
+| --- | --- |
+| `.ssg-body-row--row-editing` | The row being edited (its cells get a background lightly mixed with the accent color) |
+| `.ssg-body-cell--row-edit-error` | Cells of fields that failed the checks (red border; `aria-invalid="true"`) |
+| `.ssg-row-edit-strip` | The strip floating under the row (above it when there's no room; attribute `data-ssg-row-edit-strip`) |
+| `[data-ssg-row-edit-button="save" \| "cancel"]` | The strip's "Save" / "Cancel" buttons |
+
+```css
+/* Make the row being edited yellow (keep the color of fields that fail the checks) */
+.my-grid .ssg-body-row--row-editing > .ssg-body-cell:not(.ssg-body-cell--row-edit-error) {
+  background: #fff8db;
+}
+```
+
+The strip is `role="group"` (named "Row editing"), and the message area is `aria-live="polite"`.
+
+## Text
+
+The strip's buttons (`rowEditSave` / `rowEditCancel`), the strip's accessible name (`rowEditLabel`), the text shown when there's no error (`rowEditHint`; an empty string shows nothing) the bulk-write notice (`rowValidationSkipped`) and the notice shown when the row being edited disappears (`rowEditDiscarded`) can be changed with `localeText` ([English and text](/en/docs/guides/localization)).
+
+## /lite
+
+In `/lite`, add `rowEditFeature` to the feature set (it isn't in `standardFeatures`). Without it, `editMode="row"` stays cell editing, `validateRow` isn't checked, and a warning appears once in development.
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, rowEditFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, rowEdit: rowEditFeature } });
+```

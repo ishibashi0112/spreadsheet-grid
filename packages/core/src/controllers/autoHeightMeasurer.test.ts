@@ -412,4 +412,78 @@ describe('createAutoHeightMeasurer', () => {
       expect(el.scrollTop).toBe(220);
     });
   });
+  // 追加(1.20.0 / 行ごとの高さ): 縮めた表(論理全高が上限を超えた表)のアンカー補正と、行ごとの下限(getRowHeight の値)。
+  describe('縮めた表のアンカー補正と行ごとの下限(1.20.0)', () => {
+    const tenRows: Row[] = Array.from({ length: 10 }, (_, index) => ({ id: index + 1 }));
+    const tenModel: RowModel<Row> = {
+      getRowCount: () => tenRows.length,
+      getRow: (i) => tenRows[i],
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => tenRows[i]?.id ?? i,
+    };
+    // 10 行 × 推定 30 = 論理 300px、見える高さ 100、上限 200 → 率 (300 - 100) / (200 - 100) = 2。
+    const scaledArgs = (el: HTMLElement, store: ReturnType<typeof buildRowHeightStore>): AutoHeightMeasureArgs<Row> => ({
+      scrollContainerRef: { current: el },
+      autoHeightActive: true,
+      rowHeightStore: store,
+      rowMetrics: createAutoHeightRowMetrics(store),
+      rowModel: tenModel,
+      virtualRows: [],
+      viewportHeight: 100,
+      version: 0,
+      nonce: 0,
+      verticalScaleFactor: 2,
+      headerHeight: 0,
+      maxBodyPx: 200,
+    });
+
+    it('アンカーより下の行が伸びたら、論理の位置は保ったまま新しい率で物理へ戻す', () => {
+      const measurer = createAutoHeightMeasurer<Row>();
+      const store = buildRowHeightStore(tenRows.length, 30, tenModel.getRowKey, measurer.measuredHeights);
+      // 行 7 が 30 → 50(論理 320px → 率 (320 - 100) / 100 = 2.2)。
+      const el = makeContainer(Array.from({ length: 10 }, (_, index) => (index === 7 ? 50 : 30)));
+      // 物理 90 = 論理 180 = 行 6 の上端。
+      el.scrollTop = 90;
+      measurer.update(scaledArgs(el, store));
+      expect(store.prefix[10]).toBe(320);
+      expect(el.scrollTop).toBeCloseTo(180 / 2.2, 6);
+    });
+
+    it('アンカーより上の行が伸びたら、論理の位置を差分だけ下げて新しい率で物理へ戻す', () => {
+      const measurer = createAutoHeightMeasurer<Row>();
+      const store = buildRowHeightStore(tenRows.length, 30, tenModel.getRowKey, measurer.measuredHeights);
+      // 行 2 が 30 → 50。物理 100 = 論理 200 = 行 6 の上端 + 20。
+      const el = makeContainer(Array.from({ length: 10 }, (_, index) => (index === 2 ? 50 : 30)));
+      el.scrollTop = 100;
+      measurer.update(scaledArgs(el, store));
+      // 論理 220 → 率 2.2 で物理 100。
+      expect(el.scrollTop).toBeCloseTo(220 / 2.2, 6);
+    });
+
+    it('上限を渡さなければ率 1(1.19.0 と同じ)', () => {
+      const measurer = createAutoHeightMeasurer<Row>();
+      const store = buildRowHeightStore(tenRows.length, 30, tenModel.getRowKey, measurer.measuredHeights);
+      const el = makeContainer(Array.from({ length: 10 }, (_, index) => (index === 2 ? 50 : 30)));
+      el.scrollTop = 200;
+      measurer.update({ ...scaledArgs(el, store), verticalScaleFactor: undefined, maxBodyPx: undefined });
+      expect(el.scrollTop).toBe(220);
+    });
+
+    it('行ごとの下限(minRowHeightAt)より低い中身は下限で記録する', () => {
+      const measurer = createAutoHeightMeasurer<Row>();
+      const lowerBounds = Float64Array.from(Array.from({ length: 10 }, (_, index) => (index === 3 ? 80 : 30)));
+      const store = buildRowHeightStore(tenRows.length, 30, tenModel.getRowKey, measurer.measuredHeights, lowerBounds);
+      expect(store.heights[3]).toBe(80);
+      const el = makeContainer(Array.from({ length: 10 }, (_, index) => (index === 3 ? 40 : index === 4 ? 90 : 30)));
+      measurer.update({
+        ...scaledArgs(el, store),
+        verticalScaleFactor: undefined,
+        maxBodyPx: undefined,
+        minRowHeightAt: (index) => lowerBounds[index],
+      });
+      // 行 3: 中身 40 < 下限 80 → 80(変わらない)。行 4: 中身 90 → 90。
+      expect(store.heights[3]).toBe(80);
+      expect(store.heights[4]).toBe(90);
+    });
+  });
 });

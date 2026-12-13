@@ -17,6 +17,7 @@ import type { ConditionalFormatStatsMap, ConditionalFormatStatsResolver } from '
 import type { ChangeHighlightController } from '../controllers/changeHighlightController';
 import type { AutoHeightMeasurer, AutoHeightMeasureSnapshot } from '../controllers/autoHeightMeasurer';
 import type { buildRowHeightStore, createAutoHeightRowMetrics } from '../logic/rowHeightStore';
+import type { createRowHeightsResolver } from '../logic/rowHeights';
 import type { ColumnFilterStage } from './columnFilterStage';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import type { resolveRelativeDateFilterKey } from '../logic/filtering';
@@ -49,6 +50,7 @@ import type { NewRowController } from './newRowController';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { MultiRangeSelectionController, MultiRangeSelectionCore } from './multiRangeSelection';
+import type { RowEditController, RowEditCore } from './rowEditController';
 import type { CellSpanIndex } from '../logic/cellSpans';
 import type { GridApiArgs } from './gridApi';
 
@@ -93,6 +95,9 @@ export type GridCoreFeatures = {
   // 行の高さの実測(autoHeight): 描画済みセルの実測 + ResizeObserver のコントローラと、実測高さの行高ストア
   //   (縦レイアウトが prefix-sum の行メトリクスを作る)。
   autoHeight?: AutoHeightFeature;
+  // 追加(1.20.0 / 行ごとの高さ getRowHeight): 関数で決める行ごとの高さの表(縦レイアウトが prefix-sum の行メトリクスにする)。
+  //   無ければ getRowHeight は効かない(一様な rowHeight。auto-height の下限にもならない)。
+  rowHeights?: RowHeightsFeature;
   // フィルター: 行パイプラインの列フィルターの段と、相対日付プリセットの日付の変わり目の見張り(グローバルフィルターの
   //   適用は描画側の機能の hook が担う)。
   //   resolveRelativeDateFilterKey は serverSide の最初の query のキーに相対日付プリセットの範囲を入れるため(initialState で
@@ -148,6 +153,9 @@ export type GridCoreFeatures = {
   // 追加(1.19.0 / 複数の範囲 multiRangeSelection): 範囲を Ctrl / ⌘ で足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの数)。
   //   無ければ範囲は 1 つ(multiRangeSelection を書いても足せない)。
   multiRangeSelection?: MultiRangeSelectionCore;
+  // 追加(1.20.0 / 行単位の編集 editMode: 'row' と validateRow): 行の編集(下書き・保存と取消・帯)と、まとめて書く操作の行の検査。
+  //   無ければセル単位の編集のまま(editMode: 'row' / validateRow を書いても効かない)。
+  rowEdit?: RowEditCore;
 };
 
 export type GroupingFeature = {
@@ -182,6 +190,11 @@ export type AutoHeightFeature = {
   createAutoHeightMeasurer: <T>() => AutoHeightMeasurer<T>;
   buildRowHeightStore: typeof buildRowHeightStore;
   createAutoHeightRowMetrics: typeof createAutoHeightRowMetrics;
+};
+
+// 追加(1.20.0): 行ごとの高さの部品。
+export type RowHeightsFeature = {
+  createRowHeightsResolver: typeof createRowHeightsResolver;
 };
 
 const EMPTY_FIND_INDEX: FindIndex = new Map();
@@ -387,5 +400,34 @@ export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
 // 追加(1.19.0 / 複数の範囲): multiRangeSelection が無いときの代役: 何も見張らない(足した範囲は作られない)。
 export const createInertMultiRangeSelectionController = <T,>(): MultiRangeSelectionController<T> => ({
   update: noop,
+  dispose: noop,
+});
+
+// 追加(1.20.0 / 行単位の編集): rowEdit が無いときの代役: 行の編集はしない(検査もしない)。
+export const createInertRowEditController = <T,>(): RowEditController<T> => ({
+  update: noop,
+  wrapRowModel: (base) => base,
+  wrapSearchRowModel: (base) => base,
+  wrapRows: (rows) => rows,
+  wrapRowsChange: (change) => change,
+  wrapRowsUpdate: (update) => update,
+  wrapServerSideEdits: (apply) => apply,
+  checkRowWrite: () => null,
+  owns: () => false,
+  commitField: () => ({ type: 'stay' }),
+  commitKeyed: () => null,
+  cancelField: () => null,
+  focusStrip: () => false,
+  openField: noop,
+  pressButton: noop,
+  pressMessage: noop,
+  stopRowEdit: () => false,
+  flushPendingSave: noop,
+  beforeRestore: () => true,
+  isEditing: () => false,
+  getSnapshot: () => null,
+  subscribe: () => noop,
+  attach: noop,
+  layoutStrip: noop,
   dispose: noop,
 });

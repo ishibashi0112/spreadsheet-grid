@@ -52,6 +52,8 @@ Committing without changing the value (`F2` → `Enter`, for example) writes not
 
 After a commit or cancel with `Enter` / `Tab` / `Escape`, focus returns to the grid (to the input catcher with `imeDirectInput`). When focus leaving the editor commits it, and focus moved to an element outside the grid (an input in a form above the grid, the global filter in the top bar, and so on), focus stays there; the grid doesn't take it back. So clicking a form input while editing commits the cell and lets you type straight into the input. Clicking another cell in the grid, or blank space that takes no focus, returns focus to the grid. Clicking another cell in the grid while editing commits the value and moves to the clicked cell (keep dragging for a range; on a row or column header, it selects the row or column).
 
+In tables with `editMode="row"` (row editing; since 1.20.0), `Tab` / `Shift+Tab` move to the field on the right / left in the same row (`Tab` on the last field goes to "Save" → "Cancel" on the strip under the row → the first field), `Enter` saves the row, and `Escape` throws away all the edits to the row ("Keyboard" in [Row editing](/en/docs/guides/row-editing)).
+
 Change where `Enter` moves after a commit with the `editorEnterMove` prop (`'down'` (default) / `'up'` / `'right'` / `'left'` / `'none'`, like Excel's "After pressing Enter, move selection" option. It doesn't affect `Tab` / `Shift+Tab`).
 
 The target after a commit is clamped to the row count "after the re-render that applies the commit". So with the usual entry-grid pattern of appending an empty row in `onRowsChange`, committing the last row with `Enter` moves straight into the new row.

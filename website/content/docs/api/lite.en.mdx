@@ -23,7 +23,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | --- | --- |
 | `createSpreadsheetGrid({ features }): <T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) => JSX.Element` (with `displayName`) | Creates a grid component with the feature set plugged in. `features` is `{ key: feature part }` (table below). The combination of features is fixed when created. Call it once at the top of the module (calling it inside a component recreates it on every render and the grid's state is lost; if that happens, it tells you with `console.warn` in development. Even when called at the top of the module, it can appear once right after editing that file (HMR)). |
 | `standardFeatures` | A common combination (preset): `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`. Add other features by spreading, like `{ ...standardFeatures, find: findFeature }`. |
-| `xxxFeature` (36 of them) | Feature parts. The name is "key + `Feature`" (table below). The contents are internal parts, so pass them to `features` as they are (don't build or change them yourself). |
+| `xxxFeature` (41 of them) | Feature parts. The name is "key + `Feature`" (table below). The contents are internal parts, so pass them to `features` as they are (don't build or change them yourself). |
 | Types `GridFeatures` / `GridFeature<K>` / `GridFeatureName` / `CreateSpreadsheetGridOptions` | `GridFeatures` is the type of `features` (`{ [K in GridFeatureName]?: GridFeature<K> }`). `GridFeature<K>` is the type of a feature part, whose contents aren't visible from the type (`K` is the key the part goes in; putting it in another key is a type error). `GridFeatureName` is the keys of the feature set (`'find'` / `'filtering'` and so on). `CreateSpreadsheetGridOptions` is the type of `createSpreadsheetGrid`'s argument. When you export a combination of features as a variable, you may or may not annotate it with `GridFeatures` (since 0.65.0; the `declaration: true` d.ts can be written without the annotation). |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` and all public types | The same names and usage as the all-in-one entry. `preloadGridPopups` loads the parts of grids from the same entry, so for `/lite` grids use the one imported from `/lite`. |
 
@@ -38,53 +38,55 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | Key | Part | What it includes (related props) | Approx. (gzip) |
 | --- | --- | --- | --- |
 | `filtering` | `filteringFeature` | Global / column filters, the filter popover (lazy loaded), the chip bar, async options (`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / two conditions `filterConditions` and more) | +17.3KB (+ 9.2KB lazy) |
-| `fillHandle` | `fillHandleFeature` | The fill handle (`fillHandle`) | +9.8KB |
-| `columnReorder` | `columnReorderFeature` | Dragging column headers to reorder (when `onColumnsChange` is given / `columnDragMotion`) | +6.5KB |
-| `rowDrag` | `rowDragFeature` | Dragging rows to reorder (`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`. The handle's `moveRow()` is in the core, so it works without this) | +5.3KB |
-| `serverSide` | `serverSideFeature` | Reading and writing back with the server-side row model (SSRM), save status display (`dataSource` / `serverSideRefreshToken` / `showSaveStatus` and more) | +5.2KB |
-| `columnMenu` | `columnMenuFeature` | The column menu (sort, pin. Auto-fit width comes with `columnAutosize`, the filter entry with `filtering`, the panel entry with `toolPanel`. `enableColumnMenu`) | +4.2KB |
+| `fillHandle` | `fillHandleFeature` | The fill handle (`fillHandle`) | +10.7KB |
+| `columnReorder` | `columnReorderFeature` | Dragging column headers to reorder (when `onColumnsChange` is given / `columnDragMotion`) | +6.7KB |
+| `rowDrag` | `rowDragFeature` | Dragging rows to reorder (`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`. The handle's `moveRow()` is in the core, so it works without this) | +5.7KB |
+| `serverSide` | `serverSideFeature` | Reading and writing back with the server-side row model (SSRM), save status display (`dataSource` / `serverSideRefreshToken` / `showSaveStatus` and more) | +5.4KB |
+| `columnMenu` | `columnMenuFeature` | The column menu (sort, pin. Auto-fit width comes with `columnAutosize`, the filter entry with `filtering`, the panel entry with `toolPanel`. `enableColumnMenu`) | +4.5KB |
 | `columnGroups` | `columnGroupsFeature` | Column groups (multi-level column headers; `columnGroups` / `onColumnGroupOpenChange`. The handle's `setColumnGroupOpen()` is in the core. The grip on group headers also needs `columnReorder`, and the open / close item of the column menu needs `columnMenu`) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | The header filter row (`headerFilters` / `headerFilterHeight`, the column's `headerFilter`. Also needs `filtering`. The two conditions `filterConditions` are in `filtering`) | +6.7KB |
-| `export` | `exportFeature` | CSV / TSV / `getExportData` (the handle's `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
-| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +4.2KB |
-| `standardContextMenu` | `standardContextMenuFeature` | The context menu's standard items (`enableContextMenu="standard"`, `params.defaultItems`, names in `getContextMenuItems`; `contextMenu` is also needed) | +4.7KB |
-| `find` | `findFeature` | Find in cells (`find` / `onFindChange`) | +3.8KB |
-| `findReplace` | `findReplaceFeature` | Find and replace (`find={{ replace: true }}`, `Ctrl+H`, the handle's `replaceNext` / `replaceAll`. Needs `find` too) | +4.3KB |
-| `richCopy` | `richCopyFeature` | Formatted copy (the text/html table of `copyFormat="rich"`. The TSV of `copyHeaders` is in the core) | +2.9KB |
-| `grouping` | `groupingFeature` | Row grouping and aggregation (`columns[].rowGroup` / `aggFunc`) | +2.8KB |
-| `columnAutosize` | `columnAutosizeFeature` | Auto-fitting column widths (double-clicking the border, the column menu item, `autoSizeColumns`) | +2.5KB |
-| `scrollHint` | `scrollHintFeature` | The scroll position indicator (`scrollHint`) | +2.4KB |
-| `toolPanel` | `toolPanelFeature` | The tool panel (filter manager / column visibility / sorting. Its parts are lazy loaded) | +2.4KB (+ 7.1KB lazy) |
-| `selectionAggregates` | `selectionAggregatesFeature` | Selection aggregates (`showSelectionAggregates`) | +2.2KB |
-| `labelRow` | `labelRowFeature` | Label rows (`labelRow`) | +1.9KB |
+| `export` | `exportFeature` | CSV / TSV / `getExportData` (the handle's `exportCsv` / `downloadCsv` / `getExportData`) | +4.6KB |
+| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +4.3KB |
+| `standardContextMenu` | `standardContextMenuFeature` | The context menu's standard items (`enableContextMenu="standard"`, `params.defaultItems`, names in `getContextMenuItems`; `contextMenu` is also needed) | +5.3KB |
+| `find` | `findFeature` | Find in cells (`find` / `onFindChange`) | +4.0KB |
+| `findReplace` | `findReplaceFeature` | Find and replace (`find={{ replace: true }}`, `Ctrl+H`, the handle's `replaceNext` / `replaceAll`. Needs `find` too) | +4.9KB |
+| `richCopy` | `richCopyFeature` | Formatted copy (the text/html table of `copyFormat="rich"`. The TSV of `copyHeaders` is in the core) | +3.1KB |
+| `grouping` | `groupingFeature` | Row grouping and aggregation (`columns[].rowGroup` / `aggFunc`) | +3.0KB |
+| `columnAutosize` | `columnAutosizeFeature` | Auto-fitting column widths (double-clicking the border, the column menu item, `autoSizeColumns`) | +2.9KB |
+| `scrollHint` | `scrollHintFeature` | The scroll position indicator (`scrollHint`) | +2.7KB |
+| `toolPanel` | `toolPanelFeature` | The tool panel (filter manager / column visibility / sorting. Its parts are lazy loaded) | +2.4KB (+ 8.5KB lazy) |
+| `selectionAggregates` | `selectionAggregatesFeature` | Selection aggregates (`showSelectionAggregates`) | +2.7KB |
+| `labelRow` | `labelRowFeature` | Label rows (`labelRow`) | +1.8KB |
 | `totalRow` | `totalRowFeature` | The total row (`totalRow`) | +1.8KB |
 | `motionExtras` | `motionExtrasFeature` | Change highlighting, the dotted line around the copied range (the cut dotted line is in the core), cross hover (`highlightChanges` / `showCopyRange` / `hoverHighlight`) | +1.5KB |
-| `pinnedRows` | `pinnedRowsFeature` | Pinned rows (`pinnedTopRows` / `pinnedBottomRows`) | +1.5KB |
-| `imeDirectInput` | `imeDirectInputFeature` | Typing directly with the IME on (`imeDirectInput`) | +1.5KB |
-| `selectSearch` | `selectSearchFeature` | The searchable select editor (the select editor's `search` / `allowFreeText` / `loadOptions`. `fillRow` is in the core) | +4.4KB |
-| `dateTimeEditors` | `dateTimeEditorsFeature` | Time, date-time and calendar date editors (`editor`'s `type: 'time'` / `'datetime'` / date's `picker: 'calendar'`. The calendar is lazy loaded. Value shapes, cell text and pasting are in the core) | +6.0KB (+ 3.3KB lazy) |
-| `multiSelect` | `multiSelectFeature` | Multiple selection (the select editor's `multiple`. Value shapes, copy, paste and filters are in the core) | +5.2KB |
-| `changeTracking` | `changeTrackingFeature` | Change tracking (`trackChanges` / `onChangesChange`, the handle's `getChanges` / `markChangesSaved` / `revertChanges`, the context menu's `params.revertItems`, adding and removing rows with `trackChanges={{ rows: true }}`) | +6.3KB |
-| `diffView` | `diffViewFeature` | Showing differences (`trackChanges={{ baseline }}`, `showRemoved` / `changedOnly` / `showOriginal`, the handle's `goToNextChange` / `goToPrevChange`, ▲ ▼ in the bottom bar. Needs `changeTracking` too) | +4.5KB |
+| `pinnedRows` | `pinnedRowsFeature` | Pinned rows (`pinnedTopRows` / `pinnedBottomRows`) | +1.9KB |
+| `imeDirectInput` | `imeDirectInputFeature` | Typing directly with the IME on (`imeDirectInput`) | +1.6KB |
+| `selectSearch` | `selectSearchFeature` | The searchable select editor (the select editor's `search` / `allowFreeText` / `loadOptions`. `fillRow` is in the core) | +4.6KB |
+| `dateTimeEditors` | `dateTimeEditorsFeature` | Time, date-time and calendar date editors (`editor`'s `type: 'time'` / `'datetime'` / date's `picker: 'calendar'`. The calendar is lazy loaded. Value shapes, cell text and pasting are in the core) | +6.2KB (+ 3.2KB lazy) |
+| `multiSelect` | `multiSelectFeature` | Multiple selection (the select editor's `multiple`. Value shapes, copy, paste and filters are in the core) | +5.4KB |
+| `changeTracking` | `changeTrackingFeature` | Change tracking (`trackChanges` / `onChangesChange`, the handle's `getChanges` / `markChangesSaved` / `revertChanges`, the context menu's `params.revertItems`, adding and removing rows with `trackChanges={{ rows: true }}`) | +6.9KB |
+| `diffView` | `diffViewFeature` | Showing differences (`trackChanges={{ baseline }}`, `showRemoved` / `changedOnly` / `showOriginal`, the handle's `goToNextChange` / `goToPrevChange`, ▲ ▼ in the bottom bar. Needs `changeTracking` too) | +4.3KB |
 | `rangeDecorations` | `rangeDecorationsFeature` | Range decorations (`rangeDecorations`) | +2.8KB |
-| `newRow` | `newRowFeature` | The entry row (`newRow`, the handle's `focusNewRow` / `commitNewRow`) | +1.9KB |
-| `excelShortcuts` | `excelShortcutsFeature` | Excel keys (`excelShortcuts`'s `Ctrl+D` / `Ctrl+R` / the editor's `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`. Cutting with `Ctrl+X` is in the core) | +2.1KB |
-| `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.7KB |
-| `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
-| `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
-| `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.6KB (+ 0.9KB lazy) |
-| `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.3KB |
+| `newRow` | `newRowFeature` | The entry row (`newRow`, the handle's `focusNewRow` / `commitNewRow`) | +2.5KB |
+| `excelShortcuts` | `excelShortcutsFeature` | Excel keys (`excelShortcuts`'s `Ctrl+D` / `Ctrl+R` / the editor's `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`. Cutting with `Ctrl+X` is in the core) | +2.5KB |
+| `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.8KB |
+| `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.5KB |
+| `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +6.0KB |
+| `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.5KB (+ 0.9KB lazy) |
+| `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.5KB |
+| `rowHeights` | `rowHeightsFeature` | Per-row heights (`getRowHeight`, including pinned rows' heights; the column's `wrapText` is in the core) | +0.5KB |
+| `rowEdit` | `rowEditFeature` | Row editing and row checks (`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`, the strip below the row, the handle's `stopRowEdit`) | +10.8KB |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
-| `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
+| `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.5KB |
 
-Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `@tanstack/virtual-core` included; measured on the 2026-12-07 dist):
+Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `@tanstack/virtual-core` included; measured on the 2026-12-13 dist):
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 274KB |
-| `/lite` with no features | About 130KB |
-| `/lite` + `standardFeatures` | About 159KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 164KB |
+| All-in-one (`SpreadsheetGrid`) | About 289KB |
+| `/lite` with no features | About 134KB |
+| `/lite` + `standardFeatures` | About 164KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 169KB |
 
 - Each feature's estimate is the increase when added alone to "no features"; combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).

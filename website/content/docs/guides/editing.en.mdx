@@ -7,6 +7,8 @@ Columns are editable by default (omitting `editable` = editable. To stop editing
 
 Columns with only `getValue` and no `setValue` (computed columns) are also editable by default; the committed value is just added to the row as `row[key]`, and the display (`getValue`) doesn't change. Make computed columns `editable: false`, or write back to the source field with `setValue` (in development, a console.warn tells you once per column that added a property the row didn't have).
 
+For tables where you edit the fields of a row together and decide them with "Save" / "Cancel", use `editMode="row"` ([Row editing](/en/docs/guides/row-editing)).
+
 ## Demo
 
 <EditingDemo />

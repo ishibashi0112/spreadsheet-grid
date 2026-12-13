@@ -228,6 +228,17 @@ export const DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT = {
   pasteMultipleRangesUnavailable: '複数の範囲には 1 つのセルだけ貼り付けられます',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.20.0): 行単位の編集(editMode: 'row')と行の検査(validateRow)の機能(rowEdit)。行の下の帯のボタンと読み上げの名前・
+//   エラーの無いときの文、まとめて書く操作で書かなかった行の案内。
+export const DEFAULT_ROW_EDIT_LOCALE_TEXT = {
+  rowEditSave: '保存',
+  rowEditCancel: '取消',
+  rowEditLabel: '行の編集',
+  rowEditHint: '行を編集中',
+  rowValidationSkipped: '{count} 行は検査を通らないため書きませんでした({message})',
+  rowEditDiscarded: '編集中の行が表に見えなくなったため、保存していない直しを取り消しました',
+} satisfies Partial<GridLocaleText>;
+
 // スクロールの吹き出しとものさし(scrollHint の機能)
 export const DEFAULT_SCROLL_HINT_LOCALE_TEXT = {
   scrollHintRow: '行 {row}',

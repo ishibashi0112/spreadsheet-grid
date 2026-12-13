@@ -22,12 +22,21 @@ import {
   type CellSpanIndex,
   type CellSpanRect,
 } from '../logic/cellSpans';
-import { createCellWriteDraft, getCellValue, isViewCellEditable, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import {
+  createCellWriteDraft,
+  getCellValue,
+  isViewCellEditable,
+  setCellValue,
+  writeCellValue,
+  type CellWriteDraft,
+} from '../utils/permissions';
 import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
 
 // 追加(1.16.0 の別視点のレビュー): 縦の結合のほかの行へ書くときの決まり(その行のセルが編集できるか・検査)。
 export type CellSpanWriteGuard<T> = Pick<SpreadsheetGridProps<T>, 'readOnly' | 'canEditCell'> & {
   validationTexts?: ValidationLocaleText | undefined;
+  // 追加(1.20.0 の見直し / validateRow): 写した後の行の検査(新しくエラーが出るなら文 = その行へは写さない)。
+  checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
 };
 
 export type CellSpanResolveInputs<T> = {
@@ -418,7 +427,10 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
       if (!isViewCellEditable(guard, rowModel, row, col, target, column)) {
         return false;
       }
-      return decideCellWrite(column, target, value, guard.validationTexts).action !== 'reject';
+      if (decideCellWrite(column, target, value, guard.validationTexts).action === 'reject') {
+        return false;
+      }
+      return guard.checkRowWrite === undefined || guard.checkRowWrite(target, setCellValue(target, column, value)) === null;
     };
     const visited = new Set<string>();
     const applySpan = (span: CellSpanRect) => {

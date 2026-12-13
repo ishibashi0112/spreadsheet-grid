@@ -286,6 +286,14 @@ export type {
   GridCellNote,
   GridCellNoteChange,
   GridExportNote,
+  // 追加(1.20.0 / 行ごとの高さ・行単位の編集): getRowHeight の 2 つ目の引数、editMode、validateRow の戻り値、
+  //   onRowEditStart / onRowEditStop の引数、ハンドルの stopRowEdit の引数。
+  GridRowHeightContext,
+  GridEditMode,
+  GridRowValidationResult,
+  GridRowEditParams,
+  GridRowEditStopParams,
+  GridStopRowEditOptions,
   // 追加(scrollHint): スクロール位置インジケーター(props.scrollHint)の公開型群。
   ScrollHintOptions,
   ScrollHintTrigger,

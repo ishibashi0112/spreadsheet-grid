@@ -1,0 +1,21 @@
+=== L2: 編集中に applyState で並べ替え(金額の降順)
+before {"text":"行を編集中 | 保存Enter | 取消Esc","y":"568-605","vis":"visible","editRow":["6/aria7@508-564"]}
+after sort {"text":"行を編集中 | 保存Enter | 取消Esc","y":"764-801","vis":"visible","editRow":["6/aria167@805-861"]} focus TEXTAREA[textarea] 摘要 を編集 val=並べ替えの間 active {"row":165,"col":4}
+saved {"i":5,"id":6,"memo":"並べ替えの間","amount":1574580}
+logs ["onRowEditStart {\"rowKey\":6,\"rowIndex\":5}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":6,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":6,\"rowIndex\":165,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":6,\"parentId\":null,\"date\":\"2020-01-06\",\"dept\":\"営業一部\",\"account\":\"交際費\""]
+=== M3: 絞り込み(filters.globalText)で外れる・検査は通る
+after filter null row id8 {"i":7,"id":8,"memo":"絞り込みで外れる","amount":1426590} focus DIV ssg-shell val= notice 
+logs ["onRowEditStart {\"rowKey\":8,\"rowIndex\":7}","onRowsChange {\"prevLen\":1000,\"nextLen\":1000,\"changed\":[{\"id\":8,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":8,\"rowIndex\":7,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":8,\"parentId\":null,\"date\":\"2020-01-08\",\"dept\":\"営業一部\",\"account\":\"外注費\",\""]
+=== M4: 絞り込みで外れる・検査が通らない
+after filter null row id9 {"i":8,"id":9,"memo":"広告代理店への 10 月分の支払い","amount":24690} focus DIV ssg-shell val= notice 編集中の行が表に見えなくなったため、保存していない直しを取り消しました
+logs ["onRowEditStart {\"rowKey\":9,\"rowIndex\":8}","onRowEditStop {\"rowKey\":9,\"rowIndex\":8,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":9,\"parentId\":null,\"date\":\"2020-01-09\",\"dept\":\"経理部\",\"account\":\"通信費\","]
+notice after 1.8s 編集中の行が表に見えなくなったため、保存していない直しを取り消しました
+=== N2: 編集中の行を外から消す(検査は通る)
+removed id 11 after remove null focus DIV ssg-shell val= notice 編集中の行が表に見えなくなったため、保存していない直しを取り消しました rowsLen 999 row 
+logs ["onRowEditStart {\"rowKey\":11,\"rowIndex\":10}","externalRemove {\"id\":11}","onRowEditStop {\"rowKey\":11,\"rowIndex\":10,\"reason\":\"cancel\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":11,\"parentId\":null,\"date\":\"2020-01-11\",\"dept\":\"営業一部\",\"account\":\"通"]
+=== Q: 編集中に editMode を cell に戻す
+after switch null focus INPUT[number] 金額 を編集 val=1394620 row {"i":12,"id":14,"memo":"モード切り替え","amount":1394620}
+logs ["onRowEditStart {\"rowKey\":14,\"rowIndex\":12}","onRowsChange {\"prevLen\":999,\"nextLen\":999,\"changed\":[{\"id\":14,\"fields\":[\"memo\"]}]}","onRowEditStop {\"rowKey\":14,\"rowIndex\":12,\"reason\":\"save\",\"changed\":true,\"row\":{\"kind\":\"txn\",\"id\":14,\"parentId\":null,\"date\":\"2020-01-14\",\"dept\":\"営業二部\",\"account\":\"支払手"]
+=== P2: 一番下に見えている行(帯が入らない)
+last visible {"idx":17,"bottom":861.1875} {"text":"行を編集中 | 保存Enter | 取消Esc","y":"779-816","vis":"visible","editRow":["19/aria19@820-856"]}
+console []

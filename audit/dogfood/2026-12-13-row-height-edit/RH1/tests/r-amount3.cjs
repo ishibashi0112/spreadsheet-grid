@@ -1,0 +1,22 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const ctx = await browser.newContext()
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:5801' })
+  const run = async (label, fn) => {
+    const page = await ctx.newPage()
+    await page.goto(`http://localhost:5801/repro/amount.html`)
+    await page.waitForSelector('.ssg-body-row')
+    const box = async (ri, k) => page.evaluate(({ ri, k }) => { const r = document.querySelector(`.ssg-body-row[data-row-index="${ri}"] [data-ssg-col-key="${k}"]`).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }, { ri, k })
+    await fn(page, box)
+    await page.waitForTimeout(250)
+    console.log(label, JSON.stringify(await page.evaluate(() => window.__calls)))
+    await page.close()
+  }
+  await run('editor qty=5 Enter', async (page, box) => { const b = await box(0, 'qty'); await page.mouse.dblclick(b.x, b.y); await page.keyboard.press('Control+A'); await page.keyboard.type('5'); await page.keyboard.press('Enter') })
+  await run('editor price Delete-key in editor', async (page, box) => { const b = await box(0, 'price'); await page.mouse.dblclick(b.x, b.y); await page.keyboard.press('Control+A'); await page.keyboard.press('Delete'); await page.keyboard.press('Enter') })
+  await run('row edit, Delete on single qty cell (editor closed)', async (page, box) => { let b = await box(0, 'price'); await page.mouse.dblclick(b.x, b.y); b = await box(0, 'code'); await page.mouse.click(b.x, b.y); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Delete'); await page.waitForTimeout(100); await page.keyboard.press('Enter') })
+  await run('row edit, paste 9 into qty (editor closed)', async (page, box) => { await page.evaluate(() => navigator.clipboard.writeText('9')); let b = await box(0, 'price'); await page.mouse.dblclick(b.x, b.y); b = await box(0, 'code'); await page.mouse.click(b.x, b.y); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Control+v'); await page.waitForTimeout(100); await page.keyboard.press('Enter') })
+  await run('row edit, paste TSV in editor qty', async (page, box) => { await page.evaluate(() => navigator.clipboard.writeText('4\t40')); const b = await box(0, 'qty'); await page.mouse.dblclick(b.x, b.y); await page.keyboard.press('Control+A'); await page.keyboard.press('Control+v'); await page.waitForTimeout(100); await page.keyboard.press('Enter') })
+  await browser.close()
+})()

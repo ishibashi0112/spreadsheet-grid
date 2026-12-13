@@ -1,0 +1,33 @@
+const { open, cellBox, activeInfo, editingCol, installHelpers, events } = require('./lib.cjs')
+;(async () => {
+  const mode = process.argv[2] ?? 'signal'
+  const { browser, page } = await open(`http://localhost:5805/?rows=${mode}&fail=0`)
+  await installHelpers(page)
+  await page.evaluate(() => window.__snap())
+  // 設備番号をダブルクリック
+  let b = await cellBox(page, 2, 'code')
+  await page.mouse.dblclick(b.x, b.y)
+  await page.waitForTimeout(200)
+  console.log('dblclick code:', await editingCol(page), await activeInfo(page), await events(page))
+  await page.keyboard.press('F2'); await page.waitForTimeout(150)
+  console.log('F2 code:', await editingCol(page), await activeInfo(page), await events(page))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150)
+  // 設備名から一周して設備番号のエディタへ
+  b = await cellBox(page, 1, 'name')
+  await page.mouse.dblclick(b.x, b.y)
+  await page.waitForTimeout(200)
+  for (let i = 0; i < 9; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(80) }
+  console.log('wrap:', await editingCol(page), await activeInfo(page))
+  await page.keyboard.press('Control+A')
+  await page.keyboard.type('HACKED-1')
+  await page.keyboard.press('Tab'); await page.waitForTimeout(100)
+  console.log('after typing in code + Tab:', await editingCol(page), await activeInfo(page))
+  const codeText = await page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-row-key="1"] [data-ssg-col-key="code"]')].map(c => c.textContent))
+  console.log('code cell shows:', codeText)
+  const n0 = await page.evaluate(() => window.__evCount())
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('events:', JSON.stringify(await events(page, n0)))
+  console.log('diff:', JSON.stringify(await page.evaluate(() => window.__diff())))
+  await page.screenshot({ path: `/tmp/dogfood-rh/RH5/shots/code-edit-${mode}.png`, clip: { x: 0, y: 100, width: 800, height: 200 } })
+  await browser.close()
+})()

@@ -74,7 +74,7 @@ import type { LabelExportLine } from '../logic/exportCsv';
 import type { TotalRowCells } from '../logic/totalRow';
 import { scanInvalidCells } from '../logic/validation';
 import { resolveCellValueWrite } from '../logic/cellValueWrites';
-import { createCellWriteDraft, isViewCellEditable, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import { createCellWriteDraft, isViewCellEditable, setCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
@@ -318,6 +318,15 @@ export type GridApiArgs<T> = {
   applyServerSideCellEdits?:
     | ((edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number)
     | undefined;
+  // 追加(1.20.0 / validateRow): setCellValues で書く行の検査(書いて新しくエラーが出るなら文 = その行のセルは書かない)。
+  checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
+  // 追加(1.20.0 / editMode: 'row'): setCellValues の関数の形の書き込みの包み(編集中の行へ書いた欄は下書きへ回す)と、
+  //   ハンドルの stopRowEdit の本体(機能 rowEdit の engine/rowEditController)。
+  wrapRowsUpdate?: ((update: (prev: T[]) => T[]) => (prev: T[]) => T[]) | undefined;
+  stopRowEdit?: ((options?: { cancel?: boolean | undefined }) => boolean) | undefined;
+  // 追加(1.20.0 の実アプリでの点検 RH4-02): 表の外を押した後の行の保存(押した所の click の後に回したもの)を今済ませます。表の外の
+  //   ボタンの click で行を替える操作(refreshServerSide・setPage など)を呼んだとき、行が表から外れる前に保存するため。
+  flushRowEditSave?: (() => void) | undefined;
   redoRows: () => void;
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
@@ -1245,6 +1254,10 @@ export const createGridApi = <T,>(
       return true;
     },
 
+    // 追加(1.20.0 / editMode: 'row'): 編集中の行を保存して終えます(cancel: true は取り消し)。保存できない(検査を通らない)ときは
+    //   最初のエラーの欄を開いて false。編集中の行が無いときも false。
+    stopRowEdit: (options) => args?.stopRowEdit?.(options) ?? false,
+
     // 追加(1.10.0 の実アプリの点検 E1-03): 入力行の下書きを今すぐ行にします(rows の末尾へ足して onRowsChange 1 回)。入力行を
     //   編集中なら、先にフォーカスをグリッドへ戻してエディタを確定させます(blur の確定が下書きへ書く)。
     commitNewRow: () => {
@@ -1339,6 +1352,7 @@ export const createGridApi = <T,>(
       if (!s?.pagination) {
         return;
       }
+      s.flushRowEditSave?.();
       if (currentUi(s).editingCell !== null) {
         s.focusGrid?.();
       }
@@ -1349,6 +1363,7 @@ export const createGridApi = <T,>(
       if (!s?.pagination) {
         return;
       }
+      s.flushRowEditSave?.();
       if (currentUi(s).editingCell !== null) {
         s.focusGrid?.();
       }
@@ -1618,6 +1633,7 @@ export const createGridApi = <T,>(
       if (!s) {
         return;
       }
+      s.flushRowEditSave?.();
       // 外部入力(deserialize 結果)を現行スキーマへ防御的に正規化してから反映します。
       // 変更(dogfood DU-06): 渡されたスライスだけを変えます(渡さないスライスは今のまま。これまでは `{ sort }` だけ渡すと
       //   列幅とフィルターが既定へ戻っていた)。
@@ -1950,6 +1966,53 @@ export const createGridApi = <T,>(
             }
           }
         }
+        // 追加(1.20.0 / validateRow): 書いて新しくエラーが出る行のセルは書きません(行ごと)。
+        if (s.checkRowWrite !== undefined && serverEdits.length > 0) {
+          const byRow = new Map<number, number[]>();
+          serverEdits.forEach((edit, index) => {
+            const list = byRow.get(edit.viewIndex);
+            if (list === undefined) {
+              byRow.set(edit.viewIndex, [index]);
+            } else {
+              list.push(index);
+            }
+          });
+          const rejected = new Set<number>();
+          for (const [viewIndex, indexes] of byRow) {
+            const before = model.getRow(viewIndex) as T;
+            let after = before;
+            for (const index of indexes) {
+              const edit = serverEdits[index];
+              if (edit !== undefined) {
+                after = setCellValue(after, edit.column, edit.value);
+              }
+            }
+            const message = s.checkRowWrite(before, after);
+            if (message !== null) {
+              for (const index of indexes) {
+                rejected.add(index);
+                const write = accepted[index];
+                if (write !== undefined) {
+                  skip(write, 'invalid', message);
+                }
+              }
+            }
+          }
+          if (rejected.size > 0) {
+            const keptEdits = serverEdits.filter((_, index) => !rejected.has(index));
+            const keptWrites = accepted.filter((_, index) => !rejected.has(index));
+            const rejectedKeys = new Set(
+              accepted.filter((_, index) => rejected.has(index)).map((write) => `${String(write.edit.rowKey)}\u0000${String(write.edit.columnKey)}`),
+            );
+            const keptMarked = marked.filter((mark) => !rejectedKeys.has(`${String(mark.rowKey)}\u0000${String(mark.columnKey)}`));
+            serverEdits.length = 0;
+            serverEdits.push(...keptEdits);
+            accepted.length = 0;
+            accepted.push(...keptWrites);
+            marked.length = 0;
+            marked.push(...keptMarked);
+          }
+        }
         if (serverEdits.length === 0 || dryRun) {
           return { written: serverEdits.length, skipped, marked };
         }
@@ -1972,6 +2035,8 @@ export const createGridApi = <T,>(
       let written = 0;
       const applyEdits = (prev: readonly T[]): readonly T[] => {
         const drafts = new Map<number, CellWriteDraft<T>>();
+        // 追加(1.20.0 / validateRow): 行ごとの書いたセル(検査を通らない行はまとめて書かなかったにする)。
+        const writesByRow = new Map<number, { write: PendingWrite; marked: boolean }[]>();
         const sourceIndexOf = (write: PendingWrite): number | undefined => {
           const index = model.getSourceIndex(write.viewIndex);
           if (index === undefined) {
@@ -2010,6 +2075,35 @@ export const createGridApi = <T,>(
           if (decision.invalidMessage !== undefined) {
             marked.push({ rowKey: write.edit.rowKey, columnKey: write.edit.columnKey, message: decision.invalidMessage });
           }
+          const list = writesByRow.get(sourceIndex);
+          const entry = { write, marked: decision.invalidMessage !== undefined };
+          if (list === undefined) {
+            writesByRow.set(sourceIndex, [entry]);
+          } else {
+            list.push(entry);
+          }
+        }
+        if (s.checkRowWrite !== undefined) {
+          for (const [index, draft] of Array.from(drafts)) {
+            const before = prev[index];
+            const message = before === undefined ? null : s.checkRowWrite(before, draft.row);
+            if (message === null) {
+              continue;
+            }
+            drafts.delete(index);
+            for (const { write, marked: wasMarked } of writesByRow.get(index) ?? []) {
+              written -= 1;
+              skip(write, 'invalid', message);
+              if (wasMarked) {
+                const at = marked.findIndex(
+                  (mark) => mark.rowKey === write.edit.rowKey && mark.columnKey === write.edit.columnKey,
+                );
+                if (at >= 0) {
+                  marked.splice(at, 1);
+                }
+              }
+            }
+          }
         }
         if (drafts.size === 0) {
           return prev;
@@ -2027,10 +2121,11 @@ export const createGridApi = <T,>(
       let called = false;
       // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(行は行キーで引き直す)。1 つも書かなければ
       //   同じ配列を返し、履歴は積みません(core controllers/historyController の applyRows)。
-      clientWrite((prev) => {
+      const update = (prev: T[]): T[] => {
         called = true;
         return applyEdits(prev) as T[];
-      });
+      };
+      clientWrite(s.wrapRowsUpdate ? s.wrapRowsUpdate(update) : update);
       // onRowsChange が無い(履歴が関数を呼ばなかった)ときは書けません。
       if (!called) {
         pending.forEach((write) => skip(write, 'readOnly'));
@@ -2188,6 +2283,7 @@ export const createGridApi = <T,>(
       if (!s) {
         return;
       }
+      s.flushRowEditSave?.();
       if (!s.isServerSide) {
         // 変更(英語対応): 開発時だけ警告します(本番の JS から文を除く)。
         if (process.env.NODE_ENV !== 'production') {
@@ -2315,6 +2411,7 @@ export const createGridApi = <T,>(
         name === 'startEditing' ||
         name === 'focusNewRow' ||
         name === 'commitNewRow' ||
+        name === 'stopRowEdit' ||
         name === 'goToNextChange' ||
         name === 'goToPrevChange' ||
         name === 'openCellNote'

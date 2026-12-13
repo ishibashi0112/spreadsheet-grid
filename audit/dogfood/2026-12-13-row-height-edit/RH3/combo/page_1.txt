@@ -1,0 +1,23 @@
+top: vis=0..11 firstTop=0 
+scroll 0.5: vis=41..53 firstTop=-77 
+scroll 1: vis=85..99 firstTop=-46 
+click: vis=0..11 firstTop=0 active=0 
+Control+End: vis=85..99 firstTop=-46 active=99 
+Control+Home: vis=0..11 firstTop=0 active=0 
+PageDown: vis=0..11 firstTop=-26 active=11 
+PageDown: vis=12..23 firstTop=-38 active=23 
+PageDown: vis=23..35 firstTop=-26 active=35 
+ArrowDown: vis=23..36 firstTop=-62 active=36 
+ArrowDown: vis=24..37 firstTop=-26 active=37 
+Control+End: vis=85..99 firstTop=-46 active=99 
+PageUp: vis=84..99 firstTop=0 active=84 
+PageUp: vis=72..84 firstTop=0 active=72 
+ArrowUp: vis=71..83 firstTop=0 active=71 
+ArrowUp: vis=70..81 firstTop=0 active=70 
+ArrowUp: vis=69..81 firstTop=0 active=69 
+scrollToRow(500000,start): vis=0..11 firstTop=0 active=0 TARGET NOT VISIBLE
+scrollToRow(500000,end): vis=0..11 firstTop=0 active=0 TARGET NOT VISIBLE
+scrollToRow(999999,start): vis=88..99 firstTop=-14 active=99 TARGET NOT VISIBLE
+scrollToRow(0,start): vis=0..11 firstTop=0 active=0 target top-hb=0.0 bb-bottom=626.0
+rowCounts {"shown":1000000,"total":1000000,"loading":false} stats {"heightCalls":300,"labelCalls":0,"pinnedCalls":0}
+console []

@@ -8,6 +8,7 @@ import { createImeInputController } from '../controllers/imeInputController';
 import { createChangeHighlightController } from '../controllers/changeHighlightController';
 import { createAutoHeightMeasurer } from '../controllers/autoHeightMeasurer';
 import { buildRowHeightStore, createAutoHeightRowMetrics } from '../logic/rowHeightStore';
+import { createRowHeightsResolver } from '../logic/rowHeights';
 import { createTotalRowCellsResolver } from '../logic/totalRow';
 import { canStartImeEdit, resolveImeEditText } from '../logic/imeInput';
 import { createConditionalFormatStatsResolver } from '../logic/conditionalFormat';
@@ -24,6 +25,7 @@ import { createNewRowController } from './newRowController';
 import { createPaginationController } from './paginationController';
 import { createCellSpanController } from './cellSpanController';
 import { multiRangeSelectionCore } from './multiRangeSelection';
+import { createRowEditController } from './rowEditController';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import {
   collectTreeAncestors,
@@ -53,6 +55,7 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   motionExtras: { createChangeHighlightController },
   export: { createExportCommands },
   autoHeight: { createAutoHeightMeasurer, buildRowHeightStore, createAutoHeightRowMetrics },
+  rowHeights: { createRowHeightsResolver },
   filtering: { createColumnFilterStage, createDateRolloverStore, resolveRelativeDateFilterKey },
   serverSide: { createSaveStatusController },
   labelRow: {
@@ -79,4 +82,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   pagination: { createPaginationController },
   cellSpan: { createCellSpanController },
   multiRangeSelection: multiRangeSelectionCore,
+  rowEdit: { createRowEditController },
 };

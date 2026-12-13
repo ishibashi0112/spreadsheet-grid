@@ -23,7 +23,7 @@
 | `createRow` | `() => T` | — | 貼り付けが表の末尾より下へはみ出したとき、足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)と右クリックの標準の項目「上に / 下に行を挿入」(足す行の数だけ呼ぶ。無ければその項目を出さない。1.18.0 から)だけで、無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。serverSide では使わない)。 |
 | `newRow` | `boolean \| GridNewRowOptions<T>` | `false` | **入力行**(1.10.0 から)。表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増える。入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)になって、`Enter`・最後の列の `Tab`・アクティブセルが入力行を出る・フォーカスがグリッドの外へ出る のどれかで `rows` の末尾へ足す(`onRowsChange` 1 回・元に戻す 1 回)。編集していない入力行の `Escape` は下書きを捨てる。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり `readOnly` でないときだけ出る(足りないとき・serverSide・行のグループ化(`rowGroup`)では出さず、開発時に警告)。入力行は件数・集計・コピー・検索・エクスポート・範囲の選択に入らない。`{ placeholder }` で空の入力行の文字を変える(文字は最初の編集できる列だけ、関数は列ごと、`''` で出さない。既定は `localeText.newRowPlaceholder`)。`{ onDraftChange }` で下書きの変化を受け取る(下書きの行か `null`)。詳細は「入力行(`newRow`)」節。 |
 | `createOverflowColumn` | `(columnIndex: number) => GridColumn<T>` | — | 貼り付けが右端の列よりはみ出したとき、足りない列を作る列ファクトリ(`onColumnsChange` と一緒に使う)。 |
-| `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | 貼り付けで書かなかったセルの通知(1.1.0 から)。1 回の貼り付けで 1 回、書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` / `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/ `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` = `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。 |
+| `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | 貼り付けで書かなかったセルの通知(1.1.0 から)。1 回の貼り付けで 1 回、書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` / `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/ `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` = `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。`validateRow` で書かなかった行のセルも入らない(セルの近くの案内で知らせる。1.20.0 から)。表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。 |
 | `pasteFillsSelection` | `boolean` | `true` | セルの範囲を選んで貼り付けたとき、コピーした文字が範囲を割り切れれば(1 セルのコピー、範囲の行数と列数がコピーの倍数)範囲いっぱいに繰り返して書く(Excel / Google スプレッドシートと同じ。1.2.0 から)。数えるのはデータ行(ラベル行・グループ行は飛ばす)と合成列でない列。列 / 行の選択と、割り切れないとき・アクティブセルが範囲の外のときは 1 回だけ貼る。書き込みの規則(編集できないセル・`'reject'` の列は飛ばす)と元に戻す 1 回は貼り付けと同じ。serverSide で範囲にまだ読み込んでいない行があるときは 1 回だけ貼る(読み込んだ行にだけ書くと、全選択して貼っても大半の行が書かれないため)。`false` で 1.1 までと同じく範囲の左上から 1 回だけ貼る。 |
 | `multiRangeSelection` | `boolean` | `false` | **複数の範囲**(1.19.0 から)。`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しをクリック・ドラッグすると、今の範囲を残したまま範囲を足す(Mac の `Ctrl+クリック` は今までどおり右クリック)。`Delete`・1 つのセルの貼り付け・`Ctrl+Enter`・選択範囲の集計・下部バーの数・検索の「選んだ範囲だけ」はすべての範囲、フィルハンドルと `Ctrl+D` は最後の範囲に効く。コピーは範囲の行か列がそろうときだけ(ほかはセルの近くに案内)。普通のクリック・矢印キー・`Ctrl+A`・並べ替え・絞り込みなどで最後の範囲だけに戻る。範囲は 100 まで。ハンドルの `getSelectionRanges()` / `selectRanges()`。`/lite` では機能セットに `multiRangeSelectionFeature` が要る。 |
 | `excelShortcuts` | `boolean \| GridExcelShortcutsOptions` | `undefined`(切り取りだけ) | Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X` の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D` 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;` 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。中身は「Excel のキー(`excelShortcuts`)」節。 |
@@ -31,7 +31,8 @@
 | `copyHeaders` | `boolean` | `false` | コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。`copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドでコピーした見出しつきの文字をそのままこのグリッドへ貼ったときは見出しの行を飛ばす。 |
 | `rowHeight` | `number` | density 依存(standard: `36`) | uniform 行の行高(px)。未指定時は density プリセット(compact: `28` / comfortable: `44`)から解決。明示指定が常に優先。 |
 | `autoHeight` | `boolean` | `false` | auto-height 行(可変行高)を有効化する**大本のスイッチ**。これに加えて**少なくとも1列に `column.autoHeight: true`** が必要(その列が折り返して行高を駆動)。両方 true かつ**行数 ≤ 50,000**のとき有効(超過時は uniform `rowHeight` へフォールバック)。詳細は「auto-height 行」節。 |
-| `verticalAlign` | `'top' \| 'center'` | — | auto-height で伸びた行(基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。1 行の行と、auto-height を使わないグリッドではどれも真ん中。詳細は「auto-height 行」節。 |
+| `verticalAlign` | `'top' \| 'center'` | — | 背の高い行(auto-height で伸びた行・`getRowHeight` で高くした行・固定行も含む。基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列と `wrapText` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。基準の高さの行ではどれも真ん中。詳細は「auto-height 行」節と「行ごとの高さ」節。 |
+| `getRowHeight` | `(row: T, ctx: GridRowHeightContext) => number \| null \| undefined` | — | **行ごとの高さ**(1.20.0 から)。データの行ごとに高さ(px)を返す(`undefined` / `null` / 0 以下は `rowHeight`)。`ctx` は `{ rowIndex, rowKey, pinned? }`(`rowIndex` は表示の並びの通し番号。固定行にも使い、そのときは `pinned` が `'top'` / `'bottom'` で `rowIndex` は固定行の配列の中の番号)。行の数の上限は無い(高さの合計がブラウザの要素の高さの上限を超える表も、縮めて写す)。グループ行・ラベル行・合計行・入力行は今の高さのまま。`autoHeight` と一緒なら関数の値を下限に中身に合わせて伸びる。高さは `rows` か関数が変わったときに引き直す(前と同じ行のオブジェクトは呼び直さない。関数はコンポーネントの外か `useCallback` で作る = 描くたびに新しい関数だとすべての行を呼び直す)。画面より上の行の高さが変わっても見ている行は動かさない。長い文字は列の `wrapText` で折り返す。`/lite` では機能セットに `rowHeightsFeature` が要る。詳細は「行ごとの高さ」節。 |
 | `estimateRowHeight` | `number` | `rowHeight` | 未測定行の推定行高(px)。 |
 | `headerHeight` | `number` | density 依存(standard: `40`) | ヘッダー行の高さ(px)。未指定時は density プリセット(compact: `32` / comfortable: `48`)から解決。明示指定が常に優先。 |
 | `density` | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | 密度プリセット。rowHeight / headerHeight の既定値と寸法トークン(セル横 padding / バー padding / アイコンボタン寸法 / セル文字の相対拡縮)を一括切替。`'standard'` は従来と同値。個別調整はトークン(`--ssg-cell-pad-x` 等)の上書きで可能。popover / menu 等のポータルは対象外。 |
@@ -57,6 +58,10 @@
 | `undoHistoryLimit` | `number` | `100` | 保持する undo ステップ数の上限。超過分は古い順に破棄。 |
 | `enableClearOnDelete` | `boolean` | `true` | `Delete` / `Backspace` キーによる選択セル(なければアクティブセル)の値クリア。`false` でキーは何もしない(素通し)。ペースト・エディタでの上書き・undo/redo には影響しない(クリアのキーボード操作だけの opt-out)。 |
 | `editorEnterMove` | `EditorEnterMove` | `'down'` | 組み込みエディタ(text / number / select / date)の `Enter` 確定後にアクティブセルをどこへ移すか(`'down'` \| `'up'` \| `'right'` \| `'left'` \| `'none'`。Excel の「Enter キーを押したら、セルを移動する(方向)」相当)。`'none'` は移動せずその場に留まる。`labelRow` 有効時、上下の移動はラベル行に止まらず同じ向きの次のデータ行へ読み飛ばす(↑ / ↓ キーと同じ。先がラベル行だけなら確定した行に留まる)。`Tab` / `Shift+Tab`(右 / 左)と `Escape` には影響しない。custom エディタはキーバインドが consumer 責務のため対象外(`ctx.commit(value, direction)` の direction で指定)。 |
+| `editMode` | `'cell' \| 'row'` | `'cell'` | **行単位の編集**(1.20.0 から)。`'row'` で、編集を始めると行の欄をまとめて直す(始め方はセル単位と同じ = ダブルクリック・`F2`・打ち始め・`startEditing()`)。`Tab` / `Shift+Tab` で欄を移り(編集できない欄は飛ばす。最後の欄の `Tab` は行の下に出る帯の「保存」→「取消」→ 最初の欄)、`Enter` か「保存」で行を保存(`onRowsChange` 1 回・元に戻す 1 回・serverSide は `updateRows` 1 回。値が変わっていなければ書かない。保存の後の移り先は `editorEnterMove`)、`Esc` か「取消」で取り消す。ほかの行・表の外を押したときも保存する(通らなければ行に留まる)。保存するまで `rows` は変えない。`validateRow` と列の `validate`(`validationMode: 'reject'` の列)が通らなければ保存せず、帯のメッセージ(押すとその欄へ)と欄の赤い枠で知らせる。編集中に `Ctrl+Z` を押すと行の編集を取り消す(欄の中では打った文字)。`/lite` では機能セットに `rowEditFeature` が要る。詳細は「行単位の編集」節。 |
+| `validateRow` | `(row: T) => GridRowValidationResult` | — | **行の検査**(1.20.0 から)。行(行の編集では直した後の行)を受け取り、「列のキー → 文」(その欄のエラー)か文字(行の全体のエラー)を返すと通らない(`undefined` / `null` / 空は通る)。行の編集の保存のほか、セル単位の確定・貼り付け・`Delete`・フィルハンドル・置換・Excel のキー・`setCellValues` でも、書いて新しくエラーの出る行は書かない(セルの近くに案内。セル単位の確定はエディタを開いたまま、`setCellValues` は `skipped` の `'invalid'`)。`/lite` では機能セットに `rowEditFeature` が要る。 |
+| `onRowEditStart` | `(params: GridRowEditParams<T>) => void` | — | 行の編集を始めたとき(1.20.0 から)。`params` は `{ row, rowKey, rowIndex }`(`rowIndex` は表示の並びの通し番号)。 |
+| `onRowEditStop` | `(params: GridRowEditStopParams<T>) => void` | — | 行の編集を終えたとき(1.20.0 から)。`params` は `{ row, rowKey, rowIndex, reason, changed }`(`reason` は `'save'` / `'cancel'`、`changed` は行の下書きに直しがあったか(保存は開いていた欄の打ちかけも確定してから見る。取消では、開いていた欄で打っただけの文字は数えない)、`row` は保存した行(取消は元の行))。 |
 | `imeDirectInput` | `boolean` | `false` | **IME オンのままの直接入力**(Excel / SPREAD と同じ)。`true` で、編集していないあいだグリッドのフォーカスをアクティブセル上の透明な入力欄(入力受け)に置き、IME の変換をそこで始める。text エディタ(`editor` 未指定 / `type: 'text'`)の編集可能セルでは変換中の文字をセルの上に表示し、変換を確定すると確定した文字列を初期値に編集を始める(もう一度 `Enter` でセルを確定して移動)。number エディタの列では確定した全角の数字・符号・小数点・3 桁区切りを半角に直して編集を始め(「１２．５」→ `12.5`)、数値として読めない変換は捨てる(「ー」「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText` に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、複数選択の列は検索のある列なら確定した文字で絞った一覧から、検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1 つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。 |
 | `onUndoRedoStateChange` | `(state: UndoRedoState) => void` | — | undo / redo 可能状態が**変化したとき**に呼ばれる(ツールバーの undo/redo ボタンの disabled 表示などリアクティブな UI 用)。初回マウントでは発火せず、同値では再発火しない。毎レンダーのインライン関数でも問題ない。引数の型 `UndoRedoState`(`{ canUndo, canRedo }`)はパッケージから import できる。 |
 | `trackChanges` | `boolean \| GridTrackChangesOptions` | `false` | **変更の追跡**(1.8.0 から)。グリッドの上で変えたセル(編集 / 貼り付け / `Delete` のクリア / フィルハンドル / チェックボックス / `renderCell` の `setValue` / 元に戻す・やり直す / ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左上に点、既定の下部バーに「未保存 2 行・3 セル」を出す。打ち直して保存済みの値へ戻したセルは印が消える。保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。`true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。`{ baseline }` で、渡した行の配列と今の `rows` を比べた差分を色で見せる(差分の表示。1.13.0 から。`showRemoved` / `changedOnly` / `showOriginal` も。「差分の表示」節)。計算列(`getValue` だけで `setValue` の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。 |
@@ -610,6 +615,12 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `copyMultipleRangesUnavailable` | `複数の範囲ではコピーできません` | `Can't copy these ranges together` | 範囲の行も列もそろわないときの `Ctrl+C` の案内(アクティブセルの下に出す)。 |
 | `cutMultipleRangesUnavailable` | `複数の範囲では切り取りできません` | `Can't cut multiple ranges` | 範囲が 2 つ以上のときの `Ctrl+X` の案内。 |
 | `pasteMultipleRangesUnavailable` | `複数の範囲には 1 つのセルだけ貼り付けられます` | `Only a single cell can be pasted into multiple ranges` | 範囲が 2 つ以上のときに 2 つ以上のセルを貼ろうとしたときの案内。 |
+| `rowEditSave` | `保存` | `Save` | 行単位の編集(`editMode: 'row'`)の行の下の帯のボタン(1.20.0 から)。 |
+| `rowEditCancel` | `取消` | `Cancel` | 同上。 |
+| `rowEditLabel` | `行の編集` | `Row editing` | 同上の帯の読み上げの名前。 |
+| `rowEditHint` | `行を編集中` | `Editing the row` | 同上の帯で、エラーが無いときに出す文(空の文字なら出さない)。 |
+| `rowValidationSkipped` | `{count} 行は検査を通らないため書きませんでした({message})` | (数で変わる) | 行の検査(`validateRow`)で、貼り付け・`Delete`・フィルハンドル・置換などが書かなかった行の案内(1.20.0 から)。`{message}` は最初のエラーの文。 |
+| `rowEditDiscarded` | `編集中の行が表に見えなくなったため、保存していない直しを取り消しました` | `The row being edited is no longer shown, so its unsaved changes were discarded` | 行単位の編集で、編集中の行が表に見えなくなり(絞り込み・ページ送り・外から消した・serverSide の取り直し)、検査を通らないなどで保存できなかった直しを取り消したときの案内(1.20.0 から)。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | 同上(開いたグループの閉じるボタン)。 |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
@@ -1354,6 +1365,70 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 - **ブラウザ**: `navigator.clipboard.write`(`ClipboardItem`)で書き、無いブラウザ(Firefox 126 まで)や断られたときは `copy` イベントで書く。どちらもだめなら TSV だけ(今までどおり)。
 - **`/lite`**: `richCopyFeature`。入れずに `copyFormat="rich"` を書くと TSV だけ(開発時に 1 回警告)。`copyHeaders` の TSV は本体にある。
 
+### 行ごとの高さ(`getRowHeight`)
+
+`getRowHeight` で、データの行ごとに高さ(px)を決められる(1.20.0 から)。メモの長い行だけ高くする・行の種類で高さを変える、のような表に使う。長い文字は列の `wrapText` で折り返す。
+
+```tsx
+// コンポーネントの外で作る(描くたびに新しい関数だと、すべての行の高さを引き直す)
+const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // undefined は rowHeight
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={[
+    { key: 'name', title: '名前' },
+    { key: 'note', title: 'メモ', width: 280, wrapText: true },
+  ]}
+  getRowHeight={getRowHeight}
+/>;
+```
+
+- **返す値**: 高さ(px)。`undefined` / `null` / 0 以下は `rowHeight`(0 以下は開発時に 1 回警告)。2 つ目の引数 `ctx` は `{ rowIndex, rowKey, pinned? }`(`rowIndex` は表示の並びの通し番号)。
+- **引き直し**: `rows` か関数が変わったとき。前と同じ行のオブジェクトは呼び直さないので、1 つのセルを書いた後は変わった行だけを呼ぶ(100 万行でも数十 ms)。並べ替え・絞り込みでも呼び直さない(`ctx.rowIndex` で高さを変える関数は前の値のまま)。行のオブジェクトの外の値(開いている行の一覧など)で高さを変えるときは、関数を作り直す(React は `useCallback` の依存に入れる、Solid は関数を signal で渡す。Solid でも関数の中で読んだ signal は追わない)。関数は見えている行だけでなくすべての行で呼ぶので、重い計算は避ける。
+- **行の数の上限は無い**: 高さの合計が 15,000,000px(Firefox は 8,000,000px。ブラウザの要素の高さの上限と位置の計算の精度のため)を超える表も、高さのそろった 100 万行の表と同じように、スクロールの位置を縮めて写す。見えている行の位置・キー操作・`scrollToRow` などはずれない。縮めている間は、スクロールバーやホイールで動かした量のおよそ「高さの合計 ÷ 15,000,000px」倍だけ進む。
+- **見ている行は動かない**: 画面より上の行の高さが変わっても(上の行を書き換えて高くなった・`getRowHeight` を別の関数に替えた・外した、など)、見ている行は同じ位置に留まる(並べ替え・絞り込みのときはスクロールの位置のまま)。
+- **ほかの行**: グループ行・ラベル行(`labelRow.height`)・合計行・入力行(`newRow`)は今の高さのまま。展開行(`detailRow`)の帯は行の下に足す。固定行(`pinnedTopRows` / `pinnedBottomRows`)にも使い、そのときは `ctx.pinned` が `'top'` / `'bottom'`、`rowIndex` は固定行の配列の中の番号。`autoHeight` の列と一緒なら、関数の値を下限に中身に合わせて伸びる(測るのは 50,000 行まで。超えると関数の高さのまま)。
+- **縦の揃え**: `rowHeight` より高い行は、グリッドか列の `verticalAlign`(書かなければ、折り返す列 = `wrapText` と `autoHeight` の列は上、ほかは真ん中)。上にそろえたセルには `.ssg-body-cell--valign-top`。
+- **折り返し(`wrapText`)**: 列の `wrapText: true` で、その列の文字を改行と幅で折り返し、セルの高さで切る(入りきらない最後の行は「…」。セルには `.ssg-body-cell--wrap`)。行の高さは測らない(中身に合わせて伸ばすのは `autoHeight`)。折り返したセルの文字は `line-height: 1.4`・上下の余白 0.4em なので、n 行を見せる行の高さの目安は「文字の大きさ × (1.4 × n + 0.8) + 1px(下の罫線)」(14px の文字で 3 行なら 71px)。
+- `/lite` では機能セットに `rowHeightsFeature` が要る(無いと `rowHeight` のままで、開発時に 1 回警告)。
+
+### 行単位の編集(`editMode: 'row'`)
+
+`editMode="row"` で、1 つの行の欄をまとめて直し、保存か取消でまとめて決める(1.20.0 から。**既定は `'cell'` = 今までどおり**)。注文の明細のように、欄がそろって初めて正しい行になる表に使う。保存するまで `rows` は変えないので、`onRowsChange`(serverSide は `dataSource.updateRows`)は 1 行の保存につき 1 回。
+
+```tsx
+const validateRow = (row: Row) => {
+  if (!row.name) return { name: '名前は必須です' }; // 列のキー → 文
+  if (row.end < row.start) return '終わりの日は始まりの日より後にします'; // 行の全体のエラー
+  return undefined; // 通る
+};
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  editMode="row"
+  validateRow={validateRow}
+  onRowEditStop={({ reason, changed, row }) => {
+    if (reason === 'save' && changed) notify(`${row.name} を保存しました`);
+  }}
+/>;
+```
+
+- **始め方**: セル単位と同じ(ダブルクリック・`F2`・`Enter`・打ち始め・ハンドルの `startEditing()`)。始めたセルのエディタが開き(エディタは 1 つの欄ずつ。ほかの欄は直した値を見せる)、行に `.ssg-body-row--row-editing`(薄いアクセントの色)、行の下に「保存」「取消」の帯(`.ssg-row-edit-strip`。右寄せ。表の下の端で入らなければ行の上。行がスクロールで見えなくなると隠れる)。`onRowEditStart` が呼ばれる。入力行(`newRow`)はセル単位のまま。
+- **欄を移る**: `Tab` / `Shift+Tab` で右 / 左の欄へ(打った値は行の下書きに入り、セルにもすぐ出る。移った欄の文字は選んだ状態で開く)。編集できない欄(`readOnly` の列・`canEditCell` が `false`・`editable: false`)は飛ばす。最後の欄の `Tab` は帯の「保存」→「取消」→ 最初の欄(`Shift+Tab` は逆)。編集中の行の欄を押すとその欄を開く。
+- **保存**: `Enter`(複数行の文字の列は列の `enterKey` のまま。選択の一覧を開いている間の `Enter` は候補を選ぶ)か「保存」。検査が通れば行を 1 回で書き(`onRowsChange` 1 回・元に戻す 1 回・serverSide は `updateRows` 1 回で、受け付けられなければ編集のまま)、`editorEnterMove` の向きへ移る。値が変わっていなければ書かない。直した欄だけを重ねるので、編集の間に外から変わった欄は外の値のまま残る。ほかの行・表の外を押したとき、`↑` / `↓` などで行を出たときも保存する(`↑` / `↓` は保存してから移る)。グリッドの上下のバー(`renderTopBar` / `renderBottomBar`)・ページ送りのボタンは、押した時点で保存してからボタンが動く(通らなければ押したことにならず、最初のエラーの欄を開く)。serverSide で書き戻しが失敗したとき(`updateRows` が失敗した)は、セル単位と同じく行を元の値へ戻して保存の失敗を出す。取り直しの間(`serverSideRefetch: 'keep'`)に保存したときは、取り直しが終わってから書く。
+- **取消**: `Esc`(エディタの中でも。選択の一覧を開いている間は一覧を閉じるだけ)か「取消」で、行の直しをすべて捨てる。編集中の `Ctrl+Z`(帯のボタンにいるときも)も行の編集を取り消す(欄の中では打った文字を戻す)。保存した後の `Ctrl+Z` は行ごと戻す。
+- **検査**: 保存しようとしたときに `validateRow` と、直した欄の列の `validate`(`validationMode: 'reject'` の列)を見る。通らなければ保存せず、帯にメッセージ(「名前: 名前は必須です」。押すとその欄へ。文字を返したときは行の全体のエラーとして先頭に)、欄に赤い枠(`.ssg-body-cell--row-edit-error`・`aria-invalid="true"`。メッセージはセルのツールチップと読み上げの説明にも)を出し、最初のエラーの欄を開く。ほかの行・表の外を押しても行に留まる。一度通らなかった後は、打つたびに見直す。行の全体のエラーだけのときは、開いていた欄を開いたままにする。`validateRow` が列に無いキーを返したときは、帯に行の全体のエラーとして出し(欄の印は付かない)、開発時に 1 回警告する。
+- **貼り付け**: エディタの中で Excel の 1 行(タブ区切り)を貼ると、右の欄へ分けて入れる(貼り付けと同じ規則。候補に無い選択の値は入れない。まだ保存しない)。編集中の行への貼り付け・`Delete`・`setCellValues` などのまとめて書く操作も、その行の下書きに入る(`setCellValues` は `written` に数え、案内は出さない。serverSide の `saved` は行を保存したときに決まり、取り消したら `false`)。
+- **編集中に行が動いたとき**: 並べ替え・上に行を足したなどで動いた行には付いていく(`rowKeyGetter` が無い表は行のオブジェクトで見分ける)。絞り込み・ページ送り・外から消したなどで表から外れたら、検査が通れば保存し、通らなければ取り消して、直しがあればセルの近くに案内(文言 `rowEditDiscarded`)を出す(serverSide は取り消す)。どちらも `onRowEditStop` を呼ぶ。`editMode` を `'cell'` に戻したときも同じ。表ごと外した(アンマウントした)ときは、保存していない直しを捨てる(`onRowEditStop` は呼ばない)。
+- **ハンドル**: `stopRowEdit()` は保存して `true`(通らなければ `false` で最初のエラーの欄を開く。行が表から無くなって保存できなかったときも `false`)、`stopRowEdit({ cancel: true })` は取り消す。`Ctrl+S` のような自前の保存のキーや、表の外のボタンの前に呼ぶ(表の外を押したときの保存は、そのボタンの `click` の後。データを送るボタンは先に `stopRowEdit()` を呼ぶ。取り消すボタンは `stopRowEdit({ cancel: true })` だけでよい)。
+- **終わったとき**: `onRowEditStop({ row, rowKey, rowIndex, reason, changed })`。`reason` は `'save'` / `'cancel'`。`changed` は行の下書きに直しがあったか(保存は開いていた欄の打ちかけも確定してから見る。取消では、開いていた欄で打っただけの文字は数えない)。保存のときは行を書いた(`onRowsChange` の)後のマイクロタスクで呼ぶ。
+- **`validateRow` とまとめて書く操作**: `validateRow` は `editMode` に関係なく、貼り付け・`Delete`・フィルハンドル・置換・Excel のキー(`Ctrl+D` など)・`setCellValues` でも見る。書いて新しくエラーが出る行は書かず(ほかの行は書く)、セルの近くに案内(文言 `rowValidationSkipped`)を出す。`setCellValues` は `skipped` の理由 `'invalid'`。セル単位の表の確定は、その行に新しくエラーが出るならエディタを開いたまま。前から直すところのある行(外から渡した行など)でも、エラーと関係のない欄は書ける(書いた欄のエラーは前から出ていても書かない)。縦に結合したセル(`spanRows`)の値を結合のほかの行へ写すときも、写すと新しくエラーが出る行へは写さない(結合はそこで分かれる)。入力行(`newRow`)から行にするときは `validateRow` を見ない(行にした後に直すときは見る)。
+- 変更の追跡(`trackChanges`)の印は、保存した欄に付く(下書きの間は付かない)。
+- `/lite` では機能セットに `rowEditFeature` が要る(無いとセル単位のまま・`validateRow` は見ない。開発時に 1 回警告)。
+
 ### キーボード操作
 
 グリッド本体フォーカス中(編集中でない)の操作一覧。フィルター入力等のフォーム要素にフォーカス中は無効。
@@ -1387,7 +1462,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 
 マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。 `multiRangeSelection` の表では、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押すと、今の範囲を残したまま範囲を足す(1.19.0 から。「複数の範囲(`multiRangeSelection`)」節)。
 
-編集エディタ内: `Enter` = 確定して下へ(移動先は `editorEnterMove` で変更可。既定 `'down'`)、`Tab` / `Shift+Tab` = 確定して右 / 左へ、`Escape` = キャンセル、フォーカスアウト = 確定。複数行の text エディタ(`editor: { type: 'text', multiline: true }`)は `Alt+Enter` と `Ctrl` / `⌘+Enter` で改行(`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl` / `⌘+Enter` で確定)。`PageUp` / `PageDown` はグリッドをスクロールしない(select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く)。`Home` / `End` は text / number ではカーソルの移動、select では先頭 / 末尾の候補、date では何もしない(どれもグリッドをスクロールしない)。`excelShortcuts` で一括入力が効く表では、`Ctrl` / `⌘+Enter` で選んだ範囲すべてへ書く(1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。値を変えずに確定したとき(F2 → `Enter` など)は書き込まない(`onRowsChange` / `dataSource.updateRows` を呼ばず、undo 履歴にも積まない。確定後の移動はふつうどおり)。IME 変換中(`isComposing`。Safari が変換の確定で送る `keyCode` 229 の keydown も含む)の `Enter` / `Escape` / `Tab` は IME の操作としてのみ扱われ、セル編集の確定 / キャンセルには使われない。
+編集エディタ内: `Enter` = 確定して下へ(移動先は `editorEnterMove` で変更可。既定 `'down'`)、`Tab` / `Shift+Tab` = 確定して右 / 左へ、`Escape` = キャンセル、フォーカスアウト = 確定。複数行の text エディタ(`editor: { type: 'text', multiline: true }`)は `Alt+Enter` と `Ctrl` / `⌘+Enter` で改行(`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl` / `⌘+Enter` で確定)。`PageUp` / `PageDown` はグリッドをスクロールしない(select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く)。`Home` / `End` は text / number ではカーソルの移動、select では先頭 / 末尾の候補、date では何もしない(どれもグリッドをスクロールしない)。`excelShortcuts` で一括入力が効く表では、`Ctrl` / `⌘+Enter` で選んだ範囲すべてへ書く(1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。値を変えずに確定したとき(F2 → `Enter` など)は書き込まない(`onRowsChange` / `dataSource.updateRows` を呼ばず、undo 履歴にも積まない。確定後の移動はふつうどおり)。IME 変換中(`isComposing`。Safari が変換の確定で送る `keyCode` 229 の keydown も含む)の `Enter` / `Escape` / `Tab` は IME の操作としてのみ扱われ、セル編集の確定 / キャンセルには使われない。 `editMode: 'row'` の表では、`Enter` は行の保存、`Tab` / `Shift+Tab` は次 / 前の欄、`Esc` は行の取消(1.20.0 から。「行単位の編集(`editMode: 'row'`)」節)。
 
 確定 / キャンセル後のフォーカス: `Enter` / `Tab` / `Escape` で確定・キャンセルしたときはグリッドへ戻る(`imeDirectInput` 有効時は入力受けへ)。フォーカスアウトで確定したときは、フォーカスの移り先がグリッド外の要素(グリッドの上のフォームの入力欄 / 上部バーのグローバルフィルター等)ならそこに残し、グリッドへ奪い返さない(クリックした入力欄へそのまま入力できる)。グリッド内の別のセルをクリックしたとき・移り先がないとき(フォーカスを取らない余白のクリック等)はグリッドへ戻る。展開行カード内のフォーカスは奪わない。
 
@@ -1435,6 +1510,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 検索バー(`find`) | `role="search"`、`aria-label` は `localeText.findLabel`(既定 `セル内検索`)。入力欄にも `aria-label`。件数と置換の知らせは `aria-live="polite"`(同じ文の知らせが続いても届くよう、知らせのたびに文の要素を作り直す)。置換の段(`find={{ replace: true }}`)の ▸ は `aria-expanded`、置換 / すべて置換のボタンは使えないとき `aria-disabled="true"`(押したボタンのフォーカスは残る)。開くと検索の欄へフォーカスが移り(開いたまま `Ctrl/Cmd+F` / `Ctrl+H` / `openFind()` でも)、`Esc`(バーのどこからでも)で閉じてグリッドへ戻る。`Tab` の順は 検索の欄 → ↑ ↓ × → 置換後の欄 → 置換 → すべて置換 → 「選んだ範囲だけ」。1.12.0 から(バーは 1.0 から)。 |
 | ページ送り(`pagination`) | `<nav>`(`aria-label` は `localeText.paginationLabel`、既定 `ページ`)。番号のボタンの名前は「ページ 3」(`goToPage`)で、今のページに `aria-current="page"`。‹ › のボタンは端のページで `disabled`。ページを替えると行の範囲(「51–100 / 1234 行」)を `aria-live` で読み上げる(最初の描画では読まない)。表の `aria-rowcount` と行の `aria-rowindex` は全ページの通し番号(1.15.0 から)。 |
 | 読み込み中(`loading`) | 表に `aria-busy="true"`。行が無い間の骨組みの行は `aria-hidden`(行として数えない)。既定の下部バーの件数の所は「読み込み中」(1.15.0 から)。 |
+| 行の編集の帯(`editMode: 'row'`) | `role="group"` + `aria-label`(「行の編集」= `localeText` の `rowEditLabel`)。メッセージの所は `role="status"` + `aria-live="polite"`(検査のエラーの文と「行を編集中」)。エラーの文はボタン(`tabindex="-1"`。押すとその欄を開く)。「保存」「取消」のボタンに `aria-keyshortcuts`(`Enter` / `Escape`)。検査を通らない欄のセルに `aria-invalid="true"`(1.20.0 から)。 |
 
 - 仮想化で描画していない行・列は DOM に無いため、表全体の中の位置は `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount` で伝える。
 - 制約: 固定列(`pinned`)があると、1 つの行が左 / 中央 / 右のペインごとの `role="row"` に分かれる(どれも同じ `aria-rowindex`。読み上げの順は DOM 順でペインごと)。展開行(`detailRow`)の帯は `aria-rowindex` を持たない(データ行の番号をずらさないため)。表の直後の空の要素(`Tab` で展開行のカードから表の外へ出るための目印)は、カードがあって `Tab` の順番に入っている間だけ `aria-hidden` を外す(1.3.0 から。フォーカスが来たらすぐ表の外の次の要素へ移す)。縦固定で複製したラベル行(`labelRow.sticky`)は `aria-hidden` で、中のボタン等は `tabindex="-1"`(Tab で止まらない。マウスでは押せる。本物のラベル行はそのまま)。
@@ -1505,7 +1581,8 @@ class InventoryGrid extends HTMLElement {
 | `suppressAutoSize` | `boolean` | `false` | `true` で autoSize の対象外(列メニュー / 境界ダブルクリック / すべての列の自動調整すべてでスキップ)。consumer 指定の `width` を維持(固定幅優先)。テキストで測れないカスタムUI列や固定で見せたい列向けの per-column opt-in。 |
 | `estimateCellWidth` | `(row, column) => number` | — | autoSize の幅見積もり。指定列は「セル内容の content 幅(px・セルの padding/border を除く)」をこの関数から得て、**全行の最大 + セル枠**で確定します(テキスト/候補/実 DOM 計測を使わず、React mount もしません)。テキスト長が実描画幅と相関しない renderCell カスタムUI列(横並びバッジ等)向けの opt-in。返す値は `renderCell` の実描画幅と一致させること。 |
 | `autoHeight` | `boolean` | — | この列が auto-height 行の高さを駆動(グリッドの `autoHeight` 有効時のみ)。**autoSize の対象外**(折り返し前提のため。下記「flex と autoSize」の制約を参照)。 |
-| `verticalAlign` | `'top' \| 'center'` | — | auto-height で伸びた行での、この列の中身の縦の揃え(グリッドの `verticalAlign` より優先)。書かなければグリッドの指定、それも無ければ `autoHeight` の列は上、ほかの列は真ん中。 |
+| `verticalAlign` | `'top' \| 'center'` | — | 背の高い行(auto-height・`getRowHeight`)での、この列の中身の縦の揃え(グリッドの `verticalAlign` より優先)。書かなければグリッドの指定、それも無ければ `autoHeight` の列と `wrapText` の列は上、ほかの列は真ん中。 |
+| `wrapText` | `boolean` | — | この列の文字を折り返す(1.20.0 から。`getRowHeight` で高くした行の長い文字向け)。セルの高さで切り、入りきらない最後の行は「…」。行の高さは変えない(測らない。中身に合わせて行を伸ばすのは `autoHeight`)。書かなければ 1 行で「…」。縦の揃えは書かなければ上(`verticalAlign` が優先)。 |
 | `wordBreak` | `'normal' \| 'break-all' \| 'keep-all' \| 'break-word' \| 'auto-phrase'` | — | 折り返し時(= `autoHeight` 列)の CSS `word-break`。`'auto-phrase'` は Chromium(Chrome / Edge)で BudouX による文節折り返し(Firefox / 一部 Safari 未対応)。**nowrap(非 `autoHeight`)列では折り返し自体が起きないため効果なし**。既定(未指定)はブラウザ標準=禁則つき文字折り返し。詳細は「日本語テキストの折り返し」節。 |
 | `lineBreak` | `'auto' \| 'loose' \| 'normal' \| 'strict' \| 'anywhere'` | — | 折り返し時の CSS `line-break`(禁則処理の強さ)。`'strict'` で禁則を厳格化。`wordBreak` 同様、折り返す列でのみ効果あり。 |
 | `visible` | `boolean` | — | 列の表示/非表示。非表示にしても、その列に載った列フィルター / ソートは行の絞り込み / 並べ替えに効き続ける(クイックフィルター = グローバル検索は可視列のみが対象)。 |
@@ -2215,11 +2292,11 @@ flex 列を**手動リサイズ**すると、その列はドラッグした幅�
 
 内部判定は「**グリッド `autoHeight` && `column.autoHeight === true`**」で、**両方 true** のセルだけが可変になります(片方だけでは効きません)。複数列に `autoHeight: true` を付けた行では、**最も背の高いセル**が行高になります。
 
-- **行数 gate**: auto-height はビュー行数が **50,000 行以内**のときだけ有効です。超えると uniform 行高(`rowHeight`)へ自動フォールバックします(prefix-sum のコストとブラウザの要素高さ上限のため。開発時は console 警告あり)。
+- **行数 gate**: auto-height はビュー行数が **50,000 行以内**のときだけ有効です。超えると uniform 行高(`rowHeight`)へ自動フォールバックします(prefix-sum のコストとブラウザの要素高さ上限のため。開発時は console 警告あり)。 `getRowHeight`(「行ごとの高さ(`getRowHeight`)」節)の高さは行数に関係なく効き、超えた表は測らずにその高さで描きます(1.20.0 から)。
 - **`estimateRowHeight`**: 仮想化で画面外の未測定行に使う推定行高です(既定 `rowHeight`)。行が画面に入ると実測値へ置き換わります(**上限ではありません**)。
 - 行高は**実測**(`autoHeight` の列のセルの中身の高さ。下限は基準の `rowHeight`)で、上限のクランプはありません。列幅を広げる等で内容が減れば行も縮みます。
 - **改行**: `autoHeight` の列は値の改行どおりに折り返します(連続する空白は 1 つに詰めます)。改行を含む値を編集する列は `editor: { type: 'text', multiline: true }` にしてください(「セルエディタ」節)。
-- **縦の揃え**: どのセルも箱は行の高さです。伸びた行では、`autoHeight` の列は中身を上(折り返した文章の 1 行目)に、ほかの列は真ん中にそろえます。グリッドの `verticalAlign`(`'top'` / `'center'`)で全部の列を、列の `verticalAlign` でその列だけを変えられます(列が優先)。1 行の行はどれも真ん中です。上にそろえたセルを編集するときは、エディタの文字もセルの 1 行目に出ます(1 行のエディタと IME の変換中の文字も。1.2.0 から。それまでは複数行のエディタだけで、1 行のエディタは真ん中に出ていた)。
+- **縦の揃え**: どのセルも箱は行の高さです。伸びた行では、`autoHeight` の列は中身を上(折り返した文章の 1 行目)に、ほかの列は真ん中にそろえます。グリッドの `verticalAlign`(`'top'` / `'center'`)で全部の列を、列の `verticalAlign` でその列だけを変えられます(列が優先)。1 行の行はどれも真ん中です。上にそろえたセルを編集するときは、エディタの文字もセルの 1 行目に出ます(1 行のエディタと IME の変換中の文字も。1.2.0 から。それまでは複数行のエディタだけで、1 行のエディタは真ん中に出ていた)。 `getRowHeight` で高くした行も同じで、`wrapText` の列も上にそろえます(1.20.0 から)。
 - **`autoHeight` 列は autoSize の対象外**です(折り返し前提のため。上記「flex と autoSize」の制約を参照)。
 - 折り返し位置の品質(日本語の文節折り返し等)は次節「日本語テキストの折り返し」を参照。
 
@@ -2546,7 +2623,7 @@ const columns: GridColumn<Dept>[] = [
 - **`renderCell` からの操作(`ctx.detail`)**: `detailRow` 有効時、`CellRenderContext` に `detail: { expanded, expandable, toggle(), setExpanded(bool) }` が入ります(無効時は `undefined`)。`showToggleColumn: false` と組み合わせて、商品名セルの横などにトグルを自前配置できます。
 - **選択 / アクティブセル**: 帯はセルではないため選択・アクティブセルの対象外です。帯を跨ぐ範囲選択のハイライトは帯を避けて分割描画されます。
 - **serverSide(`dataSource`)**: 使えますが、(1) クエリ(フィルター / ソート / グローバル)が変わると展開状態は**すべて閉じ**ます(結果セットが総入れ替えされ、未ロード行のキーを走査できないため)。(2) 未ロード行の帯は表示されません。
-- **上限**: 帯は auto-height 行と同じ可変行高ジオメトリで描画するため、`rows × rowHeight + 展開中の帯の合計` が 15,000,000px(36px 行で約 41 万行。Firefox は 8,000,000px = 約 22 万行)を超える構成では帯を描画しません(開発時警告。展開状態は保持され、行数を絞ると表示されます)。行だけでこの上限を超える間は、展開のトグル(▸)も出さず、`Enter` / `Space` でも開閉しません(`ctx.detail.expandable` も `false`。1.0.1 から)。
+- **上限**: 上限は無い(1.20.0 から)。`rows × rowHeight + 展開中の帯の合計` が 15,000,000px(Firefox は 8,000,000px)を超える表も、スクロールの位置を縮めて写して帯を描き、展開のトグル(▸)も出す(1.19.0 までは帯を描かず、行だけで上限を超える間はトグルも出さなかった)。
 - **行グルーピング併用**: 展開できるのは leaf 行のみ(グループ行は対象外)。
 
 ### ラベル行(見出し / 区切り行)(`labelRow`)
@@ -2607,7 +2684,7 @@ type Row = { id: string; kind?: 'label'; code: string; name: string; qty: number
 - **展開行併用**: 可。ラベル行は展開できません(データ行のみ)。
 - **serverSide(`dataSource`)**: サーバーが `getRows` の結果にラベル行を含めて返し(`totalRowCount` にも数える)、`isLabelRow` で識別します。セクションの並べ替え / `sectionRowCount` / 縦固定(`sticky`)/ ラベル行の `height` はサーバー行モデルでは適用されず、件数表示はサーバー総数のままです。
 - **エクスポート**: 既定では出力に含みません(scope `'raw'` でもデータ行として出ません)。`exportCsv` / `getExportData` の `includeLabelRows: true` で 1 行として出力し、`getExportData` は `rowKinds` で行種を返します(「Excel / スプレッドシート エクスポート」節のレシピ参照)。コピー(`Ctrl/Cmd+C`)には含まれません。
-- **上限**: `height` を指定した場合は可変行高ジオメトリで描画するため、論理全高が 15,000,000px(Firefox は 8,000,000px)を超える構成では上書きを諦めて `rowHeight` に戻ります。
+- **上限**: 上限は無い(1.20.0 から)。`height` を指定した表の論理全高が 15,000,000px(Firefox は 8,000,000px)を超えても、スクロールの位置を縮めて写して指定の高さで描く(1.19.0 までは上書きを諦めて `rowHeight` に戻していた)。
 
 ラベル行の記述子は `GridLabelRow<T>`(`{ kind: 'label', row, sourceIndex, label, sectionRowCount }`)としてバレルから公開されます(`LabelRowOptions<T>` / `LabelRowRenderContext<T>` / `LabelRowSortMode` も同様)。
 
@@ -2726,6 +2803,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `focus()` | グリッド(キー操作を受ける要素)へフォーカスを移す(`imeDirectInput` 有効時は入力受けへ)。右クリックメニューから開いたモーダルを閉じた後など、キーがグリッドへ届かなくなったときに呼ぶ。 |
 | `focusNewRow()` | 入力行(`newRow`)の最初の編集できるセルへ移り、見える位置へスクロールしてフォーカスをグリッドへ移す(打つとそのまま入力行の編集が始まる。1.10.0 から)。移ったら `true`。入力行が無い(`newRow` が効いていない)・編集できる列が無いときは `false` で何もしない。 |
 | `commitNewRow()` | 入力行(`newRow`)の下書きを今すぐ行にする(`rows` の末尾へ足して `onRowsChange` 1 回。1.10.0 から)。キーボードの保存(`Ctrl+S` など、フォーカスがグリッドに残る操作)の前に呼ぶ。入力行を編集中なら、先にエディタを確定する(フォーカスはグリッドへ戻る)。行にしたら `true`。下書きが無い・入力行が無いときは `false`。 |
+| `stopRowEdit(options?)` | 編集中の行を保存して行の編集を終える(1.20.0 から。`editMode: 'row'`)。開いている欄の打ちかけも書く。保存したら(変わった値が無くても)`true`。検査が通らなければ `false` で、最初のエラーの欄を開く。`{ cancel: true }`(`GridStopRowEditOptions`)は保存せずに取り消して `true`。編集中の行が無ければ `false`。キーボードの保存(`Ctrl+S` など)の前に呼ぶ。 |
 | `startEditing(viewRowIndex, colIndex)` | そのセル(引数なしの `startEditing()` はアクティブセル。片方だけは渡せない)の編集を始める(`F2` と同じ。今の値でエディタを開く)。セルを単一選択にして見える位置へスクロールし、フォーカスもエディタへ移す。始めたら `true`。編集できないセル(`readOnly` / `editable: false` / `canEditCell` / checkbox 列 / グループ行 / ラベル行)・範囲外・編集中は `false` で何もしない。 |
 
 ```tsx
@@ -2819,7 +2897,7 @@ const addRow = () => {
 | `canUndo()` / `canRedo()` | undo / redo 可能かを返す(無効条件下では常に `false`)。 |
 | `clearUndoHistory()` | 編集履歴を破棄する(rows は変更しない)。rows の外部差し替えはグリッド側でも自動検知して破棄するため、通常は呼ばなくてよい。 |
 | `applyRows(nextRows, { undoable?, asSaved? })` | 外からの変更(行の削除ボタン / 一括更新など)を「元に戻す」の履歴に積んでから `onRowsChange` へ渡す(`Ctrl/Cmd+Z` / `undo()` で戻せる)。`rows` を外から直接差し替えると履歴は消えるので、元に戻せるようにしたい変更はこれで渡す。`nextRows` は次の行の配列か、関数(`(prev) => next`。`prev` は最後に渡した行で、続けて呼んでも重なる。1.1.0 から)。`undoable: false`(1.1.0 から)は履歴に積まず、今の履歴も消さない(株価のような外からのライブの更新)。そのときの元に戻す / やり直すは、外からの更新を残したままグリッドでの編集だけを取り消す / やり直す(行は `rowKeyGetter` で対応づける。無いときは位置なので、行を足す / 消す更新では `rowKeyGetter` を書く。`rowKeyGetter` が無い表で行の数が変わったときと、行キーが重なっているときは、1.0 と同じく編集の前の行をそのまま戻す = 外からの更新も戻る)。履歴が無効(`enableUndoRedo={false}` / `readOnly`)なら積まずに `onRowsChange` へ渡す。`asSaved: true`(1.8.0 から)は変更の追跡(`trackChanges`)で、渡した行を保存済みの値(サーバーの今の値)として取り込む: 未保存のセルは、今の値が渡した値と同じなら保存済みになって印が消え、違えば今の値を残して(渡した行に重ねて)渡した値を保存済みの値にする(取り消すと渡した値へ戻る)。未保存でないセルは渡した値になる。渡した行のうち今の行と同じもの(`===`)はサーバーの値として扱わない(返った行だけを今の行に重ねて渡せる。1.10.0 から)。履歴には積まない(`undoable: false` と同じ。`trackChanges` が効いていないときも `undoable: false` と同じ)。保存の応答の行・ほかの人の更新・取り直した行を渡すのに使う。`onRowsChange` が無いとき・serverSide では何もしない(開発時に警告)。関数の形で同じ配列(`prev`)を返したときは何もしない(履歴に積まず `onRowsChange` も呼ばない。1.14.0 から。それまでは何も変わらない 1 回が履歴に積まれた)。 |
-| `setCellValues(edits, options?)` | 行キー × 列キーでセルの値をまとめて書く(1.14.0 から。AI エージェントの道具 `set_cells` が使う)。`edits` は `GridCellValueEdit[]` = `{ rowKey, columnKey, value }[]`。規則は貼り付けと同じ: 書けないセル(`readOnly` / 列の `readOnly` / `editable: false` / `canEditCell` / 計算列)は書かない。文字は列のパーサで読む(`'１,２００'` → `1200`。日付の列の読めない文字は貼り付けと同じく文字のまま書くので、断るには `strict: true` と `validationMode: 'reject'`)。文字でない値は、組み込みのエディタの列では打った文字として読む(数・真偽は文字にして列のパーサへ、配列は複数選択の列では値の並び・ほかの列では「、」でつないだ文字)。ただし数の列の有限の数と `Date` などのオブジェクトはそのまま、`custom` エディタの列はそのまま書く(`ctx.commit` と同じ)。`null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` / `loadOptions` の列はほかの文字も。1 つだけの配列はその値)、複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'` の列で検査に通らない値・今と同じ値は書かない。書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行は `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、serverSide は書き戻し(`dataSource.updateRows`。元に戻すは無い)。返り値 `GridSetCellValuesResult` = `{ written, skipped, marked, saved? }`、`skipped` は書かなかったセルの `{ rowKey, columnKey, reason, message? }`(`reason` は `'notShown'` / `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` = 検査で断られた(`message` に理由)/ `'unchanged'`)、`marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの `{ rowKey, columnKey, message }`(画面ではセルに印)、`saved` は serverSide で書き戻したときだけの `Promise<boolean>`(保存できたら `true`、失敗して表の値を元に戻したら `false`)。`options.dryRun: true` は書かずに同じ結果(`written` は書くセルの数)を返す(確認の前に。serverSide も送らない)。1 つも書かなければ履歴にも積まない。`onRowsChange` が無い表(serverSide は `updateRows` が無い表)はすべて `'readOnly'`。続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。 |
+| `setCellValues(edits, options?)` | 行キー × 列キーでセルの値をまとめて書く(1.14.0 から。AI エージェントの道具 `set_cells` が使う)。`edits` は `GridCellValueEdit[]` = `{ rowKey, columnKey, value }[]`。規則は貼り付けと同じ: 書けないセル(`readOnly` / 列の `readOnly` / `editable: false` / `canEditCell` / 計算列)は書かない。文字は列のパーサで読む(`'１,２００'` → `1200`。日付の列の読めない文字は貼り付けと同じく文字のまま書くので、断るには `strict: true` と `validationMode: 'reject'`)。文字でない値は、組み込みのエディタの列では打った文字として読む(数・真偽は文字にして列のパーサへ、配列は複数選択の列では値の並び・ほかの列では「、」でつないだ文字)。ただし数の列の有限の数と `Date` などのオブジェクトはそのまま、`custom` エディタの列はそのまま書く(`ctx.commit` と同じ)。`null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` / `loadOptions` の列はほかの文字も。1 つだけの配列はその値)、複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'` の列で検査に通らない値・`validateRow` で行に新しくエラーが出る値(1.20.0 から)・今と同じ値は書かない。書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行は `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、serverSide は書き戻し(`dataSource.updateRows`。元に戻すは無い)。返り値 `GridSetCellValuesResult` = `{ written, skipped, marked, saved? }`、`skipped` は書かなかったセルの `{ rowKey, columnKey, reason, message? }`(`reason` は `'notShown'` / `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` = 検査で断られた(`message` に理由)/ `'unchanged'`)、`marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの `{ rowKey, columnKey, message }`(画面ではセルに印)、`saved` は serverSide で書き戻したときだけの `Promise<boolean>`(保存できたら `true`、失敗して表の値を元に戻したら `false`)。`options.dryRun: true` は書かずに同じ結果(`written` は書くセルの数)を返す(確認の前に。serverSide も送らない)。1 つも書かなければ履歴にも積まない。`onRowsChange` が無い表(serverSide は `updateRows` が無い表)はすべて `'readOnly'`。続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。 |
 
 **挙動メモ**:
 
@@ -3283,7 +3361,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | --- | --- |
 | `createSpreadsheetGrid({ features }): <T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) => JSX.Element`(`displayName` 付き) | 機能セットを差し込んだグリッドのコンポーネントを作る。`features` は `{ キー: 機能の部品 }`(下の表)。機能の組み合わせは作ったときに固定される。モジュールの先頭で 1 回だけ呼ぶ(コンポーネントの中で呼ぶと描画のたびに作り直されてグリッドの状態が消える。そうなっていれば開発時に `console.warn` で知らせる。モジュールの先頭で呼んでいても、そのファイルを書き換えた直後(HMR)に 1 回だけ出ることがある)。 |
 | `standardFeatures` | よく使う組み合わせ(プリセット): `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`。ほかの機能は `{ ...standardFeatures, find: findFeature }` のように広げて足す。 |
-| `xxxFeature`(36 個) | 機能の部品。名前は「キー + `Feature`」(下の表)。中身は内部の部品なので、そのまま `features` に渡す(自分で作ったり書き換えたりしない)。 |
+| `xxxFeature`(41 個) | 機能の部品。名前は「キー + `Feature`」(下の表)。中身は内部の部品なので、そのまま `features` に渡す(自分で作ったり書き換えたりしない)。 |
 | 型 `GridFeatures` / `GridFeature<K>` / `GridFeatureName` / `CreateSpreadsheetGridOptions` | `GridFeatures` は `features` の型(`{ [K in GridFeatureName]?: GridFeature<K> }`)。`GridFeature<K>` は機能の部品の型で、中身は型からは見えない(`K` はその部品を入れるキーで、違うキーへ入れると型エラー)。`GridFeatureName` は機能セットのキー(`'find'` / `'filtering'` など)。`CreateSpreadsheetGridOptions` は `createSpreadsheetGrid` の引数の型。機能の組み合わせを変数にして export するときは、`GridFeatures` を注釈してもしなくてもよい(0.65.0 から。注釈しなくても `declaration: true` の d.ts が書ける)。 |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lite` のグリッドには `/lite` から import したものを使う。 |
 
@@ -3298,53 +3376,55 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | キー | 部品 | 中身(関係する prop) | 目安(gzip) |
 | --- | --- | --- | --- |
 | `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +17.3KB(+ 遅延 9.2KB) |
-| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`) | +9.8KB |
-| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`) | +6.5KB |
-| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.3KB |
-| `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +5.2KB |
-| `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +4.2KB |
+| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`) | +10.7KB |
+| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`) | +6.7KB |
+| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.7KB |
+| `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +5.4KB |
+| `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +4.5KB |
 | `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | 見出しのフィルター欄(`headerFilters` / `headerFilterHeight`、列の `headerFilter`。`filtering` も要る。2 つの条件 `filterConditions` は `filtering` にある) | +6.7KB |
-| `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
-| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +4.2KB |
-| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +4.7KB |
-| `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +3.8KB |
-| `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +4.3KB |
-| `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +2.9KB |
-| `grouping` | `groupingFeature` | 行グルーピングと集計(`columns[].rowGroup` / `aggFunc`) | +2.8KB |
-| `columnAutosize` | `columnAutosizeFeature` | 列幅の自動調整(境界のダブルクリック・列メニューの項目・`autoSizeColumns`) | +2.5KB |
-| `scrollHint` | `scrollHintFeature` | スクロール位置インジケーター(`scrollHint`) | +2.4KB |
-| `toolPanel` | `toolPanelFeature` | ツールパネル(フィルター管理 / 列の表示 / 並び替え。部品は遅延読み込み) | +2.4KB(+ 遅延 7.1KB) |
-| `selectionAggregates` | `selectionAggregatesFeature` | 選択範囲の集計(`showSelectionAggregates`) | +2.2KB |
-| `labelRow` | `labelRowFeature` | ラベル行(`labelRow`) | +1.9KB |
+| `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +4.6KB |
+| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +4.3KB |
+| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +5.3KB |
+| `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +4.0KB |
+| `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +4.9KB |
+| `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +3.1KB |
+| `grouping` | `groupingFeature` | 行グルーピングと集計(`columns[].rowGroup` / `aggFunc`) | +3.0KB |
+| `columnAutosize` | `columnAutosizeFeature` | 列幅の自動調整(境界のダブルクリック・列メニューの項目・`autoSizeColumns`) | +2.9KB |
+| `scrollHint` | `scrollHintFeature` | スクロール位置インジケーター(`scrollHint`) | +2.7KB |
+| `toolPanel` | `toolPanelFeature` | ツールパネル(フィルター管理 / 列の表示 / 並び替え。部品は遅延読み込み) | +2.4KB(+ 遅延 8.5KB) |
+| `selectionAggregates` | `selectionAggregatesFeature` | 選択範囲の集計(`showSelectionAggregates`) | +2.7KB |
+| `labelRow` | `labelRowFeature` | ラベル行(`labelRow`) | +1.8KB |
 | `totalRow` | `totalRowFeature` | 合計行(`totalRow`) | +1.8KB |
 | `motionExtras` | `motionExtrasFeature` | 変更のハイライト、コピー範囲の点線(切り取りの点線は本体)、十字ホバー(`highlightChanges` / `showCopyRange` / `hoverHighlight`) | +1.5KB |
-| `pinnedRows` | `pinnedRowsFeature` | 固定行(`pinnedTopRows` / `pinnedBottomRows`) | +1.5KB |
-| `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.5KB |
-| `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.4KB |
-| `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date の `picker: 'calendar'`。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.0KB(+ 遅延 3.3KB) |
-| `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.2KB |
-| `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.3KB |
-| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.5KB |
+| `pinnedRows` | `pinnedRowsFeature` | 固定行(`pinnedTopRows` / `pinnedBottomRows`) | +1.9KB |
+| `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.6KB |
+| `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.6KB |
+| `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date の `picker: 'calendar'`。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.2KB(+ 遅延 3.2KB) |
+| `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.4KB |
+| `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.9KB |
+| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.3KB |
 | `rangeDecorations` | `rangeDecorationsFeature` | 範囲の飾り(`rangeDecorations`) | +2.8KB |
-| `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +1.9KB |
-| `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.1KB |
-| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
-| `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.4KB |
-| `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
-| `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 0.9KB) |
-| `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.3KB |
+| `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +2.5KB |
+| `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.5KB |
+| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.8KB |
+| `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.5KB |
+| `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +6.0KB |
+| `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.5KB(+ 遅延 0.9KB) |
+| `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.5KB |
+| `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
+| `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.8KB |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
-| `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
+| `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.5KB |
 
-サイズ(初期読み込みの JS の gzip。esbuild で minify・React は外部化・`@tanstack/virtual-core` 込み。2026-12-07 の dist で計測):
+サイズ(初期読み込みの JS の gzip。esbuild で minify・React は外部化・`@tanstack/virtual-core` 込み。2026-12-13 の dist で計測):
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 274KB |
-| `/lite` 機能なし | 約 130KB |
-| `/lite` + `standardFeatures` | 約 159KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 164KB |
+| 全部入り(`SpreadsheetGrid`) | 約 289KB |
+| `/lite` 機能なし | 約 134KB |
+| `/lite` + `standardFeatures` | 約 164KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 169KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
@@ -3938,7 +4018,8 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-chip` | 条件付き書式の状態チップ(色味は `.ssg-chip--neutral` / `.ssg-chip--info` / `.ssg-chip--good` / `.ssg-chip--warning` / `.ssg-chip--critical`、任意色は `.ssg-chip--custom`。中身は `.ssg-chip-icon` / `.ssg-chip-label`)。 |
 | `.ssg-body-cell--row-hovered` | 行ホバー中のセル(`enableRowHover` 有効時)。 |
 | `.ssg-body-cell--autoheight` | auto-height 列のセル(箱は行の高さ。中身は子要素 `.ssg-autoheight-content` に入り、その高さで行の高さを測る)。 |
-| `.ssg-body-cell--valign-top` | auto-height で伸びた行で、中身を上にそろえたセル(`verticalAlign`。`autoHeight` の列は既定でこれ)。 |
+| `.ssg-body-cell--valign-top` | `rowHeight` より高い行(auto-height で伸びた行・`getRowHeight` で高くした行)で、中身を上にそろえたセル(`verticalAlign`。`autoHeight` と `wrapText` の列は既定でこれ)。 |
+| `.ssg-body-cell--wrap` | 列の `wrapText` で文字を折り返すセル(セルの高さで切り、入りきらない最後の行は「…」。1.20.0 から)。 |
 | `.ssg-body-cell--align-center` / `.ssg-body-cell--align-right` | `column.align` の水平寄せ。 |
 | `.ssg-header-cell--align-center` / `.ssg-header-cell--align-right` | 列見出しの水平寄せ(`column.headerAlign`。書かなければ `column.align`)。右寄せは並びが鏡写し(状態とホバーの操作が左)。 |
 | `.ssg-body-cell--row-drag-handle` | 行ドラッグ(`enableRowDrag`)のハンドル列のセル。 |
@@ -3946,6 +4027,9 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-row-drop-indicator` | 行ドラッグの挿入位置の線。 |
 | `.ssg-row-checkbox` | 行選択 / checkbox 列のチェックボックス。 |
 | `.ssg-cell-editor` | セルエディタの枠。 |
+| `.ssg-body-row--row-editing` | 行単位の編集(`editMode: 'row'`)で編集中の行(ペインごとの行コンテナ。中のセルはアクセント色を薄く混ぜた背景。1.20.0 から)。 |
+| `.ssg-body-cell--row-edit-error` | 行単位の編集で、保存しようとして検査(`validateRow` / 列の `validate`)を通らなかった欄のセル(赤い枠。`aria-invalid="true"`。1.20.0 から)。 |
+| `.ssg-row-edit-strip` | 行単位の編集の行の下(入らなければ上)に浮かぶ帯(表の中。メッセージと「保存」「取消」のボタン。属性 `data-ssg-row-edit-strip`。1.20.0 から)。 |
 | `.ssg-copy-range-overlay` | コピー範囲の動く点線(`showCopyRange`)。 |
 | `.ssg-selection-overlay--extra` | 複数の範囲(`multiRangeSelection`)で、最後の範囲より前に足した範囲の枠(1px。塗りは最後の範囲と同じなので、重なった所は濃くなる。最後の範囲には付かない。1.19.0 から)。 |
 | `.ssg-save-indicator` | SSRM の書き戻しの保存状態の印(状態はセルの `data-ssg-save`)。 |
@@ -3980,6 +4064,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-col-dragging="live"]` | `columnDragMotion="live"` で掴んでいる列のセル。 |
 | `[data-ssg-row-dragging]` | ドラッグ中の行(`.ssg-body-row`)。 |
 | `[data-ssg-label-row]` | ラベル行の行要素(`.ssg-body-row`)。 |
+| `[data-ssg-row-edit-strip]` / `[data-ssg-row-edit-button="save" \| "cancel"]` | 行単位の編集の帯(`.ssg-row-edit-strip`)/ その「保存」「取消」のボタン(1.20.0 から)。 |
 | `[data-ssg-new-row="empty" \| "draft"]` | 入力行(`newRow`)の行要素(`.ssg-body-row--new`)。値を書いていない / 下書き(1.10.0 から)。 |
 | `[data-ssg-tree-level]` | ツリーデータ(`treeData`)の行要素(`.ssg-body-row`)。値は深さ(一番上 = 0。1.9.0 から)。 |
 | `[data-ssg-row-span]` / `[data-ssg-col-span]` | 結合したセル(`.ssg-body-cell--spanned`)。値は使う行 / 列の数(縦の結合は `data-ssg-row-span`、横の結合は `data-ssg-col-span`。1.16.0 から)。 |

@@ -48,7 +48,8 @@ describe('上限を超えたときの開発時の警告(G-14)', () => {
     }
   });
 
-  it('展開行の論理全高の上限: 行数が上下しても 1 回だけ', () => {
+  // 変更(1.20.0): 論理全高が上限を超えても展開行を描く(縮めて写す)ので、警告は出さない。
+  it('展開行の論理全高が上限を超えても警告しない(1.20.0)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const columns: GridColumn<Row>[] = [{ key: 'note', title: 'メモ', width: 120 }];
@@ -76,7 +77,7 @@ describe('上限を超えたときの開発時の警告(G-14)', () => {
       act(() => {
         ref.current?.setDetailRowExpanded(2, true);
       });
-      expect(countWarnings(warn, '展開行は論理全高')).toBe(1);
+      expect(countWarnings(warn, '展開行は論理全高')).toBe(0);
     } finally {
       warn.mockRestore();
     }

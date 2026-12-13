@@ -1,0 +1,128 @@
+---
+title: 行ごとの高さ
+description: 行ごとに高さを変える(getRowHeight)・高い行で長い文字を折り返す(wrapText)・行の数に上限が無いしくみ
+---
+
+`getRowHeight` で、データの行ごとに高さ(px)を決められます(1.20.0 から)。メモの長い行だけ高くする・行の種類で高さを変える、といった表に使います。長い文字は列の `wrapText` で折り返します。行の数に上限はありません。
+
+## デモ(問い合わせの一覧)
+
+<RowHeightDemo />
+
+- メモの長い行は 60px、さらに長い行は 96px、短い行は既定の 36px です。メモの列は `wrapText` で折り返し、入りきらない最後の行は「…」になります。
+- メモを書き換える(ダブルクリックか `F2`。改行は `Alt+Enter`)と、その行の高さだけが変わります。
+- 一番上の「お知らせ」は固定行です。固定行の高さも `getRowHeight` で決めています(`ctx.pinned` が `'top'`)。
+- 「30 万行にする」で、高さの合計が 15,000,000px を超える表になります。スクロールの位置を縮めて写すので、`Ctrl+End` で最後の行まで届き、キー操作もずれません。
+
+## 使い方
+
+```tsx tab="React"
+// コンポーネントの外で作ります(描くたびに新しい関数だと、すべての行の高さを引き直します)
+const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // undefined は rowHeight
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={[
+    { key: 'name', title: '名前' },
+    { key: 'note', title: 'メモ', width: 280, wrapText: true },
+  ]}
+  getRowHeight={getRowHeight}
+/>;
+```
+```tsx tab="Solid"
+const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // undefined は rowHeight
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={[
+    { key: 'name', title: '名前' },
+    { key: 'note', title: 'メモ', width: 280, wrapText: true },
+  ]}
+  getRowHeight={getRowHeight}
+/>;
+```
+
+- 高さ(px)を返します。`undefined` / `null` / 0 以下は `rowHeight`(0 以下は開発時に 1 回警告)です。
+- 2 つ目の引数は `{ rowIndex, rowKey, pinned? }`(`rowIndex` は表示の並びの通し番号)です。
+- 高さは `rows` か関数が変わったときに引き直します。前と同じ行のオブジェクトは呼び直さないので、1 つのセルを書いた後は変わった行だけを呼びます(100 万行でも数十 ms)。並べ替え・絞り込みでも呼び直さないので、`ctx.rowIndex`(並びの位置)で高さを変える関数は前の値のままです(位置で変えるなら関数を作り直します)。
+- 関数は見えている行だけでなく、すべての行で呼びます(高さの合計とスクロールの位置を決めるため)。重い計算は避け、行のオブジェクトの値から決めます。
+
+### 行の外の値で高さを変える
+
+開いている行の一覧や表示の切り替えなど、行のオブジェクトの外の値で高さを変えるときは、関数を作り直します(関数が変わると、すべての行の高さを引き直します)。Solid でも、関数の中で読んだ signal は追いません(値が変わっても高さは引き直さない)ので、下の例のように関数ごと替えます。
+
+```tsx tab="React"
+const getRowHeight = useCallback(
+  (row: Row) => (expanded.has(row.id) ? 120 : undefined),
+  [expanded], // expanded が変わったら関数を作り直す
+);
+```
+```tsx tab="Solid"
+// 関数を signal で渡し、値が変わったら新しい関数にします
+const getRowHeight = createMemo(() => {
+  const open = expanded();
+  return (row: Row) => (open.has(row.id) ? 120 : undefined);
+});
+
+<SpreadsheetGrid rows={rows()} columns={columns} getRowHeight={getRowHeight()} />;
+```
+
+## 行の数に上限が無いしくみ
+
+ブラウザには 1 つの要素の高さに上限があり(Chrome は約 3,355 万 px、Firefox は約 1,790 万 px)、位置の計算も約 1,678 万 px を超えると 1px より細かく扱えません。Firefox はさらに約 895 万 px より先で、列見出しなどの `position: sticky` を追いません。
+
+そこでグリッドは、本体の高さを 15,000,000px(Firefox は 8,000,000px)までに抑え、高さの合計がそれを超える表では、スクロールの位置を「表の中の位置」へ読み替えて描く行を決めます(スクロールの位置を縮めて写す)。高さのそろった 100 万行の表で前から使っているしくみで、1.20.0 から行ごとに高さの違う表でも同じように動きます。
+
+- 行の位置は、行の高さを足し上げた表(累積和)から二分探索で引きます。100 万行でも 1 回の引き当ては一瞬です。高さの変わった行があっても、関数を呼び直すのは変わった行だけで、表の作り直しは 100 万行で十数 ms です。
+- 描く行の位置は、見えている範囲の近くを起点に測ります。大きな数を transform や `top` に入れないので、表の真ん中でも末尾でも行が隙間なく並びます。
+- 見えている行の位置・キー操作(`Ctrl+End` など)・`scrollToRow`・クリックの当たり・行のドラッグは、読み替えた位置で計算するのでずれません。
+- 縮めている間は、スクロールバーやホイールで動かした量のおよそ「高さの合計 ÷ 15,000,000px」倍だけ進みます(30 万行で高さの合計が 1,800 万 px なら約 1.2 倍)。
+
+## 見ている行は動かない
+
+画面より上の行の高さが変わっても(上の行のメモを書き換えて高くなった、など)、見ている行は同じ位置に留まります。グリッドが見えている一番上の行を覚えていて、高さが変わったぶんだけスクロールの位置を合わせ直すためです。`getRowHeight` を別の関数に替えたとき・外したとき(すべての行の高さが変わるとき)も同じです。並べ替え・絞り込みのときは、スクロールの位置のままです。
+
+## ほかの行と一緒に使う
+
+| 行 | 高さ |
+| --- | --- |
+| データの行 | `getRowHeight` の値(`undefined` なら `rowHeight`) |
+| グループ行・ラベル行(`labelRow.height`)・合計行・入力行(`newRow`) | 今の高さのまま(関数は呼ばない) |
+| 固定行(`pinnedTopRows` / `pinnedBottomRows`) | `getRowHeight` の値(`ctx.pinned` が `'top'` / `'bottom'`、`rowIndex` は固定行の配列の中の番号) |
+| 展開行(`detailRow`)を開いた行 | 行の高さ + 帯の高さ |
+| `autoHeight` の列がある行 | 関数の値を下限に、中身に合わせて伸びる(測るのは 50,000 行まで。超えると関数の高さのまま) |
+
+ページ送り(`pagination`)の表では、今のページの行だけを使います。serverSide(`dataSource`)でも、読み込んだ行に使います(読み込み中の行は `rowHeight`)。
+
+## 高い行の中身
+
+`rowHeight` より高い行は、グリッドか列の `verticalAlign` のとおりに中身をそろえます。書かなければ、折り返す列(`wrapText` と `autoHeight` の列)は上、ほかは真ん中です。上にそろえたセルには `.ssg-body-cell--valign-top` が付きます。
+
+長い文字は列の `wrapText: true` で折り返します。改行と列の幅で折り返し、セルの高さで切ります(入りきらない最後の行は「…」)。
+
+折り返したセルの文字は `line-height: 1.4`、上下の余白は 0.4em です。n 行を見せる行の高さの目安は「文字の大きさ × (1.4 × n + 0.8) + 1px(下の罫線)」で、14px の文字なら 2 行で 52px、3 行で 71px です。入る行数はグリッドが行の高さから数えるので、文字の大きさを変えても「…」の位置は合います。
+
+| | `wrapText` | `autoHeight` |
+| --- | --- | --- |
+| 行の高さ | 変えない(`getRowHeight` か `rowHeight`) | 中身に合わせて伸ばす |
+| 測る | 測らない(どの行数でも軽い) | 描いた行を測る(50,000 行まで) |
+| 入りきらない文字 | 最後の行を「…」で切る | すべて見せる |
+
+```css
+/* 折り返すセルの文字を小さくする例 */
+.my-grid .ssg-body-cell--wrap {
+  font-size: 12px;
+}
+```
+
+## /lite
+
+`/lite` では機能セットに `rowHeightsFeature` を足します(`standardFeatures` には入っていません)。無いと `rowHeight` のままで、開発時に 1 回警告します。`wrapText` は本体にあるので、機能が無くても折り返します。
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, rowHeightsFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, rowHeights: rowHeightsFeature } });
+```

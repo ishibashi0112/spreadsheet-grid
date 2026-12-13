@@ -1,0 +1,50 @@
+// Mantine の Modal の中の行単位の編集
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await L.open({ dpr: Number(process.env.DPR || 1), path: process.env.P || '/' })
+  const modalOpen = () => page.evaluate(() => !!document.querySelector('.mantine-Modal-content'))
+  const dlog = () => page.evaluate(() => window.__dialogLog.map((e) => e.type + (e.data && e.data.reason ? ':' + e.data.reason + ':' + e.data.changed : '')))
+  const dcell = async (i, k) => page.evaluate(({ i, k }) => { const c = document.querySelector(`.mantine-Modal-content .ssg-body-row[data-row-index="${i}"] [data-ssg-col-key="${k}"]`); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: c.textContent } }, { i, k })
+  const strip = () => page.evaluate(() => { const s = document.querySelector('.mantine-Modal-content [data-ssg-row-edit-strip]') || document.querySelector('[data-ssg-row-edit-strip]'); if (!s) return null; const r = s.getBoundingClientRect(); const m = document.querySelector('.mantine-Modal-content').getBoundingClientRect(); return { inModal: !!s.closest('.mantine-Modal-content'), r: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], modal: [Math.round(m.left), Math.round(m.top), Math.round(m.right), Math.round(m.bottom)], text: s.textContent } })
+  await page.getByTestId('open-dialog').click(); await page.waitForTimeout(500)
+  console.log('modal open', await modalOpen())
+  // 1. 品名を編集して Esc → 行の取消、ダイアログは開いたまま
+  let c = await dcell(1, 'name'); await page.mouse.dblclick(c.x, c.y); await page.waitForTimeout(150)
+  await page.keyboard.type('X'); await page.waitForTimeout(100)
+  console.log('1 strip', JSON.stringify(await strip()))
+  await page.screenshot({ path: '../shots/t17-dialog-editing.png' })
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  console.log('1 after Esc: modal', await modalOpen(), 'log', JSON.stringify(await dlog()), 'cell', (await dcell(1, 'name')).text)
+  // 2. エディタを閉じた状態(Tab で数量へ → Enter で欄の確定?) → 帯にフォーカス → Esc
+  c = await dcell(2, 'qty'); await page.mouse.dblclick(c.x, c.y); await page.waitForTimeout(150)
+  await page.keyboard.press('Control+a'); await page.keyboard.type('0'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('2 Enter with qty 0: strip', JSON.stringify(await strip()), 'modal', await modalOpen(), 'log', JSON.stringify(await dlog()))
+  await page.screenshot({ path: '../shots/t17-dialog-error.png' })
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  console.log('2 Esc: modal', await modalOpen(), 'log', JSON.stringify(await dlog()), 'strip', JSON.stringify(await strip()))
+  // 3. 行の編集中に帯の「取消」へ Tab で移り Esc
+  c = await dcell(3, 'name'); await page.mouse.dblclick(c.x, c.y); await page.waitForTimeout(150)
+  await page.keyboard.type('Y'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.waitForTimeout(150)
+  console.log('3 focus', JSON.stringify(await L.active(page)))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  console.log('3 Esc on strip button: modal', await modalOpen(), 'log', JSON.stringify(await dlog()), 'focus', JSON.stringify(await L.active(page)))
+  // 4. 編集していないとき Esc → ダイアログが閉じる(1 セル選択)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+  console.log('4 Esc idle: modal', await modalOpen())
+  // 5. 開き直して、編集中に閉じるボタン(表の外)を押す → 保存? 
+  if (!(await modalOpen())) { await page.getByTestId('open-dialog').click(); await page.waitForTimeout(500) }
+  c = await dcell(0, 'name'); await page.mouse.dblclick(c.x, c.y); await page.waitForTimeout(150)
+  await page.keyboard.type('Z')
+  await page.getByTestId('dialog-close').click(); await page.waitForTimeout(400)
+  console.log('5 close while editing: modal', await modalOpen(), 'log', JSON.stringify(await dlog()))
+  await page.getByTestId('open-dialog').click(); await page.waitForTimeout(500)
+  console.log('5 reopen cell0', (await dcell(0, 'name')).text)
+  // 6. ×(閉じる)で無効の行の編集中
+  c = await dcell(1, 'name'); await page.mouse.dblclick(c.x, c.y); await page.waitForTimeout(150)
+  await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  console.log('6 invalid strip', JSON.stringify(await strip()))
+  await page.mouse.click(10, 450); await page.waitForTimeout(400) // オーバーレイを押す
+  console.log('6 overlay click: modal', await modalOpen(), 'log', JSON.stringify(await dlog()))
+  console.log('console', JSON.stringify(consoleMsgs.filter((m) => !/vite|DevTools/.test(m.text)).map((m) => m.text.slice(0, 160))))
+  await browser.close()
+})()

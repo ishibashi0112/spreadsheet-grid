@@ -1,5 +1,6 @@
 // 全部入りの機能セットです(SpreadsheetGrid が使う)。Required で型付けし、機能を足したときにここへの入れ忘れを型で検出します。
 import { autoHeightFeature } from './autoHeight';
+import { rowHeightsFeature } from './rowHeights';
 import { columnAutosizeFeature } from './columnAutosize';
 import { columnGroupsFeature } from './columnGroups';
 import { headerFiltersFeature } from './headerFilters';
@@ -10,6 +11,7 @@ import { contextMenuFeature } from './contextMenu';
 import { standardContextMenuFeature } from './standardContextMenu';
 import { cellNotesFeature } from './cellNotes';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
+import { rowEditFeature } from './rowEdit';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -43,6 +45,7 @@ import type { GridFeatures, SolidGridFeatures } from './types';
 export const fullGridFeatures = {
   export: exportFeature,
   autoHeight: autoHeightFeature,
+  rowHeights: rowHeightsFeature,
   conditionalFormat: conditionalFormatFeature,
   totalRow: totalRowFeature,
   pinnedRows: pinnedRowsFeature,
@@ -64,6 +67,7 @@ export const fullGridFeatures = {
   pagination: paginationFeature,
   cellSpan: cellSpanFeature,
   multiRangeSelection: multiRangeSelectionFeature,
+  rowEdit: rowEditFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

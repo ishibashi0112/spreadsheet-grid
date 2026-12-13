@@ -118,6 +118,13 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   ],
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
+  // 追加(1.20.0 / 行単位の編集と行の検査)
+  rowEdit: [
+    { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
+    { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },
+    { prop: 'onRowEditStart', isUsed: (props) => props.onRowEditStart !== undefined },
+    { prop: 'onRowEditStop', isUsed: (props) => props.onRowEditStop !== undefined },
+  ],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {
@@ -219,6 +226,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     { prop: 'showSaveStatus', isUsed: (props) => props.showSaveStatus === true },
   ],
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
+  // 追加(1.20.0 / 行ごとの高さ)
+  rowHeights: [{ prop: 'getRowHeight', isUsed: (props) => props.getRowHeight !== undefined }],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
   // ツリーデータ(React 版と同じ)。
   treeData: [
@@ -341,11 +350,6 @@ export type ShellDevWarningArgs = {
   autoHeight: () => boolean;
   hasAutoHeightColumn: () => boolean;
   viewRowCount: () => number;
-  detailRowEnabled: () => boolean;
-  detailExtraCount: () => number;
-  detailActive: () => boolean;
-  // 物理ボディ高さの上限(Firefox だけ下げる。警告の文に出す)。
-  maxBodyPx: () => number;
   globalFilterText: () => string;
   columnFilterCount: () => number;
   // 追加(1.8.0): trackChanges が効かない理由(機能があり trackChanges を指定したときだけ。効くなら null)。
@@ -417,15 +421,15 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
         warnOncePerGrid(
           warned,
           'autoHeightServerSide',
-          '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高にフォールバックします。\n' +
-            '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height.',
+          '[SpreadsheetGrid] serverSide(dataSource)では auto-height は未対応です(未ロード行の高さが不明なため)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n' +
+            '[SpreadsheetGrid] auto-height is not supported with serverSide (dataSource) because rows that are not loaded have no height. Falling back to a uniform row height (or getRowHeight when given).',
         );
       } else if (typeof reason === 'number') {
         warnOncePerGrid(
           warned,
           'autoHeightMaxRows',
-          `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${reason} 行)。uniform 行高にフォールバックします。\n` +
-            `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${reason}). Falling back to a uniform row height.`,
+          `[SpreadsheetGrid] auto-height は ${AUTO_HEIGHT_MAX_ROWS} 行までです(現在 ${reason} 行)。uniform 行高(getRowHeight があればその高さ)にフォールバックします。\n` +
+            `[SpreadsheetGrid] auto-height supports up to ${AUTO_HEIGHT_MAX_ROWS} rows (currently ${reason}). Falling back to a uniform row height (or getRowHeight when given).`,
         );
       }
     },
@@ -441,20 +445,6 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       );
     }
   });
-  // 展開行が描けない高さ(行の高さの合計 + 帯の高さが上限を超える。開いた状態は保つ)。
-  createChangeEffect(
-    () => args.detailRowEnabled() && args.detailExtraCount() > 0 && !args.detailActive(),
-    (overflow) => {
-      if (overflow) {
-        warnOncePerGrid(
-          warned,
-          'detailMaxBody',
-          `[SpreadsheetGrid] 展開行は論理全高(行高合計 + 帯高)が ${args.maxBodyPx()}px 以内のときだけ描画します(行数上限超過)。展開状態は保持されますが帯は描かれません。\n` +
-            `[SpreadsheetGrid] Detail rows are drawn only while the total height (rows + details) is at most ${args.maxBodyPx()}px (too many rows). The expanded state is kept, but the details are not drawn.`,
-        );
-      }
-    },
-  );
   // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter・onRowsChange が無い。React 版と同じ条件と文言)。
   //   変更(1.8.0 の実アプリでの点検 C1-06): 種類ごとにグリッド 1 つで 1 回だけ(React 版と同じ)。
   const trackChangesWarned = new Set<string>();
