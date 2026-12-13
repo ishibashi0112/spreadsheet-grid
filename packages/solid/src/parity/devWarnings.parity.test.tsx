@@ -544,4 +544,56 @@ describe('開発時の警告', () => {
       },
     });
   }, 30000);
+
+  // 追加(1.20.0): 行単位の編集と行ごとの高さの機能が無いとき・getRowHeight が正でない値を返したとき(1 回だけ)。
+  it('rowEdit / rowHeights の機能が無いとき・getRowHeight の値が正でないとき', async () => {
+    const columns = [
+      { key: 'name', title: '品名', width: 140 },
+      { key: 'qty', title: '数量', width: 90 },
+    ];
+    await expectParity({
+      features: [],
+      allowMissingFeatures: true,
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(4),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          height: 300,
+          editMode: 'row',
+          validateRow: () => null,
+          onRowEditStart: () => {},
+          onRowEditStop: () => {},
+          getRowHeight: () => 50,
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '機能が無いとき');
+        await ctx.act(() => {
+          ctx.log('stopRowEdit', call(ctx, 'stopRowEdit'));
+        });
+        logWarnings(ctx, 'stopRowEdit');
+      },
+    });
+    await expectParity({
+      features: ['rowHeights'],
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(4),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          height: 300,
+          getRowHeight: (row: Row) => (row.id === 2 ? -1 : row.id === 3 ? Number.NaN : undefined),
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '正でない値');
+        await ctx.setProps({ rows: makeRows(5) });
+        logWarnings(ctx, '行を替えた後(もう出さない)');
+        ctx.snapshot('rowHeight のまま');
+      },
+    });
+  }, 30000);
 });

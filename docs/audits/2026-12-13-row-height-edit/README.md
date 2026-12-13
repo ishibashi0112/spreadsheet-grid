@@ -10,7 +10,7 @@
 | 1a | core: 高さの累積和を縮めて写す(`computeAutoHeightVerticalGeometry` の scaling)・`getRowHeight` の高さの表・ラベル行と展開行の上限を外す・見ている行を保つ(上の行の高さの変化)・auto-height の測り直しの縮めた表への対応 | 済み(下の「段 1a の確かめ」) |
 | 1b | core: 行単位の編集の状態とコマンド(`editMode: 'row'`・`validateRow`・保存 / 取消・まとめて書く操作の行の検査) | 済み(下の「段 1b の作り」「段 1b の確かめ」) |
 | 2 | React 版 | 済み(下の「段 2 の作り」「段 2 の確かめ」) |
-| 3 | Solid 版 | まだ |
+| 3 | Solid 版 | 済み(下の「段 3 の作り」「段 3 の確かめ」) |
 | 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイドとデモ・プレイグラウンド・型のテスト | まだ |
 | 5 | 別視点の見直しの修正 | まだ |
 | 6 | ハーネス・3 ブラウザ・実アプリ 6 本の点検 | まだ |
@@ -94,3 +94,19 @@
 - 結合のテスト `SpreadsheetGrid.rowEdit.integration.test.tsx` 12 件(帯と onRowEditStart・Tab で下書き + Enter で保存 = onRowsChange 1 回・元に戻す 1 回で行が戻る・Esc で取消・最後の欄の Tab で保存のボタン・validateRow のメッセージと赤い枠 → 直して保存・`stopRowEdit` / `{ cancel }`・編集中の行への `setCellValues` は下書き・編集中の行の `Delete` は下書き・セル単位の表の貼り付けで検査を通らない行を書かず案内・セル単位の確定の拒否・`/lite` の警告)、`SpreadsheetGrid.rowHeights.integration.test.tsx` 6 件(行ごとの高さ・ctx と null / undefined・正でない値の警告は 1 回・固定行の `ctx.pinned`・折り返しの印と上そろえ・`/lite` の警告)。
 - 実ブラウザ(Chromium 158、ハーネスの basic を `__setProps` で。使い捨てのスクリプト): 帯は行のすぐ下・右寄せ、表の下の端の行では行の上、列の 'reject' はセルのエラーで止まり帯は残る、validateRow の文が帯に出て欄が赤い枠、スクロールで帯が行に付いていき、行が見えなくなると隠れる、Esc で取消。100 万行 × 行ごとの高さ(30 / 80px)で本体の高さは 15,000,040px(上限の中)、`Ctrl+End` で最後の行が下端にそろい列見出しも残る、真ん中へ飛んでも行は隙間なく並ぶ(transform は整数の px)。折り返しの列は 64px の行で 2 行で切れる。ページのエラーなし。
 - ゲート(段 2 の後): tsc 0 / 0・eslint 0・`vp test` 372 files / 4,353 tests・Solid 版 typecheck 0 / test 535 / test:ssr 13。
+
+## 段 3 の作り(Solid 版)
+
+- シェル(`SpreadsheetGrid.tsx`)は React 版と同じ形: 行モデルは「元 → ページ → 入力行(`entryRowModel`)→ 行の編集の下書き(`rowModel`)」。Solid は参照で読み直すので、編集中は下書きが変わるたびに行モデルの浅い写し(`{ ...model }`)を返して描き直しを伝える(編集していない間は同じオブジェクト)。まとめて書く操作(クリップボード・フィル・置換・Excel のキー・セルのコマンド・`renderCell` の `setValue`・ハンドル)は `editRows` / `writeRowsChange` / `fillRowsChange` / `fillAmendRowsChange` / `writeServerSideEdits` を通す。検索と置換は `findSearchRowModel`(下書きを読む)。元に戻すの前は `beforeRestore`。行の編集のコントローラは `connectController(engine.rowEdit, …, 'render', 'rowEdit')`、ルートへの `attach` は effect、帯の置き直しは行の位置・見える範囲・帯の中身が変わったときの effect(`rowEditStripLayout`)。
+- 帯は `view/GridRowEditStrip.tsx`(React 版と同じ DOM と class。機能の部品 `RowEditStrip`)。
+- 本体のセル(`view/GridBodyLayer.tsx`): 行ごとの memo で編集中の行・検査を通らない欄の列のキー・背の高い行のときのグリッドの縦の揃え(`rowTallAlign`。セルごとにシェルの props を読ませない)・折り返しの行数(`rowWrapLines`)を持ち、文字だけのセル(`renderTextCell`)と一般のセルの両方で `.ssg-body-cell--wrap` / `.ssg-body-cell--row-edit-error` / `aria-invalid` / `--ssg-wrap-lines`、行に `.ssg-body-row--row-editing`。背の高い行の上そろえは auto-height に限らない(React 版と同じ)。
+- 固定行(`view/GridPinnedRows.tsx`): 行ごとの高さと位置(`resolvePinnedRowHeights` の結果をシェルが渡す)、折り返すセル。
+- 折り返しの寸法はシェルが `createWrapTextMetricsStore` を `createExternalStoreSignal` で読み、折り返す列があるときだけ本体と固定行へ渡す(`wrapTextShownMetrics`)。
+- 機能なしの警告(`devWarnings.ts`)は React 版と同じ表。
+- 決めたこと: `onRowEditStop` の `changed` は下書きに直しがあったか(開いていたエディタの確定前の文字は数えない。帯の「取消」・`stopRowEdit({ cancel: true })` の直前に打っただけの文字は `changed: false`)。React 版も同じ(段 4 で API リファレンスに書く)。
+
+## 段 3 の確かめ
+
+- React 版と同じ操作で DOM と通知を比べるテスト `parity/rowEdit.parity.test.tsx` 5 件(帯と行の印・Tab の下書き・Enter で 1 回の onRowsChange・元に戻す 1 回 / validateRow のエラーの帯と赤い欄・保存できない・エラーを押すとその欄・Esc で取消 / 帯の「保存」「取消」と `stopRowEdit` / `{ cancel }` / `Delete` は行の検査で書かない・編集中の行への `setCellValues` は下書き / 行ごとの高さ・固定行の高さ・折り返すセル・背の高い行の揃え・`getRowHeight` と `verticalAlign` の差し替え)と `parity/devWarnings.parity.test.tsx` に 1 件(機能が無いときの 4 つの prop と `getRowHeight`・正でない値の警告は 1 回)。すべて React 版と一致。
+- 実ブラウザ(Chromium 158、Solid 版のハーネス = `audit:dev:solid` の basic、段 2 と同じ使い捨てのスクリプト)20 / 20: 帯の位置(下・右寄せ・下の端では上)・列の reject・帯の文と赤い枠・スクロールで付いていく・見えなくなったら隠す・取消、100 万行 × 行ごとの高さで本体 15,000,040px・`Ctrl+End`・列見出し・真ん中の並び、折り返しの 2 行。開発時の警告(`HUGE_FAN_OUT` ほか)を含めページのエラーなし。
+- ゲート(段 3 の後): eslint 0・Solid 版 typecheck 0 / test 541(59 files)/ test:ssr 13。React 版と core は段 2 から変えていない。

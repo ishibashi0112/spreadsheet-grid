@@ -2,7 +2,8 @@
 //   - 表示だけ。選択 / 編集 / 貼り付け / コピー / キー操作 / ホバーに入らない(合計行と同じ)。セルに pointer 系のハンドラを付けず、
 //     data-row-index / data-row-key も持たない。行に入ったら行ホバーを外す。
 //   - セルは本体と同じ見た目の部品(.ssg-body-cell)で、列の valueFormatter / renderCell(ctx.pinned)/ cellClassName /
-//     条件付き書式の色(集計は本体の行)/ checkbox 列の印で描く。合成列(展開のトグルなど)は空。高さは rowHeight。
+//     条件付き書式の色(集計は本体の行)/ checkbox 列の印で描く。合成列(展開のトグルなど)は空。高さは rowHeight
+//     (変更、1.20.0: 行ごとの高さ getRowHeight の ctx.pinned があればその高さ)。
 //   - 配置: 上は列見出しの直後の sticky の器(top = 列見出しの高さ)、下は本体ぶんの空きの後の sticky の器(bottom = 合計行の高さ)。
 //   行は位置で対応させます(keyed={false}。利用側が毎回作り直す集計の行でも、変わった文字だけを書き換える)。
 import { For, Show, createMemo } from 'solid-js';
@@ -26,6 +27,7 @@ import { px } from '../primitives/style';
 import { CHIP_COMPACT_MAX_WIDTH } from './GridBodyLayer';
 import type { GridPaneKind } from './GridHeaderRow';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
+import { resolveWrapTextLines, type WrapTextMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -35,6 +37,10 @@ type GridPinnedRowsProps<T> = {
   rowHeaderWidth: number;
   rows: readonly T[];
   rowHeight: number;
+  // 追加(1.20.0 / 行ごとの高さ): 行ごとの高さ(getRowHeight の ctx.pinned。無ければどの行も rowHeight)。
+  rowHeights?: readonly number[] | null | undefined;
+  // 追加(1.20.0 / 列の wrapText): 折り返したセルの行数を決める寸法(本体と同じ。測れるまでは null)。
+  wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 上: 列見出しの高さ(sticky の top)。下: 合計行の高さ(sticky の bottom)。
   stickyOffset: number;
   // 下だけ: 本体(行の層)の物理の高さ。器の通常の流れの位置を箱の下端にするための空き(上は 0)。
@@ -64,6 +70,20 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_PINNED_ROWS_LOCALE_TEXT>();
   // 見えるセルが無いペインの行は支援技術から隠す(セルを持たない行を表に出さない)。
   const hidden = () => !props.ownsRowHeader && props.entries.length === 0;
+  // 行ごとの高さと上端(行ごとの高さが無ければ rowHeight の等間隔。React 版と同じ)。
+  const layout = createMemo(() => {
+    const heights = props.rowHeights;
+    const tops: number[] = [];
+    const sizes: number[] = [];
+    let total = 0;
+    for (let index = 0; index < props.rows.length; index += 1) {
+      const height = heights?.[index] ?? props.rowHeight;
+      tops.push(total);
+      sizes.push(height);
+      total += height;
+    }
+    return { tops, sizes, total };
+  });
   return (
     <>
       <Show when={props.bodyHeight > 0}>
@@ -71,12 +91,14 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
       </Show>
       <div
         class={['ssg-pinned-rows', `ssg-pinned-rows--${props.position}`]}
-        style={{ [props.position]: px(props.stickyOffset), height: px(props.rows.length * props.rowHeight) }}
+        style={{ [props.position]: px(props.stickyOffset), height: px(layout().total) }}
         onPointerEnter={() => props.onPointerEnter()}
       >
         <For each={props.rows} keyed={false}>
           {(row, index) => {
             const rowKey = () => props.rowKeyGetter(row(), index);
+            const height = createMemo(() => layout().sizes[index] ?? props.rowHeight);
+            const top = createMemo(() => layout().tops[index] ?? index * props.rowHeight);
             const rowSlot = createMemo(() =>
               resolveSlotProps<JSX.CSSProperties>(
                 props.getRowClassName?.(row(), index, {
@@ -97,7 +119,7 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                 aria-rowindex={props.ariaRowIndexStart + index}
                 aria-hidden={hidden() ? 'true' : undefined}
                 class={['ssg-pinned-row', rowSlot().className]}
-                style={{ ...rowSlot().style, height: px(props.rowHeight), top: px(index * props.rowHeight) }}
+                style={{ ...rowSlot().style, height: px(height()), top: px(top()) }}
               >
                 <Show when={props.ownsRowHeader}>
                   <div
@@ -115,7 +137,7 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                       ...rowSlot().style,
                       width: px(props.rowHeaderWidth),
                       'min-width': px(props.rowHeaderWidth),
-                      height: px(props.rowHeight),
+                      height: px(height()),
                     }}
                   >
                     <svg
@@ -175,6 +197,8 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                         ? feature.resolveColorScaleBackground(format, value(), props.conditionalFormatStats.get(unbound().key))
                         : null;
                     });
+                    // 追加(1.20.0 / 列の wrapText): 折り返すセルは本体と同じ(背の高い行では上にそろえ、入る行数で切る)。
+                    const wrap = () => column().wrapText === true;
                     const dataBarColor = () => {
                       const bar = dataBar();
                       const format = rules()?.dataBar;
@@ -256,6 +280,8 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                             'ssg-body-cell--cf-scale': scaleBackground() !== null,
                             'ssg-body-cell--chip-compact':
                               rules()?.chips !== undefined && entry().paneLocalSize < CHIP_COMPACT_MAX_WIDTH,
+                            'ssg-body-cell--wrap': wrap(),
+                            'ssg-body-cell--valign-top': wrap() && height() > props.rowHeight,
                           },
                         ]}
                         style={{
@@ -266,7 +292,9 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                           left: px(props.leadingWidth + entry().paneLocalStart),
                           width: px(entry().paneLocalSize),
                           'min-width': px(entry().paneLocalSize),
-                          height: px(props.rowHeight),
+                          height: px(height()),
+                          '--ssg-wrap-lines':
+                            wrap() && props.wrapTextMetrics ? resolveWrapTextLines(height(), props.wrapTextMetrics) : undefined,
                         }}
                       >
                         <Show when={dataBar()}>

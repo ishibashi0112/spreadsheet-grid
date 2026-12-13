@@ -118,8 +118,13 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   ],
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
-  // 追加(1.20.0 / 行単位の編集): prop editMode / validateRow は段 3(Solid 版の配線)で足します。
-  rowEdit: [],
+  // 追加(1.20.0 / 行単位の編集と行の検査)
+  rowEdit: [
+    { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
+    { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },
+    { prop: 'onRowEditStart', isUsed: (props) => props.onRowEditStart !== undefined },
+    { prop: 'onRowEditStop', isUsed: (props) => props.onRowEditStop !== undefined },
+  ],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {
@@ -221,8 +226,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     { prop: 'showSaveStatus', isUsed: (props) => props.showSaveStatus === true },
   ],
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
-  // 追加(1.20.0 / 行ごとの高さ): prop getRowHeight は段 3(Solid 版の配線)で足します。
-  rowHeights: [],
+  // 追加(1.20.0 / 行ごとの高さ)
+  rowHeights: [{ prop: 'getRowHeight', isUsed: (props) => props.getRowHeight !== undefined }],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
   // ツリーデータ(React 版と同じ)。
   treeData: [

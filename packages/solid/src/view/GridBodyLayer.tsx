@@ -46,6 +46,8 @@ import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/
 import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
 import type { FindIndex, FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { UnsavedCells } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
+// 追加(1.20.0 / 文字を折り返す列 wrapText): 行の高さに入る行数。
+import { resolveWrapTextLines, type WrapTextMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 import type { SolidGridFeatures } from '../features/types';
 import type {
   GridColumn,
@@ -286,6 +288,11 @@ type GridBodyLayerProps<T> = {
   changeNavRowKey?: GridRowKey | null | undefined;
   // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に足す名札(無ければ undefined)。
   activeCellDecorationText?: string | undefined;
+  // 追加(1.20.0 / 行単位の編集): 編集中の行(ページの中の番号)と検査(validateRow)を通らない欄の列のキー(行の編集が無ければ
+  //   null)。行に .ssg-body-row--row-editing、欄のセルに .ssg-body-cell--row-edit-error と aria-invalid(React 版と同じ)。
+  rowEditState?: { viewRow: number; errorKeys: ReadonlySet<string> } | null | undefined;
+  // 追加(1.20.0 / wrapText): 折り返すセルの 1 行の高さと上下の余白(折り返す列が無い・測れないときは null = 行数で切らない)。
+  wrapTextMetrics?: WrapTextMetrics | null | undefined;
   // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)と、結合の中身を留める上の位置
   //   (列見出し + 上の固定行の高さ)。結合を描く行は transform ではなく top で置き(sticky は transform の中で効かない)、下の行に
   //   重ねます(React 版と同じ)。
@@ -691,6 +698,30 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 //   直接読ませない(auto-height の切り替えで、シェルの値の購読がセルの数の 2 倍になる。Solid の開発ビルドの
                 //   HUGE_FAN_OUT は 2,000 から)。
                 const rowAutoHeight = createMemo(() => !!props.autoHeight);
+                // 追加(1.20.0): 背の高い行(行ごとの高さ getRowHeight か auto-height で、行の高さ rowHeight より高い)のときの、グリッドの
+                //   縦の揃え(未指定は null。背の高くない行は false = どのセルも真ん中)。セルは列の verticalAlign → これ → 既定の順に
+                //   読みます(セルごとにシェルの props を読ませない)。変更(1.20.0): auto-height に限らない(React 版と同じ)。
+                const rowTallAlign = createMemo((): GridVerticalAlign | null | false =>
+                  rowSize() > props.rowHeight ? (props.verticalAlign ?? null) : false,
+                );
+                // 追加(1.20.0 / wrapText): 折り返すセルの行数(行の高さに入る行。折り返す列が無い・測れないときは null)。
+                const rowWrapLines = createMemo((): number | null => {
+                  const metrics = props.wrapTextMetrics;
+                  return metrics ? resolveWrapTextLines(rowSize(), metrics) : null;
+                });
+                // 追加(1.20.0 / 行単位の編集): 編集中の行かと、検査(validateRow)を通らない欄の列のキー(無ければ undefined)。
+                const rowEditing = createMemo(
+                  () => !isEntry && !isRemoved && props.rowEditState != null && props.rowEditState.viewRow === rowIndex(),
+                );
+                const rowEditErrorKeys = createMemo((): ReadonlySet<string> | undefined => {
+                  const state = rowEditing() ? props.rowEditState : null;
+                  return state && state.errorKeys.size > 0 ? state.errorKeys : undefined;
+                });
+                // セルの縦の揃えが上か(背の高い行だけ。auto-height の器のセルと折り返すセルは未指定なら上)。
+                const alignTopOf = (column: GridColumn<T>, contentTop: boolean): boolean => {
+                  const tall = rowTallAlign();
+                  return tall !== false && (column.verticalAlign ?? tall ?? (contentTop ? 'top' : 'center')) === 'top';
+                };
                 const isHovered = createMemo(() => !isRemoved && props.hoveredRowIndex === rowIndex());
                 // 変更(1.10.0 / 入力行): 入力行の getRowClassName は下書きのときだけ(React 版と同じ)。
                 const rowSlot = createMemo(() =>
@@ -852,11 +883,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         }))
                     );
                   };
-                  // 背の高い行で上にそろえるか(auto-height のときだけ。飾りの無い列は auto-height の器を持たないので既定は真ん中)。
-                  const alignTop = () =>
-                    rowAutoHeight() &&
-                    rowSize() > props.rowHeight &&
-                    (column().verticalAlign ?? props.verticalAlign ?? 'center') === 'top';
+                  // 追加(1.20.0 / wrapText): 文字を折り返すセル(文字だけのセルは auto-height の器も結合も持たない)。
+                  const isWrap = () => column().wrapText === true;
+                  // 背の高い行で上にそろえるか(飾りの無い列は auto-height の器を持たないので既定は真ん中、折り返すセルは上)。
+                  // 変更(1.20.0): 行ごとの高さ(getRowHeight)で背の高い行も(auto-height に限らない)。
+                  const alignTop = () => alignTopOf(column(), isWrap());
+                  // 追加(1.20.0 / 行単位の編集): 検査(validateRow)を通らない欄。
+                  const rowEditError = () => rowEditErrorKeys()?.has(untrack(unbound).key) === true;
                   // この列の検索のヒット。行にヒットがあるときだけ memo にする(項目が作り直されても、同じヒットなら印を作り直さない)。
                   const findRanges = createMemoWhen(
                     () => rowFindHits() !== undefined,
@@ -875,6 +908,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       aria-colindex={colIndex() + 2}
                       aria-selected={isSelected() ? 'true' : 'false'}
                       aria-readonly={readOnlyCell() ? 'true' : undefined}
+                      aria-invalid={rowEditError() ? 'true' : undefined}
                       aria-description={describeCell(unsavedText(), isActive())}
                       id={isActive() ? props.activeCellDomId : undefined}
                       aria-owns={editingCol() === colIndex() ? props.cellEditorDomId : undefined}
@@ -885,7 +919,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         textCellBase().className,
                         column().align === 'center' && 'ssg-body-cell--align-center',
                         column().align === 'right' && 'ssg-body-cell--align-right',
+                        isWrap() && 'ssg-body-cell--wrap',
                         alignTop() && 'ssg-body-cell--valign-top',
+                        rowEditError() && 'ssg-body-cell--row-edit-error',
                         readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
                         unsavedText() !== null && 'ssg-body-cell--unsaved',
                         originalText() !== null && 'ssg-body-cell--with-original',
@@ -904,6 +940,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         height: px(rowSize()),
                         'word-break': column().wordBreak,
                         'line-break': column().lineBreak,
+                        // 追加(1.20.0 / wrapText): 行の高さに入る行数(styles.css の -webkit-line-clamp)。
+                        '--ssg-wrap-lines': isWrap() ? (rowWrapLines() ?? undefined) : undefined,
                         'z-index': isActive() ? 3 : 1,
                       }}
                     >
@@ -1134,20 +1172,16 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   ほかの列は真ん中(1 行の行ではどれも真ん中)。
                       //   2 つの真偽値は 1 つの値(1 = auto-height のセル、2 = 上にそろえる)にまとめます。auto-height を使わない
                       //   ときは memo を作らず、行ごとの rowAutoHeight だけを読みます。
-                      const autoHeightFlags = createMemoWhen(
-                        rowAutoHeight,
-                        () => {
-                          const content = column().autoHeight === true;
-                          const top =
-                            rowSize() > props.rowHeight &&
-                            (column().verticalAlign ?? props.verticalAlign ?? (content ? 'top' : 'center')) === 'top';
-                          return (content ? 1 : 0) | (top ? 2 : 0);
-                        },
-                        0,
-                      );
+                      // 変更(1.20.0): 揃えは背の高い行(getRowHeight を含む)で決めるので、ここは器のセルかだけ。
+                      const autoHeightContent = createMemoWhen(rowAutoHeight, () => column().autoHeight === true, false);
                       // 変更(1.16.0): 結合のセルの中身は行の高さを決めません(測らない)。
-                      const isAutoHeightCell = () => (autoHeightFlags() & 1) !== 0 && !spanned();
-                      const alignTop = () => (autoHeightFlags() & 2) !== 0;
+                      const isAutoHeightCell = () => autoHeightContent() && !spanned();
+                      // 追加(1.20.0 / wrapText): 文字を折り返すセル(auto-height の器のセルと結合のセルは除く)。行の高さに入る行数で切ります。
+                      const isWrapCell = () => column().wrapText === true && !isAutoHeightCell() && !spanned();
+                      // 背の高い行での縦の揃え(未指定は auto-height の器のセルと折り返すセルが上、ほかは真ん中)。
+                      const alignTop = () => alignTopOf(column(), autoHeightContent() || isWrapCell());
+                      // 追加(1.20.0 / 行単位の編集): 検査(validateRow)を通らない欄。
+                      const rowEditError = () => rowEditErrorKeys()?.has(untrack(unbound).key) === true;
                       const markOverflowTooltip = () =>
                         shouldMarkCellOverflowTooltip({
                           enabled: cellEnv().showCellOverflowTooltip,
@@ -1249,7 +1283,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           aria-colindex={colIndex() + 2}
                           aria-selected={isSelected() ? 'true' : 'false'}
                           aria-readonly={readOnlyCell() ? 'true' : undefined}
-                          aria-invalid={invalidMessage() !== null ? 'true' : undefined}
+                          aria-invalid={invalidMessage() !== null || rowEditError() ? 'true' : undefined}
                           aria-description={describeCell(tooltipText(), isActive())}
                           id={isActive() ? props.activeCellDomId : undefined}
                           aria-owns={isEditing() ? props.cellEditorDomId : undefined}
@@ -1269,7 +1303,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             scaleBackground() !== null && 'ssg-body-cell--cf-scale',
                             formatRules()?.chips !== undefined && size() < CHIP_COMPACT_MAX_WIDTH && 'ssg-body-cell--chip-compact',
                             isAutoHeightCell() && 'ssg-body-cell--autoheight',
+                            isWrapCell() && 'ssg-body-cell--wrap',
                             alignTop() && 'ssg-body-cell--valign-top',
+                            rowEditError() && 'ssg-body-cell--row-edit-error',
                             readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
                             // 追加(1.9.0 の点検 案 A「今の見た目 + 目印のクラス」): 子を持つ行の集計のセル(公開の契約)。
                             treeAggregates() !== undefined && 'ssg-body-cell--tree-aggregate',
@@ -1306,6 +1342,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             height: px(spanDraw()?.height ?? rowSize()),
                             'word-break': column().wordBreak,
                             'line-break': column().lineBreak,
+                            // 追加(1.20.0 / wrapText): 行の高さに入る行数(styles.css の -webkit-line-clamp)。
+                            '--ssg-wrap-lines': isWrapCell() ? (rowWrapLines() ?? undefined) : undefined,
                             'z-index': isActive() ? 3 : 1,
                           }}
                         >
@@ -1365,6 +1403,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         props.changeNavRowKey !== undefined &&
                         props.changeNavRowKey === rowKey() &&
                         'ssg-body-row--change-target',
+                      // 追加(1.20.0 / 行単位の編集): 編集中の行(公開の契約)。
+                      rowEditing() && 'ssg-body-row--row-editing',
                       // 追加(1.16.0 の別視点のレビュー): 縦の結合を描く行(内部のクラス。行の枠は押せず、塗りはセルで)。
                       spanHost() && 'ssg-body-row--span-host',
                     )}
