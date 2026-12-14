@@ -1742,7 +1742,7 @@ export function Playground() {
               className={
                 'grid gap-px rounded-[10px] border px-3 py-1.5 text-left transition-colors ' +
                 (selected
-                  ? 'border-emerald-600 bg-emerald-600/10 dark:border-emerald-400 dark:bg-emerald-400/10'
+                  ? 'border-(--sheet-accent) bg-(--sheet-accent-tint)'
                   : 'border-fd-border hover:bg-fd-accent')
               }
             >

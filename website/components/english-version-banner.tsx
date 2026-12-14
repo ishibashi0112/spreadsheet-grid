@@ -51,7 +51,7 @@ export function EnglishVersionBanner({ lang }: { lang: Lang }) {
         This site is also available in English.{' '}
         <Link
           href={withLang('en', stripLang(pathname))}
-          className="font-medium text-emerald-700 underline underline-offset-2 dark:text-emerald-400"
+          className="font-medium text-(--sheet-accent-strong) underline underline-offset-2"
         >
           Read this page in English
         </Link>

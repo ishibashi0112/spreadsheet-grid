@@ -651,7 +651,7 @@ export function ThemeBuilder() {
             <div className="flex flex-col gap-2">
               <button
                 type="button"
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400"
+                className="rounded-lg bg-(--sheet-accent) px-4 py-2 text-sm font-semibold text-white hover:bg-(--sheet-accent-strong) dark:text-[#0b1220]"
                 onClick={async () => setCopied((await copyText(`${css}\n\n${jsx}`)) ? 'css' : 'fail')}
               >
                 {t('CSS をコピー', 'Copy CSS')}

@@ -32,7 +32,7 @@ export function InstallCommand({ lang }: { lang: Lang }) {
         <span aria-hidden>$ </span>
         {command}
       </span>
-      <span className="text-emerald-600 dark:text-emerald-400">
+      <span className="text-(--sheet-accent)">
         {copied ? (lang === 'en' ? '✓ Copied' : '✓ コピーしました') : '⧉'}
       </span>
     </button>

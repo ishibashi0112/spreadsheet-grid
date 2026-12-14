@@ -41,3 +41,137 @@ article table :is(th, td):nth-child(3) {
 article table :is(th, td):nth-child(4) {
   min-width: 12rem;
 }
+
+
+/* ===== 試作(A シート): サイトを表計算のシートに見立てる枠(2026-12-14。プレビューで見てもらうための試作) =====
+   色はグリッドの既定のアクセント(#3461C9)にそろえる。日本語のウェブフォントは足さない(数百 KB 増えるため)。 */
+:root {
+  --sheet-accent: #3461c9;
+  --sheet-accent-strong: #1d4ed8;
+  --sheet-accent-tint: #e3e9f5;
+  --sheet-band: #eef2f7;
+  --sheet-head: #f1f5f9;
+  --sheet-line: #e2e8f0;
+  --sheet-line-strong: #cbd5e1;
+  --sheet-muted: #5b6778;
+  --sheet-cell: #ffffff;
+  --sheet-tabs-h: 38px;
+  --color-fd-primary: #3461c9;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-ring: #3461c9;
+}
+.dark {
+  --sheet-accent: #7f9eea;
+  --sheet-accent-strong: #a9bef2;
+  --sheet-accent-tint: #1d2840;
+  --sheet-band: #1a202b;
+  --sheet-head: #161b24;
+  --sheet-line: #262e3b;
+  --sheet-line-strong: #36404f;
+  --sheet-muted: #96a1b2;
+  --sheet-cell: #111317;
+  --color-fd-primary: #8fa9ee;
+  --color-fd-primary-foreground: #0b1220;
+  --color-fd-ring: #8fa9ee;
+}
+
+/* 下のシートの見出し(components/sheet/sheet-tabs.tsx)のぶん、ページの下を空け、ドキュメントの横の欄の高さも縮める。 */
+body:has(> .sheet-tabs), body:has(.sheet-tabs) {
+  padding-bottom: var(--sheet-tabs-h);
+}
+@media (min-width: 768px) {
+  #nd-docs-layout {
+    --fd-docs-height: calc(100dvh - var(--sheet-tabs-h));
+  }
+}
+
+/* ガイドを読むところは落ち着いた形: 文の行は 1 行 40 字前後、行間を広く。表とデモは幅いっぱいのまま。 */
+#nd-page .prose {
+  line-height: 1.9;
+}
+#nd-page .prose > :is(p, ul, ol, blockquote) {
+  max-width: 40em;
+}
+#nd-page .prose > :is(ul, ol) li {
+  margin-block: 0.35em;
+}
+
+/* 見出しの横の行番号(表計算の行番号に見立てる)。CSS のカウンターで数え、読み上げには出さない。
+   押すと数式バーにその見出しへのリンクが出る(components/sheet/docs-formula-bar.tsx)。 */
+#nd-page .prose {
+  counter-reset: sheet-row 1;
+}
+#nd-page .prose > :is(h2, h3) {
+  counter-increment: sheet-row;
+  position: relative;
+  cursor: cell;
+}
+@media (min-width: 768px) {
+  #nd-page .prose > :is(h2, h3)::before {
+    content: counter(sheet-row) / '';
+    position: absolute;
+    left: -2.1rem;
+    top: 50%;
+    translate: 0 -50%;
+    width: 1.6rem;
+    text-align: right;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--sheet-muted);
+    opacity: 0.55;
+    transition: opacity 120ms;
+  }
+  #nd-page .prose > :is(h2, h3):hover::before {
+    opacity: 1;
+  }
+  #nd-page .prose > :is(h2, h3)[data-sheet-selected]::before {
+    opacity: 1;
+    color: var(--sheet-accent-strong);
+    font-weight: 600;
+  }
+}
+#nd-page .prose > :is(h2, h3)[data-sheet-selected] {
+  box-shadow: inset 3px 0 0 var(--sheet-accent);
+  padding-left: 0.6rem;
+  margin-left: -0.6rem;
+  transition: box-shadow 120ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  #nd-page .prose > :is(h2, h3)::before,
+  #nd-page .prose > :is(h2, h3)[data-sheet-selected] {
+    transition: none;
+  }
+}
+
+/* 試作(A シート): 数式バーの中身の入れ替え(選んだセルが替わったとき)と、打ち込みの縦線。 */
+.sheet-fx-text {
+  animation: sheet-fx-in 160ms ease-out;
+}
+.sheet-fx-caret {
+  display: inline-block;
+  width: 1px;
+  height: 1.1em;
+  margin-inline-start: 1px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: sheet-caret 900ms steps(1) infinite;
+}
+@keyframes sheet-fx-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-fx-text,
+  .sheet-fx-caret {
+    animation: none;
+  }
+}

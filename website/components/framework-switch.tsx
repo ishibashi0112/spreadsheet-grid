@@ -49,7 +49,7 @@ export function FrameworkChips({ className, lang }: { className?: string; lang: 
           className={cn(
             'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
             framework === item
-              ? 'border-emerald-600 bg-emerald-50 text-fd-foreground dark:border-emerald-400 dark:bg-emerald-950/40'
+              ? 'border-(--sheet-accent) bg-(--sheet-accent-tint) text-fd-foreground'
               : 'border-fd-border text-fd-muted-foreground hover:text-fd-foreground',
           )}
         >

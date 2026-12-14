@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Inter } from 'next/font/google';
 import { SiteProvider } from '@/components/site-provider';
 import type { Lang } from '@/lib/i18n';
+// 試作(A シート): 下の状態のバーに出す版(React 版の package.json)。
+import reactPackage from '../../../packages/react/package.json';
 
 // 一番上のレイアウトの中身(2026-12-05 英語版)。日本語のページは app/(ja)/、英語のページは app/en/ の下にあり、
 // <html lang> を言語ごとにするため、それぞれが自分の一番上のレイアウトを持つ(app/layout.tsx は無い)。
@@ -18,7 +20,7 @@ export function RootLayoutFor({ lang, children }: { lang: Lang; children: ReactN
   return (
     <html lang={lang} className={inter.className} suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
-        <SiteProvider lang={lang}>{children}</SiteProvider>
+        <SiteProvider lang={lang} version={reactPackage.version}>{children}</SiteProvider>
       </body>
     </html>
   );

@@ -16,9 +16,14 @@ import { gitConfig } from '@/lib/shared';
 import { docsPageTitle, languageAlternates, siteOpenGraph } from '@/lib/seo';
 import { stripLang, type Lang } from '@/lib/i18n';
 import { createLocalizedLink } from '@/components/localized-link';
+import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
+import { siteUrl } from '@/lib/shared';
+import { DocsFormulaBar } from '@/components/sheet/formula-bar';
+import { ApiPropsSheet } from '@/components/sheet/api-props-sheet';
+import { readApiPropsRows } from '@/lib/api-props-rows';
 
 // ドキュメントのページ(2026-12-05 英語版から言語ごと。日本語は app/(ja)/docs、英語は app/en/docs が呼ぶ)。
-export function DocsPageFor({ lang: requested, slug }: { lang: Lang; slug: string[] | undefined }) {
+export async function DocsPageFor({ lang: requested, slug }: { lang: Lang; slug: string[] | undefined }) {
   const page = source.getPage(slug, requested);
   if (!page) notFound();
 
@@ -26,9 +31,22 @@ export function DocsPageFor({ lang: requested, slug }: { lang: Lang; slug: strin
   const markdownUrl = getPageMarkdownUrl(page).url;
   const lang = pageLang(page);
   const translated = isTranslated(page);
+  // 試作(A シート): 数式バーに出すページの場所(ガイド › 編集 › フィルハンドル)と短い名前。
+  const location = getBreadcrumbItems(page.url, source.getPageTree(requested), { includePage: true, includeSeparator: true })
+    .map((item) => (typeof item.name === 'string' ? item.name : ''))
+    .filter((name) => name !== '')
+    .join(' › ');
+  const isApiProps = page.slugs.join('/') === 'api/props';
+  const apiRows = isApiProps ? readApiPropsRows(await page.data.getText('raw')) : null;
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
+      <DocsFormulaBar
+        lang={requested}
+        name={page.slugs.at(-1) ?? 'docs'}
+        location={location || page.data.title}
+        pageUrl={`${siteUrl}${page.url}`}
+      />
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b pb-6">
@@ -45,6 +63,8 @@ export function DocsPageFor({ lang: requested, slug }: { lang: Lang; slug: strin
           <a href={`${stripLang(page.url)}.md`}>Markdown version</a> is handy if you want an AI assistant to translate it.
         </Callout>
       )}
+      {/* 試作(A シート): props の表を本物のグリッドで(見出しの欄で絞り込み、範囲を選んでコピー) */}
+      {apiRows ? <ApiPropsSheet lang={lang} rows={apiRows} /> : null}
       <DocsBody lang={translated ? undefined : 'ja'}>
         <MDX
           components={getMDXComponents({

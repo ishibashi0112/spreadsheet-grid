@@ -22,7 +22,7 @@ export function HeroActions({ lang }: { lang: Lang }) {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Link
           href={withLang(lang, '/docs')}
-          className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400"
+          className="rounded-lg bg-(--sheet-accent) px-5 py-2.5 text-sm font-semibold text-white hover:bg-(--sheet-accent-strong) dark:text-[#0b1220]"
         >
           {lang === 'en' ? 'Get started' : 'はじめる'}
         </Link>

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { HeroShowcase } from '@/components/demo/hero-showcase';
 import { HeroActions } from '@/components/hero-actions';
+import { FeatureSheet } from '@/components/sheet/feature-sheet';
+import { SheetHero } from '@/components/sheet/sheet-hero';
 import { homeImage, homeJsonLd, homeShareTitle, homeTitle, languageAlternates, siteDescription, siteOpenGraph } from '@/lib/seo';
 import { withLang, type Lang } from '@/lib/i18n';
 
@@ -25,24 +27,8 @@ export function homeMetadata(lang: Lang): Metadata {
 // 追加(英語版): 文言は日本語と英語の対で持つ(表の区分や URL は 1 つ)。
 type Text = Record<Lang, string>;
 
-// 変更(F-1 / 打ち出し): ヒーローは「有料級の機能を MIT で」を言い切り、直下に根拠(他にない 7 つ → 他社比較表)を置く。
-const PROOF_CHIPS: Record<Lang, string[]> = {
-  ja: ['SSRM(サーバーサイド行モデル)', '行グルーピング + 集計', 'Master/Detail', '範囲選択 + コピペ', 'set フィルター'],
-  en: ['SSRM (server-side row model)', 'Row grouping + aggregation', 'Master/Detail', 'Range selection + copy & paste', 'Set filter'],
-};
-
-const BULLETS: Record<Lang, string[]> = {
-  ja: [
-    '100 万行対応の仮想化 + 3 ペイン固定列',
-    'Excel ライクな編集・undo/redo(IME 対応)',
-    'Tailwind / Mantine / HeroUI と共存する CSS 設計',
-  ],
-  en: [
-    'Virtualized for a million rows + 3-pane pinned columns',
-    'Excel-like editing and undo/redo (IME-aware)',
-    'CSS that coexists with Tailwind / Mantine / HeroUI',
-  ],
-};
+// 試作(A シート): ヒーローは 1 枚のシート(components/sheet/sheet-hero)。根拠のチップと箇条書きは
+//   「できること」の表(components/sheet/feature-sheet)に置き換えた。
 
 // 他にない 7 つ(他社グリッドに相当機能が無い、または日本語環境で差が出るもの)。1.13.0 で範囲の飾りと差分の表示を足した。
 const UNIQUE: { kicker: string; title: Text; body: Text; href: string }[] = [
@@ -174,7 +160,7 @@ const COMPARE: CompareRow[] = [
 ];
 
 const TIER_CLASS: Record<Tier, string> = {
-  mit: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+  mit: 'bg-(--sheet-accent-tint) text-(--sheet-accent-strong)',
   free: 'bg-fd-muted text-fd-muted-foreground',
   paid: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
   ent: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
@@ -207,8 +193,11 @@ const FEATURES: { title: Text; body: Text; href: string }[] = [
 const TEXT = {
   ja: {
     heading: ['有料グリッドの機能を、', 'MIT で。'],
-    lead: 'サーバーサイド行モデル、行グルーピングと集計、Master/Detail、範囲選択とクリップボード。AG Grid なら Enterprise の機能が、ライセンス不要で使えます。React と Solid のどちらでも、同じ props・同じ見た目・同じ機能です。下のグリッドは実物です。上のタブで表を切り替えて、触ってみてください。',
-    proofLabel: 'MIT で使える有料級の機能',
+    lead: 'サーバーサイド行モデル、行グルーピングと集計、Master/Detail、範囲選択とクリップボード。AG Grid なら Enterprise の機能が、ライセンス不要で使えます。React と Solid のどちらでも、同じ props・同じ見た目・同じ機能です。',
+    featuresHeading: 'できること',
+    featuresNote: 'この表も SpreadsheetGrid です。',
+    showcaseHeading: '実物の表',
+    showcaseNote: 'タブで場面を切り替えて、編集・並べ替え・コピーを試せます。',
     uniqueHeading: '他にない 7 つ',
     uniqueLead: 'ほかのグリッドに無いもの、日本の業務アプリで差が出るところ。',
     compareHeading: '他社なら有料の機能が、MIT で使えます',
@@ -219,8 +208,11 @@ const TEXT = {
   },
   en: {
     heading: ['Enterprise grid features,', 'under MIT.'],
-    lead: 'Server-side row model, row grouping and aggregation, master/detail, range selection and the clipboard: the features AG Grid keeps in Enterprise, with no license key. React and Solid get the same props, the same look and the same features. The grid below is the real thing. Switch tables with the tabs above it and give it a try.',
-    proofLabel: 'Paid-tier features you get under MIT',
+    lead: 'Server-side row model, row grouping and aggregation, master/detail, range selection and the clipboard: the features AG Grid keeps in Enterprise, with no license key. React and Solid get the same props, the same look and the same features.',
+    featuresHeading: 'What it does',
+    featuresNote: 'This table is SpreadsheetGrid too.',
+    showcaseHeading: 'Real tables',
+    showcaseNote: 'Switch scenes with the tabs and try editing, sorting and copying.',
     uniqueHeading: '7 things you won\'t find elsewhere',
     uniqueLead: 'What other grids don\'t have, and what makes a difference in Japanese business apps.',
     compareHeading: 'Features others charge for, under MIT',
@@ -230,6 +222,18 @@ const TEXT = {
       'Every "MIT" for SpreadsheetGrid needs no extra license. AG Grid Community is MIT and Enterprise is a commercial license. Handsontable is free for non-commercial use only. MUI X Community is MIT and Pro / Premium are commercial licenses.',
   },
 } satisfies Record<Lang, unknown>;
+
+// 試作(A シート): 表計算の色を付けた見出しの行(帯)。節の名前と短い添え書き。
+function SheetBand({ id, heading, note }: { id: string; heading: string; note: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-md border border-(--sheet-line-strong) bg-(--sheet-band) px-3 py-2">
+      <h2 id={id} className="text-base font-bold">
+        {heading}
+      </h2>
+      <p className="text-sm text-(--sheet-muted)">{note}</p>
+    </div>
+  );
+}
 
 // トップページ(2026-12-05 英語版から言語ごと。日本語は app/(ja)/(home)、英語は app/en/(home) が呼ぶ)。
 export function HomePage({ lang }: { lang: Lang }) {
@@ -241,49 +245,25 @@ export function HomePage({ lang }: { lang: Lang }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd(lang)).replace(/</g, '\\u003c') }}
       />
-      {/* 変更(2026-12-04 デモの見直し): ヒーローを 2 段に。上の段は文章(左)とチップ・箇条書き(右、下端をそろえる)、
-            下の段は横いっぱいの表(上のタブで場面ごとの表を切り替える)。lg より狭い画面は 文章 → チップと箇条書き → 表 の順。 */}
-      <div className="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-7 px-6 py-12 lg:grid-cols-[7fr_5fr] lg:items-end lg:py-16">
-        <div className="min-w-0">
-          <p className="text-xs font-bold tracking-widest text-emerald-600 dark:text-emerald-400">
-            MIT LICENSE / REACT · SOLID / TYPESCRIPT
-          </p>
-          <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-            <span className="inline-block">{text.heading[0]}</span>
-            {lang === 'en' ? ' ' : null}
-            <span className="inline-block">{text.heading[1]}</span>
-          </h1>
-          <p className="mt-4 text-fd-muted-foreground">{text.lead}</p>
-          {/* 変更(Solid を対等に): React / Solid を選ぶと StackBlitz とインストールのコマンドがそのフレームワークになる */}
-          <HeroActions lang={lang} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          <ul className="flex flex-wrap gap-1.5" aria-label={text.proofLabel}>
-            {PROOF_CHIPS[lang].map((text) => (
-              <li
-                key={text}
-                className="rounded-full border border-emerald-600/40 px-2.5 py-0.5 text-xs text-fd-foreground dark:border-emerald-400/40"
-              >
-                {text}
-              </li>
-            ))}
-          </ul>
-          <ul className="space-y-1.5 text-sm">
-            {BULLETS[lang].map((text) => (
-              <li key={text} className="flex items-start gap-2">
-                <span
-                  aria-hidden
-                  className="mt-0.5 text-emerald-600 dark:text-emerald-400"
-                >
-                  ▣
-                </span>
-                {text}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <HeroShowcase lang={lang} />
+      {/* 試作(A シート): 最初の画面は 1 枚のシート(数式バー・列の文字・行番号。セルを押すと選んだ枠が移る)。
+            その下に「できること」(本物のグリッド。右下の四角で続きを埋める)と「実物の表」(場面ごとのタブ)。 */}
+      <div className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 lg:pt-12">
+        <SheetHero lang={lang} heading={text.heading as [string, string]} lead={text.lead} actions={<HeroActions lang={lang} />} />
       </div>
+
+      <section className="mx-auto mt-10 w-full max-w-6xl px-4 sm:px-6" aria-labelledby="features-heading">
+        <SheetBand id="features-heading" heading={text.featuresHeading} note={text.featuresNote} />
+        <div className="mt-3">
+          <FeatureSheet lang={lang} />
+        </div>
+      </section>
+
+      <section className="mx-auto mb-12 mt-10 w-full max-w-6xl px-4 sm:px-6" aria-labelledby="showcase-heading">
+        <SheetBand id="showcase-heading" heading={text.showcaseHeading} note={text.showcaseNote} />
+        <div className="mt-3">
+          <HeroShowcase lang={lang} />
+        </div>
+      </section>
 
       {/* 他にない 7 つ */}
       <section className="border-t" aria-labelledby="unique-heading">
@@ -299,10 +279,10 @@ export function HomePage({ lang }: { lang: Lang }) {
                 href={withLang(lang, item.href)}
                 className="group rounded-xl border border-fd-border p-4 transition-colors hover:bg-fd-accent"
               >
-                <p className="text-[10px] font-bold tracking-[0.14em] text-emerald-600 dark:text-emerald-400">
+                <p className="text-[10px] font-bold tracking-[0.14em] text-(--sheet-accent)">
                   {item.kicker}
                 </p>
-                <p className="mt-1 text-sm font-semibold group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
+                <p className="mt-1 text-sm font-semibold group-hover:text-(--sheet-accent-strong)">
                   {item.title[lang]}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-fd-muted-foreground">{item.body[lang]}</p>
@@ -329,7 +309,7 @@ export function HomePage({ lang }: { lang: Lang }) {
                       scope="col"
                       className={
                         'border-b border-fd-border px-3 py-2 text-left text-xs font-medium text-fd-muted-foreground' +
-                        (index === 1 ? ' bg-emerald-50 dark:bg-emerald-950/30' : '')
+                        (index === 1 ? ' bg-(--sheet-band)' : '')
                       }
                     >
                       {header}
@@ -348,7 +328,7 @@ export function HomePage({ lang }: { lang: Lang }) {
                         key={COMPARE_HEADERS.ja[index + 1]}
                         className={
                           'border-b border-fd-border px-3 py-2 whitespace-nowrap' +
-                          (index === 0 ? ' bg-emerald-50 dark:bg-emerald-950/30' : '')
+                          (index === 0 ? ' bg-(--sheet-band)' : '')
                         }
                       >
                         <span className={'rounded px-1.5 py-0.5 text-xs ' + TIER_CLASS[row.tiers[index]]}>{compareWord(lang, cell)}</span>
@@ -374,7 +354,7 @@ export function HomePage({ lang }: { lang: Lang }) {
               href={withLang(lang, feature.href)}
               className="group px-5 py-4 transition-colors hover:bg-fd-accent"
             >
-              <p className="text-sm font-semibold group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
+              <p className="text-sm font-semibold group-hover:text-(--sheet-accent-strong)">
                 {feature.title[lang]}
               </p>
               <p className="text-xs text-fd-muted-foreground">{feature.body[lang]}</p>

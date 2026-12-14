@@ -16,7 +16,7 @@ export default function Layout({ children }: LayoutProps<'/ds-frame'>) {
   return (
     <html lang="ja" className={inter.className} suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
-        <SiteProvider lang="ja">{children}</SiteProvider>
+        <SiteProvider lang="ja" version="">{children}</SiteProvider>
       </body>
     </html>
   );

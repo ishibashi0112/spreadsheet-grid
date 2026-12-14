@@ -11,13 +11,14 @@ import { RootProvider } from 'fumadocs-ui/provider/next';
 import { isLang, stripLang, withLang, type Lang } from '@/lib/i18n';
 import { JA_UI_TRANSLATIONS } from '@/lib/ui-translations';
 import { EnglishVersionBanner } from '@/components/english-version-banner';
+import { SheetTabs } from '@/components/sheet/sheet-tabs';
 
 const LOCALES = [
   { locale: 'ja', name: '日本語' },
   { locale: 'en', name: 'English' },
 ];
 
-export function SiteProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
+export function SiteProvider({ lang, version, children }: { lang: Lang; version: string; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const inFrame = pathname.startsWith('/ds-frame/');
@@ -37,6 +38,8 @@ export function SiteProvider({ lang, children }: { lang: Lang; children: ReactNo
     >
       {inFrame ? null : <EnglishVersionBanner lang={lang} />}
       {children}
+      {/* 試作(A シート): 画面の下のシートの見出し */}
+      {inFrame ? null : <SheetTabs version={version} />}
       {inFrame ? null : <Analytics />}
     </RootProvider>
   );
