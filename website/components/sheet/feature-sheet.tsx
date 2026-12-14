@@ -3,16 +3,19 @@
 // 試作(A シート): トップの「できること」を本物の SpreadsheetGrid で。10 行のうち最初の 3 行だけ埋めておき、
 //   選んだ範囲の右下の四角(フィルハンドル)を下へ引くと、続きの機能が埋まる(getFillValue で次の機能を返す)。
 //   表が最初に画面へ入ったときだけ、2 行を自動で埋めて見せる(視差効果を減らす設定では動かさない)。
+//   隣の動画のセル(FeaturePicture)は、アクティブセルの行か、いま埋まった行の機能を、実物の表の録画で見せる。
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SpreadsheetGrid,
+  type GridCellRef,
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import { pick, withLang, type Lang } from '@/lib/i18n';
+import { FeaturePicture } from './feature-picture';
 
 type Feature = { name: [string, string]; does: [string, string]; guide: string };
 
@@ -90,18 +93,20 @@ function filledCount(rows: Row[]): number {
 
 export function FeatureSheet({ lang }: { lang: Lang }) {
   const [rows, setRows] = useState<Row[]>(() => rowsFor(lang, STARTING_ROWS));
+  // 動画のセルに出す行(表の行の番号。0 から)。アクティブセルの行か、いま埋まった行の一番下。
+  const [focus, setFocus] = useState(STARTING_ROWS - 1);
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const filled = filledCount(rows);
 
   const columns = useMemo<GridColumn<Row>[]>(
     () => [
-      { key: 'name', title: pick(lang, '機能', 'Feature'), width: 260 },
-      { key: 'does', title: pick(lang, 'できること', 'What it does'), width: 320, flex: 1, minWidth: 320 },
+      { key: 'name', title: pick(lang, '機能', 'Feature'), width: 230 },
+      { key: 'does', title: pick(lang, 'できること', 'What it does'), width: 300, flex: 1, minWidth: 240 },
       {
         key: 'guide',
         title: pick(lang, 'ガイド', 'Guide'),
-        width: 110,
+        width: 90,
         editable: false,
         renderCell: ({ value }) =>
           typeof value === 'string' && value !== '' ? (
@@ -118,8 +123,17 @@ export function FeatureSheet({ lang }: { lang: Lang }) {
     [lang],
   );
 
+  // 埋まった行を選ぶ。下の行から選び、アクティブセルを一番下の行(動画のセルに出す行)に置く。
   const select = (lastRow: number) =>
-    gridRef.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: lastRow, col: 2 } });
+    gridRef.current?.selectRange({ start: { row: lastRow, col: 0 }, end: { row: 0, col: 2 } });
+
+  // 行を替える。埋まった行が増えたら、動画のセルは増えた一番下の行へ。
+  const changeRows = (next: Row[]) => {
+    const before = filledCount(rows);
+    const after = filledCount(next);
+    setRows(next);
+    if (after !== before) setFocus(Math.max(after - 1, 0));
+  };
 
   // 最初に埋まっている 3 行を選んでおく(右下の四角が見えるように)。フォーカスは動かさない。
   useEffect(() => {
@@ -139,6 +153,7 @@ export function FeatureSheet({ lang }: { lang: Lang }) {
           timers.push(
             window.setTimeout(() => {
               setRows((prev) => (filledCount(prev) === STARTING_ROWS + step - 1 ? rowsFor(lang, STARTING_ROWS + step) : prev));
+              setFocus((prev) => Math.max(prev, STARTING_ROWS + step - 1));
               select(STARTING_ROWS + step - 1);
             }, 500 + step * 420),
           );
@@ -153,71 +168,84 @@ export function FeatureSheet({ lang }: { lang: Lang }) {
     };
   }, [lang]);
 
+  const focusRow = rows[focus];
+  const feature = FEATURES[focus];
+  const item =
+    focusRow && focusRow.name !== '' && feature
+      ? { clip: feature.guide, name: focusRow.name, does: focusRow.does, guide: feature.guide }
+      : null;
+
   return (
-    <div ref={boxRef}>
-      <SpreadsheetGrid<Row>
-        ref={gridRef}
-        rows={rows}
-        columns={columns}
-        rowKeyGetter={getRowKey}
-        onRowsChange={setRows}
-        theme="class"
-        height={402}
-        showTopBar={false}
-        highlightChanges
-        localeText={lang === 'en' ? localeTextEn : undefined}
-        fillHandle={{
-          // 下へ引いたら、その行の機能を返す(名前・説明・ガイドの 3 列とも)。ほかの向きは既定のまま。
-          getFillValue: ({ column, rowIndex, direction, defaultValue }) => {
-            const feature = FEATURES[rowIndex];
-            if (direction !== 'down' || !feature) return defaultValue;
-            if (column.key === 'name') return pick(lang, ...feature.name);
-            if (column.key === 'does') return pick(lang, ...feature.does);
-            if (column.key === 'guide') return feature.guide;
-            return defaultValue;
-          },
-        }}
-      />
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-fd-muted-foreground">
-        <span className="tabular-nums">
-          {pick(lang, `10 行のうち ${filled} 行`, `${filled} of 10 rows`)}
-        </span>
-        <span>
-          {filled < FEATURES.length
-            ? pick(
-                lang,
-                '選んだ範囲の右下の四角を下へ引くと、続きが埋まります。',
-                'Drag the square at the bottom right of the selection down to fill in the rest.',
-              )
-            : pick(lang, '全部埋まりました。セルは書き換えもできます(Ctrl+Z で戻せます)。', 'All filled. You can edit the cells too (Ctrl+Z undoes).')}
-        </span>
-        <span className="ms-auto flex gap-2">
-          {filled < FEATURES.length ? (
-            <button
-              type="button"
-              onClick={() => {
-                setRows(rowsFor(lang, FEATURES.length));
-                select(FEATURES.length - 1);
-              }}
-              className="rounded-md border border-(--sheet-line-strong) px-3 py-1 text-xs font-medium text-fd-foreground hover:bg-(--sheet-accent-tint)"
-            >
-              {pick(lang, '残りを埋める', 'Fill the rest')}
-            </button>
-          ) : null}
-          {filled !== STARTING_ROWS ? (
-            <button
-              type="button"
-              onClick={() => {
-                setRows(rowsFor(lang, STARTING_ROWS));
-                select(STARTING_ROWS - 1);
-              }}
-              className="rounded-md border border-(--sheet-line-strong) px-3 py-1 text-xs font-medium text-fd-foreground hover:bg-(--sheet-accent-tint)"
-            >
-              {pick(lang, `${STARTING_ROWS} 行に戻す`, `Back to ${STARTING_ROWS} rows`)}
-            </button>
-          ) : null}
-        </span>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
+      <div ref={boxRef} className="min-w-0">
+        <SpreadsheetGrid<Row>
+          ref={gridRef}
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={getRowKey}
+          onRowsChange={changeRows}
+          onActiveCellChange={(cell: GridCellRef<Row> | null) => {
+            if (cell) setFocus(cell.row.id - 1);
+          }}
+          theme="class"
+          height={402}
+          showTopBar={false}
+          highlightChanges
+          localeText={lang === 'en' ? localeTextEn : undefined}
+          fillHandle={{
+            // 下へ引いたら、その行の機能を返す(名前・説明・ガイドの 3 列とも)。ほかの向きは既定のまま。
+            getFillValue: ({ column, rowIndex, direction, defaultValue }) => {
+              const feature = FEATURES[rowIndex];
+              if (direction !== 'down' || !feature) return defaultValue;
+              if (column.key === 'name') return pick(lang, ...feature.name);
+              if (column.key === 'does') return pick(lang, ...feature.does);
+              if (column.key === 'guide') return feature.guide;
+              return defaultValue;
+            },
+          }}
+        />
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-fd-muted-foreground">
+          <span className="tabular-nums">
+            {pick(lang, `10 行のうち ${filled} 行`, `${filled} of 10 rows`)}
+          </span>
+          <span>
+            {filled < FEATURES.length
+              ? pick(
+                  lang,
+                  '選んだ範囲の右下の四角を下へ引くと、続きが埋まります。',
+                  'Drag the square at the bottom right of the selection down to fill in the rest.',
+                )
+              : pick(lang, '全部埋まりました。セルは書き換えもできます(Ctrl+Z で戻せます)。', 'All filled. You can edit the cells too (Ctrl+Z undoes).')}
+          </span>
+          <span className="ms-auto flex gap-2">
+            {filled < FEATURES.length ? (
+              <button
+                type="button"
+                onClick={() => {
+                  changeRows(rowsFor(lang, FEATURES.length));
+                  select(FEATURES.length - 1);
+                }}
+                className="rounded-md border border-(--sheet-line-strong) px-3 py-1 text-xs font-medium text-fd-foreground hover:bg-(--sheet-accent-tint)"
+              >
+                {pick(lang, '残りを埋める', 'Fill the rest')}
+              </button>
+            ) : null}
+            {filled !== STARTING_ROWS ? (
+              <button
+                type="button"
+                onClick={() => {
+                  changeRows(rowsFor(lang, STARTING_ROWS));
+                  select(STARTING_ROWS - 1);
+                }}
+                className="rounded-md border border-(--sheet-line-strong) px-3 py-1 text-xs font-medium text-fd-foreground hover:bg-(--sheet-accent-tint)"
+              >
+                {pick(lang, `${STARTING_ROWS} 行に戻す`, `Back to ${STARTING_ROWS} rows`)}
+              </button>
+            ) : null}
+          </span>
+        </div>
       </div>
+    <FeaturePicture lang={lang} item={item} rowNumber={focus + 1} />
     </div>
   );
 }

@@ -150,6 +150,10 @@ body:has(> .sheet-tabs), body:has(.sheet-tabs) {
 .sheet-fx-text {
   animation: sheet-fx-in 160ms ease-out;
 }
+/* 動画のセルの中身の入れ替え(行が替わったとき) */
+.sheet-picture {
+  animation: sheet-fx-in 220ms ease-out;
+}
 .sheet-fx-caret {
   display: inline-block;
   width: 1px;
@@ -171,7 +175,8 @@ body:has(> .sheet-tabs), body:has(.sheet-tabs) {
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet-fx-text,
-  .sheet-fx-caret {
+  .sheet-fx-caret,
+  .sheet-picture {
     animation: none;
   }
 }
