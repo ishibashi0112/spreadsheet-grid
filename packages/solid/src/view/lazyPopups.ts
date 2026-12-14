@@ -20,15 +20,18 @@ export const toolPanelModule = /* @__PURE__ */ createLazyModule(() => import('./
 export const dateEditorCalendarModule = /* @__PURE__ */ createLazyModule(() => import('./DateEditorCalendar'));
 // 追加(1.18.0): セルのメモの画面(cellNotes の機能が開いたときに読む。React 版と同じ)。
 export const cellNoteEditorModule = /* @__PURE__ */ createLazyModule(() => import('./CellNoteEditor'));
+// 追加(1.21.0): 詳細フィルターの組み立ての画面(advancedFilter の機能がツールパネルの「フィルター」のタブで読む。React 版と同じ)。
+export const advancedFilterBuilderModule = /* @__PURE__ */ createLazyModule(() => import('./AdvancedFilterBuilder'));
 
 export type FilterPopoverViews = typeof import('./ColumnFilterPopover');
 export type ToolPanelViews = typeof import('./toolPanelViews');
 export type DateEditorCalendarViews = typeof import('./DateEditorCalendar');
 export type CellNoteEditorViews = typeof import('./CellNoteEditor');
+export type AdvancedFilterBuilderViews = typeof import('./AdvancedFilterBuilder');
 
 /**
- * 列フィルターのポップオーバーとツールパネル、カレンダーの日付・日時のエディタのカレンダー、セルのメモの画面の部品を先に読み込みます
- * (React 版と同じ)。
+ * 列フィルターのポップオーバーとツールパネル、カレンダーの日付・日時のエディタのカレンダー、セルのメモの画面、詳細フィルターの
+ * 組み立ての画面の部品を先に読み込みます(React 版と同じ)。
  * 表は描いた後に自動で先読みするので、ふつうは呼ばなくて構いません。テストでポップオーバーを開いた直後に中身を
  * 確かめたいときは、`beforeAll` などで `await preloadGridPopups()` してください。
  */
@@ -38,6 +41,7 @@ export const preloadGridPopups = async (): Promise<void> => {
     toolPanelModule.load(),
     dateEditorCalendarModule.load(),
     cellNoteEditorModule.load(),
+    advancedFilterBuilderModule.load(),
   ]);
 };
 

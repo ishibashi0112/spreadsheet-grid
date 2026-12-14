@@ -29,6 +29,8 @@ export type ToolPanelInputs = {
   // 列フィルターのポップオーバーが開いているか / そのときの Escape。
   suppressEscape: () => boolean;
   onSuppressedEscape: () => void;
+  // 追加(1.21.0 / 詳細フィルター): 広いパネル(core の toolPanelController の wide。React 版と同じ)。
+  wide?: (() => boolean) | undefined;
 };
 
 export type ToolPanel = {
@@ -59,6 +61,7 @@ export function createToolPanel(inputs: ToolPanelInputs): ToolPanel {
     ...(inputs.alliedRef ? { alliedRef: inputs.alliedRef } : {}),
     suppressEscape: inputs.suppressEscape(),
     onSuppressedEscape: inputs.onSuppressedEscape,
+    wide: inputs.wide?.() ?? false,
   }), 'render', 'toolPanel');
   const snapshot = createExternalStoreSignal(controller, 'toolPanelStore');
   const availableTabs = createMemo(

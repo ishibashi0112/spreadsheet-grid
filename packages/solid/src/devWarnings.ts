@@ -122,10 +122,10 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
   // 追加(1.20.0 / 行単位の編集と行の検査)
-  // 追加(1.21.0 / 詳細フィルター): prop enableAdvancedFilter は段 3(Solid 版の配線)で足します。
-  advancedFilter: [],
-  // 追加(1.21.0 / 印刷): prop は無い(ハンドルの print() は呼ばれた時点で警告)。printShortcut は段 2・3 で足します。
-  print: [],
+  // 追加(1.21.0 / 詳細フィルター)
+  advancedFilter: [{ prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true }],
+  // 追加(1.21.0 / 印刷): printShortcut(ハンドルの print() は呼ばれた時点で警告)。
+  print: [{ prop: 'printShortcut', isUsed: (props) => props.printShortcut === true }],
   rowEdit: [
     { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
     { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },

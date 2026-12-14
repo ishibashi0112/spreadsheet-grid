@@ -3,6 +3,8 @@
 //   扱いが同じ)。チップを押すとその列へ移ってフィルターのポップオーバーを開き、× でその列のフィルターを外す。末尾の
 //   「すべてクリア」は列フィルターだけ(グローバルフィルターは対象外)。適用中が 0 件ならバーごと出しません。
 //   - チップの名前は見えている「列名 + 条件の要約」+ 操作の説明(隠した要素。ボタンの文字に混ぜない)を id で結ぶ。
+//   - 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルターのチップ「詳細」を 1 つ(押すと組み立ての画面・× で外す。「すべて
+//     クリア」も外す。React 版と同じ)。
 import { For, Show, createUniqueId } from 'solid-js';
 import type { DEFAULT_FILTERING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
@@ -17,13 +19,24 @@ type GridFilterChipBarProps = {
   onClearFilter: (columnKey: string) => void;
   onClearAllFilters: () => void;
   slot?: GridResolvedSlot | undefined;
+  advanced?: GridFilterChipBarAdvanced | null | undefined;
+};
+
+export type GridFilterChipBarAdvanced = {
+  // チップの名前(advancedFilterChipName「詳細」)と条件の要約。
+  name: string;
+  summaryText: string;
+  editLabel: string;
+  clearLabel: string;
+  onEdit: () => void;
+  onClear: () => void;
 };
 
 export function GridFilterChipBar(props: GridFilterChipBarProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>();
   const chipIdBase = createUniqueId();
   return (
-    <Show when={props.entries.length > 0}>
+    <Show when={props.entries.length > 0 || (props.advanced ?? null) !== null}>
       <div class={['ssg-filter-chip-bar', props.slot?.className]} style={props.slot?.style}>
         <For each={props.entries} keyed={(entry) => entry.columnKey}>
           {(entry, index) => (
@@ -71,6 +84,40 @@ export function GridFilterChipBar(props: GridFilterChipBarProps) {
             </div>
           )}
         </For>
+        <Show when={props.advanced}>
+          {(advanced) => (
+            <div class="ssg-filter-chip ssg-filter-chip--advanced">
+              <button
+                type="button"
+                class="ssg-filter-chip-label"
+                disabled={!props.canFilter}
+                data-ssg-tooltip={advanced().summaryText}
+                aria-labelledby={`${chipIdBase}-advanced-name ${chipIdBase}-advanced-summary ${chipIdBase}-advanced-action`}
+                onClick={() => advanced().onEdit()}
+              >
+                <span id={`${chipIdBase}-advanced-name`} class="ssg-filter-chip-name">
+                  {advanced().name}
+                </span>
+                <span id={`${chipIdBase}-advanced-summary`} class="ssg-filter-chip-summary">
+                  {advanced().summaryText}
+                </span>
+              </button>
+              <button
+                type="button"
+                class="ssg-filter-chip-clear"
+                disabled={!props.canFilter}
+                data-ssg-tooltip={advanced().clearLabel}
+                aria-label={advanced().clearLabel}
+                onClick={() => advanced().onClear()}
+              >
+                ×
+              </button>
+              <span id={`${chipIdBase}-advanced-action`} hidden>
+                {advanced().editLabel}
+              </span>
+            </div>
+          )}
+        </Show>
         <button
           type="button"
           class="ssg-filter-chip-bar-clear-all"

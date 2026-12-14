@@ -5,6 +5,7 @@
 //   - 見えていない列のフィルターも出します(✎ は使えない = 開く先が無い。× で外せる)。行のグループ化の最中のグループ元の列は
 //     「(グループ化中)」と出し、✎ で自動グループ列の見出しの下に開く。
 import { For, Show } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { usePopupLocaleText } from '../context/localeText';
 
@@ -37,6 +38,10 @@ type FilterManagementPanelProps = {
   onClearFilter: (columnKey: string) => void;
   onClearAllFilters: () => void;
   onClearGlobalFilter: () => void;
+  // 追加(1.21.0 / 詳細フィルター): 一覧とフッターの下に置く詳細フィルターの節を描く関数(enableAdvancedFilter の表だけ)。あるときは
+  //   タブの全体を 1 つの箱でスクロールします(.ssg-filter-manage-scroll。React 版と同じ)。関数で受けるのは、props の JSX は読む
+  //   たびに作り直されるため(描く所で 1 回だけ呼ぶ)。
+  advancedSection?: (() => JSX.Element) | undefined;
 };
 
 // React 版の <svg focusable="false">(Solid の型には focusable が無いので属性として渡す。GridHeaderRow と同じ)。
@@ -75,7 +80,7 @@ export function FilterManagementPanel(props: FilterManagementPanelProps) {
   const canClearAll = () => props.canFilter && props.entries.length > 0;
   const canAdd = () => props.canFilter && props.addableColumns.length > 0;
 
-  return (
+  const content = () => (
     <>
       {/* グローバルフィルターの行(先頭)。すべてクリアの対象外で、外すのはこの行の × だけ。 */}
       <Show when={props.showGlobalFilterRow}>
@@ -195,5 +200,15 @@ export function FilterManagementPanel(props: FilterManagementPanelProps) {
         </button>
       </div>
     </>
+  );
+  return (
+    <Show when={props.advancedSection} fallback={content()}>
+      {(renderAdvanced) => (
+        <div class="ssg-filter-manage-scroll">
+          {content()}
+          {renderAdvanced()()}
+        </div>
+      )}
+    </Show>
   );
 }

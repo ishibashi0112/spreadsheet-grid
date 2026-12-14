@@ -22,7 +22,7 @@ import {
   type RowOrder,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
 import type { GlobalFilterStatus, GridColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
-import type { ColumnFilterValue, GridGlobalFilterMatch } from '@ishibashi0112/spreadsheet-grid-core';
+import type { ColumnFilterValue, GridAdvancedFilter, GridGlobalFilterMatch } from '@ishibashi0112/spreadsheet-grid-core';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
@@ -38,6 +38,8 @@ export type FilterOrderInputs<T> = {
   globalFilterEnabled: () => boolean;
   columnFilterEnabled: () => boolean;
   columnFilters: () => Record<string, ColumnFilterValue>;
+  // 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルター(日付のプリセットも見張る。無い・効いていなければ null)。
+  advancedFilter?: (() => GridAdvancedFilter | null) | undefined;
   manualFiltering: () => boolean;
   isServerSide: () => boolean;
   dateRollover: DateRolloverStore;
@@ -81,17 +83,19 @@ export function createFilterOrder<T>(inputs: FilterOrderInputs<T>): FilterOrder 
   const result = createMemo(() => selectGlobalFilteredOrderResult<T>(syncResult(), snapshot(), key()));
 
   // 相対日付プリセット(監査 L-15)。手動フィルター(manualFiltering)では行を絞り込まないので見張りません。
+  //   変更(1.21.0): 詳細フィルターの日付のプリセットも見ます(React 版と同じ)。
   const columnFilters = createMemo(() => inputs.columnFilters());
+  const advancedFilter = createMemo(() => inputs.advancedFilter?.() ?? null);
   const relativeDateFilterActive = createMemo(() =>
     inputs.isServerSide()
-      ? inputs.columnFilterEnabled() && columnFiltersUseRelativeDate(columnFilters())
-      : !inputs.manualFiltering() && columnFiltersUseRelativeDate(columnFilters()),
+      ? inputs.columnFilterEnabled() && columnFiltersUseRelativeDate(columnFilters(), advancedFilter())
+      : !inputs.manualFiltering() && columnFiltersUseRelativeDate(columnFilters(), advancedFilter()),
   );
   connectController(inputs.dateRollover, () => ({ active: relativeDateFilterActive() }), 'render', 'dateRollover');
   const relativeDateSnapshot = createExternalStoreSignal(inputs.dateRollover, 'dateRolloverStore');
   const relativeDateKey = createMemo(() =>
     relativeDateFilterActive()
-      ? resolveRelativeDateFilterKey(inputs.effectiveColumns(), columnFilters(), relativeDateSnapshot())
+      ? resolveRelativeDateFilterKey(inputs.effectiveColumns(), columnFilters(), relativeDateSnapshot(), advancedFilter())
       : '',
   );
 

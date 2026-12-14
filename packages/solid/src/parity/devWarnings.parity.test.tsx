@@ -596,4 +596,38 @@ describe('開発時の警告', () => {
       },
     });
   }, 30000);
+
+  // 追加(1.21.0): 詳細フィルターと印刷の機能が無いとき(prop と、呼ばれた時点のメソッド)。
+  it('advancedFilter / print の機能が無いとき', async () => {
+    await expectParity({
+      features: ['filtering', 'toolPanel'],
+      allowMissingFeatures: true,
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(4),
+          columns: [
+            { key: 'name', title: '品名', width: 140, filterType: 'text' },
+            { key: 'qty', title: '数量', width: 90, filterType: 'number' },
+          ],
+          rowKeyGetter: (row: Row) => row.id,
+          height: 300,
+          enableAdvancedFilter: true,
+          printShortcut: true,
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '機能が無いとき');
+        await ctx.act(async () => {
+          call(ctx, 'openAdvancedFilter');
+          ctx.log('print', await (call(ctx, 'print') as Promise<unknown>));
+        });
+        logWarnings(ctx, 'openAdvancedFilter と print');
+        await ctx.act(() => {
+          call(ctx, 'print');
+        });
+        logWarnings(ctx, '2 回目');
+      },
+    });
+  }, 30000);
 });
