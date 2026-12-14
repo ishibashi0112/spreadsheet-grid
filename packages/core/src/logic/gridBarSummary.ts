@@ -346,6 +346,8 @@ export const formatGridFilterSummary = <T>(
     'globalFilterText' | 'columnFilterValues'
   >,
   texts: ResolvedGridLocaleText = DEFAULT_GRID_LOCALE_TEXT,
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルターが効いているときの名前(「詳細」。効いていなければ省略 / null)。
+  advancedFilterLabel?: string | null,
 ) => {
   const globalFilterText = context.globalFilterText.trim();
   const columnFilterCount = countActiveColumnFilters(context.columnFilterValues);
@@ -355,6 +357,9 @@ export const formatGridFilterSummary = <T>(
   }
   if (columnFilterCount > 0) {
     parts.push(formatLocaleText(texts.filterColumns, { count: columnFilterCount }));
+  }
+  if (advancedFilterLabel) {
+    parts.push(advancedFilterLabel);
   }
   return formatLocaleText(texts.filterSummary, { value: parts.length > 0 ? parts.join(' + ') : texts.none });
 };
@@ -415,6 +420,8 @@ export const buildGridDerivedSummary = <T>(
   // 追加(1.19.0 / 複数の範囲): 範囲が 2 つ以上のときの範囲の文字と数(multiRangeSelection の機能の
   //   summarizeSelectionRangesForBar)。渡すと選択の文字・数をこれに替えます(未指定 / null は 1 つの範囲 = 今までどおり)。
   ranges?: { label: string; stats: SpreadsheetGridSelectionStats } | null,
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルターが効いているときの名前(要約の「絞り込み: …」に足し、hasAnyFilter にも数える)。
+  advancedFilterLabel?: string | null,
 ): SpreadsheetGridDerivedSummary => {
   const selectionStats = ranges ? ranges.stats : getGridSelectionStats(context, filteredRowCount, rowNumberer);
   const hasGlobalFilter = context.globalFilterText.trim().length > 0;
@@ -424,7 +431,7 @@ export const buildGridDerivedSummary = <T>(
   const activeColumnFilterCount = countActiveColumnFilters(
     context.columnFilterValues,
   );
-  const hasAnyFilter = hasGlobalFilter || activeColumnFilterCount > 0;
+  const hasAnyFilter = hasGlobalFilter || activeColumnFilterCount > 0 || Boolean(advancedFilterLabel);
   // 変更(MS-1): 配列ベースの判定に置き換えます。
   //   sortedColumnLabel は後方互換のため「主ソート(先頭)列」のラベルを返します
   //   (複数ソート時は先頭。全体の要約は sortSummaryText 側が担います)。
@@ -436,7 +443,7 @@ export const buildGridDerivedSummary = <T>(
   return {
     rowSummaryText: formatGridRowSummary(context, filteredRowCount, totalRowCount, texts),
     columnSummaryText: formatGridColumnSummary(context, texts),
-    filterSummaryText: formatGridFilterSummary(context, texts),
+    filterSummaryText: formatGridFilterSummary(context, texts, advancedFilterLabel),
     sortSummaryText: formatGridSortSummary(context, texts),
     activeCellLabel: formatGridCellLabel(context.activeCell, toColumnName, rowNumberer, texts),
     selectionLabel: ranges ? ranges.label : formatGridSelectionLabel(context.selection, toColumnName, rowNumberer, texts),

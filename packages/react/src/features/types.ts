@@ -53,6 +53,10 @@ import type {
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { createAdvancedFilterDraftStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterDraftStore';
+import type { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
+import type { AdvancedFilterSection } from '../view/AdvancedFilterSection';
+import type { isPrintShortcutEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/printController';
 import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type {
   describeChangeNavTarget,
@@ -77,6 +81,7 @@ import type {
   CellCoord,
   ColumnFilterValue,
   ColumnFilterUiType,
+  GridAdvancedFilter,
   GridColumn,
   GridContextMenuItem,
   GridContextMenuParams,
@@ -201,6 +206,10 @@ export type FilterOrderFeatureArgs<T> = {
   columnFilterEnabled: boolean;
   columnFilters: Record<string, ColumnFilterValue>;
   deferredColumnFilters: Record<string, ColumnFilterValue>;
+  // 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルター(今の値と遅れた値。効いていなければ null / 省略)。日付のプリセットの
+  //   見張りと範囲のキーに使います。
+  advancedFilter?: GridAdvancedFilter | null | undefined;
+  deferredAdvancedFilter?: GridAdvancedFilter | null | undefined;
   manualFiltering: boolean;
   isServerSide: boolean;
   // エンジンの日付の変わり目の見張り(engine.dateRollover)。
@@ -560,9 +569,16 @@ export type ReactGridFeatures = {
   //   セルの印の引き方(core)+ 下部バーの「ほか N」とコピーできないときの案内の文言の既定。
   multiRangeSelection?: NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults | undefined;
   // 詳細フィルター(1.21.0 / enableAdvancedFilter): 列フィルターの後に「かつ」で掛ける段(core)。
-  advancedFilter?: NonNullable<GridCoreFeatures['advancedFilter']> | undefined;
+  //   変更(1.21.0 の段 2): 組み立ての画面の下書きの置き場・チップの要約の文・ツールパネルの画面の部品と文言も。
+  advancedFilter?: NonNullable<GridCoreFeatures['advancedFilter']> & FeatureLocaleDefaults & {
+    createAdvancedFilterDraftStore: typeof createAdvancedFilterDraftStore;
+    describeAdvancedFilter: typeof describeAdvancedFilter;
+    AdvancedFilterSection: typeof AdvancedFilterSection;
+  } | undefined;
   // 印刷(1.21.0 / print()): 印刷の表・要約・確認の画面・印刷の画面を開く所(core)。
-  print?: NonNullable<GridCoreFeatures['print']> | undefined;
+  //   変更(1.21.0 の段 2): printShortcut のキーの判定も。
+  //   (機能が無い構成の代役には無い = printShortcut でもブラウザの印刷のまま)。
+  print?: NonNullable<GridCoreFeatures['print']> & { isPrintShortcutEvent?: typeof isPrintShortcutEvent | undefined } | undefined;
   // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
   //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定。
   rowEdit?: NonNullable<GridCoreFeatures['rowEdit']> & FeatureLocaleDefaults & {

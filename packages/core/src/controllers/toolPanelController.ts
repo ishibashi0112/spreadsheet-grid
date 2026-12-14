@@ -35,6 +35,8 @@ export type ToolPanelControllerArgs = {
   alliedRef?: ReadonlyElementRef;
   suppressEscape?: boolean;
   onSuppressedEscape?: () => void;
+  // 追加(1.21.0 / 詳細フィルター): 広いパネル(幅 560px・高さの上限 640px。詳細フィルターの組み立ての画面を入れる表)。
+  wide?: boolean | undefined;
 };
 
 export type ToolPanelSnapshot = {
@@ -57,6 +59,9 @@ export type ToolPanelController = {
 const PANEL_WIDTH = 360;
 // パネルの高さの上限(styles.css の .ssg-toolpanel の max-height と同じ)。
 export const TOOL_PANEL_MAX_HEIGHT = 420;
+// 追加(1.21.0 / 詳細フィルター): 広いパネルの幅と高さの上限(画面が狭ければ画面の幅 - 余白 2 つ)。
+const WIDE_PANEL_WIDTH = 560;
+export const WIDE_TOOL_PANEL_MAX_HEIGHT = 640;
 // 追加(1.0.1 のレビュー RB-5): パネルの最小の高さ(styles.css の .ssg-toolpanel-body の min-height 240px + ヘッダーと
 //   余白の 96px)。
 const TOOL_PANEL_MIN_HEIGHT = 336;
@@ -70,18 +75,20 @@ const TAB_ORDER: ToolPanelTab[] = ['filter', 'columns', 'sort'];
 //   - 掴んで動かした位置(dragged = true): 位置はそのままで、下に残る高さを上限にする(中の一覧が縮んでスクロールになる)。
 //     変更(1.0.1 のレビュー RB-5): 下に残る高さが最小の高さ(min(336px, 上限))に足りない位置へは下げない(本体の最小の
 //     高さが枠の外へはみ出し、背景なしで表に重なっていた)。
+// 変更(1.21.0): 高さの上限を渡せます(広いパネル。省略は 420px)。
 export const resolveToolPanelVerticalPlacement = (
   top: number,
   viewportHeight: number,
   dragged: boolean,
+  maxHeightCap: number = TOOL_PANEL_MAX_HEIGHT,
 ): { top: number; maxHeight: number } => {
-  const cap = Math.max(0, Math.min(TOOL_PANEL_MAX_HEIGHT, viewportHeight - VIEWPORT_MARGIN * 2));
+  const cap = Math.max(0, Math.min(maxHeightCap, viewportHeight - VIEWPORT_MARGIN * 2));
   const needed = dragged ? Math.min(TOOL_PANEL_MIN_HEIGHT, cap) : cap;
   let nextTop = top;
   if (nextTop + needed > viewportHeight - VIEWPORT_MARGIN) {
     nextTop = Math.max(VIEWPORT_MARGIN, viewportHeight - VIEWPORT_MARGIN - needed);
   }
-  const maxHeight = Math.max(0, Math.min(TOOL_PANEL_MAX_HEIGHT, viewportHeight - VIEWPORT_MARGIN - nextTop));
+  const maxHeight = Math.max(0, Math.min(maxHeightCap, viewportHeight - VIEWPORT_MARGIN - nextTop));
   return { top: nextTop, maxHeight };
 };
 
@@ -133,21 +140,30 @@ export const createToolPanelController = (): ToolPanelController => {
     patch({ layout: next });
   };
 
+  // 追加(1.21.0): パネルの幅と高さの上限(広いパネルは画面が狭ければ画面の幅 - 余白 2 つ)。
+  const panelWidth = () =>
+    args?.wide === true
+      ? Math.max(PANEL_WIDTH, Math.min(WIDE_PANEL_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2))
+      : PANEL_WIDTH;
+  const maxHeightCap = () => (args?.wide === true ? WIDE_TOOL_PANEL_MAX_HEIGHT : TOOL_PANEL_MAX_HEIGHT);
+  let laidOutWide = false;
+
   const clampDragged = (position: { top: number; left: number }) =>
     clampPanelDragPosition({
       top: position.top,
       left: position.left,
-      panelWidth: PANEL_WIDTH,
+      panelWidth: panelWidth(),
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
     });
 
   const draggedLayout = (clamped: { top: number; left: number }): ToolPanelLayout => {
-    const vertical = resolveToolPanelVerticalPlacement(clamped.top, window.innerHeight, true);
-    return { top: vertical.top, left: clamped.left, width: PANEL_WIDTH, maxHeight: vertical.maxHeight };
+    const vertical = resolveToolPanelVerticalPlacement(clamped.top, window.innerHeight, true, maxHeightCap());
+    return { top: vertical.top, left: clamped.left, width: panelWidth(), maxHeight: vertical.maxHeight };
   };
 
   const updateLayout = () => {
+    laidOutWide = args?.wide === true;
     if (draggedPosition) {
       setLayout(draggedLayout(clampDragged(draggedPosition)));
       return;
@@ -158,13 +174,14 @@ export const createToolPanelController = (): ToolPanelController => {
       return;
     }
     const rect = root.getBoundingClientRect();
-    let left = rect.right - PANEL_WIDTH - GRID_INSET;
+    const width = panelWidth();
+    let left = rect.right - width - GRID_INSET;
     let top = rect.top + GRID_INSET;
     left = Math.max(VIEWPORT_MARGIN, left);
-    left = Math.min(left, window.innerWidth - PANEL_WIDTH - VIEWPORT_MARGIN);
+    left = Math.min(left, window.innerWidth - width - VIEWPORT_MARGIN);
     top = Math.max(VIEWPORT_MARGIN, top);
-    const vertical = resolveToolPanelVerticalPlacement(top, window.innerHeight, false);
-    setLayout({ top: vertical.top, left, width: PANEL_WIDTH, maxHeight: vertical.maxHeight });
+    const vertical = resolveToolPanelVerticalPlacement(top, window.innerHeight, false, maxHeightCap());
+    setLayout({ top: vertical.top, left, width, maxHeight: vertical.maxHeight });
   };
 
   const isOpen = () =>
@@ -276,6 +293,10 @@ export const createToolPanelController = (): ToolPanelController => {
     update: (next) => {
       args = next;
       syncOpenState();
+      // 追加(1.21.0): 開いている間に広さが変わったら(詳細フィルターを入れた / 外した)置き直します。
+      if (bindings.isAttached() && laidOutWide !== (next.wide === true)) {
+        updateLayout();
+      }
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,

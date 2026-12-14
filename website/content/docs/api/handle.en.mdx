@@ -387,6 +387,7 @@ To split one grid by a category column into N sheets, group the result of `getEx
 | --- | --- |
 | `openFilterManager()` | Opens the filter manager panel (a list of the applied column filters / jump to the column to edit / clear one or all / add). Does nothing when `enableColumnFilter=false`. The same panel as the column menu's 「フィルターを管理…」 (Manage filters…) / a **click on the Filters chip** in the default top bar (clickable when `enableColumnFilter=true`). |
 | `closeFilterManager()` | Closes the filter manager panel (does nothing if not open). |
+| `openAdvancedFilter()` | Opens the tool panel's 「フィルター」 (Filters) tab and moves focus to the first field of the advanced filter builder (only on grids with `enableAdvancedFilter`; since 1.21.0. Does nothing on other grids). |
 
 ### Find in cells
 

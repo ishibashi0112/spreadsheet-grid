@@ -222,6 +222,24 @@ describe('createColumnCommands', () => {
     expect(actions).toEqual([]);
   });
 
+  // 追加(1.21.0 / 詳細フィルター): フィルターのタブの「すべてクリア」は列フィルターだけを外し、詳細フィルターは残す。
+  it('フィルター管理の「すべてクリア」は詳細フィルターを残す(無ければ今までどおり)', () => {
+    const advancedFilter = { join: 'and' as const, items: [{ columnKey: 'a', filter: { kind: 'text' as const, value: 'x' } }] };
+    const ui = createInitialGridUiState();
+    const commands = createColumnCommands<Row>();
+    const { args, actions } = makeArgs({
+      globalFilterText: 'g',
+      getUiState: () => ({ ...ui, filters: { ...ui.filters, advancedFilter } }),
+    });
+    commands.update(args);
+    commands.handleFilterManagerClearAll();
+    expect(actions).toEqual([gridActions.setAllFilters({ globalText: 'g', columnFilters: {}, advancedFilter })]);
+    actions.length = 0;
+    commands.update({ ...args, getUiState: () => ui });
+    commands.handleFilterManagerClearAll();
+    expect(actions).toEqual([gridActions.setAllFilters({ globalText: 'g', columnFilters: {} })]);
+  });
+
   // 追加(差し込み式 段階 2): 列幅の自動調整の機能が無い構成(runAutosize = undefined)。
   describe('runAutosize が無いとき', () => {
     const pointer = (timeStamp: number, clientX = 100) => ({

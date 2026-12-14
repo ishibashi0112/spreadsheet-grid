@@ -284,8 +284,16 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
     requireArgs().dispatch(gridActions.clearColumnFilter(columnKey));
   };
   const handleFilterManagerClearAll = () => {
-    const { dispatch, globalFilterText } = requireArgs();
-    dispatch(gridActions.setAllFilters({ globalText: globalFilterText, columnFilters: {} }));
+    const { dispatch, globalFilterText, getUiState } = requireArgs();
+    // 変更(1.21.0): 詳細フィルターは残します(「すべてクリア」は列フィルターだけ。詳細フィルターは自分の節で外す)。
+    const advancedFilter = getUiState?.().filters.advancedFilter;
+    dispatch(
+      gridActions.setAllFilters(
+        advancedFilter
+          ? { globalText: globalFilterText, columnFilters: {}, advancedFilter }
+          : { globalText: globalFilterText, columnFilters: {} },
+      ),
+    );
   };
   const handleFilterManagerClearGlobal = () => {
     requireArgs().dispatch(gridActions.setGlobalFilter(''));

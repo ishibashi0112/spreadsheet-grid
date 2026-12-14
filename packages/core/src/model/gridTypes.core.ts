@@ -4921,6 +4921,13 @@ export type SpreadsheetGridHandle<T> = {
   //   (別タブ表示中のパネルは巻き込みません)。
   /** フィルター管理パネルを閉じる(開いていなければ何もしない)。 */
   closeFilterManager: () => void;
+  // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブを開き、組み立ての画面の最初の欄へフォーカスを移します。
+  /**
+   * ツールパネルの「フィルター」のタブを開き、
+   * 詳細フィルターの組み立ての画面の最初の欄へフォーカスを移す(`enableAdvancedFilter`
+   * の表だけ。1.21.0 から。ほかの表では何もしない)。
+   */
+  openAdvancedFilter: () => void;
   // 追加(F-2): セル内検索。
   /**
    * 検索バーを開く(`find` が無効なら何もしない)。`query` を渡すとその文字列で検索し、
@@ -5575,6 +5582,16 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `undefined`(切り取りだけ)
    */
   excelShortcuts?: boolean | GridExcelShortcutsOptions | undefined;
+  // 追加(1.21.0 / 印刷): グリッドの中の Ctrl+P / ⌘P で表を印刷する(機能 print)。
+  /**
+   * グリッドの中にフォーカスがあるときの `Ctrl+P`(Mac は `⌘P`)で、
+   * ページではなく表を印刷する(ハンドルの `print()` と同じ = 見えている行。1.21.0 から)。
+   * グリッドの外では今までどおりブラウザのページの印刷。IME の変換中は効かない。`/lite`
+   * では機能セットに `printFeature` が要る。
+   *
+   * @defaultValue `false`
+   */
+  printShortcut?: boolean | undefined;
   // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出し、そこに打つと行が増えます(clientSide + onRowsChange + createRow +
   //   rowKeyGetter のときだけ)。
   /**
@@ -6233,6 +6250,21 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `1`
    */
   filterConditions?: 1 | 2 | undefined;
+  // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブの組み立ての画面(機能 advancedFilter)。
+  /**
+   * **詳細フィルター**(1.21.0 から)。ツールパネルの「フィルター」のタブを広げ(幅 560px)、
+   * 条件を「すべて(かつ)」「いずれか(または)」でつなぐ組み立ての画面を出す(まとまりは 1 段)。
+   * 「適用」を押すまで表は変わらない(下書きはパネルを閉じても残る)。
+   * 列フィルター・見出しのフィルター欄・全体の検索と「かつ」で効き、チップは「詳細: …」の 1 つ。
+   * 列フィルターに無い「を含まない」「等しくない」「のどれでもない」も使える。状態は
+   * `GridState.filters.advancedFilter`(`GridAdvancedFilter`。`applyState` でも入れられる)、
+   * serverSide では `query.advancedFilter`。ハンドルの `openAdvancedFilter()` で開く。
+   * `enableColumnFilter` が `false` のときは効かない。`/lite` では機能セットに
+   * `advancedFilterFeature` が要る。
+   *
+   * @defaultValue `false`
+   */
+  enableAdvancedFilter?: boolean | undefined;
   /**
    * ソート機能の有効化。ソートは列メニュー(⋮)の「昇順 / 降順で並び替え」と「並び替えを管理…」
    * パネルから行う(ヘッダー本体のクリックは列範囲選択。`Shift` を押しながら見出しを押すと、

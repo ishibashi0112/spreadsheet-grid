@@ -76,6 +76,8 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | Per-row heights (`getRowHeight`, including pinned rows' heights; the column's `wrapText` is in the core) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | Row editing and row checks (`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`, the strip below the row, the handle's `stopRowEdit`) | +10.8KB |
+| `advancedFilter` | `advancedFilterFeature` | The advanced filter (`enableAdvancedFilter` / the handle's `openAdvancedFilter`, the builder in the tool panel, the chip 「詳細: …」 (Advanced: …). Also needs `filtering` and `toolPanel`) | — |
+| `print` | `printFeature` | Printing (the handle's `print()` / `printShortcut`, the print table, the summary line, the confirmation for many rows) | — |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.5KB |
 

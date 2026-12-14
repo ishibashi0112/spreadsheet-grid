@@ -76,6 +76,8 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.8KB |
+| `advancedFilter` | `advancedFilterFeature` | 詳細フィルター(`enableAdvancedFilter` / ハンドルの `openAdvancedFilter`、ツールパネルの組み立ての画面、チップ「詳細: …」。`filtering` と `toolPanel` も要る) | — |
+| `print` | `printFeature` | 印刷(ハンドルの `print()` / `printShortcut`、印刷用の表・要約・たくさんの行の確認) | — |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.5KB |
 

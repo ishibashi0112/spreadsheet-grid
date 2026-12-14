@@ -10,6 +10,7 @@ import { createUniformRowMetrics } from '../logic/verticalGeometry';
 import { createDetailIndexCache } from '../logic/detailRow';
 import type { GridPaneLayout } from '../logic/geometry';
 import { PRINT_FRAME_CLASS } from '../controllers/printController';
+import { createAdvancedFilterStage } from './advancedFilterStage';
 
 type Row = { id: number; name: string; amount: number; secret: string };
 
@@ -145,6 +146,37 @@ describe('print()', () => {
     expect(Array.from(doc.querySelectorAll('thead th'), (th) => th.textContent)).toEqual(['担当', '金額']);
     expect(doc.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(doc.head.innerHTML).toContain('size: portrait');
+  });
+
+  // 追加(1.21.0 / 詳細フィルター): 要約の「絞り込み」に詳細フィルターを入れるのは、機能 advancedFilter があり、シェルが
+  //   詳細フィルターの効く表(print.advancedFilter)と言うときだけ。
+  it('詳細フィルターの効く表は要約に「詳細: …」を入れ、機能が無い・効かない表は入れない', async () => {
+    const ui = createInitialGridUiState();
+    const uiState = {
+      ...ui,
+      filters: {
+        ...ui.filters,
+        advancedFilter: { join: 'and' as const, items: [{ columnKey: 'name', filter: { kind: 'text' as const, value: '担当1' } }] },
+      },
+    };
+    const withFeature = createGridApi<Row>({ ...features, advancedFilter: { createAdvancedFilterStage } });
+    const on = makeArgs(makeRows(2), { uiState, print: { advancedFilter: true } });
+    withFeature.update(on.args);
+    await withFeature.handle.print();
+    expect(frameDocument().querySelector('.ssg-print-summary')?.textContent).toContain('詳細: 担当: "担当1" を含む');
+    document.body.innerHTML = '';
+
+    const off = makeArgs(makeRows(2), { uiState, print: { advancedFilter: false } });
+    withFeature.update(off.args);
+    await withFeature.handle.print();
+    expect(frameDocument().querySelector('.ssg-print-summary')?.textContent).not.toContain('詳細');
+    document.body.innerHTML = '';
+
+    const withoutFeature = createGridApi<Row>(features);
+    const plain = makeArgs(makeRows(2), { uiState, print: { advancedFilter: true } });
+    withoutFeature.update(plain.args);
+    await withoutFeature.handle.print();
+    expect(frameDocument().querySelector('.ssg-print-summary')?.textContent).not.toContain('詳細');
   });
 
   it('列を key で選べる(exportable: false の列も)・横向き・要約なし・印刷の画面を閉じたら枠を外す', async () => {

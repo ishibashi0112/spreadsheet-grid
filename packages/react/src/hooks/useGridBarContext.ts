@@ -82,6 +82,8 @@ type UseGridBarContextArgs<T> = {
   //   列の範囲の最初の行(ページの先頭の番号。列の範囲はそのページの行だけを数える = 集計・コピーと同じ)。
   rangeRowCount?: number | undefined;
   rangeRowStart?: number | undefined;
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルターが効いているときの名前(要約の「絞り込み: …」に足す。効いていなければ null)。
+  advancedFilterLabel?: string | null | undefined;
 };
 
 const NO_COLUMN_FILTERS: Record<string, never> = {};
@@ -111,6 +113,7 @@ export const useGridBarContext = <T,>({
   summarizeRanges,
   rangeRowCount,
   rangeRowStart,
+  advancedFilterLabel = null,
 }: UseGridBarContextArgs<T>) => {
   // 変更(11-B3): slotContextBase の依存を uiState 丸ごとから、bar が実際に参照する
   //   5 フィールドへ分解します。
@@ -223,9 +226,21 @@ export const useGridBarContext = <T,>({
         rowNumberer,
         localeTexts,
         rangesSummary,
+        filtersApplied ? advancedFilterLabel : null,
       );
     },
-    [slotContextBase, filtersApplied, viewRowCount, totalRowCount, columnNamer, rowNumberer, localeTexts, columnTitles, rangesSummary],
+    [
+      slotContextBase,
+      filtersApplied,
+      viewRowCount,
+      totalRowCount,
+      columnNamer,
+      rowNumberer,
+      localeTexts,
+      columnTitles,
+      rangesSummary,
+      advancedFilterLabel,
+    ],
   );
 
   const slotContext = useMemo<SpreadsheetGridSlotContext<T>>(

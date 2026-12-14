@@ -303,8 +303,13 @@ export type GridApiArgs<T> = {
     | {
         getConditionalFormatStats?: (() => ConditionalFormatStatsMap) | undefined;
         globalFilter?: boolean | undefined;
+        // 追加(1.21.0): 詳細フィルターが効く表か(enableAdvancedFilter。要約の行に詳細フィルターの条件を書く)。
+        advancedFilter?: boolean | undefined;
       }
     | undefined;
+  // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブを開き、組み立ての画面の最初の欄へフォーカスを移す
+  //   (enableAdvancedFilter の表だけ。省略 = openAdvancedFilter() は何もしない)。
+  openAdvancedFilter?: (() => void) | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
@@ -2361,6 +2366,10 @@ export const createGridApi = <T,>(
       if (s && s.activeToolPanelTab === 'filter') {
         s.closeToolPanel();
       }
+    },
+    // 追加(1.21.0 / 詳細フィルター): シェルが渡す口へ(詳細フィルターの無い表は何もしない)。
+    openAdvancedFilter: () => {
+      args?.openAdvancedFilter?.();
     },
 
     // ── 追加(F-2): セル内検索 ──

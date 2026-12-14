@@ -3412,6 +3412,10 @@
   .ssg-filter-chip--hidden {
     opacity: 0.75;
   }
+  /* 追加(1.21.0): 詳細フィルターのチップ(1 つ)。要約が長いので少し広く(はみ出しは … で、全文はツールチップ)。 */
+  .ssg-filter-chip--advanced .ssg-filter-chip-label {
+    max-width: 420px;
+  }
 
   /* ラベルボタン(列名 + 要約)。クリックで対象列へジャンプ + popover(パネルの ✎ と同経路)。 */
   .ssg-filter-chip-label {
@@ -3599,6 +3603,54 @@
       outline: 2px solid Highlight;
       outline-offset: -2px;
     }
+  }
+
+  /* 追加(1.21.0 / 印刷): たくさんの行を印刷する前の確認(core controllers/printController が器の末尾に足す <dialog>。内部)。 */
+  .ssg-print-confirm {
+    box-sizing: border-box;
+    max-width: min(360px, calc(100vw - 32px));
+    padding: 16px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 12px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    box-shadow: var(--ssg-panel-shadow);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .ssg-print-confirm::backdrop {
+    background-color: rgb(0 0 0 / 0.25);
+  }
+  .ssg-print-confirm-title {
+    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ssg-panel-text-strong);
+  }
+  .ssg-print-confirm-message {
+    margin: 0 0 14px;
+    color: var(--ssg-panel-text-sub);
+  }
+  .ssg-print-confirm-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .ssg-print-confirm-cancel,
+  .ssg-print-confirm-continue {
+    padding: 5px 12px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 7px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text-sub);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .ssg-print-confirm-continue {
+    border-color: var(--ssg-panel-accent);
+    background-color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-contrast);
   }
 
   /* 追加(1.18.0 / 右クリックの標準の項目): セルの近くに数秒だけ出す短い案内(メニューの「貼り付け」でクリップボードを
@@ -4124,6 +4176,260 @@
   .ssg-filter-manage-clear-all:not(:disabled):hover {
     background-color: var(--ssg-danger-bg);
     color: var(--ssg-danger);
+  }
+
+  /* ── 詳細フィルター(1.21.0 / enableAdvancedFilter) ── */
+  /* 「フィルター」のタブに詳細フィルターの節があるときは、タブの全体(効いているフィルター・その追加とクリア・詳細フィルター)を
+     1 つの箱でスクロールし、効いているフィルターの一覧は伸ばさない(パネルは 560px の幅・640px の高さまで)。 */
+  .ssg-filter-manage-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -4px;
+    padding: 0 4px;
+    display: flex;
+    flex-direction: column;
+  }
+  .ssg-filter-manage-scroll > .ssg-filter-manage-list {
+    flex: 0 0 auto;
+    max-height: 168px;
+  }
+  .ssg-advanced-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ssg-panel-separator);
+    font-size: 12px;
+    color: var(--ssg-panel-text);
+  }
+  .ssg-advanced-filter-title {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ssg-panel-text-strong);
+  }
+  .ssg-advanced-filter-info,
+  .ssg-advanced-filter-hint,
+  .ssg-advanced-filter-empty {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-advanced-filter-hint {
+    color: var(--ssg-panel-text-faint);
+  }
+  .ssg-advanced-filter-top,
+  .ssg-advanced-filter-group-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .ssg-advanced-filter-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ssg-advanced-filter-item {
+    display: grid;
+    grid-template-columns: 3.5em minmax(0, 1fr);
+    align-items: start;
+    gap: 6px;
+  }
+  .ssg-advanced-filter-join {
+    padding-top: 6px;
+    text-align: right;
+    font-size: 11px;
+    color: var(--ssg-panel-text-muted);
+    user-select: none;
+  }
+  .ssg-advanced-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ssg-advanced-filter-row select,
+  .ssg-advanced-filter-input,
+  .ssg-advanced-filter-join-select {
+    min-width: 0;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 2px 6px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 6px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    font: inherit;
+    font-size: 12px;
+  }
+  .ssg-advanced-filter-column {
+    flex: 1 1 8em;
+    max-width: 12em;
+  }
+  .ssg-advanced-filter-operator {
+    flex: 0 1 9em;
+  }
+  .ssg-advanced-filter-input {
+    flex: 1 1 7em;
+  }
+  .ssg-advanced-filter-row select:focus,
+  .ssg-advanced-filter-input:focus,
+  .ssg-advanced-filter-join-select:focus {
+    outline: none;
+    border-color: var(--ssg-panel-accent);
+    box-shadow: inset 0 0 0 1px var(--ssg-panel-accent);
+  }
+  /* 値の足りない条件(使われない)は列の欄を破線に。 */
+  .ssg-advanced-filter-row--incomplete .ssg-advanced-filter-column {
+    border-style: dashed;
+  }
+  .ssg-advanced-filter-range {
+    display: flex;
+    flex: 1 1 12em;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ssg-advanced-filter-range-sep {
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-advanced-filter-choices {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-height: 96px;
+    overflow-y: auto;
+  }
+  .ssg-advanced-filter-choice {
+    padding: 2px 8px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 999px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text-sub);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .ssg-advanced-filter-choice[aria-pressed='true'] {
+    border-color: var(--ssg-panel-accent);
+    background-color: var(--ssg-panel-accent-bg);
+    color: var(--ssg-panel-accent-text);
+  }
+  .ssg-advanced-filter-note {
+    flex: 1 1 100%;
+    font-size: 11px;
+    color: var(--ssg-panel-text-faint);
+  }
+  .ssg-advanced-filter-fixed {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background-color: var(--ssg-panel-hover-bg-subtle);
+    color: var(--ssg-panel-text-sub);
+  }
+  .ssg-advanced-filter-remove {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background-color: transparent;
+    color: var(--ssg-panel-text-muted);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ssg-advanced-filter-remove:hover {
+    background-color: var(--ssg-danger-bg);
+    color: var(--ssg-danger);
+  }
+  .ssg-advanced-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 8px;
+    background-color: var(--ssg-panel-hover-bg-subtle);
+  }
+  .ssg-advanced-filter-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ssg-advanced-filter-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ssg-advanced-filter-add--group {
+    padding-left: calc(3.5em + 6px);
+  }
+  .ssg-advanced-filter-add-button {
+    padding: 3px 8px;
+    border: 1px dashed var(--ssg-panel-border);
+    border-radius: 6px;
+    background-color: transparent;
+    color: var(--ssg-panel-text-sub);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .ssg-advanced-filter-add-button:hover,
+  .ssg-advanced-filter-choice:hover {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-advanced-filter-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ssg-panel-separator);
+  }
+  .ssg-advanced-filter-state {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-advanced-filter-state[data-ssg-dirty] {
+    color: var(--ssg-panel-accent-text);
+    font-weight: 600;
+  }
+  .ssg-advanced-filter-clear {
+    border: none;
+    background-color: transparent;
+    color: var(--ssg-panel-text-muted);
+    font: inherit;
+    font-size: 11.5px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .ssg-advanced-filter-clear:not(:disabled):hover {
+    background-color: var(--ssg-danger-bg);
+    color: var(--ssg-danger);
+  }
+  .ssg-advanced-filter-foot button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  @media (forced-colors: active) {
+    .ssg-advanced-filter-choice[aria-pressed='true'] {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
   }
 
   /* ── 列タブのコンテンツ(ColumnChooserPanel) ── */

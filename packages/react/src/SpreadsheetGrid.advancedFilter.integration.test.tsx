@@ -1,0 +1,280 @@
+// 追加(1.21.0 / 詳細フィルターと印刷): 全部入りの表での詳細フィルター(enableAdvancedFilter)と印刷のキー(printShortcut)の
+//   結合テストです。ツールパネルの「フィルター」のタブの組み立ての画面(条件を足す・下書き・「適用」・「元に戻す」)、列フィルターとの
+//   「かつ」、チップ「詳細」(要約・押すと編集・× で外す)、タブの件数、パネルの「すべてクリア」は列フィルターだけ・チップのバーの
+//   「すべてクリア」は詳細フィルターも、openAdvancedFilter() のフォーカス、下部バーの要約、printShortcut の Ctrl+P を固定します。
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { render, cleanup, act, fireEvent, screen } from '@testing-library/react';
+import { createRef } from 'react';
+import { SpreadsheetGrid } from './SpreadsheetGrid';
+import { installJsdomLayoutStubs } from './testing';
+import type { GridAdvancedFilter, GridColumn, SpreadsheetGridHandle } from './model/gridTypes';
+
+type Row = { id: number; name: string; area: string; amount: number };
+
+const columns: GridColumn<Row>[] = [
+  { key: 'name', title: '名前', width: 120, filterType: 'text' },
+  { key: 'area', title: '地域', width: 100, filterType: 'set' },
+  { key: 'amount', title: '金額', width: 100, filterType: 'number', editor: { type: 'number' } },
+];
+
+const rows: Row[] = [
+  { id: 1, name: '佐藤', area: '東京', amount: 100 },
+  { id: 2, name: '鈴木', area: '大阪', amount: 300 },
+  { id: 3, name: '高橋', area: '東京', amount: 500 },
+  { id: 4, name: '田中', area: '福岡', amount: 50 },
+];
+
+const tokyoOrBig: GridAdvancedFilter = {
+  join: 'or',
+  items: [
+    { columnKey: 'area', filter: { kind: 'set', values: ['東京'] } },
+    { columnKey: 'amount', filter: { kind: 'number', raw: '>=300', parsed: { mode: 'comparison', operator: '>=', value: 300 } } },
+  ],
+};
+
+let restore: () => void;
+beforeAll(() => {
+  restore = installJsdomLayoutStubs();
+});
+afterAll(() => {
+  restore();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const shown = (ref: { current: SpreadsheetGridHandle<Row> | null }) => ref.current?.getRowCounts().shown;
+const section = () => document.querySelector<HTMLElement>('.ssg-advanced-filter');
+const applyButton = () => document.querySelector<HTMLButtonElement>('.ssg-advanced-filter-apply')!;
+const revertButton = () => document.querySelector<HTMLButtonElement>('.ssg-advanced-filter-revert')!;
+
+const renderGrid = (props: Partial<Parameters<typeof SpreadsheetGrid<Row>>[0]> = {}) => {
+  const ref = createRef<SpreadsheetGridHandle<Row>>();
+  render(
+    <SpreadsheetGrid ref={ref} columns={columns} rows={rows} rowKeyGetter={(row) => row.id} enableAdvancedFilter {...props} />,
+  );
+  return ref;
+};
+
+describe('詳細フィルター(enableAdvancedFilter・結合)', () => {
+  it('ツールパネルの「フィルター」のタブに組み立ての画面が出て、パネルは広い幅になる', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openFilterManager();
+    });
+    expect(section()).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '詳細フィルター' })).toBeTruthy();
+    expect(section()?.textContent).toContain('条件はまだありません');
+    const panel = document.querySelector<HTMLElement>('.ssg-toolpanel');
+    expect(panel?.style.width).toBe('560px');
+  });
+
+  it('enableAdvancedFilter が無ければ組み立ての画面は出ず、パネルは今までの幅', () => {
+    const ref = renderGrid({ enableAdvancedFilter: false });
+    act(() => {
+      ref.current?.openFilterManager();
+    });
+    expect(screen.getByLabelText('フィルターを追加する列を選択')).toBeTruthy();
+    expect(section()).toBeNull();
+    expect(document.querySelector<HTMLElement>('.ssg-toolpanel')?.style.width).not.toBe('560px');
+    expect(ref.current?.openAdvancedFilter).toBeTypeOf('function');
+    // 機能が効いていないときの openAdvancedFilter() は何もしない。
+    act(() => {
+      ref.current?.closeFilterManager();
+      ref.current?.openAdvancedFilter();
+    });
+    expect(screen.queryByLabelText('フィルターを追加する列を選択')).toBeNull();
+  });
+
+  it('条件を足して値を入れると下書き(表は変わらない)、「適用」で絞り込み、元に戻すで下書きを捨てる', () => {
+    const onFiltersChange = vi.fn();
+    const ref = renderGrid({ onFiltersChange });
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    // 条件が無いときは「+ 条件」へフォーカス。
+    expect(document.activeElement?.textContent).toBe('+ 条件');
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    const value = section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!;
+    fireEvent.change(value, { target: { value: '佐' } });
+    expect(section()?.querySelector('[data-ssg-dirty]')?.textContent).toBe('適用していない変更があります');
+    expect(shown(ref)).toBe(4);
+    expect(onFiltersChange).not.toHaveBeenCalled();
+    fireEvent.click(revertButton());
+    expect(section()?.querySelector('input[aria-label="値"]')).toBeNull();
+    expect(section()?.textContent).toContain('表の絞り込みと同じです');
+
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!, { target: { value: '佐' } });
+    act(() => {
+      fireEvent.click(applyButton());
+    });
+    expect(shown(ref)).toBe(1);
+    expect(ref.current?.getState().filters.advancedFilter).toEqual({
+      join: 'and',
+      items: [{ columnKey: 'name', filter: { kind: 'text', value: '佐' } }],
+    });
+    expect(onFiltersChange).toHaveBeenCalledTimes(1);
+    expect(applyButton().disabled).toBe(true);
+  });
+
+  it('「を含まない」は詳細フィルターだけの条件(否定の条件として保存する)', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    const operator = section()!.querySelector<HTMLSelectElement>('select[aria-label="条件"]')!;
+    expect([...operator.options].map((option) => option.value)).toContain('notContains');
+    fireEvent.change(operator, { target: { value: 'notContains' } });
+    fireEvent.change(section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!, { target: { value: '藤' } });
+    act(() => {
+      fireEvent.click(applyButton());
+    });
+    expect(shown(ref)).toBe(3);
+    expect(ref.current?.getState().filters.advancedFilter?.items[0]).toMatchObject({ columnKey: 'name', not: true });
+  });
+
+  it('列フィルターと「かつ」で効き、タブの件数とパネルの「すべてクリア」は列フィルターだけを外す', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.applyState({
+        filters: { columnFilters: { name: { kind: 'text', value: '高' } }, advancedFilter: tokyoOrBig },
+      });
+    });
+    // 詳細(東京 または 300 以上 = 佐藤・鈴木・高橋)かつ 名前に「高」= 高橋。
+    expect(shown(ref)).toBe(1);
+    act(() => {
+      ref.current?.openFilterManager();
+    });
+    expect(section()?.textContent).toContain('ほかに 列フィルター(1 列) も「かつ」で効いています。');
+    const filterTab = screen.getByRole('tab', { name: /フィルター/ });
+    expect(filterTab.textContent).toContain('2');
+    fireEvent.click(screen.getByRole('button', { name: 'すべてクリア' }));
+    expect(ref.current?.getState().filters.columnFilters).toEqual({});
+    expect(ref.current?.getState().filters.advancedFilter).toEqual(tokyoOrBig);
+    expect(shown(ref)).toBe(3);
+  });
+
+  it('チップ「詳細」は要約を出し、押すと組み立ての画面を開き、× で外す。バーの「すべてクリア」は詳細フィルターも外す', () => {
+    const ref = renderGrid({ showFilterChipBar: true });
+    expect(document.querySelector('.ssg-filter-chip-bar')).toBeNull();
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: tokyoOrBig } });
+    });
+    const chip = document.querySelector<HTMLElement>('.ssg-filter-chip--advanced');
+    expect(chip).toBeTruthy();
+    const label = chip!.querySelector<HTMLButtonElement>('.ssg-filter-chip-label')!;
+    expect(label.textContent).toContain('詳細');
+    expect(label.textContent).toContain('東京');
+    expect(label.getAttribute('data-ssg-tooltip') ?? label.title).toContain('または');
+    act(() => {
+      fireEvent.click(label);
+    });
+    expect(section()).toBeTruthy();
+    act(() => {
+      ref.current?.closeFilterManager();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '詳細フィルターを外す' }));
+    expect(ref.current?.getState().filters.advancedFilter).toBeUndefined();
+    expect(document.querySelector('.ssg-filter-chip-bar')).toBeNull();
+    expect(shown(ref)).toBe(4);
+
+    act(() => {
+      ref.current?.applyState({
+        filters: { columnFilters: { name: { kind: 'text', value: '高' } }, advancedFilter: tokyoOrBig },
+      });
+    });
+    expect(document.querySelectorAll('.ssg-filter-chip')).toHaveLength(2);
+    const bar = document.querySelector<HTMLElement>('.ssg-filter-chip-bar')!;
+    const clearAll = [...bar.querySelectorAll('button')].find((button) => button.textContent === 'すべてクリア')!;
+    fireEvent.click(clearAll);
+    expect(ref.current?.getState().filters.columnFilters).toEqual({});
+    expect(ref.current?.getState().filters.advancedFilter).toBeUndefined();
+    expect(shown(ref)).toBe(4);
+  });
+
+  it('適用中の詳細フィルターは下部バーの絞り込みの要約に出る', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: tokyoOrBig } });
+    });
+    expect(screen.getByLabelText('フィルター管理パネルを開閉').textContent).toContain('詳細');
+  });
+
+  it('下書きはパネルを閉じても残り、適用中の条件が外から変わったら捨てる', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!, { target: { value: '鈴' } });
+    act(() => {
+      ref.current?.closeFilterManager();
+    });
+    act(() => {
+      ref.current?.openFilterManager();
+    });
+    expect(section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')?.value).toBe('鈴');
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: tokyoOrBig } });
+    });
+    const values = [...section()!.querySelectorAll<HTMLInputElement>('input[aria-label="値"]')].map((input) => input.value);
+    expect(values).toEqual(['300']);
+    expect(section()!.querySelectorAll('[data-ssg-advanced-filter-row]')).toHaveLength(2);
+    expect(section()?.textContent).toContain('表の絞り込みと同じです');
+  });
+
+  it('選ぶ条件(set)の候補は表の値から集め、押した候補で絞る', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(section()!.querySelector<HTMLSelectElement>('select[aria-label="列"]')!, { target: { value: 'area' } });
+    const choices = [...section()!.querySelectorAll<HTMLButtonElement>('.ssg-advanced-filter-choice')];
+    expect(choices.map((button) => button.textContent)).toEqual(['大阪', '東京', '福岡']);
+    fireEvent.click(choices[2]!);
+    expect(choices[2]!.getAttribute('aria-pressed')).toBe('true');
+    act(() => {
+      fireEvent.click(applyButton());
+    });
+    expect(shown(ref)).toBe(1);
+  });
+});
+
+describe('印刷のキー(printShortcut・結合)', () => {
+  it('printShortcut の表は Ctrl+P で print() を呼び、ブラウザの印刷を止める', () => {
+    const ref = renderGrid({ printShortcut: true });
+    const print = vi.spyOn(ref.current!, 'print').mockResolvedValue({ status: 'opened', rowCount: 4 });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+      ref.current?.focus();
+    });
+    expect(document.querySelector('.ssg-shell')?.contains(document.activeElement)).toBe(true);
+    const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement!.dispatchEvent(event);
+    });
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('printShortcut の無い表は Ctrl+P を素通しする(ブラウザの印刷のまま)', () => {
+    const ref = renderGrid();
+    const print = vi.spyOn(ref.current!, 'print');
+    act(() => {
+      ref.current?.selectCell(0, 0);
+      ref.current?.focus();
+    });
+    const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement!.dispatchEvent(event);
+    });
+    expect(print).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+});

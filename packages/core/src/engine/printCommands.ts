@@ -127,7 +127,7 @@ export const createPrintCommands = <T,>(
               filters: uiState.filters,
               columns: s.columns,
               globalFilter: s.print?.globalFilter === true,
-              advancedFilter: deps.advancedFilter === true,
+              advancedFilter: deps.advancedFilter === true && s.print?.advancedFilter === true,
               rowCount: dataCount,
               unloadedRows: source.unloadedRows,
               now: new Date(),

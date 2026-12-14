@@ -52,7 +52,7 @@ describe('buildPrintTableHtml', () => {
     expect(html).toContain('>1200</td>');
     // 数の列は右寄せで折り返さない、文字の列は折り返す(Excel の書式は書かない)。
     expect(html).toMatch(/text-align:right;white-space:nowrap;'>1200</);
-    expect(html).toMatch(/text-align:left;'>佐藤/);
+    expect(html).toMatch(/text-align:left;min-width:5.5em;'>佐藤/);
     expect(html).not.toContain('mso-number-format');
     expect(html.match(/<tr/g)?.length).toBe(3);
   });

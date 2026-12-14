@@ -216,9 +216,8 @@ export const buildClipboardBodyRow = <T,>(
       cellStyle += `background:${background};${color ? `color:${color};` : ''}`;
     }
     if (isTextCell(column, row, value)) {
-      if (!style.print) {
-        cellStyle += 'mso-number-format:"\\@";';
-      }
+      // 印刷の表の文字の列は折り返すが、細くなりすぎて 1 文字ずつにならない幅は残す(入らなければ文字を小さくする)。
+      cellStyle += style.print ? 'min-width:5.5em;' : 'mso-number-format:"\\@";';
     } else if (style.print) {
       // 印刷の表: 数・日付などは折り返さない(紙の幅に収めるときは文字の列だけを折り返す)。
       cellStyle += 'white-space:nowrap;';
