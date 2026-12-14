@@ -1,0 +1,20 @@
+const { open, sleep } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('http://127.0.0.1:5815/');
+  await page.waitForSelector('.ssg-root', { timeout: 20000 });
+  await sleep(500);
+  await page.click('[data-test=open-af]');
+  await sleep(800);
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  await sleep(300);
+  const html = await page.evaluate(() => document.querySelector('.ssg-advanced-filter-items').outerHTML);
+  console.log(html);
+  console.log('active:', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)));
+  await page.click('.ssg-advanced-filter-add-button >> text=+ まとまり');
+  await sleep(300);
+  console.log(await page.evaluate(() => document.querySelector('.ssg-advanced-filter-items').outerHTML));
+  console.log('active:', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)));
+  await page.screenshot({ path: '../shots/03-af-rows.png' });
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

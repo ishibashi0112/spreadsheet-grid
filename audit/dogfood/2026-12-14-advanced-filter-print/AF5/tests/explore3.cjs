@@ -1,0 +1,22 @@
+const { open, sleep } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('http://127.0.0.1:5815/');
+  await page.waitForSelector('.ssg-root', { timeout: 20000 });
+  await sleep(500);
+  await page.click('[data-test=open-af]');
+  await sleep(800);
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  const rows = page.locator('[data-ssg-advanced-filter-row]');
+  await rows.nth(0).locator('.ssg-advanced-filter-column').selectOption('location');
+  await rows.nth(1).locator('.ssg-advanced-filter-column').selectOption('measured');
+  await rows.nth(2).locator('.ssg-advanced-filter-column').selectOption('inspectedAt');
+  await rows.nth(3).locator('.ssg-advanced-filter-column').selectOption('done');
+  await sleep(300);
+  for (let i = 0; i < 4; i++) console.log(i, (await rows.nth(i).evaluate((e) => e.outerHTML)).slice(0, 3000), '\n');
+  await page.screenshot({ path: '../shots/04-af-kinds.png' });
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

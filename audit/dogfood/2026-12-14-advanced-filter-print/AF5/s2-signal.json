@@ -1,0 +1,460 @@
+[
+ [
+  "rows.count",
+  3
+ ],
+ [
+  "draft.view",
+  30000
+ ],
+ [
+  "draft.incomplete",
+  0
+ ],
+ [
+  "A.applied",
+  {
+   "n": 6847,
+   "expected": 6847,
+   "same": true
+  }
+ ],
+ [
+  "A.state",
+  {
+   "join": "and",
+   "items": [
+    {
+     "columnKey": "result",
+     "filter": {
+      "kind": "set",
+      "mode": "include",
+      "values": [
+       "良好",
+       "未実施"
+      ]
+     },
+     "not": true
+    },
+    {
+     "join": "or",
+     "items": [
+      {
+       "columnKey": "note",
+       "filter": {
+        "kind": "text",
+        "value": "",
+        "mode": "notBlank"
+       }
+      },
+      {
+       "columnKey": "measured",
+       "filter": {
+        "kind": "number",
+        "raw": "10 未満",
+        "parsed": {
+         "mode": "comparison",
+         "operator": "<",
+         "value": 10
+        }
+       }
+      }
+     ]
+    },
+    {
+     "columnKey": "equipName",
+     "filter": {
+      "kind": "text",
+      "value": "ポンプ"
+     },
+     "not": true
+    }
+   ]
+  }
+ ],
+ [
+  "A.counts",
+  {
+   "filters": 1,
+   "state": 1
+  }
+ ],
+ [
+  "A.chip",
+  "詳細 結果: \"良好\", \"未実施\" を除外 かつ (所見: (空白でない) または 測定値: 10 未満) かつ 設備名: \"ポンプ\" を含まない ×"
+ ],
+ [
+  "B.dateRow",
+  "<div data-ssg-advanced-filter-row=\"\" role=\"group\" class=\"ssg-advanced-filter-row ssg-advanced-filter-row--incomplete\" aria-label=\"条件 4\"><select class=\"ssg-advanced-filter-column\" aria-label=\"列\"><!----><!----></select><select class=\"ssg-advanced-filter-operator\" aria-label=\"条件\"></select><!----><span class=\"ssg-advanced-filter-range\"><input class=\"ssg-advanced-filter-input\" type=\"date\" aria-label=\"始め\"><span class=\"ssg-advanced-filter-range-sep\" aria-hidden=\"true\">〜</span><input class=\"ssg-advanced-filter-input\" type=\"date\" aria-label=\"終わり\"><!----></span><!----><button type=\"button\" class=\"ssg-advanced-filter-remove\" aria-label=\"この条件を消す\" data-ssg-tooltip=\"この条件を消す\">×</button><!----><!----></div>"
+ ],
+ [
+  "B.applied",
+  {
+   "n": 2333,
+   "expected": 2333,
+   "same": true
+  }
+ ],
+ [
+  "B.dateItem",
+  {
+   "columnKey": "inspectedAt",
+   "filter": {
+    "kind": "dateSet",
+    "condition": {
+     "mode": "range",
+     "from": "2026-03-01",
+     "to": "2026-06-30"
+    },
+    "set": null
+   }
+  }
+ ],
+ [
+  "B.chip",
+  "詳細 結果: \"良好\", \"未実施\" を除外 かつ (所見: (空白でない) または 測定値: 10 未満) かつ 設備名: \"ポンプ\" を含まない かつ 点検日: 2026-03-01 〜 2026-06-30 ×"
+ ],
+ [
+  "C.col+af",
+  {
+   "n": 762,
+   "expected": 762,
+   "same": true
+  }
+ ],
+ [
+  "C.topbar",
+  "行 762 / 30000 / 列 8 / 8 / 絞り込み: 1 列 + 詳細 / 並び替え: なし / 場所 / \"倉庫A\", \"倉庫B\" / × / 詳細 / 結果: \"良好\", \"未実施\" を除外 かつ (所見: (空白でない) または 測定値: 10 未満) かつ 設備名: \"ポンプ\" を含まない かつ 点検日: 2026-03-01 〜 2026-06-30"
+ ],
+ [
+  "C.belowNote",
+  "ほかに 列フィルター(1 列) も「かつ」で効いています。 | 値の入っていない条件と読めない値の条件は使いません(列の枠が点線)。"
+ ],
+ [
+  "D.panelClearAll",
+  {
+   "n": 2333,
+   "expected": 2333,
+   "same": true
+  }
+ ],
+ [
+  "D.filters",
+  {
+   "globalText": "",
+   "columnFilters": {},
+   "advancedFilter": {
+    "join": "and",
+    "items": [
+     {
+      "columnKey": "result",
+      "filter": {
+       "kind": "set",
+       "mode": "include",
+       "values": [
+        "良好",
+        "未実施"
+       ]
+      },
+      "not": true
+     },
+     {
+      "join": "or",
+      "items": [
+       {
+        "columnKey": "note",
+        "filter": {
+         "kind": "text",
+         "value": "",
+         "mode": "notBlank"
+        }
+       },
+       {
+        "columnKey": "measured",
+        "filter": {
+         "kind": "number",
+         "raw": "10 未満",
+         "parsed": {
+          "mode": "comparison",
+          "operator": "<",
+          "value": 10
+         }
+        }
+       }
+      ]
+     },
+     {
+      "columnKey": "equipName",
+      "filter": {
+       "kind": "text",
+       "value": "ポンプ"
+      },
+      "not": true
+     },
+     {
+      "columnKey": "inspectedAt",
+      "filter": {
+       "kind": "dateSet",
+       "condition": {
+        "mode": "range",
+        "from": "2026-03-01",
+        "to": "2026-06-30"
+       },
+       "set": null
+      }
+     }
+    ]
+   }
+  }
+ ],
+ [
+  "D.counts",
+  {
+   "before": {
+    "filters": 3,
+    "state": 3
+   },
+   "after": {
+    "filters": 4,
+    "state": 4
+   }
+  }
+ ],
+ [
+  "E.chipClearAll.view",
+  30000
+ ],
+ [
+  "E.filters",
+  {
+   "globalText": "",
+   "columnFilters": {}
+  }
+ ],
+ [
+  "E.counts",
+  {
+   "before": {
+    "filters": 5,
+    "state": 5
+   },
+   "after": {
+    "filters": 6,
+    "state": 6
+   }
+  }
+ ],
+ [
+  "F.restore",
+  {
+   "n": 2333,
+   "expected": 2333,
+   "same": true
+  }
+ ],
+ [
+  "F.same",
+  true
+ ],
+ [
+  "G.draft",
+  "表の絞り込みと同じです"
+ ],
+ [
+  "G.afterApplyState.state",
+  null
+ ],
+ [
+  "G.afterApplyState.rows",
+  0
+ ],
+ [
+  "G.sample",
+  {
+   "n": 9535,
+   "expected": 9535,
+   "same": true
+  }
+ ],
+ [
+  "H.onlyColumnFilters",
+  {
+   "globalText": "",
+   "columnFilters": {
+    "result": {
+     "kind": "set",
+     "values": [
+      "不良"
+     ]
+    }
+   }
+  }
+ ],
+ [
+  "H.view",
+  {
+   "n": 5494,
+   "expected": 5494,
+   "same": true
+  }
+ ],
+ [
+  "I.sortOnly",
+  true
+ ],
+ [
+  "J.globalOnly",
+  {
+   "globalText": "ボイラー",
+   "columnFilters": {
+    "result": {
+     "kind": "set",
+     "values": [
+      "不良"
+     ]
+    }
+   },
+   "advancedFilter": {
+    "join": "or",
+    "items": [
+     {
+      "columnKey": "location",
+      "filter": {
+       "kind": "set",
+       "values": [
+        "第1工場"
+       ]
+      }
+     },
+     {
+      "columnKey": "measured",
+      "filter": {
+       "kind": "number",
+       "raw": "80 以上",
+       "parsed": {
+        "mode": "comparison",
+        "operator": ">=",
+        "value": 80
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ [
+  "K.null",
+  {
+   "globalText": "ボイラー",
+   "columnFilters": {
+    "result": {
+     "kind": "set",
+     "values": [
+      "不良"
+     ]
+    }
+   }
+  }
+ ],
+ [
+  "lastFilters",
+  [
+   {
+    "globalText": "",
+    "columnFilters": {
+     "result": {
+      "kind": "set",
+      "values": [
+       "不良"
+      ]
+     }
+    }
+   },
+   {
+    "globalText": "",
+    "columnFilters": {
+     "result": {
+      "kind": "set",
+      "values": [
+       "不良"
+      ]
+     }
+    },
+    "advancedFilter": {
+     "join": "or",
+     "items": [
+      {
+       "columnKey": "location",
+       "filter": {
+        "kind": "set",
+        "values": [
+         "第1工場"
+        ]
+       }
+      },
+      {
+       "columnKey": "measured",
+       "filter": {
+        "kind": "number",
+        "raw": "80 以上",
+        "parsed": {
+         "mode": "comparison",
+         "operator": ">=",
+         "value": 80
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "globalText": "ボイラー",
+    "columnFilters": {
+     "result": {
+      "kind": "set",
+      "values": [
+       "不良"
+      ]
+     }
+    },
+    "advancedFilter": {
+     "join": "or",
+     "items": [
+      {
+       "columnKey": "location",
+       "filter": {
+        "kind": "set",
+        "values": [
+         "第1工場"
+        ]
+       }
+      },
+      {
+       "columnKey": "measured",
+       "filter": {
+        "kind": "number",
+        "raw": "80 以上",
+        "parsed": {
+         "mode": "comparison",
+         "operator": ">=",
+         "value": 80
+        }
+       }
+      }
+     ]
+    }
+   },
+   {
+    "globalText": "ボイラー",
+    "columnFilters": {
+     "result": {
+      "kind": "set",
+      "values": [
+       "不良"
+      ]
+     }
+    }
+   }
+  ]
+ ]
+]

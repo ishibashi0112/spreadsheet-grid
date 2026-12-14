@@ -1,0 +1,31 @@
+const { open, waitRows } = require('./lib');
+const { printInit, toPdf } = require('./printlib');
+(async () => {
+  const kill = setTimeout(() => { console.log('TIMEOUT'); process.exit(2); }, 150000);
+  const { browser, page, logs } = await open('/', { init: printInit });
+  await waitRows(page);
+  await page.evaluate(() => window.__af2.grid().applyState({ filters: { globalText: 'Pilot', advancedFilter: { join: 'or', items: [{ columnKey: 'stage', filter: { kind: 'set', values: ['Negotiation'] } }, { columnKey: 'region', filter: { kind: 'set', values: ['Japan'] } }] } } }));
+  await page.waitForTimeout(500);
+  await page.locator('.ssg-body-row [data-ssg-col-key="company"]').first().click();
+  const t0 = Date.now();
+  await page.keyboard.press('Control+p');
+  await page.waitForFunction(() => window.__printCalls.length > 0, null, { timeout: 15000 });
+  console.log('prod Ctrl+P opened in', Date.now() - t0, 'ms');
+  const html = await page.evaluate(() => window.__printCalls[0].html);
+  const info = await toPdf(browser, html, 'prod-p1', {});
+  console.log('pdf', info);
+  const r = await page.evaluate(() => window.__af2.grid().print({ title: 'Prod', orientation: 'landscape' }));
+  console.log('print()', r);
+  await page.waitForTimeout(500);
+  console.log('frames', await page.evaluate(() => window.__frames));
+  console.log('logs', logs.slice(0, 5));
+  await browser.close();
+  // bare in prod: dev warnings should not appear
+  const b = await open('/bare?f=none');
+  await b.page.waitForSelector('.ssg-body-row');
+  await b.page.getByRole('button', { name: 'print()' }).click();
+  await b.page.waitForTimeout(800);
+  console.log('bare prod none print()', await b.page.getByTestId('out').textContent(), 'logs', b.logs.slice(0, 5));
+  await b.browser.close();
+  clearTimeout(kill);
+})();

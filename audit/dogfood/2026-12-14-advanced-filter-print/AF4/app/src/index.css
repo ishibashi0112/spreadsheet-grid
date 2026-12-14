@@ -1,0 +1,11 @@
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; font-size: 14px; color: #1f2937; }
+#root { display: flex; flex-direction: column; }
+.tabs { display: flex; gap: 16px; padding: 8px 16px; border-bottom: 1px solid #e5e7eb; }
+.tabs a[aria-current='page'] { font-weight: 700; }
+.page { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 8px 16px; gap: 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar h1 { font-size: 18px; margin: 0 12px 0 0; }
+.grid-wrap { flex: 1; min-height: 0; }
+.debug pre { max-height: 160px; overflow: auto; font-size: 11px; }
+.message { color: #b45309; }
