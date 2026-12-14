@@ -52,6 +52,7 @@ import type { CellSpanController } from './cellSpanController';
 import type { MultiRangeSelectionController, MultiRangeSelectionCore } from './multiRangeSelection';
 import type { RowEditController, RowEditCore } from './rowEditController';
 import type { AdvancedFilterStage } from './advancedFilterStage';
+import type { PrintCommands, PrintCommandsDeps } from './printCommands';
 import type { CellSpanIndex } from '../logic/cellSpans';
 import type { GridApiArgs } from './gridApi';
 
@@ -164,6 +165,11 @@ export type GridCoreFeatures = {
   //   詳細フィルターは評価しない(状態に入っていても行は絞らない。filtering も要る)。
   advancedFilter?: {
     createAdvancedFilterStage: <T>() => AdvancedFilterStage<T>;
+  };
+  // 追加(1.21.0 / 印刷 print()): 印刷の表・要約・確認の画面と、見えない枠からブラウザの印刷の画面を開く所。無ければ print() は
+  //   何もしない({ status: 'unavailable' })。
+  print?: {
+    createPrintCommands: <T>(getArgs: () => GridApiArgs<T> | null, deps?: PrintCommandsDeps) => PrintCommands;
   };
 };
 
@@ -291,6 +297,12 @@ export const createInertExportCommands = <T,>(): ExportCommands<T> => ({
   exportCsv: (options) => (options?.bom ? '\uFEFF' : ''),
   downloadCsv: noop,
   getExportData: () => ({ columns: [], rows: [] }),
+});
+
+// 追加(1.21.0): print が無いときの代役(印刷しない)。
+export const createInertPrintCommands = (): PrintCommands => ({
+  print: () => Promise.resolve({ status: 'unavailable', rowCount: 0 }),
+  dispose: noop,
 });
 
 // autoHeight が無いときの代役: 測らない(縦レイアウトも行の高さを固定のまま扱う)。

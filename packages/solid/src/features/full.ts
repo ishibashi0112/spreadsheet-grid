@@ -13,6 +13,7 @@ import { cellNotesFeature } from './cellNotes';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
 import { rowEditFeature } from './rowEdit';
 import { advancedFilterFeature } from './advancedFilter';
+import { printFeature } from './print';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -70,6 +71,7 @@ export const fullGridFeatures = {
   multiRangeSelection: multiRangeSelectionFeature,
   rowEdit: rowEditFeature,
   advancedFilter: advancedFilterFeature,
+  print: printFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

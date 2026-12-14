@@ -224,10 +224,12 @@ export type SolidGridFeatures = {
   // 追加(1.19.0 / 複数の範囲 multiRangeSelection): Ctrl / ⌘ で範囲を足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの
   //   数・枠の置き場所・できないときの案内。すべて core。React 版と同じ)。
   multiRangeSelection?: (NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults) | undefined;
-  // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
-  //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定(React 版と同じ)。
   // 詳細フィルター(1.21.0 / enableAdvancedFilter): 列フィルターの後に「かつ」で掛ける段(core)。
   advancedFilter?: NonNullable<GridCoreFeatures['advancedFilter']> | undefined;
+  // 印刷(1.21.0 / print()): 印刷の表・要約・確認の画面・印刷の画面を開く所(core)。
+  print?: NonNullable<GridCoreFeatures['print']> | undefined;
+  // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
+  //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定(React 版と同じ)。
   rowEdit?: (NonNullable<GridCoreFeatures['rowEdit']> & FeatureLocaleDefaults & { RowEditStrip: typeof GridRowEditStrip }) | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
   //   セルの部品(React 版と同じ)。

@@ -3109,6 +3109,12 @@ const buffer = await writeXlsx({
 
 To split one grid by a category column into N sheets, group the result of `getExportData({ scope: 'view' })` by "the `value` of the split key column" and turn each group into a sheet with `toSheet` (resolve the column index with `columns.findIndex((c) => c.key === '...')`).
 
+### Printing
+
+| Method | Description |
+| --- | --- |
+| `print(options?)` | Turns the table into a print table and opens the browser's print dialog (since 1.21.0; the browser's "Save as PDF" works too). It looks like the rich copy (the same text as the screen, borders, alignment, and conditional format colors); the header repeats on every page, and the table fits the paper width. `GridPrintOptions`: `scope` (`'view'` default / `'selection'` / `'page'`), `title`, `summary` (default `true`; the line with the conditions, the row count and the time), `orientation` (`'portrait'` default / `'landscape'`), `columns` (column keys), `includeColumnGroups` (default `true`), `includeTotalRow` (default `true`). Over 5,000 rows it asks first; over 50,000 rows it does not print. The result `GridPrintResult` is `{ status, rowCount }` (`status` is `'opened'` / `'cancelled'` / `'tooMany'` / `'empty'` / `'unavailable'`). |
+
 ### UI panels
 
 | Method | Description |

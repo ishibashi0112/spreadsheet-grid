@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 0 | ベースライン・作り方 | 済み(下の「ベースライン」「作り方」) |
 | 1a | core: 詳細フィルターの形・状態・評価の段・serverSide の口・要約の文・組み立ての下書きの操作 | 済み(`logic/advancedFilterShape` / `advancedFilter` / `advancedFilterSummary` / `advancedFilterDraft`・`engine/advancedFilterStage`・reducer の `filter/setAdvanced`・状態の読み書き・AI は変えずに残す。React 版・Solid 版は機能の部品の登録だけ。単体テスト 4 ファイル 41 件) |
-| 1b | core: 印刷の表(エクスポートの行の範囲の決め方を使う)・HTML・確かめの画面・印刷の命令・`Ctrl+P` | まだ |
+| 1b | core: 印刷の表(エクスポートの行の範囲の決め方を使う)・HTML・確かめの画面・印刷の命令・`Ctrl+P` | 済み(ハンドルの `print(options?)` → `{ status, rowCount }`・型 `GridPrintOptions` / `GridPrintScope` / `GridPrintStatus` / `GridPrintResult`。`engine/exportCommands` の `buildPrintSource`(エクスポートと同じ範囲の解決 + ラベル行・小計の行・固定行・合計行・木の深さ・結合)、`logic/printDocument`(印刷の表・ページ・要約の行)、`logic/clipboardHtml` を書式つきのコピーと共通の部品に分けた(コピーの出力は不変)、`controllers/printController`(確認の `<dialog>`・見えない枠・紙の幅に収める・`isPrintShortcutEvent`)、`engine/printCommands`(5,000 行を超えたら確認・50,000 行を超えたら案内・1 度に 1 つ)、core `GridCoreFeatures.print` と代役。React 版・Solid 版は機能の部品 `printFeature` の登録と、機能の無い構成の `print()` の開発時の警告だけ。詳細フィルター・印刷の公開型を React 版・Solid 版の入口から出す。単体テスト 3 ファイル 22 件。全体 4,448 件・Solid 版 542 件(1 回目は 1 件落ち、2 回目は全部通過 = 時間の揺れ。段 3 で見直す)) |
 | 2 | React 版(組み立ての画面・チップ・ツールパネルの幅・`print()`・`printShortcut`・`/lite` の部品) | まだ |
 | 3 | Solid 版(同じ)+ React 版と比べるテスト | まだ |
 | 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイド 2 本・デモ・プレイグラウンド・型のテスト | まだ |

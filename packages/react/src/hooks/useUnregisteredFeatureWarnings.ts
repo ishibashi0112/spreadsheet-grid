@@ -114,6 +114,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   // 追加(1.20.0 / 行単位の編集と行の検査)
   // 追加(1.21.0 / 詳細フィルター): prop enableAdvancedFilter は段 2(React 版の配線)で足します。
   advancedFilter: [],
+  // 追加(1.21.0 / 印刷): prop は無い(ハンドルの print() は呼ばれた時点で警告)。printShortcut は段 2・3 で足します。
+  print: [],
   rowEdit: [
     { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
     { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },

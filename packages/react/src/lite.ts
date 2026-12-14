@@ -37,6 +37,7 @@ export { cellSpanFeature } from './features/cellSpan';
 export { multiRangeSelectionFeature } from './features/multiRangeSelection';
 export { rowEditFeature } from './features/rowEdit';
 export { advancedFilterFeature } from './features/advancedFilter';
+export { printFeature } from './features/print';
 export { contextMenuFeature } from './features/contextMenu';
 export { standardContextMenuFeature } from './features/standardContextMenu';
 export { cellNotesFeature } from './features/cellNotes';

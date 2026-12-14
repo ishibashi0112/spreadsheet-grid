@@ -4147,6 +4147,49 @@ export type GridExportOptions = {
   rangeIndex?: number | undefined;
 };
 
+// 追加(1.21.0 / 印刷): 印刷(ハンドルの print)の範囲です。
+/**
+ * 印刷する範囲です(`print` のオプション)。
+ * - `'view'`     : 絞り込み・並べ替えの後のすべての行(ページ送りがあっても全ページ)。**既定値**。
+ * - `'selection'`: 今の選択範囲(セル・行・列。複数の範囲はコピーと同じ規則でつなぐ)。
+ * - `'page'`     : ページ送り(`pagination`)の今のページの行だけ。ページ送りが無い表では `'view'` と同じ。
+ */
+export type GridPrintScope = 'view' | 'selection' | 'page';
+
+// 追加(1.21.0 / 印刷): 印刷のオプションです(見た目は表の書式つきのコピーと同じ作り。見出しは各ページに繰り返す)。
+export type GridPrintOptions = {
+  // 範囲(既定 'view')。
+  scope?: GridPrintScope | undefined;
+  // 表の上の題名(既定なし = 題名の行を出さない)。
+  title?: string | undefined;
+  // 題名の下の要約の行(絞り込みの条件・行の数・印刷した日時)を出すか(既定 true)。
+  summary?: boolean | undefined;
+  // 紙の向き(既定 'portrait')。どちらも表は紙の幅に収める(文字の列は折り返し、入らなければ文字を小さく)。
+  orientation?: 'portrait' | 'landscape' | undefined;
+  // 印刷する列の key(この順。省くと見えている列。exportable: false の列も、ここに書けば入る)。
+  columns?: readonly string[] | undefined;
+  // 列のグループ(columnGroups)の段を見出しに入れるか(既定 true)。
+  includeColumnGroups?: boolean | undefined;
+  // 合計行(totalRow)を最後に入れるか(既定 true。scope 'view' のときだけ)。
+  includeTotalRow?: boolean | undefined;
+};
+
+/**
+ * `print` の結果の種類です。
+ * - `'opened'`     : ブラウザの印刷の画面を開いた(印刷したか取り消したかはブラウザが知らせないので分からない)。
+ * - `'cancelled'`  : 行が多いときの確認で「やめる」を選んだ。
+ * - `'tooMany'`    : 行が多すぎて印刷しなかった(上限 50,000 行。表の近くに案内を出す)。
+ * - `'empty'`      : 印刷する行が無かった(表の近くに案内を出す)。
+ * - `'unavailable'`: 印刷できない(サーバーの描画・外したハンドル・印刷の機能が無い構成・ブラウザが印刷の画面を開けない)。
+ */
+export type GridPrintStatus = 'opened' | 'cancelled' | 'tooMany' | 'empty' | 'unavailable';
+
+// 追加(1.21.0 / 印刷): print の結果(rowCount は印刷の表の本体の行の数。見出しの行は数えない)。
+export type GridPrintResult = {
+  status: GridPrintStatus;
+  rowCount: number;
+};
+
 // 追加(imperative API: getExportData): エクスポート 1 セルの内容です。
 //   - value: 生のセル値(getCellValue)。Excel の型付きセル / 数値書式に使えます。
 //   - text : 文字列表現。CSV / クリップボードと同じ規則(formatClipboardValue ?? String(value ?? ''))。
@@ -4548,6 +4591,19 @@ export type SpreadsheetGridHandle<T> = {
   //   呼び出して組み立てます(グリッドは「1 表」を返すプリミティブに徹します)。
   /** 列メタ + 2 次元セルの、シリアライズ非依存な整形済みデータを返す(純粋・副作用なし)。 */
   getExportData: (options?: GridExportOptions) => GridExportData;
+  // 追加(1.21.0 / 印刷): 表を印刷用の表にしてブラウザの印刷の画面を開きます(機能 print)。
+  /**
+   * 表を印刷用の表にして、ブラウザの印刷の画面を開く(1.21.0 から。ブラウザの「PDF に保存」
+   * も使える)。見た目は書式つきのコピーと同じ作り(画面と同じ文字・罫線・寄せ・条件付き書式の色)で、
+   * 見出しは各ページに繰り返し、表は紙の幅に収める。`GridPrintOptions` は `scope`(`'view'` 既定 /
+   * `'selection'` / `'page'`)・`title`・`summary`(既定 `true`。条件・行の数・日時の行)
+   * ・`orientation`(`'portrait'` 既定 / `'landscape'`)・`columns`(列の key)
+   * ・`includeColumnGroups`(既定 `true`)・`includeTotalRow`(既定 `true`)。5,000
+   * 行を超えると確かめ、50,000 行を超えると印刷しない。結果 `GridPrintResult` は
+   * `{ status, rowCount }`(`status` は `'opened'` / `'cancelled'` / `'tooMany'` / `'empty'` /
+   * `'unavailable'`)。
+   */
+  print: (options?: GridPrintOptions) => Promise<GridPrintResult>;
 
   // ── 状態の保存 / 復元 ──
   // 永続化対象(手動リサイズ幅 / フィルター / ソート / 列メタ=可視・順序・ピン)のスナップショット

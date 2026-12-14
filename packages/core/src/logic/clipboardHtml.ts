@@ -61,6 +61,8 @@ export type ClipboardHtmlInput<T> = {
   //   rowspan / colspan を書き、結合に隠れたセルは書かない。値と見た目は左上のセル(画面と同じ)。
   spans?: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
   colors: ClipboardHtmlColors;
+  // 追加(1.21.0 / 印刷): セルの字下げの段(ツリーデータの木の列。0 か省略は字下げなし)。書式つきのコピーでは使わない。
+  indent?: ((entry: ClipboardHtmlRow<T>, column: GridColumn<T>) => number) | undefined;
 };
 
 export type ClipboardHtmlSpan = { rowSpan: number; colSpan: number } | 'covered' | null;
@@ -87,119 +89,165 @@ const PAD = 'padding:4px 8px;';
 const hasOwnCellLook = <T,>(column: GridColumn<T>, row: T | undefined): boolean =>
   resolveColumnEditor(column, row)?.type === 'checkbox' || (column.valueFormatter === undefined && isMultiSelectCell(column, row));
 
-export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => {
-  const { columns, rows, header, groupAlign, conditionalFormat, separator, spans, colors } = input;
+// 追加(1.21.0 / 印刷): 表の罫線と見出しの書式(書式つきのコピーと印刷の表で共有)。print は印刷の表(見出しも折り返してよい・
+//   数や日付のセルは折り返さない・Excel の書式の指定は書かない)。
+export type ClipboardTableStyle = {
+  borderStyle: string;
+  cellText: string | null;
+  thStyle: (align: string, extra?: string) => string;
+  print: boolean;
+};
+
+export const createClipboardTableStyle = (colors: ClipboardHtmlColors, print = false): ClipboardTableStyle => {
   const border = colors.background('var(--ssg-panel-border)');
   const borderStyle = border ? `border:1px solid ${border};` : 'border:1px solid;';
   const headBg = colors.background('var(--ssg-header-bg)');
   const headText = colors.text('var(--ssg-header-text)');
-  const cellText = colors.text('var(--ssg-cell-text)');
   // 見出しの名前も「文字列」の書式(「2024」「4-6」の名前を数や日付に変えない。1.12.0 のレビュー)。
   const thStyle = (align: string, extra = ''): string =>
-    `${PAD}${borderStyle}${headBg ? `background:${headBg};` : ''}${headText ? `color:${headText};` : ''}font-weight:bold;text-align:${align};white-space:nowrap;mso-number-format:"\\@";${extra}`;
-  // style の値は自分で作った文字だけ(色は #rrggbb)なので、属性は ' で囲み、mso-number-format の " をそのまま書きます。
-  const th = (attrs: string, style: string, text: string) => `<th${attrs} style='${style}'>${cellHtml(text)}</th>`;
-  const out: string[] = ["<table style='border-collapse:collapse;font-size:13px'>"];
+    `${PAD}${borderStyle}${headBg ? `background:${headBg};` : ''}${headText ? `color:${headText};` : ''}font-weight:bold;text-align:${align};${print ? '' : 'white-space:nowrap;mso-number-format:"\\@";'}${extra}`;
+  return { borderStyle, cellText: colors.text('var(--ssg-cell-text)'), thStyle, print };
+};
 
-  if (header) {
-    const levels = header.groupRows.length;
-    // 列の名前のセルは、祖先のグループの数の段から下の段まで伸ばす(グループに入らない列は一番上から。画面と同じ)。
-    for (let level = 0; level < levels; level += 1) {
-      const starts = new Map((header.groupRows[level] ?? []).map((cell) => [cell.start, cell]));
-      const cells: string[] = [];
-      for (let index = 0; index < columns.length; index += 1) {
-        const group = starts.get(index);
-        if (group) {
-          cells.push(th(group.span > 1 ? ` colspan="${group.span}"` : '', thStyle(groupAlign?.(group.key) ?? 'left'), group.title));
-          index += group.span - 1;
-          continue;
-        }
-        const column = columns[index];
-        if (column && header.depths[index] === level) {
-          const span = levels - level + 1;
-          cells.push(
-            th(span > 1 ? ` rowspan="${span}"` : '', thStyle(column.headerAlign ?? column.align ?? 'left', 'vertical-align:bottom;'), clipboardHeaderTitle(column)),
-          );
-        }
-      }
-      out.push(`<tr>${cells.join('')}</tr>`);
-    }
-    const titles: string[] = [];
-    columns.forEach((column, index) => {
-      if (header.depths[index] === levels) {
-        titles.push(th('', thStyle(column.headerAlign ?? column.align ?? 'left'), clipboardHeaderTitle(column)));
-      }
-    });
-    if (titles.length > 0) {
-      out.push(`<tr>${titles.join('')}</tr>`);
-    }
-  }
+// style の値は自分で作った文字だけ(色は #rrggbb)なので、属性は ' で囲み、mso-number-format の " をそのまま書きます。
+const th = (attrs: string, style: string, text: string) => `<th${attrs} style='${style}'>${cellHtml(text)}</th>`;
 
-  rows.forEach((entry, rowIndex) => {
-    const { row, aggregates } = entry;
+// 追加(1.21.0 / 印刷): 見出しの行(グループの段 → 列の名前の段)。<tr> の並び。
+export const buildClipboardHeaderRows = <T,>(
+  header: ClipboardHeaderLayout,
+  columns: readonly GridColumn<T>[],
+  groupAlign: ClipboardHtmlInput<T>['groupAlign'],
+  style: ClipboardTableStyle,
+): string[] => {
+  const { thStyle } = style;
+  const out: string[] = [];
+  const levels = header.groupRows.length;
+  // 列の名前のセルは、祖先のグループの数の段から下の段まで伸ばす(グループに入らない列は一番上から。画面と同じ)。
+  for (let level = 0; level < levels; level += 1) {
+    const starts = new Map((header.groupRows[level] ?? []).map((cell) => [cell.start, cell]));
     const cells: string[] = [];
-    columns.forEach((column, colIndex) => {
-      const span = spans ? spans(rowIndex, colIndex) : null;
-      if (span === 'covered') {
-        return;
+    for (let index = 0; index < columns.length; index += 1) {
+      const group = starts.get(index);
+      if (group) {
+        cells.push(th(group.span > 1 ? ` colspan="${group.span}"` : '', thStyle(groupAlign?.(group.key) ?? 'left'), group.title));
+        index += group.span - 1;
+        continue;
       }
-      const isAggregate = aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key);
-      const value = isAggregate ? aggregates[column.key] : getCellValue(row, column);
-      // 子を持つ行の集計のセルは画面と同じ書式(合計行・グループ行と同じ。件数は列の valueFormatter を通さない)。
-      let text = String(
-        isAggregate
-          ? formatTotalRowCellText(column, { value, kind: typeof column.aggFunc === 'string' ? column.aggFunc : 'custom' })
-          : formatCellText(column, value, row, separator),
-      );
-      let style = `${PAD}${borderStyle}text-align:${column.align ?? 'left'};`;
-      let background: string | null = null;
-      let color: string | null = null;
-      const format = conditionalFormat && !isAggregate ? column.conditionalFormat : undefined;
-      // 状態チップは画面でチップを描くセルだけ(renderCell の列・チェックボックス・複数選択のセルは画面もチップを描かない)。
-      if (format?.chips && column.renderCell === undefined && !hasOwnCellLook(column, row)) {
-        const spec = resolveChipSpec(format.chips, conditionalFormat!.chipContext(entry, column, value));
-        if (spec) {
-          if (spec.label !== undefined) {
-            text = String(spec.label);
-          }
-          if (spec.color) {
-            // 画面のチップは 14% を透明と混ぜた地(ライトの白い地の上と同じ色)。
-            background = colors.background(`color-mix(in srgb, ${spec.color} 14%, var(--ssg-cell-bg))`);
-            color = colors.text(spec.color);
-          } else {
-            const tone = resolveChipTone(spec);
-            background = colors.background(`var(--ssg-cf-${tone}-bg)`);
-            color = colors.text(`var(--ssg-cf-${tone})`);
-          }
-        }
+      const column = columns[index];
+      if (column && header.depths[index] === level) {
+        const span = levels - level + 1;
+        cells.push(
+          th(span > 1 ? ` rowspan="${span}"` : '', thStyle(column.headerAlign ?? column.align ?? 'left', 'vertical-align:bottom;'), clipboardHeaderTitle(column)),
+        );
       }
-      if (background === null && format?.colorScale) {
-        const scale = resolveColorScaleBackground(format.colorScale, value, conditionalFormat!.stats.get(column.key));
-        if (scale !== null) {
-          background = colors.background(scale);
-          color = cellText;
-        }
-      }
-      if (background !== null) {
-        style += `background:${background};${color ? `color:${color};` : ''}`;
-      }
-      if (isTextCell(column, row, value)) {
-        style += 'mso-number-format:"\\@";';
-      }
-      // 結合は上にそろえる(画面と同じ。貼り付け先の既定は上下の中央のことが多い)。
-      let spanAttrs = '';
-      if (span) {
-        if (span.rowSpan > 1) {
-          spanAttrs += ` rowspan="${span.rowSpan}"`;
-          style += 'vertical-align:top;';
-        }
-        if (span.colSpan > 1) {
-          spanAttrs += ` colspan="${span.colSpan}"`;
-        }
-      }
-      cells.push(`<td${spanAttrs} style='${style}'>${cellHtml(text)}</td>`);
-    });
+    }
     out.push(`<tr>${cells.join('')}</tr>`);
+  }
+  const titles: string[] = [];
+  columns.forEach((column, index) => {
+    if (header.depths[index] === levels) {
+      titles.push(th('', thStyle(column.headerAlign ?? column.align ?? 'left'), clipboardHeaderTitle(column)));
+    }
+  });
+  if (titles.length > 0) {
+    out.push(`<tr>${titles.join('')}</tr>`);
+  }
+  return out;
+};
+
+// 追加(1.21.0 / 印刷): データの行 1 つの <tr>(rowIndex は spans の行の番号)。
+export const buildClipboardBodyRow = <T,>(
+  input: Pick<ClipboardHtmlInput<T>, 'columns' | 'conditionalFormat' | 'separator' | 'spans' | 'colors' | 'indent'>,
+  style: ClipboardTableStyle,
+  entry: ClipboardHtmlRow<T>,
+  rowIndex: number,
+): string => {
+  const { columns, conditionalFormat, separator, spans, colors, indent } = input;
+  const { borderStyle, cellText } = style;
+  const { row, aggregates } = entry;
+  const cells: string[] = [];
+  columns.forEach((column, colIndex) => {
+    const span = spans ? spans(rowIndex, colIndex) : null;
+    if (span === 'covered') {
+      return;
+    }
+    const isAggregate = aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key);
+    const value = isAggregate ? aggregates[column.key] : getCellValue(row, column);
+    // 子を持つ行の集計のセルは画面と同じ書式(合計行・グループ行と同じ。件数は列の valueFormatter を通さない)。
+    let text = String(
+      isAggregate
+        ? formatTotalRowCellText(column, { value, kind: typeof column.aggFunc === 'string' ? column.aggFunc : 'custom' })
+        : formatCellText(column, value, row, separator),
+    );
+    let cellStyle = `${PAD}${borderStyle}text-align:${column.align ?? 'left'};`;
+    const level = indent?.(entry, column) ?? 0;
+    if (level > 0) {
+      cellStyle += `padding-left:${8 + level * 16}px;`;
+    }
+    let background: string | null = null;
+    let color: string | null = null;
+    const format = conditionalFormat && !isAggregate ? column.conditionalFormat : undefined;
+    // 状態チップは画面でチップを描くセルだけ(renderCell の列・チェックボックス・複数選択のセルは画面もチップを描かない)。
+    if (format?.chips && column.renderCell === undefined && !hasOwnCellLook(column, row)) {
+      const spec = resolveChipSpec(format.chips, conditionalFormat!.chipContext(entry, column, value));
+      if (spec) {
+        if (spec.label !== undefined) {
+          text = String(spec.label);
+        }
+        if (spec.color) {
+          // 画面のチップは 14% を透明と混ぜた地(ライトの白い地の上と同じ色)。
+          background = colors.background(`color-mix(in srgb, ${spec.color} 14%, var(--ssg-cell-bg))`);
+          color = colors.text(spec.color);
+        } else {
+          const tone = resolveChipTone(spec);
+          background = colors.background(`var(--ssg-cf-${tone}-bg)`);
+          color = colors.text(`var(--ssg-cf-${tone})`);
+        }
+      }
+    }
+    if (background === null && format?.colorScale) {
+      const scale = resolveColorScaleBackground(format.colorScale, value, conditionalFormat!.stats.get(column.key));
+      if (scale !== null) {
+        background = colors.background(scale);
+        color = cellText;
+      }
+    }
+    if (background !== null) {
+      cellStyle += `background:${background};${color ? `color:${color};` : ''}`;
+    }
+    if (isTextCell(column, row, value)) {
+      if (!style.print) {
+        cellStyle += 'mso-number-format:"\\@";';
+      }
+    } else if (style.print) {
+      // 印刷の表: 数・日付などは折り返さない(紙の幅に収めるときは文字の列だけを折り返す)。
+      cellStyle += 'white-space:nowrap;';
+    }
+    // 結合は上にそろえる(画面と同じ。貼り付け先の既定は上下の中央のことが多い)。
+    let spanAttrs = '';
+    if (span) {
+      if (span.rowSpan > 1) {
+        spanAttrs += ` rowspan="${span.rowSpan}"`;
+        cellStyle += 'vertical-align:top;';
+      }
+      if (span.colSpan > 1) {
+        spanAttrs += ` colspan="${span.colSpan}"`;
+      }
+    }
+    cells.push(`<td${spanAttrs} style='${cellStyle}'>${cellHtml(text)}</td>`);
+  });
+  return `<tr>${cells.join('')}</tr>`;
+};
+
+export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => {
+  const { columns, rows, header, groupAlign, colors } = input;
+  const style = createClipboardTableStyle(colors);
+  const out: string[] = ["<table style='border-collapse:collapse;font-size:13px'>"];
+  if (header) {
+    out.push(...buildClipboardHeaderRows(header, columns, groupAlign, style));
+  }
+  rows.forEach((entry, rowIndex) => {
+    out.push(buildClipboardBodyRow(input, style, entry, rowIndex));
   });
   out.push('</table>');
   return out.join('');

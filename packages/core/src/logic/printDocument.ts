@@ -1,0 +1,314 @@
+// 追加(1.21.0 / 印刷): 印刷の表と、隠した枠に書く印刷用のページです(機能 print の部品。React 版・Solid 版で共通)。
+//   - 表は書式つきのコピー(logic/clipboardHtml)と同じ作り: 画面と同じ文字(valueFormatter / エディタの種類で決まる文字)・
+//     罫線・寄せ・条件付き書式のカラースケールと状態チップの色・結合。見出しは <thead> に入れて各ページに繰り返します。
+//   - 画面に出ているほかの行も入れます: ラベル行(1 つの文字なら表の幅いっぱいの帯)・行グルーピングの小計の行・固定行・
+//     合計行(どれも太字か薄い地)。ツリーデータの木の列は深さぶん字下げします。
+//   - 色はライトの色(表がダークでも。紙は白い)で、印刷でも地の色を出します(print-color-adjust: exact。ユーザー判断 8 A)。
+//   - 紙の幅に収める(ユーザー判断 6 A): 文字の列は折り返し、数・日付は折り返さない。それでも入らなければ文字を小さくする
+//     (controllers/printController が測る)。
+import type { CellStyleContext, GridColumn, GridExportCellSpan, GridFilterState, GridRowKey } from '../model/gridTypes.unbound';
+import type { GridLocaleText } from '../model/gridTypes.core';
+import { describeAdvancedFilter, type AdvancedFilterSummaryLocaleText } from './advancedFilterSummary';
+import { isActiveColumnFilterValue } from './filtering';
+import { createColumnFilterDescribeOptions, describeColumnFilterValue } from './filterSummary';
+import { formatLocaleText } from './localeTextFilters';
+import {
+  buildClipboardBodyRow,
+  buildClipboardHeaderRows,
+  createClipboardTableStyle,
+  type ClipboardHtmlColors,
+  type ClipboardHtmlRow,
+  type ClipboardHtmlSpan,
+} from './clipboardHtml';
+import type { ColumnGroupTree } from './columnGroupCells';
+import type { ConditionalFormatStatsMap } from './conditionalFormat';
+import { formatTotalRowCellText, resolveTotalRowCaption, type TotalRowCaptionLocaleText, type TotalRowCells } from './totalRow';
+import { resolveClipboardHeaderLayout } from '../utils/clipboard';
+
+// 印刷の表の元の 1 行(engine/exportCommands の buildPrintSource が作る)。
+//   - data  : データの行(index は範囲の解決の番号 = 結合・チップの文脈に使う。level / aggregates はツリーデータの深さと親の集計)。
+//   - pinned: 固定行(行のオブジェクト。条件付き書式は付けない = 画面と同じ)。
+//   - label : ラベル行(full なら表の幅いっぱいの帯で texts[0])。group: 行グルーピングの小計の行(エクスポートと同じ文字)。
+//   - total : 合計行(列の key → 集計。label は合計行の見出し)。
+export type PrintSourceRow<T> =
+  | {
+      kind: 'data';
+      row: T;
+      index: number;
+      rowKey: GridRowKey | null;
+      level: number | null;
+      aggregates: Record<string, unknown> | undefined;
+    }
+  | { kind: 'pinned'; row: T }
+  | { kind: 'label'; texts: string[]; full: boolean }
+  | { kind: 'group'; texts: string[] }
+  | { kind: 'total'; cells: TotalRowCells; label: string };
+
+export type PrintSource<T> = {
+  columns: GridColumn<T>[];
+  rows: PrintSourceRow<T>[];
+  // 結合(rows と columns の中の位置。データの行どうしだけ)。
+  cellSpans: GridExportCellSpan[];
+  // serverSide で読み込んでいないために入れなかった行の数。
+  unloadedRows: number;
+  // ページ送りの今のページの先頭の通し番号('page' / 'selection' の index に足すと表の行の番号)。
+  rowIndexOffset: number;
+};
+
+export type PrintDataRow<T> = Extract<PrintSourceRow<T>, { kind: 'data' }>;
+
+export type PrintTableInput<T> = {
+  source: PrintSource<T>;
+  // 列のグループ(見出しの段。無ければ列の名前の段だけ)。
+  columnGroupTree: ColumnGroupTree | null | undefined;
+  // 条件付き書式の機能があるときだけ(無ければ画面も素の表示なので色を書かない)。
+  conditionalFormat?:
+    | {
+        stats: ConditionalFormatStatsMap;
+        chipContext: (row: PrintDataRow<T>, column: GridColumn<T>, value: unknown) => CellStyleContext<T>;
+      }
+    | undefined;
+  // ツリーデータの木の列の key(深さぶん字下げ)。
+  treeColumnKey?: string | undefined;
+  separator?: string | undefined;
+  colors: ClipboardHtmlColors;
+  texts: TotalRowCaptionLocaleText;
+};
+
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const cellHtml = (text: string): string => escapeHtml(text).replace(/\r\n?|\n/g, '<br>');
+
+// 印刷の表の行の目印(印刷用のページの <style> が太字と地の色を当てる)。
+export const PRINT_ROW_CLASS = {
+  pinned: 'ssg-print-pinned',
+  label: 'ssg-print-label',
+  group: 'ssg-print-group',
+  total: 'ssg-print-total',
+} as const;
+
+const withRowClass = (rowHtml: string, className: string): string => rowHtml.replace(/^<tr>/, `<tr class="${className}">`);
+
+// 印刷の表(<table> 1 つ)。
+export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
+  const { source, columnGroupTree, conditionalFormat, treeColumnKey, separator, colors, texts } = input;
+  const { columns, rows } = source;
+  const style = createClipboardTableStyle(colors, true);
+  const header = resolveClipboardHeaderLayout(columnGroupTree, columns);
+  const head = buildClipboardHeaderRows(header, columns, (key) => columnGroupTree?.groups.get(key)?.definition.headerAlign, style);
+
+  // 結合(rows の中の位置)。左上のセルは rowspan / colspan、隠れたセルは書かない。
+  let spans: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
+  if (source.cellSpans.length > 0) {
+    const width = columns.length;
+    const cells = new Map<number, ClipboardHtmlSpan>();
+    for (const span of source.cellSpans) {
+      for (let row = span.row; row < span.row + span.rowSpan; row += 1) {
+        for (let col = span.col; col < span.col + span.colSpan; col += 1) {
+          cells.set(row * width + col, 'covered');
+        }
+      }
+      cells.set(span.row * width + span.col, { rowSpan: span.rowSpan, colSpan: span.colSpan });
+    }
+    spans = (rowIndex, colIndex) => cells.get(rowIndex * width + colIndex) ?? null;
+  }
+
+  // データの行の ClipboardHtmlRow から印刷の行を引く(チップの文脈と字下げ)。
+  const dataByEntry = new Map<ClipboardHtmlRow<T>, PrintDataRow<T>>();
+  const dataInput = {
+    columns,
+    separator,
+    spans,
+    colors,
+    conditionalFormat: conditionalFormat
+      ? {
+          stats: conditionalFormat.stats,
+          chipContext: (entry: ClipboardHtmlRow<T>, column: GridColumn<T>, value: unknown) =>
+            conditionalFormat.chipContext(dataByEntry.get(entry)!, column, value),
+        }
+      : undefined,
+    indent:
+      treeColumnKey === undefined
+        ? undefined
+        : (entry: ClipboardHtmlRow<T>, column: GridColumn<T>) =>
+            column.key === treeColumnKey ? (dataByEntry.get(entry)?.level ?? 0) : 0,
+  };
+  const plainInput = { columns, separator, colors };
+  const pad = 'padding:4px 8px;';
+  const cell = (text: string, align: string, attrs = '') =>
+    `<td${attrs} style='${pad}${style.borderStyle}text-align:${align};'>${cellHtml(text)}</td>`;
+
+  const body: string[] = [];
+  rows.forEach((item, rowIndex) => {
+    switch (item.kind) {
+      case 'data': {
+        const entry: ClipboardHtmlRow<T> = { row: item.row, viewIndex: item.index, aggregates: item.aggregates };
+        dataByEntry.set(entry, item);
+        body.push(buildClipboardBodyRow(dataInput, style, entry, rowIndex));
+        dataByEntry.delete(entry);
+        return;
+      }
+      case 'pinned':
+        body.push(withRowClass(buildClipboardBodyRow(plainInput, style, { row: item.row, viewIndex: rowIndex }, rowIndex), PRINT_ROW_CLASS.pinned));
+        return;
+      case 'label':
+        body.push(
+          item.full
+            ? `<tr class="${PRINT_ROW_CLASS.label}">${cell(item.texts[0] ?? '', 'left', columns.length > 1 ? ` colspan="${columns.length}"` : '')}</tr>`
+            : `<tr class="${PRINT_ROW_CLASS.label}">${columns.map((column, col) => cell(item.texts[col] ?? '', column.align ?? 'left')).join('')}</tr>`,
+        );
+        return;
+      case 'group':
+        body.push(
+          `<tr class="${PRINT_ROW_CLASS.group}">${columns.map((column, col) => cell(item.texts[col] ?? '', column.align ?? 'left')).join('')}</tr>`,
+        );
+        return;
+      case 'total': {
+        const first = columns[0];
+        const cells = columns.map((column) => {
+          const total = item.cells.get(column.key);
+          if (!total) {
+            return cell(column === first ? item.label : '', column === first ? 'left' : (column.align ?? 'left'));
+          }
+          const caption = resolveTotalRowCaption(total.kind, texts);
+          const text = formatTotalRowCellText(column, total);
+          return cell(caption === undefined || text === '' ? text : `${caption} ${text}`, column.align ?? 'right');
+        });
+        body.push(`<tr class="${PRINT_ROW_CLASS.total}">${cells.join('')}</tr>`);
+        return;
+      }
+    }
+  });
+  return `<table class="ssg-print-table">${head.length > 0 ? `<thead>${head.join('')}</thead>` : ''}<tbody>${body.join('')}</tbody></table>`;
+};
+
+// ── ページ ──────────────────────────────────────────
+
+// 紙の幅に収めるときの、印刷できる幅の見積もり(CSS の px = 1/96 インチ。余白 10mm ずつ)。A4 と Letter の狭い方。
+//   縦: A4 190mm ≒ 718px(Letter 740px)/ 横: Letter 259mm ≒ 980px(A4 1047px)。
+export const PRINT_CONTENT_WIDTH_PX = { portrait: 718, landscape: 980 } as const;
+// 文字の大きさ(px)。最初は 12px で、入らなければ 1px ずつ 7px まで小さくする(controllers/printController)。
+export const PRINT_FONT_SIZES = [12, 11, 10, 9, 8, 7] as const;
+
+export type PrintDocumentInput = {
+  table: string;
+  title?: string | undefined;
+  summary?: string | undefined;
+  orientation: 'portrait' | 'landscape';
+  lang?: string | undefined;
+  // 表と同じ字体(グリッドの font-family。無ければ既定の字体)。
+  fontFamily?: string | undefined;
+  // 地と文字の色(ライト)・薄い地(固定行・小計の行・ラベル行)・要約の文字の色。#rrggbb か null。
+  colors: { text: string | null; muted: string | null; faint: string | null };
+};
+
+// 印刷用のページ(<!DOCTYPE html> から)。
+export const buildPrintDocument = (input: PrintDocumentInput): string => {
+  const { table, title, summary, orientation, lang, fontFamily, colors } = input;
+  const font = fontFamily && !/[<>{}]/.test(fontFamily) ? fontFamily : 'system-ui, sans-serif';
+  const muted = colors.muted ?? '#f1f5f9';
+  const css = [
+    `@page { size: ${orientation}; margin: 10mm; }`,
+    '* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+    `html, body { margin: 0; padding: 0; background: #ffffff; color: ${colors.text ?? '#0f172a'}; }`,
+    `body { font-family: ${font}; font-size: ${PRINT_FONT_SIZES[0]}px; line-height: 1.4; }`,
+    '.ssg-print-title { font-size: 1.5em; font-weight: bold; margin: 0 0 4px; }',
+    `.ssg-print-summary { font-size: 0.9em; margin: 0 0 8px; color: ${colors.faint ?? '#475569'}; }`,
+    '.ssg-print-table { border-collapse: collapse; width: auto; max-width: 100%; font-size: inherit; }',
+    '.ssg-print-table thead { display: table-header-group; }',
+    '.ssg-print-table tr { break-inside: avoid; page-break-inside: avoid; }',
+    '.ssg-print-table td, .ssg-print-table th { overflow-wrap: anywhere; }',
+    `.${PRINT_ROW_CLASS.pinned} td, .${PRINT_ROW_CLASS.group} td, .${PRINT_ROW_CLASS.label} td { background: ${muted}; }`,
+    `.${PRINT_ROW_CLASS.group} td, .${PRINT_ROW_CLASS.label} td, .${PRINT_ROW_CLASS.total} td { font-weight: bold; }`,
+    `.${PRINT_ROW_CLASS.total} td { border-top-width: 2px; }`,
+  ].join('\n');
+  return (
+    `<!DOCTYPE html><html${lang ? ` lang="${escapeHtml(lang)}"` : ''}><head><meta charset="utf-8">` +
+    `<title>${escapeHtml(title ?? '')}</title><style>${css}</style></head><body>` +
+    (title ? `<h1 class="ssg-print-title">${escapeHtml(title)}</h1>` : '') +
+    (summary ? `<p class="ssg-print-summary">${escapeHtml(summary)}</p>` : '') +
+    `${table}</body></html>`
+  );
+};
+
+// ── 要約の行 ──────────────────────────────────────────
+
+export type PrintSummaryLocaleText = Readonly<
+  Pick<
+    GridLocaleText,
+    | 'printSummaryRows'
+    | 'printSummaryFilter'
+    | 'printSummarySearch'
+    | 'printSummaryPrinted'
+    | 'printSummarySeparator'
+    | 'printUnloaded'
+  >
+>;
+
+// 印刷した日時(YYYY-MM-DD HH:mm。言語によらず読める形)。
+export const formatPrintDate = (date: Date): string => {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+export type PrintSummaryInput<T> = {
+  filters: GridFilterState;
+  // 列の名前と書き方(条件の列を引く。見えていない列も)。
+  columns: readonly GridColumn<T>[];
+  // 全体の検索が効く表か(enableGlobalFilter と機能)。
+  globalFilter: boolean;
+  // 詳細フィルターが効く表か(機能 advancedFilter)。
+  advancedFilter: boolean;
+  // 表の本体のデータの行の数(固定行・合計行・ラベル行・小計の行は数えない)と、読み込んでいないために入れなかった行の数。
+  rowCount: number;
+  unloadedRows: number;
+  now: Date;
+  texts: PrintSummaryLocaleText & AdvancedFilterSummaryLocaleText & Readonly<Pick<GridLocaleText, 'advancedFilterChipName'>>;
+};
+
+// 題名の下の要約の行(「絞り込み: 地域: "東京" を含む かつ 詳細: (…)・検索: "佐藤"・120 行・印刷 2026-12-14 10:30」)。
+//   条件はチップと同じ文(列フィルター → 詳細フィルター。すべて「かつ」= ユーザー判断 1 A)。
+export const buildPrintSummary = <T,>(input: PrintSummaryInput<T>): string => {
+  const { filters, columns, texts } = input;
+  const byKey = new Map(columns.map((column) => [column.key, column]));
+  const conditions: string[] = [];
+  for (const [key, value] of Object.entries(filters.columnFilters)) {
+    const column = byKey.get(key);
+    if (!column || !isActiveColumnFilterValue(value)) {
+      continue;
+    }
+    conditions.push(
+      formatLocaleText(texts.advancedFilterCondition, {
+        column: column.title || column.key,
+        condition: describeColumnFilterValue(value, createColumnFilterDescribeOptions(column, texts)),
+      }),
+    );
+  }
+  if (input.advancedFilter) {
+    const advanced = describeAdvancedFilter(filters.advancedFilter, columns, texts);
+    if (advanced !== '') {
+      conditions.push(
+        `${texts.advancedFilterChipName}: ${conditions.length > 0 ? formatLocaleText(texts.conditionGrouped, { condition: advanced }) : advanced}`,
+      );
+    }
+  }
+  const parts: string[] = [];
+  if (conditions.length > 0) {
+    parts.push(
+      formatLocaleText(texts.printSummaryFilter, {
+        summary: conditions.reduce((first, second) => formatLocaleText(texts.conditionAnd, { first, second })),
+      }),
+    );
+  }
+  const search = input.globalFilter ? filters.globalText.trim() : '';
+  if (search !== '') {
+    parts.push(formatLocaleText(texts.printSummarySearch, { text: search }));
+  }
+  parts.push(formatLocaleText(texts.printSummaryRows, { count: input.rowCount }));
+  if (input.unloadedRows > 0) {
+    parts.push(formatLocaleText(texts.printUnloaded, { count: input.unloadedRows }));
+  }
+  parts.push(formatLocaleText(texts.printSummaryPrinted, { date: formatPrintDate(input.now) }));
+  return parts.join(texts.printSummarySeparator);
+};

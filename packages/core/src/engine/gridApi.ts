@@ -80,7 +80,8 @@ import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
-import { createInertExportCommands, type GridCoreFeatures } from './features';
+import { createInertExportCommands, createInertPrintCommands, type GridCoreFeatures } from './features';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { CellNoteIndex } from '../logic/cellNotes';
@@ -296,6 +297,14 @@ export type GridApiArgs<T> = {
   };
   // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ(無ければ木のメソッドは何もしない)。
   treeData?: GridApiTreeData<T> | undefined;
+  // 追加(1.21.0 / 印刷): 印刷の表の材料(条件付き書式の列ごとの最小・最大 = 書式つきのコピーと同じ・全体の検索が効く表か)。
+  //   省略 = 条件付き書式の色を書かず、要約の行に検索の文字を書かない。
+  print?:
+    | {
+        getConditionalFormatStats?: (() => ConditionalFormatStatsMap) | undefined;
+        globalFilter?: boolean | undefined;
+      }
+    | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
@@ -413,7 +422,10 @@ const toSpanAnchor = <T,>(s: { cellSpans?: CellSpanController<T> | undefined }, 
 };
 
 export const createGridApi = <T,>(
-  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView' | 'multiRangeSelection'> = {},
+  features: Pick<
+    GridCoreFeatures,
+    'export' | 'grouping' | 'treeData' | 'diffView' | 'multiRangeSelection' | 'advancedFilter' | 'print'
+  > = {},
   // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
   isServerSideQueryPending: () => boolean = () => false,
 ): GridApi<T> => {
@@ -436,6 +448,14 @@ export const createGridApi = <T,>(
     features.grouping,
     features.multiRangeSelection,
   );
+  // 追加(1.21.0 / 印刷): print() は機能セットの print から(無ければ代役 = { status: 'unavailable' })。
+  const printCommands = features.print
+    ? features.print.createPrintCommands<T>(() => args, {
+        grouping: features.grouping,
+        multiRange: features.multiRangeSelection,
+        advancedFilter: features.advancedFilter !== undefined,
+      })
+    : createInertPrintCommands();
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;
@@ -1601,6 +1621,9 @@ export const createGridApi = <T,>(
 
     getExportData: (options) => exportCommands.getExportData(options),
 
+    // 追加(1.21.0 / 印刷)。
+    print: (options) => printCommands.print(options),
+
     // ── 状態の保存 / 復元 ──
     getState: () => {
       const s = args;
@@ -2435,6 +2458,10 @@ export const createGridApi = <T,>(
       if (name === 'replaceAll') {
         return Promise.resolve({ replaced: 0, skipped: 0 });
       }
+      // 追加(1.21.0 / 印刷): 外したグリッドは印刷しない。
+      if (name === 'print') {
+        return Promise.resolve({ status: 'unavailable', rowCount: 0 });
+      }
       return undefined;
     };
   }
@@ -2517,6 +2544,7 @@ export const createGridApi = <T,>(
     dispose: () => {
       detached = true;
       bottomPin = null;
+      printCommands.dispose();
     },
   };
 };

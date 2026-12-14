@@ -375,6 +375,12 @@ const buffer = await writeXlsx({
 
 1 グリッドをカテゴリ列で分割して N シートにする場合は、`getExportData({ scope: 'view' })` の戻りを「分割キー列の `value`」で group して各 group を `toSheet` 化する(列 index は `columns.findIndex((c) => c.key === '...')` で解決)。
 
+### 印刷
+
+| メソッド | 説明 |
+| --- | --- |
+| `print(options?)` | 表を印刷用の表にして、ブラウザの印刷の画面を開く(1.21.0 から。ブラウザの「PDF に保存」も使える)。見た目は書式つきのコピーと同じ作り(画面と同じ文字・罫線・寄せ・条件付き書式の色)で、見出しは各ページに繰り返し、表は紙の幅に収める。`GridPrintOptions` は `scope`(`'view'` 既定 / `'selection'` / `'page'`)・`title`・`summary`(既定 `true`。条件・行の数・日時の行)・`orientation`(`'portrait'` 既定 / `'landscape'`)・`columns`(列の key)・`includeColumnGroups`(既定 `true`)・`includeTotalRow`(既定 `true`)。5,000 行を超えると確かめ、50,000 行を超えると印刷しない。結果 `GridPrintResult` は `{ status, rowCount }`(`status` は `'opened'` / `'cancelled'` / `'tooMany'` / `'empty'` / `'unavailable'`)。 |
+
 ### UI パネル
 
 | メソッド | 説明 |
