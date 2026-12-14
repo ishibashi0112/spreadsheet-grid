@@ -561,6 +561,8 @@ export type ReactGridFeatures = {
   multiRangeSelection?: NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults | undefined;
   // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
   //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定。
+  // 詳細フィルター(1.21.0 / enableAdvancedFilter): 列フィルターの後に「かつ」で掛ける段(core)。
+  advancedFilter?: NonNullable<GridCoreFeatures['advancedFilter']> | undefined;
   rowEdit?: NonNullable<GridCoreFeatures['rowEdit']> & FeatureLocaleDefaults & {
     RowEditStrip: typeof GridRowEditStrip;
   } | undefined;

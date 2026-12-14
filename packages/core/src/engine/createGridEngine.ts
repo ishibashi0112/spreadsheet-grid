@@ -274,6 +274,8 @@ const resolveInitialUiState = (
       gridActions.setAllFilters({
         globalText: patch.filters.globalText ?? '',
         columnFilters: patch.filters.columnFilters ?? {},
+        // 追加(1.21.0 / 詳細フィルター): 渡したときだけ入れます(無ければ 1.20 と同じ形)。
+        ...(patch.filters.advancedFilter ? { advancedFilter: patch.filters.advancedFilter } : {}),
       }),
     );
   }
@@ -408,11 +410,17 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     globalText: initialUiState.filters.globalText,
     columnFilterEnabled: init.serverSide.enableColumnFilter,
     columnFilters: initialUiState.filters.columnFilters,
+    advancedFilter: initialUiState.filters.advancedFilter ?? null,
     sortingEnabled: init.serverSide.enableSorting,
     sort: initialUiState.sort,
     relativeDateKey:
       init.serverSide.isServerSide && init.serverSide.enableColumnFilter && resolveRelativeDateKey
-        ? resolveRelativeDateKey(init.columnInputs.columns, initialUiState.filters.columnFilters, dateRollover.getSnapshot())
+        ? resolveRelativeDateKey(
+            init.columnInputs.columns,
+            initialUiState.filters.columnFilters,
+            dateRollover.getSnapshot(),
+            initialUiState.filters.advancedFilter ?? null,
+          )
         : undefined,
   });
   const serverSideQueryStore = createDebouncedValueStore(

@@ -27,6 +27,7 @@ import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_TREE_DATA_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT, DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { gridAskLocaleTextEn, localeTextEn } from './en';
 
 const JAPANESE = /[\u3000-\u30ff\u3400-\u9fff\uff01-\uff60]/;
@@ -81,6 +82,9 @@ const DEFAULT_TABLES = {
   selectSearch: DEFAULT_SELECT_SEARCH_LOCALE_TEXT,
   serverSide: DEFAULT_SERVER_SIDE_LOCALE_TEXT,
   treeData: DEFAULT_TREE_DATA_LOCALE_TEXT,
+  // 追加(1.21.0)
+  advancedFilter: DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
+  print: DEFAULT_PRINT_LOCALE_TEXT,
 };
 
 describe('localeTextEn', () => {

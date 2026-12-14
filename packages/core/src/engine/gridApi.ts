@@ -17,6 +17,7 @@ import type {
   GridApplyRowsOptions,
   GridFindReplaceResult,
   GridColumn,
+  GridFilterState,
   GridRowKey,
   GridSelection,
   GridTreeOpenState,
@@ -1663,10 +1664,16 @@ export const createGridApi = <T,>(
         s.dispatch(gridActions.resetColumnWidths(patch.columnWidths));
       }
       if (patch.filters) {
-        const filters = {
+        const filters: GridFilterState = {
           globalText: patch.filters.globalText ?? ui.filters.globalText,
           columnFilters: patch.filters.columnFilters ?? ui.filters.columnFilters,
         };
+        // 追加(1.21.0 / 詳細フィルター): 渡した値(null = 外す。columnFilters だけ渡したときも外す)、渡さなければ今のまま。
+        const advancedFilter =
+          patch.filters.advancedFilter === undefined ? ui.filters.advancedFilter : patch.filters.advancedFilter;
+        if (advancedFilter) {
+          filters.advancedFilter = advancedFilter;
+        }
         // 追加(dogfood DF-18): このフィルターは遅らせずに評価させます(並べ替えだけの画面を挟まない)。
         markUrgentFilters(filters);
         s.dispatch(gridActions.setAllFilters(filters));

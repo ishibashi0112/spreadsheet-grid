@@ -32,6 +32,7 @@ import { paginationFeature } from './pagination';
 import { cellSpanFeature } from './cellSpan';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
 import { rowEditFeature } from './rowEdit';
+import { advancedFilterFeature } from './advancedFilter';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
@@ -71,6 +72,7 @@ export const fullGridFeatures = {
   cellSpan: cellSpanFeature,
   multiRangeSelection: multiRangeSelectionFeature,
   rowEdit: rowEditFeature,
+  advancedFilter: advancedFilterFeature,
   contextMenu: contextMenuFeature,
   standardContextMenu: standardContextMenuFeature,
   cellNotes: cellNotesFeature,

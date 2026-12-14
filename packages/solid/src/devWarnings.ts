@@ -119,6 +119,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
   // 追加(1.20.0 / 行単位の編集と行の検査)
+  // 追加(1.21.0 / 詳細フィルター): prop enableAdvancedFilter は段 3(Solid 版の配線)で足します。
+  advancedFilter: [],
   rowEdit: [
     { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
     { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },

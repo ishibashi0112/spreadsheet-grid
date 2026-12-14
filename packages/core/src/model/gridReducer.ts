@@ -9,7 +9,8 @@ import {
   rowSelectionStateEquals,
 } from '../logic/rowSelection';
 // 追加(監査 B-11): 列フィルター値 / ソートの構造等価(同値の set を no-op にする)。
-import { isSameColumnFilterValue, isSameSortState } from '../logic/gridState';
+import { isSameAdvancedFilter, isSameColumnFilterValue, isSameSortState } from '../logic/gridState';
+import { pruneAdvancedFilter } from '../logic/advancedFilterShape';
 
 // 追加: 列幅のデフォルト下限です。
 const DEFAULT_MIN_WIDTH = 60;
@@ -181,6 +182,20 @@ const clampUiStateToColCount = (state: GridUiState, colCount: number): GridUiSta
   return next;
 };
 
+// 追加(1.21.0 / 詳細フィルター): フィルターの状態の詳細フィルターを置き換えます(null ならキーごと外す = 1.20 と同じ形)。
+const withAdvancedFilter = (
+  filters: GridUiState['filters'],
+  advancedFilter: GridUiState['filters']['advancedFilter'] | null,
+): GridUiState['filters'] => {
+  const next = { ...filters };
+  if (advancedFilter) {
+    next.advancedFilter = advancedFilter;
+  } else {
+    delete next.advancedFilter;
+  }
+  return next;
+};
+
 // 追加(1.0.2 / 2026-11-09 実アプリの総点検 C-03): columns から消えた列(前の columns にあって今の columns に無い列)の
 //   列フィルターとソートを捨てます(幅と同じ扱い。applyState とそろえる)。残すと、絞り込んでいないのに上部バーに
 //   「絞り込み: 1 列」と出て、フィルターの管理画面からは外せず、列が戻ると黙って絞り込み直していた。前の columns に
@@ -208,6 +223,14 @@ const dropRemovedColumnFiltersAndSort = (
       }
     }
     next = { ...next, filters: { ...next.filters, columnFilters: kept } };
+  }
+  // 追加(1.21.0 / 詳細フィルター): 消えた列の条件も外します(残る条件が無ければ詳細フィルターごと外す)。
+  const advancedFilter = state.filters.advancedFilter;
+  if (advancedFilter) {
+    const pruned = pruneAdvancedFilter(advancedFilter, (condition) => !removed.has(condition.columnKey));
+    if (pruned !== advancedFilter) {
+      next = { ...next, filters: withAdvancedFilter(next.filters, pruned) };
+    }
   }
   if (state.sort.some((entry) => removed.has(entry.columnKey))) {
     next = { ...next, sort: state.sort.filter((entry) => !removed.has(entry.columnKey)) };
@@ -825,8 +848,12 @@ const reduceGridUiState = (
     }
 
     case 'filter/resetAll':
-      // 追加(監査 B-11): 既に何も掛かっていなければ no-op。
-      if (state.filters.globalText === '' && Object.keys(state.filters.columnFilters).length === 0) {
+      // 追加(監査 B-11): 既に何も掛かっていなければ no-op。変更(1.21.0): 詳細フィルターも外します。
+      if (
+        state.filters.globalText === '' &&
+        Object.keys(state.filters.columnFilters).length === 0 &&
+        !state.filters.advancedFilter
+      ) {
         return state;
       }
       return {
@@ -837,13 +864,24 @@ const reduceGridUiState = (
         },
       };
 
+    // 追加(1.21.0 / 詳細フィルター): 詳細フィルターの置き換えです(null で外す)。同じ中身なら no-op。
+    case 'filter/setAdvanced':
+      if (isSameAdvancedFilter(state.filters.advancedFilter, action.filter)) {
+        return state;
+      }
+      return { ...state, filters: withAdvancedFilter(state.filters, action.filter) };
+
     // 追加(state #1): filters 全体のフル置換です(applyState 用)。merge ではなく丸ごと差し替え、
     //   action.filters は呼び出し側(migrateGridState)が新規オブジェクトとして渡す前提です
     //   (columnWidths/reset・sort/set と同じく payload を直接採用します)。
     case 'filter/setAll':
       return {
         ...state,
-        filters: action.filters,
+        // 変更(1.21.0): 詳細フィルターの null / undefined はキーごと外します(状態に null を残さない)。
+        filters:
+          'advancedFilter' in action.filters && !action.filters.advancedFilter
+            ? withAdvancedFilter(action.filters, null)
+            : action.filters,
       };
 
     case 'sort/set':

@@ -6,6 +6,7 @@
 //     集計は削除の行を数えない。削除の行は baseline の値で、ほかの行と同じ列フィルター・全体の検索・並べ替えを通す。
 import type {
   ColumnFilterValue,
+  GridAdvancedFilter,
   GridColumn,
   GridGlobalFilterMatch,
   GridRowKey,
@@ -23,6 +24,7 @@ import {
   type RowDiffResult,
 } from '../logic/rowDiff';
 import type { ColumnFilterStage } from './columnFilterStage';
+import type { AdvancedFilterStage } from './advancedFilterStage';
 
 export type DiffStageInputs<T> = {
   diff: RowDiffResult<T> | null;
@@ -38,6 +40,8 @@ export type DiffStageInputs<T> = {
   globalFilterMatch: GridGlobalFilterMatch | undefined;
   globalText: string;
   sort: GridSortState;
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルター(データの行と同じ。効いていなければ null / 未指定)。
+  advancedFilter?: GridAdvancedFilter | null | undefined;
 };
 
 export type DiffStageRemovedResolution<T> = {
@@ -107,9 +111,14 @@ const isSameOrderContent = (a: RowOrder, b: RowOrder): boolean => {
   return true;
 };
 
-export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilterStage<T>): DiffStage<T> => {
+export const createDiffStage = <T,>(
+  createColumnFilterStage?: () => ColumnFilterStage<T>,
+  // 追加(1.21.0): 削除の行の詳細フィルターの段(機能セットに advancedFilter があるときだけ)。
+  createAdvancedFilterStage?: () => AdvancedFilterStage<T>,
+): DiffStage<T> => {
   // 削除の行の列フィルター(データの行とは別の控え。同じ段を使うと控えが行き来する)。
   const filterRemovedColumns = createColumnFilterStage?.() ?? null;
+  const filterRemovedAdvanced = createAdvancedFilterStage?.() ?? null;
 
   let changedOnlyCache: {
     order: RowOrder;
@@ -157,6 +166,7 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     globalFilterColumns: GridColumn<T>[];
     globalFilterMatch: GridGlobalFilterMatch | undefined;
     globalText: string;
+    advancedFilter: GridAdvancedFilter | null;
     removed: RemovedDisplayRow<T>[];
   } | null = null;
 
@@ -170,7 +180,8 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
       cached.relativeDateKey === inputs.relativeDateKey &&
       cached.globalFilterColumns === inputs.globalFilterColumns &&
       cached.globalFilterMatch === inputs.globalFilterMatch &&
-      cached.globalText === inputs.globalText
+      cached.globalText === inputs.globalText &&
+      cached.advancedFilter === (inputs.advancedFilter ?? null)
     ) {
       return cached.removed;
     }
@@ -191,6 +202,10 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     if (filterRemovedColumns !== null && Object.keys(inputs.columnFilters).length > 0) {
       order = filterRemovedColumns(rows, order, inputs.filterSortColumns, inputs.columnFilters, inputs.relativeDateKey);
     }
+    // 追加(1.21.0): 詳細フィルターも「かつ」で掛けます。
+    if (filterRemovedAdvanced !== null && inputs.advancedFilter) {
+      order = filterRemovedAdvanced(rows, order, inputs.filterSortColumns, inputs.advancedFilter, inputs.relativeDateKey);
+    }
     const removed = order.length === all.length ? all : Array.from(order, (index) => all[index] as RemovedDisplayRow<T>);
     removedCache = {
       removedRecords: diff.rowChanges.removed,
@@ -200,6 +215,7 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
       globalFilterColumns: inputs.globalFilterColumns,
       globalFilterMatch: inputs.globalFilterMatch,
       globalText: inputs.globalText,
+      advancedFilter: inputs.advancedFilter ?? null,
       removed,
     };
     return removed;

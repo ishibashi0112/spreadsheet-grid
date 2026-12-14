@@ -34,6 +34,7 @@ export { paginationFeature } from './features/pagination';
 export { cellSpanFeature } from './features/cellSpan';
 export { multiRangeSelectionFeature } from './features/multiRangeSelection';
 export { rowEditFeature } from './features/rowEdit';
+export { advancedFilterFeature } from './features/advancedFilter';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';

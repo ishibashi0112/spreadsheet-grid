@@ -2,7 +2,11 @@
 //   最初に読み込む部品の文言は localeText.ts。ここをその部品からだけ読み込むので、初期 JS には入りません。
 import type { GridLocaleText } from '../model/gridTypes.core';
 import type { ResolvedGridLocaleText } from './localeText';
-import { DEFAULT_FILTERING_LOCALE_TEXT, withFilterOperatorTexts } from './localeTextFeatures';
+import {
+  DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
+  DEFAULT_FILTERING_LOCALE_TEXT,
+  withFilterOperatorTexts,
+} from './localeTextFeatures';
 
 // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベルの本体はフィルターの機能の表(logic/localeTextFeatures)。公開している
 //   この表の形は変えないため、同じ値を足します(`/* @__PURE__ */` の呼び出し = 使わない構成の初期 JS に表を残さない)。
@@ -103,16 +107,58 @@ export const DEFAULT_POPUP_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts
   calendarChangeView: '表示単位を切り替える',
   calendarBack: '← 戻る',
   calendarToday: '今日',
+  // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブの詳細フィルターの組み立ての画面。
+  advancedFilterRootJoin: '{join} の条件に合う行',
+  advancedFilterJoinAll: 'すべて',
+  advancedFilterJoinAny: 'いずれか',
+  advancedFilterGroupJoin: 'まとまり: {join} に合う',
+  advancedFilterJoinAnd: 'かつ',
+  advancedFilterJoinOr: 'または',
+  advancedFilterAddCondition: '+ 条件',
+  advancedFilterAddGroup: '+ まとまり',
+  advancedFilterRemoveCondition: 'この条件を消す',
+  advancedFilterRemoveGroup: 'このまとまりを消す',
+  advancedFilterColumn: '列',
+  advancedFilterOperator: '条件',
+  advancedFilterValue: '値',
+  advancedFilterRangeStart: '始め',
+  advancedFilterRangeEnd: '終わり',
+  advancedFilterRangeSeparator: '〜',
+  advancedFilterEmpty: '条件はまだありません。「+ 条件」で足します。',
+  advancedFilterHint: '値の入っていない条件と読めない値の条件は使いません(列の枠が点線)。',
+  advancedFilterOthers: 'ほかに {items} も「かつ」で効いています。',
+  advancedFilterOthersColumns: '列フィルター({count} 列)',
+  advancedFilterOthersSearch: '全体の検索',
+  advancedFilterOthersSeparator: '・',
+  advancedFilterDirty: '適用していない変更があります',
+  advancedFilterClean: '表の絞り込みと同じです',
+  advancedFilterRevert: '元に戻す',
+  advancedFilterClearAll: 'すべて消す',
+  advancedFilterNoColumns: '絞り込める列がありません',
+  advancedFilterChoicesTruncated: '候補は先頭の {count} 件です',
+  advancedFilterChoicesEmpty: '候補がありません',
+  operatorNotContains: 'を含まない',
+  operatorAnyOf: 'のどれか',
+  operatorNoneOf: 'のどれでもない',
 } satisfies Partial<GridLocaleText>);
 
 // 遅れて読み込む部品が読む文言(本体の文言 + ここの文言 + フィルターの管理の文言)。
+// 変更(1.21.0): 詳細フィルターの機能の文言(チップ・一覧の名前と要約)も入れます(ツールパネルの「フィルター」のタブが使う)。
 export type PopupLocaleText = ResolvedGridLocaleText &
-  Readonly<Pick<GridLocaleText, keyof typeof DEFAULT_POPUP_LOCALE_TEXT | keyof typeof DEFAULT_FILTERING_LOCALE_TEXT>>;
+  Readonly<
+    Pick<
+      GridLocaleText,
+      | keyof typeof DEFAULT_POPUP_LOCALE_TEXT
+      | keyof typeof DEFAULT_FILTERING_LOCALE_TEXT
+      | keyof typeof DEFAULT_ADVANCED_FILTER_LOCALE_TEXT
+    >
+  >;
 
 // グリッドが渡した文言(ResolvedGridLocaleText)の残りを、ここの既定で埋めます。
 // 変更(英語対応): ツールパネルのフィルター / 並べ替え / 列のタブは、フィルターのチップのバーと同じ文言(localeTextFiltering.ts)も使います。
 export const resolvePopupLocaleText = (texts: ResolvedGridLocaleText): PopupLocaleText => ({
   ...DEFAULT_POPUP_LOCALE_TEXT,
   ...DEFAULT_FILTERING_LOCALE_TEXT,
+  ...DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
   ...texts,
 });

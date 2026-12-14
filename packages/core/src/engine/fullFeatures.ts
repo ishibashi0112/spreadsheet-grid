@@ -26,6 +26,7 @@ import { createPaginationController } from './paginationController';
 import { createCellSpanController } from './cellSpanController';
 import { multiRangeSelectionCore } from './multiRangeSelection';
 import { createRowEditController } from './rowEditController';
+import { createAdvancedFilterStage } from './advancedFilterStage';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import {
   collectTreeAncestors,
@@ -83,4 +84,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   cellSpan: { createCellSpanController },
   multiRangeSelection: multiRangeSelectionCore,
   rowEdit: { createRowEditController },
+  advancedFilter: { createAdvancedFilterStage },
 };

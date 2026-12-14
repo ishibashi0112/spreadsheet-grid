@@ -910,9 +910,11 @@ describe('migrateGridStatePatch(DU-06)', () => {
 
   it('filters は globalText / columnFilters を別々に見る', () => {
     expect(migrateGridStatePatch({ filters: { globalText: 'x' } })).toEqual({ filters: { globalText: 'x' } });
+    // 変更(1.21.0): columnFilters を渡したら詳細フィルターも渡した(無し = null)とみなす(1.20 の getState() の値を戻すと
+    //   詳細フィルターの無い表になる)。
     expect(
       migrateGridStatePatch({ filters: { columnFilters: { a: { kind: 'text', value: 'v' } } } }),
-    ).toEqual({ filters: { columnFilters: { a: { kind: 'text', value: 'v' } } } });
+    ).toEqual({ filters: { columnFilters: { a: { kind: 'text', value: 'v' } }, advancedFilter: null } });
     // 空のオブジェクトは何も変えない。
     expect(migrateGridStatePatch({ filters: {} })).toEqual({});
   });
@@ -920,11 +922,11 @@ describe('migrateGridStatePatch(DU-06)', () => {
   it('null など「渡したが形が違う」ものは既定へ戻す(従来どおり)', () => {
     expect(migrateGridStatePatch({ filters: null, sort: null, columnWidths: null })).toEqual({
       columnWidths: {},
-      filters: { globalText: '', columnFilters: {} },
+      filters: { globalText: '', columnFilters: {}, advancedFilter: null },
       sort: [],
     });
     expect(migrateGridStatePatch({ filters: { globalText: 3, columnFilters: 'x' } })).toEqual({
-      filters: { globalText: '', columnFilters: {} },
+      filters: { globalText: '', columnFilters: {}, advancedFilter: null },
     });
   });
 
@@ -932,7 +934,7 @@ describe('migrateGridStatePatch(DU-06)', () => {
     const full = buildGridState({ a: 100 }, { globalText: 'g', columnFilters: {} }, [], [{ key: 'a' }]);
     expect(migrateGridStatePatch(full)).toEqual({
       columnWidths: { a: 100 },
-      filters: { globalText: 'g', columnFilters: {} },
+      filters: { globalText: 'g', columnFilters: {}, advancedFilter: null },
       sort: [],
       columns: [{ key: 'a' }],
     });

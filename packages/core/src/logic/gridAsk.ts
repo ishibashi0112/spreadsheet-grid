@@ -3,6 +3,7 @@ import type {
   ColumnFilterValue,
   GridColumn,
   GridColumnState,
+  GridFilterState,
   GridSortEntry,
   GridState,
   ParsedDateFilter,
@@ -15,7 +16,13 @@ import { normalizeDateFilterPresets, type NormalizedDateFilterPreset } from './d
 import { parseNumberText } from './editorValues';
 import { createColumnFilterDescribeOptions, describeColumnFilterValue } from './filterSummary';
 import { formatDateKey, toDateKey } from './filtering';
-import { cloneColumnFilterValue, isSameColumnFilterValue, isSameFilterState, isSameSortState } from './gridState';
+import {
+  cloneAdvancedFilter,
+  cloneColumnFilterValue,
+  isSameColumnFilterValue,
+  isSameFilterState,
+  isSameSortState,
+} from './gridState';
 import { isAiFixedColumnFilter } from './columnFilterConditions';
 import { formatParsedNumberFilter } from './numberFilterCondition';
 // 追加(英語対応): /ai の文言(既定 = 日本語)。
@@ -627,6 +634,10 @@ const columnLabel = (value: unknown, t: GridAskLocaleText): string =>
   formatLocaleText(t.quote, { text: toText(value) === '' ? t.unnamed : quote(value, t) });
 
 const tooLongText = (t: GridAskLocaleText): string => formatLocaleText(t.textTooLong, { limit: TEXT_LIMIT });
+
+// 追加(1.21.0 / 詳細フィルター): 今の状態の詳細フィルターを複製して残します(AI は詳細フィルターを変えない)。
+const withKeptAdvancedFilter = (state: GridState, filters: GridFilterState): GridFilterState =>
+  state.filters.advancedFilter ? { ...filters, advancedFilter: cloneAdvancedFilter(state.filters.advancedFilter) } : filters;
 
 // 列についての理由(「列の名前: 理由」)。
 const columnReason = (title: string, reason: string, t: GridAskLocaleText): string =>
@@ -1299,12 +1310,12 @@ export const readGridAskAnswer = <T,>(
       state: {
         version: state.version,
         columnWidths: { ...state.columnWidths },
-        filters: {
+        filters: withKeptAdvancedFilter(state, {
           globalText: state.filters.globalText,
           columnFilters: Object.fromEntries(
             Object.entries(state.filters.columnFilters).map(([key, value]) => [key, cloneColumnFilterValue(value)]),
           ),
-        },
+        }),
         sort: state.sort.map((entry) => ({ ...entry })),
         columns: state.columns?.map((entry) => ({ ...entry })),
       },
@@ -1322,11 +1333,15 @@ export const readGridAskAnswer = <T,>(
         dropped.push(columnReason(column.title, t.conditionsKept, t));
       }
     }
+    // 追加(1.21.0 / 詳細フィルター): 詳細フィルターも AI では変えずに残すので、replace のときは知らせます。
+    if (state.filters.advancedFilter) {
+      dropped.push(t.advancedFilterKept);
+    }
   }
   const nextState: GridState = {
     version: state.version,
     columnWidths: { ...state.columnWidths },
-    filters: { globalText, columnFilters: Object.fromEntries(columnFilters) },
+    filters: withKeptAdvancedFilter(state, { globalText, columnFilters: Object.fromEntries(columnFilters) }),
     sort,
     columns: nextColumns,
   };
@@ -1419,7 +1434,7 @@ export const removeGridAskItem = (state: GridState, id: string): GridState => {
   }
   return {
     ...state,
-    filters: { globalText, columnFilters },
+    filters: withKeptAdvancedFilter(state, { globalText, columnFilters }),
     sort: sort.map((entry) => ({ ...entry })),
     columns: columns?.map((entry) => ({ ...entry })),
   };

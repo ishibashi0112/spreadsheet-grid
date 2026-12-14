@@ -3,6 +3,7 @@ import type {
   ColumnFilterValue,
   DateFilterPreset,
   DateSetColumnFilterValue,
+  GridAdvancedFilter,
   GridColumn,
   GridGlobalFilterMatch,
   NumberColumnFilterValue,
@@ -14,6 +15,7 @@ import type {
   TextSetColumnFilterValue,
 } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
+import { forEachAdvancedFilterCondition } from './advancedFilterShape';
 // 追加(preset-opt): dateSet プリセット構成の正規化とビルトイン判定です(依存は gridTypes のみの
 //   独立モジュール。dateFilterCondition ⇄ filtering の循環を避けるための配置です)。
 import {
@@ -367,16 +369,38 @@ export const matchesParsedDateFilter = (
 //   含まれるか。含まれるときだけ、日付が変わったら行の絞り込みをやり直します(serverSide は取り直し)。
 //   プリセットは保存時は相対のまま(評価時に now 基準で解決)のため、日付をまたいで開きっぱなしだと、他の入力が
 //   変わるまで前日の範囲が残っていました。
+// 変更(1.21.0): 詳細フィルター(advancedFilter)の日付の条件のプリセットも見ます(渡したときだけ)。
 export const columnFiltersUseRelativeDate = (
   columnFilters: Readonly<Record<string, ColumnFilterValue>>,
+  advancedFilter?: GridAdvancedFilter | null,
 ): boolean =>
-  Object.values(columnFilters).some(
-    (value) =>
-      value?.kind === 'dateSet' &&
-      (value.condition?.mode === 'preset' ||
-        // 追加(1.17.0): 2 つ目の条件のプリセットも日付が変わったら決め直します。
-        readColumnFilterSecond(value)?.condition.mode === 'preset'),
-  );
+  Object.values(columnFilters).some(usesRelativeDatePreset) ||
+  (!!advancedFilter && listAdvancedFilterDatePresets(advancedFilter).length > 0);
+
+const usesRelativeDatePreset = (value: ColumnFilterValue | undefined): boolean =>
+  value?.kind === 'dateSet' &&
+  (value.condition?.mode === 'preset' ||
+    // 追加(1.17.0): 2 つ目の条件のプリセットも日付が変わったら決め直します。
+    readColumnFilterSecond(value)?.condition.mode === 'preset');
+
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターの日付のプリセットの条件を、範囲のキーの部分の名前(`@列のキー#通し番号`。
+//   列フィルターの部分の名前と重ならない)と一緒に並べます。
+const listAdvancedFilterDatePresets = (filter: GridAdvancedFilter): [string, string, ParsedDateFilter][] => {
+  const presets: [string, string, ParsedDateFilter][] = [];
+  forEachAdvancedFilterCondition(filter, (condition) => {
+    const value = condition.filter;
+    if (value?.kind !== 'dateSet') {
+      return;
+    }
+    const second = readColumnFilterSecond(value);
+    for (const parsed of [value.condition, second?.condition]) {
+      if (parsed?.mode === 'preset') {
+        presets.push([`@${condition.columnKey}#${presets.length}`, condition.columnKey, parsed]);
+      }
+    }
+  });
+  return presets;
+};
 
 // 追加(監査 L-15): 相対日付プリセットを基準日(dateKey = 'YYYY-MM-DD')で解決した範囲を、列ごとに並べたキーです
 //   (プリセットが無ければ '')。行パイプラインはこのキーが変わったときだけ列フィルターを評価し直し、serverSide は
@@ -386,54 +410,50 @@ export const columnFiltersUseRelativeDate = (
 //   - クライアントで解決できないプリセット(列定義に無い ID = applyState 等で入れたサーバだけが解釈する ID や
 //     列定義から消えた ID / resolve が throw した)は、範囲が分からないため基準日そのものをキーに含めます
 //     (日ごとに変わる扱い = 安全側)。
+// 変更(1.21.0): 詳細フィルター(advancedFilter)の日付のプリセットも同じ規則でキーに入れます(無ければ 1.20 と同じキー)。
 export const resolveRelativeDateFilterKey = <T,>(
   columns: readonly GridColumn<T>[],
   columnFilters: Readonly<Record<string, ColumnFilterValue>>,
   dateKey: string,
+  advancedFilter?: GridAdvancedFilter | null,
 ): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   // 変更(1.0.1 のレビュー RA-5): 今の日付はプリセットがあるときだけ読みます(AP-06。描画中に new Date() を呼ばない)。
   //   基準日が空(見張りを始める前)のときは今日の日付キーを基準日にします(解けないプリセットのキーが、見張りを始めて
   //   基準日が入ったときに変わらないように。変わると serverSide が最初のブロックを取り直していた)。
-  let now: Date | null = null;
-  let effectiveDateKey = dateKey;
-  const parts: string[] = [];
+  // 部分の名前・列のキー・条件(列フィルターの部分の名前は 1.20 と同じ = 列のキーと `列のキー#2`)。
+  const presetConditions: [string, string, ParsedDateFilter][] = [];
   for (const [columnKey, value] of Object.entries(columnFilters)) {
     if (value?.kind !== 'dateSet') {
       continue;
     }
     // 変更(1.17.0): 2 つ目の条件のプリセットも同じ規則でキーに入れます(1 つ目だけの列のキーは 1.16 と同じ形)。
     const second = readColumnFilterSecond(value);
-    const presetConditions: [string, ParsedDateFilter][] = [];
     if (value.condition?.mode === 'preset') {
-      presetConditions.push([columnKey, value.condition]);
+      presetConditions.push([columnKey, columnKey, value.condition]);
     }
     if (second?.condition.mode === 'preset') {
-      presetConditions.push([`${columnKey}#2`, second.condition]);
+      presetConditions.push([`${columnKey}#2`, columnKey, second.condition]);
     }
-    if (presetConditions.length === 0) {
-      continue;
-    }
-    if (now === null) {
-      now = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12) : new Date();
-      effectiveDateKey = match ? dateKey : formatDateKey(now);
-    }
+  }
+  if (advancedFilter) {
+    presetConditions.push(...listAdvancedFilterDatePresets(advancedFilter));
+  }
+  if (presetConditions.length === 0) {
+    return '';
+  }
+  const now = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12) : new Date();
+  const effectiveDateKey = match ? dateKey : formatDateKey(now);
+  const parts: string[] = [];
+  for (const [partKey, columnKey, condition] of presetConditions) {
     const column = columns.find((candidate) => candidate.key === columnKey);
-    for (const [partKey, condition] of presetConditions) {
-      let resolved: ReturnType<typeof resolveParsedDateFilter>;
-      try {
-        resolved = resolveParsedDateFilter(
-          condition,
-          now,
-          normalizeDateFilterPresets(column?.dateFilterPresets),
-        );
-      } catch {
-        resolved = null;
-      }
-      parts.push(
-        `${partKey}=${resolved === null ? `?${effectiveDateKey}` : JSON.stringify(resolved)}`,
-      );
+    let resolved: ReturnType<typeof resolveParsedDateFilter>;
+    try {
+      resolved = resolveParsedDateFilter(condition, now, normalizeDateFilterPresets(column?.dateFilterPresets));
+    } catch {
+      resolved = null;
     }
+    parts.push(`${partKey}=${resolved === null ? `?${effectiveDateKey}` : JSON.stringify(resolved)}`);
   }
   return parts.join('\u0000');
 };
@@ -623,7 +643,7 @@ export const applyNumberFilter = (
 //   number(comparison/range)で「事前計算した Float64 key[sourceIndex]」を引くために使います。
 //   TS 上 (row) => boolean は (row, sourceIndex) => boolean へ代入可能なので、
 //   key を使わない既存クロージャ(filterFn / set / contains / select / text)は無改修のまま通ります。
-type CompiledColumnFilterPredicate<T> = (row: T, sourceIndex: number) => boolean;
+export type CompiledColumnFilterPredicate<T> = (row: T, sourceIndex: number) => boolean;
 
 // 追加(filter-ext B): ParsedNumberFilter 1 件を行 predicate へコンパイルします。
 //   kind:'number'(parsed 非 null)と kind:'numberSet'(condition)が同一実装を共有します。
@@ -855,7 +875,7 @@ const joinComboSecondCondition = <T,>(
 // 変更(記述子化): filterValue を ColumnFilterValue へ閉じ、判別を switch(value.kind) 一本に
 //   統一しました(従来の column.filterType 突き合わせ・生文字列 number の後方互換フォールバックを撤去)。
 //   合否はいずれも旧経路と厳密に等価です(select=完全一致 / text・date=部分一致 / number=下記)。
-const compileSingleColumnFilter = <T,>(
+export const compileSingleColumnFilter = <T,>(
   column: GridColumn<T>,
   filterValue: ColumnFilterValue | undefined,
   // 追加(B-2): この列ぶんの Float64 key(rows 全長・sourceIndex 添字)。

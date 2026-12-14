@@ -2,6 +2,10 @@ import type {
   ColumnFilterJoin,
   ColumnFilterSecond,
   ColumnFilterValue,
+  GridAdvancedFilter,
+  GridAdvancedFilterCondition,
+  GridAdvancedFilterGroup,
+  GridAdvancedFilterItem,
   GridColumn,
   GridColumnPinned,
   GridColumnState,
@@ -24,6 +28,7 @@ import {
   isParsedTextFilterShape,
 } from './columnFilterConditions';
 import { reorderColumnsByPaneKeepingGroupOrder } from './geometry';
+import { isAdvancedFilterGroup, pruneAdvancedFilter } from './advancedFilterShape';
 
 // 追加(state #1): 列状態のシリアライズ(getState / applyState)の純ロジックです。ハンドル
 //   (SpreadsheetGridHandle)から呼ばれ、DOM や reducer には触れません(値の組み立て / 複製 /
@@ -162,6 +167,62 @@ export const cloneColumnFilters = (
   return next;
 };
 
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターの木を複製します(条件の記述子も 1 段深く。consumer の保持と参照を切る)。
+export const cloneAdvancedFilter = (filter: GridAdvancedFilterGroup): GridAdvancedFilterGroup => ({
+  join: filter.join,
+  items: filter.items.map((item): GridAdvancedFilterItem => {
+    if (isAdvancedFilterGroup(item)) {
+      return cloneAdvancedFilter(item);
+    }
+    const condition: GridAdvancedFilterCondition = {
+      columnKey: item.columnKey,
+      filter: cloneColumnFilterValue(item.filter),
+    };
+    if (item.not === true) {
+      condition.not = true;
+    }
+    return condition;
+  }),
+});
+
+// まとまりの深さの上限(外から来た値で再帰が深くなりすぎないように。画面で作れるのは 2 段)。
+const ADVANCED_FILTER_MAX_DEPTH = 16;
+
+// 追加(1.21.0 / 詳細フィルター): 外から来た詳細フィルター(applyState / initialState)を読みます。形の合わない条件
+//   (列のキーが文字列でない・記述子が列フィルターとして読めない)と、深すぎる・空のまとまりは捨て、何も残らなければ null。
+//   join は 'or' のときだけ 'or'(ほかは 'and')、not は true のときだけ残します。値は複製して返します。
+const readAdvancedFilterGroup = (input: unknown, depth: number): GridAdvancedFilterGroup | null => {
+  if (!isRecord(input) || !Array.isArray(input.items) || depth > ADVANCED_FILTER_MAX_DEPTH) {
+    return null;
+  }
+  const items: GridAdvancedFilterItem[] = [];
+  for (const raw of input.items) {
+    if (!isRecord(raw)) {
+      continue;
+    }
+    if (Array.isArray(raw.items)) {
+      const group = readAdvancedFilterGroup(raw, depth + 1);
+      if (group !== null) {
+        items.push(group);
+      }
+      continue;
+    }
+    if (typeof raw.columnKey !== 'string' || !isAcceptableColumnFilterValue(raw.filter)) {
+      continue;
+    }
+    const condition: GridAdvancedFilterCondition = {
+      columnKey: raw.columnKey,
+      filter: cloneColumnFilterValue(dropMalformedConditionParts(raw.filter)),
+    };
+    if (raw.not === true) {
+      condition.not = true;
+    }
+    items.push(condition);
+  }
+  return items.length === 0 ? null : { join: input.join === 'or' ? 'or' : 'and', items };
+};
+export const readAdvancedFilterInput = (input: unknown): GridAdvancedFilter | null => readAdvancedFilterGroup(input, 0);
+
 // 追加(state v2): GridColumnState 1 件を新規オブジェクトとして複製します(buildGridState の
 //   「全フィールド新規」契約のため)。未指定(undefined)フィールドは付与しません。
 const cloneColumnStateEntry = (entry: GridColumnState): GridColumnState => {
@@ -228,10 +289,7 @@ export const buildGridState = (
   const state: GridState = {
     version,
     columnWidths: { ...columnWidths },
-    filters: {
-      globalText: filters.globalText,
-      columnFilters: cloneColumnFilters(filters.columnFilters),
-    },
+    filters: cloneFilterState(filters),
     // エントリ(columnKey / direction)も複製します。
     sort: sort.map((entry) => ({ ...entry })),
     // 列メタも 1 件ずつ新規オブジェクトへ複製します(呼び出し側が共有配列を渡しても安全)。
@@ -362,10 +420,16 @@ export const migrateGridState = (input: unknown): GridState => {
     columns = normalized;
   }
 
+  // 追加(1.21.0 / 詳細フィルター): advancedFilter は読める形のときだけ(読めなければ無いもの)。
+  const filters: GridFilterState = { globalText, columnFilters };
+  const advancedFilter = readAdvancedFilterInput(rawFilters.advancedFilter);
+  if (advancedFilter !== null) {
+    filters.advancedFilter = advancedFilter;
+  }
   const state: GridState = {
     version: GRID_STATE_VERSION,
     columnWidths,
-    filters: { globalText, columnFilters },
+    filters,
     sort,
     columns,
   };
@@ -409,7 +473,12 @@ export const migrateGridState = (input: unknown): GridState => {
 //   - columns は migrateGridState のまま(配列のときだけ。v1 互換)。
 export type NormalizedGridStatePatch = {
   columnWidths?: Record<string, number>;
-  filters?: { globalText?: string; columnFilters?: Record<string, ColumnFilterValue> };
+  // 変更(1.21.0): advancedFilter は null = 外す(渡した値が null / 読めない・columnFilters だけ渡した)。
+  filters?: {
+    globalText?: string;
+    columnFilters?: Record<string, ColumnFilterValue>;
+    advancedFilter?: GridAdvancedFilter | null;
+  };
   sort?: GridSortState;
   columns?: GridColumnState[];
   collapsedGroups?: string[];
@@ -440,11 +509,19 @@ export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch 
       if (filters.columnFilters !== undefined) {
         next.columnFilters = full.filters.columnFilters;
       }
-      if (next.globalText !== undefined || next.columnFilters !== undefined) {
+      // 追加(1.21.0 / 詳細フィルター): advancedFilter を渡せばその値(null は外す)。渡さずに columnFilters を渡したら外す
+      //   (保存した状態 = フィルターの全体として戻す。1.20 までに保存した状態を戻すと詳細フィルターは消える)。
+      //   どちらも渡さなければ今のまま。
+      if (filters.advancedFilter !== undefined) {
+        next.advancedFilter = full.filters.advancedFilter ?? null;
+      } else if (filters.columnFilters !== undefined) {
+        next.advancedFilter = null;
+      }
+      if (next.globalText !== undefined || next.columnFilters !== undefined || next.advancedFilter !== undefined) {
         patch.filters = next;
       }
     } else {
-      patch.filters = { ...full.filters };
+      patch.filters = { globalText: full.filters.globalText, columnFilters: full.filters.columnFilters, advancedFilter: null };
     }
   }
   if (source.sort !== undefined) {
@@ -510,6 +587,18 @@ export const dropUnknownColumnKeys = (
       }
     }
     next.filters = { ...patch.filters, columnFilters };
+  }
+  // 追加(1.21.0 / 詳細フィルター): 今の列に無い列の条件を外します(残る条件が無ければ詳細フィルターごと外す)。
+  const advancedFilter = patch.filters?.advancedFilter;
+  if (advancedFilter) {
+    const kept = pruneAdvancedFilter(advancedFilter, (condition) => {
+      if (knownKeys.has(condition.columnKey)) {
+        return true;
+      }
+      drop(condition.columnKey);
+      return false;
+    });
+    next.filters = { ...(next.filters ?? patch.filters), advancedFilter: kept };
   }
   if (patch.sort) {
     next.sort = patch.sort.filter((entry) => {
@@ -869,8 +958,50 @@ const isSameColumnStateArray = (
 //   ため)。columns は順序 + visible + pinned の変化を検出します(列の可視 / 順序 / ピン変更で発火)。
 // 追加(change-callbacks): フィルタースライス(globalText + columnFilters)の構造等価です。
 //   onFiltersChange の「実際に変化したか」判定と isSameGridState が共有します。
+// 変更(1.21.0): 詳細フィルター(advancedFilter)も比べます。
 export const isSameFilterState = (a: GridFilterState, b: GridFilterState): boolean =>
-  a.globalText === b.globalText && isSameColumnFilters(a.columnFilters, b.columnFilters);
+  a.globalText === b.globalText &&
+  isSameColumnFilters(a.columnFilters, b.columnFilters) &&
+  isSameAdvancedFilter(a.advancedFilter, b.advancedFilter);
+
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターの構造等価です(無い = undefined / null 同士は等しい)。
+export const isSameAdvancedFilter = (
+  a: GridAdvancedFilter | null | undefined,
+  b: GridAdvancedFilter | null | undefined,
+): boolean => {
+  if (!a || !b) {
+    return !a && !b;
+  }
+  if (a === b) {
+    return true;
+  }
+  if (a.join !== b.join || a.items.length !== b.items.length) {
+    return false;
+  }
+  for (let index = 0; index < a.items.length; index += 1) {
+    const x = a.items[index];
+    const y = b.items[index];
+    const xGroup = isAdvancedFilterGroup(x);
+    if (xGroup !== isAdvancedFilterGroup(y)) {
+      return false;
+    }
+    if (xGroup) {
+      if (!isSameAdvancedFilter(x, y as GridAdvancedFilterGroup)) {
+        return false;
+      }
+      continue;
+    }
+    const yCondition = y as GridAdvancedFilterCondition;
+    if (
+      x.columnKey !== yCondition.columnKey ||
+      (x.not === true) !== (yCondition.not === true) ||
+      !isSameColumnFilterValue(x.filter, yCondition.filter)
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
 
 // 追加(change-callbacks): ソートスライスの構造等価です(順序 + columnKey + direction)。
 export const isSameSortState = (a: GridSortState, b: GridSortState): boolean => {
@@ -887,10 +1018,17 @@ export const isSameSortState = (a: GridSortState, b: GridSortState): boolean => 
 
 // 追加(change-callbacks): onFiltersChange / onSortChange へ渡す複製です(buildGridState と同じ複製規則。
 //   consumer がそのまま保存 / 保持しても内部 state と共有されない)。
-export const cloneFilterState = (filters: GridFilterState): GridFilterState => ({
-  globalText: filters.globalText,
-  columnFilters: cloneColumnFilters(filters.columnFilters),
-});
+// 変更(1.21.0): 詳細フィルターがあれば複製して入れます(無ければキーを付けない = 1.20 と同じ形)。
+export const cloneFilterState = (filters: GridFilterState): GridFilterState => {
+  const next: GridFilterState = {
+    globalText: filters.globalText,
+    columnFilters: cloneColumnFilters(filters.columnFilters),
+  };
+  if (filters.advancedFilter) {
+    next.advancedFilter = cloneAdvancedFilter(filters.advancedFilter);
+  }
+  return next;
+};
 export const cloneSortState = (sort: GridSortState): GridSortState => sort.map((entry) => ({ ...entry }));
 
 // 追加(1.2.0 / H-04): 文字列の集まりの等しさ(順は問わない。片方だけ undefined なら違う)。

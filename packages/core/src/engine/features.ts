@@ -51,6 +51,7 @@ import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { MultiRangeSelectionController, MultiRangeSelectionCore } from './multiRangeSelection';
 import type { RowEditController, RowEditCore } from './rowEditController';
+import type { AdvancedFilterStage } from './advancedFilterStage';
 import type { CellSpanIndex } from '../logic/cellSpans';
 import type { GridApiArgs } from './gridApi';
 
@@ -129,7 +130,10 @@ export type GridCoreFeatures = {
   //   showRemoved)・変更を回る所。無ければ baseline は効かない(1.8.0 の追跡のまま。changeTracking も要る)。
   diffView?: {
     createRowDiffer: <T>() => RowDiffer<T>;
-    createDiffStage: <T>(createColumnFilterStage?: () => ColumnFilterStage<T>) => DiffStage<T>;
+    createDiffStage: <T>(
+      createColumnFilterStage?: () => ColumnFilterStage<T>,
+      createAdvancedFilterStage?: () => AdvancedFilterStage<T>,
+    ) => DiffStage<T>;
     collectChangeTargets: typeof collectChangeTargets;
   };
   // 追加(1.10.0 / Excel のキー excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・
@@ -156,6 +160,11 @@ export type GridCoreFeatures = {
   // 追加(1.20.0 / 行単位の編集 editMode: 'row' と validateRow): 行の編集(下書き・保存と取消・帯)と、まとめて書く操作の行の検査。
   //   無ければセル単位の編集のまま(editMode: 'row' / validateRow を書いても効かない)。
   rowEdit?: RowEditCore;
+  // 追加(1.21.0 / 詳細フィルター enableAdvancedFilter): 行パイプラインの詳細フィルターの段(列フィルターの段の後)。無ければ
+  //   詳細フィルターは評価しない(状態に入っていても行は絞らない。filtering も要る)。
+  advancedFilter?: {
+    createAdvancedFilterStage: <T>() => AdvancedFilterStage<T>;
+  };
 };
 
 export type GroupingFeature = {

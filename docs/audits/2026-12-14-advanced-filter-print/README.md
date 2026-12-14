@@ -7,7 +7,7 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 0 | ベースライン・作り方 | 済み(下の「ベースライン」「作り方」) |
-| 1a | core: 詳細フィルターの形・状態・評価の段・serverSide の口・要約の文・組み立ての下書きの操作 | まだ |
+| 1a | core: 詳細フィルターの形・状態・評価の段・serverSide の口・要約の文・組み立ての下書きの操作 | 済み(`logic/advancedFilterShape` / `advancedFilter` / `advancedFilterSummary` / `advancedFilterDraft`・`engine/advancedFilterStage`・reducer の `filter/setAdvanced`・状態の読み書き・AI は変えずに残す。React 版・Solid 版は機能の部品の登録だけ。単体テスト 4 ファイル 41 件) |
 | 1b | core: 印刷の表(エクスポートの行の範囲の決め方を使う)・HTML・確かめの画面・印刷の命令・`Ctrl+P` | まだ |
 | 2 | React 版(組み立ての画面・チップ・ツールパネルの幅・`print()`・`printShortcut`・`/lite` の部品) | まだ |
 | 3 | Solid 版(同じ)+ React 版と比べるテスト | まだ |
@@ -48,7 +48,7 @@ type GridAdvancedFilterCondition = { columnKey: string; filter: ColumnFilterValu
 type GridAdvancedFilterGroup = { join: ColumnFilterJoin; items: GridAdvancedFilterItem[] };
 type GridAdvancedFilterItem = GridAdvancedFilterCondition | GridAdvancedFilterGroup;
 type GridAdvancedFilter = GridAdvancedFilterGroup; // 一番外のまとまり
-// GridFilterState.advancedFilter?: GridAdvancedFilter | undefined(無いときは項目ごと省く)
+// GridFilterState.advancedFilter?: GridAdvancedFilter | null | undefined(無いときは項目ごと省く。null は applyState で外すとき)
 // ServerSideQuery.advancedFilter?: GridAdvancedFilter | undefined
 ```
 
@@ -56,6 +56,8 @@ type GridAdvancedFilter = GridAdvancedFilterGroup; // 一番外のまとまり
 - 組み立ての画面が作る形: 文字の列 = `{ kind: 'text', value, mode }`(「含まない」= 含む + `not`、「等しくない」= 等しい + `not`)/ 数の列 = `{ kind: 'number', raw, parsed }`(「≠」は `parsed` の `!=`)/ 日付の列 = `{ kind: 'dateSet', condition, set: null }` / 選ぶ列 = `{ kind: 'set', values }`(「いずれでもない」= `not`)。
 - 何段でも評価する(`and` = すべて、`or` = いずれか)。画面で触れるのは 2 段まで(3 段目からは要約を読むだけ・消すことはできる)。
 - 正規化: 効いていない条件(値の無い条件)・無い列の条件・空のまとまりは落とし、何も残らなければ「詳細フィルターなし」(状態から項目ごと消す)。列を消したらその列の条件も消す(列フィルターと同じ reducer の `columnWidths/reconcile`)。
+- パッチ(`applyState`): `filters.advancedFilter` を書けばその値(`null` で外す)、`filters.columnFilters` だけ書けば詳細は外す(1.20 の `getState()` の値を戻すと詳細フィルターの無い表になる)、どちらも書かなければ今のまま。保存値の読み直しは形を検査して複製する(16 段まで・壊れた条件と空のまとまりは捨てる)。
+- AI(ことばで絞り込み・エージェントの道具)は詳細フィルターを変えない(replace のときは「詳細フィルターは残しました」と知らせる。`get_view` の `otherFilters` に 1 と数える)。
 - 状態: action `filter/setAdvanced`。`filter/resetAll` は詳細も消す、`filter/setAll`(`applyState`)は詳細も入れ替える。`getState()` / `onFiltersChange` / `initialState` / `applyState` に `filters.advancedFilter`。フィルターの管理の「すべて解除」は列フィルターと詳細を消す(全体の検索は残す。今までどおり)。
 - 行パイプライン: 列フィルターの段の後に詳細フィルターの段(core `engine/advancedFilterStage`。結果が前と同じなら前の参照を返すのは列フィルターの段と同じ)。差分の表示の削除の行・ツリーデータの絞り込みの印・serverSide の `query.advancedFilter` と queryKey・相対日付の範囲のキーにも入れる。
 - 機能の部品: core `GridCoreFeatures.advancedFilter`(段を作る)、`/lite` の `advancedFilterFeature`(`filteringFeature` も要る)。

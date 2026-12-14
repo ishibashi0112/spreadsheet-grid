@@ -99,6 +99,8 @@ export type ServerSideQuery = {
   columnFilters?: Record<string, ColumnFilterValue> | undefined;
   // ソート状態(stage ② で配線)。
   sort?: GridSortState | undefined;
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルター(enableAdvancedFilter の表で掛けているときだけ。列フィルターと「かつ」で効く)。
+  advancedFilter?: GridAdvancedFilter | undefined;
 };
 
 // 追加(DS-4 ②): getRows の引数です。[startIndex, endIndex) は view 空間・end 排他。
@@ -235,9 +237,12 @@ export type SelectAllState = 'none' | 'some' | 'all';
 // 変更(記述子化): columnFilters の値型を unknown → ColumnFilterValue(判別共用体)へ閉じました。
 //   従来 set / number だけがタグ付き記述子で、text / select / date は生文字列のまま混在していました。
 //   全種別を kind 付き記述子へ寄せ、値そのものから種別が一意に決まる(自己記述的)状態にしています。
+// 変更(1.21.0 / 詳細フィルター): 詳細フィルター advancedFilter を足しました(掛けていないときは項目ごと省く = 1.20 と同じ形。
+//   null は「掛けていない」と同じ意味で、applyState のパッチで外すときに使います。getState() は null を返しません)。
 export type GridFilterState = {
   globalText: string;
   columnFilters: Record<string, ColumnFilterValue>;
+  advancedFilter?: GridAdvancedFilter | null | undefined;
 };
 
 // 追加: 列単位の UI ソート方向です(null = 未ソート)。列メニューの ✓ 表示などで
@@ -549,6 +554,26 @@ export type ColumnFilterValue =
   | DateSetColumnFilterValue
   | SelectColumnFilterValue
   | CustomColumnFilterValue;
+
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターの 1 つの条件です。filter は列フィルターと同じ記述子(同じ規則で評価)で、
+//   not: true のときは結果を裏返します(「含まない」= 含む + not、「等しくない」= 等しい + not、「いずれでもない」= set + not)。
+export type GridAdvancedFilterCondition = {
+  columnKey: string;
+  filter: ColumnFilterValue;
+  not?: boolean | undefined;
+};
+
+// 追加(1.21.0 / 詳細フィルター): 条件のまとまりです。join が 'and' ならすべて、'or' ならいずれかに合う行。items は条件か
+//   まとまり(何段でも評価します。組み立ての画面で触れるのは 2 段まで)。
+export type GridAdvancedFilterGroup = {
+  join: ColumnFilterJoin;
+  items: GridAdvancedFilterItem[];
+};
+
+export type GridAdvancedFilterItem = GridAdvancedFilterCondition | GridAdvancedFilterGroup;
+
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターの全体(一番外のまとまり)です。GridFilterState.advancedFilter に入ります。
+export type GridAdvancedFilter = GridAdvancedFilterGroup;
 
 // 追加: セル描画に渡すコンテキストです。
 // 追加(context 拡張): rowIndex は「ビュー行 index」(ソート / フィルター適用後の表示位置)で、
@@ -3243,6 +3268,110 @@ export type GridLocaleText = {
   rowValidationSkipped: GridLocaleTextTemplate<{ count: number; message: string }>;
   /** 行単位の編集で、編集中の行が表に見えなくなり(絞り込み・ページ送り・外から消した・serverSide の取り直し)、検査を通らないなどで保存できなかった直しを取り消したときの案内(1.20.0 から)。既定 `編集中の行が表に見えなくなったため、保存していない直しを取り消しました`、英語 `The row being edited is no longer shown, so its unsaved changes were discarded`。 */
   rowEditDiscarded: string;
+  /** 詳細フィルター(`enableAdvancedFilter`。1.21.0 から)の名前(ツールパネルの「フィルター」のタブの見出しとフィルターの管理の一覧)。既定 `詳細フィルター`、英語 `Advanced filter`。 */
+  advancedFilterTitle: string;
+  /** 同上のチップの名前(後ろに条件の要約が続く)。既定 `詳細`、英語 `Advanced`。 */
+  advancedFilterChipName: string;
+  /** 同上のチップと一覧の「編集」の読み上げの名前。既定 `詳細フィルターを編集`、英語 `Edit the advanced filter`。 */
+  advancedFilterEdit: string;
+  /** 同上のチップと一覧の × のツールチップと読み上げの名前。既定 `詳細フィルターを外す`、英語 `Clear the advanced filter`。 */
+  advancedFilterClear: string;
+  /** 同上の要約の 1 つの条件(`{column}` は列の名前、`{condition}` は条件の文)。既定 `{column}: {condition}`、英語も同じ。 */
+  advancedFilterCondition: GridLocaleTextTemplate<{ column: string; condition: string }>;
+  /** 同上の要約で、裏返した(`not: true`)条件のうち、専用の文の無いもの。既定 `{condition} ではない`、英語 `Not ({condition})`。 */
+  advancedFilterNot: GridLocaleTextTemplate<{ condition: string }>;
+  /** 同上の要約の「含まない」。既定 `"{value}" を含まない`、英語 `Doesn't contain "{value}"`。 */
+  conditionNotContains: GridLocaleTextTemplate<{ value: string }>;
+  /** 詳細フィルターの組み立ての画面の一番上の行(`{join}` の所に「すべて / いずれか」の選択が入る)。既定 `{join} の条件に合う行`、英語 `Rows that match {join} of the conditions`。 */
+  advancedFilterRootJoin: GridLocaleTextTemplate<{ join: string }>;
+  /** 同上の選択の「すべて」(かつ)。既定 `すべて`、英語 `all`。 */
+  advancedFilterJoinAll: string;
+  /** 同上の選択の「いずれか」(または)。既定 `いずれか`、英語 `any`。 */
+  advancedFilterJoinAny: string;
+  /** 同上のまとまりの見出し(`{join}` の所に選択が入る)。既定 `まとまり: {join} に合う`、英語 `Group: matches {join}`。 */
+  advancedFilterGroupJoin: GridLocaleTextTemplate<{ join: string }>;
+  /** 同上の 2 つ目からの条件の前に出すつなぎの言葉(すべて)。既定 `かつ`、英語 `and`。 */
+  advancedFilterJoinAnd: string;
+  /** 同上(いずれか)。既定 `または`、英語 `or`。 */
+  advancedFilterJoinOr: string;
+  /** 同上の条件を足すボタン。既定 `+ 条件`、英語 `+ Condition`。 */
+  advancedFilterAddCondition: string;
+  /** 同上のまとまりを足すボタン。既定 `+ まとまり`、英語 `+ Group`。 */
+  advancedFilterAddGroup: string;
+  /** 同上の条件の × の読み上げの名前。既定 `この条件を消す`、英語 `Remove this condition`。 */
+  advancedFilterRemoveCondition: string;
+  /** 同上のまとまりの × の読み上げの名前。既定 `このまとまりを消す`、英語 `Remove this group`。 */
+  advancedFilterRemoveGroup: string;
+  /** 同上の列の選択の読み上げの名前。既定 `列`、英語 `Column`。 */
+  advancedFilterColumn: string;
+  /** 同上の条件の種類の選択の読み上げの名前。既定 `条件`、英語 `Condition`。 */
+  advancedFilterOperator: string;
+  /** 同上の値の欄の読み上げの名前。既定 `値`、英語 `Value`。 */
+  advancedFilterValue: string;
+  /** 同上の範囲の始めの欄の読み上げの名前。既定 `始め`、英語 `From`。 */
+  advancedFilterRangeStart: string;
+  /** 同上の範囲の終わりの欄の読み上げの名前。既定 `終わり`、英語 `To`。 */
+  advancedFilterRangeEnd: string;
+  /** 同上の範囲の 2 つの欄の間の文字。既定 `〜`、英語 `–`。 */
+  advancedFilterRangeSeparator: string;
+  /** 同上で条件が 1 つも無いときの文。既定 `条件はまだありません。「+ 条件」で足します。`、英語 `No conditions yet. Add one with "+ Condition".`。 */
+  advancedFilterEmpty: string;
+  /** 同上の注意書き。既定 `値の入っていない条件と読めない値の条件は使いません(列の枠が点線)。`、英語は同じ意味。 */
+  advancedFilterHint: string;
+  /** 同上で、ほかの絞り込み(列フィルター・全体の検索)も効いているときの文(`{items}` は下の 2 つをつないだもの)。既定 `ほかに {items} も「かつ」で効いています。`、英語 `{items} also apply (AND).`。 */
+  advancedFilterOthers: GridLocaleTextTemplate<{ items: string }>;
+  /** 同上の列フィルターの部分。既定 `列フィルター({count} 列)`、英語は数で変わる(関数)。 */
+  advancedFilterOthersColumns: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の全体の検索の部分。既定 `全体の検索`、英語 `the search`。 */
+  advancedFilterOthersSearch: string;
+  /** 同上の部分の間の文字。既定 `・`、英語 ` and `。 */
+  advancedFilterOthersSeparator: string;
+  /** 同上で、まだ「適用」していない変更があるときの文。既定 `適用していない変更があります`、英語 `You have changes that are not applied`。 */
+  advancedFilterDirty: string;
+  /** 同上で、表の絞り込みと同じときの文。既定 `表の絞り込みと同じです`、英語 `Matches the table's filter`。 */
+  advancedFilterClean: string;
+  /** 同上の「元に戻す」(表の絞り込みの形へ戻す)のボタン。既定 `元に戻す`、英語 `Revert`。 */
+  advancedFilterRevert: string;
+  /** 同上の「すべて消す」のボタン(「適用」で表からも外れる)。既定 `すべて消す`、英語 `Clear all`。 */
+  advancedFilterClearAll: string;
+  /** 同上で、絞り込める列が無いときの文。既定 `絞り込める列がありません`、英語 `No columns can be filtered`。 */
+  advancedFilterNoColumns: string;
+  /** 同上の値を選ぶ条件で、候補を先頭の一部だけ出すときの文。既定 `候補は先頭の {count} 件です`、英語 `Showing the first {count} values`。 */
+  advancedFilterChoicesTruncated: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上で、候補が無いときの文。既定 `候補がありません`、英語 `No values`。 */
+  advancedFilterChoicesEmpty: string;
+  /** 同上の条件の種類「含まない」。既定 `を含まない`、英語 `Doesn't contain`。 */
+  operatorNotContains: string;
+  /** 同上の条件の種類「どれか」(選んだ値のどれか)。既定 `のどれか`、英語 `Is any of`。 */
+  operatorAnyOf: string;
+  /** 同上の条件の種類「どれでもない」。既定 `のどれでもない`、英語 `Is none of`。 */
+  operatorNoneOf: string;
+  /** 印刷(ハンドルの `print()`。1.21.0 から)で、たくさんの行(5,000 行を超える)を印刷する前の確認の見出し。既定 `印刷の確認`、英語 `Print`。 */
+  printConfirmTitle: string;
+  /** 同上の確認の文。既定 `{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。`、英語は数を入れた文(関数)。 */
+  printConfirmMessage: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の確認の「印刷する」のボタン。既定 `印刷する`、英語 `Print`。 */
+  printConfirmContinue: string;
+  /** 同上の確認の「やめる」のボタン。既定 `やめる`、英語 `Cancel`。 */
+  printConfirmCancel: string;
+  /** 同上で、行が多すぎて(50,000 行を超える)印刷しないときの文。既定 `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。`、英語は数を入れた文(関数)。 */
+  printTooMany: GridLocaleTextTemplate<{ count: number; limit: number }>;
+  /** 同上の文の「閉じる」のボタン。既定 `閉じる`、英語 `Close`。 */
+  printClose: string;
+  /** 同上で、印刷する行が無いときにセルの近くに出す案内。既定 `印刷する行がありません`、英語 `There are no rows to print`。 */
+  printEmpty: string;
+  /** 同上の表の上の要約の行の数。既定 `{count} 行`、英語は数で変わる(関数)。 */
+  printSummaryRows: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の要約の絞り込みの条件。既定 `絞り込み: {summary}`、英語 `Filter: {summary}`。 */
+  printSummaryFilter: GridLocaleTextTemplate<{ summary: string }>;
+  /** 同上の要約の全体の検索。既定 `検索: "{text}"`、英語 `Search: "{text}"`。 */
+  printSummarySearch: GridLocaleTextTemplate<{ text: string }>;
+  /** 同上の要約の印刷した日時。既定 `印刷 {date}`、英語 `Printed {date}`。 */
+  printSummaryPrinted: GridLocaleTextTemplate<{ date: string }>;
+  /** 同上の要約の部分の間の文字。既定 `・`、英語 ` · `。 */
+  printSummarySeparator: string;
+  /** 同上の要約で、serverSide の読み込んでいない行が入っていないことの文。既定 `読み込んでいない {count} 行は入っていません`、英語は数で変わる(関数)。 */
+  printUnloaded: GridLocaleTextTemplate<{ count: number }>;
   /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
   unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
   /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */
@@ -4112,9 +4241,13 @@ export type GridState = {
 // 追加(dogfood DU-06): applyState に渡せる形です。渡したスライスだけを変え、渡さない(undefined の)スライスは今のまま
 //   残します(`{ sort }` だけ渡すと列幅とフィルターが既定へ戻っていた)。filters も globalText / columnFilters の片方だけを
 //   渡せます。getState() の値(GridState)はそのまま渡せます(全部のスライスがあるので全部置き換わる)。
+// 変更(1.21.0 / 詳細フィルター): filters.advancedFilter は列フィルターと一組です。渡せばその形、null なら消す、省いて
+//   columnFilters を渡したときも消す(getState() の値は詳細フィルターが無いと項目ごと省くため、保存した状態を戻すと消える)。
+//   どちらも省けば今のまま。
 /**
  * `applyState` に渡す状態。`getState()` の値をそのまま渡せる。渡したスライスだけを変え、省略した(`undefined` の)
- * スライスは今のまま残す(`filters` も `globalText` / `columnFilters` の片方だけ渡せる)。
+ * スライスは今のまま残す(`filters` も `globalText` / `columnFilters` の片方だけ渡せる。`filters.advancedFilter` は
+ * `null` で消え、省いて `columnFilters` を渡したときも消える)。
  */
 export type GridStatePatch = {
   version?: number | undefined;

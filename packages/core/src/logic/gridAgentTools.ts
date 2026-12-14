@@ -722,7 +722,10 @@ export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): Gri
       const shownFilters = new Set(
         ((parts.current.filters as { column: string }[] | undefined) ?? []).map((item) => item.column),
       );
-      const otherFilters = Object.keys(state.filters.columnFilters).filter((key) => !shownFilters.has(key)).length;
+      // 変更(1.21.0): 詳細フィルターも AI が見られない・変えられない条件として 1 つに数えます。
+      const otherFilters =
+        Object.keys(state.filters.columnFilters).filter((key) => !shownFilters.has(key)).length +
+        (state.filters.advancedFilter ? 1 : 0);
       const otherSorts = state.sort.length - ((parts.current.sort as unknown[] | undefined)?.length ?? 0);
       const otherSearch = parts.current.search === undefined && state.filters.globalText.trim() !== '';
       if (otherFilters > 0 || otherSorts > 0 || otherSearch) {
