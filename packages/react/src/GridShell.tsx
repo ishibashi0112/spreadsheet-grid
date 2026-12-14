@@ -6379,24 +6379,37 @@ export function useGridShell<T extends object>({
   // ── 詳細フィルター(1.21.0 / enableAdvancedFilter)────────────────
   // ツールパネルの「フィルター」のタブの組み立ての画面(機能 advancedFilter。後から読む)・チップ「詳細: …」・ハンドルの
   //   openAdvancedFilter。下書きは表ごとの置き場(タブを閉じても残る)。選べる列は列フィルターの画面と同じ(見えている列と
-  //   グループ元の列のうち filterType のある列。'auto' は推定した種類、custom は除く)。
+  //   グループ元の列のうち filterType のある列。'auto' は推定した種類、custom は除く)。見えていない列(隠した列)も
+  //   hidden の印で渡す(その列の条件を読んで描くため。選択の候補には出さない)。
   const advancedFilterBuilderColumns = useMemo(() => {
     if (!advancedFilterActive) {
       return EMPTY_ADVANCED_FILTER_COLUMNS;
     }
     const result: AdvancedFilterBuilderColumn[] = [];
-    for (const column of activeGroupColumns.length > 0 ? [...visibleColumns, ...activeGroupColumns] : visibleColumns) {
-      if (column.filterType === undefined || column.filterType === 'custom') {
-        continue;
+    const seen = new Set<string>();
+    const push = (column: GridColumn<T>, hidden: boolean) => {
+      if (seen.has(column.key) || column.filterType === undefined || column.filterType === 'custom') {
+        return;
       }
       const filterType = filterPopover.resolveColumnFilterType(column);
       if (filterType === 'custom') {
-        continue;
+        return;
       }
-      result.push({ key: column.key, title: columnTitles?.get(column.key) ?? (column.title || column.key), filterType });
+      seen.add(column.key);
+      const title = columnTitles?.get(column.key) ?? (column.title || column.key);
+      result.push(hidden ? { key: column.key, title, filterType, hidden: true } : { key: column.key, title, filterType });
+    };
+    for (const column of visibleColumns) {
+      push(column, false);
+    }
+    for (const column of activeGroupColumns) {
+      push(column, false);
+    }
+    for (const column of filterSortColumns) {
+      push(column, true);
     }
     return result;
-  }, [advancedFilterActive, visibleColumns, activeGroupColumns, filterPopover, columnTitles]);
+  }, [advancedFilterActive, visibleColumns, activeGroupColumns, filterSortColumns, filterPopover, columnTitles]);
   const applyAdvancedFilter = useCallback(
     (filter: GridAdvancedFilter | null) => dispatch(gridActions.setAdvancedFilter(filter)),
     [dispatch],
@@ -6429,13 +6442,13 @@ export function useGridShell<T extends object>({
     const texts = localeTexts as FeatureLocaleText<typeof DEFAULT_ADVANCED_FILTER_LOCALE_TEXT>;
     return {
       name: texts.advancedFilterChipName,
-      summaryText: advancedFilterFeature.describeAdvancedFilter(appliedAdvancedFilter, filterSortColumns, texts),
+      summaryText: advancedFilterFeature.describeAdvancedFilter(appliedAdvancedFilter, filterSortColumns, texts, columnTitles),
       editLabel: texts.advancedFilterEdit,
       clearLabel: texts.advancedFilterClear,
       onEdit: openAdvancedFilter,
       onClear: () => applyAdvancedFilter(null),
     };
-  }, [advancedFilterFeature, appliedAdvancedFilter, filterSortColumns, localeTexts, openAdvancedFilter, applyAdvancedFilter]);
+  }, [advancedFilterFeature, appliedAdvancedFilter, filterSortColumns, columnTitles, localeTexts, openAdvancedFilter, applyAdvancedFilter]);
   const handleChipBarClearAll = useCallback(() => {
     handleFilterManagerClearAll();
     if (appliedAdvancedFilter !== null) {
@@ -6611,7 +6624,12 @@ export function useGridShell<T extends object>({
       if (printShortcutKey && !event.nativeEvent.isComposing && printShortcutKey(event.nativeEvent)) {
         event.preventDefault();
         event.stopPropagation();
-        void gridApi.handle.print();
+        // 打ちかけのエディタ(text / number / date)は先に確定して印刷に入れます(親が新しい行を描いてから印刷する)。
+        if (editController.flushDraft()) {
+          setTimeout(() => void gridApi.handle.print(), 0);
+        } else {
+          void gridApi.handle.print();
+        }
         return;
       }
       if (!isAnyGridPopupOpen) {
@@ -6622,7 +6640,7 @@ export function useGridShell<T extends object>({
         event.stopPropagation();
       }
     },
-    [isAnyGridPopupOpen, handleRootKeyDown, printShortcutKey, gridApi],
+    [isAnyGridPopupOpen, handleRootKeyDown, printShortcutKey, gridApi, editController],
   );
 
   // ── slot bars ─────────────────────────────────────────

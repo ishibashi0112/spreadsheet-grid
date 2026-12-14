@@ -253,7 +253,7 @@ describe('print()', () => {
     expect(await api.handle.print()).toEqual({ status: 'tooMany', rowCount: count });
     await nextFrame();
     expect(shell.querySelector('[role="status"]')?.textContent).toBe(
-      `${count} 行は多すぎるため印刷できません(上限 ${PRINT_MAX_ROWS} 行)。絞り込むか、CSV で書き出してください。`,
+      `${count.toLocaleString()} 行は多すぎるため印刷できません(上限 ${PRINT_MAX_ROWS.toLocaleString()} 行)。絞り込むか、CSV で書き出してください。`,
     );
     expect(printSpy).not.toHaveBeenCalled();
   });
@@ -265,7 +265,7 @@ describe('print()', () => {
     const first = api.handle.print();
     await Promise.resolve();
     const dialog = shell.querySelector('dialog.ssg-print-confirm');
-    expect(dialog?.textContent).toContain(`${PRINT_CONFIRM_ROWS + 1} 行を印刷します`);
+    expect(dialog?.textContent).toContain(`${(PRINT_CONFIRM_ROWS + 1).toLocaleString()} 行を印刷します`);
     // 確かめている間の 2 回目は何もしない。
     expect(await api.handle.print()).toEqual({ status: 'cancelled', rowCount: 0 });
     shell.querySelector<HTMLButtonElement>('.ssg-print-confirm-cancel')!.click();
@@ -278,6 +278,33 @@ describe('print()', () => {
     shell.querySelector<HTMLButtonElement>('.ssg-print-confirm-continue')!.click();
     expect(await second).toEqual({ status: 'opened', rowCount: PRINT_CONFIRM_ROWS + 1 });
     expect(printSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("本体のデータの行が無ければ固定行があっても 'empty'", async () => {
+    const api = createGridApi<Row>(features);
+    const { args } = makeArgs([], {
+      pinnedRowsExport: { top: [{ id: 0, name: '目標', amount: 999, secret: '' }], bottom: [] },
+    });
+    api.update(args);
+    expect(await api.handle.print()).toEqual({ status: 'empty', rowCount: 0 });
+    expect(printSpy).not.toHaveBeenCalled();
+  });
+
+  it('serverSide は読み込んだ行だけを数える(上限を超える表でも読み込んだ行が少なければ印刷できる)', async () => {
+    const api = createGridApi<Row>(features);
+    const count = PRINT_MAX_ROWS + 10;
+    const loaded = makeRows(3);
+    const { args } = makeArgs([], {
+      rowModel: { getRowCount: () => count, getRow: (i) => loaded[i], getSourceIndex: (i) => i, getRowKey: (i) => loaded[i]?.id ?? i },
+      viewRowCount: count,
+      leafRowCount: count,
+      isServerSide: true,
+    });
+    api.update(args);
+    expect(await api.handle.print()).toEqual({ status: 'opened', rowCount: 3 });
+    const summary = frameDocument().querySelector('.ssg-print-summary')?.textContent ?? '';
+    expect(summary).toContain('3 行');
+    expect(summary).toContain(`読み込んでいない ${(count - 3).toLocaleString()} 行は入っていません`);
   });
 
   it("外したグリッド・機能の無い構成・付ける前は 'unavailable'", async () => {

@@ -26,6 +26,8 @@ import {
   createAdvancedFilterDraftCondition,
   draftFromAdvancedFilter,
   isAdvancedFilterDraftConditionComplete,
+  isAdvancedFilterDraftValueUnreadable,
+  reconcileAdvancedFilterDraft,
   removeAdvancedFilterDraftItem,
   resolveAdvancedFilterValueKind,
   setAdvancedFilterDraftJoin,
@@ -45,16 +47,19 @@ import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/util
 import { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
 import { isSameAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridState';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { DEFAULT_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
 import type { PopupLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextPopups';
 import { usePopupLocaleText } from '../context/localeText';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { createInputValue } from '../primitives/inputValue';
 
 // 組み立ての画面で選べる列(絞り込める列。'auto' は決めた種類)。
+//   hidden: 見えていない列(列の選択の候補には出さないが、その列の条件は読んで描く。React 版と同じ)。
 export type AdvancedFilterBuilderColumn = {
   key: string;
   title: string;
   filterType: ColumnFilterUiType;
+  hidden?: boolean | undefined;
 };
 
 export type AdvancedFilterBuilderProps = {
@@ -119,6 +124,10 @@ const createChoiceCache = () => {
 
 const operatorLabel = (texts: PopupLocaleText, operator: AdvancedFilterOperator) => String(texts[OPERATOR_TEXT_KEY[operator]]);
 
+// 集めた候補の空白(値が空で、ラベルが既定の「(空白)」)は文言の表の blank で出します(列フィルターの画面と同じ。React 版と同じ)。
+const choiceLabel = (value: string, label: string, blank: string): string =>
+  value === '' && label === DEFAULT_FILTER_LOCALE_TEXT.blank ? blank : label;
+
 // 「{join} の条件に合う行」のような文の {join} の位置に部品を置きます(文言が関数のときは目印を渡して分けます。React 版と同じ)。
 const JOIN_MARK = '\u0000';
 const splitTemplate = (template: GridLocaleTextTemplate<{ join: string }>): [string, string] => {
@@ -172,6 +181,8 @@ type ConditionPatch = Partial<Pick<AdvancedFilterDraftCondition, 'columnKey' | '
 
 type ConditionRowProps = {
   condition: AdvancedFilterDraftCondition;
+  // 段の中の何番目か(1 から。読み上げの名前)。
+  index: number;
   columns: readonly AdvancedFilterBuilderColumn[];
   resolveFilterType: (columnKey: string) => ColumnFilterUiType | null;
   describeFixed: (item: GridAdvancedFilterItem) => string;
@@ -183,7 +194,7 @@ type ConditionRowProps = {
 
 function ValueInput(props: {
   value: string;
-  kind: string;
+  kind: 'text' | 'number' | 'date' | 'choice';
   label: string;
   onInput: (value: string) => void;
 }) {
@@ -194,6 +205,8 @@ function ValueInput(props: {
       class="ssg-advanced-filter-input"
       type={props.kind === 'date' ? 'date' : 'text'}
       inputmode={props.kind === 'number' ? 'decimal' : undefined}
+      // 読めない値を打った欄だけ(空の欄は「まだ」なので付けない。React 版と同じ)。
+      aria-invalid={isAdvancedFilterDraftValueUnreadable(props.kind, props.value) ? 'true' : undefined}
       aria-label={props.label}
       onInput={(event) => props.onInput(event.currentTarget.value)}
     />
@@ -219,10 +232,15 @@ function ConditionRow(props: ConditionRowProps) {
   const arity = createMemo(() => advancedFilterOperatorArity(props.condition.operator));
   const complete = createMemo(() => isAdvancedFilterDraftConditionComplete(props.condition, props.resolveFilterType));
   const columnMissing = createMemo(() => !props.columns.some((column) => column.key === props.condition.columnKey));
+  // 列の選択の候補は見えている列だけ(見えていない列は、その列の条件の行だけに出す)。
+  const options = createMemo(() =>
+    props.columns.filter((column) => !column.hidden || column.key === props.condition.columnKey),
+  );
   const bindColumn = createSelectValue(
     () => props.condition.columnKey,
-    () => [props.columns, columnMissing()],
+    () => [options(), columnMissing()],
   );
+  const groupLabel = () => formatLocaleText(props.texts.advancedFilterConditionGroup, { index: props.index });
   const bindOperator = createSelectValue(
     () => props.condition.operator,
     () => [operators(), props.texts],
@@ -236,18 +254,19 @@ function ConditionRow(props: ConditionRowProps) {
         <div
           class={`ssg-advanced-filter-row${complete() ? '' : ' ssg-advanced-filter-row--incomplete'}`}
           data-ssg-advanced-filter-row=""
+          role="group"
+          aria-label={groupLabel()}
         >
           <select
             ref={bindColumn}
             class="ssg-advanced-filter-column"
             aria-label={props.texts.advancedFilterColumn}
-            aria-invalid={complete() ? undefined : 'true'}
             onChange={(event) => props.onChange(id(), { columnKey: event.currentTarget.value })}
           >
             <Show when={columnMissing()}>
               <option value={props.condition.columnKey}>{props.condition.columnKey}</option>
             </Show>
-            <For each={props.columns} keyed={(column) => column.key}>
+            <For each={options()} keyed={(column) => column.key}>
               {(column) => <option value={column().key}>{column().title}</option>}
             </For>
           </select>
@@ -288,6 +307,8 @@ function ConditionRow(props: ConditionRowProps) {
               />
             </span>
           </Show>
+          {/* 選ぶ条件の候補は行の幅いっぱいの次の段なので、× を先に置く(React 版と同じ)。 */}
+          {removeButton()}
           <Show when={arity() === 'choice'}>
             <span class="ssg-advanced-filter-choices" role="group" aria-label={props.texts.advancedFilterValue}>
               <Show
@@ -310,7 +331,7 @@ function ConditionRow(props: ConditionRowProps) {
                           });
                         }}
                       >
-                        {option().label}
+                        {choiceLabel(option().value, option().label, props.texts.blank)}
                       </button>
                     );
                   }}
@@ -323,12 +344,16 @@ function ConditionRow(props: ConditionRowProps) {
               </Show>
             </span>
           </Show>
-          {removeButton()}
         </div>
       }
     >
       {(item) => (
-        <div class="ssg-advanced-filter-row ssg-advanced-filter-row--fixed" data-ssg-advanced-filter-row="">
+        <div
+          class="ssg-advanced-filter-row ssg-advanced-filter-row--fixed"
+          data-ssg-advanced-filter-row=""
+          role="group"
+          aria-label={groupLabel()}
+        >
           <span class="ssg-advanced-filter-fixed">{props.describeFixed(item())}</span>
           {removeButton()}
         </div>
@@ -355,14 +380,20 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
     return store.resolveBase(applied, () => draftFromAdvancedFilter(applied, resolve));
   });
   // 下書きは作ったときと同じ詳細フィルターの間だけ読みます(ほかの所で変わったらシェルが捨てる。捨てる前に描くときも読まない)。
+  //   列の種類が変わった・列が無くなった・後から出てきた条件は今の列で読み直します(reconcileAdvancedFilterDraft。React 版と同じ)。
   const draft = createMemo((): AdvancedFilterDraft => {
     const current = snapshot();
-    return current.draft !== null && current.draftApplied === props.applied ? current.draft : base();
+    const stored = current.draft !== null && current.draftApplied === props.applied ? current.draft : base();
+    return reconcileAdvancedFilterDraft(stored, resolveFilterType());
   });
+  // 列の選択の候補(見えている列)。
+  const selectable = createMemo(() => props.columns.filter((column) => !column.hidden));
+  // 列の名前は選択の候補と同じ(列のグループの道筋つきの名前)。
+  const titles = createMemo(() => new Map(props.columns.map((column) => [column.key, column.title])));
   const built = createMemo(() => buildAdvancedFilterFromDraft(draft(), resolveFilterType(), texts()));
   const dirty = createMemo(() => !isSameAdvancedFilter(built(), props.applied));
   const describeFixed = (item: GridAdvancedFilterItem) =>
-    describeAdvancedFilter({ join: 'and', items: [item] }, props.describeColumns, texts());
+    describeAdvancedFilter({ join: 'and', items: [item] }, props.describeColumns, texts(), titles());
 
   // openAdvancedFilter() / チップから開いたときは、最初の欄(条件が無ければ「+ 条件」)へフォーカスを移します(描いた後)。
   createEffect(
@@ -382,8 +413,24 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
 
   const update = (next: AdvancedFilterDraft) => store.setDraft(next, props.applied);
   const newCondition = () => {
-    const first = props.columns[0];
+    const first = selectable()[0];
     return createAdvancedFilterDraftCondition(first?.key ?? '', first?.filterType ?? null);
+  };
+  // 「適用」「元に戻す」を押した後はそのボタンが押せなくなるので、フォーカスを最初の欄へ移します(body へ落とさない。React 版と同じ)。
+  const focusFirstControl = () => {
+    requestAnimationFrame(() => {
+      const root = rootElement;
+      if (!root?.isConnected) {
+        return;
+      }
+      const active = root.ownerDocument.activeElement;
+      if (active instanceof HTMLButtonElement && !active.disabled && root.contains(active)) {
+        return;
+      }
+      root
+        .querySelector<HTMLElement>('.ssg-advanced-filter-join-select, .ssg-advanced-filter-add-button, .ssg-advanced-filter-title')
+        ?.focus();
+    });
   };
   const changeCondition = (id: string, patch: ConditionPatch) =>
     update(updateAdvancedFilterDraftCondition(draft(), id, patch, resolveFilterType()));
@@ -405,9 +452,10 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
   const groupJoinParts = createMemo(() => splitTemplate(texts().advancedFilterGroupJoin));
   const joinWord = (join: ColumnFilterJoin) => (join === 'and' ? texts().advancedFilterJoinAnd : texts().advancedFilterJoinOr);
   const joinName = (join: ColumnFilterJoin) => (join === 'and' ? texts().advancedFilterJoinAll : texts().advancedFilterJoinAny);
-  const conditionRow = (condition: () => AdvancedFilterDraftCondition) => (
+  const conditionRow = (condition: () => AdvancedFilterDraftCondition, index: () => number) => (
     <ConditionRow
       condition={condition()}
+      index={index() + 1}
       columns={props.columns}
       resolveFilterType={resolveFilterType()}
       describeFixed={describeFixed}
@@ -452,19 +500,21 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
           {(child, childIndex) => (
             <div class="ssg-advanced-filter-item">
               {joinMark(childIndex, () => group().join)}
-              {conditionRow(child)}
+              {conditionRow(child, childIndex)}
             </div>
           )}
         </For>
-        <div class="ssg-advanced-filter-add ssg-advanced-filter-add--group">
-          <button
-            type="button"
-            class="ssg-advanced-filter-add-button"
-            onClick={() => update(addAdvancedFilterDraftCondition(draft(), newCondition(), group().id))}
-          >
-            {texts().advancedFilterAddCondition}
-          </button>
-        </div>
+        <Show when={selectable().length > 0}>
+          <div class="ssg-advanced-filter-add ssg-advanced-filter-add--group">
+            <button
+              type="button"
+              class="ssg-advanced-filter-add-button"
+              onClick={() => update(addAdvancedFilterDraftCondition(draft(), newCondition(), group().id))}
+            >
+              {texts().advancedFilterAddCondition}
+            </button>
+          </div>
+        </Show>
       </div>
     );
   };
@@ -480,11 +530,11 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
         rootElement = node;
       }}
     >
-      <h3 id={headingId} class="ssg-advanced-filter-title">
+      <h3 id={headingId} class="ssg-advanced-filter-title" tabindex="-1">
         {texts().advancedFilterTitle}
       </h3>
       <Show when={otherText()}>{(text) => <p class="ssg-advanced-filter-info">{text()}</p>}</Show>
-      <Show when={props.columns.length > 0} fallback={<p class="ssg-advanced-filter-empty">{texts().advancedFilterNoColumns}</p>}>
+      <Show when={selectable().length > 0 || draft().items.length > 0} fallback={<p class="ssg-advanced-filter-empty">{texts().advancedFilterNoColumns}</p>}>
         <div class="ssg-advanced-filter-top">
           {rootJoinParts()[0]}
           <JoinSelect
@@ -504,27 +554,29 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
             {(item, index) => (
               <div class="ssg-advanced-filter-item">
                 {joinMark(index, () => draft().join)}
-                {untrack(item).type === 'condition' ? conditionRow(asCondition(item)) : groupView(asGroup(item))}
+                {untrack(item).type === 'condition' ? conditionRow(asCondition(item), index) : groupView(asGroup(item))}
               </div>
             )}
           </For>
         </div>
-        <div class="ssg-advanced-filter-add">
-          <button
-            type="button"
-            class="ssg-advanced-filter-add-button"
-            onClick={() => update(addAdvancedFilterDraftCondition(draft(), newCondition()))}
-          >
-            {texts().advancedFilterAddCondition}
-          </button>
-          <button
-            type="button"
-            class="ssg-advanced-filter-add-button"
-            onClick={() => update(addAdvancedFilterDraftGroup(draft(), newCondition()))}
-          >
-            {texts().advancedFilterAddGroup}
-          </button>
-        </div>
+        <Show when={selectable().length > 0}>
+          <div class="ssg-advanced-filter-add">
+            <button
+              type="button"
+              class="ssg-advanced-filter-add-button"
+              onClick={() => update(addAdvancedFilterDraftCondition(draft(), newCondition()))}
+            >
+              {texts().advancedFilterAddCondition}
+            </button>
+            <button
+              type="button"
+              class="ssg-advanced-filter-add-button"
+              onClick={() => update(addAdvancedFilterDraftGroup(draft(), newCondition()))}
+            >
+              {texts().advancedFilterAddGroup}
+            </button>
+          </div>
+        </Show>
         <p class="ssg-advanced-filter-hint">{texts().advancedFilterHint}</p>
       </Show>
       <div class="ssg-advanced-filter-foot">
@@ -535,7 +587,10 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
           type="button"
           class="ssg-filter-btn-secondary ssg-advanced-filter-revert"
           disabled={!dirty()}
-          onClick={() => store.setDraft(null)}
+          onClick={() => {
+            store.setDraft(null);
+            focusFirstControl();
+          }}
         >
           {texts().advancedFilterRevert}
         </button>
@@ -555,6 +610,7 @@ export function AdvancedFilterBuilder(props: AdvancedFilterBuilderProps) {
             const next = built();
             store.setDraft(null);
             props.onApply(next);
+            focusFirstControl();
           }}
         >
           {texts().apply}

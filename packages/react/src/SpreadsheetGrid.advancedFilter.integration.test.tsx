@@ -246,6 +246,71 @@ describe('詳細フィルター(enableAdvancedFilter・結合)', () => {
   });
 });
 
+describe('詳細フィルター(見直しの直し・段 5)', () => {
+  it('条件ごとに名前つきのまとまり、読めない値の欄だけ aria-invalid', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    expect(screen.getByRole('group', { name: '条件 1' })).toBeTruthy();
+    fireEvent.change(section()!.querySelector<HTMLSelectElement>('select[aria-label="列"]')!, { target: { value: 'amount' } });
+    const value = () => section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!;
+    fireEvent.change(value(), { target: { value: 'abc' } });
+    expect(value().getAttribute('aria-invalid')).toBe('true');
+    expect(section()!.querySelector('select[aria-label="列"]')!.hasAttribute('aria-invalid')).toBe(false);
+    fireEvent.change(value(), { target: { value: '300' } });
+    expect(value().hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('隠した列は新しい条件の列に出ず、その列の条件の中だけに出る', () => {
+    const hiddenColumns: GridColumn<Row>[] = columns.map((column) => (column.key === 'area' ? { ...column, visible: false } : column));
+    const ref = renderGrid({ columns: hiddenColumns });
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: { join: 'and', items: [{ columnKey: 'area', filter: { kind: 'set', values: ['東京'] } }] } } });
+    });
+    expect(shown(ref)).toBe(2);
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    const selects = () => [...section()!.querySelectorAll<HTMLSelectElement>('select[aria-label="列"]')];
+    expect([...selects()[0]!.options].map((option) => option.value)).toContain('area');
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    expect(selects()).toHaveLength(2);
+    expect([...selects()[1]!.options].map((option) => option.value)).toEqual(['name', 'amount']);
+  });
+
+  it('空のセルの候補は表の文言(localeText の blank)で出す', () => {
+    const ref = renderGrid({ rows: [...rows, { id: 5, name: '伊藤', area: '', amount: 10 }], localeText: { blank: '(なし)' } });
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(section()!.querySelector<HTMLSelectElement>('select[aria-label="列"]')!, { target: { value: 'area' } });
+    const choices = [...section()!.querySelectorAll<HTMLButtonElement>('.ssg-advanced-filter-choice')];
+    expect(choices.map((button) => button.textContent)).toContain('(なし)');
+  });
+
+  it('「適用」の後はフォーカスを組み立ての画面の最初の操作へ移す(押せなくなったボタンに残さない)', async () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!, { target: { value: '佐' } });
+    applyButton().focus();
+    act(() => {
+      fireEvent.click(applyButton());
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(applyButton().disabled).toBe(true);
+    expect(document.activeElement).not.toBe(applyButton());
+    expect(section()!.contains(document.activeElement)).toBe(true);
+  });
+});
+
 describe('印刷のキー(printShortcut・結合)', () => {
   it('printShortcut の表は Ctrl+P で print() を呼び、ブラウザの印刷を止める', () => {
     const ref = renderGrid({ printShortcut: true });
@@ -261,6 +326,30 @@ describe('印刷のキー(printShortcut・結合)', () => {
     });
     expect(print).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('編集中の Ctrl+P は打ちかけを確定してから印刷する', async () => {
+    const onRowsChange = vi.fn();
+    const ref = renderGrid({ printShortcut: true, onRowsChange });
+    const print = vi.spyOn(ref.current!, 'print').mockResolvedValue({ status: 'opened', rowCount: 4 });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+      ref.current?.startEditing();
+    });
+    const input = document.querySelector<HTMLInputElement>('.ssg-shell input:not([type="checkbox"])');
+    expect(input).toBeTruthy();
+    fireEvent.change(input!, { target: { value: '佐藤 改' } });
+    const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      input!.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(onRowsChange).toHaveBeenCalled();
+    expect(onRowsChange.mock.calls.at(-1)![0][0].name).toBe('佐藤 改');
+    expect(print).toHaveBeenCalledTimes(1);
   });
 
   it('printShortcut の無い表は Ctrl+P を素通しする(ブラウザの印刷のまま)', () => {

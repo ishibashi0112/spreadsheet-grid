@@ -633,11 +633,10 @@ export const createExportCommands = <T,>(
     const columns = pickPrintColumns(s, scope, resolved.columns, options.columns);
     const pinned = resolvePinned(scope, true);
     const totalRow = options.includeTotalRow && scope === 'view' ? s.totalRowExport : undefined;
-    const estimate =
-      Math.max(0, resolved.endRow - resolved.startRow) +
-      (pinned ? pinned.top.length + pinned.bottom.length : 0) +
-      (totalRow ? 1 : 0);
-    if (estimate > options.maxRows) {
+    const isUnloaded = resolveUnloaded(scope, resolved.joinedViewRow);
+    // 行の数の見積もり(本体の行。固定行・合計行は数えない)。serverSide は読み込んだ行だけを入れるので、組み立てた後に数える。
+    const estimate = Math.max(0, resolved.endRow - resolved.startRow);
+    if (isUnloaded === undefined && estimate > options.maxRows) {
       return estimate;
     }
     const rows: PrintSourceRow<T>[] = [];
@@ -650,7 +649,8 @@ export const createExportCommands = <T,>(
       }
     };
     const groupLine = resolveGroupLine(resolved, true, columns);
-    const isUnloaded = resolveUnloaded(scope, resolved.joinedViewRow);
+    // 小計の行の集計の列(グループ元の列でない列。画面のグループ行と同じ書式で書くため生の値を渡す)。
+    const groupKeys = new Set(resolved.groupDisplay?.groupColumnKeys ?? []);
     pushPinned(pinned?.top);
     for (let index = resolved.startRow; index < resolved.endRow; index += 1) {
       const row = resolved.getRow(index);
@@ -661,7 +661,11 @@ export const createExportCommands = <T,>(
         }
         const group = groupLine?.(index);
         if (group) {
-          rows.push({ kind: 'group', texts: group.texts });
+          rows.push({
+            kind: 'group',
+            texts: group.texts,
+            aggregates: columns.map((column, col) => (groupKeys.has(column.key) ? undefined : group.values[col])),
+          });
           continue;
         }
         const line = resolved.getLabelLine?.(index);
@@ -684,6 +688,9 @@ export const createExportCommands = <T,>(
         level: tree ? tree.level : null,
         aggregates: tree?.aggregates,
       });
+    }
+    if (isUnloaded !== undefined && dataRows.length > options.maxRows) {
+      return dataRows.length;
     }
     if (pinned?.bottomAfterTotal !== true) {
       pushPinned(pinned?.bottom);

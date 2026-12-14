@@ -28,6 +28,9 @@ export const PRINT_CONFIRM_ROWS = 5_000;
 // この数を超えたら印刷しません(ブラウザの印刷の画面が固まるため。CSV を勧める)。
 export const PRINT_MAX_ROWS = 50_000;
 
+// 行の数の文字(3 桁区切り。案内と確かめの画面)。
+const formatPrintCount = (count: number): string => count.toLocaleString();
+
 export type PrintCommands = {
   print: (options?: GridPrintOptions) => Promise<GridPrintResult>;
   // グリッドを外したとき(開いている確認の画面を閉じ、枠を外す)。
@@ -67,18 +70,23 @@ export const createPrintCommands = <T,>(
       maxRows: PRINT_MAX_ROWS,
     });
     if (typeof source === 'number') {
-      showGridNotice(shell, null, formatLocaleText(texts.printTooMany, { count: source, limit: PRINT_MAX_ROWS }));
+      showGridNotice(
+        shell,
+        null,
+        formatLocaleText(texts.printTooMany, { count: formatPrintCount(source), limit: formatPrintCount(PRINT_MAX_ROWS) }),
+      );
       return { status: 'tooMany', rowCount: source };
     }
+    // 行の数はデータの行だけ(固定行・合計行・ラベル行・小計の行は数えない)。データの行が無ければ印刷しない。
     const dataCount = source === null ? 0 : source.rows.reduce((count, row) => (row.kind === 'data' ? count + 1 : count), 0);
-    if (source === null || source.columns.length === 0 || source.rows.length === 0) {
+    if (source === null || source.columns.length === 0 || dataCount === 0) {
       showGridNotice(shell, null, texts.printEmpty);
       return { status: 'empty', rowCount: 0 };
     }
     hideGridNotice(shell);
-    if (source.rows.length > PRINT_CONFIRM_ROWS) {
+    if (dataCount > PRINT_CONFIRM_ROWS) {
       confirm?.cancel();
-      const current = openPrintConfirm(shell, texts, source.rows.length);
+      const current = openPrintConfirm(shell, texts, formatPrintCount(dataCount));
       confirm = current;
       const ok = await current.promise;
       if (confirm === current) {

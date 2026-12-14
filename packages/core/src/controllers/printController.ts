@@ -28,7 +28,7 @@ export type PrintConfirm = {
 };
 
 // たくさんの行の確認の画面。
-export const openPrintConfirm = (host: HTMLElement, texts: PrintConfirmLocaleText, count: number): PrintConfirm => {
+export const openPrintConfirm = (host: HTMLElement, texts: PrintConfirmLocaleText, count: string): PrintConfirm => {
   const doc = host.ownerDocument;
   const previous = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
   confirmSerial += 1;
@@ -90,6 +90,11 @@ export const openPrintConfirm = (host: HTMLElement, texts: PrintConfirmLocaleTex
     if (event.key === 'Escape') {
       event.preventDefault();
       settle(false);
+      return;
+    }
+    // 確認の間の Ctrl+P でページ全体の印刷の画面を開かない(グリッドへは渡さないので、ブラウザの既定だけを止める)。
+    if (isPrintShortcutEvent(event)) {
+      event.preventDefault();
     }
   });
   host.appendChild(dialog);
@@ -124,8 +129,12 @@ export const fitPrintTable = (frameDocument: Document, contentWidth: number): nu
       return size;
     }
   }
-  const scale = Math.floor((contentWidth / table.offsetWidth) * 100) / 100;
+  // 幅を今の大きさで止めてから縮める(width: 100% のまま縮めると、縮めた後の幅に合わせて表が広がり直して紙からはみ出す)。
+  const width = table.offsetWidth;
+  const scale = Math.floor((contentWidth / width) * 100) / 100;
   if (scale > 0 && scale < 1) {
+    table.style.width = `${width}px`;
+    table.style.maxWidth = 'none';
     table.style.setProperty('zoom', String(scale));
   }
   return size;
@@ -145,8 +154,21 @@ export const openPrintFrame = (doc: Document, html: string, contentWidth: number
   frame.tabIndex = -1;
   // 測るために幅は紙の印刷できる幅(ページの外へ置く。visibility: hidden や display: none は印刷できないブラウザがある)。
   frame.style.cssText = `position:fixed;top:0;left:-${contentWidth + 200}px;width:${contentWidth}px;height:200px;border:0;pointer-events:none;`;
+  // 印刷の画面を開くために枠へフォーカスを移すので、閉じた後に前の所(グリッドのセル・ボタン)へ戻す。
+  //   フォーカスが枠か body に残っているときだけ(印刷の画面の後に利用者が別の所を押していたら動かさない)。
+  const previous = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+  let removed = false;
   const remove = () => {
+    if (removed) {
+      return;
+    }
+    removed = true;
+    const active = doc.activeElement;
+    const lost = active === frame || active === null || active === doc.body;
     frame.remove();
+    if (lost && previous?.isConnected) {
+      previous.focus({ preventScroll: true });
+    }
   };
   (doc.body ?? doc.documentElement).appendChild(frame);
   const win = frame.contentWindow;

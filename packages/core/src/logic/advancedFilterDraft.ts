@@ -8,7 +8,7 @@
 //     要約の文と × だけを出し、適用するときはそのまま残します。開いたときから変えていない条件も元の記述子のまま返します
 //     (列フィルターの種類の書き方が違っても「適用していない変更」にしないため)。
 //   - 条件の記述子は列フィルターと同じ形を、その列のフィルターの種類('auto' は決めた種類)で作ります(評価も列フィルターと同じ)。
-//     選ぶ条件(set / select の列)は kind: 'set' の include / exclude にします。
+//     選ぶ条件(set / select の列)は kind: 'set' の include にし、「のどれでもない」は not で裏返します。
 import type {
   ColumnFilterJoin,
   ColumnFilterUiType,
@@ -270,12 +270,20 @@ const readConditionFields = (
       return kind === 'number' && !not && value.set === null && value.condition ? readNumberCondition(value.condition) : null;
     case 'dateSet':
       return kind === 'date' && !not && value.set === null && value.condition ? readDateCondition(value.condition) : null;
-    case 'set':
-      return kind === 'choice' && !not
-        ? fields((value.mode ?? 'include') === 'include' ? 'anyOf' : 'noneOf', '', '', [...value.values])
-        : null;
+    case 'set': {
+      // 「のどれでもない」は include + not(複数選択の列では exclude の意味が「外した値以外のどれかを含む」なので)。
+      //   not の無い exclude(applyState で入れたもの)も「のどれでもない」として読みます(1 つの値の列では同じ意味)。
+      if (kind !== 'choice') {
+        return null;
+      }
+      const include = (value.mode ?? 'include') === 'include';
+      if (not && !include) {
+        return null;
+      }
+      return fields(include && !not ? 'anyOf' : 'noneOf', '', '', [...value.values]);
+    }
     case 'select':
-      return kind === 'choice' && !not ? fields('anyOf', '', '', [value.value]) : null;
+      return kind === 'choice' ? fields(not ? 'noneOf' : 'anyOf', '', '', [value.value]) : null;
     default:
       return null;
   }
@@ -461,10 +469,9 @@ const buildChoiceCondition = (
   if ((draft.operator !== 'anyOf' && draft.operator !== 'noneOf') || draft.values.length === 0) {
     return null;
   }
-  return {
-    columnKey,
-    filter: { kind: 'set', mode: draft.operator === 'anyOf' ? 'include' : 'exclude', values: [...draft.values] },
-  };
+  // 「のどれでもない」は include + not で作ります(set の exclude は複数選択の列で「外した値以外のどれかを含む」の意味のため)。
+  const filter: ColumnFilterValue = { kind: 'set', mode: 'include', values: [...draft.values] };
+  return draft.operator === 'anyOf' ? { columnKey, filter } : { columnKey, filter, not: true };
 };
 
 // 画面の 1 行から条件を作ります(値の入っていない・読めない値・絞り込めない列は null)。変えられない条件は記述子のまま、
@@ -525,7 +532,63 @@ export const buildAdvancedFilterFromDraft = (
   return items.length === 0 ? null : { join: draft.join, items };
 };
 
+// 下書きを今の列の種類に合わせます(列の 'auto' の種類が行の読み込みで決まり直した・列の種類を変えた、など)。
+//   - 列の種類が分からない(絞り込めない列になった)条件: 開いたときの条件があれば変えられない条件に、無ければそのまま
+//     (画面は列の枠を点線にする)。
+//   - 条件の種類が列の種類に合わない条件: 開いたときの条件があれば今の種類で読み直し(読めなければ変えられない条件)、
+//     無ければ条件の種類をその種類の既定に戻して値を空にします。
+//   変わらなければ同じ下書きを返します(画面の行の id とフォーカスを保つため)。
+export const reconcileAdvancedFilterDraft = (
+  draft: AdvancedFilterDraft,
+  resolveFilterType: AdvancedFilterTypeResolver,
+): AdvancedFilterDraft => {
+  let changed = false;
+  const reconcile = (condition: AdvancedFilterDraftCondition): AdvancedFilterDraftCondition => {
+    if (condition.fixed !== undefined) {
+      return condition;
+    }
+    const kind = resolveAdvancedFilterValueKind(resolveFilterType(condition.columnKey));
+    if (kind !== null && ADVANCED_FILTER_OPERATORS[kind].includes(condition.operator)) {
+      return condition;
+    }
+    if (condition.origin !== undefined) {
+      changed = true;
+      const read = readConditionFields(condition.origin, kind);
+      return read === null
+        ? { ...fixedCondition(condition.origin, condition.columnKey), id: condition.id }
+        : { ...condition, ...read };
+    }
+    if (kind === null) {
+      return condition;
+    }
+    changed = true;
+    return { ...condition, operator: ADVANCED_FILTER_OPERATORS[kind][0], value: '', valueTo: '', values: [] };
+  };
+  const items = draft.items.map((item): AdvancedFilterDraftItem => {
+    if (item.type === 'condition') {
+      return reconcile(item);
+    }
+    const children = item.items.map(reconcile);
+    return children.every((child, index) => child === item.items[index]) ? item : { ...item, items: children };
+  });
+  return changed ? { join: draft.join, items } : draft;
+};
+
 // 1 行の条件が効くか(画面は効かない行の列の枠を点線にする)。
+// 値の欄の 1 つが読めない文字か(数・日付の列で、空でなく読めない。画面の欄の aria-invalid に使う。空の欄は「まだ」なので印を付けない)。
+export const isAdvancedFilterDraftValueUnreadable = (kind: AdvancedFilterValueKind | null, text: string): boolean => {
+  if (text.trim() === '') {
+    return false;
+  }
+  if (kind === 'number') {
+    return parseNumberText(text) === null;
+  }
+  if (kind === 'date') {
+    return readDateKey(text) === null;
+  }
+  return false;
+};
+
 export const isAdvancedFilterDraftConditionComplete = (
   draft: AdvancedFilterDraftCondition,
   resolveFilterType: AdvancedFilterTypeResolver,

@@ -179,6 +179,10 @@ export const buildClipboardBodyRow = <T,>(
         ? formatTotalRowCellText(column, { value, kind: typeof column.aggFunc === 'string' ? column.aggFunc : 'custom' })
         : formatCellText(column, value, row, separator),
     );
+    // 追加(1.21.0 / 印刷): 印刷の表のチェックボックスの列は ✓ と空(画面のチェックボックスの代わり。コピーは true / false のまま)。
+    if (style.print && !isAggregate && resolveColumnEditor(column, row)?.type === 'checkbox' && typeof value === 'boolean') {
+      text = value ? '✓' : '';
+    }
     let cellStyle = `${PAD}${borderStyle}text-align:${column.align ?? 'left'};`;
     const level = indent?.(entry, column) ?? 0;
     if (level > 0) {

@@ -11,7 +11,7 @@ Printing the page as it is would print only the visible rows of the scrolling gr
 
 <PrintDemo />
 
-- "Print" opens the browser print dialog (in its preview you can see the headers repeat on each page, and the total row, the column group row and the data bar colors).
+- "Print" opens the browser print dialog (in its preview you can see the headers repeat on each page, and the total row, the column group row and the color scale colors).
 - Setting "Scope" to "Selection" prints only the cells selected in the grid. "Landscape" is the paper orientation, and "Summary line" is the line under the title (the row count, the print date and so on).
 - With "Ctrl+P inside the grid" on, click a cell and press `Ctrl+P` (`⌘P` on Mac) to print the grid. `Ctrl+P` outside the grid still prints the page as usual.
 - Below the grid is the result returned by `print()`.
@@ -49,8 +49,9 @@ if (result?.status === 'tooMany') showMessage('Filter the rows before printing')
 
 ## The print table
 
-- It is built like [rich copy](/en/docs/guides/rich-copy) (`copyFormat="rich"`). It copies the text shown on screen (`valueFormatter` and the text decided by the editor type), alignment, borders, [conditional format](/en/docs/guides/conditional-format) colors, [cell merges](/en/docs/guides/cell-span) and [column group](/en/docs/guides/column-groups) rows.
-- Label rows, row group subtotal rows, pinned rows and the total row are included, and the tree data column is indented by depth.
+- It is built like [rich copy](/en/docs/guides/rich-copy) (`copyFormat="rich"`). It copies the text shown on screen (`valueFormatter` and the text decided by the editor type), alignment, borders, [conditional format](/en/docs/guides/conditional-format) colors (status chips and color scales; data bars aren't copied), [cell merges](/en/docs/guides/cell-span) and [column group](/en/docs/guides/column-groups) rows.
+- Label rows, row group subtotal rows, pinned rows and the total row are included, and the tree data column is indented by depth (subtotal rows only with `scope: 'view'`).
+- Checkbox columns print "✓" for checked cells and nothing for unchecked ones.
 - The content of `renderCell` (buttons or charts) isn't copied; the cell's text is used instead.
 - Colors are the light ones even when the grid is dark, and backgrounds are printed (`print-color-adjust: exact`; colors show without turning on the browser's "Background graphics").
 
@@ -59,7 +60,7 @@ if (result?.status === 'tooMany') showMessage('Filter the rows before printing')
 - The column headers (including column group rows) repeat at the top of each page, and pages don't break inside a row.
 - The table fits the paper width. Text columns wrap, numbers and dates don't. If it still doesn't fit, the text shrinks from 12px down to 7px, and then the table itself is scaled down. For a table with many columns, `orientation: 'landscape'` or narrowing the columns with `columns` makes it easier to read.
 - The margin is 10mm, and the width is laid out to fit both A4 and Letter (pick the paper size in the print dialog).
-- The summary line reads like "Filter: Region: Tokyo and Advanced: (…) · 12 rows · Printed 2026-12-14 10:30" (it includes the [advanced filter](/en/docs/guides/advanced-filter) conditions too).
+- The summary line reads like `Filter: Region: "Tokyo" and Advanced: (…) · 12 rows · Printed 2026-12-14 10:30` (the row count is data rows; label, subtotal, pinned and total rows aren't counted) (it includes the [advanced filter](/en/docs/guides/advanced-filter) conditions too).
 
 ## Results and large tables
 
@@ -79,9 +80,11 @@ Above 5,000 rows, a confirmation ("Print" / "Cancel") appears over the grid, bec
 
 The print page is written into a hidden `iframe` and printed there. The iframe is removed when the print dialog closes (`afterprint`). The rest of the page and the page's CSS aren't printed (the font is the same as the grid's). To change how the whole page prints, keep using `@media print` CSS on your page as before.
 
+The print page is styled with an inline `<style>` and `style` attributes. A page that restricts `style-src` with a Content-Security-Policy needs `'unsafe-inline'` (otherwise the table prints without borders or colors).
+
 ## `printShortcut`
 
-- It handles only `Ctrl+P` / `⌘P` while focus is inside the grid (editors included), and prints the same as `print()` (scope `'view'`).
+- It handles only `Ctrl+P` / `⌘P` while focus is inside the grid (editors included), and prints the same as `print()` (scope `'view'`). An editor being typed in is committed first and included.
 - Keys with other modifiers, such as `Ctrl+Shift+P`, aren't handled. It also doesn't work during IME composition.
 - Outside the grid, and in grids without it, the browser's page printing stays as it is.
 

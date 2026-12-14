@@ -29,6 +29,7 @@ import {
 } from './columnFilterConditions';
 import { reorderColumnsByPaneKeepingGroupOrder } from './geometry';
 import { isAdvancedFilterGroup, pruneAdvancedFilter } from './advancedFilterShape';
+import { isActiveColumnFilterValue } from './filtering';
 
 // 追加(state #1): 列状態のシリアライズ(getState / applyState)の純ロジックです。ハンドル
 //   (SpreadsheetGridHandle)から呼ばれ、DOM や reducer には触れません(値の組み立て / 複製 /
@@ -189,7 +190,8 @@ export const cloneAdvancedFilter = (filter: GridAdvancedFilterGroup): GridAdvanc
 const ADVANCED_FILTER_MAX_DEPTH = 16;
 
 // 追加(1.21.0 / 詳細フィルター): 外から来た詳細フィルター(applyState / initialState)を読みます。形の合わない条件
-//   (列のキーが文字列でない・記述子が列フィルターとして読めない)と、深すぎる・空のまとまりは捨て、何も残らなければ null。
+//   (列のキーが文字列でない・記述子が列フィルターとして読めない)・効かない条件(値の無い条件)と、深すぎる・空のまとまりは
+//   捨て、何も残らなければ null。
 //   join は 'or' のときだけ 'or'(ほかは 'and')、not は true のときだけ残します。値は複製して返します。
 const readAdvancedFilterGroup = (input: unknown, depth: number): GridAdvancedFilterGroup | null => {
   if (!isRecord(input) || !Array.isArray(input.items) || depth > ADVANCED_FILTER_MAX_DEPTH) {
@@ -210,9 +212,14 @@ const readAdvancedFilterGroup = (input: unknown, depth: number): GridAdvancedFil
     if (typeof raw.columnKey !== 'string' || !isAcceptableColumnFilterValue(raw.filter)) {
       continue;
     }
+    // 効かない条件(値の無い条件)も捨てます(状態に残すと、表は絞っていないのにチップとタブの数が「掛かっている」になるため)。
+    const filter = cloneColumnFilterValue(dropMalformedConditionParts(raw.filter));
+    if (!isActiveColumnFilterValue(filter)) {
+      continue;
+    }
     const condition: GridAdvancedFilterCondition = {
       columnKey: raw.columnKey,
-      filter: cloneColumnFilterValue(dropMalformedConditionParts(raw.filter)),
+      filter,
     };
     if (raw.not === true) {
       condition.not = true;

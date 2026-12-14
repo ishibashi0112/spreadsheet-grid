@@ -346,6 +346,55 @@ describe('詳細フィルター(enableAdvancedFilter)', () => {
     });
   }, 30000);
 
+  it('見直しの直し(段 5): 隠した列・空のセルの候補・条件のまとまりの名前・読めない値・適用の後のフォーカス', async () => {
+    await expectParity({
+      features: ['filtering', 'toolPanel', 'advancedFilter'],
+      props: baseProps({
+        rows: [...makeRows(), { id: 5, name: '伊藤', area: '', amount: 10 }],
+        columns: columns.map((column) => (column.key === 'name' ? { ...column, visible: false } : column)),
+        localeText: { blank: '(なし)' },
+      }),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'applyState', {
+            filters: { advancedFilter: { join: 'and', items: [{ columnKey: 'name', filter: { kind: 'text', value: '藤' } }] } },
+          });
+        });
+        await ctx.act(() => {
+          call(ctx, 'openAdvancedFilter');
+        }, 60);
+        const columnOptions = () =>
+          Array.from(section()?.querySelectorAll<HTMLSelectElement>('select[aria-label="列"]') ?? []).map((select) =>
+            Array.from(select.options, (option) => option.value),
+          );
+        await click(ctx, buttonIn(ctx, section(), '+ 条件'));
+        ctx.log('列の候補', columnOptions());
+        ctx.log(
+          'まとまりの名前',
+          Array.from(section()?.querySelectorAll('[role="group"]') ?? [], (group) => group.getAttribute('aria-label')),
+        );
+        await choose(ctx, inSection<HTMLSelectElement>(ctx, 'select[aria-label="列"]', 1), 'area');
+        ctx.log(
+          '空のセルの候補',
+          Array.from(section()?.querySelectorAll('.ssg-advanced-filter-choice') ?? [], (button) => button.textContent),
+        );
+        await choose(ctx, inSection<HTMLSelectElement>(ctx, 'select[aria-label="列"]', 1), 'amount');
+        await typeInto(ctx, inSection<HTMLInputElement>(ctx, 'input[aria-label="値"]', 1), 'abc');
+        ctx.log(
+          '読めない値',
+          Array.from(section()?.querySelectorAll('[aria-invalid="true"]') ?? [], (element) => element.getAttribute('aria-label')),
+        );
+        ctx.snapshot('読めない値');
+        await typeInto(ctx, inSection<HTMLInputElement>(ctx, 'input[aria-label="値"]', 1), '>=100');
+        const apply = inSection<HTMLButtonElement>(ctx, '.ssg-advanced-filter-apply');
+        apply.focus();
+        await click(ctx, apply);
+        await ctx.act(() => {}, 60);
+        ctx.log('適用の後', { shown: shown(ctx), focus: describeFocus() });
+      },
+    });
+  }, 30000);
+
   it('enableAdvancedFilter が無い表は組み立ての画面を出さず、openAdvancedFilter() は何もしない', async () => {
     await expectParity({
       features: ['filtering', 'toolPanel', 'advancedFilter'],

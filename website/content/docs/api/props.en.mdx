@@ -378,6 +378,7 @@ List of keys (default and English):
 | `advancedFilterAddGroup` | `+ まとまり` | `+ Group` | The builder's button that adds a group (top level only) (since 1.21.0). |
 | `advancedFilterRemoveCondition` | `この条件を消す` | `Remove this condition` | The tooltip and screen reader name of a condition's × (since 1.21.0). |
 | `advancedFilterRemoveGroup` | `このまとまりを消す` | `Remove this group` | The tooltip and screen reader name of a group's × (since 1.21.0). |
+| `advancedFilterConditionGroup` | `条件 {index}` | `Condition {index}` | The screen reader name of one condition row (column, type, value and ×). `{index}` is its position in its level (since 1.21.0). |
 | `advancedFilterColumn` | `列` | `Column` | The screen reader name of a condition's column select (since 1.21.0). |
 | `advancedFilterOperator` | `条件` | `Condition` | The screen reader name of a condition's type select (since 1.21.0). |
 | `advancedFilterValue` | `値` | `Value` | The screen reader name of the value field and of the list of values to choose (since 1.21.0). |
@@ -433,10 +434,10 @@ List of keys (default and English):
 | `headerFilterPlaceholderValue` | `値` | `Value` | The placeholder of a header filter field with a chosen condition (since 1.17.0). |
 | `headerFilterAll` | `すべて` | `All` | A header filter field of a choice column with no values chosen (since 1.17.0). |
 | `headerFilterSelected` | `{count} 件` | `{count} selected` | The number of chosen values in a header filter field of a choice column (since 1.17.0). |
-| `advancedFilterTitle` | `詳細フィルター` | `Advanced filter` | The name of the advanced filter (`enableAdvancedFilter`) (the heading in the tool panel's Filters tab and in the filter manager list) (since 1.21.0). |
-| `advancedFilterChipName` | `詳細` | `Advanced` | The name in the advanced filter chip ("Advanced: …") and in the bottom bar's filter summary ("1 column + Advanced") (since 1.21.0). |
-| `advancedFilterEdit` | `詳細フィルターを編集` | `Edit the advanced filter` | The screen reader name of the button in the chip and the filter manager list that opens the builder (since 1.21.0). |
-| `advancedFilterClear` | `詳細フィルターを外す` | `Clear the advanced filter` | The tooltip and screen reader name of × in the chip and the filter manager list (since 1.21.0). |
+| `advancedFilterTitle` | `詳細フィルター` | `Advanced filter` | The name of the advanced filter (`enableAdvancedFilter`) (the builder's heading in the tool panel's Filters tab) (since 1.21.0). |
+| `advancedFilterChipName` | `詳細` | `Advanced` | The name in the advanced filter chip ("Advanced: …") and in the top bar's filter summary ("1 column + Advanced") (since 1.21.0). |
+| `advancedFilterEdit` | `詳細フィルターを編集` | `Edit the advanced filter` | The screen reader name of the chip's button that opens the builder (since 1.21.0). |
+| `advancedFilterClear` | `詳細フィルターを外す` | `Clear the advanced filter` | The tooltip and screen reader name of the chip's × (since 1.21.0). |
 | `advancedFilterCondition` | `{column}: {condition}` | `{column}: {condition}` | One condition in the advanced filter summary. `{column}` is the column name and `{condition}` the condition text (since 1.21.0). |
 | `advancedFilterNot` | `{condition} ではない` | `Not ({condition})` | A negated condition (`not: true`) in the advanced filter summary that has no text of its own (since 1.21.0). |
 
@@ -706,17 +707,17 @@ List of keys (default and English):
 | Key | Default (Japanese) | English (`localeTextEn`) | Description |
 | --- | --- | --- | --- |
 | `printConfirmTitle` | `印刷の確認` | `Print` | The heading of the confirmation shown when printing (`print()` / `printShortcut`) more than 5,000 rows (since 1.21.0). |
-| `printConfirmMessage` | `{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。` | (depends on the number) | The text of the same (since 1.21.0). |
+| `printConfirmMessage` | `{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。` | (depends on the number) | The text of the same (`{count}` is the number with digit grouping) (since 1.21.0). |
 | `printConfirmContinue` | `印刷する` | `Print` | The continue button of the same (since 1.21.0). |
 | `printConfirmCancel` | `やめる` | `Cancel` | The cancel button of the same (the result is `'cancelled'`) (since 1.21.0). |
-| `printTooMany` | `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。` | (depends on the number) | The notice near the cell when more than 50,000 rows were not printed (the result is `'tooMany'`). `{limit}` is the row limit (since 1.21.0). |
+| `printTooMany` | `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。` | (depends on the number) | The notice near the cell when more than 50,000 rows were not printed (the result is `'tooMany'`). `{count}` and `{limit}` (the row limit) are numbers with digit grouping (since 1.21.0). |
 | `printEmpty` | `印刷する行がありません` | `There are no rows to print` | The notice near the cell when there are no rows to print (the result is `'empty'`) (since 1.21.0). |
-| `printSummaryRows` | `{count} 行` | (depends on the number) | The number of rows in the summary above the printed table (since 1.21.0). |
+| `printSummaryRows` | `{count} 行` | (depends on the number) | The number of rows in the summary above the printed table (data rows; `{count}` is the number with digit grouping) (since 1.21.0). |
 | `printSummaryFilter` | `絞り込み: {summary}` | `Filter: {summary}` | The filter in the same summary. `{summary}` is the column filter and advanced filter summaries (the same text as the chips) joined with "and" (since 1.21.0). |
 | `printSummarySearch` | `検索: "{text}"` | `Search: "{text}"` | The search text in the same summary (since 1.21.0). |
 | `printSummaryPrinted` | `印刷 {date}` | `Printed {date}` | The print date and time in the same summary (`{date}` looks like `2026-12-14 10:30`) (since 1.21.0). |
 | `printSummarySeparator` | `・` | ` · ` | Between the items of the same summary (since 1.21.0). |
-| `printUnloaded` | `読み込んでいない {count} 行は入っていません` | (depends on the number) | The same summary when serverSide has rows that aren't loaded yet (only loaded rows are printed) (since 1.21.0). |
+| `printUnloaded` | `読み込んでいない {count} 行は入っていません` | (depends on the number) | The same summary when serverSide has rows that aren't loaded yet (only loaded rows are printed; `{count}` is the number with digit grouping) (since 1.21.0). |
 
 ### Selection aggregates (`showSelectionAggregates`)
 
@@ -1765,14 +1766,14 @@ const result = await gridRef.current?.print({ scope: 'selection', orientation: '
 if (result?.status === 'tooMany') showMessage('Filter the rows before printing');
 ```
 
-- **The printed table**: built like rich copy (`copyFormat="rich"`): it copies the same text as the screen (`valueFormatter`, text decided by the editor type), alignment, borders, conditional format colors, merged cells (`spanRows` / `colSpan`) and column group levels. Label rows, row group subtotal rows, pinned rows and the total row are included, and the tree column of tree data is indented by depth. The contents of `renderCell` (buttons, charts) aren't copied; the cell's text is used. Colors are the light colors even for a dark table, and background colors are printed too (`print-color-adjust: exact`).
+- **The printed table**: built like rich copy (`copyFormat="rich"`): it copies the same text as the screen (`valueFormatter`, text decided by the editor type), alignment, borders, conditional format colors (status chips and color scales; data bars aren't copied), merged cells (`spanRows` / `colSpan`) and column group levels. Label rows, row group subtotal rows (only with `scope: 'view'`), pinned rows and the total row are included, and the tree column of tree data is indented by depth. Checkbox columns print "✓" when checked and nothing when unchecked. The contents of `renderCell` (buttons, charts) aren't copied; the cell's text is used. Colors are the light colors even for a dark table, and background colors are printed too (`print-color-adjust: exact`).
 - **Pages**: the column headers (including column group levels) repeat at the top of every page, and a row isn't split across pages. The table fits the paper width (text columns wrap, numbers and dates don't; if it still doesn't fit, the font shrinks from 12px down to 7px, and then the table is scaled down). The orientation is `orientation` (default `'portrait'`), the margins are 10mm, and the width is laid out to fit both A4 and Letter (the paper size is picked in the print dialog).
-- **Title and summary**: with `title`, a title is shown above the table. The summary line below it has the filter conditions, the search text, the number of rows and the print date and time (e.g. "Filter: area: Tokyo and Advanced: (…) · 12 rows · Printed 2026-12-14 10:30"). `summary: false` hides the summary line.
+- **Title and summary**: with `title`, a title is shown above the table. The summary line below it has the filter conditions, the search text, the number of rows and the print date and time (e.g. `Filter: area: "Tokyo" and Advanced: (…) · 12 rows · Printed 2026-12-14 10:30`; the row count is data rows, not label, subtotal, pinned or total rows). `summary: false` hides the summary line.
 - **Range**: `scope` `'view'` (default) is all rows after filtering and sorting (every page even with pagination), `'selection'` is the current selection (multiple ranges are joined by the same rules as copy), and `'page'` is the current page of pagination. Columns are the visible columns (except synthetic columns and columns with `exportable: false`); with column keys in `columns`, those columns are printed in that order (columns with `exportable: false` too). The total row is only included with `scope: 'view'` (`includeTotalRow: false` leaves it out). serverSide prints only loaded rows and writes the number of unloaded rows in the summary.
-- **Many rows**: above 5,000 rows a confirmation ("印刷する" (Print) / "やめる" (Cancel)) is shown over the table, and above 50,000 rows nothing is printed and a notice is shown near the cell. A notice is also shown when there are no rows to print.
+- **Many rows**: above 5,000 data rows a confirmation ("印刷する" (Print) / "やめる" (Cancel)) is shown over the table, and above 50,000 rows nothing is printed and a notice is shown near the cell. A notice is also shown when there are no rows to print.
 - **Result**: `Promise<GridPrintResult>` = `{ status, rowCount }`. `'opened'` means the browser's print dialog was opened (the browser doesn't tell whether it was printed or canceled), `'cancelled'` means "やめる" in the confirmation (or a second `print()` while confirming), `'tooMany'` / `'empty'` are the cases above, and `'unavailable'` means server rendering, an unmounted handle, a setup without the print feature, or a browser that can't open the print dialog.
-- **How it works**: the page for printing is written into a hidden `iframe` and printed there, and the frame is removed after the print dialog closes (`afterprint`). The rest of the page and the page's CSS aren't printed (the font is the same as the grid's).
-- **`printShortcut`**: only `Ctrl+P` / `⌘P` while focus is inside the grid (editors included) is taken, and prints the same as `print()` (keys with other modifiers added, such as `Ctrl+Shift+P`, aren't taken; it doesn't work while an IME is composing). Outside the grid and in tables without it, the browser prints the page as before. With `/lite` and no `printFeature`, it warns once in development, and `print()` returns `'unavailable'` (warning once in development when called).
+- **How it works**: the page for printing is written into a hidden `iframe` and printed there, and the frame is removed after the print dialog closes (`afterprint`). The rest of the page and the page's CSS aren't printed (the font is the same as the grid's). Focus goes back to where it was before printing. The styles are an inline `<style>` and `style` attributes, so a page that restricts `style-src` with a Content-Security-Policy needs `'unsafe-inline'`.
+- **`printShortcut`**: only `Ctrl+P` / `⌘P` while focus is inside the grid (editors included) is taken, and prints the same as `print()` (an editor being typed in is committed first; keys with other modifiers added, such as `Ctrl+Shift+P`, aren't taken; it doesn't work while an IME is composing). Outside the grid and in tables without it, the browser prints the page as before. With `/lite` and no `printFeature`, it warns once in development, and `print()` returns `'unavailable'` (warning once in development when called).
 
 ### Keyboard
 

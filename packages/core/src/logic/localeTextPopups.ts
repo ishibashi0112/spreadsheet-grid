@@ -118,6 +118,7 @@ export const DEFAULT_POPUP_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts
   advancedFilterAddGroup: '+ まとまり',
   advancedFilterRemoveCondition: 'この条件を消す',
   advancedFilterRemoveGroup: 'このまとまりを消す',
+  advancedFilterConditionGroup: '条件 {index}',
   advancedFilterColumn: '列',
   advancedFilterOperator: '条件',
   advancedFilterValue: '値',

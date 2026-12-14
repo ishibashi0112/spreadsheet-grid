@@ -109,3 +109,42 @@ describe('詳細フィルターの正規化と形', () => {
     });
   });
 });
+
+describe('複数選択の列の「のどれでもない」(見直し QA-1)', () => {
+  type TagRow = { id: string; tags: string[] };
+  const tagRows: TagRow[] = [
+    { id: 'a', tags: ['React', 'TypeScript'] },
+    { id: 'b', tags: ['Solid'] },
+    { id: 'c', tags: [] },
+    { id: 'd', tags: ['React'] },
+  ];
+  const tagColumns: GridColumn<TagRow>[] = [
+    {
+      key: 'tags',
+      title: 'タグ',
+      width: 120,
+      filterType: 'set',
+      editor: {
+        type: 'select',
+        multiple: true,
+        options: [
+          { value: 'React', label: 'React' },
+          { value: 'TypeScript', label: 'TypeScript' },
+          { value: 'Solid', label: 'Solid' },
+        ],
+      },
+    },
+  ];
+  const ids = (filter: GridAdvancedFilter) =>
+    Array.from(filterOrderByAdvancedFilter(tagRows, createSourceOrder(tagRows.length), tagColumns, filter), (index) => tagRows[index].id);
+
+  it('選んだ値をどれも含まない行だけ(空のセルの行も残す)', () => {
+    expect(
+      ids({ join: 'and', items: [{ columnKey: 'tags', filter: { kind: 'set', mode: 'include', values: ['React'] }, not: true }] }),
+    ).toEqual(['b', 'c']);
+    expect(ids({ join: 'and', items: [{ columnKey: 'tags', filter: { kind: 'set', mode: 'include', values: ['React'] } }] })).toEqual([
+      'a',
+      'd',
+    ]);
+  });
+});

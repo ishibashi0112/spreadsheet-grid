@@ -239,7 +239,7 @@ export const DEFAULT_ROW_EDIT_LOCALE_TEXT = {
   rowEditDiscarded: '編集中の行が表に見えなくなったため、保存していない直しを取り消しました',
 } satisfies Partial<GridLocaleText>;
 
-// 追加(1.21.0): 詳細フィルター(enableAdvancedFilter)の機能(advancedFilter)。チップ・フィルターの管理の一覧の名前と、条件の要約の文。
+// 追加(1.21.0): 詳細フィルター(enableAdvancedFilter)の機能(advancedFilter)。チップと上部バーの要約の名前・チップのボタンの読み上げの名前と、条件の要約の文(フィルターの管理の一覧には出さない)。
 export const DEFAULT_ADVANCED_FILTER_LOCALE_TEXT = {
   advancedFilterTitle: '詳細フィルター',
   advancedFilterChipName: '詳細',

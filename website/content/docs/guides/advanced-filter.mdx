@@ -58,6 +58,8 @@ description: いくつかの列の条件を「すべて」「いずれか」で�
 
 「を含まない」「のどれでもない」のような否定の条件は、詳細フィルターの画面だけにあります(列フィルターの画面は今までと同じです)。
 
+否定の条件と空白のセル: 文字と選ぶ型の列の「を含まない」「等しくない」「のどれでもない」は、空白のセルの行を残します。数・日付の列の「等しくない」は値のあるセルだけを比べます(空白の行は残りません。列フィルターの `!=` と同じです)。
+
 ## 適用と下書き
 
 | 場面 | 動き |
@@ -72,7 +74,7 @@ description: いくつかの列の条件を「すべて」「いずれか」で�
 ## ほかの絞り込みとの関係
 
 - 判定は「列フィルター かつ 詳細フィルター かつ 全体の検索」です。
-- チップバーのチップは「詳細: (地域: 東京 または 金額: 300,000 以上)」の 1 つで、フィルターの管理の一覧・上部バーの要約(「絞り込み: 1 列 + 詳細」)・ツールパネルのタブの数にも 1 つとして入ります。
+- チップバーのチップは名前「詳細」と要約「地域: "東京" または 金額: 300,000 以上」の 1 つで、上部バーの要約(「絞り込み: 1 列 + 詳細」)・ツールパネルのタブの数にも 1 つとして入ります(フィルターの管理の一覧には出しません)。
 - チップバーの「すべてクリア」は詳細フィルターも外し、ツールパネルの「フィルター」のタブの「すべてクリア」は列フィルターだけを外します。
 - `manualFiltering` の表では、行は絞らず、状態と通知だけを変えます(列フィルターと同じ)。
 
@@ -119,7 +121,7 @@ grid.applyState({
 grid.applyState({ filters: { advancedFilter: null } }); // 外す
 ```
 
-- `not: true` は結果を裏返します。画面の文字の列の「を含まない」は「含む」+ `not`、「等しくない」は「等しい」+ `not` で保存します。数・日付の「等しくない」は記述子の `'!='` / `notEquals`、「のどれでもない」は `set` の `mode: 'exclude'` です。
+- `not: true` は結果を裏返します。画面の文字の列の「を含まない」は「含む」+ `not`、「等しくない」は「等しい」+ `not` で保存します。数・日付の「等しくない」は記述子の `'!='` / `notEquals`、「のどれでもない」は `set`(`mode: 'include'`)+ `not` です(複数選択の列でも、選んだ値をどれも含まない行)。
 - `applyState` は、`advancedFilter` を渡せばそれに(`null` で外す)、`columnFilters` だけを渡すと詳細フィルターを外し、どちらも渡さなければそのままにします。今の `columns` に無い列の条件は捨てます。
 - 変わると `onFiltersChange` / `onStateChange` を呼びます。
 
@@ -139,11 +141,11 @@ const toWhere = (group: GridAdvancedFilterGroup): string => {
 };
 ```
 
-選ぶ型の列の候補は列の `filterOptions` から取ります(`getFilterOptions` は使いません)。記述子の形は API リファレンスの「[serverSide モード(SSRM)](/docs/api/server-side)」にあります。
+`NOT (…)` は SQL では NULL の行を落とします。画面と同じく空白のセルの行を残すときは、`not` の条件を `(col IS NULL OR NOT (…))` にします(文字の「を含まない」「等しくない」と「のどれでもない」)。選ぶ型の列の候補は列の `filterOptions` から取ります(`getFilterOptions` は使いません)。記述子の形は API リファレンスの「[serverSide モード(SSRM)](/docs/api/server-side)」にあります。
 
 ## `/lite` で使う
 
-詳細フィルターは機能の部品 `advancedFilterFeature` で、列フィルターの `filteringFeature` とツールパネルの `toolPanelFeature` も要ります(`standardFeatures` に入っているのはこの 2 つだけ)。組み立ての画面は後から読みます。
+詳細フィルターは機能の部品 `advancedFilterFeature` で、列フィルターの `filteringFeature` とツールパネルの `toolPanelFeature` も要ります(`standardFeatures` には列フィルターとツールパネルは入っていますが、`advancedFilterFeature` は入っていないので足します)。組み立ての画面は後から読みます。
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures, advancedFilterFeature } from '@ishibashi0112/spreadsheet-grid/lite';

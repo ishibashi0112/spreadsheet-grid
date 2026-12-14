@@ -3303,6 +3303,8 @@ export type GridLocaleText = {
   advancedFilterRemoveCondition: string;
   /** 同上のまとまりの × の読み上げの名前。既定 `このまとまりを消す`、英語 `Remove this group`。 */
   advancedFilterRemoveGroup: string;
+  /** 同上の条件の 1 行(列・条件の種類・値・×)のまとまりの読み上げの名前(`{index}` は段の中の何番目か)。既定 `条件 {index}`、英語 `Condition {index}`。 */
+  advancedFilterConditionGroup: GridLocaleTextTemplate<{ index: number }>;
   /** 同上の列の選択の読み上げの名前。既定 `列`、英語 `Column`。 */
   advancedFilterColumn: string;
   /** 同上の条件の種類の選択の読み上げの名前。既定 `条件`、英語 `Condition`。 */
@@ -3350,17 +3352,17 @@ export type GridLocaleText = {
   /** 印刷(ハンドルの `print()`。1.21.0 から)で、たくさんの行(5,000 行を超える)を印刷する前の確認の見出し。既定 `印刷の確認`、英語 `Print`。 */
   printConfirmTitle: string;
   /** 同上の確認の文。既定 `{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。`、英語は数を入れた文(関数)。 */
-  printConfirmMessage: GridLocaleTextTemplate<{ count: number }>;
+  printConfirmMessage: GridLocaleTextTemplate<{ count: string }>;
   /** 同上の確認の「印刷する」のボタン。既定 `印刷する`、英語 `Print`。 */
   printConfirmContinue: string;
   /** 同上の確認の「やめる」のボタン。既定 `やめる`、英語 `Cancel`。 */
   printConfirmCancel: string;
   /** 同上で、行が多すぎて(50,000 行を超える)印刷しないときの文。既定 `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。`、英語は数を入れた文(関数)。 */
-  printTooMany: GridLocaleTextTemplate<{ count: number; limit: number }>;
+  printTooMany: GridLocaleTextTemplate<{ count: string; limit: string }>;
   /** 同上で、印刷する行が無いときにセルの近くに出す案内。既定 `印刷する行がありません`、英語 `There are no rows to print`。 */
   printEmpty: string;
   /** 同上の表の上の要約の行の数。既定 `{count} 行`、英語は数で変わる(関数)。 */
-  printSummaryRows: GridLocaleTextTemplate<{ count: number }>;
+  printSummaryRows: GridLocaleTextTemplate<{ count: string }>;
   /** 同上の要約の絞り込みの条件。既定 `絞り込み: {summary}`、英語 `Filter: {summary}`。 */
   printSummaryFilter: GridLocaleTextTemplate<{ summary: string }>;
   /** 同上の要約の全体の検索。既定 `検索: "{text}"`、英語 `Search: "{text}"`。 */
@@ -3370,7 +3372,7 @@ export type GridLocaleText = {
   /** 同上の要約の部分の間の文字。既定 `・`、英語 ` · `。 */
   printSummarySeparator: string;
   /** 同上の要約で、serverSide の読み込んでいない行が入っていないことの文。既定 `読み込んでいない {count} 行は入っていません`、英語は数で変わる(関数)。 */
-  printUnloaded: GridLocaleTextTemplate<{ count: number }>;
+  printUnloaded: GridLocaleTextTemplate<{ count: string }>;
   /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
   unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
   /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */

@@ -8,6 +8,8 @@ import {
   createAdvancedFilterDraftCondition,
   draftFromAdvancedFilter,
   isAdvancedFilterDraftConditionComplete,
+  isAdvancedFilterDraftValueUnreadable,
+  reconcileAdvancedFilterDraft,
   removeAdvancedFilterDraftItem,
   resolveAdvancedFilterValueKind,
   setAdvancedFilterDraftJoin,
@@ -93,7 +95,12 @@ describe('下書き → 詳細フィルター', () => {
     });
     expect(build(condition('status', { operator: 'noneOf', values: ['済'] }))?.items[0]).toEqual({
       columnKey: 'status',
-      filter: { kind: 'set', mode: 'exclude', values: ['済'] },
+      filter: { kind: 'set', mode: 'include', values: ['済'] },
+      not: true,
+    });
+    expect(build(condition('status', { operator: 'anyOf', values: ['済'] }))?.items[0]).toEqual({
+      columnKey: 'status',
+      filter: { kind: 'set', mode: 'include', values: ['済'] },
     });
   });
 
@@ -193,5 +200,56 @@ describe('詳細フィルター → 下書き(と戻し)', () => {
     expect(removeAdvancedFilterDraftItem(draft, group.items[0].id).items).toEqual([]);
     expect(removeAdvancedFilterDraftItem(draft, group.id).items).toEqual([]);
     expect(draftFromAdvancedFilter(null, resolve)).toEqual({ join: 'and', items: [] });
+  });
+});
+
+describe('見直しの直し(段 5)', () => {
+  it('「のどれでもない」は include + not で読み書きする(QA-1)。not の無い exclude も「のどれでもない」として読む', () => {
+    const read = (item: GridAdvancedFilter['items'][number]) =>
+      draftFromAdvancedFilter({ join: 'and', items: [item] }, resolve).items[0] as AdvancedFilterDraftCondition;
+    expect(read({ columnKey: 'area', filter: { kind: 'set', mode: 'include', values: ['東京'] }, not: true })).toMatchObject({
+      operator: 'noneOf',
+      values: ['東京'],
+    });
+    expect(read({ columnKey: 'area', filter: { kind: 'set', mode: 'exclude', values: ['東京'] } })).toMatchObject({
+      operator: 'noneOf',
+      values: ['東京'],
+    });
+    expect(read({ columnKey: 'status', filter: { kind: 'select', value: '済' }, not: true })).toMatchObject({
+      operator: 'noneOf',
+      values: ['済'],
+    });
+    // exclude + not(「外した値のどれか」の裏返し)は画面の 1 行で表せない。
+    expect(read({ columnKey: 'area', filter: { kind: 'set', mode: 'exclude', values: ['東京'] }, not: true }).fixed).toBeDefined();
+  });
+
+  it('列の種類が変わった・後から列が出てきた条件を今の列で読み直す(QA-2)。変わらなければ同じ下書き', () => {
+    const applied: GridAdvancedFilter = {
+      join: 'and',
+      items: [{ columnKey: 'amount', filter: { kind: 'number', raw: '100 以上', parsed: { mode: 'comparison', operator: '>=', value: 100 } } }],
+    };
+    // 列が無い間に読んだ下書き(画面の 1 行で表せない条件になる)は、列が出てきても変えない(適用でそのまま残る)。
+    const withoutColumn = draftFromAdvancedFilter(applied, () => null);
+    expect(reconcileAdvancedFilterDraft(withoutColumn, resolve)).toBe(withoutColumn);
+    // 数の列として読んだ条件の列が文字の種類になったら、元の記述子から読み直す(読めなければ表せない条件)。
+    const draft = draftFromAdvancedFilter(applied, resolve);
+    expect(reconcileAdvancedFilterDraft(draft, resolve)).toBe(draft);
+    const asText = reconcileAdvancedFilterDraft(draft, (key) => (key === 'amount' ? 'text' : resolve(key)));
+    expect(asText).not.toBe(draft);
+    expect((asText.items[0] as AdvancedFilterDraftCondition).fixed).toEqual(applied.items[0]);
+    expect((asText.items[0] as AdvancedFilterDraftCondition).id).toBe(draft.items[0].id);
+    // 元の無い条件(画面で足した行)は、種類が変わったら条件の種類と値を戻す。
+    const added: AdvancedFilterDraft = { join: 'or', items: [condition('name', { operator: 'notContains', value: 'a' })] };
+    const asNumber = reconcileAdvancedFilterDraft(added, (key) => (key === 'name' ? 'number' : resolve(key)));
+    expect(asNumber).toMatchObject({ join: 'or', items: [{ columnKey: 'name', operator: 'greaterThanOrEqual', value: '' }] });
+  });
+
+  it('値の欄の印(読めない値だけ。空は印を付けない)(QA-9)', () => {
+    expect(isAdvancedFilterDraftValueUnreadable('number', '')).toBe(false);
+    expect(isAdvancedFilterDraftValueUnreadable('number', '1,000')).toBe(false);
+    expect(isAdvancedFilterDraftValueUnreadable('number', 'abc')).toBe(true);
+    expect(isAdvancedFilterDraftValueUnreadable('date', '2026-12-14')).toBe(false);
+    expect(isAdvancedFilterDraftValueUnreadable('date', 'あした')).toBe(true);
+    expect(isAdvancedFilterDraftValueUnreadable('text', 'なんでも')).toBe(false);
   });
 });

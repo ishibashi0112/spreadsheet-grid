@@ -1,7 +1,7 @@
 // 追加(1.21.0 / 印刷): 印刷の DOM の処理(確認の画面・紙の幅に収める・キー)のテストです。
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { fitPrintTable, isPrintShortcutEvent, openPrintConfirm } from './printController';
+import { fitPrintTable, isPrintShortcutEvent, openPrintConfirm, openPrintFrame } from './printController';
 import { DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 
 afterEach(() => {
@@ -39,11 +39,11 @@ describe('openPrintConfirm', () => {
 
   it('題と文とボタンを出し、「印刷する」は true・閉じたら元の所へフォーカスを戻す', async () => {
     const { host, before } = setup();
-    const confirm = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, 6000);
+    const confirm = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, '6,000');
     const dialog = host.querySelector('dialog')!;
     expect(dialog.getAttribute('aria-labelledby')).toBe(dialog.querySelector('h2')!.id);
     expect(dialog.querySelector('h2')?.textContent).toBe('印刷の確認');
-    expect(dialog.querySelector('p')?.textContent).toBe('6000 行を印刷します。ページの数が多くなり、時間がかかることがあります。');
+    expect(dialog.querySelector('p')?.textContent).toBe('6,000 行を印刷します。ページの数が多くなり、時間がかかることがあります。');
     expect(document.activeElement).toBe(dialog.querySelector('.ssg-print-confirm-continue'));
     dialog.querySelector<HTMLButtonElement>('.ssg-print-confirm-continue')!.click();
     expect(await confirm.promise).toBe(true);
@@ -57,17 +57,32 @@ describe('openPrintConfirm', () => {
     host.addEventListener('keydown', () => {
       leaked += 1;
     });
-    const first = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, 6000);
+    const first = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, '6,000');
     host.querySelector('dialog')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(await first.promise).toBe(false);
     expect(leaked).toBe(0);
-    const second = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, 6000);
+    const second = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, '6,000');
     host.querySelector<HTMLButtonElement>('.ssg-print-confirm-cancel')!.click();
     expect(await second.promise).toBe(false);
-    const third = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, 6000);
+    const third = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, '6,000');
     third.cancel();
     expect(await third.promise).toBe(false);
     expect(host.querySelectorAll('dialog')).toHaveLength(0);
+  });
+
+  it('確認の画面の中の Ctrl+P はブラウザの印刷を止める(グリッドへは渡さない)', async () => {
+    const { host } = setup();
+    let leaked = 0;
+    host.addEventListener('keydown', () => {
+      leaked += 1;
+    });
+    const confirm = openPrintConfirm(host, DEFAULT_PRINT_LOCALE_TEXT, '6,000');
+    const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
+    host.querySelector('dialog')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(leaked).toBe(0);
+    confirm.cancel();
+    expect(await confirm.promise).toBe(false);
   });
 });
 
@@ -84,5 +99,47 @@ describe('fitPrintTable', () => {
     expect(fitPrintTable(document, 400)).toBe(7);
     expect(table.style.getPropertyValue('zoom')).toBe('0.68');
     expect(fitPrintTable(document, 2000)).toBe(12);
+  });
+
+  it('縮めるときは表の幅を測った幅に留める(幅いっぱいの表が縮めた後に広がり直さない)', () => {
+    const table = document.createElement('table');
+    table.className = 'ssg-print-table';
+    document.body.appendChild(table);
+    // offsetWidth は整数の px。
+    Object.defineProperty(table, 'offsetWidth', { get: () => Math.round((parseFloat(table.style.fontSize || '12') / 12) * 1000) });
+    expect(fitPrintTable(document, 400)).toBe(7);
+    expect(table.style.width).toBe('583px');
+    expect(table.style.maxWidth).toBe('none');
+  });
+});
+
+describe('openPrintFrame', () => {
+  it('閉じたら前の所へフォーカスを戻す(フォーカスが枠か body に残っているときだけ)。2 回目の remove() は何もしない', () => {
+    const before = document.createElement('button');
+    document.body.appendChild(before);
+    before.focus();
+    const frame = openPrintFrame(document, '<!doctype html><table class="ssg-print-table"></table>', 700);
+    const element = document.querySelector('iframe');
+    expect(element).not.toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    frame.remove();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(document.activeElement).toBe(before);
+    const other = document.createElement('input');
+    document.body.appendChild(other);
+    other.focus();
+    frame.remove();
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('利用者が別の所へ移していたらフォーカスを動かさない', () => {
+    const before = document.createElement('button');
+    const other = document.createElement('input');
+    document.body.append(before, other);
+    before.focus();
+    const frame = openPrintFrame(document, '<!doctype html><table class="ssg-print-table"></table>', 700);
+    other.focus();
+    frame.remove();
+    expect(document.activeElement).toBe(other);
   });
 });

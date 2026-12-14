@@ -79,6 +79,51 @@ describe('buildPrintTableHtml', () => {
     expect(html).toMatch(new RegExp(`<tr class="${PRINT_ROW_CLASS.total}"><td[^>]*>合計</td><td[^>]*>1,200</td><td[^>]*></td></tr>`));
   });
 
+  it('小計の行の集計の列は合計行と同じ書式(合計以外は種類を前に)、合計行の上は太い線(セルの style)', () => {
+    const aggColumns: GridColumn<Row>[] = [columns[0]!, { ...columns[1]!, aggFunc: 'avg' }, columns[2]!];
+    const html = buildPrintTableHtml<Row>({
+      source: source(
+        [
+          dataRow(sato, 0),
+          { kind: 'group', texts: ['東京', '600', ''], aggregates: [undefined, 600.5, undefined] },
+          { kind: 'total', cells: new Map([['amount', { kind: 'sum' as const, value: 1200 }]]), label: '合計' },
+        ],
+        { columns: aggColumns },
+      ),
+      columnGroupTree: null,
+      colors,
+      texts,
+    });
+    const group = html.match(new RegExp(`<tr class="${PRINT_ROW_CLASS.group}">(.*?)</tr>`))?.[1] ?? '';
+    expect(group).toContain('>東京</td>');
+    expect(group).toMatch(/text-align:right;'>平均 600\.5<\/td>/);
+    const total = html.match(new RegExp(`<tr class="${PRINT_ROW_CLASS.total}">(.*?)</tr>`))?.[1] ?? '';
+    expect(total.match(/border-top-width:2px;/g)?.length).toBe(3);
+  });
+
+  it('チェックボックスの列は ✓ と空(書式つきのコピーは true / false のまま)', () => {
+    type CheckRow = { id: number; done: boolean };
+    const checkColumns: GridColumn<CheckRow>[] = [{ key: 'done', title: '済', width: 40, editor: { type: 'checkbox' } }];
+    const html = buildPrintTableHtml<CheckRow>({
+      source: {
+        columns: checkColumns,
+        rows: [
+          { kind: 'data', row: { id: 1, done: true }, index: 0, rowKey: 1, level: null, aggregates: undefined },
+          { kind: 'data', row: { id: 2, done: false }, index: 1, rowKey: 2, level: null, aggregates: undefined },
+        ],
+        cellSpans: [],
+        unloadedRows: 0,
+        rowIndexOffset: 0,
+      },
+      columnGroupTree: null,
+      colors,
+      texts,
+    });
+    const cells = [...html.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((match) => match[1]);
+    expect(cells).toEqual(['✓', '']);
+    expect(html).not.toContain('true');
+  });
+
   it('列のグループは見出しの段を足し、結合は rowspan、木の列は深さぶん字下げ', () => {
     const tree = buildColumnGroupTree([{ key: 'g', title: '売上', children: ['amount', 'area'] }]);
     const html = buildPrintTableHtml<Row>({
@@ -182,6 +227,12 @@ describe('buildPrintSummary', () => {
     ).toBe('120 行・印刷 2026-12-14 09:05');
     expect(buildPrintSummary({ ...base, filters: { columnFilters: {}, globalText: '', advancedFilter } })).toBe(
       '絞り込み: 詳細: 担当: "佐藤" を含む・120 行・印刷 2026-12-14 09:05',
+    );
+  });
+
+  it('行の数は 3 桁ごとに区切る(読み込んでいない行も)', () => {
+    expect(buildPrintSummary({ ...base, rowCount: 12000, unloadedRows: 1500 })).toBe(
+      '12,000 行・読み込んでいない 1,500 行は入っていません・印刷 2026-12-14 09:05',
     );
   });
 

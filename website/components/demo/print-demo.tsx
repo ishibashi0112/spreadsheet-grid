@@ -75,7 +75,7 @@ const columnDefs: GridColumn<Stock>[] = [
     width: 110,
     align: 'right',
     aggFunc: 'sum',
-    conditionalFormat: { dataBar: {} },
+    conditionalFormat: { colorScale: {} },
   },
   { key: 'value', title: '在庫金額', width: 130, align: 'right', valueFormatter: yen, aggFunc: 'sum' },
   { key: 'status', title: '状態', width: 110, filterType: 'set' },

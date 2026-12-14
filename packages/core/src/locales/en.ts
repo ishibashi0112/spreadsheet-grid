@@ -177,6 +177,7 @@ const GRID_LOCALE_TEXT_EN = {
   advancedFilterAddGroup: '+ Group',
   advancedFilterRemoveCondition: 'Remove this condition',
   advancedFilterRemoveGroup: 'Remove this group',
+  advancedFilterConditionGroup: 'Condition {index}',
   advancedFilterColumn: 'Column',
   advancedFilterOperator: 'Condition',
   advancedFilterValue: 'Value',
@@ -200,20 +201,18 @@ const GRID_LOCALE_TEXT_EN = {
   operatorAnyOf: 'Is any of',
   operatorNoneOf: 'Is none of',
   printConfirmTitle: 'Print',
-  printConfirmMessage: ({ count }) =>
-    `${count.toLocaleString('en-US')} rows will be printed. This makes many pages and can take a while.`,
+  printConfirmMessage: '{count} rows will be printed. This makes many pages and can take a while.',
   printConfirmContinue: 'Print',
   printConfirmCancel: 'Cancel',
-  printTooMany: ({ count, limit }) =>
-    `${count.toLocaleString('en-US')} rows are too many to print (the limit is ${limit.toLocaleString('en-US')}). Filter the rows, or export a CSV.`,
+  printTooMany: '{count} rows are too many to print (the limit is {limit}). Filter the rows, or export a CSV.',
   printEmpty: 'There are no rows to print',
-  printSummaryRows: ({ count }) => `${count.toLocaleString('en-US')} ${count === 1 ? 'row' : 'rows'}`,
+  printSummaryRows: ({ count }) => `${count} ${count === '1' ? 'row' : 'rows'}`,
   printSummaryFilter: 'Filter: {summary}',
   printSummarySearch: 'Search: "{text}"',
   printSummaryPrinted: 'Printed {date}',
   printSummarySeparator: ' · ',
   printUnloaded: ({ count }) =>
-    `${count.toLocaleString('en-US')} ${count === 1 ? 'row that is' : 'rows that are'} not loaded ${count === 1 ? 'is' : 'are'} not included`,
+    `${count} ${count === '1' ? 'row that is' : 'rows that are'} not loaded ${count === '1' ? 'is' : 'are'} not included`,
   unsavedChanges: ({ rows, cells }) =>
     `Unsaved: ${rows} ${rows === 1 ? 'row' : 'rows'}, ${cells} ${cells === 1 ? 'cell' : 'cells'}`,
   unsavedCell: 'Unsaved (was {value})',

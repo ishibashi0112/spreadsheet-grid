@@ -874,15 +874,25 @@ const reduceGridUiState = (
     // 追加(state #1): filters 全体のフル置換です(applyState 用)。merge ではなく丸ごと差し替え、
     //   action.filters は呼び出し側(migrateGridState)が新規オブジェクトとして渡す前提です
     //   (columnWidths/reset・sort/set と同じく payload を直接採用します)。
-    case 'filter/setAll':
+    case 'filter/setAll': {
+      // 変更(1.21.0): 詳細フィルターの null / undefined はキーごと外します(状態に null を残さない)。中身が同じなら前と
+      //   同じオブジェクトを残します(applyState(getState()) や AI の反映で、組み立ての画面の下書きを捨てないため)。
+      const nextAdvanced = action.filters.advancedFilter;
+      if (!nextAdvanced) {
+        return {
+          ...state,
+          filters: 'advancedFilter' in action.filters ? withAdvancedFilter(action.filters, null) : action.filters,
+        };
+      }
+      const prevAdvanced = state.filters.advancedFilter;
       return {
         ...state,
-        // 変更(1.21.0): 詳細フィルターの null / undefined はキーごと外します(状態に null を残さない)。
         filters:
-          'advancedFilter' in action.filters && !action.filters.advancedFilter
-            ? withAdvancedFilter(action.filters, null)
+          prevAdvanced && prevAdvanced !== nextAdvanced && isSameAdvancedFilter(prevAdvanced, nextAdvanced)
+            ? withAdvancedFilter(action.filters, prevAdvanced)
             : action.filters,
       };
+    }
 
     case 'sort/set':
       // 変更(MS-1): 受け取ったエントリ配列をそのまま採用します。

@@ -4066,7 +4066,12 @@ function GridShellBody<T extends object>(
     if (printShortcutKey && props.printShortcut === true && !event.isComposing && printShortcutKey(event)) {
       event.preventDefault();
       event.stopPropagation();
-      void engine.gridApi.handle.print();
+      // 打ちかけのエディタ(text / number / date)は先に確定して印刷に入れます(親が新しい行を描いてから印刷する。React 版と同じ)。
+      if (edit.flushDraft()) {
+        setTimeout(() => void engine.gridApi.handle.print(), 0);
+      } else {
+        void engine.gridApi.handle.print();
+      }
       return;
     }
     // ポップアップを出している間はグリッドのキー操作を止めます(React 版と同じ)。
@@ -4281,23 +4286,36 @@ function GridShellBody<T extends object>(
   // ── 詳細フィルター(1.21.0 / enableAdvancedFilter。React 版と同じ) ──
   //   ツールパネルの「フィルター」のタブの組み立ての画面(機能 advancedFilter。後から読む)・チップ「詳細: …」・ハンドルの
   //   openAdvancedFilter。下書きは表ごとの置き場(タブを閉じても残る)。選べる列は列フィルターの画面と同じ(見えている列と
-  //   グループ元の列のうち filterType のある列。'auto' は推定した種類、custom は除く)。
+  //   グループ元の列のうち filterType のある列。'auto' は推定した種類、custom は除く)。見えていない列(隠した列)も
+  //   hidden の印で渡す(その列の条件を読んで描くため。選択の候補には出さない)。
   const advancedFilterBuilderColumns = createMemo((): readonly AdvancedFilterBuilderColumn[] => {
     if (!advancedFilterActive() || !filterPopover) {
       return EMPTY_ADVANCED_FILTER_COLUMNS;
     }
-    const groups = activeGroupColumns();
+    const popover = filterPopover;
     const titles = columnTitles();
     const result: AdvancedFilterBuilderColumn[] = [];
-    for (const column of groups.length > 0 ? [...visibleColumns(), ...groups] : visibleColumns()) {
-      if (column.filterType === undefined || column.filterType === 'custom') {
-        continue;
+    const seen = new Set<string>();
+    const push = (column: GridColumn<T>, hidden: boolean) => {
+      if (seen.has(column.key) || column.filterType === undefined || column.filterType === 'custom') {
+        return;
       }
-      const filterType = filterPopover.resolveColumnFilterType(column as unknown as GridColumn<T>);
+      const filterType = popover.resolveColumnFilterType(column);
       if (filterType === 'custom') {
-        continue;
+        return;
       }
-      result.push({ key: column.key, title: titles?.get(column.key) ?? (column.title || column.key), filterType });
+      seen.add(column.key);
+      const title = titles?.get(column.key) ?? (column.title || column.key);
+      result.push(hidden ? { key: column.key, title, filterType, hidden: true } : { key: column.key, title, filterType });
+    };
+    for (const column of visibleColumns()) {
+      push(column as unknown as GridColumn<T>, false);
+    }
+    for (const column of activeGroupColumns()) {
+      push(column as unknown as GridColumn<T>, false);
+    }
+    for (const column of filterSortColumns()) {
+      push(column as unknown as GridColumn<T>, true);
     }
     return result;
   });
@@ -4333,7 +4351,7 @@ function GridShellBody<T extends object>(
     const texts = localeTexts() as FeatureLocaleText<typeof DEFAULT_ADVANCED_FILTER_LOCALE_TEXT>;
     return {
       name: texts.advancedFilterChipName,
-      summaryText: advancedFilterParts.describeAdvancedFilter(applied, filterSortColumns(), texts),
+      summaryText: advancedFilterParts.describeAdvancedFilter(applied, filterSortColumns(), texts, columnTitles()),
       editLabel: texts.advancedFilterEdit,
       clearLabel: texts.advancedFilterClear,
       onEdit: openAdvancedFilter,

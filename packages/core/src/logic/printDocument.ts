@@ -6,7 +6,14 @@
 //   - 色はライトの色(表がダークでも。紙は白い)で、印刷でも地の色を出します(print-color-adjust: exact。ユーザー判断 8 A)。
 //   - 紙の幅に収める(ユーザー判断 6 A): 文字の列は折り返し、数・日付は折り返さない。それでも入らなければ文字を小さくする
 //     (controllers/printController が測る)。
-import type { CellStyleContext, GridColumn, GridExportCellSpan, GridFilterState, GridRowKey } from '../model/gridTypes.unbound';
+import type {
+  CellStyleContext,
+  GridColumn,
+  GridExportCellSpan,
+  GridFilterState,
+  GridRowKey,
+  TotalRowCellKind,
+} from '../model/gridTypes.unbound';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { describeAdvancedFilter, type AdvancedFilterSummaryLocaleText } from './advancedFilterSummary';
 import { isActiveColumnFilterValue } from './filtering';
@@ -22,13 +29,20 @@ import {
 } from './clipboardHtml';
 import type { ColumnGroupTree } from './columnGroupCells';
 import type { ConditionalFormatStatsMap } from './conditionalFormat';
-import { formatTotalRowCellText, resolveTotalRowCaption, type TotalRowCaptionLocaleText, type TotalRowCells } from './totalRow';
+import {
+  formatTotalRowCellText,
+  resolveTotalRowCaption,
+  type TotalRowCaptionLocaleText,
+  type TotalRowCells,
+} from './totalRow';
 import { resolveClipboardHeaderLayout } from '../utils/clipboard';
 
 // 印刷の表の元の 1 行(engine/exportCommands の buildPrintSource が作る)。
 //   - data  : データの行(index は範囲の解決の番号 = 結合・チップの文脈に使う。level / aggregates はツリーデータの深さと親の集計)。
 //   - pinned: 固定行(行のオブジェクト。条件付き書式は付けない = 画面と同じ)。
-//   - label : ラベル行(full なら表の幅いっぱいの帯で texts[0])。group: 行グルーピングの小計の行(エクスポートと同じ文字)。
+//   - label : ラベル行(full なら表の幅いっぱいの帯で texts[0])。
+//   - group : 行グルーピングの小計の行(texts はエクスポートと同じ文字、aggregates は集計の列の生の値 = 画面のグループ行と
+//     同じ書式で書く。集計の無い列は undefined)。
 //   - total : 合計行(列の key → 集計。label は合計行の見出し)。
 export type PrintSourceRow<T> =
   | {
@@ -41,7 +55,7 @@ export type PrintSourceRow<T> =
     }
   | { kind: 'pinned'; row: T }
   | { kind: 'label'; texts: string[]; full: boolean }
-  | { kind: 'group'; texts: string[] }
+  | { kind: 'group'; texts: string[]; aggregates?: readonly unknown[] | undefined }
   | { kind: 'total'; cells: TotalRowCells; label: string };
 
 export type PrintSource<T> = {
@@ -136,8 +150,14 @@ export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
   };
   const plainInput = { columns, separator, colors };
   const pad = 'padding:4px 8px;';
-  const cell = (text: string, align: string, attrs = '') =>
-    `<td${attrs} style='${pad}${style.borderStyle}text-align:${align};'>${cellHtml(text)}</td>`;
+  const cell = (text: string, align: string, attrs = '', extraStyle = '') =>
+    `<td${attrs} style='${pad}${style.borderStyle}${extraStyle}text-align:${align};'>${cellHtml(text)}</td>`;
+  // 集計のセル(合計行・小計の行。画面と同じ書式で、合計以外は種類を前に付ける)。
+  const aggregateText = (column: GridColumn<T>, value: unknown, kind: TotalRowCellKind) => {
+    const caption = resolveTotalRowCaption(kind, texts);
+    const text = formatTotalRowCellText(column, { value, kind });
+    return caption === undefined || text === '' ? text : `${caption} ${text}`;
+  };
 
   const body: string[] = [];
   rows.forEach((item, rowIndex) => {
@@ -161,19 +181,29 @@ export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
         return;
       case 'group':
         body.push(
-          `<tr class="${PRINT_ROW_CLASS.group}">${columns.map((column, col) => cell(item.texts[col] ?? '', column.align ?? 'left')).join('')}</tr>`,
+          `<tr class="${PRINT_ROW_CLASS.group}">${columns
+            .map((column, col) => {
+              const aggregate = item.aggregates?.[col];
+              return aggregate === undefined
+                ? cell(item.texts[col] ?? '', column.align ?? 'left')
+                : cell(
+                    aggregateText(column, aggregate, typeof column.aggFunc === 'string' ? column.aggFunc : 'custom'),
+                    column.align ?? 'right',
+                  );
+            })
+            .join('')}</tr>`,
         );
         return;
       case 'total': {
         const first = columns[0];
+        // 上の太線はセルの style に書きます(罫線を style に書くので、<style> の規則では上書きできない)。
+        const thick = 'border-top-width:2px;';
         const cells = columns.map((column) => {
           const total = item.cells.get(column.key);
           if (!total) {
-            return cell(column === first ? item.label : '', column === first ? 'left' : (column.align ?? 'left'));
+            return cell(column === first ? item.label : '', column === first ? 'left' : (column.align ?? 'left'), '', thick);
           }
-          const caption = resolveTotalRowCaption(total.kind, texts);
-          const text = formatTotalRowCellText(column, total);
-          return cell(caption === undefined || text === '' ? text : `${caption} ${text}`, column.align ?? 'right');
+          return cell(aggregateText(column, total.value, total.kind), column.align ?? 'right', '', thick);
         });
         body.push(`<tr class="${PRINT_ROW_CLASS.total}">${cells.join('')}</tr>`);
         return;
@@ -221,7 +251,6 @@ export const buildPrintDocument = (input: PrintDocumentInput): string => {
     '.ssg-print-table td, .ssg-print-table th { overflow-wrap: anywhere; }',
     `.${PRINT_ROW_CLASS.pinned} td, .${PRINT_ROW_CLASS.group} td, .${PRINT_ROW_CLASS.label} td { background: ${muted}; }`,
     `.${PRINT_ROW_CLASS.group} td, .${PRINT_ROW_CLASS.label} td, .${PRINT_ROW_CLASS.total} td { font-weight: bold; }`,
-    `.${PRINT_ROW_CLASS.total} td { border-top-width: 2px; }`,
   ].join('\n');
   return (
     `<!DOCTYPE html><html${lang ? ` lang="${escapeHtml(lang)}"` : ''}><head><meta charset="utf-8">` +
@@ -305,9 +334,10 @@ export const buildPrintSummary = <T,>(input: PrintSummaryInput<T>): string => {
   if (search !== '') {
     parts.push(formatLocaleText(texts.printSummarySearch, { text: search }));
   }
-  parts.push(formatLocaleText(texts.printSummaryRows, { count: input.rowCount }));
+  // 件数は 3 桁で区切った文字にして渡す(groupRowCount と同じ。英語の表も同じ文字を受け取る)。
+  parts.push(formatLocaleText(texts.printSummaryRows, { count: input.rowCount.toLocaleString() }));
   if (input.unloadedRows > 0) {
-    parts.push(formatLocaleText(texts.printUnloaded, { count: input.unloadedRows }));
+    parts.push(formatLocaleText(texts.printUnloaded, { count: input.unloadedRows.toLocaleString() }));
   }
   parts.push(formatLocaleText(texts.printSummaryPrinted, { date: formatPrintDate(input.now) }));
   return parts.join(texts.printSummarySeparator);

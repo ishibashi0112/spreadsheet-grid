@@ -58,6 +58,8 @@ The builder opens from the "Filter: …" chip in the top bar, the "Advanced: …
 
 Negations such as "does not contain" and "is none of" are only in the advanced filter builder (the column filter popover stays the same).
 
+Negations and blank cells: "does not contain", "does not equal" and "is none of" for text and choice columns keep rows with a blank cell. "Does not equal" for number and date columns compares only cells with a value (blank rows don't stay, as with the column filter's `!=`).
+
 ## Applying and the draft
 
 | Situation | Behavior |
@@ -72,7 +74,7 @@ Under the builder, it shows the other filters that apply at the same time, such 
 ## How it works with the other filters
 
 - Rows are matched by "column filters AND advanced filter AND global search".
-- The chip bar shows one chip "Advanced: (Region: Tokyo or Amount: 300,000 and over)". It also counts as one in the filter manager list, the top bar summary ("Filter: 1 column + Advanced") and the count on the tool panel tab.
+- The chip bar shows one chip named "Advanced" with the summary `Region: "Tokyo" or Amount: ≥ 300,000`. It also counts as one in the top bar summary ("Filter: 1 column + Advanced") and the count on the tool panel tab (it isn't listed in the filter manager list).
 - The chip bar's "Clear all" also removes the advanced filter, while "Clear all" on the tool panel's "Filters" tab removes only the column filters.
 - In a `manualFiltering` grid, rows aren't filtered; only the state and the notifications change (the same as column filters).
 
@@ -119,7 +121,7 @@ grid.applyState({
 grid.applyState({ filters: { advancedFilter: null } }); // remove
 ```
 
-- `not: true` inverts the result. For text columns, "does not contain" is saved as "contains" + `not`, and "does not equal" as "equals" + `not`. For numbers and dates, "does not equal" is the descriptor's `'!='` / `notEquals`, and "is none of" is `set` with `mode: 'exclude'`.
+- `not: true` inverts the result. For text columns, "does not contain" is saved as "contains" + `not`, and "does not equal" as "equals" + `not`. For numbers and dates, "does not equal" is the descriptor's `'!='` / `notEquals`, and "is none of" is `set` (`mode: 'include'`) + `not` (rows that contain none of the chosen values, also in multi-select columns).
 - `applyState` sets the advanced filter when you pass `advancedFilter` (`null` removes it), removes it when you pass only `columnFilters`, and leaves it as it is when you pass neither. Conditions on columns that aren't in the current `columns` are dropped.
 - Changes call `onFiltersChange` / `onStateChange`.
 
@@ -139,11 +141,11 @@ const toWhere = (group: GridAdvancedFilterGroup): string => {
 };
 ```
 
-Choices for select-type columns come from the column's `filterOptions` (`getFilterOptions` isn't used). The descriptor shapes are in "[serverSide mode (SSRM)](/en/docs/api/server-side)" in the API reference.
+In SQL, `NOT (…)` drops rows where the column is NULL. To keep rows with a blank cell as the grid does, write a `not` condition as `(col IS NULL OR NOT (…))` (text "does not contain" / "does not equal" and "is none of"). Choices for select-type columns come from the column's `filterOptions` (`getFilterOptions` isn't used). The descriptor shapes are in "[serverSide mode (SSRM)](/en/docs/api/server-side)" in the API reference.
 
 ## Using it with `/lite`
 
-The advanced filter is the feature part `advancedFilterFeature`. It also needs the column filter's `filteringFeature` and the tool panel's `toolPanelFeature` (`standardFeatures` includes only those two). The builder is loaded later.
+The advanced filter is the feature part `advancedFilterFeature`. It also needs the column filter's `filteringFeature` and the tool panel's `toolPanelFeature` (`standardFeatures` has the column filter and the tool panel, but not `advancedFilterFeature`, so add it). The builder is loaded later.
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures, advancedFilterFeature } from '@ishibashi0112/spreadsheet-grid/lite';

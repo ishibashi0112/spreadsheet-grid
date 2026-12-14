@@ -48,11 +48,13 @@ export const describeAdvancedFilterConditionValue = <T,>(
 };
 
 // 詳細フィルターの要約の文(「金額: 1,000,000 以上 かつ (地域: "東京", "大阪" または 担当: "佐藤" を含む)」)。効く条件が無ければ ''。
-//   columns は列の名前と書き方(無い列の条件は出さない)。
+//   columns は列の名前と書き方(無い列の条件は出さない)。titles を渡すとその列の名前を使います(列のグループで同じ名前の
+//   列にグループの道筋を付けた名前。列フィルターのチップと同じ)。
 export const describeAdvancedFilter = <T,>(
   filter: GridAdvancedFilter | null | undefined,
   columns: readonly GridColumn<T>[],
   texts: AdvancedFilterSummaryLocaleText,
+  titles?: ReadonlyMap<string, string> | null,
 ): string => {
   const normalized = normalizeAdvancedFilter(filter, (key) => columns.some((column) => column.key === key));
   if (!normalized) {
@@ -72,7 +74,7 @@ export const describeAdvancedFilter = <T,>(
     }
     const column = columnsByKey.get(item.columnKey);
     return formatLocaleText(texts.advancedFilterCondition, {
-      column: column?.title ?? item.columnKey,
+      column: titles?.get(item.columnKey) ?? column?.title ?? item.columnKey,
       condition: describeAdvancedFilterConditionValue(item, column, texts),
     });
   };

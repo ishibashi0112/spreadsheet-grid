@@ -68,6 +68,17 @@ describe('状態の読み書き', () => {
       }),
     ).toEqual({ join: 'and', items: [{ columnKey: 'name', filter: { kind: 'text', value: 'x' } }] });
     expect(readAdvancedFilterInput({ join: 'and', items: [] })).toBeNull();
+    // 効かない条件(空の文字・値の無い set)は捨てる(見直し QA-3。表と要約・保存の食い違いを作らない)。
+    expect(
+      readAdvancedFilterInput({
+        join: 'or',
+        items: [
+          { columnKey: 'name', filter: { kind: 'text', value: '  ' } },
+          { columnKey: 'name', filter: { kind: 'text', value: 'y' } },
+        ],
+      }),
+    ).toEqual({ join: 'or', items: [{ columnKey: 'name', filter: { kind: 'text', value: 'y' } }] });
+    expect(readAdvancedFilterInput({ join: 'and', items: [{ columnKey: 'name', filter: { kind: 'text', value: '' } }] })).toBeNull();
     expect(readAdvancedFilterInput(null)).toBeNull();
     expect(readAdvancedFilterInput([1])).toBeNull();
   });
@@ -134,6 +145,20 @@ describe('reducer', () => {
     const s2 = gridUiReducer(s1, gridActions.setAdvancedFilter(null));
     expect('advancedFilter' in s2.filters).toBe(false);
     expect(gridUiReducer(s0, gridActions.setAdvancedFilter(null))).toBe(s0);
+  });
+
+  it('filter/setAll は中身の同じ詳細フィルターなら今のものを残す(applyState のたびに下書きを捨てない。見直し QA-7)', () => {
+    const s1 = gridUiReducer(createInitialGridUiState(), gridActions.setAdvancedFilter(advanced));
+    const before = s1.filters.advancedFilter;
+    const copy = readAdvancedFilterInput(advanced)!;
+    const s2 = gridUiReducer(s1, gridActions.setAllFilters({ globalText: 'x', columnFilters: {}, advancedFilter: copy }));
+    expect(s2.filters.globalText).toBe('x');
+    expect(s2.filters.advancedFilter).toBe(before);
+    const other: GridAdvancedFilter = { join: 'or', items: [{ columnKey: 'name', filter: { kind: 'text', value: 'zz' } }] };
+    const s3 = gridUiReducer(s2, gridActions.setAllFilters({ globalText: 'x', columnFilters: {}, advancedFilter: other }));
+    expect(s3.filters.advancedFilter).toBe(other);
+    const s4 = gridUiReducer(s3, gridActions.setAllFilters({ globalText: 'x', columnFilters: {}, advancedFilter: null }));
+    expect('advancedFilter' in s4.filters).toBe(false);
   });
 
   it('filter/resetAll は詳細フィルターも外す', () => {

@@ -4346,6 +4346,10 @@
     line-height: 1;
     cursor: pointer;
   }
+  /* 条件の行の × はいつも 1 段目の右端(選ぶ条件の候補は × の後の段)。 */
+  .ssg-advanced-filter-row > .ssg-advanced-filter-remove {
+    margin-left: auto;
+  }
   .ssg-advanced-filter-remove:hover {
     background-color: var(--ssg-danger-bg);
     color: var(--ssg-danger);
