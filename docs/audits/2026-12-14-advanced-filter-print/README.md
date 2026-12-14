@@ -1,0 +1,73 @@
+# 詳細フィルターと印刷(1.21.0)
+
+計画は「足りない 12 の機能の計画と方針」https://claude.ai/artifact/BDbEThVXGRoUxnDWaJK5VF の 1.21.0(計画の最後の版。数式と serverSide のグループ・ツリーは保留のまま)。2026-12-14 02:23Z にユーザーが「1.21.0について、プレビュー作成から進めてもらいたいです。」と頼み、作る前の見本 https://claude.ai/artifact/JY3qLBoWY27mE5LY7itMV6 (プロジェクトのフォルダの `advanced-filter-print-1.21.0/preview.html`)の 9 つの選択に、10:22Z(19:22 JST)にユーザーがカードで「すべておすすめで進める」と答えた(= 9 つともおすすめ + 作り始めてよい)。
+
+## 進み具合
+
+| 段 | 中身 | 状況 |
+| --- | --- | --- |
+| 0 | ベースライン・作り方 | 済み(下の「ベースライン」「作り方」) |
+| 1a | core: 詳細フィルターの形・状態・評価の段・serverSide の口・要約の文・組み立ての下書きの操作 | まだ |
+| 1b | core: 印刷の表(エクスポートの行の範囲の決め方を使う)・HTML・確かめの画面・印刷の命令・`Ctrl+P` | まだ |
+| 2 | React 版(組み立ての画面・チップ・ツールパネルの幅・`print()`・`printShortcut`・`/lite` の部品) | まだ |
+| 3 | Solid 版(同じ)+ React 版と比べるテスト | まだ |
+| 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイド 2 本・デモ・プレイグラウンド・型のテスト | まだ |
+| 5 | 別視点の見直し(2 系統)の修正 | まだ |
+| 6 | ハーネス `t-advanced-filter-print.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・実アプリ 6 本の点検と修正(`audit/dogfood/2026-12-14-advanced-filter-print/`) | まだ |
+| 7 | `audit:test` 全体・1.20.0 との回帰比較(`t-diff.mjs`)・全ゲート・大きさ・PR | まだ |
+| 8 | 大きさの上限(マージのカードで聞く。1.21.0 までの全部入りの目安は 300KB)・CLAUDE.md の記録 | まだ |
+
+## 決めたこと(見本の 9 つの選択。すべておすすめ)
+
+| 番号 | 場面 | 決まり |
+| --- | --- | --- |
+| 1 | 詳細フィルターとほかの絞り込み | A: 列フィルター・見出しのフィルター欄・全体の検索と「かつ」で重なる(どれも効いたまま) |
+| 2 | 条件の形 | A: 2 段(条件と、1 段のまとまり)。もっと深い形は API で渡せて評価もするが、画面では読むだけ |
+| 3 | 組み立てる場所 | A: ツールパネルの「フィルター」のタブ(`enableAdvancedFilter` の表はパネルを 560px に広げる) |
+| 4 | 表に効かせる時 | A: 「適用」を押したとき(下書きはパネルを閉じても残る。「元に戻す」で適用中の形へ) |
+| 5 | 否定の条件 | B: 詳細フィルターだけに「含まない」「等しくない」「いずれでもない」を足す(列フィルターの画面は変えない) |
+| 6 | 横に長い表の印刷 | A: 用紙の幅に合わせる(文字の列は折り返し、それでも入らなければ字を小さく) |
+| 7 | 印刷の見出し | B: 題名 + 絞り込みの条件・行の数・日時の 1 行(`summary: false` で消す) |
+| 8 | 印刷の色 | A: 画面の色のまま(`print-color-adjust: exact`、ダークの表もライトの色) |
+| 9 | `Ctrl+P` | B: 表の中の `Ctrl+P`(Mac は `⌘P`)で表を印刷する opt-in の prop `printShortcut`(`excelShortcuts` には入れない) |
+
+計画で決まっていること: `enableAdvancedFilter` / チップは 1 つ「詳細: …」/ serverSide は `query.advancedFilter` / ハンドルの `openAdvancedFilter()` / `print({ scope: 'view' | 'selection' | 'page', ... })` / 印刷の表は書式つきのコピーと同じ見た目(core `logic/clipboardHtml`)/ 見出しはページごとに繰り返す / 結合は保つ / 5,000 行を超えたら確かめる / 50,000 行を超えたら止める。どれも opt-in で `/lite` の部品(`standardFeatures` には入れない)。
+
+## ベースライン(段 0。main 6ea8648 = 1.20.0 + PR #112 の依存の更新)
+
+- `tsc -b` 0 / `tsc -p tsconfig.vitest.json` 0 / eslint 0 problems / `vp test` 全部通る / `build:lib` 0。
+- `size:check`: full 289.02 / lite 133.88 / standard 163.08 / ai 15.07 / ai-agent 17.93 / solid-full 312.26 / solid-lite 143.34 / solid-standard 176.40 / solid-ai 15.74KB(上限 290.0 / 135.0 / 164.2 / 15.6 / 18.1 / 313.1 / 144.1 / 177.2 / 16.3)。PR #112(vite-plus 1.10)で 1.20.0 の実測より少し小さくなった。
+- Solid 版の typecheck 0。
+
+## 作り方
+
+### 詳細フィルターの形(公開の型)
+
+```ts
+type GridAdvancedFilterCondition = { columnKey: string; filter: ColumnFilterValue; not?: boolean | undefined };
+type GridAdvancedFilterGroup = { join: ColumnFilterJoin; items: GridAdvancedFilterItem[] };
+type GridAdvancedFilterItem = GridAdvancedFilterCondition | GridAdvancedFilterGroup;
+type GridAdvancedFilter = GridAdvancedFilterGroup; // 一番外のまとまり
+// GridFilterState.advancedFilter?: GridAdvancedFilter | undefined(無いときは項目ごと省く)
+// ServerSideQuery.advancedFilter?: GridAdvancedFilter | undefined
+```
+
+- 条件の中身は列フィルターと同じ記述子(`ColumnFilterValue`)。評価も列フィルターと同じ述語(core `logic/filtering` の `compileSingleColumnFilter`)を使い、`not` で裏返す。列フィルターの型と画面は変えない(選択 5 の B)。
+- 組み立ての画面が作る形: 文字の列 = `{ kind: 'text', value, mode }`(「含まない」= 含む + `not`、「等しくない」= 等しい + `not`)/ 数の列 = `{ kind: 'number', raw, parsed }`(「≠」は `parsed` の `!=`)/ 日付の列 = `{ kind: 'dateSet', condition, set: null }` / 選ぶ列 = `{ kind: 'set', values }`(「いずれでもない」= `not`)。
+- 何段でも評価する(`and` = すべて、`or` = いずれか)。画面で触れるのは 2 段まで(3 段目からは要約を読むだけ・消すことはできる)。
+- 正規化: 効いていない条件(値の無い条件)・無い列の条件・空のまとまりは落とし、何も残らなければ「詳細フィルターなし」(状態から項目ごと消す)。列を消したらその列の条件も消す(列フィルターと同じ reducer の `columnWidths/reconcile`)。
+- 状態: action `filter/setAdvanced`。`filter/resetAll` は詳細も消す、`filter/setAll`(`applyState`)は詳細も入れ替える。`getState()` / `onFiltersChange` / `initialState` / `applyState` に `filters.advancedFilter`。フィルターの管理の「すべて解除」は列フィルターと詳細を消す(全体の検索は残す。今までどおり)。
+- 行パイプライン: 列フィルターの段の後に詳細フィルターの段(core `engine/advancedFilterStage`。結果が前と同じなら前の参照を返すのは列フィルターの段と同じ)。差分の表示の削除の行・ツリーデータの絞り込みの印・serverSide の `query.advancedFilter` と queryKey・相対日付の範囲のキーにも入れる。
+- 機能の部品: core `GridCoreFeatures.advancedFilter`(段を作る)、`/lite` の `advancedFilterFeature`(`filteringFeature` も要る)。
+- 要約の文: `金額 ≥ 1,000,000 かつ (地域 = 東京・大阪 または 担当 が「佐藤」を含む)` の形(列フィルターの要約の文言を使う)。チップ「詳細: …」1 つ(× で消す・押すと組み立ての画面)、フィルターの管理の一覧にも 1 行。
+- 組み立ての画面: ツールパネルの「フィルター」のタブの下に「詳細フィルター」の節。上に「ほかに列のフィルター N 件と全体の検索が「かつ」で効いています」、「[すべて / いずれか] の条件に合う行」、条件の行「[列][条件][値][×]」、まとまり「まとまり: [すべて(かつ) / いずれか(または)] に合う ×」、「+ 条件」「+ まとまり」、下に「元に戻す」「すべて消す」「適用」。値の入っていない条件は使わない(列の枠を点線)。下書きの操作は core `logic/advancedFilterDraft`(React 版・Solid 版で同じ)。選べる列は `filterType` のある列(custom は除く、`'auto'` は列フィルターと同じ決め方)。選ぶ列の候補はエディタの候補か、読み込んだ行の値(多いときは先頭だけ)。
+
+### 印刷
+
+- `print(options?): Promise<GridPrintResult>`(`{ status: 'printed' | 'cancelled' | 'tooMany' | 'empty' | 'unavailable'; rowCount }`)。`scope`(既定 `'view'`)・`title`・`orientation`・`columns`・`includeColumnGroups`・`includeTotalRow`・`summary`。既定は画面で見えているもの(列のグループ・合計行・グループ行・ラベル行を含む)。
+- 行の範囲はエクスポート(core `engine/exportCommands`)の決め方を使う(ページ送り・複数の範囲・グループ・ラベル行・結合・合計行)。serverSide は読み込んだ行だけ(案内を出す)。
+- 表は書式つきのコピー(`logic/clipboardHtml`)と同じ見た目の `<table>`。`<thead>` で見出しをページごとに繰り返す。文字の列は折り返し(`min-width: 5.5em`)、ほかは折り返さない。それでも用紙の幅を超えたら字を小さく(見えない iframe の中で用紙の幅で測る)。
+- 上に題名と「条件 · N 行 · 日時」の 1 行(`summary: false` で消す)。色は書式つきのコピーと同じライトの色で `print-color-adjust: exact`。`@page` の向き。
+- 5,000 行を超えたら表の中の確かめの画面(続ける / やめる。`Esc` でやめる)、50,000 行を超えたら止めて案内。
+- 印刷は見えない iframe で開く(core `controllers/printController`)。`printShortcut` は表の中の `Ctrl+P` / `⌘P` で `print({ scope: 'view' })`。
+- 機能の部品: core `GridCoreFeatures.print`、`/lite` の `printFeature`。
