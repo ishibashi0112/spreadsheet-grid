@@ -6,9 +6,12 @@
 #   vite-plus-core も devDependency の vite-plus(= vp 本体)が依存する版へ固定します(2026-09-13)。
 #   旧指定 @latest は lockfile 更新のたびに再解決され、vp 本体と core の版がずれる原因になりました
 #   (React 19.3 更新時に 0.2.4 → 0.3.1 へ意図せず昇格)。vite-plus を上げるときは本行も揃えること。
+# 変更(2026-12-14): vite-plus 1.10.0(vite-plus-core 8.4.2000 = Vite 8.4.2 / Rolldown 1.4.0、vitest 5.1.2)へ。
+#   公式の `vp migrate` はテストの `from 'vitest'` を `vite-plus/test` へ書き換え(443 ファイル)、設定をまとめ、
+#   直したファイルを oxfmt で整える(末尾改行なしの決まりと合わない)ので使わず、版だけを上げました。
 overrides:
-  vite: npm:@voidzero-dev/vite-plus-core@0.2.4
-  vitest: 4.1.10
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vitest: 5.1.2
 
 # 変更(非依存化 ⑤-2): packages/core(フレームワーク非依存コア)/ packages/react(React 版)の monorepo 化。
 #   ルートはデモ app + 共通ツールチェーン(private)。website は React 版を workspace:* で参照する。
