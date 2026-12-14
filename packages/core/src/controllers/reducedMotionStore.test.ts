@@ -59,7 +59,9 @@ describe('reducedMotionStore', () => {
     expect(media.listenerCount()).toBe(0);
   });
 
-  it('matchMedia 非対応環境(jsdom 素)では常に false で購読は no-op', () => {
+  // 変更(2026-12-14 jsdom 31): jsdom 31 は matchMedia を持つので、無い環境は stubGlobal で作ります。
+  it('matchMedia 非対応環境では常に false で購読は no-op', () => {
+    vi.stubGlobal('matchMedia', undefined);
     expect(typeof window.matchMedia).toBe('undefined');
     expect(reducedMotionStore.getSnapshot()).toBe(false);
     const unsubscribe = reducedMotionStore.subscribe(() => {});
