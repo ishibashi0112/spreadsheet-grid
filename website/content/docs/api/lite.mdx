@@ -37,58 +37,58 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | キー | 部品 | 中身(関係する prop) | 目安(gzip) |
 | --- | --- | --- | --- |
-| `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +17.3KB(+ 遅延 9.2KB) |
-| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`) | +10.7KB |
-| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`) | +6.7KB |
-| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.7KB |
-| `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +5.4KB |
-| `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +4.5KB |
+| `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +17.3KB(+ 遅延 9.8KB) |
+| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`) | +10.8KB |
+| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`) | +6.6KB |
+| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.6KB |
+| `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +5.3KB |
+| `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +4.6KB |
 | `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | 見出しのフィルター欄(`headerFilters` / `headerFilterHeight`、列の `headerFilter`。`filtering` も要る。2 つの条件 `filterConditions` は `filtering` にある) | +6.7KB |
-| `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +4.6KB |
-| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +4.3KB |
-| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +5.3KB |
+| `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +5.0KB |
+| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +4.4KB |
+| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +5.2KB |
 | `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +4.0KB |
-| `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +4.9KB |
-| `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +3.1KB |
+| `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +5.0KB |
+| `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +3.2KB |
 | `grouping` | `groupingFeature` | 行グルーピングと集計(`columns[].rowGroup` / `aggFunc`) | +3.0KB |
-| `columnAutosize` | `columnAutosizeFeature` | 列幅の自動調整(境界のダブルクリック・列メニューの項目・`autoSizeColumns`) | +2.9KB |
+| `columnAutosize` | `columnAutosizeFeature` | 列幅の自動調整(境界のダブルクリック・列メニューの項目・`autoSizeColumns`) | +2.8KB |
 | `scrollHint` | `scrollHintFeature` | スクロール位置インジケーター(`scrollHint`) | +2.7KB |
-| `toolPanel` | `toolPanelFeature` | ツールパネル(フィルター管理 / 列の表示 / 並び替え。部品は遅延読み込み) | +2.4KB(+ 遅延 8.5KB) |
+| `toolPanel` | `toolPanelFeature` | ツールパネル(フィルター管理 / 列の表示 / 並び替え。部品は遅延読み込み) | +2.5KB(+ 遅延 9.1KB) |
 | `selectionAggregates` | `selectionAggregatesFeature` | 選択範囲の集計(`showSelectionAggregates`) | +2.7KB |
 | `labelRow` | `labelRowFeature` | ラベル行(`labelRow`) | +1.8KB |
 | `totalRow` | `totalRowFeature` | 合計行(`totalRow`) | +1.8KB |
 | `motionExtras` | `motionExtrasFeature` | 変更のハイライト、コピー範囲の点線(切り取りの点線は本体)、十字ホバー(`highlightChanges` / `showCopyRange` / `hoverHighlight`) | +1.5KB |
 | `pinnedRows` | `pinnedRowsFeature` | 固定行(`pinnedTopRows` / `pinnedBottomRows`) | +1.9KB |
-| `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.6KB |
-| `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.6KB |
-| `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date の `picker: 'calendar'`。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.2KB(+ 遅延 3.2KB) |
-| `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.4KB |
+| `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.5KB |
+| `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.5KB |
+| `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date の `picker: 'calendar'`。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.1KB(+ 遅延 3.7KB) |
+| `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.3KB |
 | `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.9KB |
-| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.3KB |
-| `rangeDecorations` | `rangeDecorationsFeature` | 範囲の飾り(`rangeDecorations`) | +2.8KB |
+| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.4KB |
+| `rangeDecorations` | `rangeDecorationsFeature` | 範囲の飾り(`rangeDecorations`) | +2.6KB |
 | `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +2.5KB |
-| `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.5KB |
-| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.8KB |
+| `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.4KB |
+| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.9KB |
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.5KB |
-| `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +6.0KB |
-| `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.5KB(+ 遅延 0.9KB) |
+| `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
+| `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 1.0KB) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.8KB |
-| `advancedFilter` | `advancedFilterFeature` | 詳細フィルター(`enableAdvancedFilter` / ハンドルの `openAdvancedFilter`、ツールパネルの組み立ての画面、チップ「詳細: …」。`filtering` と `toolPanel` も要る) | — |
-| `print` | `printFeature` | 印刷(ハンドルの `print()` / `printShortcut`、印刷用の表・要約・たくさんの行の確認) | — |
+| `advancedFilter` | `advancedFilterFeature` | 詳細フィルター(`enableAdvancedFilter` / ハンドルの `openAdvancedFilter`、ツールパネルの組み立ての画面、チップ「詳細: …」。`filtering` と `toolPanel` も要る) | +1.1KB(+ 遅延 5.4KB) |
+| `print` | `printFeature` | 印刷(ハンドルの `print()` / `printShortcut`、印刷用の表・要約・たくさんの行の確認) | +15.9KB(`exportFeature` と `richCopyFeature` と同じ部分を使うので、その 2 つがあれば +7.8KB) |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
-| `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.5KB |
+| `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.4KB |
 
-サイズ(初期読み込みの JS の gzip。esbuild で minify・React は外部化・`@tanstack/virtual-core` 込み。2026-12-13 の dist で計測):
+サイズ(初期読み込みの JS の gzip。esbuild で minify・React は外部化・`@tanstack/virtual-core` 込み。2026-12-14 の dist で計測):
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 289KB |
-| `/lite` 機能なし | 約 134KB |
-| `/lite` + `standardFeatures` | 約 164KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 169KB |
+| 全部入り(`SpreadsheetGrid`) | 約 298KB |
+| `/lite` 機能なし | 約 136KB |
+| `/lite` + `standardFeatures` | 約 166KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 171KB |
 
-- 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
+- 各機能の目安は「機能なし」に 1 つだけ足したときの増え方(ほかの機能も要る部品は、その機能の上に足したときの増え方)で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
