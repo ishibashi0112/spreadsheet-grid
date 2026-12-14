@@ -40,13 +40,11 @@ beforeAll(() => {
     (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
       ResizeObserverStub;
   }
-  // jsdom には Pointer Capture が無い(カスタムスクロールバーのドラッグで呼ぶ)ため no-op を入れます。
-  if (!Element.prototype.setPointerCapture) {
-    Element.prototype.setPointerCapture = () => {};
-  }
-  if (!Element.prototype.releasePointerCapture) {
-    Element.prototype.releasePointerCapture = () => {};
-  }
+  // カスタムスクロールバーのドラッグで Pointer Capture を呼ぶので no-op に差し替えます。
+  // 変更(2026-12-14 jsdom 31): jsdom 29 までは Pointer Capture が無く、jsdom 31 からは押されていないポインタ(fireEvent の
+  //   pointerdown)で NotFoundError を投げるため、あってもなくても差し替えます(実ブラウザでは押したポインタなので投げない)。
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
 });
 
 afterEach(() => {

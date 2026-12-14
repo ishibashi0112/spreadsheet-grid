@@ -785,7 +785,8 @@ describe('columnHeaderDragController', () => {
       dispatchPointer('pointerup', 1, 280, 10);
       for (const cell of cells.b) cell.getBoundingClientRect = () => makeRect(0, 0, 100, 30);
       controller.applyReorderSettle();
-      expect(cells.b[0].style.transform).toBe('translateX(0)');
+      // jsdom 31 からは実ブラウザと同じく長さの 0 を `0px` と書き出します。
+      expect(cells.b[0].style.transform).toBe('translateX(0px)');
       expect(cells.b[0].style.transition).toContain('transform');
 
       controller.onColumnDragHandlePointerDown(columns[3], gripEvent({ clientX: 240 }));

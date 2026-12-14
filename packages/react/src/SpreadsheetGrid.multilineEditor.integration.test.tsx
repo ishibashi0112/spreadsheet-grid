@@ -231,7 +231,9 @@ describe('複数行のエディタ(DU-14)', () => {
   // 追加(段階 2 の 3 回目の確かめ直し N3-2): 背の高い行(上にそろえたセル)でも余白が 6px で、文字がセルより下へずれ、入力欄も
   //   その分セルより高くなっていた。上にそろえたセルは余白 0、真ん中にそろえたセルは中身をセルの真ん中に置く量。
   //   jsdom のレイアウトスタブでは auto-height の行は 600px(基準の 36px より高い)、1 行の高さは読めないので 20px。
-  it('背の高い行の上にそろえたセルでは上下の余白 0、真ん中にそろえたセルでは中身を真ん中に置く量', () => {
+  // 変更(2026-12-14 jsdom 31): 上にそろえたセルの余白は 1.0.2(QB-4)から 0.4em − 枠線で、jsdom 29 までは文字の大きさを 0 と
+  //   読んだので 0 になっていました。背の高い行でも余白を行の高さで増やさないことを見ます。
+  it('背の高い行の上にそろえたセルでは上下の余白を行の高さで増やさず、真ん中にそろえたセルでは中身を真ん中に置く量', () => {
     const tallColumns = (verticalAlign?: 'top' | 'center'): GridColumn<Row>[] =>
       makeColumns().map((column) =>
         column.key === 'memo' ? { ...column, autoHeight: true, ...(verticalAlign ? { verticalAlign } : {}) } : column,
@@ -248,8 +250,9 @@ describe('複数行のエディタ(DU-14)', () => {
       return utils;
     };
     const top = openTall(tallColumns());
-    expect(textarea(top.container)?.style.paddingTop).toBe('0px');
-    expect(textarea(top.container)?.style.paddingBottom).toBe('0px');
+    // 0.4em − 枠線。jsdom 31 は文字の大きさを既定の 16px、枠線を 0 と読む(styles.css は読まない)→ 16 × 0.4 = 6.4 → 6px。
+    expect(textarea(top.container)?.style.paddingTop).toBe('6px');
+    expect(textarea(top.container)?.style.paddingBottom).toBe('6px');
     cleanup();
     const center = openTall(tallColumns('center'));
     // (600 - 枠 4 - 20) / 2 = 288px
@@ -257,7 +260,7 @@ describe('複数行のエディタ(DU-14)', () => {
   });
 
   // 追加(1.2.0): 1 行の入力欄も、背の高い行の上にそろえたセルでは文字をセルの 1 行目にそろえる(これまでは真ん中に出ていた)。
-  //   行の間隔はページから受け継ぎ、下の余白で中身の箱を 1 行ぶんにする(jsdom は文字の大きさ・枠線を 0 と読む)。
+  //   行の間隔はページから受け継ぎ、下の余白で中身の箱を 1 行ぶんにする(jsdom 31 は文字の大きさを既定の 16px、枠線を 0 と読む)。
   //   真ん中にそろえたセルと、背の低い行ではインラインの指定を付けない(styles.css のとおり)。
   it('1 行の入力欄も、背の高い行の上にそろえたセルでは上へ(text / number / select / date)', () => {
     const singleLine = (editor: GridColumn<Row>['editor'], verticalAlign?: 'top' | 'center'): GridColumn<Row>[] =>
@@ -287,7 +290,8 @@ describe('複数行のエディタ(DU-14)', () => {
       const top = openAt(singleLine(editor), true);
       expect(top, editor?.type).not.toBeNull();
       expect(top?.style.lineHeight, editor?.type).toBe('inherit');
-      expect(top?.style.paddingTop, editor?.type).toBe('0px');
+      // 0.4em − 枠線 = 16 × 0.4 = 6.4 → 6px(上の複数行と同じ)。
+      expect(top?.style.paddingTop, editor?.type).toBe('6px');
       // 下の余白の量はレイアウトで決まる(jsdom のスタブでは測れない。量は core の topAlignedInput.test)。
       expect(top?.style.paddingBottom, editor?.type).toMatch(/^\d+px$/);
       cleanup();

@@ -80,6 +80,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  document.body.innerHTML = '';
 });
 
 describe('createAutoHeightMeasurer', () => {
@@ -206,15 +207,18 @@ describe('createAutoHeightMeasurer', () => {
 
   // 追加(段階 2 DU-32): セルの箱は行の高さなので、中の器(data-autoheight-content)の高さ + セルの上下の枠線と余白を
   //   測ります。下限は基準の行の高さ(minRowHeight)。ResizeObserver も器を見ます(セルの箱は行の高さで変わるため)。
+  // 変更(2026-12-14 jsdom 31): 線の種類の無い枠線の太さと、document の外の要素のスタイルは、実ブラウザと同じく 0 と
+  //   読むようになったので、枠線に線の種類を付けて document へ付けます。
   it('器があれば器の高さ + セルの枠線と余白を測り、基準の行の高さを下限にし、器を見張る', () => {
     const container = document.createElement('div');
+    document.body.appendChild(container);
     const contents: HTMLElement[] = [];
     [70, 12, 0].forEach((contentHeight, index) => {
       const row = document.createElement('div');
       row.dataset.rowIndex = String(index);
       const cell = document.createElement('div');
       cell.setAttribute('data-autoheight-cell', '');
-      cell.style.borderBottomWidth = '1px';
+      cell.style.borderBottom = '1px solid';
       cell.style.paddingTop = '2px';
       cell.style.paddingBottom = '3.5px';
       // セルの箱は行の高さ(器より大きい)。器の高さで測ること。
@@ -253,12 +257,13 @@ describe('createAutoHeightMeasurer', () => {
   //   収まる行は基準の高さのまま(余白で 1 行の行まで高くしない)。
   it('器の余白を除いた中身が基準の高さに収まれば基準の高さ、収まらなければ余白ごと測る', () => {
     const container = document.createElement('div');
+    document.body.appendChild(container);
     [26, 40].forEach((contentHeight, index) => {
       const row = document.createElement('div');
       row.dataset.rowIndex = String(index);
       const cell = document.createElement('div');
       cell.setAttribute('data-autoheight-cell', '');
-      cell.style.borderBottomWidth = '1px';
+      cell.style.borderBottom = '1px solid';
       cell.getBoundingClientRect = () => ({ height: 200 }) as DOMRect;
       const content = document.createElement('div');
       content.setAttribute('data-autoheight-content', '');

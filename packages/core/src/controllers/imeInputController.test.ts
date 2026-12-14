@@ -52,6 +52,12 @@ const composition = (input: HTMLInputElement, type: 'compositionstart' | 'compos
   input.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
 
 const flushMicrotasks = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+// 追加(2026-12-14 jsdom 31): マイクロタスクだけを流します。jsdom 31 では setTimeout(0) の前に
+//   requestAnimationFrame が走ることがあり、確定の後の保険(次のフレームでまだ編集していなければ表示を戻す)が先に動くため。
+const flushQueuedMicrotasks = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -97,7 +103,7 @@ describe('imeInputController', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(input.value).toBe('漢字');
     composition(input, 'compositionend', '漢字');
-    await flushMicrotasks();
+    await flushQueuedMicrotasks();
     expect(startEdit).toHaveBeenCalledWith({ row: 0, col: 0 }, '漢字');
     // エディタが表示されるまでは入力受けの表示を保つ。
     expect(input.classList.contains(IME_INPUT_COMPOSING_CLASS)).toBe(true);
