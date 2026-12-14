@@ -248,6 +248,54 @@ const columns: GridColumn<Item>[] = [
 - **見出しのフィルター欄**: 2 つ目のある列の欄は読み取り専用の要約になり、押すとフィルター画面を開く。
 - **ことばで絞り込み(`/ai`)**: 2 つ目のある列と、text / date の「含む」以外の条件の列は、AI のバーでは変えない(今の条件は残し、AI が変えようとしたらバーに「この列の条件はフィルター画面で変えてください」)。
 
+### 詳細フィルター(`enableAdvancedFilter`)
+
+`enableAdvancedFilter` で、ツールパネルの「フィルター」のタブに組み立ての画面を出し、いくつかの列の条件を「すべて(かつ)」「いずれか(または)」でつないで絞り込めます(1.21.0 から)。「地域が東京 または 金額が 300 以上」のように、列フィルター(列どうしはいつも「かつ」)では書けない条件に使います。列フィルター・見出しのフィルター欄・全体の検索とは「かつ」で効きます。`/lite` では `advancedFilterFeature` と `filteringFeature`・`toolPanelFeature` を足します(`standardFeatures` には入っていない)。
+
+```tsx
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  columns={columns} // 条件にできるのは filterType のある列
+  onRowsChange={setRows}
+  enableAdvancedFilter
+  showFilterChipBar
+/>;
+
+// コードから入れる(地域が東京 または 金額が 300 以上)
+gridRef.current?.applyState({
+  filters: {
+    advancedFilter: {
+      join: 'or',
+      items: [
+        { columnKey: 'area', filter: { kind: 'set', values: ['東京'] } },
+        { columnKey: 'amount', filter: { kind: 'number', raw: '300 以上', parsed: { mode: 'comparison', operator: '>=', value: 300 } } },
+      ],
+    },
+  },
+});
+gridRef.current?.openAdvancedFilter(); // 組み立ての画面を開く
+```
+
+| 列の `filterType` | 条件の種類 |
+| --- | --- |
+| `text` / `textSet` / `date` | を含む / を含まない / 等しい / 等しくない / で始まる / で終わる / 空白 / 空白でない(比べ方は列フィルターと同じ = 大文字と小文字を区別しない) |
+| `number` / `numberSet` | 以上 / 以下 / より大きい / 未満 / 等しい / 等しくない / 範囲 / 空白 / 空白でない(値は全角の数字と 3 桁区切りも読む) |
+| `dateSet` | 以降 / 以前 / 等しい / 等しくない / 範囲 / 空白 / 空白でない(値はブラウザの日付の入力欄で選ぶ) |
+| `select` / `set` | のどれか / のどれでもない(値は候補から選ぶ。候補は列の `filterOptions`、無ければ行の値(先頭の 50,000 行)から 100 件まで) |
+| `'auto'` | 列フィルターの画面と同じく推定した種類の条件 |
+
+- **組み立て**: 一番上の行の「すべて / いずれか」で一番外のつなぎを選び、「+ 条件」で「列・条件の種類・値」の行を足す。「+ まとまり」で 1 段だけ中にまとまりを作れる(まとまりのつなぎは外と逆で始まる = 外が「すべて」なら中は「または」。中で選び直せる)。列の選択に出るのは、見えている列と行グループの元の列のうち `filterType` のある列(`custom` は除く)。値の入っていない条件と読めない値の条件は使わない(列の枠が点線)。
+- **適用**: 「適用」を押すまで表は変わらない。下書きはタブやパネルを閉じても残り、表と違う間は「適用していない変更があります」と出る(「元に戻す」で表の絞り込みへ戻す。「すべて消す」→「適用」で外す)。チップの ×・`applyState` など、ほかの所で詳細フィルターが変わったときは、下書きを捨てて新しい条件を見せる。
+- **画面で変えられない条件**: `applyState` で入れた、画面の 1 行で表せない条件(2 つ目の条件・選んだ値も持つ条件・日付のプリセット・`custom`・3 段目のまとまりなど)は、要約の文と × だけで見せ、「適用」してもそのまま残す。
+- **ほかの絞り込みと**: 「列フィルター かつ 詳細フィルター かつ 全体の検索」。組み立ての画面の下に「ほかに 列フィルター(1 列) も「かつ」で効いています。」のように出す。
+- **チップと要約**: チップバー(`showFilterChipBar`)のチップは「詳細: (地域: 東京 または 金額: 300 以上)」の 1 つ(押すと組み立ての画面、× で外す)。フィルターの管理の一覧・上部バーの要約(「絞り込み: 1 列 + 詳細」)・ツールパネルのタブの数にも 1 つとして入る。チップバーの「すべてクリア」は詳細フィルターも外し、ツールパネルの「フィルター」のタブの「すべてクリア」は列フィルターだけを外す。
+- **状態**: `GridState.filters.advancedFilter`(型 `GridAdvancedFilter` = `{ join: 'and' | 'or'; items }`。`items` は条件 `{ columnKey, filter, not? }` かまとまり)。`filter` は列フィルターと同じ記述子で、同じ規則で判定する(隠した列も)。`not: true` は結果を裏返す(画面の文字の列の「を含まない」= 「含む」+ `not`、「等しくない」= 「等しい」+ `not`。数・日付の「等しくない」は記述子の `'!='` / `notEquals`、「のどれでもない」は `set` の `mode: 'exclude'`)。掛けていないときはキーが無い。`applyState` は、`advancedFilter` を渡せばそれに(`null` で外す)、`columnFilters` だけを渡すと外し、どちらも渡さなければそのまま(今の `columns` に無い列の条件は捨てる)。変わると `onFiltersChange` / `onStateChange` も呼ぶ。
+- **serverSide**: `query.advancedFilter` に同じ形で載る(使える条件があるときだけ)。サーバーは列フィルターと「かつ」で WHERE を組む(「serverSide モード(SSRM)」節の「query 配線」)。選ぶ型の列の候補は列の `filterOptions` から(`getFilterOptions` は使わない)。
+- **`manualFiltering`**: 行は絞らず、状態と通知だけを変える(列フィルターと同じ)。
+- **AI**: ことばで絞り込み(`/ai`)は詳細フィルターを変えずに残す(replace のときはバーに「詳細フィルターは残しました…」)。エージェントの道具の `get_view` は `otherConditions.filters` に 1 つと数える。
+- **効かないとき**: `enableColumnFilter={false}` の表では効かない(状態に入っていても絞らない)。`/lite` で `advancedFilterFeature` が無いときは開発時に 1 回警告する。
+
 ### 値フォーマッタ(UI 表示)
 
 `valueFormatter` はセルの**表示文字列だけ**を変えます(元の値・編集・コピー・ソート・フィルターは生値のまま)。組み込みのファクトリ(下の `numberFormatter` など)はパッケージの入口から import します。利用側も同じ契約(`CellValueFormatter<T>`)で自作できます(日付 / ％ / 通貨など)。

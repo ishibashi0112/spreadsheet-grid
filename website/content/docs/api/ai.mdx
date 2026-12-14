@@ -116,6 +116,7 @@ export async function POST(req: Request) {
 - **置き換えと足し算**: AI は「今の条件を空にしてから入れる(replace)」か「今の条件に足す・直す(refine。「さらに」「〜だけ」など)」を選ぶ。今の条件は毎回 AI に渡すので、「さらに 1 万円以上」のような続けての頼みができる(前の文は覚えていない)。replace でも、AI が変えられない条件(AI に見せていない列の条件と並び、絞り込めない列のフィルター)と隠した列はそのまま(AI に見せていない列の並びは、AI の並びが今と同じなら元の位置のまま、変わったら AI の並びの後ろ)。refine で「条件 + 値の選択」の列(`numberSet` / `textSet` / `dateSet`)の片方だけを変えたときは、もう片方は残す。
 - **値の選択**: AI は値の選択を毎回まるごと書く(refine で 1 つ足すときも今の値を書き直す)。`""` は空白のセル(フィルター画面の「(空白)」)。今の選択にある値は書かれたまま使う(言い直しで `'100.00'` を `'100'` のように書き換えない)。今の選択が 500 件を超えるときは先頭の 500 件だけを AI に渡し、残りは refine で同じ条件(含める / 除く)のまま書き直したとき(replace では渡した 500 件をすべて書き直したとき)も残す。選択を入れ替えるときは、AI が同じ答えの中で先にその列を外す(`clear`)。AI が選んだ値が 1 つも無いときは、残りだけの選択にせず今の選択のまま。値の並びだけが違う書き直しでは変えない。
 - **2 つの条件の列**(1.17.0 から): 2 つ目の条件(`filterConditions: 2`)のある列と、text / date の「含む」以外の条件の列は AI が変えない(その列の今の条件は AI に渡さず、replace でも残す。AI がその列を変えようとしたら、バーに「この列の条件はフィルター画面で変えてください」(`conditionsFixed`)、replace で触れずに残したら「この列の条件は残しました(フィルター画面で変えられます)」(`conditionsKept`)を出す)。AI が入れる条件は 1 つの列に 1 つ。
+- **詳細フィルター**(1.21.0 から): 詳細フィルター(`enableAdvancedFilter`)は AI が変えない(AI に渡さず、replace でも残す。replace で残したときは、バーに「詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)」(`advancedFilterKept`)を出す)。
 
 ### 送るものと検査
 
@@ -198,6 +199,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `oneSelection` | `値の選択は 1 列に 1 つまでです` | `Only one value choice per column` | 1 列に値の選択が 2 つ。 |
 | `conditionsFixed` | `この列の条件はフィルター画面で変えてください` | `Change this column's conditions in its filter` | 2 つの条件か「含む」以外の文字の条件の列(AI では変えない)。1.17.0 から。 |
 | `conditionsKept` | `この列の条件は残しました(フィルター画面で変えられます)` | `Kept this column's conditions (change them in its filter)` | replace で残した、AI が変えない条件の列。1.17.0 から。 |
+| `advancedFilterKept` | `詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)` | `Kept the advanced filter (change it in the Filters tab of the tool panel)` | replace で残した詳細フィルター(AI では変えない)。1.21.0 から。 |
 | `unreadableFilters` | `読めない条件({count} 件)は使えません` | `Unreadable conditions ({count}) can't be used` | 読めない条件。 |
 | `noNumberRange` | `範囲の両端の数がありません` | `The range needs two numbers` | 数の範囲の両端が無い。 |
 | `notNumber` | `{value}は数として読めません` | `{value} is not a number` | 数として読めない。 |
@@ -343,7 +345,7 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。上の `truncated` はどれかの範囲が切れたら `true`、上の `notLoaded` / `note` は最後の範囲のもので、ほかの範囲のものは `ranges` のそれぞれに入る。1.19.0 から) |
 | `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, marked, skipped, rowCounts, undoable?, saved? }` |
 
-- **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類)があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
+- **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類・詳細フィルター(1 つと数える。1.21.0 から))があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
 - **位置**: `read_rows` の `start` と `go_to_row` の `index` は同じ数え方で、今の並びのデータの行の位置(0 から)。グループ行・ラベル行・入力行は数えず、ツリーデータの閉じた親の下の行と行グルーピングの閉じたグループの中の行も数える(画面で何行目かとは違うことがある)。`go_to_row` はその行を開いて見せる。
 - **行のキー**: `read_rows` / `read_selection` の `key`、`get_view` の選択とアクティブセルの `rowKey` は、読む / 書く道具(`readRows` / `readSelection` / `editCells`)のどれかを許したときだけ出す(見え方の道具だけのときは出さない。キーが顧客の番号などのこともあるため)。数のキーを文字で書いても(`'3'`)引ける。グループ行・入力行のキーは `null`。
 - **`set_cells` の結果**: `marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの `{ rowKey, column, message }`。`skipped` の `reason` は `setCellValues` と同じ(列は書けるのに `canEditCell` で止められたセルは `message` に一言)。`rowCounts` は書いた後の件数(書いた行が絞り込みから外れたり並びが変わったりするので、続けて読むときは `start: 0` から読み直す)。`undoable` は `Ctrl/Cmd+Z` で戻せるか(serverSide は `false` = すぐ保存されて戻せない)。`saved` は serverSide のときだけで、保存できたら `true`、10 秒たっても決着しなければ `'pending'`。保存に失敗したら(表は元の値へ戻る)`{ ok: false }`。

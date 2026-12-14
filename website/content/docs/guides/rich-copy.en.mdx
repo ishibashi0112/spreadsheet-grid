@@ -27,6 +27,7 @@ Select a range and press `Ctrl/Cmd+C`, then click the box below and paste with `
 - **Text columns**: the text of columns other than number, date, time, date-time and checkbox, and the header names, are written with the "Text" format so Excel doesn't read "00123" as `123` or "1-2" as a date.
 - If building the table throws (a `valueFormatter` or chip function throws, for example), only the TSV is written (an error appears in the console in development).
 - Ranges over 20,000 cells write only the TSV (large HTML slows down the clipboard and the paste target).
+- [Printing](/en/docs/guides/print) (`print()`, since 1.21.0) prints a table built the same way (printing also shades pinned, group and label rows, and repeats the column headers on each page).
 
 ## Row of column names (`copyHeaders`)
 

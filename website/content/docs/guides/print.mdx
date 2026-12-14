@@ -1,0 +1,111 @@
+---
+title: 印刷と PDF
+description: 表を印刷用の表にしてブラウザの印刷の画面を開く(print()・printShortcut)。PDF は「PDF に保存」で
+---
+
+ハンドルの `print()` で、表を印刷用の表にしてブラウザの印刷の画面を開きます。PDF にするときは、印刷の画面の送り先で「PDF に保存」を選びます(グリッドは PDF のファイルを作りません。PDF のライブラリも要りません)。`printShortcut` を付けると、表の中の `Ctrl+P`(Mac は `⌘P`)も表の印刷になります。1.21.0 からです。
+
+画面のスクロールの中に描いた表をそのまま印刷すると、見えている行だけ・列が切れる・見出しが 1 ページ目だけになります。`print()` は絞り込みと並べ替えの後のすべての行を、紙の幅に収めた表にして、各ページの上に列の見出しを繰り返します。
+
+## デモ(在庫の表)
+
+<PrintDemo />
+
+- 「印刷する」でブラウザの印刷の画面が開きます(プレビューで、見出しが各ページに繰り返すのと、合計行・列のグループの段・データバーの色が入るのを見られます)。
+- 「範囲」を「選んだ範囲」にすると、表で選んだセルだけを印刷します。「横向き」は紙の向き、「要約の行」は題名の下の行(行の数・印刷した日時など)です。
+- 「表の中の Ctrl+P」を入れると、表のセルを押してから `Ctrl+P`(Mac は `⌘P`)で表を印刷します。表の外の `Ctrl+P` はブラウザのページの印刷のままです。
+- 下に、`print()` が返した結果を出しています。
+
+## 使い方
+
+```tsx tab="React"
+const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+
+<button type="button" onClick={() => gridRef.current?.print({ title: '在庫一覧' })}>印刷</button>
+<SpreadsheetGrid ref={gridRef} rows={rows} onRowsChange={setRows} columns={columns} printShortcut />
+```
+```tsx tab="Solid"
+let grid!: SpreadsheetGridHandle<Row>;
+
+<button type="button" onClick={() => grid.print({ title: '在庫一覧' })}>印刷</button>
+<SpreadsheetGrid ref={grid} rows={rows()} onRowsChange={setRows} columns={columns} printShortcut />
+```
+
+```ts
+// 選んだ範囲だけを横向きで、要約の行なし
+const result = await gridRef.current?.print({ scope: 'selection', orientation: 'landscape', summary: false });
+if (result?.status === 'tooMany') showMessage('絞り込んでから印刷してください');
+```
+
+| オプション | 意味(既定) |
+| --- | --- |
+| `scope` | `'view'` = 絞り込み・並べ替えの後のすべての行(既定。ページ送りの表でも全ページ)/ `'selection'` = 今の選択範囲 / `'page'` = ページ送りの今のページ |
+| `title` | 表の上の題名(既定なし) |
+| `summary` | 題名の下の要約の行(絞り込みの条件・全体の検索・行の数・印刷した日時)。`false` で出さない(既定 `true`) |
+| `orientation` | 紙の向き `'portrait'`(既定)/ `'landscape'` |
+| `columns` | 印刷する列の key(この順。`exportable: false` の列も入る)。省くと見えている列(合成列と `exportable: false` の列は除く) |
+| `includeColumnGroups` | 列のグループの段を見出しに入れる(既定 `true`) |
+| `includeTotalRow` | 合計行を最後に入れる(既定 `true`。`scope: 'view'` のときだけ) |
+
+## 印刷の表
+
+- 作りは[書式つきのコピー](/docs/guides/rich-copy)(`copyFormat="rich"`)と同じです。画面と同じ文字(`valueFormatter`・エディタの種類で決まる文字)・寄せ・罫線・[条件付き書式](/docs/guides/conditional-format)の色・[セルの結合](/docs/guides/cell-span)・[列のグループ](/docs/guides/column-groups)の段を写します。
+- ラベル行・行グループの小計の行・固定行・合計行も入れ、ツリーデータの木の列は深さぶん字下げします。
+- `renderCell` の中身(ボタンや図)は写さず、セルの文字にします。
+- 色は表がダークでもライトの色で、地の色も印刷します(`print-color-adjust: exact`。ブラウザの「背景のグラフィック」を入れなくても色が出ます)。
+
+## ページ
+
+- 列の見出し(列のグループの段を含む)は各ページの上に繰り返し、行の途中ではページを分けません。
+- 表は紙の幅に収めます。文字の列は折り返し、数・日付は折り返しません。それでも入らなければ文字を 12px から 7px まで小さくし、さらに入らなければ表を縮めます。列が多い表は `orientation: 'landscape'` か `columns` で列を絞ると読みやすくなります。
+- 余白は 10mm、幅は A4 と Letter のどちらにも入るように組みます(紙の大きさは印刷の画面で選びます)。
+- 要約の行は「絞り込み: 地域: 東京 かつ 詳細: (…)・12 行・印刷 2026-12-14 10:30」のように出します([詳細フィルター](/docs/guides/advanced-filter)の条件も入ります)。
+
+## 結果と多いとき
+
+`print()` は `Promise<GridPrintResult>` = `{ status, rowCount }` を返します。
+
+| `status` | いつ |
+| --- | --- |
+| `'opened'` | ブラウザの印刷の画面を開いた(印刷したか取り消したかはブラウザが知らせないので分かりません) |
+| `'cancelled'` | 確かめの画面で「やめる」を選んだ(確かめている間の 2 回目の `print()` も) |
+| `'tooMany'` | 50,000 行を超えるので印刷しなかった(セルの近くに案内を出します) |
+| `'empty'` | 印刷する行が無かった(案内を出します) |
+| `'unavailable'` | サーバーの描画・外したハンドル・印刷の機能が無い構成・ブラウザが印刷の画面を開けないとき |
+
+5,000 行を超えると、表の上に確かめの画面(「印刷する」/「やめる」)を出します。ページの数が多くなり、ブラウザが印刷の画面を開くまでに時間がかかることがあるためです。
+
+## しくみ
+
+見えない `iframe` に印刷用のページを書いて、そこで印刷します。印刷の画面を閉じたら(`afterprint`)外します。ページのほかの部分とページの CSS は印刷に入りません(字体はグリッドと同じ)。ページ全体を印刷するときの見た目を変えたいときは、今までどおりページの `@media print` の CSS で書きます。
+
+## `printShortcut`
+
+- グリッドの中(エディタを含む)にフォーカスがあるときの `Ctrl+P` / `⌘P` だけを受け、`print()` と同じに印刷します(範囲は `'view'`)。
+- `Ctrl+Shift+P` など、ほかの修飾キーを足したキーは受けません。IME の変換中も効きません。
+- グリッドの外と、書いていない表では、ブラウザのページの印刷のままです。
+
+## serverSide で使う
+
+serverSide(`dataSource`)の表では、読み込んだ行だけを印刷し、読み込んでいない行の数を要約の行に書きます(「読み込んでいない 120 行は入っていません」)。すべての行を印刷したいときは、サーバーで帳票を作るか、CSV / Excel で書き出します([エクスポート](/docs/guides/export))。
+
+## `/lite` で使う
+
+印刷は機能の部品 `printFeature` です(`standardFeatures` には入っていません)。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, standardFeatures, printFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, print: printFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, printFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, print: printFeature } });
+```
+
+`printFeature` が無い構成では、`print()` は `'unavailable'` を返し(呼んだときに開発時に 1 回警告)、`printShortcut` も開発時に 1 回警告します。
+
+## 文言
+
+確かめの画面・案内・要約の行の文言は `localeText` の `print…` のキーで変えられます([英語と文言](/docs/guides/localization))。

@@ -158,3 +158,7 @@ const data = grid.getExportData(); // { columns, rows(2 次元セル) }。let gr
 ```
 
 `getExportData()` は純粋関数的にデータだけを返すため、複数シートは scope 別・グリッド別に呼び出して組み立てられます。詳細なセル型は [API リファレンス](/docs/api/handle#excel--スプレッドシート-エクスポートgetexportdata) を参照してください。
+
+## 印刷と PDF
+
+表を紙や PDF にするときは、ハンドルの `print()` でブラウザの印刷の画面を開きます(送り先の「PDF に保存」で PDF。1.21.0 から)。見出しを各ページに繰り返し、紙の幅に収めた表にします。詳しくは[印刷と PDF](/docs/guides/print)を参照してください。

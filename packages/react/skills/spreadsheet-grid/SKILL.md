@@ -102,11 +102,13 @@ export function Inventory() {
 | 親子のある行を開閉できる階層の表にする(`treeData` / `setTreeRowOpen` / `revealRow`) | 「ツリーデータ(`treeData`)」 |
 | 同じ値の続く行を縦に 1 つのセルにする・セルを右の列まで広げる(`spanRows` / `colSpan`) | 「セルの結合(`spanRows` / `colSpan`)」 |
 | 列見出しの下にフィルターの欄を置く(`headerFilters`) | 「見出しのフィルター欄(`headerFilters`)」 |
+| いくつかの列の条件をすべて / いずれかでつなぐ(列をまたぐ OR)・否定の条件(`enableAdvancedFilter` / `openAdvancedFilter`) | 「詳細フィルター(`enableAdvancedFilter`)」 |
 | 1 つの列に 2 つの条件(かつ / または)を置く(`filterConditions`) | 「2 つの条件(`filterConditions`)」 |
 | 目標値・前年の行を表の上下に固定する(`pinnedTopRows` / `pinnedBottomRows`) | 「固定行」 |
 | 列見出しの上に、倉庫ごと・期ごとのようなまとめの見出しを足す(多段の列見出し。`columnGroups`) | 「列のグループ(多段の列見出し)」 |
 | 展開行、見出し行、行のドラッグ | 「展開行(Master/Detail)」「ラベル行」「行ドラッグ並び替え」 |
 | CSV / Excel への出力 | 「CSV エクスポート」「Excel / スプレッドシート エクスポート」 |
+| 表を印刷する・PDF にする(`print()` / `printShortcut`) | 「印刷(`print()` / `printShortcut`)」 |
 | スクロール・選択・undo をコードから | 「命令的 API」 |
 | 検索バーで置換する・すべて置換する(`find={{ replace: true }}` / `replaceAll`) | 「検索と置換(`find.replace`)」 |
 | Excel やメールに罫線・色の付いた表で貼れるコピーにする・列の名前の行も入れる(`copyFormat` / `copyHeaders`) | 「書式つきのコピー(`copyFormat` / `copyHeaders`)」 |

@@ -101,10 +101,12 @@ export function Inventory() {
 | 親子のある行を開閉できる階層の表にする(`treeData` / `setTreeRowOpen` / `revealRow`) | 「ツリーデータ(`treeData`)」 |
 | 同じ値の続く行を縦に 1 つのセルにする・セルを右の列まで広げる(`spanRows` / `colSpan`) | 「セルの結合(`spanRows` / `colSpan`)」 |
 | 列見出しの下にフィルターの欄を置く(`headerFilters`) | 「見出しのフィルター欄(`headerFilters`)」 |
+| いくつかの列の条件をすべて / いずれかでつなぐ(列をまたぐ OR)・否定の条件(`enableAdvancedFilter` / `openAdvancedFilter`) | 「詳細フィルター(`enableAdvancedFilter`)」 |
 | 1 つの列に 2 つの条件(かつ / または)を置く(`filterConditions`) | 「2 つの条件(`filterConditions`)」 |
 | 列見出しの上に、倉庫ごと・期ごとのようなまとめの見出しを足す(多段の列見出し。`columnGroups`) | 「列のグループ(多段の列見出し)」 |
 | 展開行、見出し行、行のドラッグ | 「展開行(Master/Detail)」「ラベル行」「行ドラッグ並び替え」 |
 | CSV / Excel への出力 | 「CSV エクスポート」「Excel / スプレッドシート エクスポート」 |
+| 表を印刷する・PDF にする(`print()` / `printShortcut`) | 「印刷(`print()` / `printShortcut`)」 |
 | スクロール・選択・undo をコードから | 「命令的 API」 |
 | ことばで絞り込み(AI に条件を作らせる) | 「ことばで絞り込み(`/ai` サブパス)」 |
 | AI エージェントに表を読ませる・操作させる(`createGridAgentTools` / `registerGridAgentTools`) | 「AI エージェントの道具(`/ai` サブパス)」 |

@@ -1,0 +1,163 @@
+---
+title: Advanced filter
+description: Filter by joining conditions on several columns with "all" or "any" (enableAdvancedFilter)
+---
+
+With `enableAdvancedFilter`, a builder appears on the "Filters" tab of the tool panel. You can join conditions on several columns with "all" (AND) or "any" (OR), and make one level of nested groups. Since 1.21.0.
+
+Column filters always join columns with AND, so a condition like "Region is Tokyo **or** Amount is 300,000 and over" can't be written with them. The advanced filter fills that gap. It applies together (AND) with column filters, the [header filter row](/en/docs/guides/header-filters) and the global search.
+
+## Demo (an orders table)
+
+<AdvancedFilterDemo />
+
+- "Open the advanced filter" (the handle's `openAdvancedFilter()`) moves to the builder on the "Filters" tab of the tool panel. Clicking the "Filter: …" chip in the top bar also opens it.
+- "+ Condition" adds a "column, condition type, value" row, and "Apply" filters the grid. The grid doesn't change until you click "Apply".
+- "Apply an example" uses `applyState` to put in "Region is Tokyo or Amount is 300,000 and over". The chip bar (`showFilterChipBar`) shows one chip "Advanced: …" (clicking it opens the builder, × removes it).
+- Below the grid is the `advancedFilter` received by `onFiltersChange`.
+
+## Usage
+
+```tsx tab="React"
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns} // only columns with a filterType can be used in conditions
+  enableAdvancedFilter
+  showFilterChipBar
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  ref={grid}
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns} // only columns with a filterType can be used in conditions
+  enableAdvancedFilter
+  showFilterChipBar
+/>
+```
+
+The builder opens from the "Filter: …" chip in the top bar, the "Advanced: …" chip, and the handle's `openAdvancedFilter()` (all of them open the "Filters" tab of the tool panel; `openAdvancedFilter()` also moves focus to the builder).
+
+## Building conditions
+
+- The "all / any" in the top line picks the outermost join.
+- "+ Condition" adds a condition row. The column list shows the visible columns and row-group source columns that have a `filterType` (except `custom`).
+- "+ Group" makes one level of nested group. A group starts with the opposite join to the outside (inside is "or" when the outside is "all"; you can change it). That gives conditions like "Tokyo and (Laptop or Amount is 300,000 and over)".
+- Conditions with no value, or with a value that can't be read, aren't used (the column box gets a dotted border).
+
+| Column `filterType` | Condition types |
+| --- | --- |
+| `text` / `textSet` / `date` | contains / does not contain / equals / does not equal / starts with / ends with / blank / not blank (case-insensitive) |
+| `number` / `numberSet` | at least / at most / greater than / less than / equals / does not equal / between / blank / not blank (full-width digits and thousands separators are read too) |
+| `dateSet` | on or after / on or before / equals / does not equal / between / blank / not blank (values are picked with the browser's date input) |
+| `select` / `set` | is any of / is none of (values are picked from choices: the column's `filterOptions`, or up to 100 values from the rows) |
+| `'auto'` | the conditions of the type guessed from the values, the same as the column filter popover |
+
+Negations such as "does not contain" and "is none of" are only in the advanced filter builder (the column filter popover stays the same).
+
+## Applying and the draft
+
+| Situation | Behavior |
+| --- | --- |
+| While building | The grid doesn't change. The draft stays even when you close the tab or the tool panel, and while it differs from the grid it says "You have changes that are not applied" |
+| "Apply" | Makes the draft the grid's filter. "Revert" puts the draft back to the grid's filter, and "Clear all" then "Apply" removes it |
+| Changed elsewhere | When the advanced filter changes elsewhere (the chip's ×, `applyState` and so on), the draft is dropped and the new conditions are shown |
+| Conditions one row can't show | Conditions put in with `applyState` that one builder row can't show (a second condition, a condition with selected values too, a date preset, `custom`, a third level of groups and so on) are shown only as a summary and ×, and stay as they are on "Apply" |
+
+Under the builder, it shows the other filters that apply at the same time, such as "Column filters (1 column) also apply (AND)."
+
+## How it works with the other filters
+
+- Rows are matched by "column filters AND advanced filter AND global search".
+- The chip bar shows one chip "Advanced: (Region: Tokyo or Amount: 300,000 and over)". It also counts as one in the filter manager list, the top bar summary ("Filter: 1 column + Advanced") and the count on the tool panel tab.
+- The chip bar's "Clear all" also removes the advanced filter, while "Clear all" on the tool panel's "Filters" tab removes only the column filters.
+- In a `manualFiltering` grid, rows aren't filtered; only the state and the notifications change (the same as column filters).
+
+## The state and setting it from code
+
+The advanced filter is in `GridState.filters.advancedFilter` (the key is absent when it isn't applied). Its type is `GridAdvancedFilter` = `{ join: 'and' | 'or'; items }`, where each item is a condition `{ columnKey, filter, not? }` or a group. `filter` is the same descriptor as a column filter, matched by the same rules (hidden columns too).
+
+```tsx tab="React"
+// Region is Tokyo or Amount is 300,000 and over
+gridRef.current?.applyState({
+  filters: {
+    advancedFilter: {
+      join: 'or',
+      items: [
+        { columnKey: 'area', filter: { kind: 'set', values: ['Tokyo'] } },
+        {
+          columnKey: 'amount',
+          filter: { kind: 'numberSet', condition: { mode: 'comparison', operator: '>=', value: 300000 }, set: null },
+        },
+      ],
+    },
+  },
+});
+
+gridRef.current?.applyState({ filters: { advancedFilter: null } }); // remove
+```
+```tsx tab="Solid"
+// Region is Tokyo or Amount is 300,000 and over
+grid.applyState({
+  filters: {
+    advancedFilter: {
+      join: 'or',
+      items: [
+        { columnKey: 'area', filter: { kind: 'set', values: ['Tokyo'] } },
+        {
+          columnKey: 'amount',
+          filter: { kind: 'numberSet', condition: { mode: 'comparison', operator: '>=', value: 300000 }, set: null },
+        },
+      ],
+    },
+  },
+});
+
+grid.applyState({ filters: { advancedFilter: null } }); // remove
+```
+
+- `not: true` inverts the result. For text columns, "does not contain" is saved as "contains" + `not`, and "does not equal" as "equals" + `not`. For numbers and dates, "does not equal" is the descriptor's `'!='` / `notEquals`, and "is none of" is `set` with `mode: 'exclude'`.
+- `applyState` sets the advanced filter when you pass `advancedFilter` (`null` removes it), removes it when you pass only `columnFilters`, and leaves it as it is when you pass neither. Conditions on columns that aren't in the current `columns` are dropped.
+- Changes call `onFiltersChange` / `onStateChange`.
+
+## Using it with serverSide
+
+With serverSide (`dataSource`), it comes in `getRows`'s `params.query.advancedFilter` in the same shape (only when there are usable conditions). The server builds the WHERE clause with it AND the column filters.
+
+```ts
+// Given a function that turns one condition into SQL (the same one as for column filters)
+const toWhere = (group: GridAdvancedFilterGroup): string => {
+  const parts = group.items.map((item) => {
+    if ('items' in item) return `(${toWhere(item)})`;
+    const condition = columnFilterToSql(item.columnKey, item.filter);
+    return item.not ? `NOT (${condition})` : condition;
+  });
+  return parts.join(group.join === 'or' ? ' OR ' : ' AND ');
+};
+```
+
+Choices for select-type columns come from the column's `filterOptions` (`getFilterOptions` isn't used). The descriptor shapes are in "[serverSide mode (SSRM)](/en/docs/api/server-side)" in the API reference.
+
+## Using it with `/lite`
+
+The advanced filter is the feature part `advancedFilterFeature`. It also needs the column filter's `filteringFeature` and the tool panel's `toolPanelFeature` (`standardFeatures` includes only those two). The builder is loaded later.
+
+```tsx tab="React"
+import { createSpreadsheetGrid, standardFeatures, advancedFilterFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, advancedFilter: advancedFilterFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, advancedFilterFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, advancedFilter: advancedFilterFeature } });
+```
+
+## When it doesn't apply, and other features
+
+- It has no effect in a grid with `enableColumnFilter={false}` (even if it's in the state, rows aren't filtered). In `/lite` without `advancedFilterFeature`, it warns once in development.
+- [Natural-language filter](/en/docs/guides/ai-filter) (`/ai`) keeps the advanced filter as it is (with a replacing answer, the bar says "Kept the advanced filter…"). The [AI agent tools](/en/docs/guides/ai-agent)' `get_view` counts it as one in `otherConditions.filters`.
+- The builder's texts ("+ Condition", "You have changes that are not applied" and so on) can be changed with the `advancedFilter…` keys of `localeText` ([Localization](/en/docs/guides/localization)).

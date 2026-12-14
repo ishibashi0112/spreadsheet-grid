@@ -173,4 +173,5 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, headerFilt
 - `enableColumnFilter={false}` の表には段を出しません(開発時に 1 回警告します)。`/lite` で `filteringFeature` が無いときも出しません。
 - 段は列見出しと一緒に上に留まり、固定列・[列のグループ](/docs/guides/column-groups)・列の幅と並びの変更・横のスクロールに付いていきます。
 - [ことばで絞り込み](/docs/guides/ai-filter)(`/ai`)は、2 つ目の条件のある列と、text / date の「含む」以外の条件の列を変えません(今の条件を残し、AI が変えようとしたらバーに「この列の条件はフィルター画面で変えてください」、入れ替える答えで残したら「この列の条件は残しました」を出します)。
+- 列どうしを「または」でつなぐ条件は、欄やフィルター画面では書けません。[詳細フィルター](/docs/guides/advanced-filter)(`enableAdvancedFilter`。1.21.0 から)を使います。欄の条件とは「かつ」で効きます。
 - 欄の文言(入力欄の例・読めないときの説明・読み上げの名前)は `localeText` の `headerFilter…` のキーで変えられます([英語と文言](/docs/guides/localization))。

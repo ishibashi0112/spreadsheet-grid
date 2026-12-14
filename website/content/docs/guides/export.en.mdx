@@ -158,3 +158,7 @@ const data = grid.getExportData(); // { columns, rows (2D cells) }. let grid!: S
 ```
 
 `getExportData()` only returns data, like a pure function, so multiple sheets can be built by calling it per scope or per grid. For detailed cell types, see the [API reference](/en/docs/api/handle#excel--spreadsheet-export-getexportdata).
+
+## Printing and PDF
+
+To put the grid on paper or in a PDF, call the handle's `print()` to open the browser print dialog ("Save as PDF" as the destination makes a PDF; since 1.21.0). It repeats the headers on each page and fits the table to the paper width. See [Printing and PDF](/en/docs/guides/print) for details.

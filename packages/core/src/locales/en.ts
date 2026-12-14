@@ -206,7 +206,6 @@ const GRID_LOCALE_TEXT_EN = {
   printConfirmCancel: 'Cancel',
   printTooMany: ({ count, limit }) =>
     `${count.toLocaleString('en-US')} rows are too many to print (the limit is ${limit.toLocaleString('en-US')}). Filter the rows, or export a CSV.`,
-  printClose: 'Close',
   printEmpty: 'There are no rows to print',
   printSummaryRows: ({ count }) => `${count.toLocaleString('en-US')} ${count === 1 ? 'row' : 'rows'}`,
   printSummaryFilter: 'Filter: {summary}',

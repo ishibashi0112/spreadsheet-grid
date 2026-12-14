@@ -114,7 +114,7 @@
 | `showBottomBar` | `boolean` | `true` | 下部バー(ステータスバー)の表示有無。`false` で `renderBottomBar` に関わらず一切描画しない(表示のマスタースイッチ。矛盾指定時は `renderBottomBar` より優先)。 |
 | `showBottomBarCounts` | `boolean` | `true` | 既定ボトムバーの Rows / Columns 件数 chips(左側)の表示有無。`renderBottomBar` 未指定時のみ有効。右側の Active / Selection / 選択統計 / Cols は対象外。 |
 | `showSelectionAggregates` | `boolean` | `true` | 2 セル以上を選んだとき、選択範囲の集計(平均 / データの個数 / 合計)を既定ボトムバーの右側(Active / Selection の隣の空き)に出す。数えるのは表示中のデータ行 × データ列のセルで(フィルターで隠れた行・グループ行・ラベル行・合成列は対象外)、合計 / 平均は数値と数値の文字列だけ(グループ集計と同じ判定)、データの個数は空でないセル。大きな選択は時間分割で計算し、その間は「集計中…」。SSRM では読み込み済みの行だけで計算し「読み込み済みの行のみ」と添える。`false` では計算もせず `slotContext.selectionAggregates` は `null`(「選択範囲の集計」節)。バーに入りきらない項目は、途中で切らずに丸ごと出さない(平均 → データの個数 → 合計の順に隠す。1.0.1 から)。 |
-| `showFilterChipBar` | `boolean` | `false` | フィルターチップバー(適用中の列フィルターをトップバー直下にチップで常時表示)の表示有無(opt-in)。有効フィルター 0 件時はバーごと非表示(空バーは出さない)。`showTopBar` とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア、「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外)。 |
+| `showFilterChipBar` | `boolean` | `false` | フィルターチップバー(適用中の列フィルターをトップバー直下にチップで常時表示)の表示有無(opt-in)。有効フィルター 0 件時はバーごと非表示(空バーは出さない)。`showTopBar` とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア、「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外。詳細フィルター(`enableAdvancedFilter`)も外す。1.21.0 から)。 |
 | `renderTopBar` | `(ctx: SpreadsheetGridSlotContext<T>) => ReactNode` | 内蔵トップバー | 上部バーの差し替え。未指定時は内蔵トップバー(summary chips + フィルター入力。内訳は `showTopBarSummary` / `showTopBarFilter` で制御。フィルター入力は `enableGlobalFilter=true` が前提)。`showTopBar=false` 時は本指定に関わらず描画されない。 |
 | `renderBottomBar` | `(ctx: SpreadsheetGridSlotContext<T>) => ReactNode` | 内蔵ボトムバー | 下部バーの差し替え。未指定時は内蔵ステータスバー。`showBottomBar=false` 時は本指定に関わらず描画されない。 |
 | `className` | `string` | — | ルート要素の class。 |
@@ -366,6 +366,35 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `sortPanelAdd` | `＋ 基準を追加` | `+ Add level` | 「基準を追加」のボタン。 |
 | `sortPanelClearHint` | `すべての並び替えを解除します` | `Remove all sorting` | 「すべてクリア」のツールチップ。 |
 | `sortPanelReadOnly` | `並び替えが無効のため編集できません` | `Sorting is turned off, so it can't be changed` | 並び替えが無効のときの列の選択のツールチップ。 |
+| `advancedFilterRootJoin` | `{join} の条件に合う行` | `Rows that match {join} of the conditions` | 詳細フィルター(`enableAdvancedFilter`)の組み立ての画面の一番上の行。`{join}` の所に `advancedFilterJoinAll` / `advancedFilterJoinAny` の選択が入る(1.21.0 から)。 |
+| `advancedFilterJoinAll` | `すべて` | `all` | 同上の選択の「すべての条件に合う(かつ)」(1.21.0 から)。 |
+| `advancedFilterJoinAny` | `いずれか` | `any` | 同上の選択の「どれかの条件に合う(または)」(1.21.0 から)。 |
+| `advancedFilterGroupJoin` | `まとまり: {join} に合う` | `Group: matches {join}` | 組み立ての画面のまとまりの見出し。`{join}` の所に `advancedFilterJoinAnd` / `advancedFilterJoinOr` の選択が入る(1.21.0 から)。 |
+| `advancedFilterJoinAnd` | `かつ` | `and` | 同上の選択の「かつ」(1.21.0 から)。 |
+| `advancedFilterJoinOr` | `または` | `or` | 同上の選択の「または」(1.21.0 から)。 |
+| `advancedFilterAddCondition` | `+ 条件` | `+ Condition` | 組み立ての画面の条件を足すボタン(1.21.0 から)。 |
+| `advancedFilterAddGroup` | `+ まとまり` | `+ Group` | 組み立ての画面のまとまりを足すボタン(一番外の段だけ)(1.21.0 から)。 |
+| `advancedFilterRemoveCondition` | `この条件を消す` | `Remove this condition` | 条件の × のツールチップと読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRemoveGroup` | `このまとまりを消す` | `Remove this group` | まとまりの × のツールチップと読み上げの名前(1.21.0 から)。 |
+| `advancedFilterColumn` | `列` | `Column` | 条件の列の選択の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterOperator` | `条件` | `Condition` | 条件の種類の選択の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterValue` | `値` | `Value` | 値の入力欄と、選ぶ値の一覧の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRangeStart` | `始め` | `From` | 「範囲」の始めの入力欄の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRangeEnd` | `終わり` | `To` | 「範囲」の終わりの入力欄の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRangeSeparator` | `〜` | `–` | 「範囲」の 2 つの入力欄の間の文字(1.21.0 から)。 |
+| `advancedFilterEmpty` | `条件はまだありません。「+ 条件」で足します。` | `No conditions yet. Add one with "+ Condition".` | 組み立ての画面に条件が無いときの文(1.21.0 から)。 |
+| `advancedFilterHint` | `値の入っていない条件と読めない値の条件は使いません(列の枠が点線)。` | `Conditions with no value, or a value that can't be read, are not used (dotted outline).` | 組み立ての画面の説明(1.21.0 から)。 |
+| `advancedFilterOthers` | `ほかに {items} も「かつ」で効いています。` | `{items} also apply (AND).` | 列フィルターか全体の検索も掛かっているときの文。`{items}` は `advancedFilterOthersColumns` / `advancedFilterOthersSearch` を `advancedFilterOthersSeparator` でつないだもの(1.21.0 から)。 |
+| `advancedFilterOthersColumns` | `列フィルター({count} 列)` | (数で変わる) | 同上の列フィルター(1.21.0 から)。 |
+| `advancedFilterOthersSearch` | `全体の検索` | `the search` | 同上の全体の検索(1.21.0 から)。 |
+| `advancedFilterOthersSeparator` | `・` | ` and ` | 同上の 2 つの間(1.21.0 から)。 |
+| `advancedFilterDirty` | `適用していない変更があります` | `You have changes that are not applied` | 下書きが表の絞り込みと違うときの文(1.21.0 から)。 |
+| `advancedFilterClean` | `表の絞り込みと同じです` | `Matches the table's filter` | 下書きが表の絞り込みと同じときの文(1.21.0 から)。 |
+| `advancedFilterRevert` | `元に戻す` | `Revert` | 下書きを表の絞り込みへ戻すボタン(1.21.0 から)。 |
+| `advancedFilterClearAll` | `すべて消す` | `Clear all` | 下書きの条件をすべて消すボタン(「適用」で表からも外れる)(1.21.0 から)。 |
+| `advancedFilterNoColumns` | `絞り込める列がありません` | `No columns can be filtered` | 条件にできる列(`filterType` のある列)が無いときの文(1.21.0 から)。 |
+| `advancedFilterChoicesTruncated` | `候補は先頭の {count} 件です` | `Showing the first {count} values` | 「のどれか」「のどれでもない」の候補を 100 件で切ったとき(行の値から集める列で、先頭の 50,000 行だけを見たときも)(1.21.0 から)。 |
+| `advancedFilterChoicesEmpty` | `候補がありません` | `No values` | 同上の候補が無いとき(1.21.0 から)。 |
 
 **フィルターのチップと要約**
 
@@ -402,6 +431,12 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `headerFilterPlaceholderValue` | `値` | `Value` | 見出しのフィルター欄で条件を選んだときの入力欄(1.17.0 から)。 |
 | `headerFilterAll` | `すべて` | `All` | 見出しのフィルター欄(選ぶ型の列)で値を選んでいないとき(1.17.0 から)。 |
 | `headerFilterSelected` | `{count} 件` | `{count} selected` | 見出しのフィルター欄(選ぶ型の列)で選んだ値の数(1.17.0 から)。 |
+| `advancedFilterTitle` | `詳細フィルター` | `Advanced filter` | 詳細フィルター(`enableAdvancedFilter`)の名前(ツールパネルの「フィルター」のタブの見出しと、フィルターの管理の一覧)(1.21.0 から)。 |
+| `advancedFilterChipName` | `詳細` | `Advanced` | 詳細フィルターのチップ(「詳細: …」)と、下部バーの絞り込みの要約(「1 列 + 詳細」)の名前(1.21.0 から)。 |
+| `advancedFilterEdit` | `詳細フィルターを編集` | `Edit the advanced filter` | チップとフィルターの管理の一覧の、組み立ての画面を開くボタンの読み上げの名前(1.21.0 から)。 |
+| `advancedFilterClear` | `詳細フィルターを外す` | `Clear the advanced filter` | チップとフィルターの管理の一覧の × のツールチップと読み上げの名前(1.21.0 から)。 |
+| `advancedFilterCondition` | `{column}: {condition}` | `{column}: {condition}` | 詳細フィルターの要約の 1 つの条件。`{column}` は列の名前、`{condition}` は条件の文(1.21.0 から)。 |
+| `advancedFilterNot` | `{condition} ではない` | `Not ({condition})` | 詳細フィルターの要約で、裏返した条件(`not: true`)のうち専用の文の無いもの(1.21.0 から)。 |
 
 **条件(要約と列フィルター)**
 
@@ -441,6 +476,10 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `operatorOnOrBefore` | `以前` | `On or before` | 列フィルターの演算子。 |
 | `operatorBlank` | `空白` | `Blank` | 列フィルターの演算子。 |
 | `operatorNotBlank` | `空白でない` | `Not blank` | 列フィルターの演算子。 |
+| `conditionNotContains` | `"{value}" を含まない` | `Doesn't contain "{value}"` | 詳細フィルターの要約の「を含まない」(1.21.0 から)。 |
+| `operatorNotContains` | `を含まない` | `Doesn't contain` | 詳細フィルターの条件の種類(1.21.0 から)。 |
+| `operatorAnyOf` | `のどれか` | `Is any of` | 詳細フィルターの、選ぶ型の列(`set` / `select`)の条件の種類(1.21.0 から)。 |
+| `operatorNoneOf` | `のどれでもない` | `Is none of` | 同上(1.21.0 から)。 |
 
 **列フィルター**
 
@@ -659,6 +698,23 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `newRowPlaceholder` | `ここに入力して行を追加` | `Type here to add a row` | 入力行(`newRow`)の空の入力行の、最初の編集できる列に出す文字(1.10.0 から)。表ごとに変えるときは `newRow={{ placeholder }}`。 |
 | `newRowHeader` | `新しい行` | `New row` | 入力行の行番号(「＊」)の読み上げの名前(1.10.0 から)。 |
 | `newRowDraftHeader` | `新しい行(下書き)` | `New row (draft)` | 値を書いた入力行(下書き)の行番号(「✎」)の読み上げの名前(1.10.0 から)。 |
+
+**印刷**
+
+| キー | 既定(日本語) | 英語(`localeTextEn`) | 説明 |
+| --- | --- | --- | --- |
+| `printConfirmTitle` | `印刷の確認` | `Print` | 印刷(`print()` / `printShortcut`)で 5,000 行を超えるときの確かめの画面の見出し(1.21.0 から)。 |
+| `printConfirmMessage` | `{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。` | (数で変わる) | 同上の文(1.21.0 から)。 |
+| `printConfirmContinue` | `印刷する` | `Print` | 同上の続けるボタン(1.21.0 から)。 |
+| `printConfirmCancel` | `やめる` | `Cancel` | 同上のやめるボタン(結果は `'cancelled'`)(1.21.0 から)。 |
+| `printTooMany` | `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。` | (数で変わる) | 50,000 行を超えて印刷しなかったときのセルの近くの案内(結果は `'tooMany'`)。`{limit}` は上限の行の数(1.21.0 から)。 |
+| `printEmpty` | `印刷する行がありません` | `There are no rows to print` | 印刷する行が無いときのセルの近くの案内(結果は `'empty'`)(1.21.0 から)。 |
+| `printSummaryRows` | `{count} 行` | (数で変わる) | 印刷の表の上の要約の、行の数(1.21.0 から)。 |
+| `printSummaryFilter` | `絞り込み: {summary}` | `Filter: {summary}` | 同上の絞り込み。`{summary}` は列フィルターと詳細フィルターの要約(チップと同じ文)を「かつ」でつないだもの(1.21.0 から)。 |
+| `printSummarySearch` | `検索: "{text}"` | `Search: "{text}"` | 同上の全体の検索の文字(1.21.0 から)。 |
+| `printSummaryPrinted` | `印刷 {date}` | `Printed {date}` | 同上の印刷した日時(`{date}` は `2026-12-14 10:30` の形)(1.21.0 から)。 |
+| `printSummarySeparator` | `・` | ` · ` | 同上の項目の間(1.21.0 から)。 |
+| `printUnloaded` | `読み込んでいない {count} 行は入っていません` | (数で変わる) | 同上で、serverSide のまだ読み込んでいない行があるとき(印刷するのは読み込んだ行だけ)(1.21.0 から)。 |
 
 ### 選択範囲の集計(`showSelectionAggregates`)
 
@@ -1431,6 +1487,28 @@ const validateRow = (row: Row) => {
 - 変更の追跡(`trackChanges`)の印は、保存した欄に付く(下書きの間は付かない)。
 - `/lite` では機能セットに `rowEditFeature` が要る(無いとセル単位のまま・`validateRow` は見ない。開発時に 1 回警告)。
 
+### 印刷(`print()` / `printShortcut`)
+
+ハンドルの `print()` で、表を印刷用の表にしてブラウザの印刷の画面を開きます(1.21.0 から)。PDF にするときは、印刷の画面の送り先で「PDF に保存」を選びます(グリッドは PDF のファイルを作りません)。`printShortcut` を付けると、表の中の `Ctrl+P`(Mac は `⌘P`)も表の印刷になります。`/lite` では `printFeature` を足します(`standardFeatures` には入っていない)。
+
+```tsx
+<button type="button" onClick={() => gridRef.current?.print({ title: '在庫一覧' })}>印刷</button>
+<SpreadsheetGrid ref={gridRef} rows={rows} columns={columns} onRowsChange={setRows} printShortcut />;
+
+// 選んだ範囲だけを横向きで、要約の行なし
+const result = await gridRef.current?.print({ scope: 'selection', orientation: 'landscape', summary: false });
+if (result?.status === 'tooMany') showMessage('絞り込んでから印刷してください');
+```
+
+- **印刷の表**: 書式つきのコピー(`copyFormat="rich"`)と同じ作りで、画面と同じ文字(`valueFormatter`・エディタの種類で決まる文字)・寄せ・罫線・条件付き書式の色・セルの結合(`spanRows` / `colSpan`)・列のグループの段を写す。ラベル行・行グループの小計の行・固定行・合計行も入れ、ツリーデータの木の列は深さぶん字下げする。`renderCell` の中身(ボタンや図)は写さず、セルの文字にする。色は表がダークでもライトの色で、地の色も印刷する(`print-color-adjust: exact`)。
+- **ページ**: 列の見出し(列のグループの段を含む)は各ページの上に繰り返し、行の途中ではページを分けない。表は紙の幅に収める(文字の列は折り返し、数・日付は折り返さない。それでも入らなければ文字を 12px から 7px まで小さくし、さらに入らなければ表を縮める)。紙の向きは `orientation`(既定 `'portrait'`)、余白は 10mm、幅は A4 と Letter のどちらにも入るように組む(紙の大きさは印刷の画面で選ぶ)。
+- **題名と要約**: `title` を書くと表の上に題名を出す。その下の要約の行は、絞り込みの条件・全体の検索の文字・行の数・印刷した日時(例「絞り込み: 地域: 東京 かつ 詳細: (…)・12 行・印刷 2026-12-14 10:30」)。`summary: false` で要約の行を出さない。
+- **範囲**: `scope` の `'view'`(既定)は絞り込み・並べ替えの後のすべての行(ページ送りの表でも全ページ)、`'selection'` は今の選択範囲(複数の範囲はコピーと同じ規則でつなぐ)、`'page'` はページ送りの今のページ。列は見えている列(合成列と `exportable: false` の列は除く)で、`columns` に列のキーを書くとその列をその順で入れる(`exportable: false` の列も)。合計行は `scope: 'view'` のときだけ(`includeTotalRow: false` で入れない)。serverSide は読み込んだ行だけで、読み込んでいない行の数を要約に書く。
+- **多いとき**: 5,000 行を超えると表の上に確かめの画面(「印刷する」/「やめる」)を出し、50,000 行を超えると印刷せずにセルの近くに案内を出す。印刷する行が無いときも案内を出す。
+- **結果**: `Promise<GridPrintResult>` = `{ status, rowCount }`。`'opened'` はブラウザの印刷の画面を開いた(印刷したか取り消したかはブラウザが知らせない)、`'cancelled'` は確かめの画面の「やめる」(と、確かめている間の 2 回目の `print()`)、`'tooMany'` / `'empty'` は上のとき、`'unavailable'` はサーバーの描画・外したハンドル・印刷の機能が無い構成・ブラウザが印刷の画面を開けないとき。
+- **しくみ**: 見えない `iframe` に印刷用のページを書いてそこで印刷し、印刷の画面を閉じたら(`afterprint`)外す。ページのほかの部分とページの CSS は印刷に入らない(字体はグリッドと同じ)。
+- **`printShortcut`**: グリッドの中(エディタを含む)にフォーカスがあるときの `Ctrl+P` / `⌘P` だけを受け、`print()` と同じに印刷する(`Ctrl+Shift+P` などほかの修飾キーを足したキーは受けない。IME の変換中は効かない)。グリッドの外と、書いていない表では、ブラウザのページの印刷のまま。`/lite` で `printFeature` が無いときは開発時に 1 回警告し、`print()` は `'unavailable'` を返す(呼んだときに開発時に 1 回警告)。
+
 ### キーボード操作
 
 グリッド本体フォーカス中(編集中でない)の操作一覧。フィルター入力等のフォーム要素にフォーカス中は無効。
@@ -1455,6 +1533,7 @@ const validateRow = (row: Row) => {
 | `Ctrl+D` / `Ctrl+R` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` | 下へコピー / 右へコピー / 今日の日付 / 行を選ぶ / 列を選ぶ(`excelShortcuts` に書いた表だけ。1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。書いていない表では今までどおり(グリッドは受けない)。 |
 | `Ctrl/Cmd+F` | セル内検索バーを開く(`find` が有効なとき。無効ならブラウザ標準の検索)。 |
 | `Ctrl+H` | 置換の段を開いた検索バーを開く(`find={{ replace: true }}` で置換が使えるとき。1.12.0 から。`Cmd+H` は macOS のアプリを隠すキーなので使わない)。 |
+| `Ctrl/Cmd+P` | 表を印刷する(`printShortcut` の表だけ。1.21.0 から。ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。エディタの中でも効き、IME の変換中は効かない)。書いていない表とグリッドの外では、ブラウザのページの印刷(「印刷(`print()` / `printShortcut`)」節)。 |
 | `Ctrl/Cmd+A` | 全体選択(2 回目で解除)。 |
 | `Delete` / `Backspace` | 選択セル(なければアクティブセル)の値クリア。編集不可セルは対象外。クリア値は「空文字のペースト」と同じ規則(`parseClipboardValue('')` 経由、未定義なら `''`)。変更が無ければ no-op(undo 履歴にも積まれない)。 |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo(詳細は命令的 API の「undo / redo」節)。 |
@@ -1811,6 +1890,54 @@ const columns: GridColumn<Item>[] = [
 - **記述子**: 2 つ目は記述子の `second: { join: 'and' | 'or'; condition }`(`condition` は 1 つ目と同じ形)、text / date の条件の種類は `mode`(省くと「含む」)。1 つ目だけの条件は 1.16 までと同じ形のまま(serverSide のサーバーは「serverSide モード(SSRM)」節の wire format を参照)。
 - **見出しのフィルター欄**: 2 つ目のある列の欄は読み取り専用の要約になり、押すとフィルター画面を開く。
 - **ことばで絞り込み(`/ai`)**: 2 つ目のある列と、text / date の「含む」以外の条件の列は、AI のバーでは変えない(今の条件は残し、AI が変えようとしたらバーに「この列の条件はフィルター画面で変えてください」)。
+
+### 詳細フィルター(`enableAdvancedFilter`)
+
+`enableAdvancedFilter` で、ツールパネルの「フィルター」のタブに組み立ての画面を出し、いくつかの列の条件を「すべて(かつ)」「いずれか(または)」でつないで絞り込めます(1.21.0 から)。「地域が東京 または 金額が 300 以上」のように、列フィルター(列どうしはいつも「かつ」)では書けない条件に使います。列フィルター・見出しのフィルター欄・全体の検索とは「かつ」で効きます。`/lite` では `advancedFilterFeature` と `filteringFeature`・`toolPanelFeature` を足します(`standardFeatures` には入っていない)。
+
+```tsx
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  columns={columns} // 条件にできるのは filterType のある列
+  onRowsChange={setRows}
+  enableAdvancedFilter
+  showFilterChipBar
+/>;
+
+// コードから入れる(地域が東京 または 金額が 300 以上)
+gridRef.current?.applyState({
+  filters: {
+    advancedFilter: {
+      join: 'or',
+      items: [
+        { columnKey: 'area', filter: { kind: 'set', values: ['東京'] } },
+        { columnKey: 'amount', filter: { kind: 'number', raw: '300 以上', parsed: { mode: 'comparison', operator: '>=', value: 300 } } },
+      ],
+    },
+  },
+});
+gridRef.current?.openAdvancedFilter(); // 組み立ての画面を開く
+```
+
+| 列の `filterType` | 条件の種類 |
+| --- | --- |
+| `text` / `textSet` / `date` | を含む / を含まない / 等しい / 等しくない / で始まる / で終わる / 空白 / 空白でない(比べ方は列フィルターと同じ = 大文字と小文字を区別しない) |
+| `number` / `numberSet` | 以上 / 以下 / より大きい / 未満 / 等しい / 等しくない / 範囲 / 空白 / 空白でない(値は全角の数字と 3 桁区切りも読む) |
+| `dateSet` | 以降 / 以前 / 等しい / 等しくない / 範囲 / 空白 / 空白でない(値はブラウザの日付の入力欄で選ぶ) |
+| `select` / `set` | のどれか / のどれでもない(値は候補から選ぶ。候補は列の `filterOptions`、無ければ行の値(先頭の 50,000 行)から 100 件まで) |
+| `'auto'` | 列フィルターの画面と同じく推定した種類の条件 |
+
+- **組み立て**: 一番上の行の「すべて / いずれか」で一番外のつなぎを選び、「+ 条件」で「列・条件の種類・値」の行を足す。「+ まとまり」で 1 段だけ中にまとまりを作れる(まとまりのつなぎは外と逆で始まる = 外が「すべて」なら中は「または」。中で選び直せる)。列の選択に出るのは、見えている列と行グループの元の列のうち `filterType` のある列(`custom` は除く)。値の入っていない条件と読めない値の条件は使わない(列の枠が点線)。
+- **適用**: 「適用」を押すまで表は変わらない。下書きはタブやパネルを閉じても残り、表と違う間は「適用していない変更があります」と出る(「元に戻す」で表の絞り込みへ戻す。「すべて消す」→「適用」で外す)。チップの ×・`applyState` など、ほかの所で詳細フィルターが変わったときは、下書きを捨てて新しい条件を見せる。
+- **画面で変えられない条件**: `applyState` で入れた、画面の 1 行で表せない条件(2 つ目の条件・選んだ値も持つ条件・日付のプリセット・`custom`・3 段目のまとまりなど)は、要約の文と × だけで見せ、「適用」してもそのまま残す。
+- **ほかの絞り込みと**: 「列フィルター かつ 詳細フィルター かつ 全体の検索」。組み立ての画面の下に「ほかに 列フィルター(1 列) も「かつ」で効いています。」のように出す。
+- **チップと要約**: チップバー(`showFilterChipBar`)のチップは「詳細: (地域: 東京 または 金額: 300 以上)」の 1 つ(押すと組み立ての画面、× で外す)。フィルターの管理の一覧・上部バーの要約(「絞り込み: 1 列 + 詳細」)・ツールパネルのタブの数にも 1 つとして入る。チップバーの「すべてクリア」は詳細フィルターも外し、ツールパネルの「フィルター」のタブの「すべてクリア」は列フィルターだけを外す。
+- **状態**: `GridState.filters.advancedFilter`(型 `GridAdvancedFilter` = `{ join: 'and' | 'or'; items }`。`items` は条件 `{ columnKey, filter, not? }` かまとまり)。`filter` は列フィルターと同じ記述子で、同じ規則で判定する(隠した列も)。`not: true` は結果を裏返す(画面の文字の列の「を含まない」= 「含む」+ `not`、「等しくない」= 「等しい」+ `not`。数・日付の「等しくない」は記述子の `'!='` / `notEquals`、「のどれでもない」は `set` の `mode: 'exclude'`)。掛けていないときはキーが無い。`applyState` は、`advancedFilter` を渡せばそれに(`null` で外す)、`columnFilters` だけを渡すと外し、どちらも渡さなければそのまま(今の `columns` に無い列の条件は捨てる)。変わると `onFiltersChange` / `onStateChange` も呼ぶ。
+- **serverSide**: `query.advancedFilter` に同じ形で載る(使える条件があるときだけ)。サーバーは列フィルターと「かつ」で WHERE を組む(「serverSide モード(SSRM)」節の「query 配線」)。選ぶ型の列の候補は列の `filterOptions` から(`getFilterOptions` は使わない)。
+- **`manualFiltering`**: 行は絞らず、状態と通知だけを変える(列フィルターと同じ)。
+- **AI**: ことばで絞り込み(`/ai`)は詳細フィルターを変えずに残す(replace のときはバーに「詳細フィルターは残しました…」)。エージェントの道具の `get_view` は `otherConditions.filters` に 1 つと数える。
+- **効かないとき**: `enableColumnFilter={false}` の表では効かない(状態に入っていても絞らない)。`/lite` で `advancedFilterFeature` が無いときは開発時に 1 回警告する。
 
 ### 値フォーマッタ(UI 表示)
 
@@ -3155,11 +3282,11 @@ const buffer = await writeXlsx({
 | メソッド | 説明 |
 | --- | --- |
 | `getState()` | 永続化対象(手動リサイズ幅 / フィルター / ソート)のスナップショット `GridState` を返す(純粋・副作用なし)。新規オブジェクトなのでそのまま `JSON.stringify` して保存できる。 |
-| `applyState(state)` | `getState()` の値を適用する。**渡したスライスだけを変え、省略した(`undefined` の)スライスは今のまま残す**(`{ sort }` だけなら列幅とフィルターはそのまま。`filters` も `globalText` / `columnFilters` の片方だけ渡せる。引数の型は `GridStatePatch`)。外部入力は内部で防御的に正規化され(形の合わない列フィルターは捨てる)、**今の `columns` に無い列の幅 / 列フィルター / ソートも捨てる**(開発時に警告。列定義を渡してから呼ぶ。自動グループ列などグリッドが足す列の幅は残す。捨てても今の状態と変わらなければ `onStateChange` は呼ばないので、列を消した後の古い保存状態は `applyState` の後の `getState()` の値で保存し直す)。1 回の再描画で反映し(フィルターと並べ替えを一度に渡しても、並べ替えだけの画面を挟まない)、直後の `getState()` は渡した値を返す。clientSide / serverSide 双方に効く(SSRM は `filters`/`sort` 変化がクエリへ載り再取得)。 |
+| `applyState(state)` | `getState()` の値を適用する。**渡したスライスだけを変え、省略した(`undefined` の)スライスは今のまま残す**(`{ sort }` だけなら列幅とフィルターはそのまま。`filters` も `globalText` / `columnFilters` / `advancedFilter` のどれかだけ渡せる。`columnFilters` だけを渡すと詳細フィルターは外れる(1.21.0 から)。引数の型は `GridStatePatch`)。外部入力は内部で防御的に正規化され(形の合わない列フィルターは捨てる)、**今の `columns` に無い列の幅 / 列フィルター / ソートも捨てる**(開発時に警告。列定義を渡してから呼ぶ。自動グループ列などグリッドが足す列の幅は残す。捨てても今の状態と変わらなければ `onStateChange` は呼ばないので、列を消した後の古い保存状態は `applyState` の後の `getState()` の値で保存し直す)。1 回の再描画で反映し(フィルターと並べ替えを一度に渡しても、並べ替えだけの画面を挟まない)、直後の `getState()` は渡した値を返す。clientSide / serverSide 双方に効く(SSRM は `filters`/`sort` 変化がクエリへ載り再取得)。 |
 
 マウントの時点で戻す状態が分かっているときは、`applyState` の代わりに prop の `initialState` に渡す(最初の描画・サーバーの描画・serverSide の最初の `getRows` から効く。`columns` は使わない)。列の並び / 表示 / 固定(`columns`)も戻すときは、`restoreColumnsFromState(columns, saved)` で保存した列メタを列定義へ当てた配列を作り、`columns` prop に渡す(下の例。`applyState` と同じ規則で、保存に無い列は末尾、今の列に無い保存の列は捨てる。幅は `initialState` の `columnWidths` で戻すので列定義へは焼き込まない。保存した `columns` が無い / 読めないときは渡した配列をそのまま返す。readonly の配列も渡せる)。今の列に無い列の幅 / フィルター / ソートは捨てるが、マウント時は `onStateChange` を呼ばないので保存した値には残り、開くたびに開発時の警告が出る。消すときは、マウントの後に `getState()` の値で保存し直す。
 
-`GridState`: `{ version, columnWidths, filters, sort, columns?, collapsedGroups?, closedColumnGroups?, closedTreeRows?, page?, pageSize? }`(`closedTreeRows` はツリーデータ(`treeData`)のとき閉じている親の行のキー。1.9.0 から)。`applyState` の引数の `GridStatePatch` は、その各フィールドを省略できる形(`filters` は `{ globalText?, columnFilters? }`)で、`getState()` の値はそのまま渡せる(全部のフィールドがあるので全部置き換わる)。`version` はマイグレーション用(現行 `2`)。`columns` は **列メタ(可視 / 順序 / ピン)のスナップショット**(`GridColumnState[]` = `{ key, visible?, pinned?, rowGroup? }`。`rowGroup` は `includeGroupingInState` のときだけ。配列順 = 列順)で、`getState()` は常に出力し、`applyState()` は **`onColumnsChange` が指定されているときだけ** `columns` prop へ反映する(並び / 表示 / 固定 / グループ化が今と同じなら `onColumnsChange` は呼ばない(1.3.0 から)。列順 / ピン / 可視も復元される点に注意。v1 形式 = `columns` 無しの保存値は列メタを触らない後方互換)。復元した `columns` 配列は固定列ごと(左固定 → 中央 → 右固定)の順に並べ直される(画面上の列順は同じ。列のドラッグ並べ替えと同じ規則で、2 回目以降の `applyState` では順序は変わらない)。`flex` / 列定義そのものは含めない。`activeCell` / `selection` などの一時 UI も含めない。`columnWidths` は**手動リサイズ / autoSize / `applyState` で幅が決まった列だけ**を持つ(それ以外の列は `width` / `flex` で描画され、エントリを持たない)。`columns` を同じ内容の別参照で渡し直しても消えず、列が削除されたとき・その列の `flex` / `pinned` 指定が変わったとき・`width` がエントリと異なる値に指定し直されたとき・列のリセット時にだけ捨てられる。そのため `applyState(getState())` は冪等で、保存値に既定幅が焼き込まれることもない(後からコードで `width` を変えれば、手動リサイズしていない列には反映される)。`custom` フィルターの `value`(`unknown`)は深いコピーをしないため、シリアライズ可能性は consumer 責務。`applyState` は壊れた / 部分的な入力にも耐える(非数値の幅・`kind` 無し / 未知 `kind` / 配列であるべき `values` が欠けた列フィルター・不正な `direction` は捨てる。`columns` に同じ `key` が重なっていたら最初の 1 つだけ使う)。
+`GridState`: `{ version, columnWidths, filters, sort, columns?, collapsedGroups?, closedColumnGroups?, closedTreeRows?, page?, pageSize? }`(`closedTreeRows` はツリーデータ(`treeData`)のとき閉じている親の行のキー。1.9.0 から。`filters.advancedFilter` は詳細フィルター(`enableAdvancedFilter`)を掛けているときだけ。1.21.0 から)。`applyState` の引数の `GridStatePatch` は、その各フィールドを省略できる形(`filters` は `{ globalText?, columnFilters?, advancedFilter? }`)で、`getState()` の値はそのまま渡せる(全部のフィールドがあるので全部置き換わる)。`version` はマイグレーション用(現行 `2`)。`columns` は **列メタ(可視 / 順序 / ピン)のスナップショット**(`GridColumnState[]` = `{ key, visible?, pinned?, rowGroup? }`。`rowGroup` は `includeGroupingInState` のときだけ。配列順 = 列順)で、`getState()` は常に出力し、`applyState()` は **`onColumnsChange` が指定されているときだけ** `columns` prop へ反映する(並び / 表示 / 固定 / グループ化が今と同じなら `onColumnsChange` は呼ばない(1.3.0 から)。列順 / ピン / 可視も復元される点に注意。v1 形式 = `columns` 無しの保存値は列メタを触らない後方互換)。復元した `columns` 配列は固定列ごと(左固定 → 中央 → 右固定)の順に並べ直される(画面上の列順は同じ。列のドラッグ並べ替えと同じ規則で、2 回目以降の `applyState` では順序は変わらない)。`flex` / 列定義そのものは含めない。`activeCell` / `selection` などの一時 UI も含めない。`columnWidths` は**手動リサイズ / autoSize / `applyState` で幅が決まった列だけ**を持つ(それ以外の列は `width` / `flex` で描画され、エントリを持たない)。`columns` を同じ内容の別参照で渡し直しても消えず、列が削除されたとき・その列の `flex` / `pinned` 指定が変わったとき・`width` がエントリと異なる値に指定し直されたとき・列のリセット時にだけ捨てられる。そのため `applyState(getState())` は冪等で、保存値に既定幅が焼き込まれることもない(後からコードで `width` を変えれば、手動リサイズしていない列には反映される)。`custom` フィルターの `value`(`unknown`)は深いコピーをしないため、シリアライズ可能性は consumer 責務。`applyState` は壊れた / 部分的な入力にも耐える(非数値の幅・`kind` 無し / 未知 `kind` / 配列であるべき `values` が欠けた列フィルター・不正な `direction` は捨てる。`columns` に同じ `key` が重なっていたら最初の 1 つだけ使う)。
 
 行のグループ化(列の `rowGroup`)とグループの開閉は、既定では `GridState` に入らない。prop の `includeGroupingInState` を付けると入る(1.2.0 から): `columns` の各列のうち `rowGroup` を書いた列に `rowGroup`(`true` / `false`)が、`collapsedGroups` に折りたたんだグループのキー(`GridGroupRow.groupKey`)の配列が入り、グループの開閉でも `onStateChange` が呼ばれる。戻すときは、`restoreColumnsFromState(columns, saved)` が保存にある列の `rowGroup` を列定義へ当て(グループ化の階層は列の順なので並びも戻る。グループ元の列どうしの順は、固定のペインごとの並べ直しでも変えない)、`initialState` / `applyState` が `collapsedGroups` を戻す(`collapsedGroups` は渡したときだけ変える。今の行に無いキーは画面には効かないが `collapsedGroups` には残る = 絞り込みを外すと閉じたまま戻る。グループが入れ替わり続ける表では、保存する前に `getGroupRows()` にあるキーだけへ絞る)。`applyState` で `columns` を戻すときも `rowGroup` が戻る(`onColumnsChange` があるとき)。グループのキーは列のキーと値から作る文字列で、行を取り直しても変わらない(中の形は決まっていないので、自分で組み立てずに `getGroupRows()` / 保存した値から使う)。
 
@@ -3252,7 +3379,7 @@ async function Orders({ searchParams }: { searchParams: Promise<{ sort?: string 
 
 clientSide の操作状態(グローバルフィルター・列フィルター・ソート)を `ServerSideQuery` に組み立て、`getRows` の `params.query` として送出する(フィルター/ソートの実行はサーバへ委ねる)。
 
-- **`ServerSideQuery`**: `{ globalText?: string; columnFilters?: Record<string, ColumnFilterValue>; sort?: GridSortState }`。全フィールドが空のときは `{}` を渡す。
+- **`ServerSideQuery`**: `{ globalText?: string; columnFilters?: Record<string, ColumnFilterValue>; advancedFilter?: GridAdvancedFilter; sort?: GridSortState }`。全フィールドが空のときは `{}` を渡す。
 - **列フィルターの wire format**: `ColumnFilterValue` は `kind` を持つ discriminated union で、**そのまま**送出される(サーバはこの記述子を解釈して WHERE を組む)。`kind` 別の shape:
   - `{ kind: 'set'; mode?: 'include' | 'exclude'; values: string[] }` — `mode` で `values` の意味が変わる(`'include'` = 選んだ値 / `'exclude'` = 外した値。省略は `'include'`)。どちらになるかは候補の数では決まらない: 全選択から外し始めたとき、`filterOptions` の無い列は `'exclude'`(外した値)、`filterOptions` のある列は `'include'`(残った値)になり、その後のチェックの付け外しでは `mode` を保つ。検索して Enter は `'include'`(検索に合う値)、0 件の選択は `'include'` の空配列。空白のセルは `''`。サーバは `mode` に応じて IN / NOT IN を組む(NULL と空文字を `''` として扱う)。
   - `{ kind: 'number'; raw: string; parsed }` — `parsed` は `{ mode: 'comparison'; operator: '>' | '>=' | '<' | '<=' | '=' | '!='; value: number }` / `{ mode: 'range'; min: number; max: number }`(両端含む)/ `{ mode: 'blank' }` / `{ mode: 'notBlank' }` / `null`(=`raw` で部分一致。旧 UI の互換値)。判定は常に `parsed` が正で、`raw` は人間可読の表示文字列(グリッドの文言 `localeText` で作る。AI のバー(`/ai`)が入れた条件はバーの `localeText` で作る。既定は「10 以上」のような日本語、`localeTextEn` では「≥ 10」のような英語(1.0.2 から。1.0.1 までは言語によらず日本語)。旧値は「>=10」等の式文字列)。サーバーの判定には `parsed` を使い、`raw` は使わない。比較 / 範囲では**空白セル(null / undefined / 空文字)は不一致**(空白の抽出は `blank` / `notBlank`)。
@@ -3264,6 +3391,7 @@ clientSide の操作状態(グローバルフィルター・列フィルター�
   - `{ kind: 'select'; value }` — セルの値の文字列と `value` の完全一致。
   - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(サーバ解釈は利用側責務)。
   - アクティブなフィルターのみ送出される。`columnFilters` のキーの順は決めていない(列を絞った順のまま。取り直すかどうかは内部でキーを並べてから比べるので、順だけが違っても取り直さない。1.17.0 の実アプリの点検で記述を直した)。
+- **詳細フィルター(`advancedFilter`。1.21.0 から)**: `enableAdvancedFilter` の表で詳細フィルターを掛けているときだけ載る。形は `{ join: 'and' | 'or'; items }` で、`items` は条件 `{ columnKey; filter; not? }` か、同じ形のまとまり(組み立ての画面で作るのは 2 段まで。`applyState` で入れたものはもっと深いこともある)。`filter` は上の列フィルターの記述子と同じ形で、`not: true` は結果を裏返す(NOT)。判定は **columnFilters(列どうしは AND)AND advancedFilter AND globalText**(例: `price >= 1000 AND (area IN ('東京') OR NOT (name LIKE '%試%'))`)。値の入っていない条件と空のまとまりは載らない。
 - **debounce**: query(filter/sort)の変更は約 300ms 静止後に一度だけ送出する(キーストロークごとの再フェッチを合体)。入力欄の表示自体は即時反映される。見出しのフィルター欄(`headerFilters`)は打ち終えて 300ms 後に条件を入れるので、問い合わせは最後の文字から約 600ms 後になり、1 文字ずつ 600ms 以上空けて打つと文字ごとに問い合わせる(前の問い合わせは `getRows` の `signal` で止まる。1.17.0 から)。
 - **scroll-reset**: query が変わると結果セットが総入れ替えされるため、スクロールは先頭に戻る。
 - **enable\* フラグ**: serverSide でも `enableSorting` / `enableColumnFilter` / `enableGlobalFilter`(いずれも既定 true)が有効。サーバ非対応の操作を塞ぎたい場合に false にする。
@@ -3568,6 +3696,7 @@ export async function POST(req: Request) {
 - **置き換えと足し算**: AI は「今の条件を空にしてから入れる(replace)」か「今の条件に足す・直す(refine。「さらに」「〜だけ」など)」を選ぶ。今の条件は毎回 AI に渡すので、「さらに 1 万円以上」のような続けての頼みができる(前の文は覚えていない)。replace でも、AI が変えられない条件(AI に見せていない列の条件と並び、絞り込めない列のフィルター)と隠した列はそのまま(AI に見せていない列の並びは、AI の並びが今と同じなら元の位置のまま、変わったら AI の並びの後ろ)。refine で「条件 + 値の選択」の列(`numberSet` / `textSet` / `dateSet`)の片方だけを変えたときは、もう片方は残す。
 - **値の選択**: AI は値の選択を毎回まるごと書く(refine で 1 つ足すときも今の値を書き直す)。`""` は空白のセル(フィルター画面の「(空白)」)。今の選択にある値は書かれたまま使う(言い直しで `'100.00'` を `'100'` のように書き換えない)。今の選択が 500 件を超えるときは先頭の 500 件だけを AI に渡し、残りは refine で同じ条件(含める / 除く)のまま書き直したとき(replace では渡した 500 件をすべて書き直したとき)も残す。選択を入れ替えるときは、AI が同じ答えの中で先にその列を外す(`clear`)。AI が選んだ値が 1 つも無いときは、残りだけの選択にせず今の選択のまま。値の並びだけが違う書き直しでは変えない。
 - **2 つの条件の列**(1.17.0 から): 2 つ目の条件(`filterConditions: 2`)のある列と、text / date の「含む」以外の条件の列は AI が変えない(その列の今の条件は AI に渡さず、replace でも残す。AI がその列を変えようとしたら、バーに「この列の条件はフィルター画面で変えてください」(`conditionsFixed`)、replace で触れずに残したら「この列の条件は残しました(フィルター画面で変えられます)」(`conditionsKept`)を出す)。AI が入れる条件は 1 つの列に 1 つ。
+- **詳細フィルター**(1.21.0 から): 詳細フィルター(`enableAdvancedFilter`)は AI が変えない(AI に渡さず、replace でも残す。replace で残したときは、バーに「詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)」(`advancedFilterKept`)を出す)。
 
 ### 送るものと検査
 
@@ -3650,6 +3779,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `oneSelection` | `値の選択は 1 列に 1 つまでです` | `Only one value choice per column` | 1 列に値の選択が 2 つ。 |
 | `conditionsFixed` | `この列の条件はフィルター画面で変えてください` | `Change this column's conditions in its filter` | 2 つの条件か「含む」以外の文字の条件の列(AI では変えない)。1.17.0 から。 |
 | `conditionsKept` | `この列の条件は残しました(フィルター画面で変えられます)` | `Kept this column's conditions (change them in its filter)` | replace で残した、AI が変えない条件の列。1.17.0 から。 |
+| `advancedFilterKept` | `詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)` | `Kept the advanced filter (change it in the Filters tab of the tool panel)` | replace で残した詳細フィルター(AI では変えない)。1.21.0 から。 |
 | `unreadableFilters` | `読めない条件({count} 件)は使えません` | `Unreadable conditions ({count}) can't be used` | 読めない条件。 |
 | `noNumberRange` | `範囲の両端の数がありません` | `The range needs two numbers` | 数の範囲の両端が無い。 |
 | `notNumber` | `{value}は数として読めません` | `{value} is not a number` | 数として読めない。 |
@@ -3795,7 +3925,7 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。上の `truncated` はどれかの範囲が切れたら `true`、上の `notLoaded` / `note` は最後の範囲のもので、ほかの範囲のものは `ranges` のそれぞれに入る。1.19.0 から) |
 | `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, marked, skipped, rowCounts, undoable?, saved? }` |
 
-- **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類)があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
+- **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類・詳細フィルター(1 つと数える。1.21.0 から))があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
 - **位置**: `read_rows` の `start` と `go_to_row` の `index` は同じ数え方で、今の並びのデータの行の位置(0 から)。グループ行・ラベル行・入力行は数えず、ツリーデータの閉じた親の下の行と行グルーピングの閉じたグループの中の行も数える(画面で何行目かとは違うことがある)。`go_to_row` はその行を開いて見せる。
 - **行のキー**: `read_rows` / `read_selection` の `key`、`get_view` の選択とアクティブセルの `rowKey` は、読む / 書く道具(`readRows` / `readSelection` / `editCells`)のどれかを許したときだけ出す(見え方の道具だけのときは出さない。キーが顧客の番号などのこともあるため)。数のキーを文字で書いても(`'3'`)引ける。グループ行・入力行のキーは `null`。
 - **`set_cells` の結果**: `marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの `{ rowKey, column, message }`。`skipped` の `reason` は `setCellValues` と同じ(列は書けるのに `canEditCell` で止められたセルは `message` に一言)。`rowCounts` は書いた後の件数(書いた行が絞り込みから外れたり並びが変わったりするので、続けて読むときは `start: 0` から読み直す)。`undoable` は `Ctrl/Cmd+Z` で戻せるか(serverSide は `false` = すぐ保存されて戻せない)。`saved` は serverSide のときだけで、保存できたら `true`、10 秒たっても決着しなければ `'pending'`。保存に失敗したら(表は元の値へ戻る)`{ ok: false }`。

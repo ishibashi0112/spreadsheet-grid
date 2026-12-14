@@ -556,7 +556,8 @@ export type ColumnFilterValue =
   | CustomColumnFilterValue;
 
 // 追加(1.21.0 / 詳細フィルター): 詳細フィルターの 1 つの条件です。filter は列フィルターと同じ記述子(同じ規則で評価)で、
-//   not: true のときは結果を裏返します(「含まない」= 含む + not、「等しくない」= 等しい + not、「いずれでもない」= set + not)。
+//   not: true のときは結果を裏返します(組み立ての画面の文字の列の「を含まない」= 含む + not、「等しくない」= 等しい + not。
+//   数・日付の「等しくない」は記述子の '!=' / notEquals、選ぶ型の列の「のどれでもない」は set の mode: 'exclude')。
 export type GridAdvancedFilterCondition = {
   columnKey: string;
   filter: ColumnFilterValue;
@@ -3356,8 +3357,6 @@ export type GridLocaleText = {
   printConfirmCancel: string;
   /** 同上で、行が多すぎて(50,000 行を超える)印刷しないときの文。既定 `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。`、英語は数を入れた文(関数)。 */
   printTooMany: GridLocaleTextTemplate<{ count: number; limit: number }>;
-  /** 同上の文の「閉じる」のボタン。既定 `閉じる`、英語 `Close`。 */
-  printClose: string;
   /** 同上で、印刷する行が無いときにセルの近くに出す案内。既定 `印刷する行がありません`、英語 `There are no rows to print`。 */
   printEmpty: string;
   /** 同上の表の上の要約の行の数。既定 `{count} 行`、英語は数で変わる(関数)。 */
@@ -4624,7 +4623,8 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * `getState()` の値を適用する。**渡したスライスだけを変え、省略した(`undefined` の)
    * スライスは今のまま残す**(`{ sort }` だけなら列幅とフィルターはそのまま。`filters` も
-   * `globalText` / `columnFilters` の片方だけ渡せる。引数の型は `GridStatePatch`)。
+   * `globalText` / `columnFilters` / `advancedFilter` のどれかだけ渡せる。`columnFilters`
+   * だけを渡すと詳細フィルターは外れる(1.21.0 から)。引数の型は `GridStatePatch`)。
    * 外部入力は内部で防御的に正規化され(形の合わない列フィルターは捨てる)、**今の `columns`
    * に無い列の幅 / 列フィルター / ソートも捨てる**(開発時に警告。列定義を渡してから呼ぶ。
    * 自動グループ列などグリッドが足す列の幅は残す。捨てても今の状態と変わらなければ `onStateChange`
@@ -6608,7 +6608,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * フィルターチップバー(適用中の列フィルターをトップバー直下にチップで常時表示)
    * の表示有無(opt-in)。有効フィルター 0 件時はバーごと非表示(空バーは出さない)。`showTopBar`
    * とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア、
-   * 「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外)。
+   * 「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外。
+   * 詳細フィルター(`enableAdvancedFilter`)も外す。1.21.0 から)。
    *
    * @defaultValue `false`
    */

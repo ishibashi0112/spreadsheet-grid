@@ -257,7 +257,6 @@ export const DEFAULT_PRINT_LOCALE_TEXT = {
   printConfirmContinue: '印刷する',
   printConfirmCancel: 'やめる',
   printTooMany: '{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。',
-  printClose: '閉じる',
   printEmpty: '印刷する行がありません',
   printSummaryRows: '{count} 行',
   printSummaryFilter: '絞り込み: {summary}',

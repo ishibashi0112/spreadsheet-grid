@@ -452,6 +452,11 @@ type Settings = {
   headerFilters: 'off' | 'on' | 'operators';
   // 追加(1.17.0): 1 つの列に 2 つの条件(filterConditions={2})。ON で列フィルターの画面に「＋ 条件を追加」を出す。
   filterConditions: boolean;
+  // 追加(1.21.0): 詳細フィルター(enableAdvancedFilter)。ON でツールパネルの「フィルター」のタブに組み立ての画面を出し、いくつかの
+  //   列の条件を「すべて / いずれか」でつなげる(上の「詳細フィルターを開く」ボタンも)。
+  advancedFilter: boolean;
+  // 追加(1.21.0): 印刷(printShortcut)。ON で表の中の Ctrl+P(⌘P)が表の印刷になり、上に「印刷する(print)」ボタンを出す。
+  printShortcut: boolean;
   // 追加(1.16.0): セルの結合(列の spanRows)。ON でカテゴリと状態の列の同じ値の続く行を縦に 1 つのセルにする
   //   (カテゴリで並べ替えると結合が見える)。
   cellSpan: boolean;
@@ -582,6 +587,8 @@ const DEFAULTS: Settings = {
   pagination: false,
   headerFilters: 'off',
   filterConditions: false,
+  advancedFilter: false,
+  printShortcut: false,
   cellSpan: false,
   loading: false,
   fillHandle: false,
@@ -656,6 +663,8 @@ const PRESETS: { id: PresetId; label: string; hint: string; labelEn: string; hin
       hoverHighlight: 'cross',
       headerFilters: 'on',
       filterConditions: true,
+      advancedFilter: true,
+      printShortcut: true,
       rangeDecorations: true,
       cellNote: true,
       cellNotes: true,
@@ -818,6 +827,8 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.pagination ? ['  pagination'] : []),
     ...(s.headerFilters === 'operators' ? ['  headerFilters={{ operators: true }}'] : s.headerFilters === 'on' ? ['  headerFilters'] : []),
     ...(s.filterConditions ? ['  filterConditions={2}'] : []),
+    ...(s.advancedFilter && s.enableColumnFilter ? ['  enableAdvancedFilter'] : []),
+    ...(s.printShortcut ? ['  printShortcut'] : []),
     ...(s.loading ? ['  loading'] : []),
     // 追加(1.2.0): pasteFillsSelection は既定 true、activeCellFollows は既定 'position' のため、既定と違うときだけ載せる。
     ...(s.pasteFillsSelection ? [] : ['  pasteFillsSelection={false}']),
@@ -1302,6 +1313,8 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       enableColumnFilter={settings.enableColumnFilter}
       headerFilters={settings.headerFilters === 'off' ? undefined : settings.headerFilters === 'operators' ? { operators: true } : true}
       filterConditions={settings.filterConditions ? 2 : undefined}
+      enableAdvancedFilter={settings.advancedFilter}
+      printShortcut={settings.printShortcut}
       enableGlobalFilter={settings.enableGlobalFilter}
       globalFilterMatch={settings.globalFilterMatch}
       enableColumnMenu={settings.enableColumnMenu}
@@ -1422,6 +1435,28 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
 
   return (
     <div className="flex flex-col gap-2">
+      {(settings.advancedFilter && settings.enableColumnFilter) || settings.printShortcut ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {settings.advancedFilter && settings.enableColumnFilter ? (
+            <button
+              type="button"
+              className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+              onClick={() => gridRef.current?.openAdvancedFilter()}
+            >
+              {t('詳細フィルターを開く(openAdvancedFilter)', 'Open the advanced filter (openAdvancedFilter)')}
+            </button>
+          ) : null}
+          {settings.printShortcut ? (
+            <button
+              type="button"
+              className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+              onClick={() => void gridRef.current?.print({ title: t('プレイグラウンド', 'Playground') })}
+            >
+              {t('印刷する(print)', 'Print (print)')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {settings.highlightChanges ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <button
@@ -1845,6 +1880,13 @@ export function Playground() {
             disabled={!settings.enableColumnFilter}
             onChange={(v) => set('filterConditions', v)}
           />
+          <Toggle
+            name={t('詳細フィルター(すべて / いずれか)', 'Advanced filter (all / any)')}
+            prop="enableAdvancedFilter"
+            checked={settings.advancedFilter}
+            disabled={!settings.enableColumnFilter}
+            onChange={(v) => set('advancedFilter', v)}
+          />
           <Toggle name={t('全体のフィルター', 'Global filter')} prop="enableGlobalFilter" checked={settings.enableGlobalFilter} onChange={(v) => set('enableGlobalFilter', v)} />
           <SelectField
             name={t('全体のフィルターが見る文字', 'What the global filter matches')}
@@ -2040,6 +2082,7 @@ export function Playground() {
           <Toggle name={t('検索と置換(Ctrl+H)', 'Find and replace (Ctrl+H)')} prop="find.replace" checked={settings.findReplace} onChange={(v) => set('findReplace', v)} />
           <Toggle name={t('書式つきのコピー', 'Rich copy')} prop='copyFormat="rich"' checked={settings.richCopy} onChange={(v) => set('richCopy', v)} />
           <Toggle name={t('列の名前の行もコピー', 'Copy column headers')} prop="copyHeaders" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
+          <Toggle name={t('印刷(表の中の Ctrl+P)', 'Print (Ctrl+P in the grid)')} prop="printShortcut" checked={settings.printShortcut} onChange={(v) => set('printShortcut', v)} />
           <Toggle name={t('フィルハンドル', 'Fill handle')} prop="fillHandle" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
           <Toggle
             name={t('範囲いっぱいに貼る', 'Paste fills the selection')}

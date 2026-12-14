@@ -11,6 +11,25 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 詳細フィルター。`enableAdvancedFilter` で、ツールパネルの「フィルター」のタブに組み立ての画面を出し、いくつかの列の条件を「すべて(かつ)」「いずれか(または)」でつないで絞り込めます(「地域が東京 または 金額が 30 万以上」のように、列どうしがいつも「かつ」の列フィルターでは書けない条件)。
+  - 「+ 条件」で「列・条件の種類・値」の行を足し、「+ まとまり」で 1 段だけ中にまとまりを作れます(まとまりのつなぎは外と逆で始まる)。条件の種類は列フィルターと同じで、詳細フィルターの画面だけ「を含まない」「等しくない」「のどれでもない」の否定もあります。選ぶ型の列の候補は列の `filterOptions`、無ければ行の値から 100 件まで。
+  - 「適用」を押すまで表は変えません。下書きはタブやツールパネルを閉じても残り、「元に戻す」「すべて消す」があります。ほかの所で詳細フィルターが変わったら下書きを捨てます。画面の 1 行で表せない条件(`applyState` で入れた 2 つ目の条件・3 段目のまとまりなど)は要約と × で見せ、そのまま残します。
+  - 列フィルター・見出しのフィルター欄・全体の検索とは「かつ」で効きます。チップバーに「詳細: …」のチップを 1 つ出し(押すと組み立ての画面、× で外す)、上部バーの要約・フィルターの管理・ツールパネルのタブの数にも 1 つとして入ります。チップバーの「すべてクリア」は詳細フィルターも外します(ツールパネルの「フィルター」のタブの「すべてクリア」は列フィルターだけ)。
+  - 状態は `GridState.filters.advancedFilter`(型 `GridAdvancedFilter` / `GridAdvancedFilterGroup` / `GridAdvancedFilterItem` / `GridAdvancedFilterCondition`。掛けていないときはキーが無い)。`applyState` は `advancedFilter` を渡せばそれに(`null` で外す)、`columnFilters` だけを渡すと外し、どちらも渡さなければそのまま。`onFiltersChange` / `onStateChange` も呼びます。
+  - serverSide では `query.advancedFilter`(型 `ServerSideQuery`)。`manualFiltering` では行を絞らず状態と通知だけ。ことばで絞り込み(`/ai`)は詳細フィルターを変えずに残し(文言 `advancedFilterKept`)、エージェントの道具の `get_view` は `otherConditions.filters` に 1 つと数えます。
+  - ハンドルの `openAdvancedFilter()`、文言(組み立ての画面 29 キー・チップ 6 キー・条件の種類 4 キー)、`/lite` の `advancedFilterFeature`(`filteringFeature`・`toolPanelFeature` も要ります。`standardFeatures` には入れません)、core `GridCoreFeatures.advancedFilter`。組み立ての画面は後から読みます(`preloadGridPopups()` にも入ります)。
+- 印刷。ハンドルの `print(options?)` で、表を印刷用の表にしてブラウザの印刷の画面を開きます(PDF は送り先の「PDF に保存」)。
+  - 印刷の表は書式つきのコピーと同じ作り(画面と同じ文字・寄せ・罫線・条件付き書式の色・セルの結合・列のグループの段)で、ラベル行・小計の行・固定行・合計行も入れ、木の列は字下げします。色は表がダークでもライトの色で、地の色も印刷します(`print-color-adjust: exact`)。
+  - 列の見出しは各ページの上に繰り返し、行の途中でページを分けません。表は紙の幅に収めます(文字の列は折り返し、入らなければ文字を 12px から 7px まで小さくし、さらに入らなければ縮める)。
+  - オプションは `scope`(`'view'` = 絞り込みの後のすべての行(既定)/ `'selection'` / `'page'`)・`title`・`summary`(題名の下の要約の行 = 絞り込みの条件・全体の検索・行の数・印刷した日時。`false` で出さない)・`orientation`(`'portrait'` / `'landscape'`)・`columns`・`includeColumnGroups`・`includeTotalRow`。
+  - 5,000 行を超えると確かめの画面、50,000 行を超えると印刷せずに案内を出します。結果は `Promise<{ status, rowCount }>`(`status` は `'opened'` / `'cancelled'` / `'tooMany'` / `'empty'` / `'unavailable'`)。serverSide は読み込んだ行だけで、読み込んでいない行の数を要約に書きます。
+  - `printShortcut` で、グリッドの中(エディタを含む)の `Ctrl+P`(Mac は `⌘P`)も表の印刷になります(書いていない表とグリッドの外は今までどおりブラウザのページの印刷)。
+  - 型 `GridPrintOptions` / `GridPrintScope` / `GridPrintStatus` / `GridPrintResult`、文言 12 キー、`/lite` の `printFeature`(`standardFeatures` には入れません)、core `GridCoreFeatures.print`。
+
 ## 1.20.0 — 2026-12-13
 
 ### 追加

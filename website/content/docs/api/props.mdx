@@ -116,7 +116,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `showBottomBar` | `boolean` | `true` | 下部バー(ステータスバー)の表示有無。`false` で `renderBottomBar` に関わらず一切描画しない(表示のマスタースイッチ。矛盾指定時は `renderBottomBar` より優先)。 |
 | `showBottomBarCounts` | `boolean` | `true` | 既定ボトムバーの Rows / Columns 件数 chips(左側)の表示有無。`renderBottomBar` 未指定時のみ有効。右側の Active / Selection / 選択統計 / Cols は対象外。 |
 | `showSelectionAggregates` | `boolean` | `true` | 2 セル以上を選んだとき、選択範囲の集計(平均 / データの個数 / 合計)を既定ボトムバーの右側(Active / Selection の隣の空き)に出す。数えるのは表示中のデータ行 × データ列のセルで(フィルターで隠れた行・グループ行・ラベル行・合成列は対象外)、合計 / 平均は数値と数値の文字列だけ(グループ集計と同じ判定)、データの個数は空でないセル。大きな選択は時間分割で計算し、その間は「集計中…」。SSRM では読み込み済みの行だけで計算し「読み込み済みの行のみ」と添える。`false` では計算もせず `slotContext.selectionAggregates` は `null`(「選択範囲の集計」節)。バーに入りきらない項目は、途中で切らずに丸ごと出さない(平均 → データの個数 → 合計の順に隠す。1.0.1 から)。 |
-| `showFilterChipBar` | `boolean` | `false` | フィルターチップバー(適用中の列フィルターをトップバー直下にチップで常時表示)の表示有無(opt-in)。有効フィルター 0 件時はバーごと非表示(空バーは出さない)。`showTopBar` とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア、「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外)。 |
+| `showFilterChipBar` | `boolean` | `false` | フィルターチップバー(適用中の列フィルターをトップバー直下にチップで常時表示)の表示有無(opt-in)。有効フィルター 0 件時はバーごと非表示(空バーは出さない)。`showTopBar` とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア、「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外。詳細フィルター(`enableAdvancedFilter`)も外す。1.21.0 から)。 |
 | `renderTopBar` | `(ctx: SpreadsheetGridSlotContext<T>) => ReactNode` | 内蔵トップバー | 上部バーの差し替え。未指定時は内蔵トップバー(summary chips + フィルター入力。内訳は `showTopBarSummary` / `showTopBarFilter` で制御。フィルター入力は `enableGlobalFilter=true` が前提)。`showTopBar=false` 時は本指定に関わらず描画されない。 |
 | `renderBottomBar` | `(ctx: SpreadsheetGridSlotContext<T>) => ReactNode` | 内蔵ボトムバー | 下部バーの差し替え。未指定時は内蔵ステータスバー。`showBottomBar=false` 時は本指定に関わらず描画されない。 |
 | `className` | `string` | — | ルート要素の class。 |
@@ -368,6 +368,35 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `sortPanelAdd` | `＋ 基準を追加` | `+ Add level` | 「基準を追加」のボタン。 |
 | `sortPanelClearHint` | `すべての並び替えを解除します` | `Remove all sorting` | 「すべてクリア」のツールチップ。 |
 | `sortPanelReadOnly` | `並び替えが無効のため編集できません` | `Sorting is turned off, so it can't be changed` | 並び替えが無効のときの列の選択のツールチップ。 |
+| `advancedFilterRootJoin` | `{join} の条件に合う行` | `Rows that match {join} of the conditions` | 詳細フィルター(`enableAdvancedFilter`)の組み立ての画面の一番上の行。`{join}` の所に `advancedFilterJoinAll` / `advancedFilterJoinAny` の選択が入る(1.21.0 から)。 |
+| `advancedFilterJoinAll` | `すべて` | `all` | 同上の選択の「すべての条件に合う(かつ)」(1.21.0 から)。 |
+| `advancedFilterJoinAny` | `いずれか` | `any` | 同上の選択の「どれかの条件に合う(または)」(1.21.0 から)。 |
+| `advancedFilterGroupJoin` | `まとまり: {join} に合う` | `Group: matches {join}` | 組み立ての画面のまとまりの見出し。`{join}` の所に `advancedFilterJoinAnd` / `advancedFilterJoinOr` の選択が入る(1.21.0 から)。 |
+| `advancedFilterJoinAnd` | `かつ` | `and` | 同上の選択の「かつ」(1.21.0 から)。 |
+| `advancedFilterJoinOr` | `または` | `or` | 同上の選択の「または」(1.21.0 から)。 |
+| `advancedFilterAddCondition` | `+ 条件` | `+ Condition` | 組み立ての画面の条件を足すボタン(1.21.0 から)。 |
+| `advancedFilterAddGroup` | `+ まとまり` | `+ Group` | 組み立ての画面のまとまりを足すボタン(一番外の段だけ)(1.21.0 から)。 |
+| `advancedFilterRemoveCondition` | `この条件を消す` | `Remove this condition` | 条件の × のツールチップと読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRemoveGroup` | `このまとまりを消す` | `Remove this group` | まとまりの × のツールチップと読み上げの名前(1.21.0 から)。 |
+| `advancedFilterColumn` | `列` | `Column` | 条件の列の選択の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterOperator` | `条件` | `Condition` | 条件の種類の選択の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterValue` | `値` | `Value` | 値の入力欄と、選ぶ値の一覧の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRangeStart` | `始め` | `From` | 「範囲」の始めの入力欄の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRangeEnd` | `終わり` | `To` | 「範囲」の終わりの入力欄の読み上げの名前(1.21.0 から)。 |
+| `advancedFilterRangeSeparator` | `〜` | `–` | 「範囲」の 2 つの入力欄の間の文字(1.21.0 から)。 |
+| `advancedFilterEmpty` | `条件はまだありません。「+ 条件」で足します。` | `No conditions yet. Add one with "+ Condition".` | 組み立ての画面に条件が無いときの文(1.21.0 から)。 |
+| `advancedFilterHint` | `値の入っていない条件と読めない値の条件は使いません(列の枠が点線)。` | `Conditions with no value, or a value that can't be read, are not used (dotted outline).` | 組み立ての画面の説明(1.21.0 から)。 |
+| `advancedFilterOthers` | `ほかに {items} も「かつ」で効いています。` | `{items} also apply (AND).` | 列フィルターか全体の検索も掛かっているときの文。`{items}` は `advancedFilterOthersColumns` / `advancedFilterOthersSearch` を `advancedFilterOthersSeparator` でつないだもの(1.21.0 から)。 |
+| `advancedFilterOthersColumns` | `列フィルター({count} 列)` | (数で変わる) | 同上の列フィルター(1.21.0 から)。 |
+| `advancedFilterOthersSearch` | `全体の検索` | `the search` | 同上の全体の検索(1.21.0 から)。 |
+| `advancedFilterOthersSeparator` | `・` | ` and ` | 同上の 2 つの間(1.21.0 から)。 |
+| `advancedFilterDirty` | `適用していない変更があります` | `You have changes that are not applied` | 下書きが表の絞り込みと違うときの文(1.21.0 から)。 |
+| `advancedFilterClean` | `表の絞り込みと同じです` | `Matches the table's filter` | 下書きが表の絞り込みと同じときの文(1.21.0 から)。 |
+| `advancedFilterRevert` | `元に戻す` | `Revert` | 下書きを表の絞り込みへ戻すボタン(1.21.0 から)。 |
+| `advancedFilterClearAll` | `すべて消す` | `Clear all` | 下書きの条件をすべて消すボタン(「適用」で表からも外れる)(1.21.0 から)。 |
+| `advancedFilterNoColumns` | `絞り込める列がありません` | `No columns can be filtered` | 条件にできる列(`filterType` のある列)が無いときの文(1.21.0 から)。 |
+| `advancedFilterChoicesTruncated` | `候補は先頭の {count} 件です` | `Showing the first {count} values` | 「のどれか」「のどれでもない」の候補を 100 件で切ったとき(行の値から集める列で、先頭の 50,000 行だけを見たときも)(1.21.0 から)。 |
+| `advancedFilterChoicesEmpty` | `候補がありません` | `No values` | 同上の候補が無いとき(1.21.0 から)。 |
 
 **フィルターのチップと要約**
 
@@ -404,6 +433,12 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `headerFilterPlaceholderValue` | `値` | `Value` | 見出しのフィルター欄で条件を選んだときの入力欄(1.17.0 から)。 |
 | `headerFilterAll` | `すべて` | `All` | 見出しのフィルター欄(選ぶ型の列)で値を選んでいないとき(1.17.0 から)。 |
 | `headerFilterSelected` | `{count} 件` | `{count} selected` | 見出しのフィルター欄(選ぶ型の列)で選んだ値の数(1.17.0 から)。 |
+| `advancedFilterTitle` | `詳細フィルター` | `Advanced filter` | 詳細フィルター(`enableAdvancedFilter`)の名前(ツールパネルの「フィルター」のタブの見出しと、フィルターの管理の一覧)(1.21.0 から)。 |
+| `advancedFilterChipName` | `詳細` | `Advanced` | 詳細フィルターのチップ(「詳細: …」)と、下部バーの絞り込みの要約(「1 列 + 詳細」)の名前(1.21.0 から)。 |
+| `advancedFilterEdit` | `詳細フィルターを編集` | `Edit the advanced filter` | チップとフィルターの管理の一覧の、組み立ての画面を開くボタンの読み上げの名前(1.21.0 から)。 |
+| `advancedFilterClear` | `詳細フィルターを外す` | `Clear the advanced filter` | チップとフィルターの管理の一覧の × のツールチップと読み上げの名前(1.21.0 から)。 |
+| `advancedFilterCondition` | `{column}: {condition}` | `{column}: {condition}` | 詳細フィルターの要約の 1 つの条件。`{column}` は列の名前、`{condition}` は条件の文(1.21.0 から)。 |
+| `advancedFilterNot` | `{condition} ではない` | `Not ({condition})` | 詳細フィルターの要約で、裏返した条件(`not: true`)のうち専用の文の無いもの(1.21.0 から)。 |
 
 **条件(要約と列フィルター)**
 
@@ -443,6 +478,10 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `operatorOnOrBefore` | `以前` | `On or before` | 列フィルターの演算子。 |
 | `operatorBlank` | `空白` | `Blank` | 列フィルターの演算子。 |
 | `operatorNotBlank` | `空白でない` | `Not blank` | 列フィルターの演算子。 |
+| `conditionNotContains` | `"{value}" を含まない` | `Doesn't contain "{value}"` | 詳細フィルターの要約の「を含まない」(1.21.0 から)。 |
+| `operatorNotContains` | `を含まない` | `Doesn't contain` | 詳細フィルターの条件の種類(1.21.0 から)。 |
+| `operatorAnyOf` | `のどれか` | `Is any of` | 詳細フィルターの、選ぶ型の列(`set` / `select`)の条件の種類(1.21.0 から)。 |
+| `operatorNoneOf` | `のどれでもない` | `Is none of` | 同上(1.21.0 から)。 |
 
 **列フィルター**
 
@@ -661,6 +700,23 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `newRowPlaceholder` | `ここに入力して行を追加` | `Type here to add a row` | 入力行(`newRow`)の空の入力行の、最初の編集できる列に出す文字(1.10.0 から)。表ごとに変えるときは `newRow={{ placeholder }}`。 |
 | `newRowHeader` | `新しい行` | `New row` | 入力行の行番号(「＊」)の読み上げの名前(1.10.0 から)。 |
 | `newRowDraftHeader` | `新しい行(下書き)` | `New row (draft)` | 値を書いた入力行(下書き)の行番号(「✎」)の読み上げの名前(1.10.0 から)。 |
+
+**印刷**
+
+| キー | 既定(日本語) | 英語(`localeTextEn`) | 説明 |
+| --- | --- | --- | --- |
+| `printConfirmTitle` | `印刷の確認` | `Print` | 印刷(`print()` / `printShortcut`)で 5,000 行を超えるときの確かめの画面の見出し(1.21.0 から)。 |
+| `printConfirmMessage` | `{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。` | (数で変わる) | 同上の文(1.21.0 から)。 |
+| `printConfirmContinue` | `印刷する` | `Print` | 同上の続けるボタン(1.21.0 から)。 |
+| `printConfirmCancel` | `やめる` | `Cancel` | 同上のやめるボタン(結果は `'cancelled'`)(1.21.0 から)。 |
+| `printTooMany` | `{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。` | (数で変わる) | 50,000 行を超えて印刷しなかったときのセルの近くの案内(結果は `'tooMany'`)。`{limit}` は上限の行の数(1.21.0 から)。 |
+| `printEmpty` | `印刷する行がありません` | `There are no rows to print` | 印刷する行が無いときのセルの近くの案内(結果は `'empty'`)(1.21.0 から)。 |
+| `printSummaryRows` | `{count} 行` | (数で変わる) | 印刷の表の上の要約の、行の数(1.21.0 から)。 |
+| `printSummaryFilter` | `絞り込み: {summary}` | `Filter: {summary}` | 同上の絞り込み。`{summary}` は列フィルターと詳細フィルターの要約(チップと同じ文)を「かつ」でつないだもの(1.21.0 から)。 |
+| `printSummarySearch` | `検索: "{text}"` | `Search: "{text}"` | 同上の全体の検索の文字(1.21.0 から)。 |
+| `printSummaryPrinted` | `印刷 {date}` | `Printed {date}` | 同上の印刷した日時(`{date}` は `2026-12-14 10:30` の形)(1.21.0 から)。 |
+| `printSummarySeparator` | `・` | ` · ` | 同上の項目の間(1.21.0 から)。 |
+| `printUnloaded` | `読み込んでいない {count} 行は入っていません` | (数で変わる) | 同上で、serverSide のまだ読み込んでいない行があるとき(印刷するのは読み込んだ行だけ)(1.21.0 から)。 |
 
 ### 選択範囲の集計(`showSelectionAggregates`)
 
@@ -1696,6 +1752,28 @@ const validateRow = (row: Row) => {
 - 変更の追跡(`trackChanges`)の印は、保存した欄に付く(下書きの間は付かない)。
 - `/lite` では機能セットに `rowEditFeature` が要る(無いとセル単位のまま・`validateRow` は見ない。開発時に 1 回警告)。
 
+### 印刷(`print()` / `printShortcut`)
+
+ハンドルの `print()` で、表を印刷用の表にしてブラウザの印刷の画面を開きます(1.21.0 から)。PDF にするときは、印刷の画面の送り先で「PDF に保存」を選びます(グリッドは PDF のファイルを作りません)。`printShortcut` を付けると、表の中の `Ctrl+P`(Mac は `⌘P`)も表の印刷になります。`/lite` では `printFeature` を足します(`standardFeatures` には入っていない)。
+
+```tsx
+<button type="button" onClick={() => gridRef.current?.print({ title: '在庫一覧' })}>印刷</button>
+<SpreadsheetGrid ref={gridRef} rows={rows} columns={columns} onRowsChange={setRows} printShortcut />;
+
+// 選んだ範囲だけを横向きで、要約の行なし
+const result = await gridRef.current?.print({ scope: 'selection', orientation: 'landscape', summary: false });
+if (result?.status === 'tooMany') showMessage('絞り込んでから印刷してください');
+```
+
+- **印刷の表**: 書式つきのコピー(`copyFormat="rich"`)と同じ作りで、画面と同じ文字(`valueFormatter`・エディタの種類で決まる文字)・寄せ・罫線・条件付き書式の色・セルの結合(`spanRows` / `colSpan`)・列のグループの段を写す。ラベル行・行グループの小計の行・固定行・合計行も入れ、ツリーデータの木の列は深さぶん字下げする。`renderCell` の中身(ボタンや図)は写さず、セルの文字にする。色は表がダークでもライトの色で、地の色も印刷する(`print-color-adjust: exact`)。
+- **ページ**: 列の見出し(列のグループの段を含む)は各ページの上に繰り返し、行の途中ではページを分けない。表は紙の幅に収める(文字の列は折り返し、数・日付は折り返さない。それでも入らなければ文字を 12px から 7px まで小さくし、さらに入らなければ表を縮める)。紙の向きは `orientation`(既定 `'portrait'`)、余白は 10mm、幅は A4 と Letter のどちらにも入るように組む(紙の大きさは印刷の画面で選ぶ)。
+- **題名と要約**: `title` を書くと表の上に題名を出す。その下の要約の行は、絞り込みの条件・全体の検索の文字・行の数・印刷した日時(例「絞り込み: 地域: 東京 かつ 詳細: (…)・12 行・印刷 2026-12-14 10:30」)。`summary: false` で要約の行を出さない。
+- **範囲**: `scope` の `'view'`(既定)は絞り込み・並べ替えの後のすべての行(ページ送りの表でも全ページ)、`'selection'` は今の選択範囲(複数の範囲はコピーと同じ規則でつなぐ)、`'page'` はページ送りの今のページ。列は見えている列(合成列と `exportable: false` の列は除く)で、`columns` に列のキーを書くとその列をその順で入れる(`exportable: false` の列も)。合計行は `scope: 'view'` のときだけ(`includeTotalRow: false` で入れない)。serverSide は読み込んだ行だけで、読み込んでいない行の数を要約に書く。
+- **多いとき**: 5,000 行を超えると表の上に確かめの画面(「印刷する」/「やめる」)を出し、50,000 行を超えると印刷せずにセルの近くに案内を出す。印刷する行が無いときも案内を出す。
+- **結果**: `Promise<GridPrintResult>` = `{ status, rowCount }`。`'opened'` はブラウザの印刷の画面を開いた(印刷したか取り消したかはブラウザが知らせない)、`'cancelled'` は確かめの画面の「やめる」(と、確かめている間の 2 回目の `print()`)、`'tooMany'` / `'empty'` は上のとき、`'unavailable'` はサーバーの描画・外したハンドル・印刷の機能が無い構成・ブラウザが印刷の画面を開けないとき。
+- **しくみ**: 見えない `iframe` に印刷用のページを書いてそこで印刷し、印刷の画面を閉じたら(`afterprint`)外す。ページのほかの部分とページの CSS は印刷に入らない(字体はグリッドと同じ)。
+- **`printShortcut`**: グリッドの中(エディタを含む)にフォーカスがあるときの `Ctrl+P` / `⌘P` だけを受け、`print()` と同じに印刷する(`Ctrl+Shift+P` などほかの修飾キーを足したキーは受けない。IME の変換中は効かない)。グリッドの外と、書いていない表では、ブラウザのページの印刷のまま。`/lite` で `printFeature` が無いときは開発時に 1 回警告し、`print()` は `'unavailable'` を返す(呼んだときに開発時に 1 回警告)。
+
 ### キーボード操作
 
 グリッド本体フォーカス中(編集中でない)の操作一覧。フィルター入力等のフォーム要素にフォーカス中は無効。
@@ -1720,6 +1798,7 @@ const validateRow = (row: Row) => {
 | `Ctrl+D` / `Ctrl+R` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` | 下へコピー / 右へコピー / 今日の日付 / 行を選ぶ / 列を選ぶ(`excelShortcuts` に書いた表だけ。1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。書いていない表では今までどおり(グリッドは受けない)。 |
 | `Ctrl/Cmd+F` | セル内検索バーを開く(`find` が有効なとき。無効ならブラウザ標準の検索)。 |
 | `Ctrl+H` | 置換の段を開いた検索バーを開く(`find={{ replace: true }}` で置換が使えるとき。1.12.0 から。`Cmd+H` は macOS のアプリを隠すキーなので使わない)。 |
+| `Ctrl/Cmd+P` | 表を印刷する(`printShortcut` の表だけ。1.21.0 から。ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。エディタの中でも効き、IME の変換中は効かない)。書いていない表とグリッドの外では、ブラウザのページの印刷(「印刷(`print()` / `printShortcut`)」節)。 |
 | `Ctrl/Cmd+A` | 全体選択(2 回目で解除)。 |
 | `Delete` / `Backspace` | 選択セル(なければアクティブセル)の値クリア。編集不可セルは対象外。クリア値は「空文字のペースト」と同じ規則(`parseClipboardValue('')` 経由、未定義なら `''`)。変更が無ければ no-op(undo 履歴にも積まれない)。 |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo(詳細は命令的 API の「undo / redo」節)。 |
