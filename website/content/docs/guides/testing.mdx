@@ -184,7 +184,7 @@ Jest 30 の jsdom(26)には `PointerEvent` がありません。グリッドは�
 
 ## ポップオーバーを開くテスト
 
-列フィルターのポップオーバーとツールパネル(フィルター管理 / 列の表示 / 並び替え)の部品は、別のチャンクから遅延読み込みされます([インストール](/docs/react/installation#遅延読み込みされる部品))。読み込みが終わる前は表示されないため、開いた直後に**同期で**中身を確かめるテストでは、先に `preloadGridPopups()` で読み込んでおきます。
+列フィルターのポップオーバーとツールパネル(フィルター管理 / 列の表示 / 並び替え)と詳細フィルターの組み立ての画面(`enableAdvancedFilter`)の部品は、別のチャンクから遅延読み込みされます([インストール](/docs/react/installation#遅延読み込みされる部品))。読み込みが終わる前は表示されないため、開いた直後に**同期で**中身を確かめるテストでは、先に `preloadGridPopups()` で読み込んでおきます。
 
 ```ts tab="React"
 import { beforeAll } from 'vitest';
@@ -212,3 +212,40 @@ beforeAll(async () => {
 `dateSet` の相対プリセット(今日 / 今月 / 過去 30 日 / カスタム)を列フィルターに掛けている間、グリッドは日付の変わり目を見張るタイマー(最大 1 時間ごとに張り直す)を持ちます。`vi.useFakeTimers()` の下で `vi.runAllTimers()` を呼ぶとこのタイマーが尽きないため、上限回数で打ち切られます。時刻を進めたいときは `vi.advanceTimersByTime()` / `vi.runOnlyPendingTimers()` を使ってください(相対プリセットが掛かっていなければタイマーはありません)。
 
 見出しのフィルター欄(`headerFilters`)は、打ち終えてから 300ms 待って絞ります(1.17.0 から)。偽のタイマーのもとで打った後に確かめるときは、`vi.advanceTimersByTime(300)` を `act` の中で進めてから確かめます(user-event を偽のタイマーと使うときは `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`)。`Enter` を押せば待たずに絞ります。
+
+## 印刷のテスト
+
+jsdom には印刷の画面がありません。ハンドルの `print()`([印刷と PDF](/docs/guides/print))は印刷用のページを作って `{ status: 'opened', rowCount }` を返し、jsdom が「Not implemented: Window's print() method」を出します(テストは落ちません)。印刷する中身は、ページの最後の `iframe` の `contentDocument` で確かめます(jsdom では印刷の画面を閉じた知らせが来ないので、枠は残ります)。要約の行には印刷した日時が入るので、文字を比べるときは `summary: false` で出さないようにします。
+
+```tsx tab="React"
+import { createRef } from 'react';
+import { act, render } from '@testing-library/react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+
+it('絞り込んだ行を印刷する', async () => {
+  const ref = createRef<SpreadsheetGridHandle<Row>>();
+  render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} />);
+  let result;
+  await act(async () => {
+    result = await ref.current!.print({ title: '在庫一覧', summary: false });
+  });
+  expect(result).toEqual({ status: 'opened', rowCount: 3 });
+  const frames = document.querySelectorAll('iframe');
+  expect(frames[frames.length - 1]!.contentDocument!.body.textContent).toContain('ボールペン');
+});
+```
+```tsx tab="Solid"
+import { render } from '@solidjs/testing-library';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+
+it('絞り込んだ行を印刷する', async () => {
+  let grid!: SpreadsheetGridHandle<Row>;
+  render(() => <SpreadsheetGrid ref={grid} rows={rows} columns={columns} />);
+  const result = await grid.print({ title: '在庫一覧', summary: false });
+  expect(result).toEqual({ status: 'opened', rowCount: 3 });
+  const frames = document.querySelectorAll('iframe');
+  expect(frames[frames.length - 1]!.contentDocument!.body.textContent).toContain('ボールペン');
+});
+```
+
+自分の「印刷」ボタンが `print()` を呼ぶかだけを見るときは、`vi.spyOn(ref.current!, 'print')` で置き換えます。`printShortcut` の `Ctrl+P` は、セルを選んでフォーカスを置いてから(`selectCell` と `focus()`)`keydown` を送ります。

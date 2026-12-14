@@ -655,6 +655,28 @@ export const removeAdvancedFilterDraftItem = (draft: AdvancedFilterDraft, id: st
   return { join: draft.join, items };
 };
 
+// 条件かまとまり(id)を消した後にフォーカスを移す行の id(段 6c / AF2-04): 同じ段の次の行、無ければ前の行。まとまりの最後の
+//   条件を消すとまとまりごと消えるので、まとまりの次か前の行。どれも無ければ null(画面は「+ 条件」へ)。
+export const resolveAdvancedFilterFocusAfterRemove = (draft: AdvancedFilterDraft, id: string): string | null => {
+  const pick = (items: readonly { id: string }[], index: number) => items[index + 1]?.id ?? items[index - 1]?.id ?? null;
+  const rootIndex = draft.items.findIndex((item) => item.id === id);
+  if (rootIndex >= 0) {
+    return pick(draft.items, rootIndex);
+  }
+  for (let index = 0; index < draft.items.length; index += 1) {
+    const item = draft.items[index];
+    if (item?.type !== 'group') {
+      continue;
+    }
+    const childIndex = item.items.findIndex((child) => child.id === id);
+    if (childIndex < 0) {
+      continue;
+    }
+    return item.items.length > 1 ? pick(item.items, childIndex) : pick(draft.items, index);
+  }
+  return null;
+};
+
 // つなぎを変えます(groupId が無ければ一番外)。
 export const setAdvancedFilterDraftJoin = (
   draft: AdvancedFilterDraft,

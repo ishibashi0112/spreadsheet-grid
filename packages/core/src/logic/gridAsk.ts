@@ -113,6 +113,9 @@ export type GridAskResult =
       changed: boolean;
       // 使えなかった部分(localeText の文言。既定は日本語)。
       dropped: string[];
+      // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。localeText の文言)。使えなかった
+      //   部分ではないので dropped とは分けます(無ければ空の配列)。
+      kept?: string[] | undefined;
       // AI が「できなかった」と書いてきた文(無ければ null)。
       unsupported: string | null;
     }
@@ -636,6 +639,11 @@ const columnLabel = (value: unknown, t: GridAskLocaleText): string =>
 const tooLongText = (t: GridAskLocaleText): string => formatLocaleText(t.textTooLong, { limit: TEXT_LIMIT });
 
 // 追加(1.21.0 / 詳細フィルター): 今の状態の詳細フィルターを複製して残します(AI は詳細フィルターを変えない)。
+// 追加(1.21.0 / 詳細フィルター): AI では変えずに残した条件の知らせ(詳細フィルターがあるとき。replace でも refine でも残す)。
+//   変更(1.21.0 の実アプリの点検 AF4-04): 使えなかった部分(dropped)から分けました。
+const keptNotes = (state: GridState, t: GridAskLocaleText): string[] =>
+  state.filters.advancedFilter ? [t.advancedFilterKept] : [];
+
 const withKeptAdvancedFilter = (state: GridState, filters: GridFilterState): GridFilterState =>
   state.filters.advancedFilter ? { ...filters, advancedFilter: cloneAdvancedFilter(state.filters.advancedFilter) } : filters;
 
@@ -1321,6 +1329,7 @@ export const readGridAskAnswer = <T,>(
       },
       changed: false,
       dropped: limitDropped(dropped, t),
+      kept: keptNotes(state, t),
       unsupported,
     };
   }
@@ -1332,10 +1341,6 @@ export const readGridAskAnswer = <T,>(
       if (column !== undefined && !reportedFixed.has(key)) {
         dropped.push(columnReason(column.title, t.conditionsKept, t));
       }
-    }
-    // 追加(1.21.0 / 詳細フィルター): 詳細フィルターも AI では変えずに残すので、replace のときは知らせます。
-    if (state.filters.advancedFilter) {
-      dropped.push(t.advancedFilterKept);
     }
   }
   const nextState: GridState = {
@@ -1350,6 +1355,7 @@ export const readGridAskAnswer = <T,>(
     state: nextState,
     changed: !isSameGridAskView(nextState, state),
     dropped: limitDropped(dropped, t),
+    kept: keptNotes(state, t),
     unsupported,
   };
 };

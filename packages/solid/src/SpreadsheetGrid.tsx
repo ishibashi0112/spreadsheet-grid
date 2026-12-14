@@ -257,11 +257,19 @@ import { DefaultGridBottomBar } from './view/DefaultGridBottomBar';
 // 切り取り(Ctrl+X)の点線は本体で描く(motionExtras はコピーの点線を足す。1.10.0 の点検 E2-05)。
 import { CopyRangeOverlay as CutRangeOverlay } from './view/CopyRangeOverlay';
 import { createShellDevWarnings, warnHandleCallBeforeMount, warnMoveRowOnServerSide, withOpenToolPanelWarnings } from './devWarnings';
+import {
+  warnAdvancedFilterRemovedColumns,
+  warnOpenAdvancedFilterBlocked,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterWarnings';
+
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import {
   describeMultiSelectColumnProblems,
   mayBeMultiSelectColumn,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
+
+// 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える。devWarnings と同じ)。
+declare const process: { env: { NODE_ENV?: string } };
 
 const EMPTY_ROWS: never[] = [];
 // 追加(1.13.0 / 範囲の飾り): 飾りが無いときの空の並び(参照を変えない)。
@@ -790,6 +798,10 @@ function GridShellBody<T extends object>(
   createEffect(
     columns,
     outsideGraphApply((next: UnboundGridColumn<T>[]) => {
+      // 追加(1.21.0 の実アプリの点検 AF1-03): 外した列の条件が詳細フィルターから外れることを開発時に知らせます(React 版と同じ)。
+      if (process.env.NODE_ENV !== 'production') {
+        warnAdvancedFilterRemovedColumns(store.getState().filters.advancedFilter, previousColumnsForWidths, next);
+      }
       dispatch(gridActions.reconcileColumnWidths(previousColumnsForWidths, next));
       previousColumnsForWidths = next;
     }),
@@ -4320,8 +4332,20 @@ function GridShellBody<T extends object>(
     return result;
   });
   const applyAdvancedFilter = (filter: GridAdvancedFilter | null) => dispatch(gridActions.setAdvancedFilter(filter));
+  // 変更(1.21.0 の実アプリの点検 AF2-08): 開けないときは、開発時に理由を 1 回知らせます(React 版と同じ)。
   const openAdvancedFilter = () => {
-    if (!untrack(advancedFilterActive) || advancedFilterDraftStore === null) {
+    if (!untrack(advancedFilterActive) || advancedFilterDraftStore === null || toolPanel === undefined) {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOpenAdvancedFilterBlocked(
+          advancedFilterParts === undefined
+            ? 'advancedFilter'
+            : untrack(() => props.enableAdvancedFilter) !== true
+              ? 'enableAdvancedFilter'
+              : !untrack(columnFilterEnabled)
+                ? 'enableColumnFilter'
+                : 'toolPanel',
+        );
+      }
       return;
     }
     advancedFilterDraftStore.requestFocus();
@@ -4339,6 +4363,7 @@ function GridShellBody<T extends object>(
         choiceRows={filterCandidateRows()}
         otherColumnFilterCount={filterManagement?.entries().length ?? 0}
         globalSearchActive={showGlobalFilterRow()}
+        serverSide={isServerSide()}
         onApply={applyAdvancedFilter}
       />
     ) : null;
@@ -4740,7 +4765,7 @@ function GridShellBody<T extends object>(
     treeData: treeApi(),
     // 追加(1.21.0 / 印刷・詳細フィルター): 印刷の表の材料と、ハンドルの openAdvancedFilter(React 版と同じ)。
     print: printArgs(),
-    openAdvancedFilter: advancedFilterActive() ? openAdvancedFilter : undefined,
+    openAdvancedFilter,
     detailRowEnabled: detailRowEnabled(),
     detailIsExpandable: props.detailRow?.isExpandable,
     detailIndexCacheRef: engine.detailIndexCache,

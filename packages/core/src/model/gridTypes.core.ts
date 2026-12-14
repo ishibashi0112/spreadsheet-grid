@@ -3281,7 +3281,7 @@ export type GridLocaleText = {
   advancedFilterCondition: GridLocaleTextTemplate<{ column: string; condition: string }>;
   /** 同上の要約で、裏返した(`not: true`)条件のうち、専用の文の無いもの。既定 `{condition} ではない`、英語 `Not ({condition})`。 */
   advancedFilterNot: GridLocaleTextTemplate<{ condition: string }>;
-  /** 同上の要約の「含まない」。既定 `"{value}" を含まない`、英語 `Doesn't contain "{value}"`。 */
+  /** 同上の要約の「含まない」。既定 `"{value}" を含まない`、英語 `Does not contain "{value}"`。 */
   conditionNotContains: GridLocaleTextTemplate<{ value: string }>;
   /** 詳細フィルターの組み立ての画面の一番上の行(`{join}` の所に「すべて / いずれか」の選択が入る)。既定 `{join} の条件に合う行`、英語 `Rows that match {join} of the conditions`。 */
   advancedFilterRootJoin: GridLocaleTextTemplate<{ join: string }>;
@@ -3335,15 +3335,17 @@ export type GridLocaleText = {
   advancedFilterClean: string;
   /** 同上の「元に戻す」(表の絞り込みの形へ戻す)のボタン。既定 `元に戻す`、英語 `Revert`。 */
   advancedFilterRevert: string;
-  /** 同上の「すべて消す」のボタン(「適用」で表からも外れる)。既定 `すべて消す`、英語 `Clear all`。 */
+  /** 同上の「すべて消す」のボタン(「適用」で表からも外れる)。既定 `すべて消す`、英語 `Clear conditions`。 */
   advancedFilterClearAll: string;
   /** 同上で、絞り込める列が無いときの文。既定 `絞り込める列がありません`、英語 `No columns can be filtered`。 */
   advancedFilterNoColumns: string;
   /** 同上の値を選ぶ条件で、候補を先頭の一部だけ出すときの文。既定 `候補は先頭の {count} 件です`、英語 `Showing the first {count} values`。 */
   advancedFilterChoicesTruncated: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上で、行の値から集める列の先頭の行だけから候補を集めたときの文(`{rows}` は桁区切りした行の数)。既定 `候補は先頭の {rows} 行から集めました`、英語 `Values from the first {rows} rows`。 */
+  advancedFilterChoicesPartial: GridLocaleTextTemplate<{ rows: string }>;
   /** 同上で、候補が無いときの文。既定 `候補がありません`、英語 `No values`。 */
   advancedFilterChoicesEmpty: string;
-  /** 同上の条件の種類「含まない」。既定 `を含まない`、英語 `Doesn't contain`。 */
+  /** 同上の条件の種類「含まない」。既定 `を含まない`、英語 `Does not contain`(列フィルターの `operatorNotEquals` の `Does not equal` とそろえる)。 */
   operatorNotContains: string;
   /** 同上の条件の種類「どれか」(選んだ値のどれか)。既定 `のどれか`、英語 `Is any of`。 */
   operatorAnyOf: string;
@@ -3361,6 +3363,8 @@ export type GridLocaleText = {
   printTooMany: GridLocaleTextTemplate<{ count: string; limit: string }>;
   /** 同上で、印刷する行が無いときにセルの近くに出す案内。既定 `印刷する行がありません`、英語 `There are no rows to print`。 */
   printEmpty: string;
+  /** 同上で、たくさんの行(5,000 行を超える)の印刷の画面が開くまでセルの近くに出す案内(ブラウザが表を並べる間)。既定 `印刷の準備をしています…`、英語 `Preparing to print…`。 */
+  printPreparing: string;
   /** 同上の表の上の要約の行の数。既定 `{count} 行`、英語は数で変わる(関数)。 */
   printSummaryRows: GridLocaleTextTemplate<{ count: string }>;
   /** 同上の要約の絞り込みの条件。既定 `絞り込み: {summary}`、英語 `Filter: {summary}`。 */
@@ -4927,7 +4931,8 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * ツールパネルの「フィルター」のタブを開き、
    * 詳細フィルターの組み立ての画面の最初の欄へフォーカスを移す(`enableAdvancedFilter`
-   * の表だけ。1.21.0 から。ほかの表では何もしない)。
+   * の表だけ。1.21.0 から。ほかの表と、列フィルター・ツールパネルの機能が無い構成では何もせず、
+   * 開発時に理由を 1 回警告する)。
    */
   openAdvancedFilter: () => void;
   // 追加(F-2): セル内検索。
@@ -5307,7 +5312,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   //   (初回マウント非発火 / 構造等価なら非発火 / applyState でも発火)。ドラッグ中保留は無い(フィルター /
   //   ソートはドラッグで変わらない)。manualFiltering / manualSorting でも従来どおり発火します。
   /**
-   * フィルター状態(`globalText` + `columnFilters`)が**実際に変化したとき**だけ、
+   * フィルター状態(`globalText` + `columnFilters`、詳細フィルターを掛けているときは
+   * `advancedFilter` も。1.21.0 から)が**実際に変化したとき**だけ、
    * そのスライスの複製を渡して呼ばれる。`onStateChange` は列幅 / 列メタでも呼ばれるため、記述子から
    * WHERE を組み立てるなどフィルターだけを追いたい用途向け。規約は `onStateChange`
    * と同じ(初回非発火 / 同値非発火 / `applyState` でも発火)。
@@ -5587,8 +5593,11 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   // 追加(1.21.0 / 印刷): グリッドの中の Ctrl+P / ⌘P で表を印刷する(機能 print)。
   /**
    * グリッドの中にフォーカスがあるときの `Ctrl+P`(Mac は `⌘P`)で、
-   * ページではなく表を印刷する(ハンドルの `print()` と同じ = 見えている行。1.21.0 から)。
-   * グリッドの外では今までどおりブラウザのページの印刷。IME の変換中は効かない。`/lite`
+   * ページではなく表を印刷する(ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。
+   * 画面に出ている行だけではない。1.21.0 から)。
+   * 効くのは表のセルとエディタにフォーカスがあるときで、
+   * 見出しのフィルター欄・上部バーの検索・ツールパネルの中とグリッドの外では今までどおりブラウザのページの印刷。
+   * Mac は `⌘P` だけ(Mac の `Ctrl+P` は入力欄の「前の行へ」のまま)。IME の変換中は効かない。`/lite`
    * では機能セットに `printFeature` が要る。
    *
    * @defaultValue `false`
@@ -6607,11 +6616,14 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   //   クリア、末尾の「すべてクリア」は列フィルターのみ対象です(グローバルフィルターは
   //   対象外 = フィルター管理パネルと同じ切り分け)。
   /**
-   * フィルターチップバー(適用中の列フィルターをトップバー直下にチップで常時表示)
+   * フィルターチップバー(適用中の列フィルターと詳細フィルターをトップバー直下にチップで常時表示)
    * の表示有無(opt-in)。有効フィルター 0 件時はバーごと非表示(空バーは出さない)。`showTopBar`
-   * とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア、
-   * 「すべてクリア」は列フィルターのみ対象(グローバルフィルターは対象外。
-   * 詳細フィルター(`enableAdvancedFilter`)も外す。1.21.0 から)。
+   * とは独立。チップ本体クリックで対象列へジャンプしてフィルター popover を開き、× で個別クリア。
+   * 詳細フィルター(`enableAdvancedFilter`)はチップ「詳細」の 1 つで、
+   * 押すと組み立ての画面を開く(1.21.0 から)。「すべてクリア」
+   * は列フィルターと詳細フィルターを外す(グローバルフィルターは対象外。
+   * 詳細フィルターを外すのは 1.21.0 から。ツールパネルの「フィルター」のタブの「すべてクリア」
+   * は列フィルターだけ)。
    *
    * @defaultValue `false`
    */

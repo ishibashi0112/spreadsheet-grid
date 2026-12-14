@@ -30,7 +30,7 @@ Tool names follow `name` (default `'grid'`). The top 3 are always shown, and the
 | Tool | What it does |
 | --- | --- |
 | `<name>_get_view` | Reads columns (usable conditions, options), current conditions, counts and the selection. Returns no row data |
-| `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter)) |
+| `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter). It doesn't change the [advanced filter](/en/docs/guides/advanced-filter) and puts it in the result's `kept`) |
 | `<name>_go_to_row` | Scrolls to the row by row key or display position and selects a cell (opens closed tree parents) |
 | `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time) |
 | `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |

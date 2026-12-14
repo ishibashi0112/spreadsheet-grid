@@ -60,6 +60,8 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   removeItem: GridLocaleTextTemplate<{ label: string; text: string }>;
   /** チップをすべて外したとき。既定 `条件はすべて外れています。`、英語 `All conditions have been removed.`。 */
   allRemoved: string;
+  /** チップをすべて外したが詳細フィルターが残っているとき。既定 `チップの条件はすべて外れています。詳細フィルターは残っています。`、英語 `All conditions have been removed. The advanced filter still applies.`。1.21.0 から。 */
+  allRemovedAdvancedFilter: string;
   /** 答えで表が変わらなかったとき。既定 `変える条件はありませんでした。`、英語 `Nothing to change.`。 */
   unchanged: string;
   /** 元に戻したあと。既定 `元に戻しました。`、英語 `Undone.`。 */
@@ -201,6 +203,7 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   close: '閉じる',
   removeItem: '{label} {text} を外す',
   allRemoved: '条件はすべて外れています。',
+  allRemovedAdvancedFilter: 'チップの条件はすべて外れています。詳細フィルターは残っています。',
   unchanged: '変える条件はありませんでした。',
   undone: '元に戻しました。',
   droppedTitle: '使えなかった部分',

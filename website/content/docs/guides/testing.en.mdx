@@ -184,7 +184,7 @@ Jest 30's jsdom (26) has no `PointerEvent`. The grid takes cell selection from p
 
 ## Tests that open popovers
 
-The column filter popover and the tool panel (filter manager / column visibility / sorting) are lazy-loaded from separate chunks ([Installation](/en/docs/react/installation#parts-loaded-on-demand)). They aren't shown until loading finishes, so in tests that check their contents **synchronously** right after opening, load them first with `preloadGridPopups()`.
+The column filter popover, the tool panel (filter manager / column visibility / sorting) and the advanced filter builder (`enableAdvancedFilter`) are lazy-loaded from separate chunks ([Installation](/en/docs/react/installation#parts-loaded-on-demand)). They aren't shown until loading finishes, so in tests that check their contents **synchronously** right after opening, load them first with `preloadGridPopups()`.
 
 ```ts tab="React"
 import { beforeAll } from 'vitest';
@@ -212,3 +212,40 @@ Tests that wait for display with `findBy*` / `waitFor` work without `preloadGrid
 While a relative `dateSet` preset (Today / This month / Last 30 days / Custom) is applied in a column filter, the grid keeps a timer watching for the date change (re-armed at most every hour). Calling `vi.runAllTimers()` under `vi.useFakeTimers()` never runs out of this timer, so it's cut off at the limit. To advance time, use `vi.advanceTimersByTime()` / `vi.runOnlyPendingTimers()` (without a relative preset applied, there's no timer).
 
 The header filter fields (`headerFilters`) filter 300ms after you stop typing (since 1.17.0). To check the result under fake timers, advance with `vi.advanceTimersByTime(300)` inside `act` first (with user-event and fake timers, use `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`). Pressing `Enter` filters without waiting.
+
+## Testing printing
+
+jsdom has no print dialog. The handle's `print()` ([Printing and PDF](/en/docs/guides/print)) builds the print page and returns `{ status: 'opened', rowCount }`, and jsdom logs "Not implemented: Window's print() method" (the test doesn't fail). Check what is printed through the `contentDocument` of the last `iframe` on the page (jsdom never says the print dialog closed, so the frame stays). The summary line contains the time of printing, so turn it off with `summary: false` when you compare text.
+
+```tsx tab="React"
+import { createRef } from 'react';
+import { act, render } from '@testing-library/react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+
+it('prints the filtered rows', async () => {
+  const ref = createRef<SpreadsheetGridHandle<Row>>();
+  render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} />);
+  let result;
+  await act(async () => {
+    result = await ref.current!.print({ title: 'Inventory', summary: false });
+  });
+  expect(result).toEqual({ status: 'opened', rowCount: 3 });
+  const frames = document.querySelectorAll('iframe');
+  expect(frames[frames.length - 1]!.contentDocument!.body.textContent).toContain('Ballpoint pen');
+});
+```
+```tsx tab="Solid"
+import { render } from '@solidjs/testing-library';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+
+it('prints the filtered rows', async () => {
+  let grid!: SpreadsheetGridHandle<Row>;
+  render(() => <SpreadsheetGrid ref={grid} rows={rows} columns={columns} />);
+  const result = await grid.print({ title: 'Inventory', summary: false });
+  expect(result).toEqual({ status: 'opened', rowCount: 3 });
+  const frames = document.querySelectorAll('iframe');
+  expect(frames[frames.length - 1]!.contentDocument!.body.textContent).toContain('Ballpoint pen');
+});
+```
+
+To check only that your own "Print" button calls `print()`, replace it with `vi.spyOn(ref.current!, 'print')`. For `printShortcut`'s `Ctrl+P`, select a cell and put focus on it (`selectCell` and `focus()`), then send a `keydown`.

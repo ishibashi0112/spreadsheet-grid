@@ -104,28 +104,71 @@ export const PRINT_ROW_CLASS = {
 
 const withRowClass = (rowHtml: string, className: string): string => rowHtml.replace(/^<tr>/, `<tr class="${className}">`);
 
-// 印刷の表(<table> 1 つ)。
-export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
+// 印刷の結合の縦の長さの上限(行)。長い結合は上限ごとに分け、分けた所でも値を書きます。
+//   ブラウザは結合した行を 1 つの塊として扱い、ページに入らないと塊ごと次のページへ送るので、1 ページ目が空になったり、
+//   続きのページの結合のセルが空になったりしていた(AF3-01)。
+export const PRINT_ROW_SPAN_CHUNK = 8;
+// 紙の幅に収めるときに測る見本の表の、先頭から入れる行の数(ほかに列ごとに一番長い文字の行を入れる)。
+export const PRINT_SAMPLE_HEAD_ROWS = 20;
+
+// セルの中身(エスケープした文字と <br>)の幅の見積もり: 行に分けて一番長い行の、全角を 2・ほかを 1 と数えた長さ。
+const estimateCellWidth = (inner: string): number => {
+  let max = 0;
+  for (const line of inner.split('<br>')) {
+    let width = 0;
+    for (const char of line.replace(/&(?:#\d+|\w+);/g, '_')) {
+      width += (char.codePointAt(0) ?? 0) >= 0x2e80 ? 2 : 1;
+    }
+    if (width > max) {
+      max = width;
+    }
+  }
+  return max;
+};
+
+const TD_PATTERN = /<td([^>]*)>([^<]*(?:<br>[^<]*)*)<\/td>/g;
+
+export type PrintTable = {
+  // 印刷する表。
+  html: string;
+  // 紙の幅に収めるときに測る見本の表(見出し + 先頭の行 + 列ごとに一番長い文字の行。結合は縦に結ばない)。
+  //   行の多い表の全体を何度も測ると画面が止まるので、見本で文字の大きさを決める(AF1-02)。
+  sample: string;
+};
+
+// 印刷の表(<table> 1 つ)と、測る見本の表。
+export const buildPrintTable = <T,>(input: PrintTableInput<T>): PrintTable => {
   const { source, columnGroupTree, conditionalFormat, treeColumnKey, separator, colors, texts } = input;
   const { columns, rows } = source;
+  const width = columns.length;
   const style = createClipboardTableStyle(colors, true);
   const header = resolveClipboardHeaderLayout(columnGroupTree, columns);
   const head = buildClipboardHeaderRows(header, columns, (key) => columnGroupTree?.groups.get(key)?.definition.headerAlign, style);
+  const thead = head.length > 0 ? `<thead>${head.join('')}</thead>` : '';
 
-  // 結合(rows の中の位置)。左上のセルは rowspan / colspan、隠れたセルは書かない。
+  // 結合(rows の中の位置)。左上のセルは rowspan / colspan、隠れたセルは書かない。縦の結合は PRINT_ROW_SPAN_CHUNK 行ごとに
+  //   分ける(分けた所の左上のセルにその行の値。spanRows の結合は値が同じ)。見本は 1 行ずつ(縦に結ばない)。
   let spans: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
+  let sampleSpans: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
   if (source.cellSpans.length > 0) {
-    const width = columns.length;
     const cells = new Map<number, ClipboardHtmlSpan>();
+    const flat = new Map<number, ClipboardHtmlSpan>();
     for (const span of source.cellSpans) {
-      for (let row = span.row; row < span.row + span.rowSpan; row += 1) {
+      const end = span.row + span.rowSpan;
+      for (let row = span.row; row < end; row += 1) {
         for (let col = span.col; col < span.col + span.colSpan; col += 1) {
           cells.set(row * width + col, 'covered');
+          flat.set(row * width + col, 'covered');
         }
+        if ((row - span.row) % PRINT_ROW_SPAN_CHUNK === 0) {
+          const rowSpan = Math.min(PRINT_ROW_SPAN_CHUNK, end - row);
+          cells.set(row * width + span.col, rowSpan > 1 || span.colSpan > 1 ? { rowSpan, colSpan: span.colSpan } : null);
+        }
+        flat.set(row * width + span.col, span.colSpan > 1 ? { rowSpan: 1, colSpan: span.colSpan } : null);
       }
-      cells.set(span.row * width + span.col, { rowSpan: span.rowSpan, colSpan: span.colSpan });
     }
     spans = (rowIndex, colIndex) => cells.get(rowIndex * width + colIndex) ?? null;
+    sampleSpans = (rowIndex, colIndex) => flat.get(rowIndex * width + colIndex) ?? null;
   }
 
   // データの行の ClipboardHtmlRow から印刷の行を引く(チップの文脈と字下げ)。
@@ -148,8 +191,17 @@ export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
         : (entry: ClipboardHtmlRow<T>, column: GridColumn<T>) =>
             column.key === treeColumnKey ? (dataByEntry.get(entry)?.level ?? 0) : 0,
   };
+  const dataRowHtml = (item: PrintDataRow<T>, rowIndex: number, rowSpans: typeof spans) => {
+    const entry: ClipboardHtmlRow<T> = { row: item.row, viewIndex: item.index, aggregates: item.aggregates };
+    dataByEntry.set(entry, item);
+    const html = buildClipboardBodyRow({ ...dataInput, spans: rowSpans }, style, entry, rowIndex);
+    dataByEntry.delete(entry);
+    return html;
+  };
   const plainInput = { columns, separator, colors };
   const pad = 'padding:4px 8px;';
+  // 集計のセル(合計行・小計の行)は数のセルと同じく折り返さない(AF1-01)。
+  const NO_WRAP = 'white-space:nowrap;';
   const cell = (text: string, align: string, attrs = '', extraStyle = '') =>
     `<td${attrs} style='${pad}${style.borderStyle}${extraStyle}text-align:${align};'>${cellHtml(text)}</td>`;
   // 集計のセル(合計行・小計の行。画面と同じ書式で、合計以外は種類を前に付ける)。
@@ -159,41 +211,76 @@ export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
     return caption === undefined || text === '' ? text : `${caption} ${text}`;
   };
 
+  // 見本に入れる行: 列ごとに一番長い文字の行(セルの文字から見積もる)と、表の幅いっぱいの一番長いラベル行。
+  const bestWidth: number[] = new Array<number>(width).fill(-1);
+  const bestRow: number[] = new Array<number>(width).fill(-1);
+  let longestLabel = -1;
+  let longestLabelWidth = -1;
+  const measureRow = (rowHtml: string, rowIndex: number, rowSpans: typeof spans) => {
+    TD_PATTERN.lastIndex = 0;
+    let col = 0;
+    let match: RegExpExecArray | null;
+    while ((match = TD_PATTERN.exec(rowHtml)) !== null) {
+      while (col < width && rowSpans?.(rowIndex, col) === 'covered') {
+        col += 1;
+      }
+      if (col >= width) {
+        break;
+      }
+      const cellWidth = estimateCellWidth(match[2] ?? '');
+      if (cellWidth > bestWidth[col]!) {
+        bestWidth[col] = cellWidth;
+        bestRow[col] = rowIndex;
+      }
+      const colSpan = /colspan="(\d+)"/.exec(match[1] ?? '');
+      col += colSpan ? Number(colSpan[1]) : 1;
+    }
+  };
+
   const body: string[] = [];
   rows.forEach((item, rowIndex) => {
+    let rowHtml: string;
     switch (item.kind) {
-      case 'data': {
-        const entry: ClipboardHtmlRow<T> = { row: item.row, viewIndex: item.index, aggregates: item.aggregates };
-        dataByEntry.set(entry, item);
-        body.push(buildClipboardBodyRow(dataInput, style, entry, rowIndex));
-        dataByEntry.delete(entry);
-        return;
-      }
+      case 'data':
+        rowHtml = dataRowHtml(item, rowIndex, spans);
+        measureRow(rowHtml, rowIndex, spans);
+        break;
       case 'pinned':
-        body.push(withRowClass(buildClipboardBodyRow(plainInput, style, { row: item.row, viewIndex: rowIndex }, rowIndex), PRINT_ROW_CLASS.pinned));
-        return;
+        rowHtml = withRowClass(
+          buildClipboardBodyRow(plainInput, style, { row: item.row, viewIndex: rowIndex }, rowIndex),
+          PRINT_ROW_CLASS.pinned,
+        );
+        measureRow(rowHtml, rowIndex, undefined);
+        break;
       case 'label':
-        body.push(
-          item.full
-            ? `<tr class="${PRINT_ROW_CLASS.label}">${cell(item.texts[0] ?? '', 'left', columns.length > 1 ? ` colspan="${columns.length}"` : '')}</tr>`
-            : `<tr class="${PRINT_ROW_CLASS.label}">${columns.map((column, col) => cell(item.texts[col] ?? '', column.align ?? 'left')).join('')}</tr>`,
-        );
-        return;
+        if (item.full) {
+          rowHtml = `<tr class="${PRINT_ROW_CLASS.label}">${cell(item.texts[0] ?? '', 'left', columns.length > 1 ? ` colspan="${columns.length}"` : '')}</tr>`;
+          const labelWidth = estimateCellWidth(cellHtml(item.texts[0] ?? ''));
+          if (labelWidth > longestLabelWidth) {
+            longestLabelWidth = labelWidth;
+            longestLabel = rowIndex;
+          }
+        } else {
+          rowHtml = `<tr class="${PRINT_ROW_CLASS.label}">${columns.map((column, col) => cell(item.texts[col] ?? '', column.align ?? 'left')).join('')}</tr>`;
+          measureRow(rowHtml, rowIndex, undefined);
+        }
+        break;
       case 'group':
-        body.push(
-          `<tr class="${PRINT_ROW_CLASS.group}">${columns
-            .map((column, col) => {
-              const aggregate = item.aggregates?.[col];
-              return aggregate === undefined
-                ? cell(item.texts[col] ?? '', column.align ?? 'left')
-                : cell(
-                    aggregateText(column, aggregate, typeof column.aggFunc === 'string' ? column.aggFunc : 'custom'),
-                    column.align ?? 'right',
-                  );
-            })
-            .join('')}</tr>`,
-        );
-        return;
+        rowHtml = `<tr class="${PRINT_ROW_CLASS.group}">${columns
+          .map((column, col) => {
+            const aggregate = item.aggregates?.[col];
+            return aggregate === undefined
+              ? cell(item.texts[col] ?? '', column.align ?? 'left')
+              : cell(
+                  aggregateText(column, aggregate, typeof column.aggFunc === 'string' ? column.aggFunc : 'custom'),
+                  column.align ?? 'right',
+                  '',
+                  NO_WRAP,
+                );
+          })
+          .join('')}</tr>`;
+        measureRow(rowHtml, rowIndex, undefined);
+        break;
       case 'total': {
         const first = columns[0];
         // 上の太線はセルの style に書きます(罫線を style に書くので、<style> の規則では上書きできない)。
@@ -203,15 +290,42 @@ export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => {
           if (!total) {
             return cell(column === first ? item.label : '', column === first ? 'left' : (column.align ?? 'left'), '', thick);
           }
-          return cell(aggregateText(column, total.value, total.kind), column.align ?? 'right', '', thick);
+          return cell(aggregateText(column, total.value, total.kind), column.align ?? 'right', '', thick + NO_WRAP);
         });
-        body.push(`<tr class="${PRINT_ROW_CLASS.total}">${cells.join('')}</tr>`);
-        return;
+        rowHtml = `<tr class="${PRINT_ROW_CLASS.total}">${cells.join('')}</tr>`;
+        measureRow(rowHtml, rowIndex, undefined);
+        break;
       }
     }
+    body.push(rowHtml);
   });
-  return `<table class="ssg-print-table">${head.length > 0 ? `<thead>${head.join('')}</thead>` : ''}<tbody>${body.join('')}</tbody></table>`;
+
+  const picked = new Set<number>();
+  for (let index = 0; index < Math.min(PRINT_SAMPLE_HEAD_ROWS, rows.length); index += 1) {
+    picked.add(index);
+  }
+  for (const index of bestRow) {
+    if (index >= 0) {
+      picked.add(index);
+    }
+  }
+  if (longestLabel >= 0) {
+    picked.add(longestLabel);
+  }
+  const sampleRows: string[] = [];
+  for (const index of [...picked].sort((a, b) => a - b)) {
+    const item = rows[index]!;
+    // データの行は縦に結ばずに書き直す(見本の行どうしは隣り合わないので、縦の結合を残すと列がずれる)。
+    sampleRows.push(item.kind === 'data' && sampleSpans ? dataRowHtml(item, index, sampleSpans) : body[index]!);
+  }
+  return {
+    html: `<table class="ssg-print-table">${thead}<tbody>${body.join('')}</tbody></table>`,
+    sample: `<table class="ssg-print-table">${thead}<tbody>${sampleRows.join('')}</tbody></table>`,
+  };
 };
+
+// 印刷の表だけ(<table> 1 つ)。
+export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => buildPrintTable(input).html;
 
 // ── ページ ──────────────────────────────────────────
 
@@ -248,7 +362,8 @@ export const buildPrintDocument = (input: PrintDocumentInput): string => {
     '.ssg-print-table { border-collapse: collapse; width: auto; max-width: 100%; font-size: inherit; }',
     '.ssg-print-table thead { display: table-header-group; }',
     '.ssg-print-table tr { break-inside: avoid; page-break-inside: avoid; }',
-    '.ssg-print-table td, .ssg-print-table th { overflow-wrap: anywhere; }',
+    // 長い語だけを途中で折る(anywhere は最小の幅も細くするので、英語の語が途中で切れ、字を小さくする前に折り返した。AF2-02)。
+    '.ssg-print-table td, .ssg-print-table th { overflow-wrap: break-word; }',
     `.${PRINT_ROW_CLASS.pinned} td, .${PRINT_ROW_CLASS.group} td, .${PRINT_ROW_CLASS.label} td { background: ${muted}; }`,
     `.${PRINT_ROW_CLASS.group} td, .${PRINT_ROW_CLASS.label} td, .${PRINT_ROW_CLASS.total} td { font-weight: bold; }`,
   ].join('\n');

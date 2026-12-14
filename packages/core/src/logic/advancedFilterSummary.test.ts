@@ -61,6 +61,24 @@ describe('describeAdvancedFilter', () => {
     ).toBe('担当: "a" で始まる ではない');
   });
 
+  it('候補つきの文字の列(textSet)の「を含まない」「等しくない」(AF6-03)', () => {
+    const setColumns: GridColumn<Row>[] = [{ key: 'tag', title: '分類', width: 80, filterType: 'textSet' }];
+    expect(
+      describeAdvancedFilter(
+        { join: 'and', items: [{ columnKey: 'tag', filter: { kind: 'textSet', condition: { mode: 'contains', value: '部品' }, set: null }, not: true }] },
+        setColumns,
+        texts,
+      ),
+    ).toBe('分類: "部品" を含まない');
+    expect(
+      describeAdvancedFilter(
+        { join: 'and', items: [{ columnKey: 'tag', filter: { kind: 'textSet', condition: { mode: 'equals', value: '部品' }, set: null }, not: true }] },
+        setColumns,
+        texts,
+      ),
+    ).toBe('分類: "部品" に等しくない');
+  });
+
   it('無い列・効かない条件は出さない(何も無ければ空)。英語の文言', () => {
     expect(describeAdvancedFilter({ join: 'and', items: [{ columnKey: 'x', filter: { kind: 'text', value: 'a' } }] }, columns, texts)).toBe('');
     expect(describeAdvancedFilter(null, columns, texts)).toBe('');
@@ -70,6 +88,6 @@ describe('describeAdvancedFilter', () => {
         columns,
         localeTextEn,
       ),
-    ).toBe('担当: Doesn\'t contain "a" or 地域: "x"');
+    ).toBe('担当: Does not contain "a" or 地域: "x"');
   });
 });

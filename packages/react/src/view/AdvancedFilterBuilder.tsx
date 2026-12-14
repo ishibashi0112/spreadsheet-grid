@@ -4,7 +4,19 @@
 //   - 見本の選択 4: 「適用」を押すまで表は変えない。下書きはシェルの置き場(core engine/advancedFilterDraftStore)に残る。
 //   - 見本の選択 5: 「を含まない」「等しくない」「のどれでもない」は詳細フィルターだけ(列フィルターの画面には足さない)。
 //   下書きの形と操作は core logic/advancedFilterDraft(Solid 版と同じ)。
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+//   変更(段 6c): 値の欄の Enter で適用・足した行 / 消した行の隣へフォーカス・選ぶ条件の × を候補の後(読む順)・読めない値の
+//   赤い枠と説明・候補の下の文(core logic/advancedFilterChoices)。キーとフォーカスの移し先は core utils/advancedFilterFocus。
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import type {
   ColumnFilterJoin,
   ColumnFilterUiType,
@@ -26,6 +38,7 @@ import {
   isAdvancedFilterDraftValueUnreadable,
   reconcileAdvancedFilterDraft,
   removeAdvancedFilterDraftItem,
+  resolveAdvancedFilterFocusAfterRemove,
   resolveAdvancedFilterValueKind,
   setAdvancedFilterDraftJoin,
   updateAdvancedFilterDraftCondition,
@@ -35,9 +48,18 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterDraft';
 import type { AdvancedFilterDraftStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterDraftStore';
 import {
+  EMPTY_ADVANCED_FILTER_CHOICES,
   collectAdvancedFilterChoices,
+  describeAdvancedFilterChoicesNote,
   type AdvancedFilterChoices,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterChoices';
+import {
+  focusAdvancedFilterInputAt,
+  focusAdvancedFilterItem,
+  indexOfAdvancedFilterInput,
+  readAdvancedFilterSubmitInput,
+  recoverAdvancedFilterFocus,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/utils/advancedFilterFocus';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
 import { isSameAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridState';
@@ -67,6 +89,8 @@ export type AdvancedFilterBuilderProps = {
   // ほかに効いている条件(説明の 1 行)。
   otherColumnFilterCount: number;
   globalSearchActive: boolean;
+  // serverSide の表(列の filterOptions が無い選ぶ条件の候補が無い理由の文。AF4-09)。
+  serverSide?: boolean | undefined;
   onApply: (filter: GridAdvancedFilter | null) => void;
 };
 
@@ -90,8 +114,6 @@ const OPERATOR_TEXT_KEY: Readonly<Record<AdvancedFilterOperator, keyof PopupLoca
   notBlank: 'operatorNotBlank',
 };
 
-const EMPTY_CHOICES: AdvancedFilterChoices = { options: [], truncated: false };
-
 // 選ぶ条件の候補の控え(列ごと。行か列が変わったら集め直す。条件の行を描くたびに集めないため)。
 const createChoiceCache = () => {
   let source: { rows: readonly unknown[]; columns: readonly GridColumn<unknown>[] } | null = null;
@@ -108,7 +130,7 @@ const createChoiceCache = () => {
     const column = columns.find((item) => item.key === columnKey);
     const choices =
       column === undefined
-        ? EMPTY_CHOICES
+        ? EMPTY_ADVANCED_FILTER_CHOICES
         : collectAdvancedFilterChoices(column, rows.length, (index) => getCellValue(rows[index], column));
     cache.set(columnKey, choices);
     return choices;
@@ -169,6 +191,9 @@ type ConditionRowProps = {
   ) => void;
   onRemove: (id: string) => void;
   texts: PopupLocaleText;
+  // 値の欄の説明(画面の下の「値の入っていない条件と読めない値の条件は使いません」)の id。
+  hintId: string;
+  serverSide: boolean;
 };
 
 function ConditionRow({
@@ -181,6 +206,8 @@ function ConditionRow({
   onChange,
   onRemove,
   texts,
+  hintId,
+  serverSide,
 }: ConditionRowProps) {
   const removeButton = (
     <button
@@ -199,6 +226,7 @@ function ConditionRow({
       <div
         className="ssg-advanced-filter-row ssg-advanced-filter-row--fixed"
         data-ssg-advanced-filter-row=""
+        data-ssg-advanced-filter-id={condition.id}
         role="group"
         aria-label={groupLabel}
       >
@@ -229,6 +257,7 @@ function ConditionRow({
         value={condition.value}
         aria-invalid={isAdvancedFilterDraftValueUnreadable(valueKind, condition.value) ? true : undefined}
         aria-label={arity === 2 ? texts.advancedFilterRangeStart : texts.advancedFilterValue}
+        aria-describedby={hintId}
         onChange={(event) => onChange(condition.id, { value: event.target.value })}
       />
     );
@@ -248,6 +277,7 @@ function ConditionRow({
             value={condition.valueTo}
             aria-invalid={isAdvancedFilterDraftValueUnreadable(valueKind, condition.valueTo) ? true : undefined}
             aria-label={texts.advancedFilterRangeEnd}
+            aria-describedby={hintId}
             onChange={(event) => onChange(condition.id, { valueTo: event.target.value })}
           />
         </span>
@@ -255,10 +285,11 @@ function ConditionRow({
   } else if (arity === 'choice') {
     const choices = getChoices(condition.columnKey);
     const selected = new Set(condition.values);
+    const notes = describeAdvancedFilterChoicesNote(choices, texts, serverSide);
     valueArea = (
       <span className="ssg-advanced-filter-choices" role="group" aria-label={texts.advancedFilterValue}>
         {choices.options.length === 0 ? (
-          <span className="ssg-advanced-filter-note">{texts.advancedFilterChoicesEmpty}</span>
+          <span className="ssg-advanced-filter-note">{notes.empty}</span>
         ) : (
           choices.options.map((option) => {
             const pressed = selected.has(option.value);
@@ -281,11 +312,7 @@ function ConditionRow({
             );
           })
         )}
-        {choices.truncated ? (
-          <span className="ssg-advanced-filter-note">
-            {formatLocaleText(texts.advancedFilterChoicesTruncated, { count: choices.options.length })}
-          </span>
-        ) : null}
+        {notes.note !== null ? <span className="ssg-advanced-filter-note">{notes.note}</span> : null}
       </span>
     );
   }
@@ -293,6 +320,7 @@ function ConditionRow({
     <div
       className={`ssg-advanced-filter-row${complete ? '' : ' ssg-advanced-filter-row--incomplete'}`}
       data-ssg-advanced-filter-row=""
+      data-ssg-advanced-filter-id={condition.id}
       role="group"
       aria-label={groupLabel}
     >
@@ -321,10 +349,10 @@ function ConditionRow({
           </option>
         ))}
       </select>
-      {/* 選ぶ条件の候補は行の幅いっぱいの次の段なので、× を先に置く(× を 1 段目の右端に。読む順も見た目と同じ)。 */}
-      {arity === 'choice' ? null : valueArea}
+      {/* 値の欄(選ぶ条件の候補も)の後に ×(Tab の順 = 列 → 条件 → 値 → ×)。選ぶ条件の候補は行の幅いっぱいの次の段で、
+          × は CSS の order で 1 段目の右端に見せる(段 6c。段 5 の S5-1 は DOM の順で × を先にしていた)。 */}
+      {valueArea}
       {removeButton}
-      {arity === 'choice' ? valueArea : null}
     </div>
   );
 }
@@ -337,11 +365,16 @@ export function AdvancedFilterBuilder({
   choiceRows,
   otherColumnFilterCount,
   globalSearchActive,
+  serverSide = false,
   onApply,
 }: AdvancedFilterBuilderProps) {
   const texts = usePopupLocaleText();
   const headingId = useId();
+  const hintId = useId();
   const rootRef = useRef<HTMLElement | null>(null);
+  // 画面の中で最後にフォーカスのあった要素と、描いた後に移すフォーカス(足した行・消した行の隣・Enter で適用した値の欄)。
+  const lastFocusRef = useRef<Element | null>(null);
+  const pendingFocusRef = useRef<{ id: string | null } | { inputIndex: number } | null>(null);
   const [readChoices] = useState(createChoiceCache);
   const getChoices = (columnKey: string) => readChoices(choiceRows, describeColumns, columnKey);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
@@ -366,17 +399,33 @@ export function AdvancedFilterBuilder({
   );
 
   // openAdvancedFilter() / チップから開いたときは、最初の欄(条件が無ければ「+ 条件」)へフォーカスを移します。
-  const pendingFocus = snapshot.pendingFocus;
+  //   求めは番号で、まだ受けていない求めだけを受けます(開き直した画面は前の求めを受けない)。
+  const focusRequest = snapshot.focusRequest;
   useEffect(() => {
-    if (!pendingFocus) {
+    if (!store.takeFocusRequest()) {
       return;
     }
-    store.clearFocusRequest();
     const target = rootRef.current?.querySelector<HTMLElement>(
       '[data-ssg-advanced-filter-row] select, [data-ssg-advanced-filter-row] button, .ssg-advanced-filter-add button',
     );
     target?.focus();
-  }, [pendingFocus, store]);
+  }, [focusRequest, store]);
+
+  // 下書きを描いた後: 求めたフォーカスへ移し、無ければフォーカスのあった欄が消えたとき(下書きが捨てられた)に最初の操作へ。
+  useEffect(() => {
+    const root = rootRef.current;
+    const pending = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    if (pending !== null) {
+      if ('inputIndex' in pending) {
+        focusAdvancedFilterInputAt(root, pending.inputIndex);
+      } else {
+        focusAdvancedFilterItem(root, pending.id);
+      }
+      return;
+    }
+    recoverAdvancedFilterFocus(root, lastFocusRef.current);
+  }, [draft]);
 
   const update = (next: AdvancedFilterDraft) => store.setDraft(next, applied);
   const newCondition = () => createAdvancedFilterDraftCondition(selectable[0]?.key ?? '', selectable[0]?.filterType ?? null);
@@ -398,7 +447,38 @@ export function AdvancedFilterBuilder({
   };
   const changeCondition: ConditionRowProps['onChange'] = (id, patch) =>
     update(updateAdvancedFilterDraftCondition(draft, id, patch, resolveFilterType));
-  const removeItem = (id: string) => update(removeAdvancedFilterDraftItem(draft, id));
+  const removeItem = (id: string) => {
+    pendingFocusRef.current = { id: resolveAdvancedFilterFocusAfterRemove(draft, id) };
+    update(removeAdvancedFilterDraftItem(draft, id));
+  };
+  const addCondition = (groupId?: string) => {
+    const condition = newCondition();
+    pendingFocusRef.current = { id: condition.id };
+    update(addAdvancedFilterDraftCondition(draft, condition, groupId));
+  };
+  const addGroup = () => {
+    const condition = newCondition();
+    pendingFocusRef.current = { id: condition.id };
+    update(addAdvancedFilterDraftGroup(draft, condition));
+  };
+  const applyDraft = () => {
+    store.setDraft(null);
+    onApply(built);
+  };
+  // 値の欄の Enter で適用します(IME の変換中は除く)。適用すると行を作り直すので、同じ位置の値の欄へ戻します。
+  //   読めない値の欄の Enter は何もしません(打った条件を落として適用しないように。見出しのフィルター欄と同じ)。
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const input = readAdvancedFilterSubmitInput(event.nativeEvent);
+    if (input === null) {
+      return;
+    }
+    event.preventDefault();
+    if (!dirty || input.getAttribute('aria-invalid') === 'true') {
+      return;
+    }
+    pendingFocusRef.current = { inputIndex: indexOfAdvancedFilterInput(rootRef.current, input) };
+    applyDraft();
+  };
 
   const otherItems: string[] = [];
   if (otherColumnFilterCount > 0) {
@@ -411,13 +491,32 @@ export function AdvancedFilterBuilder({
   const [groupBefore, groupAfter] = splitTemplate(texts.advancedFilterGroupJoin);
   const joinWord = (join: ColumnFilterJoin) => (join === 'and' ? texts.advancedFilterJoinAnd : texts.advancedFilterJoinOr);
   const joinName = (join: ColumnFilterJoin) => (join === 'and' ? texts.advancedFilterJoinAll : texts.advancedFilterJoinAny);
-  const rowProps = { columns, resolveFilterType, describeFixed, getChoices, onChange: changeCondition, onRemove: removeItem, texts };
+  const rowProps = {
+    columns,
+    resolveFilterType,
+    describeFixed,
+    getChoices,
+    onChange: changeCondition,
+    onRemove: removeItem,
+    texts,
+    hintId,
+    serverSide,
+  };
 
   return (
-    <section className="ssg-advanced-filter" aria-labelledby={headingId} ref={rootRef}>
-      <h3 id={headingId} className="ssg-advanced-filter-title" tabIndex={-1}>
+    <section
+      className="ssg-advanced-filter"
+      aria-labelledby={headingId}
+      ref={rootRef}
+      onKeyDown={handleKeyDown}
+      onFocus={(event) => {
+        lastFocusRef.current = event.target;
+      }}
+    >
+      {/* 見出しの要素にはしない(表の外のページの見出しの段が分からないため。節の名前は aria-labelledby。AF3-10)。 */}
+      <div id={headingId} className="ssg-advanced-filter-title" tabIndex={-1}>
         {texts.advancedFilterTitle}
-      </h3>
+      </div>
       {otherItems.length > 0 ? (
         <p className="ssg-advanced-filter-info">
           {formatLocaleText(texts.advancedFilterOthers, { items: otherItems.join(texts.advancedFilterOthersSeparator) })}
@@ -450,6 +549,7 @@ export function AdvancedFilterBuilder({
                 ) : (
                   <div
                     className="ssg-advanced-filter-group"
+                    data-ssg-advanced-filter-id={item.id}
                     role="group"
                     aria-label={formatLocaleText(texts.advancedFilterGroupJoin, { join: joinName(item.join) })}
                   >
@@ -488,7 +588,7 @@ export function AdvancedFilterBuilder({
                         <button
                           type="button"
                           className="ssg-advanced-filter-add-button"
-                          onClick={() => update(addAdvancedFilterDraftCondition(draft, newCondition(), item.id))}
+                          onClick={() => addCondition(item.id)}
                         >
                           {texts.advancedFilterAddCondition}
                         </button>
@@ -504,20 +604,22 @@ export function AdvancedFilterBuilder({
               <button
                 type="button"
                 className="ssg-advanced-filter-add-button"
-                onClick={() => update(addAdvancedFilterDraftCondition(draft, newCondition()))}
+                onClick={() => addCondition()}
               >
                 {texts.advancedFilterAddCondition}
               </button>
               <button
                 type="button"
                 className="ssg-advanced-filter-add-button"
-                onClick={() => update(addAdvancedFilterDraftGroup(draft, newCondition()))}
+                onClick={addGroup}
               >
                 {texts.advancedFilterAddGroup}
               </button>
             </div>
           ) : null}
-          <p className="ssg-advanced-filter-hint">{texts.advancedFilterHint}</p>
+          <p id={hintId} className="ssg-advanced-filter-hint">
+            {texts.advancedFilterHint}
+          </p>
         </>
       )}
       <div className="ssg-advanced-filter-foot">
@@ -548,8 +650,7 @@ export function AdvancedFilterBuilder({
           className="ssg-filter-btn-primary ssg-advanced-filter-apply"
           disabled={!dirty}
           onClick={() => {
-            store.setDraft(null);
-            onApply(built);
+            applyDraft();
             focusFirstControl();
           }}
         >

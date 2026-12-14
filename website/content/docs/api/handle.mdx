@@ -387,7 +387,7 @@ const buffer = await writeXlsx({
 | --- | --- |
 | `openFilterManager()` | フィルター管理パネル(適用中の列フィルターの一覧 / 該当列へジャンプして編集 / 個別・全クリア / 追加)を開く。`enableColumnFilter=false` のときは何もしない。列メニューの「フィルターを管理…」/ 既定トップバーの **Filters chip クリック**(`enableColumnFilter=true` 時にクリック可能)と同じパネル。 |
 | `closeFilterManager()` | フィルター管理パネルを閉じる(開いていなければ何もしない)。 |
-| `openAdvancedFilter()` | ツールパネルの「フィルター」のタブを開き、詳細フィルターの組み立ての画面の最初の欄へフォーカスを移す(`enableAdvancedFilter` の表だけ。1.21.0 から。ほかの表では何もしない)。 |
+| `openAdvancedFilter()` | ツールパネルの「フィルター」のタブを開き、詳細フィルターの組み立ての画面の最初の欄へフォーカスを移す(`enableAdvancedFilter` の表だけ。1.21.0 から。ほかの表と、列フィルター・ツールパネルの機能が無い構成では何もせず、開発時に理由を 1 回警告する)。 |
 
 ### セル内検索
 

@@ -297,7 +297,11 @@ export function GridAskBar<T>(props: GridAskBarProps<T>): JSX.Element {
                   </div>
                   <Show
                     when={session().items.length > 0}
-                    fallback={<div class="ssg-ask-empty">{texts().allRemoved}</div>}
+                    fallback={
+                      <div class="ssg-ask-empty">
+                        {session().kept.length > 0 ? texts().allRemovedAdvancedFilter : texts().allRemoved}
+                      </div>
+                    }
                   >
                     <ul ref={(node) => (chipsEl = node)} class="ssg-ask-chips">
                       <For each={session().items} keyed={(item) => item.id}>
@@ -323,6 +327,10 @@ export function GridAskBar<T>(props: GridAskBarProps<T>): JSX.Element {
                         )}
                       </For>
                     </ul>
+                  </Show>
+                  {/* 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(使えなかった部分の枠には出さない。React 版と同じ)。 */}
+                  <Show when={session().items.length > 0 && session().kept.length > 0}>
+                    <div class="ssg-ask-empty">{session().kept.join(' ')}</div>
                   </Show>
                 </div>
               </Show>

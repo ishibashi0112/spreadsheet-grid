@@ -13,7 +13,7 @@
 | 3 | Solid 版(同じ)+ React 版と比べるテスト | 済み(組み立ての画面 `view/AdvancedFilterBuilder`(React 版と同じ DOM。後から読むかたまり、`AdvancedFilterSection` が読み、`preloadGridPopups()` にも入る)、チップ「詳細」(`GridFilterChipBar` の `advanced`)、フィルターのタブの組み立ての画面(`FilterManagementPanel` の `advancedSection`)、ツールパネルの `wide`、行の並び・差分の表示・ツリーの絞り込み・serverSide の query・相対日付のキー(`primitives/filterOrder`)への配線、タブの件数、上部バーの要約、`openAdvancedFilter()`、`print()` の要約の詳細フィルター・条件付き書式・全体の検索、`printShortcut` の `Ctrl+P`、機能の無い構成の警告。Solid 版には遅らせた値が無いので行の並びは今の詳細フィルターで決める。React 版と比べるテスト `parity/advancedFilterPrint.parity.test.tsx` 7 件(組み立て・下書き・元に戻す・適用・「を含まない」・まとまり・すべて消す・選ぶ条件の候補・列フィルターとの「かつ」・タブの件数・パネル / バーの「すべてクリア」・チップ・下書きを捨てる・フォーカス・`print()` の印刷のページ・`Ctrl+P`・機能が無い表)と警告の 1 件。Solid 版 551 件・SSR 13 件・型の検査が通過) |
 | 4 | ドキュメント(日英)・CHANGELOG・Skill・ガイド 2 本・デモ・プレイグラウンド・型のテスト | 済み(API リファレンス(日英。props `enableAdvancedFilter` / `printShortcut`・ハンドル `openAdvancedFilter()` / `print()`・節「詳細フィルター」「印刷」・型・文言の表(組み立て 29・チップ 6・条件 4・印刷 12・AI 1)・`Ctrl/Cmd+P`・serverSide の query・AI の道具)とそこから作るサイトの API のページと JSDoc、ガイド `guides/advanced-filter` / `guides/print`(日英。デモ `advanced-filter-demo` / `print-demo`)、ほかのガイドからのつなぎ(filter-sort・header-filters・keyboard・ssrm・export・rich-copy)、プレイグラウンドの切り替え 2 つとボタン 2 つ、README(英日)、Skill(React 版・Solid 版)、CHANGELOG の「未リリース」、`type-tests/src/advancedFilterPrint.tsx` と Solid 版の同じもの。使っていない文言のキー `printClose` を外し、型の上の `//` のメモを実装に合わせた。ドキュメントの「下部バーの要約」は上部バーの誤り(直した)。確かめ: tsc・eslint・`vp test` 4,477 件・Solid 版の型の検査・Skill のテスト・`build:lib`・`types:check` 21 通り・サイトの `next build`、作ったサイトで 2 つのデモを日英で動かした(詳細フィルターの例で 80 → 32 行・チップ「詳細」・組み立ての画面、`print()` → `opened` 36 行)。段 5 へ回す気づき: 組み立ての画面で「のどれか」の条件の候補のボタンが 2 行になると、その条件の × が候補の下の行へ落ちる) |
 | 5 | 別視点の見直し(2 系統)の修正 | 済み(下の「別視点の見直し(段 5)」。詳細フィルター系 QA と印刷系 QB の所見と段 4 の気づき S5-1 をすべて直した。足したテスト: core 4 ファイル(下書きの読み直し・選び直し・読めない値・複数選択の「いずれでもない」・効かない条件を落とす・`filter/setAll` の参照・小計の集計・合計行の線・チェックボックス・行の数の区切り・データの行が無いとき・serverSide の読み込んだ行・確認の画面の `Ctrl+P`・幅の固定・枠のフォーカス)、React 版の結合 5 件、Solid 版と比べるテスト 1 件。確かめ: tsc 2 つ・eslint 0・`vp test` 4,496 件・Solid 版の型の検査 / 552 件(並行して回した 1 回目に `rowModels.parity` のラベル行の 1 件がスクロール中の印の時間の揺れで落ち、1 本だけ回し直して 9 / 9)/ SSR 13 件・`build:lib`・`types:check` 21 通り・サイトの `next build`。大きさは full 297.02 / solid-full 320.90KB(上限は段 8 のカード。目安 300KB の中)) |
-| 6 | ハーネス `t-advanced-filter-print.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・実アプリ 6 本の点検と修正(`audit/dogfood/2026-12-14-advanced-filter-print/`) | ハーネスと点検は済み(下の「実ブラウザの確かめ(段 6)」「実アプリでの点検(段 6b)」)。所見の修正(段 6c)を進めている |
+| 6 | ハーネス `t-advanced-filter-print.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・実アプリ 6 本の点検と修正(`audit/dogfood/2026-12-14-advanced-filter-print/`) | 済み(下の「実ブラウザの確かめ(段 6)」「実アプリでの点検(段 6b)」「段 6c の確かめ」。高 0・中 8 件・低と文書はすべて直し、`conditionsKept` と「記録だけ」は次の版の候補) |
 | 7 | `audit:test` 全体・1.20.0 との回帰比較(`t-diff.mjs`)・全ゲート・大きさ・PR | まだ |
 | 8 | 大きさの上限(マージのカードで聞く。1.21.0 までの全部入りの目安は 300KB)・CLAUDE.md の記録 | まだ |
 
@@ -124,6 +124,8 @@ type GridAdvancedFilter = GridAdvancedFilterGroup; // 一番外のまとまり
 | Firefox 162(geckodriver) | 50 / 50(2 つ SKIP) | 50 / 50(同じ) |
 | WebKitGTK | 50 / 50(同じ) | 50 / 50(同じ) |
 
+段 6c で直した所の確かめを 14 項目足した(68 項目。下の「段 6c の確かめ」)。
+
 SKIP: 380px の狭い画面(WebDriver は窓を約 500px より狭くできない)・書いていない表の `Ctrl+P` がブラウザへ渡ること(Chromium の CDP でだけ見られる)。ハーネスの書き方の注意: `filterType` の無い隠した列の条件は読むだけの行になる / 選ぶ条件の候補は列の `filterOptions` が無ければ生の値(列フィルターの画面と同じ)/ WebDriver は命令を 1 つずつ待つので、確認の画面を開いたままの `print()` の Promise を待たない(結果を `window.__lastPrintResult` に置いて読む)。
 
 ## 実アプリでの点検(段 6b)
@@ -145,32 +147,46 @@ pack した 1.21.0 の候補の tarball(1.20.0 の版の名前のまま)を入�
 
 | ID | 内容 | 対応(段 6c) |
 | --- | --- | --- |
-| AF1-01 / AF3-02 / AF2-02 | 印刷の合計行・小計の行の数が折り返す(集計のセルに折り返さない指定が無い) | 直す |
-| AF4-01 | 日付のエディタの無い日付の列(`filterType: 'date'` の文字の日付)が印刷で折り返す | 直す |
-| AF1-02 / AF3-05 / AF4-07 | 行の多い表の印刷で画面が 5〜20 秒止まる(紙の幅に収めるときに表の全体を最大 6 回測る) | 直す |
-| AF3-01 | `spanRows` の表の印刷で 1 ページ目が空になり、続きのページの結合の値が無い | 直す |
-| AF2-01 / AF3-04 | Tailwind v4 の preflight の下で、確認の画面(`<dialog>`)が左上に寄る | 直す |
-| AF2-02 / AF1-08 / AF3-03 | 印刷の `overflow-wrap: anywhere` で英単語が途中で切れ、字を小さくする前に折り返してしまう | 直す |
-| AF2-03 / AF4-03 | 組み立ての画面の幅: 英語の条件の選択(108px)で "Greater than or equal to" が切れる・「のどれでもない」が切れる・まとまりの中の日付の範囲の欄が 71px・「適用」の帯が下に留まらない | 直す |
-| AF1-03 | `columns` から列を外すと、その列の条件が「いずれか」のまとまりからも黙って消える(絞り込みの意味が変わる) | 直す(開発時の警告とドキュメント) |
+| AF1-01 / AF3-02 / AF2-02 | 印刷の合計行・小計の行の数が折り返す(集計のセルに折り返さない指定が無い) | 直した(合計行・小計の行の集計のセルは折り返さない = `logic/printDocument`) |
+| AF4-01 | 日付のエディタの無い日付の列(`filterType: 'date'` の文字の日付)が印刷で折り返す | 直した(印刷の表では `filterType` が数・日付の類の列の文字の値も折り返さない = `logic/clipboardHtml` の `PRINT_NO_WRAP_FILTERS`) |
+| AF1-02 / AF3-05 / AF4-07 | 行の多い表の印刷で画面が 5〜20 秒止まる(紙の幅に収めるときに表の全体を最大 6 回測る) | 直した(紙の幅に収めるのは見出しと先頭の 20 行・合計行の見本の表で測り、決めた字の大きさと幅を本物の表へ 1 回で写す = `controllers/printController` の `fitPrintTable`。測る前に案内「印刷の準備をしています…」を出す = 文言 `printPreparing`) |
+| AF3-01 | `spanRows` の表の印刷で 1 ページ目が空になり、続きのページの結合の値が無い | 直した(縦の結合は 8 行ごとに区切り、区切りの先頭の行にも値を書く = `PRINT_ROW_SPAN_CHUNK`。行は `break-inside: avoid` のまま) |
+| AF2-01 / AF3-04 | Tailwind v4 の preflight の下で、確認の画面(`<dialog>`)が左上に寄る | 直した(`.ssg-print-confirm` に `margin: auto`) |
+| AF2-02 / AF1-08 / AF3-03 | 印刷の `overflow-wrap: anywhere` で英単語が途中で切れ、字を小さくする前に折り返してしまう | 直した(`overflow-wrap: break-word` = 単語の途中では、1 語が列の幅に入らないときだけ切る) |
+| AF2-03 / AF4-03 | 組み立ての画面の幅: 英語の条件の選択(108px)で "Greater than or equal to" が切れる・「のどれでもない」が切れる・まとまりの中の日付の範囲の欄が 71px・「適用」の帯が下に留まらない | 直した(条件の選択は中身の幅・日付の欄は 8.75em 以上・範囲の 2 つの欄は入らなければ次の段の幅いっぱい・「適用」の帯は `position: sticky` で下に留める) |
+| AF1-03 | `columns` から列を外すと、その列の条件が「いずれか」のまとまりからも黙って消える(絞り込みの意味が変わる) | 直した(開発時の警告 = core `logic/advancedFilterWarnings` の `warnAdvancedFilterRemovedColumns`。ドキュメントに「外さずに `visible: false`」) |
 
 ### 低と文書
 
 | ID | 内容 | 対応(段 6c) |
 | --- | --- | --- |
-| AF5-04 / AF2-05 / AF4-10 / AF6 | 値の欄の `Enter` で適用したい(IME の変換中は除く) | 直す |
-| AF1-06 / AF3-09 / AF4-10 / AF5-03 / AF6-05 | 「+ 条件」「+ まとまり」の後のフォーカスが足した行へ移らない | 直す |
-| (同じ報告) | 「のどれか」の行の `Tab` の順が 列 → 条件 → × → 候補(× を前に置いたため) | 直す |
-| AF2-04 / AF5-06 | × で行を消した後・開いたまま下書きが捨てられた後のフォーカス | 直す |
-| AF5-01 | Solid 版の開発時の診断 `EFFECT_WRITES_OWN_SOURCE`(組み立ての画面のフォーカス)・2 回目の `openAdvancedFilter()` の `EFFECT_RELAY_TEAR` | 直す |
-| AF6-03 | 「を含まない」の set の条件の要約が「を含む ではない」 | 直す |
-| AF3-06 | 候補が行を読む上限で切れたときも「候補は先頭の N 件です」 | 直す |
-| AF5-02 / AF3-10 | 読めない値の欄が赤い枠でなく、説明が読み上げられない・説明の文字の対比 2.56:1・見出しの段 | 直す |
-| AF2-06 / AF2-07 | 英語: 組み立ての画面の "Clear all" がほかの「すべてクリア」と同じ名前・否定の言い方のそろい | 直す |
-| AF2-10 | Mac で `Ctrl+P` も表を印刷する(Mac の `Ctrl+P` は入力欄の「上の行へ」) | 直す |
-| AF5-09 | 組み立ての画面の先読み(`preloadGridPopups()` / 暇なときの先読み) | 確かめる |
-| AF2-08 / AF4-05 | 機能の無い構成の `openAdvancedFilter()`・読めない形の `applyState` の詳細フィルターを黙って捨てる(開発時の警告が無い) | 直す |
-| AF4-04 | ことばで絞り込みのバーが「詳細フィルターは残しました」を「使えなかった部分」の枠に出す・詳細フィルターが残っているのに「条件はすべて外れています」・エージェントの `set_view` が `dropped` に入れる | 直す |
-| AF4-09 | serverSide の選ぶ列で `filterOptions` が無いと「候補がありません」だけ(列フィルターの画面は理由を出す) | 直す |
-| 文書 | `printShortcut` の効く所(見出しのフィルター欄・上部バーの検索・ツールパネルは入らない)と「見えている行」の言い方(AF1-04 / AF2-09 / AF4-11 / AF5-07 / AF5-11 / AF3-12)・`showFilterChipBar` の行(AF5-12)・`onFiltersChange` の行に `advancedFilter`(AF5-13 / AF3-12)・2 つの「すべてクリア」・ツリーのガイド(AF3-12)・候補の上限のガイドと API リファレンスの食い違い(AF5-10 / AF6)・select の条件が `query.advancedFilter` では `kind: 'set'`(AF4-06)・テストの書き方(jsdom の `print()` は `'opened'`、HTML の確かめ方。AF6-01 / AF6-02)・`/lite` の大きさの「—」・`standardFeatures` の文・部品の数(AF2-11)・数の例(AF1-09)・先読み(AF5-09) | 直す |
+| AF5-04 / AF2-05 / AF4-10 / AF6 | 値の欄の `Enter` で適用したい(IME の変換中は除く) | 直した(値の欄の `Enter` で「適用」。読めない値・変換中は何もしない) |
+| AF1-06 / AF3-09 / AF4-10 / AF5-03 / AF6-05 | 「+ 条件」「+ まとまり」の後のフォーカスが足した行へ移らない | 直した(下書きの置き場がフォーカスの求め `focusRequest` を持ち、画面が描いた後に足した行の列の選択へ = core `utils/advancedFilterFocus`) |
+| (同じ報告) | 「のどれか」の行の `Tab` の順が 列 → 条件 → × → 候補(× を前に置いたため) | 直した(DOM は候補 → ×、見た目は `order` で × を 1 段目の右端のまま) |
+| AF2-04 / AF5-06 | × で行を消した後・開いたまま下書きが捨てられた後のフォーカス | 直した(消した行の次 → 前 → まとまり → 「+ 条件」の順 = `resolveAdvancedFilterFocusAfterRemove`。捨てられたときは最初の操作の所) |
+| AF5-01 | Solid 版の開発時の診断 `EFFECT_WRITES_OWN_SOURCE`(組み立ての画面のフォーカス)・2 回目の `openAdvancedFilter()` の `EFFECT_RELAY_TEAR` | 直した(フォーカスの求めは effect の中で置き場へ書かずに読む = `takeFocusRequest`。ハンドルの `openAdvancedFilter` は機能の有無で切り替えずにいつも渡す) |
+| AF6-03 | 「を含まない」の set の条件の要約が「を含む ではない」 | 直した(否定の set は条件の名前の文言で書く) |
+| AF3-06 | 候補が行を読む上限で切れたときも「候補は先頭の N 件です」 | 直した(読む行の上限で切れたときは別の文言 `advancedFilterChoicesPartial`「候補は先頭の 50,000 行から集めました」) |
+| AF5-02 / AF3-10 | 読めない値の欄が赤い枠でなく、説明が読み上げられない・説明の文字の対比 2.56:1・見出しの段 | 直した(`aria-invalid` と赤い枠・`aria-describedby`・説明の文字は muted・見出しの `h3` をやめて題名の `div`) |
+| AF2-06 / AF2-07 | 英語: 組み立ての画面の "Clear all" がほかの「すべてクリア」と同じ名前・否定の言い方のそろい | 直した("Clear conditions"・"Does not contain" ほか) |
+| AF2-10 | Mac で `Ctrl+P` も表を印刷する(Mac の `Ctrl+P` は入力欄の「上の行へ」) | 直した(Mac は `⌘P` だけ = `isPrintShortcutEvent`) |
+| AF5-09 | 組み立ての画面の先読み(`preloadGridPopups()` / 暇なときの先読み) | 確かめた(`preloadGridPopups()` に入っている。暇なときの先読みはしない = 機能を使う表だけが読む作り。ドキュメントに書いた) |
+| AF2-08 / AF4-05 | 機能の無い構成の `openAdvancedFilter()`・読めない形の `applyState` の詳細フィルターを黙って捨てる(開発時の警告が無い) | 直した(開発時の警告 `warnOpenAdvancedFilterBlocked`(足りない機能・props を名指し)/ `warnUnreadableAdvancedFilter`(`applyState`・`initialState`)。`enableAdvancedFilter` はツールパネルの機能も要る = 機能の無い構成の警告の表に足した) |
+| AF4-04 | ことばで絞り込みのバーが「詳細フィルターは残しました」を「使えなかった部分」の枠に出す・詳細フィルターが残っているのに「条件はすべて外れています」・エージェントの `set_view` が `dropped` に入れる | 直した(`readGridAskAnswer` の `kept`・セッションの `kept` はチップの下の文、すべて外したときは `allRemovedAdvancedFilter`、`set_view` の結果の `kept`。1.17.0 の `conditionsKept`(2 つ目の条件の列)は今までどおり `dropped` = 次の版の候補) |
+| AF4-09 | serverSide の選ぶ列で `filterOptions` が無いと「候補がありません」だけ(列フィルターの画面は理由を出す) | 直した(serverSide の表は候補の下に `filterOptions` を書くよう案内) |
+| 文書 | `printShortcut` の効く所(見出しのフィルター欄・上部バーの検索・ツールパネルは入らない)と「見えている行」の言い方(AF1-04 / AF2-09 / AF4-11 / AF5-07 / AF5-11 / AF3-12)・`showFilterChipBar` の行(AF5-12)・`onFiltersChange` の行に `advancedFilter`(AF5-13 / AF3-12)・2 つの「すべてクリア」・ツリーのガイド(AF3-12)・候補の上限のガイドと API リファレンスの食い違い(AF5-10 / AF6)・select の条件が `query.advancedFilter` では `kind: 'set'`(AF4-06)・テストの書き方(jsdom の `print()` は `'opened'`、HTML の確かめ方。AF6-01 / AF6-02)・`/lite` の大きさの「—」・`standardFeatures` の文・部品の数(AF2-11)・数の例(AF1-09)・先読み(AF5-09) | 直した(API リファレンス(日英)・ガイド advanced-filter / print / filter-sort / testing / tree-data / ai-filter / ai-agent(日英)・CHANGELOG。テストの書き方はガイド testing の「印刷のテスト」。`/lite` の大きさの「—」は段 7 で測って書く) |
 | 記録だけ | 候補の中の検索・100 件の上限(AF3-07)・チェックボックスの候補 "true" / "false" と候補の順(AF3-08 / AF5-08。列フィルターと同じ)・serverSide の印刷の読み込んでいない所の印(AF4-02)と確認の文(AF4-08)・チップの × / すべてクリアの後のフォーカスが body(AF1-10 / AF3-11 / AF4-12 / AF6-04。1.20.0 から)・確認の画面の最初のフォーカス(AF1-07)・印刷の字体(AF5-14)・まとまりの中の条件の名前(AF3-09)・要望(serverSide の全部の行の `print({ rows })`・`printShortcut` のオプション / `onPrint`・隠した列を選べる設定・印刷の HTML だけを得る口) | 次の版の候補 |
+
+### 段 6c の確かめ
+
+- 段 6c で決めた所: 値の欄の `Enter` は「適用」と同じだが、読めない値の欄では何もしない(打った条件を落として適用しないように。見出しのフィルター欄の「読めない式は適用しない」と同じ考え)。ドキュメント(日英)と CHANGELOG もこの形。
+- ハーネス `t-advanced-filter-print.mjs` に 14 項目を足して 68 項目(足した行・消した行の隣へのフォーカス・値の欄の `Enter`・読めない値の `Enter`・候補と × の読む順・赤い枠と説明・開けないときの警告・合計行の数・縦の結合の区切り・リセットの CSS の下の確認の画面)。
+
+| ブラウザ | React 版 | Solid 版 |
+| --- | --- | --- |
+| Chromium | 68 / 68 | 68 / 68 |
+| Firefox 162(geckodriver) | 64 / 64(2 つ SKIP) | 64 / 64(同じ) |
+| WebKitGTK | 64 / 64(同じ) | 64 / 64(同じ) |
+
+- ゲート: tsc 2 つ・eslint 0・`vp test` 4,524 件・Solid 版の型の検査 / 553 件 / SSR 13 件・`build:lib`・`types:check` 21 通り・`examples:check` 4 つ・サイトの `next build`。足したテスト: core `logic/advancedFilterWarnings`(9 件)ほか単体、React 版の結合(点検の直しの節)、Solid 版と比べるテスト 1 件(10 件に)。
+- 大きさ(`size:check`。上限は段 8 のカード): full 297.85 / lite 135.96 / standard 165.86 / ai 15.45 / ai-agent 18.32 / solid-full 321.76 / solid-lite 145.35 / solid-standard 180.25 / solid-ai 16.15KB。ai-agent が上限 18.1KB を超えた分(段 5 の後に 18.23KB、段 6c の `kept` で +0.09KB)は段 7 で中身を見る。

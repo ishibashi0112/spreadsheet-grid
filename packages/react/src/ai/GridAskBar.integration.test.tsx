@@ -475,6 +475,25 @@ describe('GridAskBar(結合)', () => {
     expect(screen.getByText('AI から: 色の列が無いので、色では絞り込めませんでした。')).toBeTruthy();
   });
 
+  // 追加(1.21.0 の実アプリの点検 AF4-04)
+  it('詳細フィルターは変えず、残したことは使えなかった部分の枠ではなくチップの下に出す。チップを全部外しても残ることを出す', async () => {
+    const { grid, input } = setup(async () => answerOf({ search: 'ボール' }));
+    act(() => {
+      grid.current!.applyState({
+        filters: { advancedFilter: { join: 'and', items: [{ columnKey: 'warehouse', filter: { kind: 'set', values: ['東京'] } }] } },
+      });
+    });
+    typeAndEnter(input, 'ボールペン');
+    await flush();
+    expect(grid.current!.getState().filters.advancedFilter).toBeTruthy();
+    expect(document.querySelector('.ssg-ask-note--warn')).toBeNull();
+    const kept = '詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)';
+    expect(document.querySelector('.ssg-ask-result')?.textContent).toContain(kept);
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.ssg-ask-chip-remove')!);
+    expect(screen.getByText('チップの条件はすべて外れています。詳細フィルターは残っています。')).toBeTruthy();
+    expect(grid.current!.getState().filters.advancedFilter).toBeTruthy();
+  });
+
   it('ask の失敗と読めない答えは、表を変えずに知らせる', async () => {
     const onError = vi.fn();
     const failure = new Error('network');

@@ -5,7 +5,9 @@ import {
   ADVANCED_FILTER_CHOICE_LIMIT,
   ADVANCED_FILTER_CHOICE_SCAN_ROWS,
   collectAdvancedFilterChoices,
+  describeAdvancedFilterChoicesNote,
 } from './advancedFilterChoices';
+import { DEFAULT_POPUP_LOCALE_TEXT } from './localeTextPopups';
 import type { GridColumn } from '../model/gridTypes.unbound';
 
 type Row = { area: string };
@@ -20,7 +22,7 @@ describe('collectAdvancedFilterChoices', () => {
         throw new Error('行は読まない');
       },
     );
-    expect(choices).toEqual({ options: [{ value: 'tokyo', label: '東京' }], truncated: false });
+    expect(choices).toEqual({ options: [{ value: 'tokyo', label: '東京' }], truncated: false, fromRows: false, partialRows: null });
   });
 
   it('無ければ行の値から重ならないように集める', () => {
@@ -45,14 +47,29 @@ describe('collectAdvancedFilterChoices', () => {
     expect(explicit.truncated).toBe(true);
   });
 
-  it('行が多いときは最初の行だけ読み、truncated', () => {
+  it('行が多いときは最初の行だけ読み、partialRows(候補の数では切っていない)', () => {
     let maxIndex = -1;
     const choices = collectAdvancedFilterChoices(column, ADVANCED_FILTER_CHOICE_SCAN_ROWS + 10, (index) => {
       maxIndex = Math.max(maxIndex, index);
       return 'x';
     });
     expect(maxIndex).toBe(ADVANCED_FILTER_CHOICE_SCAN_ROWS - 1);
-    expect(choices).toMatchObject({ truncated: true });
+    expect(choices).toMatchObject({ truncated: false, fromRows: true, partialRows: ADVANCED_FILTER_CHOICE_SCAN_ROWS });
     expect(choices.options).toHaveLength(1);
+  });
+
+  it('候補の下の文: 数で切った / 先頭の行だけ / serverSide の候補なし(AF3-06 / AF4-09)', () => {
+    const texts = DEFAULT_POPUP_LOCALE_TEXT;
+    const partial = collectAdvancedFilterChoices(column, ADVANCED_FILTER_CHOICE_SCAN_ROWS + 10, () => 'x');
+    expect(describeAdvancedFilterChoicesNote(partial, texts, false)).toEqual({
+      empty: '候補がありません',
+      note: '候補は先頭の 50,000 行から集めました',
+    });
+    const many = collectAdvancedFilterChoices(column, ADVANCED_FILTER_CHOICE_LIMIT + 5, (index) => `v${index}`);
+    expect(describeAdvancedFilterChoicesNote(many, texts, false).note).toBe(`候補は先頭の ${ADVANCED_FILTER_CHOICE_LIMIT} 件です`);
+    const none = collectAdvancedFilterChoices(column, 0, () => '');
+    expect(describeAdvancedFilterChoicesNote(none, texts, true)).toEqual({ empty: texts.filterNoOptionsSource, note: null });
+    const explicit = collectAdvancedFilterChoices({ ...column, filterOptions: [] }, 0, () => '');
+    expect(describeAdvancedFilterChoicesNote(explicit, texts, false).empty).toBe('候補がありません');
   });
 });

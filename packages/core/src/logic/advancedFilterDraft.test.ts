@@ -11,6 +11,7 @@ import {
   isAdvancedFilterDraftValueUnreadable,
   reconcileAdvancedFilterDraft,
   removeAdvancedFilterDraftItem,
+  resolveAdvancedFilterFocusAfterRemove,
   resolveAdvancedFilterValueKind,
   setAdvancedFilterDraftJoin,
   updateAdvancedFilterDraftCondition,
@@ -251,5 +252,26 @@ describe('見直しの直し(段 5)', () => {
     expect(isAdvancedFilterDraftValueUnreadable('date', '2026-12-14')).toBe(false);
     expect(isAdvancedFilterDraftValueUnreadable('date', 'あした')).toBe(true);
     expect(isAdvancedFilterDraftValueUnreadable('text', 'なんでも')).toBe(false);
+  });
+});
+
+describe('点検の直し(段 6c)', () => {
+  it('消した後のフォーカスの先: 同じ段の次 → 前、まとまりの最後の条件はまとまりの次 → 前(AF2-04)', () => {
+    let draft: AdvancedFilterDraft = { join: 'and', items: [] };
+    draft = addAdvancedFilterDraftCondition(draft, condition('name', { value: 'a' }));
+    draft = addAdvancedFilterDraftGroup(draft, condition('name', { value: 'b' }));
+    draft = addAdvancedFilterDraftCondition(draft, condition('name', { value: 'c' }));
+    const [first, group, last] = draft.items as [AdvancedFilterDraftCondition, { id: string; items: AdvancedFilterDraftCondition[] }, AdvancedFilterDraftCondition];
+    expect(resolveAdvancedFilterFocusAfterRemove(draft, first.id)).toBe(group.id);
+    expect(resolveAdvancedFilterFocusAfterRemove(draft, last.id)).toBe(group.id);
+    expect(resolveAdvancedFilterFocusAfterRemove(draft, group.id)).toBe(last.id);
+    // まとまりの最後の条件 → まとまりごと消えるので、まとまりの次の行。
+    expect(resolveAdvancedFilterFocusAfterRemove(draft, group.items[0].id)).toBe(last.id);
+    const withTwo = addAdvancedFilterDraftCondition(draft, condition('name', { value: 'd' }), group.id);
+    const children = (withTwo.items[1] as { items: AdvancedFilterDraftCondition[] }).items;
+    expect(resolveAdvancedFilterFocusAfterRemove(withTwo, children[0].id)).toBe(children[1].id);
+    expect(resolveAdvancedFilterFocusAfterRemove(withTwo, children[1].id)).toBe(children[0].id);
+    const single = addAdvancedFilterDraftCondition({ join: 'and', items: [] }, condition('name', { value: 'a' }));
+    expect(resolveAdvancedFilterFocusAfterRemove(single, single.items[0].id)).toBeNull();
   });
 });

@@ -16,7 +16,7 @@ Sort and filter from the column menu in the header. The kind of filter UI is set
 - **Unit price** — `auto`: no kind is set; it's decided automatically from the column's values (all values are numbers, so it opens as `numberSet`)
 - **Registered** — `dateSet`: a combined filter of **condition AND selection** (dates). It combines date conditions (between / on or after / on or before and so on), relative presets (Today / This month / Last 30 days) and a set list as a **three-level year / month / day tree**
 
-The global filter input at the top does partial matching across all columns. While filters are applied, the chip bar (`showFilterChipBar`) lists the conditions, and each can be removed from there. "Manage filters" in the column menu or the chip bar opens a panel for editing all filters in one list.
+The global filter input at the top does partial matching across all columns. While filters are applied, the chip bar (`showFilterChipBar`) lists the conditions, and each can be removed from there. The chip bar's "Clear all" removes column filters and the [advanced filter](/en/docs/guides/advanced-filter), and "Clear all" in the tool panel's Filters tab removes only column filters (both keep the global filter). "Manage filters" in the column menu or the chip bar opens a panel for editing all filters in one list.
 
 ## Column definitions
 
@@ -192,6 +192,7 @@ In a setup where "conditions are on the server (SQL WHERE / ORDER BY) and rows a
   // called only when filters / sorting actually change (not for column widths and the like)
   onFiltersChange={(filters) => {
     // build the WHERE from filters.columnFilters (ColumnFilterValue descriptors)
+    // with an advanced filter (enableAdvancedFilter) applied, filters.advancedFilter too
   }}
   onSortChange={(sort) => {
     // build the ORDER BY from sort

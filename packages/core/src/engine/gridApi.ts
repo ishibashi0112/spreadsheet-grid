@@ -60,6 +60,7 @@ import {
   migrateGridStatePatch,
   resolveClosedColumnGroupsForState,
 } from '../logic/gridState';
+import { warnUnreadableAdvancedFilter } from '../logic/advancedFilterWarnings';
 import type { ColumnGroupTree } from '../logic/columnGroups';
 import type { TreeDisplay } from '../logic/treeData';
 import type { TreeStageResolution } from './rowPipeline';
@@ -1667,10 +1668,16 @@ export const createGridApi = <T,>(
       // 変更(dogfood DU-06): 渡されたスライスだけを変えます(渡さないスライスは今のまま。これまでは `{ sort }` だけ渡すと
       //   列幅とフィルターが既定へ戻っていた)。
       // 変更(dogfood DF-04): 今の列定義に無い列の幅 / フィルター / ソートは捨てます(開発時に警告)。
-      const { patch, dropped } = dropUnknownColumnKeys(
-        migrateGridStatePatch(state),
-        new Set(s.columns.map((column) => column.key)),
-      );
+      const migrated = migrateGridStatePatch(state);
+      // 追加(1.21.0 の実アプリの点検 AF4-05): 読めずに捨てた詳細フィルターの条件を開発時に知らせます。
+      if (process.env.NODE_ENV !== 'production' && migrated.filters?.advancedFilter !== undefined) {
+        warnUnreadableAdvancedFilter(
+          'applyState',
+          (state as { filters?: { advancedFilter?: unknown } } | null)?.filters?.advancedFilter,
+          migrated.filters.advancedFilter,
+        );
+      }
+      const { patch, dropped } = dropUnknownColumnKeys(migrated, new Set(s.columns.map((column) => column.key)));
       if (dropped.length > 0) {
         warnDroppedStateColumns(dropped);
       }

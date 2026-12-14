@@ -282,7 +282,8 @@ describe('AI(ことばで絞り込み)は詳細フィルターを変えない', 
   const askOptions: GridAskOptions<Row> = { columns, now: new Date(2026, 11, 14) };
   const state = buildGridState({}, { globalText: '', columnFilters: {}, advancedFilter: advanced }, []);
 
-  it('replace でも残し、残したことを知らせる。refine では知らせない', () => {
+  // 変更(1.21.0 の実アプリの点検 AF4-04): 残したことは使えなかった部分(dropped)ではなく kept で知らせる(refine でも)。
+  it('replace でも refine でも残し、残したことを kept で知らせる(dropped には入れない)', () => {
     const replaced = readGridAskAnswer(
       { mode: 'replace', filters: [], sort: null, search: 'abc', hide: [], show: [], unsupported: null },
       state,
@@ -290,7 +291,8 @@ describe('AI(ことばで絞り込み)は詳細フィルターを変えない', 
     );
     if (!replaced.ok) throw new Error(replaced.message);
     expect(replaced.state.filters.advancedFilter).toEqual(advanced);
-    expect(replaced.dropped).toContain(DEFAULT_GRID_ASK_LOCALE_TEXT.advancedFilterKept);
+    expect(replaced.kept).toEqual([DEFAULT_GRID_ASK_LOCALE_TEXT.advancedFilterKept]);
+    expect(replaced.dropped).not.toContain(DEFAULT_GRID_ASK_LOCALE_TEXT.advancedFilterKept);
     const refined = readGridAskAnswer(
       { mode: 'refine', filters: [], sort: null, search: 'abc', hide: [], show: [], unsupported: null },
       state,
@@ -298,7 +300,15 @@ describe('AI(ことばで絞り込み)は詳細フィルターを変えない', 
     );
     if (!refined.ok) throw new Error(refined.message);
     expect(refined.state.filters.advancedFilter).toEqual(advanced);
+    expect(refined.kept).toEqual([DEFAULT_GRID_ASK_LOCALE_TEXT.advancedFilterKept]);
     expect(refined.dropped).not.toContain(DEFAULT_GRID_ASK_LOCALE_TEXT.advancedFilterKept);
+    const plain = readGridAskAnswer(
+      { mode: 'replace', filters: [], sort: null, search: 'abc', hide: [], show: [], unsupported: null },
+      { ...state, filters: { globalText: '', columnFilters: {} } },
+      askOptions,
+    );
+    if (!plain.ok) throw new Error(plain.message);
+    expect(plain.kept).toEqual([]);
   });
 
   it('チップを外しても詳細フィルターは残る', () => {

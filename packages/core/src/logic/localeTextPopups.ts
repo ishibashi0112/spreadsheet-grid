@@ -137,6 +137,7 @@ export const DEFAULT_POPUP_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts
   advancedFilterClearAll: 'すべて消す',
   advancedFilterNoColumns: '絞り込める列がありません',
   advancedFilterChoicesTruncated: '候補は先頭の {count} 件です',
+  advancedFilterChoicesPartial: '候補は先頭の {rows} 行から集めました',
   advancedFilterChoicesEmpty: '候補がありません',
   operatorNotContains: 'を含まない',
   operatorAnyOf: 'のどれか',

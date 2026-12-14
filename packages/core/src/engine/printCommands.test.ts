@@ -276,8 +276,12 @@ describe('print()', () => {
     const second = api.handle.print();
     await Promise.resolve();
     shell.querySelector<HTMLButtonElement>('.ssg-print-confirm-continue')!.click();
+    // 印刷の画面を開くまでの間は「印刷の準備をしています…」を描かせてから(AF1-02)。開いた後は外す。
+    await vi.waitFor(() => expect(shell.querySelector('[role="status"]')?.textContent).toBe('印刷の準備をしています…'), { interval: 1 });
+    expect(printSpy).not.toHaveBeenCalled();
     expect(await second).toEqual({ status: 'opened', rowCount: PRINT_CONFIRM_ROWS + 1 });
     expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(shell.querySelector('[role="status"]')).toBeNull();
   });
 
   it("本体のデータの行が無ければ固定行があっても 'empty'", async () => {

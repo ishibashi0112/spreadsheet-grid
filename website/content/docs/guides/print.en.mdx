@@ -74,7 +74,7 @@ if (result?.status === 'tooMany') showMessage('Filter the rows before printing')
 | `'empty'` | There were no rows to print (a notice appears) |
 | `'unavailable'` | Server rendering, a detached handle, a setup without the print feature, or a browser that can't open the print dialog |
 
-Above 5,000 rows, a confirmation ("Print" / "Cancel") appears over the grid, because the page count grows and the browser can take a while to open the print dialog.
+Above 5,000 rows, a confirmation ("Print" / "Cancel") appears over the grid, because the page count grows and the browser can take a while to open the print dialog (a few seconds for 20,000 rows). After "Print", "Preparing to print…" is shown near the cell until the print dialog opens.
 
 ## How it works
 
@@ -84,9 +84,10 @@ The print page is styled with an inline `<style>` and `style` attributes. A page
 
 ## `printShortcut`
 
-- It handles only `Ctrl+P` / `⌘P` while focus is inside the grid (editors included), and prints the same as `print()` (scope `'view'`). An editor being typed in is committed first and included.
+- It handles only `Ctrl+P` (`⌘P` on Mac) while focus is on the grid's cells and editors, and prints the same as `print()` (scope `'view'` = every row after filtering and sorting, not only the rows on screen). An editor being typed in is committed first and included.
+- `Ctrl+P` on Mac isn't handled (it is the text field's "previous line" key).
 - Keys with other modifiers, such as `Ctrl+Shift+P`, aren't handled. It also doesn't work during IME composition.
-- Outside the grid, and in grids without it, the browser's page printing stays as it is.
+- In the header filter row, the top bar search, the tool panel, outside the grid, and in grids without it, the browser's page printing stays as it is.
 
 ## Using it with serverSide
 
@@ -108,6 +109,10 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, print: pri
 ```
 
 Without `printFeature`, `print()` returns `'unavailable'` (warning once in development when called), and `printShortcut` also warns once in development.
+
+## Testing
+
+jsdom (Vitest / Jest) has no print dialog. `print()` builds the print page and returns `{ status: 'opened' }`, and jsdom logs "Not implemented: Window's print() method" (the test doesn't fail). You can check what is printed through the `contentDocument` of the last `iframe` on the page (jsdom never says the print dialog closed, so the frame stays). See "Testing printing" in [Testing](/en/docs/guides/testing).
 
 ## Texts
 

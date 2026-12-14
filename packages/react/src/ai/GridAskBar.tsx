@@ -289,7 +289,13 @@ export function GridAskBar<T>({
                     ))}
                   </ul>
                 ) : (
-                  <div className="ssg-ask-empty">{texts.allRemoved}</div>
+                  <div className="ssg-ask-empty">
+                    {session.kept.length > 0 ? texts.allRemovedAdvancedFilter : texts.allRemoved}
+                  </div>
+                )}
+                {/* 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(使えなかった部分の枠には出さない)。 */}
+                {session.items.length > 0 && session.kept.length > 0 && (
+                  <div className="ssg-ask-empty">{session.kept.join(' ')}</div>
                 )}
               </div>
             )}

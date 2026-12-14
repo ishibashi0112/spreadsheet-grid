@@ -46,14 +46,15 @@ The builder opens from the "Filter: …" chip in the top bar, the "Advanced: …
 - The "all / any" in the top line picks the outermost join.
 - "+ Condition" adds a condition row. The column list shows the visible columns and row-group source columns that have a `filterType` (except `custom`).
 - "+ Group" makes one level of nested group. A group starts with the opposite join to the outside (inside is "or" when the outside is "all"; you can change it). That gives conditions like "Tokyo and (Laptop or Amount is 300,000 and over)".
-- Conditions with no value, or with a value that can't be read, aren't used (the column box gets a dotted border).
+- Conditions with no value, or with a value that can't be read, aren't used (the column box gets a dotted border; a value field that can't be read gets a red border, and the explanation at the bottom of the builder is read out).
+- `Enter` in a value field is the same as "Apply" (it does nothing while an IME is composing or when the field's value cannot be read). After "+ Condition" / "+ Group", focus moves to the new row's column select, and after × removes a row, to a nearby row.
 
 | Column `filterType` | Condition types |
 | --- | --- |
 | `text` / `textSet` / `date` | contains / does not contain / equals / does not equal / starts with / ends with / blank / not blank (case-insensitive) |
 | `number` / `numberSet` | at least / at most / greater than / less than / equals / does not equal / between / blank / not blank (full-width digits and thousands separators are read too) |
 | `dateSet` | on or after / on or before / equals / does not equal / between / blank / not blank (values are picked with the browser's date input) |
-| `select` / `set` | is any of / is none of (values are picked from choices: the column's `filterOptions`, or up to 100 values from the rows) |
+| `select` / `set` | is any of / is none of (values are picked from choices: the column's `filterOptions`, or up to 100 values from the rows (the first 50,000 rows); when cut, it says so below the choices) |
 | `'auto'` | the conditions of the type guessed from the values, the same as the column filter popover |
 
 Negations such as "does not contain" and "is none of" are only in the advanced filter builder (the column filter popover stays the same).
@@ -65,7 +66,7 @@ Negations and blank cells: "does not contain", "does not equal" and "is none of"
 | Situation | Behavior |
 | --- | --- |
 | While building | The grid doesn't change. The draft stays even when you close the tab or the tool panel, and while it differs from the grid it says "You have changes that are not applied" |
-| "Apply" | Makes the draft the grid's filter. "Revert" puts the draft back to the grid's filter, and "Clear all" then "Apply" removes it |
+| "Apply" | Makes the draft the grid's filter. "Revert" puts the draft back to the grid's filter, and "Clear conditions" then "Apply" removes it |
 | Changed elsewhere | When the advanced filter changes elsewhere (the chip's ×, `applyState` and so on), the draft is dropped and the new conditions are shown |
 | Conditions one row can't show | Conditions put in with `applyState` that one builder row can't show (a second condition, a condition with selected values too, a date preset, `custom`, a third level of groups and so on) are shown only as a summary and ×, and stay as they are on "Apply" |
 
@@ -122,7 +123,8 @@ grid.applyState({ filters: { advancedFilter: null } }); // remove
 ```
 
 - `not: true` inverts the result. For text columns, "does not contain" is saved as "contains" + `not`, and "does not equal" as "equals" + `not`. For numbers and dates, "does not equal" is the descriptor's `'!='` / `notEquals`, and "is none of" is `set` (`mode: 'include'`) + `not` (rows that contain none of the chosen values, also in multi-select columns).
-- `applyState` sets the advanced filter when you pass `advancedFilter` (`null` removes it), removes it when you pass only `columnFilters`, and leaves it as it is when you pass neither. Conditions on columns that aren't in the current `columns` are dropped.
+- `applyState` sets the advanced filter when you pass `advancedFilter` (`null` removes it), removes it when you pass only `columnFilters`, and leaves it as it is when you pass neither. Conditions on columns that aren't in the current `columns` are dropped. Conditions in a shape that can't be read (wrong shape, no value) are dropped too, with a development warning that gives the count (the same for `initialState`).
+- **Removing a column from `columns` removes its conditions from the advanced filter** (from inside "any" groups too, so what the filter means can change; a development warning says so). To keep the conditions while not showing the column, hide it with the column's `visible: false` instead of removing it from `columns`.
 - Changes call `onFiltersChange` / `onStateChange`.
 
 ## Using it with serverSide
@@ -141,11 +143,11 @@ const toWhere = (group: GridAdvancedFilterGroup): string => {
 };
 ```
 
-In SQL, `NOT (…)` drops rows where the column is NULL. To keep rows with a blank cell as the grid does, write a `not` condition as `(col IS NULL OR NOT (…))` (text "does not contain" / "does not equal" and "is none of"). Choices for select-type columns come from the column's `filterOptions` (`getFilterOptions` isn't used). The descriptor shapes are in "[serverSide mode (SSRM)](/en/docs/api/server-side)" in the API reference.
+In SQL, `NOT (…)` drops rows where the column is NULL. To keep rows with a blank cell as the grid does, write a `not` condition as `(col IS NULL OR NOT (…))` (text "does not contain" / "does not equal" and "is none of"). Conditions on select-type columns (`select` / `set`) come as `kind: 'set'` (`mode: 'include'`) descriptors (a column filter on a `select` column is `kind: 'select'`, so the server reads both). Choices come from the column's `filterOptions` (`getFilterOptions` isn't used; without it, the choice area says why). The descriptor shapes are in "[serverSide mode (SSRM)](/en/docs/api/server-side)" in the API reference.
 
 ## Using it with `/lite`
 
-The advanced filter is the feature part `advancedFilterFeature`. It also needs the column filter's `filteringFeature` and the tool panel's `toolPanelFeature` (`standardFeatures` has the column filter and the tool panel, but not `advancedFilterFeature`, so add it). The builder is loaded later.
+The advanced filter is the feature part `advancedFilterFeature`. It also needs the column filter's `filteringFeature` and the tool panel's `toolPanelFeature` (`standardFeatures` has the column filter and the tool panel, but not `advancedFilterFeature`, so add it). The builder is a chunk loaded later, when it is shown (it isn't prefetched when idle). It is included in `preloadGridPopups()`, so call that first in tests that look at its contents synchronously right after opening it ([Testing](/en/docs/guides/testing)).
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures, advancedFilterFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -160,6 +162,6 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, advancedFi
 
 ## When it doesn't apply, and other features
 
-- It has no effect in a grid with `enableColumnFilter={false}` (even if it's in the state, rows aren't filtered). In `/lite` without `advancedFilterFeature`, it warns once in development.
-- [Natural-language filter](/en/docs/guides/ai-filter) (`/ai`) keeps the advanced filter as it is (with a replacing answer, the bar says "Kept the advanced filter…"). The [AI agent tools](/en/docs/guides/ai-agent)' `get_view` counts it as one in `otherConditions.filters`.
+- It has no effect in a grid with `enableColumnFilter={false}` (even if it's in the state, rows aren't filtered). In `/lite` without `advancedFilterFeature` (or `toolPanelFeature`), it warns once in development. When `openAdvancedFilter()` does nothing (no `enableAdvancedFilter`, column filters not in effect, or a missing feature), it warns once in development with the reason.
+- [Natural-language filter](/en/docs/guides/ai-filter) (`/ai`) keeps the advanced filter as it is (while there is an advanced filter, the bar says "Kept the advanced filter…" below the chips). The [AI agent tools](/en/docs/guides/ai-agent)' `get_view` counts it as one in `otherConditions.filters`, and `set_view` puts it in the result's `kept`.
 - The builder's texts ("+ Condition", "You have changes that are not applied" and so on) can be changed with the `advancedFilter…` keys of `localeText` ([Localization](/en/docs/guides/localization)).

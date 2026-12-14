@@ -54,18 +54,20 @@ describe('createAdvancedFilterDraftStore', () => {
     expect(build).toHaveBeenCalledTimes(2);
   });
 
-  it('フォーカスの求めは 1 回だけ知らせ、画面が受けたら消す', () => {
+  it('フォーカスの求めは求めるたびに知らせ、画面は 1 回だけ受ける(受けても知らせない。AF5-01)', () => {
     const store = createAdvancedFilterDraftStore();
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
+    expect(store.takeFocusRequest()).toBe(false);
     store.requestFocus();
     store.requestFocus();
-    expect(store.getSnapshot().pendingFocus).toBe(true);
-    expect(listener).toHaveBeenCalledTimes(1);
-    store.clearFocusRequest();
-    expect(store.getSnapshot().pendingFocus).toBe(false);
+    expect(store.getSnapshot().focusRequest).toBe(2);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.takeFocusRequest()).toBe(true);
+    expect(store.takeFocusRequest()).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(2);
     unsubscribe();
     store.requestFocus();
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.takeFocusRequest()).toBe(true);
   });
 });

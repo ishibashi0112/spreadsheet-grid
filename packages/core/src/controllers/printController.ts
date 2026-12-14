@@ -4,6 +4,7 @@
 //   - 印刷: ページの外に置いた見えない枠(iframe)へ印刷用のページを書き、紙の幅に収まるまで表の文字を小さくしてから、
 //     枠の print() でブラウザの印刷の画面を開きます。枠は印刷の画面を閉じた後(afterprint)か、次の印刷・外したときに外します。
 import type { GridLocaleText } from '../model/gridTypes.core';
+import { isMacPlatform } from '../logic/contextMenuItems';
 import { formatLocaleText } from '../logic/localeTextFilters';
 import { PRINT_FONT_SIZES } from '../logic/printDocument';
 
@@ -11,10 +12,15 @@ export type PrintConfirmLocaleText = Readonly<
   Pick<GridLocaleText, 'printConfirmTitle' | 'printConfirmMessage' | 'printConfirmContinue' | 'printConfirmCancel'>
 >;
 
-// 表を印刷するキー(Ctrl / ⌘ + P。Shift / Alt を押していないとき)。printShortcut の表だけがグリッドの中で受けます。
+// 表を印刷するキー(Windows / Linux は Ctrl + P、Mac は ⌘P。Shift / Alt を押していないとき)。printShortcut の表だけが
+//   グリッドの中で受けます。Mac の Ctrl + P は入力欄の「上の行へ」なので受けない(ブラウザの印刷も ⌘P だけ。AF2-10)。
 export const isPrintShortcutEvent = (
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
-): boolean => (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'p';
+): boolean =>
+  (isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === 'p';
 
 export const PRINT_CONFIRM_CLASS = 'ssg-print-confirm';
 export const PRINT_FRAME_CLASS = 'ssg-print-frame';
@@ -115,27 +121,56 @@ export const openPrintConfirm = (host: HTMLElement, texts: PrintConfirmLocaleTex
 };
 
 // 紙の幅に収まるまで表の文字を小さくします(最後の大きさでも入らなければ表を縮める)。決めた文字の大きさ(px)を返します。
-export const fitPrintTable = (frameDocument: Document, contentWidth: number): number => {
+//   sample(logic/printDocument の見本の表)があれば、表の本体は測る間だけ隠して見本で測る(行の多い表の全体を何度も
+//   並べ直すと画面が止まった。AF1-02)。
+export const fitPrintTable = (frameDocument: Document, contentWidth: number, sample?: string): number => {
   const table = frameDocument.querySelector<HTMLElement>('.ssg-print-table');
   let size: number = PRINT_FONT_SIZES[0];
   if (!table) {
     return size;
   }
   table.style.removeProperty('zoom');
-  for (const candidate of PRINT_FONT_SIZES) {
-    size = candidate;
-    table.style.fontSize = `${candidate}px`;
-    if (table.offsetWidth <= contentWidth + 1) {
-      return size;
+  let target = table;
+  let box: HTMLElement | null = null;
+  if (sample !== undefined) {
+    box = frameDocument.createElement('div');
+    box.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;';
+    box.innerHTML = sample;
+    const measured = box.querySelector<HTMLElement>('.ssg-print-table');
+    if (measured) {
+      table.style.display = 'none';
+      table.before(box);
+      target = measured;
+    } else {
+      box = null;
     }
   }
-  // 幅を今の大きさで止めてから縮める(width: 100% のまま縮めると、縮めた後の幅に合わせて表が広がり直して紙からはみ出す)。
-  const width = table.offsetWidth;
-  const scale = Math.floor((contentWidth / width) * 100) / 100;
-  if (scale > 0 && scale < 1) {
-    table.style.width = `${width}px`;
-    table.style.maxWidth = 'none';
-    table.style.setProperty('zoom', String(scale));
+  try {
+    let fitted = false;
+    for (const candidate of PRINT_FONT_SIZES) {
+      size = candidate;
+      target.style.fontSize = `${candidate}px`;
+      if (target.offsetWidth <= contentWidth + 1) {
+        fitted = true;
+        break;
+      }
+    }
+    table.style.fontSize = `${size}px`;
+    if (!fitted) {
+      // 幅を今の大きさで止めてから縮める(width: 100% のまま縮めると、縮めた後の幅に合わせて表が広がり直して紙からはみ出す)。
+      const width = target.offsetWidth;
+      const scale = Math.floor((contentWidth / width) * 100) / 100;
+      if (scale > 0 && scale < 1) {
+        table.style.width = `${width}px`;
+        table.style.maxWidth = 'none';
+        table.style.setProperty('zoom', String(scale));
+      }
+    }
+  } finally {
+    if (box) {
+      box.remove();
+      table.style.removeProperty('display');
+    }
   }
   return size;
 };
@@ -147,7 +182,7 @@ export type PrintFrame = {
 };
 
 // 見えない枠に印刷用のページを書いて印刷の画面を開きます。
-export const openPrintFrame = (doc: Document, html: string, contentWidth: number): PrintFrame => {
+export const openPrintFrame = (doc: Document, html: string, contentWidth: number, sample?: string): PrintFrame => {
   const frame = doc.createElement('iframe');
   frame.className = PRINT_FRAME_CLASS;
   frame.setAttribute('aria-hidden', 'true');
@@ -181,7 +216,7 @@ export const openPrintFrame = (doc: Document, html: string, contentWidth: number
     frameDocument.open();
     frameDocument.write(html);
     frameDocument.close();
-    fitPrintTable(frameDocument, contentWidth);
+    fitPrintTable(frameDocument, contentWidth, sample);
     win.addEventListener('afterprint', () => setTimeout(remove, 0), { once: true });
     win.focus();
     win.print();

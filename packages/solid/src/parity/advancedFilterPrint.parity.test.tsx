@@ -395,6 +395,69 @@ describe('詳細フィルター(enableAdvancedFilter)', () => {
     });
   }, 30000);
 
+  it('点検の直し(段 6c): 値の欄の Enter・足した行と消した行の隣へのフォーカス・候補の後の ×・説明・下書きが捨てられた後', async () => {
+    await expectParity({
+      features: ['filtering', 'toolPanel', 'advancedFilter'],
+      props: baseProps(),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'openAdvancedFilter');
+        }, 60);
+        const rootAdd = () =>
+          inSection<HTMLButtonElement>(ctx, '.ssg-advanced-filter-add:not(.ssg-advanced-filter-add--group) .ssg-advanced-filter-add-button');
+        await click(ctx, rootAdd());
+        await ctx.act(() => {}, 30);
+        ctx.log('+ 条件の後', describeFocus());
+        await click(ctx, buttonIn(ctx, section(), '+ まとまり'));
+        await ctx.act(() => {}, 30);
+        ctx.log('+ まとまりの後', {
+          focus: describeFocus(),
+          inGroup: section()?.querySelector('.ssg-advanced-filter-group')?.contains(document.activeElement) ?? false,
+        });
+        // 選ぶ条件の行の順(候補 → ×)。
+        await choose(ctx, inSection<HTMLSelectElement>(ctx, 'select[aria-label="列"]', 0), 'area');
+        ctx.log(
+          '選ぶ条件の行の順',
+          Array.from(inSection(ctx, '[data-ssg-advanced-filter-row]').children, (child) => child.className),
+        );
+        // × → 隣の行へ。
+        await click(ctx, buttonIn(ctx, section(), 'この条件を消す', 0));
+        await ctx.act(() => {}, 30);
+        ctx.log('× の後', describeFocus());
+        // 値の欄の Enter(変換中は適用しない)。
+        const value = () => inSection<HTMLInputElement>(ctx, 'input[aria-label="値"]');
+        await typeInto(ctx, value(), '佐');
+        value().focus();
+        ctx.log('説明', document.getElementById(value().getAttribute('aria-describedby') ?? '')?.textContent ?? null);
+        await ctx.act(() => {
+          fireEvent.keyDown(value(), { key: 'Enter', keyCode: 229, isComposing: true });
+        });
+        ctx.log('変換中の Enter', shown(ctx));
+        await ctx.act(() => {
+          fireEvent.keyDown(value(), { key: 'Enter' });
+        }, 30);
+        ctx.log('Enter の後', { shown: shown(ctx), focus: describeFocus(), onValue: document.activeElement === value() });
+        // 読めない値の欄の Enter は何もしない。
+        await choose(ctx, inSection<HTMLSelectElement>(ctx, 'select[aria-label="列"]', 0), 'amount');
+        await typeInto(ctx, value(), 'abc');
+        await ctx.act(() => {
+          fireEvent.keyDown(value(), { key: 'Enter' });
+        }, 30);
+        ctx.log('読めない値の Enter の後', {
+          shown: shown(ctx),
+          invalid: value().getAttribute('aria-invalid'),
+          state: (filters(ctx) as { advancedFilter?: unknown }).advancedFilter,
+        });
+        // 開いたまま外で外す → フォーカスは画面の中に残る。
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { advancedFilter: null } });
+        }, 30);
+        ctx.log('外で外した後', { shown: shown(ctx), inSection: section()?.contains(document.activeElement) ?? false });
+        ctx.snapshot('最後');
+      },
+    });
+  }, 30000);
+
   it('enableAdvancedFilter が無い表は組み立ての画面を出さず、openAdvancedFilter() は何もしない', async () => {
     await expectParity({
       features: ['filtering', 'toolPanel', 'advancedFilter'],
@@ -485,7 +548,8 @@ describe('印刷(print() / printShortcut)', () => {
 
   it('printShortcut の無い表は Ctrl+P を素通しする', async () => {
     await expectParity({
-      features: ['filtering', 'advancedFilter', 'print'],
+      // 変更(段 6c): enableAdvancedFilter はツールパネルの機能も要る(無いと開発時に警告)ので toolPanel も入れます。
+      features: ['filtering', 'toolPanel', 'advancedFilter', 'print'],
       props: baseProps(),
       steps: async (ctx) => {
         printCount = 0;

@@ -4,8 +4,11 @@ import {
   PRINT_ROW_CLASS,
   buildPrintDocument,
   buildPrintSummary,
+  buildPrintTable,
   buildPrintTableHtml,
   formatPrintDate,
+  PRINT_ROW_SPAN_CHUNK,
+  PRINT_SAMPLE_HEAD_ROWS,
   type PrintSource,
   type PrintSummaryInput,
 } from './printDocument';
@@ -245,5 +248,83 @@ describe('buildPrintSummary', () => {
 describe('formatPrintDate', () => {
   it('YYYY-MM-DD HH:mm', () => {
     expect(formatPrintDate(new Date(2026, 0, 2, 3, 4))).toBe('2026-01-02 03:04');
+  });
+});
+
+describe('印刷の点検の直し(段 6c)', () => {
+  const many = (count: number, name = (index: number) => `担当 ${index}`) =>
+    Array.from({ length: count }, (_, index) => dataRow({ id: index, name: name(index), amount: index * 100, area: '東京' }, index));
+
+  it('長い縦の結合は PRINT_ROW_SPAN_CHUNK 行ごとに分け、分けた所にも値を書く(AF3-01)', () => {
+    const rows = many(20);
+    const { html } = buildPrintTable<Row>({
+      source: source(rows, { cellSpans: [{ row: 0, col: 2, rowSpan: 20, colSpan: 1 }] }),
+      columnGroupTree: null,
+      colors,
+      texts,
+    });
+    const spans = [...html.matchAll(/rowspan="(\d+)"/g)].map((match) => Number(match[1]));
+    expect(PRINT_ROW_SPAN_CHUNK).toBe(8);
+    expect(spans).toEqual([8, 8, 4]);
+    // 結合の値(東京)は分けた 3 つの塊の先頭に 1 つずつ。
+    expect(html.match(/>東京</g)?.length).toBe(3);
+    // 行ごとのセルの数: 塊の先頭は 3、ほかは 2。
+    const cellCounts = html.split('<tr>').slice(2).map((row) => (row.match(/<td/g) ?? []).length);
+    expect(cellCounts.filter((count) => count === 3)).toHaveLength(3);
+  });
+
+  it('測る見本は見出し・先頭の行・列ごとに一番長い文字の行だけで、縦に結ばない(AF1-02)', () => {
+    const rows = many(200, (index) => (index === 150 ? 'とても長い担当者の名前がここに入ります' : `担当 ${index}`));
+    const { html, sample } = buildPrintTable<Row>({
+      source: source(rows, { cellSpans: [{ row: 0, col: 2, rowSpan: 200, colSpan: 1 }] }),
+      columnGroupTree: null,
+      colors,
+      texts,
+    });
+    expect(html).toContain('担当 199');
+    expect(sample).toContain('<thead>');
+    expect(sample).toContain('とても長い担当者の名前がここに入ります');
+    expect(sample).toContain(`担当 ${PRINT_SAMPLE_HEAD_ROWS - 1}`);
+    expect(sample).not.toContain(`担当 ${PRINT_SAMPLE_HEAD_ROWS}<`);
+    expect(sample).not.toContain('rowspan');
+    // 見本の行はどれも 3 つのセル(縦の結合を外して書き直す)。
+    const sampleRows = sample.split('<tbody>')[1]!.split('<tr>').slice(1);
+    expect(sampleRows.length).toBeLessThanOrEqual(PRINT_SAMPLE_HEAD_ROWS + columns.length);
+    expect(sampleRows.every((row) => (row.match(/<td/g) ?? []).length === 3)).toBe(true);
+  });
+
+  it('合計行・小計の行の集計と、数・日付の絞り込みの列の文字は折り返さない(AF1-01 / AF4-01)', () => {
+    type DateRow = { id: number; day: string; amount: number };
+    const dateColumns: GridColumn<DateRow>[] = [
+      { key: 'day', title: '日付', width: 80, filterType: 'date' },
+      { key: 'amount', title: '金額', width: 80, align: 'right', aggFunc: 'sum' },
+    ];
+    const { html } = buildPrintTable<DateRow>({
+      source: {
+        columns: dateColumns,
+        rows: [
+          { kind: 'data', row: { id: 1, day: '2026-12-14', amount: 1000 }, index: 0, rowKey: 1, level: null, aggregates: undefined },
+          { kind: 'group', texts: ['東京', ''], aggregates: [undefined, 1000] },
+          { kind: 'total', cells: new Map([['amount', { value: 1000, kind: 'sum' }]]), label: '合計' },
+        ],
+        cellSpans: [],
+        unloadedRows: 0,
+        rowIndexOffset: 0,
+      },
+      columnGroupTree: null,
+      colors,
+      texts,
+    });
+    const cellOf = (text: string) => html.match(new RegExp(`<td[^>]*>${text}</td>`))?.[0] ?? '';
+    expect(cellOf('2026-12-14')).toContain('white-space:nowrap;');
+    expect(cellOf('2026-12-14')).not.toContain('min-width');
+    // 小計の行と合計行の集計(1,000)。
+    expect(html.match(/<td[^>]*white-space:nowrap;[^>]*>1,000<\/td>/g)?.length).toBe(2);
+  });
+
+  it('印刷のページは長い語だけを折る(overflow-wrap: break-word。AF2-02)', () => {
+    const doc = buildPrintDocument({ table: '<table></table>', orientation: 'portrait', colors: { text: null, muted: null, faint: null } });
+    expect(doc).toContain('overflow-wrap: break-word');
+    expect(doc).not.toContain('anywhere');
   });
 });

@@ -84,6 +84,8 @@ const isTextCell = <T,>(column: GridColumn<T>, row: T | undefined, value: unknow
   !NON_TEXT_EDITORS.has(resolveColumnEditor(column, row)?.type ?? '');
 
 const PAD = 'padding:4px 8px;';
+// 印刷の表で、文字の値でも折り返さない列(数・日付の絞り込みの列 = エディタの無い文字の日付や数。AF4-01)。
+const PRINT_NO_WRAP_FILTERS = /* @__PURE__ */ new Set(['number', 'numberSet', 'date', 'dateSet']);
 
 // 画面で自分の見た目を描くセル(チェックボックスのトグル・複数選択のチップ)。
 const hasOwnCellLook = <T,>(column: GridColumn<T>, row: T | undefined): boolean =>
@@ -219,7 +221,7 @@ export const buildClipboardBodyRow = <T,>(
     if (background !== null) {
       cellStyle += `background:${background};${color ? `color:${color};` : ''}`;
     }
-    if (isTextCell(column, row, value)) {
+    if (isTextCell(column, row, value) && !(style.print && PRINT_NO_WRAP_FILTERS.has(column.filterType ?? ''))) {
       // 印刷の表の文字の列は折り返すが、細くなりすぎて 1 文字ずつにならない幅は残す(入らなければ文字を小さくする)。
       cellStyle += style.print ? 'min-width:5.5em;' : 'mso-number-format:"\\@";';
     } else if (style.print) {

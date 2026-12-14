@@ -746,7 +746,7 @@ export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): Gri
       `Change how the data table is viewed: filters (which rows to show), the sort order, a quick text search and hidden columns. It never changes the data.${table} Call ${getView.name} first to see the columns, their ops and what is allowed.`,
       ...gridAskViewRules,
       '- Change filters, the sort, the search and hidden columns only when get_view says it is allowed. hide and show list column keys.',
-      'It returns the row counts after the change and any parts it could not use.',
+      'It returns the row counts after the change, any parts it could not use (dropped) and the conditions it kept as they are (kept: an advanced filter set in the grid, which it cannot change).',
     ].join('\n'),
     inputSchema: buildGridAskSchema(
       visibleColumns.map((column) => column.key),
@@ -783,6 +783,8 @@ export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): Gri
         ok: true,
         changed: result.changed,
         dropped: result.dropped,
+        // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター)。dropped には入れない。
+        kept: result.kept ?? [],
         rowCounts: getTarget()?.getRowCounts() ?? null,
       };
     },

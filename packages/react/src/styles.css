@@ -3608,6 +3608,8 @@
   /* 追加(1.21.0 / 印刷): たくさんの行を印刷する前の確認(core controllers/printController が器の末尾に足す <dialog>。内部)。 */
   .ssg-print-confirm {
     box-sizing: border-box;
+    /* 画面の中央(ブラウザの既定の margin: auto。Tailwind v4 の preflight などのリセットが 0 にすると左上へ寄る。AF2-01) */
+    margin: auto;
     max-width: min(360px, calc(100vw - 32px));
     padding: 16px;
     border: 1px solid var(--ssg-panel-border);
@@ -4210,15 +4212,13 @@
     font-weight: 700;
     color: var(--ssg-panel-text-strong);
   }
+  /* 説明の文字は muted(faint は対比が 2.56:1 で足りなかった。AF3-10)。 */
   .ssg-advanced-filter-info,
   .ssg-advanced-filter-hint,
   .ssg-advanced-filter-empty {
     margin: 0;
     font-size: 11.5px;
     color: var(--ssg-panel-text-muted);
-  }
-  .ssg-advanced-filter-hint {
-    color: var(--ssg-panel-text-faint);
   }
   .ssg-advanced-filter-top,
   .ssg-advanced-filter-group-label {
@@ -4270,11 +4270,23 @@
     flex: 1 1 8em;
     max-width: 12em;
   }
+  /* 条件の種類は一番長い名前の幅(英語の "Greater than or equal to"・「のどれでもない」が切れないように。AF2-03 / AF4-03)。 */
   .ssg-advanced-filter-operator {
-    flex: 0 1 9em;
+    flex: 0 1 auto;
   }
   .ssg-advanced-filter-input {
     flex: 1 1 7em;
+  }
+  .ssg-advanced-filter-input[type='date'] {
+    min-width: 8.75em;
+  }
+  /* 読めない値の欄は赤い枠(説明は画面の下の文 = aria-describedby。AF5-02)。 */
+  .ssg-advanced-filter-input[aria-invalid='true'] {
+    border-color: var(--ssg-danger);
+  }
+  .ssg-advanced-filter-input[aria-invalid='true']:focus {
+    border-color: var(--ssg-danger);
+    box-shadow: inset 0 0 0 1px var(--ssg-danger);
   }
   .ssg-advanced-filter-row select:focus,
   .ssg-advanced-filter-input:focus,
@@ -4287,9 +4299,10 @@
   .ssg-advanced-filter-row--incomplete .ssg-advanced-filter-column {
     border-style: dashed;
   }
+  /* 範囲の 2 つの欄は 1 段に並べ、入らなければ次の段の幅いっぱい(まとまりの中の日付の範囲が狭くならないように)。 */
   .ssg-advanced-filter-range {
     display: flex;
-    flex: 1 1 12em;
+    flex: 1 1 19em;
     align-items: center;
     gap: 4px;
     min-width: 0;
@@ -4297,7 +4310,9 @@
   .ssg-advanced-filter-range-sep {
     color: var(--ssg-panel-text-muted);
   }
+  /* 選ぶ条件の候補は × の後の段(DOM では × の前 = Tab の順は候補 → ×。見た目は order で × を 1 段目の右端に)。 */
   .ssg-advanced-filter-choices {
+    order: 1;
     display: flex;
     flex: 1 1 100%;
     flex-wrap: wrap;
@@ -4323,7 +4338,7 @@
   .ssg-advanced-filter-note {
     flex: 1 1 100%;
     font-size: 11px;
-    color: var(--ssg-panel-text-faint);
+    color: var(--ssg-panel-text-muted);
   }
   .ssg-advanced-filter-fixed {
     flex: 1 1 auto;
@@ -4346,7 +4361,7 @@
     line-height: 1;
     cursor: pointer;
   }
-  /* 条件の行の × はいつも 1 段目の右端(選ぶ条件の候補は × の後の段)。 */
+  /* 条件の行の × はいつも 1 段目の右端(選ぶ条件の候補は order で × の後の段)。 */
   .ssg-advanced-filter-row > .ssg-advanced-filter-remove {
     margin-left: auto;
   }
@@ -4392,13 +4407,18 @@
   .ssg-advanced-filter-choice:hover {
     background-color: var(--ssg-panel-hover-bg);
   }
+  /* 「適用」の帯はタブの箱の下に留める(条件が多くても押せるように。AF2-03)。 */
   .ssg-advanced-filter-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    padding-top: 8px;
+    padding: 8px 0 4px;
     border-top: 1px solid var(--ssg-panel-separator);
+    background-color: var(--ssg-panel-bg);
   }
   .ssg-advanced-filter-state {
     flex: 1 1 auto;

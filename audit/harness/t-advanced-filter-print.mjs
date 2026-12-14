@@ -9,6 +9,8 @@
 //   列のグループ・選んだ範囲・5,000 行を超えたら確認の画面(画面の中・フォーカス・Esc・やめる・印刷する)・50,000 行を超えたら案内・
 //   印刷の画面を閉じたらフォーカスを戻す・printShortcut の Ctrl+P(編集中は確定してから)・無い表は素通し(Chromium だけ)。
 //   window.print は枠の window を読むときに差し替えて数える(本物の印刷の画面は開かない)。
+//   段 6c(実アプリの点検の直し): 足した行・消した行の隣へのフォーカス・値の欄の Enter で適用・選ぶ条件の × は候補の後・
+//   読めない値の赤い枠と説明・開けないときの開発時の警告・印刷の合計行は折り返さない・縦の結合の区切り・リセットの CSS の下の確認の画面。
 //   React 版と Solid 版(SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/)の両方で回す。
 //   スクリーンショットは .out/advanced-filter-print-*.png。
 import { open, check, skip, summary, OUT, FRAMEWORK, BROWSER, unexpectedPageErrors, waitIdle, focusGrid, clearEvents, events } from './pw.mjs';
@@ -333,6 +335,105 @@ const runPrint = (page, options) => page.evaluate((o) => window.__grid.print(o),
   await close();
 }
 
+// ── 詳細フィルター: 実アプリの点検の直し(段 6c)= 足した行・消した行の隣へのフォーカス・値の欄の Enter で適用・
+//   選ぶ条件の × は候補の後(読む順)・読めない値の赤い枠と説明・開けないときの開発時の警告 ──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=200', viewport: { width: 1400, height: 820 } });
+  await page.evaluate(() => window.__setProps({ enableAdvancedFilter: true }));
+  await waitIdle(page, 200);
+  await openBuilder(page);
+  await addCondition(page);
+  await page.waitForTimeout(100);
+  const focusAdded = await activeInfo(page);
+  check('フォーカス: 「+ 条件」の後は足した行の列の選択へ(段 6c の AF1-06 ほか)', focusAdded.inSection && focusAdded.label === '列', focusAdded);
+  await setSelect(page, '列', 0, 'name');
+  await page.locator('.ssg-advanced-filter input[aria-label="値"]').first().fill('item-00001');
+  await waitIdle(page, 120);
+  await page.locator('.ssg-advanced-filter input[aria-label="値"]').first().focus();
+  await page.keyboard.press('Enter');
+  const enterApplied = await waitCount(page, 10);
+  await page.waitForTimeout(100);
+  const focusEnter = await activeInfo(page);
+  check('Enter: 値の欄の Enter で適用し、フォーカスは値の欄のまま(段 6c の AF5-04 ほか)', enterApplied === 10 && (await advancedState(page)) !== null && focusEnter.label === '値', { enterApplied, focusEnter });
+
+  // 2 つ目の条件(「のどれか」)。候補が × より前(読む順)で、見た目の × は 1 段目の右端。
+  await addCondition(page);
+  await page.waitForTimeout(100);
+  const focusSecond = await activeInfo(page);
+  await setSelect(page, '列', 1, 'category');
+  await setSelect(page, '条件', 1, 'anyOf');
+  await page.waitForSelector('.ssg-advanced-filter [data-ssg-advanced-filter-row]:nth-of-type(2) .ssg-advanced-filter-choice, .ssg-advanced-filter .ssg-advanced-filter-choice', { timeout: 3000 }).catch(() => {});
+  const order = await page.evaluate(() => {
+    const row = document.querySelectorAll('.ssg-advanced-filter [data-ssg-advanced-filter-row]')[1];
+    const choice = row?.querySelector('.ssg-advanced-filter-choice');
+    const remove = row?.querySelector('.ssg-advanced-filter-remove');
+    const column = row?.querySelector('select[aria-label="列"]');
+    if (!choice || !remove || !column) return null;
+    return {
+      choiceBeforeRemove: (choice.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      removeTop: Math.round(remove.getBoundingClientRect().top),
+      columnTop: Math.round(column.getBoundingClientRect().top),
+      choiceTop: Math.round(choice.getBoundingClientRect().top),
+    };
+  });
+  check(
+    '読む順: 「のどれか」の候補は × より前・見た目の × は列の欄と同じ段(段 6c)',
+    focusSecond.label === '列' && order?.choiceBeforeRemove === true && Math.abs(order.removeTop - order.columnTop) < 8 && order.choiceTop > order.columnTop,
+    { focusSecond, order },
+  );
+  // × で 2 つ目を消すと、隣(前の行)へ。
+  await page.locator('.ssg-advanced-filter [data-ssg-advanced-filter-row]').nth(1).locator('.ssg-advanced-filter-remove').click();
+  await waitIdle(page, 150);
+  const focusRemoved = await page.evaluate(() => {
+    const el = document.activeElement;
+    const rows = [...document.querySelectorAll('.ssg-advanced-filter [data-ssg-advanced-filter-row]')];
+    return { rows: rows.length, inFirstRow: rows[0]?.contains(el) ?? false, label: el?.getAttribute('aria-label') ?? null };
+  });
+  check('フォーカス: × で消した後は隣の行へ(body へ落とさない。段 6c の AF2-04)', focusRemoved.rows === 1 && focusRemoved.inFirstRow, focusRemoved);
+
+  // 読めない値: 赤い枠・説明を aria-describedby で読む・Enter では適用しない。
+  await setSelect(page, '列', 0, 'price');
+  await typeValue(page, 0, 'abc');
+  const invalid = await page.evaluate(() => {
+    const input = document.querySelector('.ssg-advanced-filter input[aria-label="値"]');
+    const root = document.querySelector('.ssg-advanced-filter');
+    if (!input || !root) return null;
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--ssg-danger)';
+    root.appendChild(probe);
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    const ids = (input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    const described = ids.map((id) => (document.getElementById(id)?.textContent ?? '').trim()).filter(Boolean);
+    return { invalid: input.getAttribute('aria-invalid'), border: getComputedStyle(input).borderTopColor, danger, described };
+  });
+  check('読めない値: 赤い枠と aria-describedby の説明(段 6c の AF5-02)', invalid?.invalid === 'true' && invalid.border === invalid.danger && invalid.described.length > 0, invalid);
+  const beforeEnter = JSON.stringify(await advancedState(page));
+  await page.locator('.ssg-advanced-filter input[aria-label="値"]').first().focus();
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  check('読めない値: Enter では適用しない', JSON.stringify(await advancedState(page)) === beforeEnter && (await viewCount(page)) === 10);
+  await page.locator('.ssg-advanced-filter .ssg-advanced-filter-revert').first().click();
+  await waitIdle(page, 150);
+  check('例外なし(段 6c の組み立ての画面)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
+
+  // 開けないとき(enableAdvancedFilter の無い表)は開発時に 1 回知らせる(段 6c の AF2-08)。
+  await page.evaluate(() => window.__grid.closeFilterManager());
+  await page.evaluate(() => window.__setProps({ enableAdvancedFilter: false }));
+  await waitIdle(page, 200);
+  const warnBefore = pageErrors.length;
+  await page.evaluate(() => window.__grid.openAdvancedFilter());
+  await waitIdle(page, 200);
+  const warnings = pageErrors.slice(warnBefore);
+  check(
+    '開けないとき: openAdvancedFilter() は開かず、開発時に enableAdvancedFilter を名指しで警告',
+    (await sectionInfo(page)) === null && warnings.some((w) => w.includes('openAdvancedFilter') && w.includes('enableAdvancedFilter')),
+    warnings,
+  );
+  check('例外なし(開けないとき)', unexpectedPageErrors(pageErrors, ['openAdvancedFilter']).length === 0, pageErrors);
+  await close();
+}
+
 // ── 詳細フィルター: 隠した列の条件・英語 ──
 {
   const { page, pageErrors, close } = await open('basic', { query: 'n=100&lang=en', viewport: { width: 1400, height: 820 } });
@@ -549,6 +650,75 @@ const runPrint = (page, options) => page.evaluate((o) => window.__grid.print(o),
   const notice = await page.evaluate(() => (document.querySelector('.ssg-grid-notice')?.textContent ?? '').trim());
   check('上限: 100 万行は tooMany と案内(区切りつき)・枠を作らない', result?.status === 'tooMany' && notice.includes('1,000,000') && notice.includes('50,000') && (await printCalls(page)) === 0, { result, notice });
   check('例外なし(上限)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
+  await close();
+}
+
+// ── 印刷: 実アプリの点検の直し(段 6c)= 合計行の数は折り返さない・縦の結合は 8 行ごとに区切って値を書き直す・
+//   リセットの CSS(Tailwind v4 の preflight の margin: 0)の下でも確認の画面は画面の中央 ──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=40', viewport: { width: 1400, height: 820 } });
+  await installPrintSpy(page);
+  await page.evaluate(() => {
+    const rows = window.__makeRows(40, 1).map((row, i) => ({ ...row, category: i < 20 ? '長期' : `区分 ${Math.floor(i / 4)}` }));
+    window.__setRows(rows);
+    window.__setColumns(window.__columns().map((c) => (c.key === 'category' ? { ...c, spanRows: true, editor: undefined } : c)));
+    window.__setProps({ totalRow: true });
+  });
+  await waitIdle(page, 300);
+  const printed = await runPrint(page);
+  const doc = await frameDoc(page, (d) => {
+    const view = d.defaultView;
+    const totalCells = [...d.querySelectorAll('tr.ssg-print-total td')];
+    const spans = [...d.querySelectorAll('tbody td[rowspan]')].map((td) => ({ text: td.textContent.trim(), rowSpan: Number(td.getAttribute('rowspan')) }));
+    return {
+      totalCells: totalCells.length,
+      // 集計の値のセル(数)。最初の列の名前(「合計」)は折り返してよい。
+      totalNoWrap: totalCells.filter((td) => /\d/.test(td.textContent)).every((td) => view.getComputedStyle(td).whiteSpace === 'nowrap'),
+      totalValues: totalCells.filter((td) => /\d/.test(td.textContent)).length,
+      longRun: spans.filter((s) => s.text === '長期').map((s) => s.rowSpan),
+      maxSpan: Math.max(0, ...spans.map((s) => s.rowSpan)),
+      firstRowCells: d.querySelector('tbody tr')?.children.length ?? 0,
+    };
+  });
+  check('印刷: 合計行の数は折り返さない(段 6c の AF1-01)', printed?.status === 'opened' && doc?.totalValues > 0 && doc.totalNoWrap, { printed, doc });
+  check(
+    '印刷: 縦の結合は 8 行ごとに区切り、区切りの先頭にも値を書く(1 ページ目が空にならない。段 6c の AF3-01)',
+    JSON.stringify(doc?.longRun) === JSON.stringify([8, 8, 4]) && doc.maxSpan <= 8 && doc.firstRowCells > 1,
+    doc,
+  );
+  await finishPrint(page);
+  check('例外なし(段 6c の印刷)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
+  await close();
+}
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=6000', viewport: { width: 1400, height: 820 } });
+  await installPrintSpy(page);
+  // Tailwind v4 の preflight と同じリセット(すべての要素の margin を 0)。
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = '*, ::before, ::after, ::backdrop { margin: 0; padding: 0; }';
+    document.head.appendChild(style);
+  });
+  await page.evaluate(() => {
+    window.__lastPrintResult = null;
+    void window.__grid.print().then((r) => (window.__lastPrintResult = r));
+  });
+  await page.waitForSelector('dialog.ssg-print-confirm', { timeout: 5000 }).catch(() => {});
+  await waitIdle(page, 150);
+  const box = await page.evaluate(() => {
+    const el = document.querySelector('dialog.ssg-print-confirm');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), top: Math.round(r.top), bottom: Math.round(innerHeight - r.bottom) };
+  });
+  check(
+    '確認の画面: リセットの CSS の下でも画面の中央(段 6c の AF2-01)',
+    box !== null && Math.abs(box.left - box.right) <= 2 && Math.abs(box.top - box.bottom) <= 2 && box.left > 16,
+    box,
+  );
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 200);
+  check('例外なし(確認の画面の中央)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
   await close();
 }
 

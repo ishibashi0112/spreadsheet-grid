@@ -38,6 +38,16 @@ export const describeAdvancedFilterConditionValue = <T,>(
       return formatLocaleText(texts.conditionNotEquals, { value: `"${value.value.trim()}"` });
     }
   }
+  // 候補つきの文字の列(textSet)の「を含まない」「等しくない」も同じ文に(AF6-03。「を含む ではない」にしない)。
+  if (value.kind === 'textSet' && value.set === null && value.condition !== null && readColumnFilterSecond(value) === null) {
+    const condition = value.condition;
+    if (condition.mode === 'contains') {
+      return formatLocaleText(texts.conditionNotContains, { value: condition.value.trim() });
+    }
+    if (condition.mode === 'equals') {
+      return formatLocaleText(texts.conditionNotEquals, { value: `"${condition.value.trim()}"` });
+    }
+  }
   if (value.kind === 'set') {
     return describeColumnFilterValue(
       { kind: 'set', mode: (value.mode ?? 'include') === 'include' ? 'exclude' : 'include', values: value.values },

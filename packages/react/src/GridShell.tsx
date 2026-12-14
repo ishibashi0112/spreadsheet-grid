@@ -325,6 +325,10 @@ import type { GridShellFeatures } from './features/types';
 import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import { describeMultiSelectColumnProblems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
+import {
+  warnAdvancedFilterRemovedColumns,
+  warnOpenAdvancedFilterBlocked,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterWarnings';
 // import ColumnChooserPanel, {
 //   type ColumnChooserItem,
 // } from './view/ColumnChooserPanel';
@@ -1456,11 +1460,15 @@ export function useGridShell<T extends object>({
   //   effect 内で保持します。
   const prevColumnsForWidths = useRef<GridColumn<T>[] | null>(null);
   useEffect(() => {
+    // 追加(1.21.0 の実アプリの点検 AF1-03): 外した列の条件が詳細フィルターから外れることを開発時に知らせます。
+    if (process.env.NODE_ENV !== 'production') {
+      warnAdvancedFilterRemovedColumns(gridStore.getState().filters.advancedFilter, prevColumnsForWidths.current, columns);
+    }
     dispatch(gridActions.reconcileColumnWidths(prevColumnsForWidths.current, columns));
     prevColumnsForWidths.current = columns;
     // 注記(非依存化 ④-1): dispatch は store のメソッドで参照安定ですが、useReducer 由来ではなくなった
-    //   ため exhaustive-deps が安定と判定できません。deps に明示します(再実行は起きません)。
-  }, [columns, dispatch]);
+    //   ため exhaustive-deps が安定と判定できません。deps に明示します(再実行は起きません)。gridStore も同じく安定です。
+  }, [columns, dispatch, gridStore]);
 
   // ── row models (source → filtered → sorted) ──────────
   // 変更(DS-4 #1): 候補収集は logic/selectOptions の共有コレクタへ移管しました。
@@ -6414,13 +6422,34 @@ export function useGridShell<T extends object>({
     (filter: GridAdvancedFilter | null) => dispatch(gridActions.setAdvancedFilter(filter)),
     [dispatch],
   );
+  // 変更(1.21.0 の実アプリの点検 AF2-08): 開けないとき(機能が無い・enableAdvancedFilter が無い・列フィルターが効かない・
+  //   ツールパネルが無い)は、開発時に理由を 1 回知らせます(黙って何もしなかった)。
   const openAdvancedFilter = useCallback(() => {
-    if (!advancedFilterActive || advancedFilterDraftStore === null) {
+    if (!advancedFilterActive || advancedFilterDraftStore === null || !toolPanelAvailable) {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOpenAdvancedFilterBlocked(
+          features.advancedFilter === undefined
+            ? 'advancedFilter'
+            : !enableAdvancedFilter
+              ? 'enableAdvancedFilter'
+              : !columnFilterEnabled
+                ? 'enableColumnFilter'
+                : 'toolPanel',
+        );
+      }
       return;
     }
     advancedFilterDraftStore.requestFocus();
     openToolPanel('filter');
-  }, [advancedFilterActive, advancedFilterDraftStore, openToolPanel]);
+  }, [
+    advancedFilterActive,
+    advancedFilterDraftStore,
+    toolPanelAvailable,
+    features.advancedFilter,
+    enableAdvancedFilter,
+    columnFilterEnabled,
+    openToolPanel,
+  ]);
   const AdvancedFilterSection = advancedFilterFeature?.AdvancedFilterSection;
   const renderedAdvancedFilterSection =
     AdvancedFilterSection && advancedFilterDraftStore !== null ? (
@@ -6432,6 +6461,7 @@ export function useGridShell<T extends object>({
         choiceRows={filterCandidateRows}
         otherColumnFilterCount={filterManagerEntries.length}
         globalSearchActive={showGlobalFilterRow}
+        serverSide={isServerSide}
         onApply={applyAdvancedFilter}
       />
     ) : null;
@@ -6912,7 +6942,7 @@ export function useGridShell<T extends object>({
     treeData: treeApi,
     // 追加(1.21.0 / 印刷・詳細フィルター): 印刷の表の材料と、ハンドルの openAdvancedFilter。
     print: printArgs,
-    openAdvancedFilter: advancedFilterActive ? openAdvancedFilter : undefined,
+    openAdvancedFilter,
     redoRows,
     canUndoRows,
     canRedoRows,

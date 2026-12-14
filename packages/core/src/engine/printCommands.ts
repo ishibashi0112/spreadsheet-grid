@@ -17,7 +17,7 @@ import {
   PRINT_CONTENT_WIDTH_PX,
   buildPrintDocument,
   buildPrintSummary,
-  buildPrintTableHtml,
+  buildPrintTable,
   type PrintDataRow,
 } from '../logic/printDocument';
 import { hideGridNotice, showGridNotice } from '../controllers/gridNotice';
@@ -27,6 +27,16 @@ import { openPrintConfirm, openPrintFrame, type PrintConfirm, type PrintFrame } 
 export const PRINT_CONFIRM_ROWS = 5_000;
 // この数を超えたら印刷しません(ブラウザの印刷の画面が固まるため。CSV を勧める)。
 export const PRINT_MAX_ROWS = 50_000;
+
+// 次の描画の後(案内を画面に出してから重い処理へ進む)。
+const nextPaint = (view: Window | null): Promise<void> =>
+  new Promise((resolve) => {
+    if (view && typeof view.requestAnimationFrame === 'function') {
+      view.requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
 
 // 行の数の文字(3 桁区切り。案内と確かめの画面)。
 const formatPrintCount = (count: number): string => count.toLocaleString();
@@ -95,13 +105,20 @@ export const createPrintCommands = <T,>(
       if (!ok || getArgs() === null) {
         return { status: 'cancelled', rowCount: dataCount };
       }
+      // 行の多い表は、印刷の画面が開くまでブラウザが表の全体を並べる間(数秒)画面が止まるので、先に案内を描かせる(AF1-02)。
+      showGridNotice(shell, null, texts.printPreparing);
+      await nextPaint(shell.ownerDocument.defaultView);
+      hideGridNotice(shell);
+      if (getArgs() === null) {
+        return { status: 'cancelled', rowCount: dataCount };
+      }
     }
     const colors = createClipboardColorResolver(shell);
     let html: string;
     try {
       const stats = s.print?.getConditionalFormatStats?.();
       const offset = source.rowIndexOffset;
-      const table = buildPrintTableHtml<T>({
+      const table = buildPrintTable<T>({
         source,
         columnGroupTree: options?.includeColumnGroups === false ? null : s.columnGroupTree,
         conditionalFormat: stats
@@ -144,7 +161,7 @@ export const createPrintCommands = <T,>(
       const orientation = options?.orientation === 'landscape' ? 'landscape' : 'portrait';
       const doc = shell.ownerDocument;
       html = buildPrintDocument({
-        table,
+        table: table.html,
         title: options?.title,
         summary,
         orientation,
@@ -157,7 +174,7 @@ export const createPrintCommands = <T,>(
         },
       });
       frame?.remove();
-      frame = openPrintFrame(doc, html, PRINT_CONTENT_WIDTH_PX[orientation]);
+      frame = openPrintFrame(doc, html, PRINT_CONTENT_WIDTH_PX[orientation], table.sample);
     } finally {
       colors.dispose();
     }

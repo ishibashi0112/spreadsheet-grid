@@ -12,6 +12,7 @@ import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { GridUiState } from '../model/gridTypes.unbound';
 import { dropUnknownColumnKeys, migrateGridStatePatch } from '../logic/gridState';
+import { warnUnreadableAdvancedFilter } from '../logic/advancedFilterWarnings';
 import type { GridColumnState } from '../model/gridTypes.core';
 import {
   createDetailIndexCacheHolder,
@@ -237,16 +238,22 @@ const resolveInitialUiState = (
   if (initialState === undefined || initialState === null) {
     return state;
   }
-  const { patch, dropped } = dropUnknownColumnKeys(
-    migrateGridStatePatch(initialState),
-    new Set(columns.map((column) => column.key)),
-  );
+  const migrated = migrateGridStatePatch(initialState);
+  const { patch, dropped } = dropUnknownColumnKeys(migrated, new Set(columns.map((column) => column.key)));
   if (
     process.env.NODE_ENV !== 'production' &&
     !(typeof initialState === 'object' && warnedInitialStates.has(initialState))
   ) {
     if (typeof initialState === 'object') {
       warnedInitialStates.add(initialState);
+    }
+    // 追加(1.21.0 の実アプリの点検 AF4-05): 読めずに捨てた詳細フィルターの条件。
+    if (migrated.filters?.advancedFilter !== undefined) {
+      warnUnreadableAdvancedFilter(
+        'initialState',
+        (initialState as { filters?: { advancedFilter?: unknown } }).filters?.advancedFilter,
+        migrated.filters.advancedFilter,
+      );
     }
     if (dropped.length > 0) {
       const list = dropped.map((key) => `\`${key}\``).join(', ');

@@ -3,12 +3,13 @@
 //   「かつ」、チップ「詳細」(要約・押すと編集・× で外す)、タブの件数、パネルの「すべてクリア」は列フィルターだけ・チップのバーの
 //   「すべてクリア」は詳細フィルターも、openAdvancedFilter() のフォーカス、下部バーの要約、printShortcut の Ctrl+P を固定します。
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act, fireEvent, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
 import type { GridAdvancedFilter, GridColumn, SpreadsheetGridHandle } from './model/gridTypes';
+import { resetAdvancedFilterWarnings } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterWarnings';
 
 type Row = { id: number; name: string; area: string; amount: number };
 
@@ -65,7 +66,8 @@ describe('詳細フィルター(enableAdvancedFilter・結合)', () => {
       ref.current?.openFilterManager();
     });
     expect(section()).toBeTruthy();
-    expect(screen.getByRole('heading', { name: '詳細フィルター' })).toBeTruthy();
+    // 節(region)の名前が「詳細フィルター」(見出しの要素にはしない = 表の外のページの見出しの段が分からないため。AF3-10)。
+    expect(screen.getByRole('region', { name: '詳細フィルター' })).toBeTruthy();
     expect(section()?.textContent).toContain('条件はまだありません');
     const panel = document.querySelector<HTMLElement>('.ssg-toolpanel');
     expect(panel?.style.width).toBe('560px');
@@ -308,6 +310,207 @@ describe('詳細フィルター(見直しの直し・段 5)', () => {
     expect(applyButton().disabled).toBe(true);
     expect(document.activeElement).not.toBe(applyButton());
     expect(section()!.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('詳細フィルター(点検の直し・段 6c)', () => {
+  const columnSelects = () => [...section()!.querySelectorAll<HTMLSelectElement>('select[aria-label="列"]')];
+
+  it('値の欄の Enter で適用し、同じ位置の値の欄へ戻る。IME の変換中・読めない値の欄の Enter は適用しない', async () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    const value = () => section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!;
+    fireEvent.change(value(), { target: { value: '佐' } });
+    value().focus();
+    fireEvent.keyDown(value(), { key: 'Enter', keyCode: 229, isComposing: true });
+    expect(shown(ref)).toBe(4);
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      value().dispatchEvent(enter);
+    });
+    expect(enter.defaultPrevented).toBe(true);
+    expect(shown(ref)).toBe(1);
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(value());
+    // 読めない値の欄の Enter は何もしない(打った条件を落として適用しない)。
+    fireEvent.change(columnSelects()[0]!, { target: { value: 'amount' } });
+    fireEvent.change(value(), { target: { value: 'abc' } });
+    expect(value().getAttribute('aria-invalid')).toBe('true');
+    const before = ref.current?.getState().filters.advancedFilter;
+    const invalidEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      value().dispatchEvent(invalidEnter);
+    });
+    expect(invalidEnter.defaultPrevented).toBe(true);
+    expect(ref.current?.getState().filters.advancedFilter).toEqual(before);
+    expect(shown(ref)).toBe(1);
+  });
+
+  it('「+ 条件」「+ まとまり」の後は足した行の列の欄へ、× の後は隣の行へフォーカスを移す', async () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    const settle = () =>
+      act(async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    await settle();
+    expect(document.activeElement).toBe(columnSelects()[0]);
+    fireEvent.click(screen.getByRole('button', { name: '+ まとまり' }));
+    await settle();
+    expect(columnSelects()).toHaveLength(2);
+    expect(document.activeElement).toBe(columnSelects()[1]);
+    // 一番外の「+ 条件」(まとまりの中にも同じ名前のボタンがある)。
+    fireEvent.click(section()!.querySelector<HTMLButtonElement>('.ssg-advanced-filter-add:not(.ssg-advanced-filter-add--group) button')!);
+    await settle();
+    expect(document.activeElement).toBe(columnSelects()[2]);
+    // 一番外の最後の条件を消す → 前の行(まとまり)のつなぎ方の選択へ。
+    const removes = () => [...section()!.querySelectorAll<HTMLButtonElement>('button[aria-label="この条件を消す"]')];
+    fireEvent.click(removes()[2]!);
+    await settle();
+    expect(document.activeElement?.classList.contains('ssg-advanced-filter-join-select')).toBe(true);
+    expect(section()!.querySelector('.ssg-advanced-filter-group')!.contains(document.activeElement)).toBe(true);
+    // まとまりの最後の条件を消す → まとまりごと消え、前の行の列の欄へ。
+    fireEvent.click(removes()[1]!);
+    await settle();
+    expect(document.activeElement).toBe(columnSelects()[0]);
+    // 最後の 1 つを消す → 「+ 条件」へ。
+    fireEvent.click(removes()[0]!);
+    await settle();
+    expect(document.activeElement?.textContent).toBe('+ 条件');
+  });
+
+  it('選ぶ条件の行は 列 → 条件 → 候補 → × の順(DOM の順 = Tab の順)', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(columnSelects()[0]!, { target: { value: 'area' } });
+    const row = section()!.querySelector('[data-ssg-advanced-filter-row]')!;
+    const order = [...row.children].map((child) => child.className);
+    expect(order.indexOf('ssg-advanced-filter-choices')).toBeLessThan(order.indexOf('ssg-advanced-filter-remove'));
+  });
+
+  it('値の欄は画面の下の説明を aria-describedby で読む', () => {
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    const value = section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!;
+    const hint = document.getElementById(value.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe('値の入っていない条件と読めない値の条件は使いません(列の枠が点線)。');
+  });
+
+  it('開いたまま外で詳細フィルターが変わって欄が消えたら、フォーカスを最初の操作へ戻す(body に落とさない)', async () => {
+    const ref = renderGrid({ initialState: { filters: { columnFilters: {}, advancedFilter: tokyoOrBig } } });
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    const value = section()!.querySelector<HTMLInputElement>('input[aria-label="値"]')!;
+    value.focus();
+    expect(document.activeElement).toBe(value);
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: null } });
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(value.isConnected).toBe(false);
+    expect(section()!.contains(document.activeElement)).toBe(true);
+  });
+
+  it('serverSide で列に filterOptions が無い選ぶ条件は、候補の無い理由の文を出す', () => {
+    const ref = renderGrid({
+      rows: [],
+      dataSource: { getRows: () => Promise.resolve({ rows: [], totalRowCount: 0 }) },
+    });
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '+ 条件' }));
+    fireEvent.change(columnSelects()[0]!, { target: { value: 'area' } });
+    expect(section()!.querySelector('.ssg-advanced-filter-note')?.textContent).toBe(
+      '候補が未指定です（serverSide では列に filterOptions などの候補供給が必要）',
+    );
+  });
+});
+
+describe('詳細フィルターの開発時の警告(点検の直し・段 6c)', () => {
+  beforeEach(() => {
+    resetAdvancedFilterWarnings();
+  });
+  const warnings = (warn: { mock: { calls: unknown[][] } }) => warn.mock.calls.map((call) => String(call[0]));
+
+  it('openAdvancedFilter() が開けない表(enableAdvancedFilter が無い・列フィルターが効かない)は理由を知らせる', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = renderGrid({ enableAdvancedFilter: false });
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    cleanup();
+    const ref2 = renderGrid({ enableColumnFilter: false });
+    act(() => {
+      ref2.current?.openAdvancedFilter();
+    });
+    const texts = warnings(warn);
+    expect(texts.some((text) => text.includes('enableAdvancedFilter の無い表'))).toBe(true);
+    expect(texts.some((text) => text.includes('enableColumnFilter={false}'))).toBe(true);
+  });
+
+  it('columns から条件のある列を外すと、条件が外れたことを知らせる', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { rerender } = render(
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns}
+        rows={rows}
+        rowKeyGetter={(row) => row.id}
+        enableAdvancedFilter
+        initialState={{ filters: { columnFilters: {}, advancedFilter: tokyoOrBig } }}
+      />,
+    );
+    expect(shown(ref)).toBe(3);
+    rerender(
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns.filter((column) => column.key !== 'area')}
+        rows={rows}
+        rowKeyGetter={(row) => row.id}
+        enableAdvancedFilter
+      />,
+    );
+    expect(ref.current?.getState().filters.advancedFilter?.items).toHaveLength(1);
+    expect(warnings(warn).some((text) => text.includes('`area`') && text.includes('詳細フィルターから外しました'))).toBe(true);
+  });
+
+  it('applyState の読めない条件を捨てたら件数を知らせる', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = renderGrid();
+    act(() => {
+      ref.current?.applyState({
+        filters: {
+          advancedFilter: {
+            join: 'and',
+            items: [
+              { columnKey: 'name', filter: { kind: 'text', value: '佐' } },
+              { columnKey: 'name', filter: 'bad' } as never,
+            ],
+          },
+        },
+      });
+    });
+    expect(shown(ref)).toBe(1);
+    expect(warnings(warn).some((text) => text.includes('applyState') && text.includes('1 件'))).toBe(true);
   });
 });
 

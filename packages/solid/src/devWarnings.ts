@@ -185,7 +185,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     },
   ],
   // ツールパネルは専用の prop を持たない。ハンドルの openFilterManager は呼ばれた時点で警告する(下の withOpenToolPanelWarnings)。
-  toolPanel: [],
+  // 追加(1.21.0 の実アプリの点検 AF2-08): 詳細フィルターの組み立ての画面はツールパネルの中なので、enableAdvancedFilter も(React 版と同じ)。
+  toolPanel: [{ prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true }],
   conditionalFormat: [
     {
       prop: 'columns[].conditionalFormat',
@@ -216,6 +217,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     // 見出しのフィルター欄も列フィルターの機能が要る(無いと欄の段を描かない。1.17.0 の実アプリの点検 HF2-10 = 警告が
     //   headerFilters に触れず、何を足せばよいか分からなかった)。
     { prop: 'headerFilters', isUsed: (props) => props.headerFilters !== undefined && props.headerFilters !== false },
+    // 追加(1.21.0 の実アプリの点検 AF2-08): 詳細フィルターは列フィルターの上で動く(無いと組み立ての画面を出さない)。
+    { prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true },
     { prop: 'manualFiltering', isUsed: (props) => props.manualFiltering === true },
     { prop: 'getFilterOptions', isUsed: (props) => props.getFilterOptions !== undefined },
     { prop: 'showFilterChipBar', isUsed: (props) => props.showFilterChipBar === true },

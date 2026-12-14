@@ -1,6 +1,6 @@
 // 追加(1.21.0 / 印刷): 印刷の DOM の処理(確認の画面・紙の幅に収める・キー)のテストです。
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fitPrintTable, isPrintShortcutEvent, openPrintConfirm, openPrintFrame } from './printController';
 import { DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 
@@ -18,13 +18,26 @@ const key = (init: Partial<Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | '
 });
 
 describe('isPrintShortcutEvent', () => {
-  it('Ctrl / ⌘ + P だけ(Shift・Alt つき・P だけは違う)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('Windows / Linux は Ctrl + P だけ(Shift・Alt つき・P だけ・⌘ は違う)', () => {
     expect(isPrintShortcutEvent(key({ ctrlKey: true }))).toBe(true);
-    expect(isPrintShortcutEvent(key({ metaKey: true, key: 'P' }))).toBe(true);
+    expect(isPrintShortcutEvent(key({ ctrlKey: true, key: 'P' }))).toBe(true);
+    expect(isPrintShortcutEvent(key({ metaKey: true }))).toBe(false);
     expect(isPrintShortcutEvent(key({ ctrlKey: true, shiftKey: true }))).toBe(false);
     expect(isPrintShortcutEvent(key({ ctrlKey: true, altKey: true }))).toBe(false);
     expect(isPrintShortcutEvent(key({}))).toBe(false);
     expect(isPrintShortcutEvent(key({ ctrlKey: true, key: 'o' }))).toBe(false);
+  });
+
+  it('Mac は ⌘P だけ(Ctrl + P は入力欄の「上の行へ」なので受けない。AF2-10)', () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel' });
+    expect(isPrintShortcutEvent(key({ metaKey: true, key: 'P' }))).toBe(true);
+    expect(isPrintShortcutEvent(key({ ctrlKey: true }))).toBe(false);
+    expect(isPrintShortcutEvent(key({ ctrlKey: true, metaKey: true }))).toBe(false);
+    expect(isPrintShortcutEvent(key({ metaKey: true, shiftKey: true }))).toBe(false);
   });
 });
 
@@ -110,6 +123,44 @@ describe('fitPrintTable', () => {
     expect(fitPrintTable(document, 400)).toBe(7);
     expect(table.style.width).toBe('583px');
     expect(table.style.maxWidth).toBe('none');
+  });
+});
+
+describe('fitPrintTable の見本(AF1-02)', () => {
+  it('見本の表で測り、表の本体は測る間だけ隠して、決めた大きさを本体に当てる', () => {
+    const table = document.createElement('table');
+    table.className = 'ssg-print-table';
+    document.body.appendChild(table);
+    let bodyReads = 0;
+    Object.defineProperty(table, 'offsetWidth', {
+      get: () => {
+        bodyReads += 1;
+        return 99999;
+      },
+    });
+    const displays: string[] = [];
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!;
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.classList.contains('ssg-print-table') && this !== table) {
+          displays.push(table.style.display);
+          return (parseFloat(this.style.fontSize || '12') / 12) * 1000;
+        }
+        return descriptor.get!.call(this);
+      },
+    });
+    try {
+      expect(fitPrintTable(document, 760, '<table class="ssg-print-table"><tbody><tr><td>a</td></tr></tbody></table>')).toBe(9);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', descriptor);
+    }
+    expect(bodyReads).toBe(0);
+    expect(displays.every((value) => value === 'none')).toBe(true);
+    expect(table.style.fontSize).toBe('9px');
+    expect(table.style.display).toBe('');
+    // 見本は外す。
+    expect(document.querySelectorAll('.ssg-print-table')).toHaveLength(1);
   });
 });
 

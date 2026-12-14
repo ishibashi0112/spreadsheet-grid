@@ -46,14 +46,15 @@ description: いくつかの列の条件を「すべて」「いずれか」で�
 - 一番上の行の「すべて / いずれか」で、一番外のつなぎを選びます。
 - 「+ 条件」で条件の行を足します。列の選択に出るのは、見えている列と行グループの元の列のうち `filterType` のある列です(`custom` は除きます)。
 - 「+ まとまり」で、中に 1 段だけまとまりを作れます。まとまりのつなぎは外と逆で始まります(外が「すべて」なら中は「または」。中で選び直せます)。「東京 かつ (ノート PC または 金額が 30 万以上)」のような条件になります。
-- 値の入っていない条件と読めない値の条件は使いません(列の枠が点線になります)。
+- 値の入っていない条件と読めない値の条件は使いません(列の枠が点線になります。読めない値の欄は赤い枠になり、画面の下の説明の文を読み上げます)。
+- 値の欄で `Enter` を押すと「適用」と同じです(IME の変換中と、読めない値の欄では何もしません)。「+ 条件」「+ まとまり」の後は足した行の列の選択へ、× で行を消した後は近くの行へフォーカスが移ります。
 
 | 列の `filterType` | 条件の種類 |
 | --- | --- |
 | `text` / `textSet` / `date` | を含む / を含まない / 等しい / 等しくない / で始まる / で終わる / 空白 / 空白でない(大文字と小文字は区別しない) |
 | `number` / `numberSet` | 以上 / 以下 / より大きい / 未満 / 等しい / 等しくない / 範囲 / 空白 / 空白でない(全角の数字と 3 桁区切りも読む) |
 | `dateSet` | 以降 / 以前 / 等しい / 等しくない / 範囲 / 空白 / 空白でない(値はブラウザの日付の入力欄で選ぶ) |
-| `select` / `set` | のどれか / のどれでもない(値は候補から選ぶ。候補は列の `filterOptions`、無ければ行の値から 100 件まで) |
+| `select` / `set` | のどれか / のどれでもない(値は候補から選ぶ。候補は列の `filterOptions`、無ければ行の値(先頭の 50,000 行)から 100 件まで。切ったときは候補の下にそう出す) |
 | `'auto'` | 列フィルターの画面と同じく、値から推定した種類の条件 |
 
 「を含まない」「のどれでもない」のような否定の条件は、詳細フィルターの画面だけにあります(列フィルターの画面は今までと同じです)。
@@ -122,7 +123,8 @@ grid.applyState({ filters: { advancedFilter: null } }); // 外す
 ```
 
 - `not: true` は結果を裏返します。画面の文字の列の「を含まない」は「含む」+ `not`、「等しくない」は「等しい」+ `not` で保存します。数・日付の「等しくない」は記述子の `'!='` / `notEquals`、「のどれでもない」は `set`(`mode: 'include'`)+ `not` です(複数選択の列でも、選んだ値をどれも含まない行)。
-- `applyState` は、`advancedFilter` を渡せばそれに(`null` で外す)、`columnFilters` だけを渡すと詳細フィルターを外し、どちらも渡さなければそのままにします。今の `columns` に無い列の条件は捨てます。
+- `applyState` は、`advancedFilter` を渡せばそれに(`null` で外す)、`columnFilters` だけを渡すと詳細フィルターを外し、どちらも渡さなければそのままにします。今の `columns` に無い列の条件は捨てます。読めない形の条件(形の合わない条件・値の無い条件)も捨て、開発時に件数を警告します(`initialState` も同じ)。
+- **`columns` から列を外すと、その列の条件は詳細フィルターから外れます**(「いずれか」のまとまりの中からも外れるので、絞り込みの意味が変わることがあります。開発時に警告します)。条件を残したまま列を見せないときは、`columns` から外さずに列の `visible: false` で隠します。
 - 変わると `onFiltersChange` / `onStateChange` を呼びます。
 
 ## serverSide で使う
@@ -141,11 +143,11 @@ const toWhere = (group: GridAdvancedFilterGroup): string => {
 };
 ```
 
-`NOT (…)` は SQL では NULL の行を落とします。画面と同じく空白のセルの行を残すときは、`not` の条件を `(col IS NULL OR NOT (…))` にします(文字の「を含まない」「等しくない」と「のどれでもない」)。選ぶ型の列の候補は列の `filterOptions` から取ります(`getFilterOptions` は使いません)。記述子の形は API リファレンスの「[serverSide モード(SSRM)](/docs/api/server-side)」にあります。
+`NOT (…)` は SQL では NULL の行を落とします。画面と同じく空白のセルの行を残すときは、`not` の条件を `(col IS NULL OR NOT (…))` にします(文字の「を含まない」「等しくない」と「のどれでもない」)。選ぶ型の列(`select` / `set`)の条件は、`kind: 'set'`(`mode: 'include'`)の記述子で載ります(列フィルターの `select` の列の記述子は `kind: 'select'` なので、サーバーは両方を読みます)。候補は列の `filterOptions` から取ります(`getFilterOptions` は使いません。無いときは候補の欄に理由を出します)。記述子の形は API リファレンスの「[serverSide モード(SSRM)](/docs/api/server-side)」にあります。
 
 ## `/lite` で使う
 
-詳細フィルターは機能の部品 `advancedFilterFeature` で、列フィルターの `filteringFeature` とツールパネルの `toolPanelFeature` も要ります(`standardFeatures` には列フィルターとツールパネルは入っていますが、`advancedFilterFeature` は入っていないので足します)。組み立ての画面は後から読みます。
+詳細フィルターは機能の部品 `advancedFilterFeature` で、列フィルターの `filteringFeature` とツールパネルの `toolPanelFeature` も要ります(`standardFeatures` には列フィルターとツールパネルは入っていますが、`advancedFilterFeature` は入っていないので足します)。組み立ての画面は後から読むかたまりで、画面を出したときに読みます(暇なときの先読みはしません)。`preloadGridPopups()` にも入るので、テストで開いた直後に中身を同期で見るときは先に呼びます([テスト](/docs/guides/testing))。
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures, advancedFilterFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -160,6 +162,6 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, advancedFi
 
 ## 効かないとき・ほかの機能との関係
 
-- `enableColumnFilter={false}` の表では効きません(状態に入っていても絞りません)。`/lite` で `advancedFilterFeature` が無いときは開発時に 1 回警告します。
-- [ことばで絞り込み](/docs/guides/ai-filter)(`/ai`)は詳細フィルターを変えずに残します(入れ替える答えのときは、バーに「詳細フィルターは残しました…」と出します)。[AI エージェントの道具](/docs/guides/ai-agent)の `get_view` は `otherConditions.filters` に 1 つと数えます。
+- `enableColumnFilter={false}` の表では効きません(状態に入っていても絞りません)。`/lite` で `advancedFilterFeature`(と `toolPanelFeature`)が無いときは開発時に 1 回警告します。`openAdvancedFilter()` が何もしないとき(`enableAdvancedFilter` が無い・列フィルターが効かない・機能が無い)は、開発時に理由を 1 回警告します。
+- [ことばで絞り込み](/docs/guides/ai-filter)(`/ai`)は詳細フィルターを変えずに残します(詳細フィルターがあるときは、バーのチップの下に「詳細フィルターは残しました…」と出します)。[AI エージェントの道具](/docs/guides/ai-agent)の `get_view` は `otherConditions.filters` に 1 つと数え、`set_view` は結果の `kept` に入れます。
 - 画面の文言(「+ 条件」「適用していない変更があります」など)は `localeText` の `advancedFilter…` のキーで変えられます([英語と文言](/docs/guides/localization))。
