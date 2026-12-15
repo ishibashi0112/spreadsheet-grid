@@ -165,7 +165,6 @@ import {
   createKeyboardController,
   resolveFirstDataCell,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
-import { createEditController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import {
   computeIsWholeGridSelected,
   createClipboardController,
@@ -656,7 +655,7 @@ function GridShellBody<T extends object>(
   onCleanup(() => engine.dispose());
   const store = engine.store;
   const dispatch = store.dispatch;
-  // 変更(1.22.0): store が持つ値(利用者の操作の結果)。描く値 ui は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
+  // 変更(2.0.0): store が持つ値(利用者の操作の結果)。描く値 ui は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
   const { state: storedUi, view } = createGridStoreSignals(store);
   // ── 複数の範囲(1.19.0 / 機能 multiRangeSelection。範囲を選べる表だけ。React 版と同じ) ──
   const multiRangeParts = features.multiRangeSelection;
@@ -1919,16 +1918,36 @@ function GridShellBody<T extends object>(
     });
   });
   const cellSpanIndex = createMemo(() => (rowDragging() ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex()));
-  // 変更(1.22.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、effect から store へ書き戻すのを
+  // 変更(2.0.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、effect から store へ書き戻すのを
   //   やめ、描く値を導く memo にしました(core engine/gridStateAlignment。store が持つのは利用者の操作の結果 storedUi だけで、
   //   ここで合わせた値を描き、store.getState() も同じ値を返します)。Solid 2.0 の手引き(skills/reactivity-diagnostics の
   //   EFFECT_WRITES_OWN_SOURCE / EFFECT_RELAY_TEAR = 「effect で書き戻さず、memo で導く」)のとおりです。順番は React 版と同じ
   //   (削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)。
   // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
   const orderedColumnKeyList = createMemo(() => orderedColumns().map((column) => column.key));
+  // 行の選択の controlled の記述子(rowSelection が先、無ければ selectedRowKeys の糖衣)。
+  const controlledRowSelectionModel = createMemo((): RowSelectionModel | undefined => {
+    if (props.rowSelection !== undefined) {
+      return props.rowSelection;
+    }
+    if (props.selectedRowKeys !== undefined) {
+      return { type: 'include', rowKeys: props.selectedRowKeys };
+    }
+    return undefined;
+  });
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開行のキーを外す(DF-25)・行の選択の controlled の同期と消えた行を外す(S4-09)・入力行に
+  //   付いていく・編集していたセルの付け替え(RD-1 / RD-3)も、ここで導きます(これまでは effect から store へ書き戻していた =
+  //   EFFECT_WRITES_OWN_SOURCE。順番は React 版と同じ)。
   const ui = createMemo(() =>
     engine.alignUiState(storedUi(), {
       rowModel: rowModel(),
+      rows: rows(),
+      rowKeyGetter: resolvedRowKeyGetter(),
+      serverSide: isServerSide(),
+      detailRows: detailRowEnabled(),
+      controlledRowSelection: controlledRowSelectionModel(),
+      visibleColumns: orderedColumns(),
+      editorActionGuardRef,
       viewRowCount: viewRowCount(),
       viewColCount: viewColCount(),
       columnKeys: orderedColumnKeyList(),
@@ -2414,16 +2433,7 @@ function GridShellBody<T extends object>(
   );
 
   // ── 行の選択(チェックボックス。React 版の GridShell と同じつなぎ) ──
-  //   controlled の記述子(rowSelection が先、無ければ selectedRowKeys の糖衣)。
-  const controlledRowSelectionModel = createMemo((): RowSelectionModel | undefined => {
-    if (props.rowSelection !== undefined) {
-      return props.rowSelection;
-    }
-    if (props.selectedRowKeys !== undefined) {
-      return { type: 'include', rowKeys: props.selectedRowKeys };
-    }
-    return undefined;
-  });
+  //   controlled の記述子は上(合わせ直しの入力)で解決しています。
   // フィルターで隠れている行があるときのフィルター後のデータ行(見出しのチェックボックスは見えている行だけを選ぶ / 外す。
   //   1.0.1 / AP-03)。機能なしの構成ではフィルターが行に効かないので、ふつうは null。
   //   変更(1.9.0 の点検 案 A): ツリーデータで絞り込んでいるときは、当たった行の下の行も含めた当たった行(見せる親は入れない)。
@@ -2463,27 +2473,18 @@ function GridShellBody<T extends object>(
     controlledRowSelectionModel: controlledRowSelectionModel(),
     leafRowCount: leafRowCount(),
     filteredDataRows: filteredDataRows(),
-    // 追加(Solid 版 0.1.2 / S4-09): 選んだ行が rows から消えたら選択から外す(clientSide。React 版と同じ)。
-    sourceRows: isServerSide() ? undefined : { rows: rows(), rowKeyGetter: resolvedRowKeyGetter() },
     dispatch,
   }), 'render', 'rowSelectionCommands');
 
   // ── 展開行(Master/Detail。React 版の GridShell と同じつなぎ) ──
-  //   展開中の行のキーの変更の通知(初回 = マウント時の空集合は通知しない)と、rows から消えた行のキーを外す処理(DF-25)。
+  //   展開中の行のキーの変更の通知(初回 = マウント時の空集合は通知しない)。rows から消えた行のキーを外す処理(DF-25)は、
+  //   描く値 ui の合わせ直しの中です(2.0.0)。
   connectController(
     engine.detailKeysNotifier,
     () => ({ expandedKeys: ui().expandedDetailRowKeys, onChange: inOwnTick(props.onExpandedDetailRowKeysChange) }),
     'effect',
     'detailKeysNotifier',
   );
-  connectController(engine.detailKeysPruner, () => ({
-    // サーバーサイドは rows がすべての行ではないので見ない(React 版と同じ)。
-    enabled: detailRowEnabled() && !isServerSide(),
-    rows: rows(),
-    expandedKeys: ui().expandedDetailRowKeys,
-    keyOf: resolvedRowKeyGetter(),
-    setExpandedKeys: (keys: ReadonlySet<GridRowKey>) => dispatch(gridActions.setExpandedDetailRowKeys(keys)),
-  }), 'render', 'detailKeysPruner');
   // 変更(1.20.0): 行だけで論理の全高の上限を超える表でも展開行を描く(縦のレイアウトの累積和の経路も縮めて写すため。1.0.1 の
   //   AP-26 では上限を超える表のトグルを出さず、キーでも開閉しなかった。React 版と同じ)。
   const detailDrawable = () => true;
@@ -2602,9 +2603,10 @@ function GridShellBody<T extends object>(
     'activeCellNotifier',
   );
 
-  // 編集のコントローラはここで作ります(押したときに開いたままの custom エディタの編集を終える endEditLeftOpen をポインタへ渡す
-  //   ため。1.4.1 / AP-11。最新の状態は下の「編集」で渡す)。
-  const edit = createEditController<T>();
+  // 編集のコントローラ(押したときに開いたままの custom エディタの編集を終える endEditLeftOpen をポインタへ渡す。1.4.1 / AP-11。
+  //   最新の状態は下の「編集」で渡す)。変更(2.0.0): エンジンが持ちます(編集していた行が動いたときの付け替えを ui の合わせ直しで
+  //   導くため)。
+  const edit = engine.edit;
 
   // ── ポインタ(範囲選択 / 見出し / 行番号 / ダブルクリック) ──
   const pointer = createPointerInteractionsController<T>();

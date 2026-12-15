@@ -127,10 +127,10 @@ export type GridViewStatePatch =
   | ((prev: GridViewState) => Partial<GridViewState>);
 
 export type GridStore = {
-  // 今の状態。行の並びに合わせ直した値(1.22.0。合わせ直しの仕組みが無い store では持っている値そのもの)です。イベント・
+  // 今の状態。行の並びに合わせ直した値(2.0.0。合わせ直しの仕組みが無い store では持っている値そのもの)です。イベント・
   //   ハンドル・コントローラはこちらを読みます。
   getState: () => GridUiState;
-  // 追加(1.22.0 / Solid の流儀 SI-2・SI-4): store が持っている値そのもの(利用者の操作と命令の結果だけ。行の並びが変わったときの
+  // 追加(2.0.0 / Solid の流儀 SI-2・SI-4): store が持っている値そのもの(利用者の操作と命令の結果だけ。行の並びが変わったときの
   //   合わせ直しは入らない)。シェルはこれを購読し、描くときに engine.alignUiState で今の行の並びに合わせ直した値を導きます
   //   (合わせ直しを描いた後の effect で store へ書き戻さない。engine/stateAlignment.ts)。
   getRawState: () => GridUiState;
@@ -147,7 +147,7 @@ export type GridUiReducer = (
   action: GridUiAction,
 ) => GridUiState;
 
-// 追加(1.22.0): present は持っている値から今の状態を導く関数です(engine/stateAlignment.ts の present。最後に描いた行の並びに
+// 追加(2.0.0): present は持っている値から今の状態を導く関数です(engine/stateAlignment.ts の present。最後に描いた行の並びに
 //   合わせ直した値)。dispatch は今の状態(present の値)へ action を当て、結果が今の状態と同じなら持っている値を変えません
 //   (通知もしない)。無ければ持っている値がそのまま今の状態です(これまでと同じ)。
 export const createGridStore = (

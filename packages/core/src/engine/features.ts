@@ -384,6 +384,7 @@ export const createInertPaginationController = <T,>(): PaginationController<T> =
 // 追加(1.10.0 / 入力行): newRow が無いときの代役: 入力行を足さない。
 export const createInertNewRowController = <T,>(): NewRowController<T> => ({
   update: noop,
+  align: noop,
   wrapRowModel: (base) => base,
   confineSelection: (state) => state,
   discardAt: () => false,

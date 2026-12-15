@@ -3,10 +3,16 @@
 //   行の検査(checkRowWrite)を固定します。行の編集の中身は engine/rowEditController.test.ts。
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditController, type EditControllerArgs, type EditRowEditPort } from './editController';
+import { createEditController, type EditController, type EditControllerArgs, type EditRowEditPort } from './editController';
 import { createInitialGridUiState } from '../model/gridReducer';
 import type { GridUiAction } from '../model/gridActions';
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';
+
+// 追加(2.0.0): シェルと同じく、描くときの合わせ直し(align)の後に update を呼びます。
+const sync = <R extends object>(controller: EditController<R>, args: EditControllerArgs<R>) => {
+  controller.align({ getUiState: () => args.uiState, dispatch: args.dispatch }, args);
+  controller.update(args);
+};
 
 type Row = { id: number; qty: number; name: string };
 const columns: GridColumn<Row>[] = [
@@ -71,7 +77,7 @@ const setup = (port: EditRowEditPort<Row> | undefined, extra: Partial<EditContro
     ...extra,
   };
   const c = createEditController<Row>();
-  c.update(args);
+  sync(c, args);
   const activated = () => dispatch.mock.calls.filter(([a]) => a.type === 'cell/activate').map(([a]) => (a as { cell: unknown }).cell);
   return { c, args, dispatch, onRowsChange, activated };
 };

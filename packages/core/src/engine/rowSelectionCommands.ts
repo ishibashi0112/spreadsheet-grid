@@ -7,8 +7,10 @@
 //   - handleToggleSelectAllRows: 全選択済みなら解除、そうでなければ全選択(総数は leaf 行数)。
 //     変更(1.0.1 / 実アプリの総点検 AP-03): clientSide のフィルターで行が隠れている間は、見えている行だけを選ぶ /
 //     外す(全選択 = exclude のモデルのままだと、フィルターを外したときに見えなかった行まで選ばれていた)。
-//   - update: controlled の記述子が変わったとき reducer へ同期します(差分時のみ。旧 useEffect と同じ deps)。
+//   - align: controlled の記述子が変わったとき選択へ同期します(差分時のみ。旧 useEffect と同じ deps)。
 //     追加(1.3.0 / Solid 版の品質の段 2 S4-09): 選んだ行が rows から消えたら、そのキーを選択から外します(clientSide)。
+//     変更(2.0.0 / Solid の流儀 SI-2): 同期と外すのは描くときに導く値にしました(engine/gridStateAlignment の段)。これまでは
+//     描いた後の update の中で store へ書き戻していました。onRowSelectionChange の知らせは今までどおり描いた後の update で。
 //   shift / ドラッグ範囲のアンカー(view index)は揮発 UI 状態としてコントローラ内に持ちます。
 import type { GridRowKey, RowModel, RowSelectionModel, RowSelectionState } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
@@ -45,10 +47,6 @@ export type RowSelectionCommandsArgs<T> = {
   // 追加(1.0.1 / AP-03): clientSide のフィルターで隠れている行があるときの、フィルター後のデータ行(order は元 rows の
   //   index)。null / 省略 = 隠れている行が無い(または serverSide)= 全選択は従来どおり exclude のモデル。
   filteredDataRows?: FilteredDataRows<T> | null;
-  // 追加(1.3.0 / Solid 版の品質の段 2 S4-09): 元の rows と行キー(clientSide のとき。serverSide は rows がすべての行では
-  //   ないので undefined)。選んだ行を消した後も選択のキーが残り、getSelectedRowKeys() / getSelectedRowCount() が
-  //   getSelectedRowData() と食い違っていた(見出しのチェックボックスも残ったキーを数えていた)。
-  sourceRows?: SourceRows<T> | undefined;
   dispatch: (action: GridUiAction) => void;
 };
 
@@ -60,14 +58,30 @@ export type SourceRows<T> = {
 const NO_ROWS: readonly never[] = [];
 const indexKey = (_row: unknown, index: number): GridRowKey => index;
 
+export type RowSelectionAlignContext = {
+  getUiState: () => { rowSelection: RowSelectionState };
+  dispatch: (action: GridUiAction) => void;
+};
+
 export type FilteredDataRows<T> = {
   rows: readonly T[];
   order: RowOrder;
   rowKeyGetter: (row: T, index: number) => GridRowKey;
 };
 
+// 追加(2.0.0 / Solid の流儀 SI-2): 同期と外すのを導くための見え方(engine/gridStateAlignment の入力から)。
+export type RowSelectionAlignView<T> = {
+  controlledRowSelectionModel: RowSelectionModel | undefined;
+  // 追加(1.3.0 / Solid 版の品質の段 2 S4-09): 元の rows と行キー(clientSide のとき。serverSide は rows がすべての行では
+  //   ないので undefined)。選んだ行を消した後も選択のキーが残り、getSelectedRowKeys() / getSelectedRowCount() が
+  //   getSelectedRowData() と食い違っていた(見出しのチェックボックスも残ったキーを数えていた)。
+  sourceRows: SourceRows<T> | undefined;
+};
+
 export type RowSelectionCommands<T> = {
   update: (args: RowSelectionCommandsArgs<T>) => void;
+  // 追加(2.0.0): 描くときの合わせ直し(dispatch は導いている途中の値へ当たる)。知らせは次の update で。
+  align: (context: RowSelectionAlignContext, view: RowSelectionAlignView<T>) => void;
   commitRowSelection: (next: RowSelectionState) => void;
   // 追加(1.0.2 / 2026-11-09 実アプリの総点検 H-07): onRowSelectionChange を呼んでいる間の新しい選択(それ以外は null)。
   //   命令的 API の読み取り(getSelectedRowCount など)がコールバックの中でも新しい値を返すのに使います。
@@ -94,21 +108,16 @@ export const createRowSelectionCommands = <T,>(): RowSelectionCommands<T> => {
   //   pendingRowSelection で見せます(コールバックの中でハンドルの getSelectedRowCount / getSelectedRowKeys を読むと、
   //   1 つ前の値が返っていた。controlled は親が prop を変えるまで反映しないので、通知の間だけ新しい値を見せる)。
   let pending: RowSelectionState | null = null;
-  // base: 比べる今の選択(省略 = 描いたときの選択。update の中で controlled の記述子を同期した直後は、同期した選択)。
-  const commitRowSelectionFrom = (base: RowSelectionState | undefined, next: RowSelectionState) => {
-    const { rowSelectionState, onRowSelectionChange, controlledRowSelectionModel, dispatch } = requireArgs();
-    const changed = !rowSelectionStateEquals(base ?? rowSelectionState, next);
-    if (controlledRowSelectionModel === undefined) {
-      dispatch(gridActions.setRowSelectionState(next));
+  const notify = (onRowSelectionChange: ((model: RowSelectionModel) => void) | undefined, next: RowSelectionState) => {
+    if (!onRowSelectionChange) {
+      return;
     }
-    if (changed && onRowSelectionChange) {
-      const previous = pending;
-      pending = next;
-      try {
-        onRowSelectionChange(rowSelectionToModel(next));
-      } finally {
-        pending = previous;
-      }
+    const previous = pending;
+    pending = next;
+    try {
+      onRowSelectionChange(rowSelectionToModel(next));
+    } finally {
+      pending = previous;
     }
   };
   const commitRowSelection = (next: RowSelectionState) => {
@@ -116,7 +125,14 @@ export const createRowSelectionCommands = <T,>(): RowSelectionCommands<T> => {
     if (next.mode === 'exclude' && next.keys.size === 0) {
       excludedTombstones.clear();
     }
-    commitRowSelectionFrom(undefined, next);
+    const { rowSelectionState, onRowSelectionChange, controlledRowSelectionModel, dispatch } = requireArgs();
+    const changed = !rowSelectionStateEquals(rowSelectionState, next);
+    if (controlledRowSelectionModel === undefined) {
+      dispatch(gridActions.setRowSelectionState(next));
+    }
+    if (changed) {
+      notify(onRowSelectionChange, next);
+    }
   };
   // 追加(1.3.0 / S4-09): 消えた行のキーを外す処理は、展開行の DF-25 と同じもの(前の rows にあって今の rows に無いキーだけを
   //   外す。行を読み込む前に setRowSelection / selectedRowKeys で渡したキーは残す。rows が変わったときだけ見て、編集では前に
@@ -203,64 +219,90 @@ export const createRowSelectionCommands = <T,>(): RowSelectionCommands<T> => {
     commitRowSelection(current === 'all' ? clearRowSelection() : selectAllRows());
   };
 
+  // 追加(2.0.0): 合わせ直しで変えた選択の知らせ(描いた後の update で onRowSelectionChange へ)。
+  let notices: RowSelectionState[] = [];
+
+  const align = (context: RowSelectionAlignContext, view: RowSelectionAlignView<T>) => {
+    // controlled: prop の記述子が変わったら選択へ同期(差分時のみ。reducer 側も同値 no-op)。
+    const model = view.controlledRowSelectionModel;
+    let current = context.getUiState().rowSelection;
+    if (!synced || !Object.is(model, lastSyncedModel)) {
+      synced = true;
+      lastSyncedModel = model;
+      if (model !== undefined) {
+        const resolved = rowSelectionFromModel(model);
+        if (!rowSelectionStateEquals(current, resolved)) {
+          context.dispatch(gridActions.setRowSelectionState(resolved));
+          current = resolved;
+        }
+      }
+    }
+    // uncontrolled は導いている値へ当て、どちらも変わったら知らせます(controlled は親が prop を変えるまで反映しない)。
+    const commitAligned = (next: RowSelectionState) => {
+      const changed = !rowSelectionStateEquals(current, next);
+      if (model === undefined) {
+        context.dispatch(gridActions.setRowSelectionState(next));
+      }
+      if (changed) {
+        notices.push(next);
+      }
+      current = next;
+    };
+    const source = view.sourceRows;
+    const rows = source?.rows ?? NO_ROWS;
+    const keyOf = source?.rowKeyGetter ?? indexKey;
+    keysPruner.update({
+      enabled: source !== undefined,
+      rows,
+      expandedKeys: current.keys,
+      keyOf,
+      setExpandedKeys: (keys) => {
+        const pruned: RowSelectionState = { mode: current.mode, keys: new Set(keys) };
+        if (current.mode === 'exclude') {
+          for (const key of current.keys) {
+            if (!pruned.keys.has(key)) {
+              excludedTombstones.add(key);
+            }
+          }
+          tombstoneRows = rows;
+        }
+        commitAligned(pruned);
+      },
+    });
+    if (excludedTombstones.size > 0) {
+      if (source === undefined || current.mode !== 'exclude') {
+        excludedTombstones.clear();
+        tombstoneRows = null;
+      } else if (rows !== tombstoneRows) {
+        tombstoneRows = rows;
+        const found = new Map<GridRowKey, number>();
+        findKeysIn(rows, keyOf, excludedTombstones, found);
+        if (found.size > 0) {
+          const keys = new Set(current.keys);
+          for (const key of found.keys()) {
+            keys.add(key);
+            excludedTombstones.delete(key);
+          }
+          commitAligned({ mode: 'exclude', keys });
+        }
+      }
+    }
+  };
+
   return {
     update: (next) => {
       args = next;
-      // controlled: prop の記述子が変わったら reducer へ同期(差分時のみ。reducer 側も同値 no-op)。
-      const model = next.controlledRowSelectionModel;
-      let current = next.rowSelectionState;
-      if (!synced || !Object.is(model, lastSyncedModel)) {
-        synced = true;
-        lastSyncedModel = model;
-        if (model !== undefined) {
-          const resolved = rowSelectionFromModel(model);
-          if (!rowSelectionStateEquals(next.rowSelectionState, resolved)) {
-            next.dispatch(gridActions.setRowSelectionState(resolved));
-            current = resolved;
-          }
-        }
+      // 合わせ直しで変えた選択を知らせます(知らせの間は新しい選択を pendingRowSelection で見せる)。
+      if (notices.length === 0) {
+        return;
       }
-      const source = next.sourceRows;
-      const rows = source?.rows ?? NO_ROWS;
-      const keyOf = source?.rowKeyGetter ?? indexKey;
-      keysPruner.update({
-        enabled: source !== undefined,
-        rows,
-        expandedKeys: current.keys,
-        keyOf,
-        setExpandedKeys: (keys) => {
-          const pruned: RowSelectionState = { mode: current.mode, keys: new Set(keys) };
-          if (current.mode === 'exclude') {
-            for (const key of current.keys) {
-              if (!pruned.keys.has(key)) {
-                excludedTombstones.add(key);
-              }
-            }
-            tombstoneRows = rows;
-          }
-          commitRowSelectionFrom(current, pruned);
-          current = pruned;
-        },
-      });
-      if (excludedTombstones.size > 0) {
-        if (source === undefined || current.mode !== 'exclude') {
-          excludedTombstones.clear();
-          tombstoneRows = null;
-        } else if (rows !== tombstoneRows) {
-          tombstoneRows = rows;
-          const found = new Map<GridRowKey, number>();
-          findKeysIn(rows, keyOf, excludedTombstones, found);
-          if (found.size > 0) {
-            const keys = new Set(current.keys);
-            for (const key of found.keys()) {
-              keys.add(key);
-              excludedTombstones.delete(key);
-            }
-            commitRowSelectionFrom(current, { mode: 'exclude', keys });
-          }
-        }
+      const queued = notices;
+      notices = [];
+      for (const selection of queued) {
+        notify(next.onRowSelectionChange, selection);
       }
     },
+    align,
     commitRowSelection,
     pendingRowSelection: () => pending,
     handleGutterRowSelect,

@@ -18,7 +18,6 @@ import {
   createDetailIndexCacheHolder,
   createDetailKeysPruner,
   type DetailIndexCacheHolder,
-  type DetailKeysPruner,
 } from '../logic/detailRow';
 import type { AutoHeightMeasurer } from '../controllers/autoHeightMeasurer';
 import { createScrollSyncController, type ScrollSyncController } from '../controllers/scrollSyncController';
@@ -77,6 +76,7 @@ import {
 } from './verticalLayout';
 import { createColumnCommands, type ColumnCommands } from './columnCommands';
 import { createRowSelectionCommands, type RowSelectionCommands } from './rowSelectionCommands';
+import { createEditController, type EditController } from '../controllers/editController';
 import { createGridApi, type GridApi } from './gridApi';
 import { createGridStateAlignment, type GridAlignInputs } from './gridStateAlignment';
 import {
@@ -99,7 +99,7 @@ import {
 // serverSide query の debounce(キーストロークごとのキャッシュ破棄 + block 0 取り直しを抑止)。
 export const SERVER_SIDE_QUERY_DEBOUNCE_MS = 300;
 
-export type GridEngineInit<T> = {
+export type GridEngineInit<T extends object> = {
   // 追加(差し込み式 段階 2): 機能セット(engine/features.ts)。無い機能は何もしない代役が受けます(全機能は
   //   engine/fullFeatures.ts の fullCoreFeatures)。
   features: GridCoreFeatures;
@@ -116,9 +116,9 @@ export type GridEngineInit<T> = {
   };
 };
 
-export type GridEngine<T> = {
+export type GridEngine<T extends object> = {
   store: GridStore;
-  // 追加(1.22.0 / Solid の流儀 SI-2・SI-4): store が持っている値(getRawState)を今の描画の入力で合わせ直した値(アクティブセルを
+  // 追加(2.0.0 / Solid の流儀 SI-2・SI-4): store が持っている値(getRawState)を今の描画の入力で合わせ直した値(アクティブセルを
   //   行に付いていかせる・はみ出しを詰める など)。シェルは描くたびに呼び、この値で描きます(合わせ直しを effect から store へ
   //   書き戻さない。engine/gridStateAlignment.ts)。store.getState() は最後に導いた値を返します。
   alignUiState: (raw: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
@@ -131,6 +131,7 @@ export type GridEngine<T> = {
   // 変更(差し込み式 段階 5): 列フィルターのポップオーバーの派生値 / コマンド群(engine/filterPopoverCommands)は持たない
   //   (描画側のフィルターの機能が作る。機能を外した構成に持ち込まないため)。
   columnCommands: ColumnCommands<T>;
+  // 変更(2.0.0): controlled の同期と消えた行を外すのは alignUiState の中(知らせは update)。
   rowSelectionCommands: RowSelectionCommands<T>;
   gridApi: GridApi<T>;
   // 外部通知。
@@ -185,8 +186,9 @@ export type GridEngine<T> = {
   imeInput: ImeInputController;
   // 展開行の rowKey → view index キャッシュ(SSRM の query 変化で reset)。
   detailIndexCache: DetailIndexCacheHolder;
-  // 追加(段階 2 DF-25): 展開中の行が rows から消えたら、そのキーを外す(clientSide)。
-  detailKeysPruner: DetailKeysPruner<T>;
+  // 追加(2.0.0 / Solid の流儀 SI-2): セルの編集(core controllers/editController)。編集していた行が動いたときの付け替えは
+  //   alignUiState の中で導くので、エンジンが持ちます(シェルは update で最新の状態を渡し、メソッドを使う)。
+  edit: EditController<T>;
   dispose: () => void;
 };
 
@@ -319,7 +321,7 @@ const resolveInitialUiState = (
   return state;
 };
 
-export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => {
+export const createGridEngine = <T extends object>(init: GridEngineInit<T>): GridEngine<T> => {
   const resolveColumnsBase = createColumnResolver<T>(init.features);
   // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていくため、最後に受け取った列の入力を覚えます(開閉の前と後の
   //   列の並びを、本体とは別の解決で求める。本体の memo を崩さないため)。
@@ -404,7 +406,20 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。
-  const alignment = createGridStateAlignment<T>({ reduce: reducer, activeRowFollow, cellSpan, multiRange });
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開行のキー・行選択・入力行・編集の付け替えも、描くときに導く値へ(これまでは描いた後の
+  //   effect から store へ書き戻していた)。
+  const rowSelectionCommands = createRowSelectionCommands<T>();
+  const edit = createEditController<T>();
+  const alignment = createGridStateAlignment<T>({
+    reduce: reducer,
+    activeRowFollow,
+    cellSpan,
+    multiRange,
+    detailKeysPruner: createDetailKeysPruner<T>(),
+    rowSelection: rowSelectionCommands,
+    newRow,
+    edit,
+  });
   const store = createGridStore(
     resolveInitialUiState(init.initialState, init.columnInputs.columns),
     reducer,
@@ -470,7 +485,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     rowPipeline,
     resolveVerticalLayout,
     columnCommands: createColumnCommands<T>(),
-    rowSelectionCommands: createRowSelectionCommands<T>(),
+    rowSelectionCommands,
     gridApi: createGridApi<T>(init.features, serverSideQueryStore.isPending),
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
@@ -507,7 +522,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     autoSizeOnData,
     imeInput,
     detailIndexCache: createDetailIndexCacheHolder(),
-    detailKeysPruner: createDetailKeysPruner<T>(),
+    edit,
     dispose: () => {
       autoHeightMeasurer.dispose();
       scrollSync.dispose();

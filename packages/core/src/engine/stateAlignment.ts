@@ -1,4 +1,4 @@
-// 追加(1.22.0 / Solid の流儀 SI-2・SI-4。記録は docs/audits/2026-12-15-solid-idioms/README.md): 表の状態(アクティブセル・選択・
+// 追加(2.0.0 / Solid の流儀 SI-2・SI-4。記録は docs/audits/2026-12-15-solid-idioms/README.md): 表の状態(アクティブセル・選択・
 //   編集しているセル・ページなど)を、今の行の並びに合わせ直した値として「導く」仕組みです(React 非依存)。
 //
 // これまでは、行の並び(rows・絞り込み・並べ替え・ページ)が変わると、描いた後の effect(React のレイアウト effect / effect、

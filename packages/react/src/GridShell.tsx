@@ -121,7 +121,6 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 // 追加(選択範囲の集計)
 import { useGridEditController } from './hooks/useGridEditController';
-import { createEditController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import { useGridHistoryController } from './hooks/useGridHistoryController';
 import { useGridKeyboardInteractions } from './hooks/useGridKeyboardInteractions';
 import { useGridPointerInteractions } from './hooks/useGridPointerInteractions';
@@ -971,7 +970,7 @@ export function useGridShell<T extends object>({
   //   reducer / 初期 state / dispatch の呼び出し形は従来どおりで挙動不変。store はマウント時に
   //   1 回だけ生成します(useState 初期化子。初期 state は従来と同じく初回の visibleColumns)。
   const gridStore = engine.store;
-  // 変更(1.22.0): store が持つ値(利用者の操作の結果)。描く値 uiState は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
+  // 変更(2.0.0): store が持つ値(利用者の操作の結果)。描く値 uiState は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
   const [storedUiState, dispatch] = useGridStore(gridStore);
   // ── 列のグループ(1.6.0 / 列見出しの多段化)──────────────────
   // 定義の木(機能セットに columnGroups が無ければ無効。開発時に警告)、閉じたグループで隠す列、段の数と高さ。段の数は定義の
@@ -1118,32 +1117,12 @@ export function useGridShell<T extends object>({
     [gridStore],
   );
 
-  // 追加(detail ②): 展開行キー集合の変更通知です。初回マウント(空集合)は通知しません。
-  //   コールバックは useEffect で同期する latest-ref(RS-AS 方式)越しに読み、通知 effect の deps は
-  //   集合の参照だけにします(コールバック識別子の変化で再通知しない)。
-  // 変更(本体分解 E-6a): 通知は engine/notifiers.ts の createDetailKeysNotifier へ(passive = ペイント後、旧 effect と同じ)。
-  useControllerLifecycle(
-    engine.detailKeysNotifier,
-    {
-      expandedKeys: storedUiState.expandedDetailRowKeys,
-      onChange: onExpandedDetailRowKeysChange,
-    },
-    'passive',
-  );
-
   // 追加(detail ③): 展開行の有効判定と rowKey → view index 解決キャッシュです。
   //   セル側のトグルは「そのセルの view index」でキャッシュを seed してから dispatch します
   //   (serverSide でも全行走査なしで帯の位置が決まる)。
   const detailRowEnabled = detailRow != null;
-  // 追加(段階 2 DF-25): 展開中の行が rows から消えたら、そのキーを外します(通知は上の detailKeysNotifier)。
-  //   serverSide は rows がすべての行ではないので見ません。
-  useControllerLifecycle(engine.detailKeysPruner, {
-    enabled: detailRowEnabled && !isServerSide,
-    rows,
-    expandedKeys: storedUiState.expandedDetailRowKeys,
-    keyOf: resolvedRowKeyGetter,
-    setExpandedKeys: (keys: ReadonlySet<GridRowKey>) => dispatch(gridActions.setExpandedDetailRowKeys(keys)),
-  });
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開中の行が rows から消えたらそのキーを外すのは(段階 2 DF-25)、描くときの合わせ直し
+  //   (engine.alignUiState)の中です。serverSide は rows がすべての行ではないので見ません。知らせは下の detailKeysNotifier。
   // 変更(本体分解 E-6c): useRef → 差し替え可能なホルダー(logic/detailRow.createDetailIndexCacheHolder)。
   const detailIndexCacheHolder = engine.detailIndexCache;
   // 変更(Solid 版 段階 1-3): 開閉(閉じる前にカードの中のフォーカスを表へ戻す = 段階 2 の確かめ直し C-N6 / C-N7)と、展開行の
@@ -2611,7 +2590,7 @@ export function useGridShell<T extends object>({
     [engine, cellSpanParts, isServerSide, loadingEmpty, rowModel, orderedColumns, detailActive, detailExtras, treeStage, treeColumnKey],
   );
   const cellSpanIndex = rowDragging ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex;
-  // 変更(1.22.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、描いた後の effect ではなく
+  // 変更(2.0.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、描いた後の effect ではなく
   //   描くときに導く値にしました(core engine/gridStateAlignment。store が持つのは利用者の操作の結果だけで、ここで合わせた値を
   //   描き、gridStore.getState() も同じ値を返します)。React の「You Might Not Need an Effect」と同じ考え方です。順番はこれまでの
   //   effect の順(削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)のままです。
@@ -2622,10 +2601,33 @@ export function useGridShell<T extends object>({
   const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
   // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
   const orderedColumnKeyList = useMemo(() => orderedColumns.map((column) => column.key), [orderedColumns]);
+  // 行選択の controlled の記述子を解決します(rowSelection 優先、無ければ selectedRowKeys の糖衣)。
+  const controlledRowSelectionModel = useMemo<RowSelectionModel | undefined>(
+    () => {
+      if (rowSelectionProp !== undefined) {
+        return rowSelectionProp;
+      }
+      if (selectedRowKeysProp !== undefined) {
+        return { type: 'include', rowKeys: selectedRowKeysProp };
+      }
+      return undefined;
+    },
+    [rowSelectionProp, selectedRowKeysProp],
+  );
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開行のキーを外す(DF-25)・行選択の controlled の同期と消えた行を外す(S4-09)・入力行に
+  //   付いていく・編集していたセルの付け替え(RD-1 / RD-3)も、ここで導きます(これまでは描いた後のレイアウト effect から store へ
+  //   書き戻していた。順番はその effect の順のまま)。
   const uiState = useMemo(
     () =>
       engine.alignUiState(storedUiState, {
         rowModel,
+        rows,
+        rowKeyGetter: resolvedRowKeyGetter,
+        serverSide: isServerSide,
+        detailRows: detailRowEnabled,
+        controlledRowSelection: controlledRowSelectionModel,
+        visibleColumns: orderedColumns,
+        editorActionGuardRef,
         viewRowCount,
         viewColCount,
         columnKeys: orderedColumnKeyList,
@@ -2638,6 +2640,12 @@ export function useGridShell<T extends object>({
       engine,
       storedUiState,
       rowModel,
+      rows,
+      resolvedRowKeyGetter,
+      isServerSide,
+      detailRowEnabled,
+      controlledRowSelectionModel,
+      orderedColumns,
       viewRowCount,
       viewColCount,
       orderedColumnKeyList,
@@ -2646,6 +2654,17 @@ export function useGridShell<T extends object>({
       multiRangeActive,
       cellSpanIndex,
     ],
+  );
+  // 追加(detail ②): 展開行キー集合の変更通知です。初回マウント(空集合)は通知しません。
+  // 変更(本体分解 E-6a): 通知は engine/notifiers.ts の createDetailKeysNotifier へ(passive = ペイント後、旧 effect と同じ)。
+  // 変更(2.0.0): 知らせるのは合わせ直した値(消えた行のキーを外した後)。
+  useControllerLifecycle(
+    engine.detailKeysNotifier,
+    {
+      expandedKeys: uiState.expandedDetailRowKeys,
+      onChange: onExpandedDetailRowKeysChange,
+    },
+    'passive',
   );
   // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前。最後の範囲は uiState.selection)。機能が効いていなければ undefined。
   const extraSelections = multiRangeActive ? uiState.extraSelections : undefined;
@@ -3511,19 +3530,7 @@ export function useGridShell<T extends object>({
   //             固定列は position: sticky で横方向だけ留まり、縦は共有スクロールで一緒に動きます。
 
   // ── 行選択(チェックボックス選択)─────────────────────────
-  //   controlled の記述子を解決します(rowSelection 優先、無ければ selectedRowKeys の糖衣)。
-  const controlledRowSelectionModel = useMemo<RowSelectionModel | undefined>(
-    () => {
-      if (rowSelectionProp !== undefined) {
-        return rowSelectionProp;
-      }
-      if (selectedRowKeysProp !== undefined) {
-        return { type: 'include', rowKeys: selectedRowKeysProp };
-      }
-      return undefined;
-    },
-    [rowSelectionProp, selectedRowKeysProp],
-  );
+  //   controlled の記述子は上(合わせ直しの入力)で解決しています。
 
   // enableSelectAllRows の既定解決(未指定なら enableRowSelection && multiple)。
   const enableSelectAllRows =
@@ -3584,8 +3591,6 @@ export function useGridShell<T extends object>({
       controlledRowSelectionModel,
       leafRowCount,
       filteredDataRows,
-      // 追加(1.3.0 / S4-09): 選んだ行が rows から消えたら選択から外す(clientSide)。
-      sourceRows: isServerSide ? undefined : { rows, rowKeyGetter: resolvedRowKeyGetter },
       dispatch,
     },
   );
@@ -3623,7 +3628,9 @@ export function useGridShell<T extends object>({
   const cellDoubleClickRef = useRef<(cell: CellCoord, event: MouseEvent) => void>(() => {});
   // 追加(1.4.1 / 2026-11-09 実アプリの総点検 AP-11): 編集のコントローラはここで作ります(押したときに開いたままの custom エディタの
   //   編集を終える endEditLeftOpen をポインタのコントローラへ渡すため。最新の状態は下の useGridEditController が渡す)。
-  const [editController] = useState(() => createEditController<T>());
+  // 変更(2.0.0 / Solid の流儀 SI-2): 編集のコントローラはエンジンが持ちます(編集していた行が動いたときの付け替えを、描くときの
+  //   合わせ直しの中で導くため)。
+  const editController = engine.edit;
 
   const {
     // 追加(フィルハンドル 1A): ヒットテスト(フィルハンドルのドラッグ)。

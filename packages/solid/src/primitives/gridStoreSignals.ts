@@ -4,7 +4,7 @@
 //     購読の前に store が変わっていても、始めるときに 1 回写し直すので取りこぼしません。
 //   - Solid 2.0 の書き込みはマイクロタスクでまとめて反映されます。コントローラは store を直接読むので(getState)、
 //     signal の反映の遅れはコントローラの判断に影響しません。
-//   - 変更(1.22.0): state は store が持つ値(getRawState = 利用者の操作の結果)です。今の行の並びに合わせ直した描く値は、
+//   - 変更(2.0.0): state は store が持つ値(getRawState = 利用者の操作の結果)です。今の行の並びに合わせ直した描く値は、
 //     シェルが engine.alignUiState を通す memo で導きます(effect で store へ書き戻さない)。
 import { createSignal } from 'solid-js';
 import { onGridMounted } from './mountGate';
