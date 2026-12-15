@@ -78,7 +78,7 @@ description: 表計算ソフトと同じ右クリックの項目(切り取り・
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: '行を複製', onSelect: () => duplicate(params.target.rowKey) },
   ]}
@@ -89,7 +89,7 @@ description: 表計算ソフトと同じ右クリックの項目(切り取り・
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: '行を複製', onSelect: () => duplicate(params.target.rowKey) },
   ]}
@@ -114,7 +114,7 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 
 ```tsx
 getContextMenuItems={(params) => [
-  ...(params.defaultItems ?? []),
+  ...params.defaultItems,
   'separator',
   {
     label: '子の行を足す',

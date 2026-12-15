@@ -200,8 +200,8 @@ Replacing `rows` with the parent's `setRows` doesn't change the saved values.
   trackChanges
   enableContextMenu
   getContextMenuItems={(params) => [
-    ...(params.revertItems ?? []), // "Revert …" at the top
-    ...(params.revertItems?.length ? [{ kind: 'separator' as const, id: 'sep-revert' }] : []),
+    ...params.revertItems, // "Revert …" at the top
+    ...(params.revertItems.length ? [{ kind: 'separator' as const, id: 'sep-revert' }] : []),
     // ...your app's items
   ]}
 />

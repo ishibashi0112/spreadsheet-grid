@@ -461,16 +461,19 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
 
   // 今の状態(やり直し / 元に戻すの反対側へ積む)。after は戻した後の rows。
   //   変更(1.1.0 / AP-14 の見直し): 今の rows は最後に渡した行(描き直しの前でも、渡したばかりの外からの更新を含む)。
-  const currentSnapshot = (current: T[], after: T[]): GridHistoryEntry<T> | null =>
+  //   変更(2.0.0 / UR-1): 選択は、今の選択(元に戻す / やり直すを押した所)ではなく、戻した変更の選択(entry の選択・アクティブ
+  //   セル・足した範囲・行のキー)を積みます。やり直すの後は直したセルを選び、やり直した後の元に戻すも直したセルへ戻ります
+  //   (Excel と同じ)。1.x は押した所を積んでいたので、見えない所で値が戻ったり、ページ送りではほかのページへ替わったりした。
+  const currentSnapshot = (current: T[], after: T[], entry: GridHistoryEntry<T>): GridHistoryEntry<T> | null =>
     args === null
       ? null
       : {
           rows: current,
           after,
-          selection: args.selection,
-          activeCell: args.activeCell,
-          extraSelections: args.extraSelections?.length ? args.extraSelections : undefined,
-          rowKeys: captureRowKeys(args.selection, args.activeCell),
+          selection: entry.selection,
+          activeCell: entry.activeCell,
+          extraSelections: entry.extraSelections,
+          rowKeys: entry.rowKeys,
         };
 
   const restoreWith = (
@@ -487,7 +490,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     //   最後に渡した行から戻します。
     const current = pendingRows ?? args.rows;
     const target = resolveTarget(entry, current);
-    const snapshot = target === null ? null : currentSnapshot(current, target);
+    const snapshot = target === null || entry === undefined ? null : currentSnapshot(current, target, entry);
     if (target === null || snapshot === null) {
       return;
     }

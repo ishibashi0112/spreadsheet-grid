@@ -97,7 +97,7 @@ const contextItems = (p: ContextMenuParams) => {
   log('getContextMenuItems', { type: p.target.type, rowIndex: p.target.rowIndex });
   // 追加(1.8.0): 変更の追跡の「変更を取り消す」(React 版と同じ)。
   return [
-    ...(p.revertItems ?? []),
+    ...p.revertItems,
     { kind: 'label' as const, label: '操作' },
     { label: 'ログ', onSelect: () => log('ctx-select', p.target.rowIndex) },
     { kind: 'separator' as const },

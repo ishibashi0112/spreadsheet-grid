@@ -287,7 +287,7 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
         'separator',
         { kind: 'action', id: 'mine', label: '自分の項目', onSelect },
         'separator',
-        ...(params.defaultItems ?? []).filter((name) => name.startsWith('sort') || name === 'separator'),
+        ...params.defaultItems.filter((name) => name.startsWith('sort') || name === 'separator'),
       ],
     );
     const { container } = setup({ extra: { enableContextMenu: true, getContextMenuItems } });

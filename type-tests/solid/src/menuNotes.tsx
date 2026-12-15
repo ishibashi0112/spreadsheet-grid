@@ -39,8 +39,9 @@ export const names: GridContextMenuItemName[] = ['cut', 'copy', 'paste', 'separa
 export const badName: GridContextMenuItemName = 'copyAll';
 
 export const items = (params: GridContextMenuParams<Item>): (GridContextMenuItem | GridContextMenuItemName)[] => {
-  assertType<Equal<typeof params.defaultItems, GridContextMenuItemName[] | undefined>>();
-  return [...(params.defaultItems ?? []), 'separator', { label: '保存', shortcut: flag ? undefined : 'Ctrl+S', onSelect: () => undefined }];
+  // 2.0.0 から必須(T3-07。1.x は省略可)。
+  assertType<Equal<typeof params.defaultItems, GridContextMenuItemName[]>>();
+  return [...params.defaultItems, 'separator', { label: '保存', shortcut: flag ? undefined : 'Ctrl+S', onSelect: () => undefined }];
 };
 // @ts-expect-error shortcut は文字
 export const badShortcut: GridContextMenuItem = { label: '保存', shortcut: 1, onSelect: () => undefined };

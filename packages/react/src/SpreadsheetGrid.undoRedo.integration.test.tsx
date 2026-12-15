@@ -394,10 +394,23 @@ describe('SpreadsheetGrid undo/redo(結合)', () => {
     expect(currentRows).toBe(initialRows);
     expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
 
-    // redo は undo 時点の位置(= (2,2))へ戻します。
+    // 変更(2.0.0 / UR-1): redo はやり直した変更のセル(= (1,1))を選びます(1.x は undo を押した位置 (2,2) へ戻っていた)。
+    act(() => {
+      ref.current?.selectCell(2, 2);
+    });
     fireEvent.keyDown(shell, { key: 'z', ctrlKey: true, shiftKey: true });
     expect(currentRows[1].name).toBe('EDITED');
-    expect(ref.current?.getActiveCell()).toEqual({ row: 2, col: 2 });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
+
+    // やり直した後の undo も、やり直すを押した位置ではなく変更のセルへ戻ります。
+    act(() => {
+      ref.current?.selectCell(3, 2);
+    });
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true });
+    expect(currentRows).toBe(initialRows);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(currentRows[1].name).toBe('EDITED');
 
     // 範囲選択でのクリア → undo で範囲選択ごと復元されることも確認します。
     act(() => {

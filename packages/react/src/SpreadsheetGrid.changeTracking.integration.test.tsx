@@ -250,7 +250,7 @@ describe('trackChanges: 右クリックの params.revertItems', () => {
       enableContextMenu: true,
       getContextMenuItems: (params) => {
         received = params;
-        return [...(params.revertItems ?? []), { label: '何か', onSelect: () => {} }];
+        return [...params.revertItems, { label: '何か', onSelect: () => {} }];
       },
     });
     typeInto(utils, 0, 0, 'A');
@@ -301,7 +301,7 @@ describe('trackChanges: 別視点のレビュー', () => {
       enableContextMenu: true,
       getContextMenuItems: (params) => {
         received = params;
-        return [...(params.revertItems ?? []), { label: '何か', onSelect: () => {} }];
+        return [...params.revertItems, { label: '何か', onSelect: () => {} }];
       },
     };
     const utils = render(<Harness gridRef={ref} extra={extra} />);

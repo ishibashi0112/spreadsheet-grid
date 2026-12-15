@@ -13,6 +13,14 @@
 
 ## 未リリース
 
+### 変更
+
+- 右クリックメニューの `params`(型 `GridContextMenuParams`)の `revertItems` / `defaultItems` / `selectionRanges` を、省略可から必須の項目にしました(グリッドは 1.x からいつも入れていたので、読むコードの `?? []` は要らなくなります。テストなどで `params` を自分で作っているときは 3 つを足してください)。下部バーなどのスロットの文脈(`SpreadsheetGridSlotContext`)の `selectionRanges` などは省略可のままです(T3-07)。
+
+### 挙動の変化
+
+- やり直す(`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`)の後は、やり直した変更のセルを選びます(Excel と同じ。ページ送りの表ではそのセルのページへ替わる)。やり直した後の元に戻すも、やり直すを押した所ではなく変更のセルへ戻ります。1.x は元に戻す / やり直すを押したときの所へ戻っていたので、見えない所で値が戻ったり、ほかのページへ替わったりしていました(UR-1)。
+
 ### core の破壊的変更
 
 - `createGridEngine` と型 `GridEngine` / `GridEngineInit` の型引数を `T extends object` にしました(行はオブジェクト)。

@@ -685,7 +685,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
       case 'sortDescending':
         return availability.sort ? expandSort(current, target, name === 'sortAscending' ? 'asc' : 'desc') : [];
       case 'revertChanges':
-        return availability.revert ? (params.revertItems ?? []) : [];
+        return availability.revert ? params.revertItems : [];
       default:
         return [];
     }

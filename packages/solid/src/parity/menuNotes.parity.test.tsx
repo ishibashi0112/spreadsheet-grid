@@ -183,7 +183,7 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
           'copy',
           'paste',
           'separator',
-          { id: 'mine', label: `自分の項目(既定 ${(params.defaultItems ?? []).length} 個)`, onSelect: () => {} },
+          { id: 'mine', label: `自分の項目(既定 ${params.defaultItems.length} 個)`, onSelect: () => {} },
         ],
       }),
       steps: async (ctx) => {

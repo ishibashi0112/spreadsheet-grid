@@ -3651,12 +3651,14 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
   clientY: number;
   /** 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 */
   selection: GridSelection;
-  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。グリッドはいつも入れます。任意(?)なのは revertItems と同じ理由。
+  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。グリッドはいつも入れます。
+  //   変更(2.0.0 / T3-07): 必須に(1.x は自前で params を組み立てる利用側の型を壊さないため任意だった)。
   /**
    * すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection`
-   * で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。
+   * で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる。2.0.0
+   * から型も必須)。
    */
-  selectionRanges?: readonly NonNullable<GridSelection>[] | undefined;
+  selectionRanges: readonly NonNullable<GridSelection>[];
   /** 現在のアクティブセル。 */
   activeCell: CellCoord | null;
   /**
@@ -3666,29 +3668,31 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
    */
   isTargetSelected: boolean;
   // 追加(1.8.0 / 変更の追跡): 未保存のセル / 行 / 選択範囲で「変更を取り消す」の項目(trackChanges のときだけ。返す項目に足して
-  //   使う)。グリッドはいつも入れます(無ければ空の配列)。任意(?)なのは、自前で params を組み立てる利用側(テスト等)の型を壊さないため。
+  //   使う)。グリッドはいつも入れます(無ければ空の配列)。
+  //   変更(2.0.0 / T3-07): 必須に(1.x は自前で params を組み立てる利用側(テスト等)の型を壊さないため任意だった)。
   /**
    * 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」
    * 「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、
-   * 無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。
+   * 無いとき・`trackChanges` が効いていないとき・`readOnly` の間は
+   * `[]`(グリッドはいつも入れる。2.0.0 から型も必須。1.x は省略可だったので `?? []` を付けていた)。
    * 行の項目は行に対象のほかにも未保存のセルがあるとき、
    * 選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は
    * `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems`
    * が返す配列に入れる。
    */
-  revertItems?: GridContextMenuItem<F>[] | undefined;
+  revertItems: GridContextMenuItem<F>[];
   // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象で使える標準の項目の名前(おすすめの並び・区切りつき)。グリッドはいつも
-  //   入れます(標準の項目の機能が無い構成では空)。任意(?)なのは revertItems と同じ理由。
+  //   入れます(標準の項目の機能が無い構成では空)。変更(2.0.0 / T3-07): revertItems と一緒に必須に。
   /**
    * この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'`
    * つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow`
    * の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。
    * `getContextMenuItems`
-   * が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は
-   * `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で
+   * が返す配列に広げて使う(`[...params.defaultItems, 'separator', 自分の項目]`。2.0.0
+   * から型も必須。1.x は省略可だったので `?? []` を付けていた)。グリッドはいつも入れる(`/lite` で
    * `standardContextMenuFeature` が無い構成では `[]`)。
    */
-  defaultItems?: GridContextMenuItemName[] | undefined;
+  defaultItems: GridContextMenuItemName[];
 };
 
 // アクション項目です。クリックで onSelect 実行後にメニューを自動で閉じます。

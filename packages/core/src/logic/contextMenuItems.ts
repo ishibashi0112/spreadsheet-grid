@@ -158,7 +158,7 @@ export const resolveContextMenuItemsToOpen = <T, I extends GridContextMenuItem =
   const entries = input.getContextMenuItems
     ? input.getContextMenuItems(params)
     : input.standard
-      ? (params.defaultItems ?? [])
+      ? params.defaultItems
       : null;
   if (!entries || entries.length === 0) {
     return null;

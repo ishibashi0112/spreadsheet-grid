@@ -78,7 +78,7 @@ While `loading` and while serverSide refetches, the items that change data (cut,
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: 'Duplicate row', onSelect: () => duplicate(params.target.rowKey) },
   ]}
@@ -89,7 +89,7 @@ While `loading` and while serverSide refetches, the items that change data (cut,
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: 'Duplicate row', onSelect: () => duplicate(params.target.rowKey) },
   ]}
@@ -114,7 +114,7 @@ Tables with tree data don't get the insert and delete items (the grid can't deci
 
 ```tsx
 getContextMenuItems={(params) => [
-  ...(params.defaultItems ?? []),
+  ...params.defaultItems,
   'separator',
   {
     label: 'Add a child row',

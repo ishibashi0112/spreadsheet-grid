@@ -45,7 +45,9 @@ export function useMultiRange() {
     return <span>{ctx.selectionRanges?.length ?? 0}</span>;
   };
   const menu = (params: GridContextMenuParams<Item>) => {
-    const count = params.selectionRanges?.length ?? 0;
+    // 2.0.0 から必須(T3-07。1.x は省略可)。スロットの文脈の selectionRanges は省略可のまま。
+    assertType<Equal<typeof params.selectionRanges, readonly NonNullable<GridSelection>[]>>();
+    const count = params.selectionRanges.length;
     return count > 1 && params.isTargetSelected ? [{ label: `${count} 範囲`, onSelect: () => undefined }] : [];
   };
   const grid = (

@@ -84,8 +84,9 @@ export const grid = (
     onChangesChange={flag ? undefined : onChangesChange}
     enableContextMenu
     getContextMenuItems={(params) => {
-      assertType<Equal<typeof params.revertItems, GridContextMenuItem[] | undefined>>();
-      return [...(params.revertItems ?? []), { kind: 'separator' }];
+      // 2.0.0 から必須(T3-07。1.x は省略可)。
+      assertType<Equal<typeof params.revertItems, GridContextMenuItem[]>>();
+      return [...params.revertItems, { kind: 'separator' }];
     }}
     renderBottomBar={(context: SpreadsheetGridSlotContext<Product>) => {
       assertType<Equal<typeof context.unsavedChanges, GridChangesSummary | null | undefined>>();

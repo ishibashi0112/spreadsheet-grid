@@ -868,7 +868,7 @@ const save = async () => {
 - **親が受け取らなかった変更**: `onRowsChange` で渡した `rows` を親が描かなかったとき(検証で採らないなど)は、その変更を数えない(印も件数も `getChanges()` も)。受け取った `rows` の写し(`[...next]` や値を直したもの)を描いたときは数える。`onRowsChange` の中で呼んだ `getChanges()` はその変更を含む。
 - **列を外したとき**: `columns` の配列から消した列の未保存の値は数え続ける(行番号の点・件数・`getChanges()` の `columnKeys` に入る)。列を戻すとセルの印も戻る(`visible: false` で隠した列も同じく数える)。
 - **印**: 未保存のセルの左上に 8px の三角(子要素 `.ssg-unsaved-mark`。色はトークン `--ssg-unsaved-indicator`、既定はアクセント色)、未保存のセルがある行の行番号の左上に点(`.ssg-row-header-cell--unsaved`)、既定の下部バーに「未保存 2 行・3 セル」(`.ssg-bar-chip--unsaved`。0 のときは出さない)。セルには `.ssg-body-cell--unsaved` と、ツールチップと読み上げの説明「未保存(変更前: 120)」(変更前の値は `valueFormatter` を通した文字。入力エラーやメモがあれば「エラー → メモ → 未保存」の順)。行には `.ssg-body-row--unsaved`、行番号には読み上げの説明「未保存の変更あり」。文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow`。
-- **取り消す**: ハンドルの `revertChanges(rowKeys?)`(省略ですべて)か、右クリックメニューの `params.revertItems`(「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」。対象に未保存のセルがあるときだけ入り、無ければ `[]`)。メニューは利用側が組み立てるので、使うときは返す配列に入れる(`getContextMenuItems={(params) => [...(params.revertItems ?? []), ...自分の項目]}`)。取り消しは 1 回の変更として元に戻すの履歴に積むので、`Ctrl/Cmd+Z` で取り消す前に戻せる。文言は `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`。
+- **取り消す**: ハンドルの `revertChanges(rowKeys?)`(省略ですべて)か、右クリックメニューの `params.revertItems`(「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」。対象に未保存のセルがあるときだけ入り、無ければ `[]`)。メニューは利用側が組み立てるので、使うときは返す配列に入れる(`getContextMenuItems={(params) => [...params.revertItems, ...自分の項目]}`)。取り消しは 1 回の変更として元に戻すの履歴に積むので、`Ctrl/Cmd+Z` で取り消す前に戻せる。文言は `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`。
 - **保存済みにする**: `markChangesSaved()` はすべて、`markChangesSaved(rowKeys)` はその行、`markChangesSaved(changes)`(保存に送った `getChanges()` の結果)は送った値だけを保存済みにする。値は変えないので履歴には積まない。保存済みにした後に元に戻すと、戻した値が保存済みの値と違えば、また未保存になる。送ってから保存が終わるまでの間に打ち直した / 元に戻したセルも、今の値が送った値と違えば未保存のまま(送った値を保存済みの値にする)。
 - **自前のバー**: `slotContext.unsavedChanges`(`{ rowCount, cellCount }`。`trackChanges={{ rows: true }}` のときは `addedCount` / `removedCount` も。`trackChanges` が効いていなければ `null`)。
 - **効く条件**: clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるとき。serverSide(`dataSource`)と `rowKeyGetter` が無いときは何もせず、開発時に警告する。効いていないときにハンドルのメソッドを呼ぶと何もしない(`getChanges()` は空。開発時にグリッドごと・メソッドごとに 1 回警告)。
@@ -1011,7 +1011,7 @@ useEffect(() => {
 - **区切り方**: 絞り込み・並べ替え・行グループやツリーの開閉の後の見た目の行を区切る。グループ行・ラベル行・差分の表示の削除の行も 1 行と数える(展開行の帯は数えない)。1 ページの中は今までどおり仮想スクロール。合計行・固定行はどのページにも出し、合計行の集計は全ページの行。入力行(`newRow`)は最後のページにだけ出す(行にしてページがあふれたら、新しい最後のページの入力行へ移る)。
 - **ページが変わるとき**: 絞り込み・並べ替えを変えると 1 ページ目へ戻る(アクティブセルはページの中の同じ位置に残る。グリッドの外の条件で `rows` を絞り込むときはページを替えないので `setPage(0)` を呼ぶ)。行が減って今のページが無くなったら最後のページへ寄せる。ページを替えると、編集中の値は確定し、本体のスクロールは先頭へ戻り、アクティブセルがあれば新しいページの先頭の行の同じ列に置く(選択はその 1 セル)。`onPageChange` と `onStateChange` を呼ぶ(最初の描画では呼ばない。`onPageChange` はページか 1 ページの行の数が変わったときだけで、行の数が変わっただけでは呼ばない)。
 - **キーと選択**: キー操作・範囲の選択・`Ctrl/Cmd+A`・コピー・貼り付け・`Delete`・フィルハンドル・行のドラッグは今のページの中だけ(`Ctrl/Cmd+End` はそのページの末尾)。貼り付けはページの終わりで止まり、はみ出した行は貼らない(表の外と同じ扱いで `onPasteSkipped` には入らない。最後のページでは `createRow` で行を足す)。切り取り(`Ctrl/Cmd+X`)もページの中だけで、ほかのページへ移って貼るとふつうの貼り付けになる。ページを替えるキーは無い。
-- **ページをまたぐもの**: セル内検索(`find`)と置換はすべてのページを探し、当たったセルのページへ替える。元に戻すは直したセルのページへ戻り、やり直すは元に戻したときの位置へ戻る(ページ送りの無い表と同じ)。見出しのチェックボックスの行選択はすべてのページの行。`goToNextChange()` / `goToPrevChange()` もすべてのページを回る。
+- **ページをまたぐもの**: セル内検索(`find`)と置換はすべてのページを探し、当たったセルのページへ替える。元に戻す・やり直すは直したセルのページへ替える(2.0.0 から。1.x のやり直すは元に戻したときの位置へ戻った)。見出しのチェックボックスの行選択はすべてのページの行。`goToNextChange()` / `goToPrevChange()` もすべてのページを回る。
 - **行の番号**: ハンドル(`scrollToRow` / `selectCell` / `getRowKey` など)・通知・`renderCell` などの `ctx.rowIndex`・`canEditCell`・行番号・`aria-rowindex` は全ページの通し番号(1 ページ 50 行なら 2 ページ目の先頭は `50`)。ほかのページの行を指すとそのページへ替えてから動く(「命令的 API」の「ページ送り」)。
 - **エクスポート**: scope `'view'` は全ページ、`'page'` は今のページの行だけ。
 - **状態**: `getState()` に `page` / `pageSize` が入り、`applyState` / `initialState` で戻せる。行が 0 の間(読み込み前)に渡したページは寄せずに残し(その間の `getState()` の `page` も渡したページ)、行が届いてそのページへ移っても `onPageChange` / `onStateChange` は呼ばない。
@@ -1090,11 +1090,11 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 | `target` | `GridContextMenuTarget<T>` | 右クリック対象。`{ type:'cell', rowIndex, colIndex, rowKey, row, column, value }` か `{ type:'rowHeader', rowIndex, rowKey, row }`(行NO ガター)。`rowIndex` はビュー行 index、`colIndex` は画面の列の並び(視覚順 左→中央→右 = `handle.selectCell` と同一空間。行ドラッグのハンドル列・展開トグル列・自動グループ列も数える。列は `column` / `column.key` で見分ける)。 |
 | `clientX` / `clientY` | `number` | 右クリックのビューポート座標(メニュー配置に使用済み。分岐の判断材料にも)。 |
 | `selection` | `GridSelection` | 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 |
-| `selectionRanges` | `readonly NonNullable<GridSelection>[]` | すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection` で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。 |
+| `selectionRanges` | `readonly NonNullable<GridSelection>[]` | すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection` で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる。2.0.0 から型も必須)。 |
 | `activeCell` | `CellCoord \| null` | 現在のアクティブセル。 |
 | `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか(`multiRangeSelection` で範囲を足していれば、どれかの範囲に含まれるか。1.19.0 から)。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
-| `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。行の項目は行に対象のほかにも未保存のセルがあるとき、選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems` が返す配列に入れる。 |
-| `defaultItems` | `GridContextMenuItemName[]` | この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'` つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow` の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。`getContextMenuItems` が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。 |
+| `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる。2.0.0 から型も必須。1.x は省略可だったので `?? []` を付けていた)。行の項目は行に対象のほかにも未保存のセルがあるとき、選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems` が返す配列に入れる。 |
+| `defaultItems` | `GridContextMenuItemName[]` | この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'` つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow` の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。`getContextMenuItems` が返す配列に広げて使う(`[...params.defaultItems, 'separator', 自分の項目]`。2.0.0 から型も必須。1.x は省略可だったので `?? []` を付けていた)。グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。 |
 
 **`GridContextMenuItem`**(判別共用体)
 
@@ -1207,7 +1207,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: '変更の履歴を見る', onSelect: () => openHistory(params.target.rowKey) },
   ]}

@@ -168,7 +168,7 @@ Undo / redo of grid edits (cell edits / paste / `renderCell`'s `setValue`). The 
 
 - One `onRowsChange` (= one cell commit / one paste / one Delete clear) is one undo step. Pasting into multiple cells and clearing a range are also undone together in one step.
 - undo returns the "rows array before the change" to `onRowsChange` as is (a snapshot restore, not reverse-applying cell values).
-- undo / redo **also restores the active cell and selection at edit time** (undo = to the position before the edit, redo = to the position when undone). If the restored active cell is off screen, it **follows until visible, like `scrollToCell`'s `'auto'` (minimal scroll)** (it doesn't move if already visible).
+- undo / redo **also restores the active cell and selection at edit time** (both undo and redo go to the cells of that edit, as in Excel; since 2.0.0. In 1.x redo went back to the position when undone). If the restored active cell is off screen, it **follows until visible, like `scrollToCell`'s `'auto'` (minimal scroll)** (it doesn't move if already visible).
 - Automatic row expansion on paste (`createRow`) is part of rows too, so undo reverts it. On the other hand, automatic column expansion (`createOverflowColumn` → `onColumnsChange`) targets columns, so undo doesn't revert it.
 - `Ctrl+Z` inside the editor (while `editingCell`) isn't handled by the grid; the input's native undo works. During IME composition (`isComposing`) the grid doesn't fire either.
 - To receive changes in availability reactively, use the `onUndoRedoStateChange` prop (`canUndo()` / `canRedo()` are imperative APIs for polling).

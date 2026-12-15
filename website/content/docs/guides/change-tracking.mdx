@@ -200,8 +200,8 @@ const merge = (returned: Product[]) => {
   trackChanges
   enableContextMenu
   getContextMenuItems={(params) => [
-    ...(params.revertItems ?? []), // 先頭に「変更を取り消す」
-    ...(params.revertItems?.length ? [{ kind: 'separator' as const, id: 'sep-revert' }] : []),
+    ...params.revertItems, // 先頭に「変更を取り消す」
+    ...(params.revertItems.length ? [{ kind: 'separator' as const, id: 'sep-revert' }] : []),
     // ...アプリの項目
   ]}
 />

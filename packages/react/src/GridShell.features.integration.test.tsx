@@ -1393,7 +1393,7 @@ describe('差し込み式: standardContextMenu / cellNotes', () => {
 
   it('standardContextMenu が無ければ params.defaultItems は空で、名前は項目にならない(自分の項目だけ出る)', () => {
     const getContextMenuItems = vi.fn((params: GridContextMenuParams<Row>): (GridContextMenuItem | GridContextMenuItemName)[] => [
-      ...(params.defaultItems ?? []),
+      ...params.defaultItems,
       'copy',
       { kind: 'action', id: 'mine', label: '自分の項目', onSelect: () => {} },
     ]);
