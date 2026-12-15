@@ -57,7 +57,7 @@ export function Inventory() {
 - **`rows` は signal か store で持つ。** 編集結果は `onRowsChange` が新しい配列で返します。signal ならその配列をそのまま `setRows(next)` で戻し、`rows={rows()}` で渡します(`map` などで作り直すと undo の履歴が消えます)。`createStore` なら `rows={state.rows}` で渡し、`setState((s) => { reconcile(next, 'id')(s.rows) })` で戻します(`s.rows = next` でも動くが、開発時に Solid が `IMMUTABLE_UPDATE_IN_STORE` を出す)。5 万行ほどより多い表は signal で持ちます(store は行ごとに追うので重い)。
 - **書き込みはマイクロタスクで反映される。** `setRows(...)` の直後にハンドルで足した行を使う(`getViewRowIndex(key)` → `startEditing(...)`)ときは、先に `solid-js` の `flush()` を呼びます。
 - **ハンドルは Solid の ref。** `let grid!: SpreadsheetGridHandle<Row>` と `ref={grid}`(または `ref={(handle) => (grid = handle)}`)。React の ref オブジェクト(`.current`)はありません。最初の状態は `initialState` で渡します。
-- **描く関数の本体で値を読まない。** `renderCell` などの文脈の値(`ctx.value` / `ctx.row` / `ctx.rowIndex` / `ctx.isActive`、バーの `ctx.derivedSummary.*` など)は JSX の中で読みます。本体で読むと、変わるたびに中身を作り直します(入力欄のフォーカスが外れる)。自分の部品の本体の一番上で読むと追従しません。custom エディタの始めの値は `untrack(() => ctx.value)` か `ctx.initialText` で取ります。
+- **描く関数の本体で値を読まない。** `renderCell` などの文脈の値(`ctx.value` / `ctx.row` / `ctx.rowIndex` / `ctx.isActive`、バーの `ctx.derivedSummary.*` など)は JSX の中で読みます。本体で読むと、変わるたびに中身を作り直します(入力欄のフォーカスが外れる)。自分の部品の本体の一番上で読むと追従しません。custom エディタの始めの値は `ctx.initialText` で取ります(編集の間は変わらない文字)。開発時の `STRICT_READ_UNTRACKED` を `untrack` で包んで消さない(値が追従しないまま知らせだけ消える。Solid の手引きのとおり、読む所を JSX などへ移す)。
 - **行キー。** `rowKeyGetter` で安定したキーを返します(既定は行 index)。
 - **列の `width` は型の上で必須。** 伸縮させる列は `flex` も足します。列は既定で編集できます。止めるときは列の `editable: false` か `readOnly`、セルごとなら `canEditCell`、全体ならグリッドの `readOnly`。
 - **`rows` か `dataSource`。** `rows` はクライアントサイド、`dataSource` を渡すとサーバーサイド行モデルです。両方は渡しません。
@@ -66,7 +66,7 @@ export function Inventory() {
 - **改行を含む値の列は `editor: { type: 'text', multiline: true }`。** 既定の 1 行の入力欄はブラウザが改行を消すので、直して確定すると改行が無くなります。
 - **行のクラスは行と各セルの両方に付く。** `getRowClassName` の class と style は行・「#」セル・各セルに付きます。行を薄くするなら class を返して `.ssg-body-row.<class> { opacity: 0.5 }` と書きます(style で `opacity` を書くと 2 回掛かります)。
 - **テスト(Vitest + jsdom)。** Vitest にも `@solidjs/vite-plugin` を入れ、`/testing` の `installJsdomLayoutStubs()` を呼びます。signal を変えた・イベントを送った後は、DOM を見る前に `flush()` を呼びます(React 版の `act()` の代わり)。
-- **SSR。** SolidStart は Solid 1 だけなので、Vite の SSR と `@solidjs/vite-plugin`(`ssr: true`)で `renderToString` / `hydrate` を使います。サーバーは React 版と同じく行(行番号と固定列)・件数・合計まで描き、ハイドレーションの後にブラウザで計算した行へ入れ替えます(サーバーの HTML には隠した骨組みと写しが並ぶ。`.ssg-root` は写しだけ)。本番のサーバーは `NODE_ENV=production` で動かします(README の「SSR」)。
+- **SSR。** Solid 2 の公式のやり方は `@solidjs/vite-plugin` の start mode(`solidPlugin({ start: true, ssr: true })`。SolidStart の役目を引き継ぐ。SolidStart そのものは Solid 1 向け)で、グリッドはそのまま動きます。start mode を使わないときは Vite の SSR と `@solidjs/vite-plugin`(`ssr: true`)で `renderToString` / `hydrate` を使います。サーバーは React 版と同じく行(行番号と固定列)・件数・合計まで描き、ハイドレーションの後にブラウザで計算した行へ入れ替えます(サーバーの HTML には隠した骨組みと写しが並ぶ。`.ssg-root` は写しだけ)。本番のサーバーは `NODE_ENV=production` で動かします(README の「SSR」)。
 - **UI の言語。** 既定は日本語です。英語は `@ishibashi0112/spreadsheet-grid-solid/locales/en` の `localeTextEn` を `localeText` に渡します。
 
 ## 4. 入口の選び方

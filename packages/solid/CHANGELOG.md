@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- グリッドが利用側の通知(`onRowsChange` など)を呼ぶ前後の反映の中で、利用側の effect が投げた例外を黙って捨てていたのを直しました。例外は受けられなかった例外として届く(`window` の `error` のイベント = `window.onerror` やエラー監視のツールに届く)ようになります。Solid の開発時の知らせ(`REACTIVITY_HALTED`)は今までどおりコンソールに出ます。
+
 ## 1.21.1 — 2026-12-15
 
 ### 修正

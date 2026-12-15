@@ -90,9 +90,11 @@ export function DateTimeCellEditor(props: DateTimeCellEditorProps) {
   const kind = untrack(() => props.editor.type);
   const defaultTime = resolveDefaultTime(untrack(() => (props.editor.type === 'datetime' ? props.editor.defaultTime : undefined)));
   const typedText = untrack(() => resolveDateTimeTypedText(kind, props.initialValue, props.value, defaultTime));
-  if (typedText === undefined && isCoarsePointer()) {
-    if (kind === 'date') {
-      return (
+  // 部品を 1 度だけ選んで返します(セッションの間は替えない。eslint-plugin-solid の components-return-once)。
+  const native = typedText === undefined && isCoarsePointer();
+  return (
+    <>
+      {native && kind === 'date' ? (
         <DateCellEditor
           ariaLabel={props.ariaLabel}
           enterMove={props.enterMove}
@@ -105,11 +107,13 @@ export function DateTimeCellEditor(props: DateTimeCellEditorProps) {
           cellHeight={props.cellHeight}
           alignTop={props.alignTop}
         />
-      );
-    }
-    return <NativeDateTimeEditor {...props} kind={kind} defaultTime={defaultTime} />;
-  }
-  return <TypedDateTimeEditor {...props} kind={kind} defaultTime={defaultTime} typedText={typedText} />;
+      ) : native ? (
+        <NativeDateTimeEditor {...props} kind={kind} defaultTime={defaultTime} />
+      ) : (
+        <TypedDateTimeEditor {...props} kind={kind} defaultTime={defaultTime} typedText={typedText} />
+      )}
+    </>
+  );
 }
 
 // タッチの端末の時刻 / 日時: ブラウザの入力欄(<input type="time" / "datetime-local">)。

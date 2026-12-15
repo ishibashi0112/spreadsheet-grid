@@ -3,6 +3,7 @@ import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
+import solidV2Strict from 'eslint-plugin-solid/configs/v2-strict'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 // 追加(semver / 1.0 の準備): core の旧サブパス(`@ishibashi0112/spreadsheet-grid-core/<dir>/<module>`。0.60.0 で非推奨、0.61.0 で exports から消した)の
@@ -102,6 +103,29 @@ export default defineConfig([
       ...Object.fromEntries(Object.keys(reactHooks.rules).map((name) => [`react-hooks/${name}`, 'off'])),
       'react-refresh/only-export-components': 'off',
       'no-restricted-imports': ['error', { patterns: [CORE_SUBPATH_PATTERN] }],
+    },
+  },
+  // 追加(2026-12-15 / Solid 2.0 の流儀の点検): Solid のコードには、Solid のメンテナが勧める公式の lint(eslint-plugin-solid の
+  //   v2-strict)を当てます(分割代入した props・1 引数の effect・1.x の API・store の外からの書き換え・計算の中の書き込み・
+  //   class の文字のつなぎ など)。solid/reactivity だけは外します: グリッド独自の connectController / createChangeEffect へ渡す
+  //   関数・関数を返す memo・開発時の警告の判定表を規則が追えず、約 220 件が誤検知になるため(読み方の誤りは Solid の開発時の
+  //   知らせ = STRICT_READ_UNTRACKED などとテストで見ます)。
+  {
+    files: ['packages/solid/**/*.{ts,tsx}', 'examples/solid/**/*.{ts,tsx}', 'type-tests/solid/**/*.{ts,tsx}'],
+    plugins: solidV2Strict.plugins,
+    settings: solidV2Strict.settings,
+    rules: {
+      ...solidV2Strict.rules,
+      'solid/reactivity': 'off',
+    },
+  },
+  // テストは利用者の書き方をそのまま再現します(描画の関数で ctx を分割代入する形・書かない signal / store で反応する値を渡す形を
+  //   React 版と比べて確かめる)。その 2 つの規則だけ外します。
+  {
+    files: ['packages/solid/**/*.test.{ts,tsx}'],
+    rules: {
+      'solid/no-destructure': 'off',
+      'solid/no-unused-signal': 'off',
     },
   },
   // 追加(1.0 の準備): 公開型の型テスト(types:check が pack した tarball に対して tsc にかける)。型を確かめるための値と

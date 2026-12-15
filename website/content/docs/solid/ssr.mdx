@@ -7,7 +7,7 @@ Solid 版はサーバーの描画(SSR)でもエラーなく描け、ハイドレ
 
 ## 構成
 
-今の SolidStart は Solid 1 だけに対応しています。Solid 2 では Vite の SSR と `@solidjs/vite-plugin`(`ssr: true`)で、サーバーは `renderToString` か `renderToStream` と `generateHydrationScript`、クライアントは `hydrate` を使います(`@solidjs/router` 2 は `@solidjs/web` の `createRequestEvent` と `@solidjs/web/storage` の `provideRequestEvent` も要ります)。
+Solid 2 のアプリでは、`@solidjs/vite-plugin` の start mode(`solidPlugin({ start: true, ssr: true })`)が公式のやり方で、SolidStart の役目を引き継いでいます(SolidStart そのものは今も Solid 1 向けです)。グリッドはそのまま動きます(`@solidjs/vite-plugin` 3.0.1 の開発サーバーと本番の Node のサーバーで確かめました。start mode では下の入口のファイルをプラグインが作ります)。start mode を使わないときは Vite の SSR と `@solidjs/vite-plugin`(`ssr: true`)で、サーバーは `renderToString` か `renderToStream` と `generateHydrationScript`、クライアントは `hydrate` を使います(`@solidjs/router` 2 は `@solidjs/web` の `createRequestEvent` と `@solidjs/web/storage` の `provideRequestEvent` も要ります)。
 
 ```tsx
 // entry-server.tsx

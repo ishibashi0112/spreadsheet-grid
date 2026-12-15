@@ -272,7 +272,7 @@ function ConditionRow(props: ConditionRowProps) {
       when={fixed()}
       fallback={
         <div
-          class={`ssg-advanced-filter-row${complete() ? '' : ' ssg-advanced-filter-row--incomplete'}`}
+          class={['ssg-advanced-filter-row', { 'ssg-advanced-filter-row--incomplete': !complete() }]}
           data-ssg-advanced-filter-row=""
           data-ssg-advanced-filter-id={id()}
           role="group"

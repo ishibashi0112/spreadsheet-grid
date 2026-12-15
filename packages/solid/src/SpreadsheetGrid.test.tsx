@@ -138,7 +138,6 @@ describe('Solid 版の試作', () => {
 
   it('ref は Solid の DOM の ref と同じく、変数と関数の配列でも受ける(段階 3-3 のレビュー)', () => {
     // 変数の ref はコンパイラが代入の関数に書き換える(let で宣言した変数だけ)。
-    // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={byVariable} を代入に書き換える
     let byVariable!: SpreadsheetGridHandle<Row>;
     const byArray: SpreadsheetGridHandle<Row>[] = [];
     const view = render(() => (
@@ -163,7 +162,6 @@ describe('Solid 版の試作', () => {
   it('ハンドルは利用者の最初の createEffect と onSettled で使える(0.1.0 の前の実アプリ点検 S5-01)', () => {
     // README どおりの変数の ref。これまでは子(グリッド)の onSettled で渡していたので、利用者の最初の effect と onSettled では
     //   undefined で、呼ぶと Solid の反応全体が止まっていた。React 版は利用者の useEffect から呼べる。
-    // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
     let grid!: SpreadsheetGridHandle<Row>;
     const log: string[] = [];
     const [rows, setRows] = createSignal(makeRows(200));

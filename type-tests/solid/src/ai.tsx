@@ -21,7 +21,6 @@ const ask: GridAsk = async (request, { signal }) => {
 
 // 変数の ref と、ハンドルを返す関数
 export function AskGrid(props: { rows: Row[] }) {
-  // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
   let grid!: SpreadsheetGridHandle<Row>;
   const result = createGridAsk({ grid: () => grid, columns, ask });
   assertType<Equal<typeof result, CreateGridAskResult>>();

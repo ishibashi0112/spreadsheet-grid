@@ -32,7 +32,6 @@ function mountStore(count: number, write: Write) {
   const initial = makeRows(count);
   const [state, setState] = createStore<{ rows: Row[] }>({ rows: initial });
   const received: Row[][] = [];
-  // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
   let grid!: SpreadsheetGridHandle<Row>;
   const view = render(() => (
     <SpreadsheetGrid<Row>
