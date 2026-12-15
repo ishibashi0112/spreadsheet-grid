@@ -203,20 +203,44 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
     expect(currentRows.map((row) => row.name)).toEqual(['gamma']);
   });
 
-  it('選んだ範囲の外を右クリックすると、そのセルだけに効き、選択は変えない', async () => {
-    const { container, ref } = setup();
+  // 変更(2.0.0): 範囲の外の右クリックは選択をそのセルへ移す(Excel と同じ。1.x は選択を動かさなかった)。
+  it('選んだ範囲の外を右クリックすると、選択とアクティブセルをそのセルへ移し、そのセルだけに効く', async () => {
+    const onOpen = vi.fn();
+    const { container, ref } = setup({ extra: { onContextMenuOpen: onOpen } });
     act(() => {
       ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 0, col: 1 } });
     });
     openMenu(container, 2, 'name');
+    expect(ref.current?.getSelection()).toMatchObject({ type: 'cell', range: { start: { row: 2, col: 0 }, end: { row: 2, col: 0 } } });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 2, col: 0 });
+    // 開いたときの params は移した後の選択(対象は範囲の中)。
+    expect(onOpen.mock.calls[0]?.[0]).toMatchObject({
+      isTargetSelected: true,
+      selection: { type: 'cell', range: { start: { row: 2, col: 0 }, end: { row: 2, col: 0 } } },
+      activeCell: { row: 2, col: 0 },
+    });
     act(() => {
       menuItem('内容を消す').click();
     });
     await flush();
     expect(currentRows.map((row) => row.name)).toEqual(['alpha', 'beta', '']);
     expect(currentRows[0]?.qty).toBe(10);
-    // 選択はそのまま(右クリックしたセルへ動かさない)。
-    expect(ref.current?.getSelection()).toMatchObject({ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } } });
+  });
+
+  it('範囲の中の右クリックは範囲のまま、行番号の範囲の外の右クリックはその行を選ぶ', () => {
+    const { container, ref } = setup();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } });
+    });
+    openMenu(container, 1, 'qty');
+    expect(ref.current?.getSelection()).toMatchObject({ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } } });
+    const header = container.querySelector<HTMLElement>('.ssg-body-row[data-row-index="2"] .ssg-row-header-cell');
+    expect(header).not.toBeNull();
+    act(() => {
+      fireEvent.contextMenu(header!, { button: 2, clientX: 10, clientY: 10 });
+    });
+    expect(ref.current?.getSelection()).toMatchObject({ type: 'row', startRow: 2, endRow: 2 });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 2, col: 0 });
   });
 
   it('この値で絞り込むはその列の条件を「に等しい」で置き換え、並び替えは列メニューと同じ', () => {

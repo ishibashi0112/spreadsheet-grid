@@ -3737,20 +3737,40 @@ function GridShellBody<T extends object>(
       }
       return;
     }
-    const state = untrack(ui);
-    const params = contextMenuFeature.buildBodyContextMenuParams<T>({
-      event,
-      rowModel: untrack(rowModel),
-      orderedColumns: untrack(orderedColumns),
-      selection: state.selection,
-      activeCell: state.activeCell,
-      // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
-      extraSelections: untrack(extraSelections),
-      resolveRevertItems: resolveRevertItems(),
-      resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
-    });
+    const model = untrack(rowModel);
+    const columnsNow = untrack(orderedColumns);
+    const buildParams = (state: Pick<GridUiState, 'selection' | 'activeCell' | 'extraSelections'>) =>
+      contextMenuFeature.buildBodyContextMenuParams<T>({
+        event,
+        rowModel: model,
+        orderedColumns: columnsNow,
+        selection: state.selection,
+        activeCell: state.activeCell,
+        // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
+        extraSelections: untrack(multiRangeActive) ? state.extraSelections : undefined,
+        resolveRevertItems: resolveRevertItems(),
+        resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
+      });
+    let params = buildParams(untrack(ui));
     if (!params) {
       return;
+    }
+    // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます(React 版と同じ。
+    //   core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。dispatch の
+    //   後の状態はイベントの時点の値として store から読みます(core controllers/liveUiState と同じ考え方)。
+    if (store.getState().editingCell === null) {
+      const moves = contextMenuFeature.resolveSelectionMove(params, {
+        pageStart: model.pageStart ?? 0,
+        enableRangeSelection: enableRangeSelection(),
+        firstDataCol: resolveFirstDataColIndex(columnsNow),
+      });
+      if (moves.length > 0) {
+        moves.forEach(dispatch);
+        params = buildParams(store.getState());
+        if (!params) {
+          return;
+        }
+      }
     }
     // 空(または未定義・押せる項目が無い)なら標準のメニューへ(空のパネルは出さない)。
     const items = contextMenuFeature.resolveItemsToOpen<T>(params, {

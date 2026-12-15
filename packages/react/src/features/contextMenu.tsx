@@ -9,6 +9,7 @@ import { useCellContextMenuController } from '../hooks/useCellContextMenuControl
 import {
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
+  resolveContextMenuSelectionMove,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 // 追加(1.18.0): 開くときの項目(標準の項目の名前を項目へ広げる)。
 import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
@@ -73,4 +74,6 @@ export const contextMenuFeature = {
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
   resolveItemsToOpen: resolveContextMenuItemsToOpen,
+  // 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す。
+  resolveSelectionMove: resolveContextMenuSelectionMove,
 } satisfies GridFeatureParts<'contextMenu'> as unknown as GridFeature<'contextMenu'>;

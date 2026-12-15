@@ -1386,6 +1386,8 @@ export function useGridShell<T extends object>({
     features.contextMenu.useCellContextMenu<T>({ gridRootRef, localeTexts });
   const buildBodyContextMenuParams = features.contextMenu.buildBodyContextMenuParams;
   const buildCellContextMenuParams = features.contextMenu.buildCellContextMenuParams;
+  // 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す action。
+  const resolveContextMenuSelectionMove = features.contextMenu.resolveSelectionMove;
   // 追加(1.18.0): 開くときの項目(標準の項目の名前は項目へ広げる。機能の部品 = 機能なしの構成の初期 JS に入れない)。
   const resolveContextMenuItemsToOpen = features.contextMenu.resolveItemsToOpen;
   // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems)と、名前を項目へ広げて押したときの動きをつなぐ部品
@@ -2889,19 +2891,37 @@ export function useGridShell<T extends object>({
         return;
       }
       // 対象(セル / 行番号)の解決は機能側(features/contextMenu)。開かない対象なら null(標準メニューへ)。
-      const params = buildBodyContextMenuParams<T>({
-        event,
-        rowModel,
-        orderedColumns,
-        selection: uiState.selection,
-        activeCell: uiState.activeCell,
-        // 追加(1.19.0 / 複数の範囲): 足した範囲(params.selectionRanges と、範囲の中か)。
-        extraSelections,
-        resolveRevertItems,
-        resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
-      });
+      const buildParams = (state: Pick<GridUiState, 'selection' | 'activeCell' | 'extraSelections'>) =>
+        buildBodyContextMenuParams<T>({
+          event,
+          rowModel,
+          orderedColumns,
+          selection: state.selection,
+          activeCell: state.activeCell,
+          // 追加(1.19.0 / 複数の範囲): 足した範囲(params.selectionRanges と、範囲の中か)。
+          extraSelections: multiRangeActive ? state.extraSelections : undefined,
+          resolveRevertItems,
+          resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
+        });
+      let params = buildParams(uiState);
       if (!params) {
         return;
+      }
+      // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます
+      //   (core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。
+      if (gridStore.getState().editingCell === null) {
+        const moves = resolveContextMenuSelectionMove(params, {
+          pageStart: rowModel.pageStart ?? 0,
+          enableRangeSelection,
+          firstDataCol: resolveFirstDataColIndex(orderedColumns),
+        });
+        if (moves.length > 0) {
+          moves.forEach(dispatch);
+          params = buildParams(gridStore.getState());
+          if (!params) {
+            return;
+          }
+        }
       }
 
       // 変更(1.18.0): 標準の項目の名前は項目へ広げます。空(または未定義)なら標準メニューへフォールスルー(空パネルは出さない)。
@@ -2927,9 +2947,12 @@ export function useGridShell<T extends object>({
       buildBodyContextMenuParams,
       rowModel,
       orderedColumns,
-      uiState.selection,
-      uiState.activeCell,
-      extraSelections,
+      uiState,
+      multiRangeActive,
+      gridStore,
+      dispatch,
+      enableRangeSelection,
+      resolveContextMenuSelectionMove,
       openContextMenu,
       openContextMenuForCell,
       resolveRevertItems,

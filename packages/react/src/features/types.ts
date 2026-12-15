@@ -16,6 +16,7 @@ import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/interna
 import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
 import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
 import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type { resolveContextMenuSelectionMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { resolveScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
 import type {
@@ -623,6 +624,8 @@ export type ReactGridFeatures = {
     buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
     // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
     resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
+    // 追加(2.0.0): 選んだ範囲の外の右クリックで選択をそこへ移す action(範囲の中なら空)。
+    resolveSelectionMove: typeof resolveContextMenuSelectionMove;
   } | undefined;
   // 右クリックの標準の項目(1.18.0 / enableContextMenu="standard"・params.defaultItems・getContextMenuItems の名前): 名前 → 項目と
   //   押したときの動き(core)+ 表として使える項目の決め方 + キーの表示の Mac の判定。メニューの窓は contextMenu の機能。

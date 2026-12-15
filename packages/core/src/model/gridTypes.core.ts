@@ -3666,7 +3666,10 @@ export type GridContextMenuParams<T extends object, F extends GridFrameworkTypes
   /**
    * 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか(`multiRangeSelection`
    * で範囲を足していれば、どれかの範囲に含まれるか。1.19.0 から)。「選択範囲への操作」
-   * か「単一対象への操作」かを分岐する簡便値。
+   * か「単一対象への操作」かを分岐する簡便値。2.0.0 から、
+   * マウスの右クリックで範囲の外を押したときは選択をそこへ移してから開くので `true`(`false`
+   * になるのは、キー(`Shift+F10` / メニューキー)で開いたアクティブセルが範囲の外のときと、
+   * 編集中に開いたとき)。
    */
   isTargetSelected: boolean;
   // 追加(1.8.0 / 変更の追跡): 未保存のセル / 行 / 選択範囲で「変更を取り消す」の項目(trackChanges のときだけ。返す項目に足して

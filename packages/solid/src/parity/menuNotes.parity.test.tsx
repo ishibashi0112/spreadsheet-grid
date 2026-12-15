@@ -127,14 +127,15 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
           fireEvent.keyDown(ctx.shell(), { key: 'z', ctrlKey: true });
         });
         ctx.log('元に戻す(削除)', rowsOf(ctx));
-        // 選択の外のセルの右クリックは選択を動かさず、そのセルが対象(内容を消す)。
+        // 変更(2.0.0): 選択の外のセルの右クリックは選択をそのセルへ移し、そのセルが対象(内容を消す)。
         await ctx.act(() => {
           call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
         });
         await rightClick(ctx, ctx.cell(3, 'qty'));
+        ctx.log('外の右クリックの後の選択', { selection: call(ctx, 'getSelection'), active: call(ctx, 'getActiveCell') });
         await pick(ctx, '内容を消す');
         ctx.log('外のセルの内容を消す', rowsOf(ctx));
-        ctx.snapshot('外のセルの内容を消した(選択はそのまま)');
+        ctx.snapshot('外のセルの内容を消した(選択はそのセルへ)');
         // この値で絞り込む(その列の条件を置き換える)。
         await rightClick(ctx, ctx.cell(1, 'name'));
         await pick(ctx, '「beta」で絞り込む');

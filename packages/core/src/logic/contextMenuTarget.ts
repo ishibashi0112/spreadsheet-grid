@@ -4,6 +4,7 @@
 //   メニューの開閉・配線は useCellContextMenuController / SpreadsheetGrid 側が担います。
 //   変更(1.3.0 / 段 2-9): params を作る処理(下の buildCellContextMenuParams / buildBodyContextMenuParams)もここ。
 import { getCellValue } from '../utils/permissions';
+import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
   GridColumn,
@@ -247,4 +248,26 @@ export const buildBodyContextMenuParams = <T extends object,>({
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
     defaultItems: resolveDefaultItems?.('rowHeader') ?? [],
   };
+};
+
+// 追加(2.0.0): 選んだ範囲の外(足した範囲のどれにも入らない所)を右クリックしたら、選択をそこへ移します(Excel・Google スプレッド
+//   シートと同じ。1.x は選択を動かさず、メニューの対象だけをそのセルにしていた)。左クリックと同じ action(範囲は足さない)を返し、
+//   範囲の中なら空 = 範囲のまま。セルはそのセルだけの範囲(範囲の選択の無い表はアクティブセルだけ)、行番号はその行の範囲。
+//   キーで開くとき(Shift+F10 / メニューキー。アクティブセルで開く)と編集中は移しません(シェルが呼ばない)。
+//   params の行は通し番号なので、行モデル(今のページ)の番号へ戻します。
+export const resolveContextMenuSelectionMove = <T extends object,>(
+  params: GridContextMenuParams<T>,
+  options: { pageStart: number; enableRangeSelection: boolean; firstDataCol: number | undefined },
+): GridUiAction[] => {
+  if (params.isTargetSelected) {
+    return [];
+  }
+  const row = params.target.rowIndex - options.pageStart;
+  if (params.target.type === 'rowHeader') {
+    return [gridActions.startRowSelection(row, options.firstDataCol), gridActions.endSelection()];
+  }
+  const cell = { row, col: params.target.colIndex };
+  return options.enableRangeSelection
+    ? [gridActions.activateCell(cell), gridActions.startSelection(cell), gridActions.endSelection()]
+    : [gridActions.activateCell(cell)];
 };
