@@ -1,0 +1,127 @@
+// 追加(1.22.0 / Solid の流儀 SI-2・SI-4): 表の状態を今の行の並びに合わせ直す中身(engine/stateAlignment.ts の steps)です。
+//   これまで描いた後の effect から呼んで store へ書き戻していた処理を、描くときに導く値へ移しました。並べる順は、これまでの
+//   React 版のレイアウト effect の順(結合 → 足した範囲 → 行に付いていく)と、最後に passive の effect だった「はみ出しの詰め」
+//   です(同じ順で畳み込み、React 版の結果を 1.21 と変えない)。
+import { gridActions } from '../model/gridActions';
+import type { GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { GridUiAction } from '../model/gridActions';
+import type { CellSpanIndex } from '../logic/cellSpans';
+import { resolveRowOffRemovedRow } from '../logic/changeNavigation';
+import type { ActiveRowFollowController } from '../controllers/activeRowFollowController';
+import type { CellSpanController } from './cellSpanController';
+import type { MultiRangeSelectionController } from './multiRangeSelection';
+import { createStateAligner, type GridAlignmentStep } from './stateAlignment';
+
+// シェルが描くたびに渡す入力(項目ごとに Object.is で比べる。同じなら前の結果を返す)。
+export type GridAlignInputs<T> = {
+  // 描く行モデル(ページ・入力行・行の編集の下書きを重ねた後)。
+  rowModel: RowModel<T>;
+  // 表示の行の数と列の数(はみ出した選択を詰める)。
+  viewRowCount: number;
+  viewColCount: number;
+  // 表の並びの列のキー(合成列を含む。足した範囲の列の並びの変化を見る)。同じ並びの間は同じ参照を渡す。
+  columnKeys: readonly string[];
+  // activeCellFollows: 'row' が効いているか(serverSide では false)。
+  followActiveRow: boolean;
+  // 差分の表示で削除の行を見せているか(アクティブセルを削除の行から外す。1.13.0 のレビュー DB-2)。
+  showsRemovedRows: boolean;
+  // 足した範囲を使える表か(multiRangeSelection の prop と機能)。
+  multiRange: boolean;
+  // 結合の表(機能 cellSpan が無い・効いていなければ代役の表)。
+  cellSpanIndex: CellSpanIndex;
+};
+
+export type GridStateAlignment<T> = {
+  // 持っている値(store.getRawState())を今の描画の入力で合わせ直した値。シェルはこの値で描きます。
+  align: (raw: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
+  // store の今の状態(createGridStore の present)。
+  present: (raw: GridUiState) => GridUiState;
+};
+
+const sameDeps = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
+
+// deps が前に走らせたときと変わったときだけ走らせます(これまでの useEffect / createEffect の依存と同じ。毎回の描画で走って
+//   いなかった処理を、毎回の合わせ直しで走らせないため)。最初は必ず走らせます(マウントの effect と同じ)。
+const onChange = <I extends object>(
+  deps: (inputs: I) => readonly unknown[],
+  step: GridAlignmentStep<I>,
+): GridAlignmentStep<I> => {
+  let last: readonly unknown[] | null = null;
+  return (context) => {
+    const next = deps(context.inputs);
+    if (last !== null && sameDeps(last, next)) {
+      return;
+    }
+    last = next;
+    step(context);
+  };
+};
+
+export const createGridStateAlignment = <T,>(parts: {
+  reduce: (state: GridUiState, action: GridUiAction) => GridUiState;
+  activeRowFollow: ActiveRowFollowController<T>;
+  cellSpan: CellSpanController<T>;
+  multiRange: MultiRangeSelectionController<T>;
+}): GridStateAlignment<T> => {
+  type I = GridAlignInputs<T>;
+  // 1.13.0 のレビュー DB-2: 差分の表示で、アクティブセルの行が削除の行になったら(アクティブセルの行を消した・削除の行を見せ
+  //   始めた)、すぐ下(無ければ上)のデータの行へ移します。
+  const moveOffRemovedRow: GridAlignmentStep<I> = onChange(
+    (inputs) => [inputs.showsRemovedRows, inputs.rowModel, inputs.viewRowCount],
+    ({ inputs, getUiState, dispatch }) => {
+      if (!inputs.showsRemovedRows) {
+        return;
+      }
+      const activeCell = getUiState().activeCell;
+      const row = activeCell === null ? null : resolveRowOffRemovedRow(inputs.rowModel, activeCell.row);
+      if (row !== null) {
+        dispatch(gridActions.followActiveRow(row, inputs.viewRowCount));
+      }
+    },
+  );
+  // 1.16.0 の実アプリの点検 CS6-01: 結合の表が替わったら、アクティブセルと選択を寄せ直します(cellSpan/follow)。
+  const followCellSpans: GridAlignmentStep<I> = ({ inputs, dispatch }) => {
+    parts.cellSpan.update({ index: inputs.cellSpanIndex, dispatch });
+  };
+  // 1.19.0: 行の差し替えで足した範囲の端の行のキーが変わった・列の並びや隠し方が変わった・prop を外したら、足した範囲を外します。
+  const watchExtraRanges: GridAlignmentStep<I> = ({ inputs, getUiState, dispatch }) => {
+    parts.multiRange.update({
+      enabled: inputs.multiRange,
+      extraSelections: getUiState().extraSelections,
+      rowModel: inputs.rowModel,
+      columnKeys: inputs.columnKeys,
+      getUiState,
+      dispatch,
+    });
+  };
+  // 1.2.0 / B-04: activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ動かします。
+  const followActiveRow: GridAlignmentStep<I> = ({ inputs, getUiState, dispatch }) => {
+    const state = getUiState();
+    parts.activeRowFollow.update({
+      enabled: inputs.followActiveRow,
+      activeCell: state.activeCell,
+      selection: state.selection,
+      rowModel: inputs.rowModel,
+      // セル / 行の選択のドラッグだけ(列幅のドラッグ中などは付いていく。1.2.0 の見直し QG-4)。
+      dragging: state.dragState?.type === 'selection' && state.dragState.selectionKind !== 'col',
+      editing: state.editingCell !== null,
+      dispatch,
+    });
+  };
+  // 監査 B-05 補足 / 1.0.2 C-02: 表示の行の数か列の数が減ったら、はみ出したアクティブセルと選択を範囲の中へ詰めます。
+  const clampToViewSize: GridAlignmentStep<I> = onChange(
+    (inputs) => [inputs.viewRowCount, inputs.viewColCount],
+    ({ inputs, dispatch }) => {
+      dispatch(gridActions.clampSelectionToRowCount(inputs.viewRowCount, inputs.viewColCount));
+    },
+  );
+  const aligner = createStateAligner<I>(parts.reduce, [
+    moveOffRemovedRow,
+    followCellSpans,
+    watchExtraRanges,
+    followActiveRow,
+    clampToViewSize,
+  ]);
+  return { align: aligner.align, present: aligner.present };
+};

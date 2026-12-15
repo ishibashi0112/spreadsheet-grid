@@ -78,6 +78,7 @@ import {
 import { createColumnCommands, type ColumnCommands } from './columnCommands';
 import { createRowSelectionCommands, type RowSelectionCommands } from './rowSelectionCommands';
 import { createGridApi, type GridApi } from './gridApi';
+import { createGridStateAlignment, type GridAlignInputs } from './gridStateAlignment';
 import {
   createActiveCellNotifier,
   createCellEventNotifier,
@@ -117,6 +118,10 @@ export type GridEngineInit<T> = {
 
 export type GridEngine<T> = {
   store: GridStore;
+  // 追加(1.22.0 / Solid の流儀 SI-2・SI-4): store が持っている値(getRawState)を今の描画の入力で合わせ直した値(アクティブセルを
+  //   行に付いていかせる・はみ出しを詰める など)。シェルは描くたびに呼び、この値で描きます(合わせ直しを effect から store へ
+  //   書き戻さない。engine/gridStateAlignment.ts)。store.getState() は最後に導いた値を返します。
+  alignUiState: (raw: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
   // 派生値リゾルバ(同じ入力なら同じ参照)。
   resolveColumns: (inputs: ColumnResolutionInputs<T>) => ColumnResolution<T>;
   resolvePaneLayout: (inputs: PaneLayoutInputs<T>) => PaneLayoutResolution<T>;
@@ -399,9 +404,12 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。
+  const alignment = createGridStateAlignment<T>({ reduce: reducer, activeRowFollow, cellSpan, multiRange });
   const store = createGridStore(
     resolveInitialUiState(init.initialState, init.columnInputs.columns),
     reducer,
+    undefined,
+    alignment.present,
   );
 
   const initialUiState = store.getState();
@@ -456,6 +464,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
 
   return {
     store,
+    alignUiState: alignment.align,
     resolveColumns,
     resolvePaneLayout,
     rowPipeline,

@@ -17,6 +17,7 @@ import {
   For,
   Show,
   createEffect,
+  createMemo,
   createRenderEffect,
   createSignal,
   createUniqueId,
@@ -93,15 +94,28 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   createTopAlignedInput(input, () => props.alignTop ?? false, () => props.cellHeight ?? 0);
   // 候補の一覧と候補の id(aria-controls / aria-activedescendant)。
   const listId = createUniqueId();
-  const start = untrack(() => resolveSelectEditorStart(props.options, props.value, props.initialText, Date.now()));
-  let typeahead = start.typeahead;
-  const [highlight, setHighlight] = createSignal(start.highlight);
+  // 開いたときのハイライトは候補と値から導く値にし、ハイライトは「書き換えられる memo」(createSignal(() => …)。solid-js の
+  //   CHEATSHEET の Writable derived)で持ちます(2.0.0)。候補は編集中の行で引く memo なので、開いた直後の描画ではまだ前の値の
+  //   ことがあり(Solid 2.0 の untrack の読み取りは引き直さない)、開いた時点で 1 回だけ読むと候補の無い状態で決まっていた。
+  //   導く値なら候補が届いた同じ flush の中で合わせ直る。候補が後から変わったときも開いたときと同じ規則で決め直す。
+  const startedAt = Date.now();
+  const start = createMemo(() => resolveSelectEditorStart(props.options, props.value, props.initialText, startedAt));
+  // タイプアヘッドの控え(打った文字と時刻だけで、候補には依らない)。
+  let typeahead = untrack(start).typeahead;
+  const [highlight, setHighlight] = createSignal(() => start().highlight);
   // 追加(実アプリの点検 S5-01): ハイライトはポインタが本当に動いたときだけ移す。
   const pointerMoved = createPointerMoveFilter();
-  let currentHighlight = start.highlight;
+  // キーは 1 つのタスクの中で続けて届くことがあり(RV5-1)、signal は次の flush まで前の値なので、書いた値をここにも控えます。
+  //   控えは書いた時点の開始の値に結び付け、開始の値が決め直されたら使わない(上の memo が決め直すのと同じ)。
+  let written: { start: ReturnType<typeof start>; index: number } | null = null;
+  const currentHighlight = (): number => {
+    const base = untrack(start);
+    return written !== null && written.start === base ? written.index : base.highlight;
+  };
   const updateHighlight = (next: number | ((current: number) => number)) => {
-    currentHighlight = typeof next === 'function' ? next(currentHighlight) : next;
-    setHighlight(currentHighlight);
+    const index = typeof next === 'function' ? next(currentHighlight()) : next;
+    written = { start: untrack(start), index };
+    setHighlight(index);
   };
   const [placement, setPlacement] = createSignal<SelectPopoverPlacement | null>(null);
   // 候補の行の高さ(タッチが主の端末は 44px)。開いたときに 1 回だけ決めます。
@@ -198,7 +212,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     }
   };
   const commitHighlighted = (direction?: EditorCommitDirection) => {
-    const option = props.options[currentHighlight];
+    const option = props.options[currentHighlight()];
     if (!option) {
       props.onCancel();
       return;
@@ -218,7 +232,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     const toSelection = props.onCommitToSelection;
     if (toSelection !== undefined && isCommitToSelectionKey(event)) {
       event.preventDefault();
-      const option = props.options[currentHighlight];
+      const option = props.options[currentHighlight()];
       if (!option) {
         props.onCancel();
         return;

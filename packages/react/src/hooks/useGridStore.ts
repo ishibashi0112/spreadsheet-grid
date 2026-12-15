@@ -14,10 +14,12 @@ import type { GridUiState } from '../model/gridTypes';
 export function useGridStore(
   store: GridStore,
 ): [GridUiState, GridStore['dispatch']] {
+  // 変更(1.22.0): 購読するのは store が持つ値(利用者の操作の結果)です。今の行の並びに合わせ直した描く値は、シェルが描くときに
+  //   engine.alignUiState で導きます(effect で store へ書き戻さない)。
   const state = useSyncExternalStore(
     store.subscribe,
-    store.getState,
-    store.getState,
+    store.getRawState,
+    store.getRawState,
   );
   return [state, store.dispatch];
 }

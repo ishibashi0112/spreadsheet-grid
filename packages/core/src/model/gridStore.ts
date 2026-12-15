@@ -127,7 +127,13 @@ export type GridViewStatePatch =
   | ((prev: GridViewState) => Partial<GridViewState>);
 
 export type GridStore = {
+  // 今の状態。行の並びに合わせ直した値(1.22.0。合わせ直しの仕組みが無い store では持っている値そのもの)です。イベント・
+  //   ハンドル・コントローラはこちらを読みます。
   getState: () => GridUiState;
+  // 追加(1.22.0 / Solid の流儀 SI-2・SI-4): store が持っている値そのもの(利用者の操作と命令の結果だけ。行の並びが変わったときの
+  //   合わせ直しは入らない)。シェルはこれを購読し、描くときに engine.alignUiState で今の行の並びに合わせ直した値を導きます
+  //   (合わせ直しを描いた後の effect で store へ書き戻さない。engine/stateAlignment.ts)。
+  getRawState: () => GridUiState;
   dispatch: (action: GridUiAction) => void;
   // 追加(④-2): view スライス。setViewState は部分更新(値 or 関数)で、いずれかのフィールドが
   //   変わったときだけ新しいオブジェクトを作って通知します(全フィールド同値なら何もしない)。
@@ -141,10 +147,14 @@ export type GridUiReducer = (
   action: GridUiAction,
 ) => GridUiState;
 
+// 追加(1.22.0): present は持っている値から今の状態を導く関数です(engine/stateAlignment.ts の present。最後に描いた行の並びに
+//   合わせ直した値)。dispatch は今の状態(present の値)へ action を当て、結果が今の状態と同じなら持っている値を変えません
+//   (通知もしない)。無ければ持っている値がそのまま今の状態です(これまでと同じ)。
 export const createGridStore = (
   initialState: GridUiState,
   reducer: GridUiReducer = gridUiReducer,
   initialViewState: GridViewState = createInitialGridViewState(),
+  present?: (raw: GridUiState) => GridUiState,
 ): GridStore => {
   let state = initialState;
   let viewState = initialViewState;
@@ -157,7 +167,8 @@ export const createGridStore = (
     }
   };
 
-  const getState = () => state;
+  const getRawState = () => state;
+  const getState = present === undefined ? getRawState : () => present(state);
 
   // 追加(motion-4 / M-3): コピー範囲は編集開始と Esc で消えます(UI アクションと view スライスをまたぐ唯一の規則。
   //   reducer の no-op(選択なしでの Esc)でも解除するため、reducer の前に判定します)。
@@ -170,8 +181,9 @@ export const createGridStore = (
       viewState = { ...viewState, copiedRange: null };
       changed = true;
     }
-    const next = reducer(state, action);
-    if (!Object.is(next, state)) {
+    const base = present === undefined ? state : present(state);
+    const next = reducer(base, action);
+    if (!Object.is(next, base)) {
       state = next;
       changed = true;
     }
@@ -205,5 +217,5 @@ export const createGridStore = (
     };
   };
 
-  return { getState, dispatch, getViewState, setViewState, subscribe };
+  return { getState, getRawState, dispatch, getViewState, setViewState, subscribe };
 };

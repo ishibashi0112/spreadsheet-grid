@@ -37,7 +37,7 @@ import type {
   SpreadsheetGridDerivedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core';
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
-import type { GridColumn as UnboundGridColumn, GridUiState, RowModel } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
+import type { GridColumn as UnboundGridColumn, GridUiState } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
@@ -54,7 +54,6 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/headerFilterFocus';
 import {
   resolveChangeNavOrigin,
-  resolveRowOffRemovedRow,
   shouldClearChangeNavMark,
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
@@ -657,14 +656,13 @@ function GridShellBody<T extends object>(
   onCleanup(() => engine.dispose());
   const store = engine.store;
   const dispatch = store.dispatch;
-  const { state: ui, view } = createGridStoreSignals(store);
+  // 変更(1.22.0): store が持つ値(利用者の操作の結果)。描く値 ui は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
+  const { state: storedUi, view } = createGridStoreSignals(store);
   // ── 複数の範囲(1.19.0 / 機能 multiRangeSelection。範囲を選べる表だけ。React 版と同じ) ──
   const multiRangeParts = features.multiRangeSelection;
   const multiRangeActive = createMemo(
     () => props.multiRangeSelection === true && multiRangeParts !== undefined && enableRangeSelection(),
   );
-  // 足した範囲(最後の範囲より前。最後の範囲は ui().selection)。機能が効いていなければ undefined。
-  const extraSelections = createMemo(() => (multiRangeActive() ? ui().extraSelections : undefined));
   // view スライスの大きさとスクロールの位置は値ごとの memo で読みます(view() はホバーやスクロールのたびに新しいオブジェクトに
   //   なるので、そのまま読むとペインの幅の計算や縦のレイアウトがホバーのたびに走り直し、見えているすべてのセルの effect まで
   //   走っていた。React 版の useMemo の依存と同じ)。
@@ -688,18 +686,6 @@ function GridShellBody<T extends object>(
       });
     }
   };
-  connectController(
-    {
-      update: (activeCell: CellCoord | null) => {
-        if (shouldClearChangeNavMark(store.getViewState(), activeCell)) {
-          setChangeNavRow(null);
-        }
-      },
-    },
-    () => ui().activeCell,
-    'effect',
-    'changeNavClear',
-  );
   const viewSetters = createGridViewSetters(store);
   const { setHoveredColumnIndex, setIsCornerHovered, setEditorInitialValue } = viewSetters;
 
@@ -733,7 +719,7 @@ function GridShellBody<T extends object>(
   // ── 列 ──
   // 列のグループの閉じたグループで隠す列(表示から外す。フィルター / ソートの評価には残す)。
   //   開閉の状態は値の memo で読む(ui() をそのまま読むと、閉じたグループがある間は選択などのたびに列の解決が走り直していた)。
-  const closedColumnGroupKeys = createMemo(() => ui().closedColumnGroupKeys);
+  const closedColumnGroupKeys = createMemo(() => storedUi().closedColumnGroupKeys);
   const collapseColumns = createMemo(() => {
     const tree = columnGroupTree();
     const closed = closedColumnGroupKeys();
@@ -786,11 +772,10 @@ function GridShellBody<T extends object>(
   // グループ化している間のグループ元の列(表示から外れているが、絞り込み / 並び替え / 検索の対象)。していなければ空。
   const activeGroupColumns = createMemo((): UnboundGridColumn<T>[] => (rowGroupingActive() ? groupColumns() : NO_COLUMNS));
   const resolvedRowKeyGetter = createMemo(() => props.rowKeyGetter ?? ((_row: T, index: number) => index));
-  const selectionSnapshot = createMemo(() => buildSelectionSnapshot(ui().selection));
   const paneResolution = createMemo(() =>
     engine.resolvePaneLayout({
       orderedColumns: orderedColumns(),
-      columnWidths: ui().columnWidths,
+      columnWidths: storedUi().columnWidths,
       viewportWidth: viewportWidth(),
       rowHeaderWidth: rowHeaderWidth(),
     }),
@@ -872,8 +857,8 @@ function GridShellBody<T extends object>(
   const baseOrder = createMemo(() => engine.rowPipeline.resolveBaseOrder(rows().length, labelLayout()));
   // フィルター(機能 features/filtering)。グローバルフィルターの適用(大きな表は時間分割)と相対日付プリセットの基準日。
   //   列フィルターの段は行パイプライン(エンジンが機能から作る)が掛ける。無い構成では恒等の並びのまま(React 版と同じ)。
-  const globalFilterText = createMemo(() => selectGlobalFilter(ui()));
-  const columnFilters = createMemo(() => ui().filters.columnFilters);
+  const globalFilterText = createMemo(() => selectGlobalFilter(storedUi()));
+  const columnFilters = createMemo(() => storedUi().filters.columnFilters);
   // 追加(1.21.0 / 詳細フィルター): 機能セットに advancedFilter があり、列フィルターが効く表だけ(ツールパネルの「フィルター」の
   //   タブに組み立ての画面を出し、パネルを広くする)。効いている詳細フィルターは、機能が無い・prop が無い表では状態にあっても null
   //   (React 版と同じ。Solid には遅れた値が無いので、行の並びも serverSide の query も今の値)。
@@ -881,7 +866,7 @@ function GridShellBody<T extends object>(
   const advancedFilterActive = createMemo(
     () => props.enableAdvancedFilter === true && columnFilterEnabled() && advancedFilterParts !== undefined,
   );
-  const appliedAdvancedFilter = createMemo(() => (advancedFilterActive() ? (ui().filters.advancedFilter ?? null) : null));
+  const appliedAdvancedFilter = createMemo(() => (advancedFilterActive() ? (storedUi().filters.advancedFilter ?? null) : null));
   // 組み立ての画面の下書きの置き場(表ごとに 1 つ。機能が無ければ null)。
   const advancedFilterDraftStore = advancedFilterParts?.createAdvancedFilterDraftStore() ?? null;
   // 詳細フィルターがほかの所(チップの ×・applyState・すべてクリア)で変わったら、組み立ての画面の下書きを捨てます。
@@ -1009,7 +994,7 @@ function GridShellBody<T extends object>(
       globalFilterColumns: globalFilterColumns(),
       globalFilterMatch: props.globalFilterMatch ?? 'value',
       globalText: globalFilterEnabled() && !manualFiltering() && filteringAvailable ? globalFilterText() : '',
-      sort: manualSorting() ? EMPTY_DIFF_SORT : ui().sort,
+      sort: manualSorting() ? EMPTY_DIFF_SORT : storedUi().sort,
     };
   });
   const orderResolution = createMemo(() =>
@@ -1021,7 +1006,7 @@ function GridShellBody<T extends object>(
       // 追加(1.21.0): 列フィルターの後に「かつ」で掛ける詳細フィルター。
       advancedFilter: appliedAdvancedFilter(),
       globalFilteredOrder: globalFilteredOrder(),
-      sort: ui().sort,
+      sort: storedUi().sort,
       rowDragAvailable: columnResolution().rowDragAvailable,
       manualFiltering: manualFiltering(),
       manualSorting: manualSorting(),
@@ -1056,7 +1041,7 @@ function GridShellBody<T extends object>(
         })
       : null,
   );
-  const treeOpenState = createMemo(() => ui().treeOpen);
+  const treeOpenState = createMemo(() => storedUi().treeOpen);
   const treeInputs = createMemo(() => {
     const options = props.treeData;
     return treeDataActive() && options
@@ -1081,11 +1066,11 @@ function GridShellBody<T extends object>(
       getLabel: labelGetLabel(),
       groupColumns: groupColumns(),
       aggColumns: aggColumns(),
-      collapsedGroupKeys: ui().collapsedGroupKeys,
+      collapsedGroupKeys: storedUi().collapsedGroupKeys,
       rowKeyGetter: resolvedRowKeyGetter(),
-      sort: ui().sort,
+      sort: storedUi().sort,
       // 手動ソートでは並べ替えていない(グループ / ラベル行の並びも同じ。React 版と同じ)。
-      sortActive: !manualSorting() && ui().sort.length > 0,
+      sortActive: !manualSorting() && storedUi().sort.length > 0,
       manualSorting: manualSorting(),
       // 追加(1.9.0 / ツリーデータ)
       tree: treeInputs(),
@@ -1109,7 +1094,7 @@ function GridShellBody<T extends object>(
       columnFilterEnabled: columnFilterEnabled(),
       columnFilters: columnFilters(),
       sortingEnabled: enableSorting(),
-      sort: ui().sort,
+      sort: storedUi().sort,
       relativeDateKey: relativeDateKey(),
       // 追加(1.21.0): 詳細フィルターは query.advancedFilter に載せます。
       advancedFilter: appliedAdvancedFilter(),
@@ -1194,8 +1179,8 @@ function GridShellBody<T extends object>(
       : null,
   );
   const baseRowCount = createMemo(() => baseRowModel().getRowCount());
-  const uiPage = createMemo(() => ui().page);
-  const uiPageSize = createMemo(() => ui().pageSize);
+  const uiPage = createMemo(() => storedUi().page);
+  const uiPageSize = createMemo(() => storedUi().pageSize);
   const pageWindow = createMemo(() =>
     engine.pagination.resolveWindow({
       active: paginationOptions() !== null,
@@ -1356,33 +1341,6 @@ function GridShellBody<T extends object>(
     return () => (cache ??= Array.from(currentOrder, (sourceIndex) => currentRows[sourceIndex] as T));
   });
 
-  // 表示行数 / 列数が減ったら選択を範囲内へ詰める(React 版の useEffect と同じ)。
-  //   変更(段 3-6): 詰めた選択はグリッドの store の今の選択で決まる(reducer が読む。primitives/effectApply)。
-  createEffect(
-    () => [viewRowCount(), viewColCount()] as const,
-    outsideGraphApply(([rowCount, colCount]: readonly [number, number]) => {
-      dispatch(gridActions.clampSelectionToRowCount(rowCount, colCount));
-    }),
-    { name: 'clampSelectionToRowCount' },
-  );
-
-  // 追加(1.13.0 のレビュー DB-2): 差分の表示で、アクティブセルの行が削除の行になったら(アクティブセルの行を消した・削除の行を
-  //   見せ始めた)、すぐ下(無ければ上)のデータの行へ移します(React 版と同じ)。
-  createEffect(
-    () => (removedViewIndexes() === null ? null : rowModel()),
-    outsideGraphApply((model: RowModel<T> | null) => {
-      if (model === null) {
-        return;
-      }
-      const activeCell = store.getState().activeCell;
-      const row = activeCell === null ? null : resolveRowOffRemovedRow(model, activeCell.row);
-      if (row !== null) {
-        dispatch(gridActions.followActiveRow(row, model.getRowCount()));
-      }
-    }),
-    { name: 'moveActiveCellOffRemovedRow' },
-  );
-
   // ── 縦のレイアウト(行の仮想化は core が計算する) ──
   //   auto-height(行の高さの実測)は機能(features.autoHeight)。無い構成では createSpreadsheetGrid が autoHeight を
   //   false にし、エンジンの実測は代役(測らない)、縦のレイアウトも auto-height を使わない(React 版と同じ)。
@@ -1421,7 +1379,7 @@ function GridShellBody<T extends object>(
       measuredHeights: engine.autoHeightMeasurer.measuredHeights,
       autoHeightVersion: autoHeightSnapshot().version,
       detailRowEnabled: detailRowEnabled(),
-      expandedDetailRowKeys: ui().expandedDetailRowKeys,
+      expandedDetailRowKeys: storedUi().expandedDetailRowKeys,
       detailHeight: props.detailRow?.height ?? DEFAULT_DETAIL_ROW_HEIGHT,
       detailIsExpandable: props.detailRow?.isExpandable,
       detailIndexCacheRef: engine.detailIndexCache,
@@ -1961,25 +1919,40 @@ function GridShellBody<T extends object>(
     });
   });
   const cellSpanIndex = createMemo(() => (rowDragging() ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex()));
-  // 変更(1.16.0 の実アプリの点検 CS6-01): 表が替わったらアクティブセルと選択を寄せ直す(dispatch。React 版と同じ)。
-  connectController(engine.cellSpan, () => ({ index: cellSpanIndex(), dispatch }), 'render', 'cellSpan');
-  // 追加(1.19.0 / 複数の範囲): 足した範囲の見張り(rows の差し替えで端の行が変わった・列の並びが変わった・prop を外した、なら外す。
-  //   core engine/multiRangeSelection。機能が無ければ代役 = 何もしない。React 版と同じ)。
-  const rawExtraSelections = createMemo(() => ui().extraSelections);
+  // 変更(1.22.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、effect から store へ書き戻すのを
+  //   やめ、描く値を導く memo にしました(core engine/gridStateAlignment。store が持つのは利用者の操作の結果 storedUi だけで、
+  //   ここで合わせた値を描き、store.getState() も同じ値を返します)。Solid 2.0 の手引き(skills/reactivity-diagnostics の
+  //   EFFECT_WRITES_OWN_SOURCE / EFFECT_RELAY_TEAR = 「effect で書き戻さず、memo で導く」)のとおりです。順番は React 版と同じ
+  //   (削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)。
+  // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
   const orderedColumnKeyList = createMemo(() => orderedColumns().map((column) => column.key));
-  connectController(
-    engine.multiRange,
-    () => ({
-      enabled: multiRangeActive(),
-      extraSelections: rawExtraSelections(),
+  const ui = createMemo(() =>
+    engine.alignUiState(storedUi(), {
       rowModel: rowModel(),
+      viewRowCount: viewRowCount(),
+      viewColCount: viewColCount(),
       columnKeys: orderedColumnKeyList(),
-      getUiState: store.getState,
-      dispatch,
+      followActiveRow: activeRowFollowEnabled(),
+      showsRemovedRows: removedViewIndexes() !== null,
+      multiRange: multiRangeActive(),
+      cellSpanIndex: cellSpanIndex(),
     }),
-    'render',
-    'multiRange',
   );
+  // 足した範囲(最後の範囲より前。最後の範囲は ui().selection)。機能が効いていなければ undefined。
+  const extraSelections = createMemo(() => (multiRangeActive() ? ui().extraSelections : undefined));
+  connectController(
+    {
+      update: (activeCell: CellCoord | null) => {
+        if (shouldClearChangeNavMark(store.getViewState(), activeCell)) {
+          setChangeNavRow(null);
+        }
+      },
+    },
+    () => ui().activeCell,
+    'effect',
+    'changeNavClear',
+  );
+  const selectionSnapshot = createMemo(() => buildSelectionSnapshot(ui().selection));
   // 行のドラッグの間は結合を外します(始めるときはその場で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = (dragging: boolean) => {
     setRowDragging(dragging);
@@ -2614,18 +2587,6 @@ function GridShellBody<T extends object>(
     onCellClick: inOwnTick(props.onCellClick),
     onCellDoubleClick: inOwnTick(props.onCellDoubleClick),
   }), 'render', 'cellEventNotifier');
-  connectController(engine.activeRowFollow, () => ({
-    enabled: activeRowFollowEnabled(),
-    activeCell: ui().activeCell,
-    selection: ui().selection,
-    rowModel: rowModel(),
-    dragging: (() => {
-      const drag = ui().dragState;
-      return drag?.type === 'selection' && drag.selectionKind !== 'col';
-    })(),
-    editing: ui().editingCell !== null,
-    dispatch,
-  }), 'render', 'activeRowFollow');
   connectController(
     engine.activeCellNotifier,
     () => ({
@@ -4041,41 +4002,46 @@ function GridShellBody<T extends object>(
   // ── Escape をグリッドが使うとき、外側(ダイアログなど)へ渡さない(core controllers/escapeClaimController) ──
   //   機能なしの構成ではグリッドのポップアップ(列メニュー / フィルター / ツールパネル / 右クリックメニュー)が無い。
   const escapeClaim = createEscapeClaimController();
-  connectController(escapeClaim, () => ({
-    gridRootRef,
-    isClaimedTarget: (target: Element, root: HTMLElement) => {
-      const state = store.getState();
-      if (!root.contains(target)) {
-        const popupOpen = untrack(isAnyGridPopupOpen);
-        if (target.closest(GRID_POPUP_SELECTOR) !== null) {
-          return popupOpen || state.editingCell !== null;
+  //   変更(2.0.0): 状態は合わせ直した後の ui() を compute で読みます。合わせ直し(範囲の外れ・行の消えた後など)は store へ
+  //   書かないので store.subscribe では届かない。読んだ値が変わると update が走り、前もって付ける印を見直す(React 版は描く
+  //   たびの update で同じ)。
+  connectController(escapeClaim, () => {
+    const state = ui();
+    return {
+      gridRootRef,
+      isClaimedTarget: (target: Element, root: HTMLElement) => {
+        if (!root.contains(target)) {
+          const popupOpen = untrack(isAnyGridPopupOpen);
+          if (target.closest(GRID_POPUP_SELECTOR) !== null) {
+            return popupOpen || state.editingCell !== null;
+          }
+          // 右クリックメニューは開くときにフォーカスを外す(blurForPopover)ので、Escape の対象は body になる。その Escape は
+          //   メニューを閉じるのに使う(React 版と同じ)。
+          const ownerDocument = target.ownerDocument;
+          return popupOpen && (target === ownerDocument.body || target === ownerDocument.documentElement);
         }
-        // 右クリックメニューは開くときにフォーカスを外す(blurForPopover)ので、Escape の対象は body になる。その Escape は
-        //   メニューを閉じるのに使う(React 版と同じ)。
-        const ownerDocument = target.ownerDocument;
-        return popupOpen && (target === ownerDocument.body || target === ownerDocument.documentElement);
-      }
-      // 変更(1.17.0 / レビュー B-3): 見出しのフィルター欄の Escape も(打ちかけを戻して表へ戻るのに使う)。
-      if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
-        return true;
-      }
-      // 追加(1.20.0 の実アプリでの点検 RH1-02): 行の編集の間は、帯のボタンと表(エディタを閉じた欄・チェックボックスの欄)の
-      //   Escape も使う(行を取り消す。Mantine の Modal と <dialog> まで閉じていた。React 版と同じ)。
-      if (
-        engine.rowEdit.isEditing() &&
-        (target === root || target.hasAttribute('data-ssg-ime-input') || target.closest('[data-ssg-row-edit-strip]') !== null)
-      ) {
-        return true;
-      }
-      if (target === root || target.hasAttribute('data-ssg-ime-input')) {
-        // 1 セルのコピーの後の Escape も(コピー範囲の点線を消す。React 版と同じ)。
-        return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || untrack(copiedSelection) !== null;
-      }
-      return false;
-    },
-    // 追加(1.18.0 の点検 MN1-01): 状態が変わったら、前もって付ける印を見直す(React 版と同じ)。
-    subscribe: store.subscribe,
-  }), 'render', 'escapeClaim');
+        // 変更(1.17.0 / レビュー B-3): 見出しのフィルター欄の Escape も(打ちかけを戻して表へ戻るのに使う)。
+        if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
+          return true;
+        }
+        // 追加(1.20.0 の実アプリでの点検 RH1-02): 行の編集の間は、帯のボタンと表(エディタを閉じた欄・チェックボックスの欄)の
+        //   Escape も使う(行を取り消す。Mantine の Modal と <dialog> まで閉じていた。React 版と同じ)。
+        if (
+          engine.rowEdit.isEditing() &&
+          (target === root || target.hasAttribute('data-ssg-ime-input') || target.closest('[data-ssg-row-edit-strip]') !== null)
+        ) {
+          return true;
+        }
+        if (target === root || target.hasAttribute('data-ssg-ime-input')) {
+          // 1 セルのコピーの後の Escape も(コピー範囲の点線を消す。React 版と同じ)。
+          return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || untrack(copiedSelection) !== null;
+        }
+        return false;
+      },
+      // 追加(1.18.0 の点検 MN1-01): store の変化(view のコピー範囲などを含む)でも印を見直す(React 版と同じ)。
+      subscribe: store.subscribe,
+    };
+  }, 'render', 'escapeClaim');
   // 追加(1.21.0 / 印刷): printShortcut の表で、表の中の Ctrl+P / ⌘P を表の印刷にする(機能 print が要る。React 版と同じ)。
   const printShortcutKey = features.print?.isPrintShortcutEvent;
   const handleShellKeyDown = (event: KeyboardEvent) => {

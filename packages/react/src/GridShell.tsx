@@ -74,7 +74,6 @@ import { IME_INPUT_ATTRIBUTE } from '@ishibashi0112/spreadsheet-grid-core/intern
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import {
   resolveChangeNavOrigin,
-  resolveRowOffRemovedRow,
   shouldClearChangeNavMark,
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
@@ -972,9 +971,8 @@ export function useGridShell<T extends object>({
   //   reducer / 初期 state / dispatch の呼び出し形は従来どおりで挙動不変。store はマウント時に
   //   1 回だけ生成します(useState 初期化子。初期 state は従来と同じく初回の visibleColumns)。
   const gridStore = engine.store;
-  const [uiState, dispatch] = useGridStore(gridStore);
-  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前。最後の範囲は uiState.selection)。機能が効いていなければ undefined。
-  const extraSelections = multiRangeActive ? uiState.extraSelections : undefined;
+  // 変更(1.22.0): store が持つ値(利用者の操作の結果)。描く値 uiState は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
+  const [storedUiState, dispatch] = useGridStore(gridStore);
   // ── 列のグループ(1.6.0 / 列見出しの多段化)──────────────────
   // 定義の木(機能セットに columnGroups が無ければ無効。開発時に警告)、閉じたグループで隠す列、段の数と高さ。段の数は定義の
   //   深さで決まり、開閉・列の表示で変わりません。本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行。
@@ -993,9 +991,9 @@ export function useGridShell<T extends object>({
     () =>
       columnGroupsFeature && columnGroupTree && columnGroupTree.hasCollapsible
         ? (displayColumns: GridColumn<T>[]) =>
-            columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, uiState.closedColumnGroupKeys, displayColumns)
+            columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, storedUiState.closedColumnGroupKeys, displayColumns)
         : null,
-    [columnGroupsFeature, columnGroupTree, uiState.closedColumnGroupKeys],
+    [columnGroupsFeature, columnGroupTree, storedUiState.closedColumnGroupKeys],
   );
   // 追加(1.6.0 の実アプリの点検 G5-01): 開閉したとき、アクティブセルと選択を列の key で付いていかせる部品(エンジンの store が
   //   開閉の操作の中で使う)。
@@ -1119,12 +1117,6 @@ export function useGridShell<T extends object>({
     },
     [gridStore],
   );
-  const activeCellForChangeNav = uiState.activeCell;
-  useEffect(() => {
-    if (shouldClearChangeNavMark(gridStore.getViewState(), activeCellForChangeNav)) {
-      setChangeNavRow(null);
-    }
-  }, [activeCellForChangeNav, setChangeNavRow, gridStore]);
 
   // 追加(detail ②): 展開行キー集合の変更通知です。初回マウント(空集合)は通知しません。
   //   コールバックは useEffect で同期する latest-ref(RS-AS 方式)越しに読み、通知 effect の deps は
@@ -1133,7 +1125,7 @@ export function useGridShell<T extends object>({
   useControllerLifecycle(
     engine.detailKeysNotifier,
     {
-      expandedKeys: uiState.expandedDetailRowKeys,
+      expandedKeys: storedUiState.expandedDetailRowKeys,
       onChange: onExpandedDetailRowKeysChange,
     },
     'passive',
@@ -1148,7 +1140,7 @@ export function useGridShell<T extends object>({
   useControllerLifecycle(engine.detailKeysPruner, {
     enabled: detailRowEnabled && !isServerSide,
     rows,
-    expandedKeys: uiState.expandedDetailRowKeys,
+    expandedKeys: storedUiState.expandedDetailRowKeys,
     keyOf: resolvedRowKeyGetter,
     setExpandedKeys: (keys: ReadonlySet<GridRowKey>) => dispatch(gridActions.setExpandedDetailRowKeys(keys)),
   });
@@ -1238,16 +1230,6 @@ export function useGridShell<T extends object>({
   // 注記(13-B2-2 → 本体分解 E-4a): 列リセット用の「初期 column defs スナップショット」は engine/columnCommands が
   //   最初の update で退避します(以後 columns が変わっても更新しない = ユーザー操作後の状態を「初期」と誤認しない)。
 
-  // 追加(11-A): GridBodyLayer / GridHeaderRow へ uiState を渡さないための
-  //             正規化済み選択スナップショットです。
-  // 変更理由: uiState を丸ごと子へ渡すと、selection / dragState 等のあらゆる更新で
-  //           GridBodyRow(memo) の比較が全行不一致になっていました。
-  //           selection が変わったときだけ参照が変わる小さなオブジェクトに畳み込み、
-  //           行側はここから導出したプリミティブ値だけを受け取ります。
-  const selectionSnapshot = useMemo(
-    () => buildSelectionSnapshot(uiState.selection),
-    [uiState.selection],
-  );
 
   // ── 3ペイン geometry（10-B → 11-B4） ──────────────────
   // 変更(11-B4): paneLayout を「一括 useMemo」から「3 ペイン独立の useMemo」へ分割します。
@@ -1280,14 +1262,14 @@ export function useGridShell<T extends object>({
     () =>
       resolvePaneLayout({
         orderedColumns,
-        columnWidths: uiState.columnWidths,
+        columnWidths: storedUiState.columnWidths,
         viewportWidth,
         rowHeaderWidth,
       }),
     [
       resolvePaneLayout,
       orderedColumns,
-      uiState.columnWidths,
+      storedUiState.columnWidths,
       viewportWidth,
       rowHeaderWidth,
     ],
@@ -1301,7 +1283,7 @@ export function useGridShell<T extends object>({
   const activeGroupColumns = rowGroupingActive ? groupColumns : EMPTY_GROUP_COLUMNS;
   const filterPopover = features.filtering.useFilterPopover<T>({
     visibleColumns,
-    columnFilters: uiState.filters.columnFilters,
+    columnFilters: storedUiState.filters.columnFilters,
     columnFilterEnabled,
     gridRootRef,
     isServerSide,
@@ -1489,7 +1471,7 @@ export function useGridShell<T extends object>({
   //   なお下流の columnFiltered / sorted は元から狭い依存
   //   (uiState.filters.columnFilters / uiState.sort)になっており、起点のここだけが
   //   丸ごと依存でした。
-  const globalFilterText = uiState.filters.globalText;
+  const globalFilterText = storedUiState.filters.globalText;
 
   // 注記(F-async): グローバルフィルタの「入力非ブロック化」は useGlobalFilteredOrder へ移しました
   //   (旧 11-B7 の useDeferredValue は同フック内部へ内包。差し込み式 段階 5 以降は features/filtering 経由)。同フックは評価値の遅延化(連続入力の
@@ -1511,15 +1493,15 @@ export function useGridShell<T extends object>({
   //   最終値での 1 回に収束します。
   // 注記: text / number フィルターの Apply 押下や「クリア」も同じ経路ですが、
   //   これらは単発操作のため体感差はなく、挙動は等価です。
-  const columnFilters = uiState.filters.columnFilters;
+  const columnFilters = storedUiState.filters.columnFilters;
   // 変更(dogfood DF-18): applyState で入れたフィルターは遅らせずに評価します(フィルターと並べ替えを一度に渡したとき、
   //   並べ替えだけの画面が 1〜2 フレーム出ていた)。画面からの操作は従来どおり遅らせます(core logic/urgentFilters)。
-  const filtersUrgent = isUrgentFilters(uiState.filters);
+  const filtersUrgent = isUrgentFilters(storedUiState.filters);
   const laggingColumnFilters = useDeferredValue(columnFilters);
   const deferredColumnFilters = filtersUrgent ? columnFilters : laggingColumnFilters;
   // 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルター(機能が無い・prop が無い表では状態にあっても null)。行の並びは
   //   列フィルターと同じく遅れた値で絞り、serverSide の query は今の値。
-  const appliedAdvancedFilter = advancedFilterActive ? (uiState.filters.advancedFilter ?? null) : null;
+  const appliedAdvancedFilter = advancedFilterActive ? (storedUiState.filters.advancedFilter ?? null) : null;
   const laggingAdvancedFilter = useDeferredValue(appliedAdvancedFilter);
   const deferredAdvancedFilter = filtersUrgent ? appliedAdvancedFilter : laggingAdvancedFilter;
   // 詳細フィルターがほかの所(チップの ×・applyState・すべてクリア)で変わったら、組み立ての画面の下書きを捨てます。
@@ -1654,7 +1636,7 @@ export function useGridShell<T extends object>({
             globalFilterColumns,
             globalFilterMatch,
             globalText: globalFilterEnabled && !manualFiltering && filteringAvailable ? treeGlobalText : '',
-            sort: manualSorting ? EMPTY_DIFF_SORT : uiState.sort,
+            sort: manualSorting ? EMPTY_DIFF_SORT : storedUiState.sort,
           }
         : null,
     [
@@ -1672,7 +1654,7 @@ export function useGridShell<T extends object>({
       globalFilterEnabled,
       treeGlobalText,
       manualSorting,
-      uiState.sort,
+      storedUiState.sort,
     ],
   );
 
@@ -1689,7 +1671,7 @@ export function useGridShell<T extends object>({
         // 追加(1.21.0): 列フィルターの後に「かつ」で掛ける詳細フィルター。
         advancedFilter: deferredAdvancedFilter,
         globalFilteredOrder,
-        sort: uiState.sort,
+        sort: storedUiState.sort,
         rowDragAvailable,
         manualFiltering,
         manualSorting,
@@ -1708,7 +1690,7 @@ export function useGridShell<T extends object>({
       deferredColumnFilters,
       deferredAdvancedFilter,
       globalFilteredOrder,
-      uiState.sort,
+      storedUiState.sort,
       rowDragAvailable,
       manualFiltering,
       manualSorting,
@@ -1752,14 +1734,14 @@ export function useGridShell<T extends object>({
   }, [rowGroupingActive, labelRowEnabled]);
 
   // 変更(manual-mode): ラベル行の sortMode は「実際に並べ替えているか」で判定(手動ソート中は非ソート扱い)。
-  const sortActive = !manualSorting && uiState.sort.length > 0;
+  const sortActive = !manualSorting && storedUiState.sort.length > 0;
   // 追加(manual-mode): 手動フィルターで rows が 0 件のとき、フィルターが載っていれば「一致する行がありません」
   //   を出す(絞り込みは外部で済んでいるため、rows.length === 0 だけでは区別できない)。
   // 修正(audit RD-8): serverSide もフィルター条件の有無で空状態の文言を分けます(rows は常に空のため、従来は
   //   フィルター結果が 0 件でも noRowsText だった)。
   const filterConditionsActive =
     globalFilterText.trim().length > 0 ||
-    Object.keys(uiState.filters.columnFilters).length > 0 ||
+    Object.keys(storedUiState.filters.columnFilters).length > 0 ||
     appliedAdvancedFilter !== null;
   const manualFilterActive = manualFiltering && filterConditionsActive;
   // 追加(1.9.0 / ツリーデータ): 木の段の入力。絞り込みの条件の文字列は、行の並びと同じく遅れた値から作ります(全体フィルターの
@@ -1801,7 +1783,7 @@ export function useGridShell<T extends object>({
             defaultOpenDepth: treeDefaultOpenDepth,
             filterSignature: treeFilterSignature,
             sortColumns: filterSortColumns,
-            treeOpen: uiState.treeOpen,
+            treeOpen: storedUiState.treeOpen,
           }
         : null,
     [
@@ -1811,7 +1793,7 @@ export function useGridShell<T extends object>({
       treeDefaultOpenDepth,
       treeFilterSignature,
       filterSortColumns,
-      uiState.treeOpen,
+      storedUiState.treeOpen,
     ],
   );
   const {
@@ -1834,9 +1816,9 @@ export function useGridShell<T extends object>({
         getLabel: labelGetLabel,
         groupColumns,
         aggColumns,
-        collapsedGroupKeys: uiState.collapsedGroupKeys,
+        collapsedGroupKeys: storedUiState.collapsedGroupKeys,
         rowKeyGetter: resolvedRowKeyGetter,
-        sort: uiState.sort,
+        sort: storedUiState.sort,
         manualSorting,
         // 追加(1.9.0 / ツリーデータ)
         tree: treeInputs,
@@ -1855,9 +1837,9 @@ export function useGridShell<T extends object>({
       labelGetLabel,
       groupColumns,
       aggColumns,
-      uiState.collapsedGroupKeys,
+      storedUiState.collapsedGroupKeys,
       resolvedRowKeyGetter,
-      uiState.sort,
+      storedUiState.sort,
       manualSorting,
       treeInputs,
       diffStageInputs,
@@ -1906,7 +1888,7 @@ export function useGridShell<T extends object>({
         columnFilterEnabled,
         columnFilters,
         sortingEnabled,
-        sort: uiState.sort,
+        sort: storedUiState.sort,
         relativeDateKey,
         // 追加(1.21.0): 詳細フィルターは query.advancedFilter に載せます。
         advancedFilter: appliedAdvancedFilter,
@@ -1919,7 +1901,7 @@ export function useGridShell<T extends object>({
       columnFilterEnabled,
       columnFilters,
       sortingEnabled,
-      uiState.sort,
+      storedUiState.sort,
       relativeDateKey,
       appliedAdvancedFilter,
     ],
@@ -2034,11 +2016,11 @@ export function useGridShell<T extends object>({
         active: paginationOptions !== null,
         options: paginationOptions,
         rowCount: baseRowCount,
-        page: uiState.page,
-        pageSize: uiState.pageSize,
+        page: storedUiState.page,
+        pageSize: storedUiState.pageSize,
         autoPageSize: autoPageSizeValue,
       }),
-    [engine, paginationOptions, baseRowCount, uiState.page, uiState.pageSize, autoPageSizeValue],
+    [engine, paginationOptions, baseRowCount, storedUiState.page, storedUiState.pageSize, autoPageSizeValue],
   );
   const pageRowModel = useMemo(
     () => engine.pagination.wrapRowModel(baseRowModel, pageWindow),
@@ -2223,6 +2205,482 @@ export function useGridShell<T extends object>({
       wrapped(pageStart === 0 ? edits : edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex - pageStart })), onSettled);
   }, [applyServerSideCellEditsAbsolute, pageStart, rowEditWired, engine]);
 
+
+
+  // 追加(DS-4 ①-(2)): autosize 計測を「単一経路の時間分割(async)」で実行するランナーです。
+  //   overlay は遅延表示で、重い時だけ Pending を出し、メインスレッドを塞ぎません
+  //   (小規模は overlay 発火前に完了し、体感は従来の同期計測と同一です)。
+  // ── 追加(合計行 3A): 合計行のセル値(フィルター後のデータ行 = order から集計。serverSide は values だけ)と、
+  //   見出しを出す列。内容が同じなら参照不変(合計行の memo を壊さない)──
+  const totalRowCells = useMemo(
+    () =>
+      totalRowEnabled
+        ? engine.resolveTotalRowCells({
+            rows,
+            // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった末端の行だけ(親の集計と二重に数えない)。
+            order: isServerSide ? null : treeStage ? treeStage.visibility.matchedLeafOrder : order,
+            columns: orderedColumns,
+            values: totalRowValues,
+          })
+        : EMPTY_TOTAL_ROW_CELLS,
+    [engine, totalRowEnabled, rows, isServerSide, order, treeStage, orderedColumns, totalRowValues],
+  );
+  const totalRowLabelColumnKey = useMemo(
+    () => (totalRowFeature ? totalRowFeature.resolveTotalRowLabelColumnKey(orderedColumns, totalRowCells) : null),
+    [totalRowFeature, orderedColumns, totalRowCells],
+  );
+  // 追加(見直し): 列幅の自動調整で合計行の表示(値と見出し / 見出しを出す列はその文言)も幅に収めます
+  //   (本体の行だけで決めると合計が切れていた)。合計行が無ければ undefined(従来どおり)。
+  const totalRowAutosizeTexts = useMemo(() => {
+    if (!totalRowEnabled || !totalRowFeature) {
+      return undefined;
+    }
+    const { formatTotalRowCellText, resolveTotalRowCaption } = totalRowFeature;
+    const texts = new Map<string, AutosizeTotalRowText>();
+    for (const column of orderedColumns) {
+      const cell = totalRowCells.get(column.key);
+      if (cell) {
+        const text = formatTotalRowCellText(column, cell);
+        texts.set(column.key, { text, caption: text !== '' ? resolveTotalRowCaption(cell.kind, localeTexts) : undefined });
+      } else if (column.key === totalRowLabelColumnKey) {
+        texts.set(column.key, { text: totalRowLabel });
+      }
+    }
+    return texts;
+  }, [totalRowEnabled, totalRowFeature, orderedColumns, totalRowCells, totalRowLabelColumnKey, totalRowLabel, localeTexts]);
+  // 変更(差し込み式 段階 2): ランナーの接続は機能セットの hook(features/columnAutosize.ts)へ移し、この位置で
+  //   呼びます(hook の順番は従来どおり)。無い構成では代役(列メニューの項目なし / autoSizeColumns は false 扱い)。
+  // 追加(1.0.2 / 2026-11-09 実アプリの総点検 D-02): 列幅の自動調整で状態チップ(conditionalFormat.chips)のセルを
+  //   チップの枠(余白とアイコン)ごと測るための中身です。セルの描画(renderCellContent)と同じ ctx でチップを決めます
+  //   (選択などの状態は false)。条件付き書式の機能が無い構成では渡しません(チップを出さないので文字だけを測る)。
+  // 追加(1.1.0 / 固定行): 列幅の自動調整で測る固定行(上 + 下)。
+  const pinnedAutosizeRows = useMemo(
+    () => (pinnedTop || pinnedBottom ? [...(pinnedTop ?? []), ...(pinnedBottom ?? [])] : undefined),
+    [pinnedTop, pinnedBottom],
+  );
+  const autosizeChipFeature = features.conditionalFormat;
+  const autosizeChipOf = useMemo<AutosizeChipOf<T> | undefined>(() => {
+    if (!autosizeChipFeature) {
+      return undefined;
+    }
+    return (row, column, viewIndex) => {
+      const chips = column.conditionalFormat?.chips;
+      if (!chips) {
+        return null;
+      }
+      const colIndex = orderedColumns.findIndex((candidate) => candidate.key === column.key);
+      const value = getCellValue(row, column);
+      // 変更(1.1.0 / 固定行の見直し): 固定行は負の index(-1 - 上 + 下の通し番号)で来るので、本体の rowModel を引かず、
+      //   描くときと同じ ctx(固定行の中の位置・行キー・pinned)を作ります(rowModel.getRowKey(-1) で rowKeyGetter が落ちていた)。
+      if (viewIndex < 0) {
+        const pinnedIndex = -1 - viewIndex;
+        const pinned = pinnedIndex < pinnedTopCount ? 'top' : 'bottom';
+        const index = pinned === 'top' ? pinnedIndex : pinnedIndex - pinnedTopCount;
+        const spec = autosizeChipFeature.resolveChipSpec(chips, {
+          row,
+          rowIndex: index,
+          sourceRowIndex: index,
+          rowKey: resolvedRowKeyGetter(row, index),
+          colIndex,
+          value,
+          column,
+          isActive: false,
+          isSelected: false,
+          isEditing: false,
+          readOnly: true,
+          pinned,
+        });
+        return spec ? { label: spec.label, icon: spec.icon !== false } : null;
+      }
+      const spec = autosizeChipFeature.resolveChipSpec(chips, {
+        row,
+        rowIndex: viewIndex,
+        // 変更(1.15.0 / ページ送り): 列幅の自動調整は全ページの行で測るので、区切る前の行モデル(番号は通し番号)。
+        sourceRowIndex: fullRowModel.getSourceIndex(viewIndex) ?? viewIndex,
+        rowKey: fullRowModel.getRowKey(viewIndex) ?? viewIndex,
+        colIndex,
+        value,
+        column,
+        isActive: false,
+        isSelected: false,
+        isEditing: false,
+        readOnly: false,
+      });
+      return spec ? { label: spec.label, icon: spec.icon !== false } : null;
+    };
+  }, [autosizeChipFeature, fullRowModel, orderedColumns, pinnedTopCount, resolvedRowKeyGetter]);
+  // 追加(1.9.0 / ツリーデータ): 木の列は字下げと開閉の印の幅も足します(見えている行の一番深い字下げ)。
+  const treeDisplay = treeStage?.display;
+  const autosizeCellLeadingWidth = useMemo(
+    () => rowPipeline.resolveTreeAutosizeLeadingWidth(treeStage, treeColumnKey),
+    [rowPipeline, treeStage, treeColumnKey],
+  );
+  // 子を持つ行の集計のセルは、自分の値ではなく集計の文字で測ります(合計が切れないように)。
+  const autosizeAggregateTextOf = useMemo(
+    () => rowPipeline.resolveTreeAutosizeAggregateText(treeStage, localeTexts),
+    [rowPipeline, treeStage, localeTexts],
+  );
+  const columnAutosize = features.columnAutosize.useColumnAutosize<T>({
+    // 変更(1.15.0 / ページ送り): 全ページの行で測ります(ページを替えても列の幅が変わらないように)。
+    rowModel: fullRowModel,
+    gridRootRef,
+    columnWidths: effectiveColumnWidths,
+    dispatch,
+    totalRowTexts: totalRowAutosizeTexts,
+    chipOf: autosizeChipOf,
+    // 追加(1.1.0 / 固定行): 固定行の値も測ります(本体の行の後)。
+    pinnedRows: pinnedAutosizeRows,
+    cellLeadingWidth: autosizeCellLeadingWidth,
+    aggregateTextOf: autosizeAggregateTextOf,
+  });
+  const { isAutosizing, runAutosize } = columnAutosize;
+
+  // ── autoSize on data(データ投入時の列幅自動フィット)────────────
+  // 変更(本体分解 E-6c): 宣言的トリガー(autoSizeColumns × rows 変化)は controllers/columnAutosizeRunner の
+  //   createAutoSizeOnDataTrigger へ(passive = 旧 effect と同じくコミット後・パイプライン再計算済みで計測)。
+  useControllerLifecycle(
+    engine.autoSizeOnData,
+    {
+      mode: autoSizeColumns,
+      isServerSide,
+      rows,
+      visibleColumns,
+      runAutosize,
+      // 追加(1.0.1 / AP-22): display: none の中では測らずに待ち、描かれたら測る。
+      gridRootRef,
+    },
+    'passive',
+  );
+
+  // 追加(DS-3-6): ビュー行数の単一ソースを seam(getRowCount)経由へ移します。
+  //   値は order.length(= 旧 filteredRows.length)で常に等価。プリミティブ number のため
+  //   deps では値比較され、no-op dispatch(order 不変)では同値となり、これを依存に持つ
+  //   memo/callback の参照を維持します(11-A 系の参照安定方針に整合)。rowModel を直接 deps に
+  //   入れる方式と違い、resolvedRowKeyGetter 変化(order/rows 不変)では再評価されません
+  //   (行数は order.length のみに依存するため)。DS-3-1 keyboard / DS-3-3 clipboard と同型です。
+  const viewRowCount = rowModel.getRowCount();
+  // 追加(1.15.0 / ページ送り): 読み上げの行の数(aria-rowcount と本体より下の行の aria-rowindex)。行の aria-rowindex は通し番号なので、
+  //   ページ送りのときは全ページの行(入力行を含む)で数えます。
+  const ariaBodyRowCount =
+    pageWindow === null ? viewRowCount : pageWindow.rowCount + (newRowActive && !loadingEmpty ? 1 : 0);
+
+  // 追加(監査 B-05 補足): 表示行数が減った(rows 差し替え / フィルター / グループ折りたたみ等)とき、
+  //   はみ出した activeCell / selection を範囲内へ詰めます(getActiveCell / getSelection が存在しない
+  //   行番号を返さないように)。はみ出しが無ければ reducer が同一参照を返し、通知も起きません。
+  // 変更(1.0.2 / 2026-11-09 実アプリの総点検 C-02): 列が減ったとき(columns の差し替え / 列を隠す)も同じく詰めます(下部バーに
+  //   無い列の番地や範囲が出て、getActiveCell / getSelection が存在しない列を返していた)。
+  const viewColCount = orderedColumns.length;
+
+
+  // 追加(grouping ④): leaf 行数(グループ行を除くデータ行数)です。行選択の件数・bar summary の
+  //   「Rows: X / Y」はこちらを使います(viewRowCount はグループ行込みの表示行数で、仮想化・
+  //   ヒットテスト・キーボード境界はそちらが正)。グルーピング無効時は常に同値です。
+  // 変更(label-row ②): ラベル行有効時もデータ行数(order.length)です(serverSide のラベル行はサーバー総数に
+  //   含まれるため viewRowCount のまま)。
+  // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も、当たった行の下の行も数え、当たった行までの
+  //   親は数えない)。
+  // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数)。
+  const leafRowCount = treeStage
+    ? treeStage.visibility.matchedCount
+    : groupedDisplay || labelDisplay || removedViewIndexes
+      ? order.length
+      : // 変更(1.15.0 / ページ送り): 区切る前の行の数(入力行は数えない)。
+        baseRowCount;
+
+  // 追加(scrollHint minRows): データ量ゲートの適用です。表示行数(viewRowCount)が minRows 未満の
+  //   間は scrollHint 全体を待機(null 扱い)にし、ネイティブスクロールバー表示のまま保ちます。
+  //   バブルの「行 N / 総行数」やルーラーと同じ行数(グループ行込み・SSRM はサーバー総数)で
+  //   判定します。既定 minRows=0 では常に resolvedScrollHint と同値(従来挙動)。
+  const activeScrollHint =
+    resolvedScrollHint !== null && viewRowCount >= resolvedScrollHint.minRows
+      ? resolvedScrollHint
+      : null;
+
+  // 派生ビュー: order[i] が「ビュー位置 i の元 rows index(= source index)」です。
+  // 変更(DS-3-7): eager な filteredRows 配列 materialize を撤去し、遅延キャッシュ factory に
+  //   置き換えます。唯一残る consumer は公開 slotContext.filteredRows(外部スロット契約)のみで、
+  //   内部の bar summary は viewRowCount(件数)へ移行済み(DS-3-7)。よって全行配列は外部スロットが
+  //   実際に読んだ時だけ materialize すれば足ります(pay-per-use)。
+  //   - getFilteredRows は [order, rows] で memo 化され、初回呼び出し時に Array.from を 1 度だけ
+  //     実行してキャッシュ。同一世代では参照も安定(従来 eager memo の identity 契約を維持)。
+  //   - no-op dispatch(order/rows 不変)では factory 参照が不変 → slotContext memo も安定。
+  //   公開型 SpreadsheetGridSlotContext.filteredRows: T[] は不変(getter は透過、consumer 不可視)。
+  // 撤去済み(DS-3-0): filteredRowKeys は唯一の consumer だった GridBodyLayer を
+  //   rowModel.getRowKey へ移行したため撤去しました(行キーは seam が供給)。
+  // 撤去済み(DS-3-3): filteredRowSourceIndexes は最後の source-index consumer だった
+  //   clipboard を rowModel.getSourceIndex へ移行したため撤去しました
+  //   (edit=DS-3-2 / renderCellContent.setValue=DS-3-2b は移行済み)。source-index 解決は
+  //   全て seam の getSourceIndex(i)(= order[i])経由になりました。
+  // 変更(1.9.0 の点検 案 A): ツリーデータのときは当たった行(当たった行の下の行を含み、見せる親は入れない。バーの件数と同じ)。
+  const filteredRowsOrder = treeStage ? treeStage.visibility.matchedOrder : order;
+  const getFilteredRows = useMemo(() => {
+    let cache: T[] | null = null;
+    return () => (cache ??= Array.from(filteredRowsOrder, (sourceIndex) => rows[sourceIndex]));
+  }, [filteredRowsOrder, rows]);
+
+  // ── column measurements ───────────────────────────────
+  // 変更(B3): columnVirtualizer の再計測トリガーも flex 解決済み幅で作ります(flex 変化 = viewport
+  //   リサイズ等で列幅が変わったとき、仮想化の再計測を確実に発火させるため)。
+  const columnMeasurements = useMemo(
+    () => buildColumnMeasurements(visibleColumns, effectiveColumnWidths),
+    [visibleColumns, effectiveColumnWidths],
+  );
+
+  // 注記(10-E): columnMeasurements は columnVirtualizer の再計測トリガーとしてのみ使います。
+  //             水平座標の実計算は paneLayout（ペインローカル座標）側へ移行しました。
+
+  // ── 縦スクロール計測(scroll-space 仮想化の駆動) ───────────
+  // 変更(scroll-space 仮想化): 縦の行窓出しを @tanstack/react-virtual から、uniform 行高
+  //   専用の手書きジオメトリ(logic/verticalGeometry)へ移行しました。
+  // 変更理由: 1M 行で innerRowStyle.height = headerHeight + viewRowCount*rowHeight が
+  //   ブラウザの要素高さ上限(Chrome ≈ 33.5M px)を超え、scrollHeight がクランプされて
+  //   末尾行が到達不能になる機能ブロッカーがありました。物理 DOM 高さを上限内へ圧縮し
+  //   (pixel scaling)、物理 scrollTop ↔ 論理オフセットを線形写像します。行高が一様なので
+  //   窓出しは純粋な算術に潰れ、実測/二分探索は不要です(横の columnVirtualizer は可変幅で
+  //   本当に効くため据え置き)。圧縮不要な行数(論理高さ <= MAX_BODY_PX)では scaleFactor=1 と
+  //   なり、行の配置・各種写像は現状と数値的に一致します。
+  //   旧 rowVirtualizer はスクロールごとの再レンダー駆動も担っていたため、その役割を
+  //   下記の scroll/resize リスナーへ移管します(発火頻度は同等)。
+
+  // 変更(本体分解 E-6b): 初期計測 / scroll リスナー / ResizeObserver / onScroll の rAF 間引き通知は
+  //   controllers/scrollSyncController.ts へ(旧 latest-ref 3 本 + effect 2 個を解消)。命令的 API 由来の
+  //   スクロール判定(markApiScroll)もコントローラが持ちます。
+  const scrollSync = engine.scrollSync;
+  useControllerLifecycle(scrollSync, {
+    scrollContainerRef,
+    setViewState: gridStore.setViewState,
+    onScroll,
+    // 追加(合計行 3A): viewportHeight は合計行に隠れる分を除いた高さ(無効時 0 = 従来どおり)。
+    footerHeight,
+  });
+
+  // 変更(10-C): 列の仮想化は「中央ペインの列エントリ」に対して行います。
+  // 変更理由: 固定列は中央スクロール対象外。中央ペインの水平スクロール範囲＝
+  //           center.totalWidth に合わせ、virtual item の index は
+  //           centerEntries 上の index になります。
+  //           固定列なしのときは centerEntries が visibleColumns と同順・同座標のため、
+  //           従来の列仮想化と完全に一致します。
+  const centerEntries = paneLayout.center.entries;
+
+  const columnVirtualizer = useVirtualizerCore({
+    horizontal: true,
+    count: centerEntries.length,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: (index) =>
+      centerEntries[index]?.paneLocalSize ??
+      centerEntries[index]?.column.width ??
+      120,
+    // 変更(A-2): 横方向も同様に overscan を 4 → 8 に増やし、useFlushSync は false に戻します。
+    //   （縦スクロールが主訴ですが、挙動を縦横で揃えておきます。横スクロールが速い場合も
+    //     端の列が一瞬抜けるのを overscan で吸収します。）
+    overscan: 8,
+    useFlushSync: false,
+    // 変更(10-G): 中央ペインは左固定ペインぶん右にずれて始まるため、その先頭オフセットを
+    //             scrollMargin で補正します（左固定なし時は 0 で従来と一致）。
+    scrollMargin: leftPaneTotalWidth,
+  });
+
+  const virtualColumns = columnVirtualizer.getVirtualItems();
+
+  // ── auto-height / 縦ジオメトリ ───────────
+  // 変更(本体分解 E-3): auto-height の gate / 行高ストア / 行メトリクス / 展開行の帯 / 縦ジオメトリの派生値計算は
+  //   engine/verticalLayout.ts(React 非依存)へ、測定フロー(DOM 実測 + ResizeObserver + アンカー補正)は
+  //   controllers/autoHeightMeasurer.ts へ移設しました。測定側の version(prefix 更新)/ nonce(内容変化)を
+  //   購読し、再計算 / 再測定のトリガーにします。実測キャッシュ(rowKey 単位)も測定側が持ちます。
+  // 変更(差し込み式 段階 4): 機能セットに autoHeight が無ければエンジンの代役(測らない)と、auto-height が常に無効の
+  //   縦レイアウト。その構成では autoHeight が false で渡ってくる(createSpreadsheetGrid)。
+  const autoHeightMeasurer = engine.autoHeightMeasurer;
+  const { version: autoHeightVersion, nonce: autoHeightMeasureNonce } =
+    useSyncExternalStore(
+      autoHeightMeasurer.subscribe,
+      autoHeightMeasurer.getSnapshot,
+      autoHeightMeasurer.getSnapshot,
+    );
+  // 未測定行の推定高さ。未指定時は rowHeight。
+  const estimateRowHeightValue = estimateRowHeight ?? rowHeight;
+  const detailHeightValue = detailRow?.height ?? DEFAULT_DETAIL_ROW_HEIGHT;
+  const detailIsExpandable = detailRow?.isExpandable;
+  const { resolveVerticalLayout } = engine;
+  // 追加(1.15.0 / 読み込み中): 行が無い間は骨組みの行を描きます(縦の配置と本体の層だけに、未ロードの行だけの行モデルを渡す)。
+  //   ページ送りのときのラベル行の高さは今のページの中の番号で。
+  const loadingPlaceholderCount = loadingEmpty
+    ? resolveLoadingPlaceholderRows(viewportHeight - headerHeight, rowHeight)
+    : 0;
+  const loadingPlaceholderModel = useMemo(
+    () => (loadingPlaceholderCount > 0 ? createLoadingPlaceholderRowModel<T>(loadingPlaceholderCount) : null),
+    [loadingPlaceholderCount],
+  );
+  // 変更(1.20.0): 縦の配置は下書きを重ねる前の行モデルで(行の高さは保存した行から)。本体の層は下書きを重ねた行モデル(bodyRowModel)。
+  const layoutRowModel = loadingPlaceholderModel ?? entryRowModel;
+  const bodyRowModel = loadingPlaceholderModel ?? rowModel;
+  const layoutRowCount = loadingPlaceholderModel ? loadingPlaceholderCount : viewRowCount;
+  const pageLabelDisplay = useMemo(
+    () => (labelDisplay && pageWindow ? sliceLabelDisplayForPage(labelDisplay, pageWindow) : labelDisplay),
+    [labelDisplay, pageWindow],
+  );
+  const {
+    hasAutoHeightColumn,
+    autoHeightActive,
+    rowHeightStore,
+    detailExtras,
+    detailActive,
+    rowMetrics,
+    rowHeightsTable,
+    virtualRows,
+    virtualRowIndexes,
+    detailEntries,
+    windowFirstRow,
+    windowLastRow,
+    physicalBodyHeight,
+    bodyLayerTransform,
+    bodyLayerTranslateY,
+    verticalScaleFactor,
+    overlayBaseOffset,
+  } = useMemo(
+    () =>
+      resolveVerticalLayout({
+        isServerSide,
+        autoHeight,
+        visibleColumns,
+        viewRowCount: layoutRowCount,
+        estimateRowHeight: estimateRowHeightValue,
+        rowHeight,
+        headerHeight,
+        viewportHeight,
+        scrollTop,
+        rowModel: layoutRowModel,
+        measuredHeights: autoHeightMeasurer.measuredHeights,
+        autoHeightVersion,
+        detailRowEnabled,
+        expandedDetailRowKeys: storedUiState.expandedDetailRowKeys,
+        detailHeight: detailHeightValue,
+        detailIsExpandable,
+        detailIndexCacheRef: detailIndexCacheHolder,
+        labelDisplay: pageLabelDisplay,
+        labelRowHeight: labelRowHeightOption,
+        maxBodyPx,
+        // 追加(1.20.0 / 行ごとの高さ): 読み込み中の骨組みの行には使わない(行が無い)。
+        getRowHeight: loadingPlaceholderModel ? undefined : getRowHeight,
+      }),
+    [
+      resolveVerticalLayout,
+      getRowHeight,
+      loadingPlaceholderModel,
+      isServerSide,
+      autoHeight,
+      visibleColumns,
+      layoutRowCount,
+      estimateRowHeightValue,
+      rowHeight,
+      headerHeight,
+      viewportHeight,
+      scrollTop,
+      layoutRowModel,
+      autoHeightMeasurer,
+      autoHeightVersion,
+      detailRowEnabled,
+      storedUiState.expandedDetailRowKeys,
+      detailHeightValue,
+      detailIsExpandable,
+      detailIndexCacheHolder,
+      pageLabelDisplay,
+      labelRowHeightOption,
+      maxBodyPx,
+    ],
+  );
+
+  // 変更(1.20.0): 行だけで論理全高の上限を超える表でも展開行を描きます(縦のレイアウトの累積和の経路も縮めて写すため)。
+  //   1.0.1 の AP-26 では上限を超える表(約 50 万行〜)のトグルを出さず、キーでも開閉しなかった。
+  const detailDrawable = true;
+
+  // ── セルの結合(1.16.0 / cellSpan) ─────────────────────
+  // 追加(1.16.0): 結合の表(core engine/cellSpanController。機能 cellSpan が無ければ代役 = 何もしない表)。serverSide・読み込み中の
+  //   骨組み・行を引いている間は結ばない(行のドラッグは始める前に結合を外して描き直す)。描いた表はエンジンの reducer の包み
+  //   (選択を広げる・アクティブセルを左上へ)・キー・書き込みが読む。
+  const [rowDragging, setRowDragging] = useState(false);
+  const cellSpanParts = features.cellSpan;
+  const cellSpanBaseIndex = useMemo(
+    () =>
+      engine.cellSpan.resolve({
+        enabled: cellSpanParts !== undefined && !isServerSide && !loadingEmpty,
+        rowModel,
+        columns: orderedColumns,
+        detailOpenRows: detailActive ? detailExtras : null,
+        treeColumnKey: treeStage ? treeColumnKey : undefined,
+      }),
+    [engine, cellSpanParts, isServerSide, loadingEmpty, rowModel, orderedColumns, detailActive, detailExtras, treeStage, treeColumnKey],
+  );
+  const cellSpanIndex = rowDragging ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex;
+  // 変更(1.22.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、描いた後の effect ではなく
+  //   描くときに導く値にしました(core engine/gridStateAlignment。store が持つのは利用者の操作の結果だけで、ここで合わせた値を
+  //   描き、gridStore.getState() も同じ値を返します)。React の「You Might Not Need an Effect」と同じ考え方です。順番はこれまでの
+  //   effect の順(削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)のままです。
+  // 追加(1.2.0 / 2026-11-09 実アプリの総点検 B-04): activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ
+  //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。serverSide は対象外。
+  //   変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では、既定を 'row' にします(baseline の
+  //   値へ打ち直して Enter すると、その行が外れて次の変更の行を 1 つ飛ばしていた)。
+  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
+  // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
+  const orderedColumnKeyList = useMemo(() => orderedColumns.map((column) => column.key), [orderedColumns]);
+  const uiState = useMemo(
+    () =>
+      engine.alignUiState(storedUiState, {
+        rowModel,
+        viewRowCount,
+        viewColCount,
+        columnKeys: orderedColumnKeyList,
+        followActiveRow: activeRowFollowEnabled,
+        showsRemovedRows: removedViewIndexes !== null,
+        multiRange: multiRangeActive,
+        cellSpanIndex,
+      }),
+    [
+      engine,
+      storedUiState,
+      rowModel,
+      viewRowCount,
+      viewColCount,
+      orderedColumnKeyList,
+      activeRowFollowEnabled,
+      removedViewIndexes,
+      multiRangeActive,
+      cellSpanIndex,
+    ],
+  );
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前。最後の範囲は uiState.selection)。機能が効いていなければ undefined。
+  const extraSelections = multiRangeActive ? uiState.extraSelections : undefined;
+
+  const activeCellForChangeNav = uiState.activeCell;
+  useEffect(() => {
+    if (shouldClearChangeNavMark(gridStore.getViewState(), activeCellForChangeNav)) {
+      setChangeNavRow(null);
+    }
+  }, [activeCellForChangeNav, setChangeNavRow, gridStore]);
+
+  // 追加(11-A): GridBodyLayer / GridHeaderRow へ uiState を渡さないための
+  //             正規化済み選択スナップショットです。
+  // 変更理由: uiState を丸ごと子へ渡すと、selection / dragState 等のあらゆる更新で
+  //           GridBodyRow(memo) の比較が全行不一致になっていました。
+  //           selection が変わったときだけ参照が変わる小さなオブジェクトに畳み込み、
+  //           行側はここから導出したプリミティブ値だけを受け取ります。
+  const selectionSnapshot = useMemo(
+    () => buildSelectionSnapshot(uiState.selection),
+    [uiState.selection],
+  );
+
+  // 追加(1.19.0 / 複数の範囲): 範囲を足した表のセル・行番号・列見出しの印の引き方(すべての範囲の和。範囲が 1 つなら null =
+  //   上の 1 つの範囲のまま)。帯ごとに同じ配列を返すので、描いた行は印が変わった行だけ描き直します。
+  const selectionLookup = useMemo(
+    () =>
+      multiRangeActive && multiRangeParts !== undefined && uiState.extraSelections !== undefined
+        ? multiRangeParts.createSelectionRangesLookup(
+            uiState.selection === null ? uiState.extraSelections : [...uiState.extraSelections, uiState.selection],
+            viewRowCount,
+            orderedColumns.length,
+          )
+        : null,
+    [multiRangeActive, multiRangeParts, uiState.extraSelections, uiState.selection, viewRowCount, orderedColumns.length],
+  );
 
   // ── body context menu(バッチ②) ──────────────────────
   // 追加(バッチ②): ボディ右クリックの委譲ハンドラです。ssg-shell 上の 1 ハンドラで対象セル/行を
@@ -2431,452 +2889,6 @@ export function useGridShell<T extends object>({
       resolveContextMenuItemsToOpen,
     ],
   );
-
-  // 追加(DS-4 ①-(2)): autosize 計測を「単一経路の時間分割(async)」で実行するランナーです。
-  //   overlay は遅延表示で、重い時だけ Pending を出し、メインスレッドを塞ぎません
-  //   (小規模は overlay 発火前に完了し、体感は従来の同期計測と同一です)。
-  // ── 追加(合計行 3A): 合計行のセル値(フィルター後のデータ行 = order から集計。serverSide は values だけ)と、
-  //   見出しを出す列。内容が同じなら参照不変(合計行の memo を壊さない)──
-  const totalRowCells = useMemo(
-    () =>
-      totalRowEnabled
-        ? engine.resolveTotalRowCells({
-            rows,
-            // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった末端の行だけ(親の集計と二重に数えない)。
-            order: isServerSide ? null : treeStage ? treeStage.visibility.matchedLeafOrder : order,
-            columns: orderedColumns,
-            values: totalRowValues,
-          })
-        : EMPTY_TOTAL_ROW_CELLS,
-    [engine, totalRowEnabled, rows, isServerSide, order, treeStage, orderedColumns, totalRowValues],
-  );
-  const totalRowLabelColumnKey = useMemo(
-    () => (totalRowFeature ? totalRowFeature.resolveTotalRowLabelColumnKey(orderedColumns, totalRowCells) : null),
-    [totalRowFeature, orderedColumns, totalRowCells],
-  );
-  // 追加(見直し): 列幅の自動調整で合計行の表示(値と見出し / 見出しを出す列はその文言)も幅に収めます
-  //   (本体の行だけで決めると合計が切れていた)。合計行が無ければ undefined(従来どおり)。
-  const totalRowAutosizeTexts = useMemo(() => {
-    if (!totalRowEnabled || !totalRowFeature) {
-      return undefined;
-    }
-    const { formatTotalRowCellText, resolveTotalRowCaption } = totalRowFeature;
-    const texts = new Map<string, AutosizeTotalRowText>();
-    for (const column of orderedColumns) {
-      const cell = totalRowCells.get(column.key);
-      if (cell) {
-        const text = formatTotalRowCellText(column, cell);
-        texts.set(column.key, { text, caption: text !== '' ? resolveTotalRowCaption(cell.kind, localeTexts) : undefined });
-      } else if (column.key === totalRowLabelColumnKey) {
-        texts.set(column.key, { text: totalRowLabel });
-      }
-    }
-    return texts;
-  }, [totalRowEnabled, totalRowFeature, orderedColumns, totalRowCells, totalRowLabelColumnKey, totalRowLabel, localeTexts]);
-  // 変更(差し込み式 段階 2): ランナーの接続は機能セットの hook(features/columnAutosize.ts)へ移し、この位置で
-  //   呼びます(hook の順番は従来どおり)。無い構成では代役(列メニューの項目なし / autoSizeColumns は false 扱い)。
-  // 追加(1.0.2 / 2026-11-09 実アプリの総点検 D-02): 列幅の自動調整で状態チップ(conditionalFormat.chips)のセルを
-  //   チップの枠(余白とアイコン)ごと測るための中身です。セルの描画(renderCellContent)と同じ ctx でチップを決めます
-  //   (選択などの状態は false)。条件付き書式の機能が無い構成では渡しません(チップを出さないので文字だけを測る)。
-  // 追加(1.1.0 / 固定行): 列幅の自動調整で測る固定行(上 + 下)。
-  const pinnedAutosizeRows = useMemo(
-    () => (pinnedTop || pinnedBottom ? [...(pinnedTop ?? []), ...(pinnedBottom ?? [])] : undefined),
-    [pinnedTop, pinnedBottom],
-  );
-  const autosizeChipFeature = features.conditionalFormat;
-  const autosizeChipOf = useMemo<AutosizeChipOf<T> | undefined>(() => {
-    if (!autosizeChipFeature) {
-      return undefined;
-    }
-    return (row, column, viewIndex) => {
-      const chips = column.conditionalFormat?.chips;
-      if (!chips) {
-        return null;
-      }
-      const colIndex = orderedColumns.findIndex((candidate) => candidate.key === column.key);
-      const value = getCellValue(row, column);
-      // 変更(1.1.0 / 固定行の見直し): 固定行は負の index(-1 - 上 + 下の通し番号)で来るので、本体の rowModel を引かず、
-      //   描くときと同じ ctx(固定行の中の位置・行キー・pinned)を作ります(rowModel.getRowKey(-1) で rowKeyGetter が落ちていた)。
-      if (viewIndex < 0) {
-        const pinnedIndex = -1 - viewIndex;
-        const pinned = pinnedIndex < pinnedTopCount ? 'top' : 'bottom';
-        const index = pinned === 'top' ? pinnedIndex : pinnedIndex - pinnedTopCount;
-        const spec = autosizeChipFeature.resolveChipSpec(chips, {
-          row,
-          rowIndex: index,
-          sourceRowIndex: index,
-          rowKey: resolvedRowKeyGetter(row, index),
-          colIndex,
-          value,
-          column,
-          isActive: false,
-          isSelected: false,
-          isEditing: false,
-          readOnly: true,
-          pinned,
-        });
-        return spec ? { label: spec.label, icon: spec.icon !== false } : null;
-      }
-      const spec = autosizeChipFeature.resolveChipSpec(chips, {
-        row,
-        rowIndex: viewIndex,
-        // 変更(1.15.0 / ページ送り): 列幅の自動調整は全ページの行で測るので、区切る前の行モデル(番号は通し番号)。
-        sourceRowIndex: fullRowModel.getSourceIndex(viewIndex) ?? viewIndex,
-        rowKey: fullRowModel.getRowKey(viewIndex) ?? viewIndex,
-        colIndex,
-        value,
-        column,
-        isActive: false,
-        isSelected: false,
-        isEditing: false,
-        readOnly: false,
-      });
-      return spec ? { label: spec.label, icon: spec.icon !== false } : null;
-    };
-  }, [autosizeChipFeature, fullRowModel, orderedColumns, pinnedTopCount, resolvedRowKeyGetter]);
-  // 追加(1.9.0 / ツリーデータ): 木の列は字下げと開閉の印の幅も足します(見えている行の一番深い字下げ)。
-  const treeDisplay = treeStage?.display;
-  const autosizeCellLeadingWidth = useMemo(
-    () => rowPipeline.resolveTreeAutosizeLeadingWidth(treeStage, treeColumnKey),
-    [rowPipeline, treeStage, treeColumnKey],
-  );
-  // 子を持つ行の集計のセルは、自分の値ではなく集計の文字で測ります(合計が切れないように)。
-  const autosizeAggregateTextOf = useMemo(
-    () => rowPipeline.resolveTreeAutosizeAggregateText(treeStage, localeTexts),
-    [rowPipeline, treeStage, localeTexts],
-  );
-  const columnAutosize = features.columnAutosize.useColumnAutosize<T>({
-    // 変更(1.15.0 / ページ送り): 全ページの行で測ります(ページを替えても列の幅が変わらないように)。
-    rowModel: fullRowModel,
-    gridRootRef,
-    columnWidths: effectiveColumnWidths,
-    dispatch,
-    totalRowTexts: totalRowAutosizeTexts,
-    chipOf: autosizeChipOf,
-    // 追加(1.1.0 / 固定行): 固定行の値も測ります(本体の行の後)。
-    pinnedRows: pinnedAutosizeRows,
-    cellLeadingWidth: autosizeCellLeadingWidth,
-    aggregateTextOf: autosizeAggregateTextOf,
-  });
-  const { isAutosizing, runAutosize } = columnAutosize;
-
-  // ── autoSize on data(データ投入時の列幅自動フィット)────────────
-  // 変更(本体分解 E-6c): 宣言的トリガー(autoSizeColumns × rows 変化)は controllers/columnAutosizeRunner の
-  //   createAutoSizeOnDataTrigger へ(passive = 旧 effect と同じくコミット後・パイプライン再計算済みで計測)。
-  useControllerLifecycle(
-    engine.autoSizeOnData,
-    {
-      mode: autoSizeColumns,
-      isServerSide,
-      rows,
-      visibleColumns,
-      runAutosize,
-      // 追加(1.0.1 / AP-22): display: none の中では測らずに待ち、描かれたら測る。
-      gridRootRef,
-    },
-    'passive',
-  );
-
-  // 追加(DS-3-6): ビュー行数の単一ソースを seam(getRowCount)経由へ移します。
-  //   値は order.length(= 旧 filteredRows.length)で常に等価。プリミティブ number のため
-  //   deps では値比較され、no-op dispatch(order 不変)では同値となり、これを依存に持つ
-  //   memo/callback の参照を維持します(11-A 系の参照安定方針に整合)。rowModel を直接 deps に
-  //   入れる方式と違い、resolvedRowKeyGetter 変化(order/rows 不変)では再評価されません
-  //   (行数は order.length のみに依存するため)。DS-3-1 keyboard / DS-3-3 clipboard と同型です。
-  const viewRowCount = rowModel.getRowCount();
-  // 追加(1.19.0 / 複数の範囲): 範囲を足した表のセル・行番号・列見出しの印の引き方(すべての範囲の和。範囲が 1 つなら null =
-  //   上の 1 つの範囲のまま)。帯ごとに同じ配列を返すので、描いた行は印が変わった行だけ描き直します。
-  const selectionLookup = useMemo(
-    () =>
-      multiRangeActive && multiRangeParts !== undefined && uiState.extraSelections !== undefined
-        ? multiRangeParts.createSelectionRangesLookup(
-            uiState.selection === null ? uiState.extraSelections : [...uiState.extraSelections, uiState.selection],
-            viewRowCount,
-            orderedColumns.length,
-          )
-        : null,
-    [multiRangeActive, multiRangeParts, uiState.extraSelections, uiState.selection, viewRowCount, orderedColumns.length],
-  );
-  // 追加(1.15.0 / ページ送り): 読み上げの行の数(aria-rowcount と本体より下の行の aria-rowindex)。行の aria-rowindex は通し番号なので、
-  //   ページ送りのときは全ページの行(入力行を含む)で数えます。
-  const ariaBodyRowCount =
-    pageWindow === null ? viewRowCount : pageWindow.rowCount + (newRowActive && !loadingEmpty ? 1 : 0);
-
-  // 追加(監査 B-05 補足): 表示行数が減った(rows 差し替え / フィルター / グループ折りたたみ等)とき、
-  //   はみ出した activeCell / selection を範囲内へ詰めます(getActiveCell / getSelection が存在しない
-  //   行番号を返さないように)。はみ出しが無ければ reducer が同一参照を返し、通知も起きません。
-  // 変更(1.0.2 / 2026-11-09 実アプリの総点検 C-02): 列が減ったとき(columns の差し替え / 列を隠す)も同じく詰めます(下部バーに
-  //   無い列の番地や範囲が出て、getActiveCell / getSelection が存在しない列を返していた)。
-  const viewColCount = orderedColumns.length;
-  useEffect(() => {
-    dispatch(gridActions.clampSelectionToRowCount(viewRowCount, viewColCount));
-  }, [viewRowCount, viewColCount, dispatch]);
-
-  // 追加(1.13.0 のレビュー DB-2): 差分の表示で、アクティブセルの行が削除の行になったら(アクティブセルの行を消した・削除の行を
-  //   見せ始めた)、すぐ下(無ければ上)のデータの行へ移します(描く前に移す)。
-  useIsomorphicLayoutEffect(() => {
-    if (removedViewIndexes === null) {
-      return;
-    }
-    const activeCell = gridStore.getState().activeCell;
-    const row = activeCell === null ? null : resolveRowOffRemovedRow(rowModel, activeCell.row);
-    if (row !== null) {
-      dispatch(gridActions.followActiveRow(row, viewRowCount));
-    }
-  }, [removedViewIndexes, rowModel, viewRowCount, dispatch, gridStore]);
-
-  // 追加(grouping ④): leaf 行数(グループ行を除くデータ行数)です。行選択の件数・bar summary の
-  //   「Rows: X / Y」はこちらを使います(viewRowCount はグループ行込みの表示行数で、仮想化・
-  //   ヒットテスト・キーボード境界はそちらが正)。グルーピング無効時は常に同値です。
-  // 変更(label-row ②): ラベル行有効時もデータ行数(order.length)です(serverSide のラベル行はサーバー総数に
-  //   含まれるため viewRowCount のまま)。
-  // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も、当たった行の下の行も数え、当たった行までの
-  //   親は数えない)。
-  // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数)。
-  const leafRowCount = treeStage
-    ? treeStage.visibility.matchedCount
-    : groupedDisplay || labelDisplay || removedViewIndexes
-      ? order.length
-      : // 変更(1.15.0 / ページ送り): 区切る前の行の数(入力行は数えない)。
-        baseRowCount;
-
-  // 追加(scrollHint minRows): データ量ゲートの適用です。表示行数(viewRowCount)が minRows 未満の
-  //   間は scrollHint 全体を待機(null 扱い)にし、ネイティブスクロールバー表示のまま保ちます。
-  //   バブルの「行 N / 総行数」やルーラーと同じ行数(グループ行込み・SSRM はサーバー総数)で
-  //   判定します。既定 minRows=0 では常に resolvedScrollHint と同値(従来挙動)。
-  const activeScrollHint =
-    resolvedScrollHint !== null && viewRowCount >= resolvedScrollHint.minRows
-      ? resolvedScrollHint
-      : null;
-
-  // 派生ビュー: order[i] が「ビュー位置 i の元 rows index(= source index)」です。
-  // 変更(DS-3-7): eager な filteredRows 配列 materialize を撤去し、遅延キャッシュ factory に
-  //   置き換えます。唯一残る consumer は公開 slotContext.filteredRows(外部スロット契約)のみで、
-  //   内部の bar summary は viewRowCount(件数)へ移行済み(DS-3-7)。よって全行配列は外部スロットが
-  //   実際に読んだ時だけ materialize すれば足ります(pay-per-use)。
-  //   - getFilteredRows は [order, rows] で memo 化され、初回呼び出し時に Array.from を 1 度だけ
-  //     実行してキャッシュ。同一世代では参照も安定(従来 eager memo の identity 契約を維持)。
-  //   - no-op dispatch(order/rows 不変)では factory 参照が不変 → slotContext memo も安定。
-  //   公開型 SpreadsheetGridSlotContext.filteredRows: T[] は不変(getter は透過、consumer 不可視)。
-  // 撤去済み(DS-3-0): filteredRowKeys は唯一の consumer だった GridBodyLayer を
-  //   rowModel.getRowKey へ移行したため撤去しました(行キーは seam が供給)。
-  // 撤去済み(DS-3-3): filteredRowSourceIndexes は最後の source-index consumer だった
-  //   clipboard を rowModel.getSourceIndex へ移行したため撤去しました
-  //   (edit=DS-3-2 / renderCellContent.setValue=DS-3-2b は移行済み)。source-index 解決は
-  //   全て seam の getSourceIndex(i)(= order[i])経由になりました。
-  // 変更(1.9.0 の点検 案 A): ツリーデータのときは当たった行(当たった行の下の行を含み、見せる親は入れない。バーの件数と同じ)。
-  const filteredRowsOrder = treeStage ? treeStage.visibility.matchedOrder : order;
-  const getFilteredRows = useMemo(() => {
-    let cache: T[] | null = null;
-    return () => (cache ??= Array.from(filteredRowsOrder, (sourceIndex) => rows[sourceIndex]));
-  }, [filteredRowsOrder, rows]);
-
-  // ── column measurements ───────────────────────────────
-  // 変更(B3): columnVirtualizer の再計測トリガーも flex 解決済み幅で作ります(flex 変化 = viewport
-  //   リサイズ等で列幅が変わったとき、仮想化の再計測を確実に発火させるため)。
-  const columnMeasurements = useMemo(
-    () => buildColumnMeasurements(visibleColumns, effectiveColumnWidths),
-    [visibleColumns, effectiveColumnWidths],
-  );
-
-  // 注記(10-E): columnMeasurements は columnVirtualizer の再計測トリガーとしてのみ使います。
-  //             水平座標の実計算は paneLayout（ペインローカル座標）側へ移行しました。
-
-  // ── 縦スクロール計測(scroll-space 仮想化の駆動) ───────────
-  // 変更(scroll-space 仮想化): 縦の行窓出しを @tanstack/react-virtual から、uniform 行高
-  //   専用の手書きジオメトリ(logic/verticalGeometry)へ移行しました。
-  // 変更理由: 1M 行で innerRowStyle.height = headerHeight + viewRowCount*rowHeight が
-  //   ブラウザの要素高さ上限(Chrome ≈ 33.5M px)を超え、scrollHeight がクランプされて
-  //   末尾行が到達不能になる機能ブロッカーがありました。物理 DOM 高さを上限内へ圧縮し
-  //   (pixel scaling)、物理 scrollTop ↔ 論理オフセットを線形写像します。行高が一様なので
-  //   窓出しは純粋な算術に潰れ、実測/二分探索は不要です(横の columnVirtualizer は可変幅で
-  //   本当に効くため据え置き)。圧縮不要な行数(論理高さ <= MAX_BODY_PX)では scaleFactor=1 と
-  //   なり、行の配置・各種写像は現状と数値的に一致します。
-  //   旧 rowVirtualizer はスクロールごとの再レンダー駆動も担っていたため、その役割を
-  //   下記の scroll/resize リスナーへ移管します(発火頻度は同等)。
-
-  // 変更(本体分解 E-6b): 初期計測 / scroll リスナー / ResizeObserver / onScroll の rAF 間引き通知は
-  //   controllers/scrollSyncController.ts へ(旧 latest-ref 3 本 + effect 2 個を解消)。命令的 API 由来の
-  //   スクロール判定(markApiScroll)もコントローラが持ちます。
-  const scrollSync = engine.scrollSync;
-  useControllerLifecycle(scrollSync, {
-    scrollContainerRef,
-    setViewState: gridStore.setViewState,
-    onScroll,
-    // 追加(合計行 3A): viewportHeight は合計行に隠れる分を除いた高さ(無効時 0 = 従来どおり)。
-    footerHeight,
-  });
-
-  // 変更(10-C): 列の仮想化は「中央ペインの列エントリ」に対して行います。
-  // 変更理由: 固定列は中央スクロール対象外。中央ペインの水平スクロール範囲＝
-  //           center.totalWidth に合わせ、virtual item の index は
-  //           centerEntries 上の index になります。
-  //           固定列なしのときは centerEntries が visibleColumns と同順・同座標のため、
-  //           従来の列仮想化と完全に一致します。
-  const centerEntries = paneLayout.center.entries;
-
-  const columnVirtualizer = useVirtualizerCore({
-    horizontal: true,
-    count: centerEntries.length,
-    getScrollElement: () => scrollContainerRef.current,
-    estimateSize: (index) =>
-      centerEntries[index]?.paneLocalSize ??
-      centerEntries[index]?.column.width ??
-      120,
-    // 変更(A-2): 横方向も同様に overscan を 4 → 8 に増やし、useFlushSync は false に戻します。
-    //   （縦スクロールが主訴ですが、挙動を縦横で揃えておきます。横スクロールが速い場合も
-    //     端の列が一瞬抜けるのを overscan で吸収します。）
-    overscan: 8,
-    useFlushSync: false,
-    // 変更(10-G): 中央ペインは左固定ペインぶん右にずれて始まるため、その先頭オフセットを
-    //             scrollMargin で補正します（左固定なし時は 0 で従来と一致）。
-    scrollMargin: leftPaneTotalWidth,
-  });
-
-  const virtualColumns = columnVirtualizer.getVirtualItems();
-
-  // ── auto-height / 縦ジオメトリ ───────────
-  // 変更(本体分解 E-3): auto-height の gate / 行高ストア / 行メトリクス / 展開行の帯 / 縦ジオメトリの派生値計算は
-  //   engine/verticalLayout.ts(React 非依存)へ、測定フロー(DOM 実測 + ResizeObserver + アンカー補正)は
-  //   controllers/autoHeightMeasurer.ts へ移設しました。測定側の version(prefix 更新)/ nonce(内容変化)を
-  //   購読し、再計算 / 再測定のトリガーにします。実測キャッシュ(rowKey 単位)も測定側が持ちます。
-  // 変更(差し込み式 段階 4): 機能セットに autoHeight が無ければエンジンの代役(測らない)と、auto-height が常に無効の
-  //   縦レイアウト。その構成では autoHeight が false で渡ってくる(createSpreadsheetGrid)。
-  const autoHeightMeasurer = engine.autoHeightMeasurer;
-  const { version: autoHeightVersion, nonce: autoHeightMeasureNonce } =
-    useSyncExternalStore(
-      autoHeightMeasurer.subscribe,
-      autoHeightMeasurer.getSnapshot,
-      autoHeightMeasurer.getSnapshot,
-    );
-  // 未測定行の推定高さ。未指定時は rowHeight。
-  const estimateRowHeightValue = estimateRowHeight ?? rowHeight;
-  const detailHeightValue = detailRow?.height ?? DEFAULT_DETAIL_ROW_HEIGHT;
-  const detailIsExpandable = detailRow?.isExpandable;
-  const { resolveVerticalLayout } = engine;
-  // 追加(1.15.0 / 読み込み中): 行が無い間は骨組みの行を描きます(縦の配置と本体の層だけに、未ロードの行だけの行モデルを渡す)。
-  //   ページ送りのときのラベル行の高さは今のページの中の番号で。
-  const loadingPlaceholderCount = loadingEmpty
-    ? resolveLoadingPlaceholderRows(viewportHeight - headerHeight, rowHeight)
-    : 0;
-  const loadingPlaceholderModel = useMemo(
-    () => (loadingPlaceholderCount > 0 ? createLoadingPlaceholderRowModel<T>(loadingPlaceholderCount) : null),
-    [loadingPlaceholderCount],
-  );
-  // 変更(1.20.0): 縦の配置は下書きを重ねる前の行モデルで(行の高さは保存した行から)。本体の層は下書きを重ねた行モデル(bodyRowModel)。
-  const layoutRowModel = loadingPlaceholderModel ?? entryRowModel;
-  const bodyRowModel = loadingPlaceholderModel ?? rowModel;
-  const layoutRowCount = loadingPlaceholderModel ? loadingPlaceholderCount : viewRowCount;
-  const pageLabelDisplay = useMemo(
-    () => (labelDisplay && pageWindow ? sliceLabelDisplayForPage(labelDisplay, pageWindow) : labelDisplay),
-    [labelDisplay, pageWindow],
-  );
-  const {
-    hasAutoHeightColumn,
-    autoHeightActive,
-    rowHeightStore,
-    detailExtras,
-    detailActive,
-    rowMetrics,
-    rowHeightsTable,
-    virtualRows,
-    virtualRowIndexes,
-    detailEntries,
-    windowFirstRow,
-    windowLastRow,
-    physicalBodyHeight,
-    bodyLayerTransform,
-    bodyLayerTranslateY,
-    verticalScaleFactor,
-    overlayBaseOffset,
-  } = useMemo(
-    () =>
-      resolveVerticalLayout({
-        isServerSide,
-        autoHeight,
-        visibleColumns,
-        viewRowCount: layoutRowCount,
-        estimateRowHeight: estimateRowHeightValue,
-        rowHeight,
-        headerHeight,
-        viewportHeight,
-        scrollTop,
-        rowModel: layoutRowModel,
-        measuredHeights: autoHeightMeasurer.measuredHeights,
-        autoHeightVersion,
-        detailRowEnabled,
-        expandedDetailRowKeys: uiState.expandedDetailRowKeys,
-        detailHeight: detailHeightValue,
-        detailIsExpandable,
-        detailIndexCacheRef: detailIndexCacheHolder,
-        labelDisplay: pageLabelDisplay,
-        labelRowHeight: labelRowHeightOption,
-        maxBodyPx,
-        // 追加(1.20.0 / 行ごとの高さ): 読み込み中の骨組みの行には使わない(行が無い)。
-        getRowHeight: loadingPlaceholderModel ? undefined : getRowHeight,
-      }),
-    [
-      resolveVerticalLayout,
-      getRowHeight,
-      loadingPlaceholderModel,
-      isServerSide,
-      autoHeight,
-      visibleColumns,
-      layoutRowCount,
-      estimateRowHeightValue,
-      rowHeight,
-      headerHeight,
-      viewportHeight,
-      scrollTop,
-      layoutRowModel,
-      autoHeightMeasurer,
-      autoHeightVersion,
-      detailRowEnabled,
-      uiState.expandedDetailRowKeys,
-      detailHeightValue,
-      detailIsExpandable,
-      detailIndexCacheHolder,
-      pageLabelDisplay,
-      labelRowHeightOption,
-      maxBodyPx,
-    ],
-  );
-
-  // 変更(1.20.0): 行だけで論理全高の上限を超える表でも展開行を描きます(縦のレイアウトの累積和の経路も縮めて写すため)。
-  //   1.0.1 の AP-26 では上限を超える表(約 50 万行〜)のトグルを出さず、キーでも開閉しなかった。
-  const detailDrawable = true;
-
-  // ── セルの結合(1.16.0 / cellSpan) ─────────────────────
-  // 追加(1.16.0): 結合の表(core engine/cellSpanController。機能 cellSpan が無ければ代役 = 何もしない表)。serverSide・読み込み中の
-  //   骨組み・行を引いている間は結ばない(行のドラッグは始める前に結合を外して描き直す)。描いた表はエンジンの reducer の包み
-  //   (選択を広げる・アクティブセルを左上へ)・キー・書き込みが読む。
-  const [rowDragging, setRowDragging] = useState(false);
-  const cellSpanParts = features.cellSpan;
-  const cellSpanBaseIndex = useMemo(
-    () =>
-      engine.cellSpan.resolve({
-        enabled: cellSpanParts !== undefined && !isServerSide && !loadingEmpty,
-        rowModel,
-        columns: orderedColumns,
-        detailOpenRows: detailActive ? detailExtras : null,
-        treeColumnKey: treeStage ? treeColumnKey : undefined,
-      }),
-    [engine, cellSpanParts, isServerSide, loadingEmpty, rowModel, orderedColumns, detailActive, detailExtras, treeStage, treeColumnKey],
-  );
-  const cellSpanIndex = rowDragging ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex;
-  // 変更(1.16.0 の実アプリの点検 CS6-01): 表が替わったらアクティブセルと選択を寄せ直す(dispatch)。
-  useControllerLifecycle(engine.cellSpan, { index: cellSpanIndex, dispatch });
-  // 追加(1.19.0 / 複数の範囲): 足した範囲の見張り(core engine/multiRangeSelection。行の差し替えで範囲の端の行のキーが変わった・
-  //   列の並びや隠し方が変わった・prop を外したら、足した範囲を外す。機能が無ければ代役 = 何もしない)。
-  const orderedColumnKeyList = useMemo(() => orderedColumns.map((column) => column.key), [orderedColumns]);
-  useControllerLifecycle(engine.multiRange, {
-    enabled: multiRangeActive,
-    extraSelections: uiState.extraSelections,
-    rowModel,
-    columnKeys: orderedColumnKeyList,
-    getUiState: gridStore.getState,
-    dispatch,
-  });
   // 行のドラッグの間は結合を外します(始めるときは同期で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = useCallback(
     (dragging: boolean) => {
@@ -3591,21 +3603,6 @@ export function useGridShell<T extends object>({
     onCellDoubleClick,
   });
   const handleCellClick = engine.cellEventNotifier.handleCellClick;
-  // 追加(1.2.0 / 2026-11-09 実アプリの総点検 B-04): activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ
-  //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。serverSide は対象外。
-  //   変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では、既定を 'row' にします(baseline の
-  //   値へ打ち直して Enter すると、その行が外れて次の変更の行を 1 つ飛ばしていた)。
-  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
-  useControllerLifecycle(engine.activeRowFollow, {
-    enabled: activeRowFollowEnabled,
-    activeCell: uiState.activeCell,
-    selection: uiState.selection,
-    rowModel,
-    // 変更(1.2.0 の見直し QG-4): セル / 行の選択のドラッグだけ(列幅のドラッグ中などは付いていく)。
-    dragging: uiState.dragState?.type === 'selection' && uiState.dragState.selectionKind !== 'col',
-    editing: uiState.editingCell !== null,
-    dispatch,
-  });
   useControllerLifecycle(
     engine.activeCellNotifier,
     {

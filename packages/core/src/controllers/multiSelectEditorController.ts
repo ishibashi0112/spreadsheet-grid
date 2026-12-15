@@ -148,13 +148,22 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
     const index = results.findIndex((result) => selected.includes(result.option.value));
     return index >= 0 ? index : 0;
   };
-  let initialHighlight = startHighlight(initialResults, initialSelected);
-  if (!search && init.initialText) {
+  // 開いたときのハイライト(印字キー / IME の確定で開いたときは、その文字のタイプアヘッドを 1 回当てた所)。
+  const startedAt = now();
+  const resolveStart = (results: readonly SelectSearchResult[], selected: readonly string[]) => {
+    const highlight = startHighlight(results, selected);
+    if (search || !init.initialText) {
+      return { highlight, typeahead: createTypeaheadState() };
+    }
     const composed = findOptionByComposedText(options, init.initialText);
-    const jumped = typeaheadJump(typeahead, init.initialText, now(), options);
-    typeahead = jumped.state;
-    initialHighlight = jumped.index ?? composed ?? initialHighlight;
-  }
+    const jumped = typeaheadJump(createTypeaheadState(), init.initialText, startedAt, options);
+    return { highlight: jumped.index ?? composed ?? highlight, typeahead: jumped.state };
+  };
+  const initialStart = resolveStart(initialResults, initialSelected);
+  typeahead = initialStart.typeahead;
+  const initialHighlight = initialStart.highlight;
+  // 開いてから操作したか(操作する前に候補が変わったら、開いたときの規則で決め直す = setOptions)。
+  let touched = false;
   const store = createValueStore<MultiSelectSnapshot>({
     text: startText,
     results: initialResults,
@@ -285,6 +294,7 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     input: (text, composing) => {
+      touched = true;
       if (!search) {
         return;
       }
@@ -297,6 +307,7 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
       }
     },
     keyDown: (event, enterMove) => {
+      touched = true;
       const { key } = event;
       const modified = event.ctrlKey === true || event.metaKey === true || event.altKey === true;
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'PageDown' || key === 'PageUp') {
@@ -369,6 +380,7 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
       return false;
     },
     hover: (index) => {
+      touched = true;
       const { results, highlight, status } = store.getSnapshot();
       if (load && status === 'loading') {
         return;
@@ -378,6 +390,7 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
       }
     },
     toggle: (index) => {
+      touched = true;
       const result = store.getSnapshot().results[index];
       if (result) {
         if (index !== store.getSnapshot().highlight) {
@@ -387,6 +400,7 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
       }
     },
     remove: (value) => {
+      touched = true;
       const { selected } = store.getSnapshot();
       if (selected.includes(value)) {
         setSelected(selected.filter((entry) => entry !== value));
@@ -419,17 +433,29 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
       if (same) {
         return;
       }
-      const { results: before, highlight, selected } = store.getSnapshot();
+      const { results: before, highlight, selected: current } = store.getSnapshot();
+      // 値はいつも候補の順(1.11.0)なので、候補が変わったら並べ直します(印は変えないので確定の「変えたか」には数えない)。
+      //   変更(2.0.0): Solid 版は開いた直後の描画で前の候補のまま作られ、同じ flush の中で候補が届くことがある(untrack の
+      //   読み取りは引き直さない)ので、ここで開いたときと同じ形にそろえる。
+      const ordered = orderMultiSelectValues(current, options);
+      const selected = ordered.every((value, index) => value === current[index]) ? current : ordered;
       if (load) {
-        patch({ chips: chipsOf(selected) });
+        patch({ selected, chips: chipsOf(selected) });
+        return;
+      }
+      const results = searchSelectOptions(options, query);
+      if (!touched) {
+        const start = resolveStart(results, selected);
+        typeahead = start.typeahead;
+        patch({ results, highlight: start.highlight, selected, chips: chipsOf(selected) });
         return;
       }
       const kept = before[highlight]?.option.value;
-      const results = searchSelectOptions(options, query);
       const keptIndex = kept === undefined ? -1 : results.findIndex((result) => result.option.value === kept);
       patch({
         results,
         highlight: keptIndex >= 0 ? keptIndex : startHighlight(results, selected),
+        selected,
         chips: chipsOf(selected),
       });
     },
