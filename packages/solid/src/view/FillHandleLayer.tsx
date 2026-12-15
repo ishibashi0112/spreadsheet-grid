@@ -16,6 +16,7 @@ import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { createPortalTokens } from '../primitives/portalTokens';
+import { createHeldValue } from '../primitives/heldValue';
 import { px } from '../primitives/style';
 import type { FillHandleState } from '../primitives/fillHandle';
 import { readEventKey } from '../primitives/eventKey';
@@ -316,28 +317,27 @@ type FillHandlePortalsProps = {
 export function FillHandlePortals(props: FillHandlePortalsProps) {
   const menu = createMemo(() => {
     const snapshot = props.fill.snapshot();
-    return snapshot.status === 'filled' && snapshot.menu !== null ? snapshot : null;
+    return snapshot.status === 'filled' && snapshot.menu !== null
+      ? { layout: snapshot.menu, kind: snapshot.kind, seriesAvailable: snapshot.seriesAvailable }
+      : null;
   });
+  // 修正(2026-12-15): メニューの部品の memo は layout の中身を読むので、閉じた直後も前の値を渡す(本番のビルドの <Show> の
+  //   置き換えで null を読まないように。primitives/heldValue)。
+  const shownMenu = createHeldValue(menu);
   const tooltipText = createMemo(() => {
     const snapshot = props.fill.snapshot();
     return snapshot.status === 'dragging' ? snapshot.previewText : null;
   });
   return (
     <>
-      <Show when={menu()}>
-        {(snapshot) => (
-          <Show when={snapshot().menu}>
-            {(layout) => (
-              <FillOptionsMenu
-                fill={props.fill}
-                layout={layout()}
-                kind={snapshot().kind}
-                seriesAvailable={snapshot().seriesAvailable}
-                themeClassName={props.themeClassName}
-              />
-            )}
-          </Show>
-        )}
+      <Show when={menu() !== null}>
+        <FillOptionsMenu
+          fill={props.fill}
+          layout={shownMenu().layout}
+          kind={shownMenu().kind}
+          seriesAvailable={shownMenu().seriesAvailable}
+          themeClassName={props.themeClassName}
+        />
       </Show>
       <Show when={tooltipText() !== null}>
         <FillTooltip fill={props.fill} text={tooltipText() ?? ''} themeClassName={props.themeClassName} />

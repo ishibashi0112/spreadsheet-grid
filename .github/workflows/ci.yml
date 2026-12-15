@@ -94,8 +94,33 @@ jobs:
       - name: Solid を最新の 2.x へ上げる
         run: node scripts/solid-latest.mjs
 
-      - name: Solid (typecheck + test + test:ssr)
+      - name: Solid (typecheck + test + test:ssr + test:prod)
         run: |
           pnpm --filter ./packages/solid run typecheck
           pnpm --filter ./packages/solid test
           pnpm --filter ./packages/solid run test:ssr
+          pnpm --filter ./packages/solid run test:prod
+
+  # 追加(2026-12-15): Solid 版のテストを本番のビルドと同じ JSX の変換(<Show> を三項演算へ置き換える lowerShow ほか)で回す
+  #   (test:prod = packages/solid/vitest.prod.config.ts。ロックファイルの版 = npm の dist を作るコンパイラ)。開発時の変換の
+  #   ふつうのテストでは出ない不具合(固定行を外すと表が止まった。primitives/heldValue)を見る。時間がかかるので ci と並べて回す。
+  solid-prod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Solid (test:prod)
+        run: pnpm --filter ./packages/solid run test:prod
