@@ -32,9 +32,21 @@
 - `eslint-plugin-solid` の `v2-strict`(`solid/reactivity` だけ外す)を eslint のゲートに。テストは利用者の書き方を再現するので `no-destructure` / `no-unused-signal` も外す。`no-unassigned-vars` の古い disable を消した(プラグインが Solid の `ref` を分かる規則に置き換えるため)。
 - 上の SI-1・5〜8 と、SI-2・4 の README の書き方。CLAUDE.md の「Solid 版」。
 
-## 次(1.22.0)
+## 2.0.0(決めたこと・進み具合)
+
+1.22.0 の予定を 2.0.0 に変えた(2026-12-15 ユーザー判断。「v2 で Solid 2.0 を正式に対応」。Solid 版の既定の動きを変える例外を minor で出さずに済み、2.0 を待っていた候補も一緒に入れる)。見本は https://claude.ai/artifact/PZXX6mA7jWbkSBHpDmc5pt (プロジェクトのフォルダの `solid-idioms-2.0/preview.html`)。答えは「すべておすすめで」。
+
+- 合わせ直し(SI-2 / SI-4): **A1** = 前の位置から続けて合わせる(1.21 と同じ動き)。effect で書き戻さず、描くときに導く(React 版は `useMemo`、Solid 版は `createMemo`。前の結果を受けて決めるのは Solid 2.0 の書き換えられる memo `createSignal(fn)` の `prev` と同じ形。`@solidjs/signals` の `createSignal` の説明)。A2(選んだ所から毎回導き直す)は、行のキーが番号の表で行を消してから足すと前のチェックが付いて出るので採らなかった。
+- 行(SI-3): **B1** = Solid 版は行を props から直接読み、自分の編集は `createOptimistic(() => props.rows)` で先に見せる。
+- 2.0 の候補 8 つはすべて入れる: S4-06(`SpreadsheetGridProps` と同じ `T` の公開の型に `T extends object`)/ T3-07(`params.revertItems` を必須)/ XK-1(Excel のキー 6 つを既定で。`excelShortcuts={false}` で戻す)/ DC-1(日付のエディタの既定をカレンダーに。`picker: 'native'` で戻す。タッチと `/lite` で日付の機能の無い構成はブラウザの欄のまま)/ UR-1(やり直すの後は直したセルを選ぶ)/ MR-1(複数の範囲を既定で。`multiRangeSelection={false}` で戻す)/ 範囲の外の右クリックで選択をそのセルへ移す(1.18.0 の記録の候補)/ `/ai` の `conditionsKept` の列を `kept` へ(AF4-04)。
+- React 版の速さは落とさない: PR の前に本番のビルドで 1.21 と比べる(100 万行の移動・列の多い表のスクロール・編集・初期 JS)。
+- 同じ PR で同梱の Skill と API リファレンス(日本語 / 英語)・移行の手引き(日本語 / 英語)・CHANGELOG の「挙動の変化」「削除」「core の破壊的変更」も直す。
 
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
-| 1 | SI-2 / SI-4 の設計(行のキーでの持ち方)と SI-3 の新しい既定の動きを見本で見せる | 未着手 |
-| 2 | 実装・ゲート・ハーネス・実アプリ | 未着手 |
+| 1 | 合わせ直しの土台(core の store の `getRawState` / `present`・`engine/stateAlignment`・`engine/gridStateAlignment`・`engine.alignUiState`)。消えた行の先・結合・足した範囲・行を追う・数への寄せ方を導く値に。React 版は `useMemo`、Solid 版は `createMemo` | 済(2e7eb53)。Solid 版で開いた直後の `untrack` の読み取りが前の候補を読む所(select のハイライト・複数選択の並び)と Esc の印の見直しを直した |
+| 2 | 残りの合わせ直し(ページ・入力行・編集の付け替え・元に戻すの付き方・行選択・展開行・変更の追跡・フィルター画面・自動の高さ) | 未着手 |
+| 3 | Solid 版のつなぎ直し(`outsideGraphApply` は DOM を測る所だけ)・開発時の知らせ 0 | 未着手 |
+| 4 | B1(行を props から直接読む・`createOptimistic`) | 未着手 |
+| 5 | 2.0 の候補 8 つ | 未着手 |
+| 6 | 速さの比べ・ハーネス・実アプリ・移行の手引き・ドキュメント・Skill・CHANGELOG・全ゲート・PR | 未着手 |
