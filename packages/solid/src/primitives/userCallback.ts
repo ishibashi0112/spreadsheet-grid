@@ -55,11 +55,35 @@ export function deferControllerUpdate(replay: () => void): void {
   pendingReplays.add(replay);
 }
 
+// 反映できない場所で flush() を呼んだときに Solid が投げる例外か(開発時だけ。本番の Solid は何もせずに戻る)。
+//   action の本体([FLUSH_IN_ACTION])と、onSettled / createTrackedEffect の中。
+const isFlushRefused = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.message.startsWith('[FLUSH_IN_ACTION]') || error.message.startsWith('Cannot call flush() from inside'));
+
+// 受け止めた例外を、受けられなかった例外として届けます(window の error のイベント = window.onerror やエラー監視へ)。
+const reportUncaught = (error: unknown): void => {
+  if (typeof reportError === 'function') {
+    reportError(error);
+    return;
+  }
+  queueMicrotask(() => {
+    throw error;
+  });
+};
+
 const flushQuietly = (): void => {
   try {
     flush();
-  } catch {
-    // 反映できない場所(onSettled の中など)。その場の書き込みは、今の反映の続きで出る。
+  } catch (error) {
+    if (isFlushRefused(error)) {
+      // 反映できない場所(onSettled の中など)。その場の書き込みは、今の反映の続きで出る。
+      return;
+    }
+    // 変更(2026-12-15 / Solid 2.0 の流儀の点検): それ以外は、反映の中で利用者の effect などが投げた例外です(Solid の
+    //   flush() は受け手の無い例外を投げ直す)。これまではここで捨てていて、エラー監視に届きませんでした。グリッドの処理は
+    //   続け、例外は受けられなかった例外として届けます。
+    reportUncaught(error);
   }
 };
 

@@ -30,6 +30,12 @@ React(18.3 / 19)+ TypeScript + Vite 製のカスタム AG Grid 風・仮想化�
 - `strict` on(2026-07 に全 tsconfig へ明示) / `noUncheckedIndexedAccess` OFF / `verbatimModuleSyntax` on(型は必ず `import type`)。index アクセスの null 安全は実行時ガードで担保。
 - 公開型の省略可の項目は `name?: X | undefined` と書く(1.0.2 / K-08。利用側の `exactOptionalPropertyTypes` で undefined を渡せるように。リポジトリの設定では `?: X` と同じ意味。core `model/gridTypes.exactOptional.test.ts`(gridTypes.core.ts の書き忘れ)と `types:check` の `type-tests/src/exactOptional.tsx` が検査)。
 
+### Solid 版(2026-12-15 追加。ユーザー判断)
+
+- Solid 版は **Solid 2.0 の公式・公式関係者が示す流儀を最優先**にする(React 版と同じ動きにそろえることより上。ぶつかるときは黙って片方を選ばずユーザーに聞く)。根拠は solid-js に同梱の手引き(`packages/solid/node_modules/solid-js/` の `skills/solid-2.0` / `skills/solid-2.0-cheatsheet` / `skills/reactivity-diagnostics` / `CHEATSHEET.md`)で、設計の記録やコメントに出典を書く。
+- 公式の lint(`eslint-plugin-solid` の `v2-strict`。`solid/reactivity` だけは accessor を渡す作りで誤検知が多いので外す)を eslint のゲートで回す(`eslint.config.js`)。
+- 開発時の Solid の知らせ(`STRICT_READ_UNTRACKED` / `EFFECT_WRITES_OWN_SOURCE` など)を `untrack` で黙らせない・計測の形をまねて隠さない。知らせは直すべき所の印として扱う(残すときは理由と直す見通しを記録に書く)。
+
 ### その他
 
 - コメント・UI テキスト・コミュニケーションはすべて日本語。応答は簡潔に。

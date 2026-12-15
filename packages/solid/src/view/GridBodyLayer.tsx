@@ -830,14 +830,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   untrack(rowTracking) && untrack(originalOn) ? () => rowOriginalTexts()?.get(columnKey) ?? null : NO_VALUE;
                 const originalMarkOf = (originalText: () => string | null) =>
                   untrack(rowTracking) && untrack(originalOn)
-                    ? () => {
-                        const text = originalText();
-                        return text !== null ? (
-                          <s class="ssg-diff-original" aria-hidden="true">
-                            {text}
-                          </s>
-                        ) : null;
-                      }
+                    ? () => (originalText() !== null ? <s class="ssg-diff-original" aria-hidden="true">{originalText()}</s> : null)
                     : null;
                 // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に名札を足します(エラー、メモ、未保存、名札の順)。
                 const describeCell = (text: string | null, active: boolean): string | undefined => {

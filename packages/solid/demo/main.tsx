@@ -379,14 +379,14 @@ function App() {
               { kind: 'separator' },
               {
                 kind: 'custom',
-                render: ({ close }) => (
+                render: (ctx) => (
                   <button
                     type="button"
                     data-testid="menu-custom"
                     style={{ margin: '4px 8px' }}
                     onClick={() => {
                       setMenuAction('自由な項目');
-                      close();
+                      ctx.close();
                     }}
                   >
                     自由に描いた項目

@@ -7,7 +7,7 @@ The Solid version renders without errors on the server (SSR) and hands the table
 
 ## Setup
 
-SolidStart currently supports only Solid 1. With Solid 2, use Vite's SSR and `@solidjs/vite-plugin` (`ssr: true`): the server uses `renderToString` or `renderToStream` with `generateHydrationScript`, and the client uses `hydrate` (`@solidjs/router` 2 also needs `createRequestEvent` from `@solidjs/web` and `provideRequestEvent` from `@solidjs/web/storage`).
+For Solid 2 apps, the official way is the start mode of `@solidjs/vite-plugin` (`solidPlugin({ start: true, ssr: true })`), which takes the place of SolidStart (SolidStart itself still targets Solid 1). The grid works there as is (checked with `@solidjs/vite-plugin` 3.0.1 on the dev server and the production Node server); start mode generates the entries below for you. Without start mode, use Vite's SSR and `@solidjs/vite-plugin` (`ssr: true`): the server uses `renderToString` or `renderToStream` with `generateHydrationScript`, and the client uses `hydrate` (`@solidjs/router` 2 also needs `createRequestEvent` from `@solidjs/web` and `provideRequestEvent` from `@solidjs/web/storage`).
 
 ```tsx
 // entry-server.tsx

@@ -93,7 +93,6 @@ export const state = (): GridState | undefined => handle?.getState();
 export const restored = (saved: GridState) => restoreColumnsFromState(columns, saved);
 
 // Solid の DOM の ref と同じく、変数(コンパイラが代入の関数に書き換える)と関数の配列も受ける
-// eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={byVariable} を代入に書き換える
 let byVariable!: SpreadsheetGridHandle<Sale>;
 export const variableRef = (rows: Sale[]) => <SpreadsheetGrid<Sale> ref={byVariable} rows={rows} columns={columns} />;
 export const arrayRef = (rows: Sale[]) => (

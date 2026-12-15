@@ -28,7 +28,6 @@ describe('外したグリッドのハンドル(S4-22)', () => {
     const [rows, setRows] = createSignal(makeRows(3));
     const [shown, setShown] = createSignal(true);
     let changes = 0;
-    // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える(この書き方の場面)
     let grid!: SpreadsheetGridHandle<Row>;
     render(() => (
       <Show when={shown()}>

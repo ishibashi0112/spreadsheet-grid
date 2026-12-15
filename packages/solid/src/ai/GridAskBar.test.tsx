@@ -81,7 +81,6 @@ const setup = (
   props: Partial<GridAskBarProps<Row>> = {},
   initialColumns: GridColumn<Row>[] = baseColumns,
 ): Harness => {
-  // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
   let grid!: SpreadsheetGridHandle<Row>;
   const columnsLog: GridColumn<Row>[][] = [];
   const [columns, setColumns] = createSignal(initialColumns);
@@ -287,7 +286,6 @@ describe('GridAskBar(Solid 版・結合)', () => {
     document.body.append(host);
     const container = document.createElement('div');
     host.attachShadow({ mode: 'open' }).append(container);
-    // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
     let grid!: SpreadsheetGridHandle<Row>;
     try {
       render(
@@ -342,7 +340,6 @@ describe('GridAskBar(Solid 版・結合)', () => {
   it('聞いている間に変わった設定(allowSort・列・onApply)で答えを読む', async () => {
     let resolveAnswer: (value: unknown) => void = () => {};
     const ask = vi.fn<GridAsk>(() => new Promise((resolve) => (resolveAnswer = resolve)));
-    // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
     let grid!: SpreadsheetGridHandle<Row>;
     const first = vi.fn();
     const second = vi.fn();
@@ -385,7 +382,6 @@ describe('GridAskBar(Solid 版・結合)', () => {
           signals.push(signal);
         }),
     );
-    // eslint-disable-next-line no-unassigned-vars -- Solid のコンパイラが ref={grid} を代入に書き換える
     let grid!: SpreadsheetGridHandle<Row>;
     const [shown, setShown] = createSignal(true);
     render(() => (
