@@ -1,6 +1,7 @@
 import type {
   CellCoord,
   ColumnFilterValue,
+  GridAdvancedFilter,
   GridColumn,
   GridFilterState,
   GridRowKey,
@@ -70,6 +71,8 @@ export type GridUiAction =
   | { type: 'filter/setColumn'; columnKey: string; value: ColumnFilterValue }
   | { type: 'filter/clearColumn'; columnKey: string }
   | { type: 'filter/resetAll' }
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルターを置き換えます(null で外す)。
+  | { type: 'filter/setAdvanced'; filter: GridAdvancedFilter | null }
   // 追加(state #1): applyState 用に filters 全体を 1 dispatch で置換します(globalText + columnFilters)。
   | { type: 'filter/setAll'; filters: GridFilterState }
   | { type: 'sort/set'; entries: GridSortEntry[] }
@@ -248,6 +251,10 @@ export const gridActions = {
   }),
   resetAllFilters: (): GridUiAction => ({
     type: 'filter/resetAll',
+  }),
+  setAdvancedFilter: (filter: GridAdvancedFilter | null): GridUiAction => ({
+    type: 'filter/setAdvanced',
+    filter,
   }),
   // 追加(state #1): filters 全体を 1 dispatch で置換します(applyState 用)。globalText + columnFilters を
   //   まとめて差し替え、merge ではなくフル置換します(渡されない列フィルターは消えます)。

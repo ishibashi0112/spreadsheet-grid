@@ -20,9 +20,10 @@ import { normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../
 import { isSyntheticColumnKey } from '../logic/detailRow';
 import { collectGroupingColumns, flattenGroupTree, isGroupOrderValue } from '../logic/grouping';
 import { createGroupSubtotalLineGetter, type GroupSubtotalLine } from '../logic/groupExport';
-import { serializeRowsToCsv, type LabelExportLine, type TreeExportCell } from '../logic/exportCsv';
+import { labelExportCellText, serializeRowsToCsv, type LabelExportLine, type TreeExportCell } from '../logic/exportCsv';
 import { buildGridExportData } from '../logic/exportData';
 import { buildTotalRowExportLine } from '../logic/totalRow';
+import type { PrintSource, PrintSourceRow } from '../logic/printDocument';
 import { buildColumnGroupExportRows, type ColumnGroupExportCell } from '../logic/columnGroupCells';
 import type { GridApiArgs } from './gridApi';
 import type { GroupingFeature } from './features';
@@ -40,6 +41,17 @@ export type ExportCommands<T> = {
   exportCsv: SpreadsheetGridHandle<T>['exportCsv'];
   downloadCsv: SpreadsheetGridHandle<T>['downloadCsv'];
   getExportData: SpreadsheetGridHandle<T>['getExportData'];
+  // 追加(1.21.0 / 印刷): 印刷の表の元(機能 print の engine/printCommands が使う。ハンドルには出さない。代役には無い)。
+  buildPrintSource?: ((options: ExportPrintOptions) => PrintSource<T> | number | null) | undefined;
+};
+
+export type ExportPrintOptions = {
+  scope: 'view' | 'selection' | 'page';
+  // 列の key(この順。省くと出す列 = 合成列と exportable: false の列を除いた見えている列)。
+  columns?: readonly string[] | undefined;
+  includeTotalRow: boolean;
+  // この数より多い行(固定行・合計行を含む見積もり)なら組み立てずに数を返す。
+  maxRows: number;
 };
 
 type ExportResolution<T> = {
@@ -606,6 +618,121 @@ export const createExportCommands = <T,>(
       : withSpans;
   };
 
+  // 追加(1.21.0 / 印刷): 印刷の表の元。範囲の解決はエクスポートと同じで、画面に出ているもの(ラベル行・小計の行・固定行・
+  //   合計行・ツリーの深さ・結合)を入れます。選んだ範囲が無ければ null、行が多すぎれば(組み立てる前の見積もりの)数。
+  const buildPrintSource = (options: ExportPrintOptions): PrintSource<T> | number | null => {
+    const s = getArgs();
+    if (!s) {
+      return null;
+    }
+    const scope: CsvExportScope = options.scope;
+    const resolved = resolveExportScope(scope, true, true);
+    if (!resolved) {
+      return null;
+    }
+    const columns = pickPrintColumns(s, scope, resolved.columns, options.columns);
+    const pinned = resolvePinned(scope, true);
+    const totalRow = options.includeTotalRow && scope === 'view' ? s.totalRowExport : undefined;
+    const isUnloaded = resolveUnloaded(scope, resolved.joinedViewRow);
+    // 行の数の見積もり(本体の行。固定行・合計行は数えない)。serverSide は読み込んだ行だけを入れるので、組み立てた後に数える。
+    const estimate = Math.max(0, resolved.endRow - resolved.startRow);
+    if (isUnloaded === undefined && estimate > options.maxRows) {
+      return estimate;
+    }
+    const rows: PrintSourceRow<T>[] = [];
+    const dataRows: number[] = [];
+    const dataOutputs: number[] = [];
+    let unloadedRows = 0;
+    const pushPinned = (list: readonly T[] | undefined) => {
+      for (const row of list ?? []) {
+        rows.push({ kind: 'pinned', row });
+      }
+    };
+    const groupLine = resolveGroupLine(resolved, true, columns);
+    // 小計の行の集計の列(グループ元の列でない列。画面のグループ行と同じ書式で書くため生の値を渡す)。
+    const groupKeys = new Set(resolved.groupDisplay?.groupColumnKeys ?? []);
+    pushPinned(pinned?.top);
+    for (let index = resolved.startRow; index < resolved.endRow; index += 1) {
+      const row = resolved.getRow(index);
+      if (row == null) {
+        if (isUnloaded?.(index)) {
+          unloadedRows += 1;
+          continue;
+        }
+        const group = groupLine?.(index);
+        if (group) {
+          rows.push({
+            kind: 'group',
+            texts: group.texts,
+            aggregates: columns.map((column, col) => (groupKeys.has(column.key) ? undefined : group.values[col])),
+          });
+          continue;
+        }
+        const line = resolved.getLabelLine?.(index);
+        if (line) {
+          rows.push({ kind: 'label', texts: columns.map((_, col) => labelExportCellText(line[col])), full: line.length <= 1 });
+        }
+        continue;
+      }
+      if (resolved.isRowIncluded && !resolved.isRowIncluded(row, index)) {
+        continue;
+      }
+      dataRows.push(index);
+      dataOutputs.push(rows.length);
+      const tree = resolved.getTreeCell?.(index);
+      rows.push({
+        kind: 'data',
+        row,
+        index,
+        rowKey: resolved.getRowKey(index),
+        level: tree ? tree.level : null,
+        aggregates: tree?.aggregates,
+      });
+    }
+    if (isUnloaded !== undefined && dataRows.length > options.maxRows) {
+      return dataRows.length;
+    }
+    if (pinned?.bottomAfterTotal !== true) {
+      pushPinned(pinned?.bottom);
+    }
+    if (totalRow) {
+      rows.push({ kind: 'total', cells: totalRow.cells, label: totalRow.label });
+    }
+    if (pinned?.bottomAfterTotal === true) {
+      pushPinned(pinned.bottom);
+    }
+    return {
+      columns,
+      rows,
+      cellSpans:
+        resolved.joinedViewRow === undefined ? resolveExportCellSpans(resolved, columns, dataRows, dataOutputs) : [],
+      unloadedRows,
+      rowIndexOffset: scope === 'view' ? 0 : (s.rowModel.pageStart ?? 0),
+    };
+  };
+
+  // 追加(1.21.0 / 印刷): 印刷する列。key を渡したらその順で(見えていない列・exportable: false の列も書けば入る。'selection' は
+  //   選んだ列の中から。合成列と無い key は飛ばす)、渡さなければエクスポートと同じ列。
+  const pickPrintColumns = (
+    s: GridApiArgs<T>,
+    scope: CsvExportScope,
+    resolvedColumns: GridColumn<T>[],
+    keys: readonly string[] | undefined,
+  ): GridColumn<T>[] => {
+    if (keys === undefined) {
+      return stripSyntheticColumns(resolvedColumns);
+    }
+    const pool = scope === 'selection' ? resolvedColumns : [...resolvedColumns, ...s.columns];
+    const out: GridColumn<T>[] = [];
+    for (const key of keys) {
+      const column = pool.find((candidate) => candidate.key === key);
+      if (column && !isSyntheticColumnKey(column.key) && !out.includes(column)) {
+        out.push(column);
+      }
+    }
+    return out;
+  };
+
   // 追加(1.18.0 / 画面で書けるメモ): 出した表の中のセルのメモ(rows と columns の中の位置)。文はセルに出すのと同じ(列のメモ
   //   cellNote → 改行 → 書いたメモ cellNotes)。データの行だけ(ラベル行・小計の行・合計行・固定行には付けない)。
   const resolveExportNotes = (
@@ -748,5 +875,7 @@ export const createExportCommands = <T,>(
 
 
     getExportData: (options) => buildExportData(options),
+
+    buildPrintSource,
   };
 };

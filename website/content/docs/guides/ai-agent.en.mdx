@@ -10,7 +10,7 @@ description: With useGridAgentTools / createGridAgentTools, build tools for AI a
 - **The grid doesn't call AI.** Showing the tools to AI and running the tools AI calls are up to you. The API key can stay on your server.
 - **By default, only the view tools.** The 3 tools for reading rows, reading selected cells and writing cells are shown to AI only when allowed by options.
 - **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. With `trackChanges`, they get the unsaved mark. You can add `confirm` to check with a person before writing too (tables read from a server (SSRM) save to the server right away and can't be undone).
-- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 17.5KB gzip for the tools alone; about 21.5KB for both when used with `GridAskBar`).
+- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 18.3KB gzip for the tools alone; about 22.6KB for both when used with `GridAskBar`).
 
 ## Demo
 
@@ -30,7 +30,7 @@ Tool names follow `name` (default `'grid'`). The top 3 are always shown, and the
 | Tool | What it does |
 | --- | --- |
 | `<name>_get_view` | Reads columns (usable conditions, options), current conditions, counts and the selection. Returns no row data |
-| `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter)) |
+| `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter). It doesn't change the [advanced filter](/en/docs/guides/advanced-filter) and puts it in the result's `kept`) |
 | `<name>_go_to_row` | Scrolls to the row by row key or display position and selects a cell (opens closed tree parents) |
 | `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time) |
 | `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |

@@ -1,0 +1,273 @@
+[
+ [
+  "1.dialog",
+  {
+   "html": "<dialog class=\"ssg-print-confirm\" aria-labelledby=\"ssg-print-confirm-title-1\" aria-describedby=\"ssg-print-confirm-message-1\" open=\"\"><h2 id=\"ssg-print-confirm-title-1\" class=\"ssg-print-confirm-title\">印刷の確認</h2><p id=\"ssg-print-confirm-message-1\" class=\"ssg-print-confirm-message\">9,535 行を印刷します。ページの数が多くなり、時間がかかることがあります。</p><div class=\"ssg-print-confirm-buttons\"><button type=\"button\" class=\"ssg-print-confirm-cancel\">やめる</button><button type=\"button\" class=\"ssg-print-confirm-continue\">印刷する</button></div></dialog>",
+   "name": "ssg-print-confirm-title-1"
+  }
+ ],
+ [
+  "1.dialogActive",
+  "button.ssg-print-confirm-continue:印刷する"
+ ],
+ [
+  "1.esc",
+  {
+   "result": {
+    "status": "cancelled",
+    "rowCount": 9535
+   },
+   "active": "button.:例を入れる",
+   "dialogs": 0
+  }
+ ],
+ [
+  "1.buttons",
+  [
+   "やめる",
+   "印刷する"
+  ]
+ ],
+ [
+  "1.secondPrint",
+  {
+   "status": "cancelled",
+   "rowCount": 0
+  }
+ ],
+ [
+  "1.result",
+  {
+   "status": "opened",
+   "rowCount": 9535
+  }
+ ],
+ [
+  "1.prints",
+  [
+   {
+    "len": 7818698,
+    "activeBefore": "<iframe class=\"ssg-print-frame\" aria-hidden=\"true\" tabindex=\"-1\" style=\"position: fixed; top: 0px; left: -918px; width: 718px; height: 200px; border: 0px; point",
+    "frameStyle": "position: fixed; top: 0px; left: -918px; width: 718px; height: 200px; border: 0px; pointer-events: none;"
+   }
+  ]
+ ],
+ [
+  "1.summary",
+  {
+   "len": 7818698,
+   "tr": 9537,
+   "th": 8,
+   "head": "設備の点検記録 | 設備の点検記録 | 絞り込み: 詳細: 場所: \"第1工場\" または 測定値: 80 以上・9,535 行・印刷 2026-12-14 16:03 | 設備番号 | 設備名 | 場所 | 点検日 | 結果 | 測定値 | 所見 | 済 | EQ-00001 | エレベーター 13号機 | 倉庫A"
+  }
+ ],
+ [
+  "1.afterprint",
+  {
+   "iframes": 0,
+   "active": "button.:例を入れる"
+  }
+ ],
+ [
+  "2.result",
+  {
+   "status": "opened",
+   "rowCount": 876
+  }
+ ],
+ [
+  "2.exportRows",
+  876
+ ],
+ [
+  "2.summary",
+  {
+   "len": 721732,
+   "tr": 878,
+   "th": 8,
+   "head": "研究棟の不良 | 研究棟の不良 | 絞り込み: 詳細: 場所: \"研究棟\" かつ 結果: \"不良\"・876 行・印刷 2026-12-14 16:03 | 設備番号 | 設備名 | 場所 | 点検日 | 結果 | 測定値 | 所見 | 済 | EQ-00007 | ポンプ 9号機 | 研究棟"
+  }
+ ],
+ [
+  "2.firstRows",
+  [
+   [
+    "EQ-00007",
+    "ポンプ 9号機",
+    "研究棟",
+    "2026-07-08",
+    "不良",
+    "32.1",
+    "",
+    "✓"
+   ],
+   [
+    "EQ-00010",
+    "クレーン 6号機",
+    "研究棟",
+    "2026-03-18",
+    "不良",
+    "57.2",
+    "",
+    "✓"
+   ],
+   [
+    "EQ-00017",
+    "エレベーター 9号機",
+    "研究棟",
+    "2026-08-11",
+    "不良",
+    "89.4",
+    "問題なし",
+    "✓"
+   ]
+  ]
+ ],
+ [
+  "2.lastRows",
+  [
+   [
+    "EQ-09993",
+    "エレベーター 5号機",
+    "研究棟",
+    "2026-10-09",
+    "不良",
+    "2.8",
+    "異音あり",
+    ""
+   ],
+   [
+    "合計",
+    "",
+    "",
+    "",
+    "",
+    "平均 49.3",
+    "",
+    ""
+   ]
+  ]
+ ],
+ [
+  "2.exportFirst",
+  [
+   [
+    "EQ-00007",
+    "ポンプ 9号機",
+    "研究棟",
+    "2026-07-08",
+    "不良",
+    "32.1",
+    "",
+    "true"
+   ],
+   [
+    "EQ-00010",
+    "クレーン 6号機",
+    "研究棟",
+    "2026-03-18",
+    "不良",
+    "57.2",
+    "",
+    "true"
+   ]
+  ]
+ ],
+ [
+  "3.ctrlP.inGrid",
+  {
+   "prints": 1,
+   "key": null,
+   "active": "div.ssg-shell:#設備番号⋮1EQ-000072EQ-0"
+  }
+ ],
+ [
+  "3.ctrlP.editing",
+  {
+   "prints": 1,
+   "hasValue": true,
+   "rowValue": [
+    {
+     "value": "EQ-00007",
+     "text": "EQ-00007"
+    },
+    {
+     "value": "ポンプ 9号機",
+     "text": "ポンプ 9号機"
+    },
+    {
+     "value": "研究棟",
+     "text": "研究棟"
+    },
+    {
+     "value": "2026-07-08",
+     "text": "2026-07-08"
+    },
+    {
+     "value": "不良",
+     "text": "不良"
+    },
+    {
+     "value": 32.1,
+     "text": "32.1"
+    },
+    {
+     "value": "印刷前に打った値",
+     "text": "印刷前に打った値"
+    },
+    {
+     "value": true,
+     "text": "true"
+    }
+   ],
+   "editorOpen": 0,
+   "active": "div.ssg-shell:#設備番号⋮1EQ-000072EQ-0"
+  }
+ ],
+ [
+  "3.ctrlP.outside",
+  {
+   "prints": 0,
+   "key": {
+    "dp": false
+   }
+  }
+ ],
+ [
+  "3.ctrlP.inBuilder",
+  {
+   "prints": 0,
+   "active": "select.ssg-advanced-filter-column[列]:設備番号設備名場所点検日結果測定値所見済"
+  }
+ ],
+ [
+  "4.selection.result",
+  {
+   "status": "opened",
+   "rowCount": 4
+  }
+ ],
+ [
+  "4.selection.summary",
+  {
+   "len": 3934,
+   "tr": 5,
+   "th": 5,
+   "head": "設備番号 | 設備名 | 場所 | 点検日 | 結果 | EQ-00010 | クレーン 6号機 | 研究棟 | 2026-03-18 | 不良 | EQ-00017 | エレベーター 9号機 | 研究棟 | 2026-08-11"
+  }
+ ],
+ [
+  "5.empty",
+  {
+   "status": "empty",
+   "rowCount": 0
+  }
+ ],
+ [
+  "5.notice",
+  [
+   "1 件を保存しました",
+   "印刷する行がありません"
+  ]
+ ]
+]

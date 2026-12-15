@@ -10,7 +10,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 - **グリッドは AI を呼びません。** 道具を AI に見せるのも、AI が呼んだ道具を動かすのも利用側です。API キーはサーバーに置けます。
 - **既定は見え方の道具だけです。** 行を読む・選んだセルを読む・セルに書くの 3 つは、オプションで許したときだけ AI に見せます。
 - **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます(サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
-- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 17.5KB gzip。`GridAskBar` と一緒に使うと 2 つで約 21.5KB)。
+- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 18.3KB gzip。`GridAskBar` と一緒に使うと 2 つで約 22.6KB)。
 
 ## デモ
 
@@ -30,7 +30,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | 道具 | すること |
 | --- | --- |
 | `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない |
-| `<name>_set_view` | フィルター・並び・検索・列の表示を変える([ことばで絞り込み](/docs/guides/ai-filter)の答えと同じ形で、同じ検査) |
+| `<name>_set_view` | フィルター・並び・検索・列の表示を変える([ことばで絞り込み](/docs/guides/ai-filter)の答えと同じ形で、同じ検査。[詳細フィルター](/docs/guides/advanced-filter)は変えず、結果の `kept` に入れる) |
 | `<name>_go_to_row` | 行キーか表示の位置でその行へスクロールし、セルを選ぶ(閉じたツリーの親は開く) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで) |
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで。[複数の範囲](/docs/guides/multi-range-selection)を選んでいるときは `ranges` に範囲ごと) |

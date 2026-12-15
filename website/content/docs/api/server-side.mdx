@@ -13,7 +13,7 @@ description: dataSource / クエリ配線 / リフレッシュ / エラー処理
 
 clientSide の操作状態(グローバルフィルター・列フィルター・ソート)を `ServerSideQuery` に組み立て、`getRows` の `params.query` として送出する(フィルター/ソートの実行はサーバへ委ねる)。
 
-- **`ServerSideQuery`**: `{ globalText?: string; columnFilters?: Record<string, ColumnFilterValue>; sort?: GridSortState }`。全フィールドが空のときは `{}` を渡す。
+- **`ServerSideQuery`**: `{ globalText?: string; columnFilters?: Record<string, ColumnFilterValue>; advancedFilter?: GridAdvancedFilter; sort?: GridSortState }`。全フィールドが空のときは `{}` を渡す。
 - **列フィルターの wire format**: `ColumnFilterValue` は `kind` を持つ discriminated union で、**そのまま**送出される(サーバはこの記述子を解釈して WHERE を組む)。`kind` 別の shape:
   - `{ kind: 'set'; mode?: 'include' | 'exclude'; values: string[] }` — `mode` で `values` の意味が変わる(`'include'` = 選んだ値 / `'exclude'` = 外した値。省略は `'include'`)。どちらになるかは候補の数では決まらない: 全選択から外し始めたとき、`filterOptions` の無い列は `'exclude'`(外した値)、`filterOptions` のある列は `'include'`(残った値)になり、その後のチェックの付け外しでは `mode` を保つ。検索して Enter は `'include'`(検索に合う値)、0 件の選択は `'include'` の空配列。空白のセルは `''`。サーバは `mode` に応じて IN / NOT IN を組む(NULL と空文字を `''` として扱う)。
   - `{ kind: 'number'; raw: string; parsed }` — `parsed` は `{ mode: 'comparison'; operator: '>' | '>=' | '<' | '<=' | '=' | '!='; value: number }` / `{ mode: 'range'; min: number; max: number }`(両端含む)/ `{ mode: 'blank' }` / `{ mode: 'notBlank' }` / `null`(=`raw` で部分一致。旧 UI の互換値)。判定は常に `parsed` が正で、`raw` は人間可読の表示文字列(グリッドの文言 `localeText` で作る。AI のバー(`/ai`)が入れた条件はバーの `localeText` で作る。既定は「10 以上」のような日本語、`localeTextEn` では「≥ 10」のような英語(1.0.2 から。1.0.1 までは言語によらず日本語)。旧値は「>=10」等の式文字列)。サーバーの判定には `parsed` を使い、`raw` は使わない。比較 / 範囲では**空白セル(null / undefined / 空文字)は不一致**(空白の抽出は `blank` / `notBlank`)。
@@ -25,6 +25,7 @@ clientSide の操作状態(グローバルフィルター・列フィルター�
   - `{ kind: 'select'; value }` — セルの値の文字列と `value` の完全一致。
   - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(サーバ解釈は利用側責務)。
   - アクティブなフィルターのみ送出される。`columnFilters` のキーの順は決めていない(列を絞った順のまま。取り直すかどうかは内部でキーを並べてから比べるので、順だけが違っても取り直さない。1.17.0 の実アプリの点検で記述を直した)。
+- **詳細フィルター(`advancedFilter`。1.21.0 から)**: `enableAdvancedFilter` の表で詳細フィルターを掛けているときだけ載る。形は `{ join: 'and' | 'or'; items }` で、`items` は条件 `{ columnKey; filter; not? }` か、同じ形のまとまり(組み立ての画面で作るのは 2 段まで。`applyState` で入れたものはもっと深いこともある)。`filter` は上の列フィルターの記述子と同じ形で、`not: true` は結果を裏返す(NOT)。判定は **columnFilters(列どうしは AND)AND advancedFilter AND globalText**(例: `price >= 1000 AND (area IN ('東京') OR NOT (name LIKE '%試%'))`)。値の入っていない条件と空のまとまりは載らない。「のどれでもない」は `{ kind: 'set', mode: 'include', values }` + `not: true` で載る。画面では空白のセルの行も残る(文字の「を含まない」「等しくない」も同じ)ので、SQL の `NOT (area IN (…))` は NULL を落とすことに気をつける(残すときは `area IS NULL OR area NOT IN (…)`)。
 - **debounce**: query(filter/sort)の変更は約 300ms 静止後に一度だけ送出する(キーストロークごとの再フェッチを合体)。入力欄の表示自体は即時反映される。見出しのフィルター欄(`headerFilters`)は打ち終えて 300ms 後に条件を入れるので、問い合わせは最後の文字から約 600ms 後になり、1 文字ずつ 600ms 以上空けて打つと文字ごとに問い合わせる(前の問い合わせは `getRows` の `signal` で止まる。1.17.0 から)。
 - **scroll-reset**: query が変わると結果セットが総入れ替えされるため、スクロールは先頭に戻る。
 - **enable\* フラグ**: serverSide でも `enableSorting` / `enableColumnFilter` / `enableGlobalFilter`(いずれも既定 true)が有効。サーバ非対応の操作を塞ぎたい場合に false にする。

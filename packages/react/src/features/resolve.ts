@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import {
   createInertDateRolloverStore,
   createInertExportCommands,
+  createInertPrintCommands,
   createInertSaveStatusController,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import {
@@ -282,6 +283,20 @@ const inertExportFeature: NonNullable<ReactGridFeatures['export']> = {
   },
 };
 
+// 追加(1.21.0): 印刷が無い構成: 印刷しない代役({ status: 'unavailable' })に、呼ばれたら開発時に 1 回だけ警告するのを足します。
+const inertPrintFeature: NonNullable<ReactGridFeatures['print']> = {
+  createPrintCommands: () => {
+    const inert = createInertPrintCommands();
+    return {
+      print: (options) => {
+        warnUnregisteredFeatureMethod('print', 'print');
+        return inert.print(options);
+      },
+      dispose: inert.dispose,
+    };
+  },
+};
+
 export const resolveGridShellFeatures = (features: ReactGridFeatures): GridShellFeatures => ({
   ...features,
   fillHandle: features.fillHandle ?? inertFillHandleFeature,
@@ -295,4 +310,5 @@ export const resolveGridShellFeatures = (features: ReactGridFeatures): GridShell
   filtering: features.filtering ?? inertFilteringFeature,
   serverSide: features.serverSide ?? inertServerSideFeature,
   export: features.export ?? inertExportFeature,
+  print: features.print ?? inertPrintFeature,
 });

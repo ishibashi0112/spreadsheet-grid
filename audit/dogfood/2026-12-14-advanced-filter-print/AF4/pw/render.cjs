@@ -1,0 +1,15 @@
+// 印刷の HTML を PDF → PNG にする: node render.cjs in.html outPrefix [landscape]
+const { chromium } = require('playwright')
+const fs = require('fs')
+const { execFileSync } = require('child_process')
+;(async () => {
+  const [inp, out, orient] = process.argv.slice(2)
+  const html = fs.readFileSync(inp, 'utf8')
+  const browser = await chromium.launch()
+  const page = await browser.newPage()
+  await page.setContent(html)
+  await page.pdf({ path: out + '.pdf', format: 'A4', landscape: orient === 'landscape', preferCSSPageSize: true })
+  await browser.close()
+  execFileSync('pdftoppm', ['-png', '-r', '60', out + '.pdf', out])
+  console.log(fs.readdirSync(require('path').dirname(out)).filter(f => f.startsWith(require('path').basename(out)) && f.endsWith('.png')).join(' '))
+})()

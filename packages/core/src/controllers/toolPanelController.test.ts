@@ -143,3 +143,52 @@ describe('画面の中に収める(AP-30)', () => {
     c.dispose();
   });
 });
+
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターのある表のパネルは広い(560px・高さの上限 640px)。狭い画面では画面の幅 - 余白 2 つ。
+describe('広いパネル(wide)', () => {
+  const setup = (width: number, height: number) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    root.getBoundingClientRect = () => ({ top: 20, left: 0, right: width, bottom: height, width, height, x: 0, y: 20, toJSON: () => ({}) });
+    return root;
+  };
+
+  it('wide の表は 560px・高さの上限 640px、狭い画面では画面の幅 - 16px(既定の 360px より狭くはしない)', () => {
+    const root = setup(1200, 1000);
+    const c = createToolPanelController();
+    c.update({ canUseFilterTab: true, canUseColumnsTab: true, canUseSortTab: true, gridRootRef: { current: root }, wide: true });
+    c.open('filter');
+    expect(c.getSnapshot().layout).toMatchObject({ width: 560, maxHeight: 640 });
+    c.dispose();
+
+    vi.stubGlobal('innerWidth', 500);
+    const narrow = createToolPanelController();
+    narrow.update({ canUseFilterTab: true, canUseColumnsTab: true, canUseSortTab: true, gridRootRef: { current: root }, wide: true });
+    narrow.open('filter');
+    expect(narrow.getSnapshot().layout).toMatchObject({ width: 484, left: 8 });
+    narrow.dispose();
+
+    vi.stubGlobal('innerWidth', 300);
+    const tiny = createToolPanelController();
+    tiny.update({ canUseFilterTab: true, canUseColumnsTab: true, canUseSortTab: true, gridRootRef: { current: root }, wide: true });
+    tiny.open('filter');
+    expect(tiny.getSnapshot().layout).toMatchObject({ width: 360 });
+    tiny.dispose();
+  });
+
+  it('開いている間に wide が変わったら置き直す', () => {
+    const root = setup(1200, 1000);
+    const c = createToolPanelController();
+    const base = { canUseFilterTab: true, canUseColumnsTab: true, canUseSortTab: true, gridRootRef: { current: root } };
+    c.update(base);
+    c.open('filter');
+    expect(c.getSnapshot().layout).toMatchObject({ width: 360, maxHeight: 420 });
+    c.update({ ...base, wide: true });
+    expect(c.getSnapshot().layout).toMatchObject({ width: 560, maxHeight: 640 });
+    c.update(base);
+    expect(c.getSnapshot().layout).toMatchObject({ width: 360, maxHeight: 420 });
+    c.dispose();
+  });
+});

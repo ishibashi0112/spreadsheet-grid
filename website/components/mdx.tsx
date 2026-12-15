@@ -30,6 +30,8 @@ import { CellNotesDemo } from '@/components/demo/cell-notes-demo';
 import { MultiRangeSelectionDemo } from '@/components/demo/multi-range-selection-demo';
 import { RowHeightDemo } from '@/components/demo/row-height-demo';
 import { RowEditDemo } from '@/components/demo/row-edit-demo';
+import { AdvancedFilterDemo } from '@/components/demo/advanced-filter-demo';
+import { PrintDemo } from '@/components/demo/print-demo';
 import { HeaderFiltersDemo } from '@/components/demo/header-filters-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
@@ -100,6 +102,8 @@ export function getMDXComponents(components?: MDXComponents) {
     MultiRangeSelectionDemo,
     RowHeightDemo,
     RowEditDemo,
+    AdvancedFilterDemo,
+    PrintDemo,
     HeaderFiltersDemo,
     FillHandleDemo,
     SelectSearchDemo,

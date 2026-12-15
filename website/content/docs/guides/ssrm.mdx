@@ -94,11 +94,12 @@ const dataSource: ServerSideDataSource<Row> = {
 
 ## クエリ転送(ServerSideQuery)
 
-`query` は `{ globalText?, columnFilters?, sort? }` です。`columnFilters` は `kind` 付きの記述子(`text` / `number` / `date` / `select` / `set` / `custom`)がそのまま届くので、サーバ側で WHERE 句に変換します。実装例は[このデモのソース](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/website/lib/ssrm-data.ts)を参照してください。
+`query` は `{ globalText?, columnFilters?, advancedFilter?, sort? }` です。`columnFilters` は `kind` 付きの記述子(`text` / `number` / `date` / `select` / `set` / `custom`)がそのまま届くので、サーバ側で WHERE 句に変換します。実装例は[このデモのソース](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/website/lib/ssrm-data.ts)を参照してください。
 
 - set / select フィルターの**候補はクライアントが供給**します(全行を持たないため自動収集できません)。低カーディナリティ列は `filterOptions` を静的指定、サーバから取りたい列はグリッド prop `getFilterOptions`(popover を開くたびに非同期で候補を返す。[ソートとフィルター](/docs/guides/filter-sort) を参照)、高カーディナリティ列は `text` / `number` フィルターを使います。候補に `''` が無いと「(空白)」の項目が出ず、選んだ値だけを送る形(`filterOptions` のある列で値を外したときなど)では空白の行も消えるので、空白の行がある列は候補に `{ value: '', label: '(空白)' }` を入れます。
 - ソート / フィルターを塞ぎたい場合は `enableSorting` / `enableColumnFilter` / `enableGlobalFilter` を `false` にします。
 - [見出しのフィルター欄](/docs/guides/header-filters)(`headerFilters`)で入れた条件も、同じ記述子で届きます。1 つの列に 2 つの条件(`filterConditions={2}`)を許す表では、記述子に 2 つ目の条件 `second: { join, condition }` と、text / date の条件の種類 `mode`(省くと「含む」)が付くことがあるので、サーバーでも読みます(1.17.0 から。デモのソースの `matchConditions`)。
+- [詳細フィルター](/docs/guides/advanced-filter)(`enableAdvancedFilter`)を使う表では、`query.advancedFilter` に条件とまとまりの木(`{ join, items }`)が届きます。サーバーは列フィルターと「かつ」で WHERE を組みます(1.21.0 から)。
 
 ### 相対の日付とタイムゾーン
 

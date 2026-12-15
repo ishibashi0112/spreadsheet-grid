@@ -34,6 +34,8 @@ export { paginationFeature } from './features/pagination';
 export { cellSpanFeature } from './features/cellSpan';
 export { multiRangeSelectionFeature } from './features/multiRangeSelection';
 export { rowEditFeature } from './features/rowEdit';
+export { advancedFilterFeature } from './features/advancedFilter';
+export { printFeature } from './features/print';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';
@@ -345,6 +347,15 @@ export type {
   GridRowEditParams,
   GridRowEditStopParams,
   GridStopRowEditOptions,
+  // 追加(1.21.0 / 詳細フィルター・印刷): GridFilterState.advancedFilter の形(条件・まとまり)と、ハンドルの print の引数と結果。
+  GridAdvancedFilter,
+  GridAdvancedFilterGroup,
+  GridAdvancedFilterItem,
+  GridAdvancedFilterCondition,
+  GridPrintOptions,
+  GridPrintScope,
+  GridPrintStatus,
+  GridPrintResult,
   // 追加(scrollHint): スクロール位置インジケーター(props.scrollHint)の公開型群。
   ScrollHintOptions,
   ScrollHintTrigger,

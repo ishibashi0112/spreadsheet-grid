@@ -40,6 +40,10 @@ import type {
   resolveCellSpanPlacement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { hasCellSpanColumns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpans';
+import type { createAdvancedFilterDraftStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterDraftStore';
+import type { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
+import type { isPrintShortcutEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/printController';
+import type { AdvancedFilterSection } from '../view/AdvancedFilterSection';
 import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
 import type { GridPager } from '../view/GridPager';
 import type { GridRowEditStrip } from '../view/GridRowEditStrip';
@@ -224,6 +228,23 @@ export type SolidGridFeatures = {
   // 追加(1.19.0 / 複数の範囲 multiRangeSelection): Ctrl / ⌘ で範囲を足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの
   //   数・枠の置き場所・できないときの案内。すべて core。React 版と同じ)。
   multiRangeSelection?: (NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults) | undefined;
+  // 詳細フィルター(1.21.0 / enableAdvancedFilter): 列フィルターの後に「かつ」で掛ける段(core)。
+  //   変更(1.21.0 の段 3): 組み立ての画面の下書きの置き場・チップの要約(core)と、組み立ての画面を読んで描く部品・文言の既定
+  //   (React 版と同じ)。
+  advancedFilter?:
+    | (NonNullable<GridCoreFeatures['advancedFilter']> &
+        FeatureLocaleDefaults & {
+          createAdvancedFilterDraftStore: typeof createAdvancedFilterDraftStore;
+          describeAdvancedFilter: typeof describeAdvancedFilter;
+          AdvancedFilterSection: typeof AdvancedFilterSection;
+        })
+    | undefined;
+  // 印刷(1.21.0 / print()): 印刷の表・要約・確認の画面・印刷の画面を開く所(core)。
+  //   変更(1.21.0 の段 3): printShortcut のキーの判定も(React 版と同じ。機能が無い構成の代役には無い = printShortcut でも
+  //   ブラウザの印刷のまま)。
+  print?:
+    | (NonNullable<GridCoreFeatures['print']> & { isPrintShortcutEvent?: typeof isPrintShortcutEvent | undefined })
+    | undefined;
   // 行単位の編集(1.20.0 / editMode: 'row' と validateRow): 編集中の行の下書き・保存と取消・帯のキー・まとめて書く操作の行の検査(core)
   //   + 保存 / 取消の帯の部品と、帯・案内の文言の既定(React 版と同じ)。
   rowEdit?: (NonNullable<GridCoreFeatures['rowEdit']> & FeatureLocaleDefaults & { RowEditStrip: typeof GridRowEditStrip }) | undefined;

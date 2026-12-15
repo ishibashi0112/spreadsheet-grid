@@ -17,6 +17,7 @@ import type {
   GridApplyRowsOptions,
   GridFindReplaceResult,
   GridColumn,
+  GridFilterState,
   GridRowKey,
   GridSelection,
   GridTreeOpenState,
@@ -59,6 +60,7 @@ import {
   migrateGridStatePatch,
   resolveClosedColumnGroupsForState,
 } from '../logic/gridState';
+import { warnUnreadableAdvancedFilter } from '../logic/advancedFilterWarnings';
 import type { ColumnGroupTree } from '../logic/columnGroups';
 import type { TreeDisplay } from '../logic/treeData';
 import type { TreeStageResolution } from './rowPipeline';
@@ -79,7 +81,8 @@ import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
-import { createInertExportCommands, type GridCoreFeatures } from './features';
+import { createInertExportCommands, createInertPrintCommands, type GridCoreFeatures } from './features';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { CellNoteIndex } from '../logic/cellNotes';
@@ -295,6 +298,19 @@ export type GridApiArgs<T> = {
   };
   // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ(無ければ木のメソッドは何もしない)。
   treeData?: GridApiTreeData<T> | undefined;
+  // 追加(1.21.0 / 印刷): 印刷の表の材料(条件付き書式の列ごとの最小・最大 = 書式つきのコピーと同じ・全体の検索が効く表か)。
+  //   省略 = 条件付き書式の色を書かず、要約の行に検索の文字を書かない。
+  print?:
+    | {
+        getConditionalFormatStats?: (() => ConditionalFormatStatsMap) | undefined;
+        globalFilter?: boolean | undefined;
+        // 追加(1.21.0): 詳細フィルターが効く表か(enableAdvancedFilter。要約の行に詳細フィルターの条件を書く)。
+        advancedFilter?: boolean | undefined;
+      }
+    | undefined;
+  // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブを開き、組み立ての画面の最初の欄へフォーカスを移す
+  //   (enableAdvancedFilter の表だけ。省略 = openAdvancedFilter() は何もしない)。
+  openAdvancedFilter?: (() => void) | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
@@ -412,7 +428,10 @@ const toSpanAnchor = <T,>(s: { cellSpans?: CellSpanController<T> | undefined }, 
 };
 
 export const createGridApi = <T,>(
-  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView' | 'multiRangeSelection'> = {},
+  features: Pick<
+    GridCoreFeatures,
+    'export' | 'grouping' | 'treeData' | 'diffView' | 'multiRangeSelection' | 'advancedFilter' | 'print'
+  > = {},
   // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
   isServerSideQueryPending: () => boolean = () => false,
 ): GridApi<T> => {
@@ -435,6 +454,14 @@ export const createGridApi = <T,>(
     features.grouping,
     features.multiRangeSelection,
   );
+  // 追加(1.21.0 / 印刷): print() は機能セットの print から(無ければ代役 = { status: 'unavailable' })。
+  const printCommands = features.print
+    ? features.print.createPrintCommands<T>(() => args, {
+        grouping: features.grouping,
+        multiRange: features.multiRangeSelection,
+        advancedFilter: features.advancedFilter !== undefined,
+      })
+    : createInertPrintCommands();
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;
@@ -1600,6 +1627,9 @@ export const createGridApi = <T,>(
 
     getExportData: (options) => exportCommands.getExportData(options),
 
+    // 追加(1.21.0 / 印刷)。
+    print: (options) => printCommands.print(options),
+
     // ── 状態の保存 / 復元 ──
     getState: () => {
       const s = args;
@@ -1638,10 +1668,16 @@ export const createGridApi = <T,>(
       // 変更(dogfood DU-06): 渡されたスライスだけを変えます(渡さないスライスは今のまま。これまでは `{ sort }` だけ渡すと
       //   列幅とフィルターが既定へ戻っていた)。
       // 変更(dogfood DF-04): 今の列定義に無い列の幅 / フィルター / ソートは捨てます(開発時に警告)。
-      const { patch, dropped } = dropUnknownColumnKeys(
-        migrateGridStatePatch(state),
-        new Set(s.columns.map((column) => column.key)),
-      );
+      const migrated = migrateGridStatePatch(state);
+      // 追加(1.21.0 の実アプリの点検 AF4-05): 読めずに捨てた詳細フィルターの条件を開発時に知らせます。
+      if (process.env.NODE_ENV !== 'production' && migrated.filters?.advancedFilter !== undefined) {
+        warnUnreadableAdvancedFilter(
+          'applyState',
+          (state as { filters?: { advancedFilter?: unknown } } | null)?.filters?.advancedFilter,
+          migrated.filters.advancedFilter,
+        );
+      }
+      const { patch, dropped } = dropUnknownColumnKeys(migrated, new Set(s.columns.map((column) => column.key)));
       if (dropped.length > 0) {
         warnDroppedStateColumns(dropped);
       }
@@ -1663,10 +1699,16 @@ export const createGridApi = <T,>(
         s.dispatch(gridActions.resetColumnWidths(patch.columnWidths));
       }
       if (patch.filters) {
-        const filters = {
+        const filters: GridFilterState = {
           globalText: patch.filters.globalText ?? ui.filters.globalText,
           columnFilters: patch.filters.columnFilters ?? ui.filters.columnFilters,
         };
+        // 追加(1.21.0 / 詳細フィルター): 渡した値(null = 外す。columnFilters だけ渡したときも外す)、渡さなければ今のまま。
+        const advancedFilter =
+          patch.filters.advancedFilter === undefined ? ui.filters.advancedFilter : patch.filters.advancedFilter;
+        if (advancedFilter) {
+          filters.advancedFilter = advancedFilter;
+        }
         // 追加(dogfood DF-18): このフィルターは遅らせずに評価させます(並べ替えだけの画面を挟まない)。
         markUrgentFilters(filters);
         s.dispatch(gridActions.setAllFilters(filters));
@@ -2332,6 +2374,10 @@ export const createGridApi = <T,>(
         s.closeToolPanel();
       }
     },
+    // 追加(1.21.0 / 詳細フィルター): シェルが渡す口へ(詳細フィルターの無い表は何もしない)。
+    openAdvancedFilter: () => {
+      args?.openAdvancedFilter?.();
+    },
 
     // ── 追加(F-2): セル内検索 ──
     // 変更(1.12.0 / 検索と置換): オプションの形 { query, replace } も受けます(文字列は 1.11 までと同じ = query)。
@@ -2428,6 +2474,10 @@ export const createGridApi = <T,>(
       if (name === 'replaceAll') {
         return Promise.resolve({ replaced: 0, skipped: 0 });
       }
+      // 追加(1.21.0 / 印刷): 外したグリッドは印刷しない。
+      if (name === 'print') {
+        return Promise.resolve({ status: 'unavailable', rowCount: 0 });
+      }
       return undefined;
     };
   }
@@ -2510,6 +2560,7 @@ export const createGridApi = <T,>(
     dispose: () => {
       detached = true;
       bottomPin = null;
+      printCommands.dispose();
     },
   };
 };

@@ -508,3 +508,32 @@ describe('createDataColumnNamer (audit V-12)', () => {
     expect(summary.activeCellLabel).toBe('A1');
   });
 });
+
+// 追加(1.21.0 / 詳細フィルター): 詳細フィルターが効いているときは絞り込みの要約に名前(「詳細」)を足し、hasAnyFilter にも数える。
+describe('詳細フィルターの名前', () => {
+  const context = {
+    rows: [{ id: 1 }] as Row[],
+    columns: [makeCol('amount', '金額')],
+    visibleColumns: [makeCol('amount', '金額')],
+    globalFilterText: '',
+    columnFilterValues: {},
+    sortState: [],
+    activeCell: null,
+    selection: null,
+  };
+
+  it('formatGridFilterSummary に足す(列フィルターの後ろ)', () => {
+    expect(formatGridFilterSummary(context, undefined, '詳細')).toBe('絞り込み: 詳細');
+    expect(
+      formatGridFilterSummary({ ...context, columnFilterValues: { amount: { kind: 'text' as const, value: 'x' } } }, undefined, '詳細'),
+    ).toBe('絞り込み: 1 列 + 詳細');
+    expect(formatGridFilterSummary(context, undefined, null)).toBe('絞り込み: なし');
+  });
+
+  it('buildGridDerivedSummary の hasAnyFilter と要約', () => {
+    const summary = buildGridDerivedSummary(context, 1, undefined, undefined, undefined, undefined, undefined, '詳細');
+    expect(summary.hasAnyFilter).toBe(true);
+    expect(summary.filterSummaryText).toBe('絞り込み: 詳細');
+    expect(buildGridDerivedSummary(context, 1).hasAnyFilter).toBe(false);
+  });
+});

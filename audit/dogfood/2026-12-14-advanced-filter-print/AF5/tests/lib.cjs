@@ -1,0 +1,25 @@
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('/opt/node-tools/node_modules/playwright');
+const hook = fs.readFileSync(path.join(__dirname, 'printhook.js'), 'utf8');
+exports.open = async (url, opts = {}) => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: opts.viewport ?? { width: 1400, height: 900 }, deviceScaleFactor: opts.dsf ?? 1, colorScheme: opts.colorScheme ?? 'light' });
+  if (opts.printHook !== false) await context.addInitScript(hook);
+  const page = await context.newPage();
+  const logs = [];
+  page.on('console', (m) => { if (!/\[vite\]/.test(m.text())) logs.push(`[${m.type()}] ${m.text()}`); });
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}\n${e.stack}`));
+  await page.goto(url);
+  return { browser, context, page, logs };
+};
+exports.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+exports.viewKeys = (page) => page.evaluate(() => window.__grid.getExportData({ scope: 'view', includeRowKeys: true }).rowKeys);
+exports.rows = (page) => page.evaluate(() => window.__rows().map((r) => ({ ...r })));
+exports.af = (page) => page.evaluate(() => window.__grid.getState().filters);
+exports.logCounts = (page) => page.evaluate(() => ({ filters: window.__log.filters.length, state: window.__log.state.length }));
+exports.chips = (page) => page.evaluate(() => [...document.querySelectorAll('.ssg-filter-chip-bar, [class*=chip-bar]')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '));
+exports.topbar = (page) => page.evaluate(() => (document.querySelector('.ssg-top-bar, [class*=top-bar]')?.innerText ?? '').replace(/\s+/g, ' '));
+exports.draftState = (page) => page.evaluate(() => document.querySelector('.ssg-advanced-filter-state')?.textContent ?? null);
+exports.active = (page) => page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}.${a.className}${a.getAttribute('aria-label') ? `[${a.getAttribute('aria-label')}]` : ''}:${(a.textContent || '').slice(0, 20)}` : null; });
+exports.sameSet = (a, b) => { const sa = new Set(a); return a.length === b.length && b.every((x) => sa.has(x)); };

@@ -144,7 +144,7 @@ A `getValue` computed column is a per-row value, so in rows with children it's c
 
 ## Filtering and sorting
 
-- **Filtering**: column filters and the global filter treat the matching rows and all rows below them as matches, and also show their parents (searching for a department name shows all of its sections; the same as AG Grid's default). Parents that don't match are in faint text (`.ssg-body-row--tree-unmatched` on the row). The count in the bottom bar is the number of matching rows (including the rows below matching rows).
+- **Filtering**: column filters, the global filter and the [advanced filter](/en/docs/guides/advanced-filter) treat the matching rows and all rows below them as matches, and also show their parents (searching for a department name shows all of its sections; the same as AG Grid's default). Parents that don't match are in faint text (`.ssg-body-row--tree-unmatched` on the row). The count in the bottom bar is the number of matching rows (including the rows below matching rows).
 - Parents up to matching rows are opened to show them (they can be closed by hand). Rows below matching rows keep their current open state. Opening and closing while filtered is temporary; clearing the filter returns to the state before filtering.
 - While filtered, parent aggregates cover only matching rows (all rows below a matching parent are matches, so that parent's aggregate is the same as before filtering).
 - **Sorting**: rows are sorted among siblings under the same parent. Parents move with their children. When sorting by an aggregate column, rows with children are compared by their aggregate values.

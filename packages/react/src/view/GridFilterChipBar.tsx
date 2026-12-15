@@ -30,6 +30,19 @@ type GridFilterChipBarProps = {
   onClearAllFilters: () => void;
   // 追加(slot-props): classNames.filterChipBar の解決済みスロット(バー root へ)。
   slot?: GridResolvedSlot;
+  // 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルターのチップ「詳細: …」(1 つ。無ければ null / 省略)。押すとツールパネルの
+  //   組み立ての画面を開き、× で外します。「すべてクリア」も外します。
+  advanced?: GridFilterChipBarAdvanced | null | undefined;
+};
+
+export type GridFilterChipBarAdvanced = {
+  // チップの名前(advancedFilterChipName「詳細」)と条件の要約。
+  name: string;
+  summaryText: string;
+  editLabel: string;
+  clearLabel: string;
+  onEdit: () => void;
+  onClear: () => void;
 };
 
 export function GridFilterChipBar({
@@ -39,6 +52,7 @@ export function GridFilterChipBar({
   onClearFilter,
   onClearAllFilters,
   slot,
+  advanced = null,
 }: GridFilterChipBarProps) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>();
@@ -48,7 +62,7 @@ export function GridFilterChipBar({
   //   隠した要素でボタンの外に置き、ボタンの textContent は見えている文字のままにします。
   const chipIdBase = useId();
   // 有効フィルター 0 件は非表示です(合意 b: 空バーは出さない)。
-  if (entries.length === 0) {
+  if (entries.length === 0 && advanced === null) {
     return null;
   }
 
@@ -108,6 +122,38 @@ export function GridFilterChipBar({
           </span>
         </div>
       ))}
+      {advanced !== null ? (
+        <div className="ssg-filter-chip ssg-filter-chip--advanced">
+          <button
+            type="button"
+            className="ssg-filter-chip-label"
+            disabled={!canFilter}
+            data-ssg-tooltip={advanced.summaryText}
+            aria-labelledby={`${chipIdBase}-advanced-name ${chipIdBase}-advanced-summary ${chipIdBase}-advanced-action`}
+            onClick={advanced.onEdit}
+          >
+            <span id={`${chipIdBase}-advanced-name`} className="ssg-filter-chip-name">
+              {advanced.name}
+            </span>
+            <span id={`${chipIdBase}-advanced-summary`} className="ssg-filter-chip-summary">
+              {advanced.summaryText}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="ssg-filter-chip-clear"
+            disabled={!canFilter}
+            data-ssg-tooltip={advanced.clearLabel}
+            aria-label={advanced.clearLabel}
+            onClick={advanced.onClear}
+          >
+            ×
+          </button>
+          <span id={`${chipIdBase}-advanced-action`} hidden>
+            {advanced.editLabel}
+          </span>
+        </div>
+      ) : null}
       <button
         type="button"
         className="ssg-filter-chip-bar-clear-all"

@@ -1,0 +1,178 @@
+[
+ [
+  "edit.af",
+  {
+   "before": 2442,
+   "after": 2441,
+   "firstStillThere": false,
+   "saves": 1
+  }
+ ],
+ [
+  "edit.col",
+  {
+   "before": 2441,
+   "after": 2440,
+   "firstStillThere": false
+  }
+ ],
+ [
+  "draft.before",
+  "適用していない変更があります"
+ ],
+ [
+  "draft.afterCode.state",
+  "表の絞り込みと同じです"
+ ],
+ [
+  "draft.afterCode.rows",
+  1
+ ],
+ [
+  "draft.afterCode.firstCol",
+  "location"
+ ],
+ [
+  "draft.afterCode.active",
+  "body.:\n    設備の点検記録行: signa"
+ ],
+ [
+  "draft2.before",
+  "適用していない変更があります"
+ ],
+ [
+  "draft2.afterColumnOnly",
+  "適用していない変更があります"
+ ],
+ [
+  "hidden.state",
+  [
+   {
+    "key": "equipNo",
+    "pinned": "left"
+   },
+   {
+    "key": "note"
+   },
+   {
+    "key": "equipName"
+   },
+   {
+    "key": "location"
+   },
+   {
+    "key": "inspectedAt"
+   },
+   {
+    "key": "result"
+   },
+   {
+    "key": "measured"
+   },
+   {
+    "key": "done"
+   }
+  ]
+ ],
+ [
+  "hidden.view",
+  2464
+ ],
+ [
+  "hidden.row0.cols",
+  [
+   "設備番号",
+   "所見",
+   "設備名",
+   "場所",
+   "点検日",
+   "結果",
+   "測定値",
+   "済"
+  ]
+ ],
+ [
+  "hidden.newrow.cols",
+  [
+   "設備番号",
+   "所見",
+   "設備名",
+   "場所",
+   "点検日",
+   "結果",
+   "測定値",
+   "済"
+  ]
+ ],
+ [
+  "show.beforeHide.draft",
+  "適用していない変更があります"
+ ],
+ [
+  "show.hidden",
+  {
+   "root": 0,
+   "popups": 0
+  }
+ ],
+ [
+  "show.staleHandle",
+  {
+   "state": {
+    "globalText": "",
+    "columnFilters": {},
+    "advancedFilter": {
+     "join": "or",
+     "items": [
+      {
+       "columnKey": "location",
+       "filter": {
+        "kind": "set",
+        "values": [
+         "研究棟"
+        ]
+       }
+      },
+      {
+       "columnKey": "result",
+       "filter": {
+        "kind": "set",
+        "values": [
+         "不良"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "print": {
+    "status": "unavailable",
+    "rowCount": 0
+   }
+  }
+ ],
+ [
+  "show.remount.filters",
+  {
+   "globalText": "",
+   "columnFilters": {}
+  }
+ ],
+ [
+  "show.remount.view",
+  30000
+ ],
+ [
+  "show.counts",
+  {
+   "before": {
+    "filters": 7,
+    "state": 8
+   },
+   "after": {
+    "filters": 7,
+    "state": 8
+   }
+  }
+ ]
+]

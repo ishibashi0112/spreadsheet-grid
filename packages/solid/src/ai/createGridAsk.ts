@@ -90,6 +90,8 @@ export type GridAskSession = {
   items: GridAskItem[];
   /** 使えなかった部分(日本語)。 */
   dropped: string[];
+  /** AI では変えずに残した条件(詳細フィルター。1.21.0 から)。 */
+  kept: string[];
   /** AI が「できなかった」と書いてきた文。 */
   unsupported: string | null;
 };
@@ -339,7 +341,7 @@ export function createGridAsk<T>(options: CreateGridAskOptions<T>): CreateGridAs
       setError(result.message);
       return false;
     }
-    const view = { text, dropped: result.dropped, unsupported: result.unsupported };
+    const view = { text, dropped: result.dropped, kept: result.kept ?? [], unsupported: result.unsupported };
     // 前の反映への「変わった」の知らせは、新しい答えで置き換わるので消します。
     setNotice(null);
     if (!result.changed) {

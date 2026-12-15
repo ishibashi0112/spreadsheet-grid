@@ -60,6 +60,8 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   removeItem: GridLocaleTextTemplate<{ label: string; text: string }>;
   /** チップをすべて外したとき。既定 `条件はすべて外れています。`、英語 `All conditions have been removed.`。 */
   allRemoved: string;
+  /** チップをすべて外したが詳細フィルターが残っているとき。既定 `チップの条件はすべて外れています。詳細フィルターは残っています。`、英語 `All conditions have been removed. The advanced filter still applies.`。1.21.0 から。 */
+  allRemovedAdvancedFilter: string;
   /** 答えで表が変わらなかったとき。既定 `変える条件はありませんでした。`、英語 `Nothing to change.`。 */
   unchanged: string;
   /** 元に戻したあと。既定 `元に戻しました。`、英語 `Undone.`。 */
@@ -124,6 +126,8 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   conditionsFixed: string;
   // 追加(1.17.0 の実アプリの点検 HF4-03): replace でも残した、AI が変えない条件の列。
   conditionsKept: string;
+  /** replace でも残した詳細フィルター(AI では変えない)。既定 `詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)`、英語 `Kept the advanced filter (change it in the Filters tab of the tool panel)`。1.21.0 から。 */
+  advancedFilterKept: string;
   /** 読めない条件。既定 `読めない条件({count} 件)は使えません`、英語 `Unreadable conditions ({count}) can't be used`。 */
   unreadableFilters: GridLocaleTextTemplate<{ count: number }>;
   /** 数の範囲の両端が無い。既定 `範囲の両端の数がありません`、英語 `The range needs two numbers`。 */
@@ -199,6 +203,7 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   close: '閉じる',
   removeItem: '{label} {text} を外す',
   allRemoved: '条件はすべて外れています。',
+  allRemovedAdvancedFilter: 'チップの条件はすべて外れています。詳細フィルターは残っています。',
   unchanged: '変える条件はありませんでした。',
   undone: '元に戻しました。',
   droppedTitle: '使えなかった部分',
@@ -230,6 +235,7 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   oneSelection: '値の選択は 1 列に 1 つまでです',
   conditionsFixed: 'この列の条件はフィルター画面で変えてください',
   conditionsKept: 'この列の条件は残しました(フィルター画面で変えられます)',
+  advancedFilterKept: '詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)',
   unreadableFilters: '読めない条件({count} 件)は使えません',
   noNumberRange: '範囲の両端の数がありません',
   notNumber: '{value}は数として読めません',

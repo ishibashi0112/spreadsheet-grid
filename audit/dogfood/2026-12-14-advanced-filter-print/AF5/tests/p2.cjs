@@ -1,0 +1,31 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open(`http://127.0.0.1:5815/?fail=0&count=60000`);
+  await page.waitForSelector('.ssg-root', { timeout: 30000 });
+  await L.sleep(800);
+  const col = await page.evaluate(() => window.__grid.getColIndex('note'));
+  await page.evaluate((c) => { window.__grid.selectCell(3, c); window.__grid.focus(); }, col);
+  await page.keyboard.press('Control+p');
+  await L.sleep(800);
+  console.log('tooMany notice', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.ssg-root [role=status], .ssg-root [class*=notice], body > [class*=notice], [role=alert]')].map((e) => `${e.className}: ${e.textContent.trim()}`))));
+  console.log('active', await L.active(page));
+  await page.screenshot({ path: '../shots/p2-toomany.png' });
+  console.log('print()', JSON.stringify(await page.evaluate(() => window.__grid.print())));
+  console.log('prints', await page.evaluate(() => window.__prints.length));
+  // 6 万行で詳細フィルターを適用する時間(開発ビルド)
+  await page.evaluate(() => window.__grid.openAdvancedFilter());
+  await L.sleep(500);
+  await page.locator('.ssg-advanced-filter-join-select').first().selectOption('or');
+  await page.click('.ssg-advanced-filter > .ssg-advanced-filter-add >> text=+ 条件');
+  await page.click('.ssg-advanced-filter > .ssg-advanced-filter-add >> text=+ 条件');
+  const rows = page.locator('[data-ssg-advanced-filter-row]');
+  await rows.nth(0).locator('.ssg-advanced-filter-column').selectOption('note');
+  await rows.nth(0).locator('.ssg-advanced-filter-operator').selectOption('notContains');
+  await rows.nth(0).locator('.ssg-advanced-filter-input').fill('錆');
+  await rows.nth(1).locator('.ssg-advanced-filter-column').selectOption('measured');
+  await rows.nth(1).locator('.ssg-advanced-filter-input').fill('90');
+  const t = await page.evaluate(async () => { const t0 = performance.now(); document.querySelector('.ssg-advanced-filter-apply').click(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return performance.now() - t0; });
+  console.log('apply ms (60k, dev)', t.toFixed(0), 'view', (await L.viewKeys(page)).length);
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

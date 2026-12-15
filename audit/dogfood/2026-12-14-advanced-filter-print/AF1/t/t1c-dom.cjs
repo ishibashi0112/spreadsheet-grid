@@ -1,0 +1,23 @@
+const { open, active } = require('./lib.cjs');
+(async () => {
+  const { browser, page, consoleMsgs } = await open();
+  await page.click('[data-testid=open-adv]');
+  await page.waitForTimeout(500);
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  await page.selectOption('.ssg-advanced-filter-row >> nth=0 >> select.ssg-advanced-filter-column', 'region');
+  await page.waitForTimeout(200);
+  let html = await page.evaluate(() => document.querySelector('.ssg-advanced-filter-items').outerHTML);
+  console.log(html.replace(/></g, '>\n<'));
+  await page.click('.ssg-advanced-filter-add-button >> text=+ 条件');
+  await page.selectOption('.ssg-advanced-filter-row >> nth=1 >> select.ssg-advanced-filter-column', 'amount');
+  await page.waitForTimeout(200);
+  html = await page.evaluate(() => document.querySelectorAll('.ssg-advanced-filter-row')[1].outerHTML);
+  console.log(html.replace(/></g, '>\n<'));
+  await page.click('.ssg-advanced-filter-add-button >> text=+ まとまり');
+  await page.waitForTimeout(200);
+  html = await page.evaluate(() => document.querySelector('.ssg-advanced-filter-items').lastElementChild.outerHTML);
+  console.log(html.replace(/></g, '>\n<'));
+  await page.screenshot({ path: '../shots/t1c-builder.png' });
+  console.log(consoleMsgs.join('\n'));
+  await browser.close();
+})();

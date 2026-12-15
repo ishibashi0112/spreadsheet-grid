@@ -18,6 +18,7 @@
 //   は中身(グローバル行 / 一覧 / フッター)だけを描画します。タブ非アクティブ時は
 //   アンマウントされるため、isOpen prop は不要になりました。
 
+import type { ReactNode } from 'react';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 
@@ -56,6 +57,9 @@ type FilterManagementPanelProps = {
   // すべてクリア: 列フィルターのみ対象です(グローバルは行の × のみ = ユーザー合意)。
   onClearAllFilters: () => void;
   onClearGlobalFilter: () => void;
+  // 追加(1.21.0 / 詳細フィルター): 一覧とフッターの下に置く詳細フィルターの節(enableAdvancedFilter の表だけ)。あるときは
+  //   タブの全体を 1 つの箱でスクロールします(.ssg-filter-manage-scroll)。
+  advancedSection?: ReactNode;
 };
 
 // 追加(FM-1): 漏斗グリフです(GridHeaderRow のフィルター適用中マークと同一パス)。
@@ -104,12 +108,13 @@ export function FilterManagementPanel({
   onClearFilter,
   onClearAllFilters,
   onClearGlobalFilter,
+  advancedSection,
 }: FilterManagementPanelProps) {
   const texts = usePopupLocaleText();
   const canClearAll = canFilter && entries.length > 0;
   const canAdd = canFilter && addableColumns.length > 0;
 
-  return (
+  const content = (
     <>
       {/* ── グローバルフィルター行(先頭・区切り付き) ── */}
       {/* 追加(FM-1): 列フィルターと別枠で先頭に出します。「すべてクリア」の対象外で、
@@ -251,6 +256,15 @@ export function FilterManagementPanel({
         </button>
       </div>
     </>
+  );
+  if (advancedSection === undefined || advancedSection === null) {
+    return content;
+  }
+  return (
+    <div className="ssg-filter-manage-scroll">
+      {content}
+      {advancedSection}
+    </div>
   );
 }
 

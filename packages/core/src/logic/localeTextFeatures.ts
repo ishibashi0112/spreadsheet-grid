@@ -239,6 +239,34 @@ export const DEFAULT_ROW_EDIT_LOCALE_TEXT = {
   rowEditDiscarded: '編集中の行が表に見えなくなったため、保存していない直しを取り消しました',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.21.0): 詳細フィルター(enableAdvancedFilter)の機能(advancedFilter)。チップと上部バーの要約の名前・チップのボタンの読み上げの名前と、条件の要約の文(フィルターの管理の一覧には出さない)。
+export const DEFAULT_ADVANCED_FILTER_LOCALE_TEXT = {
+  advancedFilterTitle: '詳細フィルター',
+  advancedFilterChipName: '詳細',
+  advancedFilterEdit: '詳細フィルターを編集',
+  advancedFilterClear: '詳細フィルターを外す',
+  advancedFilterCondition: '{column}: {condition}',
+  advancedFilterNot: '{condition} ではない',
+  conditionNotContains: '"{value}" を含まない',
+} satisfies Partial<GridLocaleText>;
+
+// 追加(1.21.0): 印刷(print)の機能。たくさんの行の確認・止めたときの案内・表の上の要約の行。
+export const DEFAULT_PRINT_LOCALE_TEXT = {
+  printConfirmTitle: '印刷の確認',
+  printConfirmMessage: '{count} 行を印刷します。ページの数が多くなり、時間がかかることがあります。',
+  printConfirmContinue: '印刷する',
+  printConfirmCancel: 'やめる',
+  printTooMany: '{count} 行は多すぎるため印刷できません(上限 {limit} 行)。絞り込むか、CSV で書き出してください。',
+  printEmpty: '印刷する行がありません',
+  printPreparing: '印刷の準備をしています…',
+  printSummaryRows: '{count} 行',
+  printSummaryFilter: '絞り込み: {summary}',
+  printSummarySearch: '検索: "{text}"',
+  printSummaryPrinted: '印刷 {date}',
+  printSummarySeparator: '・',
+  printUnloaded: '読み込んでいない {count} 行は入っていません',
+} satisfies Partial<GridLocaleText>;
+
 // スクロールの吹き出しとものさし(scrollHint の機能)
 export const DEFAULT_SCROLL_HINT_LOCALE_TEXT = {
   scrollHintRow: '行 {row}',

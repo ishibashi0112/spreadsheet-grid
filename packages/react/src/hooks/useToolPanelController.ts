@@ -21,6 +21,8 @@ export type UseToolPanelControllerArgs = {
   alliedRef?: RefObject<HTMLDivElement | null>;
   suppressEscape?: boolean;
   onSuppressedEscape?: () => void;
+  // 追加(1.21.0 / 詳細フィルター): 広いパネル(core の toolPanelController の wide)。
+  wide?: boolean | undefined;
 };
 
 export const useToolPanelController = (args: UseToolPanelControllerArgs) => {

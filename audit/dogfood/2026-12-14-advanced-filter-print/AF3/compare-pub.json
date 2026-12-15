@@ -1,0 +1,39 @@
+{
+ "dom": {
+  "elements": 1054,
+  "rootAttrs": "class=ssg-root ssg-root--animate-rows ssg-root--fill-height style=height: 100%;",
+  "top": "行 20000 / 20000列 9 / 9絞り込み: なし並び替え: なしフィルター管理パネルを開閉",
+  "bottom": "行 20000 / 20000列 9 / 9セル なし範囲 なし0 セル / 0 行0 列",
+  "headerHtmlLen": 0,
+  "firstRow": "2:#明細番号⋮ / 3: / 4:1T0000004",
+  "classes": "ssg-bar--bottom ssg-bar--top ssg-bar-chip ssg-bar-chip--action ssg-bar-chip--emphasis ssg-bar-container ssg-bar-group ssg-bar-input ssg-bar-input-group ssg-bar-input-icon ssg-bar-leading ssg-body-cell ssg-body-cell--align-right ssg-body-row ssg-body-row--enter ssg-cell-checkbox ssg-cell-value ssg-center-pane ssg-col-drop-indicator ssg-col-group-block ssg-col-group-cell ssg-col-group-label ssg-col-group-row ssg-col-group-title ssg-corner-cell ssg-header-actions ssg-header-cell ssg-header-cell--align-right ssg-header-cell--inline-actions ssg-header-filter-cell ssg-header-filter-chevron ssg-header-filter-corner ssg-header-filter-input ssg-header-filter-row ssg-header-filter-summary ssg-header-filter-summary--choice ssg-header-filter-summary-text ssg-header-label ssg-header-resize ssg-header-row ssg-header-row--grouped ssg-header-status ssg-icon-btn ssg-inner-row ssg-row-checkbox ssg-row-header-cell ssg-scroll-container ssg-shell ssg-tab-exit"
+ },
+ "state": "{\"version\":2,\"columnWidths\":{},\"filters\":{\"globalText\":\"\",\"columnFilters\":{}},\"sort\":[],\"columns\":[{\"key\":\"id\",\"pinned\":\"left\"},{\"key\":\"date\"},{\"key\":\"dept\"},{\"key\":\"account\"},{\"key\":\"memo\"},{\"key\":\"amount\"},{\"key\":\"tax\"},{\"key\":\"staff\"},{\"key\":\"approved\"}]}",
+ "withFilters": {
+  "shown": 414,
+  "top": "行 414 / 20000列 9 / 9絞り込み: 「山田」 + 1 列並び替え: なしフィルター管理パネルを開閉",
+  "chips": [
+   "摘要\"出張\" を含む×摘要 のフィルターを編集"
+  ]
+ },
+ "afterChipBarClearAll": {
+  "focus": "BODY.[]",
+  "global": "山田",
+  "state": "{\"globalText\":\"山田\",\"columnFilters\":{}}",
+  "shown": 2489
+ },
+ "afterChipX": "BODY.[]",
+ "columnMenu": "フィルター… | ↑昇順で並び替え | ↓降順で並び替え | 並び替えを管理… | フィルターを管理… | 列の固定› | この列の幅を自動調整 | すべての列の幅を自動調整 | 列の表示 | 列のリセット | 閉じる",
+ "panelText": "フィルター1列並び替え×グローバルフィルター\"山田\" を含む行×適用中の列フィルターはありません+ フィルターを追加…明細番号日付部門勘定科目摘要金額税区分担当承認すべてクリア",
+ "axePanel": [
+  "color-contrast:2:#\\:rd\\:-tab-sort,.ssg-filter-manage-empty",
+  "region:1:.gap-x-4"
+ ],
+ "ctrlP": {
+  "prevented": [
+   false
+  ],
+  "iframes": 0
+ },
+ "logs": []
+}

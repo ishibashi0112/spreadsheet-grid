@@ -1,0 +1,70 @@
+// シナリオ B: 列フィルター + 全体の検索 + 詳細(否定・空白・まとまり・数の境・日付の範囲)
+const { open, sleep, waitIdle, addCondition, setRow, snapshot, visibleCodes } = require('./helpers.cjs')
+const refetch = process.argv[2] || 'skeleton'
+;(async () => {
+  const { browser, page, logs } = await open({ init: () => localStorage.clear() })
+  await page.evaluate(() => { window.__serverConfig.failMode = 'off' })
+  await page.selectOption('[data-testid=refetch]', refetch)
+  await sleep(2000); await waitIdle(page)
+  // 列フィルター(rank は C 以外)を applyState で
+  await page.evaluate(() => window.__grid.current.applyState({ filters: { columnFilters: { rank: { kind: 'set', mode: 'exclude', values: ['C'] } } } }))
+  await waitIdle(page)
+  // 全体の検索を打つ
+  await page.click('.ssg-root input[placeholder=グローバルフィルター]')
+  await page.keyboard.type('システム', { delay: 30 })
+  await sleep(500); await waitIdle(page)
+  const s0 = await snapshot(page)
+  console.log('s0 counts', JSON.stringify(s0.counts), 'filtersCalls', s0.filtersCalls)
+  await page.click('[data-testid=open-adv]'); await sleep(600)
+  const r1 = await addCondition(page)
+  await setRow(page, r1, { column: 'industry', op: 'noneOf', choices: ['製造', '小売'] })
+  const r2 = await addCondition(page)
+  await setRow(page, r2, { column: 'note', op: 'notContains', value: '請求' })
+  await page.locator('.ssg-advanced-filter-add-button', { hasText: '+ まとまり' }).click(); await sleep(200)
+  const g = page.locator('.ssg-advanced-filter-group').first()
+  console.log('group join:', await g.locator('select.ssg-advanced-filter-join-select').inputValue())
+  const ga = g.locator('.ssg-advanced-filter-row').first()
+  await setRow(page, ga, { column: 'contact', op: 'startsWith', value: '山田' })
+  const gb = await addCondition(page, 0)
+  await setRow(page, gb, { column: 'employees', op: 'lessThan', value: '10' })
+  const gc = await addCondition(page, 0)
+  await setRow(page, gc, { column: 'registeredAt', op: 'between', value: '2025-01-01', to: '2025-03-31' })
+  const gd = await addCondition(page, 0)
+  await setRow(page, gd, { column: 'lastDealAt', op: 'blank' })
+  await sleep(1000)
+  const s1 = await snapshot(page)
+  console.log('draft: calls+', s1.serverCalls - s0.serverCalls, 'filters+', s1.filtersCalls - s0.filtersCalls, s1.advState)
+  await page.screenshot({ path: `../shots/07-draft-${refetch}.png` })
+  const html = await page.evaluate(() => document.querySelector('.ssg-advanced-filter-group').outerHTML.replace(/<option[^>]*>[^<]*<\/option>/g, ''))
+  console.log(html.slice(0, 1500))
+  await page.click('.ssg-advanced-filter-apply')
+  const t0 = Date.now()
+  // 適用の直後の見た目
+  await sleep(150)
+  await page.screenshot({ path: `../shots/07-applying-${refetch}.png` })
+  const busy = await page.evaluate(() => ({ busy: document.querySelector('[role=grid]')?.getAttribute('aria-busy'), refetching: !!document.querySelector('.ssg-root--refetching'), skel: document.querySelectorAll('[class*=skeleton]').length }))
+  console.log('during:', JSON.stringify(busy))
+  await waitIdle(page)
+  const s2 = await snapshot(page)
+  const newCalls = await page.evaluate((n) => window.__serverLog.slice(n).map((e) => ({ s: e.startIndex, e: e.endIndex, r: e.result, q: e.query })), s0.serverCalls)
+  console.log('getRows after apply:', newCalls.length, JSON.stringify(newCalls.map(c => [c.s, c.e, c.r])))
+  console.log('query:', JSON.stringify(newCalls[0]?.q))
+  console.log('filters+', s2.filtersCalls - s0.filtersCalls, 'states+', s2.statesCalls - s0.statesCalls)
+  const expected = await page.evaluate(() => {
+    const keys = ['code', 'company', 'contact', 'prefecture', 'region', 'industry', 'note']
+    return window.__customers.filter((c) =>
+      c.rank !== 'C' &&
+      keys.some((k) => String(c[k] ?? '').toLowerCase().includes('システム')) &&
+      !['製造', '小売'].includes(c.industry) &&
+      !c.note.includes('請求') &&
+      (c.contact.startsWith('山田') || (c.employees !== null && c.employees < 10) || (c.registeredAt >= '2025-01-01' && c.registeredAt <= '2025-03-31') || c.lastDealAt === '')
+    ).length
+  })
+  console.log('counts', JSON.stringify(s2.counts), 'expected', expected)
+  console.log('chips', JSON.stringify(s2.topSummary.filter(x => x.includes('bar-chip') || x.includes('filter-chip '))))
+  console.log('advState', s2.advState)
+  console.log('state.filters', JSON.stringify(await page.evaluate(() => window.__grid.current.getState().filters)))
+  await page.screenshot({ path: `../shots/07-applied-${refetch}.png` })
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

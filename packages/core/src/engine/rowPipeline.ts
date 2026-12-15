@@ -10,6 +10,7 @@
 //   (11-A 系 / DS-2 の参照安定方針を維持)。
 import type {
   ColumnFilterValue,
+  GridAdvancedFilter,
   GridColumn,
   GridGroupRow,
   GridRowKey,
@@ -90,6 +91,9 @@ export type RowOrderInputs<T> = {
   // 追加(1.13.0 / 差分の表示): changedOnly で変更のある行だけに絞る(engine/diffStage)。rowKeyGetter は行のキーを読むため。
   diff?: DiffStageInputs<T> | null;
   rowKeyGetter?: ((row: T, index: number) => GridRowKey) | undefined;
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルター(列フィルターの段の後に「かつ」で掛ける。無ければ null / 未指定)。
+  //   manualFiltering のときは掛けません(列フィルターと同じく絞り込みを外へ任せる)。
+  advancedFilter?: GridAdvancedFilter | null | undefined;
 };
 
 export type RowOrderResolution = {
@@ -153,6 +157,8 @@ export type ServerSideQueryInputs = {
   // 追加(監査 L-15): 相対日付プリセットを解決した範囲のキー(RowOrderInputs.relativeDateKey と同じ)。'' 以外なら
   //   queryKey に含め、範囲が変わったら取り直します(プリセットは相対のままサーバへ送るため、query 自体は変わらない)。
   relativeDateKey?: string;
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルター(効いていなければ null / 未指定)。query.advancedFilter に載せます。
+  advancedFilter?: GridAdvancedFilter | null | undefined;
 };
 
 export type ServerSideQueryResolution = {
@@ -234,7 +240,10 @@ export const createSortedOrderResolver = <T,>() => {
 };
 
 // 機能セットのうち行パイプラインが使う部品です(createGridEngine が渡す)。
-export type RowPipelineFeatures = Pick<GridCoreFeatures, 'filtering' | 'labelRow' | 'grouping' | 'treeData' | 'diffView'>;
+export type RowPipelineFeatures = Pick<
+  GridCoreFeatures,
+  'filtering' | 'labelRow' | 'grouping' | 'treeData' | 'diffView' | 'advancedFilter'
+>;
 
 // 変更(差し込み式 段階 5): 列フィルターの段(engine/columnFilterStage)は機能セットの filtering から受けます。
 //   無ければ列フィルターは評価しません(グローバルフィルター済み order をそのままソートへ)。ラベル行の配置 / 表示順 /
@@ -242,6 +251,8 @@ export type RowPipelineFeatures = Pick<GridCoreFeatures, 'filtering' | 'labelRow
 //   開閉の適用は機能セットの grouping から受け、無ければ作りません(列の解決が行グルーピングを無効にする)。
 export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => {
   const filterColumns = features.filtering?.createColumnFilterStage<T>();
+  // 追加(1.21.0 / 詳細フィルター): 詳細フィルターの段(機能セットに advancedFilter があるときだけ。engine/advancedFilterStage)。
+  const filterAdvanced = features.advancedFilter?.createAdvancedFilterStage<T>() ?? null;
   const labelRowFeature = features.labelRow;
   const groupingFeature = features.grouping;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの段(機能セットに treeData があるときだけ。engine/treeStage)。
@@ -251,6 +262,10 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   const diffStage =
     features.diffView?.createDiffStage<T>(
       features.filtering ? () => (features.filtering as NonNullable<RowPipelineFeatures['filtering']>).createColumnFilterStage<T>() : undefined,
+      // 追加(1.21.0): 削除の行にも詳細フィルターを掛けます(データの行とは別の段)。
+      features.advancedFilter
+        ? () => (features.advancedFilter as NonNullable<RowPipelineFeatures['advancedFilter']>).createAdvancedFilterStage<T>()
+        : undefined,
     ) ?? null;
   const memoBaseOrder = createMemo((rowCount: number) => createSourceOrder(rowCount));
   // 追加(label-row ①): ラベル行の配置(rows / 述語が変わったときだけ 1 パス)と、ラベル行を除いた恒等 order。
@@ -361,12 +376,14 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       columnFilters: Record<string, ColumnFilterValue>,
       sortingEnabled: boolean,
       sort: GridSortState,
+      advancedFilter: GridAdvancedFilter | null,
     ): ServerSideQuery =>
       isServerSide
         ? buildServerSideQuery({
             globalText: globalFilterEnabled ? globalText : '',
             columnFilters: columnFilterEnabled ? columnFilters : EMPTY_COLUMN_FILTERS,
             sort: sortingEnabled ? sort : EMPTY_SORT,
+            advancedFilter,
           })
         : EMPTY_SERVER_QUERY,
   );
@@ -395,6 +412,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       pending?: boolean | undefined;
       // 追加(1.13.0): 差分の表示の changedOnly(変更のある行だけ = 絞り込みとして扱う)。
       changedOnly?: boolean | undefined;
+      // 追加(1.21.0): 詳細フィルター(効いていなければ null / 未指定)。
+      advancedFilter?: GridAdvancedFilter | null | undefined;
     }): string | null => treeStage?.resolveFilterSignature(inputs) ?? null,
     // 最後に解決したツリーデータの段(無効なら null)。
     getTreeStage: (): TreeStageResolution<T> | null => treeStage?.getStage() ?? null,
@@ -448,7 +467,17 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       const columnFilteredOrder = filterColumns
         ? filterColumns(rows, globalFilteredOrder, filterSortColumns, columnFilters, inputs.relativeDateKey ?? '')
         : globalFilteredOrder;
-      const sortedOrder = resolveSorted(rows, columnFilteredOrder, filterSortColumns, sort);
+      // 追加(1.21.0 / 詳細フィルター): 列フィルターの後に詳細フィルター(「かつ」)。手動フィルターのときは掛けません。
+      const advancedFilteredOrder = filterAdvanced
+        ? filterAdvanced(
+            rows,
+            columnFilteredOrder,
+            filterSortColumns,
+            inputs.manualFiltering ? null : (inputs.advancedFilter ?? null),
+            inputs.relativeDateKey ?? '',
+          )
+        : columnFilteredOrder;
+      const sortedOrder = resolveSorted(rows, advancedFilteredOrder, filterSortColumns, sort);
       // 追加(1.13.0): changedOnly で変更のある行だけに絞る(並べた後に絞る = 並びは同じ)。
       const order =
         diffStage && inputs.diff && inputs.rowKeyGetter
@@ -535,6 +564,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
         columnFilters,
         sortingEnabled,
         sort,
+        // 追加(1.21.0): 詳細フィルター(列フィルターが効いていない表では載せない)。
+        columnFilterEnabled ? (inputs.advancedFilter ?? null) : null,
       );
       return memoServerQueryPair(query, memoServerQueryKey(isServerSide, query, inputs.relativeDateKey ?? ''));
     },

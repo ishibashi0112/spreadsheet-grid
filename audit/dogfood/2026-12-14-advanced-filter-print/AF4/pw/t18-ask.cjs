@@ -1,0 +1,33 @@
+const { open, sleep, waitIdle, snapshot } = require('./helpers.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  await page.evaluate(() => { window.__serverConfig.failMode = 'off' })
+  await sleep(1500); await waitIdle(page, 800)
+  // 詳細フィルター + 列フィルターを入れる
+  await page.evaluate(() => window.__grid.current.applyState({ filters: { columnFilters: { industry: { kind: 'set', mode: 'include', values: ['IT', '製造'] } }, advancedFilter: { join: 'or', items: [{ columnKey: 'annualSales', filter: { kind: 'number', value: '>= 4000000' } }, { columnKey: 'note', filter: { kind: 'text', value: '' , mode: 'notBlank' } }] } } }))
+  await sleep(1500); await waitIdle(page, 800)
+  const s0 = await page.evaluate(() => ({ st: window.__grid.current.getState().filters, srv: window.__serverLog.length }))
+  console.log('0 state', JSON.stringify(s0.st), JSON.stringify((await snapshot(page)).counts))
+  const ask = async (text) => {
+    const n0 = await page.evaluate(() => ({ srv: window.__serverLog.length, asks: window.__log.asks.length }))
+    await page.fill('.ssg-ask-input', text)
+    await page.keyboard.press('Enter')
+    await sleep(1800); await waitIdle(page, 700)
+    const r = await page.evaluate(() => ({ st: window.__grid.current.getState(), srv: window.__serverLog.length, lastQ: window.__serverLog.at(-1)?.query, req: window.__log.asks.at(-1), msg: document.querySelector('.ssg-ask')?.innerText }))
+    console.log('--- ask', text, 'server+', r.srv - n0.srv)
+    console.log('  filters', JSON.stringify(r.st.filters), 'sort', JSON.stringify(r.st.sort))
+    console.log('  bar text:', JSON.stringify(r.msg))
+    console.log('  counts', JSON.stringify(await page.evaluate(() => window.__grid.current.getRowCounts())))
+    return r
+  }
+  const r1 = await ask('関東の S ランク')
+  console.log('  request prompt mentions 詳細?', /詳細|advanced/i.test(JSON.stringify(r1.req)), 'state in request:', JSON.stringify(r1.req?.state?.filters ?? r1.req?.prompt?.slice(0, 0)))
+  require('fs').writeFileSync('../shots/18-ask-request.json', JSON.stringify(r1.req, null, 1))
+  await page.screenshot({ path: '../shots/18-ask-replace.png' })
+  console.log('  last query', JSON.stringify(r1.lastQ))
+  const r2 = await ask('売上が多い順')
+  const r3 = await ask('条件を全部消して')
+  await page.screenshot({ path: '../shots/18-ask-clear.png' })
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

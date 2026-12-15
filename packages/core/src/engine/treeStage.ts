@@ -5,6 +5,7 @@
 //   組み込まないときの大きさに入れないため。行パイプラインはツリーデータの段を通さず、ハンドルは平らな表のまま)。
 import type {
   ColumnFilterValue,
+  GridAdvancedFilter,
   GridColumn,
   GridRowKey,
   GridSortState,
@@ -306,12 +307,14 @@ export const createTreeStage = <T,>() => {
       globalText: string,
       columnFilters: Record<string, ColumnFilterValue>,
       relativeDateKey: string,
+      advancedFilter: GridAdvancedFilter | null,
     ): string | null => {
       if (manualFiltering) {
         return null;
       }
-      const query = buildServerSideQuery({ globalText, columnFilters, sort: EMPTY_SORT });
-      if (query.globalText === undefined && query.columnFilters === undefined) {
+      // 変更(1.21.0): 詳細フィルターも条件に入れます。
+      const query = buildServerSideQuery({ globalText, columnFilters, sort: EMPTY_SORT, advancedFilter });
+      if (query.globalText === undefined && query.columnFilters === undefined && query.advancedFilter === undefined) {
         return null;
       }
       const key = serializeServerSideQuery(query);
@@ -348,6 +351,7 @@ export const createTreeStage = <T,>() => {
       relativeDateKey?: string | undefined;
       pending?: boolean | undefined;
       changedOnly?: boolean | undefined;
+      advancedFilter?: GridAdvancedFilter | null | undefined;
     }): string | null => {
       if (inputs.pending === true && lastTreeFilterSignature !== undefined) {
         return lastTreeFilterSignature;
@@ -357,6 +361,7 @@ export const createTreeStage = <T,>() => {
         inputs.globalText,
         inputs.columnFilters,
         inputs.relativeDateKey ?? '',
+        inputs.advancedFilter ?? null,
       );
       // 追加(1.13.0 の実アプリでの点検 RD6-02): 差分の表示の changedOnly も絞り込みとして扱います(変更のある行 = 当たった行と
       //   その上の親を出す。条件の文字列が null のままだと、木の段が行の並びを読まず、全部の行が出ていた)。

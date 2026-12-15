@@ -23,10 +23,12 @@
 
 import type {
   ColumnFilterValue,
+  GridAdvancedFilter,
   GridSortState,
   ServerSideQuery,
 } from '../model/gridTypes.unbound';
 import { isActiveColumnFilterValue } from './filtering';
+import { normalizeAdvancedFilter } from './advancedFilter';
 
 // clientSide の UI 状態 3 種から ServerSideQuery を組み立てます。
 //   - globalText は trim 後非空のときだけ載せます。
@@ -34,10 +36,12 @@ import { isActiveColumnFilterValue } from './filtering';
 //     (空 text / 値なし select 等は除外。clientSide の compileSingleColumnFilter と同じ有効判定)。
 //   - sort は非空のときだけ載せます。
 //   いずれも無ければそのキー自体を省き、空 query {} を返します(無フィルター時の安定ベースライン)。
+// 変更(1.21.0 / 詳細フィルター): advancedFilter(詳細フィルター)は効く条件があるときだけ、正規化した形で載せます。
 export const buildServerSideQuery = (input: {
   globalText: string;
   columnFilters: Record<string, ColumnFilterValue>;
   sort: GridSortState;
+  advancedFilter?: GridAdvancedFilter | null | undefined;
 }): ServerSideQuery => {
   const query: ServerSideQuery = {};
 
@@ -63,6 +67,11 @@ export const buildServerSideQuery = (input: {
     query.sort = input.sort;
   }
 
+  const advancedFilter = normalizeAdvancedFilter(input.advancedFilter);
+  if (advancedFilter) {
+    query.advancedFilter = advancedFilter;
+  }
+
   return query;
 };
 
@@ -77,9 +86,11 @@ export const serializeServerSideQuery = (query: ServerSideQuery): string => {
 
   const sort = query.sort ?? [];
 
+  // 変更(1.21.0): 詳細フィルターは有るときだけ a に入れます(無い表の queryKey は 1.20 と同じ文字列)。
   return JSON.stringify({
     g: query.globalText ?? '',
     s: sort.map((entry) => [entry.columnKey, entry.direction]),
     c: sortedFilters,
+    ...(query.advancedFilter ? { a: query.advancedFilter } : {}),
   });
 };

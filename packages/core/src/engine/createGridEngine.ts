@@ -12,6 +12,7 @@ import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { GridUiState } from '../model/gridTypes.unbound';
 import { dropUnknownColumnKeys, migrateGridStatePatch } from '../logic/gridState';
+import { warnUnreadableAdvancedFilter } from '../logic/advancedFilterWarnings';
 import type { GridColumnState } from '../model/gridTypes.core';
 import {
   createDetailIndexCacheHolder,
@@ -237,16 +238,22 @@ const resolveInitialUiState = (
   if (initialState === undefined || initialState === null) {
     return state;
   }
-  const { patch, dropped } = dropUnknownColumnKeys(
-    migrateGridStatePatch(initialState),
-    new Set(columns.map((column) => column.key)),
-  );
+  const migrated = migrateGridStatePatch(initialState);
+  const { patch, dropped } = dropUnknownColumnKeys(migrated, new Set(columns.map((column) => column.key)));
   if (
     process.env.NODE_ENV !== 'production' &&
     !(typeof initialState === 'object' && warnedInitialStates.has(initialState))
   ) {
     if (typeof initialState === 'object') {
       warnedInitialStates.add(initialState);
+    }
+    // 追加(1.21.0 の実アプリの点検 AF4-05): 読めずに捨てた詳細フィルターの条件。
+    if (migrated.filters?.advancedFilter !== undefined) {
+      warnUnreadableAdvancedFilter(
+        'initialState',
+        (initialState as { filters?: { advancedFilter?: unknown } }).filters?.advancedFilter,
+        migrated.filters.advancedFilter,
+      );
     }
     if (dropped.length > 0) {
       const list = dropped.map((key) => `\`${key}\``).join(', ');
@@ -274,6 +281,8 @@ const resolveInitialUiState = (
       gridActions.setAllFilters({
         globalText: patch.filters.globalText ?? '',
         columnFilters: patch.filters.columnFilters ?? {},
+        // 追加(1.21.0 / 詳細フィルター): 渡したときだけ入れます(無ければ 1.20 と同じ形)。
+        ...(patch.filters.advancedFilter ? { advancedFilter: patch.filters.advancedFilter } : {}),
       }),
     );
   }
@@ -408,11 +417,17 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     globalText: initialUiState.filters.globalText,
     columnFilterEnabled: init.serverSide.enableColumnFilter,
     columnFilters: initialUiState.filters.columnFilters,
+    advancedFilter: initialUiState.filters.advancedFilter ?? null,
     sortingEnabled: init.serverSide.enableSorting,
     sort: initialUiState.sort,
     relativeDateKey:
       init.serverSide.isServerSide && init.serverSide.enableColumnFilter && resolveRelativeDateKey
-        ? resolveRelativeDateKey(init.columnInputs.columns, initialUiState.filters.columnFilters, dateRollover.getSnapshot())
+        ? resolveRelativeDateKey(
+            init.columnInputs.columns,
+            initialUiState.filters.columnFilters,
+            dateRollover.getSnapshot(),
+            initialUiState.filters.advancedFilter ?? null,
+          )
         : undefined,
   });
   const serverSideQueryStore = createDebouncedValueStore(

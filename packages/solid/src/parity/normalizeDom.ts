@@ -1,7 +1,8 @@
 // React 版と Solid 版の DOM を比べるための書き出し(並びの差だけを消した、要素 1 つを 1 行にした文字列)。
 //   - 属性は名前の順、class は語の順、style はプロパティの順(どちらも CSSOM を通した値で比べる)。
 //   - id(React の useId と Solid の createUniqueId で形が違う)は出てきた順の番号へ置き換え、id を指す属性
-//     (aria-activedescendant など)も同じ番号へ。
+//     (aria-activedescendant など)も同じ番号へ。詳細フィルターの下書きの項目の印(data-ssg-advanced-filter-id。
+//     作った順の通し番号で、表を作った回数で変わる)も同じ番号へ。
 //   - コメントと空の文字は捨て、隣り合う文字はつなぐ(フレームワークが文字を分けて置く差を消す)。
 //   - 入力欄は今の値(プロパティ)を比べ、input の value 属性と textarea の中の文字は見ない(React は制御された入力欄の
 //     defaultValue = value 属性 / textarea の中の文字も書き、Solid はプロパティだけを書く。画面と読み上げに出るのはプロパティ)。
@@ -62,7 +63,7 @@ const normalizeAttributes = (element: Element, ids: IdMap): string => {
       if (value === '') {
         continue;
       }
-    } else if (name === 'id') {
+    } else if (name === 'id' || name === 'data-ssg-advanced-filter-id') {
       value = mapId(ids, raw);
     } else if (ID_REFERENCE_ATTRIBUTES.has(name)) {
       value = raw

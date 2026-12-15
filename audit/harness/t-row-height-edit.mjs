@@ -124,6 +124,11 @@ const useValidateRow = (page) =>
     }),
   );
   await waitIdle(page, 300);
+  // 高さが変わった行より下の行は位置の変化を transform の transition で滑る(animateRows)。300ms ではまだ滑っている途中のことがあり
+  //   (1.20.0 でも同じ。CPU が混んでいると 1〜2px 手前)、位置を比べる前に動きが終わるのを待つ。
+  await page
+    .waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running'), null, { timeout: 3000 })
+    .catch(() => {});
   const base = await page.evaluate(() => {
     const el = document.querySelector('.ssg-body-row[data-row-index="0"]');
     return el ? el.getBoundingClientRect().height : null;

@@ -3,6 +3,7 @@ import type {
   ColumnFilterValue,
   GridColumn,
   GridColumnState,
+  GridFilterState,
   GridSortEntry,
   GridState,
   ParsedDateFilter,
@@ -15,7 +16,13 @@ import { normalizeDateFilterPresets, type NormalizedDateFilterPreset } from './d
 import { parseNumberText } from './editorValues';
 import { createColumnFilterDescribeOptions, describeColumnFilterValue } from './filterSummary';
 import { formatDateKey, toDateKey } from './filtering';
-import { cloneColumnFilterValue, isSameColumnFilterValue, isSameFilterState, isSameSortState } from './gridState';
+import {
+  cloneAdvancedFilter,
+  cloneColumnFilterValue,
+  isSameColumnFilterValue,
+  isSameFilterState,
+  isSameSortState,
+} from './gridState';
 import { isAiFixedColumnFilter } from './columnFilterConditions';
 import { formatParsedNumberFilter } from './numberFilterCondition';
 // 追加(英語対応): /ai の文言(既定 = 日本語)。
@@ -106,6 +113,9 @@ export type GridAskResult =
       changed: boolean;
       // 使えなかった部分(localeText の文言。既定は日本語)。
       dropped: string[];
+      // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。localeText の文言)。使えなかった
+      //   部分ではないので dropped とは分けます(無ければ空の配列)。
+      kept?: string[] | undefined;
       // AI が「できなかった」と書いてきた文(無ければ null)。
       unsupported: string | null;
     }
@@ -627,6 +637,15 @@ const columnLabel = (value: unknown, t: GridAskLocaleText): string =>
   formatLocaleText(t.quote, { text: toText(value) === '' ? t.unnamed : quote(value, t) });
 
 const tooLongText = (t: GridAskLocaleText): string => formatLocaleText(t.textTooLong, { limit: TEXT_LIMIT });
+
+// 追加(1.21.0 / 詳細フィルター): 今の状態の詳細フィルターを複製して残します(AI は詳細フィルターを変えない)。
+// 追加(1.21.0 / 詳細フィルター): AI では変えずに残した条件の知らせ(詳細フィルターがあるとき。replace でも refine でも残す)。
+//   変更(1.21.0 の実アプリの点検 AF4-04): 使えなかった部分(dropped)から分けました。
+const keptNotes = (state: GridState, t: GridAskLocaleText): string[] =>
+  state.filters.advancedFilter ? [t.advancedFilterKept] : [];
+
+const withKeptAdvancedFilter = (state: GridState, filters: GridFilterState): GridFilterState =>
+  state.filters.advancedFilter ? { ...filters, advancedFilter: cloneAdvancedFilter(state.filters.advancedFilter) } : filters;
 
 // 列についての理由(「列の名前: 理由」)。
 const columnReason = (title: string, reason: string, t: GridAskLocaleText): string =>
@@ -1299,17 +1318,18 @@ export const readGridAskAnswer = <T,>(
       state: {
         version: state.version,
         columnWidths: { ...state.columnWidths },
-        filters: {
+        filters: withKeptAdvancedFilter(state, {
           globalText: state.filters.globalText,
           columnFilters: Object.fromEntries(
             Object.entries(state.filters.columnFilters).map(([key, value]) => [key, cloneColumnFilterValue(value)]),
           ),
-        },
+        }),
         sort: state.sort.map((entry) => ({ ...entry })),
         columns: state.columns?.map((entry) => ({ ...entry })),
       },
       changed: false,
       dropped: limitDropped(dropped, t),
+      kept: keptNotes(state, t),
       unsupported,
     };
   }
@@ -1326,7 +1346,7 @@ export const readGridAskAnswer = <T,>(
   const nextState: GridState = {
     version: state.version,
     columnWidths: { ...state.columnWidths },
-    filters: { globalText, columnFilters: Object.fromEntries(columnFilters) },
+    filters: withKeptAdvancedFilter(state, { globalText, columnFilters: Object.fromEntries(columnFilters) }),
     sort,
     columns: nextColumns,
   };
@@ -1335,6 +1355,7 @@ export const readGridAskAnswer = <T,>(
     state: nextState,
     changed: !isSameGridAskView(nextState, state),
     dropped: limitDropped(dropped, t),
+    kept: keptNotes(state, t),
     unsupported,
   };
 };
@@ -1419,7 +1440,7 @@ export const removeGridAskItem = (state: GridState, id: string): GridState => {
   }
   return {
     ...state,
-    filters: { globalText, columnFilters },
+    filters: withKeptAdvancedFilter(state, { globalText, columnFilters }),
     sort: sort.map((entry) => ({ ...entry })),
     columns: columns?.map((entry) => ({ ...entry })),
   };

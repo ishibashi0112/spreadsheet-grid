@@ -115,6 +115,7 @@ import { useGridClipboardController } from './hooks/useGridClipboardController';
 import { useGridBarContext } from './hooks/useGridBarContext';
 import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type {
+  DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
   DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
   DEFAULT_ROW_EDIT_LOCALE_TEXT,
@@ -241,6 +242,7 @@ import type {
   CellCoord,
   CellRenderState,
   ColumnFilterValue,
+  GridAdvancedFilter,
   GridColumn,
   // 追加(1.8.0): 右クリックメニューの「変更を取り消す」の項目の型です。
   GridContextMenuItem,
@@ -291,6 +293,7 @@ import { CheckboxCell } from './editors/CheckboxCell';
 // 変更(lazy-popups): 列フィルターポップオーバーとツールパネル(+ 3 タブ)は別チャンクへ分けて遅延読み込みします
 //   (view/lazyPopups。シェルから部品を静的に import しないこと = 初期チャンクへ戻ってしまう)。
 import type { ToolPanelViews } from './view/lazyPopups';
+import type { AdvancedFilterBuilderColumn } from './view/AdvancedFilterBuilder';
 // 追加(13-A): 列メニュー popover(列固定の切替 UI)です。
 import DefaultGridBottomBar from './view/DefaultGridBottomBar';
 import DefaultGridTopBar from './view/DefaultGridTopBar';
@@ -322,6 +325,10 @@ import type { GridShellFeatures } from './features/types';
 import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import { describeMultiSelectColumnProblems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
+import {
+  warnAdvancedFilterRemovedColumns,
+  warnOpenAdvancedFilterBlocked,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterWarnings';
 // import ColumnChooserPanel, {
 //   type ColumnChooserItem,
 // } from './view/ColumnChooserPanel';
@@ -339,6 +346,8 @@ const EMPTY_ROWS: never[] = [];
 const NO_HEADER_COLUMN_FILTERS: Record<string, never> = {};
 // 追加(段階 2 DU-11): グルーピングしていないときのグループ元の列(参照を保つ)。
 const EMPTY_GROUP_COLUMNS: never[] = [];
+// 追加(1.21.0): 詳細フィルターの組み立ての画面で選べる列(効いていないとき)。
+const EMPTY_ADVANCED_FILTER_COLUMNS: readonly AdvancedFilterBuilderColumn[] = [];
 // 追加(1.17.0 / 見出しのフィルター欄): 欄の段が無いときの欄のある列(参照を安定させる)と、機能が無い構成のコントローラの代わり。
 const EMPTY_HEADER_FILTER_COLUMNS: HeaderFilterColumnInfo[] = [];
 const NOOP_HEADER_FILTER_CONTROLLER: ControllerLike<HeaderFilterControllerArgs> = { update: () => {} };
@@ -443,6 +452,8 @@ export function useGridShell<T extends object>({
   copyHeaders,
   // 追加(1.10.0 / Excel のキー): 既定(省略)は切り取りだけ。
   excelShortcuts,
+  // 追加(1.21.0 / 印刷): 表にフォーカスがある間の Ctrl+P(Mac は ⌘P)で表を印刷する(既定 false = ブラウザの印刷のまま。機能 print)。
+  printShortcut = false,
   // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出す(既定 false = opt-in)。
   newRow,
   // 変更(THEME-2): rowHeight / headerHeight の既定は density プリセットから解決します(本体冒頭)。
@@ -609,6 +620,8 @@ export function useGridShell<T extends object>({
   headerFilters,
   headerFilterHeight: headerFilterHeightProp,
   filterConditions,
+  // 追加(1.21.0 / 詳細フィルター): 条件をまとまりで組み合わせる画面(ツールパネルの「フィルター」のタブ。既定 false。機能 advancedFilter)。
+  enableAdvancedFilter = false,
   // 追加(1.9.0 / ツリーデータ): 平らな rows と親の行のキーから作る開閉できる階層の表。
   treeData,
   onTreeRowOpenChange,
@@ -945,6 +958,14 @@ export function useGridShell<T extends object>({
   const sortingEnabled = enableSorting;
   const columnFilterEnabled = enableColumnFilter;
   const globalFilterEnabled = enableGlobalFilter;
+  // 追加(1.21.0 / 詳細フィルター): 機能セットに advancedFilter があり、列フィルターが効く表だけ(ツールパネルの「フィルター」の
+  //   タブに組み立ての画面を出し、パネルを広くする)。
+  const advancedFilterFeature = enableAdvancedFilter && columnFilterEnabled ? features.advancedFilter : undefined;
+  const advancedFilterActive = advancedFilterFeature !== undefined;
+  // 組み立ての画面の下書きの置き場(表ごとに 1 つ。機能が無ければ null)。
+  const [advancedFilterDraftStore] = useState(() => features.advancedFilter?.createAdvancedFilterDraftStore() ?? null);
+  // 追加(1.21.0 / 印刷): printShortcut の表で、表の中の Ctrl+P / ⌘P を表の印刷にする(機能 print が要る)。
+  const printShortcutKey = printShortcut ? features.print?.isPrintShortcutEvent : undefined;
 
   // ── store(非依存化 ④-1)──────────────────────────────
   // 変更: useReducer → React 非依存の外部 store(model/gridStore)+ useSyncExternalStore 購読。
@@ -1367,6 +1388,7 @@ export function useGridShell<T extends object>({
     alliedRef: filterPopoverRef,
     suppressEscape: isFilterPopoverOpen,
     onSuppressedEscape: closeColumnFilterPopover,
+    wide: advancedFilterActive,
   });
 
   // 追加(lazy-popups): 列フィルターポップオーバー / ツールパネルの部品(別チャンク)の読み込み状態です。
@@ -1438,11 +1460,15 @@ export function useGridShell<T extends object>({
   //   effect 内で保持します。
   const prevColumnsForWidths = useRef<GridColumn<T>[] | null>(null);
   useEffect(() => {
+    // 追加(1.21.0 の実アプリの点検 AF1-03): 外した列の条件が詳細フィルターから外れることを開発時に知らせます。
+    if (process.env.NODE_ENV !== 'production') {
+      warnAdvancedFilterRemovedColumns(gridStore.getState().filters.advancedFilter, prevColumnsForWidths.current, columns);
+    }
     dispatch(gridActions.reconcileColumnWidths(prevColumnsForWidths.current, columns));
     prevColumnsForWidths.current = columns;
     // 注記(非依存化 ④-1): dispatch は store のメソッドで参照安定ですが、useReducer 由来ではなくなった
-    //   ため exhaustive-deps が安定と判定できません。deps に明示します(再実行は起きません)。
-  }, [columns, dispatch]);
+    //   ため exhaustive-deps が安定と判定できません。deps に明示します(再実行は起きません)。gridStore も同じく安定です。
+  }, [columns, dispatch, gridStore]);
 
   // ── row models (source → filtered → sorted) ──────────
   // 変更(DS-4 #1): 候補収集は logic/selectOptions の共有コレクタへ移管しました。
@@ -1491,6 +1517,15 @@ export function useGridShell<T extends object>({
   const filtersUrgent = isUrgentFilters(uiState.filters);
   const laggingColumnFilters = useDeferredValue(columnFilters);
   const deferredColumnFilters = filtersUrgent ? columnFilters : laggingColumnFilters;
+  // 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルター(機能が無い・prop が無い表では状態にあっても null)。行の並びは
+  //   列フィルターと同じく遅れた値で絞り、serverSide の query は今の値。
+  const appliedAdvancedFilter = advancedFilterActive ? (uiState.filters.advancedFilter ?? null) : null;
+  const laggingAdvancedFilter = useDeferredValue(appliedAdvancedFilter);
+  const deferredAdvancedFilter = filtersUrgent ? appliedAdvancedFilter : laggingAdvancedFilter;
+  // 詳細フィルターがほかの所(チップの ×・applyState・すべてクリア)で変わったら、組み立ての画面の下書きを捨てます。
+  useEffect(() => {
+    advancedFilterDraftStore?.syncApplied(appliedAdvancedFilter);
+  }, [advancedFilterDraftStore, appliedAdvancedFilter]);
 
   // ── row order pipeline (DS-2) ─────────────────────────
   // 変更(DS-2): オブジェクト配列チェーン(source→global→column→sort の {row,...}[])を
@@ -1569,6 +1604,8 @@ export function useGridShell<T extends object>({
       columnFilterEnabled,
       columnFilters,
       deferredColumnFilters,
+      advancedFilter: appliedAdvancedFilter,
+      deferredAdvancedFilter,
       manualFiltering,
       isServerSide,
       dateRollover: engine.dateRollover,
@@ -1612,6 +1649,7 @@ export function useGridShell<T extends object>({
             showRemoved: diffShowRemoved,
             filterSortColumns,
             columnFilters: manualFiltering || !filteringAvailable ? EMPTY_DIFF_COLUMN_FILTERS : deferredColumnFilters,
+            advancedFilter: manualFiltering || !filteringAvailable ? null : deferredAdvancedFilter,
             relativeDateKey,
             globalFilterColumns,
             globalFilterMatch,
@@ -1627,6 +1665,7 @@ export function useGridShell<T extends object>({
       manualFiltering,
       filteringAvailable,
       deferredColumnFilters,
+      deferredAdvancedFilter,
       relativeDateKey,
       globalFilterColumns,
       globalFilterMatch,
@@ -1647,6 +1686,8 @@ export function useGridShell<T extends object>({
         //   グループごと並び替わる / フィルターで絞れる。旧実装は黙って無視していた)。
         filterSortColumns,
         columnFilters: deferredColumnFilters,
+        // 追加(1.21.0): 列フィルターの後に「かつ」で掛ける詳細フィルター。
+        advancedFilter: deferredAdvancedFilter,
         globalFilteredOrder,
         sort: uiState.sort,
         rowDragAvailable,
@@ -1665,6 +1706,7 @@ export function useGridShell<T extends object>({
       labelLayout,
       filterSortColumns,
       deferredColumnFilters,
+      deferredAdvancedFilter,
       globalFilteredOrder,
       uiState.sort,
       rowDragAvailable,
@@ -1717,7 +1759,8 @@ export function useGridShell<T extends object>({
   //   フィルター結果が 0 件でも noRowsText だった)。
   const filterConditionsActive =
     globalFilterText.trim().length > 0 ||
-    Object.keys(uiState.filters.columnFilters).length > 0;
+    Object.keys(uiState.filters.columnFilters).length > 0 ||
+    appliedAdvancedFilter !== null;
   const manualFilterActive = manualFiltering && filterConditionsActive;
   // 追加(1.9.0 / ツリーデータ): 木の段の入力。絞り込みの条件の文字列は、行の並びと同じく遅れた値から作ります(全体フィルターの
   //   文字は useDeferredValue で遅れ、大きな表では時間分割で当たる。条件だけ先に変わると、前の並びの行が全部「当たった行」に
@@ -1729,6 +1772,7 @@ export function useGridShell<T extends object>({
             manualFiltering: manualFiltering || !filteringAvailable,
             globalText: globalFilterEnabled ? treeGlobalText : '',
             columnFilters: deferredColumnFilters,
+            advancedFilter: deferredAdvancedFilter,
             relativeDateKey,
             pending: globalFilterStatus === 'filtering',
             changedOnly: diffChangedOnly,
@@ -1743,6 +1787,7 @@ export function useGridShell<T extends object>({
       globalFilterEnabled,
       treeGlobalText,
       deferredColumnFilters,
+      deferredAdvancedFilter,
       relativeDateKey,
       globalFilterStatus,
     ],
@@ -1863,6 +1908,8 @@ export function useGridShell<T extends object>({
         sortingEnabled,
         sort: uiState.sort,
         relativeDateKey,
+        // 追加(1.21.0): 詳細フィルターは query.advancedFilter に載せます。
+        advancedFilter: appliedAdvancedFilter,
       }),
     [
       rowPipeline,
@@ -1874,6 +1921,7 @@ export function useGridShell<T extends object>({
       sortingEnabled,
       uiState.sort,
       relativeDateKey,
+      appliedAdvancedFilter,
     ],
   );
 
@@ -5988,6 +6036,8 @@ export function useGridShell<T extends object>({
     loading,
     // 追加(dogfood DF-20): フィルターの機能が無い構成では、状態のフィルターを「Filter: …」に数えません。
     filtersApplied: filteringAvailable,
+    // 追加(1.21.0 / 詳細フィルター): 絞り込みの要約に「詳細」を足す(効いているときだけ)。
+    advancedFilterLabel: appliedAdvancedFilter !== null ? localeTexts.advancedFilterChipName : null,
     // 追加(1.19.0 / 複数の範囲): 足した範囲と、番地の「B3:D5, F2:F8 ほか 2」を作る部品。
     extraSelections: barExtraSelections,
     summarizeRanges: multiRangeActive ? multiRangeParts?.summarizeSelectionRangesForBar : undefined,
@@ -6331,6 +6381,111 @@ export function useGridShell<T extends object>({
     />
   ) : null;
 
+  // 変更(1.21.0): グローバルフィルターの行を出すか(詳細フィルターの節の「ほかに … も効いています」にも使うので前へ)。
+  const showGlobalFilterRow =
+    globalFilterEnabled && globalFilterText.trim().length > 0;
+  // ── 詳細フィルター(1.21.0 / enableAdvancedFilter)────────────────
+  // ツールパネルの「フィルター」のタブの組み立ての画面(機能 advancedFilter。後から読む)・チップ「詳細: …」・ハンドルの
+  //   openAdvancedFilter。下書きは表ごとの置き場(タブを閉じても残る)。選べる列は列フィルターの画面と同じ(見えている列と
+  //   グループ元の列のうち filterType のある列。'auto' は推定した種類、custom は除く)。見えていない列(隠した列)も
+  //   hidden の印で渡す(その列の条件を読んで描くため。選択の候補には出さない)。
+  const advancedFilterBuilderColumns = useMemo(() => {
+    if (!advancedFilterActive) {
+      return EMPTY_ADVANCED_FILTER_COLUMNS;
+    }
+    const result: AdvancedFilterBuilderColumn[] = [];
+    const seen = new Set<string>();
+    const push = (column: GridColumn<T>, hidden: boolean) => {
+      if (seen.has(column.key) || column.filterType === undefined || column.filterType === 'custom') {
+        return;
+      }
+      const filterType = filterPopover.resolveColumnFilterType(column);
+      if (filterType === 'custom') {
+        return;
+      }
+      seen.add(column.key);
+      const title = columnTitles?.get(column.key) ?? (column.title || column.key);
+      result.push(hidden ? { key: column.key, title, filterType, hidden: true } : { key: column.key, title, filterType });
+    };
+    for (const column of visibleColumns) {
+      push(column, false);
+    }
+    for (const column of activeGroupColumns) {
+      push(column, false);
+    }
+    for (const column of filterSortColumns) {
+      push(column, true);
+    }
+    return result;
+  }, [advancedFilterActive, visibleColumns, activeGroupColumns, filterSortColumns, filterPopover, columnTitles]);
+  const applyAdvancedFilter = useCallback(
+    (filter: GridAdvancedFilter | null) => dispatch(gridActions.setAdvancedFilter(filter)),
+    [dispatch],
+  );
+  // 変更(1.21.0 の実アプリの点検 AF2-08): 開けないとき(機能が無い・enableAdvancedFilter が無い・列フィルターが効かない・
+  //   ツールパネルが無い)は、開発時に理由を 1 回知らせます(黙って何もしなかった)。
+  const openAdvancedFilter = useCallback(() => {
+    if (!advancedFilterActive || advancedFilterDraftStore === null || !toolPanelAvailable) {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOpenAdvancedFilterBlocked(
+          features.advancedFilter === undefined
+            ? 'advancedFilter'
+            : !enableAdvancedFilter
+              ? 'enableAdvancedFilter'
+              : !columnFilterEnabled
+                ? 'enableColumnFilter'
+                : 'toolPanel',
+        );
+      }
+      return;
+    }
+    advancedFilterDraftStore.requestFocus();
+    openToolPanel('filter');
+  }, [
+    advancedFilterActive,
+    advancedFilterDraftStore,
+    toolPanelAvailable,
+    features.advancedFilter,
+    enableAdvancedFilter,
+    columnFilterEnabled,
+    openToolPanel,
+  ]);
+  const AdvancedFilterSection = advancedFilterFeature?.AdvancedFilterSection;
+  const renderedAdvancedFilterSection =
+    AdvancedFilterSection && advancedFilterDraftStore !== null ? (
+      <AdvancedFilterSection
+        applied={appliedAdvancedFilter}
+        store={advancedFilterDraftStore}
+        columns={advancedFilterBuilderColumns}
+        describeColumns={filterSortColumns as readonly GridColumn<unknown>[]}
+        choiceRows={filterCandidateRows}
+        otherColumnFilterCount={filterManagerEntries.length}
+        globalSearchActive={showGlobalFilterRow}
+        serverSide={isServerSide}
+        onApply={applyAdvancedFilter}
+      />
+    ) : null;
+  const advancedFilterChip = useMemo(() => {
+    if (!advancedFilterFeature || appliedAdvancedFilter === null) {
+      return null;
+    }
+    const texts = localeTexts as FeatureLocaleText<typeof DEFAULT_ADVANCED_FILTER_LOCALE_TEXT>;
+    return {
+      name: texts.advancedFilterChipName,
+      summaryText: advancedFilterFeature.describeAdvancedFilter(appliedAdvancedFilter, filterSortColumns, texts, columnTitles),
+      editLabel: texts.advancedFilterEdit,
+      clearLabel: texts.advancedFilterClear,
+      onEdit: openAdvancedFilter,
+      onClear: () => applyAdvancedFilter(null),
+    };
+  }, [advancedFilterFeature, appliedAdvancedFilter, filterSortColumns, columnTitles, localeTexts, openAdvancedFilter, applyAdvancedFilter]);
+  const handleChipBarClearAll = useCallback(() => {
+    handleFilterManagerClearAll();
+    if (appliedAdvancedFilter !== null) {
+      applyAdvancedFilter(null);
+    }
+  }, [handleFilterManagerClearAll, appliedAdvancedFilter, applyAdvancedFilter]);
+
   // ── tool panel(UP-1) ─────────────────────────────────
   // 変更(UP-1): 旧 3 パネル(列の表示 / 並び替え / フィルター管理)の描画を統合ツール
   //   パネル 1 本へ集約しました(portal で body 直下へ出すのはシェル ToolPanel の責務)。
@@ -6338,10 +6493,8 @@ export function useGridShell<T extends object>({
   //   アンマウント = タブ内の一時状態はタブ切替でリセット)。
   //   SegmentedControl のバッジ: フィルター = 適用中の列フィルター数 + グローバル(適用時 1)/
   //   並び替え = 基準数。0 件は非表示です。
-  const showGlobalFilterRow =
-    globalFilterEnabled && globalFilterText.trim().length > 0;
   const filterTabBadge =
-    filterManagerEntries.length + (showGlobalFilterRow ? 1 : 0);
+    filterManagerEntries.length + (showGlobalFilterRow ? 1 : 0) + (appliedAdvancedFilter !== null ? 1 : 0);
   const toolPanelTabs: ToolPanelTabDescriptor[] = availableToolPanelTabs.map(
     (tab): ToolPanelTabDescriptor => {
       if (tab === 'filter') {
@@ -6370,6 +6523,7 @@ export function useGridShell<T extends object>({
         onClearFilter={handleFilterManagerClearFilter}
         onClearAllFilters={handleFilterManagerClearAll}
         onClearGlobalFilter={handleFilterManagerClearGlobal}
+        advancedSection={renderedAdvancedFilterSection}
       />
     ),
     columns: ({ ColumnChooserPanel }) => (
@@ -6496,6 +6650,18 @@ export function useGridShell<T extends object>({
   });
   const handleShellKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      // 追加(1.21.0 / 印刷): printShortcut の表は、表の中(エディタを含む)の Ctrl+P / ⌘P で表を印刷します(IME の変換中は除く)。
+      if (printShortcutKey && !event.nativeEvent.isComposing && printShortcutKey(event.nativeEvent)) {
+        event.preventDefault();
+        event.stopPropagation();
+        // 打ちかけのエディタ(text / number / date)は先に確定して印刷に入れます(親が新しい行を描いてから印刷する)。
+        if (editController.flushDraft()) {
+          setTimeout(() => void gridApi.handle.print(), 0);
+        } else {
+          void gridApi.handle.print();
+        }
+        return;
+      }
       if (!isAnyGridPopupOpen) {
         handleRootKeyDown(event);
       }
@@ -6504,7 +6670,7 @@ export function useGridShell<T extends object>({
         event.stopPropagation();
       }
     },
-    [isAnyGridPopupOpen, handleRootKeyDown],
+    [isAnyGridPopupOpen, handleRootKeyDown, printShortcutKey, gridApi, editController],
   );
 
   // ── slot bars ─────────────────────────────────────────
@@ -6665,6 +6831,16 @@ export function useGridShell<T extends object>({
   // 変更(本体分解 E-5): 実体は engine/gridApi.ts(React 非依存)。update(レイアウト effect)で最新の状態 / 派生値 /
   //   連携先を渡し、ハンドルは 1 回だけ生成した参照安定なオブジェクトをそのまま返します(旧 apiStateRef =
   //   30 フィールドのレンダー中 ref 代入を解消)。
+  const printArgs = useMemo(
+    () => ({
+      getConditionalFormatStats: features.conditionalFormat
+        ? () => engine.resolveConditionalFormatStats(fullRowModel, orderedColumns)
+        : undefined,
+      globalFilter: globalFilterEnabled,
+      advancedFilter: advancedFilterActive,
+    }),
+    [features.conditionalFormat, engine, fullRowModel, orderedColumns, globalFilterEnabled, advancedFilterActive],
+  );
   useControllerLifecycle(gridApi, {
     scrollContainerRef,
     dispatch,
@@ -6764,6 +6940,9 @@ export function useGridShell<T extends object>({
     announceChangeNav,
     // 追加(1.9.0 / ツリーデータ): 木の開閉のハンドル・getState の closedTreeRows・エクスポートの深さ・検索の移動。
     treeData: treeApi,
+    // 追加(1.21.0 / 印刷・詳細フィルター): 印刷の表の材料と、ハンドルの openAdvancedFilter。
+    print: printArgs,
+    openAdvancedFilter,
     redoRows,
     canUndoRows,
     canRedoRows,
@@ -6904,7 +7083,8 @@ export function useGridShell<T extends object>({
           canFilter={columnFilterEnabled}
           onEditFilter={jumpToColumnFilter}
           onClearFilter={handleFilterManagerClearFilter}
-          onClearAllFilters={handleFilterManagerClearAll}
+          onClearAllFilters={handleChipBarClearAll}
+          advanced={advancedFilterChip}
         />
       )}
 

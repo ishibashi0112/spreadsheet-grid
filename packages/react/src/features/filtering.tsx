@@ -86,6 +86,8 @@ const useFilterOrder = <T,>({
   columnFilterEnabled,
   columnFilters,
   deferredColumnFilters,
+  advancedFilter = null,
+  deferredAdvancedFilter = null,
   manualFiltering,
   isServerSide,
   dateRollover,
@@ -121,12 +123,21 @@ const useFilterOrder = <T,>({
   //   (resolveRelativeDateFilterKey)を行パイプラインの入力に足します。日付が変わって範囲も変わると、clientSide は
   //   列フィルターを評価し直し、serverSide は queryKey が変わって取り直します(「今月」の月内など範囲が同じなら何もしない)。
   //   手動フィルター(manualFiltering)では行を絞り込まないため見張りません。
+  // 変更(1.21.0): 詳細フィルターの日付のプリセットも見ます(効いていなければ null)。
   const relativeDateFilterActive = useMemo(
     () =>
       isServerSide
-        ? columnFilterEnabled && columnFiltersUseRelativeDate(columnFilters)
-        : !manualFiltering && columnFiltersUseRelativeDate(deferredColumnFilters),
-    [isServerSide, columnFilterEnabled, columnFilters, manualFiltering, deferredColumnFilters],
+        ? columnFilterEnabled && columnFiltersUseRelativeDate(columnFilters, advancedFilter)
+        : !manualFiltering && columnFiltersUseRelativeDate(deferredColumnFilters, deferredAdvancedFilter),
+    [
+      isServerSide,
+      columnFilterEnabled,
+      columnFilters,
+      advancedFilter,
+      manualFiltering,
+      deferredColumnFilters,
+      deferredAdvancedFilter,
+    ],
   );
   useControllerLifecycle(dateRollover, { active: relativeDateFilterActive });
   const relativeDateSnapshot = useSyncExternalStore(
@@ -141,9 +152,19 @@ const useFilterOrder = <T,>({
             effectiveColumns,
             isServerSide ? columnFilters : deferredColumnFilters,
             relativeDateSnapshot,
+            isServerSide ? advancedFilter : deferredAdvancedFilter,
           )
         : '',
-    [relativeDateFilterActive, effectiveColumns, isServerSide, columnFilters, deferredColumnFilters, relativeDateSnapshot],
+    [
+      relativeDateFilterActive,
+      effectiveColumns,
+      isServerSide,
+      columnFilters,
+      deferredColumnFilters,
+      advancedFilter,
+      deferredAdvancedFilter,
+      relativeDateSnapshot,
+    ],
   );
 
   return { globalFilteredOrder, globalFilterStatus, globalFilterProgress, relativeDateKey };

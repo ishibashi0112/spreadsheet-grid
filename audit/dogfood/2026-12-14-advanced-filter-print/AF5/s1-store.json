@@ -1,0 +1,259 @@
+[
+ [
+  "1.draft.view",
+  30000
+ ],
+ [
+  "1.draft.counts",
+  {
+   "filters": 0,
+   "state": 0
+  }
+ ],
+ [
+  "1.draft.state",
+  "適用していない変更があります"
+ ],
+ [
+  "1.draft.filters",
+  {
+   "globalText": "",
+   "columnFilters": {}
+  }
+ ],
+ [
+  "1.applied.view",
+  {
+   "n": 9535,
+   "expected": 9535,
+   "same": true
+  }
+ ],
+ [
+  "1.applied.counts",
+  {
+   "filters": 1,
+   "state": 1
+  }
+ ],
+ [
+  "1.applied.filters",
+  {
+   "globalText": "",
+   "columnFilters": {},
+   "advancedFilter": {
+    "join": "or",
+    "items": [
+     {
+      "columnKey": "location",
+      "filter": {
+       "kind": "set",
+       "mode": "include",
+       "values": [
+        "第1工場"
+       ]
+      }
+     },
+     {
+      "columnKey": "measured",
+      "filter": {
+       "kind": "number",
+       "raw": "80 以上",
+       "parsed": {
+        "mode": "comparison",
+        "operator": ">=",
+        "value": 80
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ [
+  "1.applied.lastOnFilters",
+  {
+   "globalText": "",
+   "columnFilters": {},
+   "advancedFilter": {
+    "join": "or",
+    "items": [
+     {
+      "columnKey": "location",
+      "filter": {
+       "kind": "set",
+       "mode": "include",
+       "values": [
+        "第1工場"
+       ]
+      }
+     },
+     {
+      "columnKey": "measured",
+      "filter": {
+       "kind": "number",
+       "raw": "80 以上",
+       "parsed": {
+        "mode": "comparison",
+        "operator": ">=",
+        "value": 80
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ [
+  "1.applied.state",
+  "表の絞り込みと同じです"
+ ],
+ [
+  "1.applied.active",
+  "h3.ssg-advanced-filter-title:詳細フィルター"
+ ],
+ [
+  "1.chipbar",
+  "行 9535 / 30000 / 列 8 / 8 / 絞り込み: 詳細 / 並び替え: なし / 詳細 / 場所: \"第1工場\" または 測定値: 80 以上 / × / すべてクリア / # / 設備番号 / ⋮ / 1"
+ ],
+ [
+  "2.draft.state",
+  "適用していない変更があります"
+ ],
+ [
+  "2.draft.view",
+  9535
+ ],
+ [
+  "2.closeBtn",
+  "<button type=\"button\" class=\"ssg-popover-close\" aria-label=\"閉じる\">×</button>"
+ ],
+ [
+  "2.closed.panel",
+  false
+ ],
+ [
+  "2.closed.counts",
+  {
+   "filters": 1,
+   "state": 1
+  }
+ ],
+ [
+  "2.reopen.rows",
+  3
+ ],
+ [
+  "2.reopen.value3",
+  "ポンプ"
+ ],
+ [
+  "2.reopen.state",
+  "適用していない変更があります"
+ ],
+ [
+  "2.reopen.active",
+  "select.ssg-advanced-filter-column[列]:設備番号設備名場所点検日結果測定値所見済"
+ ],
+ [
+  "2.revert.rows",
+  2
+ ],
+ [
+  "2.revert.state",
+  "表の絞り込みと同じです"
+ ],
+ [
+  "2.revert.counts",
+  {
+   "filters": 1,
+   "state": 1
+  }
+ ],
+ [
+  "3.global.view",
+  {
+   "n": 989,
+   "expected": 989,
+   "same": true
+  }
+ ],
+ [
+  "3.filters",
+  {
+   "globalText": "ポンプ",
+   "columnFilters": {},
+   "advancedFilter": {
+    "join": "or",
+    "items": [
+     {
+      "columnKey": "location",
+      "filter": {
+       "kind": "set",
+       "mode": "include",
+       "values": [
+        "第1工場"
+       ]
+      }
+     },
+     {
+      "columnKey": "measured",
+      "filter": {
+       "kind": "number",
+       "raw": "80 以上",
+       "parsed": {
+        "mode": "comparison",
+        "operator": ">=",
+        "value": 80
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ [
+  "3.topbar",
+  "行 989 / 30000 / 列 8 / 8 / 絞り込み: 「ポンプ」 + 詳細 / 並び替え: なし / 詳細 / 場所: \"第1工場\" または 測定値: 80 以上 / × / すべてクリア / # / 設備番号"
+ ],
+ [
+  "3.cleared.view",
+  9535
+ ],
+ [
+  "4.chip",
+  "<div class=\"ssg-filter-chip-bar\"><!----><div class=\"ssg-filter-chip ssg-filter-chip--advanced\"><button type=\"button\" class=\"ssg-filter-chip-label\" aria-labelledby=\"cl-2-advanced-name cl-2-advanced-summary cl-2-advanced-action\" data-ssg-tooltip=\"場所: &quot;第1工場&quot; または 測定値: 80 以上\"><span class=\"ssg-filter-chip-name\" id=\"cl-2-advanced-name\">詳細</span><span class=\"ssg-filter-chip-summary\" id=\"cl-2-advanced-summary\">場所: \"第1工場\" または 測定値: 80 以上</span></button><button type=\"button\" class=\"ssg-filter-chip-clear\" data-ssg-tooltip=\"詳細フィルターを外す\" aria-label=\"詳細フィルターを外す\">×</button><span hidden=\"\" id=\"cl-2-advanced-action\">詳細フィルターを編集</span></div><button type=\"button\" class=\"ssg-filter-chip-bar-clear-all\">すべてクリア</button></div>"
+ ],
+ [
+  "4.after.view",
+  30000
+ ],
+ [
+  "4.after.filters",
+  {
+   "globalText": "",
+   "columnFilters": {}
+  }
+ ],
+ [
+  "4.after.counts",
+  {
+   "before": {
+    "filters": 5,
+    "state": 5
+   },
+   "after": {
+    "filters": 6,
+    "state": 6
+   }
+  }
+ ],
+ [
+  "4.after.builderRows",
+  0
+ ],
+ [
+  "4.after.state",
+  null
+ ]
+]

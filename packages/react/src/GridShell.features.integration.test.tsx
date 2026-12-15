@@ -43,11 +43,14 @@ import { filteringFeature } from './features/filtering';
 import { serverSideFeature } from './features/serverSide';
 import { labelRowFeature } from './features/labelRow';
 import { groupingFeature } from './features/grouping';
+import { advancedFilterFeature } from './features/advancedFilter';
+import { printFeature } from './features/print';
 import { installJsdomLayoutStubs } from './testing';
 import { resetUnregisteredFeatureWarnings } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowReorder';
 import { GRID_STATE_VERSION } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridState';
 import type {
+  GridAdvancedFilter,
   GridColumn,
   GridContextMenuItem,
   GridContextMenuItemName,
@@ -2126,5 +2129,94 @@ describe('差し込み式: dateTimeEditors / multiSelect', () => {
     fireEvent.keyDown(multi.editor, { key: ' ' });
     fireEvent.keyDown(multi.editor, { key: 'Enter' });
     expect(multi.onRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, at: '09:00', tags: ['a', 'b'] }]);
+  });
+});
+
+// 追加(1.21.0): 詳細フィルターは列フィルターとツールパネル(「フィルター」のタブ)の上に乗るので、その 2 つと組み合わせて確かめます。
+describe('差し込み式: advancedFilter / print', () => {
+  type AfRow = { id: number; name: string; amount: number };
+  const afRows: AfRow[] = [
+    { id: 1, name: '佐藤', amount: 100 },
+    { id: 2, name: '鈴木', amount: 300 },
+    { id: 3, name: '高橋', amount: 500 },
+  ];
+  const afColumns: GridColumn<AfRow>[] = [
+    { key: 'name', title: '名前', width: 120, filterType: 'text' },
+    { key: 'amount', title: '金額', width: 100, filterType: 'number' },
+  ];
+  const bigOnly: GridAdvancedFilter = {
+    join: 'and',
+    items: [
+      { columnKey: 'amount', filter: { kind: 'number', raw: '>=300', parsed: { mode: 'comparison', operator: '>=', value: 300 } } },
+    ],
+  };
+  const ToolPanelFilteringNoAdvancedGrid = createSpreadsheetGrid({ features: { toolPanel: toolPanelFeature, filtering: filteringFeature } });
+  const AdvancedFilterGrid = createSpreadsheetGrid({
+    features: { toolPanel: toolPanelFeature, filtering: filteringFeature, advancedFilter: advancedFilterFeature },
+  });
+  const PrintOnlyGrid = createSpreadsheetGrid({ features: { print: printFeature } });
+  const pressCtrlP = () => {
+    const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement!.dispatchEvent(event);
+    });
+    return event;
+  };
+
+  it('advancedFilter が機能セットに無ければ組み立ての画面を出さず、詳細フィルターは効かず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<AfRow>>();
+    render(
+      <ToolPanelFilteringNoAdvancedGrid ref={ref} rows={afRows} columns={afColumns} rowKeyGetter={(r) => r.id} enableAdvancedFilter />,
+    );
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: bigOnly } });
+      ref.current?.openFilterManager();
+    });
+    expect(document.querySelector('.ssg-toolpanel')).toBeTruthy();
+    expect(document.querySelector('.ssg-advanced-filter')).toBeNull();
+    expect(ref.current?.getRowCounts().shown).toBe(3);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('advancedFilter: advancedFilterFeature'))).toHaveLength(1);
+  });
+
+  it('advancedFilter を入れた構成では openAdvancedFilter() で組み立ての画面を開き、詳細フィルターで絞り込む', () => {
+    const ref = createRef<SpreadsheetGridHandle<AfRow>>();
+    render(<AdvancedFilterGrid ref={ref} rows={afRows} columns={afColumns} rowKeyGetter={(r) => r.id} enableAdvancedFilter />);
+    act(() => {
+      ref.current?.openAdvancedFilter();
+    });
+    expect(document.querySelector('.ssg-advanced-filter')).toBeTruthy();
+    act(() => {
+      ref.current?.applyState({ filters: { advancedFilter: bigOnly } });
+    });
+    expect(ref.current?.getRowCounts().shown).toBe(2);
+    expect(document.querySelectorAll('.ssg-advanced-filter [data-ssg-advanced-filter-row]')).toHaveLength(1);
+  });
+
+  it('print が機能セットに無ければ printShortcut の Ctrl+P は素通しし、print() は何もしないで開発時に 1 回だけ警告する', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<AfRow>>();
+    render(<MinimalGrid ref={ref} rows={afRows} columns={afColumns} rowKeyGetter={(r) => r.id} printShortcut />);
+    act(() => {
+      ref.current?.selectCell(0, 0);
+      ref.current?.focus();
+    });
+    expect(pressCtrlP().defaultPrevented).toBe(false);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('print: printFeature'))).toHaveLength(1);
+    await expect(ref.current!.print()).resolves.toEqual({ status: 'unavailable', rowCount: 0 });
+    await expect(ref.current!.print()).resolves.toEqual({ status: 'unavailable', rowCount: 0 });
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('print: printFeature'))).toHaveLength(2);
+  });
+
+  it('print だけを入れた構成では printShortcut の Ctrl+P が print() を呼ぶ', () => {
+    const ref = createRef<SpreadsheetGridHandle<AfRow>>();
+    render(<PrintOnlyGrid ref={ref} rows={afRows} columns={afColumns} rowKeyGetter={(r) => r.id} printShortcut />);
+    const print = vi.spyOn(ref.current!, 'print').mockResolvedValue({ status: 'opened', rowCount: 3 });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+      ref.current?.focus();
+    });
+    expect(pressCtrlP().defaultPrevented).toBe(true);
+    expect(print).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 // 開発時の警告(段階 3-1)。React 版と同じ条件・同じ文言・同じ回数で console.warn します。
 //   - 機能セットに無い機能の prop(React 版の hooks/useUnregisteredFeatureWarnings.ts の表と同じ)。1 つの prop につき 1 回。
-//   - 機能セットに無い機能のメソッド(exportCsv / downloadCsv / getExportData / openFilterManager。React 版の
+//   - 機能セットに無い機能のメソッド(exportCsv / downloadCsv / getExportData / print / openFilterManager。React 版の
 //     features/resolve.ts の代役)と、フィルターの機能が無いのに入ったフィルターの状態。それぞれ 1 回。
 //   - シェルの警告(React 版の GridShell.tsx): サーバーサイドで rowGroup / 行のグループ化とラベル行の併用 /
 //     auto-height が使えない(サーバーサイド・行数の上限)/ 展開行が描けない高さ / サーバーサイドの moveRow()。
@@ -18,7 +18,10 @@ import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
-import { createInertExportCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
+import {
+  createInertExportCommands,
+  createInertPrintCommands,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import {
   warnUnregisteredFeatureMethod,
   warnUnregisteredFeatureProps,
@@ -119,6 +122,10 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
   // 追加(1.20.0 / 行単位の編集と行の検査)
+  // 追加(1.21.0 / 詳細フィルター)
+  advancedFilter: [{ prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true }],
+  // 追加(1.21.0 / 印刷): printShortcut(ハンドルの print() は呼ばれた時点で警告)。
+  print: [{ prop: 'printShortcut', isUsed: (props) => props.printShortcut === true }],
   rowEdit: [
     { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
     { prop: 'validateRow', isUsed: (props) => props.validateRow !== undefined },
@@ -178,7 +185,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     },
   ],
   // ツールパネルは専用の prop を持たない。ハンドルの openFilterManager は呼ばれた時点で警告する(下の withOpenToolPanelWarnings)。
-  toolPanel: [],
+  // 追加(1.21.0 の実アプリの点検 AF2-08): 詳細フィルターの組み立ての画面はツールパネルの中なので、enableAdvancedFilter も(React 版と同じ)。
+  toolPanel: [{ prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true }],
   conditionalFormat: [
     {
       prop: 'columns[].conditionalFormat',
@@ -209,6 +217,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     // 見出しのフィルター欄も列フィルターの機能が要る(無いと欄の段を描かない。1.17.0 の実アプリの点検 HF2-10 = 警告が
     //   headerFilters に触れず、何を足せばよいか分からなかった)。
     { prop: 'headerFilters', isUsed: (props) => props.headerFilters !== undefined && props.headerFilters !== false },
+    // 追加(1.21.0 の実アプリの点検 AF2-08): 詳細フィルターは列フィルターの上で動く(無いと組み立ての画面を出さない)。
+    { prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true },
     { prop: 'manualFiltering', isUsed: (props) => props.manualFiltering === true },
     { prop: 'getFilterOptions', isUsed: (props) => props.getFilterOptions !== undefined },
     { prop: 'showFilterChipBar', isUsed: (props) => props.showFilterChipBar === true },
@@ -297,10 +307,24 @@ const inertExportFeature: NonNullable<SolidGridFeatures['export']> = {
   },
 };
 
-// 開発時だけ、エクスポートの無い機能セットへ警告する代役を入れます(本番は機能セットのまま = エンジンの代役)。
+// 追加(1.21.0): 印刷が無い構成の代役(印刷しない。呼ばれたら 1 回だけ警告する。React 版の features/resolve.ts と同じ)。
+const inertPrintFeature: NonNullable<SolidGridFeatures['print']> = {
+  createPrintCommands: () => {
+    const inert = createInertPrintCommands();
+    return {
+      print: (options) => {
+        warnUnregisteredFeatureMethod('print', 'print');
+        return inert.print(options);
+      },
+      dispose: inert.dispose,
+    };
+  },
+};
+
+// 開発時だけ、エクスポート・印刷の無い機能セットへ警告する代役を入れます(本番は機能セットのまま = エンジンの代役)。
 export const withMethodWarningFeatures = (features: SolidGridFeatures): SolidGridFeatures =>
-  process.env.NODE_ENV !== 'production' && features.export === undefined
-    ? { ...features, export: inertExportFeature }
+  process.env.NODE_ENV !== 'production' && (features.export === undefined || features.print === undefined)
+    ? { ...features, export: features.export ?? inertExportFeature, print: features.print ?? inertPrintFeature }
     : features;
 
 type OpenToolPanel = (tab: 'filter' | 'columns' | 'sort') => void;

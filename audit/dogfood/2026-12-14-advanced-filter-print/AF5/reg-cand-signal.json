@@ -1,0 +1,295 @@
+{
+ "a_state": {
+  "version": 2,
+  "columnWidths": {},
+  "filters": {
+   "globalText": "",
+   "columnFilters": {}
+  },
+  "sort": [],
+  "columns": [
+   {
+    "key": "equipNo",
+    "pinned": "left"
+   },
+   {
+    "key": "equipName"
+   },
+   {
+    "key": "location"
+   },
+   {
+    "key": "inspectedAt"
+   },
+   {
+    "key": "result"
+   },
+   {
+    "key": "measured"
+   },
+   {
+    "key": "note"
+   },
+   {
+    "key": "done"
+   }
+  ]
+ },
+ "a_handleKeys": [
+  "applyRows",
+  "applyState",
+  "canRedo",
+  "canUndo",
+  "clearRowSelection",
+  "clearSelection",
+  "clearUndoHistory",
+  "closeFilterManager",
+  "closeFind",
+  "collapseAllDetailRows",
+  "collapseAllGroups",
+  "collapseAllTreeRows",
+  "commitNewRow",
+  "downloadCsv",
+  "expandAllGroups",
+  "expandAllTreeRows",
+  "exportCsv",
+  "findNext",
+  "findPrev",
+  "focus",
+  "focusNewRow",
+  "getActiveCell",
+  "getChanges",
+  "getColIndex",
+  "getExpandedDetailRowKeys",
+  "getExportData",
+  "getGroupRows",
+  "getInvalidCells",
+  "getPageInfo",
+  "getRowCounts",
+  "getRowKey",
+  "getRowNumber",
+  "getRowSelection",
+  "getScrollPosition",
+  "getSelectedRowCount",
+  "getSelectedRowData",
+  "getSelectedRowKeys",
+  "getSelectedRows",
+  "getSelection",
+  "getSelectionRanges",
+  "getState",
+  "getViewRowIndex",
+  "getVisibleRowRange",
+  "goToNextChange",
+  "goToPrevChange",
+  "isAtBottom",
+  "isRowSelected",
+  "markChangesSaved",
+  "moveRow",
+  "openAdvancedFilter",
+  "openCellNote",
+  "openFilterManager",
+  "openFind",
+  "print",
+  "redo",
+  "refreshServerSide",
+  "replaceAll",
+  "replaceNext",
+  "retryServerSideLoads",
+  "revealRow",
+  "revertChanges",
+  "scrollToBottom",
+  "scrollToCell",
+  "scrollToRow",
+  "scrollToTop",
+  "selectAllRows",
+  "selectCell",
+  "selectRange",
+  "selectRanges",
+  "setActiveCell",
+  "setCellValues",
+  "setColumnGroupOpen",
+  "setDetailRowExpanded",
+  "setGroupCollapsed",
+  "setPage",
+  "setPageSize",
+  "setRowSelection",
+  "setScrollPosition",
+  "setTreeRowOpen",
+  "startEditing",
+  "stopRowEdit",
+  "undo"
+ ],
+ "b_view": 224,
+ "b_state": {
+  "globalText": "",
+  "columnFilters": {
+   "location": {
+    "kind": "set",
+    "values": [
+     "第1工場"
+    ]
+   },
+   "measured": {
+    "kind": "number",
+    "raw": ">=50",
+    "parsed": {
+     "mode": "comparison",
+     "operator": ">=",
+     "value": 50
+    }
+   }
+  }
+ },
+ "b_log": {
+  "filters": [
+   "{\"globalText\":\"\",\"columnFilters\":{\"location\":{\"kind\":\"set\",\"values\":[\"第1工場\"]},\"measured\":{\"kind\":\"number\",\"raw\":\">=50\",\"parsed\":{\"mode\":\"comparison\",\"operator\":\">=\",\"value\":50}}}}"
+  ],
+  "state": 1
+ },
+ "b_chips": "<div class=\"ssg-filter-chip-bar\"><div class=\"ssg-filter-chip\"><button type=\"button\" class=\"ssg-filter-chip-label\" data-ssg-tooltip=\"この列へジャンプして編集\" aria-labelledby=\"X\"><span class=\"ssg-filter-chip-name\" id=\"X\">場所</span><span class=\"ssg-filter-chip-summary\" id=\"X\">\"第1工場\"</span></button><button type=\"button\" class=\"ssg-filter-chip-clear\" data-ssg-tooltip=\"この列のフィルターをクリア\" aria-label=\"場所 のフィルターをクリア\">×</button><span hidden=\"\" id=\"X\">場所 のフィルターを編集</span></div><div class=\"ssg-filter-chip\"><button type=\"button\" class=\"ssg-filter-chip-label\" data-ssg-tooltip=\"この列へジャンプして編集\" aria-labelledby=\"X\"><span class=\"ssg-filter-chip-name\" id=\"X\">測定値</span><span class=\"ssg-filter-chip-summary\" id=\"X\">50 以上</span></button><button type=\"button\" class=\"ssg-filter-chip-clear\" data-ssg-tooltip=\"この列のフィルターをクリア\" aria-label=\"測定値 のフィルターをクリア\">×</button><span hidden=\"\" id=\"X\">測定値 のフィルターを編集</span></div><button type=\"button\" class=\"ssg-filter-chip-bar-clear-all\">すべてクリア</button></div>",
+ "b_top": "行 224 / 3000 / 列 8 / 8 / 絞り込み: 2 列 / 並び替え: なし / 場所 / \"第1工場\"",
+ "c_panel": "<div role=\"dialog\" tabindex=\"-1\" aria-label=\"ツールパネル\" class=\"ssg-popover ssg-toolpanel\" style=\"top: 160.438px; left: 1011px; width: 360px; --ssg-toolpanel-max-height: 420px;\"><div class=\"ssg-toolpanel-header ssg-popover-header--draggable\"><div class=\"ssg-toolpanel-seg\" role=\"tablist\" style=\"--ssg-seg-count: 3; --ssg-seg-index: 0;\"><span class=\"ssg-toolpanel-seg-indicator\" aria-hidden=\"true\"></span><button type=\"button\" role=\"tab\" class=\"ssg-toolpanel-seg-btn ssg-toolpanel-seg-btn--active\" id=\"X\" aria-controls=\"X\" aria-selected=\"true\" data-mantine-stop-propagation=\"true\">フィルター<span class=\"ssg-toolpanel-seg-badge\">2</span></button><button type=\"button\" role=\"tab\" class=\"ssg-toolpanel-seg-btn\" id=\"X\" aria-selected=\"false\">列</button><button type=\"button\" role=\"tab\" class=\"ssg-toolpanel-seg-btn\" id=\"X\" aria-selected=\"false\">並び替え</button></div><button type=\"button\" class=\"ssg-popover-close\" aria-label=\"閉じる\">×</button></div><div class=\"ssg-toolpanel-body\" role=\"tabpanel\" id=\"X\" aria-labelledby=\"X\"><div class=\"ssg-filter-manage-list\"><div class=\"ssg-filter-manage-row\"><span class=\"ssg-filter-manage-glyph\" aria-hidden=\"true\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M2 4 L14 4 L9.2 9.2 L9.2 13 L6.8 13 L6.8 9.2 Z\"></path></svg></span><span class=\"ssg-filter-manage-main\"><span class=\"ssg-filter-manage-name\">場所</span><span class=\"ssg-filter-manage-summary\" data-ssg-tooltip=\"&quot;第1工場&quot;\">\"第1工場\"</span></span><span class=\"ssg-filter-manage-actions\"><button type=\"button\" class=\"ssg-filter-manage-icon-btn\" data-ssg-tooltip=\"この列へジャンプして編集\" aria-label=\"場所 のフィルターを編集\">✎</button><button type=\"button\" class=\"ssg-filter-manage-icon-btn ssg-filter-manage-icon-btn--danger\" data-ssg-tooltip=\"この列のフィルターをクリア\" aria-label=\"場所 のフィルターをクリア\">×</button></span></div><div class=\"ssg-filter-manage-row\"><span class=\"ssg-filter-manage-glyph\" aria-hidden=\"true\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M2 4 L14 4 L9.2 9.2 L9.2 13 L6.8 13 L6.8 9.2 Z\"></path></svg></span><span class=\"ssg-filter-manage-main\"><span class=\"ssg-filter-manage-name\">測定値</span><span class=\"ssg-filter-manage-summary\" data-ssg-tooltip=\"50 以上\">50 以上</span></span><span class=\"ssg-filter-manage-actions\"><button type=\"button\" class=\"ssg-filter-manage-icon-btn\" data-ssg-tooltip=\"この列へジャンプして編集\" aria-label=\"測定値 のフィルターを編集\">✎</button><button type=\"button\" class=\"ssg-filter-manage-icon-btn ssg-filter-manage-icon-btn--danger\" data-ssg-tooltip=\"この列のフィルターをクリア\" aria-label=\"測定値 のフィルターをクリア\">×</button></span></div></div><div class=\"ssg-popover-footer\"><select class=\"ssg-filter-manage-add\" aria-label=\"フィルターを追加する列を選択\"><option value=\"\">+ フィルターを追加…</option><option value=\"equipNo\">設備番号</option><option value=\"equipName\">設備名</option><option value=\"inspectedAt\">点検日</option><option value=\"result\">結果</option><option value=\"note\">所見</option><option value=\"done\">済</option></select><button type=\"button\" class=\"ssg-filter-manage-clear-all\">すべてクリア</button></div></div></div>",
+ "c_panelStyle": "top: 160.438px; left: 1011px; width: 360px; --ssg-toolpanel-max-height: 420px;",
+ "c_active": "button.ssg-toolpanel-seg-btn ssg-toolpanel-seg-btn--active:フィルター2",
+ "d_state": {
+  "globalText": "",
+  "columnFilters": {}
+ },
+ "d_log": {
+  "filters": [
+   "{\"globalText\":\"\",\"columnFilters\":{\"location\":{\"kind\":\"set\",\"values\":[\"第1工場\"]},\"measured\":{\"kind\":\"number\",\"raw\":\">=50\",\"parsed\":{\"mode\":\"comparison\",\"operator\":\">=\",\"value\":50}}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{}}"
+  ],
+  "state": 2
+ },
+ "e_afterX": {
+  "globalText": "",
+  "columnFilters": {
+   "note": {
+    "kind": "text",
+    "value": "錆"
+   }
+  }
+ },
+ "e_afterAll": {
+  "globalText": "",
+  "columnFilters": {}
+ },
+ "e_log": {
+  "filters": [
+   "{\"globalText\":\"\",\"columnFilters\":{\"location\":{\"kind\":\"set\",\"values\":[\"第1工場\"]},\"measured\":{\"kind\":\"number\",\"raw\":\">=50\",\"parsed\":{\"mode\":\"comparison\",\"operator\":\">=\",\"value\":50}}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{}}",
+   "{\"globalText\":\"\",\"columnFilters\":{\"location\":{\"kind\":\"set\",\"values\":[\"倉庫A\"]},\"note\":{\"kind\":\"text\",\"value\":\"錆\"}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{\"note\":{\"kind\":\"text\",\"value\":\"錆\"}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{}}"
+  ],
+  "state": 5
+ },
+ "f_menu": [
+  "フィルター…",
+  "↑昇順で並び替え",
+  "↓降順で並び替え",
+  "並び替えを管理…",
+  "フィルターを管理…",
+  "列の固定›",
+  "この列の幅を自動調整",
+  "すべての列の幅を自動調整",
+  "列の表示",
+  "列のリセット",
+  "閉じる"
+ ],
+ "f_popover": "",
+ "g_ctrlP": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "g_iframes": 0,
+ "h_view": 302,
+ "h_log": {
+  "filters": [
+   "{\"globalText\":\"\",\"columnFilters\":{\"location\":{\"kind\":\"set\",\"values\":[\"第1工場\"]},\"measured\":{\"kind\":\"number\",\"raw\":\">=50\",\"parsed\":{\"mode\":\"comparison\",\"operator\":\">=\",\"value\":50}}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{}}",
+   "{\"globalText\":\"\",\"columnFilters\":{\"location\":{\"kind\":\"set\",\"values\":[\"倉庫A\"]},\"note\":{\"kind\":\"text\",\"value\":\"錆\"}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{\"note\":{\"kind\":\"text\",\"value\":\"錆\"}}}",
+   "{\"globalText\":\"\",\"columnFilters\":{}}",
+   "{\"globalText\":\"冷\",\"columnFilters\":{}}",
+   "{\"globalText\":\"冷却\",\"columnFilters\":{}}",
+   "{\"globalText\":\"冷却塔\",\"columnFilters\":{}}"
+  ],
+  "state": 8
+ },
+ "i_export": [
+  [
+   {
+    "value": "EQ-00005",
+    "text": "EQ-00005"
+   },
+   {
+    "value": "冷却塔 7号機",
+    "text": "冷却塔 7号機"
+   },
+   {
+    "value": "第2工場",
+    "text": "第2工場"
+   },
+   {
+    "value": "2026-04-12",
+    "text": "2026-04-12"
+   },
+   {
+    "value": "良好",
+    "text": "良好"
+   },
+   {
+    "value": 40.9,
+    "text": "40.9"
+   },
+   {
+    "value": "",
+    "text": ""
+   },
+   {
+    "value": true,
+    "text": "true"
+   }
+  ],
+  [
+   {
+    "value": "EQ-00013",
+    "text": "EQ-00013"
+   },
+   {
+    "value": "冷却塔 18号機",
+    "text": "冷却塔 18号機"
+   },
+   {
+    "value": "第2工場",
+    "text": "第2工場"
+   },
+   {
+    "value": "2026-10-08",
+    "text": "2026-10-08"
+   },
+   {
+    "value": "未実施",
+    "text": "未実施"
+   },
+   {
+    "value": null,
+    "text": ""
+   },
+   {
+    "value": "表示ランプ切れ",
+    "text": "表示ランプ切れ"
+   },
+   {
+    "value": false,
+    "text": "false"
+   }
+  ]
+ ],
+ "i_csv": "設備番号,設備名,場所,点検日,結果,測定値,所見,済\r\nEQ-00005,冷却塔 7号機,第2工場,2026-04-12,良好,40.9,,true\r\nEQ-00013,冷却塔 18号機,第2工場,2026-10-08,未実施,,表示ランプ切れ,false\r\nEQ-00022,冷却塔 3号機,第1工場,2026-02-11,不良,38.5,問題なし,false\r\nEQ-00023,冷却塔 16号機,第1工場,2026-11-01,良好,19.4,配管に錆,true\r\nEQ-00027,冷却塔 3号機,研究棟,2026-03-09,良好,99.6,表示ランプ切れ,true\r\nEQ-00027,冷却塔 9号機,第1工場,2026-08-19,要注意,66.9,配管に錆,true\r\nEQ-00033,冷却塔 19号機,第2工場,2026-03-21,要注意,14.7,,true\r\nEQ-000",
+ "z_logs": []
+}

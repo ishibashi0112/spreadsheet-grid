@@ -111,6 +111,10 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // 追加(1.19.0 / 複数の範囲)
   multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
+  // 追加(1.21.0 / 詳細フィルター)
+  advancedFilter: [{ prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true }],
+  // 追加(1.21.0 / 印刷): printShortcut(ハンドルの print() は呼ばれた時点で警告)。
+  print: [{ prop: 'printShortcut', isUsed: (props) => props.printShortcut === true }],
   // 追加(1.20.0 / 行単位の編集と行の検査)
   rowEdit: [
     { prop: 'editMode', isUsed: (props) => props.editMode === 'row' },
@@ -164,7 +168,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // ツールパネルは専用の prop を持たない(タブはフィルター / 列 / 並び替えの各 prop で決まる)。ハンドルの
   //   openFilterManager は呼ばれた時点で警告する(features/resolve.ts)。
-  toolPanel: [],
+  // 追加(1.21.0 の実アプリの点検 AF2-08): 詳細フィルターの組み立ての画面はツールパネルの中なので、enableAdvancedFilter も。
+  toolPanel: [{ prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true }],
   // 列の指定(GridColumn.conditionalFormat)。どれか 1 列でも指定していれば警告する。
   conditionalFormat: [
     {
@@ -207,6 +212,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
     // 見出しのフィルター欄も列フィルターの機能が要る(無いと欄の段を描かない。1.17.0 の実アプリの点検 HF2-10 = 警告が
     //   headerFilters に触れず、何を足せばよいか分からなかった)。
     { prop: 'headerFilters', isUsed: (props) => props.headerFilters !== undefined && props.headerFilters !== false },
+    // 追加(1.21.0 の実アプリの点検 AF2-08): 詳細フィルターは列フィルターの上で動く(無いと組み立ての画面を出さない)。
+    { prop: 'enableAdvancedFilter', isUsed: (props) => props.enableAdvancedFilter === true },
     { prop: 'manualFiltering', isUsed: (props) => props.manualFiltering === true },
     { prop: 'getFilterOptions', isUsed: (props) => props.getFilterOptions !== undefined },
     { prop: 'showFilterChipBar', isUsed: (props) => props.showFilterChipBar === true },

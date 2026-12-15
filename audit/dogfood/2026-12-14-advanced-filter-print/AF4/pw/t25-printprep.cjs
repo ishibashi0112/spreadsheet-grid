@@ -1,0 +1,23 @@
+const { open, sleep, waitIdle } = require('./helpers.cjs')
+const hook = require('./printhook.cjs')
+;(async () => {
+  const { browser, page, logs } = await open({ init: hook })
+  await page.evaluate(() => { window.__serverConfig.failMode = 'off'; window.__serverConfig.minDelay = 20; window.__serverConfig.maxDelay = 40 })
+  await sleep(1500); await waitIdle(page, 400)
+  await page.mouse.move(600, 600)
+  for (let i = 0; i < 58; i++) { await page.mouse.wheel(0, 3600); await sleep(120) }
+  await waitIdle(page, 400)
+  await page.click('[data-testid=print-view]').catch(async () => { await page.evaluate(() => { window.__p = window.__grid.current.print() }) })
+  await sleep(300)
+  await page.locator('dialog[open] button', { hasText: '印刷する' }).click()
+  await sleep(800)
+  await page.screenshot({ path: '../shots/25-preparing.png' })
+  const st = await page.evaluate(() => ({ busy: document.querySelector('.ssg-root')?.getAttribute('aria-busy'), cls: document.querySelector('.ssg-root')?.className, body: document.body.innerText.match(/印刷[^\n]{0,30}/g), printResult: document.querySelector('[data-testid=print-result]')?.textContent }))
+  console.log(JSON.stringify(st))
+  // 準備中にセルを編集する
+  await page.click('.ssg-body-row[data-pane=center] [data-ssg-col-key=note] >> nth=2'); await page.keyboard.press('F2'); await page.keyboard.type('DURING'); await page.keyboard.press('Enter')
+  await sleep(6000)
+  const rec = await page.evaluate(() => window.__prints.at(-1))
+  console.log('printed', rec.printCalled, 'has DURING', rec.html.includes('DURING'), 'result', await page.evaluate(() => document.querySelector('[data-testid=print-result]')?.textContent))
+  await browser.close()
+})()
