@@ -21,7 +21,7 @@
 //   update します。React 版で 1 回のイベントの更新がまとめて描かれ、コントローラが途中の状態を見ないのと同じにするため。
 import { createEffect, createRenderEffect, createSignal, untrack } from 'solid-js';
 import { onGridMounted } from './mountGate';
-import { outsideGraphApply } from './effectApply';
+import { outsideGraphApply, passErrorToBoundary } from './effectApply';
 import { deferControllerUpdate, isIsolatingFlush, runGridUpdate } from './userCallback';
 
 export type ControllerLike<Args> = {
@@ -67,7 +67,10 @@ export function connectController<Args>(
   if (timing === 'render') {
     createRenderEffect(compute, outsideGraphApply(apply), options);
   } else {
-    createEffect(compute, outsideGraphApply(apply), options);
+    // 変更(2.0.0 段 4 / B1): 行を props から直接読むので、行の読み込みの失敗(非同期の行の取り直しの失敗)は args を組み立てる
+    //   compute にも届きます。ふつうの effect は受け手(error)が無いと console へ出すので、利用者の <Errored> へ渡します
+    //   (solid-js の CHEATSHEET「With error handling」。描画の段の effect は Solid が境界へ渡す)。
+    createEffect(compute, { effect: outsideGraphApply(apply), error: passErrorToBoundary }, options);
   }
   onGridMounted(() => {
     mounted = true;

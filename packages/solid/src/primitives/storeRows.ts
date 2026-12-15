@@ -22,8 +22,11 @@
 //   計算へ知らせます。`action` の中で `reconcile(next, 'id')(s.rows)` と戻したり項目を変えたりすると、その書き込みは保存(遷移)が
 //   終わるまで保留されます。memo で追うと、保留中の中身を読んだ計算は latest で読んでも遷移に入り、そこから先のグリッドの計算が
 //   すべて止まって(選択も貼り付けも映らない)、保存中の次の編集は古い行から作られて前の編集を上書きしていました(S4-21 と同じ形。
-//   0.1.2 では起きない)。effect が latest(保留中でも今の値)で読み、effect の中で書けば遷移に入りません(SpreadsheetGrid の
-//   relayRows と同じ形)。グリッドの計算は store の中身を読まず、知らせを受けて snapshot を latest で取り直します。
+//   0.1.2 では起きない)。effect が latest(保留中でも今の値)で読み、effect の中で書けば遷移に入りません。グリッドの計算は
+//   store の中身を読まず、知らせを受けて snapshot を latest で取り直します。
+//   メモ(2.0.0 段 4): signal の行は段 4 で中継の effect をやめ、props.rows をそのまま読み自分の編集を createOptimistic で
+//   出す形(B1)にしました。store の行のこの追いかけ(latest と effect の中の書き込み)は同じ逃がし方の残りで、段 3b で
+//   memo へ移す見通しです(記録は docs/audits/2026-12-15-solid-idioms/README.md の段 3b)。
 //
 //   変更(1.16.1 / CS5-05): Solid 2.0.5(@solidjs/signals 2.0.5)から、`reconcile(next, 'id')(s.rows)` で戻した store の
 //   snapshot は、グリッドが渡した配列そのものではなく、中身の同じ新しい配列(書き換えた行も新しいオブジェクトのことがある)に
@@ -35,7 +38,7 @@
 //   読んだ後に別のオブジェクトで書き、元のオブジェクトで戻したとき。元に戻すで初めの行を戻すのがこれ)。store のときは、
 //   今の行に無い行を写して渡します(prepareEmit)。
 import { $PROXY, $TRACK, createEffect, createMemo, createRoot, createSignal, deep, getOwner, latest, onCleanup, runWithOwner, snapshot, untrack } from 'solid-js';
-import { outsideGraphApply } from './effectApply';
+import { outsideGraphApply, passErrorToBoundary } from './effectApply';
 
 // store のプロキシか(Solid の store のプロキシは $PROXY を持つ)。
 export const isSolidStore = (value: unknown): value is object =>
@@ -290,19 +293,22 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
         void rows[$TRACK];
         return { rows };
       }),
-    outsideGraphApply(({ rows }) => {
-      if (rows === null) {
-        watched = null;
-        disposeAll();
-        return;
-      }
-      const sameStore = rows === watched;
-      watched = rows;
-      track(rows);
-      if (sameStore) {
-        changed();
-      }
-    }),
+    {
+      effect: outsideGraphApply(({ rows }) => {
+        if (rows === null) {
+          watched = null;
+          disposeAll();
+          return;
+        }
+        const sameStore = rows === watched;
+        watched = rows;
+        track(rows);
+        if (sameStore) {
+          changed();
+        }
+      }),
+      error: passErrorToBoundary,
+    },
     { name: 'storeRowsStructure' },
   );
   const rows = createMemo(

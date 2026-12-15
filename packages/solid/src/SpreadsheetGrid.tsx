@@ -11,7 +11,7 @@
 //   - 部品の本体では props を直接読まない(Solid 2.0 は本体での読み取りを警告する)。props は関数や memo の中で読む。
 //   - React の onXxxCapture / onBlur / onFocus(子孫からも上がってくる)は、Solid では capture のリスナーを自分で付ける /
 //     onFocusOut / onFocusIn にします。
-import { For, Match, NoHydration, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, flush, isHydrating, latest, onCleanup, runWithOwner, untrack } from 'solid-js';
+import { For, Match, NoHydration, Show, Switch, createEffect, createMemo, createOptimistic, createSignal, createUniqueId, flush, isHydrating, onCleanup, runWithOwner, untrack } from 'solid-js';
 import type { Ref } from 'solid-js';
 // 追加(1.16.0 / セルの結合): 結合を外した表(行を引いている間)。
 import { INERT_CELL_SPAN_INDEX } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
@@ -229,7 +229,7 @@ import { createLiveObject } from './primitives/liveObject';
 import { createHeldValue } from './primitives/heldValue';
 import { readEventKey } from './primitives/eventKey';
 import { createSnapshotProps, revealServerFrame } from './primitives/serverSnapshot';
-import { outsideGraphApply } from './primitives/effectApply';
+import { outsideGraphApply, passErrorToBoundary } from './primitives/effectApply';
 import { GridHeaderRow } from './view/GridHeaderRow';
 import {
   GridBodyLayer,
@@ -447,14 +447,15 @@ function GridShellBody<T extends object>(
   const treeColumnKey = createMemo(() => (treeDataActive() ? props.treeData?.column : undefined));
   // 利用側の通知は、グリッドの書き込みとは別のフレームで呼ぶ(primitives/userCallback。段階 4 の測り直し S4-21)。
   const { wrap: inOwnTick, call: callInOwnTick } = createUserCallbacks();
-  // 変更(段階 4 の測り直し S4-21 / S5-21): rows は effect で写した値を読みます。Solid 2.0 では、利用者が通知の中で rows を
-  //   書いて action を始めると(ふつうの signal + action で保存する形)、その rows は action が終わるまで保留され、行を非同期の
-  //   createMemo で持つと、取り直しの間は保留中になります。グリッドの計算が props.rows を直接読むと、それを読む計算が全部
-  //   待たされ、グリッドが止まっていました(画面は古いまま、保存中の 2 回目の編集が前の行へ入った・取り直しの間はスクロールも
-  //   アクティブセルも動かなかった)。React 版では setRows はすぐ描かれ、取り直しの間(use + transition)も前の行のまま
-  //   操作できます。それに合わせ、effect が latest()(保留中でも今の値)で読んで写し、グリッドはその写しを読みます。effect の
-  //   中の書き込みは利用者の取引に入らないので、グリッドは止まりません。写す前(最初の値が届くまで)は props.rows をそのまま
-  //   読みます(<Loading> の中で最初の行を待つ形と、サーバーで描くときはこれまでどおり)。
+  // 変更(2.0.0 段 4 / SI-3 = B1。Solid 2.0 の流儀): rows は props から直接読み、グリッド自身の編集は createOptimistic で先に
+  //   見せます(solid-js の CHEATSHEET「Actions & optimistic」: optimistic writes show the expected value)。1.21 までは effect が
+  //   latest() で読んで signal へ写し(relayRows)、利用者の遷移の外へ出していました(EFFECT_RELAY_TEAR。開発時に 160 件ほど)。
+  //   - 利用者が onRowsChange の中で書いて action を始める(signal + action で保存する形)と、その rows は action が終わるまで
+  //     保留されます。グリッドは同じ利用者のフレームの中で、渡した行を楽観の値として書くので、保存の間も編集した値が出て、
+  //     続けて編集できます(2 回目の編集は 1 回目を含む行から作る)。保存が失敗して rows が戻らなければ、楽観の値も戻ります。
+  //   - 利用者が受け取らない(rows を変えない)ときは、そのフレームの終わりに楽観の値が戻ります(制御された部品と同じ)。
+  //   - 行を非同期の createMemo で持つ表の取り直しの間は、行を読む計算が前の行のまま保留され、選択・スクロールなどほかの
+  //     グリッドの書き込みはそのまま出ます(最初の値が届くまでは利用者の <Loading> が受ける。失敗は <Errored> が受ける)。
   // 変更(段階 4 の測り直し S8-01 / S2-22): サーバーで描くときと、クライアントのハイドレーションの間は、行を空として描き、
   //   描き終わった後(onGridMounted)に行へ切り替えます。Solid のハイドレーションはサーバーの要素をそのまま使い、クライアントで
   //   違う値になった文字・属性・行を直さないので、サーバーとブラウザでタイムゾーンや今日が違うと(日付の条件・Date の値の
@@ -472,31 +473,15 @@ function GridShellBody<T extends object>(
       setHydrated(true);
     });
   }
-  const [relayedRows, setRelayedRows] = createSignal<{ value: T[] | undefined } | null>(null);
-  createEffect(
-    () => latest(() => props.rows) as T[] | undefined,
-    {
-      effect: (value) => {
-        setRelayedRows({ value });
-      },
-      // 行の読み込みの失敗(非同期の memo の取り直しの失敗など)は、利用側の <Errored> へそのまま渡します(段階 4 の測り直し
-      //   S7-02。行を JSX で読んだときと同じ。受けないと、effect ごとに同じエラーが console へ出ていた)。
-      error: (error) => {
-        throw error;
-      },
-    },
-    { name: 'relayRows' },
-  );
   // 変更(段 3-2 / S1-01): store(createStore)の rows は、グリッドの計算にプロキシではなく中身を渡します(primitives/storeRows)。
-  const plainRows = createPlainRows<T>(() => {
-    const relayed = relayedRows();
-    return (relayed ? relayed.value : props.rows) as readonly T[] | undefined;
-  });
+  const plainRows = createPlainRows<T>(() => props.rows as readonly T[] | undefined);
+  // グリッドの編集を先に見せる楽観の行(上の説明。書くのは下の emitRows だけ)。
+  const [shownRows, setShownRows] = createOptimistic(() => plainRows.rows(), { name: 'shownRows' });
   const rows = createMemo(() => {
     if (props.dataSource != null || !hydrated()) {
       return EMPTY_ROWS as T[];
     }
-    return (plainRows.rows() ?? EMPTY_ROWS) as T[];
+    return (shownRows() ?? EMPTY_ROWS) as T[];
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
@@ -1875,11 +1860,14 @@ function GridShellBody<T extends object>(
   // 変更(1.15.0 / ページ送り): 窓はページの中の番号なので、ページの先頭の行を足して通し番号のブロックを頼みます(React 版と同じ)。
   createEffect(
     () => [isServerSide(), windowFirstRow(), windowLastRow(), pageStart(), serverSideQueryKey()] as const,
-    ([serverSideActive, firstRow, lastRow, offset]) => {
-      if (!serverSideActive || !serverSide || lastRow < firstRow) {
-        return;
-      }
-      serverSide.requestRange(firstRow + offset, lastRow + 1 + offset);
+    {
+      effect: ([serverSideActive, firstRow, lastRow, offset]) => {
+        if (!serverSideActive || !serverSide || lastRow < firstRow) {
+          return;
+        }
+        serverSide.requestRange(firstRow + offset, lastRow + 1 + offset);
+      },
+      error: passErrorToBoundary,
     },
     { name: 'serverSideRequestRange' },
   );
@@ -2342,12 +2330,15 @@ function GridShellBody<T extends object>(
     const active = ui().activeCell;
     return active === null || ui().editingCell !== null ? null : `${active.row}:${active.col}`;
   });
-  createEffect(activeCellTooltipKey, (key) => {
-    if (key === null) {
-      hideActiveCellTooltip(gridRootRef.current);
-      return undefined;
-    }
-    return scheduleActiveCellTooltip(activeCellDomId, gridRootRef.current);
+  createEffect(activeCellTooltipKey, {
+    effect: (key) => {
+      if (key === null) {
+        hideActiveCellTooltip(gridRootRef.current);
+        return undefined;
+      }
+      return scheduleActiveCellTooltip(activeCellDomId, gridRootRef.current);
+    },
+    error: passErrorToBoundary,
   }, { name: 'activeCellTooltip' });
 
   // ── ホバー ──
@@ -2676,11 +2667,19 @@ function GridShellBody<T extends object>(
   // ── 元に戻す(履歴) ──
   // 変更(2.0.0 段 2b): コントローラはエンジンが持ちます(元に戻した行に付いていくのは engine.alignPageState の中 = 上の pageUi)。
   const history = engine.history;
-  const notingEmittedRows = (onRowsChange: ((rows: T[]) => void) | undefined) =>
+  // 変更(2.0.0 段 4 / B1): 行を渡すときは、利用者のフレームの中(callInOwnTick)で先に楽観の行を書いてから onRowsChange を
+  //   呼びます。同じフレームで利用者が action を始めれば楽観の値は保存の終わりまで残り、受け取らなければそのフレームの終わりに
+  //   戻ります(フレームの外で書くと、利用者の処理の前の反映で戻ってしまう)。楽観の行はグリッドの配列そのもの(元に戻すの
+  //   履歴が自分の編集と分かるように)、利用者へ渡すのは store のときに写した配列(primitives/storeRows の prepareEmit)。
+  const emitRows = (onRowsChange: ((rows: T[]) => void) | undefined) =>
     onRowsChange === undefined
       ? undefined
       : (next: T[]) => {
-          onRowsChange(plainRows.prepareEmit(next));
+          const emitted = plainRows.prepareEmit(next);
+          callInOwnTick(() => {
+            setShownRows(() => next);
+            onRowsChange(emitted);
+          });
         };
   // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます(React 版と同じ)。
   const historyRowLocator = createMemo(() => {
@@ -2695,7 +2694,7 @@ function GridShellBody<T extends object>(
     extraSelections: ui().extraSelections,
     // 変更(1.16.1 / CS5-05): 渡す配列を控えます(store で持つ表で、戻ってきた中身の同じ配列を渡した配列として読むため)。
     //   store のときは、今の行に無い行を写して渡します(Solid 2.0.5 の store は前に持っていた行をそのまま戻すと値が戻らない)。
-    onRowsChange: notingEmittedRows(inOwnTick(props.onRowsChange)),
+    onRowsChange: emitRows(props.onRowsChange),
     dispatch,
     // サーバーサイドは rows を持たず戻す先が無いので無効(React 版と同じ)。
     // 変更(1.15.0 のレビュー): 読み込み中(loading)も止めます(差し替わる行へ戻さない。積んだ履歴は消さない)。
@@ -4767,8 +4766,11 @@ function GridShellBody<T extends object>(
   }), 'render', 'gridApi');
   createEffect(
     () => vertical().physicalBodyHeight,
-    () => {
-      engine.gridApi.settleBottomPin();
+    {
+      effect: () => {
+        engine.gridApi.settleBottomPin();
+      },
+      error: passErrorToBoundary,
     },
     { name: 'gridApiBottomPin' },
   );
@@ -4776,9 +4778,12 @@ function GridShellBody<T extends object>(
   //   effect の中で選ぶと、選択の書き込みでその effect が走り直し、開発ビルドで EFFECT_WRITES_OWN_SOURCE が出ていた。
   createEffect(
     () => rowModel(),
-    outsideGraphApply(() => {
-      engine.gridApi.flushPendingReveal();
-    }),
+    {
+      effect: outsideGraphApply(() => {
+        engine.gridApi.flushPendingReveal();
+      }),
+      error: passErrorToBoundary,
+    },
     { name: 'gridApiReveal' },
   );
   // 変更(0.1.0 の前の実アプリ点検 S5-01): ハンドルは部品を作った時点で ref へ渡します(DOM の ref と同じく、利用者の最初の

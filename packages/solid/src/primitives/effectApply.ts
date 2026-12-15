@@ -17,3 +17,10 @@ export function outsideGraphApply<V>(apply: (value: V) => void): (...values: [V]
     apply(values[0]);
   };
 }
+
+// 追加(2.0.0 段 4 / B1): effect の error(エラーの受け手)に渡します。compute が読んだ値の失敗(非同期の行の取り直しの失敗など)を
+//   そのまま投げ直し、利用者の <Errored> へ渡します(受け手が無いと Solid は effect ごとに console へ出す)。<Errored> が無ければ、
+//   JSX で読んだときと同じく反映が止まります。
+export function passErrorToBoundary(error: unknown): never {
+  throw error;
+}
