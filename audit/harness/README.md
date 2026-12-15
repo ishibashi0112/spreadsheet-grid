@@ -117,6 +117,10 @@ SSG_AUDIT_FRAMEWORK=solid node audit/harness/t-basic.mjs
   別の cacheDir なので既定のサーバーと並べて動かせる)で、そこで出る知らせが既知のもの(`docs/solid/README.md`「開発ビルドで Solid が
   出す知らせ」)だけかを `SSG_AUDIT_FRAMEWORK=solid SSG_AUDIT_SOLID_TRACKS=1 node audit/harness/t-solid-diagnostics.mjs` で見る
   (ふつうの `audit:test` には入れていない。トラックなしでは SKIP)。
+- 本番のビルドと同じ JSX の変換(<Show> を三項演算へ置き換える lowerShow ほか)と Solid の本番版で回すときは
+  `SSG_AUDIT_SOLID_PROD=1 pnpm run audit:dev:solid`(port 5181。別の cacheDir)と
+  `SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5181/ pnpm run audit:test`(2026-12-15 追加)。npm の dist と同じ形で、
+  開発時の形では出ない不具合(固定行を外すと表が止まった。1.21.0 まで)を見る。開発時だけの警告を見る項目は通るだけになる。
 - dev サーバーを動かしたまま `git stash` / `git checkout` でソースを入れ替えると、古いモジュールを配り続けることがある(React 版の
   ハーネスでも同じ。2026-11-20 に Solid 版で 1 回分の確認がこれで無駄になった)。入れ替えたらサーバーを立て直し、`curl -s http://127.0.0.1:5179/@fs/<絶対パス> | grep <新しいコード>` で確かめる。
 

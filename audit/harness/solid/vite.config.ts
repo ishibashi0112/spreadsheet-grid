@@ -30,13 +30,23 @@ const resolveFromSolidPackage = (): Plugin => ({
 //   同じ条件で比べるため、既定では切る。SSG_AUDIT_SOLID_TRACKS=1 でプラグインの既定どおり入れる(利用者の開発時と同じ。
 //   port 5180 と別の cacheDir なので、既定のサーバーと並べて動かせる。出る知らせは docs/solid/README.md)。
 const TRACKS = process.env.SSG_AUDIT_SOLID_TRACKS === '1';
+// 追加(2026-12-15): SSG_AUDIT_SOLID_PROD=1 で、ソースを本番のビルドと同じ変換(プラグインの `dev: false`)でコンパイルし、
+//   Solid も本番版で動かす。本番の変換は <Show> を三項演算へ置き換える(Solid の JSX コンパイラの lowerShow。npm の
+//   dist/index.js と、利用側が「solid」条件のソースを本番でビルドしたときの形。開発時は <Show> の部品のまま)。<Show> が閉じた
+//   直後に中の memo が先に読み直されると、置き換えた形では前の値の代わりに null などを読む(固定行を外すと表が止まった。
+//   packages/solid の primitives/heldValue)。開発時の形のハーネスでは出ないので、これで確かめる。port 5181 と別の cacheDir
+//   なので、既定のサーバーと並べて動かせる。開発時だけの警告は出ないので、それを見るテストは開発時の形で回す。
+const PROD = process.env.SSG_AUDIT_SOLID_PROD === '1';
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // 依存の事前バンドルの置き場を React 版のハーネスと分ける(同じ node_modules/.vite を使うと、片方が作り直したときに
   //   もう片方の dev サーバーが 504 Outdated Optimize Dep で開けなくなる)。
-  cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}`,
-  plugins: [resolveFromSolidPackage(), solid(TRACKS ? {} : { performanceTracks: false })],
+  cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}${PROD ? '-prod' : ''}`,
+  plugins: [
+    resolveFromSolidPackage(),
+    solid({ ...(TRACKS ? {} : { performanceTracks: false }), ...(PROD ? { dev: false } : {}) }),
+  ],
   resolve: {
     alias: [
       { find: /^@ishibashi0112\/spreadsheet-grid-solid$/, replacement: SOLID_ENTRY },
@@ -47,7 +57,7 @@ export default defineConfig({
     ],
   },
   server: {
-    port: TRACKS ? 5180 : 5179,
+    port: PROD ? 5181 : TRACKS ? 5180 : 5179,
     strictPort: true,
     host: '127.0.0.1',
     fs: { allow: [REPO] },

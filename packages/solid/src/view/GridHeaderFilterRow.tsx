@@ -47,6 +47,7 @@ import { useFeatureLocaleText } from '../context/localeText';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { readEventKey } from '../primitives/eventKey';
 import { px } from '../primitives/style';
+import { createHeldValue } from '../primitives/heldValue';
 
 type HeaderFilterTexts = FeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
@@ -477,9 +478,13 @@ export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
             },
             { equals: sameFieldView },
           );
+          // 修正(2026-12-15): 欄の部品の memo は info と view の中身を読むので、欄が消えた直後も前の値を渡す(本番のビルドの
+          //   <Show> の置き換えで undefined / null を読まないように。primitives/heldValue)。
+          const shownInfo = createHeldValue(info);
+          const shownView = createHeldValue(view);
           return (
             <Show
-              when={info()}
+              when={info() !== undefined}
               fallback={
                 // 欄の無い列(合成列・filterType の無い列・headerFilter: false)は空のセル。
                 <div
@@ -491,48 +496,44 @@ export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
                 />
               }
             >
-              {(currentInfo) => (
-                <div
-                  role="gridcell"
-                  aria-colindex={entry().logicalIndex + 2}
-                  data-ssg-header-filter-key={key}
-                  data-ssg-filter-active={view()?.active ? '' : undefined}
-                  class={[
-                    'ssg-header-cell',
-                    'ssg-header-filter-cell',
-                    {
-                      'ssg-header-filter-cell--operators': currentInfo().withOperators,
-                      'ssg-header-filter-cell--focused': focusedKey() === key,
-                    },
-                  ]}
-                  style={style()}
-                  onFocusIn={handleFocusIn}
-                  onFocusOut={handleFocusOut}
-                  onPointerDown={handlePointerDown}
-                  onKeyDown={stopPropagation}
-                  onPaste={stopPropagation}
-                  onCopy={stopPropagation}
-                  onCut={stopPropagation}
-                  onContextMenu={stopPropagation}
-                  onDblClick={stopPropagation}
-                >
-                  <Show when={view()}>
-                    {(currentView) => (
-                      <HeaderFilterField
-                        column={entry().column as unknown as GridColumn<T>}
-                        info={currentInfo()}
-                        view={currentView()}
-                        value={props.columnFilters[key]}
-                        controller={controller}
-                        title={props.titleOf(entry().column as unknown as GridColumn<T>)}
-                        popoverOpen={props.openedPopoverColumnKey === key}
-                        texts={texts()}
-                        revision={snapshot}
-                      />
-                    )}
-                  </Show>
-                </div>
-              )}
+              <div
+                role="gridcell"
+                aria-colindex={entry().logicalIndex + 2}
+                data-ssg-header-filter-key={key}
+                data-ssg-filter-active={view()?.active ? '' : undefined}
+                class={[
+                  'ssg-header-cell',
+                  'ssg-header-filter-cell',
+                  {
+                    'ssg-header-filter-cell--operators': shownInfo().withOperators,
+                    'ssg-header-filter-cell--focused': focusedKey() === key,
+                  },
+                ]}
+                style={style()}
+                onFocusIn={handleFocusIn}
+                onFocusOut={handleFocusOut}
+                onPointerDown={handlePointerDown}
+                onKeyDown={stopPropagation}
+                onPaste={stopPropagation}
+                onCopy={stopPropagation}
+                onCut={stopPropagation}
+                onContextMenu={stopPropagation}
+                onDblClick={stopPropagation}
+              >
+                <Show when={view() !== null}>
+                  <HeaderFilterField
+                    column={entry().column as unknown as GridColumn<T>}
+                    info={shownInfo()}
+                    view={shownView()}
+                    value={props.columnFilters[key]}
+                    controller={controller}
+                    title={props.titleOf(entry().column as unknown as GridColumn<T>)}
+                    popoverOpen={props.openedPopoverColumnKey === key}
+                    texts={texts()}
+                    revision={snapshot}
+                  />
+                </Show>
+              </div>
             </Show>
           );
         }}

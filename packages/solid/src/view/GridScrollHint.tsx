@@ -346,7 +346,9 @@ export function GridScrollHint<T>(props: GridScrollHintProps<T>) {
                 ]}
               >
                 {formatLocaleText(texts().scrollHintJump, { row: rowNumberOf(preview().rowIndex).toLocaleString() })}
-                <Show when={preview().detail !== null}>
+                {/* 修正(2026-12-15): 本番のビルドでは preview() が外の when の式になり、閉じる直前に null を返すことがある
+                    (primitives/heldValue)ので ?. で読む。 */}
+                <Show when={(preview()?.detail ?? null) !== null}>
                   <span class="ssg-scroll-hint-jumpline-detail">
                     {` ${texts().scrollHintJumpSeparator} `}
                     {preview().detail}

@@ -95,7 +95,9 @@ export function GridTreeAggregateValue<T>(props: { column: GridColumn<T>; value:
             current().caption !== undefined ? `${current().caption} ${current().text}` : current().text
           }
         >
-          <Show when={current().caption !== undefined}>
+          {/* 修正(2026-12-15): 本番のビルドでは current() が外の when の式になり、閉じる直前に null を返すことがある
+              (primitives/heldValue)ので ?. で読む。 */}
+          <Show when={current()?.caption !== undefined}>
             <span class="ssg-group-caption">{current().caption}</span>
           </Show>
           {current().text}

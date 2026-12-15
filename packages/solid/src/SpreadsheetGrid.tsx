@@ -228,6 +228,7 @@ import { createColumnVirtualizer } from './primitives/columnVirtualizer';
 import type { SolidGridFeatures } from './features/types';
 import { px, toSolidStyle } from './primitives/style';
 import { createLiveObject } from './primitives/liveObject';
+import { createHeldValue } from './primitives/heldValue';
 import { readEventKey } from './primitives/eventKey';
 import { createSnapshotProps, revealServerFrame } from './primitives/serverSnapshot';
 import { outsideGraphApply } from './primitives/effectApply';
@@ -570,6 +571,10 @@ function GridShellBody<T extends object>(
   );
   const pinnedTopCount = () => pinnedTop()?.length ?? 0;
   const pinnedBottomCount = () => pinnedBottom()?.length ?? 0;
+  // 修正(2026-12-15): 固定行の部品へ渡す行は、外した直後も前の行のまま(本番のビルドで <Show> が三項演算に置き換わると、
+  //   固定行を外した直後に部品の memo が null の行を読んで表が止まっていた。primitives/heldValue)。
+  const heldPinnedTop = createHeldValue(pinnedTop);
+  const heldPinnedBottom = createHeldValue(pinnedBottom);
   // ── 列のグループ(1.6.0 / 列見出しの多段化。機能 features/columnGroups。無ければ段は出ない = 今までどおり) ──
   //   定義の木、閉じたグループで隠す列(下の「列」)、段の数と高さ。段の数は定義の深さで決まり、開閉・列の表示で変わりません。
   //   本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行(React 版と同じ)。
@@ -5157,22 +5162,26 @@ function GridShellBody<T extends object>(
   //   下部バーを出さない表の下の帯(ページを替える手段が無くなるため。React 版と同じ)。部品は 1 回だけ作り、ページは props の式が
   //   追う(作り直すと押したボタンのフォーカスが外れる)。
   const Pager = paginationParts?.Pager;
+  // 修正(2026-12-15): ページ送りの部品の memo はページの情報の中身を読むので、ページ送りを外した直後も前の情報を渡す
+  //   (本番のビルドの <Show> の置き換えで null を読まないように。primitives/heldValue。固定行と同じ)。
+  const heldPaginationContext = createHeldValue(paginationContext);
   const barPager = (): JSX.Element =>
     Pager ? (
-      <Show when={paginationContext()}>
-        {(info) => (
-          <Pager info={info()} variant="bar" withCounts={props.showBottomBarCounts ?? true} loading={loading()} />
-        )}
+      <Show when={paginationContext() !== null}>
+        <Pager
+          info={heldPaginationContext()}
+          variant="bar"
+          withCounts={props.showBottomBarCounts ?? true}
+          loading={loading()}
+        />
       </Show>
     ) : null;
   const pagerBand = (): JSX.Element =>
     Pager ? (
-      <Show when={paginationContext()}>
-        {(info) => (
-          <div class="ssg-pager-band">
-            <Pager info={info()} variant="band" loading={loading()} />
-          </div>
-        )}
+      <Show when={paginationContext() !== null}>
+        <div class="ssg-pager-band">
+          <Pager info={heldPaginationContext()} variant="band" loading={loading()} />
+        </div>
       </Show>
     ) : null;
   const bottomBar = () => (
@@ -5740,42 +5749,40 @@ function GridShellBody<T extends object>(
     const clearHoveredRow = () => applyHoveredRowChange(null);
     const renderPinnedRows = (position: 'top' | 'bottom') =>
       PinnedRows ? (
-        <Show when={position === 'top' ? pinnedTop() : pinnedBottom()}>
-          {(pinnedRows) => (
-            <PinnedRows
-              pane={pane}
-              position={position}
-              ownsRowHeader={ownsRowHeader()}
-              leadingWidth={leadingWidth()}
-              rowHeaderWidth={rowHeaderWidth()}
-              rows={pinnedRows() as readonly T[]}
-              rowHeight={rowHeight()}
-              rowHeights={position === 'top' ? pinnedTopHeights() : pinnedBottomHeights()}
-              wrapTextMetrics={wrapTextShownMetrics()}
-              verticalAlign={props.verticalAlign}
-              stickyOffset={
-                position === 'top'
-                  ? columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight()
-                  : pinnedBelowTotal()
-                    ? 0
-                    : totalRowHeight()
-              }
-              bodyHeight={position === 'top' || pinnedBelowTotal() ? 0 : vertical().physicalBodyHeight}
-              entries={entries()}
-              rowKeyGetter={resolvedRowKeyGetter()}
-              ariaRowIndexStart={
-                (position === 'top' ? 2 : ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
-                headerRowDepth()
-              }
-              getRowClassName={props.getRowClassName}
-              showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
-              conditionalFormat={conditionalFormatFeature}
-              conditionalFormatStats={conditionalFormatStats()}
-              multiSelect={multiSelectParts}
-              slots={slots()}
-              onPointerEnter={clearHoveredRow}
-            />
-          )}
+        <Show when={position === 'top' ? pinnedTop() !== null : pinnedBottom() !== null}>
+          <PinnedRows
+            pane={pane}
+            position={position}
+            ownsRowHeader={ownsRowHeader()}
+            leadingWidth={leadingWidth()}
+            rowHeaderWidth={rowHeaderWidth()}
+            rows={(position === 'top' ? heldPinnedTop() : heldPinnedBottom()) as readonly T[]}
+            rowHeight={rowHeight()}
+            rowHeights={position === 'top' ? pinnedTopHeights() : pinnedBottomHeights()}
+            wrapTextMetrics={wrapTextShownMetrics()}
+            verticalAlign={props.verticalAlign}
+            stickyOffset={
+              position === 'top'
+                ? columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight()
+                : pinnedBelowTotal()
+                  ? 0
+                  : totalRowHeight()
+            }
+            bodyHeight={position === 'top' || pinnedBelowTotal() ? 0 : vertical().physicalBodyHeight}
+            entries={entries()}
+            rowKeyGetter={resolvedRowKeyGetter()}
+            ariaRowIndexStart={
+              (position === 'top' ? 2 : ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
+              headerRowDepth()
+            }
+            getRowClassName={props.getRowClassName}
+            showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
+            conditionalFormat={conditionalFormatFeature}
+            conditionalFormatStats={conditionalFormatStats()}
+            multiSelect={multiSelectParts}
+            slots={slots()}
+            onPointerEnter={clearHoveredRow}
+          />
         </Show>
       ) : null;
     const renderTotalRow = () =>

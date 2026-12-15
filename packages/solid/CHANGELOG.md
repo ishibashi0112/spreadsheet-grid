@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 本番のビルド(npm の `dist/index.js` をそのまま使うとき・「solid」条件のソースを本番でビルドしたとき)で、表に出していた上か下の固定行を外す(`pinnedTopRows` / `pinnedBottomRows` を `undefined` や空の配列にする)と、表が止まって操作できなくなっていた(Solid の `REACTIVITY_HALTED`)のを直しました。列のグループを入れるのと同時に外したときも同じです。本番のビルドで Solid の JSX コンパイラが `<Show>` を置き換えた形でだけ起き、開発時は起きませんでした(npm の 1.19.0〜1.21.0 で確かめました。それより前の版でも起きていたとみられます)。同じ形のページ送り・見出しのフィルター欄・フィルハンドルのメニューなども、閉じた直後に前の値を読むようにしました。
+
 ## 1.21.0 — 2026-12-15
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 1.21.0)。
