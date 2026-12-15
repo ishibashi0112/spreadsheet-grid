@@ -30,7 +30,7 @@ const initialRows: Row[] = [
 
 const columns: GridColumn<Row>[] = [
   { key: 'name', title: '名前', width: 90, editable: true },
-  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date', picker: 'calendar' } },
+  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date' } },
   { key: 'start', title: '始業', width: 80, editable: true, editor: { type: 'time' } },
   { key: 'end', title: '終業', width: 80, editable: true, editor: { type: 'time', strict: true } },
   { key: 'rest', title: '休憩', width: 80, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },

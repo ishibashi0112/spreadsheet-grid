@@ -3,7 +3,7 @@ title: Multiple ranges
 description: Select several separate ranges with the Ctrl key held down (multiRangeSelection), and read or select every range from code
 ---
 
-With `multiRangeSelection`, each time you hold `Ctrl` (`⌘` on Mac) and press (or drag over) cells, row numbers or column headers, a range is added and the current ones stay (the same gesture as `Ctrl`+click in Excel. Since 1.19.0). Use it to see the sum of separate columns, clear scattered rows at once, or copy just two month columns.
+Each time you hold `Ctrl` (`⌘` on Mac) and press (or drag over) cells, row numbers or column headers, a range is added and the current ones stay (the same gesture as `Ctrl`+click in Excel. Since 1.19.0; on by default since 2.0.0, while in 1.x only tables with `multiRangeSelection`). Use it to see the sum of separate columns, clear scattered rows at once, or copy just two month columns.
 
 ## Demo (sales per store)
 
@@ -17,11 +17,15 @@ With `multiRangeSelection`, each time you hold `Ctrl` (`⌘` on Mac) and press (
 
 ## Usage
 
+Since 2.0.0 ranges can be added without writing anything (in tables with range selection, `enableRangeSelection`). To turn it off, write `multiRangeSelection={false}`. Tables that check `event.ctrlKey` / `event.metaKey` in `onCellClick` for their own handling (selecting several rows, for example) need to turn it off, or the grid adds ranges too.
+
 ```tsx tab="React"
-<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} />                              // ranges can be added (default)
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection={false} /> // off (the 1.x default)
 ```
 ```tsx tab="Solid"
-<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} multiRangeSelection />
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} />                              // ranges can be added (default)
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} multiRangeSelection={false} /> // off (the 1.x default)
 ```
 
 It works only in tables that can select ranges (`enableRangeSelection`; on by default). Up to 100 ranges; beyond that the oldest is dropped. `Ctrl+click` on Mac still opens the context menu, and ranges can't be added on touch devices.
@@ -125,7 +129,7 @@ The frames of earlier ranges get `.ssg-selection-overlay--extra` (the last range
 
 ## When choosing features
 
-With `/lite`, add `multiRangeSelectionFeature`. Without it, passing `multiRangeSelection` keeps a single range, with a one-time warning in development. The handle's `getSelectionRanges` / `selectRanges` work without the feature (with one range).
+With `/lite`, add `multiRangeSelectionFeature`. Without it there is a single range (tables that write `multiRangeSelection` get a one-time warning in development). The handle's `getSelectionRanges` / `selectRanges` work without the feature (with one range).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, multiRangeSelectionFeature } from '@ishibashi0112/spreadsheet-grid/lite';

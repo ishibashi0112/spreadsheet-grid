@@ -643,9 +643,10 @@ function GridShellBody<T extends object>(
   // 変更(2.0.0): store が持つ値(利用者の操作の結果)。描く値 ui は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
   const { state: storedUi, view } = createGridStoreSignals(store);
   // ── 複数の範囲(1.19.0 / 機能 multiRangeSelection。範囲を選べる表だけ。React 版と同じ) ──
+  //   変更(2.0.0 / MR-1): 既定で足せる(`multiRangeSelection={false}` で止める。React 版と同じ)。
   const multiRangeParts = features.multiRangeSelection;
   const multiRangeActive = createMemo(
-    () => props.multiRangeSelection === true && multiRangeParts !== undefined && enableRangeSelection(),
+    () => props.multiRangeSelection !== false && multiRangeParts !== undefined && enableRangeSelection(),
   );
   // view スライスの大きさとスクロールの位置は値ごとの memo で読みます(view() はホバーやスクロールのたびに新しいオブジェクトに
   //   なるので、そのまま読むとペインの幅の計算や縦のレイアウトがホバーのたびに走り直し、見えているすべてのセルの effect まで

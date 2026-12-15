@@ -1415,13 +1415,15 @@ export type GridColumnEditor<T extends object, F extends GridFrameworkTypes = Gr
        */
       strict?: boolean | undefined;
       // 追加(1.11.0 / 日付のカレンダー): 'calendar' でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出ます
-      //   (dateTimeEditors の機能。タッチの端末はブラウザの日付の入力欄)。既定 'native' は今までのブラウザの <input type="date">。
+      //   (dateTimeEditors の機能。タッチの端末はブラウザの日付の入力欄)。'native' はブラウザの <input type="date">。
+      // 変更(2.0.0 / DC-1): 既定を 'calendar' に(1.x の既定は 'native')。
       /**
        * 日付の入力欄(1.11.0 から)。`'calendar'` でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出る
-       * (`12/5`・`1205`・`2026年12月5日` も読む。年が無ければ今年)。タッチが主の端末(`pointer: coarse`)はブラウザの日付の入力欄。
-       * `/lite` では `dateTimeEditors` の機能が要る(無ければブラウザの日付の入力欄)。
+       * (`12/5`・`1205`・`2026年12月5日` も読む。年が無ければ今年)。タッチが主の端末(`pointer: coarse`)で値から開いたときは
+       * ブラウザの日付の入力欄。`'native'` はブラウザの `<input type="date">`(1.x の既定)。`/lite` では `dateTimeEditors` の
+       * 機能が要る(無ければ書かない date はブラウザの日付の入力欄)。
        *
-       * @defaultValue `'native'`(ブラウザの `<input type="date">`)
+       * @defaultValue `'calendar'`(2.0.0 から。1.x は `'native'`)
        */
       picker?: 'native' | 'calendar' | undefined;
     }
@@ -5549,7 +5551,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   pasteFillsSelection?: boolean | undefined;
   // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ + クリック・ドラッグで範囲を足せる(機能 multiRangeSelection)。
   /**
-   * **複数の範囲**(1.19.0 から)。`Ctrl`(Mac は `⌘`)
+   * **複数の範囲**(1.19.0 から)。`false` で止める(セルの `Ctrl+クリック`
+   * を自分の処理に使う表など)。`Ctrl`(Mac は `⌘`)
    * を押しながらセル・行番号・列見出しをクリック・ドラッグすると、
    * 今の範囲を残したまま範囲を足す(Mac の `Ctrl+クリック` は今までどおり右クリック)。`Delete`・1
    * つのセルの貼り付け・`Ctrl+Enter`・選択範囲の集計・下部バーの数・検索の「選んだ範囲だけ」
@@ -5559,7 +5562,7 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * まで。ハンドルの `getSelectionRanges()` / `selectRanges()`。`/lite` では機能セットに
    * `multiRangeSelectionFeature` が要る。
    *
-   * @defaultValue `false`
+   * @defaultValue `true`(2.0.0 から。1.x は `false`)
    */
   multiRangeSelection?: boolean | undefined;
   // 追加(1.12.0 / 書式つきコピー): コピーと切り取りで書く形('rich' = TSV と一緒に text/html の表も。機能 richCopy)。
@@ -6052,15 +6055,16 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、
    * エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText`
    * に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)
-   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの
-   * date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、
-   * 複数選択の列は検索のある列なら確定した文字で絞った一覧から、
+   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの date(2.0.0
+   * から date の既定。`picker: 'native'` 以外)の列は確定した文字を打ち始めとして開き(「午後3時」→
+   * `15:00`)、複数選択の列は検索のある列なら確定した文字で絞った一覧から、
    * 検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1
-   * つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)
-   * と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab`
-   * は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ
-   * `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine
-   * の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。
+   * つ選ぶ検索の無い select / ブラウザの日付の入力欄の date(`picker: 'native'`)/ checkbox /
+   * 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 /
+   * コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由:
+   * 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、
+   * 入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)
+   * が効かなくなるため。詳細は「IME オンのままの直接入力」節。
    *
    * @defaultValue `false`
    */
@@ -6415,7 +6419,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * のクリックもそのセルのクリックとして通知する。`params` は
    * `GridCellRef<T>`(`{ row, rowKey, rowIndex, sourceRowIndex, column, columnKey, colIndex, value }`)+
    * `event`(DOM 標準の `MouseEvent`)。列ヘッダー / 行番号 / グループ行 / ラベル行 / 展開行 / SSRM
-   * の未ロード行 / 合成列(展開トグル・行ドラッグハンドル)では呼ばれない。インライン関数可。
+   * の未ロード行 / 合成列(展開トグル・行ドラッグハンドル)では呼ばれない。インライン関数可。2.0.0
+   * から `Ctrl`(Mac は `⌘`)+クリックは既定で範囲を足す(`multiRangeSelection`)ので、`event.ctrlKey`
+   * / `event.metaKey` を見て自分の処理をする表は `multiRangeSelection={false}` を書く。
    * 詳細は「セル操作の通知」節。
    */
   onCellClick?: ((params: GridCellEventParams<T, F>) => void) | undefined;

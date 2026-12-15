@@ -673,8 +673,9 @@ export function useGridShell<T extends object>({
   const [resolveLocaleText] = useState(() => createLocaleTextResolver(mergeFeatureLocaleDefaults(features)));
   const localeTexts = useMemo(() => resolveLocaleText(localeText), [resolveLocaleText, localeText]);
   // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(prop・機能・範囲の選択)。足せない表では足した範囲は作られません。
+  // 変更(2.0.0 / MR-1): 既定で足せる(`multiRangeSelection={false}` で止める。1.x の既定は false)。
   const multiRangeParts = features.multiRangeSelection;
-  const multiRangeActive = multiRangeSelection === true && multiRangeParts !== undefined && enableRangeSelection;
+  const multiRangeActive = multiRangeSelection !== false && multiRangeParts !== undefined && enableRangeSelection;
 
   // 追加(THEME-2): density プリセットの既定寸法を解決します(明示 prop が常に優先)。
   //   変更(Solid 版 段階 0-4): 表は core logic/density の GRID_DENSITY_DIMENSIONS(Solid 版と共用)。

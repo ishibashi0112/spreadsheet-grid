@@ -21,7 +21,8 @@ const columns: GridColumn<Row>[] = [
   { key: 'qty', title: '数量', width: 80, editor: { type: 'number' } },
   { key: 'locked', title: '固定', width: 80, readOnly: true },
   { key: ROW_DRAG_HANDLE_COLUMN_KEY, title: '', width: 28 },
-  { key: 'day', title: '日付', width: 100, editor: { type: 'date' } },
+  // 変更(2.0.0 / DC-1): date の既定はカレンダー(変換を受ける)。ブラウザの日付の入力欄は picker: 'native' と書いた列だけ。
+  { key: 'day', title: '日付', width: 100, editor: { type: 'date', picker: 'native' } },
 ];
 
 const makeModel = (extra: Partial<RowModel<Row>> = {}): RowModel<Row> => ({
@@ -56,6 +57,15 @@ describe('canStartImeEdit', () => {
     expect(canStartImeEdit(ctx({ readOnly: true }), { row: 0, col: 0 })).toBe(false);
     expect(canStartImeEdit(ctx({ canEditCell: (rowIndex) => rowIndex !== 1 }), { row: 1, col: 0 })).toBe(false);
     expect(canStartImeEdit(ctx({ readOnly: true }), { row: 0, col: 2 })).toBe(false);
+  });
+
+  it('picker を書かない date(2.0.0 からカレンダーが既定)は変換を受ける(DC-1)', () => {
+    const dateColumns: GridColumn<Row>[] = [
+      { key: 'day', title: '日付', width: 100, editor: { type: 'date' } },
+      { key: 'native', title: 'ブラウザ', width: 100, editor: { type: 'date', picker: 'native' } },
+    ];
+    expect(canStartImeEdit(ctx({ columns: dateColumns }), { row: 0, col: 0 })).toBe(true);
+    expect(canStartImeEdit(ctx({ columns: dateColumns }), { row: 0, col: 1 })).toBe(false);
   });
 
   it('custom エディタは imeDirectInput: true を付けた列だけ true(F-06。1.2.0)', () => {

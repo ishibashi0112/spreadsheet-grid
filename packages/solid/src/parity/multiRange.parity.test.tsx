@@ -153,6 +153,33 @@ describe('React 版と同じ複数の範囲', () => {
     });
   });
 
+  // 追加(2.0.0 / MR-1): 機能が入っていれば書かなくても足せ、`multiRangeSelection={false}` で止まる。
+  it('書かなくても Ctrl + クリックで足し、false で止まる', async () => {
+    await expectParity({
+      features: ['multiRangeSelection'],
+      controlledRows: true,
+      watch: ['onActiveCellChange'],
+      props: () => ({
+        rows: makeRows(),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+      }),
+      steps: async (ctx) => {
+        await click(ctx, cellOf(ctx, 0, 'a'));
+        await click(ctx, cellOf(ctx, 3, 'c'), { ctrlKey: true });
+        logRanges(ctx, '書かずに足す');
+        await ctx.setProps({ multiRangeSelection: false });
+        logRanges(ctx, 'false にした');
+        await click(ctx, cellOf(ctx, 1, 'b'));
+        await click(ctx, cellOf(ctx, 4, 'd'), { ctrlKey: true });
+        logRanges(ctx, 'false の間の Ctrl + クリック');
+        ctx.snapshot('false の間');
+      },
+    });
+  });
+
   it('右クリックの標準の項目は足した範囲の中なら範囲に効く', async () => {
     await expectParity({
       features: ['multiRangeSelection', 'contextMenu', 'standardContextMenu'],

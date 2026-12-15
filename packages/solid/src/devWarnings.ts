@@ -12,8 +12,7 @@ import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
-import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
-import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { requiresDateTimeEditorsFeature, resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -75,10 +74,11 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     },
   ],
   // 追加(1.11.0): time / datetime / date の picker: 'calendar' のエディタ(React 版と同じ)。
+  //   変更(2.0.0 / DC-1): `picker` を書かない date(既定のカレンダー)は警告しない(React 版と同じ)。
   dateTimeEditors: [
     {
       prop: "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'",
-      isUsed: (props) => props.columns.some((column) => isDateTimeEditor(resolveStaticColumnEditor(column))),
+      isUsed: (props) => props.columns.some((column) => requiresDateTimeEditorsFeature(resolveStaticColumnEditor(column))),
     },
   ],
   // 追加(1.11.0 / 複数選択): multiple: true の select(React 版と同じ)。

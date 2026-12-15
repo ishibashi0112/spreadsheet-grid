@@ -170,10 +170,11 @@ await page.waitForSelector('.ssg-select-editor-popover');
 await cell(page, 12, 'name').click();
 await waitIdle(page, 100);
 check('select editor blur cancels', (await page.locator('.ssg-select-editor-popover').count()) === 0 && (await cellText(page, 9, 'category')) === 'B', await cellText(page, 9, 'category'));
-// date editor
+// date editor(変更 2.0.0 / DC-1: 既定はカレンダー = 文字の入力欄 + 下にカレンダー。ブラウザの入力欄は picker: 'native')
 await cell(page, 10, 'date').dblclick();
-const dateInput = page.locator('.ssg-cell-editor input[type="date"]');
-check('date editor is native input[type=date]', (await dateInput.count()) === 1);
+const dateInput = page.locator('.ssg-cell-editor input.ssg-cell-editor-input');
+await page.waitForSelector('.ssg-date-editor-popover');
+check('date editor is the calendar by default (text input + calendar)', (await dateInput.count()) === 1 && (await dateInput.getAttribute('type')) === 'text' && (await page.locator('.ssg-date-editor-popover').count()) === 1);
 await dateInput.fill('2027-03-15');
 await page.keyboard.press('Enter');
 await waitIdle(page, 100);

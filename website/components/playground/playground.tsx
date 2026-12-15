@@ -510,8 +510,8 @@ type Settings = {
   // 追加(1.10.0): Excel のキー(excelShortcuts)。ON は既定(7 つ = Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space /
   //   Ctrl+Space / Ctrl+X)、OFF は excelShortcuts={false}(7 つとも止める)。変更(2.0.0 / XK-1): 既定で 7 つとも効くので既定を ON に。
   excelShortcuts: boolean;
-  // 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタ。ON で登録日をカレンダー(picker: 'calendar')にし、出荷時刻
-  //   (30 分ごとの時刻の一覧)と確認日時(カレンダーの下に時刻の入力欄)の列を足す。
+  // 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタ。ON で出荷時刻(30 分ごとの時刻の一覧)と確認日時(カレンダーの下に
+  //   時刻の入力欄)の列を足す。変更(2.0.0 / DC-1): 登録日は date の既定でいつもカレンダー(1.x は ON のときだけ picker: 'calendar')。
   dateTimeEditors: boolean;
   // 追加(1.11.0): 複数選択(select の multiple)。ON でタグの列を足す(値は配列、セルはチップ)。
   multiSelect: boolean;
@@ -522,6 +522,7 @@ type Settings = {
   //   (最初から 1 つのメモ)。
   cellNotes: boolean;
   // 追加(1.19.0): 複数の範囲(multiRangeSelection)。ON で Ctrl / ⌘ を押しながら押すと範囲を足せる(範囲選択が ON のときだけ)。
+  //   変更(2.0.0 / MR-1): 既定で足せるので既定を ON に(OFF は multiRangeSelection={false})。
   multiRangeSelection: boolean;
   // 追加(1.20.0): 行単位の編集(editMode="row" + validateRow)。ON で行の欄をまとめて直して「保存」「取消」で決める
   //   (商品名は必須・出荷済の行は数量 1 以上)。
@@ -615,7 +616,7 @@ const DEFAULTS: Settings = {
   multiSelect: false,
   standardContextMenu: false,
   cellNotes: false,
-  multiRangeSelection: false,
+  multiRangeSelection: true,
   rowEdit: false,
 };
 
@@ -748,7 +749,7 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.globalFilterMatch === 'value' ? [] : [`  globalFilterMatch="${s.globalFilterMatch}"`]),
     `  enableColumnMenu={${s.enableColumnMenu}}`,
     `  enableRangeSelection={${s.enableRangeSelection}}`,
-    ...(s.multiRangeSelection && s.enableRangeSelection ? ['  multiRangeSelection'] : []),
+    ...(!s.multiRangeSelection && s.enableRangeSelection ? ['  multiRangeSelection={false}'] : []),
     `  enableUndoRedo={${s.enableUndoRedo}}`,
     `  enableClearOnDelete={${s.enableClearOnDelete}}`,
     `  readOnly={${s.readOnly}}`,
@@ -771,7 +772,6 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.excelShortcuts ? [] : ['  excelShortcuts={false}']),
     ...(s.dateTimeEditors
       ? [
-          t("  // columns の登録日: editor: { type: 'date', picker: 'calendar' }", "  // registered in columns: editor: { type: 'date', picker: 'calendar' }"),
           t("  // columns の出荷時刻: editor: { type: 'time', picker: 'list', step: 30 }", "  // ship time in columns: editor: { type: 'time', picker: 'list', step: 30 }"),
           t(
             "  // columns の確認日時: editor: { type: 'datetime', defaultTime: '09:00', timeInput: true }",
@@ -1131,7 +1131,6 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
             editor: {
               type: 'date',
               strict: settings.strictEditors || undefined,
-              picker: settings.dateTimeEditors ? 'calendar' : undefined,
             },
           };
         }
