@@ -13,12 +13,12 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
 import { connectController } from './controller';
 
-export type ColumnReorderArgs<T> = Omit<
+export type ColumnReorderArgs<T extends object> = Omit<
   ColumnHeaderDragArgs<T>,
   'leftIndicatorRef' | 'centerIndicatorRef' | 'rightIndicatorRef'
 >;
 
-export type ColumnReorder<T> = {
+export type ColumnReorder<T extends object> = {
   // 見出しの grip の pointerdown。
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'];
   // 列のグループの見出しの掴み手の pointerdown(1.6.0 / 列見出しの多段化。グループごと動かす)。
@@ -27,7 +27,7 @@ export type ColumnReorder<T> = {
   setIndicator: (pane: 'left' | 'center' | 'right', element: HTMLDivElement) => void;
 };
 
-export function createColumnReorder<T>(args: () => ColumnReorderArgs<T>): ColumnReorder<T> {
+export function createColumnReorder<T extends object>(args: () => ColumnReorderArgs<T>): ColumnReorder<T> {
   const controller = createColumnHeaderDragController<T>();
   const leftIndicatorRef: { current: HTMLDivElement | null } = { current: null };
   const centerIndicatorRef: { current: HTMLDivElement | null } = { current: null };

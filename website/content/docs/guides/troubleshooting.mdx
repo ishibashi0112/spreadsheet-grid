@@ -93,9 +93,9 @@ serverSide(`dataSource`)では全行を持たないので空です(開発時に�
 
 ## TypeScript
 
-### グリッドを包む部品で型エラーになる(TS2322)
+### グリッドを包む部品で型エラーになる(TS2344 / TS2322)
 
-グリッドの部品の型引数は `T extends object`(行はオブジェクト)です。`SpreadsheetGridProps<T>` には制約が無いので、包む部品を `<T>` のまま書くと「`T` を `object` に代入できない」になります。包む部品も `<T extends object>` で書きます。
+グリッドの部品・`SpreadsheetGridProps<T>`・同じ `T` を受ける公開の型(`GridColumn<T>` など)の型引数は `T extends object`(行はオブジェクト)です。包む部品を `<T>` のまま書くと「`T` が制約 `object` を満たさない」(TS2344)になるので、包む部品も `<T extends object>` で書きます。
 
 ```tsx tab="React"
 import { SpreadsheetGrid, type SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid';
@@ -112,7 +112,7 @@ export function CompactGrid<T extends object>(props: SpreadsheetGridProps<T>) {
 }
 ```
 
-次の major(2.0)で、`SpreadsheetGridProps<T>` にも同じ制約を付ける候補です。`<T extends object>` で書いておけば、そのときも直さずに済みます。
+2.0.0 から `SpreadsheetGridProps<T>` と同じ `T` を受ける公開の型にも同じ制約が付きました(1.x は `SpreadsheetGridProps<T>` に制約が無く、`<T>` の包み部品はグリッドへ渡す所で TS2322 でした)。
 
 ## React と Next.js
 

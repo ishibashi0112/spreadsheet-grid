@@ -81,9 +81,9 @@ export type AdvancedFilterBuilderProps = {
   store: AdvancedFilterDraftStore;
   columns: readonly AdvancedFilterBuilderColumn[];
   // 変えられない条件の要約と選ぶ条件の候補に使う列(列の名前と書き方・値の読み方)。
-  describeColumns: readonly GridColumn<unknown>[];
+  describeColumns: readonly GridColumn<object>[];
   // 選ぶ条件の候補を集める行(データ行。ラベル行は除く)。
-  choiceRows: readonly unknown[];
+  choiceRows: readonly object[];
   // ほかに効いている条件(説明の 1 行)。
   otherColumnFilterCount: number;
   globalSearchActive: boolean;
@@ -114,9 +114,9 @@ const OPERATOR_TEXT_KEY: Readonly<Record<AdvancedFilterOperator, keyof PopupLoca
 
 // 選ぶ条件の候補の控え(列ごと。行か列が変わったら集め直す。条件の行を描くたびに集めないため。React 版と同じ)。
 const createChoiceCache = () => {
-  let source: { rows: readonly unknown[]; columns: readonly GridColumn<unknown>[] } | null = null;
+  let source: { rows: readonly object[]; columns: readonly GridColumn<object>[] } | null = null;
   const cache = new Map<string, AdvancedFilterChoices>();
-  return (rows: readonly unknown[], columns: readonly GridColumn<unknown>[], columnKey: string): AdvancedFilterChoices => {
+  return (rows: readonly object[], columns: readonly GridColumn<object>[], columnKey: string): AdvancedFilterChoices => {
     if (source === null || source.rows !== rows || source.columns !== columns) {
       cache.clear();
       source = { rows, columns };

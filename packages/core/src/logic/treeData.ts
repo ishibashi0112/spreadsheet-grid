@@ -418,7 +418,7 @@ export const collectClosedAncestorKeys = <T,>(
 // 3. 親の集計です。当たった末端の行(絞り込みが無ければ全部の末端の行)を、その行の親すべてへ足します
 //   (O(末端の行の数 × 深さ × 集計の列の数))。親の行自身の値は数えません。見せる親だけが結果に入ります
 //   (当たった末端の行が無い親は、空の集計 = 合計は空・個数は 0)。カスタム集計の列があるときだけ親ごとに値と行を集めます。
-export const resolveTreeAggregates = <T,>(
+export const resolveTreeAggregates = <T extends object,>(
   structure: TreeStructure<T>,
   visibility: TreeVisibility,
   aggColumns: readonly GridColumn<T>[],
@@ -852,7 +852,7 @@ export const treeOpenStateFromClosedKeys = (keys: Iterable<GridRowKey>): GridTre
 export const TREE_TOGGLE_SLOT_PX = 20;
 const DEFAULT_TREE_INDENT_PX = 16;
 
-export const createTreeAutosizeLeadingWidth = <T,>(display: Pick<TreeDisplay<T>, 'order' | 'layout'>, columnKey: string) => {
+export const createTreeAutosizeLeadingWidth = <T extends object,>(display: Pick<TreeDisplay<T>, 'order' | 'layout'>, columnKey: string) => {
   const { order } = display;
   const { depth } = display.layout.structure;
   let maxDepth = 0;
@@ -880,7 +880,7 @@ export const createTreeAutosizeLeadingWidth = <T,>(display: Pick<TreeDisplay<T>,
 // 追加(1.9.0): 子を持つ行の集計のある列のセルを読み取り専用にする canEditCell です(編集・貼り付け・フィル・Delete の対象外)。
 //   ほかのセルは利用側の canEditCell のまま。context の sourceRowIndex(元の行の番号)で形の子の数を引きます。木の列
 //   (treeColumnKey)は aggFunc があっても集計を出さないので、子を持つ行も編集できます。
-export type TreeCanEditCell<T> = (
+export type TreeCanEditCell<T extends object> = (
   rowIndex: number,
   colIndex: number,
   row: T,
@@ -888,7 +888,7 @@ export type TreeCanEditCell<T> = (
   context: { sourceRowIndex: number; rowKey: GridRowKey },
 ) => boolean;
 
-export const createTreeCanEditCell = <T,>(
+export const createTreeCanEditCell = <T extends object,>(
   structure: Pick<TreeStructure<T>, 'childCount'>,
   canEditCell: TreeCanEditCell<T> | undefined,
   treeColumnKey?: string | undefined,

@@ -14,12 +14,12 @@ import { resolveStaticColumnEditor } from './columnEditor';
 export const NEW_ROW_KEY: GridRowKey = '__ssg_new_row__';
 
 // 入力行のビュー行か。
-export const isNewRowAt = <T,>(rowModel: Pick<RowModel<T>, 'newRow'>, viewIndex: number): boolean =>
+export const isNewRowAt = <T extends object,>(rowModel: Pick<RowModel<T>, 'newRow'>, viewIndex: number): boolean =>
   rowModel.newRow !== undefined && rowModel.newRow.index === viewIndex;
 
 // 編集に使う行(データの行。入力行なら下書き / createRow で作った行)。入力行で初めて編集するときに createRow を 1 回呼びます。
 //   columnEditable に false を渡すと(列が編集できない)、入力行でも createRow を呼ばずに今の行(無ければ undefined)を返します。
-export const resolveEditRow = <T,>(
+export const resolveEditRow = <T extends object,>(
   rowModel: Pick<RowModel<T>, 'getRow' | 'newRow'>,
   viewIndex: number,
   columnEditable = true,
@@ -32,7 +32,7 @@ export const resolveEditRow = <T,>(
 };
 
 // 表示に使う行(createRow を呼ばない)。入力行は下書きか作った行、無ければ undefined。
-export const peekEditRow = <T,>(
+export const peekEditRow = <T extends object,>(
   rowModel: Pick<RowModel<T>, 'getRow' | 'newRow'>,
   viewIndex: number,
 ): T | undefined => {
@@ -44,7 +44,7 @@ export const peekEditRow = <T,>(
 };
 
 // 範囲で選べる行の数(入力行を除く)。全選択・「表の全体を選んでいるか」に使います。
-export const getSelectableRowCount = <T,>(rowModel: Pick<RowModel<T>, 'getRowCount' | 'newRow'>): number =>
+export const getSelectableRowCount = <T extends object,>(rowModel: Pick<RowModel<T>, 'getRowCount' | 'newRow'>): number =>
   rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
 
 // 範囲の選択を入力行の外へ寄せます(engine の reducer の包みから。入力行の番号 = entry)。
@@ -154,7 +154,7 @@ export const confineSelectionToDataRows = (input: GridUiState, entry: number): G
 };
 
 // 空の入力行に出す文字(列ごと)。placeholder が関数なら列ごと、文字なら最初の編集できる列(firstEditableKey)だけ。
-export const resolveNewRowPlaceholder = <T,>(
+export const resolveNewRowPlaceholder = <T extends object,>(
   placeholder: string | ((column: GridColumn<T>) => string | null | undefined) | undefined,
   defaultText: string,
   column: GridColumn<T>,
@@ -173,7 +173,7 @@ export const resolveNewRowPlaceholder = <T,>(
 
 // 入力行の最初の編集できる列(合成列を飛ばし、グリッドの readOnly と列の editable / readOnly で決める。無ければ -1)。
 //   focusNewRow() と、下書きの行の最後の列の Tab で次の入力行へ移る先に使います。
-export const resolveFirstEditableColIndex = <T,>(columns: readonly GridColumn<T>[], readOnly: boolean | undefined): number =>
+export const resolveFirstEditableColIndex = <T extends object,>(columns: readonly GridColumn<T>[], readOnly: boolean | undefined): number =>
     columns.findIndex(
     (column) =>
       !isSyntheticColumnKey(column.key) &&

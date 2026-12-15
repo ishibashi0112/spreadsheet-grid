@@ -28,7 +28,7 @@ type ContextMenuTexts = FeatureLocaleText<typeof DEFAULT_CONTEXT_MENU_LOCALE_TEX
 
 // 追加(バッチ②): セル/行の汎用コンテキストメニュー(完全カスタム)の controller です。
 //             配置(右クリック座標)/ outside click / Escape / scroll close を管理します。
-const useCellContextMenuFeature = <T,>({
+const useCellContextMenuFeature = <T extends object,>({
   gridRootRef,
   localeTexts,
 }: CellContextMenuFeatureArgs): CellContextMenuFeatureResult<T> => {

@@ -127,7 +127,7 @@ export type GridAgentTools = {
   execute: (name: string, input: unknown, options?: GridAgentExecuteOptions) => Promise<GridAgentToolOutput>;
 };
 
-export type GridAgentToolsOptions<T> = Omit<GridAskOptions<T>, 'columns'> & {
+export type GridAgentToolsOptions<T extends object> = Omit<GridAskOptions<T>, 'columns'> & {
   /** グリッドのハンドル(React の ref か、ハンドルを返す関数)。 */
   grid: { readonly current: GridAgentTarget | null | undefined } | (() => GridAgentTarget | null | undefined);
   /** グリッドと同じ列定義(`/ai` の `GridAskOptions.columns` と同じ)。 */
@@ -269,7 +269,7 @@ const SAVE_WAIT_MS = 10000;
  * AI エージェントがグリッドを操作する道具を作ります(1.14.0 から)。`tools` を `registerGridAgentTools` で
  * ブラウザのエージェント(WebMCP)へ登録するか、`definitions` を自分のチャットの AI に渡して `execute` で動かします。
  */
-export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): GridAgentTools => {
+export const createGridAgentTools = <T extends object,>(options: GridAgentToolsOptions<T>): GridAgentTools => {
   const prefix = toToolPrefix(options.name);
   const maxRows = readLimit(options.readRows, 'maxRows', DEFAULT_MAX_ROWS);
   const maxSelectionCells = readLimit(options.readSelection, 'maxCells', DEFAULT_MAX_CELLS);

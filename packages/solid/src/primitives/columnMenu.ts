@@ -12,13 +12,13 @@ import type { GridColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/m
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
-export type ColumnMenuInputs<T> = {
+export type ColumnMenuInputs<T extends object> = {
   visibleColumns: () => GridColumn<T>[];
   enableColumnMenu: () => boolean;
   gridRootRef: { readonly current: HTMLDivElement | null };
 };
 
-export type ColumnMenu<T> = {
+export type ColumnMenu<T extends object> = {
   // 開いている列のキー / 列(表示列から引く。無ければ null)/ 位置。
   openedColumnKey: () => string | null;
   openedColumn: () => GridColumn<T> | null;
@@ -34,7 +34,7 @@ export type ColumnMenu<T> = {
   close: ColumnMenuController<T>['close'];
 };
 
-export function createColumnMenu<T>(inputs: ColumnMenuInputs<T>): ColumnMenu<T> {
+export function createColumnMenu<T extends object>(inputs: ColumnMenuInputs<T>): ColumnMenu<T> {
   const controller = createColumnMenuController<T>();
   connectController(controller, () => ({
     visibleColumns: inputs.visibleColumns(),

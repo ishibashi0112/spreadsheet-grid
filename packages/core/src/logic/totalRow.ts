@@ -29,7 +29,7 @@ export type TotalRowCells = ReadonlyMap<string, TotalRowCell>;
 
 export const EMPTY_TOTAL_ROW_CELLS: TotalRowCells = new Map();
 
-export type TotalRowInputs<T> = {
+export type TotalRowInputs<T extends object> = {
   rows: readonly T[];
   // 集計対象のソース行 index の並び。null なら計算しません(serverSide。values の値だけを出す)。
   order: RowOrder | null;
@@ -58,7 +58,7 @@ const hasOwn = (record: Readonly<Record<string, unknown>>, key: string): boolean
   Object.prototype.hasOwnProperty.call(record, key);
 
 // values で渡した列のうち、表示中の列に当たる key の並び(集計し直すかの判定に使う署名)。
-const overrideSignature = <T>(
+const overrideSignature = <T extends object>(
   columns: readonly GridColumn<T>[],
   values: Readonly<Record<string, unknown>> | undefined,
 ): string => {
@@ -75,7 +75,7 @@ const overrideSignature = <T>(
 };
 
 // aggFunc の列を order の順に 1 パスで集計します(values で渡した列は除く)。
-export const collectTotalRowAggregates = <T>({
+export const collectTotalRowAggregates = <T extends object>({
   rows,
   order,
   columns,
@@ -135,7 +135,7 @@ export const collectTotalRowAggregates = <T>({
   return result;
 };
 
-const mergeTotalRowValues = <T>(
+const mergeTotalRowValues = <T extends object>(
   aggregates: ReadonlyMap<string, TotalRowCell>,
   columns: readonly GridColumn<T>[],
   values: Readonly<Record<string, unknown>> | undefined,
@@ -152,7 +152,7 @@ const mergeTotalRowValues = <T>(
 };
 
 // 集計 + values の合成です(メモ化なし。テストと 1 回きりの計算用)。
-export const collectTotalRowCells = <T>(inputs: TotalRowInputs<T>): TotalRowCells =>
+export const collectTotalRowCells = <T extends object>(inputs: TotalRowInputs<T>): TotalRowCells =>
   mergeTotalRowValues(collectTotalRowAggregates(inputs), inputs.columns, inputs.values);
 
 export const totalRowCellsEqual = (a: TotalRowCells, b: TotalRowCells): boolean => {
@@ -171,11 +171,11 @@ export const totalRowCellsEqual = (a: TotalRowCells, b: TotalRowCells): boolean 
   return true;
 };
 
-export type TotalRowCellsResolver<T> = (inputs: TotalRowInputs<T>) => TotalRowCells;
+export type TotalRowCellsResolver<T extends object> = (inputs: TotalRowInputs<T>) => TotalRowCells;
 
 // メモ化した解決です。rows / order / columns の参照と values の列の集合が同じなら集計し直さず、values の中身だけを
 //   差し替えます。結果の内容が前回と同じなら前回の Map の参照を返します。
-export const createTotalRowCellsResolver = <T>(): TotalRowCellsResolver<T> => {
+export const createTotalRowCellsResolver = <T extends object>(): TotalRowCellsResolver<T> => {
   let lastRows: readonly T[] | null = null;
   let lastOrder: RowOrder | null | undefined;
   let lastColumns: readonly GridColumn<T>[] | null = null;
@@ -210,7 +210,7 @@ export const formatTotalRowNumber = (value: number): string =>
   Number.isFinite(value) ? formatSelectionAggregateNumber(value) : String(value);
 
 // 合計行のセルの表示文字列です。
-export const formatTotalRowCellText = <T>(column: GridColumn<T>, cell: TotalRowCell): string => {
+export const formatTotalRowCellText = <T extends object>(column: GridColumn<T>, cell: TotalRowCell): string => {
   const { value, kind } = cell;
   if (value == null) {
     return '';
@@ -234,7 +234,7 @@ export const formatTotalRowCellText = <T>(column: GridColumn<T>, cell: TotalRowC
 
 // 見出し(label)を出す列です。行ドラッグ / 展開トグルの合成列を除いた先頭列で、その列に値があるときは null
 //   (見出しは行番号の欄へ出す)。
-export const resolveTotalRowLabelColumnKey = <T>(
+export const resolveTotalRowLabelColumnKey = <T extends object>(
   columns: readonly GridColumn<T>[],
   cells: TotalRowCells,
 ): string | null => {
@@ -248,7 +248,7 @@ export const resolveTotalRowLabelColumnKey = <T>(
 };
 
 // エクスポート(includeTotalRow)の 1 行です(エクスポート列順)。見出しは先頭列に値がないときだけ先頭列へ置きます。
-export const buildTotalRowExportLine = <T>(
+export const buildTotalRowExportLine = <T extends object>(
   columns: readonly GridColumn<T>[],
   cells: TotalRowCells,
   label: string,

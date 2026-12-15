@@ -27,7 +27,7 @@ import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
-export type FilterOrderInputs<T> = {
+export type FilterOrderInputs<T extends object> = {
   rows: () => T[];
   // 恒等 order(ラベル行があればラベル行を除いたもの)。
   baseOrder: () => RowOrder;
@@ -55,10 +55,10 @@ export type FilterOrder = {
   relativeDateKey: () => string;
 };
 
-const sameGlobalFilterKey = <T,>(a: GlobalFilterKey<T>, b: GlobalFilterKey<T>): boolean =>
+const sameGlobalFilterKey = <T extends object,>(a: GlobalFilterKey<T>, b: GlobalFilterKey<T>): boolean =>
   a.rows === b.rows && a.baseOrder === b.baseOrder && a.columns === b.columns && a.needle === b.needle;
 
-export function createFilterOrder<T>(inputs: FilterOrderInputs<T>): FilterOrder {
+export function createFilterOrder<T extends object>(inputs: FilterOrderInputs<T>): FilterOrder {
   // 'display' / 'both' では valueFormatter の画面の文字でも照らし合わせます(React 版と同じ。'value' は列の参照のまま)。
   //   列は memo で受けます(列の解決が別の理由で計算し直されても、表示列が同じなら作り直さない)。
   const visibleColumns = createMemo(() => inputs.visibleColumns());

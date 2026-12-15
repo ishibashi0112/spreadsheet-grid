@@ -288,7 +288,7 @@ export const createUnregisteredFeatureWarnings: typeof createUnregisteredFeature
 // エクスポートが無い構成の代役: 何も出力しない(エンジンの代役と同じ)うえで、呼ばれたら 1 回だけ警告する(React 版の
 //   features/resolve.ts の inertExportFeature と同じ)。
 const inertExportFeature: NonNullable<SolidGridFeatures['export']> = {
-  createExportCommands: <T>() => {
+  createExportCommands: <T extends object>() => {
     const inert = createInertExportCommands<T>();
     return {
       exportCsv: (options) => {

@@ -7,7 +7,7 @@ description: Every prop of SpreadsheetGridProps<T> and its default
 
 ## SpreadsheetGrid props (`SpreadsheetGridProps<T>`)
 
-`T` is the row type (an object). Write a generic component that wraps the grid with `<T extends object>`, as in `function MyGrid<T extends object>(props: SpreadsheetGridProps<T>)` (the grid component's type parameter is `T extends object`, while `SpreadsheetGridProps<T>` has no constraint, so a plain `<T>` gives TS2322. Adding the same constraint to `SpreadsheetGridProps<T>` is a candidate for 2.0).
+`T` is the row type (an object). Write a generic component that wraps the grid with `<T extends object>`, as in `function MyGrid<T extends object>(props: SpreadsheetGridProps<T>)` (since 2.0.0 the grid component, `SpreadsheetGridProps<T>` and the public types that take the same `T` (`GridColumn<T>` and so on) all have `T extends object`, so a plain `<T>` gives TS2344 at the declaration. In 1.x only `SpreadsheetGridProps<T>` had no constraint, giving TS2322 where it was passed to the grid).
 
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |

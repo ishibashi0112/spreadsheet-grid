@@ -25,14 +25,14 @@ export type FindIndex = ReadonlyMap<number, ReadonlyMap<number, readonly FindRan
 
 // 追加(1.0.2 / G-16): チップの関数(`conditionalFormat.chips` の関数版)へ渡す、行の位置。セルの状態(アクティブ /
 //   選択 / 編集中 / 読み取り専用)は検索では見ないので false で渡します。
-export type FindChipPosition = Pick<CellStyleContext<unknown>, 'rowIndex' | 'sourceRowIndex' | 'rowKey' | 'colIndex'>;
+export type FindChipPosition = Pick<CellStyleContext<object>, 'rowIndex' | 'sourceRowIndex' | 'rowKey' | 'colIndex'>;
 
 // 既定セルの表示文字列(renderCellContent の既定分岐と同じ規則)。
 // 変更(1.0.2 / 2026-11-09 実アプリの総点検 G-16): 状態チップ(`conditionalFormat.chips`)の `label` で文字を変えた
 //   セルは、画面に出ている label を探します(これまでは label の前の値を探し、「FATAL!」と出ているのに「FATAL!」では
 //   見つからなかった)。renderCell の列はチップを描かないので対象外。
 // 変更(1.11.0 / 複数選択): 複数選択のセルは候補の label を separator(文言の `multiSelectSeparator`)でつないだ文字。
-export const resolveFindCellText = <T,>(
+export const resolveFindCellText = <T extends object,>(
   column: GridColumn<T>,
   row: T,
   chipPosition?: FindChipPosition,
@@ -66,7 +66,7 @@ export const resolveFindCellText = <T,>(
 //   変更(1.0.2 / レビュー QB-1): 条件付き書式を描かない構成(`/lite` で機能が無い)では、データバーの showValue: false の
 //   列も値の文字を出すので対象にします(conditionalFormatShown = false)。
 //   変更(1.11.0 / 行ごとのエディタ): row を渡すと、editorForRow のある列もその行のエディタで決めます。
-export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatShown = true, row?: T): boolean =>
+export const isFindableColumn = <T extends object,>(column: GridColumn<T>, conditionalFormatShown = true, row?: T): boolean =>
   column.renderCell !== undefined ||
   (resolveColumnEditor(column, row)?.type !== 'checkbox' &&
     (!conditionalFormatShown || column.conditionalFormat?.dataBar?.showValue !== false));
@@ -74,7 +74,7 @@ export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatSho
 // 追加(1.11.0 の実アプリの点検 ED3-02): セルの文字(resolveFindCellText)の中のヒットの範囲です。複数選択のチップのセル
 //   (文字が名前を区切りでつないだもの)は名前ごとに探します(区切りの文字と、名前の境目をまたいだ文字には当たらない。
 //   グローバルフィルターと同じ)。範囲はつないだ文字の中の位置。
-export const findRangesInCell = <T,>(
+export const findRangesInCell = <T extends object,>(
   column: GridColumn<T>,
   row: T,
   text: string,

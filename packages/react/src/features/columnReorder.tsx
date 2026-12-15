@@ -6,7 +6,7 @@ import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import { useColumnHeaderDragController } from '../hooks/useColumnHeaderDragController';
 import type { ColumnReorderFeatureArgs, ColumnReorderFeatureResult, GridFeature, GridFeatureParts } from './types';
 
-const useColumnReorderFeature = <T,>(args: ColumnReorderFeatureArgs<T>): ColumnReorderFeatureResult<T> => {
+const useColumnReorderFeature = <T extends object,>(args: ColumnReorderFeatureArgs<T>): ColumnReorderFeatureResult<T> => {
   // 追加(13-B3-2): ヘッダー D&D 並べ替え controller(ドロップインジケータ ref + 安定ハンドラ)。
   //   enabled は controlled columns(onColumnsChange あり)のときだけ true。
   const {

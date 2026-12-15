@@ -23,7 +23,7 @@ import { createValueStore } from '../logic/valueStore';
 
 type ReadonlyRef<V> = { readonly current: V };
 
-export type AutoHeightMeasureArgs<T> = {
+export type AutoHeightMeasureArgs<T extends object> = {
   // 共有スクロールコンテナ(update 時に読む。レンダー中に ref を読ませないため ref で受ける)。
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
   autoHeightActive: boolean;
@@ -47,7 +47,7 @@ export type AutoHeightMeasureArgs<T> = {
 
 export type AutoHeightMeasureSnapshot = { version: number; nonce: number };
 
-export type AutoHeightMeasurer<T> = {
+export type AutoHeightMeasurer<T extends object> = {
   update: (args: AutoHeightMeasureArgs<T>) => void;
   getSnapshot: () => AutoHeightMeasureSnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -56,7 +56,7 @@ export type AutoHeightMeasurer<T> = {
   dispose: () => void;
 };
 
-const sameDeps = <T,>(a: AutoHeightMeasureArgs<T>, b: AutoHeightMeasureArgs<T>): boolean =>
+const sameDeps = <T extends object,>(a: AutoHeightMeasureArgs<T>, b: AutoHeightMeasureArgs<T>): boolean =>
   a.autoHeightActive === b.autoHeightActive &&
   a.minRowHeight === b.minRowHeight &&
   a.minRowHeightAt === b.minRowHeightAt &&
@@ -101,7 +101,7 @@ const measureAutoHeightCell = (cell: HTMLElement, minRowHeight: number): number 
   return Math.ceil(contentHeight - padding + chrome) <= minRowHeight ? minRowHeight : height;
 };
 
-export const createAutoHeightMeasurer = <T,>(): AutoHeightMeasurer<T> => {
+export const createAutoHeightMeasurer = <T extends object,>(): AutoHeightMeasurer<T> => {
   const snapshot = createValueStore<AutoHeightMeasureSnapshot>({ version: 0, nonce: 0 });
   const measuredHeights = new Map<GridRowKey, number>();
   // 内容変化監視の永続 ResizeObserver と現在の観測セル集合。描画窓更新ごとに作り直さず、窓差分(新規セルのみ

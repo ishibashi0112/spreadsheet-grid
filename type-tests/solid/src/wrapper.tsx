@@ -1,16 +1,23 @@
-// グリッドを包む汎用の部品(S4-06。React 版の type-tests/src/wrapper.tsx と同じ)。部品の型引数は `T extends object` なので、
-//   包む部品も `<T extends object>` で書きます。2.0 で `SpreadsheetGridProps<T>` にも同じ制約を付ける候補(docs/next-major.md)。
+// グリッドを包む汎用の部品(S4-06。React 版の type-tests/src/wrapper.tsx と同じ)。部品と `SpreadsheetGridProps<T>` ・同じ `T` を
+//   受ける公開の型の型引数は `T extends object`(2.0.0 から)。包む部品も `<T extends object>` で書きます。
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid';
-import type { SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid-solid';
+import type { GridColumn, SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid-solid';
 
 export function CompactGrid<T extends object>(props: SpreadsheetGridProps<T>) {
   return <SpreadsheetGrid rowHeight={32} {...props} />;
 }
 
+// 2.0.0 から SpreadsheetGridProps<T> も T extends object なので、制約の無い <T> は宣言の所で型エラーになる。
+// @ts-expect-error SpreadsheetGridProps の型引数は T extends object
 export function LooseGrid<T>(props: SpreadsheetGridProps<T>) {
-  // @ts-expect-error 部品の型引数は T extends object
   return <SpreadsheetGrid {...props} />;
 }
+
+// 同じ T を受ける公開の型(GridColumn<T> など)も同じ制約。
+// @ts-expect-error GridColumn の型引数は T extends object
+export type LooseColumns<T> = GridColumn<T>[];
+// @ts-expect-error 行はオブジェクト(数や文字の行は使えない)
+export type NumberRowProps = SpreadsheetGridProps<number>;
 
 type Row = { id: string; name: string };
 export const compactGrid = (rows: Row[]) => (

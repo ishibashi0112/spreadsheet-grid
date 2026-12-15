@@ -16,7 +16,7 @@ import type { GridColumnEditor } from '../model/gridTypes.unbound';
 import { isSearchSelectEditor } from './selectEditorState';
 import { isMultiSelectEditor } from './multiSelect';
 
-export type ImeEditTargetContext<T> = {
+export type ImeEditTargetContext<T extends object> = {
   rowModel: RowModel<T>;
   // 論理列 index 空間(視覚順)の列。
   columns: readonly GridColumn<T>[];
@@ -24,7 +24,7 @@ export type ImeEditTargetContext<T> = {
   canEditCell: SpreadsheetGridProps<T>['canEditCell'];
 };
 
-export const canStartImeEdit = <T,>(ctx: ImeEditTargetContext<T>, cell: CellCoord): boolean => {
+export const canStartImeEdit = <T extends object,>(ctx: ImeEditTargetContext<T>, cell: CellCoord): boolean => {
   const { rowModel, columns, readOnly, canEditCell } = ctx;
   if (cell.row < 0 || cell.row >= rowModel.getRowCount()) {
     return false;
@@ -55,7 +55,7 @@ export const canStartImeEdit = <T,>(ctx: ImeEditTargetContext<T>, cell: CellCoor
 // 変更(1.11.0 / 複数選択): 複数選択の列も入力します(確定した文字で候補を探して開く)。
 // 変更(1.11.0): 時刻・日時・カレンダーの日付の列も入力します(確定した「１２／５」「９時」を読む。機能が無い構成の time / datetime は
 //   文字の入力欄、calendar の date はブラウザの日付の入力欄の文字の欄で開く)。
-const acceptsImeInput = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
+const acceptsImeInput = <T extends object,>(editor: GridColumnEditor<T> | undefined): boolean =>
   editor === undefined ||
   editor.type === 'text' ||
   editor.type === 'number' ||
@@ -70,7 +70,7 @@ const acceptsImeInput = <T,>(editor: GridColumnEditor<T> | undefined): boolean =
 // 変更(数値の打ち始め): 数値の書き始め(「ー」「－」「。」だけの確定)は半角の "-" / "." にして編集を始めます(キーの
 //   「-」「.」で始めたときと同じ。続けて打った数字と合わせて数値になる)。
 // 変更(1.11.0 / 行ごとのエディタ): rowModel を渡すと、editorForRow のある列もその行のエディタで決めます。
-export const resolveImeEditText = <T,>(
+export const resolveImeEditText = <T extends object,>(
   columns: readonly GridColumn<T>[],
   cell: CellCoord,
   text: string,

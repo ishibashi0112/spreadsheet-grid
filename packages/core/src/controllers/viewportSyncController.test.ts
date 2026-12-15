@@ -32,7 +32,7 @@ const createScrollElement = () => {
   return { element: raw as unknown as HTMLElement, raw, scrollTo };
 };
 
-const baseArgs = (scrollElement: HTMLElement | null): ViewportSyncArgs<unknown> => ({
+const baseArgs = (scrollElement: HTMLElement | null): ViewportSyncArgs<object> => ({
   scrollElement,
   columnVirtualizer: { measure: vi.fn() },
   columnMeasurements: [],

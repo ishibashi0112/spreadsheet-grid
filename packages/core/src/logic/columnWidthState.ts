@@ -14,7 +14,7 @@ import type { GridColumn } from '../model/gridTypes.unbound';
 import { isFlexingColumn } from './columnFlex';
 import { isSyntheticColumnKey } from './detailRow';
 
-export const reconcileColumnWidths = <T,>(
+export const reconcileColumnWidths = <T extends object,>(
   columnWidths: Record<string, number>,
   prevColumns: readonly GridColumn<T>[] | null,
   nextColumns: readonly GridColumn<T>[],

@@ -40,7 +40,7 @@ const NOOP = () => {};
 export type CellEditorRect = { left: number; top: number; width: number; height: number };
 
 // 編集中のセルの情報(シェルが editingCell から引く。編集中だけ非 null)。
-export type CellEditorSession<T> = {
+export type CellEditorSession<T extends object> = {
   row: T;
   rowIndex: number;
   sourceRowIndex: number;
@@ -50,7 +50,7 @@ export type CellEditorSession<T> = {
   value: unknown;
 };
 
-type CellEditorLayerProps<T> = {
+type CellEditorLayerProps<T extends object> = {
   rect: CellEditorRect | null;
   // 編集のセッションの番号(編集していないときは null)。
   sessionId: number | null;
@@ -105,7 +105,7 @@ type CellEditorLayerProps<T> = {
 
 type EditorKind = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'dateTime' | 'custom';
 
-export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
+export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>) {
   const texts = useGridLocaleText();
   const editor = () => props.editor;
   const kind = createMemo((): EditorKind => {

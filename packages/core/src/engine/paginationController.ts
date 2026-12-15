@@ -61,7 +61,7 @@ export type PaginationControllerArgs = {
   onPageChange?: ((info: GridPageInfo) => void) | undefined;
 };
 
-export type PaginationController<T> = {
+export type PaginationController<T extends object> = {
   // 描くたびに呼びます(ページ送りが無ければ null)。中身が同じ間は同じ参照を返します。
   resolveWindow: (inputs: PaginationInputs) => PageWindow | null;
   // 今のページだけの行モデル(window が null なら base のまま)。同じ base と同じページの間は同じ参照。
@@ -95,7 +95,7 @@ export type PaginationController<T> = {
   dispose: () => void;
 };
 
-export const createPaginationController = <T,>(): PaginationController<T> => {
+export const createPaginationController = <T extends object,>(): PaginationController<T> => {
   let args: PaginationControllerArgs | null = null;
   // resolveWindow の前回(同じなら同じ参照を返す。大きさだけ変わったときの先頭の行に使う)。
   let prevWindow: PageWindow | null = null;

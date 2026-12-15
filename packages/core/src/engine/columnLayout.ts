@@ -31,7 +31,7 @@ import type { GridCoreFeatures } from './features';
 
 // ── 列解決 ─────────────────────────────────────────────
 
-export type ColumnResolutionInputs<T> = {
+export type ColumnResolutionInputs<T extends object> = {
   // consumer の全列定義(非表示含む)。
   columns: GridColumn<T>[];
   // dataSource 指定(SSRM)か。グルーピングと行ドラッグは clientSide 限定。
@@ -56,14 +56,14 @@ export type ColumnResolutionInputs<T> = {
 };
 
 // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていく部品(上の columnGroupFollow)。
-export type ColumnGroupFollow<T> = {
+export type ColumnGroupFollow<T extends object> = {
   // 閉じているグループの key から、collapseColumns と同じ関数を作ります。
   collapseFor: (closedKeys: ReadonlySet<string> | undefined) => ColumnResolutionInputs<T>['collapseColumns'];
   // 開閉の後の state を、前と後の画面の列の並び(orderedColumns の key)で付け替えます。
   remap: (state: GridUiState, prevKeys: readonly string[], nextKeys: readonly string[]) => GridUiState;
 };
 
-export type ColumnResolution<T> = {
+export type ColumnResolution<T extends object> = {
   // rowGroup 列(columns 出現順 = 階層順)と aggFunc 列。全列定義から導出(visible の影響を受けない)。
   groupColumns: GridColumn<T>[];
   aggColumns: GridColumn<T>[];
@@ -82,7 +82,7 @@ export type ColumnResolution<T> = {
 };
 
 // 変更(差し込み式 段階 5): 機能セットに grouping が無ければ行グルーピングは常に無効(rowGroup 列もそのまま表示)。
-export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'grouping'>) => {
+export const createColumnResolver = <T extends object,>(features: Pick<GridCoreFeatures, 'grouping'>) => {
   const groupingAvailable = features.grouping !== undefined;
   const memoGrouping = createMemo((columns: GridColumn<T>[]) => collectGroupingColumns(columns));
   // グルーピング有効時は先頭に自動グループ列(ツリー表示。consumer の columns には現れない合成列)を注入し、
@@ -236,7 +236,7 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
 // flex 解決幅の共有空 map(未計測 / flex 列なしのときは参照不変)。
 const EMPTY_FLEX_WIDTHS: Record<string, number> = {};
 
-export type PaneLayoutInputs<T> = {
+export type PaneLayoutInputs<T extends object> = {
   orderedColumns: GridColumn<T>[];
   // 手動リサイズ / autosize 済みの列幅(uiState.columnWidths)。
   columnWidths: Record<string, number>;
@@ -245,7 +245,7 @@ export type PaneLayoutInputs<T> = {
   rowHeaderWidth: number;
 };
 
-export type PaneLayoutResolution<T> = {
+export type PaneLayoutResolution<T extends object> = {
   paneSourceColumns: PaneSourceColumns<T>;
   hasFlexColumn: boolean;
   // columnWidths[key] ?? flex 算出[key] ?? column.width の前段(flex 列なしなら columnWidths と同一参照)。
@@ -266,7 +266,7 @@ export type PaneLayoutResolution<T> = {
   totalScrollWidth: number;
 };
 
-const sumResolvedWidths = <T,>(items: PaneSourceColumn<T>[], columnWidths: Record<string, number>): number =>
+const sumResolvedWidths = <T extends object,>(items: PaneSourceColumn<T>[], columnWidths: Record<string, number>): number =>
   items.reduce((acc, { column }) => acc + (columnWidths[column.key] ?? column.width), 0);
 
 // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-23): 固定列が入りきらないときに、表示の上だけ固定を外します。
@@ -280,7 +280,7 @@ const sumResolvedWidths = <T,>(items: PaneSourceColumn<T>[], columnWidths: Recor
 export const MIN_CENTER_PANE_WIDTH = 120;
 const PIN_OVERFLOW_KEY_SEPARATOR = '\u0000';
 
-export const resolvePinnedOverflowKey = <T,>(
+export const resolvePinnedOverflowKey = <T extends object,>(
   source: PaneSourceColumns<T>,
   columnWidths: Record<string, number>,
   viewportWidth: number,
@@ -314,7 +314,7 @@ export const resolvePinnedOverflowKey = <T,>(
   return demoted.join(PIN_OVERFLOW_KEY_SEPARATOR);
 };
 
-const applyPinnedOverflow = <T,>(source: PaneSourceColumns<T>, overflowKey: string): PaneSourceColumns<T> => {
+const applyPinnedOverflow = <T extends object,>(source: PaneSourceColumns<T>, overflowKey: string): PaneSourceColumns<T> => {
   if (overflowKey === '') {
     return source;
   }
@@ -334,7 +334,7 @@ const applyPinnedOverflow = <T,>(source: PaneSourceColumns<T>, overflowKey: stri
   };
 };
 
-export const createPaneLayoutResolver = <T,>() => {
+export const createPaneLayoutResolver = <T extends object,>() => {
   const memoSplit = createMemo((orderedColumns: GridColumn<T>[]) => splitOrderedColumnsByPane(orderedColumns));
   // 追加(1.0.1 / AP-23): 入りきらない固定列を中央へ回した列ソース(外す列が変わらない限り同じ参照)。
   const memoSource = createMemo(applyPinnedOverflow<T>);

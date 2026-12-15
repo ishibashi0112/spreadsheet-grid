@@ -15,7 +15,7 @@ import { formatMultiSelectCellText, isMultiSelectEditor } from './multiSelect';
 
 // 追加(1.11.0 / 行ごとのエディタ): `clipboard: 'label'` の select エディタか(行で解決した editor を渡す)。
 // 変更(1.11.0 / 複数選択): 複数選択の列は含めません(読み替えは logic/multiSelect の parseMultiSelectText)。
-export const isSelectLabelEditor = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
+export const isSelectLabelEditor = <T extends object,>(editor: GridColumnEditor<T> | undefined): boolean =>
   editor?.type === 'select' && editor.clipboard === 'label' && !isMultiSelectEditor(editor);
 
 type SelectLabelLookup = {
@@ -49,7 +49,7 @@ const lookupOf = (options: readonly GridSelectEditorOption[]): SelectLabelLookup
 
 // `clipboard: 'label'` の select 列の候補です(それ以外の列 / 行に依る候補で行が無いときは undefined)。
 // 変更(1.11.0 / 行ごとのエディタ): エディタはその行で解決します(行が無ければ列の editor)。
-const labelOptionsOf = <T,>(column: GridColumn<T>, row: T | undefined): readonly GridSelectEditorOption[] | undefined => {
+const labelOptionsOf = <T extends object,>(column: GridColumn<T>, row: T | undefined): readonly GridSelectEditorOption[] | undefined => {
   const editor = resolveColumnEditor(column, row);
   if (editor?.type !== 'select' || editor.clipboard !== 'label') {
     return undefined;
@@ -69,7 +69,7 @@ const labelOptionsOf = <T,>(column: GridColumn<T>, row: T | undefined): readonly
 // 変更(1.1.0 の確かめ直し): label が空(空白だけ)の候補は値の文字を出します(空を貼り戻すと値が消えていた)。
 // 変更(1.11.0 / 複数選択): 複数選択の select の値は、値(`clipboard: 'label'` の列は候補の名前)を区切り(localeText の
 //   multiSelectSeparator。渡さなければ既定の「、」)でつないだ文字。
-export const formatCellClipboardText = <T,>(
+export const formatCellClipboardText = <T extends object,>(
   column: GridColumn<T>,
   value: unknown,
   row: T | undefined,
@@ -100,7 +100,7 @@ export const formatCellClipboardText = <T,>(
 // 変更(1.7.0): 今の値の label と同じ文字なら今の値(同じ名前の候補がいくつあっても値を変えない)。
 // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は undefined(行ごとの読み替えは editorValues の resolveCellParser が
 //   readSelectLabelText で行う)。
-export const resolveSelectLabelParser = <T,>(column: GridColumn<T>): ((raw: string, row: T) => unknown) | undefined => {
+export const resolveSelectLabelParser = <T extends object,>(column: GridColumn<T>): ((raw: string, row: T) => unknown) | undefined => {
   if (hasRowEditor(column) || !isSelectLabelEditor(resolveColumnEditor(column, undefined))) {
     return undefined;
   }
@@ -108,7 +108,7 @@ export const resolveSelectLabelParser = <T,>(column: GridColumn<T>): ((raw: stri
 };
 
 // 貼り付けた文字を `clipboard: 'label'` の select 列の値へ読みます(行の editor がそうでなければ生のまま)。
-export const readSelectLabelText = <T,>(column: GridColumn<T>, raw: string, row: T): unknown => {
+export const readSelectLabelText = <T extends object,>(column: GridColumn<T>, raw: string, row: T): unknown => {
   const options = labelOptionsOf(column, row);
   if (options === undefined) {
     return raw;

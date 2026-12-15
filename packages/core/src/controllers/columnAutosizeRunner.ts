@@ -26,7 +26,7 @@ const OVERLAY_DELAY_MS = 180;
 
 type ReadonlyRef<V> = { readonly current: V };
 
-export type ColumnAutosizeRunnerArgs<T> = {
+export type ColumnAutosizeRunnerArgs<T extends object> = {
   rowModel: RowModel<T>;
   gridRootRef: ReadonlyRef<HTMLElement | null>;
   // 現在の解決済み列幅(flex 解決済み)。
@@ -44,7 +44,7 @@ export type ColumnAutosizeRunnerArgs<T> = {
   aggregateTextOf?: AutosizeAggregateTextOf<T> | undefined;
 };
 
-export type ColumnAutosizeRunner<T> = {
+export type ColumnAutosizeRunner<T extends object> = {
   update: (args: ColumnAutosizeRunnerArgs<T>) => void;
   runAutosize: (columns: GridColumn<T>[]) => Promise<void>;
   // isAutosizing の購読(useSyncExternalStore 互換)。
@@ -54,7 +54,7 @@ export type ColumnAutosizeRunner<T> = {
   dispose: () => void;
 };
 
-export const createColumnAutosizeRunner = <T,>(): ColumnAutosizeRunner<T> => {
+export const createColumnAutosizeRunner = <T extends object,>(): ColumnAutosizeRunner<T> => {
   let args: ColumnAutosizeRunnerArgs<T> | null = null;
   const isAutosizing = createValueStore(false);
   let runGeneration = 0;
@@ -152,7 +152,7 @@ export const createColumnAutosizeRunner = <T,>(): ColumnAutosizeRunner<T> => {
 //   発火 signal は旧 effect の deps(mode / rows / isServerSide / runAutosize)のみ。列の並べ替え / 表示切替 / 固定
 //   (= visibleColumns 変化)では再フィットしません(visibleColumns は最新値を読むだけ)。update は passive
 //   (ペイント後)で呼ぶこと(rows 変化ぶんのパイプライン再計算済み・gridRoot mount 済みで計測する)。
-export type AutoSizeOnDataArgs<T> = {
+export type AutoSizeOnDataArgs<T extends object> = {
   mode: AutoSizeColumnsMode;
   isServerSide: boolean;
   rows: T[];
@@ -186,13 +186,13 @@ export const isElementHidden = (element: HTMLElement | null): boolean => {
   return false;
 };
 
-export type AutoSizeOnDataTrigger<T> = {
+export type AutoSizeOnDataTrigger<T extends object> = {
   update: (args: AutoSizeOnDataArgs<T>) => void;
   // 追加(audit C-6): 前回の args を忘れ、走り切っていない 'onMount' の計測があれば「未発火」に戻します。
   dispose: () => void;
 };
 
-export const createAutoSizeOnDataTrigger = <T,>(): AutoSizeOnDataTrigger<T> => {
+export const createAutoSizeOnDataTrigger = <T extends object,>(): AutoSizeOnDataTrigger<T> => {
   let last: AutoSizeOnDataArgs<T> | null = null;
   let hasAutoSizedOnMount = false;
   // 追加(audit C-6): 'onMount' の計測が走っている間は true。StrictMode の擬似アンマウントでランナーが計測を

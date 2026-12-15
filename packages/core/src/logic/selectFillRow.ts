@@ -10,7 +10,7 @@ import type { GridColumn, GridRowKey, GridSelectEditorOption } from '../model/gr
 import { decideCellWrite, type ValidationLocaleText } from './validation';
 import { resolveColumnEditor } from './columnEditor';
 
-export const resolveSelectFillRow = <T,>(
+export const resolveSelectFillRow = <T extends object,>(
   column: GridColumn<T>,
   row: T,
   rowKey: GridRowKey,
@@ -48,4 +48,4 @@ export const resolveSelectFillRow = <T,>(
 
 // fillRow の項目を書くための列(行の項目へそのまま書く = setValue / getValue を持たない列)。serverSide の書き戻しは列ごとの
 //   変更で渡すため。
-export const toFillRowColumn = <T,>(key: string): GridColumn<T> => ({ key, title: key }) as GridColumn<T>;
+export const toFillRowColumn = <T extends object,>(key: string): GridColumn<T> => ({ key, title: key }) as GridColumn<T>;

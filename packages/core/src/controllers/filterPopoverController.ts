@@ -82,7 +82,7 @@ export type FilterPopoverSnapshot = {
   layout: FilterPopoverLayout | null;
 };
 
-export type FilterPopoverControllerArgs<T> = {
+export type FilterPopoverControllerArgs<T extends object> = {
   visibleColumns: GridColumn<T>[];
   columnFilterValues: Record<string, ColumnFilterValue>;
   enableColumnFilter: boolean;
@@ -95,7 +95,7 @@ export type FilterPopoverControllerArgs<T> = {
   resolveFilterConditions?: ((column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2) | undefined;
 };
 
-export type FilterPopoverController<T> = {
+export type FilterPopoverController<T extends object> = {
   update: (args: FilterPopoverControllerArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => FilterPopoverSnapshot;
@@ -126,7 +126,7 @@ const ESTIMATED_SET_POPUP_HEIGHT = 340;
 const ESTIMATED_COMBO_POPUP_HEIGHT = 480;
 
 // 開いている列(filterType は開いたときに解決した種別で上書き)。純関数(アダプタの useMemo と共用)。
-export const resolveOpenedFilterColumn = <T,>(
+export const resolveOpenedFilterColumn = <T extends object,>(
   visibleColumns: GridColumn<T>[],
   state: HeaderFilterPopoverState | null,
 ): GridColumn<T> | null => {
@@ -144,7 +144,7 @@ export const resolveOpenedFilterColumn = <T,>(
 const isCoarsePointer = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
-export const createFilterPopoverController = <T,>(): FilterPopoverController<T> => {
+export const createFilterPopoverController = <T extends object,>(): FilterPopoverController<T> => {
   let args: FilterPopoverControllerArgs<T> | null = null;
   const store = createValueStore<FilterPopoverSnapshot>({ state: null, layout: null });
   const panelRef: { current: HTMLDivElement | null } = { current: null };

@@ -29,7 +29,7 @@ import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine
 type ElementRef<E> = { readonly current: E | null };
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
-export type FilterManagementInputs<T> = {
+export type FilterManagementInputs<T extends object> = {
   columns: () => GridColumn<T>[];
   orderedColumns: () => GridColumn<T>[];
   visibleColumns: () => GridColumn<T>[];
@@ -57,7 +57,7 @@ export type FilterManagement = {
 const NO_COLUMNS: never[] = [];
 const JUMP_FLASH_CLASS_NAME = 'ssg-header-cell--jump-flash';
 
-export function createFilterManagement<T>(inputs: FilterManagementInputs<T>): FilterManagement {
+export function createFilterManagement<T extends object>(inputs: FilterManagementInputs<T>): FilterManagement {
   const groupColumns = createMemo(() => inputs.groupColumns?.() ?? NO_COLUMNS);
   const groupColumnKeys = createMemo(() => new Set(groupColumns().map((column) => column.key)));
 

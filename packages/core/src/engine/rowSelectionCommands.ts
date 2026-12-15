@@ -31,7 +31,7 @@ import {
 } from '../logic/rowSelection';
 import { createDetailKeysPruner, findKeysIn } from '../logic/detailRow';
 
-export type RowSelectionCommandsArgs<T> = {
+export type RowSelectionCommandsArgs<T extends object> = {
   rowModel: RowModel<T>;
   // 追加(1.15.0 / ページ送り): ページの最初の行の通し番号。行番号の列から受け取る番号はページの中の番号で、rowModel が
   //   区切る前の行モデルのときに足して通し番号にします(Shift で選ぶ範囲の起点がページをまたいでも同じ行を指すように)。
@@ -78,7 +78,7 @@ export type RowSelectionAlignView<T> = {
   sourceRows: SourceRows<T> | undefined;
 };
 
-export type RowSelectionCommands<T> = {
+export type RowSelectionCommands<T extends object> = {
   update: (args: RowSelectionCommandsArgs<T>) => void;
   // 追加(2.0.0): 描くときの合わせ直し(dispatch は導いている途中の値へ当たる)。知らせは次の update で。
   align: (context: RowSelectionAlignContext, view: RowSelectionAlignView<T>) => void;
@@ -91,7 +91,7 @@ export type RowSelectionCommands<T> = {
   handleToggleSelectAllRows: () => void;
 };
 
-export const createRowSelectionCommands = <T,>(): RowSelectionCommands<T> => {
+export const createRowSelectionCommands = <T extends object,>(): RowSelectionCommands<T> => {
   let args: RowSelectionCommandsArgs<T> | null = null;
   let anchorIndex: number | null = null;
   let lastSyncedModel: RowSelectionModel | undefined;

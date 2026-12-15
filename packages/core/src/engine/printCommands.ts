@@ -54,7 +54,7 @@ export type PrintCommandsDeps = {
   advancedFilter?: boolean | undefined;
 };
 
-export const createPrintCommands = <T,>(
+export const createPrintCommands = <T extends object,>(
   getArgs: () => GridApiArgs<T> | null,
   deps: PrintCommandsDeps = {},
 ): PrintCommands => {

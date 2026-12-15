@@ -11,13 +11,13 @@ import { useController } from './useController';
 
 export type { ColumnMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 
-export type UseColumnMenuControllerArgs<T> = {
+export type UseColumnMenuControllerArgs<T extends object> = {
   visibleColumns: GridColumn<T>[];
   enableColumnMenu: boolean;
   gridRootRef: RefObject<HTMLDivElement | null>;
 };
 
-export const useColumnMenuController = <T,>(args: UseColumnMenuControllerArgs<T>) => {
+export const useColumnMenuController = <T extends object,>(args: UseColumnMenuControllerArgs<T>) => {
   const controller = useController(() => createColumnMenuController<T>(), args);
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -49,6 +49,6 @@ export const useColumnMenuController = <T,>(args: UseColumnMenuControllerArgs<T>
 };
 
 // 追加(差し込み式 段階 3): 列メニューの機能(features/columnMenu)が返す値の型に使います。
-export type UseColumnMenuControllerResult<T> = ReturnType<typeof useColumnMenuController<T>>;
+export type UseColumnMenuControllerResult<T extends object> = ReturnType<typeof useColumnMenuController<T>>;
 
 export default useColumnMenuController;

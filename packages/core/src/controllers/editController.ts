@@ -86,7 +86,7 @@ export type EditRowEditFieldOutcome =
   | { type: 'field'; cell: CellCoord; select?: boolean | undefined }
   | { type: 'strip'; button: 'save' | 'cancel' };
 
-export type EditRowEditPort<T> = {
+export type EditRowEditPort<T extends object> = {
   owns: (viewRow: number) => boolean;
   commitField: (
     cell: CellCoord,
@@ -278,7 +278,7 @@ const isFocusInsideEditor = (root: HTMLElement | null): root is HTMLElement => {
 };
 
 // 追加(1.7.0 / 検索できる選択エディタ): 選んだ値と fillRow の項目を 1 つの行へ書いた rows(ほかの行は参照のまま)。
-const writeRowWithFill = <T,>(
+const writeRowWithFill = <T extends object,>(
   rows: T[],
   sourceRowIndex: number,
   column: GridColumn<T>,
@@ -327,7 +327,7 @@ const writeFillToMergedRows = <T extends object,>(
 };
 
 // fillRow の項目の serverSide の書き戻し(行の項目へそのまま書く列で渡す)。
-const toFillRowEdits = <T,>(fill: Record<string, unknown> | null, viewIndex: number): ServerSideCellEditInput<T>[] =>
+const toFillRowEdits = <T extends object,>(fill: Record<string, unknown> | null, viewIndex: number): ServerSideCellEditInput<T>[] =>
   fill === null
     ? []
     : Object.keys(fill).map((key) => ({ viewIndex, column: toFillRowColumn<T>(key), value: fill[key] }));

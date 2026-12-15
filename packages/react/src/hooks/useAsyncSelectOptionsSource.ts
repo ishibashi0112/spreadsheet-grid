@@ -15,7 +15,7 @@ export type UseAsyncSelectOptionsSourceResult = {
   retry: () => void;
 };
 
-export const useAsyncSelectOptionsSource = <T,>(
+export const useAsyncSelectOptionsSource = <T extends object,>(
   args: AsyncSelectOptionsSourceArgs<T>,
 ): UseAsyncSelectOptionsSourceResult => {
   const source = useController(createAsyncSelectOptionsSource<T>, args);

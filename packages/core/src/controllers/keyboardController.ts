@@ -47,7 +47,7 @@ export type GridKeyboardEventLike = {
   preventDefault: () => void;
 };
 
-export type KeyboardControllerArgs<T> = {
+export type KeyboardControllerArgs<T extends object> = {
   uiState: GridUiState;
   // 追加(Solid 版 段階 0-1): イベントの時点の状態(store の getState。controllers/liveUiState)。省略は uiState。
   getUiState?: (() => GridUiState) | undefined;
@@ -121,7 +121,7 @@ const DEFAULT_PAGE_ROWS = 10;
 
 // 追加(label-row ③): 縦移動ではラベル行(セルを持たない)に止まらず、同じ向きに読み飛ばします。
 //   端までラベル行しか無ければ fallback に留まります(getLabelRow 未定義 = ラベル行なしでは従来どおり)。
-const skipLabelRows = <T,>(rowModel: RowModel<T>, candidateRow: number, step: 1 | -1, fallback: number): number => {
+const skipLabelRows = <T extends object,>(rowModel: RowModel<T>, candidateRow: number, step: 1 | -1, fallback: number): number => {
   if (!rowModel.getLabelRow) {
     return candidateRow;
   }
@@ -134,22 +134,22 @@ const skipLabelRows = <T,>(rowModel: RowModel<T>, candidateRow: number, step: 1 
 };
 
 // 追加(dogfood DU-01 / DU-16): 端の行(ラベル行を飛ばした最初の行)と端の列(操作用の合成列を飛ばした最初の列)。
-const firstRowIndex = <T,>(rowModel: RowModel<T>): number => skipLabelRows(rowModel, 0, 1, 0);
-const firstColIndex = <T,>(visibleColumns: GridColumn<T>[]): number => resolveFirstDataColIndex(visibleColumns);
+const firstRowIndex = <T extends object,>(rowModel: RowModel<T>): number => skipLabelRows(rowModel, 0, 1, 0);
+const firstColIndex = <T extends object,>(visibleColumns: GridColumn<T>[]): number => resolveFirstDataColIndex(visibleColumns);
 
 // 追加(段階 2 lite-2): 最初のデータのセルです(ラベル行と操作用の合成列を飛ばす)。Tab の最初の止まり先(DU-16)と同じで、
 //   全選択(Ctrl+A / 左上の角)の後のアクティブセルにも使います(これまでは (0, 0) で、枠が合成列やラベル行に乗っていた)。
-export const resolveFirstDataCell = <T,>(rowModel: RowModel<T>, visibleColumns: GridColumn<T>[]): CellCoord => ({
+export const resolveFirstDataCell = <T extends object,>(rowModel: RowModel<T>, visibleColumns: GridColumn<T>[]): CellCoord => ({
   row: firstRowIndex(rowModel),
   col: firstColIndex(visibleColumns),
 });
 
-export type KeyboardController<T> = {
+export type KeyboardController<T extends object> = {
   update: (args: KeyboardControllerArgs<T>) => void;
   handleKeyDown: (event: GridKeyboardEventLike) => Promise<void>;
 };
 
-export const createKeyboardController = <T,>(): KeyboardController<T> => {
+export const createKeyboardController = <T extends object,>(): KeyboardController<T> => {
   let args: KeyboardControllerArgs<T> | null = null;
 
   const update = (next: KeyboardControllerArgs<T>) => {

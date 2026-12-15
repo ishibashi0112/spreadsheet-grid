@@ -10,7 +10,7 @@ import { formatDateTimeText } from './dateTimeValues';
 import { formatMultiSelectCellText } from './multiSelect';
 
 // エディタの種類で決まる値の文字(valueFormatter を見ない)。
-export const formatEditorValueText = <T,>(
+export const formatEditorValueText = <T extends object,>(
   editor: GridColumnEditor<T> | undefined,
   value: unknown,
   row?: T,
@@ -23,7 +23,7 @@ export const formatEditorValueText = <T,>(
       : undefined) ?? String(value ?? '');
 
 // セルの文字(valueFormatter があればその返り値)。
-export const formatCellText = <T,>(column: GridColumn<T>, value: unknown, row: T | undefined, separator?: string): string =>
+export const formatCellText = <T extends object,>(column: GridColumn<T>, value: unknown, row: T | undefined, separator?: string): string =>
   column.valueFormatter
     ? column.valueFormatter({ value, row: row as T, column })
     : formatEditorValueText(resolveColumnEditor(column, row), value, row, separator);

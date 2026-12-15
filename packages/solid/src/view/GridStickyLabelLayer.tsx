@@ -16,7 +16,7 @@ import { px } from '../primitives/style';
 import type { GridPaneKind } from './GridHeaderRow';
 import { createLabelRowRenderContext, type GridLabelRowRenderContent } from './GridBodyLabelRow';
 
-export type GridStickyLabelEntry<T> = {
+export type GridStickyLabelEntry<T extends object> = {
   labelRow: GridLabelRow<T>;
   rowIndex: number;
   rowKey: GridRowKey;
@@ -24,7 +24,7 @@ export type GridStickyLabelEntry<T> = {
   pushOffset: number;
 };
 
-type GridStickyLabelLayerProps<T> = {
+type GridStickyLabelLayerProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   entry: GridStickyLabelEntry<T> | null;
@@ -43,7 +43,7 @@ type GridStickyLabelLayerProps<T> = {
 // 支援技術から隠した複製(aria-hidden)の中でフォーカスできる要素。
 const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
 
-export function GridStickyLabelLayer<T>(props: GridStickyLabelLayerProps<T>) {
+export function GridStickyLabelLayer<T extends object>(props: GridStickyLabelLayerProps<T>) {
   return (
     <Show when={props.entry}>
       {(entry) => <StickyLabel layer={props} entry={entry} />}
@@ -51,7 +51,7 @@ export function GridStickyLabelLayer<T>(props: GridStickyLabelLayerProps<T>) {
   );
 }
 
-function StickyLabel<T>(props: { layer: GridStickyLabelLayerProps<T>; entry: () => GridStickyLabelEntry<T> }) {
+function StickyLabel<T extends object>(props: { layer: GridStickyLabelLayerProps<T>; entry: () => GridStickyLabelEntry<T> }) {
   const layer = props.layer;
   const labelRow = createMemo(() => props.entry().labelRow);
   const rowIndex = createMemo(() => props.entry().rowIndex);

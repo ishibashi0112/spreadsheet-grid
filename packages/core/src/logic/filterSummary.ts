@@ -100,7 +100,7 @@ const describeSetSelection = (
 //   - 数値: valueFormatter があれば当てます(「100000 以下」→「100,000 以下」。行は無いので row は undefined。
 //     例外や空の文字列は値のまま)。numberSet の選択は、数として読めるキーだけ数にして当てます。
 // 変更(英語対応): 要約の文言を任意で受けます(dateSet のプリセットのラベルにも使う)。
-export const createColumnFilterDescribeOptions = <T,>(
+export const createColumnFilterDescribeOptions = <T extends object,>(
   column: GridColumn<T>,
   texts: FilterLocaleText = DEFAULT_FILTER_LOCALE_TEXT,
 ): ColumnFilterDescribeOptions => {

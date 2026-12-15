@@ -14,9 +14,9 @@ export type AutoColumnFilterTypeInputs<T> = {
   isLabelRow?: ((row: T, index: number) => boolean) | undefined;
 };
 
-export type AutoColumnFilterTypeResolver<T> = (column: GridColumn<T>, inputs: AutoColumnFilterTypeInputs<T>) => ColumnFilterUiType;
+export type AutoColumnFilterTypeResolver<T extends object> = (column: GridColumn<T>, inputs: AutoColumnFilterTypeInputs<T>) => ColumnFilterUiType;
 
-export const createAutoColumnFilterTypeResolver = <T,>(): AutoColumnFilterTypeResolver<T> => {
+export const createAutoColumnFilterTypeResolver = <T extends object,>(): AutoColumnFilterTypeResolver<T> => {
   // 列キー → 決めた種類。
   const cache = new Map<string, ColumnFilterUiType>();
   return (column, { columnFilters, isServerSide, rows, isLabelRow }) => {

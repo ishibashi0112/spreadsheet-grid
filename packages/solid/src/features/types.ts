@@ -322,8 +322,8 @@ export type SolidGridFeatures = {
     | (FeatureLocaleDefaults & {
         createCellContextMenu: typeof createCellContextMenu;
         CellContextMenuPopover: typeof CellContextMenuPopover;
-        buildBodyContextMenuParams: <T>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
-        buildCellContextMenuParams: <T>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+        buildBodyContextMenuParams: <T extends object>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
+        buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
         // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
         resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
       })

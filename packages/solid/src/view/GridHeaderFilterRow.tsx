@@ -52,7 +52,7 @@ import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine
 
 type HeaderFilterTexts = FeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
-type GridHeaderFilterRowProps<T> = {
+type GridHeaderFilterRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -133,7 +133,7 @@ const focusPrimaryOf = (from: Element, selector = '[data-ssg-header-filter-prima
   requestAnimationFrame(() => cell?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 };
 
-type HeaderFilterFieldProps<T> = {
+type HeaderFilterFieldProps<T extends object> = {
   column: GridColumn<T>;
   info: HeaderFilterColumnInfo;
   view: HeaderFilterFieldView;
@@ -171,7 +171,7 @@ function createSyncedValue<E extends HTMLInputElement | HTMLSelectElement>(
   };
 }
 
-function HeaderFilterField<T>(props: HeaderFilterFieldProps<T>) {
+function HeaderFilterField<T extends object>(props: HeaderFilterFieldProps<T>) {
   // 列のセルは列のキーで使い回すので、キーは変わらない。
   const key = untrack(() => props.info.key);
   const errorId = createUniqueId();
@@ -388,7 +388,7 @@ function HeaderFilterField<T>(props: HeaderFilterFieldProps<T>) {
   );
 }
 
-export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
+export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRowProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>();
   // 打ちかけの変化で欄を描き直します(欄の段だけ。シェルは描き直さない)。コントローラはシェルが 1 回だけ作るので変わらない。
   const controller = untrack(() => props.controller);

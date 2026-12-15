@@ -19,7 +19,7 @@ import { toExcelColumnName } from '@ishibashi0112/spreadsheet-grid-core/internal
 // 追加: derivedSummary / setGlobalFilterText を載せる前の中間 slot context 型です。
 // 変更(DS-3-7): base から filteredRows(配列)を外します。サマリは件数のみ使用し、公開
 //   slotContext.filteredRows は最終 object で遅延 getter として付与します。
-type GridSlotContextBase<T> = Omit<
+type GridSlotContextBase<T extends object> = Omit<
   SpreadsheetGridSlotContext<T>,
   // 変更(F-async): globalFilterStatus / Progress も base から外します。これらは進捗 tick ごとに
   //   変わるため、安定させたい slotContextBase(→ derivedSummary)には含めず、最終 object でのみ付与します。
@@ -37,7 +37,7 @@ type GridSlotContextBase<T> = Omit<
   | 'loading'
 >;
 
-type UseGridBarContextArgs<T> = {
+type UseGridBarContextArgs<T extends object> = {
   rows: T[];
   // 追加(段階 2 DU-18): 文言(既定と合わせたもの。中身が同じ間は同じ参照)。
   localeTexts: ResolvedGridLocaleText;
@@ -89,7 +89,7 @@ type UseGridBarContextArgs<T> = {
 const NO_COLUMN_FILTERS: Record<string, never> = {};
 
 // 追加: topBar / bottomBar へ渡す slot context と derived summary をまとめて構築します。
-export const useGridBarContext = <T,>({
+export const useGridBarContext = <T extends object,>({
   rows,
   localeTexts,
   viewRowCount,

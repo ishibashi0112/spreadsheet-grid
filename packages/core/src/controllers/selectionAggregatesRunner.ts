@@ -27,14 +27,14 @@ export const SYNC_SELECTION_AGGREGATE_CELL_LIMIT = 50_000;
 // 進捗の公開の刻み(1 / PROGRESS_STEPS = 5%)。
 const PROGRESS_STEPS = 20;
 
-export type SelectionAggregatesKey<T> = {
+export type SelectionAggregatesKey<T extends object> = {
   rowModel: RowModel<T>;
   // null = 集計しない(2 セル未満 / 無効)。
   target: SelectionAggregateTarget<T> | null;
 };
 
 // 同期経路の解決。undefined = 時間分割が必要(target があり、セル数が上限超)。
-export const resolveSyncSelectionAggregates = <T,>(
+export const resolveSyncSelectionAggregates = <T extends object,>(
   key: SelectionAggregatesKey<T>,
 ): GridSelectionAggregates | null | undefined => {
   if (key.target === null) {
@@ -46,19 +46,19 @@ export const resolveSyncSelectionAggregates = <T,>(
   return undefined;
 };
 
-export type SelectionAggregatesArgs<T> = SelectionAggregatesKey<T> & {
+export type SelectionAggregatesArgs<T extends object> = SelectionAggregatesKey<T> & {
   needsAsync: boolean;
 };
 
-export type SelectionAggregatesSnapshot<T> = {
+export type SelectionAggregatesSnapshot<T extends object> = {
   ready: (SelectionAggregatesKey<T> & { result: GridSelectionAggregates }) | null;
   progress: (SelectionAggregatesKey<T> & { progress: number }) | null;
 };
 
-const sameKey = <T,>(a: SelectionAggregatesKey<T>, b: SelectionAggregatesKey<T>): boolean =>
+const sameKey = <T extends object,>(a: SelectionAggregatesKey<T>, b: SelectionAggregatesKey<T>): boolean =>
   a.rowModel === b.rowModel && a.target === b.target;
 
-export const selectSelectionAggregatesResult = <T,>(
+export const selectSelectionAggregatesResult = <T extends object,>(
   syncResult: GridSelectionAggregates | null | undefined,
   snapshot: SelectionAggregatesSnapshot<T>,
   key: SelectionAggregatesKey<T>,
@@ -78,14 +78,14 @@ export const selectSelectionAggregatesResult = <T,>(
   return createComputingSelectionAggregates(progress);
 };
 
-export type SelectionAggregatesRunner<T> = {
+export type SelectionAggregatesRunner<T extends object> = {
   update: (args: SelectionAggregatesArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => SelectionAggregatesSnapshot<T>;
   dispose: () => void;
 };
 
-export const createSelectionAggregatesRunner = <T,>(): SelectionAggregatesRunner<T> => {
+export const createSelectionAggregatesRunner = <T extends object,>(): SelectionAggregatesRunner<T> => {
   const store = createValueStore<SelectionAggregatesSnapshot<T>>({ ready: null, progress: null });
   let current: SelectionAggregatesArgs<T> | null = null;
   // 走っている計算(キーと中断)。

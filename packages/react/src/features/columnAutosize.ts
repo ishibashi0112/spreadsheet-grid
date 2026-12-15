@@ -5,7 +5,7 @@
 import { useColumnAutosizeRunner } from '../hooks/useColumnAutosizeRunner';
 import type { ColumnAutosizeFeatureArgs, ColumnAutosizeFeatureResult, GridFeature, GridFeatureParts } from './types';
 
-const useColumnAutosizeFeature = <T,>(args: ColumnAutosizeFeatureArgs<T>): ColumnAutosizeFeatureResult<T> => {
+const useColumnAutosizeFeature = <T extends object,>(args: ColumnAutosizeFeatureArgs<T>): ColumnAutosizeFeatureResult<T> => {
   const { isAutosizing, runAutosize } = useColumnAutosizeRunner<T>(args);
   return { available: true, isAutosizing, runAutosize };
 };

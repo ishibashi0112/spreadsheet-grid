@@ -30,7 +30,7 @@ const HEADER_INLINE_ACTIONS_MIN_WIDTH = 120;
 
 export type GridPaneKind = 'left' | 'center' | 'right';
 
-type GridHeaderRowProps<T> = {
+type GridHeaderRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -82,7 +82,7 @@ type GridHeaderRowProps<T> = {
 // React 版の <svg focusable="false">(Solid の型には focusable が無いので属性として渡す)。
 const SVG_NOT_FOCUSABLE = { focusable: 'false' } as Record<string, string>;
 
-export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
+export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
   const texts = useGridLocaleText();
   const stickyTop = () => props.stickyTop ?? 0;
   return (

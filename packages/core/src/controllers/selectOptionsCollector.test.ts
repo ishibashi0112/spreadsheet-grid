@@ -39,7 +39,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const setColumn: GridColumn<unknown> = { key: 'k', width: 100, filterType: 'set' };
+const setColumn: GridColumn<object> = { key: 'k', width: 100, filterType: 'set' };
 
 describe('resolveSyncSelectOptions', () => {
   it('非対象列 / null は idle、filterOptions 明示は即 ready、閾値以下は同期収集、閾値超は null', () => {

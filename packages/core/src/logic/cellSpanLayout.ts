@@ -22,7 +22,7 @@ export type CellSpanCellDraw = {
 };
 
 /** 1 つの行の結合の描き方(結合の無い行は undefined)。 */
-export type RowCellSpans<T> = {
+export type RowCellSpans<T extends object> = {
   // 結合の左上のセル(列の番号 → 描き方)。
   readonly cells: ReadonlyMap<number, CellSpanCellDraw>;
   // 結合に隠れて描かないセル(列の番号)。
@@ -36,7 +36,7 @@ export type RowCellSpans<T> = {
 /** 窓より上に左上がある縦の結合(左上の行と、描く列)。 */
 export type CellSpanGhostRow = { row: number; cols: ReadonlySet<number> };
 
-export type CellSpanLayout<T> = {
+export type CellSpanLayout<T extends object> = {
   readonly active: boolean;
   // 描画窓の一番上の行(ghosts を描く位置)。
   readonly windowFirstRow: number;
@@ -46,7 +46,7 @@ export type CellSpanLayout<T> = {
   drawsCell: (cell: CellCoord) => boolean;
 };
 
-export type CellSpanLayoutInputs<T> = {
+export type CellSpanLayoutInputs<T extends object> = {
   index: CellSpanIndex;
   windowFirstRow: number;
   windowLastRow: number;
@@ -64,18 +64,18 @@ export const INERT_CELL_SPAN_LAYOUT: CellSpanLayout<never> = {
   drawsCell: () => false,
 };
 
-type ColumnLookup<T> = { pane: ColumnPane; entry: PaneColumnEntry<T> };
+type ColumnLookup<T extends object> = { pane: ColumnPane; entry: PaneColumnEntry<T> };
 
 const EMPTY_HIDDEN: ReadonlySet<number> = /* @__PURE__ */ new Set();
 
 // 結合の描く幅(左の列の左端から右の列の右端まで。どちらも同じペイン)。
-const spanWidth = <T,>(columns: ReadonlyMap<number, ColumnLookup<T>>, span: CellSpanRect): number => {
+const spanWidth = <T extends object,>(columns: ReadonlyMap<number, ColumnLookup<T>>, span: CellSpanRect): number => {
   const left = columns.get(span.left)?.entry;
   const right = columns.get(span.right)?.entry;
   return left && right ? right.paneLocalEnd - left.paneLocalStart : (left?.paneLocalSize ?? 0);
 };
 
-export const createCellSpanLayoutResolver = <T,>() => {
+export const createCellSpanLayoutResolver = <T extends object,>() => {
   let lastPaneLayout: GridPaneLayout<T> | null = null;
   let columns = new Map<number, ColumnLookup<T>>();
   // 前の答え(行 → 署名と答え)。同じ署名なら同じオブジェクトを返す。
@@ -272,7 +272,7 @@ export const createCellSpanLayoutResolver = <T,>() => {
 };
 
 // 結合を含むセルの矩形(アクティブセルの枠と選択の枠。縦の結合は窓の中で切る)。結合が無ければ null。
-export const resolveCellSpanPlacement = <T,>(
+export const resolveCellSpanPlacement = <T extends object,>(
   index: CellSpanIndex,
   cell: CellCoord | null,
   paneLayout: GridPaneLayout<T>,

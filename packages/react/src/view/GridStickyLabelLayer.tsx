@@ -18,7 +18,7 @@ import type { GridBodyLabelRowRenderContent } from './GridBodyLabelRow';
 //   - 中身は中央ペインだけに描き、行内と同じ sticky-left の器に載せます(横スクロールでも左端に留まる)。
 //   - 「どのラベルを・どれだけ押し上げて」出すかは純ロジック(logic/labelRows.resolveStickyLabel)が
 //     scrollTop から求め、シェルが entry として渡します。entry が null なら何も描きません。
-export type GridStickyLabelEntry<T> = {
+export type GridStickyLabelEntry<T extends object> = {
   labelRow: GridLabelRow<T>;
   rowIndex: number;
   rowKey: GridRowKey;
@@ -26,7 +26,7 @@ export type GridStickyLabelEntry<T> = {
   pushOffset: number;
 };
 
-type GridStickyLabelLayerProps<T> = {
+type GridStickyLabelLayerProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   entry: GridStickyLabelEntry<T> | null;
@@ -44,7 +44,7 @@ type GridStickyLabelLayerProps<T> = {
 // 追加(見直し): 支援技術から隠した複製(aria-hidden)の中でフォーカスできる要素。
 const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
 
-function GridStickyLabelLayerInner<T>({
+function GridStickyLabelLayerInner<T extends object>({
   pane,
   ownsRowHeader,
   entry,
@@ -144,7 +144,7 @@ function GridStickyLabelLayerInner<T>({
   );
 }
 
-const STICKY_LABEL_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridStickyLabelLayerProps<unknown>>(['rowStyle', 'rowHeaderCellStyle']);
+const STICKY_LABEL_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridStickyLabelLayerProps<object>>(['rowStyle', 'rowHeaderCellStyle']);
 
 export const GridStickyLabelLayer = /* @__PURE__ */ memo(GridStickyLabelLayerInner, (prev, next) =>
   arePropsEqualWithStyleKeys(prev, next, STICKY_LABEL_STYLE_KEYS),

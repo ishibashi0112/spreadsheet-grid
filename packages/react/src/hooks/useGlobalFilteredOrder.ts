@@ -18,7 +18,7 @@ export {
   type GlobalFilteredOrderResult,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/globalFilteredOrder';
 
-type UseGlobalFilteredOrderArgs<T> = {
+type UseGlobalFilteredOrderArgs<T extends object> = {
   rows: T[];
   baseOrder: RowOrder;
   columns: GridColumn<T>[];
@@ -28,7 +28,7 @@ type UseGlobalFilteredOrderArgs<T> = {
   enabled: boolean;
 };
 
-export const useGlobalFilteredOrder = <T,>({
+export const useGlobalFilteredOrder = <T extends object,>({
   rows,
   baseOrder,
   columns,

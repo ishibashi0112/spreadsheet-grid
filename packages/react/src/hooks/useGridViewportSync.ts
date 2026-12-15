@@ -11,7 +11,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/viewportSyncController';
 import { useIsomorphicLayoutEffect } from './useController';
 
-type UseGridViewportSyncArgs<T> = Omit<ViewportSyncArgs<T>, 'scrollElement'> & {
+type UseGridViewportSyncArgs<T extends object> = Omit<ViewportSyncArgs<T>, 'scrollElement'> & {
   scrollRef: RefObject<HTMLDivElement | null>;
   // 追加(1.0.1 / AP-24): 縮めたスクロールの率が変わって物理の位置を直したとき(見ている行を保つ)。
   onScrollTopAnchored: (scrollTop: number) => void;
@@ -19,7 +19,7 @@ type UseGridViewportSyncArgs<T> = Omit<ViewportSyncArgs<T>, 'scrollElement'> & {
   anchorRows?: ScrollAnchorRows | undefined;
 };
 
-export const useGridViewportSync = <T,>({
+export const useGridViewportSync = <T extends object,>({
   scrollRef,
   onScrollTopAnchored,
   anchorRows,

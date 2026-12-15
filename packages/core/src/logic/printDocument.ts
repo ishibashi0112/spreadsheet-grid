@@ -58,7 +58,7 @@ export type PrintSourceRow<T> =
   | { kind: 'group'; texts: string[]; aggregates?: readonly unknown[] | undefined }
   | { kind: 'total'; cells: TotalRowCells; label: string };
 
-export type PrintSource<T> = {
+export type PrintSource<T extends object> = {
   columns: GridColumn<T>[];
   rows: PrintSourceRow<T>[];
   // 結合(rows と columns の中の位置。データの行どうしだけ)。
@@ -71,7 +71,7 @@ export type PrintSource<T> = {
 
 export type PrintDataRow<T> = Extract<PrintSourceRow<T>, { kind: 'data' }>;
 
-export type PrintTableInput<T> = {
+export type PrintTableInput<T extends object> = {
   source: PrintSource<T>;
   // 列のグループ(見出しの段。無ければ列の名前の段だけ)。
   columnGroupTree: ColumnGroupTree | null | undefined;
@@ -137,7 +137,7 @@ export type PrintTable = {
 };
 
 // 印刷の表(<table> 1 つ)と、測る見本の表。
-export const buildPrintTable = <T,>(input: PrintTableInput<T>): PrintTable => {
+export const buildPrintTable = <T extends object,>(input: PrintTableInput<T>): PrintTable => {
   const { source, columnGroupTree, conditionalFormat, treeColumnKey, separator, colors, texts } = input;
   const { columns, rows } = source;
   const width = columns.length;
@@ -325,7 +325,7 @@ export const buildPrintTable = <T,>(input: PrintTableInput<T>): PrintTable => {
 };
 
 // 印刷の表だけ(<table> 1 つ)。
-export const buildPrintTableHtml = <T,>(input: PrintTableInput<T>): string => buildPrintTable(input).html;
+export const buildPrintTableHtml = <T extends object,>(input: PrintTableInput<T>): string => buildPrintTable(input).html;
 
 // ── ページ ──────────────────────────────────────────
 
@@ -396,7 +396,7 @@ export const formatPrintDate = (date: Date): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-export type PrintSummaryInput<T> = {
+export type PrintSummaryInput<T extends object> = {
   filters: GridFilterState;
   // 列の名前と書き方(条件の列を引く。見えていない列も)。
   columns: readonly GridColumn<T>[];
@@ -413,7 +413,7 @@ export type PrintSummaryInput<T> = {
 
 // 題名の下の要約の行(「絞り込み: 地域: "東京" を含む かつ 詳細: (…)・検索: "佐藤"・120 行・印刷 2026-12-14 10:30」)。
 //   条件はチップと同じ文(列フィルター → 詳細フィルター。すべて「かつ」= ユーザー判断 1 A)。
-export const buildPrintSummary = <T,>(input: PrintSummaryInput<T>): string => {
+export const buildPrintSummary = <T extends object,>(input: PrintSummaryInput<T>): string => {
   const { filters, columns, texts } = input;
   const byKey = new Map(columns.map((column) => [column.key, column]));
   const conditions: string[] = [];

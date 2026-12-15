@@ -17,7 +17,7 @@ import {
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
-export function createServerSide<T>(args: () => ServerSideRowModelArgs<T>) {
+export function createServerSide<T extends object>(args: () => ServerSideRowModelArgs<T>) {
   const controller = createServerSideRowModel<T>(untrack(args));
   let updated = false;
   let pendingRange: { start: number; end: number } | null = null;
@@ -68,4 +68,4 @@ export function createServerSide<T>(args: () => ServerSideRowModelArgs<T>) {
   };
 }
 
-export type ServerSide<T> = ReturnType<typeof createServerSide<T>>;
+export type ServerSide<T extends object> = ReturnType<typeof createServerSide<T>>;

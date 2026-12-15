@@ -68,7 +68,7 @@ export type FindReplaceSnapshot = {
   noticeId: number;
 };
 
-export type FindReplaceArgs<T> = {
+export type FindReplaceArgs<T extends object> = {
   // 置換が使えるか(prop の replace・機能・clientSide・読み取り専用でない)。false なら置換の段は出さず、操作は何もしない。
   enabled: boolean;
   find: FindController<T>;
@@ -103,9 +103,9 @@ export type FindReplaceArgs<T> = {
 };
 
 // 範囲を導くのに使う入力(シェルが検索へ渡すのと同じ行モデル・行の写し・見え方)。
-export type FindScopeInputs<T> = Pick<FindReplaceArgs<T>, 'rowModel' | 'toViewRow' | 'viewSignature'>;
+export type FindScopeInputs<T extends object> = Pick<FindReplaceArgs<T>, 'rowModel' | 'toViewRow' | 'viewSignature'>;
 
-export type FindReplaceController<T> = {
+export type FindReplaceController<T extends object> = {
   update: (args: FindReplaceArgs<T>) => void;
   // 追加(2.0.0 段 3b): 「選んだ範囲だけ」の今の範囲(表のビューの行 × colIndex。外れていれば null)。anchor は snapshot.scopeAnchor。
   //   同じ anchor・行モデル・行の写しなら前と同じ値を返します(行が変わっても範囲の行が同じなら同じ値)。
@@ -163,7 +163,7 @@ export const resolveFindScopeFromSelection = (
 
 // 置換で書いてよいセルか(貼り付けと同じ = グリッドの readOnly・列・canEditCell)。rowIndex は検索の行モデルの行で、canEditCell
 //   へは表のビューの行を渡します(ツリーデータで閉じた中の行は検索の行モデルの行のまま)。
-const isReplaceableCell = <T,>(current: FindReplaceArgs<T>, rowIndex: number, colIndex: number, row: T, column: GridColumn<T>): boolean => {
+const isReplaceableCell = <T extends object,>(current: FindReplaceArgs<T>, rowIndex: number, colIndex: number, row: T, column: GridColumn<T>): boolean => {
   const viewRow = current.toViewRow ? current.toViewRow(rowIndex) : rowIndex;
   return isCellEditable(
     current,
@@ -178,7 +178,7 @@ const isReplaceableCell = <T,>(current: FindReplaceArgs<T>, rowIndex: number, co
 const isSameSignature = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
 
-export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
+export const createFindReplaceController = <T extends object,>(): FindReplaceController<T> => {
   let args: FindReplaceArgs<T> | null = null;
   let generation = 0;
   let unsubscribeFind: (() => void) | null = null;
@@ -190,7 +190,8 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   // 最後に導いた範囲(resolveScope の控え)。
   let resolved: {
     anchor: FindScopeAnchor;
-    rowModel: RowModel<unknown>;
+    // 行モデルは同じものかを比べるだけ(行の型は見ない)。
+    rowModel: unknown;
     toViewRow: ((rowIndex: number) => number) | undefined;
     scope: FindScope;
   } | null = null;
@@ -460,7 +461,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
     if (scopeAnchor === null || !isSameSignature(scopeAnchor.signature, current.viewSignature)) {
       return null;
     }
-    const rowModel = current.rowModel as RowModel<unknown>;
+    const rowModel: unknown = current.rowModel;
     const cached = resolved;
     if (cached !== null && cached.anchor === scopeAnchor && cached.toViewRow === current.toViewRow) {
       if (cached.rowModel === rowModel) {

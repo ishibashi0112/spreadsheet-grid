@@ -46,7 +46,7 @@ export type FillTarget = {
   range: FillRange;
 };
 
-export type FillCellEdit<T> = {
+export type FillCellEdit<T extends object> = {
   viewIndex: number;
   column: GridColumn<T>;
   value: unknown;
@@ -91,7 +91,7 @@ export const isSameFillRange = (a: FillRange, b: FillRange): boolean =>
   a.startRow === b.startRow && a.endRow === b.endRow && a.startCol === b.startCol && a.endCol === b.endCol;
 
 // データ列(合成列でない列)の端。データ列が無ければ null。
-export const resolveFillColumnBounds = <T,>(
+export const resolveFillColumnBounds = <T extends object,>(
   columns: readonly GridColumn<T>[],
 ): { first: number; last: number } | null => {
   let first = -1;
@@ -152,7 +152,7 @@ export const resolveFillTarget = (
 
 // ラベル行 / グループ行(データでない表示行)か。
 // 変更(1.10.0 の実アプリの点検 E6-06): 入力行(newRow)もデータでない行として扱います(入力行のアクティブセルにハンドルが出ていた)。
-const isStructuralRow = <T,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
+const isStructuralRow = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
   rowModel.getLabelRow?.(viewIndex) !== undefined ||
   rowModel.getGroupRow?.(viewIndex) !== undefined ||
   rowModel.newRow?.index === viewIndex;
@@ -162,7 +162,7 @@ const isFilledCell = (value: unknown): boolean => value !== null && value !== un
 // 追加(見直し): ハンドルを出せる元の範囲か。合成列(行ドラッグの掴み手 / 展開トグル等)だけ、またはラベル行 /
 //   グループ行だけの範囲は埋める値が無いため出しません(点線は出るのに何も書かれなかった)。
 //   SSRM の未読み込み行はデータ行として扱います(読み込まれれば埋められる)。
-export const hasFillableSource = <T,>(
+export const hasFillableSource = <T extends object,>(
   source: FillRange,
   rowModel: RowModel<T>,
   columns: readonly GridColumn<T>[],
@@ -189,7 +189,7 @@ export const hasFillableSource = <T,>(
 // ハンドルのダブルクリックで埋める範囲(下へ)。Excel と同じく、左隣(無ければ右隣)のデータ列に値が続くところまで
 //   埋めます。埋める列に値が入っている行の手前で止め、既存の値は上書きしません。ラベル行 / グループ行 /
 //   未読み込み行でも止めます。
-export const resolveFillDoubleClickTarget = <T,>(
+export const resolveFillDoubleClickTarget = <T extends object,>(
   source: FillRange,
   rowModel: RowModel<T>,
   columns: readonly GridColumn<T>[],
@@ -242,7 +242,7 @@ export const resolveFillDoubleClickTarget = <T,>(
   return null;
 };
 
-export type BuildFillEditsParams<T> = {
+export type BuildFillEditsParams<T extends object> = {
   rowModel: RowModel<T>;
   // 視覚順の列(合成列を含む。範囲の列 index はこの配列の index)。
   columns: readonly GridColumn<T>[];
@@ -254,7 +254,7 @@ export type BuildFillEditsParams<T> = {
   getFillValue?: (params: GridFillValueParams<T>) => unknown;
 };
 
-export type FillEditsResult<T> = {
+export type FillEditsResult<T extends object> = {
   edits: FillCellEdit<T>[];
   // 実際の埋め方(どれか 1 列 / 行でも連続データなら 'series')。
   kind: GridFillKind;
@@ -265,14 +265,14 @@ export type FillEditsResult<T> = {
 // 変更(1.7.0 / 実アプリの点検 S1-04・S5-03): select の列を上下へ引いたときは既定をコピーにします(値の末尾の数字を進めると、
 //   別の候補(別の得意先)や候補に無いコードになっていた。1.6.0 から)。連続データは `Ctrl` / `⌘` と埋めたあとのボタンで選べます。
 // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、元の範囲の最後の行のエディタで決めます。
-const isSelectFillColumn = <T,>(column: GridColumn<T>, sourceRow: T | undefined): boolean =>
+const isSelectFillColumn = <T extends object,>(column: GridColumn<T>, sourceRow: T | undefined): boolean =>
   resolveColumnEditor(column, sourceRow)?.type === 'select';
 const withCopyByDefault = (analysis: FillLineAnalysis, copyByDefault: boolean): FillLineAnalysis =>
   copyByDefault && analysis.defaultKind === 'series' ? { ...analysis, defaultKind: 'copy' } : analysis;
 
 // 追加(1.11.0 / レビュー EA-1): time / datetime のエディタの列は値を時刻 / 日時として続けます('09:45' の次が '09:60' に
 //   なっていた)。横に埋めるときは、元の列がすべて同じ種類のときだけ。editorForRow のある列はその行のエディタで決めます。
-const fillValueKind = <T,>(sourceColumns: readonly (GridColumn<T> | undefined)[], row: T | undefined): FillValueKind | undefined => {
+const fillValueKind = <T extends object,>(sourceColumns: readonly (GridColumn<T> | undefined)[], row: T | undefined): FillValueKind | undefined => {
   let kind: FillValueKind | undefined;
   for (const column of sourceColumns) {
     const type = column ? resolveColumnEditor(column, row)?.type : undefined;
@@ -297,7 +297,7 @@ const fillPositions = (from: number, to: number, step: 1 | -1, include: (index: 
 
 // 埋めるセルの書き込み(edits)を作ります。clientSide は applyFillEditsToRows で rows へ、serverSide は
 //   applyServerSideCellEdits へそのまま渡します。
-export const buildFillEdits = <T,>({
+export const buildFillEdits = <T extends object,>({
   rowModel,
   columns,
   source,
@@ -449,7 +449,7 @@ export const buildFillEdits = <T,>({
   return { edits, kind, seriesAvailable };
 };
 
-export type FillPreview<T> = {
+export type FillPreview<T extends object> = {
   column: GridColumn<T>;
   row: T | undefined;
   value: unknown;
@@ -459,7 +459,7 @@ export type FillPreview<T> = {
 //   reject は見ません(見た目の目安)。書けるセルが無い / 元の値が読めないときは null。
 //   getFillValue は、いちばん遠いセルが編集できるとき(canWriteCell)だけ呼びます(確定時と同じく、編集できない
 //   セルでは呼ばない。編集できなければ既定の値を出します)。
-export const previewFillValue = <T,>({
+export const previewFillValue = <T extends object,>({
   rowModel,
   columns,
   source,
@@ -582,7 +582,7 @@ export const previewFillValue = <T,>({
 };
 
 // clientSide: edits を rows へ書き込んだ新しい配列を返します(書き込みが無ければ元の配列)。
-export const applyFillEditsToRows = <T,>(
+export const applyFillEditsToRows = <T extends object,>(
   rows: readonly T[],
   rowModel: Pick<RowModel<T>, 'getSourceIndex'>,
   edits: readonly FillCellEdit<T>[],
@@ -627,7 +627,7 @@ export type FillCornerPlacement = {
 };
 
 // 範囲の右下の角(ハンドル / ボタンの基準)。角の行が描画窓の外、または列が見つからなければ null。
-export const resolveFillCornerPlacement = <T,>(
+export const resolveFillCornerPlacement = <T extends object,>(
   range: FillRange,
   paneLayout: GridPaneLayout<T>,
   rowMetrics: Pick<RowMetrics, 'rowTop' | 'cellHeight'>,

@@ -9,7 +9,7 @@ import { isSameOrder } from '../logic/labelRows';
 
 // rows: 元の行 / order: 列フィルター済みの order / columns: 評価する列(非表示の列も含める)/ advancedFilter: 詳細フィルター
 //   (無ければ null)/ relativeDateKey: 相対日付のプリセットの範囲のキー(変わったら評価し直す)。
-export type AdvancedFilterStage<T> = (
+export type AdvancedFilterStage<T extends object> = (
   rows: T[],
   order: RowOrder,
   columns: GridColumn<T>[],
@@ -17,7 +17,7 @@ export type AdvancedFilterStage<T> = (
   relativeDateKey: string,
 ) => RowOrder;
 
-export const createAdvancedFilterStage = <T,>(): AdvancedFilterStage<T> => {
+export const createAdvancedFilterStage = <T extends object,>(): AdvancedFilterStage<T> => {
   let cache: {
     rows: T[];
     order: RowOrder;

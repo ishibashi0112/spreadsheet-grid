@@ -26,12 +26,12 @@ export type CellContextMenuLayout = {
   maxHeight?: number | undefined;
 };
 
-export type CellContextMenuState<T> = {
+export type CellContextMenuState<T extends object> = {
   params: GridContextMenuParams<T>;
   items: GridContextMenuItem[];
 };
 
-export type ContextMenuSnapshot<T> = {
+export type ContextMenuSnapshot<T extends object> = {
   state: CellContextMenuState<T> | null;
   layout: CellContextMenuLayout | null;
 };
@@ -44,7 +44,7 @@ export type ContextMenuControllerArgs = {
   gridRootRef: ReadonlyElementRef;
 };
 
-export type ContextMenuController<T> = {
+export type ContextMenuController<T extends object> = {
   update: (args: ContextMenuControllerArgs) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => ContextMenuSnapshot<T>;
@@ -67,7 +67,7 @@ const VIEWPORT_MARGIN = 8;
 const ESTIMATED_ITEM_HEIGHT = 34;
 const PANEL_VPAD = 16;
 
-export const createContextMenuController = <T,>(): ContextMenuController<T> => {
+export const createContextMenuController = <T extends object,>(): ContextMenuController<T> => {
   let args: ContextMenuControllerArgs | null = null;
   const store = createValueStore<ContextMenuSnapshot<T>>({ state: null, layout: null });
   const panelRef: { current: HTMLDivElement | null } = { current: null };

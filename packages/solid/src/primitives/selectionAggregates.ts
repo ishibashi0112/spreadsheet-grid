@@ -18,7 +18,7 @@ import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
-export type SelectionAggregatesArgs<T> = {
+export type SelectionAggregatesArgs<T extends object> = {
   enabled: boolean;
   selection: GridSelection;
   viewRowCount: number;
@@ -29,7 +29,7 @@ export type SelectionAggregatesArgs<T> = {
   multiRange?: Pick<MultiRangeSelectionCore, 'toRangeRects' | 'splitRangesIntoBands' | 'toRangesAggregateTarget'> | undefined;
 };
 
-export function createSelectionAggregates<T>(args: () => SelectionAggregatesArgs<T>): () => GridSelectionAggregates | null {
+export function createSelectionAggregates<T extends object>(args: () => SelectionAggregatesArgs<T>): () => GridSelectionAggregates | null {
   // 列が毎回新しい配列で渡されても(同じ範囲・同じ列なら)対象の参照を保つ(対象が変わると時間分割の計算が最初からやり直しになる)。
   //   args は読むたびに新しいオブジェクトなので、対象と行のモデルはそれぞれ memo で受け、値が同じなら先へ伝えない。
   const stabilizeTarget = createSelectionAggregateTargetStabilizer<T>();

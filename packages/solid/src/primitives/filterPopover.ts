@@ -30,7 +30,7 @@ import type { ColumnFilterValue } from '@ishibashi0112/spreadsheet-grid-core';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
-export type FilterPopoverInputs<T> = {
+export type FilterPopoverInputs<T extends object> = {
   visibleColumns: () => GridColumn<T>[];
   columnFilters: () => Record<string, ColumnFilterValue>;
   columnFilterEnabled: () => boolean;
@@ -45,7 +45,7 @@ export type FilterPopoverInputs<T> = {
   filterConditions?: (() => 1 | 2 | undefined) | undefined;
 };
 
-export type FilterPopover<T> = {
+export type FilterPopover<T extends object> = {
   state: () => HeaderFilterPopoverState | null;
   layout: () => FilterPopoverLayout | null;
   // 開いている列(filterType は開いたときに解決した種別)/ その種別。
@@ -73,7 +73,7 @@ export type FilterPopover<T> = {
 
 const NO_GROUP_COLUMNS: never[] = [];
 
-export function createFilterPopover<T>(inputs: FilterPopoverInputs<T>): FilterPopover<T> {
+export function createFilterPopover<T extends object>(inputs: FilterPopoverInputs<T>): FilterPopover<T> {
   const controller = createFilterPopoverController<T>();
   // 'auto' の列の推定の控え(列キー → 種別)。開いたときに呼ばれます(イベントの中なので、今の値を読むだけ)。
   const autoFilterTypeResolver = createAutoColumnFilterTypeResolver<T>();

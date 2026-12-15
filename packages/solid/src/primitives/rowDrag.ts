@@ -24,7 +24,7 @@ import type { GridRowKey, RowModel, SpreadsheetGridProps } from '@ishibashi0112/
 import { connectController } from './controller';
 import { passErrorToBoundary } from './effectApply';
 
-export type RowDragInputs<T> = {
+export type RowDragInputs<T extends object> = {
   // コントローラへそのまま渡す値(ガイド線の ref と、下の関数を除く)。
   controller: () => Omit<
     RowDragArgs,
@@ -48,7 +48,7 @@ export type RowDrag = {
   setIndicator: (pane: 'left' | 'center' | 'right', element: HTMLDivElement) => void;
 };
 
-export function createRowDrag<T>(inputs: RowDragInputs<T>): RowDrag {
+export function createRowDrag<T extends object>(inputs: RowDragInputs<T>): RowDrag {
   const controller = createRowDragController();
   const leftIndicatorRef: { current: HTMLDivElement | null } = { current: null };
   const centerIndicatorRef: { current: HTMLDivElement | null } = { current: null };

@@ -976,7 +976,7 @@ describe('dropUnknownColumnKeys(DF-04)', () => {
 });
 // 追加(1.2.0 / 2026-11-09 実アプリの総点検 H-04): includeGroupingInState のときの列の rowGroup と折りたたんだグループ。
 describe('行グルーピングの状態(H-04)', () => {
-  const columns: GridColumn<unknown>[] = [
+  const columns: GridColumn<object>[] = [
     { key: 'dept', title: '部署', width: 80, rowGroup: true },
     { key: 'team', title: 'チーム', width: 80, rowGroup: false },
     { key: 'name', title: '名前', width: 80 },

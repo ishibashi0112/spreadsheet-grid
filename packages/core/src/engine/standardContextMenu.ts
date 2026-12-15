@@ -63,7 +63,7 @@ export type StandardContextMenuNotes = {
   remove: (cell: CellCoord) => void;
 };
 
-export type StandardContextMenuArgs<T> = {
+export type StandardContextMenuArgs<T extends object> = {
   availability: StandardContextMenuAvailability;
   // 書き換える項目を押せない間(読み込み中 `loading`・serverSide の取り直し中)。
   busy: boolean;
@@ -118,7 +118,7 @@ export type StandardContextMenuArgs<T> = {
   closeMenu?: (() => void) | undefined;
 };
 
-export type StandardContextMenu<T> = {
+export type StandardContextMenu<T extends object> = {
   update: (args: StandardContextMenuArgs<T>) => void;
   // この表とこの対象の既定の並び(params.defaultItems)。
   resolveDefaultItems: (targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[];
@@ -195,7 +195,7 @@ const BUSY_SENSITIVE_ITEMS: ReadonlySet<GridContextMenuItemName> = /* @__PURE__ 
   'deleteRows',
 ]);
 
-export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
+export const createStandardContextMenu = <T extends object,>(): StandardContextMenu<T> => {
   let args: StandardContextMenuArgs<T> | null = null;
   // 書き換える項目を広げたメニューの params(読み込みが始まったときに、そのメニューが開いていれば閉じる)。
   let busySensitiveParams: GridContextMenuParams<T> | null = null;

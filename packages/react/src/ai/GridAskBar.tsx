@@ -10,7 +10,7 @@ import { resolveGridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/i
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
 import { useGridAsk, type UseGridAskOptions } from './useGridAsk';
 
-export type GridAskBarProps<T> = UseGridAskOptions<T> & {
+export type GridAskBarProps<T extends object> = UseGridAskOptions<T> & {
   /** 入力欄の下に出す例の文(押すとその文で聞く)。 */
   examples?: readonly string[] | undefined;
   /** 入力欄のプレースホルダー(既定は文言の `placeholder`)。 */
@@ -28,7 +28,7 @@ const cx = (...names: (string | false | null | undefined)[]): string => names.fi
 /**
  * ことばで絞り込み・並べ替えをする入力欄です(グリッドの上に置く)。AI は利用側の `ask` で呼びます。
  */
-export function GridAskBar<T>({
+export function GridAskBar<T extends object>({
   examples,
   placeholder,
   label,

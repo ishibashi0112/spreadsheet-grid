@@ -37,7 +37,7 @@ export type CellSpanIndex = {
 /** 選んだ表の中の結合(位置は rowViews / colViews の並びの番号)。 */
 export type CellSpanPlacement = { row: number; col: number; rowSpan: number; colSpan: number };
 
-export type CellSpanIndexInputs<T> = {
+export type CellSpanIndexInputs<T extends object> = {
   rowModel: RowModel<T>;
   // 見えている列(左固定 → 中央 → 右固定の並び = orderedColumns)。
   columns: readonly GridColumn<T>[];
@@ -88,7 +88,7 @@ export const isSameSpanValue = (left: unknown, right: unknown): boolean => {
 };
 
 // 列のペイン(0 = 左固定 / 1 = 中央 / 2 = 右固定)。
-const paneOf = <T,>(column: GridColumn<T>): number =>
+const paneOf = <T extends object,>(column: GridColumn<T>): number =>
   column.pinned === 'left' ? 0 : column.pinned === 'right' ? 2 : 1;
 
 const toSpanWidth = (value: unknown): number => {
@@ -107,16 +107,16 @@ export const INERT_CELL_SPAN_INDEX: CellSpanIndex = {
 };
 
 // 列が結合を持ちうるか(spanRows / colSpan のどちらか。合成列と木の列は結ばない)。
-const canSpanColumn = <T,>(column: GridColumn<T>, treeColumnKey: string | undefined): boolean =>
+const canSpanColumn = <T extends object,>(column: GridColumn<T>, treeColumnKey: string | undefined): boolean =>
   !isSyntheticColumnKey(column.key) && column.key !== treeColumnKey;
 
-export const hasCellSpanColumns = <T,>(columns: readonly GridColumn<T>[]): boolean =>
+export const hasCellSpanColumns = <T extends object,>(columns: readonly GridColumn<T>[]): boolean =>
   columns.some(
     (column) =>
       (column.spanRows !== undefined && column.spanRows !== false) || typeof column.colSpan === 'function',
   );
 
-export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpanIndex => {
+export const createCellSpanIndex = <T extends object,>(inputs: CellSpanIndexInputs<T>): CellSpanIndex => {
   const { rowModel, columns, isDetailOpen, treeColumnKey, pageSize, rowIndexOffset = 0, colSpanCache } = inputs;
   const columnCount = columns.length;
   const spanRowsCols: number[] = [];

@@ -13,7 +13,7 @@ import { resolveFirstDataColIndex } from './detailRow';
 export type DiffViewTexts = ChangeTrackingTexts & FeatureLocaleText<typeof DEFAULT_DIFF_VIEW_LOCALE_TEXT>;
 
 // 変更のセルのツールチップと読み上げの説明(「変更(前: 120)」)。
-export const describeDiffCell = <T,>(column: GridColumn<T>, row: T, baselineValue: unknown, texts: DiffViewTexts): string => {
+export const describeDiffCell = <T extends object,>(column: GridColumn<T>, row: T, baselineValue: unknown, texts: DiffViewTexts): string => {
   const text = formatSavedValueText(column, row, baselineValue, texts);
   return formatLocaleText(texts.diffChangedCell, { value: text.trim() === '' ? texts.unsavedEmptyValue : text });
 };
@@ -38,7 +38,7 @@ export const formatDiffSummaryParts = (
 };
 
 // 変更のセルの前の値(showOriginal。セルの中に今の値と並べる文字。空は「(空)」)。
-export const formatDiffOriginalText = <T,>(column: GridColumn<T>, row: T, baselineValue: unknown, texts: DiffViewTexts): string => {
+export const formatDiffOriginalText = <T extends object,>(column: GridColumn<T>, row: T, baselineValue: unknown, texts: DiffViewTexts): string => {
   const text = formatSavedValueText(column, row, baselineValue, texts);
   return text.trim() === '' ? texts.unsavedEmptyValue : text;
 };
@@ -46,7 +46,7 @@ export const formatDiffOriginalText = <T,>(column: GridColumn<T>, row: T, baseli
 // 追加(1.13.0 の実アプリでの点検 RD4-02): ▲ ▼(goToNextChange / goToPrevChange)で回った先の読み上げ(aria-live)。フォーカスは
 //   ▲ ▼ に残る(アクティブセルの読み上げは届かない)・削除の行はアクティブセルを置かないので、着いた所を文字で知らせます
 //   (「第4条 の 数量: 変更(前: 120)(3 / 12)」「削除した行: 第4条(4 / 12)」)。行は最初のデータの列の文字で言います。
-export const describeChangeNavTarget = <T,>(
+export const describeChangeNavTarget = <T extends object,>(
   target: ChangeTarget,
   position: number,
   total: number,

@@ -65,7 +65,7 @@ type PendingTouchTap = {
     | { kind: 'col'; colIndex: number; lastColIndex?: number };
 };
 
-export type PointerInteractionsArgs<T> = {
+export type PointerInteractionsArgs<T extends object> = {
   gridRootRef: ReadonlyRef<HTMLElement | null>;
   bodyScrollRef: ReadonlyRef<HTMLElement | null>;
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
@@ -120,7 +120,7 @@ export type PointerInteractionsArgs<T> = {
   addsSelectionRange?: ((event: GridPointerEventLike) => 'add' | 'menu' | undefined) | undefined;
 };
 
-export type PointerInteractionsController<T> = {
+export type PointerInteractionsController<T extends object> = {
   update: (args: PointerInteractionsArgs<T>) => void;
   // 追加(フィルハンドル 1A): クライアント座標 → セル座標(3 ペインのヒットテスト。表が空なら null)。
   getCellCoordFromClientPoint: (clientX: number, clientY: number) => CellCoord | null;
@@ -138,7 +138,7 @@ export type PointerInteractionsController<T> = {
   dispose: () => void;
 };
 
-export const createPointerInteractionsController = <T,>(): PointerInteractionsController<T> => {
+export const createPointerInteractionsController = <T extends object,>(): PointerInteractionsController<T> => {
   let args: PointerInteractionsArgs<T> | null = null;
   let listenersAttached = false;
   let rowSelectionDragging = false;

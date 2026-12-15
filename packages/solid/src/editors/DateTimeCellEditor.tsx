@@ -58,7 +58,7 @@ import { DateCellEditor } from './DateCellEditor';
 // 時刻の一覧の幅の下限(「00:00」と余白。React 版と同じ)。
 const TIME_LIST_MIN_WIDTH = 96;
 
-type DateTimeEditorConfig = Extract<GridColumnEditor<unknown>, { type: 'date' | 'time' | 'datetime' }>;
+type DateTimeEditorConfig = Extract<GridColumnEditor<object>, { type: 'date' | 'time' | 'datetime' }>;
 
 export type DateTimeCellEditorProps = {
   ariaLabel?: string | undefined;

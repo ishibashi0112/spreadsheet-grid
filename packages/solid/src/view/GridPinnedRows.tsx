@@ -29,7 +29,7 @@ import type { GridPaneKind } from './GridHeaderRow';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import { resolveWrapTextLines, type WrapTextMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 
-type GridPinnedRowsProps<T> = {
+type GridPinnedRowsProps<T extends object> = {
   pane: GridPaneKind;
   position: GridPinnedRowPosition;
   ownsRowHeader: boolean;
@@ -68,7 +68,7 @@ const plainLabel = (label: string) => label;
 //   文字の無い行見出しにしない)。
 const PIN_ICON_PATH = 'M9.8 1.5 14.5 6.2l-1.4 1.4-1-.9-2.6 2.6.3 3.2-1.4 1.4-2.6-2.6-3.3 3.3-.7-.7 3.3-3.3L2.5 8l1.4-1.4 3.2.3 2.6-2.6-.9-1z';
 
-export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
+export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_PINNED_ROWS_LOCALE_TEXT>();
   // 見えるセルが無いペインの行は支援技術から隠す(セルを持たない行を表に出さない)。
   const hidden = () => !props.ownsRowHeader && props.entries.length === 0;

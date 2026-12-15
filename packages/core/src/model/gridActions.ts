@@ -64,8 +64,8 @@ export type GridUiAction =
   | { type: 'columnWidths/reset'; widths: Record<string, number> }
   | {
       type: 'columnWidths/reconcile';
-      prevColumns: readonly GridColumn<unknown>[] | null;
-      nextColumns: readonly GridColumn<unknown>[];
+      prevColumns: readonly GridColumn<object>[] | null;
+      nextColumns: readonly GridColumn<object>[];
     }
   | { type: 'filter/setGlobal'; value: string }
   | { type: 'filter/setColumn'; columnKey: string; value: ColumnFilterValue }
@@ -225,13 +225,13 @@ export const gridActions = {
     rowCount,
     ...(colCount === undefined ? {} : { colCount }),
   }),
-  reconcileColumnWidths: <T,>(
+  reconcileColumnWidths: <T extends object,>(
     prevColumns: readonly GridColumn<T>[] | null,
     nextColumns: readonly GridColumn<T>[],
   ): GridUiAction => ({
     type: 'columnWidths/reconcile',
-    prevColumns: prevColumns as unknown as readonly GridColumn<unknown>[] | null,
-    nextColumns: nextColumns as unknown as readonly GridColumn<unknown>[],
+    prevColumns: prevColumns as unknown as readonly GridColumn<object>[] | null,
+    nextColumns: nextColumns as unknown as readonly GridColumn<object>[],
   }),
   setGlobalFilter: (value: string): GridUiAction => ({
     type: 'filter/setGlobal',

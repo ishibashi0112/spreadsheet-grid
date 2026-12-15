@@ -147,7 +147,7 @@ export const hasActionableContextMenuItems = (items: readonly GridContextMenuIte
 //     params.defaultItems。
 //   - 名前の無い配列は 1.17 までと同じ(空なら開かない。見出しや区切りだけでも開く)。名前があれば、広げた後に押せる項目が
 //     1 つも無いときは開かない(標準の項目の機能が無い構成で名前だけを返したときなど)。
-export const resolveContextMenuItemsToOpen = <T, I extends GridContextMenuItem = GridContextMenuItem>(
+export const resolveContextMenuItemsToOpen = <T extends object, I extends GridContextMenuItem = GridContextMenuItem>(
   params: GridContextMenuParams<T>,
   input: {
     getContextMenuItems?: ((params: GridContextMenuParams<T>) => readonly (I | GridContextMenuItemName)[] | null | undefined) | undefined;

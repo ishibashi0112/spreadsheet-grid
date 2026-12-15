@@ -15,7 +15,7 @@ import { useGridLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';
 import type { GridPaneKind } from './GridHeaderRow';
 
-type GridTotalRowProps<T> = {
+type GridTotalRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -37,7 +37,7 @@ type GridTotalRowProps<T> = {
   stickyBottom: number;
 };
 
-export function GridTotalRow<T>(props: GridTotalRowProps<T>) {
+export function GridTotalRow<T extends object>(props: GridTotalRowProps<T>) {
   const texts = useGridLocaleText();
   // 行番号の欄に見出しの文字が無いとき(見出しを先頭のデータ列へ出すとき / 見出しが空のとき)は、欄を見た目だけにして、
   //   見出しを出したデータ列のセルを行見出しにする(React 版と同じ。文字の無い行見出しを作らない)。

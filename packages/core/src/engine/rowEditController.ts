@@ -81,7 +81,7 @@ export type RowEditMessage = {
 };
 
 // シェルが描くための今の状態(変わるたびに新しいオブジェクト)。
-export type RowEditSnapshot<T> = {
+export type RowEditSnapshot<T extends object> = {
   rowKey: GridRowKey;
   // 今の並びの番号(ページの中。見えていなければ -1)。
   viewRow: number;
@@ -116,7 +116,7 @@ export type RowEditTexts = Partial<{
   rowEditDiscarded: string;
 }>;
 
-export type RowEditControllerArgs<T> = {
+export type RowEditControllerArgs<T extends object> = {
   // editMode === 'row'(行の編集が効く)。false のときも validateRow があれば、まとめて書く操作とセル単位の確定は検査します。
   enabled: boolean;
   uiState: GridUiState;
@@ -155,7 +155,7 @@ export type RowEditControllerArgs<T> = {
   onRowEditStop?: ((params: RowEditStopParams<T>) => void) | undefined;
 };
 
-export type RowEditController<T> = {
+export type RowEditController<T extends object> = {
   update: (args: RowEditControllerArgs<T>) => void;
   // 追加(2.0.0 / Solid の流儀 段 3b): 表の状態を書いた直後(store の知らせ)に呼びます。エディタを開いた操作の中で行の編集を
   //   始めます(エンジンが store に付ける)。
@@ -232,11 +232,11 @@ const STRIP_GAP = 4;
 const STRIP_SIDE_MARGIN = 6;
 
 // 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。
-type RowEditOp<T> =
+type RowEditOp<T extends object> =
   | { kind: 'column'; column: GridColumn<T>; value: unknown }
   | { kind: 'field'; key: string; value: unknown };
 
-type RowEditSession<T> = {
+type RowEditSession<T extends object> = {
   rowKey: GridRowKey;
   viewRow: number;
   // 最後に見た元の行(行が表に無くなったときの onRowEditStop と、rowKeyGetter の無い表で行を見分けるのに使う)。
@@ -265,9 +265,9 @@ type RowEditSession<T> = {
   settles: ((saved: boolean) => void)[];
 };
 
-const opId = <T,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
+const opId = <T extends object,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
 
-const applyOps = <T,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
+const applyOps = <T extends object,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
   let next = row;
   for (const op of ops.values()) {
     next =
@@ -278,7 +278,7 @@ const applyOps = <T,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
   return next;
 };
 
-const opDiffers = <T,>(row: T, op: RowEditOp<T>): boolean =>
+const opDiffers = <T extends object,>(row: T, op: RowEditOp<T>): boolean =>
   op.kind === 'column'
     ? !Object.is(getCellValue(row, op.column), op.value)
     : !Object.is((row as Record<string, unknown>)[op.key], op.value);
@@ -290,7 +290,7 @@ const SELECTABLE_INPUT_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set(['te
 
 const isComposingKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
-export const createRowEditController = <T>(): RowEditController<T> => {
+export const createRowEditController = <T extends object>(): RowEditController<T> => {
   let args: RowEditControllerArgs<T> | null = null;
   let session: RowEditSession<T> | null = null;
   let root: HTMLElement | null = null;
@@ -2279,7 +2279,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
 // 機能の部品の型(core の GridCoreFeatures.rowEdit)。
 export type RowEditCore = {
-  createRowEditController: <T>() => RowEditController<T>;
+  createRowEditController: <T extends object>() => RowEditController<T>;
 };
 
 // 編集中の行が表に無くなって直しを捨てた案内の既定の文(文言の表 localeTextFeatures と同じ)。

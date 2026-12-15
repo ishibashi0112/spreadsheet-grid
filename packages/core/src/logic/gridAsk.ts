@@ -78,7 +78,7 @@ export type GridAskRequest = {
   text: string;
 };
 
-export type GridAskOptions<T> = {
+export type GridAskOptions<T extends object> = {
   // グリッドと同じ列定義です。AI に見せるのは key / title / filterType / 候補(filterOptions / select エディタの
   //   選択肢)/ dateSet のプリセットだけです。
   // 変更(1.0 の準備): 内部の束縛(gridTypes.unbound の GridColumn<T>)で書くと、利用側が options.columns を推論のまま
@@ -200,7 +200,7 @@ const QUOTE_LIMIT = 40;
 
 type AskOption = { value: string; label: string };
 
-type AskColumn<T> = {
+type AskColumn<T extends object> = {
   column: GridColumn<T>;
   key: string;
   title: string;
@@ -216,7 +216,7 @@ type AskColumn<T> = {
 // 'auto' の列の種類です。フィルター画面と同じく適用中の記述子の kind を優先し、無ければ editor の種類
 //   (number → numberSet / date → dateSet)、それも無ければ 'text'(含む だけ)。行のデータは見ません
 //   (値からの推定は serverSide でもしない規則と揃え、AI が入れた kind がそのまま画面の種類になるようにします)。
-const resolveAutoFilterType = <T,>(
+const resolveAutoFilterType = <T extends object,>(
   column: GridColumn<T>,
   current: ColumnFilterValue | undefined,
 ): AskFilterType => {
@@ -239,7 +239,7 @@ const resolveAutoFilterType = <T,>(
   return 'text';
 };
 
-const resolveFilterType = <T,>(
+const resolveFilterType = <T extends object,>(
   column: GridColumn<T>,
   current: ColumnFilterValue | undefined,
 ): AskFilterType | null => {
@@ -252,7 +252,7 @@ const resolveFilterType = <T,>(
 
 // 候補は filterOptions、無ければ select エディタの静的な選択肢です(行から集める候補は送りません)。
 //   空の配列はグリッドと同じく「行から集める」= 候補なしです。
-const resolveOptions = <T,>(column: GridColumn<T>): AskOption[] | null => {
+const resolveOptions = <T extends object,>(column: GridColumn<T>): AskOption[] | null => {
   const editor = resolveStaticColumnEditor(column);
   const source =
     column.filterOptions && column.filterOptions.length > 0
@@ -267,7 +267,7 @@ const resolveOptions = <T,>(column: GridColumn<T>): AskOption[] | null => {
 const ownValue = <V,>(record: Readonly<Record<string, V>> | undefined, key: string): V | undefined =>
   record !== undefined && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
 
-const resolveAskColumns = <T,>(
+const resolveAskColumns = <T extends object,>(
   options: GridAskOptions<T>,
   state: GridState,
 ): AskColumn<T>[] => {
@@ -434,7 +434,7 @@ const formatOptions = (options: AskOption[]): string => {
   return rest > 0 ? `${listed.join(', ')} and ${rest} more (not listed)` : listed.join(', ');
 };
 
-const describeColumnLine = <T,>(column: AskColumn<T>): string => {
+const describeColumnLine = <T extends object,>(column: AskColumn<T>): string => {
   const head = `- ${column.key} ${JSON.stringify(column.title)}${column.hint ? ` (${column.hint})` : ''}`;
   if (column.filterType === null) {
     return `${head}: no ops.`;
@@ -518,7 +518,7 @@ export type GridAskPromptParts = {
   current: Record<string, unknown>;
 };
 
-export const describeGridAskPromptParts = <T,>(state: GridState, options: GridAskOptions<T>): GridAskPromptParts => {
+export const describeGridAskPromptParts = <T extends object,>(state: GridState, options: GridAskOptions<T>): GridAskPromptParts => {
   const columns = resolveAskColumns(options, state);
   const allowFilter = isAllowed(options.allowFilter, true);
   const allowSort = isAllowed(options.allowSort, true);
@@ -566,7 +566,7 @@ export const describeGridAskPromptParts = <T,>(state: GridState, options: GridAs
 /**
  * 利用者の文と今の状態(`getState()`)から、ask に渡す頼みを組み立てます。行のデータは入りません。
  */
-export const createGridAskRequest = <T,>(
+export const createGridAskRequest = <T extends object,>(
   text: string,
   state: GridState,
   options: GridAskOptions<T>,
@@ -693,7 +693,7 @@ const buildTextCondition = (
   return ok({ mode: op as 'contains' | 'equals' | 'startsWith' | 'endsWith', value });
 };
 
-const buildDateCondition = <T,>(
+const buildDateCondition = <T extends object,>(
   column: AskColumn<T>,
   op: GridAskOp,
   filter: Record<string, unknown>,
@@ -777,7 +777,7 @@ type BuildContext = {
 // in / notIn の値を選びます。今の選択にある値は書かれたまま使います(言い直しで '100.00' を '100' に
 //   変えない)。'' は空白のセルです。ほかは候補から引くか(候補のある列)、列の種類で揃えます
 //   (dateSet は日付キー、numberSet は数を文字列にしたもの。数や日付でない値はそのまま)。
-const pickValues = <T,>(
+const pickValues = <T extends object,>(
   column: AskColumn<T>,
   raw: unknown,
   mode: SetMode,
@@ -867,7 +867,7 @@ const pickValues = <T,>(
   return ok([...picked]);
 };
 
-const buildFilterValue = <T,>(
+const buildFilterValue = <T extends object,>(
   column: AskColumn<T>,
   op: GridAskOp,
   filter: Record<string, unknown>,
@@ -1028,7 +1028,7 @@ const limitDropped = (dropped: string[], t: GridAskLocaleText): string[] =>
  * ask の答えを検査して、反映する状態へ変えます。`state` は頼みを組み立てたときと同じ今の状態(`getState()`)です。
  * 無い列・その列で使えない条件・候補に無い値は捨て、`dropped` に理由を入れます。
  */
-export const readGridAskAnswer = <T,>(
+export const readGridAskAnswer = <T extends object,>(
   answer: unknown,
   state: GridState,
   options: GridAskOptions<T>,
@@ -1385,7 +1385,7 @@ export const isGridAskColumnsChanged = (a: GridState, b: GridState): boolean => 
  * 状態の見え方をチップ用の一覧にします(フィルター → 並び → 検索 → 隠した列の順)。
  * 隠した列は allowColumnVisibility のときだけ出します。
  */
-export const describeGridAskView = <T,>(state: GridState, options: GridAskOptions<T>): GridAskItem[] => {
+export const describeGridAskView = <T extends object,>(state: GridState, options: GridAskOptions<T>): GridAskItem[] => {
   const t = resolveGridAskLocaleText(options.localeText);
   const byKey = new Map(options.columns.map((column) => [column.key, column]));
   const titleOf = (key: string): string => byKey.get(key)?.title || key;

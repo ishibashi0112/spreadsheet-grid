@@ -33,13 +33,13 @@ import {
 import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
 
 // 追加(1.16.0 の別視点のレビュー): 縦の結合のほかの行へ書くときの決まり(その行のセルが編集できるか・検査)。
-export type CellSpanWriteGuard<T> = Pick<SpreadsheetGridProps<T>, 'readOnly' | 'canEditCell'> & {
+export type CellSpanWriteGuard<T extends object> = Pick<SpreadsheetGridProps<T>, 'readOnly' | 'canEditCell'> & {
   validationTexts?: ValidationLocaleText | undefined;
   // 追加(1.20.0 の見直し / validateRow): 写した後の行の検査(新しくエラーが出るなら文 = その行へは写さない)。
   checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
 };
 
-export type CellSpanResolveInputs<T> = {
+export type CellSpanResolveInputs<T extends object> = {
   // 結合を効かせるか(serverSide・行ドラッグの間・読み込み中の骨組みの行では false)。
   enabled: boolean;
   rowModel: RowModel<T>;
@@ -51,7 +51,7 @@ export type CellSpanResolveInputs<T> = {
   treeColumnKey?: string | undefined;
 };
 
-export type CellSpanController<T> = {
+export type CellSpanController<T extends object> = {
   resolve: (inputs: CellSpanResolveInputs<T>) => CellSpanIndex;
   // 全部の行の行モデル(ページ送りの前)の結合の表(検索の当たりを数える・エクスポート)。ページ送りのときは 1 ページの行の数で切る。
   //   expandedDetailRowKeys は展開行を開いている行のキー(検索。開いた行の下で切る = 画面と同じ)。
@@ -122,7 +122,7 @@ const isShallowSameState = (left: GridUiState, right: GridUiState): boolean => {
   return leftKeys.every((key) => left[key] === right[key]);
 };
 
-export const createCellSpanController = <T,>(): CellSpanController<T> => {
+export const createCellSpanController = <T extends object,>(): CellSpanController<T> => {
   let committed: CellSpanIndex = INERT_CELL_SPAN_INDEX;
   let committedInputs: CellSpanResolveInputs<T> | null = null;
   let entry: { cell: CellCoord; anchor: CellCoord } | null = null;

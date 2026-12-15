@@ -54,7 +54,7 @@ import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine
 
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
-export type ColumnFilterPopoverHostProps<T> = {
+export type ColumnFilterPopoverHostProps<T extends object> = {
   filterPopover: FilterPopover<T>;
   // 追加(段階 3-3): ポップオーバーの部品(別のチャンク)。読み込み前は null で、そのあいだは何も描かない(React 版と同じ)。
   views: () => FilterPopoverViews | null;
@@ -73,7 +73,7 @@ export type ColumnFilterPopoverHostProps<T> = {
   columnTitles?: ReadonlyMap<string, string> | null | undefined;
 };
 
-export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T>) {
+export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPopoverHostProps<T>) {
   const filterPopover = props.filterPopover;
   const openedColumn = filterPopover.openedColumn;
   const openedType = filterPopover.openedFilterType;

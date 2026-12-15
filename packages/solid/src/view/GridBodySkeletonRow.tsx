@@ -14,7 +14,7 @@ import { px } from '../primitives/style';
 import { RowSelectionCheckbox } from './RowSelectionCheckbox';
 import type { GridPaneKind } from './GridHeaderRow';
 
-type GridBodySkeletonRowProps<T> = {
+type GridBodySkeletonRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -43,7 +43,7 @@ type GridBodySkeletonRowProps<T> = {
 // 帯の幅を列ごとに少し変えて、機械的にそろって見えないようにする(列の位置で決める。乱数は使わない)。
 const SKELETON_BAR_WIDTHS = ['62%', '46%', '78%', '54%'] as const;
 
-export function GridBodySkeletonRow<T>(props: GridBodySkeletonRowProps<T>) {
+export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRowProps<T>) {
   return (
     <div
       data-pane={props.pane}

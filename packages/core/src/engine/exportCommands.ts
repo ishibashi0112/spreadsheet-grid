@@ -37,7 +37,7 @@ declare const process: { env: { NODE_ENV?: string } };
 // ダウンロード用の URL を破棄するまでの猶予(FC-34)。
 const DOWNLOAD_URL_REVOKE_DELAY_MS = 1000;
 
-export type ExportCommands<T> = {
+export type ExportCommands<T extends object> = {
   exportCsv: SpreadsheetGridHandle<T>['exportCsv'];
   downloadCsv: SpreadsheetGridHandle<T>['downloadCsv'];
   getExportData: SpreadsheetGridHandle<T>['getExportData'];
@@ -54,7 +54,7 @@ export type ExportPrintOptions = {
   maxRows: number;
 };
 
-type ExportResolution<T> = {
+type ExportResolution<T extends object> = {
   getRow: (index: number) => T;
   startRow: number;
   endRow: number;
@@ -120,7 +120,7 @@ const toKnownExportScope = (scope: CsvExportScope | undefined): CsvExportScope =
   return 'view';
 };
 
-export const createExportCommands = <T,>(
+export const createExportCommands = <T extends object,>(
   getArgs: () => GridApiArgs<T> | null,
   // 機能セットの行グルーピング(小計の行を出力する行だけで組み直すときの buildGroupTree。/lite で行グルーピングの
   //   機能が無い構成ではグループツリー自体が無いので使わない。エクスポートの部品へ直接 import すると、行グルーピングを

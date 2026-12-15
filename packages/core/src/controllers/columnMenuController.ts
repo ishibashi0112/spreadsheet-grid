@@ -33,7 +33,7 @@ export type ColumnMenuSnapshot = {
   layout: ColumnMenuLayout | null;
 };
 
-export type ColumnMenuControllerArgs<T> = {
+export type ColumnMenuControllerArgs<T extends object> = {
   visibleColumns: GridColumn<T>[];
   enableColumnMenu: boolean;
   gridRootRef: ReadonlyElementRef;
@@ -60,7 +60,7 @@ export type MenuContextEvent = {
   stopPropagation: () => void;
 };
 
-export type ColumnMenuController<T> = {
+export type ColumnMenuController<T extends object> = {
   update: (args: ColumnMenuControllerArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => ColumnMenuSnapshot;
@@ -85,7 +85,7 @@ const OFFSET_Y = 6;
 // パネル実測前の見積もり高さ(全項目表示時)。
 const ESTIMATED_MENU_HEIGHT = 289;
 
-export const createColumnMenuController = <T,>(): ColumnMenuController<T> => {
+export const createColumnMenuController = <T extends object,>(): ColumnMenuController<T> => {
   let args: ColumnMenuControllerArgs<T> | null = null;
   const store = createValueStore<ColumnMenuSnapshot>({ columnKey: null, layout: null });
   const panelRef: { current: HTMLDivElement | null } = { current: null };

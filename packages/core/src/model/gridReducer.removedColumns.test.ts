@@ -4,7 +4,7 @@ import { gridActions } from './gridActions';
 import { createInitialGridUiState, gridUiReducer } from './gridReducer';
 import type { GridColumn } from './gridTypes.unbound';
 
-const col = (key: string): GridColumn<unknown> => ({ key, title: key, width: 80 });
+const col = (key: string): GridColumn<object> => ({ key, title: key, width: 80 });
 
 const withFilterAndSort = () => {
   let s = createInitialGridUiState();

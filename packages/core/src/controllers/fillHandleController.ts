@@ -88,7 +88,7 @@ export type FillHandleSnapshot =
       menu: FillMenuLayout | null;
     };
 
-export type FillHandleControllerArgs<T> = {
+export type FillHandleControllerArgs<T extends object> = {
   // ハンドルを使えるか(fillHandle 指定・readOnly でない・書き込み先がある)。
   enabled: boolean;
   isServerSide: boolean;
@@ -141,7 +141,7 @@ export type FillHandlePointerEvent = {
   stopPropagation?: () => void;
 };
 
-export type FillHandleController<T> = {
+export type FillHandleController<T extends object> = {
   update: (args: FillHandleControllerArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => FillHandleSnapshot;
@@ -174,7 +174,7 @@ const VIEWPORT_MARGIN = 8;
 const IDLE: FillHandleSnapshot = { status: 'idle' };
 
 // 画面のセルと同じ表示文字列(valueFormatter があればそれ)。formatter が投げたら生の文字列にします。
-const formatPreview = <T,>(column: GridColumn<T>, row: T | undefined, value: unknown): string => {
+const formatPreview = <T extends object,>(column: GridColumn<T>, row: T | undefined, value: unknown): string => {
   if (column.valueFormatter) {
     try {
       return column.valueFormatter({ value, row: row as T, column });
@@ -187,7 +187,7 @@ const formatPreview = <T,>(column: GridColumn<T>, row: T | undefined, value: unk
 };
 
 // 列が同じ並びか(参照ではなく key で比べる。列定義をレンダーごとに作り直す利用側でもボタンが消えないように)。
-const isSameColumnOrder = <T,>(a: readonly GridColumn<T>[], b: readonly GridColumn<T>[]): boolean =>
+const isSameColumnOrder = <T extends object,>(a: readonly GridColumn<T>[], b: readonly GridColumn<T>[]): boolean =>
   a === b || (a.length === b.length && a.every((column, index) => column.key === b[index].key));
 
 // ハンドルの 2 回目の押下をダブルクリックとみなす間隔(ms)と距離(px)。
@@ -219,7 +219,7 @@ const isSameFillValue = (a: unknown, b: unknown): boolean =>
   Object.is(a, b) || (a instanceof Date && b instanceof Date && a.getTime() === b.getTime());
 
 // 選び直した書き込みが今の書き込みと同じか(同じなら書き直さない)。
-const isSameFillEdits = <T,>(a: readonly FillCellEdit<T>[], b: readonly FillCellEdit<T>[]): boolean =>
+const isSameFillEdits = <T extends object,>(a: readonly FillCellEdit<T>[], b: readonly FillCellEdit<T>[]): boolean =>
   a.length === b.length &&
   a.every(
     (edit, index) =>
@@ -229,7 +229,7 @@ const isSameFillEdits = <T,>(a: readonly FillCellEdit<T>[], b: readonly FillCell
   );
 
 // 埋めたときの記録(ボタンでの選び直し用)。
-type FillRecord<T> = {
+type FillRecord<T extends object> = {
   source: FillRange;
   target: FillTarget;
   range: FillRange;
@@ -249,7 +249,7 @@ type FillRecord<T> = {
   rowKeys: GridRowKey[] | null;
 };
 
-export const createFillHandleController = <T,>(): FillHandleController<T> => {
+export const createFillHandleController = <T extends object,>(): FillHandleController<T> => {
   let args: FillHandleControllerArgs<T> | null = null;
   const store = createValueStore<FillHandleSnapshot>(IDLE);
   const pointerStore = createValueStore<{ x: number; y: number } | null>(null);

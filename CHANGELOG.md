@@ -15,6 +15,7 @@
 
 ### 変更
 
+- 行の型の型引数を、グリッドの部品と同じ `T extends object` にそろえました: `SpreadsheetGridProps<T>` と、同じ `T` を受ける公開の型(`GridColumn<T>` / `SpreadsheetGridHandle<T>` / `CellRenderContext<T>` / `GridContextMenuParams<T>` / `GridChanges<T>` / `ServerSideDataSource<T>` など、行の型を受ける型すべて。React 版・Solid 版・core とも)。行にオブジェクトを使う普通の書き方では何も変わりません。グリッドを包む汎用の部品を `<T>` のまま書いていたときは `<T extends object>` にしてください(1.x は `SpreadsheetGridProps<T>` だけ制約が無く、グリッドへ渡す所で TS2322 でした。今は宣言の所で TS2344)。`ScrollHintOptions` の型引数の既定は `unknown` から `object` へ(S4-06)。
 - 右クリックメニューの `params`(型 `GridContextMenuParams`)の `revertItems` / `defaultItems` / `selectionRanges` を、省略可から必須の項目にしました(グリッドは 1.x からいつも入れていたので、読むコードの `?? []` は要らなくなります。テストなどで `params` を自分で作っているときは 3 つを足してください)。下部バーなどのスロットの文脈(`SpreadsheetGridSlotContext`)の `selectionRanges` などは省略可のままです(T3-07)。
 
 ### 挙動の変化

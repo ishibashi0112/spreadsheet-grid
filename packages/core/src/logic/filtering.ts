@@ -411,7 +411,7 @@ const listAdvancedFilterDatePresets = (filter: GridAdvancedFilter): [string, str
 //     列定義から消えた ID / resolve が throw した)は、範囲が分からないため基準日そのものをキーに含めます
 //     (日ごとに変わる扱い = 安全側)。
 // 変更(1.21.0): 詳細フィルター(advancedFilter)の日付のプリセットも同じ規則でキーに入れます(無ければ 1.20 と同じキー)。
-export const resolveRelativeDateFilterKey = <T,>(
+export const resolveRelativeDateFilterKey = <T extends object,>(
   columns: readonly GridColumn<T>[],
   columnFilters: Readonly<Record<string, ColumnFilterValue>>,
   dateKey: string,
@@ -649,7 +649,7 @@ export type CompiledColumnFilterPredicate<T> = (row: T, sourceIndex: number) => 
 //   kind:'number'(parsed 非 null)と kind:'numberSet'(condition)が同一実装を共有します。
 //   合否は matchesParsedNumberFilter と等価で、こちらは mode / operator / 閾値を行ループ外で
 //   確定するコンパイル版です(comparison / range は B-2 の numericKey 経路を併設)。
-const compileParsedNumberPredicate = <T,>(
+const compileParsedNumberPredicate = <T extends object,>(
   parsed: ParsedNumberFilter,
   column: GridColumn<T>,
   numericKey?: Float64Array,
@@ -706,7 +706,7 @@ const compileParsedNumberPredicate = <T,>(
 // 追加(filter-ext C): ParsedTextFilter 1 件を行 predicate へコンパイルします(textSet の
 //   condition 用)。合否は matchesParsedTextFilter と等価で、needle の toLowerCase を
 //   行ループ外で 1 回だけ行うコンパイル版です。
-const compileParsedTextPredicate = <T,>(
+const compileParsedTextPredicate = <T extends object,>(
   parsed: ParsedTextFilter,
   column: GridColumn<T>,
 ): CompiledColumnFilterPredicate<T> => {
@@ -746,7 +746,7 @@ const compileParsedTextPredicate = <T,>(
 // 追加(filter-ext B): set 照合(mode + values)を行 predicate へコンパイルします。
 //   kind:'set' と kind:'numberSet' / 'textSet' の set 部分が同一実装を共有します。
 //   values は mode により「選択値(include)」か「非選択値(exclude)」のいずれか(常に小さい側)。
-const compileSetMembershipPredicate = <T,>(
+const compileSetMembershipPredicate = <T extends object,>(
   mode: 'include' | 'exclude' | undefined,
   values: string[],
   column: GridColumn<T>,
@@ -773,7 +773,7 @@ const compileSetMembershipPredicate = <T,>(
 
 // 追加(filter-ext D): dateSet の set 照合です。生値ではなく正規化日付キー(toDateSetKey)で
 //   照合します('2026/7/1' と '2026-07-01' が同一リーフ。空白 = '' / 非日付 = 生値)。
-const compileDateSetMembershipPredicate = <T,>(
+const compileDateSetMembershipPredicate = <T extends object,>(
   mode: 'include' | 'exclude' | undefined,
   values: string[],
   column: GridColumn<T>,
@@ -790,7 +790,7 @@ const compileDateSetMembershipPredicate = <T,>(
 //   同形式キーの文字列比較です。合否は matchesParsedDateFilter と等価です。
 // 変更(preset-opt): カスタムプリセットは列定義(dateFilterPresets)から解決します。
 //   解決不能(列定義から消えた ID)は「条件なし」= 常に合格の predicate です。
-const compileParsedDatePredicate = <T,>(
+const compileParsedDatePredicate = <T extends object,>(
   parsed: ParsedDateFilter,
   column: GridColumn<T>,
   now: Date,
@@ -836,7 +836,7 @@ const compileParsedDatePredicate = <T,>(
 
 // 追加(1.17.0 / 2 つの条件): 複合(numberSet / textSet / dateSet)の 1 つ目の述語に 2 つ目をつなぎます
 //   (2 つ目が無い・1 つ目が無いときは 1 つ目のまま)。
-const joinComboSecondCondition = <T,>(
+const joinComboSecondCondition = <T extends object,>(
   value: NumberSetColumnFilterValue | TextSetColumnFilterValue | DateSetColumnFilterValue,
   first: CompiledColumnFilterPredicate<T> | null,
   column: GridColumn<T>,
@@ -875,7 +875,7 @@ const joinComboSecondCondition = <T,>(
 // 変更(記述子化): filterValue を ColumnFilterValue へ閉じ、判別を switch(value.kind) 一本に
 //   統一しました(従来の column.filterType 突き合わせ・生文字列 number の後方互換フォールバックを撤去)。
 //   合否はいずれも旧経路と厳密に等価です(select=完全一致 / text・date=部分一致 / number=下記)。
-export const compileSingleColumnFilter = <T,>(
+export const compileSingleColumnFilter = <T extends object,>(
   column: GridColumn<T>,
   filterValue: ColumnFilterValue | undefined,
   // 追加(B-2): この列ぶんの Float64 key(rows 全長・sourceIndex 添字)。
@@ -1055,7 +1055,7 @@ export const compileSingleColumnFilter = <T,>(
 //   (空ニードルは全件一致＝呼び出し側が order をそのまま返すため、ここには来ません)。
 //   時間分割の非同期フィルタ(useGlobalFilteredOrder)が 1 行ごとにこれを呼び、同期版の
 //   filterOrderByGlobalText も内部でこれを使うため、両経路の合否は単一実装で一意になります。
-export const rowMatchesGlobalText = <T,>(
+export const rowMatchesGlobalText = <T extends object,>(
   row: T,
   columns: GridColumn<T>[],
   normalizedNeedle: string,
@@ -1077,7 +1077,7 @@ export const rowMatchesGlobalText = <T,>(
 //   照らし合わせ(rowMatchesGlobalText)は文字にしてから小文字で比べるので、ここでは文字を返すだけです。
 // 変更(1.11.0 / 複数選択): 複数選択の列(valueFormatter で画面の文字を照らし合わせる列を除く)は、値と候補の名前を 1 つずつ
 //   \u0000 でつないだ文字で照らし合わせます(セルには名前のチップが出るため。値どうしの境目をまたいでは当たらない)。
-export const toGlobalFilterColumns = <T,>(
+export const toGlobalFilterColumns = <T extends object,>(
   columns: GridColumn<T>[],
   match: GridGlobalFilterMatch | undefined,
 ): GridColumn<T>[] => {
@@ -1133,7 +1133,7 @@ export const toGlobalFilterColumns = <T,>(
 //   filter 文字列が空なら同一参照を返します。
 // 変更(F-async): 1 行判定を rowMatchesGlobalText へ抽出しました(挙動は不変・バイト等価)。
 //   これで同期版(本関数)と非同期版(useGlobalFilteredOrder のチャンク走査)が同じ述語を共有します。
-export const filterOrderByGlobalText = <T,>(
+export const filterOrderByGlobalText = <T extends object,>(
   rows: T[],
   order: RowOrder,
   columns: GridColumn<T>[],
@@ -1168,7 +1168,7 @@ export const filterOrderByGlobalText = <T,>(
 //   事前コンパイルは compileSingleColumnFilter を再利用します
 //   (text / number / select / set / filterFn の判定は単一実装)。
 //   有効フィルタが 0 件なら同一参照を返します。
-export const filterOrderByColumns = <T,>(
+export const filterOrderByColumns = <T extends object,>(
   rows: T[],
   order: RowOrder,
   columns: GridColumn<T>[],

@@ -72,7 +72,8 @@ export const isInsideDetailCardOf = (
 //   走査を繰り返しません(フィルター除外中のキーで毎レンダー O(n) 走査するのを防ぐ)。
 export type DetailIndexCache = {
   indexByKey: Map<GridRowKey, number>;
-  unresolvedFor: RowModel<unknown> | null;
+  // 同じ行モデルかを比べるだけ(行の型は見ない)。
+  unresolvedFor: unknown;
   unresolved: Set<GridRowKey>;
 };
 
@@ -100,7 +101,7 @@ export const createDetailIndexCacheHolder = (): DetailIndexCacheHolder => {
   return holder;
 };
 
-export type ResolveDetailRowExtrasArgs<T> = {
+export type ResolveDetailRowExtrasArgs<T extends object> = {
   expandedKeys: ReadonlySet<GridRowKey>;
   rowModel: RowModel<T>;
   // 帯の高さ(px)。
@@ -113,7 +114,7 @@ export type ResolveDetailRowExtrasArgs<T> = {
 
 // rowKey 1 件の view index を引きます(命令的 API 用)。キャッシュ → 走査(allowScan 時のみ)の順で、
 //   見つからなければ -1。走査で見つかったらキャッシュへ seed します。
-export const findDetailRowIndex = <T>(
+export const findDetailRowIndex = <T extends object>(
   rowModel: RowModel<T>,
   rowKey: GridRowKey,
   cache: DetailIndexCache,
@@ -146,7 +147,7 @@ export const findDetailRowIndex = <T>(
 //   違い、SSRM でも走査します。ただし行が取れない位置(未ロード行 / グループ行)は見ません(SSRM の未ロード行は
 //   行キーの代わりに view index を返すため、数値の行キーが別の位置に当たらないように)。キャッシュは呼び出し側が
 //   行モデルごとに持ちます(展開行のキャッシュとは分ける)。
-export const findViewRowIndexByKey = <T>(
+export const findViewRowIndexByKey = <T extends object>(
   rowModel: RowModel<T>,
   rowKey: GridRowKey,
   cache: Map<GridRowKey, number>,
@@ -177,7 +178,7 @@ export const findViewRowIndexByKey = <T>(
 
 // 展開中キー集合を「view index 昇順の追加高リスト」へ解決します(createDetailRowMetrics の入力)。
 //   行が取れない(グループ行 / 未ロード / OOB)・isExpandable が false のキーは除外します。
-export const resolveDetailRowExtras = <T>({
+export const resolveDetailRowExtras = <T extends object>({
   expandedKeys,
   rowModel,
   height,
@@ -225,7 +226,7 @@ export const resolveDetailRowExtras = <T>({
     // 見つからなかったキーは、この rowModel のあいだ再走査しません。
     if (pending.size > 0) {
       if (cache.unresolvedFor !== rowModel) {
-        cache.unresolvedFor = rowModel as RowModel<unknown>;
+        cache.unresolvedFor = rowModel;
         cache.unresolved.clear();
       }
       for (const key of pending) {

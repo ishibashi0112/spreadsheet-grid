@@ -179,7 +179,7 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
         rowHeight: 30,
         height: 320,
         enableContextMenu: true,
-        getContextMenuItems: (params: { defaultItems?: string[] }) => [
+        getContextMenuItems: (params: { defaultItems: string[] }) => [
           'copy',
           'paste',
           'separator',

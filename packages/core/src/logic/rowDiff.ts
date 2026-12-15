@@ -40,7 +40,7 @@ export const buildBaselineIndex = <T,>(baseline: readonly T[], rowKeyGetter: Row
 // ── 1 つの行 ──────────────────────────────────────────────────────────────────────
 
 // 今の行と baseline の行の違う列 → baseline の値(違いが無ければ null)。比べる列は計算列を除いた列(changeTracker と同じ)。
-export const diffRowCells = <T,>(
+export const diffRowCells = <T extends object,>(
   row: T,
   base: T,
   trackedColumns: ReadonlyMap<string, GridColumn<T>>,
@@ -61,9 +61,9 @@ export const diffRowCells = <T,>(
 
 // 行ごとの比べた結果の控え(今の行のオブジェクト → baseline の行・比べた列・違い)。行のオブジェクトが同じなら比べ直さない
 //   (1 つのセルを直すと、行の配列は作り直されても行のオブジェクトは直した 1 行だけが変わる)。
-export type RowDiffCache<T> = WeakMap<object, { base: T; columns: ReadonlyMap<string, GridColumn<T>>; saved: Map<string, unknown> | null }>;
+export type RowDiffCache<T extends object> = WeakMap<object, { base: T; columns: ReadonlyMap<string, GridColumn<T>>; saved: Map<string, unknown> | null }>;
 
-export const diffRowCellsCached = <T,>(
+export const diffRowCellsCached = <T extends object,>(
   cache: RowDiffCache<T>,
   row: T,
   base: T,
@@ -100,7 +100,7 @@ export type RowDiffResult<T> = {
 };
 
 // 今の行の 1 つを比べて結果へ足します(時間分割のランナーが 1 行ずつ呼ぶ)。seen は今の rows で見たキー。
-export const accumulateRowDiff = <T,>(
+export const accumulateRowDiff = <T extends object,>(
   target: { records: UnsavedRecords; added: Map<GridRowKey, { index: number }>; seen: Set<GridRowKey>; cellCount: number },
   row: T,
   index: number,
@@ -148,7 +148,7 @@ export const resolveRemovedRows = <T,>(
 };
 
 // 同期で表全体を比べます(テストと小さな表。ランナーは accumulateRowDiff を時間分割で呼ぶ)。
-export const computeRowDiff = <T,>(
+export const computeRowDiff = <T extends object,>(
   rows: readonly T[],
   baselineIndex: BaselineIndex<T>,
   rowKeyGetter: RowKeyGetter<T>,
@@ -275,7 +275,7 @@ export const mergeRemovedIntoOrder = <T,>(input: {
 };
 
 // 削除の行を並べ替えに差し込むときの比較子(sortOrder と同じ比べ方)。
-export const resolveRemovedRowsComparator = <T,>(
+export const resolveRemovedRowsComparator = <T extends object,>(
   columns: readonly GridColumn<T>[],
   sort: GridSortState,
 ): ((a: T, b: T) => number) | null => createRowSortComparator(columns, sort);
@@ -293,7 +293,7 @@ export const collectRemovedViewIndexes = (displayOrder: ArrayLike<number>): Int3
 
 // 削除の行を差し込んだ行モデル。削除の行は getRow / getSourceIndex が undefined(データの行として数えない)、getLabelRow が
 //   記述子(ラベル行と同じく、アクティブセル・選択・貼り付け・フィル・行番号が読み飛ばす)、getRemovedRow が baseline の行です。
-export const createRemovedRowModel = <T,>(
+export const createRemovedRowModel = <T extends object,>(
   displayOrder: Int32Array,
   rows: readonly T[],
   removed: readonly RemovedDisplayRow<T>[],

@@ -62,7 +62,7 @@ export type HistoryTreeLookup = {
   display: { viewIndexOf: Int32Array };
 };
 
-export const createHistoryRowLocator = <T,>(
+export const createHistoryRowLocator = <T extends object,>(
   rowModel: RowModel<T>,
   tree?: HistoryTreeLookup | null | undefined,
 ): HistoryRowLocator => {

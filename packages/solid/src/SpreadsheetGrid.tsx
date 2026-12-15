@@ -380,7 +380,7 @@ const SLOT_CONTEXT_KEYS = Object.keys({
   loading: true,
   // 追加(1.19.0): 複数の範囲(足した順。最後が selection)。
   selectionRanges: true,
-} satisfies Record<keyof SpreadsheetGridSlotContext<unknown>, true>) as (keyof SpreadsheetGridSlotContext<unknown>)[];
+} satisfies Record<keyof SpreadsheetGridSlotContext<object>, true>) as (keyof SpreadsheetGridSlotContext<object>)[];
 // 追加(段 3-3 / S1-21): バーの文脈の derivedSummary も項目ごとに読んだときに引く(1 つの値のままだと、本体で並びの要約だけを
 //   読んでも、アクティブセルの番地など要約のどれかが変わるたびにバーを作り直していた)。
 const DERIVED_SUMMARY_KEYS = Object.keys({
@@ -4386,7 +4386,7 @@ function GridShellBody<T extends object>(
         applied={appliedAdvancedFilter()}
         store={advancedFilterDraftStore}
         columns={advancedFilterBuilderColumns()}
-        describeColumns={filterSortColumns() as unknown as readonly GridColumn<unknown>[]}
+        describeColumns={filterSortColumns() as unknown as readonly GridColumn<object>[]}
         choiceRows={filterCandidateRows()}
         otherColumnFilterCount={filterManagement?.entries().length ?? 0}
         globalSearchActive={showGlobalFilterRow()}

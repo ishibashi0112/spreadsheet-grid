@@ -52,7 +52,7 @@ export const GROUP_EMPTY_LABEL = '(空白)';
 // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-08 / I-01): グループ行の見出しの文字です。列の groupLabel が 'formatted' なら
 //   列の valueFormatter(無ければ String(値))、関数ならその返り値、それ以外(既定 'value')は String(値) = 1.0 と同じ。
 //   row はそのグループで最初に出てきた行(入力 order の順。グループ元の列の値はグループの中で同じ)。
-export const resolveGroupLabel = <T,>(column: GridColumn<T>, value: unknown, row: T): string => {
+export const resolveGroupLabel = <T extends object,>(column: GridColumn<T>, value: unknown, row: T): string => {
   const option = column.groupLabel;
   if (typeof option === 'function') {
     return option({ value, row, column });
@@ -115,7 +115,7 @@ const encodeGroupBucket = (raw: unknown): string => {
 
 // 列定義から「グループ対象列(rowGroup、columns 出現順 = 階層順)」と「集計対象列(aggFunc)」を
 //   取り出します。参照同一性は保証しないため、呼び出し側で useMemo するのは列 identity 基準です。
-export const collectGroupingColumns = <T,>(
+export const collectGroupingColumns = <T extends object,>(
   columns: GridColumn<T>[],
 ): { groupColumns: GridColumn<T>[]; aggColumns: GridColumn<T>[] } => ({
   groupColumns: columns.filter((column) => column.rowGroup === true),
@@ -149,7 +149,7 @@ export type GroupedDisplay = {
 // グループツリーを構築し、集計値まで確定して返します。order を 1 パスし、各 leaf を
 //   祖先ノードすべてへ加算します(O(行数 × 階層数 × 集計列数))。カスタム集計列があるときのみ
 //   各ノードに values / rows を全量収集します(組み込みのみなら中間状態は O(1)/ノード)。
-export const buildGroupTree = <T,>(
+export const buildGroupTree = <T extends object,>(
   rows: T[],
   order: RowOrder,
   groupColumns: GridColumn<T>[],
@@ -293,7 +293,7 @@ export const buildGroupTree = <T,>(
 //     - 集計のある列(aggFunc)→ その集計値で比べる(空値は昇順でも降順でも末尾。行のソートと同じ)、
 //     - 上の階層のグループ元の列(兄弟の間で同じ値)/ 下の階層のグループ元の列 / 集計の無い列 → 飛ばす、
 //   とします。どの条件でも決まらない兄弟は初出順のまま(安定ソート)です。
-const sortGroupSiblings = <T,>(
+const sortGroupSiblings = <T extends object,>(
   siblings: GroupTreeNode<T>[],
   level: number,
   sort: GridSortState,

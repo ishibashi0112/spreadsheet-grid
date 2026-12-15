@@ -12,7 +12,7 @@ import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/
 import type { GridTheme } from '../model/gridTypes';
 import { createGridAsk, type CreateGridAskOptions } from './createGridAsk';
 
-export type GridAskBarProps<T> = CreateGridAskOptions<T> & {
+export type GridAskBarProps<T extends object> = CreateGridAskOptions<T> & {
   /** 入力欄の下に出す例の文(押すとその文で聞く)。 */
   examples?: readonly string[] | undefined;
   /** 入力欄のプレースホルダー(既定は文言の `placeholder`)。 */
@@ -43,7 +43,7 @@ const createSystemPrefersDark = (): (() => boolean) => {
  * ことばで絞り込み・並べ替えをする入力欄です(グリッドの上に置く)。AI は利用側の `ask` で呼びます。
  * `grid` にはグリッドのハンドルを返す関数(`() => grid`)か、ハンドルそのものを渡します。
  */
-export function GridAskBar<T>(props: GridAskBarProps<T>): JSX.Element {
+export function GridAskBar<T extends object>(props: GridAskBarProps<T>): JSX.Element {
   const options = omit(props, 'examples', 'placeholder', 'label', 'className', 'theme');
   const ask = createGridAsk(options as CreateGridAskOptions<T>);
   // 文言(既定は日本語)。

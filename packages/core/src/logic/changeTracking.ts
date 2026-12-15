@@ -38,10 +38,10 @@ export type UnsavedRowRecord = {
 export type UnsavedRecords = Map<GridRowKey, UnsavedRowRecord>;
 
 // 比べる列か(計算列 = getValue だけの列は比べない)。
-export const isTrackedColumn = <T,>(column: GridColumn<T>): boolean =>
+export const isTrackedColumn = <T extends object,>(column: GridColumn<T>): boolean =>
   !(column.getValue && !column.setValue);
 
-export const resolveTrackedColumns = <T,>(columns: readonly GridColumn<T>[]): Map<string, GridColumn<T>> => {
+export const resolveTrackedColumns = <T extends object,>(columns: readonly GridColumn<T>[]): Map<string, GridColumn<T>> => {
   const tracked = new Map<string, GridColumn<T>>();
   for (const column of columns) {
     if (isTrackedColumn(column) && !tracked.has(column.key)) {
@@ -85,7 +85,7 @@ export const createRowLocator = <T,>(rows: readonly T[], rowKeyGetter: RowKeyGet
 // グリッドの変更(編集・貼り付け・フィル・Delete・チェックボックス・元に戻す / やり直す・applyRows)で、変わったセルの
 //   保存済みの値を控えに足します(すでに控えのある列はそのまま = 最初に変わる前の値)。変えた控えの数を返します。
 //   行は参照で比べ、同じ参照の行は飛ばします。位置で対応しない行(並べ替え・行ドラッグ)はキーで前の行を引きます。
-export const recordGridRowsChange = <T,>(
+export const recordGridRowsChange = <T extends object,>(
   records: UnsavedRecords,
   prev: readonly T[],
   next: readonly T[],
@@ -174,7 +174,7 @@ const trackedColumnOrder = (trackedColumns: ReadonlyMap<string, unknown>): Map<s
 };
 
 // 今の値と保存済みの値が違う列のキー(columns の順。控えは変えた順なので、2 つ以上なら並べ直す)。
-export const resolveUnsavedColumnKeys = <T,>(
+export const resolveUnsavedColumnKeys = <T extends object,>(
   row: T,
   saved: UnsavedCells,
   trackedColumns: ReadonlyMap<string, GridColumn<T>>,
@@ -194,13 +194,13 @@ export const resolveUnsavedColumnKeys = <T,>(
 };
 
 // そのセルが未保存か(描画用。控えがあり、今の値が保存済みの値と違う)。
-export const isUnsavedCell = <T,>(row: T, column: GridColumn<T>, saved: UnsavedCells | undefined): boolean =>
+export const isUnsavedCell = <T extends object,>(row: T, column: GridColumn<T>, saved: UnsavedCells | undefined): boolean =>
   saved !== undefined &&
   saved.has(column.key) &&
   !isSameCellValue(column, row, getCellValue(row, column), saved.get(column.key));
 
 // その行に未保存のセルがあるか(行番号の点)。
-export const hasUnsavedCells = <T,>(
+export const hasUnsavedCells = <T extends object,>(
   row: T,
   saved: UnsavedCells | undefined,
   columnsByKey: ReadonlyMap<string, GridColumn<T>>,
@@ -220,7 +220,7 @@ export const hasUnsavedCells = <T,>(
 // 描いた rows に控えを合わせます: 今の値が保存済みの値へ戻った列と、比べなくなった列を外し、空の行と(外からの差し替えで)
 //   消えた行の控えを捨てます。グリッドの変更で消えた行は present: false で残します(元に戻すで戻ると印も戻る)。
 //   控えを変えたら true。
-export const reconcileUnsavedRecords = <T,>(
+export const reconcileUnsavedRecords = <T extends object,>(
   records: UnsavedRecords,
   rows: readonly T[],
   rowKeyGetter: RowKeyGetter<T>,
@@ -319,7 +319,7 @@ export const isRowChangeRecordsEmpty = <T,>(records: RowChangeRecords<T>): boole
   records.added.size === 0 && records.removed.size === 0;
 
 // 行の保存済みの値(セルの控えがあれば、未保存の列だけ保存済みの値に戻した行。無ければ行そのもの)。
-const resolveSavedRow = <T,>(
+const resolveSavedRow = <T extends object,>(
   row: T,
   saved: UnsavedCells | undefined,
   trackedColumns: ReadonlyMap<string, GridColumn<T>>,
@@ -334,7 +334,7 @@ const resolveSavedRow = <T,>(
 // グリッドの変更で足した行と消した行を控えます。変えたら true。
 //   位置ごとに同じキーの行が並ぶ先頭と末尾を飛ばし、間の行だけキーで比べます(セルの書き換え・入力行の 1 行の追加・
 //   続いた行の削除は、行の数に比例する参照の比較だけで済む)。
-export const recordGridRowsAddRemove = <T,>(
+export const recordGridRowsAddRemove = <T extends object,>(
   rowChanges: RowChangeRecords<T>,
   cellRecords: UnsavedRecords,
   prev: readonly T[],
@@ -541,7 +541,7 @@ export const insertRowsAfterAnchors = <T,>(
 };
 
 // 行の保存済みの値(今の行へ、未保存の列だけ保存済みの値を書いたもの。列の setValue を通す)。
-export const buildOriginalRow = <T,>(
+export const buildOriginalRow = <T extends object,>(
   row: T,
   saved: UnsavedCells,
   columnKeys: readonly string[],
@@ -563,7 +563,7 @@ export const buildOriginalRow = <T,>(
 //   (対象が選択範囲の中にあり、範囲に対象のほかの未保存のセルがある)。取り消すと保存済みの値へ戻ります(元に戻すで戻せる)。
 export type RevertTargetInput = { rowKey: GridRowKey; columnKey?: string | undefined };
 
-export type RevertMenuInput<T> = {
+export type RevertMenuInput<T extends object> = {
   target: GridContextMenuTarget<T>;
   isTargetSelected: boolean;
   selection: GridSelection;
@@ -584,7 +584,7 @@ const REVERT_ID = { cell: 'ssg-revert-cell', row: 'ssg-revert-row', selection: '
 
 // 選択範囲の中の未保存のセル(行の順。対象のほかに無ければ空)。
 // 変更(1.19.0 / 複数の範囲): 範囲を足していれば、すべての範囲の和(足した順に範囲ごと。重なったセルは 1 回)。
-const collectSelectionUnsaved = <T,>(input: RevertMenuInput<T>): RevertTargetInput[] => {
+const collectSelectionUnsaved = <T extends object,>(input: RevertMenuInput<T>): RevertTargetInput[] => {
   const { selection, extraSelections } = input;
   if (!selection) {
     return [];
@@ -612,7 +612,7 @@ const collectSelectionUnsaved = <T,>(input: RevertMenuInput<T>): RevertTargetInp
 };
 
 // 1 つの範囲の中の未保存のセル(行の順)。
-const collectRangeUnsaved = <T,>(input: RevertMenuInput<T>, selection: NonNullable<GridSelection>): RevertTargetInput[] => {
+const collectRangeUnsaved = <T extends object,>(input: RevertMenuInput<T>, selection: NonNullable<GridSelection>): RevertTargetInput[] => {
   const { rowModel, orderedColumns, getUnsavedCells, trackedColumns } = input;
   const rowCount = rowModel.getRowCount();
   let startRow = 0;
@@ -661,7 +661,7 @@ const collectRangeUnsaved = <T,>(input: RevertMenuInput<T>, selection: NonNullab
   return targets;
 };
 
-export const buildRevertMenuItems = <T,>(input: RevertMenuInput<T>): GridContextMenuItem[] => {
+export const buildRevertMenuItems = <T extends object,>(input: RevertMenuInput<T>): GridContextMenuItem[] => {
   const { target, getUnsavedCells, trackedColumns, revert, texts } = input;
   const items: GridContextMenuItem[] = [];
   const saved = getUnsavedCells(target.rowKey);
@@ -725,7 +725,7 @@ export type ChangeTrackingTexts = FeatureLocaleText<typeof DEFAULT_CHANGE_TRACKI
 // 未保存のセルのツールチップと読み上げの説明(「未保存(変更前: 120)」)。変更前の値はセルと同じ書き方(valueFormatter、
 //   チェックボックスはオン / オフ、ほかは値の文字。空は「(空)」)。
 // 変更(1.13.0): 変更前の値の文字(空は ''。差分の表示の説明と「前の値も出す」でも使う)を分けました。
-export const formatSavedValueText = <T,>(
+export const formatSavedValueText = <T extends object,>(
   column: GridColumn<T>,
   row: T,
   savedValue: unknown,
@@ -745,7 +745,7 @@ export const formatSavedValueText = <T,>(
   return text;
 };
 
-export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValue: unknown, texts: ChangeTrackingTexts): string => {
+export const describeUnsavedCell = <T extends object,>(column: GridColumn<T>, row: T, savedValue: unknown, texts: ChangeTrackingTexts): string => {
   const text = formatSavedValueText(column, row, savedValue, texts);
   return formatLocaleText(texts.unsavedCell, { value: text.trim() === '' ? texts.unsavedEmptyValue : text });
 };

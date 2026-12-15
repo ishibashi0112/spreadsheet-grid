@@ -40,7 +40,7 @@ export type ClipboardHtmlRow<T> = {
   aggregates?: Record<string, unknown> | undefined;
 };
 
-export type ClipboardHtmlInput<T> = {
+export type ClipboardHtmlInput<T extends object> = {
   columns: readonly GridColumn<T>[];
   rows: readonly ClipboardHtmlRow<T>[];
   // 見出し(copyHeaders のときだけ。切り取りには付けない)。
@@ -76,7 +76,7 @@ const cellHtml = (text: string): string =>
 
 // 数・日付・時刻・日時・チェックボックス以外の列の文字は「文字列」の書式(Excel が「00123」「1-2」を数や日付に変えない)。
 const NON_TEXT_EDITORS = /* @__PURE__ */ new Set(['number', 'date', 'time', 'datetime', 'checkbox']);
-const isTextCell = <T,>(column: GridColumn<T>, row: T | undefined, value: unknown): boolean =>
+const isTextCell = <T extends object,>(column: GridColumn<T>, row: T | undefined, value: unknown): boolean =>
   value != null &&
   typeof value !== 'number' &&
   typeof value !== 'boolean' &&
@@ -88,7 +88,7 @@ const PAD = 'padding:4px 8px;';
 const PRINT_NO_WRAP_FILTERS = /* @__PURE__ */ new Set(['number', 'numberSet', 'date', 'dateSet']);
 
 // 画面で自分の見た目を描くセル(チェックボックスのトグル・複数選択のチップ)。
-const hasOwnCellLook = <T,>(column: GridColumn<T>, row: T | undefined): boolean =>
+const hasOwnCellLook = <T extends object,>(column: GridColumn<T>, row: T | undefined): boolean =>
   resolveColumnEditor(column, row)?.type === 'checkbox' || (column.valueFormatter === undefined && isMultiSelectCell(column, row));
 
 // 追加(1.21.0 / 印刷): 表の罫線と見出しの書式(書式つきのコピーと印刷の表で共有)。print は印刷の表(見出しも折り返してよい・
@@ -115,7 +115,7 @@ export const createClipboardTableStyle = (colors: ClipboardHtmlColors, print = f
 const th = (attrs: string, style: string, text: string) => `<th${attrs} style='${style}'>${cellHtml(text)}</th>`;
 
 // 追加(1.21.0 / 印刷): 見出しの行(グループの段 → 列の名前の段)。<tr> の並び。
-export const buildClipboardHeaderRows = <T,>(
+export const buildClipboardHeaderRows = <T extends object,>(
   header: ClipboardHeaderLayout,
   columns: readonly GridColumn<T>[],
   groupAlign: ClipboardHtmlInput<T>['groupAlign'],
@@ -158,7 +158,7 @@ export const buildClipboardHeaderRows = <T,>(
 };
 
 // 追加(1.21.0 / 印刷): データの行 1 つの <tr>(rowIndex は spans の行の番号)。
-export const buildClipboardBodyRow = <T,>(
+export const buildClipboardBodyRow = <T extends object,>(
   input: Pick<ClipboardHtmlInput<T>, 'columns' | 'conditionalFormat' | 'separator' | 'spans' | 'colors' | 'indent'>,
   style: ClipboardTableStyle,
   entry: ClipboardHtmlRow<T>,
@@ -244,7 +244,7 @@ export const buildClipboardBodyRow = <T,>(
   return `<tr>${cells.join('')}</tr>`;
 };
 
-export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => {
+export const buildClipboardHtml = <T extends object,>(input: ClipboardHtmlInput<T>): string => {
   const { columns, rows, header, groupAlign, colors } = input;
   const style = createClipboardTableStyle(colors);
   const out: string[] = ["<table style='border-collapse:collapse;font-size:13px'>"];

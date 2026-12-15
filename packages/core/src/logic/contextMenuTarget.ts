@@ -17,7 +17,7 @@ import type {
 
 // 右クリックされたセルの列キーから論理列 index(視覚順 左→中央→右 = orderedColumns 上の index)を
 //   引きます。見つからなければ -1。handle.selectCell などが使う colIndex と同一空間の値を返します。
-export const resolveContextMenuColIndex = <T,>(
+export const resolveContextMenuColIndex = <T extends object,>(
   orderedColumns: readonly GridColumn<T>[],
   columnKey: string,
 ): number => orderedColumns.findIndex((column) => column.key === columnKey);
@@ -110,7 +110,7 @@ const toSelectionRanges = (
   return [...(extraSelections ?? []), selection].map((range) => shiftSelection(range, offset) ?? range);
 };
 
-export type CellContextMenuInput<T> = {
+export type CellContextMenuInput<T extends object> = {
   cell: CellCoord;
   clientX: number;
   clientY: number;
@@ -126,12 +126,12 @@ export type CellContextMenuInput<T> = {
   resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
 
-export type BodyContextMenuInput<T> = Omit<CellContextMenuInput<T>, 'cell' | 'clientX' | 'clientY'> & {
+export type BodyContextMenuInput<T extends object> = Omit<CellContextMenuInput<T>, 'cell' | 'clientX' | 'clientY'> & {
   // React の合成イベントと DOM の MouseEvent のどちらでも渡せるように、使う 3 つだけ。
   event: { readonly target: EventTarget | null; readonly clientX: number; readonly clientY: number };
 };
 
-export const buildCellContextMenuParams = <T,>({
+export const buildCellContextMenuParams = <T extends object,>({
   cell,
   clientX,
   clientY,
@@ -177,7 +177,7 @@ export const buildCellContextMenuParams = <T,>({
   };
 };
 
-export const buildBodyContextMenuParams = <T,>({
+export const buildBodyContextMenuParams = <T extends object,>({
   event,
   rowModel,
   orderedColumns,

@@ -15,7 +15,7 @@ export {
   TOUCH_TAP_SLOP_PX,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pointerInteractionsController';
 
-type UseGridPointerInteractionsArgs<T> = Omit<
+type UseGridPointerInteractionsArgs<T extends object> = Omit<
   PointerInteractionsArgs<T>,
   | 'gridRootRef'
   | 'bodyScrollRef'
@@ -37,7 +37,7 @@ type UseGridPointerInteractionsArgs<T> = Omit<
   onCellDoubleClickRef: RefObject<(cell: CellCoord, event: MouseEvent) => void>;
 };
 
-export const useGridPointerInteractions = <T,>(args: UseGridPointerInteractionsArgs<T>) => {
+export const useGridPointerInteractions = <T extends object,>(args: UseGridPointerInteractionsArgs<T>) => {
   const controller = useController(() => createPointerInteractionsController<T>(), args);
   return {
     // 追加(フィルハンドル 1A): ヒットテスト(フィルハンドルのドラッグが使う)。

@@ -73,7 +73,7 @@ type ApplyColumnOrderAndPin = (
 //   - same-pane では除去で後方が詰まるため slot を 1 補正し、同一 slot は no-op として null。
 //   - slot は paneLayout.entries(表示列のみ)基準で来るため、ここでも visible 列でアンカーします。
 //   ※ computeSectionReorderedKeys(ColumnChooserPanel)のクロスペイン版に相当します。
-export function computeHeaderReorderedKeys<T>(
+export function computeHeaderReorderedKeys<T extends object>(
   columns: GridColumn<T>[],
   draggedKey: string,
   targetPane: ColumnPane,
@@ -126,7 +126,7 @@ export function computeHeaderReorderedKeys<T>(
 //   列)は consumer の columns に無く、行グルーピング中のグループ元列は columns では表示扱いでも画面には出ないため、index を
 //   そのまま渡すと 1 列ずれていました(左固定列が無いときに合成列が中央ペインの先頭に入り、grip を押して離すだけで右隣と
 //   入れ替わる)。スロット位置以降で最初の非合成エントリ(= その手前に挿入するアンカー列)をキーで引き当てて換算します。
-export function resolveConsumerDropSlot<T>(
+export function resolveConsumerDropSlot<T extends object>(
   columns: GridColumn<T>[],
   paneGeometry: PaneGeometry<T>,
   pane: ColumnPane,
@@ -150,7 +150,7 @@ export function resolveConsumerDropSlot<T>(
 
 // 追加(1.0.1 のレビュー RB-2): 中央ペインで落とせるスロットの範囲。入りきらずに中央へ回した固定列(columns では左 / 右の
 //   固定。中央の先頭 / 末尾に並ぶ)と先頭の合成列の間には置けないため、縦線 / live の退避も実際の挿入位置に合わせます。
-export function resolveCenterDropSlotRange<T>(
+export function resolveCenterDropSlotRange<T extends object>(
   columns: GridColumn<T>[],
   centerGeometry: PaneGeometry<T>,
 ): { min: number; max: number } {
@@ -171,7 +171,7 @@ export function resolveCenterDropSlotRange<T>(
 
 // 追加(1.6.0 / 列見出しの多段化): 何列かをまとめて動かすとき(グループのドラッグ)、ペイン geometry のスロットの手前に置く列
 //   (consumer の columns で target pane の表示列。動かす列・合成列・中央へ回した固定列は飛ばす)。null = そのペインの末尾。
-export function resolveConsumerDropAnchorKey<T>(
+export function resolveConsumerDropAnchorKey<T extends object>(
   columns: GridColumn<T>[],
   paneGeometry: PaneGeometry<T>,
   pane: ColumnPane,
@@ -192,7 +192,7 @@ export function resolveConsumerDropAnchorKey<T>(
 
 // 修正(M-12 fix): ペイン先頭の合成列の本数。合成列より前へは置けないため、スロットの下限にします(縦線 / live の退避も
 //   実際の挿入位置と一致させる)。
-const countLeadingSyntheticEntries = <T,>(paneGeometry: PaneGeometry<T>): number => {
+const countLeadingSyntheticEntries = <T extends object,>(paneGeometry: PaneGeometry<T>): number => {
   let count = 0;
   while (count < paneGeometry.entries.length && isSyntheticColumnKey(paneGeometry.entries[count].column.key)) {
     count += 1;
@@ -202,7 +202,7 @@ const countLeadingSyntheticEntries = <T,>(paneGeometry: PaneGeometry<T>): number
 
 type ReadonlyRef<V> = { readonly current: V };
 
-export type ColumnHeaderDragArgs<T> = {
+export type ColumnHeaderDragArgs<T extends object> = {
   // controlled columns(onColumnsChange あり)のときだけ true。false ならドラッグ開始しません。
   enabled: boolean;
   // 全列(非表示含む)。permutation 生成と pane grouping に使います。
@@ -249,7 +249,7 @@ export type ColumnDragHandlePointerEvent = {
   stopPropagation: () => void;
 };
 
-export type ColumnHeaderDragController<T> = {
+export type ColumnHeaderDragController<T extends object> = {
   update: (args: ColumnHeaderDragArgs<T>) => void;
   onColumnDragHandlePointerDown: (column: GridColumn<T>, event: ColumnDragHandlePointerEvent) => void;
   // 追加(1.6.0 / 列見出しの多段化): グループの見出しの掴み手(pane = 押したセルのペイン。そのペインにあるグループの列を動かす)。
@@ -431,7 +431,7 @@ type FloatLanding = {
   hiddenCells: Array<[HTMLElement, string]>;
 };
 
-export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragController<T> => {
+export const createColumnHeaderDragController = <T extends object,>(): ColumnHeaderDragController<T> => {
   let args: ColumnHeaderDragArgs<T> | null = null;
 
   // ドラッグセッション state。

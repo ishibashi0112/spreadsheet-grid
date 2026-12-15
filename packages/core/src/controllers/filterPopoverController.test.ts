@@ -29,7 +29,7 @@ const flushRaf = () => {
   }
 };
 
-const columns: GridColumn<unknown>[] = [
+const columns: GridColumn<object>[] = [
   { key: 'name', title: '名前', width: 120, filterType: 'text' },
   { key: 'qty', title: '数量', width: 80, filterType: 'auto' },
 ];
@@ -55,7 +55,7 @@ describe('resolveOpenedFilterColumn', () => {
 
 describe('createFilterPopoverController', () => {
   it('update 前は開けない。開いて配置が決まると二重 rAF でテキスト入力の末尾へフォーカスし、dispose で後始末する', () => {
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     c.open(columns[0]);
     expect(c.getSnapshot().state).toBeNull();
 
@@ -101,7 +101,7 @@ describe('createFilterPopoverController', () => {
   //   (ソフトキーボードが値の一覧を覆わないように)。
   it('pointer: coarse の端末では、開いたときのフォーカスを入力欄ではなくパネルへ置く', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query }));
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     const root = document.createElement('div');
     const cell = document.createElement('div');
     cell.dataset.ssgColKey = 'name';
@@ -127,7 +127,7 @@ describe('createFilterPopoverController', () => {
   // 追加(lazy-popups): ポップオーバー部品の遅延読み込み中に開かれた(パネル未描画の)ときは予約せず、
   //   読み込み後の描画で呼ばれる update で予約する(初回オープンでも入力欄へフォーカスが入る)。
   it('パネルが未描画の間はフォーカスを予約せず、描画後の update で予約する', () => {
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     const root = document.createElement('div');
     const cell = document.createElement('div');
     cell.dataset.ssgColKey = 'name';
@@ -161,7 +161,7 @@ describe('createFilterPopoverController', () => {
 
   // 追加(lazy-popups): パネルが未描画の間(部品の遅延読み込み中)だけ、window の Escape で閉じる。
   it('パネルが未描画の間は Escape で閉じ、描画後の Escape はパネル側に任せる', () => {
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     const root = document.createElement('div');
     const cell = document.createElement('div');
     cell.dataset.ssgColKey = 'name';
@@ -182,7 +182,7 @@ describe('createFilterPopoverController', () => {
 
   // 追加(audit C-4): 開いたまま横スクロールでアンカーのヘッダーセルが外れても、左上へ飛ばない。
   it('アンカーが DOM から外れたら同じ列のセルを探し直し、無ければ直前の位置のまま', () => {
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     const root = document.createElement('div');
     const makeCell = (rect: { top: number; left: number; width: number; height: number }) => {
       const cell = document.createElement('div');
@@ -221,9 +221,9 @@ describe('createFilterPopoverController', () => {
 
 // 追加(1.17.0 の実アプリの点検 HF3-02 / HF2-01): 入れたい欄がまだ無いときのフォーカスと、フォーカスを戻さずに閉じる。
 describe('フォーカスの行き先(1.17.0 の実アプリの点検)', () => {
-  const selectColumns: GridColumn<unknown>[] = [{ key: 'status', title: '状態', width: 120, filterType: 'select' }];
+  const selectColumns: GridColumn<object>[] = [{ key: 'status', title: '状態', width: 120, filterType: 'select' }];
   const setup = () => {
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     const root = document.createElement('div');
     root.tabIndex = -1;
     const cell = document.createElement('div');
@@ -293,7 +293,7 @@ describe('フォーカスの行き先(1.17.0 の実アプリの点検)', () => {
 
 describe('2 つの条件(1.17.0)', () => {
   it('開いたとき、2 つ目の下書きと text の条件の選択を記述子と条件の数から作る', () => {
-    const c = createFilterPopoverController<unknown>();
+    const c = createFilterPopoverController<object>();
     const root = document.createElement('div');
     document.body.appendChild(root);
     const update = (columnFilterValues: Record<string, ColumnFilterValue>, conditions: 1 | 2) =>

@@ -24,7 +24,7 @@ import type { CellCoord, GridRowKey, GridSelection, RowModel } from '../model/gr
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import { findViewRowIndexByKey } from '../logic/detailRow';
 
-export type ActiveRowFollowArgs<T> = {
+export type ActiveRowFollowArgs<T extends object> = {
   enabled: boolean;
   activeCell: CellCoord | null;
   // 追加(1.2.0 の確かめ直し B): 何行かにまたがる範囲の中の行が入れ替わったかを見るため。
@@ -38,7 +38,7 @@ export type ActiveRowFollowArgs<T> = {
   dispatch: (action: GridUiAction) => void;
 };
 
-export type ActiveRowFollowController<T> = {
+export type ActiveRowFollowController<T extends object> = {
   update: (args: ActiveRowFollowArgs<T>) => void;
   // 今の描画のレイアウト effect で動かすと決めたか(次の描画で動く)。アクティブセルの通知が途中の位置を通知しないために読む。
   isFollowPending: () => boolean;
@@ -61,7 +61,7 @@ const NO_KEY: unique symbol = Symbol('no-key');
 
 const isSameCoord = (a: CellCoord, b: CellCoord): boolean => a.row === b.row && a.col === b.col;
 
-export const createActiveRowFollowController = <T,>(): ActiveRowFollowController<T> => {
+export const createActiveRowFollowController = <T extends object,>(): ActiveRowFollowController<T> => {
   let prevActiveCell: CellCoord | null = null;
   let prevRowModel: RowModel<T> | null = null;
   let tracked: GridRowKey | typeof NO_KEY = NO_KEY;

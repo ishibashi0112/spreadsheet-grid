@@ -305,7 +305,7 @@ describe('見出しのフィルター欄: 実アプリの点検の修正', () =>
   });
 
   it('複合の列で選んだ値だけがあるときの欄の文(HF2-04)', () => {
-    const column: GridColumn<unknown> = { key: 'qty', title: '数量', width: 100 };
+    const column: GridColumn<object> = { key: 'qty', title: '数量', width: 100 };
     const describe = (value: ColumnFilterValue | undefined) => describeHeaderFilterSelection(column, value, localeTextEn);
     expect(describe(undefined)).toBeNull();
     expect(describe({ kind: 'number', raw: '1', parsed: { mode: 'comparison', operator: '=', value: 1 } })).toBeNull();

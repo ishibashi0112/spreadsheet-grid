@@ -35,7 +35,7 @@ const SCROLL_HINT_OVERLAY_TRACK_ZONE_PX = 8;
 // ジャンプの線のラベルが上端に近いとき、線の下へ回すしきい値(px)。
 const SCROLL_HINT_JUMP_LABEL_FLIP_PX = 28;
 
-export type GridScrollHintProps<T> = {
+export type GridScrollHintProps<T extends object> = {
   options: ResolvedScrollHintOptions<T, SolidGridTypes>;
   // スクロールする箱(.ssg-scroll-container)。スクロール中かのリスナー / バーの幅の計測 / ガターの scrollTop の書き込みに使う。
   scrollContainerRef: { current: HTMLDivElement | null };
@@ -58,7 +58,7 @@ export type GridScrollHintProps<T> = {
   totalDataRowCount?: number | undefined;
 };
 
-export function GridScrollHint<T>(props: GridScrollHintProps<T>) {
+export function GridScrollHint<T extends object>(props: GridScrollHintProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_SCROLL_HINT_LOCALE_TEXT>();
   // スクロール中か(最後のスクロールから LINGER ms で消える)。
   const [scrollActive, setScrollActive] = createSignal(false);

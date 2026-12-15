@@ -31,7 +31,7 @@ const isFiniteNumber = (value: unknown): value is number =>
 const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value);
 
 // 列が「自動集計を必要とするか」(dataBar / colorScale のどちらかで min / max の片方でも省略)。
-const needsStats = <T>(format: GridConditionalFormat<T> | undefined): boolean => {
+const needsStats = <T extends object>(format: GridConditionalFormat<T> | undefined): boolean => {
   if (!format) {
     return false;
   }
@@ -44,7 +44,7 @@ const needsStats = <T>(format: GridConditionalFormat<T> | undefined): boolean =>
 };
 
 // ビュー行を 1 回走査して、必要な列の min / max をまとめて集計します(数値以外・未ロード行は読み飛ばし)。
-export const collectConditionalFormatStats = <T>(
+export const collectConditionalFormatStats = <T extends object>(
   rowModel: RowModel<T>,
   columns: readonly GridColumn<T>[],
 ): ConditionalFormatStatsMap => {
@@ -101,14 +101,14 @@ const statsEqual = (a: ConditionalFormatStatsMap, b: ConditionalFormatStatsMap):
   return true;
 };
 
-export type ConditionalFormatStatsResolver<T> = (
+export type ConditionalFormatStatsResolver<T extends object> = (
   rowModel: RowModel<T>,
   columns: readonly GridColumn<T>[],
 ) => ConditionalFormatStatsMap;
 
 // 集計のメモ化です。入力(rowModel / columns)の参照が同じなら再集計せず、再集計しても内容が同じなら前回の
 //   Map の参照を返します(GridBodyRow の memo が参照比較のため、編集で min / max が変わらない限り行を再描画しない)。
-export const createConditionalFormatStatsResolver = <T>(): ConditionalFormatStatsResolver<T> => {
+export const createConditionalFormatStatsResolver = <T extends object>(): ConditionalFormatStatsResolver<T> => {
   let lastRowModel: RowModel<T> | null = null;
   let lastColumns: readonly GridColumn<T>[] | null = null;
   let lastResult: ConditionalFormatStatsMap = EMPTY_CONDITIONAL_FORMAT_STATS;
@@ -220,7 +220,7 @@ export const resolveColorScaleBackground = (
 };
 
 // チップの指定を正規化します(tone 文字列 → spec。載っていない値は null)。
-export const resolveChipSpec = <T>(
+export const resolveChipSpec = <T extends object>(
   chips: NonNullable<GridConditionalFormat<T>['chips']>,
   ctx: CellStyleContext<T>,
 ): GridChipSpec | null => {

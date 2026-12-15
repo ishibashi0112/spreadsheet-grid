@@ -8,7 +8,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
 import { useController } from './useController';
 
-export const useColumnAutosizeRunner = <T,>(args: ColumnAutosizeRunnerArgs<T>) => {
+export const useColumnAutosizeRunner = <T extends object,>(args: ColumnAutosizeRunnerArgs<T>) => {
   const runner = useController(() => createColumnAutosizeRunner<T>(), args);
   const isAutosizing = useSyncExternalStore(
     runner.subscribe,

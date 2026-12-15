@@ -49,7 +49,7 @@ import { isSameCellValue } from '../logic/multiSelect';
 import type { RowDiffer } from './rowDiffer';
 import type { BaselineIndex, RowDiffResult } from '../logic/rowDiff';
 
-export type ChangeTrackerArgs<T> = {
+export type ChangeTrackerArgs<T extends object> = {
   // trackChanges && clientSide && rowKeyGetter あり(シェルが決める)。
   enabled: boolean;
   rows: T[];
@@ -78,12 +78,12 @@ export type ChangeTrackerSnapshot = {
 };
 
 // 保存済みにする対象: 行のキーの配列か、保存に送った getChanges() の結果(行を絞った一覧も。送った後に打ち直したセルは未保存のまま)。
-export type MarkChangesSavedTarget<T> = readonly GridRowKey[] | GridChangesSavedTarget<T>;
+export type MarkChangesSavedTarget<T extends object> = readonly GridRowKey[] | GridChangesSavedTarget<T>;
 
 // 元に戻す対象(行全体か、1 つのセル)。
 export type RevertTarget = { rowKey: GridRowKey; columnKey?: string | undefined };
 
-export type ChangeTracker<T> = {
+export type ChangeTracker<T extends object> = {
   update: (args: ChangeTrackerArgs<T>) => void;
   // 追加(2.0.0 段 3b): update と同じく控えを描く rows に合わせ、合わせた後の snapshot を返します(購読者へは知らせない。上の説明)。
   //   引数が前と同じでも呼ぶと「グリッドだけが描き直した」と読むので、引数が変わったときだけ呼びます(memo の中で)。
@@ -123,7 +123,7 @@ export type ChangeTracker<T> = {
 };
 
 // 空の一覧(呼ぶたびに作る = 利用側が中身を書き換えても次に影響しない)。行を追っているときは added / removed も入れます。
-const emptyChanges = <T,>(trackRows: boolean): GridChanges<T> =>
+const emptyChanges = <T extends object,>(trackRows: boolean): GridChanges<T> =>
   trackRows
     ? { rows: [], rowCount: 0, cellCount: 0, added: [], removed: [], addedCount: 0, removedCount: 0 }
     : { rows: [], rowCount: 0, cellCount: 0 };
@@ -151,7 +151,7 @@ type SnapshotCounts = typeof ZERO_SNAPSHOT_COUNTS;
 const sameCounts = (a: SnapshotCounts, b: SnapshotCounts): boolean =>
   a.rowCount === b.rowCount && a.cellCount === b.cellCount && a.addedCount === b.addedCount && a.removedCount === b.removedCount;
 
-export const createChangeTracker = <T,>(): ChangeTracker<T> => {
+export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   let args: ChangeTrackerArgs<T> | null = null;
   // 追加(1.13.0): baseline のときの保存済みにする呼び出しの警告を出した呼び方。
   const warnedBaselineSaves = new Set<string>();
@@ -1034,7 +1034,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
 
 // 比べる列の表が同じか(キーの並びと、値の読み書きの関数が同じ。列のオブジェクトが描くたびに作り直されても、比べ方が
 //   同じなら描画に読み直させない)。
-const isSameTrackedColumns = <T,>(a: ReadonlyMap<string, GridColumn<T>>, b: ReadonlyMap<string, GridColumn<T>>): boolean => {
+const isSameTrackedColumns = <T extends object,>(a: ReadonlyMap<string, GridColumn<T>>, b: ReadonlyMap<string, GridColumn<T>>): boolean => {
   if (a.size !== b.size) {
     return false;
   }

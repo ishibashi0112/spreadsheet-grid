@@ -253,7 +253,7 @@ const cloneColumnStateEntry = (entry: GridColumnState): GridColumnState => {
 //     (フィールド absent)と一致させます。これにより isSameColumnStateArray の比較が対称になります。
 //   - flex / width は意図的に含めません(flex は grid UI で不変・width は columnWidths でカバー済み)。
 // 変更(1.2.0 / H-04): includeGrouping(includeGroupingInState)のときは、rowGroup を書いた列の rowGroup も入れます。
-export const extractColumnState = <T,>(
+export const extractColumnState = <T extends object,>(
   columns: GridColumn<T>[],
   includeGrouping = false,
 ): GridColumnState[] =>
@@ -634,7 +634,7 @@ export const dropUnknownColumnKeys = (
 //     (grid 本体の pin / visible / reorder ハンドラと同じ"保全"方向。監査 RD-5 / M-03 で全置換から整合へ)。
 //   - 最後に reorderColumnsByPane で pane 連結正規化します(視覚順 = 論理 index 空間。grid の reorder
 //     経路と一致させ、pinned 復元後のグルーピングを確定します)。
-export const applyColumnState = <T,>(
+export const applyColumnState = <T extends object,>(
   currentColumns: GridColumn<T>[],
   savedColumnState: GridColumnState[],
   savedWidths: Record<string, number>,
@@ -695,7 +695,7 @@ export const applyColumnState = <T,>(
 // 追加(1.3.0 / Solid 版の品質の段 2 S10-01): applyColumnState の結果が今の列と同じ並び・表示・固定・幅・グループ化か
 //   (applyState が onColumnsChange を呼ぶかを決める)。同じなら呼ばない(2 つの表の列を互いの onColumnsChange → applyState で
 //   そろえると、何も変わらなくても呼び合いが止まらず、スタックが溢れていた)。
-export const isSameColumnLayout = <T,>(current: readonly GridColumn<T>[], next: readonly GridColumn<T>[]): boolean =>
+export const isSameColumnLayout = <T extends object,>(current: readonly GridColumn<T>[], next: readonly GridColumn<T>[]): boolean =>
   current.length === next.length &&
   current.every((column, index) => {
     const other = next[index];
@@ -734,7 +734,7 @@ export const restoreColumnsFromState = <
   if (!saved) {
     return columns as C[];
   }
-  return applyColumnState(columns as unknown as GridColumn<unknown>[], saved, {}) as unknown as C[];
+  return applyColumnState(columns as unknown as GridColumn<object>[], saved, {}) as unknown as C[];
 };
 // 追加(filter-ext C): ParsedTextFilter(テキスト条件)の構造等価です。
 const isSameParsedTextFilter = (

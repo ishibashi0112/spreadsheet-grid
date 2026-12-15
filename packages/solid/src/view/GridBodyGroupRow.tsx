@@ -22,7 +22,7 @@ import { px } from '../primitives/style';
 import type { GridPaneKind } from './GridHeaderRow';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
-type GridBodyGroupRowProps<T> = {
+type GridBodyGroupRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -51,7 +51,7 @@ type GridBodyGroupRowProps<T> = {
 // 1 段ぶんの字下げ(px)。
 const GROUP_INDENT_PX = 16;
 
-export function GridBodyGroupRow<T>(props: GridBodyGroupRowProps<T>) {
+export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_GROUPING_LOCALE_TEXT>();
   // 空のグループの名前は文言の表から(core は既定の「(空白)」で作る)。
   const groupLabel = () => (props.groupRow.value === null ? texts().blank : props.groupRow.label);

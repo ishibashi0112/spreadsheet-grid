@@ -6497,7 +6497,7 @@ export function useGridShell<T extends object>({
         applied={appliedAdvancedFilter}
         store={advancedFilterDraftStore}
         columns={advancedFilterBuilderColumns}
-        describeColumns={filterSortColumns as readonly GridColumn<unknown>[]}
+        describeColumns={filterSortColumns as readonly GridColumn<object>[]}
         choiceRows={filterCandidateRows}
         otherColumnFilterCount={filterManagerEntries.length}
         globalSearchActive={showGlobalFilterRow}

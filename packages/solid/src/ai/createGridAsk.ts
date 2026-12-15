@@ -50,7 +50,7 @@ export type GridAskApplyEvent = {
   unsupported: string | null;
 };
 
-export type CreateGridAskOptions<T> = {
+export type CreateGridAskOptions<T extends object> = {
   /**
    * SpreadsheetGrid のハンドルか、それを返す関数(`() => grid`)。`getState()` と `applyState()` を使う。
    * `let grid!` + `ref={grid}` で受けたハンドルを、グリッドより前に置いたバーへ渡すときは関数で渡す。
@@ -140,7 +140,7 @@ const isViewUnchanged = (now: GridState, applied: GridState, columnVisibility: b
     ? isSameGridAskView(now, applied)
     : isSameGridAskView({ ...now, columns: undefined }, { ...applied, columns: undefined });
 
-const toAskOptions = <T>(options: CreateGridAskOptions<T>): GridAskOptions<T> => ({
+const toAskOptions = <T extends object>(options: CreateGridAskOptions<T>): GridAskOptions<T> => ({
   columns: options.columns,
   columnHints: options.columnHints,
   allowFilter: options.allowFilter,
@@ -176,7 +176,7 @@ const restoreView = (current: GridState, before: GridState, columnVisibility: bo
   };
 };
 
-const readTarget = <T>(options: CreateGridAskOptions<T>): GridAskTarget | null => {
+const readTarget = <T extends object>(options: CreateGridAskOptions<T>): GridAskTarget | null => {
   const grid = options.grid;
   const target = typeof grid === 'function' ? grid() : grid;
   return target ?? null;
@@ -186,7 +186,7 @@ const readTarget = <T>(options: CreateGridAskOptions<T>): GridAskTarget | null =
  * 「ことばで絞り込み」の状態とふるまいです(見た目は持たない)。既定の見た目は `GridAskBar`。React 版の `useGridAsk` にあたります。
  * 部品の本体で呼んでください(バーを外すと、聞いている頼みを止めます)。
  */
-export function createGridAsk<T>(options: CreateGridAskOptions<T>): CreateGridAskResult {
+export function createGridAsk<T extends object>(options: CreateGridAskOptions<T>): CreateGridAskResult {
   const [status, setStatus] = createSignal<'idle' | 'asking'>('idle', { name: 'gridAskStatus' });
   const [error, setError] = createSignal<string | null>(null, { name: 'gridAskError' });
   const [notice, setNotice] = createSignal<string | null>(null, { name: 'gridAskNotice' });

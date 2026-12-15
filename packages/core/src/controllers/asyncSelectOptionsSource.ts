@@ -13,7 +13,7 @@ import type { SelectOptionEntry } from '../logic/selectOptions';
 import { IDLE_SELECT_OPTIONS_RESULT, type ColumnSelectOptionsResult } from './selectOptionsCollector';
 
 // getFilterOptions の引数(gridTypes.core の GetFilterOptionsParams を内部束縛で受けた形)。
-export type AsyncSelectOptionsFetchParams<T> = {
+export type AsyncSelectOptionsFetchParams<T extends object> = {
   columnKey: string;
   column: GridColumn<T>;
   columnFilters: Record<string, ColumnFilterValue>;
@@ -21,9 +21,9 @@ export type AsyncSelectOptionsFetchParams<T> = {
   signal: AbortSignal;
 };
 
-export type AsyncSelectOptionsFetch<T> = (params: AsyncSelectOptionsFetchParams<T>) => Promise<GetFilterOptionsResult>;
+export type AsyncSelectOptionsFetch<T extends object> = (params: AsyncSelectOptionsFetchParams<T>) => Promise<GetFilterOptionsResult>;
 
-export type AsyncSelectOptionsSourceArgs<T> = {
+export type AsyncSelectOptionsSourceArgs<T extends object> = {
   // 非同期供給の対象として開いている列(null = 閉じている / 対象外の列)。
   columnKey: string | null;
   column: GridColumn<T> | null;
@@ -39,7 +39,7 @@ export type AsyncSelectOptionsSnapshot = {
   result: ColumnSelectOptionsResult;
 };
 
-export type AsyncSelectOptionsSource<T> = {
+export type AsyncSelectOptionsSource<T extends object> = {
   update: (args: AsyncSelectOptionsSourceArgs<T>) => void;
   retry: () => void;
   subscribe: (listener: () => void) => () => void;
@@ -94,7 +94,7 @@ export const selectAsyncOptionsResult = (
       ? snapshot.result
       : LOADING_SELECT_OPTIONS_RESULT;
 
-export const createAsyncSelectOptionsSource = <T,>(): AsyncSelectOptionsSource<T> => {
+export const createAsyncSelectOptionsSource = <T extends object,>(): AsyncSelectOptionsSource<T> => {
   const store = createValueStore<AsyncSelectOptionsSnapshot>(IDLE_SNAPSHOT);
   let current: AsyncSelectOptionsSourceArgs<T> | null = null;
   let controller: AbortController | null = null;

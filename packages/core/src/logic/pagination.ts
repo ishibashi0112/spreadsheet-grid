@@ -118,7 +118,7 @@ export const isSamePageWindow = (a: PageWindow | null, b: PageWindow | null): bo
 
 // 区切る前の行モデルを今のページだけの行モデルにします(番号はページの中の番号。範囲の外は undefined = 今までの OOB の契約)。
 //   newRow は包みません(入力行はページの包みの後に重ねる)。pageStart にこのページの先頭の行の番号を入れます。
-export const wrapRowModelForPage = <T,>(base: RowModel<T>, window: PageWindow): RowModel<T> => {
+export const wrapRowModelForPage = <T extends object,>(base: RowModel<T>, window: PageWindow): RowModel<T> => {
   const start = window.firstRow;
   const count = window.count;
   const inPage = (viewIndex: number) => viewIndex >= 0 && viewIndex < count;
@@ -282,7 +282,7 @@ export const resolvePagerSizerTexts = (
 
 // 読み込み中で行が無い間に骨組みの行を描くための行モデル(count 行。行はどれも未ロード = getRow が undefined)。描く所(縦の
 //   配置と本体の層)だけに渡し、選択・キー操作・件数は空の行モデルのままにします。
-export const createLoadingPlaceholderRowModel = <T,>(count: number): RowModel<T> => ({
+export const createLoadingPlaceholderRowModel = <T extends object,>(count: number): RowModel<T> => ({
   getRowCount: () => count,
   getRow: () => undefined as unknown as T,
   getSourceIndex: () => undefined as unknown as number,
@@ -290,7 +290,7 @@ export const createLoadingPlaceholderRowModel = <T,>(count: number): RowModel<T>
 });
 
 // ラベル行の表示(全部の行の番号)を今のページの中の番号にします(縦の配置のラベル行の高さに使う。ページの外のラベル行は除く)。
-export const sliceLabelDisplayForPage = <T,>(
+export const sliceLabelDisplayForPage = <T extends object,>(
   display: LabelDisplay<T>,
   window: Pick<PageWindow, 'firstRow' | 'count'>,
 ): LabelDisplay<T> => {

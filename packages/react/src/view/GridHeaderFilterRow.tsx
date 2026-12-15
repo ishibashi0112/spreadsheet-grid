@@ -59,7 +59,7 @@ type HeaderFilterTexts = ReturnType<
   typeof useFeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>
 >;
 
-type GridHeaderFilterRowProps<T> = {
+type GridHeaderFilterRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -120,7 +120,7 @@ const placeholderOf = (info: HeaderFilterColumnInfo, operator: HeaderFilterOpera
   return isValuelessHeaderFilterOperator(operator) ? '' : texts.headerFilterPlaceholderValue;
 };
 
-type HeaderFilterCellProps<T> = {
+type HeaderFilterCellProps<T extends object> = {
   column: GridColumn<T>;
   info: HeaderFilterColumnInfo;
   view: HeaderFilterFieldView;
@@ -137,7 +137,7 @@ const focusPrimaryOf = (from: Element, selector = '[data-ssg-header-filter-prima
   requestAnimationFrame(() => cell?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 };
 
-function HeaderFilterField<T>({ column, info, view, value, controller, title, popoverOpen, texts }: HeaderFilterCellProps<T>) {
+function HeaderFilterField<T extends object>({ column, info, view, value, controller, title, popoverOpen, texts }: HeaderFilterCellProps<T>) {
   const key = column.key;
   const inputRef = useRef<HTMLInputElement | null>(null);
   // 条件のボタンをキー(↑ ↓ など)で替えている間は、値の欄へフォーカスを移さない(Windows の閉じた select は ↑ ↓ で値が替わる)。
@@ -317,7 +317,7 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
   );
 }
 
-function GridHeaderFilterRowInner<T>({
+function GridHeaderFilterRowInner<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,

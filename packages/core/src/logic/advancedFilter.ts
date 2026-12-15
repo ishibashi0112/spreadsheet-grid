@@ -53,7 +53,7 @@ const usesDateCondition = (filter: GridAdvancedFilter): boolean => {
   return found;
 };
 
-const compileItem = <T,>(
+const compileItem = <T extends object,>(
   item: GridAdvancedFilterItem,
   columnsByKey: ReadonlyMap<string, GridColumn<T>>,
   now: Date | undefined,
@@ -103,7 +103,7 @@ const compileItem = <T,>(
 };
 
 // 詳細フィルターを 1 行の述語にします(効く条件が無ければ null)。columns は評価する列(非表示の列も含める)。
-export const compileAdvancedFilter = <T,>(
+export const compileAdvancedFilter = <T extends object,>(
   filter: GridAdvancedFilter | null | undefined,
   columns: readonly GridColumn<T>[],
   now?: Date,
@@ -120,7 +120,7 @@ export const compileAdvancedFilter = <T,>(
 };
 
 // 詳細フィルターで order を絞ります(全部の行が通れば同じ参照を返す)。
-export const filterOrderByAdvancedFilter = <T,>(
+export const filterOrderByAdvancedFilter = <T extends object,>(
   rows: readonly T[],
   order: RowOrder,
   columns: readonly GridColumn<T>[],

@@ -45,7 +45,7 @@ import { isFromRenderHeaderControl, syncRenderHeaderControlHover } from '@ishiba
 // 追加(10-C): このヘッダーがどのペインを描画しているかの種別です。
 export type GridPaneKind = 'left' | 'center' | 'right';
 
-type GridHeaderRowProps<T> = {
+type GridHeaderRowProps<T extends object> = {
   // 追加(10-C): 描画対象のペイン種別です。
   pane: GridPaneKind;
   // 追加(10-C): true のときだけ左上コーナーセル(#)を描画します。
@@ -202,7 +202,7 @@ function HeaderActionButton({
 //           なったため、shallow 比較で props 全一致が成立し memo が機能します。
 //           なお中央ペインは virtualColumns 依存で renderEntries が横スクロール/リサイズの
 //           たびに変わるため再レンダーされますが、これは表示更新に必要な仕様どおりの挙動です。
-function GridHeaderRowInner<T>({
+function GridHeaderRowInner<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,

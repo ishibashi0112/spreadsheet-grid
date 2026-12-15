@@ -36,9 +36,9 @@ export const replaceTextRanges = (text: string, ranges: readonly FindReplaceRang
 };
 
 // 計算の列(getValue だけで setValue が無い列)。書いても表示が変わらないので置換しません。
-const isComputedColumn = <T,>(column: GridColumn<T>): boolean => column.getValue !== undefined && column.setValue === undefined;
+const isComputedColumn = <T extends object,>(column: GridColumn<T>): boolean => column.getValue !== undefined && column.setValue === undefined;
 
-const selectOptionsOf = <T,>(
+const selectOptionsOf = <T extends object,>(
   editor: Extract<GridColumnEditor<T>, { type: 'select' }>,
   row: T,
 ): readonly GridSelectEditorOption[] => {
@@ -46,7 +46,7 @@ const selectOptionsOf = <T,>(
   return Array.isArray(options) ? options : [];
 };
 
-export type ResolveCellReplacementParams<T> = {
+export type ResolveCellReplacementParams<T extends object> = {
   column: GridColumn<T>;
   row: T;
   // 検索で探した文字(resolveFindCellText)と、その中の当たり(findRangesInCell)。
@@ -60,7 +60,7 @@ export type ResolveCellReplacementParams<T> = {
 };
 
 // 1 つのセルの置換。当たりが無ければ null。
-export const resolveCellReplacement = <T,>(params: ResolveCellReplacementParams<T>): CellReplacement | null => {
+export const resolveCellReplacement = <T extends object,>(params: ResolveCellReplacementParams<T>): CellReplacement | null => {
   const { column, row, text, ranges, replacement, editable, separator, validationTexts } = params;
   const count = ranges.length;
   if (count === 0) {
@@ -115,10 +115,10 @@ export const resolveCellReplacement = <T,>(params: ResolveCellReplacementParams<
 };
 
 // 置換で書くセル(rows の index・列・値)。
-export type FindReplaceWrite<T> = { sourceIndex: number; column: GridColumn<T>; value: unknown };
+export type FindReplaceWrite<T extends object> = { sourceIndex: number; column: GridColumn<T>; value: unknown };
 
 // 書くセルを rows へ当てた次の rows です(行は 1 回だけ写す。値が今と同じ書き込みは捨て、1 つも変わらなければ rows をそのまま返す)。
-export const applyFindReplaceWrites = <T,>(rows: readonly T[], writes: readonly FindReplaceWrite<T>[]): T[] => {
+export const applyFindReplaceWrites = <T extends object,>(rows: readonly T[], writes: readonly FindReplaceWrite<T>[]): T[] => {
   const byRow = new Map<number, FindReplaceWrite<T>[]>();
   for (const write of writes) {
     const row = rows[write.sourceIndex];

@@ -28,7 +28,7 @@ export const EMPTY_ADVANCED_FILTER_CHOICES: AdvancedFilterChoices = {
   partialRows: null,
 };
 
-export const collectAdvancedFilterChoices = <T,>(
+export const collectAdvancedFilterChoices = <T extends object,>(
   column: GridColumn<T>,
   rowCount: number,
   getRawValueAt: (index: number) => unknown,

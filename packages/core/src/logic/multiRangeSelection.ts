@@ -237,7 +237,7 @@ export const formatSelectionRangesLabel = (labels: readonly string[], more: (cou
   labels.length <= 3 ? labels.join(', ') : `${labels.slice(0, 3).join(', ')} ${more(labels.length - 3)}`;
 
 // 下部バーの数(すべての範囲の和。重なったセルは 1 回)。countRows = 行の区間の行の数(ラベル行を数えない)。合成列は数えません。
-export const summarizeSelectionRanges = <T,>(
+export const summarizeSelectionRanges = <T extends object,>(
   bands: readonly RangeBand[],
   columns: readonly GridColumn<T>[],
   countRows: (startRow: number, endRow: number) => number,
@@ -273,7 +273,7 @@ export type SelectionRangesBarSummary = { label: string; stats: SpreadsheetGridS
 // 下部バーの範囲の文字(最初の 3 つ + 「ほか N」)と数(すべての範囲の和)。rowCount / colCount = 今の並びの行・列の数
 //   (行の範囲・列の範囲を長方形へ直す)。rowStart = 列の範囲の最初の行(ページ送りの表はページの最初の通し番号 = 列の範囲は
 //   そのページの行だけを数える。集計・コピーと同じ)。範囲が 1 つ以下なら null(本体の 1 つの範囲の文字のまま)。
-export const summarizeSelectionRangesForBar = <T,>(
+export const summarizeSelectionRangesForBar = <T extends object,>(
   ranges: readonly NonNullable<GridSelection>[],
   visibleColumns: readonly GridColumn<T>[],
   rowCount: number,
@@ -294,7 +294,7 @@ export const summarizeSelectionRangesForBar = <T,>(
 };
 
 // 選択範囲の集計の対象(すべての範囲の和の帯。重なったセルは 1 回)。データ列のセルが 2 つ未満なら null(集計しない)。
-export const toRangesAggregateTarget = <T,>(
+export const toRangesAggregateTarget = <T extends object,>(
   bands: readonly RangeBand[],
   columns: readonly GridColumn<T>[],
 ): SelectionAggregateTarget<T> | null => {

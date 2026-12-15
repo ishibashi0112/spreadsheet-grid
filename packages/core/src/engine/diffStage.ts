@@ -26,7 +26,7 @@ import {
 import type { ColumnFilterStage } from './columnFilterStage';
 import type { AdvancedFilterStage } from './advancedFilterStage';
 
-export type DiffStageInputs<T> = {
+export type DiffStageInputs<T extends object> = {
   diff: RowDiffResult<T> | null;
   baselineIndex: BaselineIndex<T> | null;
   changedOnly: boolean;
@@ -44,13 +44,13 @@ export type DiffStageInputs<T> = {
   advancedFilter?: GridAdvancedFilter | null | undefined;
 };
 
-export type DiffStageRemovedResolution<T> = {
+export type DiffStageRemovedResolution<T extends object> = {
   rowModel: RowModel<T>;
   // 削除の行のビューの行の位置(昇順。行番号から外す)。
   removedViewIndexes: Int32Array;
 };
 
-export type DiffStage<T> = {
+export type DiffStage<T extends object> = {
   // 変更のある行だけに絞ったデータの行の並び(changedOnly でなければ order のまま)。
   filterChangedOnly: (
     rows: readonly T[],
@@ -111,7 +111,7 @@ const isSameOrderContent = (a: RowOrder, b: RowOrder): boolean => {
   return true;
 };
 
-export const createDiffStage = <T,>(
+export const createDiffStage = <T extends object,>(
   createColumnFilterStage?: () => ColumnFilterStage<T>,
   // 追加(1.21.0): 削除の行の詳細フィルターの段(機能セットに advancedFilter があるときだけ)。
   createAdvancedFilterStage?: () => AdvancedFilterStage<T>,

@@ -46,7 +46,7 @@ const createSessionGuard = () => {
   };
 };
 
-type CustomCellEditorProps<T> = {
+type CustomCellEditorProps<T extends object> = {
   render: (ctx: CellEditorContext<T>) => ReactNode;
   // 編集中の位置に行が無い間は null(最後の ctx のまま描く)。
   context: CellEditorContext<T> | null;
@@ -57,7 +57,7 @@ type CustomCellEditorProps<T> = {
   onRegisterLateCommit?: ((receiver: LateEditCommitReceiver) => () => void) | undefined;
 };
 
-export function CustomCellEditor<T>({
+export function CustomCellEditor<T extends object>({
   render,
   context,
   onRegisterFlush,
@@ -99,7 +99,7 @@ export function CustomCellEditor<T>({
   return <>{render(sessionContext)}</>;
 }
 
-const isSameEditorContext = <T,>(a: CellEditorContext<T>, b: CellEditorContext<T>): boolean =>
+const isSameEditorContext = <T extends object,>(a: CellEditorContext<T>, b: CellEditorContext<T>): boolean =>
   a.row === b.row &&
   a.rowIndex === b.rowIndex &&
   a.sourceRowIndex === b.sourceRowIndex &&

@@ -161,7 +161,7 @@ describe('React 版と同じ変更の追跡', () => {
       features: ['changeTracking', 'contextMenu'],
       props: props({
         enableContextMenu: true,
-        getContextMenuItems: (params: { revertItems?: unknown[] }) => [
+        getContextMenuItems: (params: { revertItems: unknown[] }) => [
           ...params.revertItems,
           { kind: 'action', id: 'noop', label: 'ほかの項目', onSelect: () => {} },
         ],
@@ -271,7 +271,7 @@ describe('React 版と同じ変更の追跡', () => {
       features: ['changeTracking', 'contextMenu'],
       props: props({
         enableContextMenu: true,
-        getContextMenuItems: (params: { revertItems?: unknown[] }) => [
+        getContextMenuItems: (params: { revertItems: unknown[] }) => [
           ...params.revertItems,
           { kind: 'action', id: 'noop', label: 'ほかの項目', onSelect: () => {} },
         ],

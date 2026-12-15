@@ -5,7 +5,7 @@
 
 ## SpreadsheetGrid props (`SpreadsheetGridProps<T>`)
 
-`T` は行の型(オブジェクト)。グリッドを包む汎用の部品は `function MyGrid<T extends object>(props: SpreadsheetGridProps<T>)` のように `<T extends object>` で書く(グリッドの部品の型引数は `T extends object` で、`SpreadsheetGridProps<T>` には制約が無いため、`<T>` のままでは TS2322 になる。2.0 で `SpreadsheetGridProps<T>` にも同じ制約を付ける候補)。
+`T` は行の型(オブジェクト)。グリッドを包む汎用の部品は `function MyGrid<T extends object>(props: SpreadsheetGridProps<T>)` のように `<T extends object>` で書く(グリッドの部品・`SpreadsheetGridProps<T>`・同じ `T` を受ける公開の型(`GridColumn<T>` など)の型引数は、2.0.0 からどれも `T extends object`。制約の無い `<T>` は宣言の所で TS2344 になる。1.x は `SpreadsheetGridProps<T>` だけ制約が無く、グリッドへ渡す所で TS2322 だった)。
 
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |

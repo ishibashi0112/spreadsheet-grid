@@ -18,14 +18,14 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import type { SolidGridTypes } from '../model/gridTypes';
 
-type CustomCellEditorProps<T> = {
+type CustomCellEditorProps<T extends object> = {
   render: (ctx: CellEditorContext<T, SolidGridTypes>) => JSX.Element;
   context: CellEditorContext<T, SolidGridTypes>;
   // 遅れて届く ctx.commit の受け取り口を登録する先(戻り値で外す。1.4.1 / AP-11)。
   onRegisterLateCommit?: ((receiver: LateEditCommitReceiver) => () => void) | undefined;
 };
 
-export function CustomCellEditor<T>(props: CustomCellEditorProps<T>) {
+export function CustomCellEditor<T extends object>(props: CustomCellEditorProps<T>) {
   let alive = true;
   // グリッドが編集を終えたときに渡される、遅れて届く確定の書き先(終えていなければ null)。
   let late: LateEditCommit | null = null;

@@ -11,18 +11,19 @@ import type { RowModel, RowSelectionModel, RowSelectionState } from '../model/gr
 import type { GridUiAction } from '../model/gridActions';
 import { createEmptyRowSelection, rowSelectionFromModel } from '../logic/rowSelection';
 
-type Row = { id: number } | undefined;
+// 行はオブジェクト(2.0.0 から T extends object)。穴(undefined)は実行時の欠けとして配列の側で持ちます。
+type Row = { id: number };
 
-const rows: Row[] = [{ id: 1 }, { id: 2 }, { id: 3 }, undefined, { id: 5 }];
+const rows: (Row | undefined)[] = [{ id: 1 }, { id: 2 }, { id: 3 }, undefined, { id: 5 }];
 const rowModel: RowModel<Row> = {
   getRowCount: () => rows.length,
-  getRow: (i) => rows[i],
+  getRow: (i) => rows[i] as Row,
   getSourceIndex: (i) => i,
   getRowKey: (i) => rows[i]?.id ?? i,
 };
 
 // 変更(2.0.0): 元の rows は合わせ直し(align)の入力です。テストでは args と一緒に持ちます。
-type RowSelectionCommandsArgs<R> = CommandsArgs<R> & { sourceRows?: SourceRows<R> | undefined };
+type RowSelectionCommandsArgs<R extends object> = CommandsArgs<R> & { sourceRows?: SourceRows<R> | undefined };
 
 // 追加(2.0.0): シェルと同じく、描くときの合わせ直し(align)の後に update を呼びます。
 const sync = (commands: RowSelectionCommands<Row>, args: RowSelectionCommandsArgs<Row>) => {

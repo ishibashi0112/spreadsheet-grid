@@ -54,7 +54,7 @@ import type { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/sprea
 // 時刻の一覧の幅の下限(「00:00」と余白)。
 const TIME_LIST_MIN_WIDTH = 96;
 
-type DateTimeEditorConfig = Extract<GridColumnEditor<unknown>, { type: 'date' | 'time' | 'datetime' }>;
+type DateTimeEditorConfig = Extract<GridColumnEditor<object>, { type: 'date' | 'time' | 'datetime' }>;
 
 export type DateTimeCellEditorProps = {
   ariaLabel?: string | undefined;

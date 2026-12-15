@@ -60,7 +60,7 @@ const SIGNATURE_SEPARATOR = '\u0000';
 //   (比較は O(件数 × log n)。超えたら decorate 済みのキーで全件ソート)。
 const SORT_REPOSITION_LIMIT = 1024;
 
-export type RowOrderInputs<T> = {
+export type RowOrderInputs<T extends object> = {
   rows: T[];
   // 追加(label-row ①): ラベル行の配置(resolveLabelRowLayout の結果)。null / 未指定はラベル行なし。
   //   恒等判定(行ドラッグ可否)を「データ行 order = ラベル行を除いた恒等 order」で行うために使います。
@@ -107,7 +107,7 @@ export type RowOrderResolution = {
   rowDragBlockedByRemovedRows: boolean;
 };
 
-export type ClientSideRowModelInputs<T> = {
+export type ClientSideRowModelInputs<T extends object> = {
   rows: T[];
   order: RowOrder;
   rowGroupingActive: boolean;
@@ -133,7 +133,7 @@ export type ClientSideRowModelInputs<T> = {
   diff?: DiffStageInputs<T> | null;
 };
 
-export type ClientSideRowModelResolution<T> = {
+export type ClientSideRowModelResolution<T extends object> = {
   groupTree: GroupTree<T> | null;
   groupedDisplay: GroupedDisplay | null;
   // 追加(label-row ①): ラベル行の表示順(有効時のみ。無効時は null)。
@@ -179,7 +179,7 @@ export type ServerSideQueryResolution = {
 //   きょうだいの並べ替え)。valueAt / valueKey はツリーデータの親の行の集計値で比べるため(valueKey が変わったらキャッシュの
 //   早道を使わない。キーの差分の経路は値で比べるのでそのまま使える)。
 // 変更(1.9.0): ツリーデータの段(engine/treeStage)のきょうだいの並べ替えでも使うため公開します。
-export const createSortedOrderResolver = <T,>() => {
+export const createSortedOrderResolver = <T extends object,>() => {
   let sortCache: {
     rows: T[];
     input: RowOrder;
@@ -249,7 +249,7 @@ export type RowPipelineFeatures = Pick<
 //   無ければ列フィルターは評価しません(グローバルフィルター済み order をそのままソートへ)。ラベル行の配置 / 表示順 /
 //   行モデルは機能セットの labelRow から受け、無ければラベル行は作りません(配置は常に null)。グループツリーの構築 /
 //   開閉の適用は機能セットの grouping から受け、無ければ作りません(列の解決が行グルーピングを無効にする)。
-export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => {
+export const createRowPipelineResolver = <T extends object,>(features: RowPipelineFeatures) => {
   const filterColumns = features.filtering?.createColumnFilterStage<T>();
   // 追加(1.21.0 / 詳細フィルター): 詳細フィルターの段(機能セットに advancedFilter があるときだけ。engine/advancedFilterStage)。
   const filterAdvanced = features.advancedFilter?.createAdvancedFilterStage<T>() ?? null;
@@ -573,4 +573,4 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   };
 };
 
-export type RowPipelineResolver<T> = ReturnType<typeof createRowPipelineResolver<T>>;
+export type RowPipelineResolver<T extends object> = ReturnType<typeof createRowPipelineResolver<T>>;

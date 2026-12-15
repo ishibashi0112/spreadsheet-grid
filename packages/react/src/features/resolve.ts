@@ -235,10 +235,10 @@ const inertFilteringFeature: GridShellFeatures['filtering'] = {
 
 // サーバーサイド行モデルが無い構成では dataSource を外す(createSpreadsheetGrid)ので clientSide のままです。代役は件数 0 の
 //   行モデル(シェルは clientSide の行モデルを使うので参照されない)と、何もしない操作 / 何も描かないエラーバー。
-const INERT_SERVER_SIDE: ServerSideFeatureResult<unknown> = {
+const INERT_SERVER_SIDE: ServerSideFeatureResult<object> = {
   rowModel: {
     getRowCount: () => 0,
-    getRow: () => undefined,
+    getRow: () => undefined as unknown as object,
     getSourceIndex: () => -1,
     getRowKey: () => -1,
   },
@@ -258,13 +258,14 @@ const INERT_SERVER_SIDE: ServerSideFeatureResult<unknown> = {
 
 const inertServerSideFeature: GridShellFeatures['serverSide'] = {
   createSaveStatusController: createInertSaveStatusController,
-  useServerSide: <T,>() => INERT_SERVER_SIDE as ServerSideFeatureResult<T>,
+  // 行も書き込みも無い代役なので、行の型を問わず同じ 1 つを返す(描くたびに作り直さない)。
+  useServerSide: <T extends object,>() => INERT_SERVER_SIDE as unknown as ServerSideFeatureResult<T>,
 };
 
 // エクスポートが無い構成: 何も出力しない代役(エンジンの代役と同じ)に、呼ばれたら開発時に 1 回だけ警告するのを足します
 //   (prop ではなくメソッドなので、呼ばれた時点で知らせる)。
 const inertExportFeature: NonNullable<ReactGridFeatures['export']> = {
-  createExportCommands: <T,>() => {
+  createExportCommands: <T extends object,>() => {
     const inert = createInertExportCommands<T>();
     return {
       exportCsv: (options) => {

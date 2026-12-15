@@ -42,7 +42,7 @@ export type NewRowAlignContext = {
   dispatch: (action: GridUiAction) => void;
 };
 
-export type NewRowController<T> = {
+export type NewRowController<T extends object> = {
   update: (args: NewRowControllerArgs<T>) => void;
   // 追加(2.0.0 / Solid の流儀 SI-2): 入力行の番号(= データの行の数)が変わったとき、編集していない入力行にいたアクティブセルを
   //   新しい入力行へ付いていかせます。描くときの合わせ直し(engine/gridStateAlignment の段。newRowIndex は描く行モデルの
@@ -82,7 +82,7 @@ const isBlank = (value: unknown): boolean =>
   value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 // 下書きが createRow の行と同じか(上の段の項目を比べる。空 = null / undefined / '' / [] は同じに扱う。Delete は列により null を書く)。
 // 変更(1.11.0 / 複数選択): 中身の同じ配列(createRow の [] と、選んで外した後の [] など)も同じに扱います。
-const isSameAsBase = <T,>(base: T, next: T): boolean => {
+const isSameAsBase = <T extends object,>(base: T, next: T): boolean => {
   if (Object.is(base, next)) {
     return true;
   }
@@ -103,7 +103,7 @@ const isSameAsBase = <T,>(base: T, next: T): boolean => {
   return true;
 };
 
-export const createNewRowController = <T,>(): NewRowController<T> => {
+export const createNewRowController = <T extends object,>(): NewRowController<T> => {
   let args: NewRowControllerArgs<T> | null = null;
   // 最後に包んだ行モデルの入力行の番号(-1 = 出していない)と、そのときのデータの行の数。
   let wrappedIndex = -1;

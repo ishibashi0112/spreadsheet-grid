@@ -26,7 +26,7 @@ import {
 import { fillRangesWithText } from '../logic/multiRangeWrites';
 import { resolveSelectionsPaneRects } from '../logic/selectionOverlayGeometry';
 
-export type MultiRangeSelectionArgs<T> = {
+export type MultiRangeSelectionArgs<T extends object> = {
   // 範囲を足せる表か(multiRangeSelection の prop。false にしたら足した範囲を外す)。
   enabled: boolean;
   // 足した範囲(model の GridUiState.extraSelections)。
@@ -38,14 +38,14 @@ export type MultiRangeSelectionArgs<T> = {
   dispatch: (action: GridUiAction) => void;
 };
 
-export type MultiRangeSelectionController<T> = {
+export type MultiRangeSelectionController<T extends object> = {
   update: (args: MultiRangeSelectionArgs<T>) => void;
   dispose: () => void;
 };
 
 const NO_ROW: unique symbol = Symbol('no-row');
 
-const rowKeyAt = <T,>(rowModel: RowModel<T>, row: number): GridRowKey | typeof NO_ROW =>
+const rowKeyAt = <T extends object,>(rowModel: RowModel<T>, row: number): GridRowKey | typeof NO_ROW =>
   row >= 0 && row < rowModel.getRowCount() && (rowModel.getRow(row) != null || rowModel.getLabelRow?.(row) !== undefined)
     ? rowModel.getRowKey(row)
     : NO_ROW;
@@ -54,7 +54,7 @@ const sameKeys = (a: readonly string[], b: readonly string[]): boolean =>
   a === b || (a.length === b.length && a.every((key, index) => key === b[index]));
 
 // 範囲の端の行が前と同じ行か(行の範囲とセルの範囲だけ。列の範囲はすべての行)。
-const rangeRowsKept = <T,>(range: NonNullable<GridSelection>, before: RowModel<T>, after: RowModel<T>): boolean => {
+const rangeRowsKept = <T extends object,>(range: NonNullable<GridSelection>, before: RowModel<T>, after: RowModel<T>): boolean => {
   if (range.type === 'col') {
     return true;
   }
@@ -62,7 +62,7 @@ const rangeRowsKept = <T,>(range: NonNullable<GridSelection>, before: RowModel<T
   return rows.every((row) => rowKeyAt(before, row) === rowKeyAt(after, row));
 };
 
-export const createMultiRangeSelectionController = <T,>(): MultiRangeSelectionController<T> => {
+export const createMultiRangeSelectionController = <T extends object,>(): MultiRangeSelectionController<T> => {
   let previous: { extras: readonly NonNullable<GridSelection>[]; rowModel: RowModel<T>; columnKeys: readonly string[] } | null =
     null;
   return {
@@ -99,7 +99,7 @@ export const createMultiRangeSelectionController = <T,>(): MultiRangeSelectionCo
 
 // 複数の範囲でコピー / 切り取り / 貼り付けができなかったときの案内(アクティブセルの下。描かれていなければ器の左上。
 //   クリップボードと点線は変えない)。React 版・Solid 版のシェルが clipboardController の onMultiRangeUnavailable で呼びます。
-export const showMultiRangeUnavailableNotice = <T,>(params: {
+export const showMultiRangeUnavailableNotice = <T extends object,>(params: {
   root: HTMLElement | null;
   kind: 'copy' | 'cut' | 'paste';
   activeCell: CellCoord | null;

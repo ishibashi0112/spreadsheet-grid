@@ -16,7 +16,7 @@ export type CellContextMenuInputs = {
   gridRootRef: { readonly current: HTMLDivElement | null };
 };
 
-export type CellContextMenu<T> = {
+export type CellContextMenu<T extends object> = {
   snapshot: () => ContextMenuSnapshot<T>;
   // 開いているか(真偽値が変わったときだけ知らせる。シェルの Tab の順・キー操作・貼り付けを止めるのに使う)。
   isOpen: () => boolean;
@@ -26,7 +26,7 @@ export type CellContextMenu<T> = {
   panelRef: ContextMenuController<T>['panelRef'];
 };
 
-export function createCellContextMenu<T>(inputs: CellContextMenuInputs): CellContextMenu<T> {
+export function createCellContextMenu<T extends object>(inputs: CellContextMenuInputs): CellContextMenu<T> {
   const controller = createContextMenuController<T>();
   connectController(controller, () => ({ gridRootRef: inputs.gridRootRef }), 'render', 'contextMenu');
   const snapshot = createExternalStoreSignal(controller, 'contextMenuStore');

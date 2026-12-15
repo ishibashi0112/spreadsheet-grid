@@ -59,16 +59,16 @@ import type { GridApiArgs } from './gridApi';
 export type GridCoreFeatures = {
   // セル内検索(F-2)。
   find?: {
-    createFindController: <T>() => FindController<T>;
+    createFindController: <T extends object>() => FindController<T>;
   };
   // 追加(1.12.0 / 検索と置換 find.replace): 検索バーの置換の段(置換後の文字・選んだ範囲だけ・置換 / すべて置換)。find も要る。
   //   無ければ置換は出さない(find={{ replace: true }} でも検索だけ。ハンドルの replaceNext / replaceAll は何もしない)。
   findReplace?: {
-    createFindReplaceController: <T>() => FindReplaceController<T>;
+    createFindReplaceController: <T extends object>() => FindReplaceController<T>;
   };
   // 合計行(合計行 3A): 列の aggFunc でフィルター後のデータ行を集計するリゾルバ。
   totalRow?: {
-    createTotalRowCellsResolver: <T>() => TotalRowCellsResolver<T>;
+    createTotalRowCellsResolver: <T extends object>() => TotalRowCellsResolver<T>;
   };
   // IME オンのままの直接入力(G-2): 透明な入力受けのコントローラ + 入力してよいセルの判定 + 編集の初期値の決定。
   imeDirectInput?: {
@@ -78,16 +78,16 @@ export type GridCoreFeatures = {
   };
   // 条件付き書式(F-3): データバー / カラースケールの列ごとの min / max をビュー行から集計するリゾルバ。
   conditionalFormat?: {
-    createConditionalFormatStatsResolver: <T>() => ConditionalFormatStatsResolver<T>;
+    createConditionalFormatStatsResolver: <T extends object>() => ConditionalFormatStatsResolver<T>;
   };
   // 動きの追加分(M-2 / M-3 / M-6)のうちエンジン側: 変更セルのフラッシュ + 数値トゥイーン(highlightChanges)。
   motionExtras?: {
-    createChangeHighlightController: <T>() => ChangeHighlightController<T>;
+    createChangeHighlightController: <T extends object>() => ChangeHighlightController<T>;
   };
   // エクスポート(命令的 API の exportCsv / downloadCsv / getExportData)。
   //   第 2 引数は機能セットの行グルーピング(小計の行を出力する行だけで組み直すときに使う。無ければ組み直さない)。
   export?: {
-    createExportCommands: <T>(
+    createExportCommands: <T extends object>(
       getArgs: () => GridApiArgs<T> | null,
       grouping?: GroupingFeature,
       // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方(scope 'selection' で範囲が 2 つ以上のとき。機能 multiRangeSelection)。
@@ -125,13 +125,13 @@ export type GridCoreFeatures = {
   // 追加(1.8.0 / 変更の追跡 trackChanges): 保存済みの値の控え・未保存の印と一覧・保存済みにする・元に戻す。
   //   無ければ控えない(trackChanges は効かず、getChanges() は空)。
   changeTracking?: {
-    createChangeTracker: <T>() => ChangeTracker<T>;
+    createChangeTracker: <T extends object>() => ChangeTracker<T>;
   };
   // 追加(1.13.0 / 差分の表示 trackChanges の baseline): baseline との突き合わせ(時間分割)・行パイプラインの差分の段(changedOnly /
   //   showRemoved)・変更を回る所。無ければ baseline は効かない(1.8.0 の追跡のまま。changeTracking も要る)。
   diffView?: {
-    createRowDiffer: <T>() => RowDiffer<T>;
-    createDiffStage: <T>(
+    createRowDiffer: <T extends object>() => RowDiffer<T>;
+    createDiffStage: <T extends object>(
       createColumnFilterStage?: () => ColumnFilterStage<T>,
       createAdvancedFilterStage?: () => AdvancedFilterStage<T>,
     ) => DiffStage<T>;
@@ -140,20 +140,20 @@ export type GridCoreFeatures = {
   // 追加(1.10.0 / Excel のキー excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・
   //   行を選ぶ・列を選ぶ)のコマンド。無ければ 6 つは効かない(切り取りは本体)。
   excelShortcuts?: {
-    createExcelShortcutCommands: <T>() => ExcelShortcutCommands<T>;
+    createExcelShortcutCommands: <T extends object>() => ExcelShortcutCommands<T>;
   };
   // 追加(1.10.0 / 入力行 newRow): 表の最後の入力行(行モデルに足す 1 行・下書き・行にする時)。無ければ入力行を出さない。
   newRow?: {
-    createNewRowController: <T>() => NewRowController<T>;
+    createNewRowController: <T extends object>() => NewRowController<T>;
   };
   // 追加(1.15.0 / ページ送り pagination): 見た目の行を pageSize ごとに区切り、今のページだけを描く(行モデルの包み・ページの状態・
   //   ページを替える)。無ければページを区切らない(pagination を書いても全部の行)。
   pagination?: {
-    createPaginationController: <T>() => PaginationController<T>;
+    createPaginationController: <T extends object>() => PaginationController<T>;
   };
   // 追加(1.16.0 / セルの結合 cellSpan): 列の spanRows / colSpan の結合の表・選択の広げ方・結合への書き込み。無ければ結ばない。
   cellSpan?: {
-    createCellSpanController: <T>() => CellSpanController<T>;
+    createCellSpanController: <T extends object>() => CellSpanController<T>;
   };
   // 追加(1.19.0 / 複数の範囲 multiRangeSelection): 範囲を Ctrl / ⌘ で足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの数)。
   //   無ければ範囲は 1 つ(multiRangeSelection を書いても足せない)。
@@ -164,12 +164,12 @@ export type GridCoreFeatures = {
   // 追加(1.21.0 / 詳細フィルター enableAdvancedFilter): 行パイプラインの詳細フィルターの段(列フィルターの段の後)。無ければ
   //   詳細フィルターは評価しない(状態に入っていても行は絞らない。filtering も要る)。
   advancedFilter?: {
-    createAdvancedFilterStage: <T>() => AdvancedFilterStage<T>;
+    createAdvancedFilterStage: <T extends object>() => AdvancedFilterStage<T>;
   };
   // 追加(1.21.0 / 印刷 print()): 印刷の表・要約・確認の画面と、見えない枠からブラウザの印刷の画面を開く所。無ければ print() は
   //   何もしない({ status: 'unavailable' })。
   print?: {
-    createPrintCommands: <T>(getArgs: () => GridApiArgs<T> | null, deps?: PrintCommandsDeps) => PrintCommands;
+    createPrintCommands: <T extends object>(getArgs: () => GridApiArgs<T> | null, deps?: PrintCommandsDeps) => PrintCommands;
   };
 };
 
@@ -180,7 +180,7 @@ export type GroupingFeature = {
 
 export type TreeDataFeature = {
   // 行パイプラインのツリーデータの段(engine/treeStage。木の形・見せる行・親の集計・きょうだいの並び・開閉の適用)。
-  createTreeStage: <T>() => TreeStage<T>;
+  createTreeStage: <T extends object>() => TreeStage<T>;
   collectTreeAncestors: typeof collectTreeAncestors;
   followTreeRowsAfterToggle: typeof followTreeRowsAfterToggle;
   resolveTreeDataProblems: typeof resolveTreeDataProblems;
@@ -198,11 +198,11 @@ export type LabelRowFeature = {
 };
 
 export type ColumnFilteringFeature = {
-  createColumnFilterStage: <T>() => ColumnFilterStage<T>;
+  createColumnFilterStage: <T extends object>() => ColumnFilterStage<T>;
 };
 
 export type AutoHeightFeature = {
-  createAutoHeightMeasurer: <T>() => AutoHeightMeasurer<T>;
+  createAutoHeightMeasurer: <T extends object>() => AutoHeightMeasurer<T>;
   buildRowHeightStore: typeof buildRowHeightStore;
   createAutoHeightRowMetrics: typeof createAutoHeightRowMetrics;
 };
@@ -227,7 +227,7 @@ const noop = () => {};
 const unsubscribeNoop = () => noop;
 
 // find が無いときの代役: 常に閉じたまま(開く操作は何もしない)。
-export const createInertFindController = <T,>(): FindController<T> => ({
+export const createInertFindController = <T extends object,>(): FindController<T> => ({
   update: noop,
   open: noop,
   close: noop,
@@ -251,7 +251,7 @@ const INERT_FIND_REPLACE_SNAPSHOT: FindReplaceSnapshot = {
   noticeId: 0,
 };
 const NO_REPLACE_RESULT = { replaced: 0, skipped: 0 };
-export const createInertFindReplaceController = <T,>(): FindReplaceController<T> => ({
+export const createInertFindReplaceController = <T extends object,>(): FindReplaceController<T> => ({
   update: noop,
   resolveScope: () => null,
   open: noop,
@@ -268,7 +268,7 @@ export const createInertFindReplaceController = <T,>(): FindReplaceController<T>
 // totalRow が無いときの代役: 常に空(シェルは合計行が無効なら呼ばない)。
 const EMPTY_TOTAL_ROW_CELLS: TotalRowCells = new Map();
 export const createInertTotalRowCellsResolver =
-  <T,>(): TotalRowCellsResolver<T> =>
+  <T extends object,>(): TotalRowCellsResolver<T> =>
   () =>
     EMPTY_TOTAL_ROW_CELLS;
 
@@ -282,19 +282,19 @@ export const createInertImeInputController = (): ImeInputController => ({
 // conditionalFormat が無いときの代役: 常に空(条件付き書式は描かれないので集計しない)。
 const EMPTY_CONDITIONAL_FORMAT_STATS: ConditionalFormatStatsMap = new Map();
 export const createInertConditionalFormatStatsResolver =
-  <T,>(): ConditionalFormatStatsResolver<T> =>
+  <T extends object,>(): ConditionalFormatStatsResolver<T> =>
   () =>
     EMPTY_CONDITIONAL_FORMAT_STATS;
 
 // motionExtras が無いときの代役: 変更セルを強調しない。
-export const createInertChangeHighlightController = <T,>(): ChangeHighlightController<T> => ({
+export const createInertChangeHighlightController = <T extends object,>(): ChangeHighlightController<T> => ({
   update: noop,
   dispose: noop,
 });
 
 // export が無いときの代役: 何も出力しない(exportCsv は空文字(bom 指定時は BOM だけ)、getExportData は空、
 //   downloadCsv は何もしない)。
-export const createInertExportCommands = <T,>(): ExportCommands<T> => ({
+export const createInertExportCommands = <T extends object,>(): ExportCommands<T> => ({
   exportCsv: (options) => (options?.bom ? '\uFEFF' : ''),
   downloadCsv: noop,
   getExportData: () => ({ columns: [], rows: [] }),
@@ -308,7 +308,7 @@ export const createInertPrintCommands = (): PrintCommands => ({
 
 // autoHeight が無いときの代役: 測らない(縦レイアウトも行の高さを固定のまま扱う)。
 const ZERO_AUTO_HEIGHT_SNAPSHOT: AutoHeightMeasureSnapshot = { version: 0, nonce: 0 };
-export const createInertAutoHeightMeasurer = <T,>(): AutoHeightMeasurer<T> => ({
+export const createInertAutoHeightMeasurer = <T extends object,>(): AutoHeightMeasurer<T> => ({
   update: noop,
   getSnapshot: () => ZERO_AUTO_HEIGHT_SNAPSHOT,
   subscribe: unsubscribeNoop,
@@ -339,7 +339,7 @@ const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = {
   addedCount: 0,
   removedCount: 0,
 };
-export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
+export const createInertChangeTracker = <T extends object,>(): ChangeTracker<T> => ({
   update: noop,
   align: () => INERT_CHANGE_TRACKER_SNAPSHOT,
   noteGridRowsChange: noop,
@@ -361,14 +361,14 @@ export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
 });
 
 // 追加(1.10.0 / Excel のキー): excelShortcuts が無いときの代役: キーを使わない(一括入力はシェルがエディタへ渡さない)。
-export const createInertExcelShortcutCommands = <T,>(): ExcelShortcutCommands<T> => ({
+export const createInertExcelShortcutCommands = <T extends object,>(): ExcelShortcutCommands<T> => ({
   update: noop,
   handleKeyDown: () => false,
   commitToSelection: () => ({ status: 'noop' }),
 });
 
 // 追加(1.15.0 / ページ送り): pagination が無いときの代役: ページを区切らない(今のページは null)。
-export const createInertPaginationController = <T,>(): PaginationController<T> => ({
+export const createInertPaginationController = <T extends object,>(): PaginationController<T> => ({
   resolveWindow: () => null,
   wrapRowModel: (base) => base,
   align: noop,
@@ -386,7 +386,7 @@ export const createInertPaginationController = <T,>(): PaginationController<T> =
 });
 
 // 追加(1.10.0 / 入力行): newRow が無いときの代役: 入力行を足さない。
-export const createInertNewRowController = <T,>(): NewRowController<T> => ({
+export const createInertNewRowController = <T extends object,>(): NewRowController<T> => ({
   update: noop,
   align: noop,
   wrapRowModel: (base) => base,
@@ -407,7 +407,7 @@ export const INERT_CELL_SPAN_INDEX: CellSpanIndex = {
   forEachSpan: noop,
   spansIn: () => [],
 };
-export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
+export const createInertCellSpanController = <T extends object,>(): CellSpanController<T> => ({
   resolve: () => INERT_CELL_SPAN_INDEX,
   resolveFull: () => INERT_CELL_SPAN_INDEX,
   update: noop,
@@ -424,13 +424,13 @@ export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
 });
 
 // 追加(1.19.0 / 複数の範囲): multiRangeSelection が無いときの代役: 何も見張らない(足した範囲は作られない)。
-export const createInertMultiRangeSelectionController = <T,>(): MultiRangeSelectionController<T> => ({
+export const createInertMultiRangeSelectionController = <T extends object,>(): MultiRangeSelectionController<T> => ({
   update: noop,
   dispose: noop,
 });
 
 // 追加(1.20.0 / 行単位の編集): rowEdit が無いときの代役: 行の編集はしない(検査もしない)。
-export const createInertRowEditController = <T,>(): RowEditController<T> => ({
+export const createInertRowEditController = <T extends object,>(): RowEditController<T> => ({
   update: noop,
   noteUiState: noop,
   wrapRowModel: (base) => base,

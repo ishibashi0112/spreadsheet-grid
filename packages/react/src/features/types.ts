@@ -143,7 +143,7 @@ import type { useFilterPopoverController } from '../hooks/useFilterPopoverContro
 import type { UseServerSideRowModelParams, UseServerSideRowModelResult } from '../hooks/useServerSideRowModel';
 
 // フィルハンドル(fillHandle)の hook が受け取るシェルの値です(シェルにあったときの自由変数そのまま)。
-export type FillHandleFeatureArgs<T> = {
+export type FillHandleFeatureArgs<T extends object> = {
   fillHandle: SpreadsheetGridProps<T>['fillHandle'];
   readOnly: boolean;
   isServerSide: boolean;
@@ -190,7 +190,7 @@ export type FillHandleFeatureResult = {
 };
 
 // フィルター(filtering)の行の絞り込みの hook が受け取るシェルの値と返す値です。
-export type FilterOrderFeatureArgs<T> = {
+export type FilterOrderFeatureArgs<T extends object> = {
   rows: T[];
   // 恒等 order(ラベル行があればラベル行を除いたもの)。
   baseOrder: RowOrder;
@@ -229,7 +229,7 @@ export type FilterOrderFeatureResult = {
 
 // 列フィルターのポップオーバー(filtering)の controller の接続が受け取るシェルの値と返す値です(返す値は controller の
 //   hook の戻り値そのまま)。
-export type FilterPopoverFeatureArgs<T> = {
+export type FilterPopoverFeatureArgs<T extends object> = {
   visibleColumns: GridColumn<T>[];
   columnFilters: Record<string, ColumnFilterValue>;
   columnFilterEnabled: boolean;
@@ -244,11 +244,11 @@ export type FilterPopoverFeatureArgs<T> = {
   filterConditions?: 1 | 2 | undefined;
 };
 // 変更(1.17.0): 'auto' の列の種類を決める所(フィルター画面と見出しのフィルター欄で共有)と、列に置ける条件の数を足します。
-export type FilterPopoverFeatureResult<T> = ReturnType<typeof useFilterPopoverController<T>> & {
+export type FilterPopoverFeatureResult<T extends object> = ReturnType<typeof useFilterPopoverController<T>> & {
   resolveColumnFilterType: (column: GridColumn<T>) => ColumnFilterUiType;
 };
 // ポップオーバーの中身(候補の収集・派生値・コマンド群・描画)の hook が受け取るシェルの値です。
-export type FilterPopoverContentFeatureArgs<T> = {
+export type FilterPopoverContentFeatureArgs<T extends object> = {
   filterPopover: FilterPopoverFeatureResult<T>;
   // ポップオーバーの部品(読み込み前は null = 描画しない)。
   views: FilterPopoverViews | null;
@@ -268,7 +268,7 @@ export type FilterPopoverContentFeatureArgs<T> = {
 };
 
 // 適用中フィルターの一覧 / 候補列 / ジャンプ(filtering)の hook が受け取るシェルの値と返す値です。
-export type FilterManagementFeatureArgs<T> = {
+export type FilterManagementFeatureArgs<T extends object> = {
   columns: GridColumn<T>[];
   orderedColumns: GridColumn<T>[];
   visibleColumns: GridColumn<T>[];
@@ -295,16 +295,16 @@ export type FilterManagementFeatureResult = {
 };
 
 // サーバーサイド行モデル(serverSide)の hook が受け取る値(行モデルの controller の引数そのまま)と返す値です。
-export type ServerSideFeatureArgs<T> = UseServerSideRowModelParams<T>;
-export type ServerSideFeatureResult<T> = UseServerSideRowModelResult<T> & {
+export type ServerSideFeatureArgs<T extends object> = UseServerSideRowModelParams<T>;
+export type ServerSideFeatureResult<T extends object> = UseServerSideRowModelResult<T> & {
   // 内蔵エラーバー(取得失敗の再試行 / 保存失敗)。出すものが無ければ何も描かない。
   // 変更(英語対応): 文言を受けます(機能の hook はシェルの文言の context の外で呼ばれるため)。
   renderErrorBars: (errorBarSlot: GridResolvedSlots['errorBar'], localeTexts: ResolvedGridLocaleText) => ReactNode;
 };
 
 // 列ヘッダーのドラッグによる並べ替え(columnReorder)の hook が受け取る値(コントローラの引数そのまま)と返す値です。
-export type ColumnReorderFeatureArgs<T> = UseColumnHeaderDragControllerArgs<T>;
-export type ColumnReorderFeatureResult<T> = {
+export type ColumnReorderFeatureArgs<T extends object> = UseColumnHeaderDragControllerArgs<T>;
+export type ColumnReorderFeatureResult<T extends object> = {
   // 見出しの grip の pointerdown(無い構成では undefined = grip を出さない)。
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'] | undefined;
   // 各ペインのドロップの縦線(無い構成では描かない)。
@@ -315,7 +315,7 @@ export type ColumnReorderFeatureResult<T> = {
 
 // 行ドラッグによる並べ替え(rowDrag)の hook が受け取る値(コントローラの引数 + ラベル / ハンドルの描画に使う値)と
 //   返す値です。
-export type RowDragFeatureArgs<T> = Omit<
+export type RowDragFeatureArgs<T extends object> = Omit<
   UseRowDragControllerArgs,
   'getRowDragLabel' | 'getDragRow' | 'locateDragRow'
 > & {
@@ -344,8 +344,8 @@ export type RowDragFeatureResult<T> = {
 };
 
 // 列幅の自動調整(columnAutosize)の hook が受け取る値(ランナーの引数そのまま)と返す値です。
-export type ColumnAutosizeFeatureArgs<T> = ColumnAutosizeRunnerArgs<T>;
-export type ColumnAutosizeFeatureResult<T> = {
+export type ColumnAutosizeFeatureArgs<T extends object> = ColumnAutosizeRunnerArgs<T>;
+export type ColumnAutosizeFeatureResult<T extends object> = {
   // 機能があるか(無い構成では列メニューの項目を出さない / 境界のダブルクリックは通常のリサイズ)。
   available: boolean;
   // 計測中か(Pending の overlay とカーソル)。
@@ -355,8 +355,8 @@ export type ColumnAutosizeFeatureResult<T> = {
 
 // 列メニュー(columnMenu)の hook が受け取る値(controller の引数そのまま)と返す値です。available は機能セットに
 //   あるかどうか(代役は false。シェルは enableColumnMenu && available で ⋮ ボタンとヘッダーの右クリックを出す)。
-export type ColumnMenuFeatureArgs<T> = UseColumnMenuControllerArgs<T>;
-export type ColumnMenuFeatureResult<T> = UseColumnMenuControllerResult<T> & { available: boolean };
+export type ColumnMenuFeatureArgs<T extends object> = UseColumnMenuControllerArgs<T>;
+export type ColumnMenuFeatureResult<T extends object> = UseColumnMenuControllerResult<T> & { available: boolean };
 // ツールパネル(toolPanel)の hook が受け取る値と返す値です。available は機能セットにあるかどうか(代役は false。
 //   シェルはツールパネルを開く入口 = 列メニューの 3 項目 / 既定の上部バーの Filters チップを出さない)。
 export type ToolPanelFeatureArgs = UseToolPanelControllerArgs;
@@ -367,7 +367,7 @@ export type CellContextMenuFeatureArgs = {
   // 追加(1.2.0 / RV3-H2): メニューの読み上げの名前(contextMenuCell / contextMenuRow)。
   localeTexts: ResolvedGridLocaleText;
 };
-export type CellContextMenuFeatureResult<T> = {
+export type CellContextMenuFeatureResult<T extends object> = {
   isContextMenuOpen: boolean;
   // 追加(1.18.0 の点検 MN4-04): 開いているメニューの params(閉じていれば null)と閉じる口(読み込みが始まったら標準の
   //   書き換える項目のメニューを閉じる)。
@@ -382,7 +382,7 @@ export type CellContextMenuFeatureResult<T> = {
   // ルートの末尾に置く popover(閉じているときは何も描かない)。
   renderContextMenuPopover: (slots: GridResolvedSlots, themeClassName: string | undefined) => ReactNode;
 };
-export type BodyContextMenuInput<T> = {
+export type BodyContextMenuInput<T extends object> = {
   event: ReactMouseEvent<HTMLDivElement>;
   rowModel: RowModel<T>;
   orderedColumns: GridColumn<T>[];
@@ -398,7 +398,7 @@ export type BodyContextMenuInput<T> = {
   resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
 // 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標とメニューを出す位置)。
-export type CellContextMenuInput<T> = Omit<BodyContextMenuInput<T>, 'event'> & {
+export type CellContextMenuInput<T extends object> = Omit<BodyContextMenuInput<T>, 'event'> & {
   cell: CellCoord;
   clientX: number;
   clientY: number;
@@ -431,11 +431,11 @@ export type ReactGridFeatures = {
   richCopy?: RichCopyParts | undefined;
   // フィルハンドル(フィルハンドル 1A): コントローラの接続から描画までを 1 つの hook で。
   fillHandle?: FeatureLocaleDefaults & {
-    useFillHandle: <T>(args: FillHandleFeatureArgs<T>) => FillHandleFeatureResult;
+    useFillHandle: <T extends object>(args: FillHandleFeatureArgs<T>) => FillHandleFeatureResult;
   } | undefined;
   // 列ヘッダーのドラッグによる列の並べ替え(13-B3 / M-12): grip / ドロップの縦線 / live 方式。
   columnReorder?: {
-    useColumnReorder: <T>(args: ColumnReorderFeatureArgs<T>) => ColumnReorderFeatureResult<T>;
+    useColumnReorder: <T extends object>(args: ColumnReorderFeatureArgs<T>) => ColumnReorderFeatureResult<T>;
   } | undefined;
   // IME オンのままの直接入力(G-2): core の部品そのまま(入力受けのコントローラ + 判定 / 初期値の関数)。
   imeDirectInput?: NonNullable<GridCoreFeatures['imeDirectInput']> | undefined;
@@ -445,16 +445,16 @@ export type ReactGridFeatures = {
   //   相対日付プリセットの基準日の hook / 列フィルターのポップオーバー(controller の接続・部品の遅延読み込み・中身)/
   //   適用中フィルターの一覧とジャンプ / チップバーの部品。
   filtering?: NonNullable<GridCoreFeatures['filtering']> & FeatureLocaleDefaults & {
-    useFilterOrder: <T>(args: FilterOrderFeatureArgs<T>) => FilterOrderFeatureResult;
-    useFilterPopover: <T>(args: FilterPopoverFeatureArgs<T>) => FilterPopoverFeatureResult<T>;
+    useFilterOrder: <T extends object>(args: FilterOrderFeatureArgs<T>) => FilterOrderFeatureResult;
+    useFilterPopover: <T extends object>(args: FilterPopoverFeatureArgs<T>) => FilterPopoverFeatureResult<T>;
     useFilterPopoverViews: (options: UseLazyModuleOptions) => FilterPopoverViews | null;
-    useFilterPopoverContent: <T>(args: FilterPopoverContentFeatureArgs<T>) => ReactNode;
-    useFilterManagement: <T>(args: FilterManagementFeatureArgs<T>) => FilterManagementFeatureResult;
+    useFilterPopoverContent: <T extends object>(args: FilterPopoverContentFeatureArgs<T>) => ReactNode;
+    useFilterManagement: <T extends object>(args: FilterManagementFeatureArgs<T>) => FilterManagementFeatureResult;
     FilterChipBar: typeof GridFilterChipBar;
   } | undefined;
   // サーバーサイド行モデル(SSRM): 保存状態の表示(core)+ 行モデルの接続と内蔵エラーバーの hook。
   serverSide?: NonNullable<GridCoreFeatures['serverSide']> & FeatureLocaleDefaults & {
-    useServerSide: <T>(args: ServerSideFeatureArgs<T>) => ServerSideFeatureResult<T>;
+    useServerSide: <T extends object>(args: ServerSideFeatureArgs<T>) => ServerSideFeatureResult<T>;
   } | undefined;
   // 行の高さの実測(autoHeight): 実測のコントローラ + 行高ストア(core)。描画の部品は無い。
   autoHeight?: NonNullable<GridCoreFeatures['autoHeight']> | undefined;
@@ -472,7 +472,7 @@ export type ReactGridFeatures = {
   } | undefined;
   // 列幅の自動調整(DS-4 / 13-B1): 計測の時間分割ランナー。
   columnAutosize?: {
-    useColumnAutosize: <T>(args: ColumnAutosizeFeatureArgs<T>) => ColumnAutosizeFeatureResult<T>;
+    useColumnAutosize: <T extends object>(args: ColumnAutosizeFeatureArgs<T>) => ColumnAutosizeFeatureResult<T>;
   } | undefined;
   // 合計行(合計行 3A): 集計のリゾルバ(core)+ 描画部品 + 表示の純関数。
   totalRow?: NonNullable<GridCoreFeatures['totalRow']> & {
@@ -597,7 +597,7 @@ export type ReactGridFeatures = {
   } | undefined;
   // 選択範囲の集計(showSelectionAggregates): 集計の hook(大きな選択は時間分割)+ 既定の下部バーの表示部品。
   selectionAggregates?: FeatureLocaleDefaults & {
-    useSelectionAggregates: <T>(args: UseSelectionAggregatesArgs<T>) => GridSelectionAggregates | null;
+    useSelectionAggregates: <T extends object>(args: UseSelectionAggregatesArgs<T>) => GridSelectionAggregates | null;
     SelectionAggregates: typeof GridSelectionAggregatesView;
   } | undefined;
   // 動きの追加分(M-2 / M-3 / M-6): 変更セルの強調(core)+ コピー範囲の点線 + クロスヘアの列の帯。
@@ -607,7 +607,7 @@ export type ReactGridFeatures = {
   } | undefined;
   // 列メニュー(13-A): ⋮ ボタン / ヘッダーの右クリックで開く popover の controller の接続 + popover。
   columnMenu?: FeatureLocaleDefaults & {
-    useColumnMenu: <T>(args: ColumnMenuFeatureArgs<T>) => ColumnMenuFeatureResult<T>;
+    useColumnMenu: <T extends object>(args: ColumnMenuFeatureArgs<T>) => ColumnMenuFeatureResult<T>;
     ColumnMenuPopover: typeof ColumnMenuPopover;
   } | undefined;
   // ツールパネル(UP-1): controller の接続 + 部品(別チャンク)の遅延読み込み。シェルはそれぞれ元の位置で呼ぶ
@@ -618,9 +618,9 @@ export type ReactGridFeatures = {
   } | undefined;
   // セル / 行のコンテキストメニュー(バッチ②): controller の接続 + popover、右クリックの対象の解決。
   contextMenu?: FeatureLocaleDefaults & {
-    useCellContextMenu: <T>(args: CellContextMenuFeatureArgs) => CellContextMenuFeatureResult<T>;
-    buildBodyContextMenuParams: <T>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
-    buildCellContextMenuParams: <T>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+    useCellContextMenu: <T extends object>(args: CellContextMenuFeatureArgs) => CellContextMenuFeatureResult<T>;
+    buildBodyContextMenuParams: <T extends object>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
+    buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
     // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
     resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
   } | undefined;
@@ -644,7 +644,7 @@ export type ReactGridFeatures = {
   } | undefined;
   // 行ドラッグによる行の並べ替え(row-drag / M-11): ハンドル列のセル / ガイド線 / live 方式。
   rowDrag?: FeatureLocaleDefaults & {
-    useRowDrag: <T>(args: RowDragFeatureArgs<T>) => RowDragFeatureResult<T>;
+    useRowDrag: <T extends object>(args: RowDragFeatureArgs<T>) => RowDragFeatureResult<T>;
   } | undefined;
 };
 

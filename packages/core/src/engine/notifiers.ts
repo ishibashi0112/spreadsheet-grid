@@ -120,7 +120,7 @@ export const createDetailKeysNotifier = (): DetailKeysNotifier => {
 
 // ── onStateChange ──────────────────────────────────────
 
-export type StateChangeNotifierArgs<T> = {
+export type StateChangeNotifierArgs<T extends object> = {
   columnWidths: GridUiState['columnWidths'];
   filters: GridUiState['filters'];
   sort: GridSortState;
@@ -150,11 +150,11 @@ export type StateChangeNotifierArgs<T> = {
   onSortChange?: ((sort: GridSortState) => void) | undefined;
 };
 
-export type StateChangeNotifier<T> = {
+export type StateChangeNotifier<T extends object> = {
   update: (args: StateChangeNotifierArgs<T>) => void;
 };
 
-export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
+export const createStateChangeNotifier = <T extends object,>(): StateChangeNotifier<T> => {
   let last: StateChangeNotifierArgs<T> | null = null;
   let lastEmitted: GridState | null = null;
   const sameDeps = (a: StateChangeNotifierArgs<T>, b: StateChangeNotifierArgs<T>) =>
@@ -300,7 +300,7 @@ export const createColumnGroupOpenNotifier = (): ColumnGroupOpenNotifier => {
 
 // ── セル操作(クリック / ダブルクリック)── 追加(G-1)
 
-export type CellEventNotifierArgs<T> = {
+export type CellEventNotifierArgs<T extends object> = {
   rowModel: RowModel<T>;
   // 論理列 index 空間(視覚順 左→中央→右)の列。
   orderedColumns: readonly GridColumn<T>[];
@@ -308,7 +308,7 @@ export type CellEventNotifierArgs<T> = {
   onCellDoubleClick: ((params: GridCellDoubleClickParams<T>) => void) | undefined;
 };
 
-export type CellEventNotifier<T> = {
+export type CellEventNotifier<T extends object> = {
   update: (args: CellEventNotifierArgs<T>) => void;
   // セルの click から呼びます(恒久安定 = 行 memo の prop に入れられる)。対象外のセル / 未指定なら何もしません。
   handleCellClick: (cell: CellCoord, event: MouseEvent) => void;
@@ -317,7 +317,7 @@ export type CellEventNotifier<T> = {
   notifyCellDoubleClick: (cell: CellCoord, event: MouseEvent) => boolean;
 };
 
-export const createCellEventNotifier = <T,>(): CellEventNotifier<T> => {
+export const createCellEventNotifier = <T extends object,>(): CellEventNotifier<T> => {
   let args: CellEventNotifierArgs<T> | null = null;
   return {
     update: (next) => {
@@ -358,7 +358,7 @@ export const createCellEventNotifier = <T,>(): CellEventNotifier<T> => {
 
 // ── アクティブセル ── 追加(G-1)
 
-export type ActiveCellNotifierArgs<T> = {
+export type ActiveCellNotifierArgs<T extends object> = {
   activeCell: CellCoord | null;
   // 追加(dogfood DF-15): 編集中のセル(編集中の行が動いたとき、editController が付いていく前の途中の位置を通知しないため)。
   editingCell?: CellCoord | null;
@@ -373,7 +373,7 @@ export type ActiveCellNotifierArgs<T> = {
   isRowFollowPending?: () => boolean;
 };
 
-export type ActiveCellNotifier<T> = {
+export type ActiveCellNotifier<T extends object> = {
   update: (args: ActiveCellNotifierArgs<T>) => void;
 };
 
@@ -381,7 +381,7 @@ export type ActiveCellNotifier<T> = {
 //   セルを行キー / 列キーで探して付いていきます(次のレイアウト effect で startEdit = アクティブセルも動く)。その前の描画では
 //   アクティブセルが同じ位置の別の行を指すため、これまでは「別の行 → 編集中の行」と 2 回通知していました。編集中のセル
 //   (= 前回通知したセル)が今の並びにまだあるとき(= editController が付いていくとき)は、途中の位置を通知しません。
-const willFollowEditingCell = <T,>(
+const willFollowEditingCell = <T extends object,>(
   next: ActiveCellNotifierArgs<T>,
   lastRef: GridCellRef<T> | null,
 ): boolean => {
@@ -411,7 +411,7 @@ const willFollowEditingCell = <T,>(
 };
 
 // 追加(1.2.0 / B-04): 行キーと列キーが同じか(activeCellFollows: 'row' で、位置だけ動いたときを同じセルとみなす)。
-const isSameCellByKey = <T,>(a: GridCellRef<T> | null, b: GridCellRef<T> | null): boolean =>
+const isSameCellByKey = <T extends object,>(a: GridCellRef<T> | null, b: GridCellRef<T> | null): boolean =>
   a === null || b === null ? a === b : Object.is(a.rowKey, b.rowKey) && a.columnKey === b.columnKey;
 
 // 由来(クリック / キー操作 / handle / 表示行数の減少による詰め)を問わず、update の時点のアクティブセルを
@@ -421,7 +421,7 @@ const isSameCellByKey = <T,>(a: GridCellRef<T> | null, b: GridCellRef<T> | null)
 //     rowModel は行データの変化(clientSide の rows / SSRM のブロック到着)で参照が変わるため、未ロード行が
 //     ロードされた / ソートで同じ座標の行が入れ替わった、といった変化もここで拾えます。
 //   - 追跡はコールバックの有無に関わらず行います(後からコールバックが付いても過去の変化を通知しない)。
-export const createActiveCellNotifier = <T,>(): ActiveCellNotifier<T> => {
+export const createActiveCellNotifier = <T extends object,>(): ActiveCellNotifier<T> => {
   let lastInputs: Pick<ActiveCellNotifierArgs<T>, 'activeCell' | 'rowModel' | 'orderedColumns'> | null = null;
   let lastRef: GridCellRef<T> | null = null;
   return {
