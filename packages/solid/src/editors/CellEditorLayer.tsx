@@ -32,6 +32,7 @@ import type { DateTimeCellEditor, DateTimeCellEditorProps } from './DateTimeCell
 import type { MultiSelectCellEditor } from './MultiSelectCellEditor';
 import { DateCellEditor } from './DateCellEditor';
 import { CustomCellEditor } from './CustomCellEditor';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 const NOOP = () => {};
 
@@ -135,7 +136,7 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
     }
     const row = props.session?.row;
     return row !== undefined ? current.options(row) : [];
-  });
+  }, { equals: sameFields });
 
   const renderCustomEditor = (
     render: Extract<GridColumn<T>['editor'], { type: 'custom' }>['render'],

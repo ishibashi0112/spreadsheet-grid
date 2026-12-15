@@ -1,5 +1,6 @@
 // アクティブセルの枠 / 選択範囲の塗り。React 版の ActiveCellOverlay.tsx / SelectionOverlay.tsx と同じ DOM と class。
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { px } from '../primitives/style';
 
@@ -15,8 +16,11 @@ type OverlayProps = {
 };
 
 export function Overlay(props: OverlayProps) {
+  // 変更(2.0.0 / Solid の流儀 段 3): 矩形は中身が同じなら前のオブジェクトのまま受けます(置き場所は描くたびに新しいオブジェクトで
+  //   求まるので、そのまま <Show when> に渡すと条件の memo が毎回変わる = 開発時の UNSTABLE_MEMO_OUTPUT)。
+  const rect = createMemo(() => props.rect, { equals: sameFields });
   return (
-    <Show when={props.rect}>
+    <Show when={rect()}>
       {(rect) => (
         <div
           class={[props.class, props.slot?.className]}

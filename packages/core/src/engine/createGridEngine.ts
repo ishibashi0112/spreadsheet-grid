@@ -68,6 +68,7 @@ import {
   type PaneLayoutInputs,
   type PaneLayoutResolution,
 } from './columnLayout';
+import { createStableResult } from './memo';
 import { createRowPipelineResolver, type RowPipelineResolver, type ServerSideQueryResolution } from './rowPipeline';
 import {
   createVerticalLayoutResolver,
@@ -333,7 +334,10 @@ const resolveInitialUiState = (
 };
 
 export const createGridEngine = <T extends object>(init: GridEngineInit<T>): GridEngine<T> => {
-  const resolveColumnsBase = createColumnResolver<T>(init.features);
+  // 変更(2.0.0 / Solid の流儀 段 3): 列・ペイン・縦の配置の解決は、出力の中身(各項目)が前と同じなら前のオブジェクトを返します
+  //   (memo の createStableResult。中の memo が同じ値を返しても外側を毎回作り直していた = Solid の開発時の UNSTABLE_MEMO_OUTPUT。
+  //   React 版も後ろの useMemo が走らなくなる)。
+  const resolveColumnsBase = createStableResult(createColumnResolver<T>(init.features));
   // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていくため、最後に受け取った列の入力を覚えます(開閉の前と後の
   //   列の並びを、本体とは別の解決で求める。本体の memo を崩さないため)。
   let lastColumnInputs: ColumnResolutionInputs<T> | null = null;
@@ -412,8 +416,10 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
       preview({ ...inputs, collapseColumns: follow.collapseFor(closed) }).orderedColumns.map((column) => column.key);
     return follow.remap(next, keysFor(state.closedColumnGroupKeys), keysFor(next.closedColumnGroupKeys));
   };
-  const resolvePaneLayout = createPaneLayoutResolver<T>();
-  const resolveVerticalLayout = createVerticalLayoutResolver<T>(init.features.autoHeight, init.features.rowHeights);
+  const resolvePaneLayout = createStableResult(createPaneLayoutResolver<T>());
+  const resolveVerticalLayout = createStableResult(
+    createVerticalLayoutResolver<T>(init.features.autoHeight, init.features.rowHeights),
+  );
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。

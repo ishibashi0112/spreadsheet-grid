@@ -20,6 +20,7 @@ import type { GridColumn, GridResolvedSlots } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';
 import type { GridPaneKind } from './GridHeaderRow';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 type GridBodyGroupRowProps<T> = {
   pane: GridPaneKind;
@@ -117,7 +118,7 @@ export function GridBodyGroupRow<T>(props: GridBodyGroupRowProps<T>) {
             const value = props.groupRow.aggregates[current.key];
             const kind = typeof current.aggFunc === 'string' ? current.aggFunc : 'custom';
             return { text: formatTotalRowCellText(current, { value, kind }), caption: resolveTotalRowCaption(kind, texts()) };
-          });
+          }, { equals: sameFields });
           const cell = (): CellCoord => ({ row: props.rowIndex, col: entry().logicalIndex });
           return (
             <div

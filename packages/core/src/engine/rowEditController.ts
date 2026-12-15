@@ -158,7 +158,9 @@ export type RowEditControllerArgs<T> = {
 export type RowEditController<T> = {
   update: (args: RowEditControllerArgs<T>) => void;
   // 行の編集の下書きを重ねた行モデル(active でなければ base のまま。base が同じなら同じオブジェクト)。
-  wrapRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
+  // 変更(2.0.0 / Solid の流儀 段 3): draftKey を渡すと、その値が変わるたびに別の行モデルを返します(下書きが変わったことを行モデルの
+  //   参照で知らせる Solid 版用。React 版は描き直しで getRow を読み直すので渡さない = base が同じなら同じ行モデル)。
+  wrapRowModel: (base: RowModel<T>, active: boolean, draftKey?: unknown) => RowModel<T>;
   // 検索と置換が探す行モデル(ページの前の全部の行)に下書きを重ねます。編集中の元の行と同じオブジェクトの行を下書きにし、
   //   下書きが変わるたびに新しいオブジェクトを返します(検索が探し直す)。active でなければ base のまま。
   wrapSearchRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
@@ -304,7 +306,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   // 表の外を押した後の保存(その押した所の click の処理の後に保存する。外のボタンの stopRowEdit({ cancel: true }) を先に効かせる)。
   let outsideSave: { session: RowEditSession<T>; win: Window; doc: Document; timer: ReturnType<typeof setTimeout> | null } | null = null;
   // 包んだ行モデル(base が同じなら同じオブジェクト)と、編集中の行の下書きを重ねた rows の控え。
-  let wrapped: { base: RowModel<T>; model: RowModel<T> } | null = null;
+  let wrapped: { base: RowModel<T>; draftKey: unknown; model: RowModel<T> } | null = null;
   let wrappedSearch: { base: RowModel<T>; session: RowEditSession<T> | null; version: number; model: RowModel<T> } | null = null;
   let wrappedRows: { rows: T[]; version: number; index: number; out: T[] } | null = null;
   let snapshot: RowEditSnapshot<T> | null = null;
@@ -1995,11 +1997,11 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     return snapshot;
   };
 
-  const wrapRowModel = (base: RowModel<T>, active: boolean): RowModel<T> => {
+  const wrapRowModel = (base: RowModel<T>, active: boolean, draftKey?: unknown): RowModel<T> => {
     if (!active) {
       return base;
     }
-    if (wrapped !== null && wrapped.base === base) {
+    if (wrapped !== null && wrapped.base === base && Object.is(wrapped.draftKey, draftKey)) {
       return wrapped.model;
     }
     const model: RowModel<T> = {
@@ -2029,7 +2031,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       pageHasMore: base.pageHasMore,
       newRow: base.newRow,
     };
-    wrapped = { base, model };
+    wrapped = { base, draftKey, model };
     return model;
   };
 

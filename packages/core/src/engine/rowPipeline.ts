@@ -43,7 +43,7 @@ import { buildServerSideQuery, serializeServerSideQuery } from '../logic/serverS
 import { isSameOrder, type LabelDisplay, type LabelRowLayout } from '../logic/labelRows';
 import type { AutosizeAggregateTextOf, AutosizeCellLeadingWidth } from '../logic/columnAutosize';
 import type { TotalRowCaptionLocaleText } from '../logic/totalRow';
-import { createMemo } from './memo';
+import { createMemo, createStableResult } from './memo';
 import type { GridCoreFeatures } from './features';
 import type { TreeStageInputs, TreeStageResolution } from './treeStage';
 import type { DiffStageInputs } from './diffStage';
@@ -457,7 +457,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     // 変更(label-row ①): labelLayout を渡すとラベル行を除いた恒等 order(データ行のみ)を返します。
     resolveBaseOrder: (rowCount: number, labelLayout?: LabelRowLayout | null): RowOrder =>
       labelLayout ? memoLabelFreeOrder(labelLayout, rowCount) : memoBaseOrder(rowCount),
-    resolveOrder: (inputs: RowOrderInputs<T>): RowOrderResolution => {
+    // 変更(2.0.0 / Solid の流儀 段 3): 並びと行モデルの解決は、出力の中身が前と同じなら前のオブジェクト(createStableResult)。
+    resolveOrder: createStableResult((inputs: RowOrderInputs<T>): RowOrderResolution => {
       const { rows, filterSortColumns, globalFilteredOrder, rowDragAvailable, labelLayout } = inputs;
       // 追加(manual-mode): 手動モードでは空定数へ差し替える(下流 memo の引数が安定し、絞り込み / 並べ替え /
       //   Float64 key 前計算のいずれも走らない)。
@@ -497,8 +498,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
         rowDragOperable: operable && !removedRowsShown,
         rowDragBlockedByRemovedRows: operable && removedRowsShown,
       };
-    },
-    resolveClientSideRowModel: (inputs: ClientSideRowModelInputs<T>): ClientSideRowModelResolution<T> => {
+    }),
+    resolveClientSideRowModel: createStableResult((inputs: ClientSideRowModelInputs<T>): ClientSideRowModelResolution<T> => {
       const {
         rows,
         order,
@@ -552,7 +553,7 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       }
       const rowModel = memoRowModel(groupedDisplay, labelDisplay, order, rows, rowKeyGetter);
       return { groupTree, groupedDisplay, labelDisplay, tree: null, rowModel, removedViewIndexes: null };
-    },
+    }),
     resolveServerSideQuery: (inputs: ServerSideQueryInputs): ServerSideQueryResolution => {
       const { isServerSide, globalFilterEnabled, globalText, columnFilterEnabled, columnFilters, sortingEnabled, sort } =
         inputs;

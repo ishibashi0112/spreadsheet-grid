@@ -37,6 +37,7 @@ import type {
   SpreadsheetGridDerivedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core';
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import type { GridColumn as UnboundGridColumn, GridUiState } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
@@ -994,7 +995,7 @@ function GridShellBody<T extends object>(
       globalText: globalFilterEnabled() && !manualFiltering() && filteringAvailable ? globalFilterText() : '',
       sort: manualSorting() ? EMPTY_DIFF_SORT : storedUi().sort,
     };
-  });
+  }, { equals: sameFields });
   const orderResolution = createMemo(() =>
     engine.rowPipeline.resolveOrder({
       rows: rows(),
@@ -1230,11 +1231,11 @@ function GridShellBody<T extends object>(
   //   行の編集の状態(編集中の行・下書きの版・エラー)。下書きが変わるたびに別の行モデルの参照にします(Solid は行モデルの参照で
   //   読み直す。React 版は描き直しで getRow を読み直す)。編集中の行のほかの行は同じ行のオブジェクトなので、行の部品は動きません。
   const rowEditSnapshot = createExternalStoreSignal(engine.rowEdit, 'rowEdit');
-  const rowModel = createMemo(() => {
-    const entry = entryRowModel();
-    const model = engine.rowEdit.wrapRowModel(entry, rowEditActive());
-    return model === entry || rowEditSnapshot() === null ? model : { ...model };
-  });
+  //   変更(2.0.0 / Solid の流儀 段 3): 下書きの状態を行モデルの入力(draftKey)として渡し、core が下書きごとに別の行モデルを作ります
+  //   (これまでは中身の同じ写し `{ ...model }` を作っていた = 開発時の UNSTABLE_MEMO_OUTPUT)。
+  const rowModel = createMemo(() =>
+    engine.rowEdit.wrapRowModel(entryRowModel(), rowEditActive(), rowEditActive() ? rowEditSnapshot() : null),
+  );
   // 区切る前の行モデル(検索・条件付き書式の min / max・列幅の自動調整・行選択のすべて選ぶ)。ページ送りが無ければ rowModel のまま。
   const fullRowModel = createMemo(() => (pageWindow() === null ? rowModel() : baseRowModel()));
   // このページの先頭の行の通し番号(ページ送りが無ければ 0)。
@@ -1782,7 +1783,7 @@ function GridShellBody<T extends object>(
       });
     }
     return items;
-  });
+  }, { equals: sameFields });
 
   // auto-height の測り方は core controllers/autoHeightMeasurer(描いたセルの器を測り、行高ストアへ入れ、上の行の高さが
   //   変わったら見ている行がずれないよう scrollTop を合わせる)。React 版はコミット後・描く前のレイアウト effect で update
@@ -1910,7 +1911,7 @@ function GridShellBody<T extends object>(
       .items()
       .map((item) => entries[item.index])
       .filter((entry): entry is PaneColumnEntry<T> => Boolean(entry));
-  });
+  }, { equals: sameFields });
   // ── セルの結合(1.16.0 / cellSpan。React 版と同じ) ──
   // 結合の表(core engine/cellSpanController。機能 cellSpan が無ければ代役 = 何もしない表)。serverSide・読み込み中の骨組み・行を
   //   引いている間は結ばない(行のドラッグは始める前に結合を外して描き直す)。描いた表はエンジンの reducer の包み(選択を広げる・
@@ -1938,7 +1939,7 @@ function GridShellBody<T extends object>(
   //   EFFECT_WRITES_OWN_SOURCE / EFFECT_RELAY_TEAR = 「effect で書き戻さず、memo で導く」)のとおりです。順番は React 版と同じ
   //   (削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)。
   // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
-  const orderedColumnKeyList = createMemo(() => orderedColumns().map((column) => column.key));
+  const orderedColumnKeyList = createMemo(() => orderedColumns().map((column) => column.key), { equals: sameFields });
   // 行の選択の controlled の記述子(rowSelection が先、無ければ selectedRowKeys の糖衣)。
   const controlledRowSelectionModel = createMemo((): RowSelectionModel | undefined => {
     if (props.rowSelection !== undefined) {
@@ -1985,7 +1986,7 @@ function GridShellBody<T extends object>(
     'effect',
     'changeNavClear',
   );
-  const selectionSnapshot = createMemo(() => buildSelectionSnapshot(ui().selection));
+  const selectionSnapshot = createMemo(() => buildSelectionSnapshot(ui().selection), { equals: sameFields });
   // 行のドラッグの間は結合を外します(始めるときはその場で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = (dragging: boolean) => {
     setRowDragging(dragging);
@@ -2037,7 +2038,7 @@ function GridShellBody<T extends object>(
       });
     }
     return ghosts.length === 0 ? items : [...ghosts, ...items];
-  });
+  }, { equals: sameFields });
   // アクティブセルが描かれているか(core logic/cellPlacement。React 版と共用)。aria-activedescendant と、IME の入力受けを
   //   描かれたセルへ合わせ直す合図に使います。
   const activeCellRendered = createMemo(
@@ -2199,7 +2200,7 @@ function GridShellBody<T extends object>(
       detailActive: v.detailActive,
       detailExtras: v.detailExtras,
     };
-  });
+  }, { equals: sameFields });
   // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前)の枠。細い枠と同じ塗り(重なった所は塗りが重なって濃くなる)。
   const extraSelectionRects = createMemo(() => {
     const extras = extraSelections();
@@ -2226,8 +2227,9 @@ function GridShellBody<T extends object>(
   });
   const selectedColumnRuns = () => selectionLookup()?.columnRuns;
   const selectionExtents = createMemo(() => resolveSelectionExtents(ui().selection, paneLayout(), viewRowCount()));
-  const selectionBand = createMemo(() =>
-    resolveSelectionBand(selectionExtents(), vertical().windowFirstRow, vertical().windowLastRow, vertical().rowMetrics),
+  const selectionBand = createMemo(
+    () => resolveSelectionBand(selectionExtents(), vertical().windowFirstRow, vertical().windowLastRow, vertical().rowMetrics),
+    { equals: sameFields },
   );
   // 展開行があるときは、選択の縦の帯を展開行の帯を避けた複数の矩形に分けます(無いときは 1 つ。React 版と同じ)。
   const selectionBandSegments = createMemo(() =>
@@ -2553,27 +2555,31 @@ function GridShellBody<T extends object>(
     const className = labelRowClassName();
     return typeof className === 'function' ? className(labelRow.row) : className;
   };
-  const labelRowLayerCenter = createMemo((): GridBodyLabelRowLayer<T> | undefined =>
-    labelRowEnabled() && labelRowFeature
-      ? {
-          Row: labelRowFeature.BodyLabelRow,
-          renderContent: renderLabelRowContent(),
-          contentStickyLeft: detailCardStickyLeft(),
-          contentWidth: detailCardWidth(),
-          resolveRowSlot: resolveLabelRowSlot,
-        }
-      : undefined,
+  const labelRowLayerCenter = createMemo(
+    (): GridBodyLabelRowLayer<T> | undefined =>
+      labelRowEnabled() && labelRowFeature
+        ? {
+            Row: labelRowFeature.BodyLabelRow,
+            renderContent: renderLabelRowContent(),
+            contentStickyLeft: detailCardStickyLeft(),
+            contentWidth: detailCardWidth(),
+            resolveRowSlot: resolveLabelRowSlot,
+          }
+        : undefined,
+    { equals: sameFields },
   );
-  const labelRowLayerBand = createMemo((): GridBodyLabelRowLayer<T> | undefined =>
-    labelRowEnabled() && labelRowFeature
-      ? {
-          Row: labelRowFeature.BodyLabelRow,
-          renderContent: null,
-          contentStickyLeft: 0,
-          contentWidth: 0,
-          resolveRowSlot: resolveLabelRowSlot,
-        }
-      : undefined,
+  const labelRowLayerBand = createMemo(
+    (): GridBodyLabelRowLayer<T> | undefined =>
+      labelRowEnabled() && labelRowFeature
+        ? {
+            Row: labelRowFeature.BodyLabelRow,
+            renderContent: null,
+            contentStickyLeft: 0,
+            contentWidth: 0,
+            resolveRowSlot: resolveLabelRowSlot,
+          }
+        : undefined,
+    { equals: sameFields },
   );
   const stickyLabelSlot = createMemo(() => {
     const entry = stickyLabelEntry();
@@ -4629,11 +4635,17 @@ function GridShellBody<T extends object>(
       : undefined;
   });
   // 追加(1.21.0 / 印刷): 印刷の表の材料(条件付き書式の列ごとの最小・最大は印刷するときに読む)。
-  const printArgs = createMemo(() => ({
-    getConditionalFormatStats: features.conditionalFormat ? () => untrack(conditionalFormatStats) : undefined,
-    globalFilter: globalFilterEnabled(),
-    advancedFilter: advancedFilterActive(),
-  }));
+  //   変更(2.0.0 / Solid の流儀 段 3): 最小・最大を読む関数は 1 回だけ作ります(memo の中で作ると、絞り込みの切り替えのたびに
+  //   中身の同じ新しいオブジェクトになっていた = 開発時の UNSTABLE_MEMO_OUTPUT)。
+  const getPrintConditionalFormatStats = features.conditionalFormat ? () => untrack(conditionalFormatStats) : undefined;
+  const printArgs = createMemo(
+    () => ({
+      getConditionalFormatStats: getPrintConditionalFormatStats,
+      globalFilter: globalFilterEnabled(),
+      advancedFilter: advancedFilterActive(),
+    }),
+    { equals: sameFields },
+  );
   connectController(engine.gridApi, () => ({
     scrollContainerRef,
     dispatch,
@@ -4894,7 +4906,7 @@ function GridShellBody<T extends object>(
     const activeCell = ui().activeCell;
     const selection = ui().selection;
     return offset === 0 ? { activeCell, selection } : shiftSelectionRows({ activeCell, selection }, offset);
-  });
+  }, { equals: sameFields });
   // 追加(1.19.0 / 複数の範囲): 足した範囲(通し番号)と、すべての範囲(足した順。最後が selection。React 版の useGridBarContext と同じ)。
   const barExtraSelections = createMemo(() => {
     const extras = extraSelections();
@@ -4916,7 +4928,7 @@ function GridShellBody<T extends object>(
       : selection === null
         ? extras
         : [...extras, selection];
-  });
+  }, { equals: sameFields });
   // 範囲が 2 つ以上のときの下部バーの範囲の文字(3 つ + 「ほか N」)と数(すべての範囲の和)。
   const rangesSummary = createMemo(() => {
     const ranges = selectionRanges();
@@ -4946,7 +4958,7 @@ function GridShellBody<T extends object>(
     sortState: ui().sort,
     activeCell: barSelection().activeCell,
     selection: barSelection().selection,
-  }));
+  }), { equals: sameFields });
   // フィルターの機能が無い構成ではフィルターが行に効かないので、状態にあっても「絞り込み: …」に数えない(React 版の
   //   filtersApplied)。
   const derivedSummary = createMemo((): SpreadsheetGridDerivedSummary => {
@@ -5091,10 +5103,12 @@ function GridShellBody<T extends object>(
     </Show>
   );
   // 追加(1.13.0 / 差分の表示 showRemoved): 削除の行の描画設定(行番号の読み上げの名前。React 版と同じ)。
-  const removedRowLayer = createMemo((): GridBodyRemovedRowLayer | undefined =>
-    diffShowRemoved() && removedViewIndexes()
-      ? { description: (localeTexts() as unknown as DiffViewTexts).diffRemovedRow }
-      : undefined,
+  const removedRowLayer = createMemo(
+    (): GridBodyRemovedRowLayer | undefined =>
+      diffShowRemoved() && removedViewIndexes()
+        ? { description: (localeTexts() as unknown as DiffViewTexts).diffRemovedRow }
+        : undefined,
+    { equals: sameFields },
   );
   // 追加(1.13.0 / 差分の表示): 下部バーの差分の件数(追加・削除・変更)と変更を回る ▲ ▼(ユーザー判断 D。React 版と同じ)。
   //   部品は 1 回だけ作り、件数とボタンの状態は props の式が追う(作り直すと押したボタンのフォーカスが外れる)。
@@ -5700,7 +5714,7 @@ function GridShellBody<T extends object>(
   const columnGroupStickyInset = createMemo(() => ({
     left: paneResolution().leftPaneTotalWidth + paneResolution().centerLeadingWidth,
     right: paneResolution().rightPaneTotalWidth,
-  }));
+  }), { equals: sameFields });
   const getColumnHeaderSpanRows = (columnKey: string) => {
     const tree = columnGroupTree();
     return tree && columnGroupsFeature ? columnGroupsFeature.columnHeaderSpanRows(tree, columnKey) : 0;

@@ -48,6 +48,7 @@ import { createExternalStoreSignal } from '../primitives/externalStore';
 import { readEventKey } from '../primitives/eventKey';
 import { px } from '../primitives/style';
 import { createHeldValue } from '../primitives/heldValue';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 type HeaderFilterTexts = FeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
@@ -394,8 +395,10 @@ export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
   const snapshot = createExternalStoreSignal(controller, 'headerFilterStore');
   const focusedKey = () => snapshot().focusedColumnKey;
   // 中央のペインでは、フォーカスのある欄の列が横の仮想化で外れても描き続けます。
-  const entries = createMemo(() =>
-    props.pane === 'center' ? withFocusedHeaderFilterEntry(props.renderEntries, props.paneEntries, focusedKey()) : props.renderEntries,
+  const entries = createMemo(
+    () =>
+      props.pane === 'center' ? withFocusedHeaderFilterEntry(props.renderEntries, props.paneEntries, focusedKey()) : props.renderEntries,
+    { equals: sameFields },
   );
 
   const handleFocusIn = (event: FocusEvent) => {

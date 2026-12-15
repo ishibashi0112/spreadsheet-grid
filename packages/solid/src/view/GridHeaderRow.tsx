@@ -23,6 +23,7 @@ import type { GridColumn, GridResolvedSlots, SolidGridTypes } from '../model/gri
 import { useGridLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';
 import { RowSelectionCheckbox } from './RowSelectionCheckbox';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 // ホバーで出る操作をラベルと状態の間に並べる見出しの幅の下限(px)。React 版の view/GridHeaderRow.tsx と同じ値。
 const HEADER_INLINE_ACTIONS_MIN_WIDTH = 120;
@@ -144,7 +145,7 @@ export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
       <For each={props.entries} keyed={(entry) => entry.column.key}>
         {(entry) => {
           // 列と位置と幅は memo で受ける(列の並びの配列が作り直されても、値が同じなら見出しの中身を作り直さない)。
-          const column = createMemo(() => entry().column as unknown as GridColumn<T>);
+          const column = createMemo(() => entry().column as unknown as GridColumn<T>, { equals: sameFields });
           const colIndex = createMemo(() => entry().logicalIndex);
           const size = createMemo(() => entry().paneLocalSize);
           const isFiltered = () => isActiveColumnFilterValue(props.columnFilterValues[column().key]);

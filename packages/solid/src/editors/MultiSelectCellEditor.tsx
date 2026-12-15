@@ -41,6 +41,7 @@ import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type MultiSelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -252,7 +253,7 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
     const list = results();
     const window_ = resolveSelectListWindow(scrollTop(), viewportHeight(), rowHeight, list.length);
     return list.slice(window_.start, window_.end).map((result, offset) => ({ result, index: window_.start + offset }));
-  });
+  }, { equals: sameFields });
   const listShown = () => placement() !== null && results().length > 0;
   const activeId = () => {
     const { highlight } = snapshot();

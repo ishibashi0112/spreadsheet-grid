@@ -25,6 +25,7 @@ import type { GlobalFilterStatus, GridColumn } from '@ishibashi0112/spreadsheet-
 import type { ColumnFilterValue, GridAdvancedFilter, GridGlobalFilterMatch } from '@ishibashi0112/spreadsheet-grid-core';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type FilterOrderInputs<T> = {
   rows: () => T[];
@@ -76,11 +77,11 @@ export function createFilterOrder<T>(inputs: FilterOrderInputs<T>): FilterOrder 
     { equals: sameGlobalFilterKey<T> },
   );
   const enabled = () => inputs.globalFilterEnabled() && !inputs.manualFiltering();
-  const syncResult = createMemo(() => resolveSyncGlobalFilteredOrder(key(), text(), enabled()));
+  const syncResult = createMemo(() => resolveSyncGlobalFilteredOrder(key(), text(), enabled()), { equals: sameFields });
   const runner = createGlobalFilteredOrderRunner<T>();
   connectController(runner, () => ({ ...key(), needsAsync: syncResult() === null }), 'render', 'globalFilter');
   const snapshot = createExternalStoreSignal(runner, 'globalFilterStore');
-  const result = createMemo(() => selectGlobalFilteredOrderResult<T>(syncResult(), snapshot(), key()));
+  const result = createMemo(() => selectGlobalFilteredOrderResult<T>(syncResult(), snapshot(), key()), { equals: sameFields });
 
   // 相対日付プリセット(監査 L-15)。手動フィルター(manualFiltering)では行を絞り込まないので見張りません。
   //   変更(1.21.0): 詳細フィルターの日付のプリセットも見ます(React 版と同じ)。

@@ -24,6 +24,7 @@ import { isInsideDetailCardOf } from '@ishibashi0112/spreadsheet-grid-core/inter
 import type { GridColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { ColumnFilterValue } from '@ishibashi0112/spreadsheet-grid-core';
 import type { FilterManagementAddableColumn, FilterManagementEntry } from '../view/FilterManagementPanel';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 type ElementRef<E> = { readonly current: E | null };
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
@@ -93,7 +94,7 @@ export function createFilterManagement<T>(inputs: FilterManagementInputs<T>): Fi
       }
     }
     return result;
-  });
+  }, { equals: sameFields });
 
   // 「フィルターを追加」の候補(見えている・filterType がある・まだ掛けていない列。グループ化の最中はグループ元の列も)。
   const addableColumns = createMemo(() => {

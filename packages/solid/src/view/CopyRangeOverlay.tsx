@@ -2,7 +2,8 @@
 //   features/motionExtras の部品で、React 版の CopyRangeOverlay.tsx / ColumnHoverOverlay.tsx と同じ DOM と class。座標は
 //   選択範囲の塗り(view/Overlay)と同じ(ペインの中 + leadingWidth / headerHeight / baseOffset)で、点線とアニメーションは
 //   style.css(.ssg-copy-range-overlay / .ssg-col-hover-overlay)。
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import type { JSX } from '@solidjs/web';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { px } from '../primitives/style';
@@ -24,8 +25,11 @@ const placement = (props: PlacedOverlayProps, rect: OverlayRect): JSX.CSSPropert
 });
 
 export function CopyRangeOverlay(props: PlacedOverlayProps & { slot?: GridResolvedSlot | undefined }) {
+  // 変更(2.0.0 / Solid の流儀 段 3): 矩形は中身が同じなら前のオブジェクトのまま受けます(置き場所は描くたびに新しいオブジェクトで
+  //   求まるので、そのまま <Show when> に渡すと条件の memo が毎回変わる = 開発時の UNSTABLE_MEMO_OUTPUT)。
+  const rect = createMemo(() => props.rect, { equals: sameFields });
   return (
-    <Show when={props.rect}>
+    <Show when={rect()}>
       {(rect) => (
         <div
           class={['ssg-copy-range-overlay', props.slot?.className]}
@@ -38,8 +42,9 @@ export function CopyRangeOverlay(props: PlacedOverlayProps & { slot?: GridResolv
 }
 
 export function ColumnHoverOverlay(props: PlacedOverlayProps) {
+  const rect = createMemo(() => props.rect, { equals: sameFields });
   return (
-    <Show when={props.rect}>
+    <Show when={rect()}>
       {(rect) => <div class="ssg-col-hover-overlay" style={placement(props, rect())} data-ssg-col-hover="" />}
     </Show>
   );

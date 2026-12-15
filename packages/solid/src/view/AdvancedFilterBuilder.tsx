@@ -64,6 +64,7 @@ import type { PopupLocaleText } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { usePopupLocaleText } from '../context/localeText';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { createInputValue } from '../primitives/inputValue';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 // 組み立ての画面で選べる列(絞り込める列。'auto' は決めた種類)。
 //   hidden: 見えていない列(列の選択の候補には出さないが、その列の条件は読んで描く。React 版と同じ)。
@@ -250,8 +251,10 @@ function ConditionRow(props: ConditionRowProps) {
   const complete = createMemo(() => isAdvancedFilterDraftConditionComplete(props.condition, props.resolveFilterType));
   const columnMissing = createMemo(() => !props.columns.some((column) => column.key === props.condition.columnKey));
   // 列の選択の候補は見えている列だけ(見えていない列は、その列の条件の行だけに出す)。
-  const options = createMemo(() =>
-    props.columns.filter((column) => !column.hidden || column.key === props.condition.columnKey),
+  const options = createMemo(
+    () =>
+      props.columns.filter((column) => !column.hidden || column.key === props.condition.columnKey),
+    { equals: sameFields },
   );
   const bindColumn = createSelectValue(
     () => props.condition.columnKey,

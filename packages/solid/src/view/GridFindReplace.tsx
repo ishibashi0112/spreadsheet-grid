@@ -5,7 +5,7 @@
 //   - GridFindScopeOverlay: 「選んだ範囲だけ」の範囲の薄い色(選択の塗りと同じ座標系)。
 //   入力欄の値は置換後の文字(ハンドルの replaceNext(text) でも変わる)。今の値と違うときだけ書きます(変換中の文字を消さない。
 //   検索の入力欄と同じ)。チェックボックスは状態から決めた値で書き直します(範囲が無くて入れられないときは外れたまま)。
-import { Show, createRenderEffect, createSignal, untrack } from 'solid-js';
+import { Show, createMemo, createRenderEffect, createSignal, untrack } from 'solid-js';
 import type {
   FindReplaceNotice,
   FindReplaceSnapshot,
@@ -15,6 +15,7 @@ import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/int
 import type { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { useFeatureLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import type { OverlayRect } from './Overlay';
 
 type FindReplaceTexts = FeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>;
@@ -201,8 +202,11 @@ export function GridFindScopeOverlay(props: {
   leadingWidth: number;
   baseOffset: number;
 }) {
+  // 変更(2.0.0 / Solid の流儀 段 3): 矩形は中身が同じなら前のオブジェクトのまま受けます(置き場所は描くたびに新しいオブジェクトで
+  //   求まるので、そのまま <Show when> に渡すと条件の memo が毎回変わる = 開発時の UNSTABLE_MEMO_OUTPUT)。
+  const rect = createMemo(() => props.rect, { equals: sameFields });
   return (
-    <Show when={props.rect}>
+    <Show when={rect()}>
       {(rect) => (
         <div
           class="ssg-find-scope-overlay"

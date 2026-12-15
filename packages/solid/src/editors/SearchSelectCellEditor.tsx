@@ -46,6 +46,7 @@ import { px } from '../primitives/style';
 import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type SearchSelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -262,7 +263,7 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
     const list = results();
     const window_ = resolveSelectListWindow(scrollTop(), viewportHeight(), rowHeight, list.length);
     return list.slice(window_.start, window_.end).map((result, offset) => ({ result, index: window_.start + offset }));
-  });
+  }, { equals: sameFields });
   // 一覧(listbox)を出しているか。候補が 0 件・取得中・失敗のときは知らせの行だけです。
   const listShown = () => placement() !== null && results().length > 0;
   const activeId = () => {

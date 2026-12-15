@@ -16,6 +16,7 @@ import {
 import type { MultiRangeSelectionCore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type SelectionAggregatesArgs<T> = {
   enabled: boolean;
@@ -55,7 +56,7 @@ export function createSelectionAggregates<T>(args: () => SelectionAggregatesArgs
   });
   const rowModel = createMemo(() => args().rowModel);
   const key = createMemo(() => ({ rowModel: rowModel(), target: target() }));
-  const syncResult = createMemo(() => resolveSyncSelectionAggregates(key()));
+  const syncResult = createMemo(() => resolveSyncSelectionAggregates(key()), { equals: sameFields });
   const runner = createSelectionAggregatesRunner<T>();
   connectController(
     runner,
