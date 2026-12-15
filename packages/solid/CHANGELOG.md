@@ -11,7 +11,7 @@
 ### 挙動の変化
 
 - 行の受け取り方を Solid 2.0 の流儀に合わせました。グリッドは `rows` をそのまま読み、自分の編集は Solid の `createOptimistic` で出します(今までは行を中継の effect で写し、利用者の遷移の外へ出していました)。非同期の行の取り直しの間は、Solid の保留のとおり画面を前のままにし、その間のアクティブセルの移動や選択は新しい行が届いてから効きます(今までは前の行のまま操作できました。消えはしません)。前の行のまま操作させたいときは `rows={latest(rows)}` と渡してください(React 版の `use` + 遷移と同じ動き)。保存の `action` の間はグリッドの編集が画面に残り、`action` が失敗したら戻ります。開発時に行の中継で出ていた Solid の知らせ `EFFECT_RELAY_TEAR` は出なくなりました。
-- `rows` を `createStore` で持つ表で、利用者の `action` の中で書いた store の中身は、`action` が終わってから表に出るようになりました(signal で持つ表と同じ。Solid 2.0 の保留のとおり)。グリッドの編集は今までどおりすぐ出ます。保存の間も書いた値を見せたいときは、store を先に書いてから `action` を始めてください(signal の `setRows(next)` → `save(next)` と同じ順)。store の中身は effect で追わず、行の数に合わせて分けた memo で追うようにしました(今までは effect の中の書き込みで知らせ、利用者の遷移の外へ出していました)。
+- 利用者の `action` の中で書いた行は、`action` が終わってから表に出るようになりました(`rows` を signal で持つ表も `createStore` で持つ表も。Solid 2.0 の `action` の保留のとおり。1.x は行を中継の effect で写していたので、すぐ出ていました)。グリッドの編集(`onRowsChange` で受けた行)は今までどおりすぐ出ます。保存の間も書いた値を見せたいときは、行を `createOptimistic` / `createOptimisticStore` で持つか、行を先に書いてから `action` を始めてください(`setRows(next)` → `save(next)` の順)。store の中身は effect で追わず、行の数に合わせて分けた memo で追うようにしました(今までは effect の中の書き込みで知らせ、利用者の遷移の外へ出していました)。
 - 開発時の Solid の知らせを隠さないようにしました。1.x は effect の形をまねて `EFFECT_RELAY_TEAR` を出さないようにしていましたが(`outsideGraphApply`)、これをやめ、導ける値は memo に、測る所は外から読む形に直しました。開発時に出るのは、DOM を測って高さを書く `autoHeightMeasurer`(`autoHeight` の列)・サーバーの応答で表を作り直す `serverSideRowModel`(`dataSource`)・列の幅を合わせ直す `reconcileColumnWidths` の知らせだけです(理由と直す見通しはドキュメントの「Solid で使う」の注意)。1.x で出ていた `history` / `filterPopover` / `changeTracker` / `storeRowsTracker` などの名前の知らせは出ません。
 
 ### 修正

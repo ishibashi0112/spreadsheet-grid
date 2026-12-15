@@ -77,7 +77,8 @@ describe('React 版と同じ変更の追跡', () => {
     await expectParity({
       features: ['changeTracking'],
       props: props(),
-      watch: ['onRowsChange', 'onChangesChange'],
+      // 変更(2.0.0 の点検 U2-01): アクティブセルの通知も一緒に見ます(元に戻す / やり直すの後の onChangesChange との順)。
+      watch: ['onRowsChange', 'onChangesChange', 'onActiveCellChange'],
       steps: async (ctx) => {
         ctx.snapshot('はじめ(印なし)');
         await edit(ctx, 1, 'name', 'ボルト');

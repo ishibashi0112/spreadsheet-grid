@@ -21,29 +21,45 @@ npm install @ishibashi0112/spreadsheet-grid-solid@^2.0.0
 
 | 変わったこと | 確かめる表 | 1.x と同じにするには |
 | --- | --- | --- |
-| [Excel のキー](#excel-のキーが既定で効く)が既定で効く | `Ctrl+D` / `Ctrl+R` などを自分で処理している表 | `excelShortcuts={false}` か、6 つのキーを `false` |
-| [複数の範囲](#複数の範囲が既定で選べる)が既定で選べる | `onCellClick` で `ctrlKey` / `metaKey` を見ている表 | `multiRangeSelection={false}` |
-| [date のエディタ](#date-のエディタの既定がカレンダー)の既定がカレンダー | テストで `input[type="date"]` を探している表 | `editor: { type: 'date', picker: 'native' }` |
+| [Excel のキー](#excel-のキーが既定で効く)が既定で効く | `Ctrl+D` / `Ctrl+R` などを自分で処理している表 | 6 つのキーを `false`(`excelShortcuts={false}` は切り取りも止める) |
+| [複数の範囲](#複数の範囲が既定で選べる)が既定で選べる | `onCellClick` で `ctrlKey` / `metaKey` を見ている表・チェックボックスの列 | `multiRangeSelection={false}` |
+| [date のエディタ](#date-のエディタの既定がカレンダー)の既定がカレンダー | テストで `input[type="date"]` を探している表・`↑` / `↓` で日付を動かす使い方 | `editor: { type: 'date', picker: 'native' }` |
 | [範囲の外の右クリック](#範囲の外の右クリックで選択が移る)で選択が移る | `onContextMenuOpen` で `isTargetSelected` を見ている表 | 戻す書き方はありません |
 | [やり直すの後](#やり直すの後はやり直したセルを選ぶ)はやり直したセルを選ぶ | — | 戻す書き方はありません |
 | [`/ai` の残した条件](#ai-の残した条件は-kept-に入る)は `kept` に入る | `dropped` を記録している表 | `kept` を数えない |
 | [行の型](#型)は `T extends object` | グリッドを包む汎用の部品 | `<T extends object>` と書く |
-| [Solid 版の行の受け取り方](#solid-版の行の受け取り方) | 非同期に行を取り直す表・`action` の中で store を書く表 | `rows={latest(rows)}` ほか |
+| [Solid 版の行の受け取り方](#solid-版の行の受け取り方) | 非同期に行を取り直す表・`action` の中で行を書く表 | `rows={latest(rows)}` ほか |
 
 ## 型
 
-行の型の型引数は、グリッドの部品と同じ `T extends object` になりました(`SpreadsheetGridProps<T>` と、`GridColumn<T>` / `SpreadsheetGridHandle<T>` など行の型を受ける公開の型すべて)。行にオブジェクトを使う普通の書き方では何も変わりません。グリッドを包む汎用の部品は、型引数に制約を付けます。
+行の型の型引数は、グリッドの部品と同じ `T extends object` になりました(`SpreadsheetGridProps<T>` と、`GridColumn<T>` / `SpreadsheetGridHandle<T>` など行の型を受ける公開の型すべて。1.x はグリッドの部品だけが `T extends object` でした)。行にオブジェクトを使う普通の書き方では何も変わりません。型エラー(TS2344「Type 'T' does not satisfy the constraint 'object'」)になるのは、次の 2 つの書き方です。
 
-```tsx
-// 1.x
-function MyGrid<T>(props: SpreadsheetGridProps<T>) {
-  return <SpreadsheetGrid {...props} />;
-}
-// 2.0
-function MyGrid<T extends object>(props: SpreadsheetGridProps<T>) {
-  return <SpreadsheetGrid {...props} />;
-}
-```
+- 行の型を決めない所の `unknown`: `object` か、その表の行の型にします。
+
+  ```tsx
+  // 1.x では通った
+  const ref = useRef<SpreadsheetGridHandle<unknown>>(null);
+  // 2.0
+  const ref = useRef<SpreadsheetGridHandle<object>>(null);
+  ```
+
+- 行の型を受ける汎用の関数・部品(列の定義を作る関数・ハンドルを受ける関数・グリッドを包む部品): 型引数に制約を付けます。
+
+  ```tsx
+  // 1.x では通った
+  function textColumn<T>(key: string, title: string): GridColumn<T> {
+    return { key, title, editable: true };
+  }
+  // 2.0
+  function textColumn<T extends object>(key: string, title: string): GridColumn<T> {
+    return { key, title, editable: true };
+  }
+
+  // グリッドを包む部品(1.x から <T extends object> が要った)
+  function MyGrid<T extends object>(props: SpreadsheetGridProps<T>) {
+    return <SpreadsheetGrid {...props} />;
+  }
+  ```
 
 右クリックメニューの `params`(型 `GridContextMenuParams`)の `revertItems` / `defaultItems` / `selectionRanges` は必須になりました。グリッドは 1.x からいつも入れていたので、読むコードの `?? []` は要りません。テストなどで `params` を自分で作っているときは 3 つを足します。
 
@@ -63,12 +79,12 @@ const params: GridContextMenuParams<Row> = {
 `Ctrl+X` / `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` が、`excelShortcuts` を書かない表でも効きます(1.x の既定は `Ctrl+X` だけ)。グリッドにフォーカスがある間は、`Ctrl+D` / `Ctrl+R` はブラウザのブックマーク / 再読み込みではなくグリッドの操作です。詳しくは [Excel のキー](/docs/guides/keyboard#excel-のキーexcelshortcuts)。
 
 ```tsx
-// すべて止める(切り取りも止める)
-<SpreadsheetGrid excelShortcuts={false} />
 // 1.x と同じ(切り取りだけ)
 <SpreadsheetGrid
   excelShortcuts={{ fillDown: false, fillRight: false, fillSelection: false, today: false, selectRow: false, selectColumn: false }}
 />
+// すべて止める(1.x で効いていた切り取りの Ctrl+X も止まる)
+<SpreadsheetGrid excelShortcuts={false} />
 ```
 
 自分でこれらのキーを処理している表は、グリッドが受けたキーの `event.defaultPrevented` が `true` なので、それを見て止めてください。`/lite` は `excelShortcutsFeature` を入れた構成だけで効きます。
@@ -76,6 +92,8 @@ const params: GridContextMenuParams<Row> = {
 ### 複数の範囲が既定で選べる
 
 `Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押すと、範囲を足せます(1.x は `multiRangeSelection` を書いた表だけ)。下部バーの数と集計・`Delete`・コピー(行か列がそろうとき)・標準の右クリックの項目は、すべての範囲に効きます。詳しくは [複数の範囲](/docs/guides/multi-range-selection)。
+
+チェックボックスの列のセルを `Ctrl` を押しながら押したときは、値を切り替えずに範囲を足します(1.x は値を切り替えていた)。`Ctrl` を押しながらのクリックで値を切り替える使い方をしていたら、`multiRangeSelection={false}` で 1.x と同じになります。
 
 ```tsx
 // 範囲を 1 つに保つ(1.x と同じ)
@@ -94,9 +112,13 @@ const params: GridContextMenuParams<Row> = {
 
 タッチが主の端末で値から開いたときと、`/lite` で `dateTimeEditorsFeature` を入れない構成は、今までどおりブラウザの日付の入力欄です。テストで値を `'YYYY-MM-DD'` で打つものはそのまま動きますが、`input[type="date"]` で入力欄を探していたものは文字の入力欄を探すように直します。
 
+カレンダーのエディタの `↑` / `↓` は日付を 1 日ずつ動かします(1.x のブラウザの入力欄は、カーソルのある年・月・日の部分を動かしていた)。
+
 ### 範囲の外の右クリックで選択が移る
 
-選んだ範囲の外で右クリックしてメニューを開くと、選択とアクティブセルをそのセル(行番号ならその行)へ移してから開きます(Excel・Google スプレッドシートと同じ)。範囲の中の右クリックは範囲のまま、キー(`Shift+F10` / メニューキー)で開くときと編集中は移しません。そのため `params.isTargetSelected` はマウスの右クリックではいつも `true` で、`params.selection` / `activeCell` / `selectionRanges` は移した後の選択です。
+選んだ範囲の外で右クリックしてメニューを開くと、選択とアクティブセルをそのセル(行番号ならその行)へ移してから開きます(Excel・Google スプレッドシートと同じ)。範囲の中の右クリックは範囲のまま、キー(`Shift+F10` / メニューキー)で開くときと編集中は移しません。そのため `params.isTargetSelected` はマウスの右クリックではいつも `true` で、`params.selection` / `activeCell` / `selectionRanges` は移した後の選択です。通知は `onActiveCellChange`(移したセル)→ `getContextMenuItems` → `onContextMenuOpen` の順です。
+
+選択が移るので、メニューを `Esc` で閉じた後の 2 回目の `Esc` は、選んだ範囲を解く代わりにグリッドの外へ届きます。Mantine の `Modal` など `Esc` で閉じるダイアログの中の表では、範囲の外の右クリック → `Esc` → `Esc` でダイアログが閉じます(1.x は 2 回目の `Esc` で範囲が解けていた)。
 
 ### やり直すの後はやり直したセルを選ぶ
 
@@ -121,9 +143,9 @@ const params: GridContextMenuParams<Row> = {
   <SpreadsheetGrid rows={latest(rows)} />;
   ```
 
-- **`rows` を `createStore` で持ち、`action` の中で store を書く表**: `action` の中で書いた中身は、`action` が終わってから表に出ます(signal で持つ表と同じ)。保存の間も書いた値を見せたいときは、store を先に書いてから `action` を始めます。グリッドの編集は今までどおりすぐ出ます。
+- **利用側が `action` の中で行を書く表**(signal で持つ表も `createStore` で持つ表も): `action` の中で書いた行は、`action` が終わってから表に出ます(Solid の `action` の決まりどおり。1.x はすぐ出ていた)。保存の間も書いた値を見せたいときは、行を `createOptimistic` / `createOptimisticStore` で持つか、行を先に書いてから `action` を始めます。グリッドの編集(`onRowsChange` で受けた行)は今までどおりすぐ出ます。
 
-開発時の Solid の知らせは隠さないようにしました。開発時に出るのは `autoHeightMeasurer`(`autoHeight` の列)・`serverSideRowModel`(`dataSource`)・`reconcileColumnWidths` の知らせだけです(理由は [Solid で気をつけること](/docs/solid/notes))。グリッドが利用側の通知を呼ぶ前後で利用側の effect が投げた例外は、黙って捨てずに `window` の `error` のイベントへ届くようになりました。
+開発時の Solid の知らせは隠さないようにしました。開発時に出るのは `autoHeightMeasurer`(`autoHeight` の列)・`serverSideRowModel`(`dataSource`)・`reconcileColumnWidths` の知らせだけです(理由は [Solid で気をつけること](/docs/solid/notes))。非同期に行を取り直す表で、利用側の部品が取り直しの間に `STACKED_HOLDS` / `SILENT_HOLD` の知らせを出すことがあります。グリッドではなく、保留中の値を読んでいる利用側の部品(件数の表示など)の知らせで、その読み方を `latest(rows)` にすると出なくなります。グリッドが利用側の通知を呼ぶ前後で利用側の effect が投げた例外は、黙って捨てずに `window` の `error` のイベントへ届くようになりました。
 
 ## core を直接使っているとき
 

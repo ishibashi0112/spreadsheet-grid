@@ -544,11 +544,17 @@ check('onContextMenuOpen fired', (await events(page, 'onContextMenuOpen')).lengt
 await page.getByText('ログ').click();
 await waitIdle(page, 100);
 check('context item onSelect ran & menu closed', (await events(page, 'ctx-select')).length === 1 && (await page.locator('.ssg-menu-panel').count()) === 0);
-// 右クリックで選択が変わらない
+// 範囲の外の右クリックは選択をそのセルへ移し(2.0.0 から。Excel と同じ)、選んだ所の中の右クリックは選択を変えない
 const actBefore = await active();
 await cell(page, 7, 'name').click({ button: 'right' });
 await waitIdle(page, 100);
-check('right click does not change selection', JSON.stringify(await active()) === JSON.stringify(actBefore));
+const actOutside = await active();
+check('right click outside the selection moves it to that cell (2.0.0)', actOutside?.row === 7 && actOutside?.col === actBefore?.col && (await page.locator('.ssg-menu-panel[role="menu"]').count()) === 1, { actBefore, actOutside });
+await page.keyboard.press('Escape');
+await waitIdle(page, 100);
+await cell(page, 7, 'name').click({ button: 'right' });
+await waitIdle(page, 100);
+check('right click inside the selection does not change it', JSON.stringify(await active()) === JSON.stringify(actOutside), await active());
 await page.keyboard.press('Escape');
 
 // ---- 12. 状態往復 ----

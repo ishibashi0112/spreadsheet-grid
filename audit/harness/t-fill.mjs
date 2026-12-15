@@ -244,8 +244,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await page.evaluate(() => window.__grid.applyState({ ...window.__grid.getState(), sort: [] }));
   await page.evaluate(() => window.__grid.undo());
   await waitIdle(page, 150);
-  // ハンドルを押すと開いているコンテキストメニューを閉じる(ハーネスはコンテキストメニュー有効)
-  await cell(page, 8, 'name').click({ button: 'right' });
+  // ハンドルを押すと開いているコンテキストメニューを閉じる(ハーネスはコンテキストメニュー有効)。2.0.0 から範囲の外の右クリックは
+  //   選択をそのセルへ移し、ハンドルがメニューの下に隠れるので、縦に長い範囲の上の端を右クリックする(選択は変わらない)
+  await selectRange(page, 1, QTY, 8, QTY);
+  await waitIdle(page);
+  await cell(page, 1, 'qty').click({ button: 'right' });
   await waitIdle(page, 120);
   const ctxOpen = await page.locator('.ssg-menu-panel[role="menu"]').count();
   const hCtx = await handleInfo(page);

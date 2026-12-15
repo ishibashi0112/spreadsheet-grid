@@ -3766,7 +3766,20 @@ function GridShellBody<T extends object>(
       });
       if (moves.length > 0) {
         moves.forEach(dispatch);
-        params = buildParams(store.getState());
+        // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
+        //   イベントの中でここから出します(2.0.0 の点検 U1-01。React 版と同じ。effect に任せると開いた後になっていた)。
+        //   通知はセルが変わったときだけなので、後の effect の update では同じセルとして出ません。
+        const moved = store.getState();
+        engine.activeCellNotifier.update({
+          activeCell: moved.activeCell,
+          editingCell: moved.editingCell,
+          rowModel: model,
+          orderedColumns: columnsNow,
+          onActiveCellChange: inOwnTick(props.onActiveCellChange),
+          followsRow: untrack(activeRowFollowEnabled),
+          isRowFollowPending: engine.activeRowFollow.isFollowPending,
+        });
+        params = buildParams(moved);
         if (!params) {
           return;
         }

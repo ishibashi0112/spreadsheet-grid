@@ -2917,7 +2917,20 @@ export function useGridShell<T extends object>({
         });
         if (moves.length > 0) {
           moves.forEach(dispatch);
-          params = buildParams(gridStore.getState());
+          // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
+          //   ここで出します(2.0.0 の点検 U1-01。描いた後の effect に任せると開いた後になり、手引きの「移してから開く」と順が
+          //   逆でした)。通知はセルが変わったときだけなので、後の effect の update では同じセルとして出ません。
+          const moved = gridStore.getState();
+          engine.activeCellNotifier.update({
+            activeCell: moved.activeCell,
+            editingCell: moved.editingCell,
+            rowModel,
+            orderedColumns,
+            onActiveCellChange,
+            followsRow: activeRowFollowEnabled,
+            isRowFollowPending: engine.activeRowFollow.isFollowPending,
+          });
+          params = buildParams(moved);
           if (!params) {
             return;
           }
@@ -2959,6 +2972,9 @@ export function useGridShell<T extends object>({
       standardContextMenu,
       expandStandardMenuItem,
       resolveContextMenuItemsToOpen,
+      engine,
+      onActiveCellChange,
+      activeRowFollowEnabled,
     ],
   );
   // 行のドラッグの間は結合を外します(始めるときは同期で描き直す = コントローラが行の位置を控える前に)。

@@ -19,6 +19,8 @@
 //   自分のフレームで呼ぶ。primitives/userCallback.ts)。イベントの中で利用者の通知を呼ぶ前後の反映(userCallback の
 //   isolatedFlush)の間は update を止めて、反映の後(イベントの処理の残りと同じフレーム)にもう 1 回 args を組み立て直して
 //   update します。React 版で 1 回のイベントの更新がまとめて描かれ、コントローラが途中の状態を見ないのと同じにするため。
+//   変更(2.0.0 の点検 U2-01): ふつうの effect('effect')のコントローラのもう 1 回は、イベントの処理が終わった後(次の
+//   マイクロタスク)です(通知の順を React 版の passive effect と同じにする。primitives/userCallback.ts の releaseReplays)。
 import { createEffect, createRenderEffect, createSignal, untrack } from 'solid-js';
 import { onGridMounted } from './mountGate';
 import { passErrorToBoundary } from './effectApply';
@@ -52,7 +54,7 @@ export function connectController<Args>(
       return;
     }
     if (isIsolatingFlush()) {
-      deferControllerUpdate(requestReplay);
+      deferControllerUpdate(requestReplay, timing);
       return;
     }
     run(next);

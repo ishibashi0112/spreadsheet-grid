@@ -205,12 +205,24 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
 
   // 変更(2.0.0): 範囲の外の右クリックは選択をそのセルへ移す(Excel と同じ。1.x は選択を動かさなかった)。
   it('選んだ範囲の外を右クリックすると、選択とアクティブセルをそのセルへ移し、そのセルだけに効く', async () => {
-    const onOpen = vi.fn();
-    const { container, ref } = setup({ extra: { onContextMenuOpen: onOpen } });
+    const order: string[] = [];
+    const onOpen = vi.fn<(params: unknown) => void>(() => {
+      order.push('open');
+    });
+    const { container, ref } = setup({
+      extra: {
+        onContextMenuOpen: onOpen,
+        onActiveCellChange: (cell) => order.push(`active ${String(cell?.rowKey)}:${cell?.columnKey}`),
+      },
+    });
     act(() => {
       ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 0, col: 1 } });
     });
+    order.length = 0;
     openMenu(container, 2, 'name');
+    // 移したセルの通知はメニューを開く前(移してから開く。2.0.0 の点検 U1-01)。描いた後にもう 1 回は出さない。
+    await flush();
+    expect(order).toEqual(['active 3:name', 'open']);
     expect(ref.current?.getSelection()).toMatchObject({ type: 'cell', range: { start: { row: 2, col: 0 }, end: { row: 2, col: 0 } } });
     expect(ref.current?.getActiveCell()).toEqual({ row: 2, col: 0 });
     // 開いたときの params は移した後の選択(対象は範囲の中)。
