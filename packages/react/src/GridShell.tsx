@@ -4268,6 +4268,14 @@ export function useGridShell<T extends object>({
         : undefined,
     [treeDisplay, findTreeAllOpenDisplay],
   );
+  // 変更(2.0.0 / Solid の流儀 段 3b): 「選んだ範囲だけ」の今の範囲は描くときに導きます(core の resolveScope。入れたときの行のキーと
+  //   今の行モデルから。同じ入力なら同じ値。前は行が変わるたびにコントローラが範囲を書き直していた)。
+  const findReplaceViewSignature = [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, orderedColumnKeys];
+  const findReplaceScope = engine.findReplace.resolveScope(findReplaceSnapshot.scopeAnchor, {
+    rowModel: findSearchRowModel,
+    toViewRow: findToViewRow,
+    viewSignature: findReplaceViewSignature,
+  });
   // 追加(1.16.0 / セルの結合): 検索で結合に隠れたセルを数えない判定(結合の表 = ページの行の数・展開行の開閉・列が変われば作り直す)。
   const findDetailKeys = detailActive ? uiState.expandedDetailRowKeys : null;
   const findPageSize = pageWindow?.pageSize ?? null;
@@ -4290,7 +4298,7 @@ export function useGridShell<T extends object>({
     // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置)。
     multiSelectSeparator: localeTexts.multiSelectSeparator,
     // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲(件数・印・↑↓ も範囲の中だけ)。
-    scope: findReplaceSnapshot.scope,
+    scope: findReplaceScope,
     // 追加(1.16.0 / セルの結合): 結合に隠れたセルは数えない(結合は 1 つのセルとして 1 回。ページ送りではページごとに結ぶ)。
     //   変更(1.16.0 の別視点のレビュー): 結合の表が変わったら(ページの行の数・展開行の開閉・列)探し直す(関数を memo で控える)。
     isHiddenCell: findIsHiddenCell,
@@ -4344,7 +4352,7 @@ export function useGridShell<T extends object>({
           )
       : undefined,
     viewRowCount: fullRowModel.getRowCount(),
-    viewSignature: [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, orderedColumnKeys],
+    viewSignature: findReplaceViewSignature,
   });
   const findReplaceWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -4360,7 +4368,7 @@ export function useGridShell<T extends object>({
     );
   }, [findReplaceWanted, isServerSide]);
   // 「選んだ範囲だけ」の範囲(表のビューの行 × 列)。置換の段を開いているときだけ描きます。
-  const findScope = findSnapshot.open ? findReplaceSnapshot.scope : null;
+  const findScope = findSnapshot.open ? findReplaceScope : null;
 
   // 変更(Solid 版 段階 1-3): 展開トグル列のセルでの Enter / Space の開閉(dogfood DU-04。読み込み済みで開閉できる行だけ)と、
   //   展開行のカードと Tab の順(段階 2 C-N2。最終列の Tab はその行のカードが開いていればカードの最初の要素へ、カードの最後の
@@ -8202,6 +8210,7 @@ export function useGridShell<T extends object>({
                     section: findReplaceSnapshot.expanded ? (
                       <findReplaceParts.FindReplaceSection
                         snapshot={findReplaceSnapshot}
+                        scopeEnabled={findReplaceScope !== null}
                         matchCount={findSnapshot.matches.length}
                         onReplacementChange={engine.findReplace.setReplacement}
                         onReplace={() => {

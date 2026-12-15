@@ -157,6 +157,9 @@ export type RowEditControllerArgs<T> = {
 
 export type RowEditController<T> = {
   update: (args: RowEditControllerArgs<T>) => void;
+  // 追加(2.0.0 / Solid の流儀 段 3b): 表の状態を書いた直後(store の知らせ)に呼びます。エディタを開いた操作の中で行の編集を
+  //   始めます(エンジンが store に付ける)。
+  noteUiState: (state: GridUiState) => void;
   // 行の編集の下書きを重ねた行モデル(active でなければ base のまま。base が同じなら同じオブジェクト)。
   // 変更(2.0.0 / Solid の流儀 段 3): draftKey を渡すと、その値が変わるたびに別の行モデルを返します(下書きが変わったことを行モデルの
   //   参照で知らせる Solid 版用。React 版は描き直しで getRow を読み直すので渡さない = base が同じなら同じ行モデル)。
@@ -1945,6 +1948,29 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
   };
 
+  // 追加(2.0.0 / Solid の流儀 段 3b): 行の編集は、エディタを開いた操作の中(表の状態を store へ書いた直後)で始めます。
+  //   これまでは描いた後の update が「エディタが開いている・行の編集が無い」を見て始めていたので、エディタを開いた描画の
+  //   後にもう 1 回、下書きを重ねた行モデルが変わっていました(Solid の開発時の EFFECT_RELAY_TEAR = 行モデルを読む所が
+  //   前の行の編集の状態で 1 回走る。solid-js の skills/reactivity-diagnostics「write ... where the source is written」)。
+  //   React 版も同じ操作の中で知らせるので、描き直しが 1 回減ります。行モデルは最後の update の値(操作は描いた表の上で起きる)。
+  //   update の同じ判定は、store を通らずに開いたとき(初めの描画の前など)のために残します。
+  let notedEditing: CellCoord | null = null;
+  const noteUiState = (state: GridUiState) => {
+    const editing = state.editingCell;
+    if (editing === notedEditing) {
+      return;
+    }
+    notedEditing = editing;
+    const current = args;
+    if (current === null || !current.enabled || session !== null || editing === null) {
+      return;
+    }
+    const model = current.rowModel;
+    if (!isNewRowAt(model, editing.row) && model.getRow(editing.row) !== undefined) {
+      begin(current, editing.row);
+    }
+  };
+
   const getSnapshot = (): RowEditSnapshot<T> | null => {
     const s = session;
     const current = args;
@@ -2201,6 +2227,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
   return {
     update,
+    noteUiState,
     wrapRowModel,
     wrapSearchRowModel,
     wrapRows,

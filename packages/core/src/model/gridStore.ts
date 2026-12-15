@@ -39,6 +39,11 @@ export type GridViewState = {
   //   scrollSyncController がブラウザに合わせて書きます(Firefox だけ FIREFOX_MAX_BODY_PX。utils/browserLimits)。
   //   省略可なのは editorInitialValue と同じ理由。
   maxBodyPx?: number;
+  // 追加(2.0.0 段 3b): スクロールコンテナの clientHeight そのもの(下端に固定する行を引く前。0 / 未設定 = 未計測)。
+  //   scrollSyncController が測るたびに書きます。Solid 版は本体の見える高さをこれと下端に固定する行の高さから memo で導き、
+  //   下端の行が出入りした反映の中で古い viewportHeight を読まないようにします(公式の手引きの EFFECT_RELAY_TEAR: 測った値は
+  //   そのまま置き、そこから決まる値は memo で)。省略可なのは editorInitialValue と同じ理由。
+  viewportClientHeight?: number;
   // 追加(1.10.0 / 入力行): 入力行の下書き(engine/newRowController が書く)。base = createRow で作った行(入力行で初めて
   //   編集したときに 1 回だけ作り、何も書かずに閉じても使い回す)、draft = 値を書いた後の行(あれば「下書き」)。
   //   省略可なのは editorInitialValue と同じ理由。

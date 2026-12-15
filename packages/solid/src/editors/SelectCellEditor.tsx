@@ -50,7 +50,6 @@ import type { GridResolvedSlot } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
 import { createPortalTokens } from '../primitives/portalTokens';
-import { outsideGraphApply } from '../primitives/effectApply';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
 import { CellEditorError } from './CellEditorErrorBubble';
@@ -162,32 +161,32 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     };
   });
   // 候補の数が変わったら(行で決まる候補)フォーカスし直して測り直します(React 版は ref のコールバックを付け直す)。
-  //   この effect と下の測り直しは DOM を読んで書くので、apply を outsideGraphApply で包みます(Solid の開発時の EFFECT_RELAY_TEAR を
-  //   出さない。primitives/effectApply。1.7.0 の実アプリの点検 S5-02)。
+  //   この effect と下の測り直しは DOM を読んで書き、compute の値は使わないので、apply は引数を取りません(公式の手引き
+  //   skills/reactivity-diagnostics の EFFECT_RELAY_TEAR = 測ることの手間。2.0.0 段 3b で包む関数 outsideGraphApply をやめた)。
   let refocusSeen = false;
   createEffect(
     () => props.options.length,
-    outsideGraphApply(() => {
+    () => {
       if (refocusSeen) {
         untrack(input)?.focus();
         measure();
       }
       refocusSeen = true;
-    }),
+    },
     { name: 'selectEditorOptionsRefocus' },
   );
   // 開いたまま並びが変わってセルが動いたら(applyState でソートを外す・URL の戻る など)、候補の一覧を測り直してエディタに
   //   付いていかせます(1.3.0 / S8-05。元の位置に残ってエディタに重なっていた。React 版と同じ)。
-  let followedPosition: string | undefined;
+  let followedOnce = false;
   createEffect(
-    () => `${props.cellTop ?? 0}:${props.cellLeft ?? 0}`,
-    outsideGraphApply((position) => {
-      const previous = followedPosition;
-      followedPosition = position;
-      if (previous !== undefined && previous !== position) {
+    // 変わったかは memo が比べます(Solid 2 の effect は compute の値を比べない)。
+    createMemo(() => `${props.cellTop ?? 0}:${props.cellLeft ?? 0}`),
+    () => {
+      if (followedOnce) {
         measure();
       }
-    }),
+      followedOnce = true;
+    },
     { name: 'selectEditorFollowCell' },
   );
   // 描く場所は開いている間だけ決めます(ダイアログを後から開いたときも、開いた時点の場所になる)。

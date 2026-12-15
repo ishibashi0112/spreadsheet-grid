@@ -115,10 +115,10 @@ export function createFilterPopover<T>(inputs: FilterPopoverInputs<T>): FilterPo
   connectController(
     controller,
     () => {
-      // パネルの出し入れと開閉 / 位置の変化でも渡し直します(高さの測り直しとフォーカスの予約)。
+      // パネルの出し入れでも渡し直します(高さの測り直しとフォーカスの予約)。
+      // 変更(2.0.0 / Solid の流儀 段 3b): 開閉と位置(コントローラ自身の状態)は読みません。読むと effect が自分の書いた
+      //   位置を読み直す形(EFFECT_WRITES_OWN_SOURCE)になるので、位置を書く所(core の setLayout / open)で合わせます。
       panel();
-      state();
-      layout();
       return {
         visibleColumns: popoverColumns(),
         columnFilterValues: inputs.columnFilters(),

@@ -21,7 +21,7 @@
 //   update します。React 版で 1 回のイベントの更新がまとめて描かれ、コントローラが途中の状態を見ないのと同じにするため。
 import { createEffect, createRenderEffect, createSignal, untrack } from 'solid-js';
 import { onGridMounted } from './mountGate';
-import { outsideGraphApply, passErrorToBoundary } from './effectApply';
+import { passErrorToBoundary } from './effectApply';
 import { deferControllerUpdate, isIsolatingFlush, runGridUpdate } from './userCallback';
 
 export type ControllerLike<Args> = {
@@ -62,15 +62,17 @@ export function connectController<Args>(
     return args();
   };
   const options = name === undefined ? undefined : { name };
-  // 変更(段 3-6): コントローラは前の値を覚えて比べ、DOM を測り、自分の store を持つので、書く値は args だけでは決まらない
-  //   (primitives/effectApply。Solid の開発用の計測が、利用者には直せない EFFECT_RELAY_TEAR を console に出さないように)。
+  // 変更(2.0.0 / Solid の流儀 段 3b): apply は args を受けるふつうの形です(段 3-6 から包んでいた outsideGraphApply をやめた)。
+  //   コントローラの書き込みで別の計算が読み直す形(EFFECT_RELAY_TEAR / EFFECT_WRITES_OWN_SOURCE)は、包んで隠さず、書く所で
+  //   整えるか(公式の手引き skills/reactivity-diagnostics)、測る・取り直すなどで残すものは理由と直す見通しを記録に書きます
+  //   (docs/solid/README.md「開発ビルドで Solid が出す知らせ」)。
   if (timing === 'render') {
-    createRenderEffect(compute, outsideGraphApply(apply), options);
+    createRenderEffect(compute, apply, options);
   } else {
     // 変更(2.0.0 段 4 / B1): 行を props から直接読むので、行の読み込みの失敗(非同期の行の取り直しの失敗)は args を組み立てる
     //   compute にも届きます。ふつうの effect は受け手(error)が無いと console へ出すので、利用者の <Errored> へ渡します
     //   (solid-js の CHEATSHEET「With error handling」。描画の段の effect は Solid が境界へ渡す)。
-    createEffect(compute, { effect: outsideGraphApply(apply), error: passErrorToBoundary }, options);
+    createEffect(compute, { effect: apply, error: passErrorToBoundary }, options);
   }
   onGridMounted(() => {
     mounted = true;

@@ -72,6 +72,8 @@ export function GridFindReplaceToggle(props: { expanded: boolean; onToggle: () =
 
 type GridFindReplaceSectionProps = {
   snapshot: FindReplaceSnapshot;
+  // 追加(2.0.0 段 3b): 「選んだ範囲だけ」が効いているか(今の範囲はシェルが導く。表の見え方が変わると外れる。React 版と同じ)。
+  scopeEnabled: boolean;
   // 今の検索の当たりの数(0 なら置換を止める)。
   matchCount: number;
   onReplacementChange: (text: string) => void;
@@ -171,7 +173,7 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
         <label class="ssg-find-bar-check">
           <input
             type="checkbox"
-            checked={props.snapshot.scope !== null}
+            checked={props.scopeEnabled}
             onChange={(event) => {
               const target = event.currentTarget;
               const wanted = target.checked;

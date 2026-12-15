@@ -455,6 +455,18 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
   );
 
   const initialUiState = store.getState();
+  // 追加(2.0.0 / Solid の流儀 段 3b): 行の編集は、エディタを開いた操作の中(表の状態を書いた直後)で始めます
+  //   (engine/rowEditController の noteUiState)。スクロールなど表示の状態だけが変わった知らせでは読みません。
+  const rowEdit = init.features.rowEdit?.createRowEditController<T>() ?? createInertRowEditController<T>();
+  let notedRawState = store.getRawState();
+  store.subscribe(() => {
+    const raw = store.getRawState();
+    if (raw === notedRawState) {
+      return;
+    }
+    notedRawState = raw;
+    rowEdit.noteUiState(store.getState());
+  });
   // 変更(差し込み式 段階 5): 機能セットに filtering が無ければ代役(見張らない)。
   const dateRollover = (init.features.filtering?.createDateRolloverStore ?? createInertDateRolloverStore)();
   // 修正(段階 2 の見直し): 最初の query のキーにも相対日付プリセットの範囲を入れます(シェルが最初の描画で作る query と
@@ -541,7 +553,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     pagination,
     cellSpan,
     multiRange,
-    rowEdit: init.features.rowEdit?.createRowEditController<T>() ?? createInertRowEditController<T>(),
+    rowEdit,
     // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
     resolveConditionalFormatStats:
       init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??

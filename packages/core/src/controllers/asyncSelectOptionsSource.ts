@@ -114,7 +114,13 @@ export const createAsyncSelectOptionsSource = <T,>(): AsyncSelectOptionsSource<T
     const token = ++requestToken;
     const abort = new AbortController();
     controller = abort;
-    store.setSnapshot({ columnKey, result: LOADING_SELECT_OPTIONS_RESULT });
+    // 変更(2.0.0 / Solid の流儀 段 3b): 別の列(か閉じた後)の結果を持っている間は、読む側(selectAsyncOptionsResult)が
+    //   読み込み中を見せるので書きません。書くのは同じ列の取り直し(「再試行」)で結果を読み込み中へ戻すときだけです。
+    //   これまでは開くたびに読み込み中を書き、意味の同じ値で読む側をもう 1 回動かしていました(Solid の開発時の
+    //   EFFECT_RELAY_TEAR。開いた列は描く段の effect の中で渡すため)。
+    if (store.getSnapshot().columnKey === columnKey) {
+      store.setSnapshot({ columnKey, result: LOADING_SELECT_OPTIONS_RESULT });
+    }
     let promise: Promise<GetFilterOptionsResult>;
     try {
       promise = Promise.resolve(

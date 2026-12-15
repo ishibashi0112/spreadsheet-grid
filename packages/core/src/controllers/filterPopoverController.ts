@@ -182,6 +182,11 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       return;
     }
     store.setSnapshot({ ...current, layout: next });
+    // 変更(2.0.0 / Solid の流儀 段 3b): 位置が変わったら、パネルの実測とフォーカスの予約をここで合わせます。
+    //   これまでは描く側(React の再描画・Solid の effect)が位置を読んで update を呼び直していて、Solid では effect が
+    //   自分の書いた値(位置)を読み直す形(EFFECT_WRITES_OWN_SOURCE)になっていました。位置を書く所で合わせれば、
+    //   描く側は外から来る値(列・条件・パネルの要素)だけを渡せばよくなります(公式の手引き「書く所で整える」)。
+    syncDom();
   };
 
   const openedColumn = () =>
@@ -382,6 +387,8 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     });
     updateLayout();
     bindings.attach();
+    // 位置が前と同じでも開いた列が変わればフォーカスを予約し直します(setLayout は位置が同じだと合わせないため)。
+    syncDom();
   };
 
   const patchState = (patch: Partial<HeaderFilterPopoverState>) => {
@@ -412,8 +419,10 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       measuredHeight = nextHeight;
       updateLayout();
     });
-    resizeObserver.observe(panel);
+    // 先に控えます(テストの ResizeObserver の代役は observe の中で知らせるので、その中の位置の書き込みから
+    //   ここへ戻ってきても同じパネルを二重に見張らないように)。
     observedPanel = panel;
+    resizeObserver.observe(panel);
   };
 
   // 入力欄へのフォーカス予約(列 / 配置が変わったときだけ)。
@@ -516,11 +525,16 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     target.focus({ preventScroll: true });
   };
 
+  // パネルの実測(ResizeObserver)とフォーカスの予約を今の状態に合わせます(どちらも同じ状態では何もしない)。
+  const syncDom = () => {
+    syncObserver();
+    syncFocus();
+  };
+
   return {
     update: (next) => {
       args = next;
-      syncObserver();
-      syncFocus();
+      syncDom();
       settleFallbackFocus();
     },
     subscribe: store.subscribe,

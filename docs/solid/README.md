@@ -592,40 +592,33 @@ S6-01。`primitives/clickTarget.ts`)/ テーマの CSS のコメントのパッ�
   React 版と同じ条件で比べるため既定で切り(`audit/harness/solid/vite.config.ts`)、`SSG_AUDIT_SOLID_TRACKS=1`(port 5180)で入れた
   ときに出る知らせが既知のものだけかを `audit/harness/t-solid-diagnostics.mjs` で見る。本番のビルドと、プラグインの
   `performanceTracks: false` では出ない。
-- **開発ビルドで Solid が出す知らせ**(利用者の `vite dev` の既定で出る。どれも 1 つのページで 1 回ずつ):
+- **開発ビルドで Solid が出す知らせ**(利用者の `vite dev` の既定で出る。どれも 1 つのページで 1 回ずつ。2.0.0 の段 3b で書き直した):
 
-  | 知らせ | effect の名前 | 出るとき | なぜ出るか |
+  | 知らせ | effect の名前 | 出るとき | なぜ残すか(直す見通し) |
   | --- | --- | --- | --- |
-  | `EFFECT_WRITES_OWN_SOURCE` | `autoHeightMeasurer` | `autoHeight` の列があるとき | 描いた行の高さを DOM で測って行の高さの表へ書き、その高さで並べ直して新しく描いた行をまた測る |
-  | `EFFECT_WRITES_OWN_SOURCE` | `activeRowFollow` | `activeCellFollows: 'row'` で並びが変わったとき | アクティブセルを押した行の新しい位置へ付け直す |
-  | `EFFECT_WRITES_OWN_SOURCE` | `edit` | 編集中に並びが変わったとき | エディタとアクティブセルを編集している行の新しい位置へ付け直す |
-  | `EFFECT_WRITES_OWN_SOURCE` | `newRow` | 入力行にいる間に行の数が変わったとき(1.10.0 から) | アクティブセルを新しい入力行の位置へ付け直す・入力行から出たら下書きを行にする |
-  | `EFFECT_WRITES_OWN_SOURCE` | `history` | 元に戻す / やり直すの後(1.9.0 で確認) | 戻した rows を描いた後に履歴の控えを合わせる |
-  | `EFFECT_WRITES_OWN_SOURCE` | `rowSelectionCommands` | 行を消した後(1.9.0 で確認) | 消えた行のキーを行の選択から外す |
-  | `EFFECT_WRITES_OWN_SOURCE` | `multiRange` | `multiRangeSelection` で範囲を足したまま `rows` を差し替え、範囲の端の行が変わったとき(1.19.0 から) | 番号のずれた足した範囲を外す |
+  | `EFFECT_WRITES_OWN_SOURCE` / `EFFECT_RELAY_TEAR` | `autoHeightMeasurer` | `autoHeight` の列があるとき | 描いた行の高さを DOM で測って行の高さの表へ書き、その高さで並べ直して新しく描いた行をまた測る(本当に測る。React 版も 2 回描く)。公式の手引きの「測ることの手間」。見通し: 高さを描く前に決められる表は `getRowHeight` を勧める・測りを ResizeObserver の次のフレームにまとめる |
+  | `EFFECT_RELAY_TEAR` | `serverSideRowModel` | `dataSource` の表で条件が変わったとき | 条件が変わると前のキャッシュを捨てて取り直す(中断と取得という外への作用を伴う)。公式の手引きの「元から作り直す、ほかにも書く所がある状態」(editable state reset from a source)。見通し: 合わせ直し(`changeTracker` の `align` と同じ、知らせない畳み込み)と取り直しの作用を分けるか、Solid の非同期の部品で行を持つ |
+  | `EFFECT_RELAY_TEAR` | `reconcileColumnWidths` | `columns` を替えたとき(テストでは 3 回に届かず出ていない) | 列定義が変わったら、手で変えた幅・消えた列のフィルターと並びを合わせる(ほかにも書く所がある状態を元から作り直す。上と同じ形) |
 
-  どれも「変化の後に状態を合わせ直す」処理で、React 版も同じ描き直しをしている(レイアウト effect / effect の中の dispatch。
-  React は知らせない)。手間は DOM を 2 回書くぶん。Solid が勧める直し方(合わせ直した値を memo で
-  求める)は、core のコントローラと reducer の作り(前の値を覚えて比べる・DOM を測る)を変えることになり、React 版のコードも変わる
-  ので、今は直さずに文書に書く(Solid 版の README の「Solid で気をつけること」に書いた。2026-11-22。ドキュメントサイトには 0.1.0 の公開と一緒に)。知らせの中の名前で処理が分かるように、
-  Solid 版の effect(コントローラをつなぐ effect = `connectController` の 4 つ目の引数を含む)と、core の外部 store を写した signal
-  (`createExternalStoreSignal` の 2 つ目の引数)にすべて名前を付けた(名前の無い `effect` と出るのは Solid の DOM の束縛だけ)。
-  表は Solid のトラックを入れて全部のハーネスを回したときに出た知らせのすべて。
+  2.0.0 の段 3b(2026-12-15)で、段 3-6 から置いていた `outsideGraphApply`(apply の引数を残余引数にして数を 0 に見せ、Solid の
+  計測に「測ることの手間」と数えさせて `EFFECT_RELAY_TEAR` を console に出さない包み)を消した。計測の形をまねて知らせを隠すのは
+  公式の流儀(solid-js に同梱の `skills/reactivity-diagnostics`)から外れるため(CLAUDE.md「Solid 版」)。外すと出た知らせは、公式の
+  直し方どおり 1 つずつ直した: 導ける値は memo へ(`rowEdit` のアクティブセル・`changeTracker` の `align`・`findReplace` の範囲 =
+  `scopeAnchor` + `resolveScope`・`headerFilters` の打ちかけ = `presentDraftFor`・`scrollSync` の見える高さ = view スライスの
+  `viewportClientHeight`・store の行の追いかけ)、書く所で整える(`filterPopover` は位置を書く `setLayout` / `open` でパネルの実測と
+  フォーカスの予約を合わせる)、意味の同じ書き込みをしない(`filterDateRollover` は `''` を見張りを始めた日と読む・
+  `filterOptionsSource` は取得中を書くのを同じ列の取り直しだけに)、本当に測る effect は引数を取らない apply(エディタの一覧の
+  位置・ハイライトを見せるスクロール。変わったかは memo が比べる = Solid 2 の effect は compute の値を比べない)。段 1〜3 で
+  `activeRowFollow` / `edit` / `newRow` / `history` / `rowSelectionCommands` / `multiRange` / `pagination` の
+  `EFFECT_WRITES_OWN_SOURCE` も合わせ直しを導く値にして消えた(記録は `docs/audits/2026-12-15-solid-idioms/README.md`)。
+  store の行の追いかけは memo の木(葉 32 行・枝 64)にし、開発時の `WIDE_SCOPE_DEPS`(200 の元)も出なくなった。
 
-  段 3-6(2026-11-23)で、`EFFECT_RELAY_TEAR`(effect が書いた値で別の計算が同じ変化のうちに 2 回走る)を console に出さなく
-  した。それまでの表にあった `autoHeightMeasurer` / `activeRowFollow` / `edit` / `clampSelectionToRowCount` /
-  `reconcileColumnWidths` / `scrollSync` / `fillHandle` / `serverSideRowModel` の 8 つと、利用者の通知(`onActiveCellChange` の中で
-  signal を書くと `activeCellNotifier` の名前で出た。2026-11-22 の点検 S7)。Solid の計測(`@solidjs/signals` の
-  `dev.attribution.js` の `checkRelayTear`)は、apply(effect の後半)が引数を受けるかで書き込みを見分け、受ければ「compute の結果から
-  決まる派生した状態」として 3 回目から警告し(直し方は memo)、受けなければ「DOM・時刻・ref などグラフの外を読んで書く = 測ることの
-  手間」として console に出さない(`info`)。グリッドのこれらの effect は、core のコントローラ(前の値を覚えて比べる・DOM を測る・
-  自分の store)と、グリッドの store の今の状態から決める reducer の action で、書く値は compute の結果だけでは決まらない = 後者。
-  値は今までどおり引数で受けて(compute と apply の間で値を写さない。遷移の中でも Solid が渡す値をそのまま使う)、残余引数にして
-  apply の引数の数を 0 にした(`packages/solid/src/primitives/effectApply.ts` の `outsideGraphApply`。`connectController` の 2 つと、
-  `reconcileColumnWidths` / `clampSelectionToRowCount`)。`EFFECT_WRITES_OWN_SOURCE`(自分の入力を書き換えて 2 回走る)は引数の数に
-  依らないので 3 つが残る(上の表。直すには上と同じく core の作りを変える)。ハーネス `t-solid-diagnostics.mjs` の既知の表も 3 つに
-  した(`EFFECT_RELAY_TEAR` が出たら回帰)。同じハーネスで、直す前は 10 種類(`EFFECT_RELAY_TEAR` 7 + `EFFECT_WRITES_OWN_SOURCE` 3)、
-  直した後は 3 種類。
+  attribution を入れたテスト(Solid 版の全部)で数えた知らせ: 段 4 の後 `EFFECT_WRITES_OWN_SOURCE` 26・`WIDE_SCOPE_DEPS` 22
+  (`EFFECT_RELAY_TEAR` は包みで隠して 1)→ 段 3b の後は上の表の 2 つの処理(`autoHeightMeasurer` 8・`serverSideRowModel` 1)と、
+  テストの利用者の effect がハンドルの `selectCell` を呼ぶ中継(S5-01。使う側の形)だけ。jsdom の時間の目安
+  `HOT_SCOPE_TIME`(1 秒に 8ms)は、2,500 行の store の行で `storeRows`(変わるたびに中身を snapshot で取り直す = 行の数に比例。
+  行の多い表は signal を勧める)ほか、テストの描く時間で出ることがある。ハーネス `t-solid-diagnostics.mjs` の既知の表も上の表に
+  合わせた(ほかの知らせが出たら回帰)。
 
 ### 3-1 で分かったこと
 

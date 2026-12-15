@@ -11,22 +11,22 @@
 //   splice)は、中身が新しい配列になるので外からの変更として映ります(React 版で親が rows を差し替えたときと同じ)。
 //
 //   中を直接変えたことに気づくため、全部の行を追います:
-//   - 配列の並び(足す・消す・入れ替える)は配列の $TRACK(Solid の store の「入れ物」の印)を読む 1 つの effect で追う。
+//   - 配列の並び(足す・消す・入れ替える)は、並びの memo(storeRowsStructure)が配列の $TRACK(Solid の store の「入れ物」の印)を読んで追う。
 //   - 行の中身(項目を変える)は Solid の deep で行ごとに追う(1 行につき 2 つほどの元)。1 つの計算で全部を追うと 1,000 行ほどから
-//     開発時に HUGE_FAN_IN が出るので、ROWS_PER_TRACKER 行ずつ別の effect(追いかけ)で追い、行の項目を変えたときに読み直すのも
+//     開発時に HUGE_FAN_IN が出るので、ROWS_PER_TRACKER 行ずつ別の memo(追いかけ)で追い、行の項目を変えたときに読み直すのも
 //     その組だけにする。追いかけは行(のプロキシ)ごとに作るので、編集で戻ってきた新しい配列(手を付けていない行は同じ)でも、
-//     中の行が変わらない組はそのまま使い回す(1 行の編集で作り直すのは 1 組 = 300 行だけ)。
+//     中の行が変わらない組はそのまま使い回す(1 行の編集で作り直すのは 1 組だけ)。
+//     変更(2.0.0 段 3b): 追いかけを木にしました。葉は ROWS_PER_TRACKER = 32 行、枝は TRACKERS_PER_GROUP = 64 個の子を読み、
+//     行の memo は一番上の 64 個までを読みます。どの計算も読む元は 200 より少なく、開発時の WIDE_SCOPE_DEPS(200 の元。
+//     公式の手引き skills/reactivity-diagnostics「narrow the reads or split the scope」)を出しません(これまでは 1 組 300 行 =
+//     600 の元で出ていた)。
 //   store は行ごとに追いかけの部品を持つので、数十万行より多いときは signal で持つほうが軽くなります(README に書く)。
 //
-//   変更(段 3-9 のレビュー): 中身の変化は memo ではなく effect で追い、effect の中の書き込み(storeRowsContents)でグリッドの
-//   計算へ知らせます。`action` の中で `reconcile(next, 'id')(s.rows)` と戻したり項目を変えたりすると、その書き込みは保存(遷移)が
-//   終わるまで保留されます。memo で追うと、保留中の中身を読んだ計算は latest で読んでも遷移に入り、そこから先のグリッドの計算が
-//   すべて止まって(選択も貼り付けも映らない)、保存中の次の編集は古い行から作られて前の編集を上書きしていました(S4-21 と同じ形。
-//   0.1.2 では起きない)。effect が latest(保留中でも今の値)で読み、effect の中で書けば遷移に入りません。グリッドの計算は
-//   store の中身を読まず、知らせを受けて snapshot を latest で取り直します。
-//   メモ(2.0.0 段 4): signal の行は段 4 で中継の effect をやめ、props.rows をそのまま読み自分の編集を createOptimistic で
-//   出す形(B1)にしました。store の行のこの追いかけ(latest と effect の中の書き込み)は同じ逃がし方の残りで、段 3b で
-//   memo へ移す見通しです(記録は docs/audits/2026-12-15-solid-idioms/README.md の段 3b)。
+//   変更(2.0.0 / Solid の流儀 段 3b): 中身の変化は組ごとの memo(追いかけ)で追い、行の memo がそれを読みます(これまでは effect が
+//   latest で読み、effect の中の書き込み(storeRowsContents)で知らせて遷移から逃がしていた = 段 3-9 のレビュー / S4-21)。
+//   段 4 から、グリッドの編集は createOptimistic の楽観の行で先に見せる(B1)ので、`action` の中で store を書き換えて保存して
+//   いる間も、表の操作はその場で映ります。action の中の store の書き込みそのものは、Solid の流儀どおり action が終わるまで
+//   待ってから映ります(signal の行と同じ。取り直しの間の S5-21 と同じ考え)。
 //
 //   変更(1.16.1 / CS5-05): Solid 2.0.5(@solidjs/signals 2.0.5)から、`reconcile(next, 'id')(s.rows)` で戻した store の
 //   snapshot は、グリッドが渡した配列そのものではなく、中身の同じ新しい配列(書き換えた行も新しいオブジェクトのことがある)に
@@ -37,21 +37,23 @@
 //   もう 1 つ、Solid 2.0.5 の store は、前に持っていた行と同じオブジェクトを reconcile で戻すと値が戻りません(行のプロキシを
 //   読んだ後に別のオブジェクトで書き、元のオブジェクトで戻したとき。元に戻すで初めの行を戻すのがこれ)。store のときは、
 //   今の行に無い行を写して渡します(prepareEmit)。
-import { $PROXY, $TRACK, createEffect, createMemo, createRoot, createSignal, deep, getOwner, latest, onCleanup, runWithOwner, snapshot, untrack } from 'solid-js';
-import { outsideGraphApply, passErrorToBoundary } from './effectApply';
+import { $PROXY, $TRACK, createMemo, createRoot, deep, getOwner, onCleanup, runWithOwner, snapshot, untrack } from 'solid-js';
 
 // store のプロキシか(Solid の store のプロキシは $PROXY を持つ)。
 export const isSolidStore = (value: unknown): value is object =>
   typeof value === 'object' && value !== null && $PROXY in value;
 
-// 1 つの追いかけで追う行の数です。項目が値だけの行は 1 行につき 2 つほどの元なので 600 個、行の中に配列やオブジェクトが
-//   いくつかあっても Solid の HUGE_FAN_IN の 2,000 より下。
-const ROWS_PER_TRACKER = 300;
+// 1 つの追いかけ(葉)で追う行の数です。項目が値だけの行は 1 行につき 2 つほどの元なので 64 個、行の中に配列やオブジェクトが
+//   いくつかあっても開発時の WIDE_SCOPE_DEPS の 200 より下(2.0.0 段 3b で 300 から下げた)。
+const ROWS_PER_TRACKER = 32;
+// 1 つの枝(と行の memo)が読む子の数です(WIDE_SCOPE_DEPS の 200 より下)。5 万行で葉 1,563・枝 25。
+const TRACKERS_PER_GROUP = 64;
 
 // これより多い行を store で渡したら、開発時に 1 回 signal を勧めます(10 万行で編集 1 回 0.1 秒ほど。2026-11-23 の計測)。
 const LARGE_STORE_ROWS = 50_000;
 
-type Tracker = { items: readonly unknown[]; dispose: () => void };
+// 追いかけ(葉 = 行の組、枝 = 子の追いかけの組)。key は葉なら行(のプロキシ)、枝なら子の追いかけで、同じ key なら使い回す。
+type Tracker = { key: readonly unknown[]; contents: () => object; dispose: () => void };
 
 // 追加(1.16.1 / CS5-05): グリッドが渡した配列を覚えておく数です。保存の action の中で戻すと、戻るまでに続けて渡すことがある。
 const MAX_EMITTED_ROWS = 16;
@@ -126,34 +128,71 @@ const sameItems = (a: readonly unknown[], b: readonly unknown[]): boolean => {
   return true;
 };
 
-// 追いかけは組ごとの root に置きます(配列が変わって並びを読み直しても、中の行が同じ組は作り直さない)。effect の apply の
-//   中で作るので、親はグリッドの owner を明示します(apply には owner が無い)。要らなくなったとき(組の中の行が変わった)は
-//   自分で片付け、グリッドを外したときは親と一緒に片付きます。compute は毎回新しい値を返すので、中身が変わるたびに apply が
-//   走ります(最初の 1 回は作ったときの中身なので知らせない)。
-const createTracker = (owner: ReturnType<typeof getOwner>, items: readonly unknown[], changed: () => void): Tracker =>
-  runWithOwner(owner, () =>
+// 追いかけは組ごとの root に置きます(配列が変わって並びを読み直しても、中の行が同じ組は作り直さない)。行の memo の中で作るので、
+//   親は前もって作った入れ物の owner(scope)を明示します。グリッドの owner は動いている memo の祖先なので、そこへ runWithOwner で
+//   入って作ると Solid 2.0.5 の開発時の知らせ RUN_WITH_ANCESTOR_OWNER になります(知らせの文の勧めどおり「owner を前もって作り、
+//   後から作るものはその下で」)。要らなくなったとき(組の中の行が変わった)は自分で片付け、グリッドを外したときは入れ物と一緒に
+//   片付きます。中身が変わるたびに新しい印を返し、親(枝か行の memo)がそれを読みます。
+const createTracker = (scope: ReturnType<typeof getOwner>, key: readonly unknown[], leaf: boolean): Tracker =>
+  runWithOwner(scope, () =>
     createRoot((dispose) => {
-      let first = true;
-      createEffect(
-        () =>
-          latest(() => {
-            for (const item of items) {
-              deep(item);
-            }
-            return {};
-          }),
-        outsideGraphApply(() => {
-          if (first) {
-            first = false;
-            return;
-          }
-          changed();
-        }),
-        { name: 'storeRowsTracker' },
-      );
-      return { items, dispose };
+      const contents = leaf
+        ? createMemo(
+            () => {
+              for (const item of key) {
+                deep(item);
+              }
+              return {};
+            },
+            { name: 'storeRowsTracker' },
+          )
+        : createMemo(
+            () => {
+              for (const child of key as readonly Tracker[]) {
+                child.contents();
+              }
+              return {};
+            },
+            { name: 'storeRowsTrackerGroup' },
+          );
+      return { key, contents, dispose };
     }),
   );
+
+// 1 段の追いかけを今の組に合わせます(同じ位置の前の追いかけの key が同じなら使い回し、使わなくなったものは片付ける)。
+const syncTrackers = (
+  scope: ReturnType<typeof getOwner>,
+  previous: readonly Tracker[],
+  keys: readonly (readonly unknown[])[],
+  leaf: boolean,
+): Tracker[] => {
+  const next: Tracker[] = [];
+  const kept = new Set<Tracker>();
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]!;
+    const candidate = previous[index];
+    if (candidate !== undefined && !kept.has(candidate) && sameItems(candidate.key, key)) {
+      kept.add(candidate);
+      next.push(candidate);
+    } else {
+      next.push(createTracker(scope, key, leaf));
+    }
+  }
+  for (const tracker of previous) {
+    if (!kept.has(tracker)) {
+      tracker.dispose();
+    }
+  }
+  return next;
+};
+
+const chunk = <V,>(items: readonly V[], size: number): V[][] => {
+  const chunks: V[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
+  }
+  return chunks;
+};
 
 export type PlainRows<T> = {
   // グリッドの計算が読む行(store なら中身。signal ならそのまま)。
@@ -179,8 +218,10 @@ const copyRow = <T,>(row: T): T => {
 };
 
 export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainRows<T> {
-  const owner = getOwner();
-  let trackers: Tracker[] = [];
+  // 追いかけを置く入れ物(作るときにグリッドの owner の下に作る root。グリッドを外すと一緒に片付く)。
+  const scope = createRoot(() => getOwner());
+  // 追いかけの段(0 = 葉。最後の段を行の memo が読む)。
+  let levels: Tracker[][] = [];
   let warnedLarge = false;
   // 追加(1.16.1 / CS5-05): グリッドが渡した配列(古い順)と、前に返した配列。
   let emitted: (readonly unknown[])[] = [];
@@ -232,97 +273,80 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
     }
     return snap;
   };
-  // 追いかけている store(配列のプロキシ)。別の store(配列の差し替え)は下の memo が rows の変化として読むので知らせない。
-  let watched: object | null = null;
-  const [contents, setContents] = createSignal(0, { name: 'storeRowsContents' });
-  const changed = () => {
-    setContents((count) => count + 1);
-  };
   const disposeAll = () => {
-    for (const tracker of trackers) {
-      tracker.dispose();
-    }
-    trackers = [];
-  };
-  onCleanup(disposeAll);
-  const track = (rows: readonly unknown[]) => {
-    const next: Tracker[] = [];
-    const kept = new Set<Tracker>();
-    untrack(() =>
-      latest(() => {
-        const length = rows.length;
-        if (process.env.NODE_ENV !== 'production' && !warnedLarge && length > LARGE_STORE_ROWS) {
-          warnedLarge = true;
-          console.warn(
-            `[SpreadsheetGrid] rows に ${LARGE_STORE_ROWS.toLocaleString('en-US')} 行を超える Solid の store(createStore)を渡しています。store の中を直接変えたことに気づくため行ごとに追うので、行が多いと編集のたびに時間がかかります(10 万行で 1 回 0.1 秒ほど)。多い行は createSignal で持ち、受け取った配列をそのまま set してください。\n` +
-              `[SpreadsheetGrid] rows is a Solid store (createStore) with more than ${LARGE_STORE_ROWS.toLocaleString('en-US')} rows. The grid tracks each row to notice changes made inside the store, so every edit takes longer with many rows (about 0.1s per edit with 100,000 rows). Keep many rows in a createSignal and set the array you receive as is.`,
-          );
-        }
-        for (let start = 0, chunk = 0; start < length; start += ROWS_PER_TRACKER, chunk += 1) {
-          const items: unknown[] = [];
-          const end = Math.min(start + ROWS_PER_TRACKER, length);
-          for (let index = start; index < end; index += 1) {
-            items.push(rows[index]);
-          }
-          const previous = trackers[chunk];
-          if (previous !== undefined && !kept.has(previous) && sameItems(previous.items, items)) {
-            kept.add(previous);
-            next.push(previous);
-          } else {
-            next.push(createTracker(owner, items, changed));
-          }
-        }
-      }),
-    );
-    for (const tracker of trackers) {
-      if (!kept.has(tracker)) {
+    for (const level of levels) {
+      for (const tracker of level) {
         tracker.dispose();
       }
     }
-    trackers = next;
+    levels = [];
   };
-  // 並び(足す・消す・入れ替える)を追う。項目の変更では変わらない。
-  createEffect(
-    () =>
-      latest(() => {
-        const value = read();
-        if (!isSolidStore(value)) {
-          return { rows: null };
+  onCleanup(disposeAll);
+  // 追いかけを今の並びに合わせ、行の memo が読む一番上の段を返します(中の行が同じ組は使い回す)。行を 1 つずつ読むのは組を
+  //   分けるためだけで、追うのは並び($TRACK)と追いかけなので、ここは追わずに読みます(1 つの計算で全部の行を追わない =
+  //   WIDE_SCOPE_DEPS / HUGE_FAN_IN を出さない作りの一部)。
+  const track = (rows: readonly unknown[]): readonly Tracker[] =>
+    untrack(() => {
+      const length = rows.length;
+      if (process.env.NODE_ENV !== 'production' && !warnedLarge && length > LARGE_STORE_ROWS) {
+        warnedLarge = true;
+        console.warn(
+          `[SpreadsheetGrid] rows に ${LARGE_STORE_ROWS.toLocaleString('en-US')} 行を超える Solid の store(createStore)を渡しています。store の中を直接変えたことに気づくため行ごとに追うので、行が多いと編集のたびに時間がかかります(10 万行で 1 回 0.1 秒ほど)。多い行は createSignal で持ち、受け取った配列をそのまま set してください。\n` +
+            `[SpreadsheetGrid] rows is a Solid store (createStore) with more than ${LARGE_STORE_ROWS.toLocaleString('en-US')} rows. The grid tracks each row to notice changes made inside the store, so every edit takes longer with many rows (about 0.1s per edit with 100,000 rows). Keep many rows in a createSignal and set the array you receive as is.`,
+        );
+      }
+      const items: unknown[] = [];
+      for (let index = 0; index < length; index += 1) {
+        items.push(rows[index]);
+      }
+      const next: Tracker[][] = [];
+      let level = syncTrackers(scope, levels[0] ?? [], chunk(items, ROWS_PER_TRACKER), true);
+      next.push(level);
+      while (level.length > TRACKERS_PER_GROUP) {
+        level = syncTrackers(scope, levels[next.length] ?? [], chunk(level, TRACKERS_PER_GROUP), false);
+        next.push(level);
+      }
+      // 行が減って段が減ったら、上の段の残りを片付けます。
+      for (let index = next.length; index < levels.length; index += 1) {
+        for (const tracker of levels[index]!) {
+          tracker.dispose();
         }
-        const rows = value as readonly unknown[] & { [$TRACK]?: unknown };
-        void rows[$TRACK];
-        return { rows };
-      }),
-    {
-      effect: outsideGraphApply(({ rows }) => {
-        if (rows === null) {
-          watched = null;
-          disposeAll();
-          return;
-        }
-        const sameStore = rows === watched;
-        watched = rows;
-        track(rows);
-        if (sameStore) {
-          changed();
-        }
-      }),
-      error: passErrorToBoundary,
+      }
+      levels = next;
+      return level;
+    });
+  // 並び(足す・消す・入れ替える)を追い、追いかけを合わせます。項目を変えただけのときは走らない(行の memo だけが走る)ように
+  //   分けています(公式の手引きの「計算を小さな memo に分ける」。2.0.0 段 3b)。store でなければ追いかけを片付けて null。
+  const structure = createMemo(
+    () => {
+      const value = read();
+      if (!isSolidStore(value)) {
+        disposeAll();
+        return null;
+      }
+      const proxy = value as readonly unknown[] & { [$TRACK]?: unknown };
+      void proxy[$TRACK];
+      return track(proxy);
     },
     { name: 'storeRowsStructure' },
   );
   const rows = createMemo(
     () => {
       const value = read();
-      if (!isSolidStore(value)) {
+      const top = structure();
+      if (top === null || !isSolidStore(value)) {
         storeMode = false;
         lastResult = undefined;
         emitted = [];
         return value;
       }
       storeMode = true;
-      contents();
-      const result = adoptKnownRows(untrack(() => latest(() => snapshot(value))) as readonly unknown[]);
+      // 組ごとの中身(項目を変える)を追います。
+      for (const tracker of top) {
+        tracker.contents();
+      }
+      // 中身は追いかけが追うので、ここは今の中身を 1 回だけ取ります(snapshot はすべての行をたどる)。
+      const result = adoptKnownRows(untrack(() => snapshot(value)) as readonly unknown[]);
       lastResult = result;
       return result as readonly T[];
     },

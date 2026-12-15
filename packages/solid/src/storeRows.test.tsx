@@ -186,7 +186,10 @@ describe('store に中身の同じ別の配列が戻る', () => {
 
 // 段 3-9 のレビュー: 保存の action の中で store の中身を書く形。中身の書き込みは保存(遷移)が終わるまで保留され、グリッドの
 //   計算が保留中の中身を読んで遷移に入ると、保存中は選択も貼り付けも映らず、続けた編集が古い行から作られて前の編集を上書きして
-//   いた(0.1.2 では起きない。中身を追う計算を effect にして直した)。
+//   いた(0.1.2 では起きない)。
+// 変更(2.0.0 / Solid の流儀 段 3b): 中身は memo で追い、遷移から逃がしません(段 4 の signal の行と同じ = B1)。グリッドの編集は
+//   createOptimistic の楽観の行でその場に映って残り、利用者が action の中で書いた中身は action が終わってから映ります(取り直しの
+//   間の S5-21 と同じく、保留の間は画面を前のまま揃える。公式の手引き skills/solid-2.0 の「保留を外さない」)。
 describe('action の中で store の中身を書く', () => {
   const settle = async () => {
     flush();
@@ -242,10 +245,11 @@ describe('action の中で store の中身を書く', () => {
     const shell = () => view.container.querySelector<HTMLElement>('.ssg-shell')!;
     const cell = (row: number, key: string) =>
       view.container.querySelector(`.ssg-body-row[data-row-index="${row}"] [data-ssg-col-key="${key}"]`);
-    const paste = async (row: number, col: number, text: string) => {
+    // held: 利用者の action が行を保留している間(選択の枠も前の画面のまま)。
+    const paste = async (row: number, col: number, text: string, held = false) => {
       grid.selectCell(row, col);
       await settle();
-      expect(cell(row, col === 0 ? 'name' : 'qty')?.getAttribute('aria-selected')).toBe('true');
+      expect(cell(row, col === 0 ? 'name' : 'qty')?.getAttribute('aria-selected') === 'true').toBe(!held);
       fireEvent.paste(shell(), { clipboardData: { getData: () => text } });
       await settle();
     };
@@ -273,13 +277,15 @@ describe('action の中で store の中身を書く', () => {
     // ボタンを押した後で(別のタスクで)グリッドを操作する。同じタスクの中でグリッドへ書くと、その書き込みも利用者の action の
     //   取引に入って保存の終わりまで保留される(Solid 2 の動き。グリッドに関係しない store を書く action でも同じ)。
     await t.settle();
-    expect(t.cell(0, 'name')?.textContent).toBe('renamed');
-    await t.paste(3, 1, '100');
+    // 変更(2.0.0 段 3b): action の中で書いた中身は action が終わるまで保留(signal の行と同じ)。
+    expect(t.cell(0, 'name')?.textContent).toBe('r1');
+    await t.paste(3, 1, '100', true);
     expect(t.cell(3, 'qty')?.textContent).toBe('100');
-    await t.paste(4, 1, '200');
+    await t.paste(4, 1, '200', true);
     expect(t.cell(4, 'qty')?.textContent).toBe('200');
     await t.finish();
-    expect(t.state().rows.map((row) => row.qty)).toEqual([0, 1, 2, 100, 200]);
+    expect(t.state().rows.map((row) => `${row.name}:${row.qty}`)).toEqual(['renamed:0', 'r2:1', 'r3:2', 'r4:100', 'r5:200']);
+    expect(t.cell(0, 'name')?.textContent).toBe('renamed');
     expect(t.cell(3, 'qty')?.textContent).toBe('100');
     expect(t.cell(4, 'qty')?.textContent).toBe('200');
   });

@@ -73,6 +73,7 @@ export const createScrollSyncController = (): ScrollSyncController => {
     args?.setViewState({
       scrollTop: el.scrollTop,
       viewportHeight: bodyViewportHeight(el),
+      viewportClientHeight: el.clientHeight,
       viewportWidth: el.clientWidth,
       ...(maxBodyPx !== MAX_BODY_PX ? { maxBodyPx } : null),
     });
@@ -118,6 +119,7 @@ export const createScrollSyncController = (): ScrollSyncController => {
         }
         args?.setViewState({
           viewportHeight: bodyViewportHeight(el),
+          viewportClientHeight: el.clientHeight,
           viewportWidth: el.clientWidth,
         });
       });

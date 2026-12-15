@@ -245,7 +245,7 @@ export const createInertFindController = <T,>(): FindController<T> => ({
 const INERT_FIND_REPLACE_SNAPSHOT: FindReplaceSnapshot = {
   expanded: false,
   replacement: '',
-  scope: null,
+  scopeAnchor: null,
   running: false,
   notice: null,
   noticeId: 0,
@@ -253,6 +253,7 @@ const INERT_FIND_REPLACE_SNAPSHOT: FindReplaceSnapshot = {
 const NO_REPLACE_RESULT = { replaced: 0, skipped: 0 };
 export const createInertFindReplaceController = <T,>(): FindReplaceController<T> => ({
   update: noop,
+  resolveScope: () => null,
   open: noop,
   setExpanded: noop,
   setReplacement: noop,
@@ -340,6 +341,7 @@ const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = {
 };
 export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   update: noop,
+  align: () => INERT_CHANGE_TRACKER_SNAPSHOT,
   noteGridRowsChange: noop,
   getUnsavedCells: () => undefined,
   getUnsavedRowKeys: () => [],
@@ -430,6 +432,7 @@ export const createInertMultiRangeSelectionController = <T,>(): MultiRangeSelect
 // 追加(1.20.0 / 行単位の編集): rowEdit が無いときの代役: 行の編集はしない(検査もしない)。
 export const createInertRowEditController = <T,>(): RowEditController<T> => ({
   update: noop,
+  noteUiState: noop,
   wrapRowModel: (base) => base,
   wrapSearchRowModel: (base) => base,
   wrapRows: (rows) => rows,

@@ -11,6 +11,15 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### core の破壊的変更
+
+- `createGridEngine` と型 `GridEngine` / `GridEngineInit` の型引数を `T extends object` にしました(行はオブジェクト)。
+- 行の並びが変わったときの状態の合わせ直し(消えた行を指すアクティブセル・選択・編集の付け替え・行選択・展開行・入力行・元に戻した行・ページの寄せなど)を、描いた後に store へ書き戻す形から、描くときに導く形へ変えました。core を直接使って表を組むときは、`createGridStore` の 4 つ目の引数 `present` を渡し、描くたびに `engine.alignPageState`(1 段目)と `engine.alignUiState`(2 段目。入力の型 `GridAlignInputs`)で今の状態を導きます。store の `getState()` は合わせ直した値、新しい `getRawState()` は持っている値そのものです。編集と履歴のコントローラはエンジンが持ちます(`engine.edit` / `engine.history`)。
+- `GridCoreFeatures` の機能の部品に足したもの(機能の部品を自分で書いているときは足してください): 検索と置換の `resolveScope`(スナップショットの `scope` は `scopeAnchor` に)、変更の追跡の `align`(描くときに未保存の印を導く)、行の編集の `noteUiState`。
+- `GridViewState` に `viewportClientHeight`(スクロールの入れ物の高さそのもの。scrollSyncController が書く)を足しました。
+
 ## 1.21.1 — 2026-12-15
 
 React 版と core の変更はありません(Solid 版だけの変更は [Solid 版の変更履歴](./packages/solid/CHANGELOG.md)の 1.21.1)。

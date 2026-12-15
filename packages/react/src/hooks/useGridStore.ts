@@ -32,8 +32,12 @@ export function useGridStore(
 //   変更(1.10.0): 入力行の下書き newRowDraft も core の engine/newRowController だけが書くので作りません。
 //   変更(1.13.0): 変更を回って着いた削除の行 changeNavRowKey(と印を付けたときのアクティブセル changeNavActiveCell)も
 //   シェルの setChangeNavRow だけが書くので作りません。回った先の読み上げ changeNavAnnouncement もシェルの announceChangeNav だけ。
+//   変更(2.0.0 段 3b): 測った本体の高さ viewportClientHeight も core の scrollSyncController だけが書くので作りません。
 export type GridViewStateSetters = {
-  [K in Exclude<keyof GridViewState, 'maxBodyPx' | 'newRowDraft' | 'changeNavRowKey' | 'changeNavActiveCell' | 'changeNavAnnouncement'> as `set${Capitalize<K>}`]-?: (
+  [K in Exclude<
+    keyof GridViewState,
+    'maxBodyPx' | 'newRowDraft' | 'changeNavRowKey' | 'changeNavActiveCell' | 'changeNavAnnouncement' | 'viewportClientHeight'
+  > as `set${Capitalize<K>}`]-?: (
     next: Updater<Exclude<GridViewState[K], undefined>>,
   ) => void;
 };

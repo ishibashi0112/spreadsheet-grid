@@ -52,9 +52,12 @@ const setup = (options?: {
   const replace = createFindReplaceController<Row>();
   const onNavigate = vi.fn();
   const commits: Row[][] = [];
+  // 変更(2.0.0 段 3b): 範囲はシェルと同じく resolveScope で導いて検索へ渡します。
+  let rowModel = makeRowModel(rows);
+  const scope = () => replace.resolveScope(replace.getSnapshot().scopeAnchor, { rowModel, viewSignature: [] });
   const feed = () => {
-    const rowModel = makeRowModel(rows);
-    find.update({ enabled: true, rowModel, columns, caseSensitive: false, onNavigate, scope: replace.getSnapshot().scope });
+    rowModel = makeRowModel(rows);
+    find.update({ enabled: true, rowModel, columns, caseSensitive: false, onNavigate, scope: scope() });
     replace.update({
       enabled: true,
       find,
@@ -81,6 +84,7 @@ const setup = (options?: {
   return {
     find,
     replace,
+    scope,
     onNavigate,
     commits,
     rows: () => rows,
@@ -207,7 +211,7 @@ describe('findReplaceController', () => {
     await flush();
     expect(t.replace.setScopeEnabled(true)).toBe(true);
     await flush();
-    const scope = t.replace.getSnapshot().scope;
+    const scope = t.scope();
     expect(scope?.parts).toHaveLength(2);
     expect(t.find.getSnapshot().matches.map((m) => [m.rowIndex, m.columnKey])).toEqual([
       [0, 'name'],
@@ -237,7 +241,7 @@ describe('findReplaceController', () => {
     ranges = [];
     expect(t.replace.setScopeEnabled(true)).toBe(true);
     await flush();
-    expect(t.replace.getSnapshot().scope?.parts).toHaveLength(2);
+    expect(t.scope()?.parts).toHaveLength(2);
     expect(t.find.getSnapshot().matches.map((m) => m.rowIndex)).toEqual([0, 2, 3, 3]);
   });
 
@@ -247,9 +251,10 @@ describe('findReplaceController', () => {
     await flush();
     t.select({ startRow: 0, endRow: 1, startCol: 0, endCol: 1 });
     t.replace.setScopeEnabled(true);
-    expect(t.replace.getSnapshot().scope).not.toBeNull();
+    expect(t.scope()).not.toBeNull();
     t.find.close();
-    expect(t.replace.getSnapshot()).toMatchObject({ scope: null, notice: null });
+    expect(t.scope()).toBeNull();
+    expect(t.replace.getSnapshot()).toMatchObject({ scopeAnchor: null, notice: null });
     const off = createFindReplaceController<Row>();
     const find = createFindController<Row>();
     off.update({
@@ -307,7 +312,8 @@ describe('findReplaceController', () => {
       viewRowCount: seed.length,
     };
     t.replace.update({ ...base, viewSignature: ['sort-a'] });
-    expect(t.replace.getSnapshot().scope).toBeNull();
+    // 変更(2.0.0 段 3b): 範囲は読む側が今の見え方で導きます(入れたときと見え方が違えば外れている)。
+    expect(t.replace.resolveScope(t.replace.getSnapshot().scopeAnchor, { rowModel: base.rowModel, viewSignature: ['sort-a'] })).toBeNull();
   });
 
   // 追加(1.12.0 のレビュー): 表のビュー(絞り込み・並べ替え)を通した行モデル。commitRows で受けた行は deferFeed のときは
@@ -325,6 +331,9 @@ describe('findReplaceController', () => {
     const replace = createFindReplaceController<Row>();
     const commits: Row[][] = [];
     const onNavigate = vi.fn();
+    let lastRowModel: RowModel<Row> | null = null;
+    const scope = () =>
+      lastRowModel === null ? null : replace.resolveScope(replace.getSnapshot().scopeAnchor, { rowModel: lastRowModel, viewSignature: [] });
     const feed = () => {
       const order = rows.map((_, i) => i).filter((i) => options.keep?.(rows[i]!) ?? true);
       if (options.order) {
@@ -337,7 +346,8 @@ describe('findReplaceController', () => {
         getSourceIndex: (i) => order[i],
         getRowKey: (i) => viewRows[order[i]!]?.id ?? -1,
       };
-      find.update({ enabled: true, rowModel, columns, caseSensitive: false, onNavigate, scope: replace.getSnapshot().scope });
+      lastRowModel = rowModel;
+      find.update({ enabled: true, rowModel, columns, caseSensitive: false, onNavigate, scope: scope() });
       replace.update({
         enabled: true,
         find,
@@ -364,6 +374,7 @@ describe('findReplaceController', () => {
     return {
       find,
       replace,
+      scope,
       commits,
       feed,
       rows: () => rows,
@@ -384,7 +395,7 @@ describe('findReplaceController', () => {
     expect(t.replace.replaceCurrent('済')).toEqual({ replaced: 1, skipped: 0 });
     await flush();
     // id 1 は隠れ、id 2 が 0 行目へ詰まる。範囲は id 2 の行だけ(id 3 の「大阪産」は範囲の外)。
-    expect(t.replace.getSnapshot().scope).toMatchObject({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
+    expect(t.scope()).toMatchObject({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
     expect(t.find.getSnapshot().matches).toHaveLength(0);
     expect(await t.replace.replaceAll('済')).toEqual({ replaced: 0, skipped: 0 });
     expect(t.rows()[2]?.name).toBe('大阪産 玉ねぎ');
@@ -399,8 +410,8 @@ describe('findReplaceController', () => {
     // 2 行目(id 2)だけ隠すと、範囲は 0 行目と 1 行目(id 1, id 3)。続いたまま。
     expect(t.replace.replaceCurrent('済')).toEqual({ replaced: 1, skipped: 0 });
     await flush();
-    expect(t.replace.getSnapshot().scope).toMatchObject({ startRow: 0, endRow: 1 });
-    expect(t.replace.getSnapshot().scope?.rows).toBeUndefined();
+    expect(t.scope()).toMatchObject({ startRow: 0, endRow: 1 });
+    expect(t.scope()?.rows).toBeUndefined();
   });
 
   it('並べ替えた表で、置換で行が動いても次の当たりを飛ばさない', async () => {
@@ -458,7 +469,7 @@ describe('findReplaceController', () => {
     });
     expect(await pending).toEqual({ replaced: 0, skipped: 0 });
     expect(t.commits).toHaveLength(0);
-    expect(t.replace.getSnapshot()).toMatchObject({ scope: null, running: false });
+    expect(t.replace.getSnapshot()).toMatchObject({ running: false });
   });
 
   it('すべて置換の間に行が変わり続けたら 3 回でやめて知らせる', async () => {
