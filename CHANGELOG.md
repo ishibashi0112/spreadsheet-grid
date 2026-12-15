@@ -21,6 +21,7 @@
 ### 挙動の変化
 
 - やり直す(`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`)の後は、やり直した変更のセルを選びます(Excel と同じ。ページ送りの表ではそのセルのページへ替わる)。やり直した後の元に戻すも、やり直すを押した所ではなく変更のセルへ戻ります。1.x は元に戻す / やり直すを押したときの所へ戻っていたので、見えない所で値が戻ったり、ほかのページへ替わったりしていました(UR-1)。
+- Excel のキー(`Ctrl+X` / `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`)が、`excelShortcuts` を書かない表でも 7 つとも効きます(1.x の既定は `Ctrl+X` の切り取りだけ)。グリッドにフォーカスがある間は `Ctrl+D` / `Ctrl+R` がブラウザのブックマーク / 再読み込みの代わりにグリッドの操作になります。止めるときは `excelShortcuts={false}`(切り取りも止める)、1.x と同じ形にするときは 6 つのキーを `false` と書きます(`{ fillDown: false, fillRight: false, fillSelection: false, today: false, selectRow: false, selectColumn: false }`)。自分でこれらのキーを処理している表は、グリッドが受けたキーの `event.defaultPrevented` が `true` なのでそれを見て止めてください。`/lite` は `excelShortcutsFeature` を入れたときだけ 6 つが効きます(XK-1)。
 
 ### core の破壊的変更
 

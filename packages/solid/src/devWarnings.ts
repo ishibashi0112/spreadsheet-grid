@@ -136,7 +136,9 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   excelShortcuts: [
     {
       prop: 'excelShortcuts',
-      isUsed: (props) => usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
+      // 変更(2.0.0 / XK-1): 既定(書かない)でも 6 つは効く形になったが、/lite で部品を入れていない表は書いたときだけ知らせる。
+      isUsed: (props) =>
+        props.excelShortcuts !== undefined && usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
     },
   ],
   // 追加(1.10.0 / 入力行)。

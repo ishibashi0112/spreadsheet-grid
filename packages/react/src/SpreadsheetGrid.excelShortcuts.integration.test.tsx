@@ -389,9 +389,36 @@ describe('切り取り(Ctrl / ⌘ + X。既定で効く)', () => {
   });
 });
 
-describe('既定の表(excelShortcuts を書かない)では 6 つは今までどおり', () => {
-  it('Ctrl+D / Ctrl+R / Ctrl+; / Ctrl+Space は何もせず、既定の動きも止めない', () => {
+// 変更(2.0.0 / XK-1): 書かない表でも 7 つとも効く。1.x と同じ「6 つは効かない」形は excelShortcuts={false}(切り取りも止まる)か、
+//   6 つのキーを false と書く。
+describe('既定の表(excelShortcuts を書かない)では 7 つとも効く', () => {
+  it('Ctrl+D は書かなくても効く(true と同じ)', () => {
     const { ref, shell } = setup();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 2, col: 1 } });
+    });
+    expect(key(shell, { key: 'd', ctrlKey: true })).toBe(false);
+    expect(rowsChanges).toBe(1);
+    expect(names()).toEqual(['alpha', 'alpha', 'alpha']);
+  });
+
+  it('編集中の Ctrl+Enter は書かなくても選択範囲へ一括入力', () => {
+    const { ref, shell, container } = setup();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    key(shell, { key: 'X' });
+    const input = container.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    });
+    expect(names()).toEqual(['X', 'X', 'gamma']);
+  });
+});
+
+describe('excelShortcuts={false} では 6 つは 1.x の既定と同じ(効かない)', () => {
+  it('Ctrl+D / Ctrl+R / Ctrl+; / Ctrl+Space は何もせず、既定の動きも止めない', () => {
+    const { ref, shell } = setup({ excelShortcuts: false });
     act(() => {
       ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } });
     });
@@ -404,7 +431,7 @@ describe('既定の表(excelShortcuts を書かない)では 6 つは今まで�
   });
 
   it('編集中の Ctrl+Enter は Enter と同じ(確定して下へ)', () => {
-    const { ref, shell, container } = setup();
+    const { ref, shell, container } = setup({ excelShortcuts: false });
     act(() => {
       ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
     });

@@ -43,7 +43,7 @@ These keys work while the grid itself has focus (not while editing). They are of
 | `Enter` | Commit and move down (change the direction with `editorEnterMove`) |
 | `Alt+Enter` / `Ctrl+Enter` / `⌘+Enter` | New line in a multiline text editor (`editor: { type: 'text', multiline: true }`). In columns with `enterKey: 'newline'`, `Enter` adds a new line and `Ctrl+Enter` / `⌘+Enter` commits |
 | `Tab` / `Shift+Tab` | Commit and move right / left |
-| `Ctrl+Enter` / `⌘+Enter` (tables with `excelShortcuts`) | Write the same value to every cell in the selected range and commit (fill the selection. Since 1.10.0; see "Excel keys" below) |
+| `Ctrl+Enter` / `⌘+Enter` (except in a multiline text editor) | Write the same value to every cell in the selected range and commit (fill the selection. Since 1.10.0, on by default since 2.0.0; see "Excel keys" below) |
 | `Escape` | Cancel |
 | Focus leaves | Commit (the select editor alone cancels; a select with `allowFreeText` commits the typed text) |
 | `PageUp` / `PageDown` | Nothing (the grid does not scroll). In the select editor, moves through the options 8 at a time. Inside a multiline text editor, scroll with the wheel or arrows / `Ctrl+Home` / `Ctrl+End` |
@@ -61,7 +61,7 @@ The target after a commit is clamped to the row count "after the re-render that 
 
 ## Excel keys (`excelShortcuts`)
 
-Cut, copy down / right, fill the selection, today's date, and selecting a row / column with the same keys as Excel (since 1.10.0). Only cut (`Ctrl/Cmd+X`) works by default; the other six work only in tables that set `excelShortcuts` (tables that don't set it keep their key behavior).
+Cut, copy down / right, fill the selection, today's date, and selecting a row / column with the same keys as Excel (since 1.10.0). Since 2.0.0 all seven are on by default (in 1.x only cut was on by default, and the other six worked only in tables that set `excelShortcuts`). To turn them off use `excelShortcuts={false}`; to turn off single keys, set those keys to `false`.
 
 <ExcelKeysDemo />
 
@@ -70,14 +70,14 @@ Cut, copy down / right, fill the selection, today's date, and selecting a row / 
 - Cut a range with `Ctrl+X` and paste it elsewhere with `Ctrl+V`: the original cells become empty (one undo restores both).
 
 ```tsx
-<SpreadsheetGrid excelShortcuts />                      // all seven
+<SpreadsheetGrid />                                     // all seven (even without the prop; same as true)
 <SpreadsheetGrid excelShortcuts={{ fillDown: false }} /> // all but Ctrl+D (leave it to the browser's bookmark)
-<SpreadsheetGrid excelShortcuts={false} />               // turn off cut too (same as up to 1.9)
+<SpreadsheetGrid excelShortcuts={false} />               // all seven off (cut too; same as up to 1.9)
 ```
 
 | Key | Name | Behavior |
 | --- | --- | --- |
-| `Ctrl` / `⌘+X` | `cut` | Copies the selected range and marks it with a dotted line (the values don't change yet). Pasting the same text into this grid clears the original cells together with the paste (one change). If the dotted line is gone, an original cell's value changed, or you paste different text, it is a normal paste (the originals stay). Pasting into another app works like a copy. On by default |
+| `Ctrl` / `⌘+X` | `cut` | Copies the selected range and marks it with a dotted line (the values don't change yet). Pasting the same text into this grid clears the original cells together with the paste (one change). If the dotted line is gone, an original cell's value changed, or you paste different text, it is a normal paste (the originals stay). Pasting into another app works like a copy |
 | `Ctrl` / `⌘+D` | `fillDown` | Copy down. With 2 or more rows selected, copies the first row into the rest; with one row, copies the row above |
 | `Ctrl` / `⌘+R` | `fillRight` | Copy right. With 2 or more columns selected, copies the leftmost column into the rest; with one column, copies the column to the left (read by the target column's parser) |
 | `Ctrl+Enter` (`⌘+Enter` on Mac; inside the editor) | `fillSelection` | Fill the selection. Select a range, start typing, and the same value is written to every cell in the range (the selection stays and doesn't move). In a multiline text editor it stays a new line |
@@ -89,7 +89,7 @@ Cut, copy down / right, fill the selection, today's date, and selecting a row / 
 - `Ctrl+D` / `Ctrl+R` / `Ctrl+;` also work in the [entry row](/en/docs/guides/new-row) and write to the draft (`Ctrl+D` copies from the last data row, `Ctrl+R` from the draft's column to the left).
 - `Ctrl` / `⌘+D` is the browser's bookmark key and `Ctrl` / `⌘+R` its reload key. The grid takes them only when it has focus and the key is on for that table (set the keys you want to leave to the browser to `false`). `Ctrl+Space` may be taken by the IME or input source switching, and then it never reaches the page.
 - In `/lite`, cut is in the core and the other six work only when you add `excelShortcutsFeature` ([Choose the features you bundle](/en/docs/guides/lite)).
-- Tables that handled `Ctrl+X` / `Ctrl+D` and so on themselves up to 1.9 now run both the grid's handling and their own (`Ctrl+X` even without `excelShortcuts`). Keys the grid took have `event.defaultPrevented` set to `true`, so have your handler check that and stop, or remove it (to turn off cut, `excelShortcuts={{ cut: false }}`).
+- Tables that handle `Ctrl+X` / `Ctrl+D` and so on themselves run both the grid's handling and their own since 2.0.0 (even without `excelShortcuts`). Keys the grid took have `event.defaultPrevented` set to `true`, so have your handler check that and stop, or remove it (to keep the grid from taking them, `excelShortcuts={false}` or set that key to `false`).
 
 ## A grid inside a dialog
 

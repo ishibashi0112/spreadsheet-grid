@@ -5584,14 +5584,14 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   copyHeaders?: boolean | undefined;
   // 追加(1.10.0 / Excel のキー): Excel のキー 7 つ。何も書かないときは切り取り(Ctrl / ⌘ + X)だけが効きます。
   /**
-   * Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X`
-   * の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D`
+   * Excel と同じキーの操作(1.10.0 から)。何も渡さないときと `true` は 7 つ(切り取り・`Ctrl+D`
    * 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;`
-   * 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。
+   * 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべてが効き(2.0.0 から。1.x
+   * は何も渡さないと切り取りだけ)、`false` で切り取りも止める。
    * オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。
    * 中身は「Excel のキー(`excelShortcuts`)」節。
    *
-   * @defaultValue `undefined`(切り取りだけ)
+   * @defaultValue `undefined`(7 つとも)
    */
   excelShortcuts?: boolean | GridExcelShortcutsOptions | undefined;
   // 追加(1.21.0 / 印刷): グリッドの中の Ctrl+P / ⌘P で表を印刷する(機能 print)。

@@ -26,7 +26,7 @@
 | `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | 貼り付けで書かなかったセルの通知(1.1.0 から)。1 回の貼り付けで 1 回、書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` / `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/ `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` = `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。`validateRow` で書かなかった行のセルも入らない(セルの近くの案内で知らせる。1.20.0 から)。表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。 |
 | `pasteFillsSelection` | `boolean` | `true` | セルの範囲を選んで貼り付けたとき、コピーした文字が範囲を割り切れれば(1 セルのコピー、範囲の行数と列数がコピーの倍数)範囲いっぱいに繰り返して書く(Excel / Google スプレッドシートと同じ。1.2.0 から)。数えるのはデータ行(ラベル行・グループ行は飛ばす)と合成列でない列。列 / 行の選択と、割り切れないとき・アクティブセルが範囲の外のときは 1 回だけ貼る。書き込みの規則(編集できないセル・`'reject'` の列は飛ばす)と元に戻す 1 回は貼り付けと同じ。serverSide で範囲にまだ読み込んでいない行があるときは 1 回だけ貼る(読み込んだ行にだけ書くと、全選択して貼っても大半の行が書かれないため)。`false` で 1.1 までと同じく範囲の左上から 1 回だけ貼る。 |
 | `multiRangeSelection` | `boolean` | `false` | **複数の範囲**(1.19.0 から)。`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しをクリック・ドラッグすると、今の範囲を残したまま範囲を足す(Mac の `Ctrl+クリック` は今までどおり右クリック)。`Delete`・1 つのセルの貼り付け・`Ctrl+Enter`・選択範囲の集計・下部バーの数・検索の「選んだ範囲だけ」はすべての範囲、フィルハンドルと `Ctrl+D` は最後の範囲に効く。コピーは範囲の行か列がそろうときだけ(ほかはセルの近くに案内)。普通のクリック・矢印キー・`Ctrl+A`・並べ替え・絞り込みなどで最後の範囲だけに戻る。範囲は 100 まで。ハンドルの `getSelectionRanges()` / `selectRanges()`。`/lite` では機能セットに `multiRangeSelectionFeature` が要る。 |
-| `excelShortcuts` | `boolean \| GridExcelShortcutsOptions` | `undefined`(切り取りだけ) | Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X` の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D` 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;` 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。中身は「Excel のキー(`excelShortcuts`)」節。 |
+| `excelShortcuts` | `boolean \| GridExcelShortcutsOptions` | `undefined`(7 つとも) | Excel と同じキーの操作(1.10.0 から)。何も渡さないときと `true` は 7 つ(切り取り・`Ctrl+D` 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;` 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべてが効き(2.0.0 から。1.x は何も渡さないと切り取りだけ)、`false` で切り取りも止める。オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。中身は「Excel のキー(`excelShortcuts`)」節。 |
 | `printShortcut` | `boolean` | `false` | グリッドの中にフォーカスがあるときの `Ctrl+P`(Mac は `⌘P`)で、ページではなく表を印刷する(ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。画面に出ている行だけではない。1.21.0 から)。効くのは表のセルとエディタにフォーカスがあるときで、見出しのフィルター欄・上部バーの検索・ツールパネルの中とグリッドの外では今までどおりブラウザのページの印刷。Mac は `⌘P` だけ(Mac の `Ctrl+P` は入力欄の「前の行へ」のまま)。IME の変換中は効かない。`/lite` では機能セットに `printFeature` が要る。 |
 | `copyFormat` | `'text' \| 'rich'` | `'text'` | コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)でクリップボードへ書く形(1.12.0 から)。`'text'` は今までどおりの TSV だけ。`'rich'` は TSV と一緒に罫線・寄せ・色の付いた表(text/html)も書き、Excel・Google スプレッドシート・Word・メールに貼ると表の形になる(このグリッドへの貼り付けは TSV を読む)。20,000 セルを超える範囲は TSV だけ。中身は「書式つきのコピー(`copyFormat` / `copyHeaders`)」節。 |
 | `copyHeaders` | `boolean` | `false` | コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。`copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドでコピーした見出しつきの文字をそのままこのグリッドへ貼ったときは見出しの行を飛ばす。 |
@@ -1385,10 +1385,10 @@ gridRef.current?.openFind({ query: '大阪', replace: true });
 
 ### Excel のキー(`excelShortcuts`)
 
-Excel と同じキーで、切り取り・下 / 右へのコピー・一括入力・今日の日付・行 / 列の選択をします(1.10.0 から)。既定で効くのは切り取りだけで、ほかの 6 つは `excelShortcuts` に書いた表だけで効きます(今の表のキーの動きは変わりません)。
+Excel と同じキーで、切り取り・下 / 右へのコピー・一括入力・今日の日付・行 / 列の選択をします(1.10.0 から)。2.0.0 から、書かない表でも 7 つとも効きます(1.x は切り取りだけで、ほかの 6 つは `excelShortcuts` に書いた表だけ。1.x と同じ形は 6 つのキーを `false` と書く)。
 
 ```tsx
-<SpreadsheetGrid excelShortcuts />                      // 7 つとも
+<SpreadsheetGrid />                                     // 7 つとも(書かなくても。true と同じ)
 <SpreadsheetGrid excelShortcuts={{ fillDown: false }} /> // Ctrl+D だけ外す(ブラウザのブックマークに残す)
 <SpreadsheetGrid excelShortcuts={false} />               // 切り取りも止める
 ```
@@ -1407,7 +1407,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 - 入力行(`newRow`)でも `Ctrl+D` / `Ctrl+R` / `Ctrl+;` は効き、下書きに書きます(`Ctrl+D` は最後のデータの行から、`Ctrl+R` は下書きの左の列から写す。行にはまだしない)。
 - グリッドが受けたキーは `preventDefault()` します。1.9 までに自分で `Ctrl+X` / `Ctrl+D` などを処理していた表は、`event.defaultPrevented` を見て自分の処理を止めるか、外してください(両方が動いて 2 回書く)。
 - `Ctrl` / `⌘+D` はブラウザのブックマーク、`Ctrl` / `⌘+R` は再読み込みのキーです。グリッドにフォーカスがあり、そのキーが効く表のときだけグリッドが受けます(ブラウザへ残したいキーは `false` を書く)。`Ctrl+Space` は Windows の IME の切り替え・Mac の入力ソースの切り替えに使われていることがあり、そのときはページに届きません。
-- `/lite`(`createSpreadsheetGrid`)では、切り取りは本体にあり、ほかの 6 つは `excelShortcutsFeature` を入れたときだけ効きます(入れずに書くと開発時に 1 回警告)。
+- `/lite`(`createSpreadsheetGrid`)では、切り取りは本体にあり、ほかの 6 つは `excelShortcutsFeature` を入れたときだけ効きます(書かない表は切り取りだけ。入れずに `excelShortcuts` を書くと開発時に 1 回警告)。
 
 ### 書式つきのコピー(`copyFormat` / `copyHeaders`)
 
@@ -1533,7 +1533,7 @@ if (result?.status === 'tooMany') showMessage('絞り込んでから印刷して
 | `Escape` | 選択解除(範囲を選んでいるとき。グリッドを入れたダイアログはこの `Escape` では閉じない。1 セルを選んでいるだけのときは見た目は変わらず、`Escape` はダイアログへ届く)。 |
 | `Ctrl/Cmd+C` / ペースト(`Ctrl/Cmd+V`) | 選択範囲の TSV コピー(範囲の選択が無いとき(`Escape` で外した後など)はアクティブセルの 1 セル。1.3.0 から。`isRowExportable` 指定時は `false` の行を除く)/ 貼り付け(readOnly では no-op)。貼り付けは選択範囲の左上から(列の選択は列の先頭のデータ行、行の選択は行の先頭から。選択の外にアクティブセルがあるときはアクティブセルから)。1 セルのコピー(と、範囲がコピーの大きさの倍数)はセルの範囲いっぱいに繰り返す(Excel と同じ。1.2.0 から。`pasteFillsSelection={false}` で 1 回だけ)。ラベル行・グループ行は飛ばして次のデータ行へ貼る。TSV は Excel / Google スプレッドシート互換(改行・タブ・`"` を含むセルは `"…"` で囲み `"` は `""`。貼り付けはこの引用符を解釈し、途中の空行も行として保持する。最後の行のセルがすべて空なら、コピーの文字の末尾に改行を 1 つ足す = Excel のコピーと同じ形で、貼り付けで最後の空の行が消えない。1.0.2 から)。合成列(行ドラッグのハンドル列・展開トグル列・自動グループ列)はコピーの列に数えず(TSV に空の列を作らない)、貼り付けでも飛ばす(合成列のセルから貼るとその右のデータ列から書く)。`copyFormat="rich"` で書式つきの表(text/html)も一緒に書き、`copyHeaders` で列の名前の行を先頭に入れる(1.12.0 から。「書式つきのコピー」節)。 |
 | `Ctrl/Cmd+X` | 切り取り(1.10.0 から。既定で効く)。選んだ範囲をコピーして点線で囲み、このグリッドへ同じ文字を貼ると元のセルを空にする(「Excel のキー(`excelShortcuts`)」節)。`excelShortcuts={false}` か `{ cut: false }` で何もしない(1.9 までと同じ)。 |
-| `Ctrl+D` / `Ctrl+R` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` | 下へコピー / 右へコピー / 今日の日付 / 行を選ぶ / 列を選ぶ(`excelShortcuts` に書いた表だけ。1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。書いていない表では今までどおり(グリッドは受けない)。 |
+| `Ctrl+D` / `Ctrl+R` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` | 下へコピー / 右へコピー / 今日の日付 / 行を選ぶ / 列を選ぶ(1.10.0 から。2.0.0 から既定で効く。「Excel のキー(`excelShortcuts`)」節)。`excelShortcuts={false}` か、そのキーを `false` と書いた表ではグリッドは受けない(1.x の既定と同じ)。 |
 | `Ctrl/Cmd+F` | セル内検索バーを開く(`find` が有効なとき。無効ならブラウザ標準の検索)。 |
 | `Ctrl+H` | 置換の段を開いた検索バーを開く(`find={{ replace: true }}` で置換が使えるとき。1.12.0 から。`Cmd+H` は macOS のアプリを隠すキーなので使わない)。 |
 | `Ctrl/Cmd+P` | 表を印刷する(`printShortcut` の表だけ。1.21.0 から。ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。エディタの中でも効き、IME の変換中は効かない。Mac は `⌘P` だけ)。書いていない表とグリッドの外では、ブラウザのページの印刷(「印刷(`print()` / `printShortcut`)」節)。 |
@@ -1546,7 +1546,7 @@ if (result?.status === 'tooMany') showMessage('絞り込んでから印刷して
 
 マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。 `multiRangeSelection` の表では、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押すと、今の範囲を残したまま範囲を足す(1.19.0 から。「複数の範囲(`multiRangeSelection`)」節)。
 
-編集エディタ内: `Enter` = 確定して下へ(移動先は `editorEnterMove` で変更可。既定 `'down'`)、`Tab` / `Shift+Tab` = 確定して右 / 左へ、`Escape` = キャンセル、フォーカスアウト = 確定。複数行の text エディタ(`editor: { type: 'text', multiline: true }`)は `Alt+Enter` と `Ctrl` / `⌘+Enter` で改行(`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl` / `⌘+Enter` で確定)。`PageUp` / `PageDown` はグリッドをスクロールしない(select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く)。`Home` / `End` は text / number ではカーソルの移動、select では先頭 / 末尾の候補、date では何もしない(どれもグリッドをスクロールしない)。`excelShortcuts` で一括入力が効く表では、`Ctrl` / `⌘+Enter` で選んだ範囲すべてへ書く(1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。値を変えずに確定したとき(F2 → `Enter` など)は書き込まない(`onRowsChange` / `dataSource.updateRows` を呼ばず、undo 履歴にも積まない。確定後の移動はふつうどおり)。IME 変換中(`isComposing`。Safari が変換の確定で送る `keyCode` 229 の keydown も含む)の `Enter` / `Escape` / `Tab` は IME の操作としてのみ扱われ、セル編集の確定 / キャンセルには使われない。 `editMode: 'row'` の表では、`Enter` は行の保存、`Tab` / `Shift+Tab` は次 / 前の欄、`Esc` は行の取消(1.20.0 から。「行単位の編集(`editMode: 'row'`)」節)。
+編集エディタ内: `Enter` = 確定して下へ(移動先は `editorEnterMove` で変更可。既定 `'down'`)、`Tab` / `Shift+Tab` = 確定して右 / 左へ、`Escape` = キャンセル、フォーカスアウト = 確定。複数行の text エディタ(`editor: { type: 'text', multiline: true }`)は `Alt+Enter` と `Ctrl` / `⌘+Enter` で改行(`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl` / `⌘+Enter` で確定)。`PageUp` / `PageDown` はグリッドをスクロールしない(select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く)。`Home` / `End` は text / number ではカーソルの移動、select では先頭 / 末尾の候補、date では何もしない(どれもグリッドをスクロールしない)。一括入力が効く表(2.0.0 から既定。`excelShortcuts` の `fillSelection`)では、`Ctrl` / `⌘+Enter` で選んだ範囲すべてへ書く(1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。値を変えずに確定したとき(F2 → `Enter` など)は書き込まない(`onRowsChange` / `dataSource.updateRows` を呼ばず、undo 履歴にも積まない。確定後の移動はふつうどおり)。IME 変換中(`isComposing`。Safari が変換の確定で送る `keyCode` 229 の keydown も含む)の `Enter` / `Escape` / `Tab` は IME の操作としてのみ扱われ、セル編集の確定 / キャンセルには使われない。 `editMode: 'row'` の表では、`Enter` は行の保存、`Tab` / `Shift+Tab` は次 / 前の欄、`Esc` は行の取消(1.20.0 から。「行単位の編集(`editMode: 'row'`)」節)。
 
 確定 / キャンセル後のフォーカス: `Enter` / `Tab` / `Escape` で確定・キャンセルしたときはグリッドへ戻る(`imeDirectInput` 有効時は入力受けへ)。フォーカスアウトで確定したときは、フォーカスの移り先がグリッド外の要素(グリッドの上のフォームの入力欄 / 上部バーのグローバルフィルター等)ならそこに残し、グリッドへ奪い返さない(クリックした入力欄へそのまま入力できる)。グリッド内の別のセルをクリックしたとき・移り先がないとき(フォーカスを取らない余白のクリック等)はグリッドへ戻る。展開行カード内のフォーカスは奪わない。
 

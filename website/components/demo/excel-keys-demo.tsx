@@ -1,7 +1,7 @@
 'use client';
 
-// Excel のキーのデモ: 作業の記録。excelShortcuts で 7 つのキーを効かせる(Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; /
-//   Shift+Space / Ctrl+Space / Ctrl+X)。切り取り(Ctrl+X)は excelShortcuts を書かなくても効く。
+// Excel のキーのデモ: 作業の記録。7 つのキー(Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space / Ctrl+Space / Ctrl+X)は
+//   2.0.0 から既定で効く(XK-1。excelShortcuts は書かない)。
 import { useState } from 'react';
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
@@ -61,7 +61,6 @@ export function ExcelKeysDemo() {
       theme="class"
       onRowsChange={setRows}
       rowKeyGetter={(row) => row.id}
-      excelShortcuts
       height={260}
     />
   );

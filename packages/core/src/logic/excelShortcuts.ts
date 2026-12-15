@@ -1,7 +1,7 @@
 // 追加(1.10.0 / Excel のキー): excelShortcuts の指定を、キーごとに効くかの表へ直します(本体。切り取りの判定に使う)。
-//   - 何も渡さない(undefined)= 切り取りだけ効く(今のグリッドで Ctrl+X は何も起きないキーなので、既定で効かせても今の
-//     動きを変えない)。ほかの 6 つ(下へコピー・右へコピー・一括入力・今日の日付・行を選ぶ・列を選ぶ)は書いた表だけ。
-//   - true = 7 つとも。false = 7 つとも効かない(切り取りも止める)。
+//   - 何も渡さない(undefined)= 7 つとも効く(変更(2.0.0 / XK-1)。1.x は切り取りだけで、ほかの 6 つ = 下へコピー・右へコピー・
+//     一括入力・今日の日付・行を選ぶ・列を選ぶ は書いた表だけだった)。/lite で機能の部品が無い表は切り取りだけ(6 つは部品にある)。
+//   - true = 7 つとも。false = 7 つとも効かない(切り取りも止める。1.x の既定と同じ「切り取りだけ」は、6 つを false と書く)。
 //   - オブジェクト = 書かなかったキーは効く(false を書いたキーだけ外す)。
 //   6 つのキーの中身は機能の部品(engine/excelShortcutCommands。/lite の excelShortcutsFeature)にあり、ここは判定だけです。
 import type { GridExcelShortcutsOptions } from '../model/gridTypes.unbound';
@@ -18,15 +18,6 @@ export type ResolvedExcelShortcuts = {
   readonly selectColumn: boolean;
 };
 
-const CUT_ONLY: ResolvedExcelShortcuts = {
-  cut: true,
-  fillDown: false,
-  fillRight: false,
-  fillSelection: false,
-  today: false,
-  selectRow: false,
-  selectColumn: false,
-};
 const ALL_ON: ResolvedExcelShortcuts = {
   cut: true,
   fillDown: true,
@@ -49,10 +40,7 @@ const ALL_OFF: ResolvedExcelShortcuts = {
 export const resolveExcelShortcuts = (
   option: boolean | GridExcelShortcutsOptions | undefined,
 ): ResolvedExcelShortcuts => {
-  if (option === undefined) {
-    return CUT_ONLY;
-  }
-  if (option === true) {
+  if (option === undefined || option === true) {
     return ALL_ON;
   }
   if (option === false || option === null || typeof option !== 'object') {

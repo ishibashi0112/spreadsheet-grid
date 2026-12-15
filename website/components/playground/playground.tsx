@@ -507,8 +507,8 @@ type Settings = {
   // 追加(1.10.0): trackChanges={{ rows: true }}(変更の追跡が ON のとき)。足した行と消した行も数え、上に
   //   「選んだ行を消す」のボタンを出す。
   trackRowChanges: boolean;
-  // 追加(1.10.0): Excel のキー(excelShortcuts)。ON で 7 つ(Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space /
-  //   Ctrl+Space / Ctrl+X)、OFF は既定(切り取りだけ)。
+  // 追加(1.10.0): Excel のキー(excelShortcuts)。ON は既定(7 つ = Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space /
+  //   Ctrl+Space / Ctrl+X)、OFF は excelShortcuts={false}(7 つとも止める)。変更(2.0.0 / XK-1): 既定で 7 つとも効くので既定を ON に。
   excelShortcuts: boolean;
   // 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタ。ON で登録日をカレンダー(picker: 'calendar')にし、出荷時刻
   //   (30 分ごとの時刻の一覧)と確認日時(カレンダーの下に時刻の入力欄)の列を足す。
@@ -610,7 +610,7 @@ const DEFAULTS: Settings = {
   treeData: false,
   newRow: false,
   trackRowChanges: false,
-  excelShortcuts: false,
+  excelShortcuts: true,
   dateTimeEditors: false,
   multiSelect: false,
   standardContextMenu: false,
@@ -768,7 +768,7 @@ function buildSnippet(s: Settings, lang: Lang): string {
         ]
       : []),
     ...(s.newRow ? ['  createRow={() => ({ id: nextId(), name: \'\', qty: 0, price: 0 /* … */ })}', '  newRow'] : []),
-    ...(s.excelShortcuts ? ['  excelShortcuts'] : []),
+    ...(s.excelShortcuts ? [] : ['  excelShortcuts={false}']),
     ...(s.dateTimeEditors
       ? [
           t("  // columns の登録日: editor: { type: 'date', picker: 'calendar' }", "  // registered in columns: editor: { type: 'date', picker: 'calendar' }"),
@@ -1421,7 +1421,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       loading={settings.loading}
       createRow={createRow}
       newRow={settings.newRow}
-      excelShortcuts={settings.excelShortcuts ? true : undefined}
+      excelShortcuts={settings.excelShortcuts ? undefined : false}
       onChangesChange={setUnsaved}
       enableContextMenu={settings.standardContextMenu ? 'standard' : settings.trackChanges || settings.diffView}
       getContextMenuItems={
