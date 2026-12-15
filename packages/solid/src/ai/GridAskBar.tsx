@@ -9,6 +9,7 @@ import { systemColorSchemeStore } from '@ishibashi0112/spreadsheet-grid-core/int
 import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/theme';
 import { resolveGridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAskLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
+import { describeGridAskAllRemoved } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAsk';
 import type { GridTheme } from '../model/gridTypes';
 import { createGridAsk, type CreateGridAskOptions } from './createGridAsk';
 
@@ -298,9 +299,8 @@ export function GridAskBar<T extends object>(props: GridAskBarProps<T>): JSX.Ele
                   <Show
                     when={session().items.length > 0}
                     fallback={
-                      <div class="ssg-ask-empty">
-                        {session().kept.length > 0 ? texts().allRemovedAdvancedFilter : texts().allRemoved}
-                      </div>
+                      // 変更(2.0.0): 残した条件に列の条件(conditionsKept)も入るので、文は core で決めます(React 版と同じ)。
+                      <div class="ssg-ask-empty">{describeGridAskAllRemoved(session().kept, texts())}</div>
                     }
                   >
                     <ul ref={(node) => (chipsEl = node)} class="ssg-ask-chips">

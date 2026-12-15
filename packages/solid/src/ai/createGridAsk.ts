@@ -47,6 +47,8 @@ export type GridAskApplyEvent = {
   text: string;
   state: GridState;
   dropped: string[];
+  /** 追加(2.0.0): AI では変えずに残した条件の文(詳細フィルターと、replace で残した AI が変えない条件の列)。 */
+  kept: string[];
   unsupported: string | null;
 };
 
@@ -358,7 +360,7 @@ export function createGridAsk<T extends object>(options: CreateGridAskOptions<T>
       before,
       applied: result.state,
     });
-    options.onApply?.({ text, state: result.state, dropped: result.dropped, unsupported: result.unsupported });
+    options.onApply?.({ text, state: result.state, dropped: result.dropped, kept: view.kept, unsupported: result.unsupported });
     return true;
   };
 

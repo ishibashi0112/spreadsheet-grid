@@ -494,6 +494,34 @@ describe('GridAskBar(結合)', () => {
     expect(grid.current!.getState().filters.advancedFilter).toBeTruthy();
   });
 
+  // 変更(2.0.0): AI が変えない条件の列を残したことも、詳細フィルターと同じくチップの下(kept)に出す。
+  it('AI が変えない条件の列は残し、残したことは使えなかった部分の枠ではなくチップの下に出す', async () => {
+    const onApply = vi.fn();
+    const { grid, input } = setup(async () => answerOf({ search: 'ボール' }), { onApply });
+    const stockFilter = {
+      kind: 'numberSet',
+      condition: { mode: 'comparison', operator: '>', value: 1 },
+      set: null,
+      second: { join: 'and', condition: { mode: 'comparison', operator: '<', value: 1000 } },
+    } as const;
+    act(() => {
+      grid.current!.applyState({ filters: { columnFilters: { stock: stockFilter } } });
+    });
+    typeAndEnter(input, 'ボールペン');
+    await flush();
+    expect(grid.current!.getState().filters.columnFilters.stock).toEqual(stockFilter);
+    expect(document.querySelector('.ssg-ask-note--warn')).toBeNull();
+    const kept = '在庫数: この列の条件は残しました(フィルター画面で変えられます)';
+    expect(document.querySelector('.ssg-ask-result')?.textContent).toContain(kept);
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ dropped: [], kept: [kept] }));
+    // 列の条件はチップにも出ていて、チップをすべて外せば外れる(詳細フィルターのときの文は出さない)。
+    for (const button of [...document.querySelectorAll<HTMLButtonElement>('.ssg-ask-chip-remove')]) {
+      fireEvent.click(button);
+    }
+    expect(grid.current!.getState().filters.columnFilters).toEqual({});
+    expect(screen.getByText('条件はすべて外れています。')).toBeTruthy();
+  });
+
   it('ask の失敗と読めない答えは、表を変えずに知らせる', async () => {
     const onError = vi.fn();
     const failure = new Error('network');

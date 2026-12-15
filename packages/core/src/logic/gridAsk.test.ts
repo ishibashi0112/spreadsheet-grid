@@ -10,6 +10,7 @@ import {
   removeGridAskItem,
   type GridAskFilter,
   type GridAskOptions,
+  describeGridAskAllRemoved,
 } from './gridAsk';
 import { buildGridState } from './gridState';
 import { DEFAULT_GRID_ASK_LOCALE_TEXT, resolveGridAskLocaleText } from './gridAskLocaleText';
@@ -993,21 +994,21 @@ describe('2 つの条件と文字の条件の種類(1.17.0)', () => {
   });
 
   // 追加(1.17.0 の実アプリの点検 HF4-03): replace で黙って残さない。
-  it('replace で触れなかった AI が変えない列も「残しました」と知らせる(refine では知らせない)', () => {
+  // 変更(2.0.0): 残した列の条件は使えなかった部分(dropped)ではなく、残した条件(kept)に入れる(詳細フィルターと同じ)。
+  it('replace で触れなかった AI が変えない列も「残しました」と kept で知らせる(refine では知らせない)', () => {
     const result = read(answer({ filters: [f('price', '<', { value: '10' }), f('stock', '>', { value: '1' })] }), stateOf(fixedFilters));
     expect(result.state.filters.columnFilters).toEqual({
       price: fixedFilters.price,
       code: fixedFilters.code,
       stock: { kind: 'numberSet', condition: { mode: 'comparison', operator: '>', value: 1 }, set: null },
     });
-    expect(result.dropped).toEqual([
-      '単価: この列の条件はフィルター画面で変えてください',
-      '品番: この列の条件は残しました(フィルター画面で変えられます)',
-    ]);
+    expect(result.dropped).toEqual(['単価: この列の条件はフィルター画面で変えてください']);
+    expect(result.kept).toEqual(['品番: この列の条件は残しました(フィルター画面で変えられます)']);
     // 「全部見せて」(空の答え)でも残したことを知らせる。
     const all = read(answer({ filters: [] }), stateOf(fixedFilters));
     expect(all.state.filters.columnFilters).toEqual({ price: fixedFilters.price, code: fixedFilters.code });
-    expect(all.dropped).toEqual([
+    expect(all.dropped).toEqual([]);
+    expect(all.kept).toEqual([
       '単価: この列の条件は残しました(フィルター画面で変えられます)',
       '品番: この列の条件は残しました(フィルター画面で変えられます)',
     ]);
@@ -1015,11 +1016,23 @@ describe('2 つの条件と文字の条件の種類(1.17.0)', () => {
     const none = read(answer({ filters: [f('price', '<', { value: '10' })] }), stateOf(fixedFilters));
     expect(none.changed).toBe(false);
     expect(none.dropped).toEqual(['単価: この列の条件はフィルター画面で変えてください']);
+    expect(none.kept).toEqual([]);
     // refine では知らせない。
     const refined = read(answer({ mode: 'refine', filters: [f('stock', '>', { value: '1' })] }), stateOf(fixedFilters));
     expect(refined.dropped).toEqual([]);
+    expect(refined.kept).toEqual([]);
     // 同じ列へ 2 回指示しても 1 回だけ。
     const twice = read(answer({ filters: [f('code', 'clear'), f('code', 'contains', { value: 'B' })] }), stateOf({ code: fixedFilters.code! }));
     expect(twice.dropped).toEqual(['品番: この列の条件はフィルター画面で変えてください']);
+    expect(twice.kept).toEqual([]);
+  });
+
+  it('チップをすべて外したときの文は詳細フィルターが残っているかで変わる(列の条件はチップと一緒に外れる。describeGridAskAllRemoved)', () => {
+    const t = resolveGridAskLocaleText(undefined);
+    const keptColumn = '品番: この列の条件は残しました(フィルター画面で変えられます)';
+    expect(describeGridAskAllRemoved([], t)).toBe('条件はすべて外れています。');
+    expect(describeGridAskAllRemoved([keptColumn], t)).toBe('条件はすべて外れています。');
+    expect(describeGridAskAllRemoved([t.advancedFilterKept], t)).toBe(t.allRemovedAdvancedFilter);
+    expect(describeGridAskAllRemoved([keptColumn, t.advancedFilterKept], t)).toBe(t.allRemovedAdvancedFilter);
   });
 });

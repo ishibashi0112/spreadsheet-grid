@@ -3672,7 +3672,7 @@ export async function POST(req: Request) {
 | `allowSort` | `boolean` | 並びを変えてよいか。既定 `true`(グリッドの `enableSorting` を `false` にしているときは `false` にする)。 |
 | `allowSearch` | `boolean` | グローバル検索の文字を変えてよいか。既定 `true`(`enableGlobalFilter` を `false` にしているときは `false` にする)。 |
 | `allowColumnVisibility` | `boolean` | 列を隠す・見せるのを許す。既定 `false`(列の表示の反映にはグリッドの `onColumnsChange` が要るので、渡しているときに付ける)。 |
-| `onApply` | `(event: { text, state, dropped, unsupported }) => void` | 反映したあとに呼ぶ(ログなどに)。表を変えなかった答え(使えない部分だけ / 今と同じ条件)と、読めない答えでは呼ばない(`onError` も `ask` の例外だけ)。AI の答えの質(断った・使えなかった部分)をすべて記録したいときは、`ask` の中(自分のサーバー)で記録する。 |
+| `onApply` | `(event: { text, state, dropped, kept, unsupported }) => void` | 反映したあとに呼ぶ(ログなどに。`kept` は変えずに残した条件の文で 2.0.0 から)。表を変えなかった答え(使えない部分だけ / 今と同じ条件)と、読めない答えでは呼ばない(`onError` も `ask` の例外だけ)。AI の答えの質(断った・使えなかった部分)をすべて記録したいときは、`ask` の中(自分のサーバー)で記録する。 |
 | `onError` | `(error: unknown) => void` | `ask` が失敗(throw / reject)したときに呼ぶ。止めたときは呼ばない。 |
 | `placeholder` / `label` | `string` | 入力欄のプレースホルダーと、読み上げ用のラベル(既定は `localeText` の `placeholder` / `label` = 「ことばで絞り込み」)。 |
 | `localeText` | `Partial<GridAskLocaleText>` | バーの文言(既定は日本語)。変えたいキーだけを渡す。英語は入口 `/locales/en` の `gridAskLocaleTextEn`。キーは「AI バーの文言(`localeText`)」。 |
@@ -3699,7 +3699,7 @@ export async function POST(req: Request) {
 - 行のグループ分け・列の順番と固定・列幅は変えない。セルの値や行は変えない。
 - **置き換えと足し算**: AI は「今の条件を空にしてから入れる(replace)」か「今の条件に足す・直す(refine。「さらに」「〜だけ」など)」を選ぶ。今の条件は毎回 AI に渡すので、「さらに 1 万円以上」のような続けての頼みができる(前の文は覚えていない)。replace でも、AI が変えられない条件(AI に見せていない列の条件と並び、絞り込めない列のフィルター)と隠した列はそのまま(AI に見せていない列の並びは、AI の並びが今と同じなら元の位置のまま、変わったら AI の並びの後ろ)。refine で「条件 + 値の選択」の列(`numberSet` / `textSet` / `dateSet`)の片方だけを変えたときは、もう片方は残す。
 - **値の選択**: AI は値の選択を毎回まるごと書く(refine で 1 つ足すときも今の値を書き直す)。`""` は空白のセル(フィルター画面の「(空白)」)。今の選択にある値は書かれたまま使う(言い直しで `'100.00'` を `'100'` のように書き換えない)。今の選択が 500 件を超えるときは先頭の 500 件だけを AI に渡し、残りは refine で同じ条件(含める / 除く)のまま書き直したとき(replace では渡した 500 件をすべて書き直したとき)も残す。選択を入れ替えるときは、AI が同じ答えの中で先にその列を外す(`clear`)。AI が選んだ値が 1 つも無いときは、残りだけの選択にせず今の選択のまま。値の並びだけが違う書き直しでは変えない。
-- **2 つの条件の列**(1.17.0 から): 2 つ目の条件(`filterConditions: 2`)のある列と、text / date の「含む」以外の条件の列は AI が変えない(その列の今の条件は AI に渡さず、replace でも残す。AI がその列を変えようとしたら、バーに「この列の条件はフィルター画面で変えてください」(`conditionsFixed`)、replace で触れずに残したら「この列の条件は残しました(フィルター画面で変えられます)」(`conditionsKept`)を出す)。AI が入れる条件は 1 つの列に 1 つ。
+- **2 つの条件の列**(1.17.0 から): 2 つ目の条件(`filterConditions: 2`)のある列と、text / date の「含む」以外の条件の列は AI が変えない(その列の今の条件は AI に渡さず、replace でも残す。AI がその列を変えようとしたら、バーに「この列の条件はフィルター画面で変えてください」(`conditionsFixed`)、replace で触れずに残したら「この列の条件は残しました(フィルター画面で変えられます)」(`conditionsKept`)をチップの下に出す。2.0.0 から、残したことは使えなかった部分(`dropped`)ではなく残した条件(`kept`)に入れる。1.x は使えなかった部分の枠に出していた)。AI が入れる条件は 1 つの列に 1 つ。
 - **詳細フィルター**(1.21.0 から): 詳細フィルター(`enableAdvancedFilter`)は AI が変えない(AI に渡さず、replace でも残す。詳細フィルターがあるときは、replace でも refine でも、バーのチップの下に「詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)」(`advancedFilterKept`)を出す。「使えなかった部分」には入れない。チップをすべて外しても詳細フィルターは残るので、そのときは「条件はすべて外れています」ではなく `allRemovedAdvancedFilter` の文。`readGridAskAnswer` の結果と `session` の `kept`、エージェントの道具の `set_view` の `kept` にも入る)。
 
 ### 送るものと検査
@@ -3783,7 +3783,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `oneCondition` | `条件は 1 列に 1 つまでです` | `Only one condition per column` | 1 列に条件が 2 つ。 |
 | `oneSelection` | `値の選択は 1 列に 1 つまでです` | `Only one value choice per column` | 1 列に値の選択が 2 つ。 |
 | `conditionsFixed` | `この列の条件はフィルター画面で変えてください` | `Change this column's conditions in its filter` | 2 つの条件か「含む」以外の文字の条件の列(AI では変えない)。1.17.0 から。 |
-| `conditionsKept` | `この列の条件は残しました(フィルター画面で変えられます)` | `Kept this column's conditions (change them in its filter)` | replace で残した、AI が変えない条件の列。1.17.0 から。 |
+| `conditionsKept` | `この列の条件は残しました(フィルター画面で変えられます)` | `Kept this column's conditions (change them in its filter)` | replace で残した、AI が変えない条件の列(チップの下。2.0.0 から `kept` に入る)。1.17.0 から。 |
 | `advancedFilterKept` | `詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)` | `Kept the advanced filter (change it in the Filters tab of the tool panel)` | 詳細フィルターを残したとき(AI では変えない。チップの下に出す。結果の `kept`)。1.21.0 から。 |
 | `unreadableFilters` | `読めない条件({count} 件)は使えません` | `Unreadable conditions ({count}) can't be used` | 読めない条件。 |
 | `noNumberRange` | `範囲の両端の数がありません` | `The range needs two numbers` | 数の範囲の両端が無い。 |
@@ -3823,7 +3823,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | --- | --- |
 | `status` | `'idle' \| 'asking'` |
 | `error` / `notice` | 失敗の文 / 元に戻せなかったときなどの知らせ(無ければ `null`) |
-| `session` | 最後の頼みの結果 `{ phase: 'applied' \| 'unchanged' \| 'undone' \| 'changed', text, items, dropped, kept, unsupported }`(`items` はチップ `{ id, label, text }[]`。`kept` は残した条件の文(詳細フィルター。1.21.0 から)。`'changed'` は反映したあと表が手で変わったとき。チップは古いので外す・元に戻すはできず、`notice` に知らせが入る。`'undone'` / `'changed'` の `items` は元に戻す前 / 表が変わる前のチップで、今の表の条件ではない。自作の画面で今の条件として出さない) |
+| `session` | 最後の頼みの結果 `{ phase: 'applied' \| 'unchanged' \| 'undone' \| 'changed', text, items, dropped, kept, unsupported }`(`items` はチップ `{ id, label, text }[]`。`kept` は残した条件の文(詳細フィルター。1.21.0 から。2.0.0 から replace で残した AI が変えない条件の列も)。`'changed'` は反映したあと表が手で変わったとき。チップは古いので外す・元に戻すはできず、`notice` に知らせが入る。`'undone'` / `'changed'` の `items` は元に戻す前 / 表が変わる前のチップで、今の表の条件ではない。自作の画面で今の条件として出さない) |
 | `submit(text)` / `cancel()` / `undo()` / `remove(id)` / `dismiss()` | 聞いて反映する / 止める / 元に戻す / チップを外す / 結果を閉じる。`submit` は答えを読めたら(反映した / 変える条件が無かった)`true`、失敗・止めた・聞かなかったときは `false` で終わる(送った後に入力欄を空にするかの判断に) |
 
 自分の UI を作るときは、`GridAskBar` がしている次のことを自分で書く:
@@ -3839,7 +3839,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | 関数 | 説明 |
 | --- | --- |
 | `createGridAskRequest(text, state, options): GridAskRequest` | 利用者の文と今の状態(`getState()`)から頼み `{ system, prompt, schema, text }` を作る。`options` は `{ columns, columnHints?, allowFilter?, allowSort?, allowSearch?, allowColumnVisibility?, now?, localeText? }`。 |
-| `readGridAskAnswer(answer, state, options): GridAskResult` | 答えを検査して `{ ok: true, state, changed, dropped, kept?, unsupported }`(`state` は `applyState` に渡せる状態。`kept` は変えずに残した条件の文 = 詳細フィルター。1.21.0 から)か `{ ok: false, message }` を返す。 |
+| `readGridAskAnswer(answer, state, options): GridAskResult` | 答えを検査して `{ ok: true, state, changed, dropped, kept?, unsupported }`(`state` は `applyState` に渡せる状態。`kept` は変えずに残した条件の文 = 詳細フィルター(1.21.0 から)と replace で残した AI が変えない条件の列(2.0.0 から))か `{ ok: false, message }` を返す。 |
 | `gridAskSystemPrompt` | `system` の文(いつも同じ)。 |
 | `describeGridAskView(state, options)` / `removeGridAskItem(state, id)` | 状態のチップの一覧 / チップ 1 件を外した状態。 |
 | `isGridAskColumnsChanged(a, b)` / `isSameGridAskView(a, b)` | 隠した列が 2 つの状態で違うか / 見え方(フィルター・並び・検索・隠した列)が同じか(列幅・列の順番・固定は見ない)。反映するときと、反映したあと表が手で変わったかの判定に使う(下の例)。 |
@@ -3924,7 +3924,7 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 | 道具 | すること | 入力 | 結果 |
 | --- | --- | --- | --- |
 | `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, ranges?, editableColumns?, otherConditions? }`(`ranges` は範囲が 2 つ以上のときの足した順のすべての範囲。1.19.0 から) |
-| `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く。strict のスキーマなので、欄はすべて書く = 使わない欄は `null`) | `{ changed, dropped, kept, rowCounts }`(`kept` は変えずに残した条件の文 = 詳細フィルター。1.21.0 から) |
+| `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く。strict のスキーマなので、欄はすべて書く = 使わない欄は `null`) | `{ changed, dropped, kept, rowCounts }`(`kept` は変えずに残した条件の文 = 詳細フィルター(1.21.0 から)と replace で残した AI が変えない条件の列(2.0.0 から)) |
 | `<name>_go_to_row` | その行へスクロールしてセルを選ぶ(閉じたツリーの親・閉じたグループは開く = `revealRow`) | `{ rowKey, index, column }`(行キーか位置の片方、もう片方は `null`。`column` は列キーか `null` = 今の列) | `{ rowKey?, column }`(`rowKey` は読む / 書く道具を許したときだけ) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 `maxRows` 行まで、既定 50) | `{ start, count, columns }`(`columns` は列キーの配列か `null` = 表示しているすべて) | `{ rowCounts, start, columns, rows: { key, cells }[], more, notLoaded? }` |
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。上の `truncated` はどれかの範囲が切れたら `true`、上の `notLoaded` / `note` は最後の範囲のもので、ほかの範囲のものは `ranges` のそれぞれに入る。1.19.0 から) |

@@ -115,6 +115,7 @@ export type GridAskResult =
       dropped: string[];
       // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。localeText の文言)。使えなかった
       //   部分ではないので dropped とは分けます(無ければ空の配列)。
+      // 変更(2.0.0): replace で残した、AI が変えない条件の列(`conditionsKept`)もここ(1.x は dropped)。
       kept?: string[] | undefined;
       // AI が「できなかった」と書いてきた文(無ければ null)。
       unsupported: string | null;
@@ -643,6 +644,15 @@ const tooLongText = (t: GridAskLocaleText): string => formatLocaleText(t.textToo
 //   変更(1.21.0 の実アプリの点検 AF4-04): 使えなかった部分(dropped)から分けました。
 const keptNotes = (state: GridState, t: GridAskLocaleText): string[] =>
   state.filters.advancedFilter ? [t.advancedFilterKept] : [];
+
+/**
+ * チップをすべて外したときの文です(詳細フィルターが残っていればそのことも)。
+ * 追加(2.0.0): 残した条件(`kept`)に列の条件(`conditionsKept`)も入るようになったので、詳細フィルターの有無は
+ *   中身で見ます。列の条件はチップにも出ていて、チップをすべて外せば外れるので、ここでは数えません。
+ *   React 版・Solid 版のバーで共有します。
+ */
+export const describeGridAskAllRemoved = (kept: readonly string[], t: GridAskLocaleText): string =>
+  kept.includes(t.advancedFilterKept) ? t.allRemovedAdvancedFilter : t.allRemoved;
 
 const withKeptAdvancedFilter = (state: GridState, filters: GridFilterState): GridFilterState =>
   state.filters.advancedFilter ? { ...filters, advancedFilter: cloneAdvancedFilter(state.filters.advancedFilter) } : filters;
@@ -1335,11 +1345,13 @@ export const readGridAskAnswer = <T extends object,>(
   }
   // 追加(1.17.0 の実アプリの点検 HF4-03): replace で今の条件を入れ替えるときに、AI が変えない条件の列(2 つの条件など)を
   //   残したら知らせます(「全部見せて」でもその列の絞り込みが黙って残り、なぜ件数が減っているか分からなかった)。
+  // 変更(2.0.0): 使えなかった部分(dropped)ではなく、残した条件(kept。詳細フィルターと同じ = 1.21.0 の AF4-04)に入れます。
+  const keptColumns: string[] = [];
   if (!refine && allowFilter) {
     for (const key of fixedKeys) {
       const column = byKey.get(key);
       if (column !== undefined && !reportedFixed.has(key)) {
-        dropped.push(columnReason(column.title, t.conditionsKept, t));
+        keptColumns.push(columnReason(column.title, t.conditionsKept, t));
       }
     }
   }
@@ -1355,7 +1367,7 @@ export const readGridAskAnswer = <T extends object,>(
     state: nextState,
     changed: !isSameGridAskView(nextState, state),
     dropped: limitDropped(dropped, t),
-    kept: keptNotes(state, t),
+    kept: [...keptColumns, ...keptNotes(state, t)],
     unsupported,
   };
 };
