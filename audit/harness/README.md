@@ -167,6 +167,24 @@ REACT_BASE=http://127.0.0.1:5181/ SOLID_BASE=http://127.0.0.1:5182/ node audit/h
 - どこに時間がかかっているかは `--minify false` でビルドし、CDP の Profiler で関数ごとの時間を見る(Solid 版は solid-js の実行時、
   React 版は react-dom が別の名前で出る)。
 
+## 版どうしで速さを比べる(2.0.0 の段 6。2026-12-15 追加)
+
+`perf-versions.mjs` は同じフレームワークの 2 つの版(前の版のタグと今の作業ツリー)を、本番ビルドで交互に比べます。100 万行の
+`Ctrl+End` / `Ctrl+Home`、100 万行でセルを書いて確定する・元に戻す(描くまでの時間と 10 回の JS の時間)、列の多い表で縦・横に
+飛ぶときと少しずつ動かすときの JS の時間、ヒープと DOM のノード。`PERF_ONLY=edits,scrolls` のように測るものを選べます。
+
+```bash
+git worktree add /tmp/wt-old v1.21.1 && (cd /tmp/wt-old && pnpm install --offline && pnpm run build:lib)
+# 前の版と今の版で、同じハーネス(React 版なら audit/harness、Solid 版なら audit/harness/solid)を本番でビルドする
+(cd /tmp/wt-old && vp build --config audit/harness/vite.config.ts audit/harness --outDir /tmp/h-old --emptyOutDir)
+vp build --config audit/harness/vite.config.ts audit/harness --outDir /tmp/h-new --emptyOutDir
+# それぞれを静的に配る(例: python3 -m http.server 5191 --bind 127.0.0.1 --directory /tmp/h-old と 5192 で /tmp/h-new)
+OLD_BASE=http://127.0.0.1:5191/ NEW_BASE=http://127.0.0.1:5192/ node audit/harness/perf-versions.mjs 2
+```
+
+- 2.0.0 と 1.21.1 の値は `docs/audits/2026-12-15-solid-idioms/README.md` の「速さと大きさ」。
+- 前の版の作業ツリーは比べ終えたら `git worktree remove` で消す。
+
 ## 出力の読み方
 
 - `PASS` / `FAIL`: 期待どおり / 不具合または回帰。`FAIL` が 0 件であることが基準。

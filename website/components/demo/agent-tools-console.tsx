@@ -56,7 +56,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 const buttonClass = 'rounded-md border border-fd-border px-2 py-1 text-sm hover:bg-fd-accent disabled:opacity-40';
 
-export function AgentToolsConsole<T>({
+export function AgentToolsConsole<T extends object>({
   grid,
   columns,
   name,

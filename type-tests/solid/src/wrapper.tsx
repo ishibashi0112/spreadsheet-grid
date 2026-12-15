@@ -10,6 +10,7 @@ export function CompactGrid<T extends object>(props: SpreadsheetGridProps<T>) {
 // 2.0.0 から SpreadsheetGridProps<T> も T extends object なので、制約の無い <T> は宣言の所で型エラーになる。
 // @ts-expect-error SpreadsheetGridProps の型引数は T extends object
 export function LooseGrid<T>(props: SpreadsheetGridProps<T>) {
+  // @ts-expect-error グリッドへ渡す所も型エラー(T が object とは限らない)
   return <SpreadsheetGrid {...props} />;
 }
 
