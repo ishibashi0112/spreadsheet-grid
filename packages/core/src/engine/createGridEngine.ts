@@ -78,7 +78,13 @@ import { createColumnCommands, type ColumnCommands } from './columnCommands';
 import { createRowSelectionCommands, type RowSelectionCommands } from './rowSelectionCommands';
 import { createEditController, type EditController } from '../controllers/editController';
 import { createGridApi, type GridApi } from './gridApi';
-import { createGridStateAlignment, type GridAlignInputs } from './gridStateAlignment';
+import {
+  createGridPageAlignment,
+  createGridStateAlignment,
+  type GridAlignInputs,
+  type GridPageAlignInputs,
+} from './gridStateAlignment';
+import { createHistoryController, type HistoryController } from '../controllers/historyController';
 import {
   createActiveCellNotifier,
   createCellEventNotifier,
@@ -121,7 +127,10 @@ export type GridEngine<T extends object> = {
   // 追加(2.0.0 / Solid の流儀 SI-2・SI-4): store が持っている値(getRawState)を今の描画の入力で合わせ直した値(アクティブセルを
   //   行に付いていかせる・はみ出しを詰める など)。シェルは描くたびに呼び、この値で描きます(合わせ直しを effect から store へ
   //   書き戻さない。engine/gridStateAlignment.ts)。store.getState() は最後に導いた値を返します。
-  alignUiState: (raw: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
+  //   変更(2.0.0 段 2b): 合わせ直しは 2 段です。alignPageState(行の並びより前 = 元に戻した行に付いていく・ページの寄せ)の結果の
+  //   ページでシェルが今のページと行モデルを決め、alignUiState(raw, その結果, 入力) で残りを合わせ直します。
+  alignPageState: (raw: GridUiState, inputs: GridPageAlignInputs<T>) => GridUiState;
+  alignUiState: (raw: GridUiState, pageState: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
   // 派生値リゾルバ(同じ入力なら同じ参照)。
   resolveColumns: (inputs: ColumnResolutionInputs<T>) => ColumnResolution<T>;
   resolvePaneLayout: (inputs: PaneLayoutInputs<T>) => PaneLayoutResolution<T>;
@@ -189,6 +198,8 @@ export type GridEngine<T extends object> = {
   // 追加(2.0.0 / Solid の流儀 SI-2): セルの編集(core controllers/editController)。編集していた行が動いたときの付け替えは
   //   alignUiState の中で導くので、エンジンが持ちます(シェルは update で最新の状態を渡し、メソッドを使う)。
   edit: EditController<T>;
+  // 追加(2.0.0 段 2b): 元に戻す / やり直す(core controllers/historyController)。元に戻した行に付いていくのは alignPageState の中。
+  history: HistoryController<T>;
   dispose: () => void;
 };
 
@@ -410,6 +421,16 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
   //   effect から store へ書き戻していた)。
   const rowSelectionCommands = createRowSelectionCommands<T>();
   const edit = createEditController<T>();
+  const history = createHistoryController<T>();
+  // 追加(2.0.0 段 2b): 後の段まで導いた最後の値(持っている値ごと)。前の段は持っている値が同じならここから続けます。
+  let lastAligned: { raw: GridUiState; aligned: GridUiState } | null = null;
+  const pageAlignment = createGridPageAlignment<T>({
+    reduce: reducer,
+    history,
+    pagination,
+    activeRowFollow,
+    base: (raw) => (lastAligned !== null && lastAligned.raw === raw ? lastAligned.aligned : null),
+  });
   const alignment = createGridStateAlignment<T>({
     reduce: reducer,
     activeRowFollow,
@@ -424,7 +445,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     resolveInitialUiState(init.initialState, init.columnInputs.columns),
     reducer,
     undefined,
-    alignment.present,
+    (raw) => (lastAligned !== null && lastAligned.raw === raw ? lastAligned.aligned : pageAlignment.present(raw)),
   );
 
   const initialUiState = store.getState();
@@ -479,7 +500,12 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
 
   return {
     store,
-    alignUiState: alignment.align,
+    alignPageState: pageAlignment.align,
+    alignUiState: (raw, pageState, inputs) => {
+      const aligned = alignment.align(pageState, inputs);
+      lastAligned = { raw, aligned };
+      return aligned;
+    },
     resolveColumns,
     resolvePaneLayout,
     rowPipeline,
@@ -523,6 +549,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     imeInput,
     detailIndexCache: createDetailIndexCacheHolder(),
     edit,
+    history,
     dispose: () => {
       autoHeightMeasurer.dispose();
       scrollSync.dispose();

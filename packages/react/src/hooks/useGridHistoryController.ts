@@ -3,14 +3,15 @@
 //   コントローラのもので完全に安定します(旧実装は rows / selection が変わるたびに handleRowsChange の
 //   参照が変わっていました)。onRowsChange 未指定時に handleRowsChange が undefined になる契約は維持します。
 import { useMemo } from 'react';
-import {
-  createHistoryController,
-  type HistoryControllerArgs,
+import type {
+  HistoryController,
+  HistoryControllerArgs,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
-import { useController } from './useController';
+import { useControllerLifecycle } from './useController';
 
-export const useGridHistoryController = <T,>(args: HistoryControllerArgs<T>) => {
-  const controller = useController(() => createHistoryController<T>(), args);
+// 変更(2.0.0 段 2b): コントローラはエンジンが持ちます(元に戻した行に付いていくのは engine.alignPageState の中)。
+export const useGridHistoryController = <T,>(controller: HistoryController<T>, args: HistoryControllerArgs<T>) => {
+  useControllerLifecycle(controller, args);
   const hasRowsChange = args.onRowsChange != null;
   const handleRowsChange = useMemo(
     () => (hasRowsChange ? controller.handleRowsChange : undefined),

@@ -6,7 +6,7 @@ import { createGridEngine } from './createGridEngine';
 import { fullCoreFeatures } from './fullFeatures';
 import { createGridApi, type GridApiArgs } from './gridApi';
 import { createExportCommands } from './exportCommands';
-import { createPaginationController, type PaginationController } from './paginationController';
+import { createPaginationController, type PageAlignInputs, type PaginationController } from './paginationController';
 import { multiRangeSelectionCore } from './multiRangeSelection';
 import { gridActions } from '../model/gridActions';
 import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
@@ -67,7 +67,23 @@ const makeScrollElement = () => {
   return el;
 };
 
-// 本物の reducer と、ページ送りのコントローラ・命令的 API を描く手順(resolveWindow → wrap → update)でつなぐ小さな表。
+// 追加(2.0.0): 描くときの合わせ直し(engine/gridStateAlignment と同じく、状態が変わらなくなるまで最大 8 回)。
+//   1.21 までは update の dispatch の後の次の描画で決まっていたページを、描く前に決めます。
+const alignPage = (
+  controller: PaginationController<Row>,
+  context: { getUiState: () => GridUiState; dispatch: (action: Parameters<typeof gridUiReducer>[1]) => void },
+  inputs: Omit<PageAlignInputs, 'hasNewRow'> & { hasNewRow?: boolean },
+) => {
+  for (let pass = 0; pass < 8; pass += 1) {
+    const before = context.getUiState();
+    controller.align(context, { hasNewRow: false, ...inputs });
+    if (context.getUiState() === before) {
+      return;
+    }
+  }
+};
+
+// 本物の reducer と、ページ送りのコントローラ・命令的 API を描く手順(align → resolveWindow → wrap → update)でつなぐ小さな表。
 const setup = (
   count: number,
   pagination: Parameters<typeof resolvePaginationOptions>[0] = { pageSize: 10 },
@@ -95,6 +111,7 @@ const setup = (
   const options = resolvePaginationOptions(pagination);
   let window: PageWindow | null = null;
   const render = () => {
+    alignPage(controller, { getUiState, dispatch }, { active: options !== null, options, rowCount: full.getRowCount(), autoPageSize: null });
     window = controller.resolveWindow({
       active: options !== null,
       options,
@@ -237,6 +254,7 @@ describe('ページ送りのコントローラ', () => {
     const controller = createPaginationController<Row>();
     const options = resolvePaginationOptions({ pageSize: 10 });
     const draw = (rowCount: number) => {
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount, autoPageSize: null });
       const window = controller.resolveWindow({ active: true, options, rowCount, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
       controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
       return window;
@@ -260,6 +278,7 @@ describe('ページ送りのコントローラ', () => {
     const controller = createPaginationController<Row>();
     const draw = (pageSize: number) => {
       const options = resolvePaginationOptions({ pageSize });
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount: 100, autoPageSize: null });
       const window = controller.resolveWindow({ active: true, options, rowCount: 100, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
       controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
       return window;
@@ -287,9 +306,13 @@ describe('ページ送りのコントローラ', () => {
         pageSize: ui.pageSize,
         autoPageSize: null,
       });
+    alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options: resolvePaginationOptions({ pageSize: 10 }), rowCount: 100, autoPageSize: null });
     const first = resolve(10);
     controller.update({ window: first, options: resolvePaginationOptions({ pageSize: 10 }), dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
     dispatch(gridActions.setPage(3, 50));
+    // 合わせ直しは何度呼んでも同じ(導く値)。選んだ表示件数はここで捨てる。
+    alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options: resolvePaginationOptions({ pageSize: 25 }), rowCount: 100, autoPageSize: null });
+    alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options: resolvePaginationOptions({ pageSize: 25 }), rowCount: 100, autoPageSize: null });
     const once = resolve(25);
     const twice = resolve(25);
     expect(twice).toBe(once);
@@ -454,6 +477,7 @@ describe('レビューの指摘(1.15.0)', () => {
     const options = resolvePaginationOptions({ autoPageSize: true });
     const onPageChange = vi.fn();
     const draw = (autoPageSize: number | null) => {
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount: 1000, autoPageSize });
       const window = controller.resolveWindow({ active: true, options, rowCount: 1000, page: ui.page, pageSize: ui.pageSize, autoPageSize });
       controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null }, onPageChange });
       controller.notify();
@@ -481,6 +505,7 @@ describe('レビューの指摘(1.15.0)', () => {
     const options = resolvePaginationOptions({ autoPageSize: true });
     const onPageChange = vi.fn();
     const draw = (autoPageSize: number) => {
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount: 2000, autoPageSize });
       const window = controller.resolveWindow({ active: true, options, rowCount: 2000, page: ui.page, pageSize: ui.pageSize, autoPageSize });
       controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null }, onPageChange });
       controller.notify();
@@ -513,6 +538,7 @@ describe('レビューの指摘(1.15.0)', () => {
     const controller = createPaginationController<Row>();
     const options = resolvePaginationOptions({ autoPageSize: true });
     const draw = (autoPageSize: number) => {
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount: 2000, autoPageSize });
       const window = controller.resolveWindow({ active: true, options, rowCount: 2000, page: ui.page, pageSize: ui.pageSize, autoPageSize });
       controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
       controller.notify();
@@ -543,6 +569,7 @@ describe('レビューの指摘(1.15.0)', () => {
     const controller = createPaginationController<Row>();
     const options = resolvePaginationOptions({ pageSize: 10 });
     const draw = (rowCount: number) => {
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount, autoPageSize: null });
       const window = controller.resolveWindow({ active: true, options, rowCount, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
       controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
       return window;
@@ -569,8 +596,9 @@ describe('レビューの指摘(1.15.0)', () => {
     const controller = createPaginationController<Row>();
     const options = resolvePaginationOptions({ pageSize: 10 });
     const draw = (rowCount: number) => {
+      alignPage(controller, { getUiState: () => ui, dispatch }, { active: true, options, rowCount, autoPageSize: null, hasNewRow: true });
       const window = controller.resolveWindow({ active: true, options, rowCount, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
-      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null }, hasNewRow: true });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
       return window;
     };
     draw(20);

@@ -4,6 +4,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { useState } from 'react';
+import { createHistoryController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import { useGridHistoryController } from './useGridHistoryController';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { CellCoord, GridSelection, UndoRedoState } from '../model/gridTypes';
@@ -42,7 +44,11 @@ const setup = (initial: Partial<Props> = {}) => {
     ...initial,
   };
   const view = renderHook(
-    (p: Props) => useGridHistoryController<Row>({ ...p, dispatch }),
+    // 変更(2.0.0 段 2b): コントローラはエンジンが持つので、テストでは自分で作って渡す。
+    (p: Props) => {
+      const [controller] = useState(createHistoryController<Row>);
+      return useGridHistoryController<Row>(controller, { ...p, dispatch });
+    },
     { initialProps: props },
   );
   return { ...view, props, dispatch, onRowsChange, onUndoRedoStateChange, onAfterRestore };

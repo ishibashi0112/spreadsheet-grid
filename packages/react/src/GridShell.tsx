@@ -1989,25 +1989,53 @@ export function useGridShell<T extends object>({
       ? paginationParts.resolveAutoPageSize(viewportHeight - headerHeight, rowHeight)
       : null;
   const baseRowCount = baseRowModel.getRowCount();
+  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
+  const loadingEmpty = loading && baseRowCount === 0;
+  const loadingWithRows = loading && baseRowCount > 0;
+  // 変更(2.0.0 段 2b / Solid の流儀 SI-2): 行の並びより前の段の合わせ直し(元に戻した行に付いていく・寄せたページ・先頭の行の
+  //   ページ・アクティブセルの付け替え・入力行で行にしてページを超えたときの次のページ)。これまでは描いた後のレイアウト effect
+  //   (履歴 → ページ送り)から store へ書き戻し、もう 1 回描いていました。今のページはこの値のページで決めます。
+  const pageUiState = useMemo(
+    () =>
+      engine.alignPageState(storedUiState, {
+        rows,
+        baseRowModel,
+        historyTree: treeStage,
+        paginationActive: paginationOptions !== null,
+        paginationOptions,
+        rowCount: baseRowCount,
+        autoPageSize: autoPageSizeValue,
+        hasNewRow: newRowActive && !loadingEmpty,
+      }),
+    [
+      engine,
+      storedUiState,
+      rows,
+      baseRowModel,
+      treeStage,
+      paginationOptions,
+      baseRowCount,
+      autoPageSizeValue,
+      newRowActive,
+      loadingEmpty,
+    ],
+  );
   const pageWindow = useMemo(
     () =>
       engine.pagination.resolveWindow({
         active: paginationOptions !== null,
         options: paginationOptions,
         rowCount: baseRowCount,
-        page: storedUiState.page,
-        pageSize: storedUiState.pageSize,
+        page: pageUiState.page,
+        pageSize: pageUiState.pageSize,
         autoPageSize: autoPageSizeValue,
       }),
-    [engine, paginationOptions, baseRowCount, storedUiState.page, storedUiState.pageSize, autoPageSizeValue],
+    [engine, paginationOptions, baseRowCount, pageUiState.page, pageUiState.pageSize, autoPageSizeValue],
   );
   const pageRowModel = useMemo(
     () => engine.pagination.wrapRowModel(baseRowModel, pageWindow),
     [engine, baseRowModel, pageWindow],
   );
-  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
-  const loadingEmpty = loading && baseRowCount === 0;
-  const loadingWithRows = loading && baseRowCount > 0;
   // 入力行は最後のページにだけ出します(ページの行の数には数えない)。読み込み中で行が無い間は出しません。
   const newRowShown =
     newRowActive && !loadingEmpty && (pageWindow === null || pageWindow.page === pageWindow.pageCount - 1);
@@ -2619,7 +2647,7 @@ export function useGridShell<T extends object>({
   //   書き戻していた。順番はその effect の順のまま)。
   const uiState = useMemo(
     () =>
-      engine.alignUiState(storedUiState, {
+      engine.alignUiState(storedUiState, pageUiState, {
         rowModel,
         rows,
         rowKeyGetter: resolvedRowKeyGetter,
@@ -2639,6 +2667,7 @@ export function useGridShell<T extends object>({
     [
       engine,
       storedUiState,
+      pageUiState,
       rowModel,
       rows,
       resolvedRowKeyGetter,
@@ -3757,7 +3786,7 @@ export function useGridShell<T extends object>({
     canUndo: canUndoRows,
     canRedo: canRedoRows,
     clearHistory: clearUndoHistory,
-  } = useGridHistoryController({
+  } = useGridHistoryController(engine.history, {
     rows,
     // 追加(undo/redo 復元): 履歴エントリへ同梱する現在の UI 状態です。undo/redo 時に
     //   「その編集をしていた場所」へ選択とアクティブセルを戻します。
@@ -3851,9 +3880,9 @@ export function useGridShell<T extends object>({
     gridRootRef,
     scrollContainerRef,
   });
-  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、寄せたページを store へ書き戻す・利用側が替えたページの先頭へ
-  //   スクロールを戻す・先頭の行がずれたらアクティブセルを同じ行へ・入力行で行にしてページを超えたら次のページへ)。onPageChange は
+  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、利用側が替えたページの先頭へスクロールを戻す)。onPageChange は
   //   外部通知なので passive の effect(前に知らせたページと同じなら呼ばない)。
+  // 変更(2.0.0 段 2b): 寄せたページ・アクティブセルの付け替え・入力行の次のページは描くときに導きます(上の pageUiState)。
   useControllerLifecycle(engine.pagination, {
     window: pageWindow,
     options: paginationOptions,
@@ -3862,7 +3891,6 @@ export function useGridShell<T extends object>({
     scrollContainerRef,
     markApiScroll: scrollSync.markApiScroll,
     onPageChange,
-    hasNewRow: newRowActive && !loadingEmpty,
   });
   useEffect(() => {
     engine.pagination.notify();

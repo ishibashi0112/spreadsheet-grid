@@ -60,16 +60,20 @@ export const isSameAlignmentInputs = <I extends object>(a: I, b: I): boolean => 
 export const createStateAligner = <I extends object>(
   reduce: (state: GridUiState, action: GridUiAction) => GridUiState,
   steps: readonly GridAlignmentStep<I>[],
+  // 追加(2.0.0 段 2b): 合わせ直しを 2 段に分けたとき(行の並びより前の段 = ページと元に戻した行 / 後の段)、前の段は持っている値が
+  //   前と同じなら後の段まで導いた値から続けます(base が返す値。無ければ自分の前の結果)。
+  base?: (raw: GridUiState) => GridUiState | null,
 ): GridStateAligner<I> => {
   let last: { raw: GridUiState; inputs: I; aligned: GridUiState } | null = null;
 
   const align = (raw: GridUiState, inputs: I): GridUiState => {
-    if (last !== null && last.raw === raw && isSameAlignmentInputs(last.inputs, inputs)) {
+    // 渡された値が前に導いた値そのもの(2 段のときの前の段が何も変えなかった)で入力も同じなら、前の結果のまま。
+    if (last !== null && (last.raw === raw || last.aligned === raw) && isSameAlignmentInputs(last.inputs, inputs)) {
       return last.aligned;
     }
     // 持っている値が前と同じ(入力だけが変わった)なら、前に導いた値から続けます。変わった(dispatch の後)なら、dispatch が
     //   導いた値へ当てた結果なので、それから始めます。
-    let draft = last !== null && last.raw === raw ? last.aligned : raw;
+    let draft = base?.(raw) ?? (last !== null && last.raw === raw ? last.aligned : raw);
     const context: GridAlignmentContext<I> = {
       inputs,
       getUiState: () => draft,

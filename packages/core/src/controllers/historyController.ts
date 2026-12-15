@@ -57,7 +57,7 @@ export type HistoryRowLocator = {
 };
 
 // ツリーデータの段のうち、閉じた親をたどるのに使う部分(engine/treeStage の TreeStageResolution)。
-type HistoryTreeLookup = {
+export type HistoryTreeLookup = {
   structure: { keyToIndex: ReadonlyMap<GridRowKey, number>; parent: Int32Array };
   display: { viewIndexOf: Int32Array };
 };
@@ -134,7 +134,21 @@ export type HistoryControllerArgs<T> = {
   beforeRestore?: (() => void | boolean) | undefined;
 };
 
+// 追加(2.0.0 / Solid の流儀 SI-2): 描くときの合わせ直し(元に戻した rows を描くときに、アクティブセルと選択を行のキーで今の並びへ
+//   付け替える)の入力。dispatch は合わせ直している途中の値へ当たります(engine/gridStateAlignment の行の並びより前の段)。
+export type HistoryAlignContext = {
+  dispatch: (action: GridUiAction) => void;
+};
+export type HistoryAlignView<T> = {
+  rows: T[];
+  // 行のキーの今の位置(区切る前の行モデルの通し番号。ページ送りなら、ほかのページの行は途中の値のページを替えてページの中の番号)。
+  rowLocator: HistoryRowLocator | undefined;
+  noteFollowMove?: ((cell: CellCoord) => void) | undefined;
+};
+
 export type HistoryController<T> = {
+  // 追加(2.0.0): 描くときの合わせ直し(元に戻した rows に付いていく)。
+  align: (context: HistoryAlignContext, view: HistoryAlignView<T>) => void;
   update: (args: HistoryControllerArgs<T>) => void;
   // 行データ変更の履歴化ラッパ(有効時にスナップショットを積んでから onRowsChange へ委譲)。
   handleRowsChange: (nextRows: T[]) => void;
@@ -165,6 +179,9 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   let rebaseNeeded = false;
   // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した rows が描かれたら、アクティブセルと選択を行のキーで付け替える。
   let pendingFollow: { rows: T[]; entry: GridHistoryEntry<T> } | null = null;
+  // 追加(2.0.0): align が最後に見た rows と、付け替えた後のアクティブセル(描いた後の update で見える所へ = onAfterRestore)。
+  let alignRows: T[] | null = null;
+  let followed: { activeCell: CellCoord | null } | null = null;
 
   const isActive = () =>
     args !== null && args.enabled && args.onRowsChange != null;
@@ -185,7 +202,6 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   };
 
   const update = (next: HistoryControllerArgs<T>) => {
-    const rowsChanged = lastRows !== null && next.rows !== lastRows;
     args = next;
     // 変更(1.1.0 / AP-14 の見直し): 最後に渡した行(pendingRows)は、親が新しい rows を描いたときだけ消します。rows の
     //   変わらない描き直し(スクロールなどでグリッドだけが先に描かれる)で消すと、続く関数の形の prev / 元に戻すが古い rows を
@@ -210,16 +226,30 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     // enabled / onRowsChange / onUndoRedoStateChange の変化やリセットを反映(変化時のみ通知)。
     notifyUndoRedoState();
-    // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した rows が描かれたら行のキーで付け替えてから見える所へ。親が別の rows を
-    //   渡したら(元に戻した rows を採らなかった)やめます。前の rows のままの描き直し(親が描く前)は待ちます。
+    // 変更(2.0.0): 付け替えは描くときの align。描いた後は付け替えた先を見える所へ。
+    const restored = followed;
+    followed = null;
+    if (restored !== null) {
+      next.onAfterRestore?.(restored.activeCell);
+    }
+  };
+
+  // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した rows が描かれたら行のキーで付け替えます(見える所へは描いた後の update)。親が
+  //   別の rows を渡したら(元に戻した rows を採らなかった)やめます。前の rows のままの描き直し(親が描く前)は待ちます。
+  // 変更(2.0.0 / Solid の流儀 SI-2): これまでは描いた後の update から store へ書き戻していました。描くときの合わせ直しへ移し、
+  //   dispatch は途中の値へ当たります。
+  const align = (context: HistoryAlignContext, view: HistoryAlignView<T>) => {
+    const rowsChanged = alignRows !== null && view.rows !== alignRows;
+    alignRows = view.rows;
     const follow = pendingFollow;
-    if (follow !== null) {
-      if (next.rows === follow.rows) {
-        pendingFollow = null;
-        next.onAfterRestore?.(followRestoredRows(follow.entry));
-      } else if (rowsChanged) {
-        pendingFollow = null;
-      }
+    if (follow === null) {
+      return;
+    }
+    if (view.rows === follow.rows) {
+      pendingFollow = null;
+      followed = { activeCell: followRestoredRows(follow.entry, view, context.dispatch) };
+    } else if (rowsChanged) {
+      pendingFollow = null;
     }
   };
 
@@ -244,13 +274,16 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
 
   // 元に戻した rows を描いた後: 記録した行のキーの今の位置へアクティブセルと選択を付け替えます(キーで見つからない行 = 絞り込みで
   //   外れた行などは記録した位置のまま)。位置が記録と同じでも入れ直します(同じ描画でほかの仕組みが動かしていても、ここが最後)。
-  const followRestoredRows = (entry: GridHistoryEntry<T>): CellCoord | null => {
-    const locator = args?.rowLocator;
+  const followRestoredRows = (
+    entry: GridHistoryEntry<T>,
+    view: HistoryAlignView<T>,
+    dispatch: (action: GridUiAction) => void,
+  ): CellCoord | null => {
+    const locator = view.rowLocator;
     const keys = entry.rowKeys;
-    if (!args || !locator || !keys) {
+    if (!locator || !keys) {
       return entry.activeCell;
     }
-    const { dispatch } = args;
     const viewOf = (key: GridRowKey | undefined) => (key === undefined ? -1 : locator.viewIndexOf(key));
     let active = entry.activeCell;
     const activeRow = viewOf(keys.active);
@@ -278,7 +311,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       dispatch(gridActions.endSelection());
     }
     if (active !== null) {
-      args.noteFollowMove?.(active);
+      view.noteFollowMove?.(active);
     }
     dispatch(gridActions.activateCell(active));
     return active;
@@ -482,5 +515,5 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     notifyUndoRedoState();
   };
 
-  return { update, handleRowsChange, amendRowsChange, applyRows, undo, redo, canUndo, canRedo, clearHistory };
+  return { align, update, handleRowsChange, amendRowsChange, applyRows, undo, redo, canUndo, canRedo, clearHistory };
 };

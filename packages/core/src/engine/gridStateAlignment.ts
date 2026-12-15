@@ -9,12 +9,38 @@ import type { CellSpanIndex } from '../logic/cellSpans';
 import { resolveRowOffRemovedRow } from '../logic/changeNavigation';
 import type { ActiveRowFollowController } from '../controllers/activeRowFollowController';
 import type { EditController } from '../controllers/editController';
+import {
+  createHistoryRowLocator,
+  type HistoryController,
+  type HistoryRowLocator,
+  type HistoryTreeLookup,
+} from '../controllers/historyController';
+import type { ResolvedPaginationOptions } from '../logic/pagination';
+import type { PageAlignInputs, PaginationController } from './paginationController';
 import type { DetailKeysPruner } from '../logic/detailRow';
 import type { NewRowController } from './newRowController';
 import type { RowSelectionCommands } from './rowSelectionCommands';
 import type { CellSpanController } from './cellSpanController';
 import type { MultiRangeSelectionController } from './multiRangeSelection';
 import { createStateAligner, type GridAlignmentStep } from './stateAlignment';
+
+// 追加(2.0.0 段 2b): 行の並びより前の段(ページと元に戻した行)の入力。この段の結果のページで、シェルは今のページ(PageWindow)と
+//   行モデルを決め、後の段(GridAlignInputs)へ渡します。項目ごとに Object.is で比べます。
+export type GridPageAlignInputs<T extends object> = {
+  // 利用者の rows(元に戻した rows が描かれたかを見る)。
+  rows: T[];
+  // 区切る前の行モデル(ページ・入力行・行の編集の下書きを重ねる前。元に戻した行の今の位置 = 通し番号を引く)。
+  baseRowModel: RowModel<T>;
+  // ツリーデータの段(閉じた親の中の行はその親。無ければ null)。
+  historyTree: HistoryTreeLookup | null;
+  // ページ送り(engine/paginationController の resolveWindow と同じ入力。ページと 1 ページの行の数は途中の値から)。
+  paginationActive: boolean;
+  paginationOptions: ResolvedPaginationOptions | null;
+  rowCount: number;
+  autoPageSize: number | null;
+  // 入力行を出しているか(読み込み中で行が無い間は false)。
+  hasNewRow: boolean;
+};
 
 // シェルが描くたびに渡す入力(項目ごとに Object.is で比べる。同じなら前の結果を返す)。
 export type GridAlignInputs<T extends object> = {
@@ -46,9 +72,9 @@ export type GridAlignInputs<T extends object> = {
   cellSpanIndex: CellSpanIndex;
 };
 
-export type GridStateAlignment<T extends object> = {
+export type GridStateAlignment<T extends object, I = GridAlignInputs<T>> = {
   // 持っている値(store.getRawState())を今の描画の入力で合わせ直した値。シェルはこの値で描きます。
-  align: (raw: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
+  align: (raw: GridUiState, inputs: I) => GridUiState;
   // store の今の状態(createGridStore の present)。
   present: (raw: GridUiState) => GridUiState;
 };
@@ -178,5 +204,63 @@ export const createGridStateAlignment = <T extends object>(parts: {
     alignEdit,
     clampToViewSize,
   ]);
+  return { align: aligner.align, present: aligner.present };
+};
+
+// 追加(2.0.0 段 2b / Solid の流儀 SI-2): 行の並びより前の段(元に戻した行に付いていく → ページの寄せ)。これまでは描いた後の
+//   レイアウト effect(履歴 → ページ送りの順)で store へ書き戻していました。ページが替わると行モデルが替わるので、行モデルを決める
+//   前に導きます。後の段(createGridStateAlignment)はこの段の結果から続けます。
+export const createGridPageAlignment = <T extends object>(parts: {
+  reduce: (state: GridUiState, action: GridUiAction) => GridUiState;
+  history: HistoryController<T>;
+  pagination: PaginationController<T>;
+  activeRowFollow: ActiveRowFollowController<T>;
+  // 持っている値が前と同じとき、後の段まで導いた値(engine/createGridEngine)。
+  base: (raw: GridUiState) => GridUiState | null;
+}): GridStateAlignment<T, GridPageAlignInputs<T>> => {
+  type I = GridPageAlignInputs<T>;
+  const pageInputs = (inputs: I): PageAlignInputs => ({
+    active: inputs.paginationActive,
+    options: inputs.paginationOptions,
+    rowCount: inputs.rowCount,
+    autoPageSize: inputs.autoPageSize,
+    hasNewRow: inputs.hasNewRow,
+  });
+  // 区切る前の行モデルの位置の引き方(同じ行モデルと木の間は同じもの = 位置の控えを使い回す)。
+  let locatorFor: { model: RowModel<T>; tree: HistoryTreeLookup | null; locator: HistoryRowLocator } | null = null;
+  const baseLocator = (inputs: I): HistoryRowLocator => {
+    if (locatorFor === null || locatorFor.model !== inputs.baseRowModel || locatorFor.tree !== inputs.historyTree) {
+      locatorFor = {
+        model: inputs.baseRowModel,
+        tree: inputs.historyTree,
+        locator: createHistoryRowLocator(inputs.baseRowModel, inputs.historyTree),
+      };
+    }
+    return locatorFor.locator;
+  };
+  // 1.9.0 の点検 T1-03 / T4-01: 元に戻した rows を描くとき、アクティブセルと選択を行のキーで今の並びへ付け替えます(ページ送りでは
+  //   ほかのページの行ならそのページへ替える = 1.15.0)。見える所へのスクロールは描いた後(履歴の update の onAfterRestore)。
+  const followRestoredRows: GridAlignmentStep<I> = (context) => {
+    const { inputs } = context;
+    const locator: HistoryRowLocator = {
+      getRowKey: (viewIndex) => baseLocator(inputs).getRowKey(viewIndex),
+      viewIndexOf: (rowKey) => {
+        const absolute = baseLocator(inputs).viewIndexOf(rowKey);
+        return absolute < 0 || !inputs.paginationActive
+          ? absolute
+          : parts.pagination.revealIn(context, pageInputs(inputs), absolute);
+      },
+    };
+    parts.history.align(context, {
+      rows: inputs.rows,
+      rowLocator: locator,
+      noteFollowMove: parts.activeRowFollow.noteFollowMove,
+    });
+  };
+  // 1.15.0: 寄せたページ・先頭の行のページ・アクティブセルの付け替え・入力行で行にしてページを超えたときの次のページ。
+  const alignPage: GridAlignmentStep<I> = (context) => {
+    parts.pagination.align(context, pageInputs(context.inputs), parts.activeRowFollow.noteRowKept);
+  };
+  const aligner = createStateAligner<I>(parts.reduce, [followRestoredRows, alignPage], parts.base);
   return { align: aligner.align, present: aligner.present };
 };

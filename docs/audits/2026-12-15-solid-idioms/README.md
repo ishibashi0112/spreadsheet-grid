@@ -45,8 +45,8 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 1 | 合わせ直しの土台(core の store の `getRawState` / `present`・`engine/stateAlignment`・`engine/gridStateAlignment`・`engine.alignUiState`)。消えた行の先・結合・足した範囲・行を追う・数への寄せ方を導く値に。React 版は `useMemo`、Solid 版は `createMemo` | 済(2e7eb53)。Solid 版で開いた直後の `untrack` の読み取りが前の候補を読む所(select のハイライト・複数選択の並び)と Esc の印の見直しを直した |
-| 2a | 編集の付け替え(RD-1 / RD-3 / EB-7)・行選択の controlled の同期と消えた行を外す(S4-09)・展開行のキーを外す(DF-25)・入力行に付いていく、を導く値に。コントローラは `align`(描くときの合わせ直し。dispatch は導いている途中の値へ)と `update`(描いた後 = 知らせ・打ちかけの確定・フォーカス)に分けた。編集のコントローラはエンジンが持つ(`engine.edit`)。`createGridEngine` の型引数は `T extends object` | 済(この段のコミット) |
-| 2b | 元に戻した行に付いていく・ページの寄せ(行の並びより前の段 = 2 段の合わせ直し)。変更の追跡・フィルター画面・自動の高さは段 3 | 未着手 |
+| 2a | 編集の付け替え(RD-1 / RD-3 / EB-7)・行選択の controlled の同期と消えた行を外す(S4-09)・展開行のキーを外す(DF-25)・入力行に付いていく、を導く値に。コントローラは `align`(描くときの合わせ直し。dispatch は導いている途中の値へ)と `update`(描いた後 = 知らせ・打ちかけの確定・フォーカス)に分けた。編集のコントローラはエンジンが持つ(`engine.edit`)。`createGridEngine` の型引数は `T extends object` | 済(e0d1996) |
+| 2b | 元に戻した行に付いていく・ページの寄せを導く値に。ページは行の並び(ページの包み)より前に決まるので、合わせ直しを 2 段にした: 1 段目 `engine.alignPageState`(元に戻した行に付いていく → ページの寄せ)→ ページの窓 → 行の並び → 2 段目 `engine.alignUiState(raw, pageState, …)`(段 1・2a のもの)。1 段目は前の 2 段目の結果から続ける(2 段目で変えた所を捨てない)。ページを替えた後の先頭へのスクロールと `onAfterRestore` は描いた後(update)。履歴のコントローラはエンジンが持つ(`engine.history`)。ページの寄せがアクティブセルを同じ行のまま動かしたときは、行を追う所に知らせて(`noteRowKept`)別の行へ付いていかないようにした。変更の追跡・フィルター画面・自動の高さは段 3 | 済(この段のコミット)。Solid 版のテストの開発時の知らせ: `EFFECT_WRITES_OWN_SOURCE` の `history` 32 件・`pagination` 2 件が 0 に(残りは `filterPopover` 22・`autoHeightMeasurer` 4、`EFFECT_RELAY_TEAR` の `changeTracker` 166・`changeHighlight` 1 = 段 3) |
 | 3 | Solid 版のつなぎ直し(`outsideGraphApply` は DOM を測る所だけ)・開発時の知らせ 0 | 未着手 |
 | 4 | B1(行を props から直接読む・`createOptimistic`) | 未着手 |
 | 5 | 2.0 の候補 8 つ | 未着手 |

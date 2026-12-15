@@ -50,6 +50,10 @@ export type ActiveRowFollowController<T> = {
   //   下のアクティブセルの行まで表が飛んでいた)、'row' のときも同じ行を覚え直すだけにします(前の並びでその位置にあった行へ
   //   もう一度付いていき、二重にずれていた)。activeCellFollows に関係なく効きます。
   noteFollowMove: (cell: CellCoord) => void;
+  // 追加(2.0.0 / Solid の流儀 SI-2): ほかの仕組みが、アクティブセルを同じ行のまま別の位置へ動かした先を教えます(ページ送りの
+  //   寄せ = 行の並びより前の段で動かす。engine/paginationController の align)。同じ行を覚え直すだけで、スクロールはふつうに
+  //   します(noteFollowMove と違い isFollowMove は true にしない)。
+  noteRowKept: (cell: CellCoord) => void;
   dispose: () => void;
 };
 
@@ -183,6 +187,9 @@ export const createActiveRowFollowController = <T,>(): ActiveRowFollowController
     noteFollowMove: (cell) => {
       notedTarget = cell;
       followTarget = cell;
+    },
+    noteRowKept: (cell) => {
+      notedTarget = cell;
     },
     dispose: () => {
       prevActiveCell = null;

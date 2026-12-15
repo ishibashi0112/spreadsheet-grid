@@ -369,6 +369,8 @@ export const createInertExcelShortcutCommands = <T,>(): ExcelShortcutCommands<T>
 export const createInertPaginationController = <T,>(): PaginationController<T> => ({
   resolveWindow: () => null,
   wrapRowModel: (base) => base,
+  align: noop,
+  revealIn: (_context, _inputs, row) => row,
   update: noop,
   notify: noop,
   setPage: noop,

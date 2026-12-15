@@ -171,7 +171,6 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
 import { createPointerInteractionsController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pointerInteractionsController';
 import {
-  createHistoryController,
   createHistoryRowLocator,
   pageHistoryRowLocator,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
@@ -1178,8 +1177,26 @@ function GridShellBody<T extends object>(
       : null,
   );
   const baseRowCount = createMemo(() => baseRowModel().getRowCount());
-  const uiPage = createMemo(() => storedUi().page);
-  const uiPageSize = createMemo(() => storedUi().pageSize);
+  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
+  const loadingEmpty = createMemo(() => loading() && baseRowCount() === 0);
+  const loadingWithRows = createMemo(() => loading() && baseRowCount() > 0);
+  // 変更(2.0.0 段 2b / Solid の流儀 SI-2): 行の並びより前の段の合わせ直し(元に戻した行に付いていく・寄せたページ・先頭の行の
+  //   ページ・アクティブセルの付け替え・入力行で行にしてページを超えたときの次のページ)。これまでは effect から store へ書き戻して
+  //   いました(EFFECT_WRITES_OWN_SOURCE)。今のページはこの値のページで決めます(React 版と同じ)。
+  const pageUi = createMemo(() =>
+    engine.alignPageState(storedUi(), {
+      rows: rows(),
+      baseRowModel: baseRowModel(),
+      historyTree: treeStage(),
+      paginationActive: paginationOptions() !== null,
+      paginationOptions: paginationOptions(),
+      rowCount: baseRowCount(),
+      autoPageSize: autoPageSizeValue(),
+      hasNewRow: newRowActive() && !loadingEmpty(),
+    }),
+  );
+  const uiPage = createMemo(() => pageUi().page);
+  const uiPageSize = createMemo(() => pageUi().pageSize);
   const pageWindow = createMemo(() =>
     engine.pagination.resolveWindow({
       active: paginationOptions() !== null,
@@ -1194,9 +1211,6 @@ function GridShellBody<T extends object>(
   // 追加(1.15.0 の実アプリの点検 PG1-03): コピー / 切り取りを控えたページの先頭の行(ページ送りが無ければ 0。無いときは
   //   pageWindow を読まない)。
   const copyPageStart = () => (paginationOptions() === null ? 0 : (pageWindow()?.firstRow ?? 0));
-  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
-  const loadingEmpty = createMemo(() => loading() && baseRowCount() === 0);
-  const loadingWithRows = createMemo(() => loading() && baseRowCount() > 0);
   // 入力行は最後のページにだけ出します(ページの行の数には数えない)。読み込み中で行が無い間は出しません。
   const newRowShown = createMemo(() => {
     const window = pageWindow();
@@ -1939,7 +1953,7 @@ function GridShellBody<T extends object>(
   //   付いていく・編集していたセルの付け替え(RD-1 / RD-3)も、ここで導きます(これまでは effect から store へ書き戻していた =
   //   EFFECT_WRITES_OWN_SOURCE。順番は React 版と同じ)。
   const ui = createMemo(() =>
-    engine.alignUiState(storedUi(), {
+    engine.alignUiState(storedUi(), pageUi(), {
       rowModel: rowModel(),
       rows: rows(),
       rowKeyGetter: resolvedRowKeyGetter(),
@@ -2654,7 +2668,8 @@ function GridShellBody<T extends object>(
   }), 'render', 'pointer');
 
   // ── 元に戻す(履歴) ──
-  const history = createHistoryController<T>();
+  // 変更(2.0.0 段 2b): コントローラはエンジンが持ちます(元に戻した行に付いていくのは engine.alignPageState の中 = 上の pageUi)。
+  const history = engine.history;
   const notingEmittedRows = (onRowsChange: ((rows: T[]) => void) | undefined) =>
     onRowsChange === undefined
       ? undefined
@@ -2932,30 +2947,18 @@ function GridShellBody<T extends object>(
     'effect',
     'newRowDraftNotifier',
   );
-  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、寄せたページを store へ書き戻す・利用側が替えたページの先頭へ
-  //   スクロールを戻す・先頭の行がずれたらアクティブセルを同じ行へ・入力行で行にしてページを超えたら次のページへ)。React 版は描くたびに
-  //   update するので、ここでは store のページと 1 ページの行の数も読み、寄せたページ(pageWindow が同じ参照のまま)でも update します。
-  //   onPageChange は外部通知なのでふつうの effect(前に知らせたページと同じなら呼ばない)。
-  // 変更(1.15.0 のレビュー): アクティブセルの行も読みます(入力行にいたかを描いた時点で控える。行にして行の数が増えると、表示行数の
-  //   詰めが先にアクティブセルを入力行から外すので、update が走らないまま入力行へ移ると、新しい最後のページへ移れなかった)。
-  const paginationActiveRow = createMemo(() => ui().activeCell?.row);
-  connectController(engine.pagination, () => {
-    void uiPage();
-    void uiPageSize();
-    if (paginationOptions() !== null) {
-      void paginationActiveRow();
-    }
-    return {
-      window: pageWindow(),
-      options: paginationOptions(),
-      dispatch,
-      getUiState: store.getState,
-      scrollContainerRef,
-      markApiScroll: engine.scrollSync.markApiScroll,
-      onPageChange: inOwnTick(props.onPageChange),
-      hasNewRow: newRowActive() && !loadingEmpty(),
-    };
-  }, 'render', 'pagination');
+  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、利用側が替えたページの先頭へスクロールを戻す)。onPageChange は外部通知
+  //   なのでふつうの effect(前に知らせたページと同じなら呼ばない)。
+  // 変更(2.0.0 段 2b): 寄せたページ・アクティブセルの付け替え・入力行の次のページは描くときに導きます(上の pageUi。React 版と同じ)。
+  connectController(engine.pagination, () => ({
+    window: pageWindow(),
+    options: paginationOptions(),
+    dispatch,
+    getUiState: store.getState,
+    scrollContainerRef,
+    markApiScroll: engine.scrollSync.markApiScroll,
+    onPageChange: inOwnTick(props.onPageChange),
+  }), 'render', 'pagination');
   connectController(
     { update: () => engine.pagination.notify() },
     () => {
