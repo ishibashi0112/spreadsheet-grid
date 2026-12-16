@@ -945,6 +945,8 @@ function GridShellBody<T extends object>(
     () => cellNotesController !== null && cellNotesWanted() && props.rowKeyGetter !== undefined,
   );
   const cellNoteIndex = createMemo(() => cellNotesController?.resolveIndex(cellNotesActive(), props.cellNotes));
+  // 本体の層へ渡すメモの表(下の bodyTreeColumnKey と同じ理由で memo にして値で渡す)。
+  const bodyCellNotes = createMemo(() => (cellNotesActive() ? cellNoteIndex() : undefined));
   // メモの画面の状態(開いているセルと位置。機能が無ければ閉じたまま)。
   const noteEditor = cellNotesController?.editor;
   const noteEditorSnapshot = noteEditor
@@ -1111,6 +1113,12 @@ function GridShellBody<T extends object>(
   //   ツリーデータでない表では行モデルを読みません(段を読む通知の effect が行モデルの後ろに回り、ほかの通知との順番が
   //   React 版と変わっていた)。
   const treeStage = createMemo(() => (treeDataActive() ? clientRowModel().tree : null));
+  // 追加(2.0.1 / 横スクロールのメモリ): 本体の層へ渡す木の列の key とメモの表は、ここで memo にして値で渡します。JSX の属性に
+  //   三項演算を直接書くと、Solid の JSX コンパイラが条件を memo で包んだ getter にし、読むたびにその場の持ち主の下へ memo を
+  //   1 つ作ります。層はセルの形を決めるとき(For のキーを引くたび = 描く範囲が変わるたびに見えているセルの数だけ)これを読み、
+  //   持ち主の行は横へ動かしても残るので、横にスクロールするたびに memo がたまっていました(約 200 列で 1 回に約 2,000 個)。
+  //   出典: Solid 2.0 の手引き(solid-js の skills/solid-2.0)の「導く値は createMemo で 1 度だけ求める」。
+  const bodyTreeColumnKey = createMemo(() => (treeStage() ? treeColumnKey() : undefined));
   // ── サーバーサイドの行モデル(機能 features/serverSide) ──
   //   並び / 列フィルター / グローバルフィルターの状態から query を組み立て、debounce した query と安定したキーを行モデルの
   //   コントローラへ渡す(入力欄の文字はすぐ状態へ入り、サーバーへ送るのは打ち終わってから。React 版と同じ)。clientSide では
@@ -6193,9 +6201,9 @@ function GridShellBody<T extends object>(
             cellEditorDomId={cellEditorDomId}
             renderCellContent={renderCellContent}
             isTextCellColumn={isTextCellColumn}
-            treeColumnKey={treeStage() ? treeColumnKey() : undefined}
+            treeColumnKey={bodyTreeColumnKey()}
             cellSpans={cellSpanLayout()}
-            cellNotes={cellNotesActive() ? cellNoteIndex() : undefined}
+            cellNotes={bodyCellNotes()}
             spanStickyTop={spanStickyTop()}
             cellText={cellText}
             onRowHeaderPointerDown={pointer.handleRowHeaderPointerDown}

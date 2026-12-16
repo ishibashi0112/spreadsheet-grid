@@ -351,15 +351,23 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   //   キーは renderCell の有無も見るので、覚えたときと renderCell が違えば決め直す(キーとセルの形をずらさない)。
   //   isTextCellColumn はシェルが機能セットから決めるので、層のあいだ変わらない。
   const cellShapes = new WeakMap<object, { shape: CellShape; renderCell: unknown }>();
+  // 追加(1.9.0 / ツリーデータ): 木の列の key。切り替わったら行のセルを作り直します(セルの形 = cellShapeOf が変わる。行は
+  //   作り直さない)。
+  const treeKey = createMemo(() => props.treeColumnKey);
+  // 追加(2.0.1 / 横スクロールのメモリ): 書いたメモの表。セルの形(For のキーを引くたび)・行・セルは props ではなくこの memo を
+  //   読みます(木の列の key も上の memo)。props の getter は親が書いた式によっては読むたびにその場の持ち主の下へ memo を作り
+  //   (Solid の JSX コンパイラが三項演算の条件を memo で包む)、行は横へ動かしても残るので、横にスクロールするたびにたまっていた。
+  const notesIndex = createMemo(() => props.cellNotes);
   const cellShapeOf = (column: PaneColumnEntry<T>['column']): CellShape => {
     // 追加(1.18.0 / 画面で書けるメモ): 書いたメモが 1 つでもある列は飾りのあるセル(メモの印とツールチップを持つ)。覚えた形は
     //   使わない(メモのある列が変わったらセルを作り直す = 下の switchedCells)。
-    if (untrack(() => props.cellNotes)?.columnKeys.has(column.key) === true) {
+    if (untrack(notesIndex)?.columnKeys.has(column.key) === true) {
       return 'decorated';
     }
     // 追加(1.9.0 / ツリーデータ): ツリーデータの間は、木の列(字下げと開閉の印)と集計のある列(子を持つ行は集計)のセルの中身が
     //   既定の文字だけにならないので、文字だけのセルにしません(覚えた形は使わない = ツリーデータを切り替えるとセルを作り直す)。
-    if (props.treeColumnKey !== undefined && (column.key === props.treeColumnKey || column.aggFunc != null)) {
+    const treeColumnKey = treeKey();
+    if (treeColumnKey !== undefined && (column.key === treeColumnKey || column.aggFunc != null)) {
       return isPlainCellColumn(column) ? 'plain' : 'decorated';
     }
     const known = cellShapes.get(column);
@@ -435,7 +443,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   // 追加(1.18.0 / 画面で書けるメモ): 書いたメモのある列(並べた文字。中身が同じなら知らせない)。変わったら行のセルを作り直します
   //   (セルの形 = cellShapeOf が変わる。行は作り直さない)。
   const noteColumns = createMemo(() => {
-    const keys = props.cellNotes?.columnKeys;
+    const keys = notesIndex()?.columnKeys;
     return keys === undefined || keys.size === 0 ? '' : [...keys].sort().join('\u0000');
   });
   // 追加(1.8.0 / 変更の追跡): 未保存の印を描くか。切り替わったら行のセルを作り直します(行は作り直さない = 行のフェードインを
@@ -443,9 +451,6 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   const trackingOn = createMemo(() => props.unsavedTracking !== undefined);
   // 追加(1.13.0 / showOriginal): 変更のセルに前の値を並べるか(切り替わったら行のセルを作り直す。印と同じ)。
   const originalOn = createMemo(() => props.unsavedTracking?.describeOriginal !== undefined);
-  // 追加(1.9.0 / ツリーデータ): 木の列の key。切り替わったら行のセルを作り直します(セルの形 = cellShapeOf が変わる。行は
-  //   作り直さない)。
-  const treeKey = createMemo(() => props.treeColumnKey);
   // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行モデルはページの中の番号)。aria-rowindex・行番号・利用側へ渡す
   //   行の番号・検索の当たり(通し番号で引く)に足します(React 版と同じ)。
   const rowOffset = createMemo(() => props.rowModel.pageStart ?? 0);
@@ -813,7 +818,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                 // 追加(1.9.0 / ツリーデータ): この行の木の情報(深さ・子の有無・開閉・きょうだいの位置と数・当たったか・親の集計)。
                 //   ツリーデータでない間は memo を作らない。中身が同じなら知らせない(開閉のたびに行モデルが作り直される)。
                 const treeRow = createMemoWhen(
-                  () => !isEntry && !isRemoved && props.treeColumnKey !== undefined,
+                  () => !isEntry && !isRemoved && treeKey() !== undefined,
                   (): GridTreeRow | undefined => props.rowModel.getTreeRow?.(rowIndex()),
                   undefined,
                   sameTreeRow,
@@ -1154,9 +1159,9 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                       // 追加(1.18.0 / 画面で書けるメモ): 書いたメモ(cellNotes)も列のメモの後ろに改行でつなぎます(印は同じ三角)。入力行の
                       //   空の行・合成列・削除の行には付けません(メモを付けられない所。React 版と同じ)。
                       const userNote = plain ? NO_VALUE : createMemoWhen(
-                        () => !decorOff() && props.cellNotes?.active === true,
+                        () => !decorOff() && notesIndex()?.active === true,
                         () => {
-                          const text = props.cellNotes?.getRow(rowKey())?.get(untrack(unbound).key)?.text;
+                          const text = notesIndex()?.getRow(rowKey())?.get(untrack(unbound).key)?.text;
                           return text === undefined ? null : normalizeCellNote(text);
                         },
                         null,
@@ -1294,7 +1299,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                           data-ssg-tooltip-overflow={markOverflowTooltip() ? '' : undefined}
                           class={joinClasses(
                             'ssg-body-cell',
-                            treeRow() !== undefined && column().key === props.treeColumnKey && 'ssg-tree-cell',
+                            treeRow() !== undefined && column().key === treeKey() && 'ssg-tree-cell',
                             rowSlot().className,
                             conditionalCell().className,
                             cellEnv().bodyCellSlot?.className,
