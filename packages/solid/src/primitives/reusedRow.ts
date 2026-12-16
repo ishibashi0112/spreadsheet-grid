@@ -11,13 +11,16 @@
 //   飛ぶと描いている行のすべて = 本番のビルドで縦の 120 回の移動のスタイルの計算が約 4 秒。止まってから外すと約 0.2 秒)。
 //   外すときは transition の値が変わるだけで、ほかの値は変わらないので、transition は始まりません。
 
+import {
+  SCROLLING_CLASS_NAME,
+  SCROLLING_IDLE_MS,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/scrollSyncController';
+
 export const REUSED_ROW_ATTRIBUTE = 'data-ssg-reused';
 
-// core の controllers/scrollSyncController の SCROLLING_CLASS_NAME / SCROLLING_IDLE_MS と同じ(表のスクロールの間だけ付く印と、
-//   止まってから外すまでの時間)。
+// 表のスクロールの器(スクロールの間だけ core の scrollSyncController が SCROLLING_CLASS_NAME を付け、止まってから
+//   SCROLLING_IDLE_MS で外す)。
 const SCROLL_CONTAINER_SELECTOR = '.ssg-scroll-container';
-const SCROLLING_CLASS_NAME = 'ssg-scroll-container--scrolling';
-const SCROLLING_IDLE_MS = 120;
 
 const marked = new Set<HTMLElement>();
 let frame: number | null = null;
