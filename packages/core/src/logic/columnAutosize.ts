@@ -199,7 +199,7 @@ const estimateTextWidthUnits = (text: string): number => {
 // 追加(②-S1): セルの表示テキストを返します(デフォルトセル描画と同一の規則)。
 //   valueFormatter 指定時はその返り値、未指定は String(value ?? '')。Phase 2 の実 DOM 計測で
 //   「実際に表示される文字列」を測るために使います(整形後の桁区切り等が幅へ反映されます)。
-const resolveCellDisplayText = <T,>(
+const resolveCellDisplayText = <T extends object,>(
   row: T,
   column: GridColumn<T>,
 ): string => {
@@ -272,7 +272,7 @@ const createAggregateMeasuringNode = (text: AutosizeTotalRowText): HTMLElement =
   node.appendChild(value);
   return node;
 };
-const resolveCandidateAggregate = <T,>(
+const resolveCandidateAggregate = <T extends object,>(
   aggregateTextOf: AutosizeAggregateTextOf<T> | undefined,
   column: GridColumn<T>,
   viewIndex: number,
@@ -314,13 +314,13 @@ const createMultiSelectMeasuringNode = (labels: readonly string[]): HTMLElement 
 };
 
 // 複数選択のセルのチップの名前(複数選択のセルでない・valueFormatter の列は undefined = 文字を測る)。
-const resolveMultiSelectCandidateLabels = <T,>(row: T, column: GridColumn<T>): string[] | undefined =>
+const resolveMultiSelectCandidateLabels = <T extends object,>(row: T, column: GridColumn<T>): string[] | undefined =>
   column.valueFormatter === undefined && mayBeMultiSelectColumn(column)
     ? resolveMultiSelectChipLabels(resolveColumnEditor(column, row), getCellValue(row, column), row)
     : undefined;
 
 // 状態チップの列の候補のチップ(チップの列でない / 渡されていなければ null)。
-const resolveCandidateChip = <T,>(
+const resolveCandidateChip = <T extends object,>(
   chipOf: AutosizeChipOf<T> | undefined,
   row: T,
   column: GridColumn<T>,
@@ -338,12 +338,12 @@ export type AutosizeTotalRowTexts = ReadonlyMap<string, AutosizeTotalRowText>;
 export type AutosizeCellChip = { label: string | undefined; icon: boolean };
 // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセルの中身(列とビュー行の index → 集計の文字と種類。集計のセルでなければ
 //   undefined)。セルは自分の値ではなく集計を出すので、集計の文字で測ります(自分の値で測ると合計が切れていた)。
-export type AutosizeAggregateTextOf<T> = (column: GridColumn<T>, viewIndex: number) => AutosizeTotalRowText | undefined;
+export type AutosizeAggregateTextOf<T extends object> = (column: GridColumn<T>, viewIndex: number) => AutosizeTotalRowText | undefined;
 const aggregateLabelOf = (text: AutosizeTotalRowText): string =>
   text.text === '' ? '' : text.caption ? `${text.caption} ${text.text}` : text.text;
-export type AutosizeChipOf<T> = (row: T, column: GridColumn<T>, viewIndex: number) => AutosizeCellChip | null;
+export type AutosizeChipOf<T extends object> = (row: T, column: GridColumn<T>, viewIndex: number) => AutosizeCellChip | null;
 
-export type ColumnAutosizeParams<T> = {
+export type ColumnAutosizeParams<T extends object> = {
   // 計測対象の列です(1 列だけ / 全表示列のどちらも渡せます)。
   columns: GridColumn<T>[];
   // 変更(DS-4 ①-(1)): rows: T[] → seam-native(getRow + viewRowCount)。
@@ -366,7 +366,7 @@ export type ColumnAutosizeParams<T> = {
 //   この同一 accumulator を共有するため、走査の刻み方によらず結果が一致します
 //   (同期一括 collect でも、チャンク分割 collect でも、collect の呼び出し順が同じなら
 //    候補配列の最終状態は同値になります)。
-export type ColumnWidthAccumulator<T> = {
+export type ColumnWidthAccumulator<T extends object> = {
   // 1 行ぶんを候補へ反映します(全列同時)。getRow の OOB(undefined)は呼び出し側で
   //   吸収する前提で、ここへは非 null の行だけ渡します。
   // 変更(1.0.2 / D-02): ビュー行の index も任意で受けます(チップの関数へ渡す。省略時は -1)。
@@ -386,7 +386,7 @@ export type ColumnWidthAccumulator<T> = {
 };
 
 // 追加(1.9.0 / ツリーデータ): セルの文字の左に置く要素の幅(列ごと。gridRoot はトークンを読むため)。
-export type AutosizeCellLeadingWidth<T> = (column: GridColumn<T>, gridRoot: HTMLElement | null) => number;
+export type AutosizeCellLeadingWidth<T extends object> = (column: GridColumn<T>, gridRoot: HTMLElement | null) => number;
 
 // 追加(②-S3): autoSize の計測対象外にする列の判定です。
 //   - suppressAutoSize(②-S1): consumer が固定幅を明示した列。
@@ -394,12 +394,12 @@ export type AutosizeCellLeadingWidth<T> = (column: GridColumn<T>, gridRoot: HTML
 //     行うため、autoHeight 列を測ると「折り返したい長文」を1行幅にし、maxWidth に当たって途切れる
 //     / 極端に横長になります。autoHeight 列は consumer が選んだ width で折り返すのが本来の姿なので、
 //     autoSize では幅を変えません(グリッドの autoHeight 有効 / 無効に関わらず列フラグで判定)。
-const isAutosizeExcludedColumn = <T,>(column: GridColumn<T>): boolean =>
+const isAutosizeExcludedColumn = <T extends object,>(column: GridColumn<T>): boolean =>
   column.suppressAutoSize === true || column.autoHeight === true;
 
 // 列ごとの候補(推定幅 上位 TOP_K)を 1 パス collect で蓄積し、finalize で実 measureText
 // へ落とす accumulator を生成します。候補保持は列あたり最大 TOP_K 件で行数非依存です。
-export function createColumnWidthAccumulator<T>(
+export function createColumnWidthAccumulator<T extends object>(
   columns: GridColumn<T>[],
   // 追加(1.0.2 / レビュー QB-2): 状態チップの列は、候補を選ぶ推定にもチップの文字(label)を使います(finalize と同じ
   //   chipOf)。これまでは生の値の幅で上位 16 行を選んでいたので、値は短いが label の長い行(`A` → 'Approved by the
@@ -750,7 +750,7 @@ export function canMeasureAutosize(): boolean {
 // 変更(DS-4 ①-(2)): 計測本体を createColumnWidthAccumulator へ集約しました。本 sync 版は
 //   「全行を一括 collect → finalize」で、DS-4 ①-(1) と結果はバイト等価です(等価検証で確認)。
 //   早期 return(context 無し / 列 0)も従来どおり維持し、無駄な行走査を避けます。
-export function computeAutosizedColumnWidths<T>({
+export function computeAutosizedColumnWidths<T extends object>({
   columns,
   getRow,
   viewRowCount,

@@ -3,16 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { resolveExcelShortcuts, usesExcelShortcutCommands } from './excelShortcuts';
 
 describe('resolveExcelShortcuts', () => {
-  it('省略は切り取りだけ、true は 7 つとも、false は 7 つとも効かない', () => {
-    expect(resolveExcelShortcuts(undefined)).toEqual({
-      cut: true,
-      fillDown: false,
-      fillRight: false,
-      fillSelection: false,
-      today: false,
-      selectRow: false,
-      selectColumn: false,
-    });
+  // 変更(2.0.0 / XK-1): 省略も 7 つとも効く(1.x は切り取りだけ)。
+  it('省略と true は 7 つとも、false は 7 つとも効かない', () => {
+    expect(Object.values(resolveExcelShortcuts(undefined)).every(Boolean)).toBe(true);
     expect(Object.values(resolveExcelShortcuts(true)).every(Boolean)).toBe(true);
     expect(Object.values(resolveExcelShortcuts(false)).some(Boolean)).toBe(false);
   });
@@ -31,7 +24,8 @@ describe('resolveExcelShortcuts', () => {
   });
 
   it('usesExcelShortcutCommands は切り取り以外のどれかが効くとき', () => {
-    expect(usesExcelShortcutCommands(resolveExcelShortcuts(undefined))).toBe(false);
+    expect(usesExcelShortcutCommands(resolveExcelShortcuts(undefined))).toBe(true);
+    expect(usesExcelShortcutCommands(resolveExcelShortcuts(false))).toBe(false);
     expect(usesExcelShortcutCommands(resolveExcelShortcuts({ fillDown: false, fillRight: false, fillSelection: false, today: false, selectRow: false, selectColumn: false }))).toBe(false);
     expect(usesExcelShortcutCommands(resolveExcelShortcuts({ fillDown: false, fillRight: false, fillSelection: false, today: false, selectRow: false }))).toBe(true);
   });

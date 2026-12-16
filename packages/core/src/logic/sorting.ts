@@ -31,7 +31,7 @@ const isBlankSortValue = (value: unknown): boolean =>
 
 // 追加(1.11.0 の実アプリの点検 ED3-09 / ED2-10): 複数選択の列(値が配列)は画面の文字(候補の順に並べた名前を「、」で
 //   つないだ文字)で並べます(値のコードをつないだ文字の順になり、画面からは読めない並びだった)。何も選んでいなければ空。
-const toSortValue = <T,>(column: GridColumn<T>, value: unknown, row: T | undefined): unknown => {
+const toSortValue = <T extends object,>(column: GridColumn<T>, value: unknown, row: T | undefined): unknown => {
   if (!Array.isArray(value)) {
     return value;
   }
@@ -44,7 +44,7 @@ const toSortValue = <T,>(column: GridColumn<T>, value: unknown, row: T | undefin
 
 // 追加(1.13.0 / 差分の表示): 2 つの行を今の並べ替えで比べる比較子(削除の行を並べ替えた表へ差し込む。decorate しない少ない行用)。
 //   並べ替えが無い / 有効な列が無ければ null。比べ方は sortOrder と同じ(列ごとに toSortValue → compareSortValues)。
-export const createRowSortComparator = <T,>(
+export const createRowSortComparator = <T extends object,>(
   columns: readonly GridColumn<T>[],
   sort: GridSortState,
 ): ((a: T, b: T) => number) | null => {
@@ -290,7 +290,7 @@ export const moveSortEntry = (
 //   行パイプライン(engine/rowPipeline)が前回の decorate 結果を持ち、1 セル編集のように rows だけが変わったときは
 //   キーを比べて「並びが変わらない(ソート列以外の編集)なら前回の結果をそのまま」「数行だけ変わったならその行だけ
 //   差し込み直す」ようにするためです。本関数の結果と性能は従来と同じです(同じ decorate / 比較子をそのまま使う)。
-export const sortOrder = <T,>(
+export const sortOrder = <T extends object,>(
   rows: T[],
   order: RowOrder,
   columns: GridColumn<T>[],
@@ -320,7 +320,7 @@ export type DecoratedSortKeys =
 // 追加(監査 B-10): ソートキーを order の位置ごとに前計算します。sort が空 / 有効な列が無ければ null(並べ替えない)。
 // 変更(1.9.0 / ツリーデータ): valueAt を渡すと、セルの値の代わりにその値で並べます(ツリーデータの親の行は、集計のある列を
 //   集計値で比べる)。
-export const decorateSortKeys = <T,>(
+export const decorateSortKeys = <T extends object,>(
   rows: T[],
   order: RowOrder,
   columns: GridColumn<T>[],

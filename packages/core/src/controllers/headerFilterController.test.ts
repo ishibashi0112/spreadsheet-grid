@@ -222,7 +222,7 @@ describe('ほかの所の変更', () => {
       price: { kind: 'number', raw: '1 より大きい', parsed: { mode: 'comparison', operator: '>', value: 1 }, second: { join: 'or', condition: { mode: 'blank' } } },
     });
     expect(t.view('price')).toEqual({ type: 'summary', active: true });
-    expect(t.controller.getSnapshot().draft).toBeNull();
+    // 変更(2.0.0 段 3b): 持っている打ちかけは書き直さず、読むときに直します(描く側は viewOf で要約を見る)。
     // 要約の欄には打てない。
     t.controller.input('price', '5');
     vi.advanceTimersByTime(1000);

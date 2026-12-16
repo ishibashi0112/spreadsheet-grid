@@ -15,12 +15,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const column: GridColumn<unknown> = { key: 'a', title: 'A', width: 100 };
+const column: GridColumn<object> = { key: 'a', title: 'A', width: 100 };
 const ctx = (x: number, y: number) => ({ clientX: x, clientY: y, preventDefault: vi.fn(), stopPropagation: vi.fn() });
 
 describe('columnMenuController', () => {
   it('座標アンカー: 下にはみ出すなら上へ反転し、scroll で閉じる。無効時は開かない', () => {
-    const c = createColumnMenuController<unknown>();
+    const c = createColumnMenuController<object>();
     c.update({ visibleColumns: [column], enableColumnMenu: false, gridRootRef: { current: null } });
     c.openFromContextMenu(column, ctx(100, 100));
     expect(c.getSnapshot().columnKey).toBeNull();
@@ -37,7 +37,7 @@ describe('columnMenuController', () => {
 
   // 追加(1.1.0 の確かめ直しの見直し): 画面に収まらないメニューの中のスクロールでは閉じない(右クリックで開いたとき)。
   it('座標アンカー: メニュー自身のスクロールでは閉じない', () => {
-    const c = createColumnMenuController<unknown>();
+    const c = createColumnMenuController<object>();
     const panel = document.createElement('div');
     const item = document.createElement('button');
     panel.appendChild(item);
@@ -53,7 +53,7 @@ describe('columnMenuController', () => {
   });
 
   it('ボタンアンカー: 収まらないときは maxHeight を付け、dispose でリスナーが外れる', () => {
-    const c = createColumnMenuController<unknown>();
+    const c = createColumnMenuController<object>();
     c.update({ visibleColumns: [column], enableColumnMenu: true, gridRootRef: { current: null } });
     const button = document.createElement('button');
     document.body.appendChild(button);

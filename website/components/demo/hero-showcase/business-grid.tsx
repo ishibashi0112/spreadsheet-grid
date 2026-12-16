@@ -53,7 +53,7 @@ const businessColumns = (lang: Lang): GridColumn<Item>[] => [
     valueFormatter: percent,
     conditionalFormat: { colorScale: { type: 'diverging', min: -30, mid: 0, max: 30 } },
   },
-  { key: 'arrival', title: tr(lang, '入荷日'), width: 108, filterType: 'date', editor: { type: 'date', picker: 'calendar' } },
+  { key: 'arrival', title: tr(lang, '入荷日'), width: 108, filterType: 'date', editor: { type: 'date' } },
   {
     key: 'status',
     title: tr(lang, '状態'),

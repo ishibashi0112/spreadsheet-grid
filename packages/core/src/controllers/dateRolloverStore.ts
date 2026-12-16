@@ -9,6 +9,10 @@
 //     PC のスリープ等でタイマーが遅れる環境に備え、待ち時間は最大 1 時間に区切り、タブが前面に戻ったとき
 //     (visibilitychange / focus)にも確かめ直します。
 //   - dispose 後に update が来たら(StrictMode の再マウント)見張りをやり直します(監査 C-11 と同じ作法)。
+//   変更(2.0.0 / Solid の流儀 段 3b): 基準日が空('')の間は「見張りを始めた日」(baseline を渡したときはその日)と
+//   同じ意味なので、見張りを始めたときにその日のキーを書くのをやめ、書くのは空の意味する日から日付が変わったときだけに
+//   しました。これまでは見張りを始めるたびに '' → 今日のキーへ書き、意味の同じ値で読む側(行の絞り込み・候補の絞り込み)を
+//   もう 1 回動かしていました(Solid の開発時の EFFECT_RELAY_TEAR。見張りの入り切りは effect の中で呼ぶため)。
 import { formatDateKey } from '../logic/filtering';
 import { createValueStore } from '../logic/valueStore';
 
@@ -19,7 +23,8 @@ export type DateRolloverArgs = {
 
 export type DateRolloverStore = {
   update: (args: DateRolloverArgs) => void;
-  // 現在の基準日('YYYY-MM-DD')。active=false の間は更新しません(使う側も active のときだけ読む)。一度も見張っていない間は ''。
+  // 現在の基準日('YYYY-MM-DD')。active=false の間は更新しません(使う側も active のときだけ読む)。'' は「日付はまだ
+  //   変わっていない」(見張りを始めた日か baseline の日。使う側は '' なら今の日付 / 開いた時刻で解決する)。
   getSnapshot: () => string;
   subscribe: (listener: () => void) => () => void;
   dispose: () => void;
@@ -28,6 +33,10 @@ export type DateRolloverStore = {
 export type DateRolloverStoreOptions = {
   // 現在時刻の取得(テストで固定 / 進めるため)。既定は new Date()。
   now?: () => Date;
+  // 追加(2.0.0): 基準日が空('')のときに使う側が解決する時刻。ポップアップの候補の絞り込みのように '' を「開いた時刻」で
+  //   解く使い方で渡します(見張りを始めたのが開いた日と違えば、始めたときに今日へ書く)。省くと '' は見張りを始めた日
+  //   (行の絞り込みのように '' を今の日付で解き、見張りを始めるのと同じ変化で解き直す使い方)。
+  baseline?: Date | undefined;
 };
 
 // タイマー 1 回の待ち時間の上限(ms)。スリープ明け等で遅れても、この間隔で確かめ直します。
@@ -50,6 +59,8 @@ export const createDateRolloverStore = (options: DateRolloverStoreOptions = {}):
   const now = options.now ?? (() => new Date());
   const store = createValueStore('');
   let active = false;
+  // 基準日が空の間、空が意味する日のキー(baseline の日か、見張りを始めた日)。
+  let emptyMeans: string | null = options.baseline === undefined ? null : formatDateKey(options.baseline);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let listening = false;
 
@@ -60,9 +71,14 @@ export const createDateRolloverStore = (options: DateRolloverStoreOptions = {}):
     }
   };
 
-  // 今の日付キーを確かめ、変わっていれば差し替えます(同値なら valueStore が通知しない)。
+  // 今の日付キーを確かめ、今の基準日(空なら空が意味する日)から変わっていれば差し替えます。
   const check = () => {
-    store.setSnapshot(formatDateKey(now()));
+    const key = formatDateKey(now());
+    const current = store.getSnapshot();
+    if (key === (current === '' ? emptyMeans : current)) {
+      return;
+    }
+    store.setSnapshot(key);
   };
 
   const schedule = () => {
@@ -121,6 +137,10 @@ export const createDateRolloverStore = (options: DateRolloverStoreOptions = {}):
         return;
       }
       active = true;
+      // 基準日が空で baseline が無ければ、空は見張りを始めた今日のことです(使う側はこの変化と同じ所で今の日付で解き直す)。
+      if (store.getSnapshot() === '' && options.baseline === undefined) {
+        emptyMeans = formatDateKey(now());
+      }
       // 見張っていない間に日付が変わっていたら、ここで追いつきます。
       check();
       schedule();

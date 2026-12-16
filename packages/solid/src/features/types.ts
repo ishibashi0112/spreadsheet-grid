@@ -99,6 +99,7 @@ import type { CellContextMenuPopover } from '../view/CellContextMenuPopover';
 import type {
   BodyContextMenuInput,
   CellContextMenuInput,
+  resolveContextMenuSelectionMove,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { GridContextMenuParams } from '../model/gridTypes';
 import type { resolveContextMenuItemsToOpen, isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
@@ -322,10 +323,12 @@ export type SolidGridFeatures = {
     | (FeatureLocaleDefaults & {
         createCellContextMenu: typeof createCellContextMenu;
         CellContextMenuPopover: typeof CellContextMenuPopover;
-        buildBodyContextMenuParams: <T>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
-        buildCellContextMenuParams: <T>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+        buildBodyContextMenuParams: <T extends object>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
+        buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
         // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
         resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
+        // 追加(2.0.0): 選んだ範囲の外の右クリックで選択をそこへ移す action(範囲の中なら空)。
+        resolveSelectionMove: typeof resolveContextMenuSelectionMove;
       })
     | undefined;
   // 右クリックの標準の項目(1.18.0 / enableContextMenu="standard"・params.defaultItems・getContextMenuItems の名前): 名前 → 項目と

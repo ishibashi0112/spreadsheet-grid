@@ -9,7 +9,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
 import { useController } from './useController';
 
-export type UseColumnHeaderDragControllerArgs<T> = Omit<
+export type UseColumnHeaderDragControllerArgs<T extends object> = Omit<
   ColumnHeaderDragArgs<T>,
   | 'leftPaneScrollRef'
   | 'rightPaneScrollRef'
@@ -25,7 +25,7 @@ export type UseColumnHeaderDragControllerArgs<T> = Omit<
   scrollContainerRef: RefObject<HTMLDivElement | null>;
 };
 
-export const useColumnHeaderDragController = <T,>(
+export const useColumnHeaderDragController = <T extends object,>(
   args: UseColumnHeaderDragControllerArgs<T>,
 ) => {
   const leftIndicatorRef = useRef<HTMLDivElement | null>(null);

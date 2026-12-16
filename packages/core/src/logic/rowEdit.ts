@@ -81,7 +81,7 @@ export const findNewRowValidationError = (
 };
 
 // 2 つの行で値の変わった列のキー(書いた列)。
-export const collectWrittenKeys = <T,>(
+export const collectWrittenKeys = <T extends object,>(
   before: T,
   after: T,
   columns: readonly GridColumn<T>[],
@@ -97,7 +97,7 @@ export const collectWrittenKeys = <T,>(
 
 // 1 行の書き込みを行の検査にかけます(拒むならその文、書いてよいなら null)。書く前の行が無い(新しく足す行)ときは、出たエラーは
 //   すべて新しい。
-export const checkRowWrite = <T,>(
+export const checkRowWrite = <T extends object,>(
   validateRow: (row: T) => unknown,
   before: T | undefined,
   after: T,
@@ -123,7 +123,7 @@ export type RowWritesFilterResult<T> = {
 
 // まとめて書く操作の行の配列を行の検査にかけます(clientSide)。グリッドのセルの書き込み(行の数は同じか、貼り付けで末尾に足す)
 //   だけが通る口なので、変わった行は同じ位置の行の書き換えとして見ます(行の数が減った = 行を消す操作は見ない)。
-export const filterRowWritesByValidation = <T,>(
+export const filterRowWritesByValidation = <T extends object,>(
   prev: readonly T[],
   next: T[],
   validateRow: (row: T) => unknown,
@@ -167,14 +167,14 @@ export const filterRowWritesByValidation = <T,>(
   return { rows: out, rejected, message };
 };
 
-export type ServerSideEditsFilterResult<T> = {
+export type ServerSideEditsFilterResult<T extends object> = {
   edits: ServerSideCellEditInput<T>[];
   rejected: number;
   message: string | null;
 };
 
 // serverSide の書き戻しの変更を行の検査にかけます(行ごとに、今の行へ変更を重ねた行を検査し、拒んだ行の変更は外す)。
-export const filterServerSideEditsByValidation = <T,>(
+export const filterServerSideEditsByValidation = <T extends object,>(
   edits: readonly ServerSideCellEditInput<T>[],
   getRow: (viewIndex: number) => T | undefined,
   validateRow: (row: T) => unknown,

@@ -15,7 +15,7 @@ import {
 import type { MultiRangeSelectionCore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
 import { useController } from './useController';
 
-export type UseSelectionAggregatesArgs<T> = {
+export type UseSelectionAggregatesArgs<T extends object> = {
   enabled: boolean;
   selection: GridSelection;
   viewRowCount: number;
@@ -26,7 +26,7 @@ export type UseSelectionAggregatesArgs<T> = {
   multiRange?: Pick<MultiRangeSelectionCore, 'toRangeRects' | 'splitRangesIntoBands' | 'toRangesAggregateTarget'> | undefined;
 };
 
-export const useSelectionAggregates = <T,>({
+export const useSelectionAggregates = <T extends object,>({
   enabled,
   selection,
   viewRowCount,

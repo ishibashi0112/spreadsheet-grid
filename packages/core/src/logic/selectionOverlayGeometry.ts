@@ -27,7 +27,7 @@ export type SelectionExtents = {
 export type RowBand = { top: number; height: number };
 
 // 選択 → ペイン別の横の範囲 + 行範囲。col 選択は全行(窓クリップ側で帯に畳む)、row 選択は全ペインの全列。
-export const resolveSelectionExtents = <T,>(
+export const resolveSelectionExtents = <T extends object,>(
   selection: GridSelection,
   paneLayout: GridPaneLayout<T>,
   viewRowCount: number,
@@ -109,7 +109,7 @@ export const resolveSelectionBandSegments = (
 
 
 // 重ねの矩形を求める枠(表の並び・描画窓・行の高さ・展開行)。
-export type SelectionOverlayFrame<T> = {
+export type SelectionOverlayFrame<T extends object> = {
   paneLayout: GridPaneLayout<T>;
   viewRowCount: number;
   windowFirstRow: number;
@@ -121,7 +121,7 @@ export type SelectionOverlayFrame<T> = {
 
 // 追加(1.19.0 / 複数の範囲): 範囲ごとのペインの矩形の並び(足した範囲の枠。展開行の帯は避ける)。窓の外の範囲は入れません。
 //   範囲ごとの矩形はペインの並びに範囲の順で続けて入ります。
-export const resolveSelectionsPaneRects = <T,>(
+export const resolveSelectionsPaneRects = <T extends object,>(
   selections: readonly GridSelection[],
   frame: SelectionOverlayFrame<T>,
 ): Record<ColumnPane, PaneRect[]> => {
@@ -153,7 +153,7 @@ export const resolveSelectionsPaneRects = <T,>(
 
 // 追加(1.12.0 / 検索と置換): 行の塊(続いた行の範囲)× 同じ列の範囲の、ペインの矩形の並び(「選んだ範囲だけ」の色。置換で
 //   範囲の行が絞り込みから外れると、範囲が続かない行の集まりになる)。窓の外の塊は入れません。
-export const resolveRowRunsPaneRects = <T,>(
+export const resolveRowRunsPaneRects = <T extends object,>(
   runs: ReadonlyArray<{ startRow: number; endRow: number }>,
   startCol: number,
   endCol: number,

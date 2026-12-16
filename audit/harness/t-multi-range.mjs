@@ -429,7 +429,9 @@ const fakeMac = (page, on) =>
     item?.click();
   });
   await waitIdle(page, 250);
-  check('右クリック(範囲の外): そのセルだけ・範囲は残す', (await clipboard(page)) === 'item-000007' && (await ranges(page)).length === 2, { clip: await clipboard(page), ranges: await ranges(page) });
+  // 2.0.0 から範囲の外の右クリックは選択をそのセルへ移す(足した範囲も外れる。Excel と同じ)
+  const outsideRanges = await ranges(page);
+  check('右クリック(範囲の外): 選択をそのセルへ移し、そのセルだけ', (await clipboard(page)) === 'item-000007' && outsideRanges.length === 1 && outsideRanges[0].range.start.row === 6 && outsideRanges[0].range.end.row === 6, { clip: await clipboard(page), ranges: outsideRanges });
 
   // 検索と置換の「選んだ範囲だけ」: 範囲ごとに薄い色。
   await page.evaluate(() => window.__setProps({ find: { replace: true } }));

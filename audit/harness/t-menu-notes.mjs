@@ -1,7 +1,7 @@
 // 追加(1.18.0): 右クリックの標準の項目(enableContextMenu="standard")と、画面で書けるメモ(cellNotes / onCellNotesChange)の
 //   実ブラウザでの確かめ。?s=basic に __setProps で enableContextMenu="standard"(getContextMenuItems は外す)とメモを渡す。
 //   メニュー: 並び・区切り・キーの表示(aria-hidden + aria-keyshortcuts。Mac の記号)/ コピー・切り取り・貼り付け・内容を消すは
-//   範囲の中なら範囲、外ならそのセルだけ(選択は変えない)/ 貼り付けを断られたら案内 / 行の挿入と削除(数・元に戻す 1 回・足した行へ)/
+//   範囲の中なら範囲、外ならそのセルだけ(2.0.0 から選択をそのセルへ移す)/ 貼り付けを断られたら案内 / 行の挿入と削除(数・元に戻す 1 回・足した行へ)/
 //   「値」で絞り込む・並び替え / 行番号のメニュー / 読み取り専用・読み込み中 / Shift+F10 / 自分の項目と混ぜる / 行のグループ化。
 //   メモ: 印とツールチップ / 右クリックと Shift+F2 で開く画面(置き場所・フォーカス・読み上げの名前)/ Ctrl+Enter・Esc・外を押す・
 //   表のスクロール・ページのスクロール(閉じない)/ 削除 / 見るだけ / 元に戻すに入らない / 並べ替えに付いていく / openCellNote /
@@ -187,20 +187,27 @@ const useStandardMenu = (page) =>
   }
   await page.screenshot({ path: `${OUT}menu-notes-${tag}-menu.png` });
 
-  // コピー: 範囲の外を右クリックすると、そのセルだけ(選択は変えない)。
+  // コピー: 範囲の外を右クリックすると、選択をそのセルへ移し、そのセルだけ(2.0.0 から。1.x は選択を変えなかった)。
+  const selectTwoByTwo = async () => {
+    await leftClick(page, 0, 'name');
+    await page.keyboard.down('Shift');
+    await leftClick(page, 1, 'qty');
+    await page.keyboard.up('Shift');
+  };
   await closeMenu(page);
-  await leftClick(page, 0, 'name');
-  await page.keyboard.down('Shift');
-  await leftClick(page, 1, 'qty');
-  await page.keyboard.up('Shift');
-  const before = await page.evaluate(() => window.__grid.getSelection());
+  await selectTwoByTwo();
   await rightClick(page, 5, 'name');
+  const after = await page.evaluate(() => window.__grid.getSelection());
   await pickItem(page, 'コピー');
   const one = await clipboard(page);
-  const after = await page.evaluate(() => window.__grid.getSelection());
   check('コピー: 範囲の外を右クリックしたらそのセルだけ(item-000006)', one === 'item-000006', one);
-  check('コピー: 選択は変えない', JSON.stringify(before) === JSON.stringify(after), { before, after });
-  // 範囲の中を右クリックすると範囲。
+  check(
+    'コピー: 範囲の外の右クリックで選択をそのセルへ移す',
+    after?.type === 'cell' && after.range.start.row === 5 && after.range.end.row === 5 && after.range.start.col === after.range.end.col,
+    after,
+  );
+  // 範囲の中を右クリックすると範囲(選び直してから)。
+  await selectTwoByTwo();
   await rightClick(page, 1, 'name');
   await pickItem(page, 'コピー');
   const range = await clipboard(page);

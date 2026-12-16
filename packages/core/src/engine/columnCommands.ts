@@ -30,7 +30,7 @@ import {
   setSortEntryDirection,
 } from '../logic/sorting';
 
-export type ColumnCommandsArgs<T> = {
+export type ColumnCommandsArgs<T extends object> = {
   // consumer の全列定義(非表示含む)。
   columns: GridColumn<T>[];
   visibleColumns: GridColumn<T>[];
@@ -58,7 +58,7 @@ export type ColumnCommandsArgs<T> = {
 
 export type SortDirection = 'asc' | 'desc';
 
-export type ColumnCommands<T> = {
+export type ColumnCommands<T extends object> = {
   update: (args: ColumnCommandsArgs<T>) => void;
   // 列メニュー
   handleColumnMenuPinnedChange: (columnKey: string, nextPinned: GridColumnPinned | undefined) => void;
@@ -116,7 +116,7 @@ export type ColumnResizePointerEvent = {
 const RESIZE_HANDLE_DOUBLE_CLICK_MS = 300;
 const RESIZE_HANDLE_DOUBLE_CLICK_DIST = 4;
 
-export const createColumnCommands = <T,>(): ColumnCommands<T> => {
+export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => {
   let args: ColumnCommandsArgs<T> | null = null;
   let initialColumnState: Map<string, InitialColumnState> | null = null;
   // リサイズハンドルの直近 pointerdown(ダブルクリック autoSize 判定用)。

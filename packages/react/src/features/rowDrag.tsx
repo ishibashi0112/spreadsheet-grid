@@ -21,7 +21,7 @@ import {
 import { useRowDragController } from '../hooks/useRowDragController';
 import type { GridFeature, GridFeatureParts, RowDragFeatureArgs, RowDragFeatureResult } from './types';
 
-const useRowDragFeature = <T,>({
+const useRowDragFeature = <T extends object,>({
   rowModel,
   visibleColumns,
   isRowDraggable,

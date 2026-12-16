@@ -170,10 +170,11 @@ await page.waitForSelector('.ssg-select-editor-popover');
 await cell(page, 12, 'name').click();
 await waitIdle(page, 100);
 check('select editor blur cancels', (await page.locator('.ssg-select-editor-popover').count()) === 0 && (await cellText(page, 9, 'category')) === 'B', await cellText(page, 9, 'category'));
-// date editor
+// date editor(変更 2.0.0 / DC-1: 既定はカレンダー = 文字の入力欄 + 下にカレンダー。ブラウザの入力欄は picker: 'native')
 await cell(page, 10, 'date').dblclick();
-const dateInput = page.locator('.ssg-cell-editor input[type="date"]');
-check('date editor is native input[type=date]', (await dateInput.count()) === 1);
+const dateInput = page.locator('.ssg-cell-editor input.ssg-cell-editor-input');
+await page.waitForSelector('.ssg-date-editor-popover');
+check('date editor is the calendar by default (text input + calendar)', (await dateInput.count()) === 1 && (await dateInput.getAttribute('type')) === 'text' && (await page.locator('.ssg-date-editor-popover').count()) === 1);
 await dateInput.fill('2027-03-15');
 await page.keyboard.press('Enter');
 await waitIdle(page, 100);
@@ -543,11 +544,17 @@ check('onContextMenuOpen fired', (await events(page, 'onContextMenuOpen')).lengt
 await page.getByText('ログ').click();
 await waitIdle(page, 100);
 check('context item onSelect ran & menu closed', (await events(page, 'ctx-select')).length === 1 && (await page.locator('.ssg-menu-panel').count()) === 0);
-// 右クリックで選択が変わらない
+// 範囲の外の右クリックは選択をそのセルへ移し(2.0.0 から。Excel と同じ)、選んだ所の中の右クリックは選択を変えない
 const actBefore = await active();
 await cell(page, 7, 'name').click({ button: 'right' });
 await waitIdle(page, 100);
-check('right click does not change selection', JSON.stringify(await active()) === JSON.stringify(actBefore));
+const actOutside = await active();
+check('right click outside the selection moves it to that cell (2.0.0)', actOutside?.row === 7 && actOutside?.col === actBefore?.col && (await page.locator('.ssg-menu-panel[role="menu"]').count()) === 1, { actBefore, actOutside });
+await page.keyboard.press('Escape');
+await waitIdle(page, 100);
+await cell(page, 7, 'name').click({ button: 'right' });
+await waitIdle(page, 100);
+check('right click inside the selection does not change it', JSON.stringify(await active()) === JSON.stringify(actOutside), await active());
 await page.keyboard.press('Escape');
 
 // ---- 12. 状態往復 ----

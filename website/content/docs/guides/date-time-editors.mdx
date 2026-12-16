@@ -1,15 +1,15 @@
 ---
 title: 時刻・日時・カレンダーの日付
-description: time / datetime のエディタと date の picker calendar(打った文字を読む・カレンダー・時刻の一覧・日時の時刻の入力欄)
+description: time / datetime のエディタと date のカレンダー(打った文字を読む・カレンダー・時刻の一覧・日時の時刻の入力欄)
 ---
 
-時刻(`editor: { type: 'time' }`)・日時(`{ type: 'datetime' }`)のエディタと、日付のカレンダー(`{ type: 'date', picker: 'calendar' }`)です(1.11.0 から)。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日` のような打ち方も読みます。date の既定(`picker` 無し)は今までどおりブラウザの `<input type="date">` なので、上げても今の列の見た目は変わりません。
+時刻(`editor: { type: 'time' }`)・日時(`{ type: 'datetime' }`)のエディタと、日付のカレンダー(`{ type: 'date' }`)です(1.11.0 から)。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日` のような打ち方も読みます。2.0.0 から date の既定はカレンダーです(1.x の既定はブラウザの `<input type="date">` で、今も `picker: 'native'` と書けば使えます)。
 
 ## デモ(シフト表)
 
 <DateTimeEditorsDemo />
 
-- **勤務日** — カレンダーの日付(`picker: 'calendar'`)。開くと下にカレンダーが出ます。`12/24` や `1224` と打つと、カレンダーがその月へ動いて日に印が付き、`Enter` で確定します(年が無ければ今年)。日を押しても確定します。月の名前を押すと月の一覧、もう一度で年の一覧になります。
+- **勤務日** — カレンダーの日付(date の既定)。開くと下にカレンダーが出ます。`12/24` や `1224` と打つと、カレンダーがその月へ動いて日に印が付き、`Enter` で確定します(年が無ければ今年)。日を押しても確定します。月の名前を押すと月の一覧、もう一度で年の一覧になります。
 - **始業** — 時刻(`type: 'time'`)。`930` と打って `Enter` で `09:30`。`↑` / `↓` で 15 分ずつ動きます。
 - **終業** — 時刻 + `strict: true`。読めない文字(`25:00` など)を打って確定しようとすると「時刻で入力してください(例: 9:30)」と出して編集を続けます。貼り付けた読めない文字には印が付きます。
 - **休憩** — 30 分ごとの時刻の一覧(`picker: 'list'`, `step: 30`)。今の値がハイライトされ、押すと確定します。
@@ -23,7 +23,7 @@ import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-gri
 type Shift = { id: number; day: string | null; start: string | null; rest: string | null; checkedAt: string | null };
 
 const columns: GridColumn<Shift>[] = [
-  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date', picker: 'calendar' } },
+  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date' } },
   { key: 'start', title: '始業', width: 80, editable: true, editor: { type: 'time' } },
   { key: 'rest', title: '休憩', width: 80, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
   {
@@ -43,7 +43,7 @@ import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-gri
 type Shift = { id: number; day: string | null; start: string | null; rest: string | null; checkedAt: string | null };
 
 const columns: GridColumn<Shift>[] = [
-  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date', picker: 'calendar' } },
+  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date' } },
   { key: 'start', title: '始業', width: 80, editable: true, editor: { type: 'time' } },
   { key: 'rest', title: '休憩', width: 80, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
   {
@@ -94,7 +94,7 @@ const columns: GridColumn<Shift>[] = [
 
 | オプション | 対象 | 既定 | 説明 |
 | --- | --- | --- | --- |
-| `picker` | date | `'native'` | `'calendar'` でセルが文字の入力欄になり、下にカレンダー |
+| `picker` | date | `'calendar'`(2.0.0 から) | `'calendar'` でセルが文字の入力欄になり、下にカレンダー。`'native'` はブラウザの `<input type="date">`(1.x の既定) |
 | `picker` | time | 一覧なし | `'list'` で入力欄の下に `step` 分ごとの時刻の一覧 |
 | `step` | time / datetime | `15` | `↑` / `↓` で動く分(1〜720)。時刻の一覧の間隔 |
 | `defaultTime` | datetime | `'00:00'` | 日付だけを打った・時刻の無いセルで日を押したときの時刻(日付だけの値のセルの文字にも使う) |
@@ -118,6 +118,6 @@ import { createSpreadsheetGrid, dateTimeEditorsFeature } from '@ishibashi0112/sp
 const Grid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 ```
 
-機能が無い構成では、time / datetime は文字の入力欄(確定した文字を既定のパーサが読む)、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます(開発時に 1 回警告)。値の形・セルの文字・貼り付け・`strict` は本体にあるので同じです。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読めます)。
+機能が無い構成では、time / datetime は文字の入力欄(確定した文字を既定のパーサが読む)、date はブラウザの日付の入力欄で開きます(time / datetime と `picker: 'calendar'` と書いた date があれば開発時に 1 回警告。`picker` を書かない date だけなら警告しない)。値の形・セルの文字・貼り付け・`strict` は本体にあるので同じです。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読めます)。
 
 詳しくは [API リファレンス](/docs/api/column#時刻日時カレンダーの日付のエディタtime--datetime--picker-calendar)。

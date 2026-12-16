@@ -20,7 +20,7 @@ import { isSameCellValue } from '../logic/multiSelect';
 
 type ReadonlyRef<V> = { readonly current: V };
 
-export type ChangeHighlightArgs<T> = {
+export type ChangeHighlightArgs<T extends object> = {
   enabled: boolean;
   rows: readonly T[];
   rowKeyGetter: (row: T, index: number) => GridRowKey;
@@ -28,7 +28,7 @@ export type ChangeHighlightArgs<T> = {
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
 };
 
-export type ChangeHighlightController<T> = {
+export type ChangeHighlightController<T extends object> = {
   update: (args: ChangeHighlightArgs<T>) => void;
   dispose: () => void;
 };
@@ -42,7 +42,7 @@ export const CHANGED_FALLBACK_MS = 1500;
 // トゥイーンの既定継続時間(--ssg-motion-base が読めない環境)。
 const DEFAULT_TWEEN_MS = 260;
 
-type ChangedCell<T> = {
+type ChangedCell<T extends object> = {
   rowKey: GridRowKey;
   column: GridColumn<T>;
   row: T;
@@ -51,7 +51,7 @@ type ChangedCell<T> = {
 };
 
 // 変更(1.11.0): 既定の文字は datetime を 'YYYY-MM-DD HH:mm' に(logic/cellText)。
-const formatValue = <T,>(column: GridColumn<T>, row: T, value: unknown): string => formatCellText(column, value, row);
+const formatValue = <T extends object,>(column: GridColumn<T>, row: T, value: unknown): string => formatCellText(column, value, row);
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -73,7 +73,7 @@ export const parseCssDuration = (raw: string | null | undefined, fallback: numbe
   return match[2] === 's' ? value * 1000 : value;
 };
 
-export const diffChangedCells = <T,>(
+export const diffChangedCells = <T extends object,>(
   prevRows: readonly T[],
   prevKeyOf: (row: T, index: number) => GridRowKey,
   nextRows: readonly T[],
@@ -120,7 +120,7 @@ const cssEscape = (value: string): string =>
     ? CSS.escape(value)
     : value.replace(/["\\]/g, '\\$&');
 
-export const createChangeHighlightController = <T,>(): ChangeHighlightController<T> => {
+export const createChangeHighlightController = <T extends object,>(): ChangeHighlightController<T> => {
   let prev: { rows: readonly T[]; rowKeyGetter: (row: T, index: number) => GridRowKey } | null = null;
   const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
   const tweens = new Set<number>();

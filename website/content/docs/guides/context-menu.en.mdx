@@ -62,7 +62,7 @@ While `loading` and while serverSide refetches, the items that change data (cut,
 
 ## What they act on
 
-- When the right-clicked cell is **inside the selected range**, cut, copy, paste, clear contents and inserting and deleting rows act on the range. **Outside** it, they act on that cell only (the whole merge for a merged cell). Neither changes the selection.
+- When the right-clicked cell is **inside the selected range**, cut, copy, paste, clear contents and inserting and deleting rows act on the range. Right-clicking **outside** it moves the selection and the active cell to that cell (that row for a row number) before opening, and they act on that cell only (the whole merge for a merged cell) (since 2.0.0, as in Excel; 1.x didn't move the selection). Inside a range, the range stays. When it moves, notifications come in the order `onActiveCellChange` → `getContextMenuItems` → `onContextMenuOpen`.
 - While columns are selected, inserting and deleting rows act on the right-clicked row only.
 - Notes, filtering and sorting always act on the right-clicked cell (its column).
 - Right-clicking a row number targets that row (the selected rows when it's among them), with no note, filter or sort items.
@@ -78,7 +78,7 @@ While `loading` and while serverSide refetches, the items that change data (cut,
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: 'Duplicate row', onSelect: () => duplicate(params.target.rowKey) },
   ]}
@@ -89,7 +89,7 @@ While `loading` and while serverSide refetches, the items that change data (cut,
   // …
   enableContextMenu="standard"
   getContextMenuItems={(params) => [
-    ...(params.defaultItems ?? []),
+    ...params.defaultItems,
     'separator',
     { label: 'Duplicate row', onSelect: () => duplicate(params.target.rowKey) },
   ]}
@@ -114,7 +114,7 @@ Tables with tree data don't get the insert and delete items (the grid can't deci
 
 ```tsx
 getContextMenuItems={(params) => [
-  ...(params.defaultItems ?? []),
+  ...params.defaultItems,
   'separator',
   {
     label: 'Add a child row',

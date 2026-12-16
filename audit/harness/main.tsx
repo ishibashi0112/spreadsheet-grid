@@ -186,7 +186,7 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
       log('getContextMenuItems', { type: p.target.type, rowIndex: p.target.rowIndex });
       // 追加(1.8.0): 変更の追跡の「変更を取り消す」(trackChanges が効いていなければ空)。
       return [
-        ...(p.revertItems ?? []),
+        ...p.revertItems,
         { kind: 'label', label: '操作' },
         { label: 'ログ', onSelect: () => log('ctx-select', p.target.rowIndex) },
         { kind: 'separator' },

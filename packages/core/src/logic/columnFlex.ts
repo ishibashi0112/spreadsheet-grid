@@ -21,7 +21,7 @@ export const DEFAULT_FLEX_MIN_WIDTH = 50;
 // 列が「今まさに flex する」= center ペイン(非 pinned)かつ flex>0 かを判定します。
 //   pinned 列は sticky 配置のため flex 対象外です(flex 指定があっても無視)。
 //   ※ 初期 columnWidths 生成 / columns 同期 / center 配分の各所で同じ条件を使うため共有します。
-export const isFlexingColumn = <T,>(column: GridColumn<T>): boolean =>
+export const isFlexingColumn = <T extends object,>(column: GridColumn<T>): boolean =>
   column.flex != null &&
   column.flex > 0 &&
   getColumnPane(column) === 'center';
@@ -112,7 +112,7 @@ const distributeFlexWidths = (
 //   - 残りを flex 列へ配分します。flex 列が無ければ空 map を返します(呼び出し側は素通し)。
 //   ※ 返り値は flex 列のキーのみを含みます(固定列は含めません)。
 //   ※ flex 判定条件は isFlexingColumn と同一です(TS の narrowing 用にここでは inline 展開)。
-export const computeCenterFlexWidths = <T,>(
+export const computeCenterFlexWidths = <T extends object,>(
   centerColumns: GridColumn<T>[],
   columnWidths: Record<string, number>,
   availableWidth: number,

@@ -26,7 +26,7 @@ export type GlobalFilteredOrderResult = {
   progress: number;
 };
 
-export type GlobalFilterKey<T> = {
+export type GlobalFilterKey<T extends object> = {
   rows: T[];
   baseOrder: RowOrder;
   columns: GridColumn<T>[];
@@ -35,7 +35,7 @@ export type GlobalFilterKey<T> = {
 };
 
 // 同期経路の解決。null = 非同期が必要(フィルター有効かつ閾値超)。deferredText は遅延後の生テキスト。
-export const resolveSyncGlobalFilteredOrder = <T,>(
+export const resolveSyncGlobalFilteredOrder = <T extends object,>(
   key: GlobalFilterKey<T>,
   deferredText: string,
   enabled: boolean,
@@ -54,26 +54,26 @@ export const resolveSyncGlobalFilteredOrder = <T,>(
   return null;
 };
 
-export type GlobalFilteredOrderArgs<T> = GlobalFilterKey<T> & {
+export type GlobalFilteredOrderArgs<T extends object> = GlobalFilterKey<T> & {
   needsAsync: boolean;
 };
 
-type ReadyState<T> = GlobalFilterKey<T> & { order: RowOrder; rowsLength: number };
-type ProgressState<T> = GlobalFilterKey<T> & { progress: number };
+type ReadyState<T extends object> = GlobalFilterKey<T> & { order: RowOrder; rowsLength: number };
+type ProgressState<T extends object> = GlobalFilterKey<T> & { progress: number };
 
-export type GlobalFilteredOrderSnapshot<T> = {
+export type GlobalFilteredOrderSnapshot<T extends object> = {
   ready: ReadyState<T> | null;
   progress: ProgressState<T> | null;
 };
 
-const sameKey = <T,>(a: GlobalFilterKey<T>, b: GlobalFilterKey<T>): boolean =>
+const sameKey = <T extends object,>(a: GlobalFilterKey<T>, b: GlobalFilterKey<T>): boolean =>
   a.rows === b.rows &&
   a.baseOrder === b.baseOrder &&
   a.columns === b.columns &&
   a.needle === b.needle;
 
 // 前の rows の行が今の rows の同じ位置にあるらしいか(末尾に足した / その場で書き換えた。先頭と末尾の行で見る)。
-const isSameRowsPrefix = <T,>(ready: ReadyState<T>, key: GlobalFilterKey<T>): boolean => {
+const isSameRowsPrefix = <T extends object,>(ready: ReadyState<T>, key: GlobalFilterKey<T>): boolean => {
   const length = ready.rowsLength;
   if (length === 0 || length > key.rows.length) {
     return false;
@@ -101,7 +101,7 @@ const isSameOrder = (a: RowOrder, b: RowOrder): boolean => {
 //   直前の完了結果をそのまま「済み」として出します(末尾に足した / その場で書き換えただけなら元の行の位置は変わらない。
 //   先頭と末尾の行が同じ位置に無いときはこれまでどおり)。これまでは行数が変わると全行(baseOrder)の「適用中」になり、毎秒行を足す 100 万行の表では
 //   絞り込まれた表がいつまでも出なかった。やり直しは行ごとの結果の控え(下の runner)で短く済みます。
-export const selectGlobalFilteredOrderResult = <T,>(
+export const selectGlobalFilteredOrderResult = <T extends object,>(
   syncResult: GlobalFilteredOrderResult | null,
   snapshot: GlobalFilteredOrderSnapshot<T>,
   key: GlobalFilterKey<T>,
@@ -123,14 +123,14 @@ export const selectGlobalFilteredOrderResult = <T,>(
   return { order: fallbackOrder, status: 'filtering', progress: progressValue };
 };
 
-export type GlobalFilteredOrderRunner<T> = {
+export type GlobalFilteredOrderRunner<T extends object> = {
   update: (args: GlobalFilteredOrderArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => GlobalFilteredOrderSnapshot<T>;
   dispose: () => void;
 };
 
-export const createGlobalFilteredOrderRunner = <T,>(): GlobalFilteredOrderRunner<T> => {
+export const createGlobalFilteredOrderRunner = <T extends object,>(): GlobalFilteredOrderRunner<T> => {
   const store = createValueStore<GlobalFilteredOrderSnapshot<T>>({ ready: null, progress: null });
   let current: GlobalFilteredOrderArgs<T> | null = null;
   let cancelCurrent: (() => void) | null = null;

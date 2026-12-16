@@ -60,8 +60,12 @@ const makeParams = (): GridContextMenuParams<Row> => ({
   clientX: 100,
   clientY: 100,
   selection: null,
+  // 変更(2.0.0 / T3-07): グリッドがいつも入れる 3 つは型でも必須。
+  selectionRanges: [],
   activeCell: null,
   isTargetSelected: false,
+  revertItems: [],
+  defaultItems: [],
 });
 
 const menuItems: GridContextMenuItem[] = [

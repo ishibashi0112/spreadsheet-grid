@@ -12,7 +12,7 @@ import { useController } from './useController';
 
 export type { FilterPopoverLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
 
-type UseFilterPopoverControllerArgs<T> = {
+type UseFilterPopoverControllerArgs<T extends object> = {
   visibleColumns: GridColumn<T>[];
   columnFilterValues: Record<string, ColumnFilterValue>;
   enableColumnFilter: boolean;
@@ -24,7 +24,7 @@ type UseFilterPopoverControllerArgs<T> = {
   resolveFilterConditions?: (column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2;
 };
 
-export const useFilterPopoverController = <T,>(args: UseFilterPopoverControllerArgs<T>) => {
+export const useFilterPopoverController = <T extends object,>(args: UseFilterPopoverControllerArgs<T>) => {
   const controller = useController(() => createFilterPopoverController<T>(), args);
   const snapshot = useSyncExternalStore(
     controller.subscribe,

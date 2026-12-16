@@ -13,7 +13,7 @@ export type CellPlacement = { pane: ColumnPane; rect: PaneRect };
 
 // セルが属するペインと、そのペインのローカル矩形(行が表の外 / 列がどのペインにも無ければ null)。高さは展開行の帯を
 //   含まないセルの行の高さです。アクティブセルと編集中のセルの両方に使います(エディタは編集中のセルに重ねる = FC-10)。
-export const resolveCellPlacement = <T,>(
+export const resolveCellPlacement = <T extends object,>(
   cell: CellCoord | null,
   viewRowCount: number,
   paneLayout: GridPaneLayout<T>,
@@ -68,7 +68,7 @@ export const resolvePaneSegmentRects = (
 };
 
 // クロスヘア(hoverHighlight: 'cross')のポインタの列の帯。描画窓の縦の範囲だけを覆います。
-export const resolveColumnHoverRect = <T,>(
+export const resolveColumnHoverRect = <T extends object,>(
   columnIndex: number | null,
   pane: ColumnPane,
   paneLayout: GridPaneLayout<T>,
@@ -89,7 +89,7 @@ export const resolveColumnHoverRect = <T,>(
 
 // シェルの aria-activedescendant でアクティブセルを指してよいか(audit V-05)。参照先のセルが描かれているときだけ
 //   true です(縦横の仮想化で外れた / グループ行・ラベル行・読み込んでいない行は描かれない = 存在しない id を指さない)。
-export const isActiveCellRendered = <T,>(
+export const isActiveCellRendered = <T extends object,>(
   cell: CellCoord | null,
   renderedRows: { has: (row: number) => boolean },
   rowModel: Pick<RowModel<T>, 'getRow' | 'newRow'>,

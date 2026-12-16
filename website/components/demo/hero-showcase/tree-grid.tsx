@@ -28,7 +28,7 @@ const taskColumns = (lang: Lang): GridColumn<Task>[] => [
     conditionalFormat: { dataBar: { min: 0, max: 100 } },
   },
   { key: 'hours', title: tr(lang, '工数(時間)'), width: 110, align: 'right', aggFunc: 'sum', editor: { type: 'number', min: 0 }, valueFormatter: numberFormatter() },
-  { key: 'due', title: tr(lang, '期限'), width: 120, editor: { type: 'date', picker: 'calendar' } },
+  { key: 'due', title: tr(lang, '期限'), width: 120, editor: { type: 'date' } },
 ];
 
 export function TreeGrid({ lang }: HeroGridProps) {

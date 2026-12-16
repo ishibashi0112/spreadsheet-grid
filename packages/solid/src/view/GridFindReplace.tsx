@@ -5,7 +5,7 @@
 //   - GridFindScopeOverlay: 「選んだ範囲だけ」の範囲の薄い色(選択の塗りと同じ座標系)。
 //   入力欄の値は置換後の文字(ハンドルの replaceNext(text) でも変わる)。今の値と違うときだけ書きます(変換中の文字を消さない。
 //   検索の入力欄と同じ)。チェックボックスは状態から決めた値で書き直します(範囲が無くて入れられないときは外れたまま)。
-import { Show, createRenderEffect, createSignal, untrack } from 'solid-js';
+import { Show, createMemo, createRenderEffect, createSignal, untrack } from 'solid-js';
 import type {
   FindReplaceNotice,
   FindReplaceSnapshot,
@@ -14,7 +14,9 @@ import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreads
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { useFeatureLocaleText } from '../context/localeText';
+import { createHeldValue } from '../primitives/heldValue';
 import { px } from '../primitives/style';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import type { OverlayRect } from './Overlay';
 
 type FindReplaceTexts = FeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>;
@@ -70,6 +72,8 @@ export function GridFindReplaceToggle(props: { expanded: boolean; onToggle: () =
 
 type GridFindReplaceSectionProps = {
   snapshot: FindReplaceSnapshot;
+  // 追加(2.0.0 段 3b): 「選んだ範囲だけ」が効いているか(今の範囲はシェルが導く。表の見え方が変わると外れる。React 版と同じ)。
+  scopeEnabled: boolean;
   // 今の検索の当たりの数(0 なら置換を止める)。
   matchCount: number;
   onReplacementChange: (text: string) => void;
@@ -169,7 +173,7 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
         <label class="ssg-find-bar-check">
           <input
             type="checkbox"
-            checked={props.snapshot.scope !== null}
+            checked={props.scopeEnabled}
             onChange={(event) => {
               const target = event.currentTarget;
               const wanted = target.checked;
@@ -201,21 +205,26 @@ export function GridFindScopeOverlay(props: {
   leadingWidth: number;
   baseOffset: number;
 }) {
+  // 変更(2.0.0 / Solid の流儀 段 3): 矩形は中身が同じなら前のオブジェクトのまま受けます(置き場所は描くたびに新しいオブジェクトで
+  //   求まるので、そのまま <Show when> に渡すと条件の memo が毎回変わる = 開発時の UNSTABLE_MEMO_OUTPUT)。
+  const rect = createMemo(() => props.rect, { equals: sameFields });
+  // 変更(2.0.0 段 4 / B1): 中では最後に出ていた矩形を読みます(primitives/heldValue)。行を props から直接読むようにした後、利用者の
+  //   保存(action)の間にスクロールすると、矩形が null になった直後に片付く前の中の描き方が読み直され、<Show> の値の読み取りが
+  //   例外になっていた(本番のビルドの lowerShow と同じ形)。
+  const shown = createHeldValue(rect);
   return (
-    <Show when={props.rect}>
-      {(rect) => (
-        <div
-          class="ssg-find-scope-overlay"
-          style={{
-            position: 'absolute',
-            left: px(props.leadingWidth + rect().left),
-            top: px(props.headerHeight + rect().top - props.baseOffset),
-            width: px(rect().width),
-            height: px(rect().height),
-          }}
-          data-ssg-find-scope=""
-        />
-      )}
+    <Show when={rect()}>
+      <div
+        class="ssg-find-scope-overlay"
+        style={{
+          position: 'absolute',
+          left: px(props.leadingWidth + shown().left),
+          top: px(props.headerHeight + shown().top - props.baseOffset),
+          width: px(shown().width),
+          height: px(shown().height),
+        }}
+        data-ssg-find-scope=""
+      />
     </Show>
   );
 }

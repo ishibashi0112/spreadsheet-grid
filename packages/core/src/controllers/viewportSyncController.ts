@@ -24,7 +24,7 @@ export type ViewportCellRect = {
   height: number;
 };
 
-export type ViewportSyncArgs<T> = {
+export type ViewportSyncArgs<T extends object> = {
   // 共有スクロールコンテナ(未マウントなら null)。
   scrollElement: HTMLElement | null;
   columnVirtualizer: { measure: () => void };
@@ -56,7 +56,7 @@ export type ViewportSyncArgs<T> = {
   isRowFollowMove?: ((cell: CellCoord) => boolean) | undefined;
 };
 
-export type ViewportSyncController<T> = {
+export type ViewportSyncController<T extends object> = {
   update: (args: ViewportSyncArgs<T>) => void;
   // 追加(1.1.0 の確かめ直しの見直し): アクティブセルの合わせ直し(下の follow)をやめます。命令的なスクロール
   //   (scrollToTop / scrollToRow / setScrollPosition など)の前に呼びます(イベントを伴わないので、呼ばないと 1 秒の間は
@@ -70,7 +70,7 @@ export type ViewportSyncController<T> = {
 export const clampScrollToContent = (
   scrollElement: HTMLElement,
   args: Pick<
-    ViewportSyncArgs<unknown>,
+    ViewportSyncArgs<object>,
     'totalScrollWidth' | 'physicalBodyHeight' | 'headerHeight' | 'footerHeight'
   >,
 ): void => {
@@ -95,7 +95,7 @@ export const scrollCellIntoView = (
   scrollElement: HTMLElement,
   rect: ViewportCellRect,
   args: Pick<
-    ViewportSyncArgs<unknown>,
+    ViewportSyncArgs<object>,
     | 'headerHeight'
     | 'leftPaneWidth'
     | 'rightPaneWidth'
@@ -203,7 +203,7 @@ const resolveRevealDelta = (top: number, bottom: number, viewTop: number, viewBo
 export const revealActiveCellInPage = (
   scrollElement: HTMLElement,
   rect: ViewportCellRect,
-  args: Pick<ViewportSyncArgs<unknown>, 'headerHeight' | 'verticalScaleFactor'>,
+  args: Pick<ViewportSyncArgs<object>, 'headerHeight' | 'verticalScaleFactor'>,
 ): void => {
   const doc = scrollElement.ownerDocument;
   const view = doc.defaultView;
@@ -384,7 +384,7 @@ const changed = <A extends object>(
   keys: ReadonlyArray<keyof A>,
 ): boolean => prev === null || keys.some((key) => !Object.is(prev[key], next[key]));
 
-export const createViewportSyncController = <T,>(): ViewportSyncController<T> => {
+export const createViewportSyncController = <T extends object,>(): ViewportSyncController<T> => {
   let prev: ViewportSyncArgs<T> | null = null;
   // 3) の座標変化ゲート用: 前回評価した active cell 座標。
   let lastEvaluatedCell: CellCoord | null = null;

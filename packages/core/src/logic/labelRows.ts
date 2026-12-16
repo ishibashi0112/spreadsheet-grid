@@ -35,7 +35,7 @@ export type LabelRowLayout = {
 };
 
 // ラベル行の配置を解決します。ラベル行が 1 つも無ければ null(呼び出し側は機能を素通しにします)。
-export const resolveLabelRowLayout = <T,>(
+export const resolveLabelRowLayout = <T extends object,>(
   rows: readonly T[],
   isLabelRow: (row: T, sourceIndex: number) => boolean,
 ): LabelRowLayout | null => {
@@ -91,7 +91,7 @@ export const isSameOrder = (order: ArrayLike<number>, baseOrder: ArrayLike<numbe
 };
 
 // 表示順(ラベル行込み)です。
-export type LabelDisplay<T> = {
+export type LabelDisplay<T extends object> = {
   // 値 >= 0 はデータ行の source index、値 < 0 はラベル行(-値 - 1 = labels の index)。
   displayOrder: Int32Array;
   // 表示されるラベル行の記述子(表示順)。
@@ -103,7 +103,7 @@ export type LabelDisplay<T> = {
 export const isLabelOrderValue = (value: number): boolean => value < 0;
 export const labelIndexOfOrderValue = (value: number): number => -value - 1;
 
-export type BuildLabelDisplayArgs<T> = {
+export type BuildLabelDisplayArgs<T extends object> = {
   rows: readonly T[];
   // フィルター / ソート済みのデータ行 order(ラベル行を含まない)。
   order: RowOrder;
@@ -115,7 +115,7 @@ export type BuildLabelDisplayArgs<T> = {
   getLabel: (row: T) => string;
 };
 
-const makeLabel = <T,>(
+const makeLabel = <T extends object,>(
   rows: readonly T[],
   sourceIndex: number,
   getLabel: (row: T) => string,
@@ -129,7 +129,7 @@ const makeLabel = <T,>(
 });
 
 // データ行 order(フィルター / ソート後)にラベル行を差し戻し、表示順を作ります。
-export const buildLabelDisplay = <T,>({
+export const buildLabelDisplay = <T extends object,>({
   rows,
   order,
   layout,
@@ -243,7 +243,7 @@ export const buildLabelDisplay = <T,>({
 };
 
 // ラベル行込みの表示順から RowModel を作ります(グルーピング版と同じ契約)。
-export const createLabelRowModel = <T,>(
+export const createLabelRowModel = <T extends object,>(
   display: LabelDisplay<T>,
   rows: readonly T[],
   rowKeyGetter: (row: T, index: number) => GridRowKey,
@@ -275,7 +275,7 @@ export const createLabelRowModel = <T,>(
 // serverSide(SSRM)用: 既存の RowModel を包み、述語でラベル行を判定します。ラベル行では getRow /
 //   getSourceIndex を undefined に倒し、getLabelRow が記述子を返します(sectionRowCount は不明 = undefined)。
 //   記述子は行オブジェクト単位で WeakMap にキャッシュし、同じ行なら同じ参照を返します(描画 memo 用)。
-export const wrapRowModelWithLabelRows = <T,>(
+export const wrapRowModelWithLabelRows = <T extends object,>(
   base: RowModel<T>,
   isLabelRow: (row: T, sourceIndex: number) => boolean,
   getLabel: (row: T) => string,
@@ -353,10 +353,10 @@ export const resolveSectionLabelViewIndex = (
 //   連番で埋めます(clipboardController の appendBase 計算と同じ index 空間)。
 //   変更(1.0.1 / 実アプリの総点検 AP-04): 行グルーピングのグループ行も読み飛ばします(グループ行に当たった値が捨てられ、
 //   後ろの値がずれていた)。
-export const isPasteSkippedRow = <T,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
+export const isPasteSkippedRow = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
   rowModel.getLabelRow?.(viewIndex) !== undefined || rowModel.getGroupRow?.(viewIndex) !== undefined;
 
-export const resolvePasteTargetViewIndexes = <T,>(
+export const resolvePasteTargetViewIndexes = <T extends object,>(
   rowModel: RowModel<T>,
   startViewIndex: number,
   count: number,
@@ -374,7 +374,7 @@ export const resolvePasteTargetViewIndexes = <T,>(
 };
 
 // 追加(1.0.1 / AP-02): from 以降の最初のデータ行(ラベル行・グループ行でない行)。無ければ from。
-export const findFirstPasteRow = <T,>(rowModel: RowModel<T>, from: number): number => {
+export const findFirstPasteRow = <T extends object,>(rowModel: RowModel<T>, from: number): number => {
   const viewRowCount = rowModel.getRowCount();
   for (let viewIndex = from; viewIndex < viewRowCount; viewIndex += 1) {
     if (!isPasteSkippedRow(rowModel, viewIndex)) {

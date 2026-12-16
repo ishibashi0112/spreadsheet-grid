@@ -8,7 +8,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';
 import { useController } from './useController';
 
-export const useFillHandleController = <T,>(args: FillHandleControllerArgs<T>) => {
+export const useFillHandleController = <T extends object,>(args: FillHandleControllerArgs<T>) => {
   const controller = useController(() => createFillHandleController<T>(), args);
   const snapshot = useSyncExternalStore(
     controller.subscribe,

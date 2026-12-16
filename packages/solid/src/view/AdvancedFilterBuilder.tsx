@@ -64,6 +64,7 @@ import type { PopupLocaleText } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { usePopupLocaleText } from '../context/localeText';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { createInputValue } from '../primitives/inputValue';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 // 組み立ての画面で選べる列(絞り込める列。'auto' は決めた種類)。
 //   hidden: 見えていない列(列の選択の候補には出さないが、その列の条件は読んで描く。React 版と同じ)。
@@ -80,9 +81,9 @@ export type AdvancedFilterBuilderProps = {
   store: AdvancedFilterDraftStore;
   columns: readonly AdvancedFilterBuilderColumn[];
   // 変えられない条件の要約と選ぶ条件の候補に使う列(列の名前と書き方・値の読み方)。
-  describeColumns: readonly GridColumn<unknown>[];
+  describeColumns: readonly GridColumn<object>[];
   // 選ぶ条件の候補を集める行(データ行。ラベル行は除く)。
-  choiceRows: readonly unknown[];
+  choiceRows: readonly object[];
   // ほかに効いている条件(説明の 1 行)。
   otherColumnFilterCount: number;
   globalSearchActive: boolean;
@@ -113,9 +114,9 @@ const OPERATOR_TEXT_KEY: Readonly<Record<AdvancedFilterOperator, keyof PopupLoca
 
 // 選ぶ条件の候補の控え(列ごと。行か列が変わったら集め直す。条件の行を描くたびに集めないため。React 版と同じ)。
 const createChoiceCache = () => {
-  let source: { rows: readonly unknown[]; columns: readonly GridColumn<unknown>[] } | null = null;
+  let source: { rows: readonly object[]; columns: readonly GridColumn<object>[] } | null = null;
   const cache = new Map<string, AdvancedFilterChoices>();
-  return (rows: readonly unknown[], columns: readonly GridColumn<unknown>[], columnKey: string): AdvancedFilterChoices => {
+  return (rows: readonly object[], columns: readonly GridColumn<object>[], columnKey: string): AdvancedFilterChoices => {
     if (source === null || source.rows !== rows || source.columns !== columns) {
       cache.clear();
       source = { rows, columns };
@@ -250,8 +251,10 @@ function ConditionRow(props: ConditionRowProps) {
   const complete = createMemo(() => isAdvancedFilterDraftConditionComplete(props.condition, props.resolveFilterType));
   const columnMissing = createMemo(() => !props.columns.some((column) => column.key === props.condition.columnKey));
   // 列の選択の候補は見えている列だけ(見えていない列は、その列の条件の行だけに出す)。
-  const options = createMemo(() =>
-    props.columns.filter((column) => !column.hidden || column.key === props.condition.columnKey),
+  const options = createMemo(
+    () =>
+      props.columns.filter((column) => !column.hidden || column.key === props.condition.columnKey),
+    { equals: sameFields },
   );
   const bindColumn = createSelectValue(
     () => props.condition.columnKey,

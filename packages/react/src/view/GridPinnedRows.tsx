@@ -39,7 +39,7 @@ import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/intern
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import { resolveWrapTextLines, type WrapTextMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/wrapText';
 
-type GridPinnedRowsProps<T> = {
+type GridPinnedRowsProps<T extends object> = {
   pane: GridPaneKind;
   position: GridPinnedRowPosition;
   ownsRowHeader: boolean;
@@ -85,7 +85,7 @@ const PIN_ICON_PATH = (
   <path d="M9.8 1.5 14.5 6.2l-1.4 1.4-1-.9-2.6 2.6.3 3.2-1.4 1.4-2.6-2.6-3.3 3.3-.7-.7 3.3-3.3L2.5 8l1.4-1.4 3.2.3 2.6-2.6-.9-1z" />
 );
 
-function GridPinnedRowsInner<T>({
+function GridPinnedRowsInner<T extends object>({
   pane,
   position,
   ownsRowHeader,
@@ -305,7 +305,7 @@ function GridPinnedRowsInner<T>({
   );
 }
 
-const PINNED_ROWS_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridPinnedRowsProps<unknown>>(['rowHeaderCellStyle']);
+const PINNED_ROWS_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridPinnedRowsProps<object>>(['rowHeaderCellStyle']);
 
 export const GridPinnedRows = /* @__PURE__ */ memo(GridPinnedRowsInner, (prev, next) =>
   arePropsEqualWithStyleKeys(prev, next, PINNED_ROWS_STYLE_KEYS),

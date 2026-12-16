@@ -25,6 +25,10 @@ let gridUpdateDepth = 0;
 let handleCallDepth = 0;
 let isolatingDepth = 0;
 const pendingReplays = new Set<() => void>();
+// ふつうの effect('effect' = React の passive effect にあたる通知のコントローラ)の分は、イベントの処理が終わった後(次の
+//   マイクロタスク)にもう 1 回 update させます(下の releaseReplays)。
+const pendingPassiveReplays = new Set<() => void>();
+let passiveReplayScheduled = false;
 
 // コントローラの update(primitives/controller.ts)をこの中で呼びます。
 export function runGridUpdate<R>(fn: () => R): R {
@@ -51,8 +55,8 @@ export function isIsolatingFlush(): boolean {
   return isolatingDepth > 0;
 }
 
-export function deferControllerUpdate(replay: () => void): void {
-  pendingReplays.add(replay);
+export function deferControllerUpdate(replay: () => void, timing: 'render' | 'effect' = 'render'): void {
+  (timing === 'effect' ? pendingPassiveReplays : pendingReplays).add(replay);
 }
 
 // 反映できない場所で flush() を呼んだときに Solid が投げる例外か(開発時だけ。本番の Solid は何もせずに戻る)。
@@ -97,7 +101,26 @@ const isolatedFlush = (): void => {
 };
 
 // 止めたコントローラに、次の反映でもう 1 回 update させます(書き込みはこの後のフレーム = イベントの処理の残りと一緒)。
+//   変更(2.0.0 の点検 U2-01): ふつうの effect のコントローラ(onActiveCellChange・onChangesChange などの通知)は、すぐではなく
+//   イベントの処理が終わった後に update させます。すぐ update させると、通知の中で変わった値(利用者が描いた rows から導く変更の
+//   控えなど)を、同じイベントの残りの書き込み(元に戻すのアクティブセルなど)より先に見て、通知の順が React 版(1 回の描画の
+//   passive effect を書いた順)・1.21.1 と逆になっていました(元に戻すの後の onChangesChange → onActiveCellChange)。通知は
+//   もともと次のマイクロタスクで呼ぶので、利用者から同期に見える所は変わりません。描画の段のコントローラ(DOM を見る・書く)は
+//   今までどおりすぐです(利用者のテストの「fireEvent → flush() → 確かめる」のため)。
+const releasePassiveReplays = (): void => {
+  passiveReplayScheduled = false;
+  const replays = Array.from(pendingPassiveReplays);
+  pendingPassiveReplays.clear();
+  for (const replay of replays) {
+    replay();
+  }
+};
+
 const releaseReplays = (): void => {
+  if (pendingPassiveReplays.size > 0 && !passiveReplayScheduled) {
+    passiveReplayScheduled = true;
+    queueMicrotask(releasePassiveReplays);
+  }
   if (pendingReplays.size === 0) {
     return;
   }

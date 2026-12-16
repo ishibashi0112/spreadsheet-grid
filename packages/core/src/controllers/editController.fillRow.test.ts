@@ -2,10 +2,16 @@
 //   テストです。clientSide は onRowsChange 1 回、serverSide は updateRows へ渡す変更の 1 つの配列。
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditController, type EditControllerArgs } from './editController';
+import { createEditController, type EditController, type EditControllerArgs } from './editController';
 import { createInitialGridUiState } from '../model/gridReducer';
 import type { GridColumn, GridSelectEditorOption, RowModel } from '../model/gridTypes.unbound';
 import { resolveSelectFillRow } from '../logic/selectFillRow';
+
+// 追加(2.0.0): シェルと同じく、描くときの合わせ直し(align)の後に update を呼びます。
+const sync = <R extends object>(controller: EditController<R>, args: EditControllerArgs<R>) => {
+  controller.align({ getUiState: () => args.uiState, dispatch: args.dispatch }, args);
+  controller.update(args);
+};
 
 type Row = { id: number; code: string; name: string; price: number; memo?: string };
 
@@ -106,7 +112,7 @@ describe('editController の fillRow', () => {
   it('clientSide: 選んだ値とほかの項目を onRowsChange の 1 回で書く', () => {
     const c = createEditController<Row>();
     const args = makeArgs(ROWS);
-    c.update(args);
+    sync(c, args);
     expect(c.commitEdit('P-1', undefined, PRODUCTS[0])).toEqual({ status: 'committed' });
     expect(args.onRowsChange).toHaveBeenCalledTimes(1);
     const written = (args.onRowsChange as ReturnType<typeof vi.fn>).mock.calls[0][0] as Row[];
@@ -117,7 +123,7 @@ describe('editController の fillRow', () => {
   it('打った文字の確定(候補を渡さない)では fillRow を呼ばない', () => {
     const c = createEditController<Row>();
     const args = makeArgs(ROWS);
-    c.update(args);
+    sync(c, args);
     c.commitEdit('P-9');
     expect(fillRow).not.toHaveBeenCalled();
     const written = (args.onRowsChange as ReturnType<typeof vi.fn>).mock.calls[0][0] as Row[];
@@ -127,7 +133,7 @@ describe('editController の fillRow', () => {
   it('値が変わらない確定では fillRow を呼ばない(書かない)', () => {
     const c = createEditController<Row>();
     const args = makeArgs(ROWS);
-    c.update(args);
+    sync(c, args);
     c.commitEdit('P-0', undefined, { value: 'P-0', label: '旧品' });
     expect(fillRow).not.toHaveBeenCalled();
     expect(args.onRowsChange).not.toHaveBeenCalled();
@@ -137,7 +143,7 @@ describe('editController の fillRow', () => {
     const c = createEditController<Row>();
     const applyServerSideCellEdits = vi.fn(() => 1);
     const args = { ...makeArgs(ROWS), onRowsChange: undefined, applyServerSideCellEdits };
-    c.update(args);
+    sync(c, args);
     expect(c.commitEdit('P-1', undefined, PRODUCTS[0])).toEqual({ status: 'committed' });
     expect(applyServerSideCellEdits).toHaveBeenCalledTimes(1);
     const edits = (applyServerSideCellEdits.mock.calls[0] as unknown[])[0] as {

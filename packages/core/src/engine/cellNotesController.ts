@@ -27,7 +27,7 @@ import {
 import type { ReadonlyElementRef } from '../controllers/popoverSupport';
 import { findBodyCellElement } from '../utils/bodyCellElement';
 
-export type CellNotesControllerArgs<T> = {
+export type CellNotesControllerArgs<T extends object> = {
   // 効いているか(機能あり・rowKeyGetter がある)。効いていなければ表は空で、開かない。
   active: boolean;
   notes: readonly GridCellNote[] | undefined;
@@ -50,7 +50,7 @@ export type CellNoteTarget = {
   note: GridCellNote | undefined;
 };
 
-export type CellNotesController<T> = {
+export type CellNotesController<T extends object> = {
   update: (args: CellNotesControllerArgs<T>) => void;
   // 今の表(update で渡した値)。効いていなければ空の表。
   index: () => CellNoteIndex;
@@ -73,7 +73,7 @@ export type CellNotesController<T> = {
 // 変更(1.18.0): 描いたセルの要素を探す関数は utils/bodyCellElement へ(貼り付けの案内も使う)。ここからも読めるようにします。
 export { findBodyCellElement };
 
-export const createCellNotesController = <T,>(): CellNotesController<T> => {
+export const createCellNotesController = <T extends object,>(): CellNotesController<T> => {
   let args: CellNotesControllerArgs<T> | null = null;
   let lastNotes: readonly GridCellNote[] | undefined;
   let lastActive = false;

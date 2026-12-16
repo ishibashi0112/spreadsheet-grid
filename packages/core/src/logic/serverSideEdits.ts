@@ -19,14 +19,14 @@ import type { GridColumn, GridRowKey, ServerSideRowUpdate } from '../model/gridT
 import { getCellValue, setCellValue } from '../utils/permissions';
 
 // 書き戻し 1 件ぶんのセル編集入力です(value はパース済みのドメイン値)。
-export type ServerSideCellEditInput<T> = {
+export type ServerSideCellEditInput<T extends object> = {
   viewIndex: number;
   column: GridColumn<T>;
   value: unknown;
 };
 
 // 追加(1.0 前の最終チェック FC-04 / FC-05): 書き込み 1 件の中のセルの変更(楽観行を作った変更)。
-export type ServerSidePendingChange<T> = {
+export type ServerSidePendingChange<T extends object> = {
   column: GridColumn<T>;
   value: unknown;
 };
@@ -42,7 +42,7 @@ export type ServerSideWriteSettlement<T> = {
   settledColumnKeys: string[];
 };
 
-export type ServerSidePendingEdits<T> = {
+export type ServerSidePendingEdits<T extends object> = {
   // viewIndex の楽観行を返します(pending が無ければ undefined = キャッシュへフォールバック)。
   getRow: (viewIndex: number) => T | undefined;
   // 楽観行を登録し、この書き込みを識別する writeId を返します。changes はこの書き込みのセルの変更です。
@@ -67,7 +67,7 @@ export type ServerSidePendingEdits<T> = {
   pendingCount: () => number;
 };
 
-export const createServerSidePendingEdits = <T,>(): ServerSidePendingEdits<T> => {
+export const createServerSidePendingEdits = <T extends object,>(): ServerSidePendingEdits<T> => {
   type PendingWrite = { writeId: number; changes: ServerSidePendingChange<T>[] };
   type Entry = {
     // 保存中の書き込み(writeId の昇順)。
@@ -185,7 +185,7 @@ export const createServerSidePendingEdits = <T,>(): ServerSidePendingEdits<T> =>
 //     base には「いま表示されている行」(pending 楽観値 ?? キャッシュ確定値)を渡してください。
 //     previousRow / changes.previousValue はこの base 基準になります。
 //   - 同一行への複数編集は setCellValue を順に畳み込み、changes に 1 セル 1 エントリで積みます。
-export const buildServerSideRowUpdates = <T,>(
+export const buildServerSideRowUpdates = <T extends object,>(
   edits: ServerSideCellEditInput<T>[],
   getBaseRow: (viewIndex: number) => T | undefined,
   getRowKey: (row: T, viewIndex: number) => GridRowKey,

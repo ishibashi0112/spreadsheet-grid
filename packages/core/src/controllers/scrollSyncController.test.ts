@@ -63,7 +63,7 @@ describe('createScrollSyncController', () => {
     const el = makeElement();
     el.scrollTop = 40;
     controller.update({ scrollContainerRef: { current: el }, setViewState, onScroll });
-    expect(setViewState).toHaveBeenCalledWith({ scrollTop: 40, viewportHeight: 300, viewportWidth: 500 });
+    expect(setViewState).toHaveBeenCalledWith({ scrollTop: 40, viewportHeight: 300, viewportClientHeight: 300, viewportWidth: 500 });
 
     // ユーザースクロール 2 回 → 同一フレームなら最後の位置を 1 回通知。
     el.scrollTop = 100;
@@ -118,13 +118,13 @@ describe('createScrollSyncController', () => {
     const firefox = createScrollSyncController();
     const firefoxSet = vi.fn();
     firefox.update({ scrollContainerRef: { current: makeElement() }, setViewState: firefoxSet, onScroll: undefined });
-    expect(firefoxSet).toHaveBeenCalledWith({ scrollTop: 0, viewportHeight: 300, viewportWidth: 500, maxBodyPx: 8_000_000 });
+    expect(firefoxSet).toHaveBeenCalledWith({ scrollTop: 0, viewportHeight: 300, viewportClientHeight: 300, viewportWidth: 500, maxBodyPx: 8_000_000 });
     firefox.dispose();
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15' });
     const safari = createScrollSyncController();
     const safariSet = vi.fn();
     safari.update({ scrollContainerRef: { current: makeElement() }, setViewState: safariSet, onScroll: undefined });
-    expect(safariSet).toHaveBeenCalledWith({ scrollTop: 0, viewportHeight: 300, viewportWidth: 500 });
+    expect(safariSet).toHaveBeenCalledWith({ scrollTop: 0, viewportHeight: 300, viewportClientHeight: 300, viewportWidth: 500 });
     safari.dispose();
   });
 
@@ -143,7 +143,7 @@ describe('createScrollSyncController', () => {
     expect(setViewState).toHaveBeenCalledTimes(1);
     runFrame();
     expect(setViewState).toHaveBeenCalledTimes(2);
-    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 320, viewportWidth: 500 });
+    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 320, viewportClientHeight: 320, viewportWidth: 500 });
 
     // 追加(BR-1 見直し): 隠れている間(幅 0)は書かない(前の大きさを残す)。
     Object.defineProperty(el, 'clientWidth', { value: 0, configurable: true });
@@ -173,13 +173,13 @@ describe('createScrollSyncController', () => {
     Object.defineProperty(el, 'clientHeight', { value: 0, configurable: true });
     Object.defineProperty(el, 'clientWidth', { value: 0, configurable: true });
     controller.update({ scrollContainerRef: { current: el }, setViewState, onScroll: undefined });
-    expect(setViewState).toHaveBeenLastCalledWith({ scrollTop: 0, viewportHeight: 0, viewportWidth: 0 });
+    expect(setViewState).toHaveBeenLastCalledWith({ scrollTop: 0, viewportHeight: 0, viewportClientHeight: 0, viewportWidth: 0 });
     Object.defineProperty(el, 'clientHeight', { value: 300, configurable: true });
     Object.defineProperty(el, 'clientWidth', { value: 500, configurable: true });
     resizeCallback?.();
     expect(setViewState).toHaveBeenCalledTimes(1);
     runFrame();
-    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 300, viewportWidth: 500 });
+    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 300, viewportClientHeight: 300, viewportWidth: 500 });
     controller.dispose();
   });
 
@@ -221,7 +221,7 @@ describe('createScrollSyncController', () => {
     const el = makeElement();
     const ref = { current: el };
     controller.update({ scrollContainerRef: ref, setViewState, onScroll: undefined, footerHeight: 36 });
-    expect(setViewState).toHaveBeenLastCalledWith({ scrollTop: 0, viewportHeight: 264, viewportWidth: 500 });
+    expect(setViewState).toHaveBeenLastCalledWith({ scrollTop: 0, viewportHeight: 264, viewportClientHeight: 300, viewportWidth: 500 });
     // 同じ高さの update では測り直さない。
     setViewState.mockClear();
     controller.update({ scrollContainerRef: ref, setViewState, onScroll: undefined, footerHeight: 36 });
@@ -229,7 +229,7 @@ describe('createScrollSyncController', () => {
     // ResizeObserver も同じ基準(次のフレームで書く)。
     resizeCallback?.();
     runFrame();
-    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 264, viewportWidth: 500 });
+    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 264, viewportClientHeight: 300, viewportWidth: 500 });
     // 合計行を外す → clientHeight に戻る。
     controller.update({ scrollContainerRef: ref, setViewState, onScroll: undefined });
     expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 300 });
@@ -260,7 +260,7 @@ describe('createScrollSyncController', () => {
     Object.defineProperty(el, 'clientWidth', { value: 500, configurable: true });
     resizeCallback?.();
     runFrame();
-    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 264, viewportWidth: 500 });
+    expect(setViewState).toHaveBeenLastCalledWith({ viewportHeight: 264, viewportClientHeight: 300, viewportWidth: 500 });
     controller.dispose();
   });
 

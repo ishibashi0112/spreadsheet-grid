@@ -18,7 +18,7 @@ export type GridDetailLayerEntry = {
   virtualRow: VerticalRow;
 };
 
-type GridDetailLayerProps<T> = {
+type GridDetailLayerProps<T extends object> = {
   // 開いていて描画窓の中にあるマスター行(detailSize つき)。
   entries: readonly GridDetailLayerEntry[];
   // 'center' はカードも描く。'band' は帯の背景だけ(左右の固定ペイン)。
@@ -49,7 +49,7 @@ const mergeSlotStyles = (...styles: (JSX.CSSProperties | undefined)[]): JSX.CSSP
   return present.length === 0 ? undefined : Object.assign({}, ...present);
 };
 
-export function GridDetailLayer<T>(props: GridDetailLayerProps<T>) {
+export function GridDetailLayer<T extends object>(props: GridDetailLayerProps<T>) {
   return (
     <For each={props.entries} keyed={(entry) => entry.rowKey}>
       {(entry) => {
@@ -84,7 +84,7 @@ export function GridDetailLayer<T>(props: GridDetailLayerProps<T>) {
   );
 }
 
-function DetailCard<T>(props: {
+function DetailCard<T extends object>(props: {
   entry: () => GridDetailLayerEntry;
   index: () => number;
   layer: GridDetailLayerProps<T>;

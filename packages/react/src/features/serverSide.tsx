@@ -24,7 +24,7 @@ import {
 import type { GridResolvedSlots } from '../model/gridTypes';
 import type { GridFeature, GridFeatureParts, ServerSideFeatureArgs, ServerSideFeatureResult } from './types';
 
-const useServerSide = <T,>(args: ServerSideFeatureArgs<T>): ServerSideFeatureResult<T> => {
+const useServerSide = <T extends object,>(args: ServerSideFeatureArgs<T>): ServerSideFeatureResult<T> => {
   const result = useServerSideRowModel<T>(args);
   // 追加(batch 9): 内蔵エラーバーの「閉じる」状態です。閉じた時点の loadError 参照を記録し、
   //   同一参照の間だけ非表示にします(失敗集合が変わる = 新しい失敗イベントで新参照になり

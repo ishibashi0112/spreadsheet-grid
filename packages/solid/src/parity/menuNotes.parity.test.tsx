@@ -4,7 +4,7 @@
 //   メニューの項目とキーの表示・行の挿入と削除と元に戻す・内容を消す・この値で絞り込む・並べ替え・読み取り専用の表・行番号の
 //   右クリック・名前を返す getContextMenuItems・メモの印とツールチップ・メモの画面(Shift+F2・保存・取り消し・削除・見るだけ)・
 //   右クリックのメモの項目・ハンドルの openCellNote・エクスポートの notes・機能の無い構成を見る。
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { expectParity, type ParityContext } from './harness';
@@ -127,14 +127,15 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
           fireEvent.keyDown(ctx.shell(), { key: 'z', ctrlKey: true });
         });
         ctx.log('元に戻す(削除)', rowsOf(ctx));
-        // 選択の外のセルの右クリックは選択を動かさず、そのセルが対象(内容を消す)。
+        // 変更(2.0.0): 選択の外のセルの右クリックは選択をそのセルへ移し、そのセルが対象(内容を消す)。
         await ctx.act(() => {
           call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
         });
         await rightClick(ctx, ctx.cell(3, 'qty'));
+        ctx.log('外の右クリックの後の選択', { selection: call(ctx, 'getSelection'), active: call(ctx, 'getActiveCell') });
         await pick(ctx, '内容を消す');
         ctx.log('外のセルの内容を消す', rowsOf(ctx));
-        ctx.snapshot('外のセルの内容を消した(選択はそのまま)');
+        ctx.snapshot('外のセルの内容を消した(選択はそのセルへ)');
         // この値で絞り込む(その列の条件を置き換える)。
         await rightClick(ctx, ctx.cell(1, 'name'));
         await pick(ctx, '「beta」で絞り込む');
@@ -179,11 +180,11 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
         rowHeight: 30,
         height: 320,
         enableContextMenu: true,
-        getContextMenuItems: (params: { defaultItems?: string[] }) => [
+        getContextMenuItems: (params: { defaultItems: string[] }) => [
           'copy',
           'paste',
           'separator',
-          { id: 'mine', label: `自分の項目(既定 ${(params.defaultItems ?? []).length} 個)`, onSelect: () => {} },
+          { id: 'mine', label: `自分の項目(既定 ${params.defaultItems.length} 個)`, onSelect: () => {} },
         ],
       }),
       steps: async (ctx) => {
@@ -200,6 +201,45 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
         ctx.log('貼り付けた後', rowsOf(ctx));
       },
     });
+  }, 30_000);
+
+  // 追加(2.0.0 の点検 U1-01): 範囲の外の右クリックは、移したアクティブセルの通知を開く前に出す(移してから開く)。
+  it('範囲の外の右クリック: onActiveCellChange → getContextMenuItems → onContextMenuOpen の順・範囲の中では通知しない', async () => {
+    const order: Record<string, string[]> = { react: [], solid: [] };
+    await expectParity({
+      features: ['contextMenu'],
+      watch: ['onActiveCellChange', 'getContextMenuItems', 'onContextMenuOpen'],
+      props: (framework) => ({
+        rows,
+        columns: columns.map((column) => ({ ...column, filterType: undefined })),
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 320,
+        enableContextMenu: true,
+        onActiveCellChange: () => order[framework]?.push('active'),
+        getContextMenuItems: () => {
+          order[framework]?.push('items');
+          return [{ id: 'mine', label: '自分の項目', onSelect: () => {} }];
+        },
+        onContextMenuOpen: () => order[framework]?.push('open'),
+      }),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } });
+        });
+        order[ctx.framework] = [];
+        await rightClick(ctx, ctx.cell(1, 'qty'));
+        ctx.log('範囲の中の右クリックの後', call(ctx, 'getActiveCell'));
+        await ctx.act(() => {
+          fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        });
+        await rightClick(ctx, ctx.cell(3, 'qty'));
+        ctx.log('範囲の外の右クリックの後', call(ctx, 'getActiveCell'));
+      },
+    });
+    // 範囲の中は開くだけ、外は移したセルを知らせてから開く(両方とも同じ順。比べるのは上の expectParity)。
+    expect(order.react).toEqual(['items', 'open', 'active', 'items', 'open']);
+    expect(order.solid).toEqual(['items', 'open', 'active', 'items', 'open']);
   }, 30_000);
 });
 

@@ -9,10 +9,11 @@ import { systemColorSchemeStore } from '@ishibashi0112/spreadsheet-grid-core/int
 import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/theme';
 import { resolveGridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAskLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
+import { describeGridAskAllRemoved } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAsk';
 import type { GridTheme } from '../model/gridTypes';
 import { createGridAsk, type CreateGridAskOptions } from './createGridAsk';
 
-export type GridAskBarProps<T> = CreateGridAskOptions<T> & {
+export type GridAskBarProps<T extends object> = CreateGridAskOptions<T> & {
   /** 入力欄の下に出す例の文(押すとその文で聞く)。 */
   examples?: readonly string[] | undefined;
   /** 入力欄のプレースホルダー(既定は文言の `placeholder`)。 */
@@ -43,7 +44,7 @@ const createSystemPrefersDark = (): (() => boolean) => {
  * ことばで絞り込み・並べ替えをする入力欄です(グリッドの上に置く)。AI は利用側の `ask` で呼びます。
  * `grid` にはグリッドのハンドルを返す関数(`() => grid`)か、ハンドルそのものを渡します。
  */
-export function GridAskBar<T>(props: GridAskBarProps<T>): JSX.Element {
+export function GridAskBar<T extends object>(props: GridAskBarProps<T>): JSX.Element {
   const options = omit(props, 'examples', 'placeholder', 'label', 'className', 'theme');
   const ask = createGridAsk(options as CreateGridAskOptions<T>);
   // 文言(既定は日本語)。
@@ -298,9 +299,8 @@ export function GridAskBar<T>(props: GridAskBarProps<T>): JSX.Element {
                   <Show
                     when={session().items.length > 0}
                     fallback={
-                      <div class="ssg-ask-empty">
-                        {session().kept.length > 0 ? texts().allRemovedAdvancedFilter : texts().allRemoved}
-                      </div>
+                      // 変更(2.0.0): 残した条件に列の条件(conditionsKept)も入るので、文は core で決めます(React 版と同じ)。
+                      <div class="ssg-ask-empty">{describeGridAskAllRemoved(session().kept, texts())}</div>
                     }
                   >
                     <ul ref={(node) => (chipsEl = node)} class="ssg-ask-chips">

@@ -39,13 +39,13 @@ import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/int
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
-import { outsideGraphApply } from '../primitives/effectApply';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
 import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type SearchSelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -140,11 +140,11 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
   );
   const [snapshot, setSnapshot] = createSignal(controller.getSnapshot(), { name: 'searchSelectSnapshot' });
   // 行で決まる候補が変わったら絞り直します。
-  //   この effect と下の測り直し・ハイライトを見せる effect は、コントローラ(グラフの外の状態)と DOM を読んで書くので、apply を
-  //   outsideGraphApply で包みます(Solid の開発時の EFFECT_RELAY_TEAR を出さない。primitives/effectApply。1.7.0 の実アプリの点検 S5-02)。
+  //   変更(2.0.0 / Solid の流儀 段 3b): apply を包んで開発時の知らせを隠すのをやめました(primitives/effectApply の
+  //   outsideGraphApply を消した。公式の手引き skills/reactivity-diagnostics の EFFECT_RELAY_TEAR)。
   createEffect(
     () => props.options,
-    outsideGraphApply((options) => controller.setOptions(options)),
+    (options) => controller.setOptions(options),
     { name: 'searchSelectOptions' },
   );
   // 打ちかけを預けるのは自由入力の列だけ(候補だけの列は、行が表から外れたら取り消し = 今までの select と同じ)。
@@ -220,22 +220,26 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
     disposed = true;
   });
   // 候補の数が変わったとき・開いたまま並びが変わってセルが動いたときは一覧を測り直します(React 版と同じ)。
-  let measuredKey: string | undefined;
+  //   変更(2.0.0 / Solid の流儀 段 3b): 書くもの(一覧の位置)は DOM を測って決まり、compute の値(変わったかの印)は使わないので、
+  //   apply は引数を取りません(公式の手引きの「書き込みが値を使わないなら引数を外す」= 測ることの手間)。開いたときは onSettled が測る。
+  let measuredOnce = false;
   createEffect(
-    () => `${listRows()}:${props.cellTop ?? 0}:${props.cellLeft ?? 0}`,
-    outsideGraphApply((key) => {
-      const previous = measuredKey;
-      measuredKey = key;
-      if (previous !== undefined && previous !== key) {
+    // 変わったかは memo が比べます(Solid 2 の effect は compute の値を比べない)。
+    createMemo(() => `${listRows()}:${props.cellTop ?? 0}:${props.cellLeft ?? 0}`),
+    () => {
+      if (measuredOnce) {
         measure();
       }
-    }),
+      measuredOnce = true;
+    },
     { name: 'searchSelectMeasure' },
   );
   // 一覧が変わったら(開いたときを含む)ハイライトを見せます。
   createEffect(
     () => [snapshot().results, scroller(), viewportHeight()] as const,
-    outsideGraphApply(([, element, height]) => reveal(element, height)),
+    // 変更(2.0.0 / Solid の流儀 段 3b): 書く値(一覧のスクロール位置)は今のスクロール位置(DOM)を測って決まるので、キーで動かした
+    //   ときと同じく、その時点の一覧の要素と高さを読んで見せます(apply は引数を取らない = 公式の手引きの「測ることの手間」)。
+    () => reveal(untrack(scroller), untrack(viewportHeight)),
     { name: 'searchSelectReveal' },
   );
 
@@ -262,7 +266,7 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
     const list = results();
     const window_ = resolveSelectListWindow(scrollTop(), viewportHeight(), rowHeight, list.length);
     return list.slice(window_.start, window_.end).map((result, offset) => ({ result, index: window_.start + offset }));
-  });
+  }, { equals: sameFields });
   // 一覧(listbox)を出しているか。候補が 0 件・取得中・失敗のときは知らせの行だけです。
   const listShown = () => placement() !== null && results().length > 0;
   const activeId = () => {

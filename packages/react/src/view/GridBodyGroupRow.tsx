@@ -28,7 +28,7 @@ import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/
 //   開閉はシェブロン click・行ダブルクリック・アクティブセルでの Enter / Space の 3 経路です。props はプリミティブ + ツリー世代で安定な参照
 //   (groupRow / renderEntries)のみで、memo が縦スクロール・選択操作で機能します。
 // ──────────────────────────────────────────────────────────
-type GridBodyGroupRowProps<T> = {
+type GridBodyGroupRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -63,7 +63,7 @@ type GridBodyGroupRowProps<T> = {
 // 集計値の表示です。変更(段階 2 DU-23): 合計行と同じ書式にしました(これまでは素の値で「4115.333333」「6220」
 //   と出ていた)。文字列はそのまま、個数は件数(桁区切り)、それ以外は列の valueFormatter(row は undefined)、
 //   formatter の無い数値は桁区切り + 小数 4 桁まで。合計以外(平均 / 最小 / 最大 / 個数)は値の前に種類を小さく出します。
-const resolveAggregateDisplay = <T,>(
+const resolveAggregateDisplay = <T extends object,>(
   column: GridColumn<T>,
   value: unknown,
   texts: TotalRowCaptionLocaleText,
@@ -75,7 +75,7 @@ const resolveAggregateDisplay = <T,>(
 // 1 階層ぶんのインデント幅(px)です。
 const GROUP_INDENT_PX = 16;
 
-function GridBodyGroupRowInner<T>({
+function GridBodyGroupRowInner<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,

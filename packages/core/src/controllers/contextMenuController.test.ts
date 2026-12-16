@@ -13,12 +13,12 @@ afterEach(() => {
 });
 
 const params = (x: number, y: number) =>
-  ({ clientX: x, clientY: y }) as unknown as GridContextMenuParams<unknown>;
+  ({ clientX: x, clientY: y }) as unknown as GridContextMenuParams<object>;
 const items = [{ kind: 'action' as const, label: 'A', onSelect: () => {} }];
 
 describe('contextMenuController', () => {
   it('open で配置(下にはみ出すなら上へ反転)、外側 pointerdown で閉じ、dispose でリスナーが外れる', () => {
-    const c = createContextMenuController<unknown>();
+    const c = createContextMenuController<object>();
     c.update({ gridRootRef: { current: null } });
     const listener = vi.fn();
     c.subscribe(listener);
@@ -54,7 +54,7 @@ describe('contextMenuController', () => {
       return 1;
     });
     vi.stubGlobal('innerHeight', 600);
-    const c = createContextMenuController<unknown>();
+    const c = createContextMenuController<object>();
     c.update({ gridRootRef: { current: null } });
     const eight = Array.from({ length: 8 }, (_, i) => ({ kind: 'action' as const, label: `項目${i}`, onSelect: () => {} }));
     // 見積もり(34 × 8 + 16 = 288)なら y=303 から下に収まる。
@@ -80,7 +80,7 @@ describe('contextMenuController', () => {
   // 追加(dogfood DF-17): 開いている間の ↓ / ↑ / Home / End は項目の間を移り、後ろのグリッドをスクロールさせない。
   //   Tab は閉じる。custom 項目の入力欄にフォーカスがあるときは触らない。
   it('↓ / ↑ / Home / End で項目(使えない項目は飛ばす)の間を移り、既定の動作を止め、Tab で閉じる', () => {
-    const c = createContextMenuController<unknown>();
+    const c = createContextMenuController<object>();
     c.update({ gridRootRef: { current: null } });
     c.open(params(10, 10), items);
     const panel = document.createElement('div');

@@ -26,6 +26,8 @@ type GridFindBarProps = {
   //   1.11 までと同じ。部品は機能セットの値なので、置換が使える間は同じもの(▸ と置換の段を作り直さない)。
   replaceParts?: { FindReplaceToggle: typeof GridFindReplaceToggle; FindReplaceSection: typeof GridFindReplaceSection } | undefined;
   replaceSnapshot?: FindReplaceSnapshot | undefined;
+  // 追加(2.0.0 段 3b): 「選んだ範囲だけ」が効いているか(今の範囲はシェルが導く)。
+  replaceScopeEnabled?: boolean | undefined;
   onReplaceToggle?: (() => void) | undefined;
   onReplacementChange?: ((text: string) => void) | undefined;
   onReplace?: (() => void) | undefined;
@@ -215,6 +217,7 @@ export function GridFindBar(props: GridFindBarProps) {
                 return (
                   <Section
                     snapshot={snapshot()}
+                    scopeEnabled={props.replaceScopeEnabled === true}
                     matchCount={count()}
                     onReplacementChange={(text) => props.onReplacementChange?.(text)}
                     onReplace={() => props.onReplace?.()}

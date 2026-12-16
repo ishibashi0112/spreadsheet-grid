@@ -54,6 +54,7 @@ export function Inventory() {
 - **CSS を読み込む。** `import '@ishibashi0112/spreadsheet-grid/style.css'`。無いとスタイルが当たらず、スクロールもしません。Tailwind v4 でも `style.css` のままで動きます。ただし `classNames` などに Tailwind のユーティリティを渡してグリッドの既定の見た目(罫線・角丸・文字色など)を変えるときは、`style.css` のままでは効きません(レイヤーの中のユーティリティは、未レイヤーのグリッドの CSS に必ず負ける)。`style.layer.css` + 下のレイヤー順の宣言にするか、`!rounded-none` のように `!` を付けます。レイヤー版の `style.layer.css`(全体が `@layer ssg-base`)を使うときは、CSS で Tailwind より前に `@layer theme, base, ssg-base, components, utilities;` とレイヤー順を宣言します(宣言しないと `ssg-base` が一番弱いレイヤーになり、Preflight に罫線・ボタン・ポップオーバーが崩されます)。宣言は `style.layer.css` より先に読ませます(宣言した CSS の中で `@import` するか、JS ならその CSS の後に `import`)。
 - **状態は controlled。** 編集結果は `onRowsChange` が新しい配列で返します。その配列をそのまま `rows` へ戻します(`map` などで作り直すと undo の履歴が消えます)。
 - **行キー。** `rowKeyGetter` で安定したキーを返します(既定は行 index)。
+- **2.0 で既定が変わった。** Excel のキー(`excelShortcuts`)・`Ctrl`+クリックで範囲を足す(`multiRangeSelection`)・date のエディタのカレンダーは、書かなくても効きます。止めるときは `excelShortcuts={false}` / `multiRangeSelection={false}` / `editor: { type: 'date', picker: 'native' }` と書きます。行の型は `T extends object` なので、グリッドを包む汎用の部品は `<T extends object>` にします(移行ガイド https://spreadsheet-grid.vercel.app/docs/migrate-2 )。
 - **列の `width` は型の上で必須。** 伸縮させる列は `flex` も足します(`flex` の列では `width` は使われず、最小の幅にもなりません。縮ませたくない幅は `minWidth`)。列は既定で編集できます。止めるときは列の `editable: false` か `readOnly`、セルごとなら `canEditCell`、全体ならグリッドの `readOnly`。
 - **`rows` か `dataSource`。** `rows` はクライアントサイド、`dataSource` を渡すとサーバーサイド行モデルです。両方は渡しません。
 - **高さは `height` prop。** `'100%'` は上下のバーを含む全体の高さで、親に確定した高さが要ります。数値はスクロール領域だけの高さです。`height` も `maxHeight` も指定しないと、スクロール領域は 480px が上限です。ルートの `style.height` では決めません。
@@ -83,7 +84,7 @@ export function Inventory() {
 | セルのエディタ(数値 / 選択肢 / 日付 / チェック / 自作) | 「セルエディタ(editor)」 |
 | 同じ列で行ごとにエディタを変える(`editorForRow`) | 「行ごとのエディタ(`editorForRow`)」 |
 | 候補の多い選択肢を打って絞る・サーバーから候補を取る・選んだ候補でほかの列も埋める(`search` / `loadOptions` / `fillRow`) | 「検索できる選択エディタ(`search` / `loadOptions` / `fillRow`)」 |
-| 時刻・日時のエディタ、日付をカレンダーで選ぶ(`type: 'time'` / `'datetime'` / date の `picker: 'calendar'`) | 「時刻・日時・カレンダーの日付のエディタ(`time` / `datetime` / `picker: 'calendar'`)」 |
+| 時刻・日時のエディタ、日付をカレンダーで選ぶ(`type: 'time'` / `'datetime'` / date は 2.0.0 から既定でカレンダー、`picker: 'native'` でブラウザの入力欄) | 「時刻・日時・カレンダーの日付のエディタ(`time` / `datetime` / `picker: 'calendar'`)」 |
 | 1 つのセルに候補をいくつも選ぶ(担当者・タグ。select の `multiple: true`、値は `string[]`) | 「複数選択(`multiple`)」 |
 | 入力の検査 | 「バリデーション(validate / validationMode)」 |
 | 表の最後の入力行に打って行を足す(`newRow` / `focusNewRow`) | 「入力行(`newRow`)」 |

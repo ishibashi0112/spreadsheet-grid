@@ -35,7 +35,7 @@ export type FindChangeParams = {
   truncated: boolean;
 };
 
-export type FindArgs<T> = {
+export type FindArgs<T extends object> = {
   enabled: boolean;
   rowModel: RowModel<T>;
   // 走査する列(視覚順の論理列。合成列は読み飛ばす。colIndex はこの配列の index)。
@@ -120,7 +120,7 @@ export type FindSnapshot = {
   focusRequest: number;
 };
 
-export type FindController<T> = {
+export type FindController<T extends object> = {
   update: (args: FindArgs<T>) => void;
   open: (query?: string) => void;
   close: () => void;
@@ -153,7 +153,7 @@ export const firstFindMatchAfter = (matches: readonly FindMatch[], rowIndex: num
 
 // 追加(1.12.0): 置換の後の探し直しで移る先。覚えておいたヒット(行のキーと列)が新しい結果にあればそこ、無ければその位置から
 //   後ろ(その位置を含む)の最初のヒット。キーが無い(次のヒットが無かった)ときは位置の後ろ。
-const resolveResumeIndex = <T,>(
+const resolveResumeIndex = <T extends object,>(
   matches: readonly FindMatch[],
   rowModel: RowModel<T>,
   resume: { rowIndex: number; colIndex: number; rowKey: unknown; columnKey: string },
@@ -197,7 +197,7 @@ const isSameMatches = (a: readonly FindMatch[], b: readonly FindMatch[]): boolea
     );
   });
 
-export const createFindController = <T,>(): FindController<T> => {
+export const createFindController = <T extends object,>(): FindController<T> => {
   let args: FindArgs<T> | null = null;
   let generation = 0;
   // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-19): 行(オブジェクト)ごとのヒットの控えです(クエリ・大文字小文字・列が

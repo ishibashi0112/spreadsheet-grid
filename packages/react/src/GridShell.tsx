@@ -74,7 +74,6 @@ import { IME_INPUT_ATTRIBUTE } from '@ishibashi0112/spreadsheet-grid-core/intern
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import {
   resolveChangeNavOrigin,
-  resolveRowOffRemovedRow,
   shouldClearChangeNavMark,
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
@@ -122,7 +121,6 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 // 追加(選択範囲の集計)
 import { useGridEditController } from './hooks/useGridEditController';
-import { createEditController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import { useGridHistoryController } from './hooks/useGridHistoryController';
 import { useGridKeyboardInteractions } from './hooks/useGridKeyboardInteractions';
 import { useGridPointerInteractions } from './hooks/useGridPointerInteractions';
@@ -675,8 +673,9 @@ export function useGridShell<T extends object>({
   const [resolveLocaleText] = useState(() => createLocaleTextResolver(mergeFeatureLocaleDefaults(features)));
   const localeTexts = useMemo(() => resolveLocaleText(localeText), [resolveLocaleText, localeText]);
   // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(prop・機能・範囲の選択)。足せない表では足した範囲は作られません。
+  // 変更(2.0.0 / MR-1): 既定で足せる(`multiRangeSelection={false}` で止める。1.x の既定は false)。
   const multiRangeParts = features.multiRangeSelection;
-  const multiRangeActive = multiRangeSelection === true && multiRangeParts !== undefined && enableRangeSelection;
+  const multiRangeActive = multiRangeSelection !== false && multiRangeParts !== undefined && enableRangeSelection;
 
   // 追加(THEME-2): density プリセットの既定寸法を解決します(明示 prop が常に優先)。
   //   変更(Solid 版 段階 0-4): 表は core logic/density の GRID_DENSITY_DIMENSIONS(Solid 版と共用)。
@@ -972,9 +971,8 @@ export function useGridShell<T extends object>({
   //   reducer / 初期 state / dispatch の呼び出し形は従来どおりで挙動不変。store はマウント時に
   //   1 回だけ生成します(useState 初期化子。初期 state は従来と同じく初回の visibleColumns)。
   const gridStore = engine.store;
-  const [uiState, dispatch] = useGridStore(gridStore);
-  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前。最後の範囲は uiState.selection)。機能が効いていなければ undefined。
-  const extraSelections = multiRangeActive ? uiState.extraSelections : undefined;
+  // 変更(2.0.0): store が持つ値(利用者の操作の結果)。描く値 uiState は下で今の行の並びに合わせ直して導きます(セルの結合の後)。
+  const [storedUiState, dispatch] = useGridStore(gridStore);
   // ── 列のグループ(1.6.0 / 列見出しの多段化)──────────────────
   // 定義の木(機能セットに columnGroups が無ければ無効。開発時に警告)、閉じたグループで隠す列、段の数と高さ。段の数は定義の
   //   深さで決まり、開閉・列の表示で変わりません。本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行。
@@ -993,9 +991,9 @@ export function useGridShell<T extends object>({
     () =>
       columnGroupsFeature && columnGroupTree && columnGroupTree.hasCollapsible
         ? (displayColumns: GridColumn<T>[]) =>
-            columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, uiState.closedColumnGroupKeys, displayColumns)
+            columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, storedUiState.closedColumnGroupKeys, displayColumns)
         : null,
-    [columnGroupsFeature, columnGroupTree, uiState.closedColumnGroupKeys],
+    [columnGroupsFeature, columnGroupTree, storedUiState.closedColumnGroupKeys],
   );
   // 追加(1.6.0 の実アプリの点検 G5-01): 開閉したとき、アクティブセルと選択を列の key で付いていかせる部品(エンジンの store が
   //   開閉の操作の中で使う)。
@@ -1119,39 +1117,13 @@ export function useGridShell<T extends object>({
     },
     [gridStore],
   );
-  const activeCellForChangeNav = uiState.activeCell;
-  useEffect(() => {
-    if (shouldClearChangeNavMark(gridStore.getViewState(), activeCellForChangeNav)) {
-      setChangeNavRow(null);
-    }
-  }, [activeCellForChangeNav, setChangeNavRow, gridStore]);
-
-  // 追加(detail ②): 展開行キー集合の変更通知です。初回マウント(空集合)は通知しません。
-  //   コールバックは useEffect で同期する latest-ref(RS-AS 方式)越しに読み、通知 effect の deps は
-  //   集合の参照だけにします(コールバック識別子の変化で再通知しない)。
-  // 変更(本体分解 E-6a): 通知は engine/notifiers.ts の createDetailKeysNotifier へ(passive = ペイント後、旧 effect と同じ)。
-  useControllerLifecycle(
-    engine.detailKeysNotifier,
-    {
-      expandedKeys: uiState.expandedDetailRowKeys,
-      onChange: onExpandedDetailRowKeysChange,
-    },
-    'passive',
-  );
 
   // 追加(detail ③): 展開行の有効判定と rowKey → view index 解決キャッシュです。
   //   セル側のトグルは「そのセルの view index」でキャッシュを seed してから dispatch します
   //   (serverSide でも全行走査なしで帯の位置が決まる)。
   const detailRowEnabled = detailRow != null;
-  // 追加(段階 2 DF-25): 展開中の行が rows から消えたら、そのキーを外します(通知は上の detailKeysNotifier)。
-  //   serverSide は rows がすべての行ではないので見ません。
-  useControllerLifecycle(engine.detailKeysPruner, {
-    enabled: detailRowEnabled && !isServerSide,
-    rows,
-    expandedKeys: uiState.expandedDetailRowKeys,
-    keyOf: resolvedRowKeyGetter,
-    setExpandedKeys: (keys: ReadonlySet<GridRowKey>) => dispatch(gridActions.setExpandedDetailRowKeys(keys)),
-  });
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開中の行が rows から消えたらそのキーを外すのは(段階 2 DF-25)、描くときの合わせ直し
+  //   (engine.alignUiState)の中です。serverSide は rows がすべての行ではないので見ません。知らせは下の detailKeysNotifier。
   // 変更(本体分解 E-6c): useRef → 差し替え可能なホルダー(logic/detailRow.createDetailIndexCacheHolder)。
   const detailIndexCacheHolder = engine.detailIndexCache;
   // 変更(Solid 版 段階 1-3): 開閉(閉じる前にカードの中のフォーカスを表へ戻す = 段階 2 の確かめ直し C-N6 / C-N7)と、展開行の
@@ -1238,16 +1210,6 @@ export function useGridShell<T extends object>({
   // 注記(13-B2-2 → 本体分解 E-4a): 列リセット用の「初期 column defs スナップショット」は engine/columnCommands が
   //   最初の update で退避します(以後 columns が変わっても更新しない = ユーザー操作後の状態を「初期」と誤認しない)。
 
-  // 追加(11-A): GridBodyLayer / GridHeaderRow へ uiState を渡さないための
-  //             正規化済み選択スナップショットです。
-  // 変更理由: uiState を丸ごと子へ渡すと、selection / dragState 等のあらゆる更新で
-  //           GridBodyRow(memo) の比較が全行不一致になっていました。
-  //           selection が変わったときだけ参照が変わる小さなオブジェクトに畳み込み、
-  //           行側はここから導出したプリミティブ値だけを受け取ります。
-  const selectionSnapshot = useMemo(
-    () => buildSelectionSnapshot(uiState.selection),
-    [uiState.selection],
-  );
 
   // ── 3ペイン geometry（10-B → 11-B4） ──────────────────
   // 変更(11-B4): paneLayout を「一括 useMemo」から「3 ペイン独立の useMemo」へ分割します。
@@ -1280,14 +1242,14 @@ export function useGridShell<T extends object>({
     () =>
       resolvePaneLayout({
         orderedColumns,
-        columnWidths: uiState.columnWidths,
+        columnWidths: storedUiState.columnWidths,
         viewportWidth,
         rowHeaderWidth,
       }),
     [
       resolvePaneLayout,
       orderedColumns,
-      uiState.columnWidths,
+      storedUiState.columnWidths,
       viewportWidth,
       rowHeaderWidth,
     ],
@@ -1301,7 +1263,7 @@ export function useGridShell<T extends object>({
   const activeGroupColumns = rowGroupingActive ? groupColumns : EMPTY_GROUP_COLUMNS;
   const filterPopover = features.filtering.useFilterPopover<T>({
     visibleColumns,
-    columnFilters: uiState.filters.columnFilters,
+    columnFilters: storedUiState.filters.columnFilters,
     columnFilterEnabled,
     gridRootRef,
     isServerSide,
@@ -1424,6 +1386,8 @@ export function useGridShell<T extends object>({
     features.contextMenu.useCellContextMenu<T>({ gridRootRef, localeTexts });
   const buildBodyContextMenuParams = features.contextMenu.buildBodyContextMenuParams;
   const buildCellContextMenuParams = features.contextMenu.buildCellContextMenuParams;
+  // 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す action。
+  const resolveContextMenuSelectionMove = features.contextMenu.resolveSelectionMove;
   // 追加(1.18.0): 開くときの項目(標準の項目の名前は項目へ広げる。機能の部品 = 機能なしの構成の初期 JS に入れない)。
   const resolveContextMenuItemsToOpen = features.contextMenu.resolveItemsToOpen;
   // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems)と、名前を項目へ広げて押したときの動きをつなぐ部品
@@ -1489,7 +1453,7 @@ export function useGridShell<T extends object>({
   //   なお下流の columnFiltered / sorted は元から狭い依存
   //   (uiState.filters.columnFilters / uiState.sort)になっており、起点のここだけが
   //   丸ごと依存でした。
-  const globalFilterText = uiState.filters.globalText;
+  const globalFilterText = storedUiState.filters.globalText;
 
   // 注記(F-async): グローバルフィルタの「入力非ブロック化」は useGlobalFilteredOrder へ移しました
   //   (旧 11-B7 の useDeferredValue は同フック内部へ内包。差し込み式 段階 5 以降は features/filtering 経由)。同フックは評価値の遅延化(連続入力の
@@ -1511,15 +1475,15 @@ export function useGridShell<T extends object>({
   //   最終値での 1 回に収束します。
   // 注記: text / number フィルターの Apply 押下や「クリア」も同じ経路ですが、
   //   これらは単発操作のため体感差はなく、挙動は等価です。
-  const columnFilters = uiState.filters.columnFilters;
+  const columnFilters = storedUiState.filters.columnFilters;
   // 変更(dogfood DF-18): applyState で入れたフィルターは遅らせずに評価します(フィルターと並べ替えを一度に渡したとき、
   //   並べ替えだけの画面が 1〜2 フレーム出ていた)。画面からの操作は従来どおり遅らせます(core logic/urgentFilters)。
-  const filtersUrgent = isUrgentFilters(uiState.filters);
+  const filtersUrgent = isUrgentFilters(storedUiState.filters);
   const laggingColumnFilters = useDeferredValue(columnFilters);
   const deferredColumnFilters = filtersUrgent ? columnFilters : laggingColumnFilters;
   // 追加(1.21.0 / 詳細フィルター): 効いている詳細フィルター(機能が無い・prop が無い表では状態にあっても null)。行の並びは
   //   列フィルターと同じく遅れた値で絞り、serverSide の query は今の値。
-  const appliedAdvancedFilter = advancedFilterActive ? (uiState.filters.advancedFilter ?? null) : null;
+  const appliedAdvancedFilter = advancedFilterActive ? (storedUiState.filters.advancedFilter ?? null) : null;
   const laggingAdvancedFilter = useDeferredValue(appliedAdvancedFilter);
   const deferredAdvancedFilter = filtersUrgent ? appliedAdvancedFilter : laggingAdvancedFilter;
   // 詳細フィルターがほかの所(チップの ×・applyState・すべてクリア)で変わったら、組み立ての画面の下書きを捨てます。
@@ -1654,7 +1618,7 @@ export function useGridShell<T extends object>({
             globalFilterColumns,
             globalFilterMatch,
             globalText: globalFilterEnabled && !manualFiltering && filteringAvailable ? treeGlobalText : '',
-            sort: manualSorting ? EMPTY_DIFF_SORT : uiState.sort,
+            sort: manualSorting ? EMPTY_DIFF_SORT : storedUiState.sort,
           }
         : null,
     [
@@ -1672,7 +1636,7 @@ export function useGridShell<T extends object>({
       globalFilterEnabled,
       treeGlobalText,
       manualSorting,
-      uiState.sort,
+      storedUiState.sort,
     ],
   );
 
@@ -1689,7 +1653,7 @@ export function useGridShell<T extends object>({
         // 追加(1.21.0): 列フィルターの後に「かつ」で掛ける詳細フィルター。
         advancedFilter: deferredAdvancedFilter,
         globalFilteredOrder,
-        sort: uiState.sort,
+        sort: storedUiState.sort,
         rowDragAvailable,
         manualFiltering,
         manualSorting,
@@ -1708,7 +1672,7 @@ export function useGridShell<T extends object>({
       deferredColumnFilters,
       deferredAdvancedFilter,
       globalFilteredOrder,
-      uiState.sort,
+      storedUiState.sort,
       rowDragAvailable,
       manualFiltering,
       manualSorting,
@@ -1752,14 +1716,14 @@ export function useGridShell<T extends object>({
   }, [rowGroupingActive, labelRowEnabled]);
 
   // 変更(manual-mode): ラベル行の sortMode は「実際に並べ替えているか」で判定(手動ソート中は非ソート扱い)。
-  const sortActive = !manualSorting && uiState.sort.length > 0;
+  const sortActive = !manualSorting && storedUiState.sort.length > 0;
   // 追加(manual-mode): 手動フィルターで rows が 0 件のとき、フィルターが載っていれば「一致する行がありません」
   //   を出す(絞り込みは外部で済んでいるため、rows.length === 0 だけでは区別できない)。
   // 修正(audit RD-8): serverSide もフィルター条件の有無で空状態の文言を分けます(rows は常に空のため、従来は
   //   フィルター結果が 0 件でも noRowsText だった)。
   const filterConditionsActive =
     globalFilterText.trim().length > 0 ||
-    Object.keys(uiState.filters.columnFilters).length > 0 ||
+    Object.keys(storedUiState.filters.columnFilters).length > 0 ||
     appliedAdvancedFilter !== null;
   const manualFilterActive = manualFiltering && filterConditionsActive;
   // 追加(1.9.0 / ツリーデータ): 木の段の入力。絞り込みの条件の文字列は、行の並びと同じく遅れた値から作ります(全体フィルターの
@@ -1801,7 +1765,7 @@ export function useGridShell<T extends object>({
             defaultOpenDepth: treeDefaultOpenDepth,
             filterSignature: treeFilterSignature,
             sortColumns: filterSortColumns,
-            treeOpen: uiState.treeOpen,
+            treeOpen: storedUiState.treeOpen,
           }
         : null,
     [
@@ -1811,7 +1775,7 @@ export function useGridShell<T extends object>({
       treeDefaultOpenDepth,
       treeFilterSignature,
       filterSortColumns,
-      uiState.treeOpen,
+      storedUiState.treeOpen,
     ],
   );
   const {
@@ -1834,9 +1798,9 @@ export function useGridShell<T extends object>({
         getLabel: labelGetLabel,
         groupColumns,
         aggColumns,
-        collapsedGroupKeys: uiState.collapsedGroupKeys,
+        collapsedGroupKeys: storedUiState.collapsedGroupKeys,
         rowKeyGetter: resolvedRowKeyGetter,
-        sort: uiState.sort,
+        sort: storedUiState.sort,
         manualSorting,
         // 追加(1.9.0 / ツリーデータ)
         tree: treeInputs,
@@ -1855,9 +1819,9 @@ export function useGridShell<T extends object>({
       labelGetLabel,
       groupColumns,
       aggColumns,
-      uiState.collapsedGroupKeys,
+      storedUiState.collapsedGroupKeys,
       resolvedRowKeyGetter,
-      uiState.sort,
+      storedUiState.sort,
       manualSorting,
       treeInputs,
       diffStageInputs,
@@ -1906,7 +1870,7 @@ export function useGridShell<T extends object>({
         columnFilterEnabled,
         columnFilters,
         sortingEnabled,
-        sort: uiState.sort,
+        sort: storedUiState.sort,
         relativeDateKey,
         // 追加(1.21.0): 詳細フィルターは query.advancedFilter に載せます。
         advancedFilter: appliedAdvancedFilter,
@@ -1919,7 +1883,7 @@ export function useGridShell<T extends object>({
       columnFilterEnabled,
       columnFilters,
       sortingEnabled,
-      uiState.sort,
+      storedUiState.sort,
       relativeDateKey,
       appliedAdvancedFilter,
     ],
@@ -2028,25 +1992,53 @@ export function useGridShell<T extends object>({
       ? paginationParts.resolveAutoPageSize(viewportHeight - headerHeight, rowHeight)
       : null;
   const baseRowCount = baseRowModel.getRowCount();
+  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
+  const loadingEmpty = loading && baseRowCount === 0;
+  const loadingWithRows = loading && baseRowCount > 0;
+  // 変更(2.0.0 段 2b / Solid の流儀 SI-2): 行の並びより前の段の合わせ直し(元に戻した行に付いていく・寄せたページ・先頭の行の
+  //   ページ・アクティブセルの付け替え・入力行で行にしてページを超えたときの次のページ)。これまでは描いた後のレイアウト effect
+  //   (履歴 → ページ送り)から store へ書き戻し、もう 1 回描いていました。今のページはこの値のページで決めます。
+  const pageUiState = useMemo(
+    () =>
+      engine.alignPageState(storedUiState, {
+        rows,
+        baseRowModel,
+        historyTree: treeStage,
+        paginationActive: paginationOptions !== null,
+        paginationOptions,
+        rowCount: baseRowCount,
+        autoPageSize: autoPageSizeValue,
+        hasNewRow: newRowActive && !loadingEmpty,
+      }),
+    [
+      engine,
+      storedUiState,
+      rows,
+      baseRowModel,
+      treeStage,
+      paginationOptions,
+      baseRowCount,
+      autoPageSizeValue,
+      newRowActive,
+      loadingEmpty,
+    ],
+  );
   const pageWindow = useMemo(
     () =>
       engine.pagination.resolveWindow({
         active: paginationOptions !== null,
         options: paginationOptions,
         rowCount: baseRowCount,
-        page: uiState.page,
-        pageSize: uiState.pageSize,
+        page: pageUiState.page,
+        pageSize: pageUiState.pageSize,
         autoPageSize: autoPageSizeValue,
       }),
-    [engine, paginationOptions, baseRowCount, uiState.page, uiState.pageSize, autoPageSizeValue],
+    [engine, paginationOptions, baseRowCount, pageUiState.page, pageUiState.pageSize, autoPageSizeValue],
   );
   const pageRowModel = useMemo(
     () => engine.pagination.wrapRowModel(baseRowModel, pageWindow),
     [engine, baseRowModel, pageWindow],
   );
-  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
-  const loadingEmpty = loading && baseRowCount === 0;
-  const loadingWithRows = loading && baseRowCount > 0;
   // 入力行は最後のページにだけ出します(ページの行の数には数えない)。読み込み中で行が無い間は出しません。
   const newRowShown =
     newRowActive && !loadingEmpty && (pageWindow === null || pageWindow.page === pageWindow.pageCount - 1);
@@ -2224,213 +2216,6 @@ export function useGridShell<T extends object>({
   }, [applyServerSideCellEditsAbsolute, pageStart, rowEditWired, engine]);
 
 
-  // ── body context menu(バッチ②) ──────────────────────
-  // 追加(バッチ②): ボディ右クリックの委譲ハンドラです。ssg-shell 上の 1 ハンドラで対象セル/行を
-  //   DOM(data-row-index / data-ssg-col-key)から逆引きし、getContextMenuItems の項目でメニューを
-  //   開きます(memo 済みの行/セルへ props を足さない設計)。opt-in はこの prop の指定そのもので、
-  //   未指定・項目空・SSRM 未ロード行ではブラウザ標準メニューへフォールスルーします(空パネルは出さない)。
-  //   ヘッダーは [data-row-index] を持たないため必ず早期 return し、列メニューと自然排他になります。
-  //   本ハンドラは常時再レンダーされる shell 上に置くため latest-ref 不要(参照安定は不問)です。
-  // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルの右クリックメニューを
-  //   開きます。メニューはセルの左下に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
-  //   開かず false(ブラウザの既定のまま)。セルが描かれていない(画面の外)ときは表の左上に出します。
-  // 追加(1.8.0 / 変更の追跡): 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
-  //   readOnly の間も空(ほかの書き換える項目と同じく、利用者が値を変えられない。別視点のレビュー CT-R5)。
-  const buildRevertMenuItems = changeTrackingParts?.buildRevertMenuItems;
-  const resolveRevertItems = useMemo(
-    () =>
-      changeTrackingActive && !readOnly && buildRevertMenuItems
-        ? (target: GridContextMenuTarget<T>, isTargetSelected: boolean) =>
-            buildRevertMenuItems<T>({
-              target,
-              isTargetSelected,
-              selection: uiState.selection,
-              // 追加(1.19.0 / 複数の範囲): 「選択範囲の変更を取り消す」はすべての範囲の和。
-              extraSelections,
-              rowModel,
-              orderedColumns,
-              getUnsavedCells: changeTracker.getUnsavedCells,
-              trackedColumns: changeTracker.getTrackedColumns(),
-              revert: changeTracker.revert,
-              texts: localeTexts as Parameters<typeof buildRevertMenuItems>[0]['texts'],
-              // 追加(1.16.0 の実アプリの点検 CS1-01): 縦の結合のセルは結合のすべての行を取り消す。
-              getSpan: (row, col) => engine.cellSpan.current().getSpan(row, col),
-            }) as GridContextMenuItem[]
-        : undefined,
-    [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, extraSelections, rowModel, orderedColumns, changeTracker, localeTexts, engine],
-  );
-  // 変更(1.18.0): enableContextMenu="standard" は getContextMenuItems が無くても開く(標準の項目)。
-  const contextMenuEnabled =
-    enableContextMenu === 'standard' || (enableContextMenu === true && getContextMenuItems !== undefined);
-  const openContextMenuForCell = useCallback(
-    (cell: CellCoord): boolean => {
-      const root = gridRootRef.current;
-      const column = orderedColumns[cell.col];
-      if (!contextMenuEnabled || !root || !column) {
-        return false;
-      }
-      // 修正(1.1.0 の見直し): 展開行のカードの中の入れ子のグリッドのセルは数えません。
-      const cellEl = Array.from(
-        root.querySelectorAll<HTMLElement>(`[data-row-index="${cell.row}"] [data-ssg-col-key]`),
-      ).find((element) => element.dataset.ssgColKey === column.key && !isInsideDetailCardOf(root, element));
-      const rect = (cellEl ?? root).getBoundingClientRect();
-      const params = buildCellContextMenuParams<T>({
-        cell,
-        clientX: rect.left,
-        clientY: cellEl ? rect.bottom : rect.top,
-        rowModel,
-        orderedColumns,
-        selection: uiState.selection,
-        activeCell: uiState.activeCell,
-        // 追加(1.19.0 / 複数の範囲): 足した範囲(params.selectionRanges と、範囲の中か)。
-        extraSelections,
-        resolveRevertItems,
-        resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
-      });
-      if (!params) {
-        return false;
-      }
-      // 変更(1.18.0): 標準の項目の名前は項目へ広げます(core logic/contextMenuItems)。
-      const items = resolveContextMenuItemsToOpen<T>(params, {
-        getContextMenuItems,
-        standard: enableContextMenu === 'standard',
-        expand: expandStandardMenuItem(params),
-      });
-      if (!items) {
-        return false;
-      }
-      onContextMenuOpen?.(params);
-      openContextMenu(params, items, { focus: 'firstItem' });
-      return true;
-    },
-    [
-      contextMenuEnabled,
-      enableContextMenu,
-      getContextMenuItems,
-      onContextMenuOpen,
-      buildCellContextMenuParams,
-      rowModel,
-      orderedColumns,
-      uiState.selection,
-      uiState.activeCell,
-      extraSelections,
-      openContextMenu,
-      resolveRevertItems,
-      standardContextMenu,
-      expandStandardMenuItem,
-      resolveContextMenuItemsToOpen,
-    ],
-  );
-
-  // 追加(1.1.0 / AP-33 の見直し): キーの操作(keydown)から開くときの入口です。開こうとしたことを控え、開いたときは続けて来る
-  //   キーボードの contextmenu(右ボタン以外)を 1 秒の間に 1 回だけ window の capture で止めます(Windows のメニューキーは keyup で
-  //   contextmenu を送り、フォーカスはもう表の外の項目かパネルへ移っているため、シェルの onContextMenu には届かないことがある)。
-  // 変更(1.1.0 の確かめ直し E): 次のキー操作かポインタの押し下げでも止めるのをやめます(keydown を止めたキーではブラウザが
-  //   contextmenu を送らないことがあり、メニューを閉じてすぐ上部のバーの入力欄で Shift+F10 を押すと、そちらの標準のメニューが
-  //   1 回止まっていた)。
-  const openContextMenuFromKeyboard = useCallback(
-    (cell: CellCoord): boolean => {
-      const opened = openContextMenuForCell(cell);
-      keyboardContextMenuRef.current = { at: performance.now(), opened };
-      if (opened && typeof window !== 'undefined') {
-        const stop = (): void => {
-          window.removeEventListener('contextmenu', onContextMenu, true);
-          window.removeEventListener('keydown', stop, true);
-          window.removeEventListener('pointerdown', stop, true);
-          window.clearTimeout(timer);
-        };
-        const onContextMenu = (event: MouseEvent): void => {
-          stop();
-          if (event.button !== 2) {
-            event.preventDefault();
-          }
-        };
-        const timer = window.setTimeout(stop, 1000);
-        window.addEventListener('contextmenu', onContextMenu, true);
-        window.addEventListener('keydown', stop, true);
-        window.addEventListener('pointerdown', stop, true);
-      }
-      return opened;
-    },
-    [openContextMenuForCell],
-  );
-
-  const handleBodyContextMenu = useCallback(
-    (event: ReactMouseEvent<HTMLDivElement>) => {
-      // opt-in 判定: マスタースイッチ OFF(既定)/ getContextMenuItems 未指定なら何もしません
-      //   (= ブラウザ標準メニュー)。両方そろって初めて独自メニューの検討に入ります。
-      if (!contextMenuEnabled) {
-        return;
-      }
-      // 追加(1.1.0 / AP-33): キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。
-      //   Chrome は button が -1)。直前にキーで開いたなら標準のメニューを止めるだけ、keydown を経ずに来た(OS がキーを
-      //   contextmenu に変える)ならここで開きます。検索欄などシェルの中の入力欄では標準のメニューのまま。
-      const target = event.target instanceof Element ? event.target : null;
-      const fromShellFocus =
-        target !== null && (target === event.currentTarget || target.hasAttribute(IME_INPUT_ATTRIBUTE));
-      if (event.nativeEvent.button !== 2 && fromShellFocus) {
-        const fromKeyboard = keyboardContextMenuRef.current;
-        if (fromKeyboard && performance.now() - fromKeyboard.at < 1000) {
-          if (fromKeyboard.opened) {
-            event.preventDefault();
-          }
-          return;
-        }
-        if (uiState.activeCell && openContextMenuForCell(uiState.activeCell)) {
-          event.preventDefault();
-        }
-        return;
-      }
-      // 対象(セル / 行番号)の解決は機能側(features/contextMenu)。開かない対象なら null(標準メニューへ)。
-      const params = buildBodyContextMenuParams<T>({
-        event,
-        rowModel,
-        orderedColumns,
-        selection: uiState.selection,
-        activeCell: uiState.activeCell,
-        // 追加(1.19.0 / 複数の範囲): 足した範囲(params.selectionRanges と、範囲の中か)。
-        extraSelections,
-        resolveRevertItems,
-        resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
-      });
-      if (!params) {
-        return;
-      }
-
-      // 変更(1.18.0): 標準の項目の名前は項目へ広げます。空(または未定義)なら標準メニューへフォールスルー(空パネルは出さない)。
-      const items = resolveContextMenuItemsToOpen<T>(params, {
-        getContextMenuItems,
-        standard: enableContextMenu === 'standard',
-        expand: expandStandardMenuItem(params),
-      });
-      if (!items) {
-        return;
-      }
-
-      // ここで初めて標準メニューを抑止し、独自メニューを開きます。
-      event.preventDefault();
-      onContextMenuOpen?.(params);
-      openContextMenu(params, items);
-    },
-    [
-      contextMenuEnabled,
-      enableContextMenu,
-      getContextMenuItems,
-      onContextMenuOpen,
-      buildBodyContextMenuParams,
-      rowModel,
-      orderedColumns,
-      uiState.selection,
-      uiState.activeCell,
-      extraSelections,
-      openContextMenu,
-      openContextMenuForCell,
-      resolveRevertItems,
-      standardContextMenu,
-      expandStandardMenuItem,
-      resolveContextMenuItemsToOpen,
-    ],
-  );
 
   // 追加(DS-4 ①-(2)): autosize 計測を「単一経路の時間分割(async)」で実行するランナーです。
   //   overlay は遅延表示で、重い時だけ Pending を出し、メインスレッドを塞ぎません
@@ -2584,19 +2369,6 @@ export function useGridShell<T extends object>({
   //   入れる方式と違い、resolvedRowKeyGetter 変化(order/rows 不変)では再評価されません
   //   (行数は order.length のみに依存するため)。DS-3-1 keyboard / DS-3-3 clipboard と同型です。
   const viewRowCount = rowModel.getRowCount();
-  // 追加(1.19.0 / 複数の範囲): 範囲を足した表のセル・行番号・列見出しの印の引き方(すべての範囲の和。範囲が 1 つなら null =
-  //   上の 1 つの範囲のまま)。帯ごとに同じ配列を返すので、描いた行は印が変わった行だけ描き直します。
-  const selectionLookup = useMemo(
-    () =>
-      multiRangeActive && multiRangeParts !== undefined && uiState.extraSelections !== undefined
-        ? multiRangeParts.createSelectionRangesLookup(
-            uiState.selection === null ? uiState.extraSelections : [...uiState.extraSelections, uiState.selection],
-            viewRowCount,
-            orderedColumns.length,
-          )
-        : null,
-    [multiRangeActive, multiRangeParts, uiState.extraSelections, uiState.selection, viewRowCount, orderedColumns.length],
-  );
   // 追加(1.15.0 / ページ送り): 読み上げの行の数(aria-rowcount と本体より下の行の aria-rowindex)。行の aria-rowindex は通し番号なので、
   //   ページ送りのときは全ページの行(入力行を含む)で数えます。
   const ariaBodyRowCount =
@@ -2608,22 +2380,7 @@ export function useGridShell<T extends object>({
   // 変更(1.0.2 / 2026-11-09 実アプリの総点検 C-02): 列が減ったとき(columns の差し替え / 列を隠す)も同じく詰めます(下部バーに
   //   無い列の番地や範囲が出て、getActiveCell / getSelection が存在しない列を返していた)。
   const viewColCount = orderedColumns.length;
-  useEffect(() => {
-    dispatch(gridActions.clampSelectionToRowCount(viewRowCount, viewColCount));
-  }, [viewRowCount, viewColCount, dispatch]);
 
-  // 追加(1.13.0 のレビュー DB-2): 差分の表示で、アクティブセルの行が削除の行になったら(アクティブセルの行を消した・削除の行を
-  //   見せ始めた)、すぐ下(無ければ上)のデータの行へ移します(描く前に移す)。
-  useIsomorphicLayoutEffect(() => {
-    if (removedViewIndexes === null) {
-      return;
-    }
-    const activeCell = gridStore.getState().activeCell;
-    const row = activeCell === null ? null : resolveRowOffRemovedRow(rowModel, activeCell.row);
-    if (row !== null) {
-      dispatch(gridActions.followActiveRow(row, viewRowCount));
-    }
-  }, [removedViewIndexes, rowModel, viewRowCount, dispatch, gridStore]);
 
   // 追加(grouping ④): leaf 行数(グループ行を除くデータ行数)です。行選択の件数・bar summary の
   //   「Rows: X / Y」はこちらを使います(viewRowCount はグループ行込みの表示行数で、仮想化・
@@ -2805,7 +2562,7 @@ export function useGridShell<T extends object>({
         measuredHeights: autoHeightMeasurer.measuredHeights,
         autoHeightVersion,
         detailRowEnabled,
-        expandedDetailRowKeys: uiState.expandedDetailRowKeys,
+        expandedDetailRowKeys: storedUiState.expandedDetailRowKeys,
         detailHeight: detailHeightValue,
         detailIsExpandable,
         detailIndexCacheRef: detailIndexCacheHolder,
@@ -2832,7 +2589,7 @@ export function useGridShell<T extends object>({
       autoHeightMeasurer,
       autoHeightVersion,
       detailRowEnabled,
-      uiState.expandedDetailRowKeys,
+      storedUiState.expandedDetailRowKeys,
       detailHeightValue,
       detailIsExpandable,
       detailIndexCacheHolder,
@@ -2864,19 +2621,362 @@ export function useGridShell<T extends object>({
     [engine, cellSpanParts, isServerSide, loadingEmpty, rowModel, orderedColumns, detailActive, detailExtras, treeStage, treeColumnKey],
   );
   const cellSpanIndex = rowDragging ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex;
-  // 変更(1.16.0 の実アプリの点検 CS6-01): 表が替わったらアクティブセルと選択を寄せ直す(dispatch)。
-  useControllerLifecycle(engine.cellSpan, { index: cellSpanIndex, dispatch });
-  // 追加(1.19.0 / 複数の範囲): 足した範囲の見張り(core engine/multiRangeSelection。行の差し替えで範囲の端の行のキーが変わった・
-  //   列の並びや隠し方が変わった・prop を外したら、足した範囲を外す。機能が無ければ代役 = 何もしない)。
+  // 変更(2.0.0 / Solid の流儀 SI-2・SI-4): アクティブセルと選択を今の行の並びに合わせ直すのは、描いた後の effect ではなく
+  //   描くときに導く値にしました(core engine/gridStateAlignment。store が持つのは利用者の操作の結果だけで、ここで合わせた値を
+  //   描き、gridStore.getState() も同じ値を返します)。React の「You Might Not Need an Effect」と同じ考え方です。順番はこれまでの
+  //   effect の順(削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)のままです。
+  // 追加(1.2.0 / 2026-11-09 実アプリの総点検 B-04): activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ
+  //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。serverSide は対象外。
+  //   変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では、既定を 'row' にします(baseline の
+  //   値へ打ち直して Enter すると、その行が外れて次の変更の行を 1 つ飛ばしていた)。
+  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
+  // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
   const orderedColumnKeyList = useMemo(() => orderedColumns.map((column) => column.key), [orderedColumns]);
-  useControllerLifecycle(engine.multiRange, {
-    enabled: multiRangeActive,
-    extraSelections: uiState.extraSelections,
-    rowModel,
-    columnKeys: orderedColumnKeyList,
-    getUiState: gridStore.getState,
-    dispatch,
-  });
+  // 行選択の controlled の記述子を解決します(rowSelection 優先、無ければ selectedRowKeys の糖衣)。
+  const controlledRowSelectionModel = useMemo<RowSelectionModel | undefined>(
+    () => {
+      if (rowSelectionProp !== undefined) {
+        return rowSelectionProp;
+      }
+      if (selectedRowKeysProp !== undefined) {
+        return { type: 'include', rowKeys: selectedRowKeysProp };
+      }
+      return undefined;
+    },
+    [rowSelectionProp, selectedRowKeysProp],
+  );
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開行のキーを外す(DF-25)・行選択の controlled の同期と消えた行を外す(S4-09)・入力行に
+  //   付いていく・編集していたセルの付け替え(RD-1 / RD-3)も、ここで導きます(これまでは描いた後のレイアウト effect から store へ
+  //   書き戻していた。順番はその effect の順のまま)。
+  const uiState = useMemo(
+    () =>
+      engine.alignUiState(storedUiState, pageUiState, {
+        rowModel,
+        rows,
+        rowKeyGetter: resolvedRowKeyGetter,
+        serverSide: isServerSide,
+        detailRows: detailRowEnabled,
+        controlledRowSelection: controlledRowSelectionModel,
+        visibleColumns: orderedColumns,
+        editorActionGuardRef,
+        viewRowCount,
+        viewColCount,
+        columnKeys: orderedColumnKeyList,
+        followActiveRow: activeRowFollowEnabled,
+        showsRemovedRows: removedViewIndexes !== null,
+        multiRange: multiRangeActive,
+        cellSpanIndex,
+      }),
+    [
+      engine,
+      storedUiState,
+      pageUiState,
+      rowModel,
+      rows,
+      resolvedRowKeyGetter,
+      isServerSide,
+      detailRowEnabled,
+      controlledRowSelectionModel,
+      orderedColumns,
+      viewRowCount,
+      viewColCount,
+      orderedColumnKeyList,
+      activeRowFollowEnabled,
+      removedViewIndexes,
+      multiRangeActive,
+      cellSpanIndex,
+    ],
+  );
+  // 追加(detail ②): 展開行キー集合の変更通知です。初回マウント(空集合)は通知しません。
+  // 変更(本体分解 E-6a): 通知は engine/notifiers.ts の createDetailKeysNotifier へ(passive = ペイント後、旧 effect と同じ)。
+  // 変更(2.0.0): 知らせるのは合わせ直した値(消えた行のキーを外した後)。
+  useControllerLifecycle(
+    engine.detailKeysNotifier,
+    {
+      expandedKeys: uiState.expandedDetailRowKeys,
+      onChange: onExpandedDetailRowKeysChange,
+    },
+    'passive',
+  );
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前。最後の範囲は uiState.selection)。機能が効いていなければ undefined。
+  const extraSelections = multiRangeActive ? uiState.extraSelections : undefined;
+
+  const activeCellForChangeNav = uiState.activeCell;
+  useEffect(() => {
+    if (shouldClearChangeNavMark(gridStore.getViewState(), activeCellForChangeNav)) {
+      setChangeNavRow(null);
+    }
+  }, [activeCellForChangeNav, setChangeNavRow, gridStore]);
+
+  // 追加(11-A): GridBodyLayer / GridHeaderRow へ uiState を渡さないための
+  //             正規化済み選択スナップショットです。
+  // 変更理由: uiState を丸ごと子へ渡すと、selection / dragState 等のあらゆる更新で
+  //           GridBodyRow(memo) の比較が全行不一致になっていました。
+  //           selection が変わったときだけ参照が変わる小さなオブジェクトに畳み込み、
+  //           行側はここから導出したプリミティブ値だけを受け取ります。
+  const selectionSnapshot = useMemo(
+    () => buildSelectionSnapshot(uiState.selection),
+    [uiState.selection],
+  );
+
+  // 追加(1.19.0 / 複数の範囲): 範囲を足した表のセル・行番号・列見出しの印の引き方(すべての範囲の和。範囲が 1 つなら null =
+  //   上の 1 つの範囲のまま)。帯ごとに同じ配列を返すので、描いた行は印が変わった行だけ描き直します。
+  const selectionLookup = useMemo(
+    () =>
+      multiRangeActive && multiRangeParts !== undefined && uiState.extraSelections !== undefined
+        ? multiRangeParts.createSelectionRangesLookup(
+            uiState.selection === null ? uiState.extraSelections : [...uiState.extraSelections, uiState.selection],
+            viewRowCount,
+            orderedColumns.length,
+          )
+        : null,
+    [multiRangeActive, multiRangeParts, uiState.extraSelections, uiState.selection, viewRowCount, orderedColumns.length],
+  );
+
+  // ── body context menu(バッチ②) ──────────────────────
+  // 追加(バッチ②): ボディ右クリックの委譲ハンドラです。ssg-shell 上の 1 ハンドラで対象セル/行を
+  //   DOM(data-row-index / data-ssg-col-key)から逆引きし、getContextMenuItems の項目でメニューを
+  //   開きます(memo 済みの行/セルへ props を足さない設計)。opt-in はこの prop の指定そのもので、
+  //   未指定・項目空・SSRM 未ロード行ではブラウザ標準メニューへフォールスルーします(空パネルは出さない)。
+  //   ヘッダーは [data-row-index] を持たないため必ず早期 return し、列メニューと自然排他になります。
+  //   本ハンドラは常時再レンダーされる shell 上に置くため latest-ref 不要(参照安定は不問)です。
+  // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルの右クリックメニューを
+  //   開きます。メニューはセルの左下に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
+  //   開かず false(ブラウザの既定のまま)。セルが描かれていない(画面の外)ときは表の左上に出します。
+  // 追加(1.8.0 / 変更の追跡): 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
+  //   readOnly の間も空(ほかの書き換える項目と同じく、利用者が値を変えられない。別視点のレビュー CT-R5)。
+  const buildRevertMenuItems = changeTrackingParts?.buildRevertMenuItems;
+  const resolveRevertItems = useMemo(
+    () =>
+      changeTrackingActive && !readOnly && buildRevertMenuItems
+        ? (target: GridContextMenuTarget<T>, isTargetSelected: boolean) =>
+            buildRevertMenuItems<T>({
+              target,
+              isTargetSelected,
+              selection: uiState.selection,
+              // 追加(1.19.0 / 複数の範囲): 「選択範囲の変更を取り消す」はすべての範囲の和。
+              extraSelections,
+              rowModel,
+              orderedColumns,
+              getUnsavedCells: changeTracker.getUnsavedCells,
+              trackedColumns: changeTracker.getTrackedColumns(),
+              revert: changeTracker.revert,
+              texts: localeTexts as Parameters<typeof buildRevertMenuItems>[0]['texts'],
+              // 追加(1.16.0 の実アプリの点検 CS1-01): 縦の結合のセルは結合のすべての行を取り消す。
+              getSpan: (row, col) => engine.cellSpan.current().getSpan(row, col),
+            }) as GridContextMenuItem[]
+        : undefined,
+    [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, extraSelections, rowModel, orderedColumns, changeTracker, localeTexts, engine],
+  );
+  // 変更(1.18.0): enableContextMenu="standard" は getContextMenuItems が無くても開く(標準の項目)。
+  const contextMenuEnabled =
+    enableContextMenu === 'standard' || (enableContextMenu === true && getContextMenuItems !== undefined);
+  const openContextMenuForCell = useCallback(
+    (cell: CellCoord): boolean => {
+      const root = gridRootRef.current;
+      const column = orderedColumns[cell.col];
+      if (!contextMenuEnabled || !root || !column) {
+        return false;
+      }
+      // 修正(1.1.0 の見直し): 展開行のカードの中の入れ子のグリッドのセルは数えません。
+      const cellEl = Array.from(
+        root.querySelectorAll<HTMLElement>(`[data-row-index="${cell.row}"] [data-ssg-col-key]`),
+      ).find((element) => element.dataset.ssgColKey === column.key && !isInsideDetailCardOf(root, element));
+      const rect = (cellEl ?? root).getBoundingClientRect();
+      const params = buildCellContextMenuParams<T>({
+        cell,
+        clientX: rect.left,
+        clientY: cellEl ? rect.bottom : rect.top,
+        rowModel,
+        orderedColumns,
+        selection: uiState.selection,
+        activeCell: uiState.activeCell,
+        // 追加(1.19.0 / 複数の範囲): 足した範囲(params.selectionRanges と、範囲の中か)。
+        extraSelections,
+        resolveRevertItems,
+        resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
+      });
+      if (!params) {
+        return false;
+      }
+      // 変更(1.18.0): 標準の項目の名前は項目へ広げます(core logic/contextMenuItems)。
+      const items = resolveContextMenuItemsToOpen<T>(params, {
+        getContextMenuItems,
+        standard: enableContextMenu === 'standard',
+        expand: expandStandardMenuItem(params),
+      });
+      if (!items) {
+        return false;
+      }
+      onContextMenuOpen?.(params);
+      openContextMenu(params, items, { focus: 'firstItem' });
+      return true;
+    },
+    [
+      contextMenuEnabled,
+      enableContextMenu,
+      getContextMenuItems,
+      onContextMenuOpen,
+      buildCellContextMenuParams,
+      rowModel,
+      orderedColumns,
+      uiState.selection,
+      uiState.activeCell,
+      extraSelections,
+      openContextMenu,
+      resolveRevertItems,
+      standardContextMenu,
+      expandStandardMenuItem,
+      resolveContextMenuItemsToOpen,
+    ],
+  );
+
+  // 追加(1.1.0 / AP-33 の見直し): キーの操作(keydown)から開くときの入口です。開こうとしたことを控え、開いたときは続けて来る
+  //   キーボードの contextmenu(右ボタン以外)を 1 秒の間に 1 回だけ window の capture で止めます(Windows のメニューキーは keyup で
+  //   contextmenu を送り、フォーカスはもう表の外の項目かパネルへ移っているため、シェルの onContextMenu には届かないことがある)。
+  // 変更(1.1.0 の確かめ直し E): 次のキー操作かポインタの押し下げでも止めるのをやめます(keydown を止めたキーではブラウザが
+  //   contextmenu を送らないことがあり、メニューを閉じてすぐ上部のバーの入力欄で Shift+F10 を押すと、そちらの標準のメニューが
+  //   1 回止まっていた)。
+  const openContextMenuFromKeyboard = useCallback(
+    (cell: CellCoord): boolean => {
+      const opened = openContextMenuForCell(cell);
+      keyboardContextMenuRef.current = { at: performance.now(), opened };
+      if (opened && typeof window !== 'undefined') {
+        const stop = (): void => {
+          window.removeEventListener('contextmenu', onContextMenu, true);
+          window.removeEventListener('keydown', stop, true);
+          window.removeEventListener('pointerdown', stop, true);
+          window.clearTimeout(timer);
+        };
+        const onContextMenu = (event: MouseEvent): void => {
+          stop();
+          if (event.button !== 2) {
+            event.preventDefault();
+          }
+        };
+        const timer = window.setTimeout(stop, 1000);
+        window.addEventListener('contextmenu', onContextMenu, true);
+        window.addEventListener('keydown', stop, true);
+        window.addEventListener('pointerdown', stop, true);
+      }
+      return opened;
+    },
+    [openContextMenuForCell],
+  );
+
+  const handleBodyContextMenu = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      // opt-in 判定: マスタースイッチ OFF(既定)/ getContextMenuItems 未指定なら何もしません
+      //   (= ブラウザ標準メニュー)。両方そろって初めて独自メニューの検討に入ります。
+      if (!contextMenuEnabled) {
+        return;
+      }
+      // 追加(1.1.0 / AP-33): キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。
+      //   Chrome は button が -1)。直前にキーで開いたなら標準のメニューを止めるだけ、keydown を経ずに来た(OS がキーを
+      //   contextmenu に変える)ならここで開きます。検索欄などシェルの中の入力欄では標準のメニューのまま。
+      const target = event.target instanceof Element ? event.target : null;
+      const fromShellFocus =
+        target !== null && (target === event.currentTarget || target.hasAttribute(IME_INPUT_ATTRIBUTE));
+      if (event.nativeEvent.button !== 2 && fromShellFocus) {
+        const fromKeyboard = keyboardContextMenuRef.current;
+        if (fromKeyboard && performance.now() - fromKeyboard.at < 1000) {
+          if (fromKeyboard.opened) {
+            event.preventDefault();
+          }
+          return;
+        }
+        if (uiState.activeCell && openContextMenuForCell(uiState.activeCell)) {
+          event.preventDefault();
+        }
+        return;
+      }
+      // 対象(セル / 行番号)の解決は機能側(features/contextMenu)。開かない対象なら null(標準メニューへ)。
+      const buildParams = (state: Pick<GridUiState, 'selection' | 'activeCell' | 'extraSelections'>) =>
+        buildBodyContextMenuParams<T>({
+          event,
+          rowModel,
+          orderedColumns,
+          selection: state.selection,
+          activeCell: state.activeCell,
+          // 追加(1.19.0 / 複数の範囲): 足した範囲(params.selectionRanges と、範囲の中か)。
+          extraSelections: multiRangeActive ? state.extraSelections : undefined,
+          resolveRevertItems,
+          resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
+        });
+      let params = buildParams(uiState);
+      if (!params) {
+        return;
+      }
+      // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます
+      //   (core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。
+      if (gridStore.getState().editingCell === null) {
+        const moves = resolveContextMenuSelectionMove(params, {
+          pageStart: rowModel.pageStart ?? 0,
+          enableRangeSelection,
+          firstDataCol: resolveFirstDataColIndex(orderedColumns),
+        });
+        if (moves.length > 0) {
+          moves.forEach(dispatch);
+          // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
+          //   ここで出します(2.0.0 の点検 U1-01。描いた後の effect に任せると開いた後になり、手引きの「移してから開く」と順が
+          //   逆でした)。通知はセルが変わったときだけなので、後の effect の update では同じセルとして出ません。
+          const moved = gridStore.getState();
+          engine.activeCellNotifier.update({
+            activeCell: moved.activeCell,
+            editingCell: moved.editingCell,
+            rowModel,
+            orderedColumns,
+            onActiveCellChange,
+            followsRow: activeRowFollowEnabled,
+            isRowFollowPending: engine.activeRowFollow.isFollowPending,
+          });
+          params = buildParams(moved);
+          if (!params) {
+            return;
+          }
+        }
+      }
+
+      // 変更(1.18.0): 標準の項目の名前は項目へ広げます。空(または未定義)なら標準メニューへフォールスルー(空パネルは出さない)。
+      const items = resolveContextMenuItemsToOpen<T>(params, {
+        getContextMenuItems,
+        standard: enableContextMenu === 'standard',
+        expand: expandStandardMenuItem(params),
+      });
+      if (!items) {
+        return;
+      }
+
+      // ここで初めて標準メニューを抑止し、独自メニューを開きます。
+      event.preventDefault();
+      onContextMenuOpen?.(params);
+      openContextMenu(params, items);
+    },
+    [
+      contextMenuEnabled,
+      enableContextMenu,
+      getContextMenuItems,
+      onContextMenuOpen,
+      buildBodyContextMenuParams,
+      rowModel,
+      orderedColumns,
+      uiState,
+      multiRangeActive,
+      gridStore,
+      dispatch,
+      enableRangeSelection,
+      resolveContextMenuSelectionMove,
+      openContextMenu,
+      openContextMenuForCell,
+      resolveRevertItems,
+      standardContextMenu,
+      expandStandardMenuItem,
+      resolveContextMenuItemsToOpen,
+      engine,
+      onActiveCellChange,
+      activeRowFollowEnabled,
+    ],
+  );
   // 行のドラッグの間は結合を外します(始めるときは同期で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = useCallback(
     (dragging: boolean) => {
@@ -3499,19 +3599,7 @@ export function useGridShell<T extends object>({
   //             固定列は position: sticky で横方向だけ留まり、縦は共有スクロールで一緒に動きます。
 
   // ── 行選択(チェックボックス選択)─────────────────────────
-  //   controlled の記述子を解決します(rowSelection 優先、無ければ selectedRowKeys の糖衣)。
-  const controlledRowSelectionModel = useMemo<RowSelectionModel | undefined>(
-    () => {
-      if (rowSelectionProp !== undefined) {
-        return rowSelectionProp;
-      }
-      if (selectedRowKeysProp !== undefined) {
-        return { type: 'include', rowKeys: selectedRowKeysProp };
-      }
-      return undefined;
-    },
-    [rowSelectionProp, selectedRowKeysProp],
-  );
+  //   controlled の記述子は上(合わせ直しの入力)で解決しています。
 
   // enableSelectAllRows の既定解決(未指定なら enableRowSelection && multiple)。
   const enableSelectAllRows =
@@ -3572,8 +3660,6 @@ export function useGridShell<T extends object>({
       controlledRowSelectionModel,
       leafRowCount,
       filteredDataRows,
-      // 追加(1.3.0 / S4-09): 選んだ行が rows から消えたら選択から外す(clientSide)。
-      sourceRows: isServerSide ? undefined : { rows, rowKeyGetter: resolvedRowKeyGetter },
       dispatch,
     },
   );
@@ -3591,21 +3677,6 @@ export function useGridShell<T extends object>({
     onCellDoubleClick,
   });
   const handleCellClick = engine.cellEventNotifier.handleCellClick;
-  // 追加(1.2.0 / 2026-11-09 実アプリの総点検 B-04): activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ
-  //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。serverSide は対象外。
-  //   変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では、既定を 'row' にします(baseline の
-  //   値へ打ち直して Enter すると、その行が外れて次の変更の行を 1 つ飛ばしていた)。
-  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
-  useControllerLifecycle(engine.activeRowFollow, {
-    enabled: activeRowFollowEnabled,
-    activeCell: uiState.activeCell,
-    selection: uiState.selection,
-    rowModel,
-    // 変更(1.2.0 の見直し QG-4): セル / 行の選択のドラッグだけ(列幅のドラッグ中などは付いていく)。
-    dragging: uiState.dragState?.type === 'selection' && uiState.dragState.selectionKind !== 'col',
-    editing: uiState.editingCell !== null,
-    dispatch,
-  });
   useControllerLifecycle(
     engine.activeCellNotifier,
     {
@@ -3626,7 +3697,9 @@ export function useGridShell<T extends object>({
   const cellDoubleClickRef = useRef<(cell: CellCoord, event: MouseEvent) => void>(() => {});
   // 追加(1.4.1 / 2026-11-09 実アプリの総点検 AP-11): 編集のコントローラはここで作ります(押したときに開いたままの custom エディタの
   //   編集を終える endEditLeftOpen をポインタのコントローラへ渡すため。最新の状態は下の useGridEditController が渡す)。
-  const [editController] = useState(() => createEditController<T>());
+  // 変更(2.0.0 / Solid の流儀 SI-2): 編集のコントローラはエンジンが持ちます(編集していた行が動いたときの付け替えを、描くときの
+  //   合わせ直しの中で導くため)。
+  const editController = engine.edit;
 
   const {
     // 追加(フィルハンドル 1A): ヒットテスト(フィルハンドルのドラッグ)。
@@ -3753,7 +3826,7 @@ export function useGridShell<T extends object>({
     canUndo: canUndoRows,
     canRedo: canRedoRows,
     clearHistory: clearUndoHistory,
-  } = useGridHistoryController({
+  } = useGridHistoryController(engine.history, {
     rows,
     // 追加(undo/redo 復元): 履歴エントリへ同梱する現在の UI 状態です。undo/redo 時に
     //   「その編集をしていた場所」へ選択とアクティブセルを戻します。
@@ -3847,9 +3920,9 @@ export function useGridShell<T extends object>({
     gridRootRef,
     scrollContainerRef,
   });
-  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、寄せたページを store へ書き戻す・利用側が替えたページの先頭へ
-  //   スクロールを戻す・先頭の行がずれたらアクティブセルを同じ行へ・入力行で行にしてページを超えたら次のページへ)。onPageChange は
+  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、利用側が替えたページの先頭へスクロールを戻す)。onPageChange は
   //   外部通知なので passive の effect(前に知らせたページと同じなら呼ばない)。
+  // 変更(2.0.0 段 2b): 寄せたページ・アクティブセルの付け替え・入力行の次のページは描くときに導きます(上の pageUiState)。
   useControllerLifecycle(engine.pagination, {
     window: pageWindow,
     options: paginationOptions,
@@ -3858,7 +3931,6 @@ export function useGridShell<T extends object>({
     scrollContainerRef,
     markApiScroll: scrollSync.markApiScroll,
     onPageChange,
-    hasNewRow: newRowActive && !loadingEmpty,
   });
   useEffect(() => {
     engine.pagination.notify();
@@ -4236,6 +4308,14 @@ export function useGridShell<T extends object>({
         : undefined,
     [treeDisplay, findTreeAllOpenDisplay],
   );
+  // 変更(2.0.0 / Solid の流儀 段 3b): 「選んだ範囲だけ」の今の範囲は描くときに導きます(core の resolveScope。入れたときの行のキーと
+  //   今の行モデルから。同じ入力なら同じ値。前は行が変わるたびにコントローラが範囲を書き直していた)。
+  const findReplaceViewSignature = [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, orderedColumnKeys];
+  const findReplaceScope = engine.findReplace.resolveScope(findReplaceSnapshot.scopeAnchor, {
+    rowModel: findSearchRowModel,
+    toViewRow: findToViewRow,
+    viewSignature: findReplaceViewSignature,
+  });
   // 追加(1.16.0 / セルの結合): 検索で結合に隠れたセルを数えない判定(結合の表 = ページの行の数・展開行の開閉・列が変われば作り直す)。
   const findDetailKeys = detailActive ? uiState.expandedDetailRowKeys : null;
   const findPageSize = pageWindow?.pageSize ?? null;
@@ -4258,7 +4338,7 @@ export function useGridShell<T extends object>({
     // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置)。
     multiSelectSeparator: localeTexts.multiSelectSeparator,
     // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲(件数・印・↑↓ も範囲の中だけ)。
-    scope: findReplaceSnapshot.scope,
+    scope: findReplaceScope,
     // 追加(1.16.0 / セルの結合): 結合に隠れたセルは数えない(結合は 1 つのセルとして 1 回。ページ送りではページごとに結ぶ)。
     //   変更(1.16.0 の別視点のレビュー): 結合の表が変わったら(ページの行の数・展開行の開閉・列)探し直す(関数を memo で控える)。
     isHiddenCell: findIsHiddenCell,
@@ -4312,7 +4392,7 @@ export function useGridShell<T extends object>({
           )
       : undefined,
     viewRowCount: fullRowModel.getRowCount(),
-    viewSignature: [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, orderedColumnKeys],
+    viewSignature: findReplaceViewSignature,
   });
   const findReplaceWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -4328,7 +4408,7 @@ export function useGridShell<T extends object>({
     );
   }, [findReplaceWanted, isServerSide]);
   // 「選んだ範囲だけ」の範囲(表のビューの行 × 列)。置換の段を開いているときだけ描きます。
-  const findScope = findSnapshot.open ? findReplaceSnapshot.scope : null;
+  const findScope = findSnapshot.open ? findReplaceScope : null;
 
   // 変更(Solid 版 段階 1-3): 展開トグル列のセルでの Enter / Space の開閉(dogfood DU-04。読み込み済みで開閉できる行だけ)と、
   //   展開行のカードと Tab の順(段階 2 C-N2。最終列の Tab はその行のカードが開いていればカードの最初の要素へ、カードの最後の
@@ -6457,7 +6537,7 @@ export function useGridShell<T extends object>({
         applied={appliedAdvancedFilter}
         store={advancedFilterDraftStore}
         columns={advancedFilterBuilderColumns}
-        describeColumns={filterSortColumns as readonly GridColumn<unknown>[]}
+        describeColumns={filterSortColumns as readonly GridColumn<object>[]}
         choiceRows={filterCandidateRows}
         otherColumnFilterCount={filterManagerEntries.length}
         globalSearchActive={showGlobalFilterRow}
@@ -8170,6 +8250,7 @@ export function useGridShell<T extends object>({
                     section: findReplaceSnapshot.expanded ? (
                       <findReplaceParts.FindReplaceSection
                         snapshot={findReplaceSnapshot}
+                        scopeEnabled={findReplaceScope !== null}
                         matchCount={findSnapshot.matches.length}
                         onReplacementChange={engine.findReplace.setReplacement}
                         onReplace={() => {

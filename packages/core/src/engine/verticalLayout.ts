@@ -47,9 +47,9 @@ export type DetailLayerEntry = {
   virtualRow: VerticalRow;
 };
 
-type DetailIsExpandable<T> = Parameters<typeof resolveDetailRowExtras<T>>[0]['isExpandable'];
+type DetailIsExpandable<T extends object> = Parameters<typeof resolveDetailRowExtras<T>>[0]['isExpandable'];
 
-export type VerticalLayoutInputs<T> = {
+export type VerticalLayoutInputs<T extends object> = {
   isServerSide: boolean;
   // props.autoHeight(有効化フラグ)。
   autoHeight: boolean;
@@ -120,7 +120,7 @@ export type VerticalLayoutResolution = {
 // 変更(差し込み式 段階 4): 行高ストアの部品は機能セットの autoHeight から受けます(createGridEngine が渡す)。無ければ
 //   auto-height は常に無効(uniform / 展開行 / ラベル行の経路だけ)で、行高ストアのモジュールを持ち込みません。
 // 変更(1.20.0): 行ごとの高さの部品も機能セットの rowHeights から受けます(無ければ getRowHeight は効かない)。
-export const createVerticalLayoutResolver = <T,>(
+export const createVerticalLayoutResolver = <T extends object,>(
   autoHeightFeature: AutoHeightFeature | undefined,
   rowHeightsFeature?: RowHeightsFeature | undefined,
 ) => {

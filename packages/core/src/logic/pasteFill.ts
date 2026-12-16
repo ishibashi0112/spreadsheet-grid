@@ -12,7 +12,7 @@ import { normalizeCellRange } from '../model/gridSelectors';
 import { isSyntheticColumnKey } from './detailRow';
 import { isPasteSkippedRow } from './labelRows';
 
-export const expandPasteMatrixToSelection = <T,>(
+export const expandPasteMatrixToSelection = <T extends object,>(
   matrix: readonly (readonly string[])[],
   selection: GridSelection,
   activeCell: CellCoord,

@@ -5,6 +5,7 @@ import {
   isContextMenuRowSelected,
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
+  resolveContextMenuSelectionMove,
 } from './contextMenuTarget';
 import type { GridColumn, GridSelection } from '../model/gridTypes.unbound';
 
@@ -160,5 +161,38 @@ describe('buildCellContextMenuParams / buildBodyContextMenuParams', () => {
     expect(at(fakeTarget('x', 'a'))).toBeNull();
     expect(at(null)).toBeNull();
     expect(at({} as EventTarget)).toBeNull();
+  });
+});
+
+// 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す action。
+describe('resolveContextMenuSelectionMove', () => {
+  const cellParams = (isTargetSelected: boolean, rowIndex = 7) =>
+    ({ target: { type: 'cell', rowIndex, colIndex: 2 }, isTargetSelected }) as unknown as Parameters<
+      typeof resolveContextMenuSelectionMove
+    >[0];
+  const options = { pageStart: 0, enableRangeSelection: true, firstDataCol: 1 };
+  it('範囲の中なら何もしない', () => {
+    expect(resolveContextMenuSelectionMove(cellParams(true), options)).toEqual([]);
+  });
+  it('セルはそのセルだけの範囲とアクティブセル(左クリックと同じ。範囲を足さない)', () => {
+    expect(resolveContextMenuSelectionMove(cellParams(false), options)).toEqual([
+      { type: 'cell/activate', cell: { row: 7, col: 2 } },
+      { type: 'selection/start', cell: { row: 7, col: 2 } },
+      { type: 'selection/end' },
+    ]);
+  });
+  it('範囲の選択の無い表はアクティブセルだけ、行は通し番号からページの中の番号へ戻す', () => {
+    expect(resolveContextMenuSelectionMove(cellParams(false, 57), { ...options, pageStart: 50, enableRangeSelection: false })).toEqual([
+      { type: 'cell/activate', cell: { row: 7, col: 2 } },
+    ]);
+  });
+  it('行番号はその行の範囲', () => {
+    const header = { target: { type: 'rowHeader', rowIndex: 3 }, isTargetSelected: false } as unknown as Parameters<
+      typeof resolveContextMenuSelectionMove
+    >[0];
+    expect(resolveContextMenuSelectionMove(header, options)).toEqual([
+      { type: 'rowSelection/start', row: 3, col: 1 },
+      { type: 'selection/end' },
+    ]);
   });
 });

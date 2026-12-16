@@ -35,7 +35,7 @@ export type RowHeightsTable = {
   invalidValue: unknown;
 };
 
-export type RowHeightsInput<T> = {
+export type RowHeightsInput<T extends object> = {
   rowModel: RowModel<T>;
   rowCount: number;
   rowHeight: number;
@@ -90,7 +90,7 @@ declare const process: { env: { NODE_ENV?: string } };
 // 高さの表を作る関数を返します(グリッドごとに 1 つ。控えを持つ)。
 //   控えは 2 段: 前の表と同じ位置に同じ行のオブジェクトがあればその高さ(書き込み 1 つの後の作り直しはほぼこれで済む。
 //   100 万行で約 15ms)、位置が変わった行は行のオブジェクトごとの控え(WeakMap。並べ替えの後)、どちらにも無ければ関数を呼びます。
-export const createRowHeightsResolver = <T,>() => {
+export const createRowHeightsResolver = <T extends object,>() => {
   let cacheFn: RowHeightFn<T> | null = null;
   let cacheBase = 0;
   let cache = new WeakMap<object, number>();
@@ -161,4 +161,4 @@ export const createRowHeightsResolver = <T,>() => {
   };
 };
 
-export type RowHeightsResolver<T> = ReturnType<typeof createRowHeightsResolver<T>>;
+export type RowHeightsResolver<T extends object> = ReturnType<typeof createRowHeightsResolver<T>>;

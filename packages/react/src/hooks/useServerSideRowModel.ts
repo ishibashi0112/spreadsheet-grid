@@ -18,9 +18,9 @@ export type {
   ServerSideWriteErrorState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/serverSideRowModel';
 
-export type UseServerSideRowModelParams<T> = ServerSideRowModelArgs<T>;
+export type UseServerSideRowModelParams<T extends object> = ServerSideRowModelArgs<T>;
 
-export type UseServerSideRowModelResult<T> = {
+export type UseServerSideRowModelResult<T extends object> = {
   rowModel: RowModel<T>;
   rowCount: number;
   isRowLoaded: (viewIndex: number) => boolean;
@@ -37,7 +37,7 @@ export type UseServerSideRowModelResult<T> = {
   refetching: boolean;
 };
 
-export function useServerSideRowModel<T>(
+export function useServerSideRowModel<T extends object>(
   params: UseServerSideRowModelParams<T>,
 ): UseServerSideRowModelResult<T> {
   const controller = useController(

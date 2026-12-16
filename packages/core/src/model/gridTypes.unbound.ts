@@ -22,41 +22,41 @@ export type UnboundGridTypes = {
   style: any;
 };
 
-export type CellRenderContext<T> = Core.CellRenderContext<T, UnboundGridTypes>;
-export type DetailRowOptions<T> = Core.DetailRowOptions<T, UnboundGridTypes>;
-export type LabelRowOptions<T> = Core.LabelRowOptions<T, UnboundGridTypes>;
+export type CellRenderContext<T extends object> = Core.CellRenderContext<T, UnboundGridTypes>;
+export type DetailRowOptions<T extends object> = Core.DetailRowOptions<T, UnboundGridTypes>;
+export type LabelRowOptions<T extends object> = Core.LabelRowOptions<T, UnboundGridTypes>;
 // 追加(合計行 3A): 合計行(renderCell の ctx が F を持つ)。
-export type TotalRowOptions<T> = Core.TotalRowOptions<T, UnboundGridTypes>;
-export type TotalRowCellContext<T> = Core.TotalRowCellContext<T, UnboundGridTypes>;
+export type TotalRowOptions<T extends object> = Core.TotalRowOptions<T, UnboundGridTypes>;
+export type TotalRowCellContext<T extends object> = Core.TotalRowCellContext<T, UnboundGridTypes>;
 // 追加(フィルハンドル 1A): getFillValue の params が列(F)を持つ。
-export type FillHandleOptions<T> = Core.FillHandleOptions<T, UnboundGridTypes>;
+export type FillHandleOptions<T extends object> = Core.FillHandleOptions<T, UnboundGridTypes>;
 // 追加(1.10.0 / 入力行): placeholder の関数が列(F)を受ける。
-export type GridNewRowOptions<T> = Core.GridNewRowOptions<T, UnboundGridTypes>;
-export type GridFillValueParams<T> = Core.GridFillValueParams<T, UnboundGridTypes>;
-export type CellStyleContext<T> = Core.CellStyleContext<T, UnboundGridTypes>;
+export type GridNewRowOptions<T extends object> = Core.GridNewRowOptions<T, UnboundGridTypes>;
+export type GridFillValueParams<T extends object> = Core.GridFillValueParams<T, UnboundGridTypes>;
+export type CellStyleContext<T extends object> = Core.CellStyleContext<T, UnboundGridTypes>;
 // 追加(F-3): 条件付き書式(chips の関数版が ctx 引数に F を持つ)。
-export type GridConditionalFormat<T> = Core.GridConditionalFormat<T, UnboundGridTypes>;
-export type HeaderRenderContext<T> = Core.HeaderRenderContext<T, UnboundGridTypes>;
+export type GridConditionalFormat<T extends object> = Core.GridConditionalFormat<T, UnboundGridTypes>;
+export type HeaderRenderContext<T extends object> = Core.HeaderRenderContext<T, UnboundGridTypes>;
 // 追加(1.6.0 / 列見出しの多段化): renderHeader の戻り値が F を持つ。
 export type GridColumnGroup = Core.GridColumnGroup<UnboundGridTypes>;
 export type ColumnGroupHeaderRenderContext = Core.ColumnGroupHeaderRenderContext<UnboundGridTypes>;
-export type CellValueFormatterParams<T> = Core.CellValueFormatterParams<T, UnboundGridTypes>;
-export type CellValueFormatter<T> = Core.CellValueFormatter<T, UnboundGridTypes>;
-export type GridColumnEditor<T> = Core.GridColumnEditor<T, UnboundGridTypes>;
+export type CellValueFormatterParams<T extends object> = Core.CellValueFormatterParams<T, UnboundGridTypes>;
+export type CellValueFormatter<T extends object> = Core.CellValueFormatter<T, UnboundGridTypes>;
+export type GridColumnEditor<T extends object> = Core.GridColumnEditor<T, UnboundGridTypes>;
 // 追加(1.7.0 / 検索できる選択エディタ): loadOptions の引数が列(F)を持つ。
-export type GridSelectLoadOptionsParams<T> = Core.GridSelectLoadOptionsParams<T, UnboundGridTypes>;
-export type CellEditorContext<T> = Core.CellEditorContext<T, UnboundGridTypes>;
-export type CellValidationContext<T> = Core.CellValidationContext<T, UnboundGridTypes>;
-export type GridAggFuncParams<T> = Core.GridAggFuncParams<T, UnboundGridTypes>;
-export type GridAggFunc<T> = Core.GridAggFunc<T, UnboundGridTypes>;
-export type GridColumn<T> = Core.GridColumn<T, UnboundGridTypes>;
-export type SpreadsheetGridSlotContext<T> = Core.SpreadsheetGridSlotContext<T, UnboundGridTypes>;
-export type GridContextMenuTarget<T> = Core.GridContextMenuTarget<T, UnboundGridTypes>;
-export type GridContextMenuParams<T> = Core.GridContextMenuParams<T, UnboundGridTypes>;
-export type GridCellRef<T> = Core.GridCellRef<T, UnboundGridTypes>;
-export type GridCellEventParams<T> = Core.GridCellEventParams<T, UnboundGridTypes>;
-export type GridCellDoubleClickParams<T> = Core.GridCellDoubleClickParams<T, UnboundGridTypes>;
-export type ScrollHintOptions<T = unknown> = Core.ScrollHintOptions<T, UnboundGridTypes>;
+export type GridSelectLoadOptionsParams<T extends object> = Core.GridSelectLoadOptionsParams<T, UnboundGridTypes>;
+export type CellEditorContext<T extends object> = Core.CellEditorContext<T, UnboundGridTypes>;
+export type CellValidationContext<T extends object> = Core.CellValidationContext<T, UnboundGridTypes>;
+export type GridAggFuncParams<T extends object> = Core.GridAggFuncParams<T, UnboundGridTypes>;
+export type GridAggFunc<T extends object> = Core.GridAggFunc<T, UnboundGridTypes>;
+export type GridColumn<T extends object> = Core.GridColumn<T, UnboundGridTypes>;
+export type SpreadsheetGridSlotContext<T extends object> = Core.SpreadsheetGridSlotContext<T, UnboundGridTypes>;
+export type GridContextMenuTarget<T extends object> = Core.GridContextMenuTarget<T, UnboundGridTypes>;
+export type GridContextMenuParams<T extends object> = Core.GridContextMenuParams<T, UnboundGridTypes>;
+export type GridCellRef<T extends object> = Core.GridCellRef<T, UnboundGridTypes>;
+export type GridCellEventParams<T extends object> = Core.GridCellEventParams<T, UnboundGridTypes>;
+export type GridCellDoubleClickParams<T extends object> = Core.GridCellDoubleClickParams<T, UnboundGridTypes>;
+export type ScrollHintOptions<T extends object = object> = Core.ScrollHintOptions<T, UnboundGridTypes>;
 export type GridContextMenuActionItem = Core.GridContextMenuActionItem<UnboundGridTypes>;
 export type GridContextMenuLabelItem = Core.GridContextMenuLabelItem<UnboundGridTypes>;
 export type GridContextMenuCustomItem = Core.GridContextMenuCustomItem<UnboundGridTypes>;
@@ -65,4 +65,4 @@ export type GridSlotProps = Core.GridSlotProps<UnboundGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<UnboundGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<UnboundGridTypes>;
 export type GridClassNames = Core.GridClassNames<UnboundGridTypes>;
-export type SpreadsheetGridProps<T> = Core.SpreadsheetGridProps<T, UnboundGridTypes>;
+export type SpreadsheetGridProps<T extends object> = Core.SpreadsheetGridProps<T, UnboundGridTypes>;

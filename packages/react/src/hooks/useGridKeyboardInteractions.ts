@@ -9,7 +9,7 @@ import {
 import { useController } from './useController';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 
-export const useGridKeyboardInteractions = <T,>(
+export const useGridKeyboardInteractions = <T extends object,>(
   args: KeyboardControllerArgs<T>,
 ) => {
   const controller = useController(() => createKeyboardController<T>(), args);

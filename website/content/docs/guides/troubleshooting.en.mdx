@@ -93,9 +93,9 @@ With serverSide (`dataSource`), the grid doesn't hold all rows, so it's empty (w
 
 ## TypeScript
 
-### Type errors in a component wrapping the grid (TS2322)
+### Type errors in a component wrapping the grid (TS2344 / TS2322)
 
-The grid component's type parameter is `T extends object` (rows are objects). `SpreadsheetGridProps<T>` has no constraint, so writing the wrapper as plain `<T>` gives "`T` is not assignable to `object`". Write the wrapper with `<T extends object>` too.
+The type parameter of the grid component, `SpreadsheetGridProps<T>` and the public types that take the same `T` (`GridColumn<T>` and so on) is `T extends object` (rows are objects). Writing the wrapper as plain `<T>` gives "`T` does not satisfy the constraint `object`" (TS2344), so write the wrapper with `<T extends object>` too.
 
 ```tsx tab="React"
 import { SpreadsheetGrid, type SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid';
@@ -112,7 +112,7 @@ export function CompactGrid<T extends object>(props: SpreadsheetGridProps<T>) {
 }
 ```
 
-Adding the same constraint to `SpreadsheetGridProps<T>` is a candidate for the next major (2.0). If you write `<T extends object>`, you won't need to change anything then.
+Since 2.0.0 `SpreadsheetGridProps<T>` and the public types that take the same `T` have the same constraint (in 1.x `SpreadsheetGridProps<T>` had none, and a `<T>` wrapper gave TS2322 where it was passed to the grid).
 
 ## React and Next.js
 

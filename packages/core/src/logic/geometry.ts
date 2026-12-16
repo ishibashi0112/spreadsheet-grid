@@ -4,7 +4,7 @@ import type { GridColumn } from '../model/gridTypes.unbound';
 // 既存: 列の座標計算を共通化するための measurement 型です。
 // ────────────────────────────────────────────────
 
-export type ColumnMeasurement<T> = {
+export type ColumnMeasurement<T extends object> = {
   index: number;
   column: GridColumn<T>;
   start: number;
@@ -18,7 +18,7 @@ export const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
 
 // 追加: columns + columnWidths から、列座標の measurement 一覧を生成します。
-export const buildColumnMeasurements = <T,>(
+export const buildColumnMeasurements = <T extends object,>(
   columns: GridColumn<T>[],
   columnWidths: Record<string, number>,
 ): ColumnMeasurement<T>[] => {
@@ -38,7 +38,7 @@ export const buildColumnMeasurements = <T,>(
 };
 
 // 追加: x 座標から列 index を特定するための二分探索です。
-export const findColumnIndexFromOffset = <T,>(
+export const findColumnIndexFromOffset = <T extends object,>(
   measurements: ColumnMeasurement<T>[],
   offset: number,
 ) => {
@@ -77,7 +77,7 @@ export const findColumnIndexFromOffset = <T,>(
 export type ColumnPane = 'left' | 'center' | 'right';
 
 // 追加(10-A): 列定義から所属ペインを判定します。
-export const getColumnPane = <T,>(column: GridColumn<T>): ColumnPane => {
+export const getColumnPane = <T extends object,>(column: GridColumn<T>): ColumnPane => {
   if (column.pinned === 'left') return 'left';
   if (column.pinned === 'right') return 'right';
   return 'center';
@@ -87,7 +87,7 @@ export const getColumnPane = <T,>(column: GridColumn<T>): ColumnPane => {
 //             pinned-left → center → pinned-right の順になります。
 //             各グループ内では元配列の相対順序が保持されます。
 //             ※ この関数で返る配列が「論理列 index」の基準になります。
-export const reorderColumnsByPane = <T,>(
+export const reorderColumnsByPane = <T extends object,>(
   columns: GridColumn<T>[],
 ): GridColumn<T>[] => {
   const left: GridColumn<T>[] = [];
@@ -109,7 +109,7 @@ export const reorderColumnsByPane = <T,>(
 //   またいで「左固定の列を中央の列の下の階層」に置くことがあるため。グループ元の列は表示から外れるので、ペインの中の位置は
 //   見た目に関係しない)。グループ元の列が 2 つ以上あるときは、グループ元の列は元の位置のまま置き、残りの位置へほかの列を
 //   固定のペインごとに並べます(何度かけても同じ)。グループ元の列が 1 つ以下なら reorderColumnsByPane と同じです。
-export const reorderColumnsByPaneKeepingGroupOrder = <T,>(
+export const reorderColumnsByPaneKeepingGroupOrder = <T extends object,>(
   columns: GridColumn<T>[],
 ): GridColumn<T>[] => {
   let groupedCount = 0;
@@ -131,7 +131,7 @@ export const reorderColumnsByPaneKeepingGroupOrder = <T,>(
 //   下の階層にしたとき)。階層の各段がどのペインの列かは元の columns のまま保ち、同じペインの中の順だけ並べ替えた結果に
 //   従います(ツールパネルで同じペインのグループ元の列どうしを入れ替えたとき)。グループ元の列の固定が変わってペインごとの
 //   数が合わないときは元の順のままにします。グループ元の列の位置(どこに置くか)は reordered のままです。
-export const keepGroupColumnOrder = <T,>(
+export const keepGroupColumnOrder = <T extends object,>(
   original: GridColumn<T>[],
   reordered: GridColumn<T>[],
 ): GridColumn<T>[] => {
@@ -159,7 +159,7 @@ export const keepGroupColumnOrder = <T,>(
 // 追加(10-A): 1 つのペイン内における列の座標情報です。
 //             paneLocalStart / paneLocalEnd はペイン内ローカル座標（0 始まり）です。
 //             logicalIndex は reorder 後の visibleColumns 配列上の index です。
-export type PaneColumnEntry<T> = {
+export type PaneColumnEntry<T extends object> = {
   column: GridColumn<T>;
   logicalIndex: number;
   paneLocalStart: number;
@@ -168,14 +168,14 @@ export type PaneColumnEntry<T> = {
 };
 
 // 追加(10-A): 1 つのペインの geometry 情報です。
-export type PaneGeometry<T> = {
+export type PaneGeometry<T extends object> = {
   pane: ColumnPane;
   entries: PaneColumnEntry<T>[];
   totalWidth: number;
 };
 
 // 追加(10-A): 3 ペイン全体のレイアウト情報です。
-export type GridPaneLayout<T> = {
+export type GridPaneLayout<T extends object> = {
   left: PaneGeometry<T>;
   center: PaneGeometry<T>;
   right: PaneGeometry<T>;
@@ -184,13 +184,13 @@ export type GridPaneLayout<T> = {
 // 追加(11-B4): ペイン分割後の「列ソース」（列 + 論理 index のペア）です。
 //             論理 index は reorder 済み orderedColumns 上の index で、
 //             ペイン geometry を個別に再構築しても不変です。
-export type PaneSourceColumn<T> = {
+export type PaneSourceColumn<T extends object> = {
   column: GridColumn<T>;
   logicalIndex: number;
 };
 
 // 追加(11-B4): orderedColumns を 3 ペインの列ソースへ分割した結果です。
-export type PaneSourceColumns<T> = {
+export type PaneSourceColumns<T extends object> = {
   left: PaneSourceColumn<T>[];
   center: PaneSourceColumn<T>[];
   right: PaneSourceColumn<T>[];
@@ -199,7 +199,7 @@ export type PaneSourceColumns<T> = {
 // 追加(11-B4): reorder 済み orderedColumns を 3 ペインの列ソースへ分割します。
 //             columnWidths に依存しないため、列構成が変わらない限り
 //             結果を memo で固定できます（ライブリサイズ中も不変）。
-export const splitOrderedColumnsByPane = <T,>(
+export const splitOrderedColumnsByPane = <T extends object,>(
   orderedColumns: GridColumn<T>[],
 ): PaneSourceColumns<T> => {
   const groups: PaneSourceColumns<T> = {
@@ -218,7 +218,7 @@ export const splitOrderedColumnsByPane = <T,>(
 
 // 追加(11-B4): 1 ペイン分の解決済み列幅（columnWidths 優先 / column.width フォールバック）を
 //             ペイン内の列順で並べた配列として返す内部 helper です。
-const resolvePaneWidths = <T,>(
+const resolvePaneWidths = <T extends object,>(
   items: PaneSourceColumn<T>[],
   columnWidths: Record<string, number>,
 ): number[] =>
@@ -228,7 +228,7 @@ const resolvePaneWidths = <T,>(
 //             useMemo の依存値として使うことで、「そのペインの幅が実際に変わったとき」
 //             だけ geometry を再構築できます（columnWidths オブジェクトは毎 pointermove で
 //             参照が変わりますが、無関係ペインの幅キーは同一文字列のままです）。
-export const buildPaneWidthsKey = <T,>(
+export const buildPaneWidthsKey = <T extends object,>(
   items: PaneSourceColumn<T>[],
   columnWidths: Record<string, number>,
 ): string => resolvePaneWidths(items, columnWidths).join(',');
@@ -239,7 +239,7 @@ const parsePaneWidthsKey = (widthsKey: string): number[] =>
 
 // 追加(11-B4): 1 ペイン分の PaneGeometry を解決済み幅配列から構築する core です。
 //             旧 buildGridPaneLayout 内部の buildPane と同一ロジックです。
-export const buildPaneGeometry = <T,>(
+export const buildPaneGeometry = <T extends object,>(
   pane: ColumnPane,
   items: PaneSourceColumn<T>[],
   resolvedWidths: number[],
@@ -265,7 +265,7 @@ export const buildPaneGeometry = <T,>(
 // 追加(11-B4): 幅キー文字列から 1 ペイン分の PaneGeometry を構築します。
 //             SpreadsheetGrid 側のペイン別 useMemo（依存 = 列ソース + 幅キー）から
 //             呼ぶ想定です。幅キーは buildPaneWidthsKey で生成された値を渡してください。
-export const buildPaneGeometryFromWidthsKey = <T,>(
+export const buildPaneGeometryFromWidthsKey = <T extends object,>(
   pane: ColumnPane,
   items: PaneSourceColumn<T>[],
   widthsKey: string,
@@ -278,7 +278,7 @@ export const buildPaneGeometryFromWidthsKey = <T,>(
 // 変更(11-B4): 内部実装を splitOrderedColumnsByPane + buildPaneGeometry へ委譲しました。
 //             SpreadsheetGrid 本体はペイン別 useMemo へ移行済みですが、
 //             「一括構築」の互換 API としてテスト・将来利用向けに残しています。
-export const buildGridPaneLayout = <T,>(
+export const buildGridPaneLayout = <T extends object,>(
   orderedColumns: GridColumn<T>[],
   columnWidths: Record<string, number>,
 ): GridPaneLayout<T> => {
@@ -303,14 +303,14 @@ export const buildGridPaneLayout = <T,>(
 };
 
 // 追加(10-A): ペイン + エントリをまとめて返す lookup 結果型です。
-export type PaneColumnLookupResult<T> = {
+export type PaneColumnLookupResult<T extends object> = {
   pane: ColumnPane;
   entry: PaneColumnEntry<T>;
 };
 
 // 追加(10-A): 論理列 index からペインとローカル座標を逆引きします。
 //             見つからない場合は null を返します。
-export const lookupPaneColumn = <T,>(
+export const lookupPaneColumn = <T extends object,>(
   layout: GridPaneLayout<T>,
   logicalIndex: number,
 ): PaneColumnLookupResult<T> | null => {
@@ -332,7 +332,7 @@ export const lookupPaneColumn = <T,>(
 
 // 追加(10-A): ペイン内ローカル x 座標から論理列 index を特定します。
 //             pointer interaction でペインごとにヒットテストするために使います。
-export const findLogicalIndexFromPaneOffset = <T,>(
+export const findLogicalIndexFromPaneOffset = <T extends object,>(
   paneGeometry: PaneGeometry<T>,
   offset: number,
 ): number => {
@@ -374,7 +374,7 @@ export const findLogicalIndexFromPaneOffset = <T,>(
 //   どの midpoint よりも右なら末尾(= entries.length)を返します。空ペインは 0。
 //   ※ ヘッダー D&D のドロップ先 slot 算出に使います(findLogicalIndexFromPaneOffset が
 //      「どのセル上か」を返すのに対し、こちらは「列と列の境界(=挿入位置)」を返します)。
-export const findPaneDropSlot = <T,>(
+export const findPaneDropSlot = <T extends object,>(
   paneGeometry: PaneGeometry<T>,
   paneLocalOffset: number,
 ): number => {
@@ -391,7 +391,7 @@ export const findPaneDropSlot = <T,>(
 
 // 追加(13-B3-2): スロット index → ペインローカル境界 x(ドロップインジケータの描画位置)。
 //   slot<件数: そのエントリの paneLocalStart / slot>=件数: totalWidth(末尾) / 空ペイン: 0。
-export const paneDropSlotBoundaryX = <T,>(
+export const paneDropSlotBoundaryX = <T extends object,>(
   paneGeometry: PaneGeometry<T>,
   slot: number,
 ): number => {
@@ -403,7 +403,7 @@ export const paneDropSlotBoundaryX = <T,>(
 };
 
 // 追加(10-A): 3 ペインそれぞれに pinned 列が何本あるかを返す convenience helper です。
-export const countPinnedColumns = <T,>(
+export const countPinnedColumns = <T extends object,>(
   layout: GridPaneLayout<T>,
 ): { left: number; center: number; right: number } => ({
   left: layout.left.entries.length,
@@ -413,7 +413,7 @@ export const countPinnedColumns = <T,>(
 
 // 追加(10-A): pinned 列が 1 本もなければ true を返します。
 //             10-B 以降で「従来の単一スクロール描画にフォールバックするか」の判定に使います。
-export const isPlainLayout = <T,>(layout: GridPaneLayout<T>): boolean =>
+export const isPlainLayout = <T extends object,>(layout: GridPaneLayout<T>): boolean =>
   layout.left.entries.length === 0 && layout.right.entries.length === 0;
 // ────────────────────────────────────────────────
 // 追加(10-D): Overlay / Editor をペイン別座標系で描画するための helper 群です。
@@ -440,7 +440,7 @@ export type PaneColumnExtentMap = Record<ColumnPane, PaneColumnExtent | null>;
 
 // 追加(10-D): 1 ペイン分の extent を、論理列 index 範囲 [startLogicalIndex, endLogicalIndex]
 //             （両端含む）から求める内部 helper です。
-const computeExtentForPane = <T,>(
+const computeExtentForPane = <T extends object,>(
   geometry: PaneGeometry<T>,
   startLogicalIndex: number,
   endLogicalIndex: number,
@@ -469,7 +469,7 @@ const computeExtentForPane = <T,>(
 
 // 追加(10-D): 論理列 index 範囲から、3 ペインそれぞれの水平 extent を求めます。
 //             cell / col 選択や行ヘッダー以外の overlay の水平範囲決定に使います。
-export const computePaneColumnExtents = <T,>(
+export const computePaneColumnExtents = <T extends object,>(
   layout: GridPaneLayout<T>,
   startLogicalIndex: number,
   endLogicalIndex: number,
@@ -486,7 +486,7 @@ export const computePaneColumnExtents = <T,>(
 // 追加(10-D): 「全列」を覆う extent を 3 ペイン分求めます（行選択 overlay 用）。
 //             各ペインは自分の列領域全幅（0 〜 totalWidth）を覆います。
 //             列が無いペインは null になります。
-export const computeFullWidthPaneExtents = <T,>(
+export const computeFullWidthPaneExtents = <T extends object,>(
   layout: GridPaneLayout<T>,
 ): PaneColumnExtentMap => {
   const toExtent = (geometry: PaneGeometry<T>): PaneColumnExtent | null =>
@@ -509,7 +509,7 @@ export type SinglePaneColumnExtent = {
   extent: PaneColumnExtent;
 };
 
-export const computeSinglePaneColumnExtent = <T,>(
+export const computeSinglePaneColumnExtent = <T extends object,>(
   layout: GridPaneLayout<T>,
   logicalIndex: number,
 ): SinglePaneColumnExtent | null => {

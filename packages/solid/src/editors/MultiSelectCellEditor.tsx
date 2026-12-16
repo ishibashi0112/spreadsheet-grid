@@ -36,11 +36,11 @@ import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/int
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
-import { outsideGraphApply } from '../primitives/effectApply';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type MultiSelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -130,7 +130,7 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
   const [snapshot, setSnapshot] = createSignal(controller.getSnapshot(), { name: 'multiSelectSnapshot' });
   createEffect(
     () => props.options,
-    outsideGraphApply((options) => controller.setOptions(options)),
+    (options) => controller.setOptions(options),
     { name: 'multiSelectOptions' },
   );
   // 選びかけは、編集していた行が表から外れたときに確定します(フォーカスが外れたときと同じ。React 版と同じ)。
@@ -199,21 +199,24 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
   onCleanup(() => {
     disposed = true;
   });
-  let measuredKey: string | undefined;
+  // 変更(2.0.0 / Solid の流儀 段 3b): 測り直すだけで compute の値は使わないので、apply は引数を取りません(SearchSelectCellEditor と同じ)。
+  let measuredOnce = false;
   createEffect(
-    () => `${visibleRows()}:${props.cellTop ?? 0}:${props.cellLeft ?? 0}`,
-    outsideGraphApply((key) => {
-      const previous = measuredKey;
-      measuredKey = key;
-      if (previous !== undefined && previous !== key) {
+    // 変わったかは memo が比べます(Solid 2 の effect は compute の値を比べない)。
+    createMemo(() => `${visibleRows()}:${props.cellTop ?? 0}:${props.cellLeft ?? 0}`),
+    () => {
+      if (measuredOnce) {
         measure();
       }
-    }),
+      measuredOnce = true;
+    },
     { name: 'multiSelectMeasure' },
   );
   createEffect(
     () => [snapshot().results, scroller(), viewportHeight()] as const,
-    outsideGraphApply(([, element, height]) => reveal(element, height)),
+    // 変更(2.0.0 / Solid の流儀 段 3b): 書く値(一覧のスクロール位置)は今のスクロール位置(DOM)を測って決まるので、キーで動かした
+    //   ときと同じく、その時点の一覧の要素と高さを読んで見せます(apply は引数を取らない = 公式の手引きの「測ることの手間」)。
+    () => reveal(untrack(scroller), untrack(viewportHeight)),
     { name: 'multiSelectReveal' },
   );
 
@@ -252,7 +255,7 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
     const list = results();
     const window_ = resolveSelectListWindow(scrollTop(), viewportHeight(), rowHeight, list.length);
     return list.slice(window_.start, window_.end).map((result, offset) => ({ result, index: window_.start + offset }));
-  });
+  }, { equals: sameFields });
   const listShown = () => placement() !== null && results().length > 0;
   const activeId = () => {
     const { highlight } = snapshot();

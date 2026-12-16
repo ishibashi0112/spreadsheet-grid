@@ -50,10 +50,11 @@ import type { ColumnFilterDateInputRenderer } from './ColumnFilterPopover';
 import type { FilterPopoverViews } from './lazyPopups';
 import type { FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
 import type { JSX } from '@solidjs/web';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
-export type ColumnFilterPopoverHostProps<T> = {
+export type ColumnFilterPopoverHostProps<T extends object> = {
   filterPopover: FilterPopover<T>;
   // 追加(段階 3-3): ポップオーバーの部品(別のチャンク)。読み込み前は null で、そのあいだは何も描かない(React 版と同じ)。
   views: () => FilterPopoverViews | null;
@@ -72,7 +73,7 @@ export type ColumnFilterPopoverHostProps<T> = {
   columnTitles?: ReadonlyMap<string, string> | null | undefined;
 };
 
-export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T>) {
+export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPopoverHostProps<T>) {
   const filterPopover = props.filterPopover;
   const openedColumn = filterPopover.openedColumn;
   const openedType = filterPopover.openedFilterType;
@@ -134,8 +135,10 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
 
   const collectColumn = createMemo(() => (usesAsyncOptions() ? null : openedColumn()));
   const numeric = createMemo(() => openedType() === 'numberSet');
-  const syncResult = createMemo(() =>
-    resolveSyncSelectOptions(collectColumn(), optionRows().length, getOpenedColumnRawValueAt(), numeric()),
+  const syncResult = createMemo(
+    () =>
+      resolveSyncSelectOptions(collectColumn(), optionRows().length, getOpenedColumnRawValueAt(), numeric()),
+    { equals: sameFields },
   );
   const sourceKey = createMemo(() => {
     const column = collectColumn();
@@ -164,14 +167,16 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
 
   // 派生値とコマンド(core engine/filterPopoverCommands)。
   const resolveDerived = createFilterPopoverDerivedResolver<T>();
-  const derived = createMemo(() =>
-    resolveDerived({
-      openedFilterColumn: openedColumn(),
-      openedFilterType: openedType(),
-      openedFilterSelectOptions: optionsResult().options,
-      openedFilterAllValues: optionsResult().allValues,
-      columnFilters: props.columnFilters,
-    }),
+  const derived = createMemo(
+    () =>
+      resolveDerived({
+        openedFilterColumn: openedColumn(),
+        openedFilterType: openedType(),
+        openedFilterSelectOptions: optionsResult().options,
+        openedFilterAllValues: optionsResult().allValues,
+        columnFilters: props.columnFilters,
+      }),
+    { equals: sameFields },
   );
   const commands = createFilterPopoverCommands<T>();
   connectController(commands, () => ({

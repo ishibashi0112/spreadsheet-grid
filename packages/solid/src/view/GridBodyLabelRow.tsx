@@ -13,10 +13,10 @@ import { px } from '../primitives/style';
 import type { GridPaneKind } from './GridHeaderRow';
 
 // ラベル行の中身を描く関数(中央ペインだけ。帯だけのペインは null)。
-export type GridLabelRowRenderContent<T> = (ctx: LabelRowRenderContext<T>) => JSX.Element;
+export type GridLabelRowRenderContent<T extends object> = (ctx: LabelRowRenderContext<T>) => JSX.Element;
 
 // render へ渡す文脈を、読んだときに引く形で作ります(ラベル行の記述子・位置・行キーは accessor)。
-export const createLabelRowRenderContext = <T,>(
+export const createLabelRowRenderContext = <T extends object,>(
   labelRow: () => GridLabelRow<T>,
   rowIndex: () => number,
   rowKey: () => GridRowKey,
@@ -47,7 +47,7 @@ export const createLabelRowRenderContext = <T,>(
   };
 };
 
-type GridBodyLabelRowProps<T> = {
+type GridBodyLabelRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   rowIndex: number;
@@ -70,7 +70,7 @@ type GridBodyLabelRowProps<T> = {
   slots: GridResolvedSlots;
 };
 
-export function GridBodyLabelRow<T>(props: GridBodyLabelRowProps<T>) {
+export function GridBodyLabelRow<T extends object>(props: GridBodyLabelRowProps<T>) {
   const ctx = createLabelRowRenderContext<T>(
     () => props.labelRow,
     () => props.rowIndex + (props.rowIndexOffset ?? 0),

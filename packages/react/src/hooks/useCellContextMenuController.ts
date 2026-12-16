@@ -15,7 +15,7 @@ type UseCellContextMenuControllerArgs = {
   gridRootRef: RefObject<HTMLDivElement | null>;
 };
 
-export const useCellContextMenuController = <T,>({
+export const useCellContextMenuController = <T extends object,>({
   gridRootRef,
 }: UseCellContextMenuControllerArgs) => {
   const controller = useController(() => createContextMenuController<T>(), {

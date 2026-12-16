@@ -11,6 +11,33 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- `/ai`: `onApply` の知らせに `kept`(AI では変えずに残した条件の文)を足しました。
+
+### 変更
+
+- 行の型の型引数を、グリッドの部品と同じ `T extends object` にそろえました: `SpreadsheetGridProps<T>` と、同じ `T` を受ける公開の型(`GridColumn<T>` / `SpreadsheetGridHandle<T>` / `CellRenderContext<T>` / `GridContextMenuParams<T>` / `GridChanges<T>` / `ServerSideDataSource<T>` など、行の型を受ける型すべて。React 版・Solid 版・core とも)。行にオブジェクトを使う普通の書き方では何も変わりません。グリッドを包む汎用の部品を `<T>` のまま書いていたときは `<T extends object>` にしてください(1.x は `SpreadsheetGridProps<T>` だけ制約が無く、グリッドへ渡す所で TS2322 でした。今は宣言の所で TS2344)。`ScrollHintOptions` の型引数の既定は `unknown` から `object` へ(S4-06)。
+- 右クリックメニューの `params`(型 `GridContextMenuParams`)の `revertItems` / `defaultItems` / `selectionRanges` を、省略可から必須の項目にしました(グリッドは 1.x からいつも入れていたので、読むコードの `?? []` は要らなくなります。テストなどで `params` を自分で作っているときは 3 つを足してください)。下部バーなどのスロットの文脈(`SpreadsheetGridSlotContext`)の `selectionRanges` などは省略可のままです(T3-07)。
+
+### 挙動の変化
+
+- やり直す(`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`)の後は、やり直した変更のセルを選びます(Excel と同じ。ページ送りの表ではそのセルのページへ替わる)。やり直した後の元に戻すも、やり直すを押した所ではなく変更のセルへ戻ります。1.x は元に戻す / やり直すを押したときの所へ戻っていたので、見えない所で値が戻ったり、ほかのページへ替わったりしていました(UR-1)。
+- Excel のキー(`Ctrl+X` / `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`)が、`excelShortcuts` を書かない表でも 7 つとも効きます(1.x の既定は `Ctrl+X` の切り取りだけ)。グリッドにフォーカスがある間は `Ctrl+D` / `Ctrl+R` がブラウザのブックマーク / 再読み込みの代わりにグリッドの操作になります。止めるときは `excelShortcuts={false}`(切り取りも止める)、1.x と同じ形にするときは 6 つのキーを `false` と書きます(`{ fillDown: false, fillRight: false, fillSelection: false, today: false, selectRow: false, selectColumn: false }`)。自分でこれらのキーを処理している表は、グリッドが受けたキーの `event.defaultPrevented` が `true` なのでそれを見て止めてください。`/lite` は `excelShortcutsFeature` を入れたときだけ 6 つが効きます(XK-1)。
+- date のエディタの既定がカレンダーになります(`picker` を書かない date。セルがそのまま文字の入力欄になり、下にグリッドの見た目のカレンダーが出る。`2026/3/15`・`3/15`・`315` も読む。`↑` / `↓` は日付を 1 日ずつ動かす)。1.x の既定のブラウザの `<input type="date">` は `editor: { type: 'date', picker: 'native' }` と書けば使えます。タッチが主の端末で値から開いたとき、`/lite` で `dateTimeEditorsFeature` を入れない構成は今までどおりブラウザの日付の入力欄です(`picker` を書かない date では開発時の警告も出ません)。テストで date のセルの入力欄を `'YYYY-MM-DD'` で書いていたものはそのまま動きますが、`input[type="date"]` で探していたものは文字の入力欄を探すように直します(DC-1)。
+- 複数の範囲の選択(`Ctrl` / Mac は `⌘` を押しながらセル・行番号・列見出しを押す・ドラッグして範囲を足す)が、`multiRangeSelection` を書かない表でも効きます(1.x は書いた表だけ。1.x の既定では `Ctrl+クリック` は普通のクリックと同じで、範囲は 1 つ)。足した範囲は 1px の枠で残り、下部バーの番地と数・選択範囲の集計・`Delete`・コピー(行か列がそろうとき)・標準の右クリックの項目はすべての範囲に効きます。チェックボックスの列のセルを `Ctrl` を押しながら押したときも、値を切り替えずに範囲を足します(1.x は値を切り替えていた)。`onCellClick` で `ctrlKey` / `metaKey` を見て自分の操作に使っている表や、範囲を 1 つに保ちたい表は `multiRangeSelection={false}` と書けば 1.x と同じです。`/lite` は今までどおり `multiRangeSelectionFeature` を入れた構成だけで効き(入れない構成は書かなければ警告しません)、Mac の `Ctrl+クリック`(右クリック)とタッチでは足しません。
+- 右クリックメニュー(`enableContextMenu`)を、選んだ範囲の外(足した範囲のどれにも入らない所)で右クリックして開くと、選択とアクティブセルをそのセル(行番号ならその行)へ移してから開きます(Excel・Google スプレッドシートと同じ。1.x は選択を動かさず、メニューの対象だけをそのセルにしていた)。範囲の中の右クリックは今までどおり範囲のまま、キー(`Shift+F10` / メニューキー)で開くときと編集中は移しません。そのため `params.isTargetSelected` は、マウスの右クリックではいつも `true` になり、`params.selection` / `activeCell` / `selectionRanges` は移した後の選択で、通知は `onActiveCellChange`(移したセル)→ `getContextMenuItems` → `onContextMenuOpen` の順です。標準の項目(`enableContextMenu="standard"`)の効く範囲は 1.x と同じ(外ならそのセルだけ)です。
+- `/ai`(`GridAskBar` / `useGridAsk` / `readGridAskAnswer` とエージェントの道具の `set_view`): replace の答えで、AI が変えない条件の列(2 つ目の条件のある列・「含む」以外の列)を触れずに残したことの知らせ(文言 `conditionsKept`)を、使えなかった部分(`dropped`)ではなく残した条件(`kept`)に入れます(詳細フィルターと同じ。1.x は使えなかった部分の枠に出していた)。バーでは使えなかった部分の枠ではなくチップの下に出します(列の条件そのものは今までどおりチップにも出て、× で外せます)。`dropped` を「AI が失敗した数」として記録しているときは、`kept` を数えないようにしてください。
+
+### core の破壊的変更
+
+- `createGridEngine` と型 `GridEngine` / `GridEngineInit` の型引数を `T extends object` にしました(行はオブジェクト)。
+- 行の並びが変わったときの状態の合わせ直し(消えた行を指すアクティブセル・選択・編集の付け替え・行選択・展開行・入力行・元に戻した行・ページの寄せなど)を、描いた後に store へ書き戻す形から、描くときに導く形へ変えました。core を直接使って表を組むときは、`createGridStore` の 4 つ目の引数 `present` を渡し、描くたびに `engine.alignPageState`(1 段目)と `engine.alignUiState`(2 段目。入力の型 `GridAlignInputs`)で今の状態を導きます。store の `getState()` は合わせ直した値、新しい `getRawState()` は持っている値そのものです。編集と履歴のコントローラはエンジンが持ちます(`engine.edit` / `engine.history`)。
+- `GridCoreFeatures` の機能の部品に足したもの(機能の部品を自分で書いているときは足してください): 検索と置換の `resolveScope`(スナップショットの `scope` は `scopeAnchor` に)、変更の追跡の `align`(描くときに未保存の印を導く)、行の編集の `noteUiState`。
+- `GridViewState` に `viewportClientHeight`(スクロールの入れ物の高さそのもの。scrollSyncController が書く)を足しました。
+
 ## 1.21.1 — 2026-12-15
 
 React 版と core の変更はありません(Solid 版だけの変更は [Solid 版の変更履歴](./packages/solid/CHANGELOG.md)の 1.21.1)。

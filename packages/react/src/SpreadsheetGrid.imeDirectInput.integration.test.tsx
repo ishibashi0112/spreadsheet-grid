@@ -27,7 +27,8 @@ const initialRows: Row[] = [
 const columns: GridColumn<Row>[] = [
   { key: 'name', title: '名前', width: 160 },
   { key: 'qty', title: '数量', width: 100, editor: { type: 'number' } },
-  { key: 'day', title: '日付', width: 120, editor: { type: 'date' } },
+  // 変更(2.0.0 / DC-1): date の既定はカレンダー(変換を受ける)なので、変換を捨てる列はブラウザの日付の入力欄 picker: 'native'。
+  { key: 'day', title: '日付', width: 120, editor: { type: 'date', picker: 'native' } },
 ];
 
 let restore: () => void;

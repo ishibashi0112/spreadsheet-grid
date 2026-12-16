@@ -127,7 +127,7 @@ export type GridAgentTools = {
   execute: (name: string, input: unknown, options?: GridAgentExecuteOptions) => Promise<GridAgentToolOutput>;
 };
 
-export type GridAgentToolsOptions<T> = Omit<GridAskOptions<T>, 'columns'> & {
+export type GridAgentToolsOptions<T extends object> = Omit<GridAskOptions<T>, 'columns'> & {
   /** グリッドのハンドル(React の ref か、ハンドルを返す関数)。 */
   grid: { readonly current: GridAgentTarget | null | undefined } | (() => GridAgentTarget | null | undefined);
   /** グリッドと同じ列定義(`/ai` の `GridAskOptions.columns` と同じ)。 */
@@ -269,7 +269,7 @@ const SAVE_WAIT_MS = 10000;
  * AI エージェントがグリッドを操作する道具を作ります(1.14.0 から)。`tools` を `registerGridAgentTools` で
  * ブラウザのエージェント(WebMCP)へ登録するか、`definitions` を自分のチャットの AI に渡して `execute` で動かします。
  */
-export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): GridAgentTools => {
+export const createGridAgentTools = <T extends object,>(options: GridAgentToolsOptions<T>): GridAgentTools => {
   const prefix = toToolPrefix(options.name);
   const maxRows = readLimit(options.readRows, 'maxRows', DEFAULT_MAX_ROWS);
   const maxSelectionCells = readLimit(options.readSelection, 'maxCells', DEFAULT_MAX_CELLS);
@@ -746,7 +746,7 @@ export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): Gri
       `Change how the data table is viewed: filters (which rows to show), the sort order, a quick text search and hidden columns. It never changes the data.${table} Call ${getView.name} first to see the columns, their ops and what is allowed.`,
       ...gridAskViewRules,
       '- Change filters, the sort, the search and hidden columns only when get_view says it is allowed. hide and show list column keys.',
-      'It returns the row counts after the change, any parts it could not use (dropped) and the conditions it kept as they are (kept: an advanced filter set in the grid, which it cannot change).',
+      'It returns the row counts after the change, any parts it could not use (dropped) and the conditions it kept as they are (kept: an advanced filter set in the grid, or the conditions of a column it cannot change).',
     ].join('\n'),
     inputSchema: buildGridAskSchema(
       visibleColumns.map((column) => column.key),
@@ -783,7 +783,7 @@ export const createGridAgentTools = <T,>(options: GridAgentToolsOptions<T>): Gri
         ok: true,
         changed: result.changed,
         dropped: result.dropped,
-        // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター)。dropped には入れない。
+        // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。2.0.0 から AI が変えない条件の列も)。dropped には入れない。
         kept: result.kept ?? [],
         rowCounts: getTarget()?.getRowCounts() ?? null,
       };

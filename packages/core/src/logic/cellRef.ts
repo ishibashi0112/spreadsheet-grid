@@ -9,7 +9,7 @@ import type { CellCoord, GridCellRef, GridColumn, RowModel } from '../model/grid
 import { isSyntheticColumnKey } from './detailRow';
 import { getCellValue } from '../utils/permissions';
 
-export const resolveGridCellRef = <T,>(
+export const resolveGridCellRef = <T extends object,>(
   rowModel: RowModel<T>,
   columns: readonly GridColumn<T>[],
   cell: CellCoord,
@@ -45,7 +45,7 @@ export const resolveGridCellRef = <T,>(
 // 「同じセル」の判定です(onActiveCellChange の同値抑止)。行キー / 列キーに加えて位置(view 行 / 論理列)も
 //   比べます。座標が同じでもソート等でその位置の行が変われば行キーが変わるため「別のセル」になります。
 //   行データ(row / value)の中身の変化だけでは別のセルとは見なしません。
-export const isSameGridCellRef = <T,>(
+export const isSameGridCellRef = <T extends object,>(
   a: GridCellRef<T> | null,
   b: GridCellRef<T> | null,
 ): boolean => {

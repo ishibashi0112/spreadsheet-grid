@@ -32,9 +32,9 @@ import type { SpreadsheetGridProps } from '../model/gridTypes';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
-type ControllerArgs<T> = FillHandleControllerArgs<T>;
+type ControllerArgs<T extends object> = FillHandleControllerArgs<T>;
 
-export type FillHandleInputs<T> = {
+export type FillHandleInputs<T extends object> = {
   fillHandle: () => SpreadsheetGridProps<T>['fillHandle'];
   readOnly: () => boolean;
   isServerSide: () => boolean;
@@ -70,7 +70,7 @@ export type FillOverlayRect = { left: number; top: number; width: number; height
 
 export type FillHandleState = {
   controller: Pick<
-    FillHandleController<unknown>,
+    FillHandleController<object>,
     | 'handlePointerDown'
     | 'toggleMenu'
     | 'closeMenu'
@@ -91,7 +91,7 @@ export type FillHandleState = {
   chip: () => { pane: ColumnPane; position: { x: number; y: number } } | null;
 };
 
-export function createFillHandle<T>(inputs: FillHandleInputs<T>): FillHandleState {
+export function createFillHandle<T extends object>(inputs: FillHandleInputs<T>): FillHandleState {
   const controller = createFillHandleController<T>();
   const options = createMemo(() => {
     const fillHandle = inputs.fillHandle();

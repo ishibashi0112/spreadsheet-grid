@@ -230,7 +230,7 @@ export const createHeaderFilterController = (options?: {
     if (column.field === 'choice') {
       return false;
     }
-    const draft = store.getSnapshot().draft;
+    const draft = currentDraft();
     if (draft !== null && draft.columnKey === column.key) {
       return true;
     }
@@ -250,11 +250,45 @@ export const createHeaderFilterController = (options?: {
     return view.type === 'input' ? view : null;
   };
 
+  // 追加(2.0.0 / Solid の流儀 段 3b): ほかの所(列フィルターの画面・チップの ×・applyState など)で同じ列の条件が変わった打ちかけは、
+  //   持っている値を書き直さず、読むときに記述子の書き方へ直して見せます(欄で表せなくなったら打ちかけは無い = 要約)。描く側は
+  //   今の条件を viewOf へ渡すので、条件が変わった描画でそのまま新しい欄になります。これまでは描いた後の update が書き直していて、
+  //   欄がもう 1 回描き直されていた(Solid の開発時の EFFECT_RELAY_TEAR。詳細フィルターの下書き = 適用した値が同じ間だけ下書き、
+  //   と同じ形)。IME の変換中は打っている文字のまま(確定した文字の適用が勝つ。compositionEnd)。
+  const presentDraftFor = (
+    draft: HeaderFilterDraft,
+    column: HeaderFilterColumnInfo,
+    current: ColumnFilterValue | undefined,
+  ): HeaderFilterDraft | null => {
+    if (draft.composing) {
+      return draft;
+    }
+    const changed =
+      current === undefined || draft.known === undefined ? current !== draft.known : !isSameColumnFilterValue(current, draft.known);
+    if (!changed) {
+      return draft;
+    }
+    const base = baseOf(column, current);
+    return base === null
+      ? null
+      : { ...draft, text: base.text, operator: base.operator, pending: false, invalid: false, known: current };
+  };
+  // 今の打ちかけ(読むときに直したもの)。イベントの処理はこれを元に書きます。
+  const currentDraft = (): HeaderFilterDraft | null => {
+    const draft = store.getSnapshot().draft;
+    if (draft === null) {
+      return null;
+    }
+    const column = columnOf(draft.columnKey);
+    return column === undefined || column.field === 'choice'
+      ? null
+      : presentDraftFor(draft, column, args.columnFilters[draft.columnKey]);
+  };
+
   // 打ちかけを読んで適用します。読めなければ invalid の印だけ(適用しない)。
   const apply = (columnKey: string) => {
     clearTimer();
-    const snapshot = store.getSnapshot();
-    const draft = snapshot.draft;
+    const draft = currentDraft();
     const column = columnOf(columnKey);
     if (draft === null || draft.columnKey !== columnKey || column === undefined || column.field === 'choice' || draft.composing) {
       return;
@@ -297,9 +331,9 @@ export const createHeaderFilterController = (options?: {
   };
 
   const ensureDraft = (columnKey: string): HeaderFilterDraft | null => {
-    const draft = store.getSnapshot().draft;
-    if (draft !== null && draft.columnKey === columnKey) {
-      return draft;
+    const stored = store.getSnapshot().draft;
+    if (stored !== null && stored.columnKey === columnKey) {
+      return currentDraft();
     }
     const column = columnOf(columnKey);
     if (column === undefined || column.field === 'choice') {
@@ -359,29 +393,12 @@ export const createHeaderFilterController = (options?: {
         dropDraft();
         return;
       }
-      const current = args.columnFilters[draft.columnKey];
-      const changed =
-        current === undefined || draft.known === undefined ? current !== draft.known : !isSameColumnFilterValue(current, draft.known);
-      if (!changed) {
-        return;
-      }
-      if (draft.composing) {
-        // IME の変換中は書き直さない(変換を壊さない。確定した文字の適用で上書きする)。
-        setDraft({ ...draft, known: current });
-        return;
-      }
       // 変更(1.17.0 の実アプリの点検 HF1-04 ほか): 適用していない打ちかけがあっても、ほかの所の変更を出します(打ちかけと待ちは
       //   捨てる)。残すと 300ms 後に打ちかけが applyState などの条件を上書きしていた。
-      if (draft.pending) {
+      // 変更(2.0.0 / Solid の流儀 段 3b): 打ちかけは書き直しません(読むときに直す = presentDraftFor)。待っている適用だけ止めます。
+      if (draft.pending && presentDraftFor(draft, column, args.columnFilters[draft.columnKey]) !== draft) {
         clearTimer();
       }
-      // ほかの所で変わった: 記述子の書き方へ書き直す(欄で表せなくなったら打ちかけを捨てて要約に)。
-      const base = baseOf(column, current);
-      setDraft(
-        base === null
-          ? null
-          : { ...draft, text: base.text, operator: base.operator, pending: false, invalid: false, known: current },
-      );
     },
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
@@ -390,8 +407,9 @@ export const createHeaderFilterController = (options?: {
       if (column.field === 'choice') {
         return { type: 'choice', active: current !== undefined };
       }
-      const draft = store.getSnapshot().draft;
-      if (draft !== null && draft.columnKey === column.key) {
+      const stored = store.getSnapshot().draft;
+      const draft = stored !== null && stored.columnKey === column.key ? presentDraftFor(stored, column, current) : null;
+      if (draft !== null) {
         return { type: 'input', text: draft.text, operator: draft.operator, invalid: draft.invalid, active: current !== undefined };
       }
       const view = describeHeaderFilterView(current, column.field, column.withOperators);
@@ -405,10 +423,11 @@ export const createHeaderFilterController = (options?: {
       if (snapshot.focusedColumnKey === columnKey && snapshot.draft?.columnKey === columnKey) {
         return;
       }
-      if (snapshot.draft !== null && snapshot.draft.columnKey !== columnKey) {
+      const previous = currentDraft();
+      if (previous !== null && previous.columnKey !== columnKey) {
         // 前の欄の待っている文字を適用してから移る。
-        if (snapshot.draft.pending && !snapshot.draft.invalid) {
-          apply(snapshot.draft.columnKey);
+        if (previous.pending && !previous.invalid) {
+          apply(previous.columnKey);
         }
         clearTimer();
       }
@@ -419,7 +438,7 @@ export const createHeaderFilterController = (options?: {
       if (snapshot.focusedColumnKey !== columnKey) {
         return;
       }
-      const draft = snapshot.draft;
+      const draft = currentDraft();
       if (draft !== null && draft.columnKey === columnKey && draft.pending && !draft.invalid && !draft.composing) {
         apply(columnKey);
       }
@@ -453,7 +472,9 @@ export const createHeaderFilterController = (options?: {
       if (draft === null) {
         return;
       }
-      setDraft({ ...draft, text, composing: false, pending: true, invalid: false });
+      // 変換中にほかの所で条件が変わっていても、確定した文字の適用が勝ちます(今の条件を元にした打ちかけにする)。
+      const known = draft.composing ? args.columnFilters[columnKey] : draft.known;
+      setDraft({ ...draft, text, composing: false, pending: true, invalid: false, known });
       schedule(columnKey);
     },
     setOperator: (columnKey, operator) => {
@@ -524,7 +545,7 @@ export const createHeaderFilterController = (options?: {
             args.focusField(columnKey, 'field');
             return true;
           }
-          const draft = store.getSnapshot().draft;
+          const draft = currentDraft();
           if (draft !== null && draft.columnKey === columnKey && draft.pending) {
             apply(columnKey);
           }

@@ -13,7 +13,7 @@ import { toAggregatableNumber } from './aggregation';
 import { isSyntheticColumnKey } from './detailRow';
 import { getCellValue } from '../utils/permissions';
 
-export type SelectionAggregateTarget<T> = {
+export type SelectionAggregateTarget<T extends object> = {
   startRow: number;
   endRow: number;
   // 範囲内のデータ列(合成列を除く)。
@@ -23,10 +23,10 @@ export type SelectionAggregateTarget<T> = {
   parts?: readonly SelectionAggregatePart<T>[] | undefined;
 };
 
-export type SelectionAggregatePart<T> = { startRow: number; endRow: number; columns: GridColumn<T>[]; offset: number };
+export type SelectionAggregatePart<T extends object> = { startRow: number; endRow: number; columns: GridColumn<T>[]; offset: number };
 
 // 選択から集計対象を求めます。選択のデータ列のセルが 2 つ未満(データ列が無いときを含む)は null(集計しない)。
-export const resolveSelectionAggregateTarget = <T,>(
+export const resolveSelectionAggregateTarget = <T extends object,>(
   selection: GridSelection,
   viewRowCount: number,
   orderedColumns: GridColumn<T>[],
@@ -48,7 +48,7 @@ export const resolveSelectionAggregateTarget = <T,>(
 
 // 2 つの集計対象が同じ範囲・同じ列か。集計が列から読むのは key と getValue と selectionAggregate だけなので、
 //   それ以外の列定義の違い(幅 / title など)は同じとみなします。
-const isSameAggregateColumns = <T,>(a: GridColumn<T>[], b: GridColumn<T>[]): boolean =>
+const isSameAggregateColumns = <T extends object,>(a: GridColumn<T>[], b: GridColumn<T>[]): boolean =>
   a.length === b.length &&
   a.every((column, index) => {
     const other = b[index];
@@ -60,7 +60,7 @@ const isSameAggregateColumns = <T,>(a: GridColumn<T>[], b: GridColumn<T>[]): boo
     );
   });
 
-export const isSameSelectionAggregateTarget = <T,>(
+export const isSameSelectionAggregateTarget = <T extends object,>(
   a: SelectionAggregateTarget<T>,
   b: SelectionAggregateTarget<T>,
 ): boolean =>
@@ -80,7 +80,7 @@ export const isSameSelectionAggregateTarget = <T,>(
 // 追加(見直し): 同じ範囲・同じ列なら前回の対象(参照)を返す関数を作ります。columns を毎回新しい配列で渡す
 //   (インライン指定)と対象の参照が毎レンダー変わり、大きな選択の時間分割の計算が最初からやり直しになって
 //   「集計中」に戻っていたため。null(集計しない)を受けたら前回の対象も忘れます。
-export const createSelectionAggregateTargetStabilizer = <T,>() => {
+export const createSelectionAggregateTargetStabilizer = <T extends object,>() => {
   let last: SelectionAggregateTarget<T> | null = null;
   return (next: SelectionAggregateTarget<T> | null): SelectionAggregateTarget<T> | null => {
     if (next !== null && last !== null && isSameSelectionAggregateTarget(last, next)) {
@@ -92,13 +92,13 @@ export const createSelectionAggregateTargetStabilizer = <T,>() => {
 };
 
 // 走査するセル数の見積もり(同期で計算するか時間分割にするかの判定用)。
-export const estimateSelectionAggregateCells = <T,>(target: SelectionAggregateTarget<T>): number =>
+export const estimateSelectionAggregateCells = <T extends object,>(target: SelectionAggregateTarget<T>): number =>
   target.parts === undefined
     ? (target.endRow - target.startRow + 1) * target.columns.length
     : target.parts.reduce((sum, part) => sum + (part.endRow - part.startRow + 1) * part.columns.length, 0);
 
 // 追加(1.19.0 / 複数の範囲): 数える行の数(帯があれば帯の行の和)。
-export const countSelectionAggregateRows = <T,>(target: SelectionAggregateTarget<T>): number => {
+export const countSelectionAggregateRows = <T extends object,>(target: SelectionAggregateTarget<T>): number => {
   const parts = target.parts;
   if (parts === undefined) {
     return target.endRow - target.startRow + 1;
@@ -108,7 +108,7 @@ export const countSelectionAggregateRows = <T,>(target: SelectionAggregateTarget
 };
 
 // 追加(1.19.0 / 複数の範囲): offset 番目(0 から)の行を加算します(帯があれば帯を二分探索)。
-export const accumulateSelectionAggregateAt = <T,>(
+export const accumulateSelectionAggregateAt = <T extends object,>(
   accumulator: SelectionAggregateAccumulator,
   rowModel: RowModel<T>,
   target: SelectionAggregateTarget<T>,
@@ -154,7 +154,7 @@ export const createSelectionAggregateAccumulator = (): SelectionAggregateAccumul
 });
 
 // ビュー行 1 行ぶんを加算します(割り当てなしの in-place 更新)。
-export const accumulateSelectionAggregateRow = <T,>(
+export const accumulateSelectionAggregateRow = <T extends object,>(
   accumulator: SelectionAggregateAccumulator,
   rowModel: RowModel<T>,
   viewIndex: number,
@@ -233,7 +233,7 @@ export const createComputingSelectionAggregates = (progress: number): GridSelect
 });
 
 // 同期で一括計算します(小さな選択用)。
-export const computeSelectionAggregates = <T,>(
+export const computeSelectionAggregates = <T extends object,>(
   rowModel: RowModel<T>,
   target: SelectionAggregateTarget<T>,
 ): GridSelectionAggregates => {

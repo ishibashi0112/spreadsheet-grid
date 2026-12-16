@@ -20,7 +20,7 @@ import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from './localeTextFeatures';
 
 // 解決済みオプションです(view 消費用の内部型)。省略項目を既定値で埋めます。
 export type ResolvedScrollHintOptions<
-  T,
+  T extends object,
   F extends GridFrameworkTypes = GridFrameworkTypes,
 > = {
   bubble: boolean;
@@ -38,7 +38,7 @@ export type ResolvedScrollHintOptions<
 //   省略項目を既定で補完します。表示物が 1 つも無い(bubble / ruler / scrollbar すべて
 //   明示 false)場合も null です。
 export const resolveScrollHintOptions = <
-  T,
+  T extends object,
   F extends GridFrameworkTypes = GridFrameworkTypes,
 >(
   input: boolean | ScrollHintOptions<T, F> | undefined,
@@ -233,7 +233,7 @@ export const computeScrollHintTrackPointerScrollTop = (
 //     (プレースホルダ的な誤値を出さないための仕様)。列値の null / undefined / 空文字も
 //     同様にフォールバックします。
 export const resolveScrollHintDetail = <
-  T,
+  T extends object,
   F extends GridFrameworkTypes = GridFrameworkTypes,
 >(
   options: Pick<ResolvedScrollHintOptions<T, F>, 'hintColumn' | 'renderHint'>,

@@ -81,7 +81,7 @@ export type RowEditMessage = {
 };
 
 // シェルが描くための今の状態(変わるたびに新しいオブジェクト)。
-export type RowEditSnapshot<T> = {
+export type RowEditSnapshot<T extends object> = {
   rowKey: GridRowKey;
   // 今の並びの番号(ページの中。見えていなければ -1)。
   viewRow: number;
@@ -116,7 +116,7 @@ export type RowEditTexts = Partial<{
   rowEditDiscarded: string;
 }>;
 
-export type RowEditControllerArgs<T> = {
+export type RowEditControllerArgs<T extends object> = {
   // editMode === 'row'(行の編集が効く)。false のときも validateRow があれば、まとめて書く操作とセル単位の確定は検査します。
   enabled: boolean;
   uiState: GridUiState;
@@ -155,10 +155,15 @@ export type RowEditControllerArgs<T> = {
   onRowEditStop?: ((params: RowEditStopParams<T>) => void) | undefined;
 };
 
-export type RowEditController<T> = {
+export type RowEditController<T extends object> = {
   update: (args: RowEditControllerArgs<T>) => void;
+  // 追加(2.0.0 / Solid の流儀 段 3b): 表の状態を書いた直後(store の知らせ)に呼びます。エディタを開いた操作の中で行の編集を
+  //   始めます(エンジンが store に付ける)。
+  noteUiState: (state: GridUiState) => void;
   // 行の編集の下書きを重ねた行モデル(active でなければ base のまま。base が同じなら同じオブジェクト)。
-  wrapRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
+  // 変更(2.0.0 / Solid の流儀 段 3): draftKey を渡すと、その値が変わるたびに別の行モデルを返します(下書きが変わったことを行モデルの
+  //   参照で知らせる Solid 版用。React 版は描き直しで getRow を読み直すので渡さない = base が同じなら同じ行モデル)。
+  wrapRowModel: (base: RowModel<T>, active: boolean, draftKey?: unknown) => RowModel<T>;
   // 検索と置換が探す行モデル(ページの前の全部の行)に下書きを重ねます。編集中の元の行と同じオブジェクトの行を下書きにし、
   //   下書きが変わるたびに新しいオブジェクトを返します(検索が探し直す)。active でなければ base のまま。
   wrapSearchRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
@@ -227,11 +232,11 @@ const STRIP_GAP = 4;
 const STRIP_SIDE_MARGIN = 6;
 
 // 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。
-type RowEditOp<T> =
+type RowEditOp<T extends object> =
   | { kind: 'column'; column: GridColumn<T>; value: unknown }
   | { kind: 'field'; key: string; value: unknown };
 
-type RowEditSession<T> = {
+type RowEditSession<T extends object> = {
   rowKey: GridRowKey;
   viewRow: number;
   // 最後に見た元の行(行が表に無くなったときの onRowEditStop と、rowKeyGetter の無い表で行を見分けるのに使う)。
@@ -260,9 +265,9 @@ type RowEditSession<T> = {
   settles: ((saved: boolean) => void)[];
 };
 
-const opId = <T,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
+const opId = <T extends object,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
 
-const applyOps = <T,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
+const applyOps = <T extends object,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
   let next = row;
   for (const op of ops.values()) {
     next =
@@ -273,7 +278,7 @@ const applyOps = <T,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
   return next;
 };
 
-const opDiffers = <T,>(row: T, op: RowEditOp<T>): boolean =>
+const opDiffers = <T extends object,>(row: T, op: RowEditOp<T>): boolean =>
   op.kind === 'column'
     ? !Object.is(getCellValue(row, op.column), op.value)
     : !Object.is((row as Record<string, unknown>)[op.key], op.value);
@@ -285,7 +290,7 @@ const SELECTABLE_INPUT_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set(['te
 
 const isComposingKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
-export const createRowEditController = <T>(): RowEditController<T> => {
+export const createRowEditController = <T extends object>(): RowEditController<T> => {
   let args: RowEditControllerArgs<T> | null = null;
   let session: RowEditSession<T> | null = null;
   let root: HTMLElement | null = null;
@@ -304,7 +309,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
   // 表の外を押した後の保存(その押した所の click の処理の後に保存する。外のボタンの stopRowEdit({ cancel: true }) を先に効かせる)。
   let outsideSave: { session: RowEditSession<T>; win: Window; doc: Document; timer: ReturnType<typeof setTimeout> | null } | null = null;
   // 包んだ行モデル(base が同じなら同じオブジェクト)と、編集中の行の下書きを重ねた rows の控え。
-  let wrapped: { base: RowModel<T>; model: RowModel<T> } | null = null;
+  let wrapped: { base: RowModel<T>; draftKey: unknown; model: RowModel<T> } | null = null;
   let wrappedSearch: { base: RowModel<T>; session: RowEditSession<T> | null; version: number; model: RowModel<T> } | null = null;
   let wrappedRows: { rows: T[]; version: number; index: number; out: T[] } | null = null;
   let snapshot: RowEditSnapshot<T> | null = null;
@@ -1943,6 +1948,29 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     }
   };
 
+  // 追加(2.0.0 / Solid の流儀 段 3b): 行の編集は、エディタを開いた操作の中(表の状態を store へ書いた直後)で始めます。
+  //   これまでは描いた後の update が「エディタが開いている・行の編集が無い」を見て始めていたので、エディタを開いた描画の
+  //   後にもう 1 回、下書きを重ねた行モデルが変わっていました(Solid の開発時の EFFECT_RELAY_TEAR = 行モデルを読む所が
+  //   前の行の編集の状態で 1 回走る。solid-js の skills/reactivity-diagnostics「write ... where the source is written」)。
+  //   React 版も同じ操作の中で知らせるので、描き直しが 1 回減ります。行モデルは最後の update の値(操作は描いた表の上で起きる)。
+  //   update の同じ判定は、store を通らずに開いたとき(初めの描画の前など)のために残します。
+  let notedEditing: CellCoord | null = null;
+  const noteUiState = (state: GridUiState) => {
+    const editing = state.editingCell;
+    if (editing === notedEditing) {
+      return;
+    }
+    notedEditing = editing;
+    const current = args;
+    if (current === null || !current.enabled || session !== null || editing === null) {
+      return;
+    }
+    const model = current.rowModel;
+    if (!isNewRowAt(model, editing.row) && model.getRow(editing.row) !== undefined) {
+      begin(current, editing.row);
+    }
+  };
+
   const getSnapshot = (): RowEditSnapshot<T> | null => {
     const s = session;
     const current = args;
@@ -1995,11 +2023,11 @@ export const createRowEditController = <T>(): RowEditController<T> => {
     return snapshot;
   };
 
-  const wrapRowModel = (base: RowModel<T>, active: boolean): RowModel<T> => {
+  const wrapRowModel = (base: RowModel<T>, active: boolean, draftKey?: unknown): RowModel<T> => {
     if (!active) {
       return base;
     }
-    if (wrapped !== null && wrapped.base === base) {
+    if (wrapped !== null && wrapped.base === base && Object.is(wrapped.draftKey, draftKey)) {
       return wrapped.model;
     }
     const model: RowModel<T> = {
@@ -2029,7 +2057,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
       pageHasMore: base.pageHasMore,
       newRow: base.newRow,
     };
-    wrapped = { base, model };
+    wrapped = { base, draftKey, model };
     return model;
   };
 
@@ -2199,6 +2227,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
   return {
     update,
+    noteUiState,
     wrapRowModel,
     wrapSearchRowModel,
     wrapRows,
@@ -2250,7 +2279,7 @@ export const createRowEditController = <T>(): RowEditController<T> => {
 
 // 機能の部品の型(core の GridCoreFeatures.rowEdit)。
 export type RowEditCore = {
-  createRowEditController: <T>() => RowEditController<T>;
+  createRowEditController: <T extends object>() => RowEditController<T>;
 };
 
 // 編集中の行が表に無くなって直しを捨てた案内の既定の文(文言の表 localeTextFeatures と同じ)。

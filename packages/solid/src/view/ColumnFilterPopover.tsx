@@ -1330,7 +1330,8 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
   //   日付の条件が相対の期間の間は日付の変わり目を見張り、開いたまま 0 時をまたいだら新しい日で絞り直す(1.3.0 / S8-03。
   //   React 版と同じ)。
   const comboOpenedAt = new Date();
-  const comboDateRollover = createDateRolloverStore();
+  // 変更(2.0.0): 空の基準日は「開いた時刻」の意味なので、開いた日を渡します(見張りを始めても同じ日なら書かない)。
+  const comboDateRollover = createDateRolloverStore({ baseline: comboOpenedAt });
   connectController(
     comboDateRollover,
     () => ({ active: props.filterType === 'dateSet' && (props.dateConditionDraft?.preset ?? null) !== null }),

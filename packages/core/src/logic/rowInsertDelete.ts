@@ -10,7 +10,7 @@ import type { RowModel } from '../model/gridTypes.unbound';
 export const MAX_INSERT_ROWS = 1000;
 
 // その表示の行がデータの行なら rows の中の位置、そうでなければ undefined。
-export const resolveDataRowSource = <T,>(rowModel: RowModel<T>, viewIndex: number): number | undefined => {
+export const resolveDataRowSource = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): number | undefined => {
   if (
     rowModel.getLabelRow?.(viewIndex) !== undefined ||
     rowModel.getGroupRow?.(viewIndex) !== undefined ||
@@ -25,19 +25,19 @@ export const resolveDataRowSource = <T,>(rowModel: RowModel<T>, viewIndex: numbe
   return rowModel.getSourceIndex(viewIndex);
 };
 
-const hasNonDataRows = <T,>(rowModel: RowModel<T>): boolean =>
+const hasNonDataRows = <T extends object,>(rowModel: RowModel<T>): boolean =>
   rowModel.getLabelRow !== undefined ||
   rowModel.getGroupRow !== undefined ||
   rowModel.getRemovedRow !== undefined ||
   rowModel.newRow !== undefined;
 
-const clampRange = <T,>(rowModel: RowModel<T>, startRow: number, endRow: number): [number, number] => {
+const clampRange = <T extends object,>(rowModel: RowModel<T>, startRow: number, endRow: number): [number, number] => {
   const last = rowModel.getRowCount() - 1;
   return [Math.max(0, Math.min(startRow, endRow)), Math.min(last, Math.max(startRow, endRow))];
 };
 
 // 範囲のデータの行の数(ラベル行などが無ければ範囲の行の数そのもの)。
-export const countDataRowsInRange = <T,>(rowModel: RowModel<T>, startRow: number, endRow: number): number => {
+export const countDataRowsInRange = <T extends object,>(rowModel: RowModel<T>, startRow: number, endRow: number): number => {
   const [from, to] = clampRange(rowModel, startRow, endRow);
   if (to < from) {
     return 0;
@@ -61,7 +61,7 @@ export type RowInsertPlan = {
   count: number;
 };
 
-export const resolveRowInsertPlan = <T,>(
+export const resolveRowInsertPlan = <T extends object,>(
   rowModel: RowModel<T>,
   rowCount: number,
   startRow: number,
@@ -100,7 +100,7 @@ export const insertRowsAt = <T,>(rows: readonly T[], position: number, newRows: 
 };
 
 // 範囲のデータの行の rows の中の位置(昇順・重なりなし)。
-export const resolveRowDeleteSources = <T,>(rowModel: RowModel<T>, startRow: number, endRow: number): number[] => {
+export const resolveRowDeleteSources = <T extends object,>(rowModel: RowModel<T>, startRow: number, endRow: number): number[] => {
   const [from, to] = clampRange(rowModel, startRow, endRow);
   const sources = new Set<number>();
   for (let view = from; view <= to; view += 1) {

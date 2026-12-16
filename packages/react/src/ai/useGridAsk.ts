@@ -40,10 +40,12 @@ export type GridAskApplyEvent = {
   text: string;
   state: GridState;
   dropped: string[];
+  /** 追加(2.0.0): AI では変えずに残した条件の文(詳細フィルターと、replace で残した AI が変えない条件の列)。 */
+  kept: string[];
   unsupported: string | null;
 };
 
-export type UseGridAskOptions<T> = {
+export type UseGridAskOptions<T extends object> = {
   /** SpreadsheetGrid の ref。`getState()` と `applyState()` を使う。 */
   grid: { readonly current: GridAskTarget | null };
   /** グリッドと同じ列定義。AI に見せるのは key・title・filterType・候補(filterOptions / select エディタの選択肢)だけ。 */
@@ -127,7 +129,7 @@ const isViewUnchanged = (now: GridState, applied: GridState, columnVisibility: b
     ? isSameGridAskView(now, applied)
     : isSameGridAskView({ ...now, columns: undefined }, { ...applied, columns: undefined });
 
-const toAskOptions = <T,>(options: UseGridAskOptions<T>): GridAskOptions<T> => ({
+const toAskOptions = <T extends object,>(options: UseGridAskOptions<T>): GridAskOptions<T> => ({
   columns: options.columns,
   columnHints: options.columnHints,
   allowFilter: options.allowFilter,
@@ -166,7 +168,7 @@ const restoreView = (current: GridState, before: GridState, columnVisibility: bo
 /**
  * 「ことばで絞り込み」の状態とふるまいです(見た目は持たない)。既定の見た目は `GridAskBar`。
  */
-export function useGridAsk<T>(options: UseGridAskOptions<T>): UseGridAskResult {
+export function useGridAsk<T extends object>(options: UseGridAskOptions<T>): UseGridAskResult {
   const [status, setStatus] = useState<'idle' | 'asking'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -333,7 +335,7 @@ export function useGridAsk<T>(options: UseGridAskOptions<T>): UseGridAskResult {
       before,
       applied: result.state,
     });
-    latest.onApply?.({ text, state: result.state, dropped: result.dropped, unsupported: result.unsupported });
+    latest.onApply?.({ text, state: result.state, dropped: result.dropped, kept: view.kept, unsupported: result.unsupported });
     return true;
   };
 

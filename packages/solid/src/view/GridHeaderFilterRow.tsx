@@ -48,10 +48,11 @@ import { createExternalStoreSignal } from '../primitives/externalStore';
 import { readEventKey } from '../primitives/eventKey';
 import { px } from '../primitives/style';
 import { createHeldValue } from '../primitives/heldValue';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 type HeaderFilterTexts = FeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
-type GridHeaderFilterRowProps<T> = {
+type GridHeaderFilterRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -132,7 +133,7 @@ const focusPrimaryOf = (from: Element, selector = '[data-ssg-header-filter-prima
   requestAnimationFrame(() => cell?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 };
 
-type HeaderFilterFieldProps<T> = {
+type HeaderFilterFieldProps<T extends object> = {
   column: GridColumn<T>;
   info: HeaderFilterColumnInfo;
   view: HeaderFilterFieldView;
@@ -170,7 +171,7 @@ function createSyncedValue<E extends HTMLInputElement | HTMLSelectElement>(
   };
 }
 
-function HeaderFilterField<T>(props: HeaderFilterFieldProps<T>) {
+function HeaderFilterField<T extends object>(props: HeaderFilterFieldProps<T>) {
   // 列のセルは列のキーで使い回すので、キーは変わらない。
   const key = untrack(() => props.info.key);
   const errorId = createUniqueId();
@@ -387,15 +388,17 @@ function HeaderFilterField<T>(props: HeaderFilterFieldProps<T>) {
   );
 }
 
-export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
+export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRowProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_HEADER_FILTERS_LOCALE_TEXT & typeof DEFAULT_FILTERING_LOCALE_TEXT>();
   // 打ちかけの変化で欄を描き直します(欄の段だけ。シェルは描き直さない)。コントローラはシェルが 1 回だけ作るので変わらない。
   const controller = untrack(() => props.controller);
   const snapshot = createExternalStoreSignal(controller, 'headerFilterStore');
   const focusedKey = () => snapshot().focusedColumnKey;
   // 中央のペインでは、フォーカスのある欄の列が横の仮想化で外れても描き続けます。
-  const entries = createMemo(() =>
-    props.pane === 'center' ? withFocusedHeaderFilterEntry(props.renderEntries, props.paneEntries, focusedKey()) : props.renderEntries,
+  const entries = createMemo(
+    () =>
+      props.pane === 'center' ? withFocusedHeaderFilterEntry(props.renderEntries, props.paneEntries, focusedKey()) : props.renderEntries,
+    { equals: sameFields },
   );
 
   const handleFocusIn = (event: FocusEvent) => {

@@ -26,7 +26,7 @@ import { getActiveElement } from '../utils/shadowDom';
 
 type ElementRef = { readonly current: HTMLElement | null };
 
-export type DetailRowControllerArgs<T> = {
+export type DetailRowControllerArgs<T extends object> = {
   rowModel: RowModel<T>;
   // 論理 index の空間の列(ペイン順。セル座標の col と同じ並び)。
   orderedColumns: readonly { key: string }[];
@@ -46,7 +46,7 @@ export type DetailRowControllerArgs<T> = {
   scrollCellIntoView: (cell: CellCoord) => void;
 };
 
-export type DetailRowController<T> = {
+export type DetailRowController<T extends object> = {
   update: (args: DetailRowControllerArgs<T>) => void;
   toggleAt: (rowKey: GridRowKey, viewIndex: number) => void;
   setExpandedAt: (rowKey: GridRowKey, viewIndex: number, expanded: boolean) => void;
@@ -78,7 +78,7 @@ const isPlainTab = (event: KeyboardEvent): boolean =>
   !event.metaKey &&
   !isImeComposingKeyEvent(event);
 
-export const createDetailRowController = <T>(): DetailRowController<T> => {
+export const createDetailRowController = <T extends object>(): DetailRowController<T> => {
   let args: DetailRowControllerArgs<T> | null = null;
   // 表の外へ出すために目印へフォーカスを移している間(目印の focus を「後ろから戻ってきた」と扱わない)。
   let exitFocusing = false;

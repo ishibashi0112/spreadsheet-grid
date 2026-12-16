@@ -19,7 +19,7 @@ import {
 //   text は formatClipboardValue があればそれ、無ければ String(value ?? '')。生値 value があることで、
 //   consumer は数値を数値・日付を日付のまま型付きセルとして書け、Excel 側の数値書式を効かせられます。
 
-export type BuildGridExportDataParams<T> = {
+export type BuildGridExportDataParams<T extends object> = {
   // 行モデルシーム。viewIndex の行を引きます(SSRM 未ロード行は undefined → スキップ)。
   getRow: (viewIndex: number) => T;
   // 出力対象のビュー行レンジ [startRow, endRow)(end 排他)です。
@@ -59,7 +59,7 @@ export type BuildGridExportDataParams<T> = {
 };
 
 // 行レンジ × 列集合から、列メタ(key / title)と 2 次元セル(value / text)を生成します。
-export const buildGridExportData = <T,>({
+export const buildGridExportData = <T extends object,>({
   getRow,
   startRow,
   endRow,

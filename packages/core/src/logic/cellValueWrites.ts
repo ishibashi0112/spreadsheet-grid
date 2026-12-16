@@ -31,7 +31,7 @@ export type CellValueWriteDecision =
   | { action: 'write'; value: unknown; invalidMessage?: string | undefined }
   | { action: 'skip'; reason: Exclude<GridCellValueSkipReason, 'notShown' | 'noColumn'>; message?: string | undefined };
 
-export type ResolveCellValueWriteParams<T> = {
+export type ResolveCellValueWriteParams<T extends object> = {
   column: GridColumn<T>;
   row: T;
   value: unknown;
@@ -41,7 +41,7 @@ export type ResolveCellValueWriteParams<T> = {
 };
 
 // 計算列(getValue だけで setValue の無い列。書いても表示が変わらない)。
-const isComputedColumn = <T,>(column: GridColumn<T>): boolean =>
+const isComputedColumn = <T extends object,>(column: GridColumn<T>): boolean =>
   column.getValue !== undefined && column.setValue === undefined;
 
 const toText = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
@@ -62,10 +62,10 @@ const matchOption = (options: readonly GridSelectEditorOption[], text: string): 
   return trimmed === '' ? undefined : options.find((option) => option.label.trim() === trimmed)?.value;
 };
 
-type SelectEditor<T> = Extract<NonNullable<GridColumn<T>['editor']>, { type: 'select' }>;
+type SelectEditor<T extends object> = Extract<NonNullable<GridColumn<T>['editor']>, { type: 'select' }>;
 
 // select の列の値を決めます(書けなければ null)。
-const resolveSelectValue = <T,>(
+const resolveSelectValue = <T extends object,>(
   column: GridColumn<T>,
   editor: SelectEditor<T>,
   row: T,
@@ -126,7 +126,7 @@ const keepsTypedValue = (editor: { type?: unknown } | undefined, value: unknown)
 };
 
 /** setCellValues の 1 セル: 書く値か、書かない理由を決めます。 */
-export const resolveCellValueWrite = <T,>(params: ResolveCellValueWriteParams<T>): CellValueWriteDecision => {
+export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValueWriteParams<T>): CellValueWriteDecision => {
   const { column, row, editable, validationTexts } = params;
   if (!editable || isComputedColumn(column)) {
     return { action: 'skip', reason: 'readOnly' };

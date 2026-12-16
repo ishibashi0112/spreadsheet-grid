@@ -67,6 +67,33 @@ describe('開いたとき', () => {
   });
 });
 
+describe('候補が後から届いたとき(2.0.0)', () => {
+  // Solid 版は開いた直後の描画で前の候補(空)のまま作られ、同じ flush の中で setOptions が届くことがあります。
+  it('操作する前なら、開いたときの規則で決め直す(値は候補の順・印字キーのタイプアヘッド)', () => {
+    const { controller, snapshot, highlighted } = setup({ options: [], value: ['rs', 'ts'] });
+    expect(snapshot().selected).toEqual(['rs', 'ts']);
+    controller.setOptions(OPTIONS);
+    expect(snapshot().selected).toEqual(['ts', 'rs']);
+    expect(snapshot().chips.map((chip) => chip.label)).toEqual(['TypeScript', 'Rust']);
+    expect(highlighted()).toBe('ts');
+    const typed = setup({ options: [], value: ['rs'], initialText: 'p' });
+    typed.controller.setOptions(OPTIONS);
+    expect(typed.highlighted()).toBe('py');
+  });
+
+  it('操作した後は、ハイライトした候補を保ち、値だけ候補の順に並べ直す(確定する値は変えない)', () => {
+    const { controller, snapshot, highlighted, onCommit } = setup({ value: ['rs'] });
+    controller.keyDown(key('ArrowDown'), undefined);
+    expect(highlighted()).toBe('py');
+    controller.setOptions([...OPTIONS].reverse());
+    expect(highlighted()).toBe('py');
+    expect(snapshot().selected).toEqual(['rs']);
+    // 印は変えていないので、確定は開いたときの値のまま。
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenLastCalledWith(['rs'], 'down');
+  });
+});
+
 describe('検索の無い列', () => {
   it('↓ で動かし Space で印を切り替え、Enter で候補の並びの順の配列を確定する', () => {
     const { controller, onCommit, snapshot } = setup();

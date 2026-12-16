@@ -27,7 +27,7 @@ const flushRaf = () => {
 };
 
 const params = (x: number, y: number) =>
-  ({ clientX: x, clientY: y, target: { kind: 'cell' } }) as unknown as GridContextMenuParams<unknown>;
+  ({ clientX: x, clientY: y, target: { kind: 'cell' } }) as unknown as GridContextMenuParams<object>;
 const items = [
   { kind: 'action' as const, label: 'A', onSelect: () => {} },
   { kind: 'action' as const, label: 'B', onSelect: () => {} },
@@ -38,7 +38,7 @@ const setup = () => {
   root.tabIndex = 0;
   document.body.appendChild(root);
   const gridRootRef = { current: root };
-  const view = renderHook(() => useCellContextMenuController<unknown>({ gridRootRef }));
+  const view = renderHook(() => useCellContextMenuController<object>({ gridRootRef }));
   return { ...view, root };
 };
 

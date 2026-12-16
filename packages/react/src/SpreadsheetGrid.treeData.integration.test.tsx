@@ -497,9 +497,12 @@ describe('treeData: 見直しで直したもの', () => {
     // 表示 3 行目は閉じた後の基盤課。アクティブセルは閉じた営業部(表示 1 行目)へ。
     expect(ref.current?.getState().closedTreeRows).toEqual(['b']);
     expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
-    // やり直すと、元に戻したときにいたセル(監査室)へ。
+    // 変更(2.0.0 / UR-1): やり直すも変更のセル(第二課)を選ぶので、閉じた営業部へ(1.x は元に戻したときにいた監査室へ)。
+    act(() => {
+      ref.current?.setActiveCell({ row: 4, col: 1 });
+    });
     fireEvent.keyDown(shell, { key: 'z', ctrlKey: true, shiftKey: true });
-    expect(ref.current?.getActiveCell()).toEqual({ row: 4, col: 1 });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
     act(() => {
       ref.current?.setTreeRowOpen('b', true);
     });

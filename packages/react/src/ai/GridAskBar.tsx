@@ -8,9 +8,10 @@ import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/
 import type { GridTheme } from '../model/gridTypes';
 import { resolveGridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAskLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
+import { describeGridAskAllRemoved } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAsk';
 import { useGridAsk, type UseGridAskOptions } from './useGridAsk';
 
-export type GridAskBarProps<T> = UseGridAskOptions<T> & {
+export type GridAskBarProps<T extends object> = UseGridAskOptions<T> & {
   /** 入力欄の下に出す例の文(押すとその文で聞く)。 */
   examples?: readonly string[] | undefined;
   /** 入力欄のプレースホルダー(既定は文言の `placeholder`)。 */
@@ -28,7 +29,7 @@ const cx = (...names: (string | false | null | undefined)[]): string => names.fi
 /**
  * ことばで絞り込み・並べ替えをする入力欄です(グリッドの上に置く)。AI は利用側の `ask` で呼びます。
  */
-export function GridAskBar<T>({
+export function GridAskBar<T extends object>({
   examples,
   placeholder,
   label,
@@ -289,9 +290,8 @@ export function GridAskBar<T>({
                     ))}
                   </ul>
                 ) : (
-                  <div className="ssg-ask-empty">
-                    {session.kept.length > 0 ? texts.allRemovedAdvancedFilter : texts.allRemoved}
-                  </div>
+                  // 変更(2.0.0): 残した条件に列の条件(conditionsKept)も入るので、文は core で決めます。
+                  <div className="ssg-ask-empty">{describeGridAskAllRemoved(session.kept, texts)}</div>
                 )}
                 {/* 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(使えなかった部分の枠には出さない)。 */}
                 {session.items.length > 0 && session.kept.length > 0 && (

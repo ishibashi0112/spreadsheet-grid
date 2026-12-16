@@ -1051,6 +1051,27 @@ describe('差し込み式: multiRangeSelection', () => {
     expect(container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
   });
 
+  // 変更(2.0.0 / MR-1): 機能が入っていれば書かなくても範囲を足せ、`false` で止まる。機能の無い構成は書かなければ警告しない。
+  it('書かなくても範囲を足せ、multiRangeSelection={false} で止まる(機能の無い構成は書かなければ警告しない)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const view = render(<MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} />);
+    click(cellOf(view.container, 0, 'a'));
+    click(cellOf(view.container, 2, 'c'), { ctrlKey: true, metaKey: true });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    view.unmount();
+    const offRef = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const off = render(
+      <MultiRangeOnlyGrid ref={offRef} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection={false} />,
+    );
+    click(cellOf(off.container, 0, 'a'));
+    click(cellOf(off.container, 2, 'c'), { ctrlKey: true, metaKey: true });
+    expect(offRef.current?.getSelectionRanges()).toHaveLength(1);
+    off.unmount();
+    render(<MinimalGrid rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} />);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('multiRangeSelection: multiRangeSelectionFeature'))).toHaveLength(0);
+  });
+
   it('multiRangeSelection を外したら足した範囲も外す', () => {
     const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
     const view = render(
@@ -1063,7 +1084,9 @@ describe('差し込み式: multiRangeSelection', () => {
       ]);
     });
     expect(ref.current?.getSelectionRanges()).toHaveLength(2);
-    view.rerender(<MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} />);
+    view.rerender(
+      <MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection={false} />,
+    );
     expect(ref.current?.getSelectionRanges()).toEqual([
       { type: 'cell', range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } } },
     ]);
@@ -1103,7 +1126,14 @@ describe('差し込み式: multiRangeSelection', () => {
     expect(onRowsChange).not.toHaveBeenCalled();
     expect(ref.current?.getSelectionRanges()).toHaveLength(2);
     view.rerender(
-      <MultiRangeOnlyGrid ref={ref} rows={checkRows} columns={checkColumns} onRowsChange={onRowsChange} rowKeyGetter={(r) => r.id} />,
+      <MultiRangeOnlyGrid
+        ref={ref}
+        rows={checkRows}
+        columns={checkColumns}
+        onRowsChange={onRowsChange}
+        rowKeyGetter={(r) => r.id}
+        multiRangeSelection={false}
+      />,
     );
     ctrlClickCheckbox(view.container, 1);
     expect(onRowsChange).toHaveBeenCalledTimes(1);
@@ -1393,7 +1423,7 @@ describe('差し込み式: standardContextMenu / cellNotes', () => {
 
   it('standardContextMenu が無ければ params.defaultItems は空で、名前は項目にならない(自分の項目だけ出る)', () => {
     const getContextMenuItems = vi.fn((params: GridContextMenuParams<Row>): (GridContextMenuItem | GridContextMenuItemName)[] => [
-      ...(params.defaultItems ?? []),
+      ...params.defaultItems,
       'copy',
       { kind: 'action', id: 'mine', label: '自分の項目', onSelect: () => {} },
     ]);

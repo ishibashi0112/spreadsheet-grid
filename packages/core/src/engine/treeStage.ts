@@ -48,7 +48,7 @@ const EMPTY_SORT: GridSortState = [];
 const SIGNATURE_SEPARATOR = '\u0000';
 
 // ツリーデータの段の入力です。
-export type TreeStageInputs<T> = {
+export type TreeStageInputs<T extends object> = {
   getParentKey: (row: T) => GridRowKey | null | undefined;
   // 木の列の key(その列は aggFunc があっても親の集計を出さない = 子を持つ行も自分の値。合計行では集計する)。
   column: string;
@@ -69,7 +69,7 @@ export type TreeStageResolution<T> = {
   display: TreeDisplay<T>;
 };
 
-export const createTreeStage = <T,>() => {
+export const createTreeStage = <T extends object,>() => {
   // きょうだいの並べ替え用(見せる行を全体にソートし、その順に親ごとの子の列へ配る。行パイプラインの全体のソートとはキャッシュを分ける)。
   const resolveTreeSorted = createSortedOrderResolver<T>();
   // 1. 木の形。rows が変わったら前の形を渡して差分で調べる(キーと親のキーが同じなら前の配列のまま)。getParentKey /
@@ -481,4 +481,4 @@ export const createTreeStage = <T,>() => {
   };
 };
 
-export type TreeStage<T> = ReturnType<typeof createTreeStage<T>>;
+export type TreeStage<T extends object> = ReturnType<typeof createTreeStage<T>>;

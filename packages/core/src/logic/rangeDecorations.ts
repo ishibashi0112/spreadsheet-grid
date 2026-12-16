@@ -49,7 +49,7 @@ export type RangeDecorationFrame = {
 // 名札の置き方(ユーザー判断 B。'side' = 上の線の上の空いている側 / 'corner' = いつも右上の角)。
 export type RangeDecorationLabelPlacement = 'side' | 'corner';
 
-export type RangeDecorationFrameInputs<T> = {
+export type RangeDecorationFrameInputs<T extends object> = {
   paneLayout: GridPaneLayout<T>;
   rowModel: RowModel<T>;
   windowFirstRow: number;
@@ -126,23 +126,24 @@ export const resolveRangeDecorationVisibleTop = (
 //   見つからないキーがあれば表を 1 回だけ通して全部のキーを覚えます(キーごとに表を走ると、数百の飾り × 10 万行で遅いため)。
 //   通した後に見つからないキーは「今の表示に無い」です。
 export type RangeDecorationRowIndex = {
-  resolve: <T>(rowModel: RowModel<T>, rowKey: GridRowKey) => number;
+  resolve: <T extends object>(rowModel: RowModel<T>, rowKey: GridRowKey) => number;
 };
 
-const isDecoratableRow = <T,>(rowModel: RowModel<T>, index: number): boolean =>
+const isDecoratableRow = <T extends object,>(rowModel: RowModel<T>, index: number): boolean =>
   rowModel.getRow(index) != null &&
   rowModel.getGroupRow?.(index) === undefined &&
   rowModel.getLabelRow?.(index) === undefined &&
   rowModel.newRow?.index !== index;
 
 export const createRangeDecorationRowIndex = (): RangeDecorationRowIndex => {
-  let model: RowModel<unknown> | null = null;
+  // 同じ行モデルかを比べるだけ(行の型は見ない)。
+  let model: unknown = null;
   let positions = new Map<GridRowKey, number>();
   let scanned = false;
   return {
-    resolve: <T,>(rowModel: RowModel<T>, rowKey: GridRowKey): number => {
-      if ((rowModel as RowModel<unknown>) !== model) {
-        model = rowModel as RowModel<unknown>;
+    resolve: <T extends object,>(rowModel: RowModel<T>, rowKey: GridRowKey): number => {
+      if (rowModel !== model) {
+        model = rowModel;
         scanned = false;
       }
       const rowCount = rowModel.getRowCount();
@@ -201,7 +202,7 @@ type PaneColumnRun = {
 const PANES: readonly ColumnPane[] = ['left', 'center', 'right'];
 
 // 列のキーの集まり → ペインごとの、隣り合う列の塊(ペインの中の並び)。
-const resolvePaneColumnRuns = <T,>(
+const resolvePaneColumnRuns = <T extends object,>(
   paneLayout: GridPaneLayout<T>,
   columnKeys: ReadonlySet<string>,
 ): Record<ColumnPane, PaneColumnRun[]> => {
@@ -253,7 +254,7 @@ const resolveLabelSide = (
 };
 
 // 飾りの行のキー → ビューの行の塊(昇順)。
-const resolveDecorationRowRuns = <T,>(
+const resolveDecorationRowRuns = <T extends object,>(
   decoration: GridRangeDecoration,
   rowModel: RowModel<T>,
   rowIndex: RangeDecorationRowIndex,
@@ -272,7 +273,7 @@ const resolveDecorationRowRuns = <T,>(
 // 追加(1.13.0 のレビュー DA-2): 飾りごとの行の塊の控え(飾りの並びと行モデルが同じ間)。スクロールで描画窓が動くたびに
 //   すべての行のキーを引き直して並べ替えていた(10 万キーの飾りで 1 回 9〜29ms)。窓で切るのは毎回。
 export type RangeDecorationRowRunsCache = {
-  get: <T>(
+  get: <T extends object>(
     decorations: readonly GridRangeDecoration[],
     rowModel: RowModel<T>,
     position: number,
@@ -282,13 +283,14 @@ export type RangeDecorationRowRunsCache = {
 
 export const createRangeDecorationRowRunsCache = (): RangeDecorationRowRunsCache => {
   let decorationsOf: readonly GridRangeDecoration[] | null = null;
-  let modelOf: RowModel<unknown> | null = null;
+  // 同じ行モデルかを比べるだけ(行の型は見ない)。
+  let modelOf: unknown = null;
   let runs: Array<Array<{ start: number; end: number }> | undefined> = [];
   return {
     get: (decorations, rowModel, position, compute) => {
-      if (decorations !== decorationsOf || (rowModel as RowModel<unknown>) !== modelOf) {
+      if (decorations !== decorationsOf || rowModel !== modelOf) {
         decorationsOf = decorations;
-        modelOf = rowModel as RowModel<unknown>;
+        modelOf = rowModel;
         runs = [];
       }
       return (runs[position] ??= compute());
@@ -297,7 +299,7 @@ export const createRangeDecorationRowRunsCache = (): RangeDecorationRowRunsCache
 };
 
 // 飾りの並び → ペインごとの枠の並び(描画窓の中だけ)。
-export const resolveRangeDecorationFrames = <T,>(
+export const resolveRangeDecorationFrames = <T extends object,>(
   decorations: readonly GridRangeDecoration[],
   inputs: RangeDecorationFrameInputs<T>,
   rowIndex: RangeDecorationRowIndex,
@@ -516,7 +518,7 @@ export const resolveRangeDecorationLabelsAt = (
 export type RangeDecorationResolver = {
   // 描くたびに作り直された配列でも、中身が同じなら前と同じ参照を返す(枠の計算と描き直しを省く)。
   normalize: (next: readonly GridRangeDecoration[] | undefined) => readonly GridRangeDecoration[];
-  resolveFrames: <T>(
+  resolveFrames: <T extends object>(
     decorations: readonly GridRangeDecoration[],
     inputs: RangeDecorationFrameInputs<T>,
   ) => Record<ColumnPane, RangeDecorationFrame[]>;

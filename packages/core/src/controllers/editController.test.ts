@@ -3,11 +3,17 @@
 //   rAF 時点で最新 args を使う clamp を固定します。
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEditController, type EditControllerArgs } from './editController';
+import { createEditController, type EditController, type EditControllerArgs } from './editController';
 import { createInitialGridUiState } from '../model/gridReducer';
 import type { GridUiAction } from '../model/gridActions';
 import type { GridColumn, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from '../logic/rowReorder';
+
+// 追加(2.0.0): シェルと同じく、描くときの合わせ直し(align)の後に update を呼びます。
+const sync = <R extends object>(controller: EditController<R>, args: EditControllerArgs<R>) => {
+  controller.align({ getUiState: () => args.uiState, dispatch: args.dispatch }, args);
+  controller.update(args);
+};
 
 type Row = { id: number; qty: number };
 const columns: GridColumn<Row>[] = [
@@ -63,12 +69,12 @@ describe('editController', () => {
     const c = createEditController<Row>();
     const rows2 = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }];
     const t = makeArgs(rows2, { row: 1, col: 0 });
-    c.update(t.args);
+    sync(c, t.args);
     expect(c.commitEdit('3', 'down')).toEqual({ status: 'committed' });
     expect(t.args.editorActionGuardRef.current).toBe(true);
     // rAF までに行が 1 行に減った(rows 差し替え → update)。
     const rows1 = [{ id: 1, qty: 1 }];
-    c.update({ ...t.args, rows: rows1, rowModel: makeRowModel(rows1) });
+    sync(c, { ...t.args, rows: rows1, rowModel: makeRowModel(rows1) });
     for (const cb of rafCallbacks) cb(0);
     const activate = t.dispatch.mock.calls.find(([a]) => a.type === 'cell/activate');
     expect(activate?.[0]).toMatchObject({ cell: { row: 0, col: 0 } });
@@ -81,7 +87,7 @@ describe('editController', () => {
     const rows1 = [{ id: 1, qty: 1 }];
     const withHandle: GridColumn<Row>[] = [{ key: ROW_DRAG_HANDLE_COLUMN_KEY, title: '', width: 28 }, ...columns];
     const t = makeArgs(rows1, { row: 0, col: 1 });
-    c.update({ ...t.args, visibleColumns: withHandle });
+    sync(c, { ...t.args, visibleColumns: withHandle });
     expect(c.commitEdit('3', 'left')).toEqual({ status: 'committed' });
     for (const cb of rafCallbacks) cb(0);
     const activate = t.dispatch.mock.calls.find(([a]) => a.type === 'cell/activate');
@@ -91,7 +97,7 @@ describe('editController', () => {
   it('列 / 行が見つからないときは stopEdit だけ行い noop を返す', () => {
     const c = createEditController<Row>();
     const t = makeArgs([{ id: 1, qty: 1 }], { row: 5, col: 0 });
-    c.update(t.args);
+    sync(c, t.args);
     expect(c.commitEdit('1')).toEqual({ status: 'noop' });
     expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
     expect(t.args.onRowsChange).not.toHaveBeenCalled();
@@ -102,16 +108,16 @@ describe('editController', () => {
     const c = createEditController<Row>();
     const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }, { id: 3, qty: 3 }];
     const t = makeArgs(rowsA, { row: 1, col: 0 }); // id=2 を編集中
-    c.update(t.args);
+    sync(c, t.args);
     // 外部から rows が差し替わり、id=2 が view 2 へ移動(view 1 には id=3 が来る)。
     const rowsB = [{ id: 1, qty: 1 }, { id: 3, qty: 3 }, { id: 2, qty: 2 }];
-    c.update({ ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB) });
+    sync(c, { ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB) });
     const startEdits = t.dispatch.mock.calls.filter(([a]) => a.type === 'edit/retarget');
     expect(startEdits).toHaveLength(1);
     expect(startEdits[0][0]).toMatchObject({ cell: { row: 2, col: 0 } });
     // reducer が editingCell を更新した体で再度 update(再ターゲット後は dispatch しない)。
     const argsB = { ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB), uiState: { ...t.args.uiState, editingCell: { row: 2, col: 0 } } };
-    c.update(argsB);
+    sync(c, argsB);
     expect(t.dispatch.mock.calls.filter(([a]) => a.type === 'edit/retarget')).toHaveLength(1);
     expect(c.commitEdit('99')).toEqual({ status: 'committed' });
     const written = (argsB.onRowsChange as ReturnType<typeof vi.fn>).mock.calls[0][0] as Row[];
@@ -124,9 +130,9 @@ describe('editController', () => {
     const c = createEditController<Row>();
     const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }, { id: 3, qty: 3 }];
     const t = makeArgs(rowsA, { row: 2, col: 0 }); // id=3 を編集中
-    c.update(t.args);
+    sync(c, t.args);
     const rowsB = [{ id: 1, qty: 1 }];
-    c.update({ ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB) });
+    sync(c, { ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB) });
     expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
   });
 
@@ -134,10 +140,10 @@ describe('editController', () => {
     const c = createEditController<Row>();
     const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }];
     const t = makeArgs(rowsA, { row: 1, col: 0 });
-    c.update(t.args);
+    sync(c, t.args);
     // 値だけ変わった rows(同じ順・同じキー)。
     const rowsB = [{ id: 1, qty: 10 }, { id: 2, qty: 20 }];
-    c.update({ ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB) });
+    sync(c, { ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB) });
     expect(t.dispatch).not.toHaveBeenCalled();
   });
 
@@ -145,12 +151,12 @@ describe('editController', () => {
     const c = createEditController<Row>();
     const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }];
     const t = makeArgs(rowsA, { row: 0, col: 0 });
-    c.update(t.args);
-    c.update({ ...t.args, uiState: { ...t.args.uiState, editingCell: null } });
-    c.update({ ...t.args, uiState: { ...t.args.uiState, editingCell: { row: 1, col: 0 } } });
+    sync(c, t.args);
+    sync(c, { ...t.args, uiState: { ...t.args.uiState, editingCell: null } });
+    sync(c, { ...t.args, uiState: { ...t.args.uiState, editingCell: { row: 1, col: 0 } } });
     // id=2 の編集中に id=2 が先頭へ移動 → 再ターゲットは view 0。
     const rowsB = [{ id: 2, qty: 2 }, { id: 1, qty: 1 }];
-    c.update({ ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB), uiState: { ...t.args.uiState, editingCell: { row: 1, col: 0 } } });
+    sync(c, { ...t.args, rows: rowsB, rowModel: makeRowModel(rowsB), uiState: { ...t.args.uiState, editingCell: { row: 1, col: 0 } } });
     const startEdits = t.dispatch.mock.calls.filter(([a]) => a.type === 'edit/retarget');
     expect(startEdits.at(-1)?.[0]).toMatchObject({ cell: { row: 0, col: 0 } });
   });
@@ -159,9 +165,9 @@ describe('editController', () => {
     const c = createEditController<Row>();
     const rows = [{ id: 1, qty: 1 }];
     const t = makeArgs(rows, { row: 0, col: 0 });
-    c.update(t.args);
+    sync(c, t.args);
     // 編集中に readOnly へ切り替わった
-    c.update({ ...t.args, readOnly: true });
+    sync(c, { ...t.args, readOnly: true });
     expect(c.commitEdit('9')).toEqual({ status: 'noop' });
     expect(t.args.onRowsChange).not.toHaveBeenCalled();
     expect(t.dispatch.mock.calls.some(([a]) => a.type === 'edit/stop')).toBe(true);
@@ -171,7 +177,7 @@ describe('editController', () => {
     // canEditCell が false を返すセルも同じ
     const t2 = makeArgs(rows, { row: 0, col: 0 });
     const canEditCell = vi.fn(() => false);
-    c.update({ ...t2.args, canEditCell });
+    sync(c, { ...t2.args, canEditCell });
     expect(c.commitEdit('9')).toEqual({ status: 'noop' });
     expect(t2.args.onRowsChange).not.toHaveBeenCalled();
     // 変更(audit RD-4): 第 5 引数に元 rows の index と rowKey が入る。
@@ -179,7 +185,7 @@ describe('editController', () => {
 
     // 編集可なら従来どおり書き込む
     const t3 = makeArgs(rows, { row: 0, col: 0 });
-    c.update({ ...t3.args, readOnly: false, canEditCell: () => true });
+    sync(c, { ...t3.args, readOnly: false, canEditCell: () => true });
     for (const cb of rafCallbacks.splice(0)) cb(0);
     expect(c.commitEdit('9')).toEqual({ status: 'committed' });
     expect(t3.args.onRowsChange).toHaveBeenCalledTimes(1);
@@ -213,7 +219,7 @@ describe('editController: 確定 / 取消後のフォーカス復帰', () => {
     const dom = mountDom();
     const c = createEditController<Row>();
     const t = makeArgs([{ id: 1, qty: 1 }, { id: 2, qty: 2 }], { row: 0, col: 0 });
-    c.update({ ...t.args, gridRootRef: { current: dom.root } });
+    sync(c, { ...t.args, gridRootRef: { current: dom.root } });
     return { ...dom, c, t };
   };
 
@@ -266,7 +272,7 @@ describe('editController: 確定 / 取消後のフォーカス復帰', () => {
 
   it('確定時に編集不可だった(RD-6 の取消経路)ときも、グリッド外のフォーカスは奪わない', () => {
     const { root, outside, c, t } = setup();
-    c.update({ ...t.args, gridRootRef: { current: root }, readOnly: true });
+    sync(c, { ...t.args, gridRootRef: { current: root }, readOnly: true });
     outside.focus();
     expect(c.commitEdit('3')).toEqual({ status: 'noop' });
     flushRaf();
@@ -299,7 +305,7 @@ describe('editController: 確定後のアクティブセル', () => {
       selection: { type: 'cell' as const, range: { start: editing, end: editing } },
     };
     const args = { ...t.args, uiState };
-    c.update(args);
+    sync(c, args);
     return { c, t, args };
   };
 
@@ -331,11 +337,11 @@ describe('editController: 確定後のアクティブセル', () => {
         selection: { type: 'cell' as const, range: { start: editing, end: editing } },
       };
       const args = { ...t.args, uiState, followsRow: true };
-      c.update(args);
+      sync(c, args);
       c.commitEdit('0', direction);
       // 確定で id=1 が一番下へ動いた並び(id=2, id=3, id=1)。
       const reordered = [{ id: 2, qty: 2 }, { id: 3, qty: 3 }, { id: 1, qty: 0 }];
-      c.update({ ...afterStop(args), rows: reordered, rowModel: makeRowModel(reordered) });
+      sync(c, { ...afterStop(args), rows: reordered, rowModel: makeRowModel(reordered) });
       flushRaf();
       // down: 前の並びで下にあった id=2(今は 0 行目)。right: 編集した id=1(今は 2 行目。列は 1 つの表なので 0 に収まる)。
       expect(activations(t).at(-1)).toEqual({ type: 'cell/activate', cell: { row: expectedRow, col: 0 } });
@@ -345,7 +351,7 @@ describe('editController: 確定後のアクティブセル', () => {
   it('方向なしの確定で何も変わっていなければ、従来どおり編集していたセルを単一選択にする', () => {
     const { c, t, args } = setup();
     expect(c.commitEdit('9')).toEqual({ status: 'committed' });
-    c.update(afterStop(args));
+    sync(c, afterStop(args));
     flushRaf();
     expect(activations(t)).toEqual([{ type: 'cell/activate', cell: editing }]);
     expect(t.args.editorActionGuardRef.current).toBe(false);
@@ -356,7 +362,7 @@ describe('editController: 確定後のアクティブセル', () => {
     c.commitEdit('9'); // 別のセルの pointerdown → ルートへ focus → エディタの blur で確定
     const clicked = { row: 2, col: 0 };
     const stopped = afterStop(args);
-    c.update({
+    sync(c, {
       ...stopped,
       uiState: {
         ...stopped.uiState,
@@ -374,7 +380,7 @@ describe('editController: 確定後のアクティブセル', () => {
     const { c, t, args } = setup();
     c.commitEdit('9');
     const stopped = afterStop(args);
-    c.update({
+    sync(c, {
       ...stopped,
       uiState: { ...stopped.uiState, selection: { type: 'row', startRow: 1, endRow: 1 } },
     });
@@ -386,7 +392,7 @@ describe('editController: 確定後のアクティブセル', () => {
     const { c, t, args } = setup();
     c.commitEdit('9', 'down');
     const stopped = afterStop(args);
-    c.update({ ...stopped, uiState: { ...stopped.uiState, activeCell: { row: 2, col: 0 } } });
+    sync(c, { ...stopped, uiState: { ...stopped.uiState, activeCell: { row: 2, col: 0 } } });
     flushRaf();
     expect(activations(t)).toEqual([{ type: 'cell/activate', cell: { row: 1, col: 0 } }]);
   });
@@ -436,7 +442,7 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
       rowKeyGetter: (row) => row.id,
     };
     const c = createEditController<NoteRow>();
-    c.update(args);
+    sync(c, args);
     const received: Array<(value: unknown) => unknown> = [];
     const unregister = c.registerLateCommitReceiver((commit) => {
       received.push(commit);
@@ -447,9 +453,9 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
   it('遅れて届いた確定も、行の検査(checkRowWrite)に掛かる行は書かない(1.20.0 の見直し)', () => {
     const t = setup({ row: 1, col: 0 });
     const checkRowWrite = vi.fn((_before: NoteRow, after: NoteRow) => (after.note === 'bad' ? '行のエラー' : null));
-    t.c.update({ ...t.args, checkRowWrite });
+    sync(t.c, { ...t.args, checkRowWrite });
     t.c.endEditLeftOpen();
-    t.c.update({ ...t.args, checkRowWrite, uiState: { ...t.args.uiState, editingCell: null, activeCell: { row: 2, col: 1 } } });
+    sync(t.c, { ...t.args, checkRowWrite, uiState: { ...t.args.uiState, editingCell: null, activeCell: { row: 2, col: 1 } } });
     expect(t.received[0]!('bad')).toEqual({ status: 'rejected', message: '行のエラー' });
     expect(t.onRowsChange).not.toHaveBeenCalled();
     expect(checkRowWrite).toHaveBeenCalledTimes(1);
@@ -461,7 +467,7 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
     expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
     expect(t.received).toHaveLength(1);
     // 押した後にアクティブセルが動き、編集が終わった状態を描いた後で、onBlur の検査を待った確定が届く。
-    t.c.update({ ...t.args, uiState: { ...t.args.uiState, editingCell: null, activeCell: { row: 2, col: 1 } } });
+    sync(t.c, { ...t.args, uiState: { ...t.args.uiState, editingCell: null, activeCell: { row: 2, col: 1 } } });
     expect(t.received[0]!('late')).toEqual({ status: 'committed' });
     expect(t.onRowsChange.mock.calls[0]![0].map((row) => row.note)).toEqual(['a', 'late', 'c']);
     // 2 回目は書かない。アクティブセルは動かさない(後処理は移動しない)。
@@ -474,7 +480,7 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
     const t = setup({ row: 1, col: 0 });
     t.c.endEditLeftOpen();
     const reordered = [baseRows[2]!, baseRows[0]!, baseRows[1]!];
-    t.c.update({
+    sync(t.c, {
       ...t.args,
       rows: reordered,
       rowModel: makeNoteRowModel(reordered),
@@ -507,7 +513,7 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
       customColumns[1]!,
     ];
     const t = setup({ row: 0, col: 0 });
-    t.c.update({ ...t.args, visibleColumns: rejecting });
+    sync(t.c, { ...t.args, visibleColumns: rejecting });
     t.c.endEditLeftOpen();
     expect(t.received[0]!('ng')).toEqual({ status: 'rejected', message: 'だめです' });
     expect(t.onRowsChange).not.toHaveBeenCalled();
@@ -546,7 +552,7 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
   it('serverSide では今の表の位置へ書き戻す(表に無ければ書かない)', () => {
     const t = setup({ row: 2, col: 0 });
     const applyServerSideCellEdits = vi.fn(() => 1);
-    t.c.update({ ...t.args, onRowsChange: undefined, applyServerSideCellEdits });
+    sync(t.c, { ...t.args, onRowsChange: undefined, applyServerSideCellEdits });
     t.c.endEditLeftOpen();
     expect(t.received[0]!('late')).toEqual({ status: 'committed' });
     expect(applyServerSideCellEdits).toHaveBeenCalledWith([{ viewIndex: 2, column: customColumns[0], value: 'late' }]);
@@ -566,7 +572,7 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
     t.c.endEditLeftOpen();
     // 2 つ目のセルを開いて、また押して終える(親はまだ rows を描き直していない)。
     t.live.state = { ...t.live.state, editingCell: { row: 2, col: 0 } };
-    t.c.update({ ...t.args, uiState: t.live.state });
+    sync(t.c, { ...t.args, uiState: t.live.state });
     t.c.endEditLeftOpen();
     expect(t.received).toHaveLength(2);
     expect(t.received[0]!('A')).toEqual({ status: 'committed' });
@@ -574,9 +580,9 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
     expect(t.onRowsChange.mock.calls[1]![0].map((row) => row.note)).toEqual(['A', 'b', 'C']);
     // 親が新しい rows を描いた後は、その rows の上に書く。
     const fresh = baseRows.map((row) => ({ ...row, note: `${row.note}!` }));
-    t.c.update({ ...t.args, rows: fresh, rowModel: makeNoteRowModel(fresh), uiState: t.live.state });
+    sync(t.c, { ...t.args, rows: fresh, rowModel: makeNoteRowModel(fresh), uiState: t.live.state });
     t.live.state = { ...t.live.state, editingCell: { row: 1, col: 0 } };
-    t.c.update({ ...t.args, rows: fresh, rowModel: makeNoteRowModel(fresh), uiState: t.live.state });
+    sync(t.c, { ...t.args, rows: fresh, rowModel: makeNoteRowModel(fresh), uiState: t.live.state });
     t.c.endEditLeftOpen();
     expect(t.received[2]!('B')).toEqual({ status: 'committed' });
     expect(t.onRowsChange.mock.calls[2]![0].map((row) => row.note)).toEqual(['a!', 'B', 'c!']);
@@ -585,9 +591,9 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
   it('同じセルを開き直して編集している間は書かない(開き直したエディタの確定を古い値で上書きさせない)', () => {
     const t = setup({ row: 1, col: 0 });
     t.c.endEditLeftOpen();
-    t.c.update({ ...t.args, uiState: t.live.state });
+    sync(t.c, { ...t.args, uiState: t.live.state });
     t.live.state = { ...t.live.state, editingCell: { row: 1, col: 0 } };
-    t.c.update({ ...t.args, uiState: t.live.state });
+    sync(t.c, { ...t.args, uiState: t.live.state });
     expect(t.received[0]!('late')).toEqual({ status: 'noop' });
     expect(t.onRowsChange).not.toHaveBeenCalled();
     // 別のセルを編集している間は書く。
@@ -614,9 +620,9 @@ describe('editController: 確定の後の打ち始め(forwardText)', () => {
   it('動いた先のセルを打ち始めの文字で編集する', () => {
     const c = createEditController<Row>();
     const t = makeArgs(rows3, { row: 0, col: 0 });
-    c.update(t.args);
+    sync(c, t.args);
     expect(c.commitEdit('5', 'down', undefined, '42')).toEqual({ status: 'committed' });
-    c.update({ ...t.args, uiState: { ...t.args.uiState, editingCell: null } });
+    sync(c, { ...t.args, uiState: { ...t.args.uiState, editingCell: null } });
     flushRaf();
     expect(t.dispatch.mock.calls.map(([action]) => action.type)).toEqual(
       expect.arrayContaining(['cell/activate', 'edit/start']),

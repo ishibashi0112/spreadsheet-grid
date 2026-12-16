@@ -54,7 +54,7 @@ export const grid = (rows: Product[]) => (
     trackChanges={flag ? undefined : true}
     onChangesChange={(summary) => assertType<Equal<typeof summary, GridChangesSummary>>()}
     enableContextMenu
-    getContextMenuItems={(params) => params.revertItems ?? []}
+    getContextMenuItems={(params) => params.revertItems}
   />
 );
 

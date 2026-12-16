@@ -229,3 +229,41 @@ describe('/lite で dateTimeEditors の機能が無いとき', () => {
     warn.mockRestore();
   });
 });
+
+// 追加(2.0.0 / DC-1): date の既定はカレンダー。`picker: 'native'` はブラウザの日付の入力欄、/lite で機能が無いときは
+//   書かない date もブラウザの日付の入力欄で、警告しない(1.x と同じ)。
+describe('date の既定はカレンダー(2.0.0 / DC-1)', () => {
+  const defaultColumns: GridColumn<Row>[] = [
+    { key: 'id', title: 'ID', width: 60 },
+    { key: 'day', title: '日付', width: 120, editable: true, editor: { type: 'date' } },
+    { key: 'at', title: '確認', width: 120, editable: true, editor: { type: 'date', picker: 'native' } },
+  ];
+  const openIn = (Grid: typeof SpreadsheetGrid, col: number) => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const utils = render(<Grid ref={ref} columns={defaultColumns} rows={initialRows} rowKeyGetter={(row) => row.id} />);
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col });
+    });
+    fireEvent.keyDown(utils.container.querySelector<HTMLElement>('.ssg-shell')!, { key: 'F2' });
+    return utils.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+  };
+
+  it("picker を書かない date はカレンダー、picker: 'native' はブラウザの日付の入力欄", () => {
+    const input = openIn(SpreadsheetGrid, 1)!;
+    expect(input.type).toBe('text');
+    expect(input.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(document.querySelector('.ssg-date-editor-popover')).not.toBeNull();
+    cleanup();
+    expect(openIn(SpreadsheetGrid, 2)!.type).toBe('date');
+    expect(document.querySelector('.ssg-date-editor-popover')).toBeNull();
+  });
+
+  it('/lite で機能が無いときは書かない date もブラウザの日付の入力欄で、警告しない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const LiteGrid = createSpreadsheetGrid({ features: {} }) as unknown as typeof SpreadsheetGrid;
+    expect(openIn(LiteGrid, 1)!.type).toBe('date');
+    expect(document.querySelector('.ssg-date-editor-popover')).toBeNull();
+    expect(warn.mock.calls.some((call) => String(call[0]).includes('dateTimeEditors'))).toBe(false);
+    warn.mockRestore();
+  });
+});

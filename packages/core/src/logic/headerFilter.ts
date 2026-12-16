@@ -605,7 +605,7 @@ export const describeHeaderFilterChoice = (value: ColumnFilterValue | undefined,
 // 複合の列(numberSet / dateSet / textSet)で、欄の条件が無く選んだ値だけがあるときの文(欄の placeholder に薄く出す)。
 //   追加(1.17.0 の実アプリの点検 HF2-04): 欄が空のまま絞り込みが掛かり、何で絞っているかが見えなかった。
 //   それ以外は null(欄の書き方の例を出す)。
-export const describeHeaderFilterSelection = <T,>(
+export const describeHeaderFilterSelection = <T extends object,>(
   column: GridColumn<T>,
   value: ColumnFilterValue | undefined,
   texts: FilterLocaleText,
@@ -621,7 +621,7 @@ export const describeHeaderFilterSelection = <T,>(
 
 // 要約の欄と選ぶ型のボタンの文(描く側が使う。React 版と Solid 版で共有)。要約はチップと同じ文、選ぶ型は「すべて」/ 選んだ名前 /
 //   「3 件」。select / set の値は列の候補のラベル、数は列の valueFormatter で出します(チップと同じ)。
-export const describeHeaderFilterText = <T,>(
+export const describeHeaderFilterText = <T extends object,>(
   column: GridColumn<T>,
   value: ColumnFilterValue | undefined,
   kind: 'summary' | 'choice',

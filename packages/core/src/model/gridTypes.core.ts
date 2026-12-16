@@ -26,7 +26,7 @@ export type GridRowKey = string | number;
 //   (本 repo は strictNullChecks 無効のため | undefined を付けても型保護が効かず、実態の明文化に
 //   留まるため)、consumer 側は !row ガード(getRow)または === undefined 判定(getSourceIndex)で
 //   OOB を no-op として吸収します。serverSide 化(DS-4+)でこの境界を再検討します。
-export type RowModel<T> = {
+export type RowModel<T extends object> = {
   getRowCount: () => number;
   getRow: (viewIndex: number) => T;
   getSourceIndex: (viewIndex: number) => number;
@@ -68,7 +68,7 @@ export type RowModel<T> = {
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
-export type NewRowAccess<T> = {
+export type NewRowAccess<T extends object> = {
   // 入力行のビュー行の番号(= データの行の数)。
   readonly index: number;
   // 今の下書き(無ければ createRow で作った行、それも無ければ undefined)。createRow は呼びません。
@@ -114,7 +114,7 @@ export type ServerSideGetRowsParams = {
 
 // 追加(DS-4 ②): getRows の戻り値です。totalRowCount はクエリ適用後の総件数で、毎回返す設計に
 //   することで stage ② のフィルター件数変動にも縦ジオメトリが追従します(stage ① では不変)。
-export type ServerSideGetRowsResult<T> = {
+export type ServerSideGetRowsResult<T extends object> = {
   rows: T[];
   totalRowCount: number;
 };
@@ -126,7 +126,7 @@ export type ServerSideGetRowsResult<T> = {
 //   - maxCachedBlocks: クライアント側 LRU 上限(既定 64)。超過分は画面外の古いブロックから退避。
 //   ★利用者契約: getRows は渡された [startIndex, endIndex) を尊重し、全件返さないこと
 //     (広い範囲を返すとクライアントで全件保持と同義になり SSRM の意義が消えます)。
-export type ServerSideDataSource<T> = {
+export type ServerSideDataSource<T extends object> = {
   getRows: (params: ServerSideGetRowsParams) => Promise<ServerSideGetRowsResult<T>>;
   // 追加(SSRM 書き戻し): セル編集の書き戻し口です(任意)。指定するとセル編集(エディタ確定 /
   //   ペースト / Delete クリア / setValue / checkbox)が楽観更新つきでここへ届きます。
@@ -151,7 +151,7 @@ export type ServerSideCellChange = {
 // 追加(SSRM 書き戻し): updateRows へ渡す行単位の更新記述子です。同一行への複数セル変更
 //   (ペースト等)は 1 エントリに集約されます。rowIndex は view 空間(フィルター/ソート適用後)、
 //   row は楽観更新後の行、previousRow は更新前の行です。
-export type ServerSideRowUpdate<T> = {
+export type ServerSideRowUpdate<T extends object> = {
   rowKey: GridRowKey;
   rowIndex: number;
   row: T;
@@ -160,14 +160,14 @@ export type ServerSideRowUpdate<T> = {
 };
 
 // 追加(SSRM 書き戻し): updateRows の引数です。1 回のユーザー操作 = 1 呼び出しに束ねます。
-export type ServerSideUpdateRowsParams<T> = {
+export type ServerSideUpdateRowsParams<T extends object> = {
   updates: ServerSideRowUpdate<T>[];
 };
 
 // 追加(SSRM 書き戻し): updateRows の戻り値です。rows を返す場合は updates と同順・同長で
 //   「サーバー確定後の行」を返してください(サーバー計算列の反映用にキャッシュへマージされます)。
 //   void / rows 省略は「楽観値をそのまま確定」を意味します。
-export type ServerSideUpdateRowsResult<T> = {
+export type ServerSideUpdateRowsResult<T extends object> = {
   rows?: T[] | undefined;
 };
 
@@ -182,7 +182,7 @@ export type ServerSideLoadErrorParams = {
 // 追加(SSRM 書き戻し): updateRows 失敗通知(onServerSideWriteError)のパラメータです。
 //   updates は失敗した updateRows 呼び出しへ渡した行更新(グリッド側はロールバック済み)です。
 //   error は updateRows の reject 値そのもの(unknown)で、コールバック第 1 引数に載せます。
-export type ServerSideWriteErrorParams<T> = {
+export type ServerSideWriteErrorParams<T extends object> = {
   updates: ServerSideRowUpdate<T>[];
 };
 
@@ -271,7 +271,7 @@ export type GridSelectFilterOption = {
 //   供給するコールバック(グリッド prop getFilterOptions)の引数 / 戻り値です。popover を開くたびに呼ばれ、
 //   閉じる / 列切替で signal が abort されます(ライブラリはキャッシュを持たない。必要なら利用側で
 //   columnKey + columnFilters をキーに Promise を保持する)。
-export type GetFilterOptionsParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GetFilterOptionsParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   columnKey: string;
   column: GridColumn<T, F>;
   // 開いている列を除いた、他列の有効な列フィルター(Excel と同じく候補を他列の条件で絞るための材料)。
@@ -581,7 +581,7 @@ export type GridAdvancedFilter = GridAdvancedFilterGroup;
 //   並べ替えで source と別空間になります。source 行基準の突き合わせ(例: getInvalidCells の
 //   結果や外部のエラー行 index 集合との照合)には sourceRowIndex / rowKey を使ってください
 //   (sourceRowIndex = 元 rows の index。serverSide では view 順が正準のため viewIndex と同値)。
-export type CellRenderContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type CellRenderContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   row: T;
   rowIndex: number;
   sourceRowIndex: number;
@@ -635,7 +635,7 @@ export type CellDetailContext = {
 
 // 追加(detail ②): 展開行(detail)のレンダラーへ渡すコンテキストです。
 //   rowIndex はビュー行 index(CellRenderContext と同基準)、sourceRowIndex は元 rows の index。
-export type DetailRowRenderContext<T> = {
+export type DetailRowRenderContext<T extends object> = {
   row: T;
   rowKey: GridRowKey;
   rowIndex: number;
@@ -654,7 +654,7 @@ export type DetailRowRenderContext<T> = {
  * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「展開行(Master/Detail)」節と同じ内容です。
  */
-export type DetailRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type DetailRowOptions<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 展開行の中身を描画します。自前のサブグリッド / フォーム / 任意の React 要素を返せます。
   //   帯の内側(カード)に描画され、画面外へスクロールするとアンマウントされます
   //   (再表示時に再マウント。保持したい状態は消費側で rowKey をキーに持ってください)。
@@ -717,7 +717,7 @@ export type LabelRowSortMode =
   | 'hide';
 
 // ラベル行の公開記述子です(rowModel.getLabelRow が返す型)。
-export type GridLabelRow<T> = {
+export type GridLabelRow<T extends object> = {
   kind: 'label';
   // ラベル行そのもの(rows 配列の要素)。
   row: T;
@@ -732,7 +732,7 @@ export type GridLabelRow<T> = {
 
 // ラベル行のレンダラー(labelRow.render)へ渡すコンテキストです。rowIndex はビュー行 index
 //   (CellRenderContext と同基準)、sourceRowIndex は元 rows の index。
-export type LabelRowRenderContext<T> = {
+export type LabelRowRenderContext<T extends object> = {
   row: T;
   rowKey: GridRowKey;
   rowIndex: number;
@@ -755,7 +755,7 @@ export type LabelRowRenderContext<T> = {
 // 変更(段階 2 DU-27): L はラベル行の型です。isLabelRow を型ガード(`(row): row is Section => …`。TypeScript 5.5 以上は
 //   `(row) => row.kind === 'label'` も型ガードと推論される)で書くと L が推論され、getLabel / render / height / className /
 //   exportText の row がその型になります(どれもラベル行にだけ呼ぶ)。型ガードでなければ L = T(従来どおり)。
-export type LabelRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes, L extends T = T> = {
+export type LabelRowOptions<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes, L extends T = T> = {
   // ラベル行の識別です(必須)。true を返した行をラベル行として扱います。sourceIndex は元 rows の index。
   //   rows / 本関数の参照が変わったときに全行を 1 パス評価するため、純粋・軽量であること。
   /**
@@ -826,7 +826,7 @@ export type LabelRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes
 export type TotalRowCellKind = GridAggFuncName | 'custom' | 'value';
 
 // 追加(合計行 3A): totalRow.renderCell へ渡すコンテキストです。
-export type TotalRowCellContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type TotalRowCellContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   column: GridColumn<T, F>;
   // 集計値(または values で渡した値)。数値対象が 0 件の sum / avg / min / max は undefined。
   value: unknown;
@@ -846,7 +846,7 @@ export type TotalRowCellContext<T, F extends GridFrameworkTypes = GridFrameworkT
  * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「合計行」節と同じ内容です。
  */
-export type TotalRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type TotalRowOptions<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 先頭列(行ドラッグ / 展開トグルの合成列を除く)に出す見出しです。先頭列に値があるときは行番号の欄へ出します。
   /**
    * 見出し。行ドラッグ /
@@ -888,7 +888,7 @@ export type GridFillDirection = 'down' | 'up' | 'right' | 'left';
 export type GridFillKind = 'series' | 'copy';
 
 // 追加(フィルハンドル 1A): fillHandle.getFillValue へ渡すパラメータです(埋めるセル 1 つぶん)。
-export type GridFillValueParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridFillValueParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 埋めるセルの列。
   /** 埋めるセルの列。 */
   column: GridColumn<T, F>;
@@ -924,7 +924,7 @@ export type GridFillValueParams<T, F extends GridFrameworkTypes = GridFrameworkT
  * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「フィルハンドル」節と同じ内容です。
  */
-export type FillHandleOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type FillHandleOptions<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 埋めるセルごとに書く値を決めます(返した値をそのまま書く。既定のままにするなら defaultValue を返す)。
   /**
    * 埋めるセルごとに書く値を決める。返した値をそのまま書く(既定のままにするなら
@@ -960,7 +960,7 @@ export type GridExcelShortcutsOptions = {
 
 // 追加(1.10.0 / 入力行): newRow のオブジェクトの指定です。
 /** `newRow` のオブジェクトの指定。 */
-export type GridNewRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridNewRowOptions<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /**
    * 空の入力行に出す文字。文字は最初の編集できる列にだけ出し、関数は列ごとに出す
    * (`null` / `undefined` / 空文字の列は出さない)。空文字で出さない。未指定は文言
@@ -986,7 +986,7 @@ export type RowDragContext = {
 // 追加(row-drag ③): 行移動の確定通知(onRowMove)のパラメータです。fromIndex / toIndex は
 //   元 rows 配列の index(ドラッグは表示順が恒等のときだけ許可されるため view index とも一致)。
 //   rows は移動後の新配列で、直前に onRowsChange へ渡したものと同じ参照です。
-export type RowMoveParams<T> = {
+export type RowMoveParams<T extends object> = {
   rowKey: GridRowKey;
   fromIndex: number;
   toIndex: number;
@@ -996,7 +996,7 @@ export type RowMoveParams<T> = {
 // 追加(1.2.0 / 2026-11-09 実アプリの総点検 E-07): 行ドラッグで落とせるかを決める関数(canDropRow)の引数です。
 //   fromIndex / toIndex は onRowMove と同じ(元 rows の index。toIndex は動かした後の位置)。rowAbove / rowBelow は
 //   落とした後に掴んだ行のすぐ上 / すぐ下に来る行(先頭 / 末尾なら undefined)。rows は動かす前の配列です。
-export type RowDropParams<T> = {
+export type RowDropParams<T extends object> = {
   row: T;
   rowKey: GridRowKey;
   fromIndex: number;
@@ -1010,7 +1010,7 @@ export type RowDropParams<T> = {
 //   コンテキストです。CellRenderContext から setValue を除いた読み取り専用版で、
 //   className 算出に副作用(setValue)は不要なため値解決(getCellValue)のみを伴います。
 //   rowIndex(view)と sourceRowIndex(source)の違いは CellRenderContext の注記を参照。
-export type CellStyleContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type CellStyleContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   row: T;
   rowIndex: number;
   sourceRowIndex: number;
@@ -1049,7 +1049,7 @@ export type CanEditCellContext = {
 //   isSelected はチェックボックス行選択(enableRowSelection)の選択状態です(範囲選択とは別)。
 //   注記: グループ行(grouping 有効時)は専用描画のため getRowClassName の対象外です
 //   (本コンテキストにグループ行フラグは持ちません)。
-export type RowStyleContext<T> = {
+export type RowStyleContext<T extends object> = {
   row: T;
   rowIndex: number;
   sourceRowIndex: number;
@@ -1074,7 +1074,7 @@ export type CellRenderState = {
 };
 
 // 追加: ヘッダー描画に渡すコンテキストです。
-export type HeaderRenderContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type HeaderRenderContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   colIndex: number;
   width: number;
   column: GridColumn<T, F>;
@@ -1210,12 +1210,12 @@ export type GridColumnPinned = 'left' | 'right';
 // 変更(dogfood DF-06): row は T | undefined です。グループ行の集計値と合計行の値を整形するときは行が無いので
 //   undefined が渡ります(これまで型は T で、型のとおり row.x を読むとグループ行・合計行でグリッドごと落ちていた)。
 //   AG Grid の ValueFormatterParams.data と同じ扱いです。
-export type CellValueFormatterParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type CellValueFormatterParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   value: unknown;
   row: T | undefined;
   column: GridColumn<T, F>;
 };
-export type CellValueFormatter<T, F extends GridFrameworkTypes = GridFrameworkTypes> = (params: CellValueFormatterParams<T, F>) => string;
+export type CellValueFormatter<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = (params: CellValueFormatterParams<T, F>) => string;
 
 // 追加(editor 基盤): editor 確定後の移動方向です(Enter=down / Tab=right / Shift+Tab=left)。
 //   CellEditorLayer.tsx から移設しました(エディタ種別 API の公開型化に伴い model へ集約)。
@@ -1237,7 +1237,7 @@ export type GridEditMode = 'cell' | 'row';
  */
 export type GridRowValidationResult = string | Readonly<Record<string, string | null | undefined>> | null | undefined;
 /** `onRowEditStart` の引数(`rowIndex` は表示の並びの通し番号)。 */
-export type GridRowEditParams<T> = {
+export type GridRowEditParams<T extends object> = {
   row: T;
   rowKey: GridRowKey;
   rowIndex: number;
@@ -1246,7 +1246,7 @@ export type GridRowEditParams<T> = {
  * `onRowEditStop` の引数。`reason` は `'save'`(保存した)/ `'cancel'`(取り消した)、`changed` は値を書いたか(保存で書いた /
  * 取消で捨てた直しがあった)、`row` は保存した行(取消は元の行)。
  */
-export type GridRowEditStopParams<T> = GridRowEditParams<T> & {
+export type GridRowEditStopParams<T extends object> = GridRowEditParams<T> & {
   reason: 'save' | 'cancel';
   changed: boolean;
 };
@@ -1280,7 +1280,7 @@ export type GridSelectEditorOption = GridSelectFilterOption & {
 
 // 追加(1.7.0 / 検索できる選択エディタ): select エディタの loadOptions(候補をサーバーなどから取る)へ渡す引数です。開いたときに
 //   1 回(打ち始めの文字か空)、その後は打つたびに約 200ms 待ってから呼ばれ、前の要求は signal で中断されます。
-export type GridSelectLoadOptionsParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridSelectLoadOptionsParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 入力欄の文字(開いたときは打ち始めの文字か '')。前後の空白は外してあります。
   query: string;
   // 編集している行と、その行のキー・列。
@@ -1292,7 +1292,7 @@ export type GridSelectLoadOptionsParams<T, F extends GridFrameworkTypes = GridFr
 };
 
 // 追加(1.7.0 / 検索できる選択エディタ): select エディタの fillRow へ渡す文脈です(選ぶ前の行と、その行のキー)。
-export type GridSelectFillRowContext<T> = {
+export type GridSelectFillRowContext<T extends object> = {
   row: T;
   rowKey: GridRowKey;
 };
@@ -1300,7 +1300,7 @@ export type GridSelectFillRowContext<T> = {
 // 追加(editor 基盤): 列のセルエディタ種別です(判別キーは type。ColumnFilterValue の kind と
 //   同じ判別共用体の流儀で、種別ごとの付随オプションを型で強制します)。未指定は text と同じ
 //   既定エディタです。種別は段階的に追加します(date / checkbox / custom は後続)。
-export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkTypes> =
+export type GridColumnEditor<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> =
   | {
       type: 'text';
       // 追加(段階 2 DU-14): 改行を含む値を編集する複数行の入力欄(textarea。中身に合わせて下へ伸び、表の見える範囲を
@@ -1415,13 +1415,15 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        */
       strict?: boolean | undefined;
       // 追加(1.11.0 / 日付のカレンダー): 'calendar' でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出ます
-      //   (dateTimeEditors の機能。タッチの端末はブラウザの日付の入力欄)。既定 'native' は今までのブラウザの <input type="date">。
+      //   (dateTimeEditors の機能。タッチの端末はブラウザの日付の入力欄)。'native' はブラウザの <input type="date">。
+      // 変更(2.0.0 / DC-1): 既定を 'calendar' に(1.x の既定は 'native')。
       /**
        * 日付の入力欄(1.11.0 から)。`'calendar'` でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出る
-       * (`12/5`・`1205`・`2026年12月5日` も読む。年が無ければ今年)。タッチが主の端末(`pointer: coarse`)はブラウザの日付の入力欄。
-       * `/lite` では `dateTimeEditors` の機能が要る(無ければブラウザの日付の入力欄)。
+       * (`12/5`・`1205`・`2026年12月5日` も読む。年が無ければ今年)。タッチが主の端末(`pointer: coarse`)で値から開いたときは
+       * ブラウザの日付の入力欄。`'native'` はブラウザの `<input type="date">`(1.x の既定)。`/lite` では `dateTimeEditors` の
+       * 機能が要る(無ければ書かない date はブラウザの日付の入力欄)。
        *
-       * @defaultValue `'native'`(ブラウザの `<input type="date">`)
+       * @defaultValue `'calendar'`(2.0.0 から。1.x は `'native'`)
        */
       picker?: 'native' | 'calendar' | undefined;
     }
@@ -1514,7 +1516,7 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
     };
 
 // 追加(editor: custom): custom エディタの render へ渡すコンテキストです。
-export type CellEditorContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type CellEditorContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   row: T;
   // ビュー行 index(ソート / フィルター適用後)です。
   rowIndex: number;
@@ -1550,7 +1552,7 @@ export type GridValidationMode = 'mark' | 'reject';
 
 // 追加(validation): validate へ渡す検証コンテキストです。row は書き込み前の行です
 //   (ビュー index はソート / フィルターで不安定なため渡しません)。
-export type CellValidationContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type CellValidationContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   value: unknown;
   row: T;
   column: GridColumn<T, F>;
@@ -1666,13 +1668,13 @@ export type GridChangesSummary = {
 
 // 追加(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行(getChanges() の added / removed の 1 行)。
 /** `getChanges()` の `added` の 1 行。`row` は今の行(足した後に直した値も含む)。 */
-export type GridAddedRow<T> = {
+export type GridAddedRow<T extends object> = {
   rowKey: GridRowKey;
   row: T;
 };
 
 /** `getChanges()` の `removed` の 1 行。`row` は消す前の保存済みの値の行(未保存のセルは保存済みの値に戻したもの)。 */
-export type GridRemovedRow<T> = {
+export type GridRemovedRow<T extends object> = {
   rowKey: GridRowKey;
   row: T;
 };
@@ -1683,7 +1685,7 @@ export type GridRemovedRow<T> = {
  * 変更の追跡の設定(`trackChanges` のオブジェクトの形。1.10.0 から)。`baseline` を書くときは行の型を渡す
  * (`GridTrackChangesOptions<Row>`。型引数を省いた形では `baseline` を書けない)。
  */
-export type GridTrackChangesOptions<T = never> = {
+export type GridTrackChangesOptions<T extends object = never> = {
   /** `true` で行の追加と削除も追う(`getChanges()` の `added` / `removed`、件数の `addedCount` / `removedCount`、足した行の印)。 */
   rows?: boolean | undefined;
   // 追加(1.13.0 / 差分の表示): 比べる相手の行。渡すと保存済みの値が baseline の値になり、行の追加と削除もキーの比較で決まる。
@@ -1728,7 +1730,7 @@ export type GridRangeDecoration = {
  * `getChanges()` の 1 行。`row` は今の行、`original` は保存済みの値の行(今の行の未保存の列だけを保存済みの値にした
  * もの。列の `setValue` を通す)、`columnKeys` は未保存の列のキー(`columns` の順)。
  */
-export type GridChangedRow<T> = {
+export type GridChangedRow<T extends object> = {
   rowKey: GridRowKey;
   row: T;
   original: T;
@@ -1736,7 +1738,7 @@ export type GridChangedRow<T> = {
 };
 
 /** `getChanges()` の結果。`rows` は `rows` の並び(元のデータの順)。 */
-export type GridChanges<T> = {
+export type GridChanges<T extends object> = {
   rows: GridChangedRow<T>[];
   rowCount: number;
   cellCount: number;
@@ -1757,7 +1759,7 @@ export type GridChanges<T> = {
  * `markChangesSaved` に渡す送った内容。`getChanges()` の結果のほか、`rows` を絞った一覧や、`row` をサーバーの値にした一覧も渡せる
  * (件数と `original` は見ない)。
  */
-export type GridChangesSavedTarget<T> = {
+export type GridChangesSavedTarget<T extends object> = {
   rows: readonly { rowKey: GridRowKey; row: T; columnKeys: readonly string[] }[];
   // 追加(1.10.0 / trackChanges={{ rows: true }}): 保存した足した行(送った値。送った後に直した列は未保存のまま残す)と、
   //   保存した消した行。書かなければ行の追加と削除はそのまま(未保存のまま)。
@@ -1772,7 +1774,7 @@ export type GridChangesSavedTarget<T> = {
  * 貼り付けで書かなかったセル(`onPasteSkipped`)。`reason` は `'readOnly'`(編集できないセル = 列の `editable` /
  * `canEditCell`)か `'invalid'`(`validationMode: 'reject'` の列で検査に通らなかった値)。
  */
-export type GridPasteSkippedCell<T> = {
+export type GridPasteSkippedCell<T extends object> = {
   /** 貼り付け先の行(表の末尾に足した行を含む)。 */
   row: T;
   /** 行のキー(`rowKeyGetter`。無ければ `rows` の index)。 */
@@ -1794,7 +1796,7 @@ export type GridPasteSkippedCell<T> = {
 };
 
 /** `onPasteSkipped` の引数。 */
-export type GridPasteSkippedParams<T> = {
+export type GridPasteSkippedParams<T extends object> = {
   /** 書かなかったセル(貼り付けた文字の順。行ごとに左から)。 */
   cells: GridPasteSkippedCell<T>[];
 };
@@ -1811,7 +1813,7 @@ export type GridAggFuncName = 'sum' | 'min' | 'max' | 'avg' | 'count';
 
 // 追加(grouping ①): カスタム集計関数の引数です。values はグループ配下 leaf の当該列セル値
 //   (getValue 経由)、rows は同じ leaf 行の並びです(いずれもソート適用後の表示順)。
-export type GridAggFuncParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridAggFuncParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   values: unknown[];
   rows: T[];
   column: GridColumn<T, F>;
@@ -1820,7 +1822,7 @@ export type GridAggFuncParams<T, F extends GridFrameworkTypes = GridFrameworkTyp
 // 追加(grouping ①): カスタム集計関数です。返り値がグループ行の当該列セルに表示されます。
 //   グループツリー再構築(rows / order / 対象列の変化)のたびに全グループぶん呼ばれるため、
 //   純粋・軽量であること(cellClassName 関数と同じコスト階級)。
-export type GridAggFunc<T, F extends GridFrameworkTypes = GridFrameworkTypes> = (params: GridAggFuncParams<T, F>) => unknown;
+export type GridAggFunc<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = (params: GridAggFuncParams<T, F>) => unknown;
 
 // 追加(grouping ①): グループ行の公開記述子です。行グルーピング有効時、ビュー行は
 //   「leaf 行(従来どおり)or グループ行」になり、グループ行はこの形で表現されます
@@ -1857,7 +1859,7 @@ export type GridGroupRow = {
  * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「ツリーデータ」節と同じ内容です。
  */
-export type GridTreeDataOptions<T> = {
+export type GridTreeDataOptions<T extends object> = {
   /**
    * 行の親の行のキー(`rowKeyGetter` の値)を返す。`null` / `undefined` は一番上の行。
    * 親のキーが `rows` に無い行と、循環した行は一番上に置く(開発時に 1 回警告)。
@@ -1947,7 +1949,7 @@ export type GridTreeOpenState = {
  */
 // 追加(1.16.0 / セルの結合): 列の spanRows の関数に渡す隣り合う 2 行です。
 /** 列の `spanRows` の関数の引数(1.16.0 から)。上の行が A、下の行が B。 */
-export type GridSpanRowsParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridSpanRowsParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /** 上の行の値(`getValue` があればその値)。 */
   valueA: unknown;
   /** 下の行の値。 */
@@ -1962,7 +1964,7 @@ export type GridSpanRowsParams<T, F extends GridFrameworkTypes = GridFrameworkTy
 
 // 追加(1.16.0 / セルの結合): 列の colSpan に渡すセルです。
 /** 列の `colSpan` の引数(1.16.0 から)。 */
-export type GridColSpanContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridColSpanContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /** 行。 */
   row: T;
   /** 表示の行の番号(全ページの通し番号。ハンドルと同じ)。 */
@@ -1975,7 +1977,7 @@ export type GridColSpanContext<T, F extends GridFrameworkTypes = GridFrameworkTy
   value: unknown;
 };
 
-export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 追加(非依存化 ⑤-1): 束ね型 F を推論可能にする型専用マーカーです(実行時には存在しません)。F は
   //   F['node'] / F['style'] の位置からは推論されないため、列(GridColumn<T, F>)を受け取る React 非依存の
   //   関数が呼び出し側の F(ReactGridTypes 等)をそのまま返せるよう、列型に F を直接載せます。
@@ -3514,7 +3516,7 @@ export type GridSelectionAggregates = {
 };
 
 // 追加: topBar / bottomBar へ渡す公開コンテキストです。
-export type SpreadsheetGridSlotContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type SpreadsheetGridSlotContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   rows: T[];
   filteredRows: T[];
   columns: GridColumn<T, F>[];
@@ -3601,7 +3603,7 @@ export type GridPaginationContext = GridPageInfo & {
 //   'cell'      : ボディのデータセル(列あり)。
 //   'rowHeader' : 行NO ガター(列なし = 行そのものが対象)。
 //   rowIndex はビュー行 index、colIndex は論理列 index(視覚順 左→中央→右 = handle.selectCell と同一空間)。
-export type GridContextMenuTarget<T, F extends GridFrameworkTypes = GridFrameworkTypes> =
+export type GridContextMenuTarget<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> =
   | {
       type: 'cell';
       rowIndex: number;
@@ -3630,7 +3632,7 @@ export type GridContextMenuTarget<T, F extends GridFrameworkTypes = GridFramewor
  * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「コンテキストメニュー」節と同じ内容です。
  */
-export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridContextMenuParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /**
    * 右クリック対象。`{ type:'cell', rowIndex, colIndex, rowKey, row, column, value }` か
    * `{ type:'rowHeader', rowIndex, rowKey, row }`(行NO ガター)。`rowIndex` はビュー行 index、
@@ -3651,44 +3653,51 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
   clientY: number;
   /** 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 */
   selection: GridSelection;
-  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。グリッドはいつも入れます。任意(?)なのは revertItems と同じ理由。
+  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。グリッドはいつも入れます。
+  //   変更(2.0.0 / T3-07): 必須に(1.x は自前で params を組み立てる利用側の型を壊さないため任意だった)。
   /**
    * すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection`
-   * で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。
+   * で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる。2.0.0
+   * から型も必須)。
    */
-  selectionRanges?: readonly NonNullable<GridSelection>[] | undefined;
+  selectionRanges: readonly NonNullable<GridSelection>[];
   /** 現在のアクティブセル。 */
   activeCell: CellCoord | null;
   /**
    * 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか(`multiRangeSelection`
    * で範囲を足していれば、どれかの範囲に含まれるか。1.19.0 から)。「選択範囲への操作」
-   * か「単一対象への操作」かを分岐する簡便値。
+   * か「単一対象への操作」かを分岐する簡便値。2.0.0 から、
+   * マウスの右クリックで範囲の外を押したときは選択をそこへ移してから開くので `true`(`false`
+   * になるのは、キー(`Shift+F10` / メニューキー)で開いたアクティブセルが範囲の外のときと、
+   * 編集中に開いたとき)。
    */
   isTargetSelected: boolean;
   // 追加(1.8.0 / 変更の追跡): 未保存のセル / 行 / 選択範囲で「変更を取り消す」の項目(trackChanges のときだけ。返す項目に足して
-  //   使う)。グリッドはいつも入れます(無ければ空の配列)。任意(?)なのは、自前で params を組み立てる利用側(テスト等)の型を壊さないため。
+  //   使う)。グリッドはいつも入れます(無ければ空の配列)。
+  //   変更(2.0.0 / T3-07): 必須に(1.x は自前で params を組み立てる利用側(テスト等)の型を壊さないため任意だった)。
   /**
    * 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」
    * 「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、
-   * 無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。
+   * 無いとき・`trackChanges` が効いていないとき・`readOnly` の間は
+   * `[]`(グリッドはいつも入れる。2.0.0 から型も必須。1.x は省略可だったので `?? []` を付けていた)。
    * 行の項目は行に対象のほかにも未保存のセルがあるとき、
    * 選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は
    * `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems`
    * が返す配列に入れる。
    */
-  revertItems?: GridContextMenuItem<F>[] | undefined;
+  revertItems: GridContextMenuItem<F>[];
   // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象で使える標準の項目の名前(おすすめの並び・区切りつき)。グリッドはいつも
-  //   入れます(標準の項目の機能が無い構成では空)。任意(?)なのは revertItems と同じ理由。
+  //   入れます(標準の項目の機能が無い構成では空)。変更(2.0.0 / T3-07): revertItems と一緒に必須に。
   /**
    * この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'`
    * つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow`
    * の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。
    * `getContextMenuItems`
-   * が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は
-   * `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で
+   * が返す配列に広げて使う(`[...params.defaultItems, 'separator', 自分の項目]`。2.0.0
+   * から型も必須。1.x は省略可だったので `?? []` を付けていた)。グリッドはいつも入れる(`/lite` で
    * `standardContextMenuFeature` が無い構成では `[]`)。
    */
-  defaultItems?: GridContextMenuItemName[] | undefined;
+  defaultItems: GridContextMenuItemName[];
 };
 
 // アクション項目です。クリックで onSelect 実行後にメニューを自動で閉じます。
@@ -3825,7 +3834,7 @@ export type GridCellNoteChange =
  * `sourceRowIndex` は元 `rows` の index(serverSide では view index と同値)、`colIndex` は論理列 index
  * (視覚順 左→中央→右)。`value` はセルの生値(`getValue` 指定列はその戻り値。`valueFormatter` 適用前)。
  */
-export type GridCellRef<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridCellRef<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   row: T;
   rowKey: GridRowKey;
   rowIndex: number;
@@ -3840,7 +3849,7 @@ export type GridCellRef<T, F extends GridFrameworkTypes = GridFrameworkTypes> = 
  * `onCellClick` の引数。`GridCellRef` に、発火元のブラウザ標準(DOM)の `MouseEvent` を足したもの
  * (修飾キー `ctrlKey` / `shiftKey` / `metaKey` / `altKey` などを見たいとき用)。
  */
-export type GridCellEventParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = GridCellRef<T, F> & {
+export type GridCellEventParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = GridCellRef<T, F> & {
   event: MouseEvent;
 };
 
@@ -3849,7 +3858,7 @@ export type GridCellEventParams<T, F extends GridFrameworkTypes = GridFrameworkT
  * 行わない(`event.preventDefault()` ではなく本関数)。タッチのダブルタップでは `event` は離したときの
  * `PointerEvent`(`MouseEvent` の派生)。
  */
-export type GridCellDoubleClickParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> =
+export type GridCellDoubleClickParams<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> =
   GridCellEventParams<T, F> & {
     preventDefault: () => void;
   };
@@ -4325,7 +4334,7 @@ export type GridStatePatch = {
  * 各メソッドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「命令的 API」節の表と同じ内容です。
  */
-export type SpreadsheetGridHandle<T> = {
+export type SpreadsheetGridHandle<T extends object> = {
   // ── viewport(スクロール)──
   // 指定行が可視になるようスクロールします(align 既定 'auto')。
   /**
@@ -5080,7 +5089,7 @@ export type GridChipSpec = {
 /** 値(`String(value)`)→ チップのマップ。値は色味の文字列か `GridChipSpec`。載っていない値はチップにしない。 */
 export type GridChipMap = Readonly<Record<string, GridChipTone | GridChipSpec>>;
 /** 条件付き書式(`GridColumn.conditionalFormat`)。複数を同時に指定できる(帯 + 背景色など)。 */
-export type GridConditionalFormat<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type GridConditionalFormat<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /** データバー。 */
   dataBar?: GridDataBarFormat | undefined;
   /** カラースケール。 */
@@ -5168,7 +5177,7 @@ export type ScrollHintTrigger = 'scroll' | 'hover' | 'always';
 //   rowIndex は対象の表示行 index(0 始まり。フィルター/ソート/グルーピング適用後のビュー空間)、
 //   rowData はその行データです。SSRM の未ロード行と、グルーピングのグループ行では rowData が
 //   undefined になります(その場合ライブラリは行番号のみの既定表示へフォールバックします)。
-export type ScrollHintRenderArgs<T> = {
+export type ScrollHintRenderArgs<T extends object> = {
   rowIndex: number;
   rowData: T | undefined;
 };
@@ -5185,7 +5194,7 @@ export type ScrollHintRenderArgs<T> = {
  * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「スクロール位置インジケーター」節と同じ内容です。
  */
-export type ScrollHintOptions<T = unknown, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+export type ScrollHintOptions<T extends object = object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 行番号バブル(スクロールバー脇に「行 N / 総行数」+ 任意の列値)。既定 true。
   /**
    * 行番号バブルの表示。
@@ -5257,7 +5266,7 @@ export type ScrollHintOptions<T = unknown, F extends GridFrameworkTypes = GridFr
  * 説明中の「〜節」「下記」は同ファイル内の節を指します。
  */
 // 変更(段階 2 DU-27): L は labelRow のラベル行の型です(LabelRowOptions。isLabelRow の型ガードから推論。既定は T)。
-export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFrameworkTypes, L extends T = T> = {
+export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes, L extends T = T> = {
   // 追加(imperative API #1): React 19 の ref-as-prop。命令的ハンドル(SpreadsheetGridHandle)を受け取ります。
   //   forwardRef は使いません(React 19 で deprecated 予定のため。React 18 のときだけ React 版の withRefProp が包む = 2026-10-28)。状態は controlled のまま、prop で
   //   表現できない一発操作(スクロール/選択操作/CSV)だけをハンドルで提供します。
@@ -5545,7 +5554,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   pasteFillsSelection?: boolean | undefined;
   // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ + クリック・ドラッグで範囲を足せる(機能 multiRangeSelection)。
   /**
-   * **複数の範囲**(1.19.0 から)。`Ctrl`(Mac は `⌘`)
+   * **複数の範囲**(1.19.0 から)。`false` で止める(セルの `Ctrl+クリック`
+   * を自分の処理に使う表など)。`Ctrl`(Mac は `⌘`)
    * を押しながらセル・行番号・列見出しをクリック・ドラッグすると、
    * 今の範囲を残したまま範囲を足す(Mac の `Ctrl+クリック` は今までどおり右クリック)。`Delete`・1
    * つのセルの貼り付け・`Ctrl+Enter`・選択範囲の集計・下部バーの数・検索の「選んだ範囲だけ」
@@ -5555,7 +5565,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * まで。ハンドルの `getSelectionRanges()` / `selectRanges()`。`/lite` では機能セットに
    * `multiRangeSelectionFeature` が要る。
    *
-   * @defaultValue `false`
+   * @defaultValue `true`(2.0.0 から。1.x は `false`)
    */
   multiRangeSelection?: boolean | undefined;
   // 追加(1.12.0 / 書式つきコピー): コピーと切り取りで書く形('rich' = TSV と一緒に text/html の表も。機能 richCopy)。
@@ -5580,14 +5590,14 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   copyHeaders?: boolean | undefined;
   // 追加(1.10.0 / Excel のキー): Excel のキー 7 つ。何も書かないときは切り取り(Ctrl / ⌘ + X)だけが効きます。
   /**
-   * Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X`
-   * の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D`
+   * Excel と同じキーの操作(1.10.0 から)。何も渡さないときと `true` は 7 つ(切り取り・`Ctrl+D`
    * 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;`
-   * 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。
+   * 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべてが効き(2.0.0 から。1.x
+   * は何も渡さないと切り取りだけ)、`false` で切り取りも止める。
    * オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。
    * 中身は「Excel のキー(`excelShortcuts`)」節。
    *
-   * @defaultValue `undefined`(切り取りだけ)
+   * @defaultValue `undefined`(7 つとも)
    */
   excelShortcuts?: boolean | GridExcelShortcutsOptions | undefined;
   // 追加(1.21.0 / 印刷): グリッドの中の Ctrl+P / ⌘P で表を印刷する(機能 print)。
@@ -6048,15 +6058,16 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、
    * エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText`
    * に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)
-   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの
-   * date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、
-   * 複数選択の列は検索のある列なら確定した文字で絞った一覧から、
+   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの date(2.0.0
+   * から date の既定。`picker: 'native'` 以外)の列は確定した文字を打ち始めとして開き(「午後3時」→
+   * `15:00`)、複数選択の列は検索のある列なら確定した文字で絞った一覧から、
    * 検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1
-   * つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)
-   * と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab`
-   * は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ
-   * `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine
-   * の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。
+   * つ選ぶ検索の無い select / ブラウザの日付の入力欄の date(`picker: 'native'`)/ checkbox /
+   * 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 /
+   * コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由:
+   * 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、
+   * 入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)
+   * が効かなくなるため。詳細は「IME オンのままの直接入力」節。
    *
    * @defaultValue `false`
    */
@@ -6411,7 +6422,9 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * のクリックもそのセルのクリックとして通知する。`params` は
    * `GridCellRef<T>`(`{ row, rowKey, rowIndex, sourceRowIndex, column, columnKey, colIndex, value }`)+
    * `event`(DOM 標準の `MouseEvent`)。列ヘッダー / 行番号 / グループ行 / ラベル行 / 展開行 / SSRM
-   * の未ロード行 / 合成列(展開トグル・行ドラッグハンドル)では呼ばれない。インライン関数可。
+   * の未ロード行 / 合成列(展開トグル・行ドラッグハンドル)では呼ばれない。インライン関数可。2.0.0
+   * から `Ctrl`(Mac は `⌘`)+クリックは既定で範囲を足す(`multiRangeSelection`)ので、`event.ctrlKey`
+   * / `event.metaKey` を見て自分の処理をする表は `multiRangeSelection={false}` を書く。
    * 詳細は「セル操作の通知」節。
    */
   onCellClick?: ((params: GridCellEventParams<T, F>) => void) | undefined;

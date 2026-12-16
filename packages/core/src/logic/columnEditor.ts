@@ -50,7 +50,15 @@ export const mayHaveEditorType = (column: RowEditorColumn, type: string): boolea
 
 // 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタ(dateTimeEditors の機能が開く。無ければ time / datetime は文字の入力欄、
 //   date はブラウザの日付の入力欄)か。
+// 変更(2.0.0 / DC-1): date の既定をカレンダーに(`picker` を書かない date もカレンダー。`picker: 'native'` だけがブラウザの日付の
+//   入力欄)。機能の無い構成(/lite で dateTimeEditors を入れない)は今までどおりブラウザの日付の入力欄で開く。
 export const isDateTimeEditor = <E extends { type?: unknown; picker?: unknown }>(
   editor: E | undefined,
 ): editor is Extract<E, { type: 'date' | 'time' | 'datetime' }> =>
+  editor?.type === 'time' || editor?.type === 'datetime' || (editor?.type === 'date' && editor.picker !== 'native');
+
+// 追加(2.0.0 / DC-1): dateTimeEditors の機能を明示して求めている列か(/lite の機能の入れ忘れの警告に使う)。date の既定は
+//   カレンダーになったが、`picker` を書かない date は機能が無ければ黙ってブラウザの日付の入力欄で開く(1.x と同じ)ので警告しない。
+//   time / datetime と `picker: 'calendar'` と書いた date だけ。
+export const requiresDateTimeEditorsFeature = <E extends { type?: unknown; picker?: unknown }>(editor: E | undefined): boolean =>
   editor?.type === 'time' || editor?.type === 'datetime' || (editor?.type === 'date' && editor.picker === 'calendar');

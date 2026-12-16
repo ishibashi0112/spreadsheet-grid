@@ -46,7 +46,7 @@ import { hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 import { copyCellValue, isEditorKindChange, transferCellValue } from '../logic/cellValueTransfer';
 import type { GridKeyboardEventLike } from '../controllers/keyboardController';
 
-export type ExcelShortcutCommandsArgs<T> = {
+export type ExcelShortcutCommandsArgs<T extends object> = {
   rows: T[];
   rowModel: RowModel<T>;
   // 論理 index の空間の列(ペイン順。セル座標の col と同じ並び)。
@@ -70,7 +70,7 @@ export type ExcelShortcutCommandsArgs<T> = {
   now?: (() => Date) | undefined;
 };
 
-export type ExcelShortcutCommands<T> = {
+export type ExcelShortcutCommands<T extends object> = {
   update: (args: ExcelShortcutCommandsArgs<T>) => void;
   // グリッド本体のキー(編集していないとき)。キーを使ったら true(呼び出し側は既定の動きを止めて終える)。
   handleKeyDown: (event: GridKeyboardEventLike) => boolean;
@@ -78,7 +78,7 @@ export type ExcelShortcutCommands<T> = {
   commitToSelection: (committedValue: unknown) => EditorCommitResult;
 };
 
-type ShortcutCellWrite<T> = { viewIndex: number; colIndex: number; column: GridColumn<T>; value: unknown };
+type ShortcutCellWrite<T extends object> = { viewIndex: number; colIndex: number; column: GridColumn<T>; value: unknown };
 
 // 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
 const isEmptyCellValue = (value: unknown): boolean =>
@@ -91,18 +91,18 @@ const formatLocalDate = (date: Date): string => {
 };
 
 // 子を持つ行(ツリーデータ)の集計のセル(画面の値は集計値で、行の値ではない)。
-const isAggregateCell = <T,>(rowModel: RowModel<T>, viewIndex: number, column: GridColumn<T>): boolean => {
+const isAggregateCell = <T extends object,>(rowModel: RowModel<T>, viewIndex: number, column: GridColumn<T>): boolean => {
   const aggregates = rowModel.getTreeRow?.(viewIndex)?.aggregates;
   return aggregates !== undefined && column.key in aggregates;
 };
 
 // データの行か(ラベル行・グループ行・まだ読み込んでいない行・入力行ではない)。
-const isDataRow = <T,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
+const isDataRow = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
   rowModel.getRow(viewIndex) != null &&
   rowModel.getLabelRow?.(viewIndex) === undefined &&
   rowModel.getGroupRow?.(viewIndex) === undefined;
 
-export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
+export const createExcelShortcutCommands = <T extends object>(): ExcelShortcutCommands<T> => {
   let args: ExcelShortcutCommandsArgs<T> | null = null;
 
   const update = (next: ExcelShortcutCommandsArgs<T>) => {

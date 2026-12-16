@@ -4,6 +4,7 @@
 //   メニューの開閉・配線は useCellContextMenuController / SpreadsheetGrid 側が担います。
 //   変更(1.3.0 / 段 2-9): params を作る処理(下の buildCellContextMenuParams / buildBodyContextMenuParams)もここ。
 import { getCellValue } from '../utils/permissions';
+import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
   GridColumn,
@@ -17,7 +18,7 @@ import type {
 
 // 右クリックされたセルの列キーから論理列 index(視覚順 左→中央→右 = orderedColumns 上の index)を
 //   引きます。見つからなければ -1。handle.selectCell などが使う colIndex と同一空間の値を返します。
-export const resolveContextMenuColIndex = <T,>(
+export const resolveContextMenuColIndex = <T extends object,>(
   orderedColumns: readonly GridColumn<T>[],
   columnKey: string,
 ): number => orderedColumns.findIndex((column) => column.key === columnKey);
@@ -110,7 +111,7 @@ const toSelectionRanges = (
   return [...(extraSelections ?? []), selection].map((range) => shiftSelection(range, offset) ?? range);
 };
 
-export type CellContextMenuInput<T> = {
+export type CellContextMenuInput<T extends object> = {
   cell: CellCoord;
   clientX: number;
   clientY: number;
@@ -126,12 +127,12 @@ export type CellContextMenuInput<T> = {
   resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
 
-export type BodyContextMenuInput<T> = Omit<CellContextMenuInput<T>, 'cell' | 'clientX' | 'clientY'> & {
+export type BodyContextMenuInput<T extends object> = Omit<CellContextMenuInput<T>, 'cell' | 'clientX' | 'clientY'> & {
   // React の合成イベントと DOM の MouseEvent のどちらでも渡せるように、使う 3 つだけ。
   event: { readonly target: EventTarget | null; readonly clientX: number; readonly clientY: number };
 };
 
-export const buildCellContextMenuParams = <T,>({
+export const buildCellContextMenuParams = <T extends object,>({
   cell,
   clientX,
   clientY,
@@ -177,7 +178,7 @@ export const buildCellContextMenuParams = <T,>({
   };
 };
 
-export const buildBodyContextMenuParams = <T,>({
+export const buildBodyContextMenuParams = <T extends object,>({
   event,
   rowModel,
   orderedColumns,
@@ -247,4 +248,26 @@ export const buildBodyContextMenuParams = <T,>({
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
     defaultItems: resolveDefaultItems?.('rowHeader') ?? [],
   };
+};
+
+// 追加(2.0.0): 選んだ範囲の外(足した範囲のどれにも入らない所)を右クリックしたら、選択をそこへ移します(Excel・Google スプレッド
+//   シートと同じ。1.x は選択を動かさず、メニューの対象だけをそのセルにしていた)。左クリックと同じ action(範囲は足さない)を返し、
+//   範囲の中なら空 = 範囲のまま。セルはそのセルだけの範囲(範囲の選択の無い表はアクティブセルだけ)、行番号はその行の範囲。
+//   キーで開くとき(Shift+F10 / メニューキー。アクティブセルで開く)と編集中は移しません(シェルが呼ばない)。
+//   params の行は通し番号なので、行モデル(今のページ)の番号へ戻します。
+export const resolveContextMenuSelectionMove = <T extends object,>(
+  params: GridContextMenuParams<T>,
+  options: { pageStart: number; enableRangeSelection: boolean; firstDataCol: number | undefined },
+): GridUiAction[] => {
+  if (params.isTargetSelected) {
+    return [];
+  }
+  const row = params.target.rowIndex - options.pageStart;
+  if (params.target.type === 'rowHeader') {
+    return [gridActions.startRowSelection(row, options.firstDataCol), gridActions.endSelection()];
+  }
+  const cell = { row, col: params.target.colIndex };
+  return options.enableRangeSelection
+    ? [gridActions.activateCell(cell), gridActions.startSelection(cell), gridActions.endSelection()]
+    : [gridActions.activateCell(cell)];
 };

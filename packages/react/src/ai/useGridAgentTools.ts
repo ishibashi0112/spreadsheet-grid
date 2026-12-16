@@ -15,10 +15,10 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
 
 /** `useGridAgentTools` のオプション(`createGridAgentTools` と同じ。`grid` は `useRef` の ref をそのまま渡せる)。 */
-export type UseGridAgentToolsOptions<T> = GridAgentToolsOptions<T>;
+export type UseGridAgentToolsOptions<T extends object> = GridAgentToolsOptions<T>;
 
 // 道具を実行した時点の最新のオプションを読む入れ物です(ref ではない。描画中には読まない)。
-const createLatestOptions = <T,>(initial: GridAgentToolsOptions<T>) => {
+const createLatestOptions = <T extends object,>(initial: GridAgentToolsOptions<T>) => {
   let latest = initial;
   return {
     update: (next: GridAgentToolsOptions<T>) => {
@@ -47,7 +47,7 @@ const fromLimitKey = (value: boolean | number | undefined, key: string) =>
  * AI エージェントがグリッドを操作する道具を作ります(React 版。1.14.0 から)。返す値は `createGridAgentTools` と同じ
  * `{ tools, definitions, execute }` で、列定義と設定が変わったときだけ新しくなります。
  */
-export const useGridAgentTools = <T,>(options: UseGridAgentToolsOptions<T>): GridAgentTools => {
+export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsOptions<T>): GridAgentTools => {
   const [latest] = useState(() => createLatestOptions(options));
   useEffect(() => {
     latest.update(options);

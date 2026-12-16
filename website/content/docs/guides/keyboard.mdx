@@ -43,7 +43,7 @@ description: グリッド本体・編集エディタのキーバインド一覧�
 | `Enter` | 確定して下のセルへ(移動先は `editorEnterMove` で変更可) |
 | `Alt+Enter` / `Ctrl+Enter` / `⌘+Enter` | 複数行の text エディタ(`editor: { type: 'text', multiline: true }`)で改行。`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl+Enter` / `⌘+Enter` で確定 |
 | `Tab` / `Shift+Tab` | 確定して右 / 左のセルへ |
-| `Ctrl+Enter` / `⌘+Enter`(`excelShortcuts` の表) | 選んだ範囲のすべてのセルへ同じ値を書いて確定(一括入力。1.10.0 から。下の「Excel のキー」) |
+| `Ctrl+Enter` / `⌘+Enter`(複数行の text エディタを除く) | 選んだ範囲のすべてのセルへ同じ値を書いて確定(一括入力。1.10.0 から、2.0.0 から既定で効く。下の「Excel のキー」) |
 | `Escape` | キャンセル |
 | フォーカスアウト | 確定(select エディタのみキャンセル。`allowFreeText` の select は打った文字を確定) |
 | `PageUp` / `PageDown` | 何もしない(グリッドをスクロールしない)。select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く |
@@ -61,7 +61,7 @@ description: グリッド本体・編集エディタのキーバインド一覧�
 
 ## Excel のキー(`excelShortcuts`)
 
-Excel と同じキーで、切り取り・下 / 右へのコピー・一括入力・今日の日付・行 / 列の選択をします(1.10.0 から)。既定で効くのは切り取り(`Ctrl/Cmd+X`)だけで、ほかの 6 つは `excelShortcuts` を書いた表だけで効きます(書いていない表のキーの動きは変わりません)。
+Excel と同じキーで、切り取り・下 / 右へのコピー・一括入力・今日の日付・行 / 列の選択をします(1.10.0 から)。2.0.0 から 7 つとも既定で効きます(1.x は切り取りだけが既定で、ほかの 6 つは `excelShortcuts` を書いた表だけでした)。止めるときは `excelShortcuts={false}`、キーごとに止めるときはそのキーを `false` にします。
 
 <ExcelKeysDemo />
 
@@ -70,14 +70,14 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 - 範囲を `Ctrl+X` で切り取ってほかの場所へ `Ctrl+V` で貼ると、元のセルが空になります(元に戻す 1 回で両方戻る)。
 
 ```tsx
-<SpreadsheetGrid excelShortcuts />                      // 7 つとも
+<SpreadsheetGrid />                                     // 7 つとも(書かなくても。true と同じ)
 <SpreadsheetGrid excelShortcuts={{ fillDown: false }} /> // Ctrl+D だけ外す(ブラウザのブックマークに残す)
-<SpreadsheetGrid excelShortcuts={false} />               // 切り取りも止める(1.9 までと同じ)
+<SpreadsheetGrid excelShortcuts={false} />               // 7 つとも止める(切り取りも。1.9 までと同じ)
 ```
 
 | キー | 名前 | 動き |
 | --- | --- | --- |
-| `Ctrl` / `⌘+X` | `cut` | 選んだ範囲をコピーして点線で囲む(値はまだ変えない)。このグリッドへ同じ文字を貼ると、貼り付けと一緒に元のセルを空にする(1 回の変更)。点線が消えた・元のセルの値が変わった・違う文字を貼ったときは、ふつうの貼り付け(元は残す)。ほかのアプリへ貼ったときはコピーと同じ。既定で効く |
+| `Ctrl` / `⌘+X` | `cut` | 選んだ範囲をコピーして点線で囲む(値はまだ変えない)。このグリッドへ同じ文字を貼ると、貼り付けと一緒に元のセルを空にする(1 回の変更)。点線が消えた・元のセルの値が変わった・違う文字を貼ったときは、ふつうの貼り付け(元は残す)。ほかのアプリへ貼ったときはコピーと同じ |
 | `Ctrl` / `⌘+D` | `fillDown` | 下へコピー。2 行以上を選んでいれば先頭の行を残りの行へ、1 行なら上の行を写す |
 | `Ctrl` / `⌘+R` | `fillRight` | 右へコピー。2 列以上を選んでいれば左端の列を残りの列へ、1 列なら左の列を写す(書く先の列のパーサで読む) |
 | `Ctrl+Enter`(Mac は `⌘+Enter`。エディタの中) | `fillSelection` | 一括入力。範囲を選んでから打ち始め、範囲のすべてのセルへ同じ値を書く(選択は残し、動かない)。複数行の text エディタでは改行のまま |
@@ -89,7 +89,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 - [入力行](/docs/guides/new-row)でも `Ctrl+D` / `Ctrl+R` / `Ctrl+;` は効き、下書きに書きます(`Ctrl+D` は最後のデータの行から、`Ctrl+R` は下書きの左の列から写す)。
 - `Ctrl` / `⌘+D` はブラウザのブックマーク、`Ctrl` / `⌘+R` は再読み込みのキーです。グリッドにフォーカスがあり、そのキーが効く表のときだけグリッドが受けます(ブラウザへ残したいキーは `false` を書きます)。`Ctrl+Space` は IME や入力ソースの切り替えに使われていることがあり、そのときはページに届きません。
 - `/lite` では、切り取りは本体にあり、ほかの 6 つは `excelShortcutsFeature` を入れたときだけ効きます([機能を選んで組み込む](/docs/guides/lite))。
-- 1.9 までに自分で `Ctrl+X` / `Ctrl+D` などを処理していた表は、グリッドと自分の処理の両方が動きます(`Ctrl+X` は `excelShortcuts` を書かなくても)。グリッドが受けたキーは `event.defaultPrevented` が `true` なので、自分の処理はそれを見て止めるか、外してください(切り取りを止めるなら `excelShortcuts={{ cut: false }}`)。
+- 自分で `Ctrl+X` / `Ctrl+D` などを処理していた表は、2.0.0 からグリッドと自分の処理の両方が動きます(`excelShortcuts` を書かなくても)。グリッドが受けたキーは `event.defaultPrevented` が `true` なので、自分の処理はそれを見て止めるか、外してください(グリッドに受けさせないなら `excelShortcuts={false}` か、そのキーを `false`)。
 
 ## ダイアログの中のグリッド
 

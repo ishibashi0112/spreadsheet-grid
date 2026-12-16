@@ -88,7 +88,7 @@ export function GridTreeCellPrefix({
 }
 
 // 子を持つ行の集計のある列のセルの中身(行グルーピングのグループ行・合計行と同じ書式。合計以外は種類を値の前に小さく)。
-export function GridTreeAggregateValue<T>({ column, value }: { column: GridColumn<T>; value: unknown }): ReactNode {
+export function GridTreeAggregateValue<T extends object>({ column, value }: { column: GridColumn<T>; value: unknown }): ReactNode {
   const texts = useFeatureLocaleText<typeof DEFAULT_TREE_DATA_LOCALE_TEXT>();
   const kind = typeof column.aggFunc === 'string' ? column.aggFunc : 'custom';
   const text = formatTotalRowCellText(column, { value, kind });

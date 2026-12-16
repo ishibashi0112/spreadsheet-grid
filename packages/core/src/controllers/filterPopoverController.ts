@@ -82,7 +82,7 @@ export type FilterPopoverSnapshot = {
   layout: FilterPopoverLayout | null;
 };
 
-export type FilterPopoverControllerArgs<T> = {
+export type FilterPopoverControllerArgs<T extends object> = {
   visibleColumns: GridColumn<T>[];
   columnFilterValues: Record<string, ColumnFilterValue>;
   enableColumnFilter: boolean;
@@ -95,7 +95,7 @@ export type FilterPopoverControllerArgs<T> = {
   resolveFilterConditions?: ((column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2) | undefined;
 };
 
-export type FilterPopoverController<T> = {
+export type FilterPopoverController<T extends object> = {
   update: (args: FilterPopoverControllerArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => FilterPopoverSnapshot;
@@ -126,7 +126,7 @@ const ESTIMATED_SET_POPUP_HEIGHT = 340;
 const ESTIMATED_COMBO_POPUP_HEIGHT = 480;
 
 // 開いている列(filterType は開いたときに解決した種別で上書き)。純関数(アダプタの useMemo と共用)。
-export const resolveOpenedFilterColumn = <T,>(
+export const resolveOpenedFilterColumn = <T extends object,>(
   visibleColumns: GridColumn<T>[],
   state: HeaderFilterPopoverState | null,
 ): GridColumn<T> | null => {
@@ -144,7 +144,7 @@ export const resolveOpenedFilterColumn = <T,>(
 const isCoarsePointer = (): boolean =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
-export const createFilterPopoverController = <T,>(): FilterPopoverController<T> => {
+export const createFilterPopoverController = <T extends object,>(): FilterPopoverController<T> => {
   let args: FilterPopoverControllerArgs<T> | null = null;
   const store = createValueStore<FilterPopoverSnapshot>({ state: null, layout: null });
   const panelRef: { current: HTMLDivElement | null } = { current: null };
@@ -182,6 +182,11 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       return;
     }
     store.setSnapshot({ ...current, layout: next });
+    // 変更(2.0.0 / Solid の流儀 段 3b): 位置が変わったら、パネルの実測とフォーカスの予約をここで合わせます。
+    //   これまでは描く側(React の再描画・Solid の effect)が位置を読んで update を呼び直していて、Solid では effect が
+    //   自分の書いた値(位置)を読み直す形(EFFECT_WRITES_OWN_SOURCE)になっていました。位置を書く所で合わせれば、
+    //   描く側は外から来る値(列・条件・パネルの要素)だけを渡せばよくなります(公式の手引き「書く所で整える」)。
+    syncDom();
   };
 
   const openedColumn = () =>
@@ -382,6 +387,8 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     });
     updateLayout();
     bindings.attach();
+    // 位置が前と同じでも開いた列が変わればフォーカスを予約し直します(setLayout は位置が同じだと合わせないため)。
+    syncDom();
   };
 
   const patchState = (patch: Partial<HeaderFilterPopoverState>) => {
@@ -412,8 +419,10 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       measuredHeight = nextHeight;
       updateLayout();
     });
-    resizeObserver.observe(panel);
+    // 先に控えます(テストの ResizeObserver の代役は observe の中で知らせるので、その中の位置の書き込みから
+    //   ここへ戻ってきても同じパネルを二重に見張らないように)。
     observedPanel = panel;
+    resizeObserver.observe(panel);
   };
 
   // 入力欄へのフォーカス予約(列 / 配置が変わったときだけ)。
@@ -516,11 +525,16 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     target.focus({ preventScroll: true });
   };
 
+  // パネルの実測(ResizeObserver)とフォーカスの予約を今の状態に合わせます(どちらも同じ状態では何もしない)。
+  const syncDom = () => {
+    syncObserver();
+    syncFocus();
+  };
+
   return {
     update: (next) => {
       args = next;
-      syncObserver();
-      syncFocus();
+      syncDom();
       settleFallbackFocus();
     },
     subscribe: store.subscribe,

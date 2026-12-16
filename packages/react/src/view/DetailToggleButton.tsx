@@ -10,7 +10,7 @@ export function DetailToggleButton({
   rowNumber,
   onPress,
 }: {
-  detail: NonNullable<CellRenderContext<unknown>['detail']>;
+  detail: NonNullable<CellRenderContext<object>['detail']>;
   rowNumber: number;
   // 追加(1.4.1 / AP-11 のレビュー): 押してフォーカスをグリッドへ移した直後に呼びます(開いたままの custom エディタの編集を
   //   終える。core editController の endEditLeftOpen。セルを押したときと同じ)。

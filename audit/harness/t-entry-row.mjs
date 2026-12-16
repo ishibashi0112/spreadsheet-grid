@@ -8,7 +8,7 @@
 //   - createRow は編集を始めたときに 1 回だけ。IME オンのままの打ち始め(Chromium の CDP だけ)・タッチで入力行を押す。
 //   - 行の追加と削除の追跡: 足した行の印・バーの「未保存 追加 1 行」・applyRows で消した行・保存済みにする・取り消す。
 //   Excel のキー(`?s=basic&n=40&xk=1`): Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space / Ctrl+Space / Ctrl+X。
-//   書いていない表(`?s=basic&n=40`)では 6 つのキーを受けず、切り取りは効く。`excelShortcuts={false}` で切り取りも止まる。
+//   書いていない表(`?s=basic&n=40`)でも 7 つとも効く(2.0.0 / XK-1。1.x は切り取りだけ)。`excelShortcuts={false}` で 7 つとも止まる。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/entry-row-<版>-<ブラウザ>.png。
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, events, clearEvents, pasteText, copyText, SUPPORTS, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
@@ -518,6 +518,7 @@ const names = (page, from, to) => page.evaluate(({ from, to }) => window.__rows(
 }
 
 // ════════ 4. 書いていない表と excelShortcuts={false} ════════
+// 変更(2.0.0 / XK-1): 書いていない表でも 7 つとも効く。`excelShortcuts={false}` は切り取りも含めて 7 つとも止める。
 {
   const { page, close } = await open('basic', { query: 'n=40', viewport: { width: 1400, height: 800 } });
   await waitIdle(page, 500);
@@ -528,21 +529,37 @@ const names = (page, from, to) => page.evaluate(({ from, to }) => window.__rows(
   await clearEvents(page);
   await cell(page, 2, 'name').click();
   await page.keyboard.press('Shift+ArrowDown');
-  await page.keyboard.press('Control+d');
-  await page.keyboard.press('Control+r');
-  await waitIdle(page, 200);
-  {
-    const prevented = await page.evaluate(() => window.__prevented.filter((entry) => entry.startsWith('d:') || entry.startsWith('r:')));
-    check('書いていない表: Ctrl+D / Ctrl+R を受けない(ブラウザの既定のまま)', (await rowsChanges(page)) === 0 && prevented.every((entry) => entry.endsWith(':false')), prevented);
-  }
   await page.keyboard.press('Control+x');
   await waitIdle(page, 150);
   await cell(page, 10, 'name').click();
   await pasteText(page, 'item-000003\nitem-000004');
   await waitIdle(page, 250);
   check('書いていない表: 切り取りは効く', JSON.stringify(await names(page, 2, 4)) === JSON.stringify(['', '']), await names(page, 2, 4));
+  await clearEvents(page);
+  await cell(page, 5, 'name').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Control+d');
+  await waitIdle(page, 200);
+  {
+    const prevented = await page.evaluate(() => window.__prevented.filter((entry) => entry.startsWith('d:')));
+    const filled = await names(page, 5, 7);
+    check('書いていない表: Ctrl+D も効く(2.0.0 から)', (await rowsChanges(page)) === 1 && prevented.length > 0 && prevented.every((entry) => entry.endsWith(':true')) && filled[0] === filled[1], { prevented, filled });
+  }
   await page.evaluate(() => window.__setProps({ excelShortcuts: false }));
   await waitIdle(page, 200);
+  await clearEvents(page);
+  await page.evaluate(() => {
+    window.__prevented = [];
+  });
+  await cell(page, 14, 'name').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Control+d');
+  await page.keyboard.press('Control+r');
+  await waitIdle(page, 200);
+  {
+    const prevented = await page.evaluate(() => window.__prevented.filter((entry) => entry.startsWith('d:') || entry.startsWith('r:')));
+    check('excelShortcuts={false}: Ctrl+D / Ctrl+R を受けない(ブラウザの既定のまま)', (await rowsChanges(page)) === 0 && prevented.every((entry) => entry.endsWith(':false')), prevented);
+  }
   await cell(page, 20, 'name').click();
   await page.keyboard.press('Control+x');
   await waitIdle(page, 150);

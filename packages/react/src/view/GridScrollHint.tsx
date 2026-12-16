@@ -50,7 +50,7 @@ const SCROLL_HINT_OVERLAY_TRACK_ZONE_PX = 8;
 // ジャンプラベルが上端に近いとき、線の下側へ反転させるしきい値(px)です。
 const SCROLL_HINT_JUMP_LABEL_FLIP_PX = 28;
 
-export type GridScrollHintProps<T> = {
+export type GridScrollHintProps<T extends object> = {
   options: ResolvedScrollHintOptions<T, ReactGridTypes>;
   // 共有スクロールコンテナ(.ssg-scroll-container)の ref です(活動リスナー / スクロール
   //   バー幅計測 / ガター操作の scrollTop 書き込みに使用。位置計算そのものは props の
@@ -79,7 +79,7 @@ export type GridScrollHintProps<T> = {
   totalDataRowCount?: number;
 };
 
-export function GridScrollHint<T>({
+export function GridScrollHint<T extends object>({
   options,
   scrollContainerRef,
   scrollTop,

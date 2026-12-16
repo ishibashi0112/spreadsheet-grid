@@ -80,7 +80,7 @@ type SetPart = { mode?: 'include' | 'exclude'; values: string[] } | null;
 
 // ── 派生値 ─────────────────────────────────────────────
 
-export type FilterPopoverDerivedInputs<T> = {
+export type FilterPopoverDerivedInputs<T extends object> = {
   openedFilterColumn: GridColumn<T> | null;
   openedFilterType: ColumnFilterUiType | null;
   // 候補コレクタの出力(通常規模 = 同期 / 大規模 = 時間分割)。
@@ -103,7 +103,7 @@ export type FilterPopoverDerived = {
   isComboFilterColumn: boolean;
 };
 
-export const createFilterPopoverDerivedResolver = <T,>() => {
+export const createFilterPopoverDerivedResolver = <T extends object,>() => {
   const memoOptions = createMemo((isDateSet: boolean, options: SelectOptionEntry[]): SelectOptionEntry[] =>
     isDateSet ? normalizeDateSetOptions(options) : options,
   );
@@ -165,7 +165,7 @@ export type ConditionDraftChangeOptions = {
   commit?: boolean;
 };
 
-export type FilterPopoverCommandsArgs<T> = {
+export type FilterPopoverCommandsArgs<T extends object> = {
   filterPopoverState: FilterPopoverStateLike | null;
   openedFilterColumn: GridColumn<T> | null;
   openedFilterType: ColumnFilterUiType | null;
@@ -190,7 +190,7 @@ export type FilterPopoverCommandsArgs<T> = {
     | undefined;
 };
 
-export type FilterPopoverCommands<T> = {
+export type FilterPopoverCommands<T extends object> = {
   update: (args: FilterPopoverCommandsArgs<T>) => void;
   handleSetFilterValueToggle: (value: string) => void;
   handleSetFilterSelectAllChange: (scope: 'all' | string[], nextChecked: boolean) => void;
@@ -212,7 +212,7 @@ export type FilterPopoverCommands<T> = {
   clearFilterPopoverValue: () => void;
 };
 
-export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
+export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverCommands<T> => {
   let args: FilterPopoverCommandsArgs<T> | null = null;
   const requireArgs = (): FilterPopoverCommandsArgs<T> => {
     if (args === null) {

@@ -49,11 +49,16 @@ const setup = (initial: Row[] = [{ id: 1, name: 'a' }]) => {
     gridRootRef: { current: root },
     scrollContainerRef: { current: scroller },
   });
-  controller.update(args());
+  // 変更(2.0.0): シェルと同じく、描くときの合わせ直し(align = 入力行に付いていく)の後に update を呼びます。
+  const sync = () => {
+    controller.align({ getUiState: store.getState, dispatch: store.dispatch }, model.newRow?.index ?? -1);
+    controller.update(args());
+  };
+  sync();
   const rerender = (nextRows: Row[] = rows) => {
     rows = nextRows;
     model = controller.wrapRowModel(baseModel(rows), true);
-    controller.update(args());
+    sync();
   };
   const activate = (row: number, col = 0) => {
     store.dispatch(gridActions.startSelection({ row, col }));

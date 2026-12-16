@@ -3,7 +3,7 @@ title: 複数の範囲
 description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(multiRangeSelection)・すべての範囲を読む / まとめて選ぶ
 ---
 
-`multiRangeSelection` を付けると、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押す(引く)たびに、今の範囲を残したまま範囲を足せます(Excel の `Ctrl`+クリックと同じ操作。1.19.0 から)。離れた列の合計を見る・飛び飛びの行をまとめて消す・2 つの月の列だけをコピーする、といった操作に使います。
+`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押す(引く)たびに、今の範囲を残したまま範囲を足せます(Excel の `Ctrl`+クリックと同じ操作。1.19.0 から。2.0.0 から既定で効き、1.x は `multiRangeSelection` を付けた表だけでした)。離れた列の合計を見る・飛び飛びの行をまとめて消す・2 つの月の列だけをコピーする、といった操作に使います。
 
 ## デモ(店舗ごとの売上)
 
@@ -17,11 +17,15 @@ description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(m
 
 ## 使い方
 
+2.0.0 から何も書かなくても範囲を足せます(範囲の選択 `enableRangeSelection` の表)。止めるときは `multiRangeSelection={false}` を書きます。`onCellClick` で `event.ctrlKey` / `event.metaKey` を見て自分の処理(行の複数選択など)をしている表は、止めないとグリッドも範囲を足します。
+
 ```tsx tab="React"
-<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} />                              // 範囲を足せる(既定)
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection={false} /> // 止める(1.x の既定)
 ```
 ```tsx tab="Solid"
-<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} multiRangeSelection />
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} />                              // 範囲を足せる(既定)
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} multiRangeSelection={false} /> // 止める(1.x の既定)
 ```
 
 範囲を選べる表(`enableRangeSelection`。既定で有効)だけで効きます。範囲は 100 までで、超えると古い方から外します。Mac の `Ctrl+クリック` は今までどおり右クリックで、タッチの端末では範囲を足せません。
@@ -125,7 +129,7 @@ const selectTwoMonths = () => {
 
 ## 機能を選んで組み込むとき
 
-`/lite` では `multiRangeSelectionFeature` を足します。無いときは `multiRangeSelection` を渡しても範囲は 1 つのままで、開発時に 1 回警告します。ハンドルの `getSelectionRanges` / `selectRanges` は機能なしでも使えます(範囲は 1 つ)。
+`/lite` では `multiRangeSelectionFeature` を足します。無いときは範囲は 1 つのままです(`multiRangeSelection` を書いた表では開発時に 1 回警告します)。ハンドルの `getSelectionRanges` / `selectRanges` は機能なしでも使えます(範囲は 1 つ)。
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, multiRangeSelectionFeature } from '@ishibashi0112/spreadsheet-grid/lite';

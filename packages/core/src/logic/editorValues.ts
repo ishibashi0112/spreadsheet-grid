@@ -213,7 +213,7 @@ const parseDateEditorValue = (raw: string): unknown => {
 };
 
 // editor の種類ごとの既定のパーサです(無い種類は undefined = 生の文字のまま)。
-const resolveEditorParser = <T,>(editor: GridColumnEditor<T> | undefined): ((raw: string) => unknown) | undefined => {
+const resolveEditorParser = <T extends object,>(editor: GridColumnEditor<T> | undefined): ((raw: string) => unknown) | undefined => {
   if (editor?.type === 'number') {
     return parseNumberEditorValue;
   }
@@ -238,7 +238,7 @@ const resolveEditorParser = <T,>(editor: GridColumnEditor<T> | undefined): ((raw
 // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、読むたびにその行のエディタで決めます。
 // 変更(1.11.0 / 複数選択): 複数選択の select の列は、区切りで分けて候補に当てた値の配列(logic/multiSelect)。separator は
 //   localeText の multiSelectSeparator(「、」「,」「，」はいつも分ける)。
-export const resolveCellParser = <T,>(
+export const resolveCellParser = <T extends object,>(
   column: GridColumn<T>,
   separator?: string,
 ): ((raw: string, row: T) => unknown) => {
@@ -277,7 +277,7 @@ export const resolveCellParser = <T,>(
 // 変更(1.1.0 / AP-08 の見直し): select エディタが確定するのは候補の value なので、`clipboard: 'label'` の読み替え(label を
 //   先に見る)は通さず、1.0 と同じく値のまま書きます(ある候補の label が別の候補の value と同じ文字でも、選んだ候補の値になる)。
 //   `parseClipboardValue` を書いた列は従来どおりそちらを通します。
-export const parseCommittedValue = <T,>(
+export const parseCommittedValue = <T extends object,>(
   column: GridColumn<T>,
   committedValue: unknown,
   row: T,
@@ -296,7 +296,7 @@ export const parseCommittedValue = <T,>(
 //   text はセル値の文字列、number は数値の表記に直した文字列(直せなければセル値の文字列のまま = NumberCellEditor が text で
 //   開く)、date は 'YYYY-MM-DD'(読めない値は '')。
 // 変更(1.11.0 / 行ごとのエディタ): row を渡すと、editorForRow のある列もその行のエディタで決めます(無ければ列の editor)。
-export const toEditorStartText = <T,>(column: GridColumn<T>, value: unknown, row?: T): string => {
+export const toEditorStartText = <T extends object,>(column: GridColumn<T>, value: unknown, row?: T): string => {
   const editor = resolveColumnEditor(column, row);
   const type = editor?.type;
   if (type === 'date') {
@@ -321,7 +321,7 @@ export const toEditorStartText = <T,>(column: GridColumn<T>, value: unknown, row
 //   date のエディタで欄の文字列がセルの値から開いたときのまま(toEditorStartText)なら「変えていない」とみなします。
 //   select / checkbox / custom は値そのものを確定するので Object.is だけで比べます。
 // 変更(1.11.0 / 行ごとのエディタ): row(編集している行)を渡すと、editorForRow のある列もその行のエディタで決めます。
-export const isUnchangedEditorCommit = <T,>(
+export const isUnchangedEditorCommit = <T extends object,>(
   column: GridColumn<T>,
   currentValue: unknown,
   committedValue: unknown,
@@ -345,7 +345,7 @@ export const isUnchangedEditorCommit = <T,>(
 
 // 単一セルの書き込みで rows を再構築します(該当 source 行のみ setCellValue で差し替え、
 //   他行は参照を維持)。
-export const writeRowsCell = <T,>(
+export const writeRowsCell = <T extends object,>(
   rows: T[],
   sourceRowIndex: number,
   column: GridColumn<T>,

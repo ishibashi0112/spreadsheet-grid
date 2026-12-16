@@ -78,7 +78,7 @@ export function GridTreeCellPrefix(props: GridTreeCellPrefixProps): JSX.Element 
 }
 
 // 子を持つ行の集計のある列のセルの中身(行グルーピングのグループ行・合計行と同じ書式。合計以外は種類を値の前に小さく)。
-export function GridTreeAggregateValue<T>(props: { column: GridColumn<T>; value: unknown }): JSX.Element {
+export function GridTreeAggregateValue<T extends object>(props: { column: GridColumn<T>; value: unknown }): JSX.Element {
   const texts = useFeatureLocaleText<typeof DEFAULT_TREE_DATA_LOCALE_TEXT>();
   const shown = createMemo(() => {
     const column = props.column;

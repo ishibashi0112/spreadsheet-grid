@@ -97,7 +97,7 @@ const joinRowDescriptions = (...parts: (string | undefined)[]): string | undefin
 };
 
 // 追加(1.8.0 / 変更の追跡): 未保存の印の描画設定(trackChanges が効いているときだけ。親で memo 済み)。
-export type GridUnsavedMarks<T> = {
+export type GridUnsavedMarks<T extends object> = {
   // 控えが変わるたびに増える(親がこの値で作り直す)。
   version: number;
   getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
@@ -129,13 +129,13 @@ const IGNORE_POINTER = () => {};
 
 // 追加(label-row ②): ラベル行の描画設定(親で memo 済み。labelRow prop 有効時のみ渡る)。
 // 追加(1.10.0 / 入力行): 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。参照はシェルで安定)。
-export type GridBodyNewRowLayer<T> = {
+export type GridBodyNewRowLayer<T extends object> = {
   header: string;
   draftHeader: string;
   placeholder: (column: GridColumn<T>) => string | null;
 };
 
-export type GridBodyLabelRowLayer<T> = {
+export type GridBodyLabelRowLayer<T extends object> = {
   // 追加(差し込み式 段階 5): ラベル行の部品(機能セットの labelRow から)。
   Row: typeof GridBodyLabelRow;
   // 中身の描画(中央ペインのみ。帯だけのペインは null)。
@@ -163,7 +163,7 @@ export type GridBodyLabelRowLayer<T> = {
 //   「選択状態のプリミティブ値が実際に変わった行」だけになります。
 //   (11-diag で実証済み: 範囲外の行は親が何回再レンダーされてもスキップされます)
 // ──────────────────────────────────────────────────────────
-type GridBodyRowProps<T> = {
+type GridBodyRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -333,7 +333,7 @@ type GridBodyRowProps<T> = {
 const renderNewRowPlaceholder = (text: string | null): ReactNode =>
   text === null ? null : <span className="ssg-new-row-placeholder">{text}</span>;
 
-function GridBodyRowInner<T>({
+function GridBodyRowInner<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,
@@ -910,11 +910,11 @@ function GridBodyRowInner<T>({
 // memo + ジェネリック関数コンポーネントの定石です(型を保ったまま memo 化)。
 // 変更(slot-props): rowStyle(getRowClassName 由来の style)は毎レンダー新しい参照になり得るため、
 //   既定の Object.is ではなく内容(浅い等価)で比較します。それ以外の props は従来どおり参照比較。
-const GRID_BODY_ROW_STYLE_KEYS: ReadonlySet<keyof GridBodyRowProps<unknown>> =
-  new Set<keyof GridBodyRowProps<unknown>>(['rowStyle']);
+const GRID_BODY_ROW_STYLE_KEYS: ReadonlySet<keyof GridBodyRowProps<object>> =
+  new Set<keyof GridBodyRowProps<object>>(['rowStyle']);
 const areGridBodyRowPropsEqual = (
-  prev: Readonly<GridBodyRowProps<unknown>>,
-  next: Readonly<GridBodyRowProps<unknown>>,
+  prev: Readonly<GridBodyRowProps<object>>,
+  next: Readonly<GridBodyRowProps<object>>,
 ): boolean => arePropsEqualWithStyleKeys(prev, next, GRID_BODY_ROW_STYLE_KEYS);
 // 追加(1.19.0 / 複数の範囲): どの範囲にも入らない行の列の区間(同じ配列 = memo 安全)。
 const NO_COL_RUNS: readonly (readonly [number, number])[] = [];
@@ -932,7 +932,7 @@ const GridBodyRow = /* @__PURE__ */ memo(
 //     (ダブルクリック=編集は stage ① では無効のため配線しません)。
 //   - keyframes / CSS 注入は使いません(本コードベースのインラインスタイル方針に整合)。
 // ──────────────────────────────────────────────────────────
-type GridBodySkeletonRowProps<T> = {
+type GridBodySkeletonRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -976,7 +976,7 @@ type GridBodySkeletonRowProps<T> = {
 //   render をまたいで安定。Math.random は使いません)。
 const SKELETON_BAR_WIDTHS = ['62%', '46%', '78%', '54%'] as const;
 
-function GridBodySkeletonRowInner<T>({
+function GridBodySkeletonRowInner<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,
@@ -1099,7 +1099,7 @@ const GridBodySkeletonRow = /* @__PURE__ */ memo(
   GridBodySkeletonRowInner,
 ) as typeof GridBodySkeletonRowInner;
 
-type GridBodyLayerProps<T> = {
+type GridBodyLayerProps<T extends object> = {
   // 追加(10-C): 描画対象のペイン種別です。
   pane: GridPaneKind;
   // 追加(audit V-05): アクティブセルに付ける DOM id(シェルの aria-activedescendant が指す)。
@@ -1233,7 +1233,7 @@ type GridBodyLayerProps<T> = {
 //             数値比較のみで毎レンダー実行しても無視できる軽さです。
 //             一方で得られる効果は大きく、選択ドラッグ・active cell 移動・編集開始の
 //             いずれでも、再レンダーは値が変わった行だけに限定されます。
-export function GridBodyLayer<T>({
+export function GridBodyLayer<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,

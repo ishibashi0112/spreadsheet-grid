@@ -17,7 +17,8 @@ describe('createDateRolloverStore(監査 L-15)', () => {
     store.update({ active: true });
     const listener = vi.fn();
     store.subscribe(listener);
-    expect(store.getSnapshot()).toBe('2026-10-12');
+    // 変更(2.0.0): 見張りを始めた日は書かない(空 = 見張りを始めた日)。
+    expect(store.getSnapshot()).toBe('');
     vi.advanceTimersByTime(60_000);
     expect(listener).not.toHaveBeenCalled();
     vi.advanceTimersByTime(61_000);
@@ -37,11 +38,35 @@ describe('createDateRolloverStore(監査 L-15)', () => {
     vi.advanceTimersByTime(2 * 24 * 60 * 60 * 1000);
     // 一度も見張っていない間は今日の日付を読まない(AP-06)。
     expect(store.getSnapshot()).toBe('');
+    // 変更(2.0.0): 初めて見張りを始めたときは書かない(空 = 今日。使う側は同じ変化で今の日付で解く)。
+    const listener = vi.fn();
+    store.subscribe(listener);
     store.update({ active: true });
-    expect(store.getSnapshot()).toBe('2026-10-14');
+    expect(store.getSnapshot()).toBe('');
+    expect(listener).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(1);
+    // 見張りの間に日付が変わってから止め、2 日たって見張りを始め直したら、そのときに追いつく。
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+    expect(store.getSnapshot()).toBe('2026-10-15');
     store.update({ active: false });
     expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(2 * 24 * 60 * 60 * 1000);
+    store.update({ active: true });
+    expect(store.getSnapshot()).toBe('2026-10-17');
+    store.update({ active: false });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // 追加(2.0.0): ポップアップの候補の絞り込みのように、空を「開いた時刻」で解く使い方。
+  it('baseline を渡すと、空はその日の意味で、見張りを始めたのが違う日ならそのときに書く', () => {
+    const sameDay = createDateRolloverStore({ baseline: new Date(2026, 9, 12, 9, 0) });
+    sameDay.update({ active: true });
+    expect(sameDay.getSnapshot()).toBe('');
+    sameDay.dispose();
+    const crossed = createDateRolloverStore({ baseline: new Date(2026, 9, 11, 23, 0) });
+    crossed.update({ active: true });
+    expect(crossed.getSnapshot()).toBe('2026-10-12');
+    crossed.dispose();
   });
 
   it('タイマーが遅れても(スリープ明け等)タブが前面に戻ったときに確かめ直す', () => {
@@ -50,7 +75,7 @@ describe('createDateRolloverStore(監査 L-15)', () => {
     store.update({ active: true });
     // タイマーは発火しないまま時計だけ進んだ(スリープ中)。
     fakeNow = new Date(2026, 9, 13, 8, 0);
-    expect(store.getSnapshot()).toBe('2026-10-12');
+    expect(store.getSnapshot()).toBe('');
     window.dispatchEvent(new Event('focus'));
     expect(store.getSnapshot()).toBe('2026-10-13');
     fakeNow = new Date(2026, 9, 14, 8, 0);
@@ -70,7 +95,7 @@ describe('createDateRolloverStore(監査 L-15)', () => {
     vi.advanceTimersByTime(60 * 60 * 1000);
     // 1 時間後に確かめ、次のタイマーを張り直している。
     expect(vi.getTimerCount()).toBe(1);
-    expect(store.getSnapshot()).toBe('2026-10-12');
+    expect(store.getSnapshot()).toBe('');
     store.dispose();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -97,7 +122,7 @@ describe('createDateRolloverStore(監査 L-15)', () => {
     expect(now).not.toHaveBeenCalled();
     store.update({ active: true });
     expect(now).toHaveBeenCalled();
-    expect(store.getSnapshot()).toBe('2026-10-12');
+    expect(store.getSnapshot()).toBe('');
     store.dispose();
   });
 });

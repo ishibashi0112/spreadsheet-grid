@@ -74,7 +74,7 @@ import type {
   GridFeatureParts,
 } from './types';
 
-const useFilterOrder = <T,>({
+const useFilterOrder = <T extends object,>({
   rows,
   baseOrder,
   visibleColumns,
@@ -170,7 +170,7 @@ const useFilterOrder = <T,>({
   return { globalFilteredOrder, globalFilterStatus, globalFilterProgress, relativeDateKey };
 };
 
-const useFilterPopover = <T,>({
+const useFilterPopover = <T extends object,>({
   visibleColumns,
   columnFilters,
   columnFilterEnabled,
@@ -237,7 +237,7 @@ const useFilterPopoverViews = (options: UseLazyModuleOptions) => useLazyModule(f
 // 追加(1.0.2 / B-08): 候補を固定していないときの空の rows(参照を安定させる)。
 const NO_OPTION_ROWS: readonly never[] = [];
 
-const useFilterPopoverContent = <T,>({
+const useFilterPopoverContent = <T extends object,>({
   filterPopover,
   views,
   rows,
@@ -522,7 +522,7 @@ const useFilterPopoverContent = <T,>({
   return renderedFilterPopover;
 };
 
-const useFilterManagement = <T,>({
+const useFilterManagement = <T extends object,>({
   columns,
   orderedColumns,
   visibleColumns,

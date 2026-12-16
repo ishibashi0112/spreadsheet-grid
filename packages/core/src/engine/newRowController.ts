@@ -36,8 +36,18 @@ export type NewRowControllerArgs<T> = {
   scrollContainerRef?: { readonly current: HTMLElement | null } | undefined;
 };
 
-export type NewRowController<T> = {
+// 追加(2.0.0 / Solid の流儀 SI-2): 入力行に付いていくのを描くときに導くための途中の値(engine/stateAlignment と同じ形)。
+export type NewRowAlignContext = {
+  getUiState: () => GridUiState;
+  dispatch: (action: GridUiAction) => void;
+};
+
+export type NewRowController<T extends object> = {
   update: (args: NewRowControllerArgs<T>) => void;
+  // 追加(2.0.0 / Solid の流儀 SI-2): 入力行の番号(= データの行の数)が変わったとき、編集していない入力行にいたアクティブセルを
+  //   新しい入力行へ付いていかせます。描くときの合わせ直し(engine/gridStateAlignment の段。newRowIndex は描く行モデルの
+  //   入力行の番号、出していなければ -1)。これまでは描いた後の update の中で store へ書き戻していました。
+  align: (context: NewRowAlignContext, newRowIndex: number) => void;
   // 入力行を足した行モデル(active でなければ base のまま)。描くたびに呼びます(最初の描画は update の前なので、出すかは
   //   引数で受ける)。
   wrapRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
@@ -72,7 +82,7 @@ const isBlank = (value: unknown): boolean =>
   value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 // 下書きが createRow の行と同じか(上の段の項目を比べる。空 = null / undefined / '' / [] は同じに扱う。Delete は列により null を書く)。
 // 変更(1.11.0 / 複数選択): 中身の同じ配列(createRow の [] と、選んで外した後の [] など)も同じに扱います。
-const isSameAsBase = <T,>(base: T, next: T): boolean => {
+const isSameAsBase = <T extends object,>(base: T, next: T): boolean => {
   if (Object.is(base, next)) {
     return true;
   }
@@ -93,11 +103,11 @@ const isSameAsBase = <T,>(base: T, next: T): boolean => {
   return true;
 };
 
-export const createNewRowController = <T,>(): NewRowController<T> => {
+export const createNewRowController = <T extends object,>(): NewRowController<T> => {
   let args: NewRowControllerArgs<T> | null = null;
   // 最後に包んだ行モデルの入力行の番号(-1 = 出していない)と、そのときのデータの行の数。
   let wrappedIndex = -1;
-  // update で確かめた入力行の番号(付いていく判定に使う)。
+  // 合わせ直し(align)で確かめた入力行の番号(付いていく判定に使う)。
   let confirmedIndex = -1;
   // グリッドが末尾へ足した行の数(親が描き直すまで、範囲の選択はその先まで許す)と、足したときのデータの行の数。
   let pendingAppend = 0;
@@ -393,11 +403,28 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     pressDocument?.addEventListener('pointerup', handlePointerUp, true);
   };
 
+  const align = (context: NewRowAlignContext, newRowIndex: number) => {
+    const index = newRowIndex;
+    const previous = confirmedIndex;
+    confirmedIndex = index;
+    if (previous >= 0 && index >= 0 && index !== previous) {
+      const followed = skipFollow;
+      skipFollow = false;
+      const state = context.getUiState();
+      // 編集していない入力行にいたアクティブセルは、新しい入力行へ付いていきます(編集中は editController が行のキーで付いていく)。
+      if (!followed && state.editingCell === null && isOnRow(state.activeCell, previous) && state.activeCell !== null) {
+        const cell = { row: index, col: state.activeCell.col };
+        context.dispatch(gridActions.startSelection(cell));
+        context.dispatch(gridActions.endSelection());
+        context.dispatch(gridActions.activateCell(cell));
+      }
+    }
+  };
+
   const update = (next: NewRowControllerArgs<T>) => {
     args = next;
     attachFocus(next.active ? next.gridRootRef.current : null);
     if (!next.active) {
-      confirmedIndex = -1;
       stickRows = null;
       settleAppend(next.rows);
       // 変更(1.10.0 の別視点のレビュー RB-3): 入力行が効かなくなったら(readOnly に切り替えた・createRow を外したなど)、
@@ -411,20 +438,6 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
       return;
     }
     const index = wrappedIndex;
-    const previous = confirmedIndex;
-    confirmedIndex = index;
-    const state = next.getUiState();
-    if (previous >= 0 && index >= 0 && index !== previous) {
-      const followed = skipFollow;
-      skipFollow = false;
-      // 編集していない入力行にいたアクティブセルは、新しい入力行へ付いていきます(編集中は editController が行のキーで付いていく)。
-      if (!followed && state.editingCell === null && isOnRow(state.activeCell, previous) && state.activeCell !== null) {
-        const cell = { row: index, col: state.activeCell.col };
-        next.dispatch(gridActions.startSelection(cell));
-        next.dispatch(gridActions.endSelection());
-        next.dispatch(gridActions.activateCell(cell));
-      }
-    }
     settleAppend(next.rows);
     keepBottom(next);
     // アクティブセルが入力行から出た(編集もしていない)なら、下書きを行にします。
@@ -440,6 +453,7 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
 
   return {
     update,
+    align,
     wrapRowModel,
     confineSelection,
     discardAt,

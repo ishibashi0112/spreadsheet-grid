@@ -104,7 +104,7 @@ describe('下部バー', () => {
   });
 
   it('summarizeSelectionRanges は重なったセルを 1 回だけ数え、合成列を数えない', () => {
-    const columns = [{ key: '__ssg_detail_toggle__' }, { key: 'a' }, { key: 'b' }, { key: 'c' }] as GridColumn<unknown>[];
+    const columns = [{ key: '__ssg_detail_toggle__' }, { key: 'a' }, { key: 'b' }, { key: 'c' }] as GridColumn<object>[];
     const bands = splitRangesIntoBands(toRangeRects([cellRange(0, 0, 3, 2), cellRange(2, 2, 5, 3)], 10, 4));
     const stats = summarizeSelectionRanges(bands, columns, (start, end) => end - start + 1);
     // 0〜1 行: a, b = 4、2〜3 行: a, b, c = 6、4〜5 行: b, c = 4。
@@ -117,7 +117,7 @@ describe('下部バー', () => {
 });
 
 describe('summarizeSelectionRangesForBar', () => {
-  const columns: GridColumn<unknown>[] = ['a', 'b', 'c', 'd'].map((key) => ({ key, title: key, width: 80 }));
+  const columns: GridColumn<object>[] = ['a', 'b', 'c', 'd'].map((key) => ({ key, title: key, width: 80 }));
   const texts = { ...DEFAULT_GRID_LOCALE_TEXT, ...DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT };
   it('範囲が 1 つなら null(今のバーのまま)。2 つ以上は足した順の番地と、和の数(重なりは 1 回)', () => {
     const numberer = createDataRowNumberer(undefined);

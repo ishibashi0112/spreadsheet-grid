@@ -14,7 +14,7 @@ import { formatCellClipboardText } from './selectLabels';
 // 追加(英語対応): 小計の行の自分の段の文字(「関東 小計」= localeText の exportSubtotal)と空白のグループの名前(blank)。
 export type GroupExportLocaleText = Pick<GridLocaleText, 'exportSubtotal' | 'blank'>;
 
-type GroupSubtotalLineParams<T> = {
+type GroupSubtotalLineParams<T extends object> = {
   // 全展開した表示順(flattenGroupTree の displayOrder。負値がグループ行)。
   order: ArrayLike<number>;
   // displayOrder の負値の参照先(表示順 = DFS 順)。
@@ -35,7 +35,7 @@ export type GroupSubtotalLine = { values: unknown[]; texts: string[] };
 const cellText = (value: unknown): string => (value == null ? '' : String(value));
 
 // 表示順の index → 小計の行(列順)。グループ行でなければ undefined。行は使うときに組み立てます。
-export const createGroupSubtotalLineGetter = <T,>({
+export const createGroupSubtotalLineGetter = <T extends object,>({
   order,
   groups,
   columns,

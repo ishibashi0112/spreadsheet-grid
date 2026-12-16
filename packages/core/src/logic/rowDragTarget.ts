@@ -15,14 +15,14 @@ import { formatCellText } from './cellText';
 //   チェックボックスのエディタ / showValue: false のデータバー)は飛ばします(先頭が画像の列だと、ゴーストに画像の URL が出て
 //   どの行を掴んでいるか分からなかった)。
 // 変更(1.11.0 / 行ごとのエディタ): editor はその行で解決します。
-const isRowDragLabelColumn = <T,>(column: GridColumn<T>, row: T): boolean =>
+const isRowDragLabelColumn = <T extends object,>(column: GridColumn<T>, row: T): boolean =>
   !isSyntheticColumnKey(column.key) &&
   (column.renderCell === undefined || column.valueFormatter !== undefined) &&
   resolveColumnEditor(column, row)?.type !== 'checkbox' &&
   column.conditionalFormat?.dataBar?.showValue !== false;
 
 // ゴーストのラベル: 上の列の表示値。空なら fallback の文言(localeText の dragRowLabel。既定「行 {row}」)。
-export const resolveRowDragLabel = <T,>(
+export const resolveRowDragLabel = <T extends object,>(
   rowModel: RowModel<T>,
   visibleColumns: readonly GridColumn<T>[],
   viewIndex: number,
@@ -47,7 +47,7 @@ export const resolveRowDragLabel = <T,>(
 //   canDropRow が無ければ undefined(どこへでも落とせる)。
 // 変更(1.15.0 / ページ送り): rowOffset = ページの先頭の行の通し番号。コントローラの index とスロットはページの中の番号なので、
 //   足して rows の index にします(ページ送りでは表示順が rows の順のときだけ動くのは同じ)。
-export const createRowDropCheck = <T,>(
+export const createRowDropCheck = <T extends object,>(
   canDropRow: SpreadsheetGridProps<T>['canDropRow'],
   rows: readonly T[],
   resolveRowKey: (row: T, index: number) => GridRowKey,
@@ -78,13 +78,13 @@ export const createRowDropCheck = <T,>(
 //   行数が変わっていれば取り消します(null)。
 type DragRowToken = { row: unknown; rowKey: unknown; rowCount: number };
 
-export const getDragRowToken = <T,>(rowModel: RowModel<T>, viewIndex: number): DragRowToken | null => {
+export const getDragRowToken = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): DragRowToken | null => {
   const row = rowModel.getRow(viewIndex);
   if (row === undefined) return null;
   return { row, rowKey: rowModel.getRowKey(viewIndex), rowCount: rowModel.getRowCount() };
 };
 
-export const locateDragRowToken = <T,>(
+export const locateDragRowToken = <T extends object,>(
   rowModel: RowModel<T>,
   hasRowKeys: boolean,
   token: unknown,

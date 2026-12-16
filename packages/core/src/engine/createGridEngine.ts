@@ -18,7 +18,6 @@ import {
   createDetailIndexCacheHolder,
   createDetailKeysPruner,
   type DetailIndexCacheHolder,
-  type DetailKeysPruner,
 } from '../logic/detailRow';
 import type { AutoHeightMeasurer } from '../controllers/autoHeightMeasurer';
 import { createScrollSyncController, type ScrollSyncController } from '../controllers/scrollSyncController';
@@ -69,6 +68,7 @@ import {
   type PaneLayoutInputs,
   type PaneLayoutResolution,
 } from './columnLayout';
+import { createStableResult } from './memo';
 import { createRowPipelineResolver, type RowPipelineResolver, type ServerSideQueryResolution } from './rowPipeline';
 import {
   createVerticalLayoutResolver,
@@ -77,7 +77,15 @@ import {
 } from './verticalLayout';
 import { createColumnCommands, type ColumnCommands } from './columnCommands';
 import { createRowSelectionCommands, type RowSelectionCommands } from './rowSelectionCommands';
+import { createEditController, type EditController } from '../controllers/editController';
 import { createGridApi, type GridApi } from './gridApi';
+import {
+  createGridPageAlignment,
+  createGridStateAlignment,
+  type GridAlignInputs,
+  type GridPageAlignInputs,
+} from './gridStateAlignment';
+import { createHistoryController, type HistoryController } from '../controllers/historyController';
 import {
   createActiveCellNotifier,
   createCellEventNotifier,
@@ -98,7 +106,7 @@ import {
 // serverSide query の debounce(キーストロークごとのキャッシュ破棄 + block 0 取り直しを抑止)。
 export const SERVER_SIDE_QUERY_DEBOUNCE_MS = 300;
 
-export type GridEngineInit<T> = {
+export type GridEngineInit<T extends object> = {
   // 追加(差し込み式 段階 2): 機能セット(engine/features.ts)。無い機能は何もしない代役が受けます(全機能は
   //   engine/fullFeatures.ts の fullCoreFeatures)。
   features: GridCoreFeatures;
@@ -115,8 +123,15 @@ export type GridEngineInit<T> = {
   };
 };
 
-export type GridEngine<T> = {
+export type GridEngine<T extends object> = {
   store: GridStore;
+  // 追加(2.0.0 / Solid の流儀 SI-2・SI-4): store が持っている値(getRawState)を今の描画の入力で合わせ直した値(アクティブセルを
+  //   行に付いていかせる・はみ出しを詰める など)。シェルは描くたびに呼び、この値で描きます(合わせ直しを effect から store へ
+  //   書き戻さない。engine/gridStateAlignment.ts)。store.getState() は最後に導いた値を返します。
+  //   変更(2.0.0 段 2b): 合わせ直しは 2 段です。alignPageState(行の並びより前 = 元に戻した行に付いていく・ページの寄せ)の結果の
+  //   ページでシェルが今のページと行モデルを決め、alignUiState(raw, その結果, 入力) で残りを合わせ直します。
+  alignPageState: (raw: GridUiState, inputs: GridPageAlignInputs<T>) => GridUiState;
+  alignUiState: (raw: GridUiState, pageState: GridUiState, inputs: GridAlignInputs<T>) => GridUiState;
   // 派生値リゾルバ(同じ入力なら同じ参照)。
   resolveColumns: (inputs: ColumnResolutionInputs<T>) => ColumnResolution<T>;
   resolvePaneLayout: (inputs: PaneLayoutInputs<T>) => PaneLayoutResolution<T>;
@@ -126,6 +141,7 @@ export type GridEngine<T> = {
   // 変更(差し込み式 段階 5): 列フィルターのポップオーバーの派生値 / コマンド群(engine/filterPopoverCommands)は持たない
   //   (描画側のフィルターの機能が作る。機能を外した構成に持ち込まないため)。
   columnCommands: ColumnCommands<T>;
+  // 変更(2.0.0): controlled の同期と消えた行を外すのは alignUiState の中(知らせは update)。
   rowSelectionCommands: RowSelectionCommands<T>;
   gridApi: GridApi<T>;
   // 外部通知。
@@ -180,8 +196,11 @@ export type GridEngine<T> = {
   imeInput: ImeInputController;
   // 展開行の rowKey → view index キャッシュ(SSRM の query 変化で reset)。
   detailIndexCache: DetailIndexCacheHolder;
-  // 追加(段階 2 DF-25): 展開中の行が rows から消えたら、そのキーを外す(clientSide)。
-  detailKeysPruner: DetailKeysPruner<T>;
+  // 追加(2.0.0 / Solid の流儀 SI-2): セルの編集(core controllers/editController)。編集していた行が動いたときの付け替えは
+  //   alignUiState の中で導くので、エンジンが持ちます(シェルは update で最新の状態を渡し、メソッドを使う)。
+  edit: EditController<T>;
+  // 追加(2.0.0 段 2b): 元に戻す / やり直す(core controllers/historyController)。元に戻した行に付いていくのは alignPageState の中。
+  history: HistoryController<T>;
   dispose: () => void;
 };
 
@@ -314,8 +333,11 @@ const resolveInitialUiState = (
   return state;
 };
 
-export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => {
-  const resolveColumnsBase = createColumnResolver<T>(init.features);
+export const createGridEngine = <T extends object>(init: GridEngineInit<T>): GridEngine<T> => {
+  // 変更(2.0.0 / Solid の流儀 段 3): 列・ペイン・縦の配置の解決は、出力の中身(各項目)が前と同じなら前のオブジェクトを返します
+  //   (memo の createStableResult。中の memo が同じ値を返しても外側を毎回作り直していた = Solid の開発時の UNSTABLE_MEMO_OUTPUT。
+  //   React 版も後ろの useMemo が走らなくなる)。
+  const resolveColumnsBase = createStableResult(createColumnResolver<T>(init.features));
   // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていくため、最後に受け取った列の入力を覚えます(開閉の前と後の
   //   列の並びを、本体とは別の解決で求める。本体の memo を崩さないため)。
   let lastColumnInputs: ColumnResolutionInputs<T> | null = null;
@@ -394,17 +416,57 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
       preview({ ...inputs, collapseColumns: follow.collapseFor(closed) }).orderedColumns.map((column) => column.key);
     return follow.remap(next, keysFor(state.closedColumnGroupKeys), keysFor(next.closedColumnGroupKeys));
   };
-  const resolvePaneLayout = createPaneLayoutResolver<T>();
-  const resolveVerticalLayout = createVerticalLayoutResolver<T>(init.features.autoHeight, init.features.rowHeights);
+  const resolvePaneLayout = createStableResult(createPaneLayoutResolver<T>());
+  const resolveVerticalLayout = createStableResult(
+    createVerticalLayoutResolver<T>(init.features.autoHeight, init.features.rowHeights),
+  );
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。
+  // 変更(2.0.0 / Solid の流儀 SI-2): 展開行のキー・行選択・入力行・編集の付け替えも、描くときに導く値へ(これまでは描いた後の
+  //   effect から store へ書き戻していた)。
+  const rowSelectionCommands = createRowSelectionCommands<T>();
+  const edit = createEditController<T>();
+  const history = createHistoryController<T>();
+  // 追加(2.0.0 段 2b): 後の段まで導いた最後の値(持っている値ごと)。前の段は持っている値が同じならここから続けます。
+  let lastAligned: { raw: GridUiState; aligned: GridUiState } | null = null;
+  const pageAlignment = createGridPageAlignment<T>({
+    reduce: reducer,
+    history,
+    pagination,
+    activeRowFollow,
+    base: (raw) => (lastAligned !== null && lastAligned.raw === raw ? lastAligned.aligned : null),
+  });
+  const alignment = createGridStateAlignment<T>({
+    reduce: reducer,
+    activeRowFollow,
+    cellSpan,
+    multiRange,
+    detailKeysPruner: createDetailKeysPruner<T>(),
+    rowSelection: rowSelectionCommands,
+    newRow,
+    edit,
+  });
   const store = createGridStore(
     resolveInitialUiState(init.initialState, init.columnInputs.columns),
     reducer,
+    undefined,
+    (raw) => (lastAligned !== null && lastAligned.raw === raw ? lastAligned.aligned : pageAlignment.present(raw)),
   );
 
   const initialUiState = store.getState();
+  // 追加(2.0.0 / Solid の流儀 段 3b): 行の編集は、エディタを開いた操作の中(表の状態を書いた直後)で始めます
+  //   (engine/rowEditController の noteUiState)。スクロールなど表示の状態だけが変わった知らせでは読みません。
+  const rowEdit = init.features.rowEdit?.createRowEditController<T>() ?? createInertRowEditController<T>();
+  let notedRawState = store.getRawState();
+  store.subscribe(() => {
+    const raw = store.getRawState();
+    if (raw === notedRawState) {
+      return;
+    }
+    notedRawState = raw;
+    rowEdit.noteUiState(store.getState());
+  });
   // 変更(差し込み式 段階 5): 機能セットに filtering が無ければ代役(見張らない)。
   const dateRollover = (init.features.filtering?.createDateRolloverStore ?? createInertDateRolloverStore)();
   // 修正(段階 2 の見直し): 最初の query のキーにも相対日付プリセットの範囲を入れます(シェルが最初の描画で作る query と
@@ -456,12 +518,18 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
 
   return {
     store,
+    alignPageState: pageAlignment.align,
+    alignUiState: (raw, pageState, inputs) => {
+      const aligned = alignment.align(pageState, inputs);
+      lastAligned = { raw, aligned };
+      return aligned;
+    },
     resolveColumns,
     resolvePaneLayout,
     rowPipeline,
     resolveVerticalLayout,
     columnCommands: createColumnCommands<T>(),
-    rowSelectionCommands: createRowSelectionCommands<T>(),
+    rowSelectionCommands,
     gridApi: createGridApi<T>(init.features, serverSideQueryStore.isPending),
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
@@ -485,7 +553,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     pagination,
     cellSpan,
     multiRange,
-    rowEdit: init.features.rowEdit?.createRowEditController<T>() ?? createInertRowEditController<T>(),
+    rowEdit,
     // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
     resolveConditionalFormatStats:
       init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??
@@ -498,7 +566,8 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     autoSizeOnData,
     imeInput,
     detailIndexCache: createDetailIndexCacheHolder(),
-    detailKeysPruner: createDetailKeysPruner<T>(),
+    edit,
+    history,
     dispose: () => {
       autoHeightMeasurer.dispose();
       scrollSync.dispose();

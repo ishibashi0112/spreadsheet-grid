@@ -5,20 +5,20 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
 
-type EditPermissionProps<T> = Pick<SpreadsheetGridProps<T>, 'readOnly' | 'canEditCell'>;
+type EditPermissionProps<T extends object> = Pick<SpreadsheetGridProps<T>, 'readOnly' | 'canEditCell'>;
 
 // グリッド全体 / 列の静的な条件(canEditCell より前に判定し、false ならコールバックを呼びません)。
 // 変更(Solid 版の速さ): グリッドの readOnly と列だけで判定する形も公開します(Solid 版のセルは、これが false のときは
 //   行や位置を読まずに読み取り専用と決める。行や位置を読むと、それが変わるたびにセルの属性を計算し直すため)。
-export const isColumnEditable = <T,>(readOnly: boolean | undefined, column: GridColumn<T>): boolean =>
+export const isColumnEditable = <T extends object,>(readOnly: boolean | undefined, column: GridColumn<T>): boolean =>
   !readOnly && !column.readOnly && column.editable !== false;
-const isEditableByProps = <T,>(props: EditPermissionProps<T>, column: GridColumn<T>): boolean =>
+const isEditableByProps = <T extends object,>(props: EditPermissionProps<T>, column: GridColumn<T>): boolean =>
   isColumnEditable(props.readOnly, column);
 
 // 追加: Grid 全体 / 列 / セル単位の条件をまとめて編集可否を判定します。
 // 変更(audit RD-4): rowIndex はビュー行 index。canEditCell へは第 5 引数 context(元 rows の index / rowKey)も
 //   渡します。context 未指定は後方互換のため rowIndex を流用します(グリッド内部の呼び出しは常に渡します)。
-export const isCellEditable = <T,>(
+export const isCellEditable = <T extends object,>(
   props: EditPermissionProps<T>,
   rowIndex: number,
   colIndex: number,
@@ -46,7 +46,7 @@ export const isCellEditable = <T,>(
 // 追加(audit RD-4): ビュー行 index から canEditCell の context を解決します(行が実在する index で呼ぶこと。
 //   rowKeyGetter が row を読む実装だと、未ロード / 範囲外の index で throw し得るため)。
 // 変更(1.10.0 / 入力行): 入力行(rows にまだ無い行)の sourceRowIndex は -1 です。
-export const resolveCanEditCellContext = <T,>(
+export const resolveCanEditCellContext = <T extends object,>(
   rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey' | 'newRow'>,
   viewIndex: number,
 ): CanEditCellContext => ({
@@ -55,7 +55,7 @@ export const resolveCanEditCellContext = <T,>(
 });
 
 // 追加(audit RD-4): ビュー行 index で編集可否を判定します(context は canEditCell があるときだけ rowModel から解決)。
-export const isViewCellEditable = <T,>(
+export const isViewCellEditable = <T extends object,>(
   props: EditPermissionProps<T>,
   rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey' | 'newRow' | 'pageStart'>,
   viewIndex: number,
@@ -80,7 +80,7 @@ export const isViewCellEditable = <T,>(
 };
 
 // 追加: 列定義からセル値を取り出します。getValue 未指定時は key ベースで取得します。
-export const getCellValue = <T,>(row: T, column: GridColumn<T>): unknown => {
+export const getCellValue = <T extends object,>(row: T, column: GridColumn<T>): unknown => {
   if (column.getValue) {
     return column.getValue(row);
   }
@@ -114,7 +114,7 @@ const warnComputedColumnWrite = (row: unknown, key: string): void => {
 };
 
 // 追加: 列定義を使ってセル値を書き換えます。setValue 未指定時は key ベース shallow copy を行います。
-export const setCellValue = <T,>(
+export const setCellValue = <T extends object,>(
   row: T,
   column: GridColumn<T>,
   value: unknown,
@@ -140,7 +140,7 @@ export type CellWriteDraft<T> = { row: T; owned: boolean };
 
 export const createCellWriteDraft = <T,>(row: T): CellWriteDraft<T> => ({ row, owned: false });
 
-export const writeCellValue = <T,>(draft: CellWriteDraft<T>, column: GridColumn<T>, value: unknown): void => {
+export const writeCellValue = <T extends object,>(draft: CellWriteDraft<T>, column: GridColumn<T>, value: unknown): void => {
   if (column.setValue || column.getValue) {
     draft.row = setCellValue(draft.row, column, value);
     draft.owned = false;

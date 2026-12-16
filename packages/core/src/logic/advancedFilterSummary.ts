@@ -19,7 +19,7 @@ export type AdvancedFilterSummaryLocaleText = FilterLocaleText &
   Readonly<Pick<GridLocaleText, 'advancedFilterCondition' | 'advancedFilterNot' | 'conditionNotContains'>>;
 
 // 1 つの条件の文(列の名前は呼び出し側)。not の「含む」は「含まない」、「等しい」は「等しくない」、選んだ値は「を除外」。
-export const describeAdvancedFilterConditionValue = <T,>(
+export const describeAdvancedFilterConditionValue = <T extends object,>(
   condition: GridAdvancedFilterCondition,
   column: GridColumn<T> | undefined,
   texts: AdvancedFilterSummaryLocaleText,
@@ -60,7 +60,7 @@ export const describeAdvancedFilterConditionValue = <T,>(
 // 詳細フィルターの要約の文(「金額: 1,000,000 以上 かつ (地域: "東京", "大阪" または 担当: "佐藤" を含む)」)。効く条件が無ければ ''。
 //   columns は列の名前と書き方(無い列の条件は出さない)。titles を渡すとその列の名前を使います(列のグループで同じ名前の
 //   列にグループの道筋を付けた名前。列フィルターのチップと同じ)。
-export const describeAdvancedFilter = <T,>(
+export const describeAdvancedFilter = <T extends object,>(
   filter: GridAdvancedFilter | null | undefined,
   columns: readonly GridColumn<T>[],
   texts: AdvancedFilterSummaryLocaleText,

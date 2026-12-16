@@ -9,12 +9,12 @@ import type { GridColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/m
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
-export type ColumnAutosize<T> = {
+export type ColumnAutosize<T extends object> = {
   isAutosizing: () => boolean;
   runAutosize: (columns: GridColumn<T>[]) => Promise<void>;
 };
 
-export function createColumnAutosize<T>(args: () => ColumnAutosizeRunnerArgs<T>): ColumnAutosize<T> {
+export function createColumnAutosize<T extends object>(args: () => ColumnAutosizeRunnerArgs<T>): ColumnAutosize<T> {
   const runner = createColumnAutosizeRunner<T>();
   connectController(runner, args, 'render', 'columnAutosize');
   const isAutosizing = createExternalStoreSignal(runner, 'columnAutosizeStore');

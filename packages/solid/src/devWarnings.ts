@@ -12,8 +12,7 @@ import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
-import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
-import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { requiresDateTimeEditorsFeature, resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -75,10 +74,11 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     },
   ],
   // 追加(1.11.0): time / datetime / date の picker: 'calendar' のエディタ(React 版と同じ)。
+  //   変更(2.0.0 / DC-1): `picker` を書かない date(既定のカレンダー)は警告しない(React 版と同じ)。
   dateTimeEditors: [
     {
       prop: "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'",
-      isUsed: (props) => props.columns.some((column) => isDateTimeEditor(resolveStaticColumnEditor(column))),
+      isUsed: (props) => props.columns.some((column) => requiresDateTimeEditorsFeature(resolveStaticColumnEditor(column))),
     },
   ],
   // 追加(1.11.0 / 複数選択): multiple: true の select(React 版と同じ)。
@@ -136,7 +136,9 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   excelShortcuts: [
     {
       prop: 'excelShortcuts',
-      isUsed: (props) => usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
+      // 変更(2.0.0 / XK-1): 既定(書かない)でも 6 つは効く形になったが、/lite で部品を入れていない表は書いたときだけ知らせる。
+      isUsed: (props) =>
+        props.excelShortcuts !== undefined && usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
     },
   ],
   // 追加(1.10.0 / 入力行)。
@@ -288,7 +290,7 @@ export const createUnregisteredFeatureWarnings: typeof createUnregisteredFeature
 // エクスポートが無い構成の代役: 何も出力しない(エンジンの代役と同じ)うえで、呼ばれたら 1 回だけ警告する(React 版の
 //   features/resolve.ts の inertExportFeature と同じ)。
 const inertExportFeature: NonNullable<SolidGridFeatures['export']> = {
-  createExportCommands: <T>() => {
+  createExportCommands: <T extends object>() => {
     const inert = createInertExportCommands<T>();
     return {
       exportCsv: (options) => {

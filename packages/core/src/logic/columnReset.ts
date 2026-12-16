@@ -33,7 +33,7 @@ const resetRowGroup = (current: boolean | undefined, initial: boolean | undefine
   initial === true ? true : current === undefined ? initial : current === true ? false : current;
 
 // 追加(13-B2-5): リセット後の columns 配列を組み立てます。差分がなければ null(no-op)。
-export const buildResetColumns = <T,>(
+export const buildResetColumns = <T extends object,>(
   columns: GridColumn<T>[],
   snapshot: Map<string, InitialColumnState>,
   resolvedWidths: Record<string, number>,

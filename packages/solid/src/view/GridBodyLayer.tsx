@@ -65,10 +65,11 @@ import { markReusedRow } from '../primitives/reusedRow';
 import { RowSelectionCheckbox } from './RowSelectionCheckbox';
 import type { GridPaneKind } from './GridHeaderRow';
 import type { GridLabelRowRenderContent } from './GridBodyLabelRow';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 // ラベル行の描き方(ラベル行の機能があり labelRow を渡したときだけ。中身は中央ペインだけ、ほかのペインは帯だけ = renderContent が
 //   null。中身の sticky の左と幅は展開行のカードと同じ値)。
-export type GridBodyLabelRowLayer<T> = {
+export type GridBodyLabelRowLayer<T extends object> = {
   Row: NonNullable<SolidGridFeatures['labelRow']>['BodyLabelRow'];
   renderContent: GridLabelRowRenderContent<T> | null;
   contentStickyLeft: number;
@@ -78,7 +79,7 @@ export type GridBodyLabelRowLayer<T> = {
 };
 
 // 追加(1.8.0 / 変更の追跡): 未保存の印の描き方(trackChanges が効いているときだけ。控えが変わるたびにシェルが作り直す)。
-export type GridUnsavedTracking<T> = {
+export type GridUnsavedTracking<T extends object> = {
   // 行の控え(列のキー → 保存済みの値。無ければ undefined)。
   getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
   // 比べる列(列のキー → 列)。
@@ -201,7 +202,7 @@ const joinClasses = (...parts: Array<string | false | null | undefined>): string
 // 飾りの無い列か(セルの書式 cellClassName・メモ cellNote・組み込みの検査の印・データバー / カラースケール・auto-height の器の
 //   どれも無い)。セルの部品の形を決めるので、セルのキー(cellKey)にも入れる(形が変わったらセルを作り直す)。renderCell の
 //   有無も同じ(renderCell の中身は行ごとに作るので、セルを作るときに決める)。
-const isPlainCellColumn = <T,>(column: PaneColumnEntry<T>['column']): boolean =>
+const isPlainCellColumn = <T extends object,>(column: PaneColumnEntry<T>['column']): boolean =>
   column.cellClassName === undefined &&
   !column.cellNote &&
   !hasCellValidation(column) &&
@@ -239,13 +240,13 @@ export type GridBodyRowItem = {
 };
 
 // 追加(1.10.0 / 入力行): 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。React 版と同じ)。
-export type GridBodyNewRowLayer<T> = {
+export type GridBodyNewRowLayer<T extends object> = {
   header: string;
   draftHeader: string;
   placeholder: (column: GridColumn<T>) => string | null;
 };
 
-type GridBodyLayerProps<T> = {
+type GridBodyLayerProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -344,7 +345,7 @@ type GridBodyLayerProps<T> = {
   onCellDoubleClick: (cell: CellCoord, event: MouseEvent) => void;
 };
 
-export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
+export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   const texts = useGridLocaleText();
   // セルの形(下の cellKey)。列のオブジェクトごとに覚える(For は描く範囲が変わるたびに見えている行 × 列の数だけキーを引く)。
   //   キーは renderCell の有無も見るので、覚えたときと renderCell が違えば決め直す(キーとセルの形をずらさない)。
@@ -422,7 +423,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
       const ghost = row.spanGhost;
       return ghost === undefined || entries.some((entry) => ghost.has(entry.logicalIndex));
     });
-  });
+  }, { equals: sameFields });
   const slotted = createMemo(
     (prev: { state: RowSlotState<GridBodyRowItem>; model: RowModel<T> } | undefined) => {
       const model = props.rowModel;
@@ -627,7 +628,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   return spans.hidden.size > 0
                     ? withExtras.filter((entry) => !spans.hidden.has(entry.logicalIndex))
                     : withExtras;
-                });
+                }, { equals: sameFields });
                 const spanHost = () => rowSpans()?.host === true;
                 // 変更(1.10.0 / 入力行): 入力行は行の選択・行のチェックボックス・列の選択に入らない(選べるのはアクティブセルの
                 //   セルだけ。React 版と同じ)。
@@ -856,7 +857,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 });
                 const renderTextCell = (entry: () => PaneColumnEntry<T>): JSX.Element => {
                   // 列は memo で受ける(列の幅や並びが変わると項目が作り直されるが、列が同じなら文字を作り直さない)。
-                  const unbound = createMemo(() => entry().column);
+                  const unbound = createMemo(() => entry().column, { equals: sameFields });
                   const column = () => unbound() as unknown as GridColumn<T>;
                   const colIndex = () => entry().logicalIndex;
                   const size = () => entry().paneLocalSize;
@@ -976,7 +977,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   開けない。React 版と同じ)。
                       const removedSynthetic = isRemoved && untrack(() => isSyntheticColumnKey(entry().column.key));
                       const decorOff = newRowSynthetic || isRemoved ? () => true : newRowBlank;
-                      const unbound = createMemo(() => entry().column);
+                      const unbound = createMemo(() => entry().column, { equals: sameFields });
                       const column = () => unbound() as unknown as GridColumn<T>;
                       const colIndex = createMemo(() => entry().logicalIndex);
                       // 追加(1.16.0 / セルの結合): このセルの結合の描き方(結合の左上のセルだけ。幅と高さは結合ぶん)。

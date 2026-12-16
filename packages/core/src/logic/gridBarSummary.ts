@@ -211,7 +211,7 @@ export const formatGridSelectionLabel = (
 // 変更(DS-3-7): filteredRows(配列)依存をやめ、件数 filteredRowCount(数値)を引数で受けます。
 //   公開 slotContext.filteredRows は遅延 getter で別途供給され、サマリは件数しか使いません。
 // 変更(label-row ③): 分母は totalRowCount(未指定は rows.length。ラベル行有効時はラベル行を除いた行数)。
-export const formatGridRowSummary = <T>(
+export const formatGridRowSummary = <T extends object>(
   context: Pick<SpreadsheetGridSlotContext<T>, 'rows'>,
   filteredRowCount: number,
   totalRowCount: number = context.rows.length,
@@ -221,7 +221,7 @@ export const formatGridRowSummary = <T>(
 // 追加: columns / visibleColumns の概要テキストです。
 // 変更(dogfood DF-11): 表示中の列は合成列(行ドラッグのハンドル / 展開トグル / 自動グループ列)を数えません
 //   (分母の columns は利用者の列だけなので、合成列があると「7 / 6」になっていた)。
-const countDataColumns = <T>(columns: ReadonlyArray<GridColumn<T>>) => {
+const countDataColumns = <T extends object>(columns: ReadonlyArray<GridColumn<T>>) => {
   let count = 0;
   for (const column of columns) {
     if (!isSyntheticColumnKey(column.key)) {
@@ -232,7 +232,7 @@ const countDataColumns = <T>(columns: ReadonlyArray<GridColumn<T>>) => {
 };
 
 // 追加(アプリの再確認): 範囲(画面の並びの index。両端を含む)の中のデータ列の数(合成列を数えない)。
-const countDataColumnsInRange = <T>(columns: ReadonlyArray<GridColumn<T>>, startCol: number, endCol: number) => {
+const countDataColumnsInRange = <T extends object>(columns: ReadonlyArray<GridColumn<T>>, startCol: number, endCol: number) => {
   let count = 0;
   for (let col = startCol; col <= endCol; col += 1) {
     const column = columns[col];
@@ -243,13 +243,13 @@ const countDataColumnsInRange = <T>(columns: ReadonlyArray<GridColumn<T>>, start
   return count;
 };
 
-export const formatGridColumnSummary = <T>(
+export const formatGridColumnSummary = <T extends object>(
   context: Pick<SpreadsheetGridSlotContext<T>, 'columns' | 'visibleColumns'>,
   texts: ResolvedGridLocaleText = DEFAULT_GRID_LOCALE_TEXT,
 ) => formatLocaleText(texts.columnCount, { shown: countDataColumns(context.visibleColumns), total: context.columns.length });
 
 // 追加: selection から選択セル数 / 行数 / 列数を算出します。
-export const getGridSelectionStats = <T>(
+export const getGridSelectionStats = <T extends object>(
   context: Pick<SpreadsheetGridSlotContext<T>, 'selection' | 'visibleColumns'>,
   // 変更(DS-3-7): filteredRows(配列)→ 件数 filteredRowCount(数値)を引数で受けます。
   filteredRowCount: number,
@@ -318,7 +318,7 @@ export const getGridSelectionStats = <T>(
 };
 
 // 追加: selection 数量の要約テキストです。
-export const formatGridSelectionStatsLabel = <T>(
+export const formatGridSelectionStatsLabel = <T extends object>(
   context: Pick<SpreadsheetGridSlotContext<T>, 'selection' | 'visibleColumns'>,
   filteredRowCount: number,
   rowNumberer: GridRowNumberer = PLAIN_ROW_NUMBERER,
@@ -340,7 +340,7 @@ const countActiveColumnFilters = (
   ).length;
 
 // 追加: フィルター状態の要約テキストです。
-export const formatGridFilterSummary = <T>(
+export const formatGridFilterSummary = <T extends object>(
   context: Pick<
     SpreadsheetGridSlotContext<T>,
     'globalFilterText' | 'columnFilterValues'
@@ -366,7 +366,7 @@ export const formatGridFilterSummary = <T>(
 
 // 変更(MS-1): ソート列名取得を「単一 key → ラベル」に一般化します
 //            (配列の各エントリ・主ソート列の双方から使い回せるように)。
-const getColumnLabelByKey = <T>(
+const getColumnLabelByKey = <T extends object>(
   columns: GridColumn<T>[],
   columnKey: string,
 ) => {
@@ -375,7 +375,7 @@ const getColumnLabelByKey = <T>(
 };
 
 // 追加: ソート状態の要約テキストです。
-export const formatGridSortSummary = <T>(
+export const formatGridSortSummary = <T extends object>(
   context: Pick<SpreadsheetGridSlotContext<T>, 'columns' | 'sortState'>,
   texts: ResolvedGridLocaleText = DEFAULT_GRID_LOCALE_TEXT,
 ) => {
@@ -395,7 +395,7 @@ export const formatGridSortSummary = <T>(
 };
 
 // 追加: slot context に載せる派生 summary を一括構築します。
-export const buildGridDerivedSummary = <T>(
+export const buildGridDerivedSummary = <T extends object>(
   context: Pick<
     SpreadsheetGridSlotContext<T>,
     | 'rows'

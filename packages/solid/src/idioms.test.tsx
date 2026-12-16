@@ -1,7 +1,7 @@
 // Solid らしい使い方の確かめ(段階 4 の測り直し 1-5)。React 版には無い書き方(非同期の行と <Loading> / <Errored>、
 //   取り直しの間の古い表示、<Show> での出し入れ、1 ページに複数のグリッド)で、グリッドが壊れず、警告も出さないこと。
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Errored, Loading, Show, action, createEffect, createMemo, createOptimistic, createSignal, createStore, flush, isPending, onFlush, reconcile } from 'solid-js';
+import { Errored, Loading, Show, action, latest, createEffect, createMemo, createOptimistic, createSignal, createStore, flush, isPending, onFlush, reconcile } from 'solid-js';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from './index';
@@ -690,42 +690,70 @@ describe('保存の間のほかの操作(S4-21)', () => {
   });
 });
 
-describe('取り直しの間も操作できる(S5-21)', () => {
-  it('行を非同期の createMemo で持ち、取り直しを待つ間も、前の行のままアクティブセルを動かせる', async () => {
-    watchConsole();
+describe('取り直しの間の操作(S5-21)', () => {
+  // 変更(2.0.0 段 4 / B1): グリッドは props.rows をそのまま読むので、取り直しの間は Solid の保留に入る。
+  //   公式の手引き(skills/solid-2.0 の「保留を外さない・前の値を見せたいときは latest() / isPending」)のとおり、
+  //   保留の間に打った操作は消えずに、新しい行が届いた後で効く。前の行のまま操作させたい表は、使う側が
+  //   rows={latest(rows)} と書く(React 版の use + transition と同じ形)。
+  const mount = (readRows: (rows: () => Row[] | undefined) => Row[] | undefined) => {
     const loads = [deferred<Row[]>(), deferred<Row[]>()];
     let setPage: (page: number) => void = () => {};
     let pending: () => boolean = () => false;
-    const { container, unmount } = render(() => {
+    const view = render(() => {
       const [page, set] = createSignal(0);
       setPage = set;
       const rows = createMemo(async () => (loads[page()] as { promise: Promise<Row[]> }).promise);
       pending = () => isPending(rows);
       return (
         <Loading fallback={<p class="fallback">読み込み中</p>}>
-          <SpreadsheetGrid<Row> rows={rows()} columns={columns} rowKeyGetter={(row) => row.id} />
+          <SpreadsheetGrid<Row> rows={readRows(rows)} columns={columns} rowKeyGetter={(row) => row.id} />
         </Loading>
       );
     });
-    loads[0]?.resolve(makeRows(5));
+    return { ...view, loads, setPage: (page: number) => setPage(page), pending: () => pending() };
+  };
+
+  const moveDuringRefetch = async (view: ReturnType<typeof mount>) => {
+    view.loads[0]?.resolve(makeRows(5));
     await settle();
-    setPage(1);
+    view.setPage(1);
     await settle();
-    expect(pending()).toBe(true);
-    const shell = container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
-    press(cellOf(container, 1, 'name') as HTMLElement);
+    expect(view.pending()).toBe(true);
+    const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    press(cellOf(view.container, 1, 'name') as HTMLElement);
     fireEvent.keyDown(shell, { key: 'ArrowDown' });
     flush();
     await settle();
-    // 届く前でも、前の行のまま動く(React 版の use + transition と同じ)。
-    expect(pending()).toBe(true);
-    expect(cellOf(container, 0, 'name')?.textContent).toBe('品目 1');
-    expect(cellOf(container, 2, 'name')?.getAttribute('aria-selected')).toBe('true');
-    loads[1]?.resolve(makeRows(5, 100));
+    expect(view.pending()).toBe(true);
+    expect(cellOf(view.container, 0, 'name')?.textContent).toBe('品目 1');
+  };
+
+  it('rows={rows()} では、取り直しの間に打った操作は新しい行が届いてから効く(消えない)', async () => {
+    watchConsole();
+    const view = mount((rows) => rows());
+    await moveDuringRefetch(view);
+    // 保留の間は画面を前のまま揃えておく(公式の手引きのとおり、半端な画面を出さない)。
+    expect(cellOf(view.container, 1, 'name')?.getAttribute('aria-selected')).not.toBe('true');
+    expect(cellOf(view.container, 2, 'name')?.getAttribute('aria-selected')).not.toBe('true');
+    view.loads[1]?.resolve(makeRows(5, 100));
     await settle();
-    expect(pending()).toBe(false);
-    expect(cellOf(container, 0, 'name')?.textContent).toBe('品目 100');
-    unmount();
+    expect(view.pending()).toBe(false);
+    expect(cellOf(view.container, 0, 'name')?.textContent).toBe('品目 100');
+    expect(cellOf(view.container, 2, 'name')?.getAttribute('aria-selected')).toBe('true');
+    view.unmount();
+    expect(logs).toEqual([]);
+  });
+
+  it('rows={latest(rows)} では、取り直しを待つ間も前の行のままアクティブセルを動かせる', async () => {
+    watchConsole();
+    const view = mount((rows) => latest(rows));
+    await moveDuringRefetch(view);
+    expect(cellOf(view.container, 2, 'name')?.getAttribute('aria-selected')).toBe('true');
+    view.loads[1]?.resolve(makeRows(5, 100));
+    await settle();
+    expect(view.pending()).toBe(false);
+    expect(cellOf(view.container, 0, 'name')?.textContent).toBe('品目 100');
+    view.unmount();
     expect(logs).toEqual([]);
   });
 });

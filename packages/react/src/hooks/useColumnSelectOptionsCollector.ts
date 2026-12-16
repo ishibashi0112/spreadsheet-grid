@@ -20,7 +20,7 @@ export {
   type ColumnSelectOptionsStatus,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
 
-type UseColumnSelectOptionsCollectorArgs<T> = {
+type UseColumnSelectOptionsCollectorArgs<T extends object> = {
   column: GridColumn<T> | null;
   rowCount: number;
   getRawValueAt: RawValueAccessor;
@@ -28,7 +28,7 @@ type UseColumnSelectOptionsCollectorArgs<T> = {
   numeric?: boolean;
 };
 
-export const useColumnSelectOptionsCollector = <T,>({
+export const useColumnSelectOptionsCollector = <T extends object,>({
   column,
   rowCount,
   getRawValueAt,

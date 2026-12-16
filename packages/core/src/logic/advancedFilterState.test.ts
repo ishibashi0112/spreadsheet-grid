@@ -168,7 +168,7 @@ describe('reducer', () => {
   });
 
   it('columns から消えた列の条件は詳細フィルターからも外し、何も残らなければ詳細フィルターごと外す', () => {
-    const col = (key: string): GridColumn<unknown> => ({ key, title: key, width: 80 });
+    const col = (key: string): GridColumn<object> => ({ key, title: key, width: 80 });
     const s1 = gridUiReducer(createInitialGridUiState(), gridActions.setAdvancedFilter(advanced));
     const s2 = gridUiReducer(s1, gridActions.reconcileColumnWidths([col('amount'), col('area'), col('name')], [col('area'), col('name')]));
     expect(s2.filters.advancedFilter).toEqual({ join: 'or', items: [advanced.items[1]] });

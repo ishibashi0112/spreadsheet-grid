@@ -44,7 +44,7 @@ const DEFAULT_DEBOUNCE_MS = 120;
 //   (保存が返ってこないときに表がスケルトンのまま残らないように)。
 export const SERVER_SIDE_WRITE_WAIT_MS = 3000;
 
-export type ServerSideRowModelArgs<T> = {
+export type ServerSideRowModelArgs<T extends object> = {
   dataSource?: ServerSideDataSource<T>;
   rowKeyGetter: (row: T, index: number) => GridRowKey;
   query: ServerSideQuery;
@@ -74,7 +74,7 @@ export type ServerSideWriteErrorState = {
   failedRowCount: number;
 };
 
-export type ServerSideRowModelSnapshot<T> = {
+export type ServerSideRowModelSnapshot<T extends object> = {
   rowModel: RowModel<T>;
   rowCount: number;
   loadError: ServerSideLoadErrorState | null;
@@ -83,7 +83,7 @@ export type ServerSideRowModelSnapshot<T> = {
   refetching: boolean;
 };
 
-export type ServerSideRowModelController<T> = {
+export type ServerSideRowModelController<T extends object> = {
   update: (args: ServerSideRowModelArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => ServerSideRowModelSnapshot<T>;
@@ -99,7 +99,7 @@ export type ServerSideRowModelController<T> = {
   dispose: () => void;
 };
 
-export const createServerSideRowModel = <T,>(
+export const createServerSideRowModel = <T extends object,>(
   initial: ServerSideRowModelArgs<T>,
 ): ServerSideRowModelController<T> => {
   let args = initial;

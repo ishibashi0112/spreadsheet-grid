@@ -106,7 +106,7 @@ The default text is `newRowPlaceholder` in `localeText`; to change it per table,
 - Opening the column menu (`Alt+↓`) or a filter during a draft doesn't make it a row (while a popup is open, it doesn't count as leaving).
 - When pressing outside the grid makes it a row and the table was scrolled to the end, it stays at the end after adding (the entry row doesn't hide below the table's bottom edge or behind the total row).
 - `Tab` in the last column of an empty entry row leaves the grid (so the keyboard isn't trapped).
-- `Ctrl+Enter` (`excelShortcuts`) on the entry row commits without moving, so it stays a draft.
+- `Ctrl+Enter` (the Excel keys' fill) on the entry row commits without moving, so it stays a draft.
 - Validation (`validate`) applies to draft cells too. They go into `getInvalidCells()` once they become a row.
 
 ### Making it a row before saving (`commitNewRow`)
@@ -149,7 +149,7 @@ Pressing the button makes the draft a row on release, so it's in `getChanges()` 
 - `Ctrl+End` / `Ctrl+↓` stop at the last data row. Move to the entry row with `↓` or `focusNewRow()`.
 - It isn't included in counts, selection aggregates, the total row, copy, find or export either. The total row and bottom pinned rows stay below the entry row. The spoken row count (`aria-rowcount`) includes the entry row.
 - The entry row doesn't open the context menu and doesn't call `onCellClick` / `onCellDoubleClick`.
-- `excelShortcuts`'s `Ctrl+D` writes the value of the data row above, `Ctrl+R` the value of the column to the left, and `Ctrl+;` today's date into the draft (it becomes a row when you leave the row).
+- The Excel keys' (`excelShortcuts`) `Ctrl+D` writes the value of the data row above, `Ctrl+R` the value of the column to the left, and `Ctrl+;` today's date into the draft (it becomes a row when you leave the row).
 - The empty entry row comes before `createRow` is called, so checkbox columns draw nothing either (the default value of the row to be made isn't known). Toggle with `Space`, or type in another column to make a draft, and it's drawn.
 - Pasting a cut range into the entry row moves the rows (the pasted rows are added rows, the originals are emptied rows). Rows cut whole (`Shift+Space`) are pasted from the column of the entry row's active cell. To move a row's values as they are, move to the first column of the entry row before pasting.
 
@@ -183,7 +183,7 @@ Drafts in the entry row aren't counted (they're counted once they become rows). 
 ## With other features
 
 - **Tree data (`treeData`)**: the parent of an added row is decided by `getParentKey` of the row `createRow` returns (`createRow` takes no arguments, so to add under the selected row, remember the selected row in your app and read it inside `createRow`). Rows added under a closed parent disappear right after being added (the parent's row number shows the unsaved dot). The entry row is outside the tree and has no `aria-level`.
-- **Your own key handling**: if a table that handled `Ctrl+D` / `Ctrl+X` and the like itself up to 1.9 gets `excelShortcuts` (or even without it, for `Ctrl+X`), both the grid and your handling run. Keys the grid handled have `event.defaultPrevented` set to `true`, so stop your handling when you see it, or remove your handling.
+- **Your own key handling**: in a table that handles `Ctrl+D` / `Ctrl+X` and the like itself, both the grid and your handling run since 2.0.0 (the Excel keys are on by default; with `excelShortcuts={false}`, or that key set to `false`, the grid doesn't take them). Keys the grid handled have `event.defaultPrevented` set to `true`, so stop your handling when you see it, or remove your handling.
 
 ### Moving from the "empty last row" of 1.9 and earlier
 

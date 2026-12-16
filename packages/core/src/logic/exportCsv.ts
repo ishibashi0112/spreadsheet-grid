@@ -33,7 +33,7 @@ export const escapeCsvFormula = (value: string): string =>
 
 // セル 1 個ぶんのエクスポート文字列を、コピーと同じ規則で求めます(1.1.0 から select の `clipboard: 'label'` も同じ)。
 // 変更(1.11.0 / 複数選択): separator = 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator)。
-const exportCellText = <T,>(row: T, column: GridColumn<T>, separator?: string): string =>
+const exportCellText = <T extends object,>(row: T, column: GridColumn<T>, separator?: string): string =>
   formatCellClipboardText(column, getCellValue(row, column), row, separator);
 
 // 追加(1.9.0 / ツリーデータ): 木の行の出力の情報(深さと、子を持つ行の集計値。集計のある列は画面と同じく集計値を出す)。
@@ -43,10 +43,10 @@ export type TreeExportCell = {
 };
 
 // 追加(1.9.0): 木の行のセルの値(子を持つ行の集計のある列は集計値)。
-export const treeExportCellValue = <T,>(row: T, column: GridColumn<T>, tree: TreeExportCell | undefined): unknown =>
+export const treeExportCellValue = <T extends object,>(row: T, column: GridColumn<T>, tree: TreeExportCell | undefined): unknown =>
   tree?.aggregates !== undefined && column.key in tree.aggregates ? tree.aggregates[column.key] : getCellValue(row, column);
 
-export type SerializeRowsToCsvParams<T> = {
+export type SerializeRowsToCsvParams<T extends object> = {
   // 行モデルシーム。viewIndex の行を引きます(SSRM 未ロード行は undefined → スキップ)。
   getRow: (viewIndex: number) => T;
   // 出力対象のビュー行レンジ [startRow, endRow)(end 排他)です。
@@ -101,7 +101,7 @@ export const labelExportCellText = (value: string | number | null | undefined): 
 export const totalExportCellText = (value: unknown): string => (value == null ? '' : String(value));
 
 // 行レンジ × 列集合から CSV 文字列を生成します。行区切りは RFC 4180 に従い CRLF です。
-export const serializeRowsToCsv = <T,>({
+export const serializeRowsToCsv = <T extends object,>({
   getRow,
   startRow,
   endRow,

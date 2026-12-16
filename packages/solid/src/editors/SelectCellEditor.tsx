@@ -17,6 +17,7 @@ import {
   For,
   Show,
   createEffect,
+  createMemo,
   createRenderEffect,
   createSignal,
   createUniqueId,
@@ -49,7 +50,6 @@ import type { GridResolvedSlot } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
 import { createPortalTokens } from '../primitives/portalTokens';
-import { outsideGraphApply } from '../primitives/effectApply';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
 import { CellEditorError } from './CellEditorErrorBubble';
@@ -93,15 +93,28 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   createTopAlignedInput(input, () => props.alignTop ?? false, () => props.cellHeight ?? 0);
   // 候補の一覧と候補の id(aria-controls / aria-activedescendant)。
   const listId = createUniqueId();
-  const start = untrack(() => resolveSelectEditorStart(props.options, props.value, props.initialText, Date.now()));
-  let typeahead = start.typeahead;
-  const [highlight, setHighlight] = createSignal(start.highlight);
+  // 開いたときのハイライトは候補と値から導く値にし、ハイライトは「書き換えられる memo」(createSignal(() => …)。solid-js の
+  //   CHEATSHEET の Writable derived)で持ちます(2.0.0)。候補は編集中の行で引く memo なので、開いた直後の描画ではまだ前の値の
+  //   ことがあり(Solid 2.0 の untrack の読み取りは引き直さない)、開いた時点で 1 回だけ読むと候補の無い状態で決まっていた。
+  //   導く値なら候補が届いた同じ flush の中で合わせ直る。候補が後から変わったときも開いたときと同じ規則で決め直す。
+  const startedAt = Date.now();
+  const start = createMemo(() => resolveSelectEditorStart(props.options, props.value, props.initialText, startedAt));
+  // タイプアヘッドの控え(打った文字と時刻だけで、候補には依らない)。
+  let typeahead = untrack(start).typeahead;
+  const [highlight, setHighlight] = createSignal(() => start().highlight);
   // 追加(実アプリの点検 S5-01): ハイライトはポインタが本当に動いたときだけ移す。
   const pointerMoved = createPointerMoveFilter();
-  let currentHighlight = start.highlight;
+  // キーは 1 つのタスクの中で続けて届くことがあり(RV5-1)、signal は次の flush まで前の値なので、書いた値をここにも控えます。
+  //   控えは書いた時点の開始の値に結び付け、開始の値が決め直されたら使わない(上の memo が決め直すのと同じ)。
+  let written: { start: ReturnType<typeof start>; index: number } | null = null;
+  const currentHighlight = (): number => {
+    const base = untrack(start);
+    return written !== null && written.start === base ? written.index : base.highlight;
+  };
   const updateHighlight = (next: number | ((current: number) => number)) => {
-    currentHighlight = typeof next === 'function' ? next(currentHighlight) : next;
-    setHighlight(currentHighlight);
+    const index = typeof next === 'function' ? next(currentHighlight()) : next;
+    written = { start: untrack(start), index };
+    setHighlight(index);
   };
   const [placement, setPlacement] = createSignal<SelectPopoverPlacement | null>(null);
   // 候補の行の高さ(タッチが主の端末は 44px)。開いたときに 1 回だけ決めます。
@@ -148,32 +161,32 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     };
   });
   // 候補の数が変わったら(行で決まる候補)フォーカスし直して測り直します(React 版は ref のコールバックを付け直す)。
-  //   この effect と下の測り直しは DOM を読んで書くので、apply を outsideGraphApply で包みます(Solid の開発時の EFFECT_RELAY_TEAR を
-  //   出さない。primitives/effectApply。1.7.0 の実アプリの点検 S5-02)。
+  //   この effect と下の測り直しは DOM を読んで書き、compute の値は使わないので、apply は引数を取りません(公式の手引き
+  //   skills/reactivity-diagnostics の EFFECT_RELAY_TEAR = 測ることの手間。2.0.0 段 3b で包む関数 outsideGraphApply をやめた)。
   let refocusSeen = false;
   createEffect(
     () => props.options.length,
-    outsideGraphApply(() => {
+    () => {
       if (refocusSeen) {
         untrack(input)?.focus();
         measure();
       }
       refocusSeen = true;
-    }),
+    },
     { name: 'selectEditorOptionsRefocus' },
   );
   // 開いたまま並びが変わってセルが動いたら(applyState でソートを外す・URL の戻る など)、候補の一覧を測り直してエディタに
   //   付いていかせます(1.3.0 / S8-05。元の位置に残ってエディタに重なっていた。React 版と同じ)。
-  let followedPosition: string | undefined;
+  let followedOnce = false;
   createEffect(
-    () => `${props.cellTop ?? 0}:${props.cellLeft ?? 0}`,
-    outsideGraphApply((position) => {
-      const previous = followedPosition;
-      followedPosition = position;
-      if (previous !== undefined && previous !== position) {
+    // 変わったかは memo が比べます(Solid 2 の effect は compute の値を比べない)。
+    createMemo(() => `${props.cellTop ?? 0}:${props.cellLeft ?? 0}`),
+    () => {
+      if (followedOnce) {
         measure();
       }
-    }),
+      followedOnce = true;
+    },
     { name: 'selectEditorFollowCell' },
   );
   // 描く場所は開いている間だけ決めます(ダイアログを後から開いたときも、開いた時点の場所になる)。
@@ -198,7 +211,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     }
   };
   const commitHighlighted = (direction?: EditorCommitDirection) => {
-    const option = props.options[currentHighlight];
+    const option = props.options[currentHighlight()];
     if (!option) {
       props.onCancel();
       return;
@@ -218,7 +231,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     const toSelection = props.onCommitToSelection;
     if (toSelection !== undefined && isCommitToSelectionKey(event)) {
       event.preventDefault();
-      const option = props.options[currentHighlight];
+      const option = props.options[currentHighlight()];
       if (!option) {
         props.onCancel();
         return;

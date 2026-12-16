@@ -12,7 +12,7 @@ import { isSyntheticColumnKey } from './detailRow';
 import { getSelectableRowCount } from './newRow';
 import { splitRangesIntoBands, toRangeRects } from './multiRangeSelection';
 
-export type RangeFillParams<T> = {
+export type RangeFillParams<T extends object> = {
   ranges: readonly NonNullable<GridSelection>[];
   text: string;
   rows: T[];
@@ -29,7 +29,7 @@ export type RangeFillParams<T> = {
 };
 
 // 書いたら true(書けるセルが無ければ何もしない = 履歴にも積まない)。
-export const fillRangesWithText = <T,>(params: RangeFillParams<T>): boolean => {
+export const fillRangesWithText = <T extends object,>(params: RangeFillParams<T>): boolean => {
   const { rowModel, columns, text, canWriteCell, onSkip } = params;
   const bands = splitRangesIntoBands(toRangeRects(params.ranges, getSelectableRowCount(rowModel), columns.length));
   const separator = params.validationTexts?.multiSelectSeparator;

@@ -19,7 +19,7 @@ const SIGNATURE_SEPARATOR = '\u0000';
 
 // rows: 元の行 / globalFilteredOrder: グローバルフィルター済み order / columns: 評価対象の列(非表示列を含む)/
 //   columnFilters: 列フィルターの評価値 / relativeDateKey: 相対日付プリセットの範囲のキー(無ければ '')。
-export type ColumnFilterStage<T> = (
+export type ColumnFilterStage<T extends object> = (
   rows: T[],
   globalFilteredOrder: RowOrder,
   columns: GridColumn<T>[],
@@ -27,7 +27,7 @@ export type ColumnFilterStage<T> = (
   relativeDateKey: string,
 ) => RowOrder;
 
-export const createColumnFilterStage = <T,>(): ColumnFilterStage<T> => {
+export const createColumnFilterStage = <T extends object,>(): ColumnFilterStage<T> => {
   // number 記述子が当たっている可視列の「集合シグネチャ」(B-2)。値編集(>50 → >500 等)では同一列のままなので
   //   不変 → 下の numericFilterKeys を保持し、Float64 key をフィルタ値編集をまたいで再利用します。
   const memoNumberSignature = createMemo(

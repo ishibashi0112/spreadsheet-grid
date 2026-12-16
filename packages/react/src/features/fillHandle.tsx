@@ -28,7 +28,7 @@ import type { GridSelection } from '../model/gridTypes';
 import type { FillHandleFeatureArgs, FillHandleFeatureResult, GridFeature, GridFeatureParts } from './types';
 import { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 
-const useFillHandleFeature = <T,>({
+const useFillHandleFeature = <T extends object,>({
   fillHandle,
   readOnly,
   isServerSide,

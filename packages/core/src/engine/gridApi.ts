@@ -168,7 +168,7 @@ const warnDiffInactive = (warned: Set<string>, method: string): void => {
   );
 };
 
-export type GridApiArgs<T> = {
+export type GridApiArgs<T extends object> = {
   // 追加(1.16.0 / セルの結合): エンジンの結合のコントローラ(エクスポートの cellSpans。機能が無ければ代役)。
   cellSpans?: CellSpanController<T> | undefined;
   // 追加(1.18.0 / 画面で書けるメモ): 書いたメモの表(エクスポートの notes。機能が無い・効いていなければ undefined)と、メモの画面を
@@ -363,7 +363,7 @@ export type GridApiArgs<T> = {
 };
 
 // 追加(1.9.0 / ツリーデータ): ハンドルとエクスポートが読むツリーデータの段と操作です(シェルが行パイプラインから渡す)。
-export type GridApiTreeData<T> = {
+export type GridApiTreeData<T extends object> = {
   // 今の段(描画した木)。
   stage: TreeStageResolution<T>;
   // 木の列の key(エクスポートの字下げ)。
@@ -381,7 +381,7 @@ export type GridApiTreeData<T> = {
   notifyOpenChange: (rowKey: GridRowKey, open: boolean) => void;
 };
 
-export type GridApi<T> = {
+export type GridApi<T extends object> = {
   update: (args: GridApiArgs<T>) => void;
   // 公開ハンドル(参照安定)。
   handle: SpreadsheetGridHandle<T>;
@@ -422,12 +422,12 @@ const BOTTOM_PIN_MS = 1000;
 // 変更(差し込み式 段階 2): エクスポート(exportCsv / downloadCsv / getExportData)は機能セットの export から
 //   (engine/exportCommands)。無ければ代役(空を返す)。
 // 追加(1.16.0 の実アプリの点検 CS2-02): 結合に隠れたセルは結合の左上へ(描いた結合の表で。結合が無ければそのまま)。
-const toSpanAnchor = <T,>(s: { cellSpans?: CellSpanController<T> | undefined }, cell: CellCoord): CellCoord => {
+const toSpanAnchor = <T extends object,>(s: { cellSpans?: CellSpanController<T> | undefined }, cell: CellCoord): CellCoord => {
   const span = s.cellSpans?.current().getSpan(cell.row, cell.col) ?? null;
   return span === null || (span.top === cell.row && span.left === cell.col) ? cell : { row: span.top, col: span.left };
 };
 
-export const createGridApi = <T,>(
+export const createGridApi = <T extends object,>(
   features: Pick<
     GridCoreFeatures,
     'export' | 'grouping' | 'treeData' | 'diffView' | 'multiRangeSelection' | 'advancedFilter' | 'print'

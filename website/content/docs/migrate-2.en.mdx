@@ -1,0 +1,152 @@
+---
+title: Migrating to 2.0
+description: What to check when moving from 1.x to 2.0 (default changes, types, how the Solid version receives rows) and how to keep the 1.x behavior
+---
+
+2.0.0 brings the Solid version in line with Solid 2.0's own idioms. It also includes 8 changes whose defaults couldn't change during 1.x (such as Excel keys and multiple ranges working by default). Most tables work without changes. This page lists what to check before upgrading and how to keep the 1.x behavior. Every change is in the 2.0.0 "変更" (Changed), "挙動の変化" (Behavior changes) and "core の破壊的変更" (core breaking changes) sections of the [CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) (Solid-only changes are in the [Solid CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md)).
+
+## Upgrading
+
+The React version, the Solid version and core share one version. Upgrade the packages you use together.
+
+```bash
+npm install @ishibashi0112/spreadsheet-grid@^2.0.0
+# Solid version
+npm install @ishibashi0112/spreadsheet-grid-solid@^2.0.0
+```
+
+The minimum React (18.3 / 19), Solid (2.0 or later), TypeScript (5.8 or later) and browser versions are the same as 1.x.
+
+## What to check first
+
+| What changed | Tables to check | To keep the 1.x behavior |
+| --- | --- | --- |
+| [Excel keys](#excel-keys-work-by-default) work by default | Tables that handle `Ctrl+D` / `Ctrl+R` and so on themselves | Set the 6 keys to `false` (`excelShortcuts={false}` also turns off cut) |
+| [Multiple ranges](#multiple-ranges-work-by-default) work by default | Tables that read `ctrlKey` / `metaKey` in `onCellClick`, checkbox columns | `multiRangeSelection={false}` |
+| The [date editor](#the-date-editor-defaults-to-the-calendar) defaults to the calendar | Tests that look for `input[type="date"]`, using `↑` / `↓` to change dates | `editor: { type: 'date', picker: 'native' }` |
+| [Right-clicking outside the range](#right-clicking-outside-the-range-moves-the-selection) moves the selection | Tables that read `isTargetSelected` in `onContextMenuOpen` | No way back |
+| [After redo](#after-redo-the-redone-cells-are-selected), the redone cells are selected | — | No way back |
+| [Conditions `/ai` kept](#conditions-ai-kept-go-into-kept) go into `kept` | Tables that log `dropped` | Don't count `kept` |
+| [Row types](#types) are `T extends object` | Generic components that wrap the grid | Write `<T extends object>` |
+| [How the Solid version receives rows](#how-the-solid-version-receives-rows) | Tables that refetch rows asynchronously, tables that write rows inside an `action` | `rows={latest(rows)}` and more |
+
+## Types
+
+The row type parameter is now `T extends object`, the same as the grid's components (`SpreadsheetGridProps<T>` and every public type that takes the row type, such as `GridColumn<T>` and `SpreadsheetGridHandle<T>`; in 1.x only the grid's components had `T extends object`). Nothing changes when rows are objects, as usual. Two kinds of code get a type error (TS2344 "Type 'T' does not satisfy the constraint 'object'"):
+
+- `unknown` where the row type isn't decided: use `object` or the table's row type.
+
+  ```tsx
+  // passed in 1.x
+  const ref = useRef<SpreadsheetGridHandle<unknown>>(null);
+  // 2.0
+  const ref = useRef<SpreadsheetGridHandle<object>>(null);
+  ```
+
+- Generic functions and components that take the row type (functions that build column definitions, functions that take the handle, components that wrap the grid): add the constraint to the type parameter.
+
+  ```tsx
+  // passed in 1.x
+  function textColumn<T>(key: string, title: string): GridColumn<T> {
+    return { key, title, editable: true };
+  }
+  // 2.0
+  function textColumn<T extends object>(key: string, title: string): GridColumn<T> {
+    return { key, title, editable: true };
+  }
+
+  // A component that wraps the grid (already needed <T extends object> in 1.x)
+  function MyGrid<T extends object>(props: SpreadsheetGridProps<T>) {
+    return <SpreadsheetGrid {...props} />;
+  }
+  ```
+
+`revertItems` / `defaultItems` / `selectionRanges` of the context menu `params` (type `GridContextMenuParams`) are now required. The grid has always filled them in since 1.x, so code that reads them no longer needs `?? []`. When you build `params` yourself, in tests for example, add the 3.
+
+```ts
+const params: GridContextMenuParams<Row> = {
+  // …the same fields as 1.x
+  revertItems: [],
+  defaultItems: [],
+  selectionRanges: [],
+};
+```
+
+## Default changes
+
+### Excel keys work by default
+
+`Ctrl+X` / `Ctrl+D` / `Ctrl+R` / the editor's `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` work even in tables without `excelShortcuts` (the 1.x default was `Ctrl+X` only). While the grid has focus, `Ctrl+D` / `Ctrl+R` are grid actions instead of the browser's bookmark / reload. See [Excel keys](/en/docs/guides/keyboard#excel-keys-excelshortcuts).
+
+```tsx
+// The same as 1.x (cut only)
+<SpreadsheetGrid
+  excelShortcuts={{ fillDown: false, fillRight: false, fillSelection: false, today: false, selectRow: false, selectColumn: false }}
+/>
+// Turn them all off (this also turns off Ctrl+X cut, which worked in 1.x)
+<SpreadsheetGrid excelShortcuts={false} />
+```
+
+Tables that handle these keys themselves can check `event.defaultPrevented`, which is `true` for keys the grid took. In `/lite`, they work only in setups with `excelShortcutsFeature`.
+
+### Multiple ranges work by default
+
+Holding `Ctrl` (`⌘` on Mac) while clicking a cell, row number or column header adds a range (1.x only did this in tables with `multiRangeSelection`). The counts and totals in the bottom bar, `Delete`, copy (when the rows or columns line up) and the standard context menu items apply to every range. See [Multiple ranges](/en/docs/guides/multi-range-selection).
+
+`Ctrl`-clicking a cell in a checkbox column adds a range instead of toggling the value (1.x toggled it). If you toggled values with `Ctrl`-click, `multiRangeSelection={false}` keeps the 1.x behavior.
+
+```tsx
+// Keep a single range (the same as 1.x)
+<SpreadsheetGrid multiRangeSelection={false} />
+```
+
+In `/lite`, it works only in setups with `multiRangeSelectionFeature` (setups without it don't warn unless you write the prop).
+
+### The date editor defaults to the calendar
+
+A date editor without `picker` turns the cell into a text field with a calendar below (it also reads `2026/3/15`, `3/15` and `315`). The 1.x default, the browser's `<input type="date">`, is available with `picker: 'native'`.
+
+```tsx
+{ key: 'due', title: 'Due', editable: true, editor: { type: 'date', picker: 'native' } }
+```
+
+On touch-first devices when opened from a value, and in `/lite` setups without `dateTimeEditorsFeature`, it is still the browser's date field. Tests that type values as `'YYYY-MM-DD'` keep working, but tests that look for the field with `input[type="date"]` need to look for the text field instead.
+
+In the calendar editor, `↑` / `↓` move the date by one day (the 1.x browser field changed the year, month or day part under the cursor).
+
+### Right-clicking outside the range moves the selection
+
+Opening the context menu by right-clicking outside the selected range first moves the selection and the active cell to that cell (that row, for a row number), the same as Excel and Google Sheets. A right-click inside the range keeps the range, and opening with a key (`Shift+F10` / the menu key) or while editing doesn't move it. So `params.isTargetSelected` is always `true` for mouse right-clicks, and `params.selection` / `activeCell` / `selectionRanges` are the moved selection. The callbacks come in the order `onActiveCellChange` (the moved cell) → `getContextMenuItems` → `onContextMenuOpen`.
+
+Because the selection moves, a second `Esc` after closing the menu with `Esc` reaches outside the grid instead of clearing the selected range. In a table inside a dialog that closes on `Esc`, such as Mantine's `Modal`, right-click outside the range → `Esc` → `Esc` closes the dialog (in 1.x the second `Esc` cleared the range).
+
+### After redo, the redone cells are selected
+
+After redo (`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`), the cells of the redone change are selected (in paginated tables, the grid switches to their page). 1.x stayed where you pressed, so values could change out of sight.
+
+### Conditions `/ai` kept go into `kept`
+
+When `/ai` (`GridAskBar` / `useGridAsk` / `readGridAskAnswer` and the agent tool `set_view`) leaves a column the AI doesn't change (a column with a second condition, or an operator other than "contains") untouched, the note now goes into the kept conditions (`kept`), not the unusable parts (`dropped`), the same as the advanced filter. The bar shows it under the chips instead of in the unusable-parts box. If you log `dropped` as "the number of AI failures", don't count `kept`. The `onApply` event also gets `kept`.
+
+## How the Solid version receives rows
+
+<FrameworkOnly framework="solid">This change is only in the Solid version.</FrameworkOnly>
+
+The grid now reads `rows` as they are and shows its own edits with Solid's `createOptimistic` (1.x copied rows through a relay effect, outside the user's transitions). Most tables work as they are. Two things change.
+
+- **Tables that refetch rows asynchronously**: during a refetch the screen stays as it was, as Solid holds it, and moving the active cell or selecting during that time takes effect once the new rows arrive (nothing is lost). To keep working on the previous rows, pass them through `latest` (the same as `use` + a transition in the React version).
+
+  ```tsx
+  import { createMemo, latest } from 'solid-js';
+
+  const rows = createMemo(async () => fetchRows(query()));
+  <SpreadsheetGrid rows={latest(rows)} />;
+  ```
+
+- **Tables where your code writes the rows inside an `action`** (rows in a signal or in `createStore`): rows written inside the `action` show after the `action` ends (Solid's `action` rule; 1.x showed them right away). To show the written values while saving, keep the rows in `createOptimistic` / `createOptimisticStore`, or write the rows first and then start the `action`. The grid's own edits (the rows you receive in `onRowsChange`) still show right away.
+
+The grid no longer hides Solid's development diagnostics. In development, only `autoHeightMeasurer` (`autoHeight` columns), `serverSideRowModel` (`dataSource`) and `reconcileColumnWidths` report (the reasons are in [Solid notes](/en/docs/solid/notes)). In tables that refetch rows asynchronously, your own components may report `STACKED_HOLDS` / `SILENT_HOLD` during the refetch. They come from your components that read the held value (a row count, for example), not from the grid; reading it with `latest(rows)` stops them. Exceptions thrown by your effects around the grid's callbacks are no longer swallowed; they reach the `window` `error` event.
+
+## When you use core directly
+
+This doesn't apply if you only use the React or Solid version. If you build tables with core's `createGridEngine`, check "core の破壊的変更" (core breaking changes) in the CHANGELOG. The main ones: realigning the state when the row order changes is now derived while rendering (the 4th argument `present` of `createGridStore`, `engine.alignPageState` / `engine.alignUiState`, `getRawState()`), and new parts in the `GridCoreFeatures` feature parts (`resolveScope` / `align` / `noteUiState`).

@@ -20,7 +20,7 @@ const EMPTY_VALUES: readonly string[] = [];
 const EMPTY_OPTIONS: readonly GridSelectEditorOption[] = [];
 const EMPTY_KEY: readonly string[] = [''];
 
-type SelectEditor<T> = Extract<GridColumnEditor<T>, { type: 'select' }>;
+type SelectEditor<T extends object> = Extract<GridColumnEditor<T>, { type: 'select' }>;
 
 /**
  * 複数選択の select エディタか(1.11.0 から)。
@@ -29,15 +29,15 @@ export const isMultiSelectEditor = <E extends { type?: unknown }>(editor: E | un
   editor?.type === 'select' && (editor as { multiple?: unknown }).multiple === true;
 
 // この列のどこかの行で複数選択になりうるか(editorForRow のある列は true)。行を読む前の早い判定に使います。
-export const mayBeMultiSelectColumn = <T,>(column: GridColumn<T>): boolean =>
+export const mayBeMultiSelectColumn = <T extends object,>(column: GridColumn<T>): boolean =>
   hasRowEditor(column) || isMultiSelectEditor(resolveStaticColumnEditor(column));
 
 // この行のこの列が複数選択か(editorForRow はその行で決める。行が無ければ列の editor)。
-export const isMultiSelectCell = <T,>(column: GridColumn<T>, row: T | undefined): boolean =>
+export const isMultiSelectCell = <T extends object,>(column: GridColumn<T>, row: T | undefined): boolean =>
   isMultiSelectEditor(resolveColumnEditor(column, row));
 
 // select エディタの候補(行に依る候補は行が無ければ [])。
-export const resolveSelectEditorOptions = <T,>(
+export const resolveSelectEditorOptions = <T extends object,>(
   editor: SelectEditor<T>,
   row: T | undefined,
 ): readonly GridSelectEditorOption[] => {
@@ -168,7 +168,7 @@ export const isSameMultiSelectValue = (left: unknown, right: unknown): boolean =
 // 列のこの行のセルの値が同じか(複数選択のセルは中身、ほかは Object.is)。変更の追跡・変化の光り・何も変えない確定が使います。
 // 変更(1.13.0 の実アプリでの点検 RD2-01): Date は時刻で比べます(サーバーの応答や RSC が別のインスタンスに作り直すと、同じ日時でも
 //   すべて「変更」になっていた)。
-export const isSameCellValue = <T,>(column: GridColumn<T>, row: T | undefined, left: unknown, right: unknown): boolean =>
+export const isSameCellValue = <T extends object,>(column: GridColumn<T>, row: T | undefined, left: unknown, right: unknown): boolean =>
   Object.is(left, right) ||
   (left instanceof Date && right instanceof Date && Object.is(left.getTime(), right.getTime())) ||
   (isMultiSelectCell(column, row) && isSameMultiSelectValue(left, right));
@@ -199,7 +199,7 @@ export const formatMultiSelectText = (
 // 追加(1.11.0 / レビュー EB-3): 列フィルターの文字の条件(含む / 等しい / 始まる / 終わる / 空白)で比べる文字です。値ごとの
 //   名前と値(名前が値と同じなら 1 つ)。どれかが当たれば残します(値を「,」でつないだ文字と比べていたので、「TypeScript を
 //   含む」が 0 件だった)。複数選択のセルでなければ null。
-export const resolveMultiSelectConditionTexts = <T,>(
+export const resolveMultiSelectConditionTexts = <T extends object,>(
   column: GridColumn<T>,
   value: unknown,
   row: T | undefined,
@@ -222,7 +222,7 @@ export const resolveMultiSelectConditionTexts = <T,>(
 
 // 列のこの行の複数選択のセルの文字(画面・検索・列幅は label、コピー・CSV は `clipboard: 'label'` でなければ値)。複数選択の
 //   セルでなければ undefined。
-export const formatMultiSelectCellText = <T,>(
+export const formatMultiSelectCellText = <T extends object,>(
   editor: GridColumnEditor<T> | undefined,
   value: unknown,
   row: T | undefined,
@@ -325,7 +325,7 @@ export const parseMultiSelectText = (
 };
 
 // 列のこの行の複数選択の既定のパーサ(複数選択のセルでなければ undefined)。
-export const parseMultiSelectCellText = <T,>(
+export const parseMultiSelectCellText = <T extends object,>(
   editor: GridColumnEditor<T> | undefined,
   raw: string,
   row: T | undefined,
@@ -339,7 +339,7 @@ export const parseMultiSelectCellText = <T,>(
 
 // 列フィルターの値の一覧を集めるときの候補(複数選択になりうる列だけ。列の editor が複数選択ならその候補(行に依る候補は [])、
 //   行ごとのエディタだけの列は [] = 配列を要素ごとに集めるだけ)。
-export const resolveMultiSelectFilterOptions = <T,>(
+export const resolveMultiSelectFilterOptions = <T extends object,>(
   column: GridColumn<T> | null | undefined,
 ): readonly GridSelectEditorOption[] | undefined => {
   if (!column || !mayBeMultiSelectColumn(column)) {
@@ -358,7 +358,7 @@ export const toFilterMembershipKeys = (value: unknown): readonly string[] | null
   return values.length === 0 ? EMPTY_KEY : values;
 };
 // 追加(1.11.0): セルのチップの名前(画面の文字と同じ並び = 候補の順。候補に無い値は値の文字)。複数選択のセルでなければ undefined。
-export const resolveMultiSelectChipLabels = <T,>(
+export const resolveMultiSelectChipLabels = <T extends object,>(
   editor: GridColumnEditor<T> | undefined,
   value: unknown,
   row: T | undefined,
@@ -394,7 +394,7 @@ export const splitRangesByChips = <R extends { start: number; length: number }>(
 };
 // 追加(1.11.0): 複数選択の列でこの版では効かない書き方(開発時の警告。id ごとにグリッド 1 つにつき 1 回)。allowFreeText と
 //   fillRow は複数選択では使わず、行のグループ化(rowGroup)は値の組み合わせごとのグループになります。
-export const describeMultiSelectColumnProblems = <T,>(
+export const describeMultiSelectColumnProblems = <T extends object,>(
   columns: readonly GridColumn<T>[],
 ): { id: string; message: string }[] => {
   const problems: { id: string; message: string }[] = [];

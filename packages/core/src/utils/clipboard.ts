@@ -122,12 +122,12 @@ export const joinTsvLines = (lines: string[]): string => {
 // 追加(1.0 前の最終チェック FC-03): コピー / 貼り付けの対象にする列か。ライブラリの合成列(行ドラッグハンドル /
 //   展開トグル / 自動グループ列)は値を持たないので、コピーの TSV に空の列を作らず、貼り付けでも 1 列と数えません
 //   (エクスポート / 集計 / フィルハンドルと同じ扱い。Excel に貼ったときに列がずれないようにする)。
-const isClipboardColumn = <T,>(column: GridColumn<T> | undefined): column is GridColumn<T> =>
+const isClipboardColumn = <T extends object,>(column: GridColumn<T> | undefined): column is GridColumn<T> =>
   column !== undefined && !isSyntheticColumnKey(column.key);
 
 // 追加(FC-03): 貼り付けの列オフセット 0..width-1 → 書き込む列の index。startColIndex から合成列を飛ばして数えます。
 //   列の数を超えたぶんは連番のまま(はみ出し列 = createOverflowColumn で足す列)。
-export const resolvePasteColumnIndexes = <T,>(
+export const resolvePasteColumnIndexes = <T extends object,>(
   columns: GridColumn<T>[],
   startColIndex: number,
   width: number,
@@ -145,11 +145,11 @@ export const resolvePasteColumnIndexes = <T,>(
 // コピーするセルの文字列(formatClipboardValue があればその返り値、無ければ生値の文字列)。
 // 変更(1.1.0 / AP-08): select エディタの `clipboard: 'label'` の列は候補の label(logic/selectLabels)。
 // 変更(1.11.0 / 複数選択): separator = 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator)。
-export const formatClipboardCell = <T,>(row: T, column: GridColumn<T>, separator?: string): string =>
+export const formatClipboardCell = <T extends object,>(row: T, column: GridColumn<T>, separator?: string): string =>
   formatCellClipboardText(column, getCellValue(row, column), row, separator);
 
 // 追加(FC-03): 全体選択のコピー(と行選択)で出す列。合成列を除きます。
-export const filterClipboardColumns = <T,>(columns: GridColumn<T>[]): GridColumn<T>[] =>
+export const filterClipboardColumns = <T extends object,>(columns: GridColumn<T>[]): GridColumn<T>[] =>
   columns.filter(isClipboardColumn);
 
 // 追加(1.12.0 / copyHeaders): コピーの見出しの形です。groupRows = 列のグループの段(上の段から。コピーする列に掛かるグループが
@@ -157,7 +157,7 @@ export const filterClipboardColumns = <T,>(columns: GridColumn<T>[]): GridColumn
 //   (列の名前のセルが何段目から始まるか。書式つきのコピーの rowspan)。グループの無い表(columnGroups 無し / 機能が無い)は段なし。
 export type ClipboardHeaderLayout = { groupRows: ColumnGroupExportCell[][]; depths: number[] };
 
-export const resolveClipboardHeaderLayout = <T,>(
+export const resolveClipboardHeaderLayout = <T extends object,>(
   tree: ColumnGroupTree | null | undefined,
   columns: readonly GridColumn<T>[],
 ): ClipboardHeaderLayout => {
@@ -178,10 +178,10 @@ export const resolveClipboardHeaderLayout = <T,>(
 export const RICH_COPY_MAX_CELLS = 20_000;
 
 // 列の名前(エクスポートと同じく、空の title は key)。
-export const clipboardHeaderTitle = <T,>(column: GridColumn<T>): string => column.title || column.key;
+export const clipboardHeaderTitle = <T extends object,>(column: GridColumn<T>): string => column.title || column.key;
 
 // 見出しの行の TSV(グループの段 → 列の名前の段。グループの名前は最初の列に書き、残りは空。CSV のエクスポートと同じ形)。
-export const buildClipboardHeaderText = <T,>(layout: ClipboardHeaderLayout, columns: readonly GridColumn<T>[]): string =>
+export const buildClipboardHeaderText = <T extends object,>(layout: ClipboardHeaderLayout, columns: readonly GridColumn<T>[]): string =>
   [
     ...layout.groupRows.map((row) => {
       const line = columns.map(() => '');
@@ -194,7 +194,7 @@ export const buildClipboardHeaderText = <T,>(layout: ClipboardHeaderLayout, colu
   ].join('\n');
 
 // 追加: 選択範囲の rows/columns から TSV を生成します。
-export const serializeSelectionToTsv = <T,>(
+export const serializeSelectionToTsv = <T extends object,>(
   // 変更(DS-3-10): rows: T[] → getRow/viewRowCount の seam-native 署名へ。
   //   呼び出し側のビュー行 materialize を不要にします(関数側は選択レンジ or
   //   0..viewRowCount-1 のみを getRow で引きます)。
@@ -309,7 +309,7 @@ export const serializeSelectionToTsv = <T,>(
 // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-09): 貼り付けで書かなかったセル 1 つぶんの知らせです(呼び出し側が
 //   onPasteSkipped の GridPasteSkippedCell へ直します)。rowIndex は貼り付け先の行位置(clientSide は filteredRowIndex、
 //   serverSide はビュー行 index)。'readOnly' はパーサを呼ばない(value は undefined)。
-export type PasteSkip<T> = {
+export type PasteSkip<T extends object> = {
   rowIndex: number;
   sourceRowIndex: number | undefined;
   colIndex: number;

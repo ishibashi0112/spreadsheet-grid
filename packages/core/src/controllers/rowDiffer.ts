@@ -28,7 +28,7 @@ declare const process: { env: { NODE_ENV?: string } };
 const SYNC_BUDGET_MS = 8;
 const SLICE_BUDGET_MS = 10;
 
-export type RowDifferArgs<T> = {
+export type RowDifferArgs<T extends object> = {
   rows: readonly T[];
   baseline: readonly T[];
   rowKeyGetter: (row: T, index: number) => GridRowKey;
@@ -36,7 +36,7 @@ export type RowDifferArgs<T> = {
   trackedColumns: ReadonlyMap<string, GridColumn<T>>;
 };
 
-export type RowDiffer<T> = {
+export type RowDiffer<T extends object> = {
   // 入力を渡します。比べ終えた結果が変わったら true(同期で終えたとき)。続きが要るときは後で購読者へ知らせます。
   update: (args: RowDifferArgs<T>) => boolean;
   // 最後に出し終えた結果(まだ一度も無ければ null)。
@@ -53,7 +53,7 @@ export type RowDiffer<T> = {
   dispose: () => void;
 };
 
-type Job<T> = {
+type Job<T extends object> = {
   args: RowDifferArgs<T>;
   baselineIndex: BaselineIndex<T>;
   columns: ReadonlyMap<string, GridColumn<T>>;
@@ -62,7 +62,7 @@ type Job<T> = {
 };
 
 // 比べる列が同じか(キーの並びと値の読み書きの関数。列の配列を描くたびに作り直す利用側でも比べ直さない)。
-const isSameColumns = <T,>(a: ReadonlyMap<string, GridColumn<T>>, b: ReadonlyMap<string, GridColumn<T>>): boolean => {
+const isSameColumns = <T extends object,>(a: ReadonlyMap<string, GridColumn<T>>, b: ReadonlyMap<string, GridColumn<T>>): boolean => {
   if (a === b) {
     return true;
   }
@@ -90,7 +90,7 @@ const isSameColumns = <T,>(a: ReadonlyMap<string, GridColumn<T>>, b: ReadonlyMap
 
 // 前の結果から、位置の同じ数行だけが変わった rows の結果を作ります(できなければ null = 表全体を比べ直す)。
 const PATCH_ROW_LIMIT = 1000;
-const patchResult = <T,>(
+const patchResult = <T extends object,>(
   previous: RowDiffResult<T>,
   args: RowDifferArgs<T>,
   baselineIndex: BaselineIndex<T>,
@@ -156,7 +156,7 @@ const warnKeyTypeMismatch = (baselineType: string, rowsType: string): void => {
   );
 };
 
-export const createRowDiffer = <T,>(): RowDiffer<T> => {
+export const createRowDiffer = <T extends object,>(): RowDiffer<T> => {
   let baselineIndex: BaselineIndex<T> | null = null;
   let columns: ReadonlyMap<string, GridColumn<T>> | null = null;
   let cache: RowDiffCache<T> = new WeakMap();

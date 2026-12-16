@@ -24,7 +24,7 @@ import { useGridLocaleText } from '../hooks/useGridLocaleText';
 //     live 方式で列と一緒に動くよう、セルには data-ssg-col-key を付けます。
 //   - 見出し(label)は resolveTotalRowLabelColumnKey が決めた列のセルへ。列が null(先頭列に値がある)のときは
 //     行番号の欄へ出します。
-type GridTotalRowProps<T> = {
+type GridTotalRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   leadingWidth: number;
@@ -46,7 +46,7 @@ type GridTotalRowProps<T> = {
   stickyBottom?: number;
 };
 
-function GridTotalRowInner<T>({
+function GridTotalRowInner<T extends object>({
   pane,
   ownsRowHeader,
   leadingWidth,
@@ -168,7 +168,7 @@ function GridTotalRowInner<T>({
   );
 }
 
-const TOTAL_ROW_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridTotalRowProps<unknown>>(['rowStyle', 'rowHeaderCellStyle']);
+const TOTAL_ROW_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridTotalRowProps<object>>(['rowStyle', 'rowHeaderCellStyle']);
 
 export const GridTotalRow = /* @__PURE__ */ memo(GridTotalRowInner, (prev, next) =>
   arePropsEqualWithStyleKeys(prev, next, TOTAL_ROW_STYLE_KEYS),

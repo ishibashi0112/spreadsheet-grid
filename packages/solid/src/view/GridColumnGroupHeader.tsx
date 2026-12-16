@@ -25,6 +25,7 @@ import type { ColumnGroupHeaderRenderContext, GridColumnGroup, GridResolvedSlots
 import { useFeatureLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';
 import type { GridPaneKind } from './GridHeaderRow';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 // ペインの列(行の型に依らない。列の key / 幅 / resizable / min / max だけ読む)。
 type GroupPaneEntry = {
@@ -92,8 +93,8 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
   // 修正(1.6.0 のレビュー): 木とペインの列の並びは値の memo で受けます(ペインの解決は状態が変わるたびに走り直すので、そのまま
   //   読むとセルの選択などのたびにセルを作り直し、renderHeader の中身まで作り直していた。React 版は memo で同じ)。
   const tree = createMemo(() => props.tree);
-  const entries = createMemo(() => props.entries);
-  const allCells = createMemo(() => resolveColumnGroupCells(tree(), entries()));
+  const entries = createMemo(() => props.entries, { equals: sameFields });
+  const allCells = createMemo(() => resolveColumnGroupCells(tree(), entries()), { equals: sameFields });
   // 中央のペインは描いている列に重なるセルだけ(横の仮想化)。
   const cells = createMemo(() => {
     const all = allCells();
@@ -106,14 +107,14 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
     const to = last.paneLocalStart + last.paneLocalSize;
     const visible = all.filter((cell) => cell.start < to && cell.start + cell.size > from);
     return visible.length === all.length ? all : visible;
-  });
+  }, { equals: sameFields });
   const levels = createMemo(() => {
     const result: ColumnGroupCell[][] = Array.from({ length: tree().depth }, () => []);
     for (const cell of cells()) {
       result[cell.level]?.push(cell);
     }
     return result.map((levelCells, level) => ({ level, cells: levelCells })).filter((entry) => entry.cells.length > 0);
-  });
+  }, { equals: sameFields });
   return (
     <div data-pane={props.pane} class="ssg-col-group-block" style={{ height: px(tree().depth * props.groupRowHeight) }}>
       <For each={levels()} keyed={(entry) => entry.level}>

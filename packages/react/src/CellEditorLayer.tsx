@@ -44,7 +44,7 @@ type CellEditorRect = {
 //   解決して渡します(select の動的 options 解決・初期ハイライト・custom エディタの ctx 用)。
 // 追加(context 拡張): sourceRowIndex / rowKey は custom エディタの CellEditorContext へ
 //   引き渡すために保持します(rowIndex は view index で、ソート / フィルターで source と別空間)。
-export type CellEditorSession<T> = {
+export type CellEditorSession<T extends object> = {
   row: T;
   rowIndex: number;
   sourceRowIndex: number;
@@ -62,7 +62,7 @@ type EditorIdentity = {
   columnKey: string;
 };
 
-type CellEditorLayerProps<T> = {
+type CellEditorLayerProps<T extends object> = {
   rect: CellEditorRect | null;
   headerHeight: number;
   // 変更(10-D): rowHeaderWidth → leadingWidth に一般化しました。
@@ -134,7 +134,7 @@ type CellEditorLayerProps<T> = {
 // 変更(editor 基盤): 単一 input からエディタ種別ディスパッチ層になりました。本コンポーネントは
 //   「座標計算・セッション検知・種別分岐」だけを担い、input 実体とドラフト state は
 //   editors/ 配下の各エディタが持ちます。
-export function CellEditorLayer<T>({
+export function CellEditorLayer<T extends object>({
   rect,
   headerHeight,
   leadingWidth,

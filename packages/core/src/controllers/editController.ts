@@ -86,7 +86,7 @@ export type EditRowEditFieldOutcome =
   | { type: 'field'; cell: CellCoord; select?: boolean | undefined }
   | { type: 'strip'; button: 'save' | 'cancel' };
 
-export type EditRowEditPort<T> = {
+export type EditRowEditPort<T extends object> = {
   owns: (viewRow: number) => boolean;
   commitField: (
     cell: CellCoord,
@@ -118,8 +118,25 @@ export type LateEditCommit = (value: unknown) => EditorCommitResult;
 // custom エディタの箱が登録する受け取り口(終えたときに、そのセッションの LateEditCommit を渡す)。
 export type LateEditCommitReceiver = (commit: LateEditCommit) => void;
 
+// 追加(2.0.0 / Solid の流儀 SI-2): 編集の付け替えを描くときに導くための見え方(engine/gridStateAlignment の入力から)。
+export type EditAlignView<T extends object> = {
+  rowModel: RowModel<T>;
+  visibleColumns: readonly GridColumn<T>[];
+  editorActionGuardRef: { current: boolean };
+};
+
+// 追加(2.0.0): 合わせ直しの途中の値(engine/stateAlignment の GridAlignmentContext と同じ形)。
+export type EditAlignContext = {
+  getUiState: () => GridUiState;
+  dispatch: (action: GridUiAction) => void;
+};
+
 export type EditController<T extends object> = {
   update: (args: EditControllerArgs<T>) => void;
+  // 追加(2.0.0 / Solid の流儀 SI-2): 編集していた行が動いたら編集しているセルを付け替える・行が消えた / エディタの種類が
+  //   替わったら編集を終える、を描くときに導く値にします(engine/gridStateAlignment の段)。これまでは描いた後の update の中で
+  //   store へ書き戻していました。打ちかけの確定やフォーカスの戻し(利用者の rows へ書く・DOM)は、次の update で行います。
+  align: (context: EditAlignContext, view: EditAlignView<T>) => void;
   activateSingleCell: (cell: CellCoord) => void;
   startEditWithValue: (cell: CellCoord, initialValue: string) => void;
   // 変更(1.7.0 / 検索できる選択エディタ): select エディタが候補を選んで確定したときは option を添えます(列の fillRow で
@@ -172,7 +189,7 @@ type EditIdentity = {
 };
 
 // editorForRow のある列のこの行のエディタの種類(複数選択の select は別の種類)。ほかの列と入力行は undefined(見ない)。
-const editorKindAt = <T extends object>(current: EditControllerArgs<T>, cell: CellCoord): string | undefined => {
+const editorKindAt = <T extends object>(current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>, cell: CellCoord): string | undefined => {
   const column = current.visibleColumns[cell.col];
   if (!column || !hasRowEditor(column) || isNewRowAt(current.rowModel, cell.row)) {
     return undefined;
@@ -181,7 +198,10 @@ const editorKindAt = <T extends object>(current: EditControllerArgs<T>, cell: Ce
 };
 
 // 追加(1.12.0 の実アプリの点検 RC3-05): 編集を始めたときのセルの値。入力行と行の無いセルは undefined。
-const startValueAt = <T extends object>(current: EditControllerArgs<T>, cell: CellCoord): { value: unknown } | undefined => {
+const startValueAt = <T extends object>(
+  current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>,
+  cell: CellCoord,
+): { value: unknown } | undefined => {
   const column = current.visibleColumns[cell.col];
   if (!column || isNewRowAt(current.rowModel, cell.row)) {
     return undefined;
@@ -258,7 +278,7 @@ const isFocusInsideEditor = (root: HTMLElement | null): root is HTMLElement => {
 };
 
 // 追加(1.7.0 / 検索できる選択エディタ): 選んだ値と fillRow の項目を 1 つの行へ書いた rows(ほかの行は参照のまま)。
-const writeRowWithFill = <T,>(
+const writeRowWithFill = <T extends object,>(
   rows: T[],
   sourceRowIndex: number,
   column: GridColumn<T>,
@@ -307,7 +327,7 @@ const writeFillToMergedRows = <T extends object,>(
 };
 
 // fillRow の項目の serverSide の書き戻し(行の項目へそのまま書く列で渡す)。
-const toFillRowEdits = <T,>(fill: Record<string, unknown> | null, viewIndex: number): ServerSideCellEditInput<T>[] =>
+const toFillRowEdits = <T extends object,>(fill: Record<string, unknown> | null, viewIndex: number): ServerSideCellEditInput<T>[] =>
   fill === null
     ? []
     : Object.keys(fill).map((key) => ({ viewIndex, column: toFillRowColumn<T>(key), value: fill[key] }));
@@ -336,7 +356,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
 
   // 指定セルの rowKey / columnKey を読みます(行が無い = SSRM 未ロード / 範囲外なら null)。
   const readKeysAt = (
-    current: EditControllerArgs<T>,
+    current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>,
     cell: CellCoord,
   ): { rowKey: GridRowKey; columnKey: string } | null => {
     const column = current.visibleColumns[cell.col];
@@ -355,7 +375,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
 
   // 同一性から現在の view 座標を探します(行は O(行数) の走査。rows の差し替え時だけ呼ばれます)。
   const locateIdentity = (
-    current: EditControllerArgs<T>,
+    current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>,
     target: EditIdentity,
   ): CellCoord | null => {
     const col = current.visibleColumns.findIndex(
@@ -380,15 +400,25 @@ export const createEditController = <T extends object>(): EditController<T> => {
     return null;
   };
 
-  const update = (next: EditControllerArgs<T>) => {
-    args = next;
-    const editingCell = next.uiState.editingCell;
+  // 追加(2.0.0): 合わせ直し(align)で編集を終えた後に、描いた後の update で済ませること。
+  //   - lost: 編集していた行が表から消えた(打ちかけをその行へ確定し、フォーカスをグリッドへ)。
+  //   - cancel: editorForRow の列でエディタの種類が替わった(取り消しと同じ後処理)。
+  type PendingEnd =
+    | { kind: 'lost'; identity: EditIdentity; flush: (() => void) | null }
+    | { kind: 'cancel'; row: number };
+  let pendingEnd: PendingEnd | null = null;
+
+  // 変更(2.0.0 / Solid の流儀 SI-2): 編集しているセルの付け替えは、描くときに導く値にしました(engine/gridStateAlignment の段。
+  //   描いた後に store へ書き戻すと、Solid 2.0 の開発時の知らせ EFFECT_WRITES_OWN_SOURCE = 書く前の値で 1 回描いていた)。
+  //   dispatch は合わせ直しの途中の値へ当たります。利用者の rows へ書く・フォーカスを動かすのは次の update(finishPendingEnd)。
+  const align = (context: EditAlignContext, view: EditAlignView<T>) => {
+    const editingCell = context.getUiState().editingCell;
     if (!editingCell) {
       identity = null;
       draftFlush = null;
       return;
     }
-    const keysHere = readKeysAt(next, editingCell);
+    const keysHere = readKeysAt(view, editingCell);
     const matchesIdentity =
       identity !== null &&
       keysHere !== null &&
@@ -397,7 +427,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (matchesIdentity) {
       // 同じ行 / 列を指している(通常の再レンダー、または下の再ターゲット後)。座標だけ更新します。
       identity = { ...identity!, cell: editingCell };
-      cancelIfEditorKindChanged(next, editingCell);
+      cancelIfEditorKindChanged(context, view, editingCell);
       return;
     }
     const sameCellAsBefore =
@@ -407,41 +437,80 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (identity === null || !sameCellAsBefore) {
       // 新しい編集セッションの開始(startEdit 直後)。この時点の行 / 列を同一性として控えます。
       identity = keysHere
-        ? { ...keysHere, cell: editingCell, editorKind: editorKindAt(next, editingCell), startValue: startValueAt(next, editingCell) }
+        ? { ...keysHere, cell: editingCell, editorKind: editorKindAt(view, editingCell), startValue: startValueAt(view, editingCell) }
         : null;
       // 追加(1.3.0 / RV5-3): 前の編集の後処理がまだなら取りやめ、再入抑止も外します(新しいエディタの確定が空振りしない)。
       if (pendingAfterEdit !== null) {
         pendingAfterEdit.superseded = true;
         pendingAfterEdit = null;
-        next.editorActionGuardRef.current = false;
+        view.editorActionGuardRef.current = false;
       }
       return;
     }
     // 座標は変わっていないのに行 / 列のキーが変わった = 編集中に rows / columns が差し替わった。
     //   同一性を手がかりに現在位置を探し、見つかれば editingCell をそこへ再ターゲット(RD-1)、
     //   見つからなければ編集を終了します(RD-3: editingCell が残ってキー操作が全滅するのを防ぐ)。
-    const located = locateIdentity(next, identity);
+    const located = locateIdentity(view, identity);
     if (located) {
       identity = { ...identity, cell: located };
       // 変更(1.2.0 の確かめ直し J): アクティブセルと選択も一緒に付いていく(これまでは startEdit で、選択だけ元の位置に残った)。
-      next.dispatch(gridActions.retargetEdit(located, next.rowModel.getRowCount()));
-      cancelIfEditorKindChanged(next, located);
+      context.dispatch(gridActions.retargetEdit(located, view.rowModel.getRowCount()));
+      cancelIfEditorKindChanged(context, view, located);
     } else {
+      // 変更(2.0.0): 編集を終えるのはここ(導く値)。打ちかけの確定とフォーカスは次の update で(finishLostEdit)。
       const lost = identity;
       identity = null;
-      finishLostEdit(next, lost);
+      const flush = view.editorActionGuardRef.current ? null : draftFlush;
+      draftFlush = null;
+      pendingEnd = view.editorActionGuardRef.current ? null : { kind: 'lost', identity: lost, flush };
+      context.dispatch(gridActions.stopEdit());
+    }
+  };
+
+  const update = (next: EditControllerArgs<T>) => {
+    args = next;
+    const end = pendingEnd;
+    pendingEnd = null;
+    if (end?.kind === 'lost') {
+      finishLostEdit(next, end.identity, end.flush);
+    } else if (end?.kind === 'cancel') {
+      finishKindCancel(next, end.row);
     }
   };
 
   // 追加(1.11.0 / レビュー EB-7): editorForRow のある列で、編集の間に外から行が変わってエディタの種類が替わったら、編集を
   //   取り消します(開いた時と別の種類のエディタで確定すると、数値の 40 が checkbox の false になるなど値が変わっていた)。
-  const cancelIfEditorKindChanged = (next: EditControllerArgs<T>, cell: CellCoord) => {
-    if (identity === null || identity.editorKind === undefined || editorKindAt(next, cell) === identity.editorKind) {
+  // 変更(2.0.0): 編集を終えるのは合わせ直しで、取り消しの後処理(フォーカス・行の編集の欄)は次の update で。
+  const cancelIfEditorKindChanged = (context: EditAlignContext, view: EditAlignView<T>, cell: CellCoord) => {
+    if (identity === null || identity.editorKind === undefined || editorKindAt(view, cell) === identity.editorKind) {
       return;
     }
     identity = null;
     draftFlush = null;
-    cancelEdit();
+    if (view.editorActionGuardRef.current) {
+      return;
+    }
+    pendingEnd = { kind: 'cancel', row: cell.row };
+    context.dispatch(gridActions.stopEdit());
+  };
+
+  // 取り消し(cancelEdit)と同じ後処理です(編集は合わせ直しで終えている)。エディタはもう外れているので、フォーカスが body に
+  //   落ちていればルートへ戻します。
+  const finishKindCancel = (next: EditControllerArgs<T>, row: number) => {
+    if (next.editorActionGuardRef.current) {
+      return;
+    }
+    lostEditHandled = false;
+    lostEditTarget = null;
+    next.editorActionGuardRef.current = true;
+    let immediate = moveFocusToRootFromEditor();
+    const root = next.gridRootRef.current;
+    if (!immediate && root !== null && root.isConnected && isFocusDropped(root)) {
+      root.focus({ preventScroll: true });
+      immediate = true;
+    }
+    next.rowEdit?.cancelField(row);
+    scheduleAfterEdit(null, null, undefined, immediate);
   };
 
   // 追加(1.3.0 / Solid 版の品質の段 2 S7-03 / S8-04): 編集していた行が表から消えたときの終わり方です。これまでは知らせなく
@@ -451,15 +520,13 @@ export const createEditController = <T extends object>(): EditController<T> => {
   //   どちらもフォーカスはグリッドに残します。打ちかけはエディタが持っているので、組み込みのエディタは預かった関数
   //   (registerDraftFlush)で確定し、それ以外はフォーカスをルートへ移してエディタの blur の確定を受けます。どちらの確定
   //   (commitEdit)も lostEditTarget の行へ向けます(blur で確定しないエディタ = select は取り消し)。
-  const finishLostEdit = (next: EditControllerArgs<T>, lost: EditIdentity) => {
+  // 変更(2.0.0): 編集を終える(stopEdit)のは合わせ直し(align)で、ここは描いた後の確定とフォーカスだけです。
+  const finishLostEdit = (next: EditControllerArgs<T>, lost: EditIdentity, flush: (() => void) | null) => {
     if (next.editorActionGuardRef.current) {
-      next.dispatch(gridActions.stopEdit());
       return;
     }
     lostEditTarget = lost;
     lostEditHandled = false;
-    const flush = draftFlush;
-    draftFlush = null;
     finishingLostEdit = true;
     let movedFocus: boolean;
     try {
@@ -487,7 +554,6 @@ export const createEditController = <T extends object>(): EditController<T> => {
     }
     lostEditHandled = false;
     next.editorActionGuardRef.current = true;
-    next.dispatch(gridActions.stopEdit());
     scheduleAfterEdit(null, null, undefined, movedFocus);
   };
 
@@ -857,14 +923,18 @@ export const createEditController = <T extends object>(): EditController<T> => {
       dispatch,
       editorActionGuardRef,
     } = args;
-    if (editorActionGuardRef.current || !uiState.editingCell) {
+    if (editorActionGuardRef.current) {
       return { status: 'noop' };
     }
     // 追加(1.3.0 / S7-03 / S8-04): 編集していた行が表から消えた(finishLostEdit がフォーカスを外した blur)。
+    // 変更(2.0.0): 編集は合わせ直しで終えている(editingCell は null)ので、editingCell を見る前に受けます。
     if (finishingLostEdit) {
       const target = lostEditTarget;
       lostEditTarget = null;
       return target === null ? { status: 'noop' } : commitByKey(args, target, committedValue, true, option);
+    }
+    if (!uiState.editingCell) {
+      return { status: 'noop' };
     }
 
     const editingCell = uiState.editingCell;
@@ -1211,6 +1281,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
 
   return {
     update,
+    align,
     activateSingleCell,
     startEditWithValue,
     commitEdit,

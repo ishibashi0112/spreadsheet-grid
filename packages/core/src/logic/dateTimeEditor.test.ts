@@ -74,8 +74,8 @@ describe('値の読み方(貼り付け・既定のパーサ)', () => {
   });
 
   it('列のパーサ・開いたときの文字・strict の検査・フィルターの推定', () => {
-    const time: GridColumn<unknown> = { key: 't', width: 80, editor: { type: 'time', strict: true } };
-    const datetime: GridColumn<unknown> = { key: 'd', width: 80, editor: { type: 'datetime', defaultTime: '09:00', strict: true } };
+    const time: GridColumn<object> = { key: 't', width: 80, editor: { type: 'time', strict: true } };
+    const datetime: GridColumn<object> = { key: 'd', width: 80, editor: { type: 'datetime', defaultTime: '09:00', strict: true } };
     expect(resolveCellParser(time)('9:30', {})).toBe('09:30');
     expect(resolveCellParser(datetime)('2026/12/5', {})).toBe('2026-12-05T09:00');
     expect(toEditorStartText(time, '9:30')).toBe('09:30');
@@ -102,7 +102,7 @@ describe('値の読み方(貼り付け・既定のパーサ)', () => {
     expect(formatEditorValueText({ type: 'datetime', defaultTime: '09:00' }, '2026-12-05T08:00')).toBe('2026-12-05 08:00');
     expect(formatEditorValueText({ type: 'time' }, '09:30')).toBe('09:30');
     expect(formatEditorValueText(undefined, null)).toBe('');
-    const column: GridColumn<unknown> = {
+    const column: GridColumn<object> = {
       key: 'd',
       width: 80,
       editor: { type: 'datetime' },

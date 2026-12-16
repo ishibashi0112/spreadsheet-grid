@@ -7,7 +7,7 @@ import { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid
 import { ColumnMenuPopover } from '../view/ColumnMenuPopover';
 import type { ColumnMenuFeatureArgs, ColumnMenuFeatureResult, GridFeature, GridFeatureParts } from './types';
 
-const useColumnMenuFeature = <T,>(args: ColumnMenuFeatureArgs<T>): ColumnMenuFeatureResult<T> => ({
+const useColumnMenuFeature = <T extends object,>(args: ColumnMenuFeatureArgs<T>): ColumnMenuFeatureResult<T> => ({
   available: true,
   ...useColumnMenuController<T>(args),
 });

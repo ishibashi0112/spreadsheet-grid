@@ -47,7 +47,6 @@ import type { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/sprea
 import type { GridColumnEditor, GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
-import { outsideGraphApply } from '../primitives/effectApply';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
@@ -59,7 +58,7 @@ import { DateCellEditor } from './DateCellEditor';
 // 時刻の一覧の幅の下限(「00:00」と余白。React 版と同じ)。
 const TIME_LIST_MIN_WIDTH = 96;
 
-type DateTimeEditorConfig = Extract<GridColumnEditor<unknown>, { type: 'date' | 'time' | 'datetime' }>;
+type DateTimeEditorConfig = Extract<GridColumnEditor<object>, { type: 'date' | 'time' | 'datetime' }>;
 
 export type DateTimeCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -317,14 +316,15 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
     };
   });
   // ポップアップを描いた後・中身が変わった後(表示の段・知らせ・月)・セルが動いたときに測り直します(React 版は毎回の
-  //   レイアウト effect)。コントローラ(グラフの外の状態)と DOM を読んで書くので apply を outsideGraphApply で包みます。
+  //   レイアウト effect)。
+  //   変更(2.0.0 / Solid の流儀 段 3b): apply を包んで開発時の知らせを隠すのをやめました(outsideGraphApply を消した)。
   createEffect(
     () => [popover(), snapshot(), popupReady(), props.cellTop ?? 0, props.cellLeft ?? 0] as const,
-    outsideGraphApply(([element, , ready]) => {
+    ([element, , ready]) => {
       if (popupWanted && ready && (hasList || element)) {
         measure();
       }
-    }),
+    },
     { name: 'dateTimeEditorMeasure' },
   );
 
@@ -333,7 +333,7 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
   let lastAnchor: number | null = null;
   createEffect(
     () => [scroller(), opened(), snapshot().listAnchor] as const,
-    outsideGraphApply(([element, isOpened, anchor]) => {
+    ([element, isOpened, anchor]) => {
       if (!hasList || !isOpened || !element) {
         return;
       }
@@ -349,7 +349,7 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
         element.scrollTop = next;
       }
       setScrollTop(next);
-    }),
+    },
     { name: 'dateTimeEditorRevealTime' },
   );
 

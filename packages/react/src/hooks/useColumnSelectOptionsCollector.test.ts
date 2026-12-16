@@ -54,15 +54,15 @@ afterEach(() => {
 // 型に正直な最小カラム(key / width は必須)。既定は set フィルター。
 const makeColumn = (
   key: string,
-  overrides: Partial<GridColumn<unknown>> = {},
-): GridColumn<unknown> => ({
+  overrides: Partial<GridColumn<object>> = {},
+): GridColumn<object> => ({
   key,
   width: 100,
   filterType: 'set',
   ...overrides,
 });
 
-type CollectorArgs = Parameters<typeof useColumnSelectOptionsCollector<unknown>>[0];
+type CollectorArgs = Parameters<typeof useColumnSelectOptionsCollector<object>>[0];
 
 const THRESHOLD = ASYNC_SELECT_COLLECT_ROW_THRESHOLD;
 const ASYNC_ROWS = THRESHOLD + 1;

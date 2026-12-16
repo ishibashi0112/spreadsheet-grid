@@ -4,11 +4,14 @@
 //     (ページは範囲の中へ寄せる。pagination.pageSize を後から変えた・自動の大きさが変わったときは、前の先頭の行が入るページへ)。
 //   - wrapRowModel が区切る前の行モデルを今のページだけの行モデルにします(グリッドの中はページの中の番号で動く)。
 //   - 公開の座標(ハンドル・通知)は全ページの通し番号です。reveal はほかのページの行を指したときにページを替えます。
-//   - update(描いた後)で: 寄せたページを store へ書き戻す・利用側が替えたページの先頭へスクロールを戻す・ページが変わらないまま
-//     先頭の行がずれた(自動の大きさ・後から変えた pageSize・行が減って寄せた)ときにアクティブセルを同じ行へ付け替える。
+//   - 変更(2.0.0 / Solid の流儀 SI-2): 寄せたページ・先頭の行のページ・pageSize の戻し・ページが変わらないまま先頭の行がずれた
+//     (自動の大きさ・後から変えた pageSize・行が減って寄せた)ときのアクティブセルの付け替え・入力行で行にしてページを超えたときの
+//     次のページへの移動は、描くときに導く値(align。engine/gridStateAlignment の行の並びより前の段)へ移しました(これまでは
+//     描いた後の update から store へ書き戻し、もう 1 回描いていた)。update(描いた後)は、利用側が替えたページの先頭へスクロールを
+//     戻すだけです(DOM の処理)。
 //   - notify(passive)で onPageChange(ページか 1 ページの行の数が変わったときだけ。最初の描画では呼ばない)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
-import type { GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { CellCoord, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import {
   isSamePageWindow,
   normalizePageSize,
@@ -32,6 +35,19 @@ export type PaginationInputs = {
   autoPageSize: number | null;
 };
 
+// 追加(2.0.0): 描くときの合わせ直し(align)の入力。ページと 1 ページの行の数は合わせ直している途中の値から読みます。
+export type PageAlignInputs = Omit<PaginationInputs, 'page' | 'pageSize'> & {
+  // 入力行(newRow)を出しているか(最後のページの後ろに出る)。入力行で行にしてページの行の数を超えたら、新しい最後のページの
+  //   入力行へ移ります(引き継ぎ仕様の 6)。
+  hasNewRow: boolean;
+};
+
+// 追加(2.0.0): 合わせ直しの途中の値(engine/stateAlignment の GridAlignmentContext と同じ形)。
+export type PageAlignContext = {
+  getUiState: () => GridUiState;
+  dispatch: (action: GridUiAction) => void;
+};
+
 export type PaginationControllerArgs = {
   // 今の描画のページ(ページ送りが無ければ null)。
   window: PageWindow | null;
@@ -43,16 +59,21 @@ export type PaginationControllerArgs = {
   // 命令的なスクロールの印(onScroll の source: 'api')。
   markApiScroll?: (() => void) | undefined;
   onPageChange?: ((info: GridPageInfo) => void) | undefined;
-  // 入力行(newRow)を出しているか(最後のページの後ろに出る)。入力行で行にしてページの行の数を超えたら、新しい最後のページの
-  //   入力行へ移ります(引き継ぎ仕様の 6)。
-  hasNewRow?: boolean | undefined;
 };
 
-export type PaginationController<T> = {
+export type PaginationController<T extends object> = {
   // 描くたびに呼びます(ページ送りが無ければ null)。中身が同じ間は同じ参照を返します。
   resolveWindow: (inputs: PaginationInputs) => PageWindow | null;
   // 今のページだけの行モデル(window が null なら base のまま)。同じ base と同じページの間は同じ参照。
   wrapRowModel: (base: RowModel<T>, window: PageWindow | null) => RowModel<T>;
+  // 追加(2.0.0): 描くときの合わせ直し(寄せたページ・先頭の行のページ・アクティブセルの付け替え・入力行の次のページ)。
+  //   dispatch は合わせ直している途中の値へ当たります。noteRowKept はアクティブセルを同じ行のまま動かしたことを、並びに付いていく
+  //   仕組み(controllers/activeRowFollowController)へ教えます(行の並びより前の段で動かすので、教えないと「アクティブセルと
+  //   並びが同時に変わった」とみなして前の並びのその位置の別の行へ付いていく)。
+  align: (context: PageAlignContext, inputs: PageAlignInputs, noteRowKept?: (cell: CellCoord) => void) => void;
+  // 追加(2.0.0): 合わせ直しの中の reveal(元に戻した行に付いていくとき。ほかのページの行なら途中の値のページを替えます)。
+  revealIn: (context: PageAlignContext, inputs: PageAlignInputs, absRow: number) => number;
+  // 描いた後: 利用側が替えたページの先頭へスクロールを戻します。
   update: (args: PaginationControllerArgs) => void;
   // passive: onPageChange。
   notify: () => void;
@@ -74,7 +95,7 @@ export type PaginationController<T> = {
   dispose: () => void;
 };
 
-export const createPaginationController = <T,>(): PaginationController<T> => {
+export const createPaginationController = <T extends object,>(): PaginationController<T> => {
   let args: PaginationControllerArgs | null = null;
   // resolveWindow の前回(同じなら同じ参照を返す。大きさだけ変わったときの先頭の行に使う)。
   let prevWindow: PageWindow | null = null;
@@ -101,6 +122,8 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
   let drawnOnEntryRow = false;
   // reveal でページを替えた(行へスクロールするので先頭へ戻さない)。
   let revealing = false;
+  // 追加(2.0.0): 利用側がページを替えた描画(align が決め、描いた後の update で先頭へスクロールを戻す)。
+  let scrollResetPending = false;
   // onPageChange で最後に知らせた(最初の描画の値で始める = 最初は呼ばない)。provisional = 仮のページで控えた。
   let notified: { page: number; pageSize: number; provisional: boolean } | null = null;
   let wrapped: { base: RowModel<T>; window: PageWindow; model: RowModel<T> } | null = null;
@@ -245,34 +268,44 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
   };
 
   // アクティブセルを今のページの中の row へ(選択はその 1 セル)。
-  const placeActive = (s: PaginationControllerArgs, row: number) => {
-    const active = s.getUiState().activeCell;
+  const placeActive = (context: PageAlignContext, row: number) => {
+    const active = context.getUiState().activeCell;
     if (active === null || active.row === row) {
       return;
     }
     const cell = { row, col: active.col };
-    s.dispatch(gridActions.startSelection(cell));
-    s.dispatch(gridActions.endSelection());
+    context.dispatch(gridActions.startSelection(cell));
+    context.dispatch(gridActions.endSelection());
   };
 
-  const update = (next: PaginationControllerArgs) => {
-    args = next;
-    detachedWindow = null;
-    const window = next.window;
+  // 変更(2.0.0 / Solid の流儀 SI-2): これまで描いた後の update でしていた寄せ・付け替えを、描くときに導く値へ。中身は 1.21 の
+  //   update と同じ順で、dispatch は合わせ直している途中の値へ当たり、書き戻した後の 2 回目のまわり(engine/stateAlignment)が
+  //   これまでの「次の描画」にあたります。
+  const align = (
+    context: PageAlignContext,
+    inputs: PageAlignInputs,
+    noteRowKept?: (cell: CellCoord) => void,
+  ) => {
+    const ui = context.getUiState();
+    const statePage = ui.page;
+    const statePageSize = ui.pageSize;
+    const window = resolveWindow({
+      active: inputs.active,
+      options: inputs.options,
+      rowCount: inputs.rowCount,
+      page: statePage,
+      pageSize: statePageSize,
+      autoPageSize: inputs.autoPageSize,
+    });
     if (window === null) {
       drawnWindow = null;
       drawnOnEntryRow = false;
       drawnActiveRow = null;
       autoAnchor = null;
       revealing = false;
+      pendingFix = null;
       return;
     }
-    const ui = next.getUiState();
-    // 変更(1.15.0 の結合テスト): 比べるのは描いたときの store の値(resolveWindow に渡した値)。今の store の値で比べると、同じ
-    //   コミットの前のレイアウト effect(元に戻すの行の付け替えなど)がページを替えたとき、まだ前のページを描いているのに替えた値を
-    //   控え、次の描画で「ページが変わらないまま先頭の行がずれた」と取り違えて、アクティブセルをページの先頭へ動かしていた。
-    const statePage = lastInputs !== null ? lastInputs.page : ui.page;
-    const statePageSize = lastInputs !== null ? lastInputs.pageSize : ui.pageSize;
     // 仮のページ(自動の大きさが決まる前)は控えません(決まったページを最初の描画として扱う)。
     // 変更(1.15.0 の実アプリの点検): 行が無かったページ(読み込み前)も控えません(行が届いて initialState のページへ移ったのを
     //   「先頭の行がずれた」と取り違えない)。
@@ -282,7 +315,7 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     const wasOnEntryRow = drawnOnEntryRow;
     const activeNow = ui.activeCell;
     drawnOnEntryRow =
-      next.hasNewRow === true && window.page === window.pageCount - 1 && activeNow !== null && activeNow.row === window.count;
+      inputs.hasNewRow && window.page === window.pageCount - 1 && activeNow !== null && activeNow.row === window.count;
     // 先頭の行だけがずれた描画(自動の大きさ・寄せた)では、アクティブセルはまだ前のページの中の番号(下で同じ行へ付け替える)。
     const activeBase = before !== null && !stateChanged && before.firstRow !== window.firstRow ? before : window;
     drawnActiveRow =
@@ -294,11 +327,18 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     drawnStatePageSize = statePageSize;
     const fix = pendingFix;
     pendingFix = null;
+    // 付け替えたアクティブセル(並びに付いていく仕組みへ教える)。
+    const noteMoved = () => {
+      const moved = context.getUiState().activeCell;
+      if (moved !== null && moved !== activeNow) {
+        noteRowKept?.(moved);
+      }
+    };
     if (fix !== null) {
-      // 寄せたページ / 先頭の行のページ / pageSize の戻しを store へ。アクティブセルは下の付け替えで同じ行へ(reducer は先頭へ置く
-      //   ので、先に書いてから付け替える)。
+      // 寄せたページ / 先頭の行のページ / pageSize の戻し。アクティブセルは下の付け替えで同じ行へ(reducer は先頭へ置くので、先に
+      //   書いてから付け替える)。
       // 変更(1.15.0 のレビュー): 編集は終えません(editController が行のキーで付いていく / ほかのページへ出たら打ちかけを確定する)。
-      next.dispatch(gridActions.setPage(fix.page, fix.pageSize, ui.activeCell?.row, true));
+      context.dispatch(gridActions.setPage(fix.page, fix.pageSize, ui.activeCell?.row, true));
       drawnStatePage = fix.page;
       drawnStatePageSize = fix.pageSize;
     }
@@ -307,7 +347,7 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     // 変更(1.15.0 のレビュー): 入力行にいたかは前の描画で控えた値で見ます(Solid 版は表示行数の詰めが先に走り、今のアクティブ
     //   セルはもう入力行に無かった)。
     if (
-      next.hasNewRow === true &&
+      inputs.hasNewRow &&
       fix === null &&
       before !== null &&
       !stateChanged &&
@@ -315,37 +355,85 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
       before.page === before.pageCount - 1 &&
       window.page === before.page &&
       window.pageCount > before.pageCount &&
-      next.getUiState().activeCell !== null
+      context.getUiState().activeCell !== null
     ) {
       const lastPage = window.pageCount - 1;
-      next.dispatch(gridActions.setPage(lastPage, ui.pageSize, window.rowCount - lastPage * window.pageSize));
+      context.dispatch(gridActions.setPage(lastPage, ui.pageSize, window.rowCount - lastPage * window.pageSize));
       drawnOnEntryRow = true;
       revealing = false;
+      noteMoved();
       return;
     }
     if (before === null || before.firstRow === window.firstRow) {
       revealing = false;
+      noteMoved();
       return;
     }
     if (stateChanged) {
-      // 利用側(ページ送りの部品・ハンドル・applyState・絞り込みで 1 ページ目)が替えた: 先頭へ戻す(reveal は行へ動かすので戻さない)。
+      // 利用側(ページ送りの部品・ハンドル・applyState・絞り込みで 1 ページ目)が替えた: 先頭へ戻す(描いた後の update。reveal は
+      //   行へ動かすので戻さない)。
       if (!revealing) {
-        const el = next.scrollContainerRef.current;
-        if (el && el.scrollTop !== 0) {
-          next.markApiScroll?.();
-          el.scrollTop = 0;
-        }
+        scrollResetPending = true;
       }
       revealing = false;
       return;
     }
     // ページが変わらないまま先頭の行がずれた(自動の大きさ・後から変えた pageSize・行が減って寄せた): アクティブセルを同じ行へ
     //   (新しいページに無ければ先頭の行)。
-    const active = next.getUiState().activeCell;
+    const active = context.getUiState().activeCell;
     if (active !== null) {
       const absolute = before.firstRow + active.row;
       const local = absolute - window.firstRow;
-      placeActive(next, local >= 0 && local < window.count ? local : 0);
+      placeActive(context, local >= 0 && local < window.count ? local : 0);
+    }
+    noteMoved();
+  };
+
+  // 追加(2.0.0): 合わせ直しの途中の値の今のページ(currentWindow と同じ決め方。store ではなく途中の値のページで)。
+  const draftWindow = (context: PageAlignContext, inputs: PageAlignInputs): PageWindow | null => {
+    const options = inputs.options;
+    if (!inputs.active || options === null) {
+      return null;
+    }
+    const ui = context.getUiState();
+    const size = options.autoPageSize
+      ? (inputs.autoPageSize ?? drawnWindow?.pageSize ?? options.pageSize)
+      : normalizePageSize(ui.pageSize ?? options.pageSize, options.pageSize);
+    return keepPage(resolvePageWindow(inputs.rowCount, ui.page ?? 0, size), ui.page ?? 0);
+  };
+
+  const revealIn = (context: PageAlignContext, inputs: PageAlignInputs, absRow: number): number => {
+    const current = draftWindow(context, inputs);
+    if (current === null) {
+      return absRow;
+    }
+    if (!Number.isFinite(absRow) || absRow < 0) {
+      return -1;
+    }
+    const page =
+      absRow >= current.rowCount ? current.pageCount - 1 : Math.min(Math.floor(absRow / current.pageSize), current.pageCount - 1);
+    const local = absRow - page * current.pageSize;
+    if (page !== current.page) {
+      revealing = true;
+      context.dispatch(gridActions.setPage(page, context.getUiState().pageSize, local));
+    }
+    return local;
+  };
+
+  const update = (next: PaginationControllerArgs) => {
+    args = next;
+    detachedWindow = null;
+    if (next.window === null) {
+      scrollResetPending = false;
+      return;
+    }
+    if (scrollResetPending) {
+      scrollResetPending = false;
+      const el = next.scrollContainerRef.current;
+      if (el && el.scrollTop !== 0) {
+        next.markApiScroll?.();
+        el.scrollTop = 0;
+      }
     }
   };
 
@@ -444,6 +532,8 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
   return {
     resolveWindow,
     wrapRowModel,
+    align,
+    revealIn,
     update,
     notify,
     setPage,

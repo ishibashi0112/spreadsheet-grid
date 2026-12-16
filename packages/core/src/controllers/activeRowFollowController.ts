@@ -24,7 +24,7 @@ import type { CellCoord, GridRowKey, GridSelection, RowModel } from '../model/gr
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import { findViewRowIndexByKey } from '../logic/detailRow';
 
-export type ActiveRowFollowArgs<T> = {
+export type ActiveRowFollowArgs<T extends object> = {
   enabled: boolean;
   activeCell: CellCoord | null;
   // 追加(1.2.0 の確かめ直し B): 何行かにまたがる範囲の中の行が入れ替わったかを見るため。
@@ -38,7 +38,7 @@ export type ActiveRowFollowArgs<T> = {
   dispatch: (action: GridUiAction) => void;
 };
 
-export type ActiveRowFollowController<T> = {
+export type ActiveRowFollowController<T extends object> = {
   update: (args: ActiveRowFollowArgs<T>) => void;
   // 今の描画のレイアウト effect で動かすと決めたか(次の描画で動く)。アクティブセルの通知が途中の位置を通知しないために読む。
   isFollowPending: () => boolean;
@@ -50,6 +50,10 @@ export type ActiveRowFollowController<T> = {
   //   下のアクティブセルの行まで表が飛んでいた)、'row' のときも同じ行を覚え直すだけにします(前の並びでその位置にあった行へ
   //   もう一度付いていき、二重にずれていた)。activeCellFollows に関係なく効きます。
   noteFollowMove: (cell: CellCoord) => void;
+  // 追加(2.0.0 / Solid の流儀 SI-2): ほかの仕組みが、アクティブセルを同じ行のまま別の位置へ動かした先を教えます(ページ送りの
+  //   寄せ = 行の並びより前の段で動かす。engine/paginationController の align)。同じ行を覚え直すだけで、スクロールはふつうに
+  //   します(noteFollowMove と違い isFollowMove は true にしない)。
+  noteRowKept: (cell: CellCoord) => void;
   dispose: () => void;
 };
 
@@ -57,7 +61,7 @@ const NO_KEY: unique symbol = Symbol('no-key');
 
 const isSameCoord = (a: CellCoord, b: CellCoord): boolean => a.row === b.row && a.col === b.col;
 
-export const createActiveRowFollowController = <T,>(): ActiveRowFollowController<T> => {
+export const createActiveRowFollowController = <T extends object,>(): ActiveRowFollowController<T> => {
   let prevActiveCell: CellCoord | null = null;
   let prevRowModel: RowModel<T> | null = null;
   let tracked: GridRowKey | typeof NO_KEY = NO_KEY;
@@ -183,6 +187,9 @@ export const createActiveRowFollowController = <T,>(): ActiveRowFollowController
     noteFollowMove: (cell) => {
       notedTarget = cell;
       followTarget = cell;
+    },
+    noteRowKept: (cell) => {
+      notedTarget = cell;
     },
     dispose: () => {
       prevActiveCell = null;

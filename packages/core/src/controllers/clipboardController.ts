@@ -134,7 +134,7 @@ export type ClipboardControllerArgs<T extends object> = {
 // 追加(1.19.0 / 複数の範囲): クリップボードが使う機能の部品(engine/multiRangeSelection の multiRangeSelectionCore)。
 export type MultiRangeClipboardParts = {
   planRangeJoin: (ranges: readonly NonNullable<GridSelection>[], rowCount: number, colCount: number) => RangeJoinPlan | null;
-  fillRangesWithText: <T>(params: RangeFillParams<T>) => boolean;
+  fillRangesWithText: <T extends object>(params: RangeFillParams<T>) => boolean;
 };
 
 // 追加(1.16.0 の実アプリの点検 CS3-01): 範囲の選択が 1 つの結合(2 セル以上)そのものか。1 つの結合のコピーは 1 つのセルの
@@ -320,7 +320,7 @@ const resolveCoveredPasteTexts = <T extends object,>(
 
 // 追加(1.1.0 / AP-09): 書かなかったセル 1 つぶんの知らせを、onPasteSkipped の形へ直します。
 // 追加(1.2.0 の見直し QG-2): 選んだ範囲(セル範囲 / 行選択)に、まだ読み込んでいない行(serverSide のブロック)があるか。
-const selectionHasUnloadedRows = <T,>(selection: GridSelection, rowModel: RowModel<T>): boolean => {
+const selectionHasUnloadedRows = <T extends object,>(selection: GridSelection, rowModel: RowModel<T>): boolean => {
   let from: number;
   let to: number;
   if (selection?.type === 'cell') {
@@ -342,7 +342,7 @@ const selectionHasUnloadedRows = <T,>(selection: GridSelection, rowModel: RowMod
 };
 
 // 変更(1.15.0 / ページ送り): rowIndex はページの中の番号、pageStart を足して全ページの通し番号で知らせます。
-const toSkippedCell = <T,>(
+const toSkippedCell = <T extends object,>(
   skip: PasteSkip<T>,
   rowIndex: number,
   rowKey: GridRowKey,

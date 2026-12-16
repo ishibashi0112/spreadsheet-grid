@@ -64,7 +64,7 @@ export const isSelectLikeFilterType = (filterType: string | null | undefined): b
   filterType === 'textSet' ||
   filterType === 'dateSet';
 
-const isSelectLikeColumn = <T,>(column: GridColumn<T> | null): boolean => {
+const isSelectLikeColumn = <T extends object,>(column: GridColumn<T> | null): boolean => {
   const filterType = column?.filterType ?? null;
   return (
     filterType === 'select' ||
@@ -77,7 +77,7 @@ const isSelectLikeColumn = <T,>(column: GridColumn<T> | null): boolean => {
 
 // 同期経路の解決。null = 非同期収集が必要(閾値超で候補未指定)。
 // 変更(1.0.1 / AP-18): numeric = 数の列(解決済みの種別が numberSet)の候補を数の順に並べる。
-export const resolveSyncSelectOptions = <T,>(
+export const resolveSyncSelectOptions = <T extends object,>(
   column: GridColumn<T> | null,
   rowCount: number,
   getRawValueAt: RawValueAccessor,

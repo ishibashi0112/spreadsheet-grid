@@ -18,13 +18,13 @@ import type { GridResolvedSlots } from '../model/gridTypes';
 //   - セル選択 / 編集 / ホバーには参加しません(pointer 系ハンドラを配線しない)。
 //   props はプリミティブ + パイプライン世代で安定な参照(labelRow / renderContent)のみで、memo が
 //   縦スクロール・選択操作で機能します。rowStyle(className 関数由来)は内容比較します。
-export type GridBodyLabelRowRenderContent<T> = (
+export type GridBodyLabelRowRenderContent<T extends object> = (
   labelRow: GridLabelRow<T>,
   rowIndex: number,
   rowKey: GridRowKey,
 ) => ReactNode;
 
-type GridBodyLabelRowProps<T> = {
+type GridBodyLabelRowProps<T extends object> = {
   pane: GridPaneKind;
   ownsRowHeader: boolean;
   rowIndex: number;
@@ -46,7 +46,7 @@ type GridBodyLabelRowProps<T> = {
   slots?: GridResolvedSlots;
 };
 
-function GridBodyLabelRowInner<T>({
+function GridBodyLabelRowInner<T extends object>({
   pane,
   ownsRowHeader,
   rowIndex,
@@ -128,7 +128,7 @@ function GridBodyLabelRowInner<T>({
   );
 }
 
-const LABEL_ROW_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridBodyLabelRowProps<unknown>>(['rowStyle', 'rowHeaderCellStyle']);
+const LABEL_ROW_STYLE_KEYS = /* @__PURE__ */ new Set<keyof GridBodyLabelRowProps<object>>(['rowStyle', 'rowHeaderCellStyle']);
 
 export const GridBodyLabelRow = /* @__PURE__ */ memo(GridBodyLabelRowInner, (prev, next) =>
   arePropsEqualWithStyleKeys(prev, next, LABEL_ROW_STYLE_KEYS),

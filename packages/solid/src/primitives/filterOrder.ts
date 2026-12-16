@@ -25,8 +25,9 @@ import type { GlobalFilterStatus, GridColumn } from '@ishibashi0112/spreadsheet-
 import type { ColumnFilterValue, GridAdvancedFilter, GridGlobalFilterMatch } from '@ishibashi0112/spreadsheet-grid-core';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
-export type FilterOrderInputs<T> = {
+export type FilterOrderInputs<T extends object> = {
   rows: () => T[];
   // 恒等 order(ラベル行があればラベル行を除いたもの)。
   baseOrder: () => RowOrder;
@@ -54,10 +55,10 @@ export type FilterOrder = {
   relativeDateKey: () => string;
 };
 
-const sameGlobalFilterKey = <T,>(a: GlobalFilterKey<T>, b: GlobalFilterKey<T>): boolean =>
+const sameGlobalFilterKey = <T extends object,>(a: GlobalFilterKey<T>, b: GlobalFilterKey<T>): boolean =>
   a.rows === b.rows && a.baseOrder === b.baseOrder && a.columns === b.columns && a.needle === b.needle;
 
-export function createFilterOrder<T>(inputs: FilterOrderInputs<T>): FilterOrder {
+export function createFilterOrder<T extends object>(inputs: FilterOrderInputs<T>): FilterOrder {
   // 'display' / 'both' では valueFormatter の画面の文字でも照らし合わせます(React 版と同じ。'value' は列の参照のまま)。
   //   列は memo で受けます(列の解決が別の理由で計算し直されても、表示列が同じなら作り直さない)。
   const visibleColumns = createMemo(() => inputs.visibleColumns());
@@ -76,11 +77,11 @@ export function createFilterOrder<T>(inputs: FilterOrderInputs<T>): FilterOrder 
     { equals: sameGlobalFilterKey<T> },
   );
   const enabled = () => inputs.globalFilterEnabled() && !inputs.manualFiltering();
-  const syncResult = createMemo(() => resolveSyncGlobalFilteredOrder(key(), text(), enabled()));
+  const syncResult = createMemo(() => resolveSyncGlobalFilteredOrder(key(), text(), enabled()), { equals: sameFields });
   const runner = createGlobalFilteredOrderRunner<T>();
   connectController(runner, () => ({ ...key(), needsAsync: syncResult() === null }), 'render', 'globalFilter');
   const snapshot = createExternalStoreSignal(runner, 'globalFilterStore');
-  const result = createMemo(() => selectGlobalFilteredOrderResult<T>(syncResult(), snapshot(), key()));
+  const result = createMemo(() => selectGlobalFilteredOrderResult<T>(syncResult(), snapshot(), key()), { equals: sameFields });
 
   // 相対日付プリセット(監査 L-15)。手動フィルター(manualFiltering)では行を絞り込まないので見張りません。
   //   変更(1.21.0): 詳細フィルターの日付のプリセットも見ます(React 版と同じ)。

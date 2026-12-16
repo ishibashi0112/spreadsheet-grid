@@ -188,7 +188,7 @@ const resolveKeptKeys = (
 export const resolveCollapsedColumnKeys = (
   tree: ColumnGroupTree | null,
   closedKeys: ReadonlySet<string> | null | undefined,
-  columns: readonly Pick<GridColumn<unknown>, 'key' | 'visible' | 'pinned'>[],
+  columns: readonly Pick<GridColumn<object>, 'key' | 'visible' | 'pinned'>[],
 ): ReadonlySet<string> | null => {
   if (tree === null || !tree.hasCollapsible || !closedKeys || closedKeys.size === 0) {
     return null;
@@ -374,7 +374,7 @@ export const resolveColumnDragItem = (tree: ColumnGroupTree, columnKey: string):
 });
 
 // グループを動かすときは、そのグループの列のうち同じペインにある列をまとめて動かします(閉じて隠した列・非表示の列も一緒に)。
-export const resolveColumnGroupDragItem = <T,>(
+export const resolveColumnGroupDragItem = <T extends object,>(
   tree: ColumnGroupTree,
   groupKey: string,
   columns: readonly GridColumn<T>[],
@@ -503,7 +503,7 @@ export const resolveColumnGroupDropPlacement = (
 
 // 何列かをまとめて target のペインへ動かした並び(全列の key。非表示の列も保つ)。動かす列は元の並びのまま、anchorKey
 //   (target のペインの表示している列)の手前へ入れます(null = そのペインの末尾)。並びが変わらなければ null。
-export const computeColumnBlockReorderedKeys = <T,>(
+export const computeColumnBlockReorderedKeys = <T extends object,>(
   columns: readonly GridColumn<T>[],
   movingKeys: ReadonlySet<string>,
   targetPane: ColumnPane,
@@ -599,7 +599,7 @@ export const createColumnGroupResize = (members: readonly ColumnResizeMember[]):
 
 // ツールパネルの「列」タブで引いた列を、置ける位置(ペインの中の 0..件数)へ寄せる関数。列見出しのドラッグと同じ決まりです。
 export const createColumnChooserDropClamp =
-  <T,>(tree: ColumnGroupTree, columns: readonly GridColumn<T>[]) =>
+  <T extends object,>(tree: ColumnGroupTree, columns: readonly GridColumn<T>[]) =>
   (columnKey: string, pane: ColumnPane, index: number): number => {
     const paneKeys = columns.filter((column) => getColumnPane(column) === pane).map((column) => column.key);
     return (

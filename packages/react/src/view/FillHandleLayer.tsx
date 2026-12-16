@@ -29,7 +29,7 @@ import { getActiveElement } from '@ishibashi0112/spreadsheet-grid-core/internal/
 
 // 描画部品が使うコントローラの面(行の型 T に依らない部分だけ)。
 type FillUiController = Pick<
-  FillHandleController<unknown>,
+  FillHandleController<object>,
   | 'toggleMenu'
   | 'closeMenu'
   | 'chooseKind'
