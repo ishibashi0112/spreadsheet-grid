@@ -511,11 +511,13 @@ describe('ラベル行(labelRow)', () => {
         if (!scroller) {
           throw new Error('スクロールの器がありません');
         }
+        // スクロール中の印(ssg-scroll-container--scrolling)は止まってから 0.12 秒で外れる。待つのが 60ms だと、
+        //   重いときに片方だけ外れて差になる(CI の solid-prod で 1 回)ので、外れるまで待つ(ほかの比較テストと同じ 120ms)。
         const scrollTo = async (top: number) => {
           await ctx.act(() => {
             scroller.scrollTop = top;
             scroller.dispatchEvent(new Event('scroll'));
-          }, 60);
+          }, 120);
         };
         ctx.snapshot('先頭(固定なし)');
         await scrollTo(45);
