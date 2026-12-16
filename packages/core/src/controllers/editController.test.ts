@@ -136,6 +136,41 @@ describe('editController', () => {
     expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
   });
 
+  // 追加(2.0.1 / SS-6): Solid 版は確定で書いた行をその場で反映します(onRowsChange の中で合わせ直しが走る)。そのとき、並べ替えで
+  //   動いた行へ編集とアクティブセルを付いていかせず、編集を終えます(React 版は書いた行と編集の終わりを 1 回で描く)。
+  it('確定の書き込みの中の合わせ直しは付いていかずに編集を終える(SS-6)', () => {
+    const c = createEditController<Row>();
+    const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }, { id: 3, qty: 3 }];
+    const t = makeArgs(rowsA, { row: 0, col: 0 }); // id=1 を編集中
+    const seen: { guard: boolean; types: string[] }[] = [];
+    t.args.onRowsChange = vi.fn((next: Row[]) => {
+      // qty の昇順に並べた表(id=1 は 9 になって最後へ)。
+      const sorted = [...next].sort((a, b) => a.qty - b.qty);
+      const derived = vi.fn<(a: GridUiAction) => void>();
+      c.align(
+        { getUiState: () => t.args.uiState, dispatch: derived },
+        { rowModel: makeRowModel(sorted), visibleColumns: t.args.visibleColumns, editorActionGuardRef: t.args.editorActionGuardRef },
+      );
+      seen.push({ guard: t.args.editorActionGuardRef.current, types: derived.mock.calls.map(([a]) => a.type) });
+    });
+    sync(c, t.args);
+    expect(c.commitEdit('9', 'down')).toEqual({ status: 'committed' });
+    expect(seen).toEqual([{ guard: true, types: ['edit/stop'] }]);
+    expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
+  });
+
+  it('確定の onRowsChange が投げたら再入抑止を外す(編集は開いたまま。SS-6)', () => {
+    const c = createEditController<Row>();
+    const t = makeArgs([{ id: 1, qty: 1 }], { row: 0, col: 0 });
+    t.args.onRowsChange = () => {
+      throw new Error('保存できない');
+    };
+    sync(c, t.args);
+    expect(() => c.commitEdit('9', 'down')).toThrow('保存できない');
+    expect(t.args.editorActionGuardRef.current).toBe(false);
+    expect(t.dispatch).not.toHaveBeenCalled();
+  });
+
   it('同じ座標のまま行キーも変わらない通常の再レンダーでは dispatch しない', () => {
     const c = createEditController<Row>();
     const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }];
@@ -226,6 +261,31 @@ describe('editController: 確定 / 取消後のフォーカス復帰', () => {
   const flushRaf = () => {
     for (const cb of rafCallbacks.splice(0)) cb(0);
   };
+
+  // 追加(2.0.1 / SS-6 の見直し): 書く前にルートへ移したフォーカスは、書く処理が投げたらエディタへ戻します(編集は開いたまま)。
+  it('確定の onRowsChange が投げたらフォーカスをエディタへ戻す(SS-6)', () => {
+    const root = document.createElement('div');
+    root.tabIndex = 0;
+    const box = document.createElement('div');
+    box.className = 'ssg-cell-editor';
+    const input = document.createElement('input');
+    box.appendChild(input);
+    root.appendChild(box);
+    document.body.append(root);
+    const c = createEditController<Row>();
+    const t = makeArgs([{ id: 1, qty: 1 }], { row: 0, col: 0 });
+    const focusedWhileWriting: (Element | null)[] = [];
+    t.args.onRowsChange = () => {
+      focusedWhileWriting.push(document.activeElement);
+      throw new Error('保存できない');
+    };
+    sync(c, { ...t.args, gridRootRef: { current: root } });
+    input.focus();
+    expect(() => c.commitEdit('9', 'down')).toThrow('保存できない');
+    expect(focusedWhileWriting).toEqual([root]);
+    expect(document.activeElement).toBe(input);
+    expect(t.args.editorActionGuardRef.current).toBe(false);
+  });
 
   it('フォーカスがどこにもない(body)ならグリッドへ戻す(Enter / Tab / Escape でエディタが外れた直後)', () => {
     const { root, c, t } = setup();

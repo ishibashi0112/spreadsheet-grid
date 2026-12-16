@@ -2,7 +2,7 @@
 //   行の並びが同じままで描く範囲だけが変わったとき(スクロール)は、範囲から出たデータ行の要素とセルの部品を入ってきた行に
 //   使い回し、中身の値だけを書き換える。renderCell の中身は行ごとに作り直す(中の状態を別の行へ持ち越さない)。行の並びが
 //   変わったとき(並べ替え・rows の差し替え)は使い回さない(React 版と同じく、別の行の要素が別の行に替わらない)。
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSignal, flush } from 'solid-js';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
@@ -92,10 +92,18 @@ describe('行の要素の使い回し', () => {
     }
     // 既定のセルは文字だけを書き換える(span はそのまま)。
     expect(after.some((row) => row.querySelector('[data-ssg-col-key="name"] .ssg-cell-value') === firstSpan)).toBe(true);
-    // 使い回した行には、次の次のフレームまで transition を止める属性が付く。
+    // 使い回した行には、transition を止める属性が付く。
     expect(after.some((row) => row.hasAttribute(REUSED_ROW_ATTRIBUTE))).toBe(true);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    expect(container.querySelectorAll(`[${REUSED_ROW_ATTRIBUTE}]`)).toHaveLength(0);
+    // 変更(2.0.1): スクロールの間(表のスクロールの印がある間)は外さず、止まってから次の次のフレームで外す。
+    const nextFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const scroller = container.querySelector<HTMLElement>('.ssg-scroll-container')!;
+    // jsdom では上の描き直しが長く、止まったとみなす時間(120ms)が先に過ぎることがあるので、もう一度 scroll を送ってから見る。
+    fireEvent.scroll(scroller);
+    expect(scroller.classList.contains('ssg-scroll-container--scrolling')).toBe(true);
+    await nextFrames();
+    expect(container.querySelectorAll(`[${REUSED_ROW_ATTRIBUTE}]`).length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(scroller.classList.contains('ssg-scroll-container--scrolling')).toBe(false));
+    await vi.waitFor(() => expect(container.querySelectorAll(`[${REUSED_ROW_ATTRIBUTE}]`)).toHaveLength(0));
     rekeys.stop();
   });
 

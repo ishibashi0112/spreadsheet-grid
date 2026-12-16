@@ -113,6 +113,24 @@ describe('React 版と同じ行単位の編集(editMode="row")', () => {
     });
   });
 
+  // 追加(2.0.1 / SS-6): 並べ替えた表で、保存した値で行が動くとき(アクティブセルは動いた行へ付いていかない)。
+  it('並べ替えた表の Enter の保存で行が動いても、アクティブセルは付いていかない(SS-6)', async () => {
+    await expectParity({
+      features: ['rowEdit'],
+      props: props({ initialState: { sort: [{ columnKey: 'qty', direction: 'asc' }] } }),
+      // onActiveCellChange は見ません(中身はセル単位の確定の比べで見る)。保存で行が動いたときの onRowEditStop との順は
+      //   Solid 版で逆です(1.20.0 から。どちらもイベントの後のマイクロタスクで、記録だけ = SS-7)。アクティブセルは logState で比べます。
+      watch: ['onRowsChange', 'onRowEditStop'],
+      steps: async (ctx) => {
+        await startEdit(ctx, 0, 2);
+        await typeInto(ctx, '9');
+        await press(ctx, 'Enter', { key: 'Enter' }, editorInput(ctx));
+        logState(ctx, 'Enter で保存(行は最後へ)');
+        ctx.snapshot('保存した後');
+      },
+    });
+  });
+
   it('validateRow のエラーの帯と欄の印・保存できない・Escape で取り消す', async () => {
     await expectParity({
       features: ['rowEdit'],

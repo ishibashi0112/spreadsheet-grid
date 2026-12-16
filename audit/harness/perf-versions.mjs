@@ -4,7 +4,11 @@
 //   2. 100 万行でセルを編集して確定する(数を打って Enter から描くまで・元に戻す Ctrl+Z から描くまで。中央値と、10 回の JS の時間)
 //   3. 列の多い表(?wide=190 = 約 200 列 × 2 万行)で縦に 3000px ずつ 120 回飛ぶ JS の時間(CDP の ScriptDuration)
 //   4. 同じ表で横に飛ぶ 60 回と、縦に 120px ずつ 120 回動かす JS の時間
-//   5. 同じ表のヒープと DOM のノード(GC の後。開いた直後 / スクロールした後)
+//      (3 と 4 は JS のほかに、スタイルの計算とレイアウトの時間も出す = CDP の RecalcStyleDuration / LayoutDuration。
+//      2.0.1 で、Solid 版の縦のスクロールのスタイルの計算が React 版の 2 倍あったのを JS の時間だけでは見落としていた)
+//   5. 同じ表のヒープと DOM のノード(GC の後。開いた直後 / スクロールした後 / もう一度同じだけスクロールした後。
+//      後の 2 つの差が大きければスクロールのたびにたまっている。2.0.1 で見つけた Solid 版の横のスクロールのメモリの不具合は、
+//      開いた直後とスクロールした後の 2 つだけを比べていて見落としていた)
 //   準備: 前の版のタグの作業ツリー(git worktree add /tmp/wt-old vX.Y.Z → pnpm install --offline)と今の作業ツリーで、
 //   同じハーネスを本番ビルドして配る(README の「版どうしで速さを比べる」)。
 //   OLD_BASE=http://127.0.0.1:5191/ NEW_BASE=http://127.0.0.1:5192/ node audit/harness/perf-versions.mjs [回数]
@@ -97,7 +101,12 @@ async function scrolls(version) {
   const run = async (step) => {
     const before = await metrics();
     await page.evaluate(step);
-    return scriptMs(before, await metrics());
+    const after = await metrics();
+    return {
+      script: scriptMs(before, after),
+      style: Math.round((after.RecalcStyleDuration - before.RecalcStyleDuration) * 1000),
+      layout: Math.round((after.LayoutDuration - before.LayoutDuration) * 1000),
+    };
   };
   const vertical = await run(async () => {
     const element = document.querySelector('.ssg-scroll-container');
@@ -139,20 +148,37 @@ async function memory(version) {
   };
   const load = await sample();
   await page.mouse.move(700, 300);
+  const scrollAround = async () => {
+    for (let k = 0; k < 3; k++) {
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(50);
+      }
+      for (let i = 0; i < 5; i++) {
+        await page.mouse.wheel(300, 0);
+        await page.waitForTimeout(50);
+      }
+      await page.waitForTimeout(400);
+    }
+  };
+  await scrollAround();
+  const scrolled = await sample();
+  // 同じだけ戻る向きにもう一度(行き来するたびにたまるものを見る)。
   for (let k = 0; k < 3; k++) {
     for (let i = 0; i < 10; i++) {
-      await page.mouse.wheel(0, 400);
+      await page.mouse.wheel(0, -400);
       await page.waitForTimeout(50);
     }
     for (let i = 0; i < 5; i++) {
-      await page.mouse.wheel(300, 0);
+      await page.mouse.wheel(-300, 0);
       await page.waitForTimeout(50);
     }
     await page.waitForTimeout(400);
   }
-  const scrolled = await sample();
+  await scrollAround();
+  const scrolledAgain = await sample();
   await browser.close();
-  return { load, scrolled };
+  return { load, scrolled, scrolledAgain };
 }
 
 // PERF_ONLY=edits,scrolls のように、測るものを選べる(既定はすべて)。
@@ -160,8 +186,8 @@ const ONLY = process.env.PERF_ONLY?.split(',');
 for (const [key, name, fn] of [
   ['ctrlEnd', 'Ctrl+End / Ctrl+Home(100 万行、ms)', ctrlEnd],
   ['edits', '編集の確定と元に戻す(100 万行、ms。scriptMs は 10 回の JS)', edits],
-  ['scrolls', 'スクロールの JS(約 200 列、ms。縦に飛ぶ 120 回 / 横に飛ぶ 60 回 / 120px ずつ 120 回)', scrolls],
-  ['memory', 'メモリ(約 200 列)', memory],
+  ['scrolls', 'スクロール(約 200 列、ms。縦に飛ぶ 120 回 / 横に飛ぶ 60 回 / 120px ずつ 120 回の JS・スタイルの計算・レイアウト)', scrolls],
+  ['memory', 'メモリ(約 200 列。開いた直後 / スクロールした後 / 行き来してもう一度スクロールした後)', memory],
 ]) {
   if (ONLY && !ONLY.includes(key)) continue;
   console.log(`== ${name}`);

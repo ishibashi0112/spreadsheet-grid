@@ -130,3 +130,48 @@ DOM を HEAD の `GridBodyLayer` と約 35 の状態で比べて同じ(選択・
 - ゲート: tsc × 2・eslint 0 件・ルートのテスト 2,925 / 2,925・Solid 版 418 / 418(足した 4 本を含む)・SSR 11 / 11・Solid 版の型・build:lib・size:check・types:check・examples:check・website の `next build`。
 - 初期 JS: Solid 版が増えた(main から solid-full +0.87 / solid-lite +0.84 / solid-standard +0.89KB = 170.83 / 97.83 / 125.22KB。文字だけのセルの部品と memo)ので、これまでと同じく上限を今の値 + 0.5KB(切り上げ)にした(171.4 / 98.4 / 125.8KB)。React 版は full 155.10KB(+0.01KB)。
 - ハーネス(監査ハーネスの全部、dev サーバー): Chromium は React 版・Solid 版とも 1,024 / 1,024、WebKitGTK は両方とも 939 / 942(既知の BR-3 の 1 件・BR-4 の 2 件だけ。React 版の `t-total` は 1 回目に WebDriver の起動の時間切れで止まり、回し直して 52 / 52)、Firefox 161 は両方とも 936 / 942。Firefox の 6 件は BR-4 の 2 件、上の「1.5.0 の後の残り」の `t-total`(big)の 3 件、`t-pinned` の「100 万行で最後までスクロールしても最終行は下の固定行のすぐ上」の 1 件。`t-pinned` の 1 件は `t-total`(big)と同じわけ: 1.5.1 で Firefox だけ縮めたスクロールの上限を 8M にしたので物理の 1px が約 4.5px になり、scrollTop が最大の 0.5px 手前で止まると最終行が 2.3px 重なる(確かめは 15M のとき = 1px が約 2.4px を前提に 2px まで許す)。1.5.0 の後の残りのときは上限を変える前に全部を回していたので出ていなかった。今回の変更はスクロールの位置に触れない。記録だけ(低)。`t-diff.mjs` は 40 / 40(5 つのシナリオ × 種 8 個 × 120 手)。
+
+## 2.0.0 の測り直しと 2.0.1(2026-12-16)
+
+ユーザーの依頼「Solid 版の横スクロールの速さなど、性能の改善。現状があまりよろしくないのでしたっけ？ 余裕が少しあるので、できるなら行っておきたい」。今の main(2.0.0)で React 版と Solid 版を測り直し、見つけた不具合と小さな詰めの案をカードで聞いた(「不具合の修正と小さな詰め」= メモリの不具合を直し、セルの余分な目印のノードと余分なスタイルの計算を減らす試作を測って、効いた分だけ入れる。ほかの案は「不具合の修正だけ」「作りを変える直しまで(行の memo をまとめる・イベントの委譲)」)。ブランチ `claude/project-thread-jhdb26`。
+
+測り方: `audit/harness/perf-versions.mjs`(本番のビルドどうし、Chromium、1440×900、`?s=basic&n=20000&wide=190` ほか。この作業で、スクロールの JS に加えてスタイルの計算とレイアウトの時間・メモリを「開いた直後 / スクロールした後 / 行き来してもう一度スクロールした後」の 3 つで出すようにした)。このコンテナは 12-15 の測りより約 2 倍遅いので、比べるのは同じ実行の中の比だけ。くわしい内訳は CDP の `Performance.getMetrics`(`RecalcStyleCount` / `LayoutCount` ほか)とトレース(`UpdateLayoutTree` / `Layout` の呼び出し元)、メモリはヒープのスナップショットの差とクロージャの場所で見た。
+
+### 分かったこと
+
+| ID | 重さ | 中身 | どうしたか |
+| --- | --- | --- | --- |
+| SS-1 | 高 | 横にスクロールするたびに Solid 版のメモリが増え続ける(約 200 列で 1 往復ごとに約 12〜15MB、6 往復で 17 → 153MB。React 版は 16MB で止まる)。シェルが表の部品へ `treeColumnKey={treeStage() ? treeColumnKey() : undefined}`(1.13.0 から)と `cellNotes={cellNotesActive() ? cellNoteIndex() : undefined}`(1.18.0 から)を渡していて、JSX の属性の中の三項演算は Solid のコンパイラが「読むたびに `memo()` を作る getter」にする。表の部品はセルの形を決める所(`For` のキーの関数 = 行の owner の下)でこれを読むので、横のスクロールで残る行の下に 1 ホイールあたり約 2,000 の memo がたまっていた。ツリーデータやメモを使わない表でも起きる | 直した(batch 1)。シェルで `createMemo` にしてから値を渡し、表の部品も自分の memo(`treeKey` / `notesIndex`)から読む(Solid 2.0 の手引き: 導ける値は memo にする)。`scrollOwners.test.tsx` が 4 つの構成で横に 20 回動かしたときの owner の増え方を検査する |
+| SS-2 | 記録の誤り | 2.0.0 の記録(`../2026-12-15-solid-idioms/README.md` の「速さと大きさ」)の「JS ヒープ(使用 / 確保)」は、実際は「開いた直後 / スクロールした後」だった。そのため Solid 版の 45MB(= SS-1)を見落としていた | 列の名前を直し、注記を足した。`perf-versions.mjs` はメモリを 3 つの時点で出し、名前も書く |
+| SS-3 | 中 | 縦のスクロールで Solid 版だけスタイルの計算が多い(約 200 列で縦に遠くへ 120 回飛ぶと約 4〜5 秒。React 版は約 2 秒)。使い回した行の印 `data-ssg-reused`(行の中の transition を止める `.ssg-body-row[data-ssg-reused] *` の規則)を 2 フレーム後に外していて、付けるたび・外すたびに行の全体のスタイルを計算し直し、外すための計算が 1 フレーム余分に入っていた(`RecalcStyleCount` が React 版の約 2 倍) | 直した(batch 2)。印はスクロールが止まってから外す(スクロールの器に `ssg-scroll-container--scrolling` がある間は外さず、なくなってから 2 フレーム後に外す。付いている行には付け直さない)。印をまったく付けない試作では行の中の動きが走ってかえって計算が増えたので、印は残す。Solid 版の比較テストの DOM の正規化は `data-ssg-reused` を比べない(スクロールの間は残るので) |
+| SS-4 | 試作・入れない | Solid 版の文字だけのセルと一般のセルは、値の後ろの `{trailingMark}`(メモの印などの差し込み口)が空のときもコメントの目印と空の文字のノードを残す(見えている範囲で約 1,400 個) | 空のときは差し込み口を作らない形を試したが、横の 60 回の JS は中央値 2,331 → 2,362ms で差が誤差の中だったので入れない |
+| SS-5 | 記録だけ | どちらの版も、遠くへ飛ぶたびに `@tanstack/virtual-core` の位置の読み取り(`scrollLeft`)でレイアウトを 1 回強制する。Solid 版はそのほかに 0.7〜2ms の小さな強制がある | 版の差の原因ではないので追わない |
+| SS-6 | 高(2.0.0 から) | ハーネスの `t-diff.mjs`(React 版と同じ操作を流して比べる)で 40 本中 2 本に差(basic seed=5 の 77 手目・label seed=2 の 86 手目)。今回の変更の前の 2.0.0 でも同じ差で、1.21.1 には無い。並べ替えた表で編集を `Enter` / `Tab` で確定し、書いた値で行の位置が変わると、Solid 版だけアクティブセルが一瞬その行の新しい位置へ移り(`onActiveCellChange` が 1 回多い)、そこへスクロールしてから下の行へ戻る(2,000 行・`score` の昇順で 203 行目を 99999 にすると、1,677 行目への通知が出て、スクロールが 7,200 → 7,308px で止まる。React 版と 1.21.1 は 7,200 のまま)。原因: core の `editController.commitEdit` は行を書いて(`onRowsChange`)から編集を終える(`stopEdit`)。2.0.0 の Solid 版は書いた行を `createOptimistic` でその場で出して反映し切るので、その反映の中の合わせ直し(`align` の編集の段)がエディタを開いたままの表を見て、編集とアクティブセルを動いた行へ付いていかせ、後の `stopEdit` がその合わせ直した値の上に積まれていた。行単位の編集の保存と入力行の下書きを行にするときも同じで、入力行では行にしたときの `onActiveCellChange` が出ていなかった。外へのフォーカスで確定したときは、エディタの要素が自分の blur の中で外れるので、その後の focusout がシェルへ届かず `data-ssg-pointer` が残っていた | 直した(batch 5)。core: 確定は行を書く前に再入抑止を立ててフォーカスをルートへ移し(`commitEdit` / `commitNewRowEdit`、行単位の編集は書く直前に呼ぶ `beforeSaveWrite`)、抑止が立っている間の合わせ直しは付いていかずに編集を終える(`align`)。書く処理が投げたら抑止を外し、フォーカスをエディタへ戻す(編集は開いたまま = 今までと同じ)。`activeCellFollows="row"` の付いていく段(`gridStateAlignment` の `followActiveRow`)は、抑止が立っている間を編集していないものとして付いていく(方向の無い確定で行が動くと、確定の後処理が動いた行へふつうの移動をしてスクロールと通知が出ていた。別視点の見直しで見つけ、2.0.0 でも同じだった)。React 版は書いた行と編集の終わりを 1 回で描くので、見える動きは変わらない。Solid 版: フォーカスの枠の目印は focusout ではなく blur の capture で外す。比較テスト 4 本(セル・`activeCellFollows="row"`・行単位の編集・入力行。並べ替えた表)と core のテスト 4 本 |
+| SS-7 | 記録だけ(1.20.0 から) | 並べ替えた表で行単位の編集を `Enter` で保存して行が動くと、Solid 版は `onRowEditStop` が行の動いた後の `onActiveCellChange` より先に来る(React 版は後)。どちらも同じイベントの後のマイクロタスクで、Solid 版の通知はグリッドの反映が終わった後にもう 1 段遅れて呼ぶため。1.21.1 でも同じ順 | 直さない(通知の中身は同じ。比較テストはこの 2 つの順を見ず、アクティブセルは状態で比べる) |
+
+### 入れたもの
+
+1. batch 1(3478e62): `packages/solid/src/SpreadsheetGrid.tsx` の `bodyTreeColumnKey` / `bodyCellNotes`、`view/GridBodyLayer.tsx` の `treeKey` / `notesIndex`、テスト `scrollOwners.test.tsx`。
+2. batch 2(8dc46aa): `primitives/reusedRow.ts`(印を外すのはスクロールが止まってから)、`rowReuse.test.tsx`(スクロールの間は残り、止まると外れる)、`parity/normalizeDom.ts`(`data-ssg-reused` を比べない)。
+3. batch 5: SS-6 の直し。core `controllers/editController.ts`(`commitEdit` / `commitNewRowEdit` / `align`)・`engine/rowEditController.ts`(`commitField` の `beforeSaveWrite`)・`engine/gridStateAlignment.ts`(`followActiveRow` の `editing`)、Solid 版 `SpreadsheetGrid.tsx`(フォーカスの枠の目印を blur の capture で外す)、テスト(core `editController.test.ts` / `rowEditController.test.ts`、Solid 版の比較テスト `editing` / `rowEdit` / `newRow` の「並べ替えた表」)。
+
+### 速さ(本番ビルド、Chromium、2 回ずつ)
+
+| 測ったもの | Solid 2.0.0 | Solid 2.0.1 | React 2.0.0 |
+| --- | --- | --- | --- |
+| 約 200 列で縦に遠くへ 120 回飛ぶ: JS / スタイル / レイアウト(ms) | 1,725〜1,925 / 4,038〜4,913 / 1,741〜2,074 | 1,521〜1,673 / 152〜168 / 1,788〜1,930 | 2,764〜3,116 / 1,981〜2,272 / 1,745〜1,988 |
+| 約 200 列で横に遠くへ 60 回飛ぶ: JS / スタイル / レイアウト(ms) | 2,511〜2,756 / 1,190〜1,354 / 807〜918 | 2,186〜2,532 / 1,150〜1,362 / 791〜969 | 1,310〜1,777 / 959〜1,312 / 753〜995 |
+| 120px ずつ 120 回: JS / スタイル / レイアウト(ms) | 783〜787 / 560 / 294〜297 | 656〜685 / 361〜415 / 277〜320 | 539〜585 / 212〜244 / 215〜239 |
+| 100 万行の `Ctrl+End` / `Ctrl+Home`(ms) | 49〜53 / 50〜54 | 39〜51 / 48〜55 | 53〜58 / 60 |
+| 書いて確定と元に戻すを 10 行(JS、ms) | 531〜533 | 513〜559 | 620〜626 |
+| JS ヒープ(MB、開いた直後 / スクロールした後 / 行き来してもう一度) | 17.3 / 45.5 / 73.1 | 16.7 / 21.4 / 21.5 | 12.6 / 16.0 / 16.1〜16.7 |
+
+縦に遠くへ飛ぶときの 1 回の作業の合計(CDP の `TaskDuration`)は Solid 版 約 10.9〜12.6 → 6.6〜7.4 秒(React 版 約 10.3〜11.1 秒)、少しずつのスクロールのスタイルの計算の回数は 236 → 121 回(React 版と同じ)。
+
+残る差: 横に遠くへ飛ぶときの JS は React 版の約 1.4〜1.7 倍(セルごとの Solid の部品の作り直し)、少しずつのスクロールのスタイルの計算は約 1.7 倍(使い回した行を DOM の中で動かす分とみられる)。詰めるには作りを変える直し(行の memo を 1 つにまとめる・セルごとの `pointerenter` をイベントの委譲にする。どちらも 11/28 の「見送った案」)が要り、今回は選ばなかった。
+
+### 確かめたこと
+
+- ゲート: tsc × 2・eslint 0 件・ルートのテスト 4,551 / 4,551・Solid 版 567 / 567(Solid 2.0.0 の開発と本番の変換)・SSR 13 / 13・Solid 版の型・build:lib・size:check(solid-full 324.92 → 325.09KB、上限 325.4KB の中。React 版は変わらない)・types:check・examples:check。
+- ハーネス(Chromium): Solid 版の開発の形(5179)・本番の変換(`SSG_AUDIT_SOLID_PROD=1`、5181)とも `audit:test` の全体 2,037 / 2,037(axe の SKIP 1)。`t-diff.mjs` は 38 / 40(差の 2 本は SS-6 = 2.0.0 からの別の不具合。変更の前の 2.0.0 でも同じ手で同じ差、1.21.1 のハーネスどうしでは差なし)。React 版と core のコードは変えていないので、React 版のハーネスは回していない。
+- batch 5(SS-6 の直し)の後: core を変えたので全部を回し直した。ゲートは tsc × 2・eslint 0 件・ルートのテスト 4,555 / 4,555・Solid 版 571 / 571(開発と本番の変換)・SSR 13 / 13・Solid 版の型・build:lib・size:check(full 300.59 / solid-full 325.35KB、上限 300.9 / 325.4KB の中。solid-full の残りは 0.05KB)・types:check・examples:check。ハーネス(Chromium)は `t-diff.mjs` 40 / 40(SS-6 の差は消えた)、`audit:test` の全体は React 版・Solid 版の開発の形・本番の変換とも 2,037 / 2,037。ブラウザで並べ替えた 2,000 行の表(`score` の昇順で 203 行目を 99999 に)を、既定と `activeCellFollows="row"` × `Enter` と表の外へのフォーカスの 4 通りで確かめ、通知・アクティブセル・スクロールが React 版と同じ(行単位の編集の保存と入力行も同じ)。別視点の見直し(1 回)の 2 件(書く処理が投げたときフォーカスがルートに残る = この直しで入った後退、`activeCellFollows="row"` の方向の無い確定のスクロール = 2.0.0 から)は直した。

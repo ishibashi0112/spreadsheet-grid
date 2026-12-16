@@ -171,7 +171,9 @@ REACT_BASE=http://127.0.0.1:5181/ SOLID_BASE=http://127.0.0.1:5182/ node audit/h
 
 `perf-versions.mjs` は同じフレームワークの 2 つの版(前の版のタグと今の作業ツリー)を、本番ビルドで交互に比べます。100 万行の
 `Ctrl+End` / `Ctrl+Home`、100 万行でセルを書いて確定する・元に戻す(描くまでの時間と 10 回の JS の時間)、列の多い表で縦・横に
-飛ぶときと少しずつ動かすときの JS の時間、ヒープと DOM のノード。`PERF_ONLY=edits,scrolls` のように測るものを選べます。
+飛ぶときと少しずつ動かすときの JS・スタイルの計算・レイアウトの時間、ヒープと DOM のノード(開いた直後・スクロールした後・
+行き来してもう一度スクロールした後。後の 2 つの差が大きければスクロールのたびにたまっている)。`PERF_ONLY=edits,scrolls` のように
+測るものを選べます。
 
 ```bash
 git worktree add /tmp/wt-old v1.21.1 && (cd /tmp/wt-old && pnpm install --offline && pnpm run build:lib)

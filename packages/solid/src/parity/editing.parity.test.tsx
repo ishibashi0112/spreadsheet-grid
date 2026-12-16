@@ -716,3 +716,56 @@ describe('確定の後処理の前に始めた次の編集(RV5-3)', () => {
     });
   });
 });
+
+// 追加(2.0.1 / SS-6): 並べ替えた表で、確定した値で行が動くとき。Solid 版は確定で書いた行をその場で反映するので、反映の中で
+//   編集とアクティブセルが動いた行へ付いていき、onActiveCellChange とスクロールがその行へ一瞬移っていました(2.0.0 から)。
+describe('並べ替えた表で確定した行が動くとき(SS-6)', () => {
+  it('Enter / Tab / 外へのフォーカスの確定で、アクティブセルは動いた行へ付いていかない', async () => {
+    await expectParity({
+      props: props({ initialState: { sort: [{ columnKey: 'qty', direction: 'asc' }] } }),
+      watch: ['onRowsChange', 'onActiveCellChange'],
+      steps: async (ctx) => {
+        await doubleClick(ctx, 1, 'qty');
+        await typeInto(ctx, '95');
+        await pressInEditor(ctx, 'Enter');
+        ctx.log('Enter の後', { active: call(ctx, 'getActiveCell') });
+        ctx.snapshot('Enter で確定(行は 10 番目へ)');
+        await doubleClick(ctx, 0, 'qty');
+        await typeInto(ctx, '100');
+        await pressInEditor(ctx, 'Tab');
+        ctx.log('Tab の後', { active: call(ctx, 'getActiveCell') });
+        ctx.snapshot('Tab で確定');
+        await doubleClick(ctx, 2, 'qty');
+        await typeInto(ctx, '1');
+        await ctx.act(() => {
+          editorInput(ctx).blur();
+        });
+        ctx.log('外へのフォーカスの後', { active: call(ctx, 'getActiveCell') });
+        ctx.snapshot('外へのフォーカスで確定');
+      },
+    });
+  });
+
+  // activeCellFollows="row" では、方向の無い確定(外へのフォーカス)で動いた行へアクティブセルが付いていき、通知は出ない
+  //   (行のキーが同じ)。Enter は確定する前の並びで下の行へ。
+  it('activeCellFollows="row" では方向の無い確定で動いた行へ付いていく(通知なし)', async () => {
+    await expectParity({
+      props: props({ initialState: { sort: [{ columnKey: 'qty', direction: 'asc' }] }, activeCellFollows: 'row' }),
+      watch: ['onRowsChange', 'onActiveCellChange'],
+      steps: async (ctx) => {
+        await doubleClick(ctx, 1, 'qty');
+        await typeInto(ctx, '95');
+        await ctx.act(() => {
+          editorInput(ctx).blur();
+        });
+        ctx.log('外へのフォーカスの後', { active: call(ctx, 'getActiveCell') });
+        ctx.snapshot('外へのフォーカスで確定(行に付いていく)');
+        await doubleClick(ctx, 0, 'qty');
+        await typeInto(ctx, '100');
+        await pressInEditor(ctx, 'Enter');
+        ctx.log('Enter の後', { active: call(ctx, 'getActiveCell') });
+        ctx.snapshot('Enter で確定');
+      },
+    });
+  });
+});

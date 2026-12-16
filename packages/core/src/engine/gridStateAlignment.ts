@@ -169,7 +169,11 @@ export const createGridStateAlignment = <T extends object>(parts: {
       rowModel: inputs.rowModel,
       // セル / 行の選択のドラッグだけ(列幅のドラッグ中などは付いていく。1.2.0 の見直し QG-4)。
       dragging: state.dragState?.type === 'selection' && state.dragState.selectionKind !== 'col',
-      editing: state.editingCell !== null,
+      // 変更(2.0.1 / SS-6 の見直し): 確定の途中(再入抑止が立っている = すぐ後に編集を終える)は編集していないものとして
+      //   付いていきます。Solid 版は確定で書いた行をエディタを閉じる前に反映するので、ここで付いていかないと、方向の無い確定
+      //   (外へのフォーカス・候補を押す)で行が動いたとき、後の描画で行モデルが変わらず付いていけず、確定の後処理が動いた行へ
+      //   ふつうの移動をして(通知とスクロール)いました。React 版は書いた行と編集の終わりを 1 回で描くので、ここは編集していない。
+      editing: state.editingCell !== null && !inputs.editorActionGuardRef.current,
       dispatch,
     });
   };

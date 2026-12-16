@@ -87,7 +87,8 @@ describe('editController の行の編集の口', () => {
     const port = makePort({ type: 'stay' });
     const t = setup(port);
     expect(t.c.commitEdit('5', undefined)).toEqual({ status: 'committed' });
-    expect(port.commitField).toHaveBeenCalledWith({ row: 0, col: 0 }, columns[0], '5', undefined, undefined);
+    // 変更(2.0.1 / SS-6): 6 つ目は、保存して行を書く直前に呼ぶ関数(再入抑止とフォーカスの移動)。
+    expect(port.commitField).toHaveBeenCalledWith({ row: 0, col: 0 }, columns[0], '5', undefined, undefined, expect.any(Function));
     expect(t.onRowsChange).not.toHaveBeenCalled();
     expect(t.dispatch.mock.calls.some(([a]) => a.type === 'edit/stop')).toBe(true);
   });

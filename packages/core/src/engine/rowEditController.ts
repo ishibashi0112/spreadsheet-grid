@@ -187,6 +187,8 @@ export type RowEditController<T extends object> = {
     committedValue: unknown,
     direction: EditorCommitDirection | undefined,
     option: GridSelectEditorOption | undefined,
+    // 追加(2.0.1 / SS-6): 確定で行を保存するとき、行を書く直前に呼ぶ関数(editController が再入抑止を立ててフォーカスを移す)。
+    beforeSaveWrite?: (() => void) | undefined,
   ) => RowEditFieldOutcome;
   // editController から: 行のキーで届いた確定(閉じた後の custom エディタの ctx.commit・表から外れた行の打ちかけ)。編集中の行なら
   //   下書きへ書いて結果を、ほかの行なら null。
@@ -679,6 +681,11 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       }
       const next = current.rows.slice();
       next[index] = draft;
+      // 追加(2.0.1 / SS-6): エディタの確定で保存するときは、書く前に editController に知らせます(Solid 版は書いた行をその場で
+      //   反映するので、エディタを開いたままの表を合わせ直すと、並べ替えで動いた行へ編集とアクティブセルが付いていっていた)。
+      const beforeWrite = beforeSaveWrite;
+      beforeSaveWrite = null;
+      beforeWrite?.();
       current.commitRows(next);
     } else {
       // 書く口が無い(onRowsChange が無い)。書けないので取り消します。
@@ -691,6 +698,8 @@ export const createRowEditController = <T extends object>(): RowEditController<T
 
   // 保存して行を出てよいか(検査を通らなければ false。取り消して終えたときも true = 行の編集はもう無い)。
   const save = (): boolean => saveOutcome() !== 'invalid';
+  // 追加(2.0.1 / SS-6): エディタの確定(commitField)からの保存で、行を書く直前に呼ぶ関数(saveOutcome が 1 回だけ呼ぶ)。
+  let beforeSaveWrite: (() => void) | null = null;
 
   const focusRoot = () => {
     const el = args?.gridRootRef.current ?? null;
@@ -1108,7 +1117,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
   // 配っている途中のキーが、候補の一覧を開いたエディタで押されたか(Enter = 候補を選ぶ・Esc = 一覧を閉じる。行は保存 / 取消しない)。
   const listKeyInFlight = (): boolean => listKey !== null && listKey === keyInFlight();
 
-  const commitField: RowEditController<T>['commitField'] = (cell, column, committedValue, direction, option) => {
+  const commitField: RowEditController<T>['commitField'] = (cell, column, committedValue, direction, option, beforeWrite) => {
     const current = args;
     if (current === null) {
       return { type: 'stay' };
@@ -1172,7 +1181,14 @@ export const createRowEditController = <T extends object>(): RowEditController<T
         ? { type: 'field', cell: { row: cell.row, col }, select: true }
         : { type: 'strip', button: intent === 'next' ? 'save' : 'cancel' };
     }
-    if (save()) {
+    beforeSaveWrite = beforeWrite ?? null;
+    let saved: boolean;
+    try {
+      saved = save();
+    } finally {
+      beforeSaveWrite = null;
+    }
+    if (saved) {
       return { type: 'saved' };
     }
     const errorCol = firstErrorCol(current, s, overlay(s, real));
