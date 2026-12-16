@@ -11,6 +11,10 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 2.0.1 — 2026-12-17
+
+React 版と core の変更はありません(Solid 版だけの変更は [Solid 版の変更履歴](./packages/solid/CHANGELOG.md)の 2.0.1)。
+
 ## 2.0.0 — 2026-12-16
 
 ### 追加
