@@ -97,6 +97,25 @@ describe('React 版と同じ入力行(newRow)', () => {
     });
   });
 
+  // 追加(2.0.1 / SS-6): 並べ替えた表で入力行を行にするとき(反映の中でアクティブセルを次の入力行へ付いていかせない)。
+  it('並べ替えた表で打って Enter で行にする(通知は React 版と同じ。SS-6)', async () => {
+    await expectParity({
+      features: ['newRow'],
+      props: props({ initialState: { sort: [{ columnKey: 'name', direction: 'asc' }] } }),
+      watch: ['onRowsChange', 'onActiveCellChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          ctx.log('focusNewRow', call(ctx, 'focusNewRow'));
+        });
+        await press(ctx, 'F2', { key: 'F2' });
+        await typeInto(ctx, 'aaa');
+        await press(ctx, 'Enter', { key: 'Enter' }, editorInput(ctx));
+        logState(ctx, 'Enter で行にした(先頭へ並ぶ)');
+        ctx.snapshot('行にした後');
+      },
+    });
+  });
+
   it('Tab で下書き(✎)・アクティブセルが出たら行にする・Escape で下書きを捨てる', async () => {
     await expectParity({
       features: ['newRow'],

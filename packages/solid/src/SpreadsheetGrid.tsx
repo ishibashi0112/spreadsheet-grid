@@ -4973,13 +4973,24 @@ function GridShellBody<T extends object>(
     // ポインタで操作を始めたら目印(キーボードで動かしたときだけフォーカスの枠を出す)。
     const onDown = () => element.setAttribute('data-ssg-pointer', '');
     const onKey = () => element.removeAttribute('data-ssg-pointer');
+    // フォーカスがグリッドの外へ移ったら目印を外します(ウィンドウを切り替えたとき = document.hasFocus() が false は外さない)。
+    // 変更(2.0.1 / SS-6): focusout ではなく blur の capture で見ます。並べ替えた表で外へのフォーカスで確定して行が動くと、
+    //   確定で書いた行をその場で反映してエディタの要素を外すので、その後の focusout がシェルへ届きませんでした(外した要素から
+    //   始まるイベントは祖先へ伝わらない)。blur はエディタの確定より前にシェルの capture を通ります。
+    const onBlur = (event: FocusEvent) => {
+      if (!element.contains(event.relatedTarget as Node | null) && document.hasFocus()) {
+        element.removeAttribute('data-ssg-pointer');
+      }
+    };
     element.addEventListener('pointermove', onMove, { capture: true });
     element.addEventListener('pointerdown', onDown, { capture: true });
     element.addEventListener('keydown', onKey, { capture: true });
+    element.addEventListener('blur', onBlur, { capture: true });
     return () => {
       element.removeEventListener('pointermove', onMove, { capture: true });
       element.removeEventListener('pointerdown', onDown, { capture: true });
       element.removeEventListener('keydown', onKey, { capture: true });
+      element.removeEventListener('blur', onBlur, { capture: true });
     };
   });
 
@@ -6372,11 +6383,6 @@ function GridShellBody<T extends object>(
               if (hoverCross()) {
                 setHoveredColumnIndex(null);
               }
-            }
-          }}
-          onFocusOut={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null) && document.hasFocus()) {
-              event.currentTarget.removeAttribute('data-ssg-pointer');
             }
           }}
         >

@@ -240,6 +240,25 @@ describe('エディタの確定の行き先', () => {
     expect(t.onRowEditStop).toHaveBeenCalledWith(expect.objectContaining({ rowKey: 2, reason: 'save', changed: true }));
   });
 
+  // 追加(2.0.1 / SS-6): 確定で保存するときは、行を書く直前に editController の関数を呼びます(再入抑止とフォーカスの移動)。
+  it('Enter の保存は書く直前に beforeSaveWrite を呼ぶ(書かない・検査を通らないときは呼ばない)', () => {
+    const order: string[] = [];
+    const t = setup();
+    t.commitRows.mockImplementation(() => order.push('commitRows'));
+    t.open({ row: 1, col: 1 });
+    t.duringKey({ key: 'Enter' }, () =>
+      t.controller.commitField({ row: 1, col: 1 }, qtyCol, '9', 'down', undefined, () => order.push('beforeSaveWrite')),
+    );
+    expect(order).toEqual(['beforeSaveWrite', 'commitRows']);
+    // 値が変わっていない保存(書かない)。
+    const hook = vi.fn();
+    const u = setup();
+    u.open({ row: 1, col: 1 });
+    u.duringKey({ key: 'Enter' }, () => u.controller.commitField({ row: 1, col: 1 }, qtyCol, '2', 'down', undefined, hook));
+    expect(u.commitRows).not.toHaveBeenCalled();
+    expect(hook).not.toHaveBeenCalled();
+  });
+
   it('値が変わっていなければ保存しても書かない', async () => {
     const t = setup();
     t.open({ row: 1, col: 1 });

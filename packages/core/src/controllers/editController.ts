@@ -94,6 +94,8 @@ export type EditRowEditPort<T extends object> = {
     committedValue: unknown,
     direction: EditorCommitDirection | undefined,
     option: GridSelectEditorOption | undefined,
+    // 追加(2.0.1 / SS-6): 確定で行を保存するとき、行を書く直前に呼ぶ関数(再入抑止を立ててフォーカスを移す)。
+    beforeSaveWrite?: (() => void) | undefined,
   ) => EditRowEditFieldOutcome;
   cancelField: (viewRow: number) => 'row' | 'field' | null;
   focusStrip: (button: 'save' | 'cancel') => boolean;
@@ -450,6 +452,16 @@ export const createEditController = <T extends object>(): EditController<T> => {
     // 座標は変わっていないのに行 / 列のキーが変わった = 編集中に rows / columns が差し替わった。
     //   同一性を手がかりに現在位置を探し、見つかれば editingCell をそこへ再ターゲット(RD-1)、
     //   見つからなければ編集を終了します(RD-3: editingCell が残ってキー操作が全滅するのを防ぐ)。
+    // 追加(2.0.1 / SS-6): ガードが立っている = グリッドが確定で行を書いて、すぐ編集を終える途中です(commitEdit)。付いて
+    //   いかずに、ここで編集を終えます(React 版は書いた行と編集の終わりを 1 回で描くので、この形を見ない。Solid 版は書いた
+    //   行をその場で反映するので、付いていかせると編集とアクティブセルが動いた行へ移っていた)。消えた行のときも同じです
+    //   (打ちかけは確定したところ)。
+    if (view.editorActionGuardRef.current) {
+      identity = null;
+      draftFlush = null;
+      context.dispatch(gridActions.stopEdit());
+      return;
+    }
     const located = locateIdentity(view, identity);
     if (located) {
       identity = { ...identity, cell: located };
@@ -460,9 +472,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
       // 変更(2.0.0): 編集を終えるのはここ(導く値)。打ちかけの確定とフォーカスは次の update で(finishLostEdit)。
       const lost = identity;
       identity = null;
-      const flush = view.editorActionGuardRef.current ? null : draftFlush;
+      const flush = draftFlush;
       draftFlush = null;
-      pendingEnd = view.editorActionGuardRef.current ? null : { kind: 'lost', identity: lost, flush };
+      pendingEnd = { kind: 'lost', identity: lost, flush };
       context.dispatch(gridActions.stopEdit());
     }
   };
@@ -729,13 +741,24 @@ export const createEditController = <T extends object>(): EditController<T> => {
 
   // 追加(AP-05): エディタの中のキーで確定・取消したときは、エディタが外れる前にフォーカスをルートへ移します(ガードを
   //   立てた後に呼ぶ = 移したことによるエディタの blur の確定は空振りになる)。移したら true。
-  const moveFocusToRootFromEditor = (): boolean => {
+  // 変更(2.0.1 / SS-6 の見直し): フォーカスがあったエディタの中の要素を返します(移さなかったら null)。行を書く前に移すように
+  //   したので、書く処理が投げたときに戻すため(returnFocusToEditor)。
+  const takeFocusFromEditor = (): HTMLElement | null => {
     const root = args?.gridRootRef.current ?? null;
     if (!isFocusInsideEditor(root)) {
-      return false;
+      return null;
     }
+    const active = getActiveElement(root) as HTMLElement | null;
     root.focus({ preventScroll: true });
-    return true;
+    return active;
+  };
+  const moveFocusToRootFromEditor = (): boolean => takeFocusFromEditor() !== null;
+  // 追加(2.0.1 / SS-6 の見直し): 行を書く処理(利用者の onRowsChange など)が投げたら、書く前にルートへ移したフォーカスを
+  //   エディタへ戻します。編集は開いたままなので、直す前と同じくキーと Escape がエディタに届くように。
+  const returnFocusToEditor = (editor: HTMLElement | null) => {
+    if (editor !== null && editor.isConnected && typeof editor.focus === 'function') {
+      editor.focus({ preventScroll: true });
+    }
   };
 
   // 追加(1.7.0): select の fillRow で書く項目(無ければ null)。行のキーは今の位置の行で引きます。
@@ -826,16 +849,26 @@ export const createEditController = <T extends object>(): EditController<T> => {
     const pastLastColumn = direction === 'right' && (intendedCell.col > visibleColumns.length - 1 || !hasEditableColumnAfter());
     let target = intendedCell;
     let targetRowKey: GridRowKey | undefined = intendedCell.row === editingCell.row ? NEW_ROW_KEY : undefined;
+    // 変更(2.0.1 / SS-6): ガードを立ててフォーカスを移すのを、下書きを行にする(onRowsChange)前にしました(commitEdit と同じ
+    //   わけ。Solid 版で、行にした反映の中の合わせ直しが入力行の編集とアクティブセルを次の入力行へ付いていかせ、
+    //   onActiveCellChange が React 版・1.21.1 と違っていた)。
+    editorActionGuardRef.current = true;
+    const movedFrom = takeFocusFromEditor();
+    const immediate = movedFrom !== null;
     if ((direction === 'down' || pastLastColumn) && entry.hasDraft()) {
-      entry.commit();
+      try {
+        entry.commit();
+      } catch (error) {
+        editorActionGuardRef.current = false;
+        returnFocusToEditor(movedFrom);
+        throw error;
+      }
       const firstCol = resolveFirstEditableColIndex(visibleColumns, current.readOnly);
       target = { row: editingCell.row, col: pastLastColumn && firstCol >= 0 ? firstCol : editingCell.col };
       targetRowKey = NEW_ROW_KEY;
     } else if (direction === 'down') {
       targetRowKey = NEW_ROW_KEY;
     }
-    editorActionGuardRef.current = true;
-    const immediate = moveFocusToRootFromEditor();
     scheduleAfterEdit(
       target,
       direction === undefined ? { activeCell: uiState.activeCell, selection: uiState.selection } : null,
@@ -857,6 +890,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     committedValue: unknown,
     direction: EditorCommitDirection | undefined,
     option: GridSelectEditorOption | undefined,
+    beforeSaveWrite: () => void,
   ): EditorCommitResult | null => {
     const { visibleColumns, uiState, dispatch, editorActionGuardRef } = current;
     const column = visibleColumns[editingCell.col];
@@ -864,7 +898,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       dispatch(gridActions.stopEdit());
       return { status: 'noop' };
     }
-    const outcome = rowEdit.commitField(editingCell, column, committedValue, direction, option);
+    const outcome = rowEdit.commitField(editingCell, column, committedValue, direction, option, beforeSaveWrite);
     switch (outcome.type) {
       case 'saved':
         return null;
@@ -960,8 +994,28 @@ export const createEditController = <T extends object>(): EditController<T> => {
     }
     // 追加(1.20.0 / 行単位の編集): 行の編集の行は行の編集の下書きへ書きます(保存したら下のセル単位と同じ後処理)。
     let rowEditSaved = false;
+    // 追加(2.0.1 / SS-6): 行を保存する前にフォーカスをルートへ移したか(下の後処理をすぐに = セル単位の確定と同じ)。
+    let focusMovedBeforeSave = false;
+    let editorBeforeSave: HTMLElement | null = null;
     if (args.rowEdit?.owns(editingCell.row) === true) {
-      const routed = commitRowEditField(args, args.rowEdit, editingCell, committedValue, direction, option);
+      // 追加(2.0.1 / SS-6): 行を保存して書く直前に、セル単位の確定と同じく再入抑止を立ててフォーカスを移します(下の書く前と同じ
+      //   わけ)。書く処理が投げたら再入抑止を外します(編集は開いたまま)。
+      let guardedForSave = false;
+      let routed: EditorCommitResult | null;
+      try {
+        routed = commitRowEditField(args, args.rowEdit, editingCell, committedValue, direction, option, () => {
+          guardedForSave = true;
+          editorActionGuardRef.current = true;
+          editorBeforeSave = takeFocusFromEditor();
+          focusMovedBeforeSave = editorBeforeSave !== null;
+        });
+      } catch (error) {
+        if (guardedForSave) {
+          editorActionGuardRef.current = false;
+          returnFocusToEditor(editorBeforeSave);
+        }
+        throw error;
+      }
       if (routed !== null) {
         return routed;
       }
@@ -1008,6 +1062,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
       (startValue !== undefined &&
         !Object.is(startValue.value, currentValue) &&
         isUnchangedEditorCommit(column, startValue.value, committedValue, row));
+    // 変更(2.0.1 / SS-6): 書く処理はここで決めて(検査で拒むときはエディタを開いたまま戻る)、下でガードとフォーカスの移動の
+    //   後に呼びます。
+    let write: (() => void) | null = null;
     if (!unchanged && applyServerSideCellEdits) {
       const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
       const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
@@ -1025,10 +1082,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
           return { status: 'rejected', message: rowError };
         }
       }
-      applyServerSideCellEdits([
-        { viewIndex: editingCell.row, column, value: parsedValue },
-        ...toFillRowEdits<T>(fill, editingCell.row),
-      ]);
+      write = () =>
+        applyServerSideCellEdits([
+          { viewIndex: editingCell.row, column, value: parsedValue },
+          ...toFillRowEdits<T>(fill, editingCell.row),
+        ]);
     } else if (!unchanged && onRowsChange) {
       const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
       const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
@@ -1055,13 +1113,29 @@ export const createEditController = <T extends object>(): EditController<T> => {
           return { status: 'rejected', message: rowError };
         }
       }
-      onRowsChange(nextRows);
+      write = () => onRowsChange(nextRows);
     }
 
     // 旧実装と同じ順序: ガード → rAF 予約 → stopEdit。
     // 変更(AP-05): エディタの中のキーで確定したときは、予約の前にフォーカスをルートへ移します。
+    // 変更(2.0.1 / SS-6): ガードを立ててフォーカスを移すのを、行を書く前にしました。Solid 版は書いた行をその場で反映する
+    //   (onRowsChange の後の反映。primitives/userCallback)ので、書いた後にすると、反映の中の合わせ直し(align)が
+    //   エディタを開いたままの表を見て、並べ替えで動いた行へ編集とアクティブセルを付いていかせていました(通知と
+    //   スクロールが一瞬その行へ。2.0.0 から)。ガードが立っている間の合わせ直しは付いていかずに編集を終えます(align)。
+    //   React 版は書いた行と編集の終わりを 1 回で描くので、見える動きは変わりません。
     editorActionGuardRef.current = true;
-    const immediate = moveFocusToRootFromEditor();
+    const movedFrom = takeFocusFromEditor();
+    const immediate = movedFrom !== null || focusMovedBeforeSave;
+    if (write !== null) {
+      try {
+        write();
+      } catch (error) {
+        // 利用者の onRowsChange が投げた。編集は開いたまま(これまでと同じ)で、再入抑止を外し、フォーカスをエディタへ戻します。
+        editorActionGuardRef.current = false;
+        returnFocusToEditor(movedFrom);
+        throw error;
+      }
+    }
     // 追加(1.2.0 の確かめ直し K): 'row' では移動の先の行を確定した時点の並び(書き込む前の行モデル)のキーで覚えます。
     let targetRowKey: GridRowKey | undefined;
     if (args.followsRow === true) {
