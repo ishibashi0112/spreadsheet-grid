@@ -6,6 +6,8 @@
 //   - コメントと空の文字は捨て、隣り合う文字はつなぐ(フレームワークが文字を分けて置く差を消す)。
 //   - 入力欄は今の値(プロパティ)を比べ、input の value 属性と textarea の中の文字は見ない(React は制御された入力欄の
 //     defaultValue = value 属性 / textarea の中の文字も書き、Solid はプロパティだけを書く。画面と読み上げに出るのはプロパティ)。
+//   - 使い回した行の印(data-ssg-reused。Solid 版だけが別の行に使い回した行の要素へ付ける内部の属性で、React 版は新しい
+//     要素なので付かない)は比べない。2.0.1 からスクロールの間は付いたままにするので、スクロールの直後の DOM に残る。
 //   違いが出たら、行の差分でどの要素のどの属性かが分かる。
 
 const ID_REFERENCE_ATTRIBUTES = new Set([
@@ -49,6 +51,9 @@ const normalizeAttributes = (element: Element, ids: IdMap): string => {
     // 入力欄の value と、チェックボックスの checked は属性ではなくプロパティで比べる(下)。React は制御された checked を
     //   最初に描いたときだけ属性にも書く(後の変化は属性に出ない)ので、属性は比べても意味が無い。
     if ((name === 'value' || name === 'checked') && element.tagName === 'INPUT') {
+      continue;
+    }
+    if (name === 'data-ssg-reused') {
       continue;
     }
     const raw = element.getAttribute(name) ?? '';
