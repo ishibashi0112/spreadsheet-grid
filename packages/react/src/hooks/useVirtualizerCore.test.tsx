@@ -1,13 +1,13 @@
-// 追加: useVirtualizerCore(@tanstack/virtual-core の薄い React アダプタ)のテストです。
-//   core はスクロール停止の判定(isScrollingResetDelay)を setTimeout で遅らせ、購読解除でもその timer を
-//   消さないため、スクロール直後にアンマウントすると timer から onChange が呼ばれます。アンマウント後の
-//   通知は捨てる(再描画も利用側の onChange も呼ばない)ことを固定します。jsdom のテストではファイル
-//   終了後に window が無い状態で timer が走り、未処理の例外(window is not defined)になっていました。
+// 追加: useVirtualizerCore(1 本の軸の仮想化 = core controllers/axisVirtualizer の薄い React アダプタ)のテストです。
+//   スクロール停止の判定(isScrollingResetDelay)は setTimeout で遅れて通知します。スクロール直後にアンマウントしても
+//   その timer から通知しない(再描画も利用側の onChange も呼ばない)ことを固定します。jsdom のテストではファイル
+//   終了後に window が無い状態で timer が走り、未処理の例外(window is not defined)になっていました
+//   (@tanstack/virtual-core を使っていた頃。今の部品は外したときに timer も片付けます)。
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { useState } from 'react';
-import type { Virtualizer } from '@tanstack/virtual-core';
+import type { AxisVirtualizer } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/axisVirtualizer';
 
 import { useVirtualizerCore } from './useVirtualizerCore';
 
@@ -28,7 +28,7 @@ function Harness({ onChange }: { onChange: () => void }) {
 }
 
 // 追加(BR-1 見直し): 大きさの観測を差し替えたテスト用(ResizeObserver のコールバックを手で呼ぶ)。
-function RectHarness({ onInstance }: { onInstance: (instance: Virtualizer<HTMLDivElement, Element>) => void }) {
+function RectHarness({ onInstance }: { onInstance: (instance: AxisVirtualizer) => void }) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const virtualizer = useVirtualizerCore({
     count: 100,
@@ -86,9 +86,9 @@ describe('useVirtualizerCore', () => {
       },
     );
     try {
-      const holder: { instance: Virtualizer<HTMLDivElement, Element> | null } = { instance: null };
+      const holder: { instance: AxisVirtualizer | null } = { instance: null };
       render(<RectHarness onInstance={(next) => (holder.instance = next)} />);
-      // @tanstack/virtual-core 3.19 から、通知の entry ではなく要素の clientWidth / clientHeight を読みます。
+      // 通知の entry ではなく要素の clientWidth / clientHeight を読みます(@tanstack/virtual-core 3.19 と同じ)。
       const element = holder.instance?.scrollElement;
       if (!element) {
         throw new Error('scroll element が無い');

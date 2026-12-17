@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 
 // SpreadsheetGrid のライブラリビルド設定です(npm 配布物 dist を生成)。
 //   - デモ app 用の vite.config.ts とは分離します。デモは `npm run dev` / `npm run build:demo`。
-//   - entry は公開バレル index.ts。react / react-dom / @tanstack/virtual-core はバンドルせず
+//   - entry は公開バレル index.ts。react / react-dom と core はバンドルせず
 //     外部化し、利用側(peer / 依存)が解決します。サブパス import も正規表現で除外します。
 //   - styles.css は JS から分離して単一の dist/style.css へ抽出します(自動注入はしません)。
 //     利用側は `import '<pkg>/style.css'` で読み込みます。@layer ssg-base 版の style.layer.css は
@@ -31,13 +31,13 @@ export default defineConfig({
       fileName: (format, entryName) => `${entryName}.${format === 'es' ? 'js' : 'cjs'}`,
     },
     rollupOptions: {
-      // react 系と virtual-core を外部化(サブパス import も含めて除外)。
+      // react 系を外部化(サブパス import も含めて除外)。
       //   変更(非依存化 ②): @tanstack/react-virtual → @tanstack/virtual-core(React アダプタは自前)。
+      //   変更(2026-12-18 / 依存ゼロ): virtual-core をやめ、仮想化は core の controllers/axisVirtualizer。
       // 追加(非依存化 ⑤-2): core パッケージ(サブパス import 含む)も外部化します(利用側の dependencies で解決)。
       external: (id) =>
         /^react($|\/)/.test(id) ||
         /^react-dom($|\/)/.test(id) ||
-        /^@tanstack\/virtual-core($|\/)/.test(id) ||
         /^@ishibashi0112\/spreadsheet-grid-core($|\/)/.test(id),
       output: {
         // 公開バレルは named export のみ。

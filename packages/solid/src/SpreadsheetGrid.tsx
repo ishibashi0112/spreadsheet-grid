@@ -2088,7 +2088,7 @@ function GridShellBody<T extends object>(
   //   columnVirtualizer の items() の中で同じ流れで測り直すので、ここでは何もしない(primitives/columnVirtualizer の measureKey)。
   const measuredByColumnVirtualizer = { measure: () => {} };
   const centerEntries = () => paneLayout().center.entries;
-  const columnVirtualizer = createColumnVirtualizer<HTMLDivElement>(() => {
+  const columnVirtualizer = createColumnVirtualizer(() => {
     const entries = centerEntries();
     return {
       horizontal: true,
