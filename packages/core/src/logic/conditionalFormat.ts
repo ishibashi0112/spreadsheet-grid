@@ -17,6 +17,7 @@ import type {
   RowModel,
 } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
+import { createBlockStatsTracker, type BlockStatsColumn } from './blockStats';
 
 export type ConditionalFormatStats = { min: number; max: number };
 export type ConditionalFormatStatsMap = ReadonlyMap<string, ConditionalFormatStats>;
@@ -108,15 +109,47 @@ export type ConditionalFormatStatsResolver<T extends object> = (
 
 // 集計のメモ化です。入力(rowModel / columns)の参照が同じなら再集計せず、再集計しても内容が同じなら前回の
 //   Map の参照を返します(GridBodyRow の memo が参照比較のため、編集で min / max が変わらない限り行を再描画しない)。
+// 変更(大量行の速さ / P3-02): 行パイプラインの素の行モデルと行グループの行モデル(flatSource を持つ = ラベル行・ツリー・差分の表示・
+//   行の編集の下書きが無い clientSide)では、min / max を区切りごとに持ち(logic/blockStats)、変わった区切りだけを数え直します(並べ替えだけなら
+//   数え直さない)。それ以外の行モデルは今までどおりビュー行をすべて数えます。
 export const createConditionalFormatStatsResolver = <T extends object>(): ConditionalFormatStatsResolver<T> => {
   let lastRowModel: RowModel<T> | null = null;
   let lastColumns: readonly GridColumn<T>[] | null = null;
   let lastResult: ConditionalFormatStatsMap = EMPTY_CONDITIONAL_FORMAT_STATS;
+  const tracker = createBlockStatsTracker<T>();
+  let targets: GridColumn<T>[] = [];
+  let specs: BlockStatsColumn<T>[] = [];
   return (rowModel, columns) => {
     if (rowModel === lastRowModel && columns === lastColumns) {
       return lastResult;
     }
-    const next = collectConditionalFormatStats(rowModel, columns);
+    if (columns !== lastColumns) {
+      targets = columns.filter((column) => needsStats(column.conditionalFormat));
+      specs = targets.map((column) => (row: T) => {
+        const value = getCellValue(row, column);
+        return isFiniteNumber(value) ? value : undefined;
+      });
+    }
+    const source = rowModel.flatSource;
+    let next: ConditionalFormatStatsMap;
+    if (targets.length === 0) {
+      tracker.reset();
+      next = EMPTY_CONDITIONAL_FORMAT_STATS;
+    } else if (source) {
+      // 列の読み方は columns の参照で見ます(targets / specs は columns が変わったときだけ作り直す)。
+      const totals = tracker.update(source.rows, source.order, specs, columns);
+      const result = new Map<string, ConditionalFormatStats>();
+      targets.forEach((column, i) => {
+        const { min, max } = totals[i];
+        if (Number.isFinite(min) && Number.isFinite(max)) {
+          result.set(column.key, { min, max });
+        }
+      });
+      next = result;
+    } else {
+      tracker.reset();
+      next = collectConditionalFormatStats(rowModel, columns);
+    }
     lastRowModel = rowModel;
     lastColumns = columns;
     if (!statsEqual(next, lastResult)) {

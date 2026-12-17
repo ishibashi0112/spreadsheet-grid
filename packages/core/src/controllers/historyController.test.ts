@@ -1,5 +1,5 @@
 // 追加(非依存化 ③-5): historyController のテストです(React 非依存で update / メソッドを直接呼ぶ)。
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHistoryController, type HistoryControllerArgs } from './historyController';
 import type { GridUiAction } from '../model/gridActions';
 import type { CellCoord, UndoRedoState } from '../model/gridTypes.core';
@@ -314,5 +314,94 @@ describe('historyController', () => {
       expect(onRowsChange).toHaveBeenCalledTimes(2);
       expect(c.canUndo()).toBe(false);
     });
+  });
+});
+
+// 追加(大量行の速さ / P3-03): 履歴は前の rows を差分で持ちます(logic/historyRows)。前の配列がもう使われていない(GC で消えた)
+//   ときも、元に戻す / やり直す / 外からの更新を挟んだ元に戻すが同じ中身になることを確かめます。
+describe('historyController(差分で持つ履歴)', () => {
+  class GoneRef {
+    deref() {
+      return undefined;
+    }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  type Item = { id: number; value: number; memo: string };
+  const setup = () => {
+    vi.stubGlobal('WeakRef', GoneRef);
+    const onRowsChange = vi.fn<(rows: Item[]) => void>();
+    const base: HistoryControllerArgs<Item> = {
+      rows: Array.from({ length: 500 }, (_, id) => ({ id, value: id, memo: '' })),
+      selection: null,
+      activeCell: null,
+      onRowsChange,
+      dispatch: vi.fn(),
+      enabled: true,
+      limit: 100,
+      rowKeyGetter: (row) => row.id,
+    };
+    const c = createHistoryController<Item>();
+    c.update(base);
+    const render = () => {
+      const last = onRowsChange.mock.calls[onRowsChange.mock.calls.length - 1]?.[0];
+      if (last && last !== base.rows) {
+        base.rows = last;
+        c.update({ ...base });
+      }
+      return base.rows;
+    };
+    const editCell = (index: number, patch: Partial<Item>) => {
+      const next = render().slice();
+      next[index] = { ...next[index], ...patch };
+      c.handleRowsChange(next);
+      return render();
+    };
+    return { c, render, editCell };
+  };
+  const snapshot = (rows: readonly Item[]) => rows.map((row) => ({ ...row }));
+
+  it('編集を重ねてから元に戻す / やり直すと、どの段も同じ中身', () => {
+    const { c, render, editCell } = setup();
+    const states = [snapshot(render())];
+    for (let step = 0; step < 12; step += 1) {
+      editCell((step * 37) % 500, { value: -step });
+      states.push(snapshot(render()));
+    }
+    for (let step = 11; step >= 0; step -= 1) {
+      c.undo();
+      expect(render()).toEqual(states[step]);
+    }
+    expect(c.canUndo()).toBe(false);
+    for (let step = 1; step <= 12; step += 1) {
+      c.redo();
+      expect(render()).toEqual(states[step]);
+    }
+  });
+
+  it('外からの更新を挟んでも、編集だけを取り消す', () => {
+    const { c, render, editCell } = setup();
+    editCell(3, { memo: 'A' });
+    editCell(7, { memo: 'B' });
+    for (let tick = 0; tick < 3; tick += 1) {
+      c.applyRows((prev) => prev.map((row, index) => (index % 50 === 0 ? { ...row, value: row.value + 1 } : row)), {
+        undoable: false,
+      });
+      render();
+    }
+    c.undo();
+    expect(render()[7].memo).toBe('');
+    expect(render()[3].memo).toBe('A');
+    expect(render()[0].value).toBe(3);
+    c.undo();
+    expect(render()[3].memo).toBe('');
+    expect(render()[50].value).toBe(53);
+    c.redo();
+    c.redo();
+    expect(render()[3].memo).toBe('A');
+    expect(render()[7].memo).toBe('B');
+    expect(render()[100].value).toBe(103);
   });
 });

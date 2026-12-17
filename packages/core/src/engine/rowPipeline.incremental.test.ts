@@ -145,6 +145,113 @@ describe('resolveOrder の差分経路(監査 B-10)', () => {
   });
 });
 
+describe('resolveOrder のソートキーの作り直し(大量行の速さ / P3-02)', () => {
+  // 決まった乱数(mulberry32)。
+  const seeded = (seed: number) => {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+
+  it('行を書き換えた・末尾に足した・空や文字を入れたどの場合も、作り直したパイプラインと同じ並び', () => {
+    const random = seeded(11);
+    const pick = (): Row['amount'] => {
+      const value = random();
+      return value < 0.05 ? null : value < 0.1 ? ' ' : value < 0.15 ? `x${Math.floor(random() * 5)}` : Math.floor(random() * 50);
+    };
+    const sorts: GridSortState[] = [
+      [{ columnKey: 'amount', direction: 'asc' }],
+      [
+        { columnKey: 'amount', direction: 'desc' },
+        { columnKey: 'name', direction: 'asc' },
+      ],
+    ];
+    for (const sort of sorts) {
+      const { resolve } = setup(sort);
+      // 初めは数だけの列(numeric のキー)から始め、途中で空や文字が入る(mixed へ)。
+      let rows: Row[] = makeRows(400).map((row) => ({ ...row, amount: (row.id * 37) % 50 }));
+      resolve(rows);
+      for (let step = 0; step < 120; step += 1) {
+        const kind = Math.floor(random() * 4);
+        const next = rows.slice();
+        if (kind === 0) {
+          for (let k = 0; k < 1 + Math.floor(random() * 4); k += 1) {
+            const index = Math.floor(random() * next.length);
+            next[index] = { ...next[index], amount: step < 40 ? Math.floor(random() * 50) : pick() };
+          }
+        } else if (kind === 1) {
+          for (let k = 0; k < 1 + Math.floor(random() * 3); k += 1) {
+            next.push({ id: next.length, name: `n${next.length % 13}`, amount: step < 40 ? 7 : pick(), date: '2026-10-10' });
+          }
+        } else if (kind === 2) {
+          const index = Math.floor(random() * next.length);
+          next[index] = { ...next[index], name: `z${step}` };
+        }
+        rows = next;
+        expect(Array.from(resolve(rows))).toEqual(
+          freshOrder({ rows, filterSortColumns: columns, columnFilters: {}, sort, rowDragAvailable: false }),
+        );
+      }
+    }
+  });
+
+  it('1 行を書き換えたら、その行のキーだけを作り直す', () => {
+    let reads = 0;
+    const counted: GridColumn<Row>[] = columns.map((column) =>
+      column.key === 'amount'
+        ? {
+            ...column,
+            getValue: (row: Row) => {
+              reads += 1;
+              return row.amount;
+            },
+          }
+        : column,
+    );
+    const pipeline = createRowPipelineResolver<Row>(fullCoreFeatures);
+    const sort: GridSortState = [{ columnKey: 'amount', direction: 'asc' }];
+    const resolve = (nextRows: Row[]) =>
+      pipeline.resolveOrder({
+        rows: nextRows,
+        filterSortColumns: counted,
+        columnFilters: {},
+        globalFilteredOrder: pipeline.resolveBaseOrder(nextRows.length),
+        sort,
+        rowDragAvailable: false,
+      }).order;
+    const rows = makeRows(5000);
+    resolve(rows);
+    reads = 0;
+    const edited = rows.slice();
+    edited[2500] = { ...edited[2500], amount: -1 };
+    const order = resolve(edited);
+    expect(reads).toBe(1);
+    expect(order[0]).toBe(2500);
+    // 同じ行のまま配列だけを作り直した(その場で書き換えたかもしれない)ときは、今までどおりすべて読み直す。
+    reads = 0;
+    resolve(edited.slice());
+    expect(reads).toBe(5000);
+  });
+
+  it('数の列に数でない値が入ったら、すべて作り直して文字の並べ方に切り替える', () => {
+    const rows: Row[] = makeRows(300).map((row) => ({ ...row, amount: row.id % 17 }));
+    const sort: GridSortState = [{ columnKey: 'amount', direction: 'asc' }];
+    const { resolve } = setup(sort);
+    resolve(rows);
+    const edited = rows.slice();
+    edited[100] = { ...edited[100], amount: 'abc' };
+    edited[200] = { ...edited[200], amount: null };
+    expect(Array.from(resolve(edited))).toEqual(
+      freshOrder({ rows: edited, filterSortColumns: columns, columnFilters: {}, sort, rowDragAvailable: false }),
+    );
+  });
+});
+
 describe('相対日付プリセットの基準日(監査 L-15)', () => {
   afterEach(() => {
     vi.useRealTimers();

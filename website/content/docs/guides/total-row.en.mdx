@@ -65,7 +65,7 @@ totalRow={{
 - **Rows counted**: data rows after filtering and sorting. [Label rows](/en/docs/guides/label-rows) aren't counted; with row grouping, rows in collapsed groups are counted too.
 - **What counts as a number**: the same as row grouping aggregates; only numbers and numeric strings are counted (empty values, whitespace-only strings, `true` / `false`, `Date` and so on are not). `count` is the number of rows counted. sum / avg / min / max with 0 numeric values are empty cells.
 - **Custom aggregates**: pass a function to `aggFunc`, and it receives `{ values, rows, column }` and its return value is shown as is (the total row is computed with the same function as group rows).
-- **When it computes**: every time rows, columns, filters or sorting change, it recounts the rows in one pass (the same as row grouping aggregates; tens of ms for 1 million rows × 2 columns). It doesn't recount when only the contents of `values` change.
+- **When it computes**: it recounts every time rows, columns, filters or sorting change. Built-in aggregates (sum, average, min, max, count) are kept per block of 256 rows, and when rows change (a new array with the changed rows as new objects) only the blocks that changed are recounted (editing one row of 1 million takes a few ms). When only sorting, filtering or opening / closing groups changes, everything is recounted as before. Columns with a custom function receive every target row, so with 1 million rows each recount takes tens of ms or more. It doesn't recount when only the contents of `values` change.
 
 ```tsx
 {
