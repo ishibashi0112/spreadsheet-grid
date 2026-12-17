@@ -15,9 +15,19 @@ if (FRAMEWORK !== 'react' && FRAMEWORK !== 'solid') throw new Error(`SSG_AUDIT_F
 //   SSG_AUDIT_SOLID_TRACKS=1 は Solid の開発用の計測(Performance パネルのトラック)を入れたサーバー(port 5180)を叩く
 //   (t-solid-diagnostics.mjs 用。README の「Solid 版で回す」)。
 export const SOLID_TRACKS = FRAMEWORK === 'solid' && process.env.SSG_AUDIT_SOLID_TRACKS === '1';
+// 追加(後から読む入口 2026-12-17): SSG_AUDIT_LAZY=1 は入口を `/lazy` に替えたサーバー(React 版 5183 / Solid 版 5184。
+//   SSG_AUDIT_SOLID_PROD=1 と一緒なら 5186)を叩く。README の「`/lazy` で回す」。
+const LAZY = process.env.SSG_AUDIT_LAZY === '1';
+const SOLID_PROD = FRAMEWORK === 'solid' && process.env.SSG_AUDIT_SOLID_PROD === '1';
 export const BASE =
   process.env.HARNESS_BASE ??
-  (FRAMEWORK === 'solid' ? (SOLID_TRACKS ? 'http://127.0.0.1:5180/' : 'http://127.0.0.1:5179/') : 'http://127.0.0.1:5177/');
+  (FRAMEWORK === 'solid'
+    ? SOLID_TRACKS
+      ? 'http://127.0.0.1:5180/'
+      : SOLID_PROD
+        ? `http://127.0.0.1:${LAZY ? 5186 : 5181}/`
+        : `http://127.0.0.1:${LAZY ? 5184 : 5179}/`
+    : `http://127.0.0.1:${LAZY ? 5183 : 5177}/`);
 // Chromium の実行ファイル: SSG_AUDIT_CHROME → Claude Code クラウド環境の既知パス → playwright-core の既定解決。
 //   クラウド環境の Chromium は版の付いたディレクトリが入れ替わるため、版なしのシンボリックリンクを先に見る
 //   (2026-10-24 に chromium-1194 が chromium-1243 へ替わり、版付きのパスだけでは起動できなくなった)。
@@ -96,6 +106,9 @@ export async function open(scenario, { query = '', viewport = { width: 1400, hei
   await page.goto(`${BASE}?s=${scenario}${query ? '&' + query : ''}`);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
   await page.waitForSelector('.ssg-root', { timeout: 30000 });
+  // 追加(後から読む入口 2026-12-17): `/lazy` は props が使う機能を読み終えるまで骨組みを出し、ref は null(React.lazy と同じ)。
+  //   利用者と同じく、表ができる(ハンドルが届く)まで待つ(ハンドルを渡さないシナリオは待たずに進む)。
+  if (LAZY) await page.waitForFunction(() => window.__grid != null, null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(150);
   return { page, pageErrors, close: closeBrowser };
 }

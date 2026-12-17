@@ -157,6 +157,25 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   serverSide: (props) => props.dataSource != null,
 };
 
+// 追加(段 9 / D3-02): 後から読む機能の命令的 API のメソッドです。機能を読み終わるまでは何もしないので、入口 /lazy のハンドルは
+//   読む前に呼ばれたら開発時に 1 回知らせます(engine/featureSwap の guardHandle)。機能が無いと自分で知らせるメソッド
+//   (変更の追跡・ツリーデータ・列のグループ・差分の表示・詳細フィルター)も入れます(その知らせは /lite の機能セットの話で、
+//   読み込み中であることは言わないため)。フックの 4 つの機能は入口が最初からフックを持つ(機能セットに部品がある)ので入れません。
+export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly string[]>> = {
+  find: ['openFind', 'closeFind', 'findNext', 'findPrev'],
+  findReplace: ['replaceNext', 'replaceAll'],
+  pagination: ['setPage', 'setPageSize', 'getPageInfo'],
+  newRow: ['focusNewRow', 'commitNewRow'],
+  rowEdit: ['stopRowEdit'],
+  cellNotes: ['openCellNote'],
+  advancedFilter: ['openAdvancedFilter'],
+  changeTracking: ['getChanges', 'markChangesSaved', 'revertChanges'],
+  diffView: ['goToNextChange', 'goToPrevChange'],
+  columnGroups: ['setColumnGroupOpen'],
+  grouping: ['setGroupCollapsed', 'expandAllGroups', 'collapseAllGroups', 'getGroupRows'],
+  treeData: ['setTreeRowOpen', 'expandAllTreeRows', 'collapseAllTreeRows'],
+};
+
 // props が使う、後から読む機能(LAZY_FEATURE_NAMES の順)。
 export const resolveNeededLazyFeatures = (props: LazyFeatureNeedProps): LazyFeatureName[] =>
   LAZY_FEATURE_NAMES.filter((name) => NEEDS[name](props));

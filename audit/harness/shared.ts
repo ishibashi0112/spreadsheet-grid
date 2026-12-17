@@ -47,7 +47,7 @@ declare global {
     __grid2: SpreadsheetGridHandle<Row> | null;
     __rows: () => Row[];
     __setRows: (rows: Row[]) => void;
-    __setProps: (patch: Partial<SpreadsheetGridProps<Row>> | ((p: Partial<SpreadsheetGridProps<Row>>) => Partial<SpreadsheetGridProps<Row>>)) => void;
+    __setProps: (patch: Partial<SpreadsheetGridProps<Row>> | ((p: Partial<SpreadsheetGridProps<Row>>) => Partial<SpreadsheetGridProps<Row>>)) => void | Promise<void>;
     __getProps: () => Partial<SpreadsheetGridProps<Row>>;
     __setColumns: (cols: GridColumn<Row>[]) => void;
     __columns: () => GridColumn<Row>[];
@@ -632,6 +632,18 @@ export function makeDataSource(): ServerSideDataSource<Row> {
 export const params = new URLSearchParams(location.search);
 export const scenario = params.get('s') ?? 'basic';
 export const n = Number(params.get('n') ?? (scenario === 'big' ? 1_000_000 : scenario === 'autoheight' ? 3000 : 500));
+// 追加(後から読む入口 段 9): `/lazy` で回すとき(入口が preloadGridFeatures を公開しているとき)、__setProps で足した機能を
+//   読み終わるまで待ちます(利用者が waitFor で待つのと同じ。読む前に機能のメソッドを呼ぶと何もしない = ドキュメントの注意)。
+//   loading を自分で立てた props のときは待たない。全部入りでは何もしない。
+export const afterSetProps = async (lazy: boolean, loadingRequested: () => boolean): Promise<void> => {
+  if (!lazy) return;
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const start = performance.now();
+  while (!loadingRequested() && document.querySelector('.ssg-root--loading') !== null && performance.now() - start < 5000) {
+    await new Promise((resolve) => setTimeout(resolve, 16));
+  }
+};
+
 export const strict = params.get('strict') === '1';
 // 追加(段 3-4): ?wide=<列の数>(withWideColumns)。
 export const wide = Number(params.get('wide') ?? 0);

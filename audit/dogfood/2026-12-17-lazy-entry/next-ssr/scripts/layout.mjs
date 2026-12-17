@@ -1,0 +1,33 @@
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/spreadsheet-grid/package.json');
+const { chromium } = require('playwright');
+const BASE = process.env.BASE ?? 'http://localhost:4302';
+const DELAY = Number(process.env.DELAY ?? 2500);
+const path = process.env.PAGE ?? '/features';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+const logs = [];
+page.on('console', (m) => logs.push('[' + m.type() + '] ' + m.text().slice(0, 1500)));
+page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message));
+const html = await (await fetch(BASE + path)).text();
+const initial = new Set([...html.matchAll(/\/_next\/static\/[^"'\s]+?\.js/g)].map((m) => m[0]));
+await page.route(/\/_next\/static\/.*\.js(\?|$)/, async (route) => {
+  const u = new URL(route.request().url());
+  if (!initial.has(u.pathname)) await new Promise((r) => setTimeout(r, DELAY));
+  await route.continue();
+});
+const measure = () => page.evaluate(() => [...document.querySelectorAll('.ssg-root')].map((r) => {
+  const q = (s) => [...r.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().height)).join('/');
+  return { root: Math.round(r.getBoundingClientRect().height), top: q('.ssg-bar--top'), shell: q('.ssg-shell'), scroll: q('.ssg-scroll-container'), header: q('.ssg-header-row'), bottom: q('.ssg-bar--bottom'), loading: r.classList.contains('ssg-root--loading'), bottomText: (r.querySelector('.ssg-bar--bottom')?.textContent ?? '').slice(0, 120) };
+}));
+await page.goto(BASE + path, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(300);
+console.log('skeleton 300ms', JSON.stringify(await measure(), null, 0));
+await page.screenshot({ path: `/tmp/dogfood-lazy/shot${path.replace(/\//g, '_')}_skeleton.png` });
+await page.waitForTimeout(DELAY - 200);
+console.log('skeleton late', JSON.stringify(await measure(), null, 0));
+await page.waitForTimeout(2500);
+console.log('final', JSON.stringify(await measure(), null, 0));
+await page.screenshot({ path: `/tmp/dogfood-lazy/shot${path.replace(/\//g, '_')}_final.png` });
+console.log(logs.join('\n'));
+await browser.close();

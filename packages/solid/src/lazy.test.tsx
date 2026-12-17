@@ -4,8 +4,8 @@
 //   - 要る機能があれば骨組み(行も通知も無く、操作できない)を出し、そろったら本物の表を新しく作る。ref はそれまで呼ばない。
 //   - 先に読んでおけば最初の描画から本物の表。表ができた後に props で増えた機能は、表を作り直さずに差し込む(届くまで loading)。
 //   - ハンドルの print() は呼ばれたときに印刷の機能を読む。読み込みの失敗は console.error で、その機能なしで描く。
-//   - Solid 版だけ: 表の機能はページで読んだすべての機能(使わない機能は全部入りと同じく何もしない)。別の表が読んだ機能も
-//     作り直さずに差し込まれ、並べ替え・選択・ハンドルはそのまま。どの場面でも Solid の開発時の知らせを出さない。
+//   - 表の機能はその表が使う機能だけ(段 9 で React 版と同じに)。別の表が読んだ機能はその表には入らず、使い始めたらその場で
+//     差し込む(並べ替え・選択・ハンドルはそのまま)。どの場面でも Solid の開発時の知らせを出さない。
 //   読み込みの状態はページで 1 つ(モジュールの中)なので、テストごとに vi.resetModules で読み直します(@solidjs/testing-library も
 //   一緒に読み直す。lazyPopups.test.tsx と同じ理由 = ポータルの中のイベントの委譲を読み直した部品とそろえる)。
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -221,6 +221,40 @@ describe('/lazy の入口(Solid 版)', () => {
     expect(logs).toEqual([]);
   });
 
+  // 追加(段 9 / D3-02): props に足した直後(読み終わる前)に機能のメソッドを呼ぶと何もしないので、開発時に 1 回知らせる。
+  it('機能を足した直後に、その機能のメソッドを呼ぶと読み込む前だと知らせ、読んだ後は知らせない', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    const [find, setFind] = createSignal(false);
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        find={find()}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    setFind(true);
+    flush();
+    handle?.openFind();
+    handle?.openFind();
+    flush();
+    expect(container.querySelector('.ssg-find-bar')).toBeNull();
+    expect(logs.filter((log) => log.includes('`openFind()`'))).toHaveLength(1);
+    expect(logs.some((log) => log.includes("preloadGridFeatures(['find'])"))).toBe(true);
+    await testing.waitFor(() => expect(container.querySelector('.ssg-root--loading')).toBeNull());
+    logs.length = 0;
+    handle?.openFind();
+    await settle();
+    expect(container.querySelector('.ssg-find-bar')).not.toBeNull();
+    expect(logs).toEqual([]);
+  });
+
   it('表ができた後にフィルハンドル・行ドラッグ・右クリックを足すと、表を作り直さずに中身が届く', async () => {
     watchConsole();
     const { SpreadsheetGrid } = await loadLazy();
@@ -341,18 +375,28 @@ describe('/lazy の入口(Solid 版)', () => {
     expect(logs).toHaveLength(1);
   });
 
-  it('別の表が読んだ機能も作り直さずに差し込み、並べ替え・選択・ハンドルはそのまま(Solid 版の作り)', async () => {
+  // 変更(段 9 / R2-03): 表の機能セットは使う機能だけ(React 版と同じ)。前はページで読んだすべての機能を入れていて、別の表が
+  //   機能を読むたびに、その機能を使わない表もエンジンの部品と導く関数を作り直していた(行の並べ替えもやり直す)。
+  it('別の表が読んだ機能はこの表に入れず(並べ替えをやり直さない)、使い始めたらその場で差し込む', async () => {
     watchConsole();
     const { SpreadsheetGrid } = await loadLazy();
     const handles: SpreadsheetGridHandle<Row>[] = [];
     const [second, setSecond] = createSignal(false);
+    const [firstTree, setFirstTree] = createSignal(false);
+    // 1 つ目の表の並べ替えの列の値の読み口(並べ替えをやり直すと呼ばれる)。
+    const readQty = vi.fn((row: Row) => row.qty);
+    const firstColumns: GridColumn<Row>[] = [
+      { key: 'name', title: '名前', width: 160, filterType: 'text', editable: true },
+      { key: 'qty', title: '数量', width: 100, filterType: 'number', getValue: readQty },
+    ];
     const { container } = mount(() => (
       <>
         <div data-testid="first">
           <SpreadsheetGrid<Row>
             rows={rows}
-            columns={columns}
+            columns={firstColumns}
             rowKeyGetter={rowKeyGetter}
+            treeData={firstTree() ? treeData : undefined}
             height={300}
             ref={(h) => {
               handles.push(h);
@@ -374,18 +418,100 @@ describe('/lazy の入口(Solid 版)', () => {
     flush();
     const selection = handle.getSelectionRanges();
     expect(cellTexts(first)).toEqual(['alpha', 'gamma', 'beta']);
+    await settle();
+    const readsBefore = readQty.mock.calls.length;
     setSecond(true);
     flush();
     await testing.waitFor(() => expect(container.querySelector('[data-testid="second"] .ssg-tree-toggle')).not.toBeNull());
     await settle();
-    // 1 つ目の表は作り直さず(根の要素とハンドルが同じ)、ツリーの機能が来ても使っていないので見た目も変わらない。
+    // 1 つ目の表はツリーの機能を使っていないので、機能セットも行の並びも変わらない(作り直さず、並べ替えもやり直さない)。
     expect(first.querySelector('.ssg-root')).toBe(root);
     expect(handles).toHaveLength(1);
     expect(first.querySelector('.ssg-tree-toggle')).toBeNull();
-    expect(first.querySelector('.ssg-root--loading')).toBeNull();
+    expect(readQty.mock.calls.length).toBe(readsBefore);
     expect(cellTexts(first)).toEqual(['alpha', 'gamma', 'beta']);
+    // 使い始めたら、読み込み済みなのでその場で差し込む(読み込み中にしない・作り直さない)。
+    setFirstTree(true);
+    flush();
+    expect(first.querySelector('.ssg-root--loading')).toBeNull();
+    await settle();
+    expect(first.querySelector('.ssg-tree-toggle')).not.toBeNull();
+    expect(first.querySelector('.ssg-root')).toBe(root);
+    expect(handles).toHaveLength(1);
     expect(handle.getState().sort).toEqual([{ columnKey: 'qty', direction: 'desc' }]);
     expect(handle.getSelectionRanges()).toEqual(selection);
+    expect(logs).toEqual([]);
+  });
+
+  // 追加(段 9 / R2-01・R2-02): 骨組みは最初からの機能だけで描く(読み込み済みの機能の開発時の警告を、通知を外した骨組みの props に
+  //   対して出さない)。
+  it('一部の機能だけが読み込み済みでも、骨組みは機能の警告を出さない', async () => {
+    watchConsole();
+    const { SpreadsheetGrid, preloadGridFeatures } = await loadLazy();
+    await preloadGridFeatures(['newRow']);
+    const onRowsChange = vi.fn();
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        totalRow
+        newRow
+        createRow={() => ({ id: 9, parentId: null, name: '', qty: 0 })}
+        onRowsChange={onRowsChange}
+        height={300}
+      />
+    ));
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    await testing.waitFor(() => expect(container.querySelector('.ssg-total-row')).not.toBeNull());
+    await settle();
+    expect(container.querySelector('.ssg-body-row--new')).not.toBeNull();
+    expect(logs).toEqual([]);
+  });
+
+  // 追加(段 9 / D3-03): 後から届いたエディタの部品(検索できる選択・カレンダーの日付)で開いても、開発時の知らせを出さない。
+  it('後から読んだエディタで開いても、Solid の開発時の知らせを出さない', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    type EditRow = { id: number; kind: string; day: string };
+    const editRows: EditRow[] = [{ id: 1, kind: 'a', day: '2026-12-01' }];
+    const editColumns: GridColumn<EditRow>[] = [
+      {
+        key: 'kind',
+        title: '種類',
+        width: 120,
+        editable: true,
+        editor: { type: 'select', search: true, options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
+      },
+      { key: 'day', title: '日付', width: 140, editable: true, editor: { type: 'date', picker: 'calendar' } },
+    ];
+    const handles: SpreadsheetGridHandle<EditRow>[] = [];
+    const { container } = mount(() => (
+      <SpreadsheetGrid<EditRow>
+        rows={editRows}
+        columns={editColumns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={() => {}}
+        height={300}
+        ref={(h) => {
+          handles.push(h);
+        }}
+      />
+    ));
+    await testing.waitFor(() => expect(handles).toHaveLength(1));
+    await settle();
+    const handle = handles[0] as SpreadsheetGridHandle<EditRow>;
+    for (const col of [0, 1]) {
+      handle.selectCell(0, col);
+      handle.startEditing();
+      flush();
+      await settle();
+      expect(container.querySelector('.ssg-cell-editor')).not.toBeNull();
+      handle.focus();
+      testing.fireEvent.keyDown(document.activeElement ?? container, { key: 'Escape' });
+      flush();
+      await settle();
+    }
     expect(logs).toEqual([]);
   });
 });

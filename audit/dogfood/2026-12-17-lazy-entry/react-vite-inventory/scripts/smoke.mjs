@@ -1,0 +1,10 @@
+import { open, sleep, gridInfo, SHOTS } from './lib.mjs';
+const { browser, page, consoleMsgs, jsRequests } = await open(process.argv[2] ?? '');
+await sleep(4000);
+console.log(JSON.stringify(await gridInfo(page), null, 1));
+const classes = await page.evaluate(() => [...new Set([...document.querySelectorAll('[class*=ssg]')].flatMap((e) => [...e.classList]).filter((c) => c.startsWith('ssg')))].slice(0, 80));
+console.log(classes.join(' '));
+await page.screenshot({ path: `${SHOTS}/smoke.png` });
+console.log('console:', consoleMsgs);
+console.log('js:', jsRequests.length, jsRequests.filter((u) => u.includes('spreadsheet') || u.includes('deps')).slice(0, 40));
+await browser.close();

@@ -12,12 +12,13 @@ import {
   type SpreadsheetGridProps,
   type GridContextMenuItem,
 } from '@ishibashi0112/spreadsheet-grid';
+import * as gridEntry from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 // 追加(1.14.0): AI エージェントの道具(t-agent-tools が window.__agent から作って呼ぶ)。
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
+import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
 
 window.__agent = { createGridAgentTools, registerGridAgentTools };
 
@@ -77,12 +78,28 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
   propsRef.current = props;
   window.__renderCount += 1;
 
+  // 追加(後から読む入口 2026-12-17): `/lazy`(SSG_AUDIT_LAZY=1)は表ができるまで ref が null で、下の effect の後に届くので、
+  //   届いたときにも window.__grid / __grid2 へ入れる(全部入りでは effect と同じ値を先に入れるだけ。外れたときの null は effect の
+  //   片付けのまま)。
+  const gridRef = useCallback(
+    (handle: SpreadsheetGridHandle<Row> | null) => {
+      ref.current = handle;
+      if (handle === null) return;
+      if (which === 1) window.__grid = handle;
+      else window.__grid2 = handle;
+    },
+    [which],
+  );
+
   useEffect(() => {
     if (which === 1) {
       window.__grid = ref.current;
       window.__rows = () => rowsRef.current;
       window.__setRows = (r) => setRowsState(r);
-      window.__setProps = (patch) => setProps((p) => ({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }));
+      window.__setProps = (patch) => {
+        setProps((p) => ({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }));
+        return afterSetProps('preloadGridFeatures' in gridEntry, () => propsRef.current?.loading === true);
+      };
       window.__getProps = () => propsRef.current;
       window.__setColumns = (c) => setColumns(c);
       window.__columns = () => columnsRef.current;
@@ -198,7 +215,7 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
 
   return (
     <SpreadsheetGrid<Row>
-      ref={ref}
+      ref={gridRef}
       rows={dataSource ? undefined : rows}
       dataSource={dataSource}
       columns={columns}

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLazyFeatureLoader, LAZY_FEATURE_NAMES, resolveNeededLazyFeatures, type LazyFeatureNeedProps } from './lazyFeatures';
+import { createGridApi } from '../engine/gridApi';
+import { featureSwap } from '../engine/featureSwap';
+import {
+  createLazyFeatureLoader,
+  LAZY_FEATURE_METHODS,
+  LAZY_FEATURE_NAMES,
+  resolveNeededLazyFeatures,
+  type LazyFeatureNeedProps,
+} from './lazyFeatures';
 
 const base: LazyFeatureNeedProps = { columns: [{}] };
 const needs = (props: Partial<LazyFeatureNeedProps>) => resolveNeededLazyFeatures({ ...base, ...props });
@@ -116,5 +124,41 @@ describe('createLazyFeatureLoader', () => {
     fail = false;
     await loader.load(['a']);
     expect(loader.getSnapshot()).toEqual({ a: 'A', b: 'B' });
+  });
+});
+
+// 追加(段 9 / D3-02): 読む前に呼ばれたメソッドを知らせる表と、それを使うハンドル(engine/featureSwap の guardHandle)。
+describe('LAZY_FEATURE_METHODS と guardHandle', () => {
+  it('表のメソッドはどれもハンドルにあり、機能は後から読む機能の名前', () => {
+    const handle = createGridApi<object>().handle as unknown as Record<string, unknown>;
+    for (const [feature, methods] of Object.entries(LAZY_FEATURE_METHODS)) {
+      expect(LAZY_FEATURE_NAMES).toContain(feature);
+      for (const method of methods ?? []) {
+        expect(typeof handle[method], method).toBe('function');
+      }
+    }
+  });
+
+  it('機能を読む前に呼んだら 1 つのメソッドにつき 1 回知らせ、読んだ後は知らせない。結果はそのまま返す', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const parts: Record<string, unknown> = {};
+    const openFind = vi.fn();
+    const getPageInfo = vi.fn(() => null);
+    const scrollToTop = vi.fn();
+    const handle = { openFind, getPageInfo, scrollToTop };
+    const guarded = featureSwap.guardHandle(handle, parts);
+    guarded.openFind();
+    guarded.openFind();
+    expect(guarded.getPageInfo()).toBeNull();
+    guarded.scrollToTop();
+    expect(guarded.scrollToTop).toBe(scrollToTop);
+    expect(openFind).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("preloadGridFeatures(['find'])");
+    warn.mockClear();
+    parts.find = {};
+    guarded.openFind();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

@@ -125,7 +125,12 @@ export const withoutUndefined = (input: Partial<GridLocaleText>): Partial<GridLo
   return result as Partial<GridLocaleText>;
 };
 
-const isSameLocaleInput = (a: Partial<GridLocaleText> | undefined, b: Partial<GridLocaleText> | undefined): boolean => {
+// 変更(後から読む入口 段 9): Solid 版のシェルが、機能を足して既定を作り直したときに中身が同じなら知らせないために使います
+//   (createMemo の equals)。
+export const isSameLocaleInput = (a: Partial<GridLocaleText> | undefined, b: Partial<GridLocaleText> | undefined): boolean => {
+  if (a === b) {
+    return true;
+  }
   if (a === undefined || b === undefined) {
     return a === b;
   }

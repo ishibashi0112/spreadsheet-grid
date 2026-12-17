@@ -22,10 +22,12 @@
 //     isHydrating「While it is `true`, render what the server rendered, and switch to the client-only value from
 //     `onSettled`.」)。lazyModule()(サーバーではアセットの表が要る)・非同期の memo + <Loading>(機能の部品は関数なので
 //     ハイドレーションへ渡せない・表の中の <Loading> が利用者の非同期の rows の待ちまで受けてしまう)は使いません。
-//   - シェルへ渡す機能セットは、その表が使う機能だけでなく、ページで読み込み済みのすべての機能です(全部入りと同じく、prop が
-//     無ければ何もしない)。こうすると機能セットが変わるのは読み込みが終わったときだけになり、シェルの差し替え(エンジンの部品を
-//     替えてから機能セットの signal に書く)をいつも反応の外の知らせで行えます(props が変わった effect の中で書き写さない)。
-//     React 版は描く途中で機能セットを決められるので、その表が使う機能だけを入れています。
+//   - シェルへ渡す機能セットは、最初からの機能 + その表が使う機能のうち読み込み済みのもの(React 版と同じ)です。変わるのは
+//     読み込みが終わったとき(購読の知らせ = 反応の外)と、使う機能が増えたとき(effect の apply)で、シェルの差し替え(エンジンの
+//     部品を替えてから機能セットの signal に書く)はどちらでも計算の外で行います。変更(段 9 / R2-03): 前はページで読み込み済みの
+//     すべての機能を渡していて、ほかの表が機能を読むたびに、その機能を使わない表もエンジンの部品と導く関数を作り直していた。
+//   - 骨組みは最初からの機能だけで描きます(機能の出どころを渡さない = 差し替えない。段 9 / R2-01・R2-02: 前は読み込んだ機能も
+//     渡していて、通知を外した骨組みの props に対して機能の開発時の警告が出ていた)。
 import { Show, createEffect, createMemo, createSignal, isHydrating, merge, onSettled, untrack } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { isServer } from '@solidjs/web';
@@ -138,11 +140,11 @@ const deferredPrintFeature: PrintPart = {
   },
 };
 
-// シェルへ渡す機能セット(最初からの機能 + 読み込んだ機能)。同じ組み合わせには同じオブジェクトを返します(シェルは部品ごとに
-//   前と同じかを見て、替わった部品だけを作り直す)。
+// シェルへ渡す機能セット(最初からの機能 + 使う機能のうち読み込んだもの)。同じ組み合わせには同じオブジェクトを返します
+//   (シェルは部品ごとに前と同じかを見て、替わった部品だけを作り直す)。
 const featureSets = new Map<string, SolidGridFeatures>();
-const resolveFeatureSet = (loaded: LoadedFeatures): SolidGridFeatures => {
-  const available = LAZY_FEATURE_NAMES.filter((name) => loaded[name] !== undefined);
+const resolveFeatureSet = (loaded: LoadedFeatures, names: readonly LazyFeatureName[]): SolidGridFeatures => {
+  const available = names.filter((name) => loaded[name] !== undefined);
   const key = available.join(',');
   let features = featureSets.get(key);
   if (features === undefined) {
@@ -201,6 +203,10 @@ const createPlaceholderOverrides = <T extends object>(props: SpreadsheetGridProp
 function LazyGridShell<T extends object>(host: { gridProps: SpreadsheetGridProps<T>; source: GridFeatureSource }): JSX.Element {
   return GridShell<T>(host.gridProps, host.source.getSnapshot(), host.source);
 }
+// 骨組みのシェル(最初からの機能だけ。機能の出どころを渡さないので差し替えない)。
+function PlaceholderGridShell<T extends object>(host: { gridProps: SpreadsheetGridProps<T> }): JSX.Element {
+  return GridShell<T>(host.gridProps, resolveFeatureSet(NOTHING_LOADED, NO_NAMES));
+}
 
 // L は labelRow のラベル行の型です(全部入りの SpreadsheetGrid と同じ)。
 function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedProps: SpreadsheetGridProps<T, L>): JSX.Element {
@@ -208,8 +214,17 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   // 読み込み済みの機能(外の featureLoader を写した signal)と、シェルへ渡す機能セット(同じ所で書く)。
   const initialLoaded = isServer || isHydrating() ? NOTHING_LOADED : featureLoader.getSnapshot();
   const [loaded, setLoaded] = createSignal<LoadedFeatures>(initialLoaded, { name: 'lazyLoadedFeatures' });
+  // この表が使う機能(props が使う機能)。一度使った機能は外しません(React 版と同じ)。
+  const used = createMemo<readonly LazyFeatureName[]>(
+    (previous) => mergeNames(previous ?? NO_NAMES, resolveNeededLazyFeatures(props)),
+    { name: 'lazyUsedFeatures' },
+  );
   let loadedNow = initialLoaded;
-  let featureSet = resolveFeatureSet(initialLoaded);
+  // 使う機能の今の値は、作った時点の値から始め(一度きりの読み取り。solid-js の skills/reactivity-diagnostics の
+  //   STRICT_READ_UNTRACKED「If you intentionally want a one-time snapshot, wrap the read in untrack()」)、その後は下の effect の
+  //   apply で受けます。
+  let usedNow = untrack(used);
+  let featureSet = resolveFeatureSet(initialLoaded, usedNow);
   const listeners = new Set<() => void>();
   const source: GridFeatureSource = {
     featureSwap,
@@ -221,17 +236,30 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
       };
     },
   };
+  // 機能セットを今の値で決め直し、変わったらシェルへ知らせます(呼ぶのは購読の知らせと effect の apply = 計算の外だけ)。
+  const refreshFeatureSet = () => {
+    const next = resolveFeatureSet(loadedNow, usedNow);
+    if (next === featureSet) {
+      return;
+    }
+    featureSet = next;
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
   const applyLoaded = (next: LoadedFeatures) => {
     if (next === loadedNow) {
       return;
     }
     loadedNow = next;
-    featureSet = resolveFeatureSet(next);
     setLoaded(next);
-    for (const listener of [...listeners]) {
-      listener();
-    }
+    refreshFeatureSet();
   };
+  // 使う機能が増えたら(すでに読み込み済みの機能なら、その場で)機能セットへ足します。
+  createEffect(used, (names) => {
+    usedNow = names;
+    refreshFeatureSet();
+  });
   // 描き終わった後に今の読み込みへ切り替え(ハイドレーションの後・作ってから描き終わるまでに読み終えた分)、その後の読み込みを
   //   購読します。
   onSettled(() => {
@@ -240,11 +268,6 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     return featureLoader.subscribe(sync);
   });
 
-  // この表が使う機能(props が使う機能)。一度使った機能は外しません(React 版と同じ)。
-  const used = createMemo<readonly LazyFeatureName[]>(
-    (previous) => mergeNames(previous ?? NO_NAMES, resolveNeededLazyFeatures(props)),
-    { name: 'lazyUsedFeatures' },
-  );
   // 読み込みに失敗した機能(その表ではその機能なしで描く)。書くのは読み込みの Promise の後だけです。
   const [failed, setFailed] = createSignal<readonly LazyFeatureName[]>(NO_NAMES, { name: 'lazyFailedFeatures' });
   const missing = createMemo(
@@ -288,14 +311,19 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
       return props.loading === true || missing().length > 0;
     },
   }) as SpreadsheetGridProps<T>;
-  const placeholderProps = merge(props, featureOverrides, createPlaceholderOverrides(props)) as SpreadsheetGridProps<T>;
+  // 骨組みは後から読む機能の prop をすべて切ります(機能を渡さないので)。
+  const placeholderProps = merge(
+    props,
+    createDisabledFeatureOverrides(props, () => false),
+    createPlaceholderOverrides(props),
+  ) as SpreadsheetGridProps<T>;
 
   return (
     <Show
       when={gridCreated()}
       fallback={
         <div style={{ display: 'contents' }} inert>
-          <LazyGridShell<T> gridProps={placeholderProps} source={source} />
+          <PlaceholderGridShell<T> gridProps={placeholderProps} />
         </div>
       }
     >

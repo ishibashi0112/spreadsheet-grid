@@ -167,6 +167,19 @@ const toPlaceholderProps = <T extends object,>(props: SpreadsheetGridProps<T>): 
   return placeholder as SpreadsheetGridProps<T>;
 };
 
+// 骨組みの機能セットと、その機能セットで切る props(読み込んだ機能は見ない。初めて骨組みを描くときに作る)。
+let placeholderParts: { features: GridShellFeatures; overrides: Partial<SpreadsheetGridProps<object>> } | null = null;
+const getPlaceholderParts = () => {
+  if (placeholderParts === null) {
+    const features = resolveFeatureSet(NOTHING_LOADED, NO_NAMES);
+    placeholderParts = {
+      features,
+      overrides: resolveDisabledFeatureProps((name) => features[name] !== undefined),
+    };
+  }
+  return placeholderParts;
+};
+
 type GridShellHostProps<T extends object> = {
   gridProps: SpreadsheetGridProps<T>;
   features: GridShellFeatures;
@@ -225,13 +238,15 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   }, [missingKey]);
 
   if (!showGrid) {
+    // 変更(段 9 / R2-01): 骨組みは最初からの機能だけで描きます(読み込んだ機能を渡すと、その機能の開発時の警告が骨組みの
+    //   props(通知を外した)に対して出ていた。サーバーで描く骨組みとも同じ形になる)。
     const placeholderProps = toPlaceholderProps(props);
-    const overrides = resolveDisabledFeatureProps((name) => features[name] !== undefined);
+    const placeholder = getPlaceholderParts();
     return (
       <div key="placeholder" style={PLACEHOLDER_STYLE} ref={markInert}>
         <GridShellHost
-          gridProps={{ ...placeholderProps, ...(overrides as Partial<SpreadsheetGridProps<T>>) }}
-          features={features}
+          gridProps={{ ...placeholderProps, ...(placeholder.overrides as Partial<SpreadsheetGridProps<T>>) }}
+          features={placeholder.features}
         />
       </div>
     );
@@ -253,7 +268,8 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
  *
  * - 足りない機能があるうちは読み込み中の骨組みを出し、そろったら表を描きます(`ref` はそれまで `null`)。
  * - ハンドルの `print()` は呼ばれたときに印刷の機能を読み込みます。
- * - テストやサーバーで描いた直後に表を確かめたいときは、先に `await preloadGridFeatures()` してください。
+ * - テストで描いた直後に表を確かめたいときは、先に `await preloadGridFeatures()` してください(サーバーでは読み込んでも
+ *   骨組みを描きます)。
  */
 // 変更(React 18 対応と同じ): React 18 でも ref が届くよう withRefProp を通します(React 19 では本体そのもの)。
 export const LazySpreadsheetGrid = /* @__PURE__ */ withRefProp(LazySpreadsheetGridBase);

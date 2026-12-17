@@ -1,0 +1,7 @@
+body { margin: 0; font-family: system-ui, sans-serif; font-size: 13px; }
+.app { display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+.toolbar label { white-space: nowrap; }
+.buttons { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px; border-bottom: 1px solid #ddd; }
+.grid-area { min-height: 0; padding: 4px 8px; }
+.status { padding: 4px 8px; border-top: 1px solid #ddd; font-family: monospace; font-size: 12px; max-height: 120px; overflow: auto; }

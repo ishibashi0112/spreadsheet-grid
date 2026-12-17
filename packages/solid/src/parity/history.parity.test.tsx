@@ -207,6 +207,49 @@ describe('元に戻す / やり直す(undoRedo)', () => {
     });
   });
 
+  it('読み込み中に開いていたエディタを確定しても、元に戻すの履歴は消えない(後から読む入口 段 9 / D4-01)', async () => {
+    let initial: readonly unknown[] | null = null;
+    await expectParity({
+      props: () => {
+        const rows = makeRows(4);
+        initial = rows;
+        return { rows, columns, rowKeyGetter: (row: Row) => row.id, height: 300 };
+      },
+      watch: ['onRowsChange', 'onUndoRedoStateChange'],
+      steps: async (ctx) => {
+        await paste(ctx, { row: 0, col: 0 }, 'A');
+        await ctx.act(() => {
+          call(ctx, 'startEditing', 1, 0);
+        });
+        await ctx.setProps({ loading: true });
+        logHistory(ctx, '読み込み中', initial);
+        const editor = ctx.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+        if (!editor) {
+          throw new Error(`[${ctx.framework}] 読み込みが始まってエディタが閉じました`);
+        }
+        await ctx.act(() => {
+          fireEvent.input(editor, { target: { value: 'B' } });
+          fireEvent.change(editor, { target: { value: 'B' } });
+          fireEvent.keyDown(editor, { key: 'Enter' });
+        });
+        await ctx.setProps({ loading: false });
+        logHistory(ctx, '読み込みが終わった', initial);
+        if (call(ctx, 'canUndo') !== true) {
+          throw new Error(`[${ctx.framework}] 読み込み中の確定で元に戻すの履歴が消えました`);
+        }
+        await ctx.act(() => {
+          call(ctx, 'undo');
+          call(ctx, 'undo');
+        });
+        logHistory(ctx, '2 回元に戻した', initial);
+        const names = ctx.rows().map((row) => (row as Row).name);
+        if (names[0] !== '品目 1' || names[1] !== '品目 2') {
+          throw new Error(`[${ctx.framework}] 元に戻しても値が戻りません: ${names.join(', ')}`);
+        }
+      },
+    });
+  });
+
   it('readOnly / enableUndoRedo={false} / enableClearOnDelete={false}', async () => {
     for (const extra of [{ readOnly: true }, { enableUndoRedo: false }, { enableClearOnDelete: false }]) {
       await expectParity({

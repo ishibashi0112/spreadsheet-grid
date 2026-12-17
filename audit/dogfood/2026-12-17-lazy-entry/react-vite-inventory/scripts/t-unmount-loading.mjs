@@ -1,0 +1,23 @@
+// 機能が届く前に表を外す・届いた後に付け直す(dev)
+import { sleep, waitReady, setFlag } from './lib.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/spreadsheet-grid/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const consoleMsgs = [];
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`[${m.type()}] ${m.text().slice(0, 200)}`); });
+page.on('pageerror', (e) => consoleMsgs.push(`[pageerror] ${e}`));
+await page.route(/totalRow[^/]*\.js/, async (route) => { await sleep(3000); await route.continue(); });
+await page.goto('http://127.0.0.1:4301/?rows=500');
+await waitReady(page, 30000);
+await sleep(1000);
+await setFlag(page, 'totalRow', true);
+await sleep(300);
+await page.evaluate(() => window.__app.setMounted(false));
+await sleep(4000);
+await page.evaluate(() => window.__app.setMounted(true));
+await sleep(1500);
+console.log(JSON.stringify(await page.evaluate(() => ({ handle: !!window.__app.handle(), total: document.querySelectorAll('.ssg-total-row').length, loading: document.querySelector('.ssg-root')?.className.includes('loading') }))));
+console.log('console', consoleMsgs);
+await browser.close();

@@ -1,0 +1,28 @@
+// 骨組みの間に列メニューで並べ替え・全体の検索を打つ → 表ができた後の状態と通知
+import { sleep, waitReady } from './lib.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/spreadsheet-grid/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const consoleMsgs = [];
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`[${m.type()}] ${m.text().slice(0, 300)}`); });
+await page.route(/\/assets\/(dateTimeEditors)-[^/]+\.js$/, async (route) => { await sleep(6000); await route.continue(); });
+await page.goto('http://127.0.0.1:4301/');
+await sleep(1000);
+const header = page.locator('.ssg-header-cell').filter({ hasText: '在庫数' }).first();
+await header.hover(); await sleep(300); await header.locator('button').first().click({ timeout: 5000 });
+await sleep(400);
+await page.locator('[role=menuitemradio], [role=menuitem]').filter({ hasText: '降順' }).first().click();
+await sleep(400);
+const mid = await page.evaluate(() => ({ sortMark: document.querySelector('.ssg-header-cell [class*=sort]')?.className ?? null, log: [...document.querySelectorAll('[data-testid=log] div')].map((d) => d.textContent) }));
+console.log('骨組みの間に降順:', JSON.stringify(mid));
+await page.locator('.ssg-bar-input').first().fill('工具');
+await sleep(800);
+console.log('骨組みの間の通知:', JSON.stringify(await page.evaluate(() => window.__app.log.slice())));
+await waitReady(page, 20000);
+await sleep(1200);
+console.log('表ができた後:', JSON.stringify(await page.evaluate(() => ({ input: document.querySelector('.ssg-bar-input')?.value, sort: window.__app.handle().getState().sort, filters: window.__app.handle().getState().filters, shown: window.__app.handle().getRowCounts().shown, firstQty: document.querySelector('.ssg-body-row[data-pane=center] [data-ssg-col-key=qty]')?.textContent, log: window.__app.log.slice() }))));
+await page.screenshot({ path: '/tmp/dogfood-lazy/shots/skeleton-after.png' });
+console.log('console', consoleMsgs);
+await browser.close();

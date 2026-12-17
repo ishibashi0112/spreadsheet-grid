@@ -15,9 +15,9 @@
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | 済 |
-| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 途中(7a・7b 済。上限はカードで確認中) |
+| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 済(7a・7b。上限はカードで確認中) |
 | 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | 済(API リファレンス(両方)の「使う機能だけを後から読む」の節とキーの表 = `lazyDocs.test.ts` が実装と比べる・ガイド `guides/lazy`(デモ `LazyDemo`)・テスト / Next.js / Solid の SSR / `/lite` のガイドに案内・README 3 つ・Skill 2 つ・版の方針の公開範囲・CHANGELOG(main の「未リリース」が 2 つあったのを 1 つにまとめた)・型のテスト `type-tests/src/lazy.tsx` / `type-tests/solid/src/lazy.tsx` と portable・`types:check` の Solid 版の入口に `/lazy`・CLAUDE.md) |
-| 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
+| 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | 済(見直しと実アプリ 4 本の所見を直した。ハーネスは 4 通りとも 2,037 / 2,037、`t-diff.mjs` は差の出た 3 つも 1 つずつ回し直すと同じ。下の「段 9」) |
 
 ## 測った数(2.0.2、`size:check` と同じ測り方)
 
@@ -152,6 +152,41 @@
 - 段 1〜7a の仕組みで全部入りが増えた分は、main の同じ測り方から React 版 +1.34KB(303.85 → 305.19)・Solid 版 +1.24KB(328.76 → 330.00)。
 - 増えた分の内訳(src を同じ条件で束ねて比べた minify 後の差。合わせて約 +3.3KB = gzip で約 +1.0KB): エンジンの部品の作り直しの口(`createGridEngine` の `featureSlot` と作り直しの関数)+0.76KB・フィルハンドルの器と中身の分け目 +0.65KB・SSRM のフック(`useServerSideRowModel` の後から作るコントローラ)+0.48KB・ハンドル(`gridApi` の `featureSwap` の受け口)+0.32KB・行ドラッグの器 +0.31KB・後から作るコントローラ(`useLateController`)+0.27KB・シェル +0.26KB・右クリックの器 +0.16KB ほか。core のモジュールの分け直し(段 3)は移しただけでほぼ ±0。差し替えの仕組みの本体(`engine/featureSwap`・Proxy の正面)は 7a で `/lazy` だけへ移したので入らない。これ以上は器と中身の分け目をやめる(`/lazy` で後から読めなくなる)しかなく、詰めるのは 7a までにした。
 - 上限(7b): `size:check` の 8 つの構成を今の値 + 0.5KB(切り上げ)にした(full 305.7 / lite 141.3 / standard 171.3 / lazy 196.7 / solid-full 330.5 / solid-lite 152.4 / solid-standard 187.7 / solid-lazy 213.6KB)。ユーザーにカードで確かめる。
+
+## 段 9: 別視点の見直しと実アプリでの点検
+
+調べ方: 別視点の見直し 2 系統(R1 = core の差し替えの仕組みと `logic/lazyFeatures`、R2 = React 版・Solid 版の `/lazy` の入口とシェル)と、npm に出す形(pack した tarball)を入れた実アプリ 4 本(D1 = React + Vite の在庫表、D2 = Next.js 16 の SSR、D3 = Solid + Vite、D4 = React 18 + SSRM。ソースは `audit/dogfood/2026-12-17-lazy-entry/`)。
+
+直したもの:
+
+| ID | 中身 | 直し方 |
+| --- | --- | --- |
+| R1-01 | 部品の差し替えを知らせる処理をその場で呼んでいた | core `engine/swappable` が次のマイクロタスクで 1 回にまとめて知らせる |
+| R1-02 | `/lazy` の `SpreadsheetGrid` の JSDoc の説明の誤り | 直した |
+| R2-01・R2-02・D1-03 | 読み込み中の骨組みが、まだ読んでいない機能の代役で描かれ、開発時の「機能が無い」警告が出ていた(React 版・Solid 版) | 骨組みは最初から入っている機能だけで描く(React 版 `getPlaceholderParts()`・Solid 版 `PlaceholderGridShell`) |
+| — | 表ができた後に機能を足すと、React 版で開発時の警告が出ていた | 足した機能を読むまでの間は警告しない(テストを足した) |
+| R2-03 | Solid 版で、同じページのほかの表が機能を読み終えると、読み終えていない表が作り直されることがあった | 表ごとに機能の集まりを持つ |
+| D3-03 | Solid 版のエディタの層が、開発時の Solid の知らせを出していた | どのエディタを出すかを `createMemo`(`equals` で同じ選び方なら知らせない)で決める(Solid 2.0 の `skills/reactivity-diagnostics` の「読む所を memo に寄せる」) |
+| D4-01・D1-02 | 行のある `loading` の間に、読み込みの前から開いていたエディタを確定すると、元に戻すの履歴がすべて消えていた(**全部入りも 1.15.0 から**。`/lazy` では機能を足したときの `loading` と同じ止め方で起きやすい) | core `historyController` に `paused` を足し、読み込み中は元に戻す・やり直すを止めたまま、確定した変更は履歴に積む(React 版・Solid 版のテスト。CHANGELOG の「修正」) |
+| — | Solid 版で、表ができた後に文言の無い機能(`autoHeight` など)を足すと、既定の文言の表を作り直し、文言を読むすべてのセルが読み直して開発時の `HUGE_FAN_OUT` が出ていた(`/lazy` の形でテストを回して見つけた。表ごとに機能の集まりを持つ R2-03 の後から) | Solid 版の文言の memo に `equals`(core `logic/localeText` の `isSameLocaleInput` を公開し、同じ中身なら知らせない。Solid 2.0 の `CHEATSHEET.md` の「変わらない値を飛ばすには memo の `equals`」)。文言のある機能(検索など)を後から足したときは読む所が 1 回読み直す(文言が増えるので正しい。記録だけ) |
+| D3-02 | props に機能を足した直後、読み込む前にその機能のハンドルのメソッド(`openFind()` など)を呼ぶと、何も起きず何も知らせなかった | `/lazy` のエンジンだけ、まだ読んでいない機能のメソッドを呼ぶと開発時に 1 回 `console.warn` で知らせる(core `logic/lazyFeatures` の `LAZY_FEATURE_METHODS`・`engine/featureSwap` の `guardHandle`。全部入りと `/lite` の JS には入らない) |
+
+ドキュメントだけ: 読み込むまで `ref` が `null` なこと(全部入りから移るときの書き方。D2-02・D3-01)・`picker` を書かない date の列はカレンダーの機能も読むこと(D1-04・D3-05)・API リファレンスへのリンクの見出しの位置(D1-05)・機能ごとのファイルの大きさはバンドラで違うこと(D2-03)・読み込みに失敗した後の読み直し(D4-05・D3-07)・SSRM の表は `preloadGridFeatures(['serverSide'])` で待ちを短くできること(D4-06)・Solid 版の README の前書きとノートの大きさと `/lazy`。ガイド `guides/lazy` / `guides/ssrm`・API リファレンス(両方)・Solid 版の `notes` を直した。
+
+直さずに記録だけ: 低 9 件(R1-03〜R1-06・R2-04・D1-06・D2-04・D2-05・D3-04)。
+
+前の版からある(`/lazy` とは別。別に直す候補):
+
+- D4-03: 一部だけ見えているセルを右クリックすると、表がスクロールしてメニューが開かない(2.0.0 から)。
+- D4-04: `getContextMenuItems` が標準の項目の名前 `'copy'` を 2 回返すと、開発時に React のキーの重なりの警告が出る。
+- D4-07: SSRM のガイドの、条件のキーが変わったときの説明の言い方。
+
+確かめ(段 9 の直しの後):
+
+- ゲート: tsc(build / test)・eslint 0 件・`vp test` 4,625(`test:late` の 3 つの形も)・Solid 版 604(開発の変換・本番の変換・`test:late` の 2 つの形)と SSR 15・型・`build:lib`・`size:check`(すべて上限の中)・`types:check` 21 通り・`examples:check` 4 つ・サイトのビルド。
+- ハーネス(Chromium、`audit:test` の 41 本): React 版の全部入り・Solid 版の全部入り・`SSG_AUDIT_LAZY=1` の React 版 `/lazy`・Solid 版 `/lazy` の 4 通りとも 2,037 / 2,037。`/lazy` の形はハーネスの `__setProps` が機能の読み込みを待つ(`shared.ts` の `afterSetProps`)。最初の回で落ちた React 版 `t-i18n` の「描く途中にほかの部品を更新した」警告は R1-01 で、Solid 版 `t-i18n` の検索のバーの待ちは `__setProps` の待ちで直した。
+- 全部入りが変わらないこと: main(85e50e7。PR #122 の後)とこのブランチの全部入りのハーネスへ `t-diff.mjs`(`SSG_DIFF_HTML=1`。DOM の全体・通知の順番・作った行とセルの数)で同じでたらめな操作を流した。React 版 38 / 40・Solid 版 39 / 40。差の出た 3 つは 1 つずつ回し直すと同じ: React 版 basic の種 8(作った行の数)・detail の種 1(date のエディタの `aria-controls` と `aria-invalid` の並び = カレンダーの部品を読む時間で決まり、main どうしでも出る)、Solid 版 label の種 8(`Ctrl+End` で作った行の数)。
+- 初期 JS(`size:check`): full 305.21 / lite 140.81 / standard 170.80 / lazy 196.54 / solid-full 330.17 / solid-lite 152.01 / solid-standard 187.31 / solid-lazy 213.50KB。段 7b の後から `/lazy` が +0.4〜0.5KB(React 版・Solid 版とも。まだ読んでいない機能のメソッドの知らせ `guardHandle` と骨組みの直し)、全部入りは +0.02〜0.17KB(履歴の `paused`・Solid 版の文言の memo)。
 
 ## 動きを変えずに小さくする余地の調べ(2026-12-17)
 

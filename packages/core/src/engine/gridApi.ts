@@ -2523,7 +2523,8 @@ export const createGridApi = <T extends object,>(
         settleBottomPin();
       }
     },
-    handle,
+    // 変更(後から読む入口 段 9 / D3-02): featureSwap のあるエンジンは、読む前に呼ばれた機能のメソッドを開発時に知らせるハンドル。
+    handle: featureSwap ? featureSwap.guardHandle(handle, features) : handle,
     applyScroll,
     verticalTargetFor,
     horizontalTargetFor,

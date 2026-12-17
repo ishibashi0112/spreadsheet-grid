@@ -169,7 +169,7 @@ describe('createGridEngine', () => {
 
   // 追加(後から読む機能): 作った後に機能セットを差し替えると、リゾルバは新しい参照になり、コントローラは同じ受け口のまま
   //   中身が替わります(store の状態はそのまま)。
-  it('setFeatures はリゾルバを作り直し、部品が変わったコントローラだけを同じ受け口のまま差し替える', () => {
+  it('setFeatures はリゾルバを作り直し、部品が変わったコントローラだけを同じ受け口のまま差し替える', async () => {
     const features = {};
     const engine = createGridEngine<Row>({
       features,
@@ -194,6 +194,9 @@ describe('createGridEngine', () => {
     // 受け口は同じ(シェルが持っている参照のまま使える)。購読者には差し替えたことを知らせる。
     expect(engine.pagination).toBe(pagination);
     expect(engine.find).toBe(find);
+    // 変更(段 9 / R1-01): 知らせるのは今の処理が終わった後(マイクロタスク)。
+    expect(findListener).not.toHaveBeenCalled();
+    await Promise.resolve();
     expect(findListener).toHaveBeenCalledTimes(1);
     // store の状態は差し替えで変わらない。
     expect(engine.store.getState()).toBe(stateBefore);
@@ -203,6 +206,7 @@ describe('createGridEngine', () => {
     findListener.mockClear();
     engine.setFeatures!({ ...fullCoreFeatures });
     expect(engine.getFeaturesVersion()).toBe(2);
+    await Promise.resolve();
     expect(findListener).not.toHaveBeenCalled();
     engine.dispose();
   });

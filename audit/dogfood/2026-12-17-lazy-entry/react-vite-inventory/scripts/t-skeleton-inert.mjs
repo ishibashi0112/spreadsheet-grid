@@ -1,0 +1,28 @@
+// 骨組みの間: inert か・押せるか・通知が出るか(時刻つき)
+import { sleep } from './lib.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/spreadsheet-grid/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+let arrived = null;
+const t0 = Date.now();
+await page.route(/\/assets\/(dateTimeEditors)-[^/]+\.js$/, async (route) => { await sleep(8000); arrived = Date.now() - t0; await route.continue(); });
+await page.goto('http://127.0.0.1:4301/');
+await sleep(1500);
+const s = () => page.evaluate(() => ({ handle: !!window.__app?.handle(), inert: [...document.querySelectorAll('[inert]')].map((e) => e.tagName + '/' + getComputedStyle(e).display), rootLoading: document.querySelector('.ssg-root')?.className.includes('loading'), log: window.__app?.log.slice() }));
+console.log(Date.now() - t0, 'ms', JSON.stringify(await s()));
+const header = page.locator('.ssg-header-cell').filter({ hasText: '在庫数' }).first();
+await header.hover(); await sleep(300);
+await header.locator('button').first().click({ timeout: 5000 }).catch((e) => console.log('click err', String(e).split('\n')[0]));
+await sleep(500);
+console.log(Date.now() - t0, 'ms menu?', await page.evaluate(() => !!document.querySelector('[role=menu]')));
+const item = page.locator('[role=menuitemradio], [role=menuitem]').filter({ hasText: '降順' }).first();
+if (await item.count()) await item.click({ timeout: 3000 }).catch((e) => console.log('item err', String(e).split('\n')[0]));
+await sleep(300);
+await page.locator('.ssg-bar-input').first().fill('工具').catch((e) => console.log('fill err', String(e).split('\n')[0]));
+await sleep(500);
+console.log(Date.now() - t0, 'ms', JSON.stringify(await s()), 'arrived', arrived);
+await sleep(8000);
+console.log(Date.now() - t0, 'ms', JSON.stringify(await s()), 'arrived', arrived, JSON.stringify(await page.evaluate(() => window.__app.handle()?.getState().sort)));
+await browser.close();

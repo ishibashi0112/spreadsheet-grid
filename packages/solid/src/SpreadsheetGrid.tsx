@@ -98,7 +98,12 @@ import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/
 import { MOTION_OFF_CLASS_NAME, resolveGridMotion } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/motion';
 import { systemColorSchemeStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/systemColorSchemeStore';
 import { reducedMotionStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/reducedMotionStore';
-import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import {
+  createLocaleTextResolver,
+  formatLocaleText,
+  isSameLocaleInput,
+  type FeatureLocaleText,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type {
   DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
@@ -588,7 +593,13 @@ function GridShellBody<T extends object>(
     (set) => createLocaleTextResolver(mergeFeatureLocaleDefaults(set)),
     'localeTextResolver',
   );
-  const localeTexts = createMemo(() => resolveLocaleText()!(props.localeText));
+  // 変更(後から読む入口 段 9): 表ができた後に文言の無い機能(autoHeight など)を足すと、既定を重ね直した新しい表になり、
+  //   文言を読むすべてのセルが描き直されていた(開発時の HUGE_FAN_OUT)。中身が同じなら前の値のまま知らせません
+  //   (Solid 2.0 の CHEATSHEET「To skip unchanged values, read a memo in compute; its `equals` … stops the re-run」)。
+  //   文言のある機能(find など)を後から足したときは中身が変わるので、文言を読む所が 1 回描き直されます(記録の段 9)。
+  const localeTexts = createMemo(() => resolveLocaleText()!(props.localeText), {
+    equals: (a, b) => isSameLocaleInput(a, b),
+  });
 
   // ── 合計行と固定行(機能。無ければ高さ 0 = 今までどおり) ──
   //   合計行は列の aggFunc をフィルター後のデータ行で集計し、表の下端に sticky で固定する。固定行は表示だけの行(選択 / 編集 /
@@ -2973,7 +2984,9 @@ function GridShellBody<T extends object>(
     dispatch,
     // サーバーサイドは rows を持たず戻す先が無いので無効(React 版と同じ)。
     // 変更(1.15.0 のレビュー): 読み込み中(loading)も止めます(差し替わる行へ戻さない。積んだ履歴は消さない)。
-    enabled: (props.enableUndoRedo ?? true) && !readOnly() && !loading() && !isServerSide(),
+    // 変更(後から読む入口 段 9 / D4-01): 読み込み中は止めるだけ(paused)で、その間にグリッドが出した変更は積みます(React 版と同じ)。
+    enabled: (props.enableUndoRedo ?? true) && !readOnly() && !isServerSide(),
+    paused: loading(),
     limit: props.undoHistoryLimit ?? 100,
     onUndoRedoStateChange: inOwnTick(props.onUndoRedoStateChange),
     onAfterRestore: (activeCell: CellCoord | null) => {

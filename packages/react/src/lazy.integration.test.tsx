@@ -156,6 +156,90 @@ describe('/lazy の入口', () => {
     expect(ref.current?.getSelectionRanges()).toEqual(selection);
   });
 
+  // 追加(段 9 / R1-01): 表ができた後に部品(コントローラ)を差し替える機能を足しても、React の「描く途中で別の部品を更新した」
+  //   警告を出さない(差し替えた部品の購読者へは描き終わった後に知らせる)。開発時の警告(console.warn)も出さない。
+  it('表ができた後に検索・変更の追跡・行の編集・自動の高さを足しても、console.error / console.warn を出さない', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const errors = vi.spyOn(console, 'error');
+    const warns = vi.spyOn(console, 'warn');
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRowsChange = vi.fn();
+    const props = { rows, columns, rowKeyGetter, height: 300, ref, onRowsChange };
+    const { container, rerender } = render(<SpreadsheetGrid<Row> {...props} />);
+    act(() => {
+      ref.current?.selectCell(1, 0);
+    });
+    rerender(
+      <SpreadsheetGrid<Row> {...props} find trackChanges editMode="row" autoHeight />,
+    );
+    await waitFor(() => expect(container.querySelector('.ssg-root--loading')).toBeNull());
+    await act(async () => {
+      ref.current?.openFind();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.ssg-find-bar')).not.toBeNull();
+    expect(ref.current?.getSelectionRanges()).toHaveLength(1);
+    expect(errors).not.toHaveBeenCalled();
+    expect(warns).not.toHaveBeenCalled();
+  });
+
+  // 追加(段 9 / D3-02): props に足した直後(読み終わる前)に機能のメソッドを呼ぶと何もしないので、開発時に 1 回知らせる。
+  it('機能を足した直後に、その機能のメソッドを呼ぶと読み込む前だと知らせ、読んだ後は知らせない', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const warns = vi.spyOn(console, 'warn');
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const props = { rows, columns, rowKeyGetter, height: 300, ref };
+    const { container, rerender } = render(<SpreadsheetGrid<Row> {...props} />);
+    rerender(<SpreadsheetGrid<Row> {...props} find pagination />);
+    act(() => {
+      ref.current?.openFind();
+      ref.current?.openFind();
+      expect(ref.current?.getPageInfo()).toBeNull();
+    });
+    expect(container.querySelector('.ssg-find-bar')).toBeNull();
+    const messages = warns.mock.calls.map((call) => String(call[0]));
+    expect(messages.filter((message) => message.includes('`openFind()`'))).toHaveLength(1);
+    expect(messages.some((message) => message.includes("preloadGridFeatures(['find'])"))).toBe(true);
+    expect(messages.some((message) => message.includes('`getPageInfo()`') && message.includes('`pagination`'))).toBe(
+      true,
+    );
+    await waitFor(() => expect(container.querySelector('.ssg-root--loading')).toBeNull());
+    warns.mockClear();
+    await act(async () => {
+      ref.current?.openFind();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.ssg-find-bar')).not.toBeNull();
+    expect(ref.current?.getPageInfo()).not.toBeNull();
+    expect(warns).not.toHaveBeenCalled();
+  });
+
+  // 追加(段 9 / R2-01): 骨組みは最初からの機能だけで描く(読み込み済みの機能の開発時の警告を、通知を外した骨組みの props に
+  //   対して出さない)。
+  it('一部の機能だけが読み込み済みでも、骨組みは機能の警告を出さない', async () => {
+    const { SpreadsheetGrid, preloadGridFeatures } = await loadLazy();
+    await preloadGridFeatures(['newRow']);
+    const warns = vi.spyOn(console, 'warn');
+    const errors = vi.spyOn(console, 'error');
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        totalRow
+        newRow
+        createRow={() => ({ id: 9, parentId: null, name: '', qty: 0 })}
+        onRowsChange={() => {}}
+        height={300}
+      />,
+    );
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    await waitFor(() => expect(container.querySelector('.ssg-total-row')).not.toBeNull());
+    expect(container.querySelector('.ssg-body-row--new')).not.toBeNull();
+    expect(warns).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('表ができた後にフィルハンドル・行ドラッグ・右クリックを足すと、表を作り直さずに中身が届く(段 4)', async () => {
     const { SpreadsheetGrid } = await loadLazy();
     const error = vi.spyOn(console, 'error');

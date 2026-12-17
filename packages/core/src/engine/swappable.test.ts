@@ -66,7 +66,7 @@ describe('createSwappable', () => {
     expect(later.log).toEqual([]);
   });
 
-  it('購読は新しい中身へつなぎ直し、差し替えたことを知らせる(解除も新しい中身から外れる)', () => {
+  it('購読は新しい中身へつなぎ直し、差し替えたことを知らせる(解除も新しい中身から外れる)', async () => {
     const inert = createController('inert');
     const real = createController('real');
     const slot = createSwappable(inert.controller);
@@ -76,9 +76,25 @@ describe('createSwappable', () => {
     slot.swap(real.controller);
     expect(inert.listeners.size).toBe(0);
     expect(real.listeners.size).toBe(1);
+    // 変更(段 9 / R1-01): 知らせるのは今の処理が終わった後(React のシェルは描く途中で差し替えるため)。続けて差し替えても 1 回。
+    expect(listener).not.toHaveBeenCalled();
+    slot.swap(createController('again').controller);
+    await Promise.resolve();
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
     expect(real.listeners.size).toBe(0);
+  });
+
+  it('知らせる前に解除した購読者には知らせない', async () => {
+    const inert = createController('inert');
+    const real = createController('real');
+    const slot = createSwappable(inert.controller);
+    const listener = vi.fn();
+    const unsubscribe = slot.facade.subscribe(listener);
+    slot.swap(real.controller);
+    unsubscribe();
+    await Promise.resolve();
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('差し替えた後に読み直したメソッドは新しい参照(前に読んだ関数も今の中身へ渡す)', () => {

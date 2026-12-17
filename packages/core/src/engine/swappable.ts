@@ -1,6 +1,7 @@
 // 追加(後から読む機能): 作った後に中身を差し替えられる部品の受け口です(engine の setFeatures が使う)。
 //   シェルや他の部品は受け口(facade)だけを持ち、メソッドは呼ばれた時点の中身へ渡します。差し替えでは、前の中身を片付け、
-//   最後の update / attach を新しい中身へ渡し直し、購読をつなぎ直してから購読者へ知らせます(スナップショットが変わるため)。
+//   最後の update / attach を新しい中身へ渡し直し、購読をつなぎ直してから購読者へ知らせます(スナップショットが変わるため。
+//   知らせるのは今の処理が終わった後)。
 type AnyFn = (...args: never[]) => unknown;
 type Listener = () => void;
 
@@ -19,6 +20,7 @@ export const createSwappable = <C extends object>(initial: C): Swappable<C> => {
   // 購読者 → 今の中身での購読の解除。
   const listeners = new Map<Listener, () => void>();
   const wrappers = new Map<PropertyKey, unknown>();
+  let notifyScheduled = false;
   const call = (key: PropertyKey, args: unknown[]) =>
     ((current as Record<PropertyKey, unknown>)[key] as (...a: unknown[]) => unknown)(...args);
   const wrap = (key: PropertyKey): unknown => {
@@ -99,8 +101,17 @@ export const createSwappable = <C extends object>(initial: C): Swappable<C> => {
         listeners.set(listener, call('subscribe', [listener]) as () => void);
       }
       (previous as { dispose?: () => void }).dispose?.();
-      for (const listener of [...listeners.keys()]) {
-        listener();
+      // 変更(段 9 / R1-01): 購読者へは今の処理が終わった後(マイクロタスク)にまとめて知らせます。React のシェルは描く途中で
+      //   engine.setFeatures を呼ぶので、その場で知らせると別の部品の更新になり、React が「描く途中で別の部品を更新した」と
+      //   警告していた。購読はもう新しい中身へつないであるので、その間の変化も取りこぼさない(続けて差し替えても 1 回)。
+      if (!notifyScheduled) {
+        notifyScheduled = true;
+        queueMicrotask(() => {
+          notifyScheduled = false;
+          for (const listener of [...listeners.keys()]) {
+            listener();
+          }
+        });
       }
     },
   };

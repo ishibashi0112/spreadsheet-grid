@@ -8,6 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 const SOLID_PACKAGE = `${REPO}/packages/solid`;
 const SOLID_ENTRY = `${SOLID_PACKAGE}/src/index.ts`;
+const SOLID_LAZY_ENTRY = `${SOLID_PACKAGE}/src/lazy.ts`;
 const { default: solid } = (await import(
   pathToFileURL(`${SOLID_PACKAGE}/node_modules/@solidjs/vite-plugin/dist/esm/index.mjs`).href
 )) as { default: (options?: Record<string, unknown>) => Plugin };
@@ -37,19 +38,22 @@ const TRACKS = process.env.SSG_AUDIT_SOLID_TRACKS === '1';
 //   packages/solid の primitives/heldValue)。開発時の形のハーネスでは出ないので、これで確かめる。port 5181 と別の cacheDir
 //   なので、既定のサーバーと並べて動かせる。開発時だけの警告は出ないので、それを見るテストは開発時の形で回す。
 const PROD = process.env.SSG_AUDIT_SOLID_PROD === '1';
+// 追加(後から読む入口 2026-12-17): SSG_AUDIT_LAZY=1 で、本体の入口を `/lazy`(src/lazy.ts)に替えて同じテストを回す(先読みは
+//   しない)。port 5184 と別の cacheDir なので、既定のサーバーと並べて動かせる。
+const LAZY = process.env.SSG_AUDIT_LAZY === '1';
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // 依存の事前バンドルの置き場を React 版のハーネスと分ける(同じ node_modules/.vite を使うと、片方が作り直したときに
   //   もう片方の dev サーバーが 504 Outdated Optimize Dep で開けなくなる)。
-  cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}${PROD ? '-prod' : ''}`,
+  cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}${PROD ? '-prod' : ''}${LAZY ? '-lazy' : ''}`,
   plugins: [
     resolveFromSolidPackage(),
     solid({ ...(TRACKS ? {} : { performanceTracks: false }), ...(PROD ? { dev: false } : {}) }),
   ],
   resolve: {
     alias: [
-      { find: /^@ishibashi0112\/spreadsheet-grid-solid$/, replacement: SOLID_ENTRY },
+      { find: /^@ishibashi0112\/spreadsheet-grid-solid$/, replacement: LAZY ? SOLID_LAZY_ENTRY : SOLID_ENTRY },
       // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
       { find: /^@ishibashi0112\/spreadsheet-grid-solid\/ai$/, replacement: `${SOLID_PACKAGE}/src/ai.ts` },
       // CSS は React 版と同じファイル(Solid 版は DOM と class が同じ)。
@@ -57,7 +61,7 @@ export default defineConfig({
     ],
   },
   server: {
-    port: PROD ? 5181 : TRACKS ? 5180 : 5179,
+    port: PROD ? (LAZY ? 5186 : 5181) : TRACKS ? 5180 : LAZY ? 5184 : 5179,
     strictPort: true,
     host: '127.0.0.1',
     fs: { allow: [REPO] },

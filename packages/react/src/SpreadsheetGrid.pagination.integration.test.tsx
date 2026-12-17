@@ -555,6 +555,48 @@ describe('実アプリの点検の修正(1.15.0)', () => {
     expect(started).toBe(false);
   });
 
+  // 追加(後から読む入口 段 9 / D4-01。1.15.0 から): 読み込み中に開いていたエディタを確定しても、それまでの元に戻すの履歴を
+  //   消さない(読み込み中に確定した変更も積む。元に戻せるのは読み込みが終わってから)。
+  it('読み込み中に開いていたエディタを確定しても、元に戻すの履歴は消えない', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const states: { canUndo: boolean; canRedo: boolean }[] = [];
+    const extra = { onUndoRedoStateChange: (state: { canUndo: boolean; canRedo: boolean }) => states.push(state) };
+    const { container, rerender } = render(<Harness gridRef={ref} extra={extra} />);
+    const typeAndCommit = (row: number, text: string) => {
+      act(() => {
+        ref.current?.startEditing(row, 1);
+      });
+      const editor = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input') as HTMLInputElement;
+      act(() => {
+        fireEvent.change(editor, { target: { value: text } });
+      });
+      return () =>
+        act(() => {
+          fireEvent.keyDown(editor, { key: 'Enter' });
+        });
+    };
+    typeAndCommit(0, 'A')();
+    expect(ref.current?.canUndo()).toBe(true);
+    const commitB = typeAndCommit(1, 'B');
+    rerender(<Harness gridRef={ref} extra={{ ...extra, loading: true }} />);
+    expect(ref.current?.canUndo()).toBe(false);
+    commitB();
+    rerender(<Harness gridRef={ref} extra={{ ...extra, loading: false }} />);
+    expect(ref.current?.canUndo()).toBe(true);
+    const nameAt = (row: number) =>
+      ref.current?.getExportData({ scope: 'view' }).rows[row]?.[1]?.value;
+    expect([nameAt(0), nameAt(1)]).toEqual(['A', 'B']);
+    act(() => {
+      ref.current?.undo();
+    });
+    expect([nameAt(0), nameAt(1)]).toEqual(['A', 'row-2']);
+    act(() => {
+      ref.current?.undo();
+    });
+    expect([nameAt(0), nameAt(1)]).toEqual(['row-1', 'row-2']);
+    expect(states.at(-1)).toEqual({ canUndo: false, canRedo: true });
+  });
+
   it('行が無いまま読み込んでいる間は、上部バーの件数とページ送りの行の範囲も「読み込み中」で、読み上げない', () => {
     const { container } = render(
       <SpreadsheetGrid<Row>
