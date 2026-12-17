@@ -32,7 +32,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない |
 | `<name>_set_view` | フィルター・並び・検索・列の表示を変える([ことばで絞り込み](/docs/guides/ai-filter)の答えと同じ形で、同じ検査。[詳細フィルター](/docs/guides/advanced-filter)は変えず、結果の `kept` に入れる) |
 | `<name>_go_to_row` | 行キーか表示の位置でその行へスクロールし、セルを選ぶ(閉じたツリーの親は開く) |
-| `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで) |
+| `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで。複数選択の列だけは名前の配列) |
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで。[複数の範囲](/docs/guides/multi-range-selection)を選んでいるときは `ranges` に範囲ごと) |
 | `<name>_set_cells`(`editCells`) | セルに書く(1 回 500 セルまで。元に戻す 1 回) |
 

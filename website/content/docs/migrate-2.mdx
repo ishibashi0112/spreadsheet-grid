@@ -17,6 +17,28 @@ npm install @ishibashi0112/spreadsheet-grid-solid@^2.0.0
 
 対応する React(18.3 / 19)・Solid(2.0 以上)・TypeScript(5.8 以上)・ブラウザの下限は 1.x と同じです。
 
+### 1.0〜1.20 から上げるとき
+
+1.x のうちに minor で入った、見た目や動きの変わる変更です。1.21 より前から上げるときは、下の「まず確かめること」とあわせて確かめてください(1.0 で作ったアプリ 3 本を、コードを変えずに 2.0 へ上げられることを確かめています。記録は [2026-12-16 の総点検](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/docs/audits/2026-12-16-sweep/README.md))。
+
+| 版 | 変わったこと | 確かめる表 / 前と同じにするには |
+| --- | --- | --- |
+| 1.1.0 | 列メニューと右クリックメニューの役割が `menu` / `menuitem` に | テストの `getByRole('button', …)` を `getByRole('menuitem', …)` へ |
+| 1.1.0 | ダイアログの中の表のポップアップは、そのダイアログの中に出す(`popupContainer` の既定 `'auto'`) | ポップアップの置き場所を CSS で決めている表は `popupContainer="body"` |
+| 1.2.0 | 1 つのセルのコピーを範囲へ貼ると、範囲いっぱいに書く | `pasteFillsSelection={false}` |
+| 1.2.0 | タッチが主の端末(`pointer: coarse`)では、メニューの項目などの押す的が大きい | 見た目だけ |
+| 1.2.0 | 行グルーピングのグループのキーの階層の区切りが NUL から `\u001e` に | `includeGroupingInState` で保存したキーを読む表 |
+| 1.3.0 | 範囲の選択が無いときの `Ctrl+C` はアクティブセルの 1 セルをコピー・編集していた行が絞り込みから外れたら打ちかけをその行へ確定・外したグリッドのハンドルは状態を変えない | — |
+| 1.4.1 | custom エディタを開いたまま別のセルなどを押すと、グリッドが編集を終えて閉じる(入力欄の `onBlur` で `ctx.commit` を呼ばないエディタは、打ちかけを書かずに閉じる) | `onBlur` で `ctx.commit` を呼ぶ |
+| 1.10.0 | `Ctrl+X` の切り取りが既定で効く | `excelShortcuts={{ cut: false }}` |
+| 1.19.0 | セルの近くの案内は、次のキー・クリック・ホイール・スクロールで消える | — |
+
+すべての変更は [CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) の各版の「変更」「修正」にあります。
+
+### 初期読み込みの JS
+
+`SpreadsheetGrid`(全部入り)は機能が増えたぶん大きくなり、初期読み込みの JS は 1.0.0 の約 131KB から 2.0 の約 301KB(gzip)になりました。使う機能が決まっている表は、`/lite` の `createSpreadsheetGrid`(Solid 版は本体の入口の `createSpreadsheetGrid`)で必要な機能だけを組み込むと小さくできます(React 版は `standardFeatures` で約 168KB、機能なしで約 138KB。[バンドルを小さくする](/docs/guides/lite))。
+
 ## まず確かめること
 
 | 変わったこと | 確かめる表 | 1.x と同じにするには |
@@ -122,7 +144,7 @@ const params: GridContextMenuParams<Row> = {
 
 ### やり直すの後はやり直したセルを選ぶ
 
-やり直す(`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`)の後は、やり直した変更のセルを選びます(ページ送りの表ではそのセルのページへ替わります)。1.x は押したときの所に留まっていたので、見えない所で値が変わることがありました。
+やり直す(`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`)の後は、やり直した変更のセルを選びます(貼り付けやフィルハンドルなら書いた範囲。ページ送りの表ではそのセルのページへ替わります。2.0.0 / 2.0.1 は 2 セル以上の貼り付けでも左上の 1 セルだけを選んでいて、2.0.2 で直しました)。1.x は、やり直すの後は元に戻すを押したときの選択へ、やり直した後の元に戻すはやり直すを押したときの選択へ戻っていました。そのため、変更の後に別の所へ動いてから元に戻す / やり直すと、変更のセルではない所が選ばれ、見えない所で値が変わることがありました。
 
 ### `/ai` の残した条件は `kept` に入る
 
@@ -134,7 +156,7 @@ const params: GridContextMenuParams<Row> = {
 
 グリッドは `rows` をそのまま読み、自分の編集は Solid の `createOptimistic` で出すようになりました(1.x は行を中継の effect で写し、利用者の遷移の外へ出していました)。多くの表はそのまま動きます。変わるのは次の 2 つです。
 
-- **非同期に行を取り直す表**: 取り直しの間は Solid の保留のとおり画面を前のままにし、その間のアクティブセルの移動や選択は新しい行が届いてから効きます(消えはしません)。前の行のまま操作させたいときは `latest` で渡します(React 版の `use` + 遷移と同じ動き)。
+- **非同期に行を取り直す表**: 取り直しの間は Solid の保留のとおり画面を前のままにし、その間のアクティブセルの移動や選択は新しい行が届いてから効きます(消えはしません)。その間に打ち始めた入力は受けずに取り消し、セルの近くに案内を出します(2.0.2 から。2.0.0 / 2.0.1 では、行が届いた後に同じ位置の別の行へ書けていました)。前の行のまま操作させたいときは `latest` で渡します(React 版の `use` + 遷移と同じ動き。保存の `action` の中で取り直す表と `loading` の注意は [Solid で気をつけること](/docs/solid/notes))。
 
   ```tsx
   import { createMemo, latest } from 'solid-js';
@@ -145,7 +167,7 @@ const params: GridContextMenuParams<Row> = {
 
 - **利用側が `action` の中で行を書く表**(signal で持つ表も `createStore` で持つ表も): `action` の中で書いた行は、`action` が終わってから表に出ます(Solid の `action` の決まりどおり。1.x はすぐ出ていた)。保存の間も書いた値を見せたいときは、行を `createOptimistic` / `createOptimisticStore` で持つか、行を先に書いてから `action` を始めます。グリッドの編集(`onRowsChange` で受けた行)は今までどおりすぐ出ます。
 
-開発時の Solid の知らせは隠さないようにしました。開発時に出るのは `autoHeightMeasurer`(`autoHeight` の列)・`serverSideRowModel`(`dataSource`)・`reconcileColumnWidths` の知らせだけです(理由は [Solid で気をつけること](/docs/solid/notes))。非同期に行を取り直す表で、利用側の部品が取り直しの間に `STACKED_HOLDS` / `SILENT_HOLD` の知らせを出すことがあります。グリッドではなく、保留中の値を読んでいる利用側の部品(件数の表示など)の知らせで、その読み方を `latest(rows)` にすると出なくなります。グリッドが利用側の通知を呼ぶ前後で利用側の effect が投げた例外は、黙って捨てずに `window` の `error` のイベントへ届くようになりました。
+開発時の Solid の知らせは隠さないようにしました。開発時に出るのは `autoHeightMeasurer`(`autoHeight` の列)・`serverSideRowModel`(`dataSource`)・`reconcileColumnWidths` の知らせだけです(理由は [Solid で気をつけること](/docs/solid/notes))。非同期に行を取り直す表では、取り直しの間に `STACKED_HOLDS` / `SILENT_HOLD` の知らせが出ることがあります。保留中の値を読む利用側の部品(件数の表示など)が出すときは、その読み方を `latest(rows)` にすると出なくなります。取り直しの間にグリッドを押したり打ったりしたとき(グリッドの中の描き直しが保留の値を待っているとき)にも、待たされた操作の数を知らせて出ます。Solid の保留のとおりの動きで、アクティブセルの移動は行が届いてから効き、打ち始めた入力は取り消して案内を出します(2.0.2 から)。`isPending(() => rows())` で待っている間は表を薄くするなど、待っていることを表の所で見せるか、前の行のまま操作させたいときは `rows={latest(rows)}` で渡してください(Solid の手引きの `STACKED_HOLDS` の直し方と同じ)。グリッドが利用側の通知を呼ぶ前後で利用側の effect が投げた例外は、黙って捨てずに `window` の `error` のイベントへ届くようになりました。
 
 ## core を直接使っているとき
 

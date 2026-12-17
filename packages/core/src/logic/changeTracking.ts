@@ -271,6 +271,58 @@ export const reconcileUnsavedRecords = <T extends object,>(
   return changed;
 };
 
+// 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): trackChanges の baseline を替えたとき(保存して新しい行を baseline に渡したとき)、
+//   裏で追っている控えの保存済みの値を新しい baseline の値にします(今の値が baseline と同じ列は保存済みとして外す)。baseline を
+//   外した後に、baseline で保存したセルが未保存に戻らないように。baseline に無い行(足した行)の控えはそのまま。控えを変えたら true。
+export const rebaseUnsavedRecords = <T extends object,>(
+  records: UnsavedRecords,
+  rows: readonly T[],
+  baseline: readonly T[],
+  rowKeyGetter: RowKeyGetter<T>,
+  trackedColumns: ReadonlyMap<string, GridColumn<T>>,
+): boolean => {
+  if (records.size === 0) {
+    return false;
+  }
+  const locateRow = createRowLocator(rows, rowKeyGetter);
+  const locateBaseline = createRowLocator(baseline, rowKeyGetter);
+  let changed = false;
+  for (const [key, record] of records) {
+    const baselineIndex = locateBaseline(key, record.index);
+    const baselineRow = baselineIndex === undefined ? undefined : baseline[baselineIndex];
+    if (baselineRow === undefined) {
+      continue;
+    }
+    const index = locateRow(key, record.index);
+    const row = index === undefined ? undefined : rows[index];
+    let saved: Map<string, unknown> | null = null;
+    for (const [columnKey, savedValue] of record.saved) {
+      const column = trackedColumns.get(columnKey);
+      if (!column) {
+        continue;
+      }
+      const baselineValue = getCellValue(baselineRow, column);
+      if (row !== undefined && isSameCellValue(column, row, getCellValue(row, column), baselineValue)) {
+        saved ??= new Map(record.saved);
+        saved.delete(columnKey);
+      } else if (!isSameCellValue(column, baselineRow, baselineValue, savedValue)) {
+        saved ??= new Map(record.saved);
+        saved.set(columnKey, baselineValue);
+      }
+    }
+    if (saved === null) {
+      continue;
+    }
+    changed = true;
+    if (saved.size === 0) {
+      records.delete(key);
+    } else {
+      records.set(key, { ...record, saved });
+    }
+  }
+  return changed;
+};
+
 export const countUnsaved = (records: UnsavedRecords): { rowCount: number; cellCount: number } => {
   let rowCount = 0;
   let cellCount = 0;

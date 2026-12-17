@@ -312,11 +312,10 @@ type GridBodyRowProps<T extends object> = {
   newRowState?: 'empty' | 'draft' | undefined;
   newRowLabel?: string | undefined;
   newRowPlaceholder?: ((column: GridColumn<T>) => string | null) | undefined;
-  // 追加(1.16.0 / セルの結合): この行の結合の描き方(結合の無い行は undefined。中身が同じなら同じ参照)と、結合の中身を留める
-  //   上の位置(列見出し + 上の固定行の高さ)。cellSpans の host の行は transform ではなく top で置き(sticky は transform の
-  //   中で効かない)、下の行に重ねます。
+  // 追加(1.16.0 / セルの結合): この行の結合の描き方(結合の無い行は undefined。中身が同じなら同じ参照)。cellSpans の host の行は
+  //   transform ではなく top で置き(sticky は transform の中で効かない)、下の行に重ねます。結合の中身を留める上の位置(列見出し
+  //   + 上の固定行の高さ)は、行の props ではなく行を包む層の CSS 変数 `--ssg-span-sticky-top` で受けます(2.0.2 / P3-01)。
   cellSpans?: RowCellSpans<T> | undefined;
-  spanStickyTop?: number | undefined;
   // 追加(UI CSS移行): 条件付き / スロット className(すべて文字列=プリミティブで memo 安全)。
   //   rowClassName=getRowClassName の解決結果(親で算出)。slots.bodyCell / slots.bodyRow
   //   =classNames.bodyCell / .bodyRow スロット。
@@ -405,7 +404,6 @@ function GridBodyRowInner<T extends object>({
   newRowLabel,
   newRowPlaceholder,
   cellSpans,
-  spanStickyTop = 0,
 }: GridBodyRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -864,7 +862,7 @@ function GridBodyRowInner<T extends object>({
             )}
             {spanDraw ? (
               // 追加(1.16.0 / セルの結合): 中身は 1 行ぶんの高さで上に留めます(縦の結合はスクロールしても見える所に付いていく)。
-              <div className="ssg-cell-span-content" style={{ top: spanStickyTop, height: rowHeight }}>
+              <div className="ssg-cell-span-content" style={{ height: rowHeight }}>
                 {renderCellContent(row, rowIndex, column, colIndex, {
                   isActive,
                   isSelected,
@@ -1222,9 +1220,8 @@ type GridBodyLayerProps<T extends object> = {
   ) => GridSlotProps | undefined;
   // 変更(slot-props): classNames 由来の解決済みスロット表(参照は親で署名 memo 済み)。
   slots?: GridResolvedSlots;
-  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)と、中身を留める上の位置。
+  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)。
   cellSpans?: CellSpanLayout<T> | undefined;
-  spanStickyTop?: number | undefined;
 };
 
 // 変更(A-1): 本体は「仮想行を並べて GridBodyRow(memo) に委譲するだけ」の薄い層になりました。
@@ -1289,7 +1286,6 @@ export function GridBodyLayer<T extends object>({
   activeCellDomId,
   cellEditorDomId,
   cellSpans,
-  spanStickyTop,
 }: GridBodyLayerProps<T>) {
   // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行モデルはページの中の番号)。aria-rowindex・行番号・利用側へ
   //   渡す行の番号に足します。
@@ -1433,7 +1429,6 @@ export function GridBodyLayer<T extends object>({
         treeUnmatched={treeRow ? !treeRow.matched : false}
         treeAggregates={treeRow?.aggregates}
         cellSpans={cellSpans?.forRow(rowIndex)}
-        spanStickyTop={spanStickyTop}
         rowEditing={rowEditState !== null && rowEditState.viewRow === rowIndex}
         rowEditErrorKeys={
           rowEditState !== null && rowEditState.viewRow === rowIndex && rowEditState.errorKeys.size > 0

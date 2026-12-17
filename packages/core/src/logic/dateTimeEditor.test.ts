@@ -41,6 +41,9 @@ describe('値の読み方(貼り付け・既定のパーサ)', () => {
     expect(toTimeValue('12:00 am')).toBe('00:00');
     expect(toTimeValue('9時30分')).toBe('09:30');
     expect(toTimeValue('９：３０')).toBe('09:30');
+    // 「:」の前後の空白(2.0.2 / 総点検 R1-02)。
+    expect(toTimeValue('9 : 30')).toBe('09:30');
+    expect(toTimeValue('9 :30 pm')).toBe('21:30');
     expect(toTimeValue('930')).toBe('');
     expect(toTimeValue('9:30:15')).toBe('');
     expect(toTimeValue('24:00')).toBe('');
@@ -58,6 +61,7 @@ describe('値の読み方(貼り付け・既定のパーサ)', () => {
     expect(toDateTimeValue('4/11/2026 9:30 PM')).toBe('2026-04-11T21:30');
     expect(toDateTimeValue('12/5/2026', '09:00')).toBe('2026-12-05T09:00');
     expect(toDateTimeValue('2/30/2026 9:30')).toBe('');
+    expect(toDateTimeValue('2026-12-05 9 : 30')).toBe('2026-12-05T09:30');
     expect(toDateTimeValue('2026-12-05T09:30Z')).toBe('');
     expect(toDateTimeValue('2026-02-30 09:30')).toBe('');
     expect(toDateTimeValue('12/5 9:30')).toBe('');
@@ -129,6 +133,11 @@ describe('打った文字の読み方(エディタ)', () => {
     expect(readTypedTime('午後12時')).toBe('12:00');
     expect(readTypedTime('9pm')).toBe('21:00');
     expect(readTypedTime('９３０')).toBe('09:30');
+    // 「:」の前後の空白(2.0.2 / 総点検 R1-02)。
+    expect(readTypedTime('9 : 30')).toBe('09:30');
+    expect(readTypedTime('9 : 5')).toBe('09:05');
+    expect(readTypedTime('午後 3 : 15')).toBe('15:15');
+    expect(readTypedTime('９　：　３０')).toBe('09:30');
     expect(readTypedTime('  ')).toBe('');
     expect(readTypedTime('2460')).toBeNull();
     expect(readTypedTime('午後13時')).toBeNull();
@@ -163,6 +172,8 @@ describe('打った文字の読み方(エディタ)', () => {
     expect(readTypedDateTime('12/5', context)).toBe('2026-12-05T09:00');
     expect(readTypedDateTime('1205', context)).toBe('2026-12-05T09:00');
     expect(readTypedDateTime('9:30', context)).toBe('2026-11-20T09:30');
+    expect(readTypedDateTime('9 : 30', context)).toBe('2026-11-20T09:30');
+    expect(readTypedDateTime('2026/12/5 9 : 30', context)).toBe('2026-12-05T09:30');
     expect(readTypedDateTime('15時', { ...context, currentDate: null })).toBe('2026-12-02T15:00');
     expect(readTypedDateTime('', context)).toBe('');
     expect(readTypedDateTime('12/5 25:00', context)).toBeNull();

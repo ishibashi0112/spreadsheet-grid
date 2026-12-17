@@ -56,6 +56,16 @@ declare const process: { env: { NODE_ENV?: string } };
 export const ROW_EDIT_STRIP_SELECTOR = '[data-ssg-row-edit-strip]';
 export const ROW_EDIT_BUTTON_ATTRIBUTE = 'data-ssg-row-edit-button';
 
+// 追加(2.0.2 / 総点検 P1-03): 文字を打つ欄か(見出しのフィルター欄・上部バーの検索の欄など。グリッドのエディタは除く)。
+const NON_TEXT_INPUT_TYPES = /* @__PURE__ */ new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+const isTextEntryTarget = (target: Element): boolean => {
+  const field = target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+  if (field === null || field.closest('.ssg-cell-editor') !== null) {
+    return false;
+  }
+  return field.tagName !== 'INPUT' || !NON_TEXT_INPUT_TYPES.has((field as HTMLInputElement).type);
+};
+
 export type RowEditButton = 'save' | 'cancel';
 export type RowEditStopReason = 'save' | 'cancel';
 
@@ -556,6 +566,8 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     }
     session = null;
     wrappedRows = null;
+    blockedFocus = false;
+    typedOnBlockedStrip = false;
     clearOutsideSave();
     // 下書きへ回した書き込みの決着を待つ呼び出し(保存して書き戻したときは書き戻しの決着で知らせる。ここに残るのは、書き戻さずに
     //   終えたとき = 取り消し・捨てた(false)と、直しが元に戻っていて書くものが無かったとき(true))。
@@ -779,6 +791,12 @@ export const createRowEditController = <T extends object>(): RowEditController<T
 
   // 打ちかけを確定してエディタを閉じた直後か(flushLive。閉じたことが描かれるまで)。
   let justFlushed = false;
+  // 追加(2.0.2 / 総点検 P1-03 の別視点の見直し): 文字を打つ欄を押して止め、「保存」へフォーカスを移した後か(blockedFocus)と、
+  //   その後に帯の上で文字が打たれたか(typedOnBlockedStrip)。欄に打っているつもりで続けた Space(変換)や Enter が「保存」を
+  //   押して最初のエラーの欄を開き、続きの文字がセルに入っていたので、文字が打たれた後の Space / Enter では帯のボタンを押しません。
+  //   Tab / Esc・ポインタ・行の編集の終わりで外します。
+  let blockedFocus = false;
+  let typedOnBlockedStrip = false;
   // 最初のエラーの欄(無ければ最初の欄)を開きます。保存できずに行を出ようとしたときに呼ぶので、帯も光らせます。
   //   修正(1.20.0 の実ブラウザの確かめ): 打ちかけを確定して閉じた直後(flushLive)は、閉じたことが描かれてから開きます。同じ
   //   描画の中で閉じて同じ欄を開き直すと、エディタが作り直されずフォーカスがルートに残っていた(名前を空にしてほかの行を押した
@@ -1269,6 +1287,10 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     if (current === null || s === null) {
       return;
     }
+    // 追加(2.0.2 / 総点検 P1-03 の別視点の見直し): 止めた後に帯の上で文字が打たれた後のキーの押下は、ボタンを押しません(上)。
+    if (typedOnBlockedStrip) {
+      return;
+    }
     if (button === 'cancel') {
       if (readLiveUiState(current).editingCell !== null) {
         current.cancelEditor();
@@ -1354,6 +1376,21 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     }
     const button = target.closest(`[${ROW_EDIT_BUTTON_ATTRIBUTE}]`)?.getAttribute(ROW_EDIT_BUTTON_ATTRIBUTE) ?? null;
     event.stopPropagation();
+    // 追加(2.0.2 / 総点検 P1-03 の別視点の見直し): 止めて「保存」へフォーカスを移した後に打った文字(欄に打っているつもりの文字)を
+    //   見たら、その後の Space / Enter ではボタンを押しません(既定の動きも止める)。
+    if (blockedFocus) {
+      if (event.key === 'Tab' || event.key === 'Escape') {
+        blockedFocus = false;
+        typedOnBlockedStrip = false;
+      } else if (event.key === ' ' || event.key === 'Enter') {
+        if (typedOnBlockedStrip) {
+          event.preventDefault();
+          return;
+        }
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        typedOnBlockedStrip = true;
+      }
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       cancelSession(current, s);
@@ -1513,8 +1550,39 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     return current.visibleColumns.findIndex((column) => column.key === key);
   };
 
+  // 押した操作を止めた後に、直す所を見せます(ふつうは最初のエラーの欄を開く。エディタが開いたままなら何もしない)。
+  //   修正(2.0.2 / 総点検 P1-03): 文字を打つ欄(見出しのフィルター欄・上部バーの検索の欄など)を押して止めたときは、欄を開かずに
+  //   帯を光らせて「保存」へフォーカスを移します。欄を開くと、絞り込むつもりで続けて打った文字がセルに入り、Enter でそのまま
+  //   保存されていた。帯が無ければ今までどおり欄を開きます。
+  const showBlocked = (target: Element) => {
+    if (session === null || args === null || readLiveUiState(args).editingCell !== null) {
+      return;
+    }
+    if (!isTextEntryTarget(target)) {
+      openFirstError();
+      return;
+    }
+    const run = () => {
+      if (session === null) {
+        return;
+      }
+      flashStrip();
+      if (focusStrip('save')) {
+        blockedFocus = true;
+        typedOnBlockedStrip = false;
+      } else {
+        openFirstErrorNow();
+      }
+    };
+    if (justFlushed) {
+      queueMicrotask(run);
+    } else {
+      run();
+    }
+  };
+
   // 行の外へ出る前の保存。通らなければ押した操作を止めて、最初のエラーの欄を開きます。
-  const leaveOrBlock = (event: PointerEvent) => {
+  const leaveOrBlock = (event: PointerEvent, target: Element) => {
     if (flushLive() && save()) {
       return;
     }
@@ -1524,9 +1592,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     // 修正(1.20.0 の見直し QA-12): 右クリックで止めたときは、続く右クリックメニューも出しません(ほかの行の「行を削除」などが
     //   動いていた)。
     blockContextMenu = event.button === 2;
-    if (session !== null && args !== null && readLiveUiState(args).editingCell === null) {
-      openFirstError();
-    }
+    showBlocked(target);
   };
 
   function clearOutsideSave() {
@@ -1582,6 +1648,8 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     blockMouseDown = false;
     blockContextMenu = false;
     blockClick = false;
+    blockedFocus = false;
+    typedOnBlockedStrip = false;
     // 前に表の外を押した後の保存がまだなら、先に済ませます。
     if (outsideSave !== null) {
       runOutsideSave();
@@ -1615,9 +1683,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
           event.stopPropagation();
           blockMouseDown = true;
           blockClick = true;
-          if (session !== null && readLiveUiState(current).editingCell === null) {
-            openFirstError();
-          }
+          showBlocked(target);
         }
         return;
       }
@@ -1671,7 +1737,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       openField({ row: s.viewRow, col: hit });
       return;
     }
-    leaveOrBlock(event);
+    leaveOrBlock(event, target);
   };
 
   const handleMouseDown = (event: MouseEvent) => {

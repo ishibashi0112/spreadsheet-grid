@@ -414,4 +414,28 @@ describe('trackChanges の baseline(差分の表示)', () => {
     expect(keys).toEqual(['P1', 'P2', 'P3', 'P4', '__ssg_new_row__']);
     expect(error.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
   });
+
+  it('2.0.2(総点検 P1-01): { rows: true } → { baseline } → { rows: true } と切り替えても、保存していない変更は未保存のまま', () => {
+    const utils = setup({ trackChanges: { rows: true } });
+    const edit = (row: number, value: string) => {
+      act(() => {
+        utils.ref.current?.setActiveCell({ row, col: 1 });
+      });
+      fireEvent.keyDown(utils.shell, { key: 'F2' });
+      fireEvent.change(editorInput(utils.container)!, { target: { value } });
+      fireEvent.keyDown(editorInput(utils.container)!, { key: 'Enter' });
+    };
+    edit(1, 'ナット改');
+    expect(utils.ref.current?.getChanges()).toMatchObject({ rowCount: 1, cellCount: 1 });
+    // 差分を見る(11 月の表と比べる)。差分の表示の間にも直す。
+    utils.rerender(<Harness gridRef={utils.ref} extra={{ trackChanges: { baseline: november } }} />);
+    edit(2, 'ねじ改');
+    // 1.8.0 の変更の追跡へ戻す: グリッドで直した 2 つは未保存のまま(比べた結果の P1 の単価・追加と削除の行は消える)。
+    utils.rerender(<Harness gridRef={utils.ref} extra={{ trackChanges: { rows: true } }} />);
+    const changes = utils.ref.current?.getChanges();
+    expect(changes).toMatchObject({ rowCount: 2, cellCount: 2, addedCount: 0, removedCount: 0 });
+    expect(changes?.rows.map((row) => `${String(row.rowKey)}:${row.columnKeys.join(',')}`)).toEqual(['P2:name', 'P4:name']);
+    expect(changedCells(utils.container)).toEqual(['P2:name', 'P4:name']);
+    expect(utils.container.querySelector('.ssg-root--diff')).toBeNull();
+  });
 });

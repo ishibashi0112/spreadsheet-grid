@@ -30,6 +30,10 @@ import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
+import { showGridNotice } from './gridNotice';
+import { findBodyCellElementAt } from '../utils/bodyCellElement';
+import { DEFAULT_GRID_LOCALE_TEXT } from '../logic/localeText';
+import type { GridLocaleText } from '../model/gridTypes.core';
 import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 import { editorKindOf, hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 import type { KeyboardCellSpans } from './keyboardController';
@@ -55,7 +59,11 @@ export type EditControllerArgs<T extends object> = {
   startLocked?: boolean | undefined;
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   // 追加(英語対応): reject の検査のメッセージの文言(localeText。未指定は日本語の既定)。
-  localeTexts?: ValidationLocaleText;
+  // 変更(2.0.2 / 総点検 P4-01): 取り直しで入力を取り消したときの案内の文言(editCanceledWhileLoading)も読みます。
+  localeTexts?: (ValidationLocaleText & Partial<Pick<GridLocaleText, 'editCanceledWhileLoading'>>) | undefined;
+  // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しの間(前の行を見せている)か。取り直しが始まったときに開いて
+  //   いたエディタは閉じ、セルの近くに案内を出します(これまでは開いたままで、確定しても書かず、打った値が知らせなく消えていた)。
+  refetching?: boolean | undefined;
   // 追加(1.2.0 の確かめ直し K): activeCellFollows: 'row'。確定の後の移動(Enter / Tab)の先を、確定した時点の並びの行キーで
   //   覚え、並びが変わった後もその行へ動かします(並べ替えの列を編集すると、確定で行が動いた後に元の座標へ動いていた)。
   followsRow?: boolean | undefined;
@@ -376,6 +384,20 @@ export const createEditController = <T extends object>(): EditController<T> => {
   };
 
   // 同一性から現在の view 座標を探します(行は O(行数) の走査。rows の差し替え時だけ呼ばれます)。
+  // 追加(2.0.2 / 総点検 P2-01 の別視点の見直し): 行のキーで今の行の番号を探します(列は見ない。無ければ -1)。
+  const locateRowByKey = (current: Pick<EditAlignView<T>, 'rowModel'>, rowKey: GridRowKey): number => {
+    if (Object.is(rowKey, NEW_ROW_KEY)) {
+      return current.rowModel.newRow?.index ?? -1;
+    }
+    const rowCount = current.rowModel.getRowCount();
+    for (let row = 0; row < rowCount; row += 1) {
+      if (current.rowModel.getRow(row) !== undefined && Object.is(current.rowModel.getRowKey(row), rowKey)) {
+        return row;
+      }
+    }
+    return -1;
+  };
+
   const locateIdentity = (
     current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>,
     target: EditIdentity,
@@ -386,20 +408,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (col < 0) {
       return null;
     }
-    if (Object.is(target.rowKey, NEW_ROW_KEY)) {
-      const entry = current.rowModel.newRow;
-      return entry === undefined ? null : { row: entry.index, col };
-    }
-    const rowCount = current.rowModel.getRowCount();
-    for (let row = 0; row < rowCount; row += 1) {
-      if (
-        current.rowModel.getRow(row) !== undefined &&
-        Object.is(current.rowModel.getRowKey(row), target.rowKey)
-      ) {
-        return { row, col };
-      }
-    }
-    return null;
+    const row = locateRowByKey(current, target.rowKey);
+    return row < 0 ? null : { row, col };
   };
 
   // 追加(2.0.0): 合わせ直し(align)で編集を終えた後に、描いた後の update で済ませること。
@@ -480,7 +490,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
   };
 
   const update = (next: EditControllerArgs<T>) => {
+    const refetchStarted = next.refetching === true && args?.refetching !== true;
     args = next;
+    if (refetchStarted) {
+      scheduleRefetchCancel(next);
+    }
     const end = pendingEnd;
     pendingEnd = null;
     if (end?.kind === 'lost') {
@@ -488,6 +502,39 @@ export const createEditController = <T extends object>(): EditController<T> => {
     } else if (end?.kind === 'cancel') {
       finishKindCancel(next, end.row);
     }
+  };
+
+  // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているセルのエディタを閉じて案内を出します。
+  //   取り直しの間は前の行を見せているだけで(行の位置は新しい結果と合わない)、確定しても書かないため(1.5.0 から。readOnly に
+  //   取り直しを入れている)、開いたままだと打った値が知らせなく消えていました。行の編集(editMode: 'row')の欄は下書きへ書き、
+  //   保存は取り直しの後なので閉じません(1.20.0 の RH4-01)。描いた後(update)ではなく次のマイクロタスクで閉じます(描いている
+  //   途中に store へ書かない。その間に確定・取り消しで編集が終わっていれば何もしない)。
+  const scheduleRefetchCancel = (next: EditControllerArgs<T>) => {
+    const cell = readLiveUiState(next).editingCell;
+    if (cell === null || next.editorActionGuardRef.current || next.rowEdit?.owns(cell.row) === true) {
+      return;
+    }
+    queueMicrotask(() => {
+      const current = args;
+      if (current === null || current.refetching !== true || current.editorActionGuardRef.current) {
+        return;
+      }
+      const now = readLiveUiState(current).editingCell;
+      if (now === null || now.row !== cell.row || now.col !== cell.col) {
+        return;
+      }
+      const columnKey = current.visibleColumns[cell.col]?.key;
+      cancelEdit();
+      const root = current.gridRootRef.current;
+      if (root !== null && root.isConnected) {
+        const anchor = columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
+        showGridNotice(
+          root,
+          anchor,
+          current.localeTexts?.editCanceledWhileLoading ?? DEFAULT_GRID_LOCALE_TEXT.editCanceledWhileLoading,
+        );
+      }
+    });
   };
 
   // 追加(1.11.0 / レビュー EB-7): editorForRow のある列で、編集の間に外から行が変わってエディタの種類が替わったら、編集を
@@ -1202,7 +1249,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
     lost?: boolean,
     option?: GridSelectEditorOption,
   ): EditorCommitResult => {
-    const column = current.visibleColumns.find((candidate) => candidate.key === target.columnKey);
+    // 追加(2.0.2 / 総点検 P2-01): 消えた編集の確定は、隠れた列(列のグループを閉じた・applyState で隠した)へも書きます。
+    //   グループの開閉のボタンはフォーカスを動かさないので、エディタの blur の確定より先に列が隠れ、打ちかけが捨てられていた。
+    const column =
+      current.visibleColumns.find((candidate) => candidate.key === target.columnKey) ??
+      (lost ? current.columns?.find((candidate) => candidate.key === target.columnKey) : undefined);
     // 遅れた確定のセルを開き直して編集している間は書きません(開き直したエディタは古い値で始まっているので、ここで書くと
     //   その確定が書いた値を古い値で上書きする)。編集中のセルはイベントの時点の状態から読む(描き直す前でも)。
     const editing = lost ? null : readLiveUiState(current).editingCell;
@@ -1220,7 +1271,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (!entry || entryRow === undefined) {
         return { status: 'noop' };
       }
-      const colIndex = current.visibleColumns.indexOf(column);
+      // 変更(2.0.2 / 総点検 P2-01 の別視点の見直し): 隠れた列は編集していたときの位置で見ます(下の行の確定と同じ)。
+      const visibleCol = current.visibleColumns.indexOf(column);
+      const colIndex = visibleCol >= 0 ? visibleCol : target.cell.col;
       if (
         !isViewCellEditable(
           { readOnly: current.readOnly, canEditCell: current.canEditCell },
@@ -1249,18 +1302,22 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (rowEditResult !== null) {
       return rowEditResult;
     }
-    const located = locateIdentity(current, target);
+    // 変更(2.0.2 / 総点検 P2-01 の別視点の見直し): 行はキーで探し、列は見えていればその位置、隠れていれば編集していたときの位置で
+    //   見ます(隠れた列への確定を serverSide でも書く。locateIdentity は見えている列でしか探さない)。
+    const visibleCol = current.visibleColumns.indexOf(column);
+    const locatedRow = locateRowByKey(current, target.rowKey);
+    const locatedCell = locatedRow < 0 ? null : { row: locatedRow, col: visibleCol >= 0 ? visibleCol : target.cell.col };
     let row: T | undefined;
     let sourceIndex = -1;
     const rows = keyedWrite !== null && keyedWrite.from === current.rows ? keyedWrite.rows : current.rows;
     if (current.applyServerSideCellEdits !== undefined) {
-      row = located === null ? undefined : current.rowModel.getRow(located.row);
+      row = locatedCell === null ? undefined : current.rowModel.getRow(locatedCell.row);
     } else if (current.onRowsChange !== undefined) {
       sourceIndex = findSourceIndexByKey(current, target.rowKey);
       row = sourceIndex < 0 ? undefined : rows[sourceIndex];
     }
     // 編集できるかは今の位置で見ます(表から外れた行は外れる前の位置。finishLostEdit と同じ)。
-    const cell = located ?? target.cell;
+    const cell = locatedCell ?? target.cell;
     if (
       row === undefined ||
       !isCellEditable(
@@ -1296,10 +1353,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
         return lost ? { status: 'noop' } : { status: 'rejected', message: rowError };
       }
     }
-    if (current.applyServerSideCellEdits !== undefined && located !== null) {
+    if (current.applyServerSideCellEdits !== undefined && locatedCell !== null) {
       current.applyServerSideCellEdits([
-        { viewIndex: located.row, column, value: parsedValue },
-        ...toFillRowEdits<T>(fill, located.row),
+        { viewIndex: locatedCell.row, column, value: parsedValue },
+        ...toFillRowEdits<T>(fill, locatedCell.row),
       ]);
     } else if (current.onRowsChange !== undefined && sourceIndex >= 0) {
       const next =

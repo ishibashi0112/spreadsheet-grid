@@ -107,7 +107,7 @@ The default text is `newRowPlaceholder` in `localeText`; to change it per table,
 - When pressing outside the grid makes it a row and the table was scrolled to the end, it stays at the end after adding (the entry row doesn't hide below the table's bottom edge or behind the total row).
 - `Tab` in the last column of an empty entry row leaves the grid (so the keyboard isn't trapped).
 - `Ctrl+Enter` (the Excel keys' fill) on the entry row commits without moving, so it stays a draft.
-- Validation (`validate`) applies to draft cells too. They go into `getInvalidCells()` once they become a row.
+- Validation (`validate`) applies to draft cells too. They go into `getInvalidCells()` once they become a row. Row validation (`validateRow`) isn't run when the entry row becomes a row (it becomes a row even with missing fields; later edits to it are checked). For required fields, check the added row in `onRowsChange` or mark the cells with the column's `validate`.
 
 ### Making it a row before saving (`commitNewRow`)
 

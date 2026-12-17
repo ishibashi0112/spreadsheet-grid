@@ -380,6 +380,9 @@ export type ShellDevWarningArgs = {
   columnFilterCount: () => number;
   // 追加(1.8.0): trackChanges が効かない理由(機能があり trackChanges を指定したときだけ。効くなら null)。
   trackChangesUnavailable: () => 'serverSide' | 'rowKeyGetter' | 'onRowsChange' | null;
+  // 追加(2.0.2 / 総点検 P1-02): baseline の無い trackChanges に書いた changedOnly / showRemoved / showOriginal の名前
+  //   (「 / 」でつなぐ。機能があるときだけ。無ければ '')。
+  diffOptionsWithoutBaseline: () => string;
   // 追加(1.10.0 / 入力行): 入力行が出ない理由(機能があり newRow を指定したときだけ。出るなら null)。
   newRowUnavailable: () => 'serverSide' | 'rowGroup' | { missing: string } | null;
   // 追加(1.12.0 / 検索と置換): find={{ replace: true }} を serverSide で使った(機能があるときだけ)。
@@ -493,6 +496,18 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       console.warn(
         '[SpreadsheetGrid] trackChanges には onRowsChange が要ります(グリッドで直した行を受け取るため。指定するまで何もしません)。\n' +
           '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
+      );
+    }
+  });
+  // 追加(2.0.2 / 総点検 P1-02): baseline と比べるときだけ効く項目を baseline 無しで書いたとき(React 版と同じ id・文言で、
+  //   グリッド 1 つにつき 1 回)。
+  createChangeEffect(args.diffOptionsWithoutBaseline, (names) => {
+    if (names !== '') {
+      warnOncePerGrid(
+        trackChangesWarned,
+        'diffOptionsWithoutBaseline',
+        `[SpreadsheetGrid] trackChanges の ${names} は baseline と一緒のときだけ効きます(baseline が無い間は何もしません)。比べる相手の行を baseline に渡してください(後から読み込むときは、届くまでこの項目を書かなければ警告は出ません)。\n` +
+          `[SpreadsheetGrid] trackChanges ${names} only works together with baseline and does nothing without it. Pass the rows to compare with as baseline (if they load later, leave this option out until they arrive to avoid this warning).`,
       );
     }
   });

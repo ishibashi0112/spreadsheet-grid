@@ -106,6 +106,18 @@ describe('描き方', () => {
     // 縦の結合を描く行は top で置く(中身の sticky を効かせる)。
     const row1 = container.querySelector<HTMLElement>('.ssg-body-row[data-row-key="1"]');
     expect(row1?.style.transform).toBe('none');
+    // 変更(2.0.2 / 総点検 P3-01): 中身を留める上の位置は、行の props(インラインの top)ではなく行を包む層の CSS 変数で渡す
+    //   (縮めた表でスクロールのたびに行を描き直さない)。
+    const content = dept?.querySelector<HTMLElement>('.ssg-cell-span-content');
+    expect(content?.style.top).toBe('');
+    const layer = row1?.parentElement;
+    expect(layer?.style.getPropertyValue('--ssg-span-sticky-top')).toMatch(/^\d+px$/);
+  });
+
+  it('結合の無い表では、行を包む層に結合の CSS 変数を書かない', () => {
+    const { container } = setup({ columns: [{ key: 'name', title: '名前', width: 100 }] });
+    const row = container.querySelector<HTMLElement>('.ssg-body-row');
+    expect(row?.parentElement?.style.getPropertyValue('--ssg-span-sticky-top')).toBe('');
   });
 
   it('横の結合は左の列のセルが結合ぶんの幅で、右の列は描かない', () => {

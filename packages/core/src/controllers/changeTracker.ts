@@ -36,6 +36,7 @@ import {
   isRowChangeRecordsEmpty,
   reconcileRowChangeRecords,
   reconcileUnsavedRecords,
+  rebaseUnsavedRecords,
   recordGridRowsAddRemove,
   recordGridRowsChange,
   resolveTrackedColumns,
@@ -162,6 +163,8 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   let trackedColumns: Map<string, GridColumn<T>> = new Map();
   let trackedColumnsSource: readonly GridColumn<T>[] | null = null;
   let lastRows: readonly T[] | null = null;
+  // 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): 前の update の baseline(baseline を替えたか = 保存したかを見る)。
+  let lastBaseline: readonly T[] | undefined;
   // グリッドが出して、親がまだ描いていない変更(その rows と、変更を足した控え)。settled = rows の変わらない描き直し
   //   (か 0ms の待ち)の後も来ていない(親が採らなかったか、後で渡す)。settled の間は見せない。
   let pending: {
@@ -279,23 +282,21 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
         ? pending
         : { rows: args?.rows ?? [], records, rowChanges };
 
-  // 追加(1.13.0): baseline と比べるとき(update の続き)。控えと待ちは使わず、突き合わせのランナーへ渡します。
-  const updateBaseline = (next: ChangeTrackerArgs<T>, columnsDiffer: boolean) => {
-    pending = null;
+  // 追加(1.13.0): baseline と比べるとき(update の続き)。突き合わせのランナーへ渡します。
+  // 変更(2.0.2 / 総点検 P1-01): 1.8.0 の控えと待ちは捨てずに裏で追い続けます(followGridRows。baseline を外すと、その控えで
+  //   未保存の印を見せる)。prevRows は裏の追跡の前の lastRows(グリッドだけが描き直したかを見る)。
+  const updateBaseline = (next: ChangeTrackerArgs<T>, columnsDiffer: boolean, prevRows: readonly T[] | null) => {
     if (baselinePending !== null) {
-      if (next.rows === lastRows) {
+      if (next.rows === prevRows) {
         // グリッドだけが描き直した(親はまだ rows を変えていない)。
         baselinePending.settled = true;
       } else {
         baselinePending = null;
         clearSettleTimer();
       }
-    } else {
+    } else if (pending === null) {
       clearSettleTimer();
     }
-    records = new Map();
-    rowChanges = createRowChangeRecords<T>();
-    lastRows = next.rows;
     if (differ === null) {
       differ = (next.createRowDiffer as () => RowDiffer<T>)();
       unsubscribeDiffer = differ.subscribe(() => publish(true));
@@ -315,6 +316,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     args = next;
     if (!isEnabled()) {
       lastRows = next.rows;
+      lastBaseline = undefined;
       clearAll();
       return;
     }
@@ -346,20 +348,53 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       trackedColumns = resolved;
     }
     if (isBaselineMode()) {
-      updateBaseline(next, columnsDiffer);
+      const prevRows = lastRows;
+      followGridRows(next, rowKeyGetter, columnsChanged);
+      // 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): baseline を替えたら(保存して新しい行を渡した)、裏の控えの保存済みの値を
+      //   新しい baseline の値にします(外した後に、保存したセルが未保存に戻っていた)。付けたとき(前が無い)は替えません
+      //   (付ける前の保存していない変更は、外した後も未保存のまま)。
+      if (lastBaseline !== undefined && next.baseline !== lastBaseline) {
+        rebaseUnsavedRecords(records, next.rows, next.baseline as readonly T[], rowKeyGetter, trackedColumns);
+      }
+      lastBaseline = next.baseline;
+      updateBaseline(next, columnsDiffer, prevRows);
       return;
     }
-    // 追加(1.13.0): baseline をやめたら、比べた結果を見せなくなります(前の rows から控え直す)。
+    lastBaseline = undefined;
+    // 追加(1.13.0): baseline をやめたら、比べた結果を見せなくなります(1.8.0 の変更の追跡に戻る)。
+    // 変更(2.0.2 / 総点検 P1-01): 控えは baseline の間も裏で追っているので、それで未保存の印を見せます。これまでは控えを空に
+    //   していて、{ rows: true } → { baseline } → { rows: true } と切り替えると、保存していない変更の印も getChanges() も
+    //   消えていました。
     if (differ !== null) {
       unsubscribeDiffer?.();
       unsubscribeDiffer = null;
       differ.dispose();
       differ = null;
       baselinePending = null;
-      lastRows = next.rows;
+      followGridRows(next, rowKeyGetter, columnsChanged);
       publish(true);
       return;
     }
+    const follow = followGridRows(next, rowKeyGetter, columnsChanged);
+    if (follow === null) {
+      if (rowsDropped) {
+        publish(true);
+      }
+      return;
+    }
+    // 列が変わったときも、控えがあり比べ方が変わったなら描画に読み直させます(比べる列 = getTrackedColumns() が替わるため)。
+    //   採った控えは描画が待ちの控えとして読んだものと同じなので、それだけでは読み直させません(件数が変われば知らせる)。
+    publish(follow || rowsDropped || (columnsDiffer && records.size > 0));
+  };
+
+  // 描いた rows に控えを合わせます(親がグリッドの変更を採ったか・外から差し替えたか)。rows も列も変わらなければ null、
+  //   変わったら控えが変わったか。
+  // 変更(2.0.2 / 総点検 P1-01): update から分けました(baseline と比べている間も裏で呼ぶ)。
+  const followGridRows = (
+    next: ChangeTrackerArgs<T>,
+    rowKeyGetter: (row: T, index: number) => GridRowKey,
+    columnsChanged: boolean,
+  ): boolean | null => {
     const rowsChanged = next.rows !== lastRows;
     let fromGrid = !rowsChanged;
     if (pending !== null) {
@@ -378,17 +413,12 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       }
     }
     if (!rowsChanged && !columnsChanged) {
-      if (rowsDropped) {
-        publish(true);
-      }
-      return;
+      return null;
     }
     lastRows = next.rows;
     const changed = reconcileUnsavedRecords(records, next.rows, rowKeyGetter, trackedColumns, fromGrid);
     const rowsChangedRecords = rowsChanged && reconcileRowChangeRecords(rowChanges, next.rows, rowKeyGetter);
-    // 列が変わったときも、控えがあり比べ方が変わったなら描画に読み直させます(比べる列 = getTrackedColumns() が替わるため)。
-    //   採った控えは描画が待ちの控えとして読んだものと同じなので、それだけでは読み直させません(件数が変われば知らせる)。
-    publish(changed || rowsDropped || rowsChangedRecords || (columnsDiffer && records.size > 0));
+    return changed || rowsChangedRecords;
   };
 
   const isColumnInRecords = (columnKey: string): boolean => {
@@ -405,16 +435,9 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   const noteGridRowsChange = (prev: readonly T[], next: readonly T[]) => {
     // 変更(1.13.0): baseline と比べているときは控えない(描いた rows と baseline を比べる)。親が描くまでの新しい行だけを覚えます
     //   (RD3-01)。
+    // 変更(2.0.2 / 総点検 P1-01): 1.8.0 の控えの待ちも裏で作ります(下。baseline を外したときに見せる)。
     if (isEnabled() && args !== null && isBaselineMode()) {
       baselinePending = { rows: next, settled: false };
-      clearSettleTimer();
-      settleTimer = setTimeout(() => {
-        settleTimer = null;
-        if (baselinePending !== null && args?.rows !== baselinePending.rows) {
-          baselinePending.settled = true;
-        }
-      }, 0);
-      return;
     }
     if (!isEnabled() || args === null) {
       return;
@@ -444,6 +467,9 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       settleTimer = null;
       if (pending !== null && args?.rows !== pending.rows) {
         pending.settled = true;
+      }
+      if (baselinePending !== null && args?.rows !== baselinePending.rows) {
+        baselinePending.settled = true;
       }
     }, 0);
   };

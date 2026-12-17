@@ -294,11 +294,10 @@ type GridBodyLayerProps<T extends object> = {
   rowEditState?: { viewRow: number; errorKeys: ReadonlyMap<string, string> } | null | undefined;
   // 追加(1.20.0 / wrapText): 折り返すセルの 1 行の高さと上下の余白(折り返す列が無い・測れないときは null = 行数で切らない)。
   wrapTextMetrics?: WrapTextMetrics | null | undefined;
-  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)と、結合の中身を留める上の位置
-  //   (列見出し + 上の固定行の高さ)。結合を描く行は transform ではなく top で置き(sticky は transform の中で効かない)、下の行に
-  //   重ねます(React 版と同じ)。
+  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)。結合を描く行は transform ではなく
+  //   top で置き(sticky は transform の中で効かない)、下の行に重ねます(React 版と同じ)。結合の中身を留める上の位置は、行を包む層の
+  //   CSS 変数 `--ssg-span-sticky-top` で受けます(2.0.2 / P3-01。React 版と同じ)。
   cellSpans?: CellSpanLayout<T> | undefined;
-  spanStickyTop?: number | undefined;
   // 追加(1.18.0 / 画面で書けるメモ): 書いたメモ(cellNotes)の表(機能 cellNotes が効いているときだけ)。列のメモの後ろに改行でつなぎ、
   //   印は同じ右上の三角(React 版と同じ)。メモのある列のセルは飾りのあるセルで作ります(下の cellShapeOf)。
   cellNotes?: CellNoteIndex | undefined;
@@ -1261,7 +1260,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                             <Show when={spanned()} fallback={cellContent()}>
                               <div
                                 class="ssg-cell-span-content"
-                                style={{ top: px(props.spanStickyTop ?? 0), height: px(rowSize()) }}
+                                style={{ height: px(rowSize()) }}
                               >
                                 {cellContent()}
                               </div>

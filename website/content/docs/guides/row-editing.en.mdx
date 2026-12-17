@@ -60,6 +60,7 @@ const validateRow = (row: Task) => {
 | Click a field of the row being edited | Opens that field |
 | Click another row or outside the table, leave the row with `↑` / `↓` and so on | Saves (stays on the row if the checks fail; `↑` / `↓` save, then move) |
 | Press a button in the grid's top or bottom bar or the pager | Saves at the moment of the press, then the button acts (if the checks fail, the press doesn't count and the first field with an error opens) |
+| Press a field you type into, such as a header filter field or the search field in the top bar | Saves (if the checks fail, the press doesn't count; no field opens, the strip flashes and focus moves to "Save", so that what you type next doesn't go into a cell; since 2.0.2) |
 | `Ctrl/Cmd+Z` while editing (also on the strip's buttons) | Cancels the row edit (inside a field it undoes typing) |
 | `Ctrl/Cmd+Z` after saving | Reverts the whole row (one undo) |
 

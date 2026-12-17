@@ -27,7 +27,9 @@ export const formatTimeParts = (hours: number, minutes: number): string | null =
 const TIME_PATTERN = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.0+)?)?\s*([ap]\.?m\.?)?$/i;
 const JAPANESE_TIME_PATTERN = /^(\d{1,2})時(?:(\d{1,2})分)?$/;
 
-const readTimeText = (text: string): string | null => {
+const readTimeText = (raw: string): string | null => {
+  // 修正(2.0.2 / 総点検 R1-02): 「9 : 30」のように「:」の前後に空白をはさんだ書き方も読みます。
+  const text = raw.replace(/\s*:\s*/g, ':');
   const match = TIME_PATTERN.exec(text);
   if (match) {
     if (match[3] !== undefined && Number(match[3]) !== 0) {

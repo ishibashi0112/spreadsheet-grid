@@ -3141,6 +3141,8 @@ export type GridLocaleText = {
   enterDateTime: string;
   /** serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。既定 `保存に失敗しました。値を戻しました`、英語 `Couldn't save. The value was restored.`。 */
   saveFailedCell: string;
+  /** 行を読み込んでいる間(Solid 版で非同期の行を取り直して待っている間、serverSide の `serverSideRefetch: 'keep'` の取り直しの間)に始めた・開いていた入力を取り消したとき、セルの近くに出す案内(2.0.2 から)。既定 `行を読み込んでいるため、入力を取り消しました`、英語 `The rows are loading, so the input was canceled.`。 */
+  editCanceledWhileLoading: string;
   /** serverSide の読み込みに失敗したときのバー。既定 `行の取得に失敗しました({count} ブロック)`、英語は数で変わる(関数)。 */
   loadFailed: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の × の読み上げの名前。既定 `エラー通知を閉じる`、英語 `Dismiss the error`。 */
@@ -5389,6 +5391,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * を付ける。見えている範囲の新しい行がそろったら(そのブロックの取得に失敗したら)
    * 一度に差し替える(一部だけ新しい行が混ざらない)。
    * 前の行を見せている間は編集・貼り付け・削除・フィルハンドルをしない(行の位置が新しい結果と合わないため)。
+   * 取り直しが始まったときに開いていたセルのエディタは閉じ、セルの近くに案内(文言
+   * `editCanceledWhileLoading`)を出す(2.0.2 から。それまでは開いたままで、確定しても書かなかった)。
    * 初めての取得と、前の行が無いときは読み込み中の行。保存中の書き込みがあるときは、
    * 決着してから取り直す(1.4 までと同じ)。色はトークン `--ssg-refetch-row-opacity` /
    * `--ssg-refetch-bar` / `--ssg-refetch-bar-track`。`motion` が `'off'` なら線は動かない。
@@ -6025,8 +6029,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * (その欄のエラー)か文字(行の全体のエラー)を返すと通らない(`undefined` / `null` / 空は通る)。
    * 行の編集の保存のほか、セル単位の確定・貼り付け・`Delete`・フィルハンドル・置換・Excel
    * のキー・`setCellValues` でも、書いて新しくエラーの出る行は書かない(セルの近くに案内。
-   * セル単位の確定はエディタを開いたまま、`setCellValues` は `skipped` の `'invalid'`)。`/lite`
-   * では機能セットに `rowEditFeature` が要る。
+   * セル単位の確定はエディタを開いたまま、`setCellValues` は `skipped` の `'invalid'`)。
+   * 入力行(`newRow`)から行にするときは見ない。`/lite` では機能セットに `rowEditFeature` が要る。
    */
   validateRow?: ((row: T) => GridRowValidationResult) | undefined;
   /**
@@ -6104,8 +6108,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * `true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、
    * グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。`{ baseline }` で、
    * 渡した行の配列と今の `rows` を比べた差分を色で見せる(差分の表示。1.13.0 から。`showRemoved` /
-   * `changedOnly` / `showOriginal` も。「差分の表示」節)。計算列(`getValue` だけで `setValue`
-   * の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
+   * `changedOnly` / `showOriginal` も。この 3 つは `baseline` と一緒のときだけ効き、`baseline`
+   * なしで書くと開発時に警告。「差分の表示」節)。計算列(`getValue` だけで `setValue` の無い列)
+   * は数えない。詳細は「変更の追跡(`trackChanges`)」節。
    *
    * @defaultValue `false`
    */

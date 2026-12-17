@@ -256,7 +256,7 @@ type GridExportData = {
   //   データの行でない行(合計行・固定行)は null。子を持つ行の集計のある列(aggFunc)の value / text は集計値
   rowKeys?: (GridRowKey | null)[]; // includeRowKeys のときだけ(1.14.0 から)。rows と同じ長さで、行キー(データの行でない行は null)
   unloadedRows?: number; // serverSide で読み込んでいないために出さなかった行の数(1 以上のときだけ。1.14.0 から)。rows を
-  //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない)
+  //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない。このときは止まった印の 1 で、範囲の中の読み込んでいない行の数ではない)
   cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // includeCellSpans のときだけ(1.16.0 から)。
   //   セルの結合の左上の位置(rows と columns の中)と大きさ。データの行どうしの結合だけで、表の外へ出る所は切る
   notes?: { row: number; col: number; text: string }[]; // includeNotes のときだけ(1.18.0 から)。メモのあるセルの位置(rows と columns の中)と

@@ -200,6 +200,47 @@ describe('trackChanges: セルの印と件数', () => {
     const calls = warn.mock.calls.filter(([message]) => String(message).includes('trackChanges には onRowsChange が要ります'));
     expect(calls).toHaveLength(1);
   });
+
+  it('baseline の無い changedOnly / showOriginal は開発時に 1 回だけ警告する(2.0.2 / 総点検 P1-02)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    function NoBaseline() {
+      const [rows, setRows] = useState(initialRows);
+      return (
+        <SpreadsheetGrid
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          onRowsChange={setRows}
+          trackChanges={{ rows: true, changedOnly: true, showOriginal: true }}
+        />
+      );
+    }
+    render(
+      <StrictMode>
+        <NoBaseline />
+      </StrictMode>,
+    );
+    const calls = warn.mock.calls.filter(([message]) => String(message).includes('は baseline と一緒のときだけ効きます'));
+    expect(calls).toHaveLength(1);
+    expect(String(calls[0]?.[0])).toContain('trackChanges の changedOnly / showOriginal は');
+    expect(String(calls[0]?.[0])).toContain('trackChanges changedOnly / showOriginal only works together with baseline');
+  });
+
+  it('baseline を渡した表と changedOnly を書かない表では警告しない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <SpreadsheetGrid
+        rows={initialRows()}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        trackChanges={{ baseline: initialRows(), changedOnly: true }}
+      />,
+    );
+    render(
+      <SpreadsheetGrid rows={initialRows()} columns={columns} rowKeyGetter={(row) => row.id} onRowsChange={() => {}} trackChanges={{ rows: true }} />,
+    );
+    expect(warn.mock.calls.some(([message]) => String(message).includes('baseline と一緒のときだけ'))).toBe(false);
+  });
 });
 
 describe('trackChanges: ハンドル', () => {

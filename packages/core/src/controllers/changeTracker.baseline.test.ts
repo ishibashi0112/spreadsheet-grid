@@ -21,9 +21,11 @@ const baseline: Row[] = [
   { id: 4, name: 'd', qty: 4 },
 ];
 
-const setup = (options: { rows?: Row[]; baseline?: Row[]; onChangesChange?: (s: GridChangesSummary) => void } = {}) => {
+const setup = (
+  options: { rows?: Row[]; baseline?: Row[]; trackRows?: boolean; onChangesChange?: (s: GridChangesSummary) => void } = {},
+) => {
   let rows = options.rows ?? baseline.map((row) => ({ ...row }));
-  let currentBaseline: Row[] | undefined = options.baseline ?? baseline;
+  let currentBaseline: Row[] | undefined = 'baseline' in options ? options.baseline : baseline;
   const tracker = createChangeTracker<Row>();
   const history = createHistoryController<Row>();
   const onRowsChange = vi.fn((next: Row[]) => {
@@ -35,6 +37,7 @@ const setup = (options: { rows?: Row[]; baseline?: Row[]; onChangesChange?: (s: 
     columns,
     rowKeyGetter: (row) => row.id,
     applyRows: (next) => history.applyRows(next),
+    trackRows: options.trackRows,
     baseline: currentBaseline,
     createRowDiffer,
   });
@@ -141,6 +144,48 @@ describe('changeTracker の baseline', () => {
     g.edit(1, { qty: 5 });
     expect(g.tracker.getSavedValue(1, 'qty')).toEqual({ value: 1 });
   });
+
+  // 変更(2.0.2 / 総点検 P1-01): baseline の間も 1.8.0 の控え(グリッドの変更)を裏で追い、外したらそれを見せます(これまでは控えを
+  //   空にしていて、保存していない変更が保存済みとして扱われた)。
+  it('2.0.2(総点検 P1-01): { rows: true } → { baseline } → { rows: true } と切り替えても、保存していない変更は未保存のまま', () => {
+    const g = setup({ baseline: undefined, trackRows: true });
+    g.edit(2, { qty: 20 });
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1, addedCount: 0 });
+    // 差分を見る(比べた結果を見せる)。外から足した行は baseline に無いので追加。
+    g.replace([...g.getRows(), { id: 9, name: 'new', qty: 9 }]);
+    g.setBaseline(baseline);
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1, addedCount: 1 });
+    // 差分の表示の間にグリッドで直した変更も控える。
+    g.edit(3, { name: 'C' });
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 2, cellCount: 2, addedCount: 1 });
+    g.setBaseline(undefined);
+    // 1.8.0 の控え: グリッドで直した 2 つ(外から足した行は追わない)。
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 2, cellCount: 2, addedCount: 0, removedCount: 0 });
+    expect(g.tracker.getSavedValue(2, 'qty')).toEqual({ value: 2 });
+    expect(g.tracker.getSavedValue(3, 'name')).toEqual({ value: 'c' });
+    // 保存済みの値へ打ち直すと印が消える。
+    g.edit(2, { qty: 2 });
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1 });
+  });
+
+  // 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): baseline の表で保存した(新しい行を baseline に渡した)セルは、外した後も保存済み。
+  it('2.0.2(総点検 P1-01): baseline を替えて保存したセルは、baseline を外しても未保存に戻らない', () => {
+    const g = setup();
+    g.edit(1, { qty: 10 });
+    g.edit(2, { name: 'B' });
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 2, cellCount: 2 });
+    // 保存: 送った時点の行を新しい baseline に渡す(ガイドの手順)。行 1 はサーバーが別の値で返した(baseline の値 = 保存済みの値)。
+    g.setBaseline(g.getRows().map((row) => (row.id === 1 ? { ...row, qty: 11 } : { ...row })));
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1 });
+    // 保存の後に直したセルは未保存。
+    g.edit(3, { qty: 30 });
+    g.setBaseline(undefined);
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 2, cellCount: 2 });
+    expect(g.tracker.getSavedValue(1, 'qty')).toEqual({ value: 11 });
+    expect(g.tracker.getSavedValue(2, 'name')).toBeUndefined();
+    expect(g.tracker.getSavedValue(3, 'qty')).toEqual({ value: 3 });
+  });
+
 });
 
 describe('rowDiffer の時間分割', () => {

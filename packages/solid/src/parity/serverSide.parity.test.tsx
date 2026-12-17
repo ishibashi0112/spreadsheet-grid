@@ -576,6 +576,53 @@ describe('サーバーサイドの行モデル(serverSide)', () => {
     });
   }, 20000);
 
+  // 追加(2.0.2 / 総点検 P4-01): "keep" の取り直しが始まったときに開いていたエディタは閉じ、セルの近くに案内を出す(打った値は
+  //   書かない。これまでは開いたままで、確定しても書かず、打った値が知らせなく消えていた)。
+  it('serverSideRefetch="keep": 取り直しが始まったら開いているエディタを閉じて案内を出す', async () => {
+    let server: FakeServer = createFakeServer();
+    await expectParity({
+      features: ['serverSide'],
+      watch: ['onActiveCellChange'],
+      props: () => {
+        server = createFakeServer();
+        return {
+          dataSource: server.dataSource,
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          rowHeight: 30,
+          height: 360,
+          motion: 'off',
+          serverSideRefetch: 'keep',
+        };
+      },
+      steps: async (ctx) => {
+        await waitForRequests(ctx);
+        await ctx.act(() => server.respond(ctx));
+        await focusCell(ctx, 1, 1);
+        await keyOnShell(ctx, { key: 'Enter' });
+        await ctx.act(() => {
+          fireEvent.input(editorInput(ctx), { target: { value: '打ちかけ' } });
+        });
+        ctx.snapshot('エディタを開いて打った');
+        await ctx.act(() => {
+          call(ctx, 'refreshServerSide');
+        }, 50);
+        ctx.snapshot('取り直しが始まった(エディタを閉じて案内)');
+        if (ctx.container.querySelector('.ssg-cell-editor-input') !== null) {
+          throw new Error(`[${ctx.framework}] 取り直しが始まってもエディタが開いたまま`);
+        }
+        if (ctx.shell().querySelector('.ssg-grid-notice') === null) {
+          throw new Error(`[${ctx.framework}] 取り直しで入力を取り消した案内がない`);
+        }
+        ctx.log('フォーカスはグリッドの中', ctx.shell().contains(document.activeElement));
+        await waitForRequests(ctx);
+        await ctx.act(() => server.respond(ctx));
+        await ctx.act(() => server.accept(ctx));
+        ctx.snapshot('取り直した(打った値は書いていない)');
+      },
+    });
+  }, 20000);
+
   it('ラベル行と一緒に使う(届いた行だけを述語で見る)', async () => {
     const rowsWithLabels: Row[] = ALL_ROWS.slice(0, 60).map((row, i) =>
       i % 10 === 0 ? { ...row, kind: 'label', name: `セクション ${i / 10 + 1}` } : row,

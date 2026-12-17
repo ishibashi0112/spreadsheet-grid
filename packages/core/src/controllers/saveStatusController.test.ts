@@ -113,6 +113,58 @@ describe('saveStatusController', () => {
     controller.dispose();
   });
 
+  // 追加(2.0.2 / 総点検 P4-02): serverSideRefetch: 'keep' の取り直しで行が差し替わると、チップが別の行の上に残っていた。
+  it('チップは、指していたセルが動いた・表から外れた・別の行に使い回されたら消える', async () => {
+    const controller = createSaveStatusController();
+    controller.update({ scrollContainerRef: { current: container }, shellRef: { current: shell }, enabled: true });
+    let top = 30;
+    const qty = makeCell('r1', 'qty');
+    qty.getBoundingClientRect = () => ({ left: 10, top, right: 90, bottom: top + 30, width: 80, height: 30, x: 10, y: top, toJSON: () => ({}) });
+    const row = qty.parentElement as HTMLElement;
+    const chip = () => shell.querySelector(`.${SAVE_FAILED_CHIP_CLASS_NAME}`);
+    const failed = () => {
+      controller.handle({ state: 'failed', cells: [{ rowKey: 'r1', columnKeys: ['qty'] }] });
+      flushFrames();
+    };
+    const mutate = async (change: () => void) => {
+      change();
+      await Promise.resolve();
+      flushFrames();
+    };
+    // 動かない間(ほかの行が足された・同じ位置のまま style が変わった)は残る。
+    failed();
+    expect(chip()).not.toBeNull();
+    await mutate(() => makeCell('r2', 'qty'));
+    await mutate(() => row.setAttribute('style', 'top: 0px'));
+    expect(chip()).not.toBeNull();
+    // 失敗の印の揺れ(±3px)の途中にほかの所が変わっても残る(2.0.2 の別視点の見直し)。
+    await mutate(() => {
+      top = 33;
+      row.setAttribute('style', 'top: 0px; color: red');
+    });
+    expect(chip()).not.toBeNull();
+    top = 30;
+    // 行が動いた(取り直しで並びが変わった)。
+    await mutate(() => {
+      top = 120;
+      row.setAttribute('style', 'top: 90px');
+    });
+    expect(chip()).toBeNull();
+    // 行の要素が別の行に使い回された(Solid 版)。
+    top = 30;
+    failed();
+    expect(chip()).not.toBeNull();
+    await mutate(() => row.setAttribute('data-row-key', 'r9'));
+    expect(chip()).toBeNull();
+    // 行が表から外れた。
+    row.setAttribute('data-row-key', 'r1');
+    failed();
+    expect(chip()).not.toBeNull();
+    await mutate(() => row.remove());
+    expect(chip()).toBeNull();
+    controller.dispose();
+  });
+
   it('enabled=false では何も付かず、dispose は印とチップを外す', () => {
     const controller = createSaveStatusController();
     controller.update({ scrollContainerRef: { current: container }, shellRef: { current: shell }, enabled: false });

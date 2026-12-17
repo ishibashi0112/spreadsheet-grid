@@ -256,7 +256,7 @@ type GridExportData = {
   //   null for rows that aren't data rows (total row / pinned rows). value / text of aggregated columns (aggFunc) on rows with children are the aggregates
   rowKeys?: (GridRowKey | null)[]; // only with includeRowKeys (since 1.14.0). Same length as rows, the row keys (null for rows that aren't data rows)
   unloadedRows?: number; // in serverSide, the number of rows not output because they weren't loaded (only when 1 or more; since 1.14.0). When rows is
-  //   given, stops at the first unloaded row in the range (nothing after it is output)
+  //   given, stops at the first unloaded row in the range (nothing after it is output; then it is 1 as a marker of the stop, not the number of unloaded rows in the range)
   cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // only with includeCellSpans (since 1.16.0).
   //   The top-left position (within rows and columns) and size of each merge. Only merges between data rows; cut at the table's edge
   notes?: { row: number; col: number; text: string }[]; // only with includeNotes (since 1.18.0). The position (within rows and columns)

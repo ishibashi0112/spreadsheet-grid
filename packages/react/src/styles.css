@@ -583,7 +583,7 @@
   }
 
   /* 追加(1.16.0 / セルの結合): 結合のセル(幅と高さはインライン)。中身(.ssg-cell-span-content)は 1 行ぶんの高さで上に置き、
-     縦の結合はスクロールしても見えている所の一番上に留めます(sticky。top はインライン = 列見出しの高さ)。はみ出しは clip
+     縦の結合はスクロールしても見えている所の一番上に留めます(sticky。top は下の CSS 変数 = 列見出しの高さ)。はみ出しは clip
      (hidden だとセルがスクロールの枠になり sticky がセルの中で止まる)。 */
   .ssg-body-cell--spanned {
     align-items: flex-start;
@@ -608,8 +608,11 @@
   .ssg-root--cell-spans .ssg-col-hover-overlay {
     z-index: 2;
   }
+  /* 変更(2.0.2 / 総点検 P3-01): 留める上の位置は行を包む層の CSS 変数で受けます(行の props で渡すと、縮めた表ではスクロールの
+     たびに見えている行がすべて描き直されていた)。 */
   .ssg-cell-span-content {
     position: sticky;
+    top: var(--ssg-span-sticky-top, 0px);
     display: flex;
     flex: 1 1 auto;
     align-items: center;
@@ -1370,6 +1373,14 @@
     }
     .ssg-header-filter-cell:not(:hover):not(:focus-within) > .ssg-header-filter-clear {
       display: none;
+    }
+  }
+  /* 追加(2.0.2 / 総点検 P2-02): タッチの端末(pointer: coarse)では欄と条件のボタンの文字を 16px に(ほかの入力欄と同じ。
+     iOS は 16px 未満の入力欄・選ぶ欄にフォーカスするとページを拡大するため)。 */
+  @media (pointer: coarse) {
+    .ssg-header-filter-input,
+    .ssg-header-filter-operator-select {
+      font-size: 16px;
     }
   }
   /* ハイコントラスト(forced-colors)では影と色が消えるので、フォーカス・読めない式・条件が掛かっている欄を線の太さと形で

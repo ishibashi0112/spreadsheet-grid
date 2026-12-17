@@ -495,6 +495,29 @@ describe('開発時の警告', () => {
         logWarnings(ctx, 'diffView が無いとき');
       },
     });
+    // 追加(2.0.2 / 総点検 P1-02): baseline の無い changedOnly / showRemoved は 1 回だけ警告する(props を変えても増えない)。
+    await expectParity({
+      features: ['changeTracking', 'diffView'],
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(5),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          onRowsChange: () => {},
+          height: 300,
+          trackChanges: { rows: true, changedOnly: true, showRemoved: true },
+        };
+      },
+      steps: async (ctx) => {
+        if (!warnings.some((message) => message.includes('trackChanges の changedOnly / showRemoved は baseline と一緒のときだけ効きます'))) {
+          throw new Error('baseline の無い changedOnly の警告が出ていない');
+        }
+        logWarnings(ctx, 'baseline の無い changedOnly / showRemoved');
+        await ctx.setProps({ trackChanges: { rows: true, changedOnly: true } });
+        logWarnings(ctx, '項目を変えても 1 回だけ');
+      },
+    });
   }, 60000);
 
   // 追加(1.18.0): 右クリックの標準の項目とメモの機能が無いとき・メモに rowKeyGetter が無いとき。

@@ -2,7 +2,7 @@
 //   docs/audits/2026-11-22-solid-quality/test-inventory.md)。元に戻す / やり直す・貼り付けで書かなかったセル(onPasteSkipped)・
 //   canEditCell に渡る位置・入力の検査と貼り付け。React 版の元のテストは packages/react/src の
 //   SpreadsheetGrid.undoRedo / pasteSkipped / canEditCellIndex / validation の各 integration.test.tsx。
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { numberParser } from '../index';
@@ -136,6 +136,28 @@ describe('元に戻す / やり直す(undoRedo)', () => {
         await key(ctx, { key: 'y', ctrlKey: true });
         await ctx.act(() => undefined, 120);
         ctx.log('やり直した後', { active: call(ctx, 'getActiveCell'), selection: call(ctx, 'getSelection') });
+      },
+    });
+  });
+
+  it('2.0.2(総点検 P6-01): 2 セル以上の貼り付けのやり直すは貼った範囲を選ぶ(元に戻すは貼る前の選択)', async () => {
+    await expectParity({
+      props: () => ({ rows: makeRows(5), columns, rowKeyGetter: (row: Row) => row.id, height: 300 }),
+      watch: ['onRowsChange', 'onActiveCellChange'],
+      steps: async (ctx) => {
+        await paste(ctx, { row: 1, col: 0 }, 'P\t1\nQ\t2');
+        ctx.log('貼った後', { active: call(ctx, 'getActiveCell'), selection: call(ctx, 'getSelection') });
+        await key(ctx, { key: 'z', ctrlKey: true });
+        ctx.log('元に戻した後', { active: call(ctx, 'getActiveCell'), selection: call(ctx, 'getSelection') });
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 4, 2);
+        });
+        await key(ctx, { key: 'y', ctrlKey: true });
+        const selection = call(ctx, 'getSelection');
+        ctx.log('やり直した後', { active: call(ctx, 'getActiveCell'), selection });
+        expect(selection).toEqual({ type: 'cell', range: { start: { row: 1, col: 0 }, end: { row: 2, col: 1 } } });
+        await key(ctx, { key: 'z', ctrlKey: true });
+        ctx.log('もう一度元に戻した後', { active: call(ctx, 'getActiveCell'), selection: call(ctx, 'getSelection') });
       },
     });
   });

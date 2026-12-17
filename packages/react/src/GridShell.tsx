@@ -847,6 +847,24 @@ export function useGridShell<T extends object>({
       );
     }
   }, [trackChangesOn, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange, diffRequested]);
+  // 追加(2.0.2 / 総点検 P1-02): baseline の無い trackChanges に changedOnly / showRemoved / showOriginal を書いたとき
+  //   (どれも baseline と比べるときだけ効くので、黙って何もしないと気づけない)。
+  const diffOptionsWithoutBaseline =
+    trackChangesOptions !== null && trackChangesOptions.baseline === undefined
+      ? (['changedOnly', 'showRemoved', 'showOriginal'] as const).filter((name) => trackChangesOptions[name] === true).join(' / ')
+      : '';
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || diffOptionsWithoutBaseline === '' || changeTrackingParts === undefined) {
+      return;
+    }
+    trackChangesWarnedRef.current ??= new Set();
+    warnOncePerGrid(
+      trackChangesWarnedRef.current,
+      'diffOptionsWithoutBaseline',
+      `[SpreadsheetGrid] trackChanges の ${diffOptionsWithoutBaseline} は baseline と一緒のときだけ効きます(baseline が無い間は何もしません)。比べる相手の行を baseline に渡してください(後から読み込むときは、届くまでこの項目を書かなければ警告は出ません)。\n` +
+        `[SpreadsheetGrid] trackChanges ${diffOptionsWithoutBaseline} only works together with baseline and does nothing without it. Pass the rows to compare with as baseline (if they load later, leave this option out until they arrive to avoid this warning).`,
+    );
+  }, [diffOptionsWithoutBaseline, changeTrackingParts]);
   // ── 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)──
   //   機能セットに cellNotes があり、cellNotes か onCellNotesChange を渡し、rowKeyGetter があるときだけ効きます(メモは行のキー ×
   //   列のキーで持つため)。機能セットは作った後に変わらないので、無い構成では作りません。表(行のキー × 列のキー)は描く途中に
@@ -3248,6 +3266,9 @@ export function useGridShell<T extends object>({
   // 追加(1.16.0 / セルの結合): 縦の結合の中身を留める上の位置(列見出し + 上の固定行 + 留めたラベル行の見えている高さ)。
   //   変更(別視点のレビュー): 縮めた表(行の高さの合計が上限を超える)は wrapper の translateY ぶん引きます(sticky は transform の
   //   前の位置で留まるため)。
+  //   変更(2.0.2 / 総点検 P3-01): 行の props ではなく、行を包む層の CSS 変数(`--ssg-span-sticky-top`)で渡します。縮めた表では
+  //   スクロールのたびに値が変わるので、行の props で渡すと結合の無い表でも見えている行がすべて描き直されていました
+  //   (1.16.0 から。100 万行の少しずつの縦のスクロールの JS が約 3 倍)。結合のある表だけ書きます。
   const spanStickyTop =
     headerHeight +
     (stickyLabelEntry ? Math.max(0, stickyLabelEntry.height - stickyLabelEntry.pushOffset) : 0) -
@@ -3369,6 +3390,10 @@ export function useGridShell<T extends object>({
         : undefined,
     [cellSpanLayoutResolver, cellSpanIndex, windowFirstRow, windowLastRow, rowMetrics, paneLayout, centerRenderEntries],
   );
+  // 縦の結合の中身を留める上の位置(上の spanStickyTop)を、行を包む層へ CSS 変数で渡します(P3-01)。
+  const spanStickyTopVar = cellSpanLayout
+    ? ({ '--ssg-span-sticky-top': `${spanStickyTop}px` } as CSSProperties)
+    : undefined;
 
   // 追加(audit V-05): アクティブセルの DOM id と、シェルの aria-activedescendant。フォーカスはシェル(またはエディタ /
   //   入力受け)に置いたままなので、支援技術へはアクティブセルを aria-activedescendant で伝えます。参照先が描画されて
@@ -3834,6 +3859,8 @@ export function useGridShell<T extends object>({
     activeCell: uiState.activeCell,
     // 追加(1.19.0 / 複数の範囲): 足した範囲も履歴に入れて戻します。
     extraSelections: uiState.extraSelections,
+    // 追加(2.0.2 / 総点検 P6-01): 変更の直後に選んだ範囲(貼った範囲など)を、やり直すの後に選ぶ所として読みます。
+    getUiState: gridStore.getState,
     onRowsChange,
     dispatch,
     enabled: undoRedoEnabled,
@@ -4593,6 +4620,8 @@ export function useGridShell<T extends object>({
     // 追加(監査 RD-6): 確定時の編集可否の再評価に使います。
     readOnly: editCommitLocked,
     startLocked: loading,
+    // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す。
+    refetching: refetchingRows,
     canEditCell,
     localeTexts,
     // 追加(1.2.0 の確かめ直し K): 'row' では確定の後の移動の先を行キーで覚える。
@@ -7369,6 +7398,7 @@ export function useGridShell<T extends object>({
                     height: headerHeight + physicalBodyHeight,
                     // 追加(scroll-space 仮想化): 行/overlay を物理ウィンドウへ引き込む変換。
                     transform: bodyLayerTransform,
+                    ...spanStickyTopVar,
                   }}
                 >
                 {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
@@ -7499,7 +7529,6 @@ export function useGridShell<T extends object>({
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   cellSpans={cellSpanLayout}
                   cellNotes={cellNoteIndex}
-                  spanStickyTop={spanStickyTop}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -7654,6 +7683,7 @@ export function useGridShell<T extends object>({
                   width: centerContentWidth,
                   height: headerHeight + physicalBodyHeight,
                   transform: bodyLayerTransform,
+                  ...spanStickyTopVar,
                 }}
               >
                 {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
@@ -7784,7 +7814,6 @@ export function useGridShell<T extends object>({
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   cellSpans={cellSpanLayout}
                   cellNotes={cellNoteIndex}
-                  spanStickyTop={spanStickyTop}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -7941,6 +7970,7 @@ export function useGridShell<T extends object>({
                     height: headerHeight + physicalBodyHeight,
                     // 追加(scroll-space 仮想化): 行/overlay を物理ウィンドウへ引き込む変換。
                     transform: bodyLayerTransform,
+                    ...spanStickyTopVar,
                   }}
                 >
                 {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
@@ -8071,7 +8101,6 @@ export function useGridShell<T extends object>({
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   cellSpans={cellSpanLayout}
                   cellNotes={cellNoteIndex}
-                  spanStickyTop={spanStickyTop}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}

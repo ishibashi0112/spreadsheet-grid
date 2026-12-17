@@ -1,0 +1,40 @@
+const { open } = require('./lib-pw.cjs');
+const { cell, findRow, grid, filterLogs } = require('./helpers.cjs');
+(async () => {
+  const base = process.argv[2] ?? 'http://localhost:3502';
+  const { browser, page, logs } = await open(base + '/');
+  const reqs = [];
+  page.on('request', (r) => { if (r.url().includes('/api/people')) reqs.push(r.url().replace(base, '')); });
+  await page.locator('.ssg-body-row').first().waitFor();
+  await page.waitForTimeout(800);
+  const ids = await page.evaluate(() => ['1.1.1', '1.1.2', '1.1.3', '1.1.4', '1.1.5'].map((w) => window.__rows.find((r) => r.wbs === w)).map((r) => [r.id, r.owner, r.ownerName]));
+  console.log('before', JSON.stringify(ids));
+  const span = await cell(page, ids[0][0], 'owner').evaluate((e) => [e.getAttribute('data-ssg-row-span'), e.className]);
+  console.log('span attr', span);
+  // 結合の 2 行目の位置を押す(結合のどこを押しても左上)
+  const box = await cell(page, ids[0][0], 'owner').boundingBox();
+  await page.mouse.click(box.x + 40, box.y + box.height - 20);
+  console.log('active', JSON.stringify(await grid(page, (g) => g.getActiveCell())), 'key', await grid(page, (g) => g.getRowKey(g.getActiveCell().row)));
+  await page.keyboard.type('Kim');
+  await page.waitForTimeout(900);
+  const options = await page.locator('[role="option"]').allInnerTexts();
+  console.log('options', options.length, JSON.stringify(options.slice(0, 4)));
+  await page.screenshot({ path: 'shots/04-owner-search.png' });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  const after = await page.evaluate((keys) => keys.map((k) => window.__rows.find((r) => r.id === k)).map((r) => [r.id, r.owner, r.ownerName]), ids.map((i) => i[0]));
+  console.log('after', JSON.stringify(after));
+  console.log('cells', JSON.stringify(await Promise.all(ids.map((i) => cell(page, i[0], 'owner').innerText().catch(() => '(hidden)')))));
+  console.log('changes', JSON.stringify(await grid(page, (g) => { const c = g.getChanges(); return { rowCount: c.rowCount, cellCount: c.cellCount, keys: c.rows.map((r) => [r.rowKey, r.columnKeys]) }; })));
+  console.log('requests', JSON.stringify(reqs));
+  // undo 1 回で全部戻るか
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  const undone = await page.evaluate((keys) => keys.map((k) => window.__rows.find((r) => r.id === k)).map((r) => [r.id, r.owner, r.ownerName]), ids.map((i) => i[0]));
+  console.log('undone', JSON.stringify(undone));
+  console.log('changes after undo', JSON.stringify(await grid(page, (g) => g.getChanges().rowCount)));
+  await page.screenshot({ path: 'shots/04-owner-after.png' });
+  console.log(filterLogs(logs).join('\n---\n'));
+  await browser.close();
+})();

@@ -67,7 +67,7 @@ Pass a previous version of the rows (last month's table, the values on the serve
 ### Changed rows only (`changedOnly`)
 
 - Only rows with changed cells and added rows (removed rows too with `showRemoved`) are shown. Counts are the narrowed numbers. A row typed back to its baseline values drops out right away.
-- With row grouping and label rows, only the groups / sections containing changed rows are shown. In tree data, changed rows, the parents above them (unchanged parents in faint text, as with filtering) and the rows below them are shown.
+- With row grouping and label rows, only the groups / sections containing changed rows are shown. In tree data, changed rows, the parents above them (unchanged parents in faint text, as with filtering) and the rows below them are shown. Parent aggregates (`aggFunc`) then cover only the shown rows, as with filtering; unchanged siblings aren't counted.
 - Even if an edit makes a row drop out or changes the order, the active cell follows the same row (the default of `activeCellFollows` becomes `'row'`; write `'position'` to keep it at the position).
 - The empty table when there are no changes shows "No changes" (`diffNoChanges`). While a large table is being compared for the first time, all rows are shown.
 

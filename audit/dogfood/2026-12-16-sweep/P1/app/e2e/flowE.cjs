@@ -1,0 +1,63 @@
+// 詳細フィルター + 見出しの欄 + 列フィルター(かつ)
+const { open, shot } = require('./lib.cjs');
+const counts = (page) => page.evaluate(() => {
+  const g = window.__app.main();
+  const rows = window.__app.rows();
+  const exp = rows.filter((r) => r.productName.includes('ギア') && ['東京商事', '大阪物産'].includes(r.customer) && (r.status === 'approved' || r.qty > 100));
+  return { shown: g.getRowCounts().shown, expected: exp.length, pageCount: g.getPageInfo().pageCount, adv: JSON.stringify(g.getState().filters.advancedFilter ?? null) };
+});
+(async () => {
+  const { browser, page, consoleMsgs } = await open();
+  const r = page.locator('[data-testid="orders-main"]');
+  const hf = r.locator('[data-ssg-header-filter-key="productName"] input.ssg-header-filter-input');
+  await hf.click(); await page.keyboard.type('ギア'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  await r.locator('[data-ssg-header-filter-key="customer"] button').first().click();
+  await page.waitForTimeout(800);
+  await page.getByText('（すべて選択）').click();
+  const search = page.getByPlaceholder('検索（Enter で確定）');
+  await search.fill('東京'); await page.waitForTimeout(300);
+  await page.locator('label', { hasText: '東京商事' }).click();
+  await search.fill('大阪'); await page.waitForTimeout(300);
+  await page.locator('label', { hasText: '大阪物産' }).click();
+  await search.fill(''); await page.waitForTimeout(300);
+  await page.getByRole('button', { name: '閉じる' }).last().click();
+  await page.waitForTimeout(500);
+  await r.getByRole('button', { name: '詳細フィルター' }).click();
+  await page.waitForTimeout(800);
+  await page.selectOption('.ssg-advanced-filter-join-select', 'or');
+  await page.locator('.ssg-advanced-filter-add-button', { hasText: '+ 条件' }).click();
+  const row1 = page.locator('[data-ssg-advanced-filter-row]').nth(0);
+  await row1.locator('select.ssg-advanced-filter-column').selectOption('status');
+  await page.waitForTimeout(200);
+  console.log('choices', JSON.stringify(await row1.locator('.ssg-advanced-filter-choice').allTextContents()));
+  await row1.locator('.ssg-advanced-filter-choice', { hasText: '承認済' }).click();
+  await page.locator('.ssg-advanced-filter-add-button', { hasText: '+ 条件' }).click();
+  const row2 = page.locator('[data-ssg-advanced-filter-row]').nth(1);
+  await row2.locator('select.ssg-advanced-filter-column').selectOption('qty');
+  await page.waitForTimeout(200);
+  console.log('ops', JSON.stringify(await row2.locator('select.ssg-advanced-filter-operator option').allTextContents()));
+  await row2.locator('select.ssg-advanced-filter-operator').selectOption({ label: 'より大きい' }).catch(async (e) => { console.log('op select fail', e.message.split('\n')[0]); });
+  await row2.locator('input.ssg-advanced-filter-input').first().fill('100');
+  await page.waitForTimeout(200);
+  console.log('before apply', JSON.stringify(await counts(page)), await page.locator('.ssg-advanced-filter-state').textContent());
+  await page.locator('.ssg-advanced-filter-apply').click();
+  await page.waitForTimeout(600);
+  console.log('after apply', JSON.stringify(await counts(page)), await page.locator('.ssg-advanced-filter-state').textContent());
+  await shot(page, 'E4-applied');
+  await page.locator('.ssg-popover-close').first().click();
+  await page.waitForTimeout(300);
+  const chips = await r.locator('.ssg-filter-chip, [class*="chip"]').allTextContents();
+  console.log('chips', JSON.stringify(chips.filter((c) => c.length < 120).slice(0, 10)));
+  await shot(page, 'E5-closed');
+  // 見出しの欄を外す → 件数
+  await r.locator('[data-ssg-header-filter-key="productName"] button[aria-label]').last().click().catch((e) => console.log('x fail', e.message.split('\n')[0]));
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => {
+    const g = window.__app.main(); const rows = window.__app.rows();
+    return { shown: g.getRowCounts().shown, expected: rows.filter((r) => ['東京商事', '大阪物産'].includes(r.customer) && (r.status === 'approved' || r.qty > 100)).length, f: JSON.stringify(g.getState().filters.columnFilters) };
+  });
+  console.log('without hf', JSON.stringify(after));
+  console.log(consoleMsgs.join('\n'));
+  await browser.close();
+})();

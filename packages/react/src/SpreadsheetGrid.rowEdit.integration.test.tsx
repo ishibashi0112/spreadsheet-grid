@@ -273,6 +273,56 @@ describe('editMode="row": 通らないまま行を出ようとしたとき', () 
     expect(utils.ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
     expect(document.activeElement).toBe(reopened);
   });
+
+  it('見出しのフィルター欄を押して留まったら、欄は開かずに帯の「保存」へフォーカスを移す(2.0.2 / 総点検 P1-03)', async () => {
+    const utils = setup({
+      validateRow,
+      headerFilters: true,
+      columns: columns.map((column) => (column.key === 'memo' ? { ...column, filterType: 'text' as const } : column)),
+    });
+    const input = startEdit(utils, 0, 1);
+    fireEvent.change(input, { target: { value: '' } });
+    const filterInput = utils.container.querySelector<HTMLInputElement>(
+      '[data-ssg-header-filter-key="memo"] input.ssg-header-filter-input',
+    )!;
+    expect(filterInput).not.toBeNull();
+    const down = fireEvent.pointerDown(filterInput, { button: 0, pointerId: 1, isPrimary: true });
+    const mouseDown = fireEvent.mouseDown(filterInput, { button: 0 });
+    fireEvent.pointerUp(filterInput, { button: 0, pointerId: 1, isPrimary: true });
+    fireEvent.mouseUp(filterInput, { button: 0 });
+    fireEvent.click(filterInput, { button: 0 });
+    await flush();
+    // 押したことにならない(フィルター欄へフォーカスが行かない)。
+    expect(down || mouseDown).toBe(false);
+    expect(rowsChanges).toBe(0);
+    expect(strip(utils.container)?.textContent).toContain('名前は必須です');
+    // 欄のエディタは開かず、帯の「保存」にフォーカス(続けて打った文字がセルに入らない)。
+    expect(editorInput(utils.container)).toBeNull();
+    const save = strip(utils.container)?.querySelector<HTMLElement>('[data-ssg-row-edit-button="save"]') ?? null;
+    expect(save).not.toBeNull();
+    expect(document.activeElement).toBe(save);
+    expect(strip(utils.container)?.hasAttribute('data-ssg-flash')).toBe(true);
+    // 欄に打っているつもりで続けた文字の後の Space(変換)/ Enter では「保存」を押さない(押すと最初のエラーの欄が開き、続きの
+    //   文字がセルに入っていた。別視点の見直し)。
+    fireEvent.keyDown(save!, { key: 'y' });
+    fireEvent.keyDown(save!, { key: ' ' });
+    fireEvent.click(save!, { detail: 0 });
+    fireEvent.keyDown(save!, { key: 'Enter' });
+    fireEvent.click(save!, { detail: 0 });
+    await flush();
+    expect(editorInput(utils.container)).toBeNull();
+    expect(rowsChanges).toBe(0);
+    expect(document.activeElement).toBe(save);
+    // Tab で外した後は、ふつうにボタンとして働く(Shift+Tab で「保存」へ戻り Enter で押すと最初のエラーの欄が開く)。
+    fireEvent.keyDown(save!, { key: 'Tab' });
+    const cancel = strip(utils.container)?.querySelector<HTMLElement>('[data-ssg-row-edit-button="cancel"]') ?? null;
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(cancel!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(save);
+    fireEvent.click(save!, { detail: 0 });
+    await flush();
+    expect(editorInput(utils.container)).not.toBeNull();
+  });
 });
 
 describe('editMode="row": ハンドル', () => {
