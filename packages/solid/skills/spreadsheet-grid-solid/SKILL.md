@@ -16,9 +16,9 @@ Solid 2.0 向けの仮想化データグリッドです。React 版(`@ishibashi0
   grep -nE "^#{2,3} " node_modules/@ishibashi0112/spreadsheet-grid-solid/API_REFERENCE.md
   ```
 
-- **Solid 版だけのこと**: `node_modules/@ishibashi0112/spreadsheet-grid-solid/README.md` の「Differences from the React version」「Solid-specific notes」(日本語は「React 版との違い」「Solid で気をつけること」)。ドキュメントサイトでは https://spreadsheet-grid.vercel.app/docs/solid/notes 。
+- **Solid 版だけのこと**: `node_modules/@ishibashi0112/spreadsheet-grid-solid/README.md` の「Differences from the React version」「Solid-specific notes」(日本語は「React 版との違い」「Solid で気をつけること」)。ドキュメントサイトでは https://spreadsheet-grid.dev/docs/solid/notes 。
 - **型の説明**: 主な型(`SpreadsheetGridProps` / `GridColumn` / `SpreadsheetGridHandle` など)のフィールドの説明は、型定義の JSDoc にもあります。
-- **ガイドとデモ**: https://spreadsheet-grid.vercel.app 。AI 向けの目次は https://spreadsheet-grid.vercel.app/llms.txt です(ガイドのコードは React 版で書いてあり、Solid のタブがあるページもあります)。
+- **ガイドとデモ**: https://spreadsheet-grid.dev 。AI 向けの目次は https://spreadsheet-grid.dev/llms.txt です(ガイドのコードは React 版で書いてあり、Solid のタブがあるページもあります)。
 
 ## 2. 最小の形
 
@@ -59,7 +59,7 @@ export function Inventory() {
 - **ハンドルは Solid の ref。** `let grid!: SpreadsheetGridHandle<Row>` と `ref={grid}`(または `ref={(handle) => (grid = handle)}`)。React の ref オブジェクト(`.current`)はありません。最初の状態は `initialState` で渡します。
 - **描く関数の本体で値を読まない。** `renderCell` などの文脈の値(`ctx.value` / `ctx.row` / `ctx.rowIndex` / `ctx.isActive`、バーの `ctx.derivedSummary.*` など)は JSX の中で読みます。本体で読むと、変わるたびに中身を作り直します(入力欄のフォーカスが外れる)。自分の部品の本体の一番上で読むと追従しません。custom エディタの始めの値は `ctx.initialText` で取ります(編集の間は変わらない文字)。開発時の `STRICT_READ_UNTRACKED` を `untrack` で包んで消さない(値が追従しないまま知らせだけ消える。Solid の手引きのとおり、読む所を JSX などへ移す)。
 - **行キー。** `rowKeyGetter` で安定したキーを返します(既定は行 index)。
-- **2.0 で既定が変わった。** Excel のキー(`excelShortcuts`)・`Ctrl`+クリックで範囲を足す(`multiRangeSelection`)・date のエディタのカレンダーは、書かなくても効きます。止めるときは `excelShortcuts={false}` / `multiRangeSelection={false}` / `editor: { type: 'date', picker: 'native' }` と書きます。行の型は `T extends object` なので、グリッドを包む汎用の部品は `<T extends object>` にします(移行ガイド https://spreadsheet-grid.vercel.app/docs/migrate-2 )。
+- **2.0 で既定が変わった。** Excel のキー(`excelShortcuts`)・`Ctrl`+クリックで範囲を足す(`multiRangeSelection`)・date のエディタのカレンダーは、書かなくても効きます。止めるときは `excelShortcuts={false}` / `multiRangeSelection={false}` / `editor: { type: 'date', picker: 'native' }` と書きます。行の型は `T extends object` なので、グリッドを包む汎用の部品は `<T extends object>` にします(移行ガイド https://spreadsheet-grid.dev/docs/migrate-2 )。
 - **列の `width` は型の上で必須。** 伸縮させる列は `flex` も足します。列は既定で編集できます。止めるときは列の `editable: false` か `readOnly`、セルごとなら `canEditCell`、全体ならグリッドの `readOnly`。
 - **`rows` か `dataSource`。** `rows` はクライアントサイド、`dataSource` を渡すとサーバーサイド行モデルです。両方は渡しません。
 - **高さは `height` prop。** `'100%'` は上下のバーを含む全体の高さで、親に確定した高さが要ります。数値はスクロール領域だけの高さです。指定しないと、スクロール領域は 480px が上限です。
