@@ -6552,11 +6552,13 @@ export function useGridShell<T extends object>({
   const openAdvancedFilter = useCallback(() => {
     if (!advancedFilterActive || advancedFilterDraftStore === null || !toolPanelAvailable) {
       if (process.env.NODE_ENV !== 'production') {
+        // 変更(後から読む入口 2026-12-17): prop の理由を先に見ます(後から読む入口は enableAdvancedFilter の無い表では
+        //   機能を読まないので、機能が無いことより prop を理由として知らせる。全部入りはいつも機能があるので変わらない)。
         warnOpenAdvancedFilterBlocked(
-          features.advancedFilter === undefined
-            ? 'advancedFilter'
-            : !enableAdvancedFilter
-              ? 'enableAdvancedFilter'
+          !enableAdvancedFilter
+            ? 'enableAdvancedFilter'
+            : features.advancedFilter === undefined
+              ? 'advancedFilter'
               : !columnFilterEnabled
                 ? 'enableColumnFilter'
                 : 'toolPanel',

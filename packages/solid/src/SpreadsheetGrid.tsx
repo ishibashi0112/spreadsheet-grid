@@ -4490,11 +4490,12 @@ function GridShellBody<T extends object>(
   const openAdvancedFilter = () => {
     if (!untrack(advancedFilterActive) || advancedFilterDraftStore === null || toolPanel === undefined) {
       if (process.env.NODE_ENV !== 'production') {
+        // 変更(後から読む入口 2026-12-17): prop の理由を先に見ます(React 版と同じ)。
         warnOpenAdvancedFilterBlocked(
-          advancedFilterParts === undefined
-            ? 'advancedFilter'
-            : untrack(() => props.enableAdvancedFilter) !== true
-              ? 'enableAdvancedFilter'
+          untrack(() => props.enableAdvancedFilter) !== true
+            ? 'enableAdvancedFilter'
+            : advancedFilterParts === undefined
+              ? 'advancedFilter'
               : !untrack(columnFilterEnabled)
                 ? 'enableColumnFilter'
                 : 'toolPanel',

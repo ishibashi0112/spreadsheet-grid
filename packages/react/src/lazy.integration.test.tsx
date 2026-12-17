@@ -1,0 +1,219 @@
+// 追加(後から読む入口 2026-12-17): 入口 `/lazy`(src/lazy.ts)を確かめます。
+//   - 後から読む機能が要らない表は、全部入りと同じ DOM を同期で描く(ref もすぐ使える)。
+//   - 要る機能があれば骨組み(行も通知も無く、操作できない)を出し、そろったら本物の表を新しく作る。ref はそれまで null。
+//   - 先に読んでおけば最初の描画から本物の表。表ができた後に props で増えた機能は、表を作り直さずに差し込む(届くまで loading)。
+//   - ハンドルの print() は呼ばれたときに印刷の機能を読む。読み込みの失敗は console.error で、その機能なしで描く。
+//   読み込みの状態はページで 1 つ(モジュールの中)なので、テストごとに vi.resetModules で読み直します。
+// @vitest-environment jsdom
+import { StrictMode, createRef } from 'react';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { render, cleanup, act, waitFor } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
+import { SpreadsheetGrid as FullSpreadsheetGrid } from './SpreadsheetGrid';
+import * as full from './index';
+import { installJsdomLayoutStubs } from './testing';
+import type { GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
+
+type Row = { id: number; parentId: number | null; name: string; qty: number };
+const rows: Row[] = [
+  { id: 1, parentId: null, name: 'alpha', qty: 3 },
+  { id: 2, parentId: 1, name: 'beta', qty: 1 },
+  { id: 3, parentId: null, name: 'gamma', qty: 2 },
+];
+const columns: GridColumn<Row>[] = [
+  { key: 'name', title: '名前', width: 160, filterType: 'text', editable: true },
+  { key: 'qty', title: '数量', width: 100, filterType: 'number', editable: true },
+];
+const rowKeyGetter = (row: Row) => row.id;
+const treeData = { getParentKey: (row: Row) => row.parentId, column: 'name' };
+
+type LazyModule = typeof import('./lazy');
+const loadLazy = async (): Promise<LazyModule> => {
+  vi.resetModules();
+  return import('./lazy');
+};
+
+// データ行のセルの文字(合計行は除き、ツリーの開閉の印は外す)。
+const cellTexts = (container: HTMLElement, key = 'name') =>
+  Array.from(container.querySelectorAll(`.ssg-body-cell[data-ssg-col-key="${key}"]`))
+    .filter((cell) => cell.closest('[data-ssg-total-row]') === null)
+    .map((cell) => cell.textContent?.replace(/[▾▸]/g, ''));
+// useId で付く id と、それを指す属性は描くたびに違うので比べない。
+const normalizeHtml = (html: string) => html.replace(/ (id|for|aria-[a-z]+|data-ssg-portal-id)="[^"]*"/g, '');
+
+let restore: () => void;
+beforeAll(() => {
+  restore = installJsdomLayoutStubs();
+});
+afterAll(() => {
+  restore();
+});
+afterEach(() => {
+  cleanup();
+  vi.doUnmock('./features/print');
+  vi.doUnmock('./features/totalRow');
+  vi.restoreAllMocks();
+});
+
+describe('/lazy の入口', () => {
+  it('SpreadsheetGrid と preloadGridFeatures を公開し、コンポーネント以外は全部入りの入口と同じ名前で公開する', async () => {
+    const lazy = await loadLazy();
+    expect(typeof lazy.SpreadsheetGrid).toBe('function');
+    expect(typeof lazy.preloadGridFeatures).toBe('function');
+    expect(typeof lazy.preloadGridPopups).toBe('function');
+    const fullNames = Object.keys(full).filter((name) => name !== 'SpreadsheetGrid');
+    const lazyNames = Object.keys(lazy).filter((name) => name !== 'SpreadsheetGrid' && name !== 'preloadGridFeatures');
+    expect(lazyNames.sort()).toEqual(fullNames.sort());
+  });
+
+  it('後から読む機能が要らない表は、最初の描画から全部入りと同じ DOM で、ref もすぐ使える', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const props: SpreadsheetGridProps<Row> = { rows, columns, rowKeyGetter, height: 300 };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const lazyView = render(<SpreadsheetGrid<Row> {...props} ref={ref} />);
+    expect(cellTexts(lazyView.container)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(ref.current?.getRowCounts().shown).toBe(3);
+    const lazyHtml = normalizeHtml(lazyView.container.innerHTML);
+    cleanup();
+    const fullView = render(<FullSpreadsheetGrid<Row> {...props} />);
+    expect(lazyHtml).toBe(normalizeHtml(fullView.container.innerHTML));
+  });
+
+  it('要る機能(ツリーデータ)が届くまでは骨組み、届いたら本物の表を作り ref を渡す', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onStateChange = vi.fn();
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        treeData={treeData}
+        height={300}
+        onStateChange={onStateChange}
+        ref={ref}
+      />,
+    );
+    // 骨組み: 行は無く、読み込み中の表示で、操作できない(inert)。ref は null。
+    expect(cellTexts(container)).toEqual([]);
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(container.querySelector('[inert]')).not.toBeNull();
+    expect(ref.current).toBeNull();
+    // 骨組みの間の通知は呼ばない(本物の表の通知だけ)。
+    expect(onStateChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(container.querySelector('.ssg-tree-toggle')).not.toBeNull());
+    expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(container.querySelector('[inert]')).toBeNull();
+    expect(container.querySelector('.ssg-root--loading')).toBeNull();
+    expect(ref.current?.getRowCounts().shown).toBe(3);
+    act(() => {
+      ref.current?.collapseAllTreeRows();
+    });
+    expect(cellTexts(container)).toEqual(['alpha', 'gamma']);
+    expect(onStateChange).toHaveBeenCalled();
+  });
+
+  it('先に preloadGridFeatures で読んでおけば、最初の描画から本物の表', async () => {
+    const { SpreadsheetGrid, preloadGridFeatures } = await loadLazy();
+    await preloadGridFeatures(['treeData']);
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} treeData={treeData} height={300} ref={ref} />,
+    );
+    expect(container.querySelector('.ssg-tree-toggle')).not.toBeNull();
+    expect(ref.current).not.toBeNull();
+  });
+
+  it('表ができた後に props で増えた機能は、表を作り直さずに差し込む(届くまで loading)', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const props = { rows, columns, rowKeyGetter, height: 300, ref };
+    const { container, rerender } = render(<SpreadsheetGrid<Row> {...props} />);
+    act(() => {
+      ref.current?.applyState({ sort: [{ columnKey: 'qty', direction: 'asc' }] });
+      ref.current?.selectCell(1, 0);
+    });
+    const handle = ref.current;
+    const selection = ref.current?.getSelectionRanges();
+    expect(cellTexts(container)).toEqual(['beta', 'gamma', 'alpha']);
+    rerender(<SpreadsheetGrid<Row> {...props} totalRow />);
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    await waitFor(() => expect(container.querySelector('.ssg-total-row')).not.toBeNull());
+    expect(container.querySelector('.ssg-root--loading')).toBeNull();
+    // 並べ替え・選択・ハンドルはそのまま(表を作り直していない)。
+    expect(cellTexts(container)).toEqual(['beta', 'gamma', 'alpha']);
+    expect(ref.current).toBe(handle);
+    expect(ref.current?.getState().sort).toEqual([{ columnKey: 'qty', direction: 'asc' }]);
+    expect(selection).toHaveLength(1);
+    expect(ref.current?.getSelectionRanges()).toEqual(selection);
+  });
+
+  it('ハンドルの print() は呼ばれたときに印刷の機能を読んでから印刷する(StrictMode でも)', async () => {
+    const print = vi.fn(() => Promise.resolve({ status: 'printed' as const, rowCount: 3 }));
+    vi.doMock('./features/print', () => ({
+      printFeature: { createPrintCommands: () => ({ print, dispose: () => {} }) },
+    }));
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(
+      <StrictMode>
+        <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} ref={ref} />
+      </StrictMode>,
+    );
+    const handle = ref.current as SpreadsheetGridHandle<Row>;
+    let result: Awaited<ReturnType<SpreadsheetGridHandle<Row>['print']>> | undefined;
+    await act(async () => {
+      result = await handle.print({ title: '在庫' });
+    });
+    expect(print).toHaveBeenCalledWith({ title: '在庫' });
+    expect(result).toEqual({ status: 'printed', rowCount: 3 });
+    // 2 回目は読み込み済みなのですぐ。
+    await act(async () => {
+      await handle.print();
+    });
+    expect(print).toHaveBeenCalledTimes(2);
+  });
+
+  it('機能の読み込みに失敗したら console.error に出し、その機能なしで表を描く', async () => {
+    vi.doMock('./features/totalRow', () => {
+      throw new Error('network');
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const { container } = render(
+      <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} totalRow height={300} />,
+    );
+    await waitFor(() => expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']));
+    expect(container.querySelector('.ssg-total-row')).toBeNull();
+    const messages = error.mock.calls.map((call) => String(call[0]));
+    expect(messages.filter((message) => message.includes('totalRow'))).toHaveLength(1);
+  });
+
+  it('サーバーでは骨組みを描き、ハイドレーションは食い違わずに本物の表へ移る', async () => {
+    const { SpreadsheetGrid, preloadGridFeatures } = await loadLazy();
+    const element = (
+      <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} treeData={treeData} height={300} />
+    );
+    const html = renderToString(element);
+    expect(html).toContain('ssg-root--loading');
+    // クライアントでは読み込み済みでも、ハイドレーションの最初の描画はサーバーと同じ骨組み。
+    await preloadGridFeatures(['treeData']);
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    document.body.appendChild(host);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(host, element, { onRecoverableError: recoverable });
+    });
+    await waitFor(() => expect(host.querySelector('.ssg-tree-toggle')).not.toBeNull());
+    expect(recoverable).not.toHaveBeenCalled();
+    expect(error.mock.calls.filter((call) => /hydrat/i.test(String(call[0])))).toEqual([]);
+    act(() => {
+      root?.unmount();
+    });
+    host.remove();
+  });
+});

@@ -10,13 +10,14 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 1 | core のエンジンで機能の部品を後から差し替える口(`engine.setFeatures`)と React 版のシェル。全部入りのテストを「機能が後から届く」形でも回す `test:late` | 済 |
-| 2 | Solid 版のシェルを機能の差し替えに対応 | まだ |
-| 3 | React 版の新しい入口(props から要る機能を選んで読む・読み込み中の骨組み・ハンドルのメソッド) | まだ |
+| 2 | React 版の新しい入口 `/lazy`(props から要る機能を選んで読む・読み込み中の骨組み・印刷は呼ばれたときに読む・SSR) | 済 |
+| 3 | core のモジュールの分け直し(本体が使う関数と機能だけが使う関数を別のファイルへ。`/lazy` の初期 JS に機能だけのコードが入らないように) | まだ |
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | まだ |
-| 5 | Solid 版の新しい入口(Solid 2.0 の `lazy` と `<Loading>`、SSR) | まだ |
-| 6 | `size:check` に新しい構成、4 つのバンドラで測る | まだ |
-| 7 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG | まだ |
-| 8 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
+| 5 | Solid 版のシェルを機能の差し替えに対応 | まだ |
+| 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | まだ |
+| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | まだ |
+| 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | まだ |
+| 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
 
 ## 測った数(2.0.2、`size:check` と同じ測り方)
 
@@ -36,3 +37,17 @@
 - React 版のシェル(`GridShell.tsx`): 描く途中で `engine.setFeatures(features)`。マウントのときに機能の部品から作っていた 7 つ(文言・メモ・詳細フィルターの下書き・見出しのフィルター欄・標準の右クリック・結合の配置・範囲の飾り)は `useFeaturePart`(部品が変わったら作り直す)。
 - 確かめ方 `pnpm run test:late`(`vitest.lateFeatures.ts`、CI のジョブ `react-late-features`): 全部入りの `SpreadsheetGrid` を、最初はフックの機能 10 個だけで描き、描いた後に全部の機能へ切り替える版に差し替えて React 版のテストを丸ごと回す。切り替えはレイアウト effect と passive effect の 2 通り。
 - 結果: 4,567 のうち落ちたのは 2 つ(ページ送りが届いたときに `onStateChange` を呼んだ)だけで、上の控え直しで直した後は 2 通りとも全部通る。React 版のフックの依存は eslint の exhaustive-deps で揃っているので、機能の部品から導く値はフックの依存に入っている。
+
+## 段 2: React 版の新しい入口 `/lazy`
+
+- 入口 `@ishibashi0112/spreadsheet-grid/lazy`(`src/lazy.ts`。中身は再エクスポートだけ)。公開するのは `SpreadsheetGrid`(後から読む版)・`preloadGridFeatures(names?)`・型 `GridFeatureName` と、全部入りの入口と同じ `src/common.ts` のもの。dist は `/lite` と同じビルド(`vite.lite.config.ts`)で、機能の部品のチャンクを `/lite` と共有する(`dist/lazy.js` は再エクスポートだけ・後から読む機能を入口から静的に読まない = `size:check` の `checkLazyDistShape`)。
+- 要る機能の判定は core `logic/lazyFeatures.ts` の `resolveNeededLazyFeatures(props)`(表 `NEEDS`。props と列定義から 29 の機能のどれを使うか)。後から読まない 14 の機能(既定で有効な 10 = 列フィルター・列メニュー・ツールパネル・列の自動幅・列の入れ替え・Excel のキー・複数の範囲・動き・選択の集計・エクスポートと、呼ぶ順番が決まったフックの 4 = フィルハンドル・行のドラッグ・右クリック・serverSide)は入口に入れる(フックの 4 つは段 4)。
+- 読み込みは core `createLazyFeatureLoader`(機能ごとの `import()` の結果を置く外部ストア。React 版は `src/lazyFeatureLoader.ts`)。グリッドは一度使った機能を覚え(props から外しても読み直さない・外さない)、まだ届いていない機能があれば:
+  - 表を作る前: 骨組み(1.15.0 の `loading` の見た目。行・`ref`・通知は無し、`inert` で触れない)を描き、そろってから本物の表を作る(`ref` はこのときに渡る)。
+  - 表を作った後(props で機能が増えた): 表は作り直さず `loading` の見た目で待ち、届いたらエンジンへ差し込む(段 1)。選択・並べ替え・元に戻すの履歴はそのまま。
+- `print()` は呼ばれたときに読む: 機能セットに常に代役の印刷の部品を入れ、その `print` が印刷の機能を読んでから同じ材料で本物のコマンドを作って印刷する(描き直しを待たないので、テストの `act` の中で `await` しても止まらない)。`printShortcut` は表を作る前に読む(キーの判定が印刷の部品にあるため)。
+- 読み込みに失敗した機能は `console.error`(日本語と英語の 2 行)に出し、その機能なしで描く。
+- SSR: サーバーと、ハイドレーションの最初の描画は骨組み(読み込みの外部ストアのサーバーの値は「何も読んでいない」)。機能を使わない表は最初の描画から本物の表。
+- テスト: `lazy.integration.test.tsx`(8 本)と、`test:late` の 3 つ目の形 `lazy`(全部入りのテストを `/lazy` の `SpreadsheetGrid` で丸ごと回す。先に `preloadGridFeatures()`)。全部入りとの差で見つかったのは開発時の警告 2 つ(見出しのフィルター欄を `enableColumnFilter={false}` の表でも読む・`openAdvancedFilter()` が開けない理由は prop を先に見る = React 版・Solid 版のシェル)で、直した後は 1,631 本すべて通る。
+- 大きさ(esbuild、`size:check`): `/lazy` の機能を使わない表 230.82KB(全部入り 303.06KB から -72KB)。ただし `/lite` + 後から読まない 14 の機能は 206.86KB で、差の 24KB は core のモジュールの粒度(本体が 1 つの関数を使うモジュールの残りを後から読む機能が使うと、モジュールごと初期 JS に入る。ツリー 11.5・機能の文言 10.1・変更の追跡 7.6・検索 5.1KB(minify 後)ほか)。Vite / webpack もモジュールの単位で分けるので同じ。段 3 で分け直す。
+- `size:check` の直し: 入口を stdin のチャンクで決める(動的 import の先も entryPoint を持つので、`/lazy` では最初の entryPoint が機能のチャンクだった)。段 1 で全部入りが +1.05KB(Solid 版 +0.80KB)増えて上限を超えたので、作業の途中の仮の上限を今の値 + 0.5KB にした(段 7 で詰めてから確かめる)。
