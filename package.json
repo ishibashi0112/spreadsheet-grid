@@ -19,6 +19,7 @@
     "preview": "vp preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:late": "node scripts/test-late.mjs",
     "typecheck:test": "tsc --noEmit -p tsconfig.vitest.json",
     "docs:jsdoc": "node scripts/sync-api-jsdoc.mjs",
     "docs:jsdoc:check": "node scripts/sync-api-jsdoc.mjs --check",

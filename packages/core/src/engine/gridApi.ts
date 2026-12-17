@@ -449,19 +449,45 @@ export const createGridApi = <T extends object,>(
   let pendingColumns: { base: GridColumn<T>[]; next: GridColumn<T>[] } | null = null;
   const currentColumns = (s: GridApiArgs<T>): GridColumn<T>[] =>
     pendingColumns !== null && pendingColumns.base === s.columns ? pendingColumns.next : s.columns;
-  const exportCommands = (features.export?.createExportCommands ?? createInertExportCommands)<T>(
-    () => args,
-    features.grouping,
-    features.multiRangeSelection,
-  );
-  // 追加(1.21.0 / 印刷): print() は機能セットの print から(無ければ代役 = { status: 'unavailable' })。
-  const printCommands = features.print
-    ? features.print.createPrintCommands<T>(() => args, {
-        grouping: features.grouping,
-        multiRange: features.multiRangeSelection,
-        advancedFilter: features.advancedFilter !== undefined,
-      })
-    : createInertPrintCommands();
+  // 変更(後から読む機能): エクスポートと印刷のコマンドは、使う機能が後から届いたら作り直します(features はエンジンが渡す、今の
+  //   機能セットを読む受け口)。
+  const createExport = () =>
+    (features.export?.createExportCommands ?? createInertExportCommands)<T>(
+      () => args,
+      features.grouping,
+      features.multiRangeSelection,
+    );
+  const createPrint = () =>
+    features.print
+      ? features.print.createPrintCommands<T>(() => args, {
+          grouping: features.grouping,
+          multiRange: features.multiRangeSelection,
+          advancedFilter: features.advancedFilter !== undefined,
+        })
+      : createInertPrintCommands();
+  const partsKey = () => [features.export, features.print, features.grouping, features.multiRangeSelection, features.advancedFilter];
+  let builtKey = partsKey();
+  let exportCommandsBuilt = createExport();
+  let printCommandsBuilt = createPrint();
+  const refreshCommands = () => {
+    const key = partsKey();
+    if (key.every((part, index) => part === builtKey[index])) {
+      return;
+    }
+    builtKey = key;
+    exportCommandsBuilt = createExport();
+    printCommandsBuilt.dispose();
+    printCommandsBuilt = createPrint();
+  };
+  const exportCommands = {
+    exportCsv: (...a: Parameters<typeof exportCommandsBuilt.exportCsv>) => (refreshCommands(), exportCommandsBuilt.exportCsv(...a)),
+    downloadCsv: (...a: Parameters<typeof exportCommandsBuilt.downloadCsv>) => (refreshCommands(), exportCommandsBuilt.downloadCsv(...a)),
+    getExportData: (...a: Parameters<typeof exportCommandsBuilt.getExportData>) => (refreshCommands(), exportCommandsBuilt.getExportData(...a)),
+  };
+  const printCommands = {
+    print: (...a: Parameters<typeof printCommandsBuilt.print>) => (refreshCommands(), printCommandsBuilt.print(...a)),
+    dispose: () => printCommandsBuilt.dispose(),
+  };
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;

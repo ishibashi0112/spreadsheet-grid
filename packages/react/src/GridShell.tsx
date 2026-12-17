@@ -412,6 +412,18 @@ const warnOncePerGrid = (warned: Set<string>, id: string, message: string) => {
 //   本体です。機能セットはモジュールの読み込み時に決まり描画のあいだ変わらない前提です(機能ごとの hook を
 //   features から選んで呼ぶため、レンダー間で変えると hook の順番が崩れる)。一部の機能だけの構成は
 //   createSpreadsheetGrid.tsx が代役を入れてそろえ、使われたのに無い機能の prop を開発時に警告します。
+
+// 追加(後から読む機能): 機能の部品から作るものを、部品が後から届いたら作り直します(描く途中の setState = 前の値から導く形)。
+function useFeaturePart<P, V>(part: P, create: () => V): V {
+  const [state, setState] = useState(() => ({ part, value: create() }));
+  if (state.part !== part) {
+    const next = { part, value: create() };
+    setState(next);
+    return next.value;
+  }
+  return state.value;
+}
+
 export function useGridShell<T extends object>({
   // 変更(①-3): rows に安定既定値(EMPTY_ROWS)を当てます。rows が optional でも全 consumer は
   //   従来どおり T[] を見ます(serverSide 時は dataSource を使い rows は空のまま)。
@@ -670,7 +682,7 @@ export function useGridShell<T extends object>({
   // 追加(段階 2 DU-18): 文言を既定と合わせます(中身が同じなら同じ参照 = localeText={{ … }} をその場で書いても要約を作り直さない)。
   // 変更(英語対応): グリッドのすべての文言になったので、機能の hook より前で解決し、部品へは context で渡します。
   // 変更(英語対応): 既定は本体の既定に、機能セットの機能の文言の既定(機能の localeText)を重ねたもの。
-  const [resolveLocaleText] = useState(() => createLocaleTextResolver(mergeFeatureLocaleDefaults(features)));
+  const resolveLocaleText = useFeaturePart(features, () => createLocaleTextResolver(mergeFeatureLocaleDefaults(features)));
   const localeTexts = useMemo(() => resolveLocaleText(localeText), [resolveLocaleText, localeText]);
   // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(prop・機能・範囲の選択)。足せない表では足した範囲は作られません。
   // 変更(2.0.0 / MR-1): 既定で足せる(`multiRangeSelection={false}` で止める。1.x の既定は false)。
@@ -779,6 +791,10 @@ export function useGridShell<T extends object>({
     }),
   );
 
+  // 追加(後から読む機能): 機能セットが後から増えたら、エンジンの部品を差し替えます(同じ機能セットなら何もしない。描く途中で
+  //   呼ぶのは、この描画から新しいリゾルバを使うため。足すだけなので、捨てられた描画で差し替えても害は無い)。
+  engine.setFeatures(features);
+
   const resolvedRowKeyGetter = useMemo(
     () => rowKeyGetter ?? ((_row: T, index: number) => index),
     [rowKeyGetter],
@@ -870,7 +886,7 @@ export function useGridShell<T extends object>({
   //   列のキーで持つため)。機能セットは作った後に変わらないので、無い構成では作りません。表(行のキー × 列のキー)は描く途中に
   //   今の props から求めます(配列が変わったときだけ作り直す)。
   const cellNotesParts = features.cellNotes;
-  const [cellNotesController] = useState(() => cellNotesParts?.createCellNotesController<T>() ?? null);
+  const cellNotesController = useFeaturePart(cellNotesParts, () => cellNotesParts?.createCellNotesController<T>() ?? null);
   const cellNotesWanted = cellNotesProp !== undefined || onCellNotesChange !== undefined;
   const cellNotesActive = cellNotesController !== null && cellNotesWanted && hasRowKeyGetter;
   const cellNoteIndex = cellNotesController?.resolveIndex(cellNotesActive, cellNotesProp);
@@ -980,7 +996,7 @@ export function useGridShell<T extends object>({
   const advancedFilterFeature = enableAdvancedFilter && columnFilterEnabled ? features.advancedFilter : undefined;
   const advancedFilterActive = advancedFilterFeature !== undefined;
   // 組み立ての画面の下書きの置き場(表ごとに 1 つ。機能が無ければ null)。
-  const [advancedFilterDraftStore] = useState(() => features.advancedFilter?.createAdvancedFilterDraftStore() ?? null);
+  const advancedFilterDraftStore = useFeaturePart(features.advancedFilter, () => features.advancedFilter?.createAdvancedFilterDraftStore() ?? null);
   // 追加(1.21.0 / 印刷): printShortcut の表で、表の中の Ctrl+P / ⌘P を表の印刷にする(機能 print が要る)。
   const printShortcutKey = printShortcut ? features.print?.isPrintShortcutEvent : undefined;
 
@@ -1190,7 +1206,7 @@ export function useGridShell<T extends object>({
   const headerFilterRowHeight = headerFiltersActive ? Math.max(0, headerFilterHeightProp ?? columnHeaderHeight) : 0;
   const headerRowDepth = columnGroupDepth + (headerFiltersActive ? 1 : 0);
   // 欄のコントローラ(機能セットは作った後に変わらないので、無い構成では作らない)。
-  const [headerFilterController] = useState(() => headerFiltersFeature?.createHeaderFilterController() ?? null);
+  const headerFilterController = useFeaturePart(headerFiltersFeature, () => headerFiltersFeature?.createHeaderFilterController() ?? null);
   // 変更(1.6.0 / 列見出しの多段化): 列のグループの段の高さも足します(無ければ 0)。
   // 変更(1.17.0 / 見出しのフィルター欄): 欄の段の高さも足します(無ければ 0)。
   // 追加(1.20.0 / 行ごとの高さ): 固定行も getRowHeight の高さ(ctx.pinned。機能セットに rowHeights が無ければ rowHeight)。
@@ -1411,7 +1427,7 @@ export function useGridShell<T extends object>({
   // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems)と、名前を項目へ広げて押したときの動きをつなぐ部品
   //   (機能 standardContextMenu。無い構成では作らず、defaultItems は [] = 名前は項目にならない)。動きの接続(update)は
   //   クリップボードや列のコマンドがそろう下流で行います。
-  const [standardContextMenu] = useState(() => features.standardContextMenu?.createStandardContextMenu<T>() ?? null);
+  const standardContextMenu = useFeaturePart(features.standardContextMenu, () => features.standardContextMenu?.createStandardContextMenu<T>() ?? null);
   // 名前を項目へ広げます(押したときの対象は開いた時点の選択とアクティブセルで決める)。
   const expandStandardMenuItem = useCallback(
     (params: GridContextMenuParams<T>) =>
@@ -3375,7 +3391,7 @@ export function useGridShell<T extends object>({
   const rightRenderEntries = paneLayout.right.entries;
 
   // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能の部品。中身が同じ行は同じ答え = 行の memo を壊さない)。
-  const [cellSpanLayoutResolver] = useState(() => cellSpanParts?.createCellSpanLayoutResolver<T>());
+  const cellSpanLayoutResolver = useFeaturePart(cellSpanParts, () => cellSpanParts?.createCellSpanLayoutResolver<T>());
   const cellSpanLayout = useMemo(
     () =>
       cellSpanLayoutResolver && cellSpanIndex.active
@@ -5073,7 +5089,7 @@ export function useGridShell<T extends object>({
   // 追加(1.13.0 / 範囲の飾り rangeDecorations): 行と列のキーの範囲の枠と名札(機能 rangeDecorations。選択の枠より下)。描くたびに
   //   作り直された配列でも中身が同じなら枠を求め直しません(normalize)。行やセルは描き直さず、この層だけが変わります。
   const rangeDecorationParts = features.rangeDecorations;
-  const [rangeDecorationResolver] = useState(() => rangeDecorationParts?.createRangeDecorationResolver() ?? null);
+  const rangeDecorationResolver = useFeaturePart(rangeDecorationParts, () => rangeDecorationParts?.createRangeDecorationResolver() ?? null);
   const normalizedRangeDecorations = rangeDecorationResolver
     ? rangeDecorationResolver.normalize(rangeDecorations)
     : EMPTY_RANGE_DECORATIONS;
@@ -7120,6 +7136,7 @@ export function useGridShell<T extends object>({
       page: resolveStatePage(pageWindow),
       pageSize: pageWindow?.pageSize,
       pageProvisional: pageWindow?.provisional === true,
+      featuresVersion: engine.getFeaturesVersion(),
       onStateChange,
       onFiltersChange,
       onSortChange,

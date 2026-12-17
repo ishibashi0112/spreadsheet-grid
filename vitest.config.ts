@@ -16,7 +16,8 @@ export default defineConfig({
     // 追加(Solid 版の試作): packages/solid は自分の vitest.config.ts(Solid の JSX 変換)で回すので、ここでは拾わない。
     exclude: ['**/node_modules/**', 'packages/solid/**'],
     // 追加(lazy-popups): React 版の jsdom テストで遅延読み込みのポップオーバー部品を先読みします。
-    setupFiles: ['./vitest.setup.ts'],
+    // 追加(後から読む機能): test:late のときは、全部入りの機能を描いた後に差し替える版でも回します(vitest.lateFeatures.ts)。
+    setupFiles: ['./vitest.setup.ts', ...(process.env.SSG_LATE_FEATURES ? ['./vitest.lateFeatures.ts'] : [])],
     // 追加(デザインシステムのテーマ): vitest は既定で .css の import を空文字にするので、`?raw` で読む CSS だけは中身を
     // 通す(themes/themes.test.ts が style.css のトークン定義やデザインシステムの CSS と突き合わせる)。ふつうの CSS の
     // import は従来どおり空のまま。

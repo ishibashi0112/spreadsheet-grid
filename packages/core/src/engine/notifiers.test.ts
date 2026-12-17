@@ -94,6 +94,19 @@ describe('createStateChangeNotifier', () => {
     expect(onStateChange).toHaveBeenCalledTimes(1);
   });
 
+  // 追加(後から読む機能): 機能が届いて状態の形が変わった(ページ送りが届いてページが入った)ときは、利用者の操作ではないので
+  //   呼ばずに控え直します。その後の変化はいつもどおり通知します。
+  it('機能セットの版が変わった描画では呼ばずに控え直す', () => {
+    const notifier = createStateChangeNotifier<Row>();
+    const onStateChange = vi.fn();
+    notifier.update({ ...base, featuresVersion: 0, onStateChange });
+    notifier.update({ ...base, featuresVersion: 1, page: 2, pageSize: 20, onStateChange });
+    expect(onStateChange).not.toHaveBeenCalled();
+    notifier.update({ ...base, featuresVersion: 1, page: 3, pageSize: 20, onStateChange });
+    expect(onStateChange).toHaveBeenCalledTimes(1);
+    expect(onStateChange.mock.calls[0][0].page).toBe(3);
+  });
+
   // 追加(change-callbacks): スライス単位の通知は「そのスライスが実際に変化したとき」だけ、複製を渡して発火します。
   it('onFiltersChange / onSortChange は初回非発火、該当スライスの構造変化でだけ発火し、複製を渡す', () => {
     const notifier = createStateChangeNotifier<Row>();

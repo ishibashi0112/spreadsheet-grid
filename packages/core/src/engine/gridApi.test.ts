@@ -118,6 +118,17 @@ const makeArgs = (overrides: Partial<GridApiArgs<Row>> = {}) => {
 };
 
 describe('createGridApi', () => {
+  // 追加(後から読む機能): エンジンが渡す機能セットは今の機能を読む受け口なので、エクスポートは届いた機能で作り直します。
+  it('エクスポートの機能が後から届いたら、同じハンドルのまま届いた機能で書き出す', () => {
+    const features: { export?: typeof withExport.export } = {};
+    const api = createGridApi<Row>(features);
+    const { args } = makeArgs();
+    api.update(args);
+    expect(api.handle.exportCsv()).toBe('');
+    features.export = withExport.export;
+    expect(api.handle.exportCsv()).toBe('ID,名前\r\n1,a\r\n2,b\r\n3,c');
+  });
+
   it('update 前は安全な既定値を返し、update 後は最新 args を読む(ハンドルの参照は不変)', () => {
     const api = createGridApi<Row>(withExport);
     const handle = api.handle;
