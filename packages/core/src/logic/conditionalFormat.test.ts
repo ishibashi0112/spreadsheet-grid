@@ -59,6 +59,57 @@ describe('collectConditionalFormatStats / createConditionalFormatStatsResolver',
   });
 });
 
+// 追加(大量行の速さ / P3-02): 元の行と順(flatSource)を持つ行モデル。order の負の値はグループ行(数えない)。
+const makeFlatModel = (data: Row[], order: Int32Array): RowModel<Row> => ({
+  getRow: (i) => data[order[i]],
+  getRowCount: () => order.length,
+  getSourceIndex: (i) => order[i],
+  getRowKey: (i) => order[i],
+  flatSource: { rows: data, order },
+});
+
+describe('createConditionalFormatStatsResolver(元の行と順を持つ行モデル / P3-02)', () => {
+  const many: Row[] = Array.from({ length: 1000 }, (_, i) => ({
+    id: i,
+    qty: i % 7 === 0 ? null : (i * 37) % 501,
+    delta: ((i * 13) % 201) - 100,
+    status: 'ok',
+  }));
+
+  it('行を変える・足す・絞り込む・グループ行を挟んでも、ビュー行をすべて数えた結果と同じ', () => {
+    const resolve = createConditionalFormatStatsResolver<Row>();
+    let data = many;
+    const steps: Array<() => Int32Array> = [
+      () => Int32Array.from(data.keys()),
+      () => {
+        data = data.map((row, i) => (i === 500 ? { ...row, qty: 9999 } : row));
+        return Int32Array.from(data.keys()).reverse();
+      },
+      () => {
+        data = [...data, { id: 1000, qty: -5, delta: 500, status: 'ok' }];
+        return Int32Array.from(data.keys());
+      },
+      () => Int32Array.from([...data.keys()].filter((i) => i % 3 === 0)),
+      // グループ行(負の値)を挟んだ表示の順。
+      () => Int32Array.from([-1, ...[...data.keys()].filter((i) => i < 400), -2, 900]),
+    ];
+    for (const step of steps) {
+      const order = step();
+      const model = makeFlatModel(data, order);
+      expect(resolve(model, columns)).toEqual(collectConditionalFormatStats(model, columns));
+    }
+  });
+
+  it('行をその場で書き換えて新しい配列を渡しても、すべて数え直して合う', () => {
+    const resolve = createConditionalFormatStatsResolver<Row>();
+    const data = many.map((row) => ({ ...row }));
+    const order = Int32Array.from(data.keys());
+    resolve(makeFlatModel(data, order), columns);
+    data[10].qty = 100000;
+    expect(resolve(makeFlatModel(data.slice(), order), columns).get('qty')?.max).toBe(100000);
+  });
+});
+
 describe('resolveDataBar', () => {
   it('正だけの列は左端から、負を含む列は 0 の軸から伸びる', () => {
     expect(resolveDataBar({}, 25, { min: 0, max: 100 })).toEqual({ start: 0, end: 25, negative: false });

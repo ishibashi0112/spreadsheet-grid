@@ -65,6 +65,11 @@ export type RowModel<T extends object> = {
   // 追加(1.15.0 のレビュー): ページ送りで、このページの後にまだページがあるとき true。貼り付けで末尾へ行を足すのは最後のページだけ
   //   (途中のページの下端から先は次のページの行なので、足さずにページの中で止めます)。グリッドの内部の口です。
   pageHasMore?: boolean | undefined;
+  // 追加(大量行の速さ / P3-02): 行パイプラインの素の行モデルと行グループの行モデル(ラベル行・ツリー・差分の表示が無い clientSide)
+  //   だけが持つ、元の行と表示の順です(見えているデータ行 = rows[order の 0 以上の値]。グループ行の負の値は数えない)。条件付き書式の
+  //   最小・最大が、変わった行の区切りだけを数え直すのに使います(logic/conditionalFormat)。入力行の包みはそのまま渡し(入力行は
+  //   getRow が undefined)、行の編集の下書きを重ねた包み・ページの包みは渡しません。グリッドの内部の口です。
+  flatSource?: { readonly rows: readonly T[]; readonly order: Int32Array } | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
@@ -5357,8 +5362,12 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //   キャストなしで渡せます。
   /**
    * clientSide モードの行データ。readonly 配列も受け付ける(グリッドは入力配列を破壊的に変更しない。
-   * 編集結果は `onRowsChange` が新配列で返す)。`dataSource` を指定した場合は無視され serverSide
-   * モードになる(両者は排他)。
+   * 編集結果は `onRowsChange` が新配列で返す)。
+   * 値を変えた行は新しいオブジェクトにして新しい配列で渡す(`onRowsChange` が返す配列はこの形)。
+   * 前と同じオブジェクトの行は、描き直しと、合計行・条件付き書式の最小 /
+   * 最大・並べ替えの計算し直しを省く(大きな表を速く保つため。
+   * 配列が新しくてもどの行も前と同じオブジェクトのとき = 行をその場で書き換えたときは、
+   * すべて計算し直す)。`dataSource` を指定した場合は無視され serverSide モードになる(両者は排他)。
    */
   rows?: readonly T[] | undefined;
   // 追加(DS-4 ②): serverSide データ供給口です。指定時に serverSide モードへ切り替えます
@@ -5969,8 +5978,10 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * グリッド編集(セル編集 / ペースト / `renderCell` の `setValue`)の取り消し/やり直し。`Ctrl/Cmd+Z`
    * = undo、`Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` = redo(ハンドルの `undo()` / `redo()` でも可)。
    * clientSide(`rows` + `onRowsChange`)専用で、serverSide(`dataSource`)/ `readOnly` /
-   * `onRowsChange` 未指定時は無効。履歴は「変更前 rows 配列」
-   * の参照スナップショット(未変更行は構造共有されるため低コスト)。**`onRowsChange`
+   * `onRowsChange` 未指定時は無効。履歴は「変更前 rows 配列」を、
+   * いちばん新しい配列との違い(変えた行)で持つ(100 万行の表でも、
+   * セルの編集・貼り付けのような行の数が変わらない変更 1 回で増えるメモリは変えた行の分だけ。
+   * 行を足す・消す変更は今までどおり配列をそのまま持つ)。**`onRowsChange`
    * で受け取った配列は参照そのまま `rows` へ戻すのが前提**(map 等で作り直すと毎回「外部変更」
    * と見なされ履歴が消える)。rows が grid 起点以外(親の直接 setState 等)
    * で差し替わると履歴は自動破棄。エディタ内の文字入力の取り消しは input のネイティブ undo

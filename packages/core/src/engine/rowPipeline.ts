@@ -23,9 +23,11 @@ import type {
 import type { TreeCanEditCell, TreeDisplay } from '../logic/treeData';
 import { createSourceOrder, type RowOrder } from '../logic/filtering';
 import {
+  collectRedecoratePositions,
   decorateSortKeys,
   diffSortKeys,
   isOrderPrefix,
+  patchSortKeys,
   repositionSortedPositions,
   sortPositionsByKeys,
   undecorateSortedPositions,
@@ -174,6 +176,10 @@ export type ServerSideQueryResolution = {
 //   - それ以外 → decorate 済みのキーで全件ソート、
 //   とします。比べるのは「値」なので、行オブジェクトをその場で書き換えて新しい配列を渡す使い方でも結果は全件ソートと
 //   同じです。キーの decorate(O(n))は全件ソートでも必要なため、差分経路で増えるのは比較の O(n) だけです。
+//   変更(大量行の速さ / P3-02): rows だけが変わったときは、違うオブジェクトの位置のキーだけを作り直します(下の
+//   patchSortKeys)。違うオブジェクトが 1 つも無い(すべての行をその場で書き換えたかもしれない)ときはすべて作り直すので
+//   上のとおり合いますが、一部の行だけをその場で書き換えてほかを新しいオブジェクトにした配列では、書き換えた行の位置が
+//   追いつきません(ドキュメントに「変えた行は新しいオブジェクトで」と書く)。
 //   ソートが無い / 有効な列が無いときは入力の order をそのまま返し、保持しているキーも捨てます(メモリを抱えない)。
 //   変更(1.9.0 / ツリーデータ): 行パイプラインごとに 2 つ作れるよう、作る関数にしました(通常のソートと、ツリーデータの
 //   きょうだいの並べ替え)。valueAt / valueKey はツリーデータの親の行の集計値で比べるため(valueKey が変わったらキャッシュの
@@ -209,17 +215,47 @@ export const createSortedOrderResolver = <T extends object,>() => {
     ) {
       return cached.result;
     }
-    const keys = decorateSortKeys(rows, input, columns, sort, valueAt);
+    let positions: number[] | null = null;
+    let result: RowOrder | null = null;
+    let keys: DecoratedSortKeys | null = null;
+    // 追加(大量行の速さ / P3-02): 列と並べ替えが前と同じで rows だけが変わった(行を書き換えた / 末尾に足した)ときは、
+    //   行のオブジェクトが変わった位置と足した位置のキーだけを作り直します(logic/sorting の collectRedecoratePositions /
+    //   patchSortKeys)。100 万行で 1 回 0.1 秒ほどかかっていた decorate を、変わった行の分だけにします。違うオブジェクトが
+    //   1 つも無い(行をその場で書き換えたかもしれない)ときと、変わった位置が多いときは今までどおりすべて作り直します。
+    //   valueAt(ツリーデータの親の行の集計値)があるときは使いません(行のオブジェクトが同じでも値が変わる)。
+    const orderExtends = cached !== null && isOrderPrefix(cached.input, input);
+    if (
+      cached !== null &&
+      orderExtends &&
+      valueAt === undefined &&
+      cached.rows !== rows &&
+      cached.columns === columns &&
+      cached.sort === sort &&
+      cached.valueKey === valueKey
+    ) {
+      const touched = collectRedecoratePositions(cached.rows, rows, input, cached.input.length, SORT_REPOSITION_LIMIT);
+      const patched = touched === null ? null : patchSortKeys(cached.keys, rows, input, columns, sort, touched);
+      if (patched !== null) {
+        keys = patched.keys;
+        if (patched.changed.length === 0 && cached.input.length === input.length) {
+          positions = cached.positions;
+          result = cached.result;
+        } else {
+          positions = repositionSortedPositions(cached.positions, patched.changed, keys, input);
+        }
+      }
+    }
+    if (keys === null) {
+      keys = decorateSortKeys(rows, input, columns, sort, valueAt);
+    }
     if (keys === null) {
       sortCache = null;
       return input;
     }
-    let positions: number[] | null = null;
-    let result: RowOrder | null = null;
     // 変更(1.0.1 / 2026-11-09 実アプリの総点検 AP-25): 行を末尾に足しただけ(前回の order が今回の先頭と同じ)のときも差分の
     //   経路に乗せます(足した行を差し込む)。これまでは order が変わると全件ソートで、「新しい順」のログに毎秒 50 行を
     //   足す 100 万行の表では 1 回 0.6〜0.9 秒かかっていた。
-    if (cached !== null && isOrderPrefix(cached.input, input)) {
+    if (positions === null && cached !== null && orderExtends) {
       const changed = diffSortKeys(cached.keys, keys, SORT_REPOSITION_LIMIT);
       if (changed !== null && changed.length === 0) {
         positions = cached.positions;
@@ -356,6 +392,8 @@ export const createRowPipelineResolver = <T extends object,>(features: RowPipeli
             const value = displayOrder[viewIndex];
             return isGroupOrderValue(value) ? groups[groupIndexOfOrderValue(value)] : undefined;
           },
+          // 追加(大量行の速さ / P3-02): 見えているデータ行は displayOrder の 0 以上の値(グループ行の負の値は数えない)。
+          flatSource: { rows, order: displayOrder },
         };
       }
       return {
@@ -363,6 +401,8 @@ export const createRowPipelineResolver = <T extends object,>(features: RowPipeli
         getRow: (viewIndex) => rows[order[viewIndex]],
         getSourceIndex: (viewIndex) => order[viewIndex],
         getRowKey: (viewIndex) => rowKeyGetter(rows[order[viewIndex]], order[viewIndex]),
+        // 追加(大量行の速さ / P3-02): 条件付き書式の最小・最大を変わった区切りだけ数え直すための元の行と順。
+        flatSource: { rows, order },
       };
     },
   );

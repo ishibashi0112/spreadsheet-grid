@@ -18,6 +18,7 @@ import type {
 } from '../model/gridTypes.unbound';
 import { findViewRowIndexByKey } from '../logic/detailRow';
 import { revertRowsChange } from '../logic/historyRebase';
+import { createHistoryRowsStore, type HistoryRows } from '../logic/historyRows';
 import {
   canRedoHistory,
   canUndoHistory,
@@ -30,10 +31,11 @@ import {
 
 export type GridHistoryEntry<T> = {
   // 変更の前の rows(元に戻すとこれに戻る)。
-  rows: T[];
+  // 変更(大量行の速さ / P3-03): 配列そのものではなく、いちばん新しい配列からの差分で持ちます(logic/historyRows)。
+  rows: HistoryRows<T>;
   // 追加(1.1.0 / AP-14): 変更の後の rows。外からの更新(applyRows の undoable: false)を挟んだときは、元に戻すで
   //   「rows → after の変更だけ」を今の rows から取り消す(logic/historyRebase)。
-  after: T[];
+  after: HistoryRows<T>;
   selection: GridSelection;
   activeCell: CellCoord | null;
   // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 = selection より前。無ければ undefined)。元に戻す / やり直しで範囲も戻します。
@@ -225,6 +227,8 @@ export type HistoryController<T> = {
 export const createHistoryController = <T,>(): HistoryController<T> => {
   let args: HistoryControllerArgs<T> | null = null;
   let stack: HistoryStack<GridHistoryEntry<T>> = createHistoryStack();
+  // 追加(大量行の速さ / P3-03): 履歴が持つ rows の配列(いちばん新しい配列だけをそのまま持ち、前のものは差分)。
+  const snapshots = createHistoryRowsStore<T>();
   // handleRowsChange / undo / redo で自分が発行した rows(親から同じ参照が戻ってきてもリセットしない)。
   let selfEmittedRows: T[] | null = null;
   let lastRows: T[] | null = null;
@@ -278,6 +282,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         // 外部からの差し替え → 履歴をリセット。
         selfEmittedRows = null;
         stack = createHistoryStack();
+        snapshots.reset();
         rebaseNeeded = false;
       }
     }
@@ -444,8 +449,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     if (args.enabled) {
       const entry: GridHistoryEntry<T> = {
-        rows: prevRows,
-        after: nextRows,
+        rows: snapshots.capture(prevRows),
+        after: snapshots.capture(nextRows),
         selection: args.selection,
         activeCell: args.activeCell,
         extraSelections: args.extraSelections?.length ? args.extraSelections : undefined,
@@ -476,7 +481,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       selfEmittedRows = nextRows;
       const top = stack.past[stack.past.length - 1];
       if (top) {
-        stack = { ...stack, past: [...stack.past.slice(0, -1), { ...top, after: nextRows }] };
+        stack = { ...stack, past: [...stack.past.slice(0, -1), { ...top, after: snapshots.capture(nextRows) }] };
       }
     }
     const amendedRows = pendingRows ?? args.rows;
@@ -509,41 +514,51 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   };
 
   // 戻す先の rows。外からの更新(undoable: false)を挟んでいれば、その変更だけを今の rows から取り消す。
-  const resolveTarget = (entry: GridHistoryEntry<T> | undefined, current: T[]): T[] | null => {
+  // 変更(大量行の速さ / P3-03): 戻す先が履歴の rows そのもの(same)なら、その配列を head にします(前の head は差分になる)。
+  const resolveTarget = (entry: GridHistoryEntry<T> | undefined, current: T[]): { rows: T[]; same: boolean } | null => {
     if (!entry) {
       return null;
     }
-    if (!rebaseNeeded || entry.after === current) {
-      return entry.rows;
+    if (!rebaseNeeded || snapshots.is(entry.after, current)) {
+      return { rows: snapshots.read(entry.rows), same: true };
     }
     const rowKeyGetter = args?.rowKeyGetter;
     // 変更(1.1.0 / AP-14 の見直し): 行キーが無い表(位置で対応づける)で行の数が変わっていると、位置がずれて値が別の行へ
     //   移るので、1.0 と同じく編集の前の rows をそのまま戻します(外からの更新も戻る。ドキュメントに記載)。
     if (!rowKeyGetter && (entry.rows.length !== entry.after.length || entry.after.length !== current.length)) {
-      return entry.rows;
+      return { rows: snapshots.read(entry.rows), same: true };
     }
-    return revertRowsChange(entry.rows, entry.after, current, rowKeyGetter ?? ((_row: T, index: number) => index));
+    return {
+      rows: revertRowsChange(
+        snapshots.read(entry.rows),
+        snapshots.read(entry.after),
+        current,
+        rowKeyGetter ?? ((_row: T, index: number) => index),
+      ),
+      same: false,
+    };
   };
 
   const applyRestore = (
-    result: { stack: HistoryStack<GridHistoryEntry<T>>; snapshot: GridHistoryEntry<T> } | null,
+    result: { stack: HistoryStack<GridHistoryEntry<T>>; snapshot: GridHistoryEntry<T>; rows: T[] } | null,
   ) => {
     if (result === null || args === null || !args.onRowsChange) {
       return;
     }
     stack = result.stack;
-    selfEmittedRows = result.snapshot.rows;
+    const restoredRows = result.rows;
+    selfEmittedRows = restoredRows;
     const currentRows = pendingRows ?? args.rows;
-    pendingRows = result.snapshot.rows;
-    args.onGridRowsChange?.(currentRows, result.snapshot.rows);
-    args.onRowsChange(result.snapshot.rows);
+    pendingRows = restoredRows;
+    args.onGridRowsChange?.(currentRows, restoredRows);
+    args.onRowsChange(restoredRows);
     if (result.snapshot.rowKeys && args.rowLocator && result.snapshot.activeCell !== null) {
       args.noteFollowMove?.(result.snapshot.activeCell);
     }
     restoreUiSnapshot(result.snapshot);
     if (result.snapshot.rowKeys && args.rowLocator) {
       // 描いた後に行のキーで付け替えてから見える所へ(update)。
-      pendingFollow = { rows: result.snapshot.rows, entry: result.snapshot };
+      pendingFollow = { rows: restoredRows, entry: result.snapshot };
     } else {
       args.onAfterRestore?.(result.snapshot.activeCell);
     }
@@ -555,7 +570,11 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   //   変更(2.0.0 / UR-1): 選択は、今の選択(元に戻す / やり直すを押した所)ではなく、戻した変更の選択(entry の選択・アクティブ
   //   セル・足した範囲・行のキー)を積みます。やり直すの後は直したセルを選び、やり直した後の元に戻すも直したセルへ戻ります
   //   (Excel と同じ)。1.x は押した所を積んでいたので、見えない所で値が戻ったり、ページ送りではほかのページへ替わったりした。
-  const currentSnapshot = (current: T[], after: T[], entry: GridHistoryEntry<T>): GridHistoryEntry<T> | null =>
+  const currentSnapshot = (
+    current: HistoryRows<T>,
+    after: HistoryRows<T>,
+    entry: GridHistoryEntry<T>,
+  ): GridHistoryEntry<T> | null =>
     args === null
       ? null
       : {
@@ -582,9 +601,19 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     // 変更(1.1.0 / AP-14 の見直し): 外からの更新の直後(親が描き直す前)の元に戻すで、その更新を消さないよう
     //   最後に渡した行から戻します。
     const current = pendingRows ?? args.rows;
+    // 今の rows を覚えてから(外からの更新を挟んでいれば、前の head はこの rows との差分になる)戻す先を読みます。
+    const currentRows = entry === undefined ? null : snapshots.capture(current);
     const target = resolveTarget(entry, current);
-    const snapshot = target === null || entry === undefined ? null : currentSnapshot(current, target, entry);
-    if (target === null || snapshot === null) {
+    if (target === null || entry === undefined || currentRows === null) {
+      return;
+    }
+    // 戻す先を head にします(履歴の rows そのものならその snapshot、外の更新を挟んで作り直したものは新しく覚える)。
+    const targetRows = target.same ? entry.rows : snapshots.capture(target.rows);
+    if (target.same) {
+      snapshots.adopt(entry.rows, target.rows);
+    }
+    const snapshot = currentSnapshot(currentRows, targetRows, entry);
+    if (snapshot === null) {
       return;
     }
     const result = move(stack, snapshot);
@@ -593,7 +622,11 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     applyRestore(
       result === null
         ? null
-        : { stack: result.stack, snapshot: { ...result.snapshot, rows: target, ...(redoUi ?? {}) } },
+        : {
+            stack: result.stack,
+            snapshot: { ...result.snapshot, rows: targetRows, ...(redoUi ?? {}) },
+            rows: target.rows,
+          },
     );
   };
 
@@ -613,6 +646,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
 
   const clearHistory = () => {
     stack = createHistoryStack();
+    snapshots.reset();
     rebaseNeeded = false;
     notifyUndoRedoState();
   };
