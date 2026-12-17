@@ -3561,14 +3561,14 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.4KB |
 
-Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `@tanstack/virtual-core` included; measured on the 2026-12-14 dist):
+Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `@tanstack/virtual-core` included; measured on the 2026-12-17 dist (2.0.2)):
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 298KB |
-| `/lite` with no features | About 136KB |
-| `/lite` + `standardFeatures` | About 166KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 171KB |
+| All-in-one (`SpreadsheetGrid`) | About 302KB |
+| `/lite` with no features | About 139KB |
+| `/lite` + `standardFeatures` | About 169KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 174KB |
 
 - Each feature's estimate is the increase when added alone to "no features" (for a part that needs other features, the increase when added on top of them); combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).
