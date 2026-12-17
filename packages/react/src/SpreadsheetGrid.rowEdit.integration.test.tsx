@@ -273,6 +273,36 @@ describe('editMode="row": 通らないまま行を出ようとしたとき', () 
     expect(utils.ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
     expect(document.activeElement).toBe(reopened);
   });
+
+  it('見出しのフィルター欄を押して留まったら、欄は開かずに帯の「保存」へフォーカスを移す(2.0.2 / 総点検 P1-03)', async () => {
+    const utils = setup({
+      validateRow,
+      headerFilters: true,
+      columns: columns.map((column) => (column.key === 'memo' ? { ...column, filterType: 'text' as const } : column)),
+    });
+    const input = startEdit(utils, 0, 1);
+    fireEvent.change(input, { target: { value: '' } });
+    const filterInput = utils.container.querySelector<HTMLInputElement>(
+      '[data-ssg-header-filter-key="memo"] input.ssg-header-filter-input',
+    )!;
+    expect(filterInput).not.toBeNull();
+    const down = fireEvent.pointerDown(filterInput, { button: 0, pointerId: 1, isPrimary: true });
+    const mouseDown = fireEvent.mouseDown(filterInput, { button: 0 });
+    fireEvent.pointerUp(filterInput, { button: 0, pointerId: 1, isPrimary: true });
+    fireEvent.mouseUp(filterInput, { button: 0 });
+    fireEvent.click(filterInput, { button: 0 });
+    await flush();
+    // 押したことにならない(フィルター欄へフォーカスが行かない)。
+    expect(down || mouseDown).toBe(false);
+    expect(rowsChanges).toBe(0);
+    expect(strip(utils.container)?.textContent).toContain('名前は必須です');
+    // 欄のエディタは開かず、帯の「保存」にフォーカス(続けて打った文字がセルに入らない)。
+    expect(editorInput(utils.container)).toBeNull();
+    const save = strip(utils.container)?.querySelector<HTMLElement>('[data-ssg-row-edit-button="save"]') ?? null;
+    expect(save).not.toBeNull();
+    expect(document.activeElement).toBe(save);
+    expect(strip(utils.container)?.hasAttribute('data-ssg-flash')).toBe(true);
+  });
 });
 
 describe('editMode="row": ハンドル', () => {

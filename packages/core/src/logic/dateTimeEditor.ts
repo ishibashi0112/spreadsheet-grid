@@ -65,7 +65,8 @@ const readLooseTime = (text: string): string | null => {
  */
 export const readTypedTime = (raw: string): string | null => {
   // 追加(1.11.0 / レビュー EB の要望): 「9時半」は 9:30。
-  const text = toHalfWidthDateTimeText(raw).replace(/時\s*半$/, '時30分');
+  // 修正(2.0.2 / 総点検 R1-02): 「9 : 30」のように「:」の前後に空白をはさんだ書き方も読みます。
+  const text = toHalfWidthDateTimeText(raw).replace(/時\s*半$/, '時30分').replace(/\s*:\s*/g, ':');
   if (text === '') {
     return '';
   }

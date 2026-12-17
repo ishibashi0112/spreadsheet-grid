@@ -161,6 +161,47 @@ describe('React 版と同じ行単位の編集(editMode="row")', () => {
     });
   });
 
+  // 追加(2.0.2 / 総点検 P1-03): 通らない行のまま見出しのフィルター欄を押すと、欄は開かずに帯の「保存」へフォーカスを移す。
+  it('通らない行のまま見出しのフィルター欄を押すと、帯の「保存」へフォーカスが移り、打った文字がセルに入らない', async () => {
+    await expectParity({
+      features: ['rowEdit', 'filtering', 'headerFilters'],
+      props: props({
+        validateRow,
+        headerFilters: true,
+        columns: columns.map((column) => (column.key === 'memo' ? { ...column, filterType: 'text' } : column)),
+      }),
+      watch: ['onRowsChange', 'onRowEditStop'],
+      steps: async (ctx) => {
+        await startEdit(ctx, 1, 1);
+        await typeInto(ctx, '');
+        const filterInput = ctx.container.querySelector<HTMLInputElement>(
+          '[data-ssg-header-filter-key="memo"] input.ssg-header-filter-input',
+        );
+        if (!filterInput) {
+          throw new Error(`[${ctx.framework}] 見出しのフィルター欄がありません`);
+        }
+        let allowed = true;
+        await ctx.act(() => {
+          const down = fireEvent.pointerDown(filterInput, { button: 0, pointerId: 1, isPrimary: true });
+          const mouse = fireEvent.mouseDown(filterInput, { button: 0 });
+          fireEvent.pointerUp(filterInput, { button: 0, pointerId: 1, isPrimary: true });
+          fireEvent.mouseUp(filterInput, { button: 0 });
+          fireEvent.click(filterInput, { button: 0 });
+          allowed = down && mouse;
+        });
+        await ctx.act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+        const save = stripButton(ctx, 'save');
+        if (allowed || ctx.container.querySelector('.ssg-cell-editor-input') !== null || document.activeElement !== save) {
+          throw new Error(`[${ctx.framework}] 帯の「保存」へフォーカスが移っていない`);
+        }
+        ctx.log('止めた', { allowed, focus: document.activeElement === save ? 'save' : document.activeElement?.className });
+        // 打った文字はセルに入らない(帯のボタンには文字が入らない)。
+        await press(ctx, 'g', { key: 'g' }, save);
+        logState(ctx, '見出しの欄を押した後');
+      },
+    });
+  });
+
   it('帯の「保存」「取消」とハンドルの stopRowEdit', async () => {
     await expectParity({
       features: ['rowEdit'],

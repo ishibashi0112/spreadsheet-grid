@@ -1375,6 +1375,14 @@
       display: none;
     }
   }
+  /* 追加(2.0.2 / 総点検 P2-02): タッチの端末(pointer: coarse)では欄と条件のボタンの文字を 16px に(ほかの入力欄と同じ。
+     iOS は 16px 未満の入力欄・選ぶ欄にフォーカスするとページを拡大するため)。 */
+  @media (pointer: coarse) {
+    .ssg-header-filter-input,
+    .ssg-header-filter-operator-select {
+      font-size: 16px;
+    }
+  }
   /* ハイコントラスト(forced-colors)では影と色が消えるので、フォーカス・読めない式・条件が掛かっている欄を線の太さと形で
      見分けます(1.17.0 のレビュー B-4。検索バーと同じ形。ふつうの表示は変えない)。 */
   @media (forced-colors: active) {

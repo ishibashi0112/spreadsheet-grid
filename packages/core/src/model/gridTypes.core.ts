@@ -6108,8 +6108,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * `true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、
    * グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。`{ baseline }` で、
    * 渡した行の配列と今の `rows` を比べた差分を色で見せる(差分の表示。1.13.0 から。`showRemoved` /
-   * `changedOnly` / `showOriginal` も。「差分の表示」節)。計算列(`getValue` だけで `setValue`
-   * の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
+   * `changedOnly` / `showOriginal` も。この 3 つは `baseline` と一緒のときだけ効き、`baseline`
+   * なしで書くと開発時に警告。「差分の表示」節)。計算列(`getValue` だけで `setValue` の無い列)
+   * は数えない。詳細は「変更の追跡(`trackChanges`)」節。
    *
    * @defaultValue `false`
    */

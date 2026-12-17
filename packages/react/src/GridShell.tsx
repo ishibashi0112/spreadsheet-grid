@@ -847,6 +847,24 @@ export function useGridShell<T extends object>({
       );
     }
   }, [trackChangesOn, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange, diffRequested]);
+  // 追加(2.0.2 / 総点検 P1-02): baseline の無い trackChanges に changedOnly / showRemoved / showOriginal を書いたとき
+  //   (どれも baseline と比べるときだけ効くので、黙って何もしないと気づけない)。
+  const diffOptionsWithoutBaseline =
+    trackChangesOptions !== null && trackChangesOptions.baseline === undefined
+      ? (['changedOnly', 'showRemoved', 'showOriginal'] as const).filter((name) => trackChangesOptions[name] === true).join(' / ')
+      : '';
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || diffOptionsWithoutBaseline === '' || changeTrackingParts === undefined) {
+      return;
+    }
+    trackChangesWarnedRef.current ??= new Set();
+    warnOncePerGrid(
+      trackChangesWarnedRef.current,
+      'diffOptionsWithoutBaseline',
+      `[SpreadsheetGrid] trackChanges の ${diffOptionsWithoutBaseline} は baseline と一緒のときだけ効きます(baseline が無いので何もしません)。比べる相手の行を baseline に渡してください。\n` +
+        `[SpreadsheetGrid] trackChanges ${diffOptionsWithoutBaseline} only works together with baseline, so it does nothing now. Pass the rows to compare with as baseline.`,
+    );
+  }, [diffOptionsWithoutBaseline, changeTrackingParts]);
   // ── 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)──
   //   機能セットに cellNotes があり、cellNotes か onCellNotesChange を渡し、rowKeyGetter があるときだけ効きます(メモは行のキー ×
   //   列のキーで持つため)。機能セットは作った後に変わらないので、無い構成では作りません。表(行のキー × 列のキー)は描く途中に

@@ -1468,6 +1468,14 @@ function GridShellBody<T extends object>(
             : props.onRowsChange == null && !diffRequested()
               ? 'onRowsChange'
               : null,
+    // 追加(2.0.2 / 総点検 P1-02): baseline の無い trackChanges に書いた差分の表示の項目(React 版と同じ条件)。
+    diffOptionsWithoutBaseline: () => {
+      const options = trackChangesOptions();
+      if (options === null || options.baseline !== undefined || features.changeTracking === undefined) {
+        return '';
+      }
+      return (['changedOnly', 'showRemoved', 'showOriginal'] as const).filter((name) => options[name] === true).join(' / ');
+    },
     // 追加(1.12.0 / 検索と置換): 置換を serverSide で使った(機能があるときだけ。React 版と同じ条件と文言)。
     findReplaceOnServerSide: () =>
       typeof props.find === 'object' &&

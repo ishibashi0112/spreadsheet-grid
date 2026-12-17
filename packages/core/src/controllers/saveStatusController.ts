@@ -6,6 +6,8 @@
 //   - pending: 斜線 + 小さなスピナー(styles.css)。ok: ✓ バッジを出して OK_BADGE_MS 後に外す。failed: 揺れ + 赤い
 //     フラッシュ + ✕ バッジ、セルの下に「保存に失敗しました」のチップを FAILED_CHIP_MS だけ出す(チップはシェル直下の
 //     浮き要素で、スクロールで消える)。cleared: 印だけ外す。
+//   - 追加(2.0.2 / 総点検 P4-02): チップを出している間に、指していたセルが動いた・表から外れた・別の行に使い回されたら
+//     チップを消します(serverSideRefetch: 'keep' の取り直しで行が差し替わると、別の行の上に残っていた)。
 //   - 印の付与は rAF へ遅らせます(楽観更新の再レンダーが同じイベント内で走るため、その後に付ける)。
 //   - インジケーター(スピナー / バッジ)はセルの末尾に追加する実要素です(React のセル内容には触らない)。
 //   - 追加(dogfood DF-14): 保存中のセルを覚えておき、保存中の間はスクロール等で描き直されたセル(仮想化で外れて戻った
@@ -58,6 +60,10 @@ export const createSaveStatusController = (): SaveStatusController => {
   let chip: HTMLElement | null = null;
   let chipTimer: ReturnType<typeof setTimeout> | null = null;
   let chipScrollTarget: HTMLElement | null = null;
+  // 追加(2.0.2 / 総点検 P4-02): チップが指しているセル(動いたら消す)と、その見張り。
+  let chipAnchor: { cell: HTMLElement; rowKey: string; left: number; top: number } | null = null;
+  let chipObserver: MutationObserver | null = null;
+  let chipCheckFrame: number | null = null;
   // 追加(dogfood DF-14): 保存中のセル(rowKey の文字列 → 列キー)。印を付け直すために使います。
   const pendingCells = new Map<string, Set<string>>();
   let observer: MutationObserver | null = null;
@@ -128,9 +134,55 @@ export const createSaveStatusController = (): SaveStatusController => {
       chipScrollTarget.removeEventListener('scroll', removeChip);
       chipScrollTarget = null;
     }
+    chipAnchor = null;
+    chipObserver?.disconnect();
+    chipObserver = null;
+    if (chipCheckFrame !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(chipCheckFrame);
+      }
+      frames.delete(chipCheckFrame);
+      chipCheckFrame = null;
+    }
   };
 
-  const showChip = (cell: HTMLElement) => {
+  // 追加(2.0.2 / 総点検 P4-02): チップが指しているセルがまだ同じ所にあるか。動いた・外れた・別の行になったら消します。
+  const checkChipAnchor = () => {
+    const anchor = chipAnchor;
+    if (anchor === null) {
+      return;
+    }
+    const row = anchor.cell.closest<HTMLElement>('.ssg-body-row');
+    if (!anchor.cell.isConnected || row?.getAttribute('data-row-key') !== anchor.rowKey) {
+      removeChip();
+      return;
+    }
+    const rect = anchor.cell.getBoundingClientRect();
+    if (Math.abs(rect.left - anchor.left) > 1 || Math.abs(rect.top - anchor.top) > 1) {
+      removeChip();
+    }
+  };
+
+  const scheduleChipCheck = () => {
+    if (chipCheckFrame !== null) {
+      return;
+    }
+    if (typeof requestAnimationFrame !== 'function') {
+      checkChipAnchor();
+      return;
+    }
+    const frameId = requestAnimationFrame(() => {
+      frames.delete(frameId);
+      if (chipCheckFrame === frameId) {
+        chipCheckFrame = null;
+      }
+      checkChipAnchor();
+    });
+    chipCheckFrame = frameId;
+    frames.add(frameId);
+  };
+
+  const showChip = (cell: HTMLElement, rowKey: string) => {
     removeChip();
     const container = args?.scrollContainerRef.current;
     const shell = args?.shellRef?.current ?? container;
@@ -148,6 +200,17 @@ export const createSaveStatusController = (): SaveStatusController => {
     shell.appendChild(chip);
     chipScrollTarget = container;
     container.addEventListener('scroll', removeChip, { passive: true });
+    chipAnchor = { cell, rowKey, left: cellRect.left, top: cellRect.top };
+    if (typeof MutationObserver === 'function') {
+      // 行の差し替え(要素の出入り)・位置(行の style)・使い回し(data-row-key)を見て、次のフレームで確かめます。
+      chipObserver = new MutationObserver(scheduleChipCheck);
+      chipObserver.observe(container, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'data-row-key'],
+      });
+    }
     chipTimer = setTimeout(() => {
       chipTimer = null;
       removeChip();
@@ -291,7 +354,8 @@ export const createSaveStatusController = (): SaveStatusController => {
     }
     syncObserver();
     if (event.state === 'failed' && cells.length > 0) {
-      showChip(cells[0]);
+      const first = cells[0];
+      showChip(first, first.closest<HTMLElement>('.ssg-body-row')?.getAttribute('data-row-key') ?? '');
     }
   };
 
