@@ -5391,6 +5391,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * を付ける。見えている範囲の新しい行がそろったら(そのブロックの取得に失敗したら)
    * 一度に差し替える(一部だけ新しい行が混ざらない)。
    * 前の行を見せている間は編集・貼り付け・削除・フィルハンドルをしない(行の位置が新しい結果と合わないため)。
+   * 取り直しが始まったときに開いていたセルのエディタは閉じ、セルの近くに案内(文言
+   * `editCanceledWhileLoading`)を出す(2.0.2 から。それまでは開いたままで、確定しても書かなかった)。
    * 初めての取得と、前の行が無いときは読み込み中の行。保存中の書き込みがあるときは、
    * 決着してから取り直す(1.4 までと同じ)。色はトークン `--ssg-refetch-row-opacity` /
    * `--ssg-refetch-bar` / `--ssg-refetch-bar-track`。`motion` が `'off'` なら線は動かない。

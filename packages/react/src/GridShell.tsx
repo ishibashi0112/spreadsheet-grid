@@ -4602,6 +4602,8 @@ export function useGridShell<T extends object>({
     // 追加(監査 RD-6): 確定時の編集可否の再評価に使います。
     readOnly: editCommitLocked,
     startLocked: loading,
+    // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す。
+    refetching: refetchingRows,
     canEditCell,
     localeTexts,
     // 追加(1.2.0 の確かめ直し K): 'row' では確定の後の移動の先を行キーで覚える。

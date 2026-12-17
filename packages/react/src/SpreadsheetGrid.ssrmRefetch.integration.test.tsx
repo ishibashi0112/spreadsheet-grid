@@ -134,6 +134,35 @@ describe('serverSideRefetch', () => {
     expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
   });
 
+  it('"keep"(2.0.2 / 総点検 P4-01): 取り直しが始まったら開いているエディタを閉じ、セルの近くに案内を出す(打った値は書かない)', async () => {
+    const { container, server, ref } = await renderGrid('keep');
+    const shell = container.querySelector('.ssg-shell') as HTMLElement;
+    act(() => {
+      ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'Enter' });
+    const input = container.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    fireEvent.change(input, { target: { value: '打ちかけ' } });
+    await act(async () => {
+      ref.current?.refreshServerSide();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    const notice = shell.querySelector('.ssg-grid-notice');
+    expect(notice).not.toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(notice?.textContent).toBe('行を読み込んでいるため、入力を取り消しました');
+    // フォーカスはグリッドに残る(すぐ打ったキーが効く)。
+    expect(shell.contains(document.activeElement)).toBe(true);
+    await wait(50);
+    await server.respond();
+    expect(nameOfRow(container, 2)).toBe('第 2 回 3');
+  });
+
   it('既定(skeleton)では取り直しの間は読み込み中の行で、修飾子も線も付けない', async () => {
     const { container, server, ref } = await renderGrid(undefined);
     act(() => {

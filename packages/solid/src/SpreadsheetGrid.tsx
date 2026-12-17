@@ -3952,6 +3952,8 @@ function GridShellBody<T extends object>(
     editorActionGuardRef,
     readOnly: editCommitLocked(),
     startLocked: loading(),
+    // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す(React 版と同じ)。
+    refetching: refetchingRows(),
     canEditCell: canEditCell(),
     localeTexts: localeTexts(),
     followsRow: activeRowFollowEnabled(),

@@ -30,6 +30,10 @@ import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
+import { showGridNotice } from './gridNotice';
+import { findBodyCellElementAt } from '../utils/bodyCellElement';
+import { DEFAULT_GRID_LOCALE_TEXT } from '../logic/localeText';
+import type { GridLocaleText } from '../model/gridTypes.core';
 import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 import { editorKindOf, hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 import type { KeyboardCellSpans } from './keyboardController';
@@ -55,7 +59,11 @@ export type EditControllerArgs<T extends object> = {
   startLocked?: boolean | undefined;
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   // 追加(英語対応): reject の検査のメッセージの文言(localeText。未指定は日本語の既定)。
-  localeTexts?: ValidationLocaleText;
+  // 変更(2.0.2 / 総点検 P4-01): 取り直しで入力を取り消したときの案内の文言(editCanceledWhileLoading)も読みます。
+  localeTexts?: (ValidationLocaleText & Partial<Pick<GridLocaleText, 'editCanceledWhileLoading'>>) | undefined;
+  // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しの間(前の行を見せている)か。取り直しが始まったときに開いて
+  //   いたエディタは閉じ、セルの近くに案内を出します(これまでは開いたままで、確定しても書かず、打った値が知らせなく消えていた)。
+  refetching?: boolean | undefined;
   // 追加(1.2.0 の確かめ直し K): activeCellFollows: 'row'。確定の後の移動(Enter / Tab)の先を、確定した時点の並びの行キーで
   //   覚え、並びが変わった後もその行へ動かします(並べ替えの列を編集すると、確定で行が動いた後に元の座標へ動いていた)。
   followsRow?: boolean | undefined;
@@ -480,7 +488,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
   };
 
   const update = (next: EditControllerArgs<T>) => {
+    const refetchStarted = next.refetching === true && args?.refetching !== true;
     args = next;
+    if (refetchStarted) {
+      scheduleRefetchCancel(next);
+    }
     const end = pendingEnd;
     pendingEnd = null;
     if (end?.kind === 'lost') {
@@ -488,6 +500,39 @@ export const createEditController = <T extends object>(): EditController<T> => {
     } else if (end?.kind === 'cancel') {
       finishKindCancel(next, end.row);
     }
+  };
+
+  // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているセルのエディタを閉じて案内を出します。
+  //   取り直しの間は前の行を見せているだけで(行の位置は新しい結果と合わない)、確定しても書かないため(1.5.0 から。readOnly に
+  //   取り直しを入れている)、開いたままだと打った値が知らせなく消えていました。行の編集(editMode: 'row')の欄は下書きへ書き、
+  //   保存は取り直しの後なので閉じません(1.20.0 の RH4-01)。描いた後(update)ではなく次のマイクロタスクで閉じます(描いている
+  //   途中に store へ書かない。その間に確定・取り消しで編集が終わっていれば何もしない)。
+  const scheduleRefetchCancel = (next: EditControllerArgs<T>) => {
+    const cell = readLiveUiState(next).editingCell;
+    if (cell === null || next.editorActionGuardRef.current || next.rowEdit?.owns(cell.row) === true) {
+      return;
+    }
+    queueMicrotask(() => {
+      const current = args;
+      if (current === null || current.refetching !== true || current.editorActionGuardRef.current) {
+        return;
+      }
+      const now = readLiveUiState(current).editingCell;
+      if (now === null || now.row !== cell.row || now.col !== cell.col) {
+        return;
+      }
+      const columnKey = current.visibleColumns[cell.col]?.key;
+      cancelEdit();
+      const root = current.gridRootRef.current;
+      if (root !== null && root.isConnected) {
+        const anchor = columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
+        showGridNotice(
+          root,
+          anchor,
+          current.localeTexts?.editCanceledWhileLoading ?? DEFAULT_GRID_LOCALE_TEXT.editCanceledWhileLoading,
+        );
+      }
+    });
   };
 
   // 追加(1.11.0 / レビュー EB-7): editorForRow のある列で、編集の間に外から行が変わってエディタの種類が替わったら、編集を
