@@ -77,7 +77,11 @@ export function docsPageTitle(slugs: string[], title: string, lang: Lang = 'ja')
   return title;
 }
 
-/** トップページに置く構造化データ。WebSite はサイト名(検索結果の「Vercel」の代わり)、SoftwareSourceCode はライブラリの情報。 */
+/**
+ * トップページに置く構造化データ。WebSite はサイト名(検索結果の「Vercel」の代わり)、SoftwareSourceCode はライブラリの情報。
+ * vercel.app のサイトでは Google がこの名前を使わず「Vercel」と出したので、2026-12-17 に独自ドメインへ移した。
+ * alternateName の最後のドメイン名は、Google が名前を選べないときの控え(Google の「サイト名」の説明のとおり)。
+ */
 export function homeJsonLd(lang: Lang) {
   return {
     '@context': 'https://schema.org',
@@ -86,7 +90,7 @@ export function homeJsonLd(lang: Lang) {
         '@type': 'WebSite',
         '@id': `${siteUrl}/#website`,
         name: appName,
-        alternateName: ['spreadsheet-grid', '@ishibashi0112/spreadsheet-grid'],
+        alternateName: ['spreadsheet-grid', '@ishibashi0112/spreadsheet-grid', new URL(siteUrl).host],
         url: `${siteUrl}/`,
         inLanguage: ['ja', 'en'],
       },
