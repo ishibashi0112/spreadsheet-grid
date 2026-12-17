@@ -41,7 +41,7 @@ const columns: GridColumn<Row>[] = [
 
 時刻(`type: 'time'`)・日時(`type: 'datetime'`)のエディタと、日付をカレンダーで選ぶ `{ type: 'date', picker: 'calendar' }` もあります(1.11.0 から。[時刻・日時・カレンダーの日付](/docs/guides/date-time-editors))。select エディタの `multiple: true` で、1 つのセルに候補をいくつでも選べます(1.11.0 から。[複数選択](/docs/guides/multi-select))。
 
-`number` / `date` / `checkbox` には既定の「文字列 → 値」パーサが付き、**貼り付け / Delete クリア / エディタ確定で共通**に効きます(例: number 列を Delete でクリアすると `null` になる)。number 列は全角の数字・符号・小数点と 3 桁区切りも数値として読みます(`１，２３４` や Excel の `1,234` を貼り付けると `1234`)。セルを選んで `-5` や `.5` のようにマイナス / 小数点から打ち始めても、そのまま数値(`-5` / `0.5`)になります。明示の `parseClipboardValue` は常に優先されます。
+`number` / `date` / `checkbox` には既定の「文字列 → 値」パーサが付き、**貼り付け / Delete クリア / エディタ確定で共通**に効きます(例: number 列を Delete でクリアすると `null` になる)。number 列は全角の数字・符号・小数点と 3 桁区切りも数値として読みます(`１，２３４` や Excel の `1,234` を貼り付けると `1234`)。JavaScript の `Number` と同じく `0x10`(16)のような 16 進・2 進・8 進の書き方と `1e3` も数値として読むので、そう読ませたくない列は `parseClipboardValue` で読み方を決めます。セルを選んで `-5` や `.5` のようにマイナス / 小数点から打ち始めても、そのまま数値(`-5` / `0.5`)になります。明示の `parseClipboardValue` は常に優先されます。
 
 Excel の通貨や会計の書式のセル(`¥12,000` / `12,000円` / `(1,200)`)を貼り付ける列は、組み込みの数値のパーサ `numberParser` を `parseClipboardValue` に渡します。読み方は number 列の既定と同じ(全角・3 桁区切りも読む)で、`strip` の文字を先に外し、`negativeParentheses` でかっこの数を負の数として読みます(1.1.0 から)。貼り付けで書かなかったセル(編集できないセルと、`validationMode: 'reject'` の列で検査に通らなかった値)は `onPasteSkipped` で 1 回の貼り付けにつき 1 回まとめて受け取れるので、「3 セルは書きませんでした」のように知らせられます。
 

@@ -6029,8 +6029,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * (その欄のエラー)か文字(行の全体のエラー)を返すと通らない(`undefined` / `null` / 空は通る)。
    * 行の編集の保存のほか、セル単位の確定・貼り付け・`Delete`・フィルハンドル・置換・Excel
    * のキー・`setCellValues` でも、書いて新しくエラーの出る行は書かない(セルの近くに案内。
-   * セル単位の確定はエディタを開いたまま、`setCellValues` は `skipped` の `'invalid'`)。`/lite`
-   * では機能セットに `rowEditFeature` が要る。
+   * セル単位の確定はエディタを開いたまま、`setCellValues` は `skipped` の `'invalid'`)。
+   * 入力行(`newRow`)から行にするときは見ない。`/lite` では機能セットに `rowEditFeature` が要る。
    */
   validateRow?: ((row: T) => GridRowValidationResult) | undefined;
   /**

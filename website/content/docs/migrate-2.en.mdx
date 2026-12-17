@@ -17,6 +17,28 @@ npm install @ishibashi0112/spreadsheet-grid-solid@^2.0.0
 
 The minimum React (18.3 / 19), Solid (2.0 or later), TypeScript (5.8 or later) and browser versions are the same as 1.x.
 
+### Upgrading from 1.0–1.20
+
+These changes to how things look or behave came in minor versions during 1.x. When you upgrade from before 1.21, check them together with "What to check first" below (apps built on 1.0 were confirmed to move to 2.0 without code changes).
+
+| Version | What changed | Tables to check / to keep the previous behavior |
+| --- | --- | --- |
+| 1.1.0 | The column menu and the context menu have the roles `menu` / `menuitem` | Change `getByRole('button', …)` in tests to `getByRole('menuitem', …)` |
+| 1.1.0 | Popups of a table inside a dialog open inside that dialog (`popupContainer` defaults to `'auto'`) | Tables whose CSS decides where popups go: `popupContainer="body"` |
+| 1.2.0 | Pasting one copied cell into a range fills the whole range | `pasteFillsSelection={false}` |
+| 1.2.0 | On touch-first devices (`pointer: coarse`), menu items and other targets are larger | Looks only |
+| 1.2.0 | The level separator in row-grouping group keys changed from NUL to `\u001e` | Tables that read keys saved with `includeGroupingInState` |
+| 1.3.0 | `Ctrl+C` with no selected range copies the active cell; when the edited row is filtered out, the typed value is committed to that row; handles of an unmounted grid don't change state | — |
+| 1.4.1 | Clicking another cell with a custom editor open ends the edit and closes the editor (editors that don't call `ctx.commit` in the input's `onBlur` close without writing the typed value) | Call `ctx.commit` in `onBlur` |
+| 1.10.0 | `Ctrl+X` cut works by default | `excelShortcuts={{ cut: false }}` |
+| 1.19.0 | Notices next to a cell go away on the next key, click, wheel or scroll | — |
+
+Every change is in the "変更" (Changed) and "修正" (Fixed) sections of each version in the [CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md).
+
+### Initial JS
+
+`SpreadsheetGrid` (every feature) grew with the features: the initial JS went from about 131KB in 1.0.0 to about 301KB in 2.0 (gzip). If you know which features a table uses, bundle only those with `createSpreadsheetGrid` from `/lite` (in the Solid version, `createSpreadsheetGrid` from the main entry) to make it smaller (React version: about 168KB with `standardFeatures`, about 138KB with no features; see [Choose the features you bundle](/en/docs/guides/lite)).
+
 ## What to check first
 
 | What changed | Tables to check | To keep the 1.x behavior |
@@ -122,7 +144,7 @@ Because the selection moves, a second `Esc` after closing the menu with `Esc` re
 
 ### After redo, the redone cells are selected
 
-After redo (`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`), the cells of the redone change are selected (in paginated tables, the grid switches to their page). 1.x stayed where you pressed, so values could change out of sight.
+After redo (`Ctrl+Y` / `Ctrl+Shift+Z` / `redo()`), the cells of the redone change are selected (for a paste or the fill handle, the written range; in paginated tables, the grid switches to their page; 2.0.0 / 2.0.1 selected only the top-left cell even for a paste of 2 or more cells, fixed in 2.0.2). In 1.x, redo went back to the selection you had when you pressed undo, and undo after redo went back to the selection you had when you pressed redo. So if you moved elsewhere after a change and then undid / redid it, a place other than the changed cells was selected, and values could change out of sight.
 
 ### Conditions `/ai` kept go into `kept`
 
@@ -134,7 +156,7 @@ When `/ai` (`GridAskBar` / `useGridAsk` / `readGridAskAnswer` and the agent tool
 
 The grid now reads `rows` as they are and shows its own edits with Solid's `createOptimistic` (1.x copied rows through a relay effect, outside the user's transitions). Most tables work as they are. Two things change.
 
-- **Tables that refetch rows asynchronously**: during a refetch the screen stays as it was, as Solid holds it, and moving the active cell or selecting during that time takes effect once the new rows arrive (nothing is lost). To keep working on the previous rows, pass them through `latest` (the same as `use` + a transition in the React version).
+- **Tables that refetch rows asynchronously**: during a refetch the screen stays as it was, as Solid holds it, and moving the active cell or selecting during that time takes effect once the new rows arrive (nothing is lost). Typing that starts during that time is not taken: the grid cancels it and shows a notice next to the cell (since 2.0.2; in 2.0.0 / 2.0.1 the value could be written to another row at the same position once the rows arrived). To keep working on the previous rows, pass them through `latest` (the same as `use` + a transition in the React version; for tables that refetch inside a save `action` and for `loading`, see [Solid notes](/en/docs/solid/notes)).
 
   ```tsx
   import { createMemo, latest } from 'solid-js';
@@ -145,7 +167,7 @@ The grid now reads `rows` as they are and shows its own edits with Solid's `crea
 
 - **Tables where your code writes the rows inside an `action`** (rows in a signal or in `createStore`): rows written inside the `action` show after the `action` ends (Solid's `action` rule; 1.x showed them right away). To show the written values while saving, keep the rows in `createOptimistic` / `createOptimisticStore`, or write the rows first and then start the `action`. The grid's own edits (the rows you receive in `onRowsChange`) still show right away.
 
-The grid no longer hides Solid's development diagnostics. In development, only `autoHeightMeasurer` (`autoHeight` columns), `serverSideRowModel` (`dataSource`) and `reconcileColumnWidths` report (the reasons are in [Solid notes](/en/docs/solid/notes)). In tables that refetch rows asynchronously, your own components may report `STACKED_HOLDS` / `SILENT_HOLD` during the refetch. They come from your components that read the held value (a row count, for example), not from the grid; reading it with `latest(rows)` stops them. Exceptions thrown by your effects around the grid's callbacks are no longer swallowed; they reach the `window` `error` event.
+The grid no longer hides Solid's development diagnostics. In development, only `autoHeightMeasurer` (`autoHeight` columns), `serverSideRowModel` (`dataSource`) and `reconcileColumnWidths` report (the reasons are in [Solid notes](/en/docs/solid/notes)). In tables that refetch rows asynchronously, `STACKED_HOLDS` / `SILENT_HOLD` may be reported during the refetch. When your components that read the held value (a row count, for example) report them, reading it with `latest(rows)` stops them. They are also reported, with the number of waiting interactions, when you click or type in the grid during the refetch (the grid's own rendering waits for the held value). This is Solid's hold working as designed: moving the active cell takes effect once the rows arrive, and typing that starts is canceled with a notice (since 2.0.2). Show the wait at the table, for example by dimming it while `isPending(() => rows())` is true, or pass `rows={latest(rows)}` to keep working on the previous rows (the same fixes Solid's guide gives for `STACKED_HOLDS`). Exceptions thrown by your effects around the grid's callbacks are no longer swallowed; they reach the `window` `error` event.
 
 ## When you use core directly
 
