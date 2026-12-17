@@ -11,7 +11,7 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
-## 未リリース
+## 2.0.2 — 2026-12-17
 
 ### 追加
 
