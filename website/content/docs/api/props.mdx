@@ -939,7 +939,7 @@ gridRef.current?.goToNextChange();
 - **`changedOnly: true`**: 変更のある行(変更のセルがある行・追加の行。`showRemoved` なら削除の行も)だけを出す。件数は絞った数。変更が消えた行(打ち直して baseline の値へ戻した行)はすぐに外れる。行のグループ化とラベル行では当たりのあるグループ / 節だけ、ツリーデータでは絞り込みと同じく変更のある行とその上の親・下の行を出す。`activeCellFollows` の既定は `'row'`(編集で行が外れても並びが変わってもアクティブセルが同じ行に付いていく)。変更が無いときの空の表の文字は `diffNoChanges`(「変更はありません」)。大きな表を初めて比べている途中は全部の行を出す。
 - **`showOriginal: true`**: 変更のセルに baseline の値を取り消し線で並べる(今の値の前。`.ssg-diff-original`)。
 - **編集**: 差分の表示の間もセルは直せる(`onRowsChange` があるとき。`readOnly` で止める)。`onRowsChange` が無くても差分は見せる(見比べるだけの表)。`getChanges()` は baseline と比べた変更(`original` は baseline の値の行、`added` / `removed` はいつも入る。`onRowsChange` の中で呼べばその変更を含む)。`revertChanges()` は baseline の値へ戻す(足した行を消し、消した行を元の場所へ戻す。1 回の変更として履歴に積む)。右クリックメニューの `params.revertItems` は変更のセルだけを戻す(追加 / 削除の行の取り消しは `revertChanges([rowKey])` を呼ぶ項目を自分で足す。削除の行の上ではメニューは開かない)。`markChangesSaved()` は何もせず、`applyRows` の `asSaved` は効かない(ふつうの `applyRows` として行を反映する。どちらも開発時に 1 回警告)。保存したら `baseline` を**送った時点の行**に替える(`await` の後の今の行を渡すと、待つ間に直して送っていない値まで保存済みになる)。
-- **効く条件**: 変更の追跡と同じく clientSide で `rowKeyGetter` があるとき。`baseline` を外すと 1.8.0 の変更の追跡(グリッドの変更だけを控える)に戻る(比べた結果は消える)。
+- **効く条件**: 変更の追跡と同じく clientSide で `rowKeyGetter` があるとき。`baseline` を外すと 1.8.0 の変更の追跡(グリッドの変更だけを控える)に戻る(比べた結果は消える)。`baseline` を付ける前と付けている間にグリッドで直して保存していない変更は、外した後も未保存のまま(2.0.2 から。それまでは外すと消えていた)。
 - **入れないもの**: 3 つ以上の版の比較・列の増減の表示・差分のエクスポート。
 - **`/lite`**: 機能の部品は `diffViewFeature`(キー `diffView`。`changeTrackingFeature` も要る)。無い構成では `baseline` は効かず(開発時に 1 回警告)、`trackChanges` は 1.8.0 の動きになる。
 
