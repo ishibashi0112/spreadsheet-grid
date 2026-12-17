@@ -348,8 +348,11 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   const texts = useGridLocaleText();
   // セルの形(下の cellKey)。列のオブジェクトごとに覚える(For は描く範囲が変わるたびに見えている行 × 列の数だけキーを引く)。
   //   キーは renderCell の有無も見るので、覚えたときと renderCell が違えば決め直す(キーとセルの形をずらさない)。
-  //   isTextCellColumn はシェルが機能セットから決めるので、層のあいだ変わらない。
-  const cellShapes = new WeakMap<object, { shape: CellShape; renderCell: unknown }>();
+  //   変更(後から読む入口 段 5): isTextCellColumn はシェルが機能セットから決め、後から読む入口で複数選択・条件付き書式の機能が
+  //   届くと別の関数になります。覚えた形は決めた関数と組にし、関数が替わったら決め直します(行のセルは下の switchedCells で
+  //   作り直す)。全部入りでは層のあいだ変わらない。
+  const textCellCheck = createMemo(() => props.isTextCellColumn);
+  const cellShapes = new WeakMap<object, { shape: CellShape; renderCell: unknown; check: unknown }>();
   // 追加(1.9.0 / ツリーデータ): 木の列の key。切り替わったら行のセルを作り直します(セルの形 = cellShapeOf が変わる。行は
   //   作り直さない)。
   const treeKey = createMemo(() => props.treeColumnKey);
@@ -369,16 +372,17 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
     if (treeColumnKey !== undefined && (column.key === treeColumnKey || column.aggFunc != null)) {
       return isPlainCellColumn(column) ? 'plain' : 'decorated';
     }
+    const check = untrack(textCellCheck);
     const known = cellShapes.get(column);
-    if (known !== undefined && known.renderCell === column.renderCell) {
+    if (known !== undefined && known.renderCell === column.renderCell && known.check === check) {
       return known.shape;
     }
     const shape: CellShape = !isPlainCellColumn(column)
       ? 'decorated'
-      : props.isTextCellColumn(column as unknown as GridColumn<T>)
+      : check(column as unknown as GridColumn<T>)
         ? 'text'
         : 'plain';
-    cellShapes.set(column, { shape, renderCell: column.renderCell });
+    cellShapes.set(column, { shape, renderCell: column.renderCell, check });
     return shape;
   };
   // セルは列の key と形で対応させます(形が変わったらセルを作り直す。renderCell の有無も同じ。renderCell の中身は行ごとに
@@ -1362,7 +1366,9 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                 };
                 // 未保存の印の有無(trackingOn)かツリーデータ(treeKey)を切り替えたら行のセルを作り直す(For の keyed の
                 //   cellKey = セルの形と、セルの印の挿し込みは作ったときにだけ決まる)。書いたメモのある列(noteColumns)が変わったときも。
+                //   後から読む入口で文字だけのセルの決め方(textCellCheck)が替わったときも。
                 const switchedCells = createMemo(() => {
+                  textCellCheck();
                   trackingOn();
                   originalOn();
                   treeKey();

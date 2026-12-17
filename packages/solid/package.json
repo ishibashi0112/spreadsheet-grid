@@ -136,6 +136,7 @@
     "test": "vitest run --config vitest.config.ts",
     "test:prod": "vitest run --config vitest.prod.config.ts",
     "test:ssr": "vitest run --config ssr/vitest.config.ts",
+    "test:late": "node scripts/test-late.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {

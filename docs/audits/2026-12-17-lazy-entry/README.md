@@ -13,7 +13,7 @@
 | 2 | React 版の新しい入口 `/lazy`(props から要る機能を選んで読む・読み込み中の骨組み・印刷は呼ばれたときに読む・SSR) | 済 |
 | 3 | core のモジュールの分け直し(本体が使う関数と機能だけが使う関数を別のファイルへ。`/lazy` の初期 JS に機能だけのコードが入らないように) | 済 |
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
-| 5 | Solid 版のシェルを機能の差し替えに対応 | まだ |
+| 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | まだ |
 | 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | まだ |
 | 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | まだ |
@@ -86,3 +86,21 @@
 - `LAZY_FEATURE_NAMES` に 4 つを足した(全部で 33。`fillHandle` を書いた・`enableRowDrag`・`enableContextMenu`(`'standard'` も)・`dataSource`)。`/lazy` が最初から入れるのは既定で有効な 10 の機能だけ。
 - テスト: `lazy.integration.test.tsx` に 2 本(表ができた後にフィルハンドル・行のドラッグ・右クリックを足すと作り直さずに届き、フックの順番の警告が出ない / serverSide の表は届くまで骨組みで、届いたら行を取る)、計 10 本。`test:late` の 3 つの形と全部のゲートが通る(vp test 4,590・Solid 583 は開発 / 本番の変換と SSR 13)。Solid 版の本番の変換の `idioms.test.tsx`(S5-21 の「速く続けて打つ」)が全体を回したときに 2 回落ちて 3 回目は通った(1 本だけなら 3 回とも通る。この段の変更は Solid 版に触れていないので、時間で決まるテストの揺れ。段 9 で様子を見る)。
 - 大きさ: `/lazy` の機能を使わない表 216.01 → 195.22KB(全部入り 303.82KB から -109KB)。`lazy` の上限を 195.8KB へ詰めた。全部入りは器と中身に分けた分(中身の表のプロパティの名前・無い間の結果・`useLateController`)で +0.77KB(303.05 → 303.82KB)、仮の上限を今の値 + 0.5KB の 304.4KB に(段 7 で詰めてからユーザーに確かめる)。`/lite`・standard・Solid 版は不変。
+
+## 段 5: Solid 版のシェルで機能を差し替える
+
+- Solid 版のシェル(`packages/solid/src/SpreadsheetGrid.tsx` の `GridShell(props, 機能セット, 出どころ?)`)に、機能セットの出どころ `GridFeatureSource`(`{ getSnapshot, subscribe }`。`primitives/featureSource.ts`)を足した。全部入りと `createSpreadsheetGrid` は出どころを渡さず、作り方は今までと同じ(memo を足さない・`dynamicComponent` は `static: true`)。
+- 出どころがあるときの形(Solid 2.0 の流儀。出典は `packages/solid/node_modules/solid-js/` の CHEATSHEET と skills):
+  - 機能セットは signal に持ち、後から読む 33 の機能(`LAZY_FEATURE_NAMES`)は `featureOf(名前)` の memo から読む(その機能の部品が変わったときだけ知らせる)。最初から入れる 10 の機能は最初の機能セットから 1 回だけ読む。
+  - 部品から作るもの(コントローラ・行のドラッグ・フィルハンドル・結合の配置・メモの下書き など 14 か所)は `featurePart` = `createFeaturePart`(部品の memo の計算の中で作る = 部品が替わると前のものを片付けてから作り直す。作るときに読む値は `untrack` で依存にしない。skills/reactivity-diagnostics の PRIMITIVE_IN_EFFECT_CALLBACK「Create them in the compute phase」)。作ったものを本体へつなぐ所は `connectFeature`。
+  - Solid の部品(17 か所)は `featureView` = solid-js の `dynamicComponent`(部品だけを返す source 向け。`types/client/dynamic.d.ts` の Cost model)。
+  - 部品から作った値を子の部品へ渡す所は `withFeatureValue(値, 描く関数)`(JSX の式の中で読み、描く関数へはふつうの値で渡す)。`X() ? <部品 p={X()!.y} /> : null` の形のままだと、子が ref やイベントのハンドラへそのまま渡したときに memo を追跡の外で読み、開発時に `STRICT_READ_UNTRACKED` が出た(「機能が後から届く」形のテストで右クリックのメニューの `panelRef` で見つかった。skills/reactivity-diagnostics「pass plain functions down as handler props」)。同じ形の 7 か所(詳細フィルターの下書き・見出しのフィルター欄・フィルハンドルの 2 つ・serverSide のエラーの帯・右クリック・メモの画面)をすべて直した。
+  - エンジンの導く関数(列・行のパイプライン・縦の配置・条件付き書式の集計・合計行。core `engine.setFeatures` で作り直される)は `engineResolvers()` を通して読む(機能セットも読むので、差し替えた後に新しい関数で導き直す。20 か所)。
+  - 差し替えは描き終わった後(`onGridMounted` と購読のコールバック = owner の外。CHEATSHEET「Rules」の no writes in owned scope)に、先に `engine.setFeatures`、続けて signal へ書く。描き終わる前に届いた機能は描き終わったときに 1 回で受ける(最初の描画は最初の機能セットのまま = サーバーで描いた HTML と同じ)。
+- 別に直したもの:
+  - 文字だけのセルの判定(`view/GridBodyLayer` の `isTextCellColumn`)は列ごとの控えに判定の関数も持ち、判定が替わったら(複数選択・条件付き書式が届いたら)控えを読み直す。
+  - 開発時の警告の引数のうち機能から決まる 2 つ(範囲の飾りの数の上限と rowKeyGetter が無いときの文)を accessor に(`devWarnings.ts`)。
+  - IME の打ち始め(`imeDirectInput`)の変換の読み直しで、捨てる変換(数の列の「あ」。core `resolveImeEditText` が null を返す)を `?? text` で拾ってエディタを開いていた(この段で書き直したときの誤り。ふつうのテストの比較テストで見つけて直した。公開版には無い)。
+- 確かめ方 `pnpm --filter ./packages/solid run test:late`(`packages/solid/vitest.lateFeatures.ts` + `scripts/test-late.mjs`、CI のジョブ `solid-late-features`): 全部入りの `SpreadsheetGrid` を、最初は後から読む 33 の機能を外して描き、描き終わったときに全部の機能へ差し替える版に替えて、Solid 版のテストを丸ごと回す(読み込みの仕組みそのものを確かめる `lazyPopups.test.tsx` は除く)。
+- 結果: 書き直した後の最初の回で落ちたのは、ふつうのテストの 1 つ(上の IME)と「機能が後から届く」形の 2 つ(上の `STRICT_READ_UNTRACKED`)だけ。直した後は Solid 版のふつうのテスト 583・「機能が後から届く」形 583・本番の変換 583・SSR 13 がすべて通る。
+- 大きさ: Solid 版の全部入り 327.83 → 328.48KB(+0.65)・機能なし 150.25 → 151.14KB(+0.89)・standard 約 +0.9KB(186.42KB)。全部入りでは機能を差し替えないが、差し替える分岐(機能セットの signal・`featureOf` の memo・作り直し・差し替えの購読)の関数はシェルに入る。React 版の構成と `lazy` は不変。仮に Solid 版の 3 つの上限を今の値 + 0.5KB にした(段 7 で詰めてからユーザーに確かめる)。

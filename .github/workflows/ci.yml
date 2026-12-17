@@ -148,3 +148,27 @@ jobs:
 
       - name: Test (late features)
         run: pnpm run test:late
+
+  # 追加(後から読む機能 段 5): Solid 版のテストも、後から読む機能をすべて外して描き、マウントの後に全部の機能へ差し替える版で
+  #   回す(test:late = packages/solid/vitest.lateFeatures.ts)。差し替えた後に前の部品のまま読んでいる所や、開発時の Solid の
+  #   知らせ(STRICT_READ_UNTRACKED など)が無いかを見る。時間がかかるので ci と並べて回す。
+  solid-late-features:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Solid (test:late)
+        run: pnpm --filter ./packages/solid run test:late
