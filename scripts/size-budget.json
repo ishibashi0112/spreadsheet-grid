@@ -30,6 +30,9 @@
     },
     "lazy": {
       "initialGzipKB": 195.8
+    },
+    "solid-lazy": {
+      "initialGzipKB": 212.2
     }
   }
 }

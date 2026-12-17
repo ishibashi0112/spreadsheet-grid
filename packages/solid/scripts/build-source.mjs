@@ -7,6 +7,7 @@
 //   - 追加(段階 3-3): 後から読むポップアップの部品(view/lazyPopups.ts の import())は別のファイル(dist/source/chunks/)に
 //     分けます(splitting。分けないと esbuild が入口へ入れてしまい、遅延読み込みにならない)。分けたファイルも .jsx です。
 //   - 追加(段 3-1): 入口 /ai(dist/source/ai.jsx)。本体のモジュールを import しないので、index と共有するチャンクはできない。
+//   - 追加(後から読む入口 段 6): 入口 /lazy(dist/source/lazy.jsx)は下の 2 つ目のビルド。
 //   - 外部化は vite.lib.config.ts と同じ(solid-js / @solidjs/web / virtual-core / core)。
 //   - process.env.NODE_ENV は置き換えません(利用側のバンドラが決める。開発時だけの警告)。
 // 実行: cwd はパッケージ直下(packages/solid)。
@@ -28,4 +29,22 @@ await build({
   external: ['solid-js', 'solid-js/*', '@solidjs/web', '@solidjs/web/*', '@tanstack/virtual-core', '@ishibashi0112/spreadsheet-grid-core', '@ishibashi0112/spreadsheet-grid-core/*'],
   logLevel: 'warning',
 });
-console.log('build-source: dist/source/index.jsx と ai.jsx(と後から読む部品の dist/source/chunks/)を作りました');
+// 追加(後から読む入口 段 6): 入口 /lazy(dist/source/lazy.jsx)は別のビルドにします(index とチャンクを共有しない =
+//   vite.lazy.config.ts と同じ考え)。機能の部品は lazyFeatureLoader.ts の import() で dist/source/lazy-chunks/ に分かれます。
+await build({
+  entryPoints: { lazy: 'src/lazy.ts' },
+  outdir: 'dist/source',
+  outExtension: { '.js': '.jsx' },
+  chunkNames: 'lazy-chunks/[name]-[hash]',
+  bundle: true,
+  splitting: true,
+  format: 'esm',
+  platform: 'neutral',
+  target: 'es2023',
+  jsx: 'preserve',
+  minify: false,
+  legalComments: 'none',
+  external: ['solid-js', 'solid-js/*', '@solidjs/web', '@solidjs/web/*', '@tanstack/virtual-core', '@ishibashi0112/spreadsheet-grid-core', '@ishibashi0112/spreadsheet-grid-core/*'],
+  logLevel: 'warning',
+});
+console.log('build-source: dist/source/index.jsx と ai.jsx・lazy.jsx(と後から読む部品の dist/source/chunks/・lazy-chunks/)を作りました');

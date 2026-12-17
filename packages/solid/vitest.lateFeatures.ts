@@ -5,11 +5,23 @@
 //   差し替えはシェルの機能の出どころ(GridFeatureSource)で渡し、描き終わったとき(onGridMounted)に 1 回で受けます。
 //   SKIP は読み込みの仕組みそのもの(vi.resetModules で読み直す)を確かめるテストです(差し替えた版は読み直しても前のモジュールを
 //   指したままなので外す。機能の差し替えとは関係が無い)。
+//   追加(後から読む入口 段 6): SSG_LATE_FEATURES=lazy のときは、全部入りの SpreadsheetGrid を入口 `/lazy` の SpreadsheetGrid
+//   (すべての機能を先に読んでおく)に替えて回します(React 版の 'lazy' と同じ)。props から要る機能を決める判定(core
+//   logic/lazyFeatures の resolveNeededLazyFeatures)が全部入りのテストが使う機能を漏らしていないか、入口の props の重ね方
+//   (merge)が全部入りと違う動きをしていないかを探します。lazy.test.tsx は全部入りと /lazy を並べて比べるので外します。
 import { expect, vi } from 'vitest';
 
-const SKIP = ['lazyPopups.test.tsx'];
+const mode = process.env.SSG_LATE_FEATURES;
+const SKIP = mode === 'lazy' ? ['lazyPopups.test.tsx', 'lazy.test.tsx'] : ['lazyPopups.test.tsx'];
 const testPath = expect.getState().testPath ?? '';
-if (!SKIP.some((name) => testPath.endsWith(name))) {
+if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
+  vi.doMock('./src/fullGrid', async () => {
+    const { LazySpreadsheetGrid } = await import('./src/lazySpreadsheetGrid');
+    const { preloadGridFeatures } = await import('./src/lazyFeatureLoader');
+    await preloadGridFeatures();
+    return { SpreadsheetGrid: LazySpreadsheetGrid };
+  });
+} else if (!SKIP.some((name) => testPath.endsWith(name))) {
   vi.doMock('./src/fullGrid', async () => {
     const { GridShell } = await import('./src/SpreadsheetGrid');
     const { fullGridFeatures } = await import('./src/features/full');

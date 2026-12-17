@@ -1,0 +1,391 @@
+// 追加(後から読む入口 段 6): Solid 版の入口 `/lazy`(src/lazy.ts)を確かめます(React 版の lazy.integration.test.tsx と同じ場面 +
+//   Solid 版だけの作りの場面)。
+//   - 後から読む機能が要らない表は、全部入りと同じ DOM を同期で描く(ref もすぐ使える)。
+//   - 要る機能があれば骨組み(行も通知も無く、操作できない)を出し、そろったら本物の表を新しく作る。ref はそれまで呼ばない。
+//   - 先に読んでおけば最初の描画から本物の表。表ができた後に props で増えた機能は、表を作り直さずに差し込む(届くまで loading)。
+//   - ハンドルの print() は呼ばれたときに印刷の機能を読む。読み込みの失敗は console.error で、その機能なしで描く。
+//   - Solid 版だけ: 表の機能はページで読んだすべての機能(使わない機能は全部入りと同じく何もしない)。別の表が読んだ機能も
+//     作り直さずに差し込まれ、並べ替え・選択・ハンドルはそのまま。どの場面でも Solid の開発時の知らせを出さない。
+//   読み込みの状態はページで 1 つ(モジュールの中)なので、テストごとに vi.resetModules で読み直します(@solidjs/testing-library も
+//   一緒に読み直す。lazyPopups.test.tsx と同じ理由 = ポータルの中のイベントの委譲を読み直した部品とそろえる)。
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createSignal, flush } from 'solid-js';
+import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
+import type { GridColumn, ServerSideDataSource, SpreadsheetGridHandle } from './index';
+
+type Row = { id: number; parentId: number | null; name: string; qty: number };
+const rows: Row[] = [
+  { id: 1, parentId: null, name: 'alpha', qty: 3 },
+  { id: 2, parentId: 1, name: 'beta', qty: 1 },
+  { id: 3, parentId: null, name: 'gamma', qty: 2 },
+];
+const columns: GridColumn<Row>[] = [
+  { key: 'name', title: '名前', width: 160, filterType: 'text', editable: true },
+  { key: 'qty', title: '数量', width: 100, filterType: 'number', editable: true },
+];
+const rowKeyGetter = (row: Row) => row.id;
+const treeData = { getParentKey: (row: Row) => row.parentId, column: 'name' };
+
+type LazyModule = typeof import('./lazy');
+type IndexModule = typeof import('./index');
+type TestingLibraryModule = typeof import('@solidjs/testing-library');
+let testing: TestingLibraryModule;
+const loadLazy = async (): Promise<LazyModule> => {
+  vi.resetModules();
+  testing = await import('@solidjs/testing-library');
+  return import('./lazy');
+};
+const loadIndex = (): Promise<IndexModule> => import('./index');
+
+const mount = (element: () => ReturnType<LazyModule['SpreadsheetGrid']>) => {
+  const view = testing.render(element);
+  flush();
+  return view;
+};
+const settle = async (ms = 30) => {
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  flush();
+};
+
+// データ行のセルの文字(合計行は除き、ツリーの開閉の印は外す)。Solid 版は左と中央のペインで行が分かれないので、そのまま数える。
+const cellTexts = (container: HTMLElement, key = 'name') =>
+  Array.from(container.querySelectorAll(`.ssg-body-cell[data-ssg-col-key="${key}"]`))
+    .filter((cell) => cell.closest('[data-ssg-total-row]') === null)
+    .map((cell) => cell.textContent?.replace(/[▾▸]/g, ''));
+// 描くたびに変わる id と、それを指す属性は比べない。
+const normalizeHtml = (html: string) => html.replace(/ (id|for|aria-[a-z]+|data-ssg-portal-id)="[^"]*"/g, '');
+
+// Solid の開発時の知らせ(STRICT_READ_UNTRACKED / EFFECT_RELAY_TEAR / REACTIVE_WRITE_IN_OWNED_SCOPE ほか)と、グリッドの
+//   console.error / console.warn を集める。
+const logs: string[] = [];
+const watchConsole = () => {
+  logs.length = 0;
+  const record = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' ').slice(0, 300));
+  };
+  vi.spyOn(console, 'error').mockImplementation(record);
+  vi.spyOn(console, 'warn').mockImplementation(record);
+};
+
+beforeAll(() => {
+  installJsdomLayoutStubs({ width: 1600, height: 900 });
+});
+afterEach(() => {
+  testing?.cleanup();
+  vi.doUnmock('./features/print');
+  vi.doUnmock('./features/totalRow');
+  vi.restoreAllMocks();
+});
+
+describe('/lazy の入口(Solid 版)', () => {
+  it('SpreadsheetGrid と preloadGridFeatures を公開し、コンポーネント以外は全部入りの入口と同じものを公開する', async () => {
+    const lazy = await loadLazy();
+    const index = await loadIndex();
+    const common = await import('./common');
+    expect(typeof lazy.SpreadsheetGrid).toBe('function');
+    expect(typeof lazy.preloadGridFeatures).toBe('function');
+    expect(typeof lazy.preloadGridPopups).toBe('function');
+    const lazyNames = Object.keys(lazy).filter((name) => name !== 'SpreadsheetGrid' && name !== 'preloadGridFeatures');
+    expect(lazyNames.sort()).toEqual(Object.keys(common).sort());
+    // 全部入りの入口も同じもの(common.ts)を公開する(preloadGridPopups だけはそれぞれの入口の部品を読む)。
+    for (const name of lazyNames) {
+      expect(name in index).toBe(true);
+      if (name !== 'preloadGridPopups') expect(lazy[name as keyof LazyModule]).toBe(index[name as keyof IndexModule]);
+    }
+  });
+
+  it('後から読む機能が要らない表は、最初の描画から全部入りと同じ DOM で、ref もすぐ使える', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    const lazyView = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    expect(cellTexts(lazyView.container)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(handle?.getRowCounts().shown).toBe(3);
+    const lazyHtml = normalizeHtml(lazyView.container.innerHTML);
+    testing.cleanup();
+    const { SpreadsheetGrid: FullSpreadsheetGrid } = await loadIndex();
+    const fullView = mount(() => <FullSpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} />);
+    expect(lazyHtml).toBe(normalizeHtml(fullView.container.innerHTML));
+    expect(logs).toEqual([]);
+  });
+
+  it('要る機能(ツリーデータ)が届くまでは骨組み、届いたら本物の表を作り ref を渡す', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    const onStateChange = vi.fn();
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        treeData={treeData}
+        height={300}
+        onStateChange={onStateChange}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    // 骨組み: 行は無く、読み込み中の表示で、操作できない(inert)。ref は呼ばない。
+    expect(cellTexts(container)).toEqual([]);
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(container.querySelector('[inert]')).not.toBeNull();
+    expect(handle).toBeUndefined();
+    // 骨組みの間の通知は呼ばない(本物の表の通知だけ)。
+    expect(onStateChange).not.toHaveBeenCalled();
+    await testing.waitFor(() => expect(container.querySelector('.ssg-tree-toggle')).not.toBeNull());
+    flush();
+    expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(container.querySelector('[inert]')).toBeNull();
+    expect(container.querySelector('.ssg-root--loading')).toBeNull();
+    expect(container.querySelectorAll('.ssg-root')).toHaveLength(1);
+    expect(handle?.getRowCounts().shown).toBe(3);
+    handle?.collapseAllTreeRows();
+    flush();
+    expect(cellTexts(container)).toEqual(['alpha', 'gamma']);
+    await settle();
+    expect(onStateChange).toHaveBeenCalled();
+    expect(logs).toEqual([]);
+  });
+
+  it('先に preloadGridFeatures で読んでおけば、最初の描画から本物の表', async () => {
+    const { SpreadsheetGrid, preloadGridFeatures } = await loadLazy();
+    await preloadGridFeatures(['treeData']);
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        treeData={treeData}
+        height={300}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    expect(container.querySelector('.ssg-tree-toggle')).not.toBeNull();
+    expect(handle).not.toBeUndefined();
+  });
+
+  it('表ができた後に props で増えた機能は、表を作り直さずに差し込む(届くまで loading)', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const handles: SpreadsheetGridHandle<Row>[] = [];
+    const [totalRow, setTotalRow] = createSignal(false);
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        totalRow={totalRow()}
+        ref={(h) => {
+          handles.push(h);
+        }}
+      />
+    ));
+    expect(handles).toHaveLength(1);
+    const handle = handles[0] as SpreadsheetGridHandle<Row>;
+    const root = container.querySelector('.ssg-root');
+    handle.applyState({ sort: [{ columnKey: 'qty', direction: 'asc' }] });
+    handle.selectCell(1, 0);
+    flush();
+    const selection = handle.getSelectionRanges();
+    expect(cellTexts(container)).toEqual(['beta', 'gamma', 'alpha']);
+    setTotalRow(true);
+    flush();
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    await testing.waitFor(() => expect(container.querySelector('.ssg-total-row')).not.toBeNull());
+    flush();
+    expect(container.querySelector('.ssg-root--loading')).toBeNull();
+    // 並べ替え・選択・ハンドル・根の要素はそのまま(表を作り直していない)。
+    expect(container.querySelector('.ssg-root')).toBe(root);
+    expect(cellTexts(container)).toEqual(['beta', 'gamma', 'alpha']);
+    expect(handles).toHaveLength(1);
+    expect(handle.getState().sort).toEqual([{ columnKey: 'qty', direction: 'asc' }]);
+    expect(selection).toHaveLength(1);
+    expect(handle.getSelectionRanges()).toEqual(selection);
+    expect(logs).toEqual([]);
+  });
+
+  it('表ができた後にフィルハンドル・行ドラッグ・右クリックを足すと、表を作り直さずに中身が届く', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const handles: SpreadsheetGridHandle<Row>[] = [];
+    const onSelect = vi.fn();
+    const [more, setMore] = createSignal(false);
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        onRowsChange={() => {}}
+        fillHandle={more()}
+        enableRowDrag={more()}
+        enableContextMenu={more()}
+        getContextMenuItems={() => [{ label: '選ぶ', onSelect }]}
+        ref={(h) => {
+          handles.push(h);
+        }}
+      />
+    ));
+    handles[0]?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } });
+    flush();
+    expect(container.querySelector('.ssg-fill-handle')).toBeNull();
+    setMore(true);
+    flush();
+    await testing.waitFor(() => expect(container.querySelector('.ssg-fill-handle')).not.toBeNull());
+    flush();
+    expect(container.querySelector('[data-ssg-col-key="__ssg_row_drag_handle__"]')).not.toBeNull();
+    expect(handles).toHaveLength(1);
+    const cell = container.querySelector<HTMLElement>('.ssg-body-cell[data-ssg-col-key="qty"]');
+    testing.fireEvent.contextMenu(cell as HTMLElement, { clientX: 10, clientY: 10, button: 2 });
+    flush();
+    const menu = await testing.waitFor(() => {
+      const found = document.querySelector('[role="menu"]');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(menu.textContent).toContain('選ぶ');
+    expect(logs).toEqual([]);
+  });
+
+  it('serverSide の表は届くまで骨組み、届いたら行を取りに行く', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const getRows = vi.fn<ServerSideDataSource<Row>['getRows']>((params) =>
+      Promise.resolve({ rows: rows.slice(params.startIndex, params.endIndex), totalRowCount: rows.length }),
+    );
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={[]}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        dataSource={{ getRows }}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(handle).toBeUndefined();
+    expect(getRows).not.toHaveBeenCalled();
+    await testing.waitFor(() => {
+      flush();
+      expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    });
+    expect(getRows).toHaveBeenCalled();
+    expect(handle?.getRowCounts().total).toBe(3);
+  });
+
+  it('ハンドルの print() は呼ばれたときに印刷の機能を読んでから印刷する', async () => {
+    const print = vi.fn(() => Promise.resolve({ status: 'printed' as const, rowCount: 3 }));
+    const dispose = vi.fn();
+    vi.doMock('./features/print', () => ({
+      printFeature: { createPrintCommands: () => ({ print, dispose }) },
+    }));
+    const { SpreadsheetGrid } = await loadLazy();
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    const result = await handle?.print({ title: '在庫' });
+    expect(print).toHaveBeenCalledWith({ title: '在庫' });
+    expect(result).toEqual({ status: 'printed', rowCount: 3 });
+    // 2 回目は読み込み済みなのですぐ(印刷の機能は表の機能へ差し込まれている)。
+    await settle();
+    await handle?.print();
+    expect(print).toHaveBeenCalledTimes(2);
+    testing.cleanup();
+    expect(dispose).toHaveBeenCalled();
+  });
+
+  it('機能の読み込みに失敗したら console.error に出し、その機能なしで表を描く', async () => {
+    vi.doMock('./features/totalRow', () => {
+      throw new Error('network');
+    });
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} totalRow height={300} />
+    ));
+    await testing.waitFor(() => {
+      flush();
+      expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    });
+    expect(container.querySelector('.ssg-total-row')).toBeNull();
+    expect(logs.filter((message) => message.includes('totalRow'))).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+  });
+
+  it('別の表が読んだ機能も作り直さずに差し込み、並べ替え・選択・ハンドルはそのまま(Solid 版の作り)', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const handles: SpreadsheetGridHandle<Row>[] = [];
+    const [second, setSecond] = createSignal(false);
+    const { container } = mount(() => (
+      <>
+        <div data-testid="first">
+          <SpreadsheetGrid<Row>
+            rows={rows}
+            columns={columns}
+            rowKeyGetter={rowKeyGetter}
+            height={300}
+            ref={(h) => {
+              handles.push(h);
+            }}
+          />
+        </div>
+        {second() ? (
+          <div data-testid="second">
+            <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} treeData={treeData} height={300} />
+          </div>
+        ) : null}
+      </>
+    ));
+    const first = container.querySelector<HTMLElement>('[data-testid="first"]') as HTMLElement;
+    const root = first.querySelector('.ssg-root');
+    const handle = handles[0] as SpreadsheetGridHandle<Row>;
+    handle.applyState({ sort: [{ columnKey: 'qty', direction: 'desc' }] });
+    handle.selectCell(2, 1);
+    flush();
+    const selection = handle.getSelectionRanges();
+    expect(cellTexts(first)).toEqual(['alpha', 'gamma', 'beta']);
+    setSecond(true);
+    flush();
+    await testing.waitFor(() => expect(container.querySelector('[data-testid="second"] .ssg-tree-toggle')).not.toBeNull());
+    await settle();
+    // 1 つ目の表は作り直さず(根の要素とハンドルが同じ)、ツリーの機能が来ても使っていないので見た目も変わらない。
+    expect(first.querySelector('.ssg-root')).toBe(root);
+    expect(handles).toHaveLength(1);
+    expect(first.querySelector('.ssg-tree-toggle')).toBeNull();
+    expect(first.querySelector('.ssg-root--loading')).toBeNull();
+    expect(cellTexts(first)).toEqual(['alpha', 'gamma', 'beta']);
+    expect(handle.getState().sort).toEqual([{ columnKey: 'qty', direction: 'desc' }]);
+    expect(handle.getSelectionRanges()).toEqual(selection);
+    expect(logs).toEqual([]);
+  });
+});

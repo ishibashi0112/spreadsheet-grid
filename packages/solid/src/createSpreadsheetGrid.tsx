@@ -8,34 +8,13 @@ import { merge } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { GridShell } from './SpreadsheetGrid';
 import { createUnregisteredFeatureWarnings, withMethodWarningFeatures } from './devWarnings';
+import { DISABLED_FEATURE_PROPS } from './disabledFeatureProps';
 import type { GridFeatureName, GridFeatures, SolidGridFeatures } from './features/types';
 import type { SpreadsheetGridProps } from './model/gridTypes';
 
 export type CreateSpreadsheetGridOptions = {
   /** 差し込む機能(`{ export: exportFeature, ... }`)。キーは機能の名前、値は機能の部品です。 */
   features: GridFeatures;
-};
-
-// 機能が無いときに置き換える prop(シェルが機能の部品を呼ぶ前に、その prop で列や行の形を決めるもの)。
-const DISABLED_FEATURE_PROPS: { [K in GridFeatureName]?: Partial<SpreadsheetGridProps<object>> } = {
-  // 行ドラッグが無ければ enableRowDrag を切る(ハンドル列もガイド線も出ない。React 版と同じ)。
-  rowDrag: { enableRowDrag: false },
-  // 行の高さの実測が無ければ autoHeight を切る。
-  autoHeight: { autoHeight: false },
-  // 動きの追加分が無ければ、変わったセルのフラッシュ / コピー範囲の点線 / クロスヘアを止める(React 版と同じ)。
-  motionExtras: { highlightChanges: false, showCopyRange: false, hoverHighlight: 'row' },
-  // 列幅の自動調整が無ければ autoSizeColumns を切る(React 版と同じ)。
-  columnAutosize: { autoSizeColumns: false },
-  // 右クリックメニューが無ければ enableContextMenu を切る(ブラウザの標準のメニューのまま。React 版と同じ)。
-  contextMenu: { enableContextMenu: false },
-  // フィルターが無ければグローバル / 列フィルターを切る(上部バーの検索欄を出さない。上部バーの要約チップは残る。React 版と同じ)。
-  // 変更(1.17.0): 見出しのフィルター欄は列フィルターの記述子を読み書きするので、filtering が無ければ欄も外す(React 版と同じ)。
-  filtering: { enableColumnFilter: false, enableGlobalFilter: false, headerFilters: undefined },
-  // ラベル行が無ければ labelRow を外す(述語に当たる行もデータ行として並ぶ。エクスポートの対象からも外さない。React 版と同じ。
-  //   Solid の merge は undefined でも上書きする)。
-  labelRow: { labelRow: undefined },
-  // サーバーサイドの行モデルが無ければ dataSource を外す(clientSide として rows を描く。React 版と同じ)。
-  serverSide: { dataSource: undefined },
 };
 
 // 追加(1.3.0 の段 2-10 / R4-6): 公開の関数の JSDoc(d.ts に残り、エディタのホバーで出る)。

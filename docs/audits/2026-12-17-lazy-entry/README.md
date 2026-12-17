@@ -14,7 +14,7 @@
 | 3 | core のモジュールの分け直し(本体が使う関数と機能だけが使う関数を別のファイルへ。`/lazy` の初期 JS に機能だけのコードが入らないように) | 済 |
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
-| 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | まだ |
+| 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | 済 |
 | 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | まだ |
 | 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | まだ |
 | 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
@@ -104,3 +104,20 @@
 - 確かめ方 `pnpm --filter ./packages/solid run test:late`(`packages/solid/vitest.lateFeatures.ts` + `scripts/test-late.mjs`、CI のジョブ `solid-late-features`): 全部入りの `SpreadsheetGrid` を、最初は後から読む 33 の機能を外して描き、描き終わったときに全部の機能へ差し替える版に替えて、Solid 版のテストを丸ごと回す(読み込みの仕組みそのものを確かめる `lazyPopups.test.tsx` は除く)。
 - 結果: 書き直した後の最初の回で落ちたのは、ふつうのテストの 1 つ(上の IME)と「機能が後から届く」形の 2 つ(上の `STRICT_READ_UNTRACKED`)だけ。直した後は Solid 版のふつうのテスト 583・「機能が後から届く」形 583・本番の変換 583・SSR 13 がすべて通る。
 - 大きさ: Solid 版の全部入り 327.83 → 328.48KB(+0.65)・機能なし 150.25 → 151.14KB(+0.89)・standard 約 +0.9KB(186.42KB)。全部入りでは機能を差し替えないが、差し替える分岐(機能セットの signal・`featureOf` の memo・作り直し・差し替えの購読)の関数はシェルに入る。React 版の構成と `lazy` は不変。仮に Solid 版の 3 つの上限を今の値 + 0.5KB にした(段 7 で詰めてからユーザーに確かめる)。
+
+## 段 6: Solid 版の新しい入口 `/lazy`
+
+- 入口 `@ishibashi0112/spreadsheet-grid-solid/lazy`(`packages/solid/src/lazy.ts`)。公開するのは React 版の `/lazy` と同じ名前(`SpreadsheetGrid` = 後から読む版・`preloadGridFeatures(names?)`・型 `GridFeatureName` と、全部入りの入口と同じ `src/common.ts` のもの)。コンポーネント以外の公開物を `index.ts` から `common.ts` へ移し、両方の入口が `export *` する(`publicApi.test.ts` が React 版と同じ名前かを見る)。`createSpreadsheetGrid` が機能の無いときに切る props の表 `DISABLED_FEATURE_PROPS` は `disabledFeatureProps.ts` へ移して `/lazy` と共有。
+- dist は別のビルド(`vite.lazy.config.ts` → `dist/lazy.js` + `dist/lazy/`、`scripts/build-source.mjs` の 2 つ目 → `dist/source/lazy.jsx` + `dist/source/lazy-chunks/`)。全部入りとファイルを共有しない・33 の機能と 2 つのポップアップの部品を `import()` で読む・それを入口から静的にたどれない、を `size:check` の `checkSolidLazyDistShape` が確かめる。
+- 作り(`src/lazySpreadsheetGrid.tsx`。Solid 2.0 の流儀を優先。出典は `packages/solid/node_modules/solid-js/` の skills と型の説明):
+  - 読み込みは React 版と同じ core `createLazyFeatureLoader`(`src/lazyFeatureLoader.ts`)。読み込みはコンポーネントの外のストアに置き、計算(memo)の中では `import()` を作らない(skills/solid-2.0「Never store a promise or import() created inside a compute in a cache that outlives it」)。
+  - 読み終わった機能は signal に写し、その signal へ書くのはストアの知らせ(グラフの外)と `onSettled` だけ。要る機能(`used`。一度使った機能は覚える)・まだ無い機能(`missing`。`equals` で同じ並びなら知らせない)・表を作ったか(`gridCreated`)は memo で導く(effect の中で signal を写さない = EFFECT_RELAY_TEAR を出さない)。読み込みは `createEffect(missing, 読む)` の apply で始める。
+  - ハイドレーション: サーバーとハイドレーションの最初の描画は「何も読んでいない」で描き、`onSettled` で今ページにある機能へ移る(`isHydrating` の型の説明「render what the server rendered, and switch to the client-only value from `onSettled`」)。
+  - 表の機能セット = 最初から入れる 10 の機能 + 代役の印刷 + **ページで読んだすべての機能**(その表が使う機能だけではない)。こうすると機能セットが変わるのは読み込みの知らせのときだけになり、シェルの差し替え(段 5。`engine.setFeatures` → signal)はいつもグラフの外から起きる(props の変化から導くと、effect で signal を写す形になる)。使わない機能は全部入りと同じく何もしない(全部入りも全部の機能を持つ)。React 版はその表が使う機能だけ(描く中で導けるので)。
+  - 骨組み(要る機能が届く前)は同じシェルを行の無い・`loading` の・通知と `ref` を外した props で描き、`inert` の `display: contents` の箱で包む。そろったら `<Show>` で本物のシェルを新しく作る(`ref` はこのとき)。表を作った後に増えた機能は作り直さずに差し込む(`loading` で待つ)。
+  - 印刷は代役の部品が `print()` で印刷の機能を読み、同じ材料で本物のコマンドを作る。読み込むと代役の部品は本物に差し替わる(ページで読んだ機能を入れるため)ので、その間に片付けられた代役は 1 回だけのコマンドを作って印刷し、すぐ片付ける。
+- テスト:
+  - `src/lazy.test.tsx`(10 本): React 版の 8 つの場面 + 入口の公開物 + 別の表が読んだ機能も作り直さずに差し込む(Solid 版だけの作り)。どの場面でも Solid の開発時の知らせと console の出力が無いこと。開発の変換・本番の変換とも通る。
+  - SSR(`ssr/hydrate.lazyPlain.test.tsx` / `hydrate.lazyTree.test.tsx`): 機能を使わない表はサーバーが行を描きハイドレーションはサーバーの要素を使う。ツリーデータと合計行の表はサーバーが骨組みを描き、クライアントで先に読んでおいてもハイドレーションは骨組みのまま食い違わず、その後に本物の表へ移る。
+  - `test:late` の 2 つ目の形 `lazy`(全部入りの `SpreadsheetGrid` を `/lazy` の `SpreadsheetGrid` に替えて Solid 版のテストを丸ごと回す。先に `preloadGridFeatures()`)。最初の回で落ちたのは型の名前の検査(`common.ts` へ移したため。直した)と、前から知っている idioms.test の S5-21 の速く打つ場面(全部を回したときだけ時々落ち、1 本だけなら 3 回とも通る。段 9 で見る)。直した後は Solid 版の 5 通り(型・開発の変換 594・`test:late` の 2 つの形 594 / 594・本番の変換 594・SSR 15)がすべて通る。
+- 大きさ(esbuild、`size:check`): Solid 版の `/lazy` の機能を使わない表 211.68KB(全部入り 328.48KB から -117KB、後から読む分 160.77KB)。上限は今の値 + 0.5KB(212.2KB。段 7 でまとめて確かめる)。全部入りと `createSpreadsheetGrid` の構成は変わらない。

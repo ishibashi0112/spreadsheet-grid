@@ -99,6 +99,15 @@ const CONFIGS = [
     source: 'dist',
     code: "import { createSpreadsheetGrid, standardFeatures } from './packages/solid/dist/index.js'; export const Grid = createSpreadsheetGrid({ features: standardFeatures });",
   },
+  // 追加(後から読む入口 段 6): Solid 版の入口 /lazy(全部入りと同じ使い方で、使う機能だけを後から読む)。機能を使わない表の
+  //   初期 JS(React 版の lazy と同じ)。後から読む機能の部品を静的 import へ戻すと大きくなる(下の checkSolidLazyDistShape も見る)。
+  {
+    name: 'solid-lazy',
+    remeasureUnusedLazy: true,
+    label: 'Solid 版 /lazy(SpreadsheetGrid。機能を使わない表。公開 dist)',
+    source: 'dist',
+    code: "export { SpreadsheetGrid } from './packages/solid/dist/lazy.js';",
+  },
   // 追加(段 3-1): Solid 版の入口 /ai(GridAskBar だけ。React 版の ai と同じ。本体のモジュールを import しない)。
   {
     name: 'solid-ai',
@@ -327,6 +336,61 @@ const checkSolidDistShape = () => {
   return problems;
 };
 
+// 追加(後から読む入口 段 6): Solid 版の入口 /lazy の dist の形を確かめ、崩れていれば理由を返します(DOM 向けの dist/lazy.js と、
+//   solid 条件の dist/source/lazy.jsx)。
+//   1. 入口から静的 import でたどれるファイルが、後から読む 33 の機能(core の LAZY_FEATURE_NAMES)と 2 つのポップアップの
+//      部品をそれぞれ import() で読む(機能の部品が入口の初期 JS に入っていない)。
+//   2. import() で読むファイルが、入口から静的 import でたどれない。
+//   3. 全部入り(dist/index.js / dist/source/index.jsx)とファイルを共有しない(/lazy は別のビルド。vite.lazy.config.ts と
+//      scripts/build-source.mjs の 2 つ目)。共有すると全部入りの形が変わる。
+const LAZY_FEATURE_NAMES = [
+  ...readFileSync(`${ROOT}packages/core/src/logic/lazyFeatures.ts`, 'utf8')
+    .match(/export const LAZY_FEATURE_NAMES = \[([^\]]*)\]/)[1]
+    .matchAll(/'([A-Za-z]+)'/g),
+].map((match) => match[1]);
+const checkSolidLazyDistShape = () => {
+  const problems = [];
+  if (LAZY_FEATURE_NAMES.length === 0) problems.push('core の LAZY_FEATURE_NAMES を読めませんでした');
+  for (const [entry, ownDir] of [
+    ['lazy.js', 'lazy/'],
+    ['source/lazy.jsx', 'source/lazy-chunks/'],
+  ]) {
+    const entryPath = `${SOLID_DIST}${entry}`;
+    const reachable = new Set();
+    const walk = (file) => {
+      if (reachable.has(file)) return;
+      reachable.add(file);
+      for (const match of readFileSync(file, 'utf8').matchAll(STATIC_RELATIVE_IMPORT)) {
+        walk(resolvePath(dirname(file), match[1] ?? match[2]));
+      }
+    };
+    walk(entryPath);
+    const lazyTargets = new Set();
+    for (const file of reachable) {
+      for (const match of readFileSync(file, 'utf8').matchAll(DYNAMIC_RELATIVE_IMPORT)) {
+        lazyTargets.add(resolvePath(dirname(file), match[1]));
+      }
+    }
+    const targetNames = [...lazyTargets].map((target) => target.split('/').pop());
+    for (const name of [...LAZY_FEATURE_NAMES, ...SOLID_LAZY_CHUNKS]) {
+      if (!targetNames.some((file) => file.startsWith(`${name}-`))) {
+        problems.push(`Solid 版の dist/${entry} が ${name} の部品を import() で読んでいません`);
+      }
+    }
+    for (const target of lazyTargets) {
+      if (reachable.has(target)) {
+        problems.push(`Solid 版の dist/${entry} から後から読むファイル(${target.slice(SOLID_DIST.length)})へ静的 import でたどれます`);
+      }
+    }
+    for (const file of [...reachable, ...lazyTargets]) {
+      if (file !== entryPath && !file.startsWith(`${SOLID_DIST}${ownDir}`)) {
+        problems.push(`Solid 版の dist/${entry} が ${ownDir} の外のファイル(${file.slice(SOLID_DIST.length)})を読んでいます(全部入りと共有しない)`);
+      }
+    }
+  }
+  return problems;
+};
+
 // 追加(semver / 1.0 の準備): React 版の dist(js / cjs / d.ts)が core を参照する形を確かめ、崩れていれば理由を返します
 //   (Solid 版の dist(js / jsx / d.ts)も同じ。Solid 版 段階 3-3)。
 //   使ってよいのは入口(`…-core`)/ `…-core/testing` / `…-core/internal/<dir>/<module>` だけで、旧サブパス
@@ -522,6 +586,14 @@ if (args.has('--check')) {
       console.error(`size: ${problem}`);
     }
     console.error('Solid 版の後から読む部品は packages/solid/src/view/lazyPopups.ts と scripts/build-source.mjs(splitting)を参照してください。');
+    process.exit(1);
+  }
+  const solidLazyProblems = checkSolidLazyDistShape();
+  if (solidLazyProblems.length > 0) {
+    for (const problem of solidLazyProblems) {
+      console.error(`size: ${problem}`);
+    }
+    console.error('Solid 版の /lazy の dist の形は packages/solid/src/lazySpreadsheetGrid.tsx と vite.lazy.config.ts を参照してください。');
     process.exit(1);
   }
   const coreImportProblems = checkCoreImportPaths();
