@@ -6,7 +6,7 @@
 //   空の query も同じ経路なのでシェルに残す(React 版と同じ)。
 //   機能セットに無い構成では dataSource を外して clientSide として扱う(createSpreadsheetGrid)。
 import { createSaveStatusController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/saveStatusController';
-import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { createServerSide } from '../primitives/serverSide';
 import { GridServerSideErrorBars } from '../view/GridServerSideErrorBars';
 import { GridBodySkeletonRow } from '../view/GridBodySkeletonRow';

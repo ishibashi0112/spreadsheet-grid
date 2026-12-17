@@ -20,7 +20,7 @@ import { gridActions, type GridUiAction } from '@ishibashi0112/spreadsheet-grid-
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { isFromRenderHeaderControl } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
-import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { ColumnGroupHeaderRenderContext, GridColumnGroup, GridResolvedSlots } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';

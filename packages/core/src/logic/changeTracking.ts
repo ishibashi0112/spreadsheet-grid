@@ -19,7 +19,7 @@ import type {
 import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
 import { isCheckboxChecked } from './checkboxEditor';
 import { formatLocaleText, type FeatureLocaleText } from './localeText';
-import type { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextFeatures';
+import type { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextOptionalFeatures';
 import { resolveColumnEditor } from './columnEditor';
 import { formatEditorValueText } from './cellText';
 import { isSameCellValue } from './multiSelect';

@@ -1,7 +1,8 @@
 // 追加(1.20.0 / 行ごとの高さ getRowHeight): 高さの表(createRowHeightsResolver)のテストです。
 import { describe, it, expect, vi } from 'vitest';
 import type { GridRowKey, RowModel } from '../model/gridTypes.unbound';
-import { createRowHeightsResolver, readRowHeightValue, resolveRowHeightValue, type RowHeightFn } from './rowHeights';
+import { readRowHeightValue, resolveRowHeightValue, type RowHeightFn } from './rowHeights';
+import { createRowHeightsResolver } from './rowHeightsResolver';
 
 type Row = { id: number; lines: number };
 

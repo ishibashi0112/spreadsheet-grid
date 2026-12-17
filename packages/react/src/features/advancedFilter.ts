@@ -5,7 +5,7 @@
 import { createAdvancedFilterStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterStage';
 import { createAdvancedFilterDraftStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterDraftStore';
 import { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
-import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { AdvancedFilterSection } from '../view/AdvancedFilterSection';
 import type { GridFeature, GridFeatureParts } from './types';
 

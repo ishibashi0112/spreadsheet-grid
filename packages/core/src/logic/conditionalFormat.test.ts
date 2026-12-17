@@ -2,7 +2,6 @@
 //   color-mix 式 / チップの正規化)。
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_CONDITIONAL_FORMAT_STATS,
   collectConditionalFormatStats,
   createConditionalFormatStatsResolver,
   resolveChipSpec,
@@ -10,6 +9,7 @@ import {
   resolveColorScaleBackground,
   resolveDataBar,
 } from './conditionalFormat';
+import { EMPTY_CONDITIONAL_FORMAT_STATS } from './conditionalFormatStats';
 import type { CellStyleContext, GridColumn, RowModel } from '../model/gridTypes.unbound';
 
 type Row = { id: number; qty: number | null; delta: number; status: string };

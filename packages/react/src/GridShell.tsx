@@ -87,7 +87,7 @@ import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
 import { createHistoryRowLocator, pageHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
-import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/findScope';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
 import { PopupContainerContext, PortalTokenSourceContext } from './hooks/usePortalTokens';
 import {
@@ -113,12 +113,12 @@ import CellEditorLayer from './CellEditorLayer';
 import { useGridClipboardController } from './hooks/useGridClipboardController';
 import { useGridBarContext } from './hooks/useGridBarContext';
 import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type {
   DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
   DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
-  DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
   DEFAULT_ROW_EDIT_LOCALE_TEXT,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 // 追加(選択範囲の集計)
 import { useGridEditController } from './hooks/useGridEditController';
 import { useGridHistoryController } from './hooks/useGridHistoryController';
@@ -212,7 +212,7 @@ import {
   createDataRowNumberer,
   formatGridCellLabel,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridBarSummary';
-import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
 // 変更(差し込み式 段階 5): ラベル行(見出し / 区切り行)の SSRM ラッパ / 縦スクロール固定の解決 / 部品は機能セット
 //   (features.labelRow)から受け取ります。
 import type { GridBodyLabelRowLayer } from './view/GridBodyLayer';

@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createGridEngine } from './createGridEngine';
 import { createFindController } from '../controllers/findController';
-import { createTotalRowCellsResolver } from '../logic/totalRow';
+import { createTotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createConditionalFormatStatsResolver } from '../logic/conditionalFormat';
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { fullCoreFeatures } from './fullFeatures';

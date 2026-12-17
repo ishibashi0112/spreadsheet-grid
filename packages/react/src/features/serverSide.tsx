@@ -12,7 +12,7 @@ import { createSaveStatusController } from '@ishibashi0112/spreadsheet-grid-core
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import { formatLocaleText, type ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 // 追加(英語対応): サーバーの機能だけが使う文言(既定は localeTextServerSide.ts。機能の localeText でシェルが埋める)。
-import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 
 type ServerSideTexts = FeatureLocaleText<typeof DEFAULT_SERVER_SIDE_LOCALE_TEXT>;

@@ -22,12 +22,9 @@ import type {
   describeUnsavedCell,
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
-import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRowFeatureParts';
 import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
-import type {
-  resolveAutoPageSize,
-  resolvePaginationOptions,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
+import type { resolveAutoPageSize, resolvePaginationOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
 import type {
   describeChangeNavTarget,
   describeDiffCell,
@@ -102,7 +99,8 @@ import type {
   resolveContextMenuSelectionMove,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { GridContextMenuParams } from '../model/gridTypes';
-import type { resolveContextMenuItemsToOpen, isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import type {
   createStandardContextMenu,
   resolveStandardContextMenuAvailability,

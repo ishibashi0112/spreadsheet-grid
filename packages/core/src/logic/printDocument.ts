@@ -28,7 +28,7 @@ import {
   type ClipboardHtmlSpan,
 } from './clipboardHtml';
 import type { ColumnGroupTree } from './columnGroupCells';
-import type { ConditionalFormatStatsMap } from './conditionalFormat';
+import type { ConditionalFormatStatsMap } from './conditionalFormatStats';
 import {
   formatTotalRowCellText,
   resolveTotalRowCaption,

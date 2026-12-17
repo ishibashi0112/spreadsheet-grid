@@ -2,22 +2,24 @@
 import { describe, it, expect } from 'vitest';
 import type { RowModel } from '../model/gridTypes.unbound';
 import {
-  DEFAULT_PAGE_SIZE,
-  normalizePageSize,
   normalizeStatePage,
   normalizeStatePageSize,
-  resolveAutoPageSize,
   resolveLoadingPlaceholderRows,
+  resolveStatePage,
+  shiftSelectionRows,
+  wrapRowModelForPage,
+} from './pagination';
+import {
+  DEFAULT_PAGE_SIZE,
+  normalizePageSize,
+  resolveAutoPageSize,
   resolvePageWindow,
   resolvePagerItems,
   resolvePagerSizerTexts,
-  resolveStatePage,
   resolvePaginationOptions,
-  shiftSelectionRows,
   toAbsoluteRow,
   toGridPageInfo,
-  wrapRowModelForPage,
-} from './pagination';
+} from './paginationFeatureParts';
 import { isCopiedRangeCurrent } from '../model/gridStore';
 
 type Row = { id: number };

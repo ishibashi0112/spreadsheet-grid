@@ -16,9 +16,9 @@ import {
   resolvePageSizeChoices,
   resolvePagerItems,
   resolvePagerSizerTexts,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
 import type { FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
-import type { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 
 // ページ送りの文言(本体の文言 + 機能の文言の既定)。
 export type GridPagerTexts = FeatureLocaleText<typeof DEFAULT_PAGINATION_LOCALE_TEXT>;

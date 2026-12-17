@@ -10,7 +10,7 @@ import {
   resolveTreeDataProblems,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/treeData';
 import { createTreeStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/treeStage';
-import { DEFAULT_TREE_DATA_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_TREE_DATA_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridTreeAggregateValue, GridTreeCellPrefix } from '../view/GridTreeCell';
 import type { GridFeature, GridFeatureParts } from './types';
 

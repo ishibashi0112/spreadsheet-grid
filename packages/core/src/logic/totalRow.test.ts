@@ -4,13 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildTotalRowExportLine,
-  collectTotalRowCells,
-  createTotalRowCellsResolver,
   formatTotalRowCellText,
   formatTotalRowNumber,
   resolveTotalRowCaption,
   resolveTotalRowLabelColumnKey,
 } from './totalRow';
+import { collectTotalRowCells, createTotalRowCellsResolver } from './totalRowCompute';
 import { DETAIL_TOGGLE_COLUMN_KEY } from './detailRow';
 import { GROUP_AUTO_COLUMN_KEY } from './grouping';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from './rowReorder';

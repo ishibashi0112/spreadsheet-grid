@@ -6,7 +6,7 @@
 //   (取得し直し / 再試行 / 全部回復で null に戻れば、閉じた印も意味を失う)。
 import { Show, createSignal } from 'solid-js';
 import type { ServerSideLoadErrorState, ServerSideWriteErrorState } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/serverSideRowModel';
-import type { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText, type FeatureLocaleText, type ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { GridResolvedSlot } from '../model/gridTypes';
 

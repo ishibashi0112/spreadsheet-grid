@@ -8,7 +8,7 @@ import {
   describeUnsavedCell,
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
-import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { GridFeature, GridFeatureParts } from './types';
 
 export const changeTrackingFeature = {

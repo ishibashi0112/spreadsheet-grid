@@ -10,8 +10,8 @@ import {
   resolvePageSizeChoices,
   resolvePagerItems,
   resolvePagerSizerTexts,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
-import type { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
+import type { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { keepPagerFocus } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/pagerFocus';
 import { useFeatureLocaleText } from '../context/localeText';
 import { createInputValue } from '../primitives/inputValue';

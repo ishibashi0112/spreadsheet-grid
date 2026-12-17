@@ -3,7 +3,7 @@
 //   渡しても無効(Ctrl / ⌘ + F も横取りしない = ブラウザの検索のまま)で、命令的 API の openFind なども何もしません。
 import { createFindController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
-import { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridFindBar } from '../view/GridFindBar';
 import type { GridFeature, GridFeatureParts } from './types';
 

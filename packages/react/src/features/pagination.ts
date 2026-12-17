@@ -3,11 +3,8 @@
 //   バーの右(下部バーを出さない表では表の下の帯)にページ送りの部品を出します。機能セットに無い構成では pagination は効かず
 //   (開発時に警告)、全部の行を描きます。
 import { createPaginationController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/paginationController';
-import {
-  resolveAutoPageSize,
-  resolvePaginationOptions,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
-import { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { resolveAutoPageSize, resolvePaginationOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
+import { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridPager } from '../view/GridPager';
 import type { GridFeature, GridFeatureParts } from './types';
 

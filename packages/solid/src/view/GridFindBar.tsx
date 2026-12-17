@@ -9,7 +9,7 @@ import type { FindSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal
 import type { FindReplaceSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
 import type { GridFindReplaceSection, GridFindReplaceToggle } from './GridFindReplace';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
-import type { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';

@@ -56,7 +56,7 @@ import {
 } from './features';
 import { createSwappable } from './swappable';
 import type { ConditionalFormatStatsResolver } from '../logic/conditionalFormat';
-import type { TotalRowCellsResolver } from '../logic/totalRow';
+import type { TotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createDebouncedValueStore, type DebouncedValueStore } from '../controllers/debouncedValueStore';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import { createAutoSizeOnDataTrigger, type AutoSizeOnDataTrigger } from '../controllers/columnAutosizeRunner';

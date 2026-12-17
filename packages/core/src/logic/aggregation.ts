@@ -1,4 +1,5 @@
 import type { GridAggFuncName } from '../model/gridTypes.unbound';
+import { toAggregatableNumber } from './aggregatableNumber';
 
 // 追加(grouping ①): 行グルーピングの組み込み集計です。グループツリー構築(logic/grouping.ts)が
 //   leaf を 1 行ずつ流し込みながら加算できるよう、「アキュムレータ生成 → 逐次加算 → 確定」の
@@ -26,26 +27,6 @@ export const BUILTIN_AGG_FUNC_NAMES: readonly GridAggFuncName[] = [
 export const isBuiltinAggFuncName = (value: unknown): value is GridAggFuncName =>
   typeof value === 'string' &&
   (BUILTIN_AGG_FUNC_NAMES as readonly string[]).includes(value);
-
-// 追加(audit L-10): 集計(グループ集計 / 合計行 / 選択範囲の集計)で数値として数える値を number へ変換します。
-//   数えない値は undefined。数値の文字列は Number() の解釈(前後の空白は無視、'1e3' / '0x10' も数値)で、
-//   ソート / 数値フィルターと揃えています。
-export const toAggregatableNumber = (value: unknown): number | undefined => {
-  let numeric: number;
-  if (typeof value === 'number') {
-    numeric = value;
-  } else if (typeof value === 'string') {
-    if (value.trim() === '') {
-      return undefined;
-    }
-    numeric = Number(value);
-  } else if (typeof value === 'bigint') {
-    numeric = Number(value);
-  } else {
-    return undefined;
-  }
-  return Number.isFinite(numeric) ? numeric : undefined;
-};
 
 // 組み込み集計の中間状態です。min / max は番兵(±Infinity)で初期化し、numericCount === 0 の
 //   確定時に undefined(= 表示は空セル)へ倒します。

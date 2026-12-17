@@ -41,7 +41,7 @@ import {
 } from '../logic/detailRow';
 import { resolveChangeTargetIndex, type ChangeTarget } from '../logic/changeNavigation';
 import { resolveFirstEditableColIndex } from '../logic/newRow';
-import { resolveDataRowNumber } from '../logic/labelRows';
+import { resolveDataRowNumber } from '../logic/labelRowLookup';
 import { isScrolledToBottom } from '../utils/scrollBottom';
 import {
   clearRowSelection,
@@ -82,7 +82,7 @@ import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, createInertPrintCommands, type GridCoreFeatures } from './features';
-import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { CellNoteIndex } from '../logic/cellNotes';

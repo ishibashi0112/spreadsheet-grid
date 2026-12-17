@@ -2,7 +2,7 @@
 //   ルーラー)の機能です。シェルはオプションの解決と描画部品をここから受け取ります。機能セットに無い構成では
 //   scrollHint を渡しても無効(null)のまま = ネイティブのスクロールバーです。
 import { resolveScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
-import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridScrollHint } from '../view/GridScrollHint';
 import type { GridFeature, GridFeatureParts } from './types';
 

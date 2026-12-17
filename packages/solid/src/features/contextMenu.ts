@@ -10,7 +10,7 @@ import {
   resolveContextMenuSelectionMove,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
-import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { createCellContextMenu } from '../primitives/contextMenu';
 import { CellContextMenuPopover } from '../view/CellContextMenuPopover';
 import type { GridFeature, GridFeatureParts } from './types';

@@ -8,9 +8,9 @@ import {
   createBuiltinAggAccumulator,
   finalizeBuiltinAgg,
   isBuiltinAggFuncName,
-  toAggregatableNumber,
   type BuiltinAggAccumulator,
 } from './aggregation';
+import { toAggregatableNumber } from './aggregatableNumber';
 
 const accumulateAll = (values: unknown[]): BuiltinAggAccumulator => {
   const accumulator = createBuiltinAggAccumulator();

@@ -16,7 +16,7 @@ import type {
   ScrollHintTrigger,
 } from '../model/gridTypes.core';
 import { formatLocaleText } from './localeText';
-import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from './localeTextOptionalFeatures';
 
 // 解決済みオプションです(view 消費用の内部型)。省略項目を既定値で埋めます。
 export type ResolvedScrollHintOptions<

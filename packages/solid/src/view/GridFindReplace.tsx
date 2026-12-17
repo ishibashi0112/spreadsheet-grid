@@ -12,7 +12,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
 import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
-import type { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { useFeatureLocaleText } from '../context/localeText';
 import { createHeldValue } from '../primitives/heldValue';
 import { px } from '../primitives/style';

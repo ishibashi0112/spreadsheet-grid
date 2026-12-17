@@ -15,8 +15,8 @@ import {
   resolveChipSpec,
   resolveChipTone,
   resolveColorScaleBackground,
-  type ConditionalFormatStatsMap,
 } from './conditionalFormat';
+import type { ConditionalFormatStatsMap } from './conditionalFormatStats';
 import { getCellValue } from '../utils/permissions';
 import { formatTotalRowCellText } from './totalRow';
 import { isMultiSelectCell } from './multiSelect';

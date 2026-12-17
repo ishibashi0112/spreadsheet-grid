@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeAdvancedFilter, type AdvancedFilterSummaryLocaleText } from './advancedFilterSummary';
 import { DEFAULT_FILTER_LOCALE_TEXT } from './localeTextFilters';
-import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT } from './localeTextOptionalFeatures';
 import { localeTextEn } from '../locales/en';
 import type { GridColumn } from '../model/gridTypes.unbound';
 

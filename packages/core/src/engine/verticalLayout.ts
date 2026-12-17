@@ -27,7 +27,8 @@ import {
   type VerticalRow,
 } from '../logic/verticalGeometry';
 import type { RowHeightStore } from '../logic/rowHeightStore';
-import type { RowHeightFn, RowHeightsResolver, RowHeightsTable } from '../logic/rowHeights';
+import type { RowHeightFn, RowHeightsTable } from '../logic/rowHeights';
+import type { RowHeightsResolver } from '../logic/rowHeightsResolver';
 import { resolveDetailRowExtras, type DetailIndexCache } from '../logic/detailRow';
 import type { LabelDisplay } from '../logic/labelRows';
 import { createMemo } from './memo';

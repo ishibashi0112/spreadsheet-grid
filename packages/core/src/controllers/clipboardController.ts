@@ -43,12 +43,12 @@ import {
   RICH_COPY_MAX_CELLS,
 } from '../utils/clipboard';
 import type { ColumnGroupTree } from '../logic/columnGroupCells';
-import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { ClipboardHtmlRow, ClipboardHtmlSpan, RichCopyParts } from '../logic/clipboardHtml';
 import type { CellSpanIndex, CellSpanRect } from '../logic/cellSpans';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ValidationLocaleText } from '../logic/validation';
-import { findFirstPasteRow, resolvePasteTargetViewIndexes } from '../logic/labelRows';
+import { findFirstPasteRow, resolvePasteTargetViewIndexes } from '../logic/labelRowLookup';
 import { getSelectableRowCount } from '../logic/newRow';
 import { expandPasteMatrixToSelection } from '../logic/pasteFill';
 import { buildClearCellEdits, clearCellsInSelection, resolveClearTarget } from '../logic/clearCells';

@@ -40,7 +40,8 @@ import {
   type GroupedDisplay,
 } from '../logic/grouping';
 import { buildServerSideQuery, serializeServerSideQuery } from '../logic/serverSideQuery';
-import { isSameOrder, type LabelDisplay, type LabelRowLayout } from '../logic/labelRows';
+import type { LabelDisplay, LabelRowLayout } from '../logic/labelRows';
+import { isSameOrder } from '../logic/labelRowLookup';
 import type { AutosizeAggregateTextOf, AutosizeCellLeadingWidth } from '../logic/columnAutosize';
 import type { TotalRowCaptionLocaleText } from '../logic/totalRow';
 import { createMemo, createStableResult } from './memo';

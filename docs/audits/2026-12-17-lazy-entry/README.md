@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | 1 | core のエンジンで機能の部品を後から差し替える口(`engine.setFeatures`)と React 版のシェル。全部入りのテストを「機能が後から届く」形でも回す `test:late` | 済 |
 | 2 | React 版の新しい入口 `/lazy`(props から要る機能を選んで読む・読み込み中の骨組み・印刷は呼ばれたときに読む・SSR) | 済 |
-| 3 | core のモジュールの分け直し(本体が使う関数と機能だけが使う関数を別のファイルへ。`/lazy` の初期 JS に機能だけのコードが入らないように) | まだ |
+| 3 | core のモジュールの分け直し(本体が使う関数と機能だけが使う関数を別のファイルへ。`/lazy` の初期 JS に機能だけのコードが入らないように) | 済 |
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | まだ |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | まだ |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | まだ |
@@ -51,3 +51,27 @@
 - テスト: `lazy.integration.test.tsx`(8 本)と、`test:late` の 3 つ目の形 `lazy`(全部入りのテストを `/lazy` の `SpreadsheetGrid` で丸ごと回す。先に `preloadGridFeatures()`)。全部入りとの差で見つかったのは開発時の警告 2 つ(見出しのフィルター欄を `enableColumnFilter={false}` の表でも読む・`openAdvancedFilter()` が開けない理由は prop を先に見る = React 版・Solid 版のシェル)で、直した後は 1,631 本すべて通る。
 - 大きさ(esbuild、`size:check`): `/lazy` の機能を使わない表 230.82KB(全部入り 303.06KB から -72KB)。ただし `/lite` + 後から読まない 14 の機能は 206.86KB で、差の 24KB は core のモジュールの粒度(本体が 1 つの関数を使うモジュールの残りを後から読む機能が使うと、モジュールごと初期 JS に入る。ツリー 11.5・機能の文言 10.1・変更の追跡 7.6・検索 5.1KB(minify 後)ほか)。Vite / webpack もモジュールの単位で分けるので同じ。段 3 で分け直す。
 - `size:check` の直し: 入口を stdin のチャンクで決める(動的 import の先も entryPoint を持つので、`/lazy` では最初の entryPoint が機能のチャンクだった)。段 1 で全部入りが +1.05KB(Solid 版 +0.80KB)増えて上限を超えたので、作業の途中の仮の上限を今の値 + 0.5KB にした(段 7 で詰めてから確かめる)。
+
+## 段 3: core のモジュールの分け直し
+
+- 束ねる道具(esbuild / Rollup / webpack)はモジュール(ファイル)の単位でチャンクを決めるので、本体が 1 つの関数を使うファイルの残りを後から読む機能が使うと、ファイルごと `/lazy` の初期 JS に入る。本体が使う部分と機能だけが使う部分を別のファイルに分けた(公開の名前と中身は変えていない。core の入口から公開している文言の表は同じ名前で出し直す)。
+
+| 元のファイル | 分けた先 | 分けたもの |
+| --- | --- | --- |
+| `logic/treeData` | `logic/treeOpenState` | 木の開閉の状態(reducer が使う) |
+| `logic/changeNavigation` | `logic/changeTargets` | 変更の行と列を集める(差分の表示と変更の追跡だけ) |
+| `controllers/findController` | `logic/findScope` | 検索の「選んだ範囲だけ」の判定と範囲(シェルが使う) |
+| `logic/localeTextFeatures` | `logic/localeTextOptionalFeatures` | 書いたときだけ使う機能の文言(既定で入る 6 つの機能の表は残す) |
+| `logic/labelRows` | `logic/labelRowLookup` | 行番号・貼り付け・並びの比べ方(本体が使う) |
+| `logic/conditionalFormat` | `logic/conditionalFormatStats` | 最小・最大の型と空の表(本体が使う) |
+| `logic/grouping` | `logic/groupTreeBuild` | グループの木の組み立て(機能だけ) |
+| `logic/totalRow` | `logic/totalRowCompute` | 合計行の集計(機能だけ) |
+| `logic/newRow` | `logic/newRowFeatureParts` | 範囲の選択を入力行の外へ寄せる決まり・空の入力行の文字(機能だけ) |
+| `logic/pagination` | `logic/paginationFeatureParts` | 設定の読み方・ページの窓・ページ送りの並び(機能だけ) |
+| `logic/rowHeights` | `logic/rowHeightsResolver` | 行ごとの高さの表(機能だけ) |
+| `logic/contextMenuItems` | `utils/platform` | Mac の判定(複数の範囲・印刷のキーも使う) |
+| `logic/aggregation` | `logic/aggregatableNumber` | 集計で数える値の読み方(選択の集計が使う) |
+
+- 別に直したもの: `import { type X } from '…'`(中身がすべて型)は `verbatimModuleSyntax` で副作用の import(`import '…'`)として残り、モジュールを初期 JS に入れていた(React 版の `view/GridBodyLayer` の条件付き書式)。すべて `import type` に。
+- 大きさ: `/lazy` の機能を使わない表 230.82 → 216.01KB(全部入り 303.05KB から -87KB)。全部入り・`/lite`・standard は ±0.1KB、Solid 版 standard は +0.23KB(並びの変化による gzip の揺れ。段 7 で 4 つの道具で測り直す)。`lazy` の上限は実測 + 0.5KB の 216.6KB へ詰めた。
+- `/lite` + 後から読まない 14 の機能(206.86KB)との残りの差 約 9KB のうち、約 7KB(minify 後 6.9KB)は `/lazy` の仕組み(読み込みのストア・要る機能の表・骨組み)、残りはフックの 4 つの機能(右クリック・フィルハンドル・行のドラッグ・serverSide)が使う文言・右クリックの項目・詳細フィルターの読み方で、段 4 でこれらを後から読むと一緒に消える。

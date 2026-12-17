@@ -83,7 +83,7 @@ import {
   resolveSelectionExtents,
   resolveRowRunsPaneRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionOverlayGeometry';
-import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/findScope';
 import {
   isActiveCellRendered,
   placementRectInPane,
@@ -99,12 +99,12 @@ import { MOTION_OFF_CLASS_NAME, resolveGridMotion } from '@ishibashi0112/spreads
 import { systemColorSchemeStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/systemColorSchemeStore';
 import { reducedMotionStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/reducedMotionStore';
 import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type {
   DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
   DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
-  DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
   DEFAULT_ROW_EDIT_LOCALE_TEXT,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { EMPTY_TOTAL_ROW_CELLS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import {
   resolveSlotFromSignature,
@@ -134,7 +134,7 @@ import {
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
-import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
 import {
   createSelectedRowsInOrderCounter,
   getSelectAllState,

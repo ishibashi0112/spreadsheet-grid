@@ -10,7 +10,7 @@
 import type { CellCoord, GridColumn, GridSelection, RowModel } from '../model/gridTypes.unbound';
 import { normalizeCellRange } from '../model/gridSelectors';
 import { isSyntheticColumnKey } from './detailRow';
-import { isPasteSkippedRow } from './labelRows';
+import { isPasteSkippedRow } from './labelRowLookup';
 
 export const expandPasteMatrixToSelection = <T extends object,>(
   matrix: readonly (readonly string[])[],

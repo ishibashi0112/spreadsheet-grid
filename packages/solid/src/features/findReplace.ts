@@ -2,7 +2,7 @@
 //   機能です。置換の段の状態と書き込みのコントローラ(core)と、▸・置換の段・「選んだ範囲だけ」の範囲の色の部品をシェルへ
 //   渡します(React 版と同じ)。find の機能も要ります。
 import { createFindReplaceController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
-import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
 import type { GridFeature, GridFeatureParts } from './types';
 

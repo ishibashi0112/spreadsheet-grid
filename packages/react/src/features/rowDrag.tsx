@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 // 追加(英語対応): 行ドラッグの機能だけが使う文言(既定は localeTextRowDrag.ts。機能の localeText でシェルが埋める)。
-import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 
 type RowDragTexts = FeatureLocaleText<typeof DEFAULT_ROW_DRAG_LOCALE_TEXT>;

@@ -7,7 +7,7 @@ import { For, Show, createMemo, createSignal, createEffect } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import type { RowMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { physicalToLogicalScrollTop } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
-import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
 import {
   computeScrollHintRulerTicks,
   computeScrollHintTrack,
@@ -17,7 +17,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
 import type { RowModel } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
-import type { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { GridResolvedSlot, SolidGridTypes } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';

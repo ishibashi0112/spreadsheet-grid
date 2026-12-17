@@ -49,7 +49,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { withAnchorVisibility } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/editorVisibleBounds';
 import { createDateTimeEditorController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
-import type { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 
 // 時刻の一覧の幅の下限(「00:00」と余白)。
 const TIME_LIST_MIN_WIDTH = 96;

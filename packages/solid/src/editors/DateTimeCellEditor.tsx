@@ -43,7 +43,7 @@ import {
   createDateTimeEditorController,
   type DateTimeEditorHandlers,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
-import type { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { GridColumnEditor, GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';

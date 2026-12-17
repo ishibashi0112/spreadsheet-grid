@@ -13,7 +13,7 @@ import {
   type PrintSummaryInput,
 } from './printDocument';
 import { DEFAULT_GRID_LOCALE_TEXT } from './localeText';
-import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT, DEFAULT_PRINT_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT, DEFAULT_PRINT_LOCALE_TEXT } from './localeTextOptionalFeatures';
 import { localeTextEn } from '../locales/en';
 import { buildColumnGroupTree } from './columnGroups';
 import type { GridColumn } from '../model/gridTypes.unbound';

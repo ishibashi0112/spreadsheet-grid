@@ -1,6 +1,7 @@
 // 追加(1.12.0 / 検索と置換): findReplaceController のテストです(検索のコントローラとつないで、書いた行を返し直す)。
 import { describe, expect, it, vi } from 'vitest';
-import { createFindController, type FindScope } from './findController';
+import { createFindController } from './findController';
+import type { FindScope } from '../logic/findScope';
 import { createFindReplaceController, resolveFindScopeFromSelection } from './findReplaceController';
 import type { GridColumn, GridSelection, RowModel } from '../model/gridTypes.unbound';
 

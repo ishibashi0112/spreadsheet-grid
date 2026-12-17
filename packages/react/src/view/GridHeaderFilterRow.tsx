@@ -47,10 +47,8 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
 import { withFocusedHeaderFilterEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
-import type {
-  DEFAULT_FILTERING_LOCALE_TEXT,
-  DEFAULT_HEADER_FILTERS_LOCALE_TEXT,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_FILTERING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_HEADER_FILTERS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { ColumnFilterValue, GridColumn, GridResolvedSlots } from '../model/gridTypes';
 import type { GridPaneKind } from './GridHeaderRow';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';

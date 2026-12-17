@@ -5,7 +5,7 @@
 import type { GridAdvancedFilter, GridColumn } from '../model/gridTypes.unbound';
 import type { RowOrder } from '../logic/filtering';
 import { filterOrderByAdvancedFilter } from '../logic/advancedFilter';
-import { isSameOrder } from '../logic/labelRows';
+import { isSameOrder } from '../logic/labelRowLookup';
 
 // rows: 元の行 / order: 列フィルター済みの order / columns: 評価する列(非表示の列も含める)/ advancedFilter: 詳細フィルター
 //   (無ければ null)/ relativeDateKey: 相対日付のプリセットの範囲のキー(変わったら評価し直す)。

@@ -10,14 +10,16 @@
 import type { FindController, FindSnapshot } from '../controllers/findController';
 import type { FindReplaceController, FindReplaceSnapshot } from '../controllers/findReplaceController';
 import type { FindIndex } from '../logic/find';
-import type { TotalRowCells, TotalRowCellsResolver } from '../logic/totalRow';
+import type { TotalRowCells } from '../logic/totalRow';
+import type { TotalRowCellsResolver } from '../logic/totalRowCompute';
 import type { ImeInputController } from '../controllers/imeInputController';
 import type { canStartImeEdit, resolveImeEditText } from '../logic/imeInput';
-import type { ConditionalFormatStatsMap, ConditionalFormatStatsResolver } from '../logic/conditionalFormat';
+import type { ConditionalFormatStatsResolver } from '../logic/conditionalFormat';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { ChangeHighlightController } from '../controllers/changeHighlightController';
 import type { AutoHeightMeasurer, AutoHeightMeasureSnapshot } from '../controllers/autoHeightMeasurer';
 import type { buildRowHeightStore, createAutoHeightRowMetrics } from '../logic/rowHeightStore';
-import type { createRowHeightsResolver } from '../logic/rowHeights';
+import type { createRowHeightsResolver } from '../logic/rowHeightsResolver';
 import type { ColumnFilterStage } from './columnFilterStage';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import type { resolveRelativeDateFilterKey } from '../logic/filtering';
@@ -25,9 +27,10 @@ import type { SaveStatusController } from '../controllers/saveStatusController';
 import type { ChangeTracker, ChangeTrackerSnapshot } from '../controllers/changeTracker';
 import type { RowDiffer } from '../controllers/rowDiffer';
 import type { DiffStage } from './diffStage';
-import type { collectChangeTargets } from '../logic/changeNavigation';
+import type { collectChangeTargets } from '../logic/changeTargets';
 import type { GridChanges } from '../model/gridTypes.unbound';
-import type { buildGroupTree, flattenGroupTree } from '../logic/grouping';
+import type { flattenGroupTree } from '../logic/grouping';
+import type { buildGroupTree } from '../logic/groupTreeBuild';
 import type {
   collectTreeAncestors,
   followTreeRowsAfterToggle,

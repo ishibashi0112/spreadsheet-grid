@@ -12,7 +12,8 @@
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { GridNewRowDraft, GridViewState, GridViewStatePatch } from '../model/gridStore';
 import type { CellCoord, GridRowKey, GridUiState, NewRowAccess, RowModel } from '../model/gridTypes.unbound';
-import { confineSelectionToDataRows, NEW_ROW_KEY } from '../logic/newRow';
+import { NEW_ROW_KEY } from '../logic/newRow';
+import { confineSelectionToDataRows } from '../logic/newRowFeatureParts';
 import { getActiveElement } from '../utils/shadowDom';
 import { GRID_POPUP_SELECTOR } from '../controllers/escapeClaimController';
 import { isScrolledToBottom } from '../utils/scrollBottom';

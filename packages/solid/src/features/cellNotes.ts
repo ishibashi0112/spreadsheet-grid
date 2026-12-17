@@ -5,7 +5,7 @@
 //   ハンドルの openCellNote・エクスポートの notes につなぎます。機能セットに無い構成では cellNotes を渡してもメモは出ません
 //   (開発時に警告)。
 import { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
-import { DEFAULT_CELL_NOTES_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_CELL_NOTES_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { CellNoteEditorHost } from '../view/CellNoteEditorHost';
 import type { GridFeature, GridFeatureParts } from './types';
 

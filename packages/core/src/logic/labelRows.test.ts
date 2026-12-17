@@ -3,18 +3,20 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildLabelDisplay,
-  countLabelsBefore,
   createLabelFreeOrder,
   createLabelRowModel,
-  isSameOrder,
-  resolveDataRowNumber,
   resolveLabelRowLayout,
-  resolvePasteTargetViewIndexes,
   resolveSectionLabelViewIndex,
   resolveStickyLabel,
   wrapRowModelWithLabelRows,
   type LabelDisplay,
 } from './labelRows';
+import {
+  countLabelsBefore,
+  isSameOrder,
+  resolveDataRowNumber,
+  resolvePasteTargetViewIndexes,
+} from './labelRowLookup';
 import type { RowModel } from '../model/gridTypes.unbound';
 
 type Row = { id: string; kind?: 'label'; price: number };

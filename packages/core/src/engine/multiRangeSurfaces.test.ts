@@ -24,9 +24,9 @@ import type { GridPaneLayout } from '../logic/geometry';
 import { createGridAgentTools, type GridAgentTarget } from '../logic/gridAgentTools';
 import { buildCellContextMenuParams } from '../logic/contextMenuTarget';
 import { buildRevertMenuItems } from '../logic/changeTracking';
-import { confineSelectionToDataRows } from '../logic/newRow';
+import { confineSelectionToDataRows } from '../logic/newRowFeatureParts';
 import { DEFAULT_GRID_LOCALE_TEXT } from '../logic/localeText';
-import { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 
 type Row = { id: number; name: string };
 const rows: Row[] = [

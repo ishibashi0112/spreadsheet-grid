@@ -8,8 +8,8 @@ import { createImeInputController } from '../controllers/imeInputController';
 import { createChangeHighlightController } from '../controllers/changeHighlightController';
 import { createAutoHeightMeasurer } from '../controllers/autoHeightMeasurer';
 import { buildRowHeightStore, createAutoHeightRowMetrics } from '../logic/rowHeightStore';
-import { createRowHeightsResolver } from '../logic/rowHeights';
-import { createTotalRowCellsResolver } from '../logic/totalRow';
+import { createRowHeightsResolver } from '../logic/rowHeightsResolver';
+import { createTotalRowCellsResolver } from '../logic/totalRowCompute';
 import { canStartImeEdit, resolveImeEditText } from '../logic/imeInput';
 import { createConditionalFormatStatsResolver } from '../logic/conditionalFormat';
 import { createExportCommands } from './exportCommands';
@@ -19,7 +19,7 @@ import { createSaveStatusController } from '../controllers/saveStatusController'
 import { createChangeTracker } from '../controllers/changeTracker';
 import { createRowDiffer } from '../controllers/rowDiffer';
 import { createDiffStage } from './diffStage';
-import { collectChangeTargets } from '../logic/changeNavigation';
+import { collectChangeTargets } from '../logic/changeTargets';
 import { createExcelShortcutCommands } from './excelShortcutCommands';
 import { createNewRowController } from './newRowController';
 import { createPaginationController } from './paginationController';
@@ -28,7 +28,8 @@ import { multiRangeSelectionCore } from './multiRangeSelection';
 import { createRowEditController } from './rowEditController';
 import { createAdvancedFilterStage } from './advancedFilterStage';
 import { createPrintCommands } from './printCommands';
-import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
+import { flattenGroupTree } from '../logic/grouping';
+import { buildGroupTree } from '../logic/groupTreeBuild';
 import {
   collectTreeAncestors,
   followTreeRowsAfterToggle,
