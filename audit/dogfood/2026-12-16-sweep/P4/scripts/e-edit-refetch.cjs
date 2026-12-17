@@ -1,0 +1,35 @@
+const { open, sleep, waitLoaded, serverLog, cellBox } = require('./lib.cjs')
+const mode = process.argv[2] || 'refresh'
+;(async () => {
+  const { browser, page, consoleMsgs } = await open()
+  const out = { mode }
+  try {
+    await waitLoaded(page)
+    await sleep(500)
+    const n0 = (await serverLog(page)).length
+    await page.evaluate(() => { window.__serverConfig.delayQueue = [2500]; window.__serverConfig.saveDelay = [300, 300] })
+    const b = await cellBox(page, 3, 'city')
+    await page.mouse.click(b.x + 20, b.y + b.height / 2)
+    await page.keyboard.type('Edit中')
+    await sleep(200)
+    out.editorOpen = await page.evaluate(() => document.activeElement?.className)
+    // 取り直しを始める(エディタは開いたまま)
+    if (mode === 'refresh') await page.evaluate(() => window.__grid.current.refreshServerSide())
+    if (mode === 'filter') await page.evaluate(() => window.__grid.current.applyState({ filters: { globalText: '', columnFilters: { status: { kind: 'set', mode: 'include', values: ['休眠'] } } } }))
+    if (mode === 'sort') await page.evaluate(() => window.__grid.current.applyState({ sort: [{ columnKey: 'annualSales', direction: 'desc' }] }))
+    await sleep(500)
+    out.duringEditor = await page.evaluate(() => ({ active: document.activeElement?.className, val: document.activeElement?.value, refetching: !!document.querySelector('.ssg-root--refetching') }))
+    await page.keyboard.press('Enter')
+    await sleep(300)
+    out.afterEnter = await page.evaluate(() => ({ active: document.activeElement?.className, city3: document.querySelector('.ssg-body-row[data-row-key="3"] [data-ssg-col-key="city"]')?.textContent, bottom: document.querySelector('.ssg-bar--bottom')?.textContent }))
+    await sleep(3500)
+    await waitLoaded(page)
+    const log = (await serverLog(page)).slice(n0)
+    out.log = log.map((e) => `${e.at | 0} ${e.type} ${e.startIndex ?? ''}-${e.endIndex ?? ''} ${e.result} ${e.rows ? JSON.stringify(e.rows) : ''}`)
+    out.db3 = await page.evaluate(() => window.__customers[2].city)
+    out.final = await page.evaluate(() => ({ city3: document.querySelector('.ssg-body-row[data-row-key="3"] [data-ssg-col-key="city"]')?.textContent, firstKeys: [...document.querySelectorAll('.ssg-body-row[data-row-key]')].slice(0, 3).map((e) => e.getAttribute('data-row-key')), bars: [...document.querySelectorAll('.ssg-ssrm-error-bar')].map((e) => e.textContent), logs: [...document.querySelectorAll('[data-testid="logs"] li')].map((e) => e.textContent) }))
+  } catch (e) { out.error = String(e.stack || e) }
+  out.console = consoleMsgs.filter((m) => !m.includes('[vite]') && !m.includes('React DevTools') && !m.includes('find の replace'))
+  console.log(JSON.stringify(out, null, 1))
+  await browser.close()
+})()

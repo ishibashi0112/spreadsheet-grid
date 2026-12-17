@@ -1,0 +1,7 @@
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, sans-serif; font-size: 14px; }
+.app { display: flex; flex-direction: column; height: 100%; }
+.nav { display: flex; gap: 12px; padding: 6px 10px; border-bottom: 1px solid #ddd; }
+.screen { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 6px 10px; gap: 6px; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grid-area { flex: 1; min-height: 0; }

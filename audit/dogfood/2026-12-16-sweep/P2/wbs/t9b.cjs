@@ -1,0 +1,27 @@
+const { chromium } = require('playwright');
+const { cell, grid, findRow, filterLogs, visibleKeys } = require('./helpers.cjs');
+const tapEl = async (page, loc) => { const b = await loc.boundingBox(); await page.touchscreen.tap(b.x + Math.min(b.width / 2, 40), b.y + b.height / 2); return b; };
+const dump = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.ssg-body-row[data-pane="left"]')).map((r) => [r.getAttribute('data-row-key'), r.querySelector('[data-ssg-col-key="wbs"]')?.textContent, r.getBoundingClientRect().top|0]).sort((a,b)=>a[2]-b[2]).slice(0, 12));
+(async () => {
+  const base = process.argv[2] ?? 'http://localhost:3502';
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto(base + '/', { waitUntil: 'networkidle' });
+  await page.locator('.ssg-body-row').first().waitFor();
+  await page.waitForTimeout(800);
+  await tapEl(page, page.locator('.ssg-body-row[data-row-key="T0003"] .ssg-tree-toggle').first());
+  await page.waitForTimeout(400);
+  console.log('A', JSON.stringify(await dump(page)));
+  console.log('closed', await grid(page, (g) => g.getState().closedTreeRows?.length));
+  const nameCell = cell(page, 'T0004', 'name');
+  console.log('name box', await nameCell.boundingBox());
+  await tapEl(page, nameCell); await page.waitForTimeout(400);
+  console.log('B', JSON.stringify(await dump(page)));
+  await page.screenshot({ path: 'shots/09b-1.png' });
+  await tapEl(page, nameCell); await page.waitForTimeout(80); await tapEl(page, nameCell);
+  await page.waitForTimeout(400);
+  console.log('C', JSON.stringify(await dump(page)), await page.evaluate(() => document.activeElement.className));
+  await page.screenshot({ path: 'shots/09b-2.png' });
+  await browser.close();
+})();
