@@ -1,7 +1,8 @@
 // 追加(後から読む入口 2026-12-17): 全部入りと同じ props で書いたグリッドが、使う機能だけを後から読むための判定と読み込みです
 //   (React 版・Solid 版の入口 `/lazy`。フレームワークに依存しない)。
-//   - LAZY_FEATURE_NAMES: 後から読む機能(入口が最初から入れておく機能 = 既定で効く 10 の機能と、呼ぶ順番の決まったフックの
-//     4 つの機能は含まない)。
+//   - LAZY_FEATURE_NAMES: 後から読む機能(入口が最初から入れておく既定で効く 10 の機能は含まない)。
+//     変更(段 4): 呼ぶ順番の決まったフックの 4 つの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読みます。入口は
+//     フックだけを最初から持ち(中身が無い間は何もしない)、読み込んだ中身を同じフックへ渡します(表を作り直さない)。
 //   - resolveNeededLazyFeatures(props): 全部入りでその props がその機能を使うか(使うかもしれないものは使うとみなす)。
 //     開発時の警告の表(React 版 hooks/useUnregisteredFeatureWarnings / Solid 版 devWarnings)と違い、全部入りで効くかどうかで
 //     決めます(例: picker を書かない date の列もカレンダーを使う、行ごとのエディタの列はどのエディタにもなりうる)。
@@ -42,6 +43,11 @@ export const LAZY_FEATURE_NAMES = [
   'labelRow',
   'grouping',
   'treeData',
+  // 追加(段 4): フックの 4 つの機能(入口が最初から持つのはフックだけ)。
+  'fillHandle',
+  'rowDrag',
+  'contextMenu',
+  'serverSide',
 ] as const;
 
 export type LazyFeatureName = (typeof LAZY_FEATURE_NAMES)[number];
@@ -81,6 +87,8 @@ export type LazyFeatureNeedProps = {
   enableAdvancedFilter?: boolean | undefined;
   printShortcut?: boolean | undefined;
   enableContextMenu?: unknown;
+  fillHandle?: unknown;
+  enableRowDrag?: boolean | undefined;
   getContextMenuItems?: unknown;
   cellNotes?: unknown;
   onCellNotesChange?: unknown;
@@ -142,6 +150,11 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   // 列メニューのグループ化の入口は rowGroup を書いた列(false を含む)があれば出る(シェルと同じ)。serverSide では効かない。
   grouping: (props) => props.dataSource == null && props.columns.some((column) => column.rowGroup !== undefined),
   treeData: (props) => props.treeData !== undefined || props.onTreeRowOpenChange !== undefined,
+  fillHandle: (props) => isSet(props.fillHandle),
+  rowDrag: (props) => props.enableRowDrag === true,
+  // 標準の項目('standard')もメニューの窓はこの機能。
+  contextMenu: (props) => isSet(props.enableContextMenu),
+  serverSide: (props) => props.dataSource != null,
 };
 
 // props が使う、後から読む機能(LAZY_FEATURE_NAMES の順)。

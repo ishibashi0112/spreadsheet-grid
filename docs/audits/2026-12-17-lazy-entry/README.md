@@ -12,7 +12,7 @@
 | 1 | core のエンジンで機能の部品を後から差し替える口(`engine.setFeatures`)と React 版のシェル。全部入りのテストを「機能が後から届く」形でも回す `test:late` | 済 |
 | 2 | React 版の新しい入口 `/lazy`(props から要る機能を選んで読む・読み込み中の骨組み・印刷は呼ばれたときに読む・SSR) | 済 |
 | 3 | core のモジュールの分け直し(本体が使う関数と機能だけが使う関数を別のファイルへ。`/lazy` の初期 JS に機能だけのコードが入らないように) | 済 |
-| 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | まだ |
+| 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | まだ |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | まだ |
 | 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | まだ |
@@ -41,7 +41,7 @@
 ## 段 2: React 版の新しい入口 `/lazy`
 
 - 入口 `@ishibashi0112/spreadsheet-grid/lazy`(`src/lazy.ts`。中身は再エクスポートだけ)。公開するのは `SpreadsheetGrid`(後から読む版)・`preloadGridFeatures(names?)`・型 `GridFeatureName` と、全部入りの入口と同じ `src/common.ts` のもの。dist は `/lite` と同じビルド(`vite.lite.config.ts`)で、機能の部品のチャンクを `/lite` と共有する(`dist/lazy.js` は再エクスポートだけ・後から読む機能を入口から静的に読まない = `size:check` の `checkLazyDistShape`)。
-- 要る機能の判定は core `logic/lazyFeatures.ts` の `resolveNeededLazyFeatures(props)`(表 `NEEDS`。props と列定義から 29 の機能のどれを使うか)。後から読まない 14 の機能(既定で有効な 10 = 列フィルター・列メニュー・ツールパネル・列の自動幅・列の入れ替え・Excel のキー・複数の範囲・動き・選択の集計・エクスポートと、呼ぶ順番が決まったフックの 4 = フィルハンドル・行のドラッグ・右クリック・serverSide)は入口に入れる(フックの 4 つは段 4)。
+- 要る機能の判定は core `logic/lazyFeatures.ts` の `resolveNeededLazyFeatures(props)`(表 `NEEDS`。props と列定義から 29 の機能のどれを使うか。段 4 で 33)。後から読まない 14 の機能(既定で有効な 10 = 列フィルター・列メニュー・ツールパネル・列の自動幅・列の入れ替え・Excel のキー・複数の範囲・動き・選択の集計・エクスポートと、呼ぶ順番が決まったフックの 4 = フィルハンドル・行のドラッグ・右クリック・serverSide)は入口に入れる(フックの 4 つは段 4)。
 - 読み込みは core `createLazyFeatureLoader`(機能ごとの `import()` の結果を置く外部ストア。React 版は `src/lazyFeatureLoader.ts`)。グリッドは一度使った機能を覚え(props から外しても読み直さない・外さない)、まだ届いていない機能があれば:
   - 表を作る前: 骨組み(1.15.0 の `loading` の見た目。行・`ref`・通知は無し、`inert` で触れない)を描き、そろってから本物の表を作る(`ref` はこのときに渡る)。
   - 表を作った後(props で機能が増えた): 表は作り直さず `loading` の見た目で待ち、届いたらエンジンへ差し込む(段 1)。選択・並べ替え・元に戻すの履歴はそのまま。
@@ -75,3 +75,14 @@
 - 別に直したもの: `import { type X } from '…'`(中身がすべて型)は `verbatimModuleSyntax` で副作用の import(`import '…'`)として残り、モジュールを初期 JS に入れていた(React 版の `view/GridBodyLayer` の条件付き書式)。すべて `import type` に。
 - 大きさ: `/lazy` の機能を使わない表 230.82 → 216.01KB(全部入り 303.05KB から -87KB)。全部入り・`/lite`・standard は ±0.1KB、Solid 版 standard は +0.23KB(並びの変化による gzip の揺れ。段 7 で 4 つの道具で測り直す)。`lazy` の上限は実測 + 0.5KB の 216.6KB へ詰めた。
 - `/lite` + 後から読まない 14 の機能(206.86KB)との残りの差 約 9KB のうち、約 7KB(minify 後 6.9KB)は `/lazy` の仕組み(読み込みのストア・要る機能の表・骨組み)、残りはフックの 4 つの機能(右クリック・フィルハンドル・行のドラッグ・serverSide)が使う文言・右クリックの項目・詳細フィルターの読み方で、段 4 でこれらを後から読むと一緒に消える。
+
+## 段 4: フックの 4 つの機能も後から読む
+
+- フィルハンドル・行のドラッグ・右クリック・serverSide は、シェルの決まった位置で `features.X.useX(...)` と呼ぶフックの機能(フックと effect の順番 = 処理の順番を変えないため)。代役のフックを本物のフックへ差し替えるとフックの順番が変わる(React は表を作り直すか、"Rendered more hooks" で止まる)ので、どの機能も「器」と「中身」に分けた:
+  - 器(`features/<名前>Host.tsx` の `use<名前>Host(args, impl)`): React のフックの並びは中身があっても無くても同じ。重い値は import しない(型だけ)。中身が無い間は何もしない結果を返す。
+  - 中身(`<名前>Impl`): core のコントローラを作る関数・判定の関数・描く部品。全部入りと `/lite` の機能の部品(`features/<名前>`)は器に中身を付けて呼ぶ(`(args) => use<名前>Host(args, <名前>Impl)`)。
+  - コントローラのフック(`hooks/useFillHandleController` / `useRowDragController` / `useCellContextMenuController` / `useServerSideRowModel`)は作る関数を引数で受け、`hooks/useController` の新しい `useLateController(作る関数か undefined, …)` で作る(無い間は null、届いたら描く途中で作り、外したら片付ける)。購読するスナップショットは無い間は空の値。
+  - `/lazy` は最初は器だけ(`<名前>HostFeature`)を入れ、届いたら機能の部品(同じ器に中身を付けたもの)へ差し替える。器は同じなのでフックの順番は変わらず、表を作り直さない。
+- `LAZY_FEATURE_NAMES` に 4 つを足した(全部で 33。`fillHandle` を書いた・`enableRowDrag`・`enableContextMenu`(`'standard'` も)・`dataSource`)。`/lazy` が最初から入れるのは既定で有効な 10 の機能だけ。
+- テスト: `lazy.integration.test.tsx` に 2 本(表ができた後にフィルハンドル・行のドラッグ・右クリックを足すと作り直さずに届き、フックの順番の警告が出ない / serverSide の表は届くまで骨組みで、届いたら行を取る)、計 10 本。`test:late` の 3 つの形と全部のゲートが通る(vp test 4,590・Solid 583 は開発 / 本番の変換と SSR 13)。Solid 版の本番の変換の `idioms.test.tsx`(S5-21 の「速く続けて打つ」)が全体を回したときに 2 回落ちて 3 回目は通った(1 本だけなら 3 回とも通る。この段の変更は Solid 版に触れていないので、時間で決まるテストの揺れ。段 9 で様子を見る)。
+- 大きさ: `/lazy` の機能を使わない表 216.01 → 195.22KB(全部入り 303.82KB から -109KB)。`lazy` の上限を 195.8KB へ詰めた。全部入りは器と中身に分けた分(中身の表のプロパティの名前・無い間の結果・`useLateController`)で +0.77KB(303.05 → 303.82KB)、仮の上限を今の値 + 0.5KB の 304.4KB に(段 7 で詰めてからユーザーに確かめる)。`/lite`・standard・Solid 版は不変。

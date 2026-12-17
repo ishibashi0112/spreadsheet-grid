@@ -52,3 +52,36 @@ export function useController<Args, C extends ControllerLike<Args>>(
   useControllerLifecycle(controller, args, timing);
   return controller;
 }
+
+// 追加(後から読む入口 2026-12-17 段 4): 後から届く部品(part)からコントローラを作る useController です。part が無い間は null を
+//   返し、届いたら(part が替わったら)その描画の中で作り直します(描く途中の setState = 前の値から導く形。シェルの
+//   useFeaturePart と同じ)。前のコントローラは effect の片付けで dispose します。part が最初から変わらない(全部入り・/lite)
+//   なら useController と同じ動き(生成はマウント時に 1 回・update はレイアウト effect・dispose はアンマウント)で、hook の数と
+//   種類も part の有無で変わりません(入口 /lazy で部品が後から届いても hook の順番が崩れない)。
+export function useLateController<P, Args, C extends ControllerLike<Args>>(
+  part: P | undefined,
+  create: (part: P) => C,
+  args: Args,
+  timing: ControllerUpdateTiming = 'layout',
+): C | null {
+  const [state, setState] = useState(() => ({
+    part,
+    controller: part === undefined ? null : create(part),
+  }));
+  let controller = state.controller;
+  if (state.part !== part) {
+    const next = { part, controller: part === undefined ? null : create(part) };
+    setState(next);
+    controller = next.controller;
+  }
+  const useUpdateEffect = timing === 'passive' ? useEffect : useIsomorphicLayoutEffect;
+  useUpdateEffect(() => {
+    controller?.update(args);
+  });
+  useEffect(() => {
+    return () => {
+      controller?.dispose?.();
+    };
+  }, [controller]);
+  return controller;
+}

@@ -1,8 +1,10 @@
 // 追加(後から読む入口 2026-12-17): 入口 `/lazy` の SpreadsheetGrid です。全部入りと同じ props・ハンドル・型で書けて、
 //   props が使う機能だけをグリッドが自分で後から読み込みます(使わない機能のコードは読まない)。
 //   - 最初から入れておく機能: 既定で効く 10 の機能(フィルター・列メニュー・ツールパネル・列幅の自動調整・列の並べ替え・
-//     Excel のキー・複数の範囲・動き・選択範囲の集計・エクスポート)と、シェルが決まった順番で呼ぶフックの 4 つの機能
-//     (フィルハンドル・行ドラッグ・右クリックメニュー・サーバーサイド行モデル)。どれも要らない表は全部入りと同じに同期で描きます。
+//     Excel のキー・複数の範囲・動き・選択範囲の集計・エクスポート)。どれも要らない表は全部入りと同じに同期で描きます。
+//   - シェルが決まった順番で呼ぶフックの 4 つの機能(フィルハンドル・行ドラッグ・右クリックメニュー・サーバーサイド行モデル。
+//     変更(段 4)): フックだけを最初から入れ(features/<名前>Host。中身が無い間は何もしない)、中身は後から読む機能と同じに
+//     読みます。読んだ部品も同じフックを同じ順番で呼ぶので、表ができた後に増えても表を作り直さずに差し替えられます。
 //   - 後から読む機能(core logic/lazyFeatures の LAZY_FEATURE_NAMES): props から要るものを決め(resolveNeededLazyFeatures)、
 //     /lite と同じ機能ごとのチャンクを動的 import で読みます。最初の描画で足りなければ、読めるまで読み込み中の骨組み
 //     (1.15.0 の loading と同じ見た目。行も通知も無く、操作もできない)を出し、そろったら本物の表を新しく作ります
@@ -26,24 +28,24 @@ import { resolveDisabledFeatureProps } from './disabledFeatureProps';
 import { columnAutosizeFeature } from './features/columnAutosize';
 import { columnMenuFeature } from './features/columnMenu';
 import { columnReorderFeature } from './features/columnReorder';
-import { contextMenuFeature } from './features/contextMenu';
+import { contextMenuHostFeature } from './features/contextMenuHost';
 import { excelShortcutsFeature } from './features/excelShortcuts';
 import { exportFeature } from './features/export';
-import { fillHandleFeature } from './features/fillHandle';
+import { fillHandleHostFeature } from './features/fillHandleHost';
 import { filteringFeature } from './features/filtering';
 import { motionExtrasFeature } from './features/motionExtras';
 import { multiRangeSelectionFeature } from './features/multiRangeSelection';
 import { resolveGridShellFeatures } from './features/resolve';
-import { rowDragFeature } from './features/rowDrag';
+import { rowDragHostFeature } from './features/rowDragHost';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
-import { serverSideFeature } from './features/serverSide';
+import { serverSideHostFeature } from './features/serverSideHost';
 import { toolPanelFeature } from './features/toolPanel';
 import type { GridFeatures, GridShellFeatures, ReactGridFeatures } from './features/types';
 import { featureLoader } from './lazyFeatureLoader';
 import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
 import { withRefProp } from './withRefProp';
 
-// 最初から入れておく機能です(既定で効く 10 と、フックの 4 つ)。
+// 最初から入れておく機能です(既定で効く 10)。
 const STATIC_FEATURES = {
   filtering: filteringFeature,
   columnMenu: columnMenuFeature,
@@ -55,11 +57,14 @@ const STATIC_FEATURES = {
   motionExtras: motionExtrasFeature,
   selectionAggregates: selectionAggregatesFeature,
   export: exportFeature,
-  fillHandle: fillHandleFeature,
-  rowDrag: rowDragFeature,
-  contextMenu: contextMenuFeature,
-  serverSide: serverSideFeature,
 } satisfies GridFeatures as unknown as ReactGridFeatures;
+// 追加(段 4): フックの 4 つの機能は、中身なしの部品(フックだけ)から始めます(読んだら中身つきの部品へ替わる)。
+const HOST_FEATURES: Pick<GridShellFeatures, 'fillHandle' | 'rowDrag' | 'contextMenu' | 'serverSide'> = {
+  fillHandle: fillHandleHostFeature,
+  rowDrag: rowDragHostFeature,
+  contextMenu: contextMenuHostFeature,
+  serverSide: serverSideHostFeature,
+};
 
 type LoadedFeatures = ReturnType<typeof featureLoader.getSnapshot>;
 const NOTHING_LOADED: LoadedFeatures = {};
@@ -129,7 +134,7 @@ const resolveFeatureSet = (loaded: LoadedFeatures, names: readonly LazyFeatureNa
   const key = available.join(',');
   let features = featureSets.get(key);
   if (features === undefined) {
-    const parts: Record<string, unknown> = { ...STATIC_FEATURES, print: deferredPrintFeature };
+    const parts: Record<string, unknown> = { ...STATIC_FEATURES, ...HOST_FEATURES, print: deferredPrintFeature };
     for (const name of available) {
       parts[name] = loaded[name];
     }

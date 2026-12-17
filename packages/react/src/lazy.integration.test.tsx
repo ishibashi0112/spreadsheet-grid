@@ -3,17 +3,24 @@
 //   - 要る機能があれば骨組み(行も通知も無く、操作できない)を出し、そろったら本物の表を新しく作る。ref はそれまで null。
 //   - 先に読んでおけば最初の描画から本物の表。表ができた後に props で増えた機能は、表を作り直さずに差し込む(届くまで loading)。
 //   - ハンドルの print() は呼ばれたときに印刷の機能を読む。読み込みの失敗は console.error で、その機能なしで描く。
+//   - 追加(段 4): フックの 4 つの機能(フィルハンドル・行ドラッグ・右クリック・serverSide)は、入口がフックだけを最初から持ち、
+//     中身が後から届いてもフックの順番が変わらない(表を作り直さない・React の警告が出ない)。
 //   読み込みの状態はページで 1 つ(モジュールの中)なので、テストごとに vi.resetModules で読み直します。
 // @vitest-environment jsdom
 import { StrictMode, createRef } from 'react';
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { render, cleanup, act, waitFor } from '@testing-library/react';
+import { render, cleanup, act, waitFor, fireEvent } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { SpreadsheetGrid as FullSpreadsheetGrid } from './SpreadsheetGrid';
 import * as full from './index';
 import { installJsdomLayoutStubs } from './testing';
-import type { GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
+import type {
+  GridColumn,
+  ServerSideDataSource,
+  SpreadsheetGridHandle,
+  SpreadsheetGridProps,
+} from './model/gridTypes';
 
 type Row = { id: number; parentId: number | null; name: string; qty: number };
 const rows: Row[] = [
@@ -147,6 +154,67 @@ describe('/lazy の入口', () => {
     expect(ref.current?.getState().sort).toEqual([{ columnKey: 'qty', direction: 'asc' }]);
     expect(selection).toHaveLength(1);
     expect(ref.current?.getSelectionRanges()).toEqual(selection);
+  });
+
+  it('表ができた後にフィルハンドル・行ドラッグ・右クリックを足すと、表を作り直さずに中身が届く(段 4)', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const error = vi.spyOn(console, 'error');
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onSelect = vi.fn();
+    const props = { rows, columns, rowKeyGetter, height: 300, ref, onRowsChange: () => {} };
+    const { container, rerender } = render(<SpreadsheetGrid<Row> {...props} />);
+    const handle = ref.current;
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } });
+    });
+    expect(container.querySelector('.ssg-fill-handle')).toBeNull();
+    rerender(
+      <SpreadsheetGrid<Row>
+        {...props}
+        fillHandle
+        enableRowDrag
+        enableContextMenu
+        getContextMenuItems={() => [{ label: '選ぶ', onSelect }]}
+      />,
+    );
+    await waitFor(() => expect(container.querySelector('.ssg-fill-handle')).not.toBeNull());
+    expect(container.querySelector('[data-ssg-col-key="__ssg_row_drag_handle__"]')).not.toBeNull();
+    expect(ref.current).toBe(handle);
+    const cell = container.querySelector<HTMLElement>('.ssg-body-cell[data-ssg-col-key="qty"]');
+    act(() => {
+      fireEvent.contextMenu(cell!, { clientX: 10, clientY: 10, button: 2 });
+    });
+    const menu = await waitFor(() => {
+      const found = document.querySelector('[role="menu"]');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(menu.textContent).toContain('選ぶ');
+    // フックの順番が変わったときの React の警告("Rendered more hooks" ほか)が出ていない。
+    expect(error.mock.calls.filter((call) => /hook/i.test(String(call[0])))).toEqual([]);
+  });
+
+  it('serverSide の表は届くまで骨組み、届いたら行を取りに行く(段 4)', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const getRows = vi.fn<ServerSideDataSource<Row>['getRows']>((params) =>
+      Promise.resolve({ rows: rows.slice(params.startIndex, params.endIndex), totalRowCount: rows.length }),
+    );
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        rows={[]}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+        dataSource={{ getRows }}
+        ref={ref}
+      />,
+    );
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(ref.current).toBeNull();
+    await waitFor(() => expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']));
+    expect(getRows).toHaveBeenCalled();
+    expect(ref.current?.getRowCounts().total).toBe(3);
   });
 
   it('ハンドルの print() は呼ばれたときに印刷の機能を読んでから印刷する(StrictMode でも)', async () => {

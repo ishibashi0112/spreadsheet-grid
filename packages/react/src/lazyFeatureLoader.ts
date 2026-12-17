@@ -39,6 +39,11 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   labelRow: () => import('./features/labelRow').then((module) => module.labelRowFeature),
   grouping: () => import('./features/grouping').then((module) => module.groupingFeature),
   treeData: () => import('./features/treeData').then((module) => module.treeDataFeature),
+  // 追加(段 4): フックの 4 つの機能(入口はフックだけを最初から持ち、ここで中身つきの部品を読む)。
+  fillHandle: () => import('./features/fillHandle').then((module) => module.fillHandleFeature),
+  rowDrag: () => import('./features/rowDrag').then((module) => module.rowDragFeature),
+  contextMenu: () => import('./features/contextMenu').then((module) => module.contextMenuFeature),
+  serverSide: () => import('./features/serverSide').then((module) => module.serverSideFeature),
 };
 
 export const featureLoader = /* @__PURE__ */ createLazyFeatureLoader<LazyFeatureName, unknown>(FEATURE_LOADERS);

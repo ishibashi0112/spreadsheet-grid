@@ -44,14 +44,22 @@ describe('resolveNeededLazyFeatures', () => {
     expect(needs({ editMode: 'row' })).toEqual(['rowEdit']);
     expect(needs({ enableAdvancedFilter: true })).toEqual(['advancedFilter']);
     expect(needs({ printShortcut: true })).toEqual(['print']);
-    expect(needs({ enableContextMenu: 'standard' })).toEqual(['standardContextMenu']);
+    // 標準の項目もメニューの窓は contextMenu。
+    expect(needs({ enableContextMenu: 'standard' })).toEqual(['standardContextMenu', 'contextMenu']);
     // 自分の項目の表は、getContextMenuItems が標準の項目の名前を返せるので読む。
-    expect(needs({ enableContextMenu: true })).toEqual([]);
-    expect(needs({ enableContextMenu: true, getContextMenuItems: () => [] })).toEqual(['standardContextMenu']);
+    expect(needs({ enableContextMenu: true })).toEqual(['contextMenu']);
+    expect(needs({ enableContextMenu: true, getContextMenuItems: () => [] })).toEqual(['standardContextMenu', 'contextMenu']);
     expect(needs({ onCellNotesChange: () => {} })).toEqual(['cellNotes']);
     expect(needs({ autoHeight: true, getRowHeight: () => 40 })).toEqual(['autoHeight', 'rowHeights']);
     expect(needs({ labelRow: {} })).toEqual(['labelRow']);
     expect(needs({ treeData: {} })).toEqual(['treeData']);
+    // 段 4: フックの 4 つの機能。
+    expect(needs({ fillHandle: true })).toEqual(['fillHandle']);
+    expect(needs({ fillHandle: { direction: 'y' } })).toEqual(['fillHandle']);
+    expect(needs({ enableRowDrag: true })).toEqual(['rowDrag']);
+    expect(needs({ enableRowDrag: false, fillHandle: false })).toEqual([]);
+    expect(needs({ dataSource: {} })).toEqual(['serverSide']);
+    expect(needs({ dataSource: null })).toEqual([]);
   });
 
   it('列の指定で使う機能', () => {
@@ -68,7 +76,7 @@ describe('resolveNeededLazyFeatures', () => {
     expect(needs({ columns: [{ editorForRow: () => undefined }] })).toEqual(['selectSearch', 'dateTimeEditors', 'multiSelect']);
     // rowGroup を書いた列(false を含む)があれば列メニューのグループ化を使う。serverSide では効かない。
     expect(needs({ columns: [{ rowGroup: false }] })).toEqual(['grouping']);
-    expect(needs({ columns: [{ rowGroup: true }], dataSource: {} })).toEqual([]);
+    expect(needs({ columns: [{ rowGroup: true }], dataSource: {} })).toEqual(['serverSide']);
   });
 
   it('名前の表に重なりが無い', () => {
