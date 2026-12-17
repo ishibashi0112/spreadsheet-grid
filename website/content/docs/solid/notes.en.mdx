@@ -30,7 +30,7 @@ Things to keep in mind when using the Solid version (`@ishibashi0112/spreadsheet
 
 ## Picking the features you ship
 
-`SpreadsheetGrid` includes every feature (about 329KB gzip of JS loaded up front; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 26KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest stay out of your bundle (about 151KB with no features, about 186KB with the `standardFeatures` preset). Unlike the React version, the feature parts are imported from the same entry point (there is no `/lite`). Feature names and what they contain are as in [reduce the bundle size](/en/docs/guides/lite) (the part names are the same too).
+`SpreadsheetGrid` includes every feature (about 330KB gzip of JS loaded up front; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 26KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest stay out of your bundle (about 152KB with no features, about 187KB with the `standardFeatures` preset). Unlike the React version, the feature parts are imported from the same entry point (there is no `/lite`). Feature names and what they contain are as in [reduce the bundle size](/en/docs/guides/lite) (the part names are the same too).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid-solid'

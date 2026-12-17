@@ -1,0 +1,107 @@
+---
+title: 使う機能だけを後から読む(/lazy)
+description: 全部入りと同じ書き方のまま、props が使う機能だけを表が後から読み込み、初期読み込みの JS を約 3 分の 2 にする
+---
+
+`SpreadsheetGrid` は全機能入りで、初期読み込みの JS は約 305KB(gzip)です。`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込みます。使わない機能のコードは読み込みません。
+
+全部入りから移るときは、import の行を書き換えるだけです。
+
+`/lazy` は 2.1.0 で追加しました。Solid 版にも同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` があります。このページのコードは Solid のタブで Solid 版の書き方になります。
+
+```tsx tab="React"
+// import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
+import '@ishibashi0112/spreadsheet-grid/style.css';
+
+export function OrdersTable() {
+  // 全部入りと同じ書き方。find を渡したので、検索の機能を読み込んでから表を描く
+  return <SpreadsheetGrid rows={rows} columns={columns} rowKeyGetter={(row) => row.id} find />;
+}
+```
+```tsx tab="Solid"
+// import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid';
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+import '@ishibashi0112/spreadsheet-grid-solid/style.css';
+
+export function OrdersTable() {
+  // 全部入りと同じ書き方。find を渡したので、検索の機能を読み込んでから表を描く
+  return <SpreadsheetGrid rows={rows()} columns={columns} rowKeyGetter={(row) => row.id} find />;
+}
+```
+
+## 試してみる
+
+機能を選ぶと、その prop を渡します。下の一覧に、チェックを入れて読み込んだ JS のファイルを機能ごとに出します(同じ機能を 2 回目に選んでも読み直しません)。
+
+<LazyDemo />
+
+## どれだけ小さくなるか
+
+| 構成 | 初期 JS(gzip) |
+| --- | --- |
+| 全部入り(`SpreadsheetGrid`) | 約 305KB |
+| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 196KB |
+| `/lite` + `standardFeatures`(参考) | 約 171KB |
+| `/lite` 機能なし(参考) | 約 141KB |
+
+esbuild で minify し、React を外部化して計測した値です(`@tanstack/virtual-core` を含む)。全部入りと `/lazy` をバンドラーごとに比べると、Vite 8 は約 293 → 約 204KB、webpack 5 は約 296 → 約 191KB、Next.js 16 の Turbopack は約 307 → 約 197KB でした。Solid 版は全部入りの約 330KB → 約 213KB です(solid-js は含めない)。
+
+後から読む機能を使うと、その機能のファイルを表を描く前に読みます。1 つの機能で増える大きさは、[API リファレンス](/docs/api/lite)の `/lite` の表の「目安」とほぼ同じです。
+
+## `/lite` との違い
+
+| | `/lazy` | `/lite` |
+| --- | --- | --- |
+| 書き方 | 全部入りと同じ(import の行だけ替える) | `createSpreadsheetGrid({ features })` で機能を選ぶ |
+| どの機能を入れるか | props を見て表が決める | 自分で選ぶ |
+| 初期 JS | 約 196KB | 約 141〜176KB |
+| 使わない機能 | 読み込まない | バンドルに入らない |
+| 後から読む機能を使う表 | 読み込むまで骨組みを出す | すぐ描く(機能は最初から入っている) |
+| 途中で機能を足す | props を足せば読む | 別の組み合わせのコンポーネントに切り替える |
+
+まず書き方を変えずに小さくしたいときは `/lazy`、使う機能が決まっていて、もっと小さくしたいときや骨組みを出したくないときは `/lite` を選んでください。`/lite` については[バンドルを小さくする](/docs/guides/lite)にあります。
+
+## 読み込みのようす
+
+- **最初から入っている機能**: 本体(表示・選択・キー操作・編集・コピー / 貼り付け・元に戻す・ソート・行選択・展開行など)と、全部入りで prop を書かずに効く 10 の機能(列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計・エクスポート)です。これだけで足りる表は、全部入りと同じにすぐ描きます。
+- **後から読む機能**: 検索・ページ送り・合計行・条件付き書式・フィルハンドル・SSRM(`dataSource`)など 33 の機能です。どの prop で読むかは [API リファレンス](/docs/api/lite)の表にあります。表は描く前に props を見て要る機能を決め、まだ読んでいなければ読み込みます。
+- **読み込むまで**は、読み込み中の骨組み(`loading` と同じ見た目)を出します。行・通知・操作は無く、`ref` は `null` です。そろったら表を描きます(骨組みの間に変えた状態は持ち越しません)。同じページの表は読んだ機能を共有し、2 つ目からはすぐ描きます。
+- **表ができた後に props で機能を足したとき**は、表を作り直さずに差し込みます(選択・スクロール位置・元に戻すの履歴などは残ります)。届くまでは `loading` と同じく編集を止めます。一度使った機能はその表では外しません(prop を外せば、全部入りと同じく何もしません)。
+- **ハンドルの `print()`** は、呼んだときに印刷の機能を読みます(`printShortcut` を渡した表は最初から読みます)。
+- **読み込みに失敗した機能**は `console.error` に出し、その表ではその機能なしで描きます。次に読むときに読み直します。
+
+骨組みを出したくない画面では、表を出す前に `preloadGridFeatures` で読んでおけます(名前を省くと、後から読むすべての機能)。
+
+```tsx tab="React"
+import { preloadGridFeatures } from '@ishibashi0112/spreadsheet-grid/lazy';
+
+// 表のある画面へ移る前(リンクにポインターが乗ったときなど)に読んでおく
+preloadGridFeatures(['find', 'pagination']).catch(() => {
+  // 失敗しても、表を描くときに読み直す
+});
+```
+```tsx tab="Solid"
+import { preloadGridFeatures } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+// 表のある画面へ移る前(リンクにポインターが乗ったときなど)に読んでおく
+preloadGridFeatures(['find', 'pagination']).catch(() => {
+  // 失敗しても、表を描くときに読み直す
+});
+```
+
+## サーバーで描くとき
+
+後から読む機能を使う表は、サーバーとハイドレーションの最初の描画では骨組みを描き、ブラウザで機能を読み込んでから表を描きます(サーバーとブラウザで食い違いません)。後から読む機能を使わない表は、全部入りと同じに描きます。
+
+<FrameworkOnly framework="react">Next.js(App Router)では、全部入りと同じく、グリッドを描くコンポーネントを `'use client'` のファイルに置いてください([Next.js](/docs/react/nextjs))。</FrameworkOnly>
+
+## テスト
+
+`/lazy` のグリッドは、使う機能を読むまで骨組みで、行がありません。描いた直後に同期で表を確かめるテストでは、先に `preloadGridFeatures()` を `await` してください。列フィルターやツールパネルを開くときの `preloadGridPopups` も、同じ `/lazy` の入口から import します([テスト(jsdom)](/docs/guides/testing#ポップオーバーを開くテスト))。`findBy*` / `waitFor` で表示を待つテストなら、無くても動きます。
+
+## 注意
+
+- 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入ります。どちらかの入口に揃えてください。`/lite` とは機能ごとのファイルを共有するので、同じページで混ぜても二重になりません(React 版)。
+- 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提です。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめています。
+- 後から読む機能を多く使う表では、共通部分を機能ごとに分けて持つぶん、合計は全部入りより大きくなります。ほとんどの機能を使う表は、全部入りの方が小さいことがあります。

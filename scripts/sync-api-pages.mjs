@@ -78,13 +78,16 @@ export const PAGES = [
   },
   {
     file: 'lite.mdx',
-    title: '/lite(機能を選んで組み込む)',
-    description: 'createSpreadsheetGrid と 34 の機能の部品、プリセット standardFeatures、サイズ',
+    // 変更(後から読む入口 2026-12-17): 入口 /lazy の節も同じページに置きます(どちらもバンドルを小さくする入口)。
+    title: '/lite と /lazy(バンドルを小さくする)',
+    description:
+      'createSpreadsheetGrid と 43 の機能の部品・プリセット standardFeatures、使う機能だけを後から読む /lazy の SpreadsheetGrid、サイズ',
     en: {
-      title: '/lite (picking the features you ship)',
-      description: 'createSpreadsheetGrid and the 34 feature parts, the standardFeatures preset, sizes',
+      title: '/lite and /lazy (smaller bundles)',
+      description:
+        'createSpreadsheetGrid with the 43 feature parts and the standardFeatures preset, the /lazy SpreadsheetGrid that loads only the features it uses, sizes',
     },
-    sections: ['機能を選んで組み込む'],
+    sections: ['機能を選んで組み込む', '使う機能だけを後から読む'],
   },
   {
     file: 'ai.mdx',

@@ -205,6 +205,25 @@ beforeAll(async () => {
 
 `/lite` の `createSpreadsheetGrid` で作ったグリッドでは、`preloadGridPopups` も `@ishibashi0112/spreadsheet-grid/lite` から import してください(入口ごとに部品が別です)。Solid 版は入口が 1 つなので、本体の入口のものが `createSpreadsheetGrid` のグリッドにも効きます。
 
+`/lazy` の `SpreadsheetGrid` は、使う機能を読み終えるまで操作できない骨組みを描きます。表ができた後の中身を同期で確かめるテストでは、先に `preloadGridFeatures()` で機能を読んでおいてください(引数なしで後から読むすべての機能、名前の配列でその機能だけ)。`preloadGridPopups` も同じ `/lazy` の入口から import します。
+
+```ts tab="React"
+import { beforeAll } from 'vitest';
+import { preloadGridFeatures, preloadGridPopups } from '@ishibashi0112/spreadsheet-grid/lazy';
+
+beforeAll(async () => {
+  await Promise.all([preloadGridFeatures(), preloadGridPopups()]);
+});
+```
+```ts tab="Solid"
+import { beforeAll } from 'vitest';
+import { preloadGridFeatures, preloadGridPopups } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+beforeAll(async () => {
+  await Promise.all([preloadGridFeatures(), preloadGridPopups()]);
+});
+```
+
 `findBy*` / `waitFor` で表示を待つテストなら、`preloadGridPopups()` は無くても動きます。
 
 ## 偽のタイマーを使うとき

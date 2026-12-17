@@ -16,7 +16,7 @@
 | 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | 済 |
 | 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 途中(7a・7b 済。上限はカードで確認中) |
-| 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | まだ |
+| 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | 済(API リファレンス(両方)の「使う機能だけを後から読む」の節とキーの表 = `lazyDocs.test.ts` が実装と比べる・ガイド `guides/lazy`(デモ `LazyDemo`)・テスト / Next.js / Solid の SSR / `/lite` のガイドに案内・README 3 つ・Skill 2 つ・版の方針の公開範囲・CHANGELOG(main の「未リリース」が 2 つあったのを 1 つにまとめた)・型のテスト `type-tests/src/lazy.tsx` / `type-tests/solid/src/lazy.tsx` と portable・`types:check` の Solid 版の入口に `/lazy`・CLAUDE.md) |
 | 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
 
 ## 測った数(2.0.2、`size:check` と同じ測り方)

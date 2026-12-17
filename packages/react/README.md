@@ -52,7 +52,7 @@ More runnable examples (server-side row model, Astryx) are in [`examples/`](http
 
 ## Smaller bundles: `/lite` (0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 304KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 140KB with no features, about 170KB with the `standardFeatures` preset).
+`SpreadsheetGrid` includes every feature (about 305KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 141KB with no features, about 171KB with the `standardFeatures` preset).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -63,6 +63,10 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 ```
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing; in development a `console.warn` names the feature to add. The feature list and sizes are in `API_REFERENCE.md` (「機能を選んで組み込む」).
+
+## Load only what you use: `/lazy` (2.1.0+)
+
+`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). A grid that uses none of the later-loaded features starts with about 196KB of initial JS instead of about 305KB. While a feature it needs is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Natural-language filtering: `/ai` (0.57.0+)
 
@@ -109,7 +113,7 @@ This library is new, so AI coding assistants rarely know its API and tend to gue
 
 ## Versioning
 
-Releases follow semver, and this package, the core and the Solid version (`@ishibashi0112/spreadsheet-grid-solid`, from 1.4.0) always share one version. Since 1.0, breaking changes ship only in major releases and are listed in the [changelog](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) (before 1.0 they shipped in minor releases, under 「挙動の変化」 / 「core の破壊的変更」). The public surface is the entry points above (`.` / `/lite` / `/ai` / `/locales/en` / `/testing`), the CSS files, `API_REFERENCE.md`, and the CSS tokens, classes and attributes listed there. TypeScript 5.8 or later is supported (`moduleResolution` `bundler` or `nodenext`). Anything to be removed is deprecated in a minor release first, with a one-time console warning in development builds. The core's building blocks (`@ishibashi0112/spreadsheet-grid-core/internal/…`; the old subpaths without `internal/` were removed in 0.61.0) are internal and may change in any release (this package depends on the core of exactly the same version). Details: [Versioning](https://spreadsheet-grid.dev/en/docs/versioning).
+Releases follow semver, and this package, the core and the Solid version (`@ishibashi0112/spreadsheet-grid-solid`, from 1.4.0) always share one version. Since 1.0, breaking changes ship only in major releases and are listed in the [changelog](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) (before 1.0 they shipped in minor releases, under 「挙動の変化」 / 「core の破壊的変更」). The public surface is the entry points above (`.` / `/lite` / `/lazy` / `/ai` / `/locales/en` / `/testing`), the CSS files, `API_REFERENCE.md`, and the CSS tokens, classes and attributes listed there. TypeScript 5.8 or later is supported (`moduleResolution` `bundler` or `nodenext`). Anything to be removed is deprecated in a minor release first, with a one-time console warning in development builds. The core's building blocks (`@ishibashi0112/spreadsheet-grid-core/internal/…`; the old subpaths without `internal/` were removed in 0.61.0) are internal and may change in any release (this package depends on the core of exactly the same version). Details: [Versioning](https://spreadsheet-grid.dev/en/docs/versioning).
 
 ## License
 
@@ -135,7 +139,7 @@ Astryx / Mantine / HeroUI v3 / shadcn/ui の中で使うときは、`style.css` 
 
 ### バンドルを小さくする: `/lite`(0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 304KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 140KB、プリセット `standardFeatures` で約 170KB)。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 305KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 141KB、プリセット `standardFeatures` で約 171KB)。
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -146,6 +150,10 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 ```
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。機能の一覧とサイズは `API_REFERENCE.md` の「機能を選んで組み込む」にあります。
+
+### 使う機能だけを後から読む: `/lazy`(2.1.0 から)
+
+`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。後から読む機能を使わない表は、初期読み込みの JS が約 305KB から約 196KB になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### ことばで絞り込み: `/ai`(0.57.0 から)
 
@@ -190,4 +198,4 @@ npm パッケージに同梱されているため、オフライン(`node_module
 
 ### バージョンの方針
 
-版は semver に沿って上げ、このパッケージ・core・Solid 版(`@ishibashi0112/spreadsheet-grid-solid`。1.4.0 から)はいつも同じ版で出します。1.0 から、壊す変更は major でだけ出し、[CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) に書きます(1.0 より前は minor で出し、「挙動の変化」「core の破壊的変更」に書いていました)。公開範囲は上の入口(`.` / `/lite` / `/ai` / `/locales/en` / `/testing`)、CSS ファイル、`API_REFERENCE.md` と、そこに載せた CSS のトークン・クラス・属性です。TypeScript は 5.8 以上(`moduleResolution` は `bundler` か `nodenext`)。消すものは前の minor で非推奨にし、開発ビルドでだけ console に 1 回警告を出します。core の部品(`@ishibashi0112/spreadsheet-grid-core/internal/…`。`internal/` の無い旧サブパスは 0.61.0 で消しました)は内部で、どの版でも変わることがあります(このパッケージは同じ版の core に固定で依存します)。詳しくは[バージョンと互換性](https://spreadsheet-grid.dev/docs/versioning)。
+版は semver に沿って上げ、このパッケージ・core・Solid 版(`@ishibashi0112/spreadsheet-grid-solid`。1.4.0 から)はいつも同じ版で出します。1.0 から、壊す変更は major でだけ出し、[CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) に書きます(1.0 より前は minor で出し、「挙動の変化」「core の破壊的変更」に書いていました)。公開範囲は上の入口(`.` / `/lite` / `/lazy` / `/ai` / `/locales/en` / `/testing`)、CSS ファイル、`API_REFERENCE.md` と、そこに載せた CSS のトークン・クラス・属性です。TypeScript は 5.8 以上(`moduleResolution` は `bundler` か `nodenext`)。消すものは前の minor で非推奨にし、開発ビルドでだけ console に 1 回警告を出します。core の部品(`@ishibashi0112/spreadsheet-grid-core/internal/…`。`internal/` の無い旧サブパスは 0.61.0 で消しました)は内部で、どの版でも変わることがあります(このパッケージは同じ版の core に固定で依存します)。詳しくは[バージョンと互換性](https://spreadsheet-grid.dev/docs/versioning)。

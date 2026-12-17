@@ -1,6 +1,6 @@
 ---
-title: /lite(機能を選んで組み込む)
-description: createSpreadsheetGrid と 34 の機能の部品、プリセット standardFeatures、サイズ
+title: /lite と /lazy(バンドルを小さくする)
+description: createSpreadsheetGrid と 43 の機能の部品・プリセット standardFeatures、使う機能だけを後から読む /lazy の SpreadsheetGrid、サイズ
 ---
 
 <ApiFrameworkNote />
@@ -85,10 +85,89 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 304KB |
-| `/lite` 機能なし | 約 140KB |
-| `/lite` + `standardFeatures` | 約 170KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 175KB |
+| 全部入り(`SpreadsheetGrid`) | 約 305KB |
+| `/lite` 機能なし | 約 141KB |
+| `/lite` + `standardFeatures` | 約 171KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 176KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方(ほかの機能も要る部品は、その機能の上に足したときの増え方)で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
+
+## 使う機能だけを後から読む(`/lazy` サブパス)
+
+`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(後から読む機能を使わない表の初期 JS は約 305KB → 約 196KB)。機能を自分で選んで組み込むなら `/lite`。
+
+```tsx
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
+import '@ishibashi0112/spreadsheet-grid/style.css';
+
+// 全部入りと同じ書き方。find を渡したので、検索の機能を読み込んでから表を描く
+export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} find />;
+```
+
+| 公開物 | 説明 |
+| --- | --- |
+| `SpreadsheetGrid` | 全部入りと同じ props・ref ハンドル・型のグリッド。props が使う機能(下の表)を読み込んでから表を描く。 |
+| `preloadGridFeatures(names?: readonly GridFeatureName[]): Promise<void>` | 後から読む機能を先に読み込む(名前を省くとすべて)。どれかの読み込みに失敗したら reject する。テストで描いた直後に同期で表を確かめるとき(`beforeAll` で `await`)や、画面を開く前に読んでおきたいときに使う。後から読む機能でない名前(`filtering` など。最初から入っている)は何もしない。 |
+| 型 `GridFeatureName` | 機能のキー(`/lite` と同じ)。 |
+| `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lazy` のグリッドには `/lazy` から import したものを使う。 |
+
+- **最初から入っている機能**: 本体と、全部入りで prop を書かずに効く 10 の機能(列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計・エクスポート)。これだけで足りる表は全部入りと同じにすぐ描く。
+- **後から読む機能**: 下の表の 33 の機能。描く前に props を見て要る機能を決め、まだ読んでいなければ読み込む。読み込むまでは読み込み中の骨組み(`loading` と同じ見た目)を出し、行・通知・操作は無く、`ref` は `null`(React の `lazy` と同じ)。そろったら表を新しく描く(骨組みの間の状態は持ち越さない)。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
+- **表ができた後に props で機能を足したとき**: 表を作り直さずに差し込む(選択・スクロール位置・元に戻すの履歴などは残る)。届くまでは `loading` と同じく編集を止める。一度使った機能はその表では外さない(prop を外せば全部入りと同じく何もしない)。
+- **ハンドルの `print()`** は呼ばれたときに印刷の機能を読む(`printShortcut` を渡した表は最初から読む)。ほかのメソッドは全部入りと同じで、その機能の prop が無ければ動かない。
+- **読み込みに失敗した機能**は `console.error` に出し、その表ではその機能なしで描く(`/lite` で入れなかったときと同じ)。
+- **サーバーで描くとき(SSR)**: 後から読む機能を使う表は、サーバーとハイドレーションの最初の描画で骨組みを描き、ブラウザで読み込んでから表を描く(食い違わない)。使わない表は全部入りと同じに描く。
+- テストで描いた直後に表を確かめるときは、先に `await preloadGridFeatures()` する(読み込むまでは骨組みで行が無い)。
+- 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入る。`/lite` とは同じビルドで機能ごとのファイルを共有する(同じページで `/lite` と混ぜても二重にならない)。
+- 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている。
+- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 330KB → 約 213KB。solid-js は含めない)。
+
+| キー | 読み込む条件(props) |
+| --- | --- |
+| `find` | `find` |
+| `findReplace` | `find={{ replace: true }}`(`find` も読む) |
+| `richCopy` | `copyFormat="rich"` |
+| `scrollHint` | `scrollHint` |
+| `totalRow` | `totalRow` |
+| `pinnedRows` | `pinnedTopRows` / `pinnedBottomRows` に 1 行以上 |
+| `columnGroups` | `columnGroups` に 1 つ以上 |
+| `headerFilters` | `headerFilters` |
+| `imeDirectInput` | `imeDirectInput` |
+| `selectSearch` | select エディタに `search` / `loadOptions` / `allowFreeText` のある列(`multiple` を除く)か、`editorForRow` の列 |
+| `dateTimeEditors` | エディタが `type: 'time'` / `'datetime'` か、`picker: 'native'` でない date の列か、`editorForRow` の列 |
+| `multiSelect` | select エディタに `multiple` のある列か、`editorForRow` の列 |
+| `changeTracking` | `trackChanges` か `onChangesChange` |
+| `diffView` | `trackChanges` の `baseline`(`changeTracking` も読む) |
+| `rangeDecorations` | `rangeDecorations` に 1 つ以上 |
+| `newRow` | `newRow` |
+| `pagination` | `pagination` |
+| `cellSpan` | 列の `spanRows` か、関数の `colSpan` |
+| `rowEdit` | `editMode="row"` / `validateRow` / `onRowEditStart` / `onRowEditStop` のどれか |
+| `advancedFilter` | `enableAdvancedFilter` |
+| `print` | `printShortcut`(ハンドルの `print()` は呼んだときに読む) |
+| `standardContextMenu` | `enableContextMenu="standard"`、または `enableContextMenu` と `getContextMenuItems`(標準の項目の名前を返せるため) |
+| `cellNotes` | `cellNotes` か `onCellNotesChange` |
+| `conditionalFormat` | 列の `conditionalFormat` |
+| `autoHeight` | `autoHeight` |
+| `rowHeights` | `getRowHeight` |
+| `labelRow` | `labelRow` |
+| `grouping` | 列の `rowGroup`(`false` を含む。`dataSource` の表では読まない) |
+| `treeData` | `treeData` か `onTreeRowOpenChange` |
+| `fillHandle` | `fillHandle` |
+| `rowDrag` | `enableRowDrag` |
+| `contextMenu` | `enableContextMenu` |
+| `serverSide` | `dataSource` |
+
+- 真偽値の prop は `true`(や設定のオブジェクト)のときだけ読む(`find={false}` では読まない)。
+- 1 つの機能で増える大きさの目安は `/lite` の表の「目安」とほぼ同じ。
+
+サイズ(初期読み込みの JS の gzip。`/lite` の表と同じ条件。2026-12-17 の dist で計測):
+
+| 構成 | 初期 JS(gzip) |
+| --- | --- |
+| 全部入り(`SpreadsheetGrid`) | 約 305KB |
+| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 196KB |
+
+- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 305 → 約 196KB、Vite 8 約 293 → 約 204KB、webpack 5 約 296 → 約 191KB、Next.js 16 の Turbopack 約 307 → 約 197KB。
+- 後から読む機能をすべて使うと、共通部分を機能ごとに分けて持つぶん全部入りより大きくなる。多くの機能を使う表は全部入りの方が小さいこともある。

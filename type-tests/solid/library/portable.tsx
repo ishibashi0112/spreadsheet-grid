@@ -13,6 +13,7 @@ import {
   restoreColumnsFromState,
 } from '@ishibashi0112/spreadsheet-grid-solid';
 import type { GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid-solid';
+import { SpreadsheetGrid as LazySpreadsheetGrid, preloadGridFeatures } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid-solid/locales/en';
 
 type Row = { id: number; name: string; amount: number };
@@ -52,3 +53,10 @@ export const formatterColumns = [
   { key: 'amount', title: '金額', width: 100, valueFormatter: numberFormatter() },
 ] satisfies GridColumn<Row>[];
 export const restoredColumns = (columns: GridColumn<Row>[], state: unknown) => restoreColumnsFromState(columns, state);
+
+// /lazy(2.1.0)の部品と先読みを推論のまま export する
+export const LazyGrid = LazySpreadsheetGrid;
+export const preloadCompanyFeatures = () => preloadGridFeatures(['find', 'rowDrag']);
+export function LazyEnglishGrid(props: SpreadsheetGridProps<Row>) {
+  return <LazySpreadsheetGrid {...props} localeText={localeTextEn} />;
+}

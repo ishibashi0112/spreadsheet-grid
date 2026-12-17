@@ -1,6 +1,6 @@
 ---
 name: spreadsheet-grid-solid
-description: Builds and changes data grids with @ishibashi0112/spreadsheet-grid-solid (SpreadsheetGrid for Solid 2.0) - columns, cell editors and validation, filters and sorting, the server-side row model (dataSource), grouping, export, createSpreadsheetGrid with feature parts, themes, jsdom tests and SSR. Use when code imports @ishibashi0112/spreadsheet-grid-solid, or when the user wants an editable table or spreadsheet-like grid in a Solid app. Solid で表・データグリッド・Excel のように編集できる表を SpreadsheetGrid で作る / 直すときに使う。
+description: Builds and changes data grids with @ishibashi0112/spreadsheet-grid-solid (SpreadsheetGrid for Solid 2.0) - columns, cell editors and validation, filters and sorting, the server-side row model (dataSource), grouping, export, createSpreadsheetGrid with feature parts, the /lazy entry, themes, jsdom tests and SSR. Use when code imports @ishibashi0112/spreadsheet-grid-solid, or when the user wants an editable table or spreadsheet-like grid in a Solid app. Solid で表・データグリッド・Excel のように編集できる表を SpreadsheetGrid で作る / 直すときに使う。
 license: MIT
 ---
 
@@ -74,6 +74,7 @@ export function Inventory() {
 
 - `@ishibashi0112/spreadsheet-grid-solid` の `SpreadsheetGrid`: 全部入り。迷ったらこれ。
 - 同じ入口の `createSpreadsheetGrid`: 使う機能だけを入れる(React 版と違い `/lite` はなく、機能の部品も本体の入口から import します)。モジュールの先頭で 1 回だけ作ります。部品の名前は「キー + `Feature`」です(例: `{ ...standardFeatures, serverSide: serverSideFeature }`)。足りない機能は開発時に `console.warn` が名指しします。
+- `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid`(2.1.0 から): 全部入りと同じ props・ハンドル・型のまま、props が使う機能のコードだけを後から読み込みます(初期 JS 約 330KB → 約 213KB)。後から読む機能(検索・ページ送り・SSRM など)を使う表は、読み込むまで行の無い骨組みで `ref` も届きません。テストでは先に `await preloadGridFeatures()` し、`preloadGridPopups` も `/lazy` から import します。全部入りの入口と同じページで混ぜると共通部分が二重に入ります。
 - `@ishibashi0112/spreadsheet-grid-solid/locales/en`: 英語の文言 `localeTextEn`。
 - `@ishibashi0112/spreadsheet-grid-solid/testing`: jsdom のテストで行と列を描画させる `installJsdomLayoutStubs()`。
 - `@ishibashi0112/spreadsheet-grid-solid/ai`: ことばで絞り込み(`GridAskBar` / `createGridAsk`。React 版の `useGridAsk` は `createGridAsk`)。`grid` はハンドルを返す関数 `grid={() => grid}` か signal で渡します。
@@ -121,6 +122,7 @@ export function Inventory() {
 | ダイアログの中に置く | 「ダイアログの中のグリッド」 |
 | 英語の UI・文言を変える | 「文言(`localeText`)と英語」 |
 | 機能を絞って小さくする | 「機能を選んで組み込む」 |
+| 書き方は全部入りのまま、使う機能だけを読み込んで小さくする(`/lazy`) | 「使う機能だけを後から読む」 |
 | jsdom でのテスト | 「テスト支援」 |
 
 ## 6. 書き終えたら

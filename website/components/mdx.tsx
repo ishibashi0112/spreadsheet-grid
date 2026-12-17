@@ -53,6 +53,7 @@ import { RichCopyDemo } from '@/components/demo/rich-copy-demo';
 import { LocaleDemo } from '@/components/demo/locale-demo';
 import { ConditionalFormatDemo } from '@/components/demo/conditional-format-demo';
 import { LiteDemoLoader } from '@/components/demo/lite-demo-loader';
+import { LazyDemoLoader } from '@/components/demo/lazy-demo-loader';
 import { AiFilterDemoLoader } from '@/components/demo/ai-filter-demo-loader';
 import { AiAgentDemoLoader } from '@/components/demo/ai-agent-demo-loader';
 import { DesignSystemsDemo } from '@/components/demo/design-systems-demo';
@@ -125,6 +126,7 @@ export function getMDXComponents(components?: MDXComponents) {
     LocaleDemo,
     ConditionalFormatDemo,
     LiteDemo: LiteDemoLoader,
+    LazyDemo: LazyDemoLoader,
     AiFilterDemo: AiFilterDemoLoader,
     AiAgentDemo: AiAgentDemoLoader,
     DesignSystemsDemo,

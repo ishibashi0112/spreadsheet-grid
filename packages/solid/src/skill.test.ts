@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as entry from './index';
+// 追加(後から読む入口 段 8): `/lazy` の preloadGridFeatures も Skill に書くので、その入口も見ます。
+import * as lazyEntry from './lazy';
 
 const PACKAGE_DIR = resolve(import.meta.dirname, '..');
 const SKILL_DIR = 'spreadsheet-grid-solid';
@@ -75,7 +77,7 @@ describe('同梱の Skill(skills/spreadsheet-grid-solid/SKILL.md)', () => {
     const words = inlineCode.flatMap((code) => [...code.matchAll(/(?<![A-Za-z0-9_])([a-z][A-Za-z]*Features?|createSpreadsheetGrid)(?![A-Za-z0-9_])/g)].map((m) => m[1] ?? ''));
     const names = [...new Set(words)];
     expect(names).toEqual(expect.arrayContaining(['createSpreadsheetGrid', 'standardFeatures', 'serverSideFeature']));
-    expect(names.filter((name) => !(name in entry))).toEqual([]);
+    expect(names.filter((name) => !(name in entry) && !(name in lazyEntry))).toEqual([]);
   });
 
   it('「見出し」が API_REFERENCE.md の見出しにある', () => {
