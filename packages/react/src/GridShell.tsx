@@ -3248,6 +3248,9 @@ export function useGridShell<T extends object>({
   // 追加(1.16.0 / セルの結合): 縦の結合の中身を留める上の位置(列見出し + 上の固定行 + 留めたラベル行の見えている高さ)。
   //   変更(別視点のレビュー): 縮めた表(行の高さの合計が上限を超える)は wrapper の translateY ぶん引きます(sticky は transform の
   //   前の位置で留まるため)。
+  //   変更(2.0.2 / 総点検 P3-01): 行の props ではなく、行を包む層の CSS 変数(`--ssg-span-sticky-top`)で渡します。縮めた表では
+  //   スクロールのたびに値が変わるので、行の props で渡すと結合の無い表でも見えている行がすべて描き直されていました
+  //   (1.16.0 から。100 万行の少しずつの縦のスクロールの JS が約 3 倍)。結合のある表だけ書きます。
   const spanStickyTop =
     headerHeight +
     (stickyLabelEntry ? Math.max(0, stickyLabelEntry.height - stickyLabelEntry.pushOffset) : 0) -
@@ -3369,6 +3372,10 @@ export function useGridShell<T extends object>({
         : undefined,
     [cellSpanLayoutResolver, cellSpanIndex, windowFirstRow, windowLastRow, rowMetrics, paneLayout, centerRenderEntries],
   );
+  // 縦の結合の中身を留める上の位置(上の spanStickyTop)を、行を包む層へ CSS 変数で渡します(P3-01)。
+  const spanStickyTopVar = cellSpanLayout
+    ? ({ '--ssg-span-sticky-top': `${spanStickyTop}px` } as CSSProperties)
+    : undefined;
 
   // 追加(audit V-05): アクティブセルの DOM id と、シェルの aria-activedescendant。フォーカスはシェル(またはエディタ /
   //   入力受け)に置いたままなので、支援技術へはアクティブセルを aria-activedescendant で伝えます。参照先が描画されて
@@ -3834,6 +3841,8 @@ export function useGridShell<T extends object>({
     activeCell: uiState.activeCell,
     // 追加(1.19.0 / 複数の範囲): 足した範囲も履歴に入れて戻します。
     extraSelections: uiState.extraSelections,
+    // 追加(2.0.2 / 総点検 P6-01): 変更の直後に選んだ範囲(貼った範囲など)を、やり直すの後に選ぶ所として読みます。
+    getUiState: gridStore.getState,
     onRowsChange,
     dispatch,
     enabled: undoRedoEnabled,
@@ -7369,6 +7378,7 @@ export function useGridShell<T extends object>({
                     height: headerHeight + physicalBodyHeight,
                     // 追加(scroll-space 仮想化): 行/overlay を物理ウィンドウへ引き込む変換。
                     transform: bodyLayerTransform,
+                    ...spanStickyTopVar,
                   }}
                 >
                 {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
@@ -7499,7 +7509,6 @@ export function useGridShell<T extends object>({
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   cellSpans={cellSpanLayout}
                   cellNotes={cellNoteIndex}
-                  spanStickyTop={spanStickyTop}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -7654,6 +7663,7 @@ export function useGridShell<T extends object>({
                   width: centerContentWidth,
                   height: headerHeight + physicalBodyHeight,
                   transform: bodyLayerTransform,
+                  ...spanStickyTopVar,
                 }}
               >
                 {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
@@ -7784,7 +7794,6 @@ export function useGridShell<T extends object>({
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   cellSpans={cellSpanLayout}
                   cellNotes={cellNoteIndex}
-                  spanStickyTop={spanStickyTop}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -7941,6 +7950,7 @@ export function useGridShell<T extends object>({
                     height: headerHeight + physicalBodyHeight,
                     // 追加(scroll-space 仮想化): 行/overlay を物理ウィンドウへ引き込む変換。
                     transform: bodyLayerTransform,
+                    ...spanStickyTopVar,
                   }}
                 >
                 {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
@@ -8071,7 +8081,6 @@ export function useGridShell<T extends object>({
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   cellSpans={cellSpanLayout}
                   cellNotes={cellNoteIndex}
-                  spanStickyTop={spanStickyTop}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}

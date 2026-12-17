@@ -431,6 +431,50 @@ describe('SpreadsheetGrid undo/redo(結合)', () => {
     expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
   });
 
+  it('2.0.2(総点検 P6-01): 2 セル以上の貼り付けのやり直すは貼った範囲を選ぶ(元に戻すは貼る前のセル)', async () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(<UndoRedoHarness gridRef={ref} />);
+    const shell = getShell(container);
+
+    pasteIntoCell(container, ref, { row: 0, col: 1 }, 'p\t1\nq\t2');
+    // 貼った範囲は、書き込みの後の同じ処理の中で選ぶので、マイクロタスクの後に控えます。
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(ref.current?.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 0, col: 1 }, end: { row: 1, col: 2 } },
+    });
+
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true });
+    expect(currentRows).toBe(initialRows);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
+    // 貼る前は setActiveCell だけ(選択なし)。
+    expect(ref.current?.getSelection()).toBeNull();
+
+    act(() => {
+      ref.current?.selectCell(2, 2);
+    });
+    fireEvent.keyDown(shell, { key: 'y', ctrlKey: true });
+    expect(currentRows[1].name).toBe('q');
+    expect(ref.current?.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 0, col: 1 }, end: { row: 1, col: 2 } },
+    });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
+
+    // やり直した後の元に戻すは、今までどおり貼る前のセル。
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true });
+    expect(ref.current?.getSelection()).toBeNull();
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
+    // もう一度やり直しても貼った範囲。
+    fireEvent.keyDown(shell, { key: 'y', ctrlKey: true });
+    expect(ref.current?.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 0, col: 1 }, end: { row: 1, col: 2 } },
+    });
+  });
+
   it('undo / redo 後に復元先セルへのスクロール(scrollToCell 相当)が rAF 後に走る', async () => {
     const ref = createRef<SpreadsheetGridHandle<Row>>();
     const { container } = render(<UndoRedoHarness gridRef={ref} />);

@@ -141,6 +141,8 @@ import {
   resolveSelectAllState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
+import { showGridNotice } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/gridNotice';
+import { findBodyCellElementAt } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/bodyCellElement';
 import {
   registerPopupContainer,
   resolvePopupContainer,
@@ -2672,6 +2674,52 @@ function GridShellBody<T extends object>(
   //   導くため)。
   const edit = engine.edit;
 
+  // 修正(2.0.2 / 総点検 P5-01): 非同期の行を取り直して待っている間(`rows={rows()}` を <Loading> の中で読む表の保留)は、
+  //   表の描き直しも待つので、その間に打ち始めた入力はエディタが出ず、続けて打ったキーと Enter は落ち、行が届いた後に
+  //   同じ番号の新しい行でエディタが開いて、別の行へ書けていました(2.0.0 から)。公式の手引き(solid-js の
+  //   skills/reactivity-diagnostics の STACKED_HOLDS「待っていることを操作の所で知らせる」、CHEATSHEET.md の isPending
+  //   「in-flight-change indicators or render guards」)のとおり、待っている間に始めた入力は受けずに取り消し、セルの近くに
+  //   案内(文言 `editCanceledWhileLoading`)を出します。保留の間に動かしたアクティブセルは今までどおり届いた後に効きます
+  //   (S5-21)。前の行のまま打たせたい表は rows={latest(rows)}(保留に入らないので、ここには来ない)。
+  //   見分け方: 編集を始めた後の反映(flush)で、描く値(ui)に編集が出なければ保留の中です。
+  onGridMounted(() => {
+    let watched: CellCoord | null = null;
+    let queued = false;
+    const check = () => {
+      queued = false;
+      const cell = watched;
+      if (cell === null || editorActionGuardRef.current) {
+        return;
+      }
+      flush();
+      const started = store.getRawState().editingCell;
+      if (started === null || started.row !== cell.row || started.col !== cell.col || editorActionGuardRef.current) {
+        return;
+      }
+      const shown = untrack(ui).editingCell;
+      if (shown !== null && shown.row === cell.row && shown.col === cell.col) {
+        return;
+      }
+      edit.cancelEdit();
+      const root = gridRootRef.current;
+      if (root !== null) {
+        const columnKey = untrack(orderedColumns)[cell.col]?.key;
+        const anchor = columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
+        showGridNotice(root, anchor, untrack(localeTexts).editCanceledWhileLoading);
+      }
+    };
+    return store.subscribe(() => {
+      const next = store.getRawState().editingCell;
+      const previous = watched;
+      watched = next;
+      if (next === null || (previous !== null && previous.row === next.row && previous.col === next.col) || queued) {
+        return;
+      }
+      queued = true;
+      queueMicrotask(check);
+    });
+  });
+
   // ── ポインタ(範囲選択 / 見出し / 行番号 / ダブルクリック) ──
   const pointer = createPointerInteractionsController<T>();
   connectController(pointer, () => ({
@@ -2745,6 +2793,8 @@ function GridShellBody<T extends object>(
     activeCell: ui().activeCell,
     // 追加(1.19.0 / 複数の範囲): 足した範囲も履歴に入れて戻します(React 版と同じ)。
     extraSelections: ui().extraSelections,
+    // 追加(2.0.2 / 総点検 P6-01): 変更の直後に選んだ範囲(貼った範囲など)を、やり直すの後に選ぶ所として読みます(React 版と同じ)。
+    getUiState: store.getState,
     // 変更(1.16.1 / CS5-05): 渡す配列を控えます(store で持つ表で、戻ってきた中身の同じ配列を渡した配列として読むため)。
     //   store のときは、今の行に無い行を写して渡します(Solid 2.0.5 の store は前に持っていた行をそのまま戻すと値が戻らない)。
     onRowsChange: emitRows(props.onRowsChange),

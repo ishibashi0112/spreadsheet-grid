@@ -72,4 +72,43 @@ describe('エディタの振る舞い', () => {
     expect(first?.rowKey).toBe(2);
     expect(first?.commit('X')).toEqual({ status: 'noop' });
   });
+
+  // 修正(2.0.2 / 総点検 R2-01): 開いた最初の回に、文書に入る前の入力欄の選択範囲を触っていた(Chromium ではその入力欄の
+  //   selectionchange が待ち続けになり、閉じた後もグリッドを外した後も入力欄と表がメモリに残っていた)。
+  it('select: 文書に入る前の入力欄の選択範囲を触らない(開いた後に名前の先頭を見せる)', async () => {
+    const touched: boolean[] = [];
+    const original = HTMLInputElement.prototype.setSelectionRange;
+    HTMLInputElement.prototype.setSelectionRange = function (this: HTMLInputElement, ...args: Parameters<HTMLInputElement['setSelectionRange']>) {
+      if (this.classList.contains('ssg-cell-editor-input--select')) {
+        touched.push(this.isConnected);
+      }
+      return original.apply(this, args);
+    };
+    try {
+      const columns: GridColumn<Row>[] = [
+        { key: 'name', title: '品名', width: 120 },
+        {
+          key: 'code',
+          title: 'コード',
+          width: 120,
+          editor: { type: 'select', options: makeRows(6).map((row) => ({ value: row.code, label: `コード ${row.code}` })) },
+        },
+      ];
+      const { container, unmount } = render(() => (
+        <SpreadsheetGrid<Row> rows={makeRows(6)} columns={columns} rowKeyGetter={(row) => row.id} />
+      ));
+      flush();
+      openByDoubleClick(container, 1, 'code');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      flush();
+      const input = document.querySelector<HTMLInputElement>('.ssg-cell-editor-input--select');
+      expect(input).not.toBeNull();
+      expect(input?.selectionStart).toBe(0);
+      expect(touched.length).toBeGreaterThan(0);
+      expect(touched.every((connected) => connected)).toBe(true);
+      unmount();
+    } finally {
+      HTMLInputElement.prototype.setSelectionRange = original;
+    }
+  });
 });

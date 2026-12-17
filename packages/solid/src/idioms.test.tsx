@@ -1,7 +1,7 @@
 // Solid らしい使い方の確かめ(段階 4 の測り直し 1-5)。React 版には無い書き方(非同期の行と <Loading> / <Errored>、
 //   取り直しの間の古い表示、<Show> での出し入れ、1 ページに複数のグリッド)で、グリッドが壊れず、警告も出さないこと。
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Errored, Loading, Show, action, latest, createEffect, createMemo, createOptimistic, createSignal, createStore, flush, isPending, onFlush, reconcile } from 'solid-js';
+import { Errored, Loading, Show, action, latest, createEffect, createMemo, createOptimistic, createSignal, createStore, flush, isPending, onFlush, reconcile, refresh } from 'solid-js';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from './index';
@@ -754,6 +754,201 @@ describe('取り直しの間の操作(S5-21)', () => {
     expect(view.pending()).toBe(false);
     expect(cellOf(view.container, 0, 'name')?.textContent).toBe('品目 100');
     view.unmount();
+    expect(logs).toEqual([]);
+  });
+
+  // 修正(2.0.2 / 総点検 P5-01): 保留の間に打ち始めた入力は、届いた後に同じ番号の新しい行で開いて別の行へ書けていた。
+  //   今は待っている間に始めた入力を取り消し、セルの近くに案内を出す(公式の手引きの STACKED_HOLDS「待っていることを操作の所で
+  //   知らせる」)。前の行のまま打てる rows={latest(rows)} と、保存の action の間(保留に入らない)は今までどおり打てる。
+  const typeDuringRefetch = async (readRows: (rows: () => Row[] | undefined) => Row[] | undefined) => {
+    const loads = [deferred<Row[]>(), deferred<Row[]>()];
+    let setPage: (page: number) => void = () => {};
+    const written: Row[][] = [];
+    const view = render(() => {
+      const [page, set] = createSignal(0);
+      setPage = set;
+      const rows = createMemo(async () => (loads[page()] as { promise: Promise<Row[]> }).promise);
+      return (
+        <Loading fallback={<p class="fallback">読み込み中</p>}>
+          <SpreadsheetGrid<Row>
+            rows={readRows(rows)}
+            columns={columns}
+            rowKeyGetter={(row) => row.id}
+            onRowsChange={(next) => {
+              written.push(next);
+            }}
+          />
+        </Loading>
+      );
+    });
+    loads[0]?.resolve(makeRows(5));
+    await settle();
+    setPage(1);
+    await settle();
+    const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    press(cellOf(view.container, 1, 'name') as HTMLElement);
+    fireEvent.keyDown(shell, { key: 'x' });
+    await settle();
+    const editorDuring = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input');
+    const notice = view.container.querySelector('.ssg-grid-notice')?.textContent ?? null;
+    loads[1]?.resolve(makeRows(5, 100));
+    await settle();
+    return { view, written, editorDuring, notice };
+  };
+
+  it('rows={rows()} で取り直しの間に打ち始めた入力は取り消して案内を出し、届いた新しい行へは書かない', async () => {
+    watchConsole();
+    const { view, written, editorDuring, notice } = await typeDuringRefetch((rows) => rows());
+    expect(editorDuring).toBeNull();
+    expect(notice).toBe('行を読み込んでいるため、入力を取り消しました');
+    expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
+    // 押したセルへの移動は今までどおり届いた後に効く(S5-21)。
+    expect(cellOf(view.container, 1, 'name')?.getAttribute('aria-selected')).toBe('true');
+    // 続けて打てば、届いた行の今のセルで編集が始まる。
+    const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    fireEvent.keyDown(document.activeElement ?? shell, { key: 'y' });
+    await settle();
+    const editor = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input') as HTMLInputElement;
+    expect(editor.value).toBe('y');
+    expect(written).toEqual([]);
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    await settle();
+    expect(written).toHaveLength(1);
+    expect(written[0]?.find((row) => row.name === 'y')?.id).toBe(101);
+    view.unmount();
+    expect(logs).toEqual([]);
+  });
+
+  it('rows={latest(rows)} では、取り直しの間も前の行のまま打ち始められる(案内は出さない)', async () => {
+    watchConsole();
+    const { view, editorDuring, notice } = await typeDuringRefetch((rows) => latest(rows));
+    expect(editorDuring?.value).toBe('x');
+    expect(notice).toBeNull();
+    view.unmount();
+    expect(logs).toEqual([]);
+  });
+
+  it('保存の action の間(行を取り直す refresh を含む)は保留に入らず、続けて打てる', async () => {
+    watchConsole();
+    const fetches: Array<ReturnType<typeof deferred<Row[]>>> = [];
+    const view = render(() => {
+      const rows = createMemo(async () => {
+        const request = deferred<Row[]>();
+        fetches.push(request);
+        return request.promise;
+      });
+      const save = action(function* () {
+        yield new Promise((resolve) => setTimeout(resolve, 5));
+        refresh(rows);
+      });
+      return (
+        <Loading fallback={<p class="fallback">読み込み中</p>}>
+          <SpreadsheetGrid<Row>
+            rows={rows()}
+            columns={columns}
+            rowKeyGetter={(row) => row.id}
+            onRowsChange={() => {
+              save().catch(() => {});
+            }}
+          />
+        </Loading>
+      );
+    });
+    fetches[0]?.resolve(makeRows(5));
+    await settle();
+    editTo(view.container, 0, '一回目');
+    await settle(20);
+    expect(fetches.length).toBe(2);
+    const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    fireEvent.keyDown(document.activeElement ?? shell, { key: 'z' });
+    await settle();
+    expect(view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input')?.value).toBe('z');
+    expect(view.container.querySelector('.ssg-grid-notice')).toBeNull();
+    fetches[1]?.resolve(makeRows(5).map((row) => (row.id === 1 ? { ...row, name: '一回目' } : row)));
+    await settle();
+    expect(view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input')?.value).toBe('z');
+    view.unmount();
+    expect(logs).toEqual([]);
+  });
+});
+
+describe('保存の action の後の取り直し(総点検 P5-02)', () => {
+  // 保存の action の中で refresh(rows) する形。rows() なら取り直しが届くまで保存した値のまま(遷移が取り直しを待つ。表は
+  //   止まらず続けて打てる)。latest(rows) は遷移が取り直しを待たないので、action が終わってから届くまでは前の値を出す
+  //   (createOptimistic の決まり = 遷移が終わったら楽観の値を外す。Solid の手引き reactivity-diagnostics の「Do NOT "fix" a
+  //   revert by writing the guess to the authoritative signal」のとおり、グリッドは値を残さない)。ドキュメントに書いた動き。
+  const saveThenRefetch = async (mode: 'plain' | 'latest') => {
+    const fetches: Array<ReturnType<typeof deferred<Row[]>>> = [];
+    const saves: Array<ReturnType<typeof deferred<void>>> = [];
+    let server = makeRows(5);
+    const view = render(() => {
+      const rows = createMemo(async () => {
+        const request = deferred<Row[]>();
+        fetches.push(request);
+        return request.promise;
+      });
+      const save = action(function* (next: Row[]) {
+        const request = deferred<void>();
+        saves.push(request);
+        yield request.promise;
+        server = next.map((row) => ({ ...row }));
+        refresh(rows);
+      });
+      return (
+        <Loading fallback={<p class="fallback">読み込み中</p>}>
+          <SpreadsheetGrid<Row>
+            rows={mode === 'latest' ? latest(rows) : rows()}
+            columns={columns}
+            rowKeyGetter={(row) => row.id}
+            onRowsChange={(next) => {
+              save(next).catch(() => {});
+            }}
+          />
+        </Loading>
+      );
+    });
+    fetches[0]?.resolve(server);
+    await settle();
+    const text = () => cellOf(view.container, 0, 'name')?.textContent;
+    editTo(view.container, 0, '保存した');
+    await settle();
+    const whileSaving = text();
+    saves[0]?.resolve();
+    await settle();
+    const whileRefetching = text();
+    const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    press(cellOf(view.container, 2, 'name') as HTMLElement);
+    fireEvent.keyDown(shell, { key: 'q' });
+    await settle();
+    const typed = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input')?.value ?? null;
+    fetches[fetches.length - 1]?.resolve(server);
+    await settle();
+    const arrived = text();
+    view.unmount();
+    return { whileSaving, whileRefetching, typed, arrived, fetches: fetches.length };
+  };
+
+  it('rows() は取り直しが届くまで保存した値のまま、その間も打てる', async () => {
+    watchConsole();
+    expect(await saveThenRefetch('plain')).toEqual({
+      whileSaving: '保存した',
+      whileRefetching: '保存した',
+      typed: 'q',
+      arrived: '保存した',
+      fetches: 2,
+    });
+    expect(logs).toEqual([]);
+  });
+
+  it('latest(rows) は action が終わってから取り直しが届くまで前の値(打つのは止まらない)', async () => {
+    watchConsole();
+    expect(await saveThenRefetch('latest')).toEqual({
+      whileSaving: '保存した',
+      whileRefetching: '品目 1',
+      typed: 'q',
+      arrived: '保存した',
+      fetches: 2,
+    });
     expect(logs).toEqual([]);
   });
 });

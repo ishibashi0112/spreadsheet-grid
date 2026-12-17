@@ -245,6 +245,63 @@ describe('列のグループ: 開閉', () => {
     expect(onActiveCellChange.mock.calls[0]?.[0]).toMatchObject({ columnKey: 'status', colIndex: statusCol, rowIndex: 1 });
   });
 
+  it('2.0.2(総点検 P2-01): 編集している列をグループの開閉で隠しても、打ちかけはその列へ確定する(ボタンとハンドル)', async () => {
+    const onRowsChange = vi.fn();
+    function Editable({ gridRef }: { gridRef: Ref<SpreadsheetGridHandle<Row>> }) {
+      const [current, setCurrent] = useState(rows);
+      return (
+        <Harness
+          gridRef={gridRef}
+          rows={current}
+          onRowsChange={(next) => {
+            onRowsChange(next);
+            setCurrent(next);
+          }}
+        />
+      );
+    }
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(<Editable gridRef={ref} />);
+    const typeInto = (row: number, key: string, text: string) => {
+      act(() => {
+        ref.current?.setActiveCell({ row, col: ref.current.getColIndex(key) });
+      });
+      act(() => {
+        ref.current?.startEditing();
+      });
+      const input = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+      if (!input) throw new Error('エディタがありません');
+      fireEvent.change(input, { target: { value: text } });
+    };
+    // 開閉のボタンはフォーカスを動かさない(エディタの blur より先に列が隠れる)。
+    typeInto(0, 'category', 'Z');
+    const [sales] = groupCells(container, 'sales');
+    const button = within(sales!).getByRole('button', { name: '売上 を閉じる' });
+    fireEvent.pointerDown(button, { pointerType: 'mouse' });
+    fireEvent.click(button);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(headerCell(container, 'category')).toBeNull();
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect(onRowsChange.mock.calls[0]?.[0]?.[0]).toMatchObject({ id: 1, category: 'Z' });
+
+    // ハンドルで閉じたときも同じ。
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', true);
+    });
+    typeInto(1, 'qty', '9');
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', false);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(onRowsChange).toHaveBeenCalledTimes(2);
+    expect(onRowsChange.mock.calls[1]?.[0]?.[1]).toMatchObject({ id: 2, qty: '9' });
+  });
+
   it('列メニューで固定を外した列は、同じグループの中央の列の隣へ戻る(G3-04)', async () => {
     // 数量を左へ固定して並びの先頭へ引いた後の形。
     const onColumnsChange = vi.fn();

@@ -173,6 +173,57 @@ describe('列のグループ: 描画・開閉・選択・状態・エクスポ�
     });
   });
 
+  it('2.0.2(総点検 P2-01): 編集している列をグループの開閉で隠しても、打ちかけはその列へ確定する(ボタンとハンドル)', async () => {
+    await expectParity({
+      features: ['columnGroups'],
+      watch: ['onRowsChange', 'onActiveCellChange'],
+      props: baseProps,
+      steps: async (ctx) => {
+        const colOf = (key: string) => call(ctx, 'getColIndex', key) as number;
+        const typeInto = async (row: number, key: string, text: string) => {
+          await ctx.act(() => {
+            call(ctx, 'setActiveCell', { row, col: colOf(key) });
+          });
+          await ctx.act(() => {
+            call(ctx, 'startEditing');
+          });
+          const input = ctx.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+          if (!input) {
+            throw new Error(`[${ctx.framework}] エディタがありません`);
+          }
+          await ctx.act(() => {
+            fireEvent.input(input, { target: { value: text } });
+          });
+        };
+        // 開閉のボタンはフォーカスを動かさない(エディタの blur より先に列が隠れる)。
+        await typeInto(0, 'category', 'Z');
+        const button = groupCell(ctx, 'sales').querySelector<HTMLElement>('button');
+        if (!button) {
+          throw new Error(`[${ctx.framework}] 開閉のボタンがありません`);
+        }
+        await ctx.act(() => {
+          fireEvent.pointerDown(button, pointer);
+          fireEvent.click(button);
+        });
+        await ctx.act(() => nextFrame());
+        const afterButton = (ctx.rows()[0] as Row).category;
+        ctx.log('ボタンで閉じた後', { category: afterButton, editor: ctx.container.querySelector('.ssg-cell-editor-input') !== null });
+        expect(afterButton).toBe('Z');
+        await ctx.act(() => {
+          call(ctx, 'setColumnGroupOpen', 'sales', true);
+        });
+        await typeInto(1, 'qty', '9');
+        await ctx.act(() => {
+          call(ctx, 'setColumnGroupOpen', 'sales', false);
+        });
+        await ctx.act(() => nextFrame());
+        const afterHandle = (ctx.rows()[1] as Row).qty;
+        ctx.log('ハンドルで閉じた後', { qty: afterHandle, editor: ctx.container.querySelector('.ssg-cell-editor-input') !== null });
+        expect(afterHandle).toBe('9');
+      },
+    });
+  });
+
   it('列メニューの一番上の開閉の項目と、固定を外した列を同じグループへ戻すこと', async () => {
     // 1.6.0 の実アプリの点検 G5-02 / G3-04。数量を左へ固定して並びの先頭へ引いた後の形から始める。
     const menuItems = () =>

@@ -12,6 +12,7 @@ import type {
   CellCoord,
   GridRowKey,
   GridSelection,
+  GridUiState,
   RowModel,
   UndoRedoState,
 } from '../model/gridTypes.unbound';
@@ -41,6 +42,17 @@ export type GridHistoryEntry<T> = {
   //   記録した表示の位置ではなく行のキーで今の並びへ付け替えます(閉じた親の中の行を直して閉じてから戻すと、閉じた後に
   //   その位置へ来た別の行へアクティブセルが飛んでいた)。
   rowKeys?: HistoryRowKeys | undefined;
+  // 追加(2.0.2 / 総点検 P6-01): やり直すの後に選ぶ所(変更の後に表が選んだ範囲。貼り付けなら貼った範囲、フィルなら埋めた範囲)。
+  //   変更の直後にグリッドが選んだ範囲が変更の前の選択を含むときだけ持ちます(Enter / Tab の確定で次のセルへ移ったときは持たない)。
+  //   無ければ上の選択(変更の前)。元に戻すは今までどおり変更の前の選択です。
+  redoUi?: HistoryUiSnapshot | undefined;
+};
+
+type HistoryUiSnapshot = {
+  selection: GridSelection;
+  activeCell: CellCoord | null;
+  extraSelections: readonly NonNullable<GridSelection>[] | undefined;
+  rowKeys: HistoryRowKeys | undefined;
 };
 
 type HistoryRowKeys = {
@@ -102,6 +114,48 @@ export const pageHistoryRowLocator = (
   },
 });
 
+// 追加(2.0.2 / 総点検 P6-01): 範囲の上下左右(start / end の向きによらない)。
+const rangeBounds = (selection: Extract<GridSelection, { type: 'cell' }>) => {
+  const { start, end } = selection.range;
+  return {
+    top: Math.min(start.row, end.row),
+    bottom: Math.max(start.row, end.row),
+    left: Math.min(start.col, end.col),
+    right: Math.max(start.col, end.col),
+  };
+};
+
+const sameRange = (
+  a: Extract<GridSelection, { type: 'cell' }>,
+  b: Extract<GridSelection, { type: 'cell' }>,
+): boolean => {
+  const x = rangeBounds(a);
+  const y = rangeBounds(b);
+  return x.top === y.top && x.bottom === y.bottom && x.left === y.left && x.right === y.right;
+};
+
+// 変更の後の範囲が、変更の前の選択(選択が無ければアクティブセル)を含むか。
+const containsSelection = (
+  after: Extract<GridSelection, { type: 'cell' }>,
+  before: GridSelection,
+  beforeActive: CellCoord | null,
+): boolean => {
+  const outer = rangeBounds(after);
+  const inner =
+    before?.type === 'cell'
+      ? rangeBounds(before)
+      : before === null && beforeActive !== null
+        ? { top: beforeActive.row, bottom: beforeActive.row, left: beforeActive.col, right: beforeActive.col }
+        : null;
+  return (
+    inner !== null &&
+    outer.top <= inner.top &&
+    outer.bottom >= inner.bottom &&
+    outer.left <= inner.left &&
+    outer.right >= inner.right
+  );
+};
+
 // 追加(1.1.0 / AP-14): applyRows のオプション(公開の型は GridApplyRowsOptions)。
 export type HistoryApplyRowsOptions = { undoable?: boolean | undefined };
 
@@ -111,6 +165,9 @@ export type HistoryControllerArgs<T> = {
   activeCell: CellCoord | null;
   // 追加(1.19.0 / 複数の範囲): 足した範囲(GridUiState.extraSelections)。
   extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
+  // 追加(2.0.2 / 総点検 P6-01): 今の store の状態(変更の直後にグリッドが選んだ範囲を、やり直すの後に選ぶ所として読む)。
+  //   省略すると、やり直すの後は変更の前の選択(2.0.1 と同じ)。
+  getUiState?: (() => Pick<GridUiState, 'selection' | 'activeCell' | 'extraSelections'>) | undefined;
   onRowsChange?: (nextRows: T[]) => void;
   dispatch: (action: GridUiAction) => void;
   enabled: boolean;
@@ -259,9 +316,13 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     activeCell: CellCoord | null,
   ): HistoryRowKeys | undefined => {
     const locator = args?.rowLocator;
-    if (!locator) {
-      return undefined;
-    }
+    return locator ? captureRowKeysWith(locator, selection, activeCell) : undefined;
+  };
+  const captureRowKeysWith = (
+    locator: HistoryRowLocator,
+    selection: GridSelection,
+    activeCell: CellCoord | null,
+  ): HistoryRowKeys => {
     const keyAt = (row: number | undefined) => (row === undefined || row < 0 ? undefined : locator.getRowKey(row));
     const range =
       selection?.type === 'cell'
@@ -345,25 +406,55 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     dispatch(gridActions.activateCell(entry.activeCell));
   };
 
+  // 追加(2.0.2 / 総点検 P6-01): 変更の直後にグリッドが選んだ範囲(貼り付けの後の貼った範囲など)を、やり直すの後に選ぶ所として
+  //   控えます。書き込みの後に同じ処理の中で選び直すので、マイクロタスクで store を読みます。変更の前の選択を含む範囲のときだけ
+  //   (Enter / Tab の確定の後に次のセルへ移ったのは、変更の範囲ではない)。行のキーは変更の時点の並びで引きます。
+  const noteRedoUi = (entry: GridHistoryEntry<T>) => {
+    const read = args?.getUiState;
+    const locator = args?.rowLocator;
+    if (read === undefined) {
+      return;
+    }
+    queueMicrotask(() => {
+      if (!stack.past.includes(entry)) {
+        return;
+      }
+      const live = read();
+      const after = live.selection;
+      const before = entry.selection;
+      if (after?.type !== 'cell' || after === before || !containsSelection(after, before, entry.activeCell)) {
+        return;
+      }
+      if (before?.type === 'cell' && sameRange(after, before)) {
+        return;
+      }
+      const extra = live.extraSelections?.length ? live.extraSelections : undefined;
+      entry.redoUi = {
+        selection: after,
+        activeCell: live.activeCell,
+        extraSelections: extra,
+        rowKeys: locator === undefined ? undefined : captureRowKeysWith(locator, after, live.activeCell),
+      };
+    });
+  };
+
   const pushAndEmit = (prevRows: T[], nextRows: T[]) => {
     if (args === null || !args.onRowsChange) {
       return;
     }
     if (args.enabled) {
-      stack = pushHistory(
-        stack,
-        {
-          rows: prevRows,
-          after: nextRows,
-          selection: args.selection,
-          activeCell: args.activeCell,
-          extraSelections: args.extraSelections?.length ? args.extraSelections : undefined,
-          rowKeys: captureRowKeys(args.selection, args.activeCell),
-        },
-        args.limit,
-      );
+      const entry: GridHistoryEntry<T> = {
+        rows: prevRows,
+        after: nextRows,
+        selection: args.selection,
+        activeCell: args.activeCell,
+        extraSelections: args.extraSelections?.length ? args.extraSelections : undefined,
+        rowKeys: captureRowKeys(args.selection, args.activeCell),
+      };
+      stack = pushHistory(stack, entry, args.limit);
       selfEmittedRows = nextRows;
       notifyUndoRedoState();
+      noteRedoUi(entry);
     }
     pendingRows = nextRows;
     args.onGridRowsChange?.(prevRows, nextRows);
@@ -474,10 +565,12 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
           activeCell: entry.activeCell,
           extraSelections: entry.extraSelections,
           rowKeys: entry.rowKeys,
+          redoUi: entry.redoUi,
         };
 
   const restoreWith = (
     entry: GridHistoryEntry<T> | undefined,
+    redoing: boolean,
     move: (
       stack: HistoryStack<GridHistoryEntry<T>>,
       current: GridHistoryEntry<T>,
@@ -495,21 +588,27 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       return;
     }
     const result = move(stack, snapshot);
-    applyRestore(result === null ? null : { stack: result.stack, snapshot: { ...result.snapshot, rows: target } });
+    // 追加(2.0.2 / 総点検 P6-01): やり直すは、変更の後に選んだ範囲(redoUi)があればそこを選びます(積む側は変えない)。
+    const redoUi = redoing ? result?.snapshot.redoUi : undefined;
+    applyRestore(
+      result === null
+        ? null
+        : { stack: result.stack, snapshot: { ...result.snapshot, rows: target, ...(redoUi ?? {}) } },
+    );
   };
 
   const undo = () => {
     if (isActive() && args?.beforeRestore?.() === false) {
       return;
     }
-    restoreWith(stack.past[stack.past.length - 1], undoHistory);
+    restoreWith(stack.past[stack.past.length - 1], false, undoHistory);
   };
 
   const redo = () => {
     if (isActive() && args?.beforeRestore?.() === false) {
       return;
     }
-    restoreWith(stack.future[stack.future.length - 1], redoHistory);
+    restoreWith(stack.future[stack.future.length - 1], true, redoHistory);
   };
 
   const clearHistory = () => {

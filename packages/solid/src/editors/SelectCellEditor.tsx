@@ -85,6 +85,12 @@ type SelectCellEditorProps = {
   cellLeft?: number | undefined;
 };
 
+// 入力欄の名前の先頭を見せます(キャレットを先頭へ置き、横のスクロールを戻す)。文書に入った入力欄だけに使います(R2-01)。
+const showTextStart = (element: HTMLInputElement) => {
+  element.setSelectionRange(0, 0);
+  element.scrollLeft = 0;
+};
+
 export function SelectCellEditor(props: SelectCellEditorProps) {
   const texts = useGridLocaleText();
   const portal = useGridPortal();
@@ -151,7 +157,11 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   // 描き終わった後にフォーカスして一覧の位置を測り、ウィンドウの大きさ / スクロール(capture: グリッドの中のスクロールにも)で
   //   測り直します。
   onSettled(() => {
-    untrack(input)?.focus();
+    const element = untrack(input);
+    element?.focus();
+    if (element && untrack(composing) === null) {
+      showTextStart(element);
+    }
     measure();
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
@@ -391,14 +401,16 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   );
   // 名前の先頭を見せます(細い列で入力欄が末尾までスクロールしていた)。変換中は触りません。入力欄の値を書く描画の後に
   //   動くよう、JSX を作った後に作ります(同じ更新の中では作った順に動く)。
+  // 修正(2.0.2 / 総点検 R2-01): 文書に入る前の入力欄(開いた最初の回。テンプレートから写した要素)の選択範囲を触ると、
+  //   Chromium がその入力欄の selectionchange を文書に入らないまま待ち続け、閉じた後もグリッドを外した後も入力欄と表が
+  //   メモリに残っていました(0.1.0 から)。最初の回は文書に入った後(上の onSettled)の 1 回だけにします。
   createRenderEffect(
     () => [input(), shownText(), composing()] as const,
     ([element, , composingText]) => {
-      if (!element || composingText !== null) {
+      if (!element || composingText !== null || !element.isConnected) {
         return;
       }
-      element.setSelectionRange(0, 0);
-      element.scrollLeft = 0;
+      showTextStart(element);
     },
     { name: 'selectEditorInputScroll' },
   );

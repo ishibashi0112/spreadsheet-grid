@@ -1202,7 +1202,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
     lost?: boolean,
     option?: GridSelectEditorOption,
   ): EditorCommitResult => {
-    const column = current.visibleColumns.find((candidate) => candidate.key === target.columnKey);
+    // 追加(2.0.2 / 総点検 P2-01): 消えた編集の確定は、隠れた列(列のグループを閉じた・applyState で隠した)へも書きます。
+    //   グループの開閉のボタンはフォーカスを動かさないので、エディタの blur の確定より先に列が隠れ、打ちかけが捨てられていた。
+    const column =
+      current.visibleColumns.find((candidate) => candidate.key === target.columnKey) ??
+      (lost ? current.columns?.find((candidate) => candidate.key === target.columnKey) : undefined);
     // 遅れた確定のセルを開き直して編集している間は書きません(開き直したエディタは古い値で始まっているので、ここで書くと
     //   その確定が書いた値を古い値で上書きする)。編集中のセルはイベントの時点の状態から読む(描き直す前でも)。
     const editing = lost ? null : readLiveUiState(current).editingCell;
