@@ -255,6 +255,9 @@ type GridBodyLayerProps<T extends object> = {
   rows: readonly GridBodyRowItem[];
   entries: readonly PaneColumnEntry<T>[];
   rowModel: RowModel<T>;
+  // 追加(大量行と Solid のスクロール 2026-12-17): 表をスクロールしている間か(core の scrollSyncController の印と同じ時機)。
+  //   この間は行の DOM の並びを保ちます(primitives/rowSlots の keepOrder)。
+  scrolling: boolean;
   // auto-height(行の高さの実測)の行か。true かつ column.autoHeight のセルは中身を器に入れて測る(React 版と同じ)。
   autoHeight: boolean;
   // 背の高い行での縦の揃え(列の verticalAlign が優先)。
@@ -412,6 +415,8 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   );
   // 行の枠(For のキー)。行の並び(行モデル)が前と同じときだけ、範囲から出たデータ行の枠を入ってきた行に使い回します
   //   (primitives/rowSlots)。グループ行とラベル行は使い回さない(行のキーのまま)。
+  // 変更(大量行と Solid のスクロール 2026-12-17): 使い回すときにスクロールの間なら、前の並びのまま返します(For が行の要素を
+  //   DOM の中で動かさない)。止まると scrolling が false になってこの memo が走り直し、行の順へ 1 回だけ並べ直します。
   const slotKindOf = (row: GridBodyRowItem): RowSlotKind => {
     if (row.skeleton) {
       return 'skeleton';
@@ -438,7 +443,8 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
   const slotted = createMemo(
     (prev: { state: RowSlotState<GridBodyRowItem>; model: RowModel<T> } | undefined) => {
       const model = props.rowModel;
-      return { state: assignRowSlots(prev?.state, paneRows(), slotKindOf, prev?.model === model), model };
+      const reuse = prev?.model === model;
+      return { state: assignRowSlots(prev?.state, paneRows(), slotKindOf, reuse, reuse && props.scrolling), model };
     },
   );
   // 追加(1.16.0 / セルの結合): 結合を描くか。切り替わったら行のセルを作り直します(セルの部品の形が変わる。行は作り直さない)。

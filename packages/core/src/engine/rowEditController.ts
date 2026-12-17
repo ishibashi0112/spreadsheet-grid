@@ -2177,6 +2177,8 @@ export const createRowEditController = <T extends object>(): RowEditController<T
         }
         return row === realRow() ? overlay(s, row) : row;
       },
+      // 追加(大量行の速さ / P3-02): 下書きを重ねた行は元の行と違うので、元の行と順は渡しません。
+      flatSource: undefined,
     };
     wrappedSearch = { base, session: s, version, model };
     return model;

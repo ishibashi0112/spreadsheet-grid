@@ -17,7 +17,7 @@ React 18.3 / 19 向けの仮想化データグリッドです。新しいライ�
   ```
 
 - **型の説明**: 主な型(`SpreadsheetGridProps` / `GridColumn` / `SpreadsheetGridHandle` など)のフィールドの説明は、型定義の JSDoc にもあります(API_REFERENCE.md の表と同じ内容。エディタのホバーや定義へ移動で読めます)。
-- **ガイドとデモ**: https://spreadsheet-grid.vercel.app 。AI 向けの目次は https://spreadsheet-grid.vercel.app/llms.txt です。各ページの URL の末尾に `.md` を付けると、そのページを Markdown で読めます(例: https://spreadsheet-grid.vercel.app/docs/react/installation.md )。
+- **ガイドとデモ**: https://spreadsheet-grid.dev 。AI 向けの目次は https://spreadsheet-grid.dev/llms.txt です。各ページの URL の末尾に `.md` を付けると、そのページを Markdown で読めます(例: https://spreadsheet-grid.dev/docs/react/installation.md )。
 
 ## 2. 最小の形
 
@@ -54,7 +54,7 @@ export function Inventory() {
 - **CSS を読み込む。** `import '@ishibashi0112/spreadsheet-grid/style.css'`。無いとスタイルが当たらず、スクロールもしません。Tailwind v4 でも `style.css` のままで動きます。ただし `classNames` などに Tailwind のユーティリティを渡してグリッドの既定の見た目(罫線・角丸・文字色など)を変えるときは、`style.css` のままでは効きません(レイヤーの中のユーティリティは、未レイヤーのグリッドの CSS に必ず負ける)。`style.layer.css` + 下のレイヤー順の宣言にするか、`!rounded-none` のように `!` を付けます。レイヤー版の `style.layer.css`(全体が `@layer ssg-base`)を使うときは、CSS で Tailwind より前に `@layer theme, base, ssg-base, components, utilities;` とレイヤー順を宣言します(宣言しないと `ssg-base` が一番弱いレイヤーになり、Preflight に罫線・ボタン・ポップオーバーが崩されます)。宣言は `style.layer.css` より先に読ませます(宣言した CSS の中で `@import` するか、JS ならその CSS の後に `import`)。
 - **状態は controlled。** 編集結果は `onRowsChange` が新しい配列で返します。その配列をそのまま `rows` へ戻します(`map` などで作り直すと undo の履歴が消えます)。
 - **行キー。** `rowKeyGetter` で安定したキーを返します(既定は行 index)。
-- **2.0 で既定が変わった。** Excel のキー(`excelShortcuts`)・`Ctrl`+クリックで範囲を足す(`multiRangeSelection`)・date のエディタのカレンダーは、書かなくても効きます。止めるときは `excelShortcuts={false}` / `multiRangeSelection={false}` / `editor: { type: 'date', picker: 'native' }` と書きます。行の型は `T extends object` なので、グリッドを包む汎用の部品は `<T extends object>` にします(移行ガイド https://spreadsheet-grid.vercel.app/docs/migrate-2 )。
+- **2.0 で既定が変わった。** Excel のキー(`excelShortcuts`)・`Ctrl`+クリックで範囲を足す(`multiRangeSelection`)・date のエディタのカレンダーは、書かなくても効きます。止めるときは `excelShortcuts={false}` / `multiRangeSelection={false}` / `editor: { type: 'date', picker: 'native' }` と書きます。行の型は `T extends object` なので、グリッドを包む汎用の部品は `<T extends object>` にします(移行ガイド https://spreadsheet-grid.dev/docs/migrate-2 )。
 - **列の `width` は型の上で必須。** 伸縮させる列は `flex` も足します(`flex` の列では `width` は使われず、最小の幅にもなりません。縮ませたくない幅は `minWidth`)。列は既定で編集できます。止めるときは列の `editable: false` か `readOnly`、セルごとなら `canEditCell`、全体ならグリッドの `readOnly`。
 - **`rows` か `dataSource`。** `rows` はクライアントサイド、`dataSource` を渡すとサーバーサイド行モデルです。両方は渡しません。
 - **高さは `height` prop。** `'100%'` は上下のバーを含む全体の高さで、親に確定した高さが要ります。数値はスクロール領域だけの高さです。`height` も `maxHeight` も指定しないと、スクロール領域は 480px が上限です。ルートの `style.height` では決めません。
@@ -67,8 +67,8 @@ export function Inventory() {
 
 ## 4. 入口の選び方
 
-- `@ishibashi0112/spreadsheet-grid` の `SpreadsheetGrid`: 全部入り(初期 JS 約 302KB gzip)。迷ったらこれ。
-- `@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid`: 使う機能だけを入れる(機能なしで約 139KB、`standardFeatures` で約 169KB)。モジュールの先頭で 1 回だけ作ります。部品の名前は「キー + `Feature`」です(例: `{ ...standardFeatures, serverSide: serverSideFeature }`)。`standardFeatures` は `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`。足りない機能は開発時に `console.warn` が名指しします。全部入りと同じアプリで混ぜると共通部分が二重に入るので、どちらかの入口に揃えます。
+- `@ishibashi0112/spreadsheet-grid` の `SpreadsheetGrid`: 全部入り(初期 JS 約 304KB gzip)。迷ったらこれ。
+- `@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid`: 使う機能だけを入れる(機能なしで約 140KB、`standardFeatures` で約 170KB)。モジュールの先頭で 1 回だけ作ります。部品の名前は「キー + `Feature`」です(例: `{ ...standardFeatures, serverSide: serverSideFeature }`)。`standardFeatures` は `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`。足りない機能は開発時に `console.warn` が名指しします。全部入りと同じアプリで混ぜると共通部分が二重に入るので、どちらかの入口に揃えます。
 - `@ishibashi0112/spreadsheet-grid/ai`: `GridAskBar`(ことばで絞り込み。利用者の文から AI がフィルター・並び・検索を入れる)。グリッドの上に置いて `grid` に ref を渡します。AI は利用側の `ask`(自分のサーバー経由。API キーをブラウザに置かない)で呼び、行のデータは送りません。
   同じ入口の `useGridAgentTools`(フック。コンポーネントの外では `createGridAgentTools`。描画中に ref を渡して `createGridAgentTools` を呼ぶと `react-hooks/refs` の lint になる)は、AI エージェントがグリッドを操作する道具(見え方を読む / 変える・行へ移る、許せば行を読む・セルに書く)を作ります。`definitions` を自分のチャットのツールにして `execute(name, input)` を画面で動かすか、`registerGridAgentTools` でブラウザのエージェント(WebMCP)へ登録します。読む道具と書く道具は opt-in(`readRows` / `readSelection` / `editCells`)で、書いたセルは `Ctrl/Cmd+Z` 1 回で戻ります。Vercel の UI SDK などのエージェントの仕組みにも、この道具を渡します(グリッドはそれらの部品の一覧に出ません)。
 - `@ishibashi0112/spreadsheet-grid/locales/en`: 英語の文言 `localeTextEn`(グリッドの `localeText` へ)と `gridAskLocaleTextEn`(`GridAskBar` の `localeText` へ)。
@@ -131,4 +131,4 @@ export function Inventory() {
 
 - 型チェック(`tsc`)を通します。無い prop は型エラーになるので、`as any` で消さずに資料を確かめます。
 - 画面に何も出ないときは、親に高さがあるか、`style.css` を読み込んだかを先に見ます。
-- よくあるつまずき(編集が残らない・元に戻せない・Next.js で 500 など)と、今の版でできないことは https://spreadsheet-grid.vercel.app/docs/guides/troubleshooting にあります。
+- よくあるつまずき(編集が残らない・元に戻せない・Next.js で 500 など)と、今の版でできないことは https://spreadsheet-grid.dev/docs/guides/troubleshooting にあります。

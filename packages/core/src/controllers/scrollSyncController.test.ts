@@ -214,6 +214,31 @@ describe('createScrollSyncController', () => {
     }
   });
 
+  // 追加(大量行と Solid のスクロール 2026-12-17): 印を付けたとき / 外したときに onScrollingChange を 1 回ずつ呼ぶ(dispose では呼ばない)。
+  it('onScrollingChange は印を付けたとき true、止まって外したとき false で 1 回ずつ呼ぶ', () => {
+    vi.useFakeTimers();
+    try {
+      const controller = createScrollSyncController();
+      const el = makeElement();
+      const onScrollingChange = vi.fn();
+      controller.update({ scrollContainerRef: { current: el }, setViewState: vi.fn(), onScroll: undefined, onScrollingChange });
+      el.dispatchEvent(new Event('scroll'));
+      el.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(SCROLLING_IDLE_MS - 20);
+      el.dispatchEvent(new Event('scroll'));
+      expect(onScrollingChange.mock.calls).toEqual([[true]]);
+      vi.advanceTimersByTime(SCROLLING_IDLE_MS);
+      expect(onScrollingChange.mock.calls).toEqual([[true], [false]]);
+      el.dispatchEvent(new Event('scroll'));
+      expect(onScrollingChange.mock.calls).toEqual([[true], [false], [true]]);
+      controller.dispose();
+      vi.advanceTimersByTime(SCROLLING_IDLE_MS + 10);
+      expect(onScrollingChange.mock.calls).toEqual([[true], [false], [true]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // 追加(合計行 3A): 合計行の高さぶんを引いた高さを viewportHeight にし、高さが変わったら測り直す(既定 0 は従来どおり)。
   it('footerHeight を引いた高さを viewportHeight にし、footerHeight の変化で測り直す', () => {
     const controller = createScrollSyncController();

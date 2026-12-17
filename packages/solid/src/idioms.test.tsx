@@ -800,7 +800,9 @@ describe('取り直しの間の操作(S5-21)', () => {
       }
       fireEvent.keyDown(shell, { key });
     }
-    await settle();
+    // 続けて打った 2 つ目からは、取り消しの後処理が再入抑止を外すまで最大 3 フレーム待って見直す(SpreadsheetGrid の P5-01)。
+    // jsdom のフレームは約 16ms なので 30ms では足りず、重いときに落ちていた。
+    await settle(keys.length > 1 ? 100 : 30);
     const editorDuring = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input');
     const notice = view.container.querySelector('.ssg-grid-notice')?.textContent ?? null;
     loads[1]?.resolve(makeRows(5, 100));

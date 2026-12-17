@@ -10,6 +10,12 @@
 //   - 使い回すのはデータ行どうしと読み込み中の行(serverSide)どうしだけ。グループ行とラベル行は軽いので使い回さず、行の
 //     キーをそのまま枠にします(1.4 までと同じ)。
 //   ここは描く行の配列(1 ペインの数十行)だけを見る純粋な関数で、DOM には触りません。
+// 追加(大量行と Solid のスクロール 2026-12-17): keepOrder のとき(スクロールの間)は、返す配列を前の並び(枠の順)のままに
+//   します。使い回した枠は前と同じ位置、新しく作った枠は後ろへ足します。これまでは行の順に並べ直していたので、少しずつ
+//   スクロールするたびに上から出た行の枠が下へ移り、For がその行の要素を DOM の中で動かしていました(動かした行の中の
+//   すべての要素のスタイルを計算し直す = 本番のビルドで少しずつの 120 回のスクロールのスタイルの計算が React 版の約 1.6 倍)。
+//   行は transform で置くので、DOM の並びは見た目に関わりません。止まったら(keepOrder でなくなったら)行の順へ戻します
+//   (読み上げの順と、React 版と同じ DOM の並び)。
 
 export type RowSlotKind = 'data' | 'skeleton' | 'keyed';
 export type RowSlotItem = { readonly key: string };
@@ -27,6 +33,7 @@ export const assignRowSlots = <R extends RowSlotItem>(
   rows: readonly R[],
   kindOf: (row: R) => RowSlotKind,
   reuseFreedSlots: boolean,
+  keepOrder = false,
 ): RowSlotState<R> => {
   const slotByKey = new Map<string, string>();
   if (prev) {
@@ -78,5 +85,26 @@ export const assignRowSlots = <R extends RowSlotItem>(
     }
     items[index] = { ...row, slot };
   }
+  if (keepOrder && prev) {
+    return { items: keepPreviousOrder(prev.items, items), next };
+  }
   return { items, next };
+};
+
+// 前の並びにあった枠はその順に、無かった枠は行の順のまま後ろへ。
+const keepPreviousOrder = <R extends RowSlotItem>(
+  previous: readonly SlottedRow<R>[],
+  items: SlottedRow<R>[],
+): SlottedRow<R>[] => {
+  const position = new Map<string, number>();
+  for (let index = 0; index < previous.length; index += 1) {
+    position.set(previous[index]!.slot, index);
+  }
+  const kept: SlottedRow<R>[] = [];
+  const added: SlottedRow<R>[] = [];
+  for (const item of items) {
+    (position.has(item.slot) ? kept : added).push(item);
+  }
+  kept.sort((a, b) => position.get(a.slot)! - position.get(b.slot)!);
+  return added.length === 0 ? kept : kept.concat(added);
 };

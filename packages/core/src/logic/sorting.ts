@@ -317,6 +317,16 @@ export type DecoratedSortKeys =
       strings: string[][];
     };
 
+// 並べ替えの列を解決します(見つからない列は外す)。decorateSortKeys と patchSortKeys が同じ列を使うよう共通にします。
+const resolveSortColumns = <T extends object,>(
+  columns: GridColumn<T>[],
+  sort: GridSortState,
+): { column: GridColumn<T>; multiplier: number }[] =>
+  sort.flatMap((entry) => {
+    const column = columns.find((item) => item.key === entry.columnKey);
+    return column ? [{ column, multiplier: entry.direction === 'asc' ? 1 : -1 }] : [];
+  });
+
 // 追加(監査 B-10): ソートキーを order の位置ごとに前計算します。sort が空 / 有効な列が無ければ null(並べ替えない)。
 // 変更(1.9.0 / ツリーデータ): valueAt を渡すと、セルの値の代わりにその値で並べます(ツリーデータの親の行は、集計のある列を
 //   集計値で比べる)。
@@ -332,17 +342,7 @@ export const decorateSortKeys = <T extends object,>(
   }
 
   // 列解決はソート前に 1 回だけ(比較関数内で find を毎回呼ばない)。
-  const resolved = sort
-    .map((entry) => {
-      const column = columns.find((item) => item.key === entry.columnKey);
-      return column
-        ? { column, multiplier: entry.direction === 'asc' ? 1 : -1 }
-        : null;
-    })
-    .filter(
-      (item): item is { column: GridColumn<T>; multiplier: number } =>
-        item !== null,
-    );
+  const resolved = resolveSortColumns(columns, sort);
 
   if (resolved.length === 0) {
     return null;
@@ -577,6 +577,21 @@ export const isOrderPrefix = (prev: RowOrder, next: RowOrder): boolean => {
   return true;
 };
 
+// 位置 pos のキーが prev と next で同じか(すべての並べ替えの列で、種別と値が同じ)。
+const isSameSortKeyAt = (prev: DecoratedSortKeys, next: DecoratedSortKeys, pos: number): boolean => {
+  for (let c = 0; c < next.multipliers.length; c += 1) {
+    const kind = keyKindAt(next, c, pos);
+    if (
+      kind !== keyKindAt(prev, c, pos) ||
+      (kind === SORT_KIND_NUMBER && keyNumberAt(next, c, pos) !== keyNumberAt(prev, c, pos)) ||
+      (kind === SORT_KIND_STRING && keyStringAt(next, c, pos) !== keyStringAt(prev, c, pos))
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
 // 追加(監査 B-10): キーが変わった位置を返します。並べ方が違う / limit 件を超えたら null(全件ソートへ)。
 //   同じ order に対して decorate した 2 つの結果を比べる前提です(位置 = order の添字)。
 // 変更(1.0.1 / AP-25): next が prev より長い(末尾に足した)ときは、足した位置をすべて「変わった位置」に数えます。
@@ -589,7 +604,6 @@ export const diffSortKeys = (
     return null;
   }
   const changed: number[] = [];
-  const columnCount = next.multipliers.length;
   if (next.length - prev.length > limit) {
     return null;
   }
@@ -601,24 +615,106 @@ export const diffSortKeys = (
       }
       continue;
     }
-    for (let c = 0; c < columnCount; c += 1) {
-      const kind = keyKindAt(next, c, pos);
-      let same = kind === keyKindAt(prev, c, pos);
-      if (same && kind === SORT_KIND_NUMBER) {
-        same = keyNumberAt(next, c, pos) === keyNumberAt(prev, c, pos);
-      } else if (same && kind === SORT_KIND_STRING) {
-        same = keyStringAt(next, c, pos) === keyStringAt(prev, c, pos);
-      }
-      if (!same) {
-        changed.push(pos);
-        if (changed.length > limit) {
-          return null;
-        }
-        break;
+    if (!isSameSortKeyAt(prev, next, pos)) {
+      changed.push(pos);
+      if (changed.length > limit) {
+        return null;
       }
     }
   }
   return changed;
+};
+
+// 追加(大量行の速さ / P3-02): 前回の decorate のあとで rows が変わったとき、キーを作り直す位置を集めます(null = すべて作り直す)。
+//   - 前回の order(長さ prevLength)が今回の order の先頭と同じ前提です(isOrderPrefix。位置 = order の添字が同じ行を指す)。
+//   - 行のオブジェクトが変わった位置と、末尾に足した位置を返します。limit 件を超えたら null(どのみち全件ソートなので作り直す)。
+//   - 配列は変わったのに違うオブジェクトが 1 つも無く長さも同じなら null(行をその場で書き換えたかもしれないので、今までどおり
+//     すべて作り直す)。order の外の行だけが変わったときは空(キーは前と同じ)。
+//   - 一部の行をその場で書き換えて、ほかを新しいオブジェクトにした使い方は書き換えた行のキーを作り直しません(合計行の
+//     logic/blockStats と同じ決まり。React 版はもともと同じオブジェクトの行を描き直さない)。
+export const collectRedecoratePositions = <T,>(
+  prevRows: readonly T[],
+  rows: readonly T[],
+  order: RowOrder,
+  prevLength: number,
+  limit: number,
+): number[] | null => {
+  const positions: number[] = [];
+  const length = order.length;
+  for (let pos = 0; pos < length; pos += 1) {
+    const index = order[pos];
+    if (pos >= prevLength || rows[index] !== prevRows[index]) {
+      positions.push(pos);
+      if (positions.length > limit) {
+        return null;
+      }
+    }
+  }
+  if (positions.length > 0 || rows.length !== prevRows.length) {
+    return positions;
+  }
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i] !== prevRows[i]) {
+      return positions;
+    }
+  }
+  return null;
+};
+
+// 追加(大量行の速さ / P3-02): 前回の decorate 結果(prev)を写し、positions の位置だけのキーを作り直します。changed はキーが
+//   変わった位置(末尾に足した位置を含む。diffSortKeys と同じ意味)です。100 万行の decorate(1 回 0.1 秒ほど)を変わった行の
+//   分だけにします(写すのは型付きの配列の複写なので数ミリ秒)。
+//   - 列と並べ替えは前回と同じもの(createSortedOrderResolver が確かめる)で、valueAt は使えません(親の行の集計値は行の
+//     オブジェクトが同じでも変わる)。
+//   - 数の並べ替え(numeric)で数でない値が入ったときは null(呼び出し側がすべて作り直して mixed にする)。
+export const patchSortKeys = <T extends object,>(
+  prev: DecoratedSortKeys,
+  rows: T[],
+  order: RowOrder,
+  columns: GridColumn<T>[],
+  sort: GridSortState,
+  positions: readonly number[],
+): { keys: DecoratedSortKeys; changed: number[] } | null => {
+  const resolved = resolveSortColumns(columns, sort);
+  const length = order.length;
+  if (resolved.length !== prev.multipliers.length || length < prev.length) {
+    return null;
+  }
+  const copy = <A extends Float64Array | Uint8Array>(source: A): A => {
+    const target = new (source.constructor as new (size: number) => A)(length);
+    target.set(source);
+    return target;
+  };
+  const next: DecoratedSortKeys = prev.numeric
+    ? { ...prev, length, keys: prev.keys.map(copy) }
+    : {
+        ...prev,
+        length,
+        kinds: prev.kinds.map(copy),
+        numbers: prev.numbers.map(copy),
+        strings: prev.strings.map((strings) => strings.slice()),
+      };
+  for (const pos of positions) {
+    const row = rows[order[pos]];
+    for (let c = 0; c < resolved.length; c += 1) {
+      const column = resolved[c].column;
+      const value = toSortValue(column, getCellValue(row, column), row);
+      const blank = isBlankSortValue(value);
+      const numeric = blank ? Number.NaN : Number(value);
+      if (next.numeric) {
+        if (!blank && !Number.isFinite(numeric)) {
+          return null;
+        }
+        next.keys[c][pos] = numeric;
+      } else {
+        const kind = blank ? SORT_KIND_BLANK : Number.isFinite(numeric) ? SORT_KIND_NUMBER : SORT_KIND_STRING;
+        next.kinds[c][pos] = kind;
+        next.numbers[c][pos] = kind === SORT_KIND_NUMBER ? numeric : 0;
+        next.strings[c][pos] = kind === SORT_KIND_STRING ? String(value) : '';
+      }
+    }
+  }
+  return { keys: next, changed: positions.filter((pos) => pos >= prev.length || !isSameSortKeyAt(prev, next, pos)) };
 };
 
 // 追加(監査 B-10): 位置 a・b の比較(昇順の比較子)。sortPositionsByKeys の 3 つの比較子(numeric 単一列 /
