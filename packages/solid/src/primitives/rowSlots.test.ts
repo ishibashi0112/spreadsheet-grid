@@ -51,4 +51,32 @@ describe('assignRowSlots', () => {
     const next = assignRowSlots(first, items('a', 'a'), kindOf, true);
     expect(slotsOf(next)).toEqual(['r0', 'r1']);
   });
+
+  // 追加(大量行と Solid のスクロール 2026-12-17): スクロールの間(keepOrder)は前の並びのまま返す。
+  it('keepOrder のときは枠を前の並びのまま返し(DOM を動かさない)、新しい枠は後ろへ、外すと行の順へ戻す', () => {
+    const first = assignRowSlots(undefined, items('a', 'b', 'c', 'd'), kindOf, false);
+    // 少し進んだ: 先頭の a が出て e が入る。出た a の枠 r0 を e が使い、並びは前のまま(r0 は先頭のまま)。
+    const step = assignRowSlots(first, items('b', 'c', 'd', 'e'), kindOf, true, true);
+    expect(slotsOf(step)).toEqual(['r0', 'r1', 'r2', 'r3']);
+    expect(step.items.map((item) => item.key)).toEqual(['e', 'b', 'c', 'd']);
+    // もう 1 行: b が出て f が入る(b の枠 r1 を f が使う)。
+    const step2 = assignRowSlots(step, items('c', 'd', 'e', 'f'), kindOf, true, true);
+    expect(step2.items.map((item) => item.key)).toEqual(['e', 'f', 'c', 'd']);
+    // 見える行が増えた: 足りない枠は新しく作って後ろへ。
+    const grown = assignRowSlots(step2, items('c', 'd', 'e', 'f', 'g'), kindOf, true, true);
+    expect(slotsOf(grown)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4']);
+    expect(grown.items.map((item) => item.key)).toEqual(['e', 'f', 'c', 'd', 'g']);
+    // 止まった(keepOrder でない): 枠はそのまま、行の順へ並べ直す。
+    const idle = assignRowSlots(grown, items('c', 'd', 'e', 'f', 'g'), kindOf, true, false);
+    expect(slotsOf(idle)).toEqual(['r2', 'r3', 'r0', 'r1', 'r4']);
+    expect(idle.items.map((item) => item.key)).toEqual(['c', 'd', 'e', 'f', 'g']);
+  });
+
+  it('keepOrder でも keyed の行と読み込み中の行は枠のまま前の位置に残り、無くなった枠は抜ける', () => {
+    const first = assignRowSlots(undefined, items('k:g1', 'a', 's:p1', 'b'), kindOf, false);
+    expect(slotsOf(first)).toEqual(['kg1', 'r0', 's1', 'r2']);
+    // g1 が出て、新しいグループ行 g2 と行 c が入る。
+    const next = assignRowSlots(first, items('a', 's:p1', 'b', 'k:g2', 'c'), kindOf, true, true);
+    expect(slotsOf(next)).toEqual(['r0', 's1', 'r2', 'kg2', 'r3']);
+  });
 });

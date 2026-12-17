@@ -1859,6 +1859,9 @@ function GridShellBody<T extends object>(
     'autoHeightMeasurer',
   );
 
+  // 追加(大量行と Solid のスクロール 2026-12-17): 表をスクロールしている間か(core の scrollSyncController が印を付け外しする
+  //   時機に書く)。本体の行の層はこの間だけ行の DOM の並びを保ちます(GridBodyLayer / primitives/rowSlots)。
+  const [bodyScrolling, setBodyScrolling] = createSignal(false, { name: 'bodyScrolling' });
   // ── スクロールの同期(見える大きさ / scrollTop を view スライスへ) ──
   //   'effect' の時機で渡す(React 版のレイアウト effect と同じく DOM を書き終えた後)。合計行 / 下の固定行が出たり高くなったり
   //   したときの update は、末尾にいたら増えた後の scrollHeight で末尾へ留める(core の scrollSyncController)。render の時機
@@ -1867,6 +1870,7 @@ function GridShellBody<T extends object>(
     scrollContainerRef,
     setViewState: store.setViewState,
     onScroll: inOwnTick(props.onScroll),
+    onScrollingChange: setBodyScrolling,
     // 見える高さは下端に固定する行(合計行 / 下の固定行)に隠れるぶんを除く。
     footerHeight: footerHeight(),
   }), 'effect', 'scrollSync');
@@ -6281,6 +6285,7 @@ function GridShellBody<T extends object>(
             rows={bodyRowsWithSpans()}
             entries={entries()}
             rowModel={bodyRowModel()}
+            scrolling={bodyScrolling()}
             ariaRowOffset={pinnedTopCount() + headerRowDepth()}
             activeCell={ui().activeCell}
             editingCell={ui().editingCell}

@@ -23,6 +23,10 @@ export type ScrollSyncArgs = {
   //   引いた「本体の行が見える高さ」にします(窓の行数 / scroll-space 仮想化の倍率 / 末尾の判定が合計行の裏の行を
   //   見えている扱いにしないため)。既定 0(従来どおり clientHeight)。
   footerHeight?: number;
+  // 追加(大量行と Solid のスクロール 2026-12-17): スクロールの印(SCROLLING_CLASS_NAME)を付けたとき true、外したとき
+  //   false で呼びます(印と同じ時機)。Solid 版がスクロールの間だけ行の DOM の並びを保つのに使います。外すとき(dispose)は
+  //   呼びません。
+  onScrollingChange?: ((scrolling: boolean) => void) | undefined;
 };
 
 export type ScrollSyncController = {
@@ -81,13 +85,18 @@ export const createScrollSyncController = (): ScrollSyncController => {
       args?.setViewState({ scrollTop: el.scrollTop });
       // 追加(motion-1): スクロール中の修飾子(停止から SCROLLING_IDLE_MS 後に外す)。
       el.classList.add(SCROLLING_CLASS_NAME);
+      const startedScrolling = scrollingIdleTimer === null;
       if (scrollingIdleTimer !== null) {
         clearTimeout(scrollingIdleTimer);
       }
       scrollingIdleTimer = setTimeout(() => {
         scrollingIdleTimer = null;
         el.classList.remove(SCROLLING_CLASS_NAME);
+        args?.onScrollingChange?.(false);
       }, SCROLLING_IDLE_MS);
+      if (startedScrolling) {
+        args?.onScrollingChange?.(true);
+      }
       // source の判定はイベント単位(rAF 単位だと api 消費がずれるため)。
       const source: GridScrollEventParams['source'] = apiScrollPending ? 'api' : 'user';
       apiScrollPending = false;

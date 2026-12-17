@@ -271,7 +271,11 @@ async function settle(page) {
           const now = sc ? `${sc.scrollTop},${sc.scrollLeft}` : '';
           still = now === last ? still + 1 : 0;
           last = now;
-          if (still >= 3 || performance.now() - started > 1500) setTimeout(resolve, 40);
+          // 追加(2026-12-17): スクロールの印(`ssg-scroll-container--scrolling`。止まってから 120ms で外れる)が外れるまでも待つ。
+          //   Solid 版はスクロールの間は行の要素を DOM の中で動かさず、印が外れたときに行の順へ並べ直すので、印のあるうちに
+          //   比べると同じ版どうしでも並べ直しの前と後で違って見える。
+          const scrolling = document.querySelector('.ssg-scroll-container--scrolling') !== null;
+          if ((still >= 3 && !scrolling) || performance.now() - started > 1500) setTimeout(resolve, 40);
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -347,9 +351,12 @@ async function openPage(browser, base, scenario) {
       if (strictHtml) {
         const counts = { rows: 0, cells: 0 };
         new MutationObserver((records) => {
+          // 追加(2026-12-17): 同じ通知の中で外して入れ直した要素(DOM の中で動かしただけ)は作った数に数えない。
+          const moved = new Set();
+          for (const record of records) for (const node of record.removedNodes) moved.add(node);
           for (const record of records) {
             for (const node of record.addedNodes) {
-              if (!(node instanceof Element)) continue;
+              if (!(node instanceof Element) || moved.has(node)) continue;
               const all = [node, ...node.querySelectorAll('.ssg-body-row, .ssg-body-cell')];
               for (const el of all) {
                 if (el.classList.contains('ssg-body-row')) counts.rows += 1;
