@@ -36,6 +36,7 @@ import {
   isRowChangeRecordsEmpty,
   reconcileRowChangeRecords,
   reconcileUnsavedRecords,
+  rebaseUnsavedRecords,
   recordGridRowsAddRemove,
   recordGridRowsChange,
   resolveTrackedColumns,
@@ -162,6 +163,8 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   let trackedColumns: Map<string, GridColumn<T>> = new Map();
   let trackedColumnsSource: readonly GridColumn<T>[] | null = null;
   let lastRows: readonly T[] | null = null;
+  // 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): 前の update の baseline(baseline を替えたか = 保存したかを見る)。
+  let lastBaseline: readonly T[] | undefined;
   // グリッドが出して、親がまだ描いていない変更(その rows と、変更を足した控え)。settled = rows の変わらない描き直し
   //   (か 0ms の待ち)の後も来ていない(親が採らなかったか、後で渡す)。settled の間は見せない。
   let pending: {
@@ -313,6 +316,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     args = next;
     if (!isEnabled()) {
       lastRows = next.rows;
+      lastBaseline = undefined;
       clearAll();
       return;
     }
@@ -346,9 +350,17 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     if (isBaselineMode()) {
       const prevRows = lastRows;
       followGridRows(next, rowKeyGetter, columnsChanged);
+      // 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): baseline を替えたら(保存して新しい行を渡した)、裏の控えの保存済みの値を
+      //   新しい baseline の値にします(外した後に、保存したセルが未保存に戻っていた)。付けたとき(前が無い)は替えません
+      //   (付ける前の保存していない変更は、外した後も未保存のまま)。
+      if (lastBaseline !== undefined && next.baseline !== lastBaseline) {
+        rebaseUnsavedRecords(records, next.rows, next.baseline as readonly T[], rowKeyGetter, trackedColumns);
+      }
+      lastBaseline = next.baseline;
       updateBaseline(next, columnsDiffer, prevRows);
       return;
     }
+    lastBaseline = undefined;
     // 追加(1.13.0): baseline をやめたら、比べた結果を見せなくなります(1.8.0 の変更の追跡に戻る)。
     // 変更(2.0.2 / 総点検 P1-01): 控えは baseline の間も裏で追っているので、それで未保存の印を見せます。これまでは控えを空に
     //   していて、{ rows: true } → { baseline } → { rows: true } と切り替えると、保存していない変更の印も getChanges() も

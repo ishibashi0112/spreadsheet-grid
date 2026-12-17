@@ -137,6 +137,13 @@ describe('saveStatusController', () => {
     await mutate(() => makeCell('r2', 'qty'));
     await mutate(() => row.setAttribute('style', 'top: 0px'));
     expect(chip()).not.toBeNull();
+    // 失敗の印の揺れ(±3px)の途中にほかの所が変わっても残る(2.0.2 の別視点の見直し)。
+    await mutate(() => {
+      top = 33;
+      row.setAttribute('style', 'top: 0px; color: red');
+    });
+    expect(chip()).not.toBeNull();
+    top = 30;
     // 行が動いた(取り直しで並びが変わった)。
     await mutate(() => {
       top = 120;

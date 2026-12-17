@@ -302,6 +302,26 @@ describe('editMode="row": 通らないまま行を出ようとしたとき', () 
     expect(save).not.toBeNull();
     expect(document.activeElement).toBe(save);
     expect(strip(utils.container)?.hasAttribute('data-ssg-flash')).toBe(true);
+    // 欄に打っているつもりで続けた文字の後の Space(変換)/ Enter では「保存」を押さない(押すと最初のエラーの欄が開き、続きの
+    //   文字がセルに入っていた。別視点の見直し)。
+    fireEvent.keyDown(save!, { key: 'y' });
+    fireEvent.keyDown(save!, { key: ' ' });
+    fireEvent.click(save!, { detail: 0 });
+    fireEvent.keyDown(save!, { key: 'Enter' });
+    fireEvent.click(save!, { detail: 0 });
+    await flush();
+    expect(editorInput(utils.container)).toBeNull();
+    expect(rowsChanges).toBe(0);
+    expect(document.activeElement).toBe(save);
+    // Tab で外した後は、ふつうにボタンとして働く(Shift+Tab で「保存」へ戻り Enter で押すと最初のエラーの欄が開く)。
+    fireEvent.keyDown(save!, { key: 'Tab' });
+    const cancel = strip(utils.container)?.querySelector<HTMLElement>('[data-ssg-row-edit-button="cancel"]') ?? null;
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(cancel!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(save);
+    fireEvent.click(save!, { detail: 0 });
+    await flush();
+    expect(editorInput(utils.container)).not.toBeNull();
   });
 });
 

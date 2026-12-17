@@ -61,7 +61,8 @@ export const createSaveStatusController = (): SaveStatusController => {
   let chipTimer: ReturnType<typeof setTimeout> | null = null;
   let chipScrollTarget: HTMLElement | null = null;
   // 追加(2.0.2 / 総点検 P4-02): チップが指しているセル(動いたら消す)と、その見張り。
-  let chipAnchor: { cell: HTMLElement; rowKey: string; left: number; top: number } | null = null;
+  let chipAnchor: { cell: HTMLElement; rowKey: string; left: number; top: number; width: number; height: number } | null =
+    null;
   let chipObserver: MutationObserver | null = null;
   let chipCheckFrame: number | null = null;
   // 追加(dogfood DF-14): 保存中のセル(rowKey の文字列 → 列キー)。印を付け直すために使います。
@@ -157,8 +158,12 @@ export const createSaveStatusController = (): SaveStatusController => {
       removeChip();
       return;
     }
+    // 失敗の印の揺れ(±3px の transform)は動いたと見なさない(2.0.2 の別視点の見直し)。行や列が入れ替わると
+    // セルの半分以上ずれるので、半分(小さいセルでも 4px)を超えたら動いたと見なします。
     const rect = anchor.cell.getBoundingClientRect();
-    if (Math.abs(rect.left - anchor.left) > 1 || Math.abs(rect.top - anchor.top) > 1) {
+    const limitX = Math.max(4, anchor.width / 2);
+    const limitY = Math.max(4, anchor.height / 2);
+    if (Math.abs(rect.left - anchor.left) > limitX || Math.abs(rect.top - anchor.top) > limitY) {
       removeChip();
     }
   };
@@ -200,7 +205,7 @@ export const createSaveStatusController = (): SaveStatusController => {
     shell.appendChild(chip);
     chipScrollTarget = container;
     container.addEventListener('scroll', removeChip, { passive: true });
-    chipAnchor = { cell, rowKey, left: cellRect.left, top: cellRect.top };
+    chipAnchor = { cell, rowKey, left: cellRect.left, top: cellRect.top, width: cellRect.width, height: cellRect.height };
     if (typeof MutationObserver === 'function') {
       // 行の差し替え(要素の出入り)・位置(行の style)・使い回し(data-row-key)を見て、次のフレームで確かめます。
       chipObserver = new MutationObserver(scheduleChipCheck);

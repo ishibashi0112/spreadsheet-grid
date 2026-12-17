@@ -760,7 +760,10 @@ describe('取り直しの間の操作(S5-21)', () => {
   // 修正(2.0.2 / 総点検 P5-01): 保留の間に打ち始めた入力は、届いた後に同じ番号の新しい行で開いて別の行へ書けていた。
   //   今は待っている間に始めた入力を取り消し、セルの近くに案内を出す(公式の手引きの STACKED_HOLDS「待っていることを操作の所で
   //   知らせる」)。前の行のまま打てる rows={latest(rows)} と、保存の action の間(保留に入らない)は今までどおり打てる。
-  const typeDuringRefetch = async (readRows: (rows: () => Row[] | undefined) => Row[] | undefined) => {
+  const typeDuringRefetch = async (
+    readRows: (rows: () => Row[] | undefined) => Row[] | undefined,
+    editMode?: 'row' | undefined,
+  ) => {
     const loads = [deferred<Row[]>(), deferred<Row[]>()];
     let setPage: (page: number) => void = () => {};
     const written: Row[][] = [];
@@ -774,6 +777,7 @@ describe('取り直しの間の操作(S5-21)', () => {
             rows={readRows(rows)}
             columns={columns}
             rowKeyGetter={(row) => row.id}
+            editMode={editMode}
             onRowsChange={(next) => {
               written.push(next);
             }}
@@ -815,6 +819,18 @@ describe('取り直しの間の操作(S5-21)', () => {
     await settle();
     expect(written).toHaveLength(1);
     expect(written[0]?.find((row) => row.name === 'y')?.id).toBe(101);
+    view.unmount();
+    expect(logs).toEqual([]);
+  });
+
+  it('editMode="row" でも、取り直しの間に打ち始めた入力は取り消し、帯を残さず、届いた行へは書かない', async () => {
+    watchConsole();
+    const { view, written, editorDuring, notice } = await typeDuringRefetch((rows) => rows(), 'row');
+    expect(editorDuring).toBeNull();
+    expect(notice).toBe('行を読み込んでいるため、入力を取り消しました');
+    expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
+    expect(view.container.querySelector('[data-ssg-row-edit-strip]')).toBeNull();
+    expect(written).toEqual([]);
     view.unmount();
     expect(logs).toEqual([]);
   });

@@ -861,8 +861,8 @@ export function useGridShell<T extends object>({
     warnOncePerGrid(
       trackChangesWarnedRef.current,
       'diffOptionsWithoutBaseline',
-      `[SpreadsheetGrid] trackChanges の ${diffOptionsWithoutBaseline} は baseline と一緒のときだけ効きます(baseline が無いので何もしません)。比べる相手の行を baseline に渡してください。\n` +
-        `[SpreadsheetGrid] trackChanges ${diffOptionsWithoutBaseline} only works together with baseline, so it does nothing now. Pass the rows to compare with as baseline.`,
+      `[SpreadsheetGrid] trackChanges の ${diffOptionsWithoutBaseline} は baseline と一緒のときだけ効きます(baseline が無い間は何もしません)。比べる相手の行を baseline に渡してください(後から読み込むときは、届くまでこの項目を書かなければ警告は出ません)。\n` +
+        `[SpreadsheetGrid] trackChanges ${diffOptionsWithoutBaseline} only works together with baseline and does nothing without it. Pass the rows to compare with as baseline (if they load later, leave this option out until they arrive to avoid this warning).`,
     );
   }, [diffOptionsWithoutBaseline, changeTrackingParts]);
   // ── 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)──

@@ -384,6 +384,20 @@ export const createEditController = <T extends object>(): EditController<T> => {
   };
 
   // 同一性から現在の view 座標を探します(行は O(行数) の走査。rows の差し替え時だけ呼ばれます)。
+  // 追加(2.0.2 / 総点検 P2-01 の別視点の見直し): 行のキーで今の行の番号を探します(列は見ない。無ければ -1)。
+  const locateRowByKey = (current: Pick<EditAlignView<T>, 'rowModel'>, rowKey: GridRowKey): number => {
+    if (Object.is(rowKey, NEW_ROW_KEY)) {
+      return current.rowModel.newRow?.index ?? -1;
+    }
+    const rowCount = current.rowModel.getRowCount();
+    for (let row = 0; row < rowCount; row += 1) {
+      if (current.rowModel.getRow(row) !== undefined && Object.is(current.rowModel.getRowKey(row), rowKey)) {
+        return row;
+      }
+    }
+    return -1;
+  };
+
   const locateIdentity = (
     current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>,
     target: EditIdentity,
@@ -394,20 +408,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (col < 0) {
       return null;
     }
-    if (Object.is(target.rowKey, NEW_ROW_KEY)) {
-      const entry = current.rowModel.newRow;
-      return entry === undefined ? null : { row: entry.index, col };
-    }
-    const rowCount = current.rowModel.getRowCount();
-    for (let row = 0; row < rowCount; row += 1) {
-      if (
-        current.rowModel.getRow(row) !== undefined &&
-        Object.is(current.rowModel.getRowKey(row), target.rowKey)
-      ) {
-        return { row, col };
-      }
-    }
-    return null;
+    const row = locateRowByKey(current, target.rowKey);
+    return row < 0 ? null : { row, col };
   };
 
   // 追加(2.0.0): 合わせ直し(align)で編集を終えた後に、描いた後の update で済ませること。
@@ -1269,7 +1271,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (!entry || entryRow === undefined) {
         return { status: 'noop' };
       }
-      const colIndex = current.visibleColumns.indexOf(column);
+      // 変更(2.0.2 / 総点検 P2-01 の別視点の見直し): 隠れた列は編集していたときの位置で見ます(下の行の確定と同じ)。
+      const visibleCol = current.visibleColumns.indexOf(column);
+      const colIndex = visibleCol >= 0 ? visibleCol : target.cell.col;
       if (
         !isViewCellEditable(
           { readOnly: current.readOnly, canEditCell: current.canEditCell },
@@ -1298,18 +1302,22 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (rowEditResult !== null) {
       return rowEditResult;
     }
-    const located = locateIdentity(current, target);
+    // 変更(2.0.2 / 総点検 P2-01 の別視点の見直し): 行はキーで探し、列は見えていればその位置、隠れていれば編集していたときの位置で
+    //   見ます(隠れた列への確定を serverSide でも書く。locateIdentity は見えている列でしか探さない)。
+    const visibleCol = current.visibleColumns.indexOf(column);
+    const locatedRow = locateRowByKey(current, target.rowKey);
+    const locatedCell = locatedRow < 0 ? null : { row: locatedRow, col: visibleCol >= 0 ? visibleCol : target.cell.col };
     let row: T | undefined;
     let sourceIndex = -1;
     const rows = keyedWrite !== null && keyedWrite.from === current.rows ? keyedWrite.rows : current.rows;
     if (current.applyServerSideCellEdits !== undefined) {
-      row = located === null ? undefined : current.rowModel.getRow(located.row);
+      row = locatedCell === null ? undefined : current.rowModel.getRow(locatedCell.row);
     } else if (current.onRowsChange !== undefined) {
       sourceIndex = findSourceIndexByKey(current, target.rowKey);
       row = sourceIndex < 0 ? undefined : rows[sourceIndex];
     }
     // 編集できるかは今の位置で見ます(表から外れた行は外れる前の位置。finishLostEdit と同じ)。
-    const cell = located ?? target.cell;
+    const cell = locatedCell ?? target.cell;
     if (
       row === undefined ||
       !isCellEditable(
@@ -1345,10 +1353,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
         return lost ? { status: 'noop' } : { status: 'rejected', message: rowError };
       }
     }
-    if (current.applyServerSideCellEdits !== undefined && located !== null) {
+    if (current.applyServerSideCellEdits !== undefined && locatedCell !== null) {
       current.applyServerSideCellEdits([
-        { viewIndex: located.row, column, value: parsedValue },
-        ...toFillRowEdits<T>(fill, located.row),
+        { viewIndex: locatedCell.row, column, value: parsedValue },
+        ...toFillRowEdits<T>(fill, locatedCell.row),
       ]);
     } else if (current.onRowsChange !== undefined && sourceIndex >= 0) {
       const next =

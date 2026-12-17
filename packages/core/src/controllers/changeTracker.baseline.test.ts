@@ -168,6 +168,24 @@ describe('changeTracker の baseline', () => {
     expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1 });
   });
 
+  // 追加(2.0.2 / 総点検 P1-01 の別視点の見直し): baseline の表で保存した(新しい行を baseline に渡した)セルは、外した後も保存済み。
+  it('2.0.2(総点検 P1-01): baseline を替えて保存したセルは、baseline を外しても未保存に戻らない', () => {
+    const g = setup();
+    g.edit(1, { qty: 10 });
+    g.edit(2, { name: 'B' });
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 2, cellCount: 2 });
+    // 保存: 送った時点の行を新しい baseline に渡す(ガイドの手順)。行 1 はサーバーが別の値で返した(baseline の値 = 保存済みの値)。
+    g.setBaseline(g.getRows().map((row) => (row.id === 1 ? { ...row, qty: 11 } : { ...row })));
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1 });
+    // 保存の後に直したセルは未保存。
+    g.edit(3, { qty: 30 });
+    g.setBaseline(undefined);
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 2, cellCount: 2 });
+    expect(g.tracker.getSavedValue(1, 'qty')).toEqual({ value: 11 });
+    expect(g.tracker.getSavedValue(2, 'name')).toBeUndefined();
+    expect(g.tracker.getSavedValue(3, 'qty')).toEqual({ value: 3 });
+  });
+
 });
 
 describe('rowDiffer の時間分割', () => {

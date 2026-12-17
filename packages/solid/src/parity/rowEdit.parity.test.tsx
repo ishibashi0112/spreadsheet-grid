@@ -198,6 +198,20 @@ describe('React 版と同じ行単位の編集(editMode="row")', () => {
         // 打った文字はセルに入らない(帯のボタンには文字が入らない)。
         await press(ctx, 'g', { key: 'g' }, save);
         logState(ctx, '見出しの欄を押した後');
+        // 文字の後の Space(変換)/ Enter では「保存」を押さない(別視点の見直し)。
+        await press(ctx, 'Space', { key: ' ' }, save);
+        await ctx.act(() => {
+          fireEvent.click(save, { detail: 0 });
+        });
+        await press(ctx, 'Enter', { key: 'Enter' }, save);
+        await ctx.act(() => {
+          fireEvent.click(save, { detail: 0 });
+        });
+        await ctx.act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+        ctx.log('文字の後の Space / Enter', {
+          editor: ctx.container.querySelector('.ssg-cell-editor-input') !== null,
+          focus: document.activeElement === save ? 'save' : document.activeElement?.className,
+        });
       },
     });
   });

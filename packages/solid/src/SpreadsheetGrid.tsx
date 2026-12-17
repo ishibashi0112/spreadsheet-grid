@@ -2640,7 +2640,8 @@ function GridShellBody<T extends object>(
     return resolveSlotProps<JSX.CSSProperties>(entry ? resolveLabelRowSlot(entry.labelRow) : undefined);
   });
   // 追加(1.16.0 / セルの結合): 縦の結合の中身を留める上の位置(React 版と同じ。列見出し + 上の固定行 + 留めたラベル行の見えている
-  //   高さ - 縮めた表の wrapper の translateY)。結合のセルだけが読むので、結合の無い表では読まない。
+  //   高さ - 縮めた表の wrapper の translateY)。行を包む層の CSS 変数 `--ssg-span-sticky-top` で渡し、結合の無い表では読まない
+  //   (2.0.2 / P3-01。React 版と同じ形)。
   const spanStickyTop = () => {
     const label = stickyLabelEntry();
     return headerHeight() + (label ? Math.max(0, label.height - label.pushOffset) : 0) - vertical().bodyLayerTranslateY;
@@ -2689,7 +2690,10 @@ function GridShellBody<T extends object>(
   //   「in-flight-change indicators or render guards」)のとおり、待っている間に始めた入力は受けずに取り消し、セルの近くに
   //   案内(文言 `editCanceledWhileLoading`)を出します。保留の間に動かしたアクティブセルは今までどおり届いた後に効きます
   //   (S5-21)。前の行のまま打たせたい表は rows={latest(rows)}(保留に入らないので、ここには来ない)。
-  //   見分け方: 編集を始めた後の反映(flush)で、描く値(ui)に編集が出なければ保留の中です。
+  //   見分け方: 編集を始めた後の反映(flush)で、描く値(ui)に編集が出なければ保留の中です。isPending(() => props.rows) は
+  //   rows の値の変化しか知らせず(CHEATSHEET.md「isPending ≠ 1.x .loading」)、ほかの待ちのデータで画面が止まったとき
+  //   (同じく「A frame held past the content's landing by something else」)は知らせないので、止まった画面そのものを見ます
+  //   (2.0.2 の別視点の見直しで確かめた。editMode="row" も同じ形で取り消す = idioms.test)。
   onGridMounted(() => {
     let watched: CellCoord | null = null;
     let queued = false;
@@ -6090,6 +6094,9 @@ function GridShellBody<T extends object>(
             width: px(width()),
             height: px(bodyHeight()),
             transform: vertical().bodyLayerTransform,
+            // 追加(2.0.2 / 総点検 P3-01): 縦の結合の中身を留める上の位置を、行を包む層の CSS 変数で渡します(React 版と同じ。
+            //   結合のある表だけ)。
+            '--ssg-span-sticky-top': cellSpanLayout() ? px(spanStickyTop()) : undefined,
           }}
         >
           {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下。React 版と同じ)。 */}
@@ -6275,7 +6282,6 @@ function GridShellBody<T extends object>(
             treeColumnKey={bodyTreeColumnKey()}
             cellSpans={cellSpanLayout()}
             cellNotes={bodyCellNotes()}
-            spanStickyTop={spanStickyTop()}
             cellText={cellText}
             onRowHeaderPointerDown={pointer.handleRowHeaderPointerDown}
             onRowHeaderPointerEnter={pointer.handleRowHeaderPointerEnter}
