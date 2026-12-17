@@ -40,6 +40,7 @@ import {
 import { useVirtualizerCore } from './hooks/useVirtualizerCore';
 // 追加(本体分解 E-7): グリッドエンジン(リゾルバ / コマンド / 通知 / DOM コントローラ / store の束ね。React 非依存)。
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
+import type { FeatureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import { useControllerLifecycle, useIsomorphicLayoutEffect, type ControllerLike } from './hooks/useController';
 import type {
   HeaderFilterColumnInfo,
@@ -669,6 +670,9 @@ export function useGridShell<T extends object>({
   onScroll,
 }: SpreadsheetGridProps<T>,
   features: GridShellFeatures,
+  // 追加(後から読む入口 段 7): 作った後に機能セットを差し替える仕組み(core engine/featureSwap)。入口 /lazy だけが渡します
+  //   (全部入りと createSpreadsheetGrid は機能セットが変わらないので渡さない = 差し替えのコードを初期 JS に入れない)。
+  featureSwap?: FeatureSwap,
 ) {
   // 変更(proposals ②): rows / columns は readonly 配列も受け付けます。グリッドは入力配列を
   //   破壊的に変更しない設計(編集は onRowsChange / onColumnsChange が新配列を返す)のため、
@@ -770,6 +774,7 @@ export function useGridShell<T extends object>({
   const [engine] = useState(() =>
     createGridEngine<T>({
       features,
+      featureSwap,
       // 追加(段階 2 DU-12): 状態の初期値(マウント時だけ使う)。
       initialState,
       columnInputs: {
@@ -792,8 +797,9 @@ export function useGridShell<T extends object>({
   );
 
   // 追加(後から読む機能): 機能セットが後から増えたら、エンジンの部品を差し替えます(同じ機能セットなら何もしない。描く途中で
-  //   呼ぶのは、この描画から新しいリゾルバを使うため。足すだけなので、捨てられた描画で差し替えても害は無い)。
-  engine.setFeatures(features);
+  //   呼ぶのは、この描画から新しいリゾルバを使うため。足すだけなので、捨てられた描画で差し替えても害は無い)。featureSwap を
+  //   渡したエンジンだけ(段 7)。
+  engine.setFeatures?.(features);
 
   const resolvedRowKeyGetter = useMemo(
     () => rowKeyGetter ?? ((_row: T, index: number) => index),

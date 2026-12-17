@@ -7,11 +7,15 @@
 //   - featureComponent: 機能の部品の Solid の部品を、部品が後から届いたら差し替えて描きます。
 import { createMemo, dynamicComponent, untrack } from 'solid-js';
 import type { ValidComponent } from 'solid-js';
+import type { FeatureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import type { SolidGridFeatures } from '../features/types';
 
 export type GridFeatureSource = {
   getSnapshot: () => SolidGridFeatures;
   subscribe: (listener: () => void) => () => void;
+  // 追加(段 7): エンジンの部品を差し替える仕組み(core engine/featureSwap)。出どころが持ってくるので、出どころの無い全部入りと
+  //   createSpreadsheetGrid の初期 JS には入りません。
+  featureSwap: FeatureSwap;
 };
 
 // 作るのは memo の計算の中です(作ったものの effect や片付けはその memo が持ち、部品が替わると前のものを片付けてから作り直す。

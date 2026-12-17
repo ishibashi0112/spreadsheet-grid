@@ -8,6 +8,7 @@ import { createTotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createConditionalFormatStatsResolver } from '../logic/conditionalFormat';
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { fullCoreFeatures } from './fullFeatures';
+import { featureSwap } from './featureSwap';
 import { createPaginationController } from './paginationController';
 
 type Row = { id: number; name: string };
@@ -172,6 +173,7 @@ describe('createGridEngine', () => {
     const features = {};
     const engine = createGridEngine<Row>({
       features,
+      featureSwap,
       columnInputs,
       serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
     });
@@ -180,11 +182,11 @@ describe('createGridEngine', () => {
     const stateBefore = engine.store.getState();
     expect(engine.getFeaturesVersion()).toBe(0);
     // 同じ機能セットなら何もしない。
-    engine.setFeatures(features);
+    engine.setFeatures!(features);
     expect(engine.getFeaturesVersion()).toBe(0);
     const findListener = vi.fn();
     find.subscribe(findListener);
-    engine.setFeatures(fullCoreFeatures);
+    engine.setFeatures!(fullCoreFeatures);
     expect(engine.getFeaturesVersion()).toBe(1);
     expect(engine.resolveColumns).not.toBe(resolveColumns);
     expect(engine.rowPipeline).not.toBe(rowPipeline);
@@ -199,7 +201,7 @@ describe('createGridEngine', () => {
     expect(engine.resolveColumns(columnInputs).visibleColumns.map((column) => column.key)).toEqual(['id']);
     // 部品が変わらないコントローラはそのまま(もう一度同じ部品の別の機能セットを渡しても作り直さない)。
     findListener.mockClear();
-    engine.setFeatures({ ...fullCoreFeatures });
+    engine.setFeatures!({ ...fullCoreFeatures });
     expect(engine.getFeaturesVersion()).toBe(2);
     expect(findListener).not.toHaveBeenCalled();
     engine.dispose();
@@ -208,12 +210,27 @@ describe('createGridEngine', () => {
   it('setFeatures で届いた機能は、作り直した中身で動く(ページ送りの代役 → 本物)', () => {
     const engine = createGridEngine<Row>({
       features: {},
+      featureSwap,
       columnInputs,
       serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
     });
     const inertWindow = engine.pagination.resolveWindow;
-    engine.setFeatures({ pagination: { createPaginationController } } as never);
+    engine.setFeatures!({ pagination: { createPaginationController } } as never);
     expect(engine.pagination.resolveWindow).not.toBe(inertWindow);
+    engine.dispose();
+  });
+
+  // 追加(段 7): featureSwap を渡さないエンジン(全部入り・/lite)は差し替えを持たず、コントローラは受け口に入れない。
+  it('featureSwap が無ければ setFeatures は無く、コントローラは作ったものそのまま', () => {
+    const engine = createGridEngine<Row>({
+      features: {},
+      columnInputs,
+      serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
+    });
+    expect(engine.setFeatures).toBeUndefined();
+    expect(engine.getFeaturesVersion()).toBe(0);
+    // 受け口(中身を持たない Proxy)ではなく、作った中身そのもの。
+    expect(Object.keys(engine.pagination).length).toBeGreaterThan(0);
     engine.dispose();
   });
 });

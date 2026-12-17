@@ -27,6 +27,7 @@ if (process.env.SSG_LATE_FEATURES === 'lazy' && !SKIP.some((name) => testPath.en
     const { fullGridFeatures } = await import('./packages/react/src/features/full');
     const { useIsomorphicLayoutEffect } = await import('./packages/react/src/hooks/useController');
     const { withRefProp } = await import('./packages/react/src/withRefProp');
+    const { featureSwap } = await import('./packages/core/src/engine/featureSwap');
     type Features = typeof fullGridFeatures;
     const hookOnly = {
       fillHandle: fullGridFeatures.fillHandle,
@@ -42,7 +43,7 @@ if (process.env.SSG_LATE_FEATURES === 'lazy' && !SKIP.some((name) => testPath.en
     } as Features;
     const useSwitchEffect = process.env.SSG_LATE_FEATURES === 'passive' ? useEffect : useIsomorphicLayoutEffect;
     function Shell(props: Parameters<typeof useGridShell>[0] & { features: Features }) {
-      return useGridShell(props, props.features);
+      return useGridShell(props, props.features, featureSwap);
     }
     function LateSpreadsheetGrid(props: Parameters<typeof useGridShell>[0]) {
       const [features, setFeatures] = useState<Features>(hookOnly);

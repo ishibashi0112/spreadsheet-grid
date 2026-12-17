@@ -82,6 +82,7 @@ import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, createInertPrintCommands, type GridCoreFeatures } from './features';
+import type { FeatureSwap } from './featureSwap';
 import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
@@ -434,6 +435,9 @@ export const createGridApi = <T extends object,>(
   > = {},
   // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
   isServerSideQueryPending: () => boolean = () => false,
+  // 追加(後から読む入口 段 7): 機能セットを後から差し替えるエンジン(入口 /lazy)だけが渡します。features はそのときエンジンの
+  //   今の機能セットを読む受け口で、エクスポートと印刷のコマンドは使う部品が届いたら作り直します。
+  featureSwap?: FeatureSwap,
 ): GridApi<T> => {
   let args: GridApiArgs<T> | null = null;
   // 追加(1.3.0 / Solid 版の品質の段 2 S4-22): 外したグリッドのハンドルか(dispose の後。React の ref.current は null になるが、
@@ -449,8 +453,8 @@ export const createGridApi = <T extends object,>(
   let pendingColumns: { base: GridColumn<T>[]; next: GridColumn<T>[] } | null = null;
   const currentColumns = (s: GridApiArgs<T>): GridColumn<T>[] =>
     pendingColumns !== null && pendingColumns.base === s.columns ? pendingColumns.next : s.columns;
-  // 変更(後から読む機能): エクスポートと印刷のコマンドは、使う機能が後から届いたら作り直します(features はエンジンが渡す、今の
-  //   機能セットを読む受け口)。
+  // 変更(後から読む機能): エクスポートと印刷のコマンドは、featureSwap のあるエンジンでは使う機能が後から届いたら作り直します
+  //   (engine/featureSwap の createLiveCommands)。
   const createExport = () =>
     (features.export?.createExportCommands ?? createInertExportCommands)<T>(
       () => args,
@@ -465,29 +469,15 @@ export const createGridApi = <T extends object,>(
           advancedFilter: features.advancedFilter !== undefined,
         })
       : createInertPrintCommands();
-  const partsKey = () => [features.export, features.print, features.grouping, features.multiRangeSelection, features.advancedFilter];
-  let builtKey = partsKey();
-  let exportCommandsBuilt = createExport();
-  let printCommandsBuilt = createPrint();
-  const refreshCommands = () => {
-    const key = partsKey();
-    if (key.every((part, index) => part === builtKey[index])) {
-      return;
-    }
-    builtKey = key;
-    exportCommandsBuilt = createExport();
-    printCommandsBuilt.dispose();
-    printCommandsBuilt = createPrint();
-  };
-  const exportCommands = {
-    exportCsv: (...a: Parameters<typeof exportCommandsBuilt.exportCsv>) => (refreshCommands(), exportCommandsBuilt.exportCsv(...a)),
-    downloadCsv: (...a: Parameters<typeof exportCommandsBuilt.downloadCsv>) => (refreshCommands(), exportCommandsBuilt.downloadCsv(...a)),
-    getExportData: (...a: Parameters<typeof exportCommandsBuilt.getExportData>) => (refreshCommands(), exportCommandsBuilt.getExportData(...a)),
-  };
-  const printCommands = {
-    print: (...a: Parameters<typeof printCommandsBuilt.print>) => (refreshCommands(), printCommandsBuilt.print(...a)),
-    dispose: () => printCommandsBuilt.dispose(),
-  };
+  const { exportCommands, printCommands } = featureSwap
+    ? featureSwap.createLiveCommands<T>(createExport, createPrint, () => [
+        features.export,
+        features.print,
+        features.grouping,
+        features.multiRangeSelection,
+        features.advancedFilter,
+      ])
+    : { exportCommands: createExport(), printCommands: createPrint() };
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;

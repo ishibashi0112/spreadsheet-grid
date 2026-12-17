@@ -51,6 +51,7 @@ import type { GridFeatureName, GridFeatures, SolidGridFeatures } from './feature
 import { featureLoader } from './lazyFeatureLoader';
 import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
 import type { GridFeatureSource } from './primitives/featureSource';
+import { featureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 
 // 最初から入れておく機能です(既定で効く 10。React 版と同じ)。
 const STATIC_FEATURES = {
@@ -211,6 +212,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   let featureSet = resolveFeatureSet(initialLoaded);
   const listeners = new Set<() => void>();
   const source: GridFeatureSource = {
+    featureSwap,
     getSnapshot: () => featureSet,
     subscribe: (listener) => {
       listeners.add(listener);

@@ -688,6 +688,8 @@ function GridShellBody<T extends object>(
   const engine = createGridEngine<T>({
     // 変更(後から読む入口 段 5): 最初の機能セット(後から届いた機能は engine.setFeatures で差し替える。下の「機能の差し替え」)。
     features: initialFeatures,
+    // 追加(段 7): 差し替える仕組みは出どころから(出どころの無い表は差し替えないので渡さない)。
+    featureSwap: source?.featureSwap,
     initialState: untrack(() => props.initialState),
     columnInputs: untrack(columnInputs),
     serverSide: {
@@ -721,7 +723,7 @@ function GridShellBody<T extends object>(
           return;
         }
         applied = next;
-        engine.setFeatures(next);
+        engine.setFeatures?.(next);
         write(next);
       };
       sync();

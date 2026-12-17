@@ -24,6 +24,7 @@ import {
   type LazyFeatureName,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures';
 import { useGridShell } from './GridShell';
+import { featureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import { resolveDisabledFeatureProps } from './disabledFeatureProps';
 import { columnAutosizeFeature } from './features/columnAutosize';
 import { columnMenuFeature } from './features/columnMenu';
@@ -174,7 +175,7 @@ type GridShellHostProps<T extends object> = {
 // シェルを持つ部品です(骨組みと本物の表を key で分け、本物の表は新しく作る)。ref は gridProps の中で渡します
 //   (JSX の ref にすると React 18 で props から外れるため)。
 function GridShellHost<T extends object>({ gridProps, features }: GridShellHostProps<T>) {
-  return useGridShell(gridProps, features);
+  return useGridShell(gridProps, features, featureSwap);
 }
 
 // L は labelRow のラベル行の型です(全部入りの SpreadsheetGrid と同じ)。

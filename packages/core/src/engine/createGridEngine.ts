@@ -54,7 +54,7 @@ import {
   createInertTotalRowCellsResolver,
   type GridCoreFeatures,
 } from './features';
-import { createSwappable } from './swappable';
+import type { FeatureSwap } from './featureSwap';
 import type { ConditionalFormatStatsResolver } from '../logic/conditionalFormat';
 import type { TotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createDebouncedValueStore, type DebouncedValueStore } from '../controllers/debouncedValueStore';
@@ -122,6 +122,9 @@ export type GridEngineInit<T extends object> = {
     enableColumnFilter: boolean;
     enableSorting: boolean;
   };
+  // 追加(後から読む入口 段 7): 作った後に機能セットを差し替える仕組み(engine/featureSwap の featureSwap)。渡したエンジンだけが
+  //   setFeatures を持ちます(入口 /lazy。全部入りと /lite は渡さない = 差し替えのコードを初期 JS に入れない)。
+  featureSwap?: FeatureSwap | undefined;
 };
 
 export type GridEngine<T extends object> = {
@@ -204,7 +207,8 @@ export type GridEngine<T extends object> = {
   history: HistoryController<T>;
   // 追加(後から読む機能): 機能セットを差し替えます(届いた機能を足す)。リゾルバは新しい参照になり、コントローラは同じ受け口
   //   (engine/swappable)のまま中身が替わります。同じ機能セットなら何もしません。版は差し替えるたびに 1 つ増えます。
-  setFeatures: (features: GridCoreFeatures) => void;
+  //   変更(段 7): featureSwap を渡して作ったエンジンだけが持ちます(無ければ undefined。版はいつも 0)。
+  setFeatures: ((features: GridCoreFeatures) => void) | undefined;
   getFeaturesVersion: () => number;
   dispose: () => void;
 };
@@ -341,15 +345,16 @@ const resolveInitialUiState = (
 export const createGridEngine = <T extends object>(init: GridEngineInit<T>): GridEngine<T> => {
   let features = init.features;
   let featuresVersion = 0;
-  const liveFeatures = new Proxy({} as GridCoreFeatures, {
-    get: (_target, key) => (features as Record<PropertyKey, unknown>)[key],
-    has: (_target, key) => key in features,
-  });
+  const swap = init.featureSwap;
   // 追加(後から読む機能): 機能から作るコントローラは差し替えられる受け口(engine/swappable)に入れます。機能セットが替わり、
-  //   keys のどれかの部品が変わったら、作り直した中身へ差し替えます(代役 → 本物)。
+  //   keys のどれかの部品が変わったら、作り直した中身へ差し替えます(代役 → 本物)。featureSwap の無いエンジンは作ったものを
+  //   そのまま使います(機能セットが変わらない)。
   const featureSlots: { keys: (keyof GridCoreFeatures)[]; remake: () => void }[] = [];
   const featureSlot = <C extends object>(keys: (keyof GridCoreFeatures)[], make: () => C): C => {
-    const slot = createSwappable(make());
+    if (!swap) {
+      return make();
+    }
+    const slot = swap.createSwappable(make());
     featureSlots.push({ keys, remake: () => slot.swap(make()) });
     return slot.facade;
   };
@@ -590,7 +595,11 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     resolveVerticalLayout: makeVerticalResolver(),
     columnCommands: createColumnCommands<T>(),
     rowSelectionCommands,
-    gridApi: createGridApi<T>(liveFeatures, serverSideQueryStore.isPending),
+    gridApi: createGridApi<T>(
+      swap ? swap.createLiveFeatures(() => features) : features,
+      serverSideQueryStore.isPending,
+      swap,
+    ),
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),
@@ -623,7 +632,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     edit,
     history,
     getFeaturesVersion: () => featuresVersion,
-    setFeatures: (next) => {
+    setFeatures: swap && ((next) => {
       if (next === features) {
         return;
       }
@@ -650,7 +659,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
           slot.remake();
         }
       }
-    },
+    }),
     dispose: () => {
       autoHeightMeasurer.dispose();
       scrollSync.dispose();

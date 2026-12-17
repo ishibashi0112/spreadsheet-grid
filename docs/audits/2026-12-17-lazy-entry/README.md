@@ -15,7 +15,7 @@
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | 済 |
-| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | まだ |
+| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 途中(7a 済) |
 | 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | まだ |
 | 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
 
@@ -121,3 +121,11 @@
   - SSR(`ssr/hydrate.lazyPlain.test.tsx` / `hydrate.lazyTree.test.tsx`): 機能を使わない表はサーバーが行を描きハイドレーションはサーバーの要素を使う。ツリーデータと合計行の表はサーバーが骨組みを描き、クライアントで先に読んでおいてもハイドレーションは骨組みのまま食い違わず、その後に本物の表へ移る。
   - `test:late` の 2 つ目の形 `lazy`(全部入りの `SpreadsheetGrid` を `/lazy` の `SpreadsheetGrid` に替えて Solid 版のテストを丸ごと回す。先に `preloadGridFeatures()`)。最初の回で落ちたのは型の名前の検査(`common.ts` へ移したため。直した)と、前から知っている idioms.test の S5-21 の速く打つ場面(全部を回したときだけ時々落ち、1 本だけなら 3 回とも通る。段 9 で見る)。直した後は Solid 版の 5 通り(型・開発の変換 594・`test:late` の 2 つの形 594 / 594・本番の変換 594・SSR 15)がすべて通る。
 - 大きさ(esbuild、`size:check`): Solid 版の `/lazy` の機能を使わない表 211.68KB(全部入り 328.48KB から -117KB、後から読む分 160.77KB)。上限は今の値 + 0.5KB(212.2KB。段 7 でまとめて確かめる)。全部入りと `createSpreadsheetGrid` の構成は変わらない。
+
+## 段 7: 全部入りの増え方を詰める
+
+### 7a: 差し替えの仕組みは `/lazy` だけが持つ
+
+- 段 1 で core のエンジンに入れた差し替えの仕組み(部品の Proxy の正面 `createSwappable`・`gridApi` のエクスポートと印刷の作り直し・機能セットを今の値で読む Proxy)を、core の `engine/featureSwap.ts` の `featureSwap` 1 つにまとめ、`createGridEngine` の `featureSwap`(省略可)で渡したときだけ使う形にした。渡すのは `/lazy`(React 版 `lazySpreadsheetGrid.tsx` が `useGridShell` の 3 つ目の引数で、Solid 版は `GridFeatureSource.featureSwap`)と「機能が後から届く」形のテスト(`vitest.lateFeatures.ts` の 2 つ)だけ。全部入りと `createSpreadsheetGrid` は渡さないので、`engine.setFeatures` は `undefined`(シェルは `engine.setFeatures?.(…)`)、部品は作ったものそのまま(正面を通さない)、`gridApi` は最初に作ったエクスポートと印刷のコマンドを使う(2.0.2 と同じ)。
+- テスト: core の `createGridEngine.test.ts` / `gridApi.test.ts` に「`featureSwap` が無ければ差し替えない」を足した。React 版のテストは 3 つの形(ふつう・機能が後から届く・`/lazy`)とも 4,594 / 4,594、Solid 版は 5 通り(開発の変換 594・`test:late` の 2 つの形・本番の変換・SSR 15)。開発の変換の 1 回で idioms.test の S5-21 の速く打つ場面が落ちた(全体で回すと時々。jsdom のフレームの区切りしだいで案内の文が入る前に読んでいた)が、main(PR #122)で同じ直し(待つ時間を 100ms に)が入ったので取り込んで直す。
+- 大きさ(esbuild): 全部入り 303.82 → 303.43KB(-0.39)・`/lite` 140.23 → 139.86KB・standard 170.26 → 169.86KB・Solid 版の全部入り 328.48 → 328.19KB・機能なし 151.14 → 150.80KB・standard 186.42 → 186.07KB。2.0.2 からの残りの増え方は全部入り +1.42KB・Solid 版 +1.16KB(機能を後から入れられる器 = 中身の表の名前・中身が無い間の結果・Solid 版の `featureOf` の memo の口)。これより先を削っても 0.2〜0.3KB ほどで、器の形を変える割に得が小さいので、ここで止めた。

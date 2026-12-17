@@ -27,6 +27,7 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
     const { fullGridFeatures } = await import('./src/features/full');
     const { createUnregisteredFeatureWarnings, withMethodWarningFeatures } = await import('./src/devWarnings');
     const { LAZY_FEATURE_NAMES } = await import('@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures');
+    const { featureSwap } = await import('@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap');
     type Features = Parameters<typeof GridShell>[1];
     type Props = Parameters<typeof GridShell>[0];
     const full = withMethodWarningFeatures(fullGridFeatures as unknown as Features);
@@ -35,7 +36,7 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
     function LateSpreadsheetGrid(props: Props) {
       createUnregisteredFeatureWarnings(props, full);
       // 描き終わったときには全部の機能がそろっている出どころ(読み込みを待たない形。最初の描画は 10 の機能のまま)。
-      const source = { getSnapshot: () => full, subscribe: () => () => {} };
+      const source = { featureSwap, getSnapshot: () => full, subscribe: () => () => {} };
       return GridShell(props, initial, source);
     }
     return { SpreadsheetGrid: LateSpreadsheetGrid };
