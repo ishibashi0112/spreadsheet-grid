@@ -15,7 +15,7 @@
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | 済 |
-| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 途中(7a 済) |
+| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 途中(7a・7b 済。上限はカードで確認中) |
 | 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | まだ |
 | 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | まだ |
 
@@ -129,3 +129,42 @@
 - 段 1 で core のエンジンに入れた差し替えの仕組み(部品の Proxy の正面 `createSwappable`・`gridApi` のエクスポートと印刷の作り直し・機能セットを今の値で読む Proxy)を、core の `engine/featureSwap.ts` の `featureSwap` 1 つにまとめ、`createGridEngine` の `featureSwap`(省略可)で渡したときだけ使う形にした。渡すのは `/lazy`(React 版 `lazySpreadsheetGrid.tsx` が `useGridShell` の 3 つ目の引数で、Solid 版は `GridFeatureSource.featureSwap`)と「機能が後から届く」形のテスト(`vitest.lateFeatures.ts` の 2 つ)だけ。全部入りと `createSpreadsheetGrid` は渡さないので、`engine.setFeatures` は `undefined`(シェルは `engine.setFeatures?.(…)`)、部品は作ったものそのまま(正面を通さない)、`gridApi` は最初に作ったエクスポートと印刷のコマンドを使う(2.0.2 と同じ)。
 - テスト: core の `createGridEngine.test.ts` / `gridApi.test.ts` に「`featureSwap` が無ければ差し替えない」を足した。React 版のテストは 3 つの形(ふつう・機能が後から届く・`/lazy`)とも 4,594 / 4,594、Solid 版は 5 通り(開発の変換 594・`test:late` の 2 つの形・本番の変換・SSR 15)。開発の変換の 1 回で idioms.test の S5-21 の速く打つ場面が落ちた(全体で回すと時々。jsdom のフレームの区切りしだいで案内の文が入る前に読んでいた)が、main(PR #122)で同じ直し(待つ時間を 100ms に)が入ったので取り込んで直す。
 - 大きさ(esbuild): 全部入り 303.82 → 303.43KB(-0.39)・`/lite` 140.23 → 139.86KB・standard 170.26 → 169.86KB・Solid 版の全部入り 328.48 → 328.19KB・機能なし 151.14 → 150.80KB・standard 186.42 → 186.07KB。2.0.2 からの残りの増え方は全部入り +1.42KB・Solid 版 +1.16KB(機能を後から入れられる器 = 中身の表の名前・中身が無い間の結果・Solid 版の `featureOf` の memo の口)。これより先を削っても 0.2〜0.3KB ほどで、器の形を変える割に得が小さいので、ここで止めた。
+
+### main(PR #122「大量行と Solid の横スクロールを速くする」)の取り込み
+
+- 2026-12-17 に main(85e50e7)を取り込んだ(5054f12)。ぶつかったのは core の `logic/totalRow.ts`(PR #122 の区切りごとの集計 `blockStats` を、段 3 で分けた `logic/totalRowCompute.ts` へ移した)・`logic/conditionalFormat.ts`(同じく `blockStats` と段 3 の `conditionalFormatStats.ts` の両方を使う形に)・`scripts/size-budget.json`(上限は両方の大きい方 + `/lazy` の 2 つ)。`logic/blockStats.test.ts` は `toAggregatableNumber` を段 3 の `logic/aggregatableNumber.ts` から読む。Solid 版の idioms.test は main の直し(待つ時間を 100ms に)を使う。
+
+### 4 つのバンドラで測った(2026-12-17、main の取り込みの後)
+
+初期 JS の gzip(KB)。かっこの中は後から読む分。esbuild は `size:check` の測り方、ほかは同じ表を書いた小さなアプリをそのバンドラの本番のビルドで束ねたもの(公開する形の tarball を入れる。Turbopack は Next.js 16 のページから空のページを引いた分)。
+
+| 構成 | esbuild | Vite 8 | webpack 5 | Turbopack |
+| --- | --- | --- | --- | --- |
+| React 版 全部入り | 305.19 | 292.84 | 295.61 | 306.60 |
+| React 版 `/lite` 機能なし | 140.77 | 131.74 | 132.89 | 150.76 |
+| React 版 `/lite` + `standardFeatures` | 170.77 | 164.04 | 166.31 | 177.07 |
+| React 版 `/lazy` 機能を使わない表 | 196.14 | 204.16(163.65) | 191.20(268.80) | 197.26 |
+| Solid 版 全部入り | 330.00 | 312.54 | 318.58 | — |
+| Solid 版 `/lite` 機能なし | 151.88 | 142.16 | 151.32 | — |
+| Solid 版 `/lazy` 機能を使わない表 | 213.01 | 219.77(178.16) | 206.72(194.86) | — |
+
+- `/lazy` の機能を使わない表は、全部入りより React 版で 89〜109KB、Solid 版で 93〜117KB 小さい(どのバンドラでも)。webpack は後から読む分を細かいチャンクに分けて重複させるので後から読む分の合計が大きいが、初期 JS は一番小さい。
+- 段 1〜7a の仕組みで全部入りが増えた分は、main の同じ測り方から React 版 +1.34KB(303.85 → 305.19)・Solid 版 +1.24KB(328.76 → 330.00)。
+- 増えた分の内訳(src を同じ条件で束ねて比べた minify 後の差。合わせて約 +3.3KB = gzip で約 +1.0KB): エンジンの部品の作り直しの口(`createGridEngine` の `featureSlot` と作り直しの関数)+0.76KB・フィルハンドルの器と中身の分け目 +0.65KB・SSRM のフック(`useServerSideRowModel` の後から作るコントローラ)+0.48KB・ハンドル(`gridApi` の `featureSwap` の受け口)+0.32KB・行ドラッグの器 +0.31KB・後から作るコントローラ(`useLateController`)+0.27KB・シェル +0.26KB・右クリックの器 +0.16KB ほか。core のモジュールの分け直し(段 3)は移しただけでほぼ ±0。差し替えの仕組みの本体(`engine/featureSwap`・Proxy の正面)は 7a で `/lazy` だけへ移したので入らない。これ以上は器と中身の分け目をやめる(`/lazy` で後から読めなくなる)しかなく、詰めるのは 7a までにした。
+- 上限(7b): `size:check` の 8 つの構成を今の値 + 0.5KB(切り上げ)にした(full 305.7 / lite 141.3 / standard 171.3 / lazy 196.7 / solid-full 330.5 / solid-lite 152.4 / solid-standard 187.7 / solid-lazy 213.6KB)。ユーザーにカードで確かめる。
+
+## 動きを変えずに小さくする余地の調べ(2026-12-17)
+
+ユーザーの質問「動作、挙動、性能等をそのままにサイズを小さくする余地はこのライブラリに残されているのか」への調べ(調べだけ。直すかはユーザーが決める)。esbuild で公開の形を束ね、初期 JS の gzip で比べた。
+
+| 案 | 減る大きさ | 中身 | 判断 |
+| --- | --- | --- | --- |
+| 列の横の仮想化の部品 `@tanstack/virtual-core` を小さな自前の実装に替える | 約 -10KB(全部入り・`/lite`・`standardFeatures`・`/lazy`・Solid 版のどれも。部品は約 12.0KB、替わりは 1〜2KB の見込み = 下書き 0.65KB + 各版のつなぎ) | 使っているのは幅の分かった列の横の窓出し(`getVirtualItems` / `measure`、overscan 8、`scrollMargin`)と、後から読むフィルター画面の候補の一覧 2 つだけ。縦の窓出しは前から自前(`logic/verticalGeometry`)。累積和と二分探索で同じ範囲を出し、範囲が変わったときだけ描き直す(今と同じ)。確かめ: 今の部品と多くの幅・位置で同じ列を返すかを比べるテスト・ハーネス・`t-diff.mjs`。依存の更新で大きさが動くこと(3.20.0 で +1.5KB)も無くなる | 一番大きい。作りの変更は中くらい |
+| 開発時だけの警告の残り | 約 0.4KB(esbuild) | 公開の dist は Vite が `条件 && warn()` の形に縮めていて、esbuild はこの形の右の参照を数えたまま消すので、警告の関数(`columnGroups` の `warn`・`GridShell` の `warnOncePerGrid`・`validateRow` のキーの警告ほか)が残る。束ねた出力をもう一度束ねると 0.4KB 減る | 小さい |
+| 同じ中身の重複(列見出しの掴み手の SVG が 3 つほか) | 約 0.1KB | | 小さい |
+| プロパティ名の短縮(minifier の `mangleProps`) | 0〜3KB(`/lite` は逆に増える) | DOM・React・Solid・公開の名前を除くと効きが小さく、壊れやすい | しない |
+| 文字コード(日本語をそのまま出す) | 0(gzip ではかえって 0.02〜0.33KB 増える) | | しない |
+| 使っていない CSS | 見つからず | `style.css` は gzip 18.5KB。名前を組み立てて付けるクラスもすべて使われている | なし |
+| 本体の大きな部品(ハンドルの `setCellValues` / `selectRanges`・既定の文言) | — | 機能の部品へ移すと `/lite` の動きが変わるので対象外 | 対象外 |
+
+- 一番大きい残りは後から読む入口(`/lazy`、-89〜117KB)で、次が `@tanstack/virtual-core` の置き換え(約 -10KB = 全部入りの約 3%)。ほかは合わせて 0.5KB ほど。
