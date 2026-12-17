@@ -15,7 +15,7 @@
 | 4 | 呼ぶ順番が決まったフックの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読む | 済 |
 | 5 | Solid 版のシェルを機能の差し替えに対応 | 済 |
 | 6 | Solid 版の新しい入口(Solid 2.0 の流儀、SSR) | 済 |
-| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 済(7a・7b。上限はカードで確認中) |
+| 7 | 4 つのバンドラで測る・全部入りの増え方を詰める・上限をユーザーに確かめる | 済(7a・7b。上限は 2026-12-17 のカードでユーザーの OK) |
 | 8 | ドキュメント(日本語・英語)・テストの手引き・CHANGELOG・型のテスト | 済(API リファレンス(両方)の「使う機能だけを後から読む」の節とキーの表 = `lazyDocs.test.ts` が実装と比べる・ガイド `guides/lazy`(デモ `LazyDemo`)・テスト / Next.js / Solid の SSR / `/lite` のガイドに案内・README 3 つ・Skill 2 つ・版の方針の公開範囲・CHANGELOG(main の「未リリース」が 2 つあったのを 1 つにまとめた)・型のテスト `type-tests/src/lazy.tsx` / `type-tests/solid/src/lazy.tsx` と portable・`types:check` の Solid 版の入口に `/lazy`・CLAUDE.md) |
 | 9 | 別視点の見直し・ハーネス・実アプリでの点検・今の入口が変わらないこと(`t-diff.mjs`) | 済(見直しと実アプリ 4 本の所見を直した。ハーネスは 4 通りとも 2,037 / 2,037、`t-diff.mjs` は差の出た 3 つも 1 つずつ回し直すと同じ。下の「段 9」) |
 
@@ -151,7 +151,7 @@
 - `/lazy` の機能を使わない表は、全部入りより React 版で 89〜109KB、Solid 版で 93〜117KB 小さい(どのバンドラでも)。webpack は後から読む分を細かいチャンクに分けて重複させるので後から読む分の合計が大きいが、初期 JS は一番小さい。
 - 段 1〜7a の仕組みで全部入りが増えた分は、main の同じ測り方から React 版 +1.34KB(303.85 → 305.19)・Solid 版 +1.24KB(328.76 → 330.00)。
 - 増えた分の内訳(src を同じ条件で束ねて比べた minify 後の差。合わせて約 +3.3KB = gzip で約 +1.0KB): エンジンの部品の作り直しの口(`createGridEngine` の `featureSlot` と作り直しの関数)+0.76KB・フィルハンドルの器と中身の分け目 +0.65KB・SSRM のフック(`useServerSideRowModel` の後から作るコントローラ)+0.48KB・ハンドル(`gridApi` の `featureSwap` の受け口)+0.32KB・行ドラッグの器 +0.31KB・後から作るコントローラ(`useLateController`)+0.27KB・シェル +0.26KB・右クリックの器 +0.16KB ほか。core のモジュールの分け直し(段 3)は移しただけでほぼ ±0。差し替えの仕組みの本体(`engine/featureSwap`・Proxy の正面)は 7a で `/lazy` だけへ移したので入らない。これ以上は器と中身の分け目をやめる(`/lazy` で後から読めなくなる)しかなく、詰めるのは 7a までにした。
-- 上限(7b): `size:check` の 8 つの構成を今の値 + 0.5KB(切り上げ)にした(full 305.7 / lite 141.3 / standard 171.3 / lazy 196.7 / solid-full 330.5 / solid-lite 152.4 / solid-standard 187.7 / solid-lazy 213.6KB)。ユーザーにカードで確かめる。
+- 上限(7b): `size:check` の 8 つの構成を今の値 + 0.5KB(切り上げ)にした(full 305.7 / lite 141.3 / standard 171.3 / lazy 196.7 / solid-full 330.5 / solid-lite 152.4 / solid-standard 187.7 / solid-lazy 213.6KB)。2026-12-17 のカードでユーザーの OK(「今の値 + 0.5KB に上げる」)。
 
 ## 段 9: 別視点の見直しと実アプリでの点検
 
