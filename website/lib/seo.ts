@@ -52,8 +52,18 @@ export function languageAlternates(path: string, lang: Lang, hasEnglish = true):
   };
 }
 
-/** Search Console の確認用の文字列(HTML タグの content)。Vercel の環境変数で渡すか、ここへ直接書く。 */
-const googleSiteVerification = process.env.GOOGLE_SITE_VERIFICATION || undefined;
+/**
+ * Search Console の確認用の文字列(HTML タグの content)。Vercel の環境変数 GOOGLE_SITE_VERIFICATION で渡す(カンマ区切りで複数可)か、
+ * 下の一覧へ直接書く(ページの HTML にそのまま出る公開の値で、秘密ではない)。プロパティを足したときに別の文字列が発行されることがあるので
+ * (2026-12-17 の spreadsheet-grid.dev)、一度確認に使った文字列は消さない(消すとそのプロパティの確認が外れる)。
+ */
+const siteVerificationTokens: readonly string[] = [
+  // https://spreadsheet-grid.dev/ のプロパティ(2026-12-17)
+  'hzCltqA37dQCDwm5SRnjxb2-YcFhWKrs6fhES1A2JSc',
+];
+const googleSiteVerification = [
+  ...new Set([...(process.env.GOOGLE_SITE_VERIFICATION ?? '').split(/[\s,]+/), ...siteVerificationTokens].filter(Boolean)),
+];
 
 export function rootMetadata(lang: Lang): Metadata {
   return {
@@ -63,7 +73,7 @@ export function rootMetadata(lang: Lang): Metadata {
     applicationName: appName,
     openGraph: siteOpenGraph(lang),
     twitter: { card: 'summary_large_image' },
-    ...(googleSiteVerification ? { verification: { google: googleSiteVerification } } : {}),
+    ...(googleSiteVerification.length > 0 ? { verification: { google: googleSiteVerification } } : {}),
   };
 }
 
