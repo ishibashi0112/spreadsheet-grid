@@ -763,6 +763,7 @@ describe('取り直しの間の操作(S5-21)', () => {
   const typeDuringRefetch = async (
     readRows: (rows: () => Row[] | undefined) => Row[] | undefined,
     editMode?: 'row' | undefined,
+    keys: string[] = ['x'],
   ) => {
     const loads = [deferred<Row[]>(), deferred<Row[]>()];
     let setPage: (page: number) => void = () => {};
@@ -791,7 +792,14 @@ describe('取り直しの間の操作(S5-21)', () => {
     await settle();
     const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
     press(cellOf(view.container, 1, 'name') as HTMLElement);
-    fireEvent.keyDown(shell, { key: 'x' });
+    for (const [index, key] of keys.entries()) {
+      if (index > 0) {
+        // 前のキーの取り消し(マイクロタスク)の後、取り消しの後処理(次のフレーム)より前に打つ = 速く続けて打つ。
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      fireEvent.keyDown(shell, { key });
+    }
     await settle();
     const editorDuring = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input');
     const notice = view.container.querySelector('.ssg-grid-notice')?.textContent ?? null;
@@ -819,6 +827,17 @@ describe('取り直しの間の操作(S5-21)', () => {
     await settle();
     expect(written).toHaveLength(1);
     expect(written[0]?.find((row) => row.name === 'y')?.id).toBe(101);
+    view.unmount();
+    expect(logs).toEqual([]);
+  });
+
+  it('rows={rows()} で取り直しの間に速く続けて打っても(次のフレームの前の 2 つ目のキーと Enter)、届いた行でエディタを開かず書かない', async () => {
+    watchConsole();
+    const { view, written, editorDuring, notice } = await typeDuringRefetch((rows) => rows(), undefined, ['4', '4', 'Enter']);
+    expect(editorDuring).toBeNull();
+    expect(notice).toBe('行を読み込んでいるため、入力を取り消しました');
+    expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
+    expect(written).toEqual([]);
     view.unmount();
     expect(logs).toEqual([]);
   });

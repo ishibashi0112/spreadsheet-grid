@@ -2694,15 +2694,32 @@ function GridShellBody<T extends object>(
   //   rows の値の変化しか知らせず(CHEATSHEET.md「isPending ≠ 1.x .loading」)、ほかの待ちのデータで画面が止まったとき
   //   (同じく「A frame held past the content's landing by something else」)は知らせないので、止まった画面そのものを見ます
   //   (2.0.2 の別視点の見直しで確かめた。editMode="row" も同じ形で取り消す = idioms.test)。
+  //   続けて速く打ったとき(実アプリの確かめ直し): 取り消しの後処理は次のフレームで再入抑止(editorActionGuardRef)を
+  //   外すので、その前に始まった入力は取り消せない(cancelEdit が何もしない)。後処理が外すまで(最大 3 フレーム)待って
+  //   見直します。
   onGridMounted(() => {
     let watched: CellCoord | null = null;
     let queued = false;
+    let disposed = false;
+    let waits = 0;
     const check = () => {
       queued = false;
       const cell = watched;
-      if (cell === null || editorActionGuardRef.current) {
+      if (disposed || cell === null) {
+        waits = 0;
         return;
       }
+      if (editorActionGuardRef.current) {
+        if (waits < 3) {
+          waits += 1;
+          queued = true;
+          requestAnimationFrame(check);
+        } else {
+          waits = 0;
+        }
+        return;
+      }
+      waits = 0;
       flush();
       const started = store.getRawState().editingCell;
       if (started === null || started.row !== cell.row || started.col !== cell.col || editorActionGuardRef.current) {
@@ -2720,7 +2737,7 @@ function GridShellBody<T extends object>(
         showGridNotice(root, anchor, untrack(localeTexts).editCanceledWhileLoading);
       }
     };
-    return store.subscribe(() => {
+    const unsubscribe = store.subscribe(() => {
       const next = store.getRawState().editingCell;
       const previous = watched;
       watched = next;
@@ -2730,6 +2747,10 @@ function GridShellBody<T extends object>(
       queued = true;
       queueMicrotask(check);
     });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
   });
 
   // ── ポインタ(範囲選択 / 見出し / 行番号 / ダブルクリック) ──
