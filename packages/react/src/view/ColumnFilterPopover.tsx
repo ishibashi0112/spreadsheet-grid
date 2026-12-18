@@ -18,7 +18,7 @@ export type ColumnFilterDateInputRenderer = (
 // 変更(12-A): set フィルター(検索 + Select All + チェックボックス一覧)用に
 //             hooks と useVirtualizer を追加 import します。
 //             候補リストは品番のように 5,000 件規模になり得るため、
-//             本体グリッドと同じ @tanstack/virtual-core(useVirtualizerCore)で行仮想化します。
+//             本体グリッドの列と同じ仮想化(useVirtualizerCore = core の axisVirtualizer)で行仮想化します。
 import {
   useDeferredValue,
   useMemo,

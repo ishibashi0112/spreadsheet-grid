@@ -31,15 +31,15 @@ beforeAll(() => {
   if (!Element.prototype.scrollTo) {
     Element.prototype.scrollTo = () => {};
   }
-  // jsdom はレイアウトを持たず要素寸法が常に 0 のため、列仮想化(@tanstack/react-virtual の
-  //   getRect = offsetWidth / offsetHeight)が 1 列も描画しません。本ファイルはヘッダー DOM を
+  // jsdom はレイアウトを持たず要素寸法が常に 0 のため、列仮想化(当時の @tanstack/react-virtual は
+  //   offsetWidth / offsetHeight、今は clientWidth / clientHeight を読む)が 1 列も描画しません。本ファイルはヘッダー DOM を
   //   検証するので、寸法を広い固定値でスタブして全列を可視化します(他の統合テストは
   //   DOM 非依存の経路で検証するためスタブ不要)。
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
     get: () => 1600,
   });
-  // @tanstack/virtual-core 3.19 から、列の仮想化は見える幅を clientWidth で読みます(3.17 までは offsetWidth)。
+  // 列の仮想化(core controllers/axisVirtualizer)は見える幅を clientWidth で読みます。
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1600 });
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
     configurable: true,

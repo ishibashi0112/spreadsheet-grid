@@ -17,7 +17,7 @@ pnpm add @ishibashi0112/spreadsheet-grid
 yarn add @ishibashi0112/spreadsheet-grid
 ```
 
-**react** and **react-dom** `^18.3.0 || ^19.0.0` are peer dependencies (your app must have them installed). The runtime dependency `@tanstack/virtual-core` (the framework-agnostic core of TanStack Virtual) and the grid's own framework-agnostic core, `@ishibashi0112/spreadsheet-grid-core`, are installed automatically (the core is pinned to the same version as the React package). You don't need to import them in your app. Supported browsers are listed in the [introduction](/en/docs#supported-browsers).
+**react** and **react-dom** `^18.3.0 || ^19.0.0` are peer dependencies (your app must have them installed). The only runtime dependency is the grid's own framework-agnostic core, `@ishibashi0112/spreadsheet-grid-core`, installed automatically (pinned to the same version as the React package). You don't need to import it in your app. Row and column virtualization is the grid's own code too. Supported browsers are listed in the [introduction](/en/docs#supported-browsers).
 
 On React 18, if you wrap the grid in your own function component and pass it a `ref`, make the wrapper a `forwardRef` ([Notes for React](/en/docs/react/notes#ref-and-react-18--19)).
 

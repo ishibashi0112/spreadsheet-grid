@@ -24,7 +24,7 @@ import { preloadGridPopups } from '@ishibashi0112/spreadsheet-grid';
 
 ## Testing helpers (the `/testing` subpath)
 
-jsdom doesn't compute layout, so with plain jsdom not a single row or column of a real grid is drawn (vertical: the scroll element's `clientHeight` / `clientWidth` are 0. Horizontal: column virtualization (`@tanstack/virtual-core`) gets its rectangle from **ResizeObserver notifications**, so with a no-op stub the width stays 0). `installJsdomLayoutStubs()` from `@ishibashi0112/spreadsheet-grid/testing` solves all of this at once.
+jsdom doesn't compute layout, so with plain jsdom not a single row or column of a real grid is drawn (vertical: the scroll element's `clientHeight` / `clientWidth` are 0. Horizontal: column virtualization reads the scroll element's `clientWidth` / `clientHeight` when it attaches and on every **ResizeObserver notification**, so the width stays 0). `installJsdomLayoutStubs()` from `@ishibashi0112/spreadsheet-grid/testing` solves all of this at once.
 
 ```ts
 // @vitest-environment jsdom
