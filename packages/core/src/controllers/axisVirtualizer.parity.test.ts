@@ -4,6 +4,10 @@
 //   列フィルターの画面の候補の一覧(縦・高さは同じ・getTotalSize を呼ぶ)の使い方をまねて、乱数で並べます。
 //   virtual-core はこのテストだけの依存で、ルートの devDependencies に 3.20.0 で固定しています(写した版。上げると
 //   後の版の変更で食い違いうるので、上げるときはこのテストで差を見て、写すかどうかを決める)。
+//   利用者の手元に入っていた後の版(3.21〜3.22.1)の変更は写していません(スクロールの書き込みと要素を測る道の作り替えが
+//   中心で、この 2 つの使い道には出ない。2026-12-18 の見直しで 3.22.1 とも実ブラウザで並べて描く範囲に差が無いことを確かめた)。
+//   わざと変えた所(DF-1): 隠した要素(display: none)の位置の読み方。ここの FakeBox は隠しても scrollLeft を 0 にしないので
+//   2 つは同じに動き、隠したときの違いは axisVirtualizer.test.ts が見ます。
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

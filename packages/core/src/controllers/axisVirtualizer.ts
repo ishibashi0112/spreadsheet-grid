@@ -18,6 +18,13 @@
 //     幅 0(隠れている間)は読まない(BR-1。隠れている間の描き直しで範囲が空になり、出した最初のフレームの列が欠けたため)。
 //   - スクロールは scroll イベントで読み、止まってから isScrollingResetDelay(既定 150ms)で「止まった」と知らせる。
 //     前と同じ位置の scroll イベント(Safari / Firefox が描いた後に出すことがある)は読み飛ばす(描き直しの繰り返しを防ぐ)。
+//
+//   virtual-core と変えた所(DF-1。2026-12-18。virtual-core 3.20.0〜3.22.1 も同じ不具合):
+//   - 「止まった」の判定のときに要素が隠れていれば(外れた・幅 0)、スクロール位置を読み直さず覚えた位置のままにする。
+//     隠した要素(display: none)の scrollLeft は 0 と読めるため、横にスクロールした直後にタブや <dialog> で表を隠すと
+//     0 を覚え、出し直したとき(ブラウザは位置を戻すが scroll イベントは出ない)に左端の列の範囲を描いて中央の列が空になった。
+//   - 隠れていた要素がまた見えたら(ResizeObserver で幅 0 → 幅あり)、要素のスクロール位置を読み直して合わせる
+//     (ブラウザが位置を戻さなかったときも、描く範囲を要素の本当の位置にそろえる)。
 //   - 知らせ(onChange)は [スクロール中か, 範囲の始め, 範囲の終わり] が前に知らせた・描いた時の値と違うときだけ。
 //     sync はスクロール中か。measure() はいつも知らせる。
 //   - 要素をつないだときは覚えているスクロール位置(最初は 0)を要素へ書く(要素を付け替えても横の位置を保つ)。
@@ -291,14 +298,32 @@ export function createAxisVirtualizer(initialOptions: AxisVirtualizerOptions): A
   };
 
   // ── 要素の監視 ──
+  // 要素が隠れているか(外れた・幅 0)。隠れている要素のスクロール位置は 0 と読めるので読まない(DF-1)。
+  const isHidden = (target: HTMLElement): boolean => !target.isConnected || !Math.round(target.clientWidth);
+  const readOffset = (target: HTMLElement): number => (horizontal() ? target.scrollLeft : target.scrollTop);
+  // 最後に読んだ大きさが幅 0(隠れていた)か。次に見えたときにスクロール位置を読み直す(DF-1)。
+  let hiddenSinceRead = false;
+
   const readRect = (target: HTMLElement) => {
     const width = Math.round(target.clientWidth);
     const height = Math.round(target.clientHeight);
     // 幅 0(隠れている間)は読まない(BR-1)。
     if (!width) {
+      hiddenSinceRead = true;
       return;
     }
     rect = { width, height };
+    if (hiddenSinceRead) {
+      hiddenSinceRead = false;
+      // また見えた: 隠れている間に scroll イベントは出ないので、要素の位置を読み直して合わせる(DF-1)。
+      //   自分の書き込みの読み戻し待ち(丸めの差 1.5px 未満)と、同じ位置なら何もしない(virtual-core と同じ知らせのまま)。
+      const offset = readOffset(target);
+      const waitingWrite = pendingWrite !== null && Math.abs(offset - pendingWrite) < 1.5;
+      if (!waitingWrite && offset !== getScrollOffset()) {
+        onOffset(target, offset, false);
+        return;
+      }
+    }
     maybeNotify();
   };
 
@@ -343,13 +368,16 @@ export function createAxisVirtualizer(initialOptions: AxisVirtualizerOptions): A
       unsubscribes.push(() => observer.unobserve(target));
     }
     // スクロール位置: scroll イベントで読み、止まってから「止まった」と知らせる。
-    const readOffset = () => (horizontal() ? target.scrollLeft : target.scrollTop);
+    //   止まったときに隠れていれば(タブや <dialog> で隠した)位置は読み直さず、覚えた位置のまま止まった印だけ付ける(DF-1)。
     const delay = options.isScrollingResetDelay ?? DEFAULT_SCROLLING_RESET_DELAY;
     let resetTimer: number | undefined;
+    const onScrollEnd = () => {
+      onOffset(target, isHidden(target) ? getScrollOffset() : readOffset(target), false);
+    };
     const onScroll = () => {
-      const offset = readOffset();
+      const offset = readOffset(target);
       win.clearTimeout(resetTimer);
-      resetTimer = win.setTimeout(() => onOffset(target, readOffset(), false), delay);
+      resetTimer = win.setTimeout(onScrollEnd, delay);
       onOffset(target, offset, true);
     };
     target.addEventListener('scroll', onScroll, PASSIVE);
@@ -368,6 +396,7 @@ export function createAxisVirtualizer(initialOptions: AxisVirtualizerOptions): A
     isScrolling = false;
     trailing = 0;
     pendingWrite = null;
+    hiddenSinceRead = false;
     element = null;
   };
 
