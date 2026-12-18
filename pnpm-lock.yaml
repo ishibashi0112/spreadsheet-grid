@@ -16,7 +16,7 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.17.0(jiti@2.7.0))
       '@tanstack/virtual-core':
-        specifier: ^3.19.11
+        specifier: 3.20.0
         version: 3.20.0
       '@testing-library/dom':
         specifier: ^10.4.2
@@ -80,7 +80,7 @@ importers:
         version: 1.10.0(@types/node@24.19.5)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.2.0)(typescript@6.0.3)(yaml@2.9.1)
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2))(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
+        version: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
 
   packages/core: {}
 
@@ -89,9 +89,6 @@ importers:
       '@ishibashi0112/spreadsheet-grid-core':
         specifier: workspace:*
         version: link:../core
-      '@tanstack/virtual-core':
-        specifier: ^3.19.11
-        version: 3.20.0
     devDependencies:
       '@types/react':
         specifier: ^19.3.3
@@ -111,9 +108,6 @@ importers:
       '@ishibashi0112/spreadsheet-grid-core':
         specifier: workspace:*
         version: link:../core
-      '@tanstack/virtual-core':
-        specifier: ^3.19.11
-        version: 3.20.0
     devDependencies:
       '@babel/core':
         specifier: ^7.29.19
@@ -5105,7 +5099,7 @@ snapshots:
       '@testing-library/dom': 10.4.2
       '@testing-library/user-event': 14.6.15(@testing-library/dom@10.4.2)
       '@vitest/browser': 5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2)
-      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2))(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
+      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -5122,7 +5116,7 @@ snapshots:
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2))(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
+      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
       ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
@@ -5160,7 +5154,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2))(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
+      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
 
   '@vitest/utils@5.1.2':
     dependencies:
@@ -7161,7 +7155,7 @@ snapshots:
       oxlint: 1.97.0(vite-plus@1.10.0(@types/node@24.19.5)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.2.0)(typescript@6.0.3)(yaml@2.9.1))
       tsrs: 7.1.0-rc.1
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1)'
-      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2))(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
+      vitest: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0)
     optionalDependencies:
       '@voidzero-dev/vite-plus-darwin-arm64': 1.10.0
       '@voidzero-dev/vite-plus-darwin-x64': 1.10.0
@@ -7211,7 +7205,7 @@ snapshots:
     optionalDependencies:
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1)'
 
-  vitest@5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(vitest@5.1.2))(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0):
+  vitest@5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2(vitest@5.1.2))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@31.2.0):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))

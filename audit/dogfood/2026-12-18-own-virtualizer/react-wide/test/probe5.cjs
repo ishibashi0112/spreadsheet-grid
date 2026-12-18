@@ -1,0 +1,18 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const b = await chromium.launch()
+  const p = await b.newPage({ viewport: { width: 1400, height: 900 } })
+  await p.goto(process.argv[2] || 'http://127.0.0.1:4402/')
+  await p.waitForSelector('.ssg-scroll-container')
+  await p.waitForTimeout(500)
+  const hdr = p.locator('[role=columnheader][data-ssg-col-key=category]')
+  await hdr.click({ button: 'right' })
+  await p.locator('.ssg-menu-item', { hasText: '列の表示' }).click()
+  await p.waitForTimeout(800)
+  const pop = await p.evaluate(() => {
+    const d = document.querySelector('[role=dialog][aria-label=ツールパネル]') 
+    return d ? d.outerHTML.replace(/<svg.*?<\/svg>/g, '<svg/>').slice(0, 4000) : document.body.innerHTML.slice(-3000)
+  })
+  console.log(pop)
+  await b.close()
+})()

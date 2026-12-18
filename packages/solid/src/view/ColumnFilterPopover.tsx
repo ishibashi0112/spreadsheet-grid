@@ -254,7 +254,7 @@ function SetFilterBody(props: SetFilterBodyProps) {
   // 候補の一覧の仮想化(見えている範囲 + 前後 10 行だけを描く)。
   let listElement: HTMLDivElement | undefined;
   const optionRowHeight = resolveSetFilterOptionRowHeight();
-  const virtualizer = createColumnVirtualizer<HTMLDivElement>(() => ({
+  const virtualizer = createColumnVirtualizer(() => ({
     count: visibleOptions().length,
     getScrollElement: () => listElement ?? null,
     estimateSize: () => optionRowHeight,
@@ -845,7 +845,7 @@ function DateSetFilterBody(props: DateSetFilterBodyProps) {
   let listElement: HTMLDivElement | undefined;
   const rowCount = createMemo(() => (isSearching() ? flatMatches().length : treeRows().length));
   const optionRowHeight = resolveSetFilterOptionRowHeight();
-  const virtualizer = createColumnVirtualizer<HTMLDivElement>(() => ({
+  const virtualizer = createColumnVirtualizer(() => ({
     count: rowCount(),
     getScrollElement: () => listElement ?? null,
     estimateSize: () => optionRowHeight,

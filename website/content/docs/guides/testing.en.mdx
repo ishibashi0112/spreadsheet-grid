@@ -8,7 +8,7 @@ description: jsdom rendering tests of the real grid with installJsdomLayoutStubs
 jsdom doesn't compute layout, so in plain jsdom not a single row or column of the real grid is rendered.
 
 - **Vertical**: the grid reads the scroll element's `clientHeight` / `clientWidth` to decide how many rows are visible, but in jsdom they're 0, so no rows appear.
-- **Horizontal**: column virtualization (`@tanstack/virtual-core`) gets the scroll element's rectangle from **ResizeObserver notifications**, so with a stub whose `observe()` is a no-op, the width stays 0 and no columns are rendered (a `getBoundingClientRect` stub alone isn't enough).
+- **Horizontal**: column virtualization reads the scroll element's `clientWidth` / `clientHeight` when it attaches and on every **ResizeObserver notification**, so in jsdom the width stays 0 and no columns are rendered (a `getBoundingClientRect` stub alone isn't enough).
 
 ## installJsdomLayoutStubs
 

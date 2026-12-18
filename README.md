@@ -91,7 +91,7 @@ npm install @ishibashi0112/spreadsheet-grid
 # yarn add @ishibashi0112/spreadsheet-grid
 ```
 
-Requires **react** and **react-dom** `^18.3.0 || ^19.0.0` as peer dependencies (install them in your app if you have not already). `@tanstack/virtual-core` (the framework-agnostic core of TanStack Virtual) and `@ishibashi0112/spreadsheet-grid-core` (the framework-agnostic core of this grid, split out in v0.39.0) are regular dependencies and are installed automatically; you never import them directly. The React adapter is this package.
+Requires **react** and **react-dom** `^18.3.0 || ^19.0.0` as peer dependencies (install them in your app if you have not already). The only regular dependency is `@ishibashi0112/spreadsheet-grid-core` (the framework-agnostic core of this grid, split out in v0.39.0, pinned to the same version). It is installed automatically and you never import it directly. Virtualization (rows and columns) is this grid's own code, with no third-party runtime dependencies. The React adapter is this package.
 
 **Using Solid?** [`@ishibashi0112/spreadsheet-grid-solid`](./packages/solid) is the Solid 2.0 version, with the same props, column options, handle, CSS and look ([docs](https://spreadsheet-grid.dev/en/docs/solid/installation)).
 
@@ -322,7 +322,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 305KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 296KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -334,9 +334,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~305KB |
-| `/lite`, no features | ~141KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~171KB |
+| `SpreadsheetGrid` (everything) | ~296KB |
+| `/lite`, no features | ~131KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~161KB |
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 43 features and their sizes.
 
@@ -348,7 +348,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-A grid that uses none of the 33 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 196KB instead of about 305KB (gzip). While a feature it needs is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
+A grid that uses none of the 33 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 187KB instead of about 296KB (gzip). While a feature it needs is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -565,7 +565,7 @@ npm install @ishibashi0112/spreadsheet-grid
 # yarn add @ishibashi0112/spreadsheet-grid
 ```
 
-peer 依存として **react** / **react-dom** `^18.3.0 || ^19.0.0` が必要です（未導入なら利用側で入れてください）。`@tanstack/virtual-core`（TanStack Virtual のフレームワーク非依存コア）と `@ishibashi0112/spreadsheet-grid-core`（本グリッドのフレームワーク非依存コア。v0.39.0 で分離）は通常依存として自動的に入ります。アプリ側で直接 import する必要はありません。本パッケージが React 向けアダプタです。
+peer 依存として **react** / **react-dom** `^18.3.0 || ^19.0.0` が必要です（未導入なら利用側で入れてください）。通常依存は `@ishibashi0112/spreadsheet-grid-core`（本グリッドのフレームワーク非依存コア。v0.39.0 で分離。同じ版に固定）だけで、自動的に入ります。アプリ側で直接 import する必要はありません。仮想化(行と列)も自前のコードで、ほかのランタイム依存はありません。本パッケージが React 向けアダプタです。
 
 **Solid で使うとき**は、Solid 2.0 向けの [`@ishibashi0112/spreadsheet-grid-solid`](./packages/solid) を使います。props・列の定義・ハンドル・CSS・見た目は同じです([Solid のインストール](https://spreadsheet-grid.dev/docs/solid/installation))。
 
@@ -796,7 +796,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 305KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 296KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -808,9 +808,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 305KB |
-| `/lite` 機能なし | 約 141KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 171KB |
+| `SpreadsheetGrid`(全部入り) | 約 296KB |
+| `/lite` 機能なし | 約 131KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 161KB |
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。43 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 
@@ -822,7 +822,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-後から読む 33 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 305KB から約 196KB(gzip)になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
+後から読む 33 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 296KB から約 187KB(gzip)になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 
