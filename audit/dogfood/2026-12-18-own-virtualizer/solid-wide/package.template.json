@@ -1,0 +1,29 @@
+{
+  "name": "solid-wide",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/vc2/packs/__VER__/ishibashi0112-spreadsheet-grid-core-2.0.2.tgz",
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/vc2/packs/__VER__/ishibashi0112-spreadsheet-grid-solid-2.0.2.tgz",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "5.1.2",
+    "jsdom": "31.3.0",
+    "@solidjs/testing-library": "1.0.0-rc.2"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

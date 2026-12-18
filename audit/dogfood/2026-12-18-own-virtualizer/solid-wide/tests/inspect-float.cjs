@@ -1,0 +1,30 @@
+const { chromium } = require('playwright')
+const { INIT_SCRIPT } = require('./lib.cjs')
+;(async () => {
+  const browser = await chromium.launch()
+  for (const [v, url] of [['old', 'http://localhost:4413/?drag=live'], ['new', 'http://localhost:4414/?drag=live']]) {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 800 } })
+    await ctx.addInitScript(INIT_SCRIPT)
+    const page = await ctx.newPage()
+    await page.goto(url)
+    await page.waitForSelector('.ssg-root [role="columnheader"]')
+    await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollLeft = 9000 })
+    await page.evaluate(() => window.__settle())
+    const h = page.locator('[role="columnheader"][data-ssg-col-key="m030"]').first()
+    await h.hover()
+    const b = await h.locator('.ssg-header-grip').boundingBox()
+    const p = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    const tgt = await page.evaluate(() => { const h = document.querySelector('.ssg-header-row[data-pane="right"] [role="columnheader"][data-ssg-col-key="status"]').getBoundingClientRect(); return { x: h.left + h.width * 0.75 } })
+    await page.mouse.move(p.x, p.y); await page.mouse.down()
+    for (let i = 1; i <= 24; i++) await page.mouse.move(p.x + ((tgt.x - p.x) * i) / 24, p.y)
+    await page.waitForTimeout(100)
+    await page.mouse.up()
+    const probe = () => page.evaluate(() => { const f = document.querySelector('.ssg-col-drag-float'); if (!f) return 'none'; const r = f.getBoundingClientRect(); const cs = getComputedStyle(f); return { children: f.childElementCount, html: f.innerHTML.length, w: Math.round(r.width), h: Math.round(r.height), vis: cs.visibility, disp: cs.display, op: cs.opacity, cls: f.className } })
+    for (const t of [0, 100, 300, 600, 1000, 2000]) { await page.waitForTimeout(t === 0 ? 0 : t - (t > 100 ? [0,100,300,600,1000][[100,300,600,1000,2000].indexOf(t)] : 0)); console.log(v, 't≈' + t, JSON.stringify(await probe())) }
+    await page.mouse.move(700, 400)
+    await page.mouse.wheel(-100, 0); await page.evaluate(() => window.__settle())
+    console.log(v, 'after wheel', JSON.stringify(await probe()))
+    await ctx.close()
+  }
+  await browser.close()
+})()
