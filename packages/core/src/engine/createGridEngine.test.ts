@@ -4,9 +4,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createGridEngine } from './createGridEngine';
 import { createFindController } from '../controllers/findController';
-import { createTotalRowCellsResolver } from '../logic/totalRow';
+import { createTotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createConditionalFormatStatsResolver } from '../logic/conditionalFormat';
 import type { GridColumn } from '../model/gridTypes.unbound';
+import { fullCoreFeatures } from './fullFeatures';
+import { featureSwap } from './featureSwap';
+import { createPaginationController } from './paginationController';
 
 type Row = { id: number; name: string };
 const columns: GridColumn<Row>[] = [
@@ -162,5 +165,76 @@ describe('createGridEngine', () => {
     const withoutFormat = createGridEngine<Sales>({ features: {}, columnInputs: salesColumnInputs, serverSide });
     expect(withoutFormat.resolveConditionalFormatStats(rowModel, salesColumns).size).toBe(0);
     withoutFormat.dispose();
+  });
+
+  // 追加(後から読む機能): 作った後に機能セットを差し替えると、リゾルバは新しい参照になり、コントローラは同じ受け口のまま
+  //   中身が替わります(store の状態はそのまま)。
+  it('setFeatures はリゾルバを作り直し、部品が変わったコントローラだけを同じ受け口のまま差し替える', async () => {
+    const features = {};
+    const engine = createGridEngine<Row>({
+      features,
+      featureSwap,
+      columnInputs,
+      serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
+    });
+    const { resolveColumns, rowPipeline, resolveVerticalLayout, pagination, find } = engine;
+    engine.store.dispatch({ type: 'selection/setActive', cell: { rowIndex: 0, colIndex: 0 } } as never);
+    const stateBefore = engine.store.getState();
+    expect(engine.getFeaturesVersion()).toBe(0);
+    // 同じ機能セットなら何もしない。
+    engine.setFeatures!(features);
+    expect(engine.getFeaturesVersion()).toBe(0);
+    const findListener = vi.fn();
+    find.subscribe(findListener);
+    engine.setFeatures!(fullCoreFeatures);
+    expect(engine.getFeaturesVersion()).toBe(1);
+    expect(engine.resolveColumns).not.toBe(resolveColumns);
+    expect(engine.rowPipeline).not.toBe(rowPipeline);
+    expect(engine.resolveVerticalLayout).not.toBe(resolveVerticalLayout);
+    // 受け口は同じ(シェルが持っている参照のまま使える)。購読者には差し替えたことを知らせる。
+    expect(engine.pagination).toBe(pagination);
+    expect(engine.find).toBe(find);
+    // 変更(段 9 / R1-01): 知らせるのは今の処理が終わった後(マイクロタスク)。
+    expect(findListener).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(findListener).toHaveBeenCalledTimes(1);
+    // store の状態は差し替えで変わらない。
+    expect(engine.store.getState()).toBe(stateBefore);
+    // 作り直した列のリゾルバも同じ結果を返す。
+    expect(engine.resolveColumns(columnInputs).visibleColumns.map((column) => column.key)).toEqual(['id']);
+    // 部品が変わらないコントローラはそのまま(もう一度同じ部品の別の機能セットを渡しても作り直さない)。
+    findListener.mockClear();
+    engine.setFeatures!({ ...fullCoreFeatures });
+    expect(engine.getFeaturesVersion()).toBe(2);
+    await Promise.resolve();
+    expect(findListener).not.toHaveBeenCalled();
+    engine.dispose();
+  });
+
+  it('setFeatures で届いた機能は、作り直した中身で動く(ページ送りの代役 → 本物)', () => {
+    const engine = createGridEngine<Row>({
+      features: {},
+      featureSwap,
+      columnInputs,
+      serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
+    });
+    const inertWindow = engine.pagination.resolveWindow;
+    engine.setFeatures!({ pagination: { createPaginationController } } as never);
+    expect(engine.pagination.resolveWindow).not.toBe(inertWindow);
+    engine.dispose();
+  });
+
+  // 追加(段 7): featureSwap を渡さないエンジン(全部入り・/lite)は差し替えを持たず、コントローラは受け口に入れない。
+  it('featureSwap が無ければ setFeatures は無く、コントローラは作ったものそのまま', () => {
+    const engine = createGridEngine<Row>({
+      features: {},
+      columnInputs,
+      serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
+    });
+    expect(engine.setFeatures).toBeUndefined();
+    expect(engine.getFeaturesVersion()).toBe(0);
+    // 受け口(中身を持たない Proxy)ではなく、作った中身そのもの。
+    expect(Object.keys(engine.pagination).length).toBeGreaterThan(0);
+    engine.dispose();
   });
 });

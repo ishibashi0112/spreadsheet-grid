@@ -41,7 +41,7 @@ import {
 } from '../logic/detailRow';
 import { resolveChangeTargetIndex, type ChangeTarget } from '../logic/changeNavigation';
 import { resolveFirstEditableColIndex } from '../logic/newRow';
-import { resolveDataRowNumber } from '../logic/labelRows';
+import { resolveDataRowNumber } from '../logic/labelRowLookup';
 import { isScrolledToBottom } from '../utils/scrollBottom';
 import {
   clearRowSelection,
@@ -82,7 +82,8 @@ import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, createInertPrintCommands, type GridCoreFeatures } from './features';
-import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
+import type { FeatureSwap } from './featureSwap';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { CellNoteIndex } from '../logic/cellNotes';
@@ -434,6 +435,9 @@ export const createGridApi = <T extends object,>(
   > = {},
   // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
   isServerSideQueryPending: () => boolean = () => false,
+  // 追加(後から読む入口 段 7): 機能セットを後から差し替えるエンジン(入口 /lazy)だけが渡します。features はそのときエンジンの
+  //   今の機能セットを読む受け口で、エクスポートと印刷のコマンドは使う部品が届いたら作り直します。
+  featureSwap?: FeatureSwap,
 ): GridApi<T> => {
   let args: GridApiArgs<T> | null = null;
   // 追加(1.3.0 / Solid 版の品質の段 2 S4-22): 外したグリッドのハンドルか(dispose の後。React の ref.current は null になるが、
@@ -449,19 +453,31 @@ export const createGridApi = <T extends object,>(
   let pendingColumns: { base: GridColumn<T>[]; next: GridColumn<T>[] } | null = null;
   const currentColumns = (s: GridApiArgs<T>): GridColumn<T>[] =>
     pendingColumns !== null && pendingColumns.base === s.columns ? pendingColumns.next : s.columns;
-  const exportCommands = (features.export?.createExportCommands ?? createInertExportCommands)<T>(
-    () => args,
-    features.grouping,
-    features.multiRangeSelection,
-  );
-  // 追加(1.21.0 / 印刷): print() は機能セットの print から(無ければ代役 = { status: 'unavailable' })。
-  const printCommands = features.print
-    ? features.print.createPrintCommands<T>(() => args, {
-        grouping: features.grouping,
-        multiRange: features.multiRangeSelection,
-        advancedFilter: features.advancedFilter !== undefined,
-      })
-    : createInertPrintCommands();
+  // 変更(後から読む機能): エクスポートと印刷のコマンドは、featureSwap のあるエンジンでは使う機能が後から届いたら作り直します
+  //   (engine/featureSwap の createLiveCommands)。
+  const createExport = () =>
+    (features.export?.createExportCommands ?? createInertExportCommands)<T>(
+      () => args,
+      features.grouping,
+      features.multiRangeSelection,
+    );
+  const createPrint = () =>
+    features.print
+      ? features.print.createPrintCommands<T>(() => args, {
+          grouping: features.grouping,
+          multiRange: features.multiRangeSelection,
+          advancedFilter: features.advancedFilter !== undefined,
+        })
+      : createInertPrintCommands();
+  const { exportCommands, printCommands } = featureSwap
+    ? featureSwap.createLiveCommands<T>(createExport, createPrint, () => [
+        features.export,
+        features.print,
+        features.grouping,
+        features.multiRangeSelection,
+        features.advancedFilter,
+      ])
+    : { exportCommands: createExport(), printCommands: createPrint() };
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;
@@ -2507,7 +2523,8 @@ export const createGridApi = <T extends object,>(
         settleBottomPin();
       }
     },
-    handle,
+    // 変更(後から読む入口 段 9 / D3-02): featureSwap のあるエンジンは、読む前に呼ばれた機能のメソッドを開発時に知らせるハンドル。
+    handle: featureSwap ? featureSwap.guardHandle(handle, features) : handle,
     applyScroll,
     verticalTargetFor,
     horizontalTargetFor,

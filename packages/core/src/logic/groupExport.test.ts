@@ -1,6 +1,7 @@
 // 追加(段階 2 DU-10): 小計の行の組み立て(祖先の値 / 自分の段の「<ラベル> 小計」/ 下の段は空 / 集計値)。
 import { describe, it, expect } from 'vitest';
-import { buildGroupTree, flattenGroupTree } from './grouping';
+import { flattenGroupTree } from './grouping';
+import { buildGroupTree } from './groupTreeBuild';
 import { createGroupSubtotalLineGetter } from './groupExport';
 import type { GridColumn } from '../model/gridTypes.unbound';
 

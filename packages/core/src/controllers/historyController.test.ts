@@ -142,6 +142,33 @@ describe('historyController', () => {
     expect(t.onUndoRedoStateChange).toHaveBeenCalledTimes(2);
   });
 
+  // 追加(後から読む入口 段 9 / D4-01): 読み込み中(paused)は元に戻す / やり直すを止めるが、その間の変更は積み、履歴を消さない。
+  it('paused の間は元に戻せないが、グリッドの変更は積み、終わったらその変更から元に戻せる', () => {
+    const c = createHistoryController<Row>();
+    const t = makeArgs();
+    c.update(t.args);
+    const rows2 = [{ id: 2 }];
+    c.handleRowsChange(rows2);
+    c.update({ ...t.args, rows: rows2 });
+    expect(c.canUndo()).toBe(true);
+    c.update({ ...t.args, rows: rows2, paused: true });
+    expect(c.canUndo()).toBe(false);
+    expect(t.onUndoRedoStateChange).toHaveBeenLastCalledWith({ canUndo: false, canRedo: false });
+    // 読み込みの間に開いていたエディタを確定した(親がその行を描く)。
+    const rows3 = [{ id: 3 }];
+    c.handleRowsChange(rows3);
+    c.update({ ...t.args, rows: rows3, paused: true });
+    c.undo();
+    expect(t.onRowsChange).toHaveBeenLastCalledWith(rows3);
+    c.update({ ...t.args, rows: rows3 });
+    expect(c.canUndo()).toBe(true);
+    c.undo();
+    expect(t.onRowsChange).toHaveBeenLastCalledWith(rows2);
+    c.update({ ...t.args, rows: rows2 });
+    c.undo();
+    expect(t.onRowsChange).toHaveBeenLastCalledWith(t.args.rows);
+  });
+
   it('無効 / onRowsChange なし / update 前は no-op、clearHistory で消える', () => {
     const c = createHistoryController<Row>();
     c.handleRowsChange([{ id: 2 }]);

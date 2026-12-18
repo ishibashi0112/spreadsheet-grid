@@ -50,6 +50,14 @@ const CONFIGS = [
     source: 'dist',
     code: "import { createSpreadsheetGrid, standardFeatures } from './packages/react/dist/lite.js'; export const Grid = createSpreadsheetGrid({ features: standardFeatures });",
   },
+  // 追加(後から読む入口 2026-12-17): 入口 /lazy(全部入りと同じ使い方で、使う機能だけを後から読む)。機能を使わない表の
+  //   初期 JS。後から読む機能の部品を静的 import へ戻すと大きくなる(下の checkLazyDistShape も見る)。
+  {
+    name: 'lazy',
+    label: '/lazy(SpreadsheetGrid。機能を使わない表。公開 dist)',
+    source: 'dist',
+    code: "export { SpreadsheetGrid } from './packages/react/dist/lazy.js';",
+  },
   // 追加(ことばで絞り込み): 入口 /ai(GridAskBar だけ。グリッド本体は含まない)。/ai を使うと全部入りや /lite に足されるぶん。
   //   本体のモジュールを import して共有チャンクができると、ここが大きくなる(と同時に full の形も変わる)。
   {
@@ -90,6 +98,15 @@ const CONFIGS = [
     label: 'Solid 版 + standardFeatures(公開 dist)',
     source: 'dist',
     code: "import { createSpreadsheetGrid, standardFeatures } from './packages/solid/dist/index.js'; export const Grid = createSpreadsheetGrid({ features: standardFeatures });",
+  },
+  // 追加(後から読む入口 段 6): Solid 版の入口 /lazy(全部入りと同じ使い方で、使う機能だけを後から読む)。機能を使わない表の
+  //   初期 JS(React 版の lazy と同じ)。後から読む機能の部品を静的 import へ戻すと大きくなる(下の checkSolidLazyDistShape も見る)。
+  {
+    name: 'solid-lazy',
+    remeasureUnusedLazy: true,
+    label: 'Solid 版 /lazy(SpreadsheetGrid。機能を使わない表。公開 dist)',
+    source: 'dist',
+    code: "export { SpreadsheetGrid } from './packages/solid/dist/lazy.js';",
   },
   // 追加(段 3-1): Solid 版の入口 /ai(GridAskBar だけ。React 版の ai と同じ。本体のモジュールを import しない)。
   {
@@ -188,43 +205,85 @@ const relativeImports = (file) =>
     .map((line) => IMPORT_STATEMENT.exec(line))
     .filter((match) => match !== null && match[2].startsWith('.'))
     .map((match) => ({ path: resolvePath(dirname(file), match[2]), bindings: parseBindings(match[1] ?? '') }));
-const checkLiteDistShape = () => {
-  const problems = [];
-  const entryCode = statementLines(`${LITE_DIST}lite.js`).filter(
+// 入口のファイルが import / export の文だけかを確かめ、そうでなければ理由を返します。
+const checkBarrelEntry = (fileName) => {
+  const entryCode = statementLines(`${LITE_DIST}${fileName}`).filter(
     (line) => !IMPORT_STATEMENT.test(line) && !EXPORT_STATEMENT.test(line),
   );
-  if (entryCode.length > 0) {
-    problems.push(`dist/lite.js に再エクスポート以外のコードがあります(先頭: ${entryCode[0].slice(0, 80)})`);
-  }
-  // 機能の部品を定義するファイル: dist/lite/features/<名前>.js が <名前>Feature を import して再エクスポートしていれば
-  //   その import 先、自分で定義していればそのファイル。
-  const featureDir = `${LITE_DIST}lite/features/`;
-  const definingFiles = new Map();
-  for (const fileName of readdirSync(featureDir).filter((name) => name.endsWith('.js') && name !== 'standard.js')) {
-    const facade = `${featureDir}${fileName}`;
-    const exportName = `${fileName.slice(0, -'.js'.length)}Feature`;
+  return entryCode.length > 0 ? [`dist/${fileName} に再エクスポート以外のコードがあります(先頭: ${entryCode[0].slice(0, 80)})`] : [];
+};
+// 機能の部品を定義するファイル: dist/lite/features/<名前>.js が <名前>Feature を import して再エクスポートしていれば
+//   その import 先、自分で定義していればそのファイル。{ 定義するファイル → <名前>Feature, 名前 → 定義するファイル }。
+const FEATURE_DIR = `${LITE_DIST}lite/features/`;
+const resolveFeatureDefiningFiles = () => {
+  const byFile = new Map();
+  const byName = new Map();
+  for (const fileName of readdirSync(FEATURE_DIR).filter((name) => name.endsWith('.js') && name !== 'standard.js')) {
+    const facade = `${FEATURE_DIR}${fileName}`;
+    const name = fileName.slice(0, -'.js'.length);
+    const exportName = `${name}Feature`;
     const local = statementLines(facade)
       .map((line) => EXPORT_STATEMENT.exec(line))
       .filter((match) => match !== null)
       .flatMap((match) => parseBindings(match[1]))
       .find(([, exported]) => exported === exportName)?.[0];
-    const source = relativeImports(facade).find(({ bindings }) => bindings.some(([, name]) => name === local));
-    definingFiles.set(source ? source.path : facade, exportName);
+    const source = relativeImports(facade).find(({ bindings }) => bindings.some(([, bound]) => bound === local));
+    const defining = source ? source.path : facade;
+    byFile.set(defining, exportName);
+    byName.set(name, defining);
   }
+  return { byFile, byName };
+};
+// file から静的 import でたどれるファイルの集まり。
+const staticClosure = (file) => {
   const reachable = new Set();
-  const walk = (file) => {
-    if (reachable.has(file)) return;
-    reachable.add(file);
-    for (const { path } of relativeImports(file)) walk(path);
+  const walk = (current) => {
+    if (reachable.has(current)) return;
+    reachable.add(current);
+    for (const { path } of relativeImports(current)) walk(path);
   };
-  walk(`${LITE_DIST}lite/createSpreadsheetGrid.js`);
-  for (const file of reachable) {
+  walk(file);
+  return reachable;
+};
+const checkLiteDistShape = () => {
+  const problems = [...checkBarrelEntry('lite.js')];
+  const definingFiles = resolveFeatureDefiningFiles().byFile;
+  for (const file of staticClosure(`${LITE_DIST}lite/createSpreadsheetGrid.js`)) {
     if (definingFiles.has(file)) {
       problems.push(`/lite の本体が機能の部品(${definingFiles.get(file)})のファイルを静的 import しています`);
     }
   }
-  if (!readFileSync(`${featureDir}standard.js`, 'utf8').includes('/* @__PURE__ */')) {
+  if (!readFileSync(`${FEATURE_DIR}standard.js`, 'utf8').includes('/* @__PURE__ */')) {
     problems.push('dist/lite/features/standard.js の standardFeatures が /* @__PURE__ */ 付きの呼び出しになっていません');
+  }
+  return problems;
+};
+
+// 追加(後から読む入口 2026-12-17): /lazy の dist の形を確かめ、崩れていれば理由を返します。
+//   1. 入口 dist/lazy.js は import / export の文だけ(/lite と同じ理由。Turbopack は入口の import をすべて残す)。
+//   2. 後から読む機能(dist/lite/lazyFeatureLoader.js が import() で読む部品)を定義するファイルが、入口から静的 import で
+//      たどれない(たどれると、使わない表でも初期 JS に入る)。
+const checkLazyDistShape = () => {
+  const problems = [...checkBarrelEntry('lazy.js')];
+  const loader = `${LITE_DIST}lite/lazyFeatureLoader.js`;
+  const lazyFacades = [...readFileSync(loader, 'utf8').matchAll(/import\(\s*"(\.[^"]+)"\s*\)/g)].map((match) =>
+    resolvePath(dirname(loader), match[1]),
+  );
+  if (lazyFacades.length === 0) {
+    problems.push('dist/lite/lazyFeatureLoader.js に import() がありません(機能を後から読む形になっていません)');
+  }
+  const { byName } = resolveFeatureDefiningFiles();
+  const lazyFiles = new Map();
+  for (const facade of lazyFacades) {
+    const name = facade.slice(FEATURE_DIR.length, -'.js'.length);
+    lazyFiles.set(facade, name);
+    const defining = byName.get(name);
+    if (defining !== undefined) lazyFiles.set(defining, name);
+  }
+  for (const file of staticClosure(`${LITE_DIST}lazy.js`)) {
+    if (lazyFiles.has(file)) {
+      problems.push(`/lazy の入口が後から読む機能(${lazyFiles.get(file)}Feature)のファイルを静的 import しています`);
+    }
   }
   return problems;
 };
@@ -272,6 +331,61 @@ const checkSolidDistShape = () => {
     const relative = [...source.matchAll(STATIC_RELATIVE_IMPORT), ...source.matchAll(DYNAMIC_RELATIVE_IMPORT)];
     if (relative.length > 0) {
       problems.push(`Solid 版の dist/${entry} が本体とファイルを共有しています(${relative.map((match) => match[1] ?? match[2]).join(', ')})`);
+    }
+  }
+  return problems;
+};
+
+// 追加(後から読む入口 段 6): Solid 版の入口 /lazy の dist の形を確かめ、崩れていれば理由を返します(DOM 向けの dist/lazy.js と、
+//   solid 条件の dist/source/lazy.jsx)。
+//   1. 入口から静的 import でたどれるファイルが、後から読む 33 の機能(core の LAZY_FEATURE_NAMES)と 2 つのポップアップの
+//      部品をそれぞれ import() で読む(機能の部品が入口の初期 JS に入っていない)。
+//   2. import() で読むファイルが、入口から静的 import でたどれない。
+//   3. 全部入り(dist/index.js / dist/source/index.jsx)とファイルを共有しない(/lazy は別のビルド。vite.lazy.config.ts と
+//      scripts/build-source.mjs の 2 つ目)。共有すると全部入りの形が変わる。
+const LAZY_FEATURE_NAMES = [
+  ...readFileSync(`${ROOT}packages/core/src/logic/lazyFeatures.ts`, 'utf8')
+    .match(/export const LAZY_FEATURE_NAMES = \[([^\]]*)\]/)[1]
+    .matchAll(/'([A-Za-z]+)'/g),
+].map((match) => match[1]);
+const checkSolidLazyDistShape = () => {
+  const problems = [];
+  if (LAZY_FEATURE_NAMES.length === 0) problems.push('core の LAZY_FEATURE_NAMES を読めませんでした');
+  for (const [entry, ownDir] of [
+    ['lazy.js', 'lazy/'],
+    ['source/lazy.jsx', 'source/lazy-chunks/'],
+  ]) {
+    const entryPath = `${SOLID_DIST}${entry}`;
+    const reachable = new Set();
+    const walk = (file) => {
+      if (reachable.has(file)) return;
+      reachable.add(file);
+      for (const match of readFileSync(file, 'utf8').matchAll(STATIC_RELATIVE_IMPORT)) {
+        walk(resolvePath(dirname(file), match[1] ?? match[2]));
+      }
+    };
+    walk(entryPath);
+    const lazyTargets = new Set();
+    for (const file of reachable) {
+      for (const match of readFileSync(file, 'utf8').matchAll(DYNAMIC_RELATIVE_IMPORT)) {
+        lazyTargets.add(resolvePath(dirname(file), match[1]));
+      }
+    }
+    const targetNames = [...lazyTargets].map((target) => target.split('/').pop());
+    for (const name of [...LAZY_FEATURE_NAMES, ...SOLID_LAZY_CHUNKS]) {
+      if (!targetNames.some((file) => file.startsWith(`${name}-`))) {
+        problems.push(`Solid 版の dist/${entry} が ${name} の部品を import() で読んでいません`);
+      }
+    }
+    for (const target of lazyTargets) {
+      if (reachable.has(target)) {
+        problems.push(`Solid 版の dist/${entry} から後から読むファイル(${target.slice(SOLID_DIST.length)})へ静的 import でたどれます`);
+      }
+    }
+    for (const file of [...reachable, ...lazyTargets]) {
+      if (file !== entryPath && !file.startsWith(`${SOLID_DIST}${ownDir}`)) {
+        problems.push(`Solid 版の dist/${entry} が ${ownDir} の外のファイル(${file.slice(SOLID_DIST.length)})を読んでいます(全部入りと共有しない)`);
+      }
     }
   }
   return problems;
@@ -332,7 +446,13 @@ async function measure(config, { splitting = true } = {}) {
   const outputs = result.metafile.outputs;
   const contentOf = new Map(result.outputFiles.map((file) => [file.path, file.contents]));
   const absolute = (key) => `${ROOT}${key}`;
-  const entryKey = Object.keys(outputs).find((key) => outputs[key].entryPoint !== undefined);
+  // 入口は stdin のチャンク(entryPoint は stdin の sourcefile)。動的 import の先も entryPoint を持つので、最初の
+  //   entryPoint では入口を取り違える(/lazy のように import() の多い入口で起きた)。
+  const stdinName = fromDist ? `size-${config.name}.js` : `size-${config.name}.tsx`;
+  const entryKey = Object.keys(outputs).find((key) => outputs[key].entryPoint === stdinName);
+  if (entryKey === undefined) {
+    throw new Error(`size: 入口 ${stdinName} の出力が見つかりません`);
+  }
   const initial = new Set();
   const walk = (key) => {
     if (initial.has(key)) return;
@@ -452,12 +572,28 @@ if (args.has('--check')) {
     console.error('/lite の dist の形は vite.lite.config.ts の先頭のコメントを参照してください。');
     process.exit(1);
   }
+  const lazyProblems = checkLazyDistShape();
+  if (lazyProblems.length > 0) {
+    for (const problem of lazyProblems) {
+      console.error(`size: ${problem}`);
+    }
+    console.error('/lazy の dist の形は packages/react/src/lazySpreadsheetGrid.tsx と vite.lite.config.ts を参照してください。');
+    process.exit(1);
+  }
   const solidShapeProblems = checkSolidDistShape();
   if (solidShapeProblems.length > 0) {
     for (const problem of solidShapeProblems) {
       console.error(`size: ${problem}`);
     }
     console.error('Solid 版の後から読む部品は packages/solid/src/view/lazyPopups.ts と scripts/build-source.mjs(splitting)を参照してください。');
+    process.exit(1);
+  }
+  const solidLazyProblems = checkSolidLazyDistShape();
+  if (solidLazyProblems.length > 0) {
+    for (const problem of solidLazyProblems) {
+      console.error(`size: ${problem}`);
+    }
+    console.error('Solid 版の /lazy の dist の形は packages/solid/src/lazySpreadsheetGrid.tsx と vite.lazy.config.ts を参照してください。');
     process.exit(1);
   }
   const coreImportProblems = checkCoreImportPaths();

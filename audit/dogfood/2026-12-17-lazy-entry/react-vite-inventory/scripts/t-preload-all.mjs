@@ -1,0 +1,20 @@
+// preloadGridFeatures() を名前なしで / 後から読む機能でない名前で / 失敗したとき
+import { open, sleep, waitReady } from './lib.mjs';
+const { browser, page, consoleMsgs, jsRequests } = await open('?rows=200&native=1');
+await page.route(/\/assets\/rowEdit-[^/]+\.js$/, (route) => (globalThis.failOnce-- > 0 ? route.abort() : route.continue()));
+globalThis.failOnce = 0;
+await waitReady(page);
+await sleep(2500);
+let n = jsRequests.length;
+const r0 = await page.evaluate(() => window.__app.preload(['filtering', 'export']).then(() => 'ok', (e) => 'ng ' + e));
+console.log('filtering/export:', r0, 'requests', jsRequests.length - n);
+globalThis.failOnce = 1;
+n = jsRequests.length;
+const r1 = await page.evaluate(() => window.__app.preload(['rowEdit', 'totalRow']).then(() => 'ok', (e) => 'ng ' + String(e).slice(0, 80)));
+console.log('rowEdit 失敗 + totalRow:', r1, 'requests', jsRequests.slice(n).map((u) => u.slice(8)).join(' '));
+n = jsRequests.length;
+const t0 = Date.now();
+const r2 = await page.evaluate(() => window.__app.preload().then(() => 'ok', (e) => 'ng ' + String(e).slice(0, 80)));
+console.log('名前なし:', r2, Date.now() - t0, 'ms requests', jsRequests.length - n, jsRequests.slice(n).filter((u) => u.includes('rowEdit')).length ? '(rowEdit を読み直した)' : '(rowEdit を読み直していない)');
+console.log('console', consoleMsgs);
+await browser.close();

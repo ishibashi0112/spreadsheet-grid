@@ -1,0 +1,108 @@
+---
+title: Loading only the features you use, later (/lazy)
+description: Keep the full build's way of writing while the grid loads only the features its props use, cutting the initial JS to about two thirds
+---
+
+`SpreadsheetGrid` includes every feature, and its initial JS is about 305KB (gzip). The `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` keeps the same props, `ref` handle and types as the full build, and the grid itself loads later only the code of the features its props use. Code for features you don't use isn't loaded.
+
+To move from the full build, you only change the import line.
+
+`/lazy` was added in 2.1.0. The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy`. The Solid tab of the code on this page shows how to write it for the Solid version.
+
+```tsx tab="React"
+// import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
+import '@ishibashi0112/spreadsheet-grid/style.css';
+
+export function OrdersTable() {
+  // Same as the full build. find is passed, so the grid loads the find feature before drawing the table
+  return <SpreadsheetGrid rows={rows} columns={columns} rowKeyGetter={(row) => row.id} find />;
+}
+```
+```tsx tab="Solid"
+// import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid';
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+import '@ishibashi0112/spreadsheet-grid-solid/style.css';
+
+export function OrdersTable() {
+  // Same as the full build. find is passed, so the grid loads the find feature before drawing the table
+  return <SpreadsheetGrid rows={rows()} columns={columns} rowKeyGetter={(row) => row.id} find />;
+}
+```
+
+## Try it
+
+Choosing a feature passes its prop. The list below shows, per feature, the JS files loaded by checking it (choosing the same feature a second time doesn't load it again).
+
+<LazyDemo />
+
+## How much smaller
+
+| Setup | Initial JS (gzip) |
+| --- | --- |
+| Full build (`SpreadsheetGrid`) | about 305KB |
+| `SpreadsheetGrid` from `/lazy` (a table that uses no later-loaded features) | about 196KB |
+| `/lite` + `standardFeatures` (for reference) | about 171KB |
+| `/lite` with no features (for reference) | about 141KB |
+
+Measured with esbuild, minified, with React externalized (including `@tanstack/virtual-core`). Comparing the full build and `/lazy` per bundler: Vite 8 about 293 → about 204KB, webpack 5 about 296 → about 191KB, Next.js 16's Turbopack about 307 → about 197KB. The Solid version goes from about 330KB for the full build to about 213KB (solid-js not included).
+
+When you use a later-loaded feature, its file is loaded before the table is drawn. With esbuild, the size one feature adds is about the same as the "Approx." column of the `/lite` table in the [API reference](/en/docs/api/lite). webpack and Turbopack keep shared parts in each feature's files, so it can be about 2-4 times that (the initial JS stays small).
+
+## How it differs from `/lite`
+
+| | `/lazy` | `/lite` |
+| --- | --- | --- |
+| How you write it | Same as the full build (only the import line changes) | Choose features with `createSpreadsheetGrid({ features })` |
+| Which features are included | The grid decides from the props | You choose |
+| Initial JS | about 196KB | about 141-176KB |
+| Features you don't use | Not loaded | Not in the bundle |
+| Tables that use later-loaded features | Show a skeleton until loaded | Draw right away (the features are already in) |
+| Adding a feature later | Add the prop and it loads | Switch to a component made with another set |
+
+Choose `/lazy` when you first want a smaller bundle without changing how you write it, and `/lite` when you know the features you use and want it smaller still, or don't want a skeleton. `/lite` is covered in [Choose the features you bundle](/en/docs/guides/lite).
+
+## How loading works
+
+- **Features included from the start**: the core (display, selection, keyboard, editing, copy / paste, undo, sorting, row selection, detail rows and so on) and the 10 features that work without a prop in the full build (column filters / global filter, column menu, tool panel, column auto-size, column drag reordering, Excel keys, multiple ranges, the copy-range dashed line and other motion, selection aggregates, export). A table that needs only these draws right away, the same as the full build.
+- **Later-loaded features**: 33 features such as find, pagination, the total row, conditional formatting, the fill handle and SSRM (`dataSource`). Which props load which feature is in the table in the [API reference](/en/docs/api/lite#loading-only-the-features-you-use-later-the-lazy-subpath). Before drawing, the grid looks at the props to decide which features it needs, and loads any it hasn't loaded yet. Since 2.0 the date editor defaults to the calendar, so a date column without `picker` also loads the date and time editors feature (`dateTimeEditors`) (a column that is fine with the browser's date input doesn't load it if you write `picker: 'native'`).
+- **Until they load**, the grid shows a loading skeleton (the same look as `loading`). There are no rows, notifications or interactions, and `ref` is `null`. Once everything is there, the grid draws the table (state changed during the skeleton isn't carried over). Tables on the same page share the loaded features, and from the second one on they draw right away.
+- **When you move from the full build**, watch `ref`. In the full build you can use `ref.current` in a `useEffect` right after rendering, but a table that uses later-loaded features has `ref.current` set to `null` until they load. Pass the initial state with `initialState`, take `ref` as a function and use the handle when the table is up, or `await preloadGridFeatures([...])` before showing the table (the Solid version calls the `ref` function when the table is up).
+- **When you add a feature through props after the table is up**, it's inserted without recreating the table (selection, scroll position, undo history and so on stay). Until it arrives, editing is paused as with `loading`, and the handle's methods for that feature (`openFind()`, `setPage()` and so on) behave as if the feature were missing (in development, a `console.warn` tells you). To call one right after adding the prop, load the feature first, for example with `await preloadGridFeatures(['find'])`. A feature once used isn't removed from that table (if you remove the prop, it does nothing, as in the full build).
+- **The handle's `print()`** loads the print feature when called (a table given `printShortcut` loads it from the start).
+- **A feature that fails to load** is reported with `console.error`, and that table is drawn without it (that table doesn't try again). It's loaded again when another table is drawn or when you call `preloadGridFeatures`.
+
+On screens where you don't want a skeleton, you can load features with `preloadGridFeatures` before showing the table (without names, every later-loaded feature). An SSRM (`dataSource`) table fetches rows only after loading the SSRM feature, so on screens where rows should show quickly, calling `preloadGridFeatures(['serverSide'])` first shortens the wait.
+
+```tsx tab="React"
+import { preloadGridFeatures } from '@ishibashi0112/spreadsheet-grid/lazy';
+
+// Load them before moving to the screen with the table (for example when the pointer is over the link)
+preloadGridFeatures(['find', 'pagination']).catch(() => {
+  // Even if this fails, the grid loads them again when it draws
+});
+```
+```tsx tab="Solid"
+import { preloadGridFeatures } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+// Load them before moving to the screen with the table (for example when the pointer is over the link)
+preloadGridFeatures(['find', 'pagination']).catch(() => {
+  // Even if this fails, the grid loads them again when it draws
+});
+```
+
+## Rendering on the server
+
+A table that uses later-loaded features draws the skeleton on the server and in the first render of hydration, then draws the table after loading the features in the browser (the server and the browser don't disagree). A table that uses no later-loaded features renders the same as the full build.
+
+<FrameworkOnly framework="react">In Next.js (App Router), put the component that draws the grid in a `'use client'` file, as with the full build ([Next.js](/en/docs/react/nextjs)).</FrameworkOnly>
+
+## Tests
+
+A `/lazy` grid is a skeleton with no rows until the features it uses have loaded. In tests that check the table synchronously right after rendering, `await preloadGridFeatures()` first. When opening column filters or the tool panel, import `preloadGridPopups` from the same `/lazy` entry too ([Testing (jsdom)](/en/docs/guides/testing#tests-that-open-popovers)). Tests that wait for display with `findBy*` / `waitFor` work without it.
+
+## Notes
+
+- It doesn't share files with the full build, so using both on the same page includes the common parts twice. Stick to one of them. It shares per-feature files with `/lite`, so mixing them on the same page doesn't duplicate anything (React version).
+- It requires a bundler that supports dynamic import (`import()`) (Vite / webpack / Next.js / Rollup / esbuild and so on). It's been checked with Vite 8, webpack 5, Next.js 16 (Turbopack by default) and esbuild.
+- In a table that uses many later-loaded features, the total ends up larger than the full build, because the common parts are kept separately per feature. For a table that uses almost every feature, the full build can be smaller.

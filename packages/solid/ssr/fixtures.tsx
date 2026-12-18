@@ -2,6 +2,7 @@
 import { createSignal } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { SpreadsheetGrid } from '../src/index';
+import { SpreadsheetGrid as LazySpreadsheetGrid } from '../src/lazy';
 import { CLIENT_TODAY, CLIENT_TZ, SERVER_TODAY } from './timeZones';
 
 type Row = { id: number; name: string; qty: number; day: string; status: string };
@@ -99,6 +100,26 @@ function TreeData(): JSX.Element {
   );
 }
 
+// 追加(後から読む入口 段 6): 入口 /lazy のツリーデータの表(後から読む機能 = ツリーデータと合計行が要る)。サーバーは機能を
+//   読まずに骨組みを描き、ハイドレーションは骨組みのまま、読み込んだ後に本物の表を作る。
+function LazyTreeData(): JSX.Element {
+  return (
+    <LazySpreadsheetGrid
+      rows={deptRows}
+      columns={[
+        { key: 'name', title: '部署', width: 200, pinned: 'left' },
+        { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
+      ]}
+      rowKeyGetter={(row) => row.id}
+      treeData={{ getParentKey: (row) => row.parentId, column: 'name' }}
+      totalRow
+      height={300}
+      onRowsChange={() => {}}
+      initialState={{ closedTreeRows: ['b'] }}
+    />
+  );
+}
+
 export const fixtures: Record<string, () => JSX.Element> = {
   // OS の配色と視差効果を減らす設定で決まる theme="auto" と motion の既定 'auto'(R4-1)。
   themeMotion: () => <SpreadsheetGrid {...base} theme="auto" />,
@@ -131,6 +152,27 @@ export const fixtures: Record<string, () => JSX.Element> = {
   styleDisplay: () => <StyleDisplay />,
   // ツリーデータ(1.9.0。木の行の深さ・開閉と字下げもサーバーで描く)。
   treeData: () => <TreeData />,
+  // 追加(後から読む入口 段 6): 入口 /lazy で後から読む機能が要らない表(最初から入れておく 10 の機能だけ)。全部入りと同じく
+  //   サーバーが行を描き、ハイドレーションはサーバーの要素を使う。
+  //   (base の列は条件付き書式と日付のカレンダーのエディタ = 後から読む機能を使うので、それを外した列で描く。)
+  lazyPlain: () => (
+    <LazySpreadsheetGrid
+      {...base}
+      columns={[
+        { key: 'name', title: '名前', width: 160, filterType: 'text', editor: { type: 'text' } },
+        { key: 'qty', title: '数量', width: 100, filterType: 'number' },
+        { key: 'day', title: '日付', width: 120, filterType: 'dateSet' },
+        { key: 'status', title: '状態', width: 120, filterType: 'set' },
+      ]}
+      enableColumnFilter
+      enableGlobalFilter
+      showFilterChipBar
+      enableColumnMenu
+      initialState={{ filters: { columnFilters: { name: { kind: 'text', value: 'a' } } }, sort: [{ columnKey: 'qty', direction: 'desc' }] }}
+    />
+  ),
+  // 追加(後から読む入口 段 6): 入口 /lazy で後から読む機能(ツリーデータと合計行)が要る表。
+  lazyTree: () => <LazyTreeData />,
   // 主な機能を有効にした構成(サーバーで現在時刻を読まない = React 版の ssrCurrentTime と同じ。ハイドレーションで警告が出ない)。
   features: () => (
     <SpreadsheetGrid

@@ -52,10 +52,14 @@ export default defineConfig({
       entry: {
         lite: resolve(import.meta.dirname, 'src/lite.ts'),
         createSpreadsheetGrid: resolve(import.meta.dirname, 'src/createSpreadsheetGrid.tsx'),
+        // 追加(後から読む入口 2026-12-17): 入口 /lazy(dist/lazy.js)と、その中身(コンポーネントと読み込み)。機能のチャンクは /lite と共有する。
+        lazy: resolve(import.meta.dirname, 'src/lazy.ts'),
+        lazySpreadsheetGrid: resolve(import.meta.dirname, 'src/lazySpreadsheetGrid.tsx'),
+        lazyFeatureLoader: resolve(import.meta.dirname, 'src/lazyFeatureLoader.ts'),
         ...featureEntries,
       },
       fileName: (format, entryName) =>
-        `${entryName === 'lite' ? 'lite' : `lite/${entryName}`}.${format === 'es' ? 'js' : 'cjs'}`,
+        `${entryName === 'lite' || entryName === 'lazy' ? entryName : `lite/${entryName}`}.${format === 'es' ? 'js' : 'cjs'}`,
     },
     rollupOptions: {
       ...baseRollupOptions,

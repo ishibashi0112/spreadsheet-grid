@@ -2,7 +2,7 @@
 //   機能です(React 版と同じ)。セルが入力欄になり下に候補の一覧を出すエディタの部品と、読み込み中 / 失敗 / 一致なしの文言の既定を
 //   渡します。機能セットに無い構成では、これらを指定した列も今までの選択エディタで開きます(開発時に警告)。fillRow は本体の
 //   確定が扱うので、この機能が無くても効きます。
-import { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { GridFeature, GridFeatureParts } from './types';
 

@@ -6,7 +6,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useServerSideRowModel } from './useServerSideRowModel';
+import { useServerSideRowModel as useServerSideRowModelHost, type UseServerSideRowModelParams } from './useServerSideRowModel';
+import { createServerSideRowModel } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/serverSideRowModel';
+// 変更(後から読む入口 2026-12-17 段 4): hook はコントローラを作る関数を引数で受けるので、全部入りと同じ関数を渡します。
+const useServerSideRowModel = <T extends object,>(params: UseServerSideRowModelParams<T>) =>
+  useServerSideRowModelHost<T>(params, createServerSideRowModel);
 import type {
   GridColumn,
   ServerSideDataSource,

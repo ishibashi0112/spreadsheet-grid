@@ -1,0 +1,344 @@
+// 追加(後から読む入口 段 6): 入口 `/lazy` の SpreadsheetGrid です(React 版の lazySpreadsheetGrid.tsx と同じ使い方)。全部入りと
+//   同じ props・ハンドル・型で書けて、props が使う機能だけを表が自分で後から読み込みます(使わない機能のコードは読まない)。
+//   - 最初から入れておく機能: 既定で効く 10 の機能(フィルター・列メニュー・ツールパネル・列幅の自動調整・列の並べ替え・
+//     Excel のキー・複数の範囲・動き・選択範囲の集計・エクスポート)。どれも要らない表は全部入りと同じに同期で描きます。
+//   - 後から読む機能(core logic/lazyFeatures の LAZY_FEATURE_NAMES): props から要るものを決め(resolveNeededLazyFeatures)、
+//     機能ごとのファイルを動的 import で読みます。最初の描画で足りなければ、読めるまで読み込み中の骨組み(1.15.0 の loading と
+//     同じ見た目。行も通知も無く、操作もできない)を出し、そろったら本物の表を新しく作ります(ハンドルの ref はそれまで渡さない)。
+//     表ができた後に props で増えた機能は、表を作り直さずに後から差し込みます(段 5 のシェルの GridFeatureSource)。届くまで
+//     loading を立てます(編集を止める)。
+//   - ハンドルの print() は呼ばれたときに印刷の機能を読みます(印刷の機能は約 16KB で、使う表は少ないため)。
+//   - 読み込みに失敗した機能は console.error に出し、その表ではその機能なしで描きます(createSpreadsheetGrid で外したときと同じ)。
+//   - サーバーで描くときと、ハイドレーションの間は、読み込み済みの機能を見ません(どちらも同じ形 = 食い違わない)。
+//
+//   Solid 2.0 の流儀に合わせた所(React 版と作りが違う所):
+//   - 読み込み済みの機能(ページで 1 つの featureLoader = 外の値)は、signal に写して読みます。写すのは購読の知らせ(読み込みが
+//     終わった Promise の後 = 反応の外)と onSettled の中だけです(solid-js の skills/reactivity-diagnostics の
+//     REACTIVE_WRITE_IN_OWNED_SCOPE「Move the write to an event handler or effect phase」)。足りない機能・表を作るか・
+//     読み込み中かは、そこからの memo です(EFFECT_RELAY_TEAR「derived state → memo」)。
+//   - 読み込みは effect の apply(compute の外)で始めます(skills/solid-2.0 の SKILL.md「Never store a promise or import()
+//     created inside a compute in a cache that outlives it; cache resolved values, or start the load outside.」)。
+//   - ハイドレーションの間は読み込み済みの機能を見ず、onSettled で今の値へ切り替えます(types/client/hydration.d.ts の
+//     isHydrating「While it is `true`, render what the server rendered, and switch to the client-only value from
+//     `onSettled`.」)。lazyModule()(サーバーではアセットの表が要る)・非同期の memo + <Loading>(機能の部品は関数なので
+//     ハイドレーションへ渡せない・表の中の <Loading> が利用者の非同期の rows の待ちまで受けてしまう)は使いません。
+//   - シェルへ渡す機能セットは、最初からの機能 + その表が使う機能のうち読み込み済みのもの(React 版と同じ)です。変わるのは
+//     読み込みが終わったとき(購読の知らせ = 反応の外)と、使う機能が増えたとき(effect の apply)で、シェルの差し替え(エンジンの
+//     部品を替えてから機能セットの signal に書く)はどちらでも計算の外で行います。変更(段 9 / R2-03): 前はページで読み込み済みの
+//     すべての機能を渡していて、ほかの表が機能を読むたびに、その機能を使わない表もエンジンの部品と導く関数を作り直していた。
+//   - 骨組みは最初からの機能だけで描きます(機能の出どころを渡さない = 差し替えない。段 9 / R2-01・R2-02: 前は読み込んだ機能も
+//     渡していて、通知を外した骨組みの props に対して機能の開発時の警告が出ていた)。
+import { Show, createEffect, createMemo, createSignal, isHydrating, merge, onSettled, untrack } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import { isServer } from '@solidjs/web';
+import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/printCommands';
+import {
+  LAZY_FEATURE_NAMES,
+  resolveNeededLazyFeatures,
+  type LazyFeatureName,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures';
+import { GridShell } from './SpreadsheetGrid';
+import { DISABLED_FEATURE_PROPS } from './disabledFeatureProps';
+import { columnAutosizeFeature } from './features/columnAutosize';
+import { columnMenuFeature } from './features/columnMenu';
+import { columnReorderFeature } from './features/columnReorder';
+import { excelShortcutsFeature } from './features/excelShortcuts';
+import { exportFeature } from './features/export';
+import { filteringFeature } from './features/filtering';
+import { motionExtrasFeature } from './features/motionExtras';
+import { multiRangeSelectionFeature } from './features/multiRangeSelection';
+import { selectionAggregatesFeature } from './features/selectionAggregates';
+import { toolPanelFeature } from './features/toolPanel';
+import type { GridFeatureName, GridFeatures, SolidGridFeatures } from './features/types';
+import { featureLoader } from './lazyFeatureLoader';
+import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
+import type { GridFeatureSource } from './primitives/featureSource';
+import { featureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
+
+// 最初から入れておく機能です(既定で効く 10。React 版と同じ)。
+const STATIC_FEATURES = {
+  filtering: filteringFeature,
+  columnMenu: columnMenuFeature,
+  toolPanel: toolPanelFeature,
+  columnAutosize: columnAutosizeFeature,
+  columnReorder: columnReorderFeature,
+  excelShortcuts: excelShortcutsFeature,
+  multiRangeSelection: multiRangeSelectionFeature,
+  motionExtras: motionExtrasFeature,
+  selectionAggregates: selectionAggregatesFeature,
+  export: exportFeature,
+} satisfies GridFeatures as unknown as SolidGridFeatures;
+
+type LoadedFeatures = ReturnType<typeof featureLoader.getSnapshot>;
+const NOTHING_LOADED: LoadedFeatures = {};
+const NO_NAMES: readonly LazyFeatureName[] = [];
+
+// 名前を LAZY_FEATURE_NAMES の順に合わせます(増えなければ前の配列のまま。React 版と同じ)。
+const mergeNames = (
+  current: readonly LazyFeatureName[],
+  added: readonly LazyFeatureName[],
+): readonly LazyFeatureName[] => {
+  if (added.every((name) => current.includes(name))) {
+    return current;
+  }
+  return LAZY_FEATURE_NAMES.filter((name) => current.includes(name) || added.includes(name));
+};
+const sameNames = (a: readonly LazyFeatureName[], b: readonly LazyFeatureName[]) =>
+  a.length === b.length && a.every((name, index) => name === b[index]);
+
+// 文は日本語の行と英語の行の 2 行です(読み込みの失敗は本番でも出します。React 版と同じ文言)。
+const reportLoadError = (names: readonly LazyFeatureName[], error: unknown) => {
+  const list = names.join(', ');
+  console.error(
+    `[SpreadsheetGrid] 機能を読み込めませんでした(${list})。この表はその機能なしで描きます。\n` +
+      `[SpreadsheetGrid] Failed to load the feature(s) ${list}. This grid renders without them.`,
+    error,
+  );
+};
+
+const PRINT_UNAVAILABLE: GridPrintResult = { status: 'unavailable', rowCount: 0 };
+
+// 印刷の機能を読むまでの部品: print() が呼ばれたら印刷の機能を読み、本物の部品をそのときの引数で作って印刷します(React 版と
+//   同じ)。読めなければ console.error に出し、印刷しない結果を返します。Ctrl+P(isPrintShortcutEvent)は持たない
+//   (printShortcut の表は最初から本物を読む)。
+//   Solid 版は読み込みが終わると機能セットが本物の印刷の部品へ替わり、この部品は片付けられます。片付けた後に読み込みが終わった
+//   呼び出しは、その 1 回だけ本物の部品を作って印刷し、終わったら片付けます(次の print() は本物の部品が受ける)。
+type PrintPart = NonNullable<SolidGridFeatures['print']>;
+const deferredPrintFeature: PrintPart = {
+  createPrintCommands: (getArgs, deps) => {
+    let commands: PrintCommands | null = null;
+    let disposed = false;
+    return {
+      print: async (options) => {
+        try {
+          await featureLoader.load(['print']);
+        } catch (error) {
+          reportLoadError(['print'], error);
+          return PRINT_UNAVAILABLE;
+        }
+        const part = featureLoader.getSnapshot().print as PrintPart | undefined;
+        if (part === undefined) {
+          return PRINT_UNAVAILABLE;
+        }
+        if (disposed) {
+          const once = part.createPrintCommands(getArgs, deps);
+          try {
+            return await once.print(options);
+          } finally {
+            once.dispose();
+          }
+        }
+        commands ??= part.createPrintCommands(getArgs, deps);
+        return commands.print(options);
+      },
+      dispose: () => {
+        disposed = true;
+        commands?.dispose();
+        commands = null;
+      },
+    };
+  },
+};
+
+// シェルへ渡す機能セット(最初からの機能 + 使う機能のうち読み込んだもの)。同じ組み合わせには同じオブジェクトを返します
+//   (シェルは部品ごとに前と同じかを見て、替わった部品だけを作り直す)。
+const featureSets = new Map<string, SolidGridFeatures>();
+const resolveFeatureSet = (loaded: LoadedFeatures, names: readonly LazyFeatureName[]): SolidGridFeatures => {
+  const available = names.filter((name) => loaded[name] !== undefined);
+  const key = available.join(',');
+  let features = featureSets.get(key);
+  if (features === undefined) {
+    const parts: Record<string, unknown> = { ...STATIC_FEATURES, print: deferredPrintFeature };
+    for (const name of available) {
+      parts[name] = loaded[name];
+    }
+    features = parts as SolidGridFeatures;
+    featureSets.set(key, features);
+  }
+  return features;
+};
+
+// 機能が無いときに置き換える prop(createSpreadsheetGrid と同じ表)。最初から入れておく機能のものは要らないので、後から読む
+//   機能の分だけを、今読み込み済みかで切り替える getter にします(読んだら props の値をそのまま渡す)。
+const createDisabledFeatureOverrides = <T extends object>(
+  props: SpreadsheetGridProps<T>,
+  has: (name: GridFeatureName) => boolean,
+): Partial<SpreadsheetGridProps<T>> => {
+  const overrides = {};
+  for (const name of Object.keys(DISABLED_FEATURE_PROPS) as GridFeatureName[]) {
+    if ((STATIC_FEATURES as Record<string, unknown>)[name] !== undefined) {
+      continue;
+    }
+    const values = DISABLED_FEATURE_PROPS[name] as Record<string, unknown>;
+    for (const key of Object.keys(values)) {
+      Object.defineProperty(overrides, key, {
+        enumerable: true,
+        get: () => (has(name) ? (props as Record<string, unknown>)[key] : values[key]),
+      });
+    }
+  }
+  return overrides;
+};
+
+// 読み込み中の骨組みの props: 表と同じ props から、行・サーバーの行・通知・ref を外し、操作できないようにします(作り直す前の
+//   表の状態は捨てるため。React 版と同じ)。通知(on で始まる prop)は作った時点の props の名前で外します(JSX で書いた props の
+//   名前は変わらない)。
+const EMPTY_ROWS: never[] = [];
+const createPlaceholderOverrides = <T extends object>(props: SpreadsheetGridProps<T>): Partial<SpreadsheetGridProps<T>> => {
+  const overrides: Record<string, unknown> = {};
+  for (const key of untrack(() => Object.keys(props))) {
+    if (/^on[A-Z]/.test(key)) {
+      overrides[key] = undefined;
+    }
+  }
+  overrides.rows = EMPTY_ROWS;
+  overrides.dataSource = undefined;
+  overrides.loading = true;
+  overrides.readOnly = true;
+  overrides.ref = undefined;
+  return overrides as Partial<SpreadsheetGridProps<T>>;
+};
+
+// シェルを部品として描きます(部品の本体は反応の外 = 表を描き直さない。シェルの最初の機能セットは作った時点の値)。
+function LazyGridShell<T extends object>(host: { gridProps: SpreadsheetGridProps<T>; source: GridFeatureSource }): JSX.Element {
+  return GridShell<T>(host.gridProps, host.source.getSnapshot(), host.source);
+}
+// 骨組みのシェル(最初からの機能だけ。機能の出どころを渡さないので差し替えない)。
+function PlaceholderGridShell<T extends object>(host: { gridProps: SpreadsheetGridProps<T> }): JSX.Element {
+  return GridShell<T>(host.gridProps, resolveFeatureSet(NOTHING_LOADED, NO_NAMES));
+}
+
+// L は labelRow のラベル行の型です(全部入りの SpreadsheetGrid と同じ)。
+function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedProps: SpreadsheetGridProps<T, L>): JSX.Element {
+  const props = labelTypedProps as SpreadsheetGridProps<T>;
+  // 読み込み済みの機能(外の featureLoader を写した signal)と、シェルへ渡す機能セット(同じ所で書く)。
+  const initialLoaded = isServer || isHydrating() ? NOTHING_LOADED : featureLoader.getSnapshot();
+  const [loaded, setLoaded] = createSignal<LoadedFeatures>(initialLoaded, { name: 'lazyLoadedFeatures' });
+  // この表が使う機能(props が使う機能)。一度使った機能は外しません(React 版と同じ)。
+  const used = createMemo<readonly LazyFeatureName[]>(
+    (previous) => mergeNames(previous ?? NO_NAMES, resolveNeededLazyFeatures(props)),
+    { name: 'lazyUsedFeatures' },
+  );
+  let loadedNow = initialLoaded;
+  // 使う機能の今の値は、作った時点の値から始め(一度きりの読み取り。solid-js の skills/reactivity-diagnostics の
+  //   STRICT_READ_UNTRACKED「If you intentionally want a one-time snapshot, wrap the read in untrack()」)、その後は下の effect の
+  //   apply で受けます。
+  let usedNow = untrack(used);
+  let featureSet = resolveFeatureSet(initialLoaded, usedNow);
+  const listeners = new Set<() => void>();
+  const source: GridFeatureSource = {
+    featureSwap,
+    getSnapshot: () => featureSet,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  // 機能セットを今の値で決め直し、変わったらシェルへ知らせます(呼ぶのは購読の知らせと effect の apply = 計算の外だけ)。
+  const refreshFeatureSet = () => {
+    const next = resolveFeatureSet(loadedNow, usedNow);
+    if (next === featureSet) {
+      return;
+    }
+    featureSet = next;
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
+  const applyLoaded = (next: LoadedFeatures) => {
+    if (next === loadedNow) {
+      return;
+    }
+    loadedNow = next;
+    setLoaded(next);
+    refreshFeatureSet();
+  };
+  // 使う機能が増えたら(すでに読み込み済みの機能なら、その場で)機能セットへ足します。
+  createEffect(used, (names) => {
+    usedNow = names;
+    refreshFeatureSet();
+  });
+  // 描き終わった後に今の読み込みへ切り替え(ハイドレーションの後・作ってから描き終わるまでに読み終えた分)、その後の読み込みを
+  //   購読します。
+  onSettled(() => {
+    const sync = () => applyLoaded(featureLoader.getSnapshot());
+    sync();
+    return featureLoader.subscribe(sync);
+  });
+
+  // 読み込みに失敗した機能(その表ではその機能なしで描く)。書くのは読み込みの Promise の後だけです。
+  const [failed, setFailed] = createSignal<readonly LazyFeatureName[]>(NO_NAMES, { name: 'lazyFailedFeatures' });
+  const missing = createMemo(
+    () => {
+      const current = loaded();
+      const lost = failed();
+      return used().filter((name) => current[name] === undefined && !lost.includes(name));
+    },
+    { equals: sameNames, name: 'lazyMissingFeatures' },
+  );
+  // 本物の表を作ったら、その後に機能が足りなくなっても骨組みへは戻しません(作り直さない)。
+  const gridCreated = createMemo<boolean>((previous) => previous === true || missing().length === 0, {
+    name: 'lazyGridCreated',
+  });
+
+  // 足りない機能を読みます(effect の apply = 計算の外で始める。props が変わって足りない機能が替わったら、前の読み込みの失敗は
+  //   新しい読み込みの側で記録する)。
+  createEffect(missing, (names) => {
+    if (names.length === 0) {
+      return undefined;
+    }
+    let active = true;
+    featureLoader.load(names).catch((error: unknown) => {
+      const snapshot = featureLoader.getSnapshot();
+      const lost = names.filter((name) => snapshot[name] === undefined);
+      if (!active || lost.length === 0) {
+        return;
+      }
+      reportLoadError(lost, error);
+      setFailed((current) => mergeNames(current, lost));
+    });
+    return () => {
+      active = false;
+    };
+  });
+
+  const featureOverrides = createDisabledFeatureOverrides(props, (name) => loaded()[name as LazyFeatureName] !== undefined);
+  // 表ができた後に増えた機能は、届くまで読み込み中にします。
+  const gridProps = merge(props, featureOverrides, {
+    get loading() {
+      return props.loading === true || missing().length > 0;
+    },
+  }) as SpreadsheetGridProps<T>;
+  // 骨組みは後から読む機能の prop をすべて切ります(機能を渡さないので)。
+  const placeholderProps = merge(
+    props,
+    createDisabledFeatureOverrides(props, () => false),
+    createPlaceholderOverrides(props),
+  ) as SpreadsheetGridProps<T>;
+
+  return (
+    <Show
+      when={gridCreated()}
+      fallback={
+        <div style={{ display: 'contents' }} inert>
+          <PlaceholderGridShell<T> gridProps={placeholderProps} />
+        </div>
+      }
+    >
+      <LazyGridShell<T> gridProps={gridProps} source={source} />
+    </Show>
+  );
+}
+
+/**
+ * 使う機能だけを後から読み込むグリッドです(`@ishibashi0112/spreadsheet-grid-solid/lazy`)。props・ref ハンドル・型は
+ * 全部入りの `SpreadsheetGrid` と同じで、props が使う機能のコードを表が自分で読み込みます。
+ *
+ * - 足りない機能があるうちは読み込み中の骨組みを出し、そろったら表を描きます(`ref` へハンドルを渡すのはそのとき)。
+ * - ハンドルの `print()` は呼ばれたときに印刷の機能を読み込みます。
+ * - テストで描いた直後に表を確かめたいときは、先に `await preloadGridFeatures()` してください。
+ */
+export const LazySpreadsheetGrid: <T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) => JSX.Element =
+  LazySpreadsheetGridBase;

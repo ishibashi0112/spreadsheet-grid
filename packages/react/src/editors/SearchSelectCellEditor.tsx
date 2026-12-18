@@ -41,7 +41,7 @@ import {
   createSearchSelectEditorController,
   type SearchSelectLoad,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/searchSelectEditorController';
-import type { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';

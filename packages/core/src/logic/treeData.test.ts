@@ -13,10 +13,8 @@ import {
   mapTreeViewRow,
   resolveTreeAggregates,
   resolveTreeVisibility,
-  setAllTreeRowsOpenState,
-  setTreeRowsOpenState,
-  treeOpenStateFromClosedKeys,
 } from './treeData';
+import { setAllTreeRowsOpenState, setTreeRowsOpenState, treeOpenStateFromClosedKeys } from './treeOpenState';
 
 type Row = { id: string; parent: string | null; name: string; amount?: number | null };
 

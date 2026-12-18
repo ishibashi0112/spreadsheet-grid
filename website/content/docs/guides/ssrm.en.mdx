@@ -167,3 +167,4 @@ When filters / sorting change and on reload (`refreshServerSide()` / `serverSide
 - Row grouping (`rowGroup`), undo/redo and automatic row / column growth on paste don't work with serverSide.
 - There's no write-back API for adding or removing rows, so go with "apply on the server → `refreshServerSide()`".
 - To switch between clientSide ↔ serverSide at runtime, change `key` to remount.
+- With `SpreadsheetGrid` from the `/lazy` entry, the grid fetches rows after loading the SSRM feature (`serverSide`). On screens where rows should show quickly, call `preloadGridFeatures(['serverSide'])` before showing the table ([Loading only the features you use](/en/docs/guides/lazy)).

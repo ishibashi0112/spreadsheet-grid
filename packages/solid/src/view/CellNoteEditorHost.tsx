@@ -6,7 +6,7 @@ import type {
   NoteEditorController,
   NoteEditorSnapshot,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/noteEditorController';
-import { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import { cellNoteEditorModule, createLazyModuleSignal } from './lazyPopups';
 import type { CellNoteEditorTexts } from './CellNoteEditor';
 import type { GridResolvedSlots } from '../model/gridTypes';

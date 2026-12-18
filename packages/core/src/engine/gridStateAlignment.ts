@@ -15,7 +15,7 @@ import {
   type HistoryRowLocator,
   type HistoryTreeLookup,
 } from '../controllers/historyController';
-import type { ResolvedPaginationOptions } from '../logic/pagination';
+import type { ResolvedPaginationOptions } from '../logic/paginationFeatureParts';
 import type { PageAlignInputs, PaginationController } from './paginationController';
 import type { DetailKeysPruner } from '../logic/detailRow';
 import type { NewRowController } from './newRowController';

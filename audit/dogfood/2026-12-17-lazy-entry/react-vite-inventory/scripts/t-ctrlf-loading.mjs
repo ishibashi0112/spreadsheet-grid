@@ -1,0 +1,33 @@
+// find を足して届くまでの Ctrl+F(ブラウザの検索を止めるか)と、届くまでのスクロール・選択
+import { sleep, waitReady, setFlag } from './lib.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/spreadsheet-grid/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+await page.route(/\/assets\/find-[^/]+\.js$/, async (route) => { await sleep(4000); await route.continue(); });
+await page.goto('http://127.0.0.1:4301/?native=1');
+await waitReady(page, 30000);
+await sleep(1000);
+await page.evaluate(() => {
+  window.__kd = [];
+  window.addEventListener('keydown', (e) => { if (e.key === 'f') window.__kd.push(e.defaultPrevented); });
+});
+await page.evaluate(() => window.__app.handle().setScrollPosition({ top: 3600 }));
+await sleep(500);
+const rk = await page.evaluate(() => document.querySelectorAll('.ssg-body-row[data-pane=center][data-row-key]')[5].getAttribute('data-row-key'));
+await page.locator(`.ssg-body-row[data-row-key="${rk}"] .ssg-body-cell[data-ssg-col-key="name"]`).first().click();
+await page.keyboard.press('Control+f');
+console.log('find なし Ctrl+F defaultPrevented:', await page.evaluate(() => window.__kd.slice()));
+await setFlag(page, 'find', true);
+await sleep(500);
+await page.keyboard.press('Control+f');
+await page.keyboard.press('ArrowDown');
+await sleep(200);
+const during = await page.evaluate(() => ({ kd: window.__kd.slice(), scroll: window.__app.handle().getScrollPosition(), active: window.__app.handle().getActiveCell(), loading: document.querySelector('.ssg-root').className.includes('loading') }));
+console.log('届くまで:', JSON.stringify(during));
+await sleep(5000);
+await page.keyboard.press('Control+f');
+await sleep(500);
+console.log('届いた後:', JSON.stringify(await page.evaluate(() => ({ kd: window.__kd.slice(), bar: !!document.querySelector('.ssg-find-bar'), scroll: window.__app.handle().getScrollPosition(), active: window.__app.handle().getActiveCell() }))));
+await browser.close();

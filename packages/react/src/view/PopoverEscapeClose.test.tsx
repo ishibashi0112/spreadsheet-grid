@@ -28,7 +28,8 @@ import { useRef } from 'react';
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 
 import { CellContextMenuPopover } from './CellContextMenuPopover';
-import { useCellContextMenuController } from '../hooks/useCellContextMenuController';
+import { useCellContextMenuController as useCellContextMenuControllerHost } from '../hooks/useCellContextMenuController';
+import { createContextMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
 import { useColumnMenuController } from '../hooks/useColumnMenuController';
 // 変更(UP-1): 統合ツールパネル controller(POP-KEY 準拠 + FM-1 共存拡張の継承)です。
 import { useToolPanelController } from '../hooks/useToolPanelController';
@@ -83,7 +84,7 @@ function ContextMenuHarness({
   onOuterKeyDown?: () => void;
 }) {
   const gridRootRef = useRef<HTMLDivElement | null>(null);
-  const controller = useCellContextMenuController<Row>({ gridRootRef });
+  const controller = useCellContextMenuControllerHost<Row>({ gridRootRef }, createContextMenuController);
   return (
     <div ref={gridRootRef} tabIndex={-1} onKeyDown={onOuterKeyDown}>
       <button
@@ -147,7 +148,7 @@ describe('POP-KEY: 3 controller の keydown は capture 登録(第 3 引数 true
     const addSpy = vi.spyOn(window, 'addEventListener');
     const removeSpy = vi.spyOn(window, 'removeEventListener');
     const { result, unmount } = renderHook(() =>
-      useCellContextMenuController<Row>({ gridRootRef: makeGridRootRef() }),
+      useCellContextMenuControllerHost<Row>({ gridRootRef: makeGridRootRef() }, createContextMenuController),
     );
     act(() => {
       result.current.openContextMenu(makeParams(), menuItems);

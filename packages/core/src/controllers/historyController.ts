@@ -173,6 +173,10 @@ export type HistoryControllerArgs<T> = {
   onRowsChange?: (nextRows: T[]) => void;
   dispatch: (action: GridUiAction) => void;
   enabled: boolean;
+  // 追加(後から読む入口 段 9 / D4-01): 元に戻す / やり直すを止めるが、グリッドが出す変更は積み続けます(読み込み中 = loading)。
+  //   enabled を false にすると積まず、親が描き直した行を外からの差し替えとみなして履歴を消していた(読み込み中に開いていた
+  //   エディタを確定すると、それまでの履歴が消えた。1.15.0 から)。
+  paused?: boolean | undefined;
   limit: number;
   onUndoRedoStateChange?: (state: UndoRedoState) => void;
   onAfterRestore?: (activeCell: CellCoord | null) => void;
@@ -245,7 +249,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   let followed: { activeCell: CellCoord | null } | null = null;
 
   const isActive = () =>
-    args !== null && args.enabled && args.onRowsChange != null;
+    args !== null && args.enabled && args.paused !== true && args.onRowsChange != null;
 
   const canUndo = () => isActive() && canUndoHistory(stack);
   const canRedo = () => isActive() && canRedoHistory(stack);

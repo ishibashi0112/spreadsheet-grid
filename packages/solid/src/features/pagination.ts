@@ -3,11 +3,8 @@
 //   機能セットに無い構成では pagination は効かず(全部の行を 1 つの表で見せる)、開発時に警告します。読み込み中の表示(loading)は
 //   本体です。
 import { createPaginationController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/paginationController';
-import {
-  resolveAutoPageSize,
-  resolvePaginationOptions,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
-import { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { resolveAutoPageSize, resolvePaginationOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
+import { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridPager } from '../view/GridPager';
 import type { GridFeature, GridFeatureParts } from './types';
 

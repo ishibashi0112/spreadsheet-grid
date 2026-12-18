@@ -5,7 +5,7 @@
 //   無い構成では baseline は効かず(1.8.0 の変更の追跡になる)、開発時に警告します。
 import { createRowDiffer } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowDiffer';
 import { createDiffStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/diffStage';
-import { collectChangeTargets } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
+import { collectChangeTargets } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTargets';
 import {
   describeChangeNavTarget,
   describeDiffCell,
@@ -13,7 +13,7 @@ import {
   formatDiffSummaryParts,
   nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
-import { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridDiffBarChip } from '../view/GridDiffBar';
 import type { GridFeature, GridFeatureParts } from './types';
 

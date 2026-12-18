@@ -3,7 +3,7 @@
 //   時刻の一覧(`picker: 'list'`)を出すエディタの部品と、カレンダー・時刻の一覧・時刻の入力欄の名前の文言の既定を渡します。
 //   機能セットに無い構成では、time / datetime は文字の入力欄、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます
 //   (開発時に警告)。値の読み方(貼り付け・既定のパーサ・strict の検査)とセルの文字は本体にあるので、この機能が無くても同じです。
-import { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { DateTimeCellEditor } from '../editors/DateTimeCellEditor';
 import type { GridFeature, GridFeatureParts } from './types';
 

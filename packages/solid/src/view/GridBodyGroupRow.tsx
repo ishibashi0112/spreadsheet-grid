@@ -14,7 +14,7 @@ import {
   formatTotalRowNumber,
   resolveTotalRowCaption,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
-import type { DEFAULT_GROUPING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_GROUPING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { GridColumn, GridResolvedSlots } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';

@@ -4,7 +4,7 @@
 import type { GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { formatLocaleText, type FeatureLocaleText } from './localeText';
-import type { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from './localeTextFeatures';
+import type { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from './localeTextOptionalFeatures';
 import { formatSavedValueText, type ChangeTrackingTexts } from './changeTracking';
 import type { ChangeTarget } from './changeNavigation';
 import { resolveFirstDataColIndex } from './detailRow';

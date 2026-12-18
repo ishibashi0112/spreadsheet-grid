@@ -167,3 +167,4 @@ const dataSource: ServerSideDataSource<Row> = {
 - 行グルーピング(`rowGroup`)・undo/redo・ペーストの行/列自動拡張は serverSide では無効です。
 - 行の追加・削除は書き戻し API を持たないため、「サーバへ反映 → `refreshServerSide()`」の運用に寄せます。
 - clientSide ↔ serverSide を実行時に切り替える場合は `key` を変えて再マウントします。
+- 入口 `/lazy` の `SpreadsheetGrid` では、SSRM の機能(`serverSide`)を読み込んでから行を取りに行きます。早く行を出したい画面では、表を出す前に `preloadGridFeatures(['serverSide'])` を呼んでおいてください([使う機能だけを後から読む](/docs/guides/lazy))。

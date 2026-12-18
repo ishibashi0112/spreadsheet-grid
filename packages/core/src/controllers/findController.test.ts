@@ -1,6 +1,7 @@
 // 追加(F-2 / セル内検索): findController のテストです(走査は時間分割なので await で流す)。
 import { describe, expect, it, vi } from 'vitest';
-import { createFindController, findScopeRowRuns, isInFindScope, MAX_FIND_MATCHES } from './findController';
+import { createFindController, MAX_FIND_MATCHES } from './findController';
+import { findScopeRowRuns, isInFindScope } from '../logic/findScope';
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';
 
 type Row = { id: number; name: string; qty: number };

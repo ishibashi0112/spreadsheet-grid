@@ -104,21 +104,49 @@ type CellEditorLayerProps<T extends object> = {
 };
 
 type EditorKind = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'dateTime' | 'custom';
+// 変更(後から読む入口 段 9 / D3-03): 開くエディタの種類と、機能のエディタの部品(dateTime / select / multiSelect)を 1 つの値に
+//   します。部品は機能を後から読むと替わるので、種類と一緒に memo で読んで keyed の Show へ渡します(描く関数の中で props から
+//   読むと一度きりの読み取りになり、開発時に STRICT_READ_UNTRACKED が出ていた。solid-js の skills/reactivity-diagnostics
+//   「Move the read into a tracking scope: JSX, a memo, or an effect's compute function」)。
+type EditorChoice = {
+  type: EditorKind;
+  DateTimeEditor?: typeof DateTimeCellEditor | undefined;
+  SearchSelectEditor?: typeof SearchSelectCellEditor | undefined;
+  MultiSelectEditor?: typeof MultiSelectCellEditor | undefined;
+};
+const sameChoice = (a: EditorChoice, b: EditorChoice) =>
+  a.type === b.type &&
+  a.DateTimeEditor === b.DateTimeEditor &&
+  a.SearchSelectEditor === b.SearchSelectEditor &&
+  a.MultiSelectEditor === b.MultiSelectEditor;
 
 export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>) {
   const texts = useGridLocaleText();
   const editor = () => props.editor;
-  const kind = createMemo((): EditorKind => {
-    if (props.DateTimeEditor && isDateTimeEditor(editor())) {
-      return 'dateTime';
-    }
-    // 追加(1.11.0 / 複数選択): multiple の列は機能のエディタ。機能が無ければ文字の入力欄(React 版と同じ)。
-    if (isMultiSelectEditor(editor())) {
-      return props.MultiSelectEditor ? 'multiSelect' : 'text';
-    }
-    const type = editor()?.type;
-    return type === 'number' || type === 'select' || type === 'date' || type === 'custom' ? type : 'text';
-  });
+  const choice = createMemo(
+    (): EditorChoice => {
+      const DateTimeEditor = props.DateTimeEditor;
+      if (DateTimeEditor && isDateTimeEditor(editor())) {
+        return { type: 'dateTime', DateTimeEditor };
+      }
+      // 追加(1.11.0 / 複数選択): multiple の列は機能のエディタ。機能が無ければ文字の入力欄(React 版と同じ)。
+      if (isMultiSelectEditor(editor())) {
+        const MultiSelectEditor = props.MultiSelectEditor;
+        return MultiSelectEditor ? { type: 'multiSelect', MultiSelectEditor } : { type: 'text' };
+      }
+      const type = editor()?.type;
+      if (type === 'select') {
+        // 追加(1.7.0 / 検索できる選択エディタ): search の列は打って絞り込むエディタで開きます(機能が無ければ今までの select)。
+        const current = editor();
+        const SearchSelectEditor = props.SearchSelectEditor;
+        return SearchSelectEditor && current?.type === 'select' && isSearchSelectEditor(current)
+          ? { type: 'select', SearchSelectEditor }
+          : { type: 'select' };
+      }
+      return { type: type === 'number' || type === 'date' || type === 'custom' ? type : 'text' };
+    },
+    { equals: sameChoice },
+  );
   // 「(列名) を編集」。枠の group と組み込みのエディタの入力欄の両方の名前にします。
   const editLabel = () => {
     const session = props.session;
@@ -194,7 +222,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
     );
   };
 
-  const renderEditor = (type: EditorKind, sessionId: number): JSX.Element => {
+  const renderEditor = ({ type, DateTimeEditor, SearchSelectEditor, MultiSelectEditor }: EditorChoice, sessionId: number): JSX.Element => {
     const common = {
       get ariaLabel() {
         return editLabel();
@@ -260,7 +288,6 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
         // 追加(1.11.0 / 時刻・日時・カレンダーの日付のエディタ): セルの値と、印字キー / IME の確定で開いたかを見分ける初期値を渡します。
         const session = untrack(() => props.session);
         const current = untrack(editor);
-        const DateTimeEditor = props.DateTimeEditor;
         if (!DateTimeEditor || !isDateTimeEditor(current)) {
           return null;
         }
@@ -281,7 +308,6 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
       case 'select': {
         const session = untrack(() => props.session);
         const current = untrack(editor);
-        const SearchSelectEditor = props.SearchSelectEditor;
         const initialText = session ? resolveTypedStartText(initialValue, session.value) : undefined;
         // 追加(1.7.0 / 検索できる選択エディタ): search の列は打って絞り込むエディタで開きます(機能が無ければ今までの select)。
         if (SearchSelectEditor && current?.type === 'select' && isSearchSelectEditor(current)) {
@@ -326,7 +352,6 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
       case 'multiSelect': {
         const session = untrack(() => props.session);
         const current = untrack(editor);
-        const MultiSelectEditor = props.MultiSelectEditor;
         if (!MultiSelectEditor || current?.type !== 'select') {
           return null;
         }
@@ -404,8 +429,8 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
             height: px(props.rect?.height ?? 0),
           }}
         >
-          <Show when={kind()} keyed>
-            {(type) => renderEditor(type, sessionId)}
+          <Show when={choice()} keyed>
+            {(editorChoice) => renderEditor(editorChoice, sessionId)}
           </Show>
         </div>
       )}

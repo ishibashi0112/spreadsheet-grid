@@ -33,6 +33,7 @@ hydrate(() => <App />, document.getElementById('app')!)
 - The server's rows are a display-only copy. After hydration, within the same task, they are replaced with rows computed in the browser. Even if the server and the browser differ in time zone or in what "today" is (date conditions, Date values), the server's rows don't stay on the page.
 - Solid's hydration doesn't fix text that turns out different on the client, so the server HTML contains a hidden skeleton with the rows used for hydration left empty, followed by the copy (the copy is removed after hydration; the React version re-renders mismatches on the client). Only the copy has `.ssg-root`, so the server HTML has one `.ssg-root`, as in the React version (the skeleton gets it after hydration; in 1.4.0 both had it).
 - Initial sorting, filtering and column widths (`initialState`) take effect from the server render. To set the initial state from the URL, read the URL on the server and pass it to `initialState` ([Saving and restoring state](/en/docs/guides/state)).
+- A table from `/lazy`'s `SpreadsheetGrid` that uses later-loaded features draws the loading skeleton (no rows) on the server and in the first render of hydration, then draws the table after loading the features in the browser ([Loading only the features you use, later](/en/docs/guides/lazy#rendering-on-the-server)). A table that uses no later-loaded features renders the same as the full build.
 
 ## Running in production
 

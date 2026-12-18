@@ -74,11 +74,14 @@ export { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './logic/localeText';
 export { DEFAULT_POPUP_LOCALE_TEXT } from './logic/localeTextPopups';
 export {
   DEFAULT_AGGREGATES_LOCALE_TEXT,
-  DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   DEFAULT_COLUMN_MENU_LOCALE_TEXT,
+  DEFAULT_FILTERING_LOCALE_TEXT,
+} from './logic/localeTextFeatures';
+// 変更(後から読む入口 2026-12-17): 書いたときだけ使う機能の表は logic/localeTextOptionalFeatures へ分けました(公開する名前は同じ)。
+export {
+  DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   DEFAULT_CONTEXT_MENU_LOCALE_TEXT,
   DEFAULT_FILL_HANDLE_LOCALE_TEXT,
-  DEFAULT_FILTERING_LOCALE_TEXT,
   DEFAULT_FIND_LOCALE_TEXT,
   DEFAULT_FIND_REPLACE_LOCALE_TEXT,
   DEFAULT_GROUPING_LOCALE_TEXT,
@@ -89,7 +92,7 @@ export {
   DEFAULT_SELECT_SEARCH_LOCALE_TEXT,
   DEFAULT_SERVER_SIDE_LOCALE_TEXT,
   DEFAULT_TREE_DATA_LOCALE_TEXT,
-} from './logic/localeTextFeatures';
+} from './logic/localeTextOptionalFeatures';
 export { DEFAULT_GRID_ASK_LOCALE_TEXT } from './logic/gridAskLocaleText';
 export type { GridAskLocaleText } from './logic/gridAskLocaleText';
 export { gridAskLocaleTextEn, localeTextEn } from './locales/en';

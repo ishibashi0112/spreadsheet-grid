@@ -54,8 +54,9 @@ import {
   createInertTotalRowCellsResolver,
   type GridCoreFeatures,
 } from './features';
+import type { FeatureSwap } from './featureSwap';
 import type { ConditionalFormatStatsResolver } from '../logic/conditionalFormat';
-import type { TotalRowCellsResolver } from '../logic/totalRow';
+import type { TotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createDebouncedValueStore, type DebouncedValueStore } from '../controllers/debouncedValueStore';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import { createAutoSizeOnDataTrigger, type AutoSizeOnDataTrigger } from '../controllers/columnAutosizeRunner';
@@ -121,6 +122,9 @@ export type GridEngineInit<T extends object> = {
     enableColumnFilter: boolean;
     enableSorting: boolean;
   };
+  // 追加(後から読む入口 段 7): 作った後に機能セットを差し替える仕組み(engine/featureSwap の featureSwap)。渡したエンジンだけが
+  //   setFeatures を持ちます(入口 /lazy。全部入りと /lite は渡さない = 差し替えのコードを初期 JS に入れない)。
+  featureSwap?: FeatureSwap | undefined;
 };
 
 export type GridEngine<T extends object> = {
@@ -201,6 +205,11 @@ export type GridEngine<T extends object> = {
   edit: EditController<T>;
   // 追加(2.0.0 段 2b): 元に戻す / やり直す(core controllers/historyController)。元に戻した行に付いていくのは alignPageState の中。
   history: HistoryController<T>;
+  // 追加(後から読む機能): 機能セットを差し替えます(届いた機能を足す)。リゾルバは新しい参照になり、コントローラは同じ受け口
+  //   (engine/swappable)のまま中身が替わります。同じ機能セットなら何もしません。版は差し替えるたびに 1 つ増えます。
+  //   変更(段 7): featureSwap を渡して作ったエンジンだけが持ちます(無ければ undefined。版はいつも 0)。
+  setFeatures: ((features: GridCoreFeatures) => void) | undefined;
+  getFeaturesVersion: () => number;
   dispose: () => void;
 };
 
@@ -334,32 +343,56 @@ const resolveInitialUiState = (
 };
 
 export const createGridEngine = <T extends object>(init: GridEngineInit<T>): GridEngine<T> => {
+  let features = init.features;
+  let featuresVersion = 0;
+  const swap = init.featureSwap;
+  // 追加(後から読む機能): 機能から作るコントローラは差し替えられる受け口(engine/swappable)に入れます。機能セットが替わり、
+  //   keys のどれかの部品が変わったら、作り直した中身へ差し替えます(代役 → 本物)。featureSwap の無いエンジンは作ったものを
+  //   そのまま使います(機能セットが変わらない)。
+  const featureSlots: { keys: (keyof GridCoreFeatures)[]; remake: () => void }[] = [];
+  const featureSlot = <C extends object>(keys: (keyof GridCoreFeatures)[], make: () => C): C => {
+    if (!swap) {
+      return make();
+    }
+    const slot = swap.createSwappable(make());
+    featureSlots.push({ keys, remake: () => slot.swap(make()) });
+    return slot.facade;
+  };
   // 変更(2.0.0 / Solid の流儀 段 3): 列・ペイン・縦の配置の解決は、出力の中身(各項目)が前と同じなら前のオブジェクトを返します
   //   (memo の createStableResult。中の memo が同じ値を返しても外側を毎回作り直していた = Solid の開発時の UNSTABLE_MEMO_OUTPUT。
   //   React 版も後ろの useMemo が走らなくなる)。
-  const resolveColumnsBase = createStableResult(createColumnResolver<T>(init.features));
+  let resolveColumnsBase = createStableResult(createColumnResolver<T>(features));
   // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていくため、最後に受け取った列の入力を覚えます(開閉の前と後の
   //   列の並びを、本体とは別の解決で求める。本体の memo を崩さないため)。
   let lastColumnInputs: ColumnResolutionInputs<T> | null = null;
   let previewColumns: ReturnType<typeof createColumnResolver<T>> | null = null;
-  const resolveColumns = (inputs: ColumnResolutionInputs<T>): ColumnResolution<T> => {
+  const resolveColumnsWith = (inputs: ColumnResolutionInputs<T>): ColumnResolution<T> => {
     lastColumnInputs = inputs;
     return resolveColumnsBase(inputs);
   };
-  const rowPipeline = createRowPipelineResolver<T>(init.features);
+  let rowPipeline = createRowPipelineResolver<T>(features);
   const activeRowFollow = createActiveRowFollowController<T>();
   // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
   // 追加(1.10.0 / 入力行): 範囲の選択を入力行の外へ寄せます(入力行にはアクティブセルだけが入る)。
-  const newRow = init.features.newRow?.createNewRowController<T>() ?? createInertNewRowController<T>();
+  const newRow = featureSlot(['newRow'], () =>
+    features.newRow?.createNewRowController<T>() ??
+    createInertNewRowController<T>(),
+  );
   // 追加(1.15.0 / ページ送り): 機能 pagination が無ければ代役(ページを区切らない)。
-  const pagination =
-    init.features.pagination?.createPaginationController<T>() ?? createInertPaginationController<T>();
+  const pagination = featureSlot(['pagination'], () =>
+    features.pagination?.createPaginationController<T>() ??
+    createInertPaginationController<T>(),
+  );
   // 追加(1.16.0 / セルの結合): 機能 cellSpan が無ければ代役(結ばない)。範囲の選択を結合を含むように広げ、アクティブセルと
   //   編集するセルを結合の左上へ寄せます(入力行に寄せた後)。
-  const cellSpan = init.features.cellSpan?.createCellSpanController<T>() ?? createInertCellSpanController<T>();
-  const multiRange =
-    init.features.multiRangeSelection?.createMultiRangeSelectionController<T>() ??
-    createInertMultiRangeSelectionController<T>();
+  const cellSpan = featureSlot(['cellSpan'], () =>
+    features.cellSpan?.createCellSpanController<T>() ??
+    createInertCellSpanController<T>(),
+  );
+  const multiRange = featureSlot(['multiRangeSelection'], () =>
+    features.multiRangeSelection?.createMultiRangeSelectionController<T>() ??
+    createInertMultiRangeSelectionController<T>(),
+  );
   // 木の開閉の後の表示の行の数(入力行の位置。followingReducer が開閉のときだけ書く)。
   let treeAfterRows: number | null = null;
   const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
@@ -383,7 +416,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     }
     // 追加(1.9.0 / ツリーデータ): 木の開閉が変わったら、開閉の前と後の表示の順で、アクティブセルと選択を行で付け替えます(閉じて
     //   隠れた行にあったものは閉じた親へ)。後の表示の順は行パイプラインの memo に残るので、次の描画はそれをそのまま使います。
-    if (next.treeOpen !== state.treeOpen && init.features.treeData) {
+    if (next.treeOpen !== state.treeOpen && features.treeData) {
       const before = rowPipeline.previewTreeDisplay(state.treeOpen);
       const after = rowPipeline.previewTreeDisplay(next.treeOpen);
       // 追加(1.15.0 / ページ送り): 付け替えは全部の行の番号で動くので、ページの中の番号を通し番号にしてから付け替え、ページの中へ
@@ -392,7 +425,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
       const offset = page?.firstRow ?? 0;
       const absolute = page !== null ? shiftSelectionRows(next, offset) : next;
       const followedAbsolute =
-        before && after ? init.features.treeData.followTreeRowsAfterToggle(absolute, before, after) : absolute;
+        before && after ? features.treeData.followTreeRowsAfterToggle(absolute, before, after) : absolute;
       const pageRows = page !== null && after ? Math.max(0, Math.min(page.pageSize, after.order.length - offset)) : undefined;
       let followed = followedAbsolute;
       if (page !== null) {
@@ -410,16 +443,16 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     if (next.closedColumnGroupKeys === state.closedColumnGroupKeys || !follow || !inputs) {
       return next;
     }
-    previewColumns ??= createColumnResolver<T>(init.features);
+    previewColumns ??= createColumnResolver<T>(features);
     const preview = previewColumns;
     const keysFor = (closed: ReadonlySet<string> | undefined) =>
       preview({ ...inputs, collapseColumns: follow.collapseFor(closed) }).orderedColumns.map((column) => column.key);
     return follow.remap(next, keysFor(state.closedColumnGroupKeys), keysFor(next.closedColumnGroupKeys));
   };
-  const resolvePaneLayout = createStableResult(createPaneLayoutResolver<T>());
-  const resolveVerticalLayout = createStableResult(
-    createVerticalLayoutResolver<T>(init.features.autoHeight, init.features.rowHeights),
+  let resolveVerticalLayoutBase = createStableResult(
+    createVerticalLayoutResolver<T>(features.autoHeight, features.rowHeights),
   );
+  const resolvePaneLayout = createStableResult(createPaneLayoutResolver<T>());
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。
@@ -457,7 +490,10 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
   const initialUiState = store.getState();
   // 追加(2.0.0 / Solid の流儀 段 3b): 行の編集は、エディタを開いた操作の中(表の状態を書いた直後)で始めます
   //   (engine/rowEditController の noteUiState)。スクロールなど表示の状態だけが変わった知らせでは読みません。
-  const rowEdit = init.features.rowEdit?.createRowEditController<T>() ?? createInertRowEditController<T>();
+  const rowEdit = featureSlot(['rowEdit'], () =>
+    features.rowEdit?.createRowEditController<T>() ??
+    createInertRowEditController<T>(),
+  );
   let notedRawState = store.getRawState();
   store.subscribe(() => {
     const raw = store.getRawState();
@@ -468,11 +504,14 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     rowEdit.noteUiState(store.getState());
   });
   // 変更(差し込み式 段階 5): 機能セットに filtering が無ければ代役(見張らない)。
-  const dateRollover = (init.features.filtering?.createDateRolloverStore ?? createInertDateRolloverStore)();
+  const dateRollover = featureSlot(['filtering'], () =>
+    (features.filtering?.createDateRolloverStore ??
+    createInertDateRolloverStore)(),
+  );
   // 修正(段階 2 の見直し): 最初の query のキーにも相対日付プリセットの範囲を入れます(シェルが最初の描画で作る query と
   //   同じキーにする。initialState に「今月」などを入れると、これまでは debounce の後にキーが変わって最初のブロックを
   //   取り直していた)。
-  const resolveRelativeDateKey = init.features.filtering?.resolveRelativeDateFilterKey;
+  const resolveRelativeDateKey = features.filtering?.resolveRelativeDateFilterKey;
   const initialServerSideQuery = rowPipeline.resolveServerSideQuery({
     isServerSide: init.serverSide.isServerSide,
     globalFilterEnabled: init.serverSide.enableGlobalFilter,
@@ -499,24 +538,50 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
   );
 
   // 変更(差し込み式 段階 4): 機能セットに autoHeight が無ければ代役(測らない)。
-  const autoHeightMeasurer = (init.features.autoHeight?.createAutoHeightMeasurer ?? createInertAutoHeightMeasurer)<T>();
+  const autoHeightMeasurer = featureSlot(['autoHeight'], () =>
+    (features.autoHeight?.createAutoHeightMeasurer ??
+    createInertAutoHeightMeasurer)<T>(),
+  );
   const scrollSync = createScrollSyncController();
   const rowEnter = createRowEnterController();
   // 変更(差し込み式 段階 2): 機能セットに motionExtras が無ければ代役(変更セルを強調しない)。
-  const changeHighlight =
-    init.features.motionExtras?.createChangeHighlightController<T>() ?? createInertChangeHighlightController<T>();
+  const changeHighlight = featureSlot(['motionExtras'], () =>
+    features.motionExtras?.createChangeHighlightController<T>() ??
+    createInertChangeHighlightController<T>(),
+  );
   // 変更(差し込み式 段階 5): 機能セットに serverSide が無ければ代役(保存状態を表示しない)。
-  const saveStatus = (init.features.serverSide?.createSaveStatusController ?? createInertSaveStatusController)();
-  const find = init.features.find?.createFindController<T>() ?? createInertFindController<T>();
-  const findReplace =
-    init.features.findReplace?.createFindReplaceController<T>() ?? createInertFindReplaceController<T>();
+  const saveStatus = featureSlot(['serverSide'], () =>
+    (features.serverSide?.createSaveStatusController ??
+    createInertSaveStatusController)(),
+  );
+  const find = featureSlot(['find'], () => features.find?.createFindController<T>() ?? createInertFindController<T>());
+  const findReplace = featureSlot(['findReplace'], () =>
+    features.findReplace?.createFindReplaceController<T>() ??
+    createInertFindReplaceController<T>(),
+  );
   // 追加(1.8.0): 機能セットに changeTracking が無ければ代役(何も控えない)。
-  const changeTracker = init.features.changeTracking?.createChangeTracker<T>() ?? createInertChangeTracker<T>();
+  const changeTracker = featureSlot(['changeTracking'], () =>
+    features.changeTracking?.createChangeTracker<T>() ??
+    createInertChangeTracker<T>(),
+  );
   const autoSizeOnData = createAutoSizeOnDataTrigger<T>();
   // 変更(差し込み式 段階 2): 機能セットに imeDirectInput が無ければ代役(何もしない)。
-  const imeInput = init.features.imeDirectInput?.createImeInputController() ?? createInertImeInputController();
+  const imeInput = featureSlot(['imeDirectInput'], () =>
+    features.imeDirectInput?.createImeInputController() ??
+    createInertImeInputController(),
+  );
 
-  return {
+  const excelShortcuts = featureSlot(['excelShortcuts'], () =>
+    features.excelShortcuts?.createExcelShortcutCommands<T>() ?? createInertExcelShortcutCommands<T>(),
+  );
+  const makeColumnResolver = () => (inputs: ColumnResolutionInputs<T>) => resolveColumnsWith(inputs);
+  const makeVerticalResolver = () => (inputs: VerticalLayoutInputs<T>) => resolveVerticalLayoutBase(inputs);
+  const makeConditionalFormatStats = () =>
+    features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??
+    createInertConditionalFormatStatsResolver<T>();
+  const makeTotalRowCells = () =>
+    features.totalRow?.createTotalRowCellsResolver<T>() ?? createInertTotalRowCellsResolver<T>();
+  const engine: GridEngine<T> = {
     store,
     alignPageState: pageAlignment.align,
     alignUiState: (raw, pageState, inputs) => {
@@ -524,13 +589,17 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
       lastAligned = { raw, aligned };
       return aligned;
     },
-    resolveColumns,
+    resolveColumns: makeColumnResolver(),
     resolvePaneLayout,
     rowPipeline,
-    resolveVerticalLayout,
+    resolveVerticalLayout: makeVerticalResolver(),
     columnCommands: createColumnCommands<T>(),
     rowSelectionCommands,
-    gridApi: createGridApi<T>(init.features, serverSideQueryStore.isPending),
+    gridApi: createGridApi<T>(
+      swap ? swap.createLiveFeatures(() => features) : features,
+      serverSideQueryStore.isPending,
+      swap,
+    ),
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),
@@ -547,20 +616,14 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     find,
     findReplace,
     changeTracker,
-    excelShortcuts:
-      init.features.excelShortcuts?.createExcelShortcutCommands<T>() ?? createInertExcelShortcutCommands<T>(),
+    excelShortcuts,
     newRow,
     pagination,
     cellSpan,
     multiRange,
     rowEdit,
-    // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
-    resolveConditionalFormatStats:
-      init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??
-      createInertConditionalFormatStatsResolver<T>(),
-    // 変更(差し込み式 段階 2): 機能セットに totalRow が無ければ代役(常に空)。
-    resolveTotalRowCells:
-      init.features.totalRow?.createTotalRowCellsResolver<T>() ?? createInertTotalRowCellsResolver<T>(),
+    resolveConditionalFormatStats: makeConditionalFormatStats(),
+    resolveTotalRowCells: makeTotalRowCells(),
     serverSideQueryStore,
     dateRollover,
     autoSizeOnData,
@@ -568,20 +631,50 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     detailIndexCache: createDetailIndexCacheHolder(),
     edit,
     history,
+    getFeaturesVersion: () => featuresVersion,
+    setFeatures: swap && ((next) => {
+      if (next === features) {
+        return;
+      }
+      const previous = features;
+      features = next;
+      featuresVersion += 1;
+      const changed = (key: keyof GridCoreFeatures) => previous[key] !== next[key];
+      // リゾルバ(中に memo を持つ関数)はすべて作り直して新しい参照にします(どの機能を読むかを数え上げずに済み、シェルの memo の
+      //   依存も変わって描き直される。機能が届くのは一度きりなので、memo を空にする手間は小さい)。
+      resolveColumnsBase = createStableResult(createColumnResolver<T>(features));
+      previewColumns = null;
+      engine.resolveColumns = makeColumnResolver();
+      rowPipeline = createRowPipelineResolver<T>(features);
+      engine.rowPipeline = rowPipeline;
+      resolveVerticalLayoutBase = createStableResult(
+        createVerticalLayoutResolver<T>(features.autoHeight, features.rowHeights),
+      );
+      engine.resolveVerticalLayout = makeVerticalResolver();
+      engine.resolveConditionalFormatStats = makeConditionalFormatStats();
+      engine.resolveTotalRowCells = makeTotalRowCells();
+      // コントローラは部品が変わったものだけ(中身を作り直すと持っていた状態が消えるため。届くのは代役 → 本物)。
+      for (const slot of featureSlots) {
+        if (slot.keys.some(changed)) {
+          slot.remake();
+        }
+      }
+    }),
     dispose: () => {
       autoHeightMeasurer.dispose();
       scrollSync.dispose();
-    rowEnter.dispose();
-    changeHighlight.dispose();
-    saveStatus.dispose();
-    find.dispose();
-    findReplace.dispose();
-    changeTracker.dispose();
-    pagination.dispose();
-    cellSpan.dispose();
+      rowEnter.dispose();
+      changeHighlight.dispose();
+      saveStatus.dispose();
+      find.dispose();
+      findReplace.dispose();
+      changeTracker.dispose();
+      pagination.dispose();
+      cellSpan.dispose();
       serverSideQueryStore.dispose();
       dateRollover.dispose();
       imeInput.dispose();
     },
   };
+  return engine;
 };

@@ -1,0 +1,188 @@
+// 追加(後から読む入口 2026-12-17): 合計行の値を集計する部分です。logic/totalRow から分けました。本体(空の表・エクスポートの
+//   1 行・セルの文字)は totalRow だけを使い、集計する部分は機能の部品だけが読むので、後から読む入口 /lazy では合計行を書いた
+//   表のときだけ読み込まれます(束ねる道具はファイルの単位で置き場所を決めるため)。
+import type { GridAggFunc, GridColumn } from '../model/gridTypes.unbound';
+import { getCellValue } from '../utils/permissions';
+import { toAggregatableNumber } from './aggregatableNumber';
+import { finalizeBuiltinAgg, isBuiltinAggFuncName } from './aggregation';
+import { createBlockStatsTracker, type BlockStatsColumn } from './blockStats';
+import { isSyntheticColumnKey } from './detailRow';
+import type { RowOrder } from './filtering';
+import { type TotalRowCell, type TotalRowCells, EMPTY_TOTAL_ROW_CELLS } from './totalRow';
+
+export type TotalRowInputs<T extends object> = {
+  rows: readonly T[];
+  // 集計対象のソース行 index の並び。null なら計算しません(serverSide。values の値だけを出す)。
+  order: RowOrder | null;
+  // 表示中の列(視覚順)。合成列(自動グループ列 / 展開トグル / 行ドラッグ)は対象外です。
+  columns: readonly GridColumn<T>[];
+  values: Readonly<Record<string, unknown>> | undefined;
+};
+
+const hasOwn = (record: Readonly<Record<string, unknown>>, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(record, key);
+
+// values で渡した列のうち、表示中の列に当たる key の並び(集計し直すかの判定に使う署名)。
+const overrideSignature = <T extends object>(
+  columns: readonly GridColumn<T>[],
+  values: Readonly<Record<string, unknown>> | undefined,
+): string => {
+  if (!values) {
+    return '';
+  }
+  const keys: string[] = [];
+  for (const column of columns) {
+    if (hasOwn(values, column.key)) {
+      keys.push(column.key);
+    }
+  }
+  return keys.join('\u0000');
+};
+
+// 集計する列を組み込みの集計とカスタム関数に分けます(合成列と values で渡した列は除く)。
+const classifyTotalRowColumns = <T extends object>(
+  columns: readonly GridColumn<T>[],
+  values: Readonly<Record<string, unknown>> | undefined,
+): { builtinColumns: GridColumn<T>[]; customColumns: GridColumn<T>[] } => {
+  const builtinColumns: GridColumn<T>[] = [];
+  const customColumns: GridColumn<T>[] = [];
+  for (const column of columns) {
+    if (isSyntheticColumnKey(column.key) || (values && hasOwn(values, column.key))) {
+      continue;
+    }
+    if (typeof column.aggFunc === 'function') {
+      customColumns.push(column);
+    } else if (isBuiltinAggFuncName(column.aggFunc)) {
+      builtinColumns.push(column);
+    }
+    // 不正な aggFunc 文字列はグループ行と同じく集計しません(空セル)。
+  }
+  return { builtinColumns, customColumns };
+};
+
+// カスタム関数の列を order の順に集めて呼びます(関数は値と行を order の順で受け取る)。
+const collectCustomTotalRowAggregates = <T extends object>(
+  rows: readonly T[],
+  order: RowOrder,
+  customColumns: readonly GridColumn<T>[],
+  result: Map<string, TotalRowCell>,
+): void => {
+  const customCount = customColumns.length;
+  if (customCount === 0) {
+    return;
+  }
+  const customValues: unknown[][] = customColumns.map(() => []);
+  const customRows: T[] = [];
+  const orderLength = order.length;
+  for (let pos = 0; pos < orderLength; pos += 1) {
+    const row = rows[order[pos]];
+    if (row === undefined) {
+      continue;
+    }
+    for (let j = 0; j < customCount; j += 1) {
+      customValues[j].push(getCellValue(row, customColumns[j]));
+    }
+    customRows.push(row);
+  }
+  customColumns.forEach((column, j) => {
+    const value = (column.aggFunc as GridAggFunc<T>)({ values: customValues[j], rows: customRows, column });
+    result.set(column.key, { value, kind: 'custom' });
+  });
+};
+
+const mergeTotalRowValues = <T extends object>(
+  aggregates: ReadonlyMap<string, TotalRowCell>,
+  columns: readonly GridColumn<T>[],
+  values: Readonly<Record<string, unknown>> | undefined,
+): Map<string, TotalRowCell> => {
+  const merged = new Map(aggregates);
+  if (values) {
+    for (const column of columns) {
+      if (!isSyntheticColumnKey(column.key) && hasOwn(values, column.key)) {
+        merged.set(column.key, { value: values[column.key], kind: 'value' });
+      }
+    }
+  }
+  return merged;
+};
+
+// 集計 + values の合成です(メモ化なし。テストと 1 回きりの計算用)。
+export const collectTotalRowCells = <T extends object>(inputs: TotalRowInputs<T>): TotalRowCells =>
+  createTotalRowCellsResolver<T>()(inputs);
+
+export const totalRowCellsEqual = (a: TotalRowCells, b: TotalRowCells): boolean => {
+  if (a === b) {
+    return true;
+  }
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const [key, cell] of a) {
+    const other = b.get(key);
+    if (!other || other.kind !== cell.kind || !Object.is(other.value, cell.value)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+export type TotalRowCellsResolver<T extends object> = (inputs: TotalRowInputs<T>) => TotalRowCells;
+
+// メモ化した解決です。rows / order / columns の参照と values の列の集合が同じなら集計し直さず、values の中身だけを
+//   差し替えます。結果の内容が前回と同じなら前回の Map の参照を返します。
+// 変更(大量行の速さ / P3-02): 組み込みの集計(sum / avg / min / max / count)は区切りごとに持ち(logic/blockStats)、rows / order が
+//   変わったときは変わった区切りだけを数え直します(並べ替えだけなら数え直さない)。合計は区切りの合計を足した数なので、行を足す順が
+//   今までと違い、浮動小数の最後の桁が違うことがあります(表示は 4 桁に丸める)。カスタム関数の列は今までどおり order の順にすべて集めます。
+export const createTotalRowCellsResolver = <T extends object>(): TotalRowCellsResolver<T> => {
+  let lastRows: readonly T[] | null = null;
+  let lastOrder: RowOrder | null | undefined;
+  let lastColumns: readonly GridColumn<T>[] | null = null;
+  let lastSignature = '';
+  let lastAggregates: ReadonlyMap<string, TotalRowCell> = EMPTY_TOTAL_ROW_CELLS;
+  let lastResult: TotalRowCells = EMPTY_TOTAL_ROW_CELLS;
+  const tracker = createBlockStatsTracker<T>();
+  // 列の集合(columns の参照と values の列)が変わるたびに作り直す、組み込みの集計の列と区切りの集計の読み方です。
+  let builtinColumns: GridColumn<T>[] = [];
+  let customColumns: GridColumn<T>[] = [];
+  let builtinSpecs: BlockStatsColumn<T>[] = [];
+  let columnsToken: object = {};
+  return (inputs) => {
+    const signature = overrideSignature(inputs.columns, inputs.values);
+    const columnsChanged = inputs.columns !== lastColumns || signature !== lastSignature;
+    if (columnsChanged) {
+      ({ builtinColumns, customColumns } = classifyTotalRowColumns(inputs.columns, inputs.values));
+      builtinSpecs = builtinColumns.map((column) => (row: T) => toAggregatableNumber(getCellValue(row, column)));
+      columnsToken = {};
+    }
+    if (columnsChanged || inputs.rows !== lastRows || inputs.order !== lastOrder) {
+      const result = new Map<string, TotalRowCell>();
+      const order = inputs.order;
+      if (order === null) {
+        tracker.reset();
+      } else {
+        if (builtinColumns.length > 0) {
+          const totals = tracker.update(inputs.rows, order, builtinSpecs, columnsToken);
+          builtinColumns.forEach((column, j) => {
+            const name = column.aggFunc;
+            if (isBuiltinAggFuncName(name)) {
+              result.set(column.key, { value: finalizeBuiltinAgg(name, totals[j]), kind: name });
+            }
+          });
+        } else {
+          tracker.reset();
+        }
+        collectCustomTotalRowAggregates(inputs.rows, order, customColumns, result);
+      }
+      lastAggregates = result;
+      lastRows = inputs.rows;
+      lastOrder = inputs.order;
+      lastColumns = inputs.columns;
+      lastSignature = signature;
+    }
+    const next = mergeTotalRowValues(lastAggregates, inputs.columns, inputs.values);
+    if (!totalRowCellsEqual(next, lastResult)) {
+      lastResult = next;
+    }
+    return lastResult;
+  };
+};

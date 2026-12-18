@@ -6,17 +6,19 @@
 //     - collapsed は「グループ行自身は表示・配下は非表示」。
 import { describe, it, expect } from 'vitest';
 import {
-  GROUP_EMPTY_LABEL,
   GROUP_ROW_KEY_PREFIX,
-  buildGroupTree,
   collectAllGroupKeys,
   collectGroupingColumns,
   flattenGroupTree,
   groupIndexOfOrderValue,
   groupRowKey,
   isGroupOrderValue,
-  resolveGroupLabel,
 } from './grouping';
+import {
+  GROUP_EMPTY_LABEL,
+  buildGroupTree,
+  resolveGroupLabel,
+} from './groupTreeBuild';
 import { createSourceOrder } from './filtering';
 import type { GridColumn, GridGroupRow } from '../model/gridTypes.unbound';
 

@@ -14,7 +14,9 @@ export function solidTestConfig(production: boolean) {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}'],
       // 後から読み込むポップアップの部品を先に読み込む(vitest.setup.ts。段階 3-3)。
-      setupFiles: ['./vitest.setup.ts'],
+      // 追加(後から読む入口 段 5): test:late のときは、10 の機能で描いた後に全部の機能へ差し替える版でも回します
+      //   (vitest.lateFeatures.ts)。
+      setupFiles: ['./vitest.setup.ts', ...(process.env.SSG_LATE_FEATURES ? ['./vitest.lateFeatures.ts'] : [])],
     },
   });
 }

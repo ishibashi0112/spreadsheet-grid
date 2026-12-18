@@ -322,7 +322,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 304KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 305KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -334,11 +334,21 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~304KB |
-| `/lite`, no features | ~140KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~170KB |
+| `SpreadsheetGrid` (everything) | ~305KB |
+| `/lite`, no features | ~141KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~171KB |
 
-Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 34 features and their sizes.
+Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 43 features and their sizes.
+
+## Load only the features you use (`/lazy`, 2.1.0+)
+
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` takes the same props, `ref` handle and types as the all-in-one, and the grid itself loads only the code of the features its props use. Changing the import line is all it takes:
+
+```tsx
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
+```
+
+A grid that uses none of the 33 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 196KB instead of about 305KB (gzip). While a feature it needs is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -467,7 +477,7 @@ Releases follow [semver](https://semver.org). The React package, the Solid packa
 - **Since 1.0**, breaking changes ship only in major releases (**X**.0.0), and anything to be removed is deprecated in a minor release first (`@deprecated` in the types, a one-time console warning in development builds, a 「非推奨」 (deprecated) section in the [changelog](./CHANGELOG.md)). Minor releases (X.**Y**.0) add features and deprecations; patch releases (X.Y.**Z**) only fix bugs. Before moving to a new major, read its 「削除」 (removed), 「挙動の変化」 (behavior changes) and 「core の破壊的変更」 (core breaking changes) sections in the changelog.
 - **Before 1.0** (up to 0.65.0), breaking changes shipped in minor releases; they are listed in the changelog under 「挙動の変化」 or 「core の破壊的変更」.
 - **TypeScript:** 5.8 or later, with `moduleResolution` `bundler` or `nodenext` (ESM and CommonJS). Raising this minimum counts as a breaking change. Libraries built on this package can export inferred types (column definitions, feature sets) with `declaration: true`; the emitted `.d.ts` refers only to the public entry points. Such a library should list the React package and the core, at the same version, in `peerDependencies`.
-- **Public surface:** what you can import from the React package's entry points (`.` / `/lite` / `/ai` / `/locales/en` / `/testing`), its CSS files, the props, column options, handle methods and types in `API_REFERENCE.md`, the CSS tokens (`--ssg-*`) and the classes and attributes listed under “Styling state classes (public contract)” there, and the core entry points (`@ishibashi0112/spreadsheet-grid-core` and `/testing`).
+- **Public surface:** what you can import from the React package's entry points (`.` / `/lite` / `/lazy` / `/ai` / `/locales/en` / `/testing`), its CSS files, the props, column options, handle methods and types in `API_REFERENCE.md`, the CSS tokens (`--ssg-*`) and the classes and attributes listed under “Styling state classes (public contract)” there, and the core entry points (`@ishibashi0112/spreadsheet-grid-core` and `/testing`).
 - **Internal:** the core's building blocks under `@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>` (the React package uses them and depends on the core of exactly the same version; the old subpaths without `internal/` were deprecated in 0.60.0 and removed in 0.61.0), other `ssg-*` classes, the DOM structure and inline styles.
 
 Details: [Versioning](https://spreadsheet-grid.dev/en/docs/versioning).
@@ -786,7 +796,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 304KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 305KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -798,11 +808,21 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 304KB |
-| `/lite` 機能なし | 約 140KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 170KB |
+| `SpreadsheetGrid`(全部入り) | 約 305KB |
+| `/lite` 機能なし | 約 141KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 171KB |
 
-props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。34 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
+props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。43 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
+
+### 使う機能だけを後から読む(`/lazy`、2.1.0 から)
+
+`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを表が自分で読み込みます。import の行を書き換えるだけです:
+
+```tsx
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
+```
+
+後から読む 33 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 305KB から約 196KB(gzip)になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 
@@ -931,7 +951,7 @@ AI コーディングツールは新しいこのライブラリをまだほと�
 - **1.0 から**、壊す変更は major(**X**.0.0)でだけ出します。消すものは、その前の minor で非推奨にします(型に `@deprecated`、開発ビルドだけ console の警告を 1 回、[CHANGELOG](./CHANGELOG.md) の「非推奨」の節)。minor(X.**Y**.0)は機能の追加と非推奨、patch(X.Y.**Z**)は不具合の修正だけです。major を上げるときは、CHANGELOG のその版の「削除」「挙動の変化」「core の破壊的変更」を確かめてください。
 - **1.0 より前**(0.65.0 まで)は、壊す変更も minor で出していました。CHANGELOG の「挙動の変化」か「core の破壊的変更」にあります。
 - **TypeScript:** 5.8 以上で、`moduleResolution` は `bundler` か `nodenext`(ESM と CommonJS)。この下限を上げるのは壊す変更です。このパッケージの上に作ったライブラリは、推論した型(列定義・機能の組み合わせ)をそのまま export して `declaration: true` で d.ts を出せます(d.ts には公開の入口の名前だけが書かれます)。そのときは React 版と core を同じ版で `peerDependencies` に入れてください。
-- **公開範囲:** React 版の入口(`.` / `/lite` / `/ai` / `/locales/en` / `/testing`)から import できるもの、CSS ファイル、`API_REFERENCE.md` に書いた props・列定義・命令的 API・型、CSS トークン(`--ssg-*`)と同書の「スタイリング用の状態クラス(公開契約)」に載せたクラスと属性、core の入口(`@ishibashi0112/spreadsheet-grid-core` と `/testing`)。
+- **公開範囲:** React 版の入口(`.` / `/lite` / `/lazy` / `/ai` / `/locales/en` / `/testing`)から import できるもの、CSS ファイル、`API_REFERENCE.md` に書いた props・列定義・命令的 API・型、CSS トークン(`--ssg-*`)と同書の「スタイリング用の状態クラス(公開契約)」に載せたクラスと属性、core の入口(`@ishibashi0112/spreadsheet-grid-core` と `/testing`)。
 - **内部:** core の部品(`@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>`。React 版が使い、同じ版の core に固定で依存します。`internal/` の無い旧サブパスは 0.60.0 で非推奨にし、0.61.0 で消しました)、表に無い `ssg-*` クラス、DOM の形、インライン style。
 
 詳しくは[バージョンと互換性](https://spreadsheet-grid.dev/docs/versioning)。

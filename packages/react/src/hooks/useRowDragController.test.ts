@@ -8,7 +8,10 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
-import { useRowDragController } from './useRowDragController';
+import { useRowDragController as useRowDragControllerHost, type UseRowDragControllerArgs } from './useRowDragController';
+import { createRowDragController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowDragController';
+// 変更(後から読む入口 2026-12-17 段 4): hook はコントローラを作る関数を引数で受けるので、全部入りと同じ関数を渡します。
+const useRowDragController = (args: UseRowDragControllerArgs) => useRowDragControllerHost(args, createRowDragController);
 import { createUniformRowMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 
 afterEach(() => {

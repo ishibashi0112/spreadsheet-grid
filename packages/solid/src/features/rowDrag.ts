@@ -2,7 +2,7 @@
 //   controllers/rowDragController の接続(primitives/rowDrag)と、ハンドル列のセルの部品(view/RowDragHandle)です
 //   (React 版と同じ)。行の移動の確定と命令的 API の moveRow はシェルに置きます(ドラッグなしでも使える)。機能セットに
 //   無い構成では enableRowDrag を false として扱います(createSpreadsheetGrid。ハンドル列もガイド線も出ない)。
-import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { createRowDrag } from '../primitives/rowDrag';
 import { RowDragHandle } from '../view/RowDragHandle';
 import type { GridFeature, GridFeatureParts } from './types';

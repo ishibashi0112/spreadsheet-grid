@@ -4,7 +4,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { useCellContextMenuController } from './useCellContextMenuController';
+import { useCellContextMenuController as useCellContextMenuControllerHost } from './useCellContextMenuController';
+import { createContextMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
+// 変更(後から読む入口 2026-12-17 段 4): hook はコントローラを作る関数を引数で受けるので、全部入りと同じ関数を渡します。
+const useCellContextMenuController = <T extends object,>(args: Parameters<typeof useCellContextMenuControllerHost>[0]) =>
+  useCellContextMenuControllerHost<T>(args, createContextMenuController);
 import type { GridContextMenuParams } from '../model/gridTypes';
 
 let rafCallbacks: FrameRequestCallback[] = [];

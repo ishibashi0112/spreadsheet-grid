@@ -10,7 +10,7 @@ import {
   filterOrderByColumns,
   type RowOrder,
 } from '../logic/filtering';
-import { isSameOrder } from '../logic/labelRows';
+import { isSameOrder } from '../logic/labelRowLookup';
 import { getCellValue } from '../utils/permissions';
 import { createMemo } from './memo';
 

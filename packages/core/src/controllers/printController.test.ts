@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fitPrintTable, isPrintShortcutEvent, openPrintConfirm, openPrintFrame } from './printController';
-import { DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 
 afterEach(() => {
   document.body.innerHTML = '';

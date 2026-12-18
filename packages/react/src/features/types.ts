@@ -12,7 +12,7 @@ import type {
   createStandardContextMenu,
   resolveStandardContextMenuAvailability,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
-import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
 import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
 import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
@@ -66,11 +66,8 @@ import type {
   formatDiffSummaryParts,
   nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
-import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
-import type {
-  resolveAutoPageSize,
-  resolvePaginationOptions,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
+import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRowFeatureParts';
+import type { resolveAutoPageSize, resolvePaginationOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
 import type {
   createCellSpanLayoutResolver,
   resolveCellSpanPlacement,

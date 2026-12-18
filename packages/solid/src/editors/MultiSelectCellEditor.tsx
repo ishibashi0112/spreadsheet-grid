@@ -29,7 +29,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectSearch';
 import { createMultiSelectEditorController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/multiSelectEditorController';
 import type { SearchSelectLoad } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/searchSelectEditorController';
-import type { DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { MULTI_SELECT_VISIBLE_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';

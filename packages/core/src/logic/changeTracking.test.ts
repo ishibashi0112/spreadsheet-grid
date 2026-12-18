@@ -10,7 +10,7 @@ import {
   type UnsavedRecords,
 } from './changeTracking';
 import { DEFAULT_GRID_LOCALE_TEXT } from './localeText';
-import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextOptionalFeatures';
 import { localeTextEn } from '../locales/en';
 import type { GridColumn, GridContextMenuActionItem, GridContextMenuTarget, RowModel } from '../model/gridTypes.core';
 

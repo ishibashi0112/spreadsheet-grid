@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toAggregatableNumber } from './aggregation';
+import { toAggregatableNumber } from './aggregatableNumber';
 import { createBlockStatsTracker, type BlockStatsColumn, type BlockStatsTotals } from './blockStats';
 
 type Row = { a: unknown; b: unknown };

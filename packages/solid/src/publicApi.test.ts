@@ -2,7 +2,8 @@
 //   ドキュメントのまま import を書けるように)。
 //   - 値: React 版の index(全部入り)と /lite が出す値(React 版だけのもの REACT_ONLY_VALUES を除く)が、
 //     Solid 版の入口にすべてあること・Solid 版の入口に余分なものが無いこと。
-//   - 型: React 版の common.ts の `export type { … }` の名前(ReactGridTypes は SolidGridTypes)と、Solid 版の index.ts の名前が同じこと。
+//   - 型: React 版の common.ts の `export type { … }` の名前(ReactGridTypes は SolidGridTypes)と、Solid 版の index.ts と
+//     common.ts の名前が同じこと(入口 /lazy も。後から読む入口 段 6)。
 //   - 入口: /locales/en と /testing と /ai が React 版と同じものを出すこと(/ai の useGridAsk は Solid の慣例の名前で
 //     createGridAsk、その型 UseGridAskOptions / UseGridAskResult は CreateGridAskOptions / CreateGridAskResult。段 3-1。
 //     React 版だけのフック useGridAgentTools は Solid 版では createGridAgentTools。1.14.0)。
@@ -40,8 +41,29 @@ describe('Solid 版の入口(React 版と同じ名前)', () => {
       ...typeNames(readFileSync(`${REACT_SRC}lite.ts`, 'utf8')),
       ...reactTypes,
     ];
-    const solidTypes = typeNames(readFileSync(resolve(import.meta.dirname, 'index.ts'), 'utf8'));
+    // 変更(後から読む入口 段 6): コンポーネント以外の公開物は common.ts(index と lazy の両方が `export *` する)。
+    const solidTypes = [
+      ...typeNames(readFileSync(resolve(import.meta.dirname, 'index.ts'), 'utf8')),
+      ...typeNames(readFileSync(resolve(import.meta.dirname, 'common.ts'), 'utf8')),
+    ];
     expect([...new Set(solidTypes)].sort()).toEqual([...new Set(reactEntryTypes)].sort());
+  });
+
+  // 追加(後から読む入口 段 6): 入口 /lazy も React 版と同じ名前の値と型を出す。
+  it('/lazy は React 版の /lazy と同じ名前の値と型を出す', async () => {
+    const reactLazy = (await import(/* @vite-ignore */ `${REACT_SRC}lazy.ts`)) as Record<string, unknown>;
+    const solidLazy = (await import('./lazy')) as Record<string, unknown>;
+    expect(Object.keys(solidLazy).sort()).toEqual(Object.keys(reactLazy).sort());
+    const toSolid = (name: string) => (name === 'ReactGridTypes' ? 'SolidGridTypes' : name);
+    const reactTypes = [
+      ...typeNames(readFileSync(`${REACT_SRC}lazy.ts`, 'utf8')),
+      ...typeNames(readFileSync(`${REACT_SRC}common.ts`, 'utf8')),
+    ].map(toSolid);
+    const solidTypes = [
+      ...typeNames(readFileSync(resolve(import.meta.dirname, 'lazy.ts'), 'utf8')),
+      ...typeNames(readFileSync(resolve(import.meta.dirname, 'common.ts'), 'utf8')),
+    ];
+    expect([...new Set(solidTypes)].sort()).toEqual([...new Set(reactTypes)].sort());
   });
 
   it('/locales/en と /testing は React 版と同じものを出す', async () => {

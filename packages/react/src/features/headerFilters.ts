@@ -7,7 +7,7 @@ import {
   resolveHeaderFilterColumns,
   warnHeaderFiltersWithoutColumnFilter,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
-import { DEFAULT_HEADER_FILTERS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_HEADER_FILTERS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridHeaderFilterRow } from '../view/GridHeaderFilterRow';
 import type { GridFeature, GridFeatureParts } from './types';
 

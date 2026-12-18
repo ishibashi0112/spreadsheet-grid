@@ -398,10 +398,11 @@ export type ShellDevWarningArgs = {
   // 追加(1.13.0 / 差分の表示): showRemoved を行のグループ化・ラベル行・ツリーデータと一緒に使った(削除の行を表に出さない)。
   diffShowRemovedBlocked: () => boolean;
   // 追加(1.13.0 / 範囲の飾り): 飾りの数(機能があるときだけ。多すぎると 1 回警告する)と、警告する数。
+  //   変更(後から読む入口 段 5): 警告する数と下の文は、機能を後から読む表では読み終えてから決まるので accessor にしました。
   rangeDecorationCount: () => number;
-  rangeDecorationWarnCount: number;
+  rangeDecorationWarnCount: () => number;
   // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無いときの警告の文(機能が無ければ undefined)と、rowKeyGetter があるか。
-  rangeDecorationWithoutRowKeysWarning: string | undefined;
+  rangeDecorationWithoutRowKeysWarning: () => string | undefined;
   hasRowKeyGetter: () => boolean;
   // 追加(1.15.0 / ページ送り): autoPageSize を autoHeight の表で使った(pageSize で区切る)。
   autoPageSizeWithAutoHeight: () => boolean;
@@ -592,24 +593,29 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
   // 追加(1.13.0 / 範囲の飾り): 飾りが多すぎる(React 版と同じ文言。グリッドごとに 1 回)。
   const rangeDecorationsWarned = new Set<string>();
   createChangeEffect(
-    () => (args.rangeDecorationCount() > args.rangeDecorationWarnCount ? args.rangeDecorationCount() : 0),
-    (count) => {
-      if (count > 0) {
-        warnOncePerGrid(
-          rangeDecorationsWarned,
-          'rangeDecorationsCount',
-          `[SpreadsheetGrid] rangeDecorations が ${count} 個あります(${args.rangeDecorationWarnCount} 個を超えると描くのが遅くなります。範囲をまとめてください)。\n` +
-            `[SpreadsheetGrid] rangeDecorations has ${count} entries (more than ${args.rangeDecorationWarnCount} slows down drawing; merge the ranges).`,
-        );
+    () => {
+      const count = args.rangeDecorationCount();
+      const limit = args.rangeDecorationWarnCount();
+      return count > limit
+        ? `[SpreadsheetGrid] rangeDecorations が ${count} 個あります(${limit} 個を超えると描くのが遅くなります。範囲をまとめてください)。\n` +
+            `[SpreadsheetGrid] rangeDecorations has ${count} entries (more than ${limit} slows down drawing; merge the ranges).`
+        : '';
+    },
+    (message) => {
+      if (message !== '') {
+        warnOncePerGrid(rangeDecorationsWarned, 'rangeDecorationsCount', message);
       }
     },
   );
   // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無い(React 版と同じ文言。グリッドごとに 1 回)。
   createChangeEffect(
-    () => args.rangeDecorationWithoutRowKeysWarning !== undefined && args.rangeDecorationCount() > 0 && !args.hasRowKeyGetter(),
-    (missing) => {
-      if (missing && args.rangeDecorationWithoutRowKeysWarning !== undefined) {
-        warnOncePerGrid(rangeDecorationsWarned, 'rangeDecorationsRowKeyGetter', args.rangeDecorationWithoutRowKeysWarning);
+    () => {
+      const warning = args.rangeDecorationWithoutRowKeysWarning();
+      return warning !== undefined && args.rangeDecorationCount() > 0 && !args.hasRowKeyGetter() ? warning : '';
+    },
+    (warning) => {
+      if (warning !== '') {
+        warnOncePerGrid(rangeDecorationsWarned, 'rangeDecorationsRowKeyGetter', warning);
       }
     },
   );

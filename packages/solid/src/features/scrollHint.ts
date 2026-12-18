@@ -2,7 +2,7 @@
 //   オプションの解決と描画の部品をここから受け取ります(React 版と同じ)。機能セットに無い構成では scrollHint を渡しても
 //   無効(ネイティブのスクロールバーのまま)です。
 import { resolveScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
-import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridScrollHint } from '../view/GridScrollHint';
 import type { GridFeature, GridFeatureParts } from './types';
 

@@ -16,8 +16,8 @@
 import type { GridRowKey } from '../model/gridTypes.core';
 import type { GridColumn, GridSelection, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import { getCellValue, isCellEditable, resolveCanEditCellContext } from '../utils/permissions';
-import type { FindController, FindScope } from './findController';
-import { isInFindScope } from './findController';
+import type { FindController } from './findController';
+import { isInFindScope, type FindScope } from '../logic/findScope';
 import { runChunked } from '../logic/chunkedLoop';
 import { findRangesInCell, isFindableColumn, resolveFindCellText } from '../logic/find';
 import {

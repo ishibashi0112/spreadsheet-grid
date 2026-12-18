@@ -1,9 +1,10 @@
 // 追加(1.13.0 / 差分の表示): 差分の表示の文字(logic/diffView)と変更を回る所(logic/changeNavigation)のテストです。
 import { describe, expect, it } from 'vitest';
 import { describeChangeNavTarget, describeDiffCell, formatDiffOriginalText, formatDiffSummaryParts, nextChangeNavAnnouncement } from './diffView';
-import { collectChangeTargets, resolveChangeNavOrigin, resolveChangeTargetIndex, type ChangeTarget } from './changeNavigation';
+import { resolveChangeNavOrigin, resolveChangeTargetIndex, type ChangeTarget } from './changeNavigation';
+import { collectChangeTargets } from './changeTargets';
 import { DEFAULT_GRID_LOCALE_TEXT } from './localeText';
-import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT, DEFAULT_DIFF_VIEW_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT, DEFAULT_DIFF_VIEW_LOCALE_TEXT } from './localeTextOptionalFeatures';
 import { localeTextEn } from '../locales/en';
 import type { GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 

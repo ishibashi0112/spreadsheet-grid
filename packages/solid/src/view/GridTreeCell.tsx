@@ -5,7 +5,7 @@
 import { createMemo, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
-import type { DEFAULT_TREE_DATA_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_TREE_DATA_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import {
   formatTotalRowCellText,
   resolveTotalRowCaption,

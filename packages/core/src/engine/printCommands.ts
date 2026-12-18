@@ -12,7 +12,7 @@ import type { MultiRangeSelectionCore } from './multiRangeSelection';
 import { createExportCommands } from './exportCommands';
 import { createClipboardColorResolver } from '../logic/clipboardHtml';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from '../logic/localeText';
-import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT, DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT, DEFAULT_PRINT_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import {
   PRINT_CONTENT_WIDTH_PX,
   buildPrintDocument,

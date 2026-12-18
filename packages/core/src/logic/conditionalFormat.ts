@@ -18,11 +18,7 @@ import type {
 } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { createBlockStatsTracker, type BlockStatsColumn } from './blockStats';
-
-export type ConditionalFormatStats = { min: number; max: number };
-export type ConditionalFormatStatsMap = ReadonlyMap<string, ConditionalFormatStats>;
-
-export const EMPTY_CONDITIONAL_FORMAT_STATS: ConditionalFormatStatsMap = new Map();
+import { EMPTY_CONDITIONAL_FORMAT_STATS, type ConditionalFormatStats, type ConditionalFormatStatsMap } from './conditionalFormatStats';
 
 const CHIP_TONES: readonly GridChipTone[] = ['neutral', 'info', 'good', 'warning', 'critical'];
 

@@ -46,7 +46,7 @@ import { buildFilterByValueDescriptor, truncateFilterByValueLabel } from '../log
 import { formatCellText } from '../logic/cellText';
 import { isSyntheticColumnKey, resolveFirstDataColIndex } from '../logic/detailRow';
 import { formatLocaleText, type FeatureLocaleText } from '../logic/localeText';
-import type { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import type { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import type { CellNoteTarget } from './cellNotesController';
 import type { ClipboardScope } from '../controllers/clipboardController';
 import type { CellSpanRect } from '../logic/cellSpans';

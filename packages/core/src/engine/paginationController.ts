@@ -12,15 +12,14 @@
 //   - notify(passive)で onPageChange(ページか 1 ページの行の数が変わったときだけ。最初の描画では呼ばない)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { CellCoord, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 import {
   isSamePageWindow,
   normalizePageSize,
   resolvePageWindow,
   toGridPageInfo,
-  wrapRowModelForPage,
-  type PageWindow,
   type ResolvedPaginationOptions,
-} from '../logic/pagination';
+} from '../logic/paginationFeatureParts';
 
 export type PaginationInputs = {
   // ページ送りが効いているか(pagination prop と機能がある)。

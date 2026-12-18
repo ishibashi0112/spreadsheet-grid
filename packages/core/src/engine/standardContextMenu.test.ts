@@ -6,7 +6,7 @@ import {
   type StandardContextMenuArgs,
 } from './standardContextMenu';
 import { DEFAULT_GRID_LOCALE_TEXT } from '../logic/localeText';
-import { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import type {
   GridColumn,
   GridContextMenuActionItem,

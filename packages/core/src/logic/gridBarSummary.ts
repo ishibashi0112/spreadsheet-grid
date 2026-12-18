@@ -15,7 +15,7 @@ import { ROW_DRAG_HANDLE_COLUMN_KEY } from './rowReorder';
 // 追加(段階 2 G1): 自動グループ列のセルの番地は見出しの名前で出します。
 import { GROUP_AUTO_COLUMN_KEY } from './grouping';
 // 追加(dogfood DF-10): 番地と件数をラベル行を飛ばして数えます(行ヘッダーの番号と揃える)。
-import { countLabelsBefore } from './labelRows';
+import { countLabelsBefore } from './labelRowLookup';
 // 追加(12-A): set フィルター対応のフィルター有効判定を共有します。
 import { isActiveColumnFilterValue } from './filtering';
 // 追加(段階 2 DU-18): バーの文言(localeText。既定は日本語)。

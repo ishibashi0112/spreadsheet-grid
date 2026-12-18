@@ -18,7 +18,7 @@ import type {
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { RowModel } from '../model/gridTypes';
 import type { RowMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
-import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
 import { physicalToLogicalScrollTop } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import {
   computeScrollHintRulerTicks,
@@ -30,7 +30,7 @@ import type { ResolvedScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-
 import type { GridResolvedSlot } from '../model/gridTypes';
 import type { ReactGridTypes } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
-import type { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 
 // スクロール停止からフェードアウトまでの猶予(ms)です(trigger='scroll' / 'hover')。

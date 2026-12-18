@@ -1,0 +1,37 @@
+// 編集中(打ちかけ)に機能を足す: 打ちかけが残るか・確定が書けるか
+import { sleep, waitReady, setFlag } from './lib.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/spreadsheet-grid/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const consoleMsgs = [];
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleMsgs.push(`[${m.type()}] ${m.text().slice(0, 300)}`); });
+page.on('pageerror', (e) => consoleMsgs.push(`[pageerror] ${e}`));
+const DELAY = Number(process.env.DELAY ?? 0);
+if (DELAY) await page.route(/\/assets\/(totalRow|find|changeTracking|treeData|pagination|columnGroups)-[^/]+\.js$/, async (route) => { await sleep(DELAY); await route.continue(); });
+await page.goto('http://127.0.0.1:4301/');
+await waitReady(page, 30000);
+await sleep(1000);
+const cell = (rk, ck) => page.locator(`.ssg-body-row[data-row-key="${rk}"] .ssg-body-cell[data-ssg-col-key="${ck}"]`).first();
+const editorState = () => page.evaluate(() => {
+  const a = document.activeElement;
+  return { tag: a?.tagName, value: a?.value ?? null, inGrid: !!a?.closest('.ssg-root'), editors: document.querySelectorAll('.ssg-root input, .ssg-root textarea').length };
+});
+const flags = (process.argv[2] ?? 'totalRow').split(',');
+await cell('SKU-00007', 'name').dblclick();
+await sleep(300);
+await page.keyboard.press('End');
+await page.keyboard.type('-打ちかけ');
+console.log('編集中:', JSON.stringify(await editorState()));
+for (const f of flags) await setFlag(page, f, true);
+await sleep(DELAY ? 500 : 2500);
+console.log('機能を足した直後:', JSON.stringify(await editorState()), await page.evaluate(() => document.querySelector('.ssg-root').className));
+await page.keyboard.type('X');
+await page.keyboard.press('Enter');
+await sleep(300);
+console.log('Enter の直後 name7:', await page.evaluate(() => window.__app.rows()[6].name));
+await sleep(DELAY + 2000);
+console.log('届いた後 name7:', await page.evaluate(() => window.__app.rows()[6].name), JSON.stringify(await editorState()), 'canUndo', await page.evaluate(() => window.__app.handle().canUndo()));
+console.log('console', consoleMsgs);
+await browser.close();

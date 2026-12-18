@@ -2,7 +2,7 @@ import type { GridUiAction } from './gridActions';
 import type { CellCoord, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
 // 追加(監査 RD-5 / M-03): columns 変化時の列幅 state 整合(参照変化だけではエントリを消さない)。
 import { reconcileColumnWidths } from '../logic/columnWidthState';
-import { setAllTreeRowsOpenState, setTreeRowsOpenState, treeOpenStateFromClosedKeys } from '../logic/treeData';
+import { setAllTreeRowsOpenState, setTreeRowsOpenState, treeOpenStateFromClosedKeys } from '../logic/treeOpenState';
 // 追加(行選択): 初期状態と同値判定(同値 set は no-op 化して無駄な再レンダーを避ける)。
 import {
   createEmptyRowSelection,

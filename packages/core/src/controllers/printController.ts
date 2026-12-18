@@ -4,7 +4,7 @@
 //   - 印刷: ページの外に置いた見えない枠(iframe)へ印刷用のページを書き、紙の幅に収まるまで表の文字を小さくしてから、
 //     枠の print() でブラウザの印刷の画面を開きます。枠は印刷の画面を閉じた後(afterprint)か、次の印刷・外したときに外します。
 import type { GridLocaleText } from '../model/gridTypes.core';
-import { isMacPlatform } from '../logic/contextMenuItems';
+import { isMacPlatform } from '../utils/platform';
 import { formatLocaleText } from '../logic/localeTextFilters';
 import { PRINT_FONT_SIZES } from '../logic/printDocument';
 

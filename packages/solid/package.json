@@ -46,6 +46,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./lazy": "./src/lazy.ts",
     "./ai": "./src/ai.ts",
     "./locales/en": "./src/locales/en.ts",
     "./testing": "./src/testing/index.ts",
@@ -84,6 +85,11 @@
         "types": "./dist/index.d.ts",
         "solid": "./dist/source/index.jsx",
         "import": "./dist/index.js"
+      },
+      "./lazy": {
+        "types": "./dist/lazy.d.ts",
+        "solid": "./dist/source/lazy.jsx",
+        "import": "./dist/lazy.js"
       },
       "./ai": {
         "types": "./dist/ai.d.ts",
@@ -131,11 +137,12 @@
   "scripts": {
     "dev": "vp dev --config vite.config.ts",
     "build:demo": "vp build --config vite.config.ts",
-    "build:lib": "vp build --config vite.lib.config.ts && node scripts/build-source.mjs && tsc -p tsconfig.lib.json && node ../../scripts/fix-dts-extensions.mjs dist && node scripts/emit-css.mjs && node scripts/emit-docs.mjs",
+    "build:lib": "vp build --config vite.lib.config.ts && vp build --config vite.lazy.config.ts && node scripts/build-source.mjs && tsc -p tsconfig.lib.json && node ../../scripts/fix-dts-extensions.mjs dist && node scripts/emit-css.mjs && node scripts/emit-docs.mjs",
     "prepublishOnly": "pnpm run build:lib",
     "test": "vitest run --config vitest.config.ts",
     "test:prod": "vitest run --config vitest.prod.config.ts",
     "test:ssr": "vitest run --config ssr/vitest.config.ts",
+    "test:late": "node scripts/test-late.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {

@@ -40,6 +40,7 @@ import {
 import { useVirtualizerCore } from './hooks/useVirtualizerCore';
 // 追加(本体分解 E-7): グリッドエンジン(リゾルバ / コマンド / 通知 / DOM コントローラ / store の束ね。React 非依存)。
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
+import type { FeatureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import { useControllerLifecycle, useIsomorphicLayoutEffect, type ControllerLike } from './hooks/useController';
 import type {
   HeaderFilterColumnInfo,
@@ -87,7 +88,7 @@ import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
 import { createHistoryRowLocator, pageHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
-import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/findScope';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
 import { PopupContainerContext, PortalTokenSourceContext } from './hooks/usePortalTokens';
 import {
@@ -113,12 +114,12 @@ import CellEditorLayer from './CellEditorLayer';
 import { useGridClipboardController } from './hooks/useGridClipboardController';
 import { useGridBarContext } from './hooks/useGridBarContext';
 import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type {
   DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
   DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
-  DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
   DEFAULT_ROW_EDIT_LOCALE_TEXT,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 // 追加(選択範囲の集計)
 import { useGridEditController } from './hooks/useGridEditController';
 import { useGridHistoryController } from './hooks/useGridHistoryController';
@@ -212,7 +213,7 @@ import {
   createDataRowNumberer,
   formatGridCellLabel,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridBarSummary';
-import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
 // 変更(差し込み式 段階 5): ラベル行(見出し / 区切り行)の SSRM ラッパ / 縦スクロール固定の解決 / 部品は機能セット
 //   (features.labelRow)から受け取ります。
 import type { GridBodyLabelRowLayer } from './view/GridBodyLayer';
@@ -412,6 +413,18 @@ const warnOncePerGrid = (warned: Set<string>, id: string, message: string) => {
 //   本体です。機能セットはモジュールの読み込み時に決まり描画のあいだ変わらない前提です(機能ごとの hook を
 //   features から選んで呼ぶため、レンダー間で変えると hook の順番が崩れる)。一部の機能だけの構成は
 //   createSpreadsheetGrid.tsx が代役を入れてそろえ、使われたのに無い機能の prop を開発時に警告します。
+
+// 追加(後から読む機能): 機能の部品から作るものを、部品が後から届いたら作り直します(描く途中の setState = 前の値から導く形)。
+function useFeaturePart<P, V>(part: P, create: () => V): V {
+  const [state, setState] = useState(() => ({ part, value: create() }));
+  if (state.part !== part) {
+    const next = { part, value: create() };
+    setState(next);
+    return next.value;
+  }
+  return state.value;
+}
+
 export function useGridShell<T extends object>({
   // 変更(①-3): rows に安定既定値(EMPTY_ROWS)を当てます。rows が optional でも全 consumer は
   //   従来どおり T[] を見ます(serverSide 時は dataSource を使い rows は空のまま)。
@@ -657,6 +670,9 @@ export function useGridShell<T extends object>({
   onScroll,
 }: SpreadsheetGridProps<T>,
   features: GridShellFeatures,
+  // 追加(後から読む入口 段 7): 作った後に機能セットを差し替える仕組み(core engine/featureSwap)。入口 /lazy だけが渡します
+  //   (全部入りと createSpreadsheetGrid は機能セットが変わらないので渡さない = 差し替えのコードを初期 JS に入れない)。
+  featureSwap?: FeatureSwap,
 ) {
   // 変更(proposals ②): rows / columns は readonly 配列も受け付けます。グリッドは入力配列を
   //   破壊的に変更しない設計(編集は onRowsChange / onColumnsChange が新配列を返す)のため、
@@ -670,7 +686,7 @@ export function useGridShell<T extends object>({
   // 追加(段階 2 DU-18): 文言を既定と合わせます(中身が同じなら同じ参照 = localeText={{ … }} をその場で書いても要約を作り直さない)。
   // 変更(英語対応): グリッドのすべての文言になったので、機能の hook より前で解決し、部品へは context で渡します。
   // 変更(英語対応): 既定は本体の既定に、機能セットの機能の文言の既定(機能の localeText)を重ねたもの。
-  const [resolveLocaleText] = useState(() => createLocaleTextResolver(mergeFeatureLocaleDefaults(features)));
+  const resolveLocaleText = useFeaturePart(features, () => createLocaleTextResolver(mergeFeatureLocaleDefaults(features)));
   const localeTexts = useMemo(() => resolveLocaleText(localeText), [resolveLocaleText, localeText]);
   // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(prop・機能・範囲の選択)。足せない表では足した範囲は作られません。
   // 変更(2.0.0 / MR-1): 既定で足せる(`multiRangeSelection={false}` で止める。1.x の既定は false)。
@@ -758,6 +774,7 @@ export function useGridShell<T extends object>({
   const [engine] = useState(() =>
     createGridEngine<T>({
       features,
+      featureSwap,
       // 追加(段階 2 DU-12): 状態の初期値(マウント時だけ使う)。
       initialState,
       columnInputs: {
@@ -778,6 +795,11 @@ export function useGridShell<T extends object>({
       },
     }),
   );
+
+  // 追加(後から読む機能): 機能セットが後から増えたら、エンジンの部品を差し替えます(同じ機能セットなら何もしない。描く途中で
+  //   呼ぶのは、この描画から新しいリゾルバを使うため。足すだけなので、捨てられた描画で差し替えても害は無い)。featureSwap を
+  //   渡したエンジンだけ(段 7)。
+  engine.setFeatures?.(features);
 
   const resolvedRowKeyGetter = useMemo(
     () => rowKeyGetter ?? ((_row: T, index: number) => index),
@@ -870,7 +892,7 @@ export function useGridShell<T extends object>({
   //   列のキーで持つため)。機能セットは作った後に変わらないので、無い構成では作りません。表(行のキー × 列のキー)は描く途中に
   //   今の props から求めます(配列が変わったときだけ作り直す)。
   const cellNotesParts = features.cellNotes;
-  const [cellNotesController] = useState(() => cellNotesParts?.createCellNotesController<T>() ?? null);
+  const cellNotesController = useFeaturePart(cellNotesParts, () => cellNotesParts?.createCellNotesController<T>() ?? null);
   const cellNotesWanted = cellNotesProp !== undefined || onCellNotesChange !== undefined;
   const cellNotesActive = cellNotesController !== null && cellNotesWanted && hasRowKeyGetter;
   const cellNoteIndex = cellNotesController?.resolveIndex(cellNotesActive, cellNotesProp);
@@ -980,7 +1002,7 @@ export function useGridShell<T extends object>({
   const advancedFilterFeature = enableAdvancedFilter && columnFilterEnabled ? features.advancedFilter : undefined;
   const advancedFilterActive = advancedFilterFeature !== undefined;
   // 組み立ての画面の下書きの置き場(表ごとに 1 つ。機能が無ければ null)。
-  const [advancedFilterDraftStore] = useState(() => features.advancedFilter?.createAdvancedFilterDraftStore() ?? null);
+  const advancedFilterDraftStore = useFeaturePart(features.advancedFilter, () => features.advancedFilter?.createAdvancedFilterDraftStore() ?? null);
   // 追加(1.21.0 / 印刷): printShortcut の表で、表の中の Ctrl+P / ⌘P を表の印刷にする(機能 print が要る)。
   const printShortcutKey = printShortcut ? features.print?.isPrintShortcutEvent : undefined;
 
@@ -1190,7 +1212,7 @@ export function useGridShell<T extends object>({
   const headerFilterRowHeight = headerFiltersActive ? Math.max(0, headerFilterHeightProp ?? columnHeaderHeight) : 0;
   const headerRowDepth = columnGroupDepth + (headerFiltersActive ? 1 : 0);
   // 欄のコントローラ(機能セットは作った後に変わらないので、無い構成では作らない)。
-  const [headerFilterController] = useState(() => headerFiltersFeature?.createHeaderFilterController() ?? null);
+  const headerFilterController = useFeaturePart(headerFiltersFeature, () => headerFiltersFeature?.createHeaderFilterController() ?? null);
   // 変更(1.6.0 / 列見出しの多段化): 列のグループの段の高さも足します(無ければ 0)。
   // 変更(1.17.0 / 見出しのフィルター欄): 欄の段の高さも足します(無ければ 0)。
   // 追加(1.20.0 / 行ごとの高さ): 固定行も getRowHeight の高さ(ctx.pinned。機能セットに rowHeights が無ければ rowHeight)。
@@ -1411,7 +1433,7 @@ export function useGridShell<T extends object>({
   // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems)と、名前を項目へ広げて押したときの動きをつなぐ部品
   //   (機能 standardContextMenu。無い構成では作らず、defaultItems は [] = 名前は項目にならない)。動きの接続(update)は
   //   クリップボードや列のコマンドがそろう下流で行います。
-  const [standardContextMenu] = useState(() => features.standardContextMenu?.createStandardContextMenu<T>() ?? null);
+  const standardContextMenu = useFeaturePart(features.standardContextMenu, () => features.standardContextMenu?.createStandardContextMenu<T>() ?? null);
   // 名前を項目へ広げます(押したときの対象は開いた時点の選択とアクティブセルで決める)。
   const expandStandardMenuItem = useCallback(
     (params: GridContextMenuParams<T>) =>
@@ -3375,7 +3397,7 @@ export function useGridShell<T extends object>({
   const rightRenderEntries = paneLayout.right.entries;
 
   // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能の部品。中身が同じ行は同じ答え = 行の memo を壊さない)。
-  const [cellSpanLayoutResolver] = useState(() => cellSpanParts?.createCellSpanLayoutResolver<T>());
+  const cellSpanLayoutResolver = useFeaturePart(cellSpanParts, () => cellSpanParts?.createCellSpanLayoutResolver<T>());
   const cellSpanLayout = useMemo(
     () =>
       cellSpanLayoutResolver && cellSpanIndex.active
@@ -3832,7 +3854,8 @@ export function useGridShell<T extends object>({
   //   (onRowsChange 未指定時は undefined のままで、各所の `if (!onRowsChange)` ガード挙動は不変)。
   //   serverSide は rows 配列を持たず undo の適用先がないため無効です。
   // 変更(1.15.0 のレビュー): 読み込み中(loading)も止めます(差し替わる行へ戻さない。積んだ履歴は消さない)。
-  const undoRedoEnabled = enableUndoRedo && !readOnly && !loading && !isServerSide;
+  // 変更(後から読む入口 段 9 / D4-01): 読み込み中は止めるだけ(paused)で、その間にグリッドが出した変更は積みます。
+  const undoRedoEnabled = enableUndoRedo && !readOnly && !isServerSide;
   // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した後のアクティブセルと選択を行のキーで今の並びへ付け替えるための位置の引き方
   //   (ツリーデータで閉じた親の中の行はその親)。
   // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます。
@@ -3864,6 +3887,7 @@ export function useGridShell<T extends object>({
     onRowsChange,
     dispatch,
     enabled: undoRedoEnabled,
+    paused: loading,
     limit: undoHistoryLimit,
     onUndoRedoStateChange,
     // 追加(undo/redo scroll): 復元後に復元先アクティブセルを可視化します。
@@ -5073,7 +5097,7 @@ export function useGridShell<T extends object>({
   // 追加(1.13.0 / 範囲の飾り rangeDecorations): 行と列のキーの範囲の枠と名札(機能 rangeDecorations。選択の枠より下)。描くたびに
   //   作り直された配列でも中身が同じなら枠を求め直しません(normalize)。行やセルは描き直さず、この層だけが変わります。
   const rangeDecorationParts = features.rangeDecorations;
-  const [rangeDecorationResolver] = useState(() => rangeDecorationParts?.createRangeDecorationResolver() ?? null);
+  const rangeDecorationResolver = useFeaturePart(rangeDecorationParts, () => rangeDecorationParts?.createRangeDecorationResolver() ?? null);
   const normalizedRangeDecorations = rangeDecorationResolver
     ? rangeDecorationResolver.normalize(rangeDecorations)
     : EMPTY_RANGE_DECORATIONS;
@@ -6536,11 +6560,13 @@ export function useGridShell<T extends object>({
   const openAdvancedFilter = useCallback(() => {
     if (!advancedFilterActive || advancedFilterDraftStore === null || !toolPanelAvailable) {
       if (process.env.NODE_ENV !== 'production') {
+        // 変更(後から読む入口 2026-12-17): prop の理由を先に見ます(後から読む入口は enableAdvancedFilter の無い表では
+        //   機能を読まないので、機能が無いことより prop を理由として知らせる。全部入りはいつも機能があるので変わらない)。
         warnOpenAdvancedFilterBlocked(
-          features.advancedFilter === undefined
-            ? 'advancedFilter'
-            : !enableAdvancedFilter
-              ? 'enableAdvancedFilter'
+          !enableAdvancedFilter
+            ? 'enableAdvancedFilter'
+            : features.advancedFilter === undefined
+              ? 'advancedFilter'
               : !columnFilterEnabled
                 ? 'enableColumnFilter'
                 : 'toolPanel',
@@ -7120,6 +7146,7 @@ export function useGridShell<T extends object>({
       page: resolveStatePage(pageWindow),
       pageSize: pageWindow?.pageSize,
       pageProvisional: pageWindow?.provisional === true,
+      featuresVersion: engine.getFeaturesVersion(),
       onStateChange,
       onFiltersChange,
       onSortChange,

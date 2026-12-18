@@ -6,7 +6,7 @@
 //     (範囲の間の列・行は出さない)。ほかはつなげない(null)。
 //   範囲の状態(足す・外す・最後の範囲だけ広げる)は本体の reducer(model/gridReducer)にあり、ここは読むだけです。
 import type { GridColumn, GridSelection, SpreadsheetGridSelectionStats } from '../model/gridTypes.unbound';
-import { isMacPlatform } from './contextMenuItems';
+import { isMacPlatform } from '../utils/platform';
 import { isSyntheticColumnKey } from './detailRow';
 import { formatGridSelectionLabel, type GridColumnNamer, type GridRowNumberer } from './gridBarSummary';
 import { formatLocaleText, type FeatureLocaleText } from './localeText';

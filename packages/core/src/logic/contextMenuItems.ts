@@ -187,13 +187,3 @@ export const formatContextMenuShortcut = (shortcut: ContextMenuShortcut, isMac: 
       return isMac ? '⇧F2' : 'Shift+F2';
   }
 };
-
-// Mac か(キーの表示に使う。⌘ のキーで動く端末)。
-export const isMacPlatform = (): boolean => {
-  if (typeof navigator === 'undefined') {
-    return false;
-  }
-  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-  const platform = nav.userAgentData?.platform ?? nav.platform ?? '';
-  return /mac|iphone|ipad|ipod/i.test(platform);
-};

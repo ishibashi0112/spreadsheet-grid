@@ -23,7 +23,7 @@ import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/int
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import { isFromRenderHeaderControl } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
-import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { ColumnGroupHeaderRenderContext, GridColumnGroup, GridResolvedSlots } from '../model/gridTypes';
 import type { GridPaneKind } from './GridHeaderRow';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';

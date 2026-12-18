@@ -5,14 +5,13 @@ import { createInitialGridUiState } from '../model/gridReducer';
 import type { GridColumn, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from './rowReorder';
 import {
-  confineSelectionToDataRows,
   getSelectableRowCount,
   isNewRowAt,
   peekEditRow,
   resolveEditRow,
   resolveFirstEditableColIndex,
-  resolveNewRowPlaceholder,
 } from './newRow';
+import { confineSelectionToDataRows, resolveNewRowPlaceholder } from './newRowFeatureParts';
 
 type Row = { id: number; name: string };
 

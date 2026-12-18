@@ -7,7 +7,7 @@
 //   ボタン / メニューの要素はコントローラの外側クリックの判定に使うので、外したら控えを消します(React 版の ref の null)。
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Portal } from '@solidjs/web';
-import type { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { ColumnPane } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { FillMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';

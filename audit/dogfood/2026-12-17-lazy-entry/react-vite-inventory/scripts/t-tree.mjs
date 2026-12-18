@@ -1,0 +1,13 @@
+import { open, sleep, waitReady, setFlag } from './lib.mjs';
+const { browser, page, consoleMsgs } = await open('?rows=200');
+await waitReady(page);
+await sleep(1200);
+await setFlag(page, 'treeData', true); await sleep(1500);
+const keys = () => page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-pane=center][data-row-key]')].slice(0, 8).map((r) => r.getAttribute('data-row-key').slice(-3)).join(','));
+console.log('before', await keys());
+await page.locator('.ssg-body-row[data-row-key="SKU-00001"] .ssg-tree-toggle').first().click(); await sleep(600);
+console.log('after toggle', await keys());
+await page.evaluate(() => window.__app.handle().expandAllTreeRows()); await sleep(500);
+console.log('expandAll', await keys());
+console.log(consoleMsgs);
+await browser.close();

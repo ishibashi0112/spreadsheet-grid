@@ -14,7 +14,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import type { GridPaneKind } from './GridHeaderRow';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
-import type { DEFAULT_GROUPING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_GROUPING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 
 // ──────────────────────────────────────────────────────────

@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createGridApi } from '../engine/gridApi';
+import { featureSwap } from '../engine/featureSwap';
+import {
+  createLazyFeatureLoader,
+  LAZY_FEATURE_METHODS,
+  LAZY_FEATURE_NAMES,
+  resolveNeededLazyFeatures,
+  type LazyFeatureNeedProps,
+} from './lazyFeatures';
+
+const base: LazyFeatureNeedProps = { columns: [{}] };
+const needs = (props: Partial<LazyFeatureNeedProps>) => resolveNeededLazyFeatures({ ...base, ...props });
+
+describe('resolveNeededLazyFeatures', () => {
+  it('何も書かない表は後から読む機能を使わない', () => {
+    expect(needs({})).toEqual([]);
+    // false / null / 空の配列も使わない。
+    expect(
+      needs({
+        find: false,
+        scrollHint: false,
+        totalRow: false,
+        pinnedTopRows: [],
+        pinnedBottomRows: null,
+        columnGroups: [],
+        rangeDecorations: [],
+        newRow: false,
+        pagination: false,
+        trackChanges: false,
+        enableContextMenu: false,
+        autoHeight: false,
+        imeDirectInput: false,
+      }),
+    ).toEqual([]);
+  });
+
+  it('props ごとに使う機能(LAZY_FEATURE_NAMES の順)', () => {
+    expect(needs({ find: true })).toEqual(['find']);
+    expect(needs({ find: { replace: true } })).toEqual(['find', 'findReplace']);
+    expect(needs({ copyFormat: 'rich' })).toEqual(['richCopy']);
+    expect(needs({ totalRow: { label: '計' }, pinnedBottomRows: [{}] })).toEqual(['totalRow', 'pinnedRows']);
+    expect(needs({ columnGroups: [{}] })).toEqual(['columnGroups']);
+    expect(needs({ headerFilters: true })).toEqual(['headerFilters']);
+    // 列フィルターを止めた表でも読む(欄は出さないが、開発時の注意は機能の部品が出す)。
+    expect(needs({ headerFilters: true, enableColumnFilter: false })).toEqual(['headerFilters']);
+    expect(needs({ trackChanges: true })).toEqual(['changeTracking']);
+    expect(needs({ trackChanges: { baseline: [] } })).toEqual(['changeTracking', 'diffView']);
+    expect(needs({ onChangesChange: () => {} })).toEqual(['changeTracking']);
+    expect(needs({ pagination: { pageSize: 20 }, newRow: true })).toEqual(['newRow', 'pagination']);
+    expect(needs({ validateRow: () => null })).toEqual(['rowEdit']);
+    expect(needs({ editMode: 'row' })).toEqual(['rowEdit']);
+    expect(needs({ enableAdvancedFilter: true })).toEqual(['advancedFilter']);
+    expect(needs({ printShortcut: true })).toEqual(['print']);
+    // 標準の項目もメニューの窓は contextMenu。
+    expect(needs({ enableContextMenu: 'standard' })).toEqual(['standardContextMenu', 'contextMenu']);
+    // 自分の項目の表は、getContextMenuItems が標準の項目の名前を返せるので読む。
+    expect(needs({ enableContextMenu: true })).toEqual(['contextMenu']);
+    expect(needs({ enableContextMenu: true, getContextMenuItems: () => [] })).toEqual(['standardContextMenu', 'contextMenu']);
+    expect(needs({ onCellNotesChange: () => {} })).toEqual(['cellNotes']);
+    expect(needs({ autoHeight: true, getRowHeight: () => 40 })).toEqual(['autoHeight', 'rowHeights']);
+    expect(needs({ labelRow: {} })).toEqual(['labelRow']);
+    expect(needs({ treeData: {} })).toEqual(['treeData']);
+    // 段 4: フックの 4 つの機能。
+    expect(needs({ fillHandle: true })).toEqual(['fillHandle']);
+    expect(needs({ fillHandle: { direction: 'y' } })).toEqual(['fillHandle']);
+    expect(needs({ enableRowDrag: true })).toEqual(['rowDrag']);
+    expect(needs({ enableRowDrag: false, fillHandle: false })).toEqual([]);
+    expect(needs({ dataSource: {} })).toEqual(['serverSide']);
+    expect(needs({ dataSource: null })).toEqual([]);
+  });
+
+  it('列の指定で使う機能', () => {
+    expect(needs({ columns: [{ spanRows: true }] })).toEqual(['cellSpan']);
+    expect(needs({ columns: [{ colSpan: () => 2 }] })).toEqual(['cellSpan']);
+    expect(needs({ columns: [{ conditionalFormat: { dataBar: {} } }] })).toEqual(['conditionalFormat']);
+    expect(needs({ columns: [{ editor: { type: 'select', options: [], search: true } }] })).toEqual(['selectSearch']);
+    expect(needs({ columns: [{ editor: { type: 'select', options: [], multiple: true } }] })).toEqual(['multiSelect']);
+    // date の既定はカレンダー(picker: 'native' だけブラウザの入力欄)。
+    expect(needs({ columns: [{ editor: { type: 'date' } }] })).toEqual(['dateTimeEditors']);
+    expect(needs({ columns: [{ editor: { type: 'date', picker: 'native' } }] })).toEqual([]);
+    expect(needs({ columns: [{ editor: { type: 'time' } }] })).toEqual(['dateTimeEditors']);
+    // 行ごとのエディタの列はどのエディタにもなりうる。
+    expect(needs({ columns: [{ editorForRow: () => undefined }] })).toEqual(['selectSearch', 'dateTimeEditors', 'multiSelect']);
+    // rowGroup を書いた列(false を含む)があれば列メニューのグループ化を使う。serverSide では効かない。
+    expect(needs({ columns: [{ rowGroup: false }] })).toEqual(['grouping']);
+    expect(needs({ columns: [{ rowGroup: true }], dataSource: {} })).toEqual(['serverSide']);
+  });
+
+  it('名前の表に重なりが無い', () => {
+    expect(new Set(LAZY_FEATURE_NAMES).size).toBe(LAZY_FEATURE_NAMES.length);
+  });
+});
+
+describe('createLazyFeatureLoader', () => {
+  it('読み込んだ機能をスナップショットに入れて知らせ、重ねて読まない', async () => {
+    const loadA = vi.fn(() => Promise.resolve('A'));
+    const loadB = vi.fn(() => Promise.resolve('B'));
+    const loader = createLazyFeatureLoader<'a' | 'b', string>({ a: loadA, b: loadB });
+    const listener = vi.fn();
+    loader.subscribe(listener);
+    const empty = loader.getSnapshot();
+    expect(empty).toEqual({});
+    await Promise.all([loader.load(['a']), loader.load(['a', 'b'])]);
+    expect(loadA).toHaveBeenCalledTimes(1);
+    expect(loadB).toHaveBeenCalledTimes(1);
+    expect(loader.getSnapshot()).toEqual({ a: 'A', b: 'B' });
+    expect(loader.getSnapshot()).not.toBe(empty);
+    expect(listener).toHaveBeenCalledTimes(2);
+    const snapshot = loader.getSnapshot();
+    await loader.load(['a', 'b']);
+    expect(loader.getSnapshot()).toBe(snapshot);
+    expect(loadA).toHaveBeenCalledTimes(1);
+  });
+
+  it('失敗したら reject し、読めたものは入る。次の load で読み直す', async () => {
+    let fail = true;
+    const loader = createLazyFeatureLoader<'a' | 'b', string>({
+      a: () => (fail ? Promise.reject(new Error('チャンク')) : Promise.resolve('A')),
+      b: () => Promise.resolve('B'),
+    });
+    await expect(loader.load(['a', 'b'])).rejects.toThrow('チャンク');
+    expect(loader.getSnapshot()).toEqual({ b: 'B' });
+    fail = false;
+    await loader.load(['a']);
+    expect(loader.getSnapshot()).toEqual({ a: 'A', b: 'B' });
+  });
+});
+
+// 追加(段 9 / D3-02): 読む前に呼ばれたメソッドを知らせる表と、それを使うハンドル(engine/featureSwap の guardHandle)。
+describe('LAZY_FEATURE_METHODS と guardHandle', () => {
+  it('表のメソッドはどれもハンドルにあり、機能は後から読む機能の名前', () => {
+    const handle = createGridApi<object>().handle as unknown as Record<string, unknown>;
+    for (const [feature, methods] of Object.entries(LAZY_FEATURE_METHODS)) {
+      expect(LAZY_FEATURE_NAMES).toContain(feature);
+      for (const method of methods ?? []) {
+        expect(typeof handle[method], method).toBe('function');
+      }
+    }
+  });
+
+  it('機能を読む前に呼んだら 1 つのメソッドにつき 1 回知らせ、読んだ後は知らせない。結果はそのまま返す', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const parts: Record<string, unknown> = {};
+    const openFind = vi.fn();
+    const getPageInfo = vi.fn(() => null);
+    const scrollToTop = vi.fn();
+    const handle = { openFind, getPageInfo, scrollToTop };
+    const guarded = featureSwap.guardHandle(handle, parts);
+    guarded.openFind();
+    guarded.openFind();
+    expect(guarded.getPageInfo()).toBeNull();
+    guarded.scrollToTop();
+    expect(guarded.scrollToTop).toBe(scrollToTop);
+    expect(openFind).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("preloadGridFeatures(['find'])");
+    warn.mockClear();
+    parts.find = {};
+    guarded.openFind();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});

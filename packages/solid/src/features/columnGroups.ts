@@ -16,7 +16,7 @@ import {
   resolveColumnGroupDropPlacement,
   warnUnknownColumnGroupKeys,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnGroups';
-import { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
 import type { GridFeature, GridFeatureParts } from './types';
 

@@ -1,0 +1,227 @@
+// 追加(後から読む入口 2026-12-17): 全部入りと同じ props で書いたグリッドが、使う機能だけを後から読むための判定と読み込みです
+//   (React 版・Solid 版の入口 `/lazy`。フレームワークに依存しない)。
+//   - LAZY_FEATURE_NAMES: 後から読む機能(入口が最初から入れておく既定で効く 10 の機能は含まない)。
+//     変更(段 4): 呼ぶ順番の決まったフックの 4 つの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読みます。入口は
+//     フックだけを最初から持ち(中身が無い間は何もしない)、読み込んだ中身を同じフックへ渡します(表を作り直さない)。
+//   - resolveNeededLazyFeatures(props): 全部入りでその props がその機能を使うか(使うかもしれないものは使うとみなす)。
+//     開発時の警告の表(React 版 hooks/useUnregisteredFeatureWarnings / Solid 版 devWarnings)と違い、全部入りで効くかどうかで
+//     決めます(例: picker を書かない date の列もカレンダーを使う、行ごとのエディタの列はどのエディタにもなりうる)。
+//   - createLazyFeatureLoader(loaders): 機能ごとの動的 import の読み込みの状態(購読できる。React は useSyncExternalStore、
+//     Solid は購読から signal を作る)。読み込み中の重複は同じ Promise、失敗したら次に読み直せる(lazyModule と同じ)。
+import { hasRowEditor, isDateTimeEditor, resolveStaticColumnEditor } from './columnEditor';
+import { isMultiSelectEditor } from './multiSelect';
+import { isSearchSelectEditor } from './selectEditorState';
+import { createValueStore } from './valueStore';
+
+export const LAZY_FEATURE_NAMES = [
+  'find',
+  'findReplace',
+  'richCopy',
+  'scrollHint',
+  'totalRow',
+  'pinnedRows',
+  'columnGroups',
+  'headerFilters',
+  'imeDirectInput',
+  'selectSearch',
+  'dateTimeEditors',
+  'multiSelect',
+  'changeTracking',
+  'diffView',
+  'rangeDecorations',
+  'newRow',
+  'pagination',
+  'cellSpan',
+  'rowEdit',
+  'advancedFilter',
+  'print',
+  'standardContextMenu',
+  'cellNotes',
+  'conditionalFormat',
+  'autoHeight',
+  'rowHeights',
+  'labelRow',
+  'grouping',
+  'treeData',
+  // 追加(段 4): フックの 4 つの機能(入口が最初から持つのはフックだけ)。
+  'fillHandle',
+  'rowDrag',
+  'contextMenu',
+  'serverSide',
+] as const;
+
+export type LazyFeatureName = (typeof LAZY_FEATURE_NAMES)[number];
+
+// 判定に読む列の項目です(React 版・Solid 版の GridColumn をそのまま渡せる形)。
+type NeedColumn = {
+  editor?: unknown;
+  editorForRow?: ((row: never) => unknown) | undefined;
+  spanRows?: unknown;
+  colSpan?: unknown;
+  conditionalFormat?: unknown;
+  rowGroup?: unknown;
+};
+
+// 判定に読む props です(React 版・Solid 版の SpreadsheetGridProps をそのまま渡せる形)。
+export type LazyFeatureNeedProps = {
+  columns: readonly NeedColumn[];
+  find?: unknown;
+  copyFormat?: unknown;
+  scrollHint?: unknown;
+  totalRow?: unknown;
+  pinnedTopRows?: readonly unknown[] | null | undefined;
+  pinnedBottomRows?: readonly unknown[] | null | undefined;
+  columnGroups?: readonly unknown[] | null | undefined;
+  headerFilters?: unknown;
+  enableColumnFilter?: boolean | undefined;
+  imeDirectInput?: boolean | undefined;
+  trackChanges?: unknown;
+  onChangesChange?: unknown;
+  rangeDecorations?: readonly unknown[] | null | undefined;
+  newRow?: unknown;
+  pagination?: unknown;
+  editMode?: unknown;
+  validateRow?: unknown;
+  onRowEditStart?: unknown;
+  onRowEditStop?: unknown;
+  enableAdvancedFilter?: boolean | undefined;
+  printShortcut?: boolean | undefined;
+  enableContextMenu?: unknown;
+  fillHandle?: unknown;
+  enableRowDrag?: boolean | undefined;
+  getContextMenuItems?: unknown;
+  cellNotes?: unknown;
+  onCellNotesChange?: unknown;
+  autoHeight?: boolean | undefined;
+  getRowHeight?: unknown;
+  labelRow?: unknown;
+  treeData?: unknown;
+  onTreeRowOpenChange?: unknown;
+  dataSource?: unknown;
+};
+
+const isSet = (value: unknown): boolean => value !== undefined && value !== null && value !== false;
+const hasItems = (value: readonly unknown[] | null | undefined): boolean => (value?.length ?? 0) > 0;
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+// 行ごとのエディタ(editorForRow)の列は、どの行でどのエディタになるか描く前に分からないので、エディタの機能をどれも使うとみなす。
+const someEditor = (props: LazyFeatureNeedProps, test: (editor: never) => boolean): boolean =>
+  props.columns.some((column) => hasRowEditor(column) || test(resolveStaticColumnEditor(column) as never));
+
+const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean } = {
+  find: (props) => isSet(props.find),
+  findReplace: (props) => isObject(props.find) && props.find.replace === true,
+  richCopy: (props) => props.copyFormat === 'rich',
+  scrollHint: (props) => isSet(props.scrollHint),
+  totalRow: (props) => isSet(props.totalRow),
+  pinnedRows: (props) => hasItems(props.pinnedTopRows) || hasItems(props.pinnedBottomRows),
+  columnGroups: (props) => hasItems(props.columnGroups),
+  // 見出しのフィルター欄。enableColumnFilter={false} の表でも読む(欄は出しませんが、その組み合わせの開発時の注意は
+  //   機能の部品が出すので、全部入りと同じに知らせるため)。
+  headerFilters: (props) => isSet(props.headerFilters),
+  imeDirectInput: (props) => props.imeDirectInput === true,
+  selectSearch: (props) => someEditor(props, isSearchSelectEditor),
+  // date の既定はカレンダー(2.0.0 / DC-1)なので、picker: 'native' でない date の列も使う。
+  dateTimeEditors: (props) => someEditor(props, isDateTimeEditor),
+  // 複数選択はセルの描き方(チップ)にも効く。
+  multiSelect: (props) => someEditor(props, isMultiSelectEditor),
+  changeTracking: (props) => isSet(props.trackChanges) || props.onChangesChange !== undefined,
+  diffView: (props) => isObject(props.trackChanges) && props.trackChanges.baseline !== undefined,
+  rangeDecorations: (props) => hasItems(props.rangeDecorations),
+  newRow: (props) => isSet(props.newRow),
+  pagination: (props) => isSet(props.pagination),
+  cellSpan: (props) => props.columns.some((column) => isSet(column.spanRows) || typeof column.colSpan === 'function'),
+  // validateRow はセル単位の表のまとめて書く操作でも見る(1.20.0)。
+  rowEdit: (props) =>
+    props.editMode === 'row' ||
+    props.validateRow !== undefined ||
+    props.onRowEditStart !== undefined ||
+    props.onRowEditStop !== undefined,
+  advancedFilter: (props) => props.enableAdvancedFilter === true,
+  // ハンドルの print() は呼ばれたときに読む(入口が受ける)。ここは Ctrl+P の印刷だけ。
+  print: (props) => props.printShortcut === true,
+  // getContextMenuItems は標準の項目の名前を返せるので、自分の項目の表でも使うとみなす(戻り値は描く前に分からない)。
+  standardContextMenu: (props) =>
+    props.enableContextMenu === 'standard' || (props.enableContextMenu === true && props.getContextMenuItems !== undefined),
+  cellNotes: (props) => props.cellNotes !== undefined || props.onCellNotesChange !== undefined,
+  conditionalFormat: (props) => props.columns.some((column) => column.conditionalFormat !== undefined),
+  autoHeight: (props) => props.autoHeight === true,
+  rowHeights: (props) => props.getRowHeight !== undefined,
+  labelRow: (props) => props.labelRow !== undefined,
+  // 列メニューのグループ化の入口は rowGroup を書いた列(false を含む)があれば出る(シェルと同じ)。serverSide では効かない。
+  grouping: (props) => props.dataSource == null && props.columns.some((column) => column.rowGroup !== undefined),
+  treeData: (props) => props.treeData !== undefined || props.onTreeRowOpenChange !== undefined,
+  fillHandle: (props) => isSet(props.fillHandle),
+  rowDrag: (props) => props.enableRowDrag === true,
+  // 標準の項目('standard')もメニューの窓はこの機能。
+  contextMenu: (props) => isSet(props.enableContextMenu),
+  serverSide: (props) => props.dataSource != null,
+};
+
+// 追加(段 9 / D3-02): 後から読む機能の命令的 API のメソッドです。機能を読み終わるまでは何もしないので、入口 /lazy のハンドルは
+//   読む前に呼ばれたら開発時に 1 回知らせます(engine/featureSwap の guardHandle)。機能が無いと自分で知らせるメソッド
+//   (変更の追跡・ツリーデータ・列のグループ・差分の表示・詳細フィルター)も入れます(その知らせは /lite の機能セットの話で、
+//   読み込み中であることは言わないため)。フックの 4 つの機能は入口が最初からフックを持つ(機能セットに部品がある)ので入れません。
+export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly string[]>> = {
+  find: ['openFind', 'closeFind', 'findNext', 'findPrev'],
+  findReplace: ['replaceNext', 'replaceAll'],
+  pagination: ['setPage', 'setPageSize', 'getPageInfo'],
+  newRow: ['focusNewRow', 'commitNewRow'],
+  rowEdit: ['stopRowEdit'],
+  cellNotes: ['openCellNote'],
+  advancedFilter: ['openAdvancedFilter'],
+  changeTracking: ['getChanges', 'markChangesSaved', 'revertChanges'],
+  diffView: ['goToNextChange', 'goToPrevChange'],
+  columnGroups: ['setColumnGroupOpen'],
+  grouping: ['setGroupCollapsed', 'expandAllGroups', 'collapseAllGroups', 'getGroupRows'],
+  treeData: ['setTreeRowOpen', 'expandAllTreeRows', 'collapseAllTreeRows'],
+};
+
+// props が使う、後から読む機能(LAZY_FEATURE_NAMES の順)。
+export const resolveNeededLazyFeatures = (props: LazyFeatureNeedProps): LazyFeatureName[] =>
+  LAZY_FEATURE_NAMES.filter((name) => NEEDS[name](props));
+
+export type LazyFeatureLoader<N extends string, P> = {
+  // 読み込んだ機能の部品(読み込むたびに新しいオブジェクト。読み込みが無ければ同じ参照)。
+  getSnapshot: () => Readonly<Partial<Record<N, P>>>;
+  subscribe: (listener: () => void) => () => void;
+  // 名前の機能を読みます(読み込み済みは読まない)。1 つでも失敗したら reject(読めたものは入る)。
+  load: (names: readonly N[]) => Promise<void>;
+};
+
+export const createLazyFeatureLoader = <N extends string, P>(
+  loaders: { readonly [K in N]: () => Promise<P> },
+): LazyFeatureLoader<N, P> => {
+  const store = createValueStore<Readonly<Partial<Record<N, P>>>>({} as Readonly<Partial<Record<N, P>>>);
+  const pending = new Map<N, Promise<void>>();
+  const loadOne = (name: N): Promise<void> => {
+    if (store.getSnapshot()[name] !== undefined) {
+      return Promise.resolve();
+    }
+    let promise = pending.get(name);
+    if (promise === undefined) {
+      promise = loaders[name]().then(
+        (part) => {
+          pending.delete(name);
+          store.setSnapshot({ ...store.getSnapshot(), [name]: part });
+        },
+        (error: unknown) => {
+          pending.delete(name);
+          throw error;
+        },
+      );
+      pending.set(name, promise);
+    }
+    return promise;
+  };
+  return {
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
+    load: async (names) => {
+      const results = await Promise.allSettled(names.map(loadOne));
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      if (failed !== undefined) {
+        throw failed.reason;
+      }
+    },
+  };
+};

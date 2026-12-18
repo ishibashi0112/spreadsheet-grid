@@ -13,11 +13,14 @@ import {
   type SpreadsheetGridHandle,
   type SpreadsheetGridProps,
 } from '@ishibashi0112/spreadsheet-grid-solid';
+import * as gridEntry from '@ishibashi0112/spreadsheet-grid-solid';
+// 追加(後から読む入口 段 9): 入口が `/lazy` か(preloadGridFeatures を公開するのは /lazy だけ)。
+const lazyEntry = 'preloadGridFeatures' in gridEntry;
 // 追加(1.14.0): AI エージェントの道具(t-agent-tools が window.__agent から作って呼ぶ)。
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, wide, withWideColumns } from '../shared';
+import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, wide, withWideColumns } from '../shared';
 // Solid 版のグリッドが受ける props の名前。変更(段階 3-3): Solid 版は core の SpreadsheetGridProps をすべて受けるようになった
 //   (packages/solid の model/gridTypes.ts の SupportedPropKeys は無くなった)ので、core の型の 1 段目の項目の名前を読む。
 import gridTypesSource from '../../../packages/core/src/model/gridTypes.core.ts?raw';
@@ -37,7 +40,7 @@ const win = window as unknown as Window & {
   __grid2: SpreadsheetGridHandle<Row> | null;
   __rows: () => Row[];
   __setRows: (rows: Row[]) => void;
-  __setProps: (patch: Partial<Props> | ((p: Partial<Props>) => Partial<Props>)) => void;
+  __setProps: (patch: Partial<Props> | ((p: Partial<Props>) => Partial<Props>)) => void | Promise<void>;
   __getProps: () => Partial<Props>;
   __setColumns: (cols: GridColumn<Row>[]) => void;
   __columns: () => GridColumn<Row>[];
@@ -130,7 +133,10 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
   if (which === 1) {
     win.__rows = () => rows();
     win.__setRows = (r) => setRowsState(() => r);
-    win.__setProps = (patch) => setProps(typeof patch === 'function' ? patch(currentOverrides) : patch);
+    win.__setProps = (patch) => {
+      setProps(typeof patch === 'function' ? patch(currentOverrides) : patch);
+      return afterSetProps(lazyEntry, () => currentOverrides.loading === true);
+    };
     win.__getProps = () => currentOverrides;
     win.__setColumns = (c) => setColumns(() => c);
     win.__columns = () => columns();

@@ -3,10 +3,10 @@
 import type { GridLocaleText } from '../model/gridTypes.core';
 import type { ResolvedGridLocaleText } from './localeText';
 import {
-  DEFAULT_ADVANCED_FILTER_LOCALE_TEXT,
   DEFAULT_FILTERING_LOCALE_TEXT,
   withFilterOperatorTexts,
 } from './localeTextFeatures';
+import { DEFAULT_ADVANCED_FILTER_LOCALE_TEXT } from './localeTextOptionalFeatures';
 
 // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベルの本体はフィルターの機能の表(logic/localeTextFeatures)。公開している
 //   この表の形は変えないため、同じ値を足します(`/* @__PURE__ */` の呼び出し = 使わない構成の初期 JS に表を残さない)。

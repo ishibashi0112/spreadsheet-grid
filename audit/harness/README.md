@@ -124,6 +124,22 @@ SSG_AUDIT_FRAMEWORK=solid node audit/harness/t-basic.mjs
 - dev サーバーを動かしたまま `git stash` / `git checkout` でソースを入れ替えると、古いモジュールを配り続けることがある(React 版の
   ハーネスでも同じ。2026-11-20 に Solid 版で 1 回分の確認がこれで無駄になった)。入れ替えたらサーバーを立て直し、`curl -s http://127.0.0.1:5179/@fs/<絶対パス> | grep <新しいコード>` で確かめる。
 
+### `/lazy` で回す(2026-12-17 追加)
+
+入口 `/lazy`(props が使う機能だけを後から読む `SpreadsheetGrid`)で同じテストを回すときは、本体の入口を `/lazy` に替えたサーバーを
+立て、テストにも `SSG_AUDIT_LAZY=1` を付けます(先読みはしない = 利用者が `preloadGridFeatures()` を呼ばない形)。
+
+```bash
+SSG_AUDIT_LAZY=1 pnpm run audit:dev                                      # React 版(port 5183。別の cacheDir)
+SSG_AUDIT_LAZY=1 pnpm run audit:dev:solid                                # Solid 版(port 5184。本番の変換と一緒なら 5186)
+SSG_AUDIT_LAZY=1 pnpm run audit:test
+SSG_AUDIT_LAZY=1 SSG_AUDIT_FRAMEWORK=solid pnpm run audit:test
+# 全部入りと比べる(左 = 全部入り、右 = /lazy)
+SSG_DIFF_HTML=1 SSG_DIFF_LABELS=full,lazy SSG_DIFF_SOLID=http://127.0.0.1:5183/ node audit/harness/t-diff.mjs
+```
+
+- 既定のサーバー(5177 / 5179)と並べて動かせる。`t-diff.mjs` の左右は名前だけの違いで、どちらも同じハーネスのページを開く。
+
 ### React 版と Solid 版へ同じでたらめな操作を流して比べる(2026-11-22 追加)
 
 `t-diff.mjs`(Solid 版の測り直し 段階 4 の 1-2。`docs/audits/2026-11-22-solid-quality/`)。React 版(5177)と Solid 版(5179)の

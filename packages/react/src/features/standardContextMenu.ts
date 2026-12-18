@@ -7,8 +7,8 @@ import {
   createStandardContextMenu,
   resolveStandardContextMenuAvailability,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
-import { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
-import { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
+import { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { GridFeature, GridFeatureParts } from './types';
 
 export const standardContextMenuFeature = {

@@ -142,6 +142,9 @@ export type StateChangeNotifierArgs<T extends object> = {
   // 追加(1.15.0 のレビュー): ページが autoPageSize の仮のページか(大きさがまだ決まらない間)。仮のページから決まったページへ移った
   //   ときは、ページと 1 ページの行の数だけが変わったなら呼ばずに控え直します(マウントの直後に呼ばない)。
   pageProvisional?: boolean | undefined;
+  // 追加(後から読む機能): 機能セットの版(engine.getFeaturesVersion)。機能が届いて状態の形が変わった(ページが入ったなど)ときは呼ばずに控え直します
+  //   (利用者の操作ではないため。最初の描画と同じ扱い)。
+  featuresVersion?: number | undefined;
   onStateChange: ((state: GridState) => void) | undefined;
   // 追加(change-callbacks): フィルター / ソートのスライスだけを追う通知です(onStateChange は列幅 / 列メタでも
   //   呼ばれるため)。直前の update 引数と構造比較し、実際に変化したときだけ複製を渡します。初回は非発火。
@@ -170,7 +173,8 @@ export const createStateChangeNotifier = <T extends object,>(): StateChangeNotif
     Object.is(a.closedTreeRows, b.closedTreeRows) &&
     a.page === b.page &&
     a.pageSize === b.pageSize &&
-    a.pageProvisional === b.pageProvisional;
+    a.pageProvisional === b.pageProvisional &&
+    a.featuresVersion === b.featuresVersion;
   return {
     update: (next) => {
       const prev = last;
@@ -212,6 +216,10 @@ export const createStateChangeNotifier = <T extends object,>(): StateChangeNotif
         next.dragState === null &&
         isSameGridState({ ...lastEmitted, page: current.page, pageSize: current.pageSize }, current)
       ) {
+        lastEmitted = current;
+        return;
+      }
+      if (prev !== null && prev.featuresVersion !== next.featuresVersion && next.dragState === null) {
         lastEmitted = current;
         return;
       }

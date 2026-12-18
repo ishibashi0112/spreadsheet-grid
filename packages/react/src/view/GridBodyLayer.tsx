@@ -47,18 +47,15 @@ import {
 import type { CellNoteIndex, CellNotesOfRow } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNotes';
 // 追加(F-3): 条件付き書式(データバー / カラースケール)。チップはシェルの renderCellContent 側。
 // 変更(差し込み式 段階 2): 帯 / 背景色を求める関数は機能(features/conditionalFormat)から prop で受け取ります。
-import {
-  EMPTY_CONDITIONAL_FORMAT_STATS,
-  type ConditionalFormatStatsMap,
-  type DataBarGeometry,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
+import type { DataBarGeometry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
+import { EMPTY_CONDITIONAL_FORMAT_STATS, type ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormatStats';
 import type { ConditionalFormatCellResolvers } from '../features/types';
 import type { UnsavedCells } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import { RowSelectionCheckbox } from './RowSelectionCheckbox';
 // 追加(label-row ②): ラベル行(帯 + sticky な中身)です。
 // 変更(差し込み式 段階 5): 部品はラベル行の機能から描画設定(labelRowLayer.Row)で受け取ります(型だけ import)。
 import type { GridBodyLabelRow, GridBodyLabelRowRenderContent } from './GridBodyLabelRow';
-import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
 // 変更(10-C): 列座標を ColumnMeasurement(グローバル) から
 //             PaneColumnEntry(ペインローカル) へ切り替えます。
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';

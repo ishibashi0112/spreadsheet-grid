@@ -7,7 +7,7 @@ import type { FindSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
-import type { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 
 type GridFindBarProps = {
   snapshot: FindSnapshot;

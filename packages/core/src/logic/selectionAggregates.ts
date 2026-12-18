@@ -9,7 +9,7 @@
 //     時間分割で回します。
 import type { GridColumn, GridSelection, GridSelectionAggregates, RowModel } from '../model/gridTypes.unbound';
 import { resolveClearTarget } from './clearCells';
-import { toAggregatableNumber } from './aggregation';
+import { toAggregatableNumber } from './aggregatableNumber';
 import { isSyntheticColumnKey } from './detailRow';
 import { getCellValue } from '../utils/permissions';
 
