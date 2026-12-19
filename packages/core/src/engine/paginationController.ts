@@ -10,16 +10,56 @@
 //     描いた後の update から store へ書き戻し、もう 1 回描いていた)。update(描いた後)は、利用側が替えたページの先頭へスクロールを
 //     戻すだけです(DOM の処理)。
 //   - notify(passive)で onPageChange(ページか 1 ページの行の数が変わったときだけ。最初の描画では呼ばない)。
+//   - 追加(2.2.0 / 機能の配線を core へ): pagination prop の読み方・自動の大きさ・今のページとその行モデル・下部バーへ渡す今の
+//     ページ(setup / derive)と、ハンドルが使うページの行モデル(pageView)もここに置きます(これまでは React 版と Solid 版の
+//     シェルが機能の部品の関数を呼んで組み立てていた。機能の無い表は代役の 1 行だけになる)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
-import type { CellCoord, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { HistoryRowLocator } from '../controllers/historyController';
+import type {
+  CellCoord,
+  GridPageInfo,
+  GridPaginationContext,
+  GridPaginationOptions,
+  GridUiState,
+  RowModel,
+} from '../model/gridTypes.unbound';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 import {
   isSamePageWindow,
   normalizePageSize,
+  resolveAutoPageSize,
   resolvePageWindow,
+  resolvePaginationOptions,
   toGridPageInfo,
   type ResolvedPaginationOptions,
 } from '../logic/paginationFeatureParts';
+
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
+// 追加(2.2.0 / 機能の配線を core へ): 描くときに最初に決める設定(pagination prop を読んだ値と自動の大きさ)。ページ送りが無い
+//   (pagination を書いていない・機能が無い)表は options が null。中身が同じ間は同じ参照です。
+export type PageSetup = {
+  options: ResolvedPaginationOptions | null;
+  // 本体の見える高さに収まる行の数(autoPageSize のときだけ。決まらない間と autoHeight の表は null = pageSize を使う)。
+  autoPageSize: number | null;
+};
+
+// 追加(2.2.0): 描くときに導く今のページ。window は今のページ(ページ送りが無ければ null)、rowModel は今のページだけの行モデル
+//   (無ければ区切る前の行モデルのまま)、context は下部バー(既定のページ送りの部品と renderBottomBar の ctx.pagination)へ渡す
+//   今のページと操作(無ければ null)。中身が同じ間は同じ参照です。
+export type PageFrame<T extends object> = {
+  window: PageWindow | null;
+  rowModel: RowModel<T>;
+  context: GridPaginationContext | null;
+};
+
+// 追加(2.2.0): ハンドル(core engine/gridApi)が使う今のページの行モデル(ほかのページへ替えた直後でも store の今のページで)。
+//   rows は入力行を含めたページの中の行の数。
+export type PageView<T extends object> = {
+  model: RowModel<T>;
+  rows: number;
+};
 
 export type PaginationInputs = {
   // ページ送りが効いているか(pagination prop と機能がある)。
@@ -61,6 +101,30 @@ export type PaginationControllerArgs = {
 };
 
 export type PaginationController<T extends object> = {
+  // 追加(2.2.0 / 機能の配線を core へ): 描くたびに最初に呼びます(pagination prop を読み、autoPageSize なら本体の見える高さに
+  //   収まる行の数を決める)。bodyHeight は autoPageSize のときだけ読みます(Solid 版で見える高さの変化を追わないように)。
+  //   行の高さが変わる表(autoHeight)では自動の大きさを使わず pageSize で区切ります(開発時に 1 回警告)。
+  setup: (
+    pagination: boolean | GridPaginationOptions | null | undefined,
+    autoHeight: boolean,
+    bodyHeight: () => number,
+    rowHeight: number,
+  ) => PageSetup;
+  // 追加(2.2.0): 今のページ(resolveWindow と wrapRowModel)と下部バーへ渡す今のページと操作。page / pageSize は合わせ直した
+  //   後(alignPageState)の値、handle はページを替える操作(ハンドルと同じ = 編集中ならエディタを確定してから替える)。
+  derive: (
+    setup: PageSetup,
+    base: RowModel<T>,
+    page: number | undefined,
+    pageSize: number | undefined,
+    handle: Pick<GridPaginationContext, 'setPage' | 'setPageSize'>,
+  ) => PageFrame<T>;
+  // 追加(2.2.0): store の今のページの行モデルと行の数(ハンドルの範囲の選択)。ページ送りが無ければ null。
+  pageView: (full: RowModel<T>, hasNewRow: boolean) => PageView<T> | null;
+  // 追加(2.2.0): 元に戻すの位置の引き方(locator は区切る前の行モデルで作ったもの = 通し番号)。記録する位置はページの中の番号
+  //   なのでページの先頭の行を足して行のキーを引き、戻すときはその行のページへ替えて(reveal)ページの中の番号を返します。
+  //   window は今の描画のページ(null ならそのまま)。これまでの controllers/historyController の pageHistoryRowLocator。
+  historyLocator: (locator: HistoryRowLocator, window: PageWindow | null) => HistoryRowLocator;
   // 描くたびに呼びます(ページ送りが無ければ null)。中身が同じ間は同じ参照を返します。
   resolveWindow: (inputs: PaginationInputs) => PageWindow | null;
   // 今のページだけの行モデル(window が null なら base のまま)。同じ base と同じページの間は同じ参照。
@@ -528,7 +592,101 @@ export const createPaginationController = <T extends object,>(): PaginationContr
     return current === null ? row : current.firstRow + row;
   };
 
+  // ── 追加(2.2.0 / 機能の配線を core へ)──
+  // setup の前回(pagination prop は参照で比べる = これまでのシェルの useMemo / createMemo と同じ)。
+  let setupProp: boolean | GridPaginationOptions | null | undefined;
+  let lastSetup: PageSetup = { options: null, autoPageSize: null };
+  // 開発時の警告(autoPageSize + autoHeight)を出したか(グリッド 1 つで 1 回)。
+  let warnedAutoHeight = false;
+  const setup: PaginationController<T>['setup'] = (pagination, autoHeight, bodyHeight, rowHeight) => {
+    const options = pagination === setupProp ? lastSetup.options : resolvePaginationOptions(pagination);
+    setupProp = pagination;
+    const autoWanted = options?.autoPageSize === true;
+    if (process.env.NODE_ENV !== 'production' && autoWanted && autoHeight && !warnedAutoHeight) {
+      warnedAutoHeight = true;
+      console.warn(
+        '[SpreadsheetGrid] pagination の autoPageSize は autoHeight(行の高さが変わる表)では使えません。pageSize で区切ります。\n' +
+          '[SpreadsheetGrid] pagination.autoPageSize does not work with autoHeight (rows of varying height). The grid uses pageSize instead.',
+      );
+    }
+    const autoPageSize = autoWanted && !autoHeight ? resolveAutoPageSize(bodyHeight(), rowHeight) : null;
+    if (options !== lastSetup.options || autoPageSize !== lastSetup.autoPageSize) {
+      lastSetup = { options, autoPageSize };
+    }
+    return lastSetup;
+  };
+
+  // derive の前回(window・行モデル・下部バーの今のページが同じなら同じ参照)。
+  let lastFrame: PageFrame<T> | null = null;
+  const derive: PaginationController<T>['derive'] = (pageSetup, base, page, pageSize, handle) => {
+    const options = pageSetup.options;
+    const window = resolveWindow({
+      active: options !== null,
+      options,
+      rowCount: base.getRowCount(),
+      page,
+      pageSize,
+      autoPageSize: pageSetup.autoPageSize,
+    });
+    const rowModel = wrapRowModel(base, window);
+    const prev = lastFrame;
+    const context =
+      window === null || options === null
+        ? null
+        : prev?.context &&
+            prev.window === window &&
+            prev.context.pageSizeOptions === options.pageSizeOptions &&
+            prev.context.setPage === handle.setPage &&
+            prev.context.setPageSize === handle.setPageSize
+          ? prev.context
+          : {
+              page: window.page,
+              pageCount: window.pageCount,
+              pageSize: window.pageSize,
+              rowCount: window.rowCount,
+              firstRow: window.firstRow,
+              pageSizeOptions: options.pageSizeOptions,
+              // ハンドルと同じ(編集中ならエディタを確定してから替える)。
+              setPage: handle.setPage,
+              setPageSize: handle.setPageSize,
+            };
+    if (prev !== null && prev.window === window && prev.rowModel === rowModel && prev.context === context) {
+      return prev;
+    }
+    lastFrame = { window, rowModel, context };
+    return lastFrame;
+  };
+
+  // ハンドルの範囲の選択が使う今のページの行モデル(描いた行モデルの控えは使わない = 描く前にページを替えた直後も今のページで)。
+  const pageView = (full: RowModel<T>, hasNewRow: boolean): PageView<T> | null => {
+    const window = currentWindow();
+    return window === null
+      ? null
+      : {
+          model: wrapRowModelForPage(full, window),
+          rows: window.count + (hasNewRow && window.page === window.pageCount - 1 ? 1 : 0),
+        };
+  };
+
+  const historyLocator = (locator: HistoryRowLocator, window: PageWindow | null): HistoryRowLocator => {
+    if (window === null) {
+      return locator;
+    }
+    const pageStart = window.firstRow;
+    return {
+      getRowKey: (viewIndex) => (viewIndex < 0 ? undefined : locator.getRowKey(viewIndex + pageStart)),
+      viewIndexOf: (rowKey) => {
+        const absolute = locator.viewIndexOf(rowKey);
+        return absolute < 0 ? -1 : reveal(absolute);
+      },
+    };
+  };
+
   return {
+    setup,
+    derive,
+    pageView,
+    historyLocator,
     resolveWindow,
     wrapRowModel,
     align,

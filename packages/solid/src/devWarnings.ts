@@ -404,8 +404,6 @@ export type ShellDevWarningArgs = {
   // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無いときの警告の文(機能が無ければ undefined)と、rowKeyGetter があるか。
   rangeDecorationWithoutRowKeysWarning: () => string | undefined;
   hasRowKeyGetter: () => boolean;
-  // 追加(1.15.0 / ページ送り): autoPageSize を autoHeight の表で使った(pageSize で区切る)。
-  autoPageSizeWithAutoHeight: () => boolean;
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -464,17 +462,7 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       }
     },
   );
-  // 追加(1.15.0 / ページ送り): autoPageSize は行の高さが変わる表では使えない(pageSize で区切る)。
-  createChangeEffect(args.autoPageSizeWithAutoHeight, (conflict) => {
-    if (conflict) {
-      warnOncePerGrid(
-        warned,
-        'autoPageSizeAutoHeight',
-        '[SpreadsheetGrid] pagination の autoPageSize は autoHeight(行の高さが変わる表)では使えません。pageSize で区切ります。\n' +
-          '[SpreadsheetGrid] pagination.autoPageSize does not work with autoHeight (rows of varying height). The grid uses pageSize instead.',
-      );
-    }
-  });
+  // 変更(2.2.0): autoPageSize を autoHeight の表で使ったときの警告は core のページ送りの部品(paginationController の setup)が出します。
   // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter・onRowsChange が無い。React 版と同じ条件と文言)。
   //   変更(1.8.0 の実アプリでの点検 C1-06): 種類ごとにグリッド 1 つで 1 回だけ(React 版と同じ)。
   const trackChangesWarned = new Set<string>();

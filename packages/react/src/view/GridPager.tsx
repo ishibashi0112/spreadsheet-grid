@@ -1,6 +1,6 @@
 // 追加(1.15.0 / ページ送り): ページ送りの部品です(機能 features/pagination の部品。公開しない = 引き継ぎ仕様の 9。利用側が
 //   renderBottomBar で描くときは ctx の pagination を使う)。
-//   - 既定の下部バーの右(variant 'bar')と、下部バーを出さない表の下の帯(variant 'band')に置きます。
+//   - 既定の下部バーの右(variant 'bar')と、下部バーを出さない表の下の帯(variant 'band'。帯の .ssg-pager-band も描く)に置きます。
 //   - 並び: 「1–50 / 1234 行」・‹ 1 2 3 … 25 ›・「表示件数」の選ぶ欄。狭い表(CSS のコンテナクエリ。styles.css の
 //     .ssg-pager)では「‹ 3 / 25 ›」に縮みます(前 / 次のボタンは同じ要素のまま、番号のボタン・行の範囲・表示件数を隠して
 //     「3 / 25」を出す)。
@@ -67,7 +67,7 @@ export function GridPager({ info, localeTexts, variant, withCounts = true, loadi
   const onSizeChange = (event: ChangeEvent<HTMLSelectElement>) => {
     setPageSize(Number(event.currentTarget.value));
   };
-  return (
+  const nav = (
     <nav
       ref={navRef}
       className={cx('ssg-pager', `ssg-pager--${variant}`, variant === 'bar' && withCounts && 'ssg-pager--with-counts')}
@@ -143,4 +143,6 @@ export function GridPager({ info, localeTexts, variant, withCounts = true, loadi
       </span>
     </nav>
   );
+  // 変更(2.2.0 / 機能の配線を core へ): 下部バーを出さない表の下の帯(.ssg-pager-band)はこの部品が包みます(これまではシェル)。
+  return variant === 'band' ? <div className="ssg-pager-band">{nav}</div> : nav;
 }

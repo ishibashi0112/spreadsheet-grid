@@ -87,7 +87,7 @@ import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats'
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { CellNoteIndex } from '../logic/cellNotes';
-import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
+import type { PageWindow } from '../logic/pagination';
 
 // 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
 const statePageOf = (window: PageWindow | null): { page: number; pageSize: number } | null =>
@@ -1444,9 +1444,9 @@ export const createGridApi = <T extends object,>(
         const located = localRow(s, startAbs);
         switched = located.switched;
         const firstRow = startAbs - located.row;
-        const window = p.controller.currentWindow();
-        pageModel = window === null ? s.rowModel : wrapRowModelForPage(p.fullRowModel, window);
-        pageRows = window === null ? 1 : window.count + (p.hasNewRow && window.page === window.pageCount - 1 ? 1 : 0);
+        const view = p.controller.pageView(p.fullRowModel, p.hasNewRow);
+        pageModel = view?.model ?? s.rowModel;
+        pageRows = view?.rows ?? 1;
         const toLocal = (row: number) => Math.min(Math.max(row - firstRow, 0), Math.max(pageRows - 1, 0));
         start = { row: toLocal(start.row), col: start.col };
         end = { row: toLocal(end.row), col: end.col };
@@ -1522,12 +1522,12 @@ export const createGridApi = <T extends object,>(
               : absoluteRow(s, 0);
         const located = localRow(s, toDataRow(s, anchor, 1, p.fullRowModel, fullRowCount(s)));
         switched = located.switched;
-        const window = p.controller.currentWindow();
-        firstRow = window === null ? 0 : window.firstRow;
+        firstRow = p.controller.currentWindow()?.firstRow ?? 0;
         // ページを替えたら s.rowModel は前のページのままなので、アクティブセルを寄せる先は新しいページの行モデルで決めます
         //   (selectRange と同じ)。
-        pageModel = window === null ? s.rowModel : wrapRowModelForPage(p.fullRowModel, window);
-        pageRows = window === null ? 1 : window.count + (p.hasNewRow && window.page === window.pageCount - 1 ? 1 : 0);
+        const view = p.controller.pageView(p.fullRowModel, p.hasNewRow);
+        pageModel = view?.model ?? s.rowModel;
+        pageRows = view?.rows ?? 1;
       }
       const pageLast = firstRow + Math.max(pageRows, 1) - 1;
       const toLocal = (row: number) => Math.min(Math.max(row, firstRow), pageLast) - firstRow;

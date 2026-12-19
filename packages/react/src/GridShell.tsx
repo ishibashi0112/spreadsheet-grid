@@ -86,7 +86,7 @@ import {
 import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
 // 変更(Solid 版 段階 1-3): 展開行の開閉と、カードと Tab の順番(最終列 → その行のカード → 表の外。Shift+Tab は逆順)。
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
-import { createHistoryRowLocator, pageHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
+import { createHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/findScope';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
@@ -276,7 +276,6 @@ import type {
   CellTreeContext,
   // 追加(1.13.0 / 範囲の飾り)
   GridRangeDecoration,
-  GridPaginationContext,
 } from './model/gridTypes';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
@@ -321,6 +320,7 @@ import type { SortManagementColumn } from './view/SortManagementPanel';
 import type { ReactGridTypes } from './model/gridTypes';
 // 追加(差し込み式 段階 2): シェルが受け取る機能セットの型です(無い機能の代役と警告は createSpreadsheetGrid 側)。
 import type { GridShellFeatures } from './features/types';
+import type { GridPagerTexts } from './view/GridPager';
 import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import { describeMultiSelectColumnProblems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
@@ -2020,17 +2020,10 @@ export function useGridShell<T extends object>({
   //   ページ送りの実体は engine.pagination(core engine/paginationController。機能 pagination が無ければ代役 = 区切らない)。
   //   区切る前の行モデル(baseRowModel)を今のページだけの行モデルに包み(番号はページの中の番号)、入力行はその後ろ = 最後のページ
   //   だけに重ねます。公開の行の番号(ハンドル・通知・renderCell の ctx・aria-rowindex・行番号)は rowModel.pageStart を足した通し番号です。
-  const paginationParts = features.pagination;
-  const paginationOptions = useMemo(
-    () => (paginationParts ? paginationParts.resolvePaginationOptions(pagination) : null),
-    [paginationParts, pagination],
-  );
-  // 行の高さが変わる表(autoHeight)では autoPageSize を使わず pageSize(開発時に 1 回警告)。
-  const autoPageSizeWanted = paginationOptions?.autoPageSize === true;
-  const autoPageSizeValue =
-    autoPageSizeWanted && !autoHeight && paginationParts
-      ? paginationParts.resolveAutoPageSize(viewportHeight - headerHeight, rowHeight)
-      : null;
+  //   変更(2.2.0 / 機能の配線を core へ): pagination prop の読み方・自動の大きさ(行の高さが変わる表 = autoHeight では使わない。
+  //   開発時に 1 回警告)・今のページと行モデル・下部バーへ渡す今のページは core の部品(setup / derive)が決めます。
+  const pageSetup = engine.pagination.setup(pagination, autoHeight, () => viewportHeight - headerHeight, rowHeight);
+  const paginationOptions = pageSetup.options;
   const baseRowCount = baseRowModel.getRowCount();
   // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
   const loadingEmpty = loading && baseRowCount === 0;
@@ -2047,7 +2040,7 @@ export function useGridShell<T extends object>({
         paginationActive: paginationOptions !== null,
         paginationOptions,
         rowCount: baseRowCount,
-        autoPageSize: autoPageSizeValue,
+        autoPageSize: pageSetup.autoPageSize,
         hasNewRow: newRowActive && !loadingEmpty,
       }),
     [
@@ -2058,27 +2051,17 @@ export function useGridShell<T extends object>({
       treeStage,
       paginationOptions,
       baseRowCount,
-      autoPageSizeValue,
+      pageSetup.autoPageSize,
       newRowActive,
       loadingEmpty,
     ],
   );
-  const pageWindow = useMemo(
-    () =>
-      engine.pagination.resolveWindow({
-        active: paginationOptions !== null,
-        options: paginationOptions,
-        rowCount: baseRowCount,
-        page: pageUiState.page,
-        pageSize: pageUiState.pageSize,
-        autoPageSize: autoPageSizeValue,
-      }),
-    [engine, paginationOptions, baseRowCount, pageUiState.page, pageUiState.pageSize, autoPageSizeValue],
-  );
-  const pageRowModel = useMemo(
-    () => engine.pagination.wrapRowModel(baseRowModel, pageWindow),
-    [engine, baseRowModel, pageWindow],
-  );
+  // 今のページ(window)・今のページだけの行モデル・下部バーへ渡す今のページと操作(中身が同じ間は同じ参照)。
+  const {
+    window: pageWindow,
+    rowModel: pageRowModel,
+    context: paginationContext,
+  } = engine.pagination.derive(pageSetup, baseRowModel, pageUiState.page, pageUiState.pageSize, engine.gridApi.handle);
   // 入力行は最後のページにだけ出します(ページの行の数には数えない)。読み込み中で行が無い間は出しません。
   const newRowShown =
     newRowActive && !loadingEmpty && (pageWindow === null || pageWindow.page === pageWindow.pageCount - 1);
@@ -3088,19 +3071,6 @@ export function useGridShell<T extends object>({
       );
     }
   }, [autoHeight, hasAutoHeightColumn, viewRowCount, isServerSide]);
-  // 追加(1.15.0 / ページ送り): autoPageSize は行の高さが変わる表では使えない(pageSize で区切る)。
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'production' || !autoPageSizeWanted || !autoHeight) {
-      return;
-    }
-    devWarnedRef.current ??= new Set();
-    warnOncePerGrid(
-      devWarnedRef.current,
-      'autoPageSizeAutoHeight',
-      '[SpreadsheetGrid] pagination の autoPageSize は autoHeight(行の高さが変わる表)では使えません。pageSize で区切ります。\n' +
-        '[SpreadsheetGrid] pagination.autoPageSize does not work with autoHeight (rows of varying height). The grid uses pageSize instead.',
-    );
-  }, [autoPageSizeWanted, autoHeight]);
   // 追加(detail ③): カードの描画(consumer の render へ DetailRowRenderContext を渡す)と、
   //   カードの sticky 左オフセット / 幅(ビューポートの中央可視幅。列合計がそれより狭ければ列合計)。
   const detailRender = detailRow?.render;
@@ -3859,10 +3829,10 @@ export function useGridShell<T extends object>({
   // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した後のアクティブセルと選択を行のキーで今の並びへ付け替えるための位置の引き方
   //   (ツリーデータで閉じた親の中の行はその親)。
   // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます。
-  const historyRowLocator = useMemo(() => {
-    const locator = createHistoryRowLocator(fullRowModel, treeStage);
-    return pageWindow === null ? locator : pageHistoryRowLocator(locator, pageStart, engine.pagination.reveal);
-  }, [fullRowModel, treeStage, pageWindow, pageStart, engine]);
+  const historyRowLocator = useMemo(
+    () => engine.pagination.historyLocator(createHistoryRowLocator(fullRowModel, treeStage), pageWindow),
+    [fullRowModel, treeStage, pageWindow, engine],
+  );
   const {
     handleRowsChange,
     // 追加(フィルハンドル 1A): 埋めたあとの選び直し(履歴を積まない差し替え)。
@@ -6097,24 +6067,6 @@ export function useGridShell<T extends object>({
     multiRange: multiRangeParts,
   });
 
-  // 追加(1.15.0 / ページ送り): 下部バー(既定のページ送りの部品と renderBottomBar の ctx.pagination)へ渡す今のページと操作。
-  const paginationContext = useMemo<GridPaginationContext | null>(
-    () =>
-      pageWindow === null || paginationOptions === null
-        ? null
-        : {
-            page: pageWindow.page,
-            pageCount: pageWindow.pageCount,
-            pageSize: pageWindow.pageSize,
-            rowCount: pageWindow.rowCount,
-            firstRow: pageWindow.firstRow,
-            pageSizeOptions: paginationOptions.pageSizeOptions,
-            // ハンドルと同じ(編集中ならエディタを確定してから替える)。
-            setPage: gridApi.handle.setPage,
-            setPageSize: gridApi.handle.setPageSize,
-          },
-    [pageWindow, paginationOptions, gridApi],
-  );
   // 追加(1.15.0 / ページ送り): バーの番地と slotContext の activeCell / selection は通し番号(ページの中の番号に pageStart を足す)。
   const barSelection = useMemo(
     () => shiftSelectionRows({ activeCell: uiState.activeCell, selection: uiState.selection }, pageStart),
@@ -6890,23 +6842,21 @@ export function useGridShell<T extends object>({
 
   // 追加(1.15.0 / ページ送り): 既定の下部バーの右のページ送り(renderBottomBar で差し替えた表では描かず ctx.pagination を渡す)と、
   //   下部バーを出さない表の下の帯(ページを替える手段が無くなるため)。
-  const Pager = paginationParts?.Pager;
-  const pagerTexts = localeTexts as FeatureLocaleText<NonNullable<NonNullable<typeof paginationParts>['localeText']>>;
-  const barPager =
-    Pager && paginationContext ? (
-      <Pager
-        info={paginationContext}
-        localeTexts={pagerTexts}
-        variant="bar"
-        withCounts={showBottomBarCounts}
-        loading={loading}
-      />
-    ) : null;
+  //   変更(2.2.0 / 機能の配線を core へ): 帯の .ssg-pager-band は部品が描きます。
+  const Pager = paginationContext ? features.pagination?.Pager : undefined;
+  const pagerTexts = localeTexts as GridPagerTexts;
+  const barPager = Pager ? (
+    <Pager
+      info={paginationContext!}
+      localeTexts={pagerTexts}
+      variant="bar"
+      withCounts={showBottomBarCounts}
+      loading={loading}
+    />
+  ) : null;
   const pagerBand =
-    !showBottomBar && Pager && paginationContext ? (
-      <div className="ssg-pager-band">
-        <Pager info={paginationContext} localeTexts={pagerTexts} variant="band" loading={loading} />
-      </div>
+    !showBottomBar && Pager ? (
+      <Pager info={paginationContext!} localeTexts={pagerTexts} variant="band" loading={loading} />
     ) : null;
 
   // 追加: bottom は未指定時に既定ステータスバーを表示します。

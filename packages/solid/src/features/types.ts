@@ -24,7 +24,6 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRowFeatureParts';
 import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
-import type { resolveAutoPageSize, resolvePaginationOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
 import type {
   describeChangeNavTarget,
   describeDiffCell,
@@ -202,15 +201,12 @@ export type SolidGridFeatures = {
     | (NonNullable<GridCoreFeatures['newRow']> &
         FeatureLocaleDefaults & { resolveNewRowPlaceholder: typeof resolveNewRowPlaceholder })
     | undefined;
-  // ページ送り(1.15.0 / pagination): ページの包みとページの状態(core。行モデルを今のページだけにするコントローラ)+ prop の解決・
-  //   自動の大きさ + ページ送りの部品(既定の下部バーの右・下部バーを出さない表の帯。React 版と同じ)。
+  // ページ送り(1.15.0 / pagination): ページの包みとページの状態(core。行モデルを今のページだけにするコントローラ)+ ページ送りの
+  //   部品(既定の下部バーの右・下部バーを出さない表の帯。React 版と同じ)。
+  //   変更(2.2.0 / 機能の配線を core へ): prop の解決・自動の大きさ・今のページの行モデルと下部バーの今のページは core の
+  //   コントローラ(setup / derive)が決めます。
   pagination?:
-    | (NonNullable<GridCoreFeatures['pagination']> &
-        FeatureLocaleDefaults & {
-          resolvePaginationOptions: typeof resolvePaginationOptions;
-          resolveAutoPageSize: typeof resolveAutoPageSize;
-          Pager: typeof GridPager;
-        })
+    | (NonNullable<GridCoreFeatures['pagination']> & FeatureLocaleDefaults & { Pager: typeof GridPager })
     | undefined;
   // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキーのコマンド(core)。切り取りは本体(React 版と同じ)。
   excelShortcuts?: NonNullable<GridCoreFeatures['excelShortcuts']> | undefined;
