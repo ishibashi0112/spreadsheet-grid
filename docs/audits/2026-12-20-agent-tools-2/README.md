@@ -14,7 +14,7 @@
 | 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 済み(下の「段 4」) |
 | 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 済み(下の「段 5」) |
 | 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 済み(下の「段 6」。レビューと実アプリの所見はすべて直すかドキュメントに書いた。大きさは `/ai` の 3 つだけが上限を超える = PR のときに聞く) |
-| 7 | PR・本物の Claude での確かめ・マージの OK | 進行中(PR #125 を開いた。ユーザーの問い「AI 自身が道具の情報から表を操作できるか」を受けて、本物の Claude 3 つのモデルで確かめた(下の「段 7」)。1 回目は 3 つとも 29 / 29、引っかかり 3 つを直し、直した版の 2 回目(`medium`)と 3 回目(`low`)も 3 つとも 29 / 29 で失敗した呼び出しは 0。次はマージと `/ai` の 3 つの上限を今の値 + 0.5KB へ上げることの OK を聞く。上げるまで CI の size は落ちる) |
+| 7 | PR・本物の Claude での確かめ・マージの OK | 済み(PR #125。本物の Claude 3 つのモデルで 3 回確かめた = 下の「段 7」。2026-12-20 のカードでユーザーが「上限を上げてマージする」: `/ai` の 3 つの上限を実測 + 0.5KB = ai 16.2 / ai-agent 35.3 / solid-ai 16.9KB へ上げた。npm への公開は別) |
 
 ## 決めたこと
 
@@ -145,7 +145,7 @@ core(R1)と React 版・Solid 版・ドキュメント・デモ(R2)の 2 系統�
 | ゲート | `tsc -b` 0・`tsc -p tsconfig.vitest.json` 0・eslint 0・`vp test` 396 ファイル / 4,817 件・Solid 版の typecheck / test 67 ファイル 610 件 / test:ssr / test:prod・`build:lib`・`types:check`・`examples:check` 4 つ、すべて通過 |
 | ハーネス `t-agent-tools.mjs`(105 項目) | React 版・Solid 版とも Chromium 105 / 105(本物の WebMCP = `--enable-features=WebMCP` を含む)・Firefox と WebKitGTK 101 / 101(本物の WebMCP の 1 項目は Chromium だけなので SKIP) |
 | 2.1.0 との `t-diff.mjs`(`SSG_DIFF_HTML=1`、前 = 2.1.0 のタグの作業ツリー、後 = この作業。全部入りの入口) | React 版 39 / 40・Solid 版 36 / 40(既定の 5 シナリオ × 種 8、120 手ずつ)。差の出た 5 つはどれも属性の並び(`aria-readonly` / `aria-invalid` と `aria-controls` の順)か、ある手で作った行とセルの数で、1 つずつ回し直すと 4 つは同じ。残る Solid 版の label 種 7 は、2.1.0 どうし・この作業どうしでも同じ種で 3 回に 1 回ほど出る揺れ(前と後を入れ替えると出ない)。この作業が全部入りで変えたのはハンドルの `getCapabilities()`・`applyState` の詳細フィルターの渡し方(D1-02)・エクスポートの `treeMatched` だけで、どれも `t-diff.mjs` の操作では描き方に届かない |
-| 大きさ(`size:check`) | full 295.93 / lite 131.64 / standard 161.54 / lazy 187.25 / solid-full 321.04 / solid-lite 142.66 / solid-standard 178.05 / solid-lazy 204.19KB は上限の中(`getCapabilities()` と `treeMatched` の分 +0.3〜0.4KB)。上限を超えるのは `/ai` の 3 つ: ai 15.66(上限 15.6)/ ai-agent 34.19(18.9。段 7 の直しの後は 34.78)/ solid-ai 16.35(16.3)KB。ドキュメントの数(道具だけで約 34.3KB、`GridAskBar` と一緒で約 38.7KB。段 7 の後は 34.8 / 39.2KB)は利用側で束ねた形で測った。設計の見込み 22〜25KB を約 10KB 外した(うち約 13KB は道具の英語の説明。AI に渡す文なので削ると道具の使われ方が落ちる)。上限は PR のときに聞く |
+| 大きさ(`size:check`) | full 295.93 / lite 131.64 / standard 161.54 / lazy 187.25 / solid-full 321.04 / solid-lite 142.66 / solid-standard 178.05 / solid-lazy 204.19KB は上限の中(`getCapabilities()` と `treeMatched` の分 +0.3〜0.4KB)。上限を超えるのは `/ai` の 3 つ: ai 15.66(上限 15.6)/ ai-agent 34.19(18.9。段 7 の直しの後は 34.78)/ solid-ai 16.35(16.3)KB。ドキュメントの数(道具だけで約 34.3KB、`GridAskBar` と一緒で約 38.7KB。段 7 の後は 34.8 / 39.2KB)は利用側で束ねた形で測った。設計の見込み 22〜25KB を約 10KB 外した(うち約 13KB は道具の英語の説明。AI に渡す文なので削ると道具の使われ方が落ちる)。上限は PR のときに聞く(段 7 の後、ユーザーの OK で ai 16.2 / ai-agent 35.3 / solid-ai 16.9KB へ上げた) |
 
 ## 段 7(2026-12-20): 本物の Claude での確かめ
 
