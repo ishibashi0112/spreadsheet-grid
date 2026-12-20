@@ -1,12 +1,17 @@
 // Solid 版の 1.14.0 の AI エージェントの道具の型。grid はハンドルを返す関数(signal の getter をそのまま渡せる)。
 // 2.2.0 で足したハンドルの getCapabilities と、道具のオプション allowColumnLayout / allowRowSelection / columnGroups。
+// 同じ版で足したハンドルの insertRows / deleteRows / getCellNotes / setCellNotes。
 import { createSignal } from 'solid-js';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid';
 import type {
   GridCapabilities,
+  GridCellNote,
   GridColumn,
   GridColumnGroup,
+  GridDeleteRowsResult,
+  GridInsertRowsResult,
   GridRowCounts,
+  GridSetCellNotesResult,
   GridSetCellValuesResult,
   SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid-solid';
@@ -59,4 +64,19 @@ export const handleMethods = (handle: SpreadsheetGridHandle<Row>) => {
   assertType<Equal<typeof capabilities, GridCapabilities>>();
   const selection: false | 'single' | 'multiple' = capabilities.rowSelection;
   return [handle.getRowKey(0), preview.marked, result.saved, loading, selection];
+};
+
+export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
+  const inserted = handle.insertRows({ values: [{ name: 'ボルト' }], before: 'A-1' });
+  assertType<Equal<typeof inserted, GridInsertRowsResult>>();
+  const deleted = handle.deleteRows(['A-1']);
+  assertType<Equal<typeof deleted, GridDeleteRowsResult>>();
+  const notes = handle.getCellNotes();
+  assertType<Equal<typeof notes, GridCellNote[]>>();
+  const written = handle.setCellNotes([{ rowKey: 'A-1', columnKey: 'name', text: '' }], { dryRun: true });
+  assertType<Equal<typeof written, GridSetCellNotesResult>>();
+  // @ts-expect-error 行のキーの配列
+  handle.deleteRows('A-1');
+  const flags: boolean[] = [handle.getCapabilities().insertRows, handle.getCapabilities().editNotes];
+  return [inserted.rowKeys, deleted.reason, written.skipped, flags];
 };

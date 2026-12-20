@@ -12,13 +12,19 @@
 import type {
   CellCoord,
   DetailRowOptions,
+  GridCellNote,
+  GridCellNoteChange,
+  GridCellNoteSkip,
   GridCellValueMarked,
   GridCellValueSkip,
   GridApplyRowsOptions,
   GridFindReplaceResult,
   GridColumn,
+  GridDeleteRowsSkip,
   GridFilterState,
+  GridInsertRowsSkip,
   GridRowKey,
+  GridRowsChangeBlockReason,
   GridSelection,
   GridTreeOpenState,
   GridUiState,
@@ -37,6 +43,7 @@ import { logicalToPhysicalScrollTop, physicalToLogicalScrollTop, type RowMetrics
 import {
   findDetailRowIndex,
   findViewRowIndexByKey,
+  isSyntheticColumnKey,
   resolveFirstDataColIndex,
   type DetailIndexCache,
 } from '../logic/detailRow';
@@ -78,7 +85,14 @@ import type { LabelExportLine } from '../logic/exportCsv';
 import type { TotalRowCells } from '../logic/totalRow';
 import { scanInvalidCells } from '../logic/validation';
 import { resolveCellValueWrite } from '../logic/cellValueWrites';
-import { createCellWriteDraft, isViewCellEditable, setCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import {
+  createCellWriteDraft,
+  isCellEditable,
+  isViewCellEditable,
+  setCellValue,
+  writeCellValue,
+  type CellWriteDraft,
+} from '../utils/permissions';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
@@ -88,7 +102,8 @@ import type { FeatureSwap } from './featureSwap';
 import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
-import type { CellNoteIndex } from '../logic/cellNotes';
+import { buildCellNoteIndex, isUsableNote, resolveCellNoteEdit, type CellNoteIndex } from '../logic/cellNotes';
+import { MAX_INSERT_ROWS, deleteRowsAt, insertRowsAt, resolveDataRowSource } from '../logic/rowInsertDelete';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 
 // 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
@@ -346,6 +361,26 @@ export type GridApiArgs<T extends object> = {
     | undefined;
   // 追加(1.20.0 / validateRow): setCellValues で書く行の検査(書いて新しくエラーが出るなら文 = その行のセルは書かない)。
   checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
+  // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
+  //   readOnly は props の readOnly(上の readOnly は読み込み中も含む)、busy は読み込み中か取り直しの間、grouping は行グルーピング
+  //   が効いているか(行を足せない)。省略 = どちらも使えない。
+  rowInsertDelete?:
+    | {
+        createRow: (() => T) | undefined;
+        hasRowsChange: boolean;
+        readOnly: boolean;
+        busy: boolean;
+        grouping: boolean;
+      }
+    | undefined;
+  // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の材料(機能 cellNotes が効いているときだけ。省略 = メモは無い)。
+  //   notes は props の cellNotes(画面で書いたメモ)、onChange は onCellNotesChange(無ければ書けない)。
+  cellNotesSource?:
+    | {
+        notes: readonly GridCellNote[] | null | undefined;
+        onChange: ((next: GridCellNote[], change: GridCellNoteChange) => void) | undefined;
+      }
+    | undefined;
   // 追加(1.20.0 / editMode: 'row'): setCellValues の関数の形の書き込みの包み(編集中の行へ書いた欄は下書きへ回す)と、
   //   ハンドルの stopRowEdit の本体(機能 rowEdit の engine/rowEditController)。
   wrapRowsUpdate?: ((update: (prev: T[]) => T[]) => (prev: T[]) => T[]) | undefined;
@@ -462,6 +497,16 @@ export const createGridApi = <T extends object,>(
   let pendingColumns: { base: GridColumn<T>[]; next: GridColumn<T>[] } | null = null;
   const currentColumns = (s: GridApiArgs<T>): GridColumn<T>[] =>
     pendingColumns !== null && pendingColumns.base === s.columns ? pendingColumns.next : s.columns;
+  // 追加(2.2.0 / メモの書き込み): setCellNotes で知らせたまだ描かれていないメモ(続けて呼ぶと前の書き込みに重ねる)。
+  //   update(次のレンダー)で外します。
+  let pendingNotes: { base: readonly GridCellNote[] | null | undefined; next: GridCellNote[] } | null = null;
+  const currentNotes = (s: GridApiArgs<T>): readonly GridCellNote[] => {
+    const base = s.cellNotesSource?.notes;
+    if (pendingNotes !== null && pendingNotes.base === base) {
+      return pendingNotes.next;
+    }
+    return Array.isArray(base) ? base : [];
+  };
   // 変更(後から読む機能): エクスポートと印刷のコマンドは、featureSwap のあるエンジンでは使う機能が後から届いたら作り直します
   //   (engine/featureSwap の createLiveCommands)。
   const createExport = () =>
@@ -880,6 +925,42 @@ export const createGridApi = <T extends object,>(
 
   // 追加(作り直しの確認 N-3): store の今の UI 状態(無ければ描画のときの値)。
   const currentUi = (s: GridApiArgs<T>): GridUiState => s.getUiState?.() ?? s.uiState;
+  // 追加(2.2.0 / 行の追加と削除): 標準の右クリックの「行を挿入」「行を削除」と同じ条件(engine/standardContextMenu の
+  //   resolveStandardContextMenuAvailability)。読み込み中かどうかは見ません(メソッドが 'busy' を返す)。
+  const rowDeleteAvailable = (s: GridApiArgs<T>): boolean => {
+    const source = s.rowInsertDelete;
+    return (
+      source !== undefined &&
+      source.hasRowsChange &&
+      !source.readOnly &&
+      !s.isServerSide &&
+      s.applyRowsChange !== undefined &&
+      s.treeData === undefined
+    );
+  };
+  const rowInsertAvailable = (s: GridApiArgs<T>): boolean =>
+    rowDeleteAvailable(s) && s.rowInsertDelete?.createRow !== undefined && !s.rowInsertDelete.grouping;
+  // 今の表示にあるデータの行の通し番号(ラベル行・グループ行・削除の行・入力行・serverSide の読み込んでいない行・無いキーは -1)。
+  const shownDataRowIndex = (s: GridApiArgs<T>, rowKey: GridRowKey | null | undefined): number => {
+    if (rowKey === undefined || rowKey === null) {
+      return -1;
+    }
+    const viewIndex = handle.getViewRowIndex(rowKey);
+    if (viewIndex < 0) {
+      return -1;
+    }
+    const model = fullModel(s);
+    if (
+      model.getRow(viewIndex) == null ||
+      model.getLabelRow?.(viewIndex) !== undefined ||
+      model.getGroupRow?.(viewIndex) !== undefined ||
+      model.getRemovedRow?.(viewIndex) !== undefined ||
+      model.newRow?.index === viewIndex
+    ) {
+      return -1;
+    }
+    return viewIndex;
+  };
   // 追加(1.0.2 / H-07): 行選択の読み取りは、onRowSelectionChange の中なら新しい選択を返します。
   const currentRowSelection = (s: GridApiArgs<T>): RowSelectionState =>
     s.pendingRowSelection?.() ?? currentUi(s).rowSelection;
@@ -1134,6 +1215,75 @@ export const createGridApi = <T extends object,>(
     // 追加(1.18.0 / 画面で書けるメモ): アクティブセル(か渡したセル)のメモの画面を開きます(Shift+F2 と同じ)。開いたら true。
     //   メモを書ける表か、そのセルにメモがあるときだけ。編集中は開きません。ほかのページのセルはページを替えて描いてから開きます
     //   (そのときは true)。
+    // 追加(2.2.0 / メモの書き込み): 画面で書いたメモ(cellNotes)のうち、効いているもの(同じセルに 2 つあれば後のもの・空や文字で
+    //   ないものは除く)。列定義の cellNote(読み取り専用の注記)は入れません。
+    getCellNotes: () => {
+      const s = args;
+      if (!s || s.cellNotesSource === undefined) {
+        return [];
+      }
+      const list = currentNotes(s);
+      const index = list === s.cellNotesSource.notes && s.cellNotes !== undefined ? s.cellNotes : buildCellNoteIndex(list);
+      return list.filter((note) => isUsableNote(note) && index.get(note.rowKey, note.columnKey) === note);
+    },
+    // 追加(2.2.0 / メモの書き込み): 行のキー × 列のキーでメモを書きます(画面のメモの画面と同じ = 空は消す・readOnly のメモは
+    //   直さない)。変更ごとに onCellNotesChange(next は前の変更を重ねた配列)。元に戻す(Ctrl+Z)には入れません。
+    setCellNotes: (edits, options) => {
+      const s = args;
+      const dryRun = options?.dryRun === true;
+      const skipped: GridCellNoteSkip[] = [];
+      if (!s || !Array.isArray(edits) || edits.length === 0) {
+        return { written: 0, skipped };
+      }
+      const source = s.cellNotesSource;
+      const onChange = source?.onChange;
+      const columnKeys = new Set(
+        s.orderedColumns.filter((column) => !isSyntheticColumnKey(column.key)).map((column) => column.key),
+      );
+      let notes = currentNotes(s);
+      const changes: { next: GridCellNote[]; change: GridCellNoteChange }[] = [];
+      for (const edit of edits) {
+        const rowKey = edit?.rowKey;
+        const columnKey = typeof edit?.columnKey === 'string' ? edit.columnKey : String(edit?.columnKey);
+        if (source === undefined || shownDataRowIndex(s, rowKey) < 0) {
+          skipped.push({ rowKey, columnKey, reason: 'notShown' });
+          continue;
+        }
+        if (!columnKeys.has(columnKey)) {
+          skipped.push({ rowKey, columnKey, reason: 'noColumn' });
+          continue;
+        }
+        // 同じセルのメモは配列の後ろのものが効いている(logic/cellNotes)。
+        let current: GridCellNote | undefined;
+        for (let i = notes.length - 1; i >= 0; i -= 1) {
+          const note = notes[i];
+          if (note && note.rowKey === rowKey && note.columnKey === columnKey && isUsableNote(note)) {
+            current = note;
+            break;
+          }
+        }
+        if (onChange === undefined || current?.readOnly === true) {
+          skipped.push({ rowKey, columnKey, reason: 'readOnly' });
+          continue;
+        }
+        const raw: unknown = edit?.text;
+        const text = raw === null || raw === undefined ? '' : typeof raw === 'string' ? raw : String(raw);
+        const result = resolveCellNoteEdit(notes, rowKey, columnKey, text);
+        if (result === null) {
+          skipped.push({ rowKey, columnKey, reason: 'unchanged' });
+          continue;
+        }
+        notes = result.next;
+        changes.push(result);
+      }
+      if (!dryRun && changes.length > 0 && source !== undefined && onChange !== undefined) {
+        pendingNotes = { base: source.notes, next: notes as GridCellNote[] };
+        for (const { next, change } of changes) {
+          onChange(next, change);
+        }
+      }
+      return { written: changes.length, skipped };
+    },
     openCellNote: (viewRowIndex?: number, colIndex?: number) => {
       const s = args;
       if (!s || !s.openCellNote) {
@@ -1443,6 +1593,9 @@ export const createGridApi = <T extends object,>(
           rowSelection: false,
           serverSide: s?.isServerSide === true,
           readOnly: true,
+          insertRows: false,
+          deleteRows: false,
+          editNotes: false,
         };
       }
       return {
@@ -1461,6 +1614,10 @@ export const createGridApi = <T extends object,>(
         rowSelection: flags?.rowSelection ?? false,
         serverSide: s?.isServerSide === true,
         readOnly: s?.readOnly === true,
+        // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 読み込み中も true(その間は readOnly が true で、メソッドは 'busy')。
+        insertRows: rowInsertAvailable(s),
+        deleteRows: rowDeleteAvailable(s),
+        editNotes: s.cellNotesSource?.onChange !== undefined,
       };
     },
 
@@ -2248,6 +2405,232 @@ export const createGridApi = <T extends object,>(
       }
       return { written, skipped, marked };
     },
+    // 追加(2.2.0 / 行の追加と削除): 行を足します(標準の右クリックの「行を挿入」と同じ条件)。行は createRow で作り、values の値を
+    //   貼り付けと同じ規則で入れます(logic/cellValueWrites)。1 回の applyRows(元に戻すも 1 回・変更の追跡の追加の印も付く)で、
+    //   足した後は最初の行のセルを選んで見える所へ(右クリックの挿入と同じ。絞り込みで見えないときは何もしない)。
+    insertRows: (options) => {
+      const s = args;
+      const dryRun = options?.dryRun === true;
+      const skipped: GridInsertRowsSkip[] = [];
+      const marked: GridCellValueMarked[] = [];
+      const blocked = (reason: GridRowsChangeBlockReason) => ({ inserted: 0, rowKeys: [], skipped, marked, reason });
+      if (!s || !rowInsertAvailable(s)) {
+        return blocked('unavailable');
+      }
+      const values = Array.isArray(options?.values) ? options.values : undefined;
+      const count = values !== undefined ? values.length : options?.count === undefined ? 1 : Math.floor(Number(options.count));
+      if (!Number.isFinite(count) || count <= 0) {
+        return { inserted: 0, rowKeys: [], skipped, marked };
+      }
+      if (count > MAX_INSERT_ROWS) {
+        return blocked('tooMany');
+      }
+      const source = s.rowInsertDelete;
+      const createRow = source?.createRow;
+      if (source === undefined || createRow === undefined) {
+        return blocked('unavailable');
+      }
+      if (source.busy) {
+        return blocked('busy');
+      }
+      // 位置: before の行の前 / after の行の後(両方なら before)。どちらも無ければ末尾。行は今の表示にあるデータの行だけ。
+      const anchorKey = options?.before ?? options?.after;
+      const placeBefore = options?.before !== undefined && options.before !== null;
+      let anchorSource: number | undefined;
+      if (anchorKey !== undefined && anchorKey !== null) {
+        const view = shownDataRowIndex(s, anchorKey);
+        anchorSource = view < 0 ? undefined : resolveDataRowSource(fullModel(s), view);
+        if (anchorSource === undefined) {
+          return blocked('notShown');
+        }
+      }
+      const position = anchorSource === undefined ? s.rows.length : placeBefore ? anchorSource : anchorSource + 1;
+      const columnIndexByKey = new Map<string, number>();
+      s.orderedColumns.forEach((column, index) => {
+        if (!columnIndexByKey.has(column.key)) {
+          columnIndexByKey.set(column.key, index);
+        }
+      });
+      const permissions = { readOnly: s.readOnly, canEditCell: s.canEditCell };
+      const newRows: T[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const created = createRow();
+        const draft = createCellWriteDraft(created);
+        const rowSource = position + index;
+        const context = { sourceRowIndex: rowSource, rowKey: s.resolvedRowKeyGetter(created, rowSource) };
+        const entries = values?.[index];
+        // 入れた値(validateRow に断られたら入れなかったにする)。
+        const written: { columnKey: string; marked: boolean }[] = [];
+        if (entries !== null && typeof entries === 'object') {
+          for (const [columnKey, value] of Object.entries(entries)) {
+            const colIndex = columnIndexByKey.get(columnKey);
+            const column = colIndex === undefined ? undefined : s.orderedColumns[colIndex];
+            if (colIndex === undefined || column === undefined || isSyntheticColumnKey(column.key)) {
+              skipped.push({ index, columnKey, reason: 'noColumn' });
+              continue;
+            }
+            const decision = resolveCellValueWrite({
+              column,
+              row: draft.row,
+              value,
+              editable: isCellEditable(permissions, rowSource, colIndex, draft.row, column, context),
+              validationTexts: s.localeTexts,
+            });
+            if (decision.action === 'skip') {
+              // 作った行と同じ値は入れたことにします(書く必要が無いだけ)。
+              if (decision.reason !== 'unchanged') {
+                skipped.push({ index, columnKey, reason: decision.reason, message: decision.message });
+              }
+              continue;
+            }
+            writeCellValue(draft, column, decision.value);
+            written.push({ columnKey, marked: decision.invalidMessage !== undefined });
+            if (decision.invalidMessage !== undefined) {
+              marked.push({ rowKey: context.rowKey, columnKey, message: decision.invalidMessage });
+            }
+          }
+        }
+        let row = draft.row;
+        // validateRow: 入れて新しくエラーが出るなら、その行の値は入れません(行は足す)。
+        const message = written.length > 0 && s.checkRowWrite !== undefined ? s.checkRowWrite(created, row) : null;
+        if (message !== null) {
+          row = created;
+          for (const entry of written) {
+            skipped.push({ index, columnKey: entry.columnKey, reason: 'invalid', message });
+            if (entry.marked) {
+              const at = marked.findIndex((mark) => mark.rowKey === context.rowKey && mark.columnKey === entry.columnKey);
+              if (at >= 0) {
+                marked.splice(at, 1);
+              }
+            }
+          }
+        }
+        newRows.push(row);
+      }
+      if (dryRun) {
+        return { inserted: newRows.length, rowKeys: [], skipped, marked };
+      }
+      const apply = s.applyRowsChange;
+      if (apply === undefined) {
+        return blocked('unavailable');
+      }
+      let called = false;
+      let insertedAt = -1;
+      // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(位置の行は行キーで引き直す)。
+      apply((prev) => {
+        called = true;
+        let at = prev.length;
+        if (anchorSource !== undefined) {
+          let found = anchorSource;
+          if (prev !== s.rows) {
+            found = prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === anchorKey);
+          }
+          if (found < 0) {
+            insertedAt = -1;
+            return prev;
+          }
+          at = placeBefore ? found : found + 1;
+        }
+        insertedAt = at;
+        return insertRowsAt(prev, at, newRows);
+      });
+      if (!called) {
+        return blocked('unavailable');
+      }
+      if (insertedAt < 0) {
+        return blocked('notShown');
+      }
+      const rowKeys = newRows.map((row, index) => s.resolvedRowKeyGetter(row, insertedAt + index));
+      const first = rowKeys[0];
+      if (first !== undefined) {
+        const activeCol = currentUi(s).activeCell?.col;
+        deferUnknownReveal(first, activeCol ?? Math.max(0, resolveFirstDataColIndex(s.orderedColumns)));
+      }
+      return { inserted: newRows.length, rowKeys, skipped, marked };
+    },
+    // 追加(2.2.0 / 行の追加と削除): 行のキーの行を消します(標準の右クリックの「行を削除」と同じ条件)。消せるのは今の表示にある
+    //   データの行だけで、1 回の applyRows(元に戻すも 1 回)。消した後は最初の行の位置のセルを 1 つ選びます(右クリックと同じ)。
+    deleteRows: (rowKeys, options) => {
+      const s = args;
+      const dryRun = options?.dryRun === true;
+      const skipped: GridDeleteRowsSkip[] = [];
+      if (!s || !rowDeleteAvailable(s)) {
+        return { deleted: 0, skipped, reason: 'unavailable' };
+      }
+      if (!Array.isArray(rowKeys) || rowKeys.length === 0) {
+        return { deleted: 0, skipped };
+      }
+      if (s.rowInsertDelete?.busy) {
+        return { deleted: 0, skipped, reason: 'busy' };
+      }
+      const model = fullModel(s);
+      const targets: { rowKey: GridRowKey; view: number; source: number }[] = [];
+      const seen = new Set<GridRowKey>();
+      for (const rowKey of rowKeys) {
+        if (seen.has(rowKey)) {
+          continue;
+        }
+        seen.add(rowKey);
+        const view = shownDataRowIndex(s, rowKey);
+        const source = view < 0 ? undefined : resolveDataRowSource(model, view);
+        if (source === undefined) {
+          skipped.push({ rowKey, reason: 'notShown' });
+          continue;
+        }
+        targets.push({ rowKey, view, source });
+      }
+      if (targets.length === 0) {
+        return { deleted: 0, skipped };
+      }
+      if (dryRun) {
+        return { deleted: targets.length, skipped };
+      }
+      const apply = s.applyRowsChange;
+      if (apply === undefined) {
+        return { deleted: 0, skipped, reason: 'unavailable' };
+      }
+      let called = false;
+      let deleted = 0;
+      const missing: GridRowKey[] = [];
+      apply((prev) => {
+        called = true;
+        missing.length = 0;
+        let sources: number[];
+        if (prev === s.rows) {
+          sources = targets.map((target) => target.source);
+        } else {
+          // 描く前の行(続けて呼んだとき)は行キーで探し直します。
+          sources = [];
+          for (const target of targets) {
+            const found = prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === target.rowKey);
+            if (found < 0) {
+              missing.push(target.rowKey);
+            } else {
+              sources.push(found);
+            }
+          }
+        }
+        deleted = sources.length;
+        return sources.length === 0 ? prev : deleteRowsAt(prev, sources);
+      });
+      if (!called) {
+        return { deleted: 0, skipped, reason: 'unavailable' };
+      }
+      for (const rowKey of missing) {
+        skipped.push({ rowKey, reason: 'notShown' });
+      }
+      // 最初の行(表示の順)の位置のセルを 1 つ(今のページの中なら。行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
+      if (deleted > 0) {
+        const firstView = Math.min(...targets.map((target) => target.view));
+        const local = firstView - (paged(s)?.controller.currentWindow()?.firstRow ?? 0);
+        if (local >= 0 && local < s.rowModel.getRowCount()) {
+          const col = currentUi(s).activeCell?.col ?? Math.max(0, resolveFirstDataColIndex(s.orderedColumns));
+          s.dispatch(gridActions.startSelection({ row: local, col }));
+          s.dispatch(gridActions.endSelection());
+        }
+      }
+      return { deleted, skipped };
+    },
 
     // ── 行グルーピング ──
     setGroupCollapsed: (groupKey, collapsed) => {
@@ -2544,6 +2927,16 @@ export const createGridApi = <T extends object,>(
       if (name === 'setCellValues') {
         return { written: 0, skipped: [], marked: [] };
       }
+      // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 外したグリッドは行を足さず・消さず・メモを書かない。
+      if (name === 'insertRows') {
+        return { inserted: 0, rowKeys: [], skipped: [], marked: [], reason: 'unavailable' };
+      }
+      if (name === 'deleteRows') {
+        return { deleted: 0, skipped: [], reason: 'unavailable' };
+      }
+      if (name === 'setCellNotes') {
+        return { written: 0, skipped: [] };
+      }
       if (name === 'replaceAll') {
         return Promise.resolve({ replaced: 0, skipped: 0 });
       }
@@ -2561,6 +2954,7 @@ export const createGridApi = <T extends object,>(
       detached = false;
       args = next;
       pendingColumns = null;
+      pendingNotes = null;
       if (previousHeight !== next.physicalBodyHeight) {
         bottomPinHeightChanged = true;
       }

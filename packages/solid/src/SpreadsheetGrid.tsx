@@ -5031,6 +5031,16 @@ function GridShellBody<T extends object>(
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口(React 版と同じ)。
     cellNotes: cellNotesActive() ? cellNoteIndex() : undefined,
     openCellNote: cellNotesActive() ? cellNotesController()?.open : undefined,
+    // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の材料(React 版と同じ)。
+    cellNotesSource: cellNotesActive() ? { notes: props.cellNotes, onChange: inOwnTick(props.onCellNotesChange) } : undefined,
+    // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
+    rowInsertDelete: {
+      createRow: props.createRow,
+      hasRowsChange: props.onRowsChange !== undefined,
+      readOnly: readOnly(),
+      busy: loading() || refetchingRows(),
+      grouping: rowGroupingActive(),
+    },
     // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
     readOnly: editLocked(),
     rowModel: rowModel(),

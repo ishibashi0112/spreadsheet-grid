@@ -42,6 +42,9 @@ const NONE: GridCapabilities = {
   rowSelection: false,
   serverSide: false,
   readOnly: false,
+  insertRows: false,
+  deleteRows: false,
+  editNotes: false,
 };
 
 beforeAll(() => {
@@ -100,8 +103,8 @@ describe('getCapabilities()', () => {
     });
     setOn(false);
     flush();
-    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。
-    expect(grid.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple' });
+    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。onRowsChange があり読み取り専用でなければ行を消せる。
+    expect(grid.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple', deleteRows: true });
   });
 
   it('ツリーデータ・行グルーピング・loading', () => {
@@ -153,7 +156,7 @@ describe('getCapabilities()', () => {
       />
     ));
     flush();
-    expect(grid.getCapabilities()).toEqual({ ...NONE, sort: true });
+    expect(grid.getCapabilities()).toEqual({ ...NONE, sort: true, deleteRows: true });
 
     const WithAdvanced = createSpreadsheetGrid({
       features: { filtering: filteringFeature, toolPanel: toolPanelFeature, advancedFilter: advancedFilterFeature },

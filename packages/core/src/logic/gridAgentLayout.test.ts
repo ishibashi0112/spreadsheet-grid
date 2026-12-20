@@ -40,6 +40,9 @@ const capabilities = (overrides: Partial<GridCapabilities> = {}): GridCapabiliti
   rowSelection: false,
   serverSide: false,
   readOnly: false,
+  insertRows: false,
+  deleteRows: false,
+  editNotes: false,
   ...overrides,
 });
 

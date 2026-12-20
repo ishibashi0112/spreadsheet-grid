@@ -45,6 +45,9 @@ const NONE: GridCapabilities = {
   rowSelection: false,
   serverSide: false,
   readOnly: false,
+  insertRows: false,
+  deleteRows: false,
+  editNotes: false,
 };
 
 describe('getCapabilities()', () => {
@@ -161,7 +164,7 @@ describe('getCapabilities()', () => {
     );
     // 機能の無い prop の開発時の警告は useUnregisteredFeatureWarnings のテストで見る。列フィルターが無い表は 2 つ目の条件も
     //   使えない(filterConditions は 1。2.2.0 の別視点のレビュー R2-03)。
-    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, sort: true });
+    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, sort: true, deleteRows: true });
 
     const WithAdvanced = createSpreadsheetGrid({
       features: { filtering: filteringFeature, toolPanel: toolPanelFeature, advancedFilter: advancedFilterFeature },

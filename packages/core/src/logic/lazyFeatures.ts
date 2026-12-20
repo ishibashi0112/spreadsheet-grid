@@ -167,7 +167,7 @@ export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly stri
   pagination: ['setPage', 'setPageSize', 'getPageInfo'],
   newRow: ['focusNewRow', 'commitNewRow'],
   rowEdit: ['stopRowEdit'],
-  cellNotes: ['openCellNote'],
+  cellNotes: ['openCellNote', 'getCellNotes', 'setCellNotes'],
   advancedFilter: ['openAdvancedFilter'],
   changeTracking: ['getChanges', 'markChangesSaved', 'revertChanges'],
   diffView: ['goToNextChange', 'goToPrevChange'],

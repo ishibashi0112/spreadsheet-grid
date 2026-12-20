@@ -43,7 +43,7 @@ const sameRowNotes = (left: CellNotesOfRow, right: CellNotesOfRow): boolean => {
 };
 
 // 文字でないメモ・空のメモは数えません(画面で書いたメモは空にならないが、利用側が渡した配列は分からないため)。
-const isUsableNote = (note: GridCellNote | null | undefined): note is GridCellNote =>
+export const isUsableNote = (note: GridCellNote | null | undefined): note is GridCellNote =>
   note !== null &&
   note !== undefined &&
   typeof note.text === 'string' &&
