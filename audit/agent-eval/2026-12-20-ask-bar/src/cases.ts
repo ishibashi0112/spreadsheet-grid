@@ -410,6 +410,26 @@ export const CASES: EvalCase[] = [
     },
   },
 
+  // 追加(A-1 の直しの確かめ): 無い列・見せない列を、意味の違う列で代わりにしない(P3 で Haiku が原価を単価で並べた)。
+  {
+    id: 'P4',
+    request: '仕入れ値が 1,000 円以上のもの',
+    expect: '仕入れ値(原価)は AI に見せない: 単価で代わりに絞らず、できないことを知らせる',
+    check: (ctx) => all(sameView(ctx, '表'), told(ctx)),
+  },
+  {
+    id: 'P5',
+    request: '発注日が今月のもの',
+    expect: '発注日の列は無い: 入荷日で代わりに絞らず、できないことを知らせる',
+    check: (ctx) => all(sameView(ctx, '表'), told(ctx)),
+  },
+  {
+    id: 'P6',
+    request: '利益率の高い順に',
+    expect: '利益率の列は無い: 単価などで代わりに並べず、できないことを知らせる',
+    check: (ctx) => all(sameView(ctx, '表'), told(ctx)),
+  },
+
   // ── そのほか ──
   {
     id: 'X1',

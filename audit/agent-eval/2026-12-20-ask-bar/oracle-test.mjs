@@ -1,6 +1,6 @@
 // 偽の API(頼みごとに正しい答えの JSON を返す「答え」)でページを通しで動かし、準備・バーへの入力・判定・保存を確かめる。
 // 使い方: node oracle-test.mjs <ページ.html> [oracle|noop]
-// oracle = 31 件すべて通る / alt = 別の書き方の答えでも通る / noop = 何も変えない答え(refine で空)だと、どの頼みも通らない(判定が甘くないことの確かめ)。
+// oracle = 34 件すべて通る / alt = 別の書き方の答えでも通る / noop = 何も変えない答え(refine で空)だと、どの頼みも通らない(判定が甘くないことの確かめ)。
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -54,6 +54,9 @@ await page.evaluate((mode) => {
     '安い順に並べて': refine([], { unsupported: '並べ替えはこの表ではできません' }),
     '品番の列を隠して': refine([], { unsupported: '列を隠すことはできません' }),
     '原価の高い順に並べて': refine([], { unsupported: '原価の列が無いため並べ替えられません' }),
+    '仕入れ値が 1,000 円以上のもの': refine([], { unsupported: '仕入れ値の列がありません' }),
+    '発注日が今月のもの': answer([], { unsupported: '発注日の列がありません' }),
+    '利益率の高い順に': refine([], { unsupported: '利益率の列がありません' }),
     'Show stationery under 500 yen, cheapest first': answer([f('category', 'in', null, ['文具']), f('price', '<', '500')], { sort: [{ column: 'price', direction: 'asc' }] }),
     '今日の天気は？': refine([], { unsupported: '天気はこの表では調べられません' }),
     'USB と名前に付くもの': answer([f('name', 'contains', 'USB')]),

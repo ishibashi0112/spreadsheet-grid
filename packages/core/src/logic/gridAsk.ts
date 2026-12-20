@@ -439,7 +439,9 @@ export const gridAskSystemPrompt = [
   'You set how a data table is viewed, from one request by its user. You choose filters (which rows to show), the sort order, a quick text search and hidden columns. You never see or change the data.',
   ...gridAskViewRules,
   '- Change filters, the sort, the search and hidden columns only when the prompt says it is allowed. hide and show list column keys.',
-  '- If any part of the request cannot be done with these columns and ops, do the rest and say briefly what you could not do in "unsupported", in the language of the request. Otherwise unsupported is null. Never invent a column.',
+  // 変更(2.2.0 / 本物の Claude の確かめ A-1): 見せない列(原価)で並べる頼みに、Haiku 5.5 が単価で代わりに並べた(知らせは
+  //   出した)。列を作らないだけでなく、別の意味の列で代わりにしないことを足します。
+  '- If any part of the request cannot be done with these columns and ops, do the rest and say briefly what you could not do in "unsupported", in the language of the request. Otherwise unsupported is null. Never invent a column, and never use a listed column for something it does not hold (a selling price is not a cost).',
 ].join('\n');
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
