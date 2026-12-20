@@ -215,7 +215,9 @@ describe('別視点のレビューの修正(1.14.0)', () => {
       'grid_set_page',
       'grid_open_rows',
       'grid_go_to_row',
+      'grid_select_rows',
       'grid_set_cells',
+      'grid_revert_changes',
     ]);
   });
 

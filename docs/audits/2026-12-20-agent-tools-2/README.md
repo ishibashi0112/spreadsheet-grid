@@ -11,7 +11,7 @@
 | 1 | 基準のゲート・この記録 | 済み(25d5610 = 2.1.0 と同じ packages/: tsc ×2 0・eslint 0・`vp test` 392 ファイル / 4,705 件) |
 | 2 | ハンドルの `getCapabilities()`・フィルター: `set_view` の文字の条件の種類と 2 つ目の条件、`set_advanced_filter`、`get_view` の読み取り | 済み(下の「段 2」。サイズの上限は PR のときに聞く) |
 | 3 | `set_page`・`open_rows`・`get_view` の開閉とページと列の固定・並び | 済み(下の「段 3」) |
-| 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 未着手 |
+| 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 済み(下の「段 4」) |
 | 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 未着手 |
 | 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 未着手 |
 | 7 | PR とマージの OK | 未着手 |
@@ -48,3 +48,14 @@
 - 列の固定と並び: 新しいオプション `allowColumnLayout`(既定 false。グリッドに `onColumnsChange` が要る)で `set_view` の入力に `pin`(`[{ column, side: left / right / none }]`)と `order`(列のキーの並び)が増える。`order` は書いた列の今の場所へ書いた順に入れる(書かない列・AI に見せない列は動かさない)。列のグループのある表では `order` を断る(グループの見出しの並びは `columns` の並びで決まるので、グループを崩す)。固定はできる。1 つでも誤りがあれば何も変えない。固定や並びだけを変えるときは `mode: "refine"`(`replace` で何も書かないと条件を消すため。道具の説明に書いた)。許していないときに `pin` / `order` が来たら断る。
 - テスト: core `gridAgentLayout.test.ts`(状態を持つハンドルの偽物で 23 件)、React 版 `gridAgentTools.integration.test.tsx` に本物のグリッド(ページ送り・行のグループ・展開行・列のグループ・`onColumnsChange`)の 6 件。既存のテストの道具の一覧を 6 つ(get_view / set_view / set_advanced_filter / set_page / open_rows / go_to_row)に。
 - ゲート: tsc ×2 0・eslint 0・`vp test` 395 ファイル / 4,762 件・Solid 版 typecheck と 608 件。
+
+## 段 4(2026-12-20)
+
+- `read_rows`: ツリーの表は行ごとに `tree`(`level`・`parent`・`children`(子があるか)・閉じた親は `open: false`)、行のグループの表はグループ行に `group`(道筋「関東 › 東京」)。親はエクスポートの `treeLevels` を前へ最大 1,000 行さかのぼって探し、最後の行の子の有無は次の 1 行を読んで決める。AI に見せない列でまとめたグループは道筋を出さない(`null`)。
+- 道具 `read_changes`(`readRows` を許したとき): 未保存の変更を行ごとに `{ key, cells: [{ column, saved, now }] }`。AI に見せない列の変更は数だけ `hiddenCells`。`start` / `count` で送り、`more` で続きを知らせる。行の追加と削除を追う表(`trackChanges={{ rows: true }}`)は `added` / `removed`(セルは見せる列だけ)と `columns`。変更を追わない表では断る。読むだけ・中身は外から来た文字の印(`untrustedContentHint`)。
+- 道具 `revert_changes`(`editCells` を許したとき): 未保存の変更を保存済みの値へ戻す。`rowKeys` は null ですべて(200 まで)。AI に見せない列に変更のある行は戻さず `skipped`(`hiddenColumns`)で返す(見せない値まで書き換えるため)。`set_cells` と同じく `confirm` を通し(文言 `agentRevertSummary`。要求に `rowKeys`)、ハンドルの `revertChanges` = 元に戻す 1 回。読み取り専用・読み込み中・変更を追わない表では何もしない。`set_cells` の確かめの流れは共通の `askConfirm` に(返す文は今までと同じ)。
+- 道具 `select_rows`(行のキーを見せる道具を許したとき): `action` = `set` / `add` / `remove` / `all` / `none`。行の選択(チェックボックス)の無い表では断る。キーは 200 まで、無いキーは `notFound`。1 行だけ選ぶ表(`rowSelection: 'single'`)は `all` と 2 つ以上のキーを断り、`add` は置き換え。`all` は絞り込み中なら見えている行だけ(見出しのチェックボックスと同じ。ハンドルの `selectAllRows` は絞り込みに関係なくすべてを選ぶので、見えている行のキーをエクスポートから 1,000 行ずつ取って足す。10,000 行を超えると断る)。「すべてを選んでから外す」形の選択(除外の一覧)はその形のまま書き換える。
+- `get_view` の `view` に `rowSelection`(形・選んだ数・キーを見せる道具を許したときはキーか除外の一覧を 200 まで)と `unsavedChanges`。
+- 道具の並び(すべて許したとき): get_view / set_view / set_advanced_filter / set_page / open_rows / go_to_row / read_rows / read_changes / read_selection / select_rows / set_cells / revert_changes。
+- テスト: core `gridAgentRows.test.ts`(状態を持つハンドルの偽物で 16 件)、React 版 `gridAgentTools.integration.test.tsx` に本物のグリッド(ツリー・行のグループ・`trackChanges={{ rows: true }}` + `applyRows`・行の選択の複数 / 1 行)の 6 件、Solid 版の比較テストに 1 件。React 版の本物のグリッドで `revert_changes` を確かめるときは `act` の外で呼ぶ(`act` の中では親の描き直しが終わるまで `getChanges()` が前の値のまま)。
+- ゲート: tsc ×2 0・eslint 0・`vp test` 396 ファイル / 4,784 件・Solid 版 typecheck と 609 件。

@@ -178,7 +178,7 @@ const statefulTarget = (caps: GridCapabilities = capabilities(), pageSizeFixed =
         }
       }
     }),
-    getChanges: () => ({ rowCount: 2, cellCount: 3 }),
+    getChanges: () => ({ rows: [], rowCount: 2, cellCount: 3 }),
   };
   return {
     target,
