@@ -13,7 +13,7 @@
 | 3 | `set_page`・`open_rows`・`get_view` の開閉とページと列の固定・並び | 済み(下の「段 3」) |
 | 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 済み(下の「段 4」) |
 | 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 済み(下の「段 5」) |
-| 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 進行中(下の「段 6」。レビューの所見は直した。ゲートとハーネスを回し直し、次に実アプリ 4 本) |
+| 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 済み(下の「段 6」。レビューと実アプリの所見はすべて直すかドキュメントに書いた。大きさは `/ai` の 3 つだけが上限を超える = PR のときに聞く) |
 | 7 | PR とマージの OK | 未着手 |
 
 ## 決めたこと
@@ -99,3 +99,50 @@ core(R1)と React 版・Solid 版・ドキュメント・デモ(R2)の 2 系統�
 | R2-09 | 外したグリッドのハンドルの `getCapabilities()` が外す前の値を返した | すべて無し・読み取り専用を返す |
 | R2-11 | `select_rows` が読む / 書く道具を許すだけで出て、行の選択というアプリの状態を AI が変えられた | 新しいオプション `allowRowSelection`(既定 `false`)で出す。行のキーを見せる道具が無いときは `all` / `none` だけ。2.2.0 で初めて出る道具なので前の版とは変わらない |
 | R2-12 | ドキュメントの大きさの数が古い | ビルドの後に測り直して直す |
+
+### 実アプリ 4 本の点検
+
+2.1.0 の上に段 5 までを入れて pack した版を、新しいアプリへ npm から入れて使った(ソースは `audit/dogfood/2026-12-20-agent-tools-2/`)。AI の代わりに Playwright が道具を呼び、画面とハンドルと道具の答えを比べた。
+
+| アプリ | 形 |
+| --- | --- |
+| D1 | React 19 + Vite。注文の表(列のグループ・ページ送り・詳細フィルター・変更の追跡)。`useGridAgentTools` の 12 の道具をすべて許し、本物の WebMCP(`registerGridAgentTools`)でも呼ぶ |
+| D2 | Solid 2.0 + Vite。部品表(BOM)のツリー(列のグループ・変更の追跡・AI に見せない列)。`createGridAgentTools`、`rowSelectionMode: 'single'` と `confirm` なしの形も |
+| D3 | Next.js 16(App Router)。売上の報告(行のグルーピング 4 つの設定・展開行・`/lite` のページ)。見せない列でまとめた形も |
+| D4 | React 18.3 + serverSide(擬似サーバー 10 万行)。`/lazy` と全部入りで同じ道具の呼び出しの答えを比べる |
+
+所見(高は無し)と対応:
+
+| ID | 所見 | 対応 |
+| --- | --- | --- |
+| D1-01 / D4-02 | 道具を続けて呼ぶと前の道具を待たずに動き、確認の画面の間に次の道具が表を変えられた(1.14.0 から) | 呼ばれた順に 1 つずつ動かし、確認の間は次も待つ。順番を待つ間に止めた呼び出しは何も変えずに断る(CHANGELOG の「修正」) |
+| D1-02 | 詳細フィルターのある表で `applyState` に今と同じ詳細フィルターと列フィルターを渡すと、並べ替えだけの画面が 1 枚挟まり件数が古いままだった(全部入りの本体。1.21.0 から) | core `engine/gridApi` で中身が同じなら今のオブジェクトを渡す(急ぐ印が外れなくなる)。結合テストは直す前に落ちることを確かめた(CHANGELOG の「修正」) |
+| D1-03 / D2-05 | `revert_changes` の確認の間に人が同じセルを打ち直すと、その値まで戻した | 戻す変更の今の値も比べ、変わっていれば何も戻さずに断る |
+| D1-04 | 列のグループのある表で `get_view` の `allowed` が並べ替えも使えると書いていた(`order` は断る) | 「固定だけ」と書く |
+| D1-05 | AI に見せない列を使う詳細フィルターでも `allowed` が変えられると書いていた | 「変えられない(ユーザーに頼む)」と書く |
+| D1-06 | `pin` に同じ列を 2 回書くと後のほうを黙って使った | 何も変えずに断る |
+| D1-07 / D3-07 | `read_rows` の `start` / `count` の文字の "10" を 0 と読んだ・`go_to_row` が `rowKey` と `index` の両方や整数でない `index` を黙って受けた・`open_rows` の `keys` を省くと「すべて」と読んだ | どれも断る(`open_rows` のすべては `keys: null`)。`go_to_row` と `read_rows` は 1.14.0 からなので CHANGELOG の「修正」 |
+| D1-08 / D2-04 / D4-04 | 絞り込み中の `select_rows` の `all` が、前に選んだほかの行を残した・ツリーの当たった行までの親も選んだ・serverSide の絞り込み中は全件を選んだ | 絞り込みに残る行だけに置き換え、当たらずに見せている親は入れない(エクスポートに `treeMatched` を足した = 公開 API の追加)。serverSide の絞り込み中の `all` は断る |
+| D1-09 | `useGridAgentTools` の設定を変えても、前に登録した道具は前の設定のまま | ドキュメント(登録し直す) |
+| D2-01 | 道具を作るときに options の getter をすべて読み、Solid 版で signal の getter を渡すと作った時点の値で固まった | 使うときに読む |
+| D2-02 / D2-03 | `open_rows` で閉じた親の中の行を開くと `changed` が 0・絞り込みの間の比べを描く前にしていた | 親を開く前に形を控え、描き直した後に読む |
+| D2-06 / D2-09 | `rowSelectionMode: 'single'` の表の `select_rows`・`set_cells` の確認の前に開いた行は断っても開いたまま | ドキュメント |
+| D2-08 | 止めたのに合わせて確認の画面が閉じたとき「断った」と返した | 「止めた」と返す |
+| D3-01 / D3-05 | 行のグループで `keys: null` と `column` を渡しても `column` を無視し、見せない列のグループも数えた | その列のグループだけを開閉し、見せない列のグループは開閉したことだけを `note` で添える(数は見せない) |
+| D3-02 | `registerGridAgentTools` を同じ名前で 2 回呼ぶと、前の登録を外すときに後の登録も外した | 名前ごとに今の持ち主を控え、自分の登録だけを外す |
+| D3-03 | `onColumnsChange` の無いグリッドで `pin` / `order` が `changed: true` を返した | 変わらなければ `dropped` で知らせて `changed` にしない |
+| D3-04 | 行のグループにまとめて画面で隠れた列を `read_rows` で読めなかった | 読める |
+| D3-06 | 行の並びから見せない列のグループの境が分かる | ドキュメント(位置の箇条) |
+| D4-01 | `/lite`・`/lazy` で、表に無い機能のハンドル(`getPageInfo` / `getGroupRows`)を呼んで開発時の警告が出た | `getCapabilities()` で無い機能は呼ばない |
+| D4-03 | serverSide で読み込んでいない行のキーを引けず、わけが分からなかった | 見つからないときに理由を添える |
+| D4-05 | `/lazy` で機能を読み込む間に呼ぶと「表がページに無い」とだけ返した | 読み込み中の可能性も言う |
+| D4-06 | `set_cells` に同じセルを 2 回・`select_rows` の `all` / `none` にキーを渡すと黙って片方を捨てた | 何も変えずに断る(`set_cells` は 1.14.0 から = CHANGELOG の「修正」) |
+
+### 確かめ(直した後)
+
+| 確かめ | 結果 |
+| --- | --- |
+| ゲート | `tsc -b` 0・`tsc -p tsconfig.vitest.json` 0・eslint 0・`vp test` 396 ファイル / 4,817 件・Solid 版の typecheck / test 67 ファイル 610 件 / test:ssr / test:prod・`build:lib`・`types:check`・`examples:check` 4 つ、すべて通過 |
+| ハーネス `t-agent-tools.mjs`(105 項目) | React 版・Solid 版とも Chromium 105 / 105(本物の WebMCP = `--enable-features=WebMCP` を含む)・Firefox と WebKitGTK 101 / 101(本物の WebMCP の 1 項目は Chromium だけなので SKIP) |
+| 2.1.0 との `t-diff.mjs`(`SSG_DIFF_HTML=1`、前 = 2.1.0 のタグの作業ツリー、後 = この作業。全部入りの入口) | React 版 39 / 40・Solid 版 36 / 40(既定の 5 シナリオ × 種 8、120 手ずつ)。差の出た 5 つはどれも属性の並び(`aria-readonly` / `aria-invalid` と `aria-controls` の順)か、ある手で作った行とセルの数で、1 つずつ回し直すと 4 つは同じ。残る Solid 版の label 種 7 は、2.1.0 どうし・この作業どうしでも同じ種で 3 回に 1 回ほど出る揺れ(前と後を入れ替えると出ない)。この作業が全部入りで変えたのはハンドルの `getCapabilities()`・`applyState` の詳細フィルターの渡し方(D1-02)・エクスポートの `treeMatched` だけで、どれも `t-diff.mjs` の操作では描き方に届かない |
+| 大きさ(`size:check`) | full 295.93 / lite 131.64 / standard 161.54 / lazy 187.25 / solid-full 321.04 / solid-lite 142.66 / solid-standard 178.05 / solid-lazy 204.19KB は上限の中(`getCapabilities()` と `treeMatched` の分 +0.3〜0.4KB)。上限を超えるのは `/ai` の 3 つ: ai 15.66(上限 15.6)/ ai-agent 34.19(18.9)/ solid-ai 16.35(16.3)KB。ドキュメントの数(道具だけで約 34.3KB、`GridAskBar` と一緒で約 38.7KB)は利用側で束ねた形で測った。設計の見込み 22〜25KB を約 10KB 外した(うち約 13KB は道具の英語の説明。AI に渡す文なので削ると道具の使われ方が落ちる)。上限は PR のときに聞く |
