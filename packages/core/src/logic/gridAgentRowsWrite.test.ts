@@ -611,6 +611,26 @@ describe('行を足す・消す道具の点検の直し(2.2.0)', () => {
     expect(await add({ insertRows: false, rowGroups: true })).toContain('grouped now');
     expect(await del({ deleteRows: false, rowGroups: true })).toContain('deleting rows is off');
     expect(await add({ insertRows: false })).toContain('adding rows is off');
+    // 本物の Claude の確かめ: get_view の allowed にも同じ理由を添える(作りで決まる理由だけ)。
+    const allowed = async (caps: Partial<GridCapabilities>) =>
+      (await run(agentOf(fake({ caps }).target), 'grid_get_view', {})).allowed as string[];
+    expect(await allowed({ insertRows: false, treeData: true, deleteRows: false })).toEqual(
+      expect.arrayContaining(['Adding rows: not available on this table (it is a tree).', 'Deleting rows: not available on this table (it is a tree).']),
+    );
+    expect(await allowed({ insertRows: false, rowGroups: true })).toContain('Adding rows: not available on this table (its rows are grouped now).');
+    expect(await allowed({ insertRows: false })).toContain('Adding rows: not available on this table.');
+  });
+
+  it('引用符ごと書いたキーも中身で引く(書いたままのキーがあればそちらが先。本物の Claude の確かめ)', async () => {
+    const grid = fake();
+    const agent = agentOf(grid.target);
+    expect(await run(agent, 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: '"2"' })).toMatchObject({ added: 1 });
+    expect(grid.rows().map((row) => row.id)).toEqual([1, 2, 100, 3, 4]);
+    expect(await run(agent, 'grid_delete_rows', { rowKeys: ['"3"'] })).toMatchObject({ deleted: 1 });
+    expect(grid.rows().map((row) => row.id)).toEqual([1, 2, 100, 4]);
+    expect((await run(agent, 'grid_add_rows', { rows: [{ cells: [] }], before: '"77"', after: null })).error).toContain(
+      'not in the current view',
+    );
   });
 
   it('キーが行の位置の表では、位置を指定して足した・消した後は読み直すまで行のキーを受けない(D3-01)', async () => {

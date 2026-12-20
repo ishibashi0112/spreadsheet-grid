@@ -364,12 +364,26 @@ const CELL_VALUE_SCHEMA = {
 };
 
 // 追加(2.2.0): 行のキーの形(数のキーを文字で書いた / その逆も試す)。
-const rowKeyForms = (raw: string | number): GridRowKey[] =>
+const baseRowKeyForms = (raw: string | number): GridRowKey[] =>
   typeof raw === 'number'
     ? [raw, String(raw)]
     : raw.trim() !== '' && Number.isFinite(Number(raw))
       ? [raw, Number(raw)]
       : [raw];
+// 追加(2.2.0 の本物の Claude の確かめ): 引用符ごと書いたキー(`"\"A-1010\""`。Haiku 5.5 が add_rows の after で 2 回)は、
+//   書いたままのキーの後に中身でも引きます(書いたままのキーがあればそちらが先)。
+const rowKeyForms = (raw: string | number): GridRowKey[] => {
+  const forms = baseRowKeyForms(raw);
+  if (typeof raw !== 'string' || raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) {
+    return forms;
+  }
+  try {
+    const inner: unknown = JSON.parse(raw);
+    return typeof inner === 'string' || typeof inner === 'number' ? [...forms, ...baseRowKeyForms(inner)] : forms;
+  } catch {
+    return forms;
+  }
+};
 
 // 追加(2.2.0): get_view で見せる行のグループの数と、open_rows で 1 回に渡せるキーの数の上限。
 const MAX_GROUPS = 100;
@@ -811,21 +825,12 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     };
   };
 
-  // AI が書いた行のキーを今の表示の行のキーへ(数のキーを文字で書いた / その逆も受ける)。
+  // AI が書いた行のキーを今の表示の行のキーへ(数のキーを文字で書いた / その逆、引用符ごと書いたキーも受ける)。
   const resolveRowKey = (target: GridAgentTarget, raw: unknown): GridRowKey | null => {
     if (typeof raw !== 'string' && typeof raw !== 'number') {
       return null;
     }
-    if (target.getViewRowIndex(raw) >= 0) {
-      return raw;
-    }
-    if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw)) && target.getViewRowIndex(Number(raw)) >= 0) {
-      return Number(raw);
-    }
-    if (typeof raw === 'number' && target.getViewRowIndex(String(raw)) >= 0) {
-      return String(raw);
-    }
-    return null;
+    return rowKeyForms(raw).find((form) => target.getViewRowIndex(form) >= 0) ?? null;
   };
 
   // 追加(実アプリの点検 D4-03): 行のキーが今の表示に無いときに添える文(serverSide は読み込んでいない行もキーで引けない)。
@@ -1339,13 +1344,32 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     return byRow;
   };
 
+  // 追加(2.2.0): 行を足せない・消せない表の作りの理由(木・行グルーピング・serverSide。ほかは null)。
+  //   変更(本物の Claude の確かめ): get_view の allowed にも添えます(「この表には行を足す機能が無い」と答えていた)。
+  const rowsOffDetail = (capabilities: GridCapabilities | undefined, adding: boolean): string | null =>
+    capabilities?.serverSide
+      ? 'it loads its rows from a server, so the app adds and deletes them'
+      : capabilities?.treeData
+        ? 'it is a tree'
+        : adding && capabilities?.rowGroups
+          ? 'its rows are grouped now'
+          : null;
+  const rowsOffReason = (capabilities: GridCapabilities | undefined, adding: boolean): string =>
+    rowsOffDetail(capabilities, adding) ?? `${adding ? 'adding' : 'deleting'} rows is off for it`;
+
   // 追加(2.2.0): get_view の allowed の、行を足す・消す道具の行(使えない表・今は書けない表)。
-  const describeRowsPermission = (available: boolean, capabilities: GridCapabilities | undefined, tool: string): string =>
-    !available
-      ? 'not available on this table'
-      : capabilities?.readOnly
-        ? 'not now (the table is read-only or loading rows)'
-        : `allowed (${tool})`;
+  const describeRowsPermission = (
+    available: boolean,
+    capabilities: GridCapabilities | undefined,
+    tool: string,
+    adding: boolean,
+  ): string => {
+    if (!available) {
+      const detail = rowsOffDetail(capabilities, adding);
+      return detail ? `not available on this table (${detail})` : 'not available on this table';
+    }
+    return capabilities?.readOnly ? 'not now (the table is read-only or loading rows)' : `allowed (${tool})`;
+  };
 
   // ── 道具 ──
 
@@ -1409,6 +1433,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
                   target.insertRows !== undefined && capabilities?.insertRows === true,
                   capabilities,
                   toolName('add_rows'),
+                  true,
                 )}.`,
               ]
             : []),
@@ -1418,6 +1443,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
                   target.deleteRows !== undefined && capabilities?.deleteRows === true,
                   capabilities,
                   toolName('delete_rows'),
+                  false,
                 )}.`,
               ]
             : []),
@@ -3087,14 +3113,6 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
 
   // 追加(2.2.0): 行を足す・消す道具(標準の右クリックの「行を挿入」「行を削除」と同じ表。confirm を通す。元に戻す 1 回)。
   // 変更(2.2.0 の実アプリの点検 D3-09 / D4-06): 使えない理由(サーバーから読む表・ツリーデータ・行のグループ)も言います。
-  const rowsOffReason = (capabilities: GridCapabilities | undefined, adding: boolean): string =>
-    capabilities?.serverSide
-      ? 'it loads its rows from a server, so the app adds and deletes them'
-      : capabilities?.treeData
-        ? 'it is a tree'
-        : adding && capabilities?.rowGroups
-          ? 'its rows are grouped now'
-          : `${adding ? 'adding' : 'deleting'} rows is off for it`;
   const noRows = (target: GridAgentTarget, adding: boolean): string =>
     `Rows cannot be ${adding ? 'added to' : 'deleted from'} this table (${rowsOffReason(capabilitiesOf(target), adding)}).`;
   // 変更(2.2.0 の実アプリの点検 D3-03): 読み取り専用と、待てばよいとき(読み込み中・前の変更がまだ表に出ていない)を分けます
