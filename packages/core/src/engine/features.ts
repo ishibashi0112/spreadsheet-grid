@@ -50,7 +50,7 @@ import type {
 import type { ExportCommands } from './exportCommands';
 import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { NewRowController } from './newRowController';
-import type { PageFrame, PageSetup, PaginationController } from './paginationController';
+import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { MultiRangeSelectionController, MultiRangeSelectionCore } from './multiRangeSelection';
 import type { RowEditController, RowEditCore } from './rowEditController';
@@ -371,31 +371,22 @@ export const createInertExcelShortcutCommands = <T extends object,>(): ExcelShor
 });
 
 // 追加(1.15.0 / ページ送り): pagination が無いときの代役: ページを区切らない(今のページは null)。
-//   変更(2.2.0 / 機能の配線を core へ): setup は「ページ送りなし」、derive は区切る前の行モデルのまま(同じ行モデルの間は同じ参照)。
-const NO_PAGE_SETUP: PageSetup = { options: null, autoPageSize: null };
-export const createInertPaginationController = <T extends object,>(): PaginationController<T> => {
-  let frame: PageFrame<T> | null = null;
-  return {
-    setup: () => NO_PAGE_SETUP,
-    derive: (_setup, base) => (frame?.rowModel === base ? frame : (frame = { window: null, rowModel: base, context: null })),
-    pageView: () => null,
-    historyLocator: (locator) => locator,
-    resolveWindow: () => null,
-    wrapRowModel: (base) => base,
-    align: noop,
-    revealIn: (_context, _inputs, row) => row,
-    update: noop,
-    notify: noop,
-    setPage: noop,
-    setPageSize: noop,
-    applyState: noop,
-    getPageInfo: () => null,
-    currentWindow: () => null,
-    reveal: (row) => row,
-    toAbsolute: (row) => row,
-    dispose: noop,
-  };
-};
+export const createInertPaginationController = <T extends object,>(): PaginationController<T> => ({
+  resolveWindow: () => null,
+  wrapRowModel: (base) => base,
+  align: noop,
+  revealIn: (_context, _inputs, row) => row,
+  update: noop,
+  notify: noop,
+  setPage: noop,
+  setPageSize: noop,
+  applyState: noop,
+  getPageInfo: () => null,
+  currentWindow: () => null,
+  reveal: (row) => row,
+  toAbsolute: (row) => row,
+  dispose: noop,
+});
 
 // 追加(1.10.0 / 入力行): newRow が無いときの代役: 入力行を足さない。
 export const createInertNewRowController = <T extends object,>(): NewRowController<T> => ({

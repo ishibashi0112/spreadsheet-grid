@@ -28,6 +28,7 @@ import type {
   GridContextMenuTarget,
   GridLabelRow,
   GridRangeDecoration,
+  GridPaginationContext,
   GridRowKey,
   GridSelection,
   GridSelectEditorOption,
@@ -177,7 +178,10 @@ import {
   createClipboardController,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
 import { createPointerInteractionsController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pointerInteractionsController';
-import { createHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
+import {
+  createHistoryRowLocator,
+  pageHistoryRowLocator,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 // 追加(1.15.0 / ページ送り): ページの中の番号と通し番号の読み替え・読み込み中の骨組みの行・ページをまたぐラベル行の固定(React 版と同じ)。
 import {
   createLoadingPlaceholderRowModel,
@@ -1330,21 +1334,16 @@ function GridShellBody<T extends object>(
   //   ページ送りの実体は engine.pagination(core engine/paginationController。機能 pagination が無ければ代役 = 区切らない)。
   //   区切る前の行モデル(baseRowModel)を今のページだけの行モデルに包み(番号はページの中の番号)、入力行はその後ろ = 最後のページ
   //   だけに重ねます。公開の行の番号(ハンドル・通知・renderCell の ctx・aria-rowindex・行番号)は rowModel().pageStart を足した通し番号。
-  //   変更(2.2.0 / 機能の配線を core へ。React 版と同じ): pagination prop の読み方・自動の大きさ(行の高さが変わる表 = autoHeight
-  //   では使わない。開発時に 1 回警告)・今のページと行モデル・下部バーへ渡す今のページは core の部品(setup / derive)が決めます。
-  //   機能の部品(paginationPart)を読むのは、後から読む表で機能が届いたら差し替えたコントローラで決め直すため(engineResolvers と
-  //   同じ)。本体の見える高さは autoPageSize のときだけ読みます(setup が関数を呼ぶ = 見える高さの変化を追うのはそのときだけ)。
   const paginationPart = featureOf('pagination');
-  const pageSetup = createMemo(() => {
-    paginationPart();
-    return engine.pagination.setup(
-      props.pagination,
-      props.autoHeight ?? false,
-      () => viewportHeight() - headerHeight(),
-      rowHeight(),
-    );
+  const paginationOptions = createMemo(() => paginationPart()?.resolvePaginationOptions(props.pagination) ?? null);
+  // 行の高さが変わる表(autoHeight)では autoPageSize を使わず pageSize(開発時に 1 回警告)。
+  const autoPageSizeWanted = () => paginationOptions()?.autoPageSize === true;
+  const autoPageSizeValue = createMemo(() => {
+    const part = paginationPart();
+    return autoPageSizeWanted() && !(props.autoHeight ?? false) && part
+      ? part.resolveAutoPageSize(viewportHeight() - headerHeight(), rowHeight())
+      : null;
   });
-  const paginationOptions = () => pageSetup().options;
   const baseRowCount = createMemo(() => baseRowModel().getRowCount());
   // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
   const loadingEmpty = createMemo(() => loading() && baseRowCount() === 0);
@@ -1360,18 +1359,23 @@ function GridShellBody<T extends object>(
       paginationActive: paginationOptions() !== null,
       paginationOptions: paginationOptions(),
       rowCount: baseRowCount(),
-      autoPageSize: pageSetup().autoPageSize,
+      autoPageSize: autoPageSizeValue(),
       hasNewRow: newRowActive() && !loadingEmpty(),
     }),
   );
   const uiPage = createMemo(() => pageUi().page);
   const uiPageSize = createMemo(() => pageUi().pageSize);
-  // 今のページ(window)・今のページだけの行モデル・下部バーへ渡す今のページと操作(中身が同じ間は同じ参照)。
-  const pageFrame = createMemo(() =>
-    engine.pagination.derive(pageSetup(), baseRowModel(), uiPage(), uiPageSize(), engine.gridApi.handle),
+  const pageWindow = createMemo(() =>
+    engine.pagination.resolveWindow({
+      active: paginationOptions() !== null,
+      options: paginationOptions(),
+      rowCount: baseRowCount(),
+      page: uiPage(),
+      pageSize: uiPageSize(),
+      autoPageSize: autoPageSizeValue(),
+    }),
   );
-  const pageWindow = createMemo(() => pageFrame().window);
-  const pageRowModel = createMemo(() => pageFrame().rowModel);
+  const pageRowModel = createMemo(() => engine.pagination.wrapRowModel(baseRowModel(), pageWindow()));
   // 追加(1.15.0 の実アプリの点検 PG1-03): コピー / 切り取りを控えたページの先頭の行(ページ送りが無ければ 0。無いときは
   //   pageWindow を読まない)。
   const copyPageStart = () => (paginationOptions() === null ? 0 : (pageWindow()?.firstRow ?? 0));
@@ -1579,6 +1583,8 @@ function GridShellBody<T extends object>(
     autoHeight: () => props.autoHeight ?? false,
     hasAutoHeightColumn: () => vertical().hasAutoHeightColumn,
     viewRowCount,
+    // 追加(1.15.0 / ページ送り): autoPageSize は行の高さが変わる表では使えない(pageSize で区切る)。
+    autoPageSizeWithAutoHeight: () => autoPageSizeWanted() && (props.autoHeight ?? false),
     globalFilterText,
     columnFilterCount: () => Object.keys(columnFilters()).length,
     trackChangesUnavailable: () =>
@@ -2962,7 +2968,7 @@ function GridShellBody<T extends object>(
   // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます(React 版と同じ)。
   const historyRowLocator = createMemo(() => {
     const locator = createHistoryRowLocator(fullRowModel(), treeStage());
-    return engine.pagination.historyLocator(locator, pageWindow());
+    return pageWindow() === null ? locator : pageHistoryRowLocator(locator, pageStart(), engine.pagination.reveal);
   });
   connectController(history, () => ({
     rows: rows(),
@@ -5399,9 +5405,23 @@ function GridShellBody<T extends object>(
     : () => null;
   const liveDerivedSummary = createLiveObject(DERIVED_SUMMARY_KEYS, derivedSummary);
   // 追加(1.15.0 / ページ送り): 下部バー(既定のページ送りの部品と renderBottomBar の ctx.pagination)へ渡す今のページと操作(React 版と同じ)。
-  //   変更(2.2.0): core の部品が決めます(pageFrame。中身が同じ間は同じ参照。ページの操作はハンドルと同じ = 編集中ならエディタを
-  //   確定してから替える)。
-  const paginationContext = createMemo(() => pageFrame().context);
+  const paginationContext = createMemo((): GridPaginationContext | null => {
+    const window = pageWindow();
+    const options = paginationOptions();
+    return window === null || options === null
+      ? null
+      : {
+          page: window.page,
+          pageCount: window.pageCount,
+          pageSize: window.pageSize,
+          rowCount: window.rowCount,
+          firstRow: window.firstRow,
+          pageSizeOptions: options.pageSizeOptions,
+          // ハンドルと同じ(編集中ならエディタを確定してから替える)。
+          setPage: engine.gridApi.handle.setPage,
+          setPageSize: engine.gridApi.handle.setPageSize,
+        };
+  });
   const slotContext = createMemo((): SpreadsheetGridSlotContext<T> => {
     const filteredRows = getFilteredRows();
     return {

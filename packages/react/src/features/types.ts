@@ -67,6 +67,7 @@ import type {
   nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRowFeatureParts';
+import type { resolveAutoPageSize, resolvePaginationOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/paginationFeatureParts';
 import type {
   createCellSpanLayoutResolver,
   resolveCellSpanPlacement,
@@ -549,10 +550,11 @@ export type ReactGridFeatures = {
   newRow?: NonNullable<GridCoreFeatures['newRow']> & FeatureLocaleDefaults & {
     resolveNewRowPlaceholder: typeof resolveNewRowPlaceholder;
   } | undefined;
-  // ページ送り(1.15.0 / pagination): ページの包みとページの状態(core。行モデルを今のページだけにするコントローラ)+ 下部バーの右
-  //   (と下部バーを出さない表の帯)のページ送りの部品と文言の既定。
-  //   変更(2.2.0 / 機能の配線を core へ): prop の解決と自動のページの大きさはコントローラ(setup / derive)へ移しました。
+  // ページ送り(1.15.0 / pagination): ページの包みとページの状態(core。行モデルを今のページだけにするコントローラ)+ prop の解決・
+  //   自動のページの大きさ・ページのボタンの並び + 下部バーの右(と下部バーを出さない表の帯)のページ送りの部品と文言の既定。
   pagination?: NonNullable<GridCoreFeatures['pagination']> & FeatureLocaleDefaults & {
+    resolvePaginationOptions: typeof resolvePaginationOptions;
+    resolveAutoPageSize: typeof resolveAutoPageSize;
     Pager: typeof GridPager;
   } | undefined;
   // セルの結合(1.16.0 / cellSpan): 結合の表・選択の広げ方・書き込みの決まり(core。エンジンのコントローラ)+ 行ごとの描き方と

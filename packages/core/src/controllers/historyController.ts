@@ -102,6 +102,20 @@ export const createHistoryRowLocator = <T extends object,>(
   };
 };
 
+// 追加(1.15.0 / ページ送り): ページ送りのときの位置の引き方。locator は区切る前の行モデルで作ったもの(通し番号)。記録する位置は
+//   ページの中の番号なので pageStart を足して行のキーを引き、戻すときはその行のページへ替えて(reveal)ページの中の番号を返します。
+export const pageHistoryRowLocator = (
+  locator: HistoryRowLocator,
+  pageStart: number,
+  reveal: (absRow: number) => number,
+): HistoryRowLocator => ({
+  getRowKey: (viewIndex) => (viewIndex < 0 ? undefined : locator.getRowKey(viewIndex + pageStart)),
+  viewIndexOf: (rowKey) => {
+    const absolute = locator.viewIndexOf(rowKey);
+    return absolute < 0 ? -1 : reveal(absolute);
+  },
+});
+
 // 追加(2.0.2 / 総点検 P6-01): 範囲の上下左右(start / end の向きによらない)。
 const rangeBounds = (selection: Extract<GridSelection, { type: 'cell' }>) => {
   const { start, end } = selection.range;
