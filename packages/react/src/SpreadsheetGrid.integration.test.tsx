@@ -1052,6 +1052,51 @@ describe('applyState(dogfood)', () => {
       restore();
     }
   });
+
+  // 追加(2.2.0 の実アプリの点検 D1-02): 詳細フィルターのある表でも、中身の同じ詳細フィルターを渡したときに目印が外れない
+  //   (reducer が前のオブジェクトへ差し替えた filters を作り、列フィルターの絞り込みが遅れていた。1.21.0 から)。
+  it('D1-02: 詳細フィルターのある表で同じ詳細フィルターと列フィルターを渡しても、並べ替えだけの画面を挟まない', () => {
+    const restore = installJsdomLayoutStubs();
+    try {
+      const ref = createRef<SpreadsheetGridHandle<Row>>();
+      const many: Row[] = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, name: `n${i + 1}`, qty: i }));
+      const commits: string[][] = [];
+      const names = () =>
+        Array.from(document.querySelectorAll('.ssg-center-pane .ssg-body-cell[data-ssg-col-key="name"]')).map(
+          (cell) => cell.textContent ?? '',
+        );
+      render(
+        <Profiler id="grid" onRender={() => commits.push(names())}>
+          <SpreadsheetGrid
+            ref={ref}
+            columns={columns.map((column) => ({ ...column, filterType: 'text' as const }))}
+            rows={many}
+            rowKeyGetter={(r) => r.id}
+            height={400}
+            enableAdvancedFilter
+            initialState={{ filters: { globalText: '', columnFilters: {}, advancedFilter: { join: 'and', items: [{ columnKey: 'name', filter: { kind: 'text', value: 'n' } }] } } }}
+          />
+        </Profiler>,
+      );
+      expect(names()).toEqual(['n1', 'n2', 'n3', 'n4', 'n5', 'n6']);
+      commits.length = 0;
+      act(() => {
+        const current = ref.current!.getState().filters;
+        ref.current?.applyState({
+          filters: {
+            globalText: '',
+            columnFilters: { name: { kind: 'text', value: 'n2' } },
+            advancedFilter: structuredClone(current.advancedFilter ?? null),
+          },
+          sort: [{ columnKey: 'qty', direction: 'desc' }],
+        });
+      });
+      expect(names()).toEqual(['n2']);
+      expect(commits.filter((names) => names.length > 1)).toEqual([]);
+    } finally {
+      restore();
+    }
+  });
 });
 // 追加(dogfood DU-07): チップバーとフィルターの管理は、select / set の値をラベルで、数値の条件を列の valueFormatter で出す。
 describe('フィルターの要約の表示(dogfood DU-07)', () => {

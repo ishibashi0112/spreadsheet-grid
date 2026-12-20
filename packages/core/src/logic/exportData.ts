@@ -93,6 +93,9 @@ export const buildGridExportData = <T extends object,>({
     getLabelLine || totalLine || getGroupLine || pinnedTop || pinnedBottom ? [] : undefined;
   // 追加(1.9.0 / ツリーデータ): rows と同じ長さの木の深さ(データの行でない行は null)。
   const treeLevels: (number | null)[] | undefined = getTreeCell ? [] : undefined;
+  // 追加(2.2.0): rows と同じ長さの、絞り込みで当たった行か(当たった行までの親は false)。false の行があるときだけ返します。
+  const treeMatched: (boolean | null)[] | undefined = getTreeCell ? [] : undefined;
+  let hasUnmatched = false;
   // 追加(1.14.0 / エージェントの道具): rows と同じ長さの行のキー(データの行でない行は null)。
   const rowKeys: (GridRowKey | null)[] | undefined = getRowKey ? [] : undefined;
   // 追加(1.14.0 / エージェントの道具): rowSlice の読み飛ばす数と残りの数。
@@ -111,6 +114,7 @@ export const buildGridExportData = <T extends object,>({
       rows.push(dataCells(row));
       rowKinds?.push('pinned');
       treeLevels?.push(null);
+      treeMatched?.push(null);
       rowKeys?.push(null);
     }
   };
@@ -138,6 +142,7 @@ export const buildGridExportData = <T extends object,>({
         );
         rowKinds?.push('group');
         treeLevels?.push(null);
+        treeMatched?.push(null);
         rowKeys?.push(null);
         continue;
       }
@@ -151,6 +156,7 @@ export const buildGridExportData = <T extends object,>({
         );
         rowKinds?.push('label');
         treeLevels?.push(null);
+        treeMatched?.push(null);
         rowKeys?.push(null);
       }
       continue;
@@ -171,6 +177,10 @@ export const buildGridExportData = <T extends object,>({
       const tree = getTreeCell(rowIndex);
       rows.push(dataCells(row, tree));
       treeLevels?.push(tree ? tree.level : null);
+      treeMatched?.push(tree ? tree.matched !== false : null);
+      if (tree?.matched === false) {
+        hasUnmatched = true;
+      }
       continue;
     }
     rows.push(dataCells(row));
@@ -189,6 +199,7 @@ export const buildGridExportData = <T extends object,>({
     );
     rowKinds?.push('total');
     treeLevels?.push(null);
+    treeMatched?.push(null);
     rowKeys?.push(null);
   }
   // 追加(1.2.0 / RV3-要望): 下の固定行を合計行の下に置くときは、合計行の後へ。
@@ -197,7 +208,8 @@ export const buildGridExportData = <T extends object,>({
   }
 
   const data: GridExportData = rowKinds ? { columns: exportColumns, rows, rowKinds } : { columns: exportColumns, rows };
-  const withTree = treeLevels ? { ...data, treeLevels } : data;
+  const withLevels = treeLevels ? { ...data, treeLevels } : data;
+  const withTree = treeMatched && hasUnmatched ? { ...withLevels, treeMatched } : withLevels;
   const withKeys = rowKeys ? { ...withTree, rowKeys } : withTree;
   return unloadedRows > 0 ? { ...withKeys, unloadedRows } : withKeys;
 };

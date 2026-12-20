@@ -429,6 +429,23 @@ describe('ツリーデータのハンドル', () => {
     engine.dispose();
   });
 
+  // 追加(2.2.0 / 実アプリの点検 D2-04): 絞り込んだツリーで当たらずに見せている親は treeMatched が false。
+  it('絞り込んだツリーのエクスポートは、当たらない親に treeMatched の false を付ける(絞り込みが無ければ付けない)', () => {
+    const { engine, api, render } = setupHandle();
+    render();
+    expect(api.handle.getExportData()).not.toHaveProperty('treeMatched');
+    engine.store.dispatch(gridActions.setColumnFilter('name', { kind: 'text', value: '東京' }));
+    render();
+    const data = api.handle.getExportData();
+    expect(data.rows.map((cells) => cells[0]?.text)).toEqual(['本社', '営業部', '東京']);
+    expect(data.treeMatched).toEqual([false, false, true]);
+    // 選んだ範囲(表示の行モデルから読む経路)も同じ。
+    api.handle.selectRange({ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } });
+    render();
+    expect(api.handle.getExportData({ scope: 'selection' }).treeMatched).toEqual([false, true]);
+    engine.dispose();
+  });
+
   it('木の列のセルのキーで開閉し、ほかの列では使わない', () => {
     const { engine, api, render, notified } = setupHandle();
     expect(api.toggleTreeCell({ row: 0, col: 1 }, false)).toBe(false);

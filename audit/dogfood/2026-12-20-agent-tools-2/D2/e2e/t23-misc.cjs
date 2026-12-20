@@ -1,0 +1,42 @@
+const { open, show } = require('./lib.cjs')
+const settle = (t) => t.page.waitForTimeout(400)
+;(async () => {
+  const t = await open()
+  show('set_page', await t.run('bom_set_page', { page: 2, pageSize: null }))
+  show('set_page nulls', await t.run('bom_set_page', { page: null, pageSize: null }))
+  show('unknown tool', await t.run('bom_delete_rows', {}))
+  show('JSON string input', await t.run('bom_go_to_row', '{"rowKey":"P5-4","index":null,"column":"qty"}'))
+  show('broken JSON', await t.run('bom_go_to_row', '{"rowKey":'))
+  // set_cells は閉じた親を開くか
+  await t.clearLog()
+  const r = await t.page.evaluate(() => {
+    window.__ctl = new AbortController()
+    window.__pendingCall = window.agentTools.execute('bom_set_cells', { edits: [{ rowKey: 'P5-3-3-3', column: 'qty', value: 2 }] }, { signal: window.__ctl.signal })
+    return true
+  })
+  await t.page.waitForSelector('#confirm-summary')
+  const openedBeforeConfirm = (await t.appLog()).filter((l) => l.type === 'treeOpen').map((l) => l.value)
+  // AI の側で止める
+  await t.page.evaluate(() => window.__ctl.abort())
+  const aborted = await t.finish()
+  await settle(t)
+  show('abort during confirm', { aborted, dialogGone: !(await t.page.$('#confirm-summary')), openedBeforeConfirm, qty: await t.page.evaluate(() => window.__app.rows().find((r) => r.partNo === 'P5-3-3-3').qty) })
+  // 書く
+  await t.clearLog()
+  await t.start('bom_set_cells', { edits: [{ rowKey: 'P5-3-3-3', column: 'qty', value: 2 }] })
+  await t.page.waitForSelector('#confirm-summary')
+  await t.page.click('#confirm-ok')
+  const w = await t.finish()
+  await settle(t)
+  const scr = await t.screenRows()
+  show('set_cells into closed subtree', { w, treeOpen: (await t.appLog()).filter((l) => l.type === 'treeOpen').map((l) => l.value), onScreen: scr.some((s) => s.key === 'P5-3-3-3'), viewIdx: await t.grid((g) => g.getViewRowIndex('P5-3-3-3')) })
+  // 並べ替え(きょうだいの中)と read_rows / go_to_row の位置
+  const sv = await t.run('bom_set_view', { mode: 'replace', filters: [], sort: [{ column: 'unitCost', direction: 'desc' }], search: null, hide: null, show: null })
+  show('sort unitCost desc', sv)
+  const rr = await t.run('bom_read_rows', { start: 0, count: 8, columns: ['name', 'unitCost'] })
+  show('read_rows after sort', rr.rows.map((r) => `${r.key} L${r.tree.level} ${r.cells.join(' / ')}`))
+  const g = await t.run('bom_go_to_row', { rowKey: null, index: 5, column: null })
+  show('go_to_row index 5 after sort', { g, expected: rr.rows[5].key })
+  show('warnings', t.warnings().map((w) => w.text.slice(0, 160)))
+  await t.browser.close()
+})()

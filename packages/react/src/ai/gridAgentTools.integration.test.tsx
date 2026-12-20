@@ -141,21 +141,38 @@ const checkStrict = (schema: unknown, path = '$'): string[] => {
 };
 
 describe('createGridAgentTools', () => {
-  it('既定は見え方の 3 つ、許すと読む・書く道具が増え、名前の頭は name(使えない文字は _)', () => {
+  it('既定は見え方の 6 つ、許すと読む・書く道具が増え、名前の頭は name(使えない文字は _)', () => {
     const grid = createRef<SpreadsheetGridHandle<Row>>();
     expect(createGridAgentTools({ grid, columns }).definitions.map((tool) => tool.name)).toEqual([
       'grid_get_view',
       'grid_set_view',
+      'grid_set_advanced_filter',
+      'grid_set_page',
+      'grid_open_rows',
       'grid_go_to_row',
     ]);
-    const all = createGridAgentTools({ grid, columns, name: '在庫 table', readRows: true, readSelection: true, editCells: true });
+    const all = createGridAgentTools({
+      grid,
+      columns,
+      name: '在庫 table',
+      readRows: true,
+      readSelection: true,
+      editCells: true,
+      allowRowSelection: true,
+    });
     expect(all.definitions.map((tool) => tool.name)).toEqual([
       '___table_get_view',
       '___table_set_view',
+      '___table_set_advanced_filter',
+      '___table_set_page',
+      '___table_open_rows',
       '___table_go_to_row',
       '___table_read_rows',
+      '___table_read_changes',
       '___table_read_selection',
+      '___table_select_rows',
       '___table_set_cells',
+      '___table_revert_changes',
     ]);
     for (const tool of all.definitions) {
       expect(tool.name).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
@@ -168,6 +185,15 @@ describe('createGridAgentTools', () => {
       untrustedContentHint: true,
     });
     expect(all.tools.find((tool) => tool.name.endsWith('set_cells'))?.annotations).toEqual({ readOnlyHint: false, consequentialHint: true });
+    expect(all.tools.find((tool) => tool.name.endsWith('read_changes'))?.annotations).toEqual({
+      readOnlyHint: true,
+      untrustedContentHint: true,
+    });
+    expect(all.tools.find((tool) => tool.name.endsWith('revert_changes'))?.annotations).toEqual({
+      readOnlyHint: false,
+      consequentialHint: true,
+    });
+    expect(all.tools.find((tool) => tool.name.endsWith('select_rows'))?.annotations).toEqual({ readOnlyHint: false });
   });
 
   it('get_view は列・今の条件・件数・選択を返し、行のデータは返さない', async () => {
@@ -332,7 +358,7 @@ describe('createGridAgentTools', () => {
     const empty = createGridAgentTools<Row>({ grid: () => null, columns, editCells: true });
     expect(await empty.execute('grid_get_view', {})).toEqual({
       ok: false,
-      error: 'The table is not on the page now (or the grid handle is not connected to the tools).',
+      error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.',
     });
     expect((await empty.execute('grid_nope', {})).ok).toBe(false);
     const { call } = setup({ editCells: true });
@@ -358,6 +384,7 @@ describe('useGridAgentTools', () => {
       columnHints: { stock: '個' },
       readRows: { maxRows: 2 },
       editCells: true,
+      allowRowSelection: true,
       confirm: (request) => {
         confirmCalls.push(confirmAnswer);
         summaries.push(request.summary);
@@ -384,9 +411,15 @@ describe('useGridAgentTools', () => {
     expect(seen[0]?.definitions.map((tool) => tool.name)).toEqual([
       'inventory_get_view',
       'inventory_set_view',
+      'inventory_set_advanced_filter',
+      'inventory_set_page',
+      'inventory_open_rows',
       'inventory_go_to_row',
       'inventory_read_rows',
+      'inventory_read_changes',
+      'inventory_select_rows',
       'inventory_set_cells',
+      'inventory_revert_changes',
     ]);
     // 上限は 2 行(readRows: { maxRows: 2 })
     let read: GridAgentToolOutput | undefined;
@@ -590,5 +623,437 @@ describe('ツリーデータの閉じた親(実アプリの点検 AT3-02 / AT3-0
     const output = await call('tasks_set_cells', { edits: [{ rowKey: 'b2', column: 'hours', value: 9 }] });
     expect(output).toMatchObject({ ok: true, written: 1 });
     expect(currentTreeRows.find((row) => row.id === 'b2')?.hours).toBe(9);
+  });
+});
+// 追加(2.2.0 / エージェントの道具を広げる): 詳細フィルターと 2 つの条件のある本物のグリッドで、文字の条件の種類・2 つ目の
+//   条件・set_advanced_filter・get_view の使える機能を確かめます。
+function AdvancedHarness({ gridRef }: { gridRef: RefObject<SpreadsheetGridHandle<Row> | null> }) {
+  const [rows, setRows] = useState(initialRows);
+  return (
+    <SpreadsheetGrid
+      ref={gridRef}
+      columns={columns}
+      rows={rows}
+      onRowsChange={setRows}
+      rowKeyGetter={(row) => row.id}
+      enableColumnFilter
+      enableGlobalFilter
+      enableAdvancedFilter
+      filterConditions={2}
+    />
+  );
+}
+
+describe('絞り込みの道具を広げる(2.2.0)', () => {
+  const setupAdvanced = () => {
+    const grid = createRef<SpreadsheetGridHandle<Row>>();
+    render(<AdvancedHarness gridRef={grid} />);
+    const agent = createGridAgentTools<Row>({ grid, columns, name: 'inventory' });
+    const call = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      let output: GridAgentToolOutput | undefined;
+      await act(async () => {
+        output = await agent.execute(name, input);
+      });
+      return output as GridAgentToolOutput & Record<string, unknown>;
+    };
+    return { grid, call };
+  };
+  const view = (filters: unknown[]) => ({ mode: 'replace', filters, sort: null, search: null, hide: [], show: [] });
+  const condition = (column: string, op: string, value: string | null, join: string | null = null) => ({
+    column,
+    op,
+    value,
+    values: null,
+    to: null,
+    join,
+  });
+
+  it('get_view は使える機能と詳細フィルターの許しを返し、2 つ目の条件を使える列に印を付ける', async () => {
+    const { call } = setupAdvanced();
+    const output = await call('inventory_get_view');
+    expect(output.features).toMatchObject({ advancedFilter: true, filterConditions: 2, columnFilters: true, search: true });
+    expect((output.allowed as string[]).join('\n')).toContain('Advanced filter: allowed (inventory_set_advanced_filter)');
+    expect((output.columns as string[]).find((line) => line.startsWith('- stock'))).toContain('second condition allowed');
+    expect((output.view as Record<string, unknown>).advancedFilter).toBeNull();
+  });
+
+  it('set_view の 2 つ目の条件(または)と「で始まる」で表が絞られ、get_view が同じ形で読み返す', async () => {
+    const { call, grid } = setupAdvanced();
+    const output = await call(
+      'inventory_set_view',
+      view([condition('stock', '>=', '100'), condition('stock', '<=', '5', 'or'), condition('name', 'startsWith', 'ボ')]),
+    );
+    expect(output).toMatchObject({ ok: true, changed: true, dropped: [] });
+    // 在庫 240(ボールペン)だけ(付箋 5 とチェア 0 は「ボ」で始まらない)。
+    expect(grid.current!.getRowCounts().shown).toBe(1);
+    const read = await call('inventory_get_view');
+    expect((read.view as { filters: unknown[] }).filters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ column: 'stock', op: '>=', value: '100', join: null }),
+        expect.objectContaining({ column: 'stock', op: '<=', value: '5', join: 'or' }),
+        expect.objectContaining({ column: 'name', op: 'startsWith', value: 'ボ', join: null }),
+      ]),
+    );
+  });
+
+  it('set_advanced_filter は「または」のまとまりで絞り、get_view が読み返し、null で外す', async () => {
+    const { call, grid } = setupAdvanced();
+    const filter = {
+      join: 'or',
+      items: [
+        { column: 'stock', op: 'greaterThanOrEqual', value: '200', to: null, values: null },
+        {
+          join: 'and',
+          items: [
+            { column: 'warehouse', op: 'anyOf', value: null, to: null, values: ['大阪'] },
+            { column: 'stock', op: 'lessThan', value: '10', to: null, values: null },
+          ],
+        },
+      ],
+    };
+    const output = await call('inventory_set_advanced_filter', { filter });
+    expect(output).toMatchObject({ ok: true, changed: true, rowCounts: { shown: 2, total: 4 } });
+    expect(grid.current!.getState().filters.advancedFilter?.join).toBe('or');
+    const read = await call('inventory_get_view');
+    expect((read.view as { advancedFilter: unknown }).advancedFilter).toEqual(filter);
+    const cleared = await call('inventory_set_advanced_filter', { filter: null });
+    expect(cleared).toMatchObject({ ok: true, changed: true, rowCounts: { shown: 4 } });
+  });
+
+  it('詳細フィルターの無いグリッドでは get_view が「not available」で、set_advanced_filter は断る', async () => {
+    const { call } = setup();
+    const output = await call('inventory_get_view');
+    expect((output.allowed as string[]).join('\n')).toContain('Advanced filter: not available');
+    expect(output.features).toMatchObject({ advancedFilter: false });
+    const set = await call('inventory_set_advanced_filter', { filter: null });
+    expect(set.ok).toBe(false);
+  });
+});
+// 追加(2.2.0 / エージェントの道具を広げる): ページ送り・行のグループ・展開行・列のグループ・列の固定と並びのある本物の
+//   グリッドで、set_page・open_rows・get_view の形・set_view の pin / order を確かめます。
+const manyRows: Row[] = Array.from({ length: 45 }, (_, index) => ({
+  id: `M-${String(index + 1).padStart(3, '0')}`,
+  name: `品 ${index + 1}`,
+  warehouse: index % 3 === 0 ? '大阪' : '東京',
+  stock: index,
+  status: 'ok',
+  cost: 100 + index,
+}));
+
+type ShapeProps = Omit<Partial<Parameters<typeof SpreadsheetGrid<Row>>[0]>, 'ref'>;
+
+function ShapeHarness({
+  gridRef,
+  gridColumns,
+  extra,
+}: {
+  gridRef: RefObject<SpreadsheetGridHandle<Row> | null>;
+  gridColumns: GridColumn<Row>[];
+  extra: ShapeProps;
+}) {
+  const [rows, setRows] = useState(manyRows);
+  const [cols, setCols] = useState(gridColumns);
+  return (
+    <SpreadsheetGrid
+      ref={gridRef}
+      columns={cols}
+      onColumnsChange={setCols}
+      rows={rows}
+      onRowsChange={setRows}
+      rowKeyGetter={(row) => row.id}
+      enableColumnFilter
+      {...extra}
+    />
+  );
+}
+
+describe('ページ送りと開閉の道具(2.2.0)', () => {
+  const setupShape = (extra: ShapeProps, options: Partial<GridAgentToolsOptions<Row>> = {}, gridColumns = columns) => {
+    const grid = createRef<SpreadsheetGridHandle<Row>>();
+    render(<ShapeHarness gridRef={grid} gridColumns={gridColumns} extra={extra} />);
+    const agent = createGridAgentTools<Row>({ grid, columns: gridColumns, name: 'inv', ...options });
+    const call = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      let output: GridAgentToolOutput | undefined;
+      await act(async () => {
+        output = await agent.execute(name, input);
+      });
+      return output as GridAgentToolOutput & Record<string, unknown>;
+    };
+    return { grid, call, agent };
+  };
+  const refine = (extra: Record<string, unknown>) => ({ mode: 'refine', filters: [], sort: null, search: null, hide: [], show: [], ...extra });
+
+  it('set_page は 1 から数えたページへ送り、行の数を替え、無いページは断る', async () => {
+    const { grid, call } = setupShape({ pagination: { pageSize: 20 } });
+    const view = await call('inv_get_view');
+    expect((view.view as Record<string, unknown>).page).toEqual({ page: 1, pageCount: 3, pageSize: 20, rows: 45 });
+    expect(await call('inv_set_page', { page: 3, pageSize: null })).toMatchObject({ ok: true, changed: true, page: { page: 3 } });
+    expect(grid.current!.getPageInfo()?.page).toBe(2);
+    expect(await call('inv_set_page', { page: 1, pageSize: 50 })).toMatchObject({ ok: true, page: { page: 1, pageCount: 1, pageSize: 50 } });
+    expect(await call('inv_set_page', { page: 2, pageSize: null })).toMatchObject({ ok: false });
+    expect(grid.current!.getPageInfo()).toMatchObject({ page: 0, pageSize: 50 });
+  });
+
+  it('ページ送りの無い表では get_view に page が無く、set_page は断る', async () => {
+    const { call } = setupShape({});
+    expect((await call('inv_get_view')).view).not.toHaveProperty('page');
+    expect(await call('inv_set_page', { page: 1, pageSize: null })).toEqual({ ok: false, error: 'This table is not split into pages.' });
+  });
+
+  it('open_rows は行のグループを名前で開閉し、get_view がグループの開閉を読み返す', async () => {
+    const grouped = columns.map((column) => (column.key === 'warehouse' ? { ...column, rowGroup: true } : column));
+    const { grid, call } = setupShape({}, {}, grouped);
+    const before = (await call('inv_get_view')).view as { rowGroups: { groups: { path: string; open: boolean; rows: number }[] } };
+    expect(before.rowGroups.groups).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: '東京', rows: 30 }),
+        expect.objectContaining({ path: '大阪', rows: 15 }),
+      ]),
+    );
+    expect(await call('inv_open_rows', { target: 'groups', open: false, keys: ['大阪'], column: 'warehouse' })).toMatchObject({
+      ok: true,
+      changed: 1,
+    });
+    const after = (await call('inv_get_view')).view as { rowGroups: { groups: { path: string; open: boolean }[] } };
+    expect(after.rowGroups.groups.find((entry) => entry.path === '大阪')?.open).toBe(false);
+    expect(grid.current!.getGroupRows().find((row) => row.label === '大阪')?.collapsed).toBe(true);
+    expect(await call('inv_open_rows', { target: 'groups', open: true, keys: null, column: null })).toMatchObject({ ok: true, changed: 1 });
+  });
+
+  it('open_rows は展開行をキーで開き、すべて閉じる(行のキーを見せる道具のときだけキーで)', async () => {
+    const { grid, call } = setupShape({ detailRow: { render: () => <div>詳細</div> } }, { readRows: true });
+    expect(await call('inv_open_rows', { target: 'detailRows', open: true, keys: ['M-002', 'M-999'], column: null })).toMatchObject({
+      ok: true,
+      changed: 1,
+      unchanged: ['M-999'],
+    });
+    expect(grid.current!.getExpandedDetailRowKeys()).toEqual(['M-002']);
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).detailRows).toEqual({ open: 1 });
+    expect(await call('inv_open_rows', { target: 'detailRows', open: false, keys: null, column: null })).toMatchObject({ changed: 1 });
+    expect(grid.current!.getExpandedDetailRowKeys()).toEqual([]);
+  });
+
+  it('open_rows は列のグループを名前で閉じ、get_view が読み返す', async () => {
+    const columnGroups = [{ key: 'item', title: '品目', children: ['name', 'warehouse'], collapsible: { keep: ['name'] } }];
+    const { grid, call } = setupShape({ columnGroups }, { columnGroups });
+    expect(await call('inv_open_rows', { target: 'columnGroups', open: false, keys: ['品目'], column: null })).toMatchObject({
+      ok: true,
+      changed: 1,
+    });
+    expect(grid.current!.getState().closedColumnGroups).toEqual(['item']);
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).columnGroups).toEqual([
+      { key: 'item', title: '品目', open: false },
+    ]);
+  });
+
+  it('set_view の pin / order は onColumnsChange で列を並べ替えて固定し、get_view が読み返す', async () => {
+    const { grid, call } = setupShape({}, { allowColumnLayout: true });
+    const output = await call('inv_set_view', refine({ pin: [{ column: 'stock', side: 'left' }], order: ['stock', 'id'] }));
+    expect(output).toMatchObject({ ok: true, changed: true });
+    const state = grid.current!.getState();
+    expect(state.columns?.map((column) => column.key)).toEqual(['stock', 'name', 'warehouse', 'id', 'status', 'cost']);
+    expect(state.columns?.find((column) => column.key === 'stock')?.pinned).toBe('left');
+    const layout = ((await call('inv_get_view')).view as Record<string, unknown>).columnLayout;
+    expect(layout).toEqual({
+      order: ['stock', 'name', 'warehouse', 'id', 'status', 'cost'],
+      pinnedLeft: ['stock'],
+      pinnedRight: [],
+    });
+  });
+});
+// 追加(2.2.0 / エージェントの道具を広げる): ツリーデータ・行のグループ・変更の追跡・行の選択のある本物のグリッドで、read_rows の
+//   木の形とグループの道筋・read_changes・revert_changes・select_rows・get_view の行の選択を確かめます。
+describe('行の形・変更・行の選択の道具(2.2.0)', () => {
+  const callerOf = (agent: GridAgentTools) => {
+    return async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      let output: GridAgentToolOutput | undefined;
+      await act(async () => {
+        output = await agent.execute(name, input);
+      });
+      return output as GridAgentToolOutput & Record<string, unknown>;
+    };
+  };
+  const setupRows = (extra: ShapeProps, options: Partial<GridAgentToolsOptions<Row>> = {}, gridColumns = columns) => {
+    const grid = createRef<SpreadsheetGridHandle<Row>>();
+    render(<ShapeHarness gridRef={grid} gridColumns={gridColumns} extra={extra} />);
+    const agent = createGridAgentTools<Row>({ grid, columns: gridColumns, name: 'inv', readRows: true, editCells: true, ...options });
+    // act の中では親の描き直しが act の終わりまで走らないので、道具が描き直しを待って読み直す結果は act の外で呼んで確かめる
+    //   (ブラウザと同じに React のスケジューラで描かせる)。
+    const callLive = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      const previous = globals.IS_REACT_ACT_ENVIRONMENT;
+      globals.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        return (await agent.execute(name, input)) as GridAgentToolOutput & Record<string, unknown>;
+      } finally {
+        globals.IS_REACT_ACT_ENVIRONMENT = previous;
+        await act(async () => {});
+      }
+    };
+    return { grid, call: callerOf(agent), callLive };
+  };
+  const view = (extra: Record<string, unknown>) => ({ mode: 'refine', filters: [], sort: null, search: null, hide: [], show: [], ...extra });
+
+  it('read_rows はツリーデータの行に深さ・親・子の有無・開閉を付ける', async () => {
+    const grid = createRef<SpreadsheetGridHandle<TreeRow>>();
+    render(<TreeHarness gridRef={grid} />);
+    const call = callerOf(createGridAgentTools<TreeRow>({ grid, columns: treeColumns, name: 'tasks', readRows: true }));
+    const read = await call('tasks_read_rows', { start: 0, count: 6, columns: ['name'] });
+    expect((read.rows as { key: string; tree: unknown }[]).map((row) => [row.key, row.tree])).toEqual([
+      ['a', { level: 0, parent: null, children: true, open: false }],
+      ['a1', { level: 1, parent: 'a', children: false }],
+      ['a2', { level: 1, parent: 'a', children: false }],
+      ['b', { level: 0, parent: null, children: true, open: false }],
+      ['b1', { level: 1, parent: 'b', children: false }],
+      ['b2', { level: 1, parent: 'b', children: false }],
+    ]);
+    act(() => grid.current!.setTreeRowOpen('b', true));
+    const middle = await call('tasks_read_rows', { start: 4, count: 2, columns: ['name'] });
+    expect((middle.rows as { tree: unknown }[])[0]?.tree).toEqual({ level: 1, parent: 'b', children: false });
+    expect(((await call('tasks_read_rows', { start: 3, count: 1, columns: null })).rows as { tree: unknown }[])[0]?.tree).toEqual({
+      level: 0,
+      parent: null,
+      children: true,
+      open: true,
+    });
+  });
+
+  it('read_rows は行のグループの表で行ごとにグループの道筋を付ける(読む位置はエクスポートの並び)', async () => {
+    const grouped = columns.map((column) => (column.key === 'warehouse' ? { ...column, rowGroup: true } : column));
+    const { call } = setupRows({}, {}, grouped);
+    const warehouseOf = new Map(manyRows.map((row) => [row.id, row.warehouse]));
+    const read = await call('inv_read_rows', { start: 0, count: 45, columns: ['name'] });
+    const rows = read.rows as { key: string; group?: string }[];
+    expect(rows).toHaveLength(45);
+    for (const row of rows) {
+      expect(row.group).toBe(warehouseOf.get(row.key));
+    }
+    // 途中から読んでも同じ道筋。
+    const later = (await call('inv_read_rows', { start: 20, count: 5, columns: ['name'] })).rows as { key: string; group?: string }[];
+    for (const row of later) {
+      expect(row.group).toBe(warehouseOf.get(row.key));
+    }
+  });
+
+  it('read_changes は未保存の変更を返し、見せない列は数だけ、revert_changes は確認を通して戻す', async () => {
+    const confirm = vi.fn(() => true);
+    const { grid, call, callLive } = setupRows({ trackChanges: { rows: true } }, { columnHints: { cost: false }, confirm });
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).unsavedChanges).toEqual({
+      rows: 0,
+      cells: 0,
+      added: 0,
+      removed: 0,
+    });
+    await call('inv_set_cells', { edits: [{ rowKey: 'M-002', column: 'status', value: '発注済み' }] });
+    act(() => {
+      grid.current!.setCellValues([{ rowKey: 'M-003', columnKey: 'cost', value: 1 }]);
+    });
+    act(() => {
+      grid.current!.applyRows((prev) => [...prev, { id: 'N-1', name: '新しい品', warehouse: '東京', stock: 1, status: 'ok', cost: 9 }]);
+    });
+    const changes = await call('inv_read_changes', { start: 0, count: 10 });
+    expect(changes).toMatchObject({
+      ok: true,
+      unsaved: { rows: 2, cells: 2, added: 1, removed: 0 },
+      changed: [
+        { key: 'M-002', cells: [{ column: 'status', saved: '通常', now: '発注済み' }] },
+        { key: 'M-003', cells: [], hiddenCells: 1 },
+      ],
+      more: false,
+      columns: ['id', 'name', 'warehouse', 'stock', 'status'],
+      added: [{ key: 'N-1', cells: ['N-1', '新しい品', '東京', '1', '通常'] }],
+    });
+    expect(JSON.stringify(changes)).not.toContain('"9"');
+    confirm.mockClear();
+    // 足した行 N-1 は見せない列(cost)に値があるので戻さない(戻すと行ごと消える。R1-05)。
+    const reverted = await callLive('inv_revert_changes', { rowKeys: null });
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'inv_revert_changes',
+        summary: '1 行の未保存の変更を元に戻します',
+        rowKeys: ['M-002'],
+        edits: [{ rowKey: 'M-002', columnKey: 'status', value: 'ok' }],
+      }),
+    );
+    expect(reverted).toMatchObject({
+      ok: true,
+      reverted: 1,
+      unsaved: { rows: 1, cells: 1, added: 1, removed: 0 },
+      skipped: [
+        { rowKey: 'M-003', reason: 'hiddenColumns' },
+        { rowKey: 'N-1', reason: 'hiddenColumns' },
+      ],
+      undoable: true,
+    });
+    expect(grid.current!.getChanges().rows.map((row) => row.rowKey)).toEqual(['M-003']);
+    // 見せない列が空の足した行は戻す(行ごと消える)。
+    act(() => {
+      grid.current!.applyRows((prev) => [...prev, { id: 'N-2', name: '空の品', warehouse: '東京', stock: 1, status: 'ok', cost: null as unknown as number }]);
+    });
+    expect(await callLive('inv_revert_changes', { rowKeys: ['N-2', 'N-1'] })).toMatchObject({
+      ok: true,
+      reverted: 1,
+      skipped: [{ rowKey: 'N-1', reason: 'hiddenColumns' }],
+      undoable: true,
+    });
+    expect(grid.current!.getViewRowIndex('N-2')).toBe(-1);
+    expect(grid.current!.getViewRowIndex('N-1')).toBeGreaterThan(0);
+    // 何も戻さないときも件数を返す(undoable は戻したときだけ。R2-08)。
+    const nothing = await call('inv_revert_changes', { rowKeys: ['M-001'] });
+    expect(nothing).toMatchObject({ ok: true, reverted: 0, unchanged: ['M-001'], rowCounts: { shown: 46, total: 46 } });
+    expect(nothing).not.toHaveProperty('undoable');
+  });
+
+  it('確認を待つ間に変更が動いたら何も戻さない(R1-04)', async () => {
+    let gridHandle: SpreadsheetGridHandle<Row> | null = null;
+    const confirm = vi.fn(() => {
+      // 聞いている間にユーザーが別のセルを直した。
+      gridHandle?.setCellValues([{ rowKey: 'M-004', columnKey: 'stock', value: 99 }]);
+      return true;
+    });
+    const { grid, callLive } = setupRows({ trackChanges: true }, { confirm });
+    gridHandle = grid.current;
+    act(() => {
+      grid.current!.setCellValues([{ rowKey: 'M-002', columnKey: 'status', value: '発注済み' }]);
+    });
+    const output = await callLive('inv_revert_changes', { rowKeys: null });
+    expect(output).toMatchObject({ ok: false, error: expect.stringContaining('moved while the user was asked') });
+    expect(grid.current!.getChanges().rows.map((row) => row.rowKey).sort()).toEqual(['M-002', 'M-004']);
+    // 対象の行だけを戻すときは、ほかの行が動いても戻す。
+    confirm.mockImplementation(() => true);
+    expect(await callLive('inv_revert_changes', { rowKeys: ['M-002'] })).toMatchObject({ ok: true, reverted: 1 });
+  });
+
+  it('変更の追跡が無い表では read_changes と revert_changes は断る', async () => {
+    const { call } = setupRows({});
+    expect(await call('inv_read_changes', { start: 0, count: 5 })).toMatchObject({ ok: false });
+    expect(await call('inv_revert_changes', { rowKeys: null })).toMatchObject({ ok: false });
+    expect((await call('inv_get_view')).view).not.toHaveProperty('unsavedChanges');
+  });
+
+  it('select_rows は行のチェックを変え、"all" は絞り込んだ表では絞り込みに残る行だけに置き換える', async () => {
+    const { grid, call } = setupRows({ enableRowSelection: true, enableGlobalFilter: true }, { allowRowSelection: true });
+    expect(await call('inv_select_rows', { action: 'set', keys: ['M-001', 'M-002'] })).toEqual({ ok: true, selected: 2 });
+    expect(grid.current!.getSelectedRowKeys()).toEqual(['M-001', 'M-002']);
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).rowSelection).toEqual({
+      mode: 'multiple',
+      selected: 2,
+      keys: ['M-001', 'M-002'],
+    });
+    await call('inv_set_view', view({ search: '大阪' }));
+    expect(grid.current!.getRowCounts().shown).toBe(15);
+    // 変更(実アプリの点検 D1-08): 絞り込み中の "all" は大阪の 15 行だけに置き換える(前に選んだ大阪でない M-002 は外す)。
+    expect(await call('inv_select_rows', { action: 'all', keys: null })).toEqual({ ok: true, selected: 15 });
+    const osaka = manyRows.filter((row) => row.warehouse === '大阪').map((row) => row.id);
+    expect(new Set(grid.current!.getSelectedRowKeys())).toEqual(new Set(osaka));
+    expect(await call('inv_select_rows', { action: 'none', keys: null })).toEqual({ ok: true, selected: 0 });
+  });
+
+  it('1 行だけ選ぶ表では 1 つのキーだけ', async () => {
+    const { grid, call } = setupRows({ enableRowSelection: true, rowSelectionMode: 'single' }, { allowRowSelection: true });
+    expect(await call('inv_select_rows', { action: 'set', keys: ['M-001', 'M-002'] })).toMatchObject({ ok: false });
+    expect(await call('inv_select_rows', { action: 'add', keys: ['M-003'] })).toEqual({ ok: true, selected: 1 });
+    expect(grid.current!.getSelectedRowKeys()).toEqual(['M-003']);
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).rowSelection).toMatchObject({ mode: 'single', selected: 1 });
   });
 });

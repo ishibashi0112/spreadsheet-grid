@@ -55,7 +55,14 @@ describe('registerGridAgentTools', () => {
     const agent = createGridAgentTools<Row>({ grid: () => fakeTarget(), columns, name: 'people' });
     const controller = new AbortController();
     expect(await registerGridAgentTools(agent, { signal: controller.signal })).toBe(true);
-    expect(registered.map((tool) => tool.name)).toEqual(['people_get_view', 'people_set_view', 'people_go_to_row']);
+    expect(registered.map((tool) => tool.name)).toEqual([
+      'people_get_view',
+      'people_set_view',
+      'people_set_advanced_filter',
+      'people_set_page',
+      'people_open_rows',
+      'people_go_to_row',
+    ]);
     // この呼び出しの AbortController の signal で登録する(外の signal の abort で外れる)。
     const registeredSignal = (registered[0]?.registeredWith as { signal: AbortSignal }).signal;
     expect(registeredSignal.aborted).toBe(false);
@@ -73,7 +80,14 @@ describe('registerGridAgentTools', () => {
     const controller = new AbortController();
     await registerGridAgentTools(agent, { signal: controller.signal });
     controller.abort();
-    expect(unregisterTool.mock.calls.map((call) => call[0])).toEqual(['grid_get_view', 'grid_set_view', 'grid_go_to_row']);
+    expect(unregisterTool.mock.calls.map((call) => call[0])).toEqual([
+      'grid_get_view',
+      'grid_set_view',
+      'grid_set_advanced_filter',
+      'grid_set_page',
+      'grid_open_rows',
+      'grid_go_to_row',
+    ]);
   });
 
   it('1 つでも登録できなければこの表の道具をすべて外して false(開発時に警告)、もう abort していたら登録しない', async () => {
@@ -197,8 +211,12 @@ describe('別視点のレビューの修正(1.14.0)', () => {
     expect(agent.definitions.map((tool) => tool.name)).toEqual([
       'grid_get_view',
       'grid_set_view',
+      'grid_set_advanced_filter',
+      'grid_set_page',
+      'grid_open_rows',
       'grid_go_to_row',
       'grid_set_cells',
+      'grid_revert_changes',
     ]);
   });
 
@@ -206,9 +224,21 @@ describe('別視点のレビューの修正(1.14.0)', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
     const target = fakeTarget();
     const agent = createGridAgentTools<Row>({ grid: () => target, columns });
-    const output = await agent.execute('grid_go_to_row', { rowKey: 1, index: null, column: 'name' });
+    const output = await agent.execute('grid_go_to_row', { rowKey: null, index: 0, column: 'name' });
     expect(output).toMatchObject({ ok: true, column: 'name' });
     expect(raf).toHaveBeenCalled();
+  });
+
+  it('R1-11: 行のキーを見せない設定では go_to_row の rowKey を断る(index は使える)', async () => {
+    const target = fakeTarget();
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns });
+    expect(await agent.execute('grid_go_to_row', { rowKey: 1, index: null, column: 'name' })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('Row keys are not available'),
+    });
+    expect(target.revealRow).not.toHaveBeenCalled();
+    const withKeys = createGridAgentTools<Row>({ grid: () => target, columns, readRows: true });
+    expect(await withKeys.execute('grid_go_to_row', { rowKey: 1, index: null, column: 'name' })).toMatchObject({ ok: true });
   });
 
   it('L-7: 英数字の無い名前は grid にして開発時に知らせる', () => {
@@ -231,7 +261,37 @@ describe('別視点のレビューの修正(1.14.0)', () => {
       { filters: [], sort: null, search: 'a', hide: [], show: [], refine: false },
       { signal: controller.signal },
     );
-    expect(output).toEqual({ ok: false, error: 'Stopped. Nothing was changed.' });
+    expect(output).toEqual({ ok: false, error: 'Stopped before the tool ran. Nothing was changed.' });
+    expect(target.applyState).not.toHaveBeenCalled();
+  });
+
+  it('本物の Claude での確かめ(2.2.0): 形の違う set_view の入力は、どの項目がどう違うかを返して何も変えない', async () => {
+    const target = fakeTarget();
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns });
+    const output = (await agent.execute('grid_set_view', {
+      mode: 'replace',
+      filters: '',
+      sort: 'name',
+      search: null,
+      hide: '',
+      show: [],
+    })) as { ok: boolean; error: string };
+    expect(output.ok).toBe(false);
+    expect(output.error).toContain('filters must be an array of conditions ([] for none), not the string ""');
+    expect(output.error).toContain('sort must be an array of {column, direction} or null, not the string "name"');
+    expect(output.error).toContain('hide must be an array of column keys');
+    expect(output.error).not.toContain('show must');
+    expect(output.error).toContain('Nothing was changed.');
+    expect(target.applyState).not.toHaveBeenCalled();
+
+    const missing = (await agent.execute('grid_set_view', {})) as { ok: boolean; error: string };
+    expect(missing.error).toContain('mode ("replace" or "refine") and filters (an array, [] for none) are missing');
+    // JSON として読めない入力も、画面の文言(日本語)ではなく英語で返す。
+    const unreadable = (await agent.execute('grid_set_view', 'not json')) as { ok: boolean; error: string };
+    expect(unreadable).toEqual({
+      ok: false,
+      error: 'The input must be a JSON object with mode, filters, sort, search, hide and show (see the input schema). Nothing was changed.',
+    });
     expect(target.applyState).not.toHaveBeenCalled();
   });
 
@@ -433,5 +493,150 @@ describe('実アプリの点検の修正(1.14.0)', () => {
     const agent = createGridAgentTools<Row>({ grid: () => target, columns, editCells: true });
     const output = await agent.execute('grid_set_cells', { edits: [{ rowKey: 1, column: 'name', value: 'x' }] });
     expect(output).toMatchObject({ ok: true, skipped: [{ rowKey: 1, column: 'name', reason: 'readOnly', message: expect.any(String) }] });
+  });
+});
+// 追加(2.2.0 / 実アプリ 4 本の点検 D1〜D4): docs/audits/2026-12-20-agent-tools-2/README.md の所見の直しです。
+describe('実アプリの点検の修正(2.2.0)', () => {
+  const view = { filters: [], sort: null, search: 'a', hide: [], show: [], refine: false };
+
+  it('D1-01 / D4-02: 道具は呼ばれた順に 1 つずつ動き、確認を待つ間は次の道具も待つ', async () => {
+    const target = fakeTarget({ setCellValues: vi.fn(() => ({ written: 1, skipped: [], marked: [] })) });
+    let answer: (accepted: boolean) => void = () => {};
+    const confirm = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns, editCells: true, confirm });
+    const write = agent.execute('grid_set_cells', { edits: [{ rowKey: 1, column: 'name', value: 'x' }] });
+    const change = agent.execute('grid_set_view', view);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    // 確認を待つ間、後から呼んだ set_view は表を変えない。
+    expect(target.applyState).not.toHaveBeenCalled();
+    answer(true);
+    expect(await write).toMatchObject({ ok: true, written: 1 });
+    expect(await change).toMatchObject({ ok: true });
+    const written = (target.setCellValues as ReturnType<typeof vi.fn>).mock.invocationCallOrder.at(-1) ?? 0;
+    const applied = (target.applyState as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0] ?? 0;
+    expect(written).toBeLessThan(applied);
+  });
+
+  it('順番を待つ間に止めた呼び出しは動かずに断り、前の道具が投げても次は動く', async () => {
+    let answer: (accepted: boolean) => void = () => {};
+    const target = fakeTarget({ setCellValues: vi.fn(() => ({ written: 1, skipped: [], marked: [] })) });
+    const agent = createGridAgentTools<Row>({
+      grid: () => target,
+      columns,
+      editCells: true,
+      confirm: () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const write = agent.execute('grid_set_cells', { edits: [{ rowKey: 1, column: 'name', value: 'x' }] });
+    const controller = new AbortController();
+    const stopped = agent.execute('grid_set_view', view, { signal: controller.signal });
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    answer(false);
+    expect(await write).toMatchObject({ ok: false });
+    expect(await stopped).toEqual({ ok: false, error: 'Stopped before the tool ran. Nothing was changed.' });
+    expect(target.applyState).not.toHaveBeenCalled();
+
+    const throwing = createGridAgentTools<Row>({
+      grid: () =>
+        fakeTarget({
+          getRowCounts: () => {
+            throw new Error('boom');
+          },
+        }),
+      columns,
+    });
+    const first = throwing.execute('grid_get_view', {});
+    const second = throwing.execute('grid_get_view', {});
+    await expect(first).resolves.toMatchObject({ ok: false });
+    await expect(second).resolves.toMatchObject({ ok: false });
+  });
+
+  it('D4-06: set_cells に同じセルを 2 回渡すと何も書かずに断る(数のキーを文字で書いても同じセル)', async () => {
+    const target = fakeTarget({ setCellValues: vi.fn(() => ({ written: 1, skipped: [], marked: [] })) });
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns, editCells: true });
+    const output = await agent.execute('grid_set_cells', {
+      edits: [
+        { rowKey: 1, column: 'name', value: 'x' },
+        { rowKey: '1', column: 'name', value: 'y' },
+      ],
+    });
+    expect(output).toMatchObject({ ok: false, error: expect.stringContaining('given twice') });
+    expect(target.setCellValues).not.toHaveBeenCalled();
+  });
+
+  it('D3-07: go_to_row は rowKey と index の両方・整数でない index を断る', async () => {
+    const target = fakeTarget();
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns, readRows: true });
+    expect(await agent.execute('grid_go_to_row', { rowKey: 1, index: 0, column: null })).toMatchObject({ ok: false });
+    expect(await agent.execute('grid_go_to_row', { rowKey: null, index: 1.5, column: null })).toMatchObject({ ok: false });
+    expect(await agent.execute('grid_go_to_row', { rowKey: null, index: '1', column: null })).toMatchObject({ ok: false });
+    expect(target.scrollToRow).not.toHaveBeenCalled();
+  });
+
+  it('D1-07: read_rows の start / count は 0 以上の整数か null だけ', async () => {
+    const getExportData = vi.fn(() => ({
+      columns: [
+        { key: 'id', title: 'ID' },
+        { key: 'name', title: '名前' },
+      ],
+      rows: [],
+    }));
+    const agent = createGridAgentTools<Row>({ grid: () => fakeTarget({ getExportData }), columns, readRows: true });
+    for (const input of [{ start: '10' }, { start: -1 }, { start: 1.5 }, { count: '5' }, { count: -2 }]) {
+      const output = await agent.execute('grid_read_rows', { start: null, count: null, columns: null, ...input });
+      expect(output).toMatchObject({ ok: false, error: expect.stringContaining('whole number') });
+    }
+    expect(getExportData).not.toHaveBeenCalled();
+    expect(await agent.execute('grid_read_rows', { start: null, count: null, columns: null })).toMatchObject({ ok: true });
+  });
+
+  it('D2-01: 列を隠す表でも、作るときに options の getter を読まない(使うときに読む)', () => {
+    let reads = 0;
+    const options = {
+      grid: () => fakeTarget(),
+      columns,
+      columnHints: { name: false as const },
+      get localeText() {
+        reads += 1;
+        return undefined;
+      },
+      get allowSort() {
+        reads += 1;
+        return true;
+      },
+    };
+    createGridAgentTools<Row>(options);
+    expect(reads).toBe(0);
+  });
+
+  it('D4-05: グリッドがつながっていないときは、読み込み中の可能性も言う', async () => {
+    const agent = createGridAgentTools<Row>({ grid: () => null, columns });
+    expect(await agent.execute('grid_get_view', {})).toMatchObject({ ok: false, error: expect.stringContaining('still loading') });
+  });
+});
+
+describe('registerGridAgentTools の持ち主(2.2.0 / D3-02)', () => {
+  it('同じ名前で登録し直した後に前の登録を止めても、新しい登録の道具を外さない', async () => {
+    const unregisterTool = vi.fn();
+    (navigator as unknown as { modelContext: unknown }).modelContext = { registerTool: vi.fn(), unregisterTool };
+    const first = createGridAgentTools<Row>({ grid: () => fakeTarget(), columns });
+    const second = createGridAgentTools<Row>({ grid: () => fakeTarget(), columns });
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    expect(await registerGridAgentTools(first, { signal: firstController.signal })).toBe(true);
+    expect(await registerGridAgentTools(second, { signal: secondController.signal })).toBe(true);
+    firstController.abort();
+    expect(unregisterTool).not.toHaveBeenCalled();
+    secondController.abort();
+    expect(unregisterTool).toHaveBeenCalledTimes(6);
   });
 });

@@ -141,4 +141,39 @@ describe('React 版と同じエージェントの道具', () => {
       },
     });
   });
+
+  // 追加(2.2.0 / エージェントの道具を広げる): 未保存の変更を読む / 戻す・行の選択の道具。
+  it('read_changes・revert_changes・select_rows と get_view の行の選択', async () => {
+    await expectParity({
+      features: ['export', 'changeTracking', 'multiSelect', 'filtering'],
+      props: props({ enableRowSelection: true }),
+      watch: ['onRowsChange', 'onRowSelectionChange'],
+      steps: async (ctx) => {
+        const agent = createGridAgentTools<Row>({
+          grid: () => ctx.handle() as unknown as GridAgentTarget,
+          columns,
+          name: 'parts',
+          readRows: true,
+          editCells: true,
+          allowRowSelection: true,
+        });
+        const run = async (name: string, input: unknown, pick?: (output: Record<string, unknown>) => unknown) => {
+          await ctx.act(async () => {
+            const output = await agent.execute(name, input);
+            expect(output.ok, `${ctx.framework} ${name}`).toBe(true);
+            ctx.log(name, pick ? pick(output as Record<string, unknown>) : output);
+          });
+        };
+        await run('parts_set_cells', { edits: [{ rowKey: 'A-2', column: 'status', value: '保留' }] });
+        await run('parts_read_changes', { start: 0, count: 10 });
+        await run('parts_select_rows', { action: 'set', keys: ['A-1', 'A-3'] });
+        await run('parts_get_view', {}, (output) => (output.view as Record<string, unknown>).rowSelection);
+        ctx.snapshot('行を選んだ');
+        // 戻した後の件数は描き直しの後に読む(React の act の中では親の描き直しが act の終わりまで走らないため)。
+        await run('parts_revert_changes', { rowKeys: ['A-2'] }, (output) => output.undoable);
+        ctx.log('getChanges after revert', (call(ctx, 'getChanges') as { rowCount: number }).rowCount);
+        ctx.snapshot('戻した');
+      },
+    });
+  });
 });

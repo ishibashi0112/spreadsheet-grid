@@ -1,0 +1,27 @@
+const { open, show } = require('./lib.cjs')
+;(async () => {
+  const t = await open()
+  const st = async (label) => {
+    const s = await t.grid((g) => ({ closed: g.getState().closedTreeRows }))
+    const v = (await t.run('bom_get_view', {})).view.treeRows
+    console.log(label, 'state.closedTreeRows', s.closed === undefined ? 'undefined' : s.closed.length, 'view.closed', v.closed)
+  }
+  await st('initial')
+  show('open P2-3-4', await t.run('bom_open_rows', { target: 'treeRows', open: true, keys: ['P2-3-4'], column: null }))
+  await st('after P2-3-4')
+  show('open all', await t.run('bom_open_rows', { target: 'treeRows', open: true, keys: null, column: null }))
+  await st('after open all')
+  show('close P1-1-1, P1-1 (child first)', await t.run('bom_open_rows', { target: 'treeRows', open: false, keys: ['P1-1-1', 'P1-1'], column: null }))
+  await st('after close 2')
+  show('open all again', await t.run('bom_open_rows', { target: 'treeRows', open: true, keys: null, column: null }))
+  await st('after open all again')
+  // 画面での開閉(印を押す)
+  await t.run('bom_open_rows', { target: 'treeRows', open: false, keys: null, column: null })
+  await st('after close all')
+  await t.page.click('.ssg-body-row[data-row-key="P3"] .ssg-tree-toggle')
+  await t.page.waitForTimeout(300)
+  await st('after clicking P3 toggle')
+  show('open all from mostly closed', await t.run('bom_open_rows', { target: 'treeRows', open: true, keys: null, column: null }))
+  await st('end')
+  await t.browser.close()
+})()

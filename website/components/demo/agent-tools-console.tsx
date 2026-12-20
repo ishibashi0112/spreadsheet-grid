@@ -4,8 +4,9 @@
 //   デモとプレイグラウンドで使う。AI は呼ばず、(1) 例の頼みごとに決めておいた手順(台本)で道具を呼ぶか、(2) 道具と入力を
 //   選んで自分で呼ぶ。道具の実行・グリッドへの反映・結果は本物。読む道具と書く道具は上のチェックで許したときだけ出る。
 //   WebMCP のあるブラウザでは、チェックでこのページの表の道具をブラウザのエージェントへ登録できる。
+//   変更(2.2.0): 詳細フィルター・ページ・開閉・未保存の変更・行の選択の道具の入力の例と、結果の要約・戻す前の確認を足した。
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { GridColumn, SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import type { GridColumn, GridColumnGroup, SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import {
   registerGridAgentTools,
   useGridAgentTools,
@@ -44,11 +45,21 @@ const EXAMPLE_INPUTS: Record<string, unknown> = {
     hide: [],
     show: [],
   },
+  set_advanced_filter: { filter: { join: 'or', items: [] } },
+  set_page: { page: 2, pageSize: null },
+  open_rows: { target: 'treeRows', open: true, keys: null, column: null },
   go_to_row: { rowKey: null, index: 0, column: null },
   read_rows: { start: 0, count: 5, columns: null },
+  read_changes: { start: 0, count: 10 },
   read_selection: {},
+  select_rows: { action: 'set', keys: [] },
   set_cells: { edits: [{ rowKey: '', column: '', value: '' }] },
+  revert_changes: { rowKeys: null },
 };
+
+// 変更(2.2.0 の別視点のレビュー R2-04): 列の固定と並びを許した道具の set_view は pin / order の欄も書く(strict のスキーマ)。
+const exampleInputOf = (tool: string, allowColumnLayout: boolean | undefined): unknown =>
+  tool === 'set_view' && allowColumnLayout ? { ...(EXAMPLE_INPUTS.set_view as object), pin: null, order: null } : (EXAMPLE_INPUTS[tool] ?? {});
 
 const suffixOf = (name: string, prefix: string) => name.slice(prefix.length + 1);
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
@@ -63,6 +74,9 @@ export function AgentToolsConsole<T extends object>({
   description,
   scripts,
   columnHints,
+  columnGroups,
+  allowColumnLayout,
+  allowRowSelection,
 }: {
   grid: RefObject<SpreadsheetGridHandle<T> | null>;
   columns: readonly GridColumn<T>[];
@@ -70,6 +84,12 @@ export function AgentToolsConsole<T extends object>({
   description?: string;
   scripts?: AgentScript[];
   columnHints?: Record<string, string | false>;
+  /** グリッドと同じ列のグループ(2.2.0。AI が名前で開閉できる)。 */
+  columnGroups?: readonly GridColumnGroup[] | undefined;
+  /** 列の固定と並べ替えを許す(2.2.0。グリッドに onColumnsChange が要る)。 */
+  allowColumnLayout?: boolean;
+  /** 行の選択(select_rows)を許す(2.2.0。グリッドに enableRowSelection が要る)。 */
+  allowRowSelection?: boolean;
 }) {
   const [options, setOptions] = useState<Options>({ readRows: true, readSelection: true, editCells: true, confirm: false });
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -91,6 +111,9 @@ export function AgentToolsConsole<T extends object>({
     name,
     description,
     columnHints,
+    columnGroups,
+    allowColumnLayout,
+    allowRowSelection,
     localeText: lang === 'en' ? gridAskLocaleTextEn : undefined,
     allowColumnVisibility: true,
     readRows: options.readRows,
@@ -170,7 +193,7 @@ export function AgentToolsConsole<T extends object>({
   const selectedTool = toolNames.includes(manualTool) ? manualTool : (toolNames[0] ?? '');
   const chooseTool = (tool: string) => {
     setManualTool(tool);
-    setManualInput(pretty(EXAMPLE_INPUTS[suffixOf(tool, name)] ?? {}));
+    setManualInput(pretty(exampleInputOf(suffixOf(tool, name), allowColumnLayout)));
   };
   const runManual = async () => {
     setBusy(true);
@@ -196,7 +219,7 @@ export function AgentToolsConsole<T extends object>({
         <span className="text-fd-muted-foreground">{t('道具を許す:', 'Allow tools:')}</span>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={options.readRows} onChange={() => toggle('readRows')} />
-          <code className="text-xs">readRows</code>{t('(行を読む)', ' (read rows)')}
+          <code className="text-xs">readRows</code>{t('(行と変更を読む)', ' (read rows and changes)')}
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={options.readSelection} onChange={() => toggle('readSelection')} />
@@ -204,11 +227,11 @@ export function AgentToolsConsole<T extends object>({
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={options.editCells} onChange={() => toggle('editCells')} />
-          <code className="text-xs">editCells</code>{t('(セルに書く)', ' (write cells)')}
+          <code className="text-xs">editCells</code>{t('(セルに書く・変更を戻す)', ' (write cells, undo changes)')}
         </label>
         <label className={`flex items-center gap-1.5 ${options.editCells ? '' : 'opacity-50'}`}>
           <input type="checkbox" checked={options.confirm} onChange={() => toggle('confirm')} disabled={!options.editCells} />
-          <code className="text-xs">confirm</code>{t('(書く前に聞く)', ' (ask before writing)')}
+          <code className="text-xs">confirm</code>{t('(書く・戻す前に聞く)', ' (ask before writing or undoing)')}
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={webMcp} onChange={(event) => setWebMcp(event.target.checked)} />
@@ -251,7 +274,7 @@ export function AgentToolsConsole<T extends object>({
           <textarea
             className="min-h-24 rounded-md border border-fd-border bg-transparent p-2 font-mono text-xs"
             value={manualInput}
-            placeholder={pretty(EXAMPLE_INPUTS[suffixOf(selectedTool, name)] ?? {})}
+            placeholder={pretty(exampleInputOf(suffixOf(selectedTool, name), allowColumnLayout))}
             onChange={(event) => setManualInput(event.target.value)}
             aria-label={t('道具の入力(JSON)', 'Tool input (JSON)')}
           />
@@ -301,7 +324,7 @@ export function AgentToolsConsole<T extends object>({
           <div className="flex flex-wrap items-center gap-2 self-start rounded-md border border-amber-500 bg-fd-background px-2 py-1.5">
             <span>{pendingConfirm.request.summary}</span>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(true)}>
-              {t('書く', 'Write')}
+              {pendingConfirm.request.tool.endsWith('_revert_changes') ? t('戻す', 'Undo') : t('書く', 'Write')}
             </button>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(false)}>
               {t('やめる', 'Cancel')}
@@ -326,6 +349,31 @@ const safeParse = (text: string): unknown => {
 const summarize = (output: Record<string, unknown>, lang: Lang): string => {
   const t = (ja: string, en: string) => pick(lang, ja, en);
   const counts = output.rowCounts as { shown?: number; total?: number } | undefined;
+  // 追加(2.2.0): 未保存の変更を読む・戻す・行の選択・ページ・開閉の結果。
+  if (Array.isArray(output.changed)) {
+    const unsaved = output.unsaved as { rows?: number; cells?: number } | undefined;
+    return t(
+      `未保存 ${unsaved?.rows ?? '?'} 行 / ${unsaved?.cells ?? '?'} セル`,
+      `unsaved: ${unsaved?.rows ?? '?'} rows / ${unsaved?.cells ?? '?'} cells`,
+    );
+  }
+  if (typeof output.reverted === 'number') {
+    const skipped = Array.isArray(output.skipped) ? output.skipped.length : 0;
+    return t(
+      `${output.reverted} 行を戻した${skipped > 0 ? `・${skipped} 行は戻さなかった` : ''}`,
+      `undid ${output.reverted} rows${skipped > 0 ? `, skipped ${skipped}` : ''}`,
+    );
+  }
+  if (typeof output.selected === 'number') {
+    return t(`${output.selected} 行にチェック`, `${output.selected} rows checked`);
+  }
+  if (output.page && typeof output.page === 'object') {
+    const page = output.page as { page: number; pageCount: number };
+    return t(`${page.page} / ${page.pageCount} ページ`, `page ${page.page} of ${page.pageCount}`);
+  }
+  if (typeof output.changed === 'number') {
+    return t(`${output.changed} か所を開閉した`, `opened or closed ${output.changed}`);
+  }
   if (typeof output.written === 'number') {
     const skipped = Array.isArray(output.skipped) ? output.skipped.length : 0;
     return t(

@@ -1,0 +1,12 @@
+const { open, show } = require('./lib.cjs')
+;(async () => {
+  const t = await open('?nogroupsopt=1')
+  show('get_view', (await t.run('bom_get_view', {})).view.columnGroups)
+  show('close by key cost', await t.run('bom_open_rows', { target: 'columnGroups', open: false, keys: ['cost'], column: null }))
+  show('get_view', (await t.run('bom_get_view', {})).view.columnGroups)
+  show('close by title 調達', await t.run('bom_open_rows', { target: 'columnGroups', open: false, keys: ['調達'], column: null }))
+  show('close all', await t.run('bom_open_rows', { target: 'columnGroups', open: false, keys: null, column: null }))
+  show('open all', await t.run('bom_open_rows', { target: 'columnGroups', open: true, keys: null, column: null }))
+  show('get_view', (await t.run('bom_get_view', {})).view.columnGroups)
+  await t.browser.close()
+})()

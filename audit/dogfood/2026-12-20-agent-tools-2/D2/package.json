@@ -1,0 +1,25 @@
+{
+  "name": "dogfood-agent-tools-2-d2",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5302 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5302 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/packs/ishibashi0112-spreadsheet-grid-core-2.1.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/packs/ishibashi0112-spreadsheet-grid-solid-2.1.0.tgz",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

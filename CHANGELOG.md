@@ -11,6 +11,34 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- AI エージェントの道具(`/ai` の `useGridAgentTools` / `createGridAgentTools`。React 版・Solid 版で同じ)が、表の機能を読んで変えられるようになりました。どの機能が効いているかを道具が実行の時点で確かめ、表に無い機能の道具は `{ ok: false }` で断ります。
+  - いつも出す道具に `<name>_set_advanced_filter`(詳細フィルターを書く・外す)・`<name>_set_page`(ページと 1 ページの行の数)・`<name>_open_rows`(ツリーの行・行のグループ・展開行・列のグループの開閉)を足しました。
+  - 許したときだけ出す道具に `<name>_read_changes`(未保存の変更を読む。`readRows`)・`<name>_revert_changes`(未保存の変更を戻す。`editCells`、`confirm` を通る、元に戻す 1 回)・`<name>_select_rows`(行の選択のチェックボックス。新しいオプション `allowRowSelection: true` のとき。行のキーを見せる道具が無ければすべて選ぶ・すべて外すだけ)を足しました。
+  - いつも出す道具が増えたので、AI に使わせたくない道具は `tools` / `definitions` から名前で外して渡してください(例: `definitions.filter((tool) => !tool.name.endsWith('_set_page'))`)。
+  - `<name>_get_view` が、表にある機能の状態(ページ・ツリーと行のグループと展開行と列のグループの開閉・列の固定と並び・未保存の変更の数・行の選択・詳細フィルターの中身)と、効いている機能 `features` を返します。
+  - `<name>_set_view` で、文字の列の「等しい」「で始まる」「で終わる」「空白」「空白でない」と、1 つの列の 2 つ目の条件(`join`)を書けます。新しいオプション `allowColumnLayout: true` で列の固定(`pin`)と並び(`order`)も変えられます(グリッドに `onColumnsChange` が要る)。
+  - `<name>_read_rows` が、ツリーの行の深さ・親・子の有無・開閉(`tree`)と、行グルーピングのグループの道筋(`group`)を返します。絞り込んだツリーデータの表では、当たった行の親として見せているだけの行に `matched: false` を付け、`<name>_get_view` / `<name>_set_view` / `<name>_set_advanced_filter` は件数(`rowCounts.shown`)が当たった行だけであることを `rowCountsNote` で添えます。
+  - 新しいオプション `columnGroups`(列のグループを名前で開閉させるときに、グリッドと同じ値を渡す)。`/ai` の `localeText` に `agentRevertSummary`(`revert_changes` の確認の文)と、2 つ目の条件を断るときの文 `secondConditionUnavailable` / `secondConditionNeedsFirst` / `oneSecondCondition` / `secondConditionNoValues` を足しました。
+- ハンドルに `getCapabilities()` を足しました。今の表で効いている機能(列フィルター・詳細フィルター・ページ送り・ツリーデータ・行グルーピング・展開行・列のグループ・変更の追跡・行の選択・serverSide ほか)を型 `GridCapabilities` で返します(`/lite` で部品を入れていない・`/lazy` でまだ読んでいない機能は `false`)。
+- `getExportData` の戻り値に `treeMatched` を足しました。ツリーデータを絞り込んで、当たらない親も出したときだけ付き、`rows` と同じ長さで当たった行は `true`、当たった行までの親は `false` です(当たった行だけを選ぶ・数えるときに使えます)。
+
+### 変更
+
+- `/ai` のエージェントの道具の大きさ(gzip)が約 18.3KB から約 34.8KB になりました(`GridAskBar` と一緒に使うと約 39.2KB)。全部入り・`/lite`・`/lazy` が増えたのは `getCapabilities()` の分(約 0.2KB)だけで、`GridAskBar` だけを使うときは文言の表の分(約 0.2KB)増えました。
+
+### 修正
+
+- AI エージェントの道具の `<name>_go_to_row` が、行のキーを見せる道具(`readRows` / `readSelection` / `editCells`)を許していない設定でも `rowKey` を受けていました(成功か失敗かで、あるキーの行が表にあるかを AI が確かめられた。1.14.0 から)。その設定では `rowKey` を断り、位置(`index`)だけを受けます。
+- AI エージェントの道具の `<name>_set_view` に形の違う入力(配列でない `filters` など)を渡すと、画面の文言「AI の答えが表への指示になっていませんでした」を返し、どこが違うかが AI に分かりませんでした。配列でない `sort` と文字でない `search` は黙って捨て、ほかの部分を変えていました(どちらも 1.14.0 から)。何も変えずに、どの欄がどう違うかを返します。
+- AI エージェントの道具を 1 つの返事で並べて呼ぶと、前の道具が終わるのを待たずに次が動いていました(`confirm` で利用者に聞いている間に次の道具が表を変えるなど。1.14.0 から)。呼ばれた順に 1 つずつ動きます。
+- AI エージェントの道具の `<name>_go_to_row` に `rowKey` と `index` の両方を渡すと黙って `rowKey` を使い、整数でない `index` は切り捨てていました。`<name>_read_rows` の `start` / `count` に整数でない値(`"10"` や `-1`)を渡すと黙って先頭から読んでいました(どちらも 1.14.0 から)。断って書き方を返します。
+- AI エージェントの道具の `<name>_set_cells` に同じセルを 2 回渡すと、どちらの値が残るかが AI に分かりませんでした(1.14.0 から)。何も書かずに断ります。
+- 詳細フィルターのある表で、中身の同じ詳細フィルターと一緒に列フィルターや並べ替えを `applyState` で渡すと、並べ替えだけの画面を一度挟み、絞り込みが遅れて出ていました(AI の道具で条件を変えた直後の件数が古いこともあった。1.21.0 から)。
+
 ## 2.1.0 — 2026-12-18
 
 ### 追加

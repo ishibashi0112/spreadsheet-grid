@@ -28,6 +28,7 @@ import type {
   SpreadsheetGridHandle,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
+import type { GridCapabilities } from '../model/gridTypes.core';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import { normalizeCellRange, normalizeRowRange } from '../model/gridSelectors';
 import { MAX_SELECTION_RANGES } from '../model/gridReducer';
@@ -56,6 +57,7 @@ import {
   buildGridState,
   dropUnknownColumnKeys,
   extractColumnState,
+  isSameAdvancedFilter,
   isSameColumnLayout,
   migrateGridStatePatch,
   resolveClosedColumnGroupsForState,
@@ -312,6 +314,13 @@ export type GridApiArgs<T extends object> = {
   // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブを開き、組み立ての画面の最初の欄へフォーカスを移す
   //   (enableAdvancedFilter の表だけ。省略 = openAdvancedFilter() は何もしない)。
   openAdvancedFilter?: (() => void) | undefined;
+  // 追加(2.2.0 / エージェントの道具を広げる): getCapabilities() のうち、ほかの引数から読めない機能(シェルが props と機能の
+  //   セットから決める)。省略 = どれも効いていない(条件は 1 つ)。
+  capabilities?:
+    | (Pick<GridCapabilities, 'columnFilters' | 'advancedFilter' | 'search' | 'sort' | 'rowSelection'> & {
+        filterConditions: 1 | 2 | undefined;
+      })
+    | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
@@ -1413,6 +1422,47 @@ export const createGridApi = <T extends object,>(
       s.pagination.controller.setPageSize(pageSize);
     },
     getPageInfo: () => args?.pagination?.controller.getPageInfo() ?? null,
+    // 追加(2.2.0 / エージェントの道具を広げる): 今の表で効いている機能(シェルが決めた分 + ほかの引数から読める分)。
+    getCapabilities: () => {
+      const s = args;
+      const flags = s?.capabilities;
+      // 変更(2.2.0 の別視点のレビュー R2-09): 外したグリッドは何も使えない(書くメソッドは何もしないので、読み取り専用で)。
+      if (detached || !s) {
+        return {
+          columnFilters: false,
+          filterConditions: 1,
+          advancedFilter: false,
+          search: false,
+          sort: false,
+          pagination: false,
+          treeData: false,
+          rowGroups: false,
+          detailRows: false,
+          columnGroups: false,
+          changeTracking: false,
+          rowSelection: false,
+          serverSide: s?.isServerSide === true,
+          readOnly: true,
+        };
+      }
+      return {
+        columnFilters: flags?.columnFilters === true,
+        // 変更(2.2.0 の別視点のレビュー R2-03): 列フィルターが無い表は 1(2 つ目の条件も使えない)。
+        filterConditions: flags?.columnFilters === true && flags.filterConditions === 2 ? 2 : 1,
+        advancedFilter: flags?.advancedFilter === true,
+        search: flags?.search === true,
+        sort: flags?.sort === true,
+        pagination: s?.pagination?.controller.getPageInfo() != null,
+        treeData: s?.treeData !== undefined,
+        rowGroups: s?.groupTree != null,
+        detailRows: s?.detailRowEnabled === true,
+        columnGroups: s?.columnGroupTree != null,
+        changeTracking: s?.changeTrackingActive === true,
+        rowSelection: flags?.rowSelection ?? false,
+        serverSide: s?.isServerSide === true,
+        readOnly: s?.readOnly === true,
+      };
+    },
 
     selectCell: (viewRowIndex, colIndex, cellOptions) => {
       const s = args;
@@ -1720,8 +1770,15 @@ export const createGridApi = <T extends object,>(
           columnFilters: patch.filters.columnFilters ?? ui.filters.columnFilters,
         };
         // 追加(1.21.0 / 詳細フィルター): 渡した値(null = 外す。columnFilters だけ渡したときも外す)、渡さなければ今のまま。
-        const advancedFilter =
+        const passedAdvanced =
           patch.filters.advancedFilter === undefined ? ui.filters.advancedFilter : patch.filters.advancedFilter;
+        // 変更(2.2.0 の実アプリの点検 D1-02): 中身が今と同じなら今のオブジェクトを渡します。reducer は中身の同じ詳細フィルターを
+        //   前のオブジェクトへ差し替えた新しい filters を作るので、下の目印が外れ、絞り込みが遅れて評価されていました
+        //   (詳細フィルターのある表で applyState(getState()) や AI の set_view の直後の件数が古かった。1.21.0 から)。
+        const advancedFilter =
+          passedAdvanced && isSameAdvancedFilter(passedAdvanced, ui.filters.advancedFilter)
+            ? ui.filters.advancedFilter
+            : passedAdvanced;
         if (advancedFilter) {
           filters.advancedFilter = advancedFilter;
         }

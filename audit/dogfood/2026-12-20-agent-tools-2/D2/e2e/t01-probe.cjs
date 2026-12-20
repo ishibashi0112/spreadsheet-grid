@@ -1,0 +1,10 @@
+const { open, show } = require('./lib.cjs')
+;(async () => {
+  const t = await open()
+  show('definitions', await t.page.evaluate(() => window.agentTools.definitions.map((d) => d.name)))
+  show('get_view', await t.run('bom_get_view', {}))
+  show('screen', (await t.screenRows()).slice(0, 12))
+  show('console', t.consoleMessages)
+  await t.page.screenshot({ path: '/tmp/dogfood/shots/d2-01.png' })
+  await t.browser.close()
+})()

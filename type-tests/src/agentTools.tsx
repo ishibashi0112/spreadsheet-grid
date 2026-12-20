@@ -1,11 +1,14 @@
 // 1.14.0 の AI エージェントの道具(/ai の useGridAgentTools / createGridAgentTools / registerGridAgentTools)と、ハンドルの getRowCounts /
-// getRowKey / setCellValues、getExportData の rows / includeRowKeys の型。
+// getRowKey / setCellValues、getExportData の rows / includeRowKeys の型。2.2.0 で足したハンドルの getCapabilities と、
+// 道具のオプション allowColumnLayout / allowRowSelection / columnGroups・confirm の rowKeys の型。
 import { useEffect, useRef } from 'react';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
 import type {
+  GridCapabilities,
   GridCellValueMarked,
   GridCellValueSkipReason,
   GridColumn,
+  GridColumnGroup,
   GridRowCounts,
   GridSetCellValuesOptions,
   GridSetCellValuesResult,
@@ -26,6 +29,7 @@ const columns: GridColumn<Row>[] = [
   { key: 'name', title: '品名', width: 160, filterType: 'text' },
   { key: 'qty', title: '数量', width: 100, filterType: 'number', editor: { type: 'number', min: 0 } },
 ];
+const columnGroups: GridColumnGroup[] = [{ key: 'stock', title: '在庫', children: ['qty'] }];
 
 export function AgentGrid({ rows }: { rows: Row[] }) {
   const grid = useRef<SpreadsheetGridHandle<Row>>(null);
@@ -39,9 +43,16 @@ export function AgentGrid({ rows }: { rows: Row[] }) {
     readRows: { maxRows: 100 },
     readSelection: true,
     editCells: { maxCells: 200 },
+    // 2.2.0: 列の固定と並び・列のグループを名前で開閉
+    allowColumnLayout: true,
+    // 2.2.0: 行のチェックボックスを付け外しする道具
+    allowRowSelection: true,
+    columnGroups,
     confirm: async (request) => {
       assertType<Equal<typeof request, GridAgentConfirmRequest>>();
-      return request.edits.length < 10;
+      // revert_changes のときは戻す行のキー
+      const keys: readonly (string | number)[] | undefined = request.rowKeys;
+      return request.edits.length < 10 && keys === undefined;
     },
     onToolCall: (call) => {
       assertType<Equal<typeof call.output, GridAgentToolOutput>>();
@@ -59,6 +70,17 @@ export function AgentGrid({ rows }: { rows: Row[] }) {
 export const hookOptions: UseGridAgentToolsOptions<Row> = { grid: () => null, columns };
 // @ts-expect-error grid は必須
 export const noGrid: UseGridAgentToolsOptions<Row> = { columns };
+// @ts-expect-error allowColumnLayout は真偽
+export const badLayout: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, allowColumnLayout: 'yes' };
+export const noLayout: UseGridAgentToolsOptions<Row> = {
+  grid: () => null,
+  columns,
+  allowColumnLayout: undefined,
+  allowRowSelection: undefined,
+  columnGroups: undefined,
+};
+// @ts-expect-error allowRowSelection は真偽
+export const badRowSelection: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, allowRowSelection: 1 };
 // @ts-expect-error editCells の上限は数
 export const badLimit: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, editCells: { maxCells: '10' } };
 
@@ -99,5 +121,13 @@ export const handleMethods = (handle: SpreadsheetGridHandle<Row>) => {
   handle.setCellValues([{ rowKey: 'A-1', value: 1 }]);
   const data = handle.getExportData({ rows: { start: 10, count: 20 }, includeRowKeys: true });
   const unloaded: number | undefined = data.unloadedRows;
-  return [reason, marked, saved, preview.written, loading, data.rowKeys, unloaded];
+  // 2.2.0: 今の表で効いている機能
+  const capabilities = handle.getCapabilities();
+  assertType<Equal<typeof capabilities, GridCapabilities>>();
+  const selection: false | 'single' | 'multiple' = capabilities.rowSelection;
+  const conditions: 1 | 2 = capabilities.filterConditions;
+  const paged: boolean = capabilities.pagination;
+  // @ts-expect-error 結果は読むだけ(引数を取らない)
+  handle.getCapabilities('pagination');
+  return [reason, marked, saved, preview.written, loading, data.rowKeys, unloaded, selection, conditions, paged];
 };

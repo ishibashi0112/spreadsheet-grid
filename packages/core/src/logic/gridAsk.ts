@@ -155,10 +155,10 @@ const ALL_OPS: readonly GridAskOp[] = [
   'clear',
 ];
 
-type AskFilterType = Exclude<ColumnFilterUiType, 'custom'>;
+export type AskFilterType = Exclude<ColumnFilterUiType, 'custom'>;
 
 // filterType ごとに AI が使える条件です(フィルター画面の演算子と同じ並び)。
-const OPS_BY_TYPE: Record<AskFilterType, readonly GridAskOp[]> = {
+export const OPS_BY_TYPE: Record<AskFilterType, readonly GridAskOp[]> = {
   text: ['contains', 'clear'],
   date: ['contains', 'clear'],
   select: ['equals', 'clear'],
@@ -187,7 +187,7 @@ const TYPE_WORDS: Record<AskFilterType, string> = {
 const LISTED_OPTION_LIMIT = 50;
 // 答えの大きさの上限です(長すぎる答えでグリッドの状態を膨らませないため。切り詰めずに、超えた分は理由を出して捨てる)。
 //   TEXT_LIMIT は条件と検索の文字、VALUE_TEXT_LIMIT は選ぶ値 1 つ、VALUES_LIMIT は 1 列で選ぶ値の数です。
-const TEXT_LIMIT = 200;
+export const TEXT_LIMIT = 200;
 const VALUE_TEXT_LIMIT = 1000;
 const VALUES_LIMIT = 1000;
 const UNSUPPORTED_LIMIT = 300;
@@ -199,9 +199,9 @@ const COLUMN_ENUM_LIMIT = 100;
 const DROPPED_LIMIT = 20;
 const QUOTE_LIMIT = 40;
 
-type AskOption = { value: string; label: string };
+export type AskOption = { value: string; label: string };
 
-type AskColumn<T extends object> = {
+export type AskColumn<T extends object> = {
   column: GridColumn<T>;
   key: string;
   title: string;
@@ -240,7 +240,7 @@ const resolveAutoFilterType = <T extends object,>(
   return 'text';
 };
 
-const resolveFilterType = <T extends object,>(
+export const resolveFilterType = <T extends object,>(
   column: GridColumn<T>,
   current: ColumnFilterValue | undefined,
 ): AskFilterType | null => {
@@ -265,13 +265,15 @@ const resolveOptions = <T extends object,>(column: GridColumn<T>): AskOption[] |
 };
 
 // 自分のキーだけを引きます(列の key が '__proto__' などでも prototype の値を返さない)。
-const ownValue = <V,>(record: Readonly<Record<string, V>> | undefined, key: string): V | undefined =>
+export const ownValue = <V,>(record: Readonly<Record<string, V>> | undefined, key: string): V | undefined =>
   record !== undefined && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
 
-const resolveAskColumns = <T extends object,>(
+export const resolveAskColumns = <T extends object,>(
   options: GridAskOptions<T>,
   state: GridState,
+  ext?: GridAskExtension<T>,
 ): AskColumn<T>[] => {
+  const opsByType = ext?.ops ?? OPS_BY_TYPE;
   const allowFilter = isAllowed(options.allowFilter, true);
   // 追加(英語対応): 組み込みのプリセットの名前(AI に見せる候補)も文言の表から。
   const presetTexts = options.localeText ? resolveGridAskLocaleText(options.localeText) : undefined;
@@ -286,8 +288,8 @@ const resolveAskColumns = <T extends object,>(
     const ops = filterType === null
       ? []
       : filterType === 'dateSet' && presets.length === 0
-        ? OPS_BY_TYPE.dateSet.filter((op) => op !== 'preset')
-        : OPS_BY_TYPE[filterType];
+        ? opsByType.dateSet.filter((op) => op !== 'preset')
+        : opsByType[filterType];
     result.push({
       column,
       key: column.key,
@@ -306,9 +308,26 @@ const resolveAskColumns = <T extends object,>(
 
 const isAllowed = (flag: boolean | undefined, fallback: boolean): boolean => flag ?? fallback;
 
+// 追加(2.2.0 / エージェントの道具を広げる): エージェントの道具(logic/gridAgentFilters)が条件の扱いを広げる差し込み口です
+//   (使える条件の表・今の条件の書き方・1 つの条件の組み立て)。GridAskBar は渡さないので、ことばで絞り込みは今までどおりです。
+//   渡すと、AI が変えない条件の列(2 つ目の条件・「含む」以外の文字の条件)も見せて変えられる列として扱います。
+//   build の fallback は今までの組み立て(同じ列への 2 つ目の書き込みなら「1 つの列に条件は 1 つ」)です。
+export type GridAskExtension<T extends object> = {
+  ops: Record<AskFilterType, readonly GridAskOp[]>;
+  items: (key: string, value: ColumnFilterValue) => GridAskFilter[];
+  build: (
+    column: AskColumn<T>,
+    op: GridAskOp,
+    filter: Record<string, unknown>,
+    context: BuildContext,
+    repeated: boolean,
+    fallback: () => Built<ColumnFilterValue>,
+  ) => Built<ColumnFilterValue>;
+};
+
 // ── 今の条件を答えと同じ形で書く(プロンプトの Current view) ──
 
-const toItem = (
+export const toItem = (
   column: string,
   op: GridAskOp,
   extra: { value?: string | undefined; values?: string[] | undefined; to?: string | undefined } = {},
@@ -320,7 +339,7 @@ const toItem = (
   to: extra.to ?? null,
 });
 
-const numberConditionToItems = (key: string, parsed: ParsedNumberFilter): GridAskFilter[] => {
+export const numberConditionToItems = (key: string, parsed: ParsedNumberFilter): GridAskFilter[] => {
   switch (parsed.mode) {
     case 'comparison':
       return [toItem(key, parsed.operator, { value: String(parsed.value) })];
@@ -331,12 +350,12 @@ const numberConditionToItems = (key: string, parsed: ParsedNumberFilter): GridAs
   }
 };
 
-const textConditionToItems = (key: string, parsed: ParsedTextFilter): GridAskFilter[] =>
+export const textConditionToItems = (key: string, parsed: ParsedTextFilter): GridAskFilter[] =>
   parsed.mode === 'blank' || parsed.mode === 'notBlank'
     ? [toItem(key, parsed.mode)]
     : [toItem(key, parsed.mode, { value: parsed.value })];
 
-const dateConditionToItems = (key: string, parsed: ParsedDateFilter): GridAskFilter[] => {
+export const dateConditionToItems = (key: string, parsed: ParsedDateFilter): GridAskFilter[] => {
   switch (parsed.mode) {
     case 'range':
       return [toItem(key, 'between', { value: parsed.from, to: parsed.to })];
@@ -351,7 +370,7 @@ const dateConditionToItems = (key: string, parsed: ParsedDateFilter): GridAskFil
 };
 
 // 今の選択が長いときは先頭の VIEW_VALUES_LIMIT 件だけを書き、残りの件数を more に書きます。
-const setToItems = (
+export const setToItems = (
   key: string,
   set: { mode?: 'include' | 'exclude' | undefined; values: string[] } | null,
 ): GridAskFilter[] => {
@@ -367,7 +386,7 @@ const setToItems = (
   return [item];
 };
 
-const filterValueToItems = (key: string, value: ColumnFilterValue): GridAskFilter[] => {
+export const filterValueToItems = (key: string, value: ColumnFilterValue): GridAskFilter[] => {
   switch (value.kind) {
     case 'text':
     case 'date':
@@ -519,8 +538,12 @@ export type GridAskPromptParts = {
   current: Record<string, unknown>;
 };
 
-export const describeGridAskPromptParts = <T extends object,>(state: GridState, options: GridAskOptions<T>): GridAskPromptParts => {
-  const columns = resolveAskColumns(options, state);
+export const describeGridAskPromptParts = <T extends object,>(
+  state: GridState,
+  options: GridAskOptions<T>,
+  ext?: GridAskExtension<T>,
+): GridAskPromptParts => {
+  const columns = resolveAskColumns(options, state, ext);
   const allowFilter = isAllowed(options.allowFilter, true);
   const allowSort = isAllowed(options.allowSort, true);
   const allowSearch = isAllowed(options.allowSearch, true);
@@ -535,8 +558,8 @@ export const describeGridAskPromptParts = <T extends object,>(state: GridState, 
   const current: Record<string, unknown> = {};
   if (allowFilter) {
     current.filters = Object.entries(state.filters.columnFilters)
-      .filter(([key, value]) => filterableKeys.has(key) && !isAiFixedColumnFilter(value))
-      .flatMap(([key, value]) => filterValueToItems(key, value));
+      .filter(([key, value]) => filterableKeys.has(key) && (ext !== undefined || !isAiFixedColumnFilter(value)))
+      .flatMap(([key, value]) => (ext?.items ?? filterValueToItems)(key, value));
   }
   if (allowSort) {
     current.sort = state.sort
@@ -592,13 +615,13 @@ export const createGridAskRequest = <T extends object,>(
 
 // ── 答えの検査 ──
 
-type Built<V> = { value: V } | { error: string };
+export type Built<V> = { value: V } | { error: string };
 
-const ok = <V,>(value: V): Built<V> => ({ value });
-const ng = <V,>(error: string): Built<V> => ({ error });
+export const ok = <V,>(value: V): Built<V> => ({ value });
+export const ng = <V,>(error: string): Built<V> => ({ error });
 
 // 答えの値を文字列にします(数は文字列に。それ以外は '')。前後の空白はそのまま(選ぶ値は完全一致で比べるため)。
-const toRawText = (value: unknown): string => {
+export const toRawText = (value: unknown): string => {
   if (typeof value === 'string') {
     return value;
   }
@@ -608,7 +631,7 @@ const toRawText = (value: unknown): string => {
   return '';
 };
 
-const toText = (value: unknown): string => toRawText(value).trim();
+export const toText = (value: unknown): string => toRawText(value).trim();
 
 const toNumber = (value: unknown): number | null => {
   if (typeof value === 'number') {
@@ -637,7 +660,7 @@ const quoteList = (values: string[], t: GridAskLocaleText): string => {
 const columnLabel = (value: unknown, t: GridAskLocaleText): string =>
   formatLocaleText(t.quote, { text: toText(value) === '' ? t.unnamed : quote(value, t) });
 
-const tooLongText = (t: GridAskLocaleText): string => formatLocaleText(t.textTooLong, { limit: TEXT_LIMIT });
+export const tooLongText = (t: GridAskLocaleText): string => formatLocaleText(t.textTooLong, { limit: TEXT_LIMIT });
 
 // 追加(1.21.0 / 詳細フィルター): 今の状態の詳細フィルターを複製して残します(AI は詳細フィルターを変えない)。
 // 追加(1.21.0 / 詳細フィルター): AI では変えずに残した条件の知らせ(詳細フィルターがあるとき。replace でも refine でも残す)。
@@ -661,7 +684,7 @@ const withKeptAdvancedFilter = (state: GridState, filters: GridFilterState): Gri
 const columnReason = (title: string, reason: string, t: GridAskLocaleText): string =>
   formatLocaleText(t.columnReason, { column: title, reason });
 
-const buildNumberCondition = (
+export const buildNumberCondition = (
   op: GridAskOp,
   filter: Record<string, unknown>,
   t: GridAskLocaleText,
@@ -685,7 +708,7 @@ const buildNumberCondition = (
 };
 
 // 文字の条件は前後の空白を外します(フィルター画面と同じ)。長すぎる文字は切り詰めずに捨てます。
-const buildTextCondition = (
+export const buildTextCondition = (
   op: GridAskOp,
   filter: Record<string, unknown>,
   t: GridAskLocaleText,
@@ -703,7 +726,7 @@ const buildTextCondition = (
   return ok({ mode: op as 'contains' | 'equals' | 'startsWith' | 'endsWith', value });
 };
 
-const buildDateCondition = <T extends object,>(
+export const buildDateCondition = <T extends object,>(
   column: AskColumn<T>,
   op: GridAskOp,
   filter: Record<string, unknown>,
@@ -735,7 +758,7 @@ const buildDateCondition = <T extends object,>(
 };
 
 // 候補から値を引きます(値 → 表示名 → 大文字小文字と前後の空白を無視、の順)。
-const matchOption = (options: AskOption[], text: string): string | null => {
+export const matchOption = (options: AskOption[], text: string): string | null => {
   const byValue = options.find((option) => option.value === text);
   if (byValue) {
     return byValue.value;
@@ -773,7 +796,7 @@ const setOf = (value: ColumnFilterValue | undefined): { mode: SetMode; values: s
 //   base は始めにする記述子(同じ答えで先に決めた値、refine では今の値)、fixed はその列で同じ答えの中で
 //   もう決めた側です(複合列の条件と選択は 1 つずつ。今の値の側は上書きします)。cleared は同じ答えの中で
 //   先にその列を clear したかどうかです(今の選択を入れ替える印)。
-type BuildContext = {
+export type BuildContext = {
   original: ColumnFilterValue | undefined;
   base: ColumnFilterValue | undefined;
   fixed: ReadonlySet<CompositeSide>;
@@ -1038,10 +1061,17 @@ const limitDropped = (dropped: string[], t: GridAskLocaleText): string[] =>
  * ask の答えを検査して、反映する状態へ変えます。`state` は頼みを組み立てたときと同じ今の状態(`getState()`)です。
  * 無い列・その列で使えない条件・候補に無い値は捨て、`dropped` に理由を入れます。
  */
-export const readGridAskAnswer = <T extends object,>(
+export const readGridAskAnswer = <T extends object,>(answer: unknown, state: GridState, options: GridAskOptions<T>): GridAskResult =>
+  readGridAskAnswerWith(answer, state, options);
+
+// 変更(2.2.0 の types:check): 差し込み口 ext を受ける本体は別の名前にし、core の入口からは出しません(公開の readGridAskAnswer の
+//   型に内部の GridAskExtension が出ると、推論した型を export するライブラリの d.ts が core の internal のパスを指すため)。
+//   エージェントの道具(gridAgentTools)だけがこちらを使います。
+export const readGridAskAnswerWith = <T extends object,>(
   answer: unknown,
   state: GridState,
   options: GridAskOptions<T>,
+  ext?: GridAskExtension<T>,
 ): GridAskResult => {
   const t = resolveGridAskLocaleText(options.localeText);
   const parsed = parseAnswer(answer);
@@ -1063,7 +1093,7 @@ export const readGridAskAnswer = <T extends object,>(
     return { ok: false, message: t.shapeError };
   }
   const rawFilters: unknown[] = Array.isArray(filtersField) ? filtersField : [];
-  const columns = resolveAskColumns(options, state);
+  const columns = resolveAskColumns(options, state, ext);
   const byKey = new Map(columns.map((column) => [column.key, column]));
   // 列は key で引き、無ければ見出し(同じ見出しが 1 列だけのとき)で引きます。
   const byTitle = new Map<string, AskColumn<T> | null>();
@@ -1090,14 +1120,14 @@ export const readGridAskAnswer = <T extends object,>(
   const columnFilters = new Map<string, ColumnFilterValue>();
   for (const [key, value] of Object.entries(state.filters.columnFilters)) {
     const column = byKey.get(key);
-    if (refine || !column || column.filterType === null || isAiFixedColumnFilter(value)) {
+    if (refine || !column || column.filterType === null || (isAiFixedColumnFilter(value) && !ext)) {
       columnFilters.set(key, cloneColumnFilterValue(value));
     }
   }
   // 追加(1.17.0 / 2 つの条件): AI が変えない条件の列(2 つ目の条件か「含む」以外の文字の条件)。
   const fixedKeys = new Set(
     Object.entries(state.filters.columnFilters)
-      .filter(([, value]) => isAiFixedColumnFilter(value))
+      .filter(([, value]) => !ext && isAiFixedColumnFilter(value))
       .map(([key]) => key),
   );
   // AI が変えようとして「フィルター画面で変えてください」と知らせた列(下の「残しました」を重ねて出さない)。
@@ -1164,13 +1194,11 @@ export const readGridAskAnswer = <T extends object,>(
       }
       const isComposite =
         column.filterType === 'numberSet' || column.filterType === 'textSet' || column.filterType === 'dateSet';
-      if (touched.has(column.key) && !isComposite) {
-        dropped.push(columnReason(column.title, t.oneCondition, t));
-        continue;
-      }
       // replace では AI に見せた列の今の条件を消してあるので、base は同じ答えで先に決めた値だけになります。
+      // 変更(2.2.0): 同じ列への 2 つ目の書き込みの判定(1 つの列に条件は 1 つ)は fallback の中へ(差し込み口が 2 つ目の条件に使う)。
+      const repeated = touched.has(column.key) && !isComposite;
       const sides = fixedSides.get(column.key) ?? new Set<CompositeSide>();
-      const built = buildFilterValue(column, op, filter, {
+      const context: BuildContext = {
         original: ownValue(state.filters.columnFilters, column.key),
         base: columnFilters.get(column.key),
         fixed: sides,
@@ -1178,7 +1206,10 @@ export const readGridAskAnswer = <T extends object,>(
         cleared: cleared.has(column.key),
         dropped,
         t,
-      });
+      };
+      const fallback = (): Built<ColumnFilterValue> =>
+        repeated ? ng(t.oneCondition) : buildFilterValue(column, op, filter, context);
+      const built = ext ? ext.build(column, op, filter, context, repeated, fallback) : fallback();
       if ('error' in built) {
         dropped.push(columnReason(column.title, built.error, t));
         continue;

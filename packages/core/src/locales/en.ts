@@ -543,6 +543,11 @@ const GRID_ASK_LOCALE_TEXT_EN = {
   unreadableColumns: 'Unreadable column changes ({count}) can\'t be used',
   cannotHideAll: 'All columns can\'t be hidden',
   agentEditSummary: 'Cells to change: {count} ({columns})',
+  agentRevertSummary: 'Unsaved changes to undo: {rows} rows',
+  secondConditionUnavailable: 'This column takes only one condition',
+  secondConditionNeedsFirst: 'A second condition needs a first condition',
+  oneSecondCondition: 'Only one second condition per column',
+  secondConditionNoValues: 'Picking values can\'t be a second condition',
   operatorLabels: {
     '=': 'equals',
     '!=': 'does not equal',

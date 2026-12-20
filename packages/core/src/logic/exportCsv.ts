@@ -40,6 +40,8 @@ const exportCellText = <T extends object,>(row: T, column: GridColumn<T>, separa
 export type TreeExportCell = {
   level: number;
   aggregates: Record<string, unknown> | undefined;
+  // 追加(2.2.0): 絞り込みで当たった行か(当たった行までの親として出した行は false。分からないときは undefined)。
+  matched?: boolean | undefined;
 };
 
 // 追加(1.9.0): 木の行のセルの値(子を持つ行の集計のある列は集計値)。

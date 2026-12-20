@@ -1,0 +1,27 @@
+{
+  "name": "d3-sales-report",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "next dev -p 5303",
+    "build": "next build",
+    "start": "next start -p 5303",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/packs/ishibashi0112-spreadsheet-grid-2.1.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/packs/ishibashi0112-spreadsheet-grid-core-2.1.0.tgz",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/packs/ishibashi0112-spreadsheet-grid-core-2.1.0.tgz"
+  }
+}

@@ -1,0 +1,87 @@
+// set_cells → read_changes → revert_changes(confirm で書く / やめる、聞いている間の編集)
+const { open, show } = require('./lib.cjs')
+const settle = (t) => t.page.waitForTimeout(400)
+;(async () => {
+  const t = await open()
+  const changes = () => t.grid((g) => { const c = g.getChanges(); return { rows: c.rows.map((r) => ({ key: r.rowKey, cols: r.columnKeys })), added: c.added?.map((r) => r.rowKey ?? r), removed: c.removed?.map((r) => r.rowKey ?? r) } })
+  const waitConfirm = () => t.page.waitForSelector('#confirm-summary', { timeout: 3000 })
+  // 1) 書く(確認で「書く」)
+  await t.start('bom_set_cells', { edits: [
+    { rowKey: 'P1-1-1-1', column: 'qty', value: '20' },
+    { rowKey: 'P1-1-1-1', column: 'supplier', value: '東洋部品' },
+    { rowKey: 'P1-1-1-2', column: 'unitCost', value: '１,２００' },
+    { rowKey: 'P1-1-1-3', column: 'supplier', value: 'アクメ' }, // 候補に無い
+    { rowKey: 'P1-1', column: 'leadTime', value: 5 }, // 親の集計 = 書けない
+    { rowKey: 'P1-1-1-4', column: 'partNo', value: 'X' }, // 書けない列
+    { rowKey: 'P1-1-1-4', column: 'secret', value: 1 }, // 見せない列
+    { rowKey: 'P1-1-1-4', column: 'qty', value: -3 }, // min 0 (mark)
+    { rowKey: 'P1-1-1-4', column: 'name', value: 'シャフト' }, // 同じ値
+  ] })
+  await waitConfirm()
+  show('confirm summary (set_cells)', { summary: await t.page.textContent('#confirm-summary'), edits: (await t.appLog()).find((l) => l.type === 'confirm:open')?.value })
+  await t.page.click('#confirm-ok')
+  const r1 = await t.finish()
+  await settle(t)
+  show('set_cells approved', r1)
+  show('handle changes', await changes())
+  show('changes label', await t.page.textContent('#changes'))
+  // 2) やめる
+  await t.clearLog()
+  await t.start('bom_set_cells', { edits: [{ rowKey: 'P2-1', column: 'name', value: 'フレーム改' }] })
+  await waitConfirm()
+  await t.page.click('#confirm-cancel')
+  show('set_cells cancelled', await t.finish())
+  // 3) 書くセルが無いときは聞かない
+  await t.clearLog()
+  show('set_cells nothing to write', await t.run('bom_set_cells', { edits: [{ rowKey: 'P1-1-1-4', column: 'name', value: 'シャフト' }] }))
+  show('confirm opened?', (await t.appLog()).some((l) => l.type === 'confirm:open'))
+  // 4) read_changes
+  const rc = await t.run('bom_read_changes', { start: 0, count: 50 })
+  show('read_changes', rc)
+  // 5) revert_changes 1 行(やめる)
+  await t.clearLog()
+  await t.start('bom_revert_changes', { rowKeys: ['P1-1-1-1'] })
+  await waitConfirm()
+  show('revert confirm', (await t.appLog()).find((l) => l.type === 'confirm:open')?.value)
+  await t.page.click('#confirm-cancel')
+  show('revert cancelled', await t.finish())
+  show('handle changes after cancel', await changes())
+  // 6) revert_changes 1 行(聞いている間に人が同じ行を直す → 断る)
+  await t.start('bom_revert_changes', { rowKeys: ['P1-1-1-1'] })
+  await waitConfirm()
+  await t.grid((g) => g.setCellValues([{ rowKey: 'P1-1-1-1', columnKey: 'qty', value: 21 }]))
+  await settle(t)
+  await t.page.click('#confirm-ok')
+  show('revert while human edited same row', await t.finish())
+  show('handle changes', await changes())
+  // 7) revert_changes 1 行(聞いている間に人が別の行を直す)
+  await t.start('bom_revert_changes', { rowKeys: ['P1-1-1-1'] })
+  await waitConfirm()
+  await t.grid((g) => g.setCellValues([{ rowKey: 'P3-1', columnKey: 'name', value: '別の行' }]))
+  await settle(t)
+  await t.page.click('#confirm-ok')
+  show('revert while human edited another row', await t.finish())
+  show('handle changes', await changes())
+  // 8) set_cells の確認の間に人が同じセルを直す
+  await t.start('bom_set_cells', { edits: [{ rowKey: 'P1-1-1-2', column: 'qty', value: 99 }] })
+  await waitConfirm()
+  await t.grid((g) => g.setCellValues([{ rowKey: 'P1-1-1-2', columnKey: 'qty', value: 55 }]))
+  await settle(t)
+  await t.page.click('#confirm-ok')
+  show('set_cells while human edited same cell', await t.finish())
+  show('qty now', await t.page.evaluate(() => window.__app.rows().find((r) => r.partNo === 'P1-1-1-2').qty))
+  // 9) undo 1 回で set_cells が戻るか
+  await t.page.click('#btn-undo')
+  await settle(t)
+  show('after undo qty', await t.page.evaluate(() => window.__app.rows().find((r) => r.partNo === 'P1-1-1-2').qty))
+  // 10) 確認の間に保存
+  await t.start('bom_revert_changes', { rowKeys: null })
+  await waitConfirm()
+  await t.page.click('#btn-save')
+  await settle(t)
+  await t.page.click('#confirm-ok')
+  show('revert all while saved', await t.finish())
+  show('handle changes', await changes())
+  show('warnings', t.warnings().map((w) => w.text.slice(0, 200)))
+  await t.browser.close()
+})()
