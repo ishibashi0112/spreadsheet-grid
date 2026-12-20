@@ -1425,9 +1425,29 @@ export const createGridApi = <T extends object,>(
     getCapabilities: () => {
       const s = args;
       const flags = s?.capabilities;
+      // 変更(2.2.0 の別視点のレビュー R2-09): 外したグリッドは何も使えない(書くメソッドは何もしないので、読み取り専用で)。
+      if (detached || !s) {
+        return {
+          columnFilters: false,
+          filterConditions: 1,
+          advancedFilter: false,
+          search: false,
+          sort: false,
+          pagination: false,
+          treeData: false,
+          rowGroups: false,
+          detailRows: false,
+          columnGroups: false,
+          changeTracking: false,
+          rowSelection: false,
+          serverSide: s?.isServerSide === true,
+          readOnly: true,
+        };
+      }
       return {
         columnFilters: flags?.columnFilters === true,
-        filterConditions: flags?.filterConditions === 2 ? 2 : 1,
+        // 変更(2.2.0 の別視点のレビュー R2-03): 列フィルターが無い表は 1(2 つ目の条件も使えない)。
+        filterConditions: flags?.columnFilters === true && flags.filterConditions === 2 ? 2 : 1,
         advancedFilter: flags?.advancedFilter === true,
         search: flags?.search === true,
         sort: flags?.sort === true,

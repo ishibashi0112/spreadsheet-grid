@@ -215,7 +215,6 @@ describe('別視点のレビューの修正(1.14.0)', () => {
       'grid_set_page',
       'grid_open_rows',
       'grid_go_to_row',
-      'grid_select_rows',
       'grid_set_cells',
       'grid_revert_changes',
     ]);
@@ -225,9 +224,21 @@ describe('別視点のレビューの修正(1.14.0)', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
     const target = fakeTarget();
     const agent = createGridAgentTools<Row>({ grid: () => target, columns });
-    const output = await agent.execute('grid_go_to_row', { rowKey: 1, index: null, column: 'name' });
+    const output = await agent.execute('grid_go_to_row', { rowKey: null, index: 0, column: 'name' });
     expect(output).toMatchObject({ ok: true, column: 'name' });
     expect(raf).toHaveBeenCalled();
+  });
+
+  it('R1-11: 行のキーを見せない設定では go_to_row の rowKey を断る(index は使える)', async () => {
+    const target = fakeTarget();
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns });
+    expect(await agent.execute('grid_go_to_row', { rowKey: 1, index: null, column: 'name' })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('Row keys are not available'),
+    });
+    expect(target.revealRow).not.toHaveBeenCalled();
+    const withKeys = createGridAgentTools<Row>({ grid: () => target, columns, readRows: true });
+    expect(await withKeys.execute('grid_go_to_row', { rowKey: 1, index: null, column: 'name' })).toMatchObject({ ok: true });
   });
 
   it('L-7: 英数字の無い名前は grid にして開発時に知らせる', () => {

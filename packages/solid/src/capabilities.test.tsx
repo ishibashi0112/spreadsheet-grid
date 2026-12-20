@@ -100,8 +100,8 @@ describe('getCapabilities()', () => {
     });
     setOn(false);
     flush();
-    // 列フィルターが無ければ詳細フィルターも効かない。
-    expect(grid.getCapabilities()).toEqual({ ...NONE, filterConditions: 2, rowSelection: 'multiple' });
+    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。
+    expect(grid.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple' });
   });
 
   it('ツリーデータ・行グルーピング・loading', () => {
@@ -126,6 +126,15 @@ describe('getCapabilities()', () => {
     expect(caps.treeData).toBe(false);
     expect(caps.rowGroups).toBe(true);
     expect(caps.readOnly).toBe(true);
+  });
+
+  it('外したグリッドのハンドルは何も使えない(読み取り専用。R2-09)', () => {
+    let grid!: SpreadsheetGridHandle<Row>;
+    const { unmount } = render(() => <SpreadsheetGrid<Row> ref={grid} columns={columns} rows={rows} pagination />);
+    flush();
+    expect(grid.getCapabilities().pagination).toBe(true);
+    unmount();
+    expect(grid.getCapabilities()).toEqual({ ...NONE, readOnly: true });
   });
 
   it('createSpreadsheetGrid で機能を入れていなければ、prop を書いても false', () => {

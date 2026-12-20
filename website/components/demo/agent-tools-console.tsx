@@ -57,6 +57,10 @@ const EXAMPLE_INPUTS: Record<string, unknown> = {
   revert_changes: { rowKeys: null },
 };
 
+// 変更(2.2.0 の別視点のレビュー R2-04): 列の固定と並びを許した道具の set_view は pin / order の欄も書く(strict のスキーマ)。
+const exampleInputOf = (tool: string, allowColumnLayout: boolean | undefined): unknown =>
+  tool === 'set_view' && allowColumnLayout ? { ...(EXAMPLE_INPUTS.set_view as object), pin: null, order: null } : (EXAMPLE_INPUTS[tool] ?? {});
+
 const suffixOf = (name: string, prefix: string) => name.slice(prefix.length + 1);
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -72,6 +76,7 @@ export function AgentToolsConsole<T extends object>({
   columnHints,
   columnGroups,
   allowColumnLayout,
+  allowRowSelection,
 }: {
   grid: RefObject<SpreadsheetGridHandle<T> | null>;
   columns: readonly GridColumn<T>[];
@@ -83,6 +88,8 @@ export function AgentToolsConsole<T extends object>({
   columnGroups?: readonly GridColumnGroup[] | undefined;
   /** 列の固定と並べ替えを許す(2.2.0。グリッドに onColumnsChange が要る)。 */
   allowColumnLayout?: boolean;
+  /** 行の選択(select_rows)を許す(2.2.0。グリッドに enableRowSelection が要る)。 */
+  allowRowSelection?: boolean;
 }) {
   const [options, setOptions] = useState<Options>({ readRows: true, readSelection: true, editCells: true, confirm: false });
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -106,6 +113,7 @@ export function AgentToolsConsole<T extends object>({
     columnHints,
     columnGroups,
     allowColumnLayout,
+    allowRowSelection,
     localeText: lang === 'en' ? gridAskLocaleTextEn : undefined,
     allowColumnVisibility: true,
     readRows: options.readRows,
@@ -185,7 +193,7 @@ export function AgentToolsConsole<T extends object>({
   const selectedTool = toolNames.includes(manualTool) ? manualTool : (toolNames[0] ?? '');
   const chooseTool = (tool: string) => {
     setManualTool(tool);
-    setManualInput(pretty(EXAMPLE_INPUTS[suffixOf(tool, name)] ?? {}));
+    setManualInput(pretty(exampleInputOf(suffixOf(tool, name), allowColumnLayout)));
   };
   const runManual = async () => {
     setBusy(true);
@@ -266,7 +274,7 @@ export function AgentToolsConsole<T extends object>({
           <textarea
             className="min-h-24 rounded-md border border-fd-border bg-transparent p-2 font-mono text-xs"
             value={manualInput}
-            placeholder={pretty(EXAMPLE_INPUTS[suffixOf(selectedTool, name)] ?? {})}
+            placeholder={pretty(exampleInputOf(suffixOf(selectedTool, name), allowColumnLayout))}
             onChange={(event) => setManualInput(event.target.value)}
             aria-label={t('道具の入力(JSON)', 'Tool input (JSON)')}
           />

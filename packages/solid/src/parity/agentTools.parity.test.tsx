@@ -155,6 +155,7 @@ describe('React 版と同じエージェントの道具', () => {
           name: 'parts',
           readRows: true,
           editCells: true,
+          allowRowSelection: true,
         });
         const run = async (name: string, input: unknown, pick?: (output: Record<string, unknown>) => unknown) => {
           await ctx.act(async () => {

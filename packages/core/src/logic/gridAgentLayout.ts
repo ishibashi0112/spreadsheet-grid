@@ -31,10 +31,11 @@ export const withColumnLayoutFields = (schema: Record<string, unknown>): Record<
   };
 };
 
-/** set_view の列の固定と並びの決まり(道具の説明に入れる)。 */
-export const gridAgentColumnLayoutRules = [
+// 変更(2.2.0 の別視点のレビュー R1-12): get_view は頭つきの名前で書くので、道具の名前を受け取ります。
+/** set_view の列の固定と並びの決まり(道具の説明に入れる。`getView` は頭つきの get_view の名前)。 */
+export const gridAgentColumnLayoutRules = (getView: string): readonly string[] => [
   '- pin: [{column, side}] pins columns to the left or right edge ("none" unpins). null keeps the pins.',
-  '- order: column keys in the new order (start from columnLayout.order of get_view and move keys). Columns you leave out keep their places. null keeps the order.',
+  `- order: column keys in the new order (start from columnLayout.order of ${getView} and move keys). Columns you leave out keep their places. null keeps the order.`,
   '- To change only pins or the order, use mode "refine" with no filters, sort null and search null.',
 ];
 

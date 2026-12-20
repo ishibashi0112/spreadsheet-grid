@@ -54,8 +54,17 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
   useEffect(() => {
     latest.update(options);
   });
-  const { columns, name, description, allowFilter, allowSort, allowSearch, allowColumnVisibility, allowColumnLayout } =
-    options;
+  const {
+    columns,
+    name,
+    description,
+    allowFilter,
+    allowSort,
+    allowSearch,
+    allowColumnVisibility,
+    allowColumnLayout,
+    allowRowSelection,
+  } = options;
   // その場で書いたオブジェクト(columnHints / 上限 / now)は中身で比べます。
   const hintsKey = options.columnHints === undefined ? undefined : JSON.stringify(options.columnHints);
   const rowsKey = toLimitKey(options.readRows, 'maxRows');
@@ -76,6 +85,7 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
         allowSearch,
         allowColumnVisibility,
         allowColumnLayout,
+        allowRowSelection,
         // 道具を実行した時点の最新(core は使うときに読む)。
         get localeText() {
           return latest.localeText();
@@ -101,6 +111,7 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
       allowSearch,
       allowColumnVisibility,
       allowColumnLayout,
+      allowRowSelection,
       nowTime,
       rowsKey,
       selectionKey,

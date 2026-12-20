@@ -221,7 +221,8 @@ describe('get_view のページ・開閉・列の並び・未保存の変更(2.2
     const h = statefulTarget();
     const result = await viewOf(toolsFor(h.target, { columnGroups }));
     expect(result.view.page).toEqual({ page: 1, pageCount: 5, pageSize: 20, rows: 95 });
-    expect(result.view.treeRows).toEqual({ closed: 2 });
+    // 絞り込み中(price の条件)は、閉じた行の数を絞り込みの無い表の数として言わない(R1-01)。
+    expect(result.view.treeRows).toEqual({ closed: null, note: expect.stringContaining('filtered') });
     expect(result.view.detailRows).toEqual({ open: 0 });
     expect(result.view.unsavedChanges).toEqual({ rows: 2, cells: 3 });
     // AI に見せない列(secret)でまとめたグループと、その中のグループは出さない。
@@ -242,6 +243,27 @@ describe('get_view のページ・開閉・列の並び・未保存の変更(2.2
     // 列の並べ替えを許していないときは、固定した列が無ければ出さない。
     expect(result.view.columnLayout).toBeUndefined();
     expect(result.allowed).toContain('Column order and pinning: not allowed.');
+  });
+
+  it('絞り込みの無い表では閉じたツリーの行の数を言う', async () => {
+    const h = statefulTarget();
+    h.target.applyState({ filters: { globalText: '', columnFilters: {} } });
+    expect((await viewOf(toolsFor(h.target))).view.treeRows).toEqual({ closed: 2 });
+  });
+
+  it('表で使えない絞り込み・並べ替え・検索は「not available」と言い、set_view は使わない(R1-02)', async () => {
+    const h = statefulTarget(capabilities({ columnFilters: false, sort: false, search: false }));
+    const tools = toolsFor(h.target, { columnHints: {} });
+    const result = await viewOf(tools);
+    expect(result.allowed.filter((line) => line.includes('not available on this table'))).toHaveLength(3);
+    const output = await call(
+      tools,
+      'grid_set_view',
+      refine({ mode: 'replace', filters: [{ column: 'name', op: 'contains', value: 'a', values: null, to: null, join: null }] }),
+    );
+    // 使えない条件は使わなかった理由(dropped)で返し、表は変えない(allowFilter: false と同じ形)。
+    expect(output).toMatchObject({ ok: true, changed: false, dropped: [expect.any(String)] });
+    expect(h.applyState).not.toHaveBeenCalled();
   });
 
   it('列のグループの定義を渡さないときは、閉じたグループのキーだけ', async () => {
@@ -269,9 +291,24 @@ describe('get_view のページ・開閉・列の並び・未保存の変更(2.2
       pinnedLeft: ['name'],
       pinnedRight: ['price'],
     });
-    expect(result.allowed).toContain('Column order and pinning: allowed (set_view pin / order).');
+    expect(result.allowed).toContain('Column order and pinning: allowed (grid_set_view pin / order).');
     const noLayout = await viewOf(toolsFor(h.target));
     expect(noLayout.view.columnLayout).toEqual({ pinnedLeft: ['name'], pinnedRight: ['price'] });
+  });
+
+  it('道具の説明は行のキーの出どころを頭つきの名前で、許した道具だけ言う(R1-03 / R1-12)', () => {
+    const h = statefulTarget();
+    const descriptionOf = (tools: GridAgentTools, name: string) => tools.definitions.find((tool) => tool.name === name)?.description ?? '';
+    const editOnly = toolsFor(h.target, { name: 'inv', readRows: false, editCells: true });
+    const setCells = descriptionOf(editOnly, 'inv_set_cells');
+    expect(setCells).toContain('inv_get_view (activeCell)');
+    expect(setCells).not.toMatch(/read_rows|read_selection/);
+    expect(descriptionOf(editOnly, 'inv_revert_changes')).not.toContain('read_changes');
+    const reading = toolsFor(h.target, { name: 'inv', readRows: true, editCells: true });
+    expect(descriptionOf(reading, 'inv_set_cells')).toContain('inv_read_rows');
+    expect(descriptionOf(reading, 'inv_go_to_row')).toContain('the same as start in inv_read_rows');
+    expect(descriptionOf(reading, 'inv_revert_changes')).toContain('inv_read_changes');
+    expect(descriptionOf(reading, 'inv_read_rows')).toContain('for inv_go_to_row and inv_set_cells');
   });
 
   it('道具の並び', () => {
@@ -319,6 +356,30 @@ describe('set_page(2.2.0)', () => {
     const h = statefulTarget(capabilities(), true);
     const result = await call(toolsFor(h.target), 'grid_set_page', { page: null, pageSize: 50 });
     expect(result).toMatchObject({ ok: true, changed: false, note: expect.stringContaining('fits it to its height') });
+  });
+
+  it('高さに合わせる表ではページの数を替えた後の数で確かめる(R1-07)', async () => {
+    const h = statefulTarget(capabilities(), true);
+    const tools = toolsFor(h.target);
+    // 50 行ずつなら 2 ページだが、行の数は 20 のままなので 5 ページ目へ移れる。
+    const result = await call(tools, 'grid_set_page', { page: 5, pageSize: 50 });
+    expect(result).toMatchObject({ ok: true, page: { page: 5, pageSize: 20 }, note: expect.stringContaining('fits it to its height') });
+    expect(await call(tools, 'grid_set_page', { page: 6, pageSize: 50 })).toMatchObject({
+      ok: false,
+      error: 'There are only 5 pages. Nothing was changed.',
+    });
+    expect(h.page()).toEqual({ page: 4, pageSize: 20 });
+  });
+
+  it('行の数を替えた後にページが無ければ、行の数とページを戻す', async () => {
+    const h = statefulTarget();
+    const tools = toolsFor(h.target);
+    await call(tools, 'grid_set_page', { page: 3, pageSize: null });
+    expect(await call(tools, 'grid_set_page', { page: 3, pageSize: 50 })).toEqual({
+      ok: false,
+      error: 'There are only 2 pages of 50 rows. Nothing was changed.',
+    });
+    expect(h.page()).toEqual({ page: 2, pageSize: 20 });
   });
 
   it('ページ送りの無い表では断る', async () => {
@@ -386,9 +447,10 @@ describe('open_rows(2.2.0)', () => {
       changed: 0,
       unchanged: ['関西'],
     });
+    // 数えるのは AI に見せたグループだけ(見せない列 secret のグループは閉じても数えない。R1-08)。
     expect(await call(tools, 'grid_open_rows', { target: 'groups', open: false, keys: null, column: null })).toMatchObject({
       ok: true,
-      changed: 5,
+      changed: 3,
     });
     expect(await call(tools, 'grid_open_rows', { target: 'groups', open: true, keys: null, column: 'secret' })).toMatchObject({
       ok: false,

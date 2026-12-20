@@ -151,7 +151,15 @@ describe('createGridAgentTools', () => {
       'grid_open_rows',
       'grid_go_to_row',
     ]);
-    const all = createGridAgentTools({ grid, columns, name: '在庫 table', readRows: true, readSelection: true, editCells: true });
+    const all = createGridAgentTools({
+      grid,
+      columns,
+      name: '在庫 table',
+      readRows: true,
+      readSelection: true,
+      editCells: true,
+      allowRowSelection: true,
+    });
     expect(all.definitions.map((tool) => tool.name)).toEqual([
       '___table_get_view',
       '___table_set_view',
@@ -376,6 +384,7 @@ describe('useGridAgentTools', () => {
       columnHints: { stock: '個' },
       readRows: { maxRows: 2 },
       editCells: true,
+      allowRowSelection: true,
       confirm: (request) => {
         confirmCalls.push(confirmAnswer);
         summaries.push(request.summary);
@@ -956,24 +965,63 @@ describe('行の形・変更・行の選択の道具(2.2.0)', () => {
     });
     expect(JSON.stringify(changes)).not.toContain('"9"');
     confirm.mockClear();
+    // 足した行 N-1 は見せない列(cost)に値があるので戻さない(戻すと行ごと消える。R1-05)。
     const reverted = await callLive('inv_revert_changes', { rowKeys: null });
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({
         tool: 'inv_revert_changes',
-        summary: '2 行の未保存の変更を元に戻します',
-        rowKeys: ['M-002', 'N-1'],
+        summary: '1 行の未保存の変更を元に戻します',
+        rowKeys: ['M-002'],
         edits: [{ rowKey: 'M-002', columnKey: 'status', value: 'ok' }],
       }),
     );
     expect(reverted).toMatchObject({
       ok: true,
-      reverted: 2,
-      unsaved: { rows: 1, cells: 1, added: 0, removed: 0 },
-      skipped: [{ rowKey: 'M-003', reason: 'hiddenColumns' }],
+      reverted: 1,
+      unsaved: { rows: 1, cells: 1, added: 1, removed: 0 },
+      skipped: [
+        { rowKey: 'M-003', reason: 'hiddenColumns' },
+        { rowKey: 'N-1', reason: 'hiddenColumns' },
+      ],
       undoable: true,
     });
     expect(grid.current!.getChanges().rows.map((row) => row.rowKey)).toEqual(['M-003']);
-    expect(grid.current!.getRowKey(45)).toBeNull();
+    // 見せない列が空の足した行は戻す(行ごと消える)。
+    act(() => {
+      grid.current!.applyRows((prev) => [...prev, { id: 'N-2', name: '空の品', warehouse: '東京', stock: 1, status: 'ok', cost: null as unknown as number }]);
+    });
+    expect(await callLive('inv_revert_changes', { rowKeys: ['N-2', 'N-1'] })).toMatchObject({
+      ok: true,
+      reverted: 1,
+      skipped: [{ rowKey: 'N-1', reason: 'hiddenColumns' }],
+      undoable: true,
+    });
+    expect(grid.current!.getViewRowIndex('N-2')).toBe(-1);
+    expect(grid.current!.getViewRowIndex('N-1')).toBeGreaterThan(0);
+    // 何も戻さないときも件数を返す(undoable は戻したときだけ。R2-08)。
+    const nothing = await call('inv_revert_changes', { rowKeys: ['M-001'] });
+    expect(nothing).toMatchObject({ ok: true, reverted: 0, unchanged: ['M-001'], rowCounts: { shown: 46, total: 46 } });
+    expect(nothing).not.toHaveProperty('undoable');
+  });
+
+  it('確認を待つ間に変更が動いたら何も戻さない(R1-04)', async () => {
+    let gridHandle: SpreadsheetGridHandle<Row> | null = null;
+    const confirm = vi.fn(() => {
+      // 聞いている間にユーザーが別のセルを直した。
+      gridHandle?.setCellValues([{ rowKey: 'M-004', columnKey: 'stock', value: 99 }]);
+      return true;
+    });
+    const { grid, callLive } = setupRows({ trackChanges: true }, { confirm });
+    gridHandle = grid.current;
+    act(() => {
+      grid.current!.setCellValues([{ rowKey: 'M-002', columnKey: 'status', value: '発注済み' }]);
+    });
+    const output = await callLive('inv_revert_changes', { rowKeys: null });
+    expect(output).toMatchObject({ ok: false, error: expect.stringContaining('moved while the user was asked') });
+    expect(grid.current!.getChanges().rows.map((row) => row.rowKey).sort()).toEqual(['M-002', 'M-004']);
+    // 対象の行だけを戻すときは、ほかの行が動いても戻す。
+    confirm.mockImplementation(() => true);
+    expect(await callLive('inv_revert_changes', { rowKeys: ['M-002'] })).toMatchObject({ ok: true, reverted: 1 });
   });
 
   it('変更の追跡が無い表では read_changes と revert_changes は断る', async () => {
@@ -984,7 +1032,7 @@ describe('行の形・変更・行の選択の道具(2.2.0)', () => {
   });
 
   it('select_rows は行のチェックを変え、"all" は絞り込んだ表では見えている行だけ', async () => {
-    const { grid, call } = setupRows({ enableRowSelection: true, enableGlobalFilter: true });
+    const { grid, call } = setupRows({ enableRowSelection: true, enableGlobalFilter: true }, { allowRowSelection: true });
     expect(await call('inv_select_rows', { action: 'set', keys: ['M-001', 'M-002'] })).toEqual({ ok: true, selected: 2 });
     expect(grid.current!.getSelectedRowKeys()).toEqual(['M-001', 'M-002']);
     expect(((await call('inv_get_view')).view as Record<string, unknown>).rowSelection).toEqual({
@@ -1002,7 +1050,7 @@ describe('行の形・変更・行の選択の道具(2.2.0)', () => {
   });
 
   it('1 行だけ選ぶ表では 1 つのキーだけ', async () => {
-    const { grid, call } = setupRows({ enableRowSelection: true, rowSelectionMode: 'single' });
+    const { grid, call } = setupRows({ enableRowSelection: true, rowSelectionMode: 'single' }, { allowRowSelection: true });
     expect(await call('inv_select_rows', { action: 'set', keys: ['M-001', 'M-002'] })).toMatchObject({ ok: false });
     expect(await call('inv_select_rows', { action: 'add', keys: ['M-003'] })).toEqual({ ok: true, selected: 1 });
     expect(grid.current!.getSelectedRowKeys()).toEqual(['M-003']);

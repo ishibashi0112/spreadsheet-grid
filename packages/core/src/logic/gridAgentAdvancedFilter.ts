@@ -363,10 +363,11 @@ export const buildAgentAdvancedFilterSchema = (columnKeys: readonly string[]): R
   });
 };
 
-/** set_advanced_filter の説明の決まり。 */
-export const gridAgentAdvancedFilterRules: readonly string[] = [
+// 変更(2.2.0 の別視点のレビュー R1-12): get_view は頭つきの名前で書くので、道具の名前を受け取ります。
+/** set_advanced_filter の説明の決まり(`getView` は頭つきの get_view の名前)。 */
+export const gridAgentAdvancedFilterRules = (getView: string): readonly string[] => [
   '- "filter" is the whole advanced filter after the change (repeat the conditions you keep), or null to remove it. It is {join, items}: join "and" means every item must match, "or" means any item matches. An item is a condition or a group {join, items} of conditions (groups are one level deep).',
-  '- A condition is {column, op, value, to, values}. The ops depend on the column\'s type in get_view: text columns (also "date written as text"): contains, notContains, equals, notEquals, startsWith, endsWith, blank, notBlank. number columns: greaterThanOrEqual, lessThanOrEqual, greaterThan, lessThan, equals, notEquals, between, blank, notBlank. date columns: onOrAfter, onOrBefore, equals, notEquals, between, blank, notBlank (dates as YYYY-MM-DD). choice columns: anyOf, noneOf (values from the column\'s listed values).',
+  `- A condition is {column, op, value, to, values}. The ops depend on the column's type in ${getView}: text columns (also "date written as text"): contains, notContains, equals, notEquals, startsWith, endsWith, blank, notBlank. number columns: greaterThanOrEqual, lessThanOrEqual, greaterThan, lessThan, equals, notEquals, between, blank, notBlank. date columns: onOrAfter, onOrBefore, equals, notEquals, between, blank, notBlank (dates as YYYY-MM-DD). choice columns: anyOf, noneOf (values from the column's listed values).`,
   '- "between" uses value (from) and to; both ends are included. anyOf and noneOf use values. blank and notBlank use none of them. Other ops use value. Unused fields are null.',
   '- The advanced filter applies together with the column filters and the search (a row must match all of them).',
 ];

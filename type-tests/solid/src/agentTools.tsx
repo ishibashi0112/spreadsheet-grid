@@ -1,5 +1,5 @@
 // Solid 版の 1.14.0 の AI エージェントの道具の型。grid はハンドルを返す関数(signal の getter をそのまま渡せる)。
-// 2.2.0 で足したハンドルの getCapabilities と、道具のオプション allowColumnLayout / columnGroups。
+// 2.2.0 で足したハンドルの getCapabilities と、道具のオプション allowColumnLayout / allowRowSelection / columnGroups。
 import { createSignal } from 'solid-js';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid';
 import type {
@@ -30,6 +30,7 @@ export function AgentGrid(props: { rows: Row[] }) {
     readRows: true,
     editCells: true,
     allowColumnLayout: true,
+    allowRowSelection: true,
     columnGroups,
     confirm: (request) => {
       assertType<Equal<typeof request, GridAgentConfirmRequest>>();
@@ -42,6 +43,8 @@ export function AgentGrid(props: { rows: Row[] }) {
   createGridAgentTools({ grid: handle });
   // @ts-expect-error allowColumnLayout は真偽
   createGridAgentTools({ grid: handle, columns, allowColumnLayout: 1 });
+  // @ts-expect-error allowRowSelection は真偽
+  createGridAgentTools({ grid: handle, columns, allowRowSelection: 'yes' });
   return <SpreadsheetGrid ref={setHandle} rows={props.rows} columns={columns} rowKeyGetter={(row) => row.id} />;
 }
 

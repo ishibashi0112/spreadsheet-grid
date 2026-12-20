@@ -134,6 +134,15 @@ describe('getCapabilities()', () => {
     expect(caps?.readOnly).toBe(true);
   });
 
+  it('外したグリッドのハンドルは何も使えない(読み取り専用。R2-09)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { unmount } = render(<SpreadsheetGrid<Row> ref={ref} columns={columns} rows={rows} pagination />);
+    const handle = ref.current!;
+    expect(handle.getCapabilities().pagination).toBe(true);
+    unmount();
+    expect(handle.getCapabilities()).toEqual({ ...NONE, readOnly: true });
+  });
+
   it('/lite で機能を入れていなければ、prop を書いても false', () => {
     const Minimal = createSpreadsheetGrid({ features: {} });
     const ref = createRef<SpreadsheetGridHandle<Row>>();
@@ -150,8 +159,9 @@ describe('getCapabilities()', () => {
         filterConditions={2}
       />,
     );
-    // 機能の無い prop の開発時の警告は useUnregisteredFeatureWarnings のテストで見る。
-    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, sort: true, filterConditions: 2 });
+    // 機能の無い prop の開発時の警告は useUnregisteredFeatureWarnings のテストで見る。列フィルターが無い表は 2 つ目の条件も
+    //   使えない(filterConditions は 1。2.2.0 の別視点のレビュー R2-03)。
+    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, sort: true });
 
     const WithAdvanced = createSpreadsheetGrid({
       features: { filtering: filteringFeature, toolPanel: toolPanelFeature, advancedFilter: advancedFilterFeature },

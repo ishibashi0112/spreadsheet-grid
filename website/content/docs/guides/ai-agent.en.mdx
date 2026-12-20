@@ -10,7 +10,7 @@ description: With useGridAgentTools / createGridAgentTools, build tools for AI a
 - **The grid doesn't call AI.** Showing the tools to AI and running the tools AI calls are up to you. The API key can stay on your server.
 - **By default, only the view tools.** The tools for reading rows and unsaved changes, reading selected cells, changing row selection, writing cells and undoing changes are shown to AI only when allowed by options.
 - **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. With `trackChanges`, they get the unsaved mark. You can add `confirm` to check with a person before writing too (tables read from a server (SSRM) save to the server right away and can't be undone).
-- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 31.8KB gzip for the tools alone; about 36.2KB for both when used with `GridAskBar`).
+- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 32.9KB gzip for the tools alone; about 37.3KB for both when used with `GridAskBar`).
 
 ## Demo
 
@@ -29,7 +29,7 @@ This site doesn't call AI; pressing an example request **calls the tools with a 
 
 ## Tools
 
-Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the bottom 6 only when allowed. A tool for a feature the table doesn't have (`set_page` in a table without pagination, for example) declines with `{ ok: false }` when called (AI can read which features are on from `features` of `get_view`).
+Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the bottom 6 only when allowed. A tool for a feature the table doesn't have (`set_page` in a table without pagination, for example) declines with `{ ok: false }` when called (AI can read which features are on from `features` of `get_view`). To keep an always-shown tool from AI, filter it out of `tools` / `definitions` by name before passing them (for example `agentTools.definitions.filter((tool) => !tool.name.endsWith('_set_page'))`).
 
 | Tool | What it does |
 | --- | --- |
@@ -42,7 +42,7 @@ Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the
 | `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time; only multi-select columns give an array of names; tree rows add their level and parent, rows inside groups their group path) |
 | `<name>_read_changes` (`readRows`) | Reads the unsaved changes (`trackChanges`): the saved and current values of changed cells, and added and removed rows |
 | `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |
-| `<name>_select_rows` (any reading or writing tool) | Changes row selection (the checkboxes beside the row numbers) |
+| `<name>_select_rows` (`allowRowSelection`) | Changes row selection (the checkboxes beside the row numbers) |
 | `<name>_set_cells` (`editCells`) | Writes cells (up to 500 cells at a time; one undo) |
 | `<name>_revert_changes` (`editCells`) | Undoes unsaved changes back to the saved values (one undo) |
 
@@ -59,16 +59,31 @@ Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the
 
 - **Advanced filter**: it changes only when the grid has `enableAdvancedFilter` and the tools have `allowFilter` (default `true`). The kinds of condition follow the column's kind (text, number, date, options), and groups go one level deep. If even one condition can't be used, nothing changes and every reason comes back. An advanced filter that uses columns hidden from AI isn't changed.
 - **Opening and closing**: the `target` of `open_rows` is `treeRows` (tree rows), `groups` (row groups), `detailRows` (detail rows) or `columnGroups` (column groups), and `keys: null` means all of them. Row groups are found by a path like "Kanto › Tokyo" or by name. To find column groups by name, pass the same `columnGroups` as the grid to the tools' `columnGroups` option (without it, keys only).
-- **Row selection**: `select_rows` uses row keys, so it appears only when a reading or writing tool (`readRows` / `readSelection` / `editCells`) is allowed. `all` selects only the shown rows while filtered (the same as the header checkbox). It doesn't change the cell selection.
-- **Unsaved changes**: `read_changes` and `revert_changes` work only in tables with `trackChanges`. `revert_changes` goes through `confirm` the same as `set_cells`, with the `summary` "Unsaved changes to undo: 3 rows". Changes in columns hidden from AI aren't read (only their count), and those rows aren't undone.
+- **Row selection**: `select_rows` appears only with the tools' option `allowRowSelection: true`. Selecting or clearing rows by key also needs a tool that shows row keys (`readRows` / `readSelection` / `editCells`); without one, it can only select all or clear all. `all` selects only the shown rows while filtered (the same as the header checkbox). It doesn't change the cell selection.
+- **Unsaved changes**: `read_changes` and `revert_changes` work only in tables with `trackChanges`. `revert_changes` undoes whole rows and goes through `confirm` the same as `set_cells`, with the `summary` "Unsaved changes to undo: 3 rows". If the changes move while the person is asked (they keep editing or save), nothing is undone and it declines. Changes in columns hidden from AI aren't read (only their count), and those rows aren't undone (nor added rows with values in hidden columns).
 - **Column pins and order**: with the tools' option `allowColumnLayout: true`, `set_view` gets the fields `pin` (`[{ column, side }]`, `side` is `left` / `right` / `none`) and `order` (column keys in order). The grid needs `onColumnsChange`. In tables with column groups, the order isn't changed; only pinning works.
 
-```tsx
+```tsx tab="React"
 useGridAgentTools({
   grid: gridRef,
   columns,
   columnGroups, // to open and close column groups by name (the same value as the grid)
   allowColumnLayout: true, // column pins and order can change too
+  allowRowSelection: true, // select_rows (row selection)
+  readRows: true, // read_rows and read_changes
+  editCells: true, // set_cells and revert_changes
+});
+```
+```tsx tab="Solid"
+createGridAgentTools({
+  grid: () => grid,
+  columns,
+  // when column groups live in a signal, pass a getter (read when a tool runs)
+  get columnGroups() {
+    return columnGroups();
+  },
+  allowColumnLayout: true, // column pins and order can change too
+  allowRowSelection: true, // select_rows (row selection)
   readRows: true, // read_rows and read_changes
   editCells: true, // set_cells and revert_changes
 });

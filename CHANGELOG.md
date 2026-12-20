@@ -17,7 +17,8 @@
 
 - AI エージェントの道具(`/ai` の `useGridAgentTools` / `createGridAgentTools`。React 版・Solid 版で同じ)が、表の機能を読んで変えられるようになりました。どの機能が効いているかを道具が実行の時点で確かめ、表に無い機能の道具は `{ ok: false }` で断ります。
   - いつも出す道具に `<name>_set_advanced_filter`(詳細フィルターを書く・外す)・`<name>_set_page`(ページと 1 ページの行の数)・`<name>_open_rows`(ツリーの行・行のグループ・展開行・列のグループの開閉)を足しました。
-  - 許したときだけ出す道具に `<name>_read_changes`(未保存の変更を読む。`readRows`)・`<name>_revert_changes`(未保存の変更を戻す。`editCells`、`confirm` を通る、元に戻す 1 回)・`<name>_select_rows`(行の選択のチェックボックス。読む / 書く道具のどれかを許したとき)を足しました。
+  - 許したときだけ出す道具に `<name>_read_changes`(未保存の変更を読む。`readRows`)・`<name>_revert_changes`(未保存の変更を戻す。`editCells`、`confirm` を通る、元に戻す 1 回)・`<name>_select_rows`(行の選択のチェックボックス。新しいオプション `allowRowSelection: true` のとき。行のキーを見せる道具が無ければすべて選ぶ・すべて外すだけ)を足しました。
+  - いつも出す道具が増えたので、AI に使わせたくない道具は `tools` / `definitions` から名前で外して渡してください(例: `definitions.filter((tool) => !tool.name.endsWith('_set_page'))`)。
   - `<name>_get_view` が、表にある機能の状態(ページ・ツリーと行のグループと展開行と列のグループの開閉・列の固定と並び・未保存の変更の数・行の選択・詳細フィルターの中身)と、効いている機能 `features` を返します。
   - `<name>_set_view` で、文字の列の「等しい」「で始まる」「で終わる」「空白」「空白でない」と、1 つの列の 2 つ目の条件(`join`)を書けます。新しいオプション `allowColumnLayout: true` で列の固定(`pin`)と並び(`order`)も変えられます(グリッドに `onColumnsChange` が要る)。
   - `<name>_read_rows` が、ツリーの行の深さ・親・子の有無・開閉(`tree`)と、行グルーピングのグループの道筋(`group`)を返します。
@@ -26,7 +27,11 @@
 
 ### 変更
 
-- `/ai` のエージェントの道具の大きさ(gzip)が約 18.3KB から約 31.8KB になりました(`GridAskBar` と一緒に使うと約 36.2KB)。全部入り・`/lite`・`/lazy` が増えたのは `getCapabilities()` の分(約 0.2KB)だけで、`GridAskBar` だけを使うときは文言の表の分(約 0.2KB)増えました。
+- `/ai` のエージェントの道具の大きさ(gzip)が約 18.3KB から約 32.9KB になりました(`GridAskBar` と一緒に使うと約 37.3KB)。全部入り・`/lite`・`/lazy` が増えたのは `getCapabilities()` の分(約 0.2KB)だけで、`GridAskBar` だけを使うときは文言の表の分(約 0.2KB)増えました。
+
+### 修正
+
+- AI エージェントの道具の `<name>_go_to_row` が、行のキーを見せる道具(`readRows` / `readSelection` / `editCells`)を許していない設定でも `rowKey` を受けていました(成功か失敗かで、あるキーの行が表にあるかを AI が確かめられた。1.14.0 から)。その設定では `rowKey` を断り、位置(`index`)だけを受けます。
 
 ## 2.1.0 — 2026-12-18
 

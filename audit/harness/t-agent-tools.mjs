@@ -14,6 +14,15 @@
 //     Chromium では本物の WebMCP(--enable-features=WebMCP の document.modelContext)にも登録し、getTools() の一覧と注釈・
 //     executeTool で読む / 書く(表に入る)・同じ名前を登録し直すと警告して false・abort で外れることを見る。
 //   - 壊れた入力・無い道具・表が無いときは { ok: false }(throw しない)。ページのエラーが無いこと。
+//   追加(2.2.0 / 道具を広げる): 既定は 6 つ(見え方の 3 つ + 詳細フィルター・ページ・開閉)、許すと 12 になる。
+//   - get_view の features(getCapabilities)と allowed・view の行の選択と未保存の変更。
+//   - set_view の文字の条件(で始まる)・2 つ目の条件(join または)・列の固定と並び(allowColumnLayout)。
+//   - set_advanced_filter(無い表は断る → enableAdvancedFilter で書く → 表の行・getState()・null で外す)。
+//   - set_page(無い表は断る → pagination で 2 ページ目・1 ページの行の数)。
+//   - select_rows(set / add / remove / all / none → チェックの数・行の aria-selected・onRowSelectionChange)。
+//   - read_changes / revert_changes(confirm の要求・1 行だけ戻す・本物の Ctrl+Z で戻した変更が戻る・null で全部)。
+//   - ?s=tree の read_rows の木の形と open_rows・?s=grouping の open_rows(groups)と read_rows の group・
+//     ?s=detail の open_rows(detailRows)・?s=groups の open_rows(columnGroups)と並べ替えの断り。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/agent-tools-<版>-<ブラウザ>.png。
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, events, clearEvents, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
@@ -34,6 +43,8 @@ const setupTools = (page, extra = '') =>
       readSelection: { maxCells: 30 },
       editCells: true,
       allowColumnVisibility: true,
+      // 変更(2.2.0 の別視点のレビュー R2-11): select_rows は allowRowSelection のときだけ出る。
+      allowRowSelection: true,
       onToolCall: (call) => window.__agentCalls.push(call.name),
       ...extraOptions,
     });
@@ -76,14 +87,22 @@ const { page, pageErrors, close } = await open('basic', { query: 'n=60&tc=1' });
 const defaultNames = await page.evaluate(() =>
   window.__agent.createGridAgentTools({ grid: () => window.__grid, columns: window.__columns() }).definitions.map((tool) => tool.name),
 );
-check('既定の道具は見え方の 3 つ(grid_ の頭)', JSON.stringify(defaultNames) === JSON.stringify(['grid_get_view', 'grid_set_view', 'grid_go_to_row']), defaultNames);
-const names = await setupTools(page);
+// 変更(2.2.0): 既定は 6 つ(見え方の 3 つ + 詳細フィルター・ページ・開閉)、許すと 12。
+const DEFAULT_TOOL_NAMES = ['get_view', 'set_view', 'set_advanced_filter', 'set_page', 'open_rows', 'go_to_row'];
+const ALL_TOOL_NAMES = [...DEFAULT_TOOL_NAMES, 'read_rows', 'read_changes', 'read_selection', 'select_rows', 'set_cells', 'revert_changes'];
 check(
-  '許すと 6 つ(audit_ の頭)',
-  JSON.stringify(names) ===
-    JSON.stringify(['audit_get_view', 'audit_set_view', 'audit_go_to_row', 'audit_read_rows', 'audit_read_selection', 'audit_set_cells']),
-  names,
+  '既定の道具は 6 つ(grid_ の頭)',
+  JSON.stringify(defaultNames) === JSON.stringify(DEFAULT_TOOL_NAMES.map((name) => `grid_${name}`)),
+  defaultNames,
 );
+const withoutSelection = await setupTools(page, '{ allowRowSelection: false }');
+check(
+  'select_rows(2.2.0): allowRowSelection が無ければ出さない(読む / 書く道具を許しても 11)',
+  JSON.stringify(withoutSelection) === JSON.stringify(ALL_TOOL_NAMES.filter((name) => name !== 'select_rows').map((name) => `audit_${name}`)),
+  withoutSelection,
+);
+const names = await setupTools(page);
+check('許すと 12(audit_ の頭)', JSON.stringify(names) === JSON.stringify(ALL_TOOL_NAMES.map((name) => `audit_${name}`)), names);
 const annotations = await page.evaluate(() => Object.fromEntries(window.__agentTools.tools.map((tool) => [tool.name, tool.annotations])));
 check(
   '注釈: 読む道具は readOnlyHint、行の文字を返す道具は untrustedContentHint、書く道具は readOnlyHint: false',
@@ -93,7 +112,15 @@ check(
     annotations.audit_read_selection.untrustedContentHint === true &&
     annotations.audit_set_cells.readOnlyHint === false &&
     annotations.audit_set_cells.consequentialHint === true &&
-    annotations.audit_set_view.readOnlyHint === false,
+    annotations.audit_set_view.readOnlyHint === false &&
+    annotations.audit_read_changes.readOnlyHint === true &&
+    annotations.audit_read_changes.untrustedContentHint === true &&
+    annotations.audit_revert_changes.readOnlyHint === false &&
+    annotations.audit_revert_changes.consequentialHint === true &&
+    annotations.audit_select_rows.readOnlyHint === false &&
+    annotations.audit_set_advanced_filter.readOnlyHint === false &&
+    annotations.audit_set_page.readOnlyHint === false &&
+    annotations.audit_open_rows.readOnlyHint === false,
   annotations,
 );
 const schemaJson = await page.evaluate(() => JSON.stringify(window.__agentTools.definitions));
@@ -316,6 +343,267 @@ check('表が readOnly のときは書かず readOnly', readOnly.ok === true && 
 await page.evaluate(() => window.__setProps({ readOnly: false }));
 await waitIdle(page, 200);
 
+// ───────────────────────── 2.2.0: 表の機能を読む・変える ─────────────────────────
+const resetView = { mode: 'replace', filters: [], sort: [], search: null, hide: [], show: [] };
+await setupTools(page, '{ allowColumnLayout: true }');
+const view22 = await run(page, 'audit_get_view', {});
+check(
+  'get_view(2.2.0): features に表の機能(行の選択は multiple・変更の追跡あり・ページ送りと詳細フィルターなし)',
+  view22.features?.rowSelection === 'multiple' &&
+    view22.features?.changeTracking === true &&
+    view22.features?.pagination === false &&
+    view22.features?.advancedFilter === false &&
+    view22.features?.readOnly === false,
+  view22.features,
+);
+check(
+  'get_view(2.2.0): allowed に詳細フィルター(使えない)と列の並べ方(許す)・view に行の選択と未保存の変更',
+  view22.allowed?.some((line) => /Advanced filter: not available/.test(line)) &&
+    view22.allowed?.some((line) => /Column order and pinning: allowed/.test(line)) &&
+    view22.view?.rowSelection !== undefined &&
+    view22.view?.unsavedChanges !== undefined,
+  { allowed: view22.allowed, rowSelection: view22.view?.rowSelection, unsaved: view22.view?.unsavedChanges },
+);
+
+// 文字の条件の種類と 2 つ目の条件。
+const startsWith = await run(page, 'audit_set_view', {
+  ...resetView,
+  filters: [{ column: 'name', op: 'startsWith', value: 'item-00001', values: null, to: null, join: null }],
+});
+await waitIdle(page, 300);
+const startsKeys = await renderedKeys(page);
+check(
+  'set_view(2.2.0): 名前が「item-00001」で始まる → 10 行(10〜19)',
+  startsWith.ok === true && startsWith.rowCounts?.shown === 10 && startsKeys.join(',') === '10,11,12,13,14,15,16,17,18,19',
+  { startsWith, startsKeys },
+);
+const oneCondition = await run(page, 'audit_set_view', {
+  ...resetView,
+  filters: [
+    { column: 'name', op: 'startsWith', value: 'item-00001', values: null, to: null, join: null },
+    { column: 'name', op: 'endsWith', value: '5', values: null, to: null, join: 'or' },
+  ],
+});
+check('set_view(2.2.0): 条件が 1 つの表では 2 つ目の条件を dropped で伝える', oneCondition.ok === true && oneCondition.dropped?.length === 1 && oneCondition.rowCounts?.shown === 10, oneCondition);
+await page.evaluate(() => window.__setProps({ filterConditions: 2 }));
+await waitIdle(page, 200);
+const second = await run(page, 'audit_set_view', {
+  ...resetView,
+  filters: [
+    { column: 'name', op: 'startsWith', value: 'item-00001', values: null, to: null, join: null },
+    { column: 'name', op: 'endsWith', value: '5', values: null, to: null, join: 'or' },
+  ],
+});
+await waitIdle(page, 300);
+const secondState = await page.evaluate(() => window.__grid.getState().filters.columnFilters.name);
+const secondKeys = await renderedKeys(page);
+check(
+  'set_view(2.2.0): filterConditions 2 なら「で始まる」または「で終わる」→ 15 行・getState() に second',
+  second.ok === true && second.rowCounts?.shown === 15 && secondState?.second?.join === 'or' && secondKeys.includes('5') && secondKeys.includes('55') && secondKeys.includes('12'),
+  { second, secondState, secondKeys },
+);
+const secondView = await run(page, 'audit_get_view', {});
+const nameFilters = (secondView.view?.filters ?? []).filter((item) => item.column === 'name');
+check('get_view(2.2.0): 名前の条件が 2 つ(2 つ目は join: "or")', nameFilters.length === 2 && nameFilters[1]?.join === 'or' && nameFilters[1]?.op === 'endsWith', nameFilters);
+await run(page, 'audit_set_view', resetView);
+await page.evaluate(() => window.__setProps({ filterConditions: 1 }));
+await waitIdle(page, 300);
+
+// 詳細フィルター。
+const advancedOff = await run(page, 'audit_set_advanced_filter', { filter: null });
+check('set_advanced_filter(2.2.0): 詳細フィルターの無い表は { ok: false }', advancedOff.ok === false && /not available/.test(advancedOff.error), advancedOff);
+await page.evaluate(() => window.__setProps({ enableAdvancedFilter: true }));
+await waitIdle(page, 200);
+const advancedInput = {
+  filter: {
+    join: 'or',
+    items: [
+      { column: 'price', op: 'greaterThanOrEqual', value: '900', to: null, values: null },
+      { column: 'id', op: 'lessThanOrEqual', value: '3', to: null, values: null },
+    ],
+  },
+};
+const advanced = await run(page, 'audit_set_advanced_filter', advancedInput);
+await waitIdle(page, 300);
+const advancedExpected = await page.evaluate(() => window.__rows().filter((row) => row.price >= 900 || row.id <= 3).map((row) => String(row.id)));
+const advancedState = await page.evaluate(() => window.__grid.getState().filters.advancedFilter);
+const advancedKeys = await renderedKeys(page);
+check(
+  'set_advanced_filter(2.2.0): 単価 900 以上か ID 3 以下 → 表の行・件数・getState() が同じ',
+  advanced.ok === true &&
+    advanced.rowCounts?.shown === advancedExpected.length &&
+    advancedState?.join === 'or' &&
+    advancedState?.items?.length === 2 &&
+    advancedKeys.length === advancedExpected.length &&
+    advancedKeys.every((key) => advancedExpected.includes(key)),
+  { advanced, expected: advancedExpected, advancedKeys, advancedState },
+);
+const advancedView = await run(page, 'audit_get_view', {});
+check(
+  'get_view(2.2.0): view.advancedFilter に今の詳細フィルター・allowed は使える',
+  advancedView.view?.advancedFilter?.join === 'or' && advancedView.view?.advancedFilter?.items?.length === 2 && advancedView.allowed?.some((line) => /Advanced filter: allowed/.test(line)),
+  advancedView.view?.advancedFilter,
+);
+const advancedBad = await run(page, 'audit_set_advanced_filter', {
+  filter: { join: 'and', items: [{ column: 'price', op: 'contains', value: '9', to: null, values: null }] },
+});
+check('set_advanced_filter(2.2.0): 数の列に「含む」は何も変えずに理由', advancedBad.ok === false && (await page.evaluate(() => window.__grid.getState().filters.advancedFilter?.join)) === 'or', advancedBad);
+const advancedClear = await run(page, 'audit_set_advanced_filter', { filter: null });
+await waitIdle(page, 300);
+check(
+  'set_advanced_filter(2.2.0): filter: null で外す → 60 行',
+  advancedClear.ok === true && advancedClear.rowCounts?.shown === 60 && (await page.evaluate(() => window.__grid.getState().filters.advancedFilter ?? null)) === null,
+  advancedClear,
+);
+await page.evaluate(() => window.__setProps({ enableAdvancedFilter: false }));
+await waitIdle(page, 200);
+
+// ページ送り。
+const pageOff = await run(page, 'audit_set_page', { page: 2, pageSize: null });
+check('set_page(2.2.0): ページ送りの無い表は { ok: false }', pageOff.ok === false && /not split into pages/.test(pageOff.error), pageOff);
+await page.evaluate(() => window.__setProps({ pagination: { pageSize: 20 } }));
+await waitIdle(page, 300);
+const page2nd = await run(page, 'audit_set_page', { page: 2, pageSize: null });
+await waitIdle(page, 300);
+const pageInfo = await page.evaluate(() => window.__grid.getPageInfo());
+const pageKeys = await renderedKeys(page);
+check(
+  'set_page(2.2.0): 2 ページ目 → 表は 21〜40・getPageInfo() と結果が同じ',
+  page2nd.ok === true && page2nd.page?.page === 2 && page2nd.page?.pageCount === 3 && pageInfo.page === 1 && pageKeys[0] === '21' && pageKeys[pageKeys.length - 1] === '40',
+  { page2nd, pageInfo, first: pageKeys[0], last: pageKeys[pageKeys.length - 1] },
+);
+const pageView = await run(page, 'audit_get_view', {});
+check('get_view(2.2.0): view.page は 1 から数える', pageView.view?.page?.page === 2 && pageView.view?.page?.pageSize === 20 && pageView.features?.pagination === true, pageView.view?.page);
+const pageSize = await run(page, 'audit_set_page', { page: null, pageSize: 50 });
+await waitIdle(page, 300);
+check('set_page(2.2.0): 1 ページの行の数を 50 に → 2 ページ', pageSize.ok === true && pageSize.page?.pageSize === 50 && pageSize.page?.pageCount === 2, pageSize);
+const pageBad = await run(page, 'audit_set_page', { page: 0, pageSize: null });
+check('set_page(2.2.0): 0 ページは { ok: false }', pageBad.ok === false, pageBad);
+await page.evaluate(() => window.__setProps({ pagination: false }));
+await waitIdle(page, 300);
+
+// 行の選択。
+await clearEvents(page);
+const selectSet = await run(page, 'audit_select_rows', { action: 'set', keys: [1, 2, '3'] });
+await waitIdle(page, 200);
+const checkedRows = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.ssg-body-row[data-pane="center"][aria-selected="true"]')].map((row) => row.getAttribute('data-row-key')),
+  );
+check(
+  'select_rows(2.2.0): set の 3 行(文字で書いた数のキーも)→ チェック 3・行の aria-selected・onRowSelectionChange',
+  selectSet.ok === true && selectSet.selected === 3 && (await checkedRows()).join(',') === '1,2,3' && (await events(page, 'onRowSelectionChange')).length >= 1,
+  { selectSet, checked: await checkedRows() },
+);
+const selectAdd = await run(page, 'audit_select_rows', { action: 'add', keys: [3, 4, 9999] });
+check('select_rows(2.2.0): add は 4 を足し、3 は unchanged・9999 は notFound', selectAdd.ok === true && selectAdd.selected === 4 && JSON.stringify(selectAdd.unchanged) === '[3]' && JSON.stringify(selectAdd.notFound) === '[9999]', selectAdd);
+const selectRemove = await run(page, 'audit_select_rows', { action: 'remove', keys: [1] });
+check('select_rows(2.2.0): remove で 1 を外す → 3', selectRemove.ok === true && selectRemove.selected === 3, selectRemove);
+await run(page, 'audit_set_view', { ...resetView, filters: [{ column: 'category', op: 'in', value: null, values: ['A'], to: null, join: null }] });
+await waitIdle(page, 300);
+const selectAll = await run(page, 'audit_select_rows', { action: 'all', keys: null });
+await waitIdle(page, 200);
+const allCount = await page.evaluate(() => window.__grid.getRowCounts().shown);
+const checkedInView = (await checkedRows()).length;
+// 画面の全選択(見出しの角)と同じく、絞り込みで残った行を足す(隠れた行のチェック 2・3・4 は残る)。
+check(
+  'select_rows(2.2.0): all は絞り込みで残った行(カテゴリ A の 15 行)を足し、隠れた行のチェックは残す',
+  selectAll.ok === true && allCount === 15 && selectAll.selected === 18 && checkedInView === 15,
+  { selectAll, allCount, checkedInView },
+);
+const selectNone = await run(page, 'audit_select_rows', { action: 'none', keys: null });
+await waitIdle(page, 200);
+check('select_rows(2.2.0): none で全部外す', selectNone.ok === true && selectNone.selected === 0 && (await checkedRows()).length === 0, selectNone);
+await run(page, 'audit_set_view', resetView);
+await waitIdle(page, 300);
+
+// 未保存の変更を読む・戻す(confirm を通る)。
+const savedNames = await page.evaluate(() => window.__rows().slice(0, 2).map((row) => row.name));
+await run(page, 'audit_set_cells', {
+  edits: [
+    { rowKey: 1, column: 'name', value: '変えた 1' },
+    { rowKey: 2, column: 'name', value: '変えた 2' },
+  ],
+});
+await waitIdle(page, 250);
+const readChanges = await run(page, 'audit_read_changes', { start: 0, count: 10 });
+check(
+  'read_changes(2.2.0): 2 行・セルの保存した値と今の値',
+  readChanges.ok === true &&
+    readChanges.changed?.length === 2 &&
+    readChanges.changed[0]?.key === 1 &&
+    readChanges.changed[0]?.cells?.[0]?.column === 'name' &&
+    readChanges.changed[0]?.cells?.[0]?.saved === savedNames[0] &&
+    readChanges.changed[0]?.cells?.[0]?.now === '変えた 1' &&
+    readChanges.more === false,
+  readChanges,
+);
+await setupTools(page, '{ confirm: (request) => { window.__confirmRequest = request; return true; } }');
+const revertOne = await run(page, 'audit_revert_changes', { rowKeys: [1] });
+await waitIdle(page, 250);
+const revertRequest = await page.evaluate(() => window.__confirmRequest);
+const afterRevertOne = await page.evaluate(() => window.__rows().slice(0, 2).map((row) => row.name));
+check(
+  'revert_changes(2.2.0): confirm の要求(tool・summary・rowKeys)→ 行 1 だけ戻る',
+  revertOne.ok === true &&
+    revertOne.reverted === 1 &&
+    revertOne.undoable === true &&
+    revertRequest?.tool === 'audit_revert_changes' &&
+    revertRequest?.summary === '1 行の未保存の変更を元に戻します' &&
+    JSON.stringify(revertRequest?.rowKeys) === '[1]' &&
+    afterRevertOne[0] === savedNames[0] &&
+    afterRevertOne[1] === '変えた 2',
+  { revertOne, revertRequest: revertRequest && { tool: revertRequest.tool, summary: revertRequest.summary, rowKeys: revertRequest.rowKeys }, afterRevertOne },
+);
+const markAfterRevert = await cellByKey(page, 1, 'name');
+const markKept = await cellByKey(page, 2, 'name');
+check('revert_changes(2.2.0): 戻した行の未保存の印は消え、ほかの行は残る', markAfterRevert?.unsaved === false && markKept?.unsaved === true, { markAfterRevert, markKept });
+await cell(page, 0, 'id').click();
+await page.keyboard.press(`${modifier}+z`);
+await waitIdle(page, 250);
+check('revert_changes(2.2.0): 本物の Ctrl+Z 1 回で戻した変更が戻る', (await page.evaluate(() => window.__rows()[0].name)) === '変えた 1', await page.evaluate(() => window.__rows()[0].name));
+await setupTools(page, '{ confirm: () => false }');
+const revertDeclined = await run(page, 'audit_revert_changes', { rowKeys: null });
+check('revert_changes(2.2.0): confirm が false なら戻さない', revertDeclined.ok === false && (await page.evaluate(() => window.__grid.getChanges().rowCount)) === 2, revertDeclined);
+await setupTools(page);
+const revertAll = await run(page, 'audit_revert_changes', { rowKeys: null });
+await waitIdle(page, 250);
+const afterRevertAll = await page.evaluate(() => ({ names: window.__rows().slice(0, 2).map((row) => row.name), changes: window.__grid.getChanges().rowCount }));
+check(
+  'revert_changes(2.2.0): rowKeys: null で全部戻る',
+  revertAll.ok === true && revertAll.reverted === 2 && afterRevertAll.changes === 0 && afterRevertAll.names.join() === savedNames.join(),
+  { revertAll, afterRevertAll },
+);
+const revertNothing = await run(page, 'audit_revert_changes', { rowKeys: null });
+check('revert_changes(2.2.0): 戻す変更が無いときは reverted: 0', revertNothing.ok === true && revertNothing.reverted === 0, revertNothing);
+
+// 列の固定と並び(allowColumnLayout)。
+const layoutDenied = await run(page, 'audit_set_view', { ...resetView, mode: 'refine', pin: [{ column: 'name', side: 'left' }], order: null });
+check('set_view(2.2.0): allowColumnLayout が無ければ固定と並びを断る', layoutDenied.ok === false && /not allowed/.test(layoutDenied.error), layoutDenied);
+await setupTools(page, '{ allowColumnLayout: true }');
+await clearEvents(page);
+const pinned = await run(page, 'audit_set_view', { mode: 'refine', filters: [], sort: null, search: null, hide: [], show: [], pin: [{ column: 'name', side: 'left' }], order: null });
+await waitIdle(page, 300);
+const namePane = await page.evaluate(() => document.querySelector('.ssg-header-cell[data-ssg-col-key="name"]')?.closest('[data-pane]')?.getAttribute('data-pane'));
+check(
+  'set_view(2.2.0): 名前の列を左に固定 → 見出しが左のペイン・onColumnsChange',
+  pinned.ok === true && pinned.changed === true && namePane === 'left' && (await events(page, 'onColumnsChange')).length >= 1,
+  { pinned, namePane },
+);
+const ordered = await run(page, 'audit_set_view', { mode: 'refine', filters: [], sort: null, search: null, hide: [], show: [], pin: [{ column: 'name', side: 'none' }], order: ['price', 'qty'] });
+await waitIdle(page, 300);
+const headerOrder = await page.evaluate(() =>
+  [...document.querySelectorAll('[data-pane="center"] .ssg-header-cell[data-ssg-col-key]')].map((element) => element.getAttribute('data-ssg-col-key')),
+);
+check(
+  'set_view(2.2.0): 固定を外し、単価を数量より前へ',
+  ordered.ok === true && headerOrder.indexOf('price') !== -1 && headerOrder.indexOf('price') < headerOrder.indexOf('qty') && headerOrder.includes('name'),
+  { ordered, headerOrder },
+);
+const layoutView = await run(page, 'audit_get_view', {});
+check('get_view(2.2.0): view.columnLayout に並びと固定', Array.isArray(layoutView.view?.columnLayout?.order) || layoutView.view?.columnLayout?.pinnedLeft !== undefined, layoutView.view?.columnLayout);
+await setupTools(page);
+
 // ───────────────────────── WebMCP ─────────────────────────
 const webMcp = await page.evaluate(async () => {
   const none = await window.__agent.registerGridAgentTools(window.__agentTools);
@@ -342,7 +630,7 @@ const webMcp = await page.evaluate(async () => {
   return { none, ok, registered, annotations, viaAgent: { ok: viaAgent.ok, shown: viaAgent.rowCounts?.shown }, left, rolledBack, afterRollback };
 });
 check('WebMCP: document.modelContext の無いページでは false', webMcp.none === false, webMcp.none);
-check('WebMCP: 6 つの道具を登録して true・注釈つき', webMcp.ok === true && webMcp.registered.length === 6 && webMcp.annotations?.untrustedContentHint === true, webMcp);
+check('WebMCP: 12 の道具を登録して true・注釈つき', webMcp.ok === true && webMcp.registered.length === 12 && webMcp.annotations?.untrustedContentHint === true, webMcp);
 check('WebMCP: エージェントから呼んだ道具が表を読む・abort で外れる', webMcp.viaAgent.ok === true && webMcp.viaAgent.shown === 60 && webMcp.left === 0, webMcp);
 check('WebMCP: 同じ名前の道具があると、登録した道具をまとめて外して false', webMcp.rolledBack === false && JSON.stringify(webMcp.afterRollback) === JSON.stringify(['audit_set_view']), {
   rolledBack: webMcp.rolledBack,
@@ -373,6 +661,137 @@ const unexpected = unexpectedPageErrors(pageErrors, ['registerGridAgentTools']);
 check('ページのエラーが無い', unexpected.length === 0, unexpected);
 await close();
 
+// ───────────────────────── 2.2.0: ツリーデータ・行グルーピング・展開行・列のグループ ─────────────────────────
+{
+  const tree = await open('tree', { query: 'n=60', viewport: { width: 1400, height: 800 } });
+  await setupTools(tree.page);
+  const treeView = await run(tree.page, 'audit_get_view', {});
+  check('get_view(2.2.0 / ツリー): features.treeData・view.treeRows の閉じた数', treeView.features?.treeData === true && treeView.view?.treeRows?.closed === 0, { features: treeView.features, treeRows: treeView.view?.treeRows });
+  const treeRead = await run(tree.page, 'audit_read_rows', { start: 0, count: 20, columns: ['name'] });
+  const treeExpected = await tree.page.evaluate((keys) => keys.map((key) => ({ level: window.__treeLevel(Number(key)), parent: window.__treeParent(Number(key)) })), (treeRead.rows ?? []).map((row) => row.key));
+  check(
+    'read_rows(2.2.0 / ツリー): 行の tree(level・parent・children・open)が木の形と同じ',
+    treeRead.ok === true &&
+      treeRead.rows?.length === 20 &&
+      treeRead.rows.every((row, index) => row.tree?.level === treeExpected[index].level && (row.tree?.parent ?? null) === treeExpected[index].parent) &&
+      treeRead.rows[0].tree?.children === true &&
+      treeRead.rows[0].tree?.open === true &&
+      treeRead.rows[1].tree?.children === false,
+    { rows: treeRead.rows?.slice(0, 13).map((row) => ({ key: row.key, tree: row.tree })), expected: treeExpected.slice(0, 13) },
+  );
+  const treeClose = await run(tree.page, 'audit_open_rows', { target: 'treeRows', open: false, keys: null, column: null });
+  await waitIdle(tree.page, 300);
+  // rowCounts.shown は閉じた親の下の行も数える(getRowCounts と同じ)ので、表に描いた行で見る。
+  const closedTreeRows = await tree.page.evaluate(() => window.__grid.getState().closedTreeRows ?? []);
+  check(
+    'open_rows(2.2.0 / ツリー): すべて閉じる → 表は一番上の 1 行・getState().closedTreeRows(子を持つ 6 行)',
+    treeClose.ok === true && treeClose.changed === 6 && closedTreeRows.length === 6 && (await renderedKeys(tree.page)).join(',') === '1',
+    { treeClose, closedTreeRows, keys: await renderedKeys(tree.page) },
+  );
+  const treeOpen = await run(tree.page, 'audit_open_rows', { target: 'treeRows', open: true, keys: [11], column: null });
+  await waitIdle(tree.page, 300);
+  const treeKeys = await renderedKeys(tree.page);
+  check(
+    'open_rows(2.2.0 / ツリー): 行 11 を開くと親の 1 も開く → 表は 24 行(12 は見え、22 は見えない)',
+    treeOpen.ok === true && treeOpen.changed === 1 && treeKeys.length === 24 && treeKeys.includes('12') && !treeKeys.includes('22'),
+    { treeOpen, treeKeys },
+  );
+  const treeMissing = await run(tree.page, 'audit_open_rows', { target: 'treeRows', open: true, keys: [9999], column: null });
+  check('open_rows(2.2.0 / ツリー): 無い行のキーは unchanged', treeMissing.ok === true && treeMissing.changed === 0 && JSON.stringify(treeMissing.unchanged) === '[9999]', treeMissing);
+  const noGroups = await run(tree.page, 'audit_open_rows', { target: 'groups', open: true, keys: null, column: null });
+  check('open_rows(2.2.0 / ツリー): 行グルーピングの無い表の groups は { ok: false }', noGroups.ok === false && typeof noGroups.error === 'string', noGroups);
+  const treeUnexpected = unexpectedPageErrors(tree.pageErrors);
+  check('ツリー: ページのエラーが無い', treeUnexpected.length === 0, treeUnexpected);
+  await tree.close();
+}
+{
+  const grouping = await open('grouping', { query: 'n=60' });
+  await setupTools(grouping.page);
+  const groupView = await run(grouping.page, 'audit_get_view', {});
+  const groups = groupView.view?.rowGroups?.groups ?? [];
+  check(
+    'get_view(2.2.0 / 行グルーピング): view.rowGroups にグループの道筋・列・行の数・開閉',
+    groupView.features?.rowGroups === true && groups.length > 0 && groups.every((group) => typeof group.path === 'string' && typeof group.rows === 'number' && typeof group.open === 'boolean'),
+    groups.slice(0, 4),
+  );
+  const groupRead = await run(grouping.page, 'audit_read_rows', { start: 0, count: 5, columns: ['name'] });
+  check('read_rows(2.2.0 / 行グルーピング): 行に group(2 段の道筋)', groupRead.ok === true && groupRead.rows?.length > 0 && groupRead.rows.every((row) => typeof row.group === 'string' && row.group.includes('›')), groupRead.rows);
+  const groupCloseAll = await run(grouping.page, 'audit_open_rows', { target: 'groups', open: false, keys: null, column: null });
+  await waitIdle(grouping.page, 300);
+  const collapsed = await grouping.page.evaluate(() => [...document.querySelectorAll('[aria-expanded]')].filter((element) => element.closest('.ssg-body-row')).map((element) => element.getAttribute('aria-expanded')));
+  check('open_rows(2.2.0 / 行グルーピング): すべて閉じる → 表のグループの印はすべて閉じた形', groupCloseAll.ok === true && groupCloseAll.changed > 0 && collapsed.length > 0 && collapsed.every((value) => value === 'false'), { groupCloseAll, collapsed: collapsed.slice(0, 6) });
+  const firstLeaf = groups.find((group) => group.path.includes('›'));
+  const groupOpen = await run(grouping.page, 'audit_open_rows', { target: 'groups', open: true, keys: [firstLeaf?.path ?? ''], column: null });
+  await waitIdle(grouping.page, 300);
+  const afterOpen = await run(grouping.page, 'audit_get_view', {});
+  const openNow = (afterOpen.view?.rowGroups?.groups ?? []).filter((group) => group.open).map((group) => group.path);
+  check(
+    'open_rows(2.2.0 / 行グルーピング): 2 段目のグループを開くと上のグループも開く',
+    groupOpen.ok === true && openNow.includes(firstLeaf?.path) && openNow.includes(firstLeaf?.path.split(' › ')[0]) && openNow.length === 2,
+    { groupOpen, openNow, firstLeaf },
+  );
+  const groupUnexpected = unexpectedPageErrors(grouping.pageErrors);
+  check('行グルーピング: ページのエラーが無い', groupUnexpected.length === 0, groupUnexpected);
+  await grouping.close();
+}
+{
+  const detail = await open('detail', { query: 'n=60' });
+  await setupTools(detail.page);
+  const detailOpen = await run(detail.page, 'audit_open_rows', { target: 'detailRows', open: true, keys: [3, 50], column: null });
+  await waitIdle(detail.page, 300);
+  const cards = await detail.page.evaluate(() => [...document.querySelectorAll('[data-testid="detail-card"] strong')].map((element) => element.textContent.trim()));
+  check(
+    'open_rows(2.2.0 / 展開行): 行 3 を開く(50 は開けない行で unchanged)→ 詳細のカード',
+    detailOpen.ok === true && detailOpen.changed === 1 && JSON.stringify(detailOpen.unchanged) === '[50]' && cards.includes('詳細 3') && (await detail.page.evaluate(() => window.__grid.getExpandedDetailRowKeys?.())).includes(3),
+    { detailOpen, cards },
+  );
+  const detailView = await run(detail.page, 'audit_get_view', {});
+  check('get_view(2.2.0 / 展開行): view.detailRows.open が 1', detailView.view?.detailRows?.open === 1 && detailView.features?.detailRows === true, detailView.view?.detailRows);
+  const detailAll = await run(detail.page, 'audit_open_rows', { target: 'detailRows', open: true, keys: null, column: null });
+  check('open_rows(2.2.0 / 展開行): すべて開くは { ok: false }(キーを書く)', detailAll.ok === false, detailAll);
+  const detailClose = await run(detail.page, 'audit_open_rows', { target: 'detailRows', open: false, keys: null, column: null });
+  await waitIdle(detail.page, 300);
+  check('open_rows(2.2.0 / 展開行): すべて閉じる → カードが消える', detailClose.ok === true && detailClose.changed === 1 && (await detail.page.locator('[data-testid="detail-card"]').count()) === 0, detailClose);
+  const detailUnexpected = unexpectedPageErrors(detail.pageErrors);
+  check('展開行: ページのエラーが無い', detailUnexpected.length === 0, detailUnexpected);
+  await detail.close();
+}
+{
+  const grouped = await open('groups', { viewport: { width: 1300, height: 640 } });
+  // ?s=groups の列のグループ(shared.ts の HARNESS_COLUMN_GROUPS と同じ形)を道具にも渡す。
+  await setupTools(
+    grouped.page,
+    `{ allowColumnLayout: true, columnGroups: [
+      { key: 'item', title: '商品', children: ['id', 'name'] },
+      { key: 'sales', title: '売上', collapsible: { keep: ['price'] }, children: [{ key: 'amount', title: '金額', children: ['qty', 'price'] }, 'category'] },
+      { key: 'info', title: '情報', collapsible: true, children: ['date', 'active', 'note'] },
+      { key: 'st', title: '状態の列', children: ['status'] },
+    ] }`,
+  );
+  const groupsView = await run(grouped.page, 'audit_get_view', {});
+  check(
+    'get_view(2.2.0 / 列のグループ): view.columnGroups は開閉できる 2 つ(売上・情報)',
+    JSON.stringify((groupsView.view?.columnGroups ?? []).map((entry) => [entry.key, entry.open])) === JSON.stringify([['sales', true], ['info', true]]),
+    groupsView.view?.columnGroups,
+  );
+  const closeInfo = await run(grouped.page, 'audit_open_rows', { target: 'columnGroups', open: false, keys: ['情報', 'item'], column: null });
+  await waitIdle(grouped.page, 300);
+  const closedState = await grouped.page.evaluate(() => window.__grid.getState().closedColumnGroups ?? []);
+  check(
+    'open_rows(2.2.0 / 列のグループ): 名前「情報」で閉じる(開閉の無い item は unchanged)→ getState().closedColumnGroups',
+    closeInfo.ok === true && closeInfo.changed === 1 && JSON.stringify(closeInfo.unchanged) === '["item"]' && closedState.includes('info') && (await events(grouped.page, 'onColumnGroupOpenChange')).length >= 1,
+    { closeInfo, closedState },
+  );
+  const openAll = await run(grouped.page, 'audit_open_rows', { target: 'columnGroups', open: true, keys: null, column: null });
+  await waitIdle(grouped.page, 300);
+  check('open_rows(2.2.0 / 列のグループ): すべて開く', openAll.ok === true && openAll.changed === 1 && (await grouped.page.evaluate(() => window.__grid.getState().closedColumnGroups ?? [])).length === 0, openAll);
+  const orderDenied = await run(grouped.page, 'audit_set_view', { mode: 'refine', filters: [], sort: null, search: null, hide: [], show: [], pin: null, order: ['price', 'qty'] });
+  check('set_view(2.2.0 / 列のグループ): 列のグループのある表は並べ替えを断り、何も変えない', orderDenied.ok === false && /column groups/.test(orderDenied.error), orderDenied);
+  const groupedUnexpected = unexpectedPageErrors(grouped.pageErrors);
+  check('列のグループ: ページのエラーが無い', groupedUnexpected.length === 0, groupedUnexpected);
+  await grouped.close();
+}
+
 // ───────────────────────── 本物の WebMCP(Chromium の --enable-features=WebMCP)─────────────────────────
 if (BROWSER === 'chromium') {
   const real = await open('basic', { query: 'n=20&tc=1', args: ['--enable-features=WebMCP'] });
@@ -385,6 +804,7 @@ if (BROWSER === 'chromium') {
       name: 'audit',
       readRows: true,
       editCells: true,
+      allowRowSelection: true,
     });
     const controller = new AbortController();
     const registered = await window.__agent.registerGridAgentTools(tools, { signal: controller.signal });
@@ -415,9 +835,9 @@ if (BROWSER === 'chromium') {
     skip('本物の WebMCP', 'この Chromium には document.modelContext が無い');
   } else {
     check(
-      '本物の WebMCP: 5 つの道具を登録し、getTools() に名前と注釈(read_rows は readOnlyHint と untrustedContentHint)',
+      '本物の WebMCP: 11 の道具を登録し、getTools() に名前と注釈(read_rows は readOnlyHint と untrustedContentHint)',
       result.registered === true &&
-        result.names.length === 5 &&
+        result.names.length === 11 &&
         result.readAnnotations?.readOnlyHint === true &&
         result.readAnnotations?.untrustedContentHint === true &&
         result.writeAnnotations?.readOnlyHint === false,

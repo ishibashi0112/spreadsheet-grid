@@ -1,6 +1,6 @@
 // 1.14.0 の AI エージェントの道具(/ai の useGridAgentTools / createGridAgentTools / registerGridAgentTools)と、ハンドルの getRowCounts /
 // getRowKey / setCellValues、getExportData の rows / includeRowKeys の型。2.2.0 で足したハンドルの getCapabilities と、
-// 道具のオプション allowColumnLayout / columnGroups・confirm の rowKeys の型。
+// 道具のオプション allowColumnLayout / allowRowSelection / columnGroups・confirm の rowKeys の型。
 import { useEffect, useRef } from 'react';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
 import type {
@@ -45,6 +45,8 @@ export function AgentGrid({ rows }: { rows: Row[] }) {
     editCells: { maxCells: 200 },
     // 2.2.0: 列の固定と並び・列のグループを名前で開閉
     allowColumnLayout: true,
+    // 2.2.0: 行のチェックボックスを付け外しする道具
+    allowRowSelection: true,
     columnGroups,
     confirm: async (request) => {
       assertType<Equal<typeof request, GridAgentConfirmRequest>>();
@@ -70,7 +72,15 @@ export const hookOptions: UseGridAgentToolsOptions<Row> = { grid: () => null, co
 export const noGrid: UseGridAgentToolsOptions<Row> = { columns };
 // @ts-expect-error allowColumnLayout は真偽
 export const badLayout: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, allowColumnLayout: 'yes' };
-export const noLayout: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, allowColumnLayout: undefined, columnGroups: undefined };
+export const noLayout: UseGridAgentToolsOptions<Row> = {
+  grid: () => null,
+  columns,
+  allowColumnLayout: undefined,
+  allowRowSelection: undefined,
+  columnGroups: undefined,
+};
+// @ts-expect-error allowRowSelection は真偽
+export const badRowSelection: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, allowRowSelection: 1 };
 // @ts-expect-error editCells の上限は数
 export const badLimit: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, editCells: { maxCells: '10' } };
 

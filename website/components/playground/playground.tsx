@@ -871,13 +871,15 @@ function buildSnippet(s: Settings, lang: Lang): string {
   // columnDragMotion は既定 'ghost' のため、'live' のときだけ載せる(列の並べ替えは onColumnsChange で常に有効)。
   if (s.columnDragMotion === 'live') lines.push('  columnDragMotion="live"');
   // columnGroups は既定 OFF(undefined)のため、ON のときだけスニペットへ載せる。
-  if (s.columnGroups) {
-    lines.push(
-      '  columnGroups={[',
-      `    { key: 'item', title: '${w.groups.item}', children: ['name', 'category'] },`,
-      `    { key: 'order', title: '${w.groups.order}', collapsible: { keep: ['status'] }, children: ['status', { key: 'amount', title: '${w.groups.amount}', children: ['qty', 'price'] }] },`,
-      '  ]}',
-    );
+  // 変更(2.2.0 の別視点のレビュー R2-05): AI エージェントの道具にも同じ値を渡すときは、const にしてグリッドと道具の両方で使う形にする。
+  const columnGroupLines = [
+    `  { key: 'item', title: '${w.groups.item}', children: ['name', 'category'] },`,
+    `  { key: 'order', title: '${w.groups.order}', collapsible: { keep: ['status'] }, children: ['status', { key: 'amount', title: '${w.groups.amount}', children: ['qty', 'price'] }] },`,
+  ];
+  if (s.columnGroups && s.agentTools) {
+    lines.push('  columnGroups={columnGroups}');
+  } else if (s.columnGroups) {
+    lines.push('  columnGroups={[', ...columnGroupLines.map((line) => `  ${line}`), '  ]}');
   }
   // manualFiltering / manualSorting は既定 OFF のため、ON のときだけスニペットへ載せる。
   if (s.manualFiltering) {
@@ -1016,9 +1018,7 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ? [
         '',
         "// import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai'",
-        s.columnGroups
-          ? "const agentTools = useGridAgentTools({ grid: gridRef, columns, columnGroups, name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true });"
-          : "const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true });",
+        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''} });`,
         t(
           '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
           '// your own chat: pass agentTools.definitions to the AI, and run the tools it calls with agentTools.execute(name, input)',
@@ -1026,11 +1026,12 @@ function buildSnippet(s: Settings, lang: Lang): string {
         '// WebMCP: registerGridAgentTools(agentTools, { signal })',
       ]
     : [];
+  const prelude = s.columnGroups && s.agentTools ? ['const columnGroups: GridColumnGroup[] = [', ...columnGroupLines, '];', ''] : [];
   if (s.inDialog) {
     // ダイアログの中に置くときは、<dialog> で包んだ形にする(popupContainer の 'auto' はこの <dialog> の中へ描く)。
-    return ['<dialog ref={dialogRef}>', ...lines.map((line) => `  ${line}`), '</dialog>', ...agentLines].join('\n');
+    return [...prelude, '<dialog ref={dialogRef}>', ...lines.map((line) => `  ${line}`), '</dialog>', ...agentLines].join('\n');
   }
-  return [...lines, ...agentLines].join('\n');
+  return [...prelude, ...lines, ...agentLines].join('\n');
 }
 
 // 追加(1.20.0): 行ごとの高さ(getRowHeight)。部品の外で作る(描くたびに新しい関数だと、全部の行の高さを読み直す)。
@@ -1621,6 +1622,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
           columns={gridColumns}
           columnGroups={settings.columnGroups ? data.columnGroups : undefined}
           allowColumnLayout
+          allowRowSelection={settings.enableRowSelection}
           name="playground"
           description={t('商品の受注の表', 'A table of product orders')}
         />

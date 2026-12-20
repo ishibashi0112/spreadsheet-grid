@@ -1,0 +1,27 @@
+// D1-03 の再現: revert_changes の確認の間に人が同じセルを直すと、人の値まで戻る。globalThis.__MODE を sameCell / otherCell / otherRow にして driver の /pw で実行。
+// 準備: 2 行に書く(確認なし)
+await page.evaluate(() => window.app.setConfirmOn(false))
+await page.waitForTimeout(200)
+const w = await page.evaluate(() => window.agentTools.execute('orders_set_cells', { edits: [ { rowKey: 100001, column: 'customer', value: 'AI 商事' }, { rowKey: 100002, column: 'customer', value: 'AI 物産' } ] }))
+await page.evaluate(() => window.app.setConfirmOn(true))
+await page.waitForTimeout(200)
+// AI が戻す(確認が開く)
+await page.evaluate(() => { window.__p = window.agentTools.execute('orders_revert_changes', { rowKeys: null }) })
+await page.waitForSelector('[data-testid="confirm-ok"]')
+const summary = await page.textContent('[data-testid="confirm-summary"]')
+// 人が確認の間に MODE のとおりに直す
+const MODE = globalThis.__MODE
+let target
+if (MODE === 'sameCell') target = ['100001', 'customer', 'Human Co']
+if (MODE === 'otherCell') target = ['100001', 'product', 'HP-1']
+if (MODE === 'otherRow') target = ['100003', 'customer', 'Human Ind']
+const cell = page.locator(`[data-row-key="${target[0]}"] [data-ssg-col-key="${target[1]}"]`).first()
+await cell.click()
+await page.keyboard.type(target[2])
+await page.keyboard.press('Enter')
+await page.waitForTimeout(300)
+const beforeOk = await page.evaluate((k) => window.getRows().find(r => r.orderNo === Number(k)), target[0])
+await page.click('[data-testid="confirm-ok"]', { timeout: 5000 })
+const res = await page.evaluate(() => window.__p)
+const after = await page.evaluate(() => window.getRows().slice(0, 3).map(r => ({ k: r.orderNo, customer: r.customer, product: r.product })))
+return { w, summary, MODE, beforeOk: { customer: beforeOk.customer, product: beforeOk.product }, res, after }

@@ -10,7 +10,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 - **グリッドは AI を呼びません。** 道具を AI に見せるのも、AI が呼んだ道具を動かすのも利用側です。API キーはサーバーに置けます。
 - **既定は見え方の道具だけです。** 行と未保存の変更を読む・選んだセルを読む・行の選択を変える・セルに書く・変更を戻す道具は、オプションで許したときだけ AI に見せます。
 - **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます(サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
-- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 31.8KB gzip。`GridAskBar` と一緒に使うと 2 つで約 36.2KB)。
+- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 32.9KB gzip。`GridAskBar` と一緒に使うと 2 つで約 37.3KB)。
 
 ## デモ
 
@@ -29,7 +29,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 
 ## 道具
 
-道具の名前は `name`(既定 `'grid'`)の後ろに付きます。上の 6 つはいつも出し、下の 6 つは許したときだけ出します。表に無い機能の道具(ページ送りの無い表の `set_page` など)は、呼ばれると `{ ok: false }` で断ります(どの機能が効いているかは `get_view` の `features` で AI が読めます)。
+道具の名前は `name`(既定 `'grid'`)の後ろに付きます。上の 6 つはいつも出し、下の 6 つは許したときだけ出します。表に無い機能の道具(ページ送りの無い表の `set_page` など)は、呼ばれると `{ ok: false }` で断ります(どの機能が効いているかは `get_view` の `features` で AI が読めます)。いつも出す道具を AI に使わせたくないときは、`tools` / `definitions` から名前で外して渡します(例: `agentTools.definitions.filter((tool) => !tool.name.endsWith('_set_page'))`)。
 
 | 道具 | すること |
 | --- | --- |
@@ -42,7 +42,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで。複数選択の列だけは名前の配列。ツリーの行は深さと親、グループの中の行はグループの道筋も) |
 | `<name>_read_changes`(`readRows`) | 未保存の変更(`trackChanges`)を読む。変えたセルの保存済みの値と今の値、足した行と消した行 |
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで。[複数の範囲](/docs/guides/multi-range-selection)を選んでいるときは `ranges` に範囲ごと) |
-| `<name>_select_rows`(読む / 書く道具のどれか) | 行の選択(行番号の横のチェックボックス)を変える |
+| `<name>_select_rows`(`allowRowSelection`) | 行の選択(行番号の横のチェックボックス)を変える |
 | `<name>_set_cells`(`editCells`) | セルに書く(1 回 500 セルまで。元に戻す 1 回) |
 | `<name>_revert_changes`(`editCells`) | 未保存の変更を保存済みの値へ戻す(元に戻す 1 回) |
 
@@ -59,16 +59,31 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 
 - **詳細フィルター**: グリッドの `enableAdvancedFilter` と道具の `allowFilter`(既定 `true`)の両方があるときだけ変えます。条件の種類は列の種類で決まり(文字・数・日付・候補)、まとまりは 1 段までです。1 つでも使えない条件があれば何も変えず、すべての理由を返します。AI に見せない列を使っている詳細フィルターは変えません。
 - **開閉**: `open_rows` の `target` は `treeRows`(ツリーの行)・`groups`(行のグループ)・`detailRows`(展開行)・`columnGroups`(列のグループ)で、`keys` を `null` にするとすべてです。行のグループは「関東 › 東京」のような道筋か名前で探します。列のグループを名前で探すときは、道具のオプション `columnGroups` にグリッドと同じ `columnGroups` を渡します(渡さないとキーだけ)。
-- **行の選択**: `select_rows` は行のキーを使うので、読む / 書く道具(`readRows` / `readSelection` / `editCells`)のどれかを許したときだけ出します。`all` は絞り込み中なら見えている行だけを選びます(見出しのチェックボックスと同じ)。セルの選択は変えません。
-- **未保存の変更**: `read_changes` と `revert_changes` は `trackChanges` の表だけで動きます。`revert_changes` は `set_cells` と同じく `confirm` を通り、`summary` は「3 行の未保存の変更を元に戻します」です。AI に見せない列の変更は読まず(数だけ)、その行は戻しません。
+- **行の選択**: `select_rows` は道具のオプション `allowRowSelection: true` のときだけ出します。行をキーで選ぶ・外すには、行のキーを見せる道具(`readRows` / `readSelection` / `editCells`)のどれかも要ります(無いときはすべて選ぶ・すべて外すだけ)。`all` は絞り込み中なら見えている行だけを選びます(見出しのチェックボックスと同じ)。セルの選択は変えません。
+- **未保存の変更**: `read_changes` と `revert_changes` は `trackChanges` の表だけで動きます。`revert_changes` は行ごとに戻し、`set_cells` と同じく `confirm` を通り、`summary` は「3 行の未保存の変更を元に戻します」です。聞いている間に人が続けて直したり保存したりして変更が動いたら、何も戻さずに断ります。AI に見せない列の変更は読まず(数だけ)、その行は戻しません(足した行で見せない列に値がある行も)。
 - **列の固定と並び**: 道具のオプション `allowColumnLayout: true` で、`set_view` に `pin`(`[{ column, side }]`、`side` は `left` / `right` / `none`)と `order`(列キーの並び)の欄が増えます。グリッドに `onColumnsChange` が要ります。列のグループのある表では並びは変えず、固定だけができます。
 
-```tsx
+```tsx tab="React"
 useGridAgentTools({
   grid: gridRef,
   columns,
   columnGroups, // 列のグループの名前で開閉させるとき(グリッドと同じ値)
   allowColumnLayout: true, // 列の固定と並びも変えてよい
+  allowRowSelection: true, // select_rows(行の選択)
+  readRows: true, // read_rows と read_changes
+  editCells: true, // set_cells と revert_changes
+});
+```
+```tsx tab="Solid"
+createGridAgentTools({
+  grid: () => grid,
+  columns,
+  // 列のグループを signal で持つときは getter で渡す(道具を実行した時点の値を読む)
+  get columnGroups() {
+    return columnGroups();
+  },
+  allowColumnLayout: true, // 列の固定と並びも変えてよい
+  allowRowSelection: true, // select_rows(行の選択)
   readRows: true, // read_rows と read_changes
   editCells: true, // set_cells と revert_changes
 });

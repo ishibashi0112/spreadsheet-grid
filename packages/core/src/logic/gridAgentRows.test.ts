@@ -76,6 +76,24 @@ const fake = (options: FakeOptions = {}) => {
   const saved = new Map<number, Row>(ROWS.map((row) => [row.id, { ...row }]));
   let selection: RowSelectionModel = options.selection ?? { type: 'include', rowKeys: [] };
   const viewRows = () => rows.filter((row) => !options.view || options.view.includes(row.id));
+  // ツリーデータの表で、閉じた親(state.closedTreeRows)の中の行を除いた行。
+  const shownRows = () => {
+    if (!options.tree) {
+      return viewRows();
+    }
+    const closed = new Set<GridRowKey>(state.closedTreeRows ?? []);
+    const shown: Row[] = [];
+    let hiddenBelow: number | null = null;
+    for (const row of viewRows()) {
+      const level = LEVELS[row.id - 1] ?? 0;
+      if (hiddenBelow !== null && level > hiddenBelow) {
+        continue;
+      }
+      hiddenBelow = closed.has(row.id) ? level : null;
+      shown.push(row);
+    }
+    return shown;
+  };
   const text = (row: Row, key: (typeof COLUMN_KEYS)[number]) => String(row[key]);
   const getChanges = (): GridChanges<object> => {
     const changed = rows
@@ -142,12 +160,29 @@ const fake = (options: FakeOptions = {}) => {
     getState: () => state,
     applyState: vi.fn(),
     getRowCounts: () => ({ shown: viewRows().length, total: rows.length, loading: false }),
-    getRowKey: (index) => viewRows()[index]?.id ?? null,
-    getViewRowIndex: (key) => viewRows().findIndex((row) => row.id === key),
+    // 表に出ている行(閉じた親の中の行は出ない = 本物のハンドルと同じ。エクスポートはすべて開いた並び)。
+    getRowKey: (index) => shownRows()[index]?.id ?? null,
+    getViewRowIndex: (key) => shownRows().findIndex((row) => row.id === key),
     getColIndex: (key) => COLUMN_KEYS.indexOf(key as (typeof COLUMN_KEYS)[number]),
     getActiveCell: () => null,
     getSelection: () => null,
-    revealRow: vi.fn(),
+    // ツリーデータの表では、その行の上の閉じた親を開く(本物の revealRow と同じ)。
+    revealRow: vi.fn((key: GridRowKey) => {
+      if (!options.tree || !state.closedTreeRows) {
+        return;
+      }
+      const all = viewRows();
+      const index = all.findIndex((row) => row.id === key);
+      let level = LEVELS[(all[index]?.id ?? 0) - 1] ?? 0;
+      for (let at = index - 1; at >= 0 && level > 0; at -= 1) {
+        const above = all[at] as Row;
+        const aboveLevel = LEVELS[above.id - 1] ?? 0;
+        if (aboveLevel < level) {
+          state.closedTreeRows = state.closedTreeRows.filter((closedKey) => closedKey !== above.id);
+          level = aboveLevel;
+        }
+      }
+    }),
     scrollToRow: vi.fn(),
     getExportData,
     setCellValues: vi.fn(() => ({ written: 0, skipped: [], marked: [] })),
@@ -412,9 +447,12 @@ describe('revert_changes(2.2.0)', () => {
 });
 
 describe('select_rows と get_view の行の選択(2.2.0)', () => {
+  // 行のチェックボックスの道具は allowRowSelection で許したときだけ(2.2.0 の別視点のレビュー R2-11)。
+  const selectAgentOf = (target: GridAgentTarget, extra: Partial<Parameters<typeof createGridAgentTools<Row>>[0]> = {}) =>
+    agentOf(target, { allowRowSelection: true, ...extra });
   it('set / add / remove / none でチェックを変え、get_view が数とキーを返す', async () => {
     const grid = fake();
-    const agent = agentOf(grid.target);
+    const agent = selectAgentOf(grid.target);
     expect(await agent.execute('grid_select_rows', { action: 'set', keys: [1, 2] })).toEqual({ ok: true, selected: 2 });
     expect(await agent.execute('grid_select_rows', { action: 'add', keys: ['3', 1] })).toEqual({
       ok: true,
@@ -435,12 +473,12 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
 
   it('"all" は絞り込みが無ければ全選択、あれば今の表示の行だけを足す', async () => {
     const plain = fake();
-    await agentOf(plain.target).execute('grid_select_rows', { action: 'all', keys: null });
+    await selectAgentOf(plain.target).execute('grid_select_rows', { action: 'all', keys: null });
     expect(plain.target.selectAllRows).toHaveBeenCalled();
     expect(plain.selection()).toEqual({ type: 'exclude', rowKeys: [] });
 
     const filtered = fake({ view: [2, 4], selection: { type: 'include', rowKeys: [1] } });
-    expect(await agentOf(filtered.target).execute('grid_select_rows', { action: 'all', keys: null })).toEqual({
+    expect(await selectAgentOf(filtered.target).execute('grid_select_rows', { action: 'all', keys: null })).toEqual({
       ok: true,
       selected: 3,
     });
@@ -450,7 +488,7 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
 
   it('全選択(exclude)の表では除いたキーを足し引きする', async () => {
     const grid = fake({ selection: { type: 'exclude', rowKeys: [3] } });
-    const agent = agentOf(grid.target);
+    const agent = selectAgentOf(grid.target);
     expect(await agent.execute('grid_select_rows', { action: 'remove', keys: [1, 3] })).toEqual({
       ok: true,
       selected: 4,
@@ -465,7 +503,7 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
 
   it('1 行だけの表は 1 つのキーだけ(add も置き換え)、"all" は断る', async () => {
     const grid = fake({ caps: { rowSelection: 'single' } });
-    const agent = agentOf(grid.target);
+    const agent = selectAgentOf(grid.target);
     expect(await agent.execute('grid_select_rows', { action: 'set', keys: [1, 2] })).toMatchObject({ ok: false });
     expect(await agent.execute('grid_select_rows', { action: 'all', keys: null })).toMatchObject({ ok: false });
     await agent.execute('grid_select_rows', { action: 'set', keys: [3] });
@@ -475,11 +513,11 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
 
   it('渡したキーがどれも無ければ変えない・行の選択の無い表では断る・キーを見せない道具だけなら出さない', async () => {
     const grid = fake({ selection: { type: 'include', rowKeys: [1] } });
-    const agent = agentOf(grid.target);
+    const agent = selectAgentOf(grid.target);
     expect(await agent.execute('grid_select_rows', { action: 'set', keys: [99] })).toMatchObject({ ok: false });
     expect(grid.selection()).toEqual({ type: 'include', rowKeys: [1] });
     const off = fake({ caps: { rowSelection: false } });
-    expect(await agentOf(off.target).execute('grid_select_rows', { action: 'none', keys: null })).toMatchObject({
+    expect(await selectAgentOf(off.target).execute('grid_select_rows', { action: 'none', keys: null })).toMatchObject({
       ok: false,
       error: expect.stringContaining('row selection'),
     });
@@ -488,5 +526,33 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
     const view = (await viewOnly.execute('grid_get_view', {})) as unknown as { view: { rowSelection: unknown } };
     // キーを見せない道具だけのときは数だけ。
     expect(view.view.rowSelection).toEqual({ mode: 'multiple', selected: 1 });
+  });
+
+  it('allowRowSelection を許さなければ出さない(行を読む道具を許しても)', () => {
+    const grid = fake();
+    expect(agentOf(grid.target).definitions.some((tool) => tool.name === 'grid_select_rows')).toBe(false);
+  });
+
+  it('キーを見せない道具だけで許すと "all" / "none" だけ(キーは断る)', async () => {
+    const grid = fake({ selection: { type: 'include', rowKeys: [1] } });
+    const tools = createGridAgentTools<Row>({ grid: () => grid.target, columns, allowRowSelection: true });
+    const definition = tools.definitions.find((tool) => tool.name === 'grid_select_rows');
+    expect(JSON.stringify(definition?.inputSchema)).toContain('"enum":["all","none"]');
+    expect(definition?.description).not.toContain('read_rows');
+    expect(await tools.execute('grid_select_rows', { action: 'set', keys: [2] })).toMatchObject({ ok: false });
+    expect(await tools.execute('grid_select_rows', { action: 'none', keys: [2] })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('keys null'),
+    });
+    expect(grid.selection()).toEqual({ type: 'include', rowKeys: [1] });
+    expect(await tools.execute('grid_select_rows', { action: 'none', keys: null })).toEqual({ ok: true, selected: 0 });
+  });
+
+  it('全選択の表で閉じた親の中の行も外す(開いてから引く。R1-06)', async () => {
+    const grid = fake({ tree: true, caps: { treeData: true }, selection: { type: 'exclude', rowKeys: [] } });
+    const agent = selectAgentOf(grid.target);
+    expect(await agent.execute('grid_select_rows', { action: 'remove', keys: [6] })).toEqual({ ok: true, selected: 5 });
+    expect(grid.target.revealRow).toHaveBeenCalledWith(6);
+    expect(grid.selection()).toEqual({ type: 'exclude', rowKeys: [6] });
   });
 });

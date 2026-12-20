@@ -13,7 +13,7 @@
 | 3 | `set_page`・`open_rows`・`get_view` の開閉とページと列の固定・並び | 済み(下の「段 3」) |
 | 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 済み(下の「段 4」) |
 | 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 済み(下の「段 5」) |
-| 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 未着手 |
+| 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 進行中(下の「段 6」。レビューの所見は直した。ゲートとハーネスを回し直し、次に実アプリ 4 本) |
 | 7 | PR とマージの OK | 未着手 |
 
 ## 決めたこと
@@ -66,3 +66,36 @@
 - ガイド `guides/ai-agent`(日本語・英語): 道具の表を 12 に、「表の機能を読む・変える(2.2.0 から)」の節(詳細フィルター・開閉・行の選択・未保存の変更・列の固定と並び)、React のフックが実行の時点で読む値に `columnGroups`、WebMCP の注釈(`revert_changes` も `consequentialHint`)、AI に渡るもの(行グルーピングのグループの名前)、`confirm` と `revert_changes`。
 - デモ `ai-agent-demo`: 表に `enableRowSelection` と `enableAdvancedFilter`、道具に `allowColumnLayout`、例の頼みを 4 つ(詳細フィルターの「または」・絞り込んでからチェック・未保存の変更を読んで戻す・品名の列を左に固定)。道具の画面 `agent-tools-console`: 6 つの道具の入力の例、`columnGroups` / `allowColumnLayout` を渡す、結果の要約、`revert_changes` の確認のボタンは「戻す」。プレイグラウンド: 列のグループを入れた表では道具に `columnGroups`、`allowColumnLayout`、コードの例も。
 - Skill の `/ai` の段落、CHANGELOG の「## 未リリース」(追加と、`/ai` の道具の大きさの変化)、型のテスト `type-tests/src/agentTools.tsx` と Solid 版(`getCapabilities` / `GridCapabilities`・`allowColumnLayout` / `columnGroups`・`confirm` の `rowKeys`)。
+
+## 段 6(2026-12-20)
+
+### 型の漏れ
+
+- `types:check` の `library`(推論した型を出すライブラリの形)で、core の入口の `readGridAskAnswer` の型に内部の差し込み口 `GridAskExtension` が出ていた。公開の `readGridAskAnswer(answer, state, options)` は内部の `readGridAskAnswerWith(answer, state, options, ext?)` を呼ぶだけにし、core の入口は内部の方を出さない。
+
+### 別視点のレビュー
+
+core(R1)と React 版・Solid 版・ドキュメント・デモ(R2)の 2 系統。高は無し。
+
+| ID | 所見 | 対応 |
+| --- | --- | --- |
+| R1-01 | ツリーデータの表で絞り込みの間の開閉は絞り込みごとに持つ(`getState().closedTreeRows` は絞り込みの無いときの形)ので、`get_view` の閉じた親の数・`read_rows` の `open`・`open_rows` の `changed` が画面と違った | `read_rows` の `open` は表示から読む(最初の子が表示にあれば開いている)。`get_view` は絞り込みの間 `{ closed: null, note }`。`open_rows` は表示の次の行が変わったかも見て、絞り込みの間にすべてを開閉したときは `changed: null` |
+| R1-02 / R2-01 | グリッドで切った絞り込み・並べ替え・検索(`enableColumnFilter={false}` など)でも `get_view` が「使える」と書き、`set_view` が状態だけを書き換えていた | `allowed` の行に「この表には無い」、`set_view` はその条件を `dropped` に入れて表を変えない(`allowFilter: false` と同じ) |
+| R1-03 / R1-12 | 道具の説明が頭の付かない道具の名前や、出していない道具(`read_rows` など)を指していた | 名前は頭つき、キーの出どころは出している道具だけを並べる(`keysFrom`)。詳細フィルターと列の固定の決まりの文も `get_view` の頭つきの名前を受ける関数に |
+| R1-04 | `revert_changes` で `confirm` を待つ間に人が直した・保存した変更まで戻せた | 聞く前の変更の形(行ごとの列と追加・削除)を控え、答えの後に読み直して違えば何も戻さずに断る |
+| R1-05 | 足した行で AI に見せない列に値がある行を戻すと、行ごと消えて見えない値も消えた | `skipped`(`hiddenColumns`)で戻さない |
+| R1-06 | `select_rows` の `remove` で閉じた親・グループの中の行のキーを引けなかった | 選んだキーに無い行は `set` / `add` と同じく開いて引く |
+| R1-07 | `autoPageSize` の表で `set_page` が渡した `pageSize` でページの数を数え、違うページへ移った | 行の数を替えた後のページの数で確かめ、範囲の外なら行の数とページを戻して断る |
+| R1-08 | `open_rows` の行のグループで、AI に見せない列でまとめたグループも `changed` に数えた(数から見せない値が分かる) | 見せるグループだけを数える |
+| R1-09 / R1-10 / R2-10 | 低 | 直さずに記録だけ(中身の控えは会話の上限で失ったので、次の点検で見直す) |
+| R1-11 | `go_to_row` が、行のキーを見せる道具を許していない設定でも `rowKey` を受けた(成功か失敗かで、あるキーの行が表にあるかを確かめられた。1.14.0 から) | その設定では `rowKey` を断る(CHANGELOG の「修正」) |
+| R2-02 | デモの台本が前の頼みの詳細フィルターを残したまま絞り込み、件数が減った | `get_view` で詳細フィルターが掛かっていれば先に外す |
+| R2-03 | `/lite` で列フィルターの部品を入れていない表でも `getCapabilities().filterConditions` が 2 | 列フィルターがあるときだけ 2 |
+| R2-04 | デモと道具の画面の入力の例に `join` / `pin` / `order` が無く、strict のスキーマと違う | 例に足した(列の固定を許した道具だけ `pin` / `order`) |
+| R2-05 | プレイグラウンドのコードの例が、定義していない `columnGroups` を道具に渡していた | 道具も使うときは `const columnGroups` にしてグリッドと道具の両方で使う形に |
+| R2-06 | ガイドの「表の機能を読む・変える」の例が React だけ | Solid のタブ(`columnGroups` を signal で持つときは getter で渡す) |
+| R2-07 | 「行のデータは渡らない」と書いていたが、行グルーピングの `rowGroups` の道筋はまとめた列の値 | API リファレンスの「AI に渡るもの」と `view` の箇条に書いた |
+| R2-08 | `revert_changes` が何も戻さないとき `rowCounts` を返さなかった | いつも返す(`undoable` は戻したときだけ) |
+| R2-09 | 外したグリッドのハンドルの `getCapabilities()` が外す前の値を返した | すべて無し・読み取り専用を返す |
+| R2-11 | `select_rows` が読む / 書く道具を許すだけで出て、行の選択というアプリの状態を AI が変えられた | 新しいオプション `allowRowSelection`(既定 `false`)で出す。行のキーを見せる道具が無いときは `all` / `none` だけ。2.2.0 で初めて出る道具なので前の版とは変わらない |
+| R2-12 | ドキュメントの大きさの数が古い | ビルドの後に測り直して直す |

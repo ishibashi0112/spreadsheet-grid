@@ -1061,7 +1061,13 @@ const limitDropped = (dropped: string[], t: GridAskLocaleText): string[] =>
  * ask の答えを検査して、反映する状態へ変えます。`state` は頼みを組み立てたときと同じ今の状態(`getState()`)です。
  * 無い列・その列で使えない条件・候補に無い値は捨て、`dropped` に理由を入れます。
  */
-export const readGridAskAnswer = <T extends object,>(
+export const readGridAskAnswer = <T extends object,>(answer: unknown, state: GridState, options: GridAskOptions<T>): GridAskResult =>
+  readGridAskAnswerWith(answer, state, options);
+
+// 変更(2.2.0 の types:check): 差し込み口 ext を受ける本体は別の名前にし、core の入口からは出しません(公開の readGridAskAnswer の
+//   型に内部の GridAskExtension が出ると、推論した型を export するライブラリの d.ts が core の internal のパスを指すため)。
+//   エージェントの道具(gridAgentTools)だけがこちらを使います。
+export const readGridAskAnswerWith = <T extends object,>(
   answer: unknown,
   state: GridState,
   options: GridAskOptions<T>,
