@@ -294,6 +294,26 @@ describe('read_rows の木の形とグループの道筋(2.2.0 / AT3-11)', () =>
     expect(edge.rows[0]?.tree).toEqual({ level: 1, parent: 1, children: true, open: true });
   });
 
+  it('本物の Claude での確かめ(2.2.0): 絞り込んだツリーで親として見せているだけの行に matched: false、件数に添え書き', async () => {
+    const grid = fake({ tree: true, caps: { treeData: true }, view: [1, 2, 3], unmatched: [1, 2] });
+    grid.target.getState().filters.globalText = 'ねじ';
+    const agent = agentOf(grid.target);
+    const output = (await agent.execute('grid_read_rows', { start: 0, count: 3, columns: ['name'] })) as unknown as {
+      rows: { key: number; tree: unknown }[];
+    };
+    expect(output.rows.map((row) => [row.key, row.tree])).toEqual([
+      [1, { level: 0, parent: null, children: true, open: true, matched: false }],
+      [2, { level: 1, parent: 1, children: true, open: true, matched: false }],
+      [3, { level: 2, parent: 2, children: false }],
+    ]);
+    const view = (await agent.execute('grid_get_view', {})) as { rowCountsNote?: string };
+    expect(view.rowCountsNote).toContain('rowCounts.shown counts only the rows that match the filters');
+    expect(view.rowCountsNote).toContain('"matched": false');
+    // 絞り込んでいない表には添えない。
+    grid.target.getState().filters.globalText = '';
+    expect(((await agent.execute('grid_get_view', {})) as { rowCountsNote?: string }).rowCountsNote).toBeUndefined();
+  });
+
   it('行のグループの表は行ごとにグループの道筋(AI に見せない列でまとめたグループは出さない)', async () => {
     const groups = [
       group('r:関東', 'name', '関東', 0, 3),

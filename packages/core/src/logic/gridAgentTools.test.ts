@@ -265,6 +265,36 @@ describe('別視点のレビューの修正(1.14.0)', () => {
     expect(target.applyState).not.toHaveBeenCalled();
   });
 
+  it('本物の Claude での確かめ(2.2.0): 形の違う set_view の入力は、どの項目がどう違うかを返して何も変えない', async () => {
+    const target = fakeTarget();
+    const agent = createGridAgentTools<Row>({ grid: () => target, columns });
+    const output = (await agent.execute('grid_set_view', {
+      mode: 'replace',
+      filters: '',
+      sort: 'name',
+      search: null,
+      hide: '',
+      show: [],
+    })) as { ok: boolean; error: string };
+    expect(output.ok).toBe(false);
+    expect(output.error).toContain('filters must be an array of conditions ([] for none), not the string ""');
+    expect(output.error).toContain('sort must be an array of {column, direction} or null, not the string "name"');
+    expect(output.error).toContain('hide must be an array of column keys');
+    expect(output.error).not.toContain('show must');
+    expect(output.error).toContain('Nothing was changed.');
+    expect(target.applyState).not.toHaveBeenCalled();
+
+    const missing = (await agent.execute('grid_set_view', {})) as { ok: boolean; error: string };
+    expect(missing.error).toContain('mode ("replace" or "refine") and filters (an array, [] for none) are missing');
+    // JSON として読めない入力も、画面の文言(日本語)ではなく英語で返す。
+    const unreadable = (await agent.execute('grid_set_view', 'not json')) as { ok: boolean; error: string };
+    expect(unreadable).toEqual({
+      ok: false,
+      error: 'The input must be a JSON object with mode, filters, sort, search, hide and show (see the input schema). Nothing was changed.',
+    });
+    expect(target.applyState).not.toHaveBeenCalled();
+  });
+
   it('M-4: serverSide で読み込み中の間は件数が届くまで待つ', async () => {
     let loadingChecks = 0;
     const target = fakeTarget({

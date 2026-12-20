@@ -14,7 +14,7 @@
 | 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 済み(下の「段 4」) |
 | 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 済み(下の「段 5」) |
 | 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 済み(下の「段 6」。レビューと実アプリの所見はすべて直すかドキュメントに書いた。大きさは `/ai` の 3 つだけが上限を超える = PR のときに聞く) |
-| 7 | PR とマージの OK | 進行中(PR #125 を開いた。マージと `/ai` の 3 つの上限を今の値 + 0.5KB へ上げることの OK 待ち。上げるまで CI の size は落ちる) |
+| 7 | PR・本物の Claude での確かめ・マージの OK | 進行中(PR #125 を開いた。ユーザーの問い「AI 自身が道具の情報から表を操作できるか」を受けて、本物の Claude 3 つのモデルで確かめた(下の「段 7」)。1 回目は 3 つとも 29 / 29、引っかかり 3 つを直した。直した版での 2 回目をユーザーに頼み中。その後にマージと `/ai` の 3 つの上限を今の値 + 0.5KB へ上げることの OK を聞く。上げるまで CI の size は落ちる) |
 
 ## 決めたこと
 
@@ -145,4 +145,36 @@ core(R1)と React 版・Solid 版・ドキュメント・デモ(R2)の 2 系統�
 | ゲート | `tsc -b` 0・`tsc -p tsconfig.vitest.json` 0・eslint 0・`vp test` 396 ファイル / 4,817 件・Solid 版の typecheck / test 67 ファイル 610 件 / test:ssr / test:prod・`build:lib`・`types:check`・`examples:check` 4 つ、すべて通過 |
 | ハーネス `t-agent-tools.mjs`(105 項目) | React 版・Solid 版とも Chromium 105 / 105(本物の WebMCP = `--enable-features=WebMCP` を含む)・Firefox と WebKitGTK 101 / 101(本物の WebMCP の 1 項目は Chromium だけなので SKIP) |
 | 2.1.0 との `t-diff.mjs`(`SSG_DIFF_HTML=1`、前 = 2.1.0 のタグの作業ツリー、後 = この作業。全部入りの入口) | React 版 39 / 40・Solid 版 36 / 40(既定の 5 シナリオ × 種 8、120 手ずつ)。差の出た 5 つはどれも属性の並び(`aria-readonly` / `aria-invalid` と `aria-controls` の順)か、ある手で作った行とセルの数で、1 つずつ回し直すと 4 つは同じ。残る Solid 版の label 種 7 は、2.1.0 どうし・この作業どうしでも同じ種で 3 回に 1 回ほど出る揺れ(前と後を入れ替えると出ない)。この作業が全部入りで変えたのはハンドルの `getCapabilities()`・`applyState` の詳細フィルターの渡し方(D1-02)・エクスポートの `treeMatched` だけで、どれも `t-diff.mjs` の操作では描き方に届かない |
-| 大きさ(`size:check`) | full 295.93 / lite 131.64 / standard 161.54 / lazy 187.25 / solid-full 321.04 / solid-lite 142.66 / solid-standard 178.05 / solid-lazy 204.19KB は上限の中(`getCapabilities()` と `treeMatched` の分 +0.3〜0.4KB)。上限を超えるのは `/ai` の 3 つ: ai 15.66(上限 15.6)/ ai-agent 34.19(18.9)/ solid-ai 16.35(16.3)KB。ドキュメントの数(道具だけで約 34.3KB、`GridAskBar` と一緒で約 38.7KB)は利用側で束ねた形で測った。設計の見込み 22〜25KB を約 10KB 外した(うち約 13KB は道具の英語の説明。AI に渡す文なので削ると道具の使われ方が落ちる)。上限は PR のときに聞く |
+| 大きさ(`size:check`) | full 295.93 / lite 131.64 / standard 161.54 / lazy 187.25 / solid-full 321.04 / solid-lite 142.66 / solid-standard 178.05 / solid-lazy 204.19KB は上限の中(`getCapabilities()` と `treeMatched` の分 +0.3〜0.4KB)。上限を超えるのは `/ai` の 3 つ: ai 15.66(上限 15.6)/ ai-agent 34.19(18.9。段 7 の直しの後は 34.78)/ solid-ai 16.35(16.3)KB。ドキュメントの数(道具だけで約 34.3KB、`GridAskBar` と一緒で約 38.7KB。段 7 の後は 34.8 / 39.2KB)は利用側で束ねた形で測った。設計の見込み 22〜25KB を約 10KB 外した(うち約 13KB は道具の英語の説明。AI に渡す文なので削ると道具の使われ方が落ちる)。上限は PR のときに聞く |
+
+## 段 7(2026-12-20): 本物の Claude での確かめ
+
+PR #125 を開いた後、ユーザーから「AI 自身が、この道具が出している情報をもとに表を操作できることが大事。そこはどうか(UI SDK のように表の振る舞いを AI に伝えるものがあるか)」と問われた。段 6 の実アプリの点検は Playwright が道具を呼んだもので、AI が説明を読んで道具を選べるかは確かめていなかったので、マージの OK の前に本物の Claude で確かめた。
+
+### やり方
+
+- ページ `audit/agent-eval/2026-12-20/`(1 つの HTML。作り方と中身は同じディレクトリの README)。ユーザーが自分の Claude Console の API キー(Max プランに付く API の利用枠)を、自分の Chrome で開いたページに入れて回す。キーはこのスレッドにもリポジトリにも通さない。確かめが済んだら Console でキーを消す。
+- 3 つのモデル(`claude-sonnet-5-5` / `claude-opus-5-5` / `claude-haiku-5-5`)× 29 の日本語の頼み(受注の表 23・部品表の木 4・グループ 2)。考える量は `medium`、道具は `useGridAgentTools` の 12(読む・書く・行の選択も許す)を説明のまま渡す。system はページの短い前置きだけで、表の使い方は書かない(道具の説明だけで使えるかを見る)。
+- 判定は頼みの後の表の状態を公開のハンドルで読む(答えの文ではなく表で見る)。偽の API でページを通しで動かす `oracle-test.mjs` で、正しい手順なら 29 / 29、何もしなければ 1 / 29(見せない列の頼みを断る O22 だけ)になることを先に確かめた。
+
+### 1 回目(直す前の d8406bf)
+
+| モデル | 通過 | 道具の呼び出し | 費用 |
+| --- | --- | --- | --- |
+| Sonnet 5.5 | 29 / 29 | 55 | 約 $0.80 |
+| Opus 5.5 | 29 / 29 | 65 | 約 $1.74 |
+| Haiku 5.5 | 29 / 29 | 60 | 約 $0.05 |
+
+合計約 $2.6、約 5 分。結果の表は通ったが、道具の呼び出しと考えの要約を読むと、引っかかりが 3 つあった(どれも最後は正しい状態にたどり着いた)。
+
+| ID | 何が起きたか | 直したこと |
+| --- | --- | --- |
+| E-1 | Sonnet の O11(列を隠す)で `set_view` に `filters: ""` / `hide: ""` を渡し、返ってきたのが画面向けの日本語の文「AI の答えが表への指示になっていませんでした」だけで、どこが違うかが分からず 2 回目で直した。`sort` が配列でない・`search` が文字でないときは黙って捨てて残りを入れていた(1.14.0 から) | `set_view` の入力の形を先に調べ、違えば何も変えずに「どの項目がどう違うか」を英語で返す(`filters must be an array of conditions ([] for none), not the string ""` など)。JSON でない入力も英語の文に。CHANGELOG の「修正」 |
+| E-2 | 部品表の木を「ねじ」で絞った T3 で、Haiku と Sonnet が「3 行が表示されています」と答えた。実際は当たった行の親も木の形を保つために出ていて、`rowCounts.shown` は当たった行だけを数える | `read_rows` の木の形に `matched: false`(絞り込みに当たらず、当たった行の親として出ている行)。絞り込んだツリーデータの表では `get_view` / `set_view` / `set_advanced_filter` の結果に `rowCountsNote`(件数は当たった行だけで、親は数えないこと)を添える |
+| E-3 | グループの表の G1(大阪のグループだけ開く)で、Haiku が `keys: null` で全部開いてから 4 つ閉じた。Sonnet と Opus は `keys: ["大阪"]` で開いた | `open_rows` の説明を書き直した(`keys` は一部を開くなら並べる・`null` はすべて、グループの `keys` は `view.rowGroups` のとおりの道筋か名前で行のキーではない、`column` は名前の属する列、詳細行はまとめて開けない ほか) |
+
+直した後: 道具の単体テスト(新しく E-1・E-2 の 2 件)、全ゲート(`vp test` 396 ファイル / 4,819 件・Solid 版 610 件・`build:lib`・`types:check`)、ハーネス `t-agent-tools.mjs` は React 版・Solid 版とも Chromium 105 / 105、ページの `oracle-test.mjs` は 29 / 29 と何もしないとき 1 / 29。大きさは説明が増えた分 ai-agent 34.19 → 34.78KB(ドキュメントの数は道具だけで約 34.8KB、`GridAskBar` と一緒で約 39.2KB)、ai 15.66・solid-ai 16.35KB は変わらない。
+
+### 2 回目(直した版)
+
+ユーザーに直した版のページで同じように回してもらう(結果はここに書く)。

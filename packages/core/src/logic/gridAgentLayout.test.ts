@@ -426,7 +426,7 @@ describe('open_rows(2.2.0)', () => {
     const tools = toolsFor(h.target, { readRows: false });
     const result = await call(tools, 'grid_open_rows', { target: 'treeRows', open: true, keys: [1], column: null });
     expect(result.ok).toBe(false);
-    expect(tools.tools.find((tool) => tool.name === 'grid_open_rows')?.description).toContain('treeRows take null only');
+    expect(tools.tools.find((tool) => tool.name === 'grid_open_rows')?.description).toContain('treeRows: keys must be null (all rows)');
   });
 
   it('行のグループ: 名前で開くと上のグループも開く・path で閉じる・見せない列のグループは当たらない', async () => {

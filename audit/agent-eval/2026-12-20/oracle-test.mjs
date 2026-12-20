@@ -91,7 +91,7 @@ for (const r of json.results) if (r.status !== 'pass') console.log(r.model, r.ca
 const log = await page.evaluate(() => window.__oracleLog);
 for (const l of log) console.log('TOOL-ERR', l.first, l.step, JSON.stringify(l.last).slice(0, 500));
 const sel = json.results.find((r) => r.caseId === 'O19');
-console.log('O19 output', JSON.stringify(sel?.toolCalls?.[0]?.output).slice(0, 800));
+console.log('O19 output', String(JSON.stringify(sel?.toolCalls?.[0]?.output)).slice(0, 800));
 console.log('defs', Object.keys(json.definitions), JSON.stringify(json.definitions).length);
 console.log('errors', errors.slice(0, 20));
 await page.screenshot({ path: '/tmp/agent-eval-oracle.png', fullPage: false });
