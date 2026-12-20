@@ -238,6 +238,32 @@ const DEFAULT_MAX_CELLS = 500;
 const CELL_TEXT_LIMIT = 500;
 
 const fail = (error: string): GridAgentToolOutput => ({ ok: false, error });
+// 値を比べるための文字(revert_changes で、確かめた後に値が変わったかを見る)。
+const valueSignature = (value: unknown): string => {
+  if (value instanceof Date) {
+    return `d${value.getTime()}`;
+  }
+  if (value !== null && typeof value === 'object') {
+    try {
+      return `j${JSON.stringify(value)}`;
+    } catch {
+      return 'o';
+    }
+  }
+  return `${typeof value}${JSON.stringify(String(value))}`;
+};
+// read_rows / read_changes の start と count の形の誤り(省く・null は既定)。
+const readRangeError = (args: Record<string, unknown>): string | null => {
+  for (const name of ['start', 'count'] as const) {
+    const value = args[name];
+    if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) {
+      return `${name} must be a whole number, 0 or more (not ${JSON.stringify(value)}).`;
+    }
+  }
+  return null;
+};
+// 何もしない関数(道具を 1 つずつ動かす待ち行列で、前の道具の結果と失敗を捨てる)。
+const noop = (): void => {};
 
 // 変更(別視点のレビュー L-7): 英数字が 1 つも無い名前(「在庫」→「__」)は 'grid' にして、開発時に知らせます。
 const toToolPrefix = (name: string | undefined): string => {
@@ -443,15 +469,36 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   //   (検索はすべての列に当たるので、件数と読んだ行から見せない列の中身が分かっていた)。
   // localeText は使うときに読みます(React のフックが最新の文言を渡せるように。別視点のレビュー L-5)。
   const hidesColumns = visibleColumns.length < options.columns.length;
-  const askOptions: GridAskOptions<T> = hidesColumns
-    ? {
-        ...options,
-        allowSearch: false,
-        get localeText() {
-          return options.localeText;
-        },
-      }
-    : options;
+  // 変更(実アプリの点検 D2-01): 上書きした形も、options の項目は読むときに読みます(スプレッドで作るときにすべての getter を
+  //   読み、Solid 版で signal を読む getter が開発時の STRICT_READ_UNTRACKED を出していた)。
+  type AskOverrides = { allowFilter?: boolean; allowSort?: boolean; allowSearch?: boolean };
+  const withAskOverrides = (overrides: AskOverrides): GridAskOptions<T> => ({
+    get columns() {
+      return options.columns;
+    },
+    get columnHints() {
+      return options.columnHints;
+    },
+    get allowFilter() {
+      return overrides.allowFilter ?? options.allowFilter;
+    },
+    get allowSort() {
+      return overrides.allowSort ?? options.allowSort;
+    },
+    get allowSearch() {
+      return overrides.allowSearch ?? options.allowSearch;
+    },
+    get allowColumnVisibility() {
+      return options.allowColumnVisibility;
+    },
+    get now() {
+      return options.now;
+    },
+    get localeText() {
+      return options.localeText;
+    },
+  });
+  const askOptions: GridAskOptions<T> = hidesColumns ? withAskOverrides({ allowSearch: false }) : options;
 
   // 追加(2.2.0): 使える機能(getCapabilities の無いハンドル = 2.1 までは undefined)。
   const capabilitiesOf = (target: GridAgentTarget): GridCapabilities | undefined => target.getCapabilities?.();
@@ -478,15 +525,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     ) {
       return askOptions;
     }
-    return {
-      ...askOptions,
-      allowFilter,
-      allowSort,
-      allowSearch,
-      get localeText() {
-        return options.localeText;
-      },
-    };
+    return withAskOverrides({ allowFilter, allowSort, allowSearch });
   };
   // 追加(2.2.0 の別視点のレビュー R1-02): get_view の allowed の行で、グリッドに無い種類は「この表には無い」と書きます。
   const describePermission = (line: string, capabilities: GridCapabilities | undefined): string => {
@@ -669,6 +708,12 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     return null;
   };
 
+  // 追加(実アプリの点検 D4-03): 行のキーが今の表示に無いときに添える文(serverSide は読み込んでいない行もキーで引けない)。
+  const missingRowHint = (target: GridAgentTarget | null): string =>
+    target && capabilitiesOf(target)?.serverSide === true
+      ? ` This table loads rows from a server, and rows that are not loaded now cannot be found by key: read the rows around that position${maxRows > 0 ? ` with ${toolName('read_rows')}` : ''} (or go to its index) first, then retry.`
+      : '';
+
   // 追加(別視点のレビュー M-1): 閉じた親(ツリーデータ)や閉じたグループの中の行のキー(read_rows はそれらの行も返す)は、
   //   revealRow で開いてから引きます(数のキーを文字で書いた / その逆の形も試す)。絞り込みで外れた行と無いキーは null。
   const MAX_REVEALS = 200;
@@ -830,7 +875,8 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   };
 
   const notShown = (): GridAgentToolOutput =>
-    fail('The table is not on the page now (or the grid handle is not connected to the tools).');
+    // 変更(実アプリの点検 D4-05): /lazy で機能を読み込んでいる間も ref は null なので、その場合も添えます。
+    fail('The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.');
 
   const firstShownColumn = (target: GridAgentTarget): string | null => {
     let best: { key: string; index: number } | null = null;
@@ -889,7 +935,9 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   // 追加(2.2.0): get_view の view に足す、ページ・開閉・列の並びと固定・未保存の変更(表にある機能だけ)。
   const describeShape = (target: GridAgentTarget, state: GridState, capabilities: GridCapabilities | undefined) => {
     const shape: Record<string, unknown> = {};
-    const info = target.getPageInfo?.() ?? null;
+    // 変更(実アプリの点検 D4-01): 表に無い機能のハンドルは呼びません(/lite・/lazy で、使っていない機能の開発時の警告が出ていた)。
+    //   機能が分からない古いハンドルは今までどおり呼びます。
+    const info = capabilities === undefined || capabilities.pagination ? (target.getPageInfo?.() ?? null) : null;
     if (info) {
       shape.page = describePage(info);
     }
@@ -999,7 +1047,8 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   // 追加(2.2.0 / AT3-11): read_rows の行のグループ(行のグループの表)。グループは getGroupRows の表示順(DFS)で、データの行は
   //   いちばん深いグループの順に並ぶので、位置からグループを引く。AI に見せない列でまとめたグループは、見せる上のグループの道筋。
   const groupPathsOf = (target: GridAgentTarget, start: number, count: number): (string | null)[] | null => {
-    const groupRows = target.getGroupRows?.();
+    const capabilities = capabilitiesOf(target);
+    const groupRows = capabilities === undefined || capabilities.rowGroups ? target.getGroupRows?.() : undefined;
     if (!groupRows || groupRows.length === 0) {
       return null;
     }
@@ -1090,13 +1139,15 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           }),
         ])
       : await asked;
-    if (accepted === 'stopped') {
+    // 変更(実アプリの点検 D2-08): 止めたのに合わせて確認の画面が false で閉じたときも「止めた」です(「断った」と返していた)。
+    if (accepted === 'stopped' || signal?.aborted) {
       return 'stopped';
     }
     return accepted ? 'yes' : 'no';
   };
 
-  // 追加(2.2.0 / select_rows の "all"): 絞り込んだ表の今の表示の行のキー(見出しのチェックボックスと同じ = 見えている行だけ)。
+  // 追加(2.2.0 / select_rows の "all"): 絞り込んだ表で当たった行のキー(閉じたツリーの行・グループの中も入る)。
+  //   変更(実アプリの点検 D2-04): ツリーデータで当たった行までの親として見せている行(treeMatched が false)は入れません。
   //   上限を超えたら null(1 つずつ並べるには多すぎる)、エクスポートが無ければ 'noExport'。
   const viewRowKeysOf = (target: GridAgentTarget): GridRowKey[] | null | 'noExport' => {
     const keys: GridRowKey[] = [];
@@ -1105,8 +1156,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (isExportMissing(read)) {
         return start === 0 ? 'noExport' : keys;
       }
-      for (const key of read.rowKeys ?? []) {
-        if (key !== null && key !== undefined) {
+      const rowKeys = read.rowKeys ?? [];
+      for (let index = 0; index < rowKeys.length; index += 1) {
+        const key = rowKeys[index];
+        if (key !== null && key !== undefined && read.treeMatched?.[index] !== false) {
           keys.push(key);
         }
       }
@@ -1159,8 +1212,21 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }),
         allowed: [
           ...parts.permissions.map((line) => describePermission(line, capabilities)),
-          `Advanced filter: ${advancedAllowed ? `allowed (${toolName('set_advanced_filter')})` : 'not available'}.`,
-          `Column order and pinning: ${allowColumnLayout ? `allowed (${toolName('set_view')} pin / order)` : 'not allowed'}.`,
+          // 変更(実アプリの点検 D1-05 / D1-04): 見せない列を使う詳細フィルターと、列のグループのある表の並びは「使えない」と書きます。
+          `Advanced filter: ${
+            !advancedAllowed
+              ? 'not available'
+              : advanced !== null && usesHiddenColumns(advanced)
+                ? 'not allowed (the current one uses columns you cannot see; ask the user to change it)'
+                : `allowed (${toolName('set_advanced_filter')})`
+          }.`,
+          `Column order and pinning: ${
+            !allowColumnLayout
+              ? 'not allowed'
+              : capabilities?.columnGroups
+                ? `pinning allowed (${toolName('set_view')} pin); order not allowed (the table has column groups)`
+                : `allowed (${toolName('set_view')} pin / order)`
+          }.`,
         ],
         view,
         rowCounts: target.getRowCounts(),
@@ -1266,18 +1332,25 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (executeOptions?.signal?.aborted) {
         return fail('Stopped. Nothing was changed.');
       }
-      const changed = result.changed || layoutChanged;
+      let changed = result.changed || layoutChanged;
+      const dropped = [...result.dropped];
       if (changed) {
         // 隠した列・並び・固定が変わらないときは columns を渡しません(列定義を onColumnsChange で書き直さないため。useGridAsk と同じ)。
         target.applyState(
           layoutChanged || isGridAskColumnsChanged(before, nextState) ? nextState : { ...nextState, columns: undefined },
         );
         await afterViewChange(executeOptions?.signal);
+        // 追加(実アプリの点検 D3-03): 列の固定と並びがアプリに入らなかったら(グリッドに onColumnsChange が無い)、そう返します
+        //   (変わっていないのに changed: true だった)。
+        if (layoutChanged && isSameAgentColumnLayout(before.columns, getTarget()?.getState().columns)) {
+          dropped.push('pin / order: the app did not take the column change (the grid needs onColumnsChange).');
+          changed = result.changed;
+        }
       }
       return {
         ok: true,
         changed,
-        dropped: result.dropped,
+        dropped,
         // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。2.0.0 から AI が変えない条件の列も)。dropped には入れない。
         kept: result.kept ?? [],
         rowCounts: getTarget()?.getRowCounts() ?? null,
@@ -1366,7 +1439,8 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (!target) {
         return notShown();
       }
-      const info = target.getPageInfo?.() ?? null;
+      const pageCapabilities = capabilitiesOf(target);
+      const info = pageCapabilities === undefined || pageCapabilities.pagination ? (target.getPageInfo?.() ?? null) : null;
       if (!info || !target.setPage || !target.setPageSize) {
         return fail('This table is not split into pages.');
       }
@@ -1427,7 +1501,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       exposeKeys
         ? `- keys: what to open or close, or null for all. treeRows and detailRows take row keys (from ${keysFrom}); opening a row also opens its parents.`
         : '- keys: what to open or close, or null for all. treeRows take null only (all rows); detailRows can only be closed all at once (keys null).',
-      '- groups take a path or a name from view.rowGroups (column narrows names to one grouping column); opening a group also opens the groups above it. columnGroups take a key or title from view.columnGroups.',
+      '- groups take a path or a name from view.rowGroups (column narrows names to one grouping column; with keys null, only the groups by that column change); opening a group also opens the groups above it. columnGroups take a key or title from view.columnGroups.',
       '- Detail rows cannot all be opened at once: give their keys.',
       'It returns how many changed (null when it cannot count: tree rows opened or closed all at once while the table is filtered) and the keys that did not change (already open or closed, not found, or nothing to open).',
     ].join('\n'),
@@ -1453,6 +1527,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (typeof open !== 'boolean') {
         return fail('open must be true or false.');
       }
+      // 変更(実アプリの点検 D3-07): keys を省いたときは「すべて」と読まずに断ります(null がすべて)。column は groups だけ。
+      if (args.keys === undefined) {
+        return fail('Give keys: a list, or null for all.');
+      }
+      if (args.target !== 'groups' && args.column !== undefined && args.column !== null && args.column !== '') {
+        return fail('column is only for target "groups". Give column null.');
+      }
       const rawKeys = args.keys ?? null;
       if (rawKeys !== null && !Array.isArray(rawKeys)) {
         return fail('keys must be a list or null.');
@@ -1465,6 +1546,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       const capabilities = capabilitiesOf(target);
       const noKeys = 'Row keys are not available here (reading rows is not allowed), so give keys null.';
       let changed: number | null = 0;
+      let note: string | null = null;
       const unchanged: unknown[] = [];
       const addChanged = (count: number) => {
         changed = (changed ?? 0) + count;
@@ -1497,6 +1579,23 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
             return fail(noKeys);
           }
           const closedOf = () => new Set<GridRowKey>(getTarget()?.getState().closedTreeRows ?? []);
+          // 追加(2.2.0 の別視点のレビュー R1-01): 絞り込みの間の開閉は closedTreeRows に出ないので、表示の次の行が変わったかも見ます。
+          const filtered = isFilteredState(target.getState());
+          const nextShownOf = (key: GridRowKey): GridRowKey | null | undefined => {
+            const at = getTarget()?.getViewRowIndex(key) ?? -1;
+            return at < 0 ? undefined : (getTarget()?.getRowKey(at + 1) ?? null);
+          };
+          // 変更(実アプリの点検 D2-02): 変える前の形は、親を開く(revealRow)前に控えます(閉じた親の中の行を開くと、親が開いた
+          //   後の形と比べて 0 と数えていた)。
+          const before = closedOf();
+          const nextBefore = new Map<GridRowKey, GridRowKey | null | undefined>();
+          for (const raw of keys ?? []) {
+            if (isKey(raw)) {
+              for (const form of rowKeyForms(raw)) {
+                nextBefore.set(form, nextShownOf(form));
+              }
+            }
+          }
           // 開くときは親も開きます(revealRow。閉じた親の中の行のキーも read_rows が返すため)。
           const resolved = keys !== null && open ? await resolveRowKeys(keys, signal) : null;
           const pairs =
@@ -1509,19 +1608,6 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           const current = getTarget();
           if (!current?.setTreeRowOpen || signal?.aborted) {
             return signal?.aborted ? fail('Stopped.') : notShown();
-          }
-          const before = closedOf();
-          // 追加(2.2.0 の別視点のレビュー R1-01): 絞り込みの間の開閉は closedTreeRows に出ないので、表示の次の行が変わったかも見ます。
-          const filtered = isFilteredState(current.getState());
-          const nextShownOf = (key: GridRowKey): GridRowKey | null | undefined => {
-            const at = getTarget()?.getViewRowIndex(key) ?? -1;
-            return at < 0 ? undefined : (getTarget()?.getRowKey(at + 1) ?? null);
-          };
-          const nextBefore = new Map<GridRowKey, GridRowKey | null | undefined>();
-          for (const [, forms] of pairs ?? []) {
-            for (const form of forms) {
-              nextBefore.set(form, nextShownOf(form));
-            }
           }
           if (pairs === null) {
             if (open) {
@@ -1536,6 +1622,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
               }
             }
           }
+          // 変更(実アプリの点検 D2-03): 表示の次の行は描き直した後に読みます(描く前に比べて、絞り込みの間はいつも 0 だった)。
+          if (pairs !== null) {
+            await waitForRender(signal);
+          }
           const after = closedOf();
           if (pairs === null) {
             countChanges(before, after, null);
@@ -1546,9 +1636,14 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
             break;
           }
           for (const [raw, forms] of pairs) {
-            const moved = forms.some(
-              (form) => before.has(form) !== after.has(form) || (nextBefore.get(form) !== undefined && nextBefore.get(form) !== nextShownOf(form)),
-            );
+            // 開閉が変わった・表示の次の行が変わった(子が出た / 隠れた)・見えなかった行が見えた(親を開いた)ときに数えます。
+            const moved = forms.some((form) => {
+              const nextAfter = nextShownOf(form);
+              return (
+                before.has(form) !== after.has(form) ||
+                (nextBefore.has(form) && nextBefore.get(form) !== nextAfter)
+              );
+            });
             if (moved) {
               addChanged(1);
             } else {
@@ -1581,18 +1676,28 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
                 .map((row) => row.groupKey),
             );
           const before = collapsedOf();
-          if (keys === null) {
+          const entries = listAgentGroups(target.getGroupRows(), shownKeys);
+          if (keys === null && column === null) {
             if (open) {
               target.expandAllGroups();
             } else {
               target.collapseAllGroups();
             }
             countChanges(before, collapsedOf(), null);
+            // 追加(実アプリの点検 D3-05): 見せない列のグループも開閉したことを添えます(数は見せない)。
+            if (entries.length < target.getGroupRows().length) {
+              note = 'Groups by columns you cannot see were opened or closed too; they are not counted.';
+            }
             break;
           }
-          const entries = listAgentGroups(target.getGroupRows(), shownKeys);
           const byKey = new Map(entries.map((entry) => [entry.groupKey, entry]));
-          const { matched, notFound } = matchAgentGroups(entries, keys, column);
+          // 変更(実アプリの点検 D3-01): keys が null で column があるときは、その列のグループだけを開閉します(column を
+          //   見ずにすべてを開閉していた)。その列でまとめていなければ断ります。
+          const levelEntries = keys === null ? entries.filter((entry) => entry.column === column) : null;
+          if (levelEntries !== null && levelEntries.length === 0) {
+            return fail(`There are no groups by the column ${JSON.stringify(column)}. ${getView.name} (view.rowGroups) lists the groups.`);
+          }
+          const { matched, notFound } = levelEntries !== null ? { matched: levelEntries, notFound: [] } : matchAgentGroups(entries, keys ?? [], column);
           unchanged.push(...notFound);
           // 開くときは上のグループも開きます(path の短い順 = 上から)。
           const toChange = new Map<string, AgentGroupEntry>();
@@ -1612,7 +1717,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           for (const entry of matched) {
             if (before.has(entry.groupKey) !== after.has(entry.groupKey)) {
               addChanged(1);
-            } else {
+            } else if (keys !== null) {
               unchanged.push(entry.path);
             }
           }
@@ -1696,7 +1801,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (changed === null || changed > 0) {
         await afterViewChange(signal);
       }
-      return { ok: true, changed, unchanged, rowCounts: getTarget()?.getRowCounts() ?? null };
+      return { ok: true, changed, unchanged, ...(note !== null ? { note } : {}), rowCounts: getTarget()?.getRowCounts() ?? null };
     },
   };
 
@@ -1730,11 +1835,19 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (!exposeKeys && args.rowKey !== undefined && args.rowKey !== null) {
         return fail('Row keys are not available here (reading rows is not allowed). Give index, with rowKey null.');
       }
+      const hasIndex = args.index !== undefined && args.index !== null;
+      // 変更(実アプリの点検 D3-07): rowKey と index の両方・整数でない index は断ります(黙って rowKey を使っていた / 切り捨てていた)。
+      if (args.rowKey !== undefined && args.rowKey !== null && hasIndex) {
+        return fail('Give rowKey or index, not both (set the other to null).');
+      }
+      if (hasIndex && (typeof args.index !== 'number' || !Number.isInteger(args.index))) {
+        return fail('index must be a whole number (the position of the data row, from 0).');
+      }
       if (args.rowKey !== undefined && args.rowKey !== null) {
         rowKey = (await resolveRowKeys([args.rowKey], executeOptions?.signal)).get(args.rowKey) ?? null;
         if (rowKey === null) {
           return fail(
-            `Row ${JSON.stringify(args.rowKey)} is not in the current view (it may be filtered out, or the key is wrong).`,
+            `Row ${JSON.stringify(args.rowKey)} is not in the current view (it may be filtered out, or the key is wrong).${missingRowHint(getTarget())}`,
           );
         }
       } else if (typeof args.index === 'number' && Number.isFinite(args.index)) {
@@ -1803,8 +1916,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         if (!args) {
           return fail('The input must be an object.');
         }
-        const start = typeof args.start === 'number' && Number.isFinite(args.start) ? Math.max(0, Math.floor(args.start)) : 0;
-        const asked = typeof args.count === 'number' && Number.isFinite(args.count) ? Math.floor(args.count) : maxRows;
+        // 変更(実アプリの点検 D1-07): 数でない start / count は断ります(文字の "10" を黙って 0 と読んでいた)。
+        const rangeError = readRangeError(args);
+        if (rangeError !== null) {
+          return fail(rangeError);
+        }
+        const start = typeof args.start === 'number' ? args.start : 0;
+        const asked = typeof args.count === 'number' ? args.count : maxRows;
         const count = Math.min(Math.max(asked, 0), maxRows);
         let columnFilter: Set<string> | null = null;
         if (Array.isArray(args.columns)) {
@@ -1813,7 +1931,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
             return fail(`Unknown columns: ${unknown.map((key) => JSON.stringify(key)).join(', ')}.`);
           }
           // 変更(実アプリの点検 AT2-09): 隠した列は黙って外さず、理由を返します。
-          const hiddenNow = (args.columns as string[]).filter((key) => (getTarget()?.getColIndex(key) ?? -1) < 0);
+          // 変更(実アプリの点検 D3-04): 行のグループのまとめに使っている列は、画面では隠れていても読めます(columns が null のときは
+          //   返していたのに、名前で頼むと断っていた)。
+          const current = getTarget();
+          const grouping = current ? capabilitiesOf(current)?.rowGroups !== false : false;
+          const hiddenNow = (args.columns as string[]).filter(
+            (key) => (current?.getColIndex(key) ?? -1) < 0 && !(grouping && columnByKey.get(key)?.rowGroup === true),
+          );
           if (hiddenNow.length > 0) {
             return fail(
               `These columns are hidden: ${hiddenNow.map((key) => JSON.stringify(key)).join(', ')}. Show them with ${toolName('set_view')} first.`,
@@ -1913,8 +2037,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         if (!target.getChanges || capabilitiesOf(target)?.changeTracking === false) {
           return fail(NO_TRACKING);
         }
-        const start = typeof args.start === 'number' && Number.isFinite(args.start) ? Math.max(0, Math.floor(args.start)) : 0;
-        const asked = typeof args.count === 'number' && Number.isFinite(args.count) ? Math.floor(args.count) : maxRows;
+        // 変更(実アプリの点検 D1-07): 数でない start / count は断ります(文字の "10" を黙って 0 と読んでいた)。
+        const rangeError = readRangeError(args);
+        if (rangeError !== null) {
+          return fail(rangeError);
+        }
+        const start = typeof args.start === 'number' ? args.start : 0;
+        const asked = typeof args.count === 'number' ? args.count : maxRows;
         const count = Math.min(Math.max(asked, 0), maxRows);
         const changes = target.getChanges();
         // AI に見せない列(columnHints で false)の変更は数だけを返します。
@@ -2017,10 +2146,11 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       description:
         `Change which rows are checked in the row selection (the check boxes by the row numbers; the app's own buttons often act on them).${table} ` +
         (exposeKeys
-          ? 'action "set" checks only the rows in keys, "add" checks them too, "remove" unchecks them, "all" checks every row in the current view (only the rows the filters leave) and "none" unchecks every row; give keys null for "all" and "none". ' +
+          ? 'action "set" checks only the rows in keys, "add" checks them too, "remove" unchecks them, "all" checks exactly the rows the filters leave (and unchecks the others) and "none" unchecks every row; give keys null for "all" and "none". ' +
             `Keys come from ${keysFrom}, up to ${MAX_OPEN_KEYS} in one call. Rows inside closed tree rows or collapsed groups are opened. ` +
             'When the table allows one checked row, give one key ("all" is not allowed). '
-          : 'action "all" checks every row in the current view (only the rows the filters leave) and "none" unchecks every row; keys is null (row keys are not available here). ') +
+          : 'action "all" checks exactly the rows the filters leave (and unchecks the others) and "none" unchecks every row; keys is null (row keys are not available here). ') +
+        'With filters, "all" includes rows inside closed tree rows and collapsed groups, but not the parent rows a filtered tree shows only to lead to the matching rows; a table that loads rows from a server takes "all" only without filters. ' +
         `${toolName('get_view')} says how many rows are checked. It does not change the selected cells. ` +
         `It returns how many rows are checked now${exposeKeys ? ', the keys that were already in that state ("unchanged") and the keys not in the current view ("notFound")' : ''}.`,
       inputSchema: objectSchema({
@@ -2050,6 +2180,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         if (!exposeKeys && args.keys !== undefined && args.keys !== null) {
           return fail('Row keys are not available here (reading rows is not allowed). Give keys null.');
         }
+        // 変更(実アプリの点検 D4-06): "all" / "none" にキーを渡したら断ります(黙ってキーを捨てていた)。
+        if ((action === 'all' || action === 'none') && Array.isArray(args.keys) && args.keys.length > 0) {
+          return fail(`"${action}" takes no keys. Give keys null, or use "set" / "add" / "remove" with keys.`);
+        }
         const rawKeys = args.keys ?? null;
         if (rawKeys !== null && (!Array.isArray(rawKeys) || rawKeys.some((raw) => typeof raw !== 'string' && typeof raw !== 'number'))) {
           return fail('keys must be a list of row keys or null.');
@@ -2078,9 +2212,19 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         if (action === 'none') {
           next = 'none';
         } else if (action === 'all') {
+          // 変更(実アプリの点検 D2-04 / D1-08 / D4-04): "all" は絞り込みで残る行だけを選んだ形にします(前に選んだ、
+          //   今は見えない行は外す)。serverSide で絞り込んでいるときは断ります(サーバーのすべての行が選ばれていた)。
           const counts = target.getRowCounts();
-          if (counts.shown >= counts.total) {
+          const serverSide = capabilitiesOf(target)?.serverSide === true;
+          const filtered = serverSide ? isFilteredState(target.getState()) : counts.shown < counts.total;
+          if (!filtered) {
             next = 'all';
+          } else if (serverSide) {
+            return fail(
+              'This table loads its rows from a server, and "all" with filters would check every row on the server, not only the rows the filters leave. ' +
+                (exposeKeys ? 'Check the rows by key, or clear the filters first. ' : 'Clear the filters first. ') +
+                'Nothing changed.',
+            );
           } else {
             const viewKeys = viewRowKeysOf(target);
             if (viewKeys === 'noExport') {
@@ -2091,11 +2235,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
                 `The current view has more than ${MAX_SELECT_VIEW_ROWS} rows, too many to check one by one. Narrow the filters, or clear them to check every row.`,
               );
             }
-            const viewSet = new Set(viewKeys);
-            next =
-              before.type === 'include'
-                ? { type: 'include', rowKeys: Array.from(new Set([...before.rowKeys, ...viewKeys])) }
-                : { type: 'exclude', rowKeys: before.rowKeys.filter((key) => !viewSet.has(key)) };
+            next = { type: 'include', rowKeys: viewKeys };
           }
         } else if (action === 'remove') {
           const removing: GridRowKey[] = [];
@@ -2138,7 +2278,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           // 渡したキーがどれも今の表示に無ければ変えません("set" で選択を空にしないように)。
           if (keys !== null && keys.length > 0 && found.length === 0) {
             return fail(
-              `None of these rows are in the current view (filtered out, or the keys are wrong: keys come from ${keysFrom}). Nothing changed.`,
+              `None of these rows are in the current view (filtered out, or the keys are wrong: keys come from ${keysFrom}).${missingRowHint(getTarget())} Nothing changed.`,
             );
           }
           if (action === 'set' || mode === 'single') {
@@ -2202,7 +2342,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         '(numbers as digits, dates as YYYY-MM-DD, a choice by its value or name, several choices as an array, true or false for a checkbox, null to clear). ' +
         `Up to ${maxEditCells} cells in one call. The rules are those of pasting: read-only cells, values not in a choice list and values a column rejects are not written, and come back in "skipped" with the reason. ` +
         'Values that fail a column\'s checks but are allowed are written and marked on the screen; they come back in "marked" with the message, so fix them or tell the user. ' +
-        'Rows inside closed tree rows or collapsed groups are opened. ' +
+        'Give each cell once. Rows inside closed tree rows or collapsed groups are opened (before the user is asked, and they stay open if the user declines). ' +
         (maxRows > 0
           ? `Written rows can leave the current filter or move in the sort, so the positions of ${toolName('read_rows')} change: read again from the start (see rowCounts) instead of going on to the next start. `
           : '') +
@@ -2291,11 +2431,22 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
               rowKey: edit.rowKey,
               column: edit.column,
               reason: 'notShown',
-              message: `This row is not in the current view (filtered out, or the key is wrong: keys come from ${keysFrom}).`,
+              message: `This row is not in the current view (filtered out, or the key is wrong: keys come from ${keysFrom}).${missingRowHint(target)}`,
             });
             continue;
           }
           edits.push({ rowKey, columnKey: edit.column, value: edit.value });
+        }
+        // 変更(実アプリの点検 D4-06): 同じセルを 2 回書くときは断ります(黙って後の値を書いていた)。
+        const seenCells = new Set<string>();
+        for (const edit of edits) {
+          const id = `${typeof edit.rowKey}:${String(edit.rowKey)}\u0000${edit.columnKey}`;
+          if (seenCells.has(id)) {
+            return fail(
+              `The cell in row ${JSON.stringify(edit.rowKey)}, column ${JSON.stringify(edit.columnKey)} is given twice. Give each cell once. Nothing was written.`,
+            );
+          }
+          seenCells.add(id);
         }
         const lockedHint = 'This cell cannot be edited now (the grid locks it for this row).';
         const toSkipOutput = (skip: GridSetCellValuesResult['skipped'][number]): Skip => {
@@ -2478,10 +2629,17 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }
         // 追加(2.2.0 の別視点のレビュー R1-04): 聞いている間に変更が動いたら(ユーザーが続けて直した・保存した)戻しません
         //   (確かめた内容と違う変更を戻さないように)。行ごとの種類と変えた列で比べます。
+        //   変更(実アプリの点検 D1-03 / D2-05): 変えた列の今の値も比べます(同じセルを直し直したのを見落としていた)。
+        const allColumnsByKey = new Map(options.columns.map((column) => [column.key, column as unknown as UnboundGridColumn<object>]));
         const signatureOf = (snapshot: GridChanges<object>, keys: readonly GridRowKey[] | null) => {
           const parts = new Map<GridRowKey, string>();
           for (const entry of snapshot.rows) {
-            parts.set(entry.rowKey, `c:${[...entry.columnKeys].sort().join(',')}`);
+            const columnKeys = [...entry.columnKeys].sort();
+            const values = columnKeys.map((columnKey) => {
+              const column = allColumnsByKey.get(columnKey);
+              return column ? valueSignature(getCellValue(entry.row, column)) : '?';
+            });
+            parts.set(entry.rowKey, `c:${columnKeys.join(',')}=${values.join(',')}`);
           }
           for (const entry of snapshot.added ?? []) {
             parts.set(entry.rowKey, `${parts.get(entry.rowKey) ?? ''}|a`);
@@ -2545,10 +2703,16 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   }
 
   // 呼んだ記録(onToolCall)と、思わぬ例外を { ok: false } にする包み。
-  const wrapped: GridAgentTool[] = tools.map((tool) => ({
-    ...tool,
-    execute: async (input, executeOptions) => {
-      let output: GridAgentToolOutput;
+  const runTool = async (
+    tool: GridAgentTool,
+    input: unknown,
+    executeOptions: GridAgentExecuteOptions | undefined,
+  ): Promise<GridAgentToolOutput> => {
+    let output: GridAgentToolOutput;
+    if (executeOptions?.signal?.aborted) {
+      // 前の道具を待つ間に止めたときは、何もせずに返します。
+      output = fail('Stopped before the tool ran. Nothing was changed.');
+    } else {
       try {
         output = await tool.execute(input, executeOptions);
       } catch (caught) {
@@ -2557,9 +2721,21 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }
         output = fail(caught instanceof Error ? caught.message : 'The tool failed.');
       }
-      // 変更(実アプリの点検 AT3-09): JSON の文字で渡した input は読んだ形で渡します(OpenAI の arguments など)。
-      options.onToolCall?.({ name: tool.name, input: typeof input === 'string' ? (parseInput(input) ?? input) : input, output });
-      return output;
+    }
+    // 変更(実アプリの点検 AT3-09): JSON の文字で渡した input は読んだ形で渡します(OpenAI の arguments など)。
+    options.onToolCall?.({ name: tool.name, input: typeof input === 'string' ? (parseInput(input) ?? input) : input, output });
+    return output;
+  };
+  // 変更(2.2.0 / 実アプリの点検 D1-01・D4-02): 道具は呼ばれた順に 1 つずつ動かします(前の道具の結果を待つ)。
+  //   AI が同じ返事で道具をいくつも呼ぶと(並列の tool use)、set_view の直後の read_rows が前の表を読んでいた。
+  //   確認(confirm)を聞いている間も次の道具は待ちます。
+  let queue: Promise<unknown> = Promise.resolve();
+  const wrapped: GridAgentTool[] = tools.map((tool) => ({
+    ...tool,
+    execute: (input, executeOptions) => {
+      const run = queue.then(() => runTool(tool, input, executeOptions));
+      queue = run.then(noop, noop);
+      return run;
     },
   }));
   const byName = new Map(wrapped.map((tool) => [tool.name, tool]));
@@ -2592,6 +2768,10 @@ const findModelContext = (): ModelContextLike | null => {
   return candidate && typeof candidate.registerTool === 'function' ? (candidate as ModelContextLike) : null;
 };
 
+// 追加(2.2.0 / 実アプリの点検 D3-02): 名前ごとに、いま登録している呼び出し(その AbortController)。外すときは自分が
+//   登録した名前だけを外します(止めた直後に同じ名前で登録し直すと、前の呼び出しが新しい道具を名前で外していた)。
+const registeredOwners = new WeakMap<object, Map<string, AbortController>>();
+
 /**
  * 道具をブラウザのエージェント(WebMCP の `document.modelContext.registerTool`)へ登録します(1.14.0 から)。
  * WebMCP の無いブラウザでは何もせず `false` を返します。`signal` を abort すると登録を外します。
@@ -2612,6 +2792,12 @@ export const registerGridAgentTools = async (
   const stop = () => own.abort();
   signal?.addEventListener('abort', stop, { once: true });
   const unregister = typeof context.unregisterTool === 'function' ? context.unregisterTool.bind(context) : null;
+  let owners = registeredOwners.get(context);
+  if (!owners) {
+    owners = new Map();
+    registeredOwners.set(context, owners);
+  }
+  const ownerMap = owners;
   for (const tool of agentTools.tools) {
     if (own.signal.aborted) {
       return false;
@@ -2630,11 +2816,20 @@ export const registerGridAgentTools = async (
         },
         { signal: own.signal },
       );
+      if (!own.signal.aborted) {
+        ownerMap.set(tool.name, own);
+      }
       // 古い実装(signal で外せない)のために、abort で unregisterTool も呼びます。
       // 変更(別視点のレビュー L-1): 登録を待つ間に abort されたときもすぐ外し(abort の通知は済んでいて来ない)、外すのが
       //   失敗した Promise も拾います(拾わないと unhandled rejection になっていた)。
       if (unregister) {
         const remove = () => {
+          // ほかの呼び出しが同じ名前で登録し直していたら外しません。
+          const owner = ownerMap.get(tool.name);
+          if (owner !== undefined && owner !== own) {
+            return;
+          }
+          ownerMap.delete(tool.name);
           try {
             const pending = unregister(tool.name) as { then?: unknown } | undefined;
             if (pending && typeof pending.then === 'function') {

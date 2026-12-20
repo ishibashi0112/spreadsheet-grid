@@ -291,7 +291,13 @@ describe('get_view のページ・開閉・列の並び・未保存の変更(2.2
       pinnedLeft: ['name'],
       pinnedRight: ['price'],
     });
-    expect(result.allowed).toContain('Column order and pinning: allowed (grid_set_view pin / order).');
+    // 変更(実アプリの点検 D1-04): 列のグループのある表は固定だけ(order は断るので、allowed もそう書く)。
+    expect(result.allowed).toContain(
+      'Column order and pinning: pinning allowed (grid_set_view pin); order not allowed (the table has column groups).',
+    );
+    const flat = statefulTarget(capabilities({ columnGroups: false }));
+    const flatResult = await viewOf(toolsFor(flat.target, { allowColumnLayout: true }));
+    expect(flatResult.allowed).toContain('Column order and pinning: allowed (grid_set_view pin / order).');
     const noLayout = await viewOf(toolsFor(h.target));
     expect(noLayout.view.columnLayout).toEqual({ pinnedLeft: ['name'], pinnedRight: ['price'] });
   });
@@ -565,6 +571,79 @@ describe('set_view の列の固定と並び(2.2.0)', () => {
     });
     // 固定は列のグループのある表でもできる。
     expect((await call(groupedTools, 'grid_set_view', refine({ pin: [{ column: 'name', side: 'right' }], order: null }))).ok).toBe(true);
+  });
+});
+
+// 追加(2.2.0 / 実アプリ 4 本の点検): docs/audits/2026-12-20-agent-tools-2/README.md の所見の直しです。
+describe('実アプリの点検の修正(2.2.0)', () => {
+  it('D3-07: open_rows は keys を省けず、column は行のグループのときだけ', async () => {
+    const h = statefulTarget();
+    const tools = toolsFor(h.target);
+    expect(await call(tools, 'grid_open_rows', { target: 'treeRows', open: true, column: null })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('keys'),
+    });
+    expect(await call(tools, 'grid_open_rows', { target: 'treeRows', open: true, keys: null, column: 'city' })).toMatchObject({
+      ok: false,
+    });
+    expect(h.target.expandAllTreeRows).not.toHaveBeenCalled();
+  });
+
+  it('D3-01 / D3-05: keys: null と column でその列のグループだけをすべて開閉し、column も無ければ見せない列のグループは数えない', async () => {
+    const h = statefulTarget();
+    const tools = toolsFor(h.target);
+    expect(await call(tools, 'grid_open_rows', { target: 'groups', open: false, keys: null, column: 'city' })).toMatchObject({
+      ok: true,
+      changed: 2,
+    });
+    expect(Array.from(h.collapsedGroups).sort()).toEqual(['r:関東', 'r:関東/c:東京', 'r:関東/c:横浜', 'r:関西/c:大阪'].sort());
+    expect(h.target.collapseAllGroups).not.toHaveBeenCalled();
+    const all = await call(tools, 'grid_open_rows', { target: 'groups', open: true, keys: null, column: null });
+    expect(all).toMatchObject({ ok: true, note: expect.stringContaining('not counted') });
+    expect(h.target.expandAllGroups).toHaveBeenCalled();
+  });
+
+  it('D4-01: 表に無い機能のメソッドは呼ばない(/lazy の読み込み前の警告を出さない)', async () => {
+    const h = statefulTarget(capabilities({ pagination: false, rowGroups: false }));
+    const getPageInfo = vi.spyOn(h.target, 'getPageInfo');
+    const getGroupRows = vi.spyOn(h.target, 'getGroupRows');
+    const tools = toolsFor(h.target);
+    await viewOf(tools);
+    await call(tools, 'grid_read_rows', { start: 0, count: 2, columns: null });
+    expect((await call(tools, 'grid_set_page', { page: 2, pageSize: null })).ok).toBe(false);
+    expect(getPageInfo).not.toHaveBeenCalled();
+    expect(getGroupRows).not.toHaveBeenCalled();
+  });
+
+  it('D1-06: pin に同じ列を 2 回書くと何も変えずに断る', async () => {
+    const h = statefulTarget(capabilities({ columnGroups: false }));
+    const tools = toolsFor(h.target, { allowColumnLayout: true });
+    const result = await call(
+      tools,
+      'grid_set_view',
+      refine({ pin: [{ column: 'name', side: 'left' }, { column: 'name', side: 'right' }], order: null }),
+    );
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('listed twice') });
+    expect(h.applyState).not.toHaveBeenCalled();
+  });
+
+  it('D3-03: アプリが列の変更を取り込まなかったら(onColumnsChange が無い)、dropped で知らせて changed にしない', async () => {
+    const h = statefulTarget(capabilities({ columnGroups: false }));
+    const ignoring: GridAgentTarget = { ...h.target, applyState: vi.fn() };
+    const tools = toolsFor(ignoring, { allowColumnLayout: true });
+    const result = await call(tools, 'grid_set_view', refine({ pin: [{ column: 'price', side: 'left' }], order: null }));
+    expect(result).toMatchObject({ ok: true, changed: false, dropped: [expect.stringContaining('onColumnsChange')] });
+  });
+
+  it('D1-04 / D1-05: AI に見せない列を使う詳細フィルターは allowed で「変えられない」と言う', async () => {
+    const h = statefulTarget(capabilities({ advancedFilter: true }));
+    h.target.applyState({
+      filters: { advancedFilter: { join: 'and', items: [{ columnKey: 'secret', filter: { kind: 'text', value: '秘' } }] } },
+    });
+    const result = await viewOf(toolsFor(h.target));
+    expect(result.allowed.some((line) => line.startsWith('Advanced filter: not allowed (the current one uses columns you cannot see'))).toBe(
+      true,
+    );
   });
 });
 

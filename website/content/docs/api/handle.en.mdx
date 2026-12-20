@@ -255,6 +255,7 @@ type GridExportData = {
   //   the groups of that level (start is the position in columns, span the number of columns it spans; nothing where columns aren't in a group)
   treeLevels?: (number | null)[]; // only with tree data (treeData) (since 1.9.0). Same length as rows, the row's depth (top = 0).
   //   null for rows that aren't data rows (total row / pinned rows). value / text of aggregated columns (aggFunc) on rows with children are the aggregates
+  treeMatched?: (boolean | null)[]; // only when a filtered tree outputs parents that didn't match (since 2.2.0). Same length as rows: true for matched rows, false for the parents shown on the way to them.
   rowKeys?: (GridRowKey | null)[]; // only with includeRowKeys (since 1.14.0). Same length as rows, the row keys (null for rows that aren't data rows)
   unloadedRows?: number; // in serverSide, the number of rows not output because they weren't loaded (only when 1 or more; since 1.14.0). When rows is
   //   given, stops at the first unloaded row in the range (nothing after it is output; then it is 1 as a marker of the stop, not the number of unloaded rows in the range)

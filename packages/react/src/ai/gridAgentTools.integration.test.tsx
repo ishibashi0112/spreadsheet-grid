@@ -358,7 +358,7 @@ describe('createGridAgentTools', () => {
     const empty = createGridAgentTools<Row>({ grid: () => null, columns, editCells: true });
     expect(await empty.execute('grid_get_view', {})).toEqual({
       ok: false,
-      error: 'The table is not on the page now (or the grid handle is not connected to the tools).',
+      error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.',
     });
     expect((await empty.execute('grid_nope', {})).ok).toBe(false);
     const { call } = setup({ editCells: true });
@@ -1031,7 +1031,7 @@ describe('行の形・変更・行の選択の道具(2.2.0)', () => {
     expect((await call('inv_get_view')).view).not.toHaveProperty('unsavedChanges');
   });
 
-  it('select_rows は行のチェックを変え、"all" は絞り込んだ表では見えている行だけ', async () => {
+  it('select_rows は行のチェックを変え、"all" は絞り込んだ表では絞り込みに残る行だけに置き換える', async () => {
     const { grid, call } = setupRows({ enableRowSelection: true, enableGlobalFilter: true }, { allowRowSelection: true });
     expect(await call('inv_select_rows', { action: 'set', keys: ['M-001', 'M-002'] })).toEqual({ ok: true, selected: 2 });
     expect(grid.current!.getSelectedRowKeys()).toEqual(['M-001', 'M-002']);
@@ -1042,10 +1042,10 @@ describe('行の形・変更・行の選択の道具(2.2.0)', () => {
     });
     await call('inv_set_view', view({ search: '大阪' }));
     expect(grid.current!.getRowCounts().shown).toBe(15);
-    // M-001 は大阪の行(選んだ M-002 と大阪の 15 行)。
-    expect(await call('inv_select_rows', { action: 'all', keys: null })).toEqual({ ok: true, selected: 16 });
+    // 変更(実アプリの点検 D1-08): 絞り込み中の "all" は大阪の 15 行だけに置き換える(前に選んだ大阪でない M-002 は外す)。
+    expect(await call('inv_select_rows', { action: 'all', keys: null })).toEqual({ ok: true, selected: 15 });
     const osaka = manyRows.filter((row) => row.warehouse === '大阪').map((row) => row.id);
-    expect(new Set(grid.current!.getSelectedRowKeys())).toEqual(new Set(['M-002', ...osaka]));
+    expect(new Set(grid.current!.getSelectedRowKeys())).toEqual(new Set(osaka));
     expect(await call('inv_select_rows', { action: 'none', keys: null })).toEqual({ ok: true, selected: 0 });
   });
 

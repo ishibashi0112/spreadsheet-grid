@@ -66,6 +66,9 @@ export const readAgentColumnLayout = (
         const item = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
         if (!known(item.column)) {
           errors.push(`pin: there is no column ${JSON.stringify(item.column)}.`);
+        } else if (sides.has(item.column)) {
+          // 追加(実アプリの点検 D1-06): 同じ列を 2 回書いたら断ります(黙って後のほうを使っていた)。
+          errors.push(`pin: ${item.column} is listed twice.`);
         } else if (item.side !== 'left' && item.side !== 'right' && item.side !== 'none') {
           errors.push(`pin: side of ${item.column} must be "left", "right" or "none".`);
         } else {

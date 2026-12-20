@@ -10,7 +10,7 @@ description: With useGridAgentTools / createGridAgentTools, build tools for AI a
 - **The grid doesn't call AI.** Showing the tools to AI and running the tools AI calls are up to you. The API key can stay on your server.
 - **By default, only the view tools.** The tools for reading rows and unsaved changes, reading selected cells, changing row selection, writing cells and undoing changes are shown to AI only when allowed by options.
 - **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. With `trackChanges`, they get the unsaved mark. You can add `confirm` to check with a person before writing too (tables read from a server (SSRM) save to the server right away and can't be undone).
-- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 32.9KB gzip for the tools alone; about 37.3KB for both when used with `GridAskBar`).
+- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 34.3KB gzip for the tools alone; about 38.7KB for both when used with `GridAskBar`).
 
 ## Demo
 
@@ -136,7 +136,7 @@ export function Inventory() {
 }
 ```
 
-When the tools return `{ ok: false, error: 'The table is not on the page now (or the grid handle is not connected to the tools).' }`, the grid isn't on screen, or the ref isn't connected. When you wrap the grid in your own component and pass a ref, make the wrapper `forwardRef` in React 18 ([Notes for React](/en/docs/react/notes)).
+When the tools return `{ ok: false, error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.' }`, the grid isn't on screen, the ref isn't connected, or a `/lazy` grid is still loading its features (`ref` stays `null` until they load; calling again a moment later works). When you wrap the grid in your own component and pass a ref, make the wrapper `forwardRef` in React 18 ([Notes for React](/en/docs/react/notes)).
 
 The return value is `{ tools, definitions, execute }`. React's `useGridAgentTools` returns new tools only when the column definitions and settings change, and uses the latest `grid` / `confirm` / `onToolCall` / `columnGroups` at the time a tool runs (calling `createGridAgentTools` with a ref inside a component trips the React Compiler lint `react-hooks/refs`, even inside `useMemo`; use `createGridAgentTools` outside components or on the server). Pass `definitions` (names, descriptions and input JSON Schemas; JSON-serializable) to AI, run the tools AI calls with `execute(name, input)`, and return the results to AI. With `/lite` grids, `readRows` / `readSelection` need `exportFeature`.
 
@@ -312,12 +312,14 @@ useEffect(() => {
 }, [agentTools]);
 ```
 ```tsx tab="Solid"
-import { onCleanup } from 'solid-js';
+import { onSettled } from 'solid-js';
 import { registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
 
-const controller = new AbortController();
-void registerGridAgentTools(agentTools, { signal: controller.signal });
-onCleanup(() => controller.abort()); // abort unregisters
+onSettled(() => {
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal });
+  return () => controller.abort(); // abort unregisters
+});
 ```
 
 - Tools are registered with annotations: `readOnlyHint` on reading tools, `untrustedContentHint` on tools returning row text (it includes text users wrote), and `consequentialHint` on the tools that write cells and undo changes (they change data).

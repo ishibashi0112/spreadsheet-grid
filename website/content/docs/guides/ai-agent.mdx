@@ -10,7 +10,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 - **グリッドは AI を呼びません。** 道具を AI に見せるのも、AI が呼んだ道具を動かすのも利用側です。API キーはサーバーに置けます。
 - **既定は見え方の道具だけです。** 行と未保存の変更を読む・選んだセルを読む・行の選択を変える・セルに書く・変更を戻す道具は、オプションで許したときだけ AI に見せます。
 - **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます(サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
-- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 32.9KB gzip。`GridAskBar` と一緒に使うと 2 つで約 37.3KB)。
+- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 34.3KB gzip。`GridAskBar` と一緒に使うと 2 つで約 38.7KB)。
 
 ## デモ
 
@@ -136,7 +136,7 @@ export function Inventory() {
 }
 ```
 
-道具が `{ ok: false, error: 'The table is not on the page now (or the grid handle is not connected to the tools).' }` を返すときは、グリッドが画面に無いか、ref がつながっていません。グリッドを自分の部品で包んで ref を渡すときは、React 18 では包む側を `forwardRef` にしてください([React で使うときの注意](/docs/react/notes))。
+道具が `{ ok: false, error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.' }` を返すときは、グリッドが画面に無いか、ref がつながっていないか、`/lazy` の表が機能を読み込んでいる間です(読み込みが終わるまで `ref` は `null`。少し待って呼び直せば動きます)。グリッドを自分の部品で包んで ref を渡すときは、React 18 では包む側を `forwardRef` にしてください([React で使うときの注意](/docs/react/notes))。
 
 返す値は `{ tools, definitions, execute }` です。React の `useGridAgentTools` は、列定義と設定が変わったときだけ新しい道具を返し、`grid` / `confirm` / `onToolCall` / `columnGroups` は道具を実行した時点の最新を使います(コンポーネントの中で `createGridAgentTools` に ref を渡して呼ぶと、`useMemo` の中でも React Compiler の lint `react-hooks/refs` に引っかかります。`createGridAgentTools` はコンポーネントの外やサーバーで使います)。`definitions`(名前・説明・入力の JSON Schema。JSON にできる)を AI に渡し、AI が呼んだ道具を `execute(name, input)` で動かして、結果を AI に返します。`/lite` のグリッドで `readRows` / `readSelection` を使うときは `exportFeature` が要ります。
 
@@ -312,12 +312,14 @@ useEffect(() => {
 }, [agentTools]);
 ```
 ```tsx tab="Solid"
-import { onCleanup } from 'solid-js';
+import { onSettled } from 'solid-js';
 import { registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
 
-const controller = new AbortController();
-void registerGridAgentTools(agentTools, { signal: controller.signal });
-onCleanup(() => controller.abort()); // abort で登録を外す
+onSettled(() => {
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal });
+  return () => controller.abort(); // abort で登録を外す
+});
 ```
 
 - 読む道具には `readOnlyHint`、行の文字を返す道具には `untrustedContentHint`(利用者が書いた文字が入る)、セルに書く道具と変更を戻す道具には `consequentialHint`(データを変える)の注釈を付けて登録します。

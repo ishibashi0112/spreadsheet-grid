@@ -4276,6 +4276,9 @@ export type GridExportData = {
   // 追加(1.9.0 / ツリーデータ): rows と同じ長さの、木の深さ(一番上 = 0)。ツリーデータのときだけ。データの行でない行(ラベル行・
   //   合計行・固定行)は null。
   treeLevels?: (number | null)[] | undefined;
+  // 追加(2.2.0 / ツリーデータ): rows と同じ長さの、絞り込みで当たった行か。当たった行までの親として出した行は false、
+  //   データの行でない行は null。絞り込みで当たらない親を出したときだけ付きます(当たった行だけを選ぶときに使う)。
+  treeMatched?: (boolean | null)[] | undefined;
   // 追加(1.14.0): rows と同じ長さの行キー(includeRowKeys のときだけ)。データの行でない行(ラベル行・小計の行・合計行・固定行)は null。
   rowKeys?: (GridRowKey | null)[] | undefined;
   // 追加(1.14.0 / エージェントの道具の実アプリの点検 AT2-02): serverSide で読み込んでいないために出さなかった行の数(1 つ以上の

@@ -157,7 +157,7 @@ export const createExportCommands = <T extends object,>(
         tree && model.getTreeRow
           ? (index: number): TreeExportCell | undefined => {
               const treeRow = model.getTreeRow?.(index);
-              return treeRow ? { level: treeRow.level, aggregates: treeRow.aggregates } : undefined;
+              return treeRow ? { level: treeRow.level, aggregates: treeRow.aggregates, matched: treeRow.matched } : undefined;
             }
           : undefined,
       getLabelLine:
@@ -345,6 +345,7 @@ export const createExportCommands = <T extends object,>(
     if (tree && allOpen) {
       const { order } = allOpen;
       const { structure } = tree.stage;
+      const matched = allOpen.layout.visibility.matched;
       const aggregates = tree.stage.aggregates;
       return {
         getRow: (index: number) => s.rows[order[index]],
@@ -370,6 +371,7 @@ export const createExportCommands = <T extends object,>(
           return {
             level: structure.depth[sourceIndex],
             aggregates: structure.childCount[sourceIndex] > 0 ? aggregates.get(sourceIndex) : undefined,
+            matched: matched === null || matched[sourceIndex] === 1,
           };
         },
       };

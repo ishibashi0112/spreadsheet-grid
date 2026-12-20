@@ -188,6 +188,7 @@ const wouldCycle = (byId: Map<string, Employee>, id: string, parentId: string | 
 
 - scope `'view'` は開閉に関わらず、見せる行(絞り込みで当たった行とそこまでの親)を親から順に出します(閉じた中の行も出す)。
 - `getExportData()` の `treeLevels` に行ごとの深さ(一番上 = 0)が入ります(Excel で字下げやアウトラインを付けるとき)。
+- 絞り込んで当たらない親も出したときは、`treeMatched` で当たった行(`true`)と親(`false`)を分けられます(2.2.0 から)。
 - CSV の木の列は既定で字下げしません。`exportCsv({ treeIndent: true })` で深さ 1 つに全角の空白 1 つ、文字列を渡すとその文字を深さの数だけ前に入れます。
 
 ```ts

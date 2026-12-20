@@ -57,6 +57,7 @@ import {
   buildGridState,
   dropUnknownColumnKeys,
   extractColumnState,
+  isSameAdvancedFilter,
   isSameColumnLayout,
   migrateGridStatePatch,
   resolveClosedColumnGroupsForState,
@@ -1769,8 +1770,15 @@ export const createGridApi = <T extends object,>(
           columnFilters: patch.filters.columnFilters ?? ui.filters.columnFilters,
         };
         // 追加(1.21.0 / 詳細フィルター): 渡した値(null = 外す。columnFilters だけ渡したときも外す)、渡さなければ今のまま。
-        const advancedFilter =
+        const passedAdvanced =
           patch.filters.advancedFilter === undefined ? ui.filters.advancedFilter : patch.filters.advancedFilter;
+        // 変更(2.2.0 の実アプリの点検 D1-02): 中身が今と同じなら今のオブジェクトを渡します。reducer は中身の同じ詳細フィルターを
+        //   前のオブジェクトへ差し替えた新しい filters を作るので、下の目印が外れ、絞り込みが遅れて評価されていました
+        //   (詳細フィルターのある表で applyState(getState()) や AI の set_view の直後の件数が古かった。1.21.0 から)。
+        const advancedFilter =
+          passedAdvanced && isSameAdvancedFilter(passedAdvanced, ui.filters.advancedFilter)
+            ? ui.filters.advancedFilter
+            : passedAdvanced;
         if (advancedFilter) {
           filters.advancedFilter = advancedFilter;
         }

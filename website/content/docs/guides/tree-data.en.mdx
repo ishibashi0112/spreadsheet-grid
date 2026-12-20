@@ -188,6 +188,7 @@ const wouldCycle = (byId: Map<string, Employee>, id: string, parentId: string | 
 
 - Scope `'view'` outputs the rows shown (rows matched by filters and their parents) from parents down, regardless of open state (rows inside closed parents are output too).
 - `treeLevels` of `getExportData()` holds each row's depth (top = 0) (for indents or outlines in Excel).
+- When filtering also outputs parents that didn't match, `treeMatched` tells matched rows (`true`) from those parents (`false`) (since 2.2.0).
 - The tree column in CSV isn't indented by default. `exportCsv({ treeIndent: true })` adds one full-width space per depth; passing a string puts that string in front once per depth.
 
 ```ts

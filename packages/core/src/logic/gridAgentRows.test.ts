@@ -69,6 +69,8 @@ type FakeOptions = {
   // 今の表示に残す行のキー(絞り込み。省けばすべて)。
   view?: number[] | undefined;
   selection?: RowSelectionModel | undefined;
+  // ツリーデータの表で、絞り込みに当たらず上に見せているだけの親(getExportData の treeMatched が false)。
+  unmatched?: number[] | undefined;
 };
 
 const fake = (options: FakeOptions = {}) => {
@@ -147,6 +149,7 @@ const fake = (options: FakeOptions = {}) => {
       rows: picked.map((row) => COLUMN_KEYS.map((key) => ({ value: row[key], text: text(row, key) }))),
       ...(exportOptions?.includeRowKeys ? { rowKeys: picked.map((row) => row.id) } : {}),
       ...(options.tree ? { treeLevels: picked.map((row) => LEVELS[row.id - 1] ?? 0) } : {}),
+      ...(options.unmatched ? { treeMatched: picked.map((row) => !options.unmatched?.includes(row.id)) } : {}),
     };
   });
   const state: GridState = {
@@ -184,6 +187,20 @@ const fake = (options: FakeOptions = {}) => {
       }
     }),
     scrollToRow: vi.fn(),
+    // ツリーデータの表の開閉(閉じた親の一覧 = state.closedTreeRows を書き換える)。
+    setTreeRowOpen: vi.fn((key: GridRowKey, open: boolean) => {
+      const closed = new Set<GridRowKey>(state.closedTreeRows ?? []);
+      if (open) {
+        closed.delete(key);
+      } else {
+        closed.add(key);
+      }
+      state.closedTreeRows = Array.from(closed);
+    }),
+    expandAllTreeRows: vi.fn(() => {
+      state.closedTreeRows = [];
+    }),
+    collapseAllTreeRows: vi.fn(),
     getExportData,
     setCellValues: vi.fn(() => ({ written: 0, skipped: [], marked: [] })),
     getCapabilities: () => capabilities(options.caps),
@@ -446,6 +463,58 @@ describe('revert_changes(2.2.0)', () => {
   });
 });
 
+// 追加(2.2.0 / 実アプリ 4 本の点検): docs/audits/2026-12-20-agent-tools-2/README.md の所見の直しです。
+describe('実アプリの点検の修正(2.2.0 / 行)', () => {
+  it('D1-03 / D2-05: 確認を待つ間に戻す変更の値が変わったら(人が打ち直した)何も戻さずに断る', async () => {
+    const grid = fake();
+    grid.edit(2, { name: '新しい名前' });
+    const agent = agentOf(grid.target, {
+      confirm: () => {
+        // 同じセルを人が打ち直した(変えた列は同じで、値だけが違う)。
+        grid.edit(2, { name: 'もっと新しい名前' });
+        return true;
+      },
+    });
+    expect(await agent.execute('grid_revert_changes', { rowKeys: null })).toMatchObject({ ok: false });
+    expect(grid.revertChanges).not.toHaveBeenCalled();
+    expect(grid.rows().find((row) => row.id === 2)?.name).toBe('もっと新しい名前');
+  });
+
+  it('D2-02: 閉じた親の中の行を開くと、親が開いて見えたことを変わったと数える', async () => {
+    const grid = fake({ tree: true, caps: { treeData: true } });
+    const agent = agentOf(grid.target);
+    // 6 は閉じた 5 の子(子の無い行)。開くと 5 が開いて 6 が見える。
+    expect(await agent.execute('grid_open_rows', { target: 'treeRows', open: true, keys: [6], column: null })).toMatchObject({
+      ok: true,
+      changed: 1,
+      unchanged: [],
+    });
+    expect(grid.target.getState().closedTreeRows).toEqual([]);
+    // もう見えている子の無い行は変わらない。
+    expect(await agent.execute('grid_open_rows', { target: 'treeRows', open: true, keys: [6], column: null })).toMatchObject({
+      changed: 0,
+      unchanged: [6],
+    });
+  });
+
+  it('D3-04: 行のグループにまとめて画面で隠れた列も、名前で読める', async () => {
+    const grid = fake({ caps: { rowGroups: true }, groups: [] });
+    const target: GridAgentTarget = {
+      ...grid.target,
+      getColIndex: (key) => (key === 'status' ? -1 : COLUMN_KEYS.indexOf(key as (typeof COLUMN_KEYS)[number])),
+    };
+    const grouped = agentOf(target, {
+      columns: columns.map((column) => (column.key === 'status' ? { ...column, rowGroup: true } : column)),
+    });
+    expect(await grouped.execute('grid_read_rows', { start: 0, count: 1, columns: ['status'] })).toMatchObject({ ok: true });
+    // まとめに使っていない隠れた列は今までどおり断る。
+    expect(await agentOf(target).execute('grid_read_rows', { start: 0, count: 1, columns: ['status'] })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('hidden'),
+    });
+  });
+});
+
 describe('select_rows と get_view の行の選択(2.2.0)', () => {
   // 行のチェックボックスの道具は allowRowSelection で許したときだけ(2.2.0 の別視点のレビュー R2-11)。
   const selectAgentOf = (target: GridAgentTarget, extra: Partial<Parameters<typeof createGridAgentTools<Row>>[0]> = {}) =>
@@ -471,7 +540,8 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
     expect(await agent.execute('grid_select_rows', { action: 'none', keys: null })).toEqual({ ok: true, selected: 0 });
   });
 
-  it('"all" は絞り込みが無ければ全選択、あれば今の表示の行だけを足す', async () => {
+  // 変更(実アプリの点検 D1-08 / D2-04): 絞り込み中の "all" は、絞り込みに残る行だけを選ぶ(置き換え。前に選んだほかの行は外す)。
+  it('"all" は絞り込みが無ければ全選択、あれば絞り込みに残る行だけに置き換える', async () => {
     const plain = fake();
     await selectAgentOf(plain.target).execute('grid_select_rows', { action: 'all', keys: null });
     expect(plain.target.selectAllRows).toHaveBeenCalled();
@@ -480,10 +550,46 @@ describe('select_rows と get_view の行の選択(2.2.0)', () => {
     const filtered = fake({ view: [2, 4], selection: { type: 'include', rowKeys: [1] } });
     expect(await selectAgentOf(filtered.target).execute('grid_select_rows', { action: 'all', keys: null })).toEqual({
       ok: true,
-      selected: 3,
+      selected: 2,
     });
     expect(filtered.target.selectAllRows).not.toHaveBeenCalled();
-    expect(filtered.selection()).toEqual({ type: 'include', rowKeys: [1, 2, 4] });
+    expect(filtered.selection()).toEqual({ type: 'include', rowKeys: [2, 4] });
+  });
+
+  it('絞り込んだツリーの "all" は、上に見せているだけの親を選ばない(D2-04)', async () => {
+    const grid = fake({ tree: true, view: [1, 2, 3], unmatched: [1, 2] });
+    expect(await selectAgentOf(grid.target).execute('grid_select_rows', { action: 'all', keys: null })).toEqual({
+      ok: true,
+      selected: 1,
+    });
+    expect(grid.selection()).toEqual({ type: 'include', rowKeys: [3] });
+  });
+
+  it('serverSide の表は絞り込み中の "all" を断り、絞り込みが無ければ全選択(D4-04)', async () => {
+    const grid = fake({ caps: { serverSide: true }, view: [2, 4] });
+    grid.target.getState().filters.globalText = '東';
+    const refused = await selectAgentOf(grid.target).execute('grid_select_rows', { action: 'all', keys: null });
+    expect(refused).toMatchObject({ ok: false });
+    expect((refused as { error: string }).error).toContain('server');
+    expect(grid.target.selectAllRows).not.toHaveBeenCalled();
+    expect(grid.setRowSelection).not.toHaveBeenCalled();
+
+    const plain = fake({ caps: { serverSide: true } });
+    expect(await selectAgentOf(plain.target).execute('grid_select_rows', { action: 'all', keys: null })).toMatchObject({
+      ok: true,
+    });
+    expect(plain.target.selectAllRows).toHaveBeenCalled();
+  });
+
+  it('"all" / "none" にキーを添えると断る(D4-06)', async () => {
+    const grid = fake();
+    const agent = selectAgentOf(grid.target);
+    expect(await agent.execute('grid_select_rows', { action: 'all', keys: [1] })).toMatchObject({ ok: false });
+    expect(await agent.execute('grid_select_rows', { action: 'none', keys: [1] })).toMatchObject({ ok: false });
+    expect(grid.target.selectAllRows).not.toHaveBeenCalled();
+    expect(grid.target.clearRowSelection).not.toHaveBeenCalled();
+    // 空の配列は null と同じ。
+    expect(await agent.execute('grid_select_rows', { action: 'none', keys: [] })).toEqual({ ok: true, selected: 0 });
   });
 
   it('全選択(exclude)の表では除いたキーを足し引きする', async () => {

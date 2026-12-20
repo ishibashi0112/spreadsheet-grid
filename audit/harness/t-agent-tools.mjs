@@ -505,11 +505,12 @@ const selectAll = await run(page, 'audit_select_rows', { action: 'all', keys: nu
 await waitIdle(page, 200);
 const allCount = await page.evaluate(() => window.__grid.getRowCounts().shown);
 const checkedInView = (await checkedRows()).length;
-// 画面の全選択(見出しの角)と同じく、絞り込みで残った行を足す(隠れた行のチェック 2・3・4 は残る)。
+// 変更(実アプリの点検 D1-08): 絞り込みで残った行だけに置き換える(隠れた行のチェック 2・3・4 は外す)。
+const selectedAfterAll = await page.evaluate(() => window.__grid.getSelectedRowKeys().length);
 check(
-  'select_rows(2.2.0): all は絞り込みで残った行(カテゴリ A の 15 行)を足し、隠れた行のチェックは残す',
-  selectAll.ok === true && allCount === 15 && selectAll.selected === 18 && checkedInView === 15,
-  { selectAll, allCount, checkedInView },
+  'select_rows(2.2.0): all は絞り込みで残った行(カテゴリ A の 15 行)だけに置き換え、隠れた行のチェックは外す',
+  selectAll.ok === true && allCount === 15 && selectAll.selected === 15 && checkedInView === 15 && selectedAfterAll === 15,
+  { selectAll, allCount, checkedInView, selectedAfterAll },
 );
 const selectNone = await run(page, 'audit_select_rows', { action: 'none', keys: null });
 await waitIdle(page, 200);

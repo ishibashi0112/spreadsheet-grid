@@ -255,6 +255,7 @@ type GridExportData = {
   //   その段のグループ(start は columns の中の位置、span は続く列の数。グループに入らない列の所には何も無い)
   treeLevels?: (number | null)[]; // ツリーデータ(treeData)のときだけ(1.9.0 から)。rows と同じ長さで、行の深さ(一番上 = 0)。
   //   データの行でない行(合計行・固定行)は null。子を持つ行の集計のある列(aggFunc)の value / text は集計値
+  treeMatched?: (boolean | null)[]; // ツリーデータを絞り込んで、当たらない親を出したときだけ(2.2.0 から)。rows と同じ長さで、当たった行は true・当たった行までの親は false。
   rowKeys?: (GridRowKey | null)[]; // includeRowKeys のときだけ(1.14.0 から)。rows と同じ長さで、行キー(データの行でない行は null)
   unloadedRows?: number; // serverSide で読み込んでいないために出さなかった行の数(1 以上のときだけ。1.14.0 から)。rows を
   //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない。このときは止まった印の 1 で、範囲の中の読み込んでいない行の数ではない)
