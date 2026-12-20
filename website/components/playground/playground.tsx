@@ -1016,7 +1016,9 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ? [
         '',
         "// import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai'",
-        "const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'playground', readRows: true, readSelection: true, editCells: true });",
+        s.columnGroups
+          ? "const agentTools = useGridAgentTools({ grid: gridRef, columns, columnGroups, name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true });"
+          : "const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true });",
         t(
           '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
           '// your own chat: pass agentTools.definitions to the AI, and run the tools it calls with agentTools.execute(name, input)',
@@ -1614,7 +1616,14 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
         grid
       )}
       {settings.agentTools ? (
-        <AgentToolsConsole grid={gridRef} columns={gridColumns} name="playground" description={t('商品の受注の表', 'A table of product orders')} />
+        <AgentToolsConsole
+          grid={gridRef}
+          columns={gridColumns}
+          columnGroups={settings.columnGroups ? data.columnGroups : undefined}
+          allowColumnLayout
+          name="playground"
+          description={t('商品の受注の表', 'A table of product orders')}
+        />
       ) : null}
       {settings.cellEventLog ? (
         <div className="min-h-[7.5rem] rounded-lg border border-fd-border p-3 font-mono text-xs text-fd-muted-foreground">

@@ -11,6 +11,23 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- AI エージェントの道具(`/ai` の `useGridAgentTools` / `createGridAgentTools`。React 版・Solid 版で同じ)が、表の機能を読んで変えられるようになりました。どの機能が効いているかを道具が実行の時点で確かめ、表に無い機能の道具は `{ ok: false }` で断ります。
+  - いつも出す道具に `<name>_set_advanced_filter`(詳細フィルターを書く・外す)・`<name>_set_page`(ページと 1 ページの行の数)・`<name>_open_rows`(ツリーの行・行のグループ・展開行・列のグループの開閉)を足しました。
+  - 許したときだけ出す道具に `<name>_read_changes`(未保存の変更を読む。`readRows`)・`<name>_revert_changes`(未保存の変更を戻す。`editCells`、`confirm` を通る、元に戻す 1 回)・`<name>_select_rows`(行の選択のチェックボックス。読む / 書く道具のどれかを許したとき)を足しました。
+  - `<name>_get_view` が、表にある機能の状態(ページ・ツリーと行のグループと展開行と列のグループの開閉・列の固定と並び・未保存の変更の数・行の選択・詳細フィルターの中身)と、効いている機能 `features` を返します。
+  - `<name>_set_view` で、文字の列の「等しい」「で始まる」「で終わる」「空白」「空白でない」と、1 つの列の 2 つ目の条件(`join`)を書けます。新しいオプション `allowColumnLayout: true` で列の固定(`pin`)と並び(`order`)も変えられます(グリッドに `onColumnsChange` が要る)。
+  - `<name>_read_rows` が、ツリーの行の深さ・親・子の有無・開閉(`tree`)と、行グルーピングのグループの道筋(`group`)を返します。
+  - 新しいオプション `columnGroups`(列のグループを名前で開閉させるときに、グリッドと同じ値を渡す)。`/ai` の `localeText` に `agentRevertSummary`(`revert_changes` の確認の文)と、2 つ目の条件を断るときの文 `secondConditionUnavailable` / `secondConditionNeedsFirst` / `oneSecondCondition` / `secondConditionNoValues` を足しました。
+- ハンドルに `getCapabilities()` を足しました。今の表で効いている機能(列フィルター・詳細フィルター・ページ送り・ツリーデータ・行グルーピング・展開行・列のグループ・変更の追跡・行の選択・serverSide ほか)を型 `GridCapabilities` で返します(`/lite` で部品を入れていない・`/lazy` でまだ読んでいない機能は `false`)。
+
+### 変更
+
+- `/ai` のエージェントの道具の大きさ(gzip)が約 18.3KB から約 31.8KB になりました(`GridAskBar` と一緒に使うと約 36.2KB)。全部入り・`/lite`・`/lazy` が増えたのは `getCapabilities()` の分(約 0.2KB)だけで、`GridAskBar` だけを使うときは文言の表の分(約 0.2KB)増えました。
+
 ## 2.1.0 — 2026-12-18
 
 ### 追加

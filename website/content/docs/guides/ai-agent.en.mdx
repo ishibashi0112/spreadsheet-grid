@@ -1,22 +1,26 @@
 ---
 title: Let AI agents operate the table
-description: With useGridAgentTools / createGridAgentTools, build tools for AI agents to change the table's view, move to rows and (if allowed) read rows and write cells. Pass them to your own chat or to a browser agent (WebMCP)
+description: With useGridAgentTools / createGridAgentTools, build tools for AI agents to change the table's view (filters, pages, open/closed rows), move to rows and (if allowed) read rows, write cells and undo unsaved changes. Pass them to your own chat or to a browser agent (WebMCP)
 ---
 
-`useGridAgentTools` from `@ishibashi0112/spreadsheet-grid/ai` (a React hook; `createGridAgentTools` in the Solid version) builds **tools** for AI agents to operate the grid (since 1.14.0). A tool is a pair of "a name, a description and a JSON Schema for its input" and "a function that acts through the grid's handle", and you can pass them to your own chat's AI (Vercel AI SDK, Claude, OpenAI and so on) or to a browser agent (WebMCP).
+`useGridAgentTools` from `@ishibashi0112/spreadsheet-grid/ai` (a React hook; `createGridAgentTools` in the Solid version) builds **tools** for AI agents to operate the grid (since 1.14.0). A tool is a pair of "a name, a description and a JSON Schema for its input" and "a function that acts through the grid's handle", and you can pass them to your own chat's AI (Vercel AI SDK, Claude, OpenAI and so on) or to a browser agent (WebMCP). Since 2.2.0, the tools can also read and change the [advanced filter](/en/docs/guides/advanced-filter), [pagination](/en/docs/guides/pagination), opening and closing tree rows and row groups, row selection and unsaved changes (the React and Solid versions have the same tools).
 
 `GridAskBar` of [Filter with words](/en/docs/guides/ai-filter) is a component that "changes the view with one answer to one sentence". Agent tools are for a chat AI to call tools any number of times during a conversation, read the results and decide what's next, and if allowed, it can read rows and write cells too.
 
 - **The grid doesn't call AI.** Showing the tools to AI and running the tools AI calls are up to you. The API key can stay on your server.
-- **By default, only the view tools.** The 3 tools for reading rows, reading selected cells and writing cells are shown to AI only when allowed by options.
+- **By default, only the view tools.** The tools for reading rows and unsaved changes, reading selected cells, changing row selection, writing cells and undoing changes are shown to AI only when allowed by options.
 - **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. With `trackChanges`, they get the unsaved mark. You can add `confirm` to check with a person before writing too (tables read from a server (SSRM) save to the server right away and can't be undone).
-- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 18.3KB gzip for the tools alone; about 22.6KB for both when used with `GridAskBar`).
+- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 31.8KB gzip for the tools alone; about 36.2KB for both when used with `GridAskBar`).
 
 ## Demo
 
 This site doesn't call AI; pressing an example request **calls the tools with a predetermined script**. The script reads the previous tool's result to decide the next input, the same flow as when AI uses the tools. Running the tools, applying them to the table and the results are real, and opening an entry in the log shows the tool's input and result (the JSON returned to AI).
 
 - "Mark items with 5 or fewer in stock as…" is 3 steps: filtering (`set_view`) → reading rows (`read_rows`) → writing (`set_cells`). Written cells get the unsaved mark, and one "Undo" reverts them.
+- "Only items priced ¥30,000 or more, or out of stock" writes an "or" condition with the advanced filter (`set_advanced_filter`). You can see it in the tool panel's Filter tab.
+- "Check the items that are out of stock" filters first, then selects all with row selection (`select_rows`) (only the shown rows are checked).
+- "Show the unsaved changes and undo them all" reads the unsaved changes (`read_changes`) and undoes them (`revert_changes`; `Ctrl/Cmd+Z` brings them back). Write something first, with "Mark … as Ordered" for example.
+- "Pin the item column to the left" is `pin` of `set_view` (only in tables that allow `allowColumnLayout`).
 - Unchecking tools above reduces the tools shown to AI, and requests whose tools are missing are declined. With `confirm` on, it asks "Write / Cancel" before writing.
 - With "Call a tool yourself", you can choose a tool and its input (JSON) and call it. Writing values that can't be written (a status not among the options, negative stock, the code column) returns reasons in `skipped`.
 - In browsers with WebMCP, "Register with the browser agent (WebMCP)" lets the browser's agent use this table's tools.
@@ -25,16 +29,22 @@ This site doesn't call AI; pressing an example request **calls the tools with a 
 
 ## Tools
 
-Tool names follow `name` (default `'grid'`). The top 3 are always shown, and the bottom 3 only when allowed.
+Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the bottom 6 only when allowed. A tool for a feature the table doesn't have (`set_page` in a table without pagination, for example) declines with `{ ok: false }` when called (AI can read which features are on from `features` of `get_view`).
 
 | Tool | What it does |
 | --- | --- |
-| `<name>_get_view` | Reads columns (usable conditions, options), current conditions, counts and the selection. Returns no row data |
-| `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter). It doesn't change the [advanced filter](/en/docs/guides/advanced-filter) and puts it in the result's `kept`) |
+| `<name>_get_view` | Reads columns (usable conditions, options), current conditions, counts, the selection and the state of the table's features (page, open/closed tree rows and groups, column pins, the number of unsaved changes, row selection). Returns no row data |
+| `<name>_set_view` | Changes filters, sorting, search and column visibility (the same shape and the same checks as the answers of [Filter with words](/en/docs/guides/ai-filter); text columns also take "equals", "starts with" and so on, and a second condition per column; with `allowColumnLayout`, column pins and order too) |
+| `<name>_set_advanced_filter` | Sets or clears the [advanced filter](/en/docs/guides/advanced-filter) (joins column conditions with "and" / "or") |
+| `<name>_set_page` | Changes the [page](/en/docs/guides/pagination) or the rows per page |
+| `<name>_open_rows` | Opens or closes tree rows, row groups, detail rows and column groups |
 | `<name>_go_to_row` | Scrolls to the row by row key or display position and selects a cell (opens closed tree parents) |
-| `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time; only multi-select columns give an array of names) |
+| `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time; only multi-select columns give an array of names; tree rows add their level and parent, rows inside groups their group path) |
+| `<name>_read_changes` (`readRows`) | Reads the unsaved changes (`trackChanges`): the saved and current values of changed cells, and added and removed rows |
 | `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |
+| `<name>_select_rows` (any reading or writing tool) | Changes row selection (the checkboxes beside the row numbers) |
 | `<name>_set_cells` (`editCells`) | Writes cells (up to 500 cells at a time; one undo) |
+| `<name>_revert_changes` (`editCells`) | Undoes unsaved changes back to the saved values (one undo) |
 
 - Failures don't throw; they return `{ ok: false, error }` (so AI can read and fix them). Cells that couldn't be written come back in `skipped` with a reason (`readOnly` / `notOption` / `invalid` and so on), and cells written but caught by input validation (`validationMode: 'mark'`) come back in `marked` with the message.
 - Row positions (`start` of `read_rows`, `index` of `go_to_row`) count data rows in the current order from 0. Rows under closed parents in tree data and rows inside closed groups in row grouping are counted too (this can differ from the row number on screen), and `go_to_row` and `set_cells` open them to show that row.
@@ -42,6 +52,27 @@ Tool names follow `name` (default `'grid'`). The top 3 are always shown, and the
 - When there are conditions AI can't see, such as a person filtering by a column not shown to AI, `otherConditions` of `get_view` tells only how many there are (so AI knows the counts are narrowed by them).
 - Tool descriptions and result texts are English aimed at AI (users can ask in any language).
 - For the detailed shapes of inputs and results, see the [API reference](/en/docs/api/ai#ai-agent-tools-the-ai-subpath) (`columns` of `get_view` is an array of description strings per column, and every field of the `set_view` input is written = unused fields are `null`).
+
+## Reading and changing the table's features (since 2.2.0)
+
+`get_view` puts the state of the features the table has into `view` (the page, the number of closed tree parents, the names and open state of row groups, the number of open detail rows, the open state of column groups, column pins and order, the number of unsaved changes, row selection and the advanced filter). AI reads it and calls `set_advanced_filter` / `set_page` / `open_rows` / `select_rows`.
+
+- **Advanced filter**: it changes only when the grid has `enableAdvancedFilter` and the tools have `allowFilter` (default `true`). The kinds of condition follow the column's kind (text, number, date, options), and groups go one level deep. If even one condition can't be used, nothing changes and every reason comes back. An advanced filter that uses columns hidden from AI isn't changed.
+- **Opening and closing**: the `target` of `open_rows` is `treeRows` (tree rows), `groups` (row groups), `detailRows` (detail rows) or `columnGroups` (column groups), and `keys: null` means all of them. Row groups are found by a path like "Kanto › Tokyo" or by name. To find column groups by name, pass the same `columnGroups` as the grid to the tools' `columnGroups` option (without it, keys only).
+- **Row selection**: `select_rows` uses row keys, so it appears only when a reading or writing tool (`readRows` / `readSelection` / `editCells`) is allowed. `all` selects only the shown rows while filtered (the same as the header checkbox). It doesn't change the cell selection.
+- **Unsaved changes**: `read_changes` and `revert_changes` work only in tables with `trackChanges`. `revert_changes` goes through `confirm` the same as `set_cells`, with the `summary` "Unsaved changes to undo: 3 rows". Changes in columns hidden from AI aren't read (only their count), and those rows aren't undone.
+- **Column pins and order**: with the tools' option `allowColumnLayout: true`, `set_view` gets the fields `pin` (`[{ column, side }]`, `side` is `left` / `right` / `none`) and `order` (column keys in order). The grid needs `onColumnsChange`. In tables with column groups, the order isn't changed; only pinning works.
+
+```tsx
+useGridAgentTools({
+  grid: gridRef,
+  columns,
+  columnGroups, // to open and close column groups by name (the same value as the grid)
+  allowColumnLayout: true, // column pins and order can change too
+  readRows: true, // read_rows and read_changes
+  editCells: true, // set_cells and revert_changes
+});
+```
 
 ## Building the tools
 
@@ -92,7 +123,7 @@ export function Inventory() {
 
 When the tools return `{ ok: false, error: 'The table is not on the page now (or the grid handle is not connected to the tools).' }`, the grid isn't on screen, or the ref isn't connected. When you wrap the grid in your own component and pass a ref, make the wrapper `forwardRef` in React 18 ([Notes for React](/en/docs/react/notes)).
 
-The return value is `{ tools, definitions, execute }`. React's `useGridAgentTools` returns new tools only when the column definitions and settings change, and uses the latest `grid` / `confirm` / `onToolCall` at the time a tool runs (calling `createGridAgentTools` with a ref inside a component trips the React Compiler lint `react-hooks/refs`, even inside `useMemo`; use `createGridAgentTools` outside components or on the server). Pass `definitions` (names, descriptions and input JSON Schemas; JSON-serializable) to AI, run the tools AI calls with `execute(name, input)`, and return the results to AI. With `/lite` grids, `readRows` / `readSelection` need `exportFeature`.
+The return value is `{ tools, definitions, execute }`. React's `useGridAgentTools` returns new tools only when the column definitions and settings change, and uses the latest `grid` / `confirm` / `onToolCall` / `columnGroups` at the time a tool runs (calling `createGridAgentTools` with a ref inside a component trips the React Compiler lint `react-hooks/refs`, even inside `useMemo`; use `createGridAgentTools` outside components or on the server). Pass `definitions` (names, descriptions and input JSON Schemas; JSON-serializable) to AI, run the tools AI calls with `execute(name, input)`, and return the results to AI. With `/lite` grids, `readRows` / `readSelection` need `exportFeature`.
 
 ## Using them in your own chat
 
@@ -274,13 +305,13 @@ void registerGridAgentTools(agentTools, { signal: controller.signal });
 onCleanup(() => controller.abort()); // abort unregisters
 ```
 
-- Tools are registered with annotations: `readOnlyHint` on reading tools, `untrustedContentHint` on tools returning row text (it includes text users wrote), and `consequentialHint` on the tool that writes cells (it changes data).
+- Tools are registered with annotations: `readOnlyHint` on reading tools, `untrustedContentHint` on tools returning row text (it includes text users wrote), and `consequentialHint` on the tools that write cells and undo changes (they change data).
 - To try it locally, start Chromium with `--enable-features=WebMCP` and `document.modelContext` is available (`getTools()` lists the registered tools, and `executeTool(tool, input)` calls one; pass `input` as an object; checked with Chromium 158 in December 2026).
 - With 2 tables on one page, change `name` per table. If a tool with the same name exists and even one can't be registered, none of that table's tools are registered and it returns `false` (so the tools of 2 tables don't mix; a development warning appears).
 
 ## Rules for letting AI read and write
 
-- **What reaches AI**: the 3 view tools return only columns, conditions, counts and the selection position; no row data. Allowing `readRows` / `readSelection` sends row text only when those tools are called (with limits). Columns set to `false` in `columnHints` are never read or written by any tool. In tables with such a column, AI can't use search (`search` of `set_view`) (search matches every column, so the counts and the rows read would reveal the contents of the hidden column). Counts and row order resulting from a person filtering or sorting by that column are visible to AI too, so don't hand the table to AI while it's sorted by a column you want to keep private.
+- **What reaches AI**: the 6 tools always shown return only columns, conditions, counts, the selection position, the page, open states and the number of unsaved changes, and which features are on; no row data (but in tables with row grouping, group names = values of the grouped column reach AI; groups made by columns hidden from AI aren't shown). Allowing `readRows` / `readSelection` sends row text only when those tools are called (with limits). Columns set to `false` in `columnHints` are never read or written by any tool. In tables with such a column, AI can't use search (`search` of `set_view`) (search matches every column, so the counts and the rows read would reveal the contents of the hidden column). Counts and row order resulting from a person filtering or sorting by that column are visible to AI too, so don't hand the table to AI while it's sorted by a column you want to keep private.
 - **Tables that can't be seen**: the tools work as long as the grid is on the page (even a table behind a modal that can't be operated, or a table inside a dialog that isn't removed when closed). While you don't want AI to touch it, pass a function to `grid` that returns `null`.
 
 ```tsx
@@ -299,7 +330,7 @@ useGridAgentTools({
 });
 ```
 
-- **What `confirm` receives**: it checks without writing first, then asks only about the cells to write (cells that can't be edited, values not among the options, values rejected by validation and values equal to the current ones aren't in `edits` or `summary`, and if there are no cells to write, it doesn't ask). When stopped on the AI's side, `signal` is aborted, so use it to close the confirmation screen.
+- **What `confirm` receives**: it checks without writing first, then asks only about the cells to write (cells that can't be edited, values not among the options, values rejected by validation and values equal to the current ones aren't in `edits` or `summary`, and if there are no cells to write, it doesn't ask). `revert_changes` goes through the same `confirm`, and you can tell it apart by the name in `tool` (`rowKeys` holds the rows to undo). When stopped on the AI's side, `signal` is aborted, so use it to close the confirmation screen.
 - **Rules for writing**: the same as paste. It respects the grid's `readOnly`, the column's `readOnly` / `editable`, `canEditCell` and input validation (columns with `validationMode: 'reject'`); select columns take only option values or names, and multi-select columns take arrays. Numbers or booleans written to text columns are read as text, and text written to numeric columns is read as numbers. Unreadable text in date columns ("tomorrow" and so on) is written as text, the same as paste, so for date and numeric columns written by AI, add `strict: true` and `validationMode: 'reject'`, and unreadable values aren't written and a reason comes back. Written cells can be undone with `Ctrl/Cmd+Z` as one change. Saving follows your usual flow (`onRowsChange` or `getChanges()`).
 - **Tables read from a server (SSRM)**: every tool waits for refetching after changing conditions and for loading the visible range to finish before answering (up to 5 seconds). When `read_rows` reads positions not loaded yet, it scrolls the table to that position and loads them before reading (the screen moves). The writing tool saves to the server right away with `dataSource.updateRows` (it can't be undone; `undoable` in the result is `false`), and answers after waiting for the save result (on failure the table goes back to the original values, and AI gets `{ ok: false }`).
 

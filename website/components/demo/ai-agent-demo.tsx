@@ -3,6 +3,7 @@
 // 追加(1.14.0): AI エージェントの道具(/ai の useGridAgentTools)のデモ。在庫表の下に操作盤(agent-tools-console)を置き、
 //   例の頼みごとに決めておいた手順(台本)で道具を呼ぶ。AI は呼ばないが、道具の実行・表への反映・結果は本物
 //   (台本は前の道具の結果を読んで次の入力を決める = AI が道具の結果を読んで次を決めるのと同じ流れ)。
+//   変更(2.2.0): 詳細フィルター・行の選択・未保存の変更を読んで戻す・列の固定の頼みを足した(表に詳細フィルターと行の選択)。
 import { useMemo, useRef, useState } from 'react';
 import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
@@ -45,6 +46,9 @@ const rowsOf = (output: unknown) => {
     cells: Object.fromEntries(keys.map((key, index) => [key, row.cells[index]])) as Record<string, unknown>,
   }));
 };
+
+// set_view で条件をすべて外す入力(詳細フィルターは列フィルターと「かつ」なので、先に外す)。
+const CLEAR_VIEW = { mode: 'replace', filters: [], sort: [], search: null, hide: [], show: [] };
 
 // 例の頼み。AI ならこう道具を呼ぶ、という手順(台本)。英語のページは英語の頼みと返事(道具の入力の値も英語の表の値)。
 const makeScripts = (lang: Lang): AgentScript[] => {
@@ -130,6 +134,79 @@ const makeScripts = (lang: Lang): AgentScript[] => {
     },
   },
   {
+    text: t('単価が 3 万円以上か、在庫が 0 の品だけにして', 'Only items priced ¥30,000 or more, or out of stock'),
+    run: async (call) => {
+      await call('get_view', {});
+      await call('set_view', CLEAR_VIEW);
+      const output = await call('set_advanced_filter', {
+        filter: {
+          join: 'or',
+          items: [
+            { column: 'price', op: 'greaterThanOrEqual', value: '30000', to: null, values: null },
+            { column: 'stock', op: 'equals', value: '0', to: null, values: null },
+          ],
+        },
+      });
+      const counts = output?.ok ? (output.rowCounts as { shown: number }) : null;
+      if (!counts) return `${t('絞り込めませんでした', 'Could not filter')}: ${output && !output.ok ? output.error : ''}`;
+      return lang === 'en'
+        ? `Showing ${counts.shown} items priced ¥30,000 or more or out of stock (an advanced filter; edit it in the tool panel's Filter tab).`
+        : `単価が 3 万円以上か在庫が 0 の品 ${counts.shown} 件を見せています(詳細フィルター。ツールパネルの「フィルター」で直せます)。`;
+    },
+  },
+  {
+    text: t('在庫が 0 の品にチェックを付けて', 'Check the items that are out of stock'),
+    needs: ['select_rows'],
+    run: async (call) => {
+      await call('set_advanced_filter', { filter: null });
+      await call('set_view', { ...CLEAR_VIEW, filters: [{ column: 'stock', op: '<=', value: '0', values: null, to: null }] });
+      const output = await call('select_rows', { action: 'all', keys: null });
+      if (!output?.ok) return `${t('チェックを付けられませんでした', 'Could not check the rows')}: ${output && !output.ok ? output.error : ''}`;
+      return lang === 'en'
+        ? `Checked the out-of-stock items (${String(output.selected)} rows checked now).`
+        : `在庫が 0 の品にチェックを付けました(今チェックの付いた行は ${String(output.selected)} 行)。`;
+    },
+  },
+  {
+    text: t('未保存の変更を見せて、全部元に戻して', 'Show the unsaved changes and undo them all'),
+    needs: ['read_changes', 'revert_changes'],
+    run: async (call) => {
+      const read = await call('read_changes', { start: 0, count: 20 });
+      if (!read?.ok) return t('変更を読めませんでした。', 'Could not read the changes.');
+      const changed = read.changed as { key: unknown; cells: { column: string }[] }[];
+      if (changed.length === 0) {
+        return t(
+          '未保存の変更はありません(先に「発注済みにして」を試すか、セルを直してください)。',
+          'There are no unsaved changes (try "Mark … as Ordered" first, or edit a cell).',
+        );
+      }
+      const reverted = await call('revert_changes', { rowKeys: null });
+      if (!reverted?.ok) return `${t('戻せませんでした', 'Could not undo')}: ${reverted && !reverted.ok ? reverted.error : ''}`;
+      const keys = changed.map((row) => String(row.key)).join(', ');
+      return lang === 'en'
+        ? `Undid the unsaved changes in ${String(reverted.reverted)} rows (${keys}). Ctrl+Z brings them back.`
+        : `${keys} の ${String(reverted.reverted)} 行の未保存の変更を戻しました(Ctrl+Z 1 回で戻す前の値に戻せます)。`;
+    },
+  },
+  {
+    text: t('品名の列を左に固定して', 'Pin the item column to the left'),
+    run: async (call) => {
+      const output = await call('set_view', {
+        mode: 'refine',
+        filters: [],
+        sort: null,
+        search: null,
+        hide: [],
+        show: [],
+        pin: [{ column: 'name', side: 'left' }],
+        order: null,
+      });
+      return output?.ok
+        ? t('品名の列を左に固定しました(横に流しても見えたままです)。', 'Pinned the item column to the left (it stays in view when you scroll sideways).')
+        : `${t('固定できませんでした', 'Could not pin')}: ${output && !output.ok ? output.error : ''}`;
+    },
+  },
+  {
     text: t('選んだセルの合計は?', 'What is the sum of the selected cells?'),
     needs: ['read_selection'],
     run: async (call) => {
@@ -187,6 +264,8 @@ export function AiAgentDemo() {
         onColumnsChange={setGridColumns}
         rowKeyGetter={(row) => row.code}
         trackChanges
+        enableRowSelection
+        enableAdvancedFilter
         localeText={lang === 'en' ? localeTextEn : undefined}
         height={330}
         theme="class"
@@ -198,6 +277,7 @@ export function AiAgentDemo() {
         description={pick(lang, '商品の在庫の表', 'Product stock table')}
         columnHints={columnHintsFor(lang)}
         scripts={DATA[lang].scripts}
+        allowColumnLayout
       />
     </div>
   );

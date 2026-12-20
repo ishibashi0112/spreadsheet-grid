@@ -12,7 +12,7 @@
 | 2 | ハンドルの `getCapabilities()`・フィルター: `set_view` の文字の条件の種類と 2 つ目の条件、`set_advanced_filter`、`get_view` の読み取り | 済み(下の「段 2」。サイズの上限は PR のときに聞く) |
 | 3 | `set_page`・`open_rows`・`get_view` の開閉とページと列の固定・並び | 済み(下の「段 3」) |
 | 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 済み(下の「段 4」) |
-| 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 未着手 |
+| 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 済み(下の「段 5」) |
 | 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 未着手 |
 | 7 | PR とマージの OK | 未着手 |
 
@@ -59,3 +59,10 @@
 - 道具の並び(すべて許したとき): get_view / set_view / set_advanced_filter / set_page / open_rows / go_to_row / read_rows / read_changes / read_selection / select_rows / set_cells / revert_changes。
 - テスト: core `gridAgentRows.test.ts`(状態を持つハンドルの偽物で 16 件)、React 版 `gridAgentTools.integration.test.tsx` に本物のグリッド(ツリー・行のグループ・`trackChanges={{ rows: true }}` + `applyRows`・行の選択の複数 / 1 行)の 6 件、Solid 版の比較テストに 1 件。React 版の本物のグリッドで `revert_changes` を確かめるときは `act` の外で呼ぶ(`act` の中では親の描き直しが終わるまで `getChanges()` が前の値のまま)。
 - ゲート: tsc ×2 0・eslint 0・`vp test` 396 ファイル / 4,784 件・Solid 版 typecheck と 609 件。
+
+## 段 5(2026-12-20)
+
+- API リファレンス(日本語・英語を行ごとに): 道具の表に 6 つ(`set_advanced_filter` / `set_page` / `open_rows` / `read_changes` / `select_rows` / `revert_changes`)、`get_view` の `view` と `features`、`set_view` の文字の条件・`join`・`pin` / `order`、`read_rows` の `tree` / `group`、それぞれの道具の箇条、オプション `allowColumnLayout` / `columnGroups`、`confirm` の `rowKeys`、文言 `agentRevertSummary`、大きさ(道具だけ約 31.8KB・`GridAskBar` と 2 つで約 36.2KB)、ハンドルの `getCapabilities()` と補助型 `GridCapabilities`。サイトの API のページは `docs:api` で作り直し(`docs:jsdoc` は差なし)。
+- ガイド `guides/ai-agent`(日本語・英語): 道具の表を 12 に、「表の機能を読む・変える(2.2.0 から)」の節(詳細フィルター・開閉・行の選択・未保存の変更・列の固定と並び)、React のフックが実行の時点で読む値に `columnGroups`、WebMCP の注釈(`revert_changes` も `consequentialHint`)、AI に渡るもの(行グルーピングのグループの名前)、`confirm` と `revert_changes`。
+- デモ `ai-agent-demo`: 表に `enableRowSelection` と `enableAdvancedFilter`、道具に `allowColumnLayout`、例の頼みを 4 つ(詳細フィルターの「または」・絞り込んでからチェック・未保存の変更を読んで戻す・品名の列を左に固定)。道具の画面 `agent-tools-console`: 6 つの道具の入力の例、`columnGroups` / `allowColumnLayout` を渡す、結果の要約、`revert_changes` の確認のボタンは「戻す」。プレイグラウンド: 列のグループを入れた表では道具に `columnGroups`、`allowColumnLayout`、コードの例も。
+- Skill の `/ai` の段落、CHANGELOG の「## 未リリース」(追加と、`/ai` の道具の大きさの変化)、型のテスト `type-tests/src/agentTools.tsx` と Solid 版(`getCapabilities` / `GridCapabilities`・`allowColumnLayout` / `columnGroups`・`confirm` の `rowKeys`)。
