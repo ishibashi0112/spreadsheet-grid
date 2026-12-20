@@ -3,7 +3,8 @@
 //   (Claude / OpenAI / Vercel AI SDK のクライアント側の道具)にも渡せ、registerGridAgentTools でブラウザのエージェント
 //   (WebMCP = document.modelContext)へ登録できます。グリッドは AI を呼びません。
 //   - 道具: <name>_get_view(列・今の条件・件数・選択)/ <name>_set_view(見え方。/ai の答えと同じ形と検査)/
-//     <name>_set_advanced_filter(詳細フィルター。2.2.0)/ <name>_go_to_row
+//     <name>_set_advanced_filter(詳細フィルター。2.2.0)/ <name>_set_page(ページ。2.2.0)/ <name>_open_rows(ツリー・
+//     グループ・展開行・列のグループの開閉。2.2.0)/ <name>_go_to_row
 //     (その行へ移ってセルを選ぶ)/ <name>_read_rows(読む。opt-in)/ <name>_read_selection(選んだセルを読む。opt-in)/
 //     <name>_set_cells(書く。opt-in。ハンドルの setCellValues = 貼り付けと同じ規則・元に戻す 1 回)。
 //   - 失敗は throw せず { ok: false, error } を返します(AI が読んで直せるように)。道具の説明と結果の文は AI に向けた英語
@@ -13,9 +14,13 @@ import type {
   CellCoord,
   GridCapabilities,
   GridCellValueEdit,
+  GridChangesSummary,
   GridColumn as PublicGridColumn,
+  GridColumnGroup,
   GridExportData,
   GridExportOptions,
+  GridGroupRow,
+  GridPageInfo,
   GridRowCounts,
   GridRowKey,
   GridSelection,
@@ -49,6 +54,17 @@ import {
   hasFixedAdvancedFilterItems,
   readAgentAdvancedFilter,
 } from './gridAgentAdvancedFilter';
+import {
+  describeAgentColumnLayout,
+  gridAgentColumnLayoutRules,
+  isSameAgentColumnLayout,
+  listAgentColumnGroups,
+  listAgentGroups,
+  matchAgentGroups,
+  readAgentColumnLayout,
+  withColumnLayoutFields,
+  type AgentGroupEntry,
+} from './gridAgentLayout';
 import { listAdvancedFilterColumnKeys } from './advancedFilterShape';
 import { resolveColumnFilterConditions } from './columnFilterConditions';
 import { isSameAdvancedFilter } from './gridState';
@@ -88,6 +104,22 @@ export type GridAgentTarget = {
   setCellValues(edits: readonly GridCellValueEdit[], options?: { dryRun?: boolean | undefined }): GridSetCellValuesResult;
   /** 追加(2.2.0): 使える機能。無いハンドル(2.1 まで)は詳細フィルターを使えない・2 つ目の条件は列の filterConditions だけとして読みます。 */
   getCapabilities?(): GridCapabilities;
+  // 追加(2.2.0): ページ・開閉・変更の件数(無いハンドルではその道具が断る)。
+  getPageInfo?(): GridPageInfo | null;
+  setPage?(page: number): void;
+  setPageSize?(pageSize: number): void;
+  setTreeRowOpen?(rowKey: GridRowKey, open: boolean): void;
+  expandAllTreeRows?(): void;
+  collapseAllTreeRows?(): void;
+  getGroupRows?(): GridGroupRow[];
+  setGroupCollapsed?(groupKey: string, collapsed: boolean): void;
+  expandAllGroups?(): void;
+  collapseAllGroups?(): void;
+  setDetailRowExpanded?(rowKey: GridRowKey, expanded: boolean): void;
+  getExpandedDetailRowKeys?(): GridRowKey[];
+  collapseAllDetailRows?(): void;
+  setColumnGroupOpen?(groupKey: string, open: boolean): void;
+  getChanges?(): GridChangesSummary;
 };
 
 /** `confirm` に渡す、セルを書く前の確認です。 */
@@ -171,6 +203,11 @@ export type GridAgentToolsOptions<T extends object> = Omit<GridAskOptions<T>, 'c
   confirm?: ((request: GridAgentConfirmRequest) => boolean | Promise<boolean>) | undefined;
   /** 道具を呼ぶたびに呼ばれる(画面に記録を出すときなど)。 */
   onToolCall?: ((call: GridAgentToolCall) => void) | undefined;
+  /** 列の並べ替えと左右への固定(`set_view` の `order` / `pin`)を許すか(既定 false。グリッドの `onColumnsChange` が要る)。2.2.0 から。 */
+  allowColumnLayout?: boolean | undefined;
+  /** グリッドと同じ列のグループ(`columnGroups`)。渡すと AI が列のグループを名前で開閉できる(渡さなければ閉じたグループを開くだけ)。2.2.0 から。 */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 描画ノード / style は素通し(columns と同じ)
+  columnGroups?: readonly GridColumnGroup<any>[] | undefined;
 };
 
 const DEFAULT_MAX_ROWS = 50;
@@ -217,6 +254,18 @@ const objectSchema = (properties: Record<string, unknown>): Record<string, unkno
 });
 
 const ROW_KEY_SCHEMA = { anyOf: [{ type: 'string' }, { type: 'number' }] };
+
+// 追加(2.2.0): 行のキーの形(数のキーを文字で書いた / その逆も試す)。
+const rowKeyForms = (raw: string | number): GridRowKey[] =>
+  typeof raw === 'number'
+    ? [raw, String(raw)]
+    : raw.trim() !== '' && Number.isFinite(Number(raw))
+      ? [raw, Number(raw)]
+      : [raw];
+
+// 追加(2.2.0): get_view で見せる行のグループの数と、open_rows で 1 回に渡せるキーの数の上限。
+const MAX_GROUPS = 100;
+const MAX_OPEN_KEYS = 200;
 
 // 道具の入力を読みます(JSON の文字なら読む)。
 const parseInput = (input: unknown): Record<string, unknown> | null => {
@@ -309,6 +358,15 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     await settling;
     await waitForLoaded(getTarget, signal, 1);
   };
+  // 見え方を変えた後、件数と行がそろうまで(serverSide はサーバーの応答まで)待ち、ほかの道具も待たせます(AT2-01)。
+  const afterViewChange = async (signal: AbortSignal | undefined): Promise<void> => {
+    const done = (async () => {
+      await waitForRender(signal);
+      await waitForLoaded(getTarget, signal);
+    })();
+    settling = done;
+    await done;
+  };
   // 行のキーを AI に見せるか(別視点のレビュー M-7): 行を読む / 書く道具を許したときだけ(キーが顧客の番号などのこともある)。
   //   見え方の道具だけのときは、選択とアクティブセルのキーも go_to_row の結果のキーも返しません。
   const exposeKeys = maxRows > 0 || maxSelectionCells > 0 || maxEditCells > 0;
@@ -325,6 +383,8 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     return !(hints && Object.prototype.hasOwnProperty.call(hints, column.key) && hints[column.key] === false);
   });
   const columnByKey = new Map(visibleColumns.map((column) => [column.key, column]));
+  const shownKeys: ReadonlySet<string> = new Set(columnByKey.keys());
+  const allowColumnLayout = options.allowColumnLayout === true;
   const titleOf = (key: string): string => columnByKey.get(key)?.title || key;
   // 追加(実アプリの点検 AT1-01): columnHints に列に無いキー(打ち間違い)があれば、開発時だけ警告します(`false` で隠した
   //   つもりの列が AI に渡るため)。同じキーの並びは 1 回だけ(React のフックが作り直しても重ねない)。
@@ -548,13 +608,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       return resolved;
     }
     for (const raw of hidden) {
-      const forms: GridRowKey[] = [raw];
-      if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw))) {
-        forms.push(Number(raw));
-      } else if (typeof raw === 'number') {
-        forms.push(String(raw));
-      }
-      for (const form of forms) {
+      for (const form of rowKeyForms(raw)) {
         target.revealRow(form);
       }
     }
@@ -727,12 +781,64 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     return null;
   };
 
+  // 追加(2.2.0): ページ(1 から数える)。
+  const describePage = (info: GridPageInfo) => ({
+    page: info.page + 1,
+    pageCount: info.pageCount,
+    pageSize: info.pageSize,
+    rows: info.rowCount,
+  });
+
+  // 追加(2.2.0): get_view の view に足す、ページ・開閉・列の並びと固定・未保存の変更(表にある機能だけ)。
+  const describeShape = (target: GridAgentTarget, state: GridState, capabilities: GridCapabilities | undefined) => {
+    const shape: Record<string, unknown> = {};
+    const info = target.getPageInfo?.() ?? null;
+    if (info) {
+      shape.page = describePage(info);
+    }
+    if (capabilities?.treeData) {
+      shape.treeRows = { closed: state.closedTreeRows?.length ?? 0 };
+    }
+    const groupRows = capabilities?.rowGroups ? target.getGroupRows?.() : undefined;
+    if (groupRows) {
+      const groups = listAgentGroups(groupRows, shownKeys);
+      shape.rowGroups = {
+        groups: groups.slice(0, MAX_GROUPS).map(({ path, column, rows, open }) => ({ path, column, rows, open })),
+        ...(groups.length > MAX_GROUPS ? { more: groups.length - MAX_GROUPS } : {}),
+      };
+    }
+    if (capabilities?.detailRows) {
+      shape.detailRows = { open: target.getExpandedDetailRowKeys?.().length ?? 0 };
+    }
+    if (capabilities?.columnGroups) {
+      const closed = new Set(state.closedColumnGroups ?? []);
+      const groups = options.columnGroups;
+      shape.columnGroups = groups ? listAgentColumnGroups(groups, shownKeys, closed) : { closed: Array.from(closed) };
+    }
+    const layout = describeAgentColumnLayout(state.columns, shownKeys);
+    if (allowColumnLayout) {
+      shape.columnLayout = layout;
+    } else if (layout.pinnedLeft.length > 0 || layout.pinnedRight.length > 0) {
+      shape.columnLayout = { pinnedLeft: layout.pinnedLeft, pinnedRight: layout.pinnedRight };
+    }
+    const changes = capabilities?.changeTracking ? target.getChanges?.() : undefined;
+    if (changes) {
+      shape.unsavedChanges = {
+        rows: changes.rowCount,
+        cells: changes.cellCount,
+        ...(changes.addedCount === undefined ? {} : { added: changes.addedCount }),
+        ...(changes.removedCount === undefined ? {} : { removed: changes.removedCount }),
+      };
+    }
+    return shape;
+  };
+
   // ── 道具 ──
 
   const getView: GridAgentTool = {
     name: toolName('get_view'),
     description:
-      `Read how the data table is viewed now: its columns (with the filter ops each column takes), the current filters (with second conditions, join "and" / "or"), the advanced filter, sort, search and hidden columns, the row counts, the selected cells and the grid's features.${table} ` +
+      `Read how the data table is viewed now: its columns (with the filter ops each column takes), the current filters (with second conditions, join "and" / "or"), the advanced filter, sort, search and hidden columns, the page, open or closed rows and column groups, pinned columns, unsaved changes, the row counts, the selected cells and the grid's features.${table} ` +
       'It returns no cell data. Call it before changing the view. "otherConditions" (when present) says the rows are also narrowed or sorted in ways you cannot see.',
     inputSchema: objectSchema({}),
     annotations: { readOnlyHint: true },
@@ -752,7 +858,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       const advanced = state.filters.advancedFilter ?? null;
       const advancedAllowed = advancedFilterAllowed(capabilities);
       const advancedShown = filtersAllowed() && advanced !== null && !usesHiddenColumns(advanced);
-      const view: Record<string, unknown> = { ...parts.current };
+      const view: Record<string, unknown> = { ...parts.current, ...describeShape(target, state, capabilities) };
       if (advancedShown) {
         view.advancedFilter = describeAgentAdvancedFilter(advanced, createAgentAdvancedFilterTypeResolver(askColumns, advanced));
       } else if (advancedAllowed && advanced === null) {
@@ -768,6 +874,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         allowed: [
           ...parts.permissions,
           `Advanced filter: ${advancedAllowed ? `allowed (${toolName('set_advanced_filter')})` : 'not available'}.`,
+          `Column order and pinning: ${allowColumnLayout ? 'allowed (set_view pin / order)' : 'not allowed'}.`,
         ],
         view,
         rowCounts: target.getRowCounts(),
@@ -817,12 +924,16 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       `Change how the data table is viewed: filters (which rows to show), the sort order, a quick text search and hidden columns. It never changes the data.${table} Call ${getView.name} first to see the columns, their ops and what is allowed.`,
       ...viewRules,
       '- Change filters, the sort, the search and hidden columns only when get_view says it is allowed. hide and show list column keys.',
+      // 追加(2.2.0): 列の並べ替えと固定(allowColumnLayout のときだけ)。
+      ...(allowColumnLayout ? gridAgentColumnLayoutRules : []),
       `It returns the row counts after the change, any parts it could not use (dropped) and the conditions it kept as they are (kept: the advanced filter, which ${toolName('set_advanced_filter')} changes).`,
     ].join('\n'),
-    inputSchema: withJoinField(
-      buildGridAskSchema(
-        visibleColumns.map((column) => column.key),
-        false,
+    inputSchema: ((schema) => (allowColumnLayout ? withColumnLayoutFields(schema) : schema))(
+      withJoinField(
+        buildGridAskSchema(
+          visibleColumns.map((column) => column.key),
+          false,
+        ),
       ),
     ),
     annotations: { readOnlyHint: false },
@@ -833,30 +944,53 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         return notShown();
       }
       const before = target.getState();
+      const capabilities = capabilitiesOf(target);
+      const args = parseInput(input);
+      // 追加(2.2.0): 列の固定と並び。誤りが 1 つでもあれば何も変えません(ほかの部分を先に変えない)。
+      const pin = args?.pin;
+      const order = args?.order;
+      const wantsLayout = (pin !== undefined && pin !== null) || (order !== undefined && order !== null);
+      if (wantsLayout && !allowColumnLayout) {
+        return fail('Changing the column order and pinning is not allowed in this table. Nothing was changed.');
+      }
       // 変更(2.2.0): 文字の条件の種類と 2 つ目の条件(join)を読みます。2 つ目は同じ答えの 1 つ目の後に読むので後ろへ並べます。
-      const ext = createAgentAskExtension(conditionsResolver(capabilitiesOf(target)));
-      const result = readGridAskAnswer(withSecondConditionsLast(parseInput(input) ?? input), before, askOptions, ext);
+      const ext = createAgentAskExtension(conditionsResolver(capabilities));
+      const result = readGridAskAnswer(withSecondConditionsLast(args ?? input), before, askOptions, ext);
       if (!result.ok) {
         return fail(result.message);
+      }
+      let nextState = result.state;
+      let layoutChanged = false;
+      if (wantsLayout) {
+        const layout = readAgentColumnLayout(
+          result.state.columns ?? before.columns ?? [],
+          pin,
+          order,
+          shownKeys,
+          // 列のグループのある表は、グループの外へ列が出ないように並べ替えさせません(画面ではグループの中でだけ動く)。
+          capabilities?.columnGroups ? 'order: the columns cannot be reordered here because the table has column groups.' : null,
+        );
+        if (!layout.ok) {
+          return fail(`Nothing was changed. ${layout.errors.join(' ')}`);
+        }
+        layoutChanged = !isSameAgentColumnLayout(before.columns, layout.columns);
+        nextState = { ...result.state, columns: layout.columns };
       }
       // 変更(別視点のレビュー L-8): 止めたときは何も変えずに失敗を返します(これまでは変えていないのに changed: true だった)。
       if (executeOptions?.signal?.aborted) {
         return fail('Stopped. Nothing was changed.');
       }
-      if (result.changed) {
-        // 隠した列が変わらないときは columns を渡しません(列定義を onColumnsChange で書き直さないため。useGridAsk と同じ)。
-        target.applyState(isGridAskColumnsChanged(before, result.state) ? result.state : { ...result.state, columns: undefined });
-        // 件数と行がそろうまで(serverSide はサーバーの応答まで)、ほかの道具も待たせます(AT2-01)。
-        const done = (async () => {
-          await waitForRender(executeOptions?.signal);
-          await waitForLoaded(getTarget, executeOptions?.signal);
-        })();
-        settling = done;
-        await done;
+      const changed = result.changed || layoutChanged;
+      if (changed) {
+        // 隠した列・並び・固定が変わらないときは columns を渡しません(列定義を onColumnsChange で書き直さないため。useGridAsk と同じ)。
+        target.applyState(
+          layoutChanged || isGridAskColumnsChanged(before, nextState) ? nextState : { ...nextState, columns: undefined },
+        );
+        await afterViewChange(executeOptions?.signal);
       }
       return {
         ok: true,
-        changed: result.changed,
+        changed,
         dropped: result.dropped,
         // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。2.0.0 から AI が変えない条件の列も)。dropped には入れない。
         kept: result.kept ?? [],
@@ -922,14 +1056,314 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       const changed = !isSameAdvancedFilter(current, read.value);
       if (changed) {
         target.applyState({ filters: { advancedFilter: read.value } });
-        const done = (async () => {
-          await waitForRender(executeOptions?.signal);
-          await waitForLoaded(getTarget, executeOptions?.signal);
-        })();
-        settling = done;
-        await done;
+        await afterViewChange(executeOptions?.signal);
       }
       return { ok: true, changed, rowCounts: getTarget()?.getRowCounts() ?? null };
+    },
+  };
+
+  // 追加(2.2.0): ページを替える道具です(ページ送りの表だけ動く)。
+  const setPage: GridAgentTool = {
+    name: toolName('set_page'),
+    description:
+      `Go to a page of the data table, or change how many rows a page has, when the table is split into pages (${getView.name} shows view.page).${table} ` +
+      'page counts from 1 and pageSize is the rows per page; either can be null. It never changes the data. It returns the page after the change.',
+    inputSchema: objectSchema({
+      page: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+      pageSize: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+    }),
+    annotations: { readOnlyHint: false },
+    execute: async (input, executeOptions) => {
+      const signal = executeOptions?.signal;
+      await settle(signal);
+      const target = getTarget();
+      if (!target) {
+        return notShown();
+      }
+      const info = target.getPageInfo?.() ?? null;
+      if (!info || !target.setPage || !target.setPageSize) {
+        return fail('This table is not split into pages.');
+      }
+      const args = parseInput(input);
+      if (!args) {
+        return fail('The input must be an object.');
+      }
+      const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1;
+      const page = args.page ?? null;
+      const pageSize = args.pageSize ?? null;
+      if ((page !== null && !isCount(page)) || (pageSize !== null && !isCount(pageSize))) {
+        return fail('page and pageSize must be whole numbers from 1 (or null). Nothing was changed.');
+      }
+      const pageCount = pageSize === null ? info.pageCount : Math.max(1, Math.ceil(info.rowCount / pageSize));
+      if (page !== null && page > pageCount) {
+        return fail(`There are only ${pageCount} pages. Nothing was changed.`);
+      }
+      if (signal?.aborted) {
+        return fail('Stopped. Nothing was changed.');
+      }
+      if (pageSize !== null && pageSize !== info.pageSize) {
+        target.setPageSize(pageSize);
+      }
+      if (page !== null) {
+        target.setPage(page - 1);
+      }
+      const now = target.getPageInfo?.() ?? null;
+      const changed = now !== null && (now.page !== info.page || now.pageSize !== info.pageSize);
+      if (changed) {
+        await afterViewChange(signal);
+      }
+      const after = getTarget()?.getPageInfo?.() ?? null;
+      return {
+        ok: true,
+        changed,
+        page: after ? describePage(after) : null,
+        // setPageSize は高さに合わせて行の数を決める表(autoPageSize)では効きません。
+        ...(pageSize !== null && after !== null && after.pageSize !== pageSize
+          ? { note: 'The page size did not change: this table fits it to its height.' }
+          : {}),
+        rowCounts: getTarget()?.getRowCounts() ?? null,
+      };
+    },
+  };
+
+  // 追加(2.2.0): ツリーの行・行のグループ・展開行・列のグループを開閉する道具です(表にある機能だけ動く)。
+  const openRows: GridAgentTool = {
+    name: toolName('open_rows'),
+    description: [
+      `Open or close parts of the data table: tree rows (rows with child rows), row groups, detail rows (a panel under a row) and column groups (a set of columns that folds). It never changes the data.${table} ${getView.name} (view) shows which of them the table has.`,
+      exposeKeys
+        ? '- keys: what to open or close, or null for all. treeRows and detailRows take row keys from read_rows; opening a row also opens its parents.'
+        : '- keys: what to open or close, or null for all. treeRows take null only (all rows); detailRows can only be closed all at once (keys null).',
+      '- groups take a path or a name from view.rowGroups (column narrows names to one grouping column); opening a group also opens the groups above it. columnGroups take a key or title from view.columnGroups.',
+      '- Detail rows cannot all be opened at once: give their keys.',
+      'It returns how many changed and the keys that did not change (already open or closed, not found, or nothing to open).',
+    ].join('\n'),
+    inputSchema: objectSchema({
+      target: { type: 'string', enum: ['treeRows', 'groups', 'detailRows', 'columnGroups'] },
+      open: { type: 'boolean' },
+      keys: { anyOf: [{ type: 'array', items: ROW_KEY_SCHEMA }, { type: 'null' }] },
+      column: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    }),
+    annotations: { readOnlyHint: false },
+    execute: async (input, executeOptions) => {
+      const signal = executeOptions?.signal;
+      await settle(signal);
+      const target = getTarget();
+      if (!target) {
+        return notShown();
+      }
+      const args = parseInput(input);
+      if (!args) {
+        return fail('The input must be an object.');
+      }
+      const open = args.open;
+      if (typeof open !== 'boolean') {
+        return fail('open must be true or false.');
+      }
+      const rawKeys = args.keys ?? null;
+      if (rawKeys !== null && !Array.isArray(rawKeys)) {
+        return fail('keys must be a list or null.');
+      }
+      const keys = rawKeys as unknown[] | null;
+      if (keys !== null && keys.length > MAX_OPEN_KEYS) {
+        return fail(`Too many keys (${keys.length}). Give up to ${MAX_OPEN_KEYS} in one call.`);
+      }
+      const isKey = (raw: unknown): raw is string | number => typeof raw === 'string' || typeof raw === 'number';
+      const capabilities = capabilitiesOf(target);
+      const noKeys = 'Row keys are not available here (reading rows is not allowed), so give keys null.';
+      let changed = 0;
+      const unchanged: unknown[] = [];
+      // 変える前と後の集まりを比べて、変わった数と変わらなかったキーを数えます(ハンドルは無いキー・同じ開閉を黙って飛ばすため)。
+      const countChanges = <K,>(before: ReadonlySet<K>, after: ReadonlySet<K>, pairs: readonly [unknown, readonly K[]][] | null) => {
+        if (pairs === null) {
+          for (const key of before) {
+            changed += after.has(key) ? 0 : 1;
+          }
+          for (const key of after) {
+            changed += before.has(key) ? 0 : 1;
+          }
+          return;
+        }
+        for (const [raw, forms] of pairs) {
+          if (forms.some((form) => before.has(form) !== after.has(form))) {
+            changed += 1;
+          } else {
+            unchanged.push(raw);
+          }
+        }
+      };
+      switch (args.target) {
+        case 'treeRows': {
+          if (!capabilities?.treeData || !target.setTreeRowOpen || !target.expandAllTreeRows || !target.collapseAllTreeRows) {
+            return fail('This table has no tree rows.');
+          }
+          if (keys !== null && !exposeKeys) {
+            return fail(noKeys);
+          }
+          const closedOf = () => new Set<GridRowKey>(getTarget()?.getState().closedTreeRows ?? []);
+          // 開くときは親も開きます(revealRow。閉じた親の中の行のキーも read_rows が返すため)。
+          const resolved = keys !== null && open ? await resolveRowKeys(keys, signal) : null;
+          const pairs =
+            keys === null
+              ? null
+              : keys.map((raw): [unknown, GridRowKey[]] => {
+                  const key = resolved?.get(raw);
+                  return [raw, key !== undefined && key !== null ? [key] : !open && isKey(raw) ? rowKeyForms(raw) : []];
+                });
+          const current = getTarget();
+          if (!current?.setTreeRowOpen || signal?.aborted) {
+            return signal?.aborted ? fail('Stopped.') : notShown();
+          }
+          const before = closedOf();
+          if (pairs === null) {
+            if (open) {
+              current.expandAllTreeRows?.();
+            } else {
+              current.collapseAllTreeRows?.();
+            }
+          } else {
+            for (const [, forms] of pairs) {
+              for (const form of forms) {
+                current.setTreeRowOpen(form, open);
+              }
+            }
+          }
+          countChanges(before, closedOf(), pairs);
+          break;
+        }
+        case 'groups': {
+          if (
+            !capabilities?.rowGroups ||
+            !target.getGroupRows ||
+            !target.setGroupCollapsed ||
+            !target.expandAllGroups ||
+            !target.collapseAllGroups
+          ) {
+            return fail('This table has no row groups.');
+          }
+          const column = typeof args.column === 'string' && args.column !== '' ? args.column : null;
+          if (column !== null && !shownKeys.has(column)) {
+            return fail(`There is no column ${JSON.stringify(column)}.`);
+          }
+          const collapsedOf = () =>
+            new Set((getTarget()?.getGroupRows?.() ?? []).filter((row) => row.collapsed === true).map((row) => row.groupKey));
+          const before = collapsedOf();
+          if (keys === null) {
+            if (open) {
+              target.expandAllGroups();
+            } else {
+              target.collapseAllGroups();
+            }
+            countChanges(before, collapsedOf(), null);
+            break;
+          }
+          const entries = listAgentGroups(target.getGroupRows(), shownKeys);
+          const byKey = new Map(entries.map((entry) => [entry.groupKey, entry]));
+          const { matched, notFound } = matchAgentGroups(entries, keys, column);
+          unchanged.push(...notFound);
+          // 開くときは上のグループも開きます(path の短い順 = 上から)。
+          const toChange = new Map<string, AgentGroupEntry>();
+          for (const entry of matched) {
+            toChange.set(entry.groupKey, entry);
+            for (let parent = entry.parentKey; open && parent !== null; parent = byKey.get(parent)?.parentKey ?? null) {
+              const above = byKey.get(parent);
+              if (above) {
+                toChange.set(above.groupKey, above);
+              }
+            }
+          }
+          for (const entry of toChange.values()) {
+            target.setGroupCollapsed(entry.groupKey, !open);
+          }
+          const after = collapsedOf();
+          for (const entry of matched) {
+            if (before.has(entry.groupKey) !== after.has(entry.groupKey)) {
+              changed += 1;
+            } else {
+              unchanged.push(entry.path);
+            }
+          }
+          break;
+        }
+        case 'detailRows': {
+          if (!capabilities?.detailRows || !target.setDetailRowExpanded || !target.getExpandedDetailRowKeys || !target.collapseAllDetailRows) {
+            return fail('This table has no detail rows.');
+          }
+          if (keys === null && open) {
+            return fail('Detail rows cannot all be opened at once. Give their keys.');
+          }
+          if (keys !== null && !exposeKeys) {
+            return fail(noKeys);
+          }
+          const openOf = () => new Set<GridRowKey>(getTarget()?.getExpandedDetailRowKeys?.() ?? []);
+          const before = openOf();
+          if (keys === null) {
+            target.collapseAllDetailRows();
+            countChanges(before, openOf(), null);
+            break;
+          }
+          // 開くときは今の表示の行のキーへ(閉じた親やグループの中なら開く)。閉じるときは開いている行のキーの形で。
+          const resolved = open ? await resolveRowKeys(keys, signal) : null;
+          const current = getTarget();
+          if (!current?.setDetailRowExpanded || signal?.aborted) {
+            return signal?.aborted ? fail('Stopped.') : notShown();
+          }
+          const pairs = keys.map((raw): [unknown, GridRowKey[]] => {
+            if (resolved) {
+              const key = resolved.get(raw);
+              return [raw, key !== undefined && key !== null ? [key] : []];
+            }
+            return [raw, isKey(raw) ? rowKeyForms(raw).filter((form) => before.has(form)) : []];
+          });
+          for (const [, forms] of pairs) {
+            for (const form of forms) {
+              current.setDetailRowExpanded(form, open);
+            }
+          }
+          countChanges(before, openOf(), pairs);
+          break;
+        }
+        case 'columnGroups': {
+          if (!capabilities?.columnGroups || !target.setColumnGroupOpen) {
+            return fail('This table has no column groups.');
+          }
+          const closedOf = () => new Set(getTarget()?.getState().closedColumnGroups ?? []);
+          const before = closedOf();
+          const groups = options.columnGroups;
+          const listed = groups ? listAgentColumnGroups(groups, shownKeys, before) : null;
+          let pairs: [unknown, string[]][];
+          if (keys === null) {
+            if (!open && listed === null) {
+              return fail('Give keys: the tools do not know the open column groups of this table, only the closed ones.');
+            }
+            const all = open ? Array.from(before) : (listed ?? []).map((entry) => entry.key);
+            pairs = all.map((key) => [key, [key]]);
+          } else {
+            pairs = keys.map((raw) => {
+              const text = isKey(raw) ? String(raw) : '';
+              const entry = listed?.find((group) => group.key === text || group.title === text);
+              return [raw, entry ? [entry.key] : listed === null && text !== '' ? [text] : []];
+            });
+          }
+          for (const [, forms] of pairs) {
+            for (const form of forms) {
+              target.setColumnGroupOpen(form, open);
+            }
+          }
+          countChanges(before, closedOf(), pairs);
+          // keys が null のときは「変わらなかった」を返しません(すべての開閉に向けたので)。
+          if (keys === null) {
+            unchanged.length = 0;
+          }
+          break;
+        }
+        default:
+          return fail('target must be "treeRows", "groups", "detailRows" or "columnGroups".');
+      }
+      if (changed > 0) {
+        await afterViewChange(signal);
+      }
+      return { ok: true, changed, unchanged, rowCounts: getTarget()?.getRowCounts() ?? null };
     },
   };
 
@@ -1003,7 +1437,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     },
   };
 
-  const tools: GridAgentTool[] = [getView, setView, setAdvancedFilter, goToRow];
+  const tools: GridAgentTool[] = [getView, setView, setAdvancedFilter, setPage, openRows, goToRow];
 
   if (maxRows > 0) {
     tools.push({

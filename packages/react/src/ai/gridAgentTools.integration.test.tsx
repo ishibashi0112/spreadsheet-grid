@@ -141,12 +141,14 @@ const checkStrict = (schema: unknown, path = '$'): string[] => {
 };
 
 describe('createGridAgentTools', () => {
-  it('既定は見え方の 4 つ、許すと読む・書く道具が増え、名前の頭は name(使えない文字は _)', () => {
+  it('既定は見え方の 6 つ、許すと読む・書く道具が増え、名前の頭は name(使えない文字は _)', () => {
     const grid = createRef<SpreadsheetGridHandle<Row>>();
     expect(createGridAgentTools({ grid, columns }).definitions.map((tool) => tool.name)).toEqual([
       'grid_get_view',
       'grid_set_view',
       'grid_set_advanced_filter',
+      'grid_set_page',
+      'grid_open_rows',
       'grid_go_to_row',
     ]);
     const all = createGridAgentTools({ grid, columns, name: '在庫 table', readRows: true, readSelection: true, editCells: true });
@@ -154,6 +156,8 @@ describe('createGridAgentTools', () => {
       '___table_get_view',
       '___table_set_view',
       '___table_set_advanced_filter',
+      '___table_set_page',
+      '___table_open_rows',
       '___table_go_to_row',
       '___table_read_rows',
       '___table_read_selection',
@@ -387,6 +391,8 @@ describe('useGridAgentTools', () => {
       'inventory_get_view',
       'inventory_set_view',
       'inventory_set_advanced_filter',
+      'inventory_set_page',
+      'inventory_open_rows',
       'inventory_go_to_row',
       'inventory_read_rows',
       'inventory_set_cells',
@@ -697,5 +703,137 @@ describe('絞り込みの道具を広げる(2.2.0)', () => {
     expect(output.features).toMatchObject({ advancedFilter: false });
     const set = await call('inventory_set_advanced_filter', { filter: null });
     expect(set.ok).toBe(false);
+  });
+});
+// 追加(2.2.0 / エージェントの道具を広げる): ページ送り・行のグループ・展開行・列のグループ・列の固定と並びのある本物の
+//   グリッドで、set_page・open_rows・get_view の形・set_view の pin / order を確かめます。
+const manyRows: Row[] = Array.from({ length: 45 }, (_, index) => ({
+  id: `M-${String(index + 1).padStart(3, '0')}`,
+  name: `品 ${index + 1}`,
+  warehouse: index % 3 === 0 ? '大阪' : '東京',
+  stock: index,
+  status: 'ok',
+  cost: 100 + index,
+}));
+
+type ShapeProps = Omit<Partial<Parameters<typeof SpreadsheetGrid<Row>>[0]>, 'ref'>;
+
+function ShapeHarness({
+  gridRef,
+  gridColumns,
+  extra,
+}: {
+  gridRef: RefObject<SpreadsheetGridHandle<Row> | null>;
+  gridColumns: GridColumn<Row>[];
+  extra: ShapeProps;
+}) {
+  const [rows, setRows] = useState(manyRows);
+  const [cols, setCols] = useState(gridColumns);
+  return (
+    <SpreadsheetGrid
+      ref={gridRef}
+      columns={cols}
+      onColumnsChange={setCols}
+      rows={rows}
+      onRowsChange={setRows}
+      rowKeyGetter={(row) => row.id}
+      enableColumnFilter
+      {...extra}
+    />
+  );
+}
+
+describe('ページ送りと開閉の道具(2.2.0)', () => {
+  const setupShape = (extra: ShapeProps, options: Partial<GridAgentToolsOptions<Row>> = {}, gridColumns = columns) => {
+    const grid = createRef<SpreadsheetGridHandle<Row>>();
+    render(<ShapeHarness gridRef={grid} gridColumns={gridColumns} extra={extra} />);
+    const agent = createGridAgentTools<Row>({ grid, columns: gridColumns, name: 'inv', ...options });
+    const call = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      let output: GridAgentToolOutput | undefined;
+      await act(async () => {
+        output = await agent.execute(name, input);
+      });
+      return output as GridAgentToolOutput & Record<string, unknown>;
+    };
+    return { grid, call, agent };
+  };
+  const refine = (extra: Record<string, unknown>) => ({ mode: 'refine', filters: [], sort: null, search: null, hide: [], show: [], ...extra });
+
+  it('set_page は 1 から数えたページへ送り、行の数を替え、無いページは断る', async () => {
+    const { grid, call } = setupShape({ pagination: { pageSize: 20 } });
+    const view = await call('inv_get_view');
+    expect((view.view as Record<string, unknown>).page).toEqual({ page: 1, pageCount: 3, pageSize: 20, rows: 45 });
+    expect(await call('inv_set_page', { page: 3, pageSize: null })).toMatchObject({ ok: true, changed: true, page: { page: 3 } });
+    expect(grid.current!.getPageInfo()?.page).toBe(2);
+    expect(await call('inv_set_page', { page: 1, pageSize: 50 })).toMatchObject({ ok: true, page: { page: 1, pageCount: 1, pageSize: 50 } });
+    expect(await call('inv_set_page', { page: 2, pageSize: null })).toMatchObject({ ok: false });
+    expect(grid.current!.getPageInfo()).toMatchObject({ page: 0, pageSize: 50 });
+  });
+
+  it('ページ送りの無い表では get_view に page が無く、set_page は断る', async () => {
+    const { call } = setupShape({});
+    expect((await call('inv_get_view')).view).not.toHaveProperty('page');
+    expect(await call('inv_set_page', { page: 1, pageSize: null })).toEqual({ ok: false, error: 'This table is not split into pages.' });
+  });
+
+  it('open_rows は行のグループを名前で開閉し、get_view がグループの開閉を読み返す', async () => {
+    const grouped = columns.map((column) => (column.key === 'warehouse' ? { ...column, rowGroup: true } : column));
+    const { grid, call } = setupShape({}, {}, grouped);
+    const before = (await call('inv_get_view')).view as { rowGroups: { groups: { path: string; open: boolean; rows: number }[] } };
+    expect(before.rowGroups.groups).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: '東京', rows: 30 }),
+        expect.objectContaining({ path: '大阪', rows: 15 }),
+      ]),
+    );
+    expect(await call('inv_open_rows', { target: 'groups', open: false, keys: ['大阪'], column: 'warehouse' })).toMatchObject({
+      ok: true,
+      changed: 1,
+    });
+    const after = (await call('inv_get_view')).view as { rowGroups: { groups: { path: string; open: boolean }[] } };
+    expect(after.rowGroups.groups.find((entry) => entry.path === '大阪')?.open).toBe(false);
+    expect(grid.current!.getGroupRows().find((row) => row.label === '大阪')?.collapsed).toBe(true);
+    expect(await call('inv_open_rows', { target: 'groups', open: true, keys: null, column: null })).toMatchObject({ ok: true, changed: 1 });
+  });
+
+  it('open_rows は展開行をキーで開き、すべて閉じる(行のキーを見せる道具のときだけキーで)', async () => {
+    const { grid, call } = setupShape({ detailRow: { render: () => <div>詳細</div> } }, { readRows: true });
+    expect(await call('inv_open_rows', { target: 'detailRows', open: true, keys: ['M-002', 'M-999'], column: null })).toMatchObject({
+      ok: true,
+      changed: 1,
+      unchanged: ['M-999'],
+    });
+    expect(grid.current!.getExpandedDetailRowKeys()).toEqual(['M-002']);
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).detailRows).toEqual({ open: 1 });
+    expect(await call('inv_open_rows', { target: 'detailRows', open: false, keys: null, column: null })).toMatchObject({ changed: 1 });
+    expect(grid.current!.getExpandedDetailRowKeys()).toEqual([]);
+  });
+
+  it('open_rows は列のグループを名前で閉じ、get_view が読み返す', async () => {
+    const columnGroups = [{ key: 'item', title: '品目', children: ['name', 'warehouse'], collapsible: { keep: ['name'] } }];
+    const { grid, call } = setupShape({ columnGroups }, { columnGroups });
+    expect(await call('inv_open_rows', { target: 'columnGroups', open: false, keys: ['品目'], column: null })).toMatchObject({
+      ok: true,
+      changed: 1,
+    });
+    expect(grid.current!.getState().closedColumnGroups).toEqual(['item']);
+    expect(((await call('inv_get_view')).view as Record<string, unknown>).columnGroups).toEqual([
+      { key: 'item', title: '品目', open: false },
+    ]);
+  });
+
+  it('set_view の pin / order は onColumnsChange で列を並べ替えて固定し、get_view が読み返す', async () => {
+    const { grid, call } = setupShape({}, { allowColumnLayout: true });
+    const output = await call('inv_set_view', refine({ pin: [{ column: 'stock', side: 'left' }], order: ['stock', 'id'] }));
+    expect(output).toMatchObject({ ok: true, changed: true });
+    const state = grid.current!.getState();
+    expect(state.columns?.map((column) => column.key)).toEqual(['stock', 'name', 'warehouse', 'id', 'status', 'cost']);
+    expect(state.columns?.find((column) => column.key === 'stock')?.pinned).toBe('left');
+    const layout = ((await call('inv_get_view')).view as Record<string, unknown>).columnLayout;
+    expect(layout).toEqual({
+      order: ['stock', 'name', 'warehouse', 'id', 'status', 'cost'],
+      pinnedLeft: ['stock'],
+      pinnedRight: [],
+    });
   });
 });

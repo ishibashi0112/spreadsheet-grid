@@ -55,7 +55,14 @@ describe('registerGridAgentTools', () => {
     const agent = createGridAgentTools<Row>({ grid: () => fakeTarget(), columns, name: 'people' });
     const controller = new AbortController();
     expect(await registerGridAgentTools(agent, { signal: controller.signal })).toBe(true);
-    expect(registered.map((tool) => tool.name)).toEqual(['people_get_view', 'people_set_view', 'people_set_advanced_filter', 'people_go_to_row']);
+    expect(registered.map((tool) => tool.name)).toEqual([
+      'people_get_view',
+      'people_set_view',
+      'people_set_advanced_filter',
+      'people_set_page',
+      'people_open_rows',
+      'people_go_to_row',
+    ]);
     // この呼び出しの AbortController の signal で登録する(外の signal の abort で外れる)。
     const registeredSignal = (registered[0]?.registeredWith as { signal: AbortSignal }).signal;
     expect(registeredSignal.aborted).toBe(false);
@@ -73,7 +80,14 @@ describe('registerGridAgentTools', () => {
     const controller = new AbortController();
     await registerGridAgentTools(agent, { signal: controller.signal });
     controller.abort();
-    expect(unregisterTool.mock.calls.map((call) => call[0])).toEqual(['grid_get_view', 'grid_set_view', 'grid_set_advanced_filter', 'grid_go_to_row']);
+    expect(unregisterTool.mock.calls.map((call) => call[0])).toEqual([
+      'grid_get_view',
+      'grid_set_view',
+      'grid_set_advanced_filter',
+      'grid_set_page',
+      'grid_open_rows',
+      'grid_go_to_row',
+    ]);
   });
 
   it('1 つでも登録できなければこの表の道具をすべて外して false(開発時に警告)、もう abort していたら登録しない', async () => {
@@ -198,6 +212,8 @@ describe('別視点のレビューの修正(1.14.0)', () => {
       'grid_get_view',
       'grid_set_view',
       'grid_set_advanced_filter',
+      'grid_set_page',
+      'grid_open_rows',
       'grid_go_to_row',
       'grid_set_cells',
     ]);

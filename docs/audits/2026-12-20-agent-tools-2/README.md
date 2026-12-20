@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 1 | 基準のゲート・この記録 | 済み(25d5610 = 2.1.0 と同じ packages/: tsc ×2 0・eslint 0・`vp test` 392 ファイル / 4,705 件) |
 | 2 | ハンドルの `getCapabilities()`・フィルター: `set_view` の文字の条件の種類と 2 つ目の条件、`set_advanced_filter`、`get_view` の読み取り | 済み(下の「段 2」。サイズの上限は PR のときに聞く) |
-| 3 | `set_page`・`open_rows`・`get_view` の開閉とページと列の固定・並び | 未着手 |
+| 3 | `set_page`・`open_rows`・`get_view` の開閉とページと列の固定・並び | 済み(下の「段 3」) |
 | 4 | `read_rows` の木の形とグループ行・`read_changes`・`revert_changes`・行の選択 | 未着手 |
 | 5 | ドキュメント(API リファレンス 日本語・英語・ガイド・Skill・CHANGELOG)・デモ・プレイグラウンド | 未着手 |
 | 6 | 全ゲート・ハーネス `t-agent-tools.mjs`(本物の WebMCP、React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー・実アプリ 4 本 | 未着手 |
@@ -35,3 +35,16 @@
 - テスト: core `gridAgentFilters.test.ts`(状態を持つハンドルの偽物で 20 件)、React 版 `gridAgentTools.integration.test.tsx` に本物のグリッド(`enableAdvancedFilter` + `filterConditions={2}`)の 4 件、`getCapabilities` は React 版・Solid 版で 1 ファイルずつ。
 - ゲート: tsc ×2 0・eslint 0・`vp test` 394 ファイル / 4,733 件・Solid 版 typecheck と 608 件・build:lib。
 - 大きさ(esbuild、2.1.0 から): full 295.80(+0.18)/ lite 131.56(+0.21)/ standard 161.38 / lazy 187.07 / solid-full 320.91(+0.17)/ solid-lite 142.57 / solid-standard 177.88 / solid-lazy 204.06 は上限の中。ai 15.61(+0.12、上限 15.6 を 0.01 超える)・solid-ai 16.30(上限ちょうど)・ai-agent 23.61(+5.28、上限 18.9)は PR のときに上限を聞く。ai-agent の内訳(min、増えた分): `gridAgentAdvancedFilter` 5.7KB・組み立ての画面と同じ作り方の `advancedFilterDraft` 5.2KB・`gridAgentFilters` 3.2KB・`columnFilterConditions` 1.7KB。
+
+## 段 3(2026-12-20)
+
+- 道具 `set_page`(既定): ページは 1 から数える(ハンドルの `setPage` は 0 から)。`pageSize` を先に替えてからページへ。無いページ・1 未満・小数は何も変えずに断る。`autoPageSize` の表は行の数が替わらないので `note` で伝える。ページ送りの無い表では断る。
+- 道具 `open_rows`(既定): `target` = `treeRows` / `groups` / `detailRows` / `columnGroups`、`open`、`keys`(null はすべて。200 まで)、`column`(グループを列で絞る)。返すのは `changed`(変わった数)と `unchanged`(無い・もうその形・開けないもの)。
+  - ツリーの行と展開行のキーは行のキーを見せる道具(`readRows` / `readSelection` / `editCells`)を許したときだけ。開くときは `revealRow` で親も開く。数のキーは文字で書いても読む。
+  - 展開行の「すべて開く」は断る(ハンドルに無く、行の数だけ詳細を描くため)。閉じるときは開いている行のキーの形だけを渡す(展開の状態に無いキーを足さない = `setDetailRowExpanded` は知らないキーも状態に残すため)。
+  - 行のグループは道筋(「関東 › 東京」)か名前で探し、開くときは上のグループも開く。AI に見せない列でまとめたグループ(と、その下のグループ)は出さず、当てない。
+  - 列のグループは、`createGridAgentTools` の新しいオプション `columnGroups`(グリッドに渡したのと同じ定義。React 版のフックは毎回の描画の最新を読む)を渡すと名前で探し、見せる列の無いグループは出さない。渡さないときはキーだけで、すべて閉じるは断る(閉じたグループの一覧しか分からないため)。
+- `get_view` の `view` に、表にある機能だけ: `page`・`treeRows`(閉じた親の数)・`rowGroups`(100 まで。道筋・列・行の数・開閉)・`detailRows`(開いている数)・`columnGroups`・`unsavedChanges`(行とセルの数、行の追加と削除)・`columnLayout`(下)。
+- 列の固定と並び: 新しいオプション `allowColumnLayout`(既定 false。グリッドに `onColumnsChange` が要る)で `set_view` の入力に `pin`(`[{ column, side: left / right / none }]`)と `order`(列のキーの並び)が増える。`order` は書いた列の今の場所へ書いた順に入れる(書かない列・AI に見せない列は動かさない)。列のグループのある表では `order` を断る(グループの見出しの並びは `columns` の並びで決まるので、グループを崩す)。固定はできる。1 つでも誤りがあれば何も変えない。固定や並びだけを変えるときは `mode: "refine"`(`replace` で何も書かないと条件を消すため。道具の説明に書いた)。許していないときに `pin` / `order` が来たら断る。
+- テスト: core `gridAgentLayout.test.ts`(状態を持つハンドルの偽物で 23 件)、React 版 `gridAgentTools.integration.test.tsx` に本物のグリッド(ページ送り・行のグループ・展開行・列のグループ・`onColumnsChange`)の 6 件。既存のテストの道具の一覧を 6 つ(get_view / set_view / set_advanced_filter / set_page / open_rows / go_to_row)に。
+- ゲート: tsc ×2 0・eslint 0・`vp test` 395 ファイル / 4,762 件・Solid 版 typecheck と 608 件。
