@@ -24,11 +24,18 @@
   - `<name>_read_rows` が、ツリーの行の深さ・親・子の有無・開閉(`tree`)と、行グルーピングのグループの道筋(`group`)を返します。絞り込んだツリーデータの表では、当たった行の親として見せているだけの行に `matched: false` を付け、`<name>_get_view` / `<name>_set_view` / `<name>_set_advanced_filter` は件数(`rowCounts.shown`)が当たった行だけであることを `rowCountsNote` で添えます。
   - 新しいオプション `columnGroups`(列のグループを名前で開閉させるときに、グリッドと同じ値を渡す)。`/ai` の `localeText` に `agentRevertSummary`(`revert_changes` の確認の文)と、2 つ目の条件を断るときの文 `secondConditionUnavailable` / `secondConditionNeedsFirst` / `oneSecondCondition` / `secondConditionNoValues` を足しました。
 - ハンドルに `getCapabilities()` を足しました。今の表で効いている機能(列フィルター・詳細フィルター・ページ送り・ツリーデータ・行グルーピング・展開行・列のグループ・変更の追跡・行の選択・serverSide ほか)を型 `GridCapabilities` で返します(`/lite` で部品を入れていない・`/lazy` でまだ読んでいない機能は `false`)。
+- AI エージェントの道具に、許したときだけ出す書く道具を 3 つ足しました(どれも `confirm` があれば書く前に通ります)。
+  - `<name>_set_notes`(新しいオプション `editNotes`。画面で書けるメモ `cellNotes` を書く・直す・消す。既定で 1 回 100 まで。メモは元に戻すの履歴に入らないので、`confirm` を付ける書き方を勧めます)。
+  - `<name>_add_rows`(新しいオプション `addRows: true | { maxRows }`。値を入れた行を足す。既定で 1 回 100 行・最大 1,000 行。グリッドに `onRowsChange` と `createRow` が要る)。
+  - `<name>_delete_rows`(新しいオプション `deleteRows: true | { maxRows }`。今の表示にある行を消し、消した行の値を返す。既定で 1 回 50 行)。
+  - 行を足す・消すのは 1 回の `onRowsChange` で、`Ctrl/Cmd+Z` 1 回で戻ります。`<name>_read_rows` は、メモのある表では読める列の画面で書いたメモ(`notes`)も返します。`/ai` の `localeText` に確認の文 `agentNotesSummary` / `agentAddRowsSummary` / `agentDeleteRowsSummary` を足しました。
+- ハンドルに `insertRows(options?)` / `deleteRows(rowKeys, options?)` / `getCellNotes()` / `setCellNotes(edits, options?)` を足しました。行を足す・消すのは右クリックの標準の項目「行を挿入」「行を削除」と同じ表で使え(`/lite` で部品を足さなくても使えます)、メモを読む・書くのはメモの機能(`cellNotes`。`/lite` では `cellNotesFeature`)のある表で使えます。どれも `dryRun: true` で書かずに結果だけを返します。`getCapabilities()` に `insertRows` / `deleteRows` / `cellNotes` / `editNotes` と、行のキーが行を足す・消すで変わらないか(`rowKeyGetter` があるか)の `stableRowKeys` を足しました。`rowKeyGetter` の無い表では行のキーが行の位置なので、AI の道具は位置を指定して足した・消した後、行を読み直すまで行のキーを受け取る道具を断ります(結果に `keysNote`)。
 - `getExportData` の戻り値に `treeMatched` を足しました。ツリーデータを絞り込んで、当たらない親も出したときだけ付き、`rows` と同じ長さで当たった行は `true`、当たった行までの親は `false` です(当たった行だけを選ぶ・数えるときに使えます)。
 
 ### 変更
 
-- `/ai` のエージェントの道具の大きさ(gzip)が約 18.3KB から約 34.8KB になりました(`GridAskBar` と一緒に使うと約 39.2KB)。全部入り・`/lite`・`/lazy` が増えたのは `getCapabilities()` の分(約 0.2KB)だけで、`GridAskBar` だけを使うときは文言の表の分(約 0.2KB)増えました。
+- `/ai` のエージェントの道具の大きさ(gzip)が約 18.3KB から約 38.9KB になりました(`GridAskBar` と一緒に使うと約 43.3KB)。全部入り・`/lite`・`/lazy` は、`getCapabilities()` と、行を足す・消すハンドルのメソッドの分(約 2.3〜2.8KB)増えました。`GridAskBar` だけを使うときは文言の表と AI へ送る文の 1 文の分(約 0.3KB)増えました。
+- ことばで絞り込み(`GridAskBar` / `useGridAsk`)が AI へ送る文(`gridAskSystemPrompt`)に、頼みが指すものを持たない列で代わりにしない決まり(「売値は原価ではない」)を 1 文足しました。本物の Claude 5.5 で確かめたとき、AI に見せない原価の列で並べる頼みに Haiku 5.5 が単価で並べていました(知らせは出していた)。
 
 ### 修正
 

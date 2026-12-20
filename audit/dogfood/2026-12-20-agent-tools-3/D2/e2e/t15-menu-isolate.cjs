@@ -1,0 +1,27 @@
+// t10 の右クリックが開かない条件を切り分ける
+const { open, show } = require('./lib.cjs')
+const steps = (process.argv[2] ?? 'close,delClosed,delOpen,click,undo').split(',')
+;(async () => {
+  const t = await open('?group=1', { policy: 'yes' })
+  const { run, grid, page } = t
+  if (steps.includes('close')) await run('parts_open_rows', { target: 'groups', open: false, keys: ['センサー'], column: null })
+  if (steps.includes('delClosed')) await run('parts_delete_rows', { rowKeys: ['P-0006', 'P-0045'] })
+  if (steps.includes('delOpen')) await run('parts_delete_rows', { rowKeys: ['P-0021', 'P-0024'] })
+  if (steps.includes('click')) await page.locator('.ssg-body-row[data-row-key^="P-"] [data-ssg-col-key="name"]').first().click()
+  if (steps.includes('undo')) await page.keyboard.press('Control+z')
+  await t.frames(4)
+  const loc = page.locator('.ssg-body-row[data-row-key="P-0021"] [data-ssg-col-key="name"]').first()
+  const box = await loc.boundingBox()
+  const active = await grid((g) => { const c = g.getActiveCell(); return c && { key: g.getRowKey(c.row), col: c.col } })
+  await page.mouse.click(box.x + 20, box.y + 10, { button: 'right' })
+  await page.waitForTimeout(300)
+  const n = await page.evaluate(() => document.querySelectorAll('[role="menuitem"]').length)
+  // 2 回目
+  await page.keyboard.press('Escape')
+  await page.mouse.click(box.x + 20, box.y + 10, { button: 'right' })
+  await page.waitForTimeout(300)
+  const n2 = await page.evaluate(() => document.querySelectorAll('[role="menuitem"]').length)
+  const focus = await page.evaluate(() => document.activeElement?.className)
+  console.log(steps.join(',').padEnd(40), 'y', Math.round(box.y), 'active', JSON.stringify(active), 'menu', n, 'second', n2, 'warn', t.warnings().length)
+  await t.browser.close()
+})()

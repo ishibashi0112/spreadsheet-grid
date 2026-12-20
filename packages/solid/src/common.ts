@@ -251,6 +251,18 @@ export type {
   GridRowCounts,
   // 追加(2.2.0 / エージェントの道具を広げる): getCapabilities の結果(今の表で効いている機能)。
   GridCapabilities,
+  // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 命令的 API の insertRows / deleteRows / setCellNotes の入力と結果。
+  GridRowsChangeBlockReason,
+  GridInsertRowsOptions,
+  GridInsertRowsSkip,
+  GridInsertRowsResult,
+  GridDryRunOptions,
+  GridDeleteRowsSkip,
+  GridDeleteRowsResult,
+  GridCellNoteEdit,
+  GridCellNoteSkipReason,
+  GridCellNoteSkip,
+  GridSetCellNotesResult,
   // 追加(1.15.0 / ページ送り): pagination のオプション・ページの情報(getPageInfo / onPageChange)・下部バーの ctx.pagination。
   GridPaginationOptions,
   GridPageInfo,

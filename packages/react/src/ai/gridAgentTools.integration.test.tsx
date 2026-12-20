@@ -14,7 +14,7 @@ import {
   type GridAgentTools,
   type GridAgentToolsOptions,
 } from '../ai';
-import type { GridColumn, SpreadsheetGridHandle } from '../model/gridTypes';
+import type { GridCellNote, GridColumn, SpreadsheetGridHandle } from '../model/gridTypes';
 
 beforeAll(() => {
   if (!('ResizeObserver' in globalThis)) {
@@ -1055,5 +1055,187 @@ describe('行の形・変更・行の選択の道具(2.2.0)', () => {
     expect(await call('inv_select_rows', { action: 'add', keys: ['M-003'] })).toEqual({ ok: true, selected: 1 });
     expect(grid.current!.getSelectedRowKeys()).toEqual(['M-003']);
     expect(((await call('inv_get_view')).view as Record<string, unknown>).rowSelection).toMatchObject({ mode: 'single', selected: 1 });
+  });
+});
+// 追加(2.2.0 / メモの書き込みと行の追加・削除): set_notes・add_rows・delete_rows と read_rows のメモを本物のグリッドで確かめます。
+let writeRows: Row[] = [];
+let writeNotes: GridCellNote[] = [];
+let nextWriteId = 1;
+
+function WriteHarness({ gridRef, extra }: { gridRef: RefObject<SpreadsheetGridHandle<Row> | null>; extra: ShapeProps }) {
+  const [rows, setRows] = useState(manyRows.slice(0, 6));
+  const [notes, setNotes] = useState<GridCellNote[]>([{ rowKey: 'M-002', columnKey: 'name', text: '仕入れ先に確認' }]);
+  useEffect(() => {
+    writeRows = rows;
+    writeNotes = notes;
+  }, [rows, notes]);
+  return (
+    <SpreadsheetGrid
+      ref={gridRef}
+      columns={columns}
+      rows={rows}
+      onRowsChange={setRows}
+      rowKeyGetter={(row) => row.id}
+      createRow={() => ({ id: `N-${nextWriteId++}`, name: '', warehouse: '東京', stock: 0, status: 'ok', cost: null as unknown as number })}
+      cellNotes={notes}
+      onCellNotesChange={(next) => setNotes(next)}
+      enableColumnFilter
+      {...extra}
+    />
+  );
+}
+
+describe('メモの書き込みと行の追加・削除の道具(2.2.0)', () => {
+  const setupWrite = (extra: ShapeProps = {}, options: Partial<GridAgentToolsOptions<Row>> = {}) => {
+    nextWriteId = 1;
+    const grid = createRef<SpreadsheetGridHandle<Row>>();
+    render(<WriteHarness gridRef={grid} extra={extra} />);
+    const agent = createGridAgentTools<Row>({
+      grid,
+      columns,
+      name: 'inv',
+      columnHints: { cost: false },
+      readRows: true,
+      editNotes: true,
+      addRows: true,
+      deleteRows: true,
+      ...options,
+    });
+    // 道具は書いた後に描き直しを待つので、act の外で呼ぶ(ブラウザと同じに React のスケジューラで描かせる)。
+    const call = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      const previous = globals.IS_REACT_ACT_ENVIRONMENT;
+      globals.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        return (await agent.execute(name, input)) as GridAgentToolOutput & Record<string, unknown>;
+      } finally {
+        globals.IS_REACT_ACT_ENVIRONMENT = previous;
+        await act(async () => {});
+      }
+    };
+    return { grid, call };
+  };
+
+  it('get_view は 3 つの道具が使えることを返し、read_rows は読める列のメモを返す', async () => {
+    const { call } = setupWrite();
+    const view = await call('inv_get_view');
+    expect(view.allowed).toEqual(
+      expect.arrayContaining([
+        'Adding rows: allowed (inv_add_rows).',
+        'Deleting rows: allowed (inv_delete_rows).',
+        'Cell notes: allowed (inv_set_notes).',
+      ]),
+    );
+    const read = await call('inv_read_rows', { start: 0, count: 3, columns: ['name'] });
+    expect((read.rows as { key: string; notes?: unknown }[]).map((row) => [row.key, row.notes])).toEqual([
+      ['M-001', undefined],
+      ['M-002', { name: '仕入れ先に確認' }],
+      ['M-003', undefined],
+    ]);
+  });
+
+  it('set_notes はメモを書き・消し、確認に前と後の文を渡す(元に戻すに入らない)', async () => {
+    const confirm = vi.fn(() => true);
+    const { call } = setupWrite({}, { confirm });
+    const output = await call('inv_set_notes', {
+      notes: [
+        { rowKey: 'M-002', column: 'name', text: '入荷待ち' },
+        { rowKey: 'M-003', column: 'stock', text: '数え直す' },
+        { rowKey: 'M-003', column: 'cost', text: '見せない列' },
+      ],
+    });
+    expect(output).toMatchObject({ ok: true, written: 2, undoable: false, skipped: [{ rowKey: 'M-003', column: 'cost', reason: 'noColumn' }] });
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'inv_set_notes',
+        summary: '2 件のメモを変えます(「品名」「在庫数」)',
+        notes: [
+          { rowKey: 'M-002', columnKey: 'name', text: '入荷待ち', previous: '仕入れ先に確認' },
+          { rowKey: 'M-003', columnKey: 'stock', text: '数え直す', previous: null },
+        ],
+      }),
+    );
+    expect(writeNotes.map((note) => [note.rowKey, note.columnKey, note.text])).toEqual(
+      expect.arrayContaining([
+        ['M-002', 'name', '入荷待ち'],
+        ['M-003', 'stock', '数え直す'],
+      ]),
+    );
+    expect(await call('inv_set_notes', { notes: [{ rowKey: 'M-003', column: 'stock', text: '' }] })).toMatchObject({ ok: true, written: 1 });
+    expect(writeNotes.some((note) => note.rowKey === 'M-003')).toBe(false);
+  });
+
+  it('add_rows は行の隣に値を入れた行を足し、元に戻す 1 回で消える', async () => {
+    const { grid, call } = setupWrite();
+    const output = await call('inv_add_rows', {
+      rows: [
+        { cells: [{ column: 'name', value: '新しい品' }, { column: 'stock', value: 12 }] },
+        { cells: [{ column: 'name', value: '次の品' }, { column: 'status', value: '発注済み' }, { column: 'stock', value: -1 }] },
+      ],
+      before: null,
+      after: 'M-002',
+    });
+    expect(output).toMatchObject({
+      ok: true,
+      added: 2,
+      rowKeys: ['N-1', 'N-2'],
+      undoable: true,
+      skipped: [{ row: 1, column: 'stock', reason: 'invalid' }],
+    });
+    expect(output.hidden).toBeUndefined();
+    expect(output.pendingNote).toBeUndefined();
+    expect(output.rowCounts).toEqual({ shown: 8, total: 8, loading: false });
+    expect(writeRows.map((row) => row.id)).toEqual(['M-001', 'M-002', 'N-1', 'N-2', 'M-003', 'M-004', 'M-005', 'M-006']);
+    expect(writeRows[2]).toMatchObject({ name: '新しい品', stock: 12 });
+    expect(writeRows[3]).toMatchObject({ name: '次の品', status: 'ordered', stock: 0 });
+    await act(async () => {
+      grid.current!.undo();
+    });
+    expect(writeRows.map((row) => row.id)).toEqual(['M-001', 'M-002', 'M-003', 'M-004', 'M-005', 'M-006']);
+  });
+
+  it('add_rows は絞り込みで隠れた行を知らせる', async () => {
+    const { call } = setupWrite({ initialState: { filters: { globalText: '品', columnFilters: {} } } });
+    const output = await call('inv_add_rows', { rows: [{ cells: [{ column: 'name', value: '鉛筆' }] }], before: null, after: null });
+    expect(output).toMatchObject({ ok: true, added: 1, hidden: 1 });
+    expect(writeRows.at(-1)).toMatchObject({ id: 'N-1', name: '鉛筆' });
+  });
+
+  it('delete_rows は確認を通して行を消し、消した行の値を返す(見せない列に値のある行は消さない)', async () => {
+    const confirm = vi.fn(() => true);
+    const { grid, call } = setupWrite({}, { confirm });
+    // 確認があるときは、足す前の確かめでも createRow を呼ぶ(連番は 1 つ飛んで N-2 になる)。
+    expect(
+      await call('inv_add_rows', { rows: [{ cells: [{ column: 'name', value: '空の品' }] }], before: null, after: null }),
+    ).toMatchObject({ rowKeys: ['N-2'] });
+    confirm.mockClear();
+    const output = await call('inv_delete_rows', { rowKeys: ['N-2', 'M-003', 'nothing'] });
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'inv_delete_rows',
+        summary: '1 行を消します',
+        rowKeys: ['N-2'],
+        rows: [{ id: 'N-2', name: '空の品', warehouse: '東京', stock: '0', status: '通常' }],
+      }),
+    );
+    expect(output).toMatchObject({
+      ok: true,
+      deleted: 1,
+      columns: ['id', 'name', 'warehouse', 'stock', 'status'],
+      rows: [{ key: 'N-2', cells: ['N-2', '空の品', '東京', '0', '通常'] }],
+      notFound: ['nothing'],
+      skipped: [{ rowKey: 'M-003', reason: 'hiddenColumns' }],
+      undoable: true,
+    });
+    expect(grid.current!.getViewRowIndex('N-2')).toBe(-1);
+    expect(grid.current!.getViewRowIndex('M-003')).toBeGreaterThan(0);
+  });
+
+  it('createRow の無い表では add_rows を、メモの無い表では set_notes を断る', async () => {
+    const { call } = setupWrite({ createRow: undefined, cellNotes: undefined, onCellNotesChange: undefined });
+    expect((await call('inv_add_rows', { rows: [{ cells: [] }], before: null, after: null })).error).toContain('cannot be added');
+    expect((await call('inv_set_notes', { notes: [] })).error).toContain('cannot be written');
+    // 消す道具は createRow が無くても使える(標準の右クリックと同じ)。
+    expect(((await call('inv_get_view')).allowed as string[])).toContain('Deleting rows: allowed (inv_delete_rows).');
   });
 });

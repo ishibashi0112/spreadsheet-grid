@@ -176,4 +176,78 @@ describe('React 版と同じエージェントの道具', () => {
       },
     });
   });
+
+  // 追加(2.2.0 / メモの書き込みと行の追加・削除): set_notes・add_rows・delete_rows と read_rows のメモ。
+  it('set_notes・add_rows・delete_rows と read_rows のメモ', async () => {
+    let nextId = 1;
+    type Note = { rowKey: string; columnKey: string; text: string };
+    let pending: Note[] | null = null;
+    const onCellNotesChange = (next: Note[]) => {
+      pending = next;
+    };
+    await expectParity({
+      features: ['export', 'cellNotes', 'multiSelect', 'filtering'],
+      props: props({
+        trackChanges: false,
+        createRow: () => ({ id: `N-${nextId++}`, name: '', qty: 0, status: 'ok', tags: [] }),
+        cellNotes: [{ rowKey: 'A-2', columnKey: 'name', text: '確認中' }],
+        onCellNotesChange,
+      }),
+      watch: ['onRowsChange', 'onCellNotesChange'],
+      steps: async (ctx) => {
+        nextId = 1;
+        const agent = createGridAgentTools<Row>({
+          grid: () => ctx.handle() as unknown as GridAgentTarget,
+          columns,
+          name: 'parts',
+          readRows: true,
+          editNotes: true,
+          addRows: true,
+          deleteRows: true,
+        });
+        const run = async (name: string, input: unknown, pick?: (output: Record<string, unknown>) => unknown) => {
+          await ctx.act(async () => {
+            const output = await agent.execute(name, input);
+            expect(output.ok, `${ctx.framework} ${name}`).toBe(true);
+            ctx.log(name, pick ? pick(output as Record<string, unknown>) : output);
+          });
+        };
+        await run('parts_get_view', {}, (output) => output.allowed);
+        await run('parts_read_rows', { start: 0, count: 3, columns: ['name'] });
+        await run('parts_set_notes', {
+          notes: [
+            { rowKey: 'A-1', column: 'qty', text: '数え直す' },
+            { rowKey: 'A-2', column: 'name', text: '' },
+          ],
+        });
+        if (pending !== null) {
+          const next = pending;
+          pending = null;
+          await ctx.setProps({ cellNotes: next, onCellNotesChange });
+        }
+        ctx.snapshot('メモを書いた');
+        // 足した後の件数と隠れた行は描き直しの後に読む(React の act の中では親の描き直しが act の終わりまで走らないため)。
+        const pickWrite = (output: Record<string, unknown>) =>
+          Object.fromEntries(
+            Object.entries(output).filter(([key]) => !['rowCounts', 'hidden', 'hiddenNote', 'pendingNote'].includes(key)),
+          );
+        await run(
+          'parts_add_rows',
+          {
+            rows: [{ cells: [{ column: 'name', value: 'スプリング' }, { column: 'qty', value: '５' }, { column: 'status', value: 'z' }] }],
+            before: 'A-2',
+            after: null,
+          },
+          pickWrite,
+        );
+        ctx.log('getRowCounts', call(ctx, 'getRowCounts'));
+        ctx.log('rows', (ctx.rows() as Row[]).map((row) => `${row.id}:${row.name}:${row.qty}:${row.status}`).join(' '));
+        ctx.snapshot('行を足した');
+        await run('parts_delete_rows', { rowKeys: ['A-3', 'N-1', 'nothing'] }, pickWrite);
+        ctx.log('getRowCounts', call(ctx, 'getRowCounts'));
+        ctx.log('rows', (ctx.rows() as Row[]).map((row) => row.id).join(' '));
+        ctx.snapshot('行を消した');
+      },
+    });
+  });
 });

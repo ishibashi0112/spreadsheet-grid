@@ -23,6 +23,11 @@
 //   - read_changes / revert_changes(confirm の要求・1 行だけ戻す・本物の Ctrl+Z で戻した変更が戻る・null で全部)。
 //   - ?s=tree の read_rows の木の形と open_rows・?s=grouping の open_rows(groups)と read_rows の group・
 //     ?s=detail の open_rows(detailRows)・?s=groups の open_rows(columnGroups)と並べ替えの断り。
+//   追加(2.2.0 / メモの書き込みと行の追加・削除。?tc=rows の別のページ): set_notes / add_rows / delete_rows を許すと 15 の道具。
+//   - set_notes: confirm の要求(notes の前と後)→ メモの印・onCellNotesChange・getCellNotes()・read_rows の notes・空の文字で消す。
+//   - add_rows: confirm の要求(rows の値)→ 指定の行の後に 2 行・値・追加の印・足した行を選ぶ・onRowsChange 1 回・本物の Ctrl+Z 1 回で消える。
+//     before と after の両方は断る。readOnly の間は断り、getCapabilities().insertRows は true のまま。
+//   - delete_rows: 2 行を消す → 表から消え、消した行の値を返す・本物の Ctrl+Z 1 回で戻る・見せない列に値のある行は消さない・confirm が false なら消さない。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/agent-tools-<版>-<ブラウザ>.png。
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, events, clearEvents, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
@@ -661,6 +666,182 @@ check('onToolCall は道具を呼ぶたびに呼ばれる(無い道具の名前�
 const unexpected = unexpectedPageErrors(pageErrors, ['registerGridAgentTools']);
 check('ページのエラーが無い', unexpected.length === 0, unexpected);
 await close();
+
+// ───────────────────────── 2.2.0: メモの書き込み・行の追加と削除 ─────────────────────────
+{
+  const rw = await open('basic', { query: 'n=30&tc=rows' });
+  const p = rw.page;
+  // メモを書ける表にする(アプリが onCellNotesChange の next を cellNotes へ入れる)。
+  await p.evaluate(() => {
+    window.__notes = [{ rowKey: 3, columnKey: 'note', text: '前からのメモ' }];
+    window.__noteChanges = 0;
+    window.__setProps({
+      cellNotes: window.__notes,
+      onCellNotesChange: (next) => {
+        window.__notes = next;
+        window.__noteChanges += 1;
+        window.__setProps({ cellNotes: next });
+      },
+    });
+  });
+  await waitIdle(p, 250);
+  const rwNames = await setupTools(p, '{ editNotes: true, addRows: true, deleteRows: true, confirm: (request) => { (window.__confirms ??= []).push(request); return true; } }');
+  check(
+    '道具(2.2.0 PR 2): set_notes / add_rows / delete_rows を許すと 15 の道具',
+    rwNames.length === 15 && ['audit_set_notes', 'audit_add_rows', 'audit_delete_rows'].every((name) => rwNames.includes(name)),
+    rwNames,
+  );
+  const rwAnnotations = await p.evaluate(() => Object.fromEntries(window.__agentTools.tools.map((tool) => [tool.name, tool.annotations])));
+  check(
+    '道具(2.2.0 PR 2): 3 つとも書く道具の注釈(consequentialHint)・delete_rows は untrustedContentHint',
+    ['audit_set_notes', 'audit_add_rows', 'audit_delete_rows'].every((name) => rwAnnotations[name]?.readOnlyHint === false && rwAnnotations[name]?.consequentialHint === true) &&
+      rwAnnotations.audit_delete_rows?.untrustedContentHint === true,
+    rwAnnotations,
+  );
+  const caps = await p.evaluate(() => window.__grid.getCapabilities());
+  check('getCapabilities(2.2.0 PR 2): insertRows / deleteRows / cellNotes / editNotes が true', caps.insertRows && caps.deleteRows && caps.cellNotes && caps.editNotes, caps);
+
+  // ── set_notes
+  const notesResult = await run(p, 'audit_set_notes', {
+    notes: [
+      { rowKey: 1, column: 'name', text: 'AI のメモ' },
+      { rowKey: 3, column: 'note', text: '書き換えた' },
+      { rowKey: 2, column: 'secret', text: '見せない列' },
+    ],
+  });
+  await waitIdle(p, 250);
+  const notesConfirm = await p.evaluate(() => window.__confirms?.at(-1));
+  const noteMarks = await p.evaluate(() => ({
+    name1: document.querySelector('.ssg-body-row[data-row-key="1"] .ssg-body-cell[data-ssg-col-key="name"]')?.classList.contains('ssg-body-cell--has-note'),
+    note3: document.querySelector('.ssg-body-row[data-row-key="3"] .ssg-body-cell[data-ssg-col-key="note"]')?.classList.contains('ssg-body-cell--has-note'),
+    changes: window.__noteChanges,
+    notes: window.__grid.getCellNotes().map((note) => `${note.rowKey}:${note.columnKey}:${note.text}`).sort(),
+  }));
+  check(
+    'set_notes: confirm の要求に前と後 → 2 件書き、見せない列は noColumn で飛ばす',
+    notesResult.ok === true && notesResult.written === 2 && notesResult.skipped?.length === 1 && notesConfirm?.tool === 'audit_set_notes' && notesConfirm?.notes?.length === 2,
+    { notesResult, notesConfirm },
+  );
+  check(
+    'set_notes: 表にメモの印・onCellNotesChange は 2 回・getCellNotes() に 2 件',
+    noteMarks.name1 === true && noteMarks.note3 === true && noteMarks.changes === 2 && noteMarks.notes.join('|') === '1:name:AI のメモ|3:note:書き換えた',
+    noteMarks,
+  );
+  const readNotes = await run(p, 'audit_read_rows', { start: 0, count: 5, columns: ['id', 'name', 'note'] });
+  check(
+    'read_rows(2.2.0 PR 2): 行ごとの notes に画面で書いたメモ',
+    readNotes.ok === true && JSON.stringify(readNotes.rows?.[0]?.notes ?? null).includes('AI のメモ') && JSON.stringify(readNotes.rows?.[2]?.notes ?? null).includes('書き換えた'),
+    readNotes.rows?.slice(0, 3),
+  );
+  const removeNote = await run(p, 'audit_set_notes', { notes: [{ rowKey: 1, column: 'name', text: '' }] });
+  await waitIdle(p, 250);
+  const afterRemove = await p.evaluate(() => ({
+    mark: document.querySelector('.ssg-body-row[data-row-key="1"] .ssg-body-cell[data-ssg-col-key="name"]')?.classList.contains('ssg-body-cell--has-note'),
+    count: window.__grid.getCellNotes().length,
+  }));
+  check('set_notes: 空の文字でメモを消す(印も消える)', removeNote.ok === true && removeNote.written === 1 && afterRemove.mark === false && afterRemove.count === 1, { removeNote, afterRemove });
+
+  // ── add_rows
+  await clearEvents(p);
+  const added = await run(p, 'audit_add_rows', {
+    rows: [
+      { cells: [{ column: 'name', value: 'AI が足した 1' }, { column: 'qty', value: '１２' }] },
+      { cells: [{ column: 'name', value: 'AI が足した 2' }, { column: 'secret', value: 'x' }] },
+    ],
+    before: null,
+    after: 2,
+  });
+  await waitIdle(p, 300);
+  const addConfirm = await p.evaluate(() => window.__confirms?.at(-1));
+  const afterAdd = await p.evaluate(() => {
+    const rows = window.__rows();
+    const index = rows.findIndex((row) => row.id === 2);
+    return {
+      next: rows.slice(index + 1, index + 3).map((row) => `${row.name}/${row.qty}`),
+      length: rows.length,
+      changes: window.__grid.getChanges(),
+    };
+  });
+  const addedKeys = added.rowKeys ?? [];
+  const firstAdded = addedKeys.length > 0 ? await cellByKey(p, addedKeys[0], 'name') : null;
+  const addedHeader = addedKeys.length > 0
+    ? await p.evaluate((key) => document.querySelector(`.ssg-body-row[data-row-key="${key}"] .ssg-row-header-cell`)?.classList.contains('ssg-row-header-cell--added') ?? null, addedKeys[0])
+    : null;
+  check(
+    'add_rows: confirm の要求に足す行の値 → 行 2 の後に 2 行(全角の数は数に)・見せない列は飛ばす',
+    added.ok === true && added.added === 2 && addConfirm?.tool === 'audit_add_rows' && addConfirm?.rows?.length === 2 &&
+      afterAdd.next.join('|') === 'AI が足した 1/12|AI が足した 2/' + String(afterAdd.next[1]?.split('/')[1] ?? '') && afterAdd.length === 32 && (added.skipped ?? []).length >= 1,
+    { added, addConfirm: addConfirm && { tool: addConfirm.tool, summary: addConfirm.summary, rows: addConfirm.rows }, afterAdd },
+  );
+  const activeAfterAdd = (await events(p, 'onActiveCellChange')).at(-1)?.payload;
+  check(
+    'add_rows: onRowsChange は 1 回・追加の印・足した最初の行を選んで見せる',
+    (await events(p, 'onRowsChange')).length === 1 && afterAdd.changes.addedCount === 2 && String(activeAfterAdd?.rowKey) === String(addedKeys[0]) && firstAdded?.inView === true && addedHeader === true,
+    { onRowsChange: (await events(p, 'onRowsChange')).length, addedCount: afterAdd.changes.addedCount, activeAfterAdd, firstAdded, addedHeader },
+  );
+  await cell(p, 0, 'id').click();
+  await p.keyboard.press(`${modifier}+z`);
+  await waitIdle(p, 300);
+  const afterAddUndo = await p.evaluate(() => ({ length: window.__rows().length, added: window.__grid.getChanges().addedCount }));
+  check('add_rows: 本物の Ctrl+Z 1 回で足した 2 行が消える', afterAddUndo.length === 30 && afterAddUndo.added === 0, afterAddUndo);
+  const both = await run(p, 'audit_add_rows', { rows: [{ cells: [] }], before: 1, after: 2 });
+  check('add_rows: before と after の両方は断る', both.ok === false && typeof both.error === 'string', both);
+
+  // ── delete_rows
+  // ハーネスの行は見せない列(secret)にどの行も値がある。見せない列に値のある行は消さない決まりなので、先に空にする。
+  await p.evaluate(() => window.__setRows(window.__rows().map((row) => ({ ...row, secret: '' }))));
+  await waitIdle(p, 250);
+  await clearEvents(p);
+  const deleted = await run(p, 'audit_delete_rows', { rowKeys: [4, 5] });
+  await waitIdle(p, 300);
+  const deleteConfirm = await p.evaluate(() => window.__confirms?.at(-1));
+  const afterDelete = await p.evaluate(() => ({ ids: window.__rows().slice(0, 5).map((row) => row.id), length: window.__rows().length }));
+  check(
+    'delete_rows: confirm の要求(rowKeys と行の値)→ 行 4・5 が消え、消した行の値を返す',
+    deleted.ok === true && deleted.deleted === 2 && deleteConfirm?.tool === 'audit_delete_rows' && deleteConfirm?.rowKeys?.join() === '4,5' &&
+      afterDelete.ids.join() === '1,2,3,6,7' && afterDelete.length === 28 && deleted.rows?.length === 2 && (await events(p, 'onRowsChange')).length === 1,
+    { deleted, afterDelete },
+  );
+  check('delete_rows: 4・5 の行が表に描かれていない', (await cellByKey(p, 4, 'name')) === null && (await cellByKey(p, 5, 'name')) === null, null);
+  await cell(p, 0, 'id').click();
+  await p.keyboard.press(`${modifier}+z`);
+  await waitIdle(p, 300);
+  const afterDeleteUndo = await p.evaluate(() => window.__rows().slice(0, 6).map((row) => row.id).join());
+  check('delete_rows: 本物の Ctrl+Z 1 回で 2 行が戻る', afterDeleteUndo === '1,2,3,4,5,6', afterDeleteUndo);
+  // 見せない列(secret)に値のある行は消さない。
+  await p.evaluate(() => window.__setRows(window.__rows().map((row) => (row.id === 7 ? { ...row, secret: '見せない値' } : row))));
+  await waitIdle(p, 250);
+  const hiddenDelete = await run(p, 'audit_delete_rows', { rowKeys: [7] });
+  check(
+    'delete_rows: 見せない列に値のある行は消さない',
+    (hiddenDelete.ok === false || hiddenDelete.deleted === 0) && (await p.evaluate(() => window.__rows().some((row) => row.id === 7))),
+    hiddenDelete,
+  );
+  await setupTools(p, '{ editNotes: true, addRows: true, deleteRows: true, confirm: () => false }');
+  const declinedDelete = await run(p, 'audit_delete_rows', { rowKeys: [1] });
+  check('delete_rows: confirm が false なら消さない', declinedDelete.ok === false && (await p.evaluate(() => window.__rows()[0].id)) === 1, declinedDelete);
+
+  // ── readOnly の間
+  await setupTools(p, '{ editNotes: true, addRows: true, deleteRows: true }');
+  await p.evaluate(() => window.__setProps({ readOnly: true }));
+  await waitIdle(p, 250);
+  const lockedAdd = await run(p, 'audit_add_rows', { rows: [{ cells: [] }], before: null, after: null });
+  const lockedDelete = await run(p, 'audit_delete_rows', { rowKeys: [1] });
+  const lockedCaps = await p.evaluate(() => {
+    const capabilities = window.__grid.getCapabilities();
+    return { insertRows: capabilities.insertRows, deleteRows: capabilities.deleteRows, readOnly: capabilities.readOnly, insert: window.__grid.insertRows({ dryRun: true }).reason };
+  });
+  check(
+    'readOnly(2.2.0 PR 2): add_rows / delete_rows は断り、getCapabilities の insertRows / deleteRows は true のまま・insertRows の理由は readOnly',
+    lockedAdd.ok === false && lockedDelete.ok === false && lockedCaps.insertRows === true && lockedCaps.deleteRows === true && lockedCaps.readOnly === true && lockedCaps.insert === 'readOnly' &&
+      (await p.evaluate(() => window.__rows().length)) === 30,
+    { lockedAdd, lockedDelete, lockedCaps },
+  );
+  await p.screenshot({ path: `${OUT}agent-tools-rows-${FRAMEWORK}-${BROWSER}.png` });
+  const rwUnexpected = unexpectedPageErrors(rw.pageErrors);
+  check('メモ・行の追加と削除のページのエラーが無い', rwUnexpected.length === 0, rwUnexpected);
+  await rw.close();
+}
 
 // ───────────────────────── 2.2.0: ツリーデータ・行グルーピング・展開行・列のグループ ─────────────────────────
 {

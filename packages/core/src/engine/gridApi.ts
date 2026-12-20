@@ -17,8 +17,11 @@ import type {
   GridApplyRowsOptions,
   GridFindReplaceResult,
   GridColumn,
+  GridDeleteRowsSkip,
   GridFilterState,
+  GridInsertRowsSkip,
   GridRowKey,
+  GridRowsChangeBlockReason,
   GridSelection,
   GridTreeOpenState,
   GridUiState,
@@ -37,6 +40,7 @@ import { logicalToPhysicalScrollTop, physicalToLogicalScrollTop, type RowMetrics
 import {
   findDetailRowIndex,
   findViewRowIndexByKey,
+  isSyntheticColumnKey,
   resolveFirstDataColIndex,
   type DetailIndexCache,
 } from '../logic/detailRow';
@@ -78,7 +82,14 @@ import type { LabelExportLine } from '../logic/exportCsv';
 import type { TotalRowCells } from '../logic/totalRow';
 import { scanInvalidCells } from '../logic/validation';
 import { resolveCellValueWrite } from '../logic/cellValueWrites';
-import { createCellWriteDraft, isViewCellEditable, setCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import {
+  createCellWriteDraft,
+  isCellEditable,
+  isViewCellEditable,
+  setCellValue,
+  writeCellValue,
+  type CellWriteDraft,
+} from '../utils/permissions';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
@@ -89,6 +100,8 @@ import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats'
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
 import type { CellNoteIndex } from '../logic/cellNotes';
+import type { CellNotesController } from './cellNotesController';
+import { MAX_INSERT_ROWS, deleteRowsAt, insertRowsAt, resolveDataRowSource } from '../logic/rowInsertDelete';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 
 // 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
@@ -346,6 +359,24 @@ export type GridApiArgs<T extends object> = {
     | undefined;
   // 追加(1.20.0 / validateRow): setCellValues で書く行の検査(書いて新しくエラーが出るなら文 = その行のセルは書かない)。
   checkRowWrite?: ((before: T, after: T) => string | null) | undefined;
+  // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
+  //   readOnly は props の readOnly(上の readOnly は読み込み中も含む)、busy は読み込み中か取り直しの間、grouping は行グルーピング
+  //   が効いているか(行を足せない)。省略 = どちらも使えない。
+  //   keyed は rowKeyGetter があるか(無い表の行のキーは位置なので、前の変更がまだ描かれていない間は位置で引き直せない
+  //   = 2.2.0 の見直し R1-02)。
+  rowInsertDelete?:
+    | {
+        createRow: (() => T) | undefined;
+        hasRowsChange: boolean;
+        readOnly: boolean;
+        busy: boolean;
+        grouping: boolean;
+        keyed: boolean;
+      }
+    | undefined;
+  // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の中身(機能 cellNotes の engine/cellNotesController。メモが効いている
+  //   ときだけ。省略 = メモは無い)。isWritable は onCellNotesChange があるか。
+  cellNotesSource?: Pick<CellNotesController<T>, 'readNotes' | 'writeNotes' | 'isWritable'> | undefined;
   // 追加(1.20.0 / editMode: 'row'): setCellValues の関数の形の書き込みの包み(編集中の行へ書いた欄は下書きへ回す)と、
   //   ハンドルの stopRowEdit の本体(機能 rowEdit の engine/rowEditController)。
   wrapRowsUpdate?: ((update: (prev: T[]) => T[]) => (prev: T[]) => T[]) | undefined;
@@ -492,8 +523,19 @@ export const createGridApi = <T extends object,>(
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;
   // 追加(1.9.0 の実アプリの点検 T6-07): まだ無いキーの revealRow。行が変わった次の描画で 1 度だけやり直します(applyRows や
   //   setRows の直後に同じ処理で呼ぶと、新しい行がまだ描かれておらず何もしなかった)。1 秒たったら捨てます。
-  let unknownReveal: { rowKey: GridRowKey; colIndex: number | null; rowModel: RowModel<T>; until: number } | null = null;
+  //   変更(2.2.0 の実アプリの点検 D1-03 / D2-06 / D4-03): insertRows は足した行をすべて渡し(added)、やり直すときは今の表示に
+  //   ある最初の行(表示の順)を見せます(最初の行が絞り込みで隠れると、見えている足した行も選ばなかった)。編集中は見せません。
+  let unknownReveal: {
+    rowKey: GridRowKey;
+    colIndex: number | null;
+    rowModel: RowModel<T>;
+    until: number;
+    added?: readonly GridRowKey[] | undefined;
+  } | null = null;
   const UNKNOWN_REVEAL_MS = 1000;
+  // 追加(2.2.0 の実アプリの点検 D3-04): rowKeyGetter の無い表で insertRows / deleteRows が行を変え、まだ描かれていない間の rows
+  //   (描かれたら null)。その間は行のキーの位置を引き直せないので、dryRun も本番と同じに 'busy' を返します。
+  let unrenderedRowsChange: T[] | null = null;
   // 追加(1.9.0 の点検 T3-02 / T6-09): 打っている途中の検索の移動で開いた親と、開いた直後の開閉の状態。
   let transientOpened: { keys: GridRowKey[]; state: GridTreeOpenState | undefined } | null = null;
   const warnedTreeMethods = new Set<string>();
@@ -542,12 +584,15 @@ export const createGridApi = <T extends object,>(
     }
     return targets;
   };
-  const deferUnknownReveal = (rowKey: GridRowKey, colIndex: number | null) => {
+  const deferUnknownReveal = (rowKey: GridRowKey, colIndex: number | null, added?: readonly GridRowKey[]) => {
     const s = args;
     if (s) {
-      unknownReveal = { rowKey, colIndex, rowModel: s.rowModel, until: Date.now() + UNKNOWN_REVEAL_MS };
+      unknownReveal = { rowKey, colIndex, rowModel: s.rowModel, until: Date.now() + UNKNOWN_REVEAL_MS, added };
     }
   };
+  // 追加(2.2.0 の実アプリの点検 D2-07): 最初のデータの列(合成列 = 行ドラッグ・展開トグル・自動グループの列を飛ばす)。
+  const firstDataColIndex = (s: GridApiArgs<T>): number =>
+    Math.max(0, s.orderedColumns.findIndex((column) => !isSyntheticColumnKey(column.key)));
   // ── 追加(1.15.0 / ページ送り)──
   //   ハンドルの行の番号は全ページの通し番号です(ページの中の番号 + 今のページの先頭の行)。ほかのページの行を指したらページを替え、
   //   スクロールやセルの選択は替えたページを描いた後(次の update)にします。
@@ -664,6 +709,25 @@ export const createGridApi = <T extends object,>(
       return;
     }
     unknownReveal = null;
+    if (retry.added !== undefined) {
+      // insertRows の足した行: 今の表示にある最初の行(表示の順)。無ければ(すべて隠れた・まだ描かれていない)何もしません。
+      //   人が打っている間は見せません(ページが替わってエディタが閉じる・アクティブセルだけが動くため。D1-01 / D3-11)。
+      if (Date.now() > retry.until || currentUi(s).editingCell !== null) {
+        return;
+      }
+      const added = new Set(retry.added);
+      const model = fullModel(s);
+      for (let index = 0; index < model.getRowCount(); index += 1) {
+        if (model.getRow(index) != null) {
+          const key = model.getRowKey(index);
+          if (added.has(key)) {
+            reveal(key, retry.colIndex);
+            return;
+          }
+        }
+      }
+      return;
+    }
     if (Date.now() <= retry.until) {
       reveal(retry.rowKey, retry.colIndex);
       // やり直しでも無いキーなら、もう待たない(reveal の中で控え直したもの。TS は reveal の中の代入を追わない)。
@@ -880,6 +944,43 @@ export const createGridApi = <T extends object,>(
 
   // 追加(作り直しの確認 N-3): store の今の UI 状態(無ければ描画のときの値)。
   const currentUi = (s: GridApiArgs<T>): GridUiState => s.getUiState?.() ?? s.uiState;
+  // 追加(2.2.0 / 行の追加と削除): 標準の右クリックの「行を挿入」「行を削除」と同じ条件(engine/standardContextMenu の
+  //   resolveStandardContextMenuAvailability)。読み込み中かどうかは見ません(メソッドが 'busy' を返す)。
+  //   変更(2.2.0 の見直し R2-06): readOnly も見ません(表の作りで決まる値にし、readOnly の間はメソッドが 'readOnly' を返す。
+  //   getCapabilities が readOnly の間に false になり、AI が「この表では使えない」と答えていたため)。
+  const rowDeleteAvailable = (s: GridApiArgs<T>): boolean => {
+    const source = s.rowInsertDelete;
+    return (
+      source !== undefined &&
+      source.hasRowsChange &&
+      !s.isServerSide &&
+      s.applyRowsChange !== undefined &&
+      s.treeData === undefined
+    );
+  };
+  const rowInsertAvailable = (s: GridApiArgs<T>): boolean =>
+    rowDeleteAvailable(s) && s.rowInsertDelete?.createRow !== undefined && !s.rowInsertDelete.grouping;
+  // 今の表示にあるデータの行の通し番号(ラベル行・グループ行・削除の行・入力行・serverSide の読み込んでいない行・無いキーは -1)。
+  const shownDataRowIndex = (s: GridApiArgs<T>, rowKey: GridRowKey | null | undefined): number => {
+    if (rowKey === undefined || rowKey === null) {
+      return -1;
+    }
+    const viewIndex = handle.getViewRowIndex(rowKey);
+    if (viewIndex < 0) {
+      return -1;
+    }
+    const model = fullModel(s);
+    if (
+      model.getRow(viewIndex) == null ||
+      model.getLabelRow?.(viewIndex) !== undefined ||
+      model.getGroupRow?.(viewIndex) !== undefined ||
+      model.getRemovedRow?.(viewIndex) !== undefined ||
+      model.newRow?.index === viewIndex
+    ) {
+      return -1;
+    }
+    return viewIndex;
+  };
   // 追加(1.0.2 / H-07): 行選択の読み取りは、onRowSelectionChange の中なら新しい選択を返します。
   const currentRowSelection = (s: GridApiArgs<T>): RowSelectionState =>
     s.pendingRowSelection?.() ?? currentUi(s).rowSelection;
@@ -1134,6 +1235,26 @@ export const createGridApi = <T extends object,>(
     // 追加(1.18.0 / 画面で書けるメモ): アクティブセル(か渡したセル)のメモの画面を開きます(Shift+F2 と同じ)。開いたら true。
     //   メモを書ける表か、そのセルにメモがあるときだけ。編集中は開きません。ほかのページのセルはページを替えて描いてから開きます
     //   (そのときは true)。
+    // 追加(2.2.0 / メモの書き込み): 画面で書いたメモ(cellNotes)のうち、効いているもの(同じセルに 2 つあれば後のもの・空や文字で
+    //   ないものは除く)。列定義の cellNote(読み取り専用の注記)は入れません。
+    getCellNotes: () => args?.cellNotesSource?.readNotes() ?? [],
+    // 追加(2.2.0 / メモの書き込み): 行のキー × 列のキーでメモを書きます(画面のメモの画面と同じ = 空は消す・readOnly のメモは
+    //   直さない)。変更ごとに onCellNotesChange(next は前の変更を重ねた配列)。元に戻す(Ctrl+Z)には入れません。中身は
+    //   engine/cellNotesController の writeNotes。
+    setCellNotes: (edits, options) => {
+      const s = args;
+      if (!s || !Array.isArray(edits) || edits.length === 0) {
+        return { written: 0, skipped: [] };
+      }
+      const source = s.cellNotesSource;
+      if (source === undefined) {
+        return {
+          written: 0,
+          skipped: edits.map((edit) => ({ rowKey: edit?.rowKey, columnKey: String(edit?.columnKey), reason: 'notShown' })),
+        };
+      }
+      return source.writeNotes(edits, options?.dryRun === true, (rowKey) => shownDataRowIndex(s, rowKey) >= 0);
+    },
     openCellNote: (viewRowIndex?: number, colIndex?: number) => {
       const s = args;
       if (!s || !s.openCellNote) {
@@ -1443,6 +1564,11 @@ export const createGridApi = <T extends object,>(
           rowSelection: false,
           serverSide: s?.isServerSide === true,
           readOnly: true,
+          insertRows: false,
+          deleteRows: false,
+          cellNotes: false,
+          editNotes: false,
+          stableRowKeys: true,
         };
       }
       return {
@@ -1461,6 +1587,14 @@ export const createGridApi = <T extends object,>(
         rowSelection: flags?.rowSelection ?? false,
         serverSide: s?.isServerSide === true,
         readOnly: s?.readOnly === true,
+        // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 表の作りで決まる値(readOnly と読み込み中も true。その間の readOnly は
+        //   true で、メソッドは 'readOnly' / 'busy')。
+        insertRows: rowInsertAvailable(s),
+        deleteRows: rowDeleteAvailable(s),
+        cellNotes: s.cellNotesSource !== undefined,
+        editNotes: s.cellNotesSource?.isWritable() === true,
+        // 追加(2.2.0 の実アプリの点検 D3-01): rowKeyGetter がある(false = 行のキーは行の位置で、行を足す・消すとずれる)。
+        stableRowKeys: s.rowInsertDelete?.keyed !== false,
       };
     },
 
@@ -2248,6 +2382,321 @@ export const createGridApi = <T extends object,>(
       }
       return { written, skipped, marked };
     },
+    // 追加(2.2.0 / 行の追加と削除): 行を足します(標準の右クリックの「行を挿入」と同じ条件)。行は createRow で作り、values の値を
+    //   貼り付けと同じ規則で入れます(logic/cellValueWrites)。1 回の applyRows(元に戻すも 1 回・変更の追跡の追加の印も付く)で、
+    //   足した後は最初の行のセルを選んで見える所へ(右クリックの挿入と同じ。絞り込みで見えないときは何もしない)。
+    insertRows: (options) => {
+      const s = args;
+      const dryRun = options?.dryRun === true;
+      const skipped: GridInsertRowsSkip[] = [];
+      const marked: GridCellValueMarked[] = [];
+      const blocked = (reason: GridRowsChangeBlockReason) => ({ inserted: 0, rowKeys: [], skipped, marked, reason });
+      if (!s || !rowInsertAvailable(s)) {
+        return blocked('unavailable');
+      }
+      const values = Array.isArray(options?.values) ? options.values : undefined;
+      const count = values !== undefined ? values.length : options?.count === undefined ? 1 : Math.floor(Number(options.count));
+      if (!Number.isFinite(count) || count <= 0) {
+        return { inserted: 0, rowKeys: [], skipped, marked };
+      }
+      if (count > MAX_INSERT_ROWS) {
+        return blocked('tooMany');
+      }
+      const source = s.rowInsertDelete;
+      const createRow = source?.createRow;
+      if (source === undefined || createRow === undefined) {
+        return blocked('unavailable');
+      }
+      if (source.readOnly) {
+        return blocked('readOnly');
+      }
+      if (source.busy) {
+        return blocked('busy');
+      }
+      // 位置: before の行の前 / after の行の後(両方なら before)。どちらも無ければ末尾。行は今の表示にあるデータの行だけ。
+      const anchorKey = options?.before ?? options?.after;
+      const placeBefore = options?.before !== undefined && options.before !== null;
+      let anchorSource: number | undefined;
+      if (anchorKey !== undefined && anchorKey !== null) {
+        const view = shownDataRowIndex(s, anchorKey);
+        anchorSource = view < 0 ? undefined : resolveDataRowSource(fullModel(s), view);
+        if (anchorSource === undefined) {
+          return blocked('notShown');
+        }
+      }
+      const position = anchorSource === undefined ? s.rows.length : placeBefore ? anchorSource : anchorSource + 1;
+      const columnIndexByKey = new Map<string, number>();
+      s.orderedColumns.forEach((column, index) => {
+        if (!columnIndexByKey.has(column.key)) {
+          columnIndexByKey.set(column.key, index);
+        }
+      });
+      const permissions = { readOnly: s.readOnly, canEditCell: s.canEditCell };
+      const newRows: T[] = [];
+      // marked の行(newRows の番号)。足した後に、足した位置の行のキーへ付け替えます(rowKeyGetter の無い表のキーは位置のため
+      //   = 2.2.0 の見直し R1-05)。
+      const markedRows: number[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const created = createRow();
+        const draft = createCellWriteDraft(created);
+        const rowSource = position + index;
+        const context = { sourceRowIndex: rowSource, rowKey: s.resolvedRowKeyGetter(created, rowSource) };
+        const entries = values?.[index];
+        // 入れた値(validateRow に断られたら入れなかったにする)。
+        const written: { columnKey: string; marked: boolean }[] = [];
+        if (entries !== null && typeof entries === 'object') {
+          for (const [columnKey, value] of Object.entries(entries)) {
+            const colIndex = columnIndexByKey.get(columnKey);
+            const column = colIndex === undefined ? undefined : s.orderedColumns[colIndex];
+            if (colIndex === undefined || column === undefined || isSyntheticColumnKey(column.key)) {
+              skipped.push({ index, columnKey, reason: 'noColumn' });
+              continue;
+            }
+            const decision = resolveCellValueWrite({
+              column,
+              row: draft.row,
+              value,
+              editable: isCellEditable(permissions, rowSource, colIndex, draft.row, column, context),
+              validationTexts: s.localeTexts,
+            });
+            if (decision.action === 'skip') {
+              // 作った行と同じ値は入れたことにします(書く必要が無いだけ)。
+              if (decision.reason !== 'unchanged') {
+                skipped.push({ index, columnKey, reason: decision.reason, message: decision.message });
+              }
+              continue;
+            }
+            writeCellValue(draft, column, decision.value);
+            written.push({ columnKey, marked: decision.invalidMessage !== undefined });
+            if (decision.invalidMessage !== undefined) {
+              marked.push({ rowKey: context.rowKey, columnKey, message: decision.invalidMessage });
+              markedRows.push(index);
+            }
+          }
+        }
+        let row = draft.row;
+        // validateRow: 入れて新しくエラーが出るなら、その行の値は入れません(行は足す)。
+        const message = written.length > 0 && s.checkRowWrite !== undefined ? s.checkRowWrite(created, row) : null;
+        if (message !== null) {
+          row = created;
+          for (const entry of written) {
+            skipped.push({ index, columnKey: entry.columnKey, reason: 'invalid', message });
+            if (entry.marked) {
+              const at = marked.findIndex(
+                (mark, i) => markedRows[i] === index && mark.columnKey === entry.columnKey,
+              );
+              if (at >= 0) {
+                marked.splice(at, 1);
+                markedRows.splice(at, 1);
+              }
+            }
+          }
+        }
+        newRows.push(row);
+      }
+      if (dryRun) {
+        // 変更(2.2.0 の実アプリの点検 D3-04): 本番と同じに、キーの無い表で前の変更がまだ描かれていなければ 'busy'。
+        //   marked のキーは確かめのために作った行(表には入らない)のキーです(ドキュメントに書く。D4-05)。
+        if (anchorSource !== undefined && !source.keyed && unrenderedRowsChange === s.rows) {
+          return blocked('busy');
+        }
+        return { inserted: newRows.length, rowKeys: [], skipped, marked };
+      }
+      const apply = s.applyRowsChange;
+      if (apply === undefined) {
+        return blocked('unavailable');
+      }
+      let called = false;
+      let stale = false;
+      let insertedAt = -1;
+      // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(位置の行は行キーで引き直す)。
+      //   rowKeyGetter の無い表のキーは位置なので引き直せません(何もせず 'busy'。2.2.0 の見直し R1-02)。
+      apply((prev) => {
+        called = true;
+        stale = false;
+        let at = prev.length;
+        if (anchorSource !== undefined) {
+          let found = anchorSource;
+          if (prev !== s.rows) {
+            if (!source.keyed) {
+              stale = true;
+              insertedAt = -1;
+              return prev;
+            }
+            found = prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === anchorKey);
+          }
+          if (found < 0) {
+            insertedAt = -1;
+            return prev;
+          }
+          at = placeBefore ? found : found + 1;
+        }
+        insertedAt = at;
+        return insertRowsAt(prev, at, newRows);
+      });
+      if (!called) {
+        return blocked('unavailable');
+      }
+      if (stale) {
+        return blocked('busy');
+      }
+      if (insertedAt < 0) {
+        return blocked('notShown');
+      }
+      const rowKeys = newRows.map((row, index) => s.resolvedRowKeyGetter(row, insertedAt + index));
+      markedRows.forEach((rowIndex, i) => {
+        const mark = marked[i];
+        const rowKey = rowKeys[rowIndex];
+        if (mark !== undefined && rowKey !== undefined) {
+          marked[i] = { ...mark, rowKey };
+        }
+      });
+      if (!source.keyed) {
+        unrenderedRowsChange = s.rows;
+      }
+      // 足した行のうち今の表示にある最初の行のセルを、描いた後に選びます(人が打っている間は選ばない)。
+      const first = rowKeys[0];
+      if (first !== undefined && currentUi(s).editingCell === null) {
+        const activeCol = currentUi(s).activeCell?.col;
+        deferUnknownReveal(first, activeCol ?? firstDataColIndex(s), rowKeys);
+      }
+      return { inserted: newRows.length, rowKeys, skipped, marked };
+    },
+    // 追加(2.2.0 / 行の追加と削除): 行のキーの行を消します(標準の右クリックの「行を削除」と同じ条件)。消せるのは今の表示にある
+    //   データの行だけで、1 回の applyRows(元に戻すも 1 回)。消した後は最初の行の位置のセルを 1 つ選びます(右クリックと同じ)。
+    deleteRows: (rowKeys, options) => {
+      const s = args;
+      const dryRun = options?.dryRun === true;
+      const skipped: GridDeleteRowsSkip[] = [];
+      if (!s || !rowDeleteAvailable(s)) {
+        return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
+      }
+      if (!Array.isArray(rowKeys) || rowKeys.length === 0) {
+        return { deleted: 0, rows: [], skipped };
+      }
+      if (s.rowInsertDelete?.readOnly) {
+        return { deleted: 0, rows: [], skipped, reason: 'readOnly' };
+      }
+      if (s.rowInsertDelete?.busy) {
+        return { deleted: 0, rows: [], skipped, reason: 'busy' };
+      }
+      const model = fullModel(s);
+      const targets: { rowKey: GridRowKey; view: number; source: number }[] = [];
+      const seen = new Set<GridRowKey>();
+      for (const rowKey of rowKeys) {
+        if (seen.has(rowKey)) {
+          continue;
+        }
+        seen.add(rowKey);
+        const view = shownDataRowIndex(s, rowKey);
+        const source = view < 0 ? undefined : resolveDataRowSource(model, view);
+        if (source === undefined) {
+          skipped.push({ rowKey, reason: 'notShown' });
+          continue;
+        }
+        targets.push({ rowKey, view, source });
+      }
+      if (targets.length === 0) {
+        return { deleted: 0, rows: [], skipped };
+      }
+      if (dryRun) {
+        // 変更(2.2.0 の実アプリの点検 D3-04): 本番と同じに、キーの無い表で前の変更がまだ描かれていなければ 'busy'(描く前の行を
+        //   返していた)。
+        if (s.rowInsertDelete?.keyed === false && unrenderedRowsChange === s.rows) {
+          return { deleted: 0, rows: [], skipped, reason: 'busy' };
+        }
+        const rows: T[] = [];
+        for (const target of targets) {
+          const row = s.rows[target.source];
+          if (row !== undefined) {
+            rows.push(row);
+          }
+        }
+        return { deleted: targets.length, rows, skipped };
+      }
+      const apply = s.applyRowsChange;
+      if (apply === undefined) {
+        return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
+      }
+      let called = false;
+      let stale = false;
+      let deleted = 0;
+      const missing: GridRowKey[] = [];
+      // 消した行(渡したキーの順)。関数の形が 2 回呼ばれても最後の回の行にします。
+      const removed: T[] = [];
+      const keyed = s.rowInsertDelete?.keyed === true;
+      apply((prev) => {
+        called = true;
+        stale = false;
+        missing.length = 0;
+        removed.length = 0;
+        deleted = 0;
+        // 描く前の行(続けて呼んだとき)は行キーで探し直します(キーから位置の表を 1 回だけ作る)。rowKeyGetter の無い表の
+        //   キーは位置なので引き直せません(何もせず 'busy'。2.2.0 の見直し R1-02)。
+        let positions: Map<GridRowKey, number> | null = null;
+        if (prev !== s.rows) {
+          if (!keyed) {
+            stale = true;
+            return prev;
+          }
+          positions = new Map();
+          for (let i = prev.length - 1; i >= 0; i -= 1) {
+            const row = prev[i];
+            if (row !== undefined) {
+              positions.set(s.resolvedRowKeyGetter(row, i), i);
+            }
+          }
+        }
+        const sources: number[] = [];
+        for (const target of targets) {
+          const found = positions === null ? target.source : (positions.get(target.rowKey) ?? -1);
+          const row = found < 0 ? undefined : prev[found];
+          if (row === undefined) {
+            missing.push(target.rowKey);
+          } else {
+            sources.push(found);
+            removed.push(row);
+          }
+        }
+        deleted = sources.length;
+        return sources.length === 0 ? prev : deleteRowsAt(prev, sources);
+      });
+      if (!called) {
+        return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
+      }
+      if (stale) {
+        return { deleted: 0, rows: [], skipped, reason: 'busy' };
+      }
+      for (const rowKey of missing) {
+        skipped.push({ rowKey, reason: 'notShown' });
+      }
+      if (deleted > 0 && !keyed) {
+        unrenderedRowsChange = s.rows;
+      }
+      // 最初の行(表示の順)の位置のセルを 1 つ(行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
+      //   変更(2.2.0 の実アプリの点検 D1-04 / D4-02): ほかのページの行ならそのページへ替えて、描いた後に選びます(insertRows と
+      //   同じ。これまでは替えず、アクティブセルが同じ番号の別の行を指していた)。人が打っている間は選びません(エディタが閉じて
+      //   打った文字が消えるため。D1)。
+      if (deleted > 0 && currentUi(s).editingCell === null) {
+        // 行の数が多くても投げないよう、Math.min の引数に広げません(2.2.0 の見直し R1-03)。
+        let firstView = Number.POSITIVE_INFINITY;
+        for (const target of targets) {
+          if (target.view < firstView) {
+            firstView = target.view;
+          }
+        }
+        const col = currentUi(s).activeCell?.col ?? firstDataColIndex(s);
+        const located = localRow(s, firstView);
+        if (located.switched) {
+          runAfterPage(s, () => selectCellOnPage(s, located.row, col, true));
+        } else if (located.row >= 0 && located.row < s.rowModel.getRowCount()) {
+          afterPage = null;
+          s.dispatch(gridActions.startSelection({ row: located.row, col }));
+          s.dispatch(gridActions.endSelection());
+        }
+      }
+      return { deleted, rows: [...removed], skipped };
+    },
 
     // ── 行グルーピング ──
     setGroupCollapsed: (groupKey, collapsed) => {
@@ -2544,6 +2993,16 @@ export const createGridApi = <T extends object,>(
       if (name === 'setCellValues') {
         return { written: 0, skipped: [], marked: [] };
       }
+      // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 外したグリッドは行を足さず・消さず・メモを書かない。
+      if (name === 'insertRows') {
+        return { inserted: 0, rowKeys: [], skipped: [], marked: [], reason: 'unavailable' };
+      }
+      if (name === 'deleteRows') {
+        return { deleted: 0, rows: [], skipped: [], reason: 'unavailable' };
+      }
+      if (name === 'setCellNotes') {
+        return { written: 0, skipped: [] };
+      }
       if (name === 'replaceAll') {
         return Promise.resolve({ replaced: 0, skipped: 0 });
       }
@@ -2561,6 +3020,9 @@ export const createGridApi = <T extends object,>(
       detached = false;
       args = next;
       pendingColumns = null;
+      if (unrenderedRowsChange !== null && next.rows !== unrenderedRowsChange) {
+        unrenderedRowsChange = null;
+      }
       if (previousHeight !== next.physicalBodyHeight) {
         bottomPinHeightChanged = true;
       }

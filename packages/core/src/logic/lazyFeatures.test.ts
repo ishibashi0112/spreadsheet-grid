@@ -161,4 +161,18 @@ describe('LAZY_FEATURE_METHODS と guardHandle', () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
+
+  // 追加(2.2.0 の実アプリの点検 D4-04): メモを使わない表では getCellNotes / setCellNotes の [] / 何もしないが正しい答え。
+  it('getCellNotes / setCellNotes はメモの機能を読む前でも知らせない(openCellNote は知らせる)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const handle = { getCellNotes: vi.fn(() => []), setCellNotes: vi.fn(), openCellNote: vi.fn() };
+    const guarded = featureSwap.guardHandle(handle, {});
+    expect(guarded.getCellNotes()).toEqual([]);
+    guarded.setCellNotes();
+    expect(warn).not.toHaveBeenCalled();
+    guarded.openCellNote();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("preloadGridFeatures(['cellNotes'])");
+    warn.mockRestore();
+  });
 });

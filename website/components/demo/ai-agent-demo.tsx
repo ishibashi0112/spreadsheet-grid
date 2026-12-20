@@ -4,8 +4,15 @@
 //   例の頼みごとに決めておいた手順(台本)で道具を呼ぶ。AI は呼ばないが、道具の実行・表への反映・結果は本物
 //   (台本は前の道具の結果を読んで次の入力を決める = AI が道具の結果を読んで次を決めるのと同じ流れ)。
 //   変更(2.2.0): 詳細フィルター・行の選択・未保存の変更を読んで戻す・列の固定の頼みを足した(表に詳細フィルターと行の選択)。
+//   変更(2.2.0 / メモの書き込みと行の追加・削除): メモを付ける・行を足す・行を消す頼みを足した(表に画面で書けるメモ・createRow・
+//   行の追加と削除の追跡)。
 import { useMemo, useRef, useState } from 'react';
-import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import {
+  SpreadsheetGrid,
+  type GridCellNote,
+  type GridColumn,
+  type SpreadsheetGridHandle,
+} from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import { pick, type Lang } from '@/lib/i18n';
@@ -203,6 +210,70 @@ const makeScripts = (lang: Lang): AgentScript[] => {
     },
   },
   {
+    text: t('在庫が 0 の品の在庫数に「入荷待ち」とメモを付けて', 'Add the note "Awaiting stock" to the stock of out-of-stock items'),
+    needs: ['read_rows', 'set_notes'],
+    run: async (call) => {
+      await clearAdvancedFilter(call);
+      await call('set_view', { ...CLEAR_VIEW, filters: [{ column: 'stock', op: '<=', value: '0', values: null, to: null, join: null }] });
+      const read = await call('read_rows', { start: 0, count: 50, columns: ['code', 'name'] });
+      if (!read?.ok) return t('行を読めませんでした。', 'Could not read the rows.');
+      const rows = rowsOf(read);
+      if (rows.length === 0) return t('在庫が 0 の品はありません。', 'No item is out of stock.');
+      const written = await call('set_notes', {
+        notes: rows.map((row) => ({ rowKey: row.key, column: 'stock', text: t('入荷待ち', 'Awaiting stock') })),
+      });
+      if (!written?.ok) return `${t('メモを書けませんでした', 'Could not write the notes')}: ${written && !written.ok ? written.error : ''}`;
+      return lang === 'en'
+        ? `Added the note to the stock of ${String(written.written)} items (the mark at the top right of the cell). Notes are not undone with Ctrl+Z.`
+        : `${String(written.written)} 件の在庫数のセルにメモを付けました(セルの右上の印)。メモは Ctrl+Z では戻りません。`;
+    },
+  },
+  {
+    text: t('東京の倉庫の家電に「USB ケーブル」を在庫 20・単価 980 円で足して', 'Add "USB cable" to Tokyo electronics with 20 in stock at ¥980'),
+    needs: ['add_rows'],
+    run: async (call) => {
+      const output = await call('add_rows', {
+        rows: [
+          {
+            cells: [
+              { column: 'name', value: t('USB ケーブル', 'USB cable') },
+              { column: 'category', value: t('家電', 'Electronics') },
+              { column: 'warehouse', value: t('東京', 'Tokyo') },
+              { column: 'stock', value: 20 },
+              { column: 'price', value: 980 },
+            ],
+          },
+        ],
+        before: null,
+        after: null,
+      });
+      if (!output?.ok) return `${t('足せませんでした', 'Could not add the row')}: ${output && !output.ok ? output.error : ''}`;
+      const keys = (output.rowKeys as unknown[]).map(String).join(', ');
+      const hidden = typeof output.hidden === 'number' && output.hidden > 0;
+      return lang === 'en'
+        ? `Added ${keys} at the end of the table${hidden ? ' (the current filters hide it)' : ''}. One Ctrl+Z removes it.`
+        : `表の最後に ${keys} を足しました${hidden ? '(今の絞り込みでは見えません)' : ''}。Ctrl+Z 1 回で消せます。`;
+    },
+  },
+  {
+    text: t('在庫が 0 の品を表から消して', 'Delete the out-of-stock items from the table'),
+    needs: ['read_rows', 'delete_rows'],
+    run: async (call) => {
+      await clearAdvancedFilter(call);
+      await call('set_view', { ...CLEAR_VIEW, filters: [{ column: 'stock', op: '<=', value: '0', values: null, to: null, join: null }] });
+      const read = await call('read_rows', { start: 0, count: 50, columns: ['code', 'name'] });
+      if (!read?.ok) return t('行を読めませんでした。', 'Could not read the rows.');
+      const rows = rowsOf(read);
+      if (rows.length === 0) return t('在庫が 0 の品はありません。', 'No item is out of stock.');
+      const output = await call('delete_rows', { rowKeys: rows.map((row) => row.key) });
+      if (!output?.ok) return `${t('消せませんでした', 'Could not delete')}: ${output && !output.ok ? output.error : ''}`;
+      const names = rowsOf(output).map((row) => (lang === 'en' ? `"${String(row.cells.name)}"` : `「${String(row.cells.name)}」`));
+      return lang === 'en'
+        ? `Deleted ${String(output.deleted)} rows (${names.join(', ')}). One Ctrl+Z brings them back.`
+        : `${names.join('')}の ${String(output.deleted)} 行を消しました。Ctrl+Z 1 回で戻せます。`;
+    },
+  },
+  {
     text: t('品名の列を左に固定して', 'Pin the item column to the left'),
     run: async (call) => {
       const output = await call('set_view', {
@@ -267,6 +338,22 @@ export function AiAgentDemo() {
   );
   const [rows, setRows] = useState(initialRows);
   const [gridColumns, setGridColumns] = useState(() => DATA[lang].columns);
+  const [notes, setNotes] = useState<GridCellNote[]>([]);
+  // 足す行の品番(N-0001 から。confirm で確かめるときも作るので、番号が 1 つ飛ぶことがある)。
+  const nextNumber = useRef(0);
+  const createRow = (): Row => {
+    nextNumber.current += 1;
+    return {
+      code: `N-${String(nextNumber.current).padStart(4, '0')}`,
+      name: '',
+      category: '',
+      warehouse: '',
+      stock: 0,
+      price: 0,
+      arrived: '',
+      status: 'normal',
+    };
+  };
 
   return (
     <div className="not-prose flex flex-col gap-3">
@@ -277,7 +364,10 @@ export function AiAgentDemo() {
         columns={gridColumns}
         onColumnsChange={setGridColumns}
         rowKeyGetter={(row) => row.code}
-        trackChanges
+        createRow={createRow}
+        cellNotes={notes}
+        onCellNotesChange={setNotes}
+        trackChanges={{ rows: true }}
         enableRowSelection
         enableAdvancedFilter
         localeText={lang === 'en' ? localeTextEn : undefined}

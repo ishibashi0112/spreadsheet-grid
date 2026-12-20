@@ -805,6 +805,8 @@ function buildSnippet(s: Settings, lang: Lang): string {
           ...(s.newRow ? [] : ["  createRow={() => ({ id: nextId(), name: '', qty: 0, price: 0 /* … */ })}"]),
         ]
       : []),
+    // 追加(2.2.0): AI エージェントの add_rows は createRow で行を作るので、まだ書いていなければ足す。
+    ...(s.agentTools && !s.newRow && !s.standardContextMenu ? ["  createRow={() => ({ id: nextId(), name: '', qty: 0, price: 0 /* … */ })}"] : []),
     ...(s.cellNotes ? ['  cellNotes={notes}', '  onCellNotesChange={(next) => setNotes(next)}'] : []),
     ...(s.treeData
       ? [
@@ -1018,7 +1020,12 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ? [
         '',
         "// import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai'",
-        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''} });`,
+        t(
+          '// confirm: 書く・足す・消す・戻す前に人に確かめる関数(add_rows は createRow で行を作る)',
+          '// confirm: asks a person before writing, adding, deleting or reverting (add_rows makes rows with createRow)',
+        ),
+        'const confirm = ({ summary }: { summary: string }) => Promise.resolve(window.confirm(summary));',
+        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, editNotes: true, addRows: true, deleteRows: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''}, confirm });`,
         t(
           '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
           '// your own chat: pass agentTools.definitions to the AI, and run the tools it calls with agentTools.execute(name, input)',

@@ -1,0 +1,21 @@
+// 行のグループの表で消して元に戻した後の右クリック
+const { open, show } = require('./lib.cjs')
+;(async () => {
+  const t = await open('?group=1', { policy: 'yes' })
+  const { run, grid, page } = t
+  show('delete', (await run('parts_delete_rows', { rowKeys: ['P-0021', 'P-0024'] })).deleted)
+  await page.locator('.ssg-body-row[data-row-key^="P-"] [data-ssg-col-key="name"]').first().click()
+  await page.keyboard.press('Control+z')
+  await t.frames()
+  show('count', await grid((g, a, app) => app.rowCount()))
+  const loc = page.locator('.ssg-body-row[data-row-key="P-0021"] [data-ssg-col-key="name"]')
+  show('P-0021 cells', await loc.count())
+  show('bbox', await loc.first().boundingBox())
+  show('screen', (await t.screenRows()).slice(0, 10).map((x) => `${x.key} ${x.top} ${x.name}`))
+  await loc.first().click({ button: 'right' })
+  await page.waitForTimeout(300)
+  show('menu', await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent)))
+  await page.screenshot({ path: '/tmp/d2-menu.png' })
+  show('warnings', t.warnings())
+  await t.browser.close()
+})()

@@ -59,6 +59,11 @@ const capabilities = (overrides: Partial<GridCapabilities> = {}): GridCapabiliti
   rowSelection: 'multiple',
   serverSide: false,
   readOnly: false,
+  insertRows: false,
+  deleteRows: false,
+  cellNotes: false,
+  editNotes: false,
+  stableRowKeys: true,
   ...overrides,
 });
 

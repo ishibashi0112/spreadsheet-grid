@@ -167,6 +167,8 @@ export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly stri
   pagination: ['setPage', 'setPageSize', 'getPageInfo'],
   newRow: ['focusNewRow', 'commitNewRow'],
   rowEdit: ['stopRowEdit'],
+  // 変更(2.2.0 の実アプリの点検 D4-04): getCellNotes / setCellNotes は入れません(メモを使わない表では [] / 何もしないのが正しい
+  //   答えで、読み込みの案内が合わなかった。メモを使う表で読み終わる前に呼ぶと [] / 書かない = ドキュメント)。
   cellNotes: ['openCellNote'],
   advancedFilter: ['openAdvancedFilter'],
   changeTracking: ['getChanges', 'markChangesSaved', 'revertChanges'],

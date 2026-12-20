@@ -1,0 +1,30 @@
+// readOnly のメモへの set_notes、ハンドルの setCellNotes、見えない列の値が 0 の行の削除
+import { open, waitHandle, call, short } from './lib.mjs'
+const { browser, page, consoleMessages } = await open('/?strict=0')
+await waitHandle(page)
+await page.waitForTimeout(600)
+const r1 = await call(page, 'items_set_notes', { notes: [{ rowKey: 3, column: 'qty', text: '書き換え' }, { rowKey: 3, column: 'qty', text: null }] })
+console.log('dup on readonly', short(r1.out))
+const r2 = await call(page, 'items_set_notes', { notes: [{ rowKey: 3, column: 'qty', text: '書き換え' }] })
+console.log('readonly note', short(r2.out))
+const r3 = await call(page, 'items_set_notes', { notes: [{ rowKey: 3, column: 'qty', text: null }] })
+console.log('readonly delete', short(r3.out))
+const h1 = await page.evaluate(() => window.grid.setCellNotes([{ rowKey: 3, columnKey: 'qty', text: 'h' }]))
+console.log('handle readonly', short(h1))
+const h1d = await page.evaluate(() => window.grid.setCellNotes([{ rowKey: 3, columnKey: 'qty', text: 'h' }], { dryRun: true }))
+console.log('handle readonly dry', short(h1d))
+// 見えない列 cost を 0 にした行を AI が消せるか
+await page.evaluate(() => {
+  const rows = window.__app.rows().map((r) => (r.id === 7 ? { ...r, cost: 0 } : r.id === 8 ? { ...r, cost: '' } : r))
+  window.__app.setRows(rows)
+})
+await page.waitForTimeout(200)
+const d1 = await call(page, 'items_delete_rows', { rowKeys: [7, 8] })
+console.log('delete cost 0 / empty', short(d1.out))
+// 見えない列の値を持つ行を AI が add_rows で作れないか(createRow が cost を入れる場合は今回は null)
+// 見えない列にメモがある行の削除
+const d2 = await call(page, 'items_delete_rows', { rowKeys: [2] })
+console.log('delete row with hidden-col note (row2 cost note)', short(d2.out))
+console.log('notes now', short(await page.evaluate(() => window.grid.getCellNotes().filter((n) => n.rowKey === 2))))
+console.log('console', short(consoleMessages))
+await browser.close()

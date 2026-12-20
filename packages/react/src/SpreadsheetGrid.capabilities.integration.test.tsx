@@ -45,13 +45,19 @@ const NONE: GridCapabilities = {
   rowSelection: false,
   serverSide: false,
   readOnly: false,
+  insertRows: false,
+  deleteRows: false,
+  cellNotes: false,
+  editNotes: false,
+  stableRowKeys: true,
 };
 
 describe('getCapabilities()', () => {
   it('既定の全部入りの表は、列フィルター・全体の検索・並べ替えだけが効いている', () => {
     const ref = createRef<SpreadsheetGridHandle<Row>>();
     render(<SpreadsheetGrid<Row> ref={ref} columns={columns} rows={rows} />);
-    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, columnFilters: true, search: true, sort: true });
+    // rowKeyGetter の無い表の行のキーは行の位置(行を足す・消すとずれる。2.2.0 の実アプリの点検 D3-01)。
+    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, columnFilters: true, search: true, sort: true, stableRowKeys: false });
   });
 
   it('props で有効にした機能が true になり、prop を外すと false に戻る', () => {
@@ -85,6 +91,8 @@ describe('getCapabilities()', () => {
       changeTracking: true,
       rowSelection: 'single',
       readOnly: true,
+      // 行を消せる表(readOnly の間も true で、メソッドが 'readOnly' を返す。2.2.0 の見直し R2-06)。
+      deleteRows: true,
     });
     act(() => {
       rerender(
@@ -101,7 +109,7 @@ describe('getCapabilities()', () => {
       );
     });
     // 列フィルターが無ければ詳細フィルターも効かない。rowSelectionMode の既定は 'multiple'。
-    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple' });
+    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple', stableRowKeys: false });
   });
 
   it('ツリーデータ・行グルーピング・loading', () => {
@@ -161,7 +169,7 @@ describe('getCapabilities()', () => {
     );
     // 機能の無い prop の開発時の警告は useUnregisteredFeatureWarnings のテストで見る。列フィルターが無い表は 2 つ目の条件も
     //   使えない(filterConditions は 1。2.2.0 の別視点のレビュー R2-03)。
-    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, sort: true });
+    expect(ref.current?.getCapabilities()).toEqual({ ...NONE, sort: true, deleteRows: true });
 
     const WithAdvanced = createSpreadsheetGrid({
       features: { filtering: filteringFeature, toolPanel: toolPanelFeature, advancedFilter: advancedFilterFeature },
@@ -174,6 +182,7 @@ describe('getCapabilities()', () => {
       advancedFilter: true,
       search: true,
       sort: true,
+      stableRowKeys: false,
     });
   });
 });

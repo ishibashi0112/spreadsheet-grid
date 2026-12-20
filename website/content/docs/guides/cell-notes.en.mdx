@@ -110,6 +110,7 @@ const save = async () => {
 - Notes with `readOnly: true` are view only (the note editor's input is read-only, and the right-click item is "View note"). Use it for notes added by the system and the like.
 - In a table without `onCellNotesChange`, every note is view only.
 - Notes can be written even in `readOnly` tables (the `readOnly` prop), because `readOnly` protects cell values. For a table where users shouldn't write notes, don't pass `onCellNotesChange`.
+- To read notes or write several at once from your app, use the handle's `getCellNotes()` / `setCellNotes(edits)` (since 2.2.0; writing calls `onCellNotesChange` the same as writing on screen, and it doesn't go into the undo history). `set_notes` of the [AI agent tools](/en/docs/guides/ai-agent) calls it too.
 
 ### Cells you can write on
 

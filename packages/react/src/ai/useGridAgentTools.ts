@@ -39,7 +39,7 @@ const createLatestOptions = <T extends object,>(initial: GridAgentToolsOptions<T
   };
 };
 
-// readRows / readSelection / editCells を比べられる値にします(`{ maxRows: 100 }` をその場で書いても作り直さない)。
+// readRows / readSelection / editCells / editNotes / addRows / deleteRows を比べられる値にします(`{ maxRows: 100 }` をその場で書いても作り直さない)。
 const toLimitKey = (option: boolean | { [key: string]: number | undefined } | undefined, key: string) =>
   option === undefined || typeof option === 'boolean' ? option : (option[key] ?? true);
 const fromLimitKey = (value: boolean | number | undefined, key: string) =>
@@ -70,6 +70,10 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
   const rowsKey = toLimitKey(options.readRows, 'maxRows');
   const selectionKey = toLimitKey(options.readSelection, 'maxCells');
   const editKey = toLimitKey(options.editCells, 'maxCells');
+  // 追加(2.2.0): メモを書く・行を足す・行を消す道具の上限。
+  const notesKey = toLimitKey(options.editNotes, 'maxNotes');
+  const addRowsKey = toLimitKey(options.addRows, 'maxRows');
+  const deleteRowsKey = toLimitKey(options.deleteRows, 'maxRows');
   const nowTime = options.now?.getTime();
   const hasConfirm = options.confirm !== undefined;
   return useMemo(
@@ -97,6 +101,9 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
         readRows: fromLimitKey(rowsKey, 'maxRows'),
         readSelection: fromLimitKey(selectionKey, 'maxCells'),
         editCells: fromLimitKey(editKey, 'maxCells'),
+        editNotes: fromLimitKey(notesKey, 'maxNotes'),
+        addRows: fromLimitKey(addRowsKey, 'maxRows'),
+        deleteRows: fromLimitKey(deleteRowsKey, 'maxRows'),
         confirm: hasConfirm ? latest.confirm : undefined,
         onToolCall: latest.onToolCall,
       }),
@@ -116,6 +123,9 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
       rowsKey,
       selectionKey,
       editKey,
+      notesKey,
+      addRowsKey,
+      deleteRowsKey,
       hasConfirm,
     ],
   );

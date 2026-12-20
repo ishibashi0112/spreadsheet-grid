@@ -186,6 +186,12 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   agentEditSummary: GridLocaleTextTemplate<{ count: number; columns: string }>;
   /** エージェントの道具が未保存の変更を戻す前の確認(`revert_changes` の `confirm` の `summary`。2.2.0 から)。既定 `{rows} 行の未保存の変更を元に戻します`、英語 `Unsaved changes to undo: {rows} rows`。 */
   agentRevertSummary: GridLocaleTextTemplate<{ rows: number }>;
+  /** エージェントの道具が行を足す前の確認(`add_rows` の `confirm` の `summary`。2.2.0 から)。既定 `{rows} 行を足します`、英語 `Rows to add: {rows}`。 */
+  agentAddRowsSummary: GridLocaleTextTemplate<{ rows: number }>;
+  /** エージェントの道具が行を消す前の確認(`delete_rows` の `confirm` の `summary`。2.2.0 から)。既定 `{rows} 行を消します`、英語 `Rows to delete: {rows}`。 */
+  agentDeleteRowsSummary: GridLocaleTextTemplate<{ rows: number }>;
+  /** エージェントの道具がメモを書く前の確認(`set_notes` の `confirm` の `summary`。2.2.0 から)。既定 `{count} 件のメモを変えます({columns})`、英語 `Notes to change: {count} ({columns})`。 */
+  agentNotesSummary: GridLocaleTextTemplate<{ count: number; columns: string }>;
   /** エージェントの道具の `set_view` で、2 つ目の条件を使えない列(`filterConditions` が 1 の列・選ぶ列。2.2.0 から)。既定 `2 つ目の条件は使えない列です`、英語 `This column takes only one condition`。 */
   secondConditionUnavailable: string;
   /** 同上で、1 つ目の条件が無い列に 2 つ目の条件を書いた(2.2.0 から)。既定 `2 つ目の条件の前に 1 つ目の条件が要ります`、英語 `A second condition needs a first condition`。 */
@@ -275,6 +281,9 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   cannotHideAll: 'すべての列は隠せません',
   agentEditSummary: '{count} セルを書き換えます({columns})',
   agentRevertSummary: '{rows} 行の未保存の変更を元に戻します',
+  agentAddRowsSummary: '{rows} 行を足します',
+  agentDeleteRowsSummary: '{rows} 行を消します',
+  agentNotesSummary: '{count} 件のメモを変えます({columns})',
   secondConditionUnavailable: '2 つ目の条件は使えない列です',
   secondConditionNeedsFirst: '2 つ目の条件の前に 1 つ目の条件が要ります',
   oneSecondCondition: '2 つ目の条件は 1 列に 1 つまでです',

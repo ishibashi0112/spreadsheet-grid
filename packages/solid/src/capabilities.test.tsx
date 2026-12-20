@@ -42,6 +42,11 @@ const NONE: GridCapabilities = {
   rowSelection: false,
   serverSide: false,
   readOnly: false,
+  insertRows: false,
+  deleteRows: false,
+  cellNotes: false,
+  editNotes: false,
+  stableRowKeys: true,
 };
 
 beforeAll(() => {
@@ -56,7 +61,8 @@ describe('getCapabilities()', () => {
     let grid!: SpreadsheetGridHandle<Row>;
     render(() => <SpreadsheetGrid<Row> ref={grid} columns={columns} rows={rows} />);
     flush();
-    expect(grid.getCapabilities()).toEqual({ ...NONE, columnFilters: true, search: true, sort: true });
+    // rowKeyGetter の無い表の行のキーは行の位置(行を足す・消すとずれる。2.2.0 の実アプリの点検 D3-01)。
+    expect(grid.getCapabilities()).toEqual({ ...NONE, columnFilters: true, search: true, sort: true, stableRowKeys: false });
   });
 
   it('props で有効にした機能が true になり、prop を変えると追いつく', () => {
@@ -97,11 +103,13 @@ describe('getCapabilities()', () => {
       changeTracking: true,
       rowSelection: 'single',
       readOnly: true,
+      // 行を消せる表(readOnly の間も true で、メソッドが 'readOnly' を返す。2.2.0 の見直し R2-06)。
+      deleteRows: true,
     });
     setOn(false);
     flush();
-    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。
-    expect(grid.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple' });
+    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。onRowsChange があれば行を消せる。
+    expect(grid.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple', deleteRows: true });
   });
 
   it('ツリーデータ・行グルーピング・loading', () => {
@@ -153,7 +161,7 @@ describe('getCapabilities()', () => {
       />
     ));
     flush();
-    expect(grid.getCapabilities()).toEqual({ ...NONE, sort: true });
+    expect(grid.getCapabilities()).toEqual({ ...NONE, sort: true, deleteRows: true });
 
     const WithAdvanced = createSpreadsheetGrid({
       features: { filtering: filteringFeature, toolPanel: toolPanelFeature, advancedFilter: advancedFilterFeature },
@@ -161,6 +169,13 @@ describe('getCapabilities()', () => {
     let grid2!: SpreadsheetGridHandle<Row>;
     render(() => <WithAdvanced<Row> ref={grid2} columns={columns} rows={rows} enableAdvancedFilter />);
     flush();
-    expect(grid2.getCapabilities()).toEqual({ ...NONE, columnFilters: true, advancedFilter: true, search: true, sort: true });
+    expect(grid2.getCapabilities()).toEqual({
+      ...NONE,
+      columnFilters: true,
+      advancedFilter: true,
+      search: true,
+      sort: true,
+      stableRowKeys: false,
+    });
   });
 });

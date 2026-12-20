@@ -1,0 +1,57 @@
+// 行のグループ(?group=1)とツリー(?tree=1)での行の追加と削除・メモ
+const { open, show } = require('./lib.cjs')
+;(async () => {
+  {
+    const t = await open('?group=1', { policy: 'yes' })
+    const { run, grid, page } = t
+    const v = await run('parts_get_view', {})
+    show('group view.rowGroups', v.view.rowGroups)
+    show('group rowCounts', v.rowCounts)
+    show('group add_rows', await run('parts_add_rows', { rows: [{ cells: [{ column: 'name', value: 'x' }] }], before: null, after: null }))
+    show('group insertRows', await grid((g) => g.insertRows({ dryRun: true })))
+    const rr = await run('parts_read_rows', { start: 0, count: 5, columns: ['name', 'category'] })
+    show('group read_rows', rr.rows)
+    show('screen', (await t.screenRows()).slice(0, 6))
+    // 閉じたグループの中の行(既定で閉じている?)
+    const keys = rr.rows.slice(0, 2).map((x) => x.key)
+    show('group deleteRows dryRun (closed?)', await grid((g, ks) => { const r = g.deleteRows(ks, { dryRun: true }); return { ...r, rows: r.rows.map((x) => x.id) } }, keys))
+    show('group delete_rows (closed?)', await run('parts_delete_rows', { rowKeys: keys }))
+    // グループを開いてから
+    show('open groups', await run('parts_open_rows', { target: 'groups', open: true, keys: null, column: null }))
+    show('screen after open', (await t.screenRows()).slice(0, 6).map((x) => `${x.key} ${x.name}`))
+    const del = await run('parts_delete_rows', { rowKeys: keys })
+    show('group delete_rows (open)', del)
+    show('active', await grid((g) => { const c = g.getActiveCell(); return c && { key: g.getRowKey(c.row), row: c.row, col: c.col } }))
+    show('screen after delete', (await t.screenRows()).slice(0, 6).map((x) => `${x.key} ${x.name}`))
+    // 右クリックのメニュー(データの行)
+    await page.locator('.ssg-body-row[data-row-key^="P-"] [data-ssg-col-key="name"]').first().click({ button: 'right' })
+    await page.waitForTimeout(300)
+    show('group menu', await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((x) => `${x.textContent}${x.getAttribute('aria-disabled') === 'true' ? ' (disabled)' : ''}`)))
+    await page.keyboard.press('Escape')
+    // 元に戻す
+    await page.locator('.ssg-body-row[data-row-key^="P-"] [data-ssg-col-key="name"]').first().click()
+    await page.keyboard.press('Control+z')
+    await t.frames()
+    show('after undo count', await grid((g, a, app) => app.rowCount()))
+    show('group set_notes', await run('parts_set_notes', { notes: [{ rowKey: keys[0], column: 'name', text: 'グループの中のメモ' }] }))
+    show('group caps', await grid((g) => { const c = g.getCapabilities(); return { insertRows: c.insertRows, deleteRows: c.deleteRows } }))
+    show('warnings', t.warnings())
+    await t.browser.close()
+  }
+  {
+    const t = await open('?tree=1', { policy: 'yes' })
+    const { run, grid, page } = t
+    show('tree add_rows', await run('parts_add_rows', { rows: [{ cells: [{ column: 'name', value: 'x' }] }], before: null, after: null }))
+    show('tree delete_rows', await run('parts_delete_rows', { rowKeys: ['P-0002'] }))
+    show('tree insertRows', await grid((g) => g.insertRows()))
+    show('tree deleteRows', await grid((g) => g.deleteRows(['P-0002'])))
+    show('tree set_notes', await run('parts_set_notes', { notes: [{ rowKey: 'P-0002', column: 'name', text: 'ツリーのメモ' }, { rowKey: 'P-0015', column: 'name', text: '閉じた親の下?' }] }))
+    const rr = await run('parts_read_rows', { start: 0, count: 3, columns: ['name'] })
+    show('tree read_rows', rr.rows)
+    await page.locator('.ssg-body-row[data-row-key="P-0002"] [data-ssg-col-key="qty"]').first().click({ button: 'right' })
+    await page.waitForTimeout(300)
+    show('tree menu', await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent)))
+    show('warnings', t.warnings())
+    await t.browser.close()
+  }
+})()
