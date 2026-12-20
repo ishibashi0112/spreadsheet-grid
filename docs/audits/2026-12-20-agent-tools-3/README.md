@@ -13,7 +13,8 @@
 | 3 | 道具 `set_notes` / `add_rows` / `delete_rows`(opt-in、`confirm` を通す)・`read_rows` のメモ | 済み(下の「段 3」) |
 | 4 | ガイド・サイトのデモとプレイグラウンド・CHANGELOG・Skill | 済み(下の「段 4」) |
 | 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・main(PR #125 の後)との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 済み(下の「段 5」。見直しと実アプリの所見はすべて直すかドキュメントに書いた。大きさは上限を超える = PR のときに聞く) |
-| 6 | PR・マージの OK | まだ |
+| 6 | 本物の Claude で確かめる(ユーザーの API キー。Sonnet / Opus / Haiku 5.5 × 22 の頼み。ページは `audit/agent-eval/2026-12-20-notes-rows/`) | ページを渡した(偽の API で 22 / 22・何もしないと断る 4 件だけ。`read_rows` のメモは読んだ列の分だけと説明に足した)。結果待ち |
+| 7 | PR・マージの OK | まだ |
 
 ## 決めたこと
 
