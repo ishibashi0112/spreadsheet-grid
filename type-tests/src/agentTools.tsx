@@ -175,7 +175,7 @@ export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
   handle.insertRows({ values: ['ボルト'] });
   const deleted = handle.deleteRows(['A-1', 2], { dryRun: true });
   assertType<Equal<typeof deleted, GridDeleteRowsResult<Row>>>();
-  const deleteReason: 'unavailable' | 'busy' | undefined = deleted.reason;
+  const deleteReason: 'unavailable' | 'readOnly' | 'busy' | undefined = deleted.reason;
   // 消した行は行の型のまま。
   const deletedNames: string[] = deleted.rows.map((row) => row.name);
   // @ts-expect-error 行のキーの配列
