@@ -2927,6 +2927,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `getRowNumber(rowKey)` | 行キーから、行番号の列に出ている番号(1 始まり)を返す。ラベル行(`labelRow`)は数えないので、ラベル行があると `getViewRowIndex(rowKey) + 1` とは違う。ラベル行のキーと表示に無い行は `null`。「3 行目に誤りがあります」のように、利用者が画面で見る行番号でメッセージを出すときに使う。 |
 | `getRowKey(viewRowIndex)` | 表示位置(`viewRowIndex`)から行キーを返す(`getViewRowIndex` の逆。1.14.0 から)。アクティブセル(`getActiveCell()`)や選択の行を行キーで知るのに使う。ラベル行は `rowKeyGetter` の値。範囲外・整数でない位置・グループ行・入力行(`newRow`)・serverSide でまだ読み込んでいない行は `null`。 |
 | `getRowCounts()` | 下部バーの「行 3 / 12」と同じ数 `{ shown, total, loading }`(`GridRowCounts`。1.14.0 から)。`shown` は絞り込みの後のデータの行の数(行グルーピングで閉じたグループの中の行・ツリーデータで閉じた親の下の当たった行も数える)、`total` はすべてのデータの行の数(ラベル行は数えない)。serverSide はどちらもサーバーの件数。`loading` は serverSide でサーバーから読んでいる間 `true`(条件を変えてから取り直しを始めるまでの待ち・見えている範囲の取得・保存を待つ間。行がそろっていれば `false`。clientSide はいつも `false`)。 |
+| `getCapabilities()` | 今の表で効いている機能 `GridCapabilities` を返す(2.2.0 から)。props で有効にしていても、機能が無いとき(`/lite` で部品を入れていない・`/lazy` でまだ読んでいない・その行モデルでは効かない)は `false`。AI エージェントの道具(`/ai`)が、使える操作だけを AI に見せるのに使う。形は「補助型」の `GridCapabilities`。 |
 
 > 注: `getSelectedRows()` は**セル範囲選択**に交差する行です。下の**チェックボックス行選択**(`enableRowSelection`)とは別レイヤーで、そちらは `getSelectedRowKeys()` / `getSelectedRowData()` を使います。
 
@@ -3893,6 +3894,10 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `unreadableColumns` | `読めない列の指定({count} 件)は使えません` | `Unreadable column changes ({count}) can't be used` | 読めない列の指定。 |
 | `cannotHideAll` | `すべての列は隠せません` | `All columns can't be hidden` | すべての列を隠す答え。 |
 | `agentEditSummary` | `{count} セルを書き換えます({columns})` | `Cells to change: {count} ({columns})` | エージェントの道具がセルを書く前の確認(`createGridAgentTools` の `confirm` に渡す `summary`。`{columns}` は列の名前を `quote` で囲んで `quoteSeparator` でつないだもの。1.14.0 から)。 |
+| `secondConditionUnavailable` | `2 つ目の条件は使えない列です` | `This column takes only one condition` | エージェントの道具の `set_view` で、2 つ目の条件を使えない列(`filterConditions` が 1 の列・選ぶ列)に書いた(2.2.0 から)。 |
+| `secondConditionNeedsFirst` | `2 つ目の条件の前に 1 つ目の条件が要ります` | `A second condition needs a first condition` | 同上で、1 つ目の条件が無い列に 2 つ目の条件を書いた(2.2.0 から)。 |
+| `oneSecondCondition` | `2 つ目の条件は 1 列に 1 つまでです` | `Only one second condition per column` | 同上で、1 つの列に 2 つ目の条件を 2 つ以上書いた(2.2.0 から)。 |
+| `secondConditionNoValues` | `値の選択は 2 つ目の条件にできません` | `Picking values can't be a second condition` | 同上で、値を選ぶ条件(含める値 / 除く値)を 2 つ目の条件に書いた(2.2.0 から)。 |
 | `operatorLabels` | (条件ごと) | (条件ごと) | `operatorUnavailable` の `{operator}` に入る条件の名前(条件の記号ごと)。 |
 
 ### 自前の見た目で作る(`useGridAsk`)と core の関数
@@ -4386,3 +4391,4 @@ function Grid(props: SpreadsheetGridProps<Row>) {
   - `loading?: boolean`(グリッドは常に入れる。1.15.0 から)。`loading` prop の値。
 - `GridPaginationOptions = { pageSize?: number; pageSizeOptions?: readonly number[] | false; autoPageSize?: boolean }`(`pagination` のオブジェクトの形)/ `GridPageInfo = { page, pageCount, pageSize, rowCount, firstRow }`(`onPageChange` の引数・`getPageInfo()` の値)/ `GridPaginationContext = GridPageInfo & { pageSizeOptions, setPage, setPageSize }`(`renderBottomBar` の `ctx.pagination`)。どれも 1.15.0 から、バレルから公開。
 - `GridHeaderFiltersOptions = { operators?: boolean }`(`headerFilters` のオブジェクトの形と列の `headerFilter`。`operators: true` で条件のボタン)/ `ColumnFilterJoin = 'and' | 'or'` / `ColumnFilterSecond<C> = { join: ColumnFilterJoin; condition: C }`(列フィルターの記述子の 2 つ目の条件)。どれも 1.17.0 から、バレルから公開(「見出しのフィルター欄(`headerFilters`)」節・「2 つの条件(`filterConditions`)」節)。
+- `GridCapabilities = { columnFilters, filterConditions, advancedFilter, search, sort, pagination, treeData, rowGroups, detailRows, columnGroups, changeTracking, rowSelection, serverSide, readOnly }`(`getCapabilities()` の値。2.2.0 から、バレルから公開)。`filterConditions` は 1 つの列に置ける条件の数の既定(`1 | 2`。列の `filterConditions` が勝つ)、`rowSelection` はチェックボックスの行選択の形(`'single' | 'multiple'`。無ければ `false`)、`readOnly` は今は書けないこと(`readOnly`・`loading` の間・serverSide の `keep` の取り直しの間)、ほかは `boolean`(列フィルター・詳細フィルター・全体の検索・並べ替え・ページ送り・ツリーデータ・行グルーピング・展開行・列のグループ・変更の追跡・serverSide が効いているか)。

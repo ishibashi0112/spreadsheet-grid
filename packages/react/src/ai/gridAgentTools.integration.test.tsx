@@ -141,17 +141,19 @@ const checkStrict = (schema: unknown, path = '$'): string[] => {
 };
 
 describe('createGridAgentTools', () => {
-  it('既定は見え方の 3 つ、許すと読む・書く道具が増え、名前の頭は name(使えない文字は _)', () => {
+  it('既定は見え方の 4 つ、許すと読む・書く道具が増え、名前の頭は name(使えない文字は _)', () => {
     const grid = createRef<SpreadsheetGridHandle<Row>>();
     expect(createGridAgentTools({ grid, columns }).definitions.map((tool) => tool.name)).toEqual([
       'grid_get_view',
       'grid_set_view',
+      'grid_set_advanced_filter',
       'grid_go_to_row',
     ]);
     const all = createGridAgentTools({ grid, columns, name: '在庫 table', readRows: true, readSelection: true, editCells: true });
     expect(all.definitions.map((tool) => tool.name)).toEqual([
       '___table_get_view',
       '___table_set_view',
+      '___table_set_advanced_filter',
       '___table_go_to_row',
       '___table_read_rows',
       '___table_read_selection',
@@ -384,6 +386,7 @@ describe('useGridAgentTools', () => {
     expect(seen[0]?.definitions.map((tool) => tool.name)).toEqual([
       'inventory_get_view',
       'inventory_set_view',
+      'inventory_set_advanced_filter',
       'inventory_go_to_row',
       'inventory_read_rows',
       'inventory_set_cells',
@@ -590,5 +593,109 @@ describe('ツリーデータの閉じた親(実アプリの点検 AT3-02 / AT3-0
     const output = await call('tasks_set_cells', { edits: [{ rowKey: 'b2', column: 'hours', value: 9 }] });
     expect(output).toMatchObject({ ok: true, written: 1 });
     expect(currentTreeRows.find((row) => row.id === 'b2')?.hours).toBe(9);
+  });
+});
+// 追加(2.2.0 / エージェントの道具を広げる): 詳細フィルターと 2 つの条件のある本物のグリッドで、文字の条件の種類・2 つ目の
+//   条件・set_advanced_filter・get_view の使える機能を確かめます。
+function AdvancedHarness({ gridRef }: { gridRef: RefObject<SpreadsheetGridHandle<Row> | null> }) {
+  const [rows, setRows] = useState(initialRows);
+  return (
+    <SpreadsheetGrid
+      ref={gridRef}
+      columns={columns}
+      rows={rows}
+      onRowsChange={setRows}
+      rowKeyGetter={(row) => row.id}
+      enableColumnFilter
+      enableGlobalFilter
+      enableAdvancedFilter
+      filterConditions={2}
+    />
+  );
+}
+
+describe('絞り込みの道具を広げる(2.2.0)', () => {
+  const setupAdvanced = () => {
+    const grid = createRef<SpreadsheetGridHandle<Row>>();
+    render(<AdvancedHarness gridRef={grid} />);
+    const agent = createGridAgentTools<Row>({ grid, columns, name: 'inventory' });
+    const call = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      let output: GridAgentToolOutput | undefined;
+      await act(async () => {
+        output = await agent.execute(name, input);
+      });
+      return output as GridAgentToolOutput & Record<string, unknown>;
+    };
+    return { grid, call };
+  };
+  const view = (filters: unknown[]) => ({ mode: 'replace', filters, sort: null, search: null, hide: [], show: [] });
+  const condition = (column: string, op: string, value: string | null, join: string | null = null) => ({
+    column,
+    op,
+    value,
+    values: null,
+    to: null,
+    join,
+  });
+
+  it('get_view は使える機能と詳細フィルターの許しを返し、2 つ目の条件を使える列に印を付ける', async () => {
+    const { call } = setupAdvanced();
+    const output = await call('inventory_get_view');
+    expect(output.features).toMatchObject({ advancedFilter: true, filterConditions: 2, columnFilters: true, search: true });
+    expect((output.allowed as string[]).join('\n')).toContain('Advanced filter: allowed (inventory_set_advanced_filter)');
+    expect((output.columns as string[]).find((line) => line.startsWith('- stock'))).toContain('second condition allowed');
+    expect((output.view as Record<string, unknown>).advancedFilter).toBeNull();
+  });
+
+  it('set_view の 2 つ目の条件(または)と「で始まる」で表が絞られ、get_view が同じ形で読み返す', async () => {
+    const { call, grid } = setupAdvanced();
+    const output = await call(
+      'inventory_set_view',
+      view([condition('stock', '>=', '100'), condition('stock', '<=', '5', 'or'), condition('name', 'startsWith', 'ボ')]),
+    );
+    expect(output).toMatchObject({ ok: true, changed: true, dropped: [] });
+    // 在庫 240(ボールペン)だけ(付箋 5 とチェア 0 は「ボ」で始まらない)。
+    expect(grid.current!.getRowCounts().shown).toBe(1);
+    const read = await call('inventory_get_view');
+    expect((read.view as { filters: unknown[] }).filters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ column: 'stock', op: '>=', value: '100', join: null }),
+        expect.objectContaining({ column: 'stock', op: '<=', value: '5', join: 'or' }),
+        expect.objectContaining({ column: 'name', op: 'startsWith', value: 'ボ', join: null }),
+      ]),
+    );
+  });
+
+  it('set_advanced_filter は「または」のまとまりで絞り、get_view が読み返し、null で外す', async () => {
+    const { call, grid } = setupAdvanced();
+    const filter = {
+      join: 'or',
+      items: [
+        { column: 'stock', op: 'greaterThanOrEqual', value: '200', to: null, values: null },
+        {
+          join: 'and',
+          items: [
+            { column: 'warehouse', op: 'anyOf', value: null, to: null, values: ['大阪'] },
+            { column: 'stock', op: 'lessThan', value: '10', to: null, values: null },
+          ],
+        },
+      ],
+    };
+    const output = await call('inventory_set_advanced_filter', { filter });
+    expect(output).toMatchObject({ ok: true, changed: true, rowCounts: { shown: 2, total: 4 } });
+    expect(grid.current!.getState().filters.advancedFilter?.join).toBe('or');
+    const read = await call('inventory_get_view');
+    expect((read.view as { advancedFilter: unknown }).advancedFilter).toEqual(filter);
+    const cleared = await call('inventory_set_advanced_filter', { filter: null });
+    expect(cleared).toMatchObject({ ok: true, changed: true, rowCounts: { shown: 4 } });
+  });
+
+  it('詳細フィルターの無いグリッドでは get_view が「not available」で、set_advanced_filter は断る', async () => {
+    const { call } = setup();
+    const output = await call('inventory_get_view');
+    expect((output.allowed as string[]).join('\n')).toContain('Advanced filter: not available');
+    expect(output.features).toMatchObject({ advancedFilter: false });
+    const set = await call('inventory_set_advanced_filter', { filter: null });
+    expect(set.ok).toBe(false);
   });
 });

@@ -28,6 +28,7 @@ import type {
   SpreadsheetGridHandle,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
+import type { GridCapabilities } from '../model/gridTypes.core';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import { normalizeCellRange, normalizeRowRange } from '../model/gridSelectors';
 import { MAX_SELECTION_RANGES } from '../model/gridReducer';
@@ -312,6 +313,13 @@ export type GridApiArgs<T extends object> = {
   // 追加(1.21.0 / 詳細フィルター): ツールパネルの「フィルター」のタブを開き、組み立ての画面の最初の欄へフォーカスを移す
   //   (enableAdvancedFilter の表だけ。省略 = openAdvancedFilter() は何もしない)。
   openAdvancedFilter?: (() => void) | undefined;
+  // 追加(2.2.0 / エージェントの道具を広げる): getCapabilities() のうち、ほかの引数から読めない機能(シェルが props と機能の
+  //   セットから決める)。省略 = どれも効いていない(条件は 1 つ)。
+  capabilities?:
+    | (Pick<GridCapabilities, 'columnFilters' | 'advancedFilter' | 'search' | 'sort' | 'rowSelection'> & {
+        filterConditions: 1 | 2 | undefined;
+      })
+    | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
@@ -1413,6 +1421,27 @@ export const createGridApi = <T extends object,>(
       s.pagination.controller.setPageSize(pageSize);
     },
     getPageInfo: () => args?.pagination?.controller.getPageInfo() ?? null,
+    // 追加(2.2.0 / エージェントの道具を広げる): 今の表で効いている機能(シェルが決めた分 + ほかの引数から読める分)。
+    getCapabilities: () => {
+      const s = args;
+      const flags = s?.capabilities;
+      return {
+        columnFilters: flags?.columnFilters === true,
+        filterConditions: flags?.filterConditions === 2 ? 2 : 1,
+        advancedFilter: flags?.advancedFilter === true,
+        search: flags?.search === true,
+        sort: flags?.sort === true,
+        pagination: s?.pagination?.controller.getPageInfo() != null,
+        treeData: s?.treeData !== undefined,
+        rowGroups: s?.groupTree != null,
+        detailRows: s?.detailRowEnabled === true,
+        columnGroups: s?.columnGroupTree != null,
+        changeTracking: s?.changeTrackingActive === true,
+        rowSelection: flags?.rowSelection ?? false,
+        serverSide: s?.isServerSide === true,
+        readOnly: s?.readOnly === true,
+      };
+    },
 
     selectCell: (viewRowIndex, colIndex, cellOptions) => {
       const s = args;

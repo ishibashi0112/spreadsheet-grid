@@ -2,7 +2,8 @@
 //   道具の定義(名前・説明・入力の JSON Schema)と、グリッドのハンドルで動かす実行(execute)を作ります。どの AI のツール呼び出し
 //   (Claude / OpenAI / Vercel AI SDK のクライアント側の道具)にも渡せ、registerGridAgentTools でブラウザのエージェント
 //   (WebMCP = document.modelContext)へ登録できます。グリッドは AI を呼びません。
-//   - 道具: <name>_get_view(列・今の条件・件数・選択)/ <name>_set_view(見え方。/ai の答えと同じ形と検査)/ <name>_go_to_row
+//   - 道具: <name>_get_view(列・今の条件・件数・選択)/ <name>_set_view(見え方。/ai の答えと同じ形と検査)/
+//     <name>_set_advanced_filter(詳細フィルター。2.2.0)/ <name>_go_to_row
 //     (その行へ移ってセルを選ぶ)/ <name>_read_rows(読む。opt-in)/ <name>_read_selection(選んだセルを読む。opt-in)/
 //     <name>_set_cells(書く。opt-in。ハンドルの setCellValues = 貼り付けと同じ規則・元に戻す 1 回)。
 //   - 失敗は throw せず { ok: false, error } を返します(AI が読んで直せるように)。道具の説明と結果の文は AI に向けた英語
@@ -10,6 +11,7 @@
 //   - 行のデータは read_rows / read_selection を許したときだけ渡ります(上限つき)。columnHints で false の列は見せません。
 import type {
   CellCoord,
+  GridCapabilities,
   GridCellValueEdit,
   GridColumn as PublicGridColumn,
   GridExportData,
@@ -27,9 +29,29 @@ import {
   gridAskViewRules,
   isGridAskColumnsChanged,
   readGridAskAnswer,
+  resolveAskColumns,
+  type AskColumn,
   type GridAskOptions,
 } from './gridAsk';
 import { resolveGridAskLocaleText } from './gridAskLocaleText';
+import {
+  createAgentAskExtension,
+  describeAgentColumnLine,
+  gridAgentConditionRules,
+  withJoinField,
+  withSecondConditionsLast,
+} from './gridAgentFilters';
+import {
+  buildAgentAdvancedFilterSchema,
+  createAgentAdvancedFilterTypeResolver,
+  describeAgentAdvancedFilter,
+  gridAgentAdvancedFilterRules,
+  hasFixedAdvancedFilterItems,
+  readAgentAdvancedFilter,
+} from './gridAgentAdvancedFilter';
+import { listAdvancedFilterColumnKeys } from './advancedFilterShape';
+import { resolveColumnFilterConditions } from './columnFilterConditions';
+import { isSameAdvancedFilter } from './gridState';
 import { formatLocaleText } from './localeTextFilters';
 import { resolveStaticColumnEditor } from './columnEditor';
 
@@ -64,6 +86,8 @@ export type GridAgentTarget = {
   scrollToRow(viewRowIndex: number, options?: { align?: 'auto' | 'start' | 'center' | 'end' | undefined }): void;
   getExportData(options?: GridExportOptions): GridExportData;
   setCellValues(edits: readonly GridCellValueEdit[], options?: { dryRun?: boolean | undefined }): GridSetCellValuesResult;
+  /** 追加(2.2.0): 使える機能。無いハンドル(2.1 まで)は詳細フィルターを使えない・2 つ目の条件は列の filterConditions だけとして読みます。 */
+  getCapabilities?(): GridCapabilities;
 };
 
 /** `confirm` に渡す、セルを書く前の確認です。 */
@@ -329,6 +353,21 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         },
       }
     : options;
+
+  // 追加(2.2.0): 使える機能(getCapabilities の無いハンドル = 2.1 までは undefined)。
+  const capabilitiesOf = (target: GridAgentTarget): GridCapabilities | undefined => target.getCapabilities?.();
+  // 追加(2.2.0): 列に置ける条件の数(列の filterConditions > グリッドの filterConditions > 1)。
+  const conditionsResolver =
+    (capabilities: GridCapabilities | undefined) =>
+    (column: AskColumn<T>): 1 | 2 =>
+      resolveColumnFilterConditions(column.column.filterType, column.column.filterConditions, capabilities?.filterConditions);
+  const filtersAllowed = (): boolean => askOptions.allowFilter ?? true;
+  // 追加(2.2.0): 詳細フィルターの道具を使えるか(グリッドで有効 + 絞り込みを許している)。
+  const advancedFilterAllowed = (capabilities: GridCapabilities | undefined): boolean =>
+    capabilities?.advancedFilter === true && filtersAllowed();
+  // 追加(2.2.0): 詳細フィルターが AI に見せない列(columnHints で false)を使っているか(そのときは中身を見せず変えない)。
+  const usesHiddenColumns = (filter: GridState['filters']['advancedFilter']): boolean =>
+    listAdvancedFilterColumnKeys(filter).some((key) => !columnByKey.has(key));
 
   // 書ける列の説明(列定義だけで決まる。グリッドの readOnly や canEditCell は書いたときに理由が返る)。
   // 変更(実アプリの点検 AT2-09): 隠した列(画面に無い)は出しません(書くと noColumn になる)。
@@ -693,7 +732,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   const getView: GridAgentTool = {
     name: toolName('get_view'),
     description:
-      `Read how the data table is viewed now: its columns (with the filter ops each column takes), the current filters, sort, search and hidden columns, the row counts, and the selected cells.${table} ` +
+      `Read how the data table is viewed now: its columns (with the filter ops each column takes), the current filters (with second conditions, join "and" / "or"), the advanced filter, sort, search and hidden columns, the row counts, the selected cells and the grid's features.${table} ` +
       'It returns no cell data. Call it before changing the view. "otherConditions" (when present) says the rows are also narrowed or sorted in ways you cannot see.',
     inputSchema: objectSchema({}),
     annotations: { readOnlyHint: true },
@@ -703,29 +742,51 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       if (!target) {
         return notShown();
       }
-      const parts = describeGridAskPromptParts(target.getState(), askOptions);
+      const state = target.getState();
+      // 変更(2.2.0): 文字の条件の種類・2 つ目の条件・詳細フィルター・使える機能も見せます。
+      const capabilities = capabilitiesOf(target);
+      const conditionsOf = conditionsResolver(capabilities);
+      const parts = describeGridAskPromptParts(state, askOptions, createAgentAskExtension(conditionsOf));
+      const askColumns = resolveAskColumns(askOptions, state);
+      const askColumnByKey = new Map(askColumns.map((column) => [column.key, column]));
+      const advanced = state.filters.advancedFilter ?? null;
+      const advancedAllowed = advancedFilterAllowed(capabilities);
+      const advancedShown = filtersAllowed() && advanced !== null && !usesHiddenColumns(advanced);
+      const view: Record<string, unknown> = { ...parts.current };
+      if (advancedShown) {
+        view.advancedFilter = describeAgentAdvancedFilter(advanced, createAgentAdvancedFilterTypeResolver(askColumns, advanced));
+      } else if (advancedAllowed && advanced === null) {
+        view.advancedFilter = null;
+      }
       const output: GridAgentToolOutput = {
         ok: true,
         today: parts.today,
-        columns: parts.columnLines,
-        allowed: parts.permissions,
-        view: parts.current,
+        columns: parts.columnLines.map((line, index) => {
+          const column = askColumnByKey.get(parts.columnKeys[index] ?? '');
+          return column ? describeAgentColumnLine(line, conditionsOf(column)) : line;
+        }),
+        allowed: [
+          ...parts.permissions,
+          `Advanced filter: ${advancedAllowed ? `allowed (${toolName('set_advanced_filter')})` : 'not available'}.`,
+        ],
+        view,
         rowCounts: target.getRowCounts(),
         ...describeSelection(target),
+        ...(capabilities ? { features: capabilities } : {}),
       };
       if (maxEditCells > 0) {
         output.editableColumns = describeEditable(target);
       }
       // 追加(実アプリの点検 AT1-09 / AT3-08 / AT4-03): AI が見られない・変えられない条件と並び(見せない列・絞り込めない列・
       //   許していない種類)の数を伝えます(中身は渡さない)。件数がそれで絞られていることを AI が知らずに答えていた。
-      const state = target.getState();
       const shownFilters = new Set(
         ((parts.current.filters as { column: string }[] | undefined) ?? []).map((item) => item.column),
       );
       // 変更(1.21.0): 詳細フィルターも AI が見られない・変えられない条件として 1 つに数えます。
+      // 変更(2.2.0): 詳細フィルターは見せたとき(view.advancedFilter)は数えません。
       const otherFilters =
         Object.keys(state.filters.columnFilters).filter((key) => !shownFilters.has(key)).length +
-        (state.filters.advancedFilter ? 1 : 0);
+        (advanced !== null && !advancedShown ? 1 : 0);
       const otherSorts = state.sort.length - ((parts.current.sort as unknown[] | undefined)?.length ?? 0);
       const otherSearch = parts.current.search === undefined && state.filters.globalText.trim() !== '';
       if (otherFilters > 0 || otherSorts > 0 || otherSearch) {
@@ -740,17 +801,29 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     },
   };
 
+  // 変更(2.2.0): 1 列に条件 1 つの決まりは、2 つ目の条件(join)を足した決まりへ置き換えます。
+  const viewRules = [
+    ...gridAskViewRules.map((rule) =>
+      rule.startsWith('- Use at most one filter per column')
+        ? '- Use at most one filter per column with join null, except that a column whose ops include in/notIn may have one in/notIn and one other op.'
+        : rule,
+    ),
+    ...gridAgentConditionRules,
+  ];
+
   const setView: GridAgentTool = {
     name: toolName('set_view'),
     description: [
       `Change how the data table is viewed: filters (which rows to show), the sort order, a quick text search and hidden columns. It never changes the data.${table} Call ${getView.name} first to see the columns, their ops and what is allowed.`,
-      ...gridAskViewRules,
+      ...viewRules,
       '- Change filters, the sort, the search and hidden columns only when get_view says it is allowed. hide and show list column keys.',
-      'It returns the row counts after the change, any parts it could not use (dropped) and the conditions it kept as they are (kept: an advanced filter set in the grid, or the conditions of a column it cannot change).',
+      `It returns the row counts after the change, any parts it could not use (dropped) and the conditions it kept as they are (kept: the advanced filter, which ${toolName('set_advanced_filter')} changes).`,
     ].join('\n'),
-    inputSchema: buildGridAskSchema(
-      visibleColumns.map((column) => column.key),
-      false,
+    inputSchema: withJoinField(
+      buildGridAskSchema(
+        visibleColumns.map((column) => column.key),
+        false,
+      ),
     ),
     annotations: { readOnlyHint: false },
     execute: async (input, executeOptions) => {
@@ -760,7 +833,9 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         return notShown();
       }
       const before = target.getState();
-      const result = readGridAskAnswer(parseInput(input) ?? input, before, askOptions);
+      // 変更(2.2.0): 文字の条件の種類と 2 つ目の条件(join)を読みます。2 つ目は同じ答えの 1 つ目の後に読むので後ろへ並べます。
+      const ext = createAgentAskExtension(conditionsResolver(capabilitiesOf(target)));
+      const result = readGridAskAnswer(withSecondConditionsLast(parseInput(input) ?? input), before, askOptions, ext);
       if (!result.ok) {
         return fail(result.message);
       }
@@ -787,6 +862,74 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         kept: result.kept ?? [],
         rowCounts: getTarget()?.getRowCounts() ?? null,
       };
+    },
+  };
+
+  // 追加(2.2.0): 詳細フィルターを書く道具です(グリッドで詳細フィルターが有効なときだけ動く。道具の一覧はハンドルがつながる前に
+  //   作るので、一覧には常に入れ、使えないときは呼んだときに断ります)。
+  const setAdvancedFilter: GridAgentTool = {
+    name: toolName('set_advanced_filter'),
+    description: [
+      `Set the advanced filter of the data table: conditions on several columns joined by "and" or "or", with groups, for what one filter per column cannot say (for example "price over 1000 or stock under 5", or "not in Tokyo"). It never changes the data.${table} ` +
+        `Use it only when ${getView.name} says "Advanced filter: allowed"; ${getView.name} also shows the current one (view.advancedFilter). Items shown as {fixed: true} were made by the app and cannot be changed here: then you can only remove the whole advanced filter (filter: null).`,
+      ...gridAgentAdvancedFilterRules,
+      'If any condition is wrong, nothing changes and the reasons are returned. It returns the row counts after the change.',
+    ].join('\n'),
+    inputSchema: buildAgentAdvancedFilterSchema(visibleColumns.map((column) => column.key)),
+    annotations: { readOnlyHint: false },
+    execute: async (input, executeOptions) => {
+      await settle(executeOptions?.signal);
+      const target = getTarget();
+      if (!target) {
+        return notShown();
+      }
+      if (capabilitiesOf(target)?.advancedFilter !== true) {
+        return fail('The advanced filter is not available in this table (the grid does not have it turned on).');
+      }
+      if (!filtersAllowed()) {
+        return fail('Changing filters is not allowed in this table.');
+      }
+      const args = parseInput(input);
+      if (!args || !Object.prototype.hasOwnProperty.call(args, 'filter')) {
+        return fail('Give "filter": the whole advanced filter {join, items}, or null to remove it.');
+      }
+      const before = target.getState();
+      const current = before.filters.advancedFilter ?? null;
+      if (current !== null && usesHiddenColumns(current)) {
+        return fail(
+          'The current advanced filter uses columns you cannot see, so it cannot be changed here. Ask the user to change it in the grid.',
+        );
+      }
+      const askColumns = resolveAskColumns(askOptions, before);
+      const resolveType = createAgentAdvancedFilterTypeResolver(askColumns, current);
+      const read = readAgentAdvancedFilter(
+        args.filter,
+        askColumns,
+        resolveType,
+        resolveGridAskLocaleText(askOptions.localeText),
+      );
+      if (!read.ok) {
+        return fail(`Nothing was changed. ${read.errors.join(' ')}`);
+      }
+      if (read.value !== null && hasFixedAdvancedFilterItems(current, resolveType)) {
+        return fail(
+          'The current advanced filter has conditions made by the app that cannot be changed here. You can only remove the whole advanced filter (filter: null), or ask the user to change it in the grid.',
+        );
+      }
+      if (executeOptions?.signal?.aborted) {
+        return fail('Stopped. Nothing was changed.');
+      }
+      const changed = !isSameAdvancedFilter(current, read.value);
+      if (changed) {
+        target.applyState({ filters: { advancedFilter: read.value } });
+        const done = (async () => {
+          await waitForRender(executeOptions?.signal);
+          await waitForLoaded(getTarget, executeOptions?.signal);
+        })();
+        settling = done;
+        await done;
+      }
+      return { ok: true, changed, rowCounts: getTarget()?.getRowCounts() ?? null };
     },
   };
 
@@ -860,7 +1003,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     },
   };
 
-  const tools: GridAgentTool[] = [getView, setView, goToRow];
+  const tools: GridAgentTool[] = [getView, setView, setAdvancedFilter, goToRow];
 
   if (maxRows > 0) {
     tools.push({

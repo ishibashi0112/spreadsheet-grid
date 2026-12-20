@@ -58,6 +58,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `getRowNumber(rowKey)` | 行キーから、行番号の列に出ている番号(1 始まり)を返す。ラベル行(`labelRow`)は数えないので、ラベル行があると `getViewRowIndex(rowKey) + 1` とは違う。ラベル行のキーと表示に無い行は `null`。「3 行目に誤りがあります」のように、利用者が画面で見る行番号でメッセージを出すときに使う。 |
 | `getRowKey(viewRowIndex)` | 表示位置(`viewRowIndex`)から行キーを返す(`getViewRowIndex` の逆。1.14.0 から)。アクティブセル(`getActiveCell()`)や選択の行を行キーで知るのに使う。ラベル行は `rowKeyGetter` の値。範囲外・整数でない位置・グループ行・入力行(`newRow`)・serverSide でまだ読み込んでいない行は `null`。 |
 | `getRowCounts()` | 下部バーの「行 3 / 12」と同じ数 `{ shown, total, loading }`(`GridRowCounts`。1.14.0 から)。`shown` は絞り込みの後のデータの行の数(行グルーピングで閉じたグループの中の行・ツリーデータで閉じた親の下の当たった行も数える)、`total` はすべてのデータの行の数(ラベル行は数えない)。serverSide はどちらもサーバーの件数。`loading` は serverSide でサーバーから読んでいる間 `true`(条件を変えてから取り直しを始めるまでの待ち・見えている範囲の取得・保存を待つ間。行がそろっていれば `false`。clientSide はいつも `false`)。 |
+| `getCapabilities()` | 今の表で効いている機能 `GridCapabilities` を返す(2.2.0 から)。props で有効にしていても、機能が無いとき(`/lite` で部品を入れていない・`/lazy` でまだ読んでいない・その行モデルでは効かない)は `false`。AI エージェントの道具(`/ai`)が、使える操作だけを AI に見せるのに使う。形は「補助型」の `GridCapabilities`。 |
 
 > 注: `getSelectedRows()` は**セル範囲選択**に交差する行です。下の**チェックボックス行選択**(`enableRowSelection`)とは別レイヤーで、そちらは `getSelectedRowKeys()` / `getSelectedRowData()` を使います。
 

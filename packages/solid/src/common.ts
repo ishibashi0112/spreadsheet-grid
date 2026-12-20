@@ -249,6 +249,8 @@ export type {
   GridSetCellValuesOptions,
   GridSetCellValuesResult,
   GridRowCounts,
+  // 追加(2.2.0 / エージェントの道具を広げる): getCapabilities の結果(今の表で効いている機能)。
+  GridCapabilities,
   // 追加(1.15.0 / ページ送り): pagination のオプション・ページの情報(getPageInfo / onPageChange)・下部バーの ctx.pagination。
   GridPaginationOptions,
   GridPageInfo,

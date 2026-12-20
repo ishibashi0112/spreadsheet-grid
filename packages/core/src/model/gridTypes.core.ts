@@ -1658,6 +1658,42 @@ export type GridSetCellValuesResult = {
  */
 export type GridRowCounts = { shown: number; total: number; loading: boolean };
 
+// 追加(2.2.0 / エージェントの道具を広げる): getCapabilities の結果です(どの機能が今の表で効いているか)。
+/**
+ * `getCapabilities()` の結果(2.2.0 から)。今の表で効いている機能です(props と機能のセットで決まる。`/lite` で機能を入れていない
+ * 機能・`/lazy` でまだ読んでいない機能は `false`)。AI エージェントの道具が、使える操作を決めるのに使います。
+ */
+export type GridCapabilities = {
+  /** 列フィルター(`enableColumnFilter`)。 */
+  columnFilters: boolean;
+  /** 1 つの列に置ける条件の数の既定(`filterConditions`。列の `filterConditions` が勝つ)。 */
+  filterConditions: 1 | 2;
+  /** 詳細フィルター(`enableAdvancedFilter` と列フィルター)。 */
+  advancedFilter: boolean;
+  /** 全体の検索(`enableGlobalFilter`)。 */
+  search: boolean;
+  /** 並べ替え(`enableSorting`)。 */
+  sort: boolean;
+  /** ページ送り(`pagination`)。 */
+  pagination: boolean;
+  /** ツリーデータ(`treeData`)。 */
+  treeData: boolean;
+  /** 行グルーピング(列の `rowGroup`)。 */
+  rowGroups: boolean;
+  /** 展開行(`detailRow`)。 */
+  detailRows: boolean;
+  /** 列のグループ(`columnGroups`)。 */
+  columnGroups: boolean;
+  /** 変更の追跡(`trackChanges`)。 */
+  changeTracking: boolean;
+  /** 行の選択(`enableRowSelection` のときの `rowSelectionMode`。無ければ `false`)。 */
+  rowSelection: 'single' | 'multiple' | false;
+  /** serverSide の行(`dataSource`)。 */
+  serverSide: boolean;
+  /** 今は書けない(`readOnly`・`loading` の間・serverSide の `keep` の取り直しの間)。 */
+  readOnly: boolean;
+};
+
 // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(onChangesChange の引数)と、getChanges() の結果です。
 /** 未保存の変更の件数(`onChangesChange` の引数)。`rowCount` は未保存のセルがある行の数、`cellCount` はセルの数。 */
 export type GridChangesSummary = {
@@ -4542,6 +4578,14 @@ export type SpreadsheetGridHandle<T extends object> = {
    * はこのページの先頭の行の通し番号)。
    */
   getPageInfo: () => GridPageInfo | null;
+  // 追加(2.2.0 / エージェントの道具を広げる): 今の表で効いている機能(AI エージェントの道具が使える操作を決める)。
+  /**
+   * 今の表で効いている機能 `GridCapabilities` を返す(2.2.0 から)。props で有効にしていても、
+   * 機能が無いとき(`/lite` で部品を入れていない・`/lazy`
+   * でまだ読んでいない・その行モデルでは効かない)は `false`。AI エージェントの道具(`/ai`)が、
+   * 使える操作だけを AI に見せるのに使う。形は「補助型」の `GridCapabilities`。
+   */
+  getCapabilities: () => GridCapabilities;
 
   // ── フォーカス / 編集の開始 ──
   // 追加(dogfood DU-02): モーダルを閉じた後などにキーをグリッドへ戻す / 行を足してすぐ打てるように編集を始める。

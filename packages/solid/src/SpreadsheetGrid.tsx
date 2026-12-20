@@ -5129,6 +5129,15 @@ function GridShellBody<T extends object>(
     // 追加(1.21.0 / 印刷・詳細フィルター): 印刷の表の材料と、ハンドルの openAdvancedFilter(React 版と同じ)。
     print: printArgs(),
     openAdvancedFilter,
+    // 追加(2.2.0 / エージェントの道具を広げる): getCapabilities() のうち、props と機能のセットで決まる分(React 版と同じ)。
+    capabilities: {
+      columnFilters: columnFilterEnabled(),
+      filterConditions: props.filterConditions,
+      advancedFilter: advancedFilterActive(),
+      search: globalFilterEnabled(),
+      sort: enableSorting(),
+      rowSelection: enableRowSelection() ? rowSelectionMode() : (false as const),
+    },
     detailRowEnabled: detailRowEnabled(),
     detailIsExpandable: props.detailRow?.isExpandable,
     detailIndexCacheRef: engine.detailIndexCache,

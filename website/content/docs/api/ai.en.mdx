@@ -229,6 +229,10 @@ The core functions (`createGridAskRequest` / `readGridAskAnswer` / `describeGrid
 | `unreadableColumns` | `読めない列の指定({count} 件)は使えません` | `Unreadable column changes ({count}) can't be used` | Unreadable column specs. |
 | `cannotHideAll` | `すべての列は隠せません` | `All columns can't be hidden` | An answer that hides every column. |
 | `agentEditSummary` | `{count} セルを書き換えます({columns})` | `Cells to change: {count} ({columns})` | The confirmation before the agent tools write cells (the `summary` passed to `confirm` of `createGridAgentTools`. `{columns}` is the column names wrapped with `quote` and joined with `quoteSeparator`. Since 1.14.0). |
+| `secondConditionUnavailable` | `2 つ目の条件は使えない列です` | `This column takes only one condition` | The agent tools' `set_view` got a second condition for a column that can't take one (a column with `filterConditions` 1, or a choice column) (since 2.2.0). |
+| `secondConditionNeedsFirst` | `2 つ目の条件の前に 1 つ目の条件が要ります` | `A second condition needs a first condition` | Same, a second condition for a column without a first condition (since 2.2.0). |
+| `oneSecondCondition` | `2 つ目の条件は 1 列に 1 つまでです` | `Only one second condition per column` | Same, two or more second conditions for one column (since 2.2.0). |
+| `secondConditionNoValues` | `値の選択は 2 つ目の条件にできません` | `Picking values can't be a second condition` | Same, picking values (include / exclude values) written as a second condition (since 2.2.0). |
 | `operatorLabels` | (per condition) | (per condition) | The names of conditions that go into `{operator}` of `operatorUnavailable` (per condition symbol). |
 
 ### Building your own UI (`useGridAsk`) and the core functions
