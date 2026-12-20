@@ -47,6 +47,7 @@ const NONE: GridCapabilities = {
   readOnly: false,
   insertRows: false,
   deleteRows: false,
+  cellNotes: false,
   editNotes: false,
 };
 

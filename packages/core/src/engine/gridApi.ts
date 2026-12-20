@@ -1595,6 +1595,7 @@ export const createGridApi = <T extends object,>(
           readOnly: true,
           insertRows: false,
           deleteRows: false,
+          cellNotes: false,
           editNotes: false,
         };
       }
@@ -1617,6 +1618,7 @@ export const createGridApi = <T extends object,>(
         // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 読み込み中も true(その間は readOnly が true で、メソッドは 'busy')。
         insertRows: rowInsertAvailable(s),
         deleteRows: rowDeleteAvailable(s),
+        cellNotes: s.cellNotesSource !== undefined,
         editNotes: s.cellNotesSource?.onChange !== undefined,
       };
     },

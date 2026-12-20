@@ -16,7 +16,7 @@ import type {
   SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid-solid';
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
-import type { GridAgentConfirmRequest, GridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+import type { GridAgentConfirmNote, GridAgentConfirmRequest, GridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
 import { assertType, type Equal } from './expect.js';
 
 type Row = { id: string; name: string; qty: number };
@@ -37,9 +37,14 @@ export function AgentGrid(props: { rows: Row[] }) {
     allowColumnLayout: true,
     allowRowSelection: true,
     columnGroups,
+    // 2.2.0: メモを書く・行を足す・行を消す道具
+    editNotes: true,
+    addRows: { maxRows: 10 },
+    deleteRows: { maxRows: 5 },
     confirm: (request) => {
       assertType<Equal<typeof request, GridAgentConfirmRequest>>();
-      return true;
+      const notes: GridAgentConfirmNote[] | undefined = request.notes;
+      return notes === undefined || notes.every((note) => note.previous !== note.text);
     },
   });
   assertType<Equal<typeof agent, GridAgentTools>>();
@@ -50,6 +55,8 @@ export function AgentGrid(props: { rows: Row[] }) {
   createGridAgentTools({ grid: handle, columns, allowColumnLayout: 1 });
   // @ts-expect-error allowRowSelection は真偽
   createGridAgentTools({ grid: handle, columns, allowRowSelection: 'yes' });
+  // @ts-expect-error deleteRows の上限は数
+  createGridAgentTools({ grid: handle, columns, deleteRows: { maxRows: '5' } });
   return <SpreadsheetGrid ref={setHandle} rows={props.rows} columns={columns} rowKeyGetter={(row) => row.id} />;
 }
 
@@ -77,6 +84,6 @@ export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
   assertType<Equal<typeof written, GridSetCellNotesResult>>();
   // @ts-expect-error 行のキーの配列
   handle.deleteRows('A-1');
-  const flags: boolean[] = [handle.getCapabilities().insertRows, handle.getCapabilities().editNotes];
+  const flags: boolean[] = [handle.getCapabilities().insertRows, handle.getCapabilities().cellNotes, handle.getCapabilities().editNotes];
   return [inserted.rowKeys, deleted.reason, written.skipped, flags];
 };

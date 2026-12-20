@@ -56,6 +56,7 @@ export type {
 // 追加(1.14.0 / エージェントの道具): AI エージェントがグリッドを操作する道具(定義・実行・WebMCP への登録)。
 export { createGridAgentTools, registerGridAgentTools } from './logic/gridAgentTools';
 export type {
+  GridAgentConfirmNote,
   GridAgentConfirmRequest,
   GridAgentExecuteOptions,
   GridAgentTarget,

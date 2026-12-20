@@ -1787,6 +1787,8 @@ export type GridCapabilities = {
   insertRows: boolean;
   /** 行を消せる(`deleteRows`。clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない)。 */
   deleteRows: boolean;
+  /** 画面で書いたメモ(`cellNotes`。`getCellNotes` で読める。`/lite` で `cellNotesFeature` が無い表・`/lazy` でまだ読んでいない表は `false`)。 */
+  cellNotes: boolean;
   /** メモを書ける(`setCellNotes`。`cellNotes` が効いていて `onCellNotesChange` がある)。 */
   editNotes: boolean;
 };

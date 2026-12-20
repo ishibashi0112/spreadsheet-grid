@@ -40,6 +40,7 @@ export { useGridAgentTools } from './ai/useGridAgentTools';
 export type { UseGridAgentToolsOptions } from './ai/useGridAgentTools';
 export { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
 export type {
+  GridAgentConfirmNote,
   GridAgentConfirmRequest,
   GridAgentExecuteOptions,
   GridAgentTarget,

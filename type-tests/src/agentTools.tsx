@@ -1,7 +1,7 @@
 // 1.14.0 の AI エージェントの道具(/ai の useGridAgentTools / createGridAgentTools / registerGridAgentTools)と、ハンドルの getRowCounts /
 // getRowKey / setCellValues、getExportData の rows / includeRowKeys の型。2.2.0 で足したハンドルの getCapabilities と、
 // 道具のオプション allowColumnLayout / allowRowSelection / columnGroups・confirm の rowKeys の型。同じ版で足したハンドルの
-// insertRows / deleteRows / getCellNotes / setCellNotes の型。
+// insertRows / deleteRows / getCellNotes / setCellNotes の型と、道具のオプション editNotes / addRows / deleteRows・confirm の notes / rows。
 import { useEffect, useRef } from 'react';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
 import type {
@@ -24,6 +24,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid';
 import { createGridAgentTools, registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
 import type {
+  GridAgentConfirmNote,
   GridAgentConfirmRequest,
   GridAgentToolDefinition,
   GridAgentToolOutput,
@@ -56,11 +57,19 @@ export function AgentGrid({ rows }: { rows: Row[] }) {
     // 2.2.0: 行のチェックボックスを付け外しする道具
     allowRowSelection: true,
     columnGroups,
+    // 2.2.0: メモを書く・行を足す・行を消す道具
+    editNotes: { maxNotes: 20 },
+    addRows: { maxRows: 10 },
+    deleteRows: true,
     confirm: async (request) => {
       assertType<Equal<typeof request, GridAgentConfirmRequest>>();
-      // revert_changes のときは戻す行のキー
+      // revert_changes / delete_rows のときは行のキー
       const keys: readonly (string | number)[] | undefined = request.rowKeys;
-      return request.edits.length < 10 && keys === undefined;
+      // set_notes のときは前と後のメモ、add_rows / delete_rows のときは行の値
+      const notes: GridAgentConfirmNote[] | undefined = request.notes;
+      const previous: string | null | undefined = notes?.[0]?.previous;
+      const values: Record<string, unknown>[] | undefined = request.rows;
+      return request.edits.length < 10 && keys === undefined && previous !== '' && values?.length !== 0;
     },
     onToolCall: (call) => {
       assertType<Equal<typeof call.output, GridAgentToolOutput>>();
@@ -91,6 +100,17 @@ export const noLayout: UseGridAgentToolsOptions<Row> = {
 export const badRowSelection: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, allowRowSelection: 1 };
 // @ts-expect-error editCells の上限は数
 export const badLimit: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, editCells: { maxCells: '10' } };
+export const noWrites: UseGridAgentToolsOptions<Row> = {
+  grid: () => null,
+  columns,
+  editNotes: undefined,
+  addRows: undefined,
+  deleteRows: { maxRows: undefined },
+};
+// @ts-expect-error addRows の上限は maxRows
+export const badAddRows: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, addRows: { maxCells: 10 } };
+// @ts-expect-error editNotes の上限は数
+export const badNotes: UseGridAgentToolsOptions<Row> = { grid: () => null, columns, editNotes: { maxNotes: 'all' } };
 
 // 定義はサーバーで作れる(grid は無くてよい = 実行はブラウザ)
 export const definitions: GridAgentToolDefinition[] = createGridAgentTools({ grid: () => null, columns }).definitions;
@@ -168,6 +188,6 @@ export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
   // @ts-expect-error text は必須
   handle.setCellNotes([{ rowKey: 'A-1', columnKey: 'name' }]);
   const capabilities = handle.getCapabilities();
-  const flags: boolean[] = [capabilities.insertRows, capabilities.deleteRows, capabilities.editNotes];
+  const flags: boolean[] = [capabilities.insertRows, capabilities.deleteRows, capabilities.cellNotes, capabilities.editNotes];
   return [blocked, rowKeys, deleteReason, deletedNames, noteReason, flags, inserted.marked, inserted.skipped[0]?.index];
 };
