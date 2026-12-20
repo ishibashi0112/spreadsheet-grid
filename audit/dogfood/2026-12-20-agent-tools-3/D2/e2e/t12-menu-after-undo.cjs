@@ -1,0 +1,26 @@
+// 元に戻した直後の右クリック(メニューが開かないことがある?)
+const { open, show } = require('./lib.cjs')
+const q = process.argv[2] ?? ''
+const variant = process.argv[3] ?? 'tool'
+;(async () => {
+  const t = await open(q, { policy: 'yes' })
+  const { run, grid, page } = t
+  const menu = () => page.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent).length)
+  if (variant === 'tool') show('delete', (await run('parts_delete_rows', { rowKeys: ['P-0021', 'P-0024'] })).deleted)
+  if (variant === 'handle') show('delete', (await grid((g) => g.deleteRows(['P-0021', 'P-0024']))).deleted)
+  if (variant === 'edit') show('edit', (await grid((g) => g.setCellValues([{ rowKey: 'P-0021', columnKey: 'name', value: 'x' }]))).written)
+  await t.frames()
+  await page.locator('.ssg-body-row[data-row-key="P-0001"] [data-ssg-col-key="name"]').first().click()
+  await page.keyboard.press('Control+z')
+  await t.frames(4)
+  show('active', await grid((g) => { const c = g.getActiveCell(); return c && { key: g.getRowKey(c.row), col: c.col } }))
+  await page.locator('.ssg-body-row[data-row-key="P-0021"] [data-ssg-col-key="name"]').first().click({ button: 'right' })
+  await page.waitForTimeout(300)
+  show('menu items after 1st right-click', await menu())
+  await page.keyboard.press('Escape')
+  await page.locator('.ssg-body-row[data-row-key="P-0021"] [data-ssg-col-key="name"]').first().click({ button: 'right' })
+  await page.waitForTimeout(300)
+  show('menu items after 2nd right-click', await menu())
+  show('warnings', t.warnings())
+  await t.browser.close()
+})()

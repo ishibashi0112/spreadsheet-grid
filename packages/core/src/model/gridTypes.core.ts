@@ -1793,6 +1793,8 @@ export type GridCapabilities = {
   cellNotes: boolean;
   /** メモを書ける(`setCellNotes`。`cellNotes` が効いていて `onCellNotesChange` がある)。 */
   editNotes: boolean;
+  /** 行のキーが変わらない(`rowKeyGetter` がある)。`false` の表の行のキーは行の位置で、行を足す・消すと後ろの行のキーがずれる。 */
+  stableRowKeys: boolean;
 };
 
 // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(onChangesChange の引数)と、getChanges() の結果です。
@@ -4941,19 +4943,28 @@ export type SpreadsheetGridHandle<T extends object> = {
    * 使えるのは右クリックの標準の項目「行を挿入」と同じ表(clientSide・`onRowsChange` と `createRow`
    * があり、ツリーデータでも行グルーピングでもない。無ければ `'unavailable'`)で、`readOnly` の間は
    * `'readOnly'`、`loading` の間は `'busy'`。足すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1
-   * 回で戻る。`trackChanges={{ rows: true }}` では追加の印)で、
-   * 足した最初の行のセル(アクティブセルの列、無ければ最初のデータの列)を選んでその行まで動かす。
-   * 足した行が絞り込みで隠れることもある(行は足す)。返り値 `GridInsertRowsResult` =
-   * `{ inserted, rowKeys, skipped, marked, reason? }`、`rowKeys` は足した行のキー、`skipped`
-   * は入れなかった値の `{ index, columnKey, reason, message? }`(`index` は `values` の番号、
-   * `reason` は `'noColumn'` / `'readOnly'` / `'notOption'` / `'invalid'`)、`marked`
-   * は入れたが入力の検査(`validationMode: 'mark'`)に掛かった値の `{ rowKey, columnKey, message }`、
-   * `reason` は足さなかったときだけ(`'unavailable'` / `'readOnly'` / `'busy'` / `'notShown'` /
-   * `'tooMany'`)。`dryRun: true` は足さずに同じ結果を返す(`createRow` は呼ぶ。`rowKeys` は空)。
-   * 続けて呼ぶと(描き直す前でも)前の変更に重ねる(`rowKeyGetter` の無い表で `before` / `after`
-   * を渡したときは、前の変更が描かれるまで `'busy'`。行のキーが位置なので)。`canEditCell` の
-   * `rowIndex` は足す位置(`rows` の中の番号)。
-   * 足した行のキーが今の行と重なっても調べない(`createRow` で重ならないキーを作る)。
+   * 回で戻る。`trackChanges={{ rows: true }}` では追加の印)で、描いた後に、
+   * 足した行のうち今の表示にある最初の行のセル(アクティブセルの列、無ければ最初のデータの列)
+   * を選んでその行まで動かす(ほかのページならページを替える)。
+   * 足した行が絞り込みで隠れることもあり(行は足す)、表示にある行が無ければ選択は動かさない。
+   * セルの編集中は選ばない(打っている人のエディタとアクティブセルを離さないため)。返り値
+   * `GridInsertRowsResult` = `{ inserted, rowKeys, skipped, marked, reason? }`、`rowKeys`
+   * は足した行のキー、`skipped` は入れなかった値の `{ index, columnKey, reason, message? }`(`index`
+   * は `values` の番号、`reason` は `'noColumn'` / `'readOnly'` / `'notOption'` / `'invalid'`)、
+   * `marked` は入れたが入力の検査(`validationMode: 'mark'`)に掛かった値の
+   * `{ rowKey, columnKey, message }`、`reason` は使えない・足せないときだけ(`'unavailable'` /
+   * `'readOnly'` / `'busy'` / `'notShown'` / `'tooMany'`。`count` が 0 以下か `values`
+   * が空の配列のときは何も足さず、`reason` も無い。`count` の小数は切り捨てる)。`dryRun: true`
+   * は足さずに同じ結果を返す(`createRow` は呼ぶ。`rowKeys` は空で、`marked` の `rowKey` は
+   * `createRow` が作った、表には入らない行のキー)。続けて呼ぶと(描き直す前でも)
+   * 前の変更に重ねる(`rowKeyGetter` の無い表で `before` / `after` を渡したときは、`dryRun`
+   * も前の変更が描かれるまで `'busy'`。行のキーが位置なので)。返した `rowKeys` を `before` /
+   * `after`・`deleteRows`・`setCellNotes`
+   * に渡すのは表が描き直した後にする(同じ同期の処理の中ですぐ渡すと、まだ表示に無いので
+   * `'notShown'`)。`rowKeyGetter` の無い表では、位置を指定して足すと後ろの行のキー(位置)
+   * がずれる(`getCapabilities().stableRowKeys` が `false`)。`canEditCell` の `rowIndex`
+   * は足す位置(`rows` の中の番号)。足した行のキーが今の行と重なっても調べない(`createRow`
+   * で重ならないキーを作る)。
    */
   insertRows: (options?: GridInsertRowsOptions | undefined) => GridInsertRowsResult;
   /**
@@ -4964,12 +4975,14 @@ export type SpreadsheetGridHandle<T extends object> = {
    * ツリーデータでない。行グルーピングの表は消せる。無ければ `'unavailable'`)で、`readOnly` の間は
    * `'readOnly'`、`loading` の間は `'busy'`。消すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1
    * 回で戻る。`trackChanges={{ rows: true }}` では削除として数える)で、
-   * 消した後は消した最初の行の位置のセルを選ぶ。返り値 `GridDeleteRowsResult` =
+   * 消した後は消した最初の行の位置のセルを選ぶ(列はアクティブセルの列、無ければ最初のデータの列。
+   * ほかのページの行ならページを替える。セルの編集中は選ばない)。返り値 `GridDeleteRowsResult` =
    * `{ deleted, rows, skipped, reason? }`(`rows` は消した行(渡したキーの順)、`reason`
    * は消さなかったときだけ)。`options.dryRun: true` は消さずに同じ結果を返す(`rows` は消す行。
-   * 描いた `rows` から読むので、前の変更がまだ描かれていなければ前の値)。メモ(`cellNotes`)
-   * は配列に残る。続けて呼ぶと(描き直す前でも)前の変更に重ねる(`rowKeyGetter` の無い表では、
-   * 前の変更が描かれるまで `'busy'`。行のキーが位置なので)。
+   * 描いた `rows` から読むので、行のキーのある表で前の変更がまだ描かれていなければ前の値)。
+   * メモ(`cellNotes`)は配列に残る。続けて呼ぶと(描き直す前でも)前の変更に重ねる(`rowKeyGetter`
+   * の無い表では、`dryRun` も前の変更が描かれるまで `'busy'`。行のキーが位置なので、
+   * 消すと後ろの行のキーがずれる)。
    */
   deleteRows: (
     rowKeys: readonly GridRowKey[],
@@ -5169,7 +5182,8 @@ export type SpreadsheetGridHandle<T extends object> = {
   /**
    * 画面で書けるメモ(`cellNotes`)のうち、今効いているものを返す(2.2.0 から。AI エージェントの道具
    * `read_rows` が使う)。同じセルに 2 つあれば後のもの、文が空白だけのメモは除く。列の `cellNote`
-   * のメモは入らない。`cellNotes` を使わない表は `[]`。
+   * のメモは入らない。`cellNotes` を使わない表と、`/lazy` でメモの機能をまだ読んでいない表は
+   * `[]`(開発時の警告も出さない)。
    */
   getCellNotes: () => GridCellNote[];
   /**
@@ -5178,13 +5192,13 @@ export type SpreadsheetGridHandle<T extends object> = {
    * あるセルは直し、空(空白だけ)の `text` は消す。変わるごとに `onCellNotesChange(next, change)` を
    * 1 回呼ぶ(`next` は前の変更を重ねた配列。画面で書いたときと同じ形)。元に戻す(`Ctrl/Cmd+Z`)
    * の履歴には入らない。書けるのは今の表示にあるデータの行(ほかは `'notShown'`。`cellNotes`
-   * を使わない表もすべて)の、表示している利用側の列(`'noColumn'`)だけ。`readOnly: true` のメモと
-   * `onCellNotesChange` の無い表は `'readOnly'`、今と同じは `'unchanged'`(`readOnly` prop
-   * の表でも書ける)。セルの結合に隠れたセルにも書けるが、
-   * 結合が解けるまで表には出ない(`setCellValues` と同じく結合の左上へ付け替えない)。返り値
-   * `GridSetCellNotesResult` = `{ written, skipped }`(`skipped` は
-   * `{ rowKey, columnKey, reason }`)。`options.dryRun: true` は書かずに同じ結果を返す。
-   * 続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。
+   * を使わない表と、`/lazy` でメモの機能をまだ読んでいない表はすべて。開発時の警告は出さない)の、
+   * 表示している利用側の列(`'noColumn'`)だけ。`readOnly: true` のメモと `onCellNotesChange`
+   * の無い表は `'readOnly'`、今と同じは `'unchanged'`(`readOnly` prop の表でも書ける)。
+   * セルの結合に隠れたセルにも書けるが、結合が解けるまで表には出ない(`setCellValues`
+   * と同じく結合の左上へ付け替えない)。返り値 `GridSetCellNotesResult` =
+   * `{ written, skipped }`(`skipped` は `{ rowKey, columnKey, reason }`)。`options.dryRun: true`
+   * は書かずに同じ結果を返す。続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。
    */
   setCellNotes: (
     edits: readonly GridCellNoteEdit[],
@@ -6703,10 +6717,10 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは
    * `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange`
    * は位置だけ動いたときは呼ばれない。clientSide だけ(serverSide は取り直すまで並びが変わらないので
-   * `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に)。
-   * `'row'` では、並べ替えの列を編集して確定してその行が動いたとき、`Enter`
-   * は確定する前の並びで下にあった行へ、`Tab` は編集した行の隣のセルへ動く(`'position'`
-   * は確定した後の並びのその位置の下 / 隣)。
+   * `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。
+   * `rowKeyGetter` が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、
+   * 並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、
+   * `Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。
    *
    * @defaultValue `'position'`(差分の表示の `changedOnly` では `'row'`)
    */

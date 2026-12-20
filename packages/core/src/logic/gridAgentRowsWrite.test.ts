@@ -58,6 +58,7 @@ const capabilities = (overrides: Partial<GridCapabilities> = {}): GridCapabiliti
   deleteRows: true,
   cellNotes: true,
   editNotes: true,
+  stableRowKeys: true,
   ...overrides,
 });
 
@@ -67,6 +68,10 @@ type FakeOptions = {
   filter?: ((row: Row) => boolean) | undefined;
   notes?: GridCellNote[] | undefined;
   secret?: boolean | undefined;
+  // 画面に無い列(行のグループのまとめに使った列など。エクスポートには入る)。
+  offScreen?: readonly string[] | undefined;
+  // 道具が能力を読んだ後から読み込み中にする(道具は始めに読み込みの終わりを待つため)。
+  loadingAfterCapabilities?: boolean | undefined;
 };
 
 const fake = (options: FakeOptions = {}) => {
@@ -80,6 +85,7 @@ const fake = (options: FakeOptions = {}) => {
   }));
   let notes: GridCellNote[] = options.notes ?? [];
   let nextId = 100;
+  let capabilitiesRead = false;
   const viewRows = () => rows.filter((row) => !options.filter || options.filter(row));
   const getExportData = vi.fn((exportOptions?: GridExportOptions) => {
     const all = viewRows();
@@ -184,17 +190,20 @@ const fake = (options: FakeOptions = {}) => {
   const target: GridAgentTarget = {
     getState: () => state,
     applyState: vi.fn(),
-    getRowCounts: () => ({ shown: viewRows().length, total: rows.length, loading: false }),
+    getRowCounts: () => ({ shown: viewRows().length, total: rows.length, loading: capabilitiesRead && options.loadingAfterCapabilities === true }),
     getRowKey: (index) => viewRows()[index]?.id ?? null,
     getViewRowIndex: (key) => viewRows().findIndex((row) => row.id === key),
-    getColIndex: (key) => COLUMN_KEYS.indexOf(key as (typeof COLUMN_KEYS)[number]),
+    getColIndex: (key) => (options.offScreen?.includes(key) ? -1 : COLUMN_KEYS.indexOf(key as (typeof COLUMN_KEYS)[number])),
     getActiveCell: () => null,
     getSelection: () => null,
     revealRow: vi.fn(),
     scrollToRow: vi.fn(),
     getExportData,
     setCellValues: vi.fn(() => ({ written: 0, skipped: [], marked: [] })),
-    getCapabilities: () => capabilities(options.caps),
+    getCapabilities: () => {
+      capabilitiesRead = true;
+      return capabilities(options.caps);
+    },
     getCellNotes,
     setCellNotes,
     insertRows,
@@ -358,7 +367,7 @@ describe('set_notes(2.2.0)', () => {
       ],
     });
     expect(output).toMatchObject({ ok: true, written: 2 });
-    expect(requests[0]?.summary).toBe('2 件のメモを書き換えます(「名前」「価格」)');
+    expect(requests[0]?.summary).toBe('2 件のメモを変えます(「名前」「価格」)');
     expect(requests[0]?.edits).toEqual([]);
     expect(requests[0]?.notes).toEqual([
       { rowKey: 1, columnKey: 'name', text: '後の文', previous: '前の文' },
@@ -496,7 +505,7 @@ describe('add_rows(2.2.0)', () => {
       },
     });
     const output = await run(agent, 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: null });
-    expect(output.error).toContain('cannot be edited now');
+    expect(output.error).toContain('read-only now');
     expect(output.error).toContain('Nothing was added');
   });
 });
@@ -540,7 +549,7 @@ describe('delete_rows(2.2.0)', () => {
       },
     });
     const output = await run(agent2, 'grid_delete_rows', { rowKeys: [1] });
-    expect(output.error).toContain('cannot be edited now');
+    expect(output.error).toContain('read-only now');
     expect(later.rows()).toHaveLength(4);
   });
 
@@ -573,5 +582,77 @@ describe('delete_rows(2.2.0)', () => {
     const declined = agentOf(grid.target, { confirm: () => false });
     expect((await run(declined, 'grid_delete_rows', { rowKeys: [2] })).error).toContain('declined');
     expect(grid.rows().some((row) => row.id === 2)).toBe(true);
+  });
+});
+
+// 追加(2.2.0 の実アプリの点検): 断りの文・行のキーがずれた後・同じキー・消した行の列。
+describe('行を足す・消す道具の点検の直し(2.2.0)', () => {
+  it('読み取り専用と、待てばよいとき(読み込み中・前の変更がまだ表に出ていない)を分けて断る(D3-03)', async () => {
+    const locked = fake({ caps: { readOnly: true } });
+    expect((await run(agentOf(locked.target), 'grid_delete_rows', { rowKeys: [1] })).error).toContain('read-only now');
+    const loading = fake({ caps: { readOnly: true }, loadingAfterCapabilities: true });
+    const waiting = await run(agentOf(loading.target), 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: null });
+    expect(waiting.error).toContain('not ready');
+    expect(waiting.error).toContain('Try again in a moment');
+    const busy = fake();
+    busy.insertRows.mockReturnValueOnce({ inserted: 0, rowKeys: [], skipped: [], marked: [], reason: 'busy' });
+    expect((await run(agentOf(busy.target), 'grid_add_rows', { rows: [{ cells: [] }], before: 1, after: null })).error).toContain(
+      'does not show the previous change yet',
+    );
+  });
+
+  it('使えない表は理由(サーバーから読む・ツリー・行のグループ)を言う(D3-09 / D4-06)', async () => {
+    const add = async (caps: Partial<GridCapabilities>) =>
+      (await run(agentOf(fake({ caps }).target), 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: null })).error;
+    const del = async (caps: Partial<GridCapabilities>) => (await run(agentOf(fake({ caps }).target), 'grid_delete_rows', { rowKeys: [1] })).error;
+    expect(await add({ insertRows: false, serverSide: true })).toContain('loads its rows from a server');
+    expect(await del({ deleteRows: false, serverSide: true })).toContain('loads its rows from a server');
+    expect(await add({ insertRows: false, treeData: true })).toContain('it is a tree');
+    expect(await add({ insertRows: false, rowGroups: true })).toContain('grouped now');
+    expect(await del({ deleteRows: false, rowGroups: true })).toContain('deleting rows is off');
+    expect(await add({ insertRows: false })).toContain('adding rows is off');
+  });
+
+  it('キーが行の位置の表では、位置を指定して足した・消した後は読み直すまで行のキーを受けない(D3-01)', async () => {
+    const grid = fake({ caps: { stableRowKeys: false } });
+    const agent = agentOf(grid.target, { readSelection: true });
+    // 末尾に足してもキーはずれない。
+    const tail = await run(agent, 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: null });
+    expect(tail.ok).toBe(true);
+    expect(tail.keysNote).toBeUndefined();
+    const added = await run(agent, 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: 1 });
+    expect(added).toMatchObject({ ok: true, added: 1 });
+    expect(added.keysNote).toContain('new keys now');
+    const blocked = await run(agent, 'grid_delete_rows', { rowKeys: [2] });
+    expect(blocked.error).toContain('Read the rows again');
+    expect(blocked.error).toContain('grid_read_rows, grid_read_selection or grid_get_view (activeCell)');
+    expect(grid.rows().some((row) => row.id === 2)).toBe(true);
+    expect((await run(agent, 'grid_set_notes', { notes: [{ rowKey: 1, column: 'name', text: 'x' }] })).error).toContain('Read the rows again');
+    // index で動くのは今の表から引くので受ける。
+    expect((await run(agent, 'grid_go_to_row', { rowKey: null, index: 0, column: null })).ok).toBe(true);
+    // 読み直せば受ける。
+    expect((await run(agent, 'grid_read_rows', { start: 0, count: 10, columns: null })).ok).toBe(true);
+    const deleted = await run(agent, 'grid_delete_rows', { rowKeys: [2] });
+    expect(deleted).toMatchObject({ ok: true, deleted: 1 });
+    expect(deleted.keysNote).toContain('new keys now');
+    // get_view では読み直したことにならない(read_rows / read_selection があるとき)。
+    expect((await run(agent, 'grid_get_view', {})).ok).toBe(true);
+    expect((await run(agent, 'grid_delete_rows', { rowKeys: [3] })).error).toContain('Read the rows again');
+    expect((await run(agent, 'grid_read_selection', {})).ok).toBe(true);
+    expect((await run(agent, 'grid_delete_rows', { rowKeys: [3] })).ok).toBe(true);
+    // キーの変わらない表では止めない。
+    const stable = fake();
+    const agent2 = agentOf(stable.target);
+    expect((await run(agent2, 'grid_add_rows', { rows: [{ cells: [] }], before: 1, after: null })).keysNote).toBeUndefined();
+    expect((await run(agent2, 'grid_delete_rows', { rowKeys: [2] })).ok).toBe(true);
+  });
+
+  it('同じキーは 1 つに数え、消した行の列は read_rows と同じ(画面に無いグループの列も入る)', async () => {
+    const grid = fake({ offScreen: ['status'] });
+    const agent = agentOf(grid.target, { deleteRows: { maxRows: 1 } });
+    const output = await run(agent, 'grid_delete_rows', { rowKeys: [1, 1] });
+    expect(output).toMatchObject({ ok: true, deleted: 1 });
+    expect(output.columns).toEqual(['name', 'price', 'status', 'total']);
+    expect(output.rows).toEqual([{ key: 1, cells: ['品 1', '100', '在庫あり', '200'] }]);
   });
 });

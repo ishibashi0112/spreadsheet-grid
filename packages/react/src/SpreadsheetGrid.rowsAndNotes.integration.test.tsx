@@ -338,6 +338,104 @@ describe('deleteRows', () => {
   });
 });
 
+// 追加(2.2.0 の実アプリの点検): 足した行・消した後の選び方、編集中、ページ送り、行のグループ、キーの無い表の dryRun。
+describe('insertRows / deleteRows の選び方(2.2.0 の実アプリの点検)', () => {
+  it('insertRows は足した行のうち表示にある最初の行を選び、どれも表示に無ければ選択を動かさない(D1-03 / D2-06)', () => {
+    // 'a' は alpha / beta / gamma すべてに当たる。
+    const { ref } = setup({ enableGlobalFilter: true, initialState: { filters: { globalText: 'a' } } });
+    act(() => {
+      ref.current!.selectCell(0, 1);
+    });
+    act(() => {
+      ref.current!.insertRows({ values: [{ name: 'zzz' }, { name: 'ab' }] });
+    });
+    // 'zzz' は絞り込みで隠れ、'ab' が 4 行目に出る。
+    expect(currentRows.map((row) => row.id)).toEqual([1, 2, 3, 100, 101]);
+    expect(ref.current!.getActiveCell()).toEqual({ row: 3, col: 1 });
+    act(() => {
+      ref.current!.insertRows({ values: [{ name: 'yyy' }] });
+    });
+    expect(currentRows).toHaveLength(6);
+    expect(ref.current!.getActiveCell()).toEqual({ row: 3, col: 1 });
+  });
+
+  it('人が打っている間は insertRows / deleteRows が選択を動かさない(D1-01 / D1-02 / D3-11)', () => {
+    const { ref, container } = setup();
+    act(() => {
+      ref.current!.selectCell(1, 0);
+    });
+    act(() => {
+      ref.current!.startEditing();
+    });
+    expect(container.querySelector('.ssg-root input')).not.toBeNull();
+    act(() => {
+      ref.current!.insertRows({ values: [{ name: 'x' }] });
+    });
+    act(() => {
+      ref.current!.deleteRows([3]);
+    });
+    expect(currentRows.map((row) => row.id)).toEqual([1, 2, 100]);
+    expect(ref.current!.getActiveCell()).toEqual({ row: 1, col: 0 });
+    expect(container.querySelector('.ssg-root input')).not.toBeNull();
+  });
+
+  it('deleteRows はほかのページの行なら、そのページへ替えて最初の行の位置を選ぶ(D1-04 / D4-02)', () => {
+    const { ref } = setup({ pagination: { pageSize: 2 } });
+    act(() => {
+      ref.current!.insertRows({ count: 2 });
+    });
+    // 1, 2 | 3, 100 | 101
+    act(() => {
+      ref.current!.setPage(0);
+    });
+    act(() => {
+      ref.current!.selectCell(0, 1);
+    });
+    act(() => {
+      ref.current!.deleteRows([100]);
+    });
+    expect(currentRows.map((row) => row.id)).toEqual([1, 2, 3, 101]);
+    expect(ref.current!.getPageInfo()?.page).toBe(1);
+    // ハンドルの行の番号は通し番号(100 を消した位置には 101 が来る)。
+    expect(ref.current!.getActiveCell()).toEqual({ row: 3, col: 1 });
+    expect(ref.current!.getRowKey(3)).toBe(101);
+  });
+
+  it('行のグループの表で、アクティブセルが無ければ最初のデータの列を選ぶ(自動グループの列ではない。D2-07)', () => {
+    const grouped = columns.map((column) => (column.key === 'status' ? { ...column, rowGroup: true } : column));
+    const { ref } = setup({ columns: grouped });
+    act(() => {
+      ref.current!.expandAllGroups();
+    });
+    act(() => {
+      ref.current!.deleteRows([2]);
+    });
+    expect(currentRows.map((row) => row.id)).toEqual([1, 3]);
+    const col = ref.current!.getActiveCell()?.col;
+    expect(col).toBe(ref.current!.getColIndex('name'));
+    expect(col).toBeGreaterThan(0);
+  });
+
+  it('rowKeyGetter の無い表は、前の変更が描かれる前の dryRun も busy(D3-04)', () => {
+    const { ref } = setup({ rowKeyGetter: undefined });
+    let dryInsert: ReturnType<SpreadsheetGridHandle<Row>['insertRows']> | undefined;
+    let dryDelete: ReturnType<SpreadsheetGridHandle<Row>['deleteRows']> | undefined;
+    act(() => {
+      ref.current!.deleteRows([0]);
+      dryInsert = ref.current!.insertRows({ values: [{ name: 'x' }], before: 1, dryRun: true });
+      dryDelete = ref.current!.deleteRows([1], { dryRun: true });
+    });
+    expect(dryInsert?.reason).toBe('busy');
+    expect(dryDelete?.reason).toBe('busy');
+    // 描いた後なら位置で引ける。
+    act(() => {
+      dryDelete = ref.current!.deleteRows([1], { dryRun: true });
+    });
+    expect(dryDelete?.rows.map((row) => row.id)).toEqual([3]);
+    expect(ref.current!.getCapabilities().stableRowKeys).toBe(false);
+  });
+});
+
 describe('getCellNotes / setCellNotes', () => {
   type NotesHarnessProps = {
     gridRef: Ref<SpreadsheetGridHandle<Row>>;

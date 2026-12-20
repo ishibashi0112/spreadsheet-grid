@@ -12,7 +12,7 @@
 | 2 | ハンドルの `insertRows` / `deleteRows` / `getCellNotes` / `setCellNotes`・`getCapabilities` の `insertRows` / `deleteRows` / `editNotes`(core・React 版・Solid 版)・テスト・API リファレンス(日本語・英語)・型のテスト | 済み(下の「段 2」) |
 | 3 | 道具 `set_notes` / `add_rows` / `delete_rows`(opt-in、`confirm` を通す)・`read_rows` のメモ | 済み(下の「段 3」) |
 | 4 | ガイド・サイトのデモとプレイグラウンド・CHANGELOG・Skill | 済み(下の「段 4」) |
-| 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 見直しの直しまで済み(下の「段 5」)。ハーネス・実アプリはまだ |
+| 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 済み(下の「段 5」。見直しと実アプリの所見はすべて直すかドキュメントに書いた。大きさは上限を超える = PR のときに聞く) |
 | 6 | PR・マージの OK | まだ |
 
 ## 決めたこと
@@ -75,4 +75,53 @@ core(R1)と React 版・Solid 版・ドキュメント(R2)の 2 系統。高は�
 | R2-08 | 低 | R1-01 と同じ | R1-01 |
 
 - ゲート(直した後): tsc ×2 0・eslint 0・`vp test` 398 ファイル / 4,862 件・Solid 版 typecheck・test・test:ssr 15・test:prod 615。build:lib。
-- 大きさ(`size:check`、上限を超える = PR でユーザーに聞く): full 298.13 / lite 133.50 / standard 163.37 / lazy 189.34 / ai 15.71 / ai-agent 38.25 / solid-full 323.28 / solid-lite 144.51 / solid-standard 179.84 / solid-lazy 206.32 / solid-ai 16.41KB。
+- 大きさ(見直しの直しの後、`size:check`、上限を超える = PR でユーザーに聞く): full 298.13 / lite 133.50 / standard 163.37 / lazy 189.34 / ai 15.71 / ai-agent 38.25 / solid-full 323.28 / solid-lite 144.51 / solid-standard 179.84 / solid-lazy 206.32 / solid-ai 16.41KB。
+
+### 実アプリ 4 本の点検
+
+pack した版(版の番号は 2.1.0 のまま)を新しいアプリに入れ、ガイドと API リファレンスだけを読んで作った形で、本物の Chromium(Playwright)から AI の代わりに道具とハンドルを呼んだ。アプリのソースと記録は `audit/dogfood/2026-12-20-agent-tools-3/`(D1〜D4 の `NOTES.md`)。高は無し、中 3・低 14・文書 9・要望 7(同じ所見を 3 本で見つけた `confirm` の `createRow` の回数を含む)。
+
+| アプリ | 中身 |
+| --- | --- |
+| D1 | React 19 + Vite の発注の入力表(ページ送り・絞り込み・入力しながらの `add_rows`) |
+| D2 | Solid 2.0 の部品の在庫表(signal / `createStore` の行・行グルーピング・ツリーデータ・元に戻す) |
+| D3 | Next.js 16 App Router(行のキーの無い表・行グルーピング・展開行・メモだけの `/lite`) |
+| D4 | React 18.3 + Vite 7(`/lazy` と全部入り・serverSide・StrictMode・偽の WebMCP) |
+
+| ID | 重さ | 所見 | 対応 |
+| --- | --- | --- | --- |
+| D1-01 | 中 | 人がセルに打っている間に `add_rows` / `insertRows` の行がほかのページに入ると、ページが替わってエディタが閉じ、打った文字が消えた | 直した(編集の間は足した行・消した後の所を選ばず、ページも替えない) |
+| D1-02 / D3-11 | 低 | 同じ場面でページが替わらないとき、アクティブセルは足した行へ移り、エディタは元の行に残った | 直した(D1-01 と同じ) |
+| D1-03 / D2-06 / D4-03 | 低 | 足した最初の行が絞り込みで隠れると、見えている後の足した行を選ばなかった | 直した(足した行のうち表示にある最初の行を選ぶ) |
+| D1-04 / D4-02 | 低 | ほかのページの行を消すと、ページもアクティブセルも動かなかった | 直した(消した最初の行の位置のページへ替えてから選ぶ) |
+| D1-05 / D2-03 / D3-05 / D4-01 | 文書 | `confirm` のある `add_rows` は `createRow` を足す行ごとに 1 回多く呼ぶ(ドキュメントは「1 回多く」) | ドキュメント(API リファレンス・ガイド) |
+| D1-06 / D2-02 | 低 / 文書 | `insertRows` が返したキーは、アプリが描き直すまで次の呼び出しで `'notShown'` | ドキュメント(描き直した後に使える) |
+| D2-01 | 低 | ハンドル・道具で変えた後の元に戻す / やり直すは、呼んだときの選択へ戻る(1.14.0 の `setCellValues` から同じ) | 記録だけ(次の候補) |
+| D2-04 / D3-08 | 文書 | 道具は閉じたグループの中の行を開いてから書く・消すが、ハンドルは `'notShown'` で断る。ドキュメントに無かった | ドキュメント(道具は開く・ハンドルは開かない) |
+| D2-05 | 低 | `count: 0` / 負 / `values: []` は `reason` が無く、`count: 1.5` は黙って 1 行 | ドキュメント(何も足さない呼び出しは理由なし・小数は切り捨て) |
+| D2-07 | 低 | 行グルーピングでアクティブセルが無いときに消すと、合成の自動グループ列を選んだ | 直した(最初のデータの列) |
+| D2-08 | 文書(2.2.0 ではない) | Solid 版の README / サイトは store の行を `s.rows = next` で替えると開発時に `IMMUTABLE_UPDATE_IN_STORE` が出ると書くが、何度足し・消し・元に戻しても出なかった(solid-js の `diagnostics.json` では条件が "attribution enabled"。確かではない) | 記録だけ(この作業の範囲の外) |
+| D3-01 | 中 | `rowKeyGetter` の無い表では行のキーが位置で、行を足す・消すとずれるのに、道具の説明・結果・ドキュメントのどこにも無かった | 直した(`getCapabilities()` の `stableRowKeys`、`add_rows` / `delete_rows` の結果の `keysNote`、読み直すまで行のキーを使う道具を断る、ドキュメント) |
+| D3-02 | 中 | キーの無い表で、人が打っている間に上の行が消える・足されると、確定した文字が別の行に入る(前から同じ) | ドキュメント(`activeCellFollows` と「編集中に行が動いた・消えたとき」、ガイドは `rowKeyGetter` を勧める) |
+| D3-03 | 低 | キーの無い表でアプリが行を後から入れると、続けた道具が「読み取り専用か読み込み中」と断った | 直した(読み取り専用と「まだ前の変更を描いていない」を別の文に) |
+| D3-04 | 低 | キーの無い表で、描き直す前の `dryRun` が成功の結果を返した | 直した(`dryRun` も `'busy'`) |
+| D3-06 | 要望 | 見せない列に `createRow` が既定値(0)を入れる表では、AI は足した行も消せない | ドキュメント(0 も値として数える) |
+| D3-07 | 低 | 行グルーピングの表で `delete_rows` の `columns` / `rows` にまとめた列が入らなかった | 直した(`read_rows` と同じ列) |
+| D3-09 / D4-06 | 要望 | 足せない・消せない理由が「この表では切ってある」だけで、行グルーピング・ツリー・serverSide のためと分からない | 直した(理由を文に入れた) |
+| D3-10 | 要望(自信なし) | 展開行を開いた行を消して元に戻すと、展開行は閉じたまま | 記録だけ |
+| D3-12 | 要望 | `set_notes` の確かめの要約が足す・消すときも「書き換えます」 | 直した(「変えます」) |
+| D4-04 | 低 | `/lazy` でメモを使わない表の `getCellNotes()` / `setCellNotes()` が開発時に「機能をまだ読み込んでいない」と警告した | 直した(警告の表から外した。読む前は `[]` / すべて `'notShown'`) |
+| D4-05 | 低 | `dryRun` の `marked` に表に入らない行のキーが入る | ドキュメント |
+| D4-07 | 要望 | 見せない列にメモがある行も消せる(メモは `cellNotes` に残る) | ドキュメント |
+
+### ハーネスと 2.1.0 との比べ
+
+| 確かめ | 結果 |
+| --- | --- |
+| `t-agent-tools.mjs`(2.2.0 の行とメモのページ `?s=basic&n=60&tc=rows` を足して 123 項目) | Chromium は React 版・Solid 版とも 123 / 123(本物の WebMCP を含む)、Firefox(geckodriver)と WebKitGTK は両版とも 119 / 119(WebMCP は SKIP) |
+| 2.1.0 との `t-diff.mjs`(`SSG_DIFF_HTML=1`、前 = 2.1.0 のタグの作業ツリー、後 = この作業。全部入りの入口・既定の 5 シナリオ × 種 8、120 手ずつ) | React 版 38 / 40。grouping 種 5 は日付のエディタの `aria-invalid` と `aria-controls` の属性の並びだけ(回し直しても同じ、PR #125 の比べと同じ差)、detail 種 6 は行番号のホバーの印で回し直すと出ない。Solid 版 37 / 40: label 種 7(`End`)・label 種 8(作った行の数 33 と 36)・detail 種 1(日付のエディタ)は、1 本ずつ回し直すとどれも差なし(2.1.0 どうしも差なし)。label 種 7 は PR #125 の比べでも出た揺れ |
+
+### ゲートと大きさ(段 5 の最後)
+
+- tsc ×2 0・eslint 0・`vp test` 398 ファイル / 4,872 件・Solid 版 typecheck 0・test 68 ファイル / 615 件・test:ssr 11 ファイル / 15 件・test:prod 615 件・build:lib・`examples:check` 4 つ・`types:check`(React 版 11 通り・Solid 版 10 通り)・サイトの `next build`。
+- `size:check` は上限だけが外れる: full 298.34 / lite 133.70 / standard 163.69 / lazy 189.60 / ai 15.71 / ai-agent 38.72 / solid-full 323.47 / solid-lite 144.74 / solid-standard 180.05 / solid-lazy 206.63 / solid-ai 16.41KB(上限 296.1 / 131.8 / 161.6 / 187.3 / 16.2 / 35.3 / 321.2 / 142.9 / 178.2 / 204.3 / 16.9)。段 4 からの +0.4〜0.5KB は実アプリの所見の直し(行のキーの守り・ページの切り替え・理由の文)。

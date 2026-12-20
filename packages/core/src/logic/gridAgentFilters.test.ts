@@ -36,6 +36,7 @@ const capabilities = (overrides: Partial<GridCapabilities> = {}): GridCapabiliti
   deleteRows: false,
   cellNotes: false,
   editNotes: false,
+  stableRowKeys: true,
   ...overrides,
 });
 

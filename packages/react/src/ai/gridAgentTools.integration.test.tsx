@@ -1148,7 +1148,7 @@ describe('メモの書き込みと行の追加・削除の道具(2.2.0)', () => 
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({
         tool: 'inv_set_notes',
-        summary: '2 件のメモを書き換えます(「品名」「在庫数」)',
+        summary: '2 件のメモを変えます(「品名」「在庫数」)',
         notes: [
           { rowKey: 'M-002', columnKey: 'name', text: '入荷待ち', previous: '仕入れ先に確認' },
           { rowKey: 'M-003', columnKey: 'stock', text: '数え直す', previous: null },

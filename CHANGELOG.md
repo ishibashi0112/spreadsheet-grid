@@ -29,7 +29,7 @@
   - `<name>_add_rows`(新しいオプション `addRows: true | { maxRows }`。値を入れた行を足す。既定で 1 回 100 行・最大 1,000 行。グリッドに `onRowsChange` と `createRow` が要る)。
   - `<name>_delete_rows`(新しいオプション `deleteRows: true | { maxRows }`。今の表示にある行を消し、消した行の値を返す。既定で 1 回 50 行)。
   - 行を足す・消すのは 1 回の `onRowsChange` で、`Ctrl/Cmd+Z` 1 回で戻ります。`<name>_read_rows` は、メモのある表では読める列の画面で書いたメモ(`notes`)も返します。`/ai` の `localeText` に確認の文 `agentNotesSummary` / `agentAddRowsSummary` / `agentDeleteRowsSummary` を足しました。
-- ハンドルに `insertRows(options?)` / `deleteRows(rowKeys, options?)` / `getCellNotes()` / `setCellNotes(edits, options?)` を足しました。行を足す・消すのは右クリックの標準の項目「行を挿入」「行を削除」と同じ表で使え(`/lite` で部品を足さなくても使えます)、メモを読む・書くのはメモの機能(`cellNotes`。`/lite` では `cellNotesFeature`)のある表で使えます。どれも `dryRun: true` で書かずに結果だけを返します。`getCapabilities()` に `insertRows` / `deleteRows` / `cellNotes` / `editNotes` を足しました。
+- ハンドルに `insertRows(options?)` / `deleteRows(rowKeys, options?)` / `getCellNotes()` / `setCellNotes(edits, options?)` を足しました。行を足す・消すのは右クリックの標準の項目「行を挿入」「行を削除」と同じ表で使え(`/lite` で部品を足さなくても使えます)、メモを読む・書くのはメモの機能(`cellNotes`。`/lite` では `cellNotesFeature`)のある表で使えます。どれも `dryRun: true` で書かずに結果だけを返します。`getCapabilities()` に `insertRows` / `deleteRows` / `cellNotes` / `editNotes` と、行のキーが行を足す・消すで変わらないか(`rowKeyGetter` があるか)の `stableRowKeys` を足しました。`rowKeyGetter` の無い表では行のキーが行の位置なので、AI の道具は位置を指定して足した・消した後、行を読み直すまで行のキーを受け取る道具を断ります(結果に `keysNote`)。
 - `getExportData` の戻り値に `treeMatched` を足しました。ツリーデータを絞り込んで、当たらない親も出したときだけ付き、`rows` と同じ長さで当たった行は `true`、当たった行までの親は `false` です(当たった行だけを選ぶ・数えるときに使えます)。
 
 ### 変更

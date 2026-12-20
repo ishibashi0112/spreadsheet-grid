@@ -281,6 +281,8 @@ const MAX_ADD_ROWS = 1000;
 const CELL_TEXT_LIMIT = 500;
 
 const fail = (error: string): GridAgentToolOutput => ({ ok: false, error });
+// 追加(2.2.0 の実アプリの点検 D3-01): 行のキーがずれた後に行のキーを受けた道具が、何も変えずに投げます(runTool が error の文で返す)。
+class RowKeysMovedError extends Error {}
 // 追加(2.2.0): セルの名前(行のキーの型も入れる。同じセルを 2 回渡したか・確かめた後に変わったかを見る)。
 const cellIdOf = (rowKey: GridRowKey, columnKey: string): string => `${typeof rowKey}:${String(rowKey)}\u0000${columnKey}`;
 // 列は書けるのに行で止められたセル(canEditCell)に添える文。
@@ -540,6 +542,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   ];
   const keysFrom =
     keySources.length > 1 ? `${keySources.slice(0, -1).join(', ')} or ${keySources[keySources.length - 1] ?? ''}` : (keySources[0] ?? '');
+  // 追加(2.2.0 の実アプリの点検 D3-01): 行のキーがずれたか(resolveRowKeys)と、読み直したことにする道具(行のキーを返す道具。
+  //   read_rows も read_selection も無ければ get_view のアクティブセル)。
+  let keysMoved = false;
+  const keyRefreshers = new Set(keySources.length > 1 ? keySources.slice(0, -1) : [toolName('get_view')]);
 
   const getTarget = (): GridAgentTarget | null => {
     const grid = options.grid;
@@ -831,10 +837,25 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   // 追加(別視点のレビュー M-1): 閉じた親(ツリーデータ)や閉じたグループの中の行のキー(read_rows はそれらの行も返す)は、
   //   revealRow で開いてから引きます(数のキーを文字で書いた / その逆の形も試す)。絞り込みで外れた行と無いキーは null。
   const MAX_REVEALS = 200;
+  // 追加(2.2.0 の実アプリの点検 D3-01): rowKeyGetter の無い表(行のキー = 行の位置)で、この道具の add_rows(位置を指定して)・
+  //   delete_rows の後は、行のキーを返す道具で読み直すまで AI が渡した行のキーを受けません(後ろの行のキーがずれ、前に読んだキーで
+  //   別の行を書く・消していた。1 つの返事で並べて呼んでも同じ)。どの道具も、表を変える前に行のキーを引きます。
+  const assertKeysFresh = (raws: readonly unknown[]): void => {
+    if (keysMoved && raws.length > 0) {
+      throw new RowKeysMovedError(
+        `Row keys in this table are row positions, and the rows added or deleted before moved them. Read the rows again (keys from ${keysFrom}) to get the keys now, then retry. Nothing was changed.`,
+      );
+    }
+  };
   const resolveRowKeys = async (
     raws: readonly unknown[],
     signal: AbortSignal | undefined,
+    // 今の表から引いたキー(go_to_row の index)は、ずれた後でも引けます。
+    fresh = false,
   ): Promise<Map<unknown, GridRowKey | null>> => {
+    if (!fresh) {
+      assertKeysFresh(raws);
+    }
     const resolved = new Map<unknown, GridRowKey | null>();
     const hidden: (string | number)[] = [];
     const target = getTarget();
@@ -1937,6 +1958,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
             break;
           }
           // 開くときは今の表示の行のキーへ(閉じた親やグループの中なら開く)。閉じるときは開いている行のキーの形で。
+          assertKeysFresh(keys);
           const resolved = open ? await resolveRowKeys(keys, signal) : null;
           const current = getTarget();
           if (!current?.setDetailRowExpanded || signal?.aborted) {
@@ -2057,7 +2079,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
             `There is no row at index ${String(args.index)} (or it could not be loaded). The view has ${getTarget()?.getRowCounts().shown ?? 0} rows.`,
           );
         }
-        rowKey = (await resolveRowKeys([key], executeOptions?.signal)).get(key) ?? null;
+        rowKey = (await resolveRowKeys([key], executeOptions?.signal, true)).get(key) ?? null;
         if (rowKey === null) {
           return fail(`The row at index ${String(args.index)} could not be shown.`);
         }
@@ -2443,6 +2465,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           }
         } else if (action === 'remove') {
           const removing: GridRowKey[] = [];
+          assertKeysFresh(keys ?? []);
           const listedOf = (raw: string | number) => rowKeyForms(raw).find((form) => before.rowKeys.includes(form));
           // 変更(2.2.0 の別視点のレビュー R1-06): 選んだキーに無い行は、閉じた親やグループの中の行も開いて引きます
           //   (全選択の表で閉じた親の中の行を外せず、notFound になっていた)。
@@ -3063,9 +3086,26 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
   }
 
   // 追加(2.2.0): 行を足す・消す道具(標準の右クリックの「行を挿入」「行を削除」と同じ表。confirm を通す。元に戻す 1 回)。
-  const NO_ADD = 'Rows cannot be added in this table (adding rows is off for it).';
-  const NO_DELETE = 'Rows cannot be deleted in this table (deleting rows is off for it).';
-  const LOCKED_ROWS = 'The table cannot be edited now (it is read-only, or rows are loading).';
+  // 変更(2.2.0 の実アプリの点検 D3-09 / D4-06): 使えない理由(サーバーから読む表・ツリーデータ・行のグループ)も言います。
+  const rowsOffReason = (capabilities: GridCapabilities | undefined, adding: boolean): string =>
+    capabilities?.serverSide
+      ? 'it loads its rows from a server, so the app adds and deletes them'
+      : capabilities?.treeData
+        ? 'it is a tree'
+        : adding && capabilities?.rowGroups
+          ? 'its rows are grouped now'
+          : `${adding ? 'adding' : 'deleting'} rows is off for it`;
+  const noRows = (target: GridAgentTarget, adding: boolean): string =>
+    `Rows cannot be ${adding ? 'added to' : 'deleted from'} this table (${rowsOffReason(capabilitiesOf(target), adding)}).`;
+  // 変更(2.2.0 の実アプリの点検 D3-03): 読み取り専用と、待てばよいとき(読み込み中・前の変更がまだ表に出ていない)を分けます
+  //   (前の変更を待つ間も「読み取り専用か読み込み中」と言っていた)。
+  const lockedRows = (target: GridAgentTarget, reason: 'readOnly' | 'busy' | undefined, done: string): string =>
+    reason === 'busy' || (reason === undefined && target.getRowCounts().loading)
+      ? `The table is not ready (rows are loading, or it does not show the previous change yet). Try again in a moment. ${done}`
+      : `The table is read-only now. ${done}`;
+  // 追加(2.2.0 の実アプリの点検 D3-01): 行のキーが行の位置の表で、行を足した(位置を指定して)・消した後の結果に付ける文。
+  const KEYS_NOTE =
+    'Row keys in this table are row positions, so the rows after these have new keys now. Read the rows again before you use row keys.';
   const rowMissing = (target: GridAgentTarget, raw: unknown, done: string): string =>
     `The row ${JSON.stringify(raw)} is not in the current view (filtered out, or the key is wrong: keys come from ${keysFrom}).${missingRowHint(target)} ${done}`;
   // 列の並び(画面の順。AI に見せる列で、画面にある列だけ)。
@@ -3075,6 +3115,14 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       .filter((entry) => entry.index >= 0)
       .sort((a, b) => a.index - b.index)
       .map((entry) => entry.key);
+  // 追加(2.2.0 の実アプリの点検 D3-07): 行を返すときの列(read_rows と同じ = エクスポートの列。行のグループのまとめに使って
+  //   画面では隠れた列も入る)。エクスポートが無ければ画面の列。
+  const rowColumnKeys = (target: GridAgentTarget): string[] => {
+    const head = target.getExportData({ scope: 'view', rows: { start: 0, count: 0 } });
+    return isExportMissing(head)
+      ? shownColumnKeys(target)
+      : head.columns.map((column) => column.key).filter((key) => columnByKey.has(key));
+  };
   // 行の値の指紋(すべての列。聞いている間に行が変わったかを見る)。
   const rowSignature = (row: object): string =>
     options.columns
@@ -3115,10 +3163,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }
         const capabilities = capabilitiesOf(target);
         if (!target.insertRows || capabilities?.insertRows !== true) {
-          return fail(NO_ADD);
+          return fail(noRows(target, true));
         }
         if (capabilities.readOnly) {
-          return fail(`${LOCKED_ROWS} Nothing was added.`);
+          return fail(lockedRows(target, undefined, 'Nothing was added.'));
         }
         if (args.rows.length === 0) {
           return { ok: true, added: 0, rowKeys: [], skipped: [], marked: [], rowCounts: target.getRowCounts() };
@@ -3188,13 +3236,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           switch (reason) {
             case 'busy':
             case 'readOnly':
-              return `${LOCKED_ROWS} Try again in a moment. Nothing was added.`;
+              return lockedRows(target, reason, 'Nothing was added.');
             case 'notShown':
               return rowMissing(target, anchorRaw, 'Nothing was added.');
             case 'tooMany':
               return `Too many rows. Add up to ${maxAddRows} rows in one call.`;
             default:
-              return NO_ADD;
+              return noRows(target, true);
           }
         };
         const toSkip = (skip: GridInsertRowsResult['skipped'][number]): RowSkip => {
@@ -3246,6 +3294,11 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         const applied = counts !== null && counts.total >= totalBefore + result.inserted;
         // 足した行が今の絞り込み・検索で隠れたか(行は足してある)。
         const hidden = applied && afterAdd ? result.rowKeys.filter((key) => afterAdd.getViewRowIndex(key) < 0).length : 0;
+        // 位置を指定して足すと、キーの無い表では後ろの行のキーがずれます(末尾に足すときはずれない)。
+        const moved = result.inserted > 0 && anchorRaw !== null && capabilities.stableRowKeys === false;
+        if (moved) {
+          keysMoved = true;
+        }
         return {
           ok: true,
           added: result.inserted,
@@ -3261,6 +3314,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           ...(result.inserted > 0 && !applied
             ? { pendingNote: 'The table does not show the new rows yet (the app may add them after saving).' }
             : {}),
+          ...(moved ? { keysNote: KEYS_NOTE } : {}),
           rowCounts: counts,
           ...(result.inserted > 0 ? { undoable: true } : {}),
         };
@@ -3315,12 +3369,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }
         const capabilities = capabilitiesOf(target);
         if (!target.deleteRows || capabilities?.deleteRows !== true) {
-          return fail(NO_DELETE);
+          return fail(noRows(target, false));
         }
         if (capabilities.readOnly) {
-          return fail(`${LOCKED_ROWS} Nothing was deleted.`);
+          return fail(lockedRows(target, undefined, 'Nothing was deleted.'));
         }
-        const raws = args.rowKeys as (string | number)[];
+        // 変更(2.2.0 の実アプリの点検): 同じキーは 1 つに数えます(上限を超えたと断っていた)。
+        const raws = [...new Set(args.rowKeys as (string | number)[])];
         if (raws.length === 0) {
           return { ok: true, deleted: 0, columns: [], rows: [], rowCounts: target.getRowCounts() };
         }
@@ -3346,7 +3401,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           return notShown();
         }
         const blockedMessage = (reason: NonNullable<GridDeleteRowsResult['reason']>): string =>
-          reason === 'busy' || reason === 'readOnly' ? `${LOCKED_ROWS} Try again in a moment. Nothing was deleted.` : NO_DELETE;
+          reason === 'busy' || reason === 'readOnly' ? lockedRows(current, reason, 'Nothing was deleted.') : noRows(current, false);
         const first = keys.length > 0 ? previewDelete(current, keys) : null;
         if (keys.length > 0 && !first) {
           return notShown();
@@ -3370,7 +3425,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
             allowed.push(pair);
           }
         }
-        const columns = shownColumnKeys(current);
+        const columns = rowColumnKeys(current);
         const extras = { ...(notFound.length > 0 ? { notFound } : {}), ...(skipped.length > 0 ? { skipped } : {}) };
         if (allowed.length === 0) {
           return { ok: true, deleted: 0, columns, rows: [], ...extras, rowCounts: current.getRowCounts() };
@@ -3426,6 +3481,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }
         const resultSkipped = new Set(result.skipped.map((skip) => skip.rowKey));
         const deletedKeys = allowed.map((pair) => pair.key).filter((key) => !resultSkipped.has(key));
+        const moved = result.deleted > 0 && capabilities.stableRowKeys === false;
+        if (moved) {
+          keysMoved = true;
+        }
         await waitForRender(signal);
         return {
           ok: true,
@@ -3437,6 +3496,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           })),
           ...extras,
           rowCounts: getTarget()?.getRowCounts() ?? null,
+          ...(moved ? { keysNote: KEYS_NOTE } : {}),
           ...(result.deleted > 0 ? { undoable: true } : {}),
         };
       },
@@ -3457,10 +3517,13 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       try {
         output = await tool.execute(input, executeOptions);
       } catch (caught) {
-        if (process.env.NODE_ENV !== 'production') {
+        if (process.env.NODE_ENV !== 'production' && !(caught instanceof RowKeysMovedError)) {
           console.error(caught);
         }
         output = fail(caught instanceof Error ? caught.message : 'The tool failed.');
+      }
+      if (output.ok === true && keyRefreshers.has(tool.name)) {
+        keysMoved = false;
       }
     }
     // 変更(実アプリの点検 AT3-09): JSON の文字で渡した input は読んだ形で渡します(OpenAI の arguments など)。

@@ -1,0 +1,22 @@
+// /lazy でメモを使わない表: read_rows / set_notes / getCellNotes で開発時の警告が出るか
+import { open, waitHandle, call, short } from './lib.mjs'
+const path = process.argv[2] ?? '/?notesLater=1'
+const { browser, page, consoleMessages } = await open(path)
+await waitHandle(page)
+await page.waitForTimeout(500)
+const mark = (label) => consoleMessages.push({ type: 'mark', text: label })
+mark('read_rows')
+await call(page, 'items_read_rows', { start: 0, count: 2, columns: null })
+mark('set_notes')
+await call(page, 'items_set_notes', { notes: [{ rowKey: 6, column: 'name', text: 'A' }] })
+mark('get_view')
+await call(page, 'items_get_view', {})
+mark('getCellNotes')
+await page.evaluate(() => window.grid.getCellNotes())
+mark('getCellNotes again')
+await page.evaluate(() => window.grid.getCellNotes())
+mark('setCellNotes')
+await page.evaluate(() => window.grid.setCellNotes([{ rowKey: 1, columnKey: 'name', text: 'x' }]))
+mark('end')
+console.log(consoleMessages.map((m) => (m.type === 'mark' ? '--- ' + m.text : m.type + ': ' + m.text.slice(0, 160))).join('\n'))
+await browser.close()
