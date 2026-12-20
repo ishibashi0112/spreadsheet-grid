@@ -12,9 +12,6 @@
 import type {
   CellCoord,
   DetailRowOptions,
-  GridCellNote,
-  GridCellNoteChange,
-  GridCellNoteSkip,
   GridCellValueMarked,
   GridCellValueSkip,
   GridApplyRowsOptions,
@@ -102,7 +99,8 @@ import type { FeatureSwap } from './featureSwap';
 import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
-import { buildCellNoteIndex, isUsableNote, resolveCellNoteEdit, type CellNoteIndex } from '../logic/cellNotes';
+import type { CellNoteIndex } from '../logic/cellNotes';
+import type { CellNotesController } from './cellNotesController';
 import { MAX_INSERT_ROWS, deleteRowsAt, insertRowsAt, resolveDataRowSource } from '../logic/rowInsertDelete';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 
@@ -373,14 +371,9 @@ export type GridApiArgs<T extends object> = {
         grouping: boolean;
       }
     | undefined;
-  // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の材料(機能 cellNotes が効いているときだけ。省略 = メモは無い)。
-  //   notes は props の cellNotes(画面で書いたメモ)、onChange は onCellNotesChange(無ければ書けない)。
-  cellNotesSource?:
-    | {
-        notes: readonly GridCellNote[] | null | undefined;
-        onChange: ((next: GridCellNote[], change: GridCellNoteChange) => void) | undefined;
-      }
-    | undefined;
+  // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の中身(機能 cellNotes の engine/cellNotesController。メモが効いている
+  //   ときだけ。省略 = メモは無い)。isWritable は onCellNotesChange があるか。
+  cellNotesSource?: Pick<CellNotesController<T>, 'readNotes' | 'writeNotes' | 'isWritable'> | undefined;
   // 追加(1.20.0 / editMode: 'row'): setCellValues の関数の形の書き込みの包み(編集中の行へ書いた欄は下書きへ回す)と、
   //   ハンドルの stopRowEdit の本体(機能 rowEdit の engine/rowEditController)。
   wrapRowsUpdate?: ((update: (prev: T[]) => T[]) => (prev: T[]) => T[]) | undefined;
@@ -497,16 +490,6 @@ export const createGridApi = <T extends object,>(
   let pendingColumns: { base: GridColumn<T>[]; next: GridColumn<T>[] } | null = null;
   const currentColumns = (s: GridApiArgs<T>): GridColumn<T>[] =>
     pendingColumns !== null && pendingColumns.base === s.columns ? pendingColumns.next : s.columns;
-  // 追加(2.2.0 / メモの書き込み): setCellNotes で知らせたまだ描かれていないメモ(続けて呼ぶと前の書き込みに重ねる)。
-  //   update(次のレンダー)で外します。
-  let pendingNotes: { base: readonly GridCellNote[] | null | undefined; next: GridCellNote[] } | null = null;
-  const currentNotes = (s: GridApiArgs<T>): readonly GridCellNote[] => {
-    const base = s.cellNotesSource?.notes;
-    if (pendingNotes !== null && pendingNotes.base === base) {
-      return pendingNotes.next;
-    }
-    return Array.isArray(base) ? base : [];
-  };
   // 変更(後から読む機能): エクスポートと印刷のコマンドは、featureSwap のあるエンジンでは使う機能が後から届いたら作り直します
   //   (engine/featureSwap の createLiveCommands)。
   const createExport = () =>
@@ -1217,72 +1200,23 @@ export const createGridApi = <T extends object,>(
     //   (そのときは true)。
     // 追加(2.2.0 / メモの書き込み): 画面で書いたメモ(cellNotes)のうち、効いているもの(同じセルに 2 つあれば後のもの・空や文字で
     //   ないものは除く)。列定義の cellNote(読み取り専用の注記)は入れません。
-    getCellNotes: () => {
-      const s = args;
-      if (!s || s.cellNotesSource === undefined) {
-        return [];
-      }
-      const list = currentNotes(s);
-      const index = list === s.cellNotesSource.notes && s.cellNotes !== undefined ? s.cellNotes : buildCellNoteIndex(list);
-      return list.filter((note) => isUsableNote(note) && index.get(note.rowKey, note.columnKey) === note);
-    },
+    getCellNotes: () => args?.cellNotesSource?.readNotes() ?? [],
     // 追加(2.2.0 / メモの書き込み): 行のキー × 列のキーでメモを書きます(画面のメモの画面と同じ = 空は消す・readOnly のメモは
-    //   直さない)。変更ごとに onCellNotesChange(next は前の変更を重ねた配列)。元に戻す(Ctrl+Z)には入れません。
+    //   直さない)。変更ごとに onCellNotesChange(next は前の変更を重ねた配列)。元に戻す(Ctrl+Z)には入れません。中身は
+    //   engine/cellNotesController の writeNotes。
     setCellNotes: (edits, options) => {
       const s = args;
-      const dryRun = options?.dryRun === true;
-      const skipped: GridCellNoteSkip[] = [];
       if (!s || !Array.isArray(edits) || edits.length === 0) {
-        return { written: 0, skipped };
+        return { written: 0, skipped: [] };
       }
       const source = s.cellNotesSource;
-      const onChange = source?.onChange;
-      const columnKeys = new Set(
-        s.orderedColumns.filter((column) => !isSyntheticColumnKey(column.key)).map((column) => column.key),
-      );
-      let notes = currentNotes(s);
-      const changes: { next: GridCellNote[]; change: GridCellNoteChange }[] = [];
-      for (const edit of edits) {
-        const rowKey = edit?.rowKey;
-        const columnKey = typeof edit?.columnKey === 'string' ? edit.columnKey : String(edit?.columnKey);
-        if (source === undefined || shownDataRowIndex(s, rowKey) < 0) {
-          skipped.push({ rowKey, columnKey, reason: 'notShown' });
-          continue;
-        }
-        if (!columnKeys.has(columnKey)) {
-          skipped.push({ rowKey, columnKey, reason: 'noColumn' });
-          continue;
-        }
-        // 同じセルのメモは配列の後ろのものが効いている(logic/cellNotes)。
-        let current: GridCellNote | undefined;
-        for (let i = notes.length - 1; i >= 0; i -= 1) {
-          const note = notes[i];
-          if (note && note.rowKey === rowKey && note.columnKey === columnKey && isUsableNote(note)) {
-            current = note;
-            break;
-          }
-        }
-        if (onChange === undefined || current?.readOnly === true) {
-          skipped.push({ rowKey, columnKey, reason: 'readOnly' });
-          continue;
-        }
-        const raw: unknown = edit?.text;
-        const text = raw === null || raw === undefined ? '' : typeof raw === 'string' ? raw : String(raw);
-        const result = resolveCellNoteEdit(notes, rowKey, columnKey, text);
-        if (result === null) {
-          skipped.push({ rowKey, columnKey, reason: 'unchanged' });
-          continue;
-        }
-        notes = result.next;
-        changes.push(result);
+      if (source === undefined) {
+        return {
+          written: 0,
+          skipped: edits.map((edit) => ({ rowKey: edit?.rowKey, columnKey: String(edit?.columnKey), reason: 'notShown' })),
+        };
       }
-      if (!dryRun && changes.length > 0 && source !== undefined && onChange !== undefined) {
-        pendingNotes = { base: source.notes, next: notes as GridCellNote[] };
-        for (const { next, change } of changes) {
-          onChange(next, change);
-        }
-      }
-      return { written: changes.length, skipped };
+      return source.writeNotes(edits, options?.dryRun === true, (rowKey) => shownDataRowIndex(s, rowKey) >= 0);
     },
     openCellNote: (viewRowIndex?: number, colIndex?: number) => {
       const s = args;
@@ -1619,7 +1553,7 @@ export const createGridApi = <T extends object,>(
         insertRows: rowInsertAvailable(s),
         deleteRows: rowDeleteAvailable(s),
         cellNotes: s.cellNotesSource !== undefined,
-        editNotes: s.cellNotesSource?.onChange !== undefined,
+        editNotes: s.cellNotesSource?.isWritable() === true,
       };
     },
 
@@ -2964,7 +2898,6 @@ export const createGridApi = <T extends object,>(
       detached = false;
       args = next;
       pendingColumns = null;
-      pendingNotes = null;
       if (previousHeight !== next.physicalBodyHeight) {
         bottomPinHeightChanged = true;
       }

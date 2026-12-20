@@ -60,6 +60,8 @@ Items the table can't use at all aren't shown, and items the target or the curre
 
 While `loading` and while serverSide refetches, the items that change data (cut, paste, inserting and deleting rows, clear contents) are disabled.
 
+To add or delete rows from your app in the same tables, use the handle's `insertRows` / `deleteRows` (since 2.2.0; they work in the same tables as the items above, with one `onRowsChange` and one undo; `add_rows` / `delete_rows` of the [AI agent tools](/en/docs/guides/ai-agent) call them too).
+
 ## What they act on
 
 - When the right-clicked cell is **inside the selected range**, cut, copy, paste, clear contents and inserting and deleting rows act on the range. Right-clicking **outside** it moves the selection and the active cell to that cell (that row for a row number) before opening, and they act on that cell only (the whole merge for a merged cell) (since 2.0.0, as in Excel; 1.x didn't move the selection). Inside a range, the range stays. When it moves, notifications come in the order `onActiveCellChange` → `getContextMenuItems` → `onContextMenuOpen`.

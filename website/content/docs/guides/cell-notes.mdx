@@ -110,6 +110,7 @@ const save = async () => {
 - `readOnly: true` のメモは見るだけです(メモの画面の入力欄は読み取り専用で、右クリックは「メモを見る」)。システムが付けたメモなどに使います。
 - `onCellNotesChange` を渡さない表では、すべてのメモが見るだけです。
 - `readOnly` の表(`readOnly` prop)でもメモは書けます(`readOnly` はセルの値を守る設定のため)。メモを書かせたくない表は `onCellNotesChange` を渡しません。
+- アプリからメモを読む・まとめて書くときは、ハンドルの `getCellNotes()` / `setCellNotes(edits)` を使えます(2.2.0 から。書くと画面で書いたときと同じに `onCellNotesChange` が呼ばれ、元に戻すの履歴には入りません)。[AI エージェントの道具](/docs/guides/ai-agent)の `set_notes` もこれを呼びます。
 
 ### 書けるセル
 

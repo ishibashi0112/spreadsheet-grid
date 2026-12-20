@@ -5032,7 +5032,7 @@ function GridShellBody<T extends object>(
     cellNotes: cellNotesActive() ? cellNoteIndex() : undefined,
     openCellNote: cellNotesActive() ? cellNotesController()?.open : undefined,
     // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の材料(React 版と同じ)。
-    cellNotesSource: cellNotesActive() ? { notes: props.cellNotes, onChange: inOwnTick(props.onCellNotesChange) } : undefined,
+    cellNotesSource: cellNotesActive() ? (cellNotesController() ?? undefined) : undefined,
     // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
     rowInsertDelete: {
       createRow: props.createRow,

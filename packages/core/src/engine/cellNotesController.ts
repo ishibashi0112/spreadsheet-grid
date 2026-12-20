@@ -13,11 +13,20 @@ import type {
   CellCoord,
   GridCellNote,
   GridCellNoteChange,
+  GridCellNoteEdit,
+  GridCellNoteSkip,
   GridColumn,
   GridRowKey,
+  GridSetCellNotesResult,
   RowModel,
 } from '../model/gridTypes.unbound';
-import { buildCellNoteIndex, resolveCellNoteEdit, EMPTY_CELL_NOTE_INDEX, type CellNoteIndex } from '../logic/cellNotes';
+import {
+  buildCellNoteIndex,
+  isUsableNote,
+  resolveCellNoteEdit,
+  EMPTY_CELL_NOTE_INDEX,
+  type CellNoteIndex,
+} from '../logic/cellNotes';
 import { isSyntheticColumnKey } from '../logic/detailRow';
 import {
   createNoteEditorController,
@@ -66,6 +75,14 @@ export type CellNotesController<T extends object> = {
   open: (cell: CellCoord) => boolean;
   // そのセルのメモを消す(書ける表で、読み取り専用でないメモだけ)。
   remove: (cell: CellCoord) => void;
+  // 追加(2.2.0 / メモの書き込み): ハンドルの getCellNotes / setCellNotes の中身(engine/gridApi が呼ぶ)。メモを使わない構成の
+  //   初期 JS に入れないため、エンジンではなくここに置きます。isShown は今の表示のデータの行か(行のキー)。
+  readNotes: () => GridCellNote[];
+  writeNotes: (
+    edits: readonly GridCellNoteEdit[],
+    dryRun: boolean,
+    isShown: (rowKey: GridRowKey) => boolean,
+  ) => GridSetCellNotesResult;
   editor: NoteEditorController;
   dispose: () => void;
 };
@@ -79,6 +96,16 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
   let lastActive = false;
   let currentIndex: CellNoteIndex = EMPTY_CELL_NOTE_INDEX;
   let openFrame: number | null = null;
+  // 追加(2.2.0 / メモの書き込み): writeNotes で知らせたまだ描かれていないメモ(続けて呼ぶと前の書き込みに重ねる)。update(次の
+  //   レンダー)で外します。
+  let pending: { base: readonly GridCellNote[] | undefined; next: GridCellNote[] } | null = null;
+  const currentNotes = (): readonly GridCellNote[] => {
+    const base = args?.notes;
+    if (pending !== null && pending.base === base) {
+      return pending.next;
+    }
+    return Array.isArray(base) ? base : [];
+  };
   const editor = createNoteEditorController();
   // 開いている画面のセルの位置に、まだ同じ行と列があるか(update の後のマイクロタスクで確かめる。描く途中に書かないため)。
   let followQueued = false;
@@ -222,9 +249,83 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
     );
   };
 
+  // 画面で書いたメモのうち、効いているもの(同じセルに 2 つあれば後のもの・空や文字でないものは除く)。
+  const readNotes = (): GridCellNote[] => {
+    if (args === null || !args.active) {
+      return [];
+    }
+    const list = currentNotes();
+    let index: CellNoteIndex;
+    if (list === args.notes) {
+      refreshIndex();
+      index = currentIndex;
+    } else {
+      index = buildCellNoteIndex(list);
+    }
+    return list.filter((note) => isUsableNote(note) && index.get(note.rowKey, note.columnKey) === note);
+  };
+
+  // 行のキー × 列のキーでメモを書きます(画面のメモの画面と同じ = 空は消す・readOnly のメモは直さない)。変更ごとに
+  //   onCellNotesChange(next は前の変更を重ねた配列)。
+  const writeNotes = (
+    edits: readonly GridCellNoteEdit[],
+    dryRun: boolean,
+    isShown: (rowKey: GridRowKey) => boolean,
+  ): GridSetCellNotesResult => {
+    const current = args;
+    const skipped: GridCellNoteSkip[] = [];
+    const active = current !== null && current.active;
+    const onChange = active ? current.onCellNotesChange : undefined;
+    const columnKeys = new Set(
+      active ? current.orderedColumns.filter((column) => !isSyntheticColumnKey(column.key)).map((column) => column.key) : [],
+    );
+    let notes = currentNotes();
+    const changes: { next: GridCellNote[]; change: GridCellNoteChange }[] = [];
+    for (const edit of edits) {
+      const rowKey = edit?.rowKey;
+      const columnKey = String(edit?.columnKey);
+      if (!active || !isShown(rowKey)) {
+        skipped.push({ rowKey, columnKey, reason: 'notShown' });
+        continue;
+      }
+      if (!columnKeys.has(columnKey)) {
+        skipped.push({ rowKey, columnKey, reason: 'noColumn' });
+        continue;
+      }
+      // 同じセルのメモは配列の後ろのものが効いている(logic/cellNotes)。
+      let note: GridCellNote | undefined;
+      for (let i = notes.length - 1; i >= 0 && note === undefined; i -= 1) {
+        const candidate = notes[i];
+        if (candidate && candidate.rowKey === rowKey && candidate.columnKey === columnKey && isUsableNote(candidate)) {
+          note = candidate;
+        }
+      }
+      if (onChange === undefined || note?.readOnly === true) {
+        skipped.push({ rowKey, columnKey, reason: 'readOnly' });
+        continue;
+      }
+      const raw: unknown = edit?.text;
+      const result = resolveCellNoteEdit(notes, rowKey, columnKey, raw == null ? '' : String(raw));
+      if (result === null) {
+        skipped.push({ rowKey, columnKey, reason: 'unchanged' });
+        continue;
+      }
+      notes = result.next;
+      changes.push(result);
+    }
+    if (!dryRun && changes.length > 0 && current !== null && onChange !== undefined) {
+      pending = { base: current.notes, next: notes as GridCellNote[] };
+      for (const { next, change } of changes) {
+        onChange(next, change);
+      }
+    }
+    return { written: changes.length, skipped };
+  };
+
   return {
     update: (next) => {
       args = next;
+      pending = null;
       editor.update({ gridRootRef: next.gridRootRef, commit });
       refreshIndex();
       queueFollow();
@@ -239,6 +340,8 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
     canOpen,
     open,
     remove,
+    readNotes,
+    writeNotes,
     editor,
     dispose: () => {
       cancelOpenFrame();

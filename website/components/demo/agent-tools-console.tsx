@@ -5,6 +5,8 @@
 //   選んで自分で呼ぶ。道具の実行・グリッドへの反映・結果は本物。読む道具と書く道具は上のチェックで許したときだけ出る。
 //   WebMCP のあるブラウザでは、チェックでこのページの表の道具をブラウザのエージェントへ登録できる。
 //   変更(2.2.0): 詳細フィルター・ページ・開閉・未保存の変更・行の選択の道具の入力の例と、結果の要約・戻す前の確認を足した。
+//   変更(2.2.0 / メモの書き込みと行の追加・削除): メモを書く・行を足す・消す道具(editNotes / addRows / deleteRows)のチェックと
+//   入力の例・結果の要約・確認のボタンの言葉を足した。
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { GridColumn, GridColumnGroup, SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import {
@@ -33,7 +35,15 @@ type LogEntry =
   | { kind: 'call'; tool: string; input: unknown; output: GridAgentToolOutput }
   | { kind: 'assistant'; text: string };
 
-type Options = { readRows: boolean; readSelection: boolean; editCells: boolean; confirm: boolean };
+type Options = {
+  readRows: boolean;
+  readSelection: boolean;
+  editCells: boolean;
+  editNotes: boolean;
+  addRows: boolean;
+  deleteRows: boolean;
+  confirm: boolean;
+};
 
 const EXAMPLE_INPUTS: Record<string, unknown> = {
   get_view: {},
@@ -55,6 +65,9 @@ const EXAMPLE_INPUTS: Record<string, unknown> = {
   select_rows: { action: 'set', keys: [] },
   set_cells: { edits: [{ rowKey: '', column: '', value: '' }] },
   revert_changes: { rowKeys: null },
+  set_notes: { notes: [{ rowKey: '', column: '', text: '' }] },
+  add_rows: { rows: [{ cells: [{ column: '', value: '' }] }], before: null, after: null },
+  delete_rows: { rowKeys: [] },
 };
 
 // 変更(2.2.0 の別視点のレビュー R2-04): 列の固定と並びを許した道具の set_view は pin / order の欄も書く(strict のスキーマ)。
@@ -91,7 +104,17 @@ export function AgentToolsConsole<T extends object>({
   /** 行の選択(select_rows)を許す(2.2.0。グリッドに enableRowSelection が要る)。 */
   allowRowSelection?: boolean;
 }) {
-  const [options, setOptions] = useState<Options>({ readRows: true, readSelection: true, editCells: true, confirm: false });
+  const [options, setOptions] = useState<Options>({
+    readRows: true,
+    readSelection: true,
+    editCells: true,
+    editNotes: true,
+    addRows: true,
+    deleteRows: true,
+    confirm: false,
+  });
+  // 書く道具を 1 つでも許しているか(confirm はそのときだけ選べる)。
+  const writes = options.editCells || options.editNotes || options.addRows || options.deleteRows;
   const [log, setLog] = useState<LogEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{ request: GridAgentConfirmRequest; resolve: (ok: boolean) => void } | null>(
@@ -119,7 +142,10 @@ export function AgentToolsConsole<T extends object>({
     readRows: options.readRows,
     readSelection: options.readSelection,
     editCells: options.editCells,
-    confirm: options.confirm
+    editNotes: options.editNotes,
+    addRows: options.addRows,
+    deleteRows: options.deleteRows,
+    confirm: options.confirm && writes
       ? (request) => new Promise<boolean>((resolve) => setPendingConfirm({ request, resolve }))
       : undefined,
   });
@@ -229,9 +255,21 @@ export function AgentToolsConsole<T extends object>({
           <input type="checkbox" checked={options.editCells} onChange={() => toggle('editCells')} />
           <code className="text-xs">editCells</code>{t('(セルに書く・変更を戻す)', ' (write cells, undo changes)')}
         </label>
-        <label className={`flex items-center gap-1.5 ${options.editCells ? '' : 'opacity-50'}`}>
-          <input type="checkbox" checked={options.confirm} onChange={() => toggle('confirm')} disabled={!options.editCells} />
-          <code className="text-xs">confirm</code>{t('(書く・戻す前に聞く)', ' (ask before writing or undoing)')}
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={options.editNotes} onChange={() => toggle('editNotes')} />
+          <code className="text-xs">editNotes</code>{t('(メモを書く)', ' (write notes)')}
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={options.addRows} onChange={() => toggle('addRows')} />
+          <code className="text-xs">addRows</code>{t('(行を足す)', ' (add rows)')}
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={options.deleteRows} onChange={() => toggle('deleteRows')} />
+          <code className="text-xs">deleteRows</code>{t('(行を消す)', ' (delete rows)')}
+        </label>
+        <label className={`flex items-center gap-1.5 ${writes ? '' : 'opacity-50'}`}>
+          <input type="checkbox" checked={options.confirm} onChange={() => toggle('confirm')} disabled={!writes} />
+          <code className="text-xs">confirm</code>{t('(書く・足す・消す・戻す前に聞く)', ' (ask before writing, adding, deleting or undoing)')}
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={webMcp} onChange={(event) => setWebMcp(event.target.checked)} />
@@ -314,7 +352,8 @@ export function AgentToolsConsole<T extends object>({
           ) : (
             <details key={index} className="self-start rounded-md border border-fd-border bg-fd-background px-2 py-1 text-xs">
               <summary className="cursor-pointer">
-                <code>{entry.tool}</code> → {entry.output.ok ? summarize(entry.output, lang) : `${t('失敗', 'Failed')}: ${entry.output.error}`}
+                <code>{entry.tool}</code> →{' '}
+                {entry.output.ok ? summarize(entry.output, lang, entry.tool) : `${t('失敗', 'Failed')}: ${entry.output.error}`}
               </summary>
               <pre className="m-0 mt-1 max-h-60 overflow-auto whitespace-pre-wrap">{`// ${t('入力', 'input')}\n${pretty(entry.input)}\n\n// ${t('結果', 'result')}\n${pretty(entry.output)}`}</pre>
             </details>
@@ -324,7 +363,7 @@ export function AgentToolsConsole<T extends object>({
           <div className="flex flex-wrap items-center gap-2 self-start rounded-md border border-amber-500 bg-fd-background px-2 py-1.5">
             <span>{pendingConfirm.request.summary}</span>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(true)}>
-              {pendingConfirm.request.tool.endsWith('_revert_changes') ? t('戻す', 'Undo') : t('書く', 'Write')}
+              {confirmLabel(pendingConfirm.request.tool, lang)}
             </button>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(false)}>
               {t('やめる', 'Cancel')}
@@ -337,6 +376,14 @@ export function AgentToolsConsole<T extends object>({
   );
 }
 
+// 確認のボタンの言葉(道具ごと)。
+const confirmLabel = (tool: string, lang: Lang): string => {
+  if (tool.endsWith('_revert_changes')) return pick(lang, '戻す', 'Undo');
+  if (tool.endsWith('_add_rows')) return pick(lang, '足す', 'Add');
+  if (tool.endsWith('_delete_rows')) return pick(lang, '消す', 'Delete');
+  return pick(lang, '書く', 'Write');
+};
+
 const safeParse = (text: string): unknown => {
   try {
     return JSON.parse(text);
@@ -346,9 +393,30 @@ const safeParse = (text: string): unknown => {
 };
 
 // 結果の 1 行の要約(開くと JSON の全体)。
-const summarize = (output: Record<string, unknown>, lang: Lang): string => {
+const summarize = (output: Record<string, unknown>, lang: Lang, tool: string): string => {
   const t = (ja: string, en: string) => pick(lang, ja, en);
   const counts = output.rowCounts as { shown?: number; total?: number } | undefined;
+  const skippedCount = Array.isArray(output.skipped) ? output.skipped.length : 0;
+  // 追加(2.2.0 / メモの書き込みと行の追加・削除): メモを書く・行を足す・消すの結果。
+  if (tool.endsWith('_set_notes') && typeof output.written === 'number') {
+    return t(
+      `${output.written} 個のメモを書いた${skippedCount > 0 ? `・${skippedCount} 個は書かなかった` : ''}`,
+      `wrote ${output.written} notes${skippedCount > 0 ? `, skipped ${skippedCount}` : ''}`,
+    );
+  }
+  if (typeof output.added === 'number') {
+    return t(
+      `${output.added} 行を足した${skippedCount > 0 ? `・${skippedCount} つの値は入れなかった` : ''}`,
+      `added ${output.added} rows${skippedCount > 0 ? `, left out ${skippedCount} values` : ''}`,
+    );
+  }
+  if (typeof output.deleted === 'number') {
+    const notFound = Array.isArray(output.notFound) ? output.notFound.length : 0;
+    return t(
+      `${output.deleted} 行を消した${notFound > 0 ? `・${notFound} 行は見つからなかった` : ''}`,
+      `deleted ${output.deleted} rows${notFound > 0 ? `, ${notFound} not found` : ''}`,
+    );
+  }
   // 追加(2.2.0): 未保存の変更を読む・戻す・行の選択・ページ・開閉の結果。
   if (Array.isArray(output.changed)) {
     const unsaved = output.unsaved as { rows?: number; cells?: number } | undefined;

@@ -6986,8 +6986,8 @@ export function useGridShell<T extends object>({
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口。
     cellNotes: cellNotesActive ? cellNoteIndex : undefined,
     openCellNote: cellNotesActive && cellNotesController !== null ? cellNotesController.open : undefined,
-    // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の材料(画面で書いたメモと onCellNotesChange)。
-    cellNotesSource: cellNotesActive ? { notes: cellNotesProp, onChange: onCellNotesChange } : undefined,
+    // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の中身(機能 cellNotes のコントローラ)。
+    cellNotesSource: cellNotesActive && cellNotesController !== null ? cellNotesController : undefined,
     // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
     rowInsertDelete: {
       createRow,

@@ -245,11 +245,16 @@ describe('道具の出し入れと get_view の許可(2.2.0)', () => {
     const all = names({ editNotes: true, addRows: true, deleteRows: true });
     expect(all).toEqual(expect.arrayContaining(['grid_set_notes', 'grid_add_rows', 'grid_delete_rows']));
     expect(names({ editNotes: { maxNotes: 0 }, addRows: { maxRows: 0 }, deleteRows: { maxRows: 0 } })).toEqual(base);
-    // 書く道具なので、確かめが要る操作の印。
+    // 書く道具なので、確かめが要る操作の印。消す道具は消した行の文字(利用者が書いたもの)も返す。
     const tools = createGridAgentTools<Row>({ grid: () => grid.target, columns, editNotes: true, addRows: true, deleteRows: true }).tools;
-    for (const name of ['grid_set_notes', 'grid_add_rows', 'grid_delete_rows']) {
+    for (const name of ['grid_set_notes', 'grid_add_rows']) {
       expect(tools.find((tool) => tool.name === name)?.annotations).toEqual({ readOnlyHint: false, consequentialHint: true });
     }
+    expect(tools.find((tool) => tool.name === 'grid_delete_rows')?.annotations).toEqual({
+      readOnlyHint: false,
+      consequentialHint: true,
+      untrustedContentHint: true,
+    });
   });
 
   it('get_view は許した道具の使える・使えないを返し、行を足す道具だけでも書ける列を返す', async () => {

@@ -1018,7 +1018,11 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ? [
         '',
         "// import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai'",
-        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''} });`,
+        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, editNotes: true, addRows: true, deleteRows: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''}, confirm });`,
+        t(
+          '// confirm: 書く・足す・消す・戻す前に人に確かめる関数(({ tool, summary }) => Promise<boolean>)',
+          '// confirm: a function that asks a person before writing, adding, deleting or reverting (({ tool, summary }) => Promise<boolean>)',
+        ),
         t(
           '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
           '// your own chat: pass agentTools.definitions to the AI, and run the tools it calls with agentTools.execute(name, input)',
