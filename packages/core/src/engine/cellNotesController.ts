@@ -96,8 +96,9 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
   let lastActive = false;
   let currentIndex: CellNoteIndex = EMPTY_CELL_NOTE_INDEX;
   let openFrame: number | null = null;
-  // 追加(2.2.0 / メモの書き込み): writeNotes で知らせたまだ描かれていないメモ(続けて呼ぶと前の書き込みに重ねる)。update(次の
-  //   レンダー)で外します。
+  // 追加(2.2.0 / メモの書き込み): writeNotes と画面で知らせたまだ描かれていないメモ(続けて呼ぶと前の書き込みに重ねる)。
+  //   親が新しい cellNotes を描いたときだけ外します(行の pendingRows = historyController と同じ。notes の変わらない描き直しで
+  //   外すと、親が後で入れるとき(startTransition・保存の後)に続く書き込みが前のメモを落としていました = 2.2.0 の見直し R1-01)。
   let pending: { base: readonly GridCellNote[] | undefined; next: GridCellNote[] } | null = null;
   const currentNotes = (): readonly GridCellNote[] => {
     const base = args?.notes;
@@ -142,8 +143,9 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
     if (current === null || !current.active || !current.onCellNotesChange) {
       return;
     }
-    const result = resolveCellNoteEdit(current.notes, target.rowKey, target.columnKey, text);
+    const result = resolveCellNoteEdit(currentNotes(), target.rowKey, target.columnKey, text);
     if (result !== null) {
+      pending = { base: current.notes, next: result.next };
       current.onCellNotesChange(result.next, result.change);
     }
   };
@@ -325,7 +327,9 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
   return {
     update: (next) => {
       args = next;
-      pending = null;
+      if (pending !== null && next.notes !== pending.base) {
+        pending = null;
+      }
       editor.update({ gridRootRef: next.gridRootRef, commit });
       refreshIndex();
       queueFollow();

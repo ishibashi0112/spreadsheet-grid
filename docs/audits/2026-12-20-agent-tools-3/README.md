@@ -12,14 +12,14 @@
 | 2 | ハンドルの `insertRows` / `deleteRows` / `getCellNotes` / `setCellNotes`・`getCapabilities` の `insertRows` / `deleteRows` / `editNotes`(core・React 版・Solid 版)・テスト・API リファレンス(日本語・英語)・型のテスト | 済み(下の「段 2」) |
 | 3 | 道具 `set_notes` / `add_rows` / `delete_rows`(opt-in、`confirm` を通す)・`read_rows` のメモ | 済み(下の「段 3」) |
 | 4 | ガイド・サイトのデモとプレイグラウンド・CHANGELOG・Skill | 済み(下の「段 4」) |
-| 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | まだ |
+| 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 見直しの直しまで済み(下の「段 5」)。ハーネス・実アプリはまだ |
 | 6 | PR・マージの OK | まだ |
 
 ## 決めたこと
 
 | 場面 | 決まり |
 | --- | --- |
-| 使える表 | 右クリックの標準の項目と同じ。足す = clientSide・`onRowsChange`・`createRow`・`readOnly` でない・ツリーデータでも行グルーピングでもない。消す = clientSide・`onRowsChange`・`readOnly` でない・ツリーデータでない(行グルーピングは消せる)。どちらも `loading` と serverSide の `keep` の取り直しの間は `'busy'`。`/lite` でも本体にある(右クリックの機能が無くてもハンドルで使える) |
+| 使える表 | 右クリックの標準の項目と同じ。足す = clientSide・`onRowsChange`・`createRow`・ツリーデータでも行グルーピングでもない。消す = clientSide・`onRowsChange`・ツリーデータでない(行グルーピングは消せる)。`getCapabilities()` の `insertRows` / `deleteRows` は表の作りで決まり、`readOnly` の間は理由 `'readOnly'`、`loading` と serverSide の `keep` の取り直しの間と、行のキーの無い表で前の変更がまだ描かれていない間は `'busy'`(見直し R2-06 / R1-02)。`/lite` でも本体にある(右クリックの機能が無くてもハンドルで使える) |
 | 対象の行 | 今の表示にあるデータの行(`getViewRowIndex` で見つかり、ラベル行・グループ行・削除の行・入力行でない)。ほかのページの行も対象(`setCellValues` と同じ) |
 | 値 | `setCellValues` と同じ規則(`resolveCellValueWrite`)。足す行では「作った行と同じ値」は理由に出さない。`validateRow` で新しくエラーが出る行は値を入れずに空の行を足す |
 | メモ | `onCellNotesChange` を変更ごとに 1 回、`next` は前の変更を重ねた配列(描き直す前に続けて呼んでも重なる)。元に戻すの履歴に入らない。`readOnly` prop の表でも書ける(画面と同じ) |
@@ -48,3 +48,31 @@
 - サイト: デモ `ai-agent-demo`(表に `createRow`(品番 N-0001 から)・画面で書けるメモ・`trackChanges={{ rows: true }}`、頼み「在庫が 0 の品の在庫数に「入荷待ち」とメモを付けて」「東京の倉庫の家電に「USB ケーブル」を…足して」「在庫が 0 の品を表から消して」)、道具の画面 `agent-tools-console`(チェック「メモを書く」「行を足す」「行を消す」・自分で呼ぶ例・確認の文言)、プレイグラウンドのコードの例。
 - 大きさ(`size:check`、まだ上限を超える = PR でユーザーに聞く): full 297.90 / lite 133.25 / standard 163.17 / lazy 189.13 / ai 15.71 / ai-agent 38.23 / solid-full 323.12 / solid-lite 144.27 / solid-standard 179.64 / solid-lazy 206.16 / solid-ai 16.41KB(上限 296.1 / 131.8 / 161.6 / 187.3 / 16.2 / 35.3 / 321.2 / 142.9 / 178.2 / 204.3 / 16.9)。本体の増え(約 2KB)は `insertRows` / `deleteRows` の中身(機能なしでもハンドルで使えるので本体に置く)、`ai-agent` の +3.5KB は 3 つの道具の説明と検査。
 - ゲート: tsc ×2 0・eslint 0・ドキュメントの検査 6 ファイル、サイトの tsc 0。
+
+## 段 5(2026-12-20)
+
+### 別視点の見直し
+
+core(R1)と React 版・Solid 版・ドキュメント(R2)の 2 系統。高は無し、中 2・低 13(重なり 2)。
+
+| ID | 重さ | 所見 | 対応 |
+| --- | --- | --- | --- |
+| R1-01 | 中 | `setCellNotes` の後、アプリがメモを入れずに(同じ `cellNotes` の配列のまま)描き直すと控えが消え、次の `setCellNotes` が前の書き込みを落とした | 直した(core `engine/cellNotesController` の控えに「書いたときの配列」を持ち、`cellNotes` が変わったときだけ捨てる)。テスト |
+| R1-02 | 中 | 行のキーの無い表(キー = 位置)で、前の `insertRows` / `deleteRows` がまだ描かれていない間に続けて呼ぶと、ずれた位置の行を足す・消す | 直した(シェルが `keyed` を渡し、キーの無い表で描かれていない変更があるときは `'busy'`)。React 版のテスト・Solid 版の比較テスト |
+| R1-03 | 低 | `deleteRows` の `Math.min(...位置)` が行の多いときに呼び出しの深さを超えうる | 直した(ループ) |
+| R1-04 | 低 | 横の結合で隠れたセルにも `setCellNotes` で書ける(画面では開けない) | ドキュメント(API リファレンスの `setCellNotes`) |
+| R1-05 | 低 | キーの無い表で `validateRow` で空にした行があると、`marked` の行のキーが 1 つずれた | 直した(足した行の位置から引き直す)。テスト |
+| R1-06 / R2-02 | 低 | `GridCellNoteSkipReason` の JSDoc が、メモの無い表の理由を取り違えていた(`notShown`) | 直した |
+| R1-07 | 低 | `deleteRows` の `dryRun` の `rows` は描いた行から読む(描く前の変更は入らない) | ドキュメント |
+| R1-08 | 低 | `insertRows` は `createRow` が返したキーの重なりを調べない・`canEditCell` の `rowIndex` は `rows` の位置 | ドキュメント |
+| R1-09 | 低 | `delete_rows` の「行が変わった」の文が、消えた行・絞り込みで外れた行の場合を言っていなかった | 直した |
+| R2-01 | 低 | README・サイトの大きさの数字が古い | 上限の OK の後に直す(段 6) |
+| R2-03 | 低 | `allowRowSelection` の JSDoc に新しいオプションが無い | 直した |
+| R2-04 | 低 | プレイグラウンドのコードの例に `createRow` と `confirm` の中身が無い | 直した |
+| R2-05 | 低 | API リファレンスの `/lite` の表の `cellNotesFeature` の行に `getCellNotes` / `setCellNotes` が無い | 直した(測り直して +4.6KB(+ 遅延 1.0KB)のまま) |
+| R2-06 | 低 | `readOnly` の間は `getCapabilities()` の `insertRows` / `deleteRows` が `false` で、理由も `'busy'` と区別できない(`editCells` は表の作りの値) | 直した(表の作りの値にし、理由 `'readOnly'` を足した。道具は `'busy'` と同じ文で断る) |
+| R2-07 | 低 | `add_rows` / `delete_rows` の空の入力で件数を返さない・確認の後に `readOnly` になったとき「行が変わった」と答えた | 直した。テスト |
+| R2-08 | 低 | R1-01 と同じ | R1-01 |
+
+- ゲート(直した後): tsc ×2 0・eslint 0・`vp test` 398 ファイル / 4,862 件・Solid 版 typecheck・test・test:ssr 15・test:prod 615。build:lib。
+- 大きさ(`size:check`、上限を超える = PR でユーザーに聞く): full 298.13 / lite 133.50 / standard 163.37 / lazy 189.34 / ai 15.71 / ai-agent 38.25 / solid-full 323.28 / solid-lite 144.51 / solid-standard 179.84 / solid-lazy 206.32 / solid-ai 16.41KB。

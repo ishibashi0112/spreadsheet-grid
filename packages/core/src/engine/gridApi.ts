@@ -362,6 +362,8 @@ export type GridApiArgs<T extends object> = {
   // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
   //   readOnly は props の readOnly(上の readOnly は読み込み中も含む)、busy は読み込み中か取り直しの間、grouping は行グルーピング
   //   が効いているか(行を足せない)。省略 = どちらも使えない。
+  //   keyed は rowKeyGetter があるか(無い表の行のキーは位置なので、前の変更がまだ描かれていない間は位置で引き直せない
+  //   = 2.2.0 の見直し R1-02)。
   rowInsertDelete?:
     | {
         createRow: (() => T) | undefined;
@@ -369,6 +371,7 @@ export type GridApiArgs<T extends object> = {
         readOnly: boolean;
         busy: boolean;
         grouping: boolean;
+        keyed: boolean;
       }
     | undefined;
   // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の中身(機能 cellNotes の engine/cellNotesController。メモが効いている
@@ -910,12 +913,13 @@ export const createGridApi = <T extends object,>(
   const currentUi = (s: GridApiArgs<T>): GridUiState => s.getUiState?.() ?? s.uiState;
   // 追加(2.2.0 / 行の追加と削除): 標準の右クリックの「行を挿入」「行を削除」と同じ条件(engine/standardContextMenu の
   //   resolveStandardContextMenuAvailability)。読み込み中かどうかは見ません(メソッドが 'busy' を返す)。
+  //   変更(2.2.0 の見直し R2-06): readOnly も見ません(表の作りで決まる値にし、readOnly の間はメソッドが 'readOnly' を返す。
+  //   getCapabilities が readOnly の間に false になり、AI が「この表では使えない」と答えていたため)。
   const rowDeleteAvailable = (s: GridApiArgs<T>): boolean => {
     const source = s.rowInsertDelete;
     return (
       source !== undefined &&
       source.hasRowsChange &&
-      !source.readOnly &&
       !s.isServerSide &&
       s.applyRowsChange !== undefined &&
       s.treeData === undefined
@@ -1549,7 +1553,8 @@ export const createGridApi = <T extends object,>(
         rowSelection: flags?.rowSelection ?? false,
         serverSide: s?.isServerSide === true,
         readOnly: s?.readOnly === true,
-        // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 読み込み中も true(その間は readOnly が true で、メソッドは 'busy')。
+        // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 表の作りで決まる値(readOnly と読み込み中も true。その間の readOnly は
+        //   true で、メソッドは 'readOnly' / 'busy')。
         insertRows: rowInsertAvailable(s),
         deleteRows: rowDeleteAvailable(s),
         cellNotes: s.cellNotesSource !== undefined,
@@ -2366,6 +2371,9 @@ export const createGridApi = <T extends object,>(
       if (source === undefined || createRow === undefined) {
         return blocked('unavailable');
       }
+      if (source.readOnly) {
+        return blocked('readOnly');
+      }
       if (source.busy) {
         return blocked('busy');
       }
@@ -2389,6 +2397,9 @@ export const createGridApi = <T extends object,>(
       });
       const permissions = { readOnly: s.readOnly, canEditCell: s.canEditCell };
       const newRows: T[] = [];
+      // marked の行(newRows の番号)。足した後に、足した位置の行のキーへ付け替えます(rowKeyGetter の無い表のキーは位置のため
+      //   = 2.2.0 の見直し R1-05)。
+      const markedRows: number[] = [];
       for (let index = 0; index < count; index += 1) {
         const created = createRow();
         const draft = createCellWriteDraft(created);
@@ -2423,6 +2434,7 @@ export const createGridApi = <T extends object,>(
             written.push({ columnKey, marked: decision.invalidMessage !== undefined });
             if (decision.invalidMessage !== undefined) {
               marked.push({ rowKey: context.rowKey, columnKey, message: decision.invalidMessage });
+              markedRows.push(index);
             }
           }
         }
@@ -2434,9 +2446,12 @@ export const createGridApi = <T extends object,>(
           for (const entry of written) {
             skipped.push({ index, columnKey: entry.columnKey, reason: 'invalid', message });
             if (entry.marked) {
-              const at = marked.findIndex((mark) => mark.rowKey === context.rowKey && mark.columnKey === entry.columnKey);
+              const at = marked.findIndex(
+                (mark, i) => markedRows[i] === index && mark.columnKey === entry.columnKey,
+              );
               if (at >= 0) {
                 marked.splice(at, 1);
+                markedRows.splice(at, 1);
               }
             }
           }
@@ -2451,14 +2466,22 @@ export const createGridApi = <T extends object,>(
         return blocked('unavailable');
       }
       let called = false;
+      let stale = false;
       let insertedAt = -1;
       // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(位置の行は行キーで引き直す)。
+      //   rowKeyGetter の無い表のキーは位置なので引き直せません(何もせず 'busy'。2.2.0 の見直し R1-02)。
       apply((prev) => {
         called = true;
+        stale = false;
         let at = prev.length;
         if (anchorSource !== undefined) {
           let found = anchorSource;
           if (prev !== s.rows) {
+            if (!source.keyed) {
+              stale = true;
+              insertedAt = -1;
+              return prev;
+            }
             found = prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === anchorKey);
           }
           if (found < 0) {
@@ -2473,10 +2496,20 @@ export const createGridApi = <T extends object,>(
       if (!called) {
         return blocked('unavailable');
       }
+      if (stale) {
+        return blocked('busy');
+      }
       if (insertedAt < 0) {
         return blocked('notShown');
       }
       const rowKeys = newRows.map((row, index) => s.resolvedRowKeyGetter(row, insertedAt + index));
+      markedRows.forEach((rowIndex, i) => {
+        const mark = marked[i];
+        const rowKey = rowKeys[rowIndex];
+        if (mark !== undefined && rowKey !== undefined) {
+          marked[i] = { ...mark, rowKey };
+        }
+      });
       const first = rowKeys[0];
       if (first !== undefined) {
         const activeCol = currentUi(s).activeCell?.col;
@@ -2495,6 +2528,9 @@ export const createGridApi = <T extends object,>(
       }
       if (!Array.isArray(rowKeys) || rowKeys.length === 0) {
         return { deleted: 0, rows: [], skipped };
+      }
+      if (s.rowInsertDelete?.readOnly) {
+        return { deleted: 0, rows: [], skipped, reason: 'readOnly' };
       }
       if (s.rowInsertDelete?.busy) {
         return { deleted: 0, rows: [], skipped, reason: 'busy' };
@@ -2533,19 +2569,37 @@ export const createGridApi = <T extends object,>(
         return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
       }
       let called = false;
+      let stale = false;
       let deleted = 0;
       const missing: GridRowKey[] = [];
       // 消した行(渡したキーの順)。関数の形が 2 回呼ばれても最後の回の行にします。
       const removed: T[] = [];
+      const keyed = s.rowInsertDelete?.keyed === true;
       apply((prev) => {
         called = true;
+        stale = false;
         missing.length = 0;
         removed.length = 0;
+        deleted = 0;
+        // 描く前の行(続けて呼んだとき)は行キーで探し直します(キーから位置の表を 1 回だけ作る)。rowKeyGetter の無い表の
+        //   キーは位置なので引き直せません(何もせず 'busy'。2.2.0 の見直し R1-02)。
+        let positions: Map<GridRowKey, number> | null = null;
+        if (prev !== s.rows) {
+          if (!keyed) {
+            stale = true;
+            return prev;
+          }
+          positions = new Map();
+          for (let i = prev.length - 1; i >= 0; i -= 1) {
+            const row = prev[i];
+            if (row !== undefined) {
+              positions.set(s.resolvedRowKeyGetter(row, i), i);
+            }
+          }
+        }
         const sources: number[] = [];
         for (const target of targets) {
-          // 描く前の行(続けて呼んだとき)は行キーで探し直します。
-          const found =
-            prev === s.rows ? target.source : prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === target.rowKey);
+          const found = positions === null ? target.source : (positions.get(target.rowKey) ?? -1);
           const row = found < 0 ? undefined : prev[found];
           if (row === undefined) {
             missing.push(target.rowKey);
@@ -2560,12 +2614,21 @@ export const createGridApi = <T extends object,>(
       if (!called) {
         return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
       }
+      if (stale) {
+        return { deleted: 0, rows: [], skipped, reason: 'busy' };
+      }
       for (const rowKey of missing) {
         skipped.push({ rowKey, reason: 'notShown' });
       }
       // 最初の行(表示の順)の位置のセルを 1 つ(今のページの中なら。行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
       if (deleted > 0) {
-        const firstView = Math.min(...targets.map((target) => target.view));
+        // 行の数が多くても投げないよう、Math.min の引数に広げません(2.2.0 の見直し R1-03)。
+        let firstView = Number.POSITIVE_INFINITY;
+        for (const target of targets) {
+          if (target.view < firstView) {
+            firstView = target.view;
+          }
+        }
         const local = firstView - (paged(s)?.controller.currentWindow()?.firstRow ?? 0);
         if (local >= 0 && local < s.rowModel.getRowCount()) {
           const col = currentUi(s).activeCell?.col ?? Math.max(0, resolveFirstDataColIndex(s.orderedColumns));

@@ -101,10 +101,12 @@ describe('getCapabilities()', () => {
       changeTracking: true,
       rowSelection: 'single',
       readOnly: true,
+      // 行を消せる表(readOnly の間も true で、メソッドが 'readOnly' を返す。2.2.0 の見直し R2-06)。
+      deleteRows: true,
     });
     setOn(false);
     flush();
-    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。onRowsChange があり読み取り専用でなければ行を消せる。
+    // 列フィルターが無ければ詳細フィルターも 2 つ目の条件も効かない(R2-03)。onRowsChange があれば行を消せる。
     expect(grid.getCapabilities()).toEqual({ ...NONE, rowSelection: 'multiple', deleteRows: true });
   });
 

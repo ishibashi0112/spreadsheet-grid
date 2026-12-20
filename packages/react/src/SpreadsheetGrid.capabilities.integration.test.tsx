@@ -89,6 +89,8 @@ describe('getCapabilities()', () => {
       changeTracking: true,
       rowSelection: 'single',
       readOnly: true,
+      // 行を消せる表(readOnly の間も true で、メソッドが 'readOnly' を返す。2.2.0 の見直し R2-06)。
+      deleteRows: true,
     });
     act(() => {
       rerender(

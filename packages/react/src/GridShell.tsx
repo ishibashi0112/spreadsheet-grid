@@ -6995,6 +6995,7 @@ export function useGridShell<T extends object>({
       readOnly: readOnly === true,
       busy: loading || refetchingRows,
       grouping: rowGroupingActive,
+      keyed: hasRowKeyGetter,
     },
     // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
     readOnly: editLocked,

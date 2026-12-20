@@ -5040,6 +5040,7 @@ function GridShellBody<T extends object>(
       readOnly: readOnly(),
       busy: loading() || refetchingRows(),
       grouping: rowGroupingActive(),
+      keyed: props.rowKeyGetter !== undefined,
     },
     // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
     readOnly: editLocked(),

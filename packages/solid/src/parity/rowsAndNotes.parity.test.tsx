@@ -120,6 +120,36 @@ describe('React 版と同じ行の追加と削除・メモの書き込み', () =
     });
   });
 
+  it('行のキーの無い表は、前の変更が描かれるまで次の追加・削除を止める(2.2.0 の見直し R1-02)', async () => {
+    let nextId = 100;
+    await expectParity({
+      watch: ['onRowsChange'],
+      props: () => ({
+        rows: makeRows(),
+        columns,
+        createRow: () => ({ id: nextId++, name: '', qty: 0, status: 'ok' }),
+        height: 300,
+      }),
+      steps: async (ctx) => {
+        nextId = 100;
+        await ctx.act(() => {
+          ctx.log('deleteRows 1', call(ctx, 'deleteRows', [0]));
+          const second = call(ctx, 'deleteRows', [0]) as { deleted: number; reason?: string };
+          expect([second.deleted, second.reason]).toEqual([0, 'busy']);
+          ctx.log('deleteRows 2', second);
+        });
+        ctx.log('行', rowsOf(ctx));
+        await ctx.act(() => {
+          ctx.log('insertRows 1', call(ctx, 'insertRows', { values: [{ qty: 5, status: 'nope' }], after: 0 }));
+          const second = call(ctx, 'insertRows', { after: 0 }) as { inserted: number; reason?: string };
+          expect([second.inserted, second.reason]).toEqual([0, 'busy']);
+          ctx.log('insertRows 2', second);
+        });
+        ctx.log('行', rowsOf(ctx));
+      },
+    });
+  });
+
   it('getCellNotes・setCellNotes(前の変更を重ねた通知・理由・dryRun)', async () => {
     let pending: Note[] | null = null;
     const onCellNotesChange = (next: Note[]) => {

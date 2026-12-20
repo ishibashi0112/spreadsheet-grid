@@ -481,6 +481,24 @@ describe('add_rows(2.2.0)', () => {
     expect(accepted).toMatchObject({ ok: true, added: 2 });
     expect(requests[1]?.summary).toBe('2 行を足します');
   });
+
+  it('空なら件数だけ返し、聞いている間に読み取り専用になったら「今は」と断る(2.2.0 の見直し R2-07 / R1-09)', async () => {
+    const grid = fake();
+    expect(await run(agentOf(grid.target), 'grid_add_rows', { rows: [], before: null, after: null })).toMatchObject({
+      ok: true,
+      added: 0,
+      rowCounts: { shown: 4, total: 4, loading: false },
+    });
+    const agent = agentOf(grid.target, {
+      confirm: () => {
+        grid.insertRows.mockReturnValueOnce({ inserted: 0, rowKeys: [], skipped: [], marked: [], reason: 'readOnly' });
+        return true;
+      },
+    });
+    const output = await run(agent, 'grid_add_rows', { rows: [{ cells: [] }], before: null, after: null });
+    expect(output.error).toContain('cannot be edited now');
+    expect(output.error).toContain('Nothing was added');
+  });
 });
 
 describe('delete_rows(2.2.0)', () => {
@@ -502,12 +520,28 @@ describe('delete_rows(2.2.0)', () => {
     const grid = fake();
     const agent = agentOf(grid.target, { deleteRows: { maxRows: 1 } });
     expect((await run(agent, 'grid_delete_rows', { rowKeys: [1, 2] })).error).toContain('Delete up to 1 rows');
-    expect(await run(agent, 'grid_delete_rows', { rowKeys: [] })).toMatchObject({ ok: true, deleted: 0 });
+    // 空でも件数を返す(2.2.0 の見直し R2-07)。
+    expect(await run(agent, 'grid_delete_rows', { rowKeys: [] })).toMatchObject({
+      ok: true,
+      deleted: 0,
+      rowCounts: { shown: 4, total: 4, loading: false },
+    });
     const off = fake({ caps: { deleteRows: false } });
     expect((await run(agentOf(off.target), 'grid_delete_rows', { rowKeys: [1] })).error).toContain('cannot be deleted');
     const locked = fake({ caps: { readOnly: true } });
     expect((await run(agentOf(locked.target), 'grid_delete_rows', { rowKeys: [1] })).error).toContain('Nothing was deleted');
     expect(grid.rows()).toHaveLength(4);
+    // 聞いている間に読み取り専用になったら「今は」と断る(2.2.0 の見直し R1-09)。
+    const later = fake();
+    const agent2 = agentOf(later.target, {
+      confirm: () => {
+        later.deleteRows.mockReturnValueOnce({ deleted: 0, rows: [], skipped: [], reason: 'readOnly' });
+        return true;
+      },
+    });
+    const output = await run(agent2, 'grid_delete_rows', { rowKeys: [1] });
+    expect(output.error).toContain('cannot be edited now');
+    expect(later.rows()).toHaveLength(4);
   });
 
   it('confirm には消す行のキーと見える値を渡し、聞く間に行が変わったら消さない', async () => {

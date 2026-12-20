@@ -169,6 +169,23 @@ describe('insertRows', () => {
     ]);
   });
 
+  it('rowKeyGetter の無い表で続けて足すと、marked の行のキーは足した位置(2.2.0 の見直し R1-05)', () => {
+    const { ref } = setup({
+      rowKeyGetter: undefined,
+      columns: columns.map((column) =>
+        column.key === 'name' ? { ...column, validate: ({ value }) => (value === 'bad' ? '使えない名前' : true), validationMode: 'mark' as const } : column,
+      ),
+    });
+    let second: ReturnType<SpreadsheetGridHandle<Row>['insertRows']> | undefined;
+    act(() => {
+      ref.current!.insertRows();
+      second = ref.current!.insertRows({ values: [{ name: 'bad' }] });
+    });
+    expect(second?.rowKeys).toEqual([4]);
+    expect(second?.marked).toEqual([{ rowKey: 4, columnKey: 'name', message: '使えない名前' }]);
+    expect(currentRows.map((row) => row.name)).toEqual(['alpha', 'beta', 'gamma', '', 'bad']);
+  });
+
   it('dryRun は足さずに同じ結果(rowKeys は空)。0 行は何もしない', () => {
     const { ref } = setup();
     let dry: ReturnType<SpreadsheetGridHandle<Row>['insertRows']> | undefined;
@@ -199,7 +216,8 @@ describe('insertRows', () => {
       return result?.reason;
     };
     expect(blockedReason({ createRow: undefined })).toBe('unavailable');
-    expect(blockedReason({ readOnly: true })).toBe('unavailable');
+    // readOnly の間は表の作りでなく今の状態(2.2.0 の見直し R2-06)。
+    expect(blockedReason({ readOnly: true })).toBe('readOnly');
     expect(blockedReason({ onRowsChange: undefined })).toBe('unavailable');
     expect(blockedReason({ columns: columns.map((column) => (column.key === 'status' ? { ...column, rowGroup: true } : column)) })).toBe(
       'unavailable',
@@ -278,12 +296,34 @@ describe('deleteRows', () => {
       view.unmount();
       return result?.reason;
     };
-    expect(reasonOf({ readOnly: true })).toBe('unavailable');
+    expect(reasonOf({ readOnly: true })).toBe('readOnly');
     expect(reasonOf({ onRowsChange: undefined })).toBe('unavailable');
     expect(reasonOf({ treeData: { getParentKey: (row) => row.parent ?? null, column: 'name' } })).toBe('unavailable');
     expect(reasonOf({ loading: true })).toBe('busy');
     // 行グルーピングの表は消せる(足せない)。createRow が無くても消せる。
     expect(reasonOf({ createRow: undefined })).toBeUndefined();
+  });
+
+  it('rowKeyGetter の無い表(キーは位置)は、前の変更が描かれる前に続けて呼ぶと busy(別の行を消さない。2.2.0 の見直し R1-02)', () => {
+    const { ref } = setup({ rowKeyGetter: undefined });
+    let first: ReturnType<SpreadsheetGridHandle<Row>['deleteRows']> | undefined;
+    let second: ReturnType<SpreadsheetGridHandle<Row>['deleteRows']> | undefined;
+    let inserted: ReturnType<SpreadsheetGridHandle<Row>['insertRows']> | undefined;
+    act(() => {
+      first = ref.current!.deleteRows([0]);
+      second = ref.current!.deleteRows([2]);
+      inserted = ref.current!.insertRows({ values: [{ name: 'x' }], before: 1 });
+    });
+    expect(first?.deleted).toBe(1);
+    expect(second).toEqual({ deleted: 0, rows: [], skipped: [], reason: 'busy' });
+    expect(inserted?.reason).toBe('busy');
+    expect(currentRows.map((row) => row.id)).toEqual([2, 3]);
+    // 描いた後なら位置で引ける。
+    act(() => {
+      second = ref.current!.deleteRows([1]);
+    });
+    expect(second?.rows.map((row) => row.id)).toEqual([3]);
+    expect(currentRows.map((row) => row.id)).toEqual([2]);
   });
 
   it('続けて呼ぶと前の削除に重ねる', () => {
@@ -383,6 +423,38 @@ describe('getCellNotes / setCellNotes', () => {
     expect(currentNotes.map((note) => note.text)).toEqual(['a', 'b']);
   });
 
+  it('親がメモを後で入れる(間に notes の変わらない描き直しがある)ときも前の書き込みに重ねる(2.2.0 の見直し R1-01)', () => {
+    const received: GridCellNote[][] = [];
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    // 親の持つ配列(描き直しても同じ参照)。
+    const notes: GridCellNote[] = [];
+    const rows = initialRows();
+    const grid = (tick: number) => (
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns}
+        rows={rows}
+        rowKeyGetter={(row) => row.id}
+        cellNotes={notes}
+        onCellNotesChange={(next) => {
+          received.push(next);
+        }}
+        rowHeight={30 + tick}
+      />
+    );
+    const { rerender } = render(grid(0));
+    act(() => {
+      ref.current!.setCellNotes([{ rowKey: 1, columnKey: 'name', text: 'a' }]);
+    });
+    // 親はまだ入れていない(保存の後で入れるなど)。notes の変わらない描き直し。
+    rerender(grid(1));
+    act(() => {
+      ref.current!.setCellNotes([{ rowKey: 2, columnKey: 'name', text: 'b' }]);
+    });
+    expect(received.at(-1)?.map((note) => note.text)).toEqual(['a', 'b']);
+    expect(ref.current!.getCellNotes().map((note) => note.text)).toEqual(['a', 'b']);
+  });
+
   it('書かなかったメモは理由つき(無い行・無い列・合成列・読み取り専用のメモ)。dryRun は知らせない', () => {
     const { ref } = setupNotes([{ rowKey: 3, columnKey: 'status', text: '確認', readOnly: true }]);
     let result: ReturnType<SpreadsheetGridHandle<Row>['setCellNotes']> | undefined;
@@ -442,6 +514,10 @@ describe('getCapabilities と外したハンドル', () => {
     // 読み込み中も使える表なら true(その間は readOnly が true でメソッドは busy)。
     const loading = setup({ loading: true });
     expect(loading.ref.current!.getCapabilities()).toMatchObject({ insertRows: true, deleteRows: true, readOnly: true });
+    loading.unmount();
+    // readOnly の表も同じ(2.2.0 の見直し R2-06。AI が「この表では使えない」と答えないため)。
+    const readOnly = setup({ readOnly: true });
+    expect(readOnly.ref.current!.getCapabilities()).toMatchObject({ insertRows: true, deleteRows: true, readOnly: true });
   });
 
   it('外したハンドルは足さず・消さず・書かない(読むメソッドは外したときの値)', () => {

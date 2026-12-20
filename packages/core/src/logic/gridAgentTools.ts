@@ -257,7 +257,7 @@ export type GridAgentToolsOptions<T extends object> = Omit<GridAskOptions<T>, 'c
   onToolCall?: ((call: GridAgentToolCall) => void) | undefined;
   /** 列の並べ替えと左右への固定(`set_view` の `order` / `pin`)を許すか(既定 false。グリッドの `onColumnsChange` が要る)。2.2.0 から。 */
   allowColumnLayout?: boolean | undefined;
-  /** 行のチェックボックスを付け外しする道具 `<name>_select_rows` を出すか(既定 false。グリッドの `enableRowSelection` が要る)。行のキーで選ぶには行を読む道具(`readRows` / `readSelection` / `editCells`)も要り、無ければ「すべて」「なし」だけ。2.2.0 から。 */
+  /** 行のチェックボックスを付け外しする道具 `<name>_select_rows` を出すか(既定 false。グリッドの `enableRowSelection` が要る)。行のキーで選ぶには行のキーを見せる道具(`readRows` / `readSelection` / `editCells` / `editNotes` / `addRows` / `deleteRows`)も要り、無ければ「すべて」「なし」だけ。2.2.0 から。 */
   allowRowSelection?: boolean | undefined;
   /** グリッドと同じ列のグループ(`columnGroups`)。渡すと AI が列のグループを名前で開閉できる(渡さなければ閉じたグループを開くだけ)。2.2.0 から。 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 描画ノード / style は素通し(columns と同じ)
@@ -3121,7 +3121,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           return fail(`${LOCKED_ROWS} Nothing was added.`);
         }
         if (args.rows.length === 0) {
-          return { ok: true, added: 0, rowKeys: [], skipped: [], marked: [] };
+          return { ok: true, added: 0, rowKeys: [], skipped: [], marked: [], rowCounts: target.getRowCounts() };
         }
         if (args.rows.length > maxAddRows) {
           return fail(`Too many rows (${args.rows.length}). Add up to ${maxAddRows} rows in one call.`);
@@ -3187,6 +3187,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         const blockedMessage = (reason: NonNullable<GridInsertRowsResult['reason']>): string => {
           switch (reason) {
             case 'busy':
+            case 'readOnly':
               return `${LOCKED_ROWS} Try again in a moment. Nothing was added.`;
             case 'notShown':
               return rowMissing(target, anchorRaw, 'Nothing was added.');
@@ -3321,7 +3322,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         }
         const raws = args.rowKeys as (string | number)[];
         if (raws.length === 0) {
-          return { ok: true, deleted: 0, columns: [], rows: [] };
+          return { ok: true, deleted: 0, columns: [], rows: [], rowCounts: target.getRowCounts() };
         }
         if (raws.length > maxDeleteRows) {
           return fail(`Too many rows (${raws.length}). Delete up to ${maxDeleteRows} rows in one call.`);
@@ -3345,7 +3346,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           return notShown();
         }
         const blockedMessage = (reason: NonNullable<GridDeleteRowsResult['reason']>): string =>
-          reason === 'busy' ? `${LOCKED_ROWS} Try again in a moment. Nothing was deleted.` : NO_DELETE;
+          reason === 'busy' || reason === 'readOnly' ? `${LOCKED_ROWS} Try again in a moment. Nothing was deleted.` : NO_DELETE;
         const first = keys.length > 0 ? previewDelete(current, keys) : null;
         if (keys.length > 0 && !first) {
           return notShown();
@@ -3390,7 +3391,8 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           if (verdict === 'no') {
             return fail('The user declined deleting these rows. Nothing was deleted.');
           }
-          // 聞いている間に行が変わったら(直した・動いた・消えた)消しません(確かめた行と違う行を消さないように)。
+          // 聞いている間に行が変わったら(値を直した・消えた・今の表示から外れた)消しません(確かめた行と違う行を消さないように)。
+          //   聞いている間に読み取り専用・読み込み中になったときは「今は」と断ります(2.2.0 の見直し R1-09)。
           const now = getTarget();
           const again = now
             ? previewDelete(
@@ -3398,14 +3400,16 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
                 allowed.map((pair) => pair.key),
               )
             : null;
+          if (again?.preview.reason !== undefined) {
+            return fail(blockedMessage(again.preview.reason));
+          }
           if (
             !again ||
-            again.preview.reason !== undefined ||
             again.pairs.length !== allowed.length ||
             again.pairs.some((pair, index) => rowSignature(pair.row) !== rowSignature(allowed[index]?.row ?? {}))
           ) {
             return fail(
-              `The rows changed while the user was asked (edited, moved or deleted meanwhile). Nothing was deleted; read them again${maxRows > 0 ? ` with ${toolName('read_rows')}` : ''} and retry.`,
+              `The rows changed while the user was asked (edited, deleted or filtered out meanwhile). Nothing was deleted; read them again${maxRows > 0 ? ` with ${toolName('read_rows')}` : ''} and retry.`,
             );
           }
         }

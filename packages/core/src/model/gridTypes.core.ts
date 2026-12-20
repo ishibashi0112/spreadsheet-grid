@@ -1652,11 +1652,12 @@ export type GridSetCellValuesResult = {
 // 追加(2.2.0 / 行の追加と削除・メモの書き込み): 命令的 API の insertRows / deleteRows / setCellNotes の入力と結果です。
 /**
  * `insertRows` / `deleteRows` が 1 行も足さなかった・消さなかった理由(2.2.0 から)。`unavailable` = 足せない・消せない表
- * (右クリックの標準の項目と同じ条件。足すのは clientSide で `onRowsChange` と `createRow` があり、`readOnly`・ツリーデータ・
- * 行グルーピングでない表、消すのは `createRow` が無くても行グルーピングの表でも使える)、`busy` = 読み込み中(`loading`)か
- * serverSide の取り直しの間、`notShown` = `before` / `after` の行が今の表示に無い、`tooMany` = 1 回に 1,000 行を超える。
+ * (右クリックの標準の項目と同じ条件。足すのは clientSide で `onRowsChange` と `createRow` があり、ツリーデータ・行グルーピングで
+ * ない表、消すのは `createRow` が無くても行グルーピングの表でも使える)、`readOnly` = `readOnly` の間、`busy` = 読み込み中
+ * (`loading`)か serverSide の取り直しの間(`rowKeyGetter` の無い表では、続けて呼んで前の変更がまだ描かれていない間も)、
+ * `notShown` = `before` / `after` の行が今の表示に無い、`tooMany` = 1 回に 1,000 行を超える。
  */
-export type GridRowsChangeBlockReason = 'unavailable' | 'busy' | 'notShown' | 'tooMany';
+export type GridRowsChangeBlockReason = 'unavailable' | 'readOnly' | 'busy' | 'notShown' | 'tooMany';
 
 /**
  * `insertRows` の引数(2.2.0 から)。`values` は足す行ごとの「列のキー → 値」(値の読み方は `setCellValues` と同じ)、`count` は
@@ -1705,13 +1706,13 @@ export type GridDeleteRowsSkip = {
 
 /**
  * `deleteRows` の結果(2.2.0 から)。`deleted` は消した行の数、`rows` は消した行(渡したキーの順。`dryRun` では消す行)。
- * 1 行も消さなかったときは `reason` に理由(消せない表・読み込み中)。
+ * 1 行も消さなかったときは `reason` に理由(消せない表・`readOnly` の間・読み込み中)。
  */
 export type GridDeleteRowsResult<T extends object = object> = {
   deleted: number;
   rows: T[];
   skipped: GridDeleteRowsSkip[];
-  reason?: Extract<GridRowsChangeBlockReason, 'unavailable' | 'busy'> | undefined;
+  reason?: Extract<GridRowsChangeBlockReason, 'unavailable' | 'readOnly' | 'busy'> | undefined;
 };
 
 /** `setCellNotes` に渡すメモ 1 つ(2.2.0 から)。`text` が空(空白だけ)ならメモを消す。 */
@@ -1722,8 +1723,9 @@ export type GridCellNoteEdit = {
 };
 
 /**
- * `setCellNotes` で書かなかった理由。`notShown` = 今の表示に無い行・データの行でない行、`noColumn` = 表示していない列・合成列、
- * `readOnly` = 書けない(`onCellNotesChange` が無い・`readOnly` のメモ・メモが効いていない表)、`unchanged` = 今と同じ文・無いメモを消す。
+ * `setCellNotes` で書かなかった理由。`notShown` = 今の表示に無い行・データの行でない行(メモが効いていない表 = `cellNotes` が無い・
+ * `rowKeyGetter` が無い表もこれ)、`noColumn` = 表示していない列・合成列、`readOnly` = 書けない(`onCellNotesChange` が無い・
+ * `readOnly` のメモ)、`unchanged` = 今と同じ文・無いメモを消す。
  */
 export type GridCellNoteSkipReason = 'notShown' | 'noColumn' | 'readOnly' | 'unchanged';
 
@@ -1783,9 +1785,9 @@ export type GridCapabilities = {
   serverSide: boolean;
   /** 今は書けない(`readOnly`・`loading` の間・serverSide の `keep` の取り直しの間)。 */
   readOnly: boolean;
-  /** 行を足せる(`insertRows`。clientSide で `onRowsChange` と `createRow` があり、`readOnly`・ツリーデータ・行グルーピングでない。読み込み中も `true` で、その間は `readOnly` が `true`)。 */
+  /** 行を足せる表(`insertRows`。clientSide で `onRowsChange` と `createRow` があり、ツリーデータ・行グルーピングでない。表の作りで決まり、`readOnly` と読み込み中も `true` で、その間は上の `readOnly` が `true`)。 */
   insertRows: boolean;
-  /** 行を消せる(`deleteRows`。clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない)。 */
+  /** 行を消せる表(`deleteRows`。clientSide で `onRowsChange` があり、ツリーデータでない。`readOnly` と読み込み中も `true`)。 */
   deleteRows: boolean;
   /** 画面で書いたメモ(`cellNotes`。`getCellNotes` で読める。`/lite` で `cellNotesFeature` が無い表・`/lazy` でまだ読んでいない表は `false`)。 */
   cellNotes: boolean;
@@ -4937,18 +4939,21 @@ export type SpreadsheetGridHandle<T extends object> = {
    * 位置の行は今の表示にあるデータの行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行・無いキーは
    * `'notShown'`)。1 回 1,000 行まで(超えたら `'tooMany'`)。
    * 使えるのは右クリックの標準の項目「行を挿入」と同じ表(clientSide・`onRowsChange` と `createRow`
-   * があり、`readOnly` でなく、ツリーデータでも行グルーピングでもない。無ければ `'unavailable'`)
-   * で、`loading` の間は `'busy'`。足すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。
-   * `trackChanges={{ rows: true }}` では追加の印)で、足した最初の行のセル(アクティブセルの列、
-   * 無ければ最初のデータの列)を選んでその行まで動かす。
+   * があり、ツリーデータでも行グルーピングでもない。無ければ `'unavailable'`)で、`readOnly` の間は
+   * `'readOnly'`、`loading` の間は `'busy'`。足すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1
+   * 回で戻る。`trackChanges={{ rows: true }}` では追加の印)で、
+   * 足した最初の行のセル(アクティブセルの列、無ければ最初のデータの列)を選んでその行まで動かす。
    * 足した行が絞り込みで隠れることもある(行は足す)。返り値 `GridInsertRowsResult` =
    * `{ inserted, rowKeys, skipped, marked, reason? }`、`rowKeys` は足した行のキー、`skipped`
    * は入れなかった値の `{ index, columnKey, reason, message? }`(`index` は `values` の番号、
    * `reason` は `'noColumn'` / `'readOnly'` / `'notOption'` / `'invalid'`)、`marked`
    * は入れたが入力の検査(`validationMode: 'mark'`)に掛かった値の `{ rowKey, columnKey, message }`、
-   * `reason` は足さなかったときだけ(`'unavailable'` / `'busy'` / `'notShown'` / `'tooMany'`)。
-   * `dryRun: true` は足さずに同じ結果を返す(`createRow` は呼ぶ。`rowKeys` は空)。
-   * 続けて呼ぶと(描き直す前でも)前の変更に重ねる。
+   * `reason` は足さなかったときだけ(`'unavailable'` / `'readOnly'` / `'busy'` / `'notShown'` /
+   * `'tooMany'`)。`dryRun: true` は足さずに同じ結果を返す(`createRow` は呼ぶ。`rowKeys` は空)。
+   * 続けて呼ぶと(描き直す前でも)前の変更に重ねる(`rowKeyGetter` の無い表で `before` / `after`
+   * を渡したときは、前の変更が描かれるまで `'busy'`。行のキーが位置なので)。`canEditCell` の
+   * `rowIndex` は足す位置(`rows` の中の番号)。
+   * 足した行のキーが今の行と重なっても調べない(`createRow` で重ならないキーを作る)。
    */
   insertRows: (options?: GridInsertRowsOptions | undefined) => GridInsertRowsResult;
   /**
@@ -4956,13 +4961,15 @@ export type SpreadsheetGridHandle<T extends object> = {
    * 消すのは今の表示にあるデータの行だけ(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行・無いキーは
    * `skipped` の `{ rowKey, reason: 'notShown' }`。同じキーは 1 回)。
    * 使えるのは右クリックの標準の項目「行を削除」と同じ表(clientSide・`onRowsChange` があり、
-   * `readOnly` でなく、ツリーデータでない。行グルーピングの表は消せる。無ければ `'unavailable'`)
-   * で、`loading` の間は `'busy'`。消すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。
-   * `trackChanges={{ rows: true }}` では削除として数える)で、
+   * ツリーデータでない。行グルーピングの表は消せる。無ければ `'unavailable'`)で、`readOnly` の間は
+   * `'readOnly'`、`loading` の間は `'busy'`。消すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1
+   * 回で戻る。`trackChanges={{ rows: true }}` では削除として数える)で、
    * 消した後は消した最初の行の位置のセルを選ぶ。返り値 `GridDeleteRowsResult` =
    * `{ deleted, rows, skipped, reason? }`(`rows` は消した行(渡したキーの順)、`reason`
-   * は消さなかったときだけ)。`options.dryRun: true` は消さずに同じ結果を返す(`rows` は消す行)。
-   * メモ(`cellNotes`)は配列に残る。続けて呼ぶと(描き直す前でも)前の変更に重ねる。
+   * は消さなかったときだけ)。`options.dryRun: true` は消さずに同じ結果を返す(`rows` は消す行。
+   * 描いた `rows` から読むので、前の変更がまだ描かれていなければ前の値)。メモ(`cellNotes`)
+   * は配列に残る。続けて呼ぶと(描き直す前でも)前の変更に重ねる(`rowKeyGetter` の無い表では、
+   * 前の変更が描かれるまで `'busy'`。行のキーが位置なので)。
    */
   deleteRows: (
     rowKeys: readonly GridRowKey[],
@@ -5173,7 +5180,9 @@ export type SpreadsheetGridHandle<T extends object> = {
    * の履歴には入らない。書けるのは今の表示にあるデータの行(ほかは `'notShown'`。`cellNotes`
    * を使わない表もすべて)の、表示している利用側の列(`'noColumn'`)だけ。`readOnly: true` のメモと
    * `onCellNotesChange` の無い表は `'readOnly'`、今と同じは `'unchanged'`(`readOnly` prop
-   * の表でも書ける)。返り値 `GridSetCellNotesResult` = `{ written, skipped }`(`skipped` は
+   * の表でも書ける)。セルの結合に隠れたセルにも書けるが、
+   * 結合が解けるまで表には出ない(`setCellValues` と同じく結合の左上へ付け替えない)。返り値
+   * `GridSetCellNotesResult` = `{ written, skipped }`(`skipped` は
    * `{ rowKey, columnKey, reason }`)。`options.dryRun: true` は書かずに同じ結果を返す。
    * 続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。
    */
