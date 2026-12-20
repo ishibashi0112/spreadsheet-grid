@@ -2555,13 +2555,13 @@ export const createGridApi = <T extends object,>(
       const dryRun = options?.dryRun === true;
       const skipped: GridDeleteRowsSkip[] = [];
       if (!s || !rowDeleteAvailable(s)) {
-        return { deleted: 0, skipped, reason: 'unavailable' };
+        return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
       }
       if (!Array.isArray(rowKeys) || rowKeys.length === 0) {
-        return { deleted: 0, skipped };
+        return { deleted: 0, rows: [], skipped };
       }
       if (s.rowInsertDelete?.busy) {
-        return { deleted: 0, skipped, reason: 'busy' };
+        return { deleted: 0, rows: [], skipped, reason: 'busy' };
       }
       const model = fullModel(s);
       const targets: { rowKey: GridRowKey; view: number; source: number }[] = [];
@@ -2580,41 +2580,49 @@ export const createGridApi = <T extends object,>(
         targets.push({ rowKey, view, source });
       }
       if (targets.length === 0) {
-        return { deleted: 0, skipped };
+        return { deleted: 0, rows: [], skipped };
       }
       if (dryRun) {
-        return { deleted: targets.length, skipped };
+        const rows: T[] = [];
+        for (const target of targets) {
+          const row = s.rows[target.source];
+          if (row !== undefined) {
+            rows.push(row);
+          }
+        }
+        return { deleted: targets.length, rows, skipped };
       }
       const apply = s.applyRowsChange;
       if (apply === undefined) {
-        return { deleted: 0, skipped, reason: 'unavailable' };
+        return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
       }
       let called = false;
       let deleted = 0;
       const missing: GridRowKey[] = [];
+      // 消した行(渡したキーの順)。関数の形が 2 回呼ばれても最後の回の行にします。
+      const removed: T[] = [];
       apply((prev) => {
         called = true;
         missing.length = 0;
-        let sources: number[];
-        if (prev === s.rows) {
-          sources = targets.map((target) => target.source);
-        } else {
+        removed.length = 0;
+        const sources: number[] = [];
+        for (const target of targets) {
           // 描く前の行(続けて呼んだとき)は行キーで探し直します。
-          sources = [];
-          for (const target of targets) {
-            const found = prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === target.rowKey);
-            if (found < 0) {
-              missing.push(target.rowKey);
-            } else {
-              sources.push(found);
-            }
+          const found =
+            prev === s.rows ? target.source : prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === target.rowKey);
+          const row = found < 0 ? undefined : prev[found];
+          if (row === undefined) {
+            missing.push(target.rowKey);
+          } else {
+            sources.push(found);
+            removed.push(row);
           }
         }
         deleted = sources.length;
         return sources.length === 0 ? prev : deleteRowsAt(prev, sources);
       });
       if (!called) {
-        return { deleted: 0, skipped, reason: 'unavailable' };
+        return { deleted: 0, rows: [], skipped, reason: 'unavailable' };
       }
       for (const rowKey of missing) {
         skipped.push({ rowKey, reason: 'notShown' });
@@ -2629,7 +2637,7 @@ export const createGridApi = <T extends object,>(
           s.dispatch(gridActions.endSelection());
         }
       }
-      return { deleted, skipped };
+      return { deleted, rows: [...removed], skipped };
     },
 
     // ── 行グルーピング ──
@@ -2932,7 +2940,7 @@ export const createGridApi = <T extends object,>(
         return { inserted: 0, rowKeys: [], skipped: [], marked: [], reason: 'unavailable' };
       }
       if (name === 'deleteRows') {
-        return { deleted: 0, skipped: [], reason: 'unavailable' };
+        return { deleted: 0, rows: [], skipped: [], reason: 'unavailable' };
       }
       if (name === 'setCellNotes') {
         return { written: 0, skipped: [] };

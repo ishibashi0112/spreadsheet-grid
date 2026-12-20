@@ -70,7 +70,7 @@ export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
   const inserted = handle.insertRows({ values: [{ name: 'ボルト' }], before: 'A-1' });
   assertType<Equal<typeof inserted, GridInsertRowsResult>>();
   const deleted = handle.deleteRows(['A-1']);
-  assertType<Equal<typeof deleted, GridDeleteRowsResult>>();
+  assertType<Equal<typeof deleted, GridDeleteRowsResult<Row>>>();
   const notes = handle.getCellNotes();
   assertType<Equal<typeof notes, GridCellNote[]>>();
   const written = handle.setCellNotes([{ rowKey: 'A-1', columnKey: 'name', text: '' }], { dryRun: true });

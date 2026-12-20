@@ -154,8 +154,10 @@ export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
   // @ts-expect-error values は行ごとの列のキーと値の表
   handle.insertRows({ values: ['ボルト'] });
   const deleted = handle.deleteRows(['A-1', 2], { dryRun: true });
-  assertType<Equal<typeof deleted, GridDeleteRowsResult>>();
+  assertType<Equal<typeof deleted, GridDeleteRowsResult<Row>>>();
   const deleteReason: 'unavailable' | 'busy' | undefined = deleted.reason;
+  // 消した行は行の型のまま。
+  const deletedNames: string[] = deleted.rows.map((row) => row.name);
   // @ts-expect-error 行のキーの配列
   handle.deleteRows('A-1');
   const notes = handle.getCellNotes();
@@ -167,5 +169,5 @@ export const rowAndNoteMethods = (handle: SpreadsheetGridHandle<Row>) => {
   handle.setCellNotes([{ rowKey: 'A-1', columnKey: 'name' }]);
   const capabilities = handle.getCapabilities();
   const flags: boolean[] = [capabilities.insertRows, capabilities.deleteRows, capabilities.editNotes];
-  return [blocked, rowKeys, deleteReason, noteReason, flags, inserted.marked, inserted.skipped[0]?.index];
+  return [blocked, rowKeys, deleteReason, deletedNames, noteReason, flags, inserted.marked, inserted.skipped[0]?.index];
 };

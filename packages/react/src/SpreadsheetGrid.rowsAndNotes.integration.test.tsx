@@ -233,7 +233,12 @@ describe('deleteRows', () => {
     act(() => {
       result = ref.current!.deleteRows([3, 1, 3, 99]);
     });
-    expect(result).toEqual({ deleted: 2, skipped: [{ rowKey: 99, reason: 'notShown' }] });
+    // 消した行は渡したキーの順。
+    expect(result).toEqual({
+      deleted: 2,
+      rows: [expect.objectContaining({ id: 3 }), expect.objectContaining({ id: 1 })],
+      skipped: [{ rowKey: 99, reason: 'notShown' }],
+    });
     expect(currentRows.map((row) => row.id)).toEqual([2]);
     act(() => {
       ref.current!.undo();
@@ -251,7 +256,7 @@ describe('deleteRows', () => {
     act(() => {
       result = ref.current!.deleteRows([1, 2]);
     });
-    expect(result).toEqual({ deleted: 1, skipped: [{ rowKey: 1, reason: 'notShown' }] });
+    expect(result).toEqual({ deleted: 1, rows: [expect.objectContaining({ id: 2 })], skipped: [{ rowKey: 1, reason: 'notShown' }] });
     expect(currentRows.map((row) => row.id)).toEqual([1, 3]);
   });
 
@@ -261,7 +266,7 @@ describe('deleteRows', () => {
     act(() => {
       dry = ref.current!.deleteRows([1, 2], { dryRun: true });
     });
-    expect(dry).toEqual({ deleted: 2, skipped: [] });
+    expect(dry).toEqual({ deleted: 2, rows: [expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })], skipped: [] });
     expect(currentRows).toEqual(initialRows());
     unmount();
     const reasonOf = (extra: Partial<SpreadsheetGridProps<Row>>) => {
@@ -283,11 +288,13 @@ describe('deleteRows', () => {
 
   it('続けて呼ぶと前の削除に重ねる', () => {
     const { ref } = setup();
+    let second: ReturnType<SpreadsheetGridHandle<Row>['deleteRows']> | undefined;
     act(() => {
       ref.current!.deleteRows([1]);
-      ref.current!.deleteRows([3]);
+      second = ref.current!.deleteRows([3]);
     });
     expect(currentRows.map((row) => row.id)).toEqual([2]);
+    expect(second?.rows.map((row) => row.id)).toEqual([3]);
   });
 });
 
@@ -443,7 +450,7 @@ describe('getCapabilities と外したハンドル', () => {
     unmount();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(handle.insertRows()).toEqual({ inserted: 0, rowKeys: [], skipped: [], marked: [], reason: 'unavailable' });
-    expect(handle.deleteRows([1])).toEqual({ deleted: 0, skipped: [], reason: 'unavailable' });
+    expect(handle.deleteRows([1])).toEqual({ deleted: 0, rows: [], skipped: [], reason: 'unavailable' });
     expect(handle.setCellNotes([{ rowKey: 1, columnKey: 'name', text: 'x' }])).toEqual({ written: 0, skipped: [] });
     expect(handle.getCellNotes()).toEqual([]);
   });

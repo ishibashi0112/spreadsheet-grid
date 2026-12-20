@@ -1703,9 +1703,13 @@ export type GridDeleteRowsSkip = {
   reason: 'notShown';
 };
 
-/** `deleteRows` の結果(2.2.0 から)。`deleted` は消した行の数。1 行も消さなかったときは `reason` に理由(消せない表・読み込み中)。 */
-export type GridDeleteRowsResult = {
+/**
+ * `deleteRows` の結果(2.2.0 から)。`deleted` は消した行の数、`rows` は消した行(渡したキーの順。`dryRun` では消す行)。
+ * 1 行も消さなかったときは `reason` に理由(消せない表・読み込み中)。
+ */
+export type GridDeleteRowsResult<T extends object = object> = {
   deleted: number;
+  rows: T[];
   skipped: GridDeleteRowsSkip[];
   reason?: Extract<GridRowsChangeBlockReason, 'unavailable' | 'busy'> | undefined;
 };
@@ -4954,14 +4958,14 @@ export type SpreadsheetGridHandle<T extends object> = {
    * で、`loading` の間は `'busy'`。消すのは 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。
    * `trackChanges={{ rows: true }}` では削除として数える)で、
    * 消した後は消した最初の行の位置のセルを選ぶ。返り値 `GridDeleteRowsResult` =
-   * `{ deleted, skipped, reason? }`(`reason` は消さなかったときだけ)。`options.dryRun: true`
-   * は消さずに同じ結果を返す。メモ(`cellNotes`)は配列に残る。続けて呼ぶと(描き直す前でも)
-   * 前の変更に重ねる。
+   * `{ deleted, rows, skipped, reason? }`(`rows` は消した行(渡したキーの順)、`reason`
+   * は消さなかったときだけ)。`options.dryRun: true` は消さずに同じ結果を返す(`rows` は消す行)。
+   * メモ(`cellNotes`)は配列に残る。続けて呼ぶと(描き直す前でも)前の変更に重ねる。
    */
   deleteRows: (
     rowKeys: readonly GridRowKey[],
     options?: GridDryRunOptions | undefined,
-  ) => GridDeleteRowsResult;
+  ) => GridDeleteRowsResult<T>;
 
   // ── 行グルーピング ──
   // 追加(grouping ④): 指定グループの開閉を設定します(collapsed: true = 折りたたみ)。
