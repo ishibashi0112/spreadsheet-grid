@@ -85,17 +85,17 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 296KB |
-| `/lite` 機能なし | 約 131KB |
-| `/lite` + `standardFeatures` | 約 161KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 167KB |
+| 全部入り(`SpreadsheetGrid`) | 約 298KB |
+| `/lite` 機能なし | 約 134KB |
+| `/lite` + `standardFeatures` | 約 164KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 169KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方(ほかの機能も要る部品は、その機能の上に足したときの増え方)で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
 
 ## 使う機能だけを後から読む(`/lazy` サブパス)
 
-`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(後から読む機能を使わない表の初期 JS は約 296KB → 約 187KB)。機能を自分で選んで組み込むなら `/lite`。
+`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(後から読む機能を使わない表の初期 JS は約 298KB → 約 190KB)。機能を自分で選んで組み込むなら `/lite`。
 
 ```tsx
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
@@ -121,7 +121,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 - テストで描いた直後に表を確かめるときは、先に `await preloadGridFeatures()` する(読み込むまでは骨組みで行が無い)。
 - 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入る。`/lite` とは同じビルドで機能ごとのファイルを共有する(同じページで `/lite` と混ぜても二重にならない)。
 - 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている。
-- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 321KB → 約 204KB。solid-js は含めない)。
+- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 323KB → 約 207KB。solid-js は含めない)。
 
 | キー | 読み込む条件(props) |
 | --- | --- |
@@ -166,8 +166,8 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 296KB |
-| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 187KB |
+| 全部入り(`SpreadsheetGrid`) | 約 298KB |
+| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 190KB |
 
-- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 296 → 約 187KB、Vite 8 約 283 → 約 194KB、webpack 5 約 285 → 約 181KB、Next.js 16 の Turbopack 約 297 → 約 188KB。
+- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 298 → 約 190KB。Vite 8 約 283 → 約 194KB、webpack 5 約 285 → 約 181KB、Next.js 16 の Turbopack 約 297 → 約 188KB(この 3 つは 2.1.0 で測った値)。
 - 後から読む機能をすべて使うと、共通部分を機能ごとに分けて持つぶん全部入りより大きくなる。多くの機能を使う表は全部入りの方が小さいこともある。

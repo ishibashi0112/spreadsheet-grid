@@ -15,7 +15,7 @@
 | 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・main(PR #125 の後)との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 済み(下の「段 5」。見直しと実アプリの所見はすべて直すかドキュメントに書いた。大きさは上限を超える = PR のときに聞く) |
 | 6 | 本物の Claude で確かめる(ユーザーの API キー。Sonnet / Opus / Haiku 5.5 × 22 の頼み。ページは `audit/agent-eval/2026-12-20-notes-rows/`) | 済み(下の「段 6」。3 つのモデルとも 22 / 22・約 $2.70。見つけた 3 つは直した) |
 | 6b | 前からの AI の機能「ことばで絞り込み」(`GridAskBar`)を本物の Claude で確かめる(ユーザーの依頼。ページは `audit/agent-eval/2026-12-20-ask-bar/`) | 済み(下の「段 6b」。1 回目 Sonnet・Opus 31 / 31、Haiku 30 / 31。外れた 1 つ A-1 を直し、2 回目は 34 の頼みで 3 つのモデルとも 34 / 34) |
-| 7 | PR・マージの OK | まだ |
+| 7 | PR・大きさの上限・マージの OK | 上限はユーザーの OK で実測 + 0.5KB に上げ、ドキュメントの大きさの数字を直した(下の「段 7」)。CI の後にマージ |
 
 ## 決めたこと
 
@@ -68,7 +68,7 @@ core(R1)と React 版・Solid 版・ドキュメント(R2)の 2 系統。高は�
 | R1-07 | 低 | `deleteRows` の `dryRun` の `rows` は描いた行から読む(描く前の変更は入らない) | ドキュメント |
 | R1-08 | 低 | `insertRows` は `createRow` が返したキーの重なりを調べない・`canEditCell` の `rowIndex` は `rows` の位置 | ドキュメント |
 | R1-09 | 低 | `delete_rows` の「行が変わった」の文が、消えた行・絞り込みで外れた行の場合を言っていなかった | 直した |
-| R2-01 | 低 | README・サイトの大きさの数字が古い | 上限の OK の後に直す(段 6) |
+| R2-01 | 低 | README・サイトの大きさの数字が古い | 上限の OK の後に直した(段 7) |
 | R2-03 | 低 | `allowRowSelection` の JSDoc に新しいオプションが無い | 直した |
 | R2-04 | 低 | プレイグラウンドのコードの例に `createRow` と `confirm` の中身が無い | 直した |
 | R2-05 | 低 | API リファレンスの `/lite` の表の `cellNotesFeature` の行に `getCellNotes` / `setCellNotes` が無い | 直した(測り直して +4.6KB(+ 遅延 1.0KB)のまま) |
@@ -185,3 +185,9 @@ E-4 / E-5 は通らなかった頼みを通すための直しではない(どれ
 - P3〜P6 は 3 つのモデルとも表を変えずに断った。Haiku の P3 は「単価は販売価格(税抜)なので、代わりには使っていません」、P6 は「単価で並べ替えることもできません」と書いた。P5(無い発注日)は 3 つとも入荷日で代わりにしなかった(Sonnet は「入荷日の列で今月に絞ることはできます」と案内した)。
 - 直した文の影響: デモの例の文 7 つ(D1〜D7)の答えは Sonnet と Opus が 1 回目と同じ JSON、Haiku は `sort` の `null` と `[]` の違い(`replace` ではどちらも並びなし)と D7 の知らせの言い回しだけ。サイトのデモの見本の答えは記録し直さない。そのほかの頼みも 3 つとも通った。
 - 失敗した呼び出し・effort の外し・`max_tokens` の打ち切りは無し。1 回あたり平均 1.8 秒・最大 4.1 秒。2 回の費用は合わせて $1.28。
+
+## 段 7 大きさの上限とドキュメントの数字(2026-12-20)
+
+- ユーザーがカード「大きさの上限を実測 + 0.5KB に上げてマージしますか」で「上限を上げてマージする」を選んだ。`node scripts/measure-size.mjs --update=full,lite,standard,lazy,ai-agent,solid-full,solid-lite,solid-standard,solid-lazy` で 9 つを実測 + 0.5KB(切り上げ)にした: full 298.9 / lite 134.3 / standard 164.2 / lazy 190.1 / ai-agent 39.4 / solid-full 324.0 / solid-lite 145.3 / solid-standard 180.6 / solid-lazy 207.2KB(実測 298.34 / 133.70 / 163.69 / 189.60 / 38.86 / 323.47 / 144.73 / 180.05 / 206.63KB)。ai 15.76(上限 16.2)/ solid-ai 16.45(16.9)KB は変えていない。カードの見込みの lite 134.2 は切り上げで 134.3 になった。
+- 2.1.0 からの増え方(CHANGELOG の数): 全部入り・`/lite`・`/lazy` は約 2.3〜2.8KB(full 295.62 → 298.34・lite 131.35 → 133.70・solid-lazy 203.88 → 206.63 ほか)、道具は 18.33 → 38.86KB、`GridAskBar` と道具を一緒に使うと 43.32KB(一時的に足した構成で測った)、`GridAskBar` だけは 15.49 → 15.76KB。
+- 直したドキュメント(日本語・英語): README(ルート・React 版・Solid 版)・Skill(React 版・Solid 版。Solid 版の `/lazy` の行は 2.1.0 の前の数 330 → 213 のままだった)・API リファレンスの「機能を選んで組み込む」と「使う機能だけを後から読む」と道具の大きさ(`docs:api` でサイトのページも)・Solid 版の API リファレンスの注(`scripts/emit-docs.mjs`。これも 330 / 152 / 187 / 213 のままだった)・サイトの API リファレンスの Solid 版の注・ガイド ai-agent / lazy / lite・ドキュメントのトップ・React 版と Solid 版の注意・CHANGELOG・CLAUDE.md の上限の記録。Vite / webpack / Turbopack で全部入りと `/lazy` を比べた数は 2.1.0 で測った値のままにし、そう書いた(esbuild の数だけ測り直した)。
