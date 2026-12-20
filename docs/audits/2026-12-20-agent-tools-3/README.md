@@ -12,7 +12,7 @@
 | 2 | ハンドルの `insertRows` / `deleteRows` / `getCellNotes` / `setCellNotes`・`getCapabilities` の `insertRows` / `deleteRows` / `editNotes`(core・React 版・Solid 版)・テスト・API リファレンス(日本語・英語)・型のテスト | 済み(下の「段 2」) |
 | 3 | 道具 `set_notes` / `add_rows` / `delete_rows`(opt-in、`confirm` を通す)・`read_rows` のメモ | 済み(下の「段 3」) |
 | 4 | ガイド・サイトのデモとプレイグラウンド・CHANGELOG・Skill | 済み(下の「段 4」) |
-| 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・2.1.0 との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 済み(下の「段 5」。見直しと実アプリの所見はすべて直すかドキュメントに書いた。大きさは上限を超える = PR のときに聞く) |
+| 5 | 全ゲート・ハーネス `t-agent-tools.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)・main(PR #125 の後)との `t-diff.mjs`・別視点のレビュー 2 系統・実アプリ 4 本 | 済み(下の「段 5」。見直しと実アプリの所見はすべて直すかドキュメントに書いた。大きさは上限を超える = PR のときに聞く) |
 | 6 | PR・マージの OK | まだ |
 
 ## 決めたこと
@@ -114,12 +114,12 @@ pack した版(版の番号は 2.1.0 のまま)を新しいアプリに入れ、
 | D4-05 | 低 | `dryRun` の `marked` に表に入らない行のキーが入る | ドキュメント |
 | D4-07 | 要望 | 見せない列にメモがある行も消せる(メモは `cellNotes` に残る) | ドキュメント |
 
-### ハーネスと 2.1.0 との比べ
+### ハーネスと main との比べ
 
 | 確かめ | 結果 |
 | --- | --- |
 | `t-agent-tools.mjs`(2.2.0 の行とメモのページ `?s=basic&n=60&tc=rows` を足して 123 項目) | Chromium は React 版・Solid 版とも 123 / 123(本物の WebMCP を含む)、Firefox(geckodriver)と WebKitGTK は両版とも 119 / 119(WebMCP は SKIP) |
-| 2.1.0 との `t-diff.mjs`(`SSG_DIFF_HTML=1`、前 = 2.1.0 のタグの作業ツリー、後 = この作業。全部入りの入口・既定の 5 シナリオ × 種 8、120 手ずつ) | React 版 38 / 40。grouping 種 5 は日付のエディタの `aria-invalid` と `aria-controls` の属性の並びだけ(回し直しても同じ、PR #125 の比べと同じ差)、detail 種 6 は行番号のホバーの印で回し直すと出ない。Solid 版 37 / 40: label 種 7(`End`)・label 種 8(作った行の数 33 と 36)・detail 種 1(日付のエディタ)は、1 本ずつ回し直すとどれも差なし(2.1.0 どうしも差なし)。label 種 7 は PR #125 の比べでも出た揺れ |
+| main との `t-diff.mjs`(`SSG_DIFF_HTML=1`、前 = main(8ff60fd = 2.1.0 + PR #125。PR #125 は 2.1.0 と比べ済み)の作業ツリー、後 = この作業。全部入りの入口・既定の 5 シナリオ × 種 8、120 手ずつ) | React 版 38 / 40。grouping 種 5 は日付のエディタの `aria-invalid` と `aria-controls` の属性の並びだけ(回し直しても同じ、PR #125 の比べと同じ差)、detail 種 6 は行番号のホバーの印で回し直すと出ない。Solid 版 37 / 40: label 種 7(`End`)・label 種 8(作った行の数 33 と 36)・detail 種 1(日付のエディタ)は、1 本ずつ回し直すとどれも差なし(main どうしも差なし)。label 種 7 は PR #125 の比べでも出た揺れ |
 
 ### ゲートと大きさ(段 5 の最後)
 
