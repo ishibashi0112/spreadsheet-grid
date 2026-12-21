@@ -120,6 +120,7 @@ export function Inventory() {
 | 行の欄をまとめて直して保存 / 取消する・行の検査(`editMode: 'row'` / `validateRow` / `stopRowEdit`) | 「行単位の編集(`editMode: 'row'`)」 |
 | 見た目(クラス・色・デザインシステム) | 「パーツ別スロット」「デザインシステムのテーマ」「スタイリング用の状態クラス」 |
 | 表の面の見た目(罫線・文字の太さ・外枠)を外して一から書く(`style.css` の代わりに `style.base.css`) | 「スタイリング用の状態クラス(公開契約)」 |
+| カレンダー・候補の一覧の中身を自分で描く(祝日の印・色の付いた候補・行の高さ。`renderCalendar` / `renderCalendarDay` / `renderOption` / `optionHeight`) | 「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」 |
 | ダイアログの中に置く | 「ダイアログの中のグリッド」 |
 | 英語の UI・文言を変える | 「文言(`localeText`)と英語」 |
 | 機能を絞って小さくする | 「機能を選んで組み込む」 |

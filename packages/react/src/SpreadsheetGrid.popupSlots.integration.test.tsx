@@ -110,6 +110,8 @@ describe('renderCalendar(セルのエディタ)', () => {
     openAt(0, 1);
     const popup = document.querySelector<HTMLElement>('.ssg-date-editor-popover')!;
     expect(popup.getAttribute('role')).toBe('dialog');
+    // 描いた中身は枠の幅を中身に合わせる(内製の 218px の固定を外す)
+    expect(popup.classList.contains('ssg-date-editor-popover--custom')).toBe(true);
     const mine = popup.querySelector<HTMLElement>('.my-cal')!;
     expect(mine.dataset).toMatchObject({ where: 'editor', column: 'day', focusable: 'false' });
     expect(popup.querySelector('.ssg-dp-days')).toBeNull();
@@ -152,6 +154,7 @@ describe('renderCalendarDay(日のマスの中身だけ)', () => {
     const { openAt } = setup({ renderCalendarDay });
     openAt(0, 1);
     const popup = document.querySelector<HTMLElement>('.ssg-date-editor-popover')!;
+    expect(popup.classList.contains('ssg-date-editor-popover--custom')).toBe(false);
     const buttons = popup.querySelectorAll<HTMLElement>('.ssg-dp-day');
     expect(buttons).toHaveLength(42);
     const christmas = Array.from(buttons).find((b) => b.getAttribute('aria-label') === '2026-12-25')!;
@@ -179,6 +182,7 @@ describe('列フィルターの日付の欄', () => {
     const { container, onCommit } = renderField({ renderCalendar: (ctx) => <MyCalendar ctx={ctx} /> });
     const mine = container.querySelector<HTMLElement>('.ssg-dp-panel .my-cal')!;
     expect(mine.dataset).toMatchObject({ where: 'filter', column: 'due', focusable: 'true' });
+    expect(container.querySelector('.ssg-dp-panel')!.classList.contains('ssg-dp-panel--custom')).toBe(true);
     fireEvent.click(Array.from(mine.querySelectorAll<HTMLElement>('.my-day')).find((b) => b.textContent === '9')!);
     expect(onCommit).toHaveBeenCalledWith('2026-12-09');
     expect(container.querySelector('.ssg-dp-panel')).toBeNull();
@@ -197,6 +201,8 @@ describe('列フィルターの日付の欄', () => {
     });
     const day = container.querySelector<HTMLElement>('.ssg-dp-day[aria-label="2026-12-31"]')!;
     expect(day.querySelector<HTMLElement>('.inner')?.dataset.column).toBe('due');
+    // 日のマスだけのときは内製の枠のまま
+    expect(container.querySelector('.ssg-dp-panel')!.classList.contains('ssg-dp-panel--custom')).toBe(false);
     fireEvent.pointerDown(day);
     expect(onCommit).toHaveBeenCalledWith('2026-12-31');
   });

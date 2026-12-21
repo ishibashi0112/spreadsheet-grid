@@ -6597,9 +6597,43 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   renderFilterDateInput?: ((ctx: FilterDateInputContext) => F['node']) | undefined;
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダー(セルのエディタと列フィルターの日付の欄)と候補の行(select の
   //   エディタと時刻の一覧)の中身を描く口です。枠・位置・キー・フォーカス・確定はグリッドが持ちます(型の上のコメント)。
+  /**
+   * **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と
+   * datetime)と列フィルターの日付の欄のカレンダーの中身を描く。枠・位置・開け閉め・`Escape`
+   * と外側の押下・入力欄のフォーカスと IME・↑↓
+   * などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx`
+   * の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)`
+   * などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` /
+   * `renderOption`)」節。
+   *
+   * @defaultValue 内製のカレンダー
+   */
   renderCalendar?: ((ctx: GridCalendarContext) => F['node']) | undefined;
+  /**
+   * **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。
+   * 並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、
+   * ボタンの中(印や休日の色など)だけを描く。`renderCalendar` があるときは使わない。
+   * 詳細は「ポップアップの中身を描く」節。
+   *
+   * @defaultValue 日の数字
+   */
   renderCalendarDay?: ((day: GridCalendarDay, ctx: GridCalendarDayContext) => F['node']) | undefined;
+  /**
+   * **候補の 1 行の中身を描く口**(2.3.0 から)。
+   * select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list`
+   * で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と
+   * `Enter`・押したときの確定はグリッドのまま。詳細は「ポップアップの中身を描く」節。
+   *
+   * @defaultValue 候補の名前(と説明)
+   */
   renderOption?: ((ctx: GridOptionContext) => F['node']) | undefined;
+  /**
+   * 候補の一覧の 1 行の高さ(px。2.3.0 から)。select・検索つき・複数選択・時刻の一覧で共通。
+   * `renderOption` で 2 行にするときなどに使う。タッチの端末(`pointer: coarse`)では 44
+   * より小さい値は 44、16 より小さい値と数でない値は 28。
+   *
+   * @defaultValue `28`(タッチの端末は `44` 以上)
+   */
   optionHeight?: number | undefined;
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバックです(DB の DISTINCT 等)。
   //   優先順位は column.filterOptions(静的)> getFilterOptions > rows からの自動収集。popover を開くたびに

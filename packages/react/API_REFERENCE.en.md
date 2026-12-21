@@ -79,6 +79,10 @@
 | `globalFilterMatch` | `'value' \| 'display' \| 'both'` | `'value'` | The text the global filter matches against (since 1.1.0). `'value'` is the text of the cell's value (the same as up to 1.0), `'display'` is the text on screen (the result of the column's `valueFormatter`; the value's text for columns without one), and `'both'` matches either (for columns whose value and label differ, you can search by code or by label). The `label` of status chips and the contents of `renderCell` are not looked at. clientSide only (in serverSide, the global filter text is just passed to the server; with `manualFiltering` it doesn't filter either). Details are in "Columns whose value and label differ". |
 | `enableColumnFilter` | `boolean` | `true` | Per-column filters. |
 | `renderFilterDateInput` | `(ctx: FilterDateInputContext) => ReactNode` | the built-in date field | A slot that replaces the date input of dateSet filter conditions with your own component (Mantine's `DatePickerInput` and the like). The default is the built-in field (free typing + a drill-up calendar). Details are in GridColumn's "Date input for dateSet (default UI)" and "Replacing the date input (renderFilterDateInput)" sections and in [Sorting and filtering](https://spreadsheet-grid.dev/en/docs/guides/filter-sort). |
+| `renderCalendar` | `(ctx: GridCalendarContext) => ReactNode` | the built-in calendar | **A slot that renders the contents of the calendar** (since 2.3.0). Renders the calendar contents of the cell editor (date with `picker: 'calendar'` and datetime) and of the date field in column filters. The frame, position, opening and closing, `Escape` and outside presses, the input's focus and IME, keys such as ↑↓, validation and commit, the notice for unreadable text and the datetime time field stay with the grid. Read the state from `ctx` (view, year and month, the 42 day cells, month and year cells, texts), render it, and call `ctx.chooseDay(key)` and the like when pressed. Details are in "Rendering popup contents (`renderCalendar` / `renderCalendarDay` / `renderOption`)". |
+| `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | the day number | **A slot that renders only the contents of a calendar day cell** (since 2.3.0). The layout, buttons, accessible names and what a press does stay those of the built-in calendar; you render only what is inside the button (a mark, a holiday color and so on). Not used when `renderCalendar` is set. Details are in "Rendering popup contents". |
+| `renderOption` | `(ctx: GridOptionContext) => ReactNode` | the option's label (and description) | **A slot that renders the contents of one option row** (since 2.3.0). Shared by the select, searchable and multi-select editors and the time list (`picker: 'list'`); tell them apart with `ctx.list`. The row box (`role="option"`, `aria-selected`, highlight, height), virtualization of long lists, ↑↓ and `Enter`, and committing on press stay with the grid. Details are in "Rendering popup contents". |
+| `optionHeight` | `number` | `28` (`44` or more on touch devices) | The height of one row in option lists (px; since 2.3.0). Shared by the select, searchable and multi-select editors and the time list. Use it when `renderOption` draws two lines and the like. On touch devices (`pointer: coarse`), values below 44 become 44; values below 16 and non-numbers become 28. |
 | `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | **Supplies the options asynchronously** for set / select / combined (numberSet / textSet / dateSet) columns (a database DISTINCT and the like). Called every time the popover opens with `{ columnKey, column, columnFilters (active filters of the other columns, excluding this one), globalText, signal }`, and `signal` is aborted on close / column switch (the library doesn't cache). The popover shows loading / failure (with retry) / truncation (`truncated`). Priority is `column.filterOptions` (static) > `getFilterOptions` > collected from rows. Columns with async options can be inverted (exclude). Works in both clientSide and serverSide. Details are in the "Sorting and filtering" guide. |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **Header filter fields** (since 1.17.0). Adds one row under the column headers with a filter field per column. The fields read and write the column filter state as is (they stay in step with the filter popover, the chips and `applyState`). Text is "contains", numbers are expressions such as `>1000` / `10..20`, and dates are expressions such as `>=2026-12-01`; the grid filters 300ms after you stop typing or on `Enter`. select / set columns get a button that opens the filter popover. `{ operators: true }` puts a condition button (contains, equals, ≥ and so on) on the left of the field. Per column, use the column's `headerFilter`. Not shown when `enableColumnFilter` is `false`. Details are in "Header filter fields (`headerFilters`)". |
 | `headerFilterHeight` | `number` | `headerHeight` | The height (px) of the header filter row (`headerFilters`) (since 1.17.0). When not given, the same height as the column header row. |
@@ -1652,6 +1656,102 @@ class InventoryGrid extends HTMLElement {
 - **Use an open Shadow root**: with closed (`mode: 'closed'`), elements inside aren't visible from events received on window, so closing popups by pressing outside, `Escape` and the like may not work.
 - **Text size**: inherited CSS (`font-size` / `line-height` / `font-family` / `color`) crosses the Shadow root boundary. Text in cells, bars and popups inherits the page's settings, while column headers, label rows, menu items and so on are set in px (row height is set by `rowHeight`, so large page text clips cell content and doesn't match the headers). To keep the page's settings from pulling it along, set them on the grid, as in `.ssg-root { font-size: 13px; line-height: normal; }` (the same without Shadow DOM).
 - **iframes**: rendering the grid in a page inside an iframe is fine (set the height inside the iframe; with `height="100%"`, give `html` / `body` inside the iframe a height). Rendering from the parent page into a same-origin iframe's `document` (as react-frame-component does) isn't supported (the grid listens for presses and keys on the `window` of the script that rendered it, so column width dragging, the fill handle, tooltips, ↑↓ in menus and `Escape` don't work).
+
+### Rendering popup contents (`renderCalendar` / `renderCalendarDay` / `renderOption`)
+
+You can render the contents of the calendar and of option lists yourself (since 2.3.0). The frame, position, opening and closing, `Escape` and outside presses, the input's focus and IME, keys (↑↓, `Enter`, `Tab`), validation, commit and undo, and the notice near the cell stay with the grid; you read the state, render the contents and call actions when pressed. Use it to match a design system's look, to mark days, or to add a color or a second line to options.
+
+| Slot | What you render | Where it applies |
+| --- | --- | --- |
+| `renderCalendar` | the whole calendar contents (title, previous / next, day / month / year views, today, clear) | the cell editor (date with `picker: 'calendar'` and datetime), the date field in column filters |
+| `renderCalendarDay` | only what is inside a day cell's button | the same (not used when `renderCalendar` is set) |
+| `renderOption` | the contents of one option row | the select, searchable (`search`) and multi-select (`multiple`) editors, the time list (`picker: 'list'`) |
+
+```tsx
+const holidays = new Set(['2026-12-23', '2027-01-01']);
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  // Only inside a day cell (layout, buttons and accessible names stay those of the built-in calendar)
+  renderCalendarDay={(day) => (
+    <>
+      {day.day}
+      {holidays.has(day.key) ? <span className="holiday-dot" /> : null}
+    </>
+  )}
+  // The contents of one option row (the row box, highlight and height stay with the grid)
+  renderOption={(ctx) => (
+    <span className="person-option">
+      <span className="swatch" style={{ background: (ctx.option.data as { color: string }).color }} />
+      {ctx.option.label}
+      {ctx.selected ? <span aria-hidden="true">✓</span> : null}
+    </span>
+  )}
+  optionHeight={32}
+/>
+```
+
+An example that renders the whole contents with `renderCalendar` (it draws only the day view; the month and year views come from `drillUp` on the title button):
+
+```tsx
+renderCalendar={(ctx) => (
+  <div className="my-calendar">
+    <header>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.previous} onClick={() => ctx.navigate(-1)}>‹</button>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.changeView} onClick={ctx.drillUp}>{ctx.title}</button>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.next} onClick={() => ctx.navigate(1)}>›</button>
+    </header>
+    {ctx.view === 'days' ? (
+      <div className="my-days">
+        {ctx.days.map((day) => (
+          <button key={day.key} type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={day.label} aria-pressed={day.selected} data-outside={day.inMonth ? undefined : ''} onClick={() => ctx.chooseDay(day.key)}>
+            {day.day}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <div className="my-cells">
+        {(ctx.view === 'months' ? ctx.months : ctx.years).map((cell) => (
+          <button key={cell.value} type="button" tabIndex={ctx.focusable ? 0 : -1} aria-pressed={cell.selected} onClick={() => (ctx.view === 'months' ? ctx.chooseMonth(cell.value) : ctx.chooseYear(cell.value))}>
+            {cell.label}
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+)}
+```
+
+The `ctx` of `renderCalendar` (`GridCalendarContext`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `where` / `columnKey` | `'editor' \| 'filter'` / `string` | Which calendar it is (the cell editor / the date field in column filters) and the column key. |
+| `focusable` | `boolean` | Whether pressable parts may take focus. `false` in the cell editor (focus stays in the input; buttons get `tabIndex={-1}`), `true` in the date field in column filters. |
+| `view` / `year` / `month` | `'days' \| 'months' \| 'years'` / `number` / `number` | The current view, and the year and month (1–12) being shown. |
+| `title` / `selected` / `weekdays` | `string` / `string \| null` / `readonly string[]` | The title ("2026年 12月" by default; "2016 – 2027" in the year view), the selected day (`'YYYY-MM-DD'`), and the weekday names (7, from Sunday). |
+| `days` | `readonly GridCalendarDay[]` | The 42 cells of the day view (6 weeks starting on Sunday). A cell is `{ key, day, inMonth, today, selected, label }` (`key` is `'YYYY-MM-DD'`; `label` is the accessible name, "December 5, 2026" in English = the text `calendarDay`). |
+| `months` / `years` | `readonly GridCalendarCell[]` | The 12 cells of the month and year views. A cell is `{ value, label, selected }` (a month's `value` is 1–12). |
+| `texts` | `GridCalendarTexts` | Button texts and accessible names (`previous` / `next` / `changeView` / `today` / `clear` / `back`, as in `localeText`). |
+| `chooseDay(key)` / `chooseToday()` / `clear()` | functions | Choose a day (a date cell commits, datetime fills in the date and keeps editing, a column filter fills the field and closes), today, clear. |
+| `navigate(±1)` / `drillUp()` / `drillDown()` / `chooseMonth(m)` / `chooseYear(y)` | functions | Move back or forward (a month in the day view, a year in the month view, 12 years in the year view), go up / down a view, choose a month or year (goes down one view). |
+
+The `ctx` of `renderOption` (`GridOptionContext`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `list` | `'select' \| 'multiSelect' \| 'time'` | Which list it is (single select and searchable / multi-select / the time list). |
+| `columnKey` / `option` / `index` | `string` / `GridSelectEditorOption` / `number` | The column key, the option you passed as is (`data` is readable; the time list gives `{ value: '09:30', label: '09:30' }`), and its position in the filtered order. |
+| `active` / `selected` | `boolean` | Whether it is highlighted (↑↓ and the pointer), and whether it is selected (the current value / checked in multi-select / the current time). |
+| `match` | `{ label?, description? } \| null` | Where the typed text matched in a searchable list (`[start, end)`). `null` when nothing matched or the list has no search. |
+
+- **Make pressable parts `<button type="button">`**. In the cell editor's calendar, focus stays in the input when you press (the grid keeps presses from moving focus). Give buttons `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX).
+- **Take accessible names from `ctx`** (`day.label` / `ctx.texts.*`), so they match the words of `localeText`. The grid puts `role="option"` and `aria-selected` on option rows, so don't add roles to the contents.
+- `Escape` on rendered contents closes the editor in the cell editor, and only the calendar in the date field of column filters (same as built-in).
+- Option rows are `optionHeight` tall (28px by default), and taller contents are clipped (the row box is `overflow: hidden`). Long lists render only the visible rows, so keep `renderOption` light.
+- With `renderOption` set, row contents are centered vertically. With `renderCalendar` set, the calendar frame fits the width of its contents (at least 218px, like the built-in one). Tables without them stay as before.
+- In the Solid version the names and shapes are the same, and `ctx` fields return the current value when read (like `renderCell`). Read them inside JSX and the contents follow ↑↓ and month moves.
 
 ## GridColumn props (`GridColumn<T>`)
 

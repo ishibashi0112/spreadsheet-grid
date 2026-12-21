@@ -374,6 +374,8 @@ export function FilterDateField({
           className={cx(
             'ssg-dp-panel',
             align === 'right' && 'ssg-dp-panel--right',
+            // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar で描いた中身は枠の幅を中身に合わせる。
+            slots.renderCalendar && 'ssg-dp-panel--custom',
           )}
           // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます(既定のボタンは自分で止める)。
           onKeyDown={

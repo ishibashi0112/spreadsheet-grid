@@ -21,7 +21,7 @@
 | 2 | 列フィルターの日付の欄の状態を core へ(`filterDateFieldController`)・React 版と Solid 版の欄を載せ替え | 済み(core のテスト 7 件。Solid 版の欄も同じコントローラに載せ、打つたびに日のボタンを作り直さないよう値ごとの memo に) |
 | 3 | カレンダーの文脈を作る core `logic/calendarContext`・`renderCalendar` / `renderCalendarDay`(セルのエディタと列フィルターの日付の欄、React 版と Solid 版) | 済み(core のテスト 5 件・React の結合テスト `SpreadsheetGrid.popupSlots.integration.test.tsx`・Solid 版の比較テスト `parity/popupSlots.parity.test.tsx`。Solid 版の文脈は `createLiveObject` で項目ごとに読んだときの値、描く関数は `createMemo` の中で呼ぶ = renderTopBar と同じ形) |
 | 4 | `renderOption` / `optionHeight`(select・検索つき・複数・時刻の一覧、React 版と Solid 版) | 済み(同じ結合テストと比較テスト。行の箱は React 版・Solid 版とも `editors/optionRows`、高さは core `resolveSelectOptionRowHeight(optionHeight)`)。Solid 版の比較テストで前からの不具合 PS-1 を見つけて直した(下) |
-| 5 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | 未 |
+| 5 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | 済み(型のテスト `type-tests/src/popupSlots.tsx` / `type-tests/solid/src/popupSlots.tsx`、API リファレンスの節「ポップアップの中身を描く」と props の 4 行、ガイド `guides/popup-slots`(日本語・英語)とデモ `popup-slots-demo.tsx`、プレイグラウンドのスイッチ「ポップアップの中身を描く」、Skill の表の 1 行(React 版・Solid 版)、CHANGELOG の「追加」。ゲート: tsc 2 つ・eslint 0・vp test 402 ファイル 4,904・types:check 21 通り・examples:check 4 つ・website のビルドは通過。size:check は full 298.94(上限 298.9)・solid-full 324.27(324.0)・solid-standard 180.64(180.6)・solid-lazy 207.20(207.2)で上限を少し超える = 上限はマージのときにユーザーに聞く) |
 | 6 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ | 未 |
 | 7 | PR | 未 |
 

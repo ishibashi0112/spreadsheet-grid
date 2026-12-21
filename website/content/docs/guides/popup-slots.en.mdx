@@ -1,0 +1,110 @@
+---
+title: Rendering popup contents
+description: Slots for rendering the contents of the calendar and option lists yourself (renderCalendar / renderCalendarDay / renderOption / optionHeight)
+---
+
+You can render the contents of the calendar (the date and datetime editors and the date field in column filters) and of option lists (the select, searchable and multi-select editors and the time list) yourself (since 2.3.0). Opening and closing, position, keys, focus and IME, validation and commit, and undo stay with the grid, so you only draw the look. Use it to match a design system's look, to mark holidays, or to give options a color or a second line.
+
+## Demo (visit schedule)
+
+<PopupSlotsDemo />
+
+- **Default** — no slots. The calendar and option lists as before.
+- **Day cells and option rows** — `renderCalendarDay` colors Sundays red and Saturdays blue and puts a dot on the year-end closing days (layout, buttons and keys stay built-in). `renderOption` gives owner options a color mark and a second line with the team, and `optionHeight={40}` makes rows taller. The time list in the Time column uses the same `renderOption` and tells itself apart with `ctx.list === 'time'`. Type "sato" in an Owner cell and the filtered options show in this form too.
+- **Whole calendar** — `renderCalendar` draws a calendar with round cells from scratch. Press the title for the month and year views; `↑` `↓` `←` `→`, `Enter` and typing like `12/24` keep working (the grid holds them).
+
+## The three slots
+
+| Slot | What you render | Where it applies |
+| --- | --- | --- |
+| `renderCalendar(ctx)` | the whole calendar contents (title, previous / next, day / month / year views, today, clear) | the cell editor (date with `picker: 'calendar'` and datetime), the date field in column filters |
+| `renderCalendarDay(day, ctx)` | only what is inside a day cell's button | the same (not used when `renderCalendar` is set) |
+| `renderOption(ctx)` | the contents of one option row | the select, searchable (`search`) and multi-select (`multiple`) editors, the time list (`picker: 'list'`) |
+
+What the grid keeps: the popup frame and position, opening and closing, `Escape` and outside presses, the input's focus and IME, keys (`↑` `↓` `Enter` `Tab`), validation and commit, undo, the notice for unreadable text, the datetime time input, and the option row box (`role="option"`, `aria-selected`, highlight, height) with virtualization of long lists.
+
+## Usage
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridCalendarDay, type GridOptionContext } from '@ishibashi0112/spreadsheet-grid';
+
+const closed = new Set(['2026-12-29', '2026-12-30', '2026-12-31']);
+
+// Create them outside the component (not a new function on every render)
+const renderCalendarDay = (day: GridCalendarDay) => (
+  <>
+    {day.day}
+    {closed.has(day.key) ? <span className="closed-dot" /> : null}
+  </>
+);
+
+const renderOption = (ctx: GridOptionContext) => {
+  if (ctx.list === 'time') return ctx.option.label;
+  const person = ctx.option.data as { color: string; team: string };
+  return (
+    <span className="person">
+      <span className="swatch" style={{ background: person.color }} />
+      <span>
+        {ctx.option.label}
+        <small>{person.team}</small>
+      </span>
+    </span>
+  );
+};
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  renderCalendarDay={renderCalendarDay}
+  renderOption={renderOption}
+  optionHeight={40}
+/>;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridCalendarDay, type GridOptionContext } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const closed = new Set(['2026-12-29', '2026-12-30', '2026-12-31']);
+
+const renderCalendarDay = (day: GridCalendarDay) => (
+  <>
+    {day.day}
+    {closed.has(day.key) ? <span class="closed-dot" /> : null}
+  </>
+);
+
+// ctx fields return the current value when read. Read them inside JSX and the contents follow ↑↓ and search
+const renderOption = (ctx: GridOptionContext) => (
+  <span class="person">
+    <span class="swatch" style={{ background: (ctx.option.data as { color: string }).color }} />
+    <span>
+      {ctx.option.label}
+      <small>{(ctx.option.data as { team: string }).team}</small>
+    </span>
+  </span>
+);
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  renderCalendarDay={renderCalendarDay}
+  renderOption={renderOption}
+  optionHeight={40}
+/>;
+```
+
+To render the whole contents with `renderCalendar`, read the state from `ctx` (`view` / `title` / `weekdays` / `days` / `months` / `years` / `texts`), render it, and call `ctx.chooseDay(day.key)` / `ctx.navigate(-1)` / `ctx.drillUp()` / `ctx.chooseMonth(m)` / `ctx.chooseYear(y)` / `ctx.chooseToday()` / `ctx.clear()` when pressed. An example and the list of `ctx` fields are in ["Rendering popup contents" in the API reference](/en/docs/api/props#rendering-popup-contents-rendercalendar--rendercalendarday--renderoption).
+
+## Rules
+
+- **Make pressable parts `<button type="button">`** with `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX). In the cell editor's calendar (`ctx.focusable` is `false`), focus stays in the input when you press (the grid keeps presses from moving focus), so you can keep typing. In the date field of column filters (`true`), focus can move to the buttons.
+- **Take accessible names from `ctx`** (`day.label` = "December 5, 2026" in English for day cells, `ctx.texts.*` for previous / next / today). They match the words you set in `localeText`. The grid puts `role="option"` and `aria-selected` on option rows, so don't add roles to the contents.
+- Option rows are `optionHeight` tall (28px by default, 44px or more on touch devices), and taller contents are clipped. Long lists render only the visible rows, so keep `renderOption` light.
+- `Escape` in the calendar closes the editor in the cell editor, and only the calendar in the date field of column filters (same as built-in).
+- Color with the grid's tokens (`--ssg-*`) or your own CSS. Popups render outside the table (under `body` and so on), so selectors that only apply inside the table don't reach them.
+
+## How this differs from other slots
+
+- To replace the editor itself, use a [custom editor](/en/docs/guides/editing); to replace the input of the date field in column filters, use `renderFilterDateInput`. These three slots keep the grid's behavior and replace only the look of the contents.
+- To build the table surface's look from scratch, combine them with [Building the look from scratch](/en/docs/guides/unstyled) (`style.base.css`). Popups keep their look with `style.base.css` too, so you can replace only the contents with these slots.

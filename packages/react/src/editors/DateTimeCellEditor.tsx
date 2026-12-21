@@ -501,6 +501,8 @@ function TypedDateTimeEditor({
               className={cx(
                 'ssg-select-editor-popover ssg-date-editor-popover',
                 hasCalendar ? 'ssg-date-editor-popover--calendar' : 'ssg-date-editor-popover--times',
+                // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar で描いた中身は枠の幅を中身に合わせる。
+                hasCalendar && slots.renderCalendar !== undefined && 'ssg-date-editor-popover--custom',
                 themeClassName,
                 popoverSlot?.className,
               )}

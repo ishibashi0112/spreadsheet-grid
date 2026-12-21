@@ -321,7 +321,8 @@ export function FilterDateField(props: FilterDateFieldProps) {
           }
         >
           <div
-            class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }]}
+            // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 描いた中身は枠の幅を中身に合わせる(ssg-dp-panel--custom)。
+            class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }, 'ssg-dp-panel--custom']}
             // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます。
             onKeyDown={(event) => {
               event.stopPropagation();
