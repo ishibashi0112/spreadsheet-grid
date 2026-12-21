@@ -35,4 +35,13 @@ describe('revealOverflowTitle', () => {
     revealOverflowTitle(option);
     expect(option.title).toBe('東京商事株式会社');
   });
+
+  it('renderOption で描いた行(--custom)には出さない(前に付けた title も外す。R-低8)', () => {
+    const option = document.createElement('div');
+    option.className = 'ssg-select-editor-option ssg-select-editor-option--custom';
+    option.title = '前の文字';
+    option.append(part('六角ボルト M12×30 ', 180, 120));
+    revealOverflowTitle(option);
+    expect(option.hasAttribute('title')).toBe(false);
+  });
 });

@@ -400,7 +400,7 @@ export function MultiSelectCellEditor({
                           aria-setsize={results.length}
                           aria-posinset={index + 1}
                           className={optionRowClassName(index === highlight, slots.renderOption !== undefined, checked)}
-                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined)}
+                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                           onClick={() => {
                             setErrorMessage(null);
                             controller.toggle(index);

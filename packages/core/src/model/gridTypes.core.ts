@@ -6629,8 +6629,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   renderOption?: ((ctx: GridOptionContext) => F['node']) | undefined;
   /**
    * 候補の一覧の 1 行の高さ(px。2.3.0 から)。select・検索つき・複数選択・時刻の一覧で共通。
-   * `renderOption` で 2 行にするときなどに使う。タッチの端末(`pointer: coarse`)では 44
-   * より小さい値は 44、16 より小さい値と数でない値は 28。
+   * `renderOption` で 2 行にするときなどに使う。16 より小さい値と数でない値は 28、64 より大きい値は
+   * 64。タッチの端末(`pointer: coarse`)では 44 より低くしない。
    *
    * @defaultValue `28`(タッチの端末は `44` 以上)
    */

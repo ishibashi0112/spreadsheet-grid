@@ -129,7 +129,9 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   const [placement, setPlacement] = createSignal<SelectPopoverPlacement | null>(null);
   // 候補の行の高さ(表の optionHeight。既定 28px、タッチが主の端末は 44px 以上)。開いたときに 1 回だけ決めます。
   const slots = usePopupSlots();
-  const optionRowHeight = resolveSelectOptionRowHeight(untrack(() => slots.optionHeight));
+  const optionHeightProp = untrack(() => slots.optionHeight);
+  const optionRowHeight = resolveSelectOptionRowHeight(optionHeightProp);
+  const explicitOptionHeight = optionHeightProp !== undefined;
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の行の中身を描く口(箱・役割・ハイライト・高さはグリッドのまま)。
   const renderOptionFn = createMemo(() => slots.renderOption);
   // 入力の検査の NG の文言(出ている間も選び直せる)。
@@ -369,7 +371,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                       role="option"
                       aria-selected={index === highlight() ? 'true' : 'false'}
                       class={optionRowClass(index === highlight(), renderOptionFn() !== undefined)}
-                      style={optionRowStyle(optionRowHeight, undefined, renderOptionFn() !== undefined)}
+                      style={optionRowStyle(optionRowHeight, undefined, renderOptionFn() !== undefined, explicitOptionHeight)}
                       onClick={() => commitValue(option())}
                       onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
                         revealOverflowTitle(event.currentTarget)

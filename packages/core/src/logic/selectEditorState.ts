@@ -119,10 +119,13 @@ export type SelectPopoverPlacement = {
 export const SELECT_OPTION_ROW_HEIGHT_COARSE = 44;
 // 変更(2.3.0 / ポップアップの差し替え口の 1 回目): 表の props optionHeight(候補の行の高さ px)を受け取ります。読めない値・小さすぎる
 //   値は既定、タッチが主の端末では 44px より低くしません(押す的の大きさ)。
+//   大きすぎる値は 64px にそろえます(一覧は 8 行ぶんの高さなので、画面の低い端末で一覧が画面からはみ出さないように。別視点の
+//   見直し R-低3)。
 export const SELECT_OPTION_ROW_HEIGHT_MIN = 16;
+export const SELECT_OPTION_ROW_HEIGHT_MAX = 64;
 export const resolveOptionHeight = (optionHeight?: number | undefined): number =>
   typeof optionHeight === 'number' && Number.isFinite(optionHeight) && optionHeight >= SELECT_OPTION_ROW_HEIGHT_MIN
-    ? Math.round(optionHeight)
+    ? Math.min(SELECT_OPTION_ROW_HEIGHT_MAX, Math.round(optionHeight))
     : SELECT_OPTION_ROW_HEIGHT;
 export const resolveSelectOptionRowHeight = (optionHeight?: number | undefined): number =>
   typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches

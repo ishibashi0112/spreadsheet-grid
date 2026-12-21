@@ -81,4 +81,54 @@ describe('buildCalendarContext', () => {
     expect(ctx.days.find((d) => d.key === '2026-12-21')?.label).toBe('December 21, 2026');
     expect(formatCalendarTitle('months', 2026, 0, en)).toBe('2026');
   });
+
+  // 追加(別視点の見直し R-低1 / S-中2 / S-低3)。
+  it('読めない日のキーと数でない月・年は何もしない、日のキーは YYYY-MM-DD にそろえる', () => {
+    const a = actions();
+    const ctx = build({ actions: a });
+    ctx.chooseDay('あした');
+    ctx.chooseDay('2026/12/5');
+    ctx.chooseMonth(Number.NaN);
+    ctx.chooseYear(Number.NaN);
+    ctx.chooseYear(Number.POSITIVE_INFINITY);
+    // 型を通さない呼び出し(JavaScript から)を確かめる。
+    ctx.navigate(0 as unknown as 1);
+    expect(a.chooseDay).toHaveBeenCalledTimes(1);
+    expect(a.chooseDay).toHaveBeenCalledWith('2026-12-05');
+    expect(a.chooseMonth).not.toHaveBeenCalled();
+    expect(a.chooseYear).not.toHaveBeenCalled();
+    expect(a.navigate).toHaveBeenCalledWith(1);
+  });
+
+  it('同じ操作のオブジェクトなら、作り直しても操作の関数は同じもの(分割代入した関数で描き直さない)', () => {
+    const a = actions();
+    const first = build({ actions: a });
+    const second = build({ actions: a, monthIndex: 10 });
+    for (const key of ['chooseDay', 'chooseToday', 'clear', 'navigate', 'drillUp', 'drillDown', 'chooseMonth', 'chooseYear'] as const) {
+      expect(second[key]).toBe(first[key]);
+    }
+    expect(build({ actions: actions() }).chooseDay).not.toBe(first.chooseDay);
+  });
+
+  it('前の文脈を渡すと、中身の同じマス・配列・文言を使い回す', () => {
+    const a = actions();
+    const first = build({ actions: a });
+    const same = build({ actions: a, previous: first });
+    expect(same.days).toBe(first.days);
+    expect(same.months).toBe(first.months);
+    expect(same.years).toBe(first.years);
+    expect(same.texts).toBe(first.texts);
+    // 選んだ日だけが変わる: 配列は新しく、変わらないマスは前のもの。
+    const moved = build({ actions: a, previous: first, selected: '2026-12-24' });
+    expect(moved.days).not.toBe(first.days);
+    const index21 = first.days.findIndex((d) => d.key === '2026-12-21');
+    const index24 = first.days.findIndex((d) => d.key === '2026-12-24');
+    expect(moved.days[0]).toBe(first.days[0]);
+    expect(moved.days[index21]).not.toBe(first.days[index21]);
+    expect(moved.days[index21]?.selected).toBe(false);
+    expect(moved.days[index24]?.selected).toBe(true);
+    // 月を替えると日はすべて替わる。
+    const nextMonth = build({ actions: a, previous: first, monthIndex: 0, year: 2027 });
+    expect(nextMonth.days[10]).not.toBe(first.days[10]);
+  });
 });

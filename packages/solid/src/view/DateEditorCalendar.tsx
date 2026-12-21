@@ -16,6 +16,7 @@ import type {
   DateTimeEditorController,
   DateTimeEditorSnapshot,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
+import type { GridCalendarContext } from '@ishibashi0112/spreadsheet-grid-core';
 import { usePopupLocaleText } from '../context/localeText';
 import { CALENDAR_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
 import { createLiveObject } from '../primitives/liveObject';
@@ -45,26 +46,32 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
   const days = createMemo(() => buildCalendarDayCells(year(), month()));
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar は中身まるごと(知らせと日時の時刻の入力欄は
   //   グリッドのまま)、renderCalendarDay は日のマスの中身だけ(並び・ボタン・読み上げの名前は既定のまま)。React 版と同じ。
+  //   変更(別視点の見直し S-低3 / S-低4): ctx は読まれるまで作らず(lazy。口の無い表では作らない)、前の ctx を渡して中身の同じ
+  //   日・月・年のマスと文言を使い回す(`<For each={ctx.days}>` で描いたボタンを、月を替えないのに作り直さない)。renderCalendar は
+  //   口で描く枝の中で呼ぶ(枝を外すと中身も片付く)。
   const slots = usePopupSlots();
-  const calendarContext = createMemo(() =>
-    buildCalendarContext({
-      where: 'editor',
-      columnKey: props.columnKey ?? '',
-      view: view(),
-      year: year(),
-      monthIndex: month(),
-      selected: selectedDate(),
-      todayKey,
-      texts: texts(),
-      actions: props.controller,
-    }),
+  const calendarContext = createMemo<GridCalendarContext>(
+    (previous) =>
+      buildCalendarContext({
+        where: 'editor',
+        columnKey: props.columnKey ?? '',
+        view: view(),
+        year: year(),
+        monthIndex: month(),
+        selected: selectedDate(),
+        todayKey,
+        texts: texts(),
+        actions: props.controller,
+        previous,
+      }),
+    { lazy: true },
   );
   const liveCalendar = createLiveObject(CALENDAR_CONTEXT_KEYS, calendarContext);
   const renderCalendarFn = createMemo(() => slots.renderCalendar);
-  const customCalendar = createMemo(() => {
+  const customCalendar = () => {
     const render = renderCalendarFn();
     return render ? render(liveCalendar) : undefined;
-  });
+  };
   const renderDayFn = createMemo(() => slots.renderCalendarDay);
   let timeElement: HTMLInputElement | undefined;
   // 時刻の入力欄の value は今の値と違うときだけ書きます(打っている間に書き直さない)。

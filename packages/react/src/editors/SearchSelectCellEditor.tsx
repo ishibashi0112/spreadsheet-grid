@@ -410,7 +410,7 @@ export function SearchSelectCellEditor({
                           aria-setsize={results.length}
                           aria-posinset={index + 1}
                           className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
-                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined)}
+                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                           onClick={() => controller.choose(index)}
                           onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
                           onPointerMove={(event) => {

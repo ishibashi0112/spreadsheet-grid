@@ -12,8 +12,20 @@ export const optionRowClassName = (highlighted: boolean, custom: boolean, checke
     custom && 'ssg-select-editor-option--custom',
   );
 
-export const optionRowStyle = (rowHeight: number, top: number | undefined, custom: boolean): CSSProperties => ({
-  ...(top !== undefined ? { top } : null),
-  height: rowHeight,
-  ...(custom ? null : { lineHeight: `${rowHeight}px` }),
-});
+// 変更(別視点の見直し R-低6): 高さを style で渡すのは renderOption か optionHeight を書いた表だけ。書かない表は今までどおり CSS の
+//   28px / 44px(同じ値)に任せる(利用側の CSS で行の高さを上書きしている表を変えない)。
+export const optionRowStyle = (
+  rowHeight: number,
+  top: number | undefined,
+  custom: boolean,
+  explicitHeight: boolean,
+): CSSProperties | undefined =>
+  custom || explicitHeight
+    ? {
+        ...(top !== undefined ? { top } : null),
+        height: rowHeight,
+        ...(custom ? null : { lineHeight: `${rowHeight}px` }),
+      }
+    : top !== undefined
+      ? { top }
+      : undefined;

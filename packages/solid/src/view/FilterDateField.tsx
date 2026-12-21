@@ -16,7 +16,9 @@ import {
   formatCalendarTitle,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
+import { createFilterDateFocusKeeper } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/filterDateFocus';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
+import type { GridCalendarContext } from '@ishibashi0112/spreadsheet-grid-core';
 import { usePopupLocaleText } from '../context/localeText';
 import { CALENDAR_CONTEXT_KEYS, useFilterDateColumnKey, usePopupSlots } from '../context/popupSlots';
 import { createInputValue } from '../primitives/inputValue';
@@ -63,6 +65,9 @@ export function FilterDateField(props: FilterDateFieldProps) {
   const visibleYear = createMemo(() => snapshot().year);
   const visibleMonth = createMemo(() => snapshot().month);
   let rootElement: HTMLDivElement | undefined;
+  // 利用側が描いたカレンダー(renderCalendar)の中のフォーカスを守る(別視点の見直し R-中1。core utils/filterDateFocus)。
+  let panelElement: HTMLDivElement | undefined;
+  const focusKeeper = createFilterDateFocusKeeper();
   // 消えた後(ポップオーバーを閉じた)のフォーカスの外れでは確定しません(React 版は消えた部品のイベントを呼ばない)。
   let disposed = false;
   onCleanup(() => {
@@ -88,6 +93,7 @@ export function FilterDateField(props: FilterDateFieldProps) {
       if (target && rootElement?.contains(target)) {
         return;
       }
+      focusKeeper.noteOutsidePress();
       controller.closePanel();
     };
     document.addEventListener('pointerdown', handleDocumentPointerDown, true);
@@ -155,26 +161,49 @@ export function FilterDateField(props: FilterDateFieldProps) {
 
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar はパネルの中身まるごと、renderCalendarDay は日の
   //   マスの中身だけ(並び・ボタン・読み上げの名前は既定のまま)。
-  const calendarContext = createMemo(() =>
-    buildCalendarContext({
-      where: 'filter',
-      columnKey,
-      view: view(),
-      year: visibleYear(),
-      monthIndex: visibleMonth(),
-      selected: props.value === '' ? null : props.value,
-      todayKey: todayKey(),
-      texts: texts(),
-      actions: controller,
-    }),
+  //   変更(別視点の見直し S-中1 / S-低3 / S-低4): ctx は読まれるまで作らず(lazy。口の無い表・閉じている間は作らない)、前の ctx を
+  //   渡して中身の同じ日・月・年のマスと文言を使い回す(`<For each={ctx.days}>` で描いた 42 のボタンを月を替えずに作り直さない)。
+  //   renderCalendar はパネルを開いている間だけ、開いた枝の中で呼ぶ(下の customPanelContent。枝を閉じると中身も片付く)。
+  const calendarContext = createMemo<GridCalendarContext>(
+    (previous) =>
+      buildCalendarContext({
+        where: 'filter',
+        columnKey,
+        view: view(),
+        year: visibleYear(),
+        monthIndex: visibleMonth(),
+        selected: props.value === '' ? null : props.value,
+        todayKey: todayKey(),
+        texts: texts(),
+        actions: controller,
+        previous,
+      }),
+    { lazy: true },
   );
   const liveCalendar = createLiveObject(CALENDAR_CONTEXT_KEYS, calendarContext);
   const renderCalendarFn = createMemo(() => slots.renderCalendar);
-  const customPanel = createMemo(() => {
+  const customPanelContent = () => {
     const render = renderCalendarFn();
     return render ? render(liveCalendar) : undefined;
-  });
+  };
   const renderDayFn = createMemo(() => slots.renderCalendarDay);
+  // 描いたカレンダーのボタンが消えた(日を選んで閉じた・段を描き替えた)ときに、フォーカスを欄の入力欄へ戻します。描き替えは
+  //   ctx の変化で起きるので、ctx・開閉・口の関数が変わって DOM を描いた後に見ます(口の無い表では何もしない)。
+  createEffect(
+    () => {
+      const render = renderCalendarFn();
+      if (!render) {
+        return undefined;
+      }
+      return { render, context: panelOpen() ? calendarContext() : null };
+    },
+    (state) => {
+      if (state) {
+        focusKeeper.afterRender(rootElement ?? null, panelElement?.isConnected ? panelElement : null);
+      }
+    },
+    { name: 'filterDateFocusKeeper' },
+  );
 
   return (
     <div ref={(node) => (rootElement = node)} class="ssg-dp-root">
@@ -321,17 +350,19 @@ export function FilterDateField(props: FilterDateFieldProps) {
           }
         >
           <div
+            ref={(node) => (panelElement = node)}
             // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 描いた中身は枠の幅を中身に合わせる(ssg-dp-panel--custom)。
             class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }, 'ssg-dp-panel--custom']}
-            // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます。
+            // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます(IME の変換中の Escape は変換の取り消し)。
             onKeyDown={(event) => {
               event.stopPropagation();
-              if (event.key === 'Escape') {
+              if (event.key === 'Escape' && !isImeComposingKeyEvent(event)) {
                 handlePanelEscape(event);
               }
             }}
+            onFocusIn={() => focusKeeper.noteFocusIn()}
           >
-            {customPanel()}
+            {customPanelContent()}
           </div>
         </Show>
       </Show>

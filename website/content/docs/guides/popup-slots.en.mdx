@@ -73,16 +73,20 @@ const renderCalendarDay = (day: GridCalendarDay) => (
   </>
 );
 
-// ctx fields return the current value when read. Read them inside JSX and the contents follow ↑↓ and search
-const renderOption = (ctx: GridOptionContext) => (
-  <span class="person">
-    <span class="swatch" style={{ background: (ctx.option.data as { color: string }).color }} />
-    <span>
-      {ctx.option.label}
-      <small>{(ctx.option.data as { team: string }).team}</small>
+// ctx fields return the current value when read. Read them inside JSX and the contents follow ↑↓ and search. The time list shows just the label
+const renderOption = (ctx: GridOptionContext) => {
+  if (ctx.list === 'time') return <>{ctx.option.label}</>;
+  const person = () => ctx.option.data as { color: string; team: string } | undefined;
+  return (
+    <span class="person">
+      <span class="swatch" style={{ background: person()?.color }} />
+      <span>
+        {ctx.option.label}
+        <small>{person()?.team}</small>
+      </span>
     </span>
-  </span>
-);
+  );
+};
 
 <SpreadsheetGrid
   rows={rows()}
@@ -98,9 +102,9 @@ To render the whole contents with `renderCalendar`, read the state from `ctx` (`
 
 ## Rules
 
-- **Make pressable parts `<button type="button">`** with `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX). In the cell editor's calendar (`ctx.focusable` is `false`), focus stays in the input when you press (the grid keeps presses from moving focus), so you can keep typing. In the date field of column filters (`true`), focus can move to the buttons.
+- **Make pressable parts `<button type="button">`** with `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX). In the cell editor's calendar (`ctx.focusable` is `false`), focus stays in the input when you press (the grid keeps presses from moving focus), so you can keep typing. In the date field of column filters (`true`), focus can move to the buttons. Don't put inputs or `<select>` inside (in the cell editor, keys go to the editor and a native `<select>` doesn't open).
 - **Take accessible names from `ctx`** (`day.label` = "December 5, 2026" in English for day cells, `ctx.texts.*` for previous / next / today). They match the words you set in `localeText`. The grid puts `role="option"` and `aria-selected` on option rows, so don't add roles to the contents.
-- Option rows are `optionHeight` tall (28px by default, 44px or more on touch devices), and taller contents are clipped. Long lists render only the visible rows, so keep `renderOption` light.
+- Option rows are `optionHeight` tall (28px by default, 64px at most, 44px or more on touch devices), and taller contents are clipped. The searchable, multi-select and time lists render only the visible rows, and a select without search renders every option, so keep `renderOption` light.
 - `Escape` in the calendar closes the editor in the cell editor, and only the calendar in the date field of column filters (same as built-in).
 - Color with the grid's tokens (`--ssg-*`) or your own CSS. Popups render outside the table (under `body` and so on), so selectors that only apply inside the table don't reach them.
 

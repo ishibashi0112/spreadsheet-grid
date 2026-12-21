@@ -145,6 +145,21 @@ describe('resolveSelectOptionRowHeight', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
     expect(resolveSelectOptionRowHeight()).toBe(28);
   });
+
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 表の optionHeight。
+  it('optionHeight: 16 より小さい値と数でない値は 28、64 より大きい値は 64、タッチの端末では 44 より低くしない', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
+    expect(resolveSelectOptionRowHeight(36)).toBe(36);
+    expect(resolveSelectOptionRowHeight(36.4)).toBe(36);
+    expect(resolveSelectOptionRowHeight(10)).toBe(28);
+    expect(resolveSelectOptionRowHeight(Number.NaN)).toBe(28);
+    expect(resolveSelectOptionRowHeight('40' as unknown as number)).toBe(28);
+    expect(resolveSelectOptionRowHeight(200)).toBe(64);
+    expect(resolveSelectOptionRowHeight(Number.POSITIVE_INFINITY)).toBe(28);
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query }));
+    expect(resolveSelectOptionRowHeight(30)).toBe(44);
+    expect(resolveSelectOptionRowHeight(60)).toBe(60);
+  });
 });
 
 // 追加(1.0.2 / 2026-11-09 実アプリの総点検 E-08): IME で確定した文字で候補を探す。

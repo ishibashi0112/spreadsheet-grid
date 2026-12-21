@@ -195,6 +195,57 @@ describe('列フィルターの日付の欄', () => {
     expect(document.activeElement).toBe(container.querySelector('.ssg-dp-input'));
   });
 
+  // 追加(別視点の見直し R-中1): 描いたボタンにあったフォーカスが、ボタンが消えたときに body へ落ちない。
+  it('描いたボタンにフォーカスがあるまま日を選んで閉じると、フォーカスは欄の入力欄へ戻る', () => {
+    const { container, onCommit } = renderField({ renderCalendar: (ctx) => <MyCalendar ctx={ctx} /> });
+    const day = Array.from(container.querySelectorAll<HTMLElement>('.my-day')).find((b) => b.textContent === '9')!;
+    act(() => day.focus());
+    expect(document.activeElement).toBe(day);
+    fireEvent.click(day);
+    expect(onCommit).toHaveBeenCalledWith('2026-12-09');
+    expect(container.querySelector('.ssg-dp-panel')).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('.ssg-dp-input'));
+  });
+
+  it('描き替えでフォーカスのあったボタンが消えても(前の月へ)、フォーカスは欄の入力欄へ戻る', () => {
+    const { container } = renderField({ renderCalendar: (ctx) => <MyCalendar ctx={ctx} /> });
+    const day = Array.from(container.querySelectorAll<HTMLElement>('.my-day')).find((b) => b.textContent === '9')!;
+    act(() => day.focus());
+    fireEvent.click(container.querySelector('.my-prev')!);
+    expect(container.querySelector('.my-month')?.textContent).toBe('2026-11');
+    expect(day.isConnected).toBe(false);
+    expect(document.activeElement).toBe(container.querySelector('.ssg-dp-input'));
+  });
+
+  it('欄の外を押して閉じたときはフォーカスを入力欄へ戻さない', () => {
+    const { container } = renderField({ renderCalendar: (ctx) => <MyCalendar ctx={ctx} /> });
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    try {
+      const day = container.querySelector<HTMLElement>('.my-day')!;
+      act(() => day.focus());
+      fireEvent.pointerDown(outside);
+      expect(container.querySelector('.ssg-dp-panel')).toBeNull();
+      expect(document.activeElement).not.toBe(container.querySelector('.ssg-dp-input'));
+    } finally {
+      outside.remove();
+    }
+  });
+
+  // 追加(別視点の見直し R-低7): 閉じている間は口を呼ばない。
+  it('カレンダーを開くまでは renderCalendar を呼ばない', () => {
+    const renderCalendar = vi.fn((ctx: GridCalendarContext) => <MyCalendar ctx={ctx} />);
+    const { container } = render(
+      <PopupSlotsContext.Provider value={{ renderCalendar }}>
+        <FilterDateField value="2026-12-05" onCommit={() => {}} ariaLabel="条件の日付" onRequestClose={() => {}} />
+      </PopupSlotsContext.Provider>,
+    );
+    fireEvent.change(container.querySelector('.ssg-dp-input')!, { target: { value: '2026/12/0' } });
+    expect(renderCalendar).not.toHaveBeenCalled();
+    fireEvent.pointerDown(container.querySelector('.ssg-dp-cal-btn')!);
+    expect(renderCalendar).toHaveBeenCalled();
+  });
+
   it('renderCalendarDay は日のマスの中身だけ', () => {
     const { container, onCommit } = renderField({
       renderCalendarDay: (day, ctx) => <b className="inner" data-column={ctx.columnKey}>{day.day}</b>,
@@ -268,5 +319,24 @@ describe('renderOption と optionHeight', () => {
     const row = document.querySelector<HTMLElement>('.ssg-select-editor-popover [role="option"]')!;
     expect(row.classList.contains('ssg-select-editor-option--custom')).toBe(false);
     expect(row.textContent).toBe('佐藤 葵');
+    // 高さは CSS のまま(利用側の CSS の上書きを変えない。R-低6)。
+    expect(row.style.height).toBe('');
+    expect(row.style.lineHeight).toBe('');
+  });
+
+  it('renderOption だけ(optionHeight なし)の行は既定の 28px を style で渡し、行の高さの文字は付けない', () => {
+    const { openAt } = setup({ renderOption });
+    openAt(0, 3);
+    const row = document.querySelector<HTMLElement>('.ssg-select-editor-popover [role="option"]')!;
+    expect(row.style.height).toBe('28px');
+    expect(row.style.lineHeight).toBe('');
+  });
+
+  it('optionHeight だけ(renderOption なし)の行は高さと行の高さを style で渡す', () => {
+    const { openAt } = setup({ optionHeight: 36 });
+    openAt(0, 3);
+    const row = document.querySelector<HTMLElement>('.ssg-select-editor-popover [role="option"]')!;
+    expect(row.style.height).toBe('36px');
+    expect(row.style.lineHeight).toBe('36px');
   });
 });

@@ -21,7 +21,7 @@
   - `renderCalendar(ctx)`: セルのエディタ(date の `picker: 'calendar'` と datetime)と列フィルターの日付の欄のカレンダーの中身まるごと。`ctx`(型 `GridCalendarContext`)の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、`ctx.chooseDay(key)` / `navigate(1 | -1)` / `drillUp()` などを呼びます。
   - `renderCalendarDay(day, ctx)`: カレンダーの日のマスのボタンの中だけ(並び・ボタン・読み上げの名前・押したときの動きは内製のまま)。
   - `renderOption(ctx)`: select・検索つき(`search`)・複数選択(`multiple`)のエディタと時刻の一覧(`picker: 'list'`)の候補の 1 行の中身。`ctx`(型 `GridOptionContext`)の `list` で一覧を見分け、`option`(渡した候補そのもの。`data` も読める)・`active`・`selected`・`match`(検索で当たった所)を読みます。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)と長い一覧の仮想化はグリッドのまま。
-  - `optionHeight`: 候補の一覧の 1 行の高さ(px。既定 `28`、タッチの端末は `44` 以上)。
+  - `optionHeight`: 候補の一覧の 1 行の高さ(px。既定 `28`・`16` から `64` まで、タッチの端末は `44` 以上)。
   - 型 `GridCalendarContext` / `GridCalendarDay` / `GridCalendarCell` / `GridCalendarTexts` / `GridCalendarView` / `GridCalendarDayContext` / `GridOptionContext` / `GridOptionList` と、文言 `calendarDay`(日のマスの読み上げの名前。既定 `{year}年{month}月{day}日`、英語 `December 5, 2026` の形)。
 
 ### 修正

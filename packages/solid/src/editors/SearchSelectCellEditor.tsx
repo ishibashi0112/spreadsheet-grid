@@ -157,7 +157,9 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
 
   // 候補の行の高さ(表の optionHeight。既定 28px、タッチが主の端末は 44px 以上)。開いたときに 1 回だけ決めます。
   const slots = usePopupSlots();
-  const rowHeight = resolveSelectOptionRowHeight(untrack(() => slots.optionHeight));
+  const optionHeightProp = untrack(() => slots.optionHeight);
+  const rowHeight = resolveSelectOptionRowHeight(optionHeightProp);
+  const explicitOptionHeight = optionHeightProp !== undefined;
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の行の中身を描く口(箱・役割・ハイライト・高さはグリッドのまま)。
   const renderOptionFn = createMemo(() => slots.renderOption);
   const [placement, setPlacement] = createSignal<SelectPopoverPlacement | null>(null);
@@ -385,7 +387,7 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
                           aria-setsize={results().length}
                           aria-posinset={item().index + 1}
                           class={optionRowClass(item().index === snapshot().highlight, renderOptionFn() !== undefined)}
-                          style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined)}
+                          style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined, explicitOptionHeight)}
                           onClick={() => controller.choose(untrack(item).index)}
                           onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
                             revealOverflowTitle(event.currentTarget)

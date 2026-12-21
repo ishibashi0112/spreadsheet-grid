@@ -31,6 +31,7 @@ import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { FilterDateColumnContext, usePopupSlots } from '../hooks/usePopupSlots';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import { getEventTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
+import { createFilterDateFocusKeeper } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/filterDateFocus';
 
 type FilterDateFieldProps = {
   // 'YYYY-MM-DD' か ''(未入力)です。
@@ -67,6 +68,16 @@ export function FilterDateField({
   const { editingText, invalid: isInvalid, panelOpen, view, year: visibleYear, month: visibleMonth } = snapshot;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  // 追加(2.3.0 / 別視点の見直し R-中1): 描いたカレンダー(renderCalendar)の中のフォーカスが、閉じた・描き替わったことで消えたら
+  //   入力欄へ戻します(core utils/filterDateFocus)。
+  const [focusKeeper] = useState(createFilterDateFocusKeeper);
+  const customCalendar = slots.renderCalendar !== undefined;
+  useIsomorphicLayoutEffect(() => {
+    if (customCalendar) {
+      focusKeeper.afterRender(rootRef.current, panelRef.current);
+    }
+  });
 
   const displayText = editingText ?? formatFilterDateDisplay(value);
   const todayKey = controller.todayKey();
@@ -83,6 +94,7 @@ export function FilterDateField({
       if (target && rootRef.current?.contains(target)) {
         return;
       }
+      focusKeeper.noteOutsidePress();
       controller.closePanel();
     };
     document.addEventListener('pointerdown', handleDocumentPointerDown, true);
@@ -93,7 +105,7 @@ export function FilterDateField({
         true,
       );
     };
-  }, [panelOpen, controller]);
+  }, [panelOpen, controller, focusKeeper]);
 
   // ── キーボード(input) ──────────────────────────────
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -158,8 +170,9 @@ export function FilterDateField({
 
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar はパネルの中身まるごと、renderCalendarDay は
   //   日のマスの中身だけ(並び・ボタン・読み上げの名前は下の既定のまま)。
-  let panelBody: ReactNode;
-  if (slots.renderCalendar) {
+  //   変更(別視点の見直し R-低7): 閉じている間は作らない(打つたびに描く口を呼んでいた)。
+  let panelBody: ReactNode = null;
+  if (panelOpen && slots.renderCalendar) {
     panelBody = slots.renderCalendar(
       buildCalendarContext({
         where: 'filter',
@@ -173,7 +186,7 @@ export function FilterDateField({
         actions: controller,
       }),
     );
-  } else {
+  } else if (panelOpen) {
     const renderDay = slots.renderCalendarDay;
     const dayContext = renderDay ? { where: 'filter' as const, columnKey } : null;
     const dayLabels = renderDay
@@ -371,6 +384,7 @@ export function FilterDateField({
 
       {panelOpen && (
         <div
+          ref={panelRef}
           className={cx(
             'ssg-dp-panel',
             align === 'right' && 'ssg-dp-panel--right',
@@ -382,12 +396,13 @@ export function FilterDateField({
             slots.renderCalendar
               ? (event) => {
                   event.stopPropagation();
-                  if (event.key === 'Escape') {
+                  if (event.key === 'Escape' && !isImeComposingKeyEvent(event.nativeEvent)) {
                     handlePanelEscape(event);
                   }
                 }
               : undefined
           }
+          onFocus={slots.renderCalendar ? focusKeeper.noteFocusIn : undefined}
         >
           {panelBody}
         </div>

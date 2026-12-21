@@ -84,7 +84,7 @@ description: Every prop of SpreadsheetGridProps<T> and its default
 | `renderCalendar` | `(ctx: GridCalendarContext) => ReactNode` | the built-in calendar | **A slot that renders the contents of the calendar** (since 2.3.0). Renders the calendar contents of the cell editor (date with `picker: 'calendar'` and datetime) and of the date field in column filters. The frame, position, opening and closing, `Escape` and outside presses, the input's focus and IME, keys such as ↑↓, validation and commit, the notice for unreadable text and the datetime time field stay with the grid. Read the state from `ctx` (view, year and month, the 42 day cells, month and year cells, texts), render it, and call `ctx.chooseDay(key)` and the like when pressed. Details are in "Rendering popup contents (`renderCalendar` / `renderCalendarDay` / `renderOption`)". |
 | `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | the day number | **A slot that renders only the contents of a calendar day cell** (since 2.3.0). The layout, buttons, accessible names and what a press does stay those of the built-in calendar; you render only what is inside the button (a mark, a holiday color and so on). Not used when `renderCalendar` is set. Details are in "Rendering popup contents". |
 | `renderOption` | `(ctx: GridOptionContext) => ReactNode` | the option's label (and description) | **A slot that renders the contents of one option row** (since 2.3.0). Shared by the select, searchable and multi-select editors and the time list (`picker: 'list'`); tell them apart with `ctx.list`. The row box (`role="option"`, `aria-selected`, highlight, height), virtualization of long lists, ↑↓ and `Enter`, and committing on press stay with the grid. Details are in "Rendering popup contents". |
-| `optionHeight` | `number` | `28` (`44` or more on touch devices) | The height of one row in option lists (px; since 2.3.0). Shared by the select, searchable and multi-select editors and the time list. Use it when `renderOption` draws two lines and the like. On touch devices (`pointer: coarse`), values below 44 become 44; values below 16 and non-numbers become 28. |
+| `optionHeight` | `number` | `28` (`44` or more on touch devices) | The height of one row in option lists (px; since 2.3.0). Shared by the select, searchable and multi-select editors and the time list. Use it when `renderOption` draws two lines and the like. Values below 16 and non-numbers become 28, and values above 64 become 64. On touch devices (`pointer: coarse`) it is never lower than 44. |
 | `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | **Supplies the options asynchronously** for set / select / combined (numberSet / textSet / dateSet) columns (a database DISTINCT and the like). Called every time the popover opens with `{ columnKey, column, columnFilters (active filters of the other columns, excluding this one), globalText, signal }`, and `signal` is aborted on close / column switch (the library doesn't cache). The popover shows loading / failure (with retry) / truncation (`truncated`). Priority is `column.filterOptions` (static) > `getFilterOptions` > collected from rows. Columns with async options can be inverted (exclude). Works in both clientSide and serverSide. Details are in the "Sorting and filtering" guide. |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **Header filter fields** (since 1.17.0). Adds one row under the column headers with a filter field per column. The fields read and write the column filter state as is (they stay in step with the filter popover, the chips and `applyState`). Text is "contains", numbers are expressions such as `>1000` / `10..20`, and dates are expressions such as `>=2026-12-01`; the grid filters 300ms after you stop typing or on `Enter`. select / set columns get a button that opens the filter popover. `{ operators: true }` puts a condition button (contains, equals, ≥ and so on) on the left of the field. Per column, use the column's `headerFilter`. Not shown when `enableColumnFilter` is `false`. Details are in "Header filter fields (`headerFilters`)". |
 | `headerFilterHeight` | `number` | `headerHeight` | The height (px) of the header filter row (`headerFilters`) (since 1.17.0). When not given, the same height as the column header row. |
@@ -1945,10 +1945,10 @@ const holidays = new Set(['2026-12-23', '2027-01-01']);
       {holidays.has(day.key) ? <span className="holiday-dot" /> : null}
     </>
   )}
-  // The contents of one option row (the row box, highlight and height stay with the grid)
-  renderOption={(ctx) => (
+  // The contents of one option row (the row box, highlight and height stay with the grid). The time list (options without `data`) shows just the label
+  renderOption={(ctx) => ctx.list === 'time' ? ctx.option.label : (
     <span className="person-option">
-      <span className="swatch" style={{ background: (ctx.option.data as { color: string }).color }} />
+      <span className="swatch" style={{ background: (ctx.option.data as { color?: string } | undefined)?.color }} />
       {ctx.option.label}
       {ctx.selected ? <span aria-hidden="true">✓</span> : null}
     </span>
@@ -1957,7 +1957,7 @@ const holidays = new Set(['2026-12-23', '2027-01-01']);
 />
 ```
 
-An example that renders the whole contents with `renderCalendar` (it draws only the day view; the month and year views come from `drillUp` on the title button):
+An example that renders the whole contents with `renderCalendar` (it draws the day, month and year views; `drillUp` on the title button goes up to the month and year views):
 
 ```tsx
 renderCalendar={(ctx) => (
@@ -2011,10 +2011,10 @@ The `ctx` of `renderOption` (`GridOptionContext`):
 | `active` / `selected` | `boolean` | Whether it is highlighted (↑↓ and the pointer), and whether it is selected (the current value / checked in multi-select / the current time). |
 | `match` | `{ label?, description? } \| null` | Where the typed text matched in a searchable list (`[start, end)`). `null` when nothing matched or the list has no search. |
 
-- **Make pressable parts `<button type="button">`**. In the cell editor's calendar, focus stays in the input when you press (the grid keeps presses from moving focus). Give buttons `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX).
+- **Make pressable parts `<button type="button">`**. In the cell editor's calendar, focus stays in the input when you press (the grid keeps presses from moving focus). Give buttons `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX). Don't put inputs or `<select>` inside (in the cell editor, keys go to the editor and a native `<select>` doesn't open).
 - **Take accessible names from `ctx`** (`day.label` / `ctx.texts.*`), so they match the words of `localeText`. The grid puts `role="option"` and `aria-selected` on option rows, so don't add roles to the contents.
 - `Escape` on rendered contents closes the editor in the cell editor, and only the calendar in the date field of column filters (same as built-in).
-- Option rows are `optionHeight` tall (28px by default), and taller contents are clipped (the row box is `overflow: hidden`). Long lists render only the visible rows, so keep `renderOption` light.
+- Option rows are `optionHeight` tall (28px by default), and taller contents are clipped (the row box is `overflow: hidden`). The searchable, multi-select and time lists render only the visible rows, and a select without search renders every option, so keep `renderOption` light. On touch-first devices, date and time editors opened by double tap / `F2` / `Enter` are the browser's inputs, so `renderCalendar` and the time list's `renderOption` aren't used there.
 - With `renderOption` set, row contents are centered vertically. With `renderCalendar` set, the calendar frame fits the width of its contents (at least 218px, like the built-in one). Tables without them stay as before.
 - In the Solid version the names and shapes are the same, and `ctx` fields return the current value when read (like `renderCell`). Read them inside JSX and the contents follow ↑↓ and month moves.
 

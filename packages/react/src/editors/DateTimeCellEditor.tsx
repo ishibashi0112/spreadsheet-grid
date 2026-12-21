@@ -442,7 +442,7 @@ function TypedDateTimeEditor({
                   aria-setsize={listCount}
                   aria-posinset={index + 1}
                   className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
-                  style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined)}
+                  style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                   onClick={() => controller.chooseTime(index)}
                 >
                   {slots.renderOption

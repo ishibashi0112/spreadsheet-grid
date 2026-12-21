@@ -432,7 +432,7 @@ export function SelectCellEditor({
                     role="option"
                     aria-selected={index === highlight}
                     className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
-                    style={optionRowStyle(optionRowHeight, undefined, slots.renderOption !== undefined)}
+                    style={optionRowStyle(optionRowHeight, undefined, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                     onClick={() => commitValue(option)}
                     onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
                     onPointerMove={(event) => {

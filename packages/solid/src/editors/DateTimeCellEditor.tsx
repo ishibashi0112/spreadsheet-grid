@@ -262,7 +262,9 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
   const popupReady = () => hasList || (hasCalendar && calendarViews() !== null);
   // 時刻の一覧の行の高さ(表の optionHeight。既定 28px、タッチが主の端末は 44px 以上)。開いたときに 1 回だけ決めます。
   const slots = usePopupSlots();
-  const rowHeight = resolveSelectOptionRowHeight(untrack(() => slots.optionHeight));
+  const optionHeightProp = untrack(() => slots.optionHeight);
+  const rowHeight = resolveSelectOptionRowHeight(optionHeightProp);
+  const explicitOptionHeight = optionHeightProp !== undefined;
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 時刻の一覧の行の中身を描く口(select と同じ renderOption。ctx.list は 'time')。
   const renderOptionFn = createMemo(() => slots.renderOption);
   const listCount = controller.timeList.length;
@@ -487,7 +489,7 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
                               aria-setsize={listCount}
                               aria-posinset={item().index + 1}
                               class={optionRowClass(item().index === highlight(), renderOptionFn() !== undefined)}
-                              style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined)}
+                              style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined, explicitOptionHeight)}
                               onClick={() => controller.chooseTime(untrack(item).index)}
                             >
                               <Show when={renderOptionFn() !== undefined} fallback={item().time}>
