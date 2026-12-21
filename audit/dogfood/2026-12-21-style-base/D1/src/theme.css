@@ -1,0 +1,57 @@
+/* 実アプリでの確かめ D1 の自分のテーマ: 帳簿のような見た目(縦の線なし・行の区切り線・小さな大文字の見出し・角の丸い外枠)。
+   色はトークンで、線・文字・角はクラスで書く(ガイド「見た目を一から作る」の書き方)。 */
+.ledger {
+  --ssg-accent: #b45309;
+  --ssg-selection-fill: rgb(180 83 9 / 0.1);
+  --ssg-cell-bg: #fffbf5;
+  --ssg-header-bg: #fef3e2;
+  --ssg-header-text: #78350f;
+  --ssg-row-hover-bg: #fdf0dc;
+  --ssg-total-row-bg: #fde7c4;
+  --ssg-total-row-text: #78350f;
+  --ssg-pane-border: 1px solid #e7c9a0;
+  font: 13px/1.5 ui-sans-serif, system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  border: 1px solid #e7c9a0;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgb(120 53 15 / 0.08);
+}
+.dark .ledger {
+  --ssg-accent: #f59e0b;
+  --ssg-selection-fill: rgb(245 158 11 / 0.16);
+  --ssg-cell-bg: #1c1917;
+  --ssg-header-bg: #292524;
+  --ssg-header-text: #fcd34d;
+  --ssg-row-hover-bg: #292524;
+  --ssg-total-row-bg: #3b2f22;
+  --ssg-total-row-text: #fde68a;
+  --ssg-pane-border: 1px solid #57534e;
+  border-color: #57534e;
+}
+.ledger .ssg-header-row > .ssg-header-cell {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 2px solid #e7c9a0;
+}
+.ledger .ssg-col-group-cell {
+  font-size: 11px;
+  font-weight: 700;
+  border-bottom: 1px solid #e7c9a0;
+}
+.ledger .ssg-body-cell { border-bottom: 1px solid #f3e3cc; font-variant-numeric: tabular-nums; }
+.ledger .ssg-row-header-cell { color: #a8a29e; }
+.ledger .ssg-body-cell.ssg-total-cell { font-weight: 700; border-top: 2px solid #e7c9a0; border-bottom: 0; }
+.ledger .ssg-bar--top { background: #fef3e2; border-bottom: 1px solid #e7c9a0; }
+.ledger .ssg-bar-input-group { border: 1px solid #e7c9a0; border-radius: 999px; padding: 0 10px; background: #fff; }
+.ledger .ssg-bar-input-group:focus-within { border-color: var(--ssg-accent); }
+.ledger .ssg-bar-input { padding: 4px 0; outline: none; }
+.dark .ledger .ssg-header-row > .ssg-header-cell,
+.dark .ledger .ssg-col-group-cell,
+.dark .ledger .ssg-body-cell.ssg-total-cell,
+.dark .ledger .ssg-bar--top { border-color: #57534e; }
+.dark .ledger .ssg-body-cell { border-bottom-color: #3f3a36; }
+.dark .ledger .ssg-bar--top { background: #292524; }
+.dark .ledger .ssg-bar-input-group { border-color: #57534e; background: #1c1917; }
+/* 同じ詳細度なので、ダークの枠の色より後ろでフォーカスの枠を書き直す(書かないと :focus-within の枠がダークで消える) */
+.dark .ledger .ssg-bar-input-group:focus-within { border-color: var(--ssg-accent); }

@@ -169,6 +169,25 @@ SSG_DIFF_SCENARIOS=grouping SSG_DIFF_SEED=7 SSG_DIFF_SEEDS=1 SSG_DIFF_VERBOSE=1 
   DOM の中で動かさず、印が外れたときに行の順へ並べ直す。2026-12-17)。`SSG_DIFF_HTML=1` の作った行とセルの数は、同じ通知の中で
   外して入れ直した要素(動かしただけ)を数えない。
 
+## `style.base.css` で回す(2026-12-21 追加)
+
+表の面の見た目を外した `style.base.css`(2.3.0。React 版の `dist/style.base.css`)で同じテストを回すときは、CSS を替えたサーバーを
+立て、テストにも `SSG_AUDIT_BASE_CSS=1` を付けます。外すのは罫線・文字の太さ・外枠などの見た目だけなので、動き(選択・編集・
+スクロール・ポップアップ・位置の計算)は既定の CSS と同じに通るはずです。先に `vp run build:lib` で dist を作ります(src の
+`styles.css` を直したら作り直す)。
+
+```bash
+pnpm exec vp run build:lib
+SSG_AUDIT_BASE_CSS=1 pnpm run audit:dev                                  # React 版(port 5187。別の cacheDir)
+SSG_AUDIT_BASE_CSS=1 pnpm run audit:dev:solid                            # Solid 版(port 5188)
+SSG_AUDIT_BASE_CSS=1 pnpm run audit:test
+SSG_AUDIT_BASE_CSS=1 SSG_AUDIT_FRAMEWORK=solid pnpm run audit:test
+```
+
+- 既定のサーバー(5177 / 5179)と並べて動かせる。他のブラウザ(`SSG_AUDIT_BASE_CSS=1 SSG_AUDIT_BROWSER=webkitgtk …`)とも一緒に使える。
+- 罫線の 1px が無くなるので、見出しや行の位置を px で決め打ちで比べる項目があれば落ちうる(落ちたら、外した見た目のせいか不具合かを
+  見分けて記録する)。
+
 ## 速さを比べる(React 版と Solid 版。2026-11-23 追加)
 
 `perf-compare.mjs`(段 3-4。`docs/audits/2026-11-22-solid-quality/` の S5-22 / S12-03 / S12-04)は、2 つのハーネスの本番ビルドで

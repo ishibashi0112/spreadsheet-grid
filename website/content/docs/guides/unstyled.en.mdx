@@ -1,0 +1,109 @@
+---
+title: Building the look from scratch (style.base.css)
+description: Write your own lines, type and colors on top of style.base.css, which drops the look of the grid surface (same for React and Solid)
+---
+
+Load `style.base.css` instead of `style.css` and you get a grid without the look of its surface (cell borders, header font size and weight, the outer border, corner radius and shadow, the header hover color, the lines of the top and bottom bars, and so on). Write your own CSS on top of it when the grid should match your design system's tables, or when overriding tokens is not enough.
+
+Behavior (positions and sizes, scrolling, pinned columns, the sticky header), the interaction marks (the active cell frame, the selection fill, the editor box, error marks and so on), conditional formatting and the popups (menus, the filter screen, the calendar and so on) are the same as with `style.css`.
+
+## Demo
+
+<UnstyledDemo />
+
+## Loading it
+
+Load just this one file instead of `style.css` (never both).
+
+```ts tab="React"
+import '@ishibashi0112/spreadsheet-grid/style.base.css'
+```
+```ts tab="Solid"
+import '@ishibashi0112/spreadsheet-grid-solid/style.base.css'
+```
+
+To write the look with Tailwind CSS v4 utilities, use the layered `style.base.layer.css` (all of it inside `@layer ssg-base`) together with a layer order declaration (the same shape as `style.layer.css`; see [Loading CSS and coexistence](/en/docs/css)):
+
+```css tab="React"
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.base.layer.css';
+```
+```css tab="Solid"
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid-solid/style.base.layer.css';
+```
+
+## What stays and what goes
+
+| | Contents |
+| --- | --- |
+| Stays | Positions and sizes: column widths, row heights, pinned columns, scrolling, the sticky header and total row |
+| Stays | Backgrounds of the header, row numbers, total row, pinned rows, group rows and label rows (opaque, so scrolled rows don't show through; colors come from tokens such as `--ssg-header-bg` / `--ssg-total-row-bg`), and the text colors of the header, the input boxes and the pager (tokens such as `--ssg-header-text` / `--ssg-cell-text`) |
+| Stays | The active cell frame, the selection fill, the copy outline, the editor box, the fill handle, drag lines, error / unsaved / note marks, find matches |
+| Stays | Conditional formatting bars, colors and chips, the group and tree toggles and indents, the row selection checkboxes |
+| Stays | Cell side padding (`--ssg-cell-pad-x`) and bar padding (`--ssg-bar-pad-x` / `--ssg-bar-pad-y`), right and center alignment, tabular numbers in the total row and the pager (the pager keeps its width whatever the page number) |
+| Stays | The frame width of the global filter box, the header filter boxes and the pager's page-size box (a transparent line, so focus and the marks for an active filter and an unreadable expression show as the frame color) and the padding inside them, and the font size of the header filter boxes (sized so the condition button fits in narrow columns) |
+| Stays | The look of the popups (their colors are copied from the grid's tokens), and every token (`--ssg-*`), dark mode, `density`, and how the marks look under high contrast and reduced motion |
+| Goes | Cell and header borders, the label row divider, the grid's outer border, corner radius and shadow |
+| Goes | The font size and weight of the header, row numbers, total row, group rows, label rows, the bottom bar, the pager and the empty state |
+| Goes | The hover color of the header and the pager buttons, the lines and backgrounds of the top and bottom bars, the filter chip strip and the pager, the frame color, corner radius and background of the input boxes, the frame and font size of detail row cards |
+
+The line and shadow at the edge of pinned columns come from the tokens `--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right` (set them to `none` if you don't want them).
+
+Under Windows high contrast (`forced-colors`), background colors are dropped and only lines and text show. Without borders the cells run together, so write borders in your own CSS too, or write lines inside `@media (forced-colors: active)` (some marks, such as the row lines of the diff view, also use lines under high contrast).
+
+## Example
+
+Write it under your own class, set with `className`. Colors set as tokens also reach the selection fill, the marks and the popups. Lines, corners and type are written with classes.
+
+```tsx tab="React"
+<SpreadsheetGrid className="my-grid" theme="class" rows={rows} columns={columns} />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid className="my-grid" theme="class" rows={rows()} columns={columns} />
+```
+
+```css
+.my-grid {
+  /* colors as tokens */
+  --ssg-accent: #0f766e;
+  --ssg-selection-fill: rgb(15 118 110 / 0.1);
+  --ssg-header-bg: #ecfdf5;
+  --ssg-header-text: #065f46;
+  --ssg-row-hover-bg: #f0fdfa;
+  --ssg-total-row-bg: #ccfbf1;
+  --ssg-total-row-text: #134e4a;
+  /* lines, corners and type with classes */
+  font: 13px/1.5 system-ui, sans-serif;
+  border: 1px solid #0f766e;
+  border-radius: 10px;
+}
+.my-grid .ssg-header-cell { font-weight: 600; }
+.my-grid .ssg-header-row > .ssg-header-cell { border-bottom: 2px solid #0f766e; }
+.my-grid .ssg-body-cell { border-bottom: 1px solid #e5e7eb; }
+.my-grid .ssg-total-cell { font-weight: 700; }
+```
+
+- Tokens written under your own class beat the default dark colors. If the grid also goes dark (for example with `theme="class"`), write the dark colors too (`.dark .my-grid { --ssg-header-bg: …; }`).
+- `.ssg-header-cell` is on the column headers and also on the top-left cell, the row numbers, column group cells and header filter cells. To style the column header row only (the column headers and the top-left cell), use `.ssg-header-row > .ssg-header-cell`; for column headers only, `.ssg-header-row > .ssg-header-cell:not(.ssg-corner-cell)`.
+- Total row cells (`.ssg-total-cell`) also have `.ssg-body-cell`. With equal specificity, write the total row's look after `.ssg-body-cell`.
+- You can also pass Tailwind utilities to `classNames` (`headerCell` / `bodyCell` / `totalCell` and so on) ([Theming and styling](/en/docs/guides/theming#part-slots-classnames-and-the--classname-style--form)).
+
+## Classes to style
+
+The classes and attributes you may style are those in the API reference table [Styling state classes (public contract)](/en/docs/api/props#styling-state-classes-public-contract) (their names and where they appear don't change between versions). The common ones:
+
+| Part | Classes |
+| --- | --- |
+| The whole grid | `.ssg-root` |
+| Column headers | `.ssg-header-row` / `.ssg-header-cell` / `.ssg-header-label` / `.ssg-header-actions`; the column under the pointer has `.ssg-header-cell--hovered`, selected columns `.ssg-header-cell--selected` |
+| Top-left and row numbers | `.ssg-corner-cell` / `.ssg-row-header-cell` |
+| Body | `.ssg-body-row` / `.ssg-body-cell`, group row cells `.ssg-group-cell`, label rows `.ssg-label-row` |
+| Total and pinned rows | `.ssg-total-row` / `.ssg-total-cell` / `.ssg-total-row-header`, `.ssg-pinned-row` / `.ssg-pinned-cell` / `.ssg-pinned-row-header` |
+| Column groups | `.ssg-col-group-cell` / `.ssg-col-group-title` |
+| Top and bottom bars | `.ssg-bar--top` / `.ssg-bar--bottom`, the global filter box `.ssg-bar-input-group` / `.ssg-bar-input`, the filter chip strip `.ssg-filter-chip-bar` |
+| Detail rows | `.ssg-detail-band` / `.ssg-detail-card` |
+
+Classes that are not in the table (internal classes starting with `ssg-`) can change their names or where they appear between versions. Don't style them.

@@ -50,6 +50,7 @@
     "globals": "^17.15.0",
     "jsdom": "^31.2.0",
     "playwright-core": "1.66.0",
+    "postcss": "^8.5.35",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "~6.0.2",

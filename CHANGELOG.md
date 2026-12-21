@@ -11,6 +11,17 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 表の面の見た目を外した CSS `style.base.css` と、そのレイヤー版 `style.base.layer.css`(全体が `@layer ssg-base`)を足しました(React 版 `@ishibashi0112/spreadsheet-grid/style.base.css`・Solid 版 `@ishibashi0112/spreadsheet-grid-solid/style.base.css`)。`style.css` の代わりに読み込むと、罫線・見出しと合計行の文字の大きさと太さ・表の外枠と角丸と影・見出しにポインタを乗せたときの色・上下のバーとページ送りの線と背景・入力欄の枠の色と背景(枠は透明の線で残るので、フォーカスと条件が掛かっている欄の印は見えます)が外れ、公開のクラスへ自分の見た目を一から書けます。位置と大きさ・見出しや合計行の不透明な背景と文字の色(色はトークン)・アクティブセルの枠や選択の塗りなどの操作の印・条件付き書式・セルとバーの余白・ポップアップの見た目・すべてのトークンは `style.css` と同じです。ガイドは[見た目を一から作る](https://spreadsheet-grid.dev/docs/guides/unstyled)。
+- 公開のクラス(API リファレンスの「スタイリング用の状態クラス(公開契約)」)に 11 行を足しました: `.ssg-header-row` / `.ssg-header-cell`(`--hovered` / `--selected`)/ `.ssg-header-label` / `.ssg-header-actions` / `.ssg-corner-cell` / `.ssg-bar-input-group` / `.ssg-bar-input` / `.ssg-group-cell` / `.ssg-detail-band` / `.ssg-label-row`(`--sticky`)/ `.ssg-total-row-header` / `.ssg-pinned-row-header` / `.ssg-col-group-title`。前の版から付いていたクラスで、名前と付き方は変えていません(この版から版を上げても変えません)。
+
+### 修正
+
+- 列のグループの見出しの右端にある幅を変える把手が、隣の列がグループに入らない列(上の段まで伸びる列見出し)のとき、半分がその列見出しの下に隠れて押しにくくなっていました(1.6.0 から)。把手を右端の内側に寄せました。
+
 ## 2.2.0 — 2026-12-20
 
 ### 追加

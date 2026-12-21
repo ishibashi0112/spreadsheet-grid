@@ -8,13 +8,23 @@ const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '')
 //   回す(props が使う機能だけを後から読む SpreadsheetGrid。先読みはしない)。port 5183 と別の cacheDir なので、既定のサーバーと
 //   並べて動かせる(t-diff.mjs で全部入りと比べる)。
 const LAZY = process.env.SSG_AUDIT_LAZY === '1';
+// 追加(見た目なしの CSS 2026-12-21): SSG_AUDIT_BASE_CSS=1 で、グリッドの CSS を `style.base.css`(表の面の見た目を外した CSS。
+//   packages/react/dist/style.base.css なので先に `vp run build:lib`)に替えて同じテストを回す。外すのは見た目だけなので、
+//   動き(選択・編集・スクロール・ポップアップ)は既定の CSS と同じに通るはず。port 5187 と別の cacheDir なので、既定の
+//   サーバーと並べて動かせる。
+const BASE_CSS = process.env.SSG_AUDIT_BASE_CSS === '1';
+const CSS_FILE = BASE_CSS ? `${REPO}/packages/react/dist/style.base.css` : `${REPO}/packages/react/src/styles.css`;
+const CACHE_SUFFIX = `${LAZY ? '-lazy' : ''}${BASE_CSS ? '-base' : ''}`;
 export default defineConfig({
-  ...(LAZY ? { cacheDir: `${REPO}/node_modules/.vite-audit-harness-lazy` } : {}),
+  ...(CACHE_SUFFIX !== '' ? { cacheDir: `${REPO}/node_modules/.vite-audit-harness${CACHE_SUFFIX}` } : {}),
   plugins: [react()],
   resolve: {
     alias: [
       { find: /^@ishibashi0112\/spreadsheet-grid$/, replacement: `${REPO}/packages/react/src/${LAZY ? 'lazy' : 'index'}.ts` },
-      { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${REPO}/packages/react/src/styles.css$1` },
+      { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${CSS_FILE}$1` },
+      // ソースの GridShell.tsx も `import './styles.css'` で既定の CSS を読むので、見た目なしで回すときはそれも差し替える
+      //   (./styles.css を読むのはライブラリでは GridShell.tsx だけ)。
+      ...(BASE_CSS ? [{ find: /^\.\/styles\.css$/, replacement: CSS_FILE }] : []),
       // 追加(英語対応): 英語の文言の入口(?lang=en)。
       { find: /^@ishibashi0112\/spreadsheet-grid\/locales\/en$/, replacement: `${REPO}/packages/react/src/locales/en.ts` },
       // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
@@ -23,7 +33,7 @@ export default defineConfig({
     dedupe: ['react', 'react-dom'],
   },
   server: {
-    port: LAZY ? 5183 : 5177,
+    port: BASE_CSS ? 5187 : LAZY ? 5183 : 5177,
     strictPort: true,
     host: '127.0.0.1',
     fs: { allow: [REPO] },

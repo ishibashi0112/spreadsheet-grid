@@ -1,0 +1,70 @@
+.ssg-root | border: 1px solid var(--ssg-divider)
+.ssg-root | border-radius: var(--ssg-radius)
+.ssg-root | box-shadow: var(--ssg-root-shadow)
+.ssg-body-cell | border-right: 1px solid var(--ssg-line)
+.ssg-body-cell | border-bottom: 1px solid var(--ssg-line-strong)
+.ssg-body-cell | outline: none
+.ssg-group-cell | font-weight: 600
+.ssg-label-row | border-bottom: 1px solid var(--ssg-divider)
+.ssg-label-row-content | font-size: 13px
+.ssg-label-row-content | font-weight: 600
+.ssg-label-row--sticky | box-shadow: 0 1px 0 var(--ssg-divider)
+.ssg-total-row | box-shadow: 0 -1px 0 var(--ssg-total-row-border), 0 2px 0 var(--ssg-total-row-bg) (残す: 0 2px 0 var(--ssg-total-row-bg))
+.ssg-total-cell | font-weight: 600
+.ssg-total-row-header | font-weight: 600
+.ssg-pinned-rows--bottom | box-shadow: 0 -1px 0 var(--ssg-pinned-row-border), 0 2px 0 var(--ssg-pinned-row-bg) (残す: 0 2px 0 var(--ssg-pinned-row-bg))
+.ssg-pinned-rows--top > .ssg-pinned-row:last-child > .ssg-body-cell, .ssg-pinned-rows--top > .ssg-pinned-row:last-child > .ssg-row-header-cell | border-bottom-color: var(--ssg-pinned-row-border)
+.ssg-detail-band | border-bottom: 1px solid var(--ssg-divider)
+.ssg-detail-card | border: 1px solid var(--ssg-line-strong)
+.ssg-detail-card | border-radius: 6px
+.ssg-detail-card | font-size: 13px
+.ssg-detail-card | font-weight: 400
+.ssg-detail-card | text-align: left
+.ssg-col-group-cell | border-bottom-color: var(--ssg-line)
+.ssg-header-cell | border-right: 1px solid var(--ssg-line)
+.ssg-header-cell | border-bottom: 1px solid var(--ssg-divider)
+.ssg-header-cell | font-size: 13px
+.ssg-header-cell | font-weight: 600
+.ssg-header-cell--hovered | background-color: var(--ssg-header-hover-bg)
+.ssg-row-header-cell | font-weight: 500
+.ssg-corner-cell | border-right: 1px solid var(--ssg-line-strong)
+.ssg-corner-cell | line-height: 1
+.ssg-header-filter-cell | font-weight: 400
+.ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | border: 1px solid var(--ssg-line) (残す: 1px solid transparent)
+.ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | border-radius: 4px
+.ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | background-color: var(--ssg-cell-bg) (残す: transparent)
+.ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | font-weight: 400
+.ssg-header-filter-summary | text-align: left
+.ssg-header-filter-summary:hover | background-color: var(--ssg-header-hover-bg)
+.ssg-header-filter-clear | border-radius: 50%
+.ssg-header-filter-clear:hover | background-color: var(--ssg-icon-hover-bg)
+.ssg-header-filter-clear | background-color: var(--ssg-cell-bg) (残す: inherit)
+.ssg-bar--top | border-bottom: 1px solid var(--ssg-divider)
+.ssg-bar--bottom | border-top: 1px solid var(--ssg-divider)
+.ssg-bar-container | background-color: var(--ssg-header-bg)
+.ssg-bar--bottom .ssg-bar-group:not(:first-child) | font-size: 11.5px
+.ssg-bar-leading | font-size: 12px
+.ssg-bar-input | padding: 6px 0
+.ssg-bar-input | font-size: 13px
+.ssg-bar-input | line-height: 1.4
+.ssg-bar-input-group | border: 1px solid var(--ssg-panel-border) (残す: 1px solid transparent)
+.ssg-bar-input-group | border-radius: 6px
+.ssg-bar-input-group | background-color: var(--ssg-cell-bg)
+.ssg-filter-chip-bar | background-color: var(--ssg-header-bg)
+.ssg-filter-chip-bar | border-bottom: 1px solid var(--ssg-divider)
+.ssg-header-actions | background-color: var(--ssg-header-bg) (残す: inherit)
+.ssg-header-cell:hover .ssg-header-actions | background-color: var(--ssg-header-hover-bg)
+.ssg-header-actions:has(:focus-visible) | background-color: var(--ssg-header-hover-bg)
+.ssg-pager-band | border-top: 1px solid var(--ssg-divider)
+.ssg-pager-band | background-color: var(--ssg-header-bg)
+.ssg-pager | font-size: 11.5px
+.ssg-pager-button | padding: 0 5px
+.ssg-pager-button | border-radius: 5px
+.ssg-pager-button | line-height: 1
+.ssg-pager-button--prev, .ssg-pager-button--next | font-size: 15px
+.ssg-pager-button:hover:not(:disabled) | background-color: var(--ssg-header-hover-bg)
+.ssg-pager-size-select | padding: 0 2px
+.ssg-pager-size-select | border: 1px solid var(--ssg-panel-border) (残す: 1px solid transparent)
+.ssg-pager-size-select | border-radius: 5px
+.ssg-pager-size-select | background-color: var(--ssg-cell-bg) (残す: transparent)
+.ssg-empty-state | font-size: 13px

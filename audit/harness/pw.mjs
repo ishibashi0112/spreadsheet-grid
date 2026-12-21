@@ -19,9 +19,14 @@ export const SOLID_TRACKS = FRAMEWORK === 'solid' && process.env.SSG_AUDIT_SOLID
 //   SSG_AUDIT_SOLID_PROD=1 と一緒なら 5186)を叩く。README の「`/lazy` で回す」。
 const LAZY = process.env.SSG_AUDIT_LAZY === '1';
 const SOLID_PROD = FRAMEWORK === 'solid' && process.env.SSG_AUDIT_SOLID_PROD === '1';
+// 追加(見た目なしの CSS 2026-12-21): SSG_AUDIT_BASE_CSS=1 は CSS を `style.base.css` に替えたサーバー(React 版 5187 /
+//   Solid 版 5188)を叩く。README の「`style.base.css` で回す」。
+const BASE_CSS = process.env.SSG_AUDIT_BASE_CSS === '1';
 export const BASE =
   process.env.HARNESS_BASE ??
-  (FRAMEWORK === 'solid'
+  (BASE_CSS
+    ? `http://127.0.0.1:${FRAMEWORK === 'solid' ? 5188 : 5187}/`
+    : FRAMEWORK === 'solid'
     ? SOLID_TRACKS
       ? 'http://127.0.0.1:5180/'
       : SOLID_PROD

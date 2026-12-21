@@ -18,7 +18,7 @@ import '@ishibashi0112/spreadsheet-grid-solid/style.css'
 
 The package follows the Solid convention for libraries: the `solid` export condition points at JSX source (`dist/source/`), which your bundler compiles with your own Solid settings (DOM or SSR, dev or prod). With Vite, use `@solidjs/vite-plugin` 3 (Vite 8 or later). SSR needs this form. Tools without the `solid` condition get the DOM build (`dist/index.js`, ESM only). In Node (for example tests with Vitest and jsdom), resolve with the `solid` or `browser` condition, which `@solidjs/vite-plugin` sets: with Node's default conditions `@solidjs/web` resolves to its server build and the DOM build fails with "Client-only API called on the server side".
 
-`style.layer.css` and the design-system themes (`themes/astryx.css` / `themes/mantine.css` / `themes/heroui.css` / `themes/shadcn.css`) are the same files as in the React version ([CSS](https://spreadsheet-grid.dev/en/docs/css), [design systems](https://spreadsheet-grid.dev/en/docs/guides/design-systems)).
+`style.layer.css`, the unstyled `style.base.css` / `style.base.layer.css` and the design-system themes (`themes/astryx.css` / `themes/mantine.css` / `themes/heroui.css` / `themes/shadcn.css`) are the same files as in the React version ([unstyled](https://spreadsheet-grid.dev/en/docs/guides/unstyled), [CSS](https://spreadsheet-grid.dev/en/docs/css), [design systems](https://spreadsheet-grid.dev/en/docs/guides/design-systems)).
 
 ## Quick start
 
@@ -123,7 +123,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 **[ドキュメントとライブデモ](https://spreadsheet-grid.dev)**(サイドバーの一番上で Solid を選ぶと、はじめるのページ・ガイドのコード・API リファレンスの読み替えが Solid になります。Solid 版だけのことは [Solid で気をつけること](https://spreadsheet-grid.dev/docs/solid/notes))· [StackBlitz で試す](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) · [GitHub](https://github.com/ishibashi0112/spreadsheet-grid) · [変更履歴](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md)
 
-`npm install @ishibashi0112/spreadsheet-grid-solid` で入れます(peer は `solid-js` / `@solidjs/web` の `^2.0.0`)。CSS は `import '@ishibashi0112/spreadsheet-grid-solid/style.css'` を 1 回読み込みます。`style.layer.css` とデザインシステムのテーマ(`themes/*.css`)は React 版と同じファイルです。
+`npm install @ishibashi0112/spreadsheet-grid-solid` で入れます(peer は `solid-js` / `@solidjs/web` の `^2.0.0`)。CSS は `import '@ishibashi0112/spreadsheet-grid-solid/style.css'` を 1 回読み込みます。`style.layer.css`、表の面の見た目を外した `style.base.css` / `style.base.layer.css`([ガイド](https://spreadsheet-grid.dev/docs/guides/unstyled))とデザインシステムのテーマ(`themes/*.css`)は React 版と同じファイルです。
 
 パッケージは Solid のライブラリの慣例どおり、`solid` 条件で JSX のままのソース(`dist/source/`)を渡し、利用側のバンドラが自分の Solid の設定(DOM / SSR・開発 / 本番)でコンパイルします。Vite では `@solidjs/vite-plugin` 3(Vite 8 以上)を使ってください。SSR はこの形が要ります。`solid` 条件の無いツールは DOM 向けにコンパイル済みの `dist/index.js`(ESM だけ)を読みます。Node の中(Vitest と jsdom のテストなど)では `solid` か `browser` の条件で解決してください(`@solidjs/vite-plugin` が付けます)。Node の既定の条件では `@solidjs/web` がサーバー向けのビルドになり、DOM 向けのビルドは「Client-only API called on the server side」で止まります。
 
