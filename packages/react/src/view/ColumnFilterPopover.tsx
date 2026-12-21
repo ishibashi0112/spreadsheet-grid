@@ -103,6 +103,7 @@ import {
 //   ネイティブ <input type="date"> を置き換える既定 UI で、renderFilterDateInput
 //   (利用側スロット)指定時はそちらが優先されます。
 import { FilterDateField } from './FilterDateField';
+import { FilterDateColumnContext } from '../hooks/usePopupSlots';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 // 追加(filter-ext D): dateSet の年月日ツリー(平坦化された可視行)です。
 import {
@@ -132,6 +133,8 @@ export type ColumnFilterPopoverOption = {
 };
 
 type ColumnFilterPopoverProps = {
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 開いている列のキー(日付の欄のカレンダーの口の ctx.columnKey)。
+  columnKey?: string;
   isOpen: boolean;
   // 追加(TH-DK-2): ダークテーマ修飾子クラス('ssg-theme-dark' | 'ssg-theme-class' | undefined)。ポータルは
   //   .ssg-root 外のため、root と同じ修飾子を自身の root 要素へ直接付与します。
@@ -1472,6 +1475,7 @@ function ComboFilterLayout({
 
 // 追加: 列フィルター popover の view component です。
 export function ColumnFilterPopover({
+  columnKey = '',
   isOpen,
   themeClassName,
   popoverSlot,
@@ -1728,6 +1732,7 @@ export function ColumnFilterPopover({
   );
 
   return createPortal(
+    <FilterDateColumnContext.Provider value={columnKey}>
     <div
       ref={popoverRef}
       onPointerDown={handlePointerDown}
@@ -2051,7 +2056,8 @@ export function ColumnFilterPopover({
           </>
         )}
       </div>
-    </div>,
+    </div>
+    </FilterDateColumnContext.Provider>,
     popupContainer,
   );
 }

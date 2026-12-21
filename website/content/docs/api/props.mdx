@@ -81,6 +81,10 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `globalFilterMatch` | `'value' \| 'display' \| 'both'` | `'value'` | グローバルフィルターが照らし合わせる文字(1.1.0 から)。`'value'` はセルの値の文字(1.0 までと同じ)、`'display'` は画面の文字(列の `valueFormatter` の結果。無い列は値の文字)、`'both'` はどちらか(値と表示名が別の列で、コードでも表示名でも探せる)。状態チップの `label`・`renderCell` の中身は見ない。clientSide だけ(serverSide ではグローバルフィルターの文字をサーバーへ渡すだけ。`manualFiltering` でも絞り込まない)。詳細は「値と表示名が別の列」節。 |
 | `enableColumnFilter` | `boolean` | `true` | 列ごとのフィルター。 |
 | `renderFilterDateInput` | `(ctx: FilterDateInputContext) => ReactNode` | 内製の日付フィールド | dateSet フィルター条件の日付入力を利用側コンポーネント(Mantine `DatePickerInput` 等)へ差し替えるスロット。既定は内製フィールド(自由入力 + ドリルアップカレンダー)。詳細は GridColumn の「dateSet の日付入力(既定 UI)」「日付入力の差し替え(renderFilterDateInput)」節と[ソートとフィルター](/docs/guides/filter-sort)。 |
+| `renderCalendar` | `(ctx: GridCalendarContext) => ReactNode` | 内製のカレンダー | **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身を描く。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓ などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx` の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)` などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」節。 |
+| `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | 日の数字 | **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、ボタンの中(印や休日の色など)だけを描く。`renderCalendar` があるときは使わない。詳細は「ポップアップの中身を描く」節。 |
+| `renderOption` | `(ctx: GridOptionContext) => ReactNode` | 候補の名前(と説明) | **候補の 1 行の中身を描く口**(2.3.0 から)。select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list` で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と `Enter`・押したときの確定はグリッドのまま。詳細は「ポップアップの中身を描く」節。 |
+| `optionHeight` | `number` | `28`(タッチの端末は `44` 以上) | 候補の一覧の 1 行の高さ(px。2.3.0 から)。select・検索つき・複数選択・時刻の一覧で共通。`renderOption` で 2 行にするときなどに使う。16 より小さい値と数でない値は 28、64 より大きい値は 64。タッチの端末(`pointer: coarse`)では 44 より低くしない。 |
 | `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **見出しのフィルター欄**(1.17.0 から)。列見出しの下に 1 段足し、列ごとにフィルターの欄を置く。欄は列フィルターの状態をそのまま読み書きする(フィルター画面・チップ・`applyState` とそろう)。文字は「含む」、数は `>1000` / `10..20` などの式、日付は `>=2026-12-01` などの式で、打ち終えて 300ms 後か `Enter` で絞る。select / set の列はフィルター画面を開くボタン。`{ operators: true }` で欄の左に条件のボタン(含む・等しい・以上 など)を出す。列ごとには列の `headerFilter`。`enableColumnFilter` が `false` のときは出さない。詳細は「見出しのフィルター欄(`headerFilters`)」節。 |
 | `headerFilterHeight` | `number` | `headerHeight` | 見出しのフィルター欄(`headerFilters`)の段の高さ(px。1.17.0 から)。書かなければ列見出しの行と同じ高さ。 |
@@ -542,6 +546,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `calendarMonths` | `1月` `2月` `3月` `4月` `5月` `6月` `7月` `8月` `9月` `10月` `11月` `12月` | `Jan` `Feb` `Mar` `Apr` `May` `Jun` `Jul` `Aug` `Sep` `Oct` `Nov` `Dec` | 月を選ぶ画面の月(1 月から 12 個)。 |
 | `calendarTitle` | `{year}年 {month}月` | (数で変わる) | 日を選ぶ画面の見出し(`{month}` = 1〜12)。 |
 | `calendarYear` | `{year}年` | `{year}` | 月を選ぶ画面の見出し。 |
+| `calendarDay` | `{year}年{month}月{day}日` | (数で変わる) | カレンダーの日のマスの読み上げの名前(`renderCalendar` / `renderCalendarDay` の `day.label`。2.3.0 から)。 |
 | `calendarOpen` | `カレンダーを開く` | `Open calendar` | カレンダーのボタン。 |
 | `calendarClose` | `カレンダーを閉じる` | `Close calendar` | カレンダーのボタン(開いているとき)。 |
 | `calendarPrevious` | `前へ` | `Previous` | カレンダーの前へ。 |
@@ -1916,6 +1921,102 @@ class InventoryGrid extends HTMLElement {
 - **open の Shadow root を使う**: closed(`mode: 'closed'`)では、window で受けるイベントから中の要素が見えないので、ポップアップの外側の押下で閉じる・`Escape` などが効かないことがある。
 - **文字の大きさ**: 受け継ぐ CSS(`font-size` / `line-height` / `font-family` / `color`)は Shadow root の境界を越える。セル・バー・ポップアップの文字はページの指定を受け継ぎ、列見出し・ラベル行・メニューの項目などは px で決めている(行の高さは `rowHeight` で決まるので、ページの文字が大きいとセルの中身が切れ、見出しとの大きさもそろわない)。ページの指定に引きずられたくないときは `.ssg-root { font-size: 13px; line-height: normal; }` のようにグリッドで決める(Shadow DOM でなくても同じ)。
 - **iframe**: iframe の中のページでグリッドを描くのはよい(高さは iframe の中で決める。`height="100%"` なら iframe の中の `html` / `body` に高さを付ける)。親のページから同じオリジンの iframe の `document` へ描く形(react-frame-component のような形)には対応しない(グリッドは描いたスクリプトの `window` で押下やキーを聞くため、列の幅のドラッグ・フィルハンドル・ツールチップ・メニューの ↑↓ と `Escape` が効かない)。
+
+### ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)
+
+カレンダーと候補の一覧の中身を自分で描ける(2.3.0 から)。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・キー(↑↓・`Enter`・`Tab`)・値の検査・確定と元に戻す・セルの近くの知らせはグリッドが持ち、利用側は状態を読んで中身を描き、押されたら操作を呼ぶ。デザインシステムの見た目に合わせたいとき、日に印を付けたいとき、候補に色や 2 行目を出したいときに使う。
+
+| 口 | 描くもの | 効く所 |
+| --- | --- | --- |
+| `renderCalendar` | カレンダーの中身まるごと(見出し・前後・日 / 月 / 年の段・今日・クリア) | セルのエディタ(date の `picker: 'calendar'` と datetime)、列フィルターの日付の欄(`filterType: 'dateSet'` の条件) |
+| `renderCalendarDay` | 日のマスのボタンの中だけ | 同じ(`renderCalendar` があるときは使わない) |
+| `renderOption` | 候補の 1 行の中身 | select・検索つき(`search`)・複数選択(`multiple`)のエディタ、時刻の一覧(`picker: 'list'`) |
+
+```tsx
+const holidays = new Set(['2026-12-23', '2027-01-01']);
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  // 日のマスの中だけ(並び・ボタン・読み上げの名前は内製のカレンダーのまま)
+  renderCalendarDay={(day) => (
+    <>
+      {day.day}
+      {holidays.has(day.key) ? <span className="holiday-dot" /> : null}
+    </>
+  )}
+  // 候補の 1 行の中身(行の箱・ハイライト・高さはグリッド)。時刻の一覧(`data` の無い候補)は名前だけ
+  renderOption={(ctx) => ctx.list === 'time' ? ctx.option.label : (
+    <span className="person-option">
+      <span className="swatch" style={{ background: (ctx.option.data as { color?: string } | undefined)?.color }} />
+      {ctx.option.label}
+      {ctx.selected ? <span aria-hidden="true">✓</span> : null}
+    </span>
+  )}
+  optionHeight={32}
+/>
+```
+
+`renderCalendar` で中身をまるごと描く例(日・月・年の段を描く。月と年の段へは見出しのボタンの `drillUp` で上がる):
+
+```tsx
+renderCalendar={(ctx) => (
+  <div className="my-calendar">
+    <header>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.previous} onClick={() => ctx.navigate(-1)}>‹</button>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.changeView} onClick={ctx.drillUp}>{ctx.title}</button>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.next} onClick={() => ctx.navigate(1)}>›</button>
+    </header>
+    {ctx.view === 'days' ? (
+      <div className="my-days">
+        {ctx.days.map((day) => (
+          <button key={day.key} type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={day.label} aria-pressed={day.selected} data-outside={day.inMonth ? undefined : ''} onClick={() => ctx.chooseDay(day.key)}>
+            {day.day}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <div className="my-cells">
+        {(ctx.view === 'months' ? ctx.months : ctx.years).map((cell) => (
+          <button key={cell.value} type="button" tabIndex={ctx.focusable ? 0 : -1} aria-pressed={cell.selected} onClick={() => (ctx.view === 'months' ? ctx.chooseMonth(cell.value) : ctx.chooseYear(cell.value))}>
+            {cell.label}
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+)}
+```
+
+`renderCalendar` の `ctx`(`GridCalendarContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `where` / `columnKey` | `'editor' \| 'filter'` / `string` | どこのカレンダーか(セルのエディタ / 列フィルターの日付の欄)と列のキー。 |
+| `focusable` | `boolean` | 押せる所がフォーカスを取ってよいか。セルのエディタは `false`(フォーカスは入力欄のまま。ボタンは `tabIndex={-1}`)、列フィルターの日付の欄は `true`。 |
+| `view` / `year` / `month` | `'days' \| 'months' \| 'years'` / `number` / `number` | 今の段と、見ている年と月(1〜12)。 |
+| `title` / `selected` / `weekdays` | `string` / `string \| null` / `readonly string[]` | 見出し(「2026年 12月」・年の段は「2016 – 2027」)、選んでいる日(`'YYYY-MM-DD'`)、曜日の名前(日曜から 7 つ)。 |
+| `days` | `readonly GridCalendarDay[]` | 日の段の 42 マス(日曜始まりの 6 週)。1 マスは `{ key, day, inMonth, today, selected, label }`(`key` は `'YYYY-MM-DD'`、`label` は読み上げの名前「2026年12月5日」= 文言 `calendarDay`)。 |
+| `months` / `years` | `readonly GridCalendarCell[]` | 月の段と年の段の 12 マス。1 マスは `{ value, label, selected }`(月の `value` は 1〜12)。 |
+| `texts` | `GridCalendarTexts` | ボタンの文言と読み上げの名前(`previous` / `next` / `changeView` / `today` / `clear` / `back`。`localeText` のとおり)。 |
+| `chooseDay(key)` / `chooseToday()` / `clear()` | 関数 | 日を選ぶ(セルの date は確定、datetime は日付を入れて続ける、列フィルターは欄へ入れて閉じる)・今日・空にする。 |
+| `navigate(±1)` / `drillUp()` / `drillDown()` / `chooseMonth(m)` / `chooseYear(y)` | 関数 | 前後へ(日の段は月、月の段は年、年の段は 12 年)・段を上がる / 下がる・月と年を選ぶ(1 段下へ)。 |
+
+`renderOption` の `ctx`(`GridOptionContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `list` | `'select' \| 'multiSelect' \| 'time'` | どの一覧か(1 つ選ぶ select と検索つき / 複数選択 / 時刻の一覧)。 |
+| `columnKey` / `option` / `index` | `string` / `GridSelectEditorOption` / `number` | 列のキー、渡した候補そのもの(`data` も読める。時刻の一覧は `{ value: '09:30', label: '09:30' }`)、絞り込んだ後の並びの位置。 |
+| `active` / `selected` | `boolean` | ハイライト中か(↑↓ とポインタ)、選んでいるか(今の値 / 複数のチェック / 今の時刻)。 |
+| `match` | `{ label?, description? } \| null` | 検索つきの一覧で打った文字に当たった所(`[始め, 終わり)`)。当たらないか検索の無い一覧は `null`。 |
+
+- **押せる所は `<button type="button">`**。セルのエディタのカレンダーは押してもフォーカスが入力欄のまま(グリッドが押下でフォーカスを動かさない)。ボタンには `tabIndex={ctx.focusable ? 0 : -1}` を付ける(Solid 2.0 の JSX は小文字の `tabindex`)。入力欄や `<select>` は置かない(セルのエディタではキーがエディタへ届き、ネイティブの `<select>` は開かない)。
+- **読み上げの名前は `ctx` から**(`day.label` / `ctx.texts.*`)。`localeText` の言葉と同じになる。候補の行の `role="option"` と `aria-selected` はグリッドが付けるので、中身に役割を付けない。
+- 描いた中身の上の `Escape` は、セルのエディタではエディタを閉じ、列フィルターの日付の欄ではカレンダーだけを閉じる(内製と同じ)。
+- 候補の行の高さは `optionHeight`(既定 28px)で、中身が高いと切れる(行の箱は `overflow: hidden`)。検索つき・複数選択・時刻の一覧は見えている行だけを描き、検索の無い select はすべての候補を描くので、`renderOption` は軽く保つ。タッチが主の端末でダブルタップ / `F2` / `Enter` で開いた日付と時刻のエディタはブラウザの入力欄なので、`renderCalendar` と時刻の一覧の `renderOption` は使わない。
+- `renderOption` を書いた表では、行の中身は上下の真ん中にそろう。`renderCalendar` を書いた表では、カレンダーの枠の幅は中身に合わせる(最小は内製と同じ 218px)。書かない表は今までどおり。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、↑↓ や月の移動で中身が付いてくる。Solid 2.0 の JSX は `aria-pressed={true}` を値の無い属性(`aria-pressed=""`)にし `false` では外すので、`aria-pressed={day.selected ? 'true' : 'false'}` と文字で書く。
 
 ## パーツ別スロット(`classNames` / `GridSlotProps`)
 

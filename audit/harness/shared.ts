@@ -65,6 +65,8 @@ declare global {
     __preventDblclick?: boolean;
     // 追加(1.7.0 / 検索できる選択エディタ。?ss=1): スコアの列の loadOptions の擬似サーバー(t-select-search)。
     __selectSearch: SelectSearchControl;
+    // 追加(2.3.0 / ポップアップの差し替え口。?ps=1): renderCalendar / renderOption を呼んだ回数(t-popup-slots)。
+    __psCalls: { calendar: number; option: number };
   }
 }
 window.__errors = [];

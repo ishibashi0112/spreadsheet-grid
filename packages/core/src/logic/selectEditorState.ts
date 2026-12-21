@@ -117,10 +117,20 @@ export type SelectPopoverPlacement = {
 // 変更(1.2.0 の見直し QH-1): 候補の行の高さを渡せるようにしました(タッチが主の端末は CSS の (pointer: coarse) で 44px に
 //   なるため、28px のまま見積もると一覧の高さが足りずスクロールが要った)。省略時は SELECT_OPTION_ROW_HEIGHT。
 export const SELECT_OPTION_ROW_HEIGHT_COARSE = 44;
-export const resolveSelectOptionRowHeight = (): number =>
-  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
-    ? SELECT_OPTION_ROW_HEIGHT_COARSE
+// 変更(2.3.0 / ポップアップの差し替え口の 1 回目): 表の props optionHeight(候補の行の高さ px)を受け取ります。読めない値・小さすぎる
+//   値は既定、タッチが主の端末では 44px より低くしません(押す的の大きさ)。
+//   大きすぎる値は 64px にそろえます(一覧は 8 行ぶんの高さなので、画面の低い端末で一覧が画面からはみ出さないように。別視点の
+//   見直し R-低3)。
+export const SELECT_OPTION_ROW_HEIGHT_MIN = 16;
+export const SELECT_OPTION_ROW_HEIGHT_MAX = 64;
+export const resolveOptionHeight = (optionHeight?: number | undefined): number =>
+  typeof optionHeight === 'number' && Number.isFinite(optionHeight) && optionHeight >= SELECT_OPTION_ROW_HEIGHT_MIN
+    ? Math.min(SELECT_OPTION_ROW_HEIGHT_MAX, Math.round(optionHeight))
     : SELECT_OPTION_ROW_HEIGHT;
+export const resolveSelectOptionRowHeight = (optionHeight?: number | undefined): number =>
+  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+    ? Math.max(SELECT_OPTION_ROW_HEIGHT_COARSE, resolveOptionHeight(optionHeight))
+    : resolveOptionHeight(optionHeight);
 export const computeSelectPopoverPlacement = (
   anchorRect: { left: number; top: number; bottom: number; width: number },
   optionCount: number,

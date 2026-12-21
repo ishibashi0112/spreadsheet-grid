@@ -459,6 +459,7 @@ const useFilterPopoverContent = <T extends object,>({
       // 追加(1.3.0 / Solid 版の品質の段 2 R3-2): 列ごとに作り直します(開いたまま別の列へ移ったとき = ツールパネルの ✎ など、
       //   set の候補の検索の文字が前の列のまま残っていた)。
       key={openedFilterColumn.key}
+      columnKey={openedFilterColumn.key}
       popoverSlot={popoverSlot}
       themeClassName={portalClassName}
       isOpen={Boolean(filterPopoverState)}

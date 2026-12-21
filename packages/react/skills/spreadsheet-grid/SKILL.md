@@ -67,7 +67,7 @@ export function Inventory() {
 
 ## 4. 入口の選び方
 
-- `@ishibashi0112/spreadsheet-grid` の `SpreadsheetGrid`: 全部入り(初期 JS 約 298KB gzip)。迷ったらこれ。
+- `@ishibashi0112/spreadsheet-grid` の `SpreadsheetGrid`: 全部入り(初期 JS 約 299KB gzip)。迷ったらこれ。
 - `@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid`: 使う機能だけを入れる(機能なしで約 134KB、`standardFeatures` で約 164KB)。モジュールの先頭で 1 回だけ作ります。部品の名前は「キー + `Feature`」です(例: `{ ...standardFeatures, serverSide: serverSideFeature }`)。`standardFeatures` は `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`。足りない機能は開発時に `console.warn` が名指しします。全部入りと同じアプリで混ぜると共通部分が二重に入るので、どちらかの入口に揃えます。
 - `@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid`: 全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(後から読む機能を使わない表で約 190KB)。import の行を書き換えるだけで移れます。要る機能を読み込む間は読み込み中の骨組みで、`ref` は `null`。jsdom のテストでは先に `await preloadGridFeatures()`(同じ入口から import)しないと描いた直後に行がありません。`/lite` とは混ぜてよく、全部入りと混ぜると共通部分が二重に入ります。
 - `@ishibashi0112/spreadsheet-grid/ai`: `GridAskBar`(ことばで絞り込み。利用者の文から AI がフィルター・並び・検索を入れる)。グリッドの上に置いて `grid` に ref を渡します。AI は利用側の `ask`(自分のサーバー経由。API キーをブラウザに置かない)で呼び、行のデータは送りません。
@@ -123,6 +123,7 @@ export function Inventory() {
 | 利用者がセルにメモを書く・書いたメモを Excel へ出す(`cellNotes` / `onCellNotesChange` / `Shift+F2` / `includeNotes`) | 「画面で書けるメモ(`cellNotes`)」 |
 | 見た目(クラス・色・デザインシステム) | 「パーツ別スロット」「デザインシステムのテーマ」「スタイリング用の状態クラス」 |
 | 表の面の見た目(罫線・文字の太さ・外枠)を外して一から書く(`style.css` の代わりに `style.base.css`) | 「スタイリング用の状態クラス(公開契約)」 |
+| カレンダー・候補の一覧の中身を自分で描く(祝日の印・色の付いた候補・行の高さ。`renderCalendar` / `renderCalendarDay` / `renderOption` / `optionHeight`) | 「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」 |
 | 英語の UI・文言を変える | 「文言(`localeText`)と英語」「AI バーの文言(`localeText`)」 |
 | 文から絞り込み・並べ替え(AI) | 「ことばで絞り込み」 |
 | AI エージェント(自分のチャット・ブラウザのエージェント)に表を読ませる・操作させる(`useGridAgentTools` / `createGridAgentTools` / `registerGridAgentTools`) | 「AI エージェントの道具」 |

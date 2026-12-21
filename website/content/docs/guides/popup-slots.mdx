@@ -1,0 +1,114 @@
+---
+title: ポップアップの中身を描く
+description: カレンダーと候補の一覧の中身を自分で描く口(renderCalendar / renderCalendarDay / renderOption / optionHeight)
+---
+
+カレンダー(日付・日時のエディタと列フィルターの日付の欄)と候補の一覧(select・検索つき・複数選択のエディタと時刻の一覧)の中身を、自分で描けます(2.3.0 から)。開け閉め・位置・キー・フォーカスと IME・値の検査と確定・元に戻すはグリッドが持ったままなので、描くのは見た目だけです。デザインシステムの見た目に合わせたい、休日に印を付けたい、候補に色や 2 行目を出したい、というときに使います。
+
+## デモ(訪問の予定表)
+
+<PopupSlotsDemo />
+
+- **既定** — 口を書かない表。今までどおりのカレンダーと候補の一覧です。
+- **日のマスと候補の行** — `renderCalendarDay` で日曜を赤・土曜を青にし、年末年始の休業日に点を付けます(並び・ボタン・キーは内製のまま)。`renderOption` で担当の候補に色の印と所属の 2 行目を出し、`optionHeight={40}` で行を高くします。時間の列の時刻の一覧も同じ `renderOption` で、`ctx.list === 'time'` で見分けています。担当のセルで「さとう」と打つと、検索で絞った候補もこの形で出ます。
+- **カレンダーまるごと** — `renderCalendar` で丸いマスのカレンダーを一から描きます。見出しを押すと月の段・年の段になり、`↑` `↓` `←` `→` と `Enter`、`12/24` のような打ち方はそのまま効きます(グリッドが持っているため)。
+
+## 3 つの口
+
+| 口 | 描くもの | 効く所 |
+| --- | --- | --- |
+| `renderCalendar(ctx)` | カレンダーの中身まるごと(見出し・前後・日 / 月 / 年の段・今日・クリア) | セルのエディタ(date の `picker: 'calendar'` と datetime)、列フィルターの日付の欄(`filterType: 'dateSet'` の条件) |
+| `renderCalendarDay(day, ctx)` | 日のマスのボタンの中だけ | 同じ(`renderCalendar` があるときは使わない) |
+| `renderOption(ctx)` | 候補の 1 行の中身 | select・検索つき(`search`)・複数選択(`multiple`)のエディタ、時刻の一覧(`picker: 'list'`) |
+
+グリッドが持つもの: ポップアップの枠と位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・キー(`↑` `↓` `Enter` `Tab`)・値の検査と確定・元に戻す・読めない文字の知らせ・日時の時刻の入力欄・候補の行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)と長い一覧の仮想化。
+
+## 使い方
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridCalendarDay, type GridOptionContext } from '@ishibashi0112/spreadsheet-grid';
+
+const closed = new Set(['2026-12-29', '2026-12-30', '2026-12-31']);
+
+// 部品の外で作る(描くたびに新しい関数にしない)
+const renderCalendarDay = (day: GridCalendarDay) => (
+  <>
+    {day.day}
+    {closed.has(day.key) ? <span className="closed-dot" /> : null}
+  </>
+);
+
+const renderOption = (ctx: GridOptionContext) => {
+  if (ctx.list === 'time') return ctx.option.label;
+  const person = ctx.option.data as { color: string; team: string };
+  return (
+    <span className="person">
+      <span className="swatch" style={{ background: person.color }} />
+      <span>
+        {ctx.option.label}
+        <small>{person.team}</small>
+      </span>
+    </span>
+  );
+};
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  renderCalendarDay={renderCalendarDay}
+  renderOption={renderOption}
+  optionHeight={40}
+/>;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridCalendarDay, type GridOptionContext } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const closed = new Set(['2026-12-29', '2026-12-30', '2026-12-31']);
+
+const renderCalendarDay = (day: GridCalendarDay) => (
+  <>
+    {day.day}
+    {closed.has(day.key) ? <span class="closed-dot" /> : null}
+  </>
+);
+
+// ctx の項目は読んだときの今の値。JSX の中で読むと、↑↓ や検索で中身が付いてくる。時刻の一覧は名前だけ
+const renderOption = (ctx: GridOptionContext) => {
+  if (ctx.list === 'time') return <>{ctx.option.label}</>;
+  const person = () => ctx.option.data as { color: string; team: string } | undefined;
+  return (
+    <span class="person">
+      <span class="swatch" style={{ background: person()?.color }} />
+      <span>
+        {ctx.option.label}
+        <small>{person()?.team}</small>
+      </span>
+    </span>
+  );
+};
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  renderCalendarDay={renderCalendarDay}
+  renderOption={renderOption}
+  optionHeight={40}
+/>;
+```
+
+`renderCalendar` で中身をまるごと描くときは、`ctx` の状態(`view` / `title` / `weekdays` / `days` / `months` / `years` / `texts`)を読んで描き、押されたら `ctx.chooseDay(day.key)` / `ctx.navigate(-1)` / `ctx.drillUp()` / `ctx.chooseMonth(m)` / `ctx.chooseYear(y)` / `ctx.chooseToday()` / `ctx.clear()` を呼びます。例と `ctx` の項目の一覧は [API リファレンスの「ポップアップの中身を描く」](/docs/api/props#ポップアップの中身を描くrendercalendar--rendercalendarday--renderoption)にあります。
+
+## 守ること
+
+- **押せる所は `<button type="button">`** にして、`tabIndex={ctx.focusable ? 0 : -1}`(Solid 2.0 の JSX では小文字の `tabindex`)を付けます。セルのエディタのカレンダー(`ctx.focusable` は `false`)は押してもフォーカスが入力欄のまま(グリッドが押下でフォーカスを動かさない)なので、続けて打てます。列フィルターの日付の欄(`true`)はボタンへフォーカスを移せます。入力欄や `<select>` は置きません(セルのエディタではキーがエディタへ届き、ネイティブの `<select>` は開きません)。Solid 2.0 の JSX は `aria-pressed={true}` を値の無い属性(`aria-pressed=""`)にするので、`aria-pressed={day.selected ? 'true' : 'false'}` と文字で書きます。
+- **読み上げの名前は `ctx` から**取ります(日のマスは `day.label` = 「2026年12月5日」、前後や今日は `ctx.texts.*`)。`localeText` で変えた言葉と同じになります。候補の行の `role="option"` と `aria-selected` はグリッドが付けるので、中身に役割を付けません。
+- 候補の行の高さは `optionHeight`(既定 28px・最大 64px、タッチの端末は 44px 以上)で、中身が高いと切れます。検索つき・複数選択・時刻の一覧は見えている行だけを描き、検索の無い select はすべての候補を描くので、`renderOption` は軽く保ちます。
+- カレンダーの中の `Escape` は、セルのエディタではエディタを閉じ、列フィルターの日付の欄ではカレンダーだけを閉じます(内製と同じ)。
+- 色はグリッドのトークン(`--ssg-*`)か自分の CSS で付けます。ポップアップは表の外(`body` の下など)に出るので、表の中だけに効くセレクタは届きません。
+
+## ほかの口との違い
+
+- エディタそのものを替えたいときは [custom エディタ](/docs/guides/editing)、列フィルターの日付の欄の入力欄を替えたいときは `renderFilterDateInput` を使います。この 3 つの口は、グリッドの動きはそのままで中身の見た目だけを替えるものです。
+- 表の面の見た目を一から作るときは [見た目を一から作る](/docs/guides/unstyled)(`style.base.css`)と組み合わせます。`style.base.css` でもポップアップの見た目は残るので、中身だけをこの口で替えられます。

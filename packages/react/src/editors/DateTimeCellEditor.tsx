@@ -22,6 +22,8 @@ import { createEditorKeyDownHandler } from './editorKeyBindings';
 import { useTopAlignedInput } from './useTopAlignedInput';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { usePopupSlots } from '../hooks/usePopupSlots';
+import { optionRowClassName, optionRowStyle } from './optionRows';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import { dateEditorCalendarModule, useLazyModule } from '../view/lazyPopups';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -76,6 +78,8 @@ export type DateTimeCellEditorProps = {
   cellLeft?: number | undefined;
   cellHeight?: number | undefined;
   alignTop?: boolean | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderCalendar / renderOption の ctx.columnKey)。
+  columnKey?: string | undefined;
 };
 
 const kindOf = (editor: DateTimeEditorConfig): DateTimeEditorKind => editor.type;
@@ -204,6 +208,7 @@ function TypedDateTimeEditor({
   cellLeft = 0,
   cellHeight = 0,
   alignTop = false,
+  columnKey,
 }: DateTimeCellEditorProps & { kind: DateTimeEditorKind; defaultTime: string; typedText: string | undefined }) {
   const texts = useFeatureLocaleText<typeof DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT>();
   const invalidMessage = kind === 'date' ? texts.enterDate : kind === 'time' ? texts.enterTime : texts.enterDateTime;
@@ -253,7 +258,8 @@ function TypedDateTimeEditor({
   // カレンダーの部品(遅れて読み込む。読み込むまではポップアップを出さない)。
   const calendarViews = useLazyModule(dateEditorCalendarModule, { needed: hasCalendar, prefetch: false });
   const popupReady = hasList || (hasCalendar && calendarViews !== null);
-  const [rowHeight] = useState(resolveSelectOptionRowHeight);
+  const slots = usePopupSlots();
+  const [rowHeight] = useState(() => resolveSelectOptionRowHeight(slots.optionHeight));
   const listCount = controller.timeList.length;
   const viewportHeight = Math.min(listCount, 8) * rowHeight;
   const [placement, setPlacement] = useState<PopupPlacement | null>(null);
@@ -402,6 +408,7 @@ function TypedDateTimeEditor({
       <Calendar
         controller={controller}
         snapshot={snapshot}
+        columnKey={columnKey ?? ''}
         timeInput={timeInput}
         timeInputLabel={texts.dateTimeEditorTime}
         onTimeKeyDown={(event) => handleKeyDown(event, 'time')}
@@ -434,11 +441,21 @@ function TypedDateTimeEditor({
                   aria-selected={index === highlight}
                   aria-setsize={listCount}
                   aria-posinset={index + 1}
-                  className={cx('ssg-select-editor-option', index === highlight && 'ssg-select-editor-option--highlighted')}
-                  style={{ top: index * rowHeight }}
+                  className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
+                  style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                   onClick={() => controller.chooseTime(index)}
                 >
-                  {time}
+                  {slots.renderOption
+                    ? slots.renderOption({
+                        list: 'time',
+                        columnKey: columnKey ?? '',
+                        option: { value: time, label: time },
+                        index,
+                        active: index === highlight,
+                        selected: time === snapshot.selectedTime,
+                        match: null,
+                      })
+                    : time}
                 </div>
               );
             })}
@@ -484,6 +501,8 @@ function TypedDateTimeEditor({
               className={cx(
                 'ssg-select-editor-popover ssg-date-editor-popover',
                 hasCalendar ? 'ssg-date-editor-popover--calendar' : 'ssg-date-editor-popover--times',
+                // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar で描いた中身は枠の幅を中身に合わせる。
+                hasCalendar && slots.renderCalendar !== undefined && 'ssg-date-editor-popover--custom',
                 themeClassName,
                 popoverSlot?.className,
               )}

@@ -7,18 +7,25 @@ import { formatDateKey } from '@ishibashi0112/spreadsheet-grid-core/internal/log
 import {
   buildCalendarDayCells,
   buildYearGrid,
-  yearGridStart,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
-import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import {
+  buildCalendarContext,
+  formatCalendarTitle,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import type {
   DateTimeEditorController,
   DateTimeEditorSnapshot,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
+import type { GridCalendarContext } from '@ishibashi0112/spreadsheet-grid-core';
 import { usePopupLocaleText } from '../context/localeText';
+import { CALENDAR_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
+import { createLiveObject } from '../primitives/liveObject';
 
 export type DateEditorCalendarProps = {
   controller: DateTimeEditorController;
   snapshot: DateTimeEditorSnapshot;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderCalendar / renderCalendarDay の ctx.columnKey)。
+  columnKey?: string | undefined;
   timeInput: boolean;
   timeInputLabel: string;
   onTimeKeyDown?: ((event: KeyboardEvent & { currentTarget: HTMLInputElement }) => void) | undefined;
@@ -33,15 +40,39 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
   // 年と月は値が変わったときだけ知らせます(打つたびに替わる snapshot で日の一覧を作り直さない。ED5-03)。
   const year = createMemo(() => props.snapshot.calendarYear);
   const month = createMemo(() => props.snapshot.calendarMonth);
-  const view = () => props.snapshot.calendarView;
-  const title = createMemo(() =>
-    view() === 'days'
-      ? formatLocaleText(texts().calendarTitle, { year: year(), month: month() + 1 })
-      : view() === 'months'
-        ? formatLocaleText(texts().calendarYear, { year: year() })
-        : `${yearGridStart(year())} – ${yearGridStart(year()) + 11}`,
-  );
+  const view = createMemo(() => props.snapshot.calendarView);
+  const selectedDate = createMemo(() => props.snapshot.selectedDate);
+  const title = createMemo(() => formatCalendarTitle(view(), year(), month(), texts()));
   const days = createMemo(() => buildCalendarDayCells(year(), month()));
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar は中身まるごと(知らせと日時の時刻の入力欄は
+  //   グリッドのまま)、renderCalendarDay は日のマスの中身だけ(並び・ボタン・読み上げの名前は既定のまま)。React 版と同じ。
+  //   変更(別視点の見直し S-低3 / S-低4): ctx は読まれるまで作らず(lazy。口の無い表では作らない)、前の ctx を渡して中身の同じ
+  //   日・月・年のマスと文言を使い回す(`<For each={ctx.days}>` で描いたボタンを、月を替えないのに作り直さない)。renderCalendar は
+  //   口で描く枝の中で呼ぶ(枝を外すと中身も片付く)。
+  const slots = usePopupSlots();
+  const calendarContext = createMemo<GridCalendarContext>(
+    (previous) =>
+      buildCalendarContext({
+        where: 'editor',
+        columnKey: props.columnKey ?? '',
+        view: view(),
+        year: year(),
+        monthIndex: month(),
+        selected: selectedDate(),
+        todayKey,
+        texts: texts(),
+        actions: props.controller,
+        previous,
+      }),
+    { lazy: true },
+  );
+  const liveCalendar = createLiveObject(CALENDAR_CONTEXT_KEYS, calendarContext);
+  const renderCalendarFn = createMemo(() => slots.renderCalendar);
+  const customCalendar = () => {
+    const render = renderCalendarFn();
+    return render ? render(liveCalendar) : undefined;
+  };
+  const renderDayFn = createMemo(() => slots.renderCalendarDay);
   let timeElement: HTMLInputElement | undefined;
   // 時刻の入力欄の value は今の値と違うときだけ書きます(打っている間に書き直さない)。
   createRenderEffect(
@@ -52,8 +83,41 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
       }
     },
   );
+  // 日時の時刻の入力欄(timeInput)。口で中身を描くときもグリッドのまま出します。
+  const timeField = () => (
+    <Show when={props.timeInput}>
+      <label class="ssg-date-editor-time">
+        <span class="ssg-date-editor-time-label">{props.timeInputLabel}</span>
+        <input
+          ref={(element) => {
+            timeElement = element;
+          }}
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          spellcheck="false"
+          class="ssg-date-editor-time-input"
+          value={untrack(() => props.snapshot.timeText)}
+          placeholder="--:--"
+          onInput={(event) => props.controller.inputTime(event.currentTarget.value, event.isComposing)}
+          onCompositionEnd={(event) => props.controller.inputTime(event.currentTarget.value, false)}
+          onKeyDown={(event) => props.onTimeKeyDown?.(event)}
+          onBlur={(event) => props.onTimeBlur?.(event)}
+        />
+      </label>
+    </Show>
+  );
   return (
-    <>
+    <Show
+      when={renderCalendarFn() === undefined}
+      fallback={
+        <>
+          {props.notice}
+          {customCalendar()}
+          {timeField()}
+        </>
+      }
+    >
       {props.notice}
       <div class="ssg-dp-nav">
         <button
@@ -133,7 +197,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
           {/* 変更(1.11.0 の実アプリの点検 ED5-03): 日のボタンは位置で使い回します(keyed={false})。月を動かすたび・打つたびに
               作り直した日の記録で 42 個のボタンを作り直し、開発時に UNSTABLE_LIST_IDENTITY が出ていた。 */}
           <For each={days()} keyed={false}>
-            {(cell) => (
+            {(cell, index) => (
               <button
                 type="button"
                 tabindex={-1}
@@ -142,40 +206,22 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                   {
                     'ssg-dp-day--out': !cell().inCurrentMonth,
                     'ssg-dp-day--today': cell().key === todayKey,
-                    'ssg-dp-day--selected': cell().key === props.snapshot.selectedDate,
+                    'ssg-dp-day--selected': cell().key === selectedDate(),
                   },
                 ]}
                 aria-label={cell().key}
-                aria-pressed={cell().key === props.snapshot.selectedDate ? 'true' : 'false'}
+                aria-pressed={cell().key === selectedDate() ? 'true' : 'false'}
                 onClick={() => props.controller.chooseDay(untrack(cell).key)}
               >
-                {cell().day}
+                {renderDayFn()
+                  ? renderDayFn()!(calendarContext().days[index]!, { where: 'editor', columnKey: props.columnKey ?? '' })
+                  : cell().day}
               </button>
             )}
           </For>
         </div>
       </Show>
-      <Show when={props.timeInput}>
-        <label class="ssg-date-editor-time">
-          <span class="ssg-date-editor-time-label">{props.timeInputLabel}</span>
-          <input
-            ref={(element) => {
-              timeElement = element;
-            }}
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            spellcheck="false"
-            class="ssg-date-editor-time-input"
-            value={untrack(() => props.snapshot.timeText)}
-            placeholder="--:--"
-            onInput={(event) => props.controller.inputTime(event.currentTarget.value, event.isComposing)}
-            onCompositionEnd={(event) => props.controller.inputTime(event.currentTarget.value, false)}
-            onKeyDown={(event) => props.onTimeKeyDown?.(event)}
-            onBlur={(event) => props.onTimeBlur?.(event)}
-          />
-        </label>
-      </Show>
+      {timeField()}
       <div class="ssg-dp-foot">
         <Show when={view() !== 'days'}>
           <button type="button" tabindex={-1} class="ssg-dp-foot-btn" onClick={() => props.controller.drillDown()}>
@@ -194,7 +240,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
           {texts().clear}
         </button>
       </div>
-    </>
+    </Show>
   );
 }
 

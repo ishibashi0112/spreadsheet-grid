@@ -2448,6 +2448,14 @@
   .ssg-select-editor-option--highlighted .ssg-select-editor-option-description {
     color: inherit;
   }
+  /* 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderOption で描いた行は、中身を縦の真ん中にそろえて行の高さ(optionHeight)に
+     収めます(既定の行の 1 行の行送りは使わない)。行の箱・ハイライトの色・押す範囲は既定の行と同じ。 */
+  .ssg-select-editor-option.ssg-select-editor-option--custom {
+    display: flex;
+    align-items: center;
+    line-height: normal;
+    overflow: hidden;
+  }
   /* 打った文字に一致した所(太字。ブラウザの mark の黄色い背景は付けない)。 */
   .ssg-select-editor-match {
     background: none;
@@ -2611,6 +2619,12 @@
     width: 218px;
     padding: 8px;
     overflow: visible;
+  }
+  /* 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar で中身を描いた枠は中身の幅に合わせます(最小は内製と同じ 218px。
+     タッチの端末の 280px より強くするため 2 つのクラスで書く)。 */
+  .ssg-date-editor-popover--calendar.ssg-date-editor-popover--custom {
+    width: max-content;
+    min-width: 218px;
   }
   .ssg-date-editor-popover--times {
     overflow: hidden;
@@ -5157,6 +5171,11 @@
   .ssg-dp-panel--right {
     left: auto;
     right: 0;
+  }
+  /* 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar で中身を描いたパネルは中身の幅に合わせます(最小は内製と同じ)。 */
+  .ssg-dp-panel.ssg-dp-panel--custom {
+    width: max-content;
+    min-width: 218px;
   }
   .ssg-dp-nav {
     display: flex;

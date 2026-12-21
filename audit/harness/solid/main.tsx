@@ -4,7 +4,7 @@
 //   - `&strict=1`(React の StrictMode)は無視して普通に描く(Solid に二重の実行は無い)。
 //   - `__activity(false)`(React の <Activity> で隠す)は display: none で隠すだけ(Solid に effect を止めて残す仕組みは無い)。
 //   - `__renderCount` は部品の関数が動いた回数(Solid は最初の 1 回だけ)。
-import { Show, createMemo, createSignal, onCleanup, onSettled, type JSX } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onSettled, type JSX } from 'solid-js';
 import { render } from '@solidjs/web';
 import { localeTextEn, numberFormatter } from '@ishibashi0112/spreadsheet-grid-core';
 import {
@@ -12,6 +12,8 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
   type SpreadsheetGridProps,
+  type GridCalendarContext,
+  type GridOptionContext,
 } from '@ishibashi0112/spreadsheet-grid-solid';
 import * as gridEntry from '@ishibashi0112/spreadsheet-grid-solid';
 // 追加(後から読む入口 段 9): 入口が `/lazy` か(preloadGridFeatures を公開するのは /lazy だけ)。
@@ -26,6 +28,98 @@ import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as
 import gridTypesSource from '../../../packages/core/src/model/gridTypes.core.ts?raw';
 
 type Props = SpreadsheetGridProps<Row>;
+
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目。?ps=1。t-popup-slots): React 版(../main.tsx)と同じ形のカレンダーと候補の行。
+//   ctx の項目は読んだときの今の値なので、JSX の中で読む。
+window.__psCalls = { calendar: 0, option: 0 };
+const hcGrid = { display: 'grid', 'grid-template-columns': 'repeat(7, 32px)', gap: '2px' } as const;
+function HarnessCalendar(props: { ctx: GridCalendarContext }) {
+  const ctx = props.ctx;
+  const tab = () => (ctx.focusable ? 0 : -1);
+  return (
+    <div class="hc-cal" data-where={ctx.where} data-view={ctx.view} data-column={ctx.columnKey} style={{ padding: '8px', width: '236px' }}>
+      <div style={{ display: 'flex', 'justify-content': 'space-between', 'margin-bottom': '4px' }}>
+        <button type="button" tabindex={tab()} class="hc-prev" aria-label={ctx.texts.previous} onClick={() => ctx.navigate(-1)}>
+          ‹
+        </button>
+        <button type="button" tabindex={tab()} class="hc-title" aria-label={ctx.texts.changeView} onClick={() => ctx.drillUp()}>
+          {ctx.title}
+        </button>
+        <button type="button" tabindex={tab()} class="hc-next" aria-label={ctx.texts.next} onClick={() => ctx.navigate(1)}>
+          ›
+        </button>
+      </div>
+      <Show
+        when={ctx.view === 'days'}
+        fallback={
+          <div class="hc-grid" style={{ ...hcGrid, 'grid-template-columns': 'repeat(4, 54px)' }}>
+            <For each={ctx.view === 'months' ? ctx.months : ctx.years}>
+              {(cell) => (
+                <button
+                  type="button"
+                  tabindex={tab()}
+                  class="hc-cell"
+                  data-value={cell.value}
+                  aria-pressed={cell.selected ? 'true' : 'false'}
+                  onClick={() => (ctx.view === 'months' ? ctx.chooseMonth(cell.value) : ctx.chooseYear(cell.value))}
+                >
+                  {cell.label}
+                </button>
+              )}
+            </For>
+          </div>
+        }
+      >
+        <div class="hc-grid" style={hcGrid}>
+          <For each={ctx.weekdays}>{(weekday) => <span class="hc-dow">{weekday}</span>}</For>
+          <For each={ctx.days}>
+            {(day) => (
+              <button
+                type="button"
+                tabindex={tab()}
+                class={`hc-day${day.inMonth ? '' : ' hc-day--out'}${day.today ? ' hc-day--today' : ''}`}
+                data-key={day.key}
+                aria-label={day.label}
+                aria-pressed={day.selected ? 'true' : 'false'}
+                onClick={() => ctx.chooseDay(day.key)}
+              >
+                {day.day}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <div style={{ display: 'flex', gap: '4px', 'margin-top': '4px' }}>
+        <button type="button" tabindex={tab()} class="hc-today" onClick={() => ctx.chooseToday()}>
+          {ctx.texts.today}
+        </button>
+        <button type="button" tabindex={tab()} class="hc-clear" onClick={() => ctx.clear()}>
+          {ctx.texts.clear}
+        </button>
+      </div>
+    </div>
+  );
+}
+function HarnessOption(props: { ctx: GridOptionContext }) {
+  const ctx = props.ctx;
+  const label = () => ctx.option.label;
+  return (
+    <span class="hc-opt" data-list={ctx.list} data-index={ctx.index} data-active={String(ctx.active)} data-selected={String(ctx.selected)} style={{ display: 'flex', 'flex-direction': 'column', 'line-height': '16px' }}>
+      <span class="hc-opt-label">
+        <Show when={ctx.match?.label} fallback={label()}>
+          {(range) => (
+            <>
+              {label().slice(0, range()[0])}
+              <b class="hc-match">{label().slice(range()[0], range()[1])}</b>
+              {label().slice(range()[1])}
+            </>
+          )}
+        </Show>
+      </span>
+      <Show when={ctx.option.description}>{(description) => <small class="hc-opt-sub">{description()}</small>}</Show>
+    </span>
+  );
+}
 window.__agent = { createGridAgentTools, registerGridAgentTools };
 const PROP_KEYS = [
   ...(/export type SpreadsheetGridProps<[^\n]*= \{\n([\s\S]*?)\n\};/.exec(gridTypesSource)?.[1] ?? '').matchAll(/^ {2}(\w+)\??:/gm),
@@ -238,6 +332,26 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
     }
     if (params.get('xk') === '1') {
       sp.excelShortcuts = true;
+    }
+    // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。React 版と同じ)。
+    if (params.get('ps') === '1') {
+      sp.renderCalendar = (ctx) => {
+        window.__psCalls.calendar += 1;
+        return <HarnessCalendar ctx={ctx} />;
+      };
+      sp.renderOption = (ctx) => {
+        window.__psCalls.option += 1;
+        return <HarnessOption ctx={ctx} />;
+      };
+      sp.optionHeight = 40;
+    }
+    if (params.get('ps') === 'day') {
+      sp.renderCalendarDay = (day, ctx) => (
+        <span class="hc-daynum" data-where={ctx.where}>
+          {day.day}
+          {day.today ? '•' : ''}
+        </span>
+      );
     }
     return sp;
   })();

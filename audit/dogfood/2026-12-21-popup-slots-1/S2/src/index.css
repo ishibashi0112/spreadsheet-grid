@@ -1,0 +1,72 @@
+:root {
+  font-family: system-ui, sans-serif;
+}
+html.dark {
+  background: #111827;
+  color: #e5e7eb;
+}
+.app {
+  padding: 20px;
+}
+.app h1 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+.app-after {
+  margin-top: 12px;
+}
+.app-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.app-opt--company {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  line-height: 1.2;
+}
+.app-name {
+  font-weight: 600;
+}
+.app-sub {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.app-opt--time {
+  justify-content: space-between;
+}
+.app-time {
+  font-variant-numeric: tabular-nums;
+}
+.app-hit {
+  color: #b45309;
+}
+html.dark .app-hit {
+  color: #fbbf24;
+}
+.app-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.app-check {
+  width: 1em;
+}
+.app-day {
+  position: relative;
+  display: inline-block;
+}
+.app-busy {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #dc2626;
+}
