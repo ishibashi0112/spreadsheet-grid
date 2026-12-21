@@ -1110,6 +1110,11 @@
   .ssg-col-group-cell {
     border-bottom-color: var(--ssg-line);
   }
+  /* 修正(2.3.0): グループの見出しの幅を変える把手は、右端の内側に寄せます。グループに入らない列の見出しは上の段まで伸びて
+     グループの段の器より上に重なるので、右端の外へはみ出した半分がその下に隠れて押しにくかった(1.6.0 から)。 */
+  .ssg-col-group-cell > .ssg-header-resize {
+    right: -1px;
+  }
   .ssg-col-group-cell--align-center {
     justify-content: center;
   }

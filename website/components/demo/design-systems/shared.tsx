@@ -27,7 +27,7 @@ export const initialRows: Row[] = [
 
 // 追加(英語版 2026-12-05): 英語のページの iframe は URL に ?lang=en を付ける。言葉はここの英語にする
 // (状態は英語の名前になるので、各画面の色の表は statusKey で日本語の名前へ戻して引く)。
-const EN_WORDS: Record<string, string> = {
+export const EN_WORDS: Record<string, string> = {
   有効: 'Active',
   保留: 'On hold',
   停止: 'Paused',

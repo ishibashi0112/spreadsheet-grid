@@ -1,0 +1,30 @@
+/* 実アプリでの確かめ D3: ガイド「見た目を一から作る」の例の CSS をそのまま写し、ダークの色を足した。 */
+.my-grid {
+  /* 色はトークンで */
+  --ssg-accent: #0f766e;
+  --ssg-selection-fill: rgb(15 118 110 / 0.1);
+  --ssg-header-bg: #ecfdf5;
+  --ssg-header-text: #065f46;
+  --ssg-row-hover-bg: #f0fdfa;
+  --ssg-total-row-bg: #ccfbf1;
+  --ssg-total-row-text: #134e4a;
+  /* 線・角・文字はクラスで */
+  font: 13px/1.5 system-ui, sans-serif;
+  border: 1px solid #0f766e;
+  border-radius: 10px;
+}
+.my-grid .ssg-header-cell { font-weight: 600; }
+.my-grid .ssg-header-row > .ssg-header-cell { border-bottom: 2px solid #0f766e; }
+.my-grid .ssg-body-cell { border-bottom: 1px solid #e5e7eb; }
+.my-grid .ssg-total-cell { font-weight: 700; }
+.dark .my-grid {
+  --ssg-accent: #2dd4bf;
+  --ssg-selection-fill: rgb(45 212 191 / 0.16);
+  --ssg-header-bg: #042f2e;
+  --ssg-header-text: #99f6e4;
+  --ssg-row-hover-bg: #0b3b38;
+  --ssg-total-row-bg: #134e4a;
+  --ssg-total-row-text: #ccfbf1;
+  border-color: #2dd4bf;
+}
+.dark .my-grid .ssg-body-cell { border-bottom-color: #1f2937; }

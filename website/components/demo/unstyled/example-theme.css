@@ -1,0 +1,36 @@
+/* 見た目を一から作るガイド(guides/unstyled)のデモの「例の見た目」。ガイドの例と同じ中身(ダークの分だけ足してある)。
+   style.base.css の上に、使う人が書く形のまま置く。.my-grid はグリッドの className。 */
+.my-grid {
+  /* 色はトークンで(選択の塗り・印・ポップアップにも同じ色が写る) */
+  --ssg-accent: #0f766e;
+  --ssg-selection-fill: rgb(15 118 110 / 0.1);
+  --ssg-cf-bar: rgb(15 118 110 / 0.22);
+  --ssg-header-bg: #ecfdf5;
+  --ssg-header-text: #065f46;
+  --ssg-row-hover-bg: #f0fdfa;
+  --ssg-total-row-bg: #ccfbf1;
+  --ssg-total-row-text: #134e4a;
+  /* 線・角・文字はクラスで */
+  font: 13px/1.5 system-ui, sans-serif;
+  border: 1px solid #0f766e;
+  border-radius: 10px;
+}
+.my-grid .ssg-header-cell { font-weight: 600; }
+.my-grid .ssg-header-row > .ssg-header-cell { border-bottom: 2px solid #0f766e; }
+.my-grid .ssg-body-cell { border-bottom: 1px solid #e5e7eb; }
+.my-grid .ssg-total-cell { font-weight: 700; }
+
+/* ダーク(theme="class" の表。.my-grid のトークンはダークの既定より強いので、ダークの色も自分で書く) */
+.dark .my-grid {
+  --ssg-accent: #2dd4bf;
+  --ssg-selection-fill: rgb(45 212 191 / 0.14);
+  --ssg-cf-bar: rgb(45 212 191 / 0.28);
+  --ssg-header-bg: #042f2e;
+  --ssg-header-text: #99f6e4;
+  --ssg-row-hover-bg: #0b2a28;
+  --ssg-total-row-bg: #134e4a;
+  --ssg-total-row-text: #ccfbf1;
+  border-color: #2dd4bf;
+}
+.dark .my-grid .ssg-header-row > .ssg-header-cell { border-bottom-color: #2dd4bf; }
+.dark .my-grid .ssg-body-cell { border-bottom-color: #1f2937; }

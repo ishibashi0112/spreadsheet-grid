@@ -1,4 +1,4 @@
-// React 版と同じ CSS(style.css / style.layer.css / themes/*.css と、その副作用 import 用の空 d.ts)を React 版の dist から
+// React 版と同じ CSS(style.css / style.layer.css / style.base.css / style.base.layer.css / themes/*.css と、その副作用 import 用の空 d.ts)を React 版の dist から
 //   写します(build:lib の最後)。Solid 版は React 版と同じ DOM と class で描くので、CSS は同じものです(作り直さずに写すので
 //   ずれない)。React 版の dist が先に要るので、package.json の devDependencies に React 版(workspace:*)を入れて、
 //   ルートの build:lib(pnpm -r)が React 版の後に Solid 版を作るようにしています。
@@ -7,7 +7,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
 const REACT_DIST = '../react/dist';
-if (!existsSync(`${REACT_DIST}/style.css`) || !existsSync(`${REACT_DIST}/style.layer.css`)) {
+if (!['style.css', 'style.layer.css', 'style.base.css', 'style.base.layer.css'].every((name) => existsSync(`${REACT_DIST}/${name}`))) {
   console.error('emit-css: React 版の dist/style.css がありません(先に React 版の build:lib を実行してください)');
   process.exit(1);
 }
@@ -16,7 +16,12 @@ if (!existsSync(`${REACT_DIST}/style.css`) || !existsSync(`${REACT_DIST}/style.l
 const REACT_SRC = '../react/src';
 const reactSources = ['styles.css', ...readdirSync(`${REACT_SRC}/themes`).filter((name) => name.endsWith('.css')).map((name) => `themes/${name}`)];
 const reactDistMtime = statSync(`${REACT_DIST}/style.css`).mtimeMs;
-const newerSources = reactSources.filter((name) => statSync(`${REACT_SRC}/${name}`).mtimeMs > reactDistMtime);
+// 見た目なしの CSS を作るスクリプト(ルートの scripts/style-base.mjs)を直したときも、React 版を作り直してから写す。
+const baseScript = '../../scripts/style-base.mjs';
+const newerSources = [
+  ...reactSources.filter((name) => statSync(`${REACT_SRC}/${name}`).mtimeMs > reactDistMtime),
+  ...(statSync(baseScript).mtimeMs > statSync(`${REACT_DIST}/style.base.css`).mtimeMs ? ['scripts/style-base.mjs'] : []),
+];
 if (newerSources.length > 0) {
   console.error(`emit-css: React 版の CSS のソースが dist より新しいです(${newerSources.join(' / ')})。先に React 版の build:lib を実行してください`);
   process.exit(1);
@@ -24,7 +29,7 @@ if (newerSources.length > 0) {
 const themes = readdirSync(`${REACT_DIST}/themes`)
   .filter((name) => name.endsWith('.css'))
   .map((name) => `themes/${name}`);
-const files = ['style.css', 'style.layer.css', ...themes];
+const files = ['style.css', 'style.layer.css', 'style.base.css', 'style.base.layer.css', ...themes];
 const exportsField = JSON.parse(readFileSync('package.json', 'utf8')).publishConfig?.exports ?? {};
 const unexported = files.filter(
   (name) => exportsField[`./${name}`]?.default !== `./dist/${name}` || exportsField[`./${name}`]?.types !== `./dist/${name}.d.ts`,

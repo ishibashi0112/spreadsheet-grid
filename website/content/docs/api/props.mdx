@@ -2021,6 +2021,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 
 - 下の 2 つの表(クラスと属性)と、次の節のトークン(`--ssg-*`)が CSS の公開範囲。名前を消す・変える、付く要素や条件を変えるのは破壊的変更(方針はドキュメントの[バージョンと互換性](/docs/versioning))。
 - 表に無い `ssg-*` クラス、DOM の入れ子の形、グリッドが付けるインライン style は非公開の実装詳細で、予告なく変わり得る。セレクタで依存しないこと。
+- 表の面の見た目(罫線・文字の太さ・外枠など)を外した `style.base.css` / `style.base.layer.css`(2.3.0 から)を `style.css` の代わりに読み込むと、この表のクラスへ自分の見た目を一から書ける。残るもの・外れるものと例はガイドの[見た目を一から作る](/docs/guides/unstyled)。
 - ドキュメントで名前を出すクラス / 属性は必ずこの表に載せる(`packages/react/src/cssContract.test.ts` が検査する)。
 
 ### クラス
@@ -2037,7 +2038,13 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-motion-off` | `motion` が `'off'`(または `'auto'` + 視差効果を減らす)のとき、root と各ポータル・ドラッグのゴースト・ツールチップへ。モーションのトークンが 0 になる(`:where` で定義)。 |
 | `.ssg-shell` | フォーカスを受ける要素(`role="group"`)。 |
 | `.ssg-scroll-container` | 表本体のスクロール要素(`role="grid"`)。 |
+| `.ssg-header-row` | 列見出しの段(ペインごと。`role="row"`。2.3.0 から公開)。 |
+| `.ssg-header-cell` | 見出しのセルの基底。列見出し(`role="columnheader"`)のほか、左上のセル(`.ssg-corner-cell`)・行番号(`.ssg-row-header-cell`)・列のグループ・見出しのフィルター欄のセルにも付く(列見出しだけに当てるときは `.ssg-header-row > .ssg-header-cell:not(.ssg-corner-cell)` か `classNames.headerCell`)。ポインタが乗っている列・行は `.ssg-header-cell--hovered`、選んだ列・行は `.ssg-header-cell--selected`(2.3.0 から公開)。 |
+| `.ssg-header-label` | 列見出しの名前の器(文字の色はトークン `--ssg-header-text`。2.3.0 から公開)。 |
+| `.ssg-header-actions` | 列見出しにポインタを乗せたとき(キーボードでは ⋮ へ移ったとき)に出る操作(並べ替えのつまみと ⋮)の器。120px より細い見出しでは名前の右端に重なる(2.3.0 から公開)。 |
+| `.ssg-corner-cell` | 左上のセル(行番号の列の見出し。`.ssg-header-cell` にも付く。2.3.0 から公開)。 |
 | `.ssg-bar--top` / `.ssg-bar--bottom` | 既定トップバー / 既定ボトムバー(`renderTopBar` / `renderBottomBar` 指定時は付かない)。 |
+| `.ssg-bar-input-group` / `.ssg-bar-input` | 既定トップバーの全体の絞り込み(`enableGlobalFilter`)の欄の枠(虫眼鏡と × を含む)/ 入力欄(2.3.0 から公開)。 |
 | `.ssg-filter-chip-bar` | フィルターチップバー。 |
 | `.ssg-empty-state` | 0 行時の空状態。 |
 | `.ssg-ssrm-error-bar` | SSRM の読み込みエラーバー。 |
@@ -2053,6 +2060,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-body-row` | 行コンテナ(`getRowClassName` の付与先のひとつ)。 |
 | `.ssg-body-cell` | データセルの基底(未レイヤー・特異度 (0,1,0))。 |
 | `.ssg-row-header-cell` | 行ヘッダー「#」セル。 |
+| `.ssg-group-cell` | 行のグループ(`rowGroup`)のグループ行のセル(`.ssg-body-cell` にも付く。2.3.0 から公開)。 |
 | `.ssg-body-cell--readonly` | 読み取り専用セル(範囲選択に入っていないとき。`dimReadOnlyCells` と独立して常時付与)。 |
 | `.ssg-body-cell--invalid` | validation mark 表示中のセル。 |
 | `.ssg-body-cell--has-note` | セルのメモ(`cellNote`)があるセル(右上の印は `::before`。色は `--ssg-note-indicator`)。 |
@@ -2098,7 +2106,9 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-selection-overlay--extra` | 複数の範囲(`multiRangeSelection`)で、最後の範囲より前に足した範囲の枠(1px。塗りは最後の範囲と同じなので、重なった所は濃くなる。最後の範囲には付かない。1.19.0 から)。 |
 | `.ssg-save-indicator` | SSRM の書き戻しの保存状態の印(状態はセルの `data-ssg-save`)。 |
 | `.ssg-detail-card` | 展開行(`detailRow`)のカード。 |
+| `.ssg-detail-band` | 展開行(`detailRow`)の帯(カード `.ssg-detail-card` を入れる行。2.3.0 から公開)。 |
 | `.ssg-label-row-content` | ラベル行(`labelRow`)の中身の器(行は `.ssg-body-row[data-ssg-label-row]`)。 |
+| `.ssg-label-row` / `.ssg-label-row--sticky` | ラベル行の行要素(`.ssg-body-row` にも付く)/ `labelRow.sticky` で上に留めた写し(`.ssg-label-row` にも付く。2.3.0 から公開)。 |
 | `.ssg-tree-cell` | ツリーデータ(`treeData`)の木の列のセル(深さぶん字下げし、開閉の印 `.ssg-tree-toggle` を入れる。1.9.0 から)。 |
 | `.ssg-tree-toggle` | ツリーデータの開閉の印(見えている子がある行のボタン。開いているときは `aria-expanded="true"`)。 |
 | `.ssg-body-row--tree-unmatched` | ツリーデータの絞り込みで当たっていない親の行(当たった行までの親。文字は `--ssg-tree-unmatched-text`)。 |
@@ -2109,7 +2119,9 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-new-row-placeholder` | 空の入力行のセルの文字(「ここに入力して行を追加」。色は `--ssg-readonly-text`。1.10.0 から)。 |
 | `.ssg-total-row` / `.ssg-total-cell` | 合計行(`totalRow`)の行 / セル(セルは `.ssg-body-cell` にも付く。種類の見出しは `.ssg-total-caption`、その文字は `.ssg-total-label`)。 |
 | `.ssg-pinned-rows` / `.ssg-pinned-row` / `.ssg-pinned-cell` | 固定行(`pinnedTopRows` / `pinnedBottomRows`)の上下の器(`.ssg-pinned-rows--top` / `.ssg-pinned-rows--bottom`)/ 行 / セル(セルは `.ssg-body-cell` にも付く)。 |
+| `.ssg-total-row-header` / `.ssg-pinned-row-header` | 合計行 / 固定行の行番号のセル(`.ssg-row-header-cell` にも付く。2.3.0 から公開)。 |
 | `.ssg-col-group-cell` | 列のグループ(`columnGroups`)の見出しのセル(`.ssg-header-cell` にも付く。グループの `key` は属性 `data-ssg-col-group`)。閉じているグループは `.ssg-col-group-cell--closed`、名前の寄せ(`headerAlign`)は `.ssg-col-group-cell--align-center` / `.ssg-col-group-cell--align-right`(1.6.0 から)。 |
+| `.ssg-col-group-title` | 列のグループの見出しの名前(`.ssg-col-group-cell` の中。文字の色はトークン `--ssg-header-text`。2.3.0 から公開)。 |
 | `.ssg-header-filter-row` | 見出しのフィルター欄(`headerFilters`)の段(ペインごと。`role="row"`。1.17.0 から)。 |
 | `.ssg-header-filter-cell` | 同上の欄のセル(`.ssg-header-cell` にも付く。列のキーは属性 `data-ssg-header-filter-key`、条件が掛かっていれば `data-ssg-filter-active`。欄の無い列のセルは `.ssg-header-filter-cell--empty`、条件のボタンのある欄は `.ssg-header-filter-cell--operators`、フォーカスのある欄は `.ssg-header-filter-cell--focused`。1.17.0 から)。 |
 | `.ssg-header-filter-input` | 見出しのフィルター欄の入力欄(読めない式のときは `.ssg-header-filter-input--invalid` と `aria-invalid="true"`。1.17.0 から)。 |

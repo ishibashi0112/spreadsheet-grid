@@ -4221,6 +4221,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 
 - The 2 tables below (classes and attributes) and the tokens in the next section (`--ssg-*`) are the public scope of the CSS. Removing or renaming a name, or changing the elements or conditions it is added to, is a breaking change (the policy is in the docs: [Versions and compatibility](https://spreadsheet-grid.dev/en/docs/versioning)).
 - `ssg-*` classes not in the tables, the nesting of the DOM, and inline styles the grid sets are private implementation details and can change without notice. Don't depend on them in selectors.
+- Load `style.base.css` / `style.base.layer.css` (since 2.3.0), which drops the look of the grid surface (borders, font weights, the outer border and so on), instead of `style.css`, and you can write your own look from scratch on the classes in these tables. What stays, what goes and an example are in the guide [Building the look from scratch](https://spreadsheet-grid.dev/en/docs/guides/unstyled).
 - Classes / attributes named in the docs must always be in these tables (`packages/react/src/cssContract.test.ts` checks this).
 
 ### Classes
@@ -4237,7 +4238,13 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-motion-off` | On the root, each portal, the drag ghost and the tooltip when `motion` is `'off'` (or `'auto'` + reduced motion). The motion tokens become 0 (defined with `:where`). |
 | `.ssg-shell` | The element that takes focus (`role="group"`). |
 | `.ssg-scroll-container` | The scroll element of the table body (`role="grid"`). |
+| `.ssg-header-row` | The column header row (per pane; `role="row"`; public since 2.3.0). |
+| `.ssg-header-cell` | The base of header cells. Besides column headers (`role="columnheader"`), it is also on the top-left cell (`.ssg-corner-cell`), row numbers (`.ssg-row-header-cell`), column groups and header filter cells (to target only column headers, use `.ssg-header-row > .ssg-header-cell:not(.ssg-corner-cell)` or `classNames.headerCell`). The column / row under the pointer gets `.ssg-header-cell--hovered`, and selected columns / rows get `.ssg-header-cell--selected` (public since 2.3.0). |
+| `.ssg-header-label` | The name container of a column header (its text color is the token `--ssg-header-text`; public since 2.3.0). |
+| `.ssg-header-actions` | The container of the controls (reorder grip and ⋮) shown when the pointer is on a column header (with the keyboard, when focus moves to ⋮). In headers narrower than 120px it overlaps the right end of the name (public since 2.3.0). |
+| `.ssg-corner-cell` | The top-left cell (the header of the row number column; also gets `.ssg-header-cell`; public since 2.3.0). |
 | `.ssg-bar--top` / `.ssg-bar--bottom` | The default top bar / default bottom bar (not added when `renderTopBar` / `renderBottomBar` is given). |
+| `.ssg-bar-input-group` / `.ssg-bar-input` | The box of the global filter (`enableGlobalFilter`) in the default top bar (with the magnifier and ×) / its input (public since 2.3.0). |
 | `.ssg-filter-chip-bar` | The filter chip bar. |
 | `.ssg-empty-state` | The empty state with 0 rows. |
 | `.ssg-ssrm-error-bar` | The SSRM load error bar. |
@@ -4253,6 +4260,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-body-row` | The row container (one of the places `getRowClassName` goes). |
 | `.ssg-body-cell` | The base of data cells (unlayered, specificity (0,1,0)). |
 | `.ssg-row-header-cell` | The row header "#" cells. |
+| `.ssg-group-cell` | Cells of group rows of row grouping (`rowGroup`) (also get `.ssg-body-cell`; public since 2.3.0). |
 | `.ssg-body-cell--readonly` | Read-only cells (when not in the range selection. Always added, independent of `dimReadOnlyCells`). |
 | `.ssg-body-cell--invalid` | Cells showing a validation mark. |
 | `.ssg-body-cell--has-note` | Cells with a cell note (`cellNote`) (the top-right mark is `::before`; color `--ssg-note-indicator`). |
@@ -4298,7 +4306,9 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-selection-overlay--extra` | With multiple ranges (`multiRangeSelection`), the frame of each range added before the last one (1px. The fill is the same as the last range, so overlaps look darker. The last range does not get it; since 1.19.0). |
 | `.ssg-save-indicator` | The save status mark of SSRM write-back (the state is the cell's `data-ssg-save`). |
 | `.ssg-detail-card` | The card of expandable rows (`detailRow`). |
+| `.ssg-detail-band` | The band of an expandable row (`detailRow`) (the row that holds the card `.ssg-detail-card`; public since 2.3.0). |
 | `.ssg-label-row-content` | The content container of label rows (`labelRow`) (the row is `.ssg-body-row[data-ssg-label-row]`). |
+| `.ssg-label-row` / `.ssg-label-row--sticky` | The row element of label rows (also gets `.ssg-body-row`) / the copy kept at the top by `labelRow.sticky` (also gets `.ssg-label-row`; public since 2.3.0). |
 | `.ssg-tree-cell` | Cells of the tree column of tree data (`treeData`) (indented for the depth, holding the open / close mark `.ssg-tree-toggle`; since 1.9.0). |
 | `.ssg-tree-toggle` | The open / close mark of tree data (a button on rows with visible children; `aria-expanded="true"` when open). |
 | `.ssg-body-row--tree-unmatched` | Parent rows that don't match the tree data filter (the parents up to matching rows; text `--ssg-tree-unmatched-text`). |
@@ -4309,7 +4319,9 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-new-row-placeholder` | The text in cells of an empty entry row (「ここに入力して行を追加」 (Type here to add a row); color `--ssg-readonly-text`; since 1.10.0). |
 | `.ssg-total-row` / `.ssg-total-cell` | The row / cells of the total row (`totalRow`) (cells also get `.ssg-body-cell`. The kind heading is `.ssg-total-caption`, and its text `.ssg-total-label`). |
 | `.ssg-pinned-rows` / `.ssg-pinned-row` / `.ssg-pinned-cell` | The top and bottom containers of pinned rows (`pinnedTopRows` / `pinnedBottomRows`) (`.ssg-pinned-rows--top` / `.ssg-pinned-rows--bottom`) / rows / cells (cells also get `.ssg-body-cell`). |
+| `.ssg-total-row-header` / `.ssg-pinned-row-header` | The row number cells of the total row / pinned rows (also get `.ssg-row-header-cell`; public since 2.3.0). |
 | `.ssg-col-group-cell` | Header cells of column groups (`columnGroups`) (also get `.ssg-header-cell`; the group's `key` is the attribute `data-ssg-col-group`). Closed groups get `.ssg-col-group-cell--closed`, and name alignment (`headerAlign`) `.ssg-col-group-cell--align-center` / `.ssg-col-group-cell--align-right` (since 1.6.0). |
+| `.ssg-col-group-title` | The name in a column group header (inside `.ssg-col-group-cell`; its text color is the token `--ssg-header-text`; public since 2.3.0). |
 | `.ssg-header-filter-row` | The header filter row (`headerFilters`) (per pane; `role="row"`; since 1.17.0). |
 | `.ssg-header-filter-cell` | A field's cell in that row (also has `.ssg-header-cell`. The column key is in the attribute `data-ssg-header-filter-key`, and `data-ssg-filter-active` is set when a condition applies. Cells of columns without a field get `.ssg-header-filter-cell--empty`, fields with the condition button `.ssg-header-filter-cell--operators`, the focused field `.ssg-header-filter-cell--focused`; since 1.17.0). |
 | `.ssg-header-filter-input` | The input of a header filter field (with an unreadable expression, `.ssg-header-filter-input--invalid` and `aria-invalid="true"`; since 1.17.0). |

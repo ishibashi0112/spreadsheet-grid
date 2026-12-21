@@ -41,12 +41,16 @@ const PROD = process.env.SSG_AUDIT_SOLID_PROD === '1';
 // 追加(後から読む入口 2026-12-17): SSG_AUDIT_LAZY=1 で、本体の入口を `/lazy`(src/lazy.ts)に替えて同じテストを回す(先読みは
 //   しない)。port 5184 と別の cacheDir なので、既定のサーバーと並べて動かせる。
 const LAZY = process.env.SSG_AUDIT_LAZY === '1';
+// 追加(見た目なしの CSS 2026-12-21): SSG_AUDIT_BASE_CSS=1 で、グリッドの CSS を `style.base.css`(React 版の dist。先に
+//   `vp run build:lib`)に替える(../vite.config.ts と同じ)。port 5188 と別の cacheDir。
+const BASE_CSS = process.env.SSG_AUDIT_BASE_CSS === '1';
+const CSS_FILE = BASE_CSS ? `${REPO}/packages/react/dist/style.base.css` : `${REPO}/packages/react/src/styles.css`;
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // 依存の事前バンドルの置き場を React 版のハーネスと分ける(同じ node_modules/.vite を使うと、片方が作り直したときに
   //   もう片方の dev サーバーが 504 Outdated Optimize Dep で開けなくなる)。
-  cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}${PROD ? '-prod' : ''}${LAZY ? '-lazy' : ''}`,
+  cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}${PROD ? '-prod' : ''}${LAZY ? '-lazy' : ''}${BASE_CSS ? '-base' : ''}`,
   plugins: [
     resolveFromSolidPackage(),
     solid({ ...(TRACKS ? {} : { performanceTracks: false }), ...(PROD ? { dev: false } : {}) }),
@@ -57,11 +61,11 @@ export default defineConfig({
       // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
       { find: /^@ishibashi0112\/spreadsheet-grid-solid\/ai$/, replacement: `${SOLID_PACKAGE}/src/ai.ts` },
       // CSS は React 版と同じファイル(Solid 版は DOM と class が同じ)。
-      { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${REPO}/packages/react/src/styles.css$1` },
+      { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${CSS_FILE}$1` },
     ],
   },
   server: {
-    port: PROD ? (LAZY ? 5186 : 5181) : TRACKS ? 5180 : LAZY ? 5184 : 5179,
+    port: BASE_CSS ? 5188 : PROD ? (LAZY ? 5186 : 5181) : TRACKS ? 5180 : LAZY ? 5184 : 5179,
     strictPort: true,
     host: '127.0.0.1',
     fs: { allow: [REPO] },

@@ -1,0 +1,109 @@
+---
+title: 見た目を一から作る(style.base.css)
+description: 表の面の見た目を外した style.base.css の上に、自分のデザインの線・文字・色を書く(React 版・Solid 版で共通)
+---
+
+`style.css` の代わりに `style.base.css` を読み込むと、表の面の見た目(罫線・文字の大きさと太さ・外枠と角丸と影・見出しのホバーの色・上下のバーの線など)を外した表になります。デザインシステムの表と同じ見た目にしたいときや、トークンの上書きでは足りないときに、その上へ自分の CSS を書きます。
+
+動き(位置と大きさ・スクロール・固定列・見出しの固定)、操作の印(アクティブセルの枠・選択の塗り・エディタの枠・エラーの印など)、条件付き書式、ポップアップ(メニュー・フィルター画面・カレンダーなど)は `style.css` と同じです。
+
+## デモ
+
+<UnstyledDemo />
+
+## 読み込み
+
+`style.css` の代わりに 1 つだけ読み込みます(両方は読み込みません)。
+
+```ts tab="React"
+import '@ishibashi0112/spreadsheet-grid/style.base.css'
+```
+```ts tab="Solid"
+import '@ishibashi0112/spreadsheet-grid-solid/style.base.css'
+```
+
+Tailwind CSS v4 のユーティリティで見た目を書くときは、レイヤーに入れた `style.base.layer.css`(全体が `@layer ssg-base`)をレイヤー順の宣言と一緒に使います(`style.layer.css` と同じ形。[CSS の読み込みと共存](/docs/css)):
+
+```css tab="React"
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.base.layer.css';
+```
+```css tab="Solid"
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid-solid/style.base.layer.css';
+```
+
+## 残るもの・外れるもの
+
+| | 中身 |
+| --- | --- |
+| 残る | 列の幅・行の高さ・固定列・スクロール・見出しと合計行の固定などの位置と大きさ |
+| 残る | 見出し・行番号・合計行・固定行・グループ行・ラベル行の背景(スクロールした行が透けないように不透明。色はトークン `--ssg-header-bg` / `--ssg-total-row-bg` など)と、見出し・入力欄・ページ送りの文字の色(トークン `--ssg-header-text` / `--ssg-cell-text` など) |
+| 残る | アクティブセルの枠・選択の塗り・コピーの点線・エディタの枠・フィルハンドル・ドラッグの線・エラー / 未保存 / メモの印・検索の当たり |
+| 残る | 条件付き書式のバー・色・チップ、グループとツリーの開閉の印と字下げ、行選択のチェックボックス |
+| 残る | セルの左右の余白(`--ssg-cell-pad-x`)と上下のバーの余白(`--ssg-bar-pad-x` / `--ssg-bar-pad-y`)、右寄せ・中央寄せ、合計行とページ送りの数字の等幅(ページの番号でページ送りの幅が変わらない) |
+| 残る | 全体の絞り込みの欄・見出しのフィルター欄・ページ送りの表示件数の欄の枠の幅(透明の線。フォーカスと、条件が掛かっている欄・読めない式の印は枠の色で見える)と欄の中の余白、見出しのフィルター欄の文字の大きさ(狭い列でも条件のボタンが収まる大きさ) |
+| 残る | ポップアップの見た目(色は表のトークンから写る)と、すべてのトークン(`--ssg-*`)・ダーク・`density`・ハイコントラストと動きを減らす設定での印の見え方 |
+| 外れる | セルと見出しの罫線、ラベル行の区切り線、表の外枠・角丸・影 |
+| 外れる | 見出し・行番号・合計行・グループ行・ラベル行・下部バー・ページ送り・空の表の文字の大きさと太さ |
+| 外れる | 見出しとページ送りのボタンにポインタを乗せたときの色、上下のバー・フィルターのチップの帯・ページ送りの線と背景、入力欄の枠の色と角丸と背景、展開行のカードの枠と文字の大きさ |
+
+表の固定列の境目の線と影は、トークン `--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right` で決まります(要らなければ `none`)。
+
+Windows のハイコントラスト(`forced-colors`)では背景の色が消え、線と文字だけが見えます。罫線を外したままだとセルの区切りが見えなくなるので、自分の CSS でも罫線(`border`)を書くか、`@media (forced-colors: active)` の中で線を書いてください(差分の表示の行の区切りなど、ハイコントラストで線を使う印もあります)。
+
+## 例
+
+`className` で付けた自分のクラスの下に書きます。色はトークンで決めると、選択の塗り・印・ポップアップにも同じ色が写ります。線・角・文字はクラスで書きます。
+
+```tsx tab="React"
+<SpreadsheetGrid className="my-grid" theme="class" rows={rows} columns={columns} />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid className="my-grid" theme="class" rows={rows()} columns={columns} />
+```
+
+```css
+.my-grid {
+  /* 色はトークンで */
+  --ssg-accent: #0f766e;
+  --ssg-selection-fill: rgb(15 118 110 / 0.1);
+  --ssg-header-bg: #ecfdf5;
+  --ssg-header-text: #065f46;
+  --ssg-row-hover-bg: #f0fdfa;
+  --ssg-total-row-bg: #ccfbf1;
+  --ssg-total-row-text: #134e4a;
+  /* 線・角・文字はクラスで */
+  font: 13px/1.5 system-ui, sans-serif;
+  border: 1px solid #0f766e;
+  border-radius: 10px;
+}
+.my-grid .ssg-header-cell { font-weight: 600; }
+.my-grid .ssg-header-row > .ssg-header-cell { border-bottom: 2px solid #0f766e; }
+.my-grid .ssg-body-cell { border-bottom: 1px solid #e5e7eb; }
+.my-grid .ssg-total-cell { font-weight: 700; }
+```
+
+- 自分のクラスの下に書いたトークンは、ダークの既定の色より強くなります。`theme="class"` などでダークにも使うときは、ダークの色も書きます(`.dark .my-grid { --ssg-header-bg: …; }`)。
+- `.ssg-header-cell` は列見出しのほか、左上のセル・行番号・列のグループ・見出しのフィルター欄のセルにも付きます。列見出しの段(列見出しと左上のセル)だけに当てるときは `.ssg-header-row > .ssg-header-cell`、列見出しだけなら `.ssg-header-row > .ssg-header-cell:not(.ssg-corner-cell)` にします。
+- 合計行のセル(`.ssg-total-cell`)は `.ssg-body-cell` にも付きます。合計行だけの見た目は、同じ強さなら `.ssg-body-cell` の後ろに書きます。
+- `classNames`(`headerCell` / `bodyCell` / `totalCell` など)へ Tailwind のユーティリティを渡す形でも書けます([テーマとスタイリング](/docs/guides/theming#パーツ別スロットclassnamesと--classname-style--形))。
+
+## 見た目を書くクラス
+
+見た目を書いてよいクラスと属性は、API リファレンスの[スタイリング用の状態クラス(公開契約)](/docs/api/props#スタイリング用の状態クラス公開契約)の表にあるものです(版を上げても名前と付き方を変えません)。よく使うもの:
+
+| 部分 | クラス |
+| --- | --- |
+| 表の全体 | `.ssg-root` |
+| 列見出し | `.ssg-header-row` / `.ssg-header-cell` / `.ssg-header-label` / `.ssg-header-actions`、ポインタが乗っている列は `.ssg-header-cell--hovered`、選んでいる列は `.ssg-header-cell--selected` |
+| 左上と行番号 | `.ssg-corner-cell` / `.ssg-row-header-cell` |
+| 本体 | `.ssg-body-row` / `.ssg-body-cell`、グループ行のセル `.ssg-group-cell`、ラベル行 `.ssg-label-row` |
+| 合計行・固定行 | `.ssg-total-row` / `.ssg-total-cell` / `.ssg-total-row-header`、`.ssg-pinned-row` / `.ssg-pinned-cell` / `.ssg-pinned-row-header` |
+| 列のグループ | `.ssg-col-group-cell` / `.ssg-col-group-title` |
+| 上下のバー | `.ssg-bar--top` / `.ssg-bar--bottom`、全体の絞り込みの欄 `.ssg-bar-input-group` / `.ssg-bar-input`、フィルターのチップの帯 `.ssg-filter-chip-bar` |
+| 展開行 | `.ssg-detail-band` / `.ssg-detail-card` |
+
+表にないクラス(`ssg-` で始まる内部のクラス)は、版を上げると名前や付き方が変わることがあります。見た目を書かないでください。
