@@ -2448,6 +2448,14 @@
   .ssg-select-editor-option--highlighted .ssg-select-editor-option-description {
     color: inherit;
   }
+  /* 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderOption で描いた行は、中身を縦の真ん中にそろえて行の高さ(optionHeight)に
+     収めます(既定の行の 1 行の行送りは使わない)。行の箱・ハイライトの色・押す範囲は既定の行と同じ。 */
+  .ssg-select-editor-option.ssg-select-editor-option--custom {
+    display: flex;
+    align-items: center;
+    line-height: normal;
+    overflow: hidden;
+  }
   /* 打った文字に一致した所(太字。ブラウザの mark の黄色い背景は付けない)。 */
   .ssg-select-editor-match {
     background: none;

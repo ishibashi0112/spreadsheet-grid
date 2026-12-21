@@ -17,6 +17,8 @@ import type {
 import { CellEditorErrorBubble } from './CellEditorErrorBubble';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { usePopupSlots } from '../hooks/usePopupSlots';
+import { optionRowClassName, optionRowStyle } from './optionRows';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import {
   computeSelectPopoverPlacement,
@@ -32,6 +34,7 @@ import {
   revealSelectListRow,
   splitSelectSearchText,
   type SelectSearchRange,
+  toOptionMatch,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectSearch';
 import { createMultiSelectEditorController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/multiSelectEditorController';
 import type { SearchSelectLoad } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/searchSelectEditorController';
@@ -62,6 +65,8 @@ export type MultiSelectCellEditorProps = {
   cellLeft?: number | undefined;
   cellHeight?: number | undefined;
   alignTop?: boolean | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderOption の ctx.columnKey)。
+  columnKey?: string | undefined;
 };
 
 function MatchedText({ text, range }: { text: string; range: SelectSearchRange | null }) {
@@ -104,6 +109,7 @@ export function MultiSelectCellEditor({
   cellTop = 0,
   cellLeft = 0,
   alignTop = false,
+  columnKey = '',
 }: MultiSelectCellEditorProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_MULTI_SELECT_LOCALE_TEXT>();
   const hint = search ? texts.multiSelectSearchHint : texts.multiSelectHint;
@@ -137,7 +143,8 @@ export function MultiSelectCellEditor({
     onRegisterFlush?.(controller.flush);
   }, [onRegisterFlush, controller]);
 
-  const [rowHeight] = useState(resolveSelectOptionRowHeight);
+  const slots = usePopupSlots();
+  const [rowHeight] = useState(() => resolveSelectOptionRowHeight(slots.optionHeight));
   const [placement, setPlacement] = useState<SelectPopoverPlacement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const { results, highlight, status, selected, chips } = snapshot;
@@ -392,12 +399,8 @@ export function MultiSelectCellEditor({
                           aria-selected={checked}
                           aria-setsize={results.length}
                           aria-posinset={index + 1}
-                          className={cx(
-                            'ssg-select-editor-option',
-                            index === highlight && 'ssg-select-editor-option--highlighted',
-                            checked && 'ssg-select-editor-option--checked',
-                          )}
-                          style={{ top: index * rowHeight }}
+                          className={optionRowClassName(index === highlight, slots.renderOption !== undefined, checked)}
+                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined)}
                           onClick={() => {
                             setErrorMessage(null);
                             controller.toggle(index);
@@ -409,17 +412,31 @@ export function MultiSelectCellEditor({
                             }
                           }}
                         >
-                          <span className="ssg-multi-select-check" aria-hidden="true">
-                            {checked ? CHECK_ICON : null}
-                          </span>
-                          <span className="ssg-select-editor-option-label">
-                            <MatchedText text={option.label} range={result.labelMatch} />
-                          </span>
-                          {option.description ? (
-                            <span className="ssg-select-editor-option-description">
-                              <MatchedText text={option.description} range={result.descriptionMatch} />
-                            </span>
-                          ) : null}
+                          {slots.renderOption ? (
+                            slots.renderOption({
+                              list: 'multiSelect',
+                              columnKey,
+                              option,
+                              index,
+                              active: index === highlight,
+                              selected: checked,
+                              match: toOptionMatch(result.labelMatch, result.descriptionMatch),
+                            })
+                          ) : (
+                            <>
+                              <span className="ssg-multi-select-check" aria-hidden="true">
+                                {checked ? CHECK_ICON : null}
+                              </span>
+                              <span className="ssg-select-editor-option-label">
+                                <MatchedText text={option.label} range={result.labelMatch} />
+                              </span>
+                              {option.description ? (
+                                <span className="ssg-select-editor-option-description">
+                                  <MatchedText text={option.description} range={result.descriptionMatch} />
+                                </span>
+                              ) : null}
+                            </>
+                          )}
                         </div>
                       );
                     })}

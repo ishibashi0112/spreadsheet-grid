@@ -100,6 +100,8 @@ export const DEFAULT_POPUP_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts
   calendarMonths: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
   calendarTitle: '{year}年 {month}月',
   calendarYear: '{year}年',
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar / renderCalendarDay の day.label。
+  calendarDay: '{year}年{month}月{day}日',
   calendarOpen: 'カレンダーを開く',
   calendarClose: 'カレンダーを閉じる',
   calendarPrevious: '前へ',

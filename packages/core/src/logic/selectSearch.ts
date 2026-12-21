@@ -251,3 +251,13 @@ export const revealSelectListRow = (
   }
   return scrollTop;
 };
+
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の行の中身を描く口(renderOption)の ctx.match。どちらも当たっていなければ null
+//   (React 版と Solid 版で共通)。
+export const toOptionMatch = (
+  label: SelectSearchRange | null,
+  description: SelectSearchRange | null,
+): { label?: SelectSearchRange; description?: SelectSearchRange } | null =>
+  label === null && description === null
+    ? null
+    : { ...(label !== null ? { label } : null), ...(description !== null ? { description } : null) };

@@ -236,6 +236,7 @@ export function CellEditorLayer<T extends object>({
     editorNode = (
       <DateTimeEditor
         key={sessionId}
+        columnKey={editorSession ? editorSession.column.key : ''}
         ariaLabel={editLabel}
         editor={editor as Parameters<typeof DateTimeCellEditor>[0]['editor']}
         columnTitle={editorSession ? editorSession.column.title || editorSession.column.key : ''}
@@ -261,6 +262,7 @@ export function CellEditorLayer<T extends object>({
     editorNode = (
       <MultiSelectEditor
         key={sessionId}
+        columnKey={editorSession ? editorSession.column.key : ''}
         ariaLabel={editLabel}
         popoverSlot={slots?.popover}
         enterMove={enterMove}
@@ -384,6 +386,7 @@ export function CellEditorLayer<T extends object>({
     editorNode = SearchSelectEditor && isSearchSelectEditor(editor) ? (
       <SearchSelectEditor
         key={sessionId}
+        columnKey={editorSession ? editorSession.column.key : ''}
         ariaLabel={editLabel}
         popoverSlot={slots?.popover}
         enterMove={enterMove}
@@ -424,6 +427,7 @@ export function CellEditorLayer<T extends object>({
     ) : (
       <SelectCellEditor
         key={sessionId}
+        columnKey={editorSession ? editorSession.column.key : ''}
         ariaLabel={editLabel}
         popoverSlot={slots?.popover}
         enterMove={enterMove}

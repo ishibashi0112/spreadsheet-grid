@@ -96,6 +96,7 @@ import {
   resolvePopupContainer,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/popupContainer';
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './hooks/useGridLocaleText';
+import { NO_POPUP_SLOTS, PopupSlotsContext } from './hooks/usePopupSlots';
 import { DetailToggleButton } from './view/DetailToggleButton';
 import {
   buildSelectionSnapshot,
@@ -546,6 +547,11 @@ export function useGridShell<T extends object>({
   enableColumnFilter = true,
   // 追加(date-input): dateSet 条件の日付入力を利用側コンポーネントへ差し替えるスロットです。
   renderFilterDateInput,
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダーと候補の行の中身を描く口(hooks/usePopupSlots で渡す)。
+  renderCalendar,
+  renderCalendarDay,
+  renderOption,
+  optionHeight,
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバック(任意)。
   getFilterOptions,
   enableSorting = true,
@@ -8401,10 +8407,23 @@ export function useGridShell<T extends object>({
       {fill.renderPortals()}
     </div>
   );
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 口を 1 つも書かない表は同じ空の値(エディタを描き直さない)。
+  const popupSlots = useMemo(
+    () =>
+      renderCalendar === undefined &&
+      renderCalendarDay === undefined &&
+      renderOption === undefined &&
+      optionHeight === undefined
+        ? NO_POPUP_SLOTS
+        : { renderCalendar, renderCalendarDay, renderOption, optionHeight },
+    [renderCalendar, renderCalendarDay, renderOption, optionHeight],
+  );
   return (
     <PortalTokenSourceContext.Provider value={gridRootRef}>
       <PopupContainerContext.Provider value={getPopupContainer}>
-        <GridLocaleTextContext.Provider value={localeTexts}>{shellElement}</GridLocaleTextContext.Provider>
+        <GridLocaleTextContext.Provider value={localeTexts}>
+          <PopupSlotsContext.Provider value={popupSlots}>{shellElement}</PopupSlotsContext.Provider>
+        </GridLocaleTextContext.Provider>
       </PopupContainerContext.Provider>
     </PortalTokenSourceContext.Provider>
   );

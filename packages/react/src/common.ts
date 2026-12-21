@@ -180,6 +180,15 @@ export type {
   DateFilterPresetRange,
   // 追加(date-input): 日付入力スロット(props.renderFilterDateInput)の描画コンテキストです。
   FilterDateInputContext,
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar / renderCalendarDay / renderOption へ渡すものです。
+  GridCalendarView,
+  GridCalendarDay,
+  GridCalendarCell,
+  GridCalendarTexts,
+  GridCalendarContext,
+  GridCalendarDayContext,
+  GridOptionList,
+  GridOptionContext,
   TextColumnFilterValue,
   DateColumnFilterValue,
   SelectColumnFilterValue,

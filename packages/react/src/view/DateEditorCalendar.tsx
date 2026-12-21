@@ -9,18 +9,20 @@ import { formatDateKey } from '@ishibashi0112/spreadsheet-grid-core/internal/log
 import {
   buildCalendarDayCells,
   buildYearGrid,
-  yearGridStart,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
-import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type {
   DateTimeEditorController,
   DateTimeEditorSnapshot,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
+import { usePopupSlots } from '../hooks/usePopupSlots';
+import { buildCalendarContext, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 
 export type DateEditorCalendarProps = {
   controller: DateTimeEditorController;
   snapshot: DateTimeEditorSnapshot;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderCalendar / renderCalendarDay の ctx.columnKey)。
+  columnKey?: string | undefined;
   // 日時のカレンダーの下に時刻の入力欄を出すか(timeInput)。
   timeInput: boolean;
   timeInputLabel: string;
@@ -34,6 +36,7 @@ export type DateEditorCalendarProps = {
 export function DateEditorCalendar({
   controller,
   snapshot,
+  columnKey = '',
   timeInput,
   timeInputLabel,
   timeInputRef,
@@ -42,14 +45,58 @@ export function DateEditorCalendar({
   notice,
 }: DateEditorCalendarProps) {
   const texts = usePopupLocaleText();
+  const slots = usePopupSlots();
   const { calendarYear: year, calendarMonth: month, calendarView: view, selectedDate } = snapshot;
   const todayKey = formatDateKey(new Date());
-  const title =
-    view === 'days'
-      ? formatLocaleText(texts.calendarTitle, { year, month: month + 1 })
-      : view === 'months'
-        ? formatLocaleText(texts.calendarYear, { year })
-        : `${yearGridStart(year)} – ${yearGridStart(year) + 11}`;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar は中身まるごと(知らせと日時の時刻の入力欄は
+  //   グリッドのまま)、renderCalendarDay は日のマスの中身だけ。
+  const calendarContext =
+    slots.renderCalendar || slots.renderCalendarDay
+      ? buildCalendarContext({
+          where: 'editor',
+          columnKey,
+          view,
+          year,
+          monthIndex: month,
+          selected: selectedDate,
+          todayKey,
+          texts,
+          actions: controller,
+        })
+      : null;
+  const timeField = timeInput ? (
+    <label className="ssg-date-editor-time">
+      <span className="ssg-date-editor-time-label">{timeInputLabel}</span>
+      <input
+        ref={timeInputRef}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        className="ssg-date-editor-time-input"
+        value={snapshot.timeText}
+        placeholder="--:--"
+        onChange={(event) =>
+          controller.inputTime(event.target.value, (event.nativeEvent as InputEvent).isComposing === true)
+        }
+        onCompositionEnd={(event) => controller.inputTime(event.currentTarget.value, false)}
+        onKeyDown={onTimeKeyDown}
+        onBlur={onTimeBlur}
+      />
+    </label>
+  ) : null;
+  if (slots.renderCalendar && calendarContext) {
+    return (
+      <>
+        {notice}
+        {slots.renderCalendar(calendarContext)}
+        {timeField}
+      </>
+    );
+  }
+  const renderDay = slots.renderCalendarDay;
+  const dayContext = renderDay ? { where: 'editor' as const, columnKey } : null;
+  const title = formatCalendarTitle(view, year, month, texts);
   return (
     <>
       {notice}
@@ -93,7 +140,7 @@ export function DateEditorCalendar({
             ))}
           </div>
           <div className="ssg-dp-days">
-            {buildCalendarDayCells(year, month).map((cell) => (
+            {buildCalendarDayCells(year, month).map((cell, index) => (
               <button
                 key={cell.key}
                 type="button"
@@ -108,7 +155,7 @@ export function DateEditorCalendar({
                 aria-pressed={cell.key === selectedDate}
                 onClick={() => controller.chooseDay(cell.key)}
               >
-                {cell.day}
+                {renderDay && dayContext && calendarContext ? renderDay(calendarContext.days[index], dayContext) : cell.day}
               </button>
             ))}
           </div>
@@ -140,27 +187,7 @@ export function DateEditorCalendar({
               ))}
         </div>
       )}
-      {timeInput ? (
-        <label className="ssg-date-editor-time">
-          <span className="ssg-date-editor-time-label">{timeInputLabel}</span>
-          <input
-            ref={timeInputRef}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            className="ssg-date-editor-time-input"
-            value={snapshot.timeText}
-            placeholder="--:--"
-            onChange={(event) =>
-              controller.inputTime(event.target.value, (event.nativeEvent as InputEvent).isComposing === true)
-            }
-            onCompositionEnd={(event) => controller.inputTime(event.currentTarget.value, false)}
-            onKeyDown={onTimeKeyDown}
-            onBlur={onTimeBlur}
-          />
-        </label>
-      ) : null}
+      {timeField}
       <div className="ssg-dp-foot">
         {view !== 'days' ? (
           <button type="button" tabIndex={-1} className="ssg-dp-foot-btn" onClick={() => controller.drillDown()}>

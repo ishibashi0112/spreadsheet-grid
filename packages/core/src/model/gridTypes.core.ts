@@ -489,6 +489,120 @@ export type FilterDateInputContext = {
   columnKey: string;
 };
 
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダーの中身を描く口(SpreadsheetGridProps.renderCalendar /
+//   renderCalendarDay)へ渡すものです。枠・位置・開け閉め・キー・フォーカス・値の検査と確定はグリッドが持ち、利用側は
+//   状態を読んで中身を描き、押されたら操作を呼びます。セルのエディタ(date の picker: 'calendar' と datetime)と列フィルターの
+//   日付の欄で同じ形です。記録は docs/audits/2026-12-21-popup-slots-1/README.md。
+/** カレンダーの段(日 → 月 → 年)。 */
+export type GridCalendarView = 'days' | 'months' | 'years';
+/** カレンダーの日の段の 1 マス。 */
+export type GridCalendarDay = {
+  /** 日付のキー('YYYY-MM-DD'。ローカル時刻)。 */
+  key: string;
+  /** 日(1〜31)。 */
+  day: number;
+  /** 見ている月の日か(前後の月の埋めは false)。 */
+  inMonth: boolean;
+  /** 今日か。 */
+  today: boolean;
+  /** 選んでいる日か。 */
+  selected: boolean;
+  /** 読み上げの名前(文言の表の calendarDay。「2026年12月21日」)。 */
+  label: string;
+};
+/** カレンダーの月の段・年の段の 1 マス。 */
+export type GridCalendarCell = {
+  /** 月(1〜12)か年。 */
+  value: number;
+  /** 表示の文字(文言の表の calendarMonths か年)。 */
+  label: string;
+  /** 見ている月 / 年か。 */
+  selected: boolean;
+};
+/** カレンダーのボタンの文言と読み上げの名前(文言の表 localeText のとおり)。 */
+export type GridCalendarTexts = {
+  previous: string;
+  next: string;
+  changeView: string;
+  today: string;
+  clear: string;
+  back: string;
+};
+/** `renderCalendar` へ渡すもの。 */
+export type GridCalendarContext = {
+  /** どこのカレンダーか(`'editor'` = セルのエディタ、`'filter'` = 列フィルターの日付の欄)。 */
+  where: 'editor' | 'filter';
+  /** 列のキー。 */
+  columnKey: string;
+  /**
+   * 押せる所(ボタン)がフォーカスを取ってよいか。セルのエディタでは false(フォーカスは入力欄のまま。`tabIndex={-1}` に
+   * する)、列フィルターの日付の欄では true(Tab で届くボタンでよい)。
+   */
+  focusable: boolean;
+  /** 今の段。 */
+  view: GridCalendarView;
+  /** 見ている年。 */
+  year: number;
+  /** 見ている月(1〜12)。 */
+  month: number;
+  /** 見出し(文言の表の calendarTitle / calendarYear と、年の段は「2016 – 2027」)。 */
+  title: string;
+  /** 選んでいる日('YYYY-MM-DD')。無ければ null。 */
+  selected: string | null;
+  /** 曜日の名前(日曜から 7 つ。文言の表の calendarWeekdays)。 */
+  weekdays: readonly string[];
+  /** 日の段の 42 マス(日曜始まりの 6 週)。 */
+  days: readonly GridCalendarDay[];
+  /** 月の段の 12 マス。 */
+  months: readonly GridCalendarCell[];
+  /** 年の段の 12 マス。 */
+  years: readonly GridCalendarCell[];
+  /** ボタンの文言と読み上げの名前。 */
+  texts: GridCalendarTexts;
+  /** 日を選ぶ(セルのエディタの date は確定、datetime は日付を入れて続ける。列フィルターは入れて閉じる)。 */
+  chooseDay: (key: string) => void;
+  /** 今日を選ぶ。 */
+  chooseToday: () => void;
+  /** 空にする。 */
+  clear: () => void;
+  /** 前後へ(日の段は月、月の段は年、年の段は 12 年)。 */
+  navigate: (direction: 1 | -1) => void;
+  /** 1 段上へ(日 → 月 → 年)。 */
+  drillUp: () => void;
+  /** 1 段下へ戻る(年 → 月 → 日)。 */
+  drillDown: () => void;
+  /** 月を選ぶ(1〜12。日の段へ)。 */
+  chooseMonth: (month: number) => void;
+  /** 年を選ぶ(月の段へ)。 */
+  chooseYear: (year: number) => void;
+};
+/** `renderCalendarDay` の 2 つ目の引数。 */
+export type GridCalendarDayContext = {
+  where: 'editor' | 'filter';
+  columnKey: string;
+};
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の 1 行の中身を描く口(SpreadsheetGridProps.renderOption)へ渡すものです。
+//   行の箱(role="option"・aria-selected・ハイライト・高さ)と長い一覧の仮想化・キー・押したときはグリッドが持ちます。
+/** 候補の一覧の種類(`'select'` = 1 つ選ぶ select、`'multiSelect'` = 複数選ぶ select、`'time'` = 時刻の一覧)。 */
+export type GridOptionList = 'select' | 'multiSelect' | 'time';
+/** `renderOption` へ渡すもの。 */
+export type GridOptionContext = {
+  /** どの一覧か。 */
+  list: GridOptionList;
+  /** 列のキー。 */
+  columnKey: string;
+  /** 候補(渡した候補そのもの。`data` も読める)。時刻の一覧は `{ value: '09:30', label: '09:30' }`。 */
+  option: GridSelectEditorOption;
+  /** 一覧の中の位置(0 から。絞り込んだ後の並び)。 */
+  index: number;
+  /** ハイライト中か(↑ ↓ とポインタ)。 */
+  active: boolean;
+  /** 選んでいるか(1 つ選ぶ = 今の値 / 複数 = チェック / 時刻 = 今の時刻)。 */
+  selected: boolean;
+  /** 検索つきの一覧で打った文字に当たった所(`[始め, 終わり)`)。当たっていないか検索の無い一覧は null。 */
+  match: { label?: readonly [number, number] | undefined; description?: readonly [number, number] | undefined } | null;
+};
+
 // 追加(filter-ext D): 日付条件の解釈結果です。日付は 'YYYY-MM-DD'(ゼロ埋め ISO)へ正規化して
 //   保持し、比較は文字列比較で行います(同形式なら辞書順 = 時系列順)。セル値の正規化は
 //   logic/dateFilterCondition の toDateKey(解釈不可 = 比較不一致)が担います。
@@ -3178,6 +3292,8 @@ export type GridLocaleText = {
   calendarTitle: GridLocaleTextTemplate<{ year: number; month: number }>;
   /** 月を選ぶ画面の見出し。既定 `{year}年`、英語 `{year}`。 */
   calendarYear: GridLocaleTextTemplate<{ year: number }>;
+  /** カレンダーの日のマスの読み上げの名前(`renderCalendar` / `renderCalendarDay` の `day.label`。2.3.0 から)。既定 `{year}年{month}月{day}日`、英語は数で変わる(関数)。 */
+  calendarDay: GridLocaleTextTemplate<{ year: number; month: number; day: number }>;
   /** カレンダーのボタン。既定 `カレンダーを開く`、英語 `Open calendar`。 */
   calendarOpen: string;
   /** カレンダーのボタン(開いているとき)。既定 `カレンダーを閉じる`、英語 `Close calendar`。 */
@@ -6479,6 +6595,12 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * @defaultValue 内製の日付フィールド
    */
   renderFilterDateInput?: ((ctx: FilterDateInputContext) => F['node']) | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダー(セルのエディタと列フィルターの日付の欄)と候補の行(select の
+  //   エディタと時刻の一覧)の中身を描く口です。枠・位置・キー・フォーカス・確定はグリッドが持ちます(型の上のコメント)。
+  renderCalendar?: ((ctx: GridCalendarContext) => F['node']) | undefined;
+  renderCalendarDay?: ((day: GridCalendarDay, ctx: GridCalendarDayContext) => F['node']) | undefined;
+  renderOption?: ((ctx: GridOptionContext) => F['node']) | undefined;
+  optionHeight?: number | undefined;
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバックです(DB の DISTINCT 等)。
   //   優先順位は column.filterOptions(静的)> getFilterOptions > rows からの自動収集。popover を開くたびに
   //   呼び、閉じる / 列切替で signal を abort。読み込み中 / 失敗(再試行)/ 打ち切りの表示は popover が持つ。

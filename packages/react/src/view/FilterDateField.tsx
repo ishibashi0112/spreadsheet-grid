@@ -8,29 +8,29 @@
 //     外側クリック判定に影響しません)。日クリック / 今日 / クリア で確定して閉じます。
 //   - renderFilterDateInput(利用側スロット)指定時は本フィールドは使われません。
 import {
+  useContext,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
-import { toDateKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
-import { parseFilterDateText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorValues';
 import {
   buildCalendarDayCells,
   buildYearGrid,
   formatFilterDateDisplay,
-  yearGridStart,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
+import { buildCalendarContext, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
+import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
-import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { FilterDateColumnContext, usePopupSlots } from '../hooks/usePopupSlots';
+import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import { getEventTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
-
-// ドリルアップの表示段です(日 → 月 → 年)。
-type CalendarView = 'days' | 'months' | 'years';
 
 type FilterDateFieldProps = {
   // 'YYYY-MM-DD' か ''(未入力)です。
@@ -55,65 +55,21 @@ export function FilterDateField({
   align = 'left',
 }: FilterDateFieldProps) {
   const texts = usePopupLocaleText();
-  // 編集中テキストです。null = 未編集(表示は value 由来)。編集開始で raw を保持し、
-  //   確定(commit)で null へ戻します(props 同期の effect を持たないための導出パターン)。
-  const [editingText, setEditingText] = useState<string | null>(null);
-  const [isInvalid, setIsInvalid] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [view, setView] = useState<CalendarView>('days');
-  // カレンダーの表示年月です(パネルを開くたびに value / 今日から初期化します)。
-  const [visibleYear, setVisibleYear] = useState(() => new Date().getFullYear());
-  const [visibleMonth, setVisibleMonth] = useState(() => new Date().getMonth());
+  const slots = usePopupSlots();
+  const columnKey = useContext(FilterDateColumnContext);
+  // 変更(2.3.0 / ポップアップの差し替え口の 1 回目): 打った文字・読めない印・カレンダーの開閉と段と年月は core の
+  //   controllers/filterDateFieldController へ移しました(Solid 版と同じ動き。renderCalendar へ同じ形で渡すため)。
+  const [controller] = useState(() => createFilterDateFieldController());
+  useIsomorphicLayoutEffect(() => {
+    controller.update({ value, onCommit });
+  });
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const { editingText, invalid: isInvalid, panelOpen, view, year: visibleYear, month: visibleMonth } = snapshot;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   const displayText = editingText ?? formatFilterDateDisplay(value);
-  const todayKey = toDateKey(new Date()) ?? '';
-
-  // ── テキスト確定(Enter / blur) ──────────────────────
-  const commitText = () => {
-    if (editingText === null) {
-      return;
-    }
-    const raw = editingText.trim();
-    if (raw === '') {
-      onCommit('');
-      setEditingText(null);
-      setIsInvalid(false);
-      return;
-    }
-    // 変更(1.3.0 / S8-02): セルの date エディタと同じ読み方(全角・年月日・ドット)。
-    const key = parseFilterDateText(raw);
-    if (key === null) {
-      // 解釈できない入力は確定しません(赤枠のまま編集継続)。
-      setIsInvalid(true);
-      return;
-    }
-    onCommit(key);
-    setEditingText(null);
-    setIsInvalid(false);
-  };
-
-  // ── カレンダー開閉 ──────────────────────────────────
-  const openPanel = () => {
-    const seed = value !== '' ? value : todayKey;
-    const [yearText, monthText] = seed.split('-');
-    setVisibleYear(Number(yearText));
-    setVisibleMonth(Number(monthText) - 1);
-    setView('days');
-    setPanelOpen(true);
-  };
-
-  const closePanel = () => {
-    setPanelOpen(false);
-  };
-
-  const commitAndClose = (nextValue: string) => {
-    onCommit(nextValue);
-    setEditingText(null);
-    setIsInvalid(false);
-    closePanel();
-  };
+  const todayKey = controller.todayKey();
 
   // パネル表示中は、フィールド外の pointerdown(popover 内の別要素含む)で閉じます。
   //   popover root が bubble を遮断するため、capture 相の document リスナで拾います。
@@ -127,7 +83,7 @@ export function FilterDateField({
       if (target && rootRef.current?.contains(target)) {
         return;
       }
-      setPanelOpen(false);
+      controller.closePanel();
     };
     document.addEventListener('pointerdown', handleDocumentPointerDown, true);
     return () => {
@@ -137,7 +93,7 @@ export function FilterDateField({
         true,
       );
     };
-  }, [panelOpen]);
+  }, [panelOpen, controller]);
 
   // ── キーボード(input) ──────────────────────────────
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -148,18 +104,31 @@ export function FilterDateField({
         return;
       }
       event.preventDefault();
-      commitText();
-      closePanel();
+      controller.commitText();
+      controller.closePanel();
       return;
     }
     if (event.key === 'Escape') {
       event.preventDefault();
       if (panelOpen) {
-        closePanel();
+        controller.closePanel();
         return;
       }
       onRequestClose();
     }
+  };
+
+  // カレンダーが開いているときの Escape(パネルの中のボタンから)。カレンダーだけ閉じて入力欄へフォーカスを戻し(押したボタンが
+  //   消えてフォーカスを失わないように)、閉じていればポップオーバーを閉じます。
+  const handlePanelEscape = (event: KeyboardEvent<HTMLElement>) => {
+    event.preventDefault();
+    if (panelOpen) {
+      controller.closePanel();
+      // ref はここ(描画中に作るハンドラ)から読まず、押した要素から入力欄を探します。
+      event.currentTarget.closest('.ssg-dp-root')?.querySelector<HTMLInputElement>('.ssg-dp-input')?.focus();
+      return;
+    }
+    onRequestClose();
   };
 
   // ── パネル内ボタン共通(pointerdown で発火・フォーカスを奪わない) ──
@@ -178,54 +147,182 @@ export function FilterDateField({
         action();
         return;
       }
-      // 追加(dogfood DF-05): ボタンにフォーカスがあるときの Escape も入力欄と同じく、カレンダーが開いていれば
-      //   カレンダーだけ閉じて入力欄へフォーカスを戻し(押したボタンが消えてフォーカスを失わないように)、
-      //   閉じていればポップオーバーを閉じます。
+      // 追加(dogfood DF-05): ボタンにフォーカスがあるときの Escape も入力欄と同じく扱います。
       if (event.key === 'Escape') {
-        event.preventDefault();
-        if (panelOpen) {
-          closePanel();
-          // ref はここ(描画中に作るハンドラ)から読まず、押したボタンから入力欄を探します。
-          event.currentTarget.closest('.ssg-dp-root')?.querySelector<HTMLInputElement>('.ssg-dp-input')?.focus();
-          return;
-        }
-        onRequestClose();
+        handlePanelEscape(event);
       }
     },
   });
 
-  // ── ナビゲーション ──────────────────────────────────
-  const stepVisible = (direction: 1 | -1) => {
-    if (view === 'days') {
-      const next = new Date(visibleYear, visibleMonth + direction, 1);
-      setVisibleYear(next.getFullYear());
-      setVisibleMonth(next.getMonth());
-      return;
-    }
-    if (view === 'months') {
-      setVisibleYear((current) => current + direction);
-      return;
-    }
-    setVisibleYear((current) => current + direction * 12);
-  };
+  const navTitle = formatCalendarTitle(view, visibleYear, visibleMonth, texts);
 
-  const drillUp = () => {
-    setView((current) => (current === 'days' ? 'months' : 'years'));
-  };
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar はパネルの中身まるごと、renderCalendarDay は
+  //   日のマスの中身だけ(並び・ボタン・読み上げの名前は下の既定のまま)。
+  let panelBody: ReactNode;
+  if (slots.renderCalendar) {
+    panelBody = slots.renderCalendar(
+      buildCalendarContext({
+        where: 'filter',
+        columnKey,
+        view,
+        year: visibleYear,
+        monthIndex: visibleMonth,
+        selected: value === '' ? null : value,
+        todayKey,
+        texts,
+        actions: controller,
+      }),
+    );
+  } else {
+    const renderDay = slots.renderCalendarDay;
+    const dayContext = renderDay ? { where: 'filter' as const, columnKey } : null;
+    const dayLabels = renderDay
+      ? buildCalendarContext({
+          where: 'filter',
+          columnKey,
+          view: 'days',
+          year: visibleYear,
+          monthIndex: visibleMonth,
+          selected: value === '' ? null : value,
+          todayKey,
+          texts,
+          actions: controller,
+        }).days
+      : null;
+    panelBody = (
+      <>
+        <div className="ssg-dp-nav">
+          <button
+            type="button"
+            className="ssg-dp-nav-btn"
+            aria-label={texts.calendarPrevious}
+            {...pressHandler(() => controller.navigate(-1))}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="ssg-dp-nav-title"
+            // 年ビューが最上段のため、これ以上のドリルアップはありません。
+            disabled={view === 'years'}
+            aria-label={texts.calendarChangeView}
+            {...pressHandler(controller.drillUp)}
+          >
+            {navTitle}
+          </button>
+          <button
+            type="button"
+            className="ssg-dp-nav-btn"
+            aria-label={texts.calendarNext}
+            {...pressHandler(() => controller.navigate(1))}
+          >
+            ›
+          </button>
+        </div>
 
-  // 追加(0.28.1): 月・年ビューから 1 段下へ戻ります(年 → 月 → 日)。年を押した後に
-  //   「月を選ばないと日ビューへ戻れない」ことに気付きにくいため、明示の戻る動線を
-  //   フッターへ出します(選択せずに戻れる)。
-  const drillDown = () => {
-    setView((current) => (current === 'years' ? 'months' : 'days'));
-  };
+        {view === 'days' && (
+          <>
+            <div className="ssg-dp-dow">
+              {texts.calendarWeekdays.map((label, index) => (
+                <span
+                  key={index}
+                  className={cx(
+                    index === 0 && 'ssg-dp-dow--sun',
+                    index === 6 && 'ssg-dp-dow--sat',
+                  )}
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+            <div className="ssg-dp-days">
+              {buildCalendarDayCells(visibleYear, visibleMonth).map(
+                (cell, index) => (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    className={cx(
+                      'ssg-dp-day',
+                      !cell.inCurrentMonth && 'ssg-dp-day--out',
+                      cell.key === todayKey && 'ssg-dp-day--today',
+                      cell.key === value && 'ssg-dp-day--selected',
+                    )}
+                    aria-label={cell.key}
+                    {...pressHandler(() => controller.chooseDay(cell.key))}
+                  >
+                    {renderDay && dayContext && dayLabels ? renderDay(dayLabels[index], dayContext) : cell.day}
+                  </button>
+                ),
+              )}
+            </div>
+          </>
+        )}
 
-  const navTitle =
-    view === 'days'
-      ? formatLocaleText(texts.calendarTitle, { year: visibleYear, month: visibleMonth + 1 })
-      : view === 'months'
-        ? formatLocaleText(texts.calendarYear, { year: visibleYear })
-        : `${yearGridStart(visibleYear)} – ${yearGridStart(visibleYear) + 11}`;
+        {view === 'months' && (
+          <div className="ssg-dp-grid">
+            {texts.calendarMonths.map((label, monthIndex) => (
+              <button
+                key={monthIndex}
+                type="button"
+                className={cx(
+                  'ssg-dp-cell',
+                  monthIndex === visibleMonth && 'ssg-dp-cell--selected',
+                )}
+                {...pressHandler(() => controller.chooseMonth(monthIndex))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {view === 'years' && (
+          <div className="ssg-dp-grid">
+            {buildYearGrid(visibleYear).map((year) => (
+              <button
+                key={year}
+                type="button"
+                className={cx(
+                  'ssg-dp-cell',
+                  year === visibleYear && 'ssg-dp-cell--selected',
+                )}
+                {...pressHandler(() => controller.chooseYear(year))}
+              >
+                {year}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="ssg-dp-foot">
+          {/* 追加(0.28.1): 月・年ビューの明示的な戻る動線です(選択せずに 1 段戻る)。 */}
+          {view !== 'days' && (
+            <button
+              type="button"
+              className="ssg-dp-foot-btn"
+              {...pressHandler(controller.drillDown)}
+            >
+              {texts.calendarBack}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ssg-dp-foot-btn"
+            {...pressHandler(controller.chooseToday)}
+          >
+            {texts.calendarToday}
+          </button>
+          <button
+            type="button"
+            className="ssg-dp-foot-btn ssg-dp-foot-btn--muted"
+            {...pressHandler(controller.clear)}
+          >
+            {texts.clear}
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <div ref={rootRef} className="ssg-dp-root">
@@ -245,24 +342,15 @@ export function FilterDateField({
           aria-label={ariaLabel}
           aria-invalid={isInvalid || undefined}
           className="ssg-dp-input"
-          onChange={(event) => {
-            setEditingText(event.target.value);
-            setIsInvalid(false);
-          }}
+          onChange={(event) => controller.input(event.target.value)}
           onKeyDown={handleInputKeyDown}
-          onBlur={commitText}
+          onBlur={controller.commitText}
         />
         <button
           type="button"
           className="ssg-dp-cal-btn"
           aria-label={panelOpen ? texts.calendarClose : texts.calendarOpen}
-          {...pressHandler(() => {
-            if (panelOpen) {
-              closePanel();
-            } else {
-              openPanel();
-            }
-          })}
+          {...pressHandler(controller.togglePanel)}
         >
           <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
             <rect
@@ -287,142 +375,19 @@ export function FilterDateField({
             'ssg-dp-panel',
             align === 'right' && 'ssg-dp-panel--right',
           )}
+          // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます(既定のボタンは自分で止める)。
+          onKeyDown={
+            slots.renderCalendar
+              ? (event) => {
+                  event.stopPropagation();
+                  if (event.key === 'Escape') {
+                    handlePanelEscape(event);
+                  }
+                }
+              : undefined
+          }
         >
-          <div className="ssg-dp-nav">
-            <button
-              type="button"
-              className="ssg-dp-nav-btn"
-              aria-label={texts.calendarPrevious}
-              {...pressHandler(() => stepVisible(-1))}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              className="ssg-dp-nav-title"
-              // 年ビューが最上段のため、これ以上のドリルアップはありません。
-              disabled={view === 'years'}
-              aria-label={texts.calendarChangeView}
-              {...pressHandler(drillUp)}
-            >
-              {navTitle}
-            </button>
-            <button
-              type="button"
-              className="ssg-dp-nav-btn"
-              aria-label={texts.calendarNext}
-              {...pressHandler(() => stepVisible(1))}
-            >
-              ›
-            </button>
-          </div>
-
-          {view === 'days' && (
-            <>
-              <div className="ssg-dp-dow">
-                {texts.calendarWeekdays.map((label, index) => (
-                  <span
-                    key={index}
-                    className={cx(
-                      index === 0 && 'ssg-dp-dow--sun',
-                      index === 6 && 'ssg-dp-dow--sat',
-                    )}
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-              <div className="ssg-dp-days">
-                {buildCalendarDayCells(visibleYear, visibleMonth).map(
-                  (cell) => (
-                    <button
-                      key={cell.key}
-                      type="button"
-                      className={cx(
-                        'ssg-dp-day',
-                        !cell.inCurrentMonth && 'ssg-dp-day--out',
-                        cell.key === todayKey && 'ssg-dp-day--today',
-                        cell.key === value && 'ssg-dp-day--selected',
-                      )}
-                      aria-label={cell.key}
-                      {...pressHandler(() => commitAndClose(cell.key))}
-                    >
-                      {cell.day}
-                    </button>
-                  ),
-                )}
-              </div>
-            </>
-          )}
-
-          {view === 'months' && (
-            <div className="ssg-dp-grid">
-              {texts.calendarMonths.map((label, monthIndex) => (
-                <button
-                  key={monthIndex}
-                  type="button"
-                  className={cx(
-                    'ssg-dp-cell',
-                    monthIndex === visibleMonth && 'ssg-dp-cell--selected',
-                  )}
-                  {...pressHandler(() => {
-                    setVisibleMonth(monthIndex);
-                    setView('days');
-                  })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {view === 'years' && (
-            <div className="ssg-dp-grid">
-              {buildYearGrid(visibleYear).map((year) => (
-                <button
-                  key={year}
-                  type="button"
-                  className={cx(
-                    'ssg-dp-cell',
-                    year === visibleYear && 'ssg-dp-cell--selected',
-                  )}
-                  {...pressHandler(() => {
-                    setVisibleYear(year);
-                    setView('months');
-                  })}
-                >
-                  {year}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="ssg-dp-foot">
-            {/* 追加(0.28.1): 月・年ビューの明示的な戻る動線です(選択せずに 1 段戻る)。 */}
-            {view !== 'days' && (
-              <button
-                type="button"
-                className="ssg-dp-foot-btn"
-                {...pressHandler(drillDown)}
-              >
-                {texts.calendarBack}
-              </button>
-            )}
-            <button
-              type="button"
-              className="ssg-dp-foot-btn"
-              {...pressHandler(() => commitAndClose(todayKey))}
-            >
-              {texts.calendarToday}
-            </button>
-            <button
-              type="button"
-              className="ssg-dp-foot-btn ssg-dp-foot-btn--muted"
-              {...pressHandler(() => commitAndClose(''))}
-            >
-              {texts.clear}
-            </button>
-          </div>
+          {panelBody}
         </div>
       )}
     </div>

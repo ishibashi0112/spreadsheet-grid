@@ -540,6 +540,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `calendarMonths` | `1月` `2月` `3月` `4月` `5月` `6月` `7月` `8月` `9月` `10月` `11月` `12月` | `Jan` `Feb` `Mar` `Apr` `May` `Jun` `Jul` `Aug` `Sep` `Oct` `Nov` `Dec` | 月を選ぶ画面の月(1 月から 12 個)。 |
 | `calendarTitle` | `{year}年 {month}月` | (数で変わる) | 日を選ぶ画面の見出し(`{month}` = 1〜12)。 |
 | `calendarYear` | `{year}年` | `{year}` | 月を選ぶ画面の見出し。 |
+| `calendarDay` | `{year}年{month}月{day}日` | (数で変わる) | カレンダーの日のマスの読み上げの名前(`renderCalendar` / `renderCalendarDay` の `day.label`。2.3.0 から)。 |
 | `calendarOpen` | `カレンダーを開く` | `Open calendar` | カレンダーのボタン。 |
 | `calendarClose` | `カレンダーを閉じる` | `Close calendar` | カレンダーのボタン(開いているとき)。 |
 | `calendarPrevious` | `前へ` | `Previous` | カレンダーの前へ。 |

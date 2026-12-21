@@ -402,6 +402,7 @@ const GRID_LOCALE_TEXT_EN = {
   calendarMonths: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   calendarTitle: ({ year, month }) => `${MONTH_NAMES[month - 1] ?? month} ${year}`,
   calendarYear: '{year}',
+  calendarDay: ({ year, month, day }) => `${MONTH_NAMES[month - 1] ?? month} ${day}, ${year}`,
   calendarOpen: 'Open calendar',
   calendarClose: 'Close calendar',
   calendarPrevious: 'Previous',
