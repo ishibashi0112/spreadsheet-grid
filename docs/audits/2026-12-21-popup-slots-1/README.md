@@ -18,9 +18,15 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 1 | 型・この記録 | 済み(文言 `calendarDay` を足した。日本語・英語・API リファレンスの表) |
-| 2 | 列フィルターの日付の欄の状態を core へ(`filterDateFieldController`)・React 版と Solid 版の欄を載せ替え | React 版は済み(core のテスト 7 件)、Solid 版は未 |
-| 3 | カレンダーの文脈を作る core `logic/calendarContext`・`renderCalendar` / `renderCalendarDay`(セルのエディタと列フィルターの日付の欄、React 版と Solid 版) | React 版は済み(core のテスト 5 件・React の結合テスト `SpreadsheetGrid.popupSlots.integration.test.tsx`)、Solid 版は未 |
-| 4 | `renderOption` / `optionHeight`(select・検索つき・複数・時刻の一覧、React 版と Solid 版) | React 版は済み(同じ結合テスト。行の箱は `editors/optionRows`、高さは core `resolveSelectOptionRowHeight(optionHeight)`)、Solid 版は未 |
+| 2 | 列フィルターの日付の欄の状態を core へ(`filterDateFieldController`)・React 版と Solid 版の欄を載せ替え | 済み(core のテスト 7 件。Solid 版の欄も同じコントローラに載せ、打つたびに日のボタンを作り直さないよう値ごとの memo に) |
+| 3 | カレンダーの文脈を作る core `logic/calendarContext`・`renderCalendar` / `renderCalendarDay`(セルのエディタと列フィルターの日付の欄、React 版と Solid 版) | 済み(core のテスト 5 件・React の結合テスト `SpreadsheetGrid.popupSlots.integration.test.tsx`・Solid 版の比較テスト `parity/popupSlots.parity.test.tsx`。Solid 版の文脈は `createLiveObject` で項目ごとに読んだときの値、描く関数は `createMemo` の中で呼ぶ = renderTopBar と同じ形) |
+| 4 | `renderOption` / `optionHeight`(select・検索つき・複数・時刻の一覧、React 版と Solid 版) | 済み(同じ結合テストと比較テスト。行の箱は React 版・Solid 版とも `editors/optionRows`、高さは core `resolveSelectOptionRowHeight(optionHeight)`)。Solid 版の比較テストで前からの不具合 PS-1 を見つけて直した(下) |
 | 5 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | 未 |
 | 6 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ | 未 |
 | 7 | PR | 未 |
+
+## 途中で見つけて直したもの
+
+| ID | 中身 | 直し方 |
+| --- | --- | --- |
+| PS-1 | Solid 版で、検索できる select(`search: true`)を F2・`Enter`・ダブルクリックで開くと、`valueFormatter` の無い列では入力欄に候補の名前ではなく値(「u1」)が出ていた(1.7.0 から。React 版は名前)。候補の memo が `CellEditorLayer` に 1 つだけあり、開いた直後のエディタを作る時点では前のセッションの空の候補のままだった(Solid の memo は同じ更新の中で後から計算し直される)。検索できる select のコントローラは作るときの候補で最初の文字を決める | 候補の memo を select / 複数選択のエディタを開くたびに作る(作った memo はその時点の値ですぐ計算する)。比較テスト `popupSlots.parity.test.tsx` の検索つきの場面で開いた文字を確かめる。Solid 版の CHANGELOG の「修正」 |

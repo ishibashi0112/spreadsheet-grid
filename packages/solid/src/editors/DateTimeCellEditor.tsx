@@ -54,6 +54,8 @@ import { toEditorKeyEvent } from '../primitives/eventKey';
 import { dateEditorCalendarModule, createLazyModuleSignal } from '../view/lazyPopups';
 import { CellEditorError } from './CellEditorErrorBubble';
 import { DateCellEditor } from './DateCellEditor';
+import { usePopupSlots } from '../context/popupSlots';
+import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
 
 // 時刻の一覧の幅の下限(「00:00」と余白。React 版と同じ)。
 const TIME_LIST_MIN_WIDTH = 96;
@@ -80,6 +82,8 @@ export type DateTimeCellEditorProps = {
   cellLeft?: number | undefined;
   cellHeight?: number | undefined;
   alignTop?: boolean | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderCalendar / renderOption の ctx.columnKey)。
+  columnKey?: string | undefined;
 };
 
 type SessionProps = DateTimeCellEditorProps & { kind: DateTimeEditorKind; defaultTime: string };
@@ -256,7 +260,11 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
     'dateEditorCalendar',
   );
   const popupReady = () => hasList || (hasCalendar && calendarViews() !== null);
-  const rowHeight = resolveSelectOptionRowHeight();
+  // 時刻の一覧の行の高さ(表の optionHeight。既定 28px、タッチが主の端末は 44px 以上)。開いたときに 1 回だけ決めます。
+  const slots = usePopupSlots();
+  const rowHeight = resolveSelectOptionRowHeight(untrack(() => slots.optionHeight));
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 時刻の一覧の行の中身を描く口(select と同じ renderOption。ctx.list は 'time')。
+  const renderOptionFn = createMemo(() => slots.renderOption);
   const listCount = controller.timeList.length;
   const viewportHeight = Math.min(listCount, 8) * rowHeight;
   const [placement, setPlacement] = createSignal<PopupPlacement | null>(null);
@@ -476,14 +484,24 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
                               aria-selected={item().index === highlight() ? 'true' : 'false'}
                               aria-setsize={listCount}
                               aria-posinset={item().index + 1}
-                              class={[
-                                'ssg-select-editor-option',
-                                { 'ssg-select-editor-option--highlighted': item().index === highlight() },
-                              ]}
-                              style={{ top: px(item().index * rowHeight) }}
+                              class={optionRowClass(item().index === highlight(), renderOptionFn() !== undefined)}
+                              style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined)}
                               onClick={() => controller.chooseTime(untrack(item).index)}
                             >
-                              {item().time}
+                              <Show when={renderOptionFn() !== undefined} fallback={item().time}>
+                                <OptionRowContent
+                                  render={renderOptionFn}
+                                  context={() => ({
+                                    list: 'time',
+                                    columnKey: props.columnKey ?? '',
+                                    option: { value: item().time, label: item().time },
+                                    index: item().index,
+                                    active: item().index === highlight(),
+                                    selected: item().time === snapshot().selectedTime,
+                                    match: null,
+                                  })}
+                                />
+                              </Show>
                             </div>
                           )}
                         </For>
@@ -499,6 +517,7 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
                     <Calendar
                       controller={controller}
                       snapshot={snapshot()}
+                      columnKey={props.columnKey}
                       timeInput={timeInput}
                       timeInputLabel={texts().dateTimeEditorTime}
                       onTimeKeyDown={(event) => handleKeyDown(event, 'time')}

@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.dev/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 検索できる選択のエディタ(`editor: { type: 'select', search: true }`)を F2・`Enter`・ダブルクリックで開くと、`valueFormatter` の無い列では入力欄に候補の名前ではなく値(例: `u1`)が出ていたのを直しました(1.7.0 から。React 版は名前でした)。開いた直後のエディタを作る時点で、候補がまだ前の(空の)ままでした。
+
 ## 2.2.0 — 2026-12-20
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 2.2.0)。

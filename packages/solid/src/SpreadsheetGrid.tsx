@@ -222,6 +222,7 @@ import type {
   SpreadsheetGridSlotContext,
 } from './model/gridTypes';
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './context/localeText';
+import { PopupSlotsContext, type PopupSlots } from './context/popupSlots';
 import { createUserCallbacks, runHandleCall } from './primitives/userCallback';
 import { createPlainRows } from './primitives/storeRows';
 import { createGridStoreSignals } from './primitives/gridStoreSignals';
@@ -6595,8 +6596,25 @@ function GridShellBody<T extends object>(
     ...props.style,
   });
 
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダーと候補の行の中身を描く口(context/popupSlots)。読んだときに今の props を返す。
+  const popupSlots: PopupSlots = {
+    get renderCalendar() {
+      return props.renderCalendar;
+    },
+    get renderCalendarDay() {
+      return props.renderCalendarDay;
+    },
+    get renderOption() {
+      return props.renderOption;
+    },
+    get optionHeight() {
+      return props.optionHeight;
+    },
+  };
+
   const shellView = (
     <GridLocaleTextContext value={localeTexts}>
+      <PopupSlotsContext value={popupSlots}>
       <GridPortalContext value={portalContext}>
       <div
         // 変更(1.4.1): サーバーで隠す骨組みには ssg-root を付けません(サーバーの HTML の .ssg-root を写しの 1 つだけにする =
@@ -7145,6 +7163,7 @@ function GridShellBody<T extends object>(
         {withFeatureValue(fill, (state) => <FillHandlePortals fill={state} themeClassName={portalClassName()} />)}
       </div>
       </GridPortalContext>
+      </PopupSlotsContext>
     </GridLocaleTextContext>
   );
   // ここまでに登録した描き終わった後の処理がすべて走ったら、待ち行列を閉じる(onSettled は登録した順に走る)。

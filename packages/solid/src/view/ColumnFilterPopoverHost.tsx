@@ -51,6 +51,7 @@ import type { FilterPopoverViews } from './lazyPopups';
 import type { FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
 import type { JSX } from '@solidjs/web';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
+import { FilterDateColumnContext } from '../context/popupSlots';
 
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
@@ -269,53 +270,57 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
                 return (
                   <Show when={column().key} keyed>
                     {(columnKey) => (
-                      <ColumnFilterPopover
-                        popoverSlot={props.popoverSlot}
-                        themeClassName={props.themeClassName}
-                        title={props.columnTitles?.get(columnKey) ?? (column().title || columnKey)}
-                        filterType={openedType() ?? 'text'}
-                        // serverSide は候補を表から集められないので、候補が空のときの文言を変えます(getFilterOptions の列は除く)。
-                        isServerSide={props.isServerSide && !usesAsyncOptions()}
-                        draftValue={filterPopover.state()?.draftValue ?? ''}
-                        numberConditionDraft={filterPopover.state()?.numberDraft ?? null}
-                        onNumberConditionDraftChange={commands.handleNumberConditionDraftChange}
-                        textConditionDraft={filterPopover.state()?.textDraft ?? null}
-                        onTextConditionDraftChange={commands.handleTextConditionDraftChange}
-                        dateConditionDraft={filterPopover.state()?.dateDraft ?? null}
-                        onDateConditionDraftChange={commands.handleDateConditionDraftChange}
-                        datePresets={datePresets()}
-                        renderDateInput={renderDateInput()}
-                        onComboConditionClear={commands.handleComboConditionClear}
-                        onComboSelectionClear={commands.handleComboSelectionClear}
-                        comboSummaryText={comboSummaryText()}
-                        currentValueText={currentValueText()}
-                        layout={layout()}
-                        selectOptions={derived().openedPopoverSelectOptions}
-                        setSelection={derived().openedSetSelection}
-                        optionsStatus={optionsResult().status}
-                        optionsProgress={optionsResult().progress}
-                        optionsTruncated={optionsResult().truncated}
-                        optionsErrorMessage={optionsResult().errorMessage}
-                        onOptionsRetry={usesAsyncOptions() ? asyncSource.retry : undefined}
-                        setPanel={filterPopover.setPanel}
-                        panelRef={filterPopover.panelRef}
-                        textInputRef={filterPopover.textInputRef}
-                        selectRef={filterPopover.selectRef}
-                        onRequestClose={filterPopover.close}
-                        onDraftChange={filterPopover.updateDraft}
-                        onApply={commands.applyFilterPopoverValue}
-                        onClear={commands.clearFilterPopoverValue}
-                        onSetValueToggle={commands.handleSetFilterValueToggle}
-                        onSetSelectAllChange={commands.handleSetFilterSelectAllChange}
-                        onSetClear={commands.clearSetFilterPopoverValue}
-                        onSetReplaceSelection={commands.handleSetFilterReplaceSelection}
-                        // 追加(1.17.0 / 2 つの条件)
-                        filterConditions={filterPopover.state()?.filterConditions ?? 1}
-                        secondConditionDraft={filterPopover.state()?.second ?? null}
-                        onSecondConditionAdd={commands.handleSecondConditionAdd}
-                        onSecondConditionChange={commands.handleSecondConditionChange}
-                        onSecondConditionRemove={commands.handleSecondConditionRemove}
-                      />
+                      // 追加(2.3.0 / ポップアップの差し替え口): 日付の欄のカレンダーの口(renderCalendar / renderCalendarDay)へ
+                      //   列のキーを渡します(ctx.columnKey)。
+                      <FilterDateColumnContext value={columnKey}>
+                        <ColumnFilterPopover
+                          popoverSlot={props.popoverSlot}
+                          themeClassName={props.themeClassName}
+                          title={props.columnTitles?.get(columnKey) ?? (column().title || columnKey)}
+                          filterType={openedType() ?? 'text'}
+                          // serverSide は候補を表から集められないので、候補が空のときの文言を変えます(getFilterOptions の列は除く)。
+                          isServerSide={props.isServerSide && !usesAsyncOptions()}
+                          draftValue={filterPopover.state()?.draftValue ?? ''}
+                          numberConditionDraft={filterPopover.state()?.numberDraft ?? null}
+                          onNumberConditionDraftChange={commands.handleNumberConditionDraftChange}
+                          textConditionDraft={filterPopover.state()?.textDraft ?? null}
+                          onTextConditionDraftChange={commands.handleTextConditionDraftChange}
+                          dateConditionDraft={filterPopover.state()?.dateDraft ?? null}
+                          onDateConditionDraftChange={commands.handleDateConditionDraftChange}
+                          datePresets={datePresets()}
+                          renderDateInput={renderDateInput()}
+                          onComboConditionClear={commands.handleComboConditionClear}
+                          onComboSelectionClear={commands.handleComboSelectionClear}
+                          comboSummaryText={comboSummaryText()}
+                          currentValueText={currentValueText()}
+                          layout={layout()}
+                          selectOptions={derived().openedPopoverSelectOptions}
+                          setSelection={derived().openedSetSelection}
+                          optionsStatus={optionsResult().status}
+                          optionsProgress={optionsResult().progress}
+                          optionsTruncated={optionsResult().truncated}
+                          optionsErrorMessage={optionsResult().errorMessage}
+                          onOptionsRetry={usesAsyncOptions() ? asyncSource.retry : undefined}
+                          setPanel={filterPopover.setPanel}
+                          panelRef={filterPopover.panelRef}
+                          textInputRef={filterPopover.textInputRef}
+                          selectRef={filterPopover.selectRef}
+                          onRequestClose={filterPopover.close}
+                          onDraftChange={filterPopover.updateDraft}
+                          onApply={commands.applyFilterPopoverValue}
+                          onClear={commands.clearFilterPopoverValue}
+                          onSetValueToggle={commands.handleSetFilterValueToggle}
+                          onSetSelectAllChange={commands.handleSetFilterSelectAllChange}
+                          onSetClear={commands.clearSetFilterPopoverValue}
+                          onSetReplaceSelection={commands.handleSetFilterReplaceSelection}
+                          // 追加(1.17.0 / 2 つの条件)
+                          filterConditions={filterPopover.state()?.filterConditions ?? 1}
+                          secondConditionDraft={filterPopover.state()?.second ?? null}
+                          onSecondConditionAdd={commands.handleSecondConditionAdd}
+                          onSecondConditionChange={commands.handleSecondConditionChange}
+                          onSecondConditionRemove={commands.handleSecondConditionRemove}
+                        />
+                      </FilterDateColumnContext>
                     )}
                   </Show>
                 );
