@@ -1,9 +1,9 @@
 ---
 title: CSS の読み込みと共存
-description: style.css / style.layer.css の読み込みと、Tailwind CSS・HeroUI・Mantine・StyleX・Astryx・UI SDK との共存(React 版・Solid 版で共通)
+description: style.css / style.layer.css / style.base.css の読み込みと、Tailwind CSS・HeroUI・Mantine・StyleX・Astryx・UI SDK との共存(React 版・Solid 版で共通)
 ---
 
-React 版と Solid 版の CSS は同じファイルです(`style.css` / `style.layer.css` / `themes/*.css`)。読み込むパスのパッケージ名だけが違います(React 版は `@ishibashi0112/spreadsheet-grid/…`、Solid 版は `@ishibashi0112/spreadsheet-grid-solid/…`)。
+React 版と Solid 版の CSS は同じファイルです(`style.css` / `style.layer.css` / `style.base.css` / `style.base.layer.css` / `themes/*.css`)。読み込むパスのパッケージ名だけが違います(React 版は `@ishibashi0112/spreadsheet-grid/…`、Solid 版は `@ishibashi0112/spreadsheet-grid-solid/…`)。
 
 ## スタイルの読み込み
 
@@ -17,6 +17,8 @@ import '@ishibashi0112/spreadsheet-grid-solid/style.css'
 ```
 
 ベーススタイルは `.ssg-*` クラスにスコープされた通常(未レイヤー)の CSS で、デザイントークンは特異度ゼロ(`:where(.ssg-root)`)で定義されています。そのため **import 順序に関係なく、利用側の上書きが常に勝ちます**。トークン(`--ssg-*`)での色や大きさの変え方は[テーマとスタイリング](/docs/guides/theming)にあります。
+
+表の面の見た目(罫線・文字の太さ・外枠など)を外して一から書きたいときは、`style.css` の代わりに `style.base.css`(レイヤーに入れた形は `style.base.layer.css`)を読み込みます。詳細は[見た目を一から作る](/docs/guides/unstyled)。
 
 ## Tailwind CSS / HeroUI / Mantine / StyleX との共存
 

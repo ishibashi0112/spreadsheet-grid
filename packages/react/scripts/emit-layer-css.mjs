@@ -12,6 +12,7 @@
 // 実行: build:lib の最終ステップ(vite build → tsc → 本スクリプト)。cwd はパッケージ直下(packages/react)。
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildBaseCss } from '../../../scripts/style-base.mjs';
 
 if (!existsSync('dist/style.css')) {
   console.error('emit-layer-css: dist/style.css がありません(vite build 後に実行してください)');
@@ -26,6 +27,15 @@ if (!existsSync('dist/style.css')) {
     process.exit(1);
   }
   writeFileSync('dist/style.layer.css', `@layer ssg-base {\n${baseCss.trimEnd()}\n}\n`);
+
+  // 追加(見た目なしの CSS。2026-12-21): style.css から表の面の見た目(線・角の丸み・影・文字の大きさと太さ・
+  //   見出しとバーの飾り)だけを外した style.base.css と、それを `@layer ssg-base` で包んだ style.base.layer.css。
+  //   外し方はルートの scripts/style-base.mjs(styleBase.test.ts が src/styles.css で同じ関数を確かめる)。
+  //   トークン・骨組み・印(選択やエラーなど)・ポップアップは style.css と同じです。
+  const { css: plainCss, removed } = buildBaseCss(baseCss);
+  writeFileSync('dist/style.base.css', `${plainCss.trimEnd()}\n`);
+  writeFileSync('dist/style.base.layer.css', `@layer ssg-base {\n${plainCss.trimEnd()}\n}\n`);
+  console.log(`emit-layer-css: dist/style.base.css / dist/style.base.layer.css を生成しました(外した宣言 ${removed.length})`);
 }
 console.log('emit-layer-css: dist/style.layer.css を生成しました');
 
@@ -36,11 +46,12 @@ const THEME_FILES = readdirSync('src/themes')
   .filter((name) => name.endsWith('.css'))
   .map((name) => `themes/${name}`);
 const exportsField = JSON.parse(readFileSync('package.json', 'utf8')).exports ?? {};
-const unexported = THEME_FILES.filter(
+// 変更(見た目なしの CSS): style.css から作る 3 つ(style.layer.css / style.base.css / style.base.layer.css)も同じく書き忘れを止めます。
+const unexported = ['style.css', 'style.layer.css', 'style.base.css', 'style.base.layer.css', ...THEME_FILES].filter(
   (name) => exportsField[`./${name}`]?.default !== `./dist/${name}` || exportsField[`./${name}`]?.types !== `./dist/${name}.d.ts`,
 );
 if (unexported.length > 0) {
-  console.error(`emit-layer-css: package.json の exports に次のテーマがありません: ${unexported.join(' / ')}`);
+  console.error(`emit-layer-css: package.json の exports に次の CSS がありません: ${unexported.join(' / ')}`);
   process.exit(1);
 }
 mkdirSync('dist/themes', { recursive: true });
@@ -52,7 +63,7 @@ console.log(`emit-layer-css: dist/${THEME_FILES.join(' / dist/')} を置きま�
 // 追加(audit P-3): `import '<pkg>/style.css'` の型解決用の空 d.ts です。package.json の exports で
 //   `./style.css` / `./style.layer.css` に `types` 条件として指し、TS 6(strict = noUncheckedSideEffectImports)
 //   の利用側で vite/client 等の `*.css` 宣言が無くても TS2882 にならないようにします。
-for (const name of ['style.css', 'style.layer.css', ...THEME_FILES]) {
+for (const name of ['style.css', 'style.layer.css', 'style.base.css', 'style.base.layer.css', ...THEME_FILES]) {
   writeFileSync(
     `dist/${name}.d.ts`,
     `// ${name} の副作用 import 用(型なし)。\nexport {};\n`,

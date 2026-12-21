@@ -1,9 +1,9 @@
 ---
 title: Loading the CSS and coexistence
-description: Loading style.css / style.layer.css, and coexisting with Tailwind CSS, HeroUI, Mantine, StyleX, Astryx and UI SDK (the same for React and Solid)
+description: Loading style.css / style.layer.css / style.base.css, and coexisting with Tailwind CSS, HeroUI, Mantine, StyleX, Astryx and UI SDK (the same for React and Solid)
 ---
 
-The React and Solid versions use the same CSS files (`style.css` / `style.layer.css` / `themes/*.css`). Only the package name in the import path differs (`@ishibashi0112/spreadsheet-grid/…` for React, `@ishibashi0112/spreadsheet-grid-solid/…` for Solid).
+The React and Solid versions use the same CSS files (`style.css` / `style.layer.css` / `style.base.css` / `style.base.layer.css` / `themes/*.css`). Only the package name in the import path differs (`@ishibashi0112/spreadsheet-grid/…` for React, `@ishibashi0112/spreadsheet-grid-solid/…` for Solid).
 
 ## Load the styles
 
@@ -17,6 +17,8 @@ import '@ishibashi0112/spreadsheet-grid-solid/style.css'
 ```
 
 The base styles are plain (unlayered) CSS scoped to `.ssg-*` classes, and the design tokens are defined with zero specificity (`:where(.ssg-root)`). So **your overrides always win, whatever the import order**. How to change colors and sizes with the tokens (`--ssg-*`) is in [Theming and styling](/en/docs/guides/theming).
+
+To drop the look of the grid surface (borders, font weights, the outer border and so on) and write it from scratch, load `style.base.css` instead of `style.css` (the layered form is `style.base.layer.css`). Details are in [Building the look from scratch](/en/docs/guides/unstyled).
 
 ## Coexisting with Tailwind CSS / HeroUI / Mantine / StyleX
 

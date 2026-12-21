@@ -86,6 +86,14 @@
       "types": "./dist/style.layer.css.d.ts",
       "default": "./dist/style.layer.css"
     },
+    "./style.base.css": {
+      "types": "./dist/style.base.css.d.ts",
+      "default": "./dist/style.base.css"
+    },
+    "./style.base.layer.css": {
+      "types": "./dist/style.base.layer.css.d.ts",
+      "default": "./dist/style.base.layer.css"
+    },
     "./themes/astryx.css": {
       "types": "./dist/themes/astryx.css.d.ts",
       "default": "./dist/themes/astryx.css"
