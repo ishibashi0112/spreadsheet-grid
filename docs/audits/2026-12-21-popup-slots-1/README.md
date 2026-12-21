@@ -22,7 +22,7 @@
 | 3 | カレンダーの文脈を作る core `logic/calendarContext`・`renderCalendar` / `renderCalendarDay`(セルのエディタと列フィルターの日付の欄、React 版と Solid 版) | 済み(core のテスト 5 件・React の結合テスト `SpreadsheetGrid.popupSlots.integration.test.tsx`・Solid 版の比較テスト `parity/popupSlots.parity.test.tsx`。Solid 版の文脈は `createLiveObject` で項目ごとに読んだときの値、描く関数は `createMemo` の中で呼ぶ = renderTopBar と同じ形) |
 | 4 | `renderOption` / `optionHeight`(select・検索つき・複数・時刻の一覧、React 版と Solid 版) | 済み(同じ結合テストと比較テスト。行の箱は React 版・Solid 版とも `editors/optionRows`、高さは core `resolveSelectOptionRowHeight(optionHeight)`)。Solid 版の比較テストで前からの不具合 PS-1 を見つけて直した(下) |
 | 5 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | 済み(型のテスト `type-tests/src/popupSlots.tsx` / `type-tests/solid/src/popupSlots.tsx`、API リファレンスの節「ポップアップの中身を描く」と props の 4 行、ガイド `guides/popup-slots`(日本語・英語)とデモ `popup-slots-demo.tsx`、プレイグラウンドのスイッチ「ポップアップの中身を描く」、Skill の表の 1 行(React 版・Solid 版)、CHANGELOG の「追加」。ゲート: tsc 2 つ・eslint 0・vp test 402 ファイル 4,904・types:check 21 通り・examples:check 4 つ・website のビルドは通過。size:check は full 298.94(上限 298.9)・solid-full 324.27(324.0)・solid-standard 180.64(180.6)・solid-lazy 207.20(207.2)で上限を少し超える = 上限はマージのときにユーザーに聞く) |
-| 6 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ | 見直しの直しは済み(下の「別視点の見直し」)。ハーネスと実アプリはこれから |
+| 6 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ | 済み。見直しの直し(下の「別視点の見直し」)・新しいハーネス `t-popup-slots.mjs` を 3 つのブラウザで・前からのハーネス全体を Chromium で(下の「ハーネス」)・pack した版で実アプリ 3 本(下の「実アプリでの確かめ」)。ゲートは見直しの直しの後に回し直して size:check のほかは通過(vp test 402 ファイル 4,915・Solid 629 と SSR と本番の変換・types:check 21 通り・examples:check 4 つ・website のビルド)。size:check は full 299.01(上限 298.9)・solid-full 324.60(324.0)・solid-lite 145.31(145.3)・solid-standard 180.82(180.6)・solid-lazy 207.44(207.2)で上限を少し超える |
 | 7 | PR | 未 |
 
 ## 途中で見つけて直したもの
@@ -51,3 +51,40 @@
 足したテスト: core `calendarContext.test.ts`(読めない値・操作の関数が同じ・前のマスを使う)・`selectEditorState.test.ts`(`optionHeight` の丸めと上限)・`overflowTitle.test.ts`(描いた行)、React 版 `SpreadsheetGrid.popupSlots.integration.test.tsx`(日を押した後・月を送った後にフォーカスが入力欄へ戻る・外を押したときは戻さない・開く前に呼ばない・行のインラインの高さ 3 通り)、Solid 版 `popupSlotsBehavior.test.tsx`(開く前に呼ばない・選んだ日が変わってもカレンダーを描き直さず変わらない日のボタンは同じ要素・フォーカスが戻る 2 通り・外を押したとき・↓ で `renderOption` を呼び直さない)。直しを戻すと React 版の 2 件・Solid 版の 4 件が落ちることを確かめた(テストが直しを見ている)。
 
 記録だけ: 候補が無いときの知らせの行(内部の `.ssg-select-editor-empty`)は `optionHeight` に関係なく CSS の 28px(タッチは 44px)。
+
+## ハーネス(段 6)
+
+新しいスクリプト `audit/harness/t-popup-slots.mjs`(`?s=basic&ed=1&ps=1`。描く中身はハーネスの `main.tsx` / `solid/main.tsx` の `HarnessCalendar` / `HarnessOption`)。`audit:test` の最後に足した。
+
+| ブラウザ | React 版 | Solid 版 |
+| --- | --- | --- |
+| Chromium(Playwright) | 37 / 37 | 38 / 38 |
+| Firefox 162(geckodriver) | 37 / 37 | 38 / 38 |
+| WebKitGTK | 37 / 37 | 38 / 38 |
+
+Solid 版の 1 項目多いのは PS-1(検索つきの select を開いた文字が名前)。前からのハーネス全体(`audit:test` の 43 本、`t-popup-slots.mjs` を含む)は Chromium で React 版 2,153 / 2,153・Solid 版 2,154 / 2,154(案 1 の PR #128 の 42 本 2,116 + この 37 / 38。前からの 42 本に失敗なし)。
+
+ハーネスで見つけたもの:
+
+| ID | 中身 | 直し方 |
+| --- | --- | --- |
+| PS-2 | Solid 2.0 は `aria-pressed={true}` を `aria-pressed=""` と書き出す(真偽の値の属性は空の文字になる)。描いたカレンダーの「押されている」の印が読み上げで伝わらない | ライブラリのコードは変えない(描く側の書き方)。ハーネスの Solid 版を `'true'` / `'false'` の文字に直し、API リファレンス(日本語・英語)とガイドの「守ること」に「Solid 版では `aria-pressed` などの真偽の値は文字の `'true'` / `'false'` で書く」を足した |
+
+## 実アプリでの確かめ(段 6)
+
+pack した版(core / React 版 / Solid 版、段 6 のコード)を入れた 3 本のアプリを資料だけを見て作り、`npm install` → `npm run build`(tsc + vite build)を通してから Playwright で操作した(ソースと確かめのスクリプトは `audit/dogfood/2026-12-21-popup-slots-1/`)。
+
+| アプリ | 構成 | 描いたもの |
+| --- | --- | --- |
+| S1 会議室の予約 | React 19 + Tailwind v4 + `style.base.layer.css`(案 1)・Vite 7 | Tailwind で描いた `renderCalendar`(休日と日曜を赤)、時刻・部屋・状態の `renderOption`(状態はハイライトの行だけ「Enter で選ぶ」)、`optionHeight={36}`、date / datetime(30 分)/ time の一覧 / select、ライト・ダーク(`theme="class"`) |
+| S2 取引先の連絡予定 | Solid 2.0・Vite 8・既定の `style.css` | `renderCalendarDay`(予定のある日に点)、検索つき select + `loadOptions`(読みの `searchText`・説明でも当たる)の `renderOption` で当たった所を太字、複数選択のチェックと色の点、時刻の一覧(15 分)、`optionHeight={40}`、ダーク |
+| S3 Shipments | React 19 の `/lazy` + `localeTextEn`・Vite 7・既定の `style.css` | 素の CSS の `renderCalendar`(年の段に戻るボタン)、運送会社の `renderOption`、datetime の `timeInput`、`optionHeight` なし(既定の 28px)、英語 |
+
+確かめたこと(アプリ × ライト・ダークの 6 通り、S1 は 20 項目・S2 と S3 は 18 項目、計 112 項目すべて通過): セルのエディタのカレンダーが 42 日・`where` が editor・ボタンはフォーカスを取らずフォーカスは入力欄・描いた中身に枠が合う・題名と「今日」が言語どおり(英語の曜日 `Su`〜`Sa`)・↑ で入力欄の日付と押された印が一緒に動く・日を押すと確定して閉じる・題名で月の段(12 のマス)・`Escape` で書かずに閉じる、日時は日を押しても開いたままで `Enter` で確定、時刻の一覧の行が `optionHeight` の高さで切れない・↓ と `Enter` で次の時刻、select の描いた行の高さ・押して確定、複数選択の `Space` で印・`Escape` で書かない・`Space` + `Enter` で書く、検索つきの select で「ひか」が 1 件で当たった所が「ひか」・「名古屋」で説明の当たった所、列フィルターの日付の欄(`Alt+↓` → 「フィルター」)で `where` が filter・ボタンは Tab で届く(入力欄から 2 回目の Tab)・日を押すと欄に入れて閉じフォーカスは入力欄・`Escape` はカレンダーだけ閉じ、もう一度でフィルターの画面も閉じる、コンソールにエラーと警告が無い。スクリーンショットはライト・ダークとも見て、描いた中身がグリッドの色(アクティブな行の色を含む)を受け継いでいるのを確かめた。
+
+実アプリで見つけたもの:
+
+| ID | 中身 | 直し方 |
+| --- | --- | --- |
+| PS-3 | 「列フィルターの日付の欄」がどの欄かが分かりにくい。`filterType: 'date'` は文字の部分一致の絞り込みでカレンダーが無く、カレンダーがあるのは `filterType: 'dateSet'` の条件の日付の欄(資料だけを見て作ったアプリ 3 本とも最初は `'date'` にしてカレンダーが出なかった) | API リファレンス(日本語・英語)の `renderCalendar` の行と節の表、ガイドの表に「列フィルターの日付の欄(`filterType: 'dateSet'` の条件)」と書き足した(`docs:jsdoc` で型の説明も) |
+| 記録だけ | 列フィルターの日付の欄は「入力欄 → カレンダーを開くボタン → パネル」の並びなので、入力欄から描いたボタンへは 2 回目の Tab で届く | 前からの並び。ドキュメントの「Tab で届く」のままでよい |

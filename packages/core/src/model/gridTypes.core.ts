@@ -6599,8 +6599,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //   エディタと時刻の一覧)の中身を描く口です。枠・位置・キー・フォーカス・確定はグリッドが持ちます(型の上のコメント)。
   /**
    * **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と
-   * datetime)と列フィルターの日付の欄のカレンダーの中身を描く。枠・位置・開け閉め・`Escape`
-   * と外側の押下・入力欄のフォーカスと IME・↑↓
+   * datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身を描く。
+   * 枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓
    * などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx`
    * の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)`
    * などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` /

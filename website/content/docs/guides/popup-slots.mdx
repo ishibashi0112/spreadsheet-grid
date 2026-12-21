@@ -17,7 +17,7 @@ description: カレンダーと候補の一覧の中身を自分で描く口(ren
 
 | 口 | 描くもの | 効く所 |
 | --- | --- | --- |
-| `renderCalendar(ctx)` | カレンダーの中身まるごと(見出し・前後・日 / 月 / 年の段・今日・クリア) | セルのエディタ(date の `picker: 'calendar'` と datetime)、列フィルターの日付の欄 |
+| `renderCalendar(ctx)` | カレンダーの中身まるごと(見出し・前後・日 / 月 / 年の段・今日・クリア) | セルのエディタ(date の `picker: 'calendar'` と datetime)、列フィルターの日付の欄(`filterType: 'dateSet'` の条件) |
 | `renderCalendarDay(day, ctx)` | 日のマスのボタンの中だけ | 同じ(`renderCalendar` があるときは使わない) |
 | `renderOption(ctx)` | 候補の 1 行の中身 | select・検索つき(`search`)・複数選択(`multiple`)のエディタ、時刻の一覧(`picker: 'list'`) |
 
@@ -102,7 +102,7 @@ const renderOption = (ctx: GridOptionContext) => {
 
 ## 守ること
 
-- **押せる所は `<button type="button">`** にして、`tabIndex={ctx.focusable ? 0 : -1}`(Solid 2.0 の JSX では小文字の `tabindex`)を付けます。セルのエディタのカレンダー(`ctx.focusable` は `false`)は押してもフォーカスが入力欄のまま(グリッドが押下でフォーカスを動かさない)なので、続けて打てます。列フィルターの日付の欄(`true`)はボタンへフォーカスを移せます。入力欄や `<select>` は置きません(セルのエディタではキーがエディタへ届き、ネイティブの `<select>` は開きません)。
+- **押せる所は `<button type="button">`** にして、`tabIndex={ctx.focusable ? 0 : -1}`(Solid 2.0 の JSX では小文字の `tabindex`)を付けます。セルのエディタのカレンダー(`ctx.focusable` は `false`)は押してもフォーカスが入力欄のまま(グリッドが押下でフォーカスを動かさない)なので、続けて打てます。列フィルターの日付の欄(`true`)はボタンへフォーカスを移せます。入力欄や `<select>` は置きません(セルのエディタではキーがエディタへ届き、ネイティブの `<select>` は開きません)。Solid 2.0 の JSX は `aria-pressed={true}` を値の無い属性(`aria-pressed=""`)にするので、`aria-pressed={day.selected ? 'true' : 'false'}` と文字で書きます。
 - **読み上げの名前は `ctx` から**取ります(日のマスは `day.label` = 「2026年12月5日」、前後や今日は `ctx.texts.*`)。`localeText` で変えた言葉と同じになります。候補の行の `role="option"` と `aria-selected` はグリッドが付けるので、中身に役割を付けません。
 - 候補の行の高さは `optionHeight`(既定 28px・最大 64px、タッチの端末は 44px 以上)で、中身が高いと切れます。検索つき・複数選択・時刻の一覧は見えている行だけを描き、検索の無い select はすべての候補を描くので、`renderOption` は軽く保ちます。
 - カレンダーの中の `Escape` は、セルのエディタではエディタを閉じ、列フィルターの日付の欄ではカレンダーだけを閉じます(内製と同じ)。

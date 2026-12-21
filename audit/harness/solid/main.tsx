@@ -60,7 +60,7 @@ function HarnessCalendar(props: { ctx: GridCalendarContext }) {
                   tabindex={tab()}
                   class="hc-cell"
                   data-value={cell.value}
-                  aria-pressed={cell.selected}
+                  aria-pressed={cell.selected ? 'true' : 'false'}
                   onClick={() => (ctx.view === 'months' ? ctx.chooseMonth(cell.value) : ctx.chooseYear(cell.value))}
                 >
                   {cell.label}
@@ -80,7 +80,7 @@ function HarnessCalendar(props: { ctx: GridCalendarContext }) {
                 class={`hc-day${day.inMonth ? '' : ' hc-day--out'}${day.today ? ' hc-day--today' : ''}`}
                 data-key={day.key}
                 aria-label={day.label}
-                aria-pressed={day.selected}
+                aria-pressed={day.selected ? 'true' : 'false'}
                 onClick={() => ctx.chooseDay(day.key)}
               >
                 {day.day}

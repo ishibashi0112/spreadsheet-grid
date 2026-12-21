@@ -387,11 +387,12 @@ await close();
     cal.builtInDays === 42 && cal.builtInNums.length === 42 && cal.builtInNums.every((w) => w === 'editor') && cal.custom === null && /\d/.test(cal.builtInLabel ?? ''),
     { builtInDays: cal.builtInDays, nums: cal.builtInNums.length, label: cal.builtInLabel },
   );
-  const target = await page.evaluate(() => document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)')[10]?.getAttribute('data-key') ?? document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day')[15]?.getAttribute('data-key') ?? null);
-  const clicked = await clickAt(page, `.ssg-date-editor-popover .ssg-dp-day[data-key="${target}"]`);
+  // 内製の日のボタンの読み上げの名前は日付のキー(YYYY-MM-DD)。
+  const target = await page.evaluate(() => document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)')[10]?.getAttribute('aria-label') ?? null);
+  const clicked = await clickAt(page, `.ssg-date-editor-popover .ssg-dp-day[aria-label="${target}"]`);
   await waitIdle(page, 200);
   const date = (await rowAt(page, 1)).date;
-  check('renderCalendarDay: 日のボタンを押すと確定する', clicked && !(await editorCal(page)).open && (await rowsChanges(page)) === 1 && (target === null || date === target), { clicked, date, target });
+  check('renderCalendarDay: 日のボタンを押すと確定する', clicked && !(await editorCal(page)).open && (await rowsChanges(page)) === 1 && target !== null && date === target, { clicked, date, target });
   await openDateFilter(page);
   const field = await until(() => filterField(page), (v) => v.builtInNums.length > 0);
   check('renderCalendarDay: 列フィルターの日付の欄でも描く(where filter)', field.builtInNums.length === 42 && field.builtInNums.every((w) => w === 'filter'), { nums: field.builtInNums.length });
