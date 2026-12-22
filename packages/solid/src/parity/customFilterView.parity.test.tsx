@@ -202,6 +202,14 @@ describe('React 版と Solid 版の比較: 列の自前のフィルター画面'
           fireEvent.keyDown(panel()!.querySelector('.my-input')!, { key: 'Enter' });
         });
         ctx.snapshot('Enter');
+        // 候補の一覧を開いている入力欄(combobox)の Escape は一覧のもの(画面は閉じない)。
+        await ctx.act(() => {
+          const input = panel()!.querySelector('.my-input')!;
+          input.setAttribute('aria-expanded', 'true');
+          fireEvent.keyDown(input, { key: 'Escape' });
+          input.removeAttribute('aria-expanded');
+        }, 30);
+        ctx.snapshot('一覧を開いている間の Escape');
         await ctx.act(() => {
           fireEvent.keyDown(panel()!.querySelector('.my-input')!, { key: 'Escape' });
         }, 30);

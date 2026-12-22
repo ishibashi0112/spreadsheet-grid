@@ -83,7 +83,7 @@ import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/
 import { DEFAULT_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
 import type { ColumnFilterUiType, FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
-import { blurInside, isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
+import { blurInside, isApplyOnEnterTarget, isExpandedCombobox } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { useGridPortal } from '../context/portal';
 import { usePopupLocaleText } from '../context/localeText';
@@ -1459,9 +1459,10 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
   const handleKeyDown = (event: KeyboardEvent) => {
     event.stopPropagation();
     // 描いた中身が body の下などに出した部品(Portal)の Escape は、その部品のものとして扱います。
+    //   候補の一覧を開いている入力欄の Escape も、一覧を閉じるキーです(もう一度の Escape で画面が閉じる)。
     if (
       event.key === 'Escape' &&
-      (!drawn() || (event.currentTarget as HTMLElement).contains(event.target as Node)) &&
+      (!drawn() || ((event.currentTarget as HTMLElement).contains(event.target as Node) && !isExpandedCombobox(event.target))) &&
       !isEscapePreventedInside(event) &&
       !isImeComposingKeyEvent(event)
     ) {

@@ -1,11 +1,13 @@
 // 監査用ハーネス: URL の ?s=<scenario> でシナリオを切り替え、window.__* にハンドル / 状態 / ログを公開する。
 //   計測・データ・列・SSRM のモックは Solid 版(solid/main.tsx)と共通の shared.ts。
 import { Activity, StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   SpreadsheetGrid,
   numberFormatter,
   type GridColumn,
+  type GridFilterContext,
   type GridState,
   type RowSelectionModel,
   type SpreadsheetGridHandle,
@@ -24,13 +26,116 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
+import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, type PriceRange, wide, withCustomFilters, withWideColumns } from './shared';
 
 window.__agent = { createGridAgentTools, registerGridAgentTools };
 
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目。?ps=3。t-popup-slots-3): 利用側が描く列のフィルター画面(Solid 版の solid/main.tsx と
+//   同じ形)。どの列に何を描くかは shared.ts の withCustomFilters。
+const track = (ctx: GridFilterContext) => {
+  window.__psCalls.filter += 1;
+  window.__psFilterCtx = ctx;
+};
+const rangeOf = (ctx: GridFilterContext) => (ctx.draft as PriceRange | undefined) ?? { min: 0, max: 9999 };
+const harnessFilters = {
+  category: (ctx: GridFilterContext) => {
+    track(ctx);
+    const selected = (ctx.value as string[] | undefined) ?? [];
+    return (
+      <div className="hf hf-chips" style={{ padding: 8, width: 300 }}>
+        <strong className="hf-title">{ctx.texts.title}</strong>
+        <div>
+          {ctx.options?.items.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="hf-chip"
+              data-value={option.value}
+              aria-pressed={selected.includes(option.value)}
+              onClick={() => {
+                const next = selected.includes(option.value) ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+                if (next.length === 0) ctx.clear();
+                else ctx.apply(next);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="hf-close" onClick={ctx.close}>
+          {ctx.texts.close}
+        </button>
+      </div>
+    );
+  },
+  price: (ctx: GridFilterContext) => {
+    track(ctx);
+    const range = rangeOf(ctx);
+    return (
+      <div className="hf hf-range" style={{ padding: 8, width: 420 }}>
+        <input className="hf-min" aria-label="下限" value={range.min} onChange={(e) => ctx.setDraft({ ...range, min: Number(e.target.value) })} />
+        <input className="hf-max" aria-label="上限" value={range.max} onChange={(e) => ctx.setDraft({ ...range, max: Number(e.target.value) })} />
+        <output className="hf-draft">{`${range.min}-${range.max}`}</output>
+        {ctx.footer}
+      </div>
+    );
+  },
+  note: (ctx: GridFilterContext) => {
+    track(ctx);
+    return (
+      <div className="hf hf-tall" style={{ height: 1600, width: 260 }}>
+        <button type="button" className="hf-top">
+          上
+        </button>
+      </div>
+    );
+  },
+  custom: (ctx: GridFilterContext) => {
+    track(ctx);
+    return (
+      <form
+        className="hf hf-form"
+        style={{ padding: 8, width: 260 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          log('filterSubmit', ctx.draft);
+          ctx.apply();
+          ctx.close();
+        }}
+      >
+        <input className="hf-text" aria-label="ことば" value={String(ctx.draft ?? '')} onChange={(e) => ctx.setDraft(e.target.value)} />
+        {createPortal(
+          <div className="hf-outside" data-ssg-filter-keep-open="" style={{ position: 'fixed', right: 8, bottom: 8, zIndex: 3000 }}>
+            <button type="button" className="hf-pick" onClick={() => ctx.setDraft('3')}>
+              外の部品
+            </button>
+          </div>,
+          document.body,
+        )}
+      </form>
+    );
+  },
+  status: (ctx: GridFilterContext) => {
+    track(ctx);
+    return ctx.options?.status === 'ready' ? (
+      <div className="hf hf-status" style={{ padding: 8, width: 200 }}>
+        {ctx.options.items.map((option) => (
+          <button key={option.value} type="button" className="hf-one" data-value={option.value} onClick={() => ctx.apply(option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+    ) : undefined;
+  },
+  name: (ctx: GridFilterContext) => {
+    track(ctx);
+    return undefined;
+  },
+};
+
 // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。?ps=1。t-popup-slots): 利用側が描くカレンダーと候補の行(Solid 版の
 //   solid/main.tsx と同じ形)。押せる所はボタン、セルのエディタではフォーカスを取らない(ctx.focusable)。
-window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0 };
+window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0, filter: 0 };
 const hcGrid = { display: 'grid', gridTemplateColumns: 'repeat(7, 32px)', gap: 2 } as const;
 function HarnessCalendar({ ctx }: { ctx: GridCalendarContext }) {
   const tab = ctx.focusable ? 0 : -1;
@@ -255,7 +360,8 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
 };
 
 function baseColumns(): GridColumn<Row>[] {
-  return withWideColumns(baseColumnsWithoutWide(), wide);
+  const columns = withWideColumns(baseColumnsWithoutWide(), wide);
+  return params.get('ps') === '3' ? withCustomFilters(columns, harnessFilters) : columns;
 }
 
 function baseColumnsWithoutWide(): GridColumn<Row>[] {

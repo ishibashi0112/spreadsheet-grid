@@ -111,7 +111,7 @@ import {
   type DateTreeRow,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateFilterTree';
 import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
-import { blurInside, isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
+import { blurInside, isApplyOnEnterTarget, isExpandedCombobox } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
@@ -1670,9 +1670,10 @@ export function ColumnFilterPopover({
     // 変更(1.0.1 / AP-17): グリッドが使う Escape はダイアログが閉じないよう先に preventDefault しているので、中の部品が扱ったかは
     //   isEscapePreventedInside で見ます。
     // 描いた中身が body の下などに出した部品(React のポータル)の Escape は、その部品のものとして扱います。
+    //   候補の一覧を開いている入力欄の Escape も、一覧を閉じるキーです(もう一度の Escape で画面が閉じる)。
     if (
       event.key === 'Escape' &&
-      (drawnFilter === null || event.currentTarget.contains(event.target as Node)) &&
+      (drawnFilter === null || (event.currentTarget.contains(event.target as Node) && !isExpandedCombobox(event.target))) &&
       !isEscapePreventedInside(event.nativeEvent) &&
       !isImeComposingKeyEvent(event.nativeEvent)
     ) {

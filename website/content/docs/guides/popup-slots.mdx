@@ -386,7 +386,7 @@ const columns: GridColumn<Order>[] = [
 - 値は JSON にできる形で、**新しく作って渡します**(前の配列を書き換えて渡すと、変わっていないと見なします)。値は `getState()` に入り、serverSide では `query` でサーバーへそのまま届きます。
 - 1 行の入力欄の `Enter` は打ちかけを効かせます(IME の変換中を除く)。開いたときのフォーカスは中身の最初の入力欄かボタンに入り、`Tab` は画面の中を回ります。
 - 中身を `<form>` で書いたときの `Enter` は、その form の送信に任せます。`onSubmit` で `preventDefault()` して `ctx.apply()` を呼びます。
-- 日付のピッカーのように `body` の下へ出る部品は、その要素に `data-ssg-filter-keep-open` を付けます。付けないと、押したときに画面の外を押したと見なして閉じます。
+- 日付のピッカーのように `body` の下へ出る部品は、その要素に `data-ssg-filter-keep-open` を付けます。付けないと、押したときに画面の外を押したと見なして閉じます。画面の `z-index` は 1000 なので、出す部品はそれより上にします(Mantine なら `comboboxProps={{ zIndex: 1100 }}`)。中身の中に開く一覧は、画面の枠で切れます(枠の中でスクロールします)。候補の一覧を開いている入力欄(`aria-expanded="true"` の combobox)の `Enter` と `Escape` は、一覧のものとして扱います。
 - 枠の幅は中身に合わせます。見出しと「クリア」「適用」の行は付かないので、要るなら `ctx.texts.title` と `ctx.footer` を置きます。
 - 文字列でない値(数・配列・オブジェクト)を使う列には `filterValueFormatter` を書きます。書かないと、条件の文字は「カスタム条件」になります。
 - serverSide で候補(`ctx.options`)を使うときは、`filterOptions` か `getFilterOptions` も書きます(行の値からは集めません)。

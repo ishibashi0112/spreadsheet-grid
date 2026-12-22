@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
@@ -408,6 +408,54 @@ describe('列の自前のフィルター画面: 見直しで直したもの', ()
       notPrevented = fireEvent.keyDown(input, { key: 'Enter' });
     });
     expect(notPrevented).toBe(true);
+    expect(shown()).toBe(4);
+  });
+
+  it('候補の一覧を開いている入力欄(combobox)の Escape と Enter は一覧のもの。閉じた後の Escape で画面が閉じる', async () => {
+    // Mantine の MultiSelect のように、preventDefault せずに一覧を閉じる部品。
+    const Combobox = () => {
+      const [expanded, setExpanded] = useState(true);
+      return (
+        <input
+          role="combobox"
+          aria-expanded={expanded}
+          aria-controls="owner-list"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setExpanded(false);
+            }
+          }}
+        />
+      );
+    };
+    const { open, shown } = renderGrid([
+      priceColumn({
+        renderFilter: (next) => (
+          <div>
+            <button type="button" className="my-draft-300" onClick={() => next.setDraft({ min: 300 })} />
+            <Combobox />
+          </div>
+        ),
+      }),
+    ]);
+    await open('price');
+    act(() => {
+      fireEvent.click(panel()!.querySelector('.my-draft-300')!);
+    });
+    const input = panel()!.querySelector('input')!;
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(shown()).toBe(4);
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Escape' });
+    });
+    expect(panel()).not.toBeNull();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Escape' });
+    });
+    expect(panel()).toBeNull();
     expect(shown()).toBe(4);
   });
 

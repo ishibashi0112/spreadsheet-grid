@@ -110,6 +110,13 @@ export const isEventArgument = (value: unknown): boolean =>
   value !== null &&
   ((typeof Event !== 'undefined' && value instanceof Event) || 'nativeEvent' in value);
 
+// 候補の一覧を開いている入力部品(combobox)か。開いている間の Enter は候補を選ぶキー、Escape は一覧だけを閉じるキーです
+//   (Mantine の Select / MultiSelect のように、preventDefault せずに一覧を閉じる部品がある)。
+export const isExpandedCombobox = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.getAttribute('aria-expanded') === 'true' &&
+  (target instanceof HTMLInputElement || target.getAttribute('role') === 'combobox');
+
 // 入力欄の Enter で適用してよい要素か(文字や数を打つ欄・日付・つまみ。ボタンの類と複数行の欄は、その要素の Enter のまま)。
 //   中身が <form> なら、Enter はその form の送信(onSubmit)に任せます。画面の外の form(ダイアログの form など)は送信させません。
 const ENTER_IGNORED_INPUT_TYPES: readonly string[] = ['button', 'submit', 'reset', 'image', 'file', 'checkbox', 'radio', 'color'];
@@ -117,8 +124,7 @@ export const isApplyOnEnterTarget = (target: EventTarget | null, panel: Element)
   target instanceof HTMLInputElement &&
   !(target.form !== null && panel.contains(target.form)) &&
   !ENTER_IGNORED_INPUT_TYPES.includes(target.type) &&
-  // 候補を開いている入力欄(combobox)の Enter は、候補を選ぶキーです。
-  target.getAttribute('aria-expanded') !== 'true';
+  !isExpandedCombobox(target);
 
 let warnedCustomFilterItems: Set<string> | null = null;
 // filterType が 'custom' でない列に renderFilter などを書いたら、開発時に 1 回だけ知らせます(効かない)。

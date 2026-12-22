@@ -386,7 +386,7 @@ Rules:
 - Pass JSON-able values, **newly created each time** (mutating the previous array and passing it counts as unchanged). They go into `getState()`, and in serverSide they reach the server as they are in `query`.
 - `Enter` in a one-line input puts the draft into effect (except during IME composition). On opening, focus goes to the first input or button of the contents, and `Tab` cycles inside the screen.
 - When you write the contents as a `<form>`, `Enter` is left to that form's submission. Call `preventDefault()` and `ctx.apply()` in `onSubmit`.
-- For parts that appear under `body`, like a date picker, put `data-ssg-filter-keep-open` on that element. Without it, pressing it counts as pressing outside and closes the screen.
+- For parts that appear under `body`, like a date picker, put `data-ssg-filter-keep-open` on that element. Without it, pressing it counts as pressing outside and closes the screen. The screen's `z-index` is 1000, so give the part a higher one (in Mantine, `comboboxProps={{ zIndex: 1100 }}`). A list that opens inside the contents is cut off at the frame of the screen (the frame scrolls). `Enter` and `Escape` in an input whose option list is open (a combobox with `aria-expanded="true"`) belong to the list.
 - The frame's width fits the contents. There is no heading and no Clear / Apply row, so place `ctx.texts.title` and `ctx.footer` if you need them.
 - Write `filterValueFormatter` on columns whose values aren't strings (numbers, arrays, objects). Without it the condition's text is "Custom filter".
 - To use options (`ctx.options`) with serverSide, also write `filterOptions` or `getFilterOptions` (they aren't collected from the rows).
