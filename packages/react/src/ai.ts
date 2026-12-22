@@ -26,6 +26,7 @@ export {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAsk';
 export type {
   GridAskAnswer,
+  GridAskCustomFilter,
   GridAskFilter,
   GridAskItem,
   GridAskOp,
@@ -52,5 +53,7 @@ export type {
   GridAgentTools,
   GridAgentToolsOptions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
+// 追加(2.6.0): アプリの操作(道具のオプション actions)の型。
+export type { GridAgentAction, GridAgentActionContext } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentActions';
 // 追加(英語対応): バーの文言(GridAskBar / useGridAsk の localeText)の型。英語は入口 /locales/en の gridAskLocaleTextEn。
 export type { GridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAskLocaleText';

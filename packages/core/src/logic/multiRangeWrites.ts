@@ -7,10 +7,14 @@ import type { ServerSideCellEditInput } from './serverSideEdits';
 import type { PasteSkip } from '../utils/clipboard';
 import { createCellWriteDraft, writeCellValue, type CellWriteDraft } from '../utils/permissions';
 import { resolveCellParser } from './editorValues';
+import { warnObjectOverwrite } from './cellValueWrites';
 import { decideCellWrite, type ValidationLocaleText } from './validation';
 import { isSyntheticColumnKey } from './detailRow';
 import { getSelectableRowCount } from './newRow';
 import { splitRangesIntoBands, toRangeRects } from './multiRangeSelection';
+
+// process.env.NODE_ENV はビルド時に利用側が置き換えます(開発時だけの知らせ)。
+declare const process: { env: { NODE_ENV?: string } };
 
 export type RangeFillParams<T extends object> = {
   ranges: readonly NonNullable<GridSelection>[];
@@ -62,6 +66,9 @@ export const fillRangesWithText = <T extends object,>(params: RangeFillParams<T>
           if (decision.action === 'reject') {
             onSkip?.({ ...skipBase, reason: 'invalid', value, message: decision.message });
             continue;
+          }
+          if (process.env.NODE_ENV !== 'production') {
+            warnObjectOverwrite(column, row, value);
           }
           edits.push({ viewIndex, column, value });
         }

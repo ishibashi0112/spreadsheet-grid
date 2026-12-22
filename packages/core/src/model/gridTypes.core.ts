@@ -2000,11 +2000,12 @@ export type GridCellValueEdit = {
  * `setCellValues` で書かなかった理由。`notShown` = 今の表示に無い行(無いキー・絞り込みで外れた・閉じた親やグループの中・
  * serverSide で未ロード)、`noColumn` = 表示していない列(無いキー・隠した列)、`readOnly` = 編集できないセル(`readOnly` /
  * `editable: false` / `canEditCell` / 計算列 / `onRowsChange` が無い)、`notOption` = select の列で候補に無い値
- * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)か行の検査(`validateRow`。1.20.0 から)で断られた値、`unchanged` = 今と同じ値。
+ * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)か行の検査(`validateRow`。1.20.0 から)で断られた値、`unchanged` = 今と同じ値、
+ * `noTextForm` = オブジェクトの値のセルで、書くとオブジェクトでなくなる値(文字からオブジェクトを作る `parseClipboardValue` / `setValue` が列に無い。2.6.0 から)。
  */
-export type GridCellValueSkipReason = 'notShown' | 'noColumn' | 'readOnly' | 'notOption' | 'invalid' | 'unchanged';
+export type GridCellValueSkipReason = 'notShown' | 'noColumn' | 'readOnly' | 'notOption' | 'invalid' | 'unchanged' | 'noTextForm';
 
-/** `setCellValues` で書かなかったセル 1 つ。`message` は `invalid` のときの検査のメッセージ。 */
+/** `setCellValues` で書かなかったセル 1 つ。`message` は `invalid` のときの検査のメッセージ(`noTextForm` のときは理由の文)。 */
 export type GridCellValueSkip = {
   rowKey: GridRowKey;
   columnKey: string;
@@ -2508,6 +2509,43 @@ export type GridColSpanContext<T extends object, F extends GridFrameworkTypes = 
   value: unknown;
 };
 
+// 追加(2.6.0 / カスタムした表も AI が扱えるように): 列を AI に見せる形と、入力の形(スキーマ)です。
+/**
+ * AI に書かせる値の形(2.6.0 から)。JSON Schema のオブジェクトか、Standard JSON Schema に対応した検査の部品
+ * (Zod 4.2 以降など)をそのまま渡せる。部品のときは値の検査と変換もその部品で行う。
+ */
+export type GridAiSchema = Readonly<Record<string, unknown>> | { readonly '~standard': unknown };
+
+/** 列の自前の絞り込み(`filterType: 'custom'`)を AI に使わせる形(列の `ai.filter`。2.6.0 から)。 */
+export type GridColumnAiFilter = {
+  /** この絞り込みで何ができるか(AI への説明。英語でも日本語でもよい)。 */
+  description?: string | undefined;
+  /** AI が書く条件の形。 */
+  schema: GridAiSchema;
+  /**
+   * AI の書いた値を、条件の値(`renderFilter` の `ctx.apply` に渡すのと同じ値)にする。省くとそのまま使う。
+   * 投げると条件は変えず、そのメッセージを AI に返す。
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 値の形は schema が決めるので、利用側が引数に型を書けるようにします(unknown だと書けない)。
+  parse?: ((value: any) => unknown) | undefined;
+};
+
+/** 列を AI に見せる形(列の `ai`。2.6.0 から)。画面の動きは変わらない。 */
+export type GridColumnAi<T extends object> = {
+  /** 列の補足(AI への説明)。道具の `columnHints` に同じ列があれば、そちらが先。 */
+  hint?: string | undefined;
+  /**
+   * AI が読むセルの値。`renderCell` で値と違うものを見せている列や、値がオブジェクトの列で、画面に見えているものを
+   * 文字・数・真偽か、その配列で返す。
+   */
+  read?: ((row: T) => GridAiReadValue) | undefined;
+  /** `filterType: 'custom'` の列の絞り込みを AI に使わせる。 */
+  filter?: GridColumnAiFilter | undefined;
+};
+
+/** 列の `ai.read` が返す値(2.6.0 から)。 */
+export type GridAiReadValue = string | number | boolean | null | undefined | readonly (string | number | boolean | null)[];
+
 export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 追加(非依存化 ⑤-1): 束ね型 F を推論可能にする型専用マーカーです(実行時には存在しません)。F は
   //   F['node'] / F['style'] の位置からは推論されないため、列(GridColumn<T, F>)を受け取る React 非依存の
@@ -2935,6 +2973,8 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
    * `filterFn` が無ければ部分一致で絞る。
    */
   filterFn?: ((row: T, filterValue: unknown) => boolean) | undefined;
+  // 追加(2.6.0 / カスタムした表も AI が扱えるように): 列を AI(/ai の道具と GridAskBar)に見せる形です。画面の動きは変えません。
+  ai?: GridColumnAi<T> | undefined;
   // 追加(editor 基盤): セルエディタ種別です。未指定は text(プレーンテキスト編集)。
   //   編集可否は従来どおり editable / readOnly / canEditCell で判定されます(editor は種別のみ)。
   /**
@@ -5064,6 +5104,8 @@ export type SpreadsheetGridHandle<T extends object> = {
    * でまだ読み込んでいない行は `null`。
    */
   getRowKey: (viewRowIndex: number) => GridRowKey | null;
+  // 追加(2.6.0): 行のキー → 行。AI の道具(列の ai.read・アプリの操作 actions)が行そのものを渡すのに使います。
+  getRow: (rowKey: GridRowKey) => T | null;
   // 追加(1.14.0): 下部バーの「行 3 / 12」と同じ数(絞り込みの後の行の数 / すべての行の数)。
   /**
    * 下部バーの「行 3 / 12」と同じ数 `{ shown, total, loading }`(`GridRowCounts`。1.14.0 から)。

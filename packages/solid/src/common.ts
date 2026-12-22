@@ -271,7 +271,12 @@ export type {
   // 追加(1.1.0 / AP-14): 命令的 API の applyRows のオプション(undoable: false = 履歴を消さず積みもしない)。
   GridApplyRowsOptions,
   // 追加(1.14.0 / エージェントの道具): 命令的 API の setCellValues の入力と結果、getRowCounts の結果。
+  // 追加(2.6.0): 列を AI がどう読み、どう絞り込むか(列の ai)。
+  GridAiReadValue,
+  GridAiSchema,
   GridCellValueEdit,
+  GridColumnAi,
+  GridColumnAiFilter,
   GridCellValueSkip,
   GridCellValueSkipReason,
   GridCellValueMarked,

@@ -598,6 +598,18 @@ export const createGridApi = <T extends object,>(
   //   スクロールやセルの選択は替えたページを描いた後(次の update)にします。
   const paged = (s: GridApiArgs<T>) =>
     s.pagination && s.pagination.controller.currentWindow() !== null ? s.pagination : null;
+  // 行のキー → 元の行の番号(getRow。同じ rows の間は 1 回だけ作る = 行をまとめて読むときに毎回全部を見ないように)。
+  let sourceIndexCache: { rows: T[]; keyOf: GridApiArgs<T>['resolvedRowKeyGetter']; map: Map<GridRowKey, number> } | null = null;
+  const sourceIndexOf = (s: GridApiArgs<T>, rowKey: GridRowKey): number | undefined => {
+    if (sourceIndexCache?.rows !== s.rows || sourceIndexCache.keyOf !== s.resolvedRowKeyGetter) {
+      sourceIndexCache = {
+        rows: s.rows,
+        keyOf: s.resolvedRowKeyGetter,
+        map: new Map(s.rows.map((row, index) => [s.resolvedRowKeyGetter(row, index), index])),
+      };
+    }
+    return sourceIndexCache.map.get(rowKey);
+  };
   // 区切る前の行モデル(ページ送りが無ければ rowModel)。
   const fullModel = (s: GridApiArgs<T>): RowModel<T> => paged(s)?.fullRowModel ?? s.rowModel;
   // 通し番号で数えた行の数(入力行を含む)。
@@ -1491,6 +1503,20 @@ export const createGridApi = <T extends object,>(
         return null;
       }
       return model.getRowKey(viewRowIndex) ?? null;
+    },
+    // 追加(2.6.0 / カスタムした表も AI が扱えるように): 行のキー → 行。表示に無い行(絞り込みで外れた・閉じた親の中)も返す。
+    //   ラベル行と削除の行は null。serverSide は読み込んである行だけ。
+    getRow: (rowKey) => {
+      const s = args;
+      if (!s) {
+        return null;
+      }
+      if (s.isServerSide) {
+        const viewIndex = handle.getViewRowIndex(rowKey);
+        return viewIndex >= 0 ? (fullModel(s).getRow(viewIndex) ?? null) : null;
+      }
+      const index = sourceIndexOf(s, rowKey);
+      return index === undefined || s.labelRowExport?.isLabelRow(s.rows[index], index) === true ? null : s.rows[index];
     },
     // 追加(1.14.0): 下部バーの「行 3 / 12」と同じ数(シェルの slotContext の件数と同じ式)。
     getRowCounts: () => {

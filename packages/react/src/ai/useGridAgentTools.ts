@@ -5,6 +5,8 @@
 //   減らす。localeText をその場で書いても作り直さない = 別視点のレビュー L-5)。
 //   本体のモジュールは import しない(/ai は index とチャンクを共有しないため。useGridAsk と同じ)。
 import { useEffect, useMemo, useState } from 'react';
+import { toJsonSchema } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/aiSchema';
+import type { GridAgentAction } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentActions';
 import {
   createGridAgentTools,
   type GridAgentConfirmRequest,
@@ -13,6 +15,7 @@ import {
   type GridAgentTools,
   type GridAgentToolsOptions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
+import type { GridAiSchema } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.core';
 
 /** `useGridAgentTools` のオプション(`createGridAgentTools` と同じ。`grid` は `useRef` の ref をそのまま渡せる)。 */
 export type UseGridAgentToolsOptions<T extends object> = GridAgentToolsOptions<T>;
@@ -36,7 +39,73 @@ const createLatestOptions = <T extends object,>(initial: GridAgentToolsOptions<T
     localeText: () => latest.localeText,
     // 追加(2.2.0): 列のグループは使うときに読みます(その場で書いた配列でも道具を作り直さない)。
     columnGroups: () => latest.columnGroups,
+    // 追加(2.6.0): アプリの操作の available と run は、使うときに最新のものを名前で読みます。
+    action: (name: string) => latest.actions?.find((action) => action.name === name),
   };
+};
+
+// 追加(2.6.0): アプリの操作のうち、道具の定義に出るもの(関数は有無だけ)を比べられる文字にします。その場で書いた
+//   actions でも、中身が同じなら道具を作り直しません。入力の形は JSON Schema にして比べます。
+type ActionDefinition = Pick<GridAgentAction<object>, 'name' | 'title' | 'description' | 'target' | 'maxRows' | 'readOnly' | 'confirm'> & {
+  hasAvailable: boolean;
+  schema: Record<string, unknown> | null;
+  isStandard: boolean;
+};
+const toActionsKey = <T extends object,>(actions: GridAgentToolsOptions<T>['actions']): string | undefined =>
+  actions === undefined
+    ? undefined
+    : JSON.stringify(
+        actions.map(
+          ({ name, title, description, target, maxRows, readOnly, confirm, available, input }): ActionDefinition => ({
+            name,
+            title,
+            description,
+            target,
+            maxRows,
+            readOnly,
+            confirm,
+            hasAvailable: available !== undefined,
+            schema: input === undefined ? null : toJsonSchema(input),
+            isStandard: input !== undefined && '~standard' in input,
+          }),
+        ),
+      );
+// 文字から道具に渡す操作を作ります。関数(run / available / 入力の検査)は、呼ばれた時点の最新のものを名前で読みます。
+const fromActionsKey = <T extends object,>(
+  key: string | undefined,
+  actionOf: (name: string) => GridAgentAction<T> | undefined,
+): GridAgentAction<T>[] | undefined =>
+  key === undefined
+    ? undefined
+    : (JSON.parse(key) as ActionDefinition[]).map(({ hasAvailable, schema, isStandard, ...definition }) => {
+        const { name } = definition;
+        return {
+          ...definition,
+          available: hasAvailable ? (row: T) => actionOf(name)?.available?.(row) ?? true : undefined,
+          // Zod などの検査は、渡された部品の validate で行います(JSON Schema なら core が確かめる)。
+          input:
+            schema === null
+              ? undefined
+              : isStandard
+                ? {
+                    '~standard': {
+                      jsonSchema: { input: () => schema },
+                      validate: (value: unknown) => validateStandard(actionOf(name)?.input, value),
+                    },
+                  }
+                : schema,
+          run: (context) => {
+            const action = actionOf(name);
+            if (!action) {
+              throw new Error('The app no longer has this action.');
+            }
+            return action.run(context);
+          },
+        };
+      });
+const validateStandard = (input: GridAiSchema | undefined, value: unknown): unknown => {
+  const standard = (input as { '~standard'?: { validate?: (value: unknown) => unknown } } | undefined)?.['~standard'];
+  return standard?.validate ? standard.validate(value) : { value };
 };
 
 // readRows / readSelection / editCells / editNotes / addRows / deleteRows を比べられる値にします(`{ maxRows: 100 }` をその場で書いても作り直さない)。
@@ -76,6 +145,7 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
   const deleteRowsKey = toLimitKey(options.deleteRows, 'maxRows');
   const nowTime = options.now?.getTime();
   const hasConfirm = options.confirm !== undefined;
+  const actionsKey = toActionsKey(options.actions);
   return useMemo(
     () =>
       createGridAgentTools<T>({
@@ -104,6 +174,8 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
         editNotes: fromLimitKey(notesKey, 'maxNotes'),
         addRows: fromLimitKey(addRowsKey, 'maxRows'),
         deleteRows: fromLimitKey(deleteRowsKey, 'maxRows'),
+        // 追加(2.6.0): アプリの操作。
+        actions: fromActionsKey(actionsKey, latest.action),
         confirm: hasConfirm ? latest.confirm : undefined,
         onToolCall: latest.onToolCall,
       }),
@@ -127,6 +199,7 @@ export const useGridAgentTools = <T extends object,>(options: UseGridAgentToolsO
       addRowsKey,
       deleteRowsKey,
       hasConfirm,
+      actionsKey,
     ],
   );
 };
