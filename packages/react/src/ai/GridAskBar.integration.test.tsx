@@ -163,6 +163,52 @@ describe('GridAskBar(結合)', () => {
     expect(columnsLog).toHaveLength(0);
   });
 
+  // 追加(2.6.0 / カスタムした表も AI が扱えるように): 自前の絞り込み(filterType: 'custom')も、列の ai.filter があれば使える。
+  it('ai.filter を書いた自前の絞り込みを反映し、チップに列の言葉で出す', async () => {
+    const isBetween = (row: Row, filter: unknown) => {
+      const { min, max } = (filter as { value: { min: number; max: number } }).value;
+      return row.stock >= min && row.stock <= max;
+    };
+    const columns = baseColumns.map((column): GridColumn<Row> =>
+      column.key === 'stock'
+        ? {
+            ...column,
+            filterType: 'custom',
+            filterFn: isBetween,
+            filterValueFormatter: (value) => {
+              const { min, max } = value as { min: number; max: number };
+              return `${min}〜${max} 個`;
+            },
+            ai: {
+              filter: {
+                description: 'Stock range.',
+                schema: {
+                  type: 'object',
+                  properties: { min: { type: 'number' }, max: { type: 'number' } },
+                  required: ['min', 'max'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          }
+        : column,
+    );
+    const ask = vi.fn<GridAsk>(async () =>
+      answerOf({ customFilters: [{ column: 'stock', value: JSON.stringify({ min: 1, max: 10 }) }] }),
+    );
+    const { grid, input } = setup(ask, {}, columns);
+    typeAndEnter(input, '在庫が 1〜10 個');
+    await flush();
+    expect(viewIds(grid)).toEqual([2, 3]);
+    expect(document.querySelector('.ssg-ask-result')?.textContent).toContain('1〜10 個');
+    // 形の違う答えは、表を変えずに使えなかった部分として知らせる。
+    ask.mockResolvedValueOnce(answerOf({ mode: 'refine', customFilters: [{ column: 'stock', value: '{"min":"x"}' }] }));
+    typeAndEnter(input, '変な頼み');
+    await flush();
+    expect(viewIds(grid)).toEqual([2, 3]);
+    expect(document.querySelector('.ssg-ask')?.textContent).toMatch(/使えなかった.*在庫数/u);
+  });
+
   it('変換を確定する Enter では送らない(isComposing / keyCode 229)', () => {
     const ask = vi.fn<GridAsk>(async () => tokyoLowStock);
     const { input } = setup(ask);
