@@ -61,6 +61,16 @@ export type GridContextMenuActionItem = Core.GridContextMenuActionItem<UnboundGr
 export type GridContextMenuLabelItem = Core.GridContextMenuLabelItem<UnboundGridTypes>;
 export type GridContextMenuCustomItem = Core.GridContextMenuCustomItem<UnboundGridTypes>;
 export type GridContextMenuItem = Core.GridContextMenuItem<UnboundGridTypes>;
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目)
+export type GridMenuActionItem = Core.GridMenuActionItem<UnboundGridTypes>;
+export type GridMenuSubmenuItem = Core.GridMenuSubmenuItem<UnboundGridTypes>;
+export type GridMenuLabelItem = Core.GridMenuLabelItem<UnboundGridTypes>;
+export type GridMenuCustomItem = Core.GridMenuCustomItem<UnboundGridTypes>;
+export type GridMenuItem = Core.GridMenuItem<UnboundGridTypes>;
+export type GridMenuContext<T extends object> = Core.GridMenuContext<T, UnboundGridTypes>;
+export type GridNoteEditorContext = Core.GridNoteEditorContext<UnboundGridTypes>;
+export type GridFindBarContext = Core.GridFindBarContext<UnboundGridTypes>;
+export type GridFindReplaceContext = Core.GridFindReplaceContext<UnboundGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<UnboundGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<UnboundGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<UnboundGridTypes>;

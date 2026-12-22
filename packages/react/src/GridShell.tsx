@@ -96,7 +96,7 @@ import {
   resolvePopupContainer,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/popupContainer';
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './hooks/useGridLocaleText';
-import { NO_POPUP_SLOTS, PopupSlotsContext } from './hooks/usePopupSlots';
+import { NO_POPUP_SLOTS, PopupSlotsContext, type PopupSlots } from './hooks/usePopupSlots';
 import { DetailToggleButton } from './view/DetailToggleButton';
 import {
   buildSelectionSnapshot,
@@ -552,6 +552,11 @@ export function useGridShell<T extends object>({
   renderCalendarDay,
   renderOption,
   optionHeight,
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニュー・メモの画面・検索バーの中身を描く口(同じ context で渡す)。
+  renderMenu,
+  renderMenuItem,
+  renderNoteEditor,
+  renderFindBar,
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバック(任意)。
   getFilterOptions,
   enableSorting = true,
@@ -8413,10 +8418,32 @@ export function useGridShell<T extends object>({
       renderCalendar === undefined &&
       renderCalendarDay === undefined &&
       renderOption === undefined &&
-      optionHeight === undefined
+      optionHeight === undefined &&
+      renderMenu === undefined &&
+      renderMenuItem === undefined &&
+      renderNoteEditor === undefined &&
+      renderFindBar === undefined
         ? NO_POPUP_SLOTS
-        : { renderCalendar, renderCalendarDay, renderOption, optionHeight },
-    [renderCalendar, renderCalendarDay, renderOption, optionHeight],
+        : {
+            renderCalendar,
+            renderCalendarDay,
+            renderOption,
+            optionHeight,
+            renderMenu: renderMenu as PopupSlots['renderMenu'],
+            renderMenuItem,
+            renderNoteEditor,
+            renderFindBar,
+          },
+    [
+      renderCalendar,
+      renderCalendarDay,
+      renderOption,
+      optionHeight,
+      renderMenu,
+      renderMenuItem,
+      renderNoteEditor,
+      renderFindBar,
+    ],
   );
   return (
     <PortalTokenSourceContext.Provider value={gridRootRef}>

@@ -10,6 +10,9 @@ import {
   blurForPopover,
   focusPanelIfIdle,
   handleMenuKeyNavigation,
+  findMenuItems,
+  isCustomMenuPanel,
+  MENU_ITEM_SELECTOR,
   createPopoverWindowBindings,
   isInsideGridRoot,
   isFocusInPopupOpenedFromMenu,
@@ -110,8 +113,10 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     let left = anchorPoint.x;
     let top = anchorPoint.y;
     const flipTop = anchorPoint.y - menuHeight;
+    // 変更(2.4.0): renderMenu で描いた中身の枠は中身の幅なので、描いた後は実際の幅で画面に収めます。
+    const panelWidth = panel !== null && isCustomMenuPanel(panel) ? panel.offsetWidth : menuWidth;
     left = Math.max(VIEWPORT_MARGIN, left);
-    left = Math.min(left, window.innerWidth - menuWidth - VIEWPORT_MARGIN);
+    left = Math.min(left, window.innerWidth - panelWidth - VIEWPORT_MARGIN);
     const viewportBottom = window.innerHeight - VIEWPORT_MARGIN;
     // 下にはみ出すなら上へ反転。上にも収まらないときは、広い方(下から始めて上端へ寄せる)に置いて高さを抑えます。
     if (top + menuHeight > viewportBottom) {
@@ -164,7 +169,8 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
         if (
           !(active instanceof HTMLElement && panel.contains(active)) ||
           active === panel ||
-          active.getAttribute('role') === 'menuitem'
+          // 変更(2.4.0): renderMenu で描いた選ぶ項目(menuitemradio など)の上の Tab も閉じる。
+          active.matches(MENU_ITEM_SELECTOR)
         ) {
           event.preventDefault();
           close();
@@ -195,8 +201,8 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
         return;
       }
       if (focusMode === 'firstItem') {
-        const first = panel.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled):not([aria-disabled="true"])');
-        if (first !== null) {
+        const first = findMenuItems(panel)[0];
+        if (first !== undefined) {
           first.focus({ preventScroll: true });
           return;
         }

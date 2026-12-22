@@ -75,6 +75,23 @@ export type GridContextMenuCustomItem = Core.GridContextMenuCustomItem<SolidGrid
 export type GridContextMenuItem = Core.GridContextMenuItem<SolidGridTypes>;
 /** `getContextMenuItems` が返す配列の 1 つ(項目か標準の項目の名前。1.18.0 から)。 */
 export type GridContextMenuEntry = Core.GridContextMenuEntry<SolidGridTypes>;
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu / renderMenuItem / renderNoteEditor / renderFindBar へ渡すもの。
+/** メニューの押せる項目(`renderMenu` の `ctx.items` と `renderMenuItem` の 1 つ目の引数)。 */
+export type GridMenuActionItem = Core.GridMenuActionItem<SolidGridTypes>;
+/** 小メニューを持つ項目(列メニューの「列の固定」)。 */
+export type GridMenuSubmenuItem = Core.GridMenuSubmenuItem<SolidGridTypes>;
+export type GridMenuLabelItem = Core.GridMenuLabelItem<SolidGridTypes>;
+export type GridMenuCustomItem = Core.GridMenuCustomItem<SolidGridTypes>;
+/** メニューの項目(`renderMenu` の `ctx.items` の 1 つ)。 */
+export type GridMenuItem = Core.GridMenuItem<SolidGridTypes>;
+/** `renderMenu` へ渡すもの。 */
+export type GridMenuContext<T extends object> = Core.GridMenuContext<T, SolidGridTypes>;
+/** `renderNoteEditor` へ渡すもの。 */
+export type GridNoteEditorContext = Core.GridNoteEditorContext<SolidGridTypes>;
+/** `renderFindBar` へ渡すもの。 */
+export type GridFindBarContext = Core.GridFindBarContext<SolidGridTypes>;
+/** 検索バーの置換の段(`renderFindBar` の `ctx.replace`)。 */
+export type GridFindReplaceContext = Core.GridFindReplaceContext<SolidGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<SolidGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<SolidGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<SolidGridTypes>;

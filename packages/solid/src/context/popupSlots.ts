@@ -9,12 +9,24 @@ import type {
   GridCalendarDayContext,
   GridOptionContext,
 } from '@ishibashi0112/spreadsheet-grid-core';
+import type {
+  GridFindBarContext,
+  GridMenuActionItem,
+  GridMenuContext,
+  GridMenuItemContext,
+  GridNoteEditorContext,
+} from '../model/gridTypes';
 
 export type PopupSlots = {
   readonly renderCalendar?: ((ctx: GridCalendarContext) => JSX.Element) | undefined;
   readonly renderCalendarDay?: ((day: GridCalendarDay, ctx: GridCalendarDayContext) => JSX.Element) | undefined;
   readonly renderOption?: ((ctx: GridOptionContext) => JSX.Element) | undefined;
   readonly optionHeight?: number | undefined;
+  // 追加(2.4.0 / 2 回目): 右クリックのメニューと列メニューの中身・項目の中身・メモの画面・検索バーの中身を描く口。
+  readonly renderMenu?: ((ctx: GridMenuContext<object>) => JSX.Element | undefined) | undefined;
+  readonly renderMenuItem?: ((item: GridMenuActionItem, ctx: GridMenuItemContext) => JSX.Element | undefined) | undefined;
+  readonly renderNoteEditor?: ((ctx: GridNoteEditorContext) => JSX.Element | undefined) | undefined;
+  readonly renderFindBar?: ((ctx: GridFindBarContext) => JSX.Element | undefined) | undefined;
 };
 
 export const NO_POPUP_SLOTS: PopupSlots = {};
@@ -63,3 +75,14 @@ export const OPTION_CONTEXT_KEYS = [
   'selected',
   'match',
 ] as const satisfies readonly (keyof GridOptionContext)[];
+
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu へ渡す ctx の項目(読んだときに今の値)。
+export const MENU_CONTEXT_KEYS = [
+  'menu',
+  'title',
+  'columnKey',
+  'items',
+  'params',
+  'close',
+  'texts',
+] as const satisfies readonly (keyof GridMenuContext<object>)[];

@@ -4086,6 +4086,8 @@ function GridShellBody<T extends object>(
       items: snapshot.state.items,
       layout: snapshot.layout,
       ariaLabel: snapshot.state.params.target.type === 'rowHeader' ? texts.contextMenuRow : texts.contextMenuCell,
+      // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu の ctx.params / ctx.columnKey。
+      params: snapshot.state.params,
     };
   });
 
@@ -6610,6 +6612,19 @@ function GridShellBody<T extends object>(
     get optionHeight() {
       return props.optionHeight;
     },
+    // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニュー・メモの画面・検索バーの中身を描く口。
+    get renderMenu() {
+      return props.renderMenu as PopupSlots['renderMenu'];
+    },
+    get renderMenuItem() {
+      return props.renderMenuItem;
+    },
+    get renderNoteEditor() {
+      return props.renderNoteEditor;
+    },
+    get renderFindBar() {
+      return props.renderFindBar;
+    },
   };
 
   const shellView = (
@@ -7142,6 +7157,7 @@ function GridShellBody<T extends object>(
                 panelRef={menu.panelRef}
                 onRequestClose={menu.close}
                 ariaLabel={open().ariaLabel}
+                params={open().params as GridContextMenuParams<object>}
                 themeClassName={portalClassName()}
                 slots={slots()}
               />

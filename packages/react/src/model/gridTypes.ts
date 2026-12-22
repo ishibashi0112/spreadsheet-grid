@@ -78,6 +78,23 @@ export type GridContextMenuCustomItem = Core.GridContextMenuCustomItem<ReactGrid
 export type GridContextMenuItem = Core.GridContextMenuItem<ReactGridTypes>;
 /** `getContextMenuItems` が返す配列の 1 つ(項目か標準の項目の名前。1.18.0 から)。 */
 export type GridContextMenuEntry = Core.GridContextMenuEntry<ReactGridTypes>;
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu / renderMenuItem / renderNoteEditor / renderFindBar へ渡すもの。
+/** メニューの押せる項目(`renderMenu` の `ctx.items` と `renderMenuItem` の 1 つ目の引数)。 */
+export type GridMenuActionItem = Core.GridMenuActionItem<ReactGridTypes>;
+/** 小メニューを持つ項目(列メニューの「列の固定」)。 */
+export type GridMenuSubmenuItem = Core.GridMenuSubmenuItem<ReactGridTypes>;
+export type GridMenuLabelItem = Core.GridMenuLabelItem<ReactGridTypes>;
+export type GridMenuCustomItem = Core.GridMenuCustomItem<ReactGridTypes>;
+/** メニューの項目(`renderMenu` の `ctx.items` の 1 つ)。 */
+export type GridMenuItem = Core.GridMenuItem<ReactGridTypes>;
+/** `renderMenu` へ渡すもの。 */
+export type GridMenuContext<T extends object> = Core.GridMenuContext<T, ReactGridTypes>;
+/** `renderNoteEditor` へ渡すもの。 */
+export type GridNoteEditorContext = Core.GridNoteEditorContext<ReactGridTypes>;
+/** `renderFindBar` へ渡すもの。 */
+export type GridFindBarContext = Core.GridFindBarContext<ReactGridTypes>;
+/** 検索バーの置換の段(`renderFindBar` の `ctx.replace`)。 */
+export type GridFindReplaceContext = Core.GridFindReplaceContext<ReactGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<ReactGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<ReactGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<ReactGridTypes>;

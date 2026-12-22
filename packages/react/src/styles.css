@@ -5397,6 +5397,12 @@
     color: var(--ssg-panel-text);
     box-shadow: var(--ssg-popover-shadow);
   }
+  /* 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu で中身を描いたメニューの枠は中身の幅に合わせます(画面の幅は
+     超えない。位置は描いた後の幅で画面の中へ寄せる = core の contextMenuController / columnMenuController)。 */
+  .ssg-menu-panel--custom {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+  }
 
   .ssg-menu-title {
     font-size: 12px;
