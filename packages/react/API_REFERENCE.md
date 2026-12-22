@@ -87,7 +87,7 @@
 | `renderMenuItem` | `(item: GridMenuActionItem, ctx: GridMenuItemContext) => ReactNode` | アイコンの枠と名前(とキー) | **メニューの項目の中身だけを描く口**(2.4.0 から)。2 つのメニューの押せる項目のボタンの中(アイコン・名前・キー)だけを描き、ボタン・役割・押したときの動き・キー操作は内製のメニューのまま。`undefined` を返すとその項目は内製の中身。`renderMenu` が中身を返したメニューでは使わない。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
 | `renderNoteEditor` | `(ctx: GridNoteEditorContext) => ReactNode` | 内製のメモの画面 | **メモの画面の中身を描く口**(2.4.0 から)。`cellNotes` のメモの画面(右クリックの「メモ」・`Shift+F2`・`openCellNote`)の中身を描く。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、ボタンで `ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼ぶ。枠・位置・`Ctrl+Enter` の保存・`Escape`・外を押したときの保存・`Tab` の行き来・開くまでに打ったキーはグリッドのまま。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
 | `renderFindBar` | `(ctx: GridFindBarContext) => ReactNode` | 内製の検索バー | **検索バーの中身を描く口**(2.4.0 から)。`find` の検索バーの中身を描く。入力欄はグリッドのもの(`ctx.input`。置換の段は `ctx.replace.input`)を置き、件数の文字・次へ / 前へ / 閉じる・置換の操作を `ctx` から使う。枠(右上の位置・`role="search"`)・入力欄のキー(`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`)と IME・数え方・置換の規則・件数と知らせの読み上げはグリッドのまま。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
-| `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
+| `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列と、`collectFilterOptions: true` の custom 列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **見出しのフィルター欄**(1.17.0 から)。列見出しの下に 1 段足し、列ごとにフィルターの欄を置く。欄は列フィルターの状態をそのまま読み書きする(フィルター画面・チップ・`applyState` とそろう)。文字は「含む」、数は `>1000` / `10..20` などの式、日付は `>=2026-12-01` などの式で、打ち終えて 300ms 後か `Enter` で絞る。select / set の列はフィルター画面を開くボタン。`{ operators: true }` で欄の左に条件のボタン(含む・等しい・以上 など)を出す。列ごとには列の `headerFilter`。`enableColumnFilter` が `false` のときは出さない。詳細は「見出しのフィルター欄(`headerFilters`)」節。 |
 | `headerFilterHeight` | `number` | `headerHeight` | 見出しのフィルター欄(`headerFilters`)の段の高さ(px。1.17.0 から)。書かなければ列見出しの行と同じ高さ。 |
 | `filterConditions` | `1 \| 2` | `1` | 1 つの列に置ける条件の数(1.17.0 から)。`2` でフィルター画面に「＋ 条件を追加」を出し、2 つ目の条件を「かつ(AND)」「または(OR)」でつなげる。text / date の列は条件の種類(含む / 等しい / で始まる / で終わる / 空白 / 空白でない)も選べる。列の `filterConditions` が先。select / set / custom の列では効かない。詳細は「2 つの条件(`filterConditions`)」節。 |
@@ -1889,6 +1889,94 @@ renderFindBar={(ctx) => (
 - 描いた中身の枠の幅は中身に合わせる(メニューとメモの画面は画面の幅 - 16px、検索バーは表の幅 - 20px まで)。書かない表と `undefined` を返したポップアップは今までどおり。
 - Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、件数や置換の段の開け閉めで中身が付いてくる。`aria-checked` / `aria-expanded` は `'true'` / `'false'` の文字で書く(Solid 2.0 の JSX は `true` を値の無い属性にする)。`ctx` の関数は `onClick={() => ctx.save()}` のように包んで渡す(`onClick={ctx.save}` と書くと、イベントのハンドラで値を読んだという開発時の知らせ `STRICT_READ_UNTRACKED` が出る)。「選んだ範囲だけ」のチェックボックスは、押した後のチェックを先に戻してから `ctx.replace.scope.set` を呼ぶ(`const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted;`。範囲を選んでいないとグリッドは入れないので、戻さないと印だけが残る)。
 
+### 列の自前のフィルター画面を描く(`renderFilter` / `filterValueFormatter` / `collectFilterOptions`)
+
+`filterType: 'custom'` の列のフィルター画面の中身を自分で描ける(2.5.0 から)。枠・位置・開け閉め・フォーカス・`Tab` の巡回・`Escape` と外側の押下・条件の状態と通知(`onFiltersChange` / `getState()`)はグリッドが持ち、利用側は `ctx` を読んで中身を描き、値を `ctx` の関数で渡す。どの行を残すかは列の `filterFn` が決める(受け取るのは記述子 `{ kind: 'custom', value }`)。
+
+| 列の項目 | すること |
+| --- | --- |
+| `renderFilter(ctx)` | フィルター画面の中身。`undefined` / `null` を返すと今までの文字の入力欄 |
+| `filterValueFormatter(value)` | 条件の値を文字にする(件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約) |
+| `collectFilterOptions: true` | 列の値から集めた候補を `ctx.options` で受け取る(書かなければ集めない) |
+
+```tsx
+// 押すたびに効かせる: 状態
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: '状態',
+    width: 110,
+    filterType: 'custom',
+    collectFilterOptions: true,
+    filterFn: (row, filter) => ((filter as { value: string[] }).value).includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join('・'),
+    renderFilter: (ctx) => {
+      const selected = (ctx.value ?? []) as string[];
+      return (
+        <div className="chips">
+          {ctx.options?.items.map((option) => {
+            const on = selected.includes(option.value);
+            const next = on ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+            return (
+              <button key={option.value} type="button" aria-pressed={on} onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}>
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    },
+  },
+  // 打ちかけを直して「適用」で効かせる: 金額の幅
+  {
+    key: 'amount',
+    title: '金額',
+    width: 120,
+    filterType: 'custom',
+    filterFn: (row, filter) => {
+      const { min, max } = (filter as { value: { min: number; max: number } }).value;
+      return row.amount >= min && row.amount <= max;
+    },
+    filterValueFormatter: (value) => {
+      const { min, max } = value as { min: number; max: number };
+      return `${min}〜${max}`;
+    },
+    renderFilter: (ctx) => {
+      const range = (ctx.draft ?? { min: 0, max: 250000 }) as { min: number; max: number };
+      return (
+        <div>
+          <strong>{ctx.title}</strong>
+          <MyRangeSlider value={range} onChange={ctx.setDraft} />
+          {/* 今の「クリア」「適用」の行。自分のボタンなら ctx.apply() と ctx.close() */}
+          {ctx.footer}
+        </div>
+      );
+    },
+  },
+];
+```
+
+`renderFilter` の `ctx`(`GridFilterContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `columnKey` / `title` | `string` / `string` | 列のキー、列の名前。 |
+| `value` | `unknown` | 今掛かっている条件の値(無ければ `undefined`)。 |
+| `draft` / `setDraft(value)` | `unknown` / 関数 | 打ちかけの値(`setDraft` するまでは `value` と同じ)と、その書き換え。表にはまだ効かず、画面を閉じると捨てる。 |
+| `apply(value?)` | 関数 | 条件を効かせる(画面は開いたまま)。値を省くと打ちかけ(無ければ何もしない)。`undefined` / `null` / 空の文字を渡すと条件を外す(空の配列は値として効く)。 |
+| `clear()` / `close()` | 関数 | 条件を外す(画面は開いたまま)、画面を閉じてグリッドへフォーカスを戻す。 |
+| `footer` | 描くもの | 今の「クリア」「適用」の行。「適用」は打ちかけを効かせて閉じ、「クリア」は条件を外して閉じる。 |
+| `options` | `GridFilterOptions \| null` | 列の値から集めた候補(`collectFilterOptions: true` のとき)。`status`(`'loading'` / `'ready'` / `'error'`)・`items`(`{ value, label }`)・`truncated`(打ち切ったか)・`retry()`(`getFilterOptions` の取り直し)。候補の決め方はほかの列と同じで `filterOptions` > `getFilterOptions` > 行の値。 |
+| `texts` | `GridFilterTexts` | `title` / `apply` / `clear` / `close`(`localeText` のとおり)。 |
+
+- **値は JSON にできる形で、作り直して渡す**。条件は `getState()` と serverSide の `query` に `{ kind: 'custom', value }` のまま入る。同じ中身の値を渡しても通知しない(中身で比べる)ので、前の配列やオブジェクトを書き換えて渡すと変わっていないと見なす。
+- 1 行の `<input>` の中の `Enter` は打ちかけを効かせる(画面は開いたまま。IME の変換中と、一覧を開いている `aria-expanded="true"` の入力欄を除く)。`<textarea>` / `<select>` / ボタン / チェックボックスの `Enter` はそのまま。中身の側で `preventDefault()` したときも何もしない。
+- 開くと、中身の最初の入力欄かボタンへフォーカスが移る(タッチが主の端末では画面そのもの)。`Tab` は画面の中を回り、`Escape` と外側の押下は打ちかけを捨てて閉じる。`body` の下などに出る外部のピッカーは、その要素に `data-ssg-filter-keep-open` を付けると、押しても画面が閉じない。
+- 枠の幅は中身に合わせる(画面の幅 - 16px まで)。見出しと「クリア」「適用」の行は付かないので、要るなら `ctx.texts.title` と `ctx.footer` を置く。枠の読み上げの名前はグリッドが付ける。
+- 見出しのフィルター欄(`headerFilters`)では、この列は条件の文字を出すボタンになり、押すとフィルター画面を開く。`filterValueFormatter` が無いときの文字は、文字列と数はそのまま、ほかは JSON。
+- 詳細フィルターと AI(`GridAskBar` と AI エージェントの道具)は、この列の条件を作らず、掛かっている条件は残す。`filterType` が `'custom'` でない列に 3 つの項目を書いても効かず、開発時に 1 回警告する。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、打ちかけや候補の届きで中身が付いてくる。`aria-pressed` は `'true'` / `'false'` の文字で書き、`ctx` の関数は `onClick={() => ctx.apply()}` のように包んで渡す(理由は「メニュー・メモ・検索バーの中身を描く」と同じ)。
+
 ## GridColumn props (`GridColumn<T>`)
 
 | Name | Type | Default | Description |
@@ -1930,10 +2018,13 @@ renderFindBar={(ctx) => (
 | `renderHeader` | `(ctx: HeaderRenderContext<T>) => ReactNode` | — | カスタムヘッダー描画。中に置いたボタン / 入力欄 / リンク等(`button` / `input` / `select` / `textarea` / `a[href]` / `label` / `contenteditable` / `role="button"` 等)を押したときは列の範囲選択を始めない(既定動作も止めないため入力欄にフォーカスが入る)。それ以外の部分を押すと従来どおり列を選択する。細い列(120px 未満)では、ポインタが中のボタン等の上にある間はホバーで出る操作(並べ替えのつまみ / 列メニューの ⋮)を隠し、上に重なった操作ではなく中のボタンが押されるようにする(1.3.0 から。見出しの空いた所では今までどおり出る)。 |
 | `filterType` | `'text' \| 'textSet' \| 'number' \| 'numberSet' \| 'date' \| 'dateSet' \| 'select' \| 'set' \| 'custom' \| 'auto'` | — | フィルター UI の種別。`'auto'` は列の値から `numberSet` / `textSet` / `dateSet` を自動判定する opt-in(下記「filterType: 'auto'(自動判定)」節)。`'numberSet'` / `'textSet'` / `'dateSet'` は条件(演算子 + 値)と Set 一覧を 1 つの popover に縦に並べて **AND 結合**する複合フィルター(条件を適用すると Set 候補が連動して絞られる。候補外になった値の選択は破棄せず保持)。numberSet の一覧は数の順(数でない値はその後ろ、空白は最後。`filterOptions` / `getFilterOptions` で渡した候補は渡した順)。numberSet の演算子は 以上 / より大きい / 以下 / 未満 / に等しい / に等しくない / 範囲 / 空白 / 空白でない、textSet は を含む / に等しい / で始まる / で終わる / 空白 / 空白でない(判定は大文字小文字無視)。dateSet は 範囲 / 以降 / 以前 / に等しい / に等しくない / 空白 / 空白でない + 相対プリセット(今日 / 今月 / 過去 30 日。**相対のまま保存され評価のたびに解決**)で、Set 部分は年 / 月 / 日の 3 階層ツリー(親は 3 状態チェック)になる。 |
 | `filterOptions` | `readonly GridSelectFilterOption[]` | rows から自動収集 | select / set / numberSet / textSet / dateSet の候補(readonly / `as const` 配列も可)。 |
+| `renderFilter` | `(ctx: GridFilterContext) => ReactNode \| undefined` | — | この列のフィルター画面の中身を自分で描く(2.5.0 から。`filterType: 'custom'` の列だけ)。`ctx.apply(値)` で条件を効かせ、行を残すかは `filterFn` が決める。`undefined` / `null` を返すと今までの文字の入力欄。「列の自前のフィルター画面を描く」節。 |
+| `filterValueFormatter` | `(value: unknown) => string` | — | この列の条件の値を文字にする(2.5.0 から。`filterType: 'custom'` の列だけ)。件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約に出る。書かなければ文字列と数はそのまま、ほかは JSON。 |
+| `collectFilterOptions` | `boolean` | `false` | `true` で、列の値から集めた候補を `renderFilter` の `ctx.options` へ渡す(2.5.0 から。`filterType: 'custom'` の列だけ)。`filterOptions` / `getFilterOptions` があればそれを使う。 |
 | `headerFilter` | `false \| GridHeaderFiltersOptions` | — | この列の見出しのフィルター欄(1.17.0 から)。`false` で欄を出さない(空のセル)。`{ operators: true }` / `{ operators: false }` でこの列だけ条件のボタンを出す / 出さない。グリッドの `headerFilters` があるときだけ効く。 |
 | `filterConditions` | `1 \| 2` | グリッドの `filterConditions` | この列に置ける条件の数(1.17.0 から)。`2` で 2 つ目の条件を足せる。number / numberSet / textSet / dateSet / text / date の列だけで効く(select / set / custom では効かず、開発時に 1 回警告)。 |
 | `dateFilterPresets` | `false \| DateFilterPresetOption[]` | ビルトイン 3 種 | dateSet の相対プリセットチップの構成。`false` / `[]` でチップ行を非表示(オプトアウト)。配列はビルトイン ID(`'today'` / `'thisMonth'` / `'last30days'`)の再利用とカスタム定義 `{ id, label, resolve }` を表示順のまま混在可。詳細は下記「dateSet の相対プリセット(dateFilterPresets)」節。 |
-| `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | カスタムフィルター述語。`filterValue` は入力した値そのものではなく、その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら `{ kind: 'custom', value: 入力した文字列 }`、ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。 |
+| `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | カスタムフィルター述語。`filterValue` は入力した値そのものではなく、その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら `{ kind: 'custom', value: 入力した文字列 }`(`renderFilter` の列では渡した値)、ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は、列に `renderFilter` が無ければ文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。 |
 | `editor` | `GridColumnEditor<T>` | text 相当 | セルエディタ種別(判別共用体)。`{ type: 'text' \| 'number' \| 'select' \| 'date' \| 'time' \| 'datetime' \| 'checkbox' \| 'custom', ... }`(`time` / `datetime` は 1.11.0 から)。行ごとに変えるときは `editorForRow`。詳細は「セルエディタ」節。 |
 | `editorForRow` | `(row: T) => GridColumnEditor<T> \| undefined` | — | 行ごとのエディタ(1.11.0 から)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor`。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使う。描く途中で呼ばれるので純粋で軽いこと(select の `options` の関数と同じ)。詳細は「行ごとのエディタ」節。 |
 | `validate` | `(ctx: CellValidationContext<T>) => CellValidationResult` | — | セル値の検証。`true`=有効 / `false`=無効(既定メッセージ)/ `string`・`{ message }`=無効+メッセージ。**純粋・軽量であること**(描画中の可視セルごとに毎レンダー評価。`cellClassName` 関数と同コスト階級)。number エディタの `min` / `max` / `integer` の検査は `validate` の後(`validate` の NG はそのメッセージ、通した値だけ組み込みの検査)。詳細は「バリデーション」節。 |
@@ -2089,7 +2180,7 @@ const columns: GridColumn<Item>[] = [
 
 | 列のフィルター | 欄 |
 | --- | --- |
-| `text` / `textSet` / `date` / `custom` | 打った文字を含む行(大文字と小文字は区別しない)。`date` は今までどおり文字の部分一致。`custom` は `{ kind: 'custom', value: 打った文字 }` を書く(列の `filterFn` が読む) |
+| `text` / `textSet` / `date` / `custom` | 打った文字を含む行(大文字と小文字は区別しない)。`date` は今までどおり文字の部分一致。`custom` は `{ kind: 'custom', value: 打った文字 }` を書く(列の `filterFn` が読む)。`renderFilter` のある列は欄ではなく、条件の文字を出してフィルター画面を開くボタン |
 | `number` / `numberSet` | 式。`1000`(等しい)・`>1000` / `>=` / `<` / `<=`・`!=1000`(`<>` も)・`10..20`(両端を含む範囲。`〜` / `~` も。`10..` は 10 以上)。全角の数字・記号(`≧` / `≦` / `≠` も)・3 桁区切り・先頭の通貨の記号(`$` / `¥` / `￥` / `€` / `£`)と末尾の「円」も読む |
 | `dateSet` | 式。`2026-12-01`(等しい)・`>=` / `<=`・`!=`・`2026-12-01..2026-12-31`(範囲は `..` か `〜` / `~`)。日付は日付のエディタと同じ書き方(`12/5` / `20261205` / `12月5日` など。年が無ければ今年)も読むが、欄の全体が 1 つの日付の形のときだけ(`12/1-12/31` は読めない式)。`>` / `<` は読まない(日付の条件に無いため)。カレンダーは出さない(フィルター画面で選ぶ) |
 | `select` / `set` | 欄ではなく、選んだ値(「すべて」/ 選んだ名前(1 つだけ選んだら set もその名前)/ 「3 件」)を出すボタン。押すとその列のフィルター画面を開き、もう一度押すと閉じる。`Delete` / `Backspace` で条件を外す |
@@ -3637,7 +3728,7 @@ clientSide の操作状態(グローバルフィルター・列フィルター�
   - `{ kind: 'text'; value; mode? }` / `{ kind: 'date'; value; mode? }` — `mode` が無い(または `'contains'`)ときは `value`(trim 済み)の**部分一致**(大文字小文字無視)。`mode` は 1.17.0 から(フィルター画面の条件の種類か、見出しのフィルター欄の条件のボタンで「含む」以外を選んだときだけ書く): `'equals'` / `'startsWith'` / `'endsWith'` は同じく大文字小文字無視の完全一致 / 前方一致 / 後方一致、`'blank'` / `'notBlank'` は空白のセル(`value` は読まない)。`filterType: 'date'` も日付の範囲ではなく文字列の部分一致で、例えば `{ kind: 'date', value: '2025-01' }` はセルの値の文字列(`getValue` の戻り値。`valueFormatter` の前)に「2025-01」を含む行(日付の範囲で絞るなら `filterType: 'dateSet'`)。
   - **2 つ目の条件(`second`。1.17.0 から)**: `filterConditions: 2` の列では、`number` / `numberSet` / `textSet` / `dateSet` / `text` / `date` の記述子に `second?: { join: 'and' | 'or'; condition }` が付くことがある。`condition` は 1 つ目と同じ形(`number` / `numberSet` は上記 `parsed` の形、`textSet` / `text` / `date` は textSet の `condition` の形、`dateSet` は dateSet の `condition` の形)。判定は **(1 つ目 `join` 2 つ目) AND set**(例: `(qty < 1000 OR qty >= 50000) AND qty NOT IN (12)`)。1 つ目が無い(`condition` / `parsed` が `null`)記述子の `second` は読まない。`number` の `raw` は 1 つ目の条件の文のまま。2 つ目の無い記述子は 1.16 までと同じ形。
   - `{ kind: 'select'; value }` — セルの値の文字列と `value` の完全一致。
-  - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(サーバ解釈は利用側責務)。
+  - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(文字の入力欄なら文字列、`renderFilter` の列なら渡した値。サーバ解釈は利用側責務)。
   - アクティブなフィルターのみ送出される。`columnFilters` のキーの順は決めていない(列を絞った順のまま。取り直すかどうかは内部でキーを並べてから比べるので、順だけが違っても取り直さない。1.17.0 の実アプリの点検で記述を直した)。
 - **詳細フィルター(`advancedFilter`。1.21.0 から)**: `enableAdvancedFilter` の表で詳細フィルターを掛けているときだけ載る。形は `{ join: 'and' | 'or'; items }` で、`items` は条件 `{ columnKey; filter; not? }` か、同じ形のまとまり(組み立ての画面で作るのは 2 段まで。`applyState` で入れたものはもっと深いこともある)。`filter` は上の列フィルターの記述子と同じ形で、`not: true` は結果を裏返す(NOT)。判定は **columnFilters(列どうしは AND)AND advancedFilter AND globalText**(例: `price >= 1000 AND (area IN ('東京') OR NOT (name LIKE '%試%'))`)。値の入っていない条件と空のまとまりは載らない。「のどれでもない」は `{ kind: 'set', mode: 'include', values }` + `not: true` で載る。画面では空白のセルの行も残る(文字の「を含まない」「等しくない」も同じ)ので、SQL の `NOT (area IN (…))` は NULL を落とすことに気をつける(残すときは `area IS NULL OR area NOT IN (…)`)。
 - **debounce**: query(filter/sort)の変更は約 300ms 静止後に一度だけ送出する(キーストロークごとの再フェッチを合体)。入力欄の表示自体は即時反映される。見出しのフィルター欄(`headerFilters`)は打ち終えて 300ms 後に条件を入れるので、問い合わせは最後の文字から約 600ms 後になり、1 文字ずつ 600ms 以上空けて打つと文字ごとに問い合わせる(前の問い合わせは `getRows` の `signal` で止まる。1.17.0 から)。

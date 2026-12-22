@@ -7,7 +7,7 @@
 const TABBABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([disabled])';
 
-const listTabbable = (container: Element): HTMLElement[] => {
+export const listTabbable = (container: Element): HTMLElement[] => {
   const all = Array.from(container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(
     (element) => element.tabIndex >= 0,
   );

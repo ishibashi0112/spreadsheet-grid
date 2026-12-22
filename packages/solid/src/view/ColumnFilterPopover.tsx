@@ -82,7 +82,11 @@ import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/int
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { DEFAULT_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
 import type { ColumnFilterUiType, FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
-import type { GridResolvedSlot } from '../model/gridTypes';
+import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
+import { isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
+import { FILTER_CONTEXT_KEYS } from '../context/popupSlots';
+import { createLiveObject } from '../primitives/liveObject';
 import { useGridPortal } from '../context/portal';
 import { usePopupLocaleText } from '../context/localeText';
 import { createPortalTokens } from '../primitives/portalTokens';
@@ -1265,7 +1269,21 @@ function ComboFilterLayout(props: ComboFilterLayoutProps) {
   );
 }
 
+const noAction = (): void => {};
+
+// 追加(2.5.0 / 列の自前のフィルター画面): 列の renderFilter と、渡すもの(footer と文言はこの部品が足す)。
+export type CustomFilterView = {
+  render: (ctx: GridFilterContext) => JSX.Element | undefined;
+  actions: Pick<GridFilterContext, 'setDraft' | 'apply' | 'clear' | 'close'>;
+  value: () => unknown;
+  draft: () => unknown;
+  options: () => GridFilterContext['options'];
+};
+
 export type ColumnFilterPopoverProps = {
+  // 開いている列のキー(ctx.columnKey)。
+  columnKey?: string | undefined;
+  customFilter?: CustomFilterView | null | undefined;
   themeClassName?: string | undefined;
   popoverSlot?: GridResolvedSlot | undefined;
   title: string;
@@ -1446,6 +1464,19 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
     if (event.key === 'Escape' && !isEscapePreventedInside(event) && !isImeComposingKeyEvent(event)) {
       event.preventDefault();
       props.onRequestClose();
+    }
+    // 追加(2.5.0): 描いた中身の入力欄の Enter は、打ちかけを効かせます(中の部品が先に扱った Enter と変換中は除く)。
+    if (
+      event.key === 'Enter' &&
+      drawn() &&
+      !event.defaultPrevented &&
+      !isImeComposingKeyEvent(event) &&
+      event.target instanceof Node &&
+      (event.currentTarget as HTMLElement).contains(event.target) &&
+      isApplyOnEnterTarget(event.target)
+    ) {
+      event.preventDefault();
+      props.customFilter?.actions.apply();
     }
   };
   // Tab はパネルの中で回します(最後の次は先頭、先頭の前は最後)。中の入力欄やボタンはキーの伝播を止めるので capture 相で見ます。
@@ -1659,11 +1690,83 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
   );
 
   const titleText = () => formatLocaleText(texts().filterTitle, { column: props.title });
+  // 「クリア」「適用」の 2 つのボタン(今の画面のフッターと、自前のフィルター画面の ctx.footer で共有)。
+  const applyFooterButtons = (onClear: () => void, onApply: () => void): JSX.Element => (
+    <>
+      <button type="button" {...pressHandlers(() => onClear())} class="ssg-filter-btn-secondary">
+        {texts().clear}
+      </button>
+      <button type="button" {...pressHandlers(() => onApply())} class="ssg-filter-btn-primary">
+        {texts().apply}
+      </button>
+    </>
+  );
+
+  // 追加(2.5.0 / 列の自前のフィルター画面): 列の renderFilter で中身を描きます(undefined / null を返したら今の画面)。
+  //   関数を呼ぶのは開いたときと関数が替わったときだけで、ctx の項目は読んだ所で追います(renderFindBar と同じ)。
+  const filterTexts = createMemo(
+    (): GridFilterContext['texts'] => ({
+      title: titleText(),
+      apply: texts().apply,
+      clear: texts().clear,
+      close: texts().close,
+    }),
+    { lazy: true, equals: sameFields },
+  );
+  const customActions = createMemo(() => props.customFilter?.actions ?? null);
+  const footer = createMemo(
+    (): JSX.Element => (
+      <div class="ssg-filter-footer">
+        {applyFooterButtons(
+          () => {
+            const actions = customActions();
+            actions?.clear();
+            actions?.close();
+          },
+          () => {
+            const actions = customActions();
+            actions?.apply();
+            actions?.close();
+          },
+        )}
+      </div>
+    ),
+    { lazy: true },
+  );
+  const filterContext = createMemo(
+    (): GridFilterContext => {
+      const view = props.customFilter;
+      const actions = customActions();
+      return {
+        columnKey: props.columnKey ?? '',
+        title: props.title,
+        value: view?.value(),
+        draft: view?.draft(),
+        setDraft: actions?.setDraft ?? noAction,
+        apply: actions?.apply ?? noAction,
+        clear: actions?.clear ?? noAction,
+        close: actions?.close ?? noAction,
+        footer: footer(),
+        options: view?.options() ?? null,
+        texts: filterTexts(),
+      };
+    },
+    { lazy: true },
+  );
+  const liveFilter = createLiveObject(FILTER_CONTEXT_KEYS, filterContext);
+  const customRender = createMemo(() => ({ render: props.customFilter?.render ?? null }), { equals: sameFields });
+  const drawnFilter = createMemo((): JSX.Element | undefined => {
+    const { render } = customRender();
+    return render === null ? undefined : render(liveFilter);
+  });
+  const drawn = createMemo(() => (drawnFilter() ?? null) !== null);
+
   const panelStyle = (): JSX.CSSProperties => ({
     ...props.popoverSlot?.style,
     top: px(layout().top),
     left: px(layout().left),
-    width: px(layout().width),
+    // 描いた中身の画面は中身の幅に合わせます(.ssg-filter-popover--custom)。
+    ...(drawn() ? undefined : { width: px(layout().width) }),
     'max-height': px(layout().maxHeight),
   });
 
@@ -1681,7 +1784,7 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
             // パネルの中のポインタの操作をグリッドへ伝えません。
             onPointerDown={(event) => event.stopPropagation()}
             onKeyDown={handleKeyDown}
-            class={['ssg-filter-popover', props.themeClassName, props.popoverSlot?.className]}
+            class={['ssg-filter-popover', drawn() && 'ssg-filter-popover--custom', props.themeClassName, props.popoverSlot?.className]}
             style={panelStyle()}
             // 支援技術にダイアログとして伝え、見出しと同じ名前を付けます(モーダルではないので aria-modal は付けない)。
             role="dialog"
@@ -1689,40 +1792,38 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
             // タッチの端末では開いたときのフォーカスを入力欄ではなくここへ置きます(コントローラ)。
             tabindex={-1}
           >
-            <div class="ssg-filter-title">{titleText()}</div>
+            {/* 描いた中身(列の renderFilter)があればそれだけを置きます。 */}
+            <Show
+              when={drawn()}
+              fallback={
+                <>
+                  <div class="ssg-filter-title">{titleText()}</div>
 
-            {body()}
+                  {body()}
 
-            {/* set / 組み合わせは押したらすぐ反映なので、今の値の行を出しません(件数は一覧の下)。 */}
-            <Show when={!isImmediateFilter()}>
-              <div class="ssg-filter-meta ssg-filter-meta--ellipsis">
-                {formatLocaleText(texts().filterCurrentValue, { value: props.currentValueText })}
-              </div>
+                  {/* set / 組み合わせは押したらすぐ反映なので、今の値の行を出しません(件数は一覧の下)。 */}
+                  <Show when={!isImmediateFilter()}>
+                    <div class="ssg-filter-meta ssg-filter-meta--ellipsis">
+                      {formatLocaleText(texts().filterCurrentValue, { value: props.currentValueText })}
+                    </div>
+                  </Show>
+
+                  <div class="ssg-filter-footer">
+                    <Show when={isImmediateFilter()} fallback={applyFooterButtons(props.onClear, props.onApply)}>
+                      {/* クリアは閉じずにすべて選択へ戻し、閉じるで終わる。 */}
+                      <button type="button" {...pressHandlers(() => props.onSetClear())} class="ssg-filter-btn-secondary">
+                        {texts().clear}
+                      </button>
+                      <button type="button" {...pressHandlers(() => props.onRequestClose())} class="ssg-filter-btn-primary">
+                        {texts().close}
+                      </button>
+                    </Show>
+                  </div>
+                </>
+              }
+            >
+              {drawnFilter()}
             </Show>
-
-            <div class="ssg-filter-footer">
-              <Show
-                when={isImmediateFilter()}
-                fallback={
-                  <>
-                    <button type="button" {...pressHandlers(() => props.onClear())} class="ssg-filter-btn-secondary">
-                      {texts().clear}
-                    </button>
-                    <button type="button" {...pressHandlers(() => props.onApply())} class="ssg-filter-btn-primary">
-                      {texts().apply}
-                    </button>
-                  </>
-                }
-              >
-                {/* クリアは閉じずにすべて選択へ戻し、閉じるで終わる。 */}
-                <button type="button" {...pressHandlers(() => props.onSetClear())} class="ssg-filter-btn-secondary">
-                  {texts().clear}
-                </button>
-                <button type="button" {...pressHandlers(() => props.onRequestClose())} class="ssg-filter-btn-primary">
-                  {texts().close}
-                </button>
-              </Show>
-            </div>
           </div>
         </Portal>
       )}

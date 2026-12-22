@@ -10,6 +10,7 @@ import type {
   GridOptionContext,
 } from '@ishibashi0112/spreadsheet-grid-core';
 import type {
+  GridFilterContext,
   GridFindBarContext,
   GridFindReplaceContext,
   GridMenuActionItem,
@@ -125,3 +126,17 @@ export const FIND_REPLACE_CONTEXT_KEYS = [
   'message',
   'texts',
 ] as const satisfies readonly (keyof GridFindReplaceContext)[];
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目): 列の renderFilter へ渡す ctx の項目(読んだときに今の値)。
+export const FILTER_CONTEXT_KEYS = [
+  'columnKey',
+  'title',
+  'value',
+  'draft',
+  'setDraft',
+  'apply',
+  'clear',
+  'close',
+  'footer',
+  'options',
+  'texts',
+] as const satisfies readonly (keyof GridFilterContext)[];

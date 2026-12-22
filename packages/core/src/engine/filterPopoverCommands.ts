@@ -15,6 +15,7 @@ import type {
   SetColumnFilterValue,
 } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
+import { isEmptyCustomFilterValue, isEventArgument } from '../logic/customFilter';
 import {
   isDateSetColumnFilterValue,
   isNumberSetColumnFilterValue,
@@ -180,6 +181,9 @@ export type FilterPopoverCommandsArgs<T extends object> = {
   filterTexts?: FilterLocaleText | undefined;
   // 追加(1.17.0 / 2 つの条件): 2 つ目の条件の下書きを替える / 1 つ目と 2 つ目をまとめて替える(フィルター画面のコントローラ)。
   updateSecondDraft?: ((second: FilterSecondConditionDraft | null) => void) | undefined;
+  // 追加(2.5.0 / 列の自前のフィルター画面): 今の開閉の状態(描いた時点ではなく、呼んだ時点のもの)と、打ちかけの書き換え。
+  readPopoverState?: (() => { columnKey: string; customDraft: { value: unknown } | null } | null) | undefined;
+  updateCustomDraft?: ((draft: { value: unknown } | null) => void) | undefined;
   patchDrafts?:
     | ((patch: {
         numberDraft?: NumberFilterConditionDraft | null;
@@ -190,8 +194,18 @@ export type FilterPopoverCommandsArgs<T extends object> = {
     | undefined;
 };
 
+// 追加(2.5.0 / 列の自前のフィルター画面): 描く関数へ渡す操作(GridFilterContext の同じ名前の項目)。
+export type CustomFilterActions = {
+  readonly columnKey: string;
+  setDraft: (value: unknown) => void;
+  apply: (...next: [value?: unknown]) => void;
+  clear: () => void;
+  close: () => void;
+};
+
 export type FilterPopoverCommands<T extends object> = {
   update: (args: FilterPopoverCommandsArgs<T>) => void;
+  getCustomFilterActions: (columnKey: string) => CustomFilterActions;
   handleSetFilterValueToggle: (value: string) => void;
   handleSetFilterSelectAllChange: (scope: 'all' | string[], nextChecked: boolean) => void;
   handleSetFilterReplaceSelection: (values: string[]) => void;
@@ -640,10 +654,64 @@ export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverC
     closeColumnFilterPopover();
   };
 
+  // 追加(2.5.0 / 列の自前のフィルター画面): 列ごとの操作(ctx の setDraft / apply / clear / close)。同じ列の間は同じ関数を返します。
+  //   - 列のキーを持つので、遅らせて呼んだ apply(打ち終わりを待つ画面)が、その間に開いた別の列へ効くことはありません。
+  //   - 打ちかけは呼んだ時点の状態から読みます(setDraft の直後に apply() と続けて呼べる)。
+  const createCustomFilterActions = (columnKey: string): CustomFilterActions => {
+    const readState = () => {
+      const state = requireArgs().readPopoverState?.() ?? null;
+      return state !== null && state.columnKey === columnKey ? state : null;
+    };
+    const commit = (value: unknown) => {
+      const { dispatch, updateCustomDraft } = requireArgs();
+      if (readState() !== null) {
+        updateCustomDraft?.(null);
+      }
+      dispatch(
+        isEmptyCustomFilterValue(value)
+          ? gridActions.clearColumnFilter(columnKey)
+          : gridActions.setColumnFilter(columnKey, { kind: 'custom', value }),
+      );
+    };
+    return {
+      columnKey,
+      setDraft: (value) => {
+        if (readState() !== null) {
+          requireArgs().updateCustomDraft?.({ value });
+        }
+      },
+      apply: (...next) => {
+        if (next.length > 0 && !isEventArgument(next[0])) {
+          commit(next[0]);
+          return;
+        }
+        // 打ちかけが無ければ、今の条件のまま(何もしない)。
+        const draft = readState()?.customDraft ?? null;
+        if (draft !== null) {
+          commit(draft.value);
+        }
+      },
+      clear: () => commit(undefined),
+      close: () => {
+        if (readState() !== null) {
+          requireArgs().closeColumnFilterPopover();
+        }
+      },
+    };
+  };
+  let customFilterActions: CustomFilterActions | null = null;
+  const getCustomFilterActions = (columnKey: string): CustomFilterActions => {
+    if (customFilterActions === null || customFilterActions.columnKey !== columnKey) {
+      customFilterActions = createCustomFilterActions(columnKey);
+    }
+    return customFilterActions;
+  };
+
   return {
     update: (next) => {
       args = next;
     },
+    getCustomFilterActions,
     handleSetFilterValueToggle,
     handleSetFilterSelectAllChange,
     handleSetFilterReplaceSelection,

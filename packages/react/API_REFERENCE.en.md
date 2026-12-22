@@ -87,7 +87,7 @@
 | `renderMenuItem` | `(item: GridMenuActionItem, ctx: GridMenuItemContext) => ReactNode` | the icon box and the label (and keys) | **A slot that renders only the contents of a menu item** (since 2.4.0). Renders only what is inside the button of a pressable item in both menus (icon, label, keys); the button, role, what a press does and the keys stay those of the built-in menu. Returning `undefined` keeps the built-in contents for that item. Not used in a menu whose contents `renderMenu` returned. See the "Rendering the contents of menus, notes and the find bar" section. |
 | `renderNoteEditor` | `(ctx: GridNoteEditorContext) => ReactNode` | the built-in note editor | **A slot that renders the contents of the note editor** (since 2.4.0). Renders the contents of the note editor of `cellNotes` (the right-click "Note" item, `Shift+F2`, `openCellNote`). Place the grid's input (`ctx.input`) once and call `ctx.save()` / `ctx.remove()` / `ctx.cancel()` from your buttons. The frame, position, saving with `Ctrl+Enter`, `Escape`, saving on an outside press, moving with `Tab` and the keys typed before it opened stay with the grid. See the "Rendering the contents of menus, notes and the find bar" section. |
 | `renderFindBar` | `(ctx: GridFindBarContext) => ReactNode` | the built-in find bar | **A slot that renders the contents of the find bar** (since 2.4.0). Renders the contents of the `find` bar. Place the grid's inputs (`ctx.input`; for the replace row `ctx.replace.input`) and use the count text, next / previous / close and the replace actions from `ctx`. The frame (top-right position, `role="search"`), the input keys (`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`) and IME, how matches are counted, the replace rules and the announcements of counts and notices stay with the grid. See the "Rendering the contents of menus, notes and the find bar" section. |
-| `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | **Supplies the options asynchronously** for set / select / combined (numberSet / textSet / dateSet) columns (a database DISTINCT and the like). Called every time the popover opens with `{ columnKey, column, columnFilters (active filters of the other columns, excluding this one), globalText, signal }`, and `signal` is aborted on close / column switch (the library doesn't cache). The popover shows loading / failure (with retry) / truncation (`truncated`). Priority is `column.filterOptions` (static) > `getFilterOptions` > collected from rows. Columns with async options can be inverted (exclude). Works in both clientSide and serverSide. Details are in the "Sorting and filtering" guide. |
+| `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | **Supplies the options asynchronously** for set / select / combined (numberSet / textSet / dateSet) columns and custom columns with `collectFilterOptions: true` (a database DISTINCT and the like). Called every time the popover opens with `{ columnKey, column, columnFilters (active filters of the other columns, excluding this one), globalText, signal }`, and `signal` is aborted on close / column switch (the library doesn't cache). The popover shows loading / failure (with retry) / truncation (`truncated`). Priority is `column.filterOptions` (static) > `getFilterOptions` > collected from rows. Columns with async options can be inverted (exclude). Works in both clientSide and serverSide. Details are in the "Sorting and filtering" guide. |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **Header filter fields** (since 1.17.0). Adds one row under the column headers with a filter field per column. The fields read and write the column filter state as is (they stay in step with the filter popover, the chips and `applyState`). Text is "contains", numbers are expressions such as `>1000` / `10..20`, and dates are expressions such as `>=2026-12-01`; the grid filters 300ms after you stop typing or on `Enter`. select / set columns get a button that opens the filter popover. `{ operators: true }` puts a condition button (contains, equals, ≥ and so on) on the left of the field. Per column, use the column's `headerFilter`. Not shown when `enableColumnFilter` is `false`. Details are in "Header filter fields (`headerFilters`)". |
 | `headerFilterHeight` | `number` | `headerHeight` | The height (px) of the header filter row (`headerFilters`) (since 1.17.0). When not given, the same height as the column header row. |
 | `filterConditions` | `1 \| 2` | `1` | How many conditions one column can hold (since 1.17.0). With `2`, the filter popover shows "＋ 条件を追加" (add condition), and a second condition joins with "かつ(AND)" (AND) or "または(OR)" (OR). text / date columns can also pick the kind of condition (contains / equals / starts with / ends with / blank / not blank). The column's `filterConditions` wins. Has no effect on select / set / custom columns. Details are in "Two conditions (`filterConditions`)". |
@@ -1889,6 +1889,94 @@ The `ctx` of `renderFindBar` (`GridFindBarContext`):
 - The frame of rendered contents fits the contents (up to the viewport width - 16px for menus and the note editor, and the grid width - 20px for the find bar). Grids that do not use these slots and popups whose render function returned `undefined` stay as before.
 - The Solid version uses the same names and shapes, and the fields of `ctx` give the current value when read (like `renderCell`). Read them inside JSX and the contents follow the count and the opening and closing of the replace row. Write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0's JSX writes `true` as an attribute with no value). Wrap the functions of `ctx` when passing them, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED` for reading a value in an event handler). For the "In selection" checkbox, put the check mark back first and then call `ctx.replace.scope.set` (`const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted;`; without a selected range the grid doesn't turn it on, so otherwise the check mark stays on by itself).
 
+### Rendering your own column filter screen (`renderFilter` / `filterValueFormatter` / `collectFilterOptions`)
+
+You can render the contents of the filter screen of a `filterType: 'custom'` column yourself (since 2.5.0). The grid keeps the frame, position, opening and closing, focus, the `Tab` cycle, `Escape` and pressing outside, and the condition's state and notifications (`onFiltersChange` / `getState()`); you read `ctx`, render the contents, and pass the value with the functions of `ctx`. The column's `filterFn` decides which rows stay (it receives the descriptor `{ kind: 'custom', value }`).
+
+| Column field | What it does |
+| --- | --- |
+| `renderFilter(ctx)` | The contents of the filter screen. Returning `undefined` / `null` gives the text input as before |
+| `filterValueFormatter(value)` | Turns the condition's value into text (chips in the count bar, Manage filters, the header filter row, the print summary) |
+| `collectFilterOptions: true` | Receives the options collected from the column's values in `ctx.options` (nothing is collected unless you write it) |
+
+```tsx
+// Takes effect on every press: status
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: 'Status',
+    width: 110,
+    filterType: 'custom',
+    collectFilterOptions: true,
+    filterFn: (row, filter) => ((filter as { value: string[] }).value).includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join('・'),
+    renderFilter: (ctx) => {
+      const selected = (ctx.value ?? []) as string[];
+      return (
+        <div className="chips">
+          {ctx.options?.items.map((option) => {
+            const on = selected.includes(option.value);
+            const next = on ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+            return (
+              <button key={option.value} type="button" aria-pressed={on} onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}>
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    },
+  },
+  // Edit a draft and press "Apply": an amount range
+  {
+    key: 'amount',
+    title: 'Amount',
+    width: 120,
+    filterType: 'custom',
+    filterFn: (row, filter) => {
+      const { min, max } = (filter as { value: { min: number; max: number } }).value;
+      return row.amount >= min && row.amount <= max;
+    },
+    filterValueFormatter: (value) => {
+      const { min, max } = value as { min: number; max: number };
+      return `${min}〜${max}`;
+    },
+    renderFilter: (ctx) => {
+      const range = (ctx.draft ?? { min: 0, max: 250000 }) as { min: number; max: number };
+      return (
+        <div>
+          <strong>{ctx.title}</strong>
+          <MyRangeSlider value={range} onChange={ctx.setDraft} />
+          {/* The usual Clear / Apply row. With your own buttons, call ctx.apply() and ctx.close() */}
+          {ctx.footer}
+        </div>
+      );
+    },
+  },
+];
+```
+
+The `ctx` of `renderFilter` (`GridFilterContext`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `columnKey` / `title` | `string` / `string` | The column key and the column name. |
+| `value` | `unknown` | The value of the condition in effect (`undefined` when there is none). |
+| `draft` / `setDraft(value)` | `unknown` / function | The half-entered value (the same as `value` until you call `setDraft`) and its setter. It doesn't affect the table yet, and is discarded when the screen closes. |
+| `apply(value?)` | function | Puts the condition into effect (the screen stays open). Without a value it uses the draft (does nothing when there is none). Passing `undefined` / `null` / an empty string removes the condition (an empty array counts as a value). |
+| `clear()` / `close()` | function | Removes the condition (the screen stays open), and closes the screen and returns focus to the grid. |
+| `footer` | node | The usual "クリア" (Clear) / "適用" (Apply) row. "Apply" puts the draft into effect and closes, "Clear" removes the condition and closes. |
+| `options` | `GridFilterOptions \| null` | Options collected from the column's values (with `collectFilterOptions: true`). `status` (`'loading'` / `'ready'` / `'error'`), `items` (`{ value, label }`), `truncated` (whether the list was cut short), `retry()` (fetches again with `getFilterOptions`). Options are decided as for other columns: `filterOptions` > `getFilterOptions` > values of the rows. |
+| `texts` | `GridFilterTexts` | `title` / `apply` / `clear` / `close` (as in `localeText`). |
+
+- **Values must be JSON-able, and passed as new objects**. The condition goes into `getState()` and the serverSide `query` as `{ kind: 'custom', value }`. Passing a value with the same contents doesn't notify (contents are compared), so mutating the previous array or object and passing it counts as unchanged.
+- `Enter` in a one-line `<input>` puts the draft into effect (the screen stays open; except during IME composition and in inputs with `aria-expanded="true"` whose list is open). `Enter` in `<textarea>` / `<select>` / buttons / checkboxes keeps its own behavior. Nothing happens either when your contents call `preventDefault()`.
+- On opening, focus moves to the first input or button of the contents (on mainly-touch devices, to the screen itself). `Tab` cycles inside the screen, and `Escape` and pressing outside discard the draft and close. For external pickers that appear under `body` and the like, put `data-ssg-filter-keep-open` on that element so that pressing it doesn't close the screen.
+- The frame's width fits the contents (up to the viewport width - 16px). There is no heading and no Clear / Apply row, so place `ctx.texts.title` and `ctx.footer` if you need them. The grid puts on the frame's accessible name.
+- In the header filter row (`headerFilters`), this column shows a button with the condition's text, which opens the filter screen. Without `filterValueFormatter` the text is the value itself for strings and numbers, and JSON for anything else.
+- The advanced filter and the AI features (`GridAskBar` and the AI agent tools) don't create conditions for this column, and keep the one in effect. Writing the three fields on a column whose `filterType` isn't `'custom'` has no effect and warns once in development.
+- The Solid version uses the same names and shapes, and the fields of `ctx` give the current value when read (like `renderCell`). Read them inside JSX and the contents follow the draft and the arrival of options. Write `aria-pressed` as the strings `'true'` / `'false'`, and wrap the functions of `ctx` when passing them, as in `onClick={() => ctx.apply()}` (for the reasons in "Rendering the contents of menus, notes and the find bar").
+
 ## GridColumn props (`GridColumn<T>`)
 
 | Name | Type | Default | Description |
@@ -1930,10 +2018,13 @@ The `ctx` of `renderFindBar` (`GridFindBarContext`):
 | `renderHeader` | `(ctx: HeaderRenderContext<T>) => ReactNode` | — | Custom header rendering. Pressing buttons / inputs / links and the like placed inside (`button` / `input` / `select` / `textarea` / `a[href]` / `label` / `contenteditable` / `role="button"` and so on) doesn't start a column range selection (the default action isn't stopped either, so inputs get focus). Pressing other parts selects the column as before. On narrow columns (under 120px), while the pointer is over a button or similar inside, the actions that appear on hover (the sort grip / the column menu ⋮) are hidden so that the button inside, not an action on top of it, gets the press (since 1.3.0; on the empty part of the header they appear as before). |
 | `filterType` | `'text' \| 'textSet' \| 'number' \| 'numberSet' \| 'date' \| 'dateSet' \| 'select' \| 'set' \| 'custom' \| 'auto'` | — | Kind of filter UI. `'auto'` is an opt-in that picks `numberSet` / `textSet` / `dateSet` from the column's values (see "filterType: 'auto' (automatic)" below). `'numberSet'` / `'textSet'` / `'dateSet'` are combined filters that stack a condition (operator + value) and a Set list vertically in one popover and **combine them with AND** (applying a condition narrows the Set candidates along with it; selections of values that drop out of the candidates are kept, not discarded). The numberSet list is in numeric order (non-numbers after it, blanks last; candidates passed with `filterOptions` / `getFilterOptions` keep the order you passed). numberSet operators are ≥ / > / ≤ / < / equals / does not equal / range / blank / not blank, and textSet operators are contains / equals / starts with / ends with / blank / not blank (case-insensitive). dateSet has range / on or after / on or before / equals / does not equal / blank / not blank + relative presets (today / this month / last 30 days; **saved as relative and resolved at every evaluation**), and its Set part is a three-level year / month / day tree (parents have tri-state checks). |
 | `filterOptions` | `readonly GridSelectFilterOption[]` | collected from rows | Candidates for select / set / numberSet / textSet / dateSet (readonly / `as const` arrays are fine). |
+| `renderFilter` | `(ctx: GridFilterContext) => ReactNode \| undefined` | — | Renders the contents of this column's filter screen yourself (since 2.5.0; only on `filterType: 'custom'` columns). `ctx.apply(value)` puts the condition into effect, and `filterFn` decides which rows stay. Returning `undefined` / `null` gives the text input as before. See "Rendering your own column filter screen". |
+| `filterValueFormatter` | `(value: unknown) => string` | — | Turns this column's condition value into text (since 2.5.0; only on `filterType: 'custom'` columns). Shown in the count bar's chips, Manage filters, the header filter row and the print summary. When unset, strings and numbers as they are, and JSON for anything else. |
+| `collectFilterOptions` | `boolean` | `false` | `true` passes the options collected from the column's values to `ctx.options` of `renderFilter` (since 2.5.0; only on `filterType: 'custom'` columns). `filterOptions` / `getFilterOptions` are used when present. |
 | `headerFilter` | `false \| GridHeaderFiltersOptions` | — | This column's header filter field (since 1.17.0). `false` hides the field (an empty cell). `{ operators: true }` / `{ operators: false }` shows / hides the condition button for this column only. Only takes effect when the grid has `headerFilters`. |
 | `filterConditions` | `1 \| 2` | the grid's `filterConditions` | How many conditions this column can hold (since 1.17.0). With `2` you can add a second condition. Only takes effect on number / numberSet / textSet / dateSet / text / date columns (no effect on select / set / custom, with a development-only warning once). |
 | `dateFilterPresets` | `false \| DateFilterPresetOption[]` | the 3 built-ins | Which relative preset chips dateSet shows. `false` / `[]` hides the chip row (opt-out). An array can mix built-in IDs (`'today'` / `'thisMonth'` / `'last30days'`) and custom definitions `{ id, label, resolve }` in display order. Details in "Relative presets for dateSet (dateFilterPresets)" below. |
-| `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | Custom filter predicate. `filterValue` isn't the entered value itself but the column's filter descriptor (`ColumnFilterValue`): `{ kind: 'custom', value: entered string }` with `filterType: 'custom'`, and the shape of that kind for other kinds (the same as "Column filter wire format"). When set, it takes priority over the built-in check for every `filterType`. The filter screen for `filterType: 'custom'` is one text input (the same screen as text, with the same text "部分一致で絞り込み" (filter by partial match)), and without `filterFn` it narrows by partial match. |
+| `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | Custom filter predicate. `filterValue` isn't the entered value itself but the column's filter descriptor (`ColumnFilterValue`): `{ kind: 'custom', value: entered string }` (the value you passed, on columns with `renderFilter`) with `filterType: 'custom'`, and the shape of that kind for other kinds (the same as "Column filter wire format"). When set, it takes priority over the built-in check for every `filterType`. Without `renderFilter` on the column, the filter screen for `filterType: 'custom'` is one text input (the same screen as text, with the same text "部分一致で絞り込み" (filter by partial match)), and without `filterFn` it narrows by partial match. |
 | `editor` | `GridColumnEditor<T>` | like text | Cell editor kind (discriminated union). `{ type: 'text' \| 'number' \| 'select' \| 'date' \| 'time' \| 'datetime' \| 'checkbox' \| 'custom', ... }` (`time` / `datetime` since 1.11.0). Use `editorForRow` to vary it per row. Details in "Cell editors (editor)". |
 | `editorForRow` | `(row: T) => GridColumnEditor<T> \| undefined` | — | Per-row editor (since 1.11.0). The returned editor beats `editor`, and rows that return `undefined` use `editor`. Places without a row (such as column filter `filterType: 'auto'` inference) use `editor`. Called during rendering, so keep it pure and light (like the function form of select's `options`). Details in "Per-row editors (`editorForRow`)". |
 | `validate` | `(ctx: CellValidationContext<T>) => CellValidationResult` | — | Validates the cell value. `true` = valid / `false` = invalid (default message) / `string` / `{ message }` = invalid + message. **Keep it pure and light** (evaluated for every visible cell on every render; the same cost class as the `cellClassName` function). The number editor's `min` / `max` / `integer` checks run after `validate` (a `validate` failure keeps its message; only values it passes get the built-in checks). Details in "Validation (validate / validationMode)". |
@@ -2089,7 +2180,7 @@ const columns: GridColumn<Item>[] = [
 
 | Column filter | Field |
 | --- | --- |
-| `text` / `textSet` / `date` / `custom` | Rows that contain the typed text (case-insensitive). `date` is a text substring match, as before. `custom` writes `{ kind: 'custom', value: typed text }` (read by the column's `filterFn`) |
+| `text` / `textSet` / `date` / `custom` | Rows that contain the typed text (case-insensitive). `date` is a text substring match, as before. `custom` writes `{ kind: 'custom', value: typed text }` (read by the column's `filterFn`). Columns with `renderFilter` get not a field but a button that shows the condition's text and opens the filter screen |
 | `number` / `numberSet` | Expressions. `1000` (equals), `>1000` / `>=` / `<` / `<=`, `!=1000` (also `<>`), `10..20` (range including both ends; also `〜` / `~`; `10..` means 10 or more). Full-width digits and symbols (also `≧` / `≦` / `≠`), digit grouping, a leading currency symbol (`$` / `¥` / `￥` / `€` / `£`) and a trailing "円" are read too |
 | `dateSet` | Expressions. `2026-12-01` (equals), `>=` / `<=`, `!=`, `2026-12-01..2026-12-31` (a range uses `..` or `〜` / `~`). Dates are also read the way the date editor reads them (`12/5` (December 5) / `20261205` / `Dec 5, 2026` and so on; without a year, this year), but only when the whole field is one date (`12/1-12/31` is unreadable). `>` / `<` are not read (date conditions don't have them). No calendar (pick dates in the filter popover) |
 | `select` / `set` | Not a field but a button showing the selection ("すべて" (All) / the selected name (set columns too when one value is selected) / "3 件" (3 selected)). Pressing it opens that column's filter popover, and pressing it again closes it. `Delete` / `Backspace` removes the condition |
@@ -3637,7 +3728,7 @@ The clientSide interaction state (global filter, column filters, sort) is assemb
   - `{ kind: 'text'; value; mode? }` / `{ kind: 'date'; value; mode? }` — without `mode` (or with `'contains'`), a **partial match** on `value` (trimmed) (ignoring case). `mode` is since 1.17.0 (written only when something other than "contains" is picked in the filter popover's kind of condition or the header filter row's condition button): `'equals'` / `'startsWith'` / `'endsWith'` are a full / prefix / suffix match, also ignoring case, and `'blank'` / `'notBlank'` are blank cells (`value` isn't read). `filterType: 'date'` is also a partial text match, not a date range: for example `{ kind: 'date', value: '2025-01' }` matches rows whose cell value string (the return value of `getValue`, before `valueFormatter`) contains "2025-01" (to filter by a date range, use `filterType: 'dateSet'`).
   - **Second condition (`second`; since 1.17.0)**: on columns with `filterConditions: 2`, the `number` / `numberSet` / `textSet` / `dateSet` / `text` / `date` descriptors can carry `second?: { join: 'and' | 'or'; condition }`. `condition` has the same shape as the first (`number` / `numberSet`: the `parsed` shape above; `textSet` / `text` / `date`: textSet's `condition` shape; `dateSet`: dateSet's `condition` shape). The check is **(first `join` second) AND set** (e.g. `(qty < 1000 OR qty >= 50000) AND qty NOT IN (12)`). `second` isn't read on a descriptor without a first condition (`condition` / `parsed` is `null`). `number`'s `raw` stays the text of the first condition. Descriptors without a second condition have the same shape as up to 1.16.
   - `{ kind: 'select'; value }` — an exact match between the cell value's string and `value`.
-  - `{ kind: 'custom'; value }` — a free-form value for columns using `column.filterFn` (interpreting it on the server is the consumer's job).
+  - `{ kind: 'custom'; value }` — a free-form value for columns using `column.filterFn` (a string from the text input, or the value you passed on columns with `renderFilter`; interpreting it on the server is the consumer's job).
   - Only active filters are sent. The key order of `columnFilters` isn't defined (it stays in the order the columns were filtered; whether to refetch is decided after sorting the keys internally, so a different order alone doesn't refetch. Corrected during the 1.17.0 real-app checks).
 - **Advanced filter (`advancedFilter`; since 1.21.0)**: sent only when an advanced filter is applied in a table with `enableAdvancedFilter`. Its shape is `{ join: 'and' | 'or'; items }`, where each item is a condition `{ columnKey; filter; not? }` or a group of the same shape (the builder makes at most 2 levels; ones set with `applyState` can be deeper). `filter` has the same shape as the column filter descriptors above, and `not: true` negates the result (NOT). The check is **columnFilters (columns ANDed together) AND advancedFilter AND globalText** (e.g. `price >= 1000 AND (area IN ('Tokyo') OR NOT (name LIKE '%test%'))`). Conditions without values and empty groups aren't sent. "Is none of" is sent as `{ kind: 'set', mode: 'include', values }` + `not: true`. The grid keeps rows with a blank cell for it (and for text "doesn't contain" / "doesn't equal"), so note that SQL's `NOT (area IN (…))` drops NULLs (to keep them, use `area IS NULL OR area NOT IN (…)`).
 - **debounce**: query (filter / sort) changes are sent once after about 300ms of quiet (merging refetches per keystroke). The input boxes themselves update right away. The header filter fields (`headerFilters`) apply a condition 300ms after you stop typing, so the request goes out about 600ms after the last character, and typing one character every 600ms or more sends a request per character (the previous request stops through `getRows`' `signal`; since 1.17.0).

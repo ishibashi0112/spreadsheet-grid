@@ -606,7 +606,8 @@ describe('isSameGridState', () => {
     ).toBe(false);
   });
 
-  it('custom: value 参照同一なら true、別参照なら false', () => {
+  // 変更(2.5.0 / 列の自前のフィルター画面): 値は中身で比べます(押すたびに新しい配列を渡しても、同じ条件なら通知しない)。
+  it('custom: value の中身が同じなら true、違えば false', () => {
     const shared = { deep: 1 };
     expect(
       isSameGridState(
@@ -619,7 +620,7 @@ describe('isSameGridState', () => {
         st({}, { c: { kind: 'custom', value: { deep: 1 } } }),
         st({}, { c: { kind: 'custom', value: { deep: 1 } } }),
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('columnFilters のキー集合違いは false', () => {

@@ -20,7 +20,7 @@ import {
   createFilterPopoverDerivedResolver,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/filterPopoverCommands';
 import { createDateRolloverStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateRolloverStore';
-import { isSelectLikeFilterType } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
+import { usesFilterOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
 import {
   columnFiltersUseRelativeDate,
   columnFilterValueToDraftText,
@@ -48,6 +48,12 @@ import {
   usesTextFilterOperators,
   warnIgnoredFilterConditions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnFilterConditions';
+import {
+  buildFilterOptions,
+  hasCustomFilterView,
+  readCustomFilterValue,
+  warnIgnoredCustomFilterItems,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { computeSinglePaneColumnExtent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
@@ -207,6 +213,7 @@ const useFilterPopover = <T extends object,>({
   // select / set / custom の列の filterConditions: 2 は効かないことを開発時に列ごとに 1 回だけ知らせます(本番では何もしない)。
   useEffect(() => {
     warnIgnoredFilterConditions(visibleColumns);
+    warnIgnoredCustomFilterItems(visibleColumns);
   }, [visibleColumns]);
 
   // 追加(段階 2 DU-11): 行グルーピング中はグループ元の列も開けます(表示から外れているので、自動グループ列の見出しの下に出す)。
@@ -268,6 +275,8 @@ const useFilterPopoverContent = <T extends object,>({
     updateFilterPopoverDateDraft,
     updateFilterPopoverSecondDraft,
     patchFilterPopoverDrafts,
+    updateFilterPopoverCustomDraft,
+    readFilterPopoverSnapshot,
   } = filterPopover;
 
   // 追加(DS-4 #1): rows[index] の対象列セル値アクセサです。identity は rows/openedFilterColumn に
@@ -320,7 +329,7 @@ const useFilterPopoverContent = <T extends object,>({
   const openedColumnUsesAsyncOptions =
     getFilterOptions != null &&
     openedFilterColumn != null &&
-    isSelectLikeFilterType(openedFilterType) &&
+    usesFilterOptions(openedFilterColumn, openedFilterType) &&
     !(openedFilterColumn.filterOptions && openedFilterColumn.filterOptions.length > 0);
   const asyncSelectOptions = useAsyncSelectOptionsSource<T>({
     columnKey: openedColumnUsesAsyncOptions ? openedFilterColumn.key : null,
@@ -388,6 +397,8 @@ const useFilterPopoverContent = <T extends object,>({
       filterTexts: localeTexts,
       updateSecondDraft: updateFilterPopoverSecondDraft,
       patchDrafts: patchFilterPopoverDrafts,
+      readPopoverState: () => readFilterPopoverSnapshot().state,
+      updateCustomDraft: updateFilterPopoverCustomDraft,
     },
   );
   const {
@@ -405,6 +416,7 @@ const useFilterPopoverContent = <T extends object,>({
     handleSecondConditionRemove,
     applyFilterPopoverValue,
     clearFilterPopoverValue,
+    getCustomFilterActions,
   } = filterPopoverCommands;
 
   // ── filter popover ────────────────────────────────────
@@ -452,6 +464,27 @@ const useFilterPopoverContent = <T extends object,>({
     openedFilterColumn && openedSetFilterValue && isActiveColumnFilterValue(openedSetFilterValue)
       ? describeColumnFilterValue(openedSetFilterValue, createColumnFilterDescribeOptions(openedFilterColumn, localeTexts))
       : localeTexts.filterNone;
+
+  // 追加(2.5.0 / 列の自前のフィルター画面): 描く関数と、渡すもの(footer と texts は画面の部品が足す)。
+  const customFilterValue =
+    openedFilterColumn !== null ? readCustomFilterValue(columnFilters[openedFilterColumn.key]) : undefined;
+  const customFilter =
+    openedFilterColumn?.renderFilter !== undefined &&
+    openedFilterType !== null &&
+    hasCustomFilterView(openedFilterType, openedFilterColumn)
+      ? {
+          render: openedFilterColumn.renderFilter,
+          actions: getCustomFilterActions(openedFilterColumn.key),
+          value: customFilterValue,
+          draft: filterPopoverState?.customDraft ? filterPopoverState.customDraft.value : customFilterValue,
+          options: usesFilterOptions(openedFilterColumn, openedFilterType)
+            ? buildFilterOptions(
+                openedColumnUsesAsyncOptions ? asyncSelectOptions.result : collectedSelectOptions,
+                openedColumnUsesAsyncOptions ? asyncSelectOptions.retry : undefined,
+              )
+            : null,
+        }
+      : null;
 
   // 変更(lazy-popups): 部品(別チャンク)の読み込み前は描画しません(読み込み完了でシェルごと再描画)。
   const renderedFilterPopover = openedFilterColumn && views ? (
@@ -517,6 +550,7 @@ const useFilterPopoverContent = <T extends object,>({
       onSetSelectAllChange={handleSetFilterSelectAllChange}
       onSetClear={clearSetFilterPopoverValue}
       onSetReplaceSelection={handleSetFilterReplaceSelection}
+      customFilter={customFilter}
     />
   ) : null;
 

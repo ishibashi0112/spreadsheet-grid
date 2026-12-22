@@ -8,6 +8,7 @@
 //   - スナップショットは「どのキーで得た結果か」を持ち、アダプタは現在のキーと一致するときだけ表面化
 //     します(列切替直後に前列の候補を見せない = stale 排除)。
 import type { GridColumn, GridSelectEditorOption } from '../model/gridTypes.unbound';
+import { hasCustomFilterView } from '../logic/customFilter';
 import { resolveMultiSelectFilterOptions } from '../logic/multiSelect';
 import { runChunked } from '../logic/chunkedLoop';
 import { createValueStore } from '../logic/valueStore';
@@ -64,16 +65,15 @@ export const isSelectLikeFilterType = (filterType: string | null | undefined): b
   filterType === 'textSet' ||
   filterType === 'dateSet';
 
-const isSelectLikeColumn = <T extends object,>(column: GridColumn<T> | null): boolean => {
-  const filterType = column?.filterType ?? null;
-  return (
-    filterType === 'select' ||
-    filterType === 'set' ||
-    filterType === 'numberSet' ||
-    filterType === 'textSet' ||
-    filterType === 'dateSet'
-  );
-};
+// 候補を集める列か(filterType は解決済みの種別)。
+// 追加(2.5.0 / 列の自前のフィルター画面): custom の列は collectFilterOptions: true のときだけ(ctx.options に入る)。
+export const usesFilterOptions = <T extends object,>(
+  column: GridColumn<T> | null,
+  filterType: string | null | undefined,
+): boolean =>
+  column !== null &&
+  (isSelectLikeFilterType(filterType) ||
+    (filterType === 'custom' && column.collectFilterOptions === true && hasCustomFilterView(filterType, column)));
 
 // 同期経路の解決。null = 非同期収集が必要(閾値超で候補未指定)。
 // 変更(1.0.1 / AP-18): numeric = 数の列(解決済みの種別が numberSet)の候補を数の順に並べる。
@@ -83,7 +83,7 @@ export const resolveSyncSelectOptions = <T extends object,>(
   getRawValueAt: RawValueAccessor,
   numeric = false,
 ): ColumnSelectOptionsResult | null => {
-  if (!column || !isSelectLikeColumn(column)) {
+  if (!column || !usesFilterOptions(column, column.filterType)) {
     return IDLE_SELECT_OPTIONS_RESULT;
   }
   const explicitOptions =

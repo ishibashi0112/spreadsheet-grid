@@ -59,11 +59,12 @@ describe('gridUiReducer の同値 no-op(監査 B-11)', () => {
     expect(s2.filters.columnFilters.c).toEqual({ kind: 'set', values: ['a'] });
     // 別の列は別扱い。
     expect(gridUiReducer(s1, gridActions.setColumnFilter('d', value)).filters.columnFilters.d).toBe(value);
-    // custom は参照で比べる(深い比較はしない)。
+    // custom も中身で比べる(2.5.0 から。自前のフィルター画面は押すたびに新しい値を渡すため)。
     const custom1 = gridUiReducer(initial, gridActions.setColumnFilter('x', { kind: 'custom', value: { a: 1 } }));
-    expect(gridUiReducer(custom1, gridActions.setColumnFilter('x', { kind: 'custom', value: { a: 1 } }))).not.toBe(
+    expect(gridUiReducer(custom1, gridActions.setColumnFilter('x', { kind: 'custom', value: { a: 1 } }))).toBe(
       custom1,
     );
+    expect(gridUiReducer(custom1, gridActions.setColumnFilter('x', { kind: 'custom', value: { a: 2 } }))).not.toBe(custom1);
   });
 
   it('filter/clearColumn / filter/resetAll: 何も掛かっていなければ no-op', () => {

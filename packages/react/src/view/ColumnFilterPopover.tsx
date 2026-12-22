@@ -110,7 +110,8 @@ import {
   buildDateTreeRows,
   type DateTreeRow,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateFilterTree';
-import type { GridResolvedSlot } from '../model/gridTypes';
+import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
+import { isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
@@ -132,7 +133,14 @@ export type ColumnFilterPopoverOption = {
   value: string;
 };
 
+// 追加(2.5.0 / 列の自前のフィルター画面): 列の renderFilter と、渡すもの(footer と texts はこの部品が足す)。
+export type CustomFilterView = Pick<GridFilterContext, 'value' | 'draft' | 'options'> & {
+  render: (ctx: GridFilterContext) => ReactNode;
+  actions: Pick<GridFilterContext, 'setDraft' | 'apply' | 'clear' | 'close'>;
+};
+
 type ColumnFilterPopoverProps = {
+  customFilter?: CustomFilterView | null;
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 開いている列のキー(日付の欄のカレンダーの口の ctx.columnKey)。
   columnKey?: string;
   isOpen: boolean;
@@ -1473,6 +1481,55 @@ function ComboFilterLayout({
   );
 }
 
+// 「クリア」「適用」の 2 つのボタン(今の画面のフッターと、自前のフィルター画面の ctx.footer で共有)。
+function ApplyFooterButtons({ onClear, onApply }: { onClear: () => void; onApply: () => void }) {
+  const texts = usePopupLocaleText();
+  return (
+    <>
+      <button
+        type="button"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onClear();
+        }}
+        onKeyDown={(event) => {
+          // 追加: popover 内 button の key 操作を grid 側へ流しません。
+          stopButtonKeyPropagation(event);
+          // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onClear();
+          }
+        }}
+        className="ssg-filter-btn-secondary"
+      >
+        {texts.clear}
+      </button>
+      <button
+        type="button"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onApply();
+        }}
+        onKeyDown={(event) => {
+          // 追加: popover 内 button の key 操作を grid 側へ流しません。
+          stopButtonKeyPropagation(event);
+          // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onApply();
+          }
+        }}
+        className="ssg-filter-btn-primary"
+      >
+        {texts.apply}
+      </button>
+    </>
+  );
+}
+
 // 追加: 列フィルター popover の view component です。
 export function ColumnFilterPopover({
   columnKey = '',
@@ -1519,6 +1576,7 @@ export function ColumnFilterPopover({
   onSecondConditionChange,
   onSecondConditionRemove,
   isServerSide = false,
+  customFilter = null,
 }: ColumnFilterPopoverProps) {
   const texts = usePopupLocaleText();
   // 追加(filter-ext B/C): 複合(numberSet / textSet / dateSet)の検索ボックス用ローカル ref です。
@@ -1550,10 +1608,45 @@ export function ColumnFilterPopover({
     return null;
   }
 
+  // 追加(2.5.0 / 列の自前のフィルター画面): 列の renderFilter で中身を描きます(undefined / null を返したら今の画面)。
+  const drawnFilter =
+    customFilter?.render({
+      columnKey,
+      title,
+      value: customFilter.value,
+      draft: customFilter.draft,
+      setDraft: customFilter.actions.setDraft,
+      apply: customFilter.actions.apply,
+      clear: customFilter.actions.clear,
+      close: customFilter.actions.close,
+      footer: (
+        <div className="ssg-filter-footer">
+          <ApplyFooterButtons
+            onClear={() => {
+              customFilter.actions.clear();
+              customFilter.actions.close();
+            }}
+            onApply={() => {
+              customFilter.actions.apply();
+              customFilter.actions.close();
+            }}
+          />
+        </div>
+      ),
+      options: customFilter.options,
+      texts: {
+        title: formatLocaleText(texts.filterTitle, { column: title }),
+        apply: texts.apply,
+        clear: texts.clear,
+        close: texts.close,
+      },
+    }) ?? null;
+
   const wrapperStyle: CSSProperties = {
     top: layout.top,
     left: layout.left,
-    width: layout.width,
+    // 描いた中身の画面は中身の幅に合わせます(.ssg-filter-popover--custom)。
+    ...(drawnFilter !== null ? undefined : { width: layout.width }),
     // 追加(FIT-1): viewport 内へ収める上限です(未指定は従来どおり内容なり)。
     maxHeight: layout.maxHeight,
   };
@@ -1578,6 +1671,19 @@ export function ColumnFilterPopover({
     if (event.key === 'Escape' && !isEscapePreventedInside(event.nativeEvent) && !isImeComposingKeyEvent(event.nativeEvent)) {
       event.preventDefault();
       onRequestClose();
+    }
+    // 追加(2.5.0): 描いた中身の入力欄の Enter は、打ちかけを効かせます(中の部品が先に扱った Enter と変換中は除く)。
+    if (
+      drawnFilter !== null &&
+      event.key === 'Enter' &&
+      !event.defaultPrevented &&
+      !isImeComposingKeyEvent(event.nativeEvent) &&
+      event.target instanceof Node &&
+      event.currentTarget.contains(event.target) &&
+      isApplyOnEnterTarget(event.target)
+    ) {
+      event.preventDefault();
+      customFilter?.actions.apply();
     }
   };
 
@@ -1742,7 +1848,12 @@ export function ColumnFilterPopover({
         // 追加: portal 内 paste も grid 側へ流しません。
         event.stopPropagation();
       }}
-      className={cx('ssg-filter-popover', themeClassName, popoverSlot?.className)}
+      className={cx(
+        'ssg-filter-popover',
+        drawnFilter !== null && 'ssg-filter-popover--custom',
+        themeClassName,
+        popoverSlot?.className,
+      )}
       style={{ ...popoverSlot?.style, ...wrapperStyle }}
       // 追加(1.0.1 / AP-32): 支援技術にダイアログとして伝え、見出しと同じ名前を付けます(モーダルではないので aria-modal は付けない)。
       role="dialog"
@@ -1750,312 +1861,275 @@ export function ColumnFilterPopover({
       // 追加(1.0.2 / L-10): タッチの端末では開いたときのフォーカスを入力欄ではなくここへ置きます(controller)。
       tabIndex={-1}
     >
-      <div className="ssg-filter-title">{formatLocaleText(texts.filterTitle, { column: title })}</div>
+      {drawnFilter ?? (
+        <>
+          <div className="ssg-filter-title">{formatLocaleText(texts.filterTitle, { column: title })}</div>
 
-      {(isImmediateFilter || filterType === 'select') &&
-      optionsStatus === 'collecting' ? (
-        // 追加(DS-4 #1): 大規模列(>閾値)の候補収集中です。universe 未確定のため操作 UI は出さず、
-        //   進捗のみ表示します(収集完了 = ready で本来の set / select UI へ切り替わります)。
-        // 変更(1.0.2 / 2026-11-09 実アプリの総点検 G-06): 複合列(numberSet / textSet / dateSet)は、条件の欄(dateSet の
-        //   プリセットも)を出したまま、値の一覧の位置に進捗を出します(条件は候補に依存しない。getFilterOptions の取得中と
-        //   同じ)。100 万行では数秒、条件も使えませんでした。
-        isComboFilter ? (
-          <ComboFilterLayout
-            conditionEditor={comboConditionEditor}
-            conditionActive={comboConditionActive}
-            onConditionClear={onComboConditionClear}
-            options={comboOptions}
-            setSelection={setSelection}
-            onSelectionClear={onComboSelectionClear}
-            summaryText={comboSummaryText}
-            optionsMeta={texts.filterOptionsLoadingShort}
-          >
-            <div className="ssg-filter-collecting">
-              {formatLocaleText(texts.filterCollecting, { percent: Math.round(optionsProgress * 100) })}
-            </div>
-          </ComboFilterLayout>
-        ) : (
-          <div className="ssg-filter-collecting">
-            {formatLocaleText(texts.filterCollecting, { percent: Math.round(optionsProgress * 100) })}
-          </div>
-        )
-      ) : (isImmediateFilter || filterType === 'select') && optionsPending ? (
-        // 追加(async-options): getFilterOptions からの取得中 / 失敗です。複合列は条件エディタを出したまま
-        //   Set 一覧の位置に状態を表示し(条件は候補に依存しない)、set / select は本体全体を状態表示にします。
-        isComboFilter ? (
-          <ComboFilterLayout
-            conditionEditor={comboConditionEditor}
-            conditionActive={comboConditionActive}
-            onConditionClear={onComboConditionClear}
-            options={comboOptions}
-            setSelection={setSelection}
-            onSelectionClear={onComboSelectionClear}
-            summaryText={comboSummaryText}
-            optionsMeta={optionsStatus === 'loading' ? texts.filterOptionsLoadingShort : texts.filterOptionsFailedShort}
-          >
-            <OptionsPendingBody
-              status={optionsStatus === 'loading' ? 'loading' : 'error'}
-              errorMessage={optionsErrorMessage}
-              onRetry={onOptionsRetry}
-            />
-          </ComboFilterLayout>
-        ) : (
-          <OptionsPendingBody
-            status={optionsStatus === 'loading' ? 'loading' : 'error'}
-            errorMessage={optionsErrorMessage}
-            onRetry={onOptionsRetry}
-          />
-        )
-      ) : isComboFilter ? (
-        // 追加(filter-ext B/C/D): 条件 AND 選択の複合フィルターです。条件(述語)と値(Set)を
-        //   縦に並べ、AND で結合します。チェック操作は即時適用・条件も編集で即時適用です。
-        //   条件を適用すると値の候補が連動して絞られます(候補外の選択状態は破棄せず保持)。
-        //   レイアウトは ComboFilterLayout(共有)。条件エディタと Set 本体
-        //   (フラット一覧 / 日付ツリー)だけが型ごとに異なります。
-        <ComboFilterLayout
-          conditionEditor={comboConditionEditor}
-          conditionActive={comboConditionActive}
-          onConditionClear={onComboConditionClear}
-          options={comboOptions}
-          setSelection={setSelection}
-          onSelectionClear={onComboSelectionClear}
-          summaryText={comboSummaryText}
-        >
-          {isDateSetFilter ? (
-            <DateSetFilterBody
+          {(isImmediateFilter || filterType === 'select') &&
+          optionsStatus === 'collecting' ? (
+            // 追加(DS-4 #1): 大規模列(>閾値)の候補収集中です。universe 未確定のため操作 UI は出さず、
+            //   進捗のみ表示します(収集完了 = ready で本来の set / select UI へ切り替わります)。
+            // 変更(1.0.2 / 2026-11-09 実アプリの総点検 G-06): 複合列(numberSet / textSet / dateSet)は、条件の欄(dateSet の
+            //   プリセットも)を出したまま、値の一覧の位置に進捗を出します(条件は候補に依存しない。getFilterOptions の取得中と
+            //   同じ)。100 万行では数秒、条件も使えませんでした。
+            isComboFilter ? (
+              <ComboFilterLayout
+                conditionEditor={comboConditionEditor}
+                conditionActive={comboConditionActive}
+                onConditionClear={onComboConditionClear}
+                options={comboOptions}
+                setSelection={setSelection}
+                onSelectionClear={onComboSelectionClear}
+                summaryText={comboSummaryText}
+                optionsMeta={texts.filterOptionsLoadingShort}
+              >
+                <div className="ssg-filter-collecting">
+                  {formatLocaleText(texts.filterCollecting, { percent: Math.round(optionsProgress * 100) })}
+                </div>
+              </ComboFilterLayout>
+            ) : (
+              <div className="ssg-filter-collecting">
+                {formatLocaleText(texts.filterCollecting, { percent: Math.round(optionsProgress * 100) })}
+              </div>
+            )
+          ) : (isImmediateFilter || filterType === 'select') && optionsPending ? (
+            // 追加(async-options): getFilterOptions からの取得中 / 失敗です。複合列は条件エディタを出したまま
+            //   Set 一覧の位置に状態を表示し(条件は候補に依存しない)、set / select は本体全体を状態表示にします。
+            isComboFilter ? (
+              <ComboFilterLayout
+                conditionEditor={comboConditionEditor}
+                conditionActive={comboConditionActive}
+                onConditionClear={onComboConditionClear}
+                options={comboOptions}
+                setSelection={setSelection}
+                onSelectionClear={onComboSelectionClear}
+                summaryText={comboSummaryText}
+                optionsMeta={optionsStatus === 'loading' ? texts.filterOptionsLoadingShort : texts.filterOptionsFailedShort}
+              >
+                <OptionsPendingBody
+                  status={optionsStatus === 'loading' ? 'loading' : 'error'}
+                  errorMessage={optionsErrorMessage}
+                  onRetry={onOptionsRetry}
+                />
+              </ComboFilterLayout>
+            ) : (
+              <OptionsPendingBody
+                status={optionsStatus === 'loading' ? 'loading' : 'error'}
+                errorMessage={optionsErrorMessage}
+                onRetry={onOptionsRetry}
+              />
+            )
+          ) : isComboFilter ? (
+            // 追加(filter-ext B/C/D): 条件 AND 選択の複合フィルターです。条件(述語)と値(Set)を
+            //   縦に並べ、AND で結合します。チェック操作は即時適用・条件も編集で即時適用です。
+            //   条件を適用すると値の候補が連動して絞られます(候補外の選択状態は破棄せず保持)。
+            //   レイアウトは ComboFilterLayout(共有)。条件エディタと Set 本体
+            //   (フラット一覧 / 日付ツリー)だけが型ごとに異なります。
+            <ComboFilterLayout
+              conditionEditor={comboConditionEditor}
+              conditionActive={comboConditionActive}
+              onConditionClear={onComboConditionClear}
               options={comboOptions}
               setSelection={setSelection}
-              searchInputRef={comboSearchInputRef}
-              onValueToggle={onSetValueToggle}
-              onSelectAllChange={onSetSelectAllChange}
-              onReplaceSelection={onSetReplaceSelection}
-              onRequestClose={onRequestClose}
-              isServerSide={isServerSide}
-              truncated={optionsTruncated}
-            />
-          ) : (
+              onSelectionClear={onComboSelectionClear}
+              summaryText={comboSummaryText}
+            >
+              {isDateSetFilter ? (
+                <DateSetFilterBody
+                  options={comboOptions}
+                  setSelection={setSelection}
+                  searchInputRef={comboSearchInputRef}
+                  onValueToggle={onSetValueToggle}
+                  onSelectAllChange={onSetSelectAllChange}
+                  onReplaceSelection={onSetReplaceSelection}
+                  onRequestClose={onRequestClose}
+                  isServerSide={isServerSide}
+                  truncated={optionsTruncated}
+                />
+              ) : (
+                <SetFilterBody
+                  options={comboOptions}
+                  setSelection={setSelection}
+                  searchInputRef={comboSearchInputRef}
+                  onValueToggle={onSetValueToggle}
+                  onSelectAllChange={onSetSelectAllChange}
+                  onReplaceSelection={onSetReplaceSelection}
+                  onRequestClose={onRequestClose}
+                  isServerSide={isServerSide}
+                  selectAllUsesExplicitScope
+                  truncated={optionsTruncated}
+                />
+              )}
+            </ComboFilterLayout>
+          ) : isSetFilter ? (
+            // 追加(12-A): AG Grid の Set Filter 相当 UI です(チェック操作は即時適用)。
             <SetFilterBody
-              options={comboOptions}
+              options={selectOptions}
               setSelection={setSelection}
-              searchInputRef={comboSearchInputRef}
+              searchInputRef={textInputRef}
               onValueToggle={onSetValueToggle}
               onSelectAllChange={onSetSelectAllChange}
               onReplaceSelection={onSetReplaceSelection}
               onRequestClose={onRequestClose}
               isServerSide={isServerSide}
-              selectAllUsesExplicitScope
               truncated={optionsTruncated}
             />
+          ) : filterType === 'number' ? (
+            // 変更(filter-ext A): 旧「>=10 / 10..20」式テキスト入力を演算子セレクト + 値入力へ
+            //   刷新します(保存形式 kind:'number' は不変)。演算子で値入力の個数が決まります
+            //   (範囲 = 2 / 空白・空白でない = 0 / 他 = 1)。適用は従来どおりフッター / Enter です。
+            // 変更(filter-ext B): エディタ本体は NumberConditionEditor へ抽出しました(numberSet と共有)。
+            <>
+              <NumberConditionEditor
+                draft={numberDraft}
+                valueInputRef={textInputRef}
+                onDraftChange={onNumberConditionDraftChange}
+                onKeyDown={handleConditionKeyDown}
+              />
+              {secondConditionSection}
+            </>
+          ) : (filterType === 'text' || filterType === 'date') && textConditionDraft !== null ? (
+            // 追加(1.17.0 / 2 つの条件): 2 つの条件の列と「含む」以外の条件の列は、条件の選択 + 値(textSet の条件と同じ欄)。
+            //   適用はフッター / Enter(今の text と同じ)。
+            <>
+              <TextConditionEditor
+                draft={textDraft}
+                valueInputRef={textInputRef}
+                onDraftChange={onTextConditionDraftChange}
+                onKeyDown={handleConditionKeyDown}
+              />
+              {secondConditionSection}
+            </>
+          ) : filterType === 'select' ? (
+            <>
+              <select
+                ref={selectRef}
+                value={draftValue}
+                onChange={(event) => onDraftChange(event.target.value)}
+                onKeyDown={(event) => {
+                  // 追加: select 内操作を grid 側へ伝播させません。
+                  event.stopPropagation();
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    onApply();
+                    return;
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    onRequestClose();
+                  }
+                }}
+                className="ssg-filter-select"
+              >
+                <option value="">{texts.filterAll}</option>
+                {selectOptions.map((option) => (
+                  <option key={`${title}-${option.value}`} value={option.value}>
+                    {displayOptionLabel(option.value, option.label, texts.blank)}
+                  </option>
+                ))}
+              </select>
+              <div className="ssg-filter-meta">
+                {formatLocaleText(texts.filterOptionCount, { count: selectOptions.length })}
+                {optionsTruncated && <TruncatedNote />}
+              </div>
+            </>
+          ) : (
+            // 変更(filter-ext A): number が専用分岐(演算子セレクト)へ独立したため、
+            //   ここは text / date / custom の部分一致テキスト入力だけになりました。
+            <>
+              <input
+                ref={textInputRef}
+                type="text"
+                value={draftValue}
+                onChange={(event) => onDraftChange(event.target.value)}
+                onKeyDown={(event) => {
+                  // 追加: filter input 内入力を grid 側へ伝播させません。
+                  event.stopPropagation();
+                  // 追加(ime-fix): IME 変換中の Enter / Escape は変換操作なので適用 / クローズしません。
+                  if (isImeComposingKeyEvent(event.nativeEvent)) {
+                    return;
+                  }
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    onApply();
+                    return;
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    onRequestClose();
+                  }
+                }}
+                placeholder={texts.filterTextPlaceholder}
+                // 追加(1.0.1 / AP-32): 読み上げの名前(これまでは placeholder だけ)。
+                aria-label={texts.filterTextPlaceholder}
+                className="ssg-filter-input"
+              />
+              <div className="ssg-filter-meta ssg-filter-meta--ellipsis">
+                {texts.filterTextHint}
+              </div>
+            </>
           )}
-        </ComboFilterLayout>
-      ) : isSetFilter ? (
-        // 追加(12-A): AG Grid の Set Filter 相当 UI です(チェック操作は即時適用)。
-        <SetFilterBody
-          options={selectOptions}
-          setSelection={setSelection}
-          searchInputRef={textInputRef}
-          onValueToggle={onSetValueToggle}
-          onSelectAllChange={onSetSelectAllChange}
-          onReplaceSelection={onSetReplaceSelection}
-          onRequestClose={onRequestClose}
-          isServerSide={isServerSide}
-          truncated={optionsTruncated}
-        />
-      ) : filterType === 'number' ? (
-        // 変更(filter-ext A): 旧「>=10 / 10..20」式テキスト入力を演算子セレクト + 値入力へ
-        //   刷新します(保存形式 kind:'number' は不変)。演算子で値入力の個数が決まります
-        //   (範囲 = 2 / 空白・空白でない = 0 / 他 = 1)。適用は従来どおりフッター / Enter です。
-        // 変更(filter-ext B): エディタ本体は NumberConditionEditor へ抽出しました(numberSet と共有)。
-        <>
-          <NumberConditionEditor
-            draft={numberDraft}
-            valueInputRef={textInputRef}
-            onDraftChange={onNumberConditionDraftChange}
-            onKeyDown={handleConditionKeyDown}
-          />
-          {secondConditionSection}
-        </>
-      ) : (filterType === 'text' || filterType === 'date') && textConditionDraft !== null ? (
-        // 追加(1.17.0 / 2 つの条件): 2 つの条件の列と「含む」以外の条件の列は、条件の選択 + 値(textSet の条件と同じ欄)。
-        //   適用はフッター / Enter(今の text と同じ)。
-        <>
-          <TextConditionEditor
-            draft={textDraft}
-            valueInputRef={textInputRef}
-            onDraftChange={onTextConditionDraftChange}
-            onKeyDown={handleConditionKeyDown}
-          />
-          {secondConditionSection}
-        </>
-      ) : filterType === 'select' ? (
-        <>
-          <select
-            ref={selectRef}
-            value={draftValue}
-            onChange={(event) => onDraftChange(event.target.value)}
-            onKeyDown={(event) => {
-              // 追加: select 内操作を grid 側へ伝播させません。
-              event.stopPropagation();
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                onApply();
-                return;
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                onRequestClose();
-              }
-            }}
-            className="ssg-filter-select"
-          >
-            <option value="">{texts.filterAll}</option>
-            {selectOptions.map((option) => (
-              <option key={`${title}-${option.value}`} value={option.value}>
-                {displayOptionLabel(option.value, option.label, texts.blank)}
-              </option>
-            ))}
-          </select>
-          <div className="ssg-filter-meta">
-            {formatLocaleText(texts.filterOptionCount, { count: selectOptions.length })}
-            {optionsTruncated && <TruncatedNote />}
-          </div>
-        </>
-      ) : (
-        // 変更(filter-ext A): number が専用分岐(演算子セレクト)へ独立したため、
-        //   ここは text / date / custom の部分一致テキスト入力だけになりました。
-        <>
-          <input
-            ref={textInputRef}
-            type="text"
-            value={draftValue}
-            onChange={(event) => onDraftChange(event.target.value)}
-            onKeyDown={(event) => {
-              // 追加: filter input 内入力を grid 側へ伝播させません。
-              event.stopPropagation();
-              // 追加(ime-fix): IME 変換中の Enter / Escape は変換操作なので適用 / クローズしません。
-              if (isImeComposingKeyEvent(event.nativeEvent)) {
-                return;
-              }
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                onApply();
-                return;
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                onRequestClose();
-              }
-            }}
-            placeholder={texts.filterTextPlaceholder}
-            // 追加(1.0.1 / AP-32): 読み上げの名前(これまでは placeholder だけ)。
-            aria-label={texts.filterTextPlaceholder}
-            className="ssg-filter-input"
-          />
-          <div className="ssg-filter-meta ssg-filter-meta--ellipsis">
-            {texts.filterTextHint}
+
+          {/* 変更(12-A): set フィルターは即時適用のため現在値テキスト行を出しません
+              (選択件数カウンタを SetFilterBody 側で表示します)。
+              変更(filter-ext B): numberSet も同様(複合サマリー行を上に表示済み)。 */}
+          {!isImmediateFilter && (
+            <div className="ssg-filter-meta ssg-filter-meta--ellipsis">
+              {formatLocaleText(texts.filterCurrentValue, { value: currentValueText })}
+            </div>
+          )}
+
+          <div className="ssg-filter-footer">
+            {isImmediateFilter ? (
+              // 変更(12-A): set フィルターは即時適用のため「適用」を持ちません。
+              //             クリアは popover を閉じず全選択へ戻し、閉じるで終了します。
+              <>
+                <button
+                  type="button"
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onSetClear();
+                  }}
+                  onKeyDown={(event) => {
+                    // 追加: popover 内 button の key 操作を grid 側へ流しません。
+                    stopButtonKeyPropagation(event);
+                    // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onSetClear();
+                    }
+                  }}
+                  className="ssg-filter-btn-secondary"
+                >
+                  {texts.clear}
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onRequestClose();
+                  }}
+                  onKeyDown={(event) => {
+                    stopButtonKeyPropagation(event);
+                    // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onRequestClose();
+                    }
+                  }}
+                  className="ssg-filter-btn-primary"
+                >
+                  {texts.close}
+                </button>
+              </>
+            ) : (
+              <ApplyFooterButtons onClear={onClear} onApply={onApply} />
+            )}
           </div>
         </>
       )}
-
-      {/* 変更(12-A): set フィルターは即時適用のため現在値テキスト行を出しません
-          (選択件数カウンタを SetFilterBody 側で表示します)。
-          変更(filter-ext B): numberSet も同様(複合サマリー行を上に表示済み)。 */}
-      {!isImmediateFilter && (
-        <div className="ssg-filter-meta ssg-filter-meta--ellipsis">
-          {formatLocaleText(texts.filterCurrentValue, { value: currentValueText })}
-        </div>
-      )}
-
-      <div className="ssg-filter-footer">
-        {isImmediateFilter ? (
-          // 変更(12-A): set フィルターは即時適用のため「適用」を持ちません。
-          //             クリアは popover を閉じず全選択へ戻し、閉じるで終了します。
-          <>
-            <button
-              type="button"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onSetClear();
-              }}
-              onKeyDown={(event) => {
-                // 追加: popover 内 button の key 操作を grid 側へ流しません。
-                stopButtonKeyPropagation(event);
-                // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onSetClear();
-                }
-              }}
-              className="ssg-filter-btn-secondary"
-            >
-              {texts.clear}
-            </button>
-            <button
-              type="button"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onRequestClose();
-              }}
-              onKeyDown={(event) => {
-                stopButtonKeyPropagation(event);
-                // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onRequestClose();
-                }
-              }}
-              className="ssg-filter-btn-primary"
-            >
-              {texts.close}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onClear();
-              }}
-              onKeyDown={(event) => {
-                // 追加: popover 内 button の key 操作を grid 側へ流しません。
-                stopButtonKeyPropagation(event);
-                // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onClear();
-                }
-              }}
-              className="ssg-filter-btn-secondary"
-            >
-              {texts.clear}
-            </button>
-            <button
-              type="button"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onApply();
-              }}
-              onKeyDown={(event) => {
-                // 追加: popover 内 button の key 操作を grid 側へ流しません。
-                stopButtonKeyPropagation(event);
-                // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onApply();
-                }
-              }}
-              className="ssg-filter-btn-primary"
-            >
-              {texts.apply}
-            </button>
-          </>
-        )}
-      </div>
     </div>
     </FilterDateColumnContext.Provider>,
     popupContainer,

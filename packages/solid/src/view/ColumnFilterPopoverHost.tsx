@@ -13,9 +13,9 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/filterPopoverCommands';
 import {
   createSelectOptionsCollector,
-  isSelectLikeFilterType,
   resolveSyncSelectOptions,
   selectCollectorResult,
+  usesFilterOptions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
 import { resolveMultiSelectFilterOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import {
@@ -39,6 +39,11 @@ import { usesTextFilterOperators } from '@ishibashi0112/spreadsheet-grid-core/in
 import { normalizeDateFilterPresets } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateFilterPresets';
 import { formatLocaleText, type FeatureLocaleText, type ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_FILTERING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import {
+  buildFilterOptions,
+  hasCustomFilterView,
+  readCustomFilterValue,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { ColumnFilterValue } from '@ishibashi0112/spreadsheet-grid-core';
@@ -46,7 +51,7 @@ import type { GridResolvedSlot } from '../model/gridTypes';
 import { connectController } from '../primitives/controller';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import type { FilterPopover } from '../primitives/filterPopover';
-import type { ColumnFilterDateInputRenderer } from './ColumnFilterPopover';
+import type { ColumnFilterDateInputRenderer, CustomFilterView } from './ColumnFilterPopover';
 import type { FilterPopoverViews } from './lazyPopups';
 import type { FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
 import type { JSX } from '@solidjs/web';
@@ -116,7 +121,7 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     return (
       props.getFilterOptions != null &&
       column != null &&
-      isSelectLikeFilterType(openedType()) &&
+      usesFilterOptions(column, openedType()) &&
       !(column.filterOptions && column.filterOptions.length > 0)
     );
   });
@@ -195,6 +200,9 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     // 追加(1.17.0 / 2 つの条件)
     updateSecondDraft: filterPopover.updateSecondDraft,
     patchDrafts: filterPopover.patchDrafts,
+    // 追加(2.5.0 / 列の自前のフィルター画面)
+    readPopoverState: filterPopover.readState,
+    updateCustomDraft: filterPopover.updateCustomDraft,
   }), 'render', 'filterPopoverCommands');
 
   const texts = () => props.localeTexts as FilteringTexts;
@@ -232,6 +240,45 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     return column && value && isActiveColumnFilterValue(value)
       ? describeColumnFilterValue(value, createColumnFilterDescribeOptions(column, props.localeTexts))
       : props.localeTexts.filterNone;
+  });
+  // 追加(2.5.0 / 列の自前のフィルター画面): 描く関数(関数が替わったときだけ替わる)と、渡すもの(画面の部品が footer と文言を足す)。
+  //   値・打ちかけ・候補はそれぞれ別の memo なので、読んだ項目が替わったときだけ、読んだ所が描き直ります。
+  const customFilterRender = createMemo<{ render: CustomFilterView['render'] | null }>(
+    () => {
+      const column = openedColumn();
+      const type = openedType();
+      return {
+        render: column?.renderFilter !== undefined && type !== null && hasCustomFilterView(type, column) ? column.renderFilter : null,
+      };
+    },
+    { equals: sameFields },
+  );
+  const customFilterValue = createMemo(() => {
+    const key = openedOptionsKey();
+    return key === null ? undefined : readCustomFilterValue(props.columnFilters[key]);
+  });
+  const customFilterDraft = createMemo(() => {
+    const draft = filterPopover.state()?.customDraft ?? null;
+    return draft === null ? customFilterValue() : draft.value;
+  });
+  const customFilterOptions = createMemo(() => {
+    const column = openedColumn();
+    return column !== null && usesFilterOptions(column, openedType())
+      ? buildFilterOptions(optionsResult(), usesAsyncOptions() ? asyncSource.retry : undefined)
+      : null;
+  });
+  const customFilter = createMemo<CustomFilterView | null>(() => {
+    const { render } = customFilterRender();
+    const key = openedOptionsKey();
+    return render === null || key === null
+      ? null
+      : {
+          render,
+          actions: commands.getCustomFilterActions(key),
+          value: customFilterValue,
+          draft: customFilterDraft,
+          options: customFilterOptions,
+        };
   });
   // 日付の入力欄の差し替え(columnKey はここで足す)。
   const renderDateInput = createMemo<ColumnFilterDateInputRenderer | undefined>(() => {
@@ -319,6 +366,9 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
                           onSecondConditionAdd={commands.handleSecondConditionAdd}
                           onSecondConditionChange={commands.handleSecondConditionChange}
                           onSecondConditionRemove={commands.handleSecondConditionRemove}
+                          // 追加(2.5.0 / 列の自前のフィルター画面)
+                          columnKey={columnKey}
+                          customFilter={customFilter()}
                         />
                       </FilterDateColumnContext>
                     )}

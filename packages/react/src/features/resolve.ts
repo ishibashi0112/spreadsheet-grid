@@ -187,6 +187,8 @@ const INERT_FILTER_POPOVER = {
   updateFilterPopoverDateDraft: noop,
   updateFilterPopoverSecondDraft: noop,
   patchFilterPopoverDrafts: noop,
+  updateFilterPopoverCustomDraft: noop,
+  readFilterPopoverSnapshot: () => ({ state: null, layout: null }),
   resolveColumnFilterType: (column: { filterType?: ColumnFilterUiType | 'auto' | undefined }): ColumnFilterUiType =>
     column.filterType === undefined || column.filterType === 'auto' ? 'text' : column.filterType,
 };

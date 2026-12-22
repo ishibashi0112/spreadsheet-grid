@@ -4752,6 +4752,13 @@
   .ssg-filter-popover > * {
     flex: none;
   }
+  /* 追加(2.5.0 / ポップアップの差し替え口の 3 回目): 列の renderFilter で中身を描いた画面の枠は中身の幅に合わせます(画面の幅は
+     超えない。位置は描いた後の幅で決める = core の filterPopoverController)。画面より背の高い中身は枠の中で縦に流します。 */
+  .ssg-filter-popover--custom {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    overflow-y: auto;
+  }
   /* 追加(1.0.2 / L-10): タッチの端末で開いたときはポップオーバーそのものにフォーカスを置くので、その枠は出しません。 */
   .ssg-filter-popover:focus {
     outline: none;
