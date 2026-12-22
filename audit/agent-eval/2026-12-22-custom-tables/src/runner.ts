@@ -65,6 +65,8 @@ export type RunRecord = {
   status: 'pass' | 'fail' | 'error' | 'stopped';
   check: CheckResult | null;
   answer: string;
+  // 頼みごとの答え(続けて頼んだときは 2 つ以上)。
+  answers: string[];
   thinking: string[];
   stopReason: string;
   rounds: number;
@@ -179,10 +181,11 @@ export const runCase = async (args: RunCaseArgs): Promise<RunRecord> => {
   const record: RunRecord = {
     caseId: evalCase.id,
     model: model.id,
-    request: evalCase.request,
+    request: [evalCase.request, ...(evalCase.followUps ?? []).map((next) => next.request)].join(' → '),
     status: 'error',
     check: null,
     answer: '',
+    answers: [],
     thinking: [],
     stopReason: '',
     rounds: 0,
@@ -201,7 +204,8 @@ export const runCase = async (args: RunCaseArgs): Promise<RunRecord> => {
       if (result.error) throw new Error(result.error);
       await waitFrames(4);
       record.answer = result.unsupported ? `できないこと: ${result.unsupported}` : '';
-      record.check = evalCase.check(api, record.answer);
+      record.answers.push(record.answer);
+      record.check = evalCase.check(api, record.answer, record.answers);
       record.status = record.check.pass ? 'pass' : 'fail';
       record.costUsd = costOf(record.usage, model);
       record.ms = Math.round(performance.now() - started);
@@ -210,8 +214,9 @@ export const runCase = async (args: RunCaseArgs): Promise<RunRecord> => {
     // 道具の定義はこの頼みの初めに 1 回読む(アプリが道具を登録したときと同じ)。
     const definitions = api.tools.definitions;
     const messages: MessageParam[] = [{ role: 'user', content: evalCase.request }];
-    const texts: string[] = [];
+    let texts: string[] = [];
     let finished = false;
+    const followUps = [...(evalCase.followUps ?? [])];
     while (record.rounds < settings.maxRounds) {
       if (signal.aborted) {
         record.status = 'stopped';
@@ -266,9 +271,19 @@ export const runCase = async (args: RunCaseArgs): Promise<RunRecord> => {
       // 考えた跡の塊も含めて、返ってきた中身をそのまま積む。
       messages.push({ role: 'assistant', content: response.content as ContentBlockParam[] });
       if (response.stop_reason !== 'tool_use' || toolUses.length === 0) {
-        finished = true;
         record.answer = roundTexts.join('').trim() || texts.join('\n').trim();
-        break;
+        record.answers.push(record.answer);
+        const next = followUps.shift();
+        if (!next) {
+          finished = true;
+          break;
+        }
+        // 同じ会話で続けて頼む(その前に、利用者が画面で操作することもある)。
+        next.before?.(api);
+        await waitFrames(3);
+        messages.push({ role: 'user', content: next.request });
+        texts = [];
+        continue;
       }
       // 並んで来た呼び出しは順に実行し、結果を 1 つの user のメッセージで返す。
       const results: ToolResultBlockParam[] = [];
@@ -301,8 +316,9 @@ export const runCase = async (args: RunCaseArgs): Promise<RunRecord> => {
       record.answer = texts.join('\n').trim();
     }
     await waitFrames(4);
-    record.check = evalCase.check(api, record.answer);
-    record.status = record.check.pass ? 'pass' : 'fail';
+    record.check = evalCase.check(api, record.answer, record.answers);
+    // 続けての頼みまで終わらなかったときは、表がたまたま合っていても通ったことにしない。
+    record.status = record.check.pass && finished ? 'pass' : 'fail';
   } catch (error) {
     if (signal.aborted) record.status = 'stopped';
     else {

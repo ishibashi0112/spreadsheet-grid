@@ -265,6 +265,18 @@ describe('列の ai', () => {
     });
   });
 
+  it('検索は値の文字を照らすので、ai.read のある表で検索を掛けた結果には、0 件を「無い」と読まないための知らせを添える', async () => {
+    const search = (text: string | null) => ({ mode: 'refine', filters: [], sort: null, search: text, hide: [], show: [], customFilters: [] });
+    const { call } = setup(aiColumns);
+    // 画面と read_rows では「承認済み」、値は 'a'。
+    const output = await call('set_view', search('承認済み'));
+    expect(output).toMatchObject({ ok: true, rowCounts: { shown: 0, total: 3 }, searchNote: { columns: ['owner', 'status', 'tags'] } });
+    expect((output.searchNote as { note: string }).note).toContain('grid_read_rows');
+    expect(await call('set_view', search(''))).not.toHaveProperty('searchNote');
+    cleanup();
+    expect(await setup(plainColumns).call('set_view', search('申請1'))).not.toHaveProperty('searchNote');
+  });
+
   it('read が投げたセルは空にして unreadable に入れる(ほかのセルは読める)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const columns = withAi({
@@ -402,6 +414,23 @@ describe('アプリの操作(actions)', () => {
     expect(await call('recalculate')).toMatchObject({ ok: true, result: 0 });
     expect(definitionOf(agent, 'recalculate').inputSchema).toMatchObject({ properties: {} });
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('件数は、操作で行の数が変わったときだけ返す(変わらない件数を「操作の対象の件数」と読ませない)', async () => {
+    const { call } = setup(aiColumns, {
+      confirm: () => true,
+      actions: [
+        { name: 'send', title: '送る', description: 'Send.', target: 'table', run: () => {} },
+        {
+          name: 'archive',
+          title: 'しまう',
+          description: 'Archive.',
+          run: ({ rowKeys }) => flushSync(() => setCurrentRows((rows) => rows.filter((row) => !rowKeys.includes(row.id)))),
+        },
+      ],
+    });
+    expect(await call('send')).toEqual({ ok: true });
+    expect(await call('archive', { rowKeys: ['R2'] })).toMatchObject({ ok: true, done: 1, rowCounts: { shown: 2, total: 2 } });
   });
 
   it('聞いている間に行が変わったら行わない', async () => {

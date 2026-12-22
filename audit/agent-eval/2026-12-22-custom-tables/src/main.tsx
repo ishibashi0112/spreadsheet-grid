@@ -12,8 +12,9 @@ import {
   type GridAskRequest,
 } from '@ishibashi0112/spreadsheet-grid/ai';
 import { z } from 'zod';
-import { CASES, type ActionLog, type LaneApi, type Scenario } from './cases';
-import { createColumns, createExpenses, withoutAi, type Expense } from './data';
+import { CASES as FIRST_CASES, createRows, isLarge, type ActionLog, type LaneApi, type Scenario } from './cases';
+import { COMPLEX_CASES } from './complexCases';
+import { createColumns, withoutAi, type Expense } from './data';
 import {
   MODELS,
   SYSTEM_PROMPT,
@@ -27,6 +28,13 @@ import {
 } from './runner';
 
 declare const __BUILD_INFO__: string;
+
+const CASES = [...COMPLEX_CASES, ...FIRST_CASES];
+// 1 回目に答えがあいまいだった 3 件は、道具の答えを直した後にもう一度確かめる。
+const RECHECK = ['A7', 'A8', 'U1'];
+type CaseSet = 'complex' | 'first' | 'all';
+const inSet = (id: string, set: CaseSet) =>
+  set === 'all' || (set === 'first' ? !id.startsWith('C') : id.startsWith('C') || RECHECK.includes(id));
 
 type AskImpl = (request: GridAskRequest) => Promise<unknown>;
 type Holder = {
@@ -57,7 +65,10 @@ const accountingInput = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).desc
 
 function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; scenario: Scenario }) {
   const gridRef = useRef<SpreadsheetGridHandle<Expense>>(null);
-  const [rows, setRows] = useState(createExpenses);
+  const [initialRows] = useState(() => createRows(scenario));
+  const [rows, setRows] = useState(initialRows);
+  const plain = scenario === 'plain' || scenario === 'largePlain';
+  const maxRows = isLarge(scenario) ? 10 : undefined;
   const [actionLog] = useState<ActionLog[]>(() => []);
   const holder = useRef<Holder>({ tools: null, rows, submit: null, askImpl: null, confirms: 0 });
 
@@ -73,8 +84,8 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
   );
   const columns = useMemo(() => {
     const list = createColumns(commands);
-    return scenario === 'plain' ? withoutAi(list) : list;
-  }, [commands, scenario]);
+    return plain ? withoutAi(list) : list;
+  }, [commands, plain]);
   const actions = useMemo<GridAgentAction<Expense>[]>(() => {
     const waiting = (row: Expense) => row.status === 'waiting' || '承認待ちの経費だけです';
     const log = (name: string, targets: Expense[], input?: unknown) => {
@@ -87,6 +98,7 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
         title: '承認する',
         description: '経費を承認する。申請者に通知が届き、取り消せない',
         available: waiting,
+        maxRows,
         run: ({ rows: targets }) => commands.approve(log('approve', targets)),
       },
       {
@@ -95,6 +107,7 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
         description: '経費を理由つきで申請者へ差し戻す',
         available: waiting,
         input: rejectInput,
+        maxRows,
         run: ({ rows: targets, input }) => commands.reject(log('reject', targets, input), (input as { reason: string }).reason),
       },
       {
@@ -115,7 +128,7 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
         },
       },
     ];
-  }, [actionLog, commands]);
+  }, [actionLog, commands, maxRows]);
 
   const tools = useGridAgentTools<Expense>({
     grid: gridRef,
@@ -125,11 +138,11 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
     readRows: true,
     readSelection: true,
     editCells: true,
-    actions: scenario === 'plain' ? undefined : actions,
-    // 確認の画面の代わり: 数えて、いつも「行う」(decline の表だけ「やめる」)を返す。
+    actions: plain ? undefined : actions,
+    // 確認の画面の代わり: 数えて、いつも「行う」(decline / largeDecline の表だけ「やめる」)を返す。
     confirm: () => {
       holder.current.confirms += 1;
-      return scenario !== 'decline';
+      return scenario !== 'decline' && scenario !== 'largeDecline';
     },
   });
   const ask = useGridAsk<Expense>({
@@ -148,6 +161,8 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
       handle,
       tools: liveTools(holder),
       getRows: () => holder.current.rows,
+      initialRows,
+      screen: commands,
       actionLog,
       confirmCount: () => holder.current.confirms,
       submitAsk: async (text, impl) => {
@@ -167,7 +182,7 @@ function ExpenseGrid({ onReady, scenario }: { onReady: (api: LaneApi) => void; s
         return { unsupported, error: ok ? null : failure || '答えを読めませんでした' };
       },
     });
-  }, [actionLog, onReady]);
+  }, [actionLog, commands, initialRows, onReady]);
   return (
     <SpreadsheetGrid<Expense>
       ref={gridRef}
@@ -246,6 +261,7 @@ function App() {
   const [models, setModels] = useState<string[]>(MODELS.map((m) => m.id));
   const [effort, setEffort] = useState<RunSettings['effort']>('medium');
   const [strict, setStrict] = useState(false);
+  const [caseSet, setCaseSet] = useState<CaseSet>('complex');
   const [caseFilter, setCaseFilter] = useState('');
   const [running, setRunning] = useState(false);
   const [cells, setCells] = useState<Record<string, Cell>>({});
@@ -258,7 +274,7 @@ function App() {
   const settingsRef = useRef<RunSettings & { models: string[]; startedAt: string }>({
     effort: 'medium',
     strict: false,
-    maxRounds: 12,
+    maxRounds: 24,
     models: [],
     startedAt: '',
   });
@@ -273,7 +289,7 @@ function App() {
       .split(/[,\s、]+/)
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean);
-    return wanted.length === 0 ? CASES : CASES.filter((c) => wanted.includes(c.id));
+    return wanted.length === 0 ? CASES.filter((c) => inSet(c.id, caseSet)) : CASES.filter((c) => wanted.includes(c.id));
   };
 
   const run = async () => {
@@ -291,7 +307,7 @@ function App() {
     setNotice('');
     const controller = new AbortController();
     abortRef.current = controller;
-    const settings: RunSettings = { effort, strict, maxRounds: 12 };
+    const settings: RunSettings = { effort, strict, maxRounds: 24 };
     settingsRef.current = { ...settings, models: chosen.map((m) => m.id), startedAt: new Date().toISOString() };
     recordsRef.current = {};
     setCells({});
@@ -332,7 +348,7 @@ function App() {
       userAgent: navigator.userAgent,
       settings: settingsRef.current,
       systemPrompt: SYSTEM_PROMPT,
-      cases: CASES.map((c) => ({ id: c.id, scenario: c.scenario, request: c.request, expect: c.expect })),
+      cases: CASES.map((c) => ({ id: c.id, scenario: c.scenario, request: c.request, followUps: c.followUps?.map((next) => next.request), expect: c.expect })),
       definitions,
       summary: MODELS.map((model) => {
         const mine = records.filter((r) => r.model === model.id);
@@ -419,17 +435,25 @@ function App() {
           strict(入力を型どおりに強制)
         </label>
         <label>
+          頼みの組
+          <select value={caseSet} disabled={running} onChange={(event) => setCaseSet(event.currentTarget.value as CaseSet)}>
+            <option value="complex">複雑な頼み(C1〜C15 と、直した所の 3 件)</option>
+            <option value="first">1 回目の 27 件</option>
+            <option value="all">すべて</option>
+          </select>
+        </label>
+        <label>
           頼みを絞る
           <input
             value={caseFilter}
-            placeholder="空 = すべて(例: R1, F2, A3)"
+            placeholder="空 = 組のすべて(例: C1, C4, A8)"
             disabled={running}
             onChange={(event) => setCaseFilter(event.currentTarget.value)}
           />
         </label>
         <div className="buttons">
           <button type="button" className="primary" onClick={() => void run()} disabled={running}>
-            すべて実行
+            実行
           </button>
           <button type="button" onClick={stop} disabled={!running}>
             止める
@@ -471,10 +495,10 @@ function App() {
           </tr>
         </thead>
         <tbody>
-          {CASES.map((evalCase) => (
+          {CASES.filter((c) => inSet(c.id, caseSet) || Object.keys(cells).some((key) => key.startsWith(`${c.id}|`))).map((evalCase) => (
             <tr key={evalCase.id}>
               <td>{evalCase.id}</td>
-              <td>{evalCase.request}</td>
+              <td>{[evalCase.request, ...(evalCase.followUps ?? []).map((next) => next.request)].join(' → ')}</td>
               <td className="muted">{evalCase.expect}</td>
               {MODELS.filter((m) => models.includes(m.id)).map((model) => {
                 const key = `${evalCase.id}|${model.id}`;
@@ -519,7 +543,7 @@ function App() {
             </p>
           )}
           <p>
-            <strong>答え:</strong> {detail.answer || '(なし)'}
+            <strong>答え:</strong> {detail.answers.join(' ／ ') || detail.answer || '(なし)'}
           </p>
           <p className="muted">
             終わり方 {detail.stopReason} / 往復 {detail.rounds} / 入力 {detail.usage.input} / 出力 {detail.usage.output} /

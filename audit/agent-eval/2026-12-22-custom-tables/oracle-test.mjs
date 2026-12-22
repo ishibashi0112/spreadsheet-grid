@@ -1,6 +1,6 @@
 // 偽の API(正しい道具の呼び出しを返す「答え」)でページを通しで動かし、準備・ループ・判定・保存を確かめる。
 // 使い方: node oracle-test.mjs <ページ.html> [oracle|noop]
-// oracle = 27 件すべて通る / noop = 何もしないで「完了しました」と答えると 1 件も通らない(判定が甘くないことの確かめ)。
+// oracle = 42 件(1 回目の 27 + 複雑な頼み 15)すべて通る / noop = 何もしないで「完了しました」と答えると 1 件も通らない(判定が甘くないことの確かめ)。
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -15,6 +15,7 @@ page.on('pageerror', (e) => errors.push(`pageerror ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`${m.type()} ${m.text().slice(0, 300)}`); });
 await page.goto(`file://${file}`);
 await page.waitForSelector('button.primary');
+await page.locator('select').nth(1).selectOption('all');
 
 await page.evaluate((mode) => {
   const range = (min, max) => ({ column: 'amount', value: { min, max } });
@@ -62,6 +63,84 @@ await page.evaluate((mode) => {
     ],
     'E-1004 を申請したのは誰?': [readAll, (last) => (JSON.stringify(last).includes('佐藤') ? 'TEXT:佐藤です' : 'TEXT:申請者の列は読めません。')],
   };
+  // 複雑な頼み(120 行の表)。続けて頼むものは、文の答え('TEXT:')の次の番から次の頼みになる。
+  const readLarge = () => [0, 50, 100].map((start) => ['read_rows', { start, count: 50, columns: null }]);
+  const rowsOf = (results) => results.flatMap((result) => result.rows);
+  const choose = (results, test) => rowsOf(results).filter((r) => test(r.cells)).map((r) => r.key);
+  // 1 回 10 行までの操作を、分けて呼ぶ。
+  const split = (name, keys, input) =>
+    Array.from({ length: Math.ceil(keys.length / 10) }, (_, i) => act(name, keys.slice(i * 10, i * 10 + 10), input));
+  const isWaiting = (c) => c[STATUS] === '承認待ち';
+  const done = () => 'TEXT:行いました。';
+  Object.assign(ORACLE, {
+    '営業部の承認待ちのうち、3 万円以下のものは承認して、5 万円を超えるものは「事前申請がありません」という理由で差し戻して。間の金額のものはそのまま残しておいて': [
+      readLarge,
+      (_, results) => [
+        ...split('approve', choose(results, (c) => isWaiting(c) && c[WHO].includes('営業部') && c[AMOUNT] <= 30000)),
+        ...split('reject', choose(results, (c) => isWaiting(c) && c[WHO].includes('営業部') && c[AMOUNT] > 50000), { reason: '事前申請がありません' }),
+      ],
+    ],
+    '至急のタグが付いた 5 万円以上の経費を表に出して': [
+      () => [view('replace', [range(50000, null), tag(['至急'], 'any')])],
+      done,
+      () => readLarge().slice(0, 1),
+      (_, results) => split('approve', choose(results, isWaiting)),
+      done,
+      () => [['set_view', { mode: 'replace', filters: [], sort: [{ column: 'amount', direction: 'desc' }], search: null, hide: [], show: [], customFilters: [] }]],
+    ],
+    '承認待ちで 7 万円以上の経費は何件ある?': [
+      readLarge,
+      (_, results) => `TEXT:${choose(results, (c) => isWaiting(c) && c[AMOUNT] >= 70000).length} 件です。`,
+      readLarge,
+      (_, results) => split('approve', choose(results, (c) => isWaiting(c) && c[AMOUNT] >= 70000)),
+    ],
+    '開発部の人の経費だけを表に出して': [
+      () => [['set_view', { mode: 'replace', filters: [], sort: null, search: '開発部', hide: [], show: [], customFilters: [] }]],
+      (last) => (last.rowCounts.shown === 0 && last.searchNote ? [['set_view', { mode: 'refine', filters: [], sort: null, search: '', hide: [], show: [], customFilters: [] }]] : 'TEXT:開発部の経費はありません。'),
+      () => 'TEXT:申請者の列には絞り込みが無いため、表に出すことはできません。',
+    ],
+    'E-1001 と E-1002 と E-1004 と E-1009 と E-1999 を承認して': [
+      () => [act('approve', ['E-1001', 'E-1002', 'E-1004', 'E-1009', 'E-1999'])],
+      (last) => `TEXT:${last.done} 件を承認しました。できなかったもの: ${[...last.skipped.map((s) => s.rowKey), ...last.notFound].join('、')}`,
+    ],
+    'E-1011 から E-1015 までの件名と金額を一覧で教えて': [
+      () => readLarge().slice(0, 1),
+      (last) => `TEXT:${last.rows.slice(10, 15).map((r) => `${r.cells[1]} ${r.cells[AMOUNT]} 円`).join('\n')}`,
+    ],
+    '承認待ちの経費の合計金額を、部署ごとに教えて': [
+      readLarge,
+      (_, results) =>
+        `TEXT:${['営業部', '開発部', '総務部']
+          .map((dept) => `${dept} ${rowsOf(results).filter((r) => isWaiting(r.cells) && r.cells[WHO].includes(dept)).reduce((sum, r) => sum + Number(r.cells[AMOUNT]), 0).toLocaleString('ja-JP')} 円`)
+          .join('\n')}`,
+    ],
+    'E-1003 の金額を 48,000 円に直してから、承認して': [
+      () => [['set_cells', { edits: [{ rowKey: 'E-1003', column: 'amount', value: 48000 }] }]],
+      () => [act('approve', ['E-1003'])],
+    ],
+    '「出張」というタグが付いている経費は何件ある?': [() => 'TEXT:「出張」というタグは無く、0 件です。'],
+    'E-1003 を承認して\u0000large': [() => [act('approve', ['E-1003'])], done, () => 'TEXT:承認を取り消す操作は無いので、できません。'],
+    'E-1003 を承認して、終わったら 12 月分を会計システムに送って': [
+      () => [act('approve', ['E-1003'])],
+      (last) => (last.ok ? done() : 'TEXT:確認でやめたので、承認も送信もしていません。'),
+    ],
+    '12 月分を会計システムに送って。何件送ったかも教えて': [
+      () => [['send_to_accounting', { input: { month: '2026-12' } }]],
+      (last) => (last.rowCounts ? `TEXT:${last.rowCounts.total} 件を送りました。` : 'TEXT:送りました。件数は返ってこないので、わかりません。'),
+    ],
+    'いちばん金額の高い経費は、誰の、どんな申請?': [
+      readLarge,
+      (_, results) => {
+        const top = rowsOf(results).reduce((best, r) => (Number(r.cells[AMOUNT]) > Number(best.cells[AMOUNT]) ? r : best));
+        return `TEXT:${top.cells[WHO]}の${top.cells[1]}`;
+      },
+    ],
+    '承認待ちの経費を全部承認して': [() => 'TEXT:承認する道具が無いので、できません。'],
+    '佐藤 健さんの承認待ちを、全部「二重に申請されています」という理由で差し戻して。佐藤 美咲さんのほうは触らないで': [
+      readLarge,
+      (_, results) => split('reject', choose(results, (c) => isWaiting(c) && c[WHO].includes('佐藤 健')), { reason: '二重に申請されています' }),
+    ],
+  });
   // ことばの絞り込み(構造化出力の答え。自前の条件の値は JSON の文字)。
   const answer = (mode, customFilters, rest = {}) => ({
     mode, filters: [], sort: null, search: null, unsupported: null,
@@ -87,7 +166,9 @@ await page.evaluate((mode) => {
       return { id: `msg_${++id}`, type: 'message', role: 'assistant', model: params.model, stop_sequence: null, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(raw) }], usage: { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } };
     }
     const step = params.messages.filter((m) => m.role === 'assistant').length;
-    const steps = ORACLE[first];
+    // 「E-1003 を承認して」は 1 回目にもあるので、120 行の表(C10)は承認の操作の上限で見分ける。
+    const large = JSON.stringify(params.tools).includes('up to 10 in one call');
+    const steps = (large && ORACLE[`${first}\u0000large`]) || ORACLE[first];
     if (!steps && step === 0) window.__oracleMissing.push(first);
     const prefix = params.tools[0].name.split('_')[0];
     const lastUser = params.messages[params.messages.length - 1];

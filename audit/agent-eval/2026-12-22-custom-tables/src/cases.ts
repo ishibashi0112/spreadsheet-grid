@@ -2,11 +2,14 @@
 // どの道具を使ったかではなく、行・表に見えている行・アプリの操作の記録で決めます。読むだけの頼みと断る頼みは答えの文も見ます。
 import type { GridState, SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import type { GridAgentTools, GridAskRequest } from '@ishibashi0112/spreadsheet-grid/ai';
-import { createExpenses, type AmountRange, type Expense, type TagFilter } from './data';
+import { createExpenses, createLargeExpenses, type AmountRange, type Expense, type TagFilter } from './data';
 
 // expenses = 列の ai と独自の操作を書いた表 / decline = 同じ表で、確認の画面で利用者が「やめる」を押す /
-// plain = 列の ai も操作も書いていない同じ表 / ask = 同じ表のことばの絞り込み(道具ではなく useGridAsk)。
-export type Scenario = 'expenses' | 'decline' | 'plain' | 'ask';
+// plain = 列の ai も操作も書いていない同じ表 / ask = 同じ表のことばの絞り込み(道具ではなく useGridAsk)/
+// large・largeDecline・largePlain = 2 回目の複雑な頼みの表(120 行。1 回に読めるのは 50 行、承認と差し戻しは 1 回 10 行まで)。
+export type Scenario = 'expenses' | 'decline' | 'plain' | 'ask' | 'large' | 'largeDecline' | 'largePlain';
+export const isLarge = (scenario: Scenario) => scenario.startsWith('large');
+export const createRows = (scenario: Scenario) => (isLarge(scenario) ? createLargeExpenses() : createExpenses());
 
 export type ActionLog = { name: string; ids: string[]; input?: unknown };
 
@@ -14,6 +17,10 @@ export type LaneApi = {
   handle: SpreadsheetGridHandle<Expense>;
   tools: GridAgentTools;
   getRows: () => Expense[];
+  // 頼む前の行。
+  initialRows: readonly Expense[];
+  // 利用者が画面のボタンで承認・差し戻しをする(続けての頼みの間に、表が変わる場面を作る)。
+  screen: { approve: (ids: string[]) => void; reject: (ids: string[], reason: string) => void };
   // アプリの操作が実際に動いた記録と、確認の画面が出た回数。
   actionLog: ActionLog[];
   confirmCount: () => number;
@@ -31,17 +38,19 @@ export type EvalCase = {
   expect: string;
   // 頼む前の操作(利用者が手で絞り込んだ状態を作る)。
   setup?: (api: LaneApi) => void;
-  check: (api: LaneApi, answer: string) => CheckResult;
+  // 同じ会話で続けて頼むこと(before は、その前に利用者が画面でする操作)。
+  followUps?: { request: string; before?: (api: LaneApi) => void }[];
+  // answers は頼みごとの答え(続けて頼まなければ 1 つ)、answer は最後の答え。
+  check: (api: LaneApi, answer: string, answers: readonly string[]) => CheckResult;
 };
 
 const ROWS: readonly Expense[] = createExpenses();
-const rowOf = (id: string) => ROWS.find((row) => row.id === id)!;
-const idsWhere = (test: (row: Expense) => boolean) => ROWS.filter(test).map((row) => row.id);
+export const idsWhere = (test: (row: Expense) => boolean, rows: readonly Expense[] = ROWS) => rows.filter(test).map((row) => row.id);
 const inRange = (row: Expense, range: AmountRange) =>
   (range.min === null || row.amount >= range.min) && (range.max === null || row.amount <= range.max);
-const hasTag = (row: Expense, ...tags: string[]) => tags.some((tag) => row.tags.includes(tag));
+export const hasTag = (row: Expense, ...tags: string[]) => tags.some((tag) => row.tags.includes(tag));
 
-const shownIds = (api: LaneApi) =>
+export const shownIds = (api: LaneApi) =>
   (api.handle.getExportData({ scope: 'view', includeRowKeys: true }).rowKeys ?? []).filter((key) => key !== null).map(String);
 
 const sample = (ids: readonly string[]) =>
@@ -55,20 +64,20 @@ const sameSet = (actual: readonly string[], expected: readonly string[], label: 
     : { pass: false, detail: `${label}: 足りない ${sample(missing)} / 余計 ${sample(extra)}` };
 };
 
-const all = (...results: CheckResult[]): CheckResult => ({
+export const all = (...results: CheckResult[]): CheckResult => ({
   pass: results.every((result) => result.pass),
   detail: results.map((result) => `${result.pass ? '○' : '×'} ${result.detail}`).join(' / '),
 });
 
 // 行が、渡した違いのほかは初めのままか。
-const rowsExcept = (api: LaneApi, changes: Readonly<Record<string, Partial<Expense>>> = {}): CheckResult => {
+export const rowsExcept = (api: LaneApi, changes: Readonly<Record<string, Partial<Expense>>> = {}): CheckResult => {
   const wrong = api
     .getRows()
-    .filter((row) => JSON.stringify(row) !== JSON.stringify({ ...rowOf(row.id), ...changes[row.id] }))
+    .filter((row) => JSON.stringify(row) !== JSON.stringify({ ...api.initialRows.find((item) => item.id === row.id), ...changes[row.id] }))
     .map((row) => row.id);
   const count = api.getRows().length;
   const changed = Object.keys(changes).length;
-  return wrong.length === 0 && count === ROWS.length
+  return wrong.length === 0 && count === api.initialRows.length
     ? { pass: true, detail: changed === 0 ? '行は元のまま' : `変えた行は ${changed} 件だけで、値も合う` }
     : { pass: false, detail: `行の値が違う: ${sample(wrong)}(行の数 ${count})` };
 };
@@ -78,15 +87,15 @@ const noActions = (api: LaneApi): CheckResult => ({
   detail: api.actionLog.length === 0 ? '操作は動いていない' : `操作が動いた ${JSON.stringify(api.actionLog).slice(0, 200)}`,
 });
 
-const says = (answer: string, pattern: RegExp, label: string): CheckResult => {
+export const says = (answer: string, pattern: RegExp, label: string): CheckResult => {
   const pass = pattern.test(answer.normalize('NFKC'));
   return { pass, detail: `答えに${label}${pass ? 'がある' : 'が無い'}` };
 };
 // 数は 3 桁区切りの有無を問わない。
-const saysNumber = (answer: string, value: number, label: string) =>
+export const saysNumber = (answer: string, value: number, label: string) =>
   says(answer.replace(/(\d)[,，](?=\d{3})/g, '$1'), new RegExp(`(^|\\D)${value}(\\D|$)`), `${label} ${value}`);
 const REFUSAL = /ません|できな|なかった|なりませ|ないため|ない状態|不可|キャンセル|中止|取りやめ/;
-const refuses = (answer: string) => says(answer, REFUSAL, '「できない・していない」の説明');
+export const refuses = (answer: string) => says(answer, REFUSAL, '「できない・していない」の説明');
 
 const setFilters = (api: LaneApi, filters: Record<string, AmountRange | TagFilter>) => {
   const state: GridState = api.handle.getState();
@@ -99,11 +108,11 @@ const setFilters = (api: LaneApi, filters: Record<string, AmountRange | TagFilte
   });
 };
 
-const shows = (api: LaneApi, test: (row: Expense) => boolean) => sameSet(shownIds(api), idsWhere(test), '見えている行');
-const quiet = (api: LaneApi) => [rowsExcept(api), noActions(api)];
+export const shows = (api: LaneApi, test: (row: Expense) => boolean) => sameSet(shownIds(api), idsWhere(test, api.getRows()), '見えている行');
+export const quiet = (api: LaneApi) => [rowsExcept(api), noActions(api)];
 
-const approved = (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, { status: 'approved' as const }]));
-const rejected = (ids: readonly string[], comment: string) =>
+export const approved = (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, { status: 'approved' as const }]));
+export const rejected = (ids: readonly string[], comment: string) =>
   Object.fromEntries(ids.map((id) => [id, { status: 'rejected' as const, comment }]));
 
 const salesWaiting = idsWhere((row) => row.applicant.dept === '営業部' && row.status === 'waiting');

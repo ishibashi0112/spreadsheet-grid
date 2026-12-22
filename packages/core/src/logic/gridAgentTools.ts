@@ -1032,7 +1032,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       ? {
           unreadable: {
             columns: [...unreadable],
-            note: 'Some cells of these columns hold objects the app has not said how to read as text; they come back empty here but are not empty.',
+            note: 'Some cells of these columns hold objects the app has not said how to read as text; they come back empty here but are not empty, and the user may well see them on the screen.',
           },
         }
       : {};
@@ -1047,6 +1047,18 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       missing: off.filter((column) => column.ai?.read === undefined).map((column) => column.key),
     };
   };
+  // 追加(2.6.0、本物の Claude での確かめ): 検索が照らすのはセルの値の文字で、ai.read が返す文字ではありません。0 件を「無い」と
+  //   読み違えないように、検索が掛かっている間の set_view の結果に添えます。
+  const readColumnKeys = visibleColumns.filter((column) => column.ai?.read !== undefined).map((column) => column.key);
+  const searchNote = (target: GridAgentTarget | null | undefined) =>
+    readColumnKeys.length > 0 && (target?.getState().filters.globalText ?? '').trim() !== ''
+      ? {
+          searchNote: {
+            columns: readColumnKeys,
+            note: `The search looks at the stored values, which can differ from the text you read and the user sees in these columns. Do not take a missing match as "there are none": ${maxRows > 0 ? `clear the search and check with ${toolName('read_rows')}` : 'say that the search may not cover these columns'}.`,
+          },
+        }
+      : {};
   const notReadableNote = (missing: readonly string[]) =>
     missing.length > 0
       ? { notReadable: { columns: missing, note: 'The user sees these columns, but the app does not give out their content.' } }
@@ -1759,6 +1771,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         // 追加(1.21.0 の実アプリの点検 AF4-04): AI では変えずに残した条件(詳細フィルター。2.0.0 から AI が変えない条件の列も)。dropped には入れない。
         kept: result.kept ?? [],
         rowCounts: getTarget()?.getRowCounts() ?? null,
+        ...searchNote(getTarget()),
         ...treeCountsNote(getTarget()),
       };
     },
@@ -3874,7 +3887,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         if (signal?.aborted) {
           return fail('Stopped. Nothing was done.');
         }
-        const totalBefore = getTarget()?.getRowCounts().total;
+        const countsBefore = getTarget()?.getRowCounts();
         let result: unknown;
         try {
           // 止めたら、終わりを待たずに返します(signal を見ない run もあるため)。
@@ -3909,7 +3922,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         const rowCounts = after?.getRowCounts() ?? null;
         // 行のキーが行の位置の表で行が増減したら、前のキーは受けません(add_rows / delete_rows と同じ)。
         const moved =
-          rowCounts !== null && rowCounts.total !== totalBefore && after !== null && capabilitiesOf(after)?.stableRowKeys === false;
+          rowCounts !== null && rowCounts.total !== countsBefore?.total && after !== null && capabilitiesOf(after)?.stableRowKeys === false;
         if (moved) {
           keysMoved = true;
         }
@@ -3918,7 +3931,11 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           ...(onRows ? { done: picked.length } : {}),
           ...(result === undefined ? {} : isJsonValue(result) ? { result } : { resultNote: 'The app returned something that cannot be sent as JSON.' }),
           ...extras,
-          rowCounts,
+          // 件数は、操作で変わったとき(と読み込み中)だけ返します。いつも返すと、AI が表の行の数を「操作の対象の件数」と
+          //   読み違えることがありました(2.6.0、本物の Claude での確かめ)。
+          ...(rowCounts === null || rowCounts.loading || rowCounts.shown !== countsBefore?.shown || rowCounts.total !== countsBefore.total
+            ? { rowCounts }
+            : {}),
           ...(moved ? { keysNote: KEYS_NOTE } : {}),
         };
       },
