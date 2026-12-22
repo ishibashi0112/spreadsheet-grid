@@ -3,7 +3,7 @@ title: AI エージェントに表を操作させる
 description: useGridAgentTools / createGridAgentTools で、AI エージェントが表の見え方(絞り込み・ページ・開閉)を変え・行へ移り・(許せば)行を読みセルに書き未保存の変更を戻し、メモを書き行を足し・消す道具を作る。自分のチャットにも、ブラウザのエージェント(WebMCP)にも渡せる
 ---
 
-`@ishibashi0112/spreadsheet-grid/ai` の `useGridAgentTools`(React のフック。Solid 版は `createGridAgentTools`)は、AI エージェントがグリッドを操作するための**道具(ツール)**を作ります(1.14.0 から)。道具は「名前・説明・入力の JSON Schema」と「グリッドのハンドルで動かす関数」の組で、自分のチャットの AI(Vercel AI SDK・Claude・OpenAI など)にも、ブラウザのエージェント(WebMCP)にも渡せます。2.2.0 から、[詳細フィルター](/docs/guides/advanced-filter)・[ページ送り](/docs/guides/pagination)・ツリーや行のグループの開閉・行の選択・未保存の変更も道具で読んで変えられ、許せば[メモ](/docs/guides/cell-notes)を書いたり行を足し・消したりもできます(React 版と Solid 版で同じ道具です)。
+`@ishibashi0112/spreadsheet-grid/ai` の `useGridAgentTools`(React のフック。Solid 版は `createGridAgentTools`)は、AI エージェントがグリッドを操作するための**道具(ツール)**を作ります(1.14.0 から)。道具は「名前・説明・入力の JSON Schema」と「グリッドのハンドルで動かす関数」の組で、自分のチャットの AI(Vercel AI SDK・Claude・OpenAI など)にも、ブラウザのエージェント(WebMCP)にも渡せます([どの入り口を使うか](#どの入り口を使うか))。2.2.0 から、[詳細フィルター](/docs/guides/advanced-filter)・[ページ送り](/docs/guides/pagination)・ツリーや行のグループの開閉・行の選択・未保存の変更も道具で読んで変えられ、許せば[メモ](/docs/guides/cell-notes)を書いたり行を足し・消したりもできます(React 版と Solid 版で同じ道具です)。
 
 [ことばで絞り込み](/docs/guides/ai-filter)の `GridAskBar` は「1 つの文 → 1 回の答えで見え方を変える」部品です。エージェントの道具は、チャットの AI が会話の中で何度でも道具を呼び、結果を読んで次を決めるための部品で、許せば行を読んだりセルに書いたりもできます。
 
@@ -442,6 +442,43 @@ const agentTools = createGridAgentTools({
 
 項目の一覧は [API リファレンス](/docs/api/ai#カスタムした表を-ai-に見せる列の-ai-と-actions)にあります。
 
+## どの入り口を使うか
+
+AI が表に触れる入り口は 4 つあります。AI がアプリの中にいるか外にいるか、表の画面が開いているかどうかで選びます。
+
+| 入り口 | 向いている場面 | 表の画面 | 用意するもの |
+| --- | --- | --- | --- |
+| [自分のチャット](#自分のチャットで使う) | アプリの中に、表を操作できる AI のチャットを置く | 開いている間だけ | チャットの画面と、AI を呼ぶサーバー |
+| [ブラウザのエージェント](#ブラウザのエージェントwebmcp)(WebMCP) | ブラウザに付いている AI に、今見ている表を操作させる | 開いている間だけ | `registerGridAgentTools` の呼び出し |
+| 手元の AI アプリ(WebMCP と中継) | MCP に対応したデスクトップの AI アプリなどから、開いている表を操作させる | 開いている間だけ | 上の登録と、外部の中継ソフト |
+| アプリの MCP サーバー | 画面を開かずに、外の AI にデータを読み書きさせる | 要らない | 自分の MCP サーバーと認証 |
+
+- **迷ったら、自分のチャットから**: ブラウザの種類に左右されず、誰に使わせるか、どの AI を使うか、確認の画面をどう出すかをすべてアプリで決められます。WebMCP は対応するブラウザと AI がまだ限られるので、後から足す入り口に向いています(同じ道具をそのまま登録できます)。
+- **表は自動では公開されません**: AI に渡るのは、道具を作ってチャットへ渡した表か、WebMCP に登録した表だけです。ページのすべての表をまとめて登録する機能はありません。誰にどの表を操作させるかは、利用者の権限を知っているアプリが決めます。
+
+```tsx tab="React"
+// AI に操作させてよい人のときだけ登録する(canUseAgent が false になると登録を外す)
+useEffect(() => {
+  if (!canUseAgent) return;
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal });
+  return () => controller.abort();
+}, [agentTools, canUseAgent]);
+```
+```tsx tab="Solid"
+// AI に操作させてよい人のときだけ登録する(canUseAgent() が false になると登録を外す)
+createEffect(canUseAgent, (allowed) => {
+  if (!allowed) return;
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal });
+  return () => controller.abort();
+});
+```
+
+- **登録しないことは、アクセス制限の代わりになりません**: ブラウザのエージェントには、道具が無くても画面の文字を読んだり押したりできるものがあります。見せてはいけないデータはサーバーから送らず、保存のときの権限の確認もサーバーで行ってください。道具で書いた変更も、ページを開いている人の操作としてアプリに届きます。
+- **中継は、試すときから接続元を絞ります**: 中継ソフトは、ページが WebMCP に登録した道具を、ブラウザの外の AI アプリへ MCP で渡します。このライブラリには入っていません。2026 年 12 月に [`@mcp-b/webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay) 7.1.2 と Chromium 159 で、ブラウザの外の MCP クライアントから、登録した表の行を読みセルに書けることを確かめました。この版の既定はどのサイトのページからも道具を登録できるので、`--widget-origin https://自分のアプリ` で絞ってください。
+- **アプリの MCP サーバーは、この道具を使いません**: 表の上から 3 つの入り口は、開いている画面の表を動かします。画面が無いときに動く AI には、自分の API やデータベースを読み書きする道具を、サーバー側で作ります。
+
 ## 自分のチャットで使う
 
 道具は画面のグリッドを動かすので、**画面で動かします**。サーバーは AI に道具の一覧を渡し、AI が呼んだ道具(名前と入力)を画面へ返すだけです。
@@ -602,7 +639,7 @@ export async function askAgent(text: string) {
 
 ## ブラウザのエージェント(WebMCP)
 
-WebMCP は、ページが道具をブラウザのエージェントへ渡す仕組みです(`document.modelContext.registerTool`。2026 年 12 月の時点では Chrome の試用(origin trial)などで試せる段階)。`registerGridAgentTools` で道具を登録すると、ブラウザのエージェントがこのページの表を道具で操作できます。WebMCP の無いブラウザでは何もせず `false` を返すので、そのまま書いておけます。
+WebMCP は、ページが道具をブラウザのエージェントへ渡す仕組みです(`document.modelContext.registerTool`。2026 年 12 月の時点では Chrome の試用(origin trial)などで試せる段階)。`registerGridAgentTools` で道具を登録すると、ブラウザのエージェントがこのページの表を道具で操作できます。WebMCP の無いブラウザでは何もせず `false` を返すので、そのまま書いておけます。WebMCP の仕様はまだ変わっている途中なので、「AI から操作できます」のような案内は、`true` が返ったときだけ出してください。
 
 ```tsx tab="React"
 import { registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
