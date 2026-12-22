@@ -122,6 +122,7 @@ export function Inventory() {
 | 表の面の見た目(罫線・文字の太さ・外枠)を外して一から書く(`style.css` の代わりに `style.base.css`) | 「スタイリング用の状態クラス(公開契約)」 |
 | カレンダー・候補の一覧の中身を自分で描く(祝日の印・色の付いた候補・行の高さ。`renderCalendar` / `renderCalendarDay` / `renderOption` / `optionHeight`) | 「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」 |
 | 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を自分で描く(デザインシステムの部品で項目を描く・項目の中身だけ・メモと検索の入力欄はグリッドのもの。`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`) | 「メニュー・メモ・検索バーの中身を描く(`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`)」 |
+| 列のフィルター画面を自分で描く(押すとすぐ効くチップ・スライダー・自分の日付の部品。`filterType: 'custom'` の列の `renderFilter` + `filterFn`、条件の文字は `filterValueFormatter`、列の値の候補は `collectFilterOptions`) | 「列の自前のフィルター画面を描く(`renderFilter` / `filterValueFormatter` / `collectFilterOptions`)」 |
 | ダイアログの中に置く | 「ダイアログの中のグリッド」 |
 | 英語の UI・文言を変える | 「文言(`localeText`)と英語」 |
 | 機能を絞って小さくする | 「機能を選んで組み込む」 |

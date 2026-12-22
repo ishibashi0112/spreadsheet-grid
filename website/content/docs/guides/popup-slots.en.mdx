@@ -1,11 +1,11 @@
 ---
 title: Rendering popup contents
-description: Slots for rendering the contents of the calendar, option lists, menus, the note editor and the find bar yourself (renderCalendar / renderCalendarDay / renderOption / optionHeight / renderMenu / renderMenuItem / renderNoteEditor / renderFindBar)
+description: Slots for rendering the contents of the calendar, option lists, menus, the note editor, the find bar and column filter screens yourself (renderCalendar / renderCalendarDay / renderOption / optionHeight / renderMenu / renderMenuItem / renderNoteEditor / renderFindBar / renderFilter)
 ---
 
 You can render the contents of the calendar (the date and datetime editors and the date field in column filters) and of option lists (the select, searchable and multi-select editors and the time list) yourself (since 2.3.0). Opening and closing, position, keys, focus and IME, validation and commit, and undo stay with the grid, so you only draw the look. Use it to match a design system's look, to mark holidays, or to give options a color or a second line.
 
-Since 2.4.0 you can also render the contents of the right-click menu, the column menu, the note editor and the find bar ([Menus, notes and the find bar](#menus-notes-and-the-find-bar-since-240)).
+Since 2.4.0 you can also render the contents of the right-click menu, the column menu, the note editor and the find bar ([Menus, notes and the find bar](#menus-notes-and-the-find-bar-since-240)). Since 2.5.0 you can render column filter screens too ([Column filter screens](#column-filter-screens-since-250)).
 
 ## Demo (visit schedule)
 
@@ -225,6 +225,171 @@ Rules:
 - The frame of drawn contents fits the contents (menus and the note editor up to the viewport width - 16px, the find bar up to the table width - 20px).
 - In the Solid version, write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0 JSX renders `true` as an attribute without a value). Wrap the functions of `ctx`, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED`).
 - In the Solid version, when you draw "In selection" as a checkbox, put the check mark back first and then call `ctx.replace.scope.set`: `onChange={(event) => { const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted; ctx.replace?.scope.set(wanted); }}`. Without a selected range the grid doesn't turn it on and shows a notice, so otherwise the check mark stays on by itself (the React version goes back to the value of `checked` on its own).
+
+## Column filter screens (since 2.5.0)
+
+You can render the contents of a column's filter screen too. It is a column field, not a prop of the table: write `renderFilter` on a `filterType: 'custom'` column. Use it for filtering the built-in kinds (text, number, date, option lists) don't cover, such as chips, sliders or your own date component. The column's `filterFn` decides which rows stay.
+
+<PopupSlotsFilterDemo />
+
+- **Default** — the screens of the built-in kinds (`set` for Status, `number` for Amount).
+- **Rendered screens** — Status is a set of chips that take effect on every press. Amount picks a range with a distribution and sliders and takes effect with "Apply". The condition text in the chip bar and the header filter row comes from `filterValueFormatter`.
+
+| Column field | What it does |
+| --- | --- |
+| `renderFilter(ctx)` | Renders the contents of the filter screen (returning `undefined` gives the text input as before) |
+| `filterFn(row, filter)` | Whether a row stays. `filter` is `{ kind: 'custom', value }`, where `value` is what you passed to `ctx.apply` |
+| `filterValueFormatter(value)` | The text of the condition (chips, Manage filters, the header filter row, the print summary) |
+| `collectFilterOptions: true` | Collects the column's values and passes them to `ctx.options` (`filterOptions` / `getFilterOptions` are used when present) |
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+
+const columns: GridColumn<Order>[] = [
+  { key: 'customer', title: 'Customer', width: 180, filterType: 'text' },
+  {
+    key: 'status',
+    title: 'Status',
+    width: 120,
+    filterType: 'custom',
+    collectFilterOptions: true, // collect the column's values into ctx.options
+    filterFn: (row, filter) => (filter as { value: string[] }).value.includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join(', '),
+    renderFilter: (ctx) => {
+      const selected = (ctx.value ?? []) as string[];
+      return (
+        <div className="chips">
+          {ctx.options?.items.map((option) => {
+            const on = selected.includes(option.value);
+            const next = on ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    },
+  },
+  {
+    key: 'amount',
+    title: 'Amount',
+    width: 130,
+    filterType: 'custom',
+    filterFn: (row, filter) => row.amount >= (filter as { value: number }).value,
+    filterValueFormatter: (value) => `≥ ${String(value)}`,
+    // a draft while you drag; "Apply" below puts it into effect
+    renderFilter: (ctx) => (
+      <div>
+        <strong>{ctx.title}</strong>
+        <input
+          type="range"
+          aria-label={ctx.title}
+          min={0}
+          max={250000}
+          step={10000}
+          value={Number(ctx.draft ?? 0)}
+          onChange={(event) => ctx.setDraft(Number(event.currentTarget.value))}
+        />
+        {ctx.footer}
+      </div>
+    ),
+  },
+];
+
+<SpreadsheetGrid rows={rows} columns={columns} />;
+```
+
+```tsx tab="Solid"
+import { For } from 'solid-js';
+import { SpreadsheetGrid, type GridColumn, type GridFilterContext } from '@ishibashi0112/spreadsheet-grid-solid';
+
+// ctx fields give the current value when read; read them in JSX and functions so they follow
+const StatusFilter = (props: { ctx: GridFilterContext }) => {
+  const selected = () => (props.ctx.value ?? []) as string[];
+  const toggle = (value: string) => {
+    const next = selected().includes(value) ? selected().filter((v) => v !== value) : [...selected(), value];
+    if (next.length > 0) props.ctx.apply(next);
+    else props.ctx.clear();
+  };
+  return (
+    <div class="chips">
+      <For each={props.ctx.options?.items}>
+        {(option) => (
+          <button
+            type="button"
+            aria-pressed={selected().includes(option.value) ? 'true' : 'false'}
+            onClick={() => toggle(option.value)}
+          >
+            {option.label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+};
+
+const columns: GridColumn<Order>[] = [
+  { key: 'customer', title: 'Customer', width: 180, filterType: 'text' },
+  {
+    key: 'status',
+    title: 'Status',
+    width: 120,
+    filterType: 'custom',
+    collectFilterOptions: true, // collect the column's values into ctx.options
+    filterFn: (row, filter) => (filter as { value: string[] }).value.includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join(', '),
+    renderFilter: (ctx) => <StatusFilter ctx={ctx} />,
+  },
+  {
+    key: 'amount',
+    title: 'Amount',
+    width: 130,
+    filterType: 'custom',
+    filterFn: (row, filter) => row.amount >= (filter as { value: number }).value,
+    filterValueFormatter: (value) => `≥ ${String(value)}`,
+    // a draft while you drag; "Apply" below puts it into effect
+    renderFilter: (ctx) => (
+      <div>
+        <strong>{ctx.title}</strong>
+        <input
+          type="range"
+          aria-label={ctx.title}
+          min={0}
+          max={250000}
+          step={10000}
+          value={Number(ctx.draft ?? 0)}
+          onInput={(event) => ctx.setDraft(Number(event.currentTarget.value))}
+        />
+        {ctx.footer}
+      </div>
+    ),
+  },
+];
+
+<SpreadsheetGrid rows={rows()} columns={columns} />;
+```
+
+There are two ways to put a condition into effect.
+
+- **Right away**: call `ctx.apply(value)` when something is pressed (the screen stays open), and `ctx.clear()` when nothing is left. Read the current choice from `ctx.value`.
+- **With a draft**: call `ctx.setDraft(value)` while editing and `ctx.apply()` when done. Read the value from `ctx.draft`. Place the grid's Clear / Apply row (`ctx.footer`), or call `ctx.apply()` and `ctx.close()` from your own button. The draft is discarded when the screen closes.
+
+Rules:
+
+- Pass JSON-able values, **newly created each time** (mutating the previous array and passing it counts as unchanged). They go into `getState()`, and in serverSide they reach the server as they are in `query`.
+- `Enter` in a one-line input puts the draft into effect (except during IME composition). On opening, focus goes to the first input or button of the contents, and `Tab` cycles inside the screen.
+- For parts that appear under `body`, like a date picker, put `data-ssg-filter-keep-open` on that element. Without it, pressing it counts as pressing outside and closes the screen.
+- The frame's width fits the contents. There is no heading and no Clear / Apply row, so place `ctx.texts.title` and `ctx.footer` if you need them.
+- The advanced filter and the AI features (`GridAskBar` and the AI agent tools) don't create conditions for this column (they keep the one in effect).
+
+The list of `ctx` fields is in the [API reference](/en/docs/api/props#rendering-your-own-column-filter-screen-renderfilter--filtervalueformatter--collectfilteroptions).
 
 ## How this differs from other slots
 
