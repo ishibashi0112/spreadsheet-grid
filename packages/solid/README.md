@@ -52,7 +52,7 @@ A runnable example (an editable inventory table with 10,000 rows) is in [`exampl
 
 ## Picking features
 
-`SpreadsheetGrid` includes every feature (about 325KB gzip of initial JS; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 28KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 145KB with no features, about 181KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
+`SpreadsheetGrid` includes every feature (about 328KB gzip of initial JS; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 28KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 145KB with no features, about 182KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid-solid'
@@ -65,7 +65,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 
 ## Loading only what you use (`/lazy`, 2.1.0+)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. A grid that uses none of the later-loaded features starts with about 207KB of initial JS instead of about 325KB. While a feature it needs is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. A grid that uses none of the later-loaded features starts with about 209KB of initial JS instead of about 328KB. While a feature it needs is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Differences from the React version
 
@@ -133,11 +133,11 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 ### 機能を選んで組み込む
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 325KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 28KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 145KB、プリセット `standardFeatures` で約 181KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 328KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 28KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 145KB、プリセット `standardFeatures` で約 182KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
 
 ### 使う機能だけを後から読む(`/lazy`、2.1.0 から)
 
-`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。後から読む機能を使わない表は、初期読み込みの JS が約 325KB から約 207KB になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。後から読む機能を使わない表は、初期読み込みの JS が約 328KB から約 209KB になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### React 版との違い
 

@@ -6,6 +6,11 @@ import type {
   GridCalendarContext,
   GridCalendarDay,
   GridCalendarDayContext,
+  GridFindBarContext,
+  GridMenuActionItem,
+  GridMenuContext,
+  GridMenuItemContext,
+  GridNoteEditorContext,
   GridOptionContext,
 } from '../model/gridTypes';
 
@@ -14,6 +19,11 @@ export type PopupSlots = {
   renderCalendarDay?: ((day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode) | undefined;
   renderOption?: ((ctx: GridOptionContext) => ReactNode) | undefined;
   optionHeight?: number | undefined;
+  // 追加(2.4.0 / 2 回目): 右クリックのメニューと列メニューの中身・項目の中身・メモの画面・検索バーの中身を描く口。
+  renderMenu?: ((ctx: GridMenuContext<object>) => ReactNode) | undefined;
+  renderMenuItem?: ((item: GridMenuActionItem, ctx: GridMenuItemContext) => ReactNode) | undefined;
+  renderNoteEditor?: ((ctx: GridNoteEditorContext) => ReactNode) | undefined;
+  renderFindBar?: ((ctx: GridFindBarContext) => ReactNode) | undefined;
 };
 
 export const NO_POPUP_SLOTS: PopupSlots = {};

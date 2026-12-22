@@ -8,11 +8,25 @@ import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from 's
 import { Portal } from '@solidjs/web';
 import type { CellContextMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
 import { toAriaKeyShortcuts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaKeyShortcuts';
-import type { GridContextMenuItem, GridResolvedSlots } from '../model/gridTypes';
+import {
+  toContextMenuSlotAction,
+  toContextMenuSlotItems,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuSlot';
+import { MENU_PANEL_CUSTOM_CLASS } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/popoverSupport';
+import type { GridContextMenuItem, GridContextMenuParams, GridMenuContext, GridResolvedSlots } from '../model/gridTypes';
 import { useGridPortal } from '../context/portal';
+import { useGridLocaleText } from '../context/localeText';
+import { MENU_CONTEXT_KEYS, usePopupSlots, type PopupSlots } from '../context/popupSlots';
+import { createLiveObject } from '../primitives/liveObject';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 import { callInOwnFrame } from '../primitives/userCallback';
+
+// 利用者の onSelect は自分のフレームで呼ぶ(下の ActionItem と同じ。口で描いた項目の select() も同じにする)。
+const invokeInOwnFrame = (fn: () => void) => {
+  callInOwnFrame(fn);
+};
 
 type CellContextMenuPopoverProps = {
   items: readonly GridContextMenuItem[];
@@ -23,6 +37,8 @@ type CellContextMenuPopoverProps = {
   ariaLabel?: string | undefined;
   themeClassName?: string | undefined;
   slots?: GridResolvedSlots | undefined;
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): 開いたときの params(renderMenu の ctx.params / ctx.columnKey)。
+  params?: GridContextMenuParams<object> | null | undefined;
 };
 
 export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
@@ -37,6 +53,38 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
     }
   });
   const layout = createMemo(() => props.layout);
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニューの中身・項目の中身を描く口(書かない表は今の中身)。ctx は読んだときに
+  //   今の値(renderTopBar と同じ形。関数は memo で受け、本体で読んだ値が変わったときだけ呼び直す)。中身が undefined なら今の中身。
+  const popupSlots = usePopupSlots();
+  const localeTexts = useGridLocaleText();
+  const columnKey = createMemo(() => {
+    const params = props.params;
+    return params != null && params.target.type === 'cell' ? params.target.column.key : null;
+  });
+  const menuTexts = createMemo(
+    (): GridMenuContext<object>['texts'] => ({ close: localeTexts().close }),
+    { lazy: true, equals: sameFields },
+  );
+  const menuContext = createMemo(
+    (): GridMenuContext<object> => ({
+      menu: 'cell',
+      title: props.ariaLabel ?? '',
+      columnKey: columnKey(),
+      items: toContextMenuSlotItems(props.items, props.onRequestClose, invokeInOwnFrame),
+      params: props.params ?? null,
+      close: props.onRequestClose,
+      texts: menuTexts(),
+    }),
+    { lazy: true },
+  );
+  const liveMenu = createLiveObject(MENU_CONTEXT_KEYS, menuContext);
+  const renderMenuFn = createMemo(() => popupSlots.renderMenu);
+  const customContent = createMemo(() => {
+    const render = renderMenuFn();
+    return render ? render(liveMenu) : undefined;
+  });
+  const custom = () => customContent() !== undefined;
+  const renderMenuItemFn = createMemo(() => popupSlots.renderMenuItem);
   const element = (
     <Show when={container}>
       {(mount) => (
@@ -58,13 +106,19 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
             onKeyDown={(event) => event.stopPropagation()}
             // メニューの上の右クリックではブラウザの標準のメニューを出しません。
             onContextMenu={(event) => event.preventDefault()}
-            class={['ssg-menu-panel', props.themeClassName, props.slots?.popover?.className]}
+            class={[
+              'ssg-menu-panel',
+              { [MENU_PANEL_CUSTOM_CLASS]: custom() },
+              props.themeClassName,
+              props.slots?.popover?.className,
+            ]}
             style={{
               ...props.slots?.popover?.style,
               position: 'fixed',
               top: px(layout().top),
               left: px(layout().left),
-              width: px(layout().width),
+              // 描いた中身の枠は中身の幅に合わせます(.ssg-menu-panel--custom)。
+              ...(custom() ? null : { width: px(layout().width) }),
               'z-index': '1000',
               // 画面に収まらないときは高さを抑えてスクロール(列メニューと同じ)。
               ...(layout().maxHeight !== undefined
@@ -72,13 +126,17 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
                 : null),
             }}
           >
+            <Show when={custom()} fallback={
             <For each={props.items}>
-              {(item) => (
+              {(item, index) => (
                 <Switch
                   fallback={
                     // action(kind 省略 or 'action')。押すと onSelect の後に閉じる。disabled は button の disabled で押せない。
                     <ActionItem
                       item={item as Extract<GridContextMenuItem, { onSelect: unknown }>}
+                      index={index()}
+                      columnKey={columnKey()}
+                      renderMenuItem={renderMenuItemFn()}
                       onRequestClose={props.onRequestClose}
                       slots={props.slots}
                     />
@@ -103,6 +161,9 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
                 </Switch>
               )}
             </For>
+            }>
+              {customContent()}
+            </Show>
           </div>
         </Portal>
       )}
@@ -115,11 +176,25 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
 
 type ActionItemProps = {
   item: Extract<GridContextMenuItem, { onSelect: unknown }>;
+  index: number;
+  columnKey: string | null;
+  renderMenuItem: PopupSlots['renderMenuItem'];
   onRequestClose: () => void;
   slots?: GridResolvedSlots | undefined;
 };
 
 function ActionItem(props: ActionItemProps) {
+  // 追加(2.4.0 / 2 回目): renderMenuItem が中身を返したら、ボタン(役割・押せるか・キー・押したときの動き)はそのままで中身だけを
+  //   差し替えます(undefined なら今の中身)。
+  const itemContent = createMemo(() => {
+    const render = props.renderMenuItem;
+    return render
+      ? render(toContextMenuSlotAction(props.item, props.index, props.onRequestClose, invokeInOwnFrame), {
+          menu: 'cell',
+          columnKey: props.columnKey,
+        })
+      : undefined;
+  });
   return (
     <button
       type="button"
@@ -142,15 +217,24 @@ function ActionItem(props: ActionItemProps) {
       ]}
       style={props.slots?.menuItem?.style}
     >
-      {/* 左 14px のアイコンの枠(未指定でも空の枠で、ほかの項目と名前の左端をそろえる)。 */}
-      <span class="ssg-menu-icon">{props.item.icon}</span>
-      <span class="ssg-menu-label">{props.item.label}</span>
-      {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ = 読み上げの名前に入れない。React 版と同じ)。 */}
-      {props.item.shortcut !== undefined ? (
-        <span class="ssg-menu-shortcut" aria-hidden="true">
-          {props.item.shortcut}
-        </span>
-      ) : null}
+      <Show
+        when={itemContent() !== undefined}
+        fallback={
+          <>
+            {/* 左 14px のアイコンの枠(未指定でも空の枠で、ほかの項目と名前の左端をそろえる)。 */}
+            <span class="ssg-menu-icon">{props.item.icon}</span>
+            <span class="ssg-menu-label">{props.item.label}</span>
+            {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ = 読み上げの名前に入れない。React 版と同じ)。 */}
+            {props.item.shortcut !== undefined ? (
+              <span class="ssg-menu-shortcut" aria-hidden="true">
+                {props.item.shortcut}
+              </span>
+            ) : null}
+          </>
+        }
+      >
+        {itemContent()}
+      </Show>
     </button>
   );
 }

@@ -4,7 +4,7 @@
 //   - `&strict=1`(React の StrictMode)は無視して普通に描く(Solid に二重の実行は無い)。
 //   - `__activity(false)`(React の <Activity> で隠す)は display: none で隠すだけ(Solid に effect を止めて残す仕組みは無い)。
 //   - `__renderCount` は部品の関数が動いた回数(Solid は最初の 1 回だけ)。
-import { For, Show, createMemo, createSignal, onCleanup, onSettled, type JSX } from 'solid-js';
+import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, onSettled, type JSX } from 'solid-js';
 import { render } from '@solidjs/web';
 import { localeTextEn, numberFormatter } from '@ishibashi0112/spreadsheet-grid-core';
 import {
@@ -13,6 +13,11 @@ import {
   type SpreadsheetGridHandle,
   type SpreadsheetGridProps,
   type GridCalendarContext,
+  type GridFindBarContext,
+  type GridMenuActionItem,
+  type GridMenuContext,
+  type GridMenuItem,
+  type GridNoteEditorContext,
   type GridOptionContext,
 } from '@ishibashi0112/spreadsheet-grid-solid';
 import * as gridEntry from '@ishibashi0112/spreadsheet-grid-solid';
@@ -31,7 +36,7 @@ type Props = SpreadsheetGridProps<Row>;
 
 // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。?ps=1。t-popup-slots): React 版(../main.tsx)と同じ形のカレンダーと候補の行。
 //   ctx の項目は読んだときの今の値なので、JSX の中で読む。
-window.__psCalls = { calendar: 0, option: 0 };
+window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0 };
 const hcGrid = { display: 'grid', 'grid-template-columns': 'repeat(7, 32px)', gap: '2px' } as const;
 function HarnessCalendar(props: { ctx: GridCalendarContext }) {
   const ctx = props.ctx;
@@ -120,6 +125,130 @@ function HarnessOption(props: { ctx: GridOptionContext }) {
     </span>
   );
 }
+
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目。?ps=2。t-popup-slots-2): React 版(../main.tsx)と同じ形のメニュー・メモの画面・
+//   検索バー。ctx の項目は JSX の中で読み、関数は `() => ctx.save()` の形で呼ぶ。
+const psTall = params.get('pstall') === '1';
+function HarnessMenuAction(props: { item: GridMenuActionItem }) {
+  return (
+    <button
+      type="button"
+      class="hm-item"
+      role={props.item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={props.item.checked === undefined ? undefined : props.item.checked ? 'true' : 'false'}
+      data-name={props.item.name ?? ''}
+      data-danger={String(props.item.danger)}
+      disabled={props.item.disabled}
+      onClick={() => props.item.select()}
+      style={{ display: 'flex', width: '100%', 'justify-content': 'space-between', gap: '8px', padding: '4px 8px' }}
+    >
+      <span class="hm-text">{props.item.label}</span>
+      <Show when={props.item.shortcut}>
+        <kbd aria-hidden="true">{props.item.shortcut}</kbd>
+      </Show>
+    </button>
+  );
+}
+function HarnessMenuEntry(props: { item: GridMenuItem }) {
+  return (
+    <Switch fallback={<div role="separator" class="hm-sep" style={{ height: '1px', background: '#ccc' }} />}>
+      <Match when={props.item.kind === 'action' && props.item}>{(item) => <HarnessMenuAction item={item() as GridMenuActionItem} />}</Match>
+      <Match when={props.item.kind === 'submenu' && props.item}>
+        {(item) => (
+          <div role="group" aria-label={item().label} class="hm-sub" data-name={item().name}>
+            <For each={item().items}>{(sub) => (sub.kind === 'action' ? <HarnessMenuAction item={sub} /> : null)}</For>
+          </div>
+        )}
+      </Match>
+      <Match when={props.item.kind === 'label' && props.item}>{(item) => <div class="hm-label">{item().label}</div>}</Match>
+      <Match when={props.item.kind === 'custom' && props.item}>{(item) => <div>{item().content}</div>}</Match>
+    </Switch>
+  );
+}
+function HarnessMenu(props: { ctx: GridMenuContext<Row> }) {
+  const [grown, setGrown] = createSignal(false);
+  return (
+    <div class="hm-menu" data-menu={props.ctx.menu} data-column={props.ctx.columnKey ?? ''} data-target={props.ctx.params?.target.type ?? ''} style={{ width: '260px' }}>
+      <div class="hm-title">{props.ctx.title}</div>
+      <For each={props.ctx.items}>{(item) => <HarnessMenuEntry item={item} />}</For>
+      <button type="button" class="hm-grow" onClick={() => setGrown(true)}>
+        広げる
+      </button>
+      <Show when={grown() || psTall}>
+        <div class="hm-extra" style={{ height: psTall ? '1200px' : '260px' }} />
+      </Show>
+    </div>
+  );
+}
+const harnessNote = (ctx: GridNoteEditorContext) => (
+  <div class="hn-note" data-row={String(ctx.rowKey)} data-column={ctx.columnKey} data-readonly={String(ctx.readOnly)} data-hasnote={String(ctx.hasNote)} style={{ width: '300px' }}>
+    <strong class="hn-title">{`${ctx.texts.title} ${ctx.cellLabel}`}</strong>
+    {ctx.input}
+    <div>
+      <Show when={ctx.hasNote && !ctx.readOnly}>
+        <button type="button" class="hn-remove" onClick={() => ctx.remove()}>
+          {ctx.texts.delete}
+        </button>
+      </Show>
+      <button type="button" class="hn-cancel" onClick={() => ctx.cancel()}>
+        {ctx.texts.close}
+      </button>
+      <Show when={!ctx.readOnly}>
+        <button type="button" class="hn-save" onClick={() => ctx.save()}>
+          {ctx.texts.save}
+        </button>
+      </Show>
+    </div>
+  </div>
+);
+const harnessFind = (ctx: GridFindBarContext) => (
+  <div class="hf-bar" data-count={ctx.count} data-current={ctx.current ?? ''} data-query={ctx.query} style={{ width: '380px' }}>
+    <div style={{ display: 'flex', gap: '4px' }}>
+      <Show when={ctx.replace}>
+        <button type="button" class="hf-toggle" aria-label={ctx.replace?.texts.toggle} aria-expanded={ctx.replace?.open ? 'true' : 'false'} onClick={() => ctx.replace?.toggle()}>
+          ▸
+        </button>
+      </Show>
+      {ctx.input}
+      <span class="hf-count">{ctx.countText}</span>
+      <button type="button" class="hf-prev" aria-label={ctx.texts.previous} disabled={ctx.count === 0} onClick={() => ctx.prev()}>
+        ↑
+      </button>
+      <button type="button" class="hf-next" aria-label={ctx.texts.next} disabled={ctx.count === 0} onClick={() => ctx.next()}>
+        ↓
+      </button>
+      <button type="button" class="hf-close" aria-label={ctx.texts.close} onClick={() => ctx.close()}>
+        ×
+      </button>
+    </div>
+    <Show when={ctx.replace?.open}>
+      <div class="hf-replace">
+        {ctx.replace?.input}
+        <button type="button" class="hf-one" disabled={!ctx.replace?.canReplace} onClick={() => ctx.replace?.replace()}>
+          {ctx.replace?.texts.replace}
+        </button>
+        <button type="button" class="hf-all" disabled={ctx.replace?.running} onClick={() => ctx.replace?.replaceAll()}>
+          {ctx.replace?.texts.replaceAll}
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            class="hf-scope"
+            checked={ctx.replace?.scope.enabled}
+            onChange={(event) => {
+              // グリッドが入れないこと(範囲を選んでいない)があるので、先に戻してから渡す(ガイドの書き方)。
+              const wanted = event.currentTarget.checked;
+              event.currentTarget.checked = !wanted;
+              ctx.replace?.scope.set(wanted);
+            }}
+          />
+          {ctx.replace?.texts.inSelection}
+        </label>
+        <span class="hf-message">{ctx.replace?.message}</span>
+      </div>
+    </Show>
+  </div>
+);
 window.__agent = { createGridAgentTools, registerGridAgentTools };
 const PROP_KEYS = [
   ...(/export type SpreadsheetGridProps<[^\n]*= \{\n([\s\S]*?)\n\};/.exec(gridTypesSource)?.[1] ?? '').matchAll(/^ {2}(\w+)\??:/gm),
@@ -352,6 +481,32 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
           {day.today ? '•' : ''}
         </span>
       );
+    }
+    // 追加(2.4.0 / ポップアップの差し替え口の 2 回目。React 版と同じ): ?ps=2 で renderMenu・renderNoteEditor・renderFindBar、?ps=item で
+    //   renderMenuItem だけ。`window.__psMenuDefault` に 'cell' / 'column' を入れると、そのメニューは undefined を返して内製の中身。
+    if (params.get('ps') === '2') {
+      sp.renderMenu = (ctx) => {
+        window.__psCalls.menu += 1;
+        return window.__psMenuDefault === ctx.menu ? undefined : <HarnessMenu ctx={ctx} />;
+      };
+      sp.renderNoteEditor = (ctx) => {
+        window.__psCalls.note += 1;
+        return harnessNote(ctx);
+      };
+      sp.renderFindBar = (ctx) => {
+        window.__psCalls.find += 1;
+        return harnessFind(ctx);
+      };
+    }
+    if (params.get('ps') === 'item') {
+      sp.renderMenuItem = (item, ctx) => {
+        window.__psCalls.menuItem += 1;
+        return item.name === 'copy' ? undefined : (
+          <span class="hm-inner" data-menu={ctx.menu} data-name={item.name ?? ''} data-checked={String(item.checked)}>
+            ★ {item.label}
+          </span>
+        );
+      };
     }
     return sp;
   })();

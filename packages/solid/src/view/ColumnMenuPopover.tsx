@@ -2,32 +2,35 @@
 //   view/ColumnMenuPopover.tsx と同じ DOM と class。項目の並び: フィルター… / 昇順・降順・並び替えを管理… / フィルターを管理… /
 //   この列でグループ化・グループ化を外す / 列の固定 ›(小メニュー)/ 幅の自動調整 2 つ / 列の表示 / 列のリセット / 閉じる。
 //   どの項目を出すかと押したときの処理はシェルが決めて渡します(出さない項目は渡さない)。
+//   変更(2.4.0 / ポップアップの差し替え口の 2 回目): 出す項目・並び・区切り・押せるか・選ばれているかは core の
+//   logic/columnMenuItems が決め、ここはその項目を順に描きます(DOM は前と同じ。項目は id をキーにして要素を使い回す)。
+//   renderMenu の ctx.items と renderMenuItem へも同じ項目を渡します。
 //   - 列の固定の小メニューはマウスのホバー / 押す / → で開き、別の項目へのホバー / ← で閉じる。メニューが画面の高さに収まらず
 //     パネルの中でスクロールするときは、横に出さず項目の下に開く(ホバーでは開け閉めしない)。
 //   - 開いたまま別の列へ切り替えたら、小メニューを閉じ、パネルのスクロールを先頭へ戻します(React 版と同じ)。
 //   - パネルの中のポインタ / キーはグリッドへ伝えません(Escape で閉じるのはコントローラの window の keydown)。
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, onCleanup } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import type { ColumnMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 import type { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type { JSX } from '@solidjs/web';
+import { buildColumnMenuItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import { MENU_PANEL_CUSTOM_CLASS } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/popoverSupport';
 import type { GridColumnPinned, GridSortDirection } from '@ishibashi0112/spreadsheet-grid-core';
-import type { GridResolvedSlots } from '../model/gridTypes';
+import type {
+  GridMenuActionItem,
+  GridMenuContext,
+  GridMenuItem,
+  GridMenuSubmenuItem,
+  GridResolvedSlots,
+} from '../model/gridTypes';
 import { useGridPortal } from '../context/portal';
 import { useFeatureLocaleText } from '../context/localeText';
+import { MENU_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
+import { createLiveObject } from '../primitives/liveObject';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
-
-type ColumnMenuPinnedItem = {
-  // undefined = 固定なし(中央のスクロール領域)。
-  value: GridColumnPinned | undefined;
-  label: 'menuPinNone' | 'menuPinLeft' | 'menuPinRight';
-};
-const PINNED_ITEMS: ColumnMenuPinnedItem[] = [
-  { value: undefined, label: 'menuPinNone' },
-  { value: 'left', label: 'menuPinLeft' },
-  { value: 'right', label: 'menuPinRight' },
-];
 
 // 小メニューの幅と、ルートのメニューとの間隔(左右どちらへ開くかの判定にも使う。React 版と同じ値)。
 const SUBMENU_WIDTH = 180;
@@ -194,6 +197,264 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
   ];
   const itemStyle = () => props.slots?.menuItem?.style;
 
+  // 項目(core の logic/columnMenuItems。props が変わったら作り直す。描く側は id をキーに要素を使い回す)。
+  const items = createMemo(() =>
+    buildColumnMenuItems({
+      texts: texts(),
+      columnKey: props.columnKey,
+      columnGroupToggles: props.columnGroupToggles,
+      onToggleColumnGroup: props.onToggleColumnGroup,
+      canFilter: props.canFilter,
+      onOpenFilter: props.onOpenFilter,
+      canSort: props.canSort,
+      sortDirection: props.sortDirection,
+      onSortChange: props.onSortChange,
+      onOpenSortManager: props.onOpenSortManager,
+      canManageFilters: props.canManageFilters,
+      onOpenFilterManager: props.onOpenFilterManager,
+      onGroupByColumn: props.onGroupByColumn,
+      onUngroup: props.onUngroup,
+      pinned: props.pinned,
+      canChangePinned: props.canChangePinned,
+      onPinnedChange: props.onPinnedChange,
+      onAutosizeColumn: props.onAutosizeColumn,
+      onAutosizeAllColumns: props.onAutosizeAllColumns,
+      onOpenColumnChooser: props.onOpenColumnChooser,
+      canResetColumns: props.canResetColumns,
+      onResetColumns: props.onResetColumns,
+    }),
+  );
+  // 追加(2.4.0 / 2 回目): メニューの中身・項目の中身を描く口(書かない表は今の中身)。ctx は読んだときに今の値(renderTopBar と
+  //   同じ形)。中身が undefined なら今の中身。描いた中身の枠は中身の幅に合わせます。
+  const popupSlots = usePopupSlots();
+  // 文言は項目が作り直されても同じものを渡します(描く関数の本体で `ctx.texts` を読む書き方が中身を作り直さないように)。
+  const menuTexts = createMemo((): GridMenuContext<object>['texts'] => ({ close: texts().close }), { lazy: true, equals: sameFields });
+  const menuContext = createMemo(
+    (): GridMenuContext<object> => ({
+      menu: 'column',
+      title: props.title,
+      columnKey: props.columnKey,
+      items: items(),
+      params: null,
+      close: props.onRequestClose,
+      texts: menuTexts(),
+    }),
+    { lazy: true },
+  );
+  const liveMenu = createLiveObject(MENU_CONTEXT_KEYS, menuContext);
+  const renderMenuFn = createMemo(() => popupSlots.renderMenu);
+  const customContent = createMemo(() => {
+    const render = renderMenuFn();
+    return render ? render(liveMenu) : undefined;
+  });
+  const custom = () => customContent() !== undefined;
+  const renderMenuItemFn = createMemo(() => popupSlots.renderMenuItem);
+  // 項目の中身(renderMenuItem が返したもの。undefined なら今の中身)。
+  const ItemContent = (itemProps: { item: GridMenuActionItem; children: JSX.Element }) => {
+    const content = createMemo(() => {
+      const render = renderMenuItemFn();
+      return render ? render(itemProps.item, { menu: 'column', columnKey: props.columnKey }) : undefined;
+    });
+    return (
+      <Show when={content() !== undefined} fallback={itemProps.children}>
+        {content()}
+      </Show>
+    );
+  };
+
+  // ── 列の固定 ›(小メニューの親。小メニューはこの行 = position: relative を基準に置く。パネルの子孫なので外側の押下の判定にも入る)──
+  const PinSubmenu = (submenuProps: { submenu: GridMenuSubmenuItem }) => (
+    <div class="ssg-menu-submenu-anchor" role="none">
+      <button
+        ref={(node) => {
+          pinButton = node;
+        }}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={isPinSubmenuOpen() ? 'true' : 'false'}
+        onPointerEnter={(event) => {
+          // ホバーで開くのはマウスだけ(タッチでは押すと pointerenter が先に来て、続く click で閉じていた)。
+          if (event.pointerType === 'mouse' && !submenuInline()) {
+            setOpenSubmenuKey(PIN_SUBMENU_KEY);
+          }
+        }}
+        onClick={(event) => {
+          // 押すと開く(トグルではない)。キーボード(Enter / Space = detail 0)では先頭の項目へ。
+          if (event.detail === 0) {
+            if (isPinSubmenuOpen()) {
+              // 項目の下に開いていて押せる項目が無い(固定を変えられない)ときは閉じる。
+              if (!focusFirstPinItem() && submenuInline()) {
+                setOpenSubmenuKey(null);
+              }
+              return;
+            }
+            focusPinSubmenuOnOpen = true;
+          } else if (submenuInline() && isPinSubmenuOpen()) {
+            // 項目の下に開いているときは、押し直すと閉じる。
+            setOpenSubmenuKey(null);
+            return;
+          }
+          pinOpenTap = event.detail > 0 ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
+          setOpenSubmenuKey(PIN_SUBMENU_KEY);
+        }}
+        onKeyDown={(event) => {
+          // 項目の下に開いているときは、この項目の上の ← でも閉じる。
+          if (event.key === 'ArrowLeft' && submenuInline() && isPinSubmenuOpen()) {
+            event.preventDefault();
+            setOpenSubmenuKey(null);
+            return;
+          }
+          // → で小メニューを開いて先頭の項目へ。
+          if (event.key !== 'ArrowRight') {
+            return;
+          }
+          event.preventDefault();
+          if (isPinSubmenuOpen()) {
+            focusFirstPinItem();
+          } else {
+            focusPinSubmenuOnOpen = true;
+            setOpenSubmenuKey(PIN_SUBMENU_KEY);
+          }
+        }}
+        class={itemClass({ 'ssg-menu-item--active': isPinSubmenuOpen() })}
+        style={itemStyle()}
+      >
+        <span class="ssg-menu-icon" />
+        <span class="ssg-menu-label">{submenuProps.submenu.label}</span>
+        <span class="ssg-menu-caret" aria-hidden="true">
+          ›
+        </span>
+      </button>
+      <Show when={isPinSubmenuOpen()}>
+        <div
+          ref={(node) => {
+            pinSubmenuElement = node;
+            setPinSubmenu(node);
+          }}
+          role="menu"
+          aria-label={submenuProps.submenu.label}
+          class={
+            submenuInline() ? 'ssg-menu-subgroup' : ['ssg-menu-panel', props.themeClassName, props.slots?.popover?.className]
+          }
+          style={submenuInline() ? undefined : submenuStyle()}
+          onKeyDown={(event) => {
+            // ← で小メニューを閉じて「列の固定」へ戻る。
+            if (event.key !== 'ArrowLeft') {
+              return;
+            }
+            event.preventDefault();
+            setOpenSubmenuKey(null);
+            pinButton?.focus();
+          }}
+        >
+          <For each={submenuProps.submenu.items} keyed={(item) => item.id}>
+            {(item) => {
+              const action = () => item() as GridMenuActionItem;
+              const isSelected = () => action().checked === true;
+              return (
+                <button
+                  type="button"
+                  disabled={action().disabled}
+                  role="menuitemradio"
+                  aria-checked={isSelected() ? 'true' : 'false'}
+                  aria-describedby={action().disabled ? pinNoteId : undefined}
+                  onClick={(event) => {
+                    if (action().disabled || (submenuInline() && isRepeatTap(pinOpenTap, event))) {
+                      return;
+                    }
+                    // 今と同じ項目を選んでも閉じるだけ(変わらないときの判定はシェル)。
+                    action().select();
+                  }}
+                  class={itemClass()}
+                  style={itemStyle()}
+                >
+                  <ItemContent item={action()}>
+                    <span class={['ssg-menu-check', { 'ssg-menu-check--hidden': !isSelected() }]} aria-hidden="true">
+                      ✓
+                    </span>
+                    <span class="ssg-menu-label">{action().label}</span>
+                  </ItemContent>
+                </button>
+              );
+            }}
+          </For>
+          <Show when={submenuProps.submenu.hint}>
+            {(hint) => (
+              <div id={pinNoteId} role="none" class="ssg-menu-note">
+                {hint()}
+              </div>
+            )}
+          </Show>
+        </div>
+      </Show>
+    </div>
+  );
+
+  // 押せる項目(列のグループの開閉・フィルター…・昇順 / 降順・並び替えを管理…・フィルターを管理…・グループ化・幅の自動調整・
+  //   列の表示・列のリセット)。押したときに列メニューを閉じるのはシェルの処理。
+  const ActionEntry = (entryProps: { item: GridMenuActionItem }) => (
+    <Switch
+      fallback={
+        <button
+          type="button"
+          role="menuitem"
+          onPointerEnter={closeSubmenuOnHover}
+          onClick={() => entryProps.item.select()}
+          class={itemClass()}
+          style={itemStyle()}
+        >
+          <ItemContent item={entryProps.item}>
+            <span class="ssg-menu-icon" />
+            <span class="ssg-menu-label">{entryProps.item.label}</span>
+          </ItemContent>
+        </button>
+      }
+    >
+      <Match when={entryProps.item.name === 'sortAscending' || entryProps.item.name === 'sortDescending'}>
+        <SortItem
+          item={entryProps.item}
+          onHover={closeSubmenuOnHover}
+          class={itemClass()}
+          style={itemStyle()}
+          content={(fallback) => <ItemContent item={entryProps.item}>{fallback}</ItemContent>}
+        />
+      </Match>
+      <Match when={entryProps.item.name === 'resetColumns'}>
+        <button
+          type="button"
+          role="menuitem"
+          aria-disabled={entryProps.item.disabled ? 'true' : 'false'}
+          tabindex={entryProps.item.disabled ? -1 : 0}
+          data-ssg-tooltip={entryProps.item.hint}
+          onPointerEnter={closeSubmenuOnHover}
+          onClick={() => entryProps.item.select()}
+          class={itemClass({ 'ssg-menu-item--disabled': entryProps.item.disabled })}
+          style={itemStyle()}
+        >
+          <ItemContent item={entryProps.item}>
+            <span class="ssg-menu-icon" />
+            <span class="ssg-menu-label">{entryProps.item.label}</span>
+          </ItemContent>
+        </button>
+      </Match>
+    </Switch>
+  );
+
+  const Entry = (entryProps: { item: GridMenuItem }) => (
+    <Switch>
+      <Match when={entryProps.item.kind === 'separator'}>
+        <div role="separator" class="ssg-menu-separator" />
+      </Match>
+      <Match when={entryProps.item.kind === 'submenu' ? (entryProps.item as GridMenuSubmenuItem) : undefined}>
+        {(submenu) => <PinSubmenu submenu={submenu()} />}
+      </Match>
+      <Match when={entryProps.item.kind === 'action' ? (entryProps.item as GridMenuActionItem) : undefined}>
+        {(action) => <ActionEntry item={action()} />}
+      </Match>
+    </Switch>
+  );
+
   return (
     <Show when={container}>
       {(mount) => (
@@ -214,13 +475,19 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
             role="menu"
             aria-label={props.title}
             tabindex={-1}
-            class={['ssg-menu-panel', props.themeClassName, props.slots?.popover?.className]}
+            class={[
+              'ssg-menu-panel',
+              { [MENU_PANEL_CUSTOM_CLASS]: custom() },
+              props.themeClassName,
+              props.slots?.popover?.className,
+            ]}
             style={{
               ...props.slots?.popover?.style,
               position: 'fixed',
               top: px(layout().top),
               left: px(layout().left),
-              width: px(layout().width),
+              // 描いた中身の枠は中身の幅に合わせます(.ssg-menu-panel--custom)。
+              ...(custom() ? null : { width: px(layout().width) }),
               'z-index': '1000',
               // 画面に収まらないときだけパネルの中でスクロール。
               ...(layout().maxHeight !== undefined
@@ -228,325 +495,26 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
                 : null),
             }}
           >
-            <div class="ssg-menu-title" aria-hidden="true">
-              {props.title}
-            </div>
-
-            {/* 列のグループの開閉(1.6.0 の実アプリの点検 G5-02)。 */}
-            <Show when={props.onToggleColumnGroup !== undefined && (props.columnGroupToggles?.length ?? 0) > 0}>
-              <For each={props.columnGroupToggles ?? []} keyed={(toggle) => toggle.key}>
-                {(toggle) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onPointerEnter={closeSubmenuOnHover}
-                    onClick={() => props.onToggleColumnGroup?.(toggle().key, !toggle().open)}
-                    class={itemClass()}
-                    style={itemStyle()}
-                  >
-                    <span class="ssg-menu-icon" />
-                    <span class="ssg-menu-label">{toggle().label}</span>
-                  </button>
-                )}
-              </For>
-              <div role="separator" class="ssg-menu-separator" />
-            </Show>
-
-            <Show when={props.canFilter}>
-              <button
-                type="button"
-                role="menuitem"
-                onPointerEnter={closeSubmenuOnHover}
-                onClick={() => props.onOpenFilter()}
-                class={itemClass()}
-                style={itemStyle()}
-              >
-                <span class="ssg-menu-icon" />
-                <span class="ssg-menu-label">{texts().menuFilter}</span>
-              </button>
-              <div role="separator" class="ssg-menu-separator" />
-            </Show>
-
-            <Show when={props.canSort}>
-              <SortItem
-                direction="asc"
-                sortDirection={props.sortDirection}
-                label={texts().menuSortAscending}
-                onHover={closeSubmenuOnHover}
-                onSelect={() => props.onSortChange('asc')}
-                class={itemClass()}
-                style={itemStyle()}
-              />
-              <SortItem
-                direction="desc"
-                sortDirection={props.sortDirection}
-                label={texts().menuSortDescending}
-                onHover={closeSubmenuOnHover}
-                onSelect={() => props.onSortChange('desc')}
-                class={itemClass()}
-                style={itemStyle()}
-              />
-              <Show when={props.onOpenSortManager}>
-                {(open) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onPointerEnter={closeSubmenuOnHover}
-                    onClick={() => open()()}
-                    class={itemClass()}
-                    style={itemStyle()}
-                  >
-                    <span class="ssg-menu-icon" />
-                    <span class="ssg-menu-label">{texts().menuManageSort}</span>
-                  </button>
-                )}
-              </Show>
-            </Show>
-
-            <Show when={props.canManageFilters ? props.onOpenFilterManager : undefined}>
-              {(open) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onPointerEnter={closeSubmenuOnHover}
-                  onClick={() => open()()}
-                  class={itemClass()}
-                  style={itemStyle()}
-                >
-                  <span class="ssg-menu-icon" />
-                  <span class="ssg-menu-label">{texts().menuManageFilters}</span>
-                </button>
-              )}
-            </Show>
-
-            {/* 区切りは、並び替えの項目かフィルターを管理…のどちらかが出ているとき。 */}
-            <Show when={props.canSort || (props.canManageFilters && props.onOpenFilterManager !== undefined)}>
-              <div role="separator" class="ssg-menu-separator" />
-            </Show>
-
-            <Show when={props.onGroupByColumn}>
-              {(groupBy) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onPointerEnter={closeSubmenuOnHover}
-                  onClick={() => groupBy()()}
-                  class={itemClass()}
-                  style={itemStyle()}
-                >
-                  <span class="ssg-menu-icon" />
-                  <span class="ssg-menu-label">{texts().menuGroupBy}</span>
-                </button>
-              )}
-            </Show>
-            <Show when={props.onUngroup}>
-              {(ungroup) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onPointerEnter={closeSubmenuOnHover}
-                  onClick={() => ungroup()()}
-                  class={itemClass()}
-                  style={itemStyle()}
-                >
-                  <span class="ssg-menu-icon" />
-                  <span class="ssg-menu-label">{texts().menuUngroup}</span>
-                </button>
-              )}
-            </Show>
-            <Show when={props.onGroupByColumn !== undefined || props.onUngroup !== undefined}>
-              <div role="separator" class="ssg-menu-separator" />
-            </Show>
-
-            {/* 列の固定 ›(小メニューはこの行 = position: relative を基準に置く。パネルの子孫なので外側の押下の判定にも入る)。 */}
-            <div class="ssg-menu-submenu-anchor" role="none">
-              <button
-                ref={(node) => {
-                  pinButton = node;
-                }}
-                type="button"
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={isPinSubmenuOpen() ? 'true' : 'false'}
-                onPointerEnter={(event) => {
-                  // ホバーで開くのはマウスだけ(タッチでは押すと pointerenter が先に来て、続く click で閉じていた)。
-                  if (event.pointerType === 'mouse' && !submenuInline()) {
-                    setOpenSubmenuKey(PIN_SUBMENU_KEY);
-                  }
-                }}
-                onClick={(event) => {
-                  // 押すと開く(トグルではない)。キーボード(Enter / Space = detail 0)では先頭の項目へ。
-                  if (event.detail === 0) {
-                    if (isPinSubmenuOpen()) {
-                      // 項目の下に開いていて押せる項目が無い(固定を変えられない)ときは閉じる。
-                      if (!focusFirstPinItem() && submenuInline()) {
-                        setOpenSubmenuKey(null);
-                      }
-                      return;
-                    }
-                    focusPinSubmenuOnOpen = true;
-                  } else if (submenuInline() && isPinSubmenuOpen()) {
-                    // 項目の下に開いているときは、押し直すと閉じる。
-                    setOpenSubmenuKey(null);
-                    return;
-                  }
-                  pinOpenTap = event.detail > 0 ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
-                  setOpenSubmenuKey(PIN_SUBMENU_KEY);
-                }}
-                onKeyDown={(event) => {
-                  // 項目の下に開いているときは、この項目の上の ← でも閉じる。
-                  if (event.key === 'ArrowLeft' && submenuInline() && isPinSubmenuOpen()) {
-                    event.preventDefault();
-                    setOpenSubmenuKey(null);
-                    return;
-                  }
-                  // → で小メニューを開いて先頭の項目へ。
-                  if (event.key !== 'ArrowRight') {
-                    return;
-                  }
-                  event.preventDefault();
-                  if (isPinSubmenuOpen()) {
-                    focusFirstPinItem();
-                  } else {
-                    focusPinSubmenuOnOpen = true;
-                    setOpenSubmenuKey(PIN_SUBMENU_KEY);
-                  }
-                }}
-                class={itemClass({ 'ssg-menu-item--active': isPinSubmenuOpen() })}
-                style={itemStyle()}
-              >
-                <span class="ssg-menu-icon" />
-                <span class="ssg-menu-label">{texts().menuPin}</span>
-                <span class="ssg-menu-caret" aria-hidden="true">
-                  ›
-                </span>
-              </button>
-              <Show when={isPinSubmenuOpen()}>
-                <div
-                  ref={(node) => {
-                    pinSubmenuElement = node;
-                    setPinSubmenu(node);
-                  }}
-                  role="menu"
-                  aria-label={texts().menuPin}
-                  class={
-                    submenuInline()
-                      ? 'ssg-menu-subgroup'
-                      : ['ssg-menu-panel', props.themeClassName, props.slots?.popover?.className]
-                  }
-                  style={submenuInline() ? undefined : submenuStyle()}
-                  onKeyDown={(event) => {
-                    // ← で小メニューを閉じて「列の固定」へ戻る。
-                    if (event.key !== 'ArrowLeft') {
-                      return;
-                    }
-                    event.preventDefault();
-                    setOpenSubmenuKey(null);
-                    pinButton?.focus();
-                  }}
-                >
-                  <For each={PINNED_ITEMS}>
-                    {(item) => {
-                      const isSelected = () => props.pinned === item.value;
-                      return (
-                        <button
-                          type="button"
-                          disabled={!props.canChangePinned}
-                          role="menuitemradio"
-                          aria-checked={isSelected() ? 'true' : 'false'}
-                          aria-describedby={props.canChangePinned ? undefined : pinNoteId}
-                          onClick={(event) => {
-                            if (!props.canChangePinned || (submenuInline() && isRepeatTap(pinOpenTap, event))) {
-                              return;
-                            }
-                            // 今と同じ項目を選んでも閉じるだけ(変わらないときの判定はシェル)。
-                            props.onPinnedChange(props.columnKey, item.value);
-                          }}
-                          class={itemClass()}
-                          style={itemStyle()}
-                        >
-                          <span class={['ssg-menu-check', { 'ssg-menu-check--hidden': !isSelected() }]} aria-hidden="true">
-                            ✓
-                          </span>
-                          <span class="ssg-menu-label">{texts()[item.label]}</span>
-                        </button>
-                      );
-                    }}
+            <Show
+              when={custom()}
+              fallback={
+                <>
+                  <div class="ssg-menu-title" aria-hidden="true">
+                    {props.title}
+                  </div>
+                  <For each={items()} keyed={(item) => item.id}>
+                    {(item) => <Entry item={item()} />}
                   </For>
-                  <Show when={!props.canChangePinned}>
-                    <div id={pinNoteId} role="none" class="ssg-menu-note">
-                      {texts().menuPinUnavailable}
-                    </div>
-                  </Show>
-                </div>
-              </Show>
-            </div>
-
-            <Show when={props.onAutosizeColumn && props.onAutosizeAllColumns}>
-              <button
-                type="button"
-                role="menuitem"
-                onPointerEnter={closeSubmenuOnHover}
-                onClick={() => props.onAutosizeColumn?.(props.columnKey)}
-                class={itemClass()}
-                style={itemStyle()}
-              >
-                <span class="ssg-menu-icon" />
-                <span class="ssg-menu-label">{texts().menuAutosize}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onPointerEnter={closeSubmenuOnHover}
-                onClick={() => props.onAutosizeAllColumns?.()}
-                class={itemClass()}
-                style={itemStyle()}
-              >
-                <span class="ssg-menu-icon" />
-                <span class="ssg-menu-label">{texts().menuAutosizeAll}</span>
-              </button>
-            </Show>
-
-            <Show when={props.onOpenColumnChooser}>
-              {(open) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onPointerEnter={closeSubmenuOnHover}
-                  onClick={() => open()()}
-                  class={itemClass()}
-                  style={itemStyle()}
-                >
-                  <span class="ssg-menu-icon" />
-                  <span class="ssg-menu-label">{texts().menuColumns}</span>
-                </button>
-              )}
-            </Show>
-
-            <button
-              type="button"
-              role="menuitem"
-              aria-disabled={props.canResetColumns ? 'false' : 'true'}
-              tabindex={props.canResetColumns ? 0 : -1}
-              data-ssg-tooltip={props.canResetColumns ? texts().resetColumnsHint : texts().menuResetUnavailable}
-              onPointerEnter={closeSubmenuOnHover}
-              onClick={() => {
-                if (props.canResetColumns) {
-                  props.onResetColumns();
-                }
-              }}
-              class={itemClass({ 'ssg-menu-item--disabled': !props.canResetColumns })}
-              style={itemStyle()}
+                  <div class="ssg-menu-footer" role="none">
+                    <button type="button" role="menuitem" onClick={() => props.onRequestClose()} class="ssg-menu-close-btn">
+                      {texts().close}
+                    </button>
+                  </div>
+                </>
+              }
             >
-              <span class="ssg-menu-icon" />
-              <span class="ssg-menu-label">{texts().menuResetColumns}</span>
-            </button>
-
-            <div class="ssg-menu-footer" role="none">
-              <button type="button" role="menuitem" onClick={() => props.onRequestClose()} class="ssg-menu-close-btn">
-                {texts().close}
-              </button>
-            </div>
+              {customContent()}
+            </Show>
           </div>
         </Portal>
       )}
@@ -555,32 +523,35 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
 }
 
 type SortItemProps = {
-  direction: 'asc' | 'desc';
-  sortDirection: GridSortDirection;
-  label: string;
+  item: GridMenuActionItem;
   onHover: () => void;
-  onSelect: () => void;
   class: (string | Record<string, boolean> | undefined)[];
   style: JSX.CSSProperties | undefined;
+  // 中身(renderMenuItem が返したもの。無ければ渡した今の中身)。
+  content: (fallback: JSX.Element) => JSX.Element;
 };
 
 // 昇順 / 降順の項目(今の向きに ✓、ほかは向きの矢印)。
 function SortItem(props: SortItemProps) {
-  const active = () => props.sortDirection === props.direction;
+  const active = () => props.item.checked === true;
   return (
     <button
       type="button"
       onPointerEnter={() => props.onHover()}
-      onClick={() => props.onSelect()}
+      onClick={() => props.item.select()}
       role="menuitemradio"
       aria-checked={active() ? 'true' : 'false'}
       class={props.class}
       style={props.style}
     >
-      <span class={['ssg-menu-sort-icon', { 'ssg-menu-sort-icon--active': active() }]} aria-hidden="true">
-        {active() ? '✓' : props.direction === 'asc' ? '↑' : '↓'}
-      </span>
-      <span class={['ssg-menu-label', { 'ssg-menu-label--sorted': active() }]}>{props.label}</span>
+      {props.content(
+        <>
+          <span class={['ssg-menu-sort-icon', { 'ssg-menu-sort-icon--active': active() }]} aria-hidden="true">
+            {active() ? '✓' : props.item.name === 'sortAscending' ? '↑' : '↓'}
+          </span>
+          <span class={['ssg-menu-label', { 'ssg-menu-label--sorted': active() }]}>{props.item.label}</span>
+        </>,
+      )}
     </button>
   );
 }

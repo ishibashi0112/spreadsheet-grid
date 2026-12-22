@@ -10,6 +10,10 @@ import {
   blurForPopover,
   focusPanelIfIdle,
   handleMenuKeyNavigation,
+  findMenuItems,
+  isCustomMenuPanel,
+  createPanelResizeWatch,
+  MENU_ITEM_SELECTOR,
   createPopoverWindowBindings,
   isInsideGridRoot,
   isFocusInPopupOpenedFromMenu,
@@ -38,6 +42,9 @@ export type ContextMenuSnapshot<T extends object> = {
 
 export type ContextMenuOpenOptions = {
   focus?: 'panel' | 'firstItem';
+  // 追加(2.4.0 の点検 PR-H2): 右クリックで選択(アクティブセル)を移してから開くとき true。端で切れた行 / 列のセルだと、移した
+  //   セルを見える所へ出すスクロールが開いた直後に起きるので、そのスクロールでは閉じません(下の revealFrame)。
+  selectionMoved?: boolean;
 };
 
 export type ContextMenuControllerArgs = {
@@ -67,6 +74,12 @@ const VIEWPORT_MARGIN = 8;
 const ESTIMATED_ITEM_HEIGHT = 34;
 const PANEL_VPAD = 16;
 
+// 追加(2.4.0 の見直し): 項目の探し方。内製の中身は今までどおり menuitem だけ(getContextMenuItems の custom の項目の中の
+//   menuitemradio などは回らない = 2.3.0 と同じ)、renderMenu で描いた中身は選ぶ項目(menuitemradio / menuitemcheckbox)も回ります。
+const DEFAULT_CONTEXT_MENU_ITEM = '[role="menuitem"]';
+const resolveContextMenuItemSelector = (panel: Element): string =>
+  isCustomMenuPanel(panel) ? MENU_ITEM_SELECTOR : DEFAULT_CONTEXT_MENU_ITEM;
+
 export const createContextMenuController = <T extends object,>(): ContextMenuController<T> => {
   let args: ContextMenuControllerArgs | null = null;
   const store = createValueStore<ContextMenuSnapshot<T>>({ state: null, layout: null });
@@ -80,6 +93,25 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
       cancelAnimationFrame(focusFrame);
       focusFrame = null;
     }
+  };
+
+  // 追加(2.4.0 の点検 PR-H2): 選択を移して開いた直後の 2 フレームだけ、スクロールで閉じません。移したアクティブセルを見える所へ
+  //   出すスクロール(viewportSyncController)の通知は次のフレームの頭に届きます。それまでは、下の端で切れた行や右の端で
+  //   切れた列を右クリックすると、開いたメニューがその通知ですぐ閉じていました(2.0.0 で選択を移すようにしてから)。
+  let revealFrame: number | null = null;
+  const endReveal = () => {
+    if (revealFrame !== null) {
+      cancelAnimationFrame(revealFrame);
+      revealFrame = null;
+    }
+  };
+  const startReveal = () => {
+    endReveal();
+    revealFrame = requestAnimationFrame(() => {
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = null;
+      });
+    });
   };
 
   const setLayout = (next: CellContextMenuLayout | null) => {
@@ -98,6 +130,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     store.setSnapshot({ ...current, layout: next });
   };
 
+  const resizeWatch = createPanelResizeWatch(() => updateLayout());
   const updateLayout = () => {
     if (!anchorPoint) {
       setLayout(null);
@@ -110,8 +143,13 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     let left = anchorPoint.x;
     let top = anchorPoint.y;
     const flipTop = anchorPoint.y - menuHeight;
+    // 変更(2.4.0): renderMenu で描いた中身の枠は中身の幅なので、描いた後は実際の幅で画面に収めます。
+    const customPanel = panel !== null && isCustomMenuPanel(panel) ? panel : null;
+    const panelWidth = customPanel !== null ? customPanel.offsetWidth : menuWidth;
+    // 描いた中身の大きさが後から変わったら置き直します(閉じるときに外す)。
+    resizeWatch.observe(customPanel);
     left = Math.max(VIEWPORT_MARGIN, left);
-    left = Math.min(left, window.innerWidth - menuWidth - VIEWPORT_MARGIN);
+    left = Math.min(left, window.innerWidth - panelWidth - VIEWPORT_MARGIN);
     const viewportBottom = window.innerHeight - VIEWPORT_MARGIN;
     // 下にはみ出すなら上へ反転。上にも収まらないときは、広い方(下から始めて上端へ寄せる)に置いて高さを抑えます。
     if (top + menuHeight > viewportBottom) {
@@ -125,6 +163,8 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const closeWith = (restoreFocus: boolean) => {
     cancelFocusFrame();
+    endReveal();
+    resizeWatch.disconnect();
     store.setSnapshot({ state: null, layout: null });
     anchorPoint = null;
     itemCount = 0;
@@ -138,7 +178,11 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,
-    onScroll: close,
+    onScroll: () => {
+      if (revealFrame === null) {
+        close();
+      }
+    },
     isInside: (target) => panelRef.current?.contains(target) === true,
     // グリッド外を押して閉じたときは押下先にフォーカスを残します(監査 C-3)。
     onOutsidePointerDown: (target) =>
@@ -156,7 +200,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
       }
       // 追加(dogfood DF-17): ↓ / ↑ / Home / End で項目を移る(Enter / Space で実行)。Tab はメニューを閉じてグリッドへ戻る。
       const panel = panelRef.current;
-      if (!panel || handleMenuKeyNavigation(panel, event)) {
+      if (!panel || handleMenuKeyNavigation(panel, event, resolveContextMenuItemSelector(panel))) {
         return;
       }
       if (event.key === 'Tab') {
@@ -164,7 +208,8 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
         if (
           !(active instanceof HTMLElement && panel.contains(active)) ||
           active === panel ||
-          active.getAttribute('role') === 'menuitem'
+          // 変更(2.4.0): renderMenu で描いた選ぶ項目(menuitemradio など)の上の Tab も閉じる。
+          active.matches(resolveContextMenuItemSelector(panel))
         ) {
           event.preventDefault();
           close();
@@ -183,6 +228,10 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     store.setSnapshot({ ...store.getSnapshot(), state: { params, items } });
     updateLayout();
     bindings.attach();
+    endReveal();
+    if (options?.selectionMoved === true) {
+      startReveal();
+    }
     // 追加(1.1.0 / AP-33): 描かれた後(次のフレーム)にフォーカスを移します。それまでに ↓ などで項目へ移っていれば何もしません。
     cancelFocusFrame();
     const focusMode = options?.focus ?? 'panel';
@@ -195,8 +244,8 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
         return;
       }
       if (focusMode === 'firstItem') {
-        const first = panel.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled):not([aria-disabled="true"])');
-        if (first !== null) {
+        const first = findMenuItems(panel, resolveContextMenuItemSelector(panel))[0];
+        if (first !== undefined) {
           first.focus({ preventScroll: true });
           return;
         }
@@ -216,6 +265,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     close,
     dispose: () => {
       cancelFocusFrame();
+      endReveal();
       bindings.detach();
     },
   };

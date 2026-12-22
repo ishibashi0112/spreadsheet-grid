@@ -1,9 +1,11 @@
 ---
 title: Rendering popup contents
-description: Slots for rendering the contents of the calendar and option lists yourself (renderCalendar / renderCalendarDay / renderOption / optionHeight)
+description: Slots for rendering the contents of the calendar, option lists, menus, the note editor and the find bar yourself (renderCalendar / renderCalendarDay / renderOption / optionHeight / renderMenu / renderMenuItem / renderNoteEditor / renderFindBar)
 ---
 
 You can render the contents of the calendar (the date and datetime editors and the date field in column filters) and of option lists (the select, searchable and multi-select editors and the time list) yourself (since 2.3.0). Opening and closing, position, keys, focus and IME, validation and commit, and undo stay with the grid, so you only draw the look. Use it to match a design system's look, to mark holidays, or to give options a color or a second line.
+
+Since 2.4.0 you can also render the contents of the right-click menu, the column menu, the note editor and the find bar ([Menus, notes and the find bar](#menus-notes-and-the-find-bar-since-240)).
 
 ## Demo (visit schedule)
 
@@ -13,7 +15,7 @@ You can render the contents of the calendar (the date and datetime editors and t
 - **Day cells and option rows** — `renderCalendarDay` colors Sundays red and Saturdays blue and puts a dot on the year-end closing days (layout, buttons and keys stay built-in). `renderOption` gives owner options a color mark and a second line with the team, and `optionHeight={40}` makes rows taller. The time list in the Time column uses the same `renderOption` and tells itself apart with `ctx.list === 'time'`. Type "sato" in an Owner cell and the filtered options show in this form too.
 - **Whole calendar** — `renderCalendar` draws a calendar with round cells from scratch. Press the title for the month and year views; `↑` `↓` `←` `→`, `Enter` and typing like `12/24` keep working (the grid holds them).
 
-## The three slots
+## The three slots for calendars and option lists
 
 | Slot | What you render | Where it applies |
 | --- | --- | --- |
@@ -108,7 +110,123 @@ To render the whole contents with `renderCalendar`, read the state from `ctx` (`
 - `Escape` in the calendar closes the editor in the cell editor, and only the calendar in the date field of column filters (same as built-in).
 - Color with the grid's tokens (`--ssg-*`) or your own CSS. Popups render outside the table (under `body` and so on), so selectors that only apply inside the table don't reach them.
 
+## Menus, notes and the find bar (since 2.4.0)
+
+Slots that render the contents of the right-click menu, the column menu, the note editor and the find bar. The frame, position, opening and closing, `Escape` and outside presses, where focus returns, `↑` `↓` `Home` `End` in menus, the inputs (with their keys and IME), what items do (whether they can be pressed, whether they are chosen, the action of a press) and the screen reader announcements stay with the grid.
+
+<PopupSlotsMenusDemo />
+
+- **Default** — no slots. The menus, the note editor and the find bar as before.
+- **Item contents** — `renderMenuItem` draws an icon and keys (`Ctrl+C` and so on) in the pressable items of the right-click menu and the column menu. The order, separators, buttons and keys stay those of the built-in menu.
+- **Whole contents** — `renderMenu` draws the menu contents from scratch (column pinning as three icons in a row), `renderNoteEditor` draws a note editor in sticky-note colors, and `renderFindBar` draws a find bar with icon buttons. The grid's own inputs are placed in them, so typing, IME, saving with `Ctrl+Enter`, `Enter` for the next match and the replace row with `Ctrl+H` keep working.
+
+| Slot | What you render | Where it applies |
+| --- | --- | --- |
+| `renderMenu(ctx)` | the whole menu contents (the items, separators and headings in `ctx.items`) | the right-click menu (`ctx.menu === 'cell'`), the column menu (`ctx.menu === 'column'`) |
+| `renderMenuItem(item, ctx)` | only what is inside a pressable item's button (icon, label, keys) | the same two menus (not used in a menu whose contents `renderMenu` returned) |
+| `renderNoteEditor(ctx)` | the contents of the note editor | the note editor of `cellNotes` (the right-click "Note" item, `Shift+F2`, `openCellNote`) |
+| `renderFindBar(ctx)` | the contents of the find bar (with the replace row when `find={{ replace: true }}`) | the find bar of `find` (`Ctrl/Cmd+F`, `Ctrl+H`, `openFind`) |
+
+For every slot, returning `undefined` keeps the built-in contents for that popup (item), so you can draw only the column menu, or keep the items you added as they are.
+
+```tsx tab="React"
+import {
+  SpreadsheetGrid,
+  type GridMenuActionItem,
+  type GridNoteEditorContext,
+} from '@ishibashi0112/spreadsheet-grid';
+import { Copy, Scissors, Trash2 } from 'lucide-react';
+
+const icons = { cut: Scissors, copy: Copy, deleteRows: Trash2 };
+
+// Only the contents of pressable items (the button, role and what a press does stay those of the built-in menu)
+const renderMenuItem = (item: GridMenuActionItem) => {
+  const Icon = item.name && item.name in icons ? icons[item.name as keyof typeof icons] : null;
+  return (
+    <span className="item">
+      {Icon ? <Icon size={14} aria-hidden="true" /> : <span className="no-icon" />}
+      <span className={item.danger ? 'danger' : undefined}>{item.label}</span>
+      {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+    </span>
+  );
+};
+
+// Note editor: place the grid's input (ctx.input) once
+const renderNoteEditor = (ctx: GridNoteEditorContext) => (
+  <div className="note">
+    <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+    {ctx.input}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
+  </div>
+);
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard"
+  cellNotes={notes}
+  onCellNotesChange={setNotes}
+  renderMenuItem={renderMenuItem}
+  renderNoteEditor={renderNoteEditor}
+/>;
+```
+```tsx tab="Solid"
+import {
+  SpreadsheetGrid,
+  type GridMenuActionItem,
+  type GridNoteEditorContext,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const icons: Record<string, string> = { cut: '✂', copy: '⧉', deleteRows: '🗑' };
+
+// ctx and item fields return the current value when read. Read them inside JSX and the contents follow (whether an item can be pressed, counts and so on)
+const renderMenuItem = (item: GridMenuActionItem) => (
+  <span class="item">
+    <span aria-hidden="true" class="icon">{icons[item.name ?? ''] ?? ''}</span>
+    <span class={item.danger ? 'danger' : undefined}>{item.label}</span>
+    {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+  </span>
+);
+
+const renderNoteEditor = (ctx: GridNoteEditorContext) => (
+  <div class="note">
+    <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+    {ctx.input}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
+  </div>
+);
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard"
+  cellNotes={notes()}
+  onCellNotesChange={setNotes}
+  renderMenuItem={renderMenuItem}
+  renderNoteEditor={renderNoteEditor}
+/>;
+```
+
+To render the whole menu contents with `renderMenu`, lay out `ctx.items`; draw pressable items (`kind: 'action'`) as `<button type="button" role="menuitem">` (items you choose, like the sort direction or column pinning, as `role="menuitemradio"` with `aria-checked`) and call `item.select()` when pressed. Column pinning is a submenu item (`kind: 'submenu'`); lay out its three items (no pin / pin left / pin right) in place. `renderFindBar` uses `ctx.input`, `ctx.countText`, `ctx.next()` / `ctx.prev()` / `ctx.close()` and `ctx.replace` for the replace row. An example and the list of `ctx` fields are in ["Rendering the contents of menus, notes and the find bar" in the API reference](/en/docs/api/props#rendering-the-contents-of-menus-notes-and-the-find-bar-rendermenu--rendermenuitem--rendernoteeditor--renderfindbar).
+
+Rules:
+
+- **Make pressable menu items buttons with `role="menuitem"`.** `↑` `↓` `Home` `End` move through elements with these roles, skipping ones that can't be pressed (`disabled` / `aria-disabled="true"`). The grid puts `role="menu"` and the accessible name on the frame.
+- **Place `ctx.input` exactly once** (the note editor and the find bar; don't move it elsewhere on re-render). If you put your own `<input>` there, what you type doesn't reach the grid. In the note editor, `Tab` moves through the pressable parts inside, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) or an outside press saves. Switching between drawing and not drawing (returning `undefined`) while it is open recreates the input, so half-typed text and focus are lost.
+- **Take accessible names from `ctx`** (`title` / `texts` / `item.label`). The grid keeps the announcements of counts, replace notices and the note hint in hidden text, so don't add `aria-live` to your contents.
+- The frame of drawn contents fits the contents (menus and the note editor up to the viewport width - 16px, the find bar up to the table width - 20px).
+- In the Solid version, write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0 JSX renders `true` as an attribute without a value). Wrap the functions of `ctx`, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED`).
+- In the Solid version, when you draw "In selection" as a checkbox, put the check mark back first and then call `ctx.replace.scope.set`: `onChange={(event) => { const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted; ctx.replace?.scope.set(wanted); }}`. Without a selected range the grid doesn't turn it on and shows a notice, so otherwise the check mark stays on by itself (the React version goes back to the value of `checked` on its own).
+
 ## How this differs from other slots
 
-- To replace the editor itself, use a [custom editor](/en/docs/guides/editing); to replace the input of the date field in column filters, use `renderFilterDateInput`. These three slots keep the grid's behavior and replace only the look of the contents.
-- To build the table surface's look from scratch, combine them with [Building the look from scratch](/en/docs/guides/unstyled) (`style.base.css`). Popups keep their look with `style.base.css` too, so you can replace only the contents with these slots.
+- To replace the editor itself, use a [custom editor](/en/docs/guides/editing); to replace the input of the date field in column filters, use `renderFilterDateInput`. The slots on this page keep the grid's behavior and replace only the look of the contents.
+- To build the table surface's look from scratch, combine them with [Building the look from scratch](/en/docs/guides/unstyled) (`style.base.css`). Popups keep their look with `style.base.css` too, so you can replace only the contents with the slots on this page.

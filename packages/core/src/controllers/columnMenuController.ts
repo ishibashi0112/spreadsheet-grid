@@ -14,6 +14,10 @@ import {
   createPopoverWindowBindings,
   focusPanelIfIdle,
   handleMenuKeyNavigation,
+  findMenuItems,
+  isCustomMenuPanel,
+  createPanelResizeWatch,
+  MENU_ITEM_SELECTOR,
   isInsideGridRoot,
   isFocusInPopupOpenedFromMenu,
   restoreGridFocus,
@@ -80,6 +84,10 @@ export type ColumnMenuController<T extends object> = {
 const MENU_WIDTH = 220;
 // 追加(別視点のレビュー): キーボードで移る項目(列メニューの項目は role を持たないのでクラスで探す)。
 const COLUMN_MENU_ITEM = '.ssg-menu-item';
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu で中身を描いたパネルでは項目を role で探します(描いた中身には
+//   グリッドのクラスが付かない)。内製の中身は今までどおりクラスで探す(閉じるボタン .ssg-menu-close-btn は ↑ ↓ で通らない)。
+const resolveItemSelector = (panel: HTMLElement): string =>
+  isCustomMenuPanel(panel) ? MENU_ITEM_SELECTOR : COLUMN_MENU_ITEM;
 const VIEWPORT_MARGIN = 8;
 const OFFSET_Y = 6;
 // パネル実測前の見積もり高さ(全項目表示時)。
@@ -119,10 +127,12 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       cancelAnimationFrame(measureFrame);
       measureFrame = null;
     }
+    resizeWatch.disconnect();
     bindings.detach();
     store.setSnapshot({ columnKey: null, layout: null });
   };
 
+  const resizeWatch = createPanelResizeWatch(() => updateLayout());
   const updateLayout = () => {
     if (store.getSnapshot().columnKey === null) {
       setLayout(null);
@@ -135,6 +145,11 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     const menuHeight = panel
       ? panel.scrollHeight + (panel.offsetHeight - panel.clientHeight)
       : ESTIMATED_MENU_HEIGHT;
+    // 追加(2.4.0): renderMenu で描いた中身の枠は中身の幅なので、描いた後は実際の幅で置きます(右端をボタンにそろえる・画面に収める)。
+    const customPanel = panel !== null && isCustomMenuPanel(panel) ? panel : null;
+    const panelWidth = customPanel !== null ? customPanel.offsetWidth : MENU_WIDTH;
+    // 描いた中身の大きさが後から変わったら置き直します(閉じるときに外す)。
+    resizeWatch.observe(customPanel);
 
     if (anchorButton) {
       if (!anchorButton.isConnected) {
@@ -144,7 +159,7 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
         return;
       }
       const anchorRect = anchorButton.getBoundingClientRect();
-      left = anchorRect.right - MENU_WIDTH;
+      left = anchorRect.right - panelWidth;
       top = anchorRect.bottom + OFFSET_Y;
       flipTop = anchorRect.top - menuHeight - OFFSET_Y;
     } else if (anchorPoint) {
@@ -157,7 +172,7 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     }
 
     left = Math.max(VIEWPORT_MARGIN, left);
-    left = Math.min(left, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN);
+    left = Math.min(left, window.innerWidth - panelWidth - VIEWPORT_MARGIN);
     const viewportBottom = window.innerHeight - VIEWPORT_MARGIN;
     if (top + menuHeight > viewportBottom && flipTop >= VIEWPORT_MARGIN) {
       top = flipTop;
@@ -214,14 +229,14 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       // 追加(別視点のレビュー): ↓ / ↑ / Home / End で項目を移る(Enter / Space で実行。右クリックメニューと同じ)。
       //   項目にフォーカスがあるときの Tab はメニューを閉じてグリッドへ戻ります。
       const panel = panelRef.current;
-      if (!panel || handleMenuKeyNavigation(panel, event, COLUMN_MENU_ITEM)) {
+      if (!panel || handleMenuKeyNavigation(panel, event, resolveItemSelector(panel))) {
         return;
       }
       const active = getActiveElement(panel);
       if (
         event.key === 'Tab' &&
         active instanceof HTMLElement &&
-        (active === panel || (active.matches(COLUMN_MENU_ITEM) && panel.contains(active)))
+        (active === panel || (active.matches(resolveItemSelector(panel)) && panel.contains(active)))
       ) {
         event.preventDefault();
         close();
@@ -241,7 +256,14 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       updateLayout();
       if (focusFirstItem) {
         focusFirstItem = false;
-        panelRef.current?.querySelector<HTMLElement>(COLUMN_MENU_ITEM)?.focus();
+        const panel = panelRef.current;
+        // 変更(2.4.0): 描いた中身では role で探し、使えない項目は飛ばす(内製の中身は今までどおり先頭の項目)。
+        if (panel !== null) {
+          (isCustomMenuPanel(panel)
+            ? findMenuItems(panel)[0]
+            : (panel.querySelector<HTMLElement>(COLUMN_MENU_ITEM) ?? undefined)
+          )?.focus();
+        }
       } else {
         // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): マウスで開いたときはパネル(role="menu")にフォーカスを置きます
         //   (これまでは body のままで、支援技術にメニューが開いたことが伝わらなかった)。↓ で先頭、↑ で末尾の項目へ移るのは同じ。

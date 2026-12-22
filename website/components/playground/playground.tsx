@@ -16,6 +16,7 @@ import {
   type GridColumnGroup,
   type GridDensity,
   type GridGlobalFilterMatch,
+  type GridMenuActionItem,
   type GridMotion,
   type GridOptionContext,
   type GridTheme,
@@ -519,6 +520,7 @@ type Settings = {
   multiSelect: boolean;
   // 追加(2.3.0): ポップアップの中身を描く口(renderCalendarDay / renderOption / optionHeight)。ON でカレンダーの日曜を赤・
   //   土曜を青にし、候補の一覧の行の前に候補ごとの色の点を付けて行を 32px にする(状態・カテゴリ・タグ・時刻の一覧)。
+  //   追加(2.4.0): メニューの項目の中身(renderMenuItem)も描く = 選んでいる印・消す操作の赤・キーの枠(右クリックのメニューと列メニュー)。
   popupSlots: boolean;
   // 追加(1.18.0): 右クリックの標準の項目(enableContextMenu="standard")。ON で切り取り・コピー・貼り付け・行の挿入と削除・
   //   内容を消す・メモ・この値で絞り込む・並び替え・変更の取り消しのメニュー(変更の追跡が ON なら取り消しの項目も)。
@@ -638,6 +640,22 @@ function renderPlaygroundCalendarDay(day: GridCalendarDay) {
   const weekday = new Date(`${day.key}T00:00:00`).getDay();
   const className = weekday === 0 ? 'text-red-600 dark:text-red-400' : weekday === 6 ? 'text-blue-600 dark:text-blue-400' : undefined;
   return <span className={className}>{day.day}</span>;
+}
+// 追加(2.4.0): メニューの押せる項目の中身。選んでいる印を左に、消す操作は赤、キーは枠で囲む(ボタンとキー操作は内製のまま)。
+function renderPlaygroundMenuItem(item: GridMenuActionItem) {
+  return (
+    <span className="flex w-full min-w-0 items-center gap-2">
+      <span aria-hidden="true" className="w-3 shrink-0 text-center text-[11px] text-[var(--ssg-panel-accent)]">
+        {item.checked ? '✓' : ''}
+      </span>
+      <span className={['min-w-0 flex-1 truncate', item.danger ? 'text-[var(--ssg-danger)]' : ''].join(' ')}>{item.label}</span>
+      {item.shortcut ? (
+        <kbd className="shrink-0 rounded border border-[var(--ssg-panel-border)] px-1 font-sans text-[10.5px] text-[var(--ssg-panel-text-muted)]">
+          {item.shortcut}
+        </kbd>
+      ) : null}
+    </span>
+  );
 }
 function renderPlaygroundOption(ctx: GridOptionContext) {
   return (
@@ -827,6 +845,10 @@ function buildSnippet(s: Settings, lang: Lang): string {
             '  renderOption={(ctx) => <><span className="dot" style={{ background: colorOf(ctx.option.value) }} />{ctx.option.label}</>} // one option row',
           ),
           '  optionHeight={32}',
+          t(
+            "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // メニューの項目の中身",
+            "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // a menu item's contents",
+          ),
         ]
       : []),
     ...(s.diffView
@@ -1476,6 +1498,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       renderCalendarDay={settings.popupSlots ? renderPlaygroundCalendarDay : undefined}
       renderOption={settings.popupSlots ? renderPlaygroundOption : undefined}
       optionHeight={settings.popupSlots ? 32 : undefined}
+      renderMenuItem={settings.popupSlots ? renderPlaygroundMenuItem : undefined}
       onChangesChange={setUnsaved}
       enableContextMenu={settings.standardContextMenu ? 'standard' : settings.trackChanges || settings.diffView}
       getContextMenuItems={
@@ -2139,7 +2162,7 @@ export function Playground() {
           <Toggle name={t('複数選択(タグ)', 'Multi-select (tags)')} prop="multiple" checked={settings.multiSelect} onChange={(v) => set('multiSelect', v)} />
           <Toggle
             name={t('ポップアップの中身を描く', 'Render popup contents')}
-            prop="renderOption"
+            prop={t('renderOption ほか', 'renderOption etc.')}
             checked={settings.popupSlots}
             onChange={(v) => set('popupSlots', v)}
           />

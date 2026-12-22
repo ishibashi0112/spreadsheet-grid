@@ -603,6 +603,226 @@ export type GridOptionContext = {
   match: { label?: readonly [number, number] | undefined; description?: readonly [number, number] | undefined } | null;
 };
 
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描く口
+//   (SpreadsheetGridProps.renderMenu / renderMenuItem / renderNoteEditor / renderFindBar)へ渡すものです。枠・出す場所・位置・
+//   開け閉め・Escape と外を押したとき・フォーカスを戻す所・メニューの ↑ ↓ ・入力欄(IME・キー・打ちかけ)・項目の動きと押せるかの
+//   判定はグリッドが持ち、利用側は状態を読んで中身を描き、押されたら操作を呼びます。記録は docs/audits/2026-12-22-popup-slots-2/README.md。
+/** どのメニューか(`'cell'` = セル・行番号の右クリックのメニュー、`'column'` = 列メニュー)。 */
+export type GridMenuKind = 'cell' | 'column';
+/**
+ * 組み込みの項目の名前(メニューの項目の `name`)。右クリックのメニューは標準の項目の名前(`'cut'` / `'copy'` / … /
+ * `'revertChanges'`。メモを消す項目は `'noteDelete'`)、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` /
+ * `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pin'`(中に `'pinNone'` / `'pinLeft'` / `'pinRight'`)/
+ * `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`。`getContextMenuItems` で足した項目には無い。
+ */
+export type GridMenuItemName =
+  | Exclude<GridContextMenuItemName, 'separator'>
+  | 'noteDelete'
+  | 'filter'
+  | 'manageSort'
+  | 'manageFilters'
+  | 'groupBy'
+  | 'ungroup'
+  | 'pin'
+  | 'pinNone'
+  | 'pinLeft'
+  | 'pinRight'
+  | 'autosize'
+  | 'autosizeAll'
+  | 'columns'
+  | 'resetColumns'
+  | 'columnGroup';
+/** メニューの押せる項目。 */
+export type GridMenuActionItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'action';
+  /** 項目の id(標準の項目は `'ssg-copy'` など、列メニューは `'filter'` / `'pinLeft'` / `'columnGroup:q1'` など、足した項目はその `id` か `'item-3'`)。 */
+  id: string;
+  /** 組み込みの項目の名前。足した項目には無い。 */
+  name?: GridMenuItemName | undefined;
+  /** 項目の名前(列メニューと標準の項目は文字)。 */
+  label: F['node'];
+  /** 足した項目の `icon`。 */
+  icon?: F['node'] | undefined;
+  /** 項目の右に出すキーの文字(`'Ctrl+C'` など。表示だけ)。 */
+  shortcut?: string | undefined;
+  /** 押せないか(押しても `select()` は何もしない)。 */
+  disabled: boolean;
+  /** 消す操作など、目立たせる項目か。 */
+  danger: boolean;
+  /** 選ぶ項目(並べ替えの向き・列の固定)の選ばれているか。選ぶ項目でなければ無い(`role="menuitemradio"` と `aria-checked` に使う)。 */
+  checked?: boolean | undefined;
+  /** 補足の文(押せない理由・列のリセットの説明など。グリッドはツールチップに出す)。 */
+  hint?: string | undefined;
+  /** 動かしてメニューを閉じる(押せないときは何もしない)。 */
+  select: () => void;
+};
+/** 小メニューを持つ項目(列メニューの「列の固定」)。 */
+export type GridMenuSubmenuItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'submenu';
+  id: string;
+  name: 'pin';
+  label: string;
+  /** 小メニューの項目(固定しない / 左に固定 / 右に固定)。 */
+  items: readonly GridMenuItem<F>[];
+  /** 補足の文(固定を変えられない表では「この表では列の固定を変えられません」)。 */
+  hint?: string | undefined;
+};
+/** 区切り。 */
+export type GridMenuSeparatorItem = {
+  kind: 'separator';
+  id: string;
+};
+/** 見出し(押せない)。 */
+export type GridMenuLabelItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'label';
+  id: string;
+  label: F['node'];
+};
+/** `getContextMenuItems` の `custom` の項目(`render` で描いた中身)。 */
+export type GridMenuCustomItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'custom';
+  id: string;
+  content: F['node'];
+};
+/** メニューの項目(出す順。区切りも 1 つの項目)。 */
+export type GridMenuItem<F extends GridFrameworkTypes = GridFrameworkTypes> =
+  | GridMenuActionItem<F>
+  | GridMenuSubmenuItem<F>
+  | GridMenuSeparatorItem
+  | GridMenuLabelItem<F>
+  | GridMenuCustomItem<F>;
+/** `renderMenu` へ渡すもの。 */
+export type GridMenuContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** どちらのメニューか。 */
+  menu: GridMenuKind;
+  /** 列メニューは列の名前、右クリックのメニューは読み上げの名前(文言の表の `contextMenuCell` / `contextMenuRow`)。 */
+  title: string;
+  /** 列メニューの列のキー(右クリックのメニューは押したセルの列。行番号は null)。 */
+  columnKey: string | null;
+  /** 出す項目(出す順)。 */
+  items: readonly GridMenuItem<F>[];
+  /** 右クリックのメニューの文脈(`getContextMenuItems` へ渡すものと同じ)。列メニューは null。 */
+  params: GridContextMenuParams<T, F> | null;
+  /** メニューを閉じる(グリッドへフォーカスを戻す)。 */
+  close: () => void;
+  /** 文言(文言の表 `localeText` のとおり)。 */
+  texts: { close: string };
+};
+/** `renderMenuItem` の 2 つ目の引数。 */
+export type GridMenuItemContext = {
+  menu: GridMenuKind;
+  columnKey: string | null;
+};
+/** メモの画面の文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
+export type GridNoteEditorTexts = {
+  /** 見出し(`noteEditorTitle`。「メモ」)。 */
+  title: string;
+  /** 入力欄の読み上げの名前(`noteEditorInput`。グリッドが入力欄に付ける)。 */
+  label: string;
+  /** キーの案内(`noteEditorHint`。「Ctrl+Enter で保存 · Esc でやめる」。グリッドが入力欄の説明として読み上げる)。 */
+  hint: string;
+  /** 見るだけのときの案内(`noteEditorReadOnlyHint`)。 */
+  readOnlyHint: string;
+  save: string;
+  delete: string;
+  close: string;
+};
+/** `renderNoteEditor` へ渡すもの。 */
+export type GridNoteEditorContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  rowKey: GridRowKey;
+  columnKey: string;
+  /** セルの番地の文字(「担当 3」など。内製の画面の見出しと同じ)。 */
+  cellLabel: string;
+  /** 見るだけか(書けないセル・読み取り専用のメモ)。 */
+  readOnly: boolean;
+  /** 開いたときにメモがあったか(「削除」を出すか)。 */
+  hasNote: boolean;
+  /** グリッドの入力欄。中身のどこかに 1 回置く(描き直しで置き場所を変えない)。 */
+  input: F['node'];
+  /** 保存して閉じる(何も変えていなければ閉じるだけ・空にして保存するとメモを消す)。 */
+  save: () => void;
+  /** メモを消して閉じる。 */
+  remove: () => void;
+  /** 保存せずに閉じる。 */
+  cancel: () => void;
+  texts: GridNoteEditorTexts;
+};
+/** 検索バーの文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
+export type GridFindBarTexts = {
+  /** バーの名前(`findLabel`)。 */
+  label: string;
+  /** 前へのボタンの名前(`findPrevious`)とツールチップ(`findPreviousHint`)。 */
+  previous: string;
+  previousHint: string;
+  /** 次へのボタンの名前(`findNext`)とツールチップ(`findNextHint`)。 */
+  next: string;
+  nextHint: string;
+  /** 閉じるボタンの名前(`findClose`)とツールチップ(`findCloseHint`)。 */
+  close: string;
+  closeHint: string;
+};
+/** 置換の段の文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
+export type GridFindReplaceTexts = {
+  /** 置換の段を開く / 閉じるボタンの名前(開いているかで `findReplaceShow` / `findReplaceHide`)とツールチップ(`findReplaceToggleHint`)。 */
+  toggle: string;
+  toggleHint: string;
+  /** 置換のボタン(`findReplace`)とツールチップ(`findReplaceHint`)。 */
+  replace: string;
+  replaceHint: string;
+  /** すべて置換のボタン(`findReplaceAll`)。 */
+  replaceAll: string;
+  /** 「選んだ範囲だけ」(`findInSelection`)。 */
+  inSelection: string;
+};
+/** 検索バーの置換の段(`find={{ replace: true }}` のときだけ)。 */
+export type GridFindReplaceContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 置換の段を開いているか(`Ctrl+H` でも切り替わる)。 */
+  open: boolean;
+  /** 置換の段を開く / 閉じる。 */
+  toggle: () => void;
+  /** 置き換える文字の入力欄(グリッドのもの)。開いている間に 1 回置く。 */
+  input: F['node'];
+  /** 置換できるか(当たりがある・読み取り専用でない・置き換え中でない)。 */
+  canReplace: boolean;
+  /** すべて置換の途中か。 */
+  running: boolean;
+  /** 今の当たりを置き換えて次へ。 */
+  replace: () => void;
+  /** すべて置換。 */
+  replaceAll: () => void;
+  /** 「選んだ範囲だけ」。2 つ以上のセルを選んでいないときに入れると、入らずに知らせ(`message`)が出ます(今のチェックボックスと同じ)。 */
+  scope: { enabled: boolean; set: (enabled: boolean) => void };
+  /** 置換の知らせ(「3 件を置換しました」など)。無ければ null。読み上げはグリッドが別に持つ。 */
+  message: string | null;
+  texts: GridFindReplaceTexts;
+};
+/** `renderFindBar` へ渡すもの。 */
+export type GridFindBarContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 打った文字。 */
+  query: string;
+  /** 当たりの数。 */
+  count: number;
+  /** 今の当たり(1 から)。当たりが無いときは null。 */
+  current: number | null;
+  /** 調べている途中か。 */
+  searching: boolean;
+  /** 当たりが多すぎて数え切っていないか。 */
+  truncated: boolean;
+  /** 件数の文字(「2 / 5」「該当なし」「検索中…」。何も打っていないときは空。読み上げはグリッドが別に持つ)。 */
+  countText: string;
+  /** 検索の入力欄(グリッドのもの)。中身のどこかに 1 回置く。 */
+  input: F['node'];
+  /** 次の当たりへ。 */
+  next: () => void;
+  /** 前の当たりへ。 */
+  prev: () => void;
+  /** 検索バーを閉じる(グリッドへフォーカスを戻す)。 */
+  close: () => void;
+  texts: GridFindBarTexts;
+  /** 置換の段(`find={{ replace: true }}` で置換の機能があるときだけ。無ければ null)。 */
+  replace: GridFindReplaceContext<F> | null;
+};
+
 // 追加(filter-ext D): 日付条件の解釈結果です。日付は 'YYYY-MM-DD'(ゼロ埋め ISO)へ正規化して
 //   保持し、比較は文字列比較で行います(同形式なら辞書順 = 時系列順)。セル値の正規化は
 //   logic/dateFilterCondition の toDateKey(解釈不可 = 比較不一致)が担います。
@@ -6635,6 +6855,53 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * @defaultValue `28`(タッチの端末は `44` 以上)
    */
   optionHeight?: number | undefined;
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描く口です。
+  //   枠・位置・開け閉め・キー・フォーカス・入力欄・項目の動きはグリッドが持ちます(型の上のコメント)。undefined を返すとその
+  //   ポップアップは内製の中身のままです。
+  /**
+   * **メニューの中身を描く口**(2.4.0 から)。右クリックのメニュー(`enableContextMenu`)
+   * と列メニュー(`enableColumnMenu` の ⋮ と `Alt+↓`)の中身をまるごと描く。`ctx.menu` が `'cell'` /
+   * `'column'`、`ctx.items`
+   * が出す項目(並び・区切り・押せるか・選ばれているかはグリッドが決めたもの)。
+   * 枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・↑↓ / `Home` /
+   * `End`・項目の動きはグリッドのまま。押せる項目は `<button role="menuitem">` で描いて
+   * `item.select()` を呼ぶ。`undefined` を返すとそのメニューは内製の中身。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue 内製のメニュー
+   */
+  renderMenu?: ((ctx: GridMenuContext<T, F>) => F['node'] | undefined) | undefined;
+  /**
+   * **メニューの項目の中身だけを描く口**(2.4.0 から)。2
+   * つのメニューの押せる項目のボタンの中(アイコン・名前・キー)だけを描き、
+   * ボタン・役割・押したときの動き・キー操作は内製のメニューのまま。`undefined`
+   * を返すとその項目は内製の中身。`renderMenu` が中身を返したメニューでは使わない。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue アイコンの枠と名前(とキー)
+   */
+  renderMenuItem?: ((item: GridMenuActionItem<F>, ctx: GridMenuItemContext) => F['node'] | undefined) | undefined;
+  /**
+   * **メモの画面の中身を描く口**(2.4.0 から)。`cellNotes` のメモの画面(右クリックの「メモ」
+   * ・`Shift+F2`・`openCellNote`)の中身を描く。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、
+   * ボタンで `ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼ぶ。枠・位置・`Ctrl+Enter`
+   * の保存・`Escape`・外を押したときの保存・`Tab` の行き来・開くまでに打ったキーはグリッドのまま。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue 内製のメモの画面
+   */
+  renderNoteEditor?: ((ctx: GridNoteEditorContext<F>) => F['node'] | undefined) | undefined;
+  /**
+   * **検索バーの中身を描く口**(2.4.0 から)。`find` の検索バーの中身を描く。
+   * 入力欄はグリッドのもの(`ctx.input`。置換の段は `ctx.replace.input`)を置き、件数の文字・次へ /
+   * 前へ / 閉じる・置換の操作を `ctx` から使う。枠(右上の位置・`role="search"`)
+   * ・入力欄のキー(`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`)と
+   * IME・数え方・置換の規則・件数と知らせの読み上げはグリッドのまま。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue 内製の検索バー
+   */
+  renderFindBar?: ((ctx: GridFindBarContext<F>) => F['node'] | undefined) | undefined;
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバックです(DB の DISTINCT 等)。
   //   優先順位は column.filterOptions(静的)> getFilterOptions > rows からの自動収集。popover を開くたびに
   //   呼び、閉じる / 列切替で signal を abort。読み込み中 / 失敗(再試行)/ 打ち切りの表示は popover が持つ。

@@ -100,6 +100,7 @@ import type { GridFindBar } from '../view/GridFindBar';
 import type { GridPager } from '../view/GridPager';
 import type { GridRowEditStrip } from '../view/GridRowEditStrip';
 import type { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
+import type { buildFindReplaceSlot } from '../view/findReplaceSlot';
 import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
@@ -375,7 +376,8 @@ export type CellContextMenuFeatureResult<T extends object> = {
   openContextMenu: (
     params: GridContextMenuParams<T>,
     items: GridContextMenuItem[],
-    options?: { focus?: 'panel' | 'firstItem' },
+    // 追加(2.4.0): selectionMoved = 右クリックで選択を移してから開いた(core contextMenuController)。
+    options?: { focus?: 'panel' | 'firstItem'; selectionMoved?: boolean },
   ) => void;
   // ルートの末尾に置く popover(閉じているときは何も描かない)。
   renderContextMenuPopover: (slots: GridResolvedSlots, themeClassName: string | undefined) => ReactNode;
@@ -423,6 +425,8 @@ export type ReactGridFeatures = {
   findReplace?: NonNullable<GridCoreFeatures['findReplace']> & FeatureLocaleDefaults & {
     FindReplaceToggle: typeof GridFindReplaceToggle;
     FindReplaceSection: typeof GridFindReplaceSection;
+    // 追加(2.4.0): renderFindBar の ctx.replace(描く口があるときだけシェルが呼ぶ)。
+    buildFindReplaceSlot: typeof buildFindReplaceSlot;
     FindScopeOverlay: typeof GridFindScopeOverlay;
   } | undefined;
   // 書式つきのコピー(1.12.0 / copyFormat="rich"): text/html の表を組む・色を読む・両方の形で書く(core logic/clipboardHtml)。

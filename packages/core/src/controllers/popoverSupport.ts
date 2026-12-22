@@ -158,10 +158,69 @@ export const isInsideGridRoot = (gridRootRef: ReadonlyElementRef, target: Node):
 //   Space / ← / →)の既定の動作も止めます(これまでは ↓ で後ろのグリッドがスクロールし、メニューが閉じていた)。
 //   パネルの中の項目以外の要素(custom 項目の入力欄など)にフォーカスがあるときは何もしません。扱ったら true。
 // 変更(別視点のレビュー): 項目のセレクタを渡せるようにしました(列メニューは role の無い `.ssg-menu-item`)。
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニューの項目を role で探します(renderMenu で描いた中身の選ぶ項目
+//   menuitemradio / menuitemcheckbox も)。使えない項目(disabled / aria-disabled="true")は飛ばします。
+export const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+const isUsableMenuItem = (element: HTMLElement): boolean =>
+  !element.matches(':disabled') && element.getAttribute('aria-disabled') !== 'true';
+// 変更(2.4.0): 区切りのある項目の探し方(`a, b`)でも使えない項目を飛ばすように、探した後で使えるかを見ます(前は
+//   `${itemSelector}:not(:disabled)…` で、区切りの最後の探し方にしか効かなかった)。
+export const findMenuItems = (panel: ParentNode, itemSelector: string = MENU_ITEM_SELECTOR): HTMLElement[] =>
+  Array.from(panel.querySelectorAll<HTMLElement>(itemSelector)).filter(isUsableMenuItem);
+// 追加(2.4.0): renderMenu で中身を描いたパネル(枠の印 .ssg-menu-panel--custom)か。
+export const MENU_PANEL_CUSTOM_CLASS = 'ssg-menu-panel--custom';
+export const isCustomMenuPanel = (panel: Element): boolean => panel.classList.contains(MENU_PANEL_CUSTOM_CLASS);
+
+// 追加(2.4.0 の見直し): 描いた中身の枠(中身の幅)の大きさが開いた後に変わったら(その場で広げた小メニュー・後から出した文・
+//   非同期で増えた項目)、置き直します。見張るのは描いた中身の枠だけで、開いている間だけ。ResizeObserver の知らせの中では
+//   置き直さず、次のフレームで置き直します(BR-1 と同じ。知らせの中で store へ書くと描き直しが同じフレームに重なる)。
+export type PanelResizeWatch = {
+  // 見張る要素(null で外す)。同じ要素なら何もしない。
+  observe: (panel: Element | null) => void;
+  disconnect: () => void;
+};
+export const createPanelResizeWatch = (onResize: () => void): PanelResizeWatch => {
+  let observer: ResizeObserver | null = null;
+  let observed: Element | null = null;
+  let frame: number | null = null;
+  const disconnect = () => {
+    observer?.disconnect();
+    observer = null;
+    observed = null;
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+  };
+  return {
+    observe: (panel) => {
+      if (panel === observed) {
+        return;
+      }
+      disconnect();
+      if (panel === null || typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      observed = panel;
+      observer = new ResizeObserver(() => {
+        if (frame !== null) {
+          return;
+        }
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          onResize();
+        });
+      });
+      observer.observe(panel);
+    },
+    disconnect,
+  };
+};
+
 export const handleMenuKeyNavigation = (
   panel: HTMLElement,
   event: KeyboardEvent,
-  itemSelector = '[role="menuitem"]',
+  itemSelector: string = MENU_ITEM_SELECTOR,
 ): boolean => {
   const active = getActiveElement(panel);
   // 変更(1.1.0 / AP-33 の回帰): パネルそのもの(マウスで開いたときのフォーカスの置き場)は「項目にフォーカスが無い」と同じに扱い、
@@ -173,9 +232,7 @@ export const handleMenuKeyNavigation = (
   const key = event.key;
   if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
     event.preventDefault();
-    const items = Array.from(
-      panel.querySelectorAll<HTMLElement>(`${itemSelector}:not(:disabled):not([aria-disabled="true"])`),
-    );
+    const items = findMenuItems(panel, itemSelector);
     if (items.length === 0) {
       return true;
     }

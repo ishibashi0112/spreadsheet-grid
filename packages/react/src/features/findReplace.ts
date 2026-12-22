@@ -3,12 +3,14 @@
 import { createFindReplaceController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
 import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
+import { buildFindReplaceSlot } from '../view/findReplaceSlot';
 import type { GridFeature, GridFeatureParts } from './types';
 
 export const findReplaceFeature = {
   createFindReplaceController,
   FindReplaceToggle: GridFindReplaceToggle,
   FindReplaceSection: GridFindReplaceSection,
+  buildFindReplaceSlot,
   FindScopeOverlay: GridFindScopeOverlay,
   // この機能だけが使う文言の既定(シェルが本体の既定に重ねる)。
   localeText: DEFAULT_FIND_REPLACE_LOCALE_TEXT,

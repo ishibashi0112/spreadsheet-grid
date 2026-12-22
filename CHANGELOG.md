@@ -11,6 +11,21 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- ポップアップの中身を描く口の 2 回目を足しました(React 版・Solid 版で同じ名前と形)。右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描けます。枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・メニューの ↑↓・入力欄(とそのキーと IME)・項目の動き(押せるか・選ばれているか・押したときの操作)・読み上げの知らせはグリッドのままです。描く関数が `undefined` を返すと、そのポップアップ(項目)は今までの中身です。詳しくは API リファレンスの「メニュー・メモ・検索バーの中身を描く」節とガイド「ポップアップの中身を描く」。
+  - `renderMenu(ctx)`: 右クリックのメニュー(`ctx.menu === 'cell'`)と列メニュー(`ctx.menu === 'column'`)の中身まるごと。`ctx.items` は出す項目(押せる項目・列の固定の小メニュー `kind: 'submenu'`・区切り・見出し・`getContextMenuItems` の `custom`)で、押せる項目は `<button role="menuitem">`(選ぶ項目は `role="menuitemradio"` と `aria-checked`)で描いて `item.select()` を呼びます。↑↓ / `Home` / `End` はこの役割の要素を回ります。
+  - `renderMenuItem(item, ctx)`: 2 つのメニューの押せる項目のボタンの中だけ(アイコン・名前・キー)。ボタン・役割・押したときの動きは今までのメニューのままです。
+  - `renderNoteEditor(ctx)`: `cellNotes` のメモの画面の中身。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、`ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼びます。`Ctrl+Enter` の保存・外を押したときの保存・`Tab` の行き来はグリッドのままです。
+  - `renderFindBar(ctx)`: `find` の検索バーの中身。入力欄はグリッドのもの(`ctx.input`)、件数の文字(`countText`)・次へ / 前へ / 閉じる、`find={{ replace: true }}` のときは置換の段 `ctx.replace`(入力欄・置換・すべて置換・「選んだ範囲だけ」・知らせ)。
+  - 型 `GridMenuContext` / `GridMenuItem`(`GridMenuActionItem` / `GridMenuSubmenuItem` / `GridMenuSeparatorItem` / `GridMenuLabelItem` / `GridMenuCustomItem`)/ `GridMenuItemName` / `GridMenuKind` / `GridMenuItemContext` / `GridNoteEditorContext` / `GridNoteEditorTexts` / `GridFindBarContext` / `GridFindBarTexts` / `GridFindReplaceContext` / `GridFindReplaceTexts`。
+
+### 修正
+
+- 表の端で切れた行や列のセルを右クリックすると、メニューが出てすぐに閉じていたのを直しました(2.0.0 から)。右クリックは選択をそのセルへ移してから開くので、移したセルを見える所へ出すスクロールが起き、そのスクロールで閉じていました。
+
 ## 2.3.0 — 2026-12-22
 
 ### 追加
