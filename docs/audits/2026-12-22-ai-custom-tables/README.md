@@ -21,7 +21,21 @@
 | 1 | core・React 版・Solid 版・`GridAskBar`・`findAiGaps` | 済み(テスト `customTables.integration.test.tsx`・`agentTools.parity.test.tsx` ほか) |
 | 2 | API リファレンス・ガイド 4 本(日本語・英語)・README・Skill・CHANGELOG・型のテスト | 済み |
 | 3 | デモ(`ai-custom-demo.tsx`)とプレイグラウンド | 済み |
-| 4 | 別視点の見直し・ハーネス(3 つのブラウザ) | これから |
+| 4 | 別視点の見直し・ハーネス(3 つのブラウザ) | 済み(下) |
 | 5 | 実アプリでの点検 | これから |
 | 6 | 本物の Claude での確かめ(ユーザーの API キー) | これから |
 | 7 | 全ゲート・大きさの上限・PR | これから |
+
+## 別視点の見直し
+
+差分を読み直して見つけたもの。
+
+| ID | 重さ | 中身 | 対応 |
+| --- | --- | --- | --- |
+| R-1 | 中 | 聞いている間に行が変わったかを列の値だけで比べていたので、`ai.read` にだけ出る変化(列に無い項目)では止まらなかった | 直した(`rowSignature` に `ai.read` の文字も入れる。`delete_rows` も同じ) |
+| R-2 | 低 | `z.toJSONSchema()` の結果をそのまま渡すと `$schema` が道具の定義に残った | 直した |
+| R-3 | 低 | `findAiGaps` は、セルに値(`A`)・AI に候補の名前(`カテゴリ A`)を見せている select の列も出す | そのまま(画面と AI の読む文字が本当に違う)。ガイドに直し方を書いた |
+
+## ハーネス
+
+`t-ai-custom.mjs`(新しい 30 項目)は React 版・Solid 版とも Chromium 159 で 30 / 30、Firefox 162 と WebKitGTK 2.52.6 で 27 / 27(本物のクリップボードと WebMCP は Chromium だけなので飛ばす)。前からの `t-agent-tools.mjs` は Chromium で両版 123 / 123。

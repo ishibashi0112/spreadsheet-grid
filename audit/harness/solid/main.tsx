@@ -26,9 +26,10 @@ import * as gridEntry from '@ishibashi0112/spreadsheet-grid-solid';
 const lazyEntry = 'preloadGridFeatures' in gridEntry;
 // 追加(1.14.0): AI エージェントの道具(t-agent-tools が window.__agent から作って呼ぶ)。
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+import { findAiGaps } from '@ishibashi0112/spreadsheet-grid-solid/testing';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, type PriceRange, wide, withCustomFilters, withWideColumns } from '../shared';
+import { AI_STATUS_LABELS, HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, ownerText, params, scenario, type Row, type PriceRange, wide, withAiColumns, withCustomFilters, withWideColumns } from '../shared';
 // Solid 版のグリッドが受ける props の名前。変更(段階 3-3): Solid 版は core の SpreadsheetGridProps をすべて受けるようになった
 //   (packages/solid の model/gridTypes.ts の SupportedPropKeys は無くなった)ので、core の型の 1 段目の項目の名前を読む。
 import gridTypesSource from '../../../packages/core/src/model/gridTypes.core.ts?raw';
@@ -355,7 +356,28 @@ const harnessFind = (ctx: GridFindBarContext) => (
     </Show>
   </div>
 );
-window.__agent = { createGridAgentTools, registerGridAgentTools };
+window.__agent = { createGridAgentTools, registerGridAgentTools, findAiGaps };
+window.__approve = (ids) => {
+  log('approve', ids);
+  window.__setRows(window.__rows().map((row) => (ids.includes(row.id) ? { ...row, status: 'closed' } : row)));
+};
+// 追加(2.6.0 / ?aic=1。t-ai-custom): 自前のセルの中身。どの列に何を描くかは shared.ts の withAiColumns。
+const harnessAiCells = {
+  // ctx の row は読んだときの今の値なので、分けて受け取らずに JSX の中で読む。
+  status: (ctx: { row: Row }) => (
+    <span class="ha-badge" style={{ padding: '0 6px', 'border-radius': '9px', background: '#fde68a', color: '#111' }}>
+      {AI_STATUS_LABELS[ctx.row.status]}
+    </span>
+  ),
+  owner: (ctx: { row: Row }) => <b>{ownerText(ctx.row)}</b>,
+  approve: (ctx: { row: Row }) => (
+    <Show when={ctx.row.status === 'open'}>
+      <button type="button" class="ha-approve" onClick={() => window.__approve([ctx.row.id])}>
+        承認する
+      </button>
+    </Show>
+  ),
+};
 const PROP_KEYS = [
   ...(/export type SpreadsheetGridProps<[^\n]*= \{\n([\s\S]*?)\n\};/.exec(gridTypesSource)?.[1] ?? '').matchAll(/^ {2}(\w+)\??:/gm),
 ].map((match) => match[1]!);
@@ -397,6 +419,9 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
 
 function baseColumns(): GridColumn<Row>[] {
   const columns = withWideColumns(baseColumnsWithoutWide(), wide);
+  if (params.get('aic') === '1') {
+    return withAiColumns(columns, harnessAiCells);
+  }
   return params.get('ps') === '3' ? withCustomFilters(columns, harnessFilters) : columns;
 }
 

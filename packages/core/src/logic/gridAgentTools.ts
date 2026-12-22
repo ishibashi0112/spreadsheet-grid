@@ -3335,10 +3335,14 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       ? shownColumnKeys(target)
       : [...head.columns.map((column) => column.key).filter((key) => columnByKey.has(key)), ...columnsOffExport(target).read];
   };
-  // 行の値の指紋(すべての列。聞いている間に行が変わったかを見る)。
+  // 行の値の指紋(すべての列。聞いている間に行が変わったかを見る)。列の値に出ないものを ai.read で見せている列は、見せた文字も。
   const rowSignature = (row: object): string =>
     options.columns
-      .map((column) => valueSignature(getCellValue(row, column as unknown as UnboundGridColumn<object>)))
+      .map(
+        (column) =>
+          valueSignature(getCellValue(row, column as unknown as UnboundGridColumn<object>)) +
+          (column.ai?.read ? valueSignature(rowCellOf(row, column.key)) : ''),
+      )
       .join('\u0000');
   if (maxAddRows > 0) {
     tools.push({

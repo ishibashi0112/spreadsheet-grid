@@ -59,7 +59,9 @@ declare global {
     __renderCount: number;
     __makeRows: (n: number, seed?: number) => Row[];
     // 追加(1.14.0): AI エージェントの道具の関数(React 版は /ai、Solid 版は Solid 版の /ai から。t-agent-tools)。
-    __agent: { createGridAgentTools: unknown; registerGridAgentTools: unknown };
+    __agent: { createGridAgentTools: unknown; registerGridAgentTools: unknown; findAiGaps: unknown };
+    // 追加(2.6.0): 自前の「承認する」ボタンと、道具の actions の run が呼ぶ処理(?aic=1。t-ai-custom)。
+    __approve: (ids: readonly number[]) => void;
     __setRenderBars?: (on: boolean) => void;
     // 追加(G-1): true のあいだ onCellDoubleClick で params.preventDefault() を呼ぶ(編集開始を止める)。
     __preventDblclick?: boolean;
@@ -707,4 +709,57 @@ export const withCustomFilters = <C extends { key: string }>(columns: C[], rende
   return columns.map((column) =>
     extra[column.key] ? { ...column, filterType: 'custom', ...extra[column.key], renderFilter: renderers[column.key] } : column,
   );
+};
+// 追加(2.6.0 / カスタムした表を AI に見せる。?aic=1。t-ai-custom): 自前の描き方・自前の絞り込み・自前の操作のある列に、AI 向けの
+//   ai を付ける(描く中身は main.tsx / solid/main.tsx の harnessAiCells)。
+//   状態 = 値は open / closed / pending、画面は言葉のバッジ。担当 = 値がオブジェクト。単価 = 自前の範囲の絞り込み。
+//   備考 = エクスポートに出さない列。承認 = 押すと window.__approve を呼ぶボタンだけの列(状態が open の行だけ)。
+export const AI_STATUS_LABELS: Record<string, string> = { open: '承認待ち', closed: '承認済み', pending: '保留' };
+export type HarnessOwner = { id: number; name: string };
+export const harnessOwner = (row: Row): unknown => row.val ?? { id: row.id % 3, name: ['青木', '石田', '上野'][row.id % 3] };
+export const ownerText = (row: Row): string => {
+  const owner = harnessOwner(row);
+  return typeof owner === 'object' && owner !== null ? (owner as HarnessOwner).name : String(owner);
+};
+export const withAiColumns = <C extends { key: string }>(columns: C[], cells: Record<string, unknown>): C[] => {
+  const extra: Record<string, Record<string, unknown>> = {
+    status: { renderCell: cells.status, ai: { read: (row: Row) => AI_STATUS_LABELS[row.status], hint: '承認の状態' } },
+    price: {
+      filterType: 'custom',
+      filterFn: (row: Row, value: unknown) => {
+        const { min, max } = customValue(value) as PriceRange;
+        return Number(row.price) >= min && Number(row.price) <= max;
+      },
+      filterValueFormatter: (value: unknown) => `${(value as PriceRange).min}〜${(value as PriceRange).max}`,
+      ai: {
+        filter: {
+          description: '単価の範囲',
+          schema: {
+            type: 'object',
+            properties: { min: { type: 'number' }, max: { type: 'number' } },
+            required: ['min', 'max'],
+            additionalProperties: false,
+          },
+        },
+      },
+    },
+    note: { exportable: false, ai: { read: (row: Row) => row.note } },
+  };
+  const owner = {
+    key: 'owner',
+    title: '担当',
+    width: 90,
+    getValue: harnessOwner,
+    setValue: (row: Row, value: unknown) => ({ ...row, val: value }),
+    renderCell: cells.owner,
+    ai: { read: ownerText },
+  };
+  const approve = { key: 'approve', title: '操作', width: 90, editable: false, getValue: () => '', renderCell: cells.approve };
+  return [
+    ...columns
+      .filter((column) => ['id', 'name', 'price', 'status', 'note'].includes(column.key))
+      .map((column) => ({ ...column, pinned: undefined, ...extra[column.key] })),
+    owner,
+    approve,
+  ] as unknown as C[];
 };

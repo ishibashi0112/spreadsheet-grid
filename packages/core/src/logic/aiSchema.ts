@@ -26,16 +26,13 @@ const standardOf = (schema: GridAiSchema): StandardLike | null =>
 /** AI に渡す JSON Schema にします。JSON Schema を出せない部品なら投げます(書いた人に開発の時点で分かるように)。 */
 export const toJsonSchema = (schema: GridAiSchema): JsonSchema => {
   const standard = standardOf(schema);
-  if (!standard) {
-    return schema as JsonSchema;
-  }
-  if (!standard.jsonSchema) {
+  if (standard && !standard.jsonSchema) {
     throw new Error(
       'SpreadsheetGrid: this schema library does not support Standard JSON Schema (~standard.jsonSchema). Pass a JSON Schema object instead.',
     );
   }
-  // $schema(版の印)は道具の形の途中に置けないので外します。
-  const json = { ...standard.jsonSchema.input({ target: 'draft-2020-12' }) };
+  // $schema(版の印)は道具の形の途中に置けないので外します(z.toJSONSchema の結果をそのまま渡したときも)。
+  const json = { ...(standard?.jsonSchema ? standard.jsonSchema.input({ target: 'draft-2020-12' }) : (schema as JsonSchema)) };
   delete json.$schema;
   return json;
 };

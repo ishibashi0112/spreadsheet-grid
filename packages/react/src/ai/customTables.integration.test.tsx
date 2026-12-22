@@ -418,6 +418,31 @@ describe('アプリの操作(actions)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('列の値に出ない所が聞いている間に変わっても行わない(ai.read で見せた文字も比べる)', async () => {
+    const run = vi.fn();
+    // 値は空で、中身は ai.read だけが伝える列。
+    const columns: GridColumn<Row>[] = [
+      { key: 'title', title: '件名', width: 100 },
+      { key: 'badge', title: '印', width: 100, getValue: () => '', renderCell: ({ row }) => STATUS[row.status], ai: { read: (row) => STATUS[row.status] } },
+    ];
+    const { call } = setup(columns, {
+      actions: [approve({ run })],
+      confirm: () => {
+        flushSync(() => setCurrentRows((rows) => rows.map((row) => (row.id === 'R1' ? { ...row, status: 'x' } : row))));
+        return true;
+      },
+    });
+    expect((await call('approve', { rowKeys: ['R1'], input: { comment: null } })).error).toContain('The rows changed');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('z.toJSONSchema の結果($schema 付き)をそのまま渡しても、道具の形の途中に $schema を置かない', () => {
+    const { agent } = setup(aiColumns, { actions: [approve({ input: z.toJSONSchema(z.object({ comment: z.string() })) })] });
+    const schema = definitionOf(agent, 'approve').inputSchema;
+    expect(JSON.stringify(schema)).not.toContain('$schema');
+    expect(schema).toMatchObject({ properties: { input: { properties: { comment: { type: 'string' } } } } });
+  });
+
   it('失敗・止めた・JSON にできない戻り値', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const controller = new AbortController();

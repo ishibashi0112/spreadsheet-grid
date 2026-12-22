@@ -60,6 +60,8 @@ export default defineConfig({
       { find: /^@ishibashi0112\/spreadsheet-grid-solid$/, replacement: LAZY ? SOLID_LAZY_ENTRY : SOLID_ENTRY },
       // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
       { find: /^@ishibashi0112\/spreadsheet-grid-solid\/ai$/, replacement: `${SOLID_PACKAGE}/src/ai.ts` },
+      // 追加(2.6.0): 画面と AI の見え方の検査 findAiGaps(t-ai-custom)。
+      { find: /^@ishibashi0112\/spreadsheet-grid-solid\/testing$/, replacement: `${SOLID_PACKAGE}/src/testing/index.ts` },
       // CSS は React 版と同じファイル(Solid 版は DOM と class が同じ)。
       { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${CSS_FILE}$1` },
     ],

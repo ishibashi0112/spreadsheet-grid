@@ -29,6 +29,8 @@ export default defineConfig({
       { find: /^@ishibashi0112\/spreadsheet-grid\/locales\/en$/, replacement: `${REPO}/packages/react/src/locales/en.ts` },
       // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
       { find: /^@ishibashi0112\/spreadsheet-grid\/ai$/, replacement: `${REPO}/packages/react/src/ai.ts` },
+      // 追加(2.6.0): 画面と AI の見え方の検査 findAiGaps(t-ai-custom)。
+      { find: /^@ishibashi0112\/spreadsheet-grid\/testing$/, replacement: `${REPO}/packages/react/src/testing/index.ts` },
     ],
     dedupe: ['react', 'react-dom'],
   },

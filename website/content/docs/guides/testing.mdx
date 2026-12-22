@@ -303,4 +303,4 @@ it('画面に見えているものが AI にも伝わる', async () => {
 });
 ```
 
-伝わっていない所があると、`{ column: 'status', kind: 'text', screen: '承認待ち', ai: 'waiting', rowKey: 'A-1' }` のように、列・種類・画面の文字・AI の読む文字が並びます。`kind` は `'text'`(列の `ai.read` を書く)・`'notReadable'`(`exportable: false` で読めない)・`'action'`(ボタンに当たる `actions` が無い)・`'filter'`(列の `ai.filter` が無い)です。伝えないと決めた列は `findAiGaps(container, tools, { ignoreColumns: ['memo'] })` で外します。見るのは描かれているセルだけで、バーや展開行の中は見ません。
+伝わっていない所があると、`{ column: 'status', kind: 'text', screen: '承認待ち', ai: 'waiting', rowKey: 'A-1' }` のように、列・種類・画面の文字・AI の読む文字が並びます。`kind` は `'text'`(列の `ai.read` を書く)・`'notReadable'`(`exportable: false` で読めない)・`'action'`(ボタンに当たる `actions` が無い)・`'filter'`(列の `ai.filter` が無い)です。select の列でセルに値(`A`)を出し、候補の名前(`カテゴリ A`)が別にあるときも出ます。AI は候補の名前を読むので、列の `valueFormatter` で名前を見せるか、`ai.read` で画面と同じ文字を返してそろえます。伝えないと決めた列は `findAiGaps(container, tools, { ignoreColumns: ['memo'] })` で外します。見るのは描かれているセルだけで、バーや展開行の中は見ません。

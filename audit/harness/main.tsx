@@ -24,11 +24,31 @@ import * as gridEntry from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 // 追加(1.14.0): AI エージェントの道具(t-agent-tools が window.__agent から作って呼ぶ)。
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
+import { findAiGaps } from '@ishibashi0112/spreadsheet-grid/testing';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, type PriceRange, wide, withCustomFilters, withWideColumns } from './shared';
+import { AI_STATUS_LABELS, HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, ownerText, params, scenario, strict, type Row, type PriceRange, wide, withAiColumns, withCustomFilters, withWideColumns } from './shared';
 
-window.__agent = { createGridAgentTools, registerGridAgentTools };
+window.__agent = { createGridAgentTools, registerGridAgentTools, findAiGaps };
+window.__approve = (ids) => {
+  log('approve', ids);
+  window.__setRows(window.__rows().map((row) => (ids.includes(row.id) ? { ...row, status: 'closed' } : row)));
+};
+// 追加(2.6.0 / ?aic=1。t-ai-custom): 自前のセルの中身。どの列に何を描くかは shared.ts の withAiColumns。
+const harnessAiCells = {
+  status: ({ row }: { row: Row }) => (
+    <span className="ha-badge" style={{ padding: '0 6px', borderRadius: 9, background: '#fde68a', color: '#111' }}>
+      {AI_STATUS_LABELS[row.status]}
+    </span>
+  ),
+  owner: ({ row }: { row: Row }) => <b>{ownerText(row)}</b>,
+  approve: ({ row }: { row: Row }) =>
+    row.status === 'open' ? (
+      <button type="button" className="ha-approve" onClick={() => window.__approve([row.id])}>
+        承認する
+      </button>
+    ) : null,
+};
 
 // 追加(2.5.0 / ポップアップの差し替え口の 3 回目。?ps=3。t-popup-slots-3): 利用側が描く列のフィルター画面(Solid 版の solid/main.tsx と
 //   同じ形)。どの列に何を描くかは shared.ts の withCustomFilters。
@@ -361,6 +381,9 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
 
 function baseColumns(): GridColumn<Row>[] {
   const columns = withWideColumns(baseColumnsWithoutWide(), wide);
+  if (params.get('aic') === '1') {
+    return withAiColumns(columns, harnessAiCells);
+  }
   return params.get('ps') === '3' ? withCustomFilters(columns, harnessFilters) : columns;
 }
 
