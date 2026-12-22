@@ -9,7 +9,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 
 - **グリッドは AI を呼びません。** 道具を AI に見せるのも、AI が呼んだ道具を動かすのも利用側です。API キーはサーバーに置けます。
 - **既定は見え方の道具だけです。** 行と未保存の変更を読む・選んだセルを読む・行の選択を変える・セルに書く・変更を戻す・メモを書く・行を足す・行を消す道具は、オプションで許したときだけ AI に見せます。
-- **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。足した行・消した行も 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます(メモは元に戻すの履歴に入りません。サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
+- **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。足した行・消した行も 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` を付けることを勧めます([確認の画面を作る](#確認の画面を作る)。メモは元に戻すの履歴に入りません。サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
 - 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 47.8KB gzip。`GridAskBar` と一緒に使うと 2 つで約 51.5KB)。
 
 ## デモ
@@ -186,6 +186,150 @@ export function Inventory() {
 道具が `{ ok: false, error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.' }` を返すときは、グリッドが画面に無いか、ref がつながっていないか、`/lazy` の表が機能を読み込んでいる間です(読み込みが終わるまで `ref` は `null`。少し待って呼び直せば動きます)。グリッドを自分の部品で包んで ref を渡すときは、React 18 では包む側を `forwardRef` にしてください([React で使うときの注意](/docs/react/notes))。
 
 返す値は `{ tools, definitions, execute }` です。React の `useGridAgentTools` は、列定義と設定が変わったときだけ新しい道具を返し、`grid` / `confirm` / `onToolCall` / `columnGroups` は道具を実行した時点の最新を使います(コンポーネントの中で `createGridAgentTools` に ref を渡して呼ぶと、`useMemo` の中でも React Compiler の lint `react-hooks/refs` に引っかかります。`createGridAgentTools` はコンポーネントの外やサーバーで使います)。`definitions`(名前・説明・入力の JSON Schema。JSON にできる)を AI に渡し、AI が呼んだ道具を `execute(name, input)` で動かして、結果を AI に返します。`/lite` のグリッドで `readRows` / `readSelection` を使うときは `exportFeature` が要ります。
+
+## 確認の画面を作る
+
+書く・足す・消す・元に戻す道具と独自の操作(`actions`)は、表を変える前に `confirm` を呼び、`true` が返ったときだけ実行します。**`confirm` は付けることを強く勧めます。** AI は指示が明確でも、まれに行を取り違えるためです。付けないと、セルへの書き込みや行の削除は聞かずに実行されます(独自の操作は、既定では実行せずに断ります)。
+
+**確認の画面の部品は、ライブラリに入っていません。** 自分のアプリのダイアログで作ります。`window.confirm(summary)` でも動きますが、件数しか出ません。次の例のように、対象の行や書く値も並べると、人が取り違えに気づけます。
+
+```tsx tab="React"
+'use client';
+import { useState } from 'react';
+import type { GridAgentConfirmRequest } from '@ishibashi0112/spreadsheet-grid/ai';
+
+// AI が変えようとしているものを、1 行ずつの文にする
+const linesOf = (request: GridAgentConfirmRequest): string[] => {
+  if (request.notes) return request.notes.map((note) => `${note.rowKey} / ${note.columnKey}: ${note.text}`);
+  if (request.rows) {
+    return request.rows.map((row, i) => `${request.rowKeys?.[i] ?? '新しい行'}: ${Object.values(row).join(' / ')}`);
+  }
+  if (request.edits.length > 0) {
+    return request.edits.map((edit) => `${edit.rowKey} / ${edit.columnKey} → ${String(edit.value ?? '')}`);
+  }
+  return (request.rowKeys ?? []).map(String);
+};
+
+type Pending = { request: GridAgentConfirmRequest; answer: (ok: boolean) => void };
+
+// confirm が呼ばれたら画面を出し、ボタンが押されるまで待つ
+export function useAgentConfirm() {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const confirm = (request: GridAgentConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      const answer = (ok: boolean) => {
+        setPending((now) => (now?.request === request ? null : now));
+        resolve(ok);
+      };
+      request.signal?.addEventListener('abort', () => answer(false), { once: true }); // AI の側で止めたら画面も閉じる
+      setPending({ request, answer });
+    });
+  return { pending, confirm };
+}
+
+export function AgentConfirmDialog({ pending }: { pending: Pending | null }) {
+  if (!pending) return null;
+  const { request, answer } = pending;
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-label={request.summary}
+      onCancel={() => answer(false)} // Esc は「やめる」と同じ
+    >
+      <p>{request.summary}</p>
+      <ul style={{ maxHeight: 240, overflow: 'auto' }}>
+        {linesOf(request).map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => answer(false)}>やめる</button>
+      <button type="button" onClick={() => answer(true)}>{request.action?.title ?? '実行'}</button>
+    </dialog>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, For, onSettled, Show } from 'solid-js';
+import type { GridAgentConfirmRequest } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+
+// AI が変えようとしているものを、1 行ずつの文にする
+const linesOf = (request: GridAgentConfirmRequest): string[] => {
+  if (request.notes) return request.notes.map((note) => `${note.rowKey} / ${note.columnKey}: ${note.text}`);
+  if (request.rows) {
+    return request.rows.map((row, i) => `${request.rowKeys?.[i] ?? '新しい行'}: ${Object.values(row).join(' / ')}`);
+  }
+  if (request.edits.length > 0) {
+    return request.edits.map((edit) => `${edit.rowKey} / ${edit.columnKey} → ${String(edit.value ?? '')}`);
+  }
+  return (request.rowKeys ?? []).map(String);
+};
+
+type Pending = { request: GridAgentConfirmRequest; answer: (ok: boolean) => void };
+
+// confirm が呼ばれたら画面を出し、ボタンが押されるまで待つ
+export function createAgentConfirm() {
+  const [pending, setPending] = createSignal<Pending | null>(null);
+  const confirm = (request: GridAgentConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      const answer = (ok: boolean) => {
+        setPending((now) => (now?.request === request ? null : now));
+        resolve(ok);
+      };
+      request.signal?.addEventListener('abort', () => answer(false), { once: true }); // AI の側で止めたら画面も閉じる
+      setPending({ request, answer });
+    });
+  return { pending, confirm };
+}
+
+export function AgentConfirmDialog(props: { pending: Pending | null }) {
+  return (
+    <Show when={props.pending} keyed>
+      {(pending) => <ConfirmBody pending={pending} />}
+    </Show>
+  );
+}
+
+function ConfirmBody(props: { pending: Pending }) {
+  let dialog!: HTMLDialogElement;
+  onSettled(() => dialog.showModal());
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={props.pending.request.summary}
+      onCancel={() => props.pending.answer(false)} // Esc は「やめる」と同じ
+    >
+      <p>{props.pending.request.summary}</p>
+      <ul style={{ 'max-height': '240px', overflow: 'auto' }}>
+        <For each={linesOf(props.pending.request)}>{(line) => <li>{line}</li>}</For>
+      </ul>
+      <button type="button" onClick={() => props.pending.answer(false)}>やめる</button>
+      <button type="button" onClick={() => props.pending.answer(true)}>{props.pending.request.action?.title ?? '実行'}</button>
+    </dialog>
+  );
+}
+```
+
+表と同じ画面に置いて、`confirm` を渡します。
+
+```tsx tab="React"
+const { pending, confirm } = useAgentConfirm();
+const agentTools = useGridAgentTools({ grid: gridRef, columns, editCells: true, confirm });
+// グリッドと同じ画面に置く
+<AgentConfirmDialog pending={pending} />
+```
+```tsx tab="Solid"
+const { pending, confirm } = createAgentConfirm();
+const agentTools = createGridAgentTools({ grid: () => grid, columns, editCells: true, confirm });
+// グリッドと同じ画面に置く
+<AgentConfirmDialog pending={pending()} />
+```
+
+- `false` を返すと何も変えず、AI には断られたと返ります。
+- Mantine の `Modal` などを使うときも同じ形です。`pending` がある間だけ開き、ボタンで `pending.answer(true)` か `pending.answer(false)` を呼びます。
+- 行のキーが人に分かりにくいときは、`request.edits` の `rowKey` で自分の行を探し、品名などを出してください。
+- `confirm` に渡るものの一覧は[読ませる・書かせるときに守ること](#読ませる書かせるときに守ること)にあります。
 
 ## カスタムした表を AI に見せる(2.6.0 から)
 
