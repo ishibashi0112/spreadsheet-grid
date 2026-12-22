@@ -1,6 +1,6 @@
 // 偽の API(正しい道具の呼び出しを返す「答え」)でページを通しで動かし、準備・ループ・判定・保存を確かめる。
 // 使い方: node oracle-test.mjs <ページ.html> [oracle|noop]
-// oracle = 44 件(1 回目の 27 + 複雑な頼み 17)すべて通る / noop = 何もしないで「完了しました」と答えると 1 件も通らない(判定が甘くないことの確かめ)。
+// oracle = 50 件(1 回目の 27 + 複雑な頼み 17 + くり返し 6)すべて通る / noop = 何もしないで「完了しました」と答えると 1 件も通らない(判定が甘くないことの確かめ)。
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');

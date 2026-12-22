@@ -29,7 +29,12 @@ import {
 
 declare const __BUILD_INFO__: string;
 
-const CASES = [...COMPLEX_CASES, ...FIRST_CASES];
+// 3 回目の low で通らなかった 3 件は、たまたま通っただけで済ませないよう、同じ頼みを 3 回ずつ送る(C1・C1-2・C1-3)。
+const REPEAT = ['C1', 'C8', 'C9'];
+const REPEAT_CASES = COMPLEX_CASES.filter((c) => REPEAT.includes(c.id)).flatMap((c) =>
+  [2, 3].map((count) => ({ ...c, id: `${c.id}-${count}` })),
+);
+const CASES = [...COMPLEX_CASES, ...REPEAT_CASES, ...FIRST_CASES];
 // 1 回目に答えがあいまいだった 3 件は、道具の答えを直した後にもう一度確かめる。
 const RECHECK = ['A7', 'A8', 'U1'];
 type CaseSet = 'complex' | 'first' | 'all';
@@ -437,7 +442,7 @@ function App() {
         <label>
           頼みの組
           <select value={caseSet} disabled={running} onChange={(event) => setCaseSet(event.currentTarget.value as CaseSet)}>
-            <option value="complex">複雑な頼み(C1〜C17 と、直した所の 3 件)</option>
+            <option value="complex">複雑な頼み(C1〜C17、直した所の 3 件、C1・C8・C9 をあと 2 回ずつ)</option>
             <option value="first">1 回目の 27 件</option>
             <option value="all">すべて</option>
           </select>
