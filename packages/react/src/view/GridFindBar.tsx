@@ -1,10 +1,13 @@
 // 追加(F-2 / セル内検索): グリッド右上に浮く検索バーです(find prop)。入力 → findController.setQuery、Enter / ↓ で次、
 //   Shift+Enter / ↑ で前、Esc / × で閉じる(閉じたらグリッド本体へフォーカスを戻す)。件数は aria-live で読み上げ。
 //   位置はヘッダー直下の右端(top はヘッダー高 + 6px をインライン)。
+//   追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderFindBar が中身を返したら、枠(role="search"・位置・Esc / Ctrl+H)と入力欄
+//   (ctx.input)はこのまま、中身だけを描いたものにします。件数と置換の知らせの読み上げは見えない文(aria-live)で残します。
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ChangeEvent, type ReactNode } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { FindSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
-import type { GridResolvedSlot } from '../model/gridTypes';
+import type { GridFindReplaceContext, GridResolvedSlot } from '../model/gridTypes';
+import { usePopupSlots } from '../hooks/usePopupSlots';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
@@ -19,12 +22,21 @@ type GridFindBarProps = {
   slot?: GridResolvedSlot;
   // 追加(1.12.0 / 検索と置換): 置換が使えるときだけ(機能 findReplace の部品)。toggle = 左端の ▸、section = 開いたときの
   //   置換の段、onShortcut = 入力欄の Ctrl+H(置換の段を開く)。無いときの DOM は 1.11 までと同じ。
-  replace?: { toggle: ReactNode; section: ReactNode; onShortcut: () => void } | undefined;
+  //   追加(2.4.0): slot = renderFindBar へ渡す置換の段の文脈と見えない知らせ(描く口があるときだけシェルが作る)。
+  replace?:
+    | {
+        toggle: ReactNode;
+        section: ReactNode;
+        onShortcut: () => void;
+        slot?: { context: GridFindReplaceContext; live: ReactNode } | undefined;
+      }
+    | undefined;
 };
 
 export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onPrev, onClose, slot, replace }: GridFindBarProps) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_FIND_LOCALE_TEXT>();
+  const { renderFindBar } = usePopupSlots();
   const inputRef = useRef<HTMLInputElement | null>(null);
   // 開いたときに入力へフォーカス(再描画では奪わない)。変更(1.12.0 の実アプリの点検 RC4-02): 開いたままもう一度開いたとき
   //   (Ctrl+F / Ctrl+H / openFind。focusRequest が増える)も入力へ戻します(グリッドへ戻った後に検索の欄へ戻れなかった)。
@@ -74,6 +86,19 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
 
   const style: CSSProperties = { ...slot?.style, top: headerHeight + 6 };
 
+  const input = (
+    <input
+      ref={inputRef}
+      className="ssg-find-bar-input"
+      type="text"
+      value={snapshot.query}
+      placeholder={texts.findPlaceholder}
+      aria-label={texts.findInput}
+      onChange={(event: ChangeEvent<HTMLInputElement>) => onQueryChange(event.target.value)}
+      onKeyDown={handleKeyDown}
+    />
+  );
+
   const main = (
     <>
       {replace?.toggle}
@@ -83,16 +108,7 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
           <line x1="20" y1="20" x2="16.5" y2="16.5" />
         </svg>
       </span>
-      <input
-        ref={inputRef}
-        className="ssg-find-bar-input"
-        type="text"
-        value={snapshot.query}
-        placeholder={texts.findPlaceholder}
-        aria-label={texts.findInput}
-        onChange={(event: ChangeEvent<HTMLInputElement>) => onQueryChange(event.target.value)}
-        onKeyDown={handleKeyDown}
-      />
+      {input}
       <span
         className={cx('ssg-find-bar-count', snapshot.query.length > 0 && !snapshot.scanning && count === 0 && 'ssg-find-bar-count--none')}
         aria-live="polite"
@@ -111,9 +127,35 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
     </>
   );
 
+  // 描いた中身(undefined なら今の中身)。
+  const drawn =
+    renderFindBar?.({
+      query: snapshot.query,
+      count,
+      current: count > 0 && snapshot.currentIndex !== null ? snapshot.currentIndex + 1 : null,
+      searching: snapshot.scanning,
+      truncated: snapshot.truncated,
+      countText: countLabel,
+      input,
+      next: onNext,
+      prev: onPrev,
+      close: onClose,
+      texts: {
+        label: texts.findLabel,
+        previous: texts.findPrevious,
+        previousHint: texts.findPreviousHint,
+        next: texts.findNext,
+        nextHint: texts.findNextHint,
+        close: texts.findClose,
+        closeHint: texts.findCloseHint,
+      },
+      replace: replace?.slot?.context ?? null,
+    });
+  const custom = drawn !== undefined;
+
   return (
     <div
-      className={cx('ssg-find-bar', replace && 'ssg-find-bar--replace', slot?.className)}
+      className={cx('ssg-find-bar', custom ? 'ssg-find-bar--custom' : replace && 'ssg-find-bar--replace', slot?.className)}
       style={style}
       role="search"
       aria-label={texts.findLabel}
@@ -135,7 +177,16 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
       }}
       data-ssg-find-bar=""
     >
-      {replace ? (
+      {custom ? (
+        <>
+          {drawn}
+          {/* 件数と置換の知らせの読み上げ(見た目は描いた中身)。 */}
+          <span className="ssg-visually-hidden" aria-live="polite">
+            {countLabel}
+          </span>
+          {replace?.slot?.live}
+        </>
+      ) : replace ? (
         <>
           <div className="ssg-find-bar-row">{main}</div>
           {replace.section}

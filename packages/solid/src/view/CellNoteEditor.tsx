@@ -4,16 +4,22 @@
 //   コントローラが文を読みます。見た目はポップアップの外装(.ssg-popover)と同じトークン(ダーク・テーマ・ダイアログの中の描く場所も同じ)。
 //   - 描く場所は開いたときに 1 回決めます(右クリックメニューと同じ)。
 //   - セルが替わったら入力欄を作り直します(初期値を替える。React 版の key と同じ)。
+//   追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderNoteEditor が中身を返したら、枠(role="dialog"・位置・キー)はこのまま
+//   中身だけを描いたものにします(React 版と同じ)。ctx は読んだときに今の値(createLiveObject)、描く関数は createMemo の中で
+//   呼びます(renderTopBar と同じ形)。入力欄はグリッドのもの(ctx.input。セルごとに 1 つ)。キーの案内は見えない文で残します。
 import { Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, untrack } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_CELL_NOTES_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
-import type {
-  NoteEditorSnapshot,
-  NoteEditorTarget,
+import {
+  NOTE_EDITOR_CUSTOM_CLASS,
+  type NoteEditorSnapshot,
+  type NoteEditorTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/noteEditorController';
-import type { GridResolvedSlots } from '../model/gridTypes';
+import type { GridNoteEditorContext, GridResolvedSlots } from '../model/gridTypes';
 import { useGridPortal } from '../context/portal';
+import { NOTE_EDITOR_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
+import { createLiveObject } from '../primitives/liveObject';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 
@@ -42,6 +48,8 @@ const targetKeyOf = (target: NoteEditorTarget | null): string | null =>
 export function CellNoteEditor(props: CellNoteEditorProps) {
   const portal = useGridPortal();
   const container = portal.container();
+  const popupSlots = usePopupSlots();
+  const renderNoteEditorFn = createMemo(() => popupSlots.renderNoteEditor);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   // 追加(1.18.0 の見直し): 入力欄の説明 = キーの案内(aria-describedby。React 版と同じ)。
   const hintId = createUniqueId();
@@ -68,40 +76,13 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
       {(mount) => (
         <Portal mount={mount()}>
           <Show when={props.snapshot.target}>
-            {(target) => (
-              <div
-                ref={(node) => {
-                  panelElement = node;
-                  props.panelRef.current = node;
-                  setPanel(node);
-                }}
-                role="dialog"
-                aria-label={formatLocaleText(props.texts.noteEditorLabel, { cell: target().cellLabel })}
-                class={['ssg-popover', 'ssg-note-editor', props.themeClassName, props.slots?.popover?.className]}
-                style={{
-                  ...props.slots?.popover?.style,
-                  position: 'fixed',
-                  // 最初の 1 回は位置を測る前なので、見えない所に置きます(次のフレームで決まる)。
-                  top: px(layout()?.top ?? -10000),
-                  left: px(layout()?.left ?? -10000),
-                  width: layout() ? px(layout()?.width ?? 0) : undefined,
-                  'z-index': '1000',
-                  ...(layout()?.maxHeight !== undefined
-                    ? { 'max-height': px(layout()?.maxHeight ?? 0), 'overflow-y': 'auto' }
-                    : null),
-                }}
-                // 押したこと・キーをグリッドへ伝えません(ポータルの中の操作がセルの選択やキーの処理にならないように)。
-                onPointerDown={(event) => event.stopPropagation()}
-                onKeyDown={(event) => event.stopPropagation()}
-                onContextMenu={(event) => event.stopPropagation()}
-              >
-                <div class="ssg-note-editor-header">
-                  <span class="ssg-popover-title">{props.texts.noteEditorTitle}</span>
-                  <span class="ssg-note-editor-cell" aria-hidden="true">
-                    {target().cellLabel}
-                  </span>
-                </div>
-                {/* セルが替わったら作り直します(初期値を替える)。 */}
+            {(target) => {
+              const hintText = () =>
+                target().readOnly
+                  ? props.texts.noteEditorReadOnlyHint
+                  : formatLocaleText(props.texts.noteEditorHint, { key: props.saveKey });
+              // 入力欄(セルが替わったら作り直す = 初期値を替える)。内製の中身か描いた中身のどちらかに 1 回置きます。
+              const input = (
                 <Show when={targetKey()} keyed>
                   {(key: string) => {
                     // キーは要素を作り直す合図だけに使います。
@@ -123,32 +104,115 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                     );
                   }}
                 </Show>
-                <div class="ssg-note-editor-actions">
-                  <span id={hintId} class="ssg-note-editor-hint">
-                    {target().readOnly
-                      ? props.texts.noteEditorReadOnlyHint
-                      : formatLocaleText(props.texts.noteEditorHint, { key: props.saveKey })}
-                  </span>
+              );
+              const noteContext = createMemo(
+                (): GridNoteEditorContext => ({
+                  rowKey: target().rowKey,
+                  columnKey: target().columnKey,
+                  cellLabel: target().cellLabel,
+                  readOnly: target().readOnly,
+                  hasNote: target().original !== '',
+                  input,
+                  save: () => props.onSave(),
+                  remove: () => props.onRemove(),
+                  cancel: () => props.onCancel(),
+                  texts: {
+                    title: props.texts.noteEditorTitle,
+                    label: props.texts.noteEditorInput,
+                    hint: formatLocaleText(props.texts.noteEditorHint, { key: props.saveKey }),
+                    readOnlyHint: props.texts.noteEditorReadOnlyHint,
+                    save: props.texts.noteEditorSave,
+                    delete: props.texts.noteEditorDelete,
+                    close: props.texts.noteEditorClose,
+                  },
+                }),
+                { lazy: true },
+              );
+              const liveNote = createLiveObject(NOTE_EDITOR_CONTEXT_KEYS, noteContext);
+              const customContent = createMemo(() => {
+                const render = renderNoteEditorFn();
+                return render ? render(liveNote) : undefined;
+              });
+              const custom = () => customContent() !== undefined;
+              return (
+                <div
+                  ref={(node) => {
+                    panelElement = node;
+                    props.panelRef.current = node;
+                    setPanel(node);
+                  }}
+                  role="dialog"
+                  aria-label={formatLocaleText(props.texts.noteEditorLabel, { cell: target().cellLabel })}
+                  class={[
+                    'ssg-popover',
+                    'ssg-note-editor',
+                    { [NOTE_EDITOR_CUSTOM_CLASS]: custom() },
+                    props.themeClassName,
+                    props.slots?.popover?.className,
+                  ]}
+                  style={{
+                    ...props.slots?.popover?.style,
+                    position: 'fixed',
+                    // 最初の 1 回は位置を測る前なので、見えない所に置きます(次のフレームで決まる)。
+                    top: px(layout()?.top ?? -10000),
+                    left: px(layout()?.left ?? -10000),
+                    // 描いた中身の枠は中身の幅(.ssg-note-editor--custom)。
+                    width: layout() && !custom() ? px(layout()?.width ?? 0) : undefined,
+                    'z-index': '1000',
+                    ...(layout()?.maxHeight !== undefined
+                      ? { 'max-height': px(layout()?.maxHeight ?? 0), 'overflow-y': 'auto' }
+                      : null),
+                  }}
+                  // 押したこと・キーをグリッドへ伝えません(ポータルの中の操作がセルの選択やキーの処理にならないように)。
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  onContextMenu={(event) => event.stopPropagation()}
+                >
                   <Show
-                    when={!target().readOnly}
+                    when={custom()}
                     fallback={
-                      <button type="button" class="ssg-filter-btn-secondary" onClick={() => props.onCancel()}>
-                        {props.texts.noteEditorClose}
-                      </button>
+                      <>
+                        <div class="ssg-note-editor-header">
+                          <span class="ssg-popover-title">{props.texts.noteEditorTitle}</span>
+                          <span class="ssg-note-editor-cell" aria-hidden="true">
+                            {target().cellLabel}
+                          </span>
+                        </div>
+                        {input}
+                        <div class="ssg-note-editor-actions">
+                          <span id={hintId} class="ssg-note-editor-hint">
+                            {hintText()}
+                          </span>
+                          <Show
+                            when={!target().readOnly}
+                            fallback={
+                              <button type="button" class="ssg-filter-btn-secondary" onClick={() => props.onCancel()}>
+                                {props.texts.noteEditorClose}
+                              </button>
+                            }
+                          >
+                            <Show when={target().original !== ''}>
+                              <button type="button" class="ssg-filter-btn-secondary" onClick={() => props.onRemove()}>
+                                {props.texts.noteEditorDelete}
+                              </button>
+                            </Show>
+                            <button type="button" class="ssg-filter-btn-primary" onClick={() => props.onSave()}>
+                              {props.texts.noteEditorSave}
+                            </button>
+                          </Show>
+                        </div>
+                      </>
                     }
                   >
-                    <Show when={target().original !== ''}>
-                      <button type="button" class="ssg-filter-btn-secondary" onClick={() => props.onRemove()}>
-                        {props.texts.noteEditorDelete}
-                      </button>
-                    </Show>
-                    <button type="button" class="ssg-filter-btn-primary" onClick={() => props.onSave()}>
-                      {props.texts.noteEditorSave}
-                    </button>
+                    {customContent()}
+                    {/* 入力欄の説明(キーの案内)は見えない文で残します。 */}
+                    <span id={hintId} class="ssg-visually-hidden">
+                      {hintText()}
+                    </span>
                   </Show>
                 </div>
-              </div>
-            )}
+              );
+            }}
           </Show>
         </Portal>
       )}

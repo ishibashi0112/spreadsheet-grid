@@ -3565,6 +3565,12 @@
   .ssg-note-editor:focus {
     outline: none;
   }
+  /* 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderNoteEditor で中身を描いた画面の枠は中身の幅に合わせます(画面の幅は
+     超えない。位置は描いた後の幅で決める = core の noteEditorController)。 */
+  .ssg-note-editor--custom {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+  }
   .ssg-note-editor-header {
     display: flex;
     align-items: baseline;

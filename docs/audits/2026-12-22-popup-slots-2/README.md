@@ -24,8 +24,8 @@
 | 1 | 型・この記録・メニューのキー操作を `role` で探す形に(core `controllers/popoverSupport` の `findMenuItems`) | 済み |
 | 2 | 右クリックのメニュー(`renderMenu` / `renderMenuItem`。React 版と Solid 版) | 済み(core のテスト `contextMenuSlot.test.ts`・React の結合テスト `SpreadsheetGrid.popupSlots2.integration.test.tsx`・Solid 版の比較テスト `parity/popupSlots2.parity.test.tsx`) |
 | 3 | 列メニュー(項目を core `logic/columnMenuItems` へ移し、React 版と Solid 版の内製の列メニューを項目から描く形に・`renderMenu` / `renderMenuItem`) | 済み(core のテスト `columnMenuItems.test.ts`・同じ結合テストと比較テスト。前からのテストは React 版 159 ファイル 1,722・Solid 版 70 ファイル 629 がそのまま通る) |
-| 4 | メモの画面(`renderNoteEditor`) | |
-| 5 | 検索バー(`renderFindBar`。置換の段は `ctx.replace`) | |
+| 4 | メモの画面(`renderNoteEditor`) | 済み(開け閉め・`Ctrl+Enter`・外を押したときの保存・`Tab` の行き来・控えたキーは core `controllers/noteEditorController` のまま。描いた中身の枠は `.ssg-note-editor--custom` で中身の幅、案内の文は見えない文で残して `aria-describedby`。React の結合テスト `SpreadsheetGrid.popupSlots2NoteFind.integration.test.tsx`・Solid 版の比較テスト) |
+| 5 | 検索バー(`renderFindBar`。置換の段は `ctx.replace`) | 済み(枠 `role="search"`・位置・枠の `Esc` / `Ctrl+H` と入力欄 2 つはグリッドのまま。描いた中身の枠は `.ssg-find-bar--custom`、件数と置換の知らせの読み上げは見えない文で残す。置換の段の入力欄は今の段と同じ部品(React 版 `GridFindReplaceInput`・Solid 版も同じ名前)、ctx は `findReplaceFeature` の `buildFindReplaceSlot`(React 版)/ `createFindReplaceSlot`(Solid 版)が作るので置換の機能が無い `/lite` には入らない。「選んだ範囲だけ」を範囲なしで入れると知らせ(今のチェックボックスと同じ)。同じ 2 つのテスト) |
 | 6 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | |
 | 7 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ 3 本・2.3.0 との `t-diff.mjs` | |
 | 8 | PR | |

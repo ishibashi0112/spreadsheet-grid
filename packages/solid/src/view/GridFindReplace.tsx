@@ -5,7 +5,11 @@
 //   - GridFindScopeOverlay: 「選んだ範囲だけ」の範囲の薄い色(選択の塗りと同じ座標系)。
 //   入力欄の値は置換後の文字(ハンドルの replaceNext(text) でも変わる)。今の値と違うときだけ書きます(変換中の文字を消さない。
 //   検索の入力欄と同じ)。チェックボックスは状態から決めた値で書き直します(範囲が無くて入れられないときは外れたまま)。
+//   追加(2.4.0 / ポップアップの差し替え口の 2 回目): createFindReplaceSlot は renderFindBar へ渡す置換の段の文脈(ctx.replace。
+//   項目ごとに読んだときの値)と、描いた中身のときに残す見えない知らせを作ります(React 版の view/findReplaceSlot)。入力欄は今の段と
+//   同じ部品(GridFindReplaceInput)。
 import { Show, createMemo, createRenderEffect, createSignal, untrack } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import type {
   FindReplaceNotice,
   FindReplaceSnapshot,
@@ -18,6 +22,9 @@ import { createHeldValue } from '../primitives/heldValue';
 import { px } from '../primitives/style';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import type { OverlayRect } from './Overlay';
+import type { GridFindReplaceContext } from '../model/gridTypes';
+import { FIND_REPLACE_CONTEXT_KEYS } from '../context/popupSlots';
+import { createLiveObject } from '../primitives/liveObject';
 
 type FindReplaceTexts = FeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>;
 
@@ -83,12 +90,22 @@ type GridFindReplaceSectionProps = {
   onClose: () => void;
 };
 
-export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
+type GridFindReplaceInputProps = {
+  value: string;
+  // Enter で置換するか(置き換え中でない・当たりがある)。
+  canReplace: boolean;
+  onChange: (text: string) => void;
+  onReplace: () => void;
+  onClose: () => void;
+};
+
+// 置き換える文字の入力欄(今の段と、描いた中身の ctx.replace.input で同じもの)。
+function GridFindReplaceInput(props: GridFindReplaceInputProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>();
   const [input, setInput] = createSignal<HTMLInputElement>();
-  const initialReplacement = untrack(() => props.snapshot.replacement);
+  const initialReplacement = untrack(() => props.value);
   createRenderEffect(
-    () => [input(), props.snapshot.replacement] as const,
+    () => [input(), props.value] as const,
     ([element, replacement]) => {
       if (element && element.value !== replacement) {
         element.value = replacement;
@@ -102,7 +119,7 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!props.snapshot.running && props.matchCount > 0) {
+      if (props.canReplace) {
         props.onReplace();
       }
     } else if (event.key === 'Escape') {
@@ -114,6 +131,22 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
     }
     event.stopPropagation();
   };
+  return (
+    <input
+      ref={setInput}
+      class="ssg-find-bar-input"
+      type="text"
+      value={initialReplacement}
+      placeholder={texts().findReplacePlaceholder}
+      aria-label={texts().findReplaceInput}
+      onInput={(event) => props.onChange(event.currentTarget.value)}
+      onKeyDown={handleKeyDown}
+    />
+  );
+}
+
+export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
+  const texts = useFeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>();
   const message = () => {
     const snapshot = props.snapshot;
     if (snapshot.running) {
@@ -126,15 +159,12 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
     <>
       <div class="ssg-find-bar-row">
         <span class="ssg-find-bar-indent" aria-hidden="true" />
-        <input
-          ref={setInput}
-          class="ssg-find-bar-input"
-          type="text"
-          value={initialReplacement}
-          placeholder={texts().findReplacePlaceholder}
-          aria-label={texts().findReplaceInput}
-          onInput={(event) => props.onReplacementChange(event.currentTarget.value)}
-          onKeyDown={handleKeyDown}
+        <GridFindReplaceInput
+          value={props.snapshot.replacement}
+          canReplace={!props.snapshot.running && props.matchCount > 0}
+          onChange={(text) => props.onReplacementChange(text)}
+          onReplace={() => props.onReplace()}
+          onClose={() => props.onClose()}
         />
         {/* 使えないときは disabled ではなく aria-disabled(押したボタンのフォーカスを body へ落とさない。React 版と同じ)。 */}
         <button
@@ -197,6 +227,99 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
       </div>
     </>
   );
+}
+
+export type FindReplaceSlotArgs = {
+  snapshot: () => FindReplaceSnapshot;
+  scopeEnabled: () => boolean;
+  matchCount: () => number;
+  onToggle: () => void;
+  onReplacementChange: (text: string) => void;
+  onReplace: () => void;
+  onReplaceAll: () => void;
+  onScopeChange: (enabled: boolean) => void;
+  onClose: () => void;
+};
+
+// 追加(2.4.0): renderFindBar の ctx.replace と、描いた中身のときに残す見えない知らせ(今の段の知らせの行と同じ読み上げ)。
+//   部品の中で呼びます(入力欄と memo を作る)。値は読まずに渡します(memo と JSX の中で読む)。
+export function createFindReplaceSlot(args: FindReplaceSlotArgs): { context: GridFindReplaceContext; live: JSX.Element } {
+  const texts = useFeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>();
+  const message = createMemo(() => {
+    const snapshot = args.snapshot();
+    if (snapshot.running) {
+      return texts().findReplacing;
+    }
+    return snapshot.notice ? describeFindReplaceNotice(snapshot.notice, texts()) : '';
+  });
+  const canReplace = () => !args.snapshot().running && args.matchCount() > 0;
+  const input = (
+    <GridFindReplaceInput
+      value={args.snapshot().replacement}
+      canReplace={canReplace()}
+      onChange={(text) => args.onReplacementChange(text)}
+      onReplace={() => args.onReplace()}
+      onClose={() => args.onClose()}
+    />
+  );
+  // 押したときに呼ぶ(今のボタンと同じ: 当たりが無いときの置換は知らせを出す。置き換え中は何もしない)。
+  const replace = () => {
+    if (!args.snapshot().running) {
+      args.onReplace();
+    }
+  };
+  const replaceAll = () => {
+    if (args.snapshot().running) {
+      return;
+    }
+    if (args.matchCount() === 0) {
+      args.onReplace();
+    } else {
+      args.onReplaceAll();
+    }
+  };
+  const scopeSet = (enabled: boolean) => args.onScopeChange(enabled);
+  const context = createMemo(
+    (): GridFindReplaceContext => {
+      const snapshot = args.snapshot();
+      const localeTexts = texts();
+      const text = message();
+      return {
+        open: snapshot.expanded,
+        toggle: args.onToggle,
+        input,
+        canReplace: canReplace(),
+        running: snapshot.running,
+        replace,
+        replaceAll,
+        scope: { enabled: args.scopeEnabled(), set: scopeSet },
+        message: text.length > 0 ? text : null,
+        texts: {
+          toggle: snapshot.expanded ? localeTexts.findReplaceHide : localeTexts.findReplaceShow,
+          toggleHint: localeTexts.findReplaceToggleHint,
+          replace: localeTexts.findReplace,
+          replaceHint: localeTexts.findReplaceHint,
+          replaceAll: localeTexts.findReplaceAll,
+          inSelection: localeTexts.findInSelection,
+        },
+      };
+    },
+    { lazy: true },
+  );
+  return {
+    context: createLiveObject(FIND_REPLACE_CONTEXT_KEYS, context),
+    live: (
+      <div class="ssg-visually-hidden" aria-live="polite">
+        <Show when={args.snapshot().noticeId + 1} keyed>
+          {(noticeKey) => {
+            // 番号は要素を作り直す合図だけに使います。
+            void noticeKey;
+            return <span>{message()}</span>;
+          }}
+        </Show>
+      </div>
+    ),
+  };
 }
 
 export function GridFindScopeOverlay(props: {

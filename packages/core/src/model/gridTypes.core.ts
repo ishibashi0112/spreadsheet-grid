@@ -715,9 +715,13 @@ export type GridMenuItemContext = {
 };
 /** メモの画面の文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
 export type GridNoteEditorTexts = {
+  /** 見出し(`noteEditorTitle`。「メモ」)。 */
   title: string;
+  /** 入力欄の読み上げの名前(`noteEditorInput`。グリッドが入力欄に付ける)。 */
   label: string;
+  /** キーの案内(`noteEditorHint`。「Ctrl+Enter で保存 · Esc でやめる」。グリッドが入力欄の説明として読み上げる)。 */
   hint: string;
+  /** 見るだけのときの案内(`noteEditorReadOnlyHint`)。 */
   readOnlyHint: string;
   save: string;
   delete: string;
@@ -745,24 +749,30 @@ export type GridNoteEditorContext<F extends GridFrameworkTypes = GridFrameworkTy
 };
 /** 検索バーの文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
 export type GridFindBarTexts = {
+  /** バーの名前(`findLabel`)。 */
   label: string;
+  /** 前へのボタンの名前(`findPrevious`)とツールチップ(`findPreviousHint`)。 */
   previous: string;
   previousHint: string;
+  /** 次へのボタンの名前(`findNext`)とツールチップ(`findNextHint`)。 */
   next: string;
   nextHint: string;
+  /** 閉じるボタンの名前(`findClose`)とツールチップ(`findCloseHint`)。 */
   close: string;
   closeHint: string;
 };
 /** 置換の段の文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
 export type GridFindReplaceTexts = {
-  /** 置換の段を開く / 閉じるボタンの名前(開いているかで変わる)。 */
+  /** 置換の段を開く / 閉じるボタンの名前(開いているかで `findReplaceShow` / `findReplaceHide`)とツールチップ(`findReplaceToggleHint`)。 */
   toggle: string;
   toggleHint: string;
+  /** 置換のボタン(`findReplace`)とツールチップ(`findReplaceHint`)。 */
   replace: string;
+  replaceHint: string;
+  /** すべて置換のボタン(`findReplaceAll`)。 */
   replaceAll: string;
-  /** 「選んだ範囲だけ」。 */
+  /** 「選んだ範囲だけ」(`findInSelection`)。 */
   inSelection: string;
-  hint: string;
 };
 /** 検索バーの置換の段(`find={{ replace: true }}` のときだけ)。 */
 export type GridFindReplaceContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
@@ -780,8 +790,8 @@ export type GridFindReplaceContext<F extends GridFrameworkTypes = GridFrameworkT
   replace: () => void;
   /** すべて置換。 */
   replaceAll: () => void;
-  /** 「選んだ範囲だけ」(範囲を選んでいないときは `available` が false)。 */
-  scope: { enabled: boolean; available: boolean; set: (enabled: boolean) => void };
+  /** 「選んだ範囲だけ」。2 つ以上のセルを選んでいないときに入れると、入らずに知らせ(`message`)が出ます(今のチェックボックスと同じ)。 */
+  scope: { enabled: boolean; set: (enabled: boolean) => void };
   /** 置換の知らせ(「3 件を置換しました」など)。無ければ null。読み上げはグリッドが別に持つ。 */
   message: string | null;
   texts: GridFindReplaceTexts;

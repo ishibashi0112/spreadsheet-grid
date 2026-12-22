@@ -11,6 +11,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core';
 import type {
   GridFindBarContext,
+  GridFindReplaceContext,
   GridMenuActionItem,
   GridMenuContext,
   GridMenuItemContext,
@@ -86,3 +87,41 @@ export const MENU_CONTEXT_KEYS = [
   'close',
   'texts',
 ] as const satisfies readonly (keyof GridMenuContext<object>)[];
+export const NOTE_EDITOR_CONTEXT_KEYS = [
+  'rowKey',
+  'columnKey',
+  'cellLabel',
+  'readOnly',
+  'hasNote',
+  'input',
+  'save',
+  'remove',
+  'cancel',
+  'texts',
+] as const satisfies readonly (keyof GridNoteEditorContext)[];
+export const FIND_BAR_CONTEXT_KEYS = [
+  'query',
+  'count',
+  'current',
+  'searching',
+  'truncated',
+  'countText',
+  'input',
+  'next',
+  'prev',
+  'close',
+  'texts',
+  'replace',
+] as const satisfies readonly (keyof GridFindBarContext)[];
+export const FIND_REPLACE_CONTEXT_KEYS = [
+  'open',
+  'toggle',
+  'input',
+  'canReplace',
+  'running',
+  'replace',
+  'replaceAll',
+  'scope',
+  'message',
+  'texts',
+] as const satisfies readonly (keyof GridFindReplaceContext)[];

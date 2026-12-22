@@ -8351,6 +8351,26 @@ export function useGridShell<T extends object>({
                       />
                     ) : null,
                     onShortcut: () => engine.findReplace.setExpanded(true),
+                    // 追加(2.4.0): renderFindBar があるときだけ置換の段の文脈を作ります。
+                    slot:
+                      renderFindBar === undefined
+                        ? undefined
+                        : findReplaceParts.buildFindReplaceSlot({
+                            snapshot: findReplaceSnapshot,
+                            scopeEnabled: findReplaceScope !== null,
+                            matchCount: findSnapshot.matches.length,
+                            onReplacementChange: engine.findReplace.setReplacement,
+                            onReplace: () => {
+                              engine.findReplace.replaceCurrent();
+                            },
+                            onReplaceAll: () => {
+                              void engine.findReplace.replaceAll();
+                            },
+                            onScopeChange: engine.findReplace.setScopeEnabled,
+                            onClose: closeFindAndRefocus,
+                            onToggle: () => engine.findReplace.setExpanded(!findReplaceSnapshot.expanded),
+                            texts: localeTexts as Parameters<typeof findReplaceParts.buildFindReplaceSlot>[0]['texts'],
+                          }),
                   }
                 : undefined
             }
