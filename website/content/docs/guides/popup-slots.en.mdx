@@ -242,6 +242,8 @@ You can render the contents of a column's filter screen too. It is a column fiel
 | `filterValueFormatter(value)` | The text of the condition (chips, Manage filters, the header filter row, the print summary) |
 | `collectFilterOptions: true` | Collects the column's values and passes them to `ctx.options` (`filterOptions` / `getFilterOptions` are used when present) |
 
+AI (`GridAskBar` and the agent tools) can't apply the condition of a screen you drew as it is. Tell it the shape of the condition with the column's `ai.filter` ([Showing a customized table to AI](/en/docs/guides/ai-agent#showing-a-customized-table-to-ai-since-260)).
+
 ```tsx tab="React"
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
 

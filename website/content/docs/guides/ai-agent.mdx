@@ -9,8 +9,8 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 
 - **グリッドは AI を呼びません。** 道具を AI に見せるのも、AI が呼んだ道具を動かすのも利用側です。API キーはサーバーに置けます。
 - **既定は見え方の道具だけです。** 行と未保存の変更を読む・選んだセルを読む・行の選択を変える・セルに書く・変更を戻す・メモを書く・行を足す・行を消す道具は、オプションで許したときだけ AI に見せます。
-- **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。足した行・消した行も 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます(メモは元に戻すの履歴に入りません。サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
-- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 38.9KB gzip。`GridAskBar` と一緒に使うと 2 つで約 43.3KB)。
+- **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。足した行・消した行も 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` を付けることを勧めます([確認の画面を作る](#確認の画面を作る)。メモは元に戻すの履歴に入りません。サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
+- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 47.8KB gzip。`GridAskBar` と一緒に使うと 2 つで約 51.5KB)。
 
 ## デモ
 
@@ -43,6 +43,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_open_rows` | ツリーの行・行のグループ・展開行・列のグループを開く・閉じる |
 | `<name>_go_to_row` | 行キーか表示の位置でその行へスクロールし、セルを選ぶ(閉じたツリーの親は開く) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで。複数選択の列だけは名前の配列。ツリーの行は深さと親、グループの中の行はグループの道筋も) |
+| `<name>_find_rows`(`readRows`) | 列の文字で行を探し、数え、合計する(計算は表がする。絞り込みの無い列でも使え、画面は変えない)。「承認待ちの金額を部署ごとに合計して」など |
 | `<name>_read_changes`(`readRows`) | 未保存の変更(`trackChanges`)を読む。変えたセルの保存済みの値と今の値、足した行と消した行 |
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで。[複数の範囲](/docs/guides/multi-range-selection)を選んでいるときは `ranges` に範囲ごと) |
 | `<name>_select_rows`(`allowRowSelection`) | 行の選択(行番号の横のチェックボックス)を変える |
@@ -51,6 +52,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_set_notes`(`editNotes`) | 画面で書ける[メモ](/docs/guides/cell-notes)を書く・直す・消す(1 回 100 個まで。元に戻すの履歴には入らない) |
 | `<name>_add_rows`(`addRows`) | 行を足す(値は `set_cells` と同じ規則。1 回 100 行まで。元に戻す 1 回) |
 | `<name>_delete_rows`(`deleteRows`) | 行を消す(今の表示にある行だけ。1 回 50 行まで。元に戻す 1 回) |
+| `<name>_<操作の名前>`(`actions`) | アプリの独自の操作(「承認する」など)を行う。行う前に人に聞く([カスタムした表を AI に見せる](#カスタムした表を-ai-に見せる260-から)) |
 
 - 失敗は例外にせず `{ ok: false, error }` を返します(AI が読んで直せるように)。書けなかったセルは `skipped` に理由(`readOnly` / `notOption` / `invalid` など)を付けて、書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルは `marked` にメッセージを付けて返します。
 - 行の位置(`read_rows` の `start`・`go_to_row` の `index`)は、今の並びのデータの行を 0 から数えます。ツリーデータの閉じた親の下の行と、行グルーピングの閉じたグループの中の行も数え(画面で何行目かとは違うことがあります)、`go_to_row` と `set_cells` はその行を開いて見せます。
@@ -76,7 +78,7 @@ useGridAgentTools({
   columnGroups, // 列のグループの名前で開閉させるとき(グリッドと同じ値)
   allowColumnLayout: true, // 列の固定と並びも変えてよい
   allowRowSelection: true, // select_rows(行の選択)
-  readRows: true, // read_rows と read_changes
+  readRows: true, // read_rows と find_rows と read_changes
   editCells: true, // set_cells と revert_changes
 });
 ```
@@ -90,7 +92,7 @@ createGridAgentTools({
   },
   allowColumnLayout: true, // 列の固定と並びも変えてよい
   allowRowSelection: true, // select_rows(行の選択)
-  readRows: true, // read_rows と read_changes
+  readRows: true, // read_rows と find_rows と read_changes
   editCells: true, // set_cells と revert_changes
 });
 ```
@@ -184,6 +186,261 @@ export function Inventory() {
 道具が `{ ok: false, error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.' }` を返すときは、グリッドが画面に無いか、ref がつながっていないか、`/lazy` の表が機能を読み込んでいる間です(読み込みが終わるまで `ref` は `null`。少し待って呼び直せば動きます)。グリッドを自分の部品で包んで ref を渡すときは、React 18 では包む側を `forwardRef` にしてください([React で使うときの注意](/docs/react/notes))。
 
 返す値は `{ tools, definitions, execute }` です。React の `useGridAgentTools` は、列定義と設定が変わったときだけ新しい道具を返し、`grid` / `confirm` / `onToolCall` / `columnGroups` は道具を実行した時点の最新を使います(コンポーネントの中で `createGridAgentTools` に ref を渡して呼ぶと、`useMemo` の中でも React Compiler の lint `react-hooks/refs` に引っかかります。`createGridAgentTools` はコンポーネントの外やサーバーで使います)。`definitions`(名前・説明・入力の JSON Schema。JSON にできる)を AI に渡し、AI が呼んだ道具を `execute(name, input)` で動かして、結果を AI に返します。`/lite` のグリッドで `readRows` / `readSelection` を使うときは `exportFeature` が要ります。
+
+## 確認の画面を作る
+
+書く・足す・消す・元に戻す道具と独自の操作(`actions`)は、表を変える前に `confirm` を呼び、`true` が返ったときだけ実行します。**`confirm` は付けることを強く勧めます。** AI は指示が明確でも、まれに行を取り違えるためです。付けないと、セルへの書き込みや行の削除は聞かずに実行されます(独自の操作は、既定では実行せずに断ります)。
+
+**確認の画面の部品は、ライブラリに入っていません。** 自分のアプリのダイアログで作ります。`window.confirm(summary)` でも動きますが、件数しか出ません。次の例のように、対象の行や書く値も並べると、人が取り違えに気づけます。
+
+```tsx tab="React"
+'use client';
+import { useState } from 'react';
+import type { GridAgentConfirmRequest } from '@ishibashi0112/spreadsheet-grid/ai';
+
+// AI が変えようとしているものを、1 行ずつの文にする
+const linesOf = (request: GridAgentConfirmRequest): string[] => {
+  if (request.notes) return request.notes.map((note) => `${note.rowKey} / ${note.columnKey}: ${note.text}`);
+  if (request.rows) {
+    return request.rows.map((row, i) => `${request.rowKeys?.[i] ?? '新しい行'}: ${Object.values(row).join(' / ')}`);
+  }
+  if (request.edits.length > 0) {
+    return request.edits.map((edit) => `${edit.rowKey} / ${edit.columnKey} → ${String(edit.value ?? '')}`);
+  }
+  return (request.rowKeys ?? []).map(String);
+};
+
+type Pending = { request: GridAgentConfirmRequest; answer: (ok: boolean) => void };
+
+// confirm が呼ばれたら画面を出し、ボタンが押されるまで待つ
+export function useAgentConfirm() {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const confirm = (request: GridAgentConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      const answer = (ok: boolean) => {
+        setPending((now) => (now?.request === request ? null : now));
+        resolve(ok);
+      };
+      request.signal?.addEventListener('abort', () => answer(false), { once: true }); // AI の側で止めたら画面も閉じる
+      setPending({ request, answer });
+    });
+  return { pending, confirm };
+}
+
+export function AgentConfirmDialog({ pending }: { pending: Pending | null }) {
+  if (!pending) return null;
+  const { request, answer } = pending;
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-label={request.summary}
+      onCancel={() => answer(false)} // Esc は「やめる」と同じ
+    >
+      <p>{request.summary}</p>
+      <ul style={{ maxHeight: 240, overflow: 'auto' }}>
+        {linesOf(request).map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => answer(false)}>やめる</button>
+      <button type="button" onClick={() => answer(true)}>{request.action?.title ?? '実行'}</button>
+    </dialog>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, For, onSettled, Show } from 'solid-js';
+import type { GridAgentConfirmRequest } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+
+// AI が変えようとしているものを、1 行ずつの文にする
+const linesOf = (request: GridAgentConfirmRequest): string[] => {
+  if (request.notes) return request.notes.map((note) => `${note.rowKey} / ${note.columnKey}: ${note.text}`);
+  if (request.rows) {
+    return request.rows.map((row, i) => `${request.rowKeys?.[i] ?? '新しい行'}: ${Object.values(row).join(' / ')}`);
+  }
+  if (request.edits.length > 0) {
+    return request.edits.map((edit) => `${edit.rowKey} / ${edit.columnKey} → ${String(edit.value ?? '')}`);
+  }
+  return (request.rowKeys ?? []).map(String);
+};
+
+type Pending = { request: GridAgentConfirmRequest; answer: (ok: boolean) => void };
+
+// confirm が呼ばれたら画面を出し、ボタンが押されるまで待つ
+export function createAgentConfirm() {
+  const [pending, setPending] = createSignal<Pending | null>(null);
+  const confirm = (request: GridAgentConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      const answer = (ok: boolean) => {
+        setPending((now) => (now?.request === request ? null : now));
+        resolve(ok);
+      };
+      request.signal?.addEventListener('abort', () => answer(false), { once: true }); // AI の側で止めたら画面も閉じる
+      setPending({ request, answer });
+    });
+  return { pending, confirm };
+}
+
+export function AgentConfirmDialog(props: { pending: Pending | null }) {
+  return (
+    <Show when={props.pending} keyed>
+      {(pending) => <ConfirmBody pending={pending} />}
+    </Show>
+  );
+}
+
+function ConfirmBody(props: { pending: Pending }) {
+  let dialog!: HTMLDialogElement;
+  onSettled(() => dialog.showModal());
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={props.pending.request.summary}
+      onCancel={() => props.pending.answer(false)} // Esc は「やめる」と同じ
+    >
+      <p>{props.pending.request.summary}</p>
+      <ul style={{ 'max-height': '240px', overflow: 'auto' }}>
+        <For each={linesOf(props.pending.request)}>{(line) => <li>{line}</li>}</For>
+      </ul>
+      <button type="button" onClick={() => props.pending.answer(false)}>やめる</button>
+      <button type="button" onClick={() => props.pending.answer(true)}>{props.pending.request.action?.title ?? '実行'}</button>
+    </dialog>
+  );
+}
+```
+
+表と同じ画面に置いて、`confirm` を渡します。
+
+```tsx tab="React"
+const { pending, confirm } = useAgentConfirm();
+const agentTools = useGridAgentTools({ grid: gridRef, columns, editCells: true, confirm });
+// グリッドと同じ画面に置く
+<AgentConfirmDialog pending={pending} />
+```
+```tsx tab="Solid"
+const { pending, confirm } = createAgentConfirm();
+const agentTools = createGridAgentTools({ grid: () => grid, columns, editCells: true, confirm });
+// グリッドと同じ画面に置く
+<AgentConfirmDialog pending={pending()} />
+```
+
+- `false` を返すと何も変えず、AI には断られたと返ります。
+- Mantine の `Modal` などを使うときも同じ形です。`pending` がある間だけ開き、ボタンで `pending.answer(true)` か `pending.answer(false)` を呼びます。
+- 行のキーが人に分かりにくいときは、`request.edits` の `rowKey` で自分の行を探し、品名などを出してください。
+- `confirm` に渡るものの一覧は[読ませる・書かせるときに守ること](#読ませる書かせるときに守ること)にあります。
+
+## カスタムした表を AI に見せる(2.6.0 から)
+
+セルの描き方・絞り込み・操作を自分で作った表でも、AI に伝える口があります。画面の動きは変わりません。
+
+| カスタムした所 | 何も書かないとき | 伝え方 |
+| --- | --- | --- |
+| `renderCell` で値と違うものを見せている・値がオブジェクト | 元の値(`'waiting'` など)を読む。オブジェクトは `valueFormatter` の文字、それも無ければ空で、読めなかったと AI に知らせる | 列の `ai.read` |
+| 自前の絞り込み(`filterType: 'custom'`) | AI は変えられない(人が画面で掛けた条件の文字は読める) | 列の `ai.filter` |
+| 自前のボタンやメニュー(「承認する」など) | AI は知らない | 道具の `actions` |
+
+<AiCustomDemo />
+
+上の表は、状態をバッジで、担当を人の名前で描き(値はオブジェクト)、金額の絞り込みと「承認する」ボタンを自分で作っています。「承認待ちで 5 万円以上の注文を見せて、承認して」を押すと、AI は `ai.read` の文字を読み、`ai.filter` の条件を掛け、`actions` の `orders_approve` を呼びます。承認の前には必ず確認が出ます。
+
+```tsx tab="React"
+import * as z from 'zod'; // Zod 4.2 以降。使わないときは schema / input に JSON Schema のオブジェクトを書く
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: '状態',
+    renderCell: ({ row }) => <StatusBadge status={row.status} />,
+    ai: { read: (row) => STATUS_LABELS[row.status] }, // 画面のバッジと同じ文字
+  },
+  {
+    key: 'amount',
+    title: '金額',
+    filterType: 'custom',
+    renderFilter: (ctx) => <AmountSlider ctx={ctx} />,
+    filterFn: (row, filter) => inRange(row.amount, filter),
+    ai: {
+      hint: '税抜・円',
+      filter: {
+        description: '金額の範囲(円)。片側だけのときは、もう片方を null にする',
+        schema: z.object({ min: z.number().nullable(), max: z.number().nullable() }),
+      },
+    },
+  },
+];
+
+const agentTools = useGridAgentTools({
+  grid: gridRef,
+  columns,
+  name: 'orders',
+  readRows: true,
+  confirm: ({ summary }) => window.confirm(summary),
+  actions: [
+    {
+      name: 'approve', // 道具の名前は orders_approve
+      title: '承認する',
+      description: '注文を承認する。担当者に通知が届き、取り消せない',
+      available: (row) => row.status === 'waiting' || '承認待ちの注文だけ承認できます',
+      run: ({ rows }) => approveOrders(rows), // 画面のボタンと同じ関数
+    },
+  ],
+});
+```
+```tsx tab="Solid"
+import * as z from 'zod'; // Zod 4.2 以降。使わないときは schema / input に JSON Schema のオブジェクトを書く
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: '状態',
+    renderCell: (ctx) => <StatusBadge status={ctx.row.status} />,
+    ai: { read: (row) => STATUS_LABELS[row.status] }, // 画面のバッジと同じ文字
+  },
+  {
+    key: 'amount',
+    title: '金額',
+    filterType: 'custom',
+    renderFilter: (ctx) => <AmountSlider ctx={ctx} />,
+    filterFn: (row, filter) => inRange(row.amount, filter),
+    ai: {
+      hint: '税抜・円',
+      filter: {
+        description: '金額の範囲(円)。片側だけのときは、もう片方を null にする',
+        schema: z.object({ min: z.number().nullable(), max: z.number().nullable() }),
+      },
+    },
+  },
+];
+
+const agentTools = createGridAgentTools({
+  grid: () => grid,
+  columns,
+  name: 'orders',
+  readRows: true,
+  confirm: ({ summary }) => window.confirm(summary),
+  actions: [
+    {
+      name: 'approve', // 道具の名前は orders_approve
+      title: '承認する',
+      description: '注文を承認する。担当者に通知が届き、取り消せない',
+      available: (row) => row.status === 'waiting' || '承認待ちの注文だけ承認できます',
+      run: ({ rows }) => approveOrders(rows), // 画面のボタンと同じ関数
+    },
+  ],
+});
+```
+
+- **独自の操作は、行う前に必ず人に聞きます。** `confirm` を渡していない道具では、操作を行わずに断ります。聞かずに行ってよいのは、`readOnly: true`(何も変えない)か `confirm: false`(取り消せる軽い操作)と書いた操作だけです。
+- **行えない行は理由と一緒に断ります。** `available` が返した文字は AI に返り、ほかの行には行います。`read_rows` を許していると、行ごとに今できる操作の名前(`actions`)も返ります。
+- **検索は `ai.read` の文字を照らしません。** 表の検索は人が打ったときと同じく、セルの値を照らします。AI が検索したときは、0 件でも「無い」とは限らないと道具の結果で伝えます。AI に絞り込ませたい列には `ai.filter` を書いてください。
+- **条件の値は `ctx.apply` に渡す値と同じにします。** AI に書かせやすい形と違うときは、`parse` で直します。形が合わない値は掛けずに、AI に理由を返します。`ai.filter` は[ことばで絞り込み](/docs/guides/ai-filter)の `GridAskBar` でも使えます。
+- **値がオブジェクトの列は、AI に文字で上書きさせません。** 文字からオブジェクトを作る `parseClipboardValue` か `setValue` が列に無ければ、`set_cells` は書かずに理由(`noTextForm`)を返します。人の貼り付けやフィルは今までどおり文字で上書きするので、どちらかを列に書くことを勧めます(開発時にコンソールで知らせます)。
+- **元に戻すには入りません。** グリッドは `run` の中身を知りません。`Ctrl/Cmd+Z` で戻したいときは、`run` の中でハンドルの `applyRows` を使います。権限はサーバーでも確かめてください。
+- **伝え忘れはテストで見つけられます。** 画面の文字と AI の読む文字を比べる `findAiGaps` があります([テスト](/docs/guides/testing#ai-への伝え忘れを見つける))。
+
+項目の一覧は [API リファレンス](/docs/api/ai#カスタムした表を-ai-に見せる列の-ai-と-actions)にあります。
 
 ## 自分のチャットで使う
 
@@ -392,6 +649,8 @@ useGridAgentTools({
 });
 ```
 
+- **確認の画面には、対象の行も出します**: AI は同じ頼みでも毎回少し違う動きをし、条件の境目の行(「5 万円を超える」のちょうど 5 万円など)を取り違えることがあります。`summary` は件数だけなので、`rows`(操作する行・消す行の文字)や `edits`(書くセル)も一覧で見せると、人が気づけます。答えの文に書かれた件数や合計は `confirm` を通らないので、`readRows` を許して `find_rows` に数えさせます。
+- **モデルの考える量(`effort`)**: 書く・消す・独自の操作をさせるときは `medium` 以上を勧めます。`low` は読む・絞り込むだけの頼みに向きます。Claude の 3 つのモデルで 20 の頼みを 1 回ずつ送った確かめでは、`medium` は 60 回すべて、`low` は 57 回が頼みどおりでした。
 - **`confirm` に渡るもの**: 書かずに確かめてから、書くセルだけで聞きます(編集できないセル・候補に無い値・検査で断られる値・今と同じ値は `edits` と `summary` に入らず、書くセルが無ければ聞きません)。`revert_changes` / `set_notes` / `add_rows` / `delete_rows` も同じ `confirm` を通り、`tool` の名前で見分けられます(`rowKeys` は戻す行・消す行、`notes` は書くメモ、`rows` は足す行の値・消す行の文字。この 3 つでは `edits` は空です)。AI の側で止めたときは `signal` が abort されるので、確認の画面を閉じるのに使えます。
 - **書くときの規則**: 貼り付けと同じです。グリッドの `readOnly`・列の `readOnly` / `editable`・`canEditCell`・入力の検査(`validationMode: 'reject'` の列)を守り、select の列は候補の値か名前だけ、複数選択の列は配列で書きます。数や真偽を文字の列に書くと文字として、数の列に文字を書くと数として読みます。日付の列の読めない文字(「あした」など)は貼り付けと同じく文字のまま書くので、AI に書かせる日付・数の列には `strict: true` と `validationMode: 'reject'` を付けると、読めない値は書かずに理由を返します。書いたセル・足した行・消した行は 1 回の変更として `Ctrl/Cmd+Z` で戻せます(メモは戻りません)。保存はいつもの流れ(`onRowsChange` や `getChanges()`)のままです。
 - **サーバーから読む表(SSRM)**: どの道具も、条件を変えた後の取り直しと見えている範囲の読み込みが終わるのを待ってから答えます(最大 5 秒)。`read_rows` は読み込んでいない位置を読むとき、その位置へ表をスクロールして読み込んでから読みます(画面が動きます)。書く道具は `dataSource.updateRows` ですぐサーバーに保存し(元に戻せません。結果の `undoable` は `false`)、保存の結果を待ってから答えます(失敗したら表は元の値へ戻り、AI には `{ ok: false }`)。行を足す・消す道具はサーバーから読む表では使えません(断ります)。

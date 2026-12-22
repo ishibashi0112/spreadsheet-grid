@@ -242,6 +242,8 @@ const renderNoteEditor = (ctx: GridNoteEditorContext) => (
 | `filterValueFormatter(value)` | 条件の文字(チップ・フィルターの管理・見出しのフィルター欄・印刷の要約) |
 | `collectFilterOptions: true` | 列の値の候補を集めて `ctx.options` へ渡す(`filterOptions` / `getFilterOptions` があればそれを使う) |
 
+自分で描いた画面の条件は、そのままでは AI(`GridAskBar` やエージェントの道具)が掛けられません。列の `ai.filter` で条件の形を伝えると掛けられます([カスタムした表を AI に見せる](/docs/guides/ai-agent#カスタムした表を-ai-に見せる260-から))。
+
 ```tsx tab="React"
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
 

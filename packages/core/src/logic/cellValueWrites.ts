@@ -10,6 +10,8 @@
 //   - select の列は候補の値か名前(前後の空白を除く)に合う値だけ。候補に無い値は notOption(allowFreeText の列は書く。
 //     parseClipboardValue のある列はその結果)。loadOptions の列は候補を手元で引けないので、列定義の候補に無い値は
 //     値としてそのまま書く(別視点のレビュー M-6。これまではすべて notOption だった)。複数選択は値の配列か、区切りでつないだ文字。
+//   - 今の値がオブジェクト(Date を除く)で、書いた後の値がオブジェクトでなくなる書き込みは noTextForm(2.6.0。文字で上書きして
+//     行のデータを壊していた)。文字からオブジェクトを作る parseClipboardValue / setValue のある列はそのまま書く。空にするのは可。
 //   - 入力の検査(validationMode: 'reject')で断られる値は invalid、今と同じ値は unchanged。'mark' の列で検査に掛かる値は
 //     書いて、そのメッセージを invalidMessage で返す(結果の marked。別視点のレビュー M-5)。
 import type { GridCellValueSkipReason } from '../model/gridTypes.core';
@@ -25,6 +27,9 @@ import {
   toMultiSelectValues,
 } from './multiSelect';
 import { decideCellWrite, getInvalidMessage, hasCellValidation, type ValidationLocaleText } from './validation';
+
+// process.env.NODE_ENV はビルド時に利用側が置き換えます(開発時だけの知らせ)。
+declare const process: { env: { NODE_ENV?: string } };
 
 export type CellValueWriteDecision =
   // invalidMessage: 書くが、入力の検査('mark')に掛かる値のメッセージ。
@@ -125,6 +130,45 @@ const keepsTypedValue = (editor: { type?: unknown } | undefined, value: unknown)
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 };
 
+// Date は日付の列の値なので、オブジェクトの値には数えません。
+const isObjectValue = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && !(value instanceof Date);
+
+/**
+ * オブジェクトの値のセルが、この書き込みで文字や数に変わってしまうか(2.6.0)。
+ * パーサの有無ではなく書いた後の値で見ます(setValue の中で文字を読む列もあるため)。空にする書き込みは数えません。
+ */
+export const losesObjectValue = <T extends object,>(
+  column: GridColumn<T>,
+  row: T,
+  nextValue: unknown,
+): boolean => {
+  if (!isObjectValue(getCellValue(row, column)) || nextValue === null || nextValue === undefined || nextValue === '') {
+    return false;
+  }
+  const written = column.setValue
+    ? getCellValue(column.setValue(row, nextValue as T[keyof T] | string), column)
+    : nextValue;
+  return typeof written !== 'object' && written !== null && written !== undefined;
+};
+
+let warnedObjectColumns: Set<string> | null = null;
+/**
+ * 人の貼り付けがオブジェクトの値を文字や数に置き換えるとき、開発時に列ごとに 1 回だけ知らせます(2.6.0)。
+ * 貼り付けの動きは変えません(止めるのは次の major の候補)。呼び出す側も process.env.NODE_ENV で囲みます。
+ */
+export const warnObjectOverwrite = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): void => {
+  if (process.env.NODE_ENV === 'production' || warnedObjectColumns?.has(column.key) || !losesObjectValue(column, row, nextValue)) {
+    return;
+  }
+  warnedObjectColumns ??= new Set();
+  warnedObjectColumns.add(column.key);
+  console.warn(
+    `[SpreadsheetGrid] 列 "${column.key}" の値はオブジェクトですが、貼り付けた文字で置き換えます。列に parseClipboardValue か setValue を書くか、editable を false にしてください。\n` +
+      `[SpreadsheetGrid] The values of column "${column.key}" are objects, and pasted text replaces them. Give the column parseClipboardValue or setValue, or make it not editable.`,
+  );
+};
+
 /** setCellValues の 1 セル: 書く値か、書かない理由を決めます。 */
 export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValueWriteParams<T>): CellValueWriteDecision => {
   const { column, row, editable, validationTexts } = params;
@@ -153,6 +197,13 @@ export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValu
     : Object.is(current, nextValue);
   if (unchanged) {
     return { action: 'skip', reason: 'unchanged' };
+  }
+  if (losesObjectValue(column, row, nextValue)) {
+    return {
+      action: 'skip',
+      reason: 'noTextForm',
+      message: 'This cell holds an object, and the app has not said how to make one from text. Only the user can change it.',
+    };
   }
   const decision = decideCellWrite(column, row, nextValue, validationTexts);
   if (decision.action === 'reject') {

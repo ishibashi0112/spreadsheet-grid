@@ -72,6 +72,7 @@ export function Inventory() {
 - `@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid`: 全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(後から読む機能を使わない表で約 193KB)。import の行を書き換えるだけで移れます。要る機能を読み込む間は読み込み中の骨組みで、`ref` は `null`。jsdom のテストでは先に `await preloadGridFeatures()`(同じ入口から import)しないと描いた直後に行がありません。`/lite` とは混ぜてよく、全部入りと混ぜると共通部分が二重に入ります。
 - `@ishibashi0112/spreadsheet-grid/ai`: `GridAskBar`(ことばで絞り込み。利用者の文から AI がフィルター・並び・検索を入れる)。グリッドの上に置いて `grid` に ref を渡します。AI は利用側の `ask`(自分のサーバー経由。API キーをブラウザに置かない)で呼び、行のデータは送りません。
   同じ入口の `useGridAgentTools`(フック。コンポーネントの外では `createGridAgentTools`。描画中に ref を渡して `createGridAgentTools` を呼ぶと `react-hooks/refs` の lint になる)は、AI エージェントがグリッドを操作する道具(見え方を読む / 変える・詳細フィルター・ページ・ツリーやグループの開閉・行へ移る、許せば行と未保存の変更を読む・行の選択・セルに書く・変更を戻す・メモを書く・行を足す・行を消す)を作ります(表に無い機能の道具は `{ ok: false }` で断る。効いている機能はハンドルの `getCapabilities()`)。`definitions` を自分のチャットのツールにして `execute(name, input)` を画面で動かすか、`registerGridAgentTools` でブラウザのエージェント(WebMCP)へ登録します。読む道具と書く道具は opt-in(`readRows` / `readSelection` / `editCells` / `editNotes` / `addRows` / `deleteRows`)で、書いたセル・足した行・消した行は `Ctrl/Cmd+Z` 1 回で戻ります(メモは戻らないので `confirm` を勧める)。Vercel の UI SDK などのエージェントの仕組みにも、この道具を渡します(グリッドはそれらの部品の一覧に出ません)。
+  カスタムした表は、列の `ai` と道具の `actions` で AI に伝えます(2.6.0 から): `renderCell` で値と違うものを見せる列・値がオブジェクトの列は `ai: { read: (row) => 画面と同じ文字 }`、`filterType: 'custom'` の列は `ai: { filter: { description, schema, parse } }`(値は `ctx.apply` に渡すものと同じ形)、「承認する」などのボタンは `actions: [{ name, title, description, available, run }]`(`run` は画面のボタンと同じ関数。`confirm` を渡さないと動かない)。伝え忘れは `/testing` の `findAiGaps(container, tools)` をテストに書くと見つかります。
 - `@ishibashi0112/spreadsheet-grid/locales/en`: 英語の文言 `localeTextEn`(グリッドの `localeText` へ)と `gridAskLocaleTextEn`(`GridAskBar` の `localeText` へ)。
 - `@ishibashi0112/spreadsheet-grid/testing`: jsdom のテストで行と列を描画させる `installJsdomLayoutStubs()`。仮想化は効いたままで、描かれるのはスタブの大きさ(既定 1200×600)に入る行・列だけ。貼り付けは `Ctrl+V` のキーではなく paste イベント(`user.paste`)。
 - 型は React 版から import します(`GridColumn` / `SpreadsheetGridHandle` など)。コアの `@ishibashi0112/spreadsheet-grid-core` を React のアプリで直接使う必要はありません。コアのサブパス(`@ishibashi0112/spreadsheet-grid-core/internal/…` と旧 `…-core/<dir>/<module>`)は内部の部品で、どの版でも変わるので import しません。
@@ -129,6 +130,7 @@ export function Inventory() {
 | 英語の UI・文言を変える | 「文言(`localeText`)と英語」「AI バーの文言(`localeText`)」 |
 | 文から絞り込み・並べ替え(AI) | 「ことばで絞り込み」 |
 | AI エージェント(自分のチャット・ブラウザのエージェント)に表を読ませる・操作させる(`useGridAgentTools` / `createGridAgentTools` / `registerGridAgentTools`) | 「AI エージェントの道具」 |
+| カスタムした表(`renderCell` / 自前の絞り込み / 独自のボタン)を AI にも伝える(列の `ai`、道具の `actions`、`findAiGaps`) | 「カスタムした表を AI に見せる(列の `ai` と `actions`)」 |
 | 機能を絞って小さくする | 「機能を選んで組み込む」 |
 | 書き方は全部入りのまま、使う機能だけを読み込んで小さくする(`/lazy`) | 「使う機能だけを後から読む」 |
 | jsdom でのテスト | 「テスト支援」 |

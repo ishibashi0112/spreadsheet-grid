@@ -11,7 +11,7 @@ import type {
   ParsedTextFilter,
 } from '../model/gridTypes.unbound';
 // 追加(1.0 の準備): 公開型 GridAskOptions の列の型は、core の入口から公開している GridColumn<T, F> で書きます(下)。
-import type { GridColumn as PublicGridColumn } from '../model/gridTypes.core';
+import type { GridColumn as PublicGridColumn, GridColumnAiFilter } from '../model/gridTypes.core';
 import { normalizeDateFilterPresets, type NormalizedDateFilterPreset } from './dateFilterPresets';
 import { parseNumberText } from './editorValues';
 import { createColumnFilterDescribeOptions, describeColumnFilterValue } from './filterSummary';
@@ -24,6 +24,8 @@ import {
   isSameSortState,
 } from './gridState';
 import { isAiFixedColumnFilter } from './columnFilterConditions';
+import { readWithSchema, toJsonSchema, type SchemaReadResult } from './aiSchema';
+import { isEmptyCustomFilterValue } from './customFilter';
 import { formatParsedNumberFilter } from './numberFilterCondition';
 // 追加(英語対応): /ai の文言(既定 = 日本語)。
 import { resolveGridAskLocaleText, type GridAskLocaleText, type GridAskOp } from './gridAskLocaleText';
@@ -35,7 +37,8 @@ import { resolveStaticColumnEditor } from './columnEditor';
 //   グリッドは AI を呼びません。利用側の ask(自分のサーバー → 好きな AI)が頼みを受けて答えを返します。
 //   - 送るのは列の key / title / 使える条件 / 列定義にある候補 / 今の条件 / 利用者の文だけ(行のデータは送らない)。
 //   - AI が使える条件は、その列のフィルター画面で手で入れられる条件と同じ(列の filterType で決まる)。
-//     filterType の無い列と custom の列は絞り込めない(並び替えと表示の切り替えだけ)。
+//     filterType の無い列は絞り込めない(並び替えと表示の切り替えだけ)。custom の列は、列に ai.filter があるときだけ
+//     customFilters で入れられる(2.6.0。値の形はアプリのスキーマで検査し、parse で条件の値にする)。
 //   - 答えはすべて検査し、無い列・その列で使えない条件・候補に無い値は捨てて、捨てた理由を日本語で返す。
 //   React 版の入口 `/ai`(GridAskBar / useGridAsk)が使い、サーバー側や他のフレームワークからも使えます。
 
@@ -58,9 +61,17 @@ export type GridAskSort = {
 };
 
 // AI の答えの形です(request.schema の JSON Schema と同じ)。
+// 追加(2.6.0): アプリの自前の絞り込み(filterType: 'custom' で ai.filter のある列)1 件です。value は条件の JSON の文字(null で外す)。
+export type GridAskCustomFilter = {
+  column: string;
+  value: string | null;
+};
+
 export type GridAskAnswer = {
   mode: 'replace' | 'refine';
   filters: GridAskFilter[];
+  // 追加(2.6.0): ai.filter のある列があるときだけ schema に入ります。
+  customFilters?: GridAskCustomFilter[] | undefined;
   sort: GridAskSort[] | null;
   search: string | null;
   hide: string[];
@@ -212,6 +223,9 @@ export type AskColumn<T extends object> = {
   // null = 候補が列定義に無い(行から集める列。値は検査せずに受け取ります)。
   options: AskOption[] | null;
   presets: NormalizedDateFilterPreset[];
+  // 追加(2.6.0): filterType: 'custom' の列の、AI が使える形(ai.filter。無ければ null = 利用者だけが変えられる)。
+  //   custom でない列と、条件を変えられない表(allowFilter: false)では undefined。
+  custom: GridColumnAiFilter | null | undefined;
 };
 
 // 'auto' の列の種類です。フィルター画面と同じく適用中の記述子の kind を優先し、無ければ editor の種類
@@ -279,7 +293,7 @@ export const resolveAskColumns = <T extends object,>(
   const presetTexts = options.localeText ? resolveGridAskLocaleText(options.localeText) : undefined;
   const result: AskColumn<T>[] = [];
   for (const column of options.columns) {
-    const hint = ownValue(options.columnHints, column.key);
+    const hint = ownValue(options.columnHints, column.key) ?? column.ai?.hint;
     if (hint === false) {
       continue;
     }
@@ -301,6 +315,7 @@ export const resolveAskColumns = <T extends object,>(
         ? null
         : resolveOptions(column),
       presets,
+      custom: allowFilter && column.filterType === 'custom' ? (column.ai?.filter ?? null) : undefined,
     });
   }
   return result;
@@ -456,8 +471,31 @@ const formatOptions = (options: AskOption[]): string => {
   return rest > 0 ? `${listed.join(', ')} and ${rest} more (not listed)` : listed.join(', ');
 };
 
-const describeColumnLine = <T extends object,>(column: AskColumn<T>): string => {
+// 追加(2.6.0): 自前の絞り込み(customFilters)の決まりです。asText = 値を JSON の文字で書く(GridAskBar の頼み。どの AI の構造化出力でも
+//   通る形にするため)。エージェントの道具は値の形を schema にそのまま書けるので false。
+export const gridAskCustomFilterRule = (asText: boolean): string =>
+  `customFilters sets the app's own column filters: each entry is {column, value}, with value ${asText ? 'as JSON text ' : ''}in the shape of that column (null removes the filter). Do not put those columns in filters. In replace mode a column you leave out is cleared; in refine mode it stays. [] when there is nothing to set.`;
+
+// asText のときは値の形も書きます(道具では schema にある)。
+/** AI が使えない自前の絞り込みの列の説明(/testing の findAiGaps もこの文で見分ける)。 */
+export const CUSTOM_FILTER_USER_ONLY = 'the app has its own filter for this column; only the user can set it';
+
+const describeCustomColumn = (custom: GridColumnAiFilter | null, asText: boolean): string => {
+  if (custom === null) {
+    return `no ops (${CUSTOM_FILTER_USER_ONLY}).`;
+  }
+  const description = custom.description?.trim();
+  return (
+    `the app's own filter, set with customFilters.${description ? ` ${description}` : ''}` +
+    (asText ? ` value: ${JSON.stringify(toJsonSchema(custom.schema))}` : '')
+  );
+};
+
+const describeColumnLine = <T extends object,>(column: AskColumn<T>, asText: boolean): string => {
   const head = `- ${column.key} ${JSON.stringify(column.title)}${column.hint ? ` (${column.hint})` : ''}`;
+  if (column.custom !== undefined) {
+    return `${head}: ${describeCustomColumn(column.custom, asText)}`;
+  }
   if (column.filterType === null) {
     return `${head}: no ops.`;
   }
@@ -472,7 +510,8 @@ const describeColumnLine = <T extends object,>(column: AskColumn<T>): string => 
       ? `preset (${column.presets.map((preset) => `${preset.id} = ${preset.label}`).join(', ')})`
       : op,
   );
-  return `${line} ops: ${ops.join(', ')}`;
+  // 追加(2.6.0): filterFn のある列は、行を残すかをアプリが決めます(条件の意味が書いたとおりとは限らない)。
+  return `${line} ops: ${ops.join(', ')}${column.column.filterFn ? '; the app decides what matches' : ''}`;
 };
 
 // 答えの形(JSON Schema)です。列の key だけが列定義で変わり、ほかはいつも同じです(構造化出力のスキーマの
@@ -480,14 +519,28 @@ const describeColumnLine = <T extends object,>(column: AskColumn<T>): string => 
 //   列の key の enum は 4 か所に入るので、列が多い表では enum を外します(無い列は検査で捨てる)。
 //   追加(1.14.0 / エージェントの道具): withUnsupported: false は unsupported の欄を外した形(道具の set_view。できなかったことは
 //   エージェントが利用者へ直接言う)。
-export const buildGridAskSchema = (keys: string[], withUnsupported = true): Record<string, unknown> => {
+//   追加(2.6.0): customFilters は customFilters の欄 1 件の形(自前の絞り込みを AI が使える列があるときだけ。無い表の形は今までどおり)。
+export const buildGridAskSchema = (
+  keys: string[],
+  withUnsupported = true,
+  customFilter?: Record<string, unknown> | undefined,
+): Record<string, unknown> => {
   const columnKey =
     keys.length > 0 && keys.length <= COLUMN_ENUM_LIMIT ? { type: 'string', enum: keys } : { type: 'string' };
   const nullableString = { anyOf: [{ type: 'string' }, { type: 'null' }] };
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['mode', 'filters', 'sort', 'search', 'hide', 'show', ...(withUnsupported ? ['unsupported'] : [])],
+    required: [
+      'mode',
+      'filters',
+      ...(customFilter ? ['customFilters'] : []),
+      'sort',
+      'search',
+      'hide',
+      'show',
+      ...(withUnsupported ? ['unsupported'] : []),
+    ],
     properties: {
       mode: { type: 'string', enum: ['replace', 'refine'] },
       filters: {
@@ -505,6 +558,7 @@ export const buildGridAskSchema = (keys: string[], withUnsupported = true): Reco
           },
         },
       },
+      ...(customFilter ? { customFilters: { type: 'array', items: customFilter } } : {}),
       sort: {
         anyOf: [
           {
@@ -538,6 +592,8 @@ export type GridAskPromptParts = {
   columnLines: string[];
   permissions: string[];
   current: Record<string, unknown>;
+  // 追加(2.6.0): customFilters で入れられる列のキー。
+  customKeys: string[];
 };
 
 export const describeGridAskPromptParts = <T extends object,>(
@@ -563,6 +619,23 @@ export const describeGridAskPromptParts = <T extends object,>(
       .filter(([key, value]) => filterableKeys.has(key) && (ext !== undefined || !isAiFixedColumnFilter(value)))
       .flatMap(([key, value]) => (ext?.items ?? filterValueToItems)(key, value));
   }
+  const customColumns = columns.filter((column) => column.custom);
+  if (customColumns.length > 0) {
+    const t = resolveGridAskLocaleText(options.localeText);
+    current.customFilters = customColumns.flatMap((column) => {
+      const value = ownValue(state.filters.columnFilters, column.key);
+      // parse のある列は、条件の値の形が AI の書く形と違うことがあるので、画面の文字だけを見せます。
+      return value?.kind === 'custom'
+        ? [
+            {
+              column: column.key,
+              ...(column.custom?.parse ? {} : { value: value.value }),
+              text: describeCustomCondition(column, value, t),
+            },
+          ]
+        : [];
+    });
+  }
   if (allowSort) {
     current.sort = state.sort
       .filter((entry) => visibleKeys.has(entry.columnKey))
@@ -578,7 +651,7 @@ export const describeGridAskPromptParts = <T extends object,>(
   return {
     today: `${formatDateKey(now)} (${WEEKDAYS[now.getDay()]})`,
     columnKeys: columns.map((column) => column.key),
-    columnLines: columns.map(describeColumnLine),
+    columnLines: columns.map((column) => describeColumnLine(column, ext === undefined)),
     permissions: [
       `Filters: ${allowFilter ? 'allowed (by each column\'s ops)' : 'not allowed'}.`,
       `Sort: ${allowSort ? 'allowed (any column above)' : 'not allowed'}.`,
@@ -586,8 +659,19 @@ export const describeGridAskPromptParts = <T extends object,>(
       `Hide or show columns: ${allowColumnVisibility ? 'allowed' : 'not allowed'}.`,
     ],
     current,
+    customKeys: customColumns.map((column) => column.key),
   };
 };
+
+// 自前の条件を画面と同じ文字にします(列の filterValueFormatter。無ければ値の JSON = 中身が伝わるように)。
+export const describeCustomCondition = <T extends object,>(
+  column: Pick<AskColumn<T>, 'column'>,
+  value: Extract<ColumnFilterValue, { kind: 'custom' }>,
+  t: GridAskLocaleText,
+): string =>
+  column.column.filterValueFormatter || typeof value.value === 'string'
+    ? describeColumnFilterValue(value, createColumnFilterDescribeOptions(column.column, t))
+    : (JSON.stringify(value.value) ?? t.filterCustom);
 
 /**
  * 利用者の文と今の状態(`getState()`)から、ask に渡す頼みを組み立てます。行のデータは入りません。
@@ -603,6 +687,7 @@ export const createGridAskRequest = <T extends object,>(
     'Columns:',
     ...parts.columnLines,
     ...parts.permissions,
+    ...(parts.customKeys.length > 0 ? [gridAskCustomFilterRule(true)] : []),
     `Current view: ${JSON.stringify(parts.current)}`,
     `Request: ${text.trim()}`,
   ].join('\n');
@@ -610,7 +695,21 @@ export const createGridAskRequest = <T extends object,>(
   return {
     system: gridAskSystemPrompt,
     prompt,
-    schema: buildGridAskSchema(parts.columnKeys),
+    schema: buildGridAskSchema(
+      parts.columnKeys,
+      true,
+      parts.customKeys.length > 0
+        ? {
+            type: 'object',
+            additionalProperties: false,
+            required: ['column', 'value'],
+            properties: {
+              column: { type: 'string', enum: parts.customKeys },
+              value: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            },
+          }
+        : undefined,
+    ),
     text: text.trim(),
   };
 };
@@ -1032,6 +1131,37 @@ const parseAnswer = (answer: unknown): unknown => {
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
+// 追加(2.6.0): 自前の条件 1 つを、列のスキーマと parse で条件の値にします。asText = 値は JSON の文字で来る(GridAskBar の答え。
+//   引用符の無いただの文字もあるので、JSON として合わなければ文字のままでも試す)。
+const readCustomFilter = (filter: GridColumnAiFilter, raw: unknown, asText: boolean, t: GridAskLocaleText): Built<unknown> => {
+  const candidates: unknown[] = [raw];
+  if (asText && typeof raw === 'string') {
+    try {
+      candidates.unshift(JSON.parse(raw));
+    } catch {
+      // JSON でない文字は、そのまま文字の値として読みます。
+    }
+  }
+  let error = '';
+  for (const candidate of candidates) {
+    const read: SchemaReadResult | Promise<SchemaReadResult> = readWithSchema(filter.schema, candidate, 'value');
+    // 答えの読み取りは同期なので、非同期の検査のスキーマは使えません。
+    if (read instanceof Promise) {
+      return ng(formatLocaleText(t.customFilterInvalid, { message: 'async schema' }));
+    }
+    if ('error' in read) {
+      error ||= read.error;
+      continue;
+    }
+    try {
+      return ok(filter.parse ? filter.parse(read.value) : read.value);
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught);
+    }
+  }
+  return ng(formatLocaleText(t.customFilterInvalid, { message: error }));
+};
+
 const readDirection = (value: unknown): 'asc' | 'desc' | null => {
   const text = toText(value).toLowerCase();
   if (text === 'asc' || text === 'ascending') {
@@ -1095,6 +1225,7 @@ export const readGridAskAnswerWith = <T extends object,>(
     return { ok: false, message: t.shapeError };
   }
   const rawFilters: unknown[] = Array.isArray(filtersField) ? filtersField : [];
+  const rawCustomFilters: unknown[] = Array.isArray(source.customFilters) ? source.customFilters : [];
   const columns = resolveAskColumns(options, state, ext);
   const byKey = new Map(columns.map((column) => [column.key, column]));
   // 列は key で引き、無ければ見出し(同じ見出しが 1 列だけのとき)で引きます。
@@ -1122,7 +1253,7 @@ export const readGridAskAnswerWith = <T extends object,>(
   const columnFilters = new Map<string, ColumnFilterValue>();
   for (const [key, value] of Object.entries(state.filters.columnFilters)) {
     const column = byKey.get(key);
-    if (refine || !column || column.filterType === null || (isAiFixedColumnFilter(value) && !ext)) {
+    if (refine || !column || (column.filterType === null && !column.custom) || (isAiFixedColumnFilter(value) && !ext)) {
       columnFilters.set(key, cloneColumnFilterValue(value));
     }
   }
@@ -1140,7 +1271,7 @@ export const readGridAskAnswerWith = <T extends object,>(
   let globalText = refine || !allowSearch ? state.filters.globalText : '';
 
   if (!allowFilter) {
-    if (rawFilters.length > 0) {
+    if (rawFilters.length > 0 || rawCustomFilters.length > 0) {
       dropped.push(t.filtersLocked);
     }
   } else {
@@ -1162,8 +1293,9 @@ export const readGridAskAnswerWith = <T extends object,>(
         continue;
       }
       const opText = typeof filter.op === 'string' ? filter.op.trim() : '';
-      if (column.filterType === null) {
-        dropped.push(columnReason(column.title, t.notFilterable, t));
+      if (column.filterType === null && !(column.custom && opText === 'clear')) {
+        // 自前の絞り込みの列は customFilters で。道具の返事は AI が読むので、欄の名前で書きます。
+        dropped.push(columnReason(column.title, column.custom && ext ? 'Set this column with customFilters.' : t.notFilterable, t));
         continue;
       }
       if (fixedKeys.has(column.key)) {
@@ -1178,7 +1310,7 @@ export const readGridAskAnswerWith = <T extends object,>(
         continue;
       }
       const op = opText as GridAskOp;
-      if (!column.ops.includes(op)) {
+      if (!column.ops.includes(op) && column.filterType !== null) {
         // 条件の名前は自分のキーだけを引きます('toString' などで prototype の値を出さない)。
         const opLabel = Object.prototype.hasOwnProperty.call(t.operatorLabels, op) ? t.operatorLabels[op] : quote(filter.op, t);
         dropped.push(
@@ -1223,6 +1355,37 @@ export const readGridAskAnswerWith = <T extends object,>(
         sides.add(op === 'in' || op === 'notIn' ? 'set' : 'condition');
         fixedSides.set(column.key, sides);
       }
+    }
+    // 追加(2.6.0): アプリの自前の絞り込み。
+    for (const rawFilter of rawCustomFilters) {
+      const filter = asRecord(rawFilter);
+      if (!filter) {
+        unreadableFilters += 1;
+        continue;
+      }
+      const column = resolveColumn(filter.column);
+      if (!column?.custom) {
+        dropped.push(
+          column
+            ? columnReason(column.title, t.notFilterable, t)
+            : formatLocaleText(t.noSuchColumn, { column: columnLabel(filter.column, t) }),
+        );
+        continue;
+      }
+      const built: Built<unknown> =
+        filter.value === null || filter.value === undefined
+          ? ok(null)
+          : readCustomFilter(column.custom, filter.value, ext === undefined, t);
+      if ('error' in built) {
+        dropped.push(columnReason(column.title, built.error, t));
+        continue;
+      }
+      if (isEmptyCustomFilterValue(built.value)) {
+        columnFilters.delete(column.key);
+      } else {
+        columnFilters.set(column.key, { kind: 'custom', value: built.value });
+      }
+      used = true;
     }
     if (unreadableFilters > 0) {
       dropped.push(formatLocaleText(t.unreadableFilters, { count: unreadableFilters }));
@@ -1351,6 +1514,7 @@ export const readGridAskAnswerWith = <T extends object,>(
     !(typeof value === 'string' && value.trim() === '');
   const attempted =
     rawFilters.length > 0 ||
+    rawCustomFilters.length > 0 ||
     hasContent(source.sort) ||
     hasContent(source.search) ||
     hasContent(source.hide) ||
@@ -1385,6 +1549,15 @@ export const readGridAskAnswerWith = <T extends object,>(
       const column = byKey.get(key);
       if (column !== undefined && !reportedFixed.has(key)) {
         keptColumns.push(columnReason(column.title, t.conditionsKept, t));
+      }
+    }
+    // 追加(2.6.0): AI が変えられない自前の条件(ai.filter の無い列)も、残したことを中身つきで知らせます(黙って残っていた)。
+    for (const column of columns) {
+      const value = ownValue(state.filters.columnFilters, column.key);
+      if (column.custom === null && value?.kind === 'custom') {
+        keptColumns.push(
+          columnReason(column.title, formatLocaleText(t.customFilterKept, { condition: describeCustomCondition(column, value, t) }), t),
+        );
       }
     }
   }

@@ -11,6 +11,27 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- カスタムした表も AI(`/ai` の道具と `GridAskBar`)が扱えるようになりました(React 版・Solid 版で同じ名前と形。画面の動きは変わりません)。詳しくは API リファレンスの「カスタムした表を AI に見せる」節とガイド「AI エージェントに表を操作させる」。
+  - 列の `ai.read(row)`: AI が読むセルの文字。`renderCell` で値と違うものを見せている列や、値がオブジェクトの列に書きます。
+  - 列の `ai.filter`(`{ description, schema, parse }`): 自前の絞り込み(`filterType: 'custom'`)を AI に使わせます。`schema` は JSON Schema か、Zod 4.2 以降などの Standard JSON Schema に対応した部品です。エージェントの道具と `GridAskBar` / `useGridAsk` の両方で効きます。
+  - 列の `ai.hint`: 列の補足(道具の `columnHints` が先)。
+  - 道具のオプション `actions`: アプリの独自の操作(「承認する」など)を AI の道具 `<name>_<操作の名前>` にします。行う前に必ず `confirm` で人に聞き、`confirm` が無ければ行いません(`readOnly: true` / `confirm: false` の操作を除く)。
+  - 道具 `<name>_find_rows`(`readRows` を許すと出ます): 列の文字で行を探し、数え、合計・平均・最小・最大を出します(まとまりごとにも)。絞り込みの無い列でも使え、画面は変えません。計算は表がするので、AI が行を 1 つずつ読んで数え間違えることがなくなります。
+  - `/testing` の `findAiGaps(container, tools)`: 画面に見えているのに AI に伝わっていない所(セルの文字・ボタン・絞り込み)を返します。
+  - ハンドルの `getRow(rowKey)`: 行キーから行のオブジェクトを返します。
+  - 型 `GridColumnAi` / `GridColumnAiFilter` / `GridAiSchema` / `GridAiReadValue`、`/ai` の `GridAgentAction` / `GridAgentActionContext` / `GridAskCustomFilter`。
+
+### 修正
+
+- AI の道具 `set_cells` とハンドルの `setCellValues` が、値がオブジェクトのセルを文字で上書きし、書けたと返していたのを直しました。書いた後もオブジェクトのままになる列(`parseClipboardValue` か `setValue` がオブジェクトを作る)だけに書き、ほかは理由 `'noTextForm'` を付けて飛ばします。人の貼り付けやフィルの動きは変わりませんが、オブジェクトを文字で上書きしたときは開発時にコンソールで 1 回知らせます。
+- AI の道具が、値がオブジェクトのセルを `[object Object]` と読んでいたのを、空にして `unreadable` で知らせるようにしました(`valueFormatter` があればその文字)。
+- AI の道具が、`exportable: false` の列を何も言わずに飛ばしていたのを、読めない列として `notReadable` で返すようにしました。
+- AI が条件を入れ替えたときに残る自前の絞り込みを、数だけでなく条件の文字(`filterValueFormatter`)と一緒に知らせるようにしました。
+
 ## 2.5.0 — 2026-12-22
 
 ### 追加

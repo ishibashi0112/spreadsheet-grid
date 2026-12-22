@@ -45,6 +45,7 @@ export {
 } from './logic/gridAsk';
 export type {
   GridAskAnswer,
+  GridAskCustomFilter,
   GridAskFilter,
   GridAskItem,
   GridAskOp,
@@ -68,6 +69,8 @@ export type {
   GridAgentTools,
   GridAgentToolsOptions,
 } from './logic/gridAgentTools';
+// 追加(2.6.0): アプリの操作(道具のオプション actions)の型。
+export type { GridAgentAction, GridAgentActionContext } from './logic/gridAgentActions';
 // 追加(英語対応): 文言の既定(日本語)と英語。既定は本体(DEFAULT_GRID_LOCALE_TEXT)・遅れて読み込む部品(DEFAULT_POPUP_…)・
 //   機能ごと(DEFAULT_FIND_… など)に分かれていて、合わせて GridLocaleText のすべてのキーです。AI バーの文言は
 //   createGridAskRequest / readGridAskAnswer の options.localeText へ渡します。

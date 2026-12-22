@@ -1,0 +1,32 @@
+{
+  "name": "ssg-dogfood-ai-custom-a3",
+  "private": true,
+  "version": "0.0.0",
+  "description": "カスタムした表も AI が扱える: 英語の問い合わせの表(/lazy + serverSide + Valibot + Mantine の確認の画面)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:../../packs/ishibashi0112-spreadsheet-grid-2.5.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:../../packs/ishibashi0112-spreadsheet-grid-core-2.5.0.tgz",
+    "@mantine/core": "^9.9.1",
+    "@mantine/hooks": "^9.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "valibot": "^1.6.0",
+    "@valibot/to-json-schema": "^1.8.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~6.0.3",
+    "vite": "^7.3.7"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:../../packs/ishibashi0112-spreadsheet-grid-core-2.5.0.tgz"
+  }
+}

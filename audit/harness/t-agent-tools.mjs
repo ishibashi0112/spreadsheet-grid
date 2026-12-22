@@ -14,7 +14,7 @@
 //     Chromium では本物の WebMCP(--enable-features=WebMCP の document.modelContext)にも登録し、getTools() の一覧と注釈・
 //     executeTool で読む / 書く(表に入る)・同じ名前を登録し直すと警告して false・abort で外れることを見る。
 //   - 壊れた入力・無い道具・表が無いときは { ok: false }(throw しない)。ページのエラーが無いこと。
-//   追加(2.2.0 / 道具を広げる): 既定は 6 つ(見え方の 3 つ + 詳細フィルター・ページ・開閉)、許すと 12 になる。
+//   追加(2.2.0 / 道具を広げる): 既定は 6 つ(見え方の 3 つ + 詳細フィルター・ページ・開閉)、許すと 12 になる(2.6.0 の find_rows で 13)。
 //   - get_view の features(getCapabilities)と allowed・view の行の選択と未保存の変更。
 //   - set_view の文字の条件(で始まる)・2 つ目の条件(join または)・列の固定と並び(allowColumnLayout)。
 //   - set_advanced_filter(無い表は断る → enableAdvancedFilter で書く → 表の行・getState()・null で外す)。
@@ -23,7 +23,7 @@
 //   - read_changes / revert_changes(confirm の要求・1 行だけ戻す・本物の Ctrl+Z で戻した変更が戻る・null で全部)。
 //   - ?s=tree の read_rows の木の形と open_rows・?s=grouping の open_rows(groups)と read_rows の group・
 //     ?s=detail の open_rows(detailRows)・?s=groups の open_rows(columnGroups)と並べ替えの断り。
-//   追加(2.2.0 / メモの書き込みと行の追加・削除。?tc=rows の別のページ): set_notes / add_rows / delete_rows を許すと 15 の道具。
+//   追加(2.2.0 / メモの書き込みと行の追加・削除。?tc=rows の別のページ): set_notes / add_rows / delete_rows を許すと 15 の道具(2.6.0 で 16)。
 //   - set_notes: confirm の要求(notes の前と後)→ メモの印・onCellNotesChange・getCellNotes()・read_rows の notes・空の文字で消す。
 //   - add_rows: confirm の要求(rows の値)→ 指定の行の後に 2 行・値・追加の印・足した行を選ぶ・onRowsChange 1 回・本物の Ctrl+Z 1 回で消える。
 //     before と after の両方は断る。readOnly の間は断り、getCapabilities().insertRows は true のまま。
@@ -93,8 +93,9 @@ const defaultNames = await page.evaluate(() =>
   window.__agent.createGridAgentTools({ grid: () => window.__grid, columns: window.__columns() }).definitions.map((tool) => tool.name),
 );
 // 変更(2.2.0): 既定は 6 つ(見え方の 3 つ + 詳細フィルター・ページ・開閉)、許すと 12。
+// 変更(2.6.0): readRows で find_rows も出るので、それぞれ 1 つ増える。
 const DEFAULT_TOOL_NAMES = ['get_view', 'set_view', 'set_advanced_filter', 'set_page', 'open_rows', 'go_to_row'];
-const ALL_TOOL_NAMES = [...DEFAULT_TOOL_NAMES, 'read_rows', 'read_changes', 'read_selection', 'select_rows', 'set_cells', 'revert_changes'];
+const ALL_TOOL_NAMES = [...DEFAULT_TOOL_NAMES, 'read_rows', 'find_rows', 'read_changes', 'read_selection', 'select_rows', 'set_cells', 'revert_changes'];
 check(
   '既定の道具は 6 つ(grid_ の頭)',
   JSON.stringify(defaultNames) === JSON.stringify(DEFAULT_TOOL_NAMES.map((name) => `grid_${name}`)),
@@ -102,12 +103,12 @@ check(
 );
 const withoutSelection = await setupTools(page, '{ allowRowSelection: false }');
 check(
-  'select_rows(2.2.0): allowRowSelection が無ければ出さない(読む / 書く道具を許しても 11)',
+  'select_rows(2.2.0): allowRowSelection が無ければ出さない(読む / 書く道具を許しても 12)',
   JSON.stringify(withoutSelection) === JSON.stringify(ALL_TOOL_NAMES.filter((name) => name !== 'select_rows').map((name) => `audit_${name}`)),
   withoutSelection,
 );
 const names = await setupTools(page);
-check('許すと 12(audit_ の頭)', JSON.stringify(names) === JSON.stringify(ALL_TOOL_NAMES.map((name) => `audit_${name}`)), names);
+check('許すと 13(audit_ の頭)', JSON.stringify(names) === JSON.stringify(ALL_TOOL_NAMES.map((name) => `audit_${name}`)), names);
 const annotations = await page.evaluate(() => Object.fromEntries(window.__agentTools.tools.map((tool) => [tool.name, tool.annotations])));
 check(
   '注釈: 読む道具は readOnlyHint、行の文字を返す道具は untrustedContentHint、書く道具は readOnlyHint: false',
@@ -636,7 +637,7 @@ const webMcp = await page.evaluate(async () => {
   return { none, ok, registered, annotations, viaAgent: { ok: viaAgent.ok, shown: viaAgent.rowCounts?.shown }, left, rolledBack, afterRollback };
 });
 check('WebMCP: document.modelContext の無いページでは false', webMcp.none === false, webMcp.none);
-check('WebMCP: 12 の道具を登録して true・注釈つき', webMcp.ok === true && webMcp.registered.length === 12 && webMcp.annotations?.untrustedContentHint === true, webMcp);
+check('WebMCP: 13 の道具を登録して true・注釈つき', webMcp.ok === true && webMcp.registered.length === 13 && webMcp.annotations?.untrustedContentHint === true, webMcp);
 check('WebMCP: エージェントから呼んだ道具が表を読む・abort で外れる', webMcp.viaAgent.ok === true && webMcp.viaAgent.shown === 60 && webMcp.left === 0, webMcp);
 check('WebMCP: 同じ名前の道具があると、登録した道具をまとめて外して false', webMcp.rolledBack === false && JSON.stringify(webMcp.afterRollback) === JSON.stringify(['audit_set_view']), {
   rolledBack: webMcp.rolledBack,
@@ -687,8 +688,8 @@ await close();
   await waitIdle(p, 250);
   const rwNames = await setupTools(p, '{ editNotes: true, addRows: true, deleteRows: true, confirm: (request) => { (window.__confirms ??= []).push(request); return true; } }');
   check(
-    '道具(2.2.0 PR 2): set_notes / add_rows / delete_rows を許すと 15 の道具',
-    rwNames.length === 15 && ['audit_set_notes', 'audit_add_rows', 'audit_delete_rows'].every((name) => rwNames.includes(name)),
+    '道具(2.2.0 PR 2): set_notes / add_rows / delete_rows を許すと 16 の道具',
+    rwNames.length === 16 && ['audit_set_notes', 'audit_add_rows', 'audit_delete_rows'].every((name) => rwNames.includes(name)),
     rwNames,
   );
   const rwAnnotations = await p.evaluate(() => Object.fromEntries(window.__agentTools.tools.map((tool) => [tool.name, tool.annotations])));
@@ -1017,9 +1018,9 @@ if (BROWSER === 'chromium') {
     skip('本物の WebMCP', 'この Chromium には document.modelContext が無い');
   } else {
     check(
-      '本物の WebMCP: 11 の道具を登録し、getTools() に名前と注釈(read_rows は readOnlyHint と untrustedContentHint)',
+      '本物の WebMCP: 12 の道具を登録し、getTools() に名前と注釈(read_rows は readOnlyHint と untrustedContentHint)',
       result.registered === true &&
-        result.names.length === 11 &&
+        result.names.length === 12 &&
         result.readAnnotations?.readOnlyHint === true &&
         result.readAnnotations?.untrustedContentHint === true &&
         result.writeAnnotations?.readOnlyHint === false,

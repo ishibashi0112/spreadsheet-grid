@@ -367,7 +367,7 @@ const ask: GridAsk = async (request, { signal }) => {
 <SpreadsheetGrid ref={gridRef} columns={columns} rows={rows} />
 ```
 
-It is a separate entry (~15.7KB gzip), so `SpreadsheetGrid` and `/lite` do not grow. Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide with a live demo](https://spreadsheet-grid.dev/en/docs/guides/ai-filter); the full API and the list of what the AI can change are in the [`/ai` section of the API reference](packages/react/API_REFERENCE.en.md#filter-with-words-the-ai-subpath).
+It is a separate entry (~17.7KB gzip), so `SpreadsheetGrid` and `/lite` do not grow. Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide with a live demo](https://spreadsheet-grid.dev/en/docs/guides/ai-filter); the full API and the list of what the AI can change are in the [`/ai` section of the API reference](packages/react/API_REFERENCE.en.md#filter-with-words-the-ai-subpath).
 
 ## Tools for AI agents (`/ai`, 1.14.0+)
 
@@ -383,6 +383,8 @@ useEffect(() => {
   return () => controller.abort();
 }, [agentTools]);
 ```
+
+Customized tables work too (2.6.0+): tell the AI what your `renderCell` shows and how to use your own filter with the column's `ai`, and turn your own buttons ("Approve") into tools with `actions`, which always ask a person first.
 
 Examples for each AI and a live demo are in the [guide](https://spreadsheet-grid.dev/en/docs/guides/ai-agent) (Japanese); the API is in the [API reference](packages/react/API_REFERENCE.en.md#ai-agent-tools-the-ai-subpath).
 
@@ -841,7 +843,7 @@ const ask: GridAsk = async (request, { signal }) => {
 <SpreadsheetGrid ref={gridRef} columns={columns} rows={rows} />
 ```
 
-別の入口(約 15.7KB gzip)なので、`SpreadsheetGrid` と `/lite` の大きさは変わりません。Claude・OpenAI・Gemini・Vercel AI SDK(AI Gateway)のサーバー側のコードは[デモ付きのガイド](https://spreadsheet-grid.dev/docs/guides/ai-filter)に、API の全体と AI が変えられるものの一覧は [API リファレンスの `/ai` の節](packages/react/API_REFERENCE.md#ことばで絞り込みai-サブパス)にあります。
+別の入口(約 17.7KB gzip)なので、`SpreadsheetGrid` と `/lite` の大きさは変わりません。Claude・OpenAI・Gemini・Vercel AI SDK(AI Gateway)のサーバー側のコードは[デモ付きのガイド](https://spreadsheet-grid.dev/docs/guides/ai-filter)に、API の全体と AI が変えられるものの一覧は [API リファレンスの `/ai` の節](packages/react/API_REFERENCE.md#ことばで絞り込みai-サブパス)にあります。
 
 ### AI エージェントの道具(`/ai`、1.14.0 から)
 
@@ -857,6 +859,8 @@ useEffect(() => {
   return () => controller.abort();
 }, [agentTools]);
 ```
+
+カスタムした表も扱えます(2.6.0 から)。`renderCell` で見せている文字と自前の絞り込みは列の `ai` で、「承認する」のような独自のボタンは `actions` で AI に伝えます(独自の操作は、行う前に必ず人に聞きます)。
 
 AI ごとの書き方とデモは[ガイド](https://spreadsheet-grid.dev/docs/guides/ai-agent)に、API は [API リファレンス](packages/react/API_REFERENCE.md#ai-エージェントの道具ai-サブパス)にあります。
 

@@ -1,8 +1,8 @@
 // 追加(1.14.0 / エージェントの道具): React 版と Solid 版のハンドルの getRowCounts / getRowKey / setCellValues /
 //   getExportData の rows と、/ai の createGridAgentTools の道具を同じ操作で動かし、DOM・通知・結果が同じかを見ます。
 import { beforeAll, describe, expect, it } from 'vitest';
-import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
-import { createGridAgentTools, type GridAgentTarget } from '../ai';
+import { findAiGaps, installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
+import { createGridAgentTools, type GridAgentAction, type GridAgentTarget } from '../ai';
 import type { GridColumn } from '../index';
 import { expectParity, type ParityContext } from './harness';
 
@@ -128,6 +128,7 @@ describe('React 版と同じエージェントの道具', () => {
         });
         ctx.snapshot('絞り込んで並べた');
         await run('parts_read_rows', { start: 0, count: 10, columns: null });
+        await run('parts_find_rows', { where: [{ column: 'name', op: 'notEquals', values: [''] }], totals: null, groupBy: 'name', start: 0, count: 2, columns: null });
         await run('parts_go_to_row', { rowKey: 'A-1', index: null, column: 'status' });
         ctx.snapshot('A-1 の状態へ移った');
         await run('parts_read_selection', {});
@@ -247,6 +248,115 @@ describe('React 版と同じエージェントの道具', () => {
         ctx.log('getRowCounts', call(ctx, 'getRowCounts'));
         ctx.log('rows', (ctx.rows() as Row[]).map((row) => row.id).join(' '));
         ctx.snapshot('行を消した');
+      },
+    });
+  });
+
+  // 追加(2.6.0 / カスタムした表も AI が扱えるように): 列の ai・アプリの操作・オブジェクトの値の守り・getRow・findAiGaps。
+  it('カスタムした列の ai と、アプリの操作 actions', async () => {
+    type Range = { min: number; max: number };
+    const words: Record<string, string> = { ok: '通常品', hold: '保留品' };
+    const custom = columns.map((column): GridColumn<Row> => {
+      if (column.key === 'qty') {
+        return {
+          ...column,
+          filterType: 'custom',
+          filterFn: (row, filter) => {
+            const { min, max } = (filter as { value: Range }).value;
+            return row.qty >= min && row.qty <= max;
+          },
+          filterValueFormatter: (value) => `${(value as Range).min}〜${(value as Range).max}`,
+          ai: {
+            filter: {
+              description: 'Quantity range.',
+              schema: {
+                type: 'object',
+                properties: { min: { type: 'number' }, max: { type: 'number' } },
+                required: ['min', 'max'],
+                additionalProperties: false,
+              },
+            },
+          },
+        };
+      }
+      return column.key === 'status'
+        ? { ...column, renderCell: (ctx) => words[ctx.row.status], ai: { hint: 'Stock status', read: (row) => words[row.status] } }
+        : column;
+    });
+    // 値がオブジェクトの列(文字から作る方法を書いていないので、AI は書けない)。
+    custom.push({
+      key: 'maker',
+      title: 'メーカー',
+      width: 100,
+      getValue: (row) => ({ code: row.id }) as unknown as string,
+      setValue: (row, value) => ({ ...row, maker: value }) as Row,
+      renderCell: (ctx) => `M-${ctx.row.id}`,
+    });
+    await expectParity({
+      features: ['export', 'changeTracking', 'multiSelect', 'filtering'],
+      props: props({ columns: custom }),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        const hold: GridAgentAction<Row> = {
+          name: 'hold',
+          title: '保留にする',
+          description: 'Put items on hold.',
+          available: (row) => row.status === 'ok' || 'もう保留です',
+          run: ({ rows, rowKeys }) => {
+            call(ctx, 'setCellValues', rowKeys.map((rowKey) => ({ rowKey, columnKey: 'status', value: 'hold' })));
+            return rows.map((row) => row.name);
+          },
+        };
+        const agent = createGridAgentTools<Row>({
+          grid: () => ctx.handle() as unknown as GridAgentTarget,
+          columns: custom,
+          name: 'parts',
+          readRows: true,
+          editCells: true,
+          confirm: (request) => {
+            ctx.log('confirm', { ...request, signal: undefined });
+            return true;
+          },
+          actions: [hold],
+        });
+        const run = async (name: string, input: unknown, pick?: (output: Record<string, unknown>) => unknown) => {
+          await ctx.act(async () => {
+            const output = await agent.execute(name, input);
+            expect(output.ok, `${ctx.framework} ${name}: ${JSON.stringify(output)}`).toBe(true);
+            ctx.log(name, pick ? pick(output as Record<string, unknown>) : output);
+          });
+        };
+        ctx.log('getRow', [call(ctx, 'getRow', 'A-2'), call(ctx, 'getRow', 'nothing')]);
+        await run('parts_get_view', {});
+        await run('parts_read_rows', { start: 0, count: 10, columns: null });
+        let gaps: unknown;
+        await ctx.act(async () => {
+          gaps = await findAiGaps(ctx.container, agent);
+        });
+        expect(gaps).toEqual([{ column: 'maker', kind: 'text', screen: 'M-A-1', ai: '', rowKey: 'A-1' }]);
+        await run('parts_set_cells', {
+          edits: [
+            { rowKey: 'A-1', column: 'maker', value: '新しい' },
+            { rowKey: 'A-1', column: 'name', value: 'ボルト M8' },
+          ],
+        });
+        await run('parts_hold', { rowKeys: ['A-1', 'A-3', 'A-9'] }, ({ done, skipped, notFound, result }) => ({
+          done,
+          skipped,
+          notFound,
+          result,
+        }));
+        ctx.snapshot('書いて、保留にした');
+        await run('parts_set_view', {
+          mode: 'replace',
+          filters: [],
+          customFilters: [{ column: 'qty', value: { min: 1, max: 5 } }],
+          sort: null,
+          search: null,
+          hide: [],
+          show: [],
+        });
+        ctx.snapshot('自前の絞り込み');
       },
     });
   });

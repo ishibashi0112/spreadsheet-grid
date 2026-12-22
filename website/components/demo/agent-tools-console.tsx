@@ -7,11 +7,13 @@
 //   変更(2.2.0): 詳細フィルター・ページ・開閉・未保存の変更・行の選択の道具の入力の例と、結果の要約・戻す前の確認を足した。
 //   変更(2.2.0 / メモの書き込みと行の追加・削除): メモを書く・行を足す・消す道具(editNotes / addRows / deleteRows)のチェックと
 //   入力の例・結果の要約・確認のボタンの言葉を足した。
+//   変更(2.6.0): アプリの操作(actions)の道具。行う前に必ず聞くので、操作があるときは confirm をいつも渡す。
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { GridColumn, GridColumnGroup, SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import {
   registerGridAgentTools,
   useGridAgentTools,
+  type GridAgentAction,
   type GridAgentConfirmRequest,
   type GridAgentToolOutput,
 } from '@ishibashi0112/spreadsheet-grid/ai';
@@ -69,10 +71,12 @@ const EXAMPLE_INPUTS: Record<string, unknown> = {
   add_rows: { rows: [{ cells: [{ column: '', value: '' }] }], before: null, after: null },
   delete_rows: { rowKeys: [] },
 };
+// アプリの操作の道具(2.6.0)の入力の例。
+const ACTION_INPUT = { rowKeys: [] };
 
 // 変更(2.2.0 の別視点のレビュー R2-04): 列の固定と並びを許した道具の set_view は pin / order の欄も書く(strict のスキーマ)。
 const exampleInputOf = (tool: string, allowColumnLayout: boolean | undefined): unknown =>
-  tool === 'set_view' && allowColumnLayout ? { ...(EXAMPLE_INPUTS.set_view as object), pin: null, order: null } : (EXAMPLE_INPUTS[tool] ?? {});
+  tool === 'set_view' && allowColumnLayout ? { ...(EXAMPLE_INPUTS.set_view as object), pin: null, order: null } : (EXAMPLE_INPUTS[tool] ?? ACTION_INPUT);
 
 const suffixOf = (name: string, prefix: string) => name.slice(prefix.length + 1);
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
@@ -90,6 +94,8 @@ export function AgentToolsConsole<T extends object>({
   columnGroups,
   allowColumnLayout,
   allowRowSelection,
+  actions,
+  readOnlyTable = false,
 }: {
   grid: RefObject<SpreadsheetGridHandle<T> | null>;
   columns: readonly GridColumn<T>[];
@@ -103,14 +109,18 @@ export function AgentToolsConsole<T extends object>({
   allowColumnLayout?: boolean;
   /** 行の選択(select_rows)を許す(2.2.0。グリッドに enableRowSelection が要る)。 */
   allowRowSelection?: boolean;
+  /** アプリの操作(2.6.0)。1 つごとに道具になる。 */
+  actions?: readonly GridAgentAction<T>[] | undefined;
+  /** 書かない表(書く道具のチェックを出さない)。 */
+  readOnlyTable?: boolean;
 }) {
   const [options, setOptions] = useState<Options>({
     readRows: true,
     readSelection: true,
-    editCells: true,
-    editNotes: true,
-    addRows: true,
-    deleteRows: true,
+    editCells: !readOnlyTable,
+    editNotes: !readOnlyTable,
+    addRows: !readOnlyTable,
+    deleteRows: !readOnlyTable,
     confirm: false,
   });
   // 書く道具を 1 つでも許しているか(confirm はそのときだけ選べる)。
@@ -145,9 +155,15 @@ export function AgentToolsConsole<T extends object>({
     editNotes: options.editNotes,
     addRows: options.addRows,
     deleteRows: options.deleteRows,
-    confirm: options.confirm && writes
-      ? (request) => new Promise<boolean>((resolve) => setPendingConfirm({ request, resolve }))
-      : undefined,
+    actions,
+    // アプリの操作は confirm が無いと行わないので、操作があるときはいつも渡し、ほかの書く道具はチェックを入れたときだけ聞く。
+    confirm:
+      (options.confirm && writes) || actions
+        ? (request) =>
+            request.action || options.confirm
+              ? new Promise<boolean>((resolve) => setPendingConfirm({ request, resolve }))
+              : true
+        : undefined,
   });
   const toolNames = agentTools.definitions.map((tool) => tool.name);
 
@@ -251,26 +267,30 @@ export function AgentToolsConsole<T extends object>({
           <input type="checkbox" checked={options.readSelection} onChange={() => toggle('readSelection')} />
           <code className="text-xs">readSelection</code>{t('(選んだセルを読む)', ' (read the selection)')}
         </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={options.editCells} onChange={() => toggle('editCells')} />
-          <code className="text-xs">editCells</code>{t('(セルに書く・変更を戻す)', ' (write cells, undo changes)')}
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={options.editNotes} onChange={() => toggle('editNotes')} />
-          <code className="text-xs">editNotes</code>{t('(メモを書く)', ' (write notes)')}
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={options.addRows} onChange={() => toggle('addRows')} />
-          <code className="text-xs">addRows</code>{t('(行を足す)', ' (add rows)')}
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={options.deleteRows} onChange={() => toggle('deleteRows')} />
-          <code className="text-xs">deleteRows</code>{t('(行を消す)', ' (delete rows)')}
-        </label>
-        <label className={`flex items-center gap-1.5 ${writes ? '' : 'opacity-50'}`}>
-          <input type="checkbox" checked={options.confirm} onChange={() => toggle('confirm')} disabled={!writes} />
-          <code className="text-xs">confirm</code>{t('(書く・足す・消す・戻す前に聞く)', ' (ask before writing, adding, deleting or undoing)')}
-        </label>
+        {readOnlyTable ? null : (
+          <>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={options.editCells} onChange={() => toggle('editCells')} />
+              <code className="text-xs">editCells</code>{t('(セルに書く・変更を戻す)', ' (write cells, undo changes)')}
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={options.editNotes} onChange={() => toggle('editNotes')} />
+              <code className="text-xs">editNotes</code>{t('(メモを書く)', ' (write notes)')}
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={options.addRows} onChange={() => toggle('addRows')} />
+              <code className="text-xs">addRows</code>{t('(行を足す)', ' (add rows)')}
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={options.deleteRows} onChange={() => toggle('deleteRows')} />
+              <code className="text-xs">deleteRows</code>{t('(行を消す)', ' (delete rows)')}
+            </label>
+            <label className={`flex items-center gap-1.5 ${writes ? '' : 'opacity-50'}`}>
+              <input type="checkbox" checked={options.confirm} onChange={() => toggle('confirm')} disabled={!writes} />
+              <code className="text-xs">confirm</code>{t('(書く・足す・消す・戻す前に聞く)', ' (ask before writing, adding, deleting or undoing)')}
+            </label>
+          </>
+        )}
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={webMcp} onChange={(event) => setWebMcp(event.target.checked)} />
           {t('ブラウザのエージェントに登録(WebMCP)', 'Register with the browser agent (WebMCP)')}
@@ -278,7 +298,7 @@ export function AgentToolsConsole<T extends object>({
       </div>
       {webMcp && webMcpStatus ? <p className="m-0 text-xs text-fd-muted-foreground">{webMcpStatus}</p> : null}
       <p className="m-0 text-xs text-fd-muted-foreground">
-        {t('AI に見せる道具:', 'Tools the AI sees:')} {toolNames.map((tool) => <code key={tool} className="mr-1 text-xs">{tool}</code>)}
+        {t('AI に見せる道具:', 'Tools the AI sees:')} {toolNames.map((tool) => <code key={tool} className="mr-1 inline-block text-xs">{tool}</code>)}
       </p>
 
       {scripts && scripts.length > 0 ? (
@@ -325,9 +345,11 @@ export function AgentToolsConsole<T extends object>({
       </details>
 
       <div className="flex items-center gap-2">
-        <button type="button" className={buttonClass} onClick={() => grid.current?.undo()}>
-          {t('元に戻す(Ctrl+Z と同じ)', 'Undo (same as Ctrl+Z)')}
-        </button>
+        {readOnlyTable ? null : (
+          <button type="button" className={buttonClass} onClick={() => grid.current?.undo()}>
+            {t('元に戻す(Ctrl+Z と同じ)', 'Undo (same as Ctrl+Z)')}
+          </button>
+        )}
         <button type="button" className={buttonClass} disabled={log.length === 0} onClick={() => setLog([])}>
           {t('記録を消す', 'Clear the log')}
         </button>
@@ -363,7 +385,7 @@ export function AgentToolsConsole<T extends object>({
           <div className="flex flex-wrap items-center gap-2 self-start rounded-md border border-amber-500 bg-fd-background px-2 py-1.5">
             <span>{pendingConfirm.request.summary}</span>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(true)}>
-              {confirmLabel(pendingConfirm.request.tool, lang)}
+              {pendingConfirm.request.action?.title ?? confirmLabel(pendingConfirm.request.tool, lang)}
             </button>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(false)}>
               {t('やめる', 'Cancel')}
@@ -397,6 +419,13 @@ const summarize = (output: Record<string, unknown>, lang: Lang, tool: string): s
   const t = (ja: string, en: string) => pick(lang, ja, en);
   const counts = output.rowCounts as { shown?: number; total?: number } | undefined;
   const skippedCount = Array.isArray(output.skipped) ? output.skipped.length : 0;
+  // 追加(2.6.0): アプリの操作の結果。
+  if (typeof output.done === 'number') {
+    return t(
+      `${output.done} 行に行った${skippedCount > 0 ? `・${skippedCount} 行は行わなかった` : ''}`,
+      `done on ${output.done} rows${skippedCount > 0 ? `, skipped ${skippedCount}` : ''}`,
+    );
+  }
   // 追加(2.2.0 / メモの書き込みと行の追加・削除): メモを書く・行を足す・消すの結果。
   if (tool.endsWith('_set_notes') && typeof output.written === 'number') {
     return t(

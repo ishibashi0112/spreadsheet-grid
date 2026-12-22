@@ -207,9 +207,11 @@ The conditions AI can enter are **the same as those you can enter by hand on tha
 | `date` | Contains (the date as text; tell AI how cells are written with `columnHints`) |
 | `dateSet` | Between / on or after / on or before / equals / not equal / today, this month, last 30 days / blank, and choosing values |
 | `select` / `set` | Matching one value / choosing values (include or exclude) |
+| `custom` | A condition in the shape you wrote in the column's `ai.filter` (since 2.6.0; columns without it can't be changed) |
 
 - Columns without `filterType` can't be filtered (only sorted). **Put `filterType` on numeric and date columns** (`'number'` / `'numberSet'` / `'dateSet'`; `'auto'` columns get that kind if the editor is number / date, otherwise only "contains").
 - Options for choosing values are shown to AI from `filterOptions` (or the select editor's options). In columns without options, AI uses the values it wrote from the sentence as is. Blank cells ("(Blank)" on the filter screen) can be chosen too.
+- Columns with your own filter (`filterType: 'custom'`) work with AI too once you tell it the shape of the condition with the column's `ai: { filter: { description, schema, parse } }` (since 2.6.0; [Showing a customized table to AI](/en/docs/guides/ai-agent#showing-a-customized-table-to-ai-since-260)). Conditions on columns without it stay even when an answer replaces the conditions, and the bar says so under the chips.
 - Besides that, it changes sorting (including multiple columns) and the global search text. Hiding and showing columns happens only with `allowColumnVisibility` (the grid needs `onColumnsChange`).
 - When the grid has `enableColumnFilter` / `enableSorting` / `enableGlobalFilter` set to `false`, pass `allowFilter` / `allowSort` / `allowSearch` as `false` to the bar too (so AI doesn't enter conditions that can't be removed from the table).
 - Follow-up requests like "only ¥10,000 and up from those" work (the current conditions are sent to AI every time). Earlier sentences aren't remembered.

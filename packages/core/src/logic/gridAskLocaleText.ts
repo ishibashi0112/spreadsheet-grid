@@ -126,6 +126,10 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   conditionsFixed: string;
   // 追加(1.17.0 の実アプリの点検 HF4-03): replace でも残した、AI が変えない条件の列。
   conditionsKept: string;
+  /** 残した自前の条件(`filterType: 'custom'` で AI が変えられない列。2.6.0 から)。`{condition}` は画面の条件の文字。 */
+  customFilterKept: GridLocaleTextTemplate<{ condition: string }>;
+  /** 自前の絞り込み(列の `ai.filter`)の値が合わないとき(2.6.0 から)。`{message}` は検査か `parse` のメッセージ。 */
+  customFilterInvalid: GridLocaleTextTemplate<{ message: string }>;
   /** replace でも残した詳細フィルター(AI では変えない)。既定 `詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)`、英語 `Kept the advanced filter (change it in the Filters tab of the tool panel)`。1.21.0 から。 */
   advancedFilterKept: string;
   /** 読めない条件。既定 `読めない条件({count} 件)は使えません`、英語 `Unreadable conditions ({count}) can't be used`。 */
@@ -190,6 +194,10 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   agentAddRowsSummary: GridLocaleTextTemplate<{ rows: number }>;
   /** エージェントの道具が行を消す前の確認(`delete_rows` の `confirm` の `summary`。2.2.0 から)。既定 `{rows} 行を消します`、英語 `Rows to delete: {rows}`。 */
   agentDeleteRowsSummary: GridLocaleTextTemplate<{ rows: number }>;
+  /** エージェントの道具がアプリの操作(`actions`)を行に行う前の確認(`confirm` の `summary`。2.6.0 から)。`{action}` は操作の `title`。既定 `{rows} 行に「{action}」を行います`、英語 `"{action}" on rows: {rows}`。 */
+  agentActionSummary: GridLocaleTextTemplate<{ action: string; rows: number }>;
+  /** 表全体に行うアプリの操作(`target: 'table'`)の前の確認(2.6.0 から)。既定 `「{action}」を行います`、英語 `Run "{action}"`。 */
+  agentTableActionSummary: GridLocaleTextTemplate<{ action: string }>;
   /** エージェントの道具がメモを書く前の確認(`set_notes` の `confirm` の `summary`。2.2.0 から)。既定 `{count} 件のメモを変えます({columns})`、英語 `Notes to change: {count} ({columns})`。 */
   agentNotesSummary: GridLocaleTextTemplate<{ count: number; columns: string }>;
   /** エージェントの道具の `set_view` で、2 つ目の条件を使えない列(`filterConditions` が 1 の列・選ぶ列。2.2.0 から)。既定 `2 つ目の条件は使えない列です`、英語 `This column takes only one condition`。 */
@@ -251,6 +259,8 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   oneSelection: '値の選択は 1 列に 1 つまでです',
   conditionsFixed: 'この列の条件はフィルター画面で変えてください',
   conditionsKept: 'この列の条件は残しました(フィルター画面で変えられます)',
+  customFilterKept: '条件「{condition}」は残しました(フィルター画面で変えられます)',
+  customFilterInvalid: '条件の値が合いません({message})',
   advancedFilterKept: '詳細フィルターは残しました(ツールパネルの「フィルター」で変えられます)',
   unreadableFilters: '読めない条件({count} 件)は使えません',
   noNumberRange: '範囲の両端の数がありません',
@@ -283,6 +293,8 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   agentRevertSummary: '{rows} 行の未保存の変更を元に戻します',
   agentAddRowsSummary: '{rows} 行を足します',
   agentDeleteRowsSummary: '{rows} 行を消します',
+  agentActionSummary: '{rows} 行に「{action}」を行います',
+  agentTableActionSummary: '「{action}」を行います',
   agentNotesSummary: '{count} 件のメモを変えます({columns})',
   secondConditionUnavailable: '2 つ目の条件は使えない列です',
   secondConditionNeedsFirst: '2 つ目の条件の前に 1 つ目の条件が要ります',

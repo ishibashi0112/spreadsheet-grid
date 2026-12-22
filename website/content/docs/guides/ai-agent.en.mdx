@@ -9,8 +9,8 @@ description: With useGridAgentTools / createGridAgentTools, build tools for AI a
 
 - **The grid doesn't call AI.** Showing the tools to AI and running the tools AI calls are up to you. The API key can stay on your server.
 - **By default, only the view tools.** The tools for reading rows and unsaved changes, reading selected cells, changing row selection, writing cells, undoing changes, writing notes, adding rows and deleting rows are shown to AI only when allowed by options.
-- **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. Added and deleted rows are undone with one press too. With `trackChanges`, they get the unsaved mark. You can add `confirm` to check with a person before writing too (notes don't go into the undo history; tables read from a server (SSRM) save to the server right away and can't be undone).
-- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 38.9KB gzip for the tools alone; about 43.3KB for both when used with `GridAskBar`).
+- **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. Added and deleted rows are undone with one press too. With `trackChanges`, they get the unsaved mark. We recommend adding `confirm` to check with a person before writing ([Building the confirmation screen](#building-the-confirmation-screen); notes don't go into the undo history; tables read from a server (SSRM) save to the server right away and can't be undone).
+- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 47.8KB gzip for the tools alone; about 51.5KB for both when used with `GridAskBar`).
 
 ## Demo
 
@@ -43,6 +43,7 @@ Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the
 | `<name>_open_rows` | Opens or closes tree rows, row groups, detail rows and column groups |
 | `<name>_go_to_row` | Scrolls to the row by row key or display position and selects a cell (opens closed tree parents) |
 | `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time; only multi-select columns give an array of names; tree rows add their level and parent, rows inside groups their group path) |
+| `<name>_find_rows` (`readRows`) | Finds, counts and totals rows by the text in their cells (the table does the math; works on columns that can't be filtered, and the screen doesn't change), such as "total the amounts waiting for approval per department" |
 | `<name>_read_changes` (`readRows`) | Reads the unsaved changes (`trackChanges`): the saved and current values of changed cells, and added and removed rows |
 | `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |
 | `<name>_select_rows` (`allowRowSelection`) | Changes row selection (the checkboxes beside the row numbers) |
@@ -51,6 +52,7 @@ Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the
 | `<name>_set_notes` (`editNotes`) | Writes, edits or deletes the [notes](/en/docs/guides/cell-notes) people write on screen (up to 100 at a time; not in the undo history) |
 | `<name>_add_rows` (`addRows`) | Adds rows (values follow the same rules as `set_cells`; up to 100 rows at a time; one undo) |
 | `<name>_delete_rows` (`deleteRows`) | Deletes rows (only rows in the current view; up to 50 rows at a time; one undo) |
+| `<name>_<action name>` (`actions`) | Run your app's own action ("Approve" and so on). Asks a person first ([Showing a customized table to AI](#showing-a-customized-table-to-ai-since-260)) |
 
 - Failures don't throw; they return `{ ok: false, error }` (so AI can read and fix them). Cells that couldn't be written come back in `skipped` with a reason (`readOnly` / `notOption` / `invalid` and so on), and cells written but caught by input validation (`validationMode: 'mark'`) come back in `marked` with the message.
 - Row positions (`start` of `read_rows`, `index` of `go_to_row`) count data rows in the current order from 0. Rows under closed parents in tree data and rows inside closed groups in row grouping are counted too (this can differ from the row number on screen), and `go_to_row` and `set_cells` open them to show that row.
@@ -76,7 +78,7 @@ useGridAgentTools({
   columnGroups, // to open and close column groups by name (the same value as the grid)
   allowColumnLayout: true, // column pins and order can change too
   allowRowSelection: true, // select_rows (row selection)
-  readRows: true, // read_rows and read_changes
+  readRows: true, // read_rows, find_rows and read_changes
   editCells: true, // set_cells and revert_changes
 });
 ```
@@ -90,7 +92,7 @@ createGridAgentTools({
   },
   allowColumnLayout: true, // column pins and order can change too
   allowRowSelection: true, // select_rows (row selection)
-  readRows: true, // read_rows and read_changes
+  readRows: true, // read_rows, find_rows and read_changes
   editCells: true, // set_cells and revert_changes
 });
 ```
@@ -184,6 +186,261 @@ export function Inventory() {
 When the tools return `{ ok: false, error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.' }`, the grid isn't on screen, the ref isn't connected, or a `/lazy` grid is still loading its features (`ref` stays `null` until they load; calling again a moment later works). When you wrap the grid in your own component and pass a ref, make the wrapper `forwardRef` in React 18 ([Notes for React](/en/docs/react/notes)).
 
 The return value is `{ tools, definitions, execute }`. React's `useGridAgentTools` returns new tools only when the column definitions and settings change, and uses the latest `grid` / `confirm` / `onToolCall` / `columnGroups` at the time a tool runs (calling `createGridAgentTools` with a ref inside a component trips the React Compiler lint `react-hooks/refs`, even inside `useMemo`; use `createGridAgentTools` outside components or on the server). Pass `definitions` (names, descriptions and input JSON Schemas; JSON-serializable) to AI, run the tools AI calls with `execute(name, input)`, and return the results to AI. With `/lite` grids, `readRows` / `readSelection` need `exportFeature`.
+
+## Building the confirmation screen
+
+The tools that write, add, delete or undo, and your own actions (`actions`), call `confirm` before changing the table and run only when it returns `true`. **We strongly recommend adding `confirm`**, because AI occasionally picks the wrong row even when the request is clear. Without it, cells are written and rows are deleted without asking (your own actions are declined by default instead of running).
+
+**The library doesn't include a confirmation screen.** Build it with your app's own dialog. `window.confirm(summary)` works too, but it only shows the number. As in the example below, also list the rows and the values to write, so a person can notice a mistake.
+
+```tsx tab="React"
+'use client';
+import { useState } from 'react';
+import type { GridAgentConfirmRequest } from '@ishibashi0112/spreadsheet-grid/ai';
+
+// turn what AI is about to change into one line of text each
+const linesOf = (request: GridAgentConfirmRequest): string[] => {
+  if (request.notes) return request.notes.map((note) => `${note.rowKey} / ${note.columnKey}: ${note.text}`);
+  if (request.rows) {
+    return request.rows.map((row, i) => `${request.rowKeys?.[i] ?? 'New row'}: ${Object.values(row).join(' / ')}`);
+  }
+  if (request.edits.length > 0) {
+    return request.edits.map((edit) => `${edit.rowKey} / ${edit.columnKey} → ${String(edit.value ?? '')}`);
+  }
+  return (request.rowKeys ?? []).map(String);
+};
+
+type Pending = { request: GridAgentConfirmRequest; answer: (ok: boolean) => void };
+
+// when confirm is called, show the screen and wait until a button is pressed
+export function useAgentConfirm() {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const confirm = (request: GridAgentConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      const answer = (ok: boolean) => {
+        setPending((now) => (now?.request === request ? null : now));
+        resolve(ok);
+      };
+      request.signal?.addEventListener('abort', () => answer(false), { once: true }); // close the screen too when stopped on the AI's side
+      setPending({ request, answer });
+    });
+  return { pending, confirm };
+}
+
+export function AgentConfirmDialog({ pending }: { pending: Pending | null }) {
+  if (!pending) return null;
+  const { request, answer } = pending;
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-label={request.summary}
+      onCancel={() => answer(false)} // Esc is the same as "Cancel"
+    >
+      <p>{request.summary}</p>
+      <ul style={{ maxHeight: 240, overflow: 'auto' }}>
+        {linesOf(request).map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => answer(false)}>Cancel</button>
+      <button type="button" onClick={() => answer(true)}>{request.action?.title ?? 'Run'}</button>
+    </dialog>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, For, onSettled, Show } from 'solid-js';
+import type { GridAgentConfirmRequest } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+
+// turn what AI is about to change into one line of text each
+const linesOf = (request: GridAgentConfirmRequest): string[] => {
+  if (request.notes) return request.notes.map((note) => `${note.rowKey} / ${note.columnKey}: ${note.text}`);
+  if (request.rows) {
+    return request.rows.map((row, i) => `${request.rowKeys?.[i] ?? 'New row'}: ${Object.values(row).join(' / ')}`);
+  }
+  if (request.edits.length > 0) {
+    return request.edits.map((edit) => `${edit.rowKey} / ${edit.columnKey} → ${String(edit.value ?? '')}`);
+  }
+  return (request.rowKeys ?? []).map(String);
+};
+
+type Pending = { request: GridAgentConfirmRequest; answer: (ok: boolean) => void };
+
+// when confirm is called, show the screen and wait until a button is pressed
+export function createAgentConfirm() {
+  const [pending, setPending] = createSignal<Pending | null>(null);
+  const confirm = (request: GridAgentConfirmRequest) =>
+    new Promise<boolean>((resolve) => {
+      const answer = (ok: boolean) => {
+        setPending((now) => (now?.request === request ? null : now));
+        resolve(ok);
+      };
+      request.signal?.addEventListener('abort', () => answer(false), { once: true }); // close the screen too when stopped on the AI's side
+      setPending({ request, answer });
+    });
+  return { pending, confirm };
+}
+
+export function AgentConfirmDialog(props: { pending: Pending | null }) {
+  return (
+    <Show when={props.pending} keyed>
+      {(pending) => <ConfirmBody pending={pending} />}
+    </Show>
+  );
+}
+
+function ConfirmBody(props: { pending: Pending }) {
+  let dialog!: HTMLDialogElement;
+  onSettled(() => dialog.showModal());
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={props.pending.request.summary}
+      onCancel={() => props.pending.answer(false)} // Esc is the same as "Cancel"
+    >
+      <p>{props.pending.request.summary}</p>
+      <ul style={{ 'max-height': '240px', overflow: 'auto' }}>
+        <For each={linesOf(props.pending.request)}>{(line) => <li>{line}</li>}</For>
+      </ul>
+      <button type="button" onClick={() => props.pending.answer(false)}>Cancel</button>
+      <button type="button" onClick={() => props.pending.answer(true)}>{props.pending.request.action?.title ?? 'Run'}</button>
+    </dialog>
+  );
+}
+```
+
+Put it on the same screen as the table and pass `confirm`.
+
+```tsx tab="React"
+const { pending, confirm } = useAgentConfirm();
+const agentTools = useGridAgentTools({ grid: gridRef, columns, editCells: true, confirm });
+// on the same screen as the grid
+<AgentConfirmDialog pending={pending} />
+```
+```tsx tab="Solid"
+const { pending, confirm } = createAgentConfirm();
+const agentTools = createGridAgentTools({ grid: () => grid, columns, editCells: true, confirm });
+// on the same screen as the grid
+<AgentConfirmDialog pending={pending()} />
+```
+
+- Returning `false` changes nothing, and AI is told it was declined.
+- The shape is the same with Mantine's `Modal` and others: open it while there is a `pending`, and call `pending.answer(true)` or `pending.answer(false)` from the buttons.
+- When row keys mean little to people, look up your own row by the `rowKey` in `request.edits` and show a product name or similar.
+- What `confirm` receives is listed in [Rules for letting AI read and write](#rules-for-letting-ai-read-and-write).
+
+## Showing a customized table to AI (since 2.6.0)
+
+When you made your own cells, filters or actions, there is a way to tell the AI about each of them. Nothing changes on screen.
+
+| What you customized | When you write nothing | How to tell it |
+| --- | --- | --- |
+| `renderCell` shows something other than the value, or the value is an object | The AI reads the raw value (`'waiting'` and so on). Objects give the `valueFormatter` text, or come back empty with a note that they could not be read | The column's `ai.read` |
+| Your own filter (`filterType: 'custom'`) | The AI can't change it (it can read the text of a condition a person applied) | The column's `ai.filter` |
+| Your own buttons and menus ("Approve" and so on) | The AI doesn't know about them | The tools' `actions` |
+
+<AiCustomDemo />
+
+The table above draws the status as a badge and the owner as a person's name (the value is an object), and has its own amount filter and "Approve" button. Press "Show orders waiting for approval at ¥50,000 or more, and approve them": the AI reads the text from `ai.read`, applies the condition in `ai.filter`, and calls `orders_approve` from `actions`. It always asks before approving.
+
+```tsx tab="React"
+import * as z from 'zod'; // Zod 4.2 or later. Without it, write a JSON Schema object in schema / input
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: 'Status',
+    renderCell: ({ row }) => <StatusBadge status={row.status} />,
+    ai: { read: (row) => STATUS_LABELS[row.status] }, // the same text as the badge on screen
+  },
+  {
+    key: 'amount',
+    title: 'Amount',
+    filterType: 'custom',
+    renderFilter: (ctx) => <AmountSlider ctx={ctx} />,
+    filterFn: (row, filter) => inRange(row.amount, filter),
+    ai: {
+      hint: 'yen, before tax',
+      filter: {
+        description: 'Range of the amount in yen. Use null for an open side',
+        schema: z.object({ min: z.number().nullable(), max: z.number().nullable() }),
+      },
+    },
+  },
+];
+
+const agentTools = useGridAgentTools({
+  grid: gridRef,
+  columns,
+  name: 'orders',
+  readRows: true,
+  confirm: ({ summary }) => window.confirm(summary),
+  actions: [
+    {
+      name: 'approve', // the tool is named orders_approve
+      title: 'Approve',
+      description: 'Approve orders. The person in charge is notified, and it cannot be undone',
+      available: (row) => row.status === 'waiting' || 'Only orders waiting for approval can be approved',
+      run: ({ rows }) => approveOrders(rows), // the same function as the button on screen
+    },
+  ],
+});
+```
+```tsx tab="Solid"
+import * as z from 'zod'; // Zod 4.2 or later. Without it, write a JSON Schema object in schema / input
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: 'Status',
+    renderCell: (ctx) => <StatusBadge status={ctx.row.status} />,
+    ai: { read: (row) => STATUS_LABELS[row.status] }, // the same text as the badge on screen
+  },
+  {
+    key: 'amount',
+    title: 'Amount',
+    filterType: 'custom',
+    renderFilter: (ctx) => <AmountSlider ctx={ctx} />,
+    filterFn: (row, filter) => inRange(row.amount, filter),
+    ai: {
+      hint: 'yen, before tax',
+      filter: {
+        description: 'Range of the amount in yen. Use null for an open side',
+        schema: z.object({ min: z.number().nullable(), max: z.number().nullable() }),
+      },
+    },
+  },
+];
+
+const agentTools = createGridAgentTools({
+  grid: () => grid,
+  columns,
+  name: 'orders',
+  readRows: true,
+  confirm: ({ summary }) => window.confirm(summary),
+  actions: [
+    {
+      name: 'approve', // the tool is named orders_approve
+      title: 'Approve',
+      description: 'Approve orders. The person in charge is notified, and it cannot be undone',
+      available: (row) => row.status === 'waiting' || 'Only orders waiting for approval can be approved',
+      run: ({ rows }) => approveOrders(rows), // the same function as the button on screen
+    },
+  ],
+});
+```
+
+- **Your own actions always ask a person first.** Tools without `confirm` refuse to run them. Only actions marked `readOnly: true` (changes nothing) or `confirm: false` (light actions that can be undone) run without asking.
+- **Rows it can't run on are refused with the reason.** The text returned by `available` goes back to the AI, and the action still runs on the other rows. With `read_rows` allowed, each row also comes with the names of the actions possible now (`actions`).
+- **Search doesn't look at the `ai.read` text.** The table's search looks at the cell values, just as when a person types. When the AI searches, the tool result tells it that no match doesn't mean there are none. Write `ai.filter` on columns you want the AI to filter by.
+- **Make the condition's value the same as what you pass to `ctx.apply`.** When that differs from what is easy for the AI to write, convert it in `parse`. Values that don't fit aren't applied, and the reason goes back to the AI. `ai.filter` also works in `GridAskBar` ([Filter with words](/en/docs/guides/ai-filter)).
+- **The AI doesn't overwrite object values with text.** Without a `parseClipboardValue` or `setValue` that makes the object from text, `set_cells` doesn't write and returns the reason (`noTextForm`). Pasting and filling by a person still overwrite with text as before, so we recommend writing one of them on the column (the console tells you in development).
+- **Actions aren't in undo.** The grid doesn't know what `run` does. To undo it with `Ctrl/Cmd+Z`, use the handle's `applyRows` inside `run`. Check permissions on the server too.
+- **Tests can find what you forgot to tell it.** `findAiGaps` compares the text on screen with what the AI reads ([Testing](/en/docs/guides/testing#finding-what-doesnt-reach-ai)).
+
+Every field is in the [API reference](/en/docs/api/ai#showing-a-customized-table-to-ai-the-columns-ai-and-actions).
 
 ## Using them in your own chat
 
@@ -392,6 +649,8 @@ useGridAgentTools({
 });
 ```
 
+- **Show the rows on the confirmation screen too**: AI acts a little differently each time even for the same request, and can get a row at the edge of a condition wrong (like exactly 50,000 yen for "over 50,000 yen"). `summary` only gives the number, so also list `rows` (the text of the rows to act on or delete) or `edits` (the cells to write) so a person can notice. Counts and totals written in an answer don't go through `confirm`, so allow `readRows` and let `find_rows` do the counting.
+- **How much the model thinks (`effort`)**: we recommend `medium` or higher when AI writes, deletes or runs your own actions. `low` suits requests that only read or filter. In a check that sent 20 requests once each to three Claude models, all 60 runs at `medium` and 57 runs at `low` did what was asked.
 - **What `confirm` receives**: it checks without writing first, then asks only about the cells to write (cells that can't be edited, values not among the options, values rejected by validation and values equal to the current ones aren't in `edits` or `summary`, and if there are no cells to write, it doesn't ask). `revert_changes` / `set_notes` / `add_rows` / `delete_rows` go through the same `confirm`, and you can tell them apart by the name in `tool` (`rowKeys` holds the rows to undo or delete, `notes` the notes to write, `rows` the values of rows to add or the text of rows to delete; for these 3, `edits` is empty). When stopped on the AI's side, `signal` is aborted, so use it to close the confirmation screen.
 - **Rules for writing**: the same as paste. It respects the grid's `readOnly`, the column's `readOnly` / `editable`, `canEditCell` and input validation (columns with `validationMode: 'reject'`); select columns take only option values or names, and multi-select columns take arrays. Numbers or booleans written to text columns are read as text, and text written to numeric columns is read as numbers. Unreadable text in date columns ("tomorrow" and so on) is written as text, the same as paste, so for date and numeric columns written by AI, add `strict: true` and `validationMode: 'reject'`, and unreadable values aren't written and a reason comes back. Written cells, added rows and deleted rows can be undone with `Ctrl/Cmd+Z` as one change (notes can't). Saving follows your usual flow (`onRowsChange` or `getChanges()`).
 - **Tables read from a server (SSRM)**: every tool waits for refetching after changing conditions and for loading the visible range to finish before answering (up to 5 seconds). When `read_rows` reads positions not loaded yet, it scrolls the table to that position and loads them before reading (the screen moves). The writing tool saves to the server right away with `dataSource.updateRows` (it can't be undone; `undoable` in the result is `false`), and answers after waiting for the save result (on failure the table goes back to the original values, and AI gets `{ ok: false }`). The tools that add and delete rows don't work in tables read from a server (they decline).

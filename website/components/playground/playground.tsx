@@ -24,6 +24,7 @@ import {
   type RowSelectionMode,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import type { GridAgentAction } from '@ishibashi0112/spreadsheet-grid/ai';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import dynamic from 'next/dynamic';
@@ -699,6 +700,13 @@ const PLAYGROUND_FILTER_ITEMS: Partial<GridColumn<Row>> = {
   },
   filterValueFormatter: (value) => (Array.isArray(value) ? value.join('・') : String(value)),
   renderFilter: renderPlaygroundFilter,
+  // 追加(2.6.0): 自前の絞り込みを AI エージェントの道具(と GridAskBar)にも使わせる。値は ctx.apply に渡すのと同じ配列。
+  ai: {
+    filter: {
+      description: 'Categories to show (exact names as in the cells).',
+      schema: { type: 'array', items: { type: 'string' } },
+    },
+  },
 };
 const PLAYGROUND_FILTER_OFF: Partial<GridColumn<Row>> = {
   filterType: 'set',
@@ -706,6 +714,7 @@ const PLAYGROUND_FILTER_OFF: Partial<GridColumn<Row>> = {
   filterFn: undefined,
   filterValueFormatter: undefined,
   renderFilter: undefined,
+  ai: undefined,
 };
 function renderPlaygroundOption(ctx: GridOptionContext) {
   return (
@@ -900,8 +909,8 @@ function buildSnippet(s: Settings, lang: Lang): string {
             "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // a menu item's contents",
           ),
           t(
-            "  // columns のカテゴリ列: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} />(フィルター画面)",
-            "  // the category column in columns: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} /> (filter screen)",
+            "  // columns のカテゴリ列: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} />(フィルター画面), ai: { filter: { schema } }(AI の道具にも使わせる)",
+            "  // the category column in columns: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} /> (filter screen), ai: { filter: { schema } } (lets the AI tools use it)",
           ),
         ]
       : []),
@@ -1143,7 +1152,14 @@ function buildSnippet(s: Settings, lang: Lang): string {
           '// confirm: asks a person before writing, adding, deleting or reverting (add_rows makes rows with createRow)',
         ),
         'const confirm = ({ summary }: { summary: string }) => Promise.resolve(window.confirm(summary));',
-        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, editNotes: true, addRows: true, deleteRows: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''}, confirm });`,
+        t(
+          '// actions: アプリの操作を AI の道具にする(2.6.0。行う前に必ず confirm で聞く)',
+          "// actions: turns the app's own actions into AI tools (2.6.0; always asks through confirm first)",
+        ),
+        'const actions: GridAgentAction<Row>[] = [',
+        `  { name: 'ship', title: '${t('出荷済みにする', 'Mark as shipped')}', description: '${t('受注を出荷済みにする', 'Mark orders as shipped')}', available: (row) => row.status !== '${w.statuses[2]}', run: ({ rows }) => ship(rows) },`,
+        '];',
+        `const agentTools = useGridAgentTools({ grid: gridRef, columns,${s.columnGroups ? ' columnGroups,' : ''} name: 'playground', readRows: true, readSelection: true, editCells: true, editNotes: true, addRows: true, deleteRows: true, allowColumnLayout: true${s.enableRowSelection ? ', allowRowSelection: true' : ''}, actions, confirm });`,
         t(
           '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
           '// your own chat: pass agentTools.definitions to the AI, and run the tools it calls with agentTools.execute(name, input)',
@@ -1201,6 +1217,23 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
   const dialogRef = useRef<HTMLDialogElement>(null);
   // 追加(1.1.0): 外部更新を applyRows(next, { undoable: false }) で渡すボタン用。
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+  // 追加(2.6.0): AI エージェントの道具にするアプリの操作。グリッドの applyRows で書くので、元に戻すで戻せる。
+  const agentActions = useMemo((): GridAgentAction<Row>[] => {
+    const pick = (ja: string, en: string) => (lang === 'en' ? en : ja);
+    const shipped = w.statuses[2];
+    return [
+      {
+        name: 'ship',
+        title: pick('出荷済みにする', 'Mark as shipped'),
+        description: pick('受注を出荷済みにする。元に戻すで戻せる', 'Mark orders as shipped. Can be undone'),
+        available: (row) => row.status !== shipped || pick('もう出荷済みです', 'Already shipped'),
+        run: ({ rows: targets }) => {
+          const ids = new Set(targets.map((row) => row.id));
+          gridRef.current?.applyRows((current) => current.map((row) => (ids.has(row.id) ? { ...row, status: shipped } : row)));
+        },
+      },
+    ];
+  }, [w, lang]);
   // 追加(1.20.0): 行単位の編集の検査(validateRow)。商品名は必須(その欄のエラー)、出荷済の行は数量 1 以上(行の全体のエラー)。
   const validateRow = useMemo(
     () => (row: Row) =>
@@ -1758,6 +1791,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
           columnGroups={settings.columnGroups ? data.columnGroups : undefined}
           allowColumnLayout
           allowRowSelection={settings.enableRowSelection}
+          actions={agentActions}
           name="playground"
           description={t('商品の受注の表', 'A table of product orders')}
         />
