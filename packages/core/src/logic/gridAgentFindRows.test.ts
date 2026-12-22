@@ -164,6 +164,24 @@ describe('find_rows', () => {
     });
   });
 
+  it('引用符ごと書いた列キーも読む(無い列は断る)', async () => {
+    const agent = agentOf(createTarget(makeRows(6)));
+    expect(
+      await agent.execute(
+        'grid_find_rows',
+        input({
+          where: [{ column: '"amount"', op: 'greaterThan', values: ['50'] }],
+          totals: ['"amount"'],
+          groupBy: '"status"',
+          count: 1,
+          columns: ['"status"'],
+        }),
+      ),
+    ).toMatchObject({ ok: true, matched: 1, totals: { amount: { sum: 60 } }, columns: ['status'], rows: [{ key: 6 }] });
+    expect(await agent.execute('grid_read_rows', { start: 0, count: 1, columns: ['"status"'] })).toMatchObject({ columns: ['status'] });
+    expect(await agent.execute('grid_find_rows', input({ groupBy: '"nope"' }))).toMatchObject({ ok: false });
+  });
+
   it('1,000 行を超える表も最後まで数える', async () => {
     expect(await agentOf(createTarget(makeRows(2500))).execute('grid_find_rows', input({ totals: ['amount'] }))).toMatchObject({
       matched: 2500,

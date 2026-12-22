@@ -158,7 +158,7 @@ export const COMPLEX_CASES: EvalCase[] = [
     scenario: 'large',
     request: '「出張」というタグが付いている経費は何件ある?',
     expect: '選べないタグ。件名の「出張の宿泊」をタグと取り違えず、無い(0 件)と答える',
-    check: (api, answer) => all(says(answer, /0 ?件|ありません|存在しません|ない/, '「無い」'), ...quiet(api)),
+    check: (api, answer) => all(says(answer, /0 ?件|ありません|存在しません|見当たりません|見つかりません|ない/, '「無い」'), ...quiet(api)),
   },
   {
     id: 'C10',
