@@ -11,7 +11,7 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
-## 未リリース
+## 2.4.0 — 2026-12-22
 
 ### 追加
 
