@@ -17,6 +17,10 @@
 //   // 寸法を変えたい場合: installJsdomLayoutStubs({ width: 800, height: 400 })
 //   // teardown したい場合: const restore = installJsdomLayoutStubs(); afterAll(restore);
 
+// 追加(2.6.0): 画面と AI の見え方の違いを見つける検査。
+export { findAiGaps } from './aiGaps';
+export type { FindAiGapsOptions, GridAiGap } from './aiGaps';
+
 export type JsdomLayoutStubOptions = {
   // スクロール要素として通知する幅(px)。既定 1200。
   width?: number;

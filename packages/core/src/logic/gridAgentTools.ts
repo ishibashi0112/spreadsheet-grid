@@ -233,6 +233,8 @@ export type GridAgentToolAnnotations = {
 
 /** 実行できる道具(WebMCP の `registerTool` に渡せる形)。 */
 export type GridAgentTool = GridAgentToolDefinition & {
+  /** 人に見せる呼び名(アプリの操作 `actions` の `title`。グリッドの道具には無い)。2.6.0 から。 */
+  title?: string | undefined;
   annotations: GridAgentToolAnnotations;
   execute: (input: unknown, options?: GridAgentExecuteOptions) => Promise<GridAgentToolOutput>;
 };
@@ -3744,6 +3746,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
     };
     tools.push({
       name: actionToolName,
+      title: action.title,
       description:
         `${action.title}: ${action.description.trim().replace(/[.。]+$/u, '')}.${table} This is the app's own action.` +
         (onRows
@@ -4025,6 +4028,7 @@ export const registerGridAgentTools = async (
       await context.registerTool(
         {
           name: tool.name,
+          ...(tool.title === undefined ? {} : { title: tool.title }),
           description: tool.description,
           inputSchema: tool.inputSchema,
           annotations: tool.annotations,

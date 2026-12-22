@@ -477,9 +477,12 @@ export const gridAskCustomFilterRule = (asText: boolean): string =>
   `customFilters sets the app's own column filters: each entry is {column, value}, with value ${asText ? 'as JSON text ' : ''}in the shape of that column (null removes the filter). Do not put those columns in filters. In replace mode a column you leave out is cleared; in refine mode it stays. [] when there is nothing to set.`;
 
 // asText のときは値の形も書きます(道具では schema にある)。
+/** AI が使えない自前の絞り込みの列の説明(/testing の findAiGaps もこの文で見分ける)。 */
+export const CUSTOM_FILTER_USER_ONLY = 'the app has its own filter for this column; only the user can set it';
+
 const describeCustomColumn = (custom: GridColumnAiFilter | null, asText: boolean): string => {
   if (custom === null) {
-    return 'no ops (the app has its own filter for this column; only the user can set it).';
+    return `no ops (${CUSTOM_FILTER_USER_ONLY}).`;
   }
   const description = custom.description?.trim();
   return (
