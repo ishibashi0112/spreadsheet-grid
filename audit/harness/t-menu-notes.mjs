@@ -750,4 +750,55 @@ const useStandardMenu = (page) =>
   await close();
 }
 
+// ── メニュー: 端で切れた行 / 列のセルの右クリック(2.4.0 の点検 PR-H2)──
+//   選択を移すと、移したセルを見える所へ出すスクロールが起きる。そのスクロールで、開いたメニューがすぐ閉じていた(2.0.0 から)。
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=60', viewport: { width: 1000, height: 640 } });
+  await useStandardMenu(page);
+  await waitIdle(page, 300);
+  // 本体の見える所の端(下と右)で切れているセルの、見えている所。
+  const cutCell = (edge) =>
+    page.evaluate((side) => {
+      const container = document.querySelector('.ssg-scroll-container');
+      const box = container.getBoundingClientRect();
+      const bottom = Math.min(box.top + container.clientHeight, window.innerHeight);
+      const right = Math.min(box.left + container.clientWidth, window.innerWidth);
+      for (const cell of document.querySelectorAll('.ssg-body-row .ssg-body-cell[data-ssg-col-key]')) {
+        const r = cell.getBoundingClientRect();
+        const x = Math.min(r.left + 10, right - 3);
+        const y = Math.min(r.top + 4, bottom - 3);
+        const cut = side === 'bottom' ? r.bottom > bottom + 3 && r.top < bottom - 6 : r.right > right + 3 && r.left < right - 12 && r.bottom < bottom;
+        if (cut && document.elementFromPoint(x, y)?.closest('.ssg-body-cell') === cell) {
+          return { x, y, row: Number(cell.closest('.ssg-body-row').dataset.rowIndex), key: cell.dataset.ssgColKey };
+        }
+      }
+      return null;
+    }, edge);
+  const scrollNow = () => page.evaluate(() => { const c = document.querySelector('.ssg-scroll-container'); return { top: c.scrollTop, left: c.scrollLeft }; });
+  for (const edge of ['bottom', 'right']) {
+    // 端で切れるように少し流す(列幅と行の高さによってはちょうど収まるため)。
+    await page.evaluate((side) => { document.querySelector('.ssg-scroll-container').scrollBy(side === 'right' ? 25 : 0, side === 'bottom' ? 10 : 0); }, edge);
+    await waitIdle(page, 250);
+    const cut = await cutCell(edge);
+    const before = await scrollNow();
+    if (cut) await page.mouse.click(cut.x, cut.y, { button: 'right' });
+    await waitIdle(page, 350);
+    const opened = await menu(page);
+    const after = await scrollNow();
+    const active = await activeCell(page);
+    const name = edge === 'bottom' ? '下の端で切れた行' : '右の端で切れた列';
+    check(
+      `メニュー: ${name}の右クリックで、セルを見える所へ出してもメニューは開いたまま`,
+      cut !== null && opened !== null && (after.top !== before.top || after.left !== before.left) && active?.row === cut.row,
+      { cut, before, after, opened: opened?.name, active },
+    );
+    // その後に自分でスクロールすると、今までどおり閉じる。
+    await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollBy(0, 40); });
+    await waitIdle(page, 250);
+    check(`メニュー: ${name}で開いた後も、スクロールすると閉じる`, (await menu(page)) === null);
+  }
+  check('ページのエラーなし(端のセル)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
+  await close();
+}
+
 summary();

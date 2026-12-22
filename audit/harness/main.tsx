@@ -12,6 +12,10 @@ import {
   type SpreadsheetGridProps,
   type GridContextMenuItem,
   type GridCalendarContext,
+  type GridFindBarContext,
+  type GridMenuActionItem,
+  type GridMenuContext,
+  type GridNoteEditorContext,
   type GridOptionContext,
 } from '@ishibashi0112/spreadsheet-grid';
 import * as gridEntry from '@ishibashi0112/spreadsheet-grid';
@@ -26,7 +30,7 @@ window.__agent = { createGridAgentTools, registerGridAgentTools };
 
 // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。?ps=1。t-popup-slots): 利用側が描くカレンダーと候補の行(Solid 版の
 //   solid/main.tsx と同じ形)。押せる所はボタン、セルのエディタではフォーカスを取らない(ctx.focusable)。
-window.__psCalls = { calendar: 0, option: 0 };
+window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0 };
 const hcGrid = { display: 'grid', gridTemplateColumns: 'repeat(7, 32px)', gap: 2 } as const;
 function HarnessCalendar({ ctx }: { ctx: GridCalendarContext }) {
   const tab = ctx.focusable ? 0 : -1;
@@ -114,6 +118,121 @@ function HarnessOption({ ctx }: { ctx: GridOptionContext }) {
     </span>
   );
 }
+
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目。?ps=2。t-popup-slots-2): 利用側が描くメニュー・メモの画面・検索バー(Solid 版の
+//   solid/main.tsx と同じ形)。「広げる」は開いた後に中身の大きさが変わる場面、&pstall=1 は画面より背の高いメニュー。
+const psTall = params.get('pstall') === '1';
+function HarnessMenuAction({ item }: { item: GridMenuActionItem }) {
+  return (
+    <button
+      type="button"
+      className="hm-item"
+      role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={item.checked}
+      data-name={item.name ?? ''}
+      data-danger={String(item.danger)}
+      disabled={item.disabled}
+      onClick={() => item.select()}
+      style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, padding: '4px 8px' }}
+    >
+      <span className="hm-text">{item.label}</span>
+      {item.shortcut ? <kbd aria-hidden="true">{item.shortcut}</kbd> : null}
+    </button>
+  );
+}
+function HarnessMenu({ ctx }: { ctx: GridMenuContext<Row> }) {
+  const [grown, setGrown] = useState(false);
+  return (
+    <div className="hm-menu" data-menu={ctx.menu} data-column={ctx.columnKey ?? ''} data-target={ctx.params?.target.type ?? ''} style={{ width: 260 }}>
+      <div className="hm-title">{ctx.title}</div>
+      {ctx.items.map((item) => {
+        switch (item.kind) {
+          case 'action':
+            return <HarnessMenuAction key={item.id} item={item} />;
+          case 'submenu':
+            return (
+              <div key={item.id} role="group" aria-label={item.label} className="hm-sub" data-name={item.name}>
+                {item.items.map((sub) => (sub.kind === 'action' ? <HarnessMenuAction key={sub.id} item={sub} /> : null))}
+              </div>
+            );
+          case 'label':
+            return (
+              <div key={item.id} className="hm-label">
+                {item.label}
+              </div>
+            );
+          case 'custom':
+            return <div key={item.id}>{item.content}</div>;
+          default:
+            return <div key={item.id} role="separator" className="hm-sep" style={{ height: 1, background: '#ccc' }} />;
+        }
+      })}
+      <button type="button" className="hm-grow" onClick={() => setGrown(true)}>
+        広げる
+      </button>
+      {grown || psTall ? <div className="hm-extra" style={{ height: psTall ? 1200 : 260 }} /> : null}
+    </div>
+  );
+}
+const harnessNote = (ctx: GridNoteEditorContext) => (
+  <div className="hn-note" data-row={String(ctx.rowKey)} data-column={ctx.columnKey} data-readonly={String(ctx.readOnly)} data-hasnote={String(ctx.hasNote)} style={{ width: 300 }}>
+    <strong className="hn-title">{`${ctx.texts.title} ${ctx.cellLabel}`}</strong>
+    {ctx.input}
+    <div>
+      {ctx.hasNote && !ctx.readOnly ? (
+        <button type="button" className="hn-remove" onClick={() => ctx.remove()}>
+          {ctx.texts.delete}
+        </button>
+      ) : null}
+      <button type="button" className="hn-cancel" onClick={() => ctx.cancel()}>
+        {ctx.texts.close}
+      </button>
+      {ctx.readOnly ? null : (
+        <button type="button" className="hn-save" onClick={() => ctx.save()}>
+          {ctx.texts.save}
+        </button>
+      )}
+    </div>
+  </div>
+);
+const harnessFind = (ctx: GridFindBarContext) => (
+  <div className="hf-bar" data-count={ctx.count} data-current={ctx.current ?? ''} data-query={ctx.query} style={{ width: 380 }}>
+    <div style={{ display: 'flex', gap: 4 }}>
+      {ctx.replace ? (
+        <button type="button" className="hf-toggle" aria-label={ctx.replace.texts.toggle} aria-expanded={ctx.replace.open} onClick={() => ctx.replace?.toggle()}>
+          ▸
+        </button>
+      ) : null}
+      {ctx.input}
+      <span className="hf-count">{ctx.countText}</span>
+      <button type="button" className="hf-prev" aria-label={ctx.texts.previous} disabled={ctx.count === 0} onClick={() => ctx.prev()}>
+        ↑
+      </button>
+      <button type="button" className="hf-next" aria-label={ctx.texts.next} disabled={ctx.count === 0} onClick={() => ctx.next()}>
+        ↓
+      </button>
+      <button type="button" className="hf-close" aria-label={ctx.texts.close} onClick={() => ctx.close()}>
+        ×
+      </button>
+    </div>
+    {ctx.replace?.open ? (
+      <div className="hf-replace">
+        {ctx.replace.input}
+        <button type="button" className="hf-one" disabled={!ctx.replace.canReplace} onClick={() => ctx.replace?.replace()}>
+          {ctx.replace.texts.replace}
+        </button>
+        <button type="button" className="hf-all" disabled={ctx.replace.running} onClick={() => ctx.replace?.replaceAll()}>
+          {ctx.replace.texts.replaceAll}
+        </button>
+        <label>
+          <input type="checkbox" className="hf-scope" checked={ctx.replace.scope.enabled} onChange={(event) => ctx.replace?.scope.set(event.currentTarget.checked)} />
+          {ctx.replace.texts.inSelection}
+        </label>
+        <span className="hf-message">{ctx.replace.message}</span>
+      </div>
+    ) : null}
+  </div>
+);
 
 // 追加(1.3.0 / RV5-4): `&hb=<列のキー>` でその列を狭く(46px)し、renderHeader の中にボタンを置く(押すと __events に hdr-btn)。
 const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
@@ -310,6 +429,32 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
         {day.today ? '•' : ''}
       </span>
     );
+  }
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目。t-popup-slots-2): ?ps=2 で renderMenu・renderNoteEditor・renderFindBar、?ps=item で
+  //   renderMenuItem だけ。`window.__psMenuDefault` に 'cell' / 'column' を入れると、そのメニューは undefined を返して内製の中身。
+  if (params.get('ps') === '2') {
+    scenarioProps.renderMenu = (ctx) => {
+      window.__psCalls.menu += 1;
+      return window.__psMenuDefault === ctx.menu ? undefined : <HarnessMenu ctx={ctx} />;
+    };
+    scenarioProps.renderNoteEditor = (ctx) => {
+      window.__psCalls.note += 1;
+      return harnessNote(ctx);
+    };
+    scenarioProps.renderFindBar = (ctx) => {
+      window.__psCalls.find += 1;
+      return harnessFind(ctx);
+    };
+  }
+  if (params.get('ps') === 'item') {
+    scenarioProps.renderMenuItem = (item, ctx) => {
+      window.__psCalls.menuItem += 1;
+      return item.name === 'copy' ? undefined : (
+        <span className="hm-inner" data-menu={ctx.menu} data-name={item.name ?? ''} data-checked={String(item.checked)}>
+          ★ {item.label}
+        </span>
+      );
+    };
   }
 
   const contextItems = useCallback(

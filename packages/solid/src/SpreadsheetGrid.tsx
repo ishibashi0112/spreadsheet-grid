@@ -4032,6 +4032,7 @@ function GridShellBody<T extends object>(
     // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます(React 版と同じ。
     //   core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。dispatch の
     //   後の状態はイベントの時点の値として store から読みます(core controllers/liveUiState と同じ考え方)。
+    let selectionMoved = false;
     if (store.getState().editingCell === null) {
       const moves = feature.resolveSelectionMove(params, {
         pageStart: model.pageStart ?? 0,
@@ -4039,6 +4040,7 @@ function GridShellBody<T extends object>(
         firstDataCol: resolveFirstDataColIndex(columnsNow),
       });
       if (moves.length > 0) {
+        selectionMoved = true;
         moves.forEach(dispatch);
         // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
         //   イベントの中でここから出します(2.0.0 の点検 U1-01。React 版と同じ。effect に任せると開いた後になっていた)。
@@ -4073,7 +4075,7 @@ function GridShellBody<T extends object>(
     if (props.onContextMenuOpen) {
       callInOwnTick(props.onContextMenuOpen, params);
     }
-    menu.open(params, items);
+    menu.open(params, items, { selectionMoved });
   };
   // 開いているメニュー(項目と位置と読み上げの名前)。閉じている間 / 位置が決まる前は null。
   const contextMenuView = createMemo(() => {

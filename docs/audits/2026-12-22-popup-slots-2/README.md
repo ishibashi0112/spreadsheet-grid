@@ -27,7 +27,7 @@
 | 4 | メモの画面(`renderNoteEditor`) | 済み(開け閉め・`Ctrl+Enter`・外を押したときの保存・`Tab` の行き来・控えたキーは core `controllers/noteEditorController` のまま。描いた中身の枠は `.ssg-note-editor--custom` で中身の幅、案内の文は見えない文で残して `aria-describedby`。React の結合テスト `SpreadsheetGrid.popupSlots2NoteFind.integration.test.tsx`・Solid 版の比較テスト) |
 | 5 | 検索バー(`renderFindBar`。置換の段は `ctx.replace`) | 済み(枠 `role="search"`・位置・枠の `Esc` / `Ctrl+H` と入力欄 2 つはグリッドのまま。描いた中身の枠は `.ssg-find-bar--custom`、件数と置換の知らせの読み上げは見えない文で残す。置換の段の入力欄は今の段と同じ部品(React 版 `GridFindReplaceInput`・Solid 版も同じ名前)、ctx は `findReplaceFeature` の `buildFindReplaceSlot`(React 版)/ `createFindReplaceSlot`(Solid 版)が作るので置換の機能が無い `/lite` には入らない。「選んだ範囲だけ」を範囲なしで入れると知らせ(今のチェックボックスと同じ)。同じ 2 つのテスト) |
 | 6 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | 済み(型のテスト `type-tests/src/popupSlots2.tsx`・`type-tests/solid/src/popupSlots2.tsx`。API リファレンスに props の 4 行と節「メニュー・メモ・検索バーの中身を描く」(英語は「Rendering the contents of menus, notes and the find bar」)を足して `docs:api` / `docs:jsdoc`。Skill の表(React 版・Solid 版)に 1 行。ガイド `guides/popup-slots` に節「メニュー・メモ・検索バー(2.4.0 から)」とデモ `PopupSlotsMenusDemo`(既定 / 項目の中身 = `renderMenuItem` のアイコンとキー / まるごと = `renderMenu` + `renderNoteEditor` + `renderFindBar`。色はグリッドのトークン)、プレイグラウンドのスイッチ「ポップアップの中身を描く」に `renderMenuItem` を足した。サイトのビルドを通し、デモを Chromium のライトとダークで開いて右クリックのメニュー・列メニュー・`Shift+F2`・`Ctrl+H` を確かめた) |
-| 7 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ 3 本・2.3.0 との `t-diff.mjs` | 見直しと直しは済み(下の「別視点の見直し」)。ゲートは大きさの上限のほか通過(下の「大きさ」)。ハーネス・実アプリ・`t-diff.mjs` はこれから |
+| 7 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ 3 本・2.3.0 との比較 | 済み(下の「別視点の見直し」「ハーネス」「実アプリでの点検」「2.3.0 との回帰比較」「大きさ」)。ゲートは大きさの上限のほか通過 |
 | 8 | PR | |
 
 ## 別視点の見直し
@@ -45,11 +45,49 @@
 | PR-R3 | 低 | 開いている間に「描く」と `undefined` を切り替えると入力欄が作り直され、打ちかけとフォーカスが外れる | ドキュメントに書いた(API リファレンスとガイド) |
 | PR-R4 | 低 | メモの画面の `Tab` の閉じ込めが `select` / リンク / `summary` を数えない | 直した |
 | PR-R5 | 低 | 既定の右クリックのメニューでも ↑ ↓ が `menuitemradio` を拾うようになり、利用側の `render` の中身で動きが変わりうる | 直した(描いた中身の枠だけ広げ、既定は 2.3.0 と同じ `menuitem` だけ) |
-| PR-R6 | 低 | 背の高い描いたメニューに縦のスクロールバーが出ると、中身の幅の枠で横にもはみ出すかもしれない | ハーネスで確かめる |
+| PR-R6 | 低 | 背の高い描いたメニューに縦のスクロールバーが出ると、中身の幅の枠で横にもはみ出すかもしれない | 起きない(ハーネスの低い画面の項目。3 つのブラウザ) |
 | PR-S5 | 低 | Solid 版で `onClick={ctx.save}` のように関数をそのまま渡すと、開発時の `STRICT_READ_UNTRACKED` が出る | ドキュメントの例を `() => ctx.save()` に |
 
 見直しの直しの後にゲートで見つけたもの: Solid 版の検索バーの入力欄を 1 つの要素にして使い回していたため、口を書かない表でも `readOnly` に切り替えて置換の段が消えると、動かした入力欄にフォーカスの印が残って 2.3.0・React 版と DOM が違った(比較テスト `findReplace.parity.test.tsx`)。使い回すのは描く口があるときだけにした。
 
+## ハーネス
+
+新しい `audit/harness/t-popup-slots-2.mjs`(`?ps2=1`。59 項目): 描いたメニュー 2 つ(出る場所・↑ ↓ / `Home` / `End` / `Enter` / `Esc`・押せない項目・列の固定の項目・グループの開閉・`undefined` のときの既定の中身)、`renderMenuItem`、描いたメモの画面(`Shift+F2` の直後に打った文字・`Ctrl+Enter`・外を押したとき・`Tab` の行き来・見るだけ)、描いた検索バー(件数・前 / 次・置換の段・「選んだ範囲だけ」・`Esc`)、低い画面・右端でのはみ出し、中身の大きさが後から変わったときの置き直し。
+
+| 対象 | React 版 | Solid 版 |
+| --- | --- | --- |
+| `t-popup-slots-2.mjs` Chromium | 59 / 59 | 59 / 59 |
+| 同 Firefox 162 | 59 / 59 | 59 / 59 |
+| 同 WebKitGTK | 58 / 58(`Shift+Tab` の 1 項目は SKIP) | 58 / 58(同じ) |
+| `t-menu-notes.mjs`(PR-H2 の 5 項目を足した) | Chromium 78 / 78・Firefox 76 / 76・WebKitGTK 76 / 76 | 同じ |
+| `audit:test` の全体(Chromium) | 2,217 / 2,217 | 2,218 / 2,218 |
+
+`audit:test` の全体は、React 版は PR-H2 を直す前のコードで回し、直した後は右クリックに関わる 4 本(`t-menu-notes` / `t-popup-slots-2` / `t-basic` / `t-popups`)を両版で回し直した。Solid 版の全体は直した後のコード。
+
+ハーネスで見つけたもの:
+
+| ID | 所見 | 対応 |
+| --- | --- | --- |
+| PR-H1 | 描いた「選んだ範囲だけ」のチェックボックスは、Solid 版では範囲を選ばずに入れると `scope.enabled` が `false` のまま変わらないので、ブラウザが付けた印が残る(Solid は値が変わらないと書き直さない。React は書き直す) | ドキュメントに書いた(API リファレンスとガイド。押した後のチェックを先に戻してから `scope.set` を呼ぶ) |
+| PR-H2 | **2.0.0 からの不具合**(口とは関係ない。npm の 2.3.0 の React 版・Solid 版で確認): 表の端で切れた行や列のセルを右クリックすると、メニューが出てすぐに閉じる。範囲の外の右クリックは選択を移してから開く(2.0.0)ので、移したセルを見せるスクロールが「スクロールで閉じる」に当たっていた | 直した(core `controllers/contextMenuController` の `selectionMoved`。選択を移して開いた直後の 2 フレームのスクロールでは閉じない。その後のスクロールは前と同じく閉じる。CHANGELOG の「修正」) |
+
+## 実アプリでの点検
+
+pack した版(PR-H2 を直した後)で 3 本を作り、ライトとダークで回した。ソースと点検のスクリプトは `audit/dogfood/2026-12-22-popup-slots-2/`。**169 / 169**、コンソールのエラーは無し。
+
+| アプリ | 中身 |
+| --- | --- |
+| S1 | React 19.3 + Tailwind v4 + `style.base.layer.css`。受注の表。2 つのメニューを 1 つの `renderMenu` でまるごと・メモの画面・検索バー(置換の段つき) |
+| S2 | Solid 2.0 + `style.css` + ふつうの CSS。設備の点検の表。列メニューは `renderMenu`、右クリックのメニューは `renderMenuItem` で項目の中身だけ・メモの画面・検索バー(置換の段つき) |
+| S3 | React の `/lazy` + 英語 + 列のグループ。問い合わせの表。2 つのメニュー(グループ化とグループの開閉の項目も)・メモの画面(`?review=1` は見るだけ)・検索バー(置換なし) |
+
+直したものは無い(アプリの側の書き間違いだけ)。気づき: 右クリックの `ctx.params` に `row` は無く `ctx.params.target.row`(2.0 からの形。型エラーで分かる)。
+
+## 2.3.0 との回帰比較
+
+- 口を書かない表のポップアップ: 右クリックのメニュー(マウス・キー・行番号)・列メニューと列の固定の小メニュー・メモ(新しい / 前からある / 打った後 / `Tab` / 見るだけ)・検索・置換を開き、DOM(属性は名前順)・位置と大きさ・色を 2.3.0 と比べた。React 版・Solid 版 × 日本語・英語 × ライト・ダークの 144 か所で差なし。
+- でたらめな操作の列(`t-diff.mjs`、`SSG_DIFF_HTML=1`・`SSG_DIFF_SORT_ATTRS=1`): 5 シナリオ(basic / grouping / label / detail / rowdrag)× 種 8 個 × 120 手 = 4,800 手ずつ。React 版は 40 / 40 で差なし。Solid 版も DOM・通知・状態に差なし。Solid 版の 5 つの列は、キーでの長いなめらかなスクロールの 1 手で「途中で作った行の数」(57 と 60 など)だけが違って止まったが、2.3.0 どうしを比べても同じ所で同じように揺れる(フレームの区切りの数。ほかの重い処理と同時に回していた)。回し直すと 5 つとも最後まで差なし(basic の種 7 だけは数回に 1 回同じ所で止まる)。
+
 ## 大きさ
 
-2.3.0 の上限を 6 つの構成で超える(実測 / 上限、KB): full 301.47 / 299.6、standard 164.87 / 164.2、lazy 191.05 / 190.1、solid-full 327.97 / 325.2、solid-standard 181.96 / 181.4、solid-lazy 208.71 / 208.0。lite 134.14・solid-lite 145.40・`/ai` の 3 つは上限の中。増えた分のおもな中身は、列メニューの項目を core へ移した `logic/columnMenuItems`(前は後から読む画面の中にあった)と、右クリックのメニューの項目を口の形にする `logic/contextMenuSlot`。上限を上げるかは PR でユーザーに聞く。
+2.3.0 の上限を 6 つの構成で超える(実測 / 上限、KB): full 301.43 / 299.6、standard 164.89 / 164.2、lazy 191.08 / 190.1、solid-full 328.05 / 325.2、solid-standard 181.98 / 181.4、solid-lazy 208.74 / 208.0。lite 134.13・solid-lite 145.43・`/ai` の 3 つは上限の中。増えた分のおもな中身は、列メニューの項目を core へ移した `logic/columnMenuItems`(前は後から読む画面の中にあった)と、右クリックのメニューの項目を口の形にする `logic/contextMenuSlot`。上限を上げるかは PR でユーザーに聞く。

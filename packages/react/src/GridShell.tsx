@@ -2960,6 +2960,7 @@ export function useGridShell<T extends object>({
       }
       // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます
       //   (core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。
+      let selectionMoved = false;
       if (gridStore.getState().editingCell === null) {
         const moves = resolveContextMenuSelectionMove(params, {
           pageStart: rowModel.pageStart ?? 0,
@@ -2967,6 +2968,7 @@ export function useGridShell<T extends object>({
           firstDataCol: resolveFirstDataColIndex(orderedColumns),
         });
         if (moves.length > 0) {
+          selectionMoved = true;
           moves.forEach(dispatch);
           // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
           //   ここで出します(2.0.0 の点検 U1-01。描いた後の effect に任せると開いた後になり、手引きの「移してから開く」と順が
@@ -3001,7 +3003,7 @@ export function useGridShell<T extends object>({
       // ここで初めて標準メニューを抑止し、独自メニューを開きます。
       event.preventDefault();
       onContextMenuOpen?.(params);
-      openContextMenu(params, items);
+      openContextMenu(params, items, { selectionMoved });
     },
     [
       contextMenuEnabled,

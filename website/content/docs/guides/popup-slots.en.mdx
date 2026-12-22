@@ -224,6 +224,7 @@ Rules:
 - **Take accessible names from `ctx`** (`title` / `texts` / `item.label`). The grid keeps the announcements of counts, replace notices and the note hint in hidden text, so don't add `aria-live` to your contents.
 - The frame of drawn contents fits the contents (menus and the note editor up to the viewport width - 16px, the find bar up to the table width - 20px).
 - In the Solid version, write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0 JSX renders `true` as an attribute without a value). Wrap the functions of `ctx`, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED`).
+- In the Solid version, when you draw "In selection" as a checkbox, put the check mark back first and then call `ctx.replace.scope.set`: `onChange={(event) => { const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted; ctx.replace?.scope.set(wanted); }}`. Without a selected range the grid doesn't turn it on and shows a notice, so otherwise the check mark stays on by itself (the React version goes back to the value of `checked` on its own).
 
 ## How this differs from other slots
 

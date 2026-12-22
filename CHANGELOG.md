@@ -22,6 +22,10 @@
   - `renderFindBar(ctx)`: `find` の検索バーの中身。入力欄はグリッドのもの(`ctx.input`)、件数の文字(`countText`)・次へ / 前へ / 閉じる、`find={{ replace: true }}` のときは置換の段 `ctx.replace`(入力欄・置換・すべて置換・「選んだ範囲だけ」・知らせ)。
   - 型 `GridMenuContext` / `GridMenuItem`(`GridMenuActionItem` / `GridMenuSubmenuItem` / `GridMenuSeparatorItem` / `GridMenuLabelItem` / `GridMenuCustomItem`)/ `GridMenuItemName` / `GridMenuKind` / `GridMenuItemContext` / `GridNoteEditorContext` / `GridNoteEditorTexts` / `GridFindBarContext` / `GridFindBarTexts` / `GridFindReplaceContext` / `GridFindReplaceTexts`。
 
+### 修正
+
+- 表の端で切れた行や列のセルを右クリックすると、メニューが出てすぐに閉じていたのを直しました(2.0.0 から)。右クリックは選択をそのセルへ移してから開くので、移したセルを見える所へ出すスクロールが起き、そのスクロールで閉じていました。
+
 ## 2.3.0 — 2026-12-22
 
 ### 追加

@@ -2152,7 +2152,7 @@ renderFindBar={(ctx) => (
 - **入力欄は `ctx.input` を 1 回だけ置く**(メモと検索バー。描き直しで別の場所へ移さない)。自分の `<input>` を置くと、打った文字はグリッドに届かない。メモの画面の `Tab` は画面の中の押せる所を回り、`Escape` はやめる、`Ctrl+Enter`(Mac は `⌘+Enter`)と画面の外を押すと保存する。検索バーの `Escape` はバーのどこからでも閉じる。開いている間に描くか描かないか(`undefined` を返すか)を切り替えると入力欄が作り直され、打ちかけの文字とフォーカスが外れる。
 - **読み上げの名前は `ctx` から**(`title` / `texts` / `item.label`)。件数と置換の知らせ・メモの案内の読み上げはグリッドが見えない文で残すので、描いた中身に `aria-live` を足さなくてよい。
 - 描いた中身の枠の幅は中身に合わせる(メニューとメモの画面は画面の幅 - 16px、検索バーは表の幅 - 20px まで)。書かない表と `undefined` を返したポップアップは今までどおり。
-- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、件数や置換の段の開け閉めで中身が付いてくる。`aria-checked` / `aria-expanded` は `'true'` / `'false'` の文字で書く(Solid 2.0 の JSX は `true` を値の無い属性にする)。`ctx` の関数は `onClick={() => ctx.save()}` のように包んで渡す(`onClick={ctx.save}` と書くと、イベントのハンドラで値を読んだという開発時の知らせ `STRICT_READ_UNTRACKED` が出る)。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、件数や置換の段の開け閉めで中身が付いてくる。`aria-checked` / `aria-expanded` は `'true'` / `'false'` の文字で書く(Solid 2.0 の JSX は `true` を値の無い属性にする)。`ctx` の関数は `onClick={() => ctx.save()}` のように包んで渡す(`onClick={ctx.save}` と書くと、イベントのハンドラで値を読んだという開発時の知らせ `STRICT_READ_UNTRACKED` が出る)。「選んだ範囲だけ」のチェックボックスは、押した後のチェックを先に戻してから `ctx.replace.scope.set` を呼ぶ(`const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted;`。範囲を選んでいないとグリッドは入れないので、戻さないと印だけが残る)。
 
 ## パーツ別スロット(`classNames` / `GridSlotProps`)
 

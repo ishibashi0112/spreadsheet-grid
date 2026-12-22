@@ -66,7 +66,10 @@ declare global {
     // 追加(1.7.0 / 検索できる選択エディタ。?ss=1): スコアの列の loadOptions の擬似サーバー(t-select-search)。
     __selectSearch: SelectSearchControl;
     // 追加(2.3.0 / ポップアップの差し替え口。?ps=1): renderCalendar / renderOption を呼んだ回数(t-popup-slots)。
-    __psCalls: { calendar: number; option: number };
+    //   2.4.0 の口(?ps=2 / ?ps=item)の回数も(t-popup-slots-2)。
+    __psCalls: { calendar: number; option: number; menu: number; menuItem: number; note: number; find: number };
+    // 追加(2.4.0): renderMenu が undefined を返す(内製の中身に任せる)メニュー(?ps=2)。
+    __psMenuDefault?: 'cell' | 'column';
   }
 }
 window.__errors = [];

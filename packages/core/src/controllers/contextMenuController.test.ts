@@ -77,6 +77,49 @@ describe('contextMenuController', () => {
     c.dispose();
   });
 
+  // 追加(2.4.0 の点検 PR-H2): 端で切れたセルを右クリックすると、選択を移した後に見える所へ出すスクロールが起きる。
+  it('選択を移して開いた直後の 2 フレームのスクロールでは閉じず、その後は閉じる', () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      nextId += 1;
+      frames.set(nextId, cb);
+      return nextId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+    const runFrame = () => {
+      const current = Array.from(frames.values());
+      frames.clear();
+      current.forEach((cb) => cb(0));
+    };
+    const c = createContextMenuController<object>();
+    c.update({ gridRootRef: { current: null } });
+    const isOpen = () => c.getSnapshot().state !== null;
+    const scroll = () => window.dispatchEvent(new Event('scroll'));
+
+    c.open(params(10, 10), items, { selectionMoved: true });
+    scroll();
+    expect(isOpen()).toBe(true);
+    runFrame();
+    scroll();
+    expect(isOpen()).toBe(true);
+    runFrame();
+    scroll();
+    expect(isOpen()).toBe(false);
+
+    // 選択を移していない(範囲の中・行番号・キーボード)なら、今までどおりすぐ閉じる。
+    c.open(params(10, 10), items, { selectionMoved: false });
+    scroll();
+    expect(isOpen()).toBe(false);
+    // 直後に閉じて開き直したときも、前のメニューの分は残らない。
+    c.open(params(10, 10), items, { selectionMoved: true });
+    c.close();
+    c.open(params(10, 10), items);
+    scroll();
+    expect(isOpen()).toBe(false);
+    c.dispose();
+  });
+
   // 追加(dogfood DF-17): 開いている間の ↓ / ↑ / Home / End は項目の間を移り、後ろのグリッドをスクロールさせない。
   //   Tab は閉じる。custom 項目の入力欄にフォーカスがあるときは触らない。
   it('↓ / ↑ / Home / End で項目(使えない項目は飛ばす)の間を移り、既定の動作を止め、Tab で閉じる', () => {

@@ -1,0 +1,19 @@
+:root { font-family: system-ui, sans-serif; color-scheme: light; }
+:root.dark { color-scheme: dark; background: #111827; color: #e5e7eb; }
+.app { max-width: 1080px; margin: 0 auto; padding: 24px; }
+.app h1 { font-size: 18px; margin: 0 0 12px; }
+
+.menu { display: grid; min-width: 220px; padding: 6px; font-size: 13px; }
+.menu-title { padding: 4px 8px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.65; }
+.menu-item { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: rgb(16 185 129 / 0.18); outline: none; }
+.menu-item:disabled { opacity: 0.4; cursor: default; }
+.menu-item.danger { color: #dc2626; }
+.dark .menu-item.danger { color: #fca5a5; }
+.menu-item kbd { margin-left: auto; font-size: 11px; opacity: 0.6; }
+.menu-item[aria-checked='true']::before { content: '✓'; }
+.menu-sep { height: 1px; margin: 4px 0; background: rgb(107 114 128 / 0.35); }
+
+.note { width: 300px; padding: 12px; display: grid; gap: 8px; }
+.note-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; font-size: 13px; }

@@ -376,7 +376,8 @@ export type CellContextMenuFeatureResult<T extends object> = {
   openContextMenu: (
     params: GridContextMenuParams<T>,
     items: GridContextMenuItem[],
-    options?: { focus?: 'panel' | 'firstItem' },
+    // 追加(2.4.0): selectionMoved = 右クリックで選択を移してから開いた(core contextMenuController)。
+    options?: { focus?: 'panel' | 'firstItem'; selectionMoved?: boolean },
   ) => void;
   // ルートの末尾に置く popover(閉じているときは何も描かない)。
   renderContextMenuPopover: (slots: GridResolvedSlots, themeClassName: string | undefined) => ReactNode;

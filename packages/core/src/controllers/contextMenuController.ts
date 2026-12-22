@@ -42,6 +42,9 @@ export type ContextMenuSnapshot<T extends object> = {
 
 export type ContextMenuOpenOptions = {
   focus?: 'panel' | 'firstItem';
+  // 追加(2.4.0 の点検 PR-H2): 右クリックで選択(アクティブセル)を移してから開くとき true。端で切れた行 / 列のセルだと、移した
+  //   セルを見える所へ出すスクロールが開いた直後に起きるので、そのスクロールでは閉じません(下の revealFrame)。
+  selectionMoved?: boolean;
 };
 
 export type ContextMenuControllerArgs = {
@@ -90,6 +93,25 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
       cancelAnimationFrame(focusFrame);
       focusFrame = null;
     }
+  };
+
+  // 追加(2.4.0 の点検 PR-H2): 選択を移して開いた直後の 2 フレームだけ、スクロールで閉じません。移したアクティブセルを見える所へ
+  //   出すスクロール(viewportSyncController)の通知は次のフレームの頭に届きます。それまでは、下の端で切れた行や右の端で
+  //   切れた列を右クリックすると、開いたメニューがその通知ですぐ閉じていました(2.0.0 で選択を移すようにしてから)。
+  let revealFrame: number | null = null;
+  const endReveal = () => {
+    if (revealFrame !== null) {
+      cancelAnimationFrame(revealFrame);
+      revealFrame = null;
+    }
+  };
+  const startReveal = () => {
+    endReveal();
+    revealFrame = requestAnimationFrame(() => {
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = null;
+      });
+    });
   };
 
   const setLayout = (next: CellContextMenuLayout | null) => {
@@ -141,6 +163,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const closeWith = (restoreFocus: boolean) => {
     cancelFocusFrame();
+    endReveal();
     resizeWatch.disconnect();
     store.setSnapshot({ state: null, layout: null });
     anchorPoint = null;
@@ -155,7 +178,11 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,
-    onScroll: close,
+    onScroll: () => {
+      if (revealFrame === null) {
+        close();
+      }
+    },
     isInside: (target) => panelRef.current?.contains(target) === true,
     // グリッド外を押して閉じたときは押下先にフォーカスを残します(監査 C-3)。
     onOutsidePointerDown: (target) =>
@@ -201,6 +228,10 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     store.setSnapshot({ ...store.getSnapshot(), state: { params, items } });
     updateLayout();
     bindings.attach();
+    endReveal();
+    if (options?.selectionMoved === true) {
+      startReveal();
+    }
     // 追加(1.1.0 / AP-33): 描かれた後(次のフレーム)にフォーカスを移します。それまでに ↓ などで項目へ移っていれば何もしません。
     cancelFocusFrame();
     const focusMode = options?.focus ?? 'panel';
@@ -234,6 +265,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     close,
     dispose: () => {
       cancelFocusFrame();
+      endReveal();
       bindings.detach();
     },
   };

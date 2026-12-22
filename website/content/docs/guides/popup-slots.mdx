@@ -224,6 +224,7 @@ const renderNoteEditor = (ctx: GridNoteEditorContext) => (
 - **読み上げの名前は `ctx` から**取ります(`title` / `texts` / `item.label`)。件数・置換の知らせ・メモの案内の読み上げはグリッドが見えない文で残すので、描いた中身に `aria-live` を足しません。
 - 描いた中身の枠は中身の幅に合わせます(メニューとメモの画面は画面の幅 - 16px、検索バーは表の幅 - 20px まで)。
 - Solid 版では `aria-checked` / `aria-expanded` を `'true'` / `'false'` の文字で書きます(Solid 2.0 の JSX は `true` を値の無い属性にします)。`ctx` の関数は `onClick={() => ctx.save()}` のように包んで渡します(`onClick={ctx.save}` と書くと開発時に `STRICT_READ_UNTRACKED` の知らせが出ます)。
+- Solid 版で「選んだ範囲だけ」をチェックボックスで描くときは、押した後のチェックを先に戻してから `ctx.replace.scope.set` を呼びます: `onChange={(event) => { const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted; ctx.replace?.scope.set(wanted); }}`。範囲を選んでいないとグリッドは入れずに知らせを出すので、戻さないと印だけが付いたまま残ります(React 版は `checked` の値へ自動で戻ります)。
 
 ## ほかの口との違い
 
