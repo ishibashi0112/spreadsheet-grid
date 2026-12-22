@@ -85,6 +85,10 @@ description: Every prop of SpreadsheetGridProps<T> and its default
 | `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | the day number | **A slot that renders only the contents of a calendar day cell** (since 2.3.0). The layout, buttons, accessible names and what a press does stay those of the built-in calendar; you render only what is inside the button (a mark, a holiday color and so on). Not used when `renderCalendar` is set. Details are in "Rendering popup contents". |
 | `renderOption` | `(ctx: GridOptionContext) => ReactNode` | the option's label (and description) | **A slot that renders the contents of one option row** (since 2.3.0). Shared by the select, searchable and multi-select editors and the time list (`picker: 'list'`); tell them apart with `ctx.list`. The row box (`role="option"`, `aria-selected`, highlight, height), virtualization of long lists, ↑↓ and `Enter`, and committing on press stay with the grid. Details are in "Rendering popup contents". |
 | `optionHeight` | `number` | `28` (`44` or more on touch devices) | The height of one row in option lists (px; since 2.3.0). Shared by the select, searchable and multi-select editors and the time list. Use it when `renderOption` draws two lines and the like. Values below 16 and non-numbers become 28, and values above 64 become 64. On touch devices (`pointer: coarse`) it is never lower than 44. |
+| `renderMenu` | `(ctx: GridMenuContext<T>) => ReactNode` | the built-in menu | **A slot that renders the contents of the menus** (since 2.4.0). Renders the whole contents of the right-click menu (`enableContextMenu`) and the column menu (the ⋮ of `enableColumnMenu` and `Alt+↓`). `ctx.menu` is `'cell'` / `'column'`, and `ctx.items` holds the items to show (the grid decides their order, separators, whether each can be pressed and whether it is chosen). The frame, position, opening and closing, `Escape` and outside presses, where focus returns, ↑↓ / `Home` / `End` and what the items do stay with the grid. Draw pressable items as `<button role="menuitem">` and call `item.select()`. Returning `undefined` keeps the built-in contents for that menu. See the "Rendering the contents of menus, notes and the find bar" section. |
+| `renderMenuItem` | `(item: GridMenuActionItem, ctx: GridMenuItemContext) => ReactNode` | the icon box and the label (and keys) | **A slot that renders only the contents of a menu item** (since 2.4.0). Renders only what is inside the button of a pressable item in both menus (icon, label, keys); the button, role, what a press does and the keys stay those of the built-in menu. Returning `undefined` keeps the built-in contents for that item. Not used in a menu whose contents `renderMenu` returned. See the "Rendering the contents of menus, notes and the find bar" section. |
+| `renderNoteEditor` | `(ctx: GridNoteEditorContext) => ReactNode` | the built-in note editor | **A slot that renders the contents of the note editor** (since 2.4.0). Renders the contents of the note editor of `cellNotes` (the right-click "Note" item, `Shift+F2`, `openCellNote`). Place the grid's input (`ctx.input`) once and call `ctx.save()` / `ctx.remove()` / `ctx.cancel()` from your buttons. The frame, position, saving with `Ctrl+Enter`, `Escape`, saving on an outside press, moving with `Tab` and the keys typed before it opened stay with the grid. See the "Rendering the contents of menus, notes and the find bar" section. |
+| `renderFindBar` | `(ctx: GridFindBarContext) => ReactNode` | the built-in find bar | **A slot that renders the contents of the find bar** (since 2.4.0). Renders the contents of the `find` bar. Place the grid's inputs (`ctx.input`; for the replace row `ctx.replace.input`) and use the count text, next / previous / close and the replace actions from `ctx`. The frame (top-right position, `role="search"`), the input keys (`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`) and IME, how matches are counted, the replace rules and the announcements of counts and notices stay with the grid. See the "Rendering the contents of menus, notes and the find bar" section. |
 | `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | **Supplies the options asynchronously** for set / select / combined (numberSet / textSet / dateSet) columns (a database DISTINCT and the like). Called every time the popover opens with `{ columnKey, column, columnFilters (active filters of the other columns, excluding this one), globalText, signal }`, and `signal` is aborted on close / column switch (the library doesn't cache). The popover shows loading / failure (with retry) / truncation (`truncated`). Priority is `column.filterOptions` (static) > `getFilterOptions` > collected from rows. Columns with async options can be inverted (exclude). Works in both clientSide and serverSide. Details are in the "Sorting and filtering" guide. |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **Header filter fields** (since 1.17.0). Adds one row under the column headers with a filter field per column. The fields read and write the column filter state as is (they stay in step with the filter popover, the chips and `applyState`). Text is "contains", numbers are expressions such as `>1000` / `10..20`, and dates are expressions such as `>=2026-12-01`; the grid filters 300ms after you stop typing or on `Enter`. select / set columns get a button that opens the filter popover. `{ operators: true }` puts a condition button (contains, equals, ≥ and so on) on the left of the field. Per column, use the column's `headerFilter`. Not shown when `enableColumnFilter` is `false`. Details are in "Header filter fields (`headerFilters`)". |
 | `headerFilterHeight` | `number` | `headerHeight` | The height (px) of the header filter row (`headerFilters`) (since 1.17.0). When not given, the same height as the column header row. |
@@ -2017,6 +2021,138 @@ The `ctx` of `renderOption` (`GridOptionContext`):
 - Option rows are `optionHeight` tall (28px by default), and taller contents are clipped (the row box is `overflow: hidden`). The searchable, multi-select and time lists render only the visible rows, and a select without search renders every option, so keep `renderOption` light. On touch-first devices, date and time editors opened by double tap / `F2` / `Enter` are the browser's inputs, so `renderCalendar` and the time list's `renderOption` aren't used there.
 - With `renderOption` set, row contents are centered vertically. With `renderCalendar` set, the calendar frame fits the width of its contents (at least 218px, like the built-in one). Tables without them stay as before.
 - In the Solid version the names and shapes are the same, and `ctx` fields return the current value when read (like `renderCell`). Read them inside JSX and the contents follow ↑↓ and month moves. Solid 2.0 JSX renders `aria-pressed={true}` as an attribute without a value (`aria-pressed=""`) and drops it for `false`, so write it as text: `aria-pressed={day.selected ? 'true' : 'false'}`.
+
+### Rendering the contents of menus, notes and the find bar (`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`)
+
+You can render the contents of the right-click menu, the column menu, the note editor and the find bar yourself (since 2.4.0). The frame, position, opening and closing, `Escape` and outside presses, where focus returns, ↑↓ in menus, the inputs (with their keys and IME) and what the items do (whether they can be pressed, whether they are chosen, the action of a press) stay with the grid; you read `ctx`, render the contents and call the actions of `ctx` on presses. When a render function returns `undefined`, that popup (or item) keeps its built-in contents.
+
+| Slot | What it renders | Where it applies |
+| --- | --- | --- |
+| `renderMenu` | The whole menu contents (the items, separators and labels of `ctx.items`) | The right-click menu (`enableContextMenu`; `ctx.menu === 'cell'`) and the column menu (the ⋮ of `enableColumnMenu` and `Alt+↓`; `ctx.menu === 'column'`) |
+| `renderMenuItem` | Only what is inside the button of a pressable item (icon, label, keys) | The same two menus (not used in a menu whose contents `renderMenu` returned) |
+| `renderNoteEditor` | The contents of the note editor (title, where the input goes, buttons) | The note editor of `cellNotes` (the right-click "Note" item, `Shift+F2`, `openCellNote`) |
+| `renderFindBar` | The contents of the find bar (where the input goes, the count, buttons, the replace row) | The `find` bar (`Ctrl/Cmd+F`, `Ctrl+H`, `openFind`) |
+
+```tsx
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  enableContextMenu="standard"
+  cellNotes={notes}
+  onCellNotesChange={setNotes}
+  // Only the contents of pressable items (the button, role and what a press does stay with the built-in menu)
+  renderMenuItem={(item) => (item.danger ? <span className="danger">{item.label}</span> : undefined)}
+  // Note editor: place the grid's input (ctx.input) once
+  renderNoteEditor={(ctx) => (
+    <div className="my-note">
+      <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+      {ctx.input}
+      {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
+      <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
+      {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+    </div>
+  )}
+/>
+```
+
+An example that renders the whole menu with `renderMenu` (pressable items use `role="menuitem"`, choice items `role="menuitemradio"` with `aria-checked`; the column pin submenu `kind: 'submenu'` is laid out in place):
+
+```tsx
+const menuButton = (item: GridMenuActionItem) => (
+  <button key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} disabled={item.disabled} onClick={item.select}>
+    {item.label}
+    {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+  </button>
+);
+
+renderMenu={(ctx) => (
+  <div className="my-menu">
+    {ctx.items.map((item) => {
+      switch (item.kind) {
+        case 'separator': return <hr key={item.id} />;
+        case 'label': return <div key={item.id} className="my-menu-label">{item.label}</div>;
+        case 'custom': return <div key={item.id}>{item.content}</div>;
+        case 'submenu': return (
+          <div key={item.id} role="group" aria-label={item.label}>
+            {item.items.map((sub) => (sub.kind === 'action' ? menuButton(sub) : null))}
+          </div>
+        );
+        default: return menuButton(item);
+      }
+    })}
+  </div>
+)}
+```
+
+An example that renders the find bar contents with `renderFindBar` (the replace row is `ctx.replace` with `find={{ replace: true }}`):
+
+```tsx
+renderFindBar={(ctx) => (
+  <div className="my-find">
+    {ctx.replace ? <button type="button" aria-expanded={ctx.replace.open} onClick={ctx.replace.toggle}>{ctx.replace.texts.toggle}</button> : null}
+    {ctx.input}
+    <span>{ctx.countText}</span>
+    <button type="button" aria-label={ctx.texts.previous} onClick={ctx.prev}>↑</button>
+    <button type="button" aria-label={ctx.texts.next} onClick={ctx.next}>↓</button>
+    <button type="button" aria-label={ctx.texts.close} onClick={ctx.close}>×</button>
+    {ctx.replace?.open ? (
+      <div className="my-replace">
+        {ctx.replace.input}
+        <button type="button" disabled={!ctx.replace.canReplace} onClick={ctx.replace.replace}>{ctx.replace.texts.replace}</button>
+        <button type="button" onClick={ctx.replace.replaceAll}>{ctx.replace.texts.replaceAll}</button>
+        <label><input type="checkbox" checked={ctx.replace.scope.enabled} onChange={(event) => ctx.replace?.scope.set(event.currentTarget.checked)} /> {ctx.replace.texts.inSelection}</label>
+        {ctx.replace.message ? <span>{ctx.replace.message}</span> : null}
+      </div>
+    ) : null}
+  </div>
+)}
+```
+
+The `ctx` of `renderMenu` (`GridMenuContext<T>`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `menu` / `columnKey` | `'cell' \| 'column'` / `string \| null` | Which menu it is, and the column key (for the right-click menu the column of the pressed cell; `null` on row numbers). |
+| `title` | `string` | The column name for the column menu, the accessible name for the right-click menu (「セルのメニュー」"Cell menu" / 「行のメニュー」"Row menu"). The grid puts it on the frame's `aria-label`. |
+| `items` | `readonly GridMenuItem[]` | The items to show (in order). `kind` is `'action'` (a pressable item), `'submenu'` (the column pin submenu; its `items` are "don't pin / pin left / pin right"), `'separator'`, `'label'` (a heading) or `'custom'` (the contents `content` of a `custom` item from `getContextMenuItems`). |
+| `params` | `GridContextMenuParams<T> \| null` | The context of the right-click menu (the same as what `getContextMenuItems` receives). `null` for the column menu. |
+| `close()` / `texts.close` | function / `string` | Closes and returns focus to the grid; the text of a close button. |
+
+Pressable items (`GridMenuActionItem`; also the first argument of `renderMenuItem`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` / `name` | `string` / `GridMenuItemName \| undefined` | The item id, and the name of a built-in item (the standard right-click items use the same names as `GridContextMenuItemName` such as `'copy'` / `'insertRowBelow'`, plus `'noteDelete'` for deleting a note; the column menu uses `'filter'` / `'sortAscending'` / `'sortDescending'` / `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pinNone'` / `'pinLeft'` / `'pinRight'` / `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`). Items added with `getContextMenuItems` have no `name`. |
+| `label` / `icon` / `shortcut` / `hint` | node / node / `string` / `string` | The label, the icon of an added item, the key text shown on the right (`'Ctrl+C'` and so on; display only), and a note (why it cannot be pressed and so on; the built-in menu shows it as a tooltip). |
+| `disabled` / `danger` / `checked` | `boolean` / `boolean` / `boolean \| undefined` | Whether it cannot be pressed, whether it is a highlighted item such as a delete, and whether a choice item (sort direction, column pin) is chosen (absent for non-choice items). |
+| `select()` | function | Runs it and closes the menu (does nothing for items that cannot be pressed). |
+
+The `ctx` of `renderNoteEditor` (`GridNoteEditorContext`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `rowKey` / `columnKey` / `cellLabel` | `GridRowKey` / `string` / `string` | Which cell's note it is, and the cell address text (「担当 3」 "Owner 3" and so on). |
+| `readOnly` / `hasNote` | `boolean` | Whether it is view only (a cell you cannot write, a read-only note), and whether there was a note when it opened (whether to show "Delete"). |
+| `input` | node | The grid's input (`textarea`). Place it once somewhere in your contents. The grid puts on the accessible name, the hint description (`aria-describedby`) and `readOnly` when view only. |
+| `save()` / `remove()` / `cancel()` | function | Saves and closes (just closes when nothing changed; saving it empty deletes the note), deletes the note and closes, closes without saving. |
+| `texts` | `GridNoteEditorTexts` | `title` / `label` / `hint` / `readOnlyHint` / `save` / `delete` / `close` (as in the `noteEditor*` keys of `localeText`). |
+
+The `ctx` of `renderFindBar` (`GridFindBarContext`):
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `query` / `count` / `current` | `string` / `number` / `number \| null` | The typed text, the number of matches, and the current match (from 1; `null` when there are no matches). |
+| `searching` / `truncated` / `countText` | `boolean` / `boolean` / `string` | Whether it is still searching, whether there were too many matches to count them all, and the count text (「2 / 5」, 「該当なし」 "No results", 「検索中…」 "Searching…"; empty when nothing is typed). |
+| `input` | node | The find input (the grid's). Place it once somewhere in your contents. `Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H` and IME stay with the grid. |
+| `next()` / `prev()` / `close()` | function | Goes to the next match, to the previous match, and closes and returns focus to the grid. |
+| `texts` | `GridFindBarTexts` | `label` / `previous` / `previousHint` / `next` / `nextHint` / `close` / `closeHint` (as in the `find*` keys of `localeText`). |
+| `replace` | `GridFindReplaceContext \| null` | The replace row (only when replacing is available with `find={{ replace: true }}`; otherwise `null`). `open` / `toggle()` (whether it is open, open and close), `input` (the input for the replacement text; place it once while open), `canReplace` / `running`, `replace()` (replaces the current match and moves on) / `replaceAll()`, `scope` (`{ enabled, set(enabled) }`; "In selection"; turning it on without two or more selected cells does not turn it on and shows a notice), `message` (the replace notice; `null` when none), `texts` (`toggle` / `toggleHint` / `replace` / `replaceHint` / `replaceAll` / `inSelection`). |
+
+- **Pressable menu items are `<button type="button" role="menuitem">`** (choice items `role="menuitemradio"` with `aria-checked`) and call `item.select()` when pressed. ↑↓ / `Home` / `End` move through elements with these roles, skipping ones that cannot be pressed (`disabled` / `aria-disabled="true"`). The grid puts `role="menu"` and `aria-label` on the frame.
+- **Place `ctx.input` only once** (notes and the find bar; do not move it elsewhere on a re-render). If you place your own `<input>`, what is typed does not reach the grid. In the note editor `Tab` moves through the pressable parts inside it, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) and pressing outside save. In the find bar `Escape` closes it from anywhere in the bar.
+- **Take accessible names from `ctx`** (`title` / `texts` / `item.label`). The grid keeps the announcements of counts, replace notices and the note hint in invisible text, so you do not need to add `aria-live` to your contents.
+- The frame of rendered contents fits the contents (up to the viewport width - 16px for menus and the note editor, and the grid width - 20px for the find bar). Grids that do not use these slots and popups whose render function returned `undefined` stay as before.
+- The Solid version uses the same names and shapes, and the fields of `ctx` give the current value when read (like `renderCell`). Read them inside JSX and the contents follow the count and the opening and closing of the replace row. Write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0's JSX writes `true` as an attribute with no value).
 
 ## Per-part slots (`classNames` / `GridSlotProps`)
 

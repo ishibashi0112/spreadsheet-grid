@@ -1,9 +1,11 @@
 ---
 title: ポップアップの中身を描く
-description: カレンダーと候補の一覧の中身を自分で描く口(renderCalendar / renderCalendarDay / renderOption / optionHeight)
+description: カレンダー・候補の一覧・メニュー・メモの画面・検索バーの中身を自分で描く口(renderCalendar / renderCalendarDay / renderOption / optionHeight / renderMenu / renderMenuItem / renderNoteEditor / renderFindBar)
 ---
 
 カレンダー(日付・日時のエディタと列フィルターの日付の欄)と候補の一覧(select・検索つき・複数選択のエディタと時刻の一覧)の中身を、自分で描けます(2.3.0 から)。開け閉め・位置・キー・フォーカスと IME・値の検査と確定・元に戻すはグリッドが持ったままなので、描くのは見た目だけです。デザインシステムの見た目に合わせたい、休日に印を付けたい、候補に色や 2 行目を出したい、というときに使います。
+
+2.4.0 からは、右クリックのメニュー・列メニュー・メモの画面・検索バーの中身も描けます([メニュー・メモ・検索バー](#メニューメモ検索バー240-から))。
 
 ## デモ(訪問の予定表)
 
@@ -13,7 +15,7 @@ description: カレンダーと候補の一覧の中身を自分で描く口(ren
 - **日のマスと候補の行** — `renderCalendarDay` で日曜を赤・土曜を青にし、年末年始の休業日に点を付けます(並び・ボタン・キーは内製のまま)。`renderOption` で担当の候補に色の印と所属の 2 行目を出し、`optionHeight={40}` で行を高くします。時間の列の時刻の一覧も同じ `renderOption` で、`ctx.list === 'time'` で見分けています。担当のセルで「さとう」と打つと、検索で絞った候補もこの形で出ます。
 - **カレンダーまるごと** — `renderCalendar` で丸いマスのカレンダーを一から描きます。見出しを押すと月の段・年の段になり、`↑` `↓` `←` `→` と `Enter`、`12/24` のような打ち方はそのまま効きます(グリッドが持っているため)。
 
-## 3 つの口
+## カレンダーと候補の一覧の 3 つの口
 
 | 口 | 描くもの | 効く所 |
 | --- | --- | --- |
@@ -108,7 +110,122 @@ const renderOption = (ctx: GridOptionContext) => {
 - カレンダーの中の `Escape` は、セルのエディタではエディタを閉じ、列フィルターの日付の欄ではカレンダーだけを閉じます(内製と同じ)。
 - 色はグリッドのトークン(`--ssg-*`)か自分の CSS で付けます。ポップアップは表の外(`body` の下など)に出るので、表の中だけに効くセレクタは届きません。
 
+## メニュー・メモ・検索バー(2.4.0 から)
+
+右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描く口です。枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・メニューの `↑` `↓` `Home` `End`・入力欄(とそのキーと IME)・項目の動き(押せるか・選ばれているか・押したときの操作)・読み上げの知らせはグリッドが持ったままです。
+
+<PopupSlotsMenusDemo />
+
+- **既定** — 口を書かない表。今までどおりのメニュー・メモの画面・検索バーです。
+- **項目の中身** — `renderMenuItem` で、右クリックのメニューと列メニューの押せる項目にアイコンとキー(`Ctrl+C` など)を描きます。並び・区切り・ボタン・キー操作は内製のメニューのままです。
+- **まるごと** — `renderMenu` でメニューの中身を一から描き(列の固定はアイコンを 3 つ横に並べる)、`renderNoteEditor` で付箋の色のメモの画面を、`renderFindBar` でアイコンのボタンの検索バーを描きます。入力欄はグリッドのものを置くので、打ち方・IME・`Ctrl+Enter` の保存・`Enter` で次の当たり・`Ctrl+H` の置換の段はそのまま効きます。
+
+| 口 | 描くもの | 効く所 |
+| --- | --- | --- |
+| `renderMenu(ctx)` | メニューの中身まるごと(`ctx.items` の項目・区切り・見出し) | 右クリックのメニュー(`ctx.menu === 'cell'`)、列メニュー(`ctx.menu === 'column'`) |
+| `renderMenuItem(item, ctx)` | 押せる項目のボタンの中だけ(アイコン・名前・キー) | 同じ 2 つのメニュー(`renderMenu` が中身を返したメニューでは使わない) |
+| `renderNoteEditor(ctx)` | メモの画面の中身 | `cellNotes` のメモの画面(右クリックの「メモ」・`Shift+F2`・`openCellNote`) |
+| `renderFindBar(ctx)` | 検索バーの中身(`find={{ replace: true }}` なら置換の段も) | `find` の検索バー(`Ctrl/Cmd+F`・`Ctrl+H`・`openFind`) |
+
+どの口も、描く関数が `undefined` を返すとそのポップアップ(項目)は今までの中身です(列メニューだけ自分で描く、足した項目だけ今までどおり、など)。
+
+```tsx tab="React"
+import {
+  SpreadsheetGrid,
+  type GridMenuActionItem,
+  type GridNoteEditorContext,
+} from '@ishibashi0112/spreadsheet-grid';
+import { Copy, Scissors, Trash2 } from 'lucide-react';
+
+const icons = { cut: Scissors, copy: Copy, deleteRows: Trash2 };
+
+// 押せる項目の中身だけ(ボタン・役割・押したときの動きは内製のメニュー)
+const renderMenuItem = (item: GridMenuActionItem) => {
+  const Icon = item.name && item.name in icons ? icons[item.name as keyof typeof icons] : null;
+  return (
+    <span className="item">
+      {Icon ? <Icon size={14} aria-hidden="true" /> : <span className="no-icon" />}
+      <span className={item.danger ? 'danger' : undefined}>{item.label}</span>
+      {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+    </span>
+  );
+};
+
+// メモの画面: 入力欄はグリッドのもの(ctx.input)を 1 回置く
+const renderNoteEditor = (ctx: GridNoteEditorContext) => (
+  <div className="note">
+    <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+    {ctx.input}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+  </div>
+);
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard"
+  cellNotes={notes}
+  onCellNotesChange={setNotes}
+  renderMenuItem={renderMenuItem}
+  renderNoteEditor={renderNoteEditor}
+/>;
+```
+```tsx tab="Solid"
+import {
+  SpreadsheetGrid,
+  type GridMenuActionItem,
+  type GridNoteEditorContext,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const icons: Record<string, string> = { cut: '✂', copy: '⧉', deleteRows: '🗑' };
+
+// ctx と item の項目は読んだときの今の値。JSX の中で読むと、押せるか・件数などに中身が付いてくる
+const renderMenuItem = (item: GridMenuActionItem) => (
+  <span class="item">
+    <span aria-hidden="true" class="icon">{icons[item.name ?? ''] ?? ''}</span>
+    <span class={item.danger ? 'danger' : undefined}>{item.label}</span>
+    {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+  </span>
+);
+
+const renderNoteEditor = (ctx: GridNoteEditorContext) => (
+  <div class="note">
+    <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+    {ctx.input}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+  </div>
+);
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard"
+  cellNotes={notes()}
+  onCellNotesChange={setNotes}
+  renderMenuItem={renderMenuItem}
+  renderNoteEditor={renderNoteEditor}
+/>;
+```
+
+`renderMenu` でメニューの中身をまるごと描くときは `ctx.items` を並べ、押せる項目(`kind: 'action'`)は `<button type="button" role="menuitem">`(並べ替えの向き・列の固定のような選ぶ項目は `role="menuitemradio"` と `aria-checked`)で描いて、押されたら `item.select()` を呼びます。列の固定は小メニューの項目(`kind: 'submenu'`)で、中の 3 つ(固定しない / 左に固定 / 右に固定)をその場に並べます。`renderFindBar` は `ctx.input`・`ctx.countText`・`ctx.next()` / `ctx.prev()` / `ctx.close()` と、置換の段の `ctx.replace` を使います。例と `ctx` の項目の一覧は [API リファレンスの「メニュー・メモ・検索バーの中身を描く」](/docs/api/props#メニューメモ検索バーの中身を描くrendermenu--rendermenuitem--rendernoteeditor--renderfindbar)にあります。
+
+守ること:
+
+- **メニューの押せる項目は `role="menuitem"` のボタン**にします。`↑` `↓` `Home` `End` はこの役割の要素を、押せない要素(`disabled` / `aria-disabled="true"`)を飛ばして回ります。枠の `role="menu"` と読み上げの名前はグリッドが付けます。
+- **入力欄は `ctx.input` を 1 回だけ置きます**(メモの画面と検索バー。描き直しで別の場所へ移さない)。自分の `<input>` を置くと、打った文字はグリッドに届きません。メモの画面の `Tab` は画面の中の押せる所を回り、`Escape` はやめる、`Ctrl+Enter`(Mac は `⌘+Enter`)と画面の外を押すと保存します。
+- **読み上げの名前は `ctx` から**取ります(`title` / `texts` / `item.label`)。件数・置換の知らせ・メモの案内の読み上げはグリッドが見えない文で残すので、描いた中身に `aria-live` を足しません。
+- 描いた中身の枠は中身の幅に合わせます(メニューとメモの画面は画面の幅 - 16px、検索バーは表の幅 - 20px まで)。
+- Solid 版では `aria-checked` / `aria-expanded` を `'true'` / `'false'` の文字で書きます(Solid 2.0 の JSX は `true` を値の無い属性にします)。
+
 ## ほかの口との違い
 
-- エディタそのものを替えたいときは [custom エディタ](/docs/guides/editing)、列フィルターの日付の欄の入力欄を替えたいときは `renderFilterDateInput` を使います。この 3 つの口は、グリッドの動きはそのままで中身の見た目だけを替えるものです。
-- 表の面の見た目を一から作るときは [見た目を一から作る](/docs/guides/unstyled)(`style.base.css`)と組み合わせます。`style.base.css` でもポップアップの見た目は残るので、中身だけをこの口で替えられます。
+- エディタそのものを替えたいときは [custom エディタ](/docs/guides/editing)、列フィルターの日付の欄の入力欄を替えたいときは `renderFilterDateInput` を使います。このページの口は、グリッドの動きはそのままで中身の見た目だけを替えるものです。
+- 表の面の見た目を一から作るときは [見た目を一から作る](/docs/guides/unstyled)(`style.base.css`)と組み合わせます。`style.base.css` でもポップアップの見た目は残るので、中身だけをこのページの口で替えられます。

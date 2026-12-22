@@ -6859,25 +6859,45 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //   枠・位置・開け閉め・キー・フォーカス・入力欄・項目の動きはグリッドが持ちます(型の上のコメント)。undefined を返すとその
   //   ポップアップは内製の中身のままです。
   /**
-   * **メニューの中身を描く口**(2.4.0 から)。
+   * **メニューの中身を描く口**(2.4.0 から)。右クリックのメニュー(`enableContextMenu`)
+   * と列メニュー(`enableColumnMenu` の ⋮ と `Alt+↓`)の中身をまるごと描く。`ctx.menu` が `'cell'` /
+   * `'column'`、`ctx.items`
+   * が出す項目(並び・区切り・押せるか・選ばれているかはグリッドが決めたもの)。
+   * 枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・↑↓ / `Home` /
+   * `End`・項目の動きはグリッドのまま。押せる項目は `<button role="menuitem">` で描いて
+   * `item.select()` を呼ぶ。`undefined` を返すとそのメニューは内製の中身。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
    *
    * @defaultValue 内製のメニュー
    */
   renderMenu?: ((ctx: GridMenuContext<T, F>) => F['node'] | undefined) | undefined;
   /**
-   * **メニューの項目の中身だけを描く口**(2.4.0 から)。
+   * **メニューの項目の中身だけを描く口**(2.4.0 から)。2
+   * つのメニューの押せる項目のボタンの中(アイコン・名前・キー)だけを描き、
+   * ボタン・役割・押したときの動き・キー操作は内製のメニューのまま。`undefined`
+   * を返すとその項目は内製の中身。`renderMenu` が中身を返したメニューでは使わない。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
    *
    * @defaultValue アイコンの枠と名前(とキー)
    */
   renderMenuItem?: ((item: GridMenuActionItem<F>, ctx: GridMenuItemContext) => F['node'] | undefined) | undefined;
   /**
-   * **メモの画面の中身を描く口**(2.4.0 から)。
+   * **メモの画面の中身を描く口**(2.4.0 から)。`cellNotes` のメモの画面(右クリックの「メモ」
+   * ・`Shift+F2`・`openCellNote`)の中身を描く。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、
+   * ボタンで `ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼ぶ。枠・位置・`Ctrl+Enter`
+   * の保存・`Escape`・外を押したときの保存・`Tab` の行き来・開くまでに打ったキーはグリッドのまま。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
    *
    * @defaultValue 内製のメモの画面
    */
   renderNoteEditor?: ((ctx: GridNoteEditorContext<F>) => F['node'] | undefined) | undefined;
   /**
-   * **検索バーの中身を描く口**(2.4.0 から)。
+   * **検索バーの中身を描く口**(2.4.0 から)。`find` の検索バーの中身を描く。
+   * 入力欄はグリッドのもの(`ctx.input`。置換の段は `ctx.replace.input`)を置き、件数の文字・次へ /
+   * 前へ / 閉じる・置換の操作を `ctx` から使う。枠(右上の位置・`role="search"`)
+   * ・入力欄のキー(`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`)と
+   * IME・数え方・置換の規則・件数と知らせの読み上げはグリッドのまま。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
    *
    * @defaultValue 内製の検索バー
    */
