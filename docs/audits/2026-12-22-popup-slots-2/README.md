@@ -28,7 +28,7 @@
 | 5 | 検索バー(`renderFindBar`。置換の段は `ctx.replace`) | 済み(枠 `role="search"`・位置・枠の `Esc` / `Ctrl+H` と入力欄 2 つはグリッドのまま。描いた中身の枠は `.ssg-find-bar--custom`、件数と置換の知らせの読み上げは見えない文で残す。置換の段の入力欄は今の段と同じ部品(React 版 `GridFindReplaceInput`・Solid 版も同じ名前)、ctx は `findReplaceFeature` の `buildFindReplaceSlot`(React 版)/ `createFindReplaceSlot`(Solid 版)が作るので置換の機能が無い `/lite` には入らない。「選んだ範囲だけ」を範囲なしで入れると知らせ(今のチェックボックスと同じ)。同じ 2 つのテスト) |
 | 6 | テスト・型のテスト・API リファレンス(日本語・英語)・ガイドとデモ・CHANGELOG・Skill | 済み(型のテスト `type-tests/src/popupSlots2.tsx`・`type-tests/solid/src/popupSlots2.tsx`。API リファレンスに props の 4 行と節「メニュー・メモ・検索バーの中身を描く」(英語は「Rendering the contents of menus, notes and the find bar」)を足して `docs:api` / `docs:jsdoc`。Skill の表(React 版・Solid 版)に 1 行。ガイド `guides/popup-slots` に節「メニュー・メモ・検索バー(2.4.0 から)」とデモ `PopupSlotsMenusDemo`(既定 / 項目の中身 = `renderMenuItem` のアイコンとキー / まるごと = `renderMenu` + `renderNoteEditor` + `renderFindBar`。色はグリッドのトークン)、プレイグラウンドのスイッチ「ポップアップの中身を描く」に `renderMenuItem` を足した。サイトのビルドを通し、デモを Chromium のライトとダークで開いて右クリックのメニュー・列メニュー・`Shift+F2`・`Ctrl+H` を確かめた) |
 | 7 | 全ゲート・別視点の見直し・ハーネス(3 つのブラウザ)・実アプリ 3 本・2.3.0 との比較 | 済み(下の「別視点の見直し」「ハーネス」「実アプリでの点検」「2.3.0 との回帰比較」「大きさ」)。ゲートは大きさの上限のほか通過 |
-| 8 | PR | 済み。PR #130。大きさの上限は 2026-12-22 のカードでユーザーの OK を得て、超えた 6 つを実測 + 0.5KB(切り上げ)にした(下の「大きさ」)。ドキュメントの大きさの数字も新しい値へ(React 版 約 301KB・Solid 版 約 328KB ほか) |
+| 8 | PR | 済み。PR #130(2026-12-22 に main へ。2.4.0 で公開)。大きさの上限は 2026-12-22 のカードでユーザーの OK を得て、超えた 6 つを実測 + 0.5KB(切り上げ)にした(下の「大きさ」)。ドキュメントの大きさの数字も新しい値へ(React 版 約 301KB・Solid 版 約 328KB ほか) |
 
 ## 別視点の見直し
 
