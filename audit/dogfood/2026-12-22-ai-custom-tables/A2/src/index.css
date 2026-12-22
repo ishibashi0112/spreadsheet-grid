@@ -1,0 +1,5 @@
+.app { max-width: 1000px; margin: 0 auto; padding: 24px; font-family: system-ui, sans-serif; }
+.dark body { background: #111; color: #eee; }
+.badge { border-radius: 4px; padding: 1px 6px; color: #fff; font-size: 12px; }
+.ok { background: #15803d; } .warn { background: #b45309; } .stop { background: #b91c1c; }
+.range { display: grid; gap: 6px; width: 180px; }
