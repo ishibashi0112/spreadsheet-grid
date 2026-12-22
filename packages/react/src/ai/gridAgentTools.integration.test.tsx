@@ -168,6 +168,7 @@ describe('createGridAgentTools', () => {
       '___table_open_rows',
       '___table_go_to_row',
       '___table_read_rows',
+      '___table_find_rows',
       '___table_read_changes',
       '___table_read_selection',
       '___table_select_rows',
@@ -275,6 +276,11 @@ describe('createGridAgentTools', () => {
       ],
       more: true,
     });
+    // 追加(2.6.0): 同じ許可で、列の文字で探して数える道具も使える(見せない列では探せない)。
+    const all = { where: [], totals: null, groupBy: null, start: 0, count: 0, columns: null };
+    const found = await call('inventory_find_rows', { ...all, groupBy: 'name' });
+    expect(found).toMatchObject({ ok: true, matched: (output.rowCounts as { shown: number }).shown, rows: [] });
+    expect((await call('inventory_find_rows', { ...all, groupBy: 'cost' })).ok).toBe(false);
     const picked = await call('inventory_read_rows', { start: 0, count: 1, columns: ['name'] });
     expect(picked).toMatchObject({ columns: ['name'], rows: [{ key: 'P-004', cells: ['チェア'] }] });
     expect((await call('inventory_read_rows', { start: 0, count: 1, columns: ['cost'] })).ok).toBe(false);
@@ -416,6 +422,7 @@ describe('useGridAgentTools', () => {
       'inventory_open_rows',
       'inventory_go_to_row',
       'inventory_read_rows',
+      'inventory_find_rows',
       'inventory_read_changes',
       'inventory_select_rows',
       'inventory_set_cells',

@@ -20,6 +20,7 @@
   - 列の `ai.filter`(`{ description, schema, parse }`): 自前の絞り込み(`filterType: 'custom'`)を AI に使わせます。`schema` は JSON Schema か、Zod 4.2 以降などの Standard JSON Schema に対応した部品です。エージェントの道具と `GridAskBar` / `useGridAsk` の両方で効きます。
   - 列の `ai.hint`: 列の補足(道具の `columnHints` が先)。
   - 道具のオプション `actions`: アプリの独自の操作(「承認する」など)を AI の道具 `<name>_<操作の名前>` にします。行う前に必ず `confirm` で人に聞き、`confirm` が無ければ行いません(`readOnly: true` / `confirm: false` の操作を除く)。
+  - 道具 `<name>_find_rows`(`readRows` を許すと出ます): 列の文字で行を探し、数え、合計・平均・最小・最大を出します(まとまりごとにも)。絞り込みの無い列でも使え、画面は変えません。計算は表がするので、AI が行を 1 つずつ読んで数え間違えることがなくなります。
   - `/testing` の `findAiGaps(container, tools)`: 画面に見えているのに AI に伝わっていない所(セルの文字・ボタン・絞り込み)を返します。
   - ハンドルの `getRow(rowKey)`: 行キーから行のオブジェクトを返します。
   - 型 `GridColumnAi` / `GridColumnAiFilter` / `GridAiSchema` / `GridAiReadValue`、`/ai` の `GridAgentAction` / `GridAgentActionContext` / `GridAskCustomFilter`。

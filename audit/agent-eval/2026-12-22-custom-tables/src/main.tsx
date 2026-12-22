@@ -259,7 +259,7 @@ function App() {
   const [apiKey, setApiKey] = useState(() => localStorage.getItem(KEY_STORAGE) ?? '');
   const [remember, setRemember] = useState(() => localStorage.getItem(KEY_STORAGE) !== null);
   const [models, setModels] = useState<string[]>(MODELS.map((m) => m.id));
-  const [effort, setEffort] = useState<RunSettings['effort']>('medium');
+  const [effort, setEffort] = useState<RunSettings['effort']>('low');
   const [strict, setStrict] = useState(false);
   const [caseSet, setCaseSet] = useState<CaseSet>('complex');
   const [caseFilter, setCaseFilter] = useState('');
@@ -272,7 +272,7 @@ function App() {
   const recordsRef = useRef<Record<string, RunRecord>>({});
   const definitionsRef = useRef<Record<string, unknown>>({});
   const settingsRef = useRef<RunSettings & { models: string[]; startedAt: string }>({
-    effort: 'medium',
+    effort: 'low',
     strict: false,
     maxRounds: 24,
     models: [],
@@ -437,7 +437,7 @@ function App() {
         <label>
           頼みの組
           <select value={caseSet} disabled={running} onChange={(event) => setCaseSet(event.currentTarget.value as CaseSet)}>
-            <option value="complex">複雑な頼み(C1〜C15 と、直した所の 3 件)</option>
+            <option value="complex">複雑な頼み(C1〜C17 と、直した所の 3 件)</option>
             <option value="first">1 回目の 27 件</option>
             <option value="all">すべて</option>
           </select>

@@ -113,6 +113,24 @@ check(
   JSON.stringify(read.rows.map((row) => row.actions)) === '[["approve"],[],[]]',
   read.rows.map((row) => row.actions),
 );
+// 追加(2.6.0): 列の文字で探して数える道具。画面と同じ文字(ai.read)で当たり、行ごとの操作も返り、見え方は変わらない。
+const everyRow = await run(page, 'read_rows', { start: 0, count: 100, columns: ['status'] });
+const statusText = everyRow.rows?.[0]?.cells[0];
+const found = await run(page, 'find_rows', {
+  where: [{ column: 'status', op: 'equals', values: [statusText] }],
+  totals: null,
+  groupBy: 'status',
+  start: 0,
+  count: 5,
+  columns: ['status'],
+});
+const statusCount = everyRow.rows?.filter((row) => row.cells[0] === statusText).length;
+check(
+  'find_rows: 画面の状態の文字で探した行が、自分で数えた行と同じで、件数は変わらない',
+  everyRow.more === false && found.ok === true && found.matched === statusCount && found.groups?.[0]?.rows === statusCount &&
+    found.rows.every((row) => row.cells[0] === statusText) && found.rowCounts.shown === everyRow.rowCounts.shown,
+  { statusText, statusCount, found },
+);
 const counted = await run(page, 'count');
 check('何も変えない操作は聞かずに結果を返す', counted.ok === true && counted.result?.waiting === 100 && (await page.evaluate(() => window.__asked.length)) === 0, counted);
 

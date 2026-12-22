@@ -43,6 +43,7 @@ Tool names follow `name` (default `'grid'`). The top 6 are always shown, and the
 | `<name>_open_rows` | Opens or closes tree rows, row groups, detail rows and column groups |
 | `<name>_go_to_row` | Scrolls to the row by row key or display position and selects a cell (opens closed tree parents) |
 | `<name>_read_rows` (`readRows`) | Reads rows in the current order as text (up to 50 rows at a time; only multi-select columns give an array of names; tree rows add their level and parent, rows inside groups their group path) |
+| `<name>_find_rows` (`readRows`) | Finds, counts and totals rows by the text in their cells (the table does the math; works on columns that can't be filtered, and the screen doesn't change), such as "total the amounts waiting for approval per department" |
 | `<name>_read_changes` (`readRows`) | Reads the unsaved changes (`trackChanges`): the saved and current values of changed cells, and added and removed rows |
 | `<name>_read_selection` (`readSelection`) | Reads the selected cells as text (up to 500 cells; with [multiple ranges](/en/docs/guides/multi-range-selection) selected, `ranges` holds each range) |
 | `<name>_select_rows` (`allowRowSelection`) | Changes row selection (the checkboxes beside the row numbers) |
@@ -77,7 +78,7 @@ useGridAgentTools({
   columnGroups, // to open and close column groups by name (the same value as the grid)
   allowColumnLayout: true, // column pins and order can change too
   allowRowSelection: true, // select_rows (row selection)
-  readRows: true, // read_rows and read_changes
+  readRows: true, // read_rows, find_rows and read_changes
   editCells: true, // set_cells and revert_changes
 });
 ```
@@ -91,7 +92,7 @@ createGridAgentTools({
   },
   allowColumnLayout: true, // column pins and order can change too
   allowRowSelection: true, // select_rows (row selection)
-  readRows: true, // read_rows and read_changes
+  readRows: true, // read_rows, find_rows and read_changes
   editCells: true, // set_cells and revert_changes
 });
 ```

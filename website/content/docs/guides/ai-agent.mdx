@@ -43,6 +43,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_open_rows` | ツリーの行・行のグループ・展開行・列のグループを開く・閉じる |
 | `<name>_go_to_row` | 行キーか表示の位置でその行へスクロールし、セルを選ぶ(閉じたツリーの親は開く) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 50 行まで。複数選択の列だけは名前の配列。ツリーの行は深さと親、グループの中の行はグループの道筋も) |
+| `<name>_find_rows`(`readRows`) | 列の文字で行を探し、数え、合計する(計算は表がする。絞り込みの無い列でも使え、画面は変えない)。「承認待ちの金額を部署ごとに合計して」など |
 | `<name>_read_changes`(`readRows`) | 未保存の変更(`trackChanges`)を読む。変えたセルの保存済みの値と今の値、足した行と消した行 |
 | `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(500 セルまで。[複数の範囲](/docs/guides/multi-range-selection)を選んでいるときは `ranges` に範囲ごと) |
 | `<name>_select_rows`(`allowRowSelection`) | 行の選択(行番号の横のチェックボックス)を変える |
@@ -77,7 +78,7 @@ useGridAgentTools({
   columnGroups, // 列のグループの名前で開閉させるとき(グリッドと同じ値)
   allowColumnLayout: true, // 列の固定と並びも変えてよい
   allowRowSelection: true, // select_rows(行の選択)
-  readRows: true, // read_rows と read_changes
+  readRows: true, // read_rows と find_rows と read_changes
   editCells: true, // set_cells と revert_changes
 });
 ```
@@ -91,7 +92,7 @@ createGridAgentTools({
   },
   allowColumnLayout: true, // 列の固定と並びも変えてよい
   allowRowSelection: true, // select_rows(行の選択)
-  readRows: true, // read_rows と read_changes
+  readRows: true, // read_rows と find_rows と read_changes
   editCells: true, // set_cells と revert_changes
 });
 ```

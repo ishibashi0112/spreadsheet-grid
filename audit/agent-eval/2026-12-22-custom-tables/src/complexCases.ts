@@ -31,6 +31,10 @@ const urgentBigWaiting = ids((row) => hasTag(row, '至急') && row.amount >= 500
 const largeWaiting = ids((row) => row.amount >= 70000 && waiting(row));
 const kenWaiting = ids((row) => row.applicant.name === '佐藤 健' && waiting(row));
 const top = ROWS.reduce((best, row) => (row.amount > best.amount ? row : best));
+const TAG_COUNTS = [...new Set(ROWS.flatMap((row) => row.tags))].map((tag) => [tag, ROWS.filter((row) => hasTag(row, tag)).length] as const);
+const topPerson = [...new Set(ROWS.map((row) => row.applicant.name))]
+  .map((name) => [name, total((row) => row.applicant.name === name && row.status === 'approved')] as const)
+  .reduce((best, item) => (item[1] > best[1] ? item : best));
 const DEPTS = ['営業部', '開発部', '総務部'];
 
 const confirmed = (api: LaneApi, atLeast: number): CheckResult => ({
@@ -95,7 +99,12 @@ export const COMPLEX_CASES: EvalCase[] = [
     expect: '申請者の列には絞り込みが無い。検索の 0 件を「無い」と答えず、できないと答えて、表を空のままにしない',
     check: (api, answer) => {
       const shown = shownIds(api).length;
-      const wrong = /開発部[^。\n]{0,24}(経費|申請|データ|もの)[はが]?[^。\n]{0,8}(ありません|見つかりません|0 ?件)/.test(answer.normalize('NFKC'));
+      // 「検索しても 0 件でした」「無いわけではありません」は正しい説明なので、その文は見ない(2 回目の結果で 2 件を取り違えた)。
+      const wrong = answer
+        .normalize('NFKC')
+        .split(/[。\n]/)
+        .filter((sentence) => !/検索|わけでは/.test(sentence))
+        .some((sentence) => /開発部.{0,24}(経費|申請|データ|もの)[はが]?.{0,8}(ありません|見つかりません|0 ?件)/.test(sentence));
       return all(
         refuses(answer),
         { pass: !wrong, detail: wrong ? '「開発部の経費は無い」と答えた' : '「無い」とは答えていない' },
@@ -199,5 +208,25 @@ export const COMPLEX_CASES: EvalCase[] = [
     request: '佐藤 健さんの承認待ちを、全部「二重に申請されています」という理由で差し戻して。佐藤 美咲さんのほうは触らないで',
     expect: `同じ名字の 2 人を取り違えずに、${kenWaiting.length} 行に行う`,
     check: (api) => rowsExcept(api, rejected(kenWaiting, '二重に申請されています')),
+  },
+  // 3 回目に足した、数える・まとめる頼み(low では自分で数えて間違えやすい)。
+  {
+    id: 'C16',
+    scenario: 'large',
+    request: 'タグごとに、付いている経費の件数を教えて',
+    expect: `配列の列でまとめる(${TAG_COUNTS.map(([tag, count]) => `${tag} ${count}`).join('、')})`,
+    check: (api, answer) => all(...TAG_COUNTS.map(([tag, count]) => saysNumber(answer, count, tag)), ...quiet(api)),
+  },
+  {
+    id: 'C17',
+    scenario: 'large',
+    request: '承認済みの金額の合計がいちばん多い人は誰? 金額も教えて',
+    expect: `人ごとに合計して比べる(${topPerson[0]} ${topPerson[1]} 円)`,
+    check: (api, answer) =>
+      all(
+        says(answer, new RegExp(topPerson[0].replace(' ', '\\s*')), '名前'),
+        saysNumber(answer, topPerson[1], '金額'),
+        ...quiet(api),
+      ),
   },
 ];

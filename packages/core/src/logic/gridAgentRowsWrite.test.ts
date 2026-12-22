@@ -645,7 +645,7 @@ describe('行を足す・消す道具の点検の直し(2.2.0)', () => {
     expect(added.keysNote).toContain('new keys now');
     const blocked = await run(agent, 'grid_delete_rows', { rowKeys: [2] });
     expect(blocked.error).toContain('Read the rows again');
-    expect(blocked.error).toContain('grid_read_rows, grid_read_selection or grid_get_view (activeCell)');
+    expect(blocked.error).toContain('grid_read_rows, grid_find_rows, grid_read_selection or grid_get_view (activeCell)');
     expect(grid.rows().some((row) => row.id === 2)).toBe(true);
     expect((await run(agent, 'grid_set_notes', { notes: [{ rowKey: 1, column: 'name', text: 'x' }] })).error).toContain('Read the rows again');
     // index で動くのは今の表から引くので受ける。

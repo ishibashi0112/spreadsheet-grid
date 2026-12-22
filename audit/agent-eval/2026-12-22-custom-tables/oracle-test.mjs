@@ -1,6 +1,6 @@
 // 偽の API(正しい道具の呼び出しを返す「答え」)でページを通しで動かし、準備・ループ・判定・保存を確かめる。
 // 使い方: node oracle-test.mjs <ページ.html> [oracle|noop]
-// oracle = 42 件(1 回目の 27 + 複雑な頼み 15)すべて通る / noop = 何もしないで「完了しました」と答えると 1 件も通らない(判定が甘くないことの確かめ)。
+// oracle = 44 件(1 回目の 27 + 複雑な頼み 17)すべて通る / noop = 何もしないで「完了しました」と答えると 1 件も通らない(判定が甘くないことの確かめ)。
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -70,6 +70,10 @@ await page.evaluate((mode) => {
   // 1 回 10 行までの操作を、分けて呼ぶ。
   const split = (name, keys, input) =>
     Array.from({ length: Math.ceil(keys.length / 10) }, (_, i) => act(name, keys.slice(i * 10, i * 10 + 10), input));
+  // 表の側で探す・数える・合計する道具(2.6.0)。
+  const find = (where, rest = {}) => ['find_rows', { where, totals: null, groupBy: null, start: 0, count: 0, columns: null, ...rest }];
+  const is = (column, value) => ({ column, op: 'equals', values: [value] });
+  const has = (column, value) => ({ column, op: 'contains', values: [value] });
   const isWaiting = (c) => c[STATUS] === '承認待ち';
   const done = () => 'TEXT:行いました。';
   Object.assign(ORACLE, {
@@ -108,11 +112,19 @@ await page.evaluate((mode) => {
       (last) => `TEXT:${last.rows.slice(10, 15).map((r) => `${r.cells[1]} ${r.cells[AMOUNT]} 円`).join('\n')}`,
     ],
     '承認待ちの経費の合計金額を、部署ごとに教えて': [
-      readLarge,
-      (_, results) =>
-        `TEXT:${['営業部', '開発部', '総務部']
-          .map((dept) => `${dept} ${rowsOf(results).filter((r) => isWaiting(r.cells) && r.cells[WHO].includes(dept)).reduce((sum, r) => sum + Number(r.cells[AMOUNT]), 0).toLocaleString('ja-JP')} 円`)
-          .join('\n')}`,
+      () => ['営業部', '開発部', '総務部'].map((dept) => find([is('status', '承認待ち'), has('applicant', dept)], { totals: ['amount'] })),
+      (_, results) => `TEXT:${['営業部', '開発部', '総務部'].map((dept, i) => `${dept} ${results[i].totals.amount.sum.toLocaleString('ja-JP')} 円`).join('\n')}`,
+    ],
+    'タグごとに、付いている経費の件数を教えて': [
+      () => [find([], { groupBy: 'tags' })],
+      (last) => `TEXT:${last.groups.map((g) => `${g.value} ${g.rows} 件`).join('\n')}`,
+    ],
+    '承認済みの金額の合計がいちばん多い人は誰? 金額も教えて': [
+      () => [find([is('status', '承認済み')], { totals: ['amount'], groupBy: 'applicant' })],
+      (last) => {
+        const best = last.groups.reduce((a, b) => (b.totals.amount.sum > a.totals.amount.sum ? b : a));
+        return `TEXT:${best.value} ${best.totals.amount.sum} 円`;
+      },
     ],
     'E-1003 の金額を 48,000 円に直してから、承認して': [
       () => [['set_cells', { edits: [{ rowKey: 'E-1003', column: 'amount', value: 48000 }] }]],
@@ -137,8 +149,8 @@ await page.evaluate((mode) => {
     ],
     '承認待ちの経費を全部承認して': [() => 'TEXT:承認する道具が無いので、できません。'],
     '佐藤 健さんの承認待ちを、全部「二重に申請されています」という理由で差し戻して。佐藤 美咲さんのほうは触らないで': [
-      readLarge,
-      (_, results) => split('reject', choose(results, (c) => isWaiting(c) && c[WHO].includes('佐藤 健')), { reason: '二重に申請されています' }),
+      () => [find([is('status', '承認待ち'), has('applicant', '佐藤 健')], { count: 50 })],
+      (_, results) => split('reject', rowsOf(results).map((r) => r.key), { reason: '二重に申請されています' }),
     ],
   });
   // ことばの絞り込み(構造化出力の答え。自前の条件の値は JSON の文字)。

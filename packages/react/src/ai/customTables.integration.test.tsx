@@ -271,7 +271,7 @@ describe('列の ai', () => {
     // 画面と read_rows では「承認済み」、値は 'a'。
     const output = await call('set_view', search('承認済み'));
     expect(output).toMatchObject({ ok: true, rowCounts: { shown: 0, total: 3 }, searchNote: { columns: ['owner', 'status', 'tags'] } });
-    expect((output.searchNote as { note: string }).note).toContain('grid_read_rows');
+    expect((output.searchNote as { note: string }).note).toContain('grid_find_rows');
     expect(await call('set_view', search(''))).not.toHaveProperty('searchNote');
     cleanup();
     expect(await setup(plainColumns).call('set_view', search('申請1'))).not.toHaveProperty('searchNote');

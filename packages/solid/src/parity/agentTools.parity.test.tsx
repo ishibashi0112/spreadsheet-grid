@@ -128,6 +128,7 @@ describe('React 版と同じエージェントの道具', () => {
         });
         ctx.snapshot('絞り込んで並べた');
         await run('parts_read_rows', { start: 0, count: 10, columns: null });
+        await run('parts_find_rows', { where: [{ column: 'name', op: 'notEquals', values: [''] }], totals: null, groupBy: 'name', start: 0, count: 2, columns: null });
         await run('parts_go_to_row', { rowKey: 'A-1', index: null, column: 'status' });
         ctx.snapshot('A-1 の状態へ移った');
         await run('parts_read_selection', {});
