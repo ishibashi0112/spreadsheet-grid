@@ -22,6 +22,7 @@ import {
   warnIgnoredFilterConditions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnFilterConditions';
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
+import { warnIgnoredCustomFilterItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import type {
   ColumnFilterUiType,
   GridColumn,
@@ -67,6 +68,9 @@ export type FilterPopover<T extends object> = {
   // 追加(1.17.0 / 2 つの条件)
   updateSecondDraft: FilterPopoverController<T>['updateSecondDraft'];
   patchDrafts: FilterPopoverController<T>['patchDrafts'];
+  // 追加(2.5.0 / 列の自前のフィルター画面): 打ちかけの書き換えと、呼んだ時点の開閉の状態(signal はまとめて流れるまで前の値)。
+  updateCustomDraft: FilterPopoverController<T>['updateCustomDraft'];
+  readState: () => HeaderFilterPopoverState | null;
   // 追加(1.17.0 / 見出しのフィルター欄): 列のフィルターの種類('auto' は推定した後。見出しのフィルター欄が列ごとに呼ぶ)。
   resolveColumnFilterType: (column: GridColumn<T>) => ColumnFilterUiType;
 };
@@ -97,6 +101,7 @@ export function createFilterPopover<T extends object>(inputs: FilterPopoverInput
     () => inputs.visibleColumns(),
     (columns) => {
       warnIgnoredFilterConditions(columns);
+      warnIgnoredCustomFilterItems(columns);
     },
   );
 
@@ -163,6 +168,8 @@ export function createFilterPopover<T extends object>(inputs: FilterPopoverInput
     updateDateDraft: controller.updateDateDraft,
     updateSecondDraft: controller.updateSecondDraft,
     patchDrafts: controller.patchDrafts,
+    updateCustomDraft: controller.updateCustomDraft,
+    readState: () => controller.getSnapshot().state,
     resolveColumnFilterType,
   };
 }

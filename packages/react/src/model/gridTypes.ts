@@ -95,6 +95,8 @@ export type GridNoteEditorContext = Core.GridNoteEditorContext<ReactGridTypes>;
 export type GridFindBarContext = Core.GridFindBarContext<ReactGridTypes>;
 /** 検索バーの置換の段(`renderFindBar` の `ctx.replace`)。 */
 export type GridFindReplaceContext = Core.GridFindReplaceContext<ReactGridTypes>;
+/** 列の `renderFilter` へ渡すもの。 */
+export type GridFilterContext = Core.GridFilterContext<ReactGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<ReactGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<ReactGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<ReactGridTypes>;

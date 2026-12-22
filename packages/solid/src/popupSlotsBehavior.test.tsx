@@ -13,7 +13,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core';
 import { FilterDateField } from './view/FilterDateField';
 import { FilterDateColumnContext, PopupSlotsContext, type PopupSlots } from './context/popupSlots';
-import { SpreadsheetGrid, type GridColumn, type GridMenuContext, type SpreadsheetGridHandle } from './index';
+import { SpreadsheetGrid, type GridColumn, type GridFilterContext, type GridMenuContext, type SpreadsheetGridHandle } from './index';
 
 beforeAll(() => {
   installJsdomLayoutStubs({ width: 800, height: 400 });
@@ -371,5 +371,195 @@ describe('2 回目の口の ctx(Solid 版)', () => {
     expect(document.querySelectorAll('.my-custom')).toHaveLength(1);
     expect(customRender).toHaveBeenCalledTimes(1);
     expect(renderMenu).toHaveBeenCalled();
+  });
+
+  it.each(['cell', 'column'] as const)('renderMenu: 閉じた後に初めて ctx を読んでも例外にならない(%s)', async (menu) => {
+    const { preloadGridPopups } = await import('./index');
+    await preloadGridPopups();
+    let ctx!: GridMenuContext<FindRow>;
+    const { container } = render(() => (
+      <SpreadsheetGrid<FindRow>
+        rows={findRows}
+        columns={findColumns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={() => {}}
+        enableColumnMenu
+        enableContextMenu
+        getContextMenuItems={() => [{ kind: 'action', id: 'a', label: 'A', onSelect: () => {} }]}
+        renderMenu={(next) => {
+          ctx = next;
+          return <button type="button" role="menuitem" class="my-menu" />;
+        }}
+      />
+    ));
+    flush();
+    if (menu === 'cell') {
+      fireEvent.contextMenu(container.querySelector('.ssg-body-row[data-row-index="0"] [data-ssg-col-key="name"]')!, {
+        button: 2,
+        clientX: 40,
+        clientY: 40,
+      });
+    } else {
+      const button = container.querySelector('[data-ssg-col-key="name"] [aria-haspopup="menu"]')!;
+      fireEvent.pointerDown(button, { button: 0 });
+      fireEvent.click(button);
+    }
+    await settle();
+    fireEvent.keyDown(document.querySelector('.my-menu')!, { key: 'Escape' });
+    await settle();
+    expect(document.querySelector('.my-menu')).toBeNull();
+    expect(ctx.menu).toBe(menu);
+    expect(ctx.columnKey).toBe('name');
+    expect(ctx.items.length).toBeGreaterThan(0);
+    expect(() => ctx.close()).not.toThrow();
+  });
+});
+
+// 追加(2.5.0 / 3 回目): 列の renderFilter。
+describe('列の自前のフィルター画面(Solid 版)', () => {
+  type FilterRow = { id: number; status: string };
+  const filterRows: FilterRow[] = [
+    { id: 1, status: '受付' },
+    { id: 2, status: '完了' },
+  ];
+  const settle = async () => {
+    flush();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    flush();
+  };
+  const openFilter = async (container: HTMLElement) => {
+    const button = container.querySelector<HTMLElement>('[data-ssg-header-filter-key="status"] button')!;
+    fireEvent.pointerDown(button, { button: 0 });
+    fireEvent.click(button);
+    await settle();
+  };
+
+  it('打ちかけと条件が替わっても、関数を呼び直さず、入力欄は同じ要素でフォーカスも残る', async () => {
+    let ctx!: GridFilterContext;
+    const renderFilter = vi.fn((next: GridFilterContext): JSX.Element => {
+      ctx = next;
+      // 関数の本体で操作と文言を取り出す(よくある書き方)。
+      const { setDraft, texts, title } = next;
+      return (
+        <div>
+          <input class="my-input" aria-label={title} onInput={(event) => setDraft(event.currentTarget.value)} />
+          <output class="my-value">{`${String(next.draft)} / ${String(next.value)}`}</output>
+          <button type="button">{texts.apply}</button>
+          {next.footer}
+        </div>
+      );
+    });
+    const [columns, setColumns] = createSignal<GridColumn<FilterRow>[]>([
+      {
+        key: 'status',
+        title: '状態',
+        width: 120,
+        filterType: 'custom',
+        filterFn: (row, filterValue) => row.status === (filterValue as { value: unknown }).value,
+        renderFilter,
+      },
+    ]);
+    let handle: SpreadsheetGridHandle<FilterRow> | null = null;
+    const { container } = render(() => (
+      <SpreadsheetGrid<FilterRow>
+        ref={(next: SpreadsheetGridHandle<FilterRow> | null) => {
+          handle = next;
+        }}
+        rows={filterRows}
+        columns={columns()}
+        rowKeyGetter={(row) => row.id}
+        headerFilters
+      />
+    ));
+    await settle();
+    await openFilter(container);
+    const panel = document.querySelector<HTMLElement>('.ssg-filter-popover')!;
+    const input = panel.querySelector<HTMLInputElement>('.my-input')!;
+    expect(document.activeElement).toBe(input);
+    fireEvent.input(input, { target: { value: '受付' } });
+    // まとめて流れる前でも、続けて呼んだ apply() は今の打ちかけを読む。
+    ctx.apply();
+    await settle();
+    expect(handle!.getRowCounts().shown).toBe(1);
+    expect(panel.querySelector('.my-value')?.textContent).toBe('受付 / 受付');
+    // 列の定義を作り直しても(関数が同じなら)描き直さない。
+    setColumns(columns().map((column) => ({ ...column })));
+    await settle();
+    expect(renderFilter).toHaveBeenCalledTimes(1);
+    expect(panel.querySelector('.my-input')).toBe(input);
+    expect(document.activeElement).toBe(input);
+  });
+
+  const statusColumn = (extra: Partial<GridColumn<FilterRow>>): GridColumn<FilterRow> => ({
+    key: 'status',
+    title: '状態',
+    width: 120,
+    filterType: 'custom',
+    filterFn: (row, filterValue) => row.status === (filterValue as { value: unknown }).value,
+    ...extra,
+  });
+
+  it('閉じた後に初めて ctx を読んでも例外にならず、apply は元の列へ効く(S3-1)', async () => {
+    let ctx!: GridFilterContext;
+    let handle: SpreadsheetGridHandle<FilterRow> | null = null;
+    const { container } = render(() => (
+      <SpreadsheetGrid<FilterRow>
+        ref={(next: SpreadsheetGridHandle<FilterRow> | null) => {
+          handle = next;
+        }}
+        rows={filterRows}
+        columns={[
+          statusColumn({
+            // 本体では何も読まない(打ち終わりを待つタイマーの中で初めて読む形)。
+            renderFilter: (next) => {
+              ctx = next;
+              return <input class="my-input" />;
+            },
+          }),
+        ]}
+        rowKeyGetter={(row) => row.id}
+        headerFilters
+      />
+    ));
+    await settle();
+    await openFilter(container);
+    fireEvent.keyDown(document.querySelector('.my-input')!, { key: 'Escape' });
+    await settle();
+    expect(document.querySelector('.ssg-filter-popover')).toBeNull();
+    expect(ctx.columnKey).toBe('status');
+    expect(ctx.title).toBe('状態');
+    expect(ctx.value).toBeUndefined();
+    expect(ctx.draft).toBeUndefined();
+    expect(ctx.options).toBeNull();
+    expect(ctx.texts.apply).toBe('適用');
+    ctx.setDraft('完了');
+    ctx.close();
+    ctx.apply('受付');
+    await settle();
+    expect(handle!.getState().filters.columnFilters).toEqual({ status: { kind: 'custom', value: '受付' } });
+  });
+
+  it('列の定義を作り直して候補を集め直しても、中身が同じなら描いたボタンは同じ要素のまま(S3-2)', async () => {
+    const renderFilter = (ctx: GridFilterContext): JSX.Element => (
+      <div>
+        <For each={ctx.options?.items ?? []}>{(option) => <button type="button">{option.label}</button>}</For>
+      </div>
+    );
+    const [columns, setColumns] = createSignal<GridColumn<FilterRow>[]>([
+      statusColumn({ collectFilterOptions: true, renderFilter }),
+    ]);
+    const { container } = render(() => (
+      <SpreadsheetGrid<FilterRow> rows={filterRows} columns={columns()} rowKeyGetter={(row) => row.id} headerFilters />
+    ));
+    await settle();
+    await openFilter(container);
+    const buttons = () => Array.from(document.querySelectorAll<HTMLElement>('.ssg-filter-popover button'));
+    const before = buttons();
+    expect(before.map((item) => item.textContent)).toHaveLength(2);
+    before[1]!.focus();
+    setColumns(columns().map((column) => ({ ...column })));
+    await settle();
+    expect(buttons()[0]).toBe(before[0]);
+    expect(document.activeElement).toBe(before[1]);
   });
 });

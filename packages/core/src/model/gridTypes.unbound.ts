@@ -70,6 +70,7 @@ export type GridMenuItem = Core.GridMenuItem<UnboundGridTypes>;
 export type GridMenuContext<T extends object> = Core.GridMenuContext<T, UnboundGridTypes>;
 export type GridNoteEditorContext = Core.GridNoteEditorContext<UnboundGridTypes>;
 export type GridFindBarContext = Core.GridFindBarContext<UnboundGridTypes>;
+export type GridFilterContext = Core.GridFilterContext<UnboundGridTypes>;
 export type GridFindReplaceContext = Core.GridFindReplaceContext<UnboundGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<UnboundGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<UnboundGridTypes>;

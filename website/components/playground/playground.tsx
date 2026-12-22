@@ -14,6 +14,7 @@ import {
   type GridColumn,
   type GridCalendarDay,
   type GridColumnGroup,
+  type GridFilterContext,
   type GridDensity,
   type GridGlobalFilterMatch,
   type GridMenuActionItem,
@@ -521,6 +522,7 @@ type Settings = {
   // 追加(2.3.0): ポップアップの中身を描く口(renderCalendarDay / renderOption / optionHeight)。ON でカレンダーの日曜を赤・
   //   土曜を青にし、候補の一覧の行の前に候補ごとの色の点を付けて行を 32px にする(状態・カテゴリ・タグ・時刻の一覧)。
   //   追加(2.4.0): メニューの項目の中身(renderMenuItem)も描く = 選んでいる印・消す操作の赤・キーの枠(右クリックのメニューと列メニュー)。
+  //   追加(2.5.0): カテゴリの列のフィルター画面(renderFilter)も描く = 押すたびに効くチップ。
   popupSlots: boolean;
   // 追加(1.18.0): 右クリックの標準の項目(enableContextMenu="standard")。ON で切り取り・コピー・貼り付け・行の挿入と削除・
   //   内容を消す・メモ・この値で絞り込む・並び替え・変更の取り消しのメニュー(変更の追跡が ON なら取り消しの項目も)。
@@ -657,6 +659,54 @@ function renderPlaygroundMenuItem(item: GridMenuActionItem) {
     </span>
   );
 }
+// 追加(2.5.0): カテゴリの列のフィルター画面。押すたびに効くチップ(候補は列の値から集めたもの = ctx.options)。
+function renderPlaygroundFilter(ctx: GridFilterContext) {
+  const selected = Array.isArray(ctx.value) ? (ctx.value as string[]) : [];
+  return (
+    <div className="flex w-[230px] flex-col gap-2 text-[13px]">
+      <div className="text-[12px] font-semibold text-[var(--ssg-panel-text-muted)]">{ctx.texts.title}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {ctx.options?.items.map((option) => {
+          const on = selected.includes(option.value);
+          const next = on ? selected.filter((value) => value !== option.value) : [...selected, option.value];
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}
+              className={[
+                'flex items-center gap-1.5 rounded-full border px-2.5 py-1 hover:bg-[var(--ssg-panel-hover-bg)]',
+                on ? 'border-[var(--ssg-panel-accent)] font-semibold' : 'border-[var(--ssg-panel-border)]',
+              ].join(' ')}
+            >
+              <span aria-hidden="true" className="size-2 rounded-full" style={{ background: optionDotColor(option.value) }} />
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+const PLAYGROUND_FILTER_ITEMS: Partial<GridColumn<Row>> = {
+  filterType: 'custom',
+  collectFilterOptions: true,
+  // スイッチを切り替える前の条件(set)が残っていることがあるので、custom の条件だけを見る。
+  filterFn: (row, filter) => {
+    const { kind, value } = filter as { kind: string; value?: unknown };
+    return kind !== 'custom' || !Array.isArray(value) || value.includes(row.category);
+  },
+  filterValueFormatter: (value) => (Array.isArray(value) ? value.join('・') : String(value)),
+  renderFilter: renderPlaygroundFilter,
+};
+const PLAYGROUND_FILTER_OFF: Partial<GridColumn<Row>> = {
+  filterType: 'set',
+  collectFilterOptions: undefined,
+  filterFn: undefined,
+  filterValueFormatter: undefined,
+  renderFilter: undefined,
+};
 function renderPlaygroundOption(ctx: GridOptionContext) {
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -848,6 +898,10 @@ function buildSnippet(s: Settings, lang: Lang): string {
           t(
             "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // メニューの項目の中身",
             "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // a menu item's contents",
+          ),
+          t(
+            "  // columns のカテゴリ列: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} />(フィルター画面)",
+            "  // the category column in columns: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} /> (filter screen)",
           ),
         ]
       : []),
@@ -1173,7 +1227,12 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
         }
         if (column.key === 'category') {
           // 追加(1.7.0): selectSearch ON で、候補に無い文字も入れられる検索の選択に(OFF は編集不可のまま)。
-          const spanned = { ...column, spanRows: settings.cellSpan || undefined };
+          const spanned: GridColumn<Row> = {
+            ...column,
+            spanRows: settings.cellSpan || undefined,
+            // 追加(2.5.0): ポップアップの中身を描く。OFF では今までの画面へ戻す(onColumnsChange で state へ戻った値も上書きする)。
+            ...(settings.popupSlots ? PLAYGROUND_FILTER_ITEMS : PLAYGROUND_FILTER_OFF),
+          };
           return settings.selectSearch
             ? {
                 ...spanned,
@@ -1264,6 +1323,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       settings.dateTimeEditors,
       settings.multiSelect,
       settings.cellSpan,
+      settings.popupSlots,
     ],
   );
   // セル操作の通知のログ(新しい順に 5 件)。

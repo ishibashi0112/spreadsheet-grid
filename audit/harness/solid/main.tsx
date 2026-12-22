@@ -5,11 +5,12 @@
 //   - `__activity(false)`(React の <Activity> で隠す)は display: none で隠すだけ(Solid に effect を止めて残す仕組みは無い)。
 //   - `__renderCount` は部品の関数が動いた回数(Solid は最初の 1 回だけ)。
 import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, onSettled, type JSX } from 'solid-js';
-import { render } from '@solidjs/web';
+import { Portal, render } from '@solidjs/web';
 import { localeTextEn, numberFormatter } from '@ishibashi0112/spreadsheet-grid-core';
 import {
   SpreadsheetGrid,
   type GridColumn,
+  type GridFilterContext,
   type SpreadsheetGridHandle,
   type SpreadsheetGridProps,
   type GridCalendarContext,
@@ -27,7 +28,7 @@ const lazyEntry = 'preloadGridFeatures' in gridEntry;
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, wide, withWideColumns } from '../shared';
+import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, type PriceRange, wide, withCustomFilters, withWideColumns } from '../shared';
 // Solid 版のグリッドが受ける props の名前。変更(段階 3-3): Solid 版は core の SpreadsheetGridProps をすべて受けるようになった
 //   (packages/solid の model/gridTypes.ts の SupportedPropKeys は無くなった)ので、core の型の 1 段目の項目の名前を読む。
 import gridTypesSource from '../../../packages/core/src/model/gridTypes.core.ts?raw';
@@ -36,7 +37,112 @@ type Props = SpreadsheetGridProps<Row>;
 
 // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。?ps=1。t-popup-slots): React 版(../main.tsx)と同じ形のカレンダーと候補の行。
 //   ctx の項目は読んだときの今の値なので、JSX の中で読む。
-window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0 };
+window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0, filter: 0 };
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目。?ps=3。t-popup-slots-3): 利用側が描く列のフィルター画面(React 版の ../main.tsx と
+//   同じ形。値は JSX か関数の中で読む)。どの列に何を描くかは shared.ts の withCustomFilters。
+const track = (ctx: GridFilterContext) => {
+  window.__psCalls.filter += 1;
+  window.__psFilterCtx = ctx;
+};
+const rangeOf = (ctx: GridFilterContext) => (ctx.draft as PriceRange | undefined) ?? { min: 0, max: 9999 };
+const harnessFilters = {
+  category: (ctx: GridFilterContext): JSX.Element => {
+    track(ctx);
+    const selected = () => (ctx.value as string[] | undefined) ?? [];
+    return (
+      <div class="hf hf-chips" style={{ padding: '8px', width: '300px' }}>
+        <strong class="hf-title">{ctx.texts.title}</strong>
+        <div>
+          <For each={ctx.options?.items ?? []}>
+            {(option) => (
+              <button
+                type="button"
+                class="hf-chip"
+                data-value={option.value}
+                aria-pressed={selected().includes(option.value) ? 'true' : 'false'}
+                onClick={() => {
+                  const next = selected().includes(option.value) ? selected().filter((v) => v !== option.value) : [...selected(), option.value];
+                  if (next.length === 0) ctx.clear();
+                  else ctx.apply(next);
+                }}
+              >
+                {option.label}
+              </button>
+            )}
+          </For>
+        </div>
+        <button type="button" class="hf-close" onClick={() => ctx.close()}>
+          {ctx.texts.close}
+        </button>
+      </div>
+    );
+  },
+  price: (ctx: GridFilterContext): JSX.Element => {
+    track(ctx);
+    return (
+      <div class="hf hf-range" style={{ padding: '8px', width: '420px' }}>
+        <input class="hf-min" aria-label="下限" value={rangeOf(ctx).min} onInput={(e) => ctx.setDraft({ ...rangeOf(ctx), min: Number(e.currentTarget.value) })} />
+        <input class="hf-max" aria-label="上限" value={rangeOf(ctx).max} onInput={(e) => ctx.setDraft({ ...rangeOf(ctx), max: Number(e.currentTarget.value) })} />
+        <output class="hf-draft">{`${rangeOf(ctx).min}-${rangeOf(ctx).max}`}</output>
+        {ctx.footer}
+      </div>
+    );
+  },
+  note: (ctx: GridFilterContext): JSX.Element => {
+    track(ctx);
+    return (
+      <div class="hf hf-tall" style={{ height: '1600px', width: '260px' }}>
+        <button type="button" class="hf-top">
+          上
+        </button>
+      </div>
+    );
+  },
+  custom: (ctx: GridFilterContext): JSX.Element => {
+    track(ctx);
+    return (
+      <form
+        class="hf hf-form"
+        style={{ padding: '8px', width: '260px' }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          log('filterSubmit', ctx.draft);
+          ctx.apply();
+          ctx.close();
+        }}
+      >
+        <input class="hf-text" aria-label="ことば" value={String(ctx.draft ?? '')} onInput={(e) => ctx.setDraft(e.currentTarget.value)} />
+        <Portal mount={document.body}>
+          <div class="hf-outside" data-ssg-filter-keep-open="" style={{ position: 'fixed', right: '8px', bottom: '8px', 'z-index': '3000' }}>
+            <button type="button" class="hf-pick" onClick={() => ctx.setDraft('3')}>
+              外の部品
+            </button>
+          </div>
+        </Portal>
+      </form>
+    );
+  },
+  status: (ctx: GridFilterContext): JSX.Element | undefined => {
+    track(ctx);
+    // 候補がそろったかで中身を替える(本体で読むので、状態が変わったときだけ呼び直される)。
+    return ctx.options?.status === 'ready' ? (
+      <div class="hf hf-status" style={{ padding: '8px', width: '200px' }}>
+        <For each={ctx.options?.items ?? []}>
+          {(option) => (
+            <button type="button" class="hf-one" data-value={option.value} onClick={() => ctx.apply(option.value)}>
+              {option.label}
+            </button>
+          )}
+        </For>
+      </div>
+    ) : undefined;
+  },
+  name: (ctx: GridFilterContext): undefined => {
+    track(ctx);
+    return undefined;
+  },
+};
+
 const hcGrid = { display: 'grid', 'grid-template-columns': 'repeat(7, 32px)', gap: '2px' } as const;
 function HarnessCalendar(props: { ctx: GridCalendarContext }) {
   const ctx = props.ctx;
@@ -290,7 +396,8 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
 };
 
 function baseColumns(): GridColumn<Row>[] {
-  return withWideColumns(baseColumnsWithoutWide(), wide);
+  const columns = withWideColumns(baseColumnsWithoutWide(), wide);
+  return params.get('ps') === '3' ? withCustomFilters(columns, harnessFilters) : columns;
 }
 
 function baseColumnsWithoutWide(): GridColumn<Row>[] {

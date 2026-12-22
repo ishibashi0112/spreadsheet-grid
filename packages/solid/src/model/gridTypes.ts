@@ -92,6 +92,8 @@ export type GridNoteEditorContext = Core.GridNoteEditorContext<SolidGridTypes>;
 export type GridFindBarContext = Core.GridFindBarContext<SolidGridTypes>;
 /** 検索バーの置換の段(`renderFindBar` の `ctx.replace`)。 */
 export type GridFindReplaceContext = Core.GridFindReplaceContext<SolidGridTypes>;
+/** 列の `renderFilter` へ渡すもの。 */
+export type GridFilterContext = Core.GridFilterContext<SolidGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<SolidGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<SolidGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<SolidGridTypes>;

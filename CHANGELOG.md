@@ -11,6 +11,21 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 列のフィルター画面の中身を自分で描けるようになりました(React 版・Solid 版で同じ名前と形)。`filterType: 'custom'` の列に次の 3 つを書けます。枠・位置・開け閉め・フォーカス・`Tab` の巡回・`Escape` と外側の押下・条件の状態と通知はグリッドのままで、どの行を残すかは今までどおり列の `filterFn` が決めます。詳しくは API リファレンスの「列の自前のフィルター画面を描く」節とガイド「ポップアップの中身を描く」。
+  - `renderFilter(ctx)`: 画面の中身。`ctx.apply(値)` ですぐ効かせるか、`ctx.setDraft(値)` で打ちかけを持って `ctx.apply()` で効かせます。`ctx.clear()` / `ctx.close()`、今の「クリア」「適用」の行 `ctx.footer`、列の値から集めた候補 `ctx.options` も使えます。`undefined` を返すと今までの文字の入力欄です。
+  - `filterValueFormatter(value)`: 条件の値を文字にします(件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約)。
+  - `collectFilterOptions: true`: 列の値から集めた候補を `ctx.options` で受け取ります(`filterOptions` / `getFilterOptions` があればそれを使います)。
+  - 型 `GridFilterContext` / `GridFilterOptions` / `GridFilterTexts`。
+
+### 修正
+
+- `filterType: 'custom'` の列の条件の値が配列やオブジェクトのとき、同じ中身を入れ直しても変わったと見なして絞り直しと `onFiltersChange` の通知をしていたのを、中身で比べるようにしました(`applyState` で入れたときなど)。前の配列やオブジェクトを書き換えて渡すと変わっていないと見なすので、新しく作って渡してください。
+- ポップアップの中の `Tab` の巡回が、ラジオボタンの組・`<summary>`・`contenteditable`・`visibility: hidden` の要素を、ブラウザの `Tab` と同じに数えるようにしました。
+
 ## 2.4.0 — 2026-12-22
 
 ### 追加

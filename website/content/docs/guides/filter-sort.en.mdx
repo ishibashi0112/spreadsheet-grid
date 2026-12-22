@@ -47,6 +47,8 @@ const columns: GridColumn<Row>[] = [
     } }
   ```
 
+  You can also render the contents of the filter screen yourself, with chips, sliders and so on (the column's `renderFilter`, since 2.5.0). See [Rendering popup contents](/en/docs/guides/popup-slots#column-filter-screens-since-250).
+
   The input's placeholder stays "Contains…", so when it means something else, explain how to use it in the column header or a tooltip.
 - Sorting is ordered by value: values that can be read as numbers → strings → blank cells (null / undefined / empty string), and **blank cells go last in both ascending and descending order** (as in Excel).
 - Pressing a column header while holding `Shift` adds that column to the sort (each press goes ascending → descending → removed; sorting on other columns stays). Pressing a header normally selects the column.

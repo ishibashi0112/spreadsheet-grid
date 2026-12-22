@@ -36,6 +36,7 @@ import { resolveStaticColumnEditor } from './columnEditor';
 //                    「"x", "y" を除外」(何を除いたかがフィルターの画面を開かないと分からなかった)。
 //   - custom       : value が非空 string なら「"x"」(trim)、それ以外は「カスタム条件」
 //     (custom の中身は利用側 filterFn の自由形のため、汎用の安全側表示に留めます)
+//     変更(2.5.0): 列に filterValueFormatter があればその文字(例外・空の文字・文字でない値は今までの書き方)。
 
 // 追加(dogfood DU-07): 要約の表し方です(列ごと。createColumnFilterDescribeOptions で列から作る)。
 export type ColumnFilterDescribeOptions = {
@@ -45,6 +46,8 @@ export type ColumnFilterDescribeOptions = {
   labelOf?: (value: string) => string | undefined;
   // 数値の条件(number / numberSet)の数値 → 表示(列の valueFormatter)。
   formatNumber?: (value: number) => string;
+  // 追加(2.5.0 / 列の自前のフィルター画面): custom の値 → 表示(列の filterValueFormatter)。undefined なら今までの書き方。
+  formatCustom?: (value: unknown) => string | undefined;
   // 追加(英語対応): 要約の文言(未指定 = 日本語の既定)。
   texts?: FilterLocaleText;
 };
@@ -127,6 +130,16 @@ export const createColumnFilterDescribeOptions = <T extends object,>(
     datePresets: normalizeDateFilterPresets(column.dateFilterPresets, texts),
     labelOf: (value) => labels.get(value),
     formatNumber: formatter ? (value) => format(value) ?? String(value) : undefined,
+    formatCustom: column.filterValueFormatter
+      ? (value) => {
+          try {
+            const text: unknown = column.filterValueFormatter?.(value);
+            return typeof text === 'string' && text.trim() !== '' ? text : undefined;
+          } catch {
+            return undefined;
+          }
+        }
+      : undefined,
     texts,
   };
 };
@@ -173,7 +186,7 @@ export const describeColumnFilterValue = (
   value: ColumnFilterValue,
   options: ColumnFilterDescribeOptions = {},
 ): string => {
-  const { datePresets, labelOf, formatNumber, texts = DEFAULT_FILTER_LOCALE_TEXT } = options;
+  const { datePresets, labelOf, formatNumber, formatCustom, texts = DEFAULT_FILTER_LOCALE_TEXT } = options;
   switch (value.kind) {
     // 変更(1.17.0): 条件の種類(mode)と 2 つ目の条件も出します(mode の無い「含む」だけの記述子は今までと同じ文)。
     case 'text':
@@ -244,6 +257,10 @@ export const describeColumnFilterValue = (
       return conditionText ?? setText ?? texts.filterNone;
     }
     case 'custom': {
+      const formatted = formatCustom?.(value.value);
+      if (formatted !== undefined) {
+        return formatted;
+      }
       if (typeof value.value === 'string' && value.value.trim().length > 0) {
         return `"${value.value.trim()}"`;
       }

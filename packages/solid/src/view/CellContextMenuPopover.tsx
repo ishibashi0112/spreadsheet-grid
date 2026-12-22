@@ -77,11 +77,15 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
     }),
     { lazy: true },
   );
-  const liveMenu = createLiveObject(MENU_CONTEXT_KEYS, menuContext);
   const renderMenuFn = createMemo(() => popupSlots.renderMenu);
+  // メニューが閉じた後に、待っていた処理が ctx を初めて読んでも例外にしない(eager)。描く関数が無ければ作らない。
+  const liveMenu = createMemo(() =>
+    renderMenuFn() ? createLiveObject(MENU_CONTEXT_KEYS, menuContext, { eager: true }) : null,
+  );
   const customContent = createMemo(() => {
     const render = renderMenuFn();
-    return render ? render(liveMenu) : undefined;
+    const live = liveMenu();
+    return render && live ? render(live) : undefined;
   });
   const custom = () => customContent() !== undefined;
   const renderMenuItemFn = createMemo(() => popupSlots.renderMenuItem);

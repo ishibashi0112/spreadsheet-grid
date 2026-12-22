@@ -1,0 +1,14 @@
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.base.layer.css';
+@custom-variant dark (&:where(.dark, .dark *));
+
+.order-grid {
+  --ssg-accent: var(--color-indigo-600);
+  --ssg-selection-fill: rgb(79 70 229 / 0.1);
+  --ssg-header-bg: var(--color-slate-100);
+}
+.dark .order-grid {
+  --ssg-accent: var(--color-indigo-400);
+  --ssg-header-bg: var(--color-slate-800);
+}

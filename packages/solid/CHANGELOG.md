@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.dev/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- `renderMenu` で描いたメニューを閉じた後に、待っていた処理(`await` の後など)が `ctx` の項目を初めて読むと例外になっていたのを直しました(2.4.0 から)。閉じる前の最後の値を返します。
+
 ## 2.4.0 — 2026-12-22
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 2.4.0)。

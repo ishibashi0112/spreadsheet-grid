@@ -67,7 +67,9 @@ declare global {
     __selectSearch: SelectSearchControl;
     // 追加(2.3.0 / ポップアップの差し替え口。?ps=1): renderCalendar / renderOption を呼んだ回数(t-popup-slots)。
     //   2.4.0 の口(?ps=2 / ?ps=item)の回数も(t-popup-slots-2)。
-    __psCalls: { calendar: number; option: number; menu: number; menuItem: number; note: number; find: number };
+    __psCalls: { calendar: number; option: number; menu: number; menuItem: number; note: number; find: number; filter: number };
+    // 追加(2.5.0): 列の renderFilter(?ps=3)へ渡された最後の ctx(閉じた後に遅れて読む確かめ用)。
+    __psFilterCtx?: unknown;
     // 追加(2.4.0): renderMenu が undefined を返す(内製の中身に任せる)メニュー(?ps=2)。
     __psMenuDefault?: 'cell' | 'column';
   }
@@ -673,3 +675,36 @@ export function mountPoint(shadowCss: string): HTMLElement {
   shadow.append(style, app);
   return app;
 }
+
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目。?ps=3。t-popup-slots-3): 列の自前のフィルター画面にする列。描く中身は各版の
+//   main.tsx(harnessFilters)。カテゴリ = すぐ効くチップ、単価 = 打ちかけ + 「適用」の行、備考 = 画面より背の高い中身、
+//   カスタム = <form> と body の下に出す部品、状態 = 候補が届くまで undefined、名前 = いつも undefined(今の文字の入力欄)。
+export type PriceRange = { min: number; max: number };
+const customValue = (filterValue: unknown) => (filterValue as { value: unknown }).value;
+export const withCustomFilters = <C extends { key: string }>(columns: C[], renderers: Record<string, unknown>): C[] => {
+  const extra: Record<string, Record<string, unknown>> = {
+    category: {
+      collectFilterOptions: true,
+      filterFn: (row: Row, value: unknown) => (customValue(value) as string[]).includes(String(row.category)),
+      filterValueFormatter: (value: unknown) => (value as string[]).join('・'),
+    },
+    price: {
+      filterFn: (row: Row, value: unknown) => {
+        const range = customValue(value) as PriceRange;
+        return Number(row.price) >= range.min && Number(row.price) <= range.max;
+      },
+      filterValueFormatter: (value: unknown) => `${(value as PriceRange).min}〜${(value as PriceRange).max}`,
+    },
+    note: {},
+    custom: {},
+    status: {
+      collectFilterOptions: true,
+      filterOptions: undefined,
+      filterFn: (row: Row, value: unknown) => row.status === customValue(value),
+    },
+    name: {},
+  };
+  return columns.map((column) =>
+    extra[column.key] ? { ...column, filterType: 'custom', ...extra[column.key], renderFilter: renderers[column.key] } : column,
+  );
+};

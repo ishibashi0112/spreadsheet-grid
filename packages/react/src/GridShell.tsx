@@ -5767,6 +5767,7 @@ export function useGridShell<T extends object>({
     // 変更(dogfood DF-12): 候補はデータ行だけから集めます。
     rows: filterCandidateRows,
     columnFilters: uiState.filters.columnFilters,
+    filterableColumns: columnFilterEnabled ? columns : null,
     globalFilterText,
     getFilterOptions,
     isServerSide,

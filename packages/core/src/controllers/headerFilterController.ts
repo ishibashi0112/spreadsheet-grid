@@ -31,6 +31,7 @@ import {
   type HeaderFilterField,
   type HeaderFilterOperator,
 } from '../logic/headerFilter';
+import { hasCustomFilterView } from '../logic/customFilter';
 import { isSameColumnFilterValue } from '../logic/gridState';
 import type { FilterLocaleText } from '../logic/localeTextFilters';
 import { createValueStore } from '../logic/valueStore';
@@ -112,6 +113,7 @@ export const resolveHeaderFilterColumns = <
     key: string;
     filterType?: ColumnFilterTypeOption | undefined;
     headerFilter?: false | GridHeaderFiltersOptions | undefined;
+    renderFilter?: unknown;
   },
 >(
   columns: readonly C[],
@@ -125,7 +127,8 @@ export const resolveHeaderFilterColumns = <
       continue;
     }
     const filterType = resolveFilterType(column);
-    const field = resolveHeaderFilterField(filterType);
+    // 追加(2.5.0): 自前のフィルター画面の列は、選ぶ型と同じく条件の文字のボタン(押すと画面が開く。値は文字とは限らない)。
+    const field = hasCustomFilterView(filterType, column) ? 'choice' : resolveHeaderFilterField(filterType);
     const columnOperators =
       typeof column.headerFilter === 'object' && column.headerFilter !== null ? column.headerFilter.operators : undefined;
     result.push({

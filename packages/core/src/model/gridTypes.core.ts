@@ -823,6 +823,59 @@ export type GridFindBarContext<F extends GridFrameworkTypes = GridFrameworkTypes
   replace: GridFindReplaceContext<F> | null;
 };
 
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目): 列の自前のフィルター画面(列の renderFilter)へ渡すものです。枠・位置・
+//   開け閉め・フォーカス・Tab の巡回・Escape・条件の状態と通知はグリッドが持ち、利用側は中身を描いて、値を渡します。
+//   行を残すかは列の filterFn が決めます。記録は docs/audits/2026-12-22-popup-slots-3/README.md。
+/** 列の値から集めた候補(列の `collectFilterOptions: true` のとき)。 */
+export type GridFilterOptions = {
+  /** 集めている途中か(`'loading'`)、そろったか、失敗したか(`getFilterOptions` の失敗)。 */
+  status: 'loading' | 'ready' | 'error';
+  /** 候補(そろうまでは空)。 */
+  items: readonly GridSelectFilterOption[];
+  /** `getFilterOptions` が候補を打ち切ったか(`truncated: true`)。 */
+  truncated: boolean;
+  /** 候補を取り直す(`getFilterOptions` の列だけ。ほかは何もしない)。 */
+  retry: () => void;
+};
+/** 列のフィルターの画面の文言(文言の表 `localeText` のとおり)。 */
+export type GridFilterTexts = {
+  /** 今の画面の見出し(`filterTitle`。「列フィルター: 金額」)。 */
+  title: string;
+  /** 適用のボタン(`apply`)。 */
+  apply: string;
+  /** クリアのボタン(`clear`)。 */
+  clear: string;
+  /** 閉じるボタン(`close`)。 */
+  close: string;
+};
+/** 列の `renderFilter` へ渡すもの。 */
+export type GridFilterContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 列のキー。 */
+  columnKey: string;
+  /** 列の名前。 */
+  title: string;
+  /** 今掛かっている条件の値(無ければ `undefined`)。 */
+  value: unknown;
+  /** 打ちかけの値。`setDraft` するまでは `value` と同じ。 */
+  draft: unknown;
+  /** 打ちかけを書き換える。表にはまだ効かない。画面を閉じると捨てる。 */
+  setDraft: (value: unknown) => void;
+  /**
+   * 条件を効かせる(画面は開いたまま)。値を省くと打ちかけ(打ちかけが無ければ何もしない)。
+   * `undefined` / `null` / 空の文字を渡すと条件を外す。
+   */
+  apply: (value?: unknown) => void;
+  /** 条件を外す(画面は開いたまま)。 */
+  clear: () => void;
+  /** 画面を閉じる(グリッドへフォーカスを戻す)。 */
+  close: () => void;
+  /** 今の「クリア」「適用」の行(グリッドのもの)。適用は打ちかけを効かせて閉じ、クリアは条件を外して閉じる。 */
+  footer: F['node'];
+  /** 列の値から集めた候補。列の `collectFilterOptions: true` が無ければ `null`。 */
+  options: GridFilterOptions | null;
+  texts: GridFilterTexts;
+};
+
 // 追加(filter-ext D): 日付条件の解釈結果です。日付は 'YYYY-MM-DD'(ゼロ埋め ISO)へ正規化して
 //   保持し、比較は文字列比較で行います(同形式なら辞書順 = 時系列順)。セル値の正規化は
 //   logic/dateFilterCondition の toDateKey(解釈不可 = 比較不一致)が担います。
@@ -2819,6 +2872,26 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
    * @defaultValue rows から自動収集
    */
   filterOptions?: readonly GridSelectFilterOption[] | undefined;
+  // 追加(2.5.0 / ポップアップの差し替え口の 3 回目): 列の自前のフィルター画面(filterType: 'custom' の列だけ)。
+  /**
+   * この列のフィルター画面の中身を自分で描く(2.5.0 から。`filterType: 'custom'` の列だけ)。
+   * `ctx.apply(値)` で条件を効かせ、行を残すかは `filterFn` が決める。`undefined` / `null`
+   * を返すと今までの文字の入力欄。「列の自前のフィルター画面を描く」節。
+   */
+  renderFilter?: ((ctx: GridFilterContext<F>) => F['node'] | undefined) | undefined;
+  /**
+   * この列の条件の値を文字にする(2.5.0 から。`filterType: 'custom'` の列だけ)。
+   * 件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約に出る。
+   * 書かなければ文字列は `"…"`、ほか(数・配列・オブジェクト)は「カスタム条件」。
+   */
+  filterValueFormatter?: ((value: unknown) => string) | undefined;
+  /**
+   * `true` で、列の値から集めた候補を `renderFilter` の `ctx.options` へ渡す(2.5.0 から。
+   * `filterType: 'custom'` の列だけ)。`filterOptions` / `getFilterOptions` があればそれを使う。
+   *
+   * @defaultValue `false`
+   */
+  collectFilterOptions?: boolean | undefined;
   // 追加(1.17.0 / 見出しのフィルター欄): この列の欄。false で出さない、{ operators } でこの列だけ条件のボタン。
   /**
    * この列の見出しのフィルター欄(1.17.0 から)。`false` で欄を出さない(空のセル)。
@@ -2855,10 +2928,11 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
   /**
    * カスタムフィルター述語。`filterValue` は入力した値そのものではなく、
    * その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら
-   * `{ kind: 'custom', value: 入力した文字列 }`、ほかの種別ならその種別の形(「列フィルターの wire
-   * format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。
-   * `filterType: 'custom'` のフィルター画面は文字の入力欄 1 つ(text と同じ画面で、
-   * 文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。
+   * `{ kind: 'custom', value: 入力した文字列 }`(`renderFilter` の列では渡した値)、
+   * ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType`
+   * でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は、列に `renderFilter`
+   * が無ければ文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、
+   * `filterFn` が無ければ部分一致で絞る。
    */
   filterFn?: ((row: T, filterValue: unknown) => boolean) | undefined;
   // 追加(editor 基盤): セルエディタ種別です。未指定は text(プレーンテキスト編集)。
@@ -6908,8 +6982,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //   非同期候補の列は反転(exclude)可。clientSide / serverSide どちらでも使える(serverSide の
   //   「候補が未指定」表示の代わりになる)。
   /**
-   * set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT
-   * など)。popover を開くたびに
+   * set / select / 複合(numberSet / textSet / dateSet)列と、`collectFilterOptions: true` の custom
+   * 列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに
    * `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }`
    * で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中
    * / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は
