@@ -21,6 +21,8 @@ import { CellEditorErrorBubble } from './CellEditorErrorBubble';
 import { useTopAlignedInput } from './useTopAlignedInput';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { usePopupSlots } from '../hooks/usePopupSlots';
+import { optionRowClassName, optionRowStyle } from './optionRows';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import {
   computeSelectPopoverPlacement,
@@ -35,6 +37,7 @@ import {
   resolveSelectListWindow,
   revealSelectListRow,
   splitSelectSearchText,
+  toOptionMatch,
   type SelectSearchRange,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectSearch';
 import {
@@ -76,6 +79,8 @@ export type SearchSelectCellEditorProps = {
   cellLeft?: number | undefined;
   cellHeight?: number | undefined;
   alignTop?: boolean | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderOption の ctx.columnKey)。
+  columnKey?: string | undefined;
 };
 
 // 一致した所を太字(<mark>)にした文字。
@@ -130,6 +135,7 @@ export function SearchSelectCellEditor({
   cellLeft = 0,
   cellHeight = 0,
   alignTop = false,
+  columnKey = '',
 }: SearchSelectCellEditorProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_SELECT_SEARCH_LOCALE_TEXT>();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -186,7 +192,8 @@ export function SearchSelectCellEditor({
     onRegisterFlush?.(allowFreeText ? controller.flush : null);
   }, [onRegisterFlush, allowFreeText, controller]);
 
-  const [rowHeight] = useState(resolveSelectOptionRowHeight);
+  const slots = usePopupSlots();
+  const [rowHeight] = useState(() => resolveSelectOptionRowHeight(slots.optionHeight));
   const [placement, setPlacement] = useState<SelectPopoverPlacement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const { results, highlight, status } = snapshot;
@@ -402,11 +409,8 @@ export function SearchSelectCellEditor({
                           aria-selected={index === highlight}
                           aria-setsize={results.length}
                           aria-posinset={index + 1}
-                          className={cx(
-                            'ssg-select-editor-option',
-                            index === highlight && 'ssg-select-editor-option--highlighted',
-                          )}
-                          style={{ top: index * rowHeight }}
+                          className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
+                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                           onClick={() => controller.choose(index)}
                           onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
                           onPointerMove={(event) => {
@@ -415,14 +419,28 @@ export function SearchSelectCellEditor({
                             }
                           }}
                         >
-                          <span className="ssg-select-editor-option-label">
-                            <MatchedText text={option.label} range={result.labelMatch} />
-                          </span>
-                          {option.description ? (
-                            <span className="ssg-select-editor-option-description">
-                              <MatchedText text={option.description} range={result.descriptionMatch} />
-                            </span>
-                          ) : null}
+                          {slots.renderOption ? (
+                            slots.renderOption({
+                              list: 'select',
+                              columnKey,
+                              option,
+                              index,
+                              active: index === highlight,
+                              selected: option.value === String(value ?? ''),
+                              match: toOptionMatch(result.labelMatch, result.descriptionMatch),
+                            })
+                          ) : (
+                            <>
+                              <span className="ssg-select-editor-option-label">
+                                <MatchedText text={option.label} range={result.labelMatch} />
+                              </span>
+                              {option.description ? (
+                                <span className="ssg-select-editor-option-description">
+                                  <MatchedText text={option.description} range={result.descriptionMatch} />
+                                </span>
+                              ) : null}
+                            </>
+                          )}
                         </div>
                       );
                     })}

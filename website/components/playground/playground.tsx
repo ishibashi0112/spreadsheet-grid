@@ -12,10 +12,14 @@ import {
   type GridCellRef,
   type GridChangesSummary,
   type GridColumn,
+  type GridCalendarDay,
   type GridColumnGroup,
+  type GridFilterContext,
   type GridDensity,
   type GridGlobalFilterMatch,
+  type GridMenuActionItem,
   type GridMotion,
+  type GridOptionContext,
   type GridTheme,
   type RowSelectionMode,
   type SpreadsheetGridHandle,
@@ -515,6 +519,11 @@ type Settings = {
   dateTimeEditors: boolean;
   // 追加(1.11.0): 複数選択(select の multiple)。ON でタグの列を足す(値は配列、セルはチップ)。
   multiSelect: boolean;
+  // 追加(2.3.0): ポップアップの中身を描く口(renderCalendarDay / renderOption / optionHeight)。ON でカレンダーの日曜を赤・
+  //   土曜を青にし、候補の一覧の行の前に候補ごとの色の点を付けて行を 32px にする(状態・カテゴリ・タグ・時刻の一覧)。
+  //   追加(2.4.0): メニューの項目の中身(renderMenuItem)も描く = 選んでいる印・消す操作の赤・キーの枠(右クリックのメニューと列メニュー)。
+  //   追加(2.5.0): カテゴリの列のフィルター画面(renderFilter)も描く = 押すたびに効くチップ。
+  popupSlots: boolean;
   // 追加(1.18.0): 右クリックの標準の項目(enableContextMenu="standard")。ON で切り取り・コピー・貼り付け・行の挿入と削除・
   //   内容を消す・メモ・この値で絞り込む・並び替え・変更の取り消しのメニュー(変更の追跡が ON なら取り消しの項目も)。
   standardContextMenu: boolean;
@@ -614,11 +623,98 @@ const DEFAULTS: Settings = {
   excelShortcuts: true,
   dateTimeEditors: false,
   multiSelect: false,
+  popupSlots: false,
   standardContextMenu: false,
   cellNotes: false,
   multiRangeSelection: true,
   rowEdit: false,
 };
+
+// 追加(2.3.0): ポップアップの中身を描く口のスイッチで渡す関数(モジュールの直下 = 描くたびに新しい関数にしない)。
+//   日のマスは日曜を赤・土曜を青に、候補の行は値から決めた色の点を名前の前に付ける。
+const OPTION_DOT_COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
+const optionDotColor = (value: string) => {
+  let hash = 0;
+  for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return OPTION_DOT_COLORS[hash % OPTION_DOT_COLORS.length];
+};
+function renderPlaygroundCalendarDay(day: GridCalendarDay) {
+  const weekday = new Date(`${day.key}T00:00:00`).getDay();
+  const className = weekday === 0 ? 'text-red-600 dark:text-red-400' : weekday === 6 ? 'text-blue-600 dark:text-blue-400' : undefined;
+  return <span className={className}>{day.day}</span>;
+}
+// 追加(2.4.0): メニューの押せる項目の中身。選んでいる印を左に、消す操作は赤、キーは枠で囲む(ボタンとキー操作は内製のまま)。
+function renderPlaygroundMenuItem(item: GridMenuActionItem) {
+  return (
+    <span className="flex w-full min-w-0 items-center gap-2">
+      <span aria-hidden="true" className="w-3 shrink-0 text-center text-[11px] text-[var(--ssg-panel-accent)]">
+        {item.checked ? '✓' : ''}
+      </span>
+      <span className={['min-w-0 flex-1 truncate', item.danger ? 'text-[var(--ssg-danger)]' : ''].join(' ')}>{item.label}</span>
+      {item.shortcut ? (
+        <kbd className="shrink-0 rounded border border-[var(--ssg-panel-border)] px-1 font-sans text-[10.5px] text-[var(--ssg-panel-text-muted)]">
+          {item.shortcut}
+        </kbd>
+      ) : null}
+    </span>
+  );
+}
+// 追加(2.5.0): カテゴリの列のフィルター画面。押すたびに効くチップ(候補は列の値から集めたもの = ctx.options)。
+function renderPlaygroundFilter(ctx: GridFilterContext) {
+  const selected = Array.isArray(ctx.value) ? (ctx.value as string[]) : [];
+  return (
+    <div className="flex w-[230px] flex-col gap-2 text-[13px]">
+      <div className="text-[12px] font-semibold text-[var(--ssg-panel-text-muted)]">{ctx.texts.title}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {ctx.options?.items.map((option) => {
+          const on = selected.includes(option.value);
+          const next = on ? selected.filter((value) => value !== option.value) : [...selected, option.value];
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}
+              className={[
+                'flex items-center gap-1.5 rounded-full border px-2.5 py-1 hover:bg-[var(--ssg-panel-hover-bg)]',
+                on ? 'border-[var(--ssg-panel-accent)] font-semibold' : 'border-[var(--ssg-panel-border)]',
+              ].join(' ')}
+            >
+              <span aria-hidden="true" className="size-2 rounded-full" style={{ background: optionDotColor(option.value) }} />
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+const PLAYGROUND_FILTER_ITEMS: Partial<GridColumn<Row>> = {
+  filterType: 'custom',
+  collectFilterOptions: true,
+  // スイッチを切り替える前の条件(set)が残っていることがあるので、custom の条件だけを見る。
+  filterFn: (row, filter) => {
+    const { kind, value } = filter as { kind: string; value?: unknown };
+    return kind !== 'custom' || !Array.isArray(value) || value.includes(row.category);
+  },
+  filterValueFormatter: (value) => (Array.isArray(value) ? value.join('・') : String(value)),
+  renderFilter: renderPlaygroundFilter,
+};
+const PLAYGROUND_FILTER_OFF: Partial<GridColumn<Row>> = {
+  filterType: 'set',
+  collectFilterOptions: undefined,
+  filterFn: undefined,
+  filterValueFormatter: undefined,
+  renderFilter: undefined,
+};
+function renderPlaygroundOption(ctx: GridOptionContext) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: optionDotColor(ctx.option.value) }} />
+      <span className="truncate">{ctx.option.label}</span>
+    </span>
+  );
+}
 
 // 追加(2026-12-04 デモの見直し): プリセット。押すと Settings をまとめて書き換え、そこからスイッチを 1 つずつ変えられる。
 //   開いたときは「業務アプリ」。「標準」は今までの DEFAULTS(何も足さない素の表)。
@@ -676,6 +772,7 @@ const PRESETS: { id: PresetId; label: string; hint: string; labelEn: string; hin
       excelShortcuts: true,
       imeDirectInput: true,
       selectSearch: true,
+      popupSlots: true,
       showFilterChipBar: true,
       detailRow: true,
       enableRowDrag: true,
@@ -784,6 +881,27 @@ function buildSnippet(s: Settings, lang: Lang): string {
           t(
             "  // columns のタグ: editor: { type: 'select', multiple: true, options: TAGS }(値は string[])",
             "  // tags in columns: editor: { type: 'select', multiple: true, options: TAGS } (the value is a string[])",
+          ),
+        ]
+      : []),
+    ...(s.popupSlots
+      ? [
+          t(
+            '  renderCalendarDay={(day) => <span className={weekendClass(day.key)}>{day.day}</span>} // 日のマスの中だけ',
+            '  renderCalendarDay={(day) => <span className={weekendClass(day.key)}>{day.day}</span>} // only inside a day cell',
+          ),
+          t(
+            '  renderOption={(ctx) => <><span className="dot" style={{ background: colorOf(ctx.option.value) }} />{ctx.option.label}</>} // 候補の 1 行',
+            '  renderOption={(ctx) => <><span className="dot" style={{ background: colorOf(ctx.option.value) }} />{ctx.option.label}</>} // one option row',
+          ),
+          '  optionHeight={32}',
+          t(
+            "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // メニューの項目の中身",
+            "  renderMenuItem={(item) => <>{item.checked ? '✓' : null}{item.label}{item.shortcut ? <kbd>{item.shortcut}</kbd> : null}</>} // a menu item's contents",
+          ),
+          t(
+            "  // columns のカテゴリ列: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} />(フィルター画面)",
+            "  // the category column in columns: filterType: 'custom', renderFilter: (ctx) => <Chips items={ctx.options?.items} value={ctx.value} onChange={ctx.apply} /> (filter screen)",
           ),
         ]
       : []),
@@ -1109,7 +1227,12 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
         }
         if (column.key === 'category') {
           // 追加(1.7.0): selectSearch ON で、候補に無い文字も入れられる検索の選択に(OFF は編集不可のまま)。
-          const spanned = { ...column, spanRows: settings.cellSpan || undefined };
+          const spanned: GridColumn<Row> = {
+            ...column,
+            spanRows: settings.cellSpan || undefined,
+            // 追加(2.5.0): ポップアップの中身を描く。OFF では今までの画面へ戻す(onColumnsChange で state へ戻った値も上書きする)。
+            ...(settings.popupSlots ? PLAYGROUND_FILTER_ITEMS : PLAYGROUND_FILTER_OFF),
+          };
           return settings.selectSearch
             ? {
                 ...spanned,
@@ -1200,6 +1323,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       settings.dateTimeEditors,
       settings.multiSelect,
       settings.cellSpan,
+      settings.popupSlots,
     ],
   );
   // セル操作の通知のログ(新しい順に 5 件)。
@@ -1431,6 +1555,10 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       createRow={createRow}
       newRow={settings.newRow}
       excelShortcuts={settings.excelShortcuts ? undefined : false}
+      renderCalendarDay={settings.popupSlots ? renderPlaygroundCalendarDay : undefined}
+      renderOption={settings.popupSlots ? renderPlaygroundOption : undefined}
+      optionHeight={settings.popupSlots ? 32 : undefined}
+      renderMenuItem={settings.popupSlots ? renderPlaygroundMenuItem : undefined}
       onChangesChange={setUnsaved}
       enableContextMenu={settings.standardContextMenu ? 'standard' : settings.trackChanges || settings.diffView}
       getContextMenuItems={
@@ -2092,6 +2220,12 @@ export function Playground() {
             onChange={(v) => set('dateTimeEditors', v)}
           />
           <Toggle name={t('複数選択(タグ)', 'Multi-select (tags)')} prop="multiple" checked={settings.multiSelect} onChange={(v) => set('multiSelect', v)} />
+          <Toggle
+            name={t('ポップアップの中身を描く', 'Render popup contents')}
+            prop={t('renderOption ほか', 'renderOption etc.')}
+            checked={settings.popupSlots}
+            onChange={(v) => set('popupSlots', v)}
+          />
           <Toggle name={t('入力行', 'Entry row')} prop="newRow" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
           <Toggle name={t('行単位の編集(保存 / 取消)', 'Row editing (save / cancel)')} prop='editMode="row"' checked={settings.rowEdit} onChange={(v) => set('rowEdit', v)} />
           <Toggle name={t('Excel のキー', 'Excel keys')} prop="excelShortcuts" checked={settings.excelShortcuts} onChange={(v) => set('excelShortcuts', v)} />

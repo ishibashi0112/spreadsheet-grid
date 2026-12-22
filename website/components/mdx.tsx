@@ -36,6 +36,9 @@ import { HeaderFiltersDemo } from '@/components/demo/header-filters-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
 import { DateTimeEditorsDemo } from '@/components/demo/date-time-editors-demo';
+import { PopupSlotsDemo } from '@/components/demo/popup-slots-demo';
+import { PopupSlotsMenusDemo } from '@/components/demo/popup-slots-menus-demo';
+import { PopupSlotsFilterDemo } from '@/components/demo/popup-slots-filter-demo';
 import { MultiSelectDemo } from '@/components/demo/multi-select-demo';
 import { EditorForRowDemo } from '@/components/demo/editor-for-row-demo';
 import { ChangeTrackingDemo } from '@/components/demo/change-tracking-demo';
@@ -110,6 +113,9 @@ export function getMDXComponents(components?: MDXComponents) {
     FillHandleDemo,
     SelectSearchDemo,
     DateTimeEditorsDemo,
+    PopupSlotsDemo,
+    PopupSlotsMenusDemo,
+    PopupSlotsFilterDemo,
     MultiSelectDemo,
     EditorForRowDemo,
     ChangeTrackingDemo,

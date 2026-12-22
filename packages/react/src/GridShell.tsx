@@ -96,6 +96,7 @@ import {
   resolvePopupContainer,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/popupContainer';
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './hooks/useGridLocaleText';
+import { NO_POPUP_SLOTS, PopupSlotsContext, type PopupSlots } from './hooks/usePopupSlots';
 import { DetailToggleButton } from './view/DetailToggleButton';
 import {
   buildSelectionSnapshot,
@@ -546,6 +547,16 @@ export function useGridShell<T extends object>({
   enableColumnFilter = true,
   // 追加(date-input): dateSet 条件の日付入力を利用側コンポーネントへ差し替えるスロットです。
   renderFilterDateInput,
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダーと候補の行の中身を描く口(hooks/usePopupSlots で渡す)。
+  renderCalendar,
+  renderCalendarDay,
+  renderOption,
+  optionHeight,
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニュー・メモの画面・検索バーの中身を描く口(同じ context で渡す)。
+  renderMenu,
+  renderMenuItem,
+  renderNoteEditor,
+  renderFindBar,
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバック(任意)。
   getFilterOptions,
   enableSorting = true,
@@ -2949,6 +2960,7 @@ export function useGridShell<T extends object>({
       }
       // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます
       //   (core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。
+      let selectionMoved = false;
       if (gridStore.getState().editingCell === null) {
         const moves = resolveContextMenuSelectionMove(params, {
           pageStart: rowModel.pageStart ?? 0,
@@ -2956,6 +2968,7 @@ export function useGridShell<T extends object>({
           firstDataCol: resolveFirstDataColIndex(orderedColumns),
         });
         if (moves.length > 0) {
+          selectionMoved = true;
           moves.forEach(dispatch);
           // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
           //   ここで出します(2.0.0 の点検 U1-01。描いた後の effect に任せると開いた後になり、手引きの「移してから開く」と順が
@@ -2990,7 +3003,7 @@ export function useGridShell<T extends object>({
       // ここで初めて標準メニューを抑止し、独自メニューを開きます。
       event.preventDefault();
       onContextMenuOpen?.(params);
-      openContextMenu(params, items);
+      openContextMenu(params, items, { selectionMoved });
     },
     [
       contextMenuEnabled,
@@ -5754,6 +5767,7 @@ export function useGridShell<T extends object>({
     // 変更(dogfood DF-12): 候補はデータ行だけから集めます。
     rows: filterCandidateRows,
     columnFilters: uiState.filters.columnFilters,
+    filterableColumns: columnFilterEnabled ? columns : null,
     globalFilterText,
     getFilterOptions,
     isServerSide,
@@ -8340,6 +8354,26 @@ export function useGridShell<T extends object>({
                       />
                     ) : null,
                     onShortcut: () => engine.findReplace.setExpanded(true),
+                    // 追加(2.4.0): renderFindBar があるときだけ置換の段の文脈を作ります。
+                    slot:
+                      renderFindBar === undefined
+                        ? undefined
+                        : findReplaceParts.buildFindReplaceSlot({
+                            snapshot: findReplaceSnapshot,
+                            scopeEnabled: findReplaceScope !== null,
+                            matchCount: findSnapshot.matches.length,
+                            onReplacementChange: engine.findReplace.setReplacement,
+                            onReplace: () => {
+                              engine.findReplace.replaceCurrent();
+                            },
+                            onReplaceAll: () => {
+                              void engine.findReplace.replaceAll();
+                            },
+                            onScopeChange: engine.findReplace.setScopeEnabled,
+                            onClose: closeFindAndRefocus,
+                            onToggle: () => engine.findReplace.setExpanded(!findReplaceSnapshot.expanded),
+                            texts: localeTexts as Parameters<typeof findReplaceParts.buildFindReplaceSlot>[0]['texts'],
+                          }),
                   }
                 : undefined
             }
@@ -8401,10 +8435,45 @@ export function useGridShell<T extends object>({
       {fill.renderPortals()}
     </div>
   );
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 口を 1 つも書かない表は同じ空の値(エディタを描き直さない)。
+  const popupSlots = useMemo(
+    () =>
+      renderCalendar === undefined &&
+      renderCalendarDay === undefined &&
+      renderOption === undefined &&
+      optionHeight === undefined &&
+      renderMenu === undefined &&
+      renderMenuItem === undefined &&
+      renderNoteEditor === undefined &&
+      renderFindBar === undefined
+        ? NO_POPUP_SLOTS
+        : {
+            renderCalendar,
+            renderCalendarDay,
+            renderOption,
+            optionHeight,
+            renderMenu: renderMenu as PopupSlots['renderMenu'],
+            renderMenuItem,
+            renderNoteEditor,
+            renderFindBar,
+          },
+    [
+      renderCalendar,
+      renderCalendarDay,
+      renderOption,
+      optionHeight,
+      renderMenu,
+      renderMenuItem,
+      renderNoteEditor,
+      renderFindBar,
+    ],
+  );
   return (
     <PortalTokenSourceContext.Provider value={gridRootRef}>
       <PopupContainerContext.Provider value={getPopupContainer}>
-        <GridLocaleTextContext.Provider value={localeTexts}>{shellElement}</GridLocaleTextContext.Provider>
+        <GridLocaleTextContext.Provider value={localeTexts}>
+          <PopupSlotsContext.Provider value={popupSlots}>{shellElement}</PopupSlotsContext.Provider>
+        </GridLocaleTextContext.Provider>
       </PopupContainerContext.Provider>
     </PortalTokenSourceContext.Provider>
   );

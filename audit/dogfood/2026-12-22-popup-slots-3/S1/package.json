@@ -1,0 +1,30 @@
+{
+  "name": "ssg-dogfood-popup-slots-3-s1",
+  "private": true,
+  "version": "0.0.0",
+  "description": "列の自前のフィルター画面: React + Tailwind v4 + style.base.layer.css の受注の表(すぐ効くチップ・幅のスライダー・取引先の一覧・見え方の保存)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:../../packs/ishibashi0112-spreadsheet-grid-2.4.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:../../packs/ishibashi0112-spreadsheet-grid-core-2.4.0.tgz",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~6.0.3",
+    "vite": "^7.3.7",
+    "tailwindcss": "^4.1.0",
+    "@tailwindcss/vite": "^4.1.0"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:../../packs/ishibashi0112-spreadsheet-grid-core-2.4.0.tgz"
+  }
+}

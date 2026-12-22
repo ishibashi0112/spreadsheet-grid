@@ -54,7 +54,7 @@ More runnable examples (server-side row model, Astryx) are in [`examples/`](http
 
 ## Smaller bundles: `/lite` (0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 298KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 134KB with no features, about 164KB with the `standardFeatures` preset).
+`SpreadsheetGrid` includes every feature (about 303KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 134KB with no features, about 167KB with the `standardFeatures` preset).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -68,7 +68,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 
 ## Load only what you use: `/lazy` (2.1.0+)
 
-`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). A grid that uses none of the later-loaded features starts with about 190KB of initial JS instead of about 298KB. While a feature it needs is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). A grid that uses none of the later-loaded features starts with about 193KB of initial JS instead of about 303KB. While a feature it needs is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Natural-language filtering: `/ai` (0.57.0+)
 
@@ -143,7 +143,7 @@ Astryx / Mantine / HeroUI v3 / shadcn/ui の中で使うときは、`style.css` 
 
 ### バンドルを小さくする: `/lite`(0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 298KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 134KB、プリセット `standardFeatures` で約 164KB)。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 303KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 134KB、プリセット `standardFeatures` で約 167KB)。
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -157,7 +157,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 
 ### 使う機能だけを後から読む: `/lazy`(2.1.0 から)
 
-`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。後から読む機能を使わない表は、初期読み込みの JS が約 298KB から約 190KB になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。後から読む機能を使わない表は、初期読み込みの JS が約 303KB から約 193KB になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### ことばで絞り込み: `/ai`(0.57.0 から)
 

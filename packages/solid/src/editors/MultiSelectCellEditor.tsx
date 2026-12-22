@@ -26,6 +26,7 @@ import {
   revealSelectListRow,
   splitSelectSearchText,
   type SelectSearchRange,
+  toOptionMatch,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectSearch';
 import { createMultiSelectEditorController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/multiSelectEditorController';
 import type { SearchSelectLoad } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/searchSelectEditorController';
@@ -40,6 +41,8 @@ import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
+import { usePopupSlots } from '../context/popupSlots';
+import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type MultiSelectCellEditorProps = {
@@ -63,6 +66,8 @@ export type MultiSelectCellEditorProps = {
   cellLeft?: number | undefined;
   cellHeight?: number | undefined;
   alignTop?: boolean | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderOption の ctx.columnKey)。
+  columnKey?: string | undefined;
 };
 
 function MatchedText(props: { text: string; range: SelectSearchRange | null }) {
@@ -136,7 +141,13 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
   // 選びかけは、編集していた行が表から外れたときに確定します(フォーカスが外れたときと同じ。React 版と同じ)。
   props.onRegisterFlush?.(controller.flush);
 
-  const rowHeight = resolveSelectOptionRowHeight();
+  // 候補の行の高さ(表の optionHeight。既定 28px、タッチが主の端末は 44px 以上)。開いたときに 1 回だけ決めます。
+  const slots = usePopupSlots();
+  const optionHeightProp = untrack(() => slots.optionHeight);
+  const rowHeight = resolveSelectOptionRowHeight(optionHeightProp);
+  const explicitOptionHeight = optionHeightProp !== undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の行の中身を描く口(箱・役割・ハイライト・高さはグリッドのまま)。
+  const renderOptionFn = createMemo(() => slots.renderOption);
   const [placement, setPlacement] = createSignal<SelectPopoverPlacement | null>(null);
   const [scrollTop, setScrollTop] = createSignal(0);
   const listRows = createMemo(() => Math.max(snapshot().results.length, 1));
@@ -410,14 +421,8 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                             aria-selected={checked() ? 'true' : 'false'}
                             aria-setsize={results().length}
                             aria-posinset={item().index + 1}
-                            class={[
-                              'ssg-select-editor-option',
-                              {
-                                'ssg-select-editor-option--highlighted': item().index === snapshot().highlight,
-                                'ssg-select-editor-option--checked': checked(),
-                              },
-                            ]}
-                            style={{ top: px(item().index * rowHeight) }}
+                            class={optionRowClass(item().index === snapshot().highlight, renderOptionFn() !== undefined, checked())}
+                            style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined, explicitOptionHeight)}
                             onClick={() => {
                               setError(null);
                               controller.toggle(untrack(item).index);
@@ -431,20 +436,40 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                               }
                             }}
                           >
-                            <span class="ssg-multi-select-check" aria-hidden="true">
-                              <Show when={checked()}>
-                                <CheckIcon />
-                              </Show>
-                            </span>
-                            <span class="ssg-select-editor-option-label">
-                              <MatchedText text={item().result.option.label} range={item().result.labelMatch} />
-                            </span>
-                            <Show when={item().result.option.description}>
-                              {(description) => (
-                                <span class="ssg-select-editor-option-description">
-                                  <MatchedText text={description()} range={item().result.descriptionMatch} />
-                                </span>
-                              )}
+                            <Show
+                              when={renderOptionFn() !== undefined}
+                              fallback={
+                                <>
+                                  <span class="ssg-multi-select-check" aria-hidden="true">
+                                    <Show when={checked()}>
+                                      <CheckIcon />
+                                    </Show>
+                                  </span>
+                                  <span class="ssg-select-editor-option-label">
+                                    <MatchedText text={item().result.option.label} range={item().result.labelMatch} />
+                                  </span>
+                                  <Show when={item().result.option.description}>
+                                    {(description) => (
+                                      <span class="ssg-select-editor-option-description">
+                                        <MatchedText text={description()} range={item().result.descriptionMatch} />
+                                      </span>
+                                    )}
+                                  </Show>
+                                </>
+                              }
+                            >
+                              <OptionRowContent
+                                render={renderOptionFn}
+                                context={() => ({
+                                  list: 'multiSelect',
+                                  columnKey: props.columnKey ?? '',
+                                  option: item().result.option,
+                                  index: item().index,
+                                  active: item().index === snapshot().highlight,
+                                  selected: checked(),
+                                  match: toOptionMatch(item().result.labelMatch, item().result.descriptionMatch),
+                                })}
+                              />
                             </Show>
                           </div>
                         );

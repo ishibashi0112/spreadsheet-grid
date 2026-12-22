@@ -52,3 +52,43 @@ describe('resolveFocusWrapTarget(AP-32)', () => {
     expect(resolveFocusWrapTarget(container, null, false)).toBeNull();
   });
 });
+
+describe('resolveFocusWrapTarget: 描いた中身の部品(2.5.0)', () => {
+  const mount = (html: string) => {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    return { container, get: (id: string) => container.querySelector<HTMLElement>(`#${id}`)! };
+  };
+
+  it('ラジオの組は、選んである 1 つだけで止まる', () => {
+    const { container, get } = mount(`
+      <input type="radio" name="r" id="r1" /><input type="radio" name="r" id="r2" checked /><input type="radio" name="r" id="r3" />
+    `);
+    expect(resolveFocusWrapTarget(container, get('r2'), false)).toBe(get('r2'));
+    expect(resolveFocusWrapTarget(container, get('r2'), true)).toBe(get('r2'));
+  });
+
+  it('選んでいないラジオの組は、フォーカスのあるものを止まる所と見る', () => {
+    const { container, get } = mount(`
+      <input type="radio" name="r" id="r1" /><input type="radio" name="r" id="r2" /><button id="b">b</button>
+    `);
+    expect(resolveFocusWrapTarget(container, get('r2'), true)).toBe(get('b'));
+    expect(resolveFocusWrapTarget(container, get('r2'), false)).toBeNull();
+    expect(resolveFocusWrapTarget(container, get('b'), false)).toBe(get('r1'));
+  });
+
+  it('name の無いラジオと別の form のラジオは別々に止まる', () => {
+    const { container, get } = mount(`
+      <input type="radio" id="n1" /><form><input type="radio" name="r" id="r1" checked /></form>
+      <form><input type="radio" name="r" id="r2" checked /></form>
+    `);
+    expect(resolveFocusWrapTarget(container, get('r2'), false)).toBe(get('n1'));
+    expect(resolveFocusWrapTarget(container, get('r1'), false)).toBeNull();
+  });
+
+  it('contenteditable でも回る', () => {
+    const { container, get } = mount('<button id="a">a</button><div id="e" contenteditable="true"></div>');
+    expect(resolveFocusWrapTarget(container, get('e'), false)).toBe(get('a'));
+  });
+});

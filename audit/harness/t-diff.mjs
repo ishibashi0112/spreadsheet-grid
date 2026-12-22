@@ -13,6 +13,8 @@
 //   で動かす(SSG_DIFF_HTML=1 は描いた DOM の全体(document.body の innerHTML。動きのクラスも含む)と通知の順番まで比べる)。
 //   SSG_DIFF_PROPS='{"pagination":true}' は始める前に __setProps へ渡す props(JSON)。シナリオの名前には
 //   `basic&tc=1&nr=1` のように URL の引数を続けて書ける。
+//   追加(2.3.0 の前の版との比べ): SSG_DIFF_SORT_ATTRS=1 は DOM を比べる前に、要素ごとに属性を名前の順へ並べ替える
+//   (属性の並びは付けた順で決まり、見た目・読み上げ・セレクタに効かない。部品の作りを変えると並びだけが変わることがある)。
 //
 //   比べないもの: 時刻(t)、スクロールとホバーの通知(onScroll / onHoveredRowChange。フレームの区切りで回数が変わる)と
 //   行 / 列のホバーの印のクラス(SSG_DIFF_KEEP_HOVER=1 で両方とも比べる)、
@@ -30,6 +32,7 @@ const STEPS = Number(process.env.SSG_DIFF_STEPS ?? 120);
 const VERBOSE = process.env.SSG_DIFF_VERBOSE === '1';
 const ROWS = Number(process.env.SSG_DIFF_ROWS ?? 60);
 const STRICT_HTML = process.env.SSG_DIFF_HTML === '1';
+const SORT_ATTRS = process.env.SSG_DIFF_SORT_ATTRS === '1';
 const EXTRA_PROPS = process.env.SSG_DIFF_PROPS ? JSON.parse(process.env.SSG_DIFF_PROPS) : null;
 const [LEFT_LABEL, RIGHT_LABEL] = (process.env.SSG_DIFF_LABELS ?? 'React,Solid').split(',');
 
@@ -222,7 +225,19 @@ async function snapshot(page) {
     return {
       // スクロールの間だけ付く印は止まってからの時間で外れるので比べない。
       html: strictHtml
-        ? document.body.innerHTML
+        ? (window.__diffSortAttrs === true
+            ? (() => {
+                // 属性の並びだけの違いは比べない(SSG_DIFF_SORT_ATTRS=1)。写しの上で並べ替えるので、ページの DOM は触らない。
+                const clone = document.body.cloneNode(true);
+                for (const el of clone.querySelectorAll('*')) {
+                  const attrs = [...el.attributes].map((a) => [a.name, a.value]);
+                  attrs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+                  for (const [name] of attrs) el.removeAttribute(name);
+                  for (const [name, value] of attrs) el.setAttribute(name, value);
+                }
+                return clone.innerHTML;
+              })()
+            : document.body.innerHTML)
             .replace(/ ssg-scroll-container--scrolling/g, '')
             .replace(/\?t=\d+/g, '')
             // はみ出しのツールチップはポインタが止まってからの時間で出る(同じ版どうしでも出たり出なかったりする)ので比べない。
@@ -341,11 +356,12 @@ async function openPage(browser, base, scenario) {
   await settle(page);
   await page.locator('.ssg-shell').first().focus();
   await page.evaluate(
-    ({ keepHover, strictHtml }) => {
+    ({ keepHover, strictHtml, sortAttrs }) => {
       window.__events.length = 0;
       window.__errors.length = 0;
       window.__diffKeepHover = keepHover;
       window.__diffHtml = strictHtml;
+      window.__diffSortAttrs = sortAttrs;
       window.__diffEventOrder = [];
       window.__diffCreated = [];
       if (strictHtml) {
@@ -374,7 +390,7 @@ async function openPage(browser, base, scenario) {
         };
       }
     },
-    { keepHover: process.env.SSG_DIFF_KEEP_HOVER === '1', strictHtml: STRICT_HTML },
+    { keepHover: process.env.SSG_DIFF_KEEP_HOVER === '1', strictHtml: STRICT_HTML, sortAttrs: SORT_ATTRS },
   );
   return { page, pageErrors, close: () => context.close() };
 }

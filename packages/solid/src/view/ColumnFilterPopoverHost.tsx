@@ -13,9 +13,9 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/filterPopoverCommands';
 import {
   createSelectOptionsCollector,
-  isSelectLikeFilterType,
   resolveSyncSelectOptions,
   selectCollectorResult,
+  usesFilterOptions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
 import { resolveMultiSelectFilterOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import {
@@ -39,18 +39,25 @@ import { usesTextFilterOperators } from '@ishibashi0112/spreadsheet-grid-core/in
 import { normalizeDateFilterPresets } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateFilterPresets';
 import { formatLocaleText, type FeatureLocaleText, type ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_FILTERING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import {
+  buildFilterOptions,
+  hasCustomFilterView,
+  readCustomFilterValue,
+  reuseFilterOptions,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
-import type { ColumnFilterValue } from '@ishibashi0112/spreadsheet-grid-core';
+import type { ColumnFilterValue, GridFilterOptions } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { connectController } from '../primitives/controller';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import type { FilterPopover } from '../primitives/filterPopover';
-import type { ColumnFilterDateInputRenderer } from './ColumnFilterPopover';
+import type { ColumnFilterDateInputRenderer, CustomFilterView } from './ColumnFilterPopover';
 import type { FilterPopoverViews } from './lazyPopups';
 import type { FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
 import type { JSX } from '@solidjs/web';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
+import { FilterDateColumnContext } from '../context/popupSlots';
 
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
@@ -61,6 +68,8 @@ export type ColumnFilterPopoverHostProps<T extends object> = {
   // 候補を集める行(ラベル行を除いたデータの行)。
   rows: T[];
   columnFilters: Record<string, ColumnFilterValue>;
+  // 今の columns(隠した列も含む。列フィルターを使わない表では null)。
+  filterableColumns: readonly { key: string }[] | null;
   globalFilterText: string;
   getFilterOptions?: AsyncSelectOptionsFetch<T> | undefined;
   isServerSide: boolean;
@@ -115,7 +124,7 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     return (
       props.getFilterOptions != null &&
       column != null &&
-      isSelectLikeFilterType(openedType()) &&
+      usesFilterOptions(column, openedType()) &&
       !(column.filterOptions && column.filterOptions.length > 0)
     );
   });
@@ -194,6 +203,10 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     // 追加(1.17.0 / 2 つの条件)
     updateSecondDraft: filterPopover.updateSecondDraft,
     patchDrafts: filterPopover.patchDrafts,
+    // 追加(2.5.0 / 列の自前のフィルター画面)
+    readPopoverState: filterPopover.readState,
+    updateCustomDraft: filterPopover.updateCustomDraft,
+    filterableColumns: props.filterableColumns,
   }), 'render', 'filterPopoverCommands');
 
   const texts = () => props.localeTexts as FilteringTexts;
@@ -232,6 +245,46 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
       ? describeColumnFilterValue(value, createColumnFilterDescribeOptions(column, props.localeTexts))
       : props.localeTexts.filterNone;
   });
+  // 追加(2.5.0 / 列の自前のフィルター画面): 描く関数(関数が替わったときだけ替わる)と、渡すもの(画面の部品が footer と文言を足す)。
+  //   値・打ちかけ・候補はそれぞれ別の memo なので、読んだ項目が替わったときだけ、読んだ所が描き直ります。
+  const customFilterRender = createMemo<{ render: CustomFilterView['render'] | null }>(
+    () => {
+      const column = openedColumn();
+      const type = openedType();
+      return {
+        render: column?.renderFilter !== undefined && type !== null && hasCustomFilterView(type, column) ? column.renderFilter : null,
+      };
+    },
+    { equals: sameFields },
+  );
+  const customFilterValue = createMemo(() => {
+    const key = openedOptionsKey();
+    return key === null ? undefined : readCustomFilterValue(props.columnFilters[key]);
+  });
+  const customFilterDraft = createMemo(() => {
+    const draft = filterPopover.state()?.customDraft ?? null;
+    return draft === null ? customFilterValue() : draft.value;
+  });
+  // 集め直しても中身が同じなら前の候補のまま(描いた候補のボタンを作り直さず、フォーカスも残る)。
+  const customFilterOptions = createMemo<GridFilterOptions | null>((prev) => {
+    const column = openedColumn();
+    return column !== null && usesFilterOptions(column, openedType())
+      ? reuseFilterOptions(prev, buildFilterOptions(optionsResult(), usesAsyncOptions() ? asyncSource.retry : undefined))
+      : null;
+  });
+  const customFilter = createMemo<CustomFilterView | null>(() => {
+    const { render } = customFilterRender();
+    const key = openedOptionsKey();
+    return render === null || key === null
+      ? null
+      : {
+          render,
+          actions: commands.getCustomFilterActions(key),
+          value: customFilterValue,
+          draft: customFilterDraft,
+          options: customFilterOptions,
+        };
+  });
   // 日付の入力欄の差し替え(columnKey はここで足す)。
   const renderDateInput = createMemo<ColumnFilterDateInputRenderer | undefined>(() => {
     const render = props.renderFilterDateInput;
@@ -269,53 +322,60 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
                 return (
                   <Show when={column().key} keyed>
                     {(columnKey) => (
-                      <ColumnFilterPopover
-                        popoverSlot={props.popoverSlot}
-                        themeClassName={props.themeClassName}
-                        title={props.columnTitles?.get(columnKey) ?? (column().title || columnKey)}
-                        filterType={openedType() ?? 'text'}
-                        // serverSide は候補を表から集められないので、候補が空のときの文言を変えます(getFilterOptions の列は除く)。
-                        isServerSide={props.isServerSide && !usesAsyncOptions()}
-                        draftValue={filterPopover.state()?.draftValue ?? ''}
-                        numberConditionDraft={filterPopover.state()?.numberDraft ?? null}
-                        onNumberConditionDraftChange={commands.handleNumberConditionDraftChange}
-                        textConditionDraft={filterPopover.state()?.textDraft ?? null}
-                        onTextConditionDraftChange={commands.handleTextConditionDraftChange}
-                        dateConditionDraft={filterPopover.state()?.dateDraft ?? null}
-                        onDateConditionDraftChange={commands.handleDateConditionDraftChange}
-                        datePresets={datePresets()}
-                        renderDateInput={renderDateInput()}
-                        onComboConditionClear={commands.handleComboConditionClear}
-                        onComboSelectionClear={commands.handleComboSelectionClear}
-                        comboSummaryText={comboSummaryText()}
-                        currentValueText={currentValueText()}
-                        layout={layout()}
-                        selectOptions={derived().openedPopoverSelectOptions}
-                        setSelection={derived().openedSetSelection}
-                        optionsStatus={optionsResult().status}
-                        optionsProgress={optionsResult().progress}
-                        optionsTruncated={optionsResult().truncated}
-                        optionsErrorMessage={optionsResult().errorMessage}
-                        onOptionsRetry={usesAsyncOptions() ? asyncSource.retry : undefined}
-                        setPanel={filterPopover.setPanel}
-                        panelRef={filterPopover.panelRef}
-                        textInputRef={filterPopover.textInputRef}
-                        selectRef={filterPopover.selectRef}
-                        onRequestClose={filterPopover.close}
-                        onDraftChange={filterPopover.updateDraft}
-                        onApply={commands.applyFilterPopoverValue}
-                        onClear={commands.clearFilterPopoverValue}
-                        onSetValueToggle={commands.handleSetFilterValueToggle}
-                        onSetSelectAllChange={commands.handleSetFilterSelectAllChange}
-                        onSetClear={commands.clearSetFilterPopoverValue}
-                        onSetReplaceSelection={commands.handleSetFilterReplaceSelection}
-                        // 追加(1.17.0 / 2 つの条件)
-                        filterConditions={filterPopover.state()?.filterConditions ?? 1}
-                        secondConditionDraft={filterPopover.state()?.second ?? null}
-                        onSecondConditionAdd={commands.handleSecondConditionAdd}
-                        onSecondConditionChange={commands.handleSecondConditionChange}
-                        onSecondConditionRemove={commands.handleSecondConditionRemove}
-                      />
+                      // 追加(2.3.0 / ポップアップの差し替え口): 日付の欄のカレンダーの口(renderCalendar / renderCalendarDay)へ
+                      //   列のキーを渡します(ctx.columnKey)。
+                      <FilterDateColumnContext value={columnKey}>
+                        <ColumnFilterPopover
+                          popoverSlot={props.popoverSlot}
+                          themeClassName={props.themeClassName}
+                          title={props.columnTitles?.get(columnKey) ?? (column().title || columnKey)}
+                          filterType={openedType() ?? 'text'}
+                          // serverSide は候補を表から集められないので、候補が空のときの文言を変えます(getFilterOptions の列は除く)。
+                          isServerSide={props.isServerSide && !usesAsyncOptions()}
+                          draftValue={filterPopover.state()?.draftValue ?? ''}
+                          numberConditionDraft={filterPopover.state()?.numberDraft ?? null}
+                          onNumberConditionDraftChange={commands.handleNumberConditionDraftChange}
+                          textConditionDraft={filterPopover.state()?.textDraft ?? null}
+                          onTextConditionDraftChange={commands.handleTextConditionDraftChange}
+                          dateConditionDraft={filterPopover.state()?.dateDraft ?? null}
+                          onDateConditionDraftChange={commands.handleDateConditionDraftChange}
+                          datePresets={datePresets()}
+                          renderDateInput={renderDateInput()}
+                          onComboConditionClear={commands.handleComboConditionClear}
+                          onComboSelectionClear={commands.handleComboSelectionClear}
+                          comboSummaryText={comboSummaryText()}
+                          currentValueText={currentValueText()}
+                          layout={layout()}
+                          selectOptions={derived().openedPopoverSelectOptions}
+                          setSelection={derived().openedSetSelection}
+                          optionsStatus={optionsResult().status}
+                          optionsProgress={optionsResult().progress}
+                          optionsTruncated={optionsResult().truncated}
+                          optionsErrorMessage={optionsResult().errorMessage}
+                          onOptionsRetry={usesAsyncOptions() ? asyncSource.retry : undefined}
+                          setPanel={filterPopover.setPanel}
+                          panelRef={filterPopover.panelRef}
+                          textInputRef={filterPopover.textInputRef}
+                          selectRef={filterPopover.selectRef}
+                          onRequestClose={filterPopover.close}
+                          onDraftChange={filterPopover.updateDraft}
+                          onApply={commands.applyFilterPopoverValue}
+                          onClear={commands.clearFilterPopoverValue}
+                          onSetValueToggle={commands.handleSetFilterValueToggle}
+                          onSetSelectAllChange={commands.handleSetFilterSelectAllChange}
+                          onSetClear={commands.clearSetFilterPopoverValue}
+                          onSetReplaceSelection={commands.handleSetFilterReplaceSelection}
+                          // 追加(1.17.0 / 2 つの条件)
+                          filterConditions={filterPopover.state()?.filterConditions ?? 1}
+                          secondConditionDraft={filterPopover.state()?.second ?? null}
+                          onSecondConditionAdd={commands.handleSecondConditionAdd}
+                          onSecondConditionChange={commands.handleSecondConditionChange}
+                          onSecondConditionRemove={commands.handleSecondConditionRemove}
+                          // 追加(2.5.0 / 列の自前のフィルター画面)
+                          columnKey={columnKey}
+                          customFilter={customFilter()}
+                        />
+                      </FilterDateColumnContext>
                     )}
                   </Show>
                 );

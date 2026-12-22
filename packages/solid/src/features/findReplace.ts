@@ -3,13 +3,19 @@
 //   渡します(React 版と同じ)。find の機能も要ります。
 import { createFindReplaceController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
 import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
-import { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
+import {
+  createFindReplaceSlot,
+  GridFindReplaceSection,
+  GridFindReplaceToggle,
+  GridFindScopeOverlay,
+} from '../view/GridFindReplace';
 import type { GridFeature, GridFeatureParts } from './types';
 
 export const findReplaceFeature = {
   createFindReplaceController,
   FindReplaceToggle: GridFindReplaceToggle,
   FindReplaceSection: GridFindReplaceSection,
+  createFindReplaceSlot,
   FindScopeOverlay: GridFindScopeOverlay,
   localeText: DEFAULT_FIND_REPLACE_LOCALE_TEXT,
 } satisfies GridFeatureParts<'findReplace'> as unknown as GridFeature<'findReplace'>;

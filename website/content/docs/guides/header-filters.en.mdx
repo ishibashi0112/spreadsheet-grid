@@ -43,7 +43,7 @@ Only columns with a `filterType` get a field. Columns without a `filterType`, an
 
 | Column filter | What to type |
 | --- | --- |
-| `text` / `textSet` / `date` / `custom` | The text to look for. Filters to rows containing it (case-insensitive). `custom` writes `{ kind: 'custom', value: typed text }`, so read it in the column's `filterFn` |
+| `text` / `textSet` / `date` / `custom` | The text to look for. Filters to rows containing it (case-insensitive). `custom` writes `{ kind: 'custom', value: typed text }`, so read it in the column's `filterFn` (columns with `renderFilter` get a button instead, which shows the condition's text and opens the filter screen) |
 | `number` / `numberSet` | Expressions. `1000` (equals), `>1000` / `>=` / `<` / `<=`, `!=1000` (also `<>`), `10..20` (a range including both ends; also `〜` / `~`; `10..` means 10 or more). A currency symbol is read too, as in `$1,000` / `¥1000` / `1000円` |
 | `dateSet` | Expressions. `2026-12-01` (equals), `>=` / `<=`, `!=`, `2026-12-01..2026-12-31` (a range uses `..` or `〜`). Dates are also read the way the date editor reads them, like `12/5` (month/day = December 5), `20261205` or `Dec 5, 2026` (without a year, this year). A date is read only when the whole field is one date, so `12/1-12/31` is unreadable (write the range as `12/1..12/31`) |
 | `select` / `set` | Not a field but a button showing the selection ("すべて" (All) / the selected name (also when only one value is selected) / "3 件" (3 selected)). Pressing it opens that column's filter popover, and pressing it again closes it. `Delete` / `Backspace` removes the condition |

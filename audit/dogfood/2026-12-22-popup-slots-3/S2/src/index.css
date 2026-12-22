@@ -1,0 +1,14 @@
+:root { font-family: system-ui, sans-serif; color-scheme: light; }
+:root.dark { color-scheme: dark; background: #0f172a; color: #e2e8f0; }
+.app { max-width: 1000px; margin: 0 auto; padding: 24px; }
+.app h1 { font-size: 18px; margin: 0 0 12px; }
+
+.app-filter { display: grid; gap: 6px; min-width: 240px; font-size: 13px; }
+.app-filter label { display: flex; align-items: center; gap: 8px; }
+.app-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.app-actions span { margin-right: auto; }
+.app-filter button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid rgb(148 163 184 / 0.5); background: transparent; color: inherit; cursor: pointer; }
+.app-filter button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.app-stars { display: flex; min-width: 0; gap: 2px; }
+.app-stars button { border: 0; padding: 2px 4px; font-size: 20px; opacity: 0.35; }
+.app-stars button[aria-pressed='true'] { color: #d97706; opacity: 1; }

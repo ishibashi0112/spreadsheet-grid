@@ -489,6 +489,393 @@ export type FilterDateInputContext = {
   columnKey: string;
 };
 
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダーの中身を描く口(SpreadsheetGridProps.renderCalendar /
+//   renderCalendarDay)へ渡すものです。枠・位置・開け閉め・キー・フォーカス・値の検査と確定はグリッドが持ち、利用側は
+//   状態を読んで中身を描き、押されたら操作を呼びます。セルのエディタ(date の picker: 'calendar' と datetime)と列フィルターの
+//   日付の欄で同じ形です。記録は docs/audits/2026-12-21-popup-slots-1/README.md。
+/** カレンダーの段(日 → 月 → 年)。 */
+export type GridCalendarView = 'days' | 'months' | 'years';
+/** カレンダーの日の段の 1 マス。 */
+export type GridCalendarDay = {
+  /** 日付のキー('YYYY-MM-DD'。ローカル時刻)。 */
+  key: string;
+  /** 日(1〜31)。 */
+  day: number;
+  /** 見ている月の日か(前後の月の埋めは false)。 */
+  inMonth: boolean;
+  /** 今日か。 */
+  today: boolean;
+  /** 選んでいる日か。 */
+  selected: boolean;
+  /** 読み上げの名前(文言の表の calendarDay。「2026年12月21日」)。 */
+  label: string;
+};
+/** カレンダーの月の段・年の段の 1 マス。 */
+export type GridCalendarCell = {
+  /** 月(1〜12)か年。 */
+  value: number;
+  /** 表示の文字(文言の表の calendarMonths か年)。 */
+  label: string;
+  /** 見ている月 / 年か。 */
+  selected: boolean;
+};
+/** カレンダーのボタンの文言と読み上げの名前(文言の表 localeText のとおり)。 */
+export type GridCalendarTexts = {
+  previous: string;
+  next: string;
+  changeView: string;
+  today: string;
+  clear: string;
+  back: string;
+};
+/** `renderCalendar` へ渡すもの。 */
+export type GridCalendarContext = {
+  /** どこのカレンダーか(`'editor'` = セルのエディタ、`'filter'` = 列フィルターの日付の欄)。 */
+  where: 'editor' | 'filter';
+  /** 列のキー。 */
+  columnKey: string;
+  /**
+   * 押せる所(ボタン)がフォーカスを取ってよいか。セルのエディタでは false(フォーカスは入力欄のまま。`tabIndex={-1}` に
+   * する)、列フィルターの日付の欄では true(Tab で届くボタンでよい)。
+   */
+  focusable: boolean;
+  /** 今の段。 */
+  view: GridCalendarView;
+  /** 見ている年。 */
+  year: number;
+  /** 見ている月(1〜12)。 */
+  month: number;
+  /** 見出し(文言の表の calendarTitle / calendarYear と、年の段は「2016 – 2027」)。 */
+  title: string;
+  /** 選んでいる日('YYYY-MM-DD')。無ければ null。 */
+  selected: string | null;
+  /** 曜日の名前(日曜から 7 つ。文言の表の calendarWeekdays)。 */
+  weekdays: readonly string[];
+  /** 日の段の 42 マス(日曜始まりの 6 週)。 */
+  days: readonly GridCalendarDay[];
+  /** 月の段の 12 マス。 */
+  months: readonly GridCalendarCell[];
+  /** 年の段の 12 マス。 */
+  years: readonly GridCalendarCell[];
+  /** ボタンの文言と読み上げの名前。 */
+  texts: GridCalendarTexts;
+  /** 日を選ぶ(セルのエディタの date は確定、datetime は日付を入れて続ける。列フィルターは入れて閉じる)。 */
+  chooseDay: (key: string) => void;
+  /** 今日を選ぶ。 */
+  chooseToday: () => void;
+  /** 空にする。 */
+  clear: () => void;
+  /** 前後へ(日の段は月、月の段は年、年の段は 12 年)。 */
+  navigate: (direction: 1 | -1) => void;
+  /** 1 段上へ(日 → 月 → 年)。 */
+  drillUp: () => void;
+  /** 1 段下へ戻る(年 → 月 → 日)。 */
+  drillDown: () => void;
+  /** 月を選ぶ(1〜12。日の段へ)。 */
+  chooseMonth: (month: number) => void;
+  /** 年を選ぶ(月の段へ)。 */
+  chooseYear: (year: number) => void;
+};
+/** `renderCalendarDay` の 2 つ目の引数。 */
+export type GridCalendarDayContext = {
+  where: 'editor' | 'filter';
+  columnKey: string;
+};
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の 1 行の中身を描く口(SpreadsheetGridProps.renderOption)へ渡すものです。
+//   行の箱(role="option"・aria-selected・ハイライト・高さ)と長い一覧の仮想化・キー・押したときはグリッドが持ちます。
+/** 候補の一覧の種類(`'select'` = 1 つ選ぶ select、`'multiSelect'` = 複数選ぶ select、`'time'` = 時刻の一覧)。 */
+export type GridOptionList = 'select' | 'multiSelect' | 'time';
+/** `renderOption` へ渡すもの。 */
+export type GridOptionContext = {
+  /** どの一覧か。 */
+  list: GridOptionList;
+  /** 列のキー。 */
+  columnKey: string;
+  /** 候補(渡した候補そのもの。`data` も読める)。時刻の一覧は `{ value: '09:30', label: '09:30' }`。 */
+  option: GridSelectEditorOption;
+  /** 一覧の中の位置(0 から。絞り込んだ後の並び)。 */
+  index: number;
+  /** ハイライト中か(↑ ↓ とポインタ)。 */
+  active: boolean;
+  /** 選んでいるか(1 つ選ぶ = 今の値 / 複数 = チェック / 時刻 = 今の時刻)。 */
+  selected: boolean;
+  /** 検索つきの一覧で打った文字に当たった所(`[始め, 終わり)`)。当たっていないか検索の無い一覧は null。 */
+  match: { label?: readonly [number, number] | undefined; description?: readonly [number, number] | undefined } | null;
+};
+
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描く口
+//   (SpreadsheetGridProps.renderMenu / renderMenuItem / renderNoteEditor / renderFindBar)へ渡すものです。枠・出す場所・位置・
+//   開け閉め・Escape と外を押したとき・フォーカスを戻す所・メニューの ↑ ↓ ・入力欄(IME・キー・打ちかけ)・項目の動きと押せるかの
+//   判定はグリッドが持ち、利用側は状態を読んで中身を描き、押されたら操作を呼びます。記録は docs/audits/2026-12-22-popup-slots-2/README.md。
+/** どのメニューか(`'cell'` = セル・行番号の右クリックのメニュー、`'column'` = 列メニュー)。 */
+export type GridMenuKind = 'cell' | 'column';
+/**
+ * 組み込みの項目の名前(メニューの項目の `name`)。右クリックのメニューは標準の項目の名前(`'cut'` / `'copy'` / … /
+ * `'revertChanges'`。メモを消す項目は `'noteDelete'`)、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` /
+ * `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pin'`(中に `'pinNone'` / `'pinLeft'` / `'pinRight'`)/
+ * `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`。`getContextMenuItems` で足した項目には無い。
+ */
+export type GridMenuItemName =
+  | Exclude<GridContextMenuItemName, 'separator'>
+  | 'noteDelete'
+  | 'filter'
+  | 'manageSort'
+  | 'manageFilters'
+  | 'groupBy'
+  | 'ungroup'
+  | 'pin'
+  | 'pinNone'
+  | 'pinLeft'
+  | 'pinRight'
+  | 'autosize'
+  | 'autosizeAll'
+  | 'columns'
+  | 'resetColumns'
+  | 'columnGroup';
+/** メニューの押せる項目。 */
+export type GridMenuActionItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'action';
+  /** 項目の id(標準の項目は `'ssg-copy'` など、列メニューは `'filter'` / `'pinLeft'` / `'columnGroup:q1'` など、足した項目はその `id` か `'item-3'`)。 */
+  id: string;
+  /** 組み込みの項目の名前。足した項目には無い。 */
+  name?: GridMenuItemName | undefined;
+  /** 項目の名前(列メニューと標準の項目は文字)。 */
+  label: F['node'];
+  /** 足した項目の `icon`。 */
+  icon?: F['node'] | undefined;
+  /** 項目の右に出すキーの文字(`'Ctrl+C'` など。表示だけ)。 */
+  shortcut?: string | undefined;
+  /** 押せないか(押しても `select()` は何もしない)。 */
+  disabled: boolean;
+  /** 消す操作など、目立たせる項目か。 */
+  danger: boolean;
+  /** 選ぶ項目(並べ替えの向き・列の固定)の選ばれているか。選ぶ項目でなければ無い(`role="menuitemradio"` と `aria-checked` に使う)。 */
+  checked?: boolean | undefined;
+  /** 補足の文(押せない理由・列のリセットの説明など。グリッドはツールチップに出す)。 */
+  hint?: string | undefined;
+  /** 動かしてメニューを閉じる(押せないときは何もしない)。 */
+  select: () => void;
+};
+/** 小メニューを持つ項目(列メニューの「列の固定」)。 */
+export type GridMenuSubmenuItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'submenu';
+  id: string;
+  name: 'pin';
+  label: string;
+  /** 小メニューの項目(固定しない / 左に固定 / 右に固定)。 */
+  items: readonly GridMenuItem<F>[];
+  /** 補足の文(固定を変えられない表では「この表では列の固定を変えられません」)。 */
+  hint?: string | undefined;
+};
+/** 区切り。 */
+export type GridMenuSeparatorItem = {
+  kind: 'separator';
+  id: string;
+};
+/** 見出し(押せない)。 */
+export type GridMenuLabelItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'label';
+  id: string;
+  label: F['node'];
+};
+/** `getContextMenuItems` の `custom` の項目(`render` で描いた中身)。 */
+export type GridMenuCustomItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  kind: 'custom';
+  id: string;
+  content: F['node'];
+};
+/** メニューの項目(出す順。区切りも 1 つの項目)。 */
+export type GridMenuItem<F extends GridFrameworkTypes = GridFrameworkTypes> =
+  | GridMenuActionItem<F>
+  | GridMenuSubmenuItem<F>
+  | GridMenuSeparatorItem
+  | GridMenuLabelItem<F>
+  | GridMenuCustomItem<F>;
+/** `renderMenu` へ渡すもの。 */
+export type GridMenuContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** どちらのメニューか。 */
+  menu: GridMenuKind;
+  /** 列メニューは列の名前、右クリックのメニューは読み上げの名前(文言の表の `contextMenuCell` / `contextMenuRow`)。 */
+  title: string;
+  /** 列メニューの列のキー(右クリックのメニューは押したセルの列。行番号は null)。 */
+  columnKey: string | null;
+  /** 出す項目(出す順)。 */
+  items: readonly GridMenuItem<F>[];
+  /** 右クリックのメニューの文脈(`getContextMenuItems` へ渡すものと同じ)。列メニューは null。 */
+  params: GridContextMenuParams<T, F> | null;
+  /** メニューを閉じる(グリッドへフォーカスを戻す)。 */
+  close: () => void;
+  /** 文言(文言の表 `localeText` のとおり)。 */
+  texts: { close: string };
+};
+/** `renderMenuItem` の 2 つ目の引数。 */
+export type GridMenuItemContext = {
+  menu: GridMenuKind;
+  columnKey: string | null;
+};
+/** メモの画面の文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
+export type GridNoteEditorTexts = {
+  /** 見出し(`noteEditorTitle`。「メモ」)。 */
+  title: string;
+  /** 入力欄の読み上げの名前(`noteEditorInput`。グリッドが入力欄に付ける)。 */
+  label: string;
+  /** キーの案内(`noteEditorHint`。「Ctrl+Enter で保存 · Esc でやめる」。グリッドが入力欄の説明として読み上げる)。 */
+  hint: string;
+  /** 見るだけのときの案内(`noteEditorReadOnlyHint`)。 */
+  readOnlyHint: string;
+  save: string;
+  delete: string;
+  close: string;
+};
+/** `renderNoteEditor` へ渡すもの。 */
+export type GridNoteEditorContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  rowKey: GridRowKey;
+  columnKey: string;
+  /** セルの番地の文字(「担当 3」など。内製の画面の見出しと同じ)。 */
+  cellLabel: string;
+  /** 見るだけか(書けないセル・読み取り専用のメモ)。 */
+  readOnly: boolean;
+  /** 開いたときにメモがあったか(「削除」を出すか)。 */
+  hasNote: boolean;
+  /** グリッドの入力欄。中身のどこかに 1 回置く(描き直しで置き場所を変えない)。 */
+  input: F['node'];
+  /** 保存して閉じる(何も変えていなければ閉じるだけ・空にして保存するとメモを消す)。 */
+  save: () => void;
+  /** メモを消して閉じる。 */
+  remove: () => void;
+  /** 保存せずに閉じる。 */
+  cancel: () => void;
+  texts: GridNoteEditorTexts;
+};
+/** 検索バーの文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
+export type GridFindBarTexts = {
+  /** バーの名前(`findLabel`)。 */
+  label: string;
+  /** 前へのボタンの名前(`findPrevious`)とツールチップ(`findPreviousHint`)。 */
+  previous: string;
+  previousHint: string;
+  /** 次へのボタンの名前(`findNext`)とツールチップ(`findNextHint`)。 */
+  next: string;
+  nextHint: string;
+  /** 閉じるボタンの名前(`findClose`)とツールチップ(`findCloseHint`)。 */
+  close: string;
+  closeHint: string;
+};
+/** 置換の段の文言と読み上げの名前(文言の表 `localeText` のとおり)。 */
+export type GridFindReplaceTexts = {
+  /** 置換の段を開く / 閉じるボタンの名前(開いているかで `findReplaceShow` / `findReplaceHide`)とツールチップ(`findReplaceToggleHint`)。 */
+  toggle: string;
+  toggleHint: string;
+  /** 置換のボタン(`findReplace`)とツールチップ(`findReplaceHint`)。 */
+  replace: string;
+  replaceHint: string;
+  /** すべて置換のボタン(`findReplaceAll`)。 */
+  replaceAll: string;
+  /** 「選んだ範囲だけ」(`findInSelection`)。 */
+  inSelection: string;
+};
+/** 検索バーの置換の段(`find={{ replace: true }}` のときだけ)。 */
+export type GridFindReplaceContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 置換の段を開いているか(`Ctrl+H` でも切り替わる)。 */
+  open: boolean;
+  /** 置換の段を開く / 閉じる。 */
+  toggle: () => void;
+  /** 置き換える文字の入力欄(グリッドのもの)。開いている間に 1 回置く。 */
+  input: F['node'];
+  /** 置換できるか(当たりがある・読み取り専用でない・置き換え中でない)。 */
+  canReplace: boolean;
+  /** すべて置換の途中か。 */
+  running: boolean;
+  /** 今の当たりを置き換えて次へ。 */
+  replace: () => void;
+  /** すべて置換。 */
+  replaceAll: () => void;
+  /** 「選んだ範囲だけ」。2 つ以上のセルを選んでいないときに入れると、入らずに知らせ(`message`)が出ます(今のチェックボックスと同じ)。 */
+  scope: { enabled: boolean; set: (enabled: boolean) => void };
+  /** 置換の知らせ(「3 件を置換しました」など)。無ければ null。読み上げはグリッドが別に持つ。 */
+  message: string | null;
+  texts: GridFindReplaceTexts;
+};
+/** `renderFindBar` へ渡すもの。 */
+export type GridFindBarContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 打った文字。 */
+  query: string;
+  /** 当たりの数。 */
+  count: number;
+  /** 今の当たり(1 から)。当たりが無いときは null。 */
+  current: number | null;
+  /** 調べている途中か。 */
+  searching: boolean;
+  /** 当たりが多すぎて数え切っていないか。 */
+  truncated: boolean;
+  /** 件数の文字(「2 / 5」「該当なし」「検索中…」。何も打っていないときは空。読み上げはグリッドが別に持つ)。 */
+  countText: string;
+  /** 検索の入力欄(グリッドのもの)。中身のどこかに 1 回置く。 */
+  input: F['node'];
+  /** 次の当たりへ。 */
+  next: () => void;
+  /** 前の当たりへ。 */
+  prev: () => void;
+  /** 検索バーを閉じる(グリッドへフォーカスを戻す)。 */
+  close: () => void;
+  texts: GridFindBarTexts;
+  /** 置換の段(`find={{ replace: true }}` で置換の機能があるときだけ。無ければ null)。 */
+  replace: GridFindReplaceContext<F> | null;
+};
+
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目): 列の自前のフィルター画面(列の renderFilter)へ渡すものです。枠・位置・
+//   開け閉め・フォーカス・Tab の巡回・Escape・条件の状態と通知はグリッドが持ち、利用側は中身を描いて、値を渡します。
+//   行を残すかは列の filterFn が決めます。記録は docs/audits/2026-12-22-popup-slots-3/README.md。
+/** 列の値から集めた候補(列の `collectFilterOptions: true` のとき)。 */
+export type GridFilterOptions = {
+  /** 集めている途中か(`'loading'`)、そろったか、失敗したか(`getFilterOptions` の失敗)。 */
+  status: 'loading' | 'ready' | 'error';
+  /** 候補(そろうまでは空)。 */
+  items: readonly GridSelectFilterOption[];
+  /** `getFilterOptions` が候補を打ち切ったか(`truncated: true`)。 */
+  truncated: boolean;
+  /** 候補を取り直す(`getFilterOptions` の列だけ。ほかは何もしない)。 */
+  retry: () => void;
+};
+/** 列のフィルターの画面の文言(文言の表 `localeText` のとおり)。 */
+export type GridFilterTexts = {
+  /** 今の画面の見出し(`filterTitle`。「列フィルター: 金額」)。 */
+  title: string;
+  /** 適用のボタン(`apply`)。 */
+  apply: string;
+  /** クリアのボタン(`clear`)。 */
+  clear: string;
+  /** 閉じるボタン(`close`)。 */
+  close: string;
+};
+/** 列の `renderFilter` へ渡すもの。 */
+export type GridFilterContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 列のキー。 */
+  columnKey: string;
+  /** 列の名前。 */
+  title: string;
+  /** 今掛かっている条件の値(無ければ `undefined`)。 */
+  value: unknown;
+  /** 打ちかけの値。`setDraft` するまでは `value` と同じ。 */
+  draft: unknown;
+  /** 打ちかけを書き換える。表にはまだ効かない。画面を閉じると捨てる。 */
+  setDraft: (value: unknown) => void;
+  /**
+   * 条件を効かせる(画面は開いたまま)。値を省くと打ちかけ(打ちかけが無ければ何もしない)。
+   * `undefined` / `null` / 空の文字を渡すと条件を外す。
+   */
+  apply: (value?: unknown) => void;
+  /** 条件を外す(画面は開いたまま)。 */
+  clear: () => void;
+  /** 画面を閉じる(グリッドへフォーカスを戻す)。 */
+  close: () => void;
+  /** 今の「クリア」「適用」の行(グリッドのもの)。適用は打ちかけを効かせて閉じ、クリアは条件を外して閉じる。 */
+  footer: F['node'];
+  /** 列の値から集めた候補。列の `collectFilterOptions: true` が無ければ `null`。 */
+  options: GridFilterOptions | null;
+  texts: GridFilterTexts;
+};
+
 // 追加(filter-ext D): 日付条件の解釈結果です。日付は 'YYYY-MM-DD'(ゼロ埋め ISO)へ正規化して
 //   保持し、比較は文字列比較で行います(同形式なら辞書順 = 時系列順)。セル値の正規化は
 //   logic/dateFilterCondition の toDateKey(解釈不可 = 比較不一致)が担います。
@@ -2485,6 +2872,26 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
    * @defaultValue rows から自動収集
    */
   filterOptions?: readonly GridSelectFilterOption[] | undefined;
+  // 追加(2.5.0 / ポップアップの差し替え口の 3 回目): 列の自前のフィルター画面(filterType: 'custom' の列だけ)。
+  /**
+   * この列のフィルター画面の中身を自分で描く(2.5.0 から。`filterType: 'custom'` の列だけ)。
+   * `ctx.apply(値)` で条件を効かせ、行を残すかは `filterFn` が決める。`undefined` / `null`
+   * を返すと今までの文字の入力欄。「列の自前のフィルター画面を描く」節。
+   */
+  renderFilter?: ((ctx: GridFilterContext<F>) => F['node'] | undefined) | undefined;
+  /**
+   * この列の条件の値を文字にする(2.5.0 から。`filterType: 'custom'` の列だけ)。
+   * 件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約に出る。
+   * 書かなければ文字列は `"…"`、ほか(数・配列・オブジェクト)は「カスタム条件」。
+   */
+  filterValueFormatter?: ((value: unknown) => string) | undefined;
+  /**
+   * `true` で、列の値から集めた候補を `renderFilter` の `ctx.options` へ渡す(2.5.0 から。
+   * `filterType: 'custom'` の列だけ)。`filterOptions` / `getFilterOptions` があればそれを使う。
+   *
+   * @defaultValue `false`
+   */
+  collectFilterOptions?: boolean | undefined;
   // 追加(1.17.0 / 見出しのフィルター欄): この列の欄。false で出さない、{ operators } でこの列だけ条件のボタン。
   /**
    * この列の見出しのフィルター欄(1.17.0 から)。`false` で欄を出さない(空のセル)。
@@ -2521,10 +2928,11 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
   /**
    * カスタムフィルター述語。`filterValue` は入力した値そのものではなく、
    * その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら
-   * `{ kind: 'custom', value: 入力した文字列 }`、ほかの種別ならその種別の形(「列フィルターの wire
-   * format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。
-   * `filterType: 'custom'` のフィルター画面は文字の入力欄 1 つ(text と同じ画面で、
-   * 文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。
+   * `{ kind: 'custom', value: 入力した文字列 }`(`renderFilter` の列では渡した値)、
+   * ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType`
+   * でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は、列に `renderFilter`
+   * が無ければ文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、
+   * `filterFn` が無ければ部分一致で絞る。
    */
   filterFn?: ((row: T, filterValue: unknown) => boolean) | undefined;
   // 追加(editor 基盤): セルエディタ種別です。未指定は text(プレーンテキスト編集)。
@@ -3178,6 +3586,8 @@ export type GridLocaleText = {
   calendarTitle: GridLocaleTextTemplate<{ year: number; month: number }>;
   /** 月を選ぶ画面の見出し。既定 `{year}年`、英語 `{year}`。 */
   calendarYear: GridLocaleTextTemplate<{ year: number }>;
+  /** カレンダーの日のマスの読み上げの名前(`renderCalendar` / `renderCalendarDay` の `day.label`。2.3.0 から)。既定 `{year}年{month}月{day}日`、英語は数で変わる(関数)。 */
+  calendarDay: GridLocaleTextTemplate<{ year: number; month: number; day: number }>;
   /** カレンダーのボタン。既定 `カレンダーを開く`、英語 `Open calendar`。 */
   calendarOpen: string;
   /** カレンダーのボタン(開いているとき)。既定 `カレンダーを閉じる`、英語 `Close calendar`。 */
@@ -6479,14 +6889,101 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * @defaultValue 内製の日付フィールド
    */
   renderFilterDateInput?: ((ctx: FilterDateInputContext) => F['node']) | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダー(セルのエディタと列フィルターの日付の欄)と候補の行(select の
+  //   エディタと時刻の一覧)の中身を描く口です。枠・位置・キー・フォーカス・確定はグリッドが持ちます(型の上のコメント)。
+  /**
+   * **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と
+   * datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身を描く。
+   * 枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓
+   * などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx`
+   * の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)`
+   * などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` /
+   * `renderOption`)」節。
+   *
+   * @defaultValue 内製のカレンダー
+   */
+  renderCalendar?: ((ctx: GridCalendarContext) => F['node']) | undefined;
+  /**
+   * **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。
+   * 並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、
+   * ボタンの中(印や休日の色など)だけを描く。`renderCalendar` があるときは使わない。
+   * 詳細は「ポップアップの中身を描く」節。
+   *
+   * @defaultValue 日の数字
+   */
+  renderCalendarDay?: ((day: GridCalendarDay, ctx: GridCalendarDayContext) => F['node']) | undefined;
+  /**
+   * **候補の 1 行の中身を描く口**(2.3.0 から)。
+   * select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list`
+   * で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と
+   * `Enter`・押したときの確定はグリッドのまま。詳細は「ポップアップの中身を描く」節。
+   *
+   * @defaultValue 候補の名前(と説明)
+   */
+  renderOption?: ((ctx: GridOptionContext) => F['node']) | undefined;
+  /**
+   * 候補の一覧の 1 行の高さ(px。2.3.0 から)。select・検索つき・複数選択・時刻の一覧で共通。
+   * `renderOption` で 2 行にするときなどに使う。16 より小さい値と数でない値は 28、64 より大きい値は
+   * 64。タッチの端末(`pointer: coarse`)では 44 より低くしない。
+   *
+   * @defaultValue `28`(タッチの端末は `44` 以上)
+   */
+  optionHeight?: number | undefined;
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描く口です。
+  //   枠・位置・開け閉め・キー・フォーカス・入力欄・項目の動きはグリッドが持ちます(型の上のコメント)。undefined を返すとその
+  //   ポップアップは内製の中身のままです。
+  /**
+   * **メニューの中身を描く口**(2.4.0 から)。右クリックのメニュー(`enableContextMenu`)
+   * と列メニュー(`enableColumnMenu` の ⋮ と `Alt+↓`)の中身をまるごと描く。`ctx.menu` が `'cell'` /
+   * `'column'`、`ctx.items`
+   * が出す項目(並び・区切り・押せるか・選ばれているかはグリッドが決めたもの)。
+   * 枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・↑↓ / `Home` /
+   * `End`・項目の動きはグリッドのまま。押せる項目は `<button role="menuitem">` で描いて
+   * `item.select()` を呼ぶ。`undefined` を返すとそのメニューは内製の中身。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue 内製のメニュー
+   */
+  renderMenu?: ((ctx: GridMenuContext<T, F>) => F['node'] | undefined) | undefined;
+  /**
+   * **メニューの項目の中身だけを描く口**(2.4.0 から)。2
+   * つのメニューの押せる項目のボタンの中(アイコン・名前・キー)だけを描き、
+   * ボタン・役割・押したときの動き・キー操作は内製のメニューのまま。`undefined`
+   * を返すとその項目は内製の中身。`renderMenu` が中身を返したメニューでは使わない。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue アイコンの枠と名前(とキー)
+   */
+  renderMenuItem?: ((item: GridMenuActionItem<F>, ctx: GridMenuItemContext) => F['node'] | undefined) | undefined;
+  /**
+   * **メモの画面の中身を描く口**(2.4.0 から)。`cellNotes` のメモの画面(右クリックの「メモ」
+   * ・`Shift+F2`・`openCellNote`)の中身を描く。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、
+   * ボタンで `ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼ぶ。枠・位置・`Ctrl+Enter`
+   * の保存・`Escape`・外を押したときの保存・`Tab` の行き来・開くまでに打ったキーはグリッドのまま。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue 内製のメモの画面
+   */
+  renderNoteEditor?: ((ctx: GridNoteEditorContext<F>) => F['node'] | undefined) | undefined;
+  /**
+   * **検索バーの中身を描く口**(2.4.0 から)。`find` の検索バーの中身を描く。
+   * 入力欄はグリッドのもの(`ctx.input`。置換の段は `ctx.replace.input`)を置き、件数の文字・次へ /
+   * 前へ / 閉じる・置換の操作を `ctx` から使う。枠(右上の位置・`role="search"`)
+   * ・入力欄のキー(`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`)と
+   * IME・数え方・置換の規則・件数と知らせの読み上げはグリッドのまま。
+   * 詳細は「メニュー・メモ・検索バーの中身を描く」節。
+   *
+   * @defaultValue 内製の検索バー
+   */
+  renderFindBar?: ((ctx: GridFindBarContext<F>) => F['node'] | undefined) | undefined;
   // 追加(async-options): set / select / 複合列の候補を非同期に供給するコールバックです(DB の DISTINCT 等)。
   //   優先順位は column.filterOptions(静的)> getFilterOptions > rows からの自動収集。popover を開くたびに
   //   呼び、閉じる / 列切替で signal を abort。読み込み中 / 失敗(再試行)/ 打ち切りの表示は popover が持つ。
   //   非同期候補の列は反転(exclude)可。clientSide / serverSide どちらでも使える(serverSide の
   //   「候補が未指定」表示の代わりになる)。
   /**
-   * set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT
-   * など)。popover を開くたびに
+   * set / select / 複合(numberSet / textSet / dateSet)列と、`collectFilterOptions: true` の custom
+   * 列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに
    * `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }`
    * で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中
    * / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は

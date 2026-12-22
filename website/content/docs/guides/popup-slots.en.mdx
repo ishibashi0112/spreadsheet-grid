@@ -1,0 +1,401 @@
+---
+title: Rendering popup contents
+description: Slots for rendering the contents of the calendar, option lists, menus, the note editor, the find bar and column filter screens yourself (renderCalendar / renderCalendarDay / renderOption / optionHeight / renderMenu / renderMenuItem / renderNoteEditor / renderFindBar / renderFilter)
+---
+
+You can render the contents of the calendar (the date and datetime editors and the date field in column filters) and of option lists (the select, searchable and multi-select editors and the time list) yourself (since 2.3.0). Opening and closing, position, keys, focus and IME, validation and commit, and undo stay with the grid, so you only draw the look. Use it to match a design system's look, to mark holidays, or to give options a color or a second line.
+
+Since 2.4.0 you can also render the contents of the right-click menu, the column menu, the note editor and the find bar ([Menus, notes and the find bar](#menus-notes-and-the-find-bar-since-240)). Since 2.5.0 you can render column filter screens too ([Column filter screens](#column-filter-screens-since-250)).
+
+## Demo (visit schedule)
+
+<PopupSlotsDemo />
+
+- **Default** — no slots. The calendar and option lists as before.
+- **Day cells and option rows** — `renderCalendarDay` colors Sundays red and Saturdays blue and puts a dot on the year-end closing days (layout, buttons and keys stay built-in). `renderOption` gives owner options a color mark and a second line with the team, and `optionHeight={40}` makes rows taller. The time list in the Time column uses the same `renderOption` and tells itself apart with `ctx.list === 'time'`. Type "sato" in an Owner cell and the filtered options show in this form too.
+- **Whole calendar** — `renderCalendar` draws a calendar with round cells from scratch. Press the title for the month and year views; `↑` `↓` `←` `→`, `Enter` and typing like `12/24` keep working (the grid holds them).
+
+## The three slots for calendars and option lists
+
+| Slot | What you render | Where it applies |
+| --- | --- | --- |
+| `renderCalendar(ctx)` | the whole calendar contents (title, previous / next, day / month / year views, today, clear) | the cell editor (date with `picker: 'calendar'` and datetime), the date field in column filters (the conditions of `filterType: 'dateSet'`) |
+| `renderCalendarDay(day, ctx)` | only what is inside a day cell's button | the same (not used when `renderCalendar` is set) |
+| `renderOption(ctx)` | the contents of one option row | the select, searchable (`search`) and multi-select (`multiple`) editors, the time list (`picker: 'list'`) |
+
+What the grid keeps: the popup frame and position, opening and closing, `Escape` and outside presses, the input's focus and IME, keys (`↑` `↓` `Enter` `Tab`), validation and commit, undo, the notice for unreadable text, the datetime time input, and the option row box (`role="option"`, `aria-selected`, highlight, height) with virtualization of long lists.
+
+## Usage
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridCalendarDay, type GridOptionContext } from '@ishibashi0112/spreadsheet-grid';
+
+const closed = new Set(['2026-12-29', '2026-12-30', '2026-12-31']);
+
+// Create them outside the component (not a new function on every render)
+const renderCalendarDay = (day: GridCalendarDay) => (
+  <>
+    {day.day}
+    {closed.has(day.key) ? <span className="closed-dot" /> : null}
+  </>
+);
+
+const renderOption = (ctx: GridOptionContext) => {
+  if (ctx.list === 'time') return ctx.option.label;
+  const person = ctx.option.data as { color: string; team: string };
+  return (
+    <span className="person">
+      <span className="swatch" style={{ background: person.color }} />
+      <span>
+        {ctx.option.label}
+        <small>{person.team}</small>
+      </span>
+    </span>
+  );
+};
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  renderCalendarDay={renderCalendarDay}
+  renderOption={renderOption}
+  optionHeight={40}
+/>;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridCalendarDay, type GridOptionContext } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const closed = new Set(['2026-12-29', '2026-12-30', '2026-12-31']);
+
+const renderCalendarDay = (day: GridCalendarDay) => (
+  <>
+    {day.day}
+    {closed.has(day.key) ? <span class="closed-dot" /> : null}
+  </>
+);
+
+// ctx fields return the current value when read. Read them inside JSX and the contents follow ↑↓ and search. The time list shows just the label
+const renderOption = (ctx: GridOptionContext) => {
+  if (ctx.list === 'time') return <>{ctx.option.label}</>;
+  const person = () => ctx.option.data as { color: string; team: string } | undefined;
+  return (
+    <span class="person">
+      <span class="swatch" style={{ background: person()?.color }} />
+      <span>
+        {ctx.option.label}
+        <small>{person()?.team}</small>
+      </span>
+    </span>
+  );
+};
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  renderCalendarDay={renderCalendarDay}
+  renderOption={renderOption}
+  optionHeight={40}
+/>;
+```
+
+To render the whole contents with `renderCalendar`, read the state from `ctx` (`view` / `title` / `weekdays` / `days` / `months` / `years` / `texts`), render it, and call `ctx.chooseDay(day.key)` / `ctx.navigate(-1)` / `ctx.drillUp()` / `ctx.chooseMonth(m)` / `ctx.chooseYear(y)` / `ctx.chooseToday()` / `ctx.clear()` when pressed. An example and the list of `ctx` fields are in ["Rendering popup contents" in the API reference](/en/docs/api/props#rendering-popup-contents-rendercalendar--rendercalendarday--renderoption).
+
+## Rules
+
+- **Make pressable parts `<button type="button">`** with `tabIndex={ctx.focusable ? 0 : -1}` (lowercase `tabindex` in Solid 2.0 JSX). In the cell editor's calendar (`ctx.focusable` is `false`), focus stays in the input when you press (the grid keeps presses from moving focus), so you can keep typing. In the date field of column filters (`true`), focus can move to the buttons. Don't put inputs or `<select>` inside (in the cell editor, keys go to the editor and a native `<select>` doesn't open). Solid 2.0 JSX renders `aria-pressed={true}` as an attribute without a value (`aria-pressed=""`), so write it as text: `aria-pressed={day.selected ? 'true' : 'false'}`.
+- **Take accessible names from `ctx`** (`day.label` = "December 5, 2026" in English for day cells, `ctx.texts.*` for previous / next / today). They match the words you set in `localeText`. The grid puts `role="option"` and `aria-selected` on option rows, so don't add roles to the contents.
+- Option rows are `optionHeight` tall (28px by default, 64px at most, 44px or more on touch devices), and taller contents are clipped. The searchable, multi-select and time lists render only the visible rows, and a select without search renders every option, so keep `renderOption` light.
+- `Escape` in the calendar closes the editor in the cell editor, and only the calendar in the date field of column filters (same as built-in).
+- Color with the grid's tokens (`--ssg-*`) or your own CSS. Popups render outside the table (under `body` and so on), so selectors that only apply inside the table don't reach them.
+
+## Menus, notes and the find bar (since 2.4.0)
+
+Slots that render the contents of the right-click menu, the column menu, the note editor and the find bar. The frame, position, opening and closing, `Escape` and outside presses, where focus returns, `↑` `↓` `Home` `End` in menus, the inputs (with their keys and IME), what items do (whether they can be pressed, whether they are chosen, the action of a press) and the screen reader announcements stay with the grid.
+
+<PopupSlotsMenusDemo />
+
+- **Default** — no slots. The menus, the note editor and the find bar as before.
+- **Item contents** — `renderMenuItem` draws an icon and keys (`Ctrl+C` and so on) in the pressable items of the right-click menu and the column menu. The order, separators, buttons and keys stay those of the built-in menu.
+- **Whole contents** — `renderMenu` draws the menu contents from scratch (column pinning as three icons in a row), `renderNoteEditor` draws a note editor in sticky-note colors, and `renderFindBar` draws a find bar with icon buttons. The grid's own inputs are placed in them, so typing, IME, saving with `Ctrl+Enter`, `Enter` for the next match and the replace row with `Ctrl+H` keep working.
+
+| Slot | What you render | Where it applies |
+| --- | --- | --- |
+| `renderMenu(ctx)` | the whole menu contents (the items, separators and headings in `ctx.items`) | the right-click menu (`ctx.menu === 'cell'`), the column menu (`ctx.menu === 'column'`) |
+| `renderMenuItem(item, ctx)` | only what is inside a pressable item's button (icon, label, keys) | the same two menus (not used in a menu whose contents `renderMenu` returned) |
+| `renderNoteEditor(ctx)` | the contents of the note editor | the note editor of `cellNotes` (the right-click "Note" item, `Shift+F2`, `openCellNote`) |
+| `renderFindBar(ctx)` | the contents of the find bar (with the replace row when `find={{ replace: true }}`) | the find bar of `find` (`Ctrl/Cmd+F`, `Ctrl+H`, `openFind`) |
+
+For every slot, returning `undefined` keeps the built-in contents for that popup (item), so you can draw only the column menu, or keep the items you added as they are.
+
+```tsx tab="React"
+import {
+  SpreadsheetGrid,
+  type GridMenuActionItem,
+  type GridNoteEditorContext,
+} from '@ishibashi0112/spreadsheet-grid';
+import { Copy, Scissors, Trash2 } from 'lucide-react';
+
+const icons = { cut: Scissors, copy: Copy, deleteRows: Trash2 };
+
+// Only the contents of pressable items (the button, role and what a press does stay those of the built-in menu)
+const renderMenuItem = (item: GridMenuActionItem) => {
+  const Icon = item.name && item.name in icons ? icons[item.name as keyof typeof icons] : null;
+  return (
+    <span className="item">
+      {Icon ? <Icon size={14} aria-hidden="true" /> : <span className="no-icon" />}
+      <span className={item.danger ? 'danger' : undefined}>{item.label}</span>
+      {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+    </span>
+  );
+};
+
+// Note editor: place the grid's input (ctx.input) once
+const renderNoteEditor = (ctx: GridNoteEditorContext) => (
+  <div className="note">
+    <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+    {ctx.input}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
+  </div>
+);
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard"
+  cellNotes={notes}
+  onCellNotesChange={setNotes}
+  renderMenuItem={renderMenuItem}
+  renderNoteEditor={renderNoteEditor}
+/>;
+```
+```tsx tab="Solid"
+import {
+  SpreadsheetGrid,
+  type GridMenuActionItem,
+  type GridNoteEditorContext,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const icons: Record<string, string> = { cut: '✂', copy: '⧉', deleteRows: '🗑' };
+
+// ctx and item fields return the current value when read. Read them inside JSX and the contents follow (whether an item can be pressed, counts and so on)
+const renderMenuItem = (item: GridMenuActionItem) => (
+  <span class="item">
+    <span aria-hidden="true" class="icon">{icons[item.name ?? ''] ?? ''}</span>
+    <span class={item.danger ? 'danger' : undefined}>{item.label}</span>
+    {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+  </span>
+);
+
+const renderNoteEditor = (ctx: GridNoteEditorContext) => (
+  <div class="note">
+    <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+    {ctx.input}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
+  </div>
+);
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard"
+  cellNotes={notes()}
+  onCellNotesChange={setNotes}
+  renderMenuItem={renderMenuItem}
+  renderNoteEditor={renderNoteEditor}
+/>;
+```
+
+To render the whole menu contents with `renderMenu`, lay out `ctx.items`; draw pressable items (`kind: 'action'`) as `<button type="button" role="menuitem">` (items you choose, like the sort direction or column pinning, as `role="menuitemradio"` with `aria-checked`) and call `item.select()` when pressed. Column pinning is a submenu item (`kind: 'submenu'`); lay out its three items (no pin / pin left / pin right) in place. `renderFindBar` uses `ctx.input`, `ctx.countText`, `ctx.next()` / `ctx.prev()` / `ctx.close()` and `ctx.replace` for the replace row. An example and the list of `ctx` fields are in ["Rendering the contents of menus, notes and the find bar" in the API reference](/en/docs/api/props#rendering-the-contents-of-menus-notes-and-the-find-bar-rendermenu--rendermenuitem--rendernoteeditor--renderfindbar).
+
+Rules:
+
+- **Make pressable menu items buttons with `role="menuitem"`.** `↑` `↓` `Home` `End` move through elements with these roles, skipping ones that can't be pressed (`disabled` / `aria-disabled="true"`). The grid puts `role="menu"` and the accessible name on the frame.
+- **Place `ctx.input` exactly once** (the note editor and the find bar; don't move it elsewhere on re-render). If you put your own `<input>` there, what you type doesn't reach the grid. In the note editor, `Tab` moves through the pressable parts inside, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) or an outside press saves. Switching between drawing and not drawing (returning `undefined`) while it is open recreates the input, so half-typed text and focus are lost.
+- **Take accessible names from `ctx`** (`title` / `texts` / `item.label`). The grid keeps the announcements of counts, replace notices and the note hint in hidden text, so don't add `aria-live` to your contents.
+- The frame of drawn contents fits the contents (menus and the note editor up to the viewport width - 16px, the find bar up to the table width - 20px).
+- In the Solid version, write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0 JSX renders `true` as an attribute without a value). Wrap the functions of `ctx`, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED`).
+- In the Solid version, when you draw "In selection" as a checkbox, put the check mark back first and then call `ctx.replace.scope.set`: `onChange={(event) => { const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted; ctx.replace?.scope.set(wanted); }}`. Without a selected range the grid doesn't turn it on and shows a notice, so otherwise the check mark stays on by itself (the React version goes back to the value of `checked` on its own).
+
+## Column filter screens (since 2.5.0)
+
+You can render the contents of a column's filter screen too. It is a column field, not a prop of the table: write `renderFilter` on a `filterType: 'custom'` column. Use it for filtering the built-in kinds (text, number, date, option lists) don't cover, such as chips, sliders or your own date component. The column's `filterFn` decides which rows stay.
+
+<PopupSlotsFilterDemo />
+
+- **Default** — the screens of the built-in kinds (`set` for Status, `number` for Amount).
+- **Rendered screens** — Status is a set of chips that take effect on every press. Amount picks a range with a distribution and sliders and takes effect with "Apply". The condition text in the chip bar and the header filter row comes from `filterValueFormatter`.
+
+| Column field | What it does |
+| --- | --- |
+| `renderFilter(ctx)` | Renders the contents of the filter screen (returning `undefined` gives the text input as before) |
+| `filterFn(row, filter)` | Whether a row stays. `filter` is `{ kind: 'custom', value }`, where `value` is what you passed to `ctx.apply` |
+| `filterValueFormatter(value)` | The text of the condition (chips, Manage filters, the header filter row, the print summary) |
+| `collectFilterOptions: true` | Collects the column's values and passes them to `ctx.options` (`filterOptions` / `getFilterOptions` are used when present) |
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+
+const columns: GridColumn<Order>[] = [
+  { key: 'customer', title: 'Customer', width: 180, filterType: 'text' },
+  {
+    key: 'status',
+    title: 'Status',
+    width: 120,
+    filterType: 'custom',
+    collectFilterOptions: true, // collect the column's values into ctx.options
+    filterFn: (row, filter) => (filter as { value: string[] }).value.includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join(', '),
+    renderFilter: (ctx) => {
+      const selected = (ctx.value ?? []) as string[];
+      return (
+        <div className="chips">
+          {ctx.options?.items.map((option) => {
+            const on = selected.includes(option.value);
+            const next = on ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    },
+  },
+  {
+    key: 'amount',
+    title: 'Amount',
+    width: 130,
+    filterType: 'custom',
+    filterFn: (row, filter) => row.amount >= (filter as { value: number }).value,
+    filterValueFormatter: (value) => `≥ ${String(value)}`,
+    // a draft while you drag; "Apply" below puts it into effect
+    renderFilter: (ctx) => (
+      <div>
+        <strong>{ctx.title}</strong>
+        <input
+          type="range"
+          aria-label={ctx.title}
+          min={0}
+          max={250000}
+          step={10000}
+          value={Number(ctx.draft ?? 0)}
+          onChange={(event) => ctx.setDraft(Number(event.currentTarget.value))}
+        />
+        {ctx.footer}
+      </div>
+    ),
+  },
+];
+
+<SpreadsheetGrid rows={rows} columns={columns} />;
+```
+
+```tsx tab="Solid"
+import { For } from 'solid-js';
+import { SpreadsheetGrid, type GridColumn, type GridFilterContext } from '@ishibashi0112/spreadsheet-grid-solid';
+
+// ctx fields give the current value when read; read them in JSX and functions so they follow
+const StatusFilter = (props: { ctx: GridFilterContext }) => {
+  const selected = () => (props.ctx.value ?? []) as string[];
+  const toggle = (value: string) => {
+    const next = selected().includes(value) ? selected().filter((v) => v !== value) : [...selected(), value];
+    if (next.length > 0) props.ctx.apply(next);
+    else props.ctx.clear();
+  };
+  return (
+    <div class="chips">
+      <For each={props.ctx.options?.items}>
+        {(option) => (
+          <button
+            type="button"
+            aria-pressed={selected().includes(option.value) ? 'true' : 'false'}
+            onClick={() => toggle(option.value)}
+          >
+            {option.label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+};
+
+const columns: GridColumn<Order>[] = [
+  { key: 'customer', title: 'Customer', width: 180, filterType: 'text' },
+  {
+    key: 'status',
+    title: 'Status',
+    width: 120,
+    filterType: 'custom',
+    collectFilterOptions: true, // collect the column's values into ctx.options
+    filterFn: (row, filter) => (filter as { value: string[] }).value.includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join(', '),
+    renderFilter: (ctx) => <StatusFilter ctx={ctx} />,
+  },
+  {
+    key: 'amount',
+    title: 'Amount',
+    width: 130,
+    filterType: 'custom',
+    filterFn: (row, filter) => row.amount >= (filter as { value: number }).value,
+    filterValueFormatter: (value) => `≥ ${String(value)}`,
+    // a draft while you drag; "Apply" below puts it into effect
+    renderFilter: (ctx) => (
+      <div>
+        <strong>{ctx.title}</strong>
+        <input
+          type="range"
+          aria-label={ctx.title}
+          min={0}
+          max={250000}
+          step={10000}
+          value={Number(ctx.draft ?? 0)}
+          onInput={(event) => ctx.setDraft(Number(event.currentTarget.value))}
+        />
+        {ctx.footer}
+      </div>
+    ),
+  },
+];
+
+<SpreadsheetGrid rows={rows()} columns={columns} />;
+```
+
+There are two ways to put a condition into effect.
+
+- **Right away**: call `ctx.apply(value)` when something is pressed (the screen stays open), and `ctx.clear()` when nothing is left. Read the current choice from `ctx.value`.
+- **With a draft**: call `ctx.setDraft(value)` while editing and `ctx.apply()` when done. Read the value from `ctx.draft`. Place the grid's Clear / Apply row (`ctx.footer`), or call `ctx.apply()` and `ctx.close()` from your own button. The draft is discarded when the screen closes.
+
+Rules:
+
+- Pass JSON-able values, **newly created each time** (mutating the previous array and passing it counts as unchanged). They go into `getState()`, and in serverSide they reach the server as they are in `query`.
+- `Enter` in a one-line input puts the draft into effect (except during IME composition). On opening, focus goes to the first input or button of the contents, and `Tab` cycles inside the screen.
+- When you write the contents as a `<form>`, `Enter` is left to that form's submission. Call `preventDefault()` and `ctx.apply()` in `onSubmit`.
+- For parts that appear under `body`, like a date picker, put `data-ssg-filter-keep-open` on that element. Without it, pressing it counts as pressing outside and closes the screen. The screen's `z-index` is 1000, so give the part a higher one (in Mantine, `comboboxProps={{ zIndex: 1100 }}`). A list that opens inside the contents is cut off at the frame of the screen (the frame scrolls). `Enter` and `Escape` in an input whose option list is open (a combobox with `aria-expanded="true"`) belong to the list.
+- The frame's width fits the contents. There is no heading and no Clear / Apply row, so place `ctx.texts.title` and `ctx.footer` if you need them.
+- Write `filterValueFormatter` on columns whose values aren't strings (numbers, arrays, objects). Without it the condition's text is "Custom filter".
+- To use options (`ctx.options`) with serverSide, also write `filterOptions` or `getFilterOptions` (they aren't collected from the rows).
+- In the Solid version, read `ctx.draft` and `ctx.value` inside JSX or a function. Reading them at the top of `renderFilter` rebuilds the contents on every change, and the input loses focus. Making it a component, as in `renderFilter: (ctx) => <StatusFilter ctx={ctx} />`, avoids the rebuild. Keep the function outside the memo that rebuilds `columns`.
+- The advanced filter and the AI features (`GridAskBar` and the AI agent tools) don't create conditions for this column (they keep the one in effect).
+
+The list of `ctx` fields is in the [API reference](/en/docs/api/props#rendering-your-own-column-filter-screen-renderfilter--filtervalueformatter--collectfilteroptions).
+
+## How this differs from other slots
+
+- To replace the editor itself, use a [custom editor](/en/docs/guides/editing); to replace the input of the date field in column filters, use `renderFilterDateInput`. The slots on this page keep the grid's behavior and replace only the look of the contents.
+- To build the table surface's look from scratch, combine them with [Building the look from scratch](/en/docs/guides/unstyled) (`style.base.css`). Popups keep their look with `style.base.css` too, so you can replace only the contents with the slots on this page.

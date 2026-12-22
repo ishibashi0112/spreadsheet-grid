@@ -79,7 +79,15 @@
 | `globalFilterMatch` | `'value' \| 'display' \| 'both'` | `'value'` | グローバルフィルターが照らし合わせる文字(1.1.0 から)。`'value'` はセルの値の文字(1.0 までと同じ)、`'display'` は画面の文字(列の `valueFormatter` の結果。無い列は値の文字)、`'both'` はどちらか(値と表示名が別の列で、コードでも表示名でも探せる)。状態チップの `label`・`renderCell` の中身は見ない。clientSide だけ(serverSide ではグローバルフィルターの文字をサーバーへ渡すだけ。`manualFiltering` でも絞り込まない)。詳細は「値と表示名が別の列」節。 |
 | `enableColumnFilter` | `boolean` | `true` | 列ごとのフィルター。 |
 | `renderFilterDateInput` | `(ctx: FilterDateInputContext) => ReactNode` | 内製の日付フィールド | dateSet フィルター条件の日付入力を利用側コンポーネント(Mantine `DatePickerInput` 等)へ差し替えるスロット。既定は内製フィールド(自由入力 + ドリルアップカレンダー)。詳細は GridColumn の「dateSet の日付入力(既定 UI)」「日付入力の差し替え(renderFilterDateInput)」節と[ソートとフィルター](https://spreadsheet-grid.dev/docs/guides/filter-sort)。 |
-| `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
+| `renderCalendar` | `(ctx: GridCalendarContext) => ReactNode` | 内製のカレンダー | **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身を描く。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓ などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx` の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)` などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」節。 |
+| `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | 日の数字 | **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、ボタンの中(印や休日の色など)だけを描く。`renderCalendar` があるときは使わない。詳細は「ポップアップの中身を描く」節。 |
+| `renderOption` | `(ctx: GridOptionContext) => ReactNode` | 候補の名前(と説明) | **候補の 1 行の中身を描く口**(2.3.0 から)。select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list` で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と `Enter`・押したときの確定はグリッドのまま。詳細は「ポップアップの中身を描く」節。 |
+| `optionHeight` | `number` | `28`(タッチの端末は `44` 以上) | 候補の一覧の 1 行の高さ(px。2.3.0 から)。select・検索つき・複数選択・時刻の一覧で共通。`renderOption` で 2 行にするときなどに使う。16 より小さい値と数でない値は 28、64 より大きい値は 64。タッチの端末(`pointer: coarse`)では 44 より低くしない。 |
+| `renderMenu` | `(ctx: GridMenuContext<T>) => ReactNode` | 内製のメニュー | **メニューの中身を描く口**(2.4.0 から)。右クリックのメニュー(`enableContextMenu`)と列メニュー(`enableColumnMenu` の ⋮ と `Alt+↓`)の中身をまるごと描く。`ctx.menu` が `'cell'` / `'column'`、`ctx.items` が出す項目(並び・区切り・押せるか・選ばれているかはグリッドが決めたもの)。枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・↑↓ / `Home` / `End`・項目の動きはグリッドのまま。押せる項目は `<button role="menuitem">` で描いて `item.select()` を呼ぶ。`undefined` を返すとそのメニューは内製の中身。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
+| `renderMenuItem` | `(item: GridMenuActionItem, ctx: GridMenuItemContext) => ReactNode` | アイコンの枠と名前(とキー) | **メニューの項目の中身だけを描く口**(2.4.0 から)。2 つのメニューの押せる項目のボタンの中(アイコン・名前・キー)だけを描き、ボタン・役割・押したときの動き・キー操作は内製のメニューのまま。`undefined` を返すとその項目は内製の中身。`renderMenu` が中身を返したメニューでは使わない。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
+| `renderNoteEditor` | `(ctx: GridNoteEditorContext) => ReactNode` | 内製のメモの画面 | **メモの画面の中身を描く口**(2.4.0 から)。`cellNotes` のメモの画面(右クリックの「メモ」・`Shift+F2`・`openCellNote`)の中身を描く。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、ボタンで `ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼ぶ。枠・位置・`Ctrl+Enter` の保存・`Escape`・外を押したときの保存・`Tab` の行き来・開くまでに打ったキーはグリッドのまま。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
+| `renderFindBar` | `(ctx: GridFindBarContext) => ReactNode` | 内製の検索バー | **検索バーの中身を描く口**(2.4.0 から)。`find` の検索バーの中身を描く。入力欄はグリッドのもの(`ctx.input`。置換の段は `ctx.replace.input`)を置き、件数の文字・次へ / 前へ / 閉じる・置換の操作を `ctx` から使う。枠(右上の位置・`role="search"`)・入力欄のキー(`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H`)と IME・数え方・置換の規則・件数と知らせの読み上げはグリッドのまま。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
+| `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列と、`collectFilterOptions: true` の custom 列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
 | `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **見出しのフィルター欄**(1.17.0 から)。列見出しの下に 1 段足し、列ごとにフィルターの欄を置く。欄は列フィルターの状態をそのまま読み書きする(フィルター画面・チップ・`applyState` とそろう)。文字は「含む」、数は `>1000` / `10..20` などの式、日付は `>=2026-12-01` などの式で、打ち終えて 300ms 後か `Enter` で絞る。select / set の列はフィルター画面を開くボタン。`{ operators: true }` で欄の左に条件のボタン(含む・等しい・以上 など)を出す。列ごとには列の `headerFilter`。`enableColumnFilter` が `false` のときは出さない。詳細は「見出しのフィルター欄(`headerFilters`)」節。 |
 | `headerFilterHeight` | `number` | `headerHeight` | 見出しのフィルター欄(`headerFilters`)の段の高さ(px。1.17.0 から)。書かなければ列見出しの行と同じ高さ。 |
 | `filterConditions` | `1 \| 2` | `1` | 1 つの列に置ける条件の数(1.17.0 から)。`2` でフィルター画面に「＋ 条件を追加」を出し、2 つ目の条件を「かつ(AND)」「または(OR)」でつなげる。text / date の列は条件の種類(含む / 等しい / で始まる / で終わる / 空白 / 空白でない)も選べる。列の `filterConditions` が先。select / set / custom の列では効かない。詳細は「2 つの条件(`filterConditions`)」節。 |
@@ -540,6 +548,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `calendarMonths` | `1月` `2月` `3月` `4月` `5月` `6月` `7月` `8月` `9月` `10月` `11月` `12月` | `Jan` `Feb` `Mar` `Apr` `May` `Jun` `Jul` `Aug` `Sep` `Oct` `Nov` `Dec` | 月を選ぶ画面の月(1 月から 12 個)。 |
 | `calendarTitle` | `{year}年 {month}月` | (数で変わる) | 日を選ぶ画面の見出し(`{month}` = 1〜12)。 |
 | `calendarYear` | `{year}年` | `{year}` | 月を選ぶ画面の見出し。 |
+| `calendarDay` | `{year}年{month}月{day}日` | (数で変わる) | カレンダーの日のマスの読み上げの名前(`renderCalendar` / `renderCalendarDay` の `day.label`。2.3.0 から)。 |
 | `calendarOpen` | `カレンダーを開く` | `Open calendar` | カレンダーのボタン。 |
 | `calendarClose` | `カレンダーを閉じる` | `Close calendar` | カレンダーのボタン(開いているとき)。 |
 | `calendarPrevious` | `前へ` | `Previous` | カレンダーの前へ。 |
@@ -1652,6 +1661,322 @@ class InventoryGrid extends HTMLElement {
 - **文字の大きさ**: 受け継ぐ CSS(`font-size` / `line-height` / `font-family` / `color`)は Shadow root の境界を越える。セル・バー・ポップアップの文字はページの指定を受け継ぎ、列見出し・ラベル行・メニューの項目などは px で決めている(行の高さは `rowHeight` で決まるので、ページの文字が大きいとセルの中身が切れ、見出しとの大きさもそろわない)。ページの指定に引きずられたくないときは `.ssg-root { font-size: 13px; line-height: normal; }` のようにグリッドで決める(Shadow DOM でなくても同じ)。
 - **iframe**: iframe の中のページでグリッドを描くのはよい(高さは iframe の中で決める。`height="100%"` なら iframe の中の `html` / `body` に高さを付ける)。親のページから同じオリジンの iframe の `document` へ描く形(react-frame-component のような形)には対応しない(グリッドは描いたスクリプトの `window` で押下やキーを聞くため、列の幅のドラッグ・フィルハンドル・ツールチップ・メニューの ↑↓ と `Escape` が効かない)。
 
+### ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)
+
+カレンダーと候補の一覧の中身を自分で描ける(2.3.0 から)。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・キー(↑↓・`Enter`・`Tab`)・値の検査・確定と元に戻す・セルの近くの知らせはグリッドが持ち、利用側は状態を読んで中身を描き、押されたら操作を呼ぶ。デザインシステムの見た目に合わせたいとき、日に印を付けたいとき、候補に色や 2 行目を出したいときに使う。
+
+| 口 | 描くもの | 効く所 |
+| --- | --- | --- |
+| `renderCalendar` | カレンダーの中身まるごと(見出し・前後・日 / 月 / 年の段・今日・クリア) | セルのエディタ(date の `picker: 'calendar'` と datetime)、列フィルターの日付の欄(`filterType: 'dateSet'` の条件) |
+| `renderCalendarDay` | 日のマスのボタンの中だけ | 同じ(`renderCalendar` があるときは使わない) |
+| `renderOption` | 候補の 1 行の中身 | select・検索つき(`search`)・複数選択(`multiple`)のエディタ、時刻の一覧(`picker: 'list'`) |
+
+```tsx
+const holidays = new Set(['2026-12-23', '2027-01-01']);
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  // 日のマスの中だけ(並び・ボタン・読み上げの名前は内製のカレンダーのまま)
+  renderCalendarDay={(day) => (
+    <>
+      {day.day}
+      {holidays.has(day.key) ? <span className="holiday-dot" /> : null}
+    </>
+  )}
+  // 候補の 1 行の中身(行の箱・ハイライト・高さはグリッド)。時刻の一覧(`data` の無い候補)は名前だけ
+  renderOption={(ctx) => ctx.list === 'time' ? ctx.option.label : (
+    <span className="person-option">
+      <span className="swatch" style={{ background: (ctx.option.data as { color?: string } | undefined)?.color }} />
+      {ctx.option.label}
+      {ctx.selected ? <span aria-hidden="true">✓</span> : null}
+    </span>
+  )}
+  optionHeight={32}
+/>
+```
+
+`renderCalendar` で中身をまるごと描く例(日・月・年の段を描く。月と年の段へは見出しのボタンの `drillUp` で上がる):
+
+```tsx
+renderCalendar={(ctx) => (
+  <div className="my-calendar">
+    <header>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.previous} onClick={() => ctx.navigate(-1)}>‹</button>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.changeView} onClick={ctx.drillUp}>{ctx.title}</button>
+      <button type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={ctx.texts.next} onClick={() => ctx.navigate(1)}>›</button>
+    </header>
+    {ctx.view === 'days' ? (
+      <div className="my-days">
+        {ctx.days.map((day) => (
+          <button key={day.key} type="button" tabIndex={ctx.focusable ? 0 : -1} aria-label={day.label} aria-pressed={day.selected} data-outside={day.inMonth ? undefined : ''} onClick={() => ctx.chooseDay(day.key)}>
+            {day.day}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <div className="my-cells">
+        {(ctx.view === 'months' ? ctx.months : ctx.years).map((cell) => (
+          <button key={cell.value} type="button" tabIndex={ctx.focusable ? 0 : -1} aria-pressed={cell.selected} onClick={() => (ctx.view === 'months' ? ctx.chooseMonth(cell.value) : ctx.chooseYear(cell.value))}>
+            {cell.label}
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+)}
+```
+
+`renderCalendar` の `ctx`(`GridCalendarContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `where` / `columnKey` | `'editor' \| 'filter'` / `string` | どこのカレンダーか(セルのエディタ / 列フィルターの日付の欄)と列のキー。 |
+| `focusable` | `boolean` | 押せる所がフォーカスを取ってよいか。セルのエディタは `false`(フォーカスは入力欄のまま。ボタンは `tabIndex={-1}`)、列フィルターの日付の欄は `true`。 |
+| `view` / `year` / `month` | `'days' \| 'months' \| 'years'` / `number` / `number` | 今の段と、見ている年と月(1〜12)。 |
+| `title` / `selected` / `weekdays` | `string` / `string \| null` / `readonly string[]` | 見出し(「2026年 12月」・年の段は「2016 – 2027」)、選んでいる日(`'YYYY-MM-DD'`)、曜日の名前(日曜から 7 つ)。 |
+| `days` | `readonly GridCalendarDay[]` | 日の段の 42 マス(日曜始まりの 6 週)。1 マスは `{ key, day, inMonth, today, selected, label }`(`key` は `'YYYY-MM-DD'`、`label` は読み上げの名前「2026年12月5日」= 文言 `calendarDay`)。 |
+| `months` / `years` | `readonly GridCalendarCell[]` | 月の段と年の段の 12 マス。1 マスは `{ value, label, selected }`(月の `value` は 1〜12)。 |
+| `texts` | `GridCalendarTexts` | ボタンの文言と読み上げの名前(`previous` / `next` / `changeView` / `today` / `clear` / `back`。`localeText` のとおり)。 |
+| `chooseDay(key)` / `chooseToday()` / `clear()` | 関数 | 日を選ぶ(セルの date は確定、datetime は日付を入れて続ける、列フィルターは欄へ入れて閉じる)・今日・空にする。 |
+| `navigate(±1)` / `drillUp()` / `drillDown()` / `chooseMonth(m)` / `chooseYear(y)` | 関数 | 前後へ(日の段は月、月の段は年、年の段は 12 年)・段を上がる / 下がる・月と年を選ぶ(1 段下へ)。 |
+
+`renderOption` の `ctx`(`GridOptionContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `list` | `'select' \| 'multiSelect' \| 'time'` | どの一覧か(1 つ選ぶ select と検索つき / 複数選択 / 時刻の一覧)。 |
+| `columnKey` / `option` / `index` | `string` / `GridSelectEditorOption` / `number` | 列のキー、渡した候補そのもの(`data` も読める。時刻の一覧は `{ value: '09:30', label: '09:30' }`)、絞り込んだ後の並びの位置。 |
+| `active` / `selected` | `boolean` | ハイライト中か(↑↓ とポインタ)、選んでいるか(今の値 / 複数のチェック / 今の時刻)。 |
+| `match` | `{ label?, description? } \| null` | 検索つきの一覧で打った文字に当たった所(`[始め, 終わり)`)。当たらないか検索の無い一覧は `null`。 |
+
+- **押せる所は `<button type="button">`**。セルのエディタのカレンダーは押してもフォーカスが入力欄のまま(グリッドが押下でフォーカスを動かさない)。ボタンには `tabIndex={ctx.focusable ? 0 : -1}` を付ける(Solid 2.0 の JSX は小文字の `tabindex`)。入力欄や `<select>` は置かない(セルのエディタではキーがエディタへ届き、ネイティブの `<select>` は開かない)。
+- **読み上げの名前は `ctx` から**(`day.label` / `ctx.texts.*`)。`localeText` の言葉と同じになる。候補の行の `role="option"` と `aria-selected` はグリッドが付けるので、中身に役割を付けない。
+- 描いた中身の上の `Escape` は、セルのエディタではエディタを閉じ、列フィルターの日付の欄ではカレンダーだけを閉じる(内製と同じ)。
+- 候補の行の高さは `optionHeight`(既定 28px)で、中身が高いと切れる(行の箱は `overflow: hidden`)。検索つき・複数選択・時刻の一覧は見えている行だけを描き、検索の無い select はすべての候補を描くので、`renderOption` は軽く保つ。タッチが主の端末でダブルタップ / `F2` / `Enter` で開いた日付と時刻のエディタはブラウザの入力欄なので、`renderCalendar` と時刻の一覧の `renderOption` は使わない。
+- `renderOption` を書いた表では、行の中身は上下の真ん中にそろう。`renderCalendar` を書いた表では、カレンダーの枠の幅は中身に合わせる(最小は内製と同じ 218px)。書かない表は今までどおり。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、↑↓ や月の移動で中身が付いてくる。Solid 2.0 の JSX は `aria-pressed={true}` を値の無い属性(`aria-pressed=""`)にし `false` では外すので、`aria-pressed={day.selected ? 'true' : 'false'}` と文字で書く。
+
+### メニュー・メモ・検索バーの中身を描く(`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`)
+
+右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を自分で描ける(2.4.0 から)。枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・メニューの ↑↓・入力欄(とそのキーと IME)・項目の動き(押せるか・選ばれているか・押したときの操作)はグリッドが持ち、利用側は `ctx` を読んで中身を描き、押されたら `ctx` の操作を呼ぶ。描く関数が `undefined` を返すと、そのポップアップ(項目)は内製の中身のまま。
+
+| 口 | 描くもの | 効く所 |
+| --- | --- | --- |
+| `renderMenu` | メニューの中身まるごと(`ctx.items` の項目・区切り・見出し) | 右クリックのメニュー(`enableContextMenu`。`ctx.menu === 'cell'`)、列メニュー(`enableColumnMenu` の ⋮ と `Alt+↓`。`ctx.menu === 'column'`) |
+| `renderMenuItem` | 押せる項目のボタンの中だけ(アイコン・名前・キー) | 同じ 2 つのメニュー(`renderMenu` が中身を返したメニューでは使わない) |
+| `renderNoteEditor` | メモの画面の中身(見出し・入力欄の置き場所・ボタン) | `cellNotes` のメモの画面(右クリックの「メモ」・`Shift+F2`・`openCellNote`) |
+| `renderFindBar` | 検索バーの中身(入力欄の置き場所・件数・ボタン・置換の段) | `find` の検索バー(`Ctrl/Cmd+F`・`Ctrl+H`・`openFind`) |
+
+```tsx
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  enableContextMenu="standard"
+  cellNotes={notes}
+  onCellNotesChange={setNotes}
+  // 押せる項目の中身だけ(ボタン・役割・押したときの動きは内製のメニュー)
+  renderMenuItem={(item) => (item.danger ? <span className="danger">{item.label}</span> : undefined)}
+  // メモの画面: 入力欄はグリッドのもの(ctx.input)を 1 回置く
+  renderNoteEditor={(ctx) => (
+    <div className="my-note">
+      <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
+      {ctx.input}
+      {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+      <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+      {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
+    </div>
+  )}
+/>
+```
+
+`renderMenu` で中身をまるごと描く例(押せる項目は `role="menuitem"`、選ぶ項目は `role="menuitemradio"` と `aria-checked`。列の固定の小メニュー `kind: 'submenu'` はその場に並べる):
+
+```tsx
+const menuButton = (item: GridMenuActionItem) => (
+  <button key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} disabled={item.disabled} onClick={() => item.select()}>
+    {item.label}
+    {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+  </button>
+);
+
+renderMenu={(ctx) => (
+  <div className="my-menu">
+    {ctx.items.map((item) => {
+      switch (item.kind) {
+        case 'separator': return <hr key={item.id} />;
+        case 'label': return <div key={item.id} className="my-menu-label">{item.label}</div>;
+        case 'custom': return <div key={item.id}>{item.content}</div>;
+        case 'submenu': return (
+          <div key={item.id} role="group" aria-label={item.label}>
+            {item.items.map((sub) => (sub.kind === 'action' ? menuButton(sub) : null))}
+          </div>
+        );
+        default: return menuButton(item);
+      }
+    })}
+  </div>
+)}
+```
+
+`renderFindBar` で中身を描く例(置換の段は `find={{ replace: true }}` のときの `ctx.replace`):
+
+```tsx
+renderFindBar={(ctx) => (
+  <div className="my-find">
+    {ctx.replace ? <button type="button" aria-expanded={ctx.replace.open} onClick={() => ctx.replace?.toggle()}>{ctx.replace.texts.toggle}</button> : null}
+    {ctx.input}
+    <span>{ctx.countText}</span>
+    <button type="button" aria-label={ctx.texts.previous} onClick={() => ctx.prev()}>↑</button>
+    <button type="button" aria-label={ctx.texts.next} onClick={() => ctx.next()}>↓</button>
+    <button type="button" aria-label={ctx.texts.close} onClick={() => ctx.close()}>×</button>
+    {ctx.replace?.open ? (
+      <div className="my-replace">
+        {ctx.replace.input}
+        <button type="button" disabled={!ctx.replace.canReplace} onClick={() => ctx.replace?.replace()}>{ctx.replace.texts.replace}</button>
+        <button type="button" onClick={() => ctx.replace?.replaceAll()}>{ctx.replace.texts.replaceAll}</button>
+        <label><input type="checkbox" checked={ctx.replace.scope.enabled} onChange={(event) => ctx.replace?.scope.set(event.currentTarget.checked)} /> {ctx.replace.texts.inSelection}</label>
+        {ctx.replace.message ? <span>{ctx.replace.message}</span> : null}
+      </div>
+    ) : null}
+  </div>
+)}
+```
+
+`renderMenu` の `ctx`(`GridMenuContext<T>`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `menu` / `columnKey` | `'cell' \| 'column'` / `string \| null` | どちらのメニューか、列のキー(右クリックのメニューは押したセルの列。行番号では `null`)。 |
+| `title` | `string` | 列メニューは列の名前、右クリックのメニューは読み上げの名前(「セルのメニュー」/「行のメニュー」)。グリッドが枠の `aria-label` に付ける。 |
+| `items` | `readonly GridMenuItem[]` | 出す項目(出す順)。`kind` が `'action'`(押せる項目)・`'submenu'`(列の固定の小メニュー。`items` に「固定しない / 左に固定 / 右に固定」)・`'separator'`・`'label'`(見出し)・`'custom'`(`getContextMenuItems` の `custom` の項目の中身 `content`。`content` は読んだときに `render` を呼んで作る)。 |
+| `params` | `GridContextMenuParams<T> \| null` | 右クリックのメニューの文脈(`getContextMenuItems` へ渡すものと同じ)。列メニューは `null`。 |
+| `close()` / `texts.close` | 関数 / `string` | 閉じてグリッドへフォーカスを戻す、閉じるボタンの文言。 |
+
+押せる項目(`GridMenuActionItem`。`renderMenuItem` の 1 つ目も同じ):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `id` / `name` | `string` / `GridMenuItemName \| undefined` | 項目の id、組み込みの項目の名前(右クリックの標準の項目は `'copy'` / `'insertRowBelow'` など `GridContextMenuItemName` と同じ名前とメモを消す `'noteDelete'`、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` / `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pinNone'` / `'pinLeft'` / `'pinRight'` / `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`)。`getContextMenuItems` で足した項目には `name` が無い。 |
+| `label` / `icon` / `shortcut` / `hint` | 描くもの / 描くもの / `string` / `string` | 名前、足した項目のアイコン、右に出すキーの文字(`'Ctrl+C'` など。表示だけ)、補足の文(押せない理由など。内製のメニューはツールチップに出す)。 |
+| `disabled` / `danger` / `checked` | `boolean` / `boolean` / `boolean \| undefined` | 押せないか、消す操作などの目立たせる項目か、選ぶ項目(並べ替えの向き・列の固定)の選ばれているか(選ぶ項目でなければ無い)。 |
+| `select()` | 関数 | 動かしてメニューを閉じる(押せない項目では何もしない)。 |
+
+`renderNoteEditor` の `ctx`(`GridNoteEditorContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `rowKey` / `columnKey` / `cellLabel` | `GridRowKey` / `string` / `string` | どのセルのメモか、セルの番地の文字(「担当 3」など)。 |
+| `readOnly` / `hasNote` | `boolean` | 見るだけか(書けないセル・読み取り専用のメモ)、開いたときにメモがあったか(「削除」を出すか)。 |
+| `input` | 描くもの | グリッドの入力欄(`textarea`)。中身のどこかに 1 回置く。読み上げの名前・案内の説明(`aria-describedby`)・見るだけのときの `readOnly` はグリッドが付ける。 |
+| `save()` / `remove()` / `cancel()` | 関数 | 保存して閉じる(何も変えていなければ閉じるだけ・空にして保存するとメモを消す)、メモを消して閉じる、保存せずに閉じる。 |
+| `texts` | `GridNoteEditorTexts` | `title` / `label` / `hint` / `readOnlyHint` / `save` / `delete` / `close`(`localeText` の `noteEditor*` のとおり)。 |
+
+`renderFindBar` の `ctx`(`GridFindBarContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `query` / `count` / `current` | `string` / `number` / `number \| null` | 打った文字、当たりの数、今の当たり(1 から。当たりが無いときは `null`)。 |
+| `searching` / `truncated` / `countText` | `boolean` / `boolean` / `string` | 調べている途中か、当たりが多すぎて数え切っていないか、件数の文字(「2 / 5」「該当なし」「検索中…」。何も打っていないときは空)。 |
+| `input` | 描くもの | 検索の入力欄(グリッドのもの)。中身のどこかに 1 回置く。`Enter` / `Shift+Enter` / ↑↓ / `Escape` / `Ctrl+H` と IME はグリッドのまま。 |
+| `next()` / `prev()` / `close()` | 関数 | 次の当たりへ、前の当たりへ、閉じてグリッドへフォーカスを戻す。 |
+| `texts` | `GridFindBarTexts` | `label` / `previous` / `previousHint` / `next` / `nextHint` / `close` / `closeHint`(`localeText` の `find*` のとおり)。 |
+| `replace` | `GridFindReplaceContext \| null` | 置換の段(`find={{ replace: true }}` で置換が使えるときだけ。無ければ `null`)。`open` / `toggle()`(開いているか・開け閉め)、`input`(置き換える文字の入力欄。開いている間に 1 回置く)、`canReplace` / `running`、`replace()`(今の当たりを置き換えて次へ)/ `replaceAll()`、`scope`(`{ enabled, set(enabled) }`。「選んだ範囲だけ」。2 つ以上のセルを選んでいないときに入れると、入らずに知らせが出る)、`message`(置換の知らせ。無ければ `null`)、`texts`(`toggle` / `toggleHint` / `replace` / `replaceHint` / `replaceAll` / `inSelection`)。 |
+
+- **メニューの押せる項目は `<button type="button" role="menuitem">`**(選ぶ項目は `role="menuitemradio"` と `aria-checked`)で、押したら `item.select()`。↑↓ / `Home` / `End` はこの役割の要素を、押せない要素(`disabled` / `aria-disabled="true"`)を飛ばして回る。枠の `role="menu"` と `aria-label` はグリッドが付ける。
+- **入力欄は `ctx.input` を 1 回だけ置く**(メモと検索バー。描き直しで別の場所へ移さない)。自分の `<input>` を置くと、打った文字はグリッドに届かない。メモの画面の `Tab` は画面の中の押せる所を回り、`Escape` はやめる、`Ctrl+Enter`(Mac は `⌘+Enter`)と画面の外を押すと保存する。検索バーの `Escape` はバーのどこからでも閉じる。開いている間に描くか描かないか(`undefined` を返すか)を切り替えると入力欄が作り直され、打ちかけの文字とフォーカスが外れる。
+- **読み上げの名前は `ctx` から**(`title` / `texts` / `item.label`)。件数と置換の知らせ・メモの案内の読み上げはグリッドが見えない文で残すので、描いた中身に `aria-live` を足さなくてよい。
+- 描いた中身の枠の幅は中身に合わせる(メニューとメモの画面は画面の幅 - 16px、検索バーは表の幅 - 20px まで)。書かない表と `undefined` を返したポップアップは今までどおり。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、件数や置換の段の開け閉めで中身が付いてくる。`aria-checked` / `aria-expanded` は `'true'` / `'false'` の文字で書く(Solid 2.0 の JSX は `true` を値の無い属性にする)。`ctx` の関数は `onClick={() => ctx.save()}` のように包んで渡す(`onClick={ctx.save}` と書くと、イベントのハンドラで値を読んだという開発時の知らせ `STRICT_READ_UNTRACKED` が出る)。「選んだ範囲だけ」のチェックボックスは、押した後のチェックを先に戻してから `ctx.replace.scope.set` を呼ぶ(`const wanted = event.currentTarget.checked; event.currentTarget.checked = !wanted;`。範囲を選んでいないとグリッドは入れないので、戻さないと印だけが残る)。
+
+### 列の自前のフィルター画面を描く(`renderFilter` / `filterValueFormatter` / `collectFilterOptions`)
+
+`filterType: 'custom'` の列のフィルター画面の中身を自分で描ける(2.5.0 から)。枠・位置・開け閉め・フォーカス・`Tab` の巡回・`Escape` と外側の押下・条件の状態と通知(`onFiltersChange` / `getState()`)はグリッドが持ち、利用側は `ctx` を読んで中身を描き、値を `ctx` の関数で渡す。どの行を残すかは列の `filterFn` が決める(受け取るのは記述子 `{ kind: 'custom', value }`)。
+
+| 列の項目 | すること |
+| --- | --- |
+| `renderFilter(ctx)` | フィルター画面の中身。`undefined` / `null` を返すと今までの文字の入力欄 |
+| `filterValueFormatter(value)` | 条件の値を文字にする(件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約) |
+| `collectFilterOptions: true` | 列の値から集めた候補を `ctx.options` で受け取る(書かなければ集めない) |
+
+```tsx
+// 押すたびに効かせる: 状態
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: '状態',
+    width: 110,
+    filterType: 'custom',
+    collectFilterOptions: true,
+    filterFn: (row, filter) => ((filter as { value: string[] }).value).includes(row.status),
+    filterValueFormatter: (value) => (value as string[]).join('・'),
+    renderFilter: (ctx) => {
+      const selected = (ctx.value ?? []) as string[];
+      return (
+        <div className="chips">
+          {ctx.options?.items.map((option) => {
+            const on = selected.includes(option.value);
+            const next = on ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+            return (
+              <button key={option.value} type="button" aria-pressed={on} onClick={() => (next.length > 0 ? ctx.apply(next) : ctx.clear())}>
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    },
+  },
+  // 打ちかけを直して「適用」で効かせる: 金額の幅
+  {
+    key: 'amount',
+    title: '金額',
+    width: 120,
+    filterType: 'custom',
+    filterFn: (row, filter) => {
+      const { min, max } = (filter as { value: { min: number; max: number } }).value;
+      return row.amount >= min && row.amount <= max;
+    },
+    filterValueFormatter: (value) => {
+      const { min, max } = value as { min: number; max: number };
+      return `${min}〜${max}`;
+    },
+    renderFilter: (ctx) => {
+      const range = (ctx.draft ?? { min: 0, max: 250000 }) as { min: number; max: number };
+      return (
+        <div>
+          <strong>{ctx.title}</strong>
+          <MyRangeSlider value={range} onChange={ctx.setDraft} />
+          {/* 今の「クリア」「適用」の行。自分のボタンなら ctx.apply() と ctx.close() */}
+          {ctx.footer}
+        </div>
+      );
+    },
+  },
+];
+```
+
+`renderFilter` の `ctx`(`GridFilterContext`):
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `columnKey` / `title` | `string` / `string` | 列のキー、列の名前。 |
+| `value` | `unknown` | 今掛かっている条件の値(無ければ `undefined`)。 |
+| `draft` / `setDraft(value)` | `unknown` / 関数 | 打ちかけの値(`setDraft` するまでは `value` と同じ)と、その書き換え。表にはまだ効かず、画面を閉じると捨てる。 |
+| `apply(value?)` | 関数 | 条件を効かせる(画面は開いたまま)。値を省くと打ちかけ(無ければ何もしない)。`undefined` / `null` / 空の文字を渡すと条件を外す(空の配列は値として効く)。 |
+| `clear()` / `close()` | 関数 | 条件を外す(画面は開いたまま)、画面を閉じてグリッドへフォーカスを戻す。 |
+| `footer` | 描くもの | 今の「クリア」「適用」の行。「適用」は打ちかけを効かせて閉じ、「クリア」は条件を外して閉じる。 |
+| `options` | `GridFilterOptions \| null` | 列の値から集めた候補(`collectFilterOptions: true` のとき)。`status`(`'loading'` / `'ready'` / `'error'`)・`items`(`{ value, label }`)・`truncated`(打ち切ったか)・`retry()`(`getFilterOptions` の取り直し)。候補の決め方はほかの列と同じで `filterOptions` > `getFilterOptions` > 行の値(serverSide では `filterOptions` か `getFilterOptions` を書く)。 |
+| `texts` | `GridFilterTexts` | `title` / `apply` / `clear` / `close`(`localeText` のとおり)。 |
+
+- **値は JSON にできる形で、作り直して渡す**。条件は `getState()` と serverSide の `query` に `{ kind: 'custom', value }` のまま入る。同じ中身の値を渡しても通知しない(中身で比べる)ので、前の配列やオブジェクトを書き換えて渡すと変わっていないと見なす。閉じた後に遅れて呼んだ `apply` は開いていた列へ効く(列が `columns` から無くなったときと、列フィルターを使わない表では何もしない)。
+- 1 行の `<input>` の中の `Enter` は打ちかけを効かせる(画面は開いたまま。IME の変換中と、一覧を開いている `aria-expanded="true"` の入力欄を除く)。`<textarea>` / `<select>` / ボタン / チェックボックスの `Enter` はそのまま。中身の側で `preventDefault()` したときも何もしない。中身を `<form>` で書いたときの `Enter` はその form の送信に任せるので、`onSubmit` で `preventDefault()` して `ctx.apply()` を呼ぶ。
+- 開くと、中身の最初の入力欄かボタンへフォーカスが移る(タッチが主の端末では画面そのもの)。`Tab` は画面の中を回り、`Escape` と外側の押下は打ちかけを捨てて閉じる。`body` の下などに出る外部のピッカーは、その要素に `data-ssg-filter-keep-open` を付けると、押しても画面が閉じない(その中の `Escape` もピッカーに任せる)。画面の `z-index` は 1000 なので、ピッカーはそれより上にする。候補の一覧を開いている入力欄(`aria-expanded="true"` の combobox)の `Enter` と `Escape` は一覧のもので、画面は閉じない。
+- 枠の幅は中身に合わせる(画面の幅 - 16px まで)。見出しと「クリア」「適用」の行は付かないので、要るなら `ctx.texts.title` と `ctx.footer` を置く。枠の読み上げの名前はグリッドが付ける。
+- 見出しのフィルター欄(`headerFilters`)では、この列は条件の文字を出すボタンになり、押すとフィルター画面を開く。`filterValueFormatter` が無いときの文字は、文字列は `"…"`、ほか(数・配列・オブジェクト)は「カスタム条件」。文字列でない値を使う列には `filterValueFormatter` を書く。
+- 詳細フィルターと AI(`GridAskBar` と AI エージェントの道具)は、この列の条件を作らず、掛かっている条件は残す。`filterType` が `'custom'` でない列に 3 つの項目を書いても効かず、開発時に 1 回警告する。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX か関数の中で読めば、打ちかけや候補の届きで中身が付いてくる。`renderFilter` の本体の一番上で `ctx.draft` や `ctx.value` を読むと、変わるたびに中身を作り直して入力欄のフォーカスが外れる。`renderFilter: (ctx) => <MyFilter ctx={ctx} />` と部品にすれば作り直さない。`renderFilter` は `columns` を作り直す memo の外に置く(関数が替わると中身を作り直す)。`aria-pressed` は `'true'` / `'false'` の文字で書き、`ctx` の関数は `onClick={() => ctx.apply()}` のように包んで渡す(理由は「メニュー・メモ・検索バーの中身を描く」と同じ)。
+
 ## GridColumn props (`GridColumn<T>`)
 
 | Name | Type | Default | Description |
@@ -1693,10 +2018,13 @@ class InventoryGrid extends HTMLElement {
 | `renderHeader` | `(ctx: HeaderRenderContext<T>) => ReactNode` | — | カスタムヘッダー描画。中に置いたボタン / 入力欄 / リンク等(`button` / `input` / `select` / `textarea` / `a[href]` / `label` / `contenteditable` / `role="button"` 等)を押したときは列の範囲選択を始めない(既定動作も止めないため入力欄にフォーカスが入る)。それ以外の部分を押すと従来どおり列を選択する。細い列(120px 未満)では、ポインタが中のボタン等の上にある間はホバーで出る操作(並べ替えのつまみ / 列メニューの ⋮)を隠し、上に重なった操作ではなく中のボタンが押されるようにする(1.3.0 から。見出しの空いた所では今までどおり出る)。 |
 | `filterType` | `'text' \| 'textSet' \| 'number' \| 'numberSet' \| 'date' \| 'dateSet' \| 'select' \| 'set' \| 'custom' \| 'auto'` | — | フィルター UI の種別。`'auto'` は列の値から `numberSet` / `textSet` / `dateSet` を自動判定する opt-in(下記「filterType: 'auto'(自動判定)」節)。`'numberSet'` / `'textSet'` / `'dateSet'` は条件(演算子 + 値)と Set 一覧を 1 つの popover に縦に並べて **AND 結合**する複合フィルター(条件を適用すると Set 候補が連動して絞られる。候補外になった値の選択は破棄せず保持)。numberSet の一覧は数の順(数でない値はその後ろ、空白は最後。`filterOptions` / `getFilterOptions` で渡した候補は渡した順)。numberSet の演算子は 以上 / より大きい / 以下 / 未満 / に等しい / に等しくない / 範囲 / 空白 / 空白でない、textSet は を含む / に等しい / で始まる / で終わる / 空白 / 空白でない(判定は大文字小文字無視)。dateSet は 範囲 / 以降 / 以前 / に等しい / に等しくない / 空白 / 空白でない + 相対プリセット(今日 / 今月 / 過去 30 日。**相対のまま保存され評価のたびに解決**)で、Set 部分は年 / 月 / 日の 3 階層ツリー(親は 3 状態チェック)になる。 |
 | `filterOptions` | `readonly GridSelectFilterOption[]` | rows から自動収集 | select / set / numberSet / textSet / dateSet の候補(readonly / `as const` 配列も可)。 |
+| `renderFilter` | `(ctx: GridFilterContext) => ReactNode \| undefined` | — | この列のフィルター画面の中身を自分で描く(2.5.0 から。`filterType: 'custom'` の列だけ)。`ctx.apply(値)` で条件を効かせ、行を残すかは `filterFn` が決める。`undefined` / `null` を返すと今までの文字の入力欄。「列の自前のフィルター画面を描く」節。 |
+| `filterValueFormatter` | `(value: unknown) => string` | — | この列の条件の値を文字にする(2.5.0 から。`filterType: 'custom'` の列だけ)。件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約に出る。書かなければ文字列は `"…"`、ほか(数・配列・オブジェクト)は「カスタム条件」。 |
+| `collectFilterOptions` | `boolean` | `false` | `true` で、列の値から集めた候補を `renderFilter` の `ctx.options` へ渡す(2.5.0 から。`filterType: 'custom'` の列だけ)。`filterOptions` / `getFilterOptions` があればそれを使う。 |
 | `headerFilter` | `false \| GridHeaderFiltersOptions` | — | この列の見出しのフィルター欄(1.17.0 から)。`false` で欄を出さない(空のセル)。`{ operators: true }` / `{ operators: false }` でこの列だけ条件のボタンを出す / 出さない。グリッドの `headerFilters` があるときだけ効く。 |
 | `filterConditions` | `1 \| 2` | グリッドの `filterConditions` | この列に置ける条件の数(1.17.0 から)。`2` で 2 つ目の条件を足せる。number / numberSet / textSet / dateSet / text / date の列だけで効く(select / set / custom では効かず、開発時に 1 回警告)。 |
 | `dateFilterPresets` | `false \| DateFilterPresetOption[]` | ビルトイン 3 種 | dateSet の相対プリセットチップの構成。`false` / `[]` でチップ行を非表示(オプトアウト)。配列はビルトイン ID(`'today'` / `'thisMonth'` / `'last30days'`)の再利用とカスタム定義 `{ id, label, resolve }` を表示順のまま混在可。詳細は下記「dateSet の相対プリセット(dateFilterPresets)」節。 |
-| `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | カスタムフィルター述語。`filterValue` は入力した値そのものではなく、その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら `{ kind: 'custom', value: 入力した文字列 }`、ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。 |
+| `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | カスタムフィルター述語。`filterValue` は入力した値そのものではなく、その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら `{ kind: 'custom', value: 入力した文字列 }`(`renderFilter` の列では渡した値)、ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は、列に `renderFilter` が無ければ文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。 |
 | `editor` | `GridColumnEditor<T>` | text 相当 | セルエディタ種別(判別共用体)。`{ type: 'text' \| 'number' \| 'select' \| 'date' \| 'time' \| 'datetime' \| 'checkbox' \| 'custom', ... }`(`time` / `datetime` は 1.11.0 から)。行ごとに変えるときは `editorForRow`。詳細は「セルエディタ」節。 |
 | `editorForRow` | `(row: T) => GridColumnEditor<T> \| undefined` | — | 行ごとのエディタ(1.11.0 から)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor`。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使う。描く途中で呼ばれるので純粋で軽いこと(select の `options` の関数と同じ)。詳細は「行ごとのエディタ」節。 |
 | `validate` | `(ctx: CellValidationContext<T>) => CellValidationResult` | — | セル値の検証。`true`=有効 / `false`=無効(既定メッセージ)/ `string`・`{ message }`=無効+メッセージ。**純粋・軽量であること**(描画中の可視セルごとに毎レンダー評価。`cellClassName` 関数と同コスト階級)。number エディタの `min` / `max` / `integer` の検査は `validate` の後(`validate` の NG はそのメッセージ、通した値だけ組み込みの検査)。詳細は「バリデーション」節。 |
@@ -1852,7 +2180,7 @@ const columns: GridColumn<Item>[] = [
 
 | 列のフィルター | 欄 |
 | --- | --- |
-| `text` / `textSet` / `date` / `custom` | 打った文字を含む行(大文字と小文字は区別しない)。`date` は今までどおり文字の部分一致。`custom` は `{ kind: 'custom', value: 打った文字 }` を書く(列の `filterFn` が読む) |
+| `text` / `textSet` / `date` / `custom` | 打った文字を含む行(大文字と小文字は区別しない)。`date` は今までどおり文字の部分一致。`custom` は `{ kind: 'custom', value: 打った文字 }` を書く(列の `filterFn` が読む)。`renderFilter` のある列は欄ではなく、条件の文字を出してフィルター画面を開くボタン |
 | `number` / `numberSet` | 式。`1000`(等しい)・`>1000` / `>=` / `<` / `<=`・`!=1000`(`<>` も)・`10..20`(両端を含む範囲。`〜` / `~` も。`10..` は 10 以上)。全角の数字・記号(`≧` / `≦` / `≠` も)・3 桁区切り・先頭の通貨の記号(`$` / `¥` / `￥` / `€` / `£`)と末尾の「円」も読む |
 | `dateSet` | 式。`2026-12-01`(等しい)・`>=` / `<=`・`!=`・`2026-12-01..2026-12-31`(範囲は `..` か `〜` / `~`)。日付は日付のエディタと同じ書き方(`12/5` / `20261205` / `12月5日` など。年が無ければ今年)も読むが、欄の全体が 1 つの日付の形のときだけ(`12/1-12/31` は読めない式)。`>` / `<` は読まない(日付の条件に無いため)。カレンダーは出さない(フィルター画面で選ぶ) |
 | `select` / `set` | 欄ではなく、選んだ値(「すべて」/ 選んだ名前(1 つだけ選んだら set もその名前)/ 「3 件」)を出すボタン。押すとその列のフィルター画面を開き、もう一度押すと閉じる。`Delete` / `Backspace` で条件を外す |
@@ -3400,7 +3728,7 @@ clientSide の操作状態(グローバルフィルター・列フィルター�
   - `{ kind: 'text'; value; mode? }` / `{ kind: 'date'; value; mode? }` — `mode` が無い(または `'contains'`)ときは `value`(trim 済み)の**部分一致**(大文字小文字無視)。`mode` は 1.17.0 から(フィルター画面の条件の種類か、見出しのフィルター欄の条件のボタンで「含む」以外を選んだときだけ書く): `'equals'` / `'startsWith'` / `'endsWith'` は同じく大文字小文字無視の完全一致 / 前方一致 / 後方一致、`'blank'` / `'notBlank'` は空白のセル(`value` は読まない)。`filterType: 'date'` も日付の範囲ではなく文字列の部分一致で、例えば `{ kind: 'date', value: '2025-01' }` はセルの値の文字列(`getValue` の戻り値。`valueFormatter` の前)に「2025-01」を含む行(日付の範囲で絞るなら `filterType: 'dateSet'`)。
   - **2 つ目の条件(`second`。1.17.0 から)**: `filterConditions: 2` の列では、`number` / `numberSet` / `textSet` / `dateSet` / `text` / `date` の記述子に `second?: { join: 'and' | 'or'; condition }` が付くことがある。`condition` は 1 つ目と同じ形(`number` / `numberSet` は上記 `parsed` の形、`textSet` / `text` / `date` は textSet の `condition` の形、`dateSet` は dateSet の `condition` の形)。判定は **(1 つ目 `join` 2 つ目) AND set**(例: `(qty < 1000 OR qty >= 50000) AND qty NOT IN (12)`)。1 つ目が無い(`condition` / `parsed` が `null`)記述子の `second` は読まない。`number` の `raw` は 1 つ目の条件の文のまま。2 つ目の無い記述子は 1.16 までと同じ形。
   - `{ kind: 'select'; value }` — セルの値の文字列と `value` の完全一致。
-  - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(サーバ解釈は利用側責務)。
+  - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(文字の入力欄なら文字列、`renderFilter` の列なら渡した値。サーバ解釈は利用側責務)。
   - アクティブなフィルターのみ送出される。`columnFilters` のキーの順は決めていない(列を絞った順のまま。取り直すかどうかは内部でキーを並べてから比べるので、順だけが違っても取り直さない。1.17.0 の実アプリの点検で記述を直した)。
 - **詳細フィルター(`advancedFilter`。1.21.0 から)**: `enableAdvancedFilter` の表で詳細フィルターを掛けているときだけ載る。形は `{ join: 'and' | 'or'; items }` で、`items` は条件 `{ columnKey; filter; not? }` か、同じ形のまとまり(組み立ての画面で作るのは 2 段まで。`applyState` で入れたものはもっと深いこともある)。`filter` は上の列フィルターの記述子と同じ形で、`not: true` は結果を裏返す(NOT)。判定は **columnFilters(列どうしは AND)AND advancedFilter AND globalText**(例: `price >= 1000 AND (area IN ('東京') OR NOT (name LIKE '%試%'))`)。値の入っていない条件と空のまとまりは載らない。「のどれでもない」は `{ kind: 'set', mode: 'include', values }` + `not: true` で載る。画面では空白のセルの行も残る(文字の「を含まない」「等しくない」も同じ)ので、SQL の `NOT (area IN (…))` は NULL を落とすことに気をつける(残すときは `area IS NULL OR area NOT IN (…)`)。
 - **debounce**: query(filter/sort)の変更は約 300ms 静止後に一度だけ送出する(キーストロークごとの再フェッチを合体)。入力欄の表示自体は即時反映される。見出しのフィルター欄(`headerFilters`)は打ち終えて 300ms 後に条件を入れるので、問い合わせは最後の文字から約 600ms 後になり、1 文字ずつ 600ms 以上空けて打つと文字ごとに問い合わせる(前の問い合わせは `getRows` の `signal` で止まる。1.17.0 から)。
@@ -3571,17 +3899,17 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 298KB |
+| 全部入り(`SpreadsheetGrid`) | 約 303KB |
 | `/lite` 機能なし | 約 134KB |
-| `/lite` + `standardFeatures` | 約 164KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 169KB |
+| `/lite` + `standardFeatures` | 約 167KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 172KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方(ほかの機能も要る部品は、その機能の上に足したときの増え方)で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
 
 ## 使う機能だけを後から読む(`/lazy` サブパス)
 
-`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(後から読む機能を使わない表の初期 JS は約 298KB → 約 190KB)。機能を自分で選んで組み込むなら `/lite`。
+`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(後から読む機能を使わない表の初期 JS は約 303KB → 約 193KB)。機能を自分で選んで組み込むなら `/lite`。
 
 ```tsx
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
@@ -3607,7 +3935,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 - テストで描いた直後に表を確かめるときは、先に `await preloadGridFeatures()` する(読み込むまでは骨組みで行が無い)。
 - 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入る。`/lite` とは同じビルドで機能ごとのファイルを共有する(同じページで `/lite` と混ぜても二重にならない)。
 - 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている。
-- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 323KB → 約 207KB。solid-js は含めない)。
+- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 330KB → 約 211KB。solid-js は含めない)。
 
 | キー | 読み込む条件(props) |
 | --- | --- |
@@ -3652,10 +3980,10 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 298KB |
-| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 190KB |
+| 全部入り(`SpreadsheetGrid`) | 約 303KB |
+| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 193KB |
 
-- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 298 → 約 190KB。Vite 8 約 283 → 約 194KB、webpack 5 約 285 → 約 181KB、Next.js 16 の Turbopack 約 297 → 約 188KB(この 3 つは 2.1.0 で測った値)。
+- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 303 → 約 193KB。Vite 8 約 283 → 約 194KB、webpack 5 約 285 → 約 181KB、Next.js 16 の Turbopack 約 297 → 約 188KB(この 3 つは 2.1.0 で測った値)。
 - 後から読む機能をすべて使うと、共通部分を機能ごとに分けて持つぶん全部入りより大きくなる。多くの機能を使う表は全部入りの方が小さいこともある。
 
 ## ポップオーバー部品の遅延読み込み(`preloadGridPopups`)

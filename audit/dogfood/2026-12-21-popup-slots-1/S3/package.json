@@ -1,0 +1,28 @@
+{
+  "name": "ssg-dogfood-popup-slots-s3",
+  "private": true,
+  "version": "0.0.0",
+  "description": "ポップアップの中身を描く口: React の /lazy 入口 + 英語(localeTextEn)で、列フィルターの日付の欄と datetime のカレンダーを renderCalendar で描く",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:../../packs/ishibashi0112-spreadsheet-grid-2.2.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:../../packs/ishibashi0112-spreadsheet-grid-core-2.2.0.tgz",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~6.0.3",
+    "vite": "^7.3.7"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:../../packs/ishibashi0112-spreadsheet-grid-core-2.2.0.tgz"
+  }
+}

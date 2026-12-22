@@ -4,50 +4,16 @@
 //   - GridFindScopeOverlay: 「選んだ範囲だけ」の範囲の薄い色(選択の塗りと同じ座標系)。
 //   状態は core controllers/findReplaceController(シェルがスナップショットを渡す)。キーは置換後の入力欄の Enter = 置換、
 //   Esc = 検索バーを閉じる(変換中は何もしない)。グリッド本体へは伝えない。
+//   追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderFindBar の置換の段の文脈は view/findReplaceSlot(入力欄は
+//   GridFindReplaceInput を共用)。
 import type { CSSProperties, ChangeEvent, KeyboardEvent } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
-import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
-import type {
-  FindReplaceNotice,
-  FindReplaceSnapshot,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
+import type { FindReplaceSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { SelectionOverlayRect } from '../SelectionOverlay';
-
-type FindReplaceTexts = FeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>;
-
-// 知らせの行の文字(置換の結果 / 今のセルを飛ばした / 範囲が要る)。
-const describeFindReplaceNotice = (notice: FindReplaceNotice, texts: FindReplaceTexts): string => {
-  if (notice.kind === 'cellSkipped') {
-    // 変更(1.12.0 の実アプリの点検 RC1-06): 理由ごとの文(どれも「変更できない」だと列がロックされていると取り違えやすい)。
-    switch (notice.reason) {
-      case 'unsupported':
-        return texts.findReplaceCellUnsupported;
-      case 'notOption':
-        return texts.findReplaceCellNotOption;
-      case 'invalid':
-        return formatLocaleText(texts.findReplaceCellInvalid, { message: notice.message ?? '' });
-      case 'unchanged':
-        return texts.findReplaceCellUnchanged;
-      default:
-        return texts.findReplaceCellSkipped;
-    }
-  }
-  if (notice.kind === 'scopeNeedsRange') {
-    return texts.findInSelectionNeedsRange;
-  }
-  if (notice.kind === 'interrupted') {
-    return texts.findReplaceInterrupted;
-  }
-  if (notice.replaced === 0 && notice.skipped === 0) {
-    return texts.findReplaceNothing;
-  }
-  return notice.skipped > 0
-    ? formatLocaleText(texts.findReplacedSkipped, { replaced: notice.replaced, skipped: notice.skipped })
-    : formatLocaleText(texts.findReplaced, { replaced: notice.replaced });
-};
+import { describeFindReplaceNotice } from './findReplaceNotice';
 
 type GridFindReplaceToggleProps = {
   expanded: boolean;
@@ -72,7 +38,7 @@ export function GridFindReplaceToggle({ expanded, onToggle }: GridFindReplaceTog
   );
 }
 
-type GridFindReplaceSectionProps = {
+export type GridFindReplaceSectionProps = {
   snapshot: FindReplaceSnapshot;
   // 追加(2.0.0 段 3b): 「選んだ範囲だけ」が効いているか(今の範囲はシェルが導く。表の見え方が変わると外れる)。
   scopeEnabled: boolean;
@@ -85,16 +51,17 @@ type GridFindReplaceSectionProps = {
   onClose: () => void;
 };
 
-export function GridFindReplaceSection({
-  snapshot,
-  scopeEnabled,
-  matchCount,
-  onReplacementChange,
-  onReplace,
-  onReplaceAll,
-  onScopeChange,
-  onClose,
-}: GridFindReplaceSectionProps) {
+type GridFindReplaceInputProps = {
+  value: string;
+  // Enter で置換するか(置き換え中でない・当たりがある)。
+  canReplace: boolean;
+  onChange: (text: string) => void;
+  onReplace: () => void;
+  onClose: () => void;
+};
+
+// 置き換える文字の入力欄(今の段と、描いた中身の ctx.replace.input で同じもの)。
+export function GridFindReplaceInput({ value, canReplace, onChange, onReplace, onClose }: GridFindReplaceInputProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>();
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (isImeComposingKeyEvent(event.nativeEvent)) {
@@ -102,7 +69,7 @@ export function GridFindReplaceSection({
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!snapshot.running && matchCount > 0) {
+      if (canReplace) {
         onReplace();
       }
     } else if (event.key === 'Escape') {
@@ -114,6 +81,30 @@ export function GridFindReplaceSection({
     }
     event.stopPropagation();
   };
+  return (
+    <input
+      className="ssg-find-bar-input"
+      type="text"
+      value={value}
+      placeholder={texts.findReplacePlaceholder}
+      aria-label={texts.findReplaceInput}
+      onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)}
+      onKeyDown={handleKeyDown}
+    />
+  );
+}
+
+export function GridFindReplaceSection({
+  snapshot,
+  scopeEnabled,
+  matchCount,
+  onReplacementChange,
+  onReplace,
+  onReplaceAll,
+  onScopeChange,
+  onClose,
+}: GridFindReplaceSectionProps) {
+  const texts = useFeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEXT>();
   const message = snapshot.running
     ? texts.findReplacing
     : snapshot.notice
@@ -124,14 +115,12 @@ export function GridFindReplaceSection({
     <>
       <div className="ssg-find-bar-row">
         <span className="ssg-find-bar-indent" aria-hidden="true" />
-        <input
-          className="ssg-find-bar-input"
-          type="text"
+        <GridFindReplaceInput
           value={snapshot.replacement}
-          placeholder={texts.findReplacePlaceholder}
-          aria-label={texts.findReplaceInput}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => onReplacementChange(event.target.value)}
-          onKeyDown={handleKeyDown}
+          canReplace={!snapshot.running && matchCount > 0}
+          onChange={onReplacementChange}
+          onReplace={onReplace}
+          onClose={onClose}
         />
         {/* 変更(1.12.0 の実アプリの点検 RC4-01): 使えないときは disabled ではなく aria-disabled(押したボタンが disabled に
             なるとフォーカスが body へ落ち、Esc で閉じる・Ctrl+Z で戻すができなかった。ダイアログの中では次の Esc でダイアログが

@@ -11,12 +11,48 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
-## 未リリース
+## 2.5.0 — 2026-12-22
+
+### 追加
+
+- 列のフィルター画面の中身を自分で描けるようになりました(React 版・Solid 版で同じ名前と形)。`filterType: 'custom'` の列に次の 3 つを書けます。枠・位置・開け閉め・フォーカス・`Tab` の巡回・`Escape` と外側の押下・条件の状態と通知はグリッドのままで、どの行を残すかは今までどおり列の `filterFn` が決めます。詳しくは API リファレンスの「列の自前のフィルター画面を描く」節とガイド「ポップアップの中身を描く」。
+  - `renderFilter(ctx)`: 画面の中身。`ctx.apply(値)` ですぐ効かせるか、`ctx.setDraft(値)` で打ちかけを持って `ctx.apply()` で効かせます。`ctx.clear()` / `ctx.close()`、今の「クリア」「適用」の行 `ctx.footer`、列の値から集めた候補 `ctx.options` も使えます。`undefined` を返すと今までの文字の入力欄です。
+  - `filterValueFormatter(value)`: 条件の値を文字にします(件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約)。
+  - `collectFilterOptions: true`: 列の値から集めた候補を `ctx.options` で受け取ります(`filterOptions` / `getFilterOptions` があればそれを使います)。
+  - 型 `GridFilterContext` / `GridFilterOptions` / `GridFilterTexts`。
+
+### 修正
+
+- `filterType: 'custom'` の列の条件の値が配列やオブジェクトのとき、同じ中身を入れ直しても変わったと見なして絞り直しと `onFiltersChange` の通知をしていたのを、中身で比べるようにしました(`applyState` で入れたときなど)。前の配列やオブジェクトを書き換えて渡すと変わっていないと見なすので、新しく作って渡してください。
+- ポップアップの中の `Tab` の巡回が、ラジオボタンの組・`<summary>`・`contenteditable`・`visibility: hidden` の要素を、ブラウザの `Tab` と同じに数えるようにしました。
+
+## 2.4.0 — 2026-12-22
+
+### 追加
+
+- ポップアップの中身を描く口の 2 回目を足しました(React 版・Solid 版で同じ名前と形)。右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を描けます。枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・メニューの ↑↓・入力欄(とそのキーと IME)・項目の動き(押せるか・選ばれているか・押したときの操作)・読み上げの知らせはグリッドのままです。描く関数が `undefined` を返すと、そのポップアップ(項目)は今までの中身です。詳しくは API リファレンスの「メニュー・メモ・検索バーの中身を描く」節とガイド「ポップアップの中身を描く」。
+  - `renderMenu(ctx)`: 右クリックのメニュー(`ctx.menu === 'cell'`)と列メニュー(`ctx.menu === 'column'`)の中身まるごと。`ctx.items` は出す項目(押せる項目・列の固定の小メニュー `kind: 'submenu'`・区切り・見出し・`getContextMenuItems` の `custom`)で、押せる項目は `<button role="menuitem">`(選ぶ項目は `role="menuitemradio"` と `aria-checked`)で描いて `item.select()` を呼びます。↑↓ / `Home` / `End` はこの役割の要素を回ります。
+  - `renderMenuItem(item, ctx)`: 2 つのメニューの押せる項目のボタンの中だけ(アイコン・名前・キー)。ボタン・役割・押したときの動きは今までのメニューのままです。
+  - `renderNoteEditor(ctx)`: `cellNotes` のメモの画面の中身。入力欄はグリッドのもの(`ctx.input`)を 1 回置き、`ctx.save()` / `ctx.remove()` / `ctx.cancel()` を呼びます。`Ctrl+Enter` の保存・外を押したときの保存・`Tab` の行き来はグリッドのままです。
+  - `renderFindBar(ctx)`: `find` の検索バーの中身。入力欄はグリッドのもの(`ctx.input`)、件数の文字(`countText`)・次へ / 前へ / 閉じる、`find={{ replace: true }}` のときは置換の段 `ctx.replace`(入力欄・置換・すべて置換・「選んだ範囲だけ」・知らせ)。
+  - 型 `GridMenuContext` / `GridMenuItem`(`GridMenuActionItem` / `GridMenuSubmenuItem` / `GridMenuSeparatorItem` / `GridMenuLabelItem` / `GridMenuCustomItem`)/ `GridMenuItemName` / `GridMenuKind` / `GridMenuItemContext` / `GridNoteEditorContext` / `GridNoteEditorTexts` / `GridFindBarContext` / `GridFindBarTexts` / `GridFindReplaceContext` / `GridFindReplaceTexts`。
+
+### 修正
+
+- 表の端で切れた行や列のセルを右クリックすると、メニューが出てすぐに閉じていたのを直しました(2.0.0 から)。右クリックは選択をそのセルへ移してから開くので、移したセルを見える所へ出すスクロールが起き、そのスクロールで閉じていました。
+
+## 2.3.0 — 2026-12-22
 
 ### 追加
 
 - 表の面の見た目を外した CSS `style.base.css` と、そのレイヤー版 `style.base.layer.css`(全体が `@layer ssg-base`)を足しました(React 版 `@ishibashi0112/spreadsheet-grid/style.base.css`・Solid 版 `@ishibashi0112/spreadsheet-grid-solid/style.base.css`)。`style.css` の代わりに読み込むと、罫線・見出しと合計行の文字の大きさと太さ・表の外枠と角丸と影・見出しにポインタを乗せたときの色・上下のバーとページ送りの線と背景・入力欄の枠の色と背景(枠は透明の線で残るので、フォーカスと条件が掛かっている欄の印は見えます)が外れ、公開のクラスへ自分の見た目を一から書けます。位置と大きさ・見出しや合計行の不透明な背景と文字の色(色はトークン)・アクティブセルの枠や選択の塗りなどの操作の印・条件付き書式・セルとバーの余白・ポップアップの見た目・すべてのトークンは `style.css` と同じです。ガイドは[見た目を一から作る](https://spreadsheet-grid.dev/docs/guides/unstyled)。
 - 公開のクラス(API リファレンスの「スタイリング用の状態クラス(公開契約)」)に 11 行を足しました: `.ssg-header-row` / `.ssg-header-cell`(`--hovered` / `--selected`)/ `.ssg-header-label` / `.ssg-header-actions` / `.ssg-corner-cell` / `.ssg-bar-input-group` / `.ssg-bar-input` / `.ssg-group-cell` / `.ssg-detail-band` / `.ssg-label-row`(`--sticky`)/ `.ssg-total-row-header` / `.ssg-pinned-row-header` / `.ssg-col-group-title`。前の版から付いていたクラスで、名前と付き方は変えていません(この版から版を上げても変えません)。
+- ポップアップの中身を描く口を足しました(React 版・Solid 版で同じ名前と形)。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・キー・値の検査と確定・元に戻すはグリッドのままで、中身だけを描けます。ガイドは[ポップアップの中身を描く](https://spreadsheet-grid.dev/docs/guides/popup-slots)。
+  - `renderCalendar(ctx)`: セルのエディタ(date の `picker: 'calendar'` と datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身まるごと。`ctx`(型 `GridCalendarContext`)の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、`ctx.chooseDay(key)` / `navigate(1 | -1)` / `drillUp()` などを呼びます。
+  - `renderCalendarDay(day, ctx)`: カレンダーの日のマスのボタンの中だけ(並び・ボタン・読み上げの名前・押したときの動きは内製のまま)。
+  - `renderOption(ctx)`: select・検索つき(`search`)・複数選択(`multiple`)のエディタと時刻の一覧(`picker: 'list'`)の候補の 1 行の中身。`ctx`(型 `GridOptionContext`)の `list` で一覧を見分け、`option`(渡した候補そのもの。`data` も読める)・`active`・`selected`・`match`(検索で当たった所)を読みます。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)と長い一覧の仮想化はグリッドのまま。
+  - `optionHeight`: 候補の一覧の 1 行の高さ(px。既定 `28`・`16` から `64` まで、タッチの端末は `44` 以上)。
+  - 型 `GridCalendarContext` / `GridCalendarDay` / `GridCalendarCell` / `GridCalendarTexts` / `GridCalendarView` / `GridCalendarDayContext` / `GridOptionContext` / `GridOptionList` と、文言 `calendarDay`(日のマスの読み上げの名前。既定 `{year}年{month}月{day}日`、英語 `December 5, 2026` の形)。
 
 ### 修正
 

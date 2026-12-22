@@ -1,16 +1,24 @@
 // 監査用ハーネス: URL の ?s=<scenario> でシナリオを切り替え、window.__* にハンドル / 状態 / ログを公開する。
 //   計測・データ・列・SSRM のモックは Solid 版(solid/main.tsx)と共通の shared.ts。
 import { Activity, StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   SpreadsheetGrid,
   numberFormatter,
   type GridColumn,
+  type GridFilterContext,
   type GridState,
   type RowSelectionModel,
   type SpreadsheetGridHandle,
   type SpreadsheetGridProps,
   type GridContextMenuItem,
+  type GridCalendarContext,
+  type GridFindBarContext,
+  type GridMenuActionItem,
+  type GridMenuContext,
+  type GridNoteEditorContext,
+  type GridOptionContext,
 } from '@ishibashi0112/spreadsheet-grid';
 import * as gridEntry from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
@@ -18,9 +26,318 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
+import { HARNESS_COLUMN_GROUPS, afterSetProps, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, type PriceRange, wide, withCustomFilters, withWideColumns } from './shared';
 
 window.__agent = { createGridAgentTools, registerGridAgentTools };
+
+// 追加(2.5.0 / ポップアップの差し替え口の 3 回目。?ps=3。t-popup-slots-3): 利用側が描く列のフィルター画面(Solid 版の solid/main.tsx と
+//   同じ形)。どの列に何を描くかは shared.ts の withCustomFilters。
+const track = (ctx: GridFilterContext) => {
+  window.__psCalls.filter += 1;
+  window.__psFilterCtx = ctx;
+};
+const rangeOf = (ctx: GridFilterContext) => (ctx.draft as PriceRange | undefined) ?? { min: 0, max: 9999 };
+const harnessFilters = {
+  category: (ctx: GridFilterContext) => {
+    track(ctx);
+    const selected = (ctx.value as string[] | undefined) ?? [];
+    return (
+      <div className="hf hf-chips" style={{ padding: 8, width: 300 }}>
+        <strong className="hf-title">{ctx.texts.title}</strong>
+        <div>
+          {ctx.options?.items.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="hf-chip"
+              data-value={option.value}
+              aria-pressed={selected.includes(option.value)}
+              onClick={() => {
+                const next = selected.includes(option.value) ? selected.filter((v) => v !== option.value) : [...selected, option.value];
+                if (next.length === 0) ctx.clear();
+                else ctx.apply(next);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="hf-close" onClick={ctx.close}>
+          {ctx.texts.close}
+        </button>
+      </div>
+    );
+  },
+  price: (ctx: GridFilterContext) => {
+    track(ctx);
+    const range = rangeOf(ctx);
+    return (
+      <div className="hf hf-range" style={{ padding: 8, width: 420 }}>
+        <input className="hf-min" aria-label="下限" value={range.min} onChange={(e) => ctx.setDraft({ ...range, min: Number(e.target.value) })} />
+        <input className="hf-max" aria-label="上限" value={range.max} onChange={(e) => ctx.setDraft({ ...range, max: Number(e.target.value) })} />
+        <output className="hf-draft">{`${range.min}-${range.max}`}</output>
+        {ctx.footer}
+      </div>
+    );
+  },
+  note: (ctx: GridFilterContext) => {
+    track(ctx);
+    return (
+      <div className="hf hf-tall" style={{ height: 1600, width: 260 }}>
+        <button type="button" className="hf-top">
+          上
+        </button>
+      </div>
+    );
+  },
+  custom: (ctx: GridFilterContext) => {
+    track(ctx);
+    return (
+      <form
+        className="hf hf-form"
+        style={{ padding: 8, width: 260 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          log('filterSubmit', ctx.draft);
+          ctx.apply();
+          ctx.close();
+        }}
+      >
+        <input className="hf-text" aria-label="ことば" value={String(ctx.draft ?? '')} onChange={(e) => ctx.setDraft(e.target.value)} />
+        {createPortal(
+          <div className="hf-outside" data-ssg-filter-keep-open="" style={{ position: 'fixed', right: 8, bottom: 8, zIndex: 3000 }}>
+            <button type="button" className="hf-pick" onClick={() => ctx.setDraft('3')}>
+              外の部品
+            </button>
+          </div>,
+          document.body,
+        )}
+      </form>
+    );
+  },
+  status: (ctx: GridFilterContext) => {
+    track(ctx);
+    return ctx.options?.status === 'ready' ? (
+      <div className="hf hf-status" style={{ padding: 8, width: 200 }}>
+        {ctx.options.items.map((option) => (
+          <button key={option.value} type="button" className="hf-one" data-value={option.value} onClick={() => ctx.apply(option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+    ) : undefined;
+  },
+  name: (ctx: GridFilterContext) => {
+    track(ctx);
+    return undefined;
+  },
+};
+
+// 追加(2.3.0 / ポップアップの差し替え口の 1 回目。?ps=1。t-popup-slots): 利用側が描くカレンダーと候補の行(Solid 版の
+//   solid/main.tsx と同じ形)。押せる所はボタン、セルのエディタではフォーカスを取らない(ctx.focusable)。
+window.__psCalls = { calendar: 0, option: 0, menu: 0, menuItem: 0, note: 0, find: 0, filter: 0 };
+const hcGrid = { display: 'grid', gridTemplateColumns: 'repeat(7, 32px)', gap: 2 } as const;
+function HarnessCalendar({ ctx }: { ctx: GridCalendarContext }) {
+  const tab = ctx.focusable ? 0 : -1;
+  const cells = ctx.view === 'months' ? ctx.months : ctx.years;
+  return (
+    <div className="hc-cal" data-where={ctx.where} data-view={ctx.view} data-column={ctx.columnKey} style={{ padding: 8, width: 236 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+        <button type="button" tabIndex={tab} className="hc-prev" aria-label={ctx.texts.previous} onClick={() => ctx.navigate(-1)}>
+          ‹
+        </button>
+        <button type="button" tabIndex={tab} className="hc-title" aria-label={ctx.texts.changeView} onClick={ctx.drillUp}>
+          {ctx.title}
+        </button>
+        <button type="button" tabIndex={tab} className="hc-next" aria-label={ctx.texts.next} onClick={() => ctx.navigate(1)}>
+          ›
+        </button>
+      </div>
+      {ctx.view === 'days' ? (
+        <div className="hc-grid" style={hcGrid}>
+          {ctx.weekdays.map((weekday) => (
+            <span key={weekday} className="hc-dow">
+              {weekday}
+            </span>
+          ))}
+          {ctx.days.map((day) => (
+            <button
+              key={day.key}
+              type="button"
+              tabIndex={tab}
+              className={`hc-day${day.inMonth ? '' : ' hc-day--out'}${day.today ? ' hc-day--today' : ''}`}
+              data-key={day.key}
+              aria-label={day.label}
+              aria-pressed={day.selected}
+              onClick={() => ctx.chooseDay(day.key)}
+            >
+              {day.day}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="hc-grid" style={{ ...hcGrid, gridTemplateColumns: 'repeat(4, 54px)' }}>
+          {cells.map((cell) => (
+            <button
+              key={cell.value}
+              type="button"
+              tabIndex={tab}
+              className="hc-cell"
+              data-value={cell.value}
+              aria-pressed={cell.selected}
+              onClick={() => (ctx.view === 'months' ? ctx.chooseMonth(cell.value) : ctx.chooseYear(cell.value))}
+            >
+              {cell.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+        <button type="button" tabIndex={tab} className="hc-today" onClick={ctx.chooseToday}>
+          {ctx.texts.today}
+        </button>
+        <button type="button" tabIndex={tab} className="hc-clear" onClick={ctx.clear}>
+          {ctx.texts.clear}
+        </button>
+      </div>
+    </div>
+  );
+}
+function HarnessOption({ ctx }: { ctx: GridOptionContext }) {
+  const label = ctx.option.label;
+  const range = ctx.match?.label;
+  return (
+    <span className="hc-opt" data-list={ctx.list} data-index={ctx.index} data-active={String(ctx.active)} data-selected={String(ctx.selected)} style={{ display: 'flex', flexDirection: 'column', lineHeight: '16px' }}>
+      <span className="hc-opt-label">
+        {range ? (
+          <>
+            {label.slice(0, range[0])}
+            <b className="hc-match">{label.slice(range[0], range[1])}</b>
+            {label.slice(range[1])}
+          </>
+        ) : (
+          label
+        )}
+      </span>
+      {ctx.option.description ? <small className="hc-opt-sub">{ctx.option.description}</small> : null}
+    </span>
+  );
+}
+
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目。?ps=2。t-popup-slots-2): 利用側が描くメニュー・メモの画面・検索バー(Solid 版の
+//   solid/main.tsx と同じ形)。「広げる」は開いた後に中身の大きさが変わる場面、&pstall=1 は画面より背の高いメニュー。
+const psTall = params.get('pstall') === '1';
+function HarnessMenuAction({ item }: { item: GridMenuActionItem }) {
+  return (
+    <button
+      type="button"
+      className="hm-item"
+      role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={item.checked}
+      data-name={item.name ?? ''}
+      data-danger={String(item.danger)}
+      disabled={item.disabled}
+      onClick={() => item.select()}
+      style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, padding: '4px 8px' }}
+    >
+      <span className="hm-text">{item.label}</span>
+      {item.shortcut ? <kbd aria-hidden="true">{item.shortcut}</kbd> : null}
+    </button>
+  );
+}
+function HarnessMenu({ ctx }: { ctx: GridMenuContext<Row> }) {
+  const [grown, setGrown] = useState(false);
+  return (
+    <div className="hm-menu" data-menu={ctx.menu} data-column={ctx.columnKey ?? ''} data-target={ctx.params?.target.type ?? ''} style={{ width: 260 }}>
+      <div className="hm-title">{ctx.title}</div>
+      {ctx.items.map((item) => {
+        switch (item.kind) {
+          case 'action':
+            return <HarnessMenuAction key={item.id} item={item} />;
+          case 'submenu':
+            return (
+              <div key={item.id} role="group" aria-label={item.label} className="hm-sub" data-name={item.name}>
+                {item.items.map((sub) => (sub.kind === 'action' ? <HarnessMenuAction key={sub.id} item={sub} /> : null))}
+              </div>
+            );
+          case 'label':
+            return (
+              <div key={item.id} className="hm-label">
+                {item.label}
+              </div>
+            );
+          case 'custom':
+            return <div key={item.id}>{item.content}</div>;
+          default:
+            return <div key={item.id} role="separator" className="hm-sep" style={{ height: 1, background: '#ccc' }} />;
+        }
+      })}
+      <button type="button" className="hm-grow" onClick={() => setGrown(true)}>
+        広げる
+      </button>
+      {grown || psTall ? <div className="hm-extra" style={{ height: psTall ? 1200 : 260 }} /> : null}
+    </div>
+  );
+}
+const harnessNote = (ctx: GridNoteEditorContext) => (
+  <div className="hn-note" data-row={String(ctx.rowKey)} data-column={ctx.columnKey} data-readonly={String(ctx.readOnly)} data-hasnote={String(ctx.hasNote)} style={{ width: 300 }}>
+    <strong className="hn-title">{`${ctx.texts.title} ${ctx.cellLabel}`}</strong>
+    {ctx.input}
+    <div>
+      {ctx.hasNote && !ctx.readOnly ? (
+        <button type="button" className="hn-remove" onClick={() => ctx.remove()}>
+          {ctx.texts.delete}
+        </button>
+      ) : null}
+      <button type="button" className="hn-cancel" onClick={() => ctx.cancel()}>
+        {ctx.texts.close}
+      </button>
+      {ctx.readOnly ? null : (
+        <button type="button" className="hn-save" onClick={() => ctx.save()}>
+          {ctx.texts.save}
+        </button>
+      )}
+    </div>
+  </div>
+);
+const harnessFind = (ctx: GridFindBarContext) => (
+  <div className="hf-bar" data-count={ctx.count} data-current={ctx.current ?? ''} data-query={ctx.query} style={{ width: 380 }}>
+    <div style={{ display: 'flex', gap: 4 }}>
+      {ctx.replace ? (
+        <button type="button" className="hf-toggle" aria-label={ctx.replace.texts.toggle} aria-expanded={ctx.replace.open} onClick={() => ctx.replace?.toggle()}>
+          ▸
+        </button>
+      ) : null}
+      {ctx.input}
+      <span className="hf-count">{ctx.countText}</span>
+      <button type="button" className="hf-prev" aria-label={ctx.texts.previous} disabled={ctx.count === 0} onClick={() => ctx.prev()}>
+        ↑
+      </button>
+      <button type="button" className="hf-next" aria-label={ctx.texts.next} disabled={ctx.count === 0} onClick={() => ctx.next()}>
+        ↓
+      </button>
+      <button type="button" className="hf-close" aria-label={ctx.texts.close} onClick={() => ctx.close()}>
+        ×
+      </button>
+    </div>
+    {ctx.replace?.open ? (
+      <div className="hf-replace">
+        {ctx.replace.input}
+        <button type="button" className="hf-one" disabled={!ctx.replace.canReplace} onClick={() => ctx.replace?.replace()}>
+          {ctx.replace.texts.replace}
+        </button>
+        <button type="button" className="hf-all" disabled={ctx.replace.running} onClick={() => ctx.replace?.replaceAll()}>
+          {ctx.replace.texts.replaceAll}
+        </button>
+        <label>
+          <input type="checkbox" className="hf-scope" checked={ctx.replace.scope.enabled} onChange={(event) => ctx.replace?.scope.set(event.currentTarget.checked)} />
+          {ctx.replace.texts.inSelection}
+        </label>
+        <span className="hf-message">{ctx.replace.message}</span>
+      </div>
+    ) : null}
+  </div>
+);
 
 // 追加(1.3.0 / RV5-4): `&hb=<列のキー>` でその列を狭く(46px)し、renderHeader の中にボタンを置く(押すと __events に hdr-btn)。
 const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
@@ -43,7 +360,8 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
 };
 
 function baseColumns(): GridColumn<Row>[] {
-  return withWideColumns(baseColumnsWithoutWide(), wide);
+  const columns = withWideColumns(baseColumnsWithoutWide(), wide);
+  return params.get('ps') === '3' ? withCustomFilters(columns, harnessFilters) : columns;
 }
 
 function baseColumnsWithoutWide(): GridColumn<Row>[] {
@@ -196,6 +514,53 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
   }
   if (params.get('xk') === '1') {
     scenarioProps.excelShortcuts = true;
+  }
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。t-popup-slots): ?ps=1 で renderCalendar・renderOption・optionHeight、
+  //   ?ps=day で renderCalendarDay だけ。描いた回数は window.__psCalls。
+  if (params.get('ps') === '1') {
+    scenarioProps.renderCalendar = (ctx) => {
+      window.__psCalls.calendar += 1;
+      return <HarnessCalendar ctx={ctx} />;
+    };
+    scenarioProps.renderOption = (ctx) => {
+      window.__psCalls.option += 1;
+      return <HarnessOption ctx={ctx} />;
+    };
+    scenarioProps.optionHeight = 40;
+  }
+  if (params.get('ps') === 'day') {
+    scenarioProps.renderCalendarDay = (day, ctx) => (
+      <span className="hc-daynum" data-where={ctx.where}>
+        {day.day}
+        {day.today ? '•' : ''}
+      </span>
+    );
+  }
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目。t-popup-slots-2): ?ps=2 で renderMenu・renderNoteEditor・renderFindBar、?ps=item で
+  //   renderMenuItem だけ。`window.__psMenuDefault` に 'cell' / 'column' を入れると、そのメニューは undefined を返して内製の中身。
+  if (params.get('ps') === '2') {
+    scenarioProps.renderMenu = (ctx) => {
+      window.__psCalls.menu += 1;
+      return window.__psMenuDefault === ctx.menu ? undefined : <HarnessMenu ctx={ctx} />;
+    };
+    scenarioProps.renderNoteEditor = (ctx) => {
+      window.__psCalls.note += 1;
+      return harnessNote(ctx);
+    };
+    scenarioProps.renderFindBar = (ctx) => {
+      window.__psCalls.find += 1;
+      return harnessFind(ctx);
+    };
+  }
+  if (params.get('ps') === 'item') {
+    scenarioProps.renderMenuItem = (item, ctx) => {
+      window.__psCalls.menuItem += 1;
+      return item.name === 'copy' ? undefined : (
+        <span className="hm-inner" data-menu={ctx.menu} data-name={item.name ?? ''} data-checked={String(item.checked)}>
+          ★ {item.label}
+        </span>
+      );
+    };
   }
 
   const contextItems = useCallback(

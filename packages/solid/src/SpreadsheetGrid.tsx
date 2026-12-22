@@ -222,6 +222,7 @@ import type {
   SpreadsheetGridSlotContext,
 } from './model/gridTypes';
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './context/localeText';
+import { PopupSlotsContext, type PopupSlots } from './context/popupSlots';
 import { createUserCallbacks, runHandleCall } from './primitives/userCallback';
 import { createPlainRows } from './primitives/storeRows';
 import { createGridStoreSignals } from './primitives/gridStoreSignals';
@@ -3665,6 +3666,8 @@ function GridShellBody<T extends object>(
     filterConditions: () => props.filterConditions,
   });
   const FilterPopoverHost = initialFeatures.filtering?.FilterPopoverHost;
+  // 今の columns(隠した列も含む。列フィルターを使わない表では null)。無くなった列へ遅れて届いた ctx.apply を捨てるため。
+  const filterableColumns = createMemo(() => (columnFilterEnabled() ? columns() : null));
   const filteringFeature = initialFeatures.filtering;
 
   // ── 見出しのフィルター欄(1.17.0。機能 features/headerFilters) ──
@@ -4031,6 +4034,7 @@ function GridShellBody<T extends object>(
     // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます(React 版と同じ。
     //   core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。dispatch の
     //   後の状態はイベントの時点の値として store から読みます(core controllers/liveUiState と同じ考え方)。
+    let selectionMoved = false;
     if (store.getState().editingCell === null) {
       const moves = feature.resolveSelectionMove(params, {
         pageStart: model.pageStart ?? 0,
@@ -4038,6 +4042,7 @@ function GridShellBody<T extends object>(
         firstDataCol: resolveFirstDataColIndex(columnsNow),
       });
       if (moves.length > 0) {
+        selectionMoved = true;
         moves.forEach(dispatch);
         // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
         //   イベントの中でここから出します(2.0.0 の点検 U1-01。React 版と同じ。effect に任せると開いた後になっていた)。
@@ -4072,7 +4077,7 @@ function GridShellBody<T extends object>(
     if (props.onContextMenuOpen) {
       callInOwnTick(props.onContextMenuOpen, params);
     }
-    menu.open(params, items);
+    menu.open(params, items, { selectionMoved });
   };
   // 開いているメニュー(項目と位置と読み上げの名前)。閉じている間 / 位置が決まる前は null。
   const contextMenuView = createMemo(() => {
@@ -4085,6 +4090,8 @@ function GridShellBody<T extends object>(
       items: snapshot.state.items,
       layout: snapshot.layout,
       ariaLabel: snapshot.state.params.target.type === 'rowHeader' ? texts.contextMenuRow : texts.contextMenuCell,
+      // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderMenu の ctx.params / ctx.columnKey。
+      params: snapshot.state.params,
     };
   });
 
@@ -6595,8 +6602,38 @@ function GridShellBody<T extends object>(
     ...props.style,
   });
 
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): カレンダーと候補の行の中身を描く口(context/popupSlots)。読んだときに今の props を返す。
+  const popupSlots: PopupSlots = {
+    get renderCalendar() {
+      return props.renderCalendar;
+    },
+    get renderCalendarDay() {
+      return props.renderCalendarDay;
+    },
+    get renderOption() {
+      return props.renderOption;
+    },
+    get optionHeight() {
+      return props.optionHeight;
+    },
+    // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニュー・メモの画面・検索バーの中身を描く口。
+    get renderMenu() {
+      return props.renderMenu as PopupSlots['renderMenu'];
+    },
+    get renderMenuItem() {
+      return props.renderMenuItem;
+    },
+    get renderNoteEditor() {
+      return props.renderNoteEditor;
+    },
+    get renderFindBar() {
+      return props.renderFindBar;
+    },
+  };
+
   const shellView = (
     <GridLocaleTextContext value={localeTexts}>
+      <PopupSlotsContext value={popupSlots}>
       <GridPortalContext value={portalContext}>
       <div
         // 変更(1.4.1): サーバーで隠す骨組みには ssg-root を付けません(サーバーの HTML の .ssg-root を写しの 1 つだけにする =
@@ -7027,6 +7064,7 @@ function GridShellBody<T extends object>(
             views={filterPopoverViews}
             rows={filterCandidateRows()}
             columnFilters={columnFilters()}
+            filterableColumns={filterableColumns()}
             globalFilterText={globalFilterText()}
             getFilterOptions={props.getFilterOptions as never}
             isServerSide={isServerSide()}
@@ -7124,6 +7162,7 @@ function GridShellBody<T extends object>(
                 panelRef={menu.panelRef}
                 onRequestClose={menu.close}
                 ariaLabel={open().ariaLabel}
+                params={open().params as GridContextMenuParams<object>}
                 themeClassName={portalClassName()}
                 slots={slots()}
               />
@@ -7145,6 +7184,7 @@ function GridShellBody<T extends object>(
         {withFeatureValue(fill, (state) => <FillHandlePortals fill={state} themeClassName={portalClassName()} />)}
       </div>
       </GridPortalContext>
+      </PopupSlotsContext>
     </GridLocaleTextContext>
   );
   // ここまでに登録した描き終わった後の処理がすべて走ったら、待ち行列を閉じる(onSettled は登録した順に走る)。

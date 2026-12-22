@@ -1,0 +1,16 @@
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.base.layer.css';
+@custom-variant dark (&:where(.dark, .dark *));
+
+.booking-grid {
+  --ssg-accent: var(--color-teal-600);
+  --ssg-selection-fill: rgb(13 148 136 / 0.1);
+  --ssg-header-bg: var(--color-teal-50);
+  --ssg-header-text: var(--color-teal-900);
+}
+.dark .booking-grid {
+  --ssg-accent: var(--color-teal-400);
+  --ssg-header-bg: var(--color-slate-800);
+  --ssg-header-text: var(--color-teal-100);
+}

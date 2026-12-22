@@ -56,6 +56,9 @@ export const useFilterPopoverController = <T extends object,>(args: UseFilterPop
     // 追加(1.17.0 / 2 つの条件)
     updateFilterPopoverSecondDraft: controller.updateSecondDraft,
     patchFilterPopoverDrafts: controller.patchDrafts,
+    // 追加(2.5.0 / 列の自前のフィルター画面)
+    updateFilterPopoverCustomDraft: controller.updateCustomDraft,
+    readFilterPopoverSnapshot: controller.getSnapshot,
   };
 };
 

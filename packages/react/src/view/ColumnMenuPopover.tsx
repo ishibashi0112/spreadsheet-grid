@@ -21,29 +21,24 @@ import type {
   KeyboardEvent,
   MouseEvent,
   PointerEvent,
+  ReactNode,
   RefObject,
 } from 'react';
-import type { GridColumnPinned, GridSortDirection } from '../model/gridTypes';
+import { buildColumnMenuItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import { MENU_PANEL_CUSTOM_CLASS } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/popoverSupport';
+import type {
+  GridColumnPinned,
+  GridMenuActionItem,
+  GridMenuContext,
+  GridMenuSubmenuItem,
+  GridSortDirection,
+} from '../model/gridTypes';
+import { usePopupSlots } from '../hooks/usePopupSlots';
 import type { ColumnMenuLayout } from '../hooks/useColumnMenuController';
 import type { GridResolvedSlots } from '../model/gridTypes';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
-
-type ColumnMenuPinnedItem = {
-  // 注記: undefined = 固定なし(中央スクロール領域)です。
-  value: GridColumnPinned | undefined;
-  // 変更(英語対応): 名前は文言(localeText)のキー。
-  label: 'menuPinNone' | 'menuPinLeft' | 'menuPinRight';
-};
-
-// 変更(13-A2): 項目順を AG Grid の Pin Column サブメニュー
-//             (No Pin / Pin Left / Pin Right)に合わせます。
-const PINNED_ITEMS: ColumnMenuPinnedItem[] = [
-  { value: undefined, label: 'menuPinNone' },
-  { value: 'left', label: 'menuPinLeft' },
-  { value: 'right', label: 'menuPinRight' },
-];
 
 // 追加(13-A2): サブメニューの幅と、ルートメニューとの水平間隔です。
 //             左右どちらへ開くかの判定(viewport はみ出し)にも使います。
@@ -170,6 +165,8 @@ export function ColumnMenuPopover({
 }: ColumnMenuPopoverProps) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_COLUMN_MENU_LOCALE_TEXT>();
+  // 追加(2.4.0 / ポップアップの差し替え口の 2 回目): メニューの中身・項目の中身を描く口(書かない表は今の中身)。
+  const { renderMenu, renderMenuItem } = usePopupSlots();
   // 変更(13-B1): isPinSubmenuOpen: boolean → openSubmenuKey: string | null へ一般化します
   //             (13-A2 セッションの設計決定どおり)。
   //   - サブメニューを持つルート項目: onPointerEnter で setOpenSubmenuKey(自分の key)
@@ -313,6 +310,267 @@ export function ColumnMenuPopover({
     event.stopPropagation();
   };
 
+  // 変更(2.4.0 / ポップアップの差し替え口の 2 回目): 出す項目・並び・区切り・押せるか・選ばれているかは core の
+  //   logic/columnMenuItems が決め、ここはその項目を順に描きます(DOM は前と同じ)。renderMenu の ctx.items と renderMenuItem へも
+  //   同じ項目を渡します。
+  const items = buildColumnMenuItems({
+    texts,
+    columnKey,
+    columnGroupToggles,
+    onToggleColumnGroup,
+    canFilter,
+    onOpenFilter,
+    canSort,
+    sortDirection,
+    onSortChange,
+    onOpenSortManager,
+    canManageFilters,
+    onOpenFilterManager,
+    onGroupByColumn,
+    onUngroup,
+    pinned,
+    canChangePinned,
+    onPinnedChange,
+    onAutosizeColumn,
+    onAutosizeAllColumns,
+    onOpenColumnChooser,
+    canResetColumns,
+    onResetColumns,
+  });
+  // 追加(2.4.0 / 2 回目): メニューの中身を描く口(undefined なら今の中身)。描いた中身の枠は中身の幅に合わせます。
+  const drawn =
+    renderMenu !== undefined
+      ? renderMenu({
+          menu: 'column',
+          title,
+          columnKey,
+          items,
+          params: null,
+          close: onRequestClose,
+          texts: { close: texts.close },
+        } satisfies GridMenuContext<object>)
+      : undefined;
+  const custom = drawn !== undefined;
+  // 項目の中身(renderMenuItem が返したもの。undefined なら今の中身)。
+  const itemContent = (item: GridMenuActionItem, fallback: ReactNode): ReactNode => {
+    const content = renderMenuItem?.(item, { menu: 'column', columnKey });
+    return content !== undefined ? content : fallback;
+  };
+  const itemClassName = (extra?: string | false) => cx('ssg-menu-item', extra, slots?.menuItem?.className);
+
+  const renderAction = (item: GridMenuActionItem): ReactNode => {
+    if (item.name === 'sortAscending' || item.name === 'sortDescending') {
+      // 昇順 / 降順で並び替え(13-B4)。今の方向に ✓(未適用は方向のアイコン ↑ / ↓)。同じ方向をもう一度選ぶと解除
+      //   (解除の判定はシェル)。
+      const checked = item.checked === true;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          onPointerEnter={closeSubmenuOnHover}
+          onClick={item.select}
+          role="menuitemradio"
+          aria-checked={checked}
+          className={itemClassName()}
+          style={slots?.menuItem?.style}
+        >
+          {itemContent(
+            item,
+            <>
+              {/* 注記: 14px 列は他項目の ✓ 列と左端を揃えます。未適用時は方向アイコン(↑/↓)を、適用中は ✓ を出します。 */}
+              <span className={cx('ssg-menu-sort-icon', checked && 'ssg-menu-sort-icon--active')} aria-hidden="true">
+                {checked ? '✓' : item.name === 'sortAscending' ? '↑' : '↓'}
+              </span>
+              <span className={cx('ssg-menu-label', checked && 'ssg-menu-label--sorted')}>{item.label}</span>
+            </>,
+          )}
+        </button>
+      );
+    }
+    if (item.name === 'resetColumns') {
+      // 列のリセット(13-B2-3)。onColumnsChange が無い表では押せない形(理由はツールチップ)。
+      return (
+        <button
+          key={item.id}
+          type="button"
+          role="menuitem"
+          aria-disabled={item.disabled}
+          tabIndex={item.disabled ? -1 : 0}
+          data-ssg-tooltip={item.hint}
+          onPointerEnter={closeSubmenuOnHover}
+          onClick={item.select}
+          // 修正(audit V-15): 他の項目と同じく menuItem スロット(classNames.menuItem 等)を適用します。
+          className={itemClassName(item.disabled && 'ssg-menu-item--disabled')}
+          style={slots?.menuItem?.style}
+        >
+          {itemContent(
+            item,
+            <>
+              <span className="ssg-menu-icon" />
+              <span className="ssg-menu-label">{item.label}</span>
+            </>,
+          )}
+        </button>
+      );
+    }
+    // そのほか(列のグループの開閉・フィルター…・並び替えを管理…・フィルターを管理…・グループ化・幅の自動調整・列の表示)。
+    //   hover で開いているカスケード(列の固定)を閉じ、✓ 列ぶんのスペーサで他の項目と左端をそろえます。押したときに
+    //   列メニューを閉じるのはシェルの処理。
+    return (
+      <button
+        key={item.id}
+        type="button"
+        role="menuitem"
+        onPointerEnter={closeSubmenuOnHover}
+        onClick={item.select}
+        className={itemClassName()}
+        style={slots?.menuItem?.style}
+      >
+        {itemContent(
+          item,
+          <>
+            <span className="ssg-menu-icon" />
+            <span className="ssg-menu-label">{item.label}</span>
+          </>,
+        )}
+      </button>
+    );
+  };
+
+  const renderPinSubmenu = (submenu: GridMenuSubmenuItem): ReactNode => (
+    // ── 列の固定 ›(小メニューの親)── サブメニューはこの行(position: relative)基準で絶対配置します。パネル自体は overflow を
+    //   持たないため、wrapper の外側(右隣 / 左隣)へはみ出して表示されます。popoverRef(wrapper)の子孫なので、controller の
+    //   outside-pointerdown 判定(contains)にもそのまま含まれます。
+    <div key={submenu.id} className="ssg-menu-submenu-anchor" role="none">
+      <button
+        ref={pinButtonRef}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={isPinSubmenuOpen}
+        onPointerEnter={(event) => {
+          // 変更(13-B1): AG Grid と同様、hover でこの項目のサブメニューを開きます。
+          // 変更(1.0.1 / AP-31): マウスのときだけ。タッチでは押すと pointerenter が先に来て開き、続く click の
+          //   トグルで閉じていた(iPad)。スマホでは開いた小メニューが指の下に重なり、click がその項目を選んでいた。
+          if (event.pointerType === 'mouse' && !submenuInline) {
+            setOpenSubmenuKey(PIN_SUBMENU_KEY);
+          }
+        }}
+        onClick={(event) => {
+          // 変更(1.0.1 / AP-31): トグルではなく開くだけ(閉じるのは別の項目へのホバー・← ・メニューを閉じたとき)。
+          //   キーボード(Enter / Space = detail 0)では先頭の項目へ。
+          if (event.detail === 0) {
+            if (isPinSubmenuOpen) {
+              // 変更(1.1.0 の確かめ直しの見直し): 項目の下に開いていて押せる項目が無い(固定を変えられない)ときは閉じます。
+              if (!focusFirstPinItem() && submenuInline) {
+                setOpenSubmenuKey(null);
+              }
+              return;
+            }
+            focusPinSubmenuOnOpen.current = true;
+          } else if (submenuInline && isPinSubmenuOpen) {
+            // 項目の下に開いているときは、押し直すと閉じます。
+            setOpenSubmenuKey(null);
+            return;
+          }
+          pinOpenTap.current = event.detail > 0 ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
+          setOpenSubmenuKey(PIN_SUBMENU_KEY);
+        }}
+        onKeyDown={(event) => {
+          // 追加(1.1.0 の確かめ直しの見直し): 項目の下に開いているときは、この項目の上の ← でも閉じます。
+          if (event.key === 'ArrowLeft' && submenuInline && isPinSubmenuOpen) {
+            event.preventDefault();
+            setOpenSubmenuKey(null);
+            return;
+          }
+          // 追加(1.0.1 / AP-31): → で小メニューを開いて先頭の項目へ。
+          if (event.key !== 'ArrowRight') {
+            return;
+          }
+          event.preventDefault();
+          if (isPinSubmenuOpen) {
+            focusFirstPinItem();
+          } else {
+            focusPinSubmenuOnOpen.current = true;
+            setOpenSubmenuKey(PIN_SUBMENU_KEY);
+          }
+        }}
+        className={itemClassName(isPinSubmenuOpen && 'ssg-menu-item--active')}
+        style={slots?.menuItem?.style}
+      >
+        {/* 注記: ✓ 列との左端揃えのため、サブメニュー項目と同じ幅のスペーサを置きます。*/}
+        <span className="ssg-menu-icon" />
+        <span className="ssg-menu-label">{submenu.label}</span>
+        <span className="ssg-menu-caret" aria-hidden="true">
+          ›
+        </span>
+      </button>
+
+      {/* ── サブメニュー: 固定しない / 左に固定 / 右に固定 ── */}
+      {isPinSubmenuOpen && (
+        <div
+          ref={pinSubmenuRef}
+          role="menu"
+          aria-label={submenu.label}
+          className={submenuInline ? 'ssg-menu-subgroup' : cx('ssg-menu-panel', themeClassName, slots?.popover?.className)}
+          style={submenuInline ? undefined : { ...slots?.popover?.style, ...submenuStyle }}
+          onKeyDown={(event) => {
+            // 追加(1.0.1 / AP-31): ← で小メニューを閉じて「列の固定」へ戻ります。
+            if (event.key !== 'ArrowLeft') {
+              return;
+            }
+            event.preventDefault();
+            setOpenSubmenuKey(null);
+            pinButtonRef.current?.focus();
+          }}
+        >
+          {submenu.items.map((item) => {
+            if (item.kind !== 'action') {
+              return null;
+            }
+            const isSelected = item.checked === true;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={item.disabled}
+                role="menuitemradio"
+                aria-checked={isSelected}
+                aria-describedby={item.disabled ? pinNoteId : undefined}
+                onClick={(event) => {
+                  if (item.disabled || (submenuInline && isRepeatTap(pinOpenTap.current, event))) {
+                    return;
+                  }
+                  // 注記: 現在値と同じ項目を選んでも閉じるだけになります(no-op 判定はシェル側)。
+                  item.select();
+                }}
+                className={itemClassName()}
+                style={slots?.menuItem?.style}
+              >
+                {itemContent(
+                  item,
+                  <>
+                    {/* 追加: 現在の固定状態に ✓ を出します(未選択は幅だけ確保して揃えます)。*/}
+                    <span className={cx('ssg-menu-check', !isSelected && 'ssg-menu-check--hidden')} aria-hidden="true">
+                      ✓
+                    </span>
+                    <span className="ssg-menu-label">{item.label}</span>
+                  </>,
+                )}
+              </button>
+            );
+          })}
+
+          {submenu.hint !== undefined && (
+            <div id={pinNoteId} role="none" className="ssg-menu-note">
+              {submenu.hint}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return createPortal(
     <div
       ref={popoverRef}
@@ -327,475 +585,34 @@ export function ColumnMenuPopover({
       role="menu"
       aria-label={title}
       tabIndex={-1}
-      className={cx('ssg-menu-panel', themeClassName, slots?.popover?.className)}
-      style={{ ...slots?.popover?.style, ...wrapperStyle }}
+      className={cx('ssg-menu-panel', custom && MENU_PANEL_CUSTOM_CLASS, themeClassName, slots?.popover?.className)}
+      style={{ ...slots?.popover?.style, ...wrapperStyle, ...(custom ? { width: undefined } : null) }}
     >
-      <div className="ssg-menu-title" aria-hidden="true">
-        {title}
-      </div>
-
-      {/* ── ルート項目: 列のグループの開閉(1.6.0 の実アプリの点検 G5-02) ── */}
-      {onToggleColumnGroup && columnGroupToggles && columnGroupToggles.length > 0 && (
+      {custom ? (
+        drawn
+      ) : (
         <>
-          {columnGroupToggles.map((toggle) => (
-            <button
-              key={toggle.key}
-              type="button"
-              role="menuitem"
-              onPointerEnter={closeSubmenuOnHover}
-              onClick={() => {
-                onToggleColumnGroup(toggle.key, !toggle.open);
-              }}
-              className={cx('ssg-menu-item', slots?.menuItem?.className)}
-              style={slots?.menuItem?.style}
-            >
-              <span className="ssg-menu-icon" />
-              <span className="ssg-menu-label">{toggle.label}</span>
-            </button>
-          ))}
-          <div role="separator" className="ssg-menu-separator" />
-        </>
-      )}
-
-      {/* ── ルート項目: フィルター…(③) ── */}
-      {/* 追加(③): ヘッダーの常時フィルターボタンを廃止し、フィルター操作をここへ集約します。
-          サブメニューではなく別 popover(フィルター)を開くリーフ項目です。autosize / 列の表示と
-          同じく hover で setOpenSubmenuKey(null) し、開いているカスケード(列の固定)を閉じます。
-          ✓ 列ぶんのスペーサで他項目と左端を揃えます。クリックで列メニューを閉じてフィルター
-          popover を開く処理は SpreadsheetGrid 側(onOpenFilter)が担います。canFilter=false の
-          ときは項目を出しません(enableColumnFilter=false / この列に filterType 未設定)。 */}
-      {canFilter && (
-        <>
-          <button
-            type="button"
-            role="menuitem"
-            onPointerEnter={closeSubmenuOnHover}
-            onClick={() => {
-              onOpenFilter();
-            }}
-            className={cx('ssg-menu-item', slots?.menuItem?.className)}
-            style={slots?.menuItem?.style}
-          >
-            <span className="ssg-menu-icon" />
-            <span className="ssg-menu-label">{texts.menuFilter}</span>
-          </button>
-
-          <div role="separator" className="ssg-menu-separator" />
-        </>
-      )}
-
-      {/* ── ルート項目: 昇順 / 降順で並び替え(13-B4) ── */}
-      {/* 追加(13-B4): ヘッダーのソートボタンを廃止し、ソート操作をメニュー(と
-          コンテキストメニュー)へ集約します。AG Grid の Sort Ascending /
-          Sort Descending 相当のリーフ項目です。現在の方向に ✓ を出し、その方向を
-          もう一度選ぶと解除します(解除判定は SpreadsheetGrid 側)。
-          サブメニューを持たないリーフなので、hover で openSubmenuKey を null に戻し、
-          開いているカスケード(列の固定)を閉じます。hover ハイライトは CSS :hover で
-          行います(state hover を避け、memo 影響を出しません)。 */}
-      {canSort && (
-        <>
-          <button
-            type="button"
-            onPointerEnter={closeSubmenuOnHover}
-            onClick={() => {
-              onSortChange('asc');
-            }}
-            role="menuitemradio"
-            aria-checked={sortDirection === 'asc'}
-            className={cx('ssg-menu-item', slots?.menuItem?.className)}
-            style={slots?.menuItem?.style}
-          >
-            {/* 注記: 14px 列は他項目の ✓ 列と左端を揃えます。
-                未適用時は方向アイコン(↑/↓)を、適用中は ✓ を出します。
-                ラベル自体が方向を示すため、適用中にアイコンが ✓ へ変わっても
-                意味は失われません。 */}
-            <span
-              className={cx(
-                'ssg-menu-sort-icon',
-                sortDirection === 'asc' && 'ssg-menu-sort-icon--active',
-              )}
-              aria-hidden="true"
-            >
-              {sortDirection === 'asc' ? '✓' : '↑'}
-            </span>
-            <span
-              className={cx(
-                'ssg-menu-label',
-                sortDirection === 'asc' && 'ssg-menu-label--sorted',
-              )}
-            >
-              {texts.menuSortAscending}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onPointerEnter={closeSubmenuOnHover}
-            onClick={() => {
-              onSortChange('desc');
-            }}
-            role="menuitemradio"
-            aria-checked={sortDirection === 'desc'}
-            className={cx('ssg-menu-item', slots?.menuItem?.className)}
-            style={slots?.menuItem?.style}
-          >
-            <span
-              className={cx(
-                'ssg-menu-sort-icon',
-                sortDirection === 'desc' && 'ssg-menu-sort-icon--active',
-              )}
-              aria-hidden="true"
-            >
-              {sortDirection === 'desc' ? '✓' : '↓'}
-            </span>
-            <span
-              className={cx(
-                'ssg-menu-label',
-                sortDirection === 'desc' && 'ssg-menu-label--sorted',
-              )}
-            >
-              {texts.menuSortDescending}
-            </span>
-          </button>
-
-          {/* ── ルート項目: 並び替えを管理…(MS-3-1) ── */}
-          {/* 追加(MS-3-1): サブメニューではなく別 popover(SortManagementPanel)を開く
-              リーフ項目です。昇順/降順の単発操作に対し、複数レベルの追加/削除・優先順位の
-              編集をマウス/タッチで行う経路を提供します(Shift+click ジェスチャに依りません)。
-              autosize / 列の表示と同じく hover で setOpenSubmenuKey(null) し、開いている
-              カスケード(列の固定)を閉じます。✓ 列ぶんのスペーサで他項目と左端を揃えます。
-              クリックで列メニューを閉じてパネルを開く処理は SpreadsheetGrid 側
-              (onOpenSortManager)が担います。 */}
-          {onOpenSortManager && (
-            <button
-              type="button"
-              role="menuitem"
-              onPointerEnter={closeSubmenuOnHover}
-              onClick={() => {
-                onOpenSortManager();
-              }}
-              className={cx('ssg-menu-item', slots?.menuItem?.className)}
-              style={slots?.menuItem?.style}
-            >
-              <span className="ssg-menu-icon" />
-              <span className="ssg-menu-label">{texts.menuManageSort}</span>
-            </button>
-          )}
-        </>
-      )}
-
-      {/* ── ルート項目: フィルターを管理…(FM-1) ── */}
-      {/* 追加(FM-1): 適用中フィルターの一覧 / 編集 / クリアを行うパネル
-          (FilterManagementPanel)を開くリーフ項目です。gate はグリッドレベルの
-          canManageFilters(enableColumnFilter 相当)で、canFilter(この列の filterType
-          有無)には依りません(パネルは全列のフィルターを扱うため)。位置は
-          「並び替えを管理…」の直後(canSort=false のときはソート群を飛ばしてここから)。
-          hover で開いているカスケード(列の固定)を閉じ、✓ 列ぶんのスペーサで左端を
-          揃えます。クリックで列メニューを閉じてパネルを開く処理は SpreadsheetGrid 側
-          (onOpenFilterManager)が担います。 */}
-      {canManageFilters && onOpenFilterManager && (
-        <button
-          type="button"
-          role="menuitem"
-          onPointerEnter={closeSubmenuOnHover}
-          onClick={() => {
-            onOpenFilterManager();
-          }}
-          className={cx('ssg-menu-item', slots?.menuItem?.className)}
-            style={slots?.menuItem?.style}
-        >
-          <span className="ssg-menu-icon" />
-          <span className="ssg-menu-label">{texts.menuManageFilters}</span>
-        </button>
-      )}
-
-      {/* 変更(FM-1): 区切り(旧 13-B4)の条件を「ソート群のみ」→「ソート群または
-          フィルターを管理…のいずれかが出ているとき」へ広げます(位置は不変)。 */}
-      {/* 変更(差し込み式 段階 3): フィルターを管理…を出さない構成(ツールパネルの機能なし)では、その分を数えません。 */}
-      {(canSort || (canManageFilters && onOpenFilterManager !== undefined)) && <div role="separator" className="ssg-menu-separator" />}
-
-      {/* ── ルート項目: この列でグループ化 / グループ化を外す(段階 2 DU-24) ── */}
-      {onGroupByColumn && (
-        <button
-          type="button"
-          role="menuitem"
-          onPointerEnter={closeSubmenuOnHover}
-          onClick={() => {
-            onGroupByColumn();
-          }}
-          className={cx('ssg-menu-item', slots?.menuItem?.className)}
-          style={slots?.menuItem?.style}
-        >
-          <span className="ssg-menu-icon" />
-          <span className="ssg-menu-label">{texts.menuGroupBy}</span>
-        </button>
-      )}
-      {onUngroup && (
-        <button
-          type="button"
-          role="menuitem"
-          onPointerEnter={closeSubmenuOnHover}
-          onClick={() => {
-            onUngroup();
-          }}
-          className={cx('ssg-menu-item', slots?.menuItem?.className)}
-          style={slots?.menuItem?.style}
-        >
-          <span className="ssg-menu-icon" />
-          <span className="ssg-menu-label">{texts.menuUngroup}</span>
-        </button>
-      )}
-      {(onGroupByColumn || onUngroup) && <div role="separator" className="ssg-menu-separator" />}
-
-      {/* ── ルート項目: 列の固定 ›(サブメニュー親) ── */}
-      {/* 追加(13-A2): サブメニューはこの行(position: relative)基準で絶対配置します。
-          パネル自体は overflow を持たないため、wrapper の外側(右隣 / 左隣)へ
-          はみ出して表示されます。popoverRef(wrapper)の子孫なので、controller の
-          outside-pointerdown 判定(contains)にもそのまま含まれます。 */}
-      <div className="ssg-menu-submenu-anchor" role="none">
-        <button
-          ref={pinButtonRef}
-          type="button"
-          role="menuitem"
-          aria-haspopup="menu"
-          aria-expanded={isPinSubmenuOpen}
-          onPointerEnter={(event) => {
-            // 変更(13-B1): AG Grid と同様、hover でこの項目のサブメニューを開きます
-            //             (他のサブメニューが開いていれば置き換わります)。
-            // 変更(1.0.1 / AP-31): マウスのときだけ。タッチでは押すと pointerenter が先に来て開き、続く click の
-            //   トグルで閉じていた(iPad)。スマホでは開いた小メニューが指の下に重なり、click がその項目を選んでいた。
-            if (event.pointerType === 'mouse' && !submenuInline) {
-              setOpenSubmenuKey(PIN_SUBMENU_KEY);
-            }
-          }}
-          onClick={(event) => {
-            // 変更(13-B1): クリックでも開けるようにします(タッチ環境向け)。
-            // 変更(1.0.1 / AP-31): トグルではなく開くだけにしました(マウスではホバーで開いた後のクリックで閉じ、紛らわしかった)。
-            //   閉じるのは別の項目へのホバー・← ・メニューを閉じたとき。キーボード(Enter / Space = detail 0)では先頭の項目へ。
-            if (event.detail === 0) {
-              if (isPinSubmenuOpen) {
-                // 変更(1.1.0 の確かめ直しの見直し): 項目の下に開いていて押せる項目が無い(固定を変えられない)ときは閉じます
-                //   (中へ入れず、Escape でメニューごと閉じるまで開いたままだった)。
-                if (!focusFirstPinItem() && submenuInline) {
-                  setOpenSubmenuKey(null);
-                }
-                return;
-              }
-              focusPinSubmenuOnOpen.current = true;
-            } else if (submenuInline && isPinSubmenuOpen) {
-              // 項目の下に開いているときは、押し直すと閉じます。
-              setOpenSubmenuKey(null);
-              return;
-            }
-            pinOpenTap.current =
-              event.detail > 0 ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
-            setOpenSubmenuKey(PIN_SUBMENU_KEY);
-          }}
-          onKeyDown={(event) => {
-            // 追加(1.1.0 の確かめ直しの見直し): 項目の下に開いているときは、この項目の上の ← でも閉じます。
-            if (event.key === 'ArrowLeft' && submenuInline && isPinSubmenuOpen) {
-              event.preventDefault();
-              setOpenSubmenuKey(null);
-              return;
-            }
-            // 追加(1.0.1 / AP-31): → で小メニューを開いて先頭の項目へ。
-            if (event.key !== 'ArrowRight') {
-              return;
-            }
-            event.preventDefault();
-            if (isPinSubmenuOpen) {
-              focusFirstPinItem();
-            } else {
-              focusPinSubmenuOnOpen.current = true;
-              setOpenSubmenuKey(PIN_SUBMENU_KEY);
-            }
-          }}
-          className={cx(
-            'ssg-menu-item',
-            isPinSubmenuOpen && 'ssg-menu-item--active',
-            slots?.menuItem?.className,
-          )}
-          style={slots?.menuItem?.style}
-        >
-          {/* 注記: ✓ 列との左端揃えのため、サブメニュー項目と同じ幅のスペーサを置きます。*/}
-          <span className="ssg-menu-icon" />
-          <span className="ssg-menu-label">{texts.menuPin}</span>
-          <span className="ssg-menu-caret" aria-hidden="true">
-            ›
-          </span>
-        </button>
-
-        {/* ── サブメニュー: 固定しない / 左に固定 / 右に固定 ── */}
-        {isPinSubmenuOpen && (
-          <div
-            ref={pinSubmenuRef}
-            role="menu"
-            aria-label={texts.menuPin}
-            className={
-              submenuInline
-                ? 'ssg-menu-subgroup'
-                : cx('ssg-menu-panel', themeClassName, slots?.popover?.className)
-            }
-            style={submenuInline ? undefined : { ...slots?.popover?.style, ...submenuStyle }}
-            onKeyDown={(event) => {
-              // 追加(1.0.1 / AP-31): ← で小メニューを閉じて「列の固定」へ戻ります。
-              if (event.key !== 'ArrowLeft') {
-                return;
-              }
-              event.preventDefault();
-              setOpenSubmenuKey(null);
-              pinButtonRef.current?.focus();
-            }}
-          >
-            {PINNED_ITEMS.map((item) => {
-              const isSelected = pinned === item.value;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  disabled={!canChangePinned}
-                  role="menuitemradio"
-                  aria-checked={isSelected}
-                  aria-describedby={canChangePinned ? undefined : pinNoteId}
-                  onClick={(event) => {
-                    if (!canChangePinned || (submenuInline && isRepeatTap(pinOpenTap.current, event))) {
-                      return;
-                    }
-                    // 注記: 現在値と同じ項目を選んでも閉じるだけになります
-                    //       (no-op 判定は SpreadsheetGrid 側で行います)。
-                    onPinnedChange(columnKey, item.value);
-                  }}
-                  className={cx('ssg-menu-item', slots?.menuItem?.className)}
-            style={slots?.menuItem?.style}
-                >
-                  {/* 追加: 現在の固定状態に ✓ を出します(未選択は幅だけ確保して揃えます)。*/}
-                  <span
-                    className={cx(
-                      'ssg-menu-check',
-                      !isSelected && 'ssg-menu-check--hidden',
-                    )}
-                    aria-hidden="true"
-                  >
-                    ✓
-                  </span>
-                  <span className="ssg-menu-label">{texts[item.label]}</span>
-                </button>
-              );
-            })}
-
-            {!canChangePinned && (
-              <div id={pinNoteId} role="none" className="ssg-menu-note">
-                {texts.menuPinUnavailable}
-              </div>
-            )}
+          <div className="ssg-menu-title" aria-hidden="true">
+            {title}
           </div>
-        )}
-      </div>
 
-      {/* ── ルート項目: 幅の自動調整(13-B1) ── */}
-      {/* 追加(13-B1): サブメニューを持たないルート項目です。hover で
-          setOpenSubmenuKey(null) し、開いているカスケード(列の固定)を閉じます
-          (AG Grid の「別項目 hover でサブメニューが閉じる」挙動)。
-          hover ハイライトは CSS :hover で行います(state を使うと hover のたびに
-          popover 全体が再レンダーされるため)。
-          実際の close と幅反映は SpreadsheetGrid 側ハンドラが行います。 */}
-      {onAutosizeColumn && onAutosizeAllColumns && (
-        <>
-          <button
-            type="button"
-            role="menuitem"
-            onPointerEnter={closeSubmenuOnHover}
-            onClick={() => {
-              onAutosizeColumn(columnKey);
-            }}
-            className={cx('ssg-menu-item', slots?.menuItem?.className)}
-                style={slots?.menuItem?.style}
-          >
-            {/* 注記: ✓ 列との左端揃え用スペーサです(ピン行と同じ幅)。*/}
-            <span className="ssg-menu-icon" />
-            <span className="ssg-menu-label">{texts.menuAutosize}</span>
-          </button>
+          {items.map((item) => {
+            if (item.kind === 'separator') {
+              return <div key={item.id} role="separator" className="ssg-menu-separator" />;
+            }
+            if (item.kind === 'submenu') {
+              return renderPinSubmenu(item);
+            }
+            return item.kind === 'action' ? renderAction(item) : null;
+          })}
 
-          <button
-            type="button"
-            role="menuitem"
-            onPointerEnter={closeSubmenuOnHover}
-            onClick={() => {
-              onAutosizeAllColumns();
-            }}
-            className={cx('ssg-menu-item', slots?.menuItem?.className)}
-                style={slots?.menuItem?.style}
-          >
-            <span className="ssg-menu-icon" />
-            <span className="ssg-menu-label">{texts.menuAutosizeAll}</span>
-          </button>
+          <div className="ssg-menu-footer" role="none">
+            <button type="button" role="menuitem" onClick={onRequestClose} className="ssg-menu-close-btn">
+              {texts.close}
+            </button>
+          </div>
         </>
       )}
-
-      {/* ── ルート項目: 列の表示(13-B2-1) ── */}
-      {/* 追加(13-B2-1): サブメニューではなく別 popover(ColumnChooserPanel)を開く
-          リーフ項目です。autosize 項目と同じく hover で setOpenSubmenuKey(null) し、
-          開いているカスケード(列の固定)を閉じます。クリックで列メニューを閉じて
-          パネルを開く処理は SpreadsheetGrid 側(onOpenColumnChooser)が担います。 */}
-      {onOpenColumnChooser && (
-        <button
-          type="button"
-          role="menuitem"
-          onPointerEnter={closeSubmenuOnHover}
-          onClick={() => {
-            onOpenColumnChooser();
-          }}
-          className={cx('ssg-menu-item', slots?.menuItem?.className)}
-          style={slots?.menuItem?.style}
-        >
-          <span className="ssg-menu-icon" />
-          <span className="ssg-menu-label">{texts.menuColumns}</span>
-        </button>
-      )}
-
-      {/* ── ルート項目: 列のリセット(13-B2-3 / gpt5.5対応) ── */}
-      {/* 追加(13-B2-3 / gpt5.5対応): 既存の ColumnChooserPanel フッターと同じ
-          リセット処理を列メニュー root からも呼べるようにします。サブメニューではない
-          リーフ項目なので、hover 時は openSubmenuKey を null に戻します。 */}
-      <button
-        type="button"
-        role="menuitem"
-        aria-disabled={!canResetColumns}
-        tabIndex={canResetColumns ? 0 : -1}
-        data-ssg-tooltip={
-          canResetColumns
-            ? texts.resetColumnsHint
-            : texts.menuResetUnavailable
-        }
-        onPointerEnter={closeSubmenuOnHover}
-        onClick={() => {
-          if (!canResetColumns) {
-            return;
-          }
-          onResetColumns();
-        }}
-        // 修正(audit V-15): 他の項目と同じく menuItem スロット(classNames.menuItem 等)を適用します。
-        className={cx(
-          'ssg-menu-item',
-          !canResetColumns && 'ssg-menu-item--disabled',
-          slots?.menuItem?.className,
-        )}
-        style={slots?.menuItem?.style}
-      >
-        <span className="ssg-menu-icon" />
-        <span className="ssg-menu-label">{texts.menuResetColumns}</span>
-      </button>
-
-      <div className="ssg-menu-footer" role="none">
-        <button
-          type="button"
-          role="menuitem"
-          onClick={onRequestClose}
-          className="ssg-menu-close-btn"
-        >
-          {texts.close}
-        </button>
-      </div>
     </div>,
     popupContainer,
   );

@@ -25,6 +25,8 @@ import { CellEditorErrorBubble } from './CellEditorErrorBubble';
 import { useTopAlignedInput } from './useTopAlignedInput';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { usePopupSlots } from '../hooks/usePopupSlots';
+import { optionRowClassName, optionRowStyle } from './optionRows';
 import {
   computeSelectPopoverPlacement,
   resolveSelectOptionRowHeight,
@@ -79,6 +81,8 @@ type SelectCellEditorProps = {
   cellLeft?: number;
   cellHeight?: number;
   alignTop?: boolean;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderOption の ctx.columnKey)。
+  columnKey?: string;
 };
 
 export function SelectCellEditor({
@@ -98,6 +102,7 @@ export function SelectCellEditor({
   alignTop = false,
   cellTop = 0,
   cellLeft = 0,
+  columnKey = '',
 }: SelectCellEditorProps) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -123,7 +128,8 @@ export function SelectCellEditor({
   const [highlight, setHighlight] = useState(initialState.highlight);
   const [placement, setPlacement] = useState<SelectPopoverPlacement | null>(null);
   // 追加(1.2.0 の見直し QH-1): 候補の行の高さ(タッチが主の端末は 44px)。開いたときに 1 回だけ決めます。
-  const [optionRowHeight] = useState(resolveSelectOptionRowHeight);
+  const slots = usePopupSlots();
+  const [optionRowHeight] = useState(() => resolveSelectOptionRowHeight(slots.optionHeight));
   // 追加(実アプリの点検 S5-01): ハイライトはポインタが本当に動いたときだけ移す。
   const [pointerMoved] = useState(createPointerMoveFilter);
   // 追加(DevBI の報告): 表で決まったトークン(--ssg-*)を候補のリストへ写します(body 直下のため継承で届かない)。
@@ -425,11 +431,8 @@ export function SelectCellEditor({
                     id={`${listId}-${index}`}
                     role="option"
                     aria-selected={index === highlight}
-                    className={cx(
-                      'ssg-select-editor-option',
-                      index === highlight &&
-                        'ssg-select-editor-option--highlighted',
-                    )}
+                    className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
+                    style={optionRowStyle(optionRowHeight, undefined, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
                     onClick={() => commitValue(option)}
                     onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
                     onPointerMove={(event) => {
@@ -438,7 +441,17 @@ export function SelectCellEditor({
                       }
                     }}
                   >
-                    {option.label}
+                    {slots.renderOption
+                      ? slots.renderOption({
+                          list: 'select',
+                          columnKey,
+                          option,
+                          index,
+                          active: index === highlight,
+                          selected: option.value === String(value ?? ''),
+                          match: null,
+                        })
+                      : option.label}
                   </div>
                 ))
               )}

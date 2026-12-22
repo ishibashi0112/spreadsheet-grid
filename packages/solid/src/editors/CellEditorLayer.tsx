@@ -154,17 +154,23 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
   };
   const cellHeight = () => props.rect?.height ?? 0;
   // select の行で決まる候補は編集中の行で引きます(行が変わったときだけ引き直す)。
-  const selectOptions = createMemo((): readonly GridSelectEditorOption[] => {
-    const current = editor();
-    if (current?.type !== 'select') {
-      return [];
-    }
-    if (typeof current.options !== 'function') {
-      return current.options;
-    }
-    const row = props.session?.row;
-    return row !== undefined ? current.options(row) : [];
-  }, { equals: sameFields });
+  //   修正(2.3.0): 候補の memo はエディタを開くたびに renderEditor の中で作ります。前はこの部品で 1 つだけ作っていて、開いた
+  //   直後のエディタが作られる時点では前のセッション(エディタの無いとき)の空の候補のままでした(Solid の memo は同じ更新の中で
+  //   後から計算し直される)。検索できる select は作るときの候補で最初の文字を決めるので、valueFormatter の無い列を F2 で
+  //   開くと名前ではなく値(「u1」)が出ていた(1.7.0 から。React 版は描くときに引くので名前)。作った memo はその時点の値で
+  //   すぐ計算します。
+  const createSelectOptions = () =>
+    createMemo((): readonly GridSelectEditorOption[] => {
+      const current = editor();
+      if (current?.type !== 'select') {
+        return [];
+      }
+      if (typeof current.options !== 'function') {
+        return current.options;
+      }
+      const row = props.session?.row;
+      return row !== undefined ? current.options(row) : [];
+    }, { equals: sameFields });
 
   const renderCustomEditor = (
     render: Extract<GridColumn<T>['editor'], { type: 'custom' }>['render'],
@@ -296,6 +302,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
             {...common}
             editor={current as DateTimeCellEditorProps['editor']}
             columnTitle={session ? session.column.title || session.column.key : ''}
+            columnKey={session ? session.column.key : ''}
             value={session ? session.value : initialValue}
             initialValue={initialValue}
             popoverSlot={props.slots.popover}
@@ -308,6 +315,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
       case 'select': {
         const session = untrack(() => props.session);
         const current = untrack(editor);
+        const selectOptions = createSelectOptions();
         const initialText = session ? resolveTypedStartText(initialValue, session.value) : undefined;
         // 追加(1.7.0 / 検索できる選択エディタ): search の列は打って絞り込むエディタで開きます(機能が無ければ今までの select)。
         if (SearchSelectEditor && current?.type === 'select' && isSearchSelectEditor(current)) {
@@ -319,6 +327,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
               themeClassName={props.themeClassName}
               options={selectOptions()}
               value={session?.value}
+              columnKey={session ? session.column.key : ''}
               displayText={
                 session ? session.column.valueFormatter?.({ value: session.value, row: session.row, column: session.column }) : undefined
               }
@@ -342,6 +351,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
             themeClassName={props.themeClassName}
             options={selectOptions()}
             value={props.session?.value}
+            columnKey={session ? session.column.key : ''}
             cellTop={props.rect?.top ?? 0}
             cellLeft={props.rect?.left ?? 0}
             // 印字キー / IME 確定での開始(初期値がセルの値の文字列と違う)ならタイプアヘッドに使います。
@@ -355,6 +365,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
         if (!MultiSelectEditor || current?.type !== 'select') {
           return null;
         }
+        const selectOptions = createSelectOptions();
         const loadOptions = current.loadOptions;
         return (
           <MultiSelectEditor
@@ -363,6 +374,7 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
             themeClassName={props.themeClassName}
             options={selectOptions()}
             value={session?.value}
+            columnKey={session ? session.column.key : ''}
             search={current.search ?? loadOptions !== undefined}
             load={
               loadOptions && session

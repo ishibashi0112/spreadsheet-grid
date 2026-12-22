@@ -30,6 +30,7 @@ import {
 import { reorderColumnsByPaneKeepingGroupOrder } from './geometry';
 import { isAdvancedFilterGroup, pruneAdvancedFilter } from './advancedFilterShape';
 import { isActiveColumnFilterValue } from './filtering';
+import { isSameCustomFilterValue } from './customFilter';
 
 // 追加(state #1): 列状態のシリアライズ(getState / applyState)の純ロジックです。ハンドル
 //   (SpreadsheetGridHandle)から呼ばれ、DOM や reducer には触れません(値の組み立て / 複製 /
@@ -820,8 +821,9 @@ const isSameParsedNumberFilter = (
 
 // 追加(state #2 / onStateChange): 列フィルター値(判別共用体)の構造等価です。
 //   kind が異なれば不等。各 kind の中身(set の values 配列・number の raw/parsed・text/date/select の
-//   value)を比較します。custom の value(unknown)は深い比較が不能なため Object.is(参照同一)で判定し、
-//   buildGridState が参照共有でコピーする規約と整合させます(同じ filter なら同一参照 → 等価)。
+//   value)を比較します。
+// 変更(2.5.0 / 列の自前のフィルター画面): custom の value(利用側の自由な形)も中身で比べます(配列・オブジェクト・Date。
+//   それ以外の物は参照)。押すたびに新しい配列を渡す画面で、同じ条件の入れ直しを知らせないため。
 // 変更(監査 B-11): reducer の filter/setColumn の同値判定にも使うため export します。
 export const isSameColumnFilterValue = (
   a: ColumnFilterValue,
@@ -883,7 +885,7 @@ export const isSameColumnFilterValue = (
     case 'select':
       return b.kind === 'select' && a.value === b.value;
     case 'custom':
-      return b.kind === 'custom' && Object.is(a.value, b.value);
+      return b.kind === 'custom' && isSameCustomFilterValue(a.value, b.value);
   }
 };
 

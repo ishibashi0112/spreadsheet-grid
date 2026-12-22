@@ -46,6 +46,7 @@ describe('resolveOpenedFilterColumn', () => {
       dateDraft: null,
       filterConditions: 1 as const,
       second: null,
+      customDraft: null,
     };
     expect(resolveOpenedFilterColumn(columns, state)).toMatchObject({ key: 'qty', filterType: 'number' });
     expect(resolveOpenedFilterColumn(columns, { ...state, columnKey: 'name', filterType: 'text' })).toBe(columns[0]);

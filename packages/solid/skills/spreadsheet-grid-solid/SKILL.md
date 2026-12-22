@@ -57,7 +57,7 @@ export function Inventory() {
 - **`rows` は signal か store で持つ。** 編集結果は `onRowsChange` が新しい配列で返します。signal ならその配列をそのまま `setRows(next)` で戻し、`rows={rows()}` で渡します(`map` などで作り直すと undo の履歴が消えます)。`createStore` なら `rows={state.rows}` で渡し、`setState((s) => { reconcile(next, 'id')(s.rows) })` で戻します(`s.rows = next` でも動くが、開発時に Solid が `IMMUTABLE_UPDATE_IN_STORE` を出す)。5 万行ほどより多い表は signal で持ちます(store は行ごとに追うので重い)。非同期の行の取り直しの間は Solid の保留のとおり前の画面のままです。前の行のまま操作させるときは `rows={latest(rows)}` と渡します(2.0.0 から)。保存の action の中で行を取り直す表は latest を使わずに渡します(latest だと取り直しが届くまで保存の前の値が見えるため)。取り直しの間に打ち始めた編集は、知らせを出して取り消します(2.0.2 から)。
 - **書き込みはマイクロタスクで反映される。** `setRows(...)` の直後にハンドルで足した行を使う(`getViewRowIndex(key)` → `startEditing(...)`)ときは、先に `solid-js` の `flush()` を呼びます。
 - **ハンドルは Solid の ref。** `let grid!: SpreadsheetGridHandle<Row>` と `ref={grid}`(または `ref={(handle) => (grid = handle)}`)。React の ref オブジェクト(`.current`)はありません。最初の状態は `initialState` で渡します。
-- **描く関数の本体で値を読まない。** `renderCell` などの文脈の値(`ctx.value` / `ctx.row` / `ctx.rowIndex` / `ctx.isActive`、バーの `ctx.derivedSummary.*` など)は JSX の中で読みます。本体で読むと、変わるたびに中身を作り直します(入力欄のフォーカスが外れる)。自分の部品の本体の一番上で読むと追従しません。custom エディタの始めの値は `ctx.initialText` で取ります(編集の間は変わらない文字)。開発時の `STRICT_READ_UNTRACKED` を `untrack` で包んで消さない(値が追従しないまま知らせだけ消える。Solid の手引きのとおり、読む所を JSX などへ移す)。
+- **描く関数の本体で値を読まない。** `renderCell` などの文脈の値(`ctx.value` / `ctx.row` / `ctx.rowIndex` / `ctx.isActive`、バーの `ctx.derivedSummary.*` など)は JSX の中で読みます。本体で読むと、変わるたびに中身を作り直します(入力欄のフォーカスが外れる)。列の `renderFilter` の `ctx.draft` / `ctx.value` も同じで、`(ctx) => <MyFilter ctx={ctx} />` と部品にすると作り直しません。自分の部品の本体の一番上で読むと追従しません。custom エディタの始めの値は `ctx.initialText` で取ります(編集の間は変わらない文字)。開発時の `STRICT_READ_UNTRACKED` を `untrack` で包んで消さない(値が追従しないまま知らせだけ消える。Solid の手引きのとおり、読む所を JSX などへ移す)。
 - **行キー。** `rowKeyGetter` で安定したキーを返します(既定は行 index)。
 - **2.0 で既定が変わった。** Excel のキー(`excelShortcuts`)・`Ctrl`+クリックで範囲を足す(`multiRangeSelection`)・date のエディタのカレンダーは、書かなくても効きます。止めるときは `excelShortcuts={false}` / `multiRangeSelection={false}` / `editor: { type: 'date', picker: 'native' }` と書きます。行の型は `T extends object` なので、グリッドを包む汎用の部品は `<T extends object>` にします(移行ガイド https://spreadsheet-grid.dev/docs/migrate-2 )。
 - **列の `width` は型の上で必須。** 伸縮させる列は `flex` も足します。列は既定で編集できます。止めるときは列の `editable: false` か `readOnly`、セルごとなら `canEditCell`、全体ならグリッドの `readOnly`。
@@ -74,7 +74,7 @@ export function Inventory() {
 
 - `@ishibashi0112/spreadsheet-grid-solid` の `SpreadsheetGrid`: 全部入り。迷ったらこれ。
 - 同じ入口の `createSpreadsheetGrid`: 使う機能だけを入れる(React 版と違い `/lite` はなく、機能の部品も本体の入口から import します)。モジュールの先頭で 1 回だけ作ります。部品の名前は「キー + `Feature`」です(例: `{ ...standardFeatures, serverSide: serverSideFeature }`)。足りない機能は開発時に `console.warn` が名指しします。
-- `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid`(2.1.0 から): 全部入りと同じ props・ハンドル・型のまま、props が使う機能のコードだけを後から読み込みます(初期 JS 約 323KB → 約 207KB)。後から読む機能(検索・ページ送り・SSRM など)を使う表は、読み込むまで行の無い骨組みで `ref` も届きません。テストでは先に `await preloadGridFeatures()` し、`preloadGridPopups` も `/lazy` から import します。全部入りの入口と同じページで混ぜると共通部分が二重に入ります。
+- `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid`(2.1.0 から): 全部入りと同じ props・ハンドル・型のまま、props が使う機能のコードだけを後から読み込みます(初期 JS 約 330KB → 約 211KB)。後から読む機能(検索・ページ送り・SSRM など)を使う表は、読み込むまで行の無い骨組みで `ref` も届きません。テストでは先に `await preloadGridFeatures()` し、`preloadGridPopups` も `/lazy` から import します。全部入りの入口と同じページで混ぜると共通部分が二重に入ります。
 - `@ishibashi0112/spreadsheet-grid-solid/locales/en`: 英語の文言 `localeTextEn`。
 - `@ishibashi0112/spreadsheet-grid-solid/testing`: jsdom のテストで行と列を描画させる `installJsdomLayoutStubs()`。
 - `@ishibashi0112/spreadsheet-grid-solid/ai`: ことばで絞り込み(`GridAskBar` / `createGridAsk`。React 版の `useGridAsk` は `createGridAsk`)。`grid` はハンドルを返す関数 `grid={() => grid}` か signal で渡します。
@@ -120,6 +120,9 @@ export function Inventory() {
 | 行の欄をまとめて直して保存 / 取消する・行の検査(`editMode: 'row'` / `validateRow` / `stopRowEdit`) | 「行単位の編集(`editMode: 'row'`)」 |
 | 見た目(クラス・色・デザインシステム) | 「パーツ別スロット」「デザインシステムのテーマ」「スタイリング用の状態クラス」 |
 | 表の面の見た目(罫線・文字の太さ・外枠)を外して一から書く(`style.css` の代わりに `style.base.css`) | 「スタイリング用の状態クラス(公開契約)」 |
+| カレンダー・候補の一覧の中身を自分で描く(祝日の印・色の付いた候補・行の高さ。`renderCalendar` / `renderCalendarDay` / `renderOption` / `optionHeight`) | 「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」 |
+| 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を自分で描く(デザインシステムの部品で項目を描く・項目の中身だけ・メモと検索の入力欄はグリッドのもの。`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`) | 「メニュー・メモ・検索バーの中身を描く(`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`)」 |
+| 列のフィルター画面を自分で描く(押すとすぐ効くチップ・スライダー・自分の日付の部品。`filterType: 'custom'` の列の `renderFilter` + `filterFn`、条件の文字は `filterValueFormatter`、列の値の候補は `collectFilterOptions`) | 「列の自前のフィルター画面を描く(`renderFilter` / `filterValueFormatter` / `collectFilterOptions`)」 |
 | ダイアログの中に置く | 「ダイアログの中のグリッド」 |
 | 英語の UI・文言を変える | 「文言(`localeText`)と英語」 |
 | 機能を絞って小さくする | 「機能を選んで組み込む」 |

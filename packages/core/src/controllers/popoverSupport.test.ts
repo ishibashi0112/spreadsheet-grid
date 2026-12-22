@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   blurForPopover,
+  createPanelResizeWatch,
   createPopoverWindowBindings,
   isInsideGridRoot,
   restoreGridFocus,
@@ -276,5 +277,57 @@ describe('isInsideGridRoot(監査 C-3)', () => {
     expect(isInsideGridRoot({ current: root }, root)).toBe(true);
     expect(isInsideGridRoot({ current: root }, outside)).toBe(false);
     expect(isInsideGridRoot({ current: null }, cell)).toBe(false);
+  });
+});
+
+// 追加(2.4.0 の見直し): 描いた中身の枠の大きさが開いた後に変わったら、次のフレームで置き直す。
+describe('createPanelResizeWatch', () => {
+  it('見張る要素の大きさの知らせでは次のフレームに 1 回だけ呼ぶ。同じ要素は付け直さず、外すと呼ばない', () => {
+    const callbacks: (() => void)[] = [];
+    const observed: Element[] = [];
+    const disconnect = vi.fn();
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        callbacks.push(callback);
+      }
+      observe(target: Element): void {
+        observed.push(target);
+      }
+      unobserve(): void {}
+      disconnect = disconnect;
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const onResize = vi.fn();
+    const watch = createPanelResizeWatch(onResize);
+    const panel = document.createElement('div');
+    watch.observe(panel);
+    watch.observe(panel);
+    expect(callbacks).toHaveLength(1);
+    expect(observed).toEqual([panel]);
+    callbacks[0]!();
+    callbacks[0]!();
+    // 知らせの中では呼ばない(次のフレーム)。続けて来た知らせは 1 回にまとめる。
+    expect(onResize).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    frames[0]!(0);
+    expect(onResize).toHaveBeenCalledTimes(1);
+    // null で外す。
+    watch.observe(null);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    watch.disconnect();
+    vi.unstubAllGlobals();
+  });
+
+  it('ResizeObserver が無い環境では何もしない', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const onResize = vi.fn();
+    const watch = createPanelResizeWatch(onResize);
+    watch.observe(document.createElement('div'));
+    watch.disconnect();
+    expect(onResize).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

@@ -55,6 +55,8 @@ import { px } from '../primitives/style';
 import { CellEditorError } from './CellEditorErrorBubble';
 import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { toEditorKeyEvent } from '../primitives/eventKey';
+import { usePopupSlots } from '../context/popupSlots';
+import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
 
 type SelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -83,6 +85,8 @@ type SelectCellEditorProps = {
   // 編集しているセルの置き場所(ペインの中の座標)。開いたまま並びが変わって動いたら候補の一覧を測り直す(1.3.0 / S8-05)。
   cellTop?: number | undefined;
   cellLeft?: number | undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 列のキー(renderOption の ctx.columnKey)。
+  columnKey?: string | undefined;
 };
 
 // 入力欄の名前の先頭を見せます(キャレットを先頭へ置き、横のスクロールを戻す)。文書に入った入力欄だけに使います(R2-01)。
@@ -123,8 +127,13 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     setHighlight(index);
   };
   const [placement, setPlacement] = createSignal<SelectPopoverPlacement | null>(null);
-  // 候補の行の高さ(タッチが主の端末は 44px)。開いたときに 1 回だけ決めます。
-  const optionRowHeight = resolveSelectOptionRowHeight();
+  // 候補の行の高さ(表の optionHeight。既定 28px、タッチが主の端末は 44px 以上)。開いたときに 1 回だけ決めます。
+  const slots = usePopupSlots();
+  const optionHeightProp = untrack(() => slots.optionHeight);
+  const optionRowHeight = resolveSelectOptionRowHeight(optionHeightProp);
+  const explicitOptionHeight = optionHeightProp !== undefined;
+  // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 候補の行の中身を描く口(箱・役割・ハイライト・高さはグリッドのまま)。
+  const renderOptionFn = createMemo(() => slots.renderOption);
   // 入力の検査の NG の文言(出ている間も選び直せる)。
   const [error, setError] = createSignal<string | null>(null);
   // IME の変換中の入力欄の文字(変換中でなければ null = ハイライト中の名前を出す)。
@@ -361,10 +370,8 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                       id={`${listId}-${index}`}
                       role="option"
                       aria-selected={index === highlight() ? 'true' : 'false'}
-                      class={[
-                        'ssg-select-editor-option',
-                        { 'ssg-select-editor-option--highlighted': index === highlight() },
-                      ]}
+                      class={optionRowClass(index === highlight(), renderOptionFn() !== undefined)}
+                      style={optionRowStyle(optionRowHeight, undefined, renderOptionFn() !== undefined, explicitOptionHeight)}
                       onClick={() => commitValue(option())}
                       onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
                         revealOverflowTitle(event.currentTarget)
@@ -375,7 +382,20 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                         }
                       }}
                     >
-                      {option().label}
+                      <Show when={renderOptionFn() !== undefined} fallback={option().label}>
+                        <OptionRowContent
+                          render={renderOptionFn}
+                          context={() => ({
+                            list: 'select',
+                            columnKey: props.columnKey ?? '',
+                            option: option(),
+                            index,
+                            active: index === highlight(),
+                            selected: option().value === String(props.value ?? ''),
+                            match: null,
+                          })}
+                        />
+                      </Show>
                     </div>
                   )}
                 </For>

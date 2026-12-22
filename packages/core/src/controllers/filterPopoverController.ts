@@ -46,6 +46,8 @@ import {
 import { computeFilterPopoverPlacement } from '../logic/filterPopoverLayout';
 import { isFilterPopoverOutsideTarget } from '../logic/filterPopoverOutsideClick';
 import { isInsideDetailCardOf } from '../logic/detailRow';
+import { listTabbable } from '../logic/focusCycle';
+import { getActiveElement } from '../utils/shadowDom';
 import { createValueStore } from '../logic/valueStore';
 import {
   blurForPopover,
@@ -68,6 +70,8 @@ export type HeaderFilterPopoverState = {
   // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数と、2 つ目の条件の下書き(null = 2 つ目の行を出さない)。
   filterConditions: 1 | 2;
   second: FilterSecondConditionDraft | null;
+  // 追加(2.5.0 / 列の自前のフィルター画面): ctx.setDraft で預かった打ちかけ(null = 打ちかけなし = 今の条件の値)。
+  customDraft: { value: unknown } | null;
 };
 
 export type FilterPopoverLayout = {
@@ -114,10 +118,16 @@ export type FilterPopoverController<T extends object> = {
   updateSecondDraft: (second: FilterSecondConditionDraft | null) => void;
   // 追加(1.17.0 / 2 つの条件): 1 つ目と 2 つ目の下書きをまとめて替える(1 つ目を消して 2 つ目を上げるとき)。
   patchDrafts: (patch: Partial<Pick<HeaderFilterPopoverState, 'numberDraft' | 'textDraft' | 'dateDraft' | 'second'>>) => void;
+  // 追加(2.5.0 / 列の自前のフィルター画面)
+  updateCustomDraft: (draft: { value: unknown } | null) => void;
   dispose: () => void;
 };
 
 const POPUP_WIDTH = 240;
+// 追加(2.5.0): 描いた中身のあるパネルの印(幅は中身に合わせる。描く側が中身を描いたときだけ付ける)。
+const CUSTOM_PANEL_SELECTOR = '.ssg-filter-popover--custom';
+// 今の「クリア」「適用」の行(ctx.footer)。開いたときのフォーカスは、この行より中身を先にします。
+const FOOTER_SELECTOR = '.ssg-filter-footer';
 const VIEWPORT_MARGIN = 8;
 const OFFSET_Y = 8;
 // パネル実測前の見積もり高さ(通常 / set / 複合)。
@@ -154,6 +164,12 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
   // 追加(1.17.0 / レビュー B-5): 見出しのフィルター欄から開いたときのその列のキー(閉じたら欄へフォーカスを戻す)。
   let openerFieldKey: string | null = null;
   let measuredHeight: number | null = null;
+  // 追加(2.5.0): 描いた中身のパネルの実測の幅(今の画面は null = 240px)。
+  let measuredWidth: number | null = null;
+  // 追加(2.5.0): 描いた中身の中で最後にフォーカスを得た要素(描き直しで消えたらパネルへ戻す)。
+  let customFocused: Element | null = null;
+  let customWatch: (() => void) | null = null;
+  let customWatchedPanel: HTMLDivElement | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let observedPanel: HTMLDivElement | null = null;
   let focusFrame1: number | null = null;
@@ -240,18 +256,19 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
         : filterType === 'set'
           ? ESTIMATED_SET_POPUP_HEIGHT
           : ESTIMATED_POPUP_HEIGHT;
+    const width = measuredWidth ?? POPUP_WIDTH;
     const { top, left, maxHeight } = computeFilterPopoverPlacement({
       anchorTop: anchorRect.top,
       anchorBottom: anchorRect.bottom,
       anchorRight: anchorRect.right,
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
-      popupWidth: POPUP_WIDTH,
+      popupWidth: width,
       popupHeight: measuredHeight ?? estimatedPopupHeight,
       offsetY: OFFSET_Y,
       viewportMargin: VIEWPORT_MARGIN,
     });
-    setLayout({ top, left, width: POPUP_WIDTH, maxHeight });
+    setLayout({ top, left, width, maxHeight });
   };
 
   const cancelFocusFrames = () => {
@@ -263,6 +280,76 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
       cancelAnimationFrame(focusFrame2);
       focusFrame2 = null;
     }
+  };
+
+  const isCustomPanel = (panel: HTMLDivElement | null): boolean => panel !== null && panel.matches(CUSTOM_PANEL_SELECTOR);
+
+  // 描いた中身の中の、開いたときにフォーカスを入れる要素(ctx.footer のボタンは除く)。
+  const findCustomFocusTarget = (panel: HTMLDivElement): HTMLElement | null =>
+    listTabbable(panel).find((element) => element.closest(FOOTER_SELECTOR) === null) ?? null;
+
+  const focusField = (element: HTMLElement) => {
+    element.focus({ preventScroll: true });
+    if (element instanceof HTMLInputElement && (element.type === 'text' || element.type === 'search')) {
+      const end = element.value.length;
+      element.setSelectionRange(end, end);
+    }
+  };
+
+  const stopCustomWatch = () => {
+    customWatch?.();
+    customWatch = null;
+    customWatchedPanel = null;
+    customFocused = null;
+  };
+
+  // 描いた中身のボタンが、押した後の描き直しで消えたり押せなくなったりすると、フォーカスが body へ落ちて Escape と Tab の巡回が
+  //   効かなくなります。パネルの中の変化を見て、落ちたらパネルへ戻します(ほかへ移したフォーカスには触らない)。
+  const syncCustomWatch = () => {
+    const panel = panelRef.current;
+    if (panel === null || !isCustomPanel(panel)) {
+      stopCustomWatch();
+      return;
+    }
+    if (customWatchedPanel === panel) {
+      return;
+    }
+    stopCustomWatch();
+    customWatchedPanel = panel;
+    // 見張る前に中身が自分でフォーカスを取っていた(autoFocus)ときは、focusin が来ないのでここで控えます。
+    const focused = getActiveElement(panel);
+    customFocused = focused !== panel && panel.contains(focused) ? focused : null;
+    const onFocusIn = (event: FocusEvent) => {
+      customFocused = event.target instanceof Element ? event.target : null;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      // 移った先のあるフォーカス(ほかの欄・外の部品)。消えた要素の focusout は来ないか、移った先が無い。
+      if (event.relatedTarget !== null) {
+        customFocused = null;
+      }
+    };
+    panel.addEventListener('focusin', onFocusIn);
+    panel.addEventListener('focusout', onFocusOut);
+    const observer =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            const lost = customFocused;
+            if (lost === null || (lost.isConnected && !lost.matches(':disabled'))) {
+              return;
+            }
+            customFocused = null;
+            const active = getActiveElement(panel);
+            if (active === null || active === lost || active === panel.ownerDocument.body) {
+              panel.focus({ preventScroll: true });
+            }
+          });
+    observer?.observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    customWatch = () => {
+      panel.removeEventListener('focusin', onFocusIn);
+      panel.removeEventListener('focusout', onFocusOut);
+      observer?.disconnect();
+    };
   };
 
   const stopFallbackWatch = () => {
@@ -286,6 +373,8 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     textInputRef.current = null;
     selectRef.current = null;
     measuredHeight = null;
+    measuredWidth = null;
+    stopCustomWatch();
     bindings.detach();
     disconnectObserver();
     cancelFocusFrames();
@@ -383,6 +472,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
         dateDraft,
         filterConditions,
         second: readSecondConditionDraft(filterType, currentValue),
+        customDraft: null,
       },
     });
     updateLayout();
@@ -412,11 +502,18 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     }
     disconnectObserver();
     resizeObserver = new ResizeObserver(() => {
-      const nextHeight = panelRef.current?.getBoundingClientRect().height ?? null;
-      if (nextHeight === null || nextHeight === measuredHeight) {
+      const target = panelRef.current;
+      const nextHeight = target?.getBoundingClientRect().height ?? null;
+      if (target === null || nextHeight === null) {
+        return;
+      }
+      // 描いた中身のパネルは幅も中身なり(現れる動きの拡大縮小を含まない offsetWidth。レイアウトの無い環境では 0 = 240px)。
+      const nextWidth = isCustomPanel(target) ? target.offsetWidth || null : null;
+      if (nextHeight === measuredHeight && nextWidth === measuredWidth) {
         return;
       }
       measuredHeight = nextHeight;
+      measuredWidth = nextWidth;
       updateLayout();
     });
     // 先に控えます(テストの ResizeObserver の代役は observe の中で知らせるので、その中の位置の書き込みから
@@ -442,8 +539,12 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
       return;
     }
     // 旧 useMemo の deps(columnKey / visibleColumns 参照 / filterType)と layout 座標で判定します。
-    const visibleColumnsChanged = lastVisibleColumns !== args?.visibleColumns;
-    const key = `${state.columnKey}|${state.filterType}|${layout.top}|${layout.left}|${layout.width}`;
+    // 追加(2.5.0): 描いた中身のパネルは開いたときの 1 回だけです(中身の大きさや列の定義が変わるたびに最初の欄へ戻さない)。
+    const customPanel = isCustomPanel(panelRef.current);
+    const visibleColumnsChanged = !customPanel && lastVisibleColumns !== args?.visibleColumns;
+    const key = customPanel
+      ? `${state.columnKey}|${CUSTOM_PANEL_SELECTOR}`
+      : `${state.columnKey}|${state.filterType}|${layout.top}|${layout.left}|${layout.width}`;
     if (!visibleColumnsChanged && lastFocusKey === key) {
       return;
     }
@@ -471,6 +572,21 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
       focusFrame1 = null;
       focusFrame2 = requestAnimationFrame(() => {
         focusFrame2 = null;
+        if (customPanel) {
+          const panel = panelRef.current;
+          const active = getActiveElement(panel);
+          // 中身が自分でフォーカスを置いた(autofocus など)・もう中にある、ならそのまま。
+          if (panel === null || (active !== null && active !== panel && panel.contains(active))) {
+            return;
+          }
+          const target = isCoarsePointer() ? panel : findCustomFocusTarget(panel);
+          if (target === null) {
+            focusPanelUntilReady();
+          } else {
+            focusField(target);
+          }
+          return;
+        }
         if (filterType === 'select') {
           const select = selectRef.current;
           if (select) {
@@ -517,6 +633,14 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
       stopFallbackWatch();
       return;
     }
+    if (isCustomPanel(panel)) {
+      const field = findCustomFocusTarget(panel);
+      if (field !== null) {
+        stopFallbackWatch();
+        focusField(field);
+      }
+      return;
+    }
     const target = state.filterType === 'select' ? selectRef.current : textInputRef.current;
     if (target === null || !target.isConnected) {
       return;
@@ -528,6 +652,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
   // パネルの実測(ResizeObserver)とフォーカスの予約を今の状態に合わせます(どちらも同じ状態では何もしない)。
   const syncDom = () => {
     syncObserver();
+    syncCustomWatch();
     syncFocus();
   };
 
@@ -550,11 +675,13 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     updateDateDraft: (draft) => patchState({ dateDraft: draft }),
     updateSecondDraft: (second) => patchState({ second }),
     patchDrafts: (patch) => patchState(patch),
+    updateCustomDraft: (draft) => patchState({ customDraft: draft }),
     dispose: () => {
       bindings.detach();
       disconnectObserver();
       cancelFocusFrames();
       stopFallbackWatch();
+      stopCustomWatch();
     },
   };
 };

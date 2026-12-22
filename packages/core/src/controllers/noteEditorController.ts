@@ -16,6 +16,7 @@
 import type { CellCoord, GridRowKey } from '../model/gridTypes.unbound';
 import { createValueStore } from '../logic/valueStore';
 import {
+  createPanelResizeWatch,
   createPopoverWindowBindings,
   isInsideGridRoot,
   restoreGridFocus,
@@ -80,6 +81,9 @@ export type NoteEditorController = {
 };
 
 export const NOTE_EDITOR_WIDTH = 260;
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目): renderNoteEditor で中身を描いた画面の枠のクラス(幅は中身に合わせ、位置は
+//   描いた後の幅で決める)。
+export const NOTE_EDITOR_CUSTOM_CLASS = 'ssg-note-editor--custom';
 const VIEWPORT_MARGIN = 8;
 const ANCHOR_GAP = 4;
 // 実測前の見積もり(見出し + 入力欄 4 行 + ボタンの段)。
@@ -87,8 +91,10 @@ const ESTIMATED_HEIGHT = 190;
 
 const isComposing = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
+// 変更(2.4.0 の見直し): renderNoteEditor で描いた中身の選ぶ欄・リンク・書ける要素も Tab の順に入れます(内製の中身は入力欄と
+//   ボタンだけなので変わらない)。
 const FOCUSABLE_SELECTOR =
-  'textarea, button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'textarea, button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [contenteditable="true"], summary, [tabindex]:not([tabindex="-1"])';
 
 export const createNoteEditorController = (): NoteEditorController => {
   let args: NoteEditorControllerArgs | null = null;
@@ -132,6 +138,7 @@ export const createNoteEditorController = (): NoteEditorController => {
     store.setSnapshot({ ...current, layout: next });
   };
 
+  const resizeWatch = createPanelResizeWatch(() => updateLayout());
   const updateLayout = () => {
     if (anchorRect === null) {
       setLayout(null);
@@ -139,13 +146,18 @@ export const createNoteEditorController = (): NoteEditorController => {
     }
     const panel = panelRef.current;
     const height = panel ? panel.scrollHeight + (panel.offsetHeight - panel.clientHeight) : ESTIMATED_HEIGHT;
+    // 描いた中身の枠(.ssg-note-editor--custom)は描いた後の幅(測れなければ既定の幅)。
+    const customPanel = panel !== null && panel.classList.contains(NOTE_EDITOR_CUSTOM_CLASS) ? panel : null;
+    const width = customPanel !== null && customPanel.offsetWidth > 0 ? customPanel.offsetWidth : NOTE_EDITOR_WIDTH;
+    // 描いた中身の大きさが後から変わったら(検証の文を出したなど)置き直します(閉じるときに外す)。
+    resizeWatch.observe(customPanel);
     const viewportRight = window.innerWidth - VIEWPORT_MARGIN;
     const viewportBottom = window.innerHeight - VIEWPORT_MARGIN;
     // セルの右。右に収まらなければセルの左、どちらにも収まらなければ画面の中へ寄せます。
     let left = anchorRect.right + ANCHOR_GAP;
-    if (left + NOTE_EDITOR_WIDTH > viewportRight) {
-      const flipped = anchorRect.left - ANCHOR_GAP - NOTE_EDITOR_WIDTH;
-      left = flipped >= VIEWPORT_MARGIN ? flipped : viewportRight - NOTE_EDITOR_WIDTH;
+    if (left + width > viewportRight) {
+      const flipped = anchorRect.left - ANCHOR_GAP - width;
+      left = flipped >= VIEWPORT_MARGIN ? flipped : viewportRight - width;
     }
     left = Math.max(VIEWPORT_MARGIN, left);
     // セルの上にそろえ、下にはみ出す分だけ上へずらします。
@@ -156,7 +168,7 @@ export const createNoteEditorController = (): NoteEditorController => {
     top = Math.max(VIEWPORT_MARGIN, top);
     const available = viewportBottom - top;
     const maxHeight = height > available ? Math.max(available, 0) : undefined;
-    setLayout({ top, left, width: NOTE_EDITOR_WIDTH, maxHeight });
+    setLayout({ top, left, width, maxHeight });
   };
 
   const readText = (): string | null => {
@@ -172,6 +184,7 @@ export const createNoteEditorController = (): NoteEditorController => {
     // 先に読みます(閉じると入力欄が外れる)。
     const text = readText();
     cancelFocusFrame();
+    resizeWatch.disconnect();
     bindings.detach();
     releaseHold();
     anchorRect = null;
