@@ -10,7 +10,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 - **グリッドは AI を呼びません。** 道具を AI に見せるのも、AI が呼んだ道具を動かすのも利用側です。API キーはサーバーに置けます。
 - **既定は見え方の道具だけです。** 行と未保存の変更を読む・選んだセルを読む・行の選択を変える・セルに書く・変更を戻す・メモを書く・行を足す・行を消す道具は、オプションで許したときだけ AI に見せます。
 - **書いたセルは元に戻せます。** 書き方は貼り付けと同じ規則で、何セル書いても `Ctrl/Cmd+Z` 1 回で戻ります。足した行・消した行も 1 回で戻ります。`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます(メモは元に戻すの履歴に入りません。サーバーから読む表(SSRM)はすぐサーバーに保存され、元に戻せません)。
-- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 38.9KB gzip。`GridAskBar` と一緒に使うと 2 つで約 43.3KB)。
+- 全部入り・`/lite` とは別の入口なので、使うときだけバンドルに入ります(道具だけで約 44.4KB gzip。`GridAskBar` と一緒に使うと 2 つで約 48.3KB)。
 
 ## デモ
 
@@ -51,6 +51,7 @@ description: useGridAgentTools / createGridAgentTools で、AI エージェン�
 | `<name>_set_notes`(`editNotes`) | 画面で書ける[メモ](/docs/guides/cell-notes)を書く・直す・消す(1 回 100 個まで。元に戻すの履歴には入らない) |
 | `<name>_add_rows`(`addRows`) | 行を足す(値は `set_cells` と同じ規則。1 回 100 行まで。元に戻す 1 回) |
 | `<name>_delete_rows`(`deleteRows`) | 行を消す(今の表示にある行だけ。1 回 50 行まで。元に戻す 1 回) |
+| `<name>_<操作の名前>`(`actions`) | アプリの独自の操作(「承認する」など)を行う。行う前に人に聞く([カスタムした表を AI に見せる](#カスタムした表を-ai-に見せる260-から)) |
 
 - 失敗は例外にせず `{ ok: false, error }` を返します(AI が読んで直せるように)。書けなかったセルは `skipped` に理由(`readOnly` / `notOption` / `invalid` など)を付けて、書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルは `marked` にメッセージを付けて返します。
 - 行の位置(`read_rows` の `start`・`go_to_row` の `index`)は、今の並びのデータの行を 0 から数えます。ツリーデータの閉じた親の下の行と、行グルーピングの閉じたグループの中の行も数え(画面で何行目かとは違うことがあります)、`go_to_row` と `set_cells` はその行を開いて見せます。
@@ -184,6 +185,116 @@ export function Inventory() {
 道具が `{ ok: false, error: 'The table is not on the page now, or it is still loading (try again in a moment), or the grid handle is not connected to the tools.' }` を返すときは、グリッドが画面に無いか、ref がつながっていないか、`/lazy` の表が機能を読み込んでいる間です(読み込みが終わるまで `ref` は `null`。少し待って呼び直せば動きます)。グリッドを自分の部品で包んで ref を渡すときは、React 18 では包む側を `forwardRef` にしてください([React で使うときの注意](/docs/react/notes))。
 
 返す値は `{ tools, definitions, execute }` です。React の `useGridAgentTools` は、列定義と設定が変わったときだけ新しい道具を返し、`grid` / `confirm` / `onToolCall` / `columnGroups` は道具を実行した時点の最新を使います(コンポーネントの中で `createGridAgentTools` に ref を渡して呼ぶと、`useMemo` の中でも React Compiler の lint `react-hooks/refs` に引っかかります。`createGridAgentTools` はコンポーネントの外やサーバーで使います)。`definitions`(名前・説明・入力の JSON Schema。JSON にできる)を AI に渡し、AI が呼んだ道具を `execute(name, input)` で動かして、結果を AI に返します。`/lite` のグリッドで `readRows` / `readSelection` を使うときは `exportFeature` が要ります。
+
+## カスタムした表を AI に見せる(2.6.0 から)
+
+セルの描き方・絞り込み・操作を自分で作った表でも、AI に伝える口があります。画面の動きは変わりません。
+
+| カスタムした所 | 何も書かないとき | 伝え方 |
+| --- | --- | --- |
+| `renderCell` で値と違うものを見せている・値がオブジェクト | 元の値(`'waiting'` など)を読む。オブジェクトは `valueFormatter` の文字、それも無ければ空で、読めなかったと AI に知らせる | 列の `ai.read` |
+| 自前の絞り込み(`filterType: 'custom'`) | AI は変えられない(人が画面で掛けた条件の文字は読める) | 列の `ai.filter` |
+| 自前のボタンやメニュー(「承認する」など) | AI は知らない | 道具の `actions` |
+
+<AiCustomDemo />
+
+上の表は、状態をバッジで、担当を人の名前で描き(値はオブジェクト)、金額の絞り込みと「承認する」ボタンを自分で作っています。「承認待ちで 5 万円以上の注文を見せて、承認して」を押すと、AI は `ai.read` の文字を読み、`ai.filter` の条件を掛け、`actions` の `orders_approve` を呼びます。承認の前には必ず確認が出ます。
+
+```tsx tab="React"
+import * as z from 'zod'; // Zod 4.2 以降。使わないときは schema / input に JSON Schema のオブジェクトを書く
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: '状態',
+    renderCell: ({ row }) => <StatusBadge status={row.status} />,
+    ai: { read: (row) => STATUS_LABELS[row.status] }, // 画面のバッジと同じ文字
+  },
+  {
+    key: 'amount',
+    title: '金額',
+    filterType: 'custom',
+    renderFilter: (ctx) => <AmountSlider ctx={ctx} />,
+    filterFn: (row, filter) => inRange(row.amount, filter),
+    ai: {
+      hint: '税抜・円',
+      filter: {
+        description: '金額の範囲(円)。片側だけのときは、もう片方を null にする',
+        schema: z.object({ min: z.number().nullable(), max: z.number().nullable() }),
+      },
+    },
+  },
+];
+
+const agentTools = useGridAgentTools({
+  grid: gridRef,
+  columns,
+  name: 'orders',
+  readRows: true,
+  confirm: ({ summary }) => window.confirm(summary),
+  actions: [
+    {
+      name: 'approve', // 道具の名前は orders_approve
+      title: '承認する',
+      description: '注文を承認する。担当者に通知が届き、取り消せない',
+      available: (row) => row.status === 'waiting' || '承認待ちの注文だけ承認できます',
+      run: ({ rows }) => approveOrders(rows), // 画面のボタンと同じ関数
+    },
+  ],
+});
+```
+```tsx tab="Solid"
+import * as z from 'zod'; // Zod 4.2 以降。使わないときは schema / input に JSON Schema のオブジェクトを書く
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'status',
+    title: '状態',
+    renderCell: (ctx) => <StatusBadge status={ctx.row.status} />,
+    ai: { read: (row) => STATUS_LABELS[row.status] }, // 画面のバッジと同じ文字
+  },
+  {
+    key: 'amount',
+    title: '金額',
+    filterType: 'custom',
+    renderFilter: (ctx) => <AmountSlider ctx={ctx} />,
+    filterFn: (row, filter) => inRange(row.amount, filter),
+    ai: {
+      hint: '税抜・円',
+      filter: {
+        description: '金額の範囲(円)。片側だけのときは、もう片方を null にする',
+        schema: z.object({ min: z.number().nullable(), max: z.number().nullable() }),
+      },
+    },
+  },
+];
+
+const agentTools = createGridAgentTools({
+  grid: () => grid,
+  columns,
+  name: 'orders',
+  readRows: true,
+  confirm: ({ summary }) => window.confirm(summary),
+  actions: [
+    {
+      name: 'approve', // 道具の名前は orders_approve
+      title: '承認する',
+      description: '注文を承認する。担当者に通知が届き、取り消せない',
+      available: (row) => row.status === 'waiting' || '承認待ちの注文だけ承認できます',
+      run: ({ rows }) => approveOrders(rows), // 画面のボタンと同じ関数
+    },
+  ],
+});
+```
+
+- **独自の操作は、行う前に必ず人に聞きます。** `confirm` を渡していない道具では、操作を行わずに断ります。聞かずに行ってよいのは、`readOnly: true`(何も変えない)か `confirm: false`(取り消せる軽い操作)と書いた操作だけです。
+- **行えない行は理由と一緒に断ります。** `available` が返した文字は AI に返り、ほかの行には行います。`read_rows` を許していると、行ごとに今できる操作の名前(`actions`)も返ります。
+- **条件の値は `ctx.apply` に渡す値と同じにします。** AI に書かせやすい形と違うときは、`parse` で直します。形が合わない値は掛けずに、AI に理由を返します。`ai.filter` は[ことばで絞り込み](/docs/guides/ai-filter)の `GridAskBar` でも使えます。
+- **値がオブジェクトの列は、AI に文字で上書きさせません。** 文字からオブジェクトを作る `parseClipboardValue` か `setValue` が列に無ければ、`set_cells` は書かずに理由(`noTextForm`)を返します。人の貼り付けやフィルは今までどおり文字で上書きするので、どちらかを列に書くことを勧めます(開発時にコンソールで知らせます)。
+- **元に戻すには入りません。** グリッドは `run` の中身を知りません。`Ctrl/Cmd+Z` で戻したいときは、`run` の中でハンドルの `applyRows` を使います。権限はサーバーでも確かめてください。
+- **伝え忘れはテストで見つけられます。** 画面の文字と AI の読む文字を比べる `findAiGaps` があります([テスト](/docs/guides/testing#ai-への伝え忘れを見つける))。
+
+項目の一覧は [API リファレンス](/docs/api/ai#カスタムした表を-ai-に見せる列の-ai-と-actions)にあります。
 
 ## 自分のチャットで使う
 

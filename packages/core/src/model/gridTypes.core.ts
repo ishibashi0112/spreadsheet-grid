@@ -2974,6 +2974,12 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
    */
   filterFn?: ((row: T, filterValue: unknown) => boolean) | undefined;
   // 追加(2.6.0 / カスタムした表も AI が扱えるように): 列を AI(/ai の道具と GridAskBar)に見せる形です。画面の動きは変えません。
+  /**
+   * この列を AI(`/ai` の道具と `GridAskBar`)に見せる形(2.6.0 から。画面の動きは変わらない)。
+   * `read(row)` = AI が読む値(画面で値と違うものを見せている列・値がオブジェクトの列)、`filter` =
+   * `filterType: 'custom'` の絞り込みを AI に使わせる形、`hint` = 列の補足。「カスタムした表を AI
+   * に見せる」節。
+   */
   ai?: GridColumnAi<T> | undefined;
   // 追加(editor 基盤): セルエディタ種別です。未指定は text(プレーンテキスト編集)。
   //   編集可否は従来どおり editable / readOnly / canEditCell で判定されます(editor は種別のみ)。
@@ -5105,6 +5111,11 @@ export type SpreadsheetGridHandle<T extends object> = {
    */
   getRowKey: (viewRowIndex: number) => GridRowKey | null;
   // 追加(2.6.0): 行のキー → 行。AI の道具(列の ai.read・アプリの操作 actions)が行そのものを渡すのに使います。
+  /**
+   * 行キーから行のオブジェクトを返す(2.6.0 から)。返すのは今の `rows` の行そのもので、
+   * 絞り込みで外れた行・閉じたグループの中の行も返す。
+   * グループ行・ラベル行・入力行・無いキー・serverSide でまだ読み込んでいない行は `null`。
+   */
   getRow: (rowKey: GridRowKey) => T | null;
   // 追加(1.14.0): 下部バーの「行 3 / 12」と同じ数(絞り込みの後の行の数 / すべての行の数)。
   /**
@@ -5368,8 +5379,10 @@ export type SpreadsheetGridHandle<T extends object> = {
    * `GridSetCellValuesResult` = `{ written, skipped, marked, saved? }`、`skipped`
    * は書かなかったセルの `{ rowKey, columnKey, reason, message? }`(`reason` は `'notShown'` /
    * `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` =
-   * 検査で断られた(`message` に理由)/ `'unchanged'`)、`marked`
-   * は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの
+   * 検査で断られた(`message` に理由)/ `'unchanged'` / `'noTextForm'` =
+   * 今の値がオブジェクトのセルで、書くとオブジェクトでなくなる(文字からオブジェクトを作る
+   * `parseClipboardValue` / `setValue` が列に無い。2.6.0 から。それまでは文字で上書きしていた))、
+   * `marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの
    * `{ rowKey, columnKey, message }`(画面ではセルに印)、`saved` は serverSide
    * で書き戻したときだけの `Promise<boolean>`(保存できたら `true`、失敗して表の値を元に戻したら
    * `false`)。`options.dryRun: true` は書かずに同じ結果(`written` は書くセルの数)

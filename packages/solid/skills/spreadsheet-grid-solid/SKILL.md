@@ -79,6 +79,7 @@ export function Inventory() {
 - `@ishibashi0112/spreadsheet-grid-solid/testing`: jsdom のテストで行と列を描画させる `installJsdomLayoutStubs()`。
 - `@ishibashi0112/spreadsheet-grid-solid/ai`: ことばで絞り込み(`GridAskBar` / `createGridAsk`。React 版の `useGridAsk` は `createGridAsk`)。`grid` はハンドルを返す関数 `grid={() => grid}` か signal で渡します。
   同じ入口の `createGridAgentTools` は、AI エージェントがグリッドを操作する道具を作ります(`grid: () => grid`。`definitions` を自分のチャットのツールにして `execute(name, input)` を画面で動かすか、`registerGridAgentTools` でブラウザのエージェント = WebMCP へ登録。読む道具と書く道具は opt-in の `readRows` / `readSelection` / `editCells`)。
+  カスタムした表は、列の `ai` と道具の `actions` で AI に伝えます(2.6.0 から): `renderCell` で値と違うものを見せる列・値がオブジェクトの列は `ai: { read: (row) => 画面と同じ文字 }`、`filterType: 'custom'` の列は `ai: { filter: { description, schema, parse } }`、「承認する」などのボタンは `actions: [{ name, title, description, available, run }]`(`confirm` を渡さないと動かない)。伝え忘れは `/testing` の `findAiGaps(container, tools)` で見つかります。
 - 型は Solid 版から import します。コアの `@ishibashi0112/spreadsheet-grid-core` を直接使う必要はありません(`…-core/internal/…` は内部の部品で、どの版でも変わるので import しません)。
 
 ## 5. やりたいこと → API_REFERENCE.md の見出し
@@ -112,6 +113,7 @@ export function Inventory() {
 | スクロール・選択・undo をコードから | 「命令的 API」 |
 | ことばで絞り込み(AI に条件を作らせる) | 「ことばで絞り込み(`/ai` サブパス)」 |
 | AI エージェントに表を読ませる・操作させる(`createGridAgentTools` / `registerGridAgentTools`) | 「AI エージェントの道具(`/ai` サブパス)」 |
+| カスタムした表(`renderCell` / 自前の絞り込み / 独自のボタン)を AI にも伝える(列の `ai`、道具の `actions`、`findAiGaps`) | 「カスタムした表を AI に見せる(列の `ai` と `actions`)」 |
 | 右クリックメニュー、セルのクリックの通知 | 「コンテキストメニュー」「セル操作の通知」 |
 | 表計算ソフトと同じ右クリックの項目(切り取り・コピー・貼り付け・行の挿入と削除・この値で絞り込む)を出す・自分の項目と混ぜる(`enableContextMenu="standard"` / `params.defaultItems`) | 「コンテキストメニュー」の中の小見出し(標準の項目) |
 | 利用者がセルにメモを書く・書いたメモを Excel へ出す(`cellNotes` / `onCellNotesChange` / `Shift+F2` / `includeNotes`) | 「画面で書けるメモ(`cellNotes`)」 |

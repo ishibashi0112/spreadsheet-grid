@@ -268,3 +268,39 @@ it('絞り込んだ行を印刷する', async () => {
 ```
 
 自分の「印刷」ボタンが `print()` を呼ぶかだけを見るときは、`vi.spyOn(ref.current!, 'print')` で置き換えます。`printShortcut` の `Ctrl+P` は、セルを選んでフォーカスを置いてから(`selectCell` と `focus()`)`keydown` を送ります。
+
+## AI への伝え忘れを見つける
+
+[AI エージェントの道具](/docs/guides/ai-agent)を使う表では、`findAiGaps`(2.6.0 から)で、画面に描いた文字・ボタン・絞り込みと AI が読めるものを比べられます。`renderCell` を足したのに `ai.read` を書き忘れた、といったことをテストで見つけます。
+
+```tsx tab="React"
+import { createRef } from 'react';
+import { act, render } from '@testing-library/react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import { createGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
+import { findAiGaps } from '@ishibashi0112/spreadsheet-grid/testing';
+
+it('画面に見えているものが AI にも伝わる', async () => {
+  const ref = createRef<SpreadsheetGridHandle<Order>>();
+  const { container } = render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} rowKeyGetter={(row) => row.id} />);
+  const tools = createGridAgentTools({ grid: ref, columns, actions, readRows: true });
+  await act(async () => {
+    expect(await findAiGaps(container, tools)).toEqual([]);
+  });
+});
+```
+```tsx tab="Solid"
+import { render } from '@solidjs/testing-library';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+import { createGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+import { findAiGaps } from '@ishibashi0112/spreadsheet-grid-solid/testing';
+
+it('画面に見えているものが AI にも伝わる', async () => {
+  let grid!: SpreadsheetGridHandle<Order>;
+  const { container } = render(() => <SpreadsheetGrid ref={grid} rows={rows} columns={columns} rowKeyGetter={(row) => row.id} />);
+  const tools = createGridAgentTools({ grid: () => grid, columns, actions, readRows: true });
+  expect(await findAiGaps(container, tools)).toEqual([]);
+});
+```
+
+伝わっていない所があると、`{ column: 'status', kind: 'text', screen: '承認待ち', ai: 'waiting', rowKey: 'A-1' }` のように、列・種類・画面の文字・AI の読む文字が並びます。`kind` は `'text'`(列の `ai.read` を書く)・`'notReadable'`(`exportable: false` で読めない)・`'action'`(ボタンに当たる `actions` が無い)・`'filter'`(列の `ai.filter` が無い)です。伝えないと決めた列は `findAiGaps(container, tools, { ignoreColumns: ['memo'] })` で外します。見るのは描かれているセルだけで、バーや展開行の中は見ません。

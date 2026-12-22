@@ -59,6 +59,7 @@ import { LiteDemoLoader } from '@/components/demo/lite-demo-loader';
 import { LazyDemoLoader } from '@/components/demo/lazy-demo-loader';
 import { AiFilterDemoLoader } from '@/components/demo/ai-filter-demo-loader';
 import { AiAgentDemoLoader } from '@/components/demo/ai-agent-demo-loader';
+import { AiCustomDemoLoader } from '@/components/demo/ai-custom-demo-loader';
 import { DesignSystemsDemo } from '@/components/demo/design-systems-demo';
 import { UnstyledDemo } from '@/components/demo/unstyled-demo';
 import { SelectionClipboardDemo } from '@/components/demo/selection-clipboard-demo';
@@ -136,6 +137,7 @@ export function getMDXComponents(components?: MDXComponents) {
     LazyDemo: LazyDemoLoader,
     AiFilterDemo: AiFilterDemoLoader,
     AiAgentDemo: AiAgentDemoLoader,
+    AiCustomDemo: AiCustomDemoLoader,
     DesignSystemsDemo,
     UnstyledDemo,
     SelectionClipboardDemo,

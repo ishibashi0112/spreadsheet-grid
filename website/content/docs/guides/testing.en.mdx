@@ -268,3 +268,39 @@ it('prints the filtered rows', async () => {
 ```
 
 To check only that your own "Print" button calls `print()`, replace it with `vi.spyOn(ref.current!, 'print')`. For `printShortcut`'s `Ctrl+P`, select a cell and put focus on it (`selectCell` and `focus()`), then send a `keydown`.
+
+## Finding what doesn't reach AI
+
+For tables that use the [AI agent tools](/en/docs/guides/ai-agent), `findAiGaps` (since 2.6.0) compares the text, buttons and filters drawn on screen with what the AI can read. Your tests catch things like adding a `renderCell` and forgetting `ai.read`.
+
+```tsx tab="React"
+import { createRef } from 'react';
+import { act, render } from '@testing-library/react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import { createGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
+import { findAiGaps } from '@ishibashi0112/spreadsheet-grid/testing';
+
+it('tells the AI what is on screen', async () => {
+  const ref = createRef<SpreadsheetGridHandle<Order>>();
+  const { container } = render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} rowKeyGetter={(row) => row.id} />);
+  const tools = createGridAgentTools({ grid: ref, columns, actions, readRows: true });
+  await act(async () => {
+    expect(await findAiGaps(container, tools)).toEqual([]);
+  });
+});
+```
+```tsx tab="Solid"
+import { render } from '@solidjs/testing-library';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+import { createGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+import { findAiGaps } from '@ishibashi0112/spreadsheet-grid-solid/testing';
+
+it('tells the AI what is on screen', async () => {
+  let grid!: SpreadsheetGridHandle<Order>;
+  const { container } = render(() => <SpreadsheetGrid ref={grid} rows={rows} columns={columns} rowKeyGetter={(row) => row.id} />);
+  const tools = createGridAgentTools({ grid: () => grid, columns, actions, readRows: true });
+  expect(await findAiGaps(container, tools)).toEqual([]);
+});
+```
+
+When something doesn't reach the AI, you get the column, the kind, the text on screen and the text the AI reads, like `{ column: 'status', kind: 'text', screen: 'Waiting', ai: 'waiting', rowKey: 'A-1' }`. `kind` is `'text'` (write the column's `ai.read`), `'notReadable'` (can't be read because of `exportable: false`), `'action'` (no entry in `actions` for a button) or `'filter'` (no `ai.filter` on the column). Leave out columns you decided not to tell with `findAiGaps(container, tools, { ignoreColumns: ['memo'] })`. It only looks at the cells that are drawn, not inside bars or detail rows.
