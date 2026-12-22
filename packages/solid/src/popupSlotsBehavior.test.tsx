@@ -323,9 +323,15 @@ describe('2 回目の口の ctx(Solid 版)', () => {
     ));
     flush();
     handle?.openCellNote(0, 1);
-    await settle();
+    // 入力欄へのフォーカスは開いた次のフレームで移る(core noteEditorController の open)ので、時間を決めずに移るまで待つ
+    //   (2.4.0 の版上げの CI で、重いときに 30ms では足りずに 1 回落ちた)。
+    await vi.waitFor(() => {
+      flush();
+      const input = document.querySelector('.my-note textarea');
+      expect(input).not.toBeNull();
+      expect(document.activeElement).toBe(input);
+    });
     const textarea = document.querySelector<HTMLTextAreaElement>('.my-note textarea')!;
-    expect(document.activeElement).toBe(textarea);
     const calls = renderNoteEditor.mock.calls.length;
     textarea.value = 'メモ';
     fireEvent.input(textarea);
