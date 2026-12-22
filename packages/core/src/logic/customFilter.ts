@@ -3,6 +3,8 @@
 //   - 値は利用側の自由な形(JSON にできる形)なので、同じかどうかは中身で比べます(押すたびに新しい配列やオブジェクトを渡しても、
 //     中身が同じなら絞り直しも通知もしない)。
 //   - 条件なしとして扱う値は undefined / null / 空の文字(今の文字の入力欄を空にして適用したときと同じ)。
+import { sameFields } from '../engine/memo';
+import { getActiveElement } from '../utils/shadowDom';
 import type { ColumnFilterValue } from '../model/gridTypes.unbound';
 import type { GridFilterOptions, GridSelectFilterOption } from '../model/gridTypes.core';
 
@@ -10,11 +12,13 @@ import type { GridFilterOptions, GridSelectFilterOption } from '../model/gridTyp
 declare const process: { env: { NODE_ENV?: string } };
 
 // 値を中身で比べます(配列・ふつうのオブジェクト・Date)。それ以外の物(Map やクラスの値)は参照で比べます。
-export const isSameCustomFilterValue = (a: unknown, b: unknown): boolean => {
+//   深さが上限を超えたら「違う」とします(自分自身を指す値で終わらなくなるのを防ぐ)。
+const MAX_COMPARE_DEPTH = 100;
+export const isSameCustomFilterValue = (a: unknown, b: unknown, depth = 0): boolean => {
   if (Object.is(a, b)) {
     return true;
   }
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || depth > MAX_COMPARE_DEPTH) {
     return false;
   }
   const prototype: unknown = Object.getPrototypeOf(a);
@@ -32,7 +36,7 @@ export const isSameCustomFilterValue = (a: unknown, b: unknown): boolean => {
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && isSameCustomFilterValue(left[key], right[key]))
+    keys.every((key) => Object.hasOwn(right, key) && isSameCustomFilterValue(left[key], right[key], depth + 1))
   );
 };
 
@@ -67,6 +71,39 @@ export const buildFilterOptions = (
   };
 };
 
+// 作り直した候補が前と同じ中身なら前のものを返します(一部だけ違えば、同じ中身の候補は前の要素を使う)。Solid 版の <For> は要素の
+//   参照で行を使い回すので、列の定義の作り直しや収集の進みで、描いたボタンが作り直されてフォーカスが外れないようにします。
+export const reuseFilterOptions = (
+  previous: GridFilterOptions | null | undefined,
+  next: GridFilterOptions | null,
+): GridFilterOptions | null => {
+  if (!previous || !next) {
+    return next;
+  }
+  let items = next.items;
+  if (items !== previous.items) {
+    const byValue = new Map(previous.items.map((item) => [item.value, item]));
+    const reused = items.map((item) => {
+      const before = byValue.get(item.value);
+      return before !== undefined && sameFields(before, item) ? before : item;
+    });
+    const isSame =
+      reused.length === previous.items.length && reused.every((item, index) => item === previous.items[index]);
+    items = isSame ? previous.items : reused;
+  }
+  const result = { ...next, items };
+  return sameFields(previous, result) ? previous : result;
+};
+
+// 画面の中の入力欄からフォーカスを外します(ctx.footer の「適用」は押してもフォーカスを奪わないので、onBlur や onChange で
+//   setDraft する欄の打った値を、適用する前に打ちかけへ入れるため)。
+export const blurInside = (panel: HTMLElement | null): void => {
+  const active = panel === null ? null : getActiveElement(panel);
+  if (active instanceof HTMLElement && active !== panel && panel?.contains(active)) {
+    active.blur();
+  }
+};
+
 // ctx.apply の引数がイベントか(onClick={ctx.apply} と書いたとき。イベントは値として扱わず、打ちかけを効かせる)。
 export const isEventArgument = (value: unknown): boolean =>
   typeof value === 'object' &&
@@ -74,9 +111,11 @@ export const isEventArgument = (value: unknown): boolean =>
   ((typeof Event !== 'undefined' && value instanceof Event) || 'nativeEvent' in value);
 
 // 入力欄の Enter で適用してよい要素か(文字や数を打つ欄・日付・つまみ。ボタンの類と複数行の欄は、その要素の Enter のまま)。
+//   中身が <form> なら、Enter はその form の送信(onSubmit)に任せます。画面の外の form(ダイアログの form など)は送信させません。
 const ENTER_IGNORED_INPUT_TYPES: readonly string[] = ['button', 'submit', 'reset', 'image', 'file', 'checkbox', 'radio', 'color'];
-export const isApplyOnEnterTarget = (target: EventTarget | null): boolean =>
+export const isApplyOnEnterTarget = (target: EventTarget | null, panel: Element): boolean =>
   target instanceof HTMLInputElement &&
+  !(target.form !== null && panel.contains(target.form)) &&
   !ENTER_IGNORED_INPUT_TYPES.includes(target.type) &&
   // 候補を開いている入力欄(combobox)の Enter は、候補を選ぶキーです。
   target.getAttribute('aria-expanded') !== 'true';

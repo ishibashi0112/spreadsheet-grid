@@ -5,16 +5,41 @@
 
 // Tab で止まりうる要素です(tabIndex が負の要素は後で外します)。
 const TABBABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([disabled])';
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([disabled]), summary, [contenteditable]:not([contenteditable="false"])';
 
-export const listTabbable = (container: Element): HTMLElement[] => {
-  const all = Array.from(container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(
-    (element) => element.tabIndex >= 0,
-  );
+// Tab で止まるか。contenteditable の要素は tabindex を書かなくても止まりますが、tabIndex は -1 を返すブラウザがあります。
+const isTabStop = (element: HTMLElement): boolean =>
+  element.tabIndex >= 0 || (element.hasAttribute('contenteditable') && !element.hasAttribute('tabindex'));
+
+// 見えていてフォーカスを受けられるか(display: none / visibility: hidden / 閉じた details の中を除く)。
+const isShown = (element: HTMLElement): boolean =>
+  element.getClientRects().length > 0 &&
+  // checkVisibility の無いブラウザ(Safari 17.3 まで)では矩形だけで見ます。
+  (typeof element.checkVisibility !== 'function' ||
+    element.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true }));
+
+// 同じ組(同じ form・同じ name)のラジオは、Tab ではその中の 1 つにだけ止まります。止まるのは、フォーカスのあるもの、
+//   無ければ選んであるもの、それも無ければ最初のものです。
+const keepOneRadioPerGroup = (elements: HTMLElement[], active: Element | null): HTMLElement[] => {
+  const isRadio = (element: Element | null): element is HTMLInputElement =>
+    element instanceof HTMLInputElement && element.type === 'radio' && element.name !== '';
+  return elements.filter((element) => {
+    if (!isRadio(element)) {
+      return true;
+    }
+    const group = elements.filter(
+      (other): other is HTMLInputElement => isRadio(other) && other.name === element.name && other.form === element.form,
+    );
+    return (group.find((other) => other === active) ?? group.find((other) => other.checked) ?? group[0]) === element;
+  });
+};
+
+export const listTabbable = (container: Element, active: Element | null = null): HTMLElement[] => {
+  const all = Array.from(container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter(isTabStop);
   // 見えていない要素(display: none の中)は飛ばします。レイアウトの無い環境(jsdom)ではどれも矩形が無いので、
   //   見えている要素が 1 つも無ければ全部を使います。
-  const visible = all.filter((element) => element.getClientRects().length > 0);
-  return visible.length > 0 ? visible : all;
+  const visible = all.filter(isShown);
+  return keepOneRadioPerGroup(visible.length > 0 ? visible : all, active);
 };
 
 export const resolveFocusWrapTarget = (
@@ -25,7 +50,7 @@ export const resolveFocusWrapTarget = (
   if (active === null || !container.contains(active)) {
     return null;
   }
-  const items = listTabbable(container);
+  const items = listTabbable(container, active);
   const first = items[0];
   const last = items[items.length - 1];
   if (first === undefined || last === undefined) {

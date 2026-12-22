@@ -83,10 +83,8 @@ import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/
 import { DEFAULT_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
 import type { ColumnFilterUiType, FilterDateInputContext } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
-import { isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
+import { blurInside, isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
-import { FILTER_CONTEXT_KEYS } from '../context/popupSlots';
-import { createLiveObject } from '../primitives/liveObject';
 import { useGridPortal } from '../context/portal';
 import { usePopupLocaleText } from '../context/localeText';
 import { createPortalTokens } from '../primitives/portalTokens';
@@ -1269,12 +1267,11 @@ function ComboFilterLayout(props: ComboFilterLayoutProps) {
   );
 }
 
-const noAction = (): void => {};
 
 // 追加(2.5.0 / 列の自前のフィルター画面): 列の renderFilter と、渡すもの(footer と文言はこの部品が足す)。
 export type CustomFilterView = {
   render: (ctx: GridFilterContext) => JSX.Element | undefined;
-  actions: Pick<GridFilterContext, 'setDraft' | 'apply' | 'clear' | 'close'>;
+  actions: Pick<GridFilterContext, 'columnKey' | 'setDraft' | 'apply' | 'clear' | 'close'>;
   value: () => unknown;
   draft: () => unknown;
   options: () => GridFilterContext['options'];
@@ -1461,7 +1458,13 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
   //   変換中は除く)。
   const handleKeyDown = (event: KeyboardEvent) => {
     event.stopPropagation();
-    if (event.key === 'Escape' && !isEscapePreventedInside(event) && !isImeComposingKeyEvent(event)) {
+    // 描いた中身が body の下などに出した部品(Portal)の Escape は、その部品のものとして扱います。
+    if (
+      event.key === 'Escape' &&
+      (!drawn() || (event.currentTarget as HTMLElement).contains(event.target as Node)) &&
+      !isEscapePreventedInside(event) &&
+      !isImeComposingKeyEvent(event)
+    ) {
       event.preventDefault();
       props.onRequestClose();
     }
@@ -1473,7 +1476,7 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
       !isImeComposingKeyEvent(event) &&
       event.target instanceof Node &&
       (event.currentTarget as HTMLElement).contains(event.target) &&
-      isApplyOnEnterTarget(event.target)
+      isApplyOnEnterTarget(event.target, event.currentTarget as HTMLElement)
     ) {
       event.preventDefault();
       props.customFilter?.actions.apply();
@@ -1711,7 +1714,7 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
       clear: texts().clear,
       close: texts().close,
     }),
-    { lazy: true, equals: sameFields },
+    { equals: sameFields },
   );
   const customActions = createMemo(() => props.customFilter?.actions ?? null);
   const footer = createMemo(
@@ -1725,6 +1728,7 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
           },
           () => {
             const actions = customActions();
+            blurInside(panelNode ?? null);
             actions?.apply();
             actions?.close();
           },
@@ -1733,31 +1737,46 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
     ),
     { lazy: true },
   );
-  const filterContext = createMemo(
-    (): GridFilterContext => {
-      const view = props.customFilter;
-      const actions = customActions();
-      return {
-        columnKey: props.columnKey ?? '',
-        title: props.title,
-        value: view?.value(),
-        draft: view?.draft(),
-        setDraft: actions?.setDraft ?? noAction,
-        apply: actions?.apply ?? noAction,
-        clear: actions?.clear ?? noAction,
-        close: actions?.close ?? noAction,
-        footer: footer(),
-        options: view?.options() ?? null,
-        texts: filterTexts(),
-      };
+  // 画面を閉じた後(片付いた後)に、打ち終わりを待つタイマーなどが ctx を初めて読んでも、例外にならず元の列へ効くようにします:
+  //   操作は開いた列のものをふつうの値で持ち、値は読まれる前から計算しておく(片付いた memo は最後の値のまま。lazy の memo や
+  //   createLiveObject は片付いた後の最初の読み取りで親の <Show> の値を読みにいって例外になる)。
+  const customView = createMemo<CustomFilterView | null>((prev) => props.customFilter ?? prev ?? null);
+  const filterTitle = createMemo(() => props.title);
+  const filterValue = createMemo(() => customView()?.value());
+  const filterDraft = createMemo(() => customView()?.draft());
+  const filterOptions = createMemo(() => customView()?.options() ?? null);
+  const createFilterContext = (actions: CustomFilterView['actions']): GridFilterContext => ({
+    columnKey: actions.columnKey,
+    get title() {
+      return filterTitle();
     },
-    { lazy: true },
+    get value() {
+      return filterValue();
+    },
+    get draft() {
+      return filterDraft();
+    },
+    setDraft: actions.setDraft,
+    apply: actions.apply,
+    clear: actions.clear,
+    close: actions.close,
+    get footer() {
+      return footer();
+    },
+    get options() {
+      return filterOptions();
+    },
+    get texts() {
+      return filterTexts();
+    },
+  });
+  const customRender = createMemo(
+    () => ({ render: props.customFilter?.render ?? null, actions: props.customFilter?.actions ?? null }),
+    { equals: sameFields },
   );
-  const liveFilter = createLiveObject(FILTER_CONTEXT_KEYS, filterContext);
-  const customRender = createMemo(() => ({ render: props.customFilter?.render ?? null }), { equals: sameFields });
   const drawnFilter = createMemo((): JSX.Element | undefined => {
-    const { render } = customRender();
-    return render === null ? undefined : render(liveFilter);
+    const { render, actions } = customRender();
+    return render === null || actions === null ? undefined : render(createFilterContext(actions));
   });
   const drawn = createMemo(() => (drawnFilter() ?? null) !== null);
 

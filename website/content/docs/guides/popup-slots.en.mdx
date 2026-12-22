@@ -385,8 +385,12 @@ Rules:
 
 - Pass JSON-able values, **newly created each time** (mutating the previous array and passing it counts as unchanged). They go into `getState()`, and in serverSide they reach the server as they are in `query`.
 - `Enter` in a one-line input puts the draft into effect (except during IME composition). On opening, focus goes to the first input or button of the contents, and `Tab` cycles inside the screen.
+- When you write the contents as a `<form>`, `Enter` is left to that form's submission. Call `preventDefault()` and `ctx.apply()` in `onSubmit`.
 - For parts that appear under `body`, like a date picker, put `data-ssg-filter-keep-open` on that element. Without it, pressing it counts as pressing outside and closes the screen.
 - The frame's width fits the contents. There is no heading and no Clear / Apply row, so place `ctx.texts.title` and `ctx.footer` if you need them.
+- Write `filterValueFormatter` on columns whose values aren't strings (numbers, arrays, objects). Without it the condition's text is "Custom filter".
+- To use options (`ctx.options`) with serverSide, also write `filterOptions` or `getFilterOptions` (they aren't collected from the rows).
+- In the Solid version, read `ctx.draft` and `ctx.value` inside JSX or a function. Reading them at the top of `renderFilter` rebuilds the contents on every change, and the input loses focus. Making it a component, as in `renderFilter: (ctx) => <StatusFilter ctx={ctx} />`, avoids the rebuild. Keep the function outside the memo that rebuilds `columns`.
 - The advanced filter and the AI features (`GridAskBar` and the AI agent tools) don't create conditions for this column (they keep the one in effect).
 
 The list of `ctx` fields is in the [API reference](/en/docs/api/props#rendering-your-own-column-filter-screen-renderfilter--filtervalueformatter--collectfilteroptions).

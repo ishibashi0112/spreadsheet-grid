@@ -2882,7 +2882,7 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
   /**
    * この列の条件の値を文字にする(2.5.0 から。`filterType: 'custom'` の列だけ)。
    * 件数バーのチップ・フィルターの管理・見出しのフィルター欄・印刷の要約に出る。
-   * 書かなければ文字列と数はそのまま、ほかは JSON。
+   * 書かなければ文字列は `"…"`、ほか(数・配列・オブジェクト)は「カスタム条件」。
    */
   filterValueFormatter?: ((value: unknown) => string) | undefined;
   /**

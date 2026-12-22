@@ -4,6 +4,7 @@ import {
   buildFilterOptions,
   isEmptyCustomFilterValue,
   isSameCustomFilterValue,
+  reuseFilterOptions,
   warnIgnoredCustomFilterItems,
 } from './customFilter';
 import { createColumnFilterDescribeOptions, describeColumnFilterValue } from './filterSummary';
@@ -30,6 +31,37 @@ describe('isSameCustomFilterValue', () => {
     const map = new Map([['a', 1]]);
     expect(isSameCustomFilterValue(map, map)).toBe(true);
     expect(isSameCustomFilterValue(map, new Map([['a', 2]]))).toBe(false);
+  });
+  it('自分自身を指す値でも終わる(違うと見なす)', () => {
+    const loop = () => {
+      const value: Record<string, unknown> = {};
+      value.self = value;
+      return value;
+    };
+    expect(isSameCustomFilterValue(loop(), loop())).toBe(false);
+  });
+});
+
+describe('reuseFilterOptions', () => {
+  const retry = () => {};
+  const ready = (values: string[]) =>
+    buildFilterOptions({ status: 'ready', options: values.map((value) => ({ value, label: value })) }, retry);
+  it('中身が同じなら前のもの、一部だけ違えば同じ候補は前の要素を使う', () => {
+    const first = ready(['a', 'b']);
+    expect(reuseFilterOptions(first, ready(['a', 'b']))).toBe(first);
+    const next = reuseFilterOptions(first, ready(['b', 'c']))!;
+    expect(next.items.map((item) => item.value)).toEqual(['b', 'c']);
+    expect(next.items[0]).toBe(first.items[1]);
+    const relabeled = buildFilterOptions({ status: 'ready', options: [{ value: 'a', label: 'A' }] }, retry);
+    expect(reuseFilterOptions(first, relabeled)!.items[0]!.label).toBe('A');
+    expect(reuseFilterOptions(first, ready(['a']))!.items).toHaveLength(1);
+  });
+  it('集めている途中の状態が続く間も前のもの。状態が替われば新しいもの', () => {
+    const collecting = (count: number) => buildFilterOptions({ status: 'collecting', options: Array(count).fill({ value: '', label: '' }) }, retry);
+    const first = collecting(1);
+    expect(reuseFilterOptions(first, collecting(2))).toBe(first);
+    expect(reuseFilterOptions(first, ready(['a']))!.status).toBe('ready');
+    expect(reuseFilterOptions(first, null)).toBeNull();
   });
 });
 

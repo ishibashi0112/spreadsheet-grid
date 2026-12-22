@@ -111,7 +111,7 @@ import {
   type DateTreeRow,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateFilterTree';
 import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
-import { isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
+import { blurInside, isApplyOnEnterTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
@@ -1627,6 +1627,7 @@ export function ColumnFilterPopover({
               customFilter.actions.close();
             }}
             onApply={() => {
+              blurInside(popoverRef.current);
               customFilter.actions.apply();
               customFilter.actions.close();
             }}
@@ -1668,7 +1669,13 @@ export function ColumnFilterPopover({
     //   カレンダーを閉じる等。preventDefault 済み)と、IME の変換中の Escape は除きます。
     // 変更(1.0.1 / AP-17): グリッドが使う Escape はダイアログが閉じないよう先に preventDefault しているので、中の部品が扱ったかは
     //   isEscapePreventedInside で見ます。
-    if (event.key === 'Escape' && !isEscapePreventedInside(event.nativeEvent) && !isImeComposingKeyEvent(event.nativeEvent)) {
+    // 描いた中身が body の下などに出した部品(React のポータル)の Escape は、その部品のものとして扱います。
+    if (
+      event.key === 'Escape' &&
+      (drawnFilter === null || event.currentTarget.contains(event.target as Node)) &&
+      !isEscapePreventedInside(event.nativeEvent) &&
+      !isImeComposingKeyEvent(event.nativeEvent)
+    ) {
       event.preventDefault();
       onRequestClose();
     }
@@ -1680,7 +1687,7 @@ export function ColumnFilterPopover({
       !isImeComposingKeyEvent(event.nativeEvent) &&
       event.target instanceof Node &&
       event.currentTarget.contains(event.target) &&
-      isApplyOnEnterTarget(event.target)
+      isApplyOnEnterTarget(event.target, event.currentTarget)
     ) {
       event.preventDefault();
       customFilter?.actions.apply();

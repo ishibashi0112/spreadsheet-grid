@@ -3666,6 +3666,8 @@ function GridShellBody<T extends object>(
     filterConditions: () => props.filterConditions,
   });
   const FilterPopoverHost = initialFeatures.filtering?.FilterPopoverHost;
+  // 今の columns(隠した列も含む。列フィルターを使わない表では null)。無くなった列へ遅れて届いた ctx.apply を捨てるため。
+  const filterableColumns = createMemo(() => (columnFilterEnabled() ? columns() : null));
   const filteringFeature = initialFeatures.filtering;
 
   // ── 見出しのフィルター欄(1.17.0。機能 features/headerFilters) ──
@@ -7062,6 +7064,7 @@ function GridShellBody<T extends object>(
             views={filterPopoverViews}
             rows={filterCandidateRows()}
             columnFilters={columnFilters()}
+            filterableColumns={filterableColumns()}
             globalFilterText={globalFilterText()}
             getFilterOptions={props.getFilterOptions as never}
             isServerSide={isServerSide()}

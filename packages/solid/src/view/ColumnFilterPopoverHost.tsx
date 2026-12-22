@@ -43,10 +43,11 @@ import {
   buildFilterOptions,
   hasCustomFilterView,
   readCustomFilterValue,
+  reuseFilterOptions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
-import type { ColumnFilterValue } from '@ishibashi0112/spreadsheet-grid-core';
+import type { ColumnFilterValue, GridFilterOptions } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { connectController } from '../primitives/controller';
 import { createExternalStoreSignal } from '../primitives/externalStore';
@@ -67,6 +68,8 @@ export type ColumnFilterPopoverHostProps<T extends object> = {
   // 候補を集める行(ラベル行を除いたデータの行)。
   rows: T[];
   columnFilters: Record<string, ColumnFilterValue>;
+  // 今の columns(隠した列も含む。列フィルターを使わない表では null)。
+  filterableColumns: readonly { key: string }[] | null;
   globalFilterText: string;
   getFilterOptions?: AsyncSelectOptionsFetch<T> | undefined;
   isServerSide: boolean;
@@ -203,6 +206,7 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     // 追加(2.5.0 / 列の自前のフィルター画面)
     readPopoverState: filterPopover.readState,
     updateCustomDraft: filterPopover.updateCustomDraft,
+    filterableColumns: props.filterableColumns,
   }), 'render', 'filterPopoverCommands');
 
   const texts = () => props.localeTexts as FilteringTexts;
@@ -261,10 +265,11 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     const draft = filterPopover.state()?.customDraft ?? null;
     return draft === null ? customFilterValue() : draft.value;
   });
-  const customFilterOptions = createMemo(() => {
+  // 集め直しても中身が同じなら前の候補のまま(描いた候補のボタンを作り直さず、フォーカスも残る)。
+  const customFilterOptions = createMemo<GridFilterOptions | null>((prev) => {
     const column = openedColumn();
     return column !== null && usesFilterOptions(column, openedType())
-      ? buildFilterOptions(optionsResult(), usesAsyncOptions() ? asyncSource.retry : undefined)
+      ? reuseFilterOptions(prev, buildFilterOptions(optionsResult(), usesAsyncOptions() ? asyncSource.retry : undefined))
       : null;
   });
   const customFilter = createMemo<CustomFilterView | null>(() => {

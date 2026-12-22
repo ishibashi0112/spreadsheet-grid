@@ -253,6 +253,8 @@ export type FilterPopoverContentFeatureArgs<T extends object> = {
   views: FilterPopoverViews | null;
   rows: T[];
   columnFilters: Record<string, ColumnFilterValue>;
+  // 今の columns(隠した列も含む。列フィルターを使わない表では null)。
+  filterableColumns: readonly { key: string }[] | null;
   globalFilterText: string;
   getFilterOptions: SpreadsheetGridProps<T>['getFilterOptions'];
   isServerSide: boolean;

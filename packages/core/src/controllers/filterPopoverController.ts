@@ -316,6 +316,9 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     }
     stopCustomWatch();
     customWatchedPanel = panel;
+    // 見張る前に中身が自分でフォーカスを取っていた(autoFocus)ときは、focusin が来ないのでここで控えます。
+    const focused = getActiveElement(panel);
+    customFocused = focused !== panel && panel.contains(focused) ? focused : null;
     const onFocusIn = (event: FocusEvent) => {
       customFocused = event.target instanceof Element ? event.target : null;
     };

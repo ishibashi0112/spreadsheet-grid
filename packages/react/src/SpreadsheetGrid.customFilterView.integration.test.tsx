@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
 import type { GridColumn, GridFilterContext, GridFilterState, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
@@ -315,5 +316,120 @@ describe('列の自前のフィルター画面: フォーカスと、書かな�
     expect(panel()?.style.width).toBe('240px');
     expect(panel()?.querySelector('.ssg-filter-title')?.textContent).toBe('列フィルター: 状態');
     expect(document.activeElement).toBe(panel()?.querySelector('input'));
+  });
+});
+
+// 追加(2.5.0 / 別視点の見直し R3-2 / R3-4〜R3-6 / R3-11)。
+describe('列の自前のフィルター画面: 見直しで直したもの', () => {
+  it('autoFocus の要素が描き直しで消えても、フォーカスをパネルへ戻す', async () => {
+    const { open } = renderGrid([
+      statusColumn({
+        renderFilter: (next) =>
+          next.value === undefined ? (
+            <button type="button" autoFocus onClick={() => next.apply(['受付'])}>
+              受付だけ
+            </button>
+          ) : (
+            <span>受付</span>
+          ),
+      }),
+    ]);
+    await open('status');
+    expect(document.activeElement).toBe(button('受付だけ'));
+    act(() => button('受付だけ').click());
+    await wait(0);
+    expect(document.activeElement).toBe(panel());
+  });
+
+  it('遅れて呼んだ apply は、隠した列には効き、消えた列とフィルターを切った表には効かない', async () => {
+    const { open, ref, rerender } = renderGrid([priceColumn(), statusColumn()]);
+    await open('price');
+    const late = ctx!;
+    const grid = (columns: GridColumn<Row>[], enableColumnFilter: boolean) => (
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={ROWS}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        enableColumnFilter={enableColumnFilter}
+      />
+    );
+    const filters = () => ref.current?.getState().filters.columnFilters;
+    rerender(grid([statusColumn()], true));
+    act(() => late.apply({ min: 300 }));
+    expect(filters()).toEqual({});
+    rerender(grid([priceColumn(), statusColumn()], false));
+    act(() => late.apply({ min: 300 }));
+    expect(filters()).toEqual({});
+    rerender(grid([priceColumn({ visible: false }), statusColumn()], true));
+    act(() => late.apply({ min: 300 }));
+    expect(filters()).toEqual({ price: { kind: 'custom', value: { min: 300 } } });
+  });
+
+  it('onBlur で setDraft する欄の値も、footer の「適用」で効く', async () => {
+    const { open, shown } = renderGrid([
+      priceColumn({
+        renderFilter: (next) => (
+          <div>
+            <input aria-label="下限" defaultValue="" onBlur={(event) => next.setDraft({ min: Number(event.target.value) })} />
+            {next.footer}
+          </div>
+        ),
+      }),
+    ]);
+    await open('price');
+    const input = panel()!.querySelector('input')!;
+    expect(document.activeElement).toBe(input);
+    act(() => {
+      input.value = '300';
+      fireEvent.pointerDown(button('適用'), { button: 0 });
+    });
+    expect(shown()).toBe(2);
+    expect(panel()).toBeNull();
+  });
+
+  it('中身の <form> の中の Enter は、form の送信に任せる', async () => {
+    const { open, shown } = renderGrid([
+      priceColumn({
+        renderFilter: (next) => (
+          <form>
+            <input aria-label="下限" onChange={(event) => next.setDraft({ min: Number(event.target.value) })} />
+          </form>
+        ),
+      }),
+    ]);
+    await open('price');
+    const input = panel()!.querySelector('input')!;
+    act(() => {
+      fireEvent.change(input, { target: { value: '300' } });
+    });
+    let notPrevented = false;
+    act(() => {
+      notPrevented = fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(notPrevented).toBe(true);
+    expect(shown()).toBe(4);
+  });
+
+  it('body の下に出した部品の Escape では画面を閉じない', async () => {
+    const { open } = renderGrid([
+      statusColumn({
+        renderFilter: () => (
+          <div>
+            <button type="button">開く</button>
+            {createPortal(<button type="button" data-testid="outside" data-ssg-filter-keep-open />, document.body)}
+          </div>
+        ),
+      }),
+    ]);
+    await open('status');
+    act(() => {
+      fireEvent.keyDown(document.querySelector('[data-testid="outside"]')!, { key: 'Escape' });
+    });
+    expect(panel()).not.toBeNull();
+    act(() => {
+      fireEvent.keyDown(button('開く'), { key: 'Escape' });
+    });
+    expect(panel()).toBeNull();
   });
 });

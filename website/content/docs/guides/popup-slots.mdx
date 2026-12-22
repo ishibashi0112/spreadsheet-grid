@@ -385,8 +385,12 @@ const columns: GridColumn<Order>[] = [
 
 - 値は JSON にできる形で、**新しく作って渡します**(前の配列を書き換えて渡すと、変わっていないと見なします)。値は `getState()` に入り、serverSide では `query` でサーバーへそのまま届きます。
 - 1 行の入力欄の `Enter` は打ちかけを効かせます(IME の変換中を除く)。開いたときのフォーカスは中身の最初の入力欄かボタンに入り、`Tab` は画面の中を回ります。
+- 中身を `<form>` で書いたときの `Enter` は、その form の送信に任せます。`onSubmit` で `preventDefault()` して `ctx.apply()` を呼びます。
 - 日付のピッカーのように `body` の下へ出る部品は、その要素に `data-ssg-filter-keep-open` を付けます。付けないと、押したときに画面の外を押したと見なして閉じます。
 - 枠の幅は中身に合わせます。見出しと「クリア」「適用」の行は付かないので、要るなら `ctx.texts.title` と `ctx.footer` を置きます。
+- 文字列でない値(数・配列・オブジェクト)を使う列には `filterValueFormatter` を書きます。書かないと、条件の文字は「カスタム条件」になります。
+- serverSide で候補(`ctx.options`)を使うときは、`filterOptions` か `getFilterOptions` も書きます(行の値からは集めません)。
+- Solid 版では、`ctx.draft` や `ctx.value` を JSX か関数の中で読みます。`renderFilter` の本体の一番上で読むと、変わるたびに中身を作り直して入力欄のフォーカスが外れます。`renderFilter: (ctx) => <StatusFilter ctx={ctx} />` のように部品にすると作り直しません。関数は `columns` を作り直す memo の外に置きます。
 - 詳細フィルターと AI(`GridAskBar` と AI エージェントの道具)は、この列の条件を作りません(掛かっている条件は残します)。
 
 `ctx` の項目の一覧は [API リファレンス](/docs/api/props#列の自前のフィルター画面を描くrenderfilter--filtervalueformatter--collectfilteroptions)にあります。

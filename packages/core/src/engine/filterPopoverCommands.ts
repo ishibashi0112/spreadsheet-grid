@@ -184,6 +184,8 @@ export type FilterPopoverCommandsArgs<T extends object> = {
   // 追加(2.5.0 / 列の自前のフィルター画面): 今の開閉の状態(描いた時点ではなく、呼んだ時点のもの)と、打ちかけの書き換え。
   readPopoverState?: (() => { columnKey: string; customDraft: { value: unknown } | null } | null) | undefined;
   updateCustomDraft?: ((draft: { value: unknown } | null) => void) | undefined;
+  // 今の columns(隠した列も含む。列フィルターを使わない表では null)。ここに無い列へ遅れて呼んだ apply は何もしません。
+  filterableColumns?: readonly { key: string }[] | null | undefined;
   patchDrafts?:
     | ((patch: {
         numberDraft?: NumberFilterConditionDraft | null;
@@ -663,7 +665,10 @@ export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverC
       return state !== null && state.columnKey === columnKey ? state : null;
     };
     const commit = (value: unknown) => {
-      const { dispatch, updateCustomDraft } = requireArgs();
+      const { dispatch, updateCustomDraft, filterableColumns } = requireArgs();
+      if (filterableColumns !== undefined && !filterableColumns?.some((column) => column.key === columnKey)) {
+        return;
+      }
       if (readState() !== null) {
         updateCustomDraft?.(null);
       }

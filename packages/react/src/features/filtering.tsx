@@ -249,6 +249,7 @@ const useFilterPopoverContent = <T extends object,>({
   views,
   rows,
   columnFilters,
+  filterableColumns,
   globalFilterText,
   getFilterOptions,
   isServerSide,
@@ -399,6 +400,7 @@ const useFilterPopoverContent = <T extends object,>({
       patchDrafts: patchFilterPopoverDrafts,
       readPopoverState: () => readFilterPopoverSnapshot().state,
       updateCustomDraft: updateFilterPopoverCustomDraft,
+      filterableColumns,
     },
   );
   const {
