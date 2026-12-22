@@ -77,7 +77,16 @@ export const toContextMenuSlotItems = (
       return { kind: 'label', id, label: item.label };
     }
     if (item.kind === 'custom') {
-      return { kind: 'custom', id, content: item.render({ close }) };
+      // 中身は読んだときに作ります(口が使わない項目や、口が undefined を返して内製の中身に戻るときに、利用側の render を
+      //   余分に呼ばない。Solid 版では読んだ側の持ち主の下で作られ、一緒に片付く。2.4.0 の見直し)。
+      const render = item.render;
+      return {
+        kind: 'custom',
+        id,
+        get content() {
+          return render({ close });
+        },
+      };
     }
     return toContextMenuSlotAction(item, index, close, invoke);
   });

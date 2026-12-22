@@ -5,10 +5,15 @@ import { For, createSignal, flush } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
-import type { GridCalendarContext, GridOptionContext } from '@ishibashi0112/spreadsheet-grid-core';
+import type {
+  GridCalendarContext,
+  GridFindBarContext,
+  GridNoteEditorContext,
+  GridOptionContext,
+} from '@ishibashi0112/spreadsheet-grid-core';
 import { FilterDateField } from './view/FilterDateField';
 import { FilterDateColumnContext, PopupSlotsContext, type PopupSlots } from './context/popupSlots';
-import { SpreadsheetGrid, type GridColumn } from './index';
+import { SpreadsheetGrid, type GridColumn, type GridMenuContext, type SpreadsheetGridHandle } from './index';
 
 beforeAll(() => {
   installJsdomLayoutStubs({ width: 800, height: 400 });
@@ -176,5 +181,189 @@ describe('renderOption(Solid 版)', () => {
     flush();
     expect(active()).toEqual(['false', 'true']);
     expect(renderOption.mock.calls.length).toBe(calls);
+  });
+});
+
+// 追加(2.4.0 / ポップアップの差し替え口の 2 回目。別視点の見直し 高-1 / 高-2 / 中-1 / 中-2): 描く関数の本体で ctx の関数や文言を
+//   分割代入しても、打つたびに中身を作り直さない(作り直すと入力欄のフォーカスと IME が外れる)。
+type FindRow = { id: number; name: string };
+const findRows: FindRow[] = [
+  { id: 1, name: 'alpha' },
+  { id: 2, name: 'alps' },
+  { id: 3, name: 'beta' },
+];
+const findColumns: GridColumn<FindRow>[] = [
+  { key: 'id', title: 'ID', width: 60 },
+  { key: 'name', title: '名前', width: 140, editable: true, editor: { type: 'text' } },
+];
+const settle = async () => {
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  flush();
+};
+
+describe('2 回目の口の ctx(Solid 版)', () => {
+  it('renderFindBar: 関数と文言を本体で読んでも、打つたびに作り直さずフォーカスが残る(高-1)', async () => {
+    const renderFindBar = vi.fn((ctx: GridFindBarContext): JSX.Element => {
+      const { next, prev, close, texts } = ctx;
+      return (
+        <div class="my-find">
+          {ctx.input}
+          <span class="my-count">{ctx.countText}</span>
+          <button type="button" class="my-prev" aria-label={texts.previous} onClick={() => prev()} />
+          <button type="button" class="my-next" aria-label={texts.next} onClick={() => next()} />
+          <button type="button" class="my-close" aria-label={texts.close} onClick={() => close()} />
+        </div>
+      );
+    });
+    let handle: SpreadsheetGridHandle<FindRow> | undefined;
+    const { container } = render(() => (
+      <SpreadsheetGrid<FindRow>
+        rows={findRows}
+        columns={findColumns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={() => {}}
+        find
+        renderFindBar={renderFindBar}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    flush();
+    handle?.openFind();
+    await settle();
+    const input = container.querySelector<HTMLInputElement>('.my-find .ssg-find-bar-input')!;
+    input.focus();
+    const calls = renderFindBar.mock.calls.length;
+    for (const text of ['a', 'al', 'alp']) {
+      fireEvent.input(input, { target: { value: text } });
+      await settle();
+    }
+    expect(container.querySelector('.my-count')?.textContent).toBe('1 / 2');
+    expect(renderFindBar.mock.calls.length).toBe(calls);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('置換の段: scope と texts を本体で読んでも、置換の入力欄で打つたびに作り直さない(高-2)', async () => {
+    const renderFindBar = vi.fn((ctx: GridFindBarContext): JSX.Element => {
+      const replace = ctx.replace;
+      const scope = replace?.scope;
+      const texts = replace?.texts;
+      return (
+        <div class="my-find">
+          {ctx.input}
+          <div class="my-replace">
+            {replace?.input}
+            <span class="my-scope">{scope?.enabled ? 'on' : 'off'}</span>
+            <span class="my-replace-label">{texts?.replace}</span>
+          </div>
+        </div>
+      );
+    });
+    let handle: SpreadsheetGridHandle<FindRow> | undefined;
+    const { container } = render(() => (
+      <SpreadsheetGrid<FindRow>
+        rows={findRows}
+        columns={findColumns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={() => {}}
+        find={{ replace: true }}
+        renderFindBar={renderFindBar}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    flush();
+    handle?.openFind({ query: 'al', replace: true });
+    await settle();
+    const replaceInput = container.querySelectorAll<HTMLInputElement>('.my-find input')[1]!;
+    replaceInput.focus();
+    const calls = renderFindBar.mock.calls.length;
+    for (const text of ['o', 'ob', 'obe']) {
+      fireEvent.input(replaceInput, { target: { value: text } });
+      await settle();
+    }
+    expect(replaceInput.value).toBe('obe');
+    expect(renderFindBar.mock.calls.length).toBe(calls);
+    expect(document.activeElement).toBe(replaceInput);
+  });
+
+  it('renderNoteEditor: 関数と文言を本体で読んでも作り直さず、包まずに渡した関数で保存できる(中-1)', async () => {
+    const renderNoteEditor = vi.fn((ctx: GridNoteEditorContext): JSX.Element => {
+      const { save, cancel, texts } = ctx;
+      return (
+        <div class="my-note">
+          {ctx.input}
+          <button type="button" class="my-cancel" onClick={() => cancel()}>
+            {texts.close}
+          </button>
+          <button type="button" class="my-save" onClick={() => save()}>
+            {texts.save}
+          </button>
+        </div>
+      );
+    });
+    const onCellNotesChange = vi.fn();
+    let handle: SpreadsheetGridHandle<FindRow> | undefined;
+    render(() => (
+      <SpreadsheetGrid<FindRow>
+        rows={findRows}
+        columns={findColumns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={() => {}}
+        cellNotes={[]}
+        onCellNotesChange={onCellNotesChange}
+        renderNoteEditor={renderNoteEditor}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    flush();
+    handle?.openCellNote(0, 1);
+    await settle();
+    const textarea = document.querySelector<HTMLTextAreaElement>('.my-note textarea')!;
+    expect(document.activeElement).toBe(textarea);
+    const calls = renderNoteEditor.mock.calls.length;
+    textarea.value = 'メモ';
+    fireEvent.input(textarea);
+    await settle();
+    expect(renderNoteEditor.mock.calls.length).toBe(calls);
+    expect(document.activeElement).toBe(textarea);
+    fireEvent.click(document.querySelector('.my-save')!);
+    await settle();
+    expect(onCellNotesChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('renderMenu が undefined を返す右クリックのメニューでは、custom の項目の render を 1 回だけ呼ぶ(中-2)', async () => {
+    const { preloadGridPopups } = await import('./index');
+    await preloadGridPopups();
+    const customRender = vi.fn((): JSX.Element => <span class="my-custom">custom</span>);
+    const renderMenu = vi.fn((ctx: GridMenuContext<FindRow>): JSX.Element | undefined =>
+      ctx.menu === 'column' ? <div class="my-menu" /> : undefined,
+    );
+    const { container } = render(() => (
+      <SpreadsheetGrid<FindRow>
+        rows={findRows}
+        columns={findColumns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={() => {}}
+        enableContextMenu
+        getContextMenuItems={() => [
+          { kind: 'action', id: 'a', label: 'A', onSelect: () => {} },
+          { kind: 'custom', id: 'c', render: customRender },
+        ]}
+        renderMenu={renderMenu}
+      />
+    ));
+    flush();
+    const cell = container.querySelector<HTMLElement>('.ssg-body-row[data-row-index="0"] [data-ssg-col-key="name"]')!;
+    fireEvent.contextMenu(cell, { button: 2, clientX: 40, clientY: 40 });
+    await settle();
+    expect(document.querySelectorAll('.my-custom')).toHaveLength(1);
+    expect(customRender).toHaveBeenCalledTimes(1);
+    expect(renderMenu).toHaveBeenCalled();
   });
 });

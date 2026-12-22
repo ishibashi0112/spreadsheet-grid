@@ -171,6 +171,52 @@ export const findMenuItems = (panel: ParentNode, itemSelector: string = MENU_ITE
 export const MENU_PANEL_CUSTOM_CLASS = 'ssg-menu-panel--custom';
 export const isCustomMenuPanel = (panel: Element): boolean => panel.classList.contains(MENU_PANEL_CUSTOM_CLASS);
 
+// 追加(2.4.0 の見直し): 描いた中身の枠(中身の幅)の大きさが開いた後に変わったら(その場で広げた小メニュー・後から出した文・
+//   非同期で増えた項目)、置き直します。見張るのは描いた中身の枠だけで、開いている間だけ。ResizeObserver の知らせの中では
+//   置き直さず、次のフレームで置き直します(BR-1 と同じ。知らせの中で store へ書くと描き直しが同じフレームに重なる)。
+export type PanelResizeWatch = {
+  // 見張る要素(null で外す)。同じ要素なら何もしない。
+  observe: (panel: Element | null) => void;
+  disconnect: () => void;
+};
+export const createPanelResizeWatch = (onResize: () => void): PanelResizeWatch => {
+  let observer: ResizeObserver | null = null;
+  let observed: Element | null = null;
+  let frame: number | null = null;
+  const disconnect = () => {
+    observer?.disconnect();
+    observer = null;
+    observed = null;
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+      frame = null;
+    }
+  };
+  return {
+    observe: (panel) => {
+      if (panel === observed) {
+        return;
+      }
+      disconnect();
+      if (panel === null || typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      observed = panel;
+      observer = new ResizeObserver(() => {
+        if (frame !== null) {
+          return;
+        }
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          onResize();
+        });
+      });
+      observer.observe(panel);
+    },
+    disconnect,
+  };
+};
+
 export const handleMenuKeyNavigation = (
   panel: HTMLElement,
   event: KeyboardEvent,

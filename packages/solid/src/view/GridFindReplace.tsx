@@ -279,10 +279,29 @@ export function createFindReplaceSlot(args: FindReplaceSlotArgs): { context: Gri
     }
   };
   const scopeSet = (enabled: boolean) => args.onScopeChange(enabled);
+  // 入れ子のオブジェクト(scope / texts)は中身が変わったときだけ作り直します。打つたびに作ると、描く関数の本体で
+  //   `ctx.replace.texts` などを読む書き方が 1 文字ごとに中身を作り直し、置換の入力欄のフォーカスが外れます(2.4.0 の見直し)。
+  const scope = createMemo(
+    (): GridFindReplaceContext['scope'] => ({ enabled: args.scopeEnabled(), set: scopeSet }),
+    { lazy: true, equals: sameFields },
+  );
+  const slotTexts = createMemo(
+    (): GridFindReplaceContext['texts'] => {
+      const localeTexts = texts();
+      return {
+        toggle: args.snapshot().expanded ? localeTexts.findReplaceHide : localeTexts.findReplaceShow,
+        toggleHint: localeTexts.findReplaceToggleHint,
+        replace: localeTexts.findReplace,
+        replaceHint: localeTexts.findReplaceHint,
+        replaceAll: localeTexts.findReplaceAll,
+        inSelection: localeTexts.findInSelection,
+      };
+    },
+    { lazy: true, equals: sameFields },
+  );
   const context = createMemo(
     (): GridFindReplaceContext => {
       const snapshot = args.snapshot();
-      const localeTexts = texts();
       const text = message();
       return {
         open: snapshot.expanded,
@@ -292,16 +311,9 @@ export function createFindReplaceSlot(args: FindReplaceSlotArgs): { context: Gri
         running: snapshot.running,
         replace,
         replaceAll,
-        scope: { enabled: args.scopeEnabled(), set: scopeSet },
+        scope: scope(),
         message: text.length > 0 ? text : null,
-        texts: {
-          toggle: snapshot.expanded ? localeTexts.findReplaceHide : localeTexts.findReplaceShow,
-          toggleHint: localeTexts.findReplaceToggleHint,
-          replace: localeTexts.findReplace,
-          replaceHint: localeTexts.findReplaceHint,
-          replaceAll: localeTexts.findReplaceAll,
-          inSelection: localeTexts.findInSelection,
-        },
+        texts: slotTexts(),
       };
     },
     { lazy: true },

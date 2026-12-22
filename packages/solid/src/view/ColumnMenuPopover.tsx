@@ -28,6 +28,7 @@ import { useGridPortal } from '../context/portal';
 import { useFeatureLocaleText } from '../context/localeText';
 import { MENU_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
 import { createLiveObject } from '../primitives/liveObject';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 
@@ -226,6 +227,8 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
   // 追加(2.4.0 / 2 回目): メニューの中身・項目の中身を描く口(書かない表は今の中身)。ctx は読んだときに今の値(renderTopBar と
   //   同じ形)。中身が undefined なら今の中身。描いた中身の枠は中身の幅に合わせます。
   const popupSlots = usePopupSlots();
+  // 文言は項目が作り直されても同じものを渡します(描く関数の本体で `ctx.texts` を読む書き方が中身を作り直さないように)。
+  const menuTexts = createMemo((): GridMenuContext<object>['texts'] => ({ close: texts().close }), { lazy: true, equals: sameFields });
   const menuContext = createMemo(
     (): GridMenuContext<object> => ({
       menu: 'column',
@@ -234,7 +237,7 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
       items: items(),
       params: null,
       close: props.onRequestClose,
-      texts: { close: texts().close },
+      texts: menuTexts(),
     }),
     { lazy: true },
   );

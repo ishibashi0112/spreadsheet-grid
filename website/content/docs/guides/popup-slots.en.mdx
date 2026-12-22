@@ -156,9 +156,9 @@ const renderNoteEditor = (ctx: GridNoteEditorContext) => (
   <div className="note">
     <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
     {ctx.input}
-    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
-    <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
-    {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
   </div>
 );
 
@@ -196,9 +196,9 @@ const renderNoteEditor = (ctx: GridNoteEditorContext) => (
   <div class="note">
     <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
     {ctx.input}
-    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
-    <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
-    {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+    {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+    <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+    {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
   </div>
 );
 
@@ -220,10 +220,10 @@ To render the whole menu contents with `renderMenu`, lay out `ctx.items`; draw p
 Rules:
 
 - **Make pressable menu items buttons with `role="menuitem"`.** `↑` `↓` `Home` `End` move through elements with these roles, skipping ones that can't be pressed (`disabled` / `aria-disabled="true"`). The grid puts `role="menu"` and the accessible name on the frame.
-- **Place `ctx.input` exactly once** (the note editor and the find bar; don't move it elsewhere on re-render). If you put your own `<input>` there, what you type doesn't reach the grid. In the note editor, `Tab` moves through the pressable parts inside, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) or an outside press saves.
+- **Place `ctx.input` exactly once** (the note editor and the find bar; don't move it elsewhere on re-render). If you put your own `<input>` there, what you type doesn't reach the grid. In the note editor, `Tab` moves through the pressable parts inside, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) or an outside press saves. Switching between drawing and not drawing (returning `undefined`) while it is open recreates the input, so half-typed text and focus are lost.
 - **Take accessible names from `ctx`** (`title` / `texts` / `item.label`). The grid keeps the announcements of counts, replace notices and the note hint in hidden text, so don't add `aria-live` to your contents.
 - The frame of drawn contents fits the contents (menus and the note editor up to the viewport width - 16px, the find bar up to the table width - 20px).
-- In the Solid version, write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0 JSX renders `true` as an attribute without a value).
+- In the Solid version, write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0 JSX renders `true` as an attribute without a value). Wrap the functions of `ctx`, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED`).
 
 ## How this differs from other slots
 

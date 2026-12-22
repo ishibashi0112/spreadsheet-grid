@@ -18,6 +18,7 @@ import { useGridPortal } from '../context/portal';
 import { useGridLocaleText } from '../context/localeText';
 import { MENU_CONTEXT_KEYS, usePopupSlots, type PopupSlots } from '../context/popupSlots';
 import { createLiveObject } from '../primitives/liveObject';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 import { callInOwnFrame } from '../primitives/userCallback';
@@ -60,6 +61,10 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
     const params = props.params;
     return params != null && params.target.type === 'cell' ? params.target.column.key : null;
   });
+  const menuTexts = createMemo(
+    (): GridMenuContext<object>['texts'] => ({ close: localeTexts().close }),
+    { lazy: true, equals: sameFields },
+  );
   const menuContext = createMemo(
     (): GridMenuContext<object> => ({
       menu: 'cell',
@@ -68,7 +73,7 @@ export function CellContextMenuPopover(props: CellContextMenuPopoverProps) {
       items: toContextMenuSlotItems(props.items, props.onRequestClose, invokeInOwnFrame),
       params: props.params ?? null,
       close: props.onRequestClose,
-      texts: { close: localeTexts().close },
+      texts: menuTexts(),
     }),
     { lazy: true },
   );

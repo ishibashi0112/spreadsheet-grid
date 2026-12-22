@@ -2047,9 +2047,9 @@ You can render the contents of the right-click menu, the column menu, the note e
     <div className="my-note">
       <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
       {ctx.input}
-      {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
-      <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
-      {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+      {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+      <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+      {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
     </div>
   )}
 />
@@ -2059,7 +2059,7 @@ An example that renders the whole menu with `renderMenu` (pressable items use `r
 
 ```tsx
 const menuButton = (item: GridMenuActionItem) => (
-  <button key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} disabled={item.disabled} onClick={item.select}>
+  <button key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} disabled={item.disabled} onClick={() => item.select()}>
     {item.label}
     {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
   </button>
@@ -2089,17 +2089,17 @@ An example that renders the find bar contents with `renderFindBar` (the replace 
 ```tsx
 renderFindBar={(ctx) => (
   <div className="my-find">
-    {ctx.replace ? <button type="button" aria-expanded={ctx.replace.open} onClick={ctx.replace.toggle}>{ctx.replace.texts.toggle}</button> : null}
+    {ctx.replace ? <button type="button" aria-expanded={ctx.replace.open} onClick={() => ctx.replace?.toggle()}>{ctx.replace.texts.toggle}</button> : null}
     {ctx.input}
     <span>{ctx.countText}</span>
-    <button type="button" aria-label={ctx.texts.previous} onClick={ctx.prev}>↑</button>
-    <button type="button" aria-label={ctx.texts.next} onClick={ctx.next}>↓</button>
-    <button type="button" aria-label={ctx.texts.close} onClick={ctx.close}>×</button>
+    <button type="button" aria-label={ctx.texts.previous} onClick={() => ctx.prev()}>↑</button>
+    <button type="button" aria-label={ctx.texts.next} onClick={() => ctx.next()}>↓</button>
+    <button type="button" aria-label={ctx.texts.close} onClick={() => ctx.close()}>×</button>
     {ctx.replace?.open ? (
       <div className="my-replace">
         {ctx.replace.input}
-        <button type="button" disabled={!ctx.replace.canReplace} onClick={ctx.replace.replace}>{ctx.replace.texts.replace}</button>
-        <button type="button" onClick={ctx.replace.replaceAll}>{ctx.replace.texts.replaceAll}</button>
+        <button type="button" disabled={!ctx.replace.canReplace} onClick={() => ctx.replace?.replace()}>{ctx.replace.texts.replace}</button>
+        <button type="button" onClick={() => ctx.replace?.replaceAll()}>{ctx.replace.texts.replaceAll}</button>
         <label><input type="checkbox" checked={ctx.replace.scope.enabled} onChange={(event) => ctx.replace?.scope.set(event.currentTarget.checked)} /> {ctx.replace.texts.inSelection}</label>
         {ctx.replace.message ? <span>{ctx.replace.message}</span> : null}
       </div>
@@ -2114,7 +2114,7 @@ The `ctx` of `renderMenu` (`GridMenuContext<T>`):
 | --- | --- | --- |
 | `menu` / `columnKey` | `'cell' \| 'column'` / `string \| null` | Which menu it is, and the column key (for the right-click menu the column of the pressed cell; `null` on row numbers). |
 | `title` | `string` | The column name for the column menu, the accessible name for the right-click menu (「セルのメニュー」"Cell menu" / 「行のメニュー」"Row menu"). The grid puts it on the frame's `aria-label`. |
-| `items` | `readonly GridMenuItem[]` | The items to show (in order). `kind` is `'action'` (a pressable item), `'submenu'` (the column pin submenu; its `items` are "don't pin / pin left / pin right"), `'separator'`, `'label'` (a heading) or `'custom'` (the contents `content` of a `custom` item from `getContextMenuItems`). |
+| `items` | `readonly GridMenuItem[]` | The items to show (in order). `kind` is `'action'` (a pressable item), `'submenu'` (the column pin submenu; its `items` are "don't pin / pin left / pin right"), `'separator'`, `'label'` (a heading) or `'custom'` (the contents `content` of a `custom` item from `getContextMenuItems`; `content` calls `render` when read). |
 | `params` | `GridContextMenuParams<T> \| null` | The context of the right-click menu (the same as what `getContextMenuItems` receives). `null` for the column menu. |
 | `close()` / `texts.close` | function / `string` | Closes and returns focus to the grid; the text of a close button. |
 
@@ -2149,10 +2149,10 @@ The `ctx` of `renderFindBar` (`GridFindBarContext`):
 | `replace` | `GridFindReplaceContext \| null` | The replace row (only when replacing is available with `find={{ replace: true }}`; otherwise `null`). `open` / `toggle()` (whether it is open, open and close), `input` (the input for the replacement text; place it once while open), `canReplace` / `running`, `replace()` (replaces the current match and moves on) / `replaceAll()`, `scope` (`{ enabled, set(enabled) }`; "In selection"; turning it on without two or more selected cells does not turn it on and shows a notice), `message` (the replace notice; `null` when none), `texts` (`toggle` / `toggleHint` / `replace` / `replaceHint` / `replaceAll` / `inSelection`). |
 
 - **Pressable menu items are `<button type="button" role="menuitem">`** (choice items `role="menuitemradio"` with `aria-checked`) and call `item.select()` when pressed. ↑↓ / `Home` / `End` move through elements with these roles, skipping ones that cannot be pressed (`disabled` / `aria-disabled="true"`). The grid puts `role="menu"` and `aria-label` on the frame.
-- **Place `ctx.input` only once** (notes and the find bar; do not move it elsewhere on a re-render). If you place your own `<input>`, what is typed does not reach the grid. In the note editor `Tab` moves through the pressable parts inside it, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) and pressing outside save. In the find bar `Escape` closes it from anywhere in the bar.
+- **Place `ctx.input` only once** (notes and the find bar; do not move it elsewhere on a re-render). If you place your own `<input>`, what is typed does not reach the grid. In the note editor `Tab` moves through the pressable parts inside it, `Escape` cancels, and `Ctrl+Enter` (`⌘+Enter` on Mac) and pressing outside save. In the find bar `Escape` closes it from anywhere in the bar. Switching between rendering and not rendering (returning `undefined`) while the popup is open recreates the input, so half-typed text and focus are lost.
 - **Take accessible names from `ctx`** (`title` / `texts` / `item.label`). The grid keeps the announcements of counts, replace notices and the note hint in invisible text, so you do not need to add `aria-live` to your contents.
 - The frame of rendered contents fits the contents (up to the viewport width - 16px for menus and the note editor, and the grid width - 20px for the find bar). Grids that do not use these slots and popups whose render function returned `undefined` stay as before.
-- The Solid version uses the same names and shapes, and the fields of `ctx` give the current value when read (like `renderCell`). Read them inside JSX and the contents follow the count and the opening and closing of the replace row. Write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0's JSX writes `true` as an attribute with no value).
+- The Solid version uses the same names and shapes, and the fields of `ctx` give the current value when read (like `renderCell`). Read them inside JSX and the contents follow the count and the opening and closing of the replace row. Write `aria-checked` / `aria-expanded` as the strings `'true'` / `'false'` (Solid 2.0's JSX writes `true` as an attribute with no value). Wrap the functions of `ctx` when passing them, as in `onClick={() => ctx.save()}` (writing `onClick={ctx.save}` gives the development notice `STRICT_READ_UNTRACKED` for reading a value in an event handler).
 
 ## Per-part slots (`classNames` / `GridSlotProps`)
 

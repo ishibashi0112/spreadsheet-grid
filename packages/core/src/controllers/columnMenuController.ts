@@ -16,6 +16,7 @@ import {
   handleMenuKeyNavigation,
   findMenuItems,
   isCustomMenuPanel,
+  createPanelResizeWatch,
   MENU_ITEM_SELECTOR,
   isInsideGridRoot,
   isFocusInPopupOpenedFromMenu,
@@ -126,10 +127,12 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       cancelAnimationFrame(measureFrame);
       measureFrame = null;
     }
+    resizeWatch.disconnect();
     bindings.detach();
     store.setSnapshot({ columnKey: null, layout: null });
   };
 
+  const resizeWatch = createPanelResizeWatch(() => updateLayout());
   const updateLayout = () => {
     if (store.getSnapshot().columnKey === null) {
       setLayout(null);
@@ -143,7 +146,10 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       ? panel.scrollHeight + (panel.offsetHeight - panel.clientHeight)
       : ESTIMATED_MENU_HEIGHT;
     // 追加(2.4.0): renderMenu で描いた中身の枠は中身の幅なので、描いた後は実際の幅で置きます(右端をボタンにそろえる・画面に収める)。
-    const panelWidth = panel !== null && isCustomMenuPanel(panel) ? panel.offsetWidth : MENU_WIDTH;
+    const customPanel = panel !== null && isCustomMenuPanel(panel) ? panel : null;
+    const panelWidth = customPanel !== null ? customPanel.offsetWidth : MENU_WIDTH;
+    // 描いた中身の大きさが後から変わったら置き直します(閉じるときに外す)。
+    resizeWatch.observe(customPanel);
 
     if (anchorButton) {
       if (!anchorButton.isConnected) {

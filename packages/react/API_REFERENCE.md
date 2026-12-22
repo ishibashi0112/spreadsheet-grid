@@ -1782,9 +1782,9 @@ renderCalendar={(ctx) => (
     <div className="my-note">
       <strong>{ctx.texts.title}</strong> {ctx.cellLabel}
       {ctx.input}
-      {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={ctx.remove}>{ctx.texts.delete}</button> : null}
-      <button type="button" onClick={ctx.cancel}>{ctx.texts.close}</button>
-      {ctx.readOnly ? null : <button type="button" onClick={ctx.save}>{ctx.texts.save}</button>}
+      {ctx.hasNote && !ctx.readOnly ? <button type="button" onClick={() => ctx.remove()}>{ctx.texts.delete}</button> : null}
+      <button type="button" onClick={() => ctx.cancel()}>{ctx.texts.close}</button>
+      {ctx.readOnly ? null : <button type="button" onClick={() => ctx.save()}>{ctx.texts.save}</button>}
     </div>
   )}
 />
@@ -1794,7 +1794,7 @@ renderCalendar={(ctx) => (
 
 ```tsx
 const menuButton = (item: GridMenuActionItem) => (
-  <button key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} disabled={item.disabled} onClick={item.select}>
+  <button key={item.id} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} disabled={item.disabled} onClick={() => item.select()}>
     {item.label}
     {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
   </button>
@@ -1824,17 +1824,17 @@ renderMenu={(ctx) => (
 ```tsx
 renderFindBar={(ctx) => (
   <div className="my-find">
-    {ctx.replace ? <button type="button" aria-expanded={ctx.replace.open} onClick={ctx.replace.toggle}>{ctx.replace.texts.toggle}</button> : null}
+    {ctx.replace ? <button type="button" aria-expanded={ctx.replace.open} onClick={() => ctx.replace?.toggle()}>{ctx.replace.texts.toggle}</button> : null}
     {ctx.input}
     <span>{ctx.countText}</span>
-    <button type="button" aria-label={ctx.texts.previous} onClick={ctx.prev}>↑</button>
-    <button type="button" aria-label={ctx.texts.next} onClick={ctx.next}>↓</button>
-    <button type="button" aria-label={ctx.texts.close} onClick={ctx.close}>×</button>
+    <button type="button" aria-label={ctx.texts.previous} onClick={() => ctx.prev()}>↑</button>
+    <button type="button" aria-label={ctx.texts.next} onClick={() => ctx.next()}>↓</button>
+    <button type="button" aria-label={ctx.texts.close} onClick={() => ctx.close()}>×</button>
     {ctx.replace?.open ? (
       <div className="my-replace">
         {ctx.replace.input}
-        <button type="button" disabled={!ctx.replace.canReplace} onClick={ctx.replace.replace}>{ctx.replace.texts.replace}</button>
-        <button type="button" onClick={ctx.replace.replaceAll}>{ctx.replace.texts.replaceAll}</button>
+        <button type="button" disabled={!ctx.replace.canReplace} onClick={() => ctx.replace?.replace()}>{ctx.replace.texts.replace}</button>
+        <button type="button" onClick={() => ctx.replace?.replaceAll()}>{ctx.replace.texts.replaceAll}</button>
         <label><input type="checkbox" checked={ctx.replace.scope.enabled} onChange={(event) => ctx.replace?.scope.set(event.currentTarget.checked)} /> {ctx.replace.texts.inSelection}</label>
         {ctx.replace.message ? <span>{ctx.replace.message}</span> : null}
       </div>
@@ -1849,7 +1849,7 @@ renderFindBar={(ctx) => (
 | --- | --- | --- |
 | `menu` / `columnKey` | `'cell' \| 'column'` / `string \| null` | どちらのメニューか、列のキー(右クリックのメニューは押したセルの列。行番号では `null`)。 |
 | `title` | `string` | 列メニューは列の名前、右クリックのメニューは読み上げの名前(「セルのメニュー」/「行のメニュー」)。グリッドが枠の `aria-label` に付ける。 |
-| `items` | `readonly GridMenuItem[]` | 出す項目(出す順)。`kind` が `'action'`(押せる項目)・`'submenu'`(列の固定の小メニュー。`items` に「固定しない / 左に固定 / 右に固定」)・`'separator'`・`'label'`(見出し)・`'custom'`(`getContextMenuItems` の `custom` の項目の中身 `content`)。 |
+| `items` | `readonly GridMenuItem[]` | 出す項目(出す順)。`kind` が `'action'`(押せる項目)・`'submenu'`(列の固定の小メニュー。`items` に「固定しない / 左に固定 / 右に固定」)・`'separator'`・`'label'`(見出し)・`'custom'`(`getContextMenuItems` の `custom` の項目の中身 `content`。`content` は読んだときに `render` を呼んで作る)。 |
 | `params` | `GridContextMenuParams<T> \| null` | 右クリックのメニューの文脈(`getContextMenuItems` へ渡すものと同じ)。列メニューは `null`。 |
 | `close()` / `texts.close` | 関数 / `string` | 閉じてグリッドへフォーカスを戻す、閉じるボタンの文言。 |
 
@@ -1884,10 +1884,10 @@ renderFindBar={(ctx) => (
 | `replace` | `GridFindReplaceContext \| null` | 置換の段(`find={{ replace: true }}` で置換が使えるときだけ。無ければ `null`)。`open` / `toggle()`(開いているか・開け閉め)、`input`(置き換える文字の入力欄。開いている間に 1 回置く)、`canReplace` / `running`、`replace()`(今の当たりを置き換えて次へ)/ `replaceAll()`、`scope`(`{ enabled, set(enabled) }`。「選んだ範囲だけ」。2 つ以上のセルを選んでいないときに入れると、入らずに知らせが出る)、`message`(置換の知らせ。無ければ `null`)、`texts`(`toggle` / `toggleHint` / `replace` / `replaceHint` / `replaceAll` / `inSelection`)。 |
 
 - **メニューの押せる項目は `<button type="button" role="menuitem">`**(選ぶ項目は `role="menuitemradio"` と `aria-checked`)で、押したら `item.select()`。↑↓ / `Home` / `End` はこの役割の要素を、押せない要素(`disabled` / `aria-disabled="true"`)を飛ばして回る。枠の `role="menu"` と `aria-label` はグリッドが付ける。
-- **入力欄は `ctx.input` を 1 回だけ置く**(メモと検索バー。描き直しで別の場所へ移さない)。自分の `<input>` を置くと、打った文字はグリッドに届かない。メモの画面の `Tab` は画面の中の押せる所を回り、`Escape` はやめる、`Ctrl+Enter`(Mac は `⌘+Enter`)と画面の外を押すと保存する。検索バーの `Escape` はバーのどこからでも閉じる。
+- **入力欄は `ctx.input` を 1 回だけ置く**(メモと検索バー。描き直しで別の場所へ移さない)。自分の `<input>` を置くと、打った文字はグリッドに届かない。メモの画面の `Tab` は画面の中の押せる所を回り、`Escape` はやめる、`Ctrl+Enter`(Mac は `⌘+Enter`)と画面の外を押すと保存する。検索バーの `Escape` はバーのどこからでも閉じる。開いている間に描くか描かないか(`undefined` を返すか)を切り替えると入力欄が作り直され、打ちかけの文字とフォーカスが外れる。
 - **読み上げの名前は `ctx` から**(`title` / `texts` / `item.label`)。件数と置換の知らせ・メモの案内の読み上げはグリッドが見えない文で残すので、描いた中身に `aria-live` を足さなくてよい。
 - 描いた中身の枠の幅は中身に合わせる(メニューとメモの画面は画面の幅 - 16px、検索バーは表の幅 - 20px まで)。書かない表と `undefined` を返したポップアップは今までどおり。
-- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、件数や置換の段の開け閉めで中身が付いてくる。`aria-checked` / `aria-expanded` は `'true'` / `'false'` の文字で書く(Solid 2.0 の JSX は `true` を値の無い属性にする)。
+- Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、件数や置換の段の開け閉めで中身が付いてくる。`aria-checked` / `aria-expanded` は `'true'` / `'false'` の文字で書く(Solid 2.0 の JSX は `true` を値の無い属性にする)。`ctx` の関数は `onClick={() => ctx.save()}` のように包んで渡す(`onClick={ctx.save}` と書くと、イベントのハンドラで値を読んだという開発時の知らせ `STRICT_READ_UNTRACKED` が出る)。
 
 ## GridColumn props (`GridColumn<T>`)
 

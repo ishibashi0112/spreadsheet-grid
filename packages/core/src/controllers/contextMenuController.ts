@@ -12,6 +12,7 @@ import {
   handleMenuKeyNavigation,
   findMenuItems,
   isCustomMenuPanel,
+  createPanelResizeWatch,
   MENU_ITEM_SELECTOR,
   createPopoverWindowBindings,
   isInsideGridRoot,
@@ -70,6 +71,12 @@ const VIEWPORT_MARGIN = 8;
 const ESTIMATED_ITEM_HEIGHT = 34;
 const PANEL_VPAD = 16;
 
+// 追加(2.4.0 の見直し): 項目の探し方。内製の中身は今までどおり menuitem だけ(getContextMenuItems の custom の項目の中の
+//   menuitemradio などは回らない = 2.3.0 と同じ)、renderMenu で描いた中身は選ぶ項目(menuitemradio / menuitemcheckbox)も回ります。
+const DEFAULT_CONTEXT_MENU_ITEM = '[role="menuitem"]';
+const resolveContextMenuItemSelector = (panel: Element): string =>
+  isCustomMenuPanel(panel) ? MENU_ITEM_SELECTOR : DEFAULT_CONTEXT_MENU_ITEM;
+
 export const createContextMenuController = <T extends object,>(): ContextMenuController<T> => {
   let args: ContextMenuControllerArgs | null = null;
   const store = createValueStore<ContextMenuSnapshot<T>>({ state: null, layout: null });
@@ -101,6 +108,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     store.setSnapshot({ ...current, layout: next });
   };
 
+  const resizeWatch = createPanelResizeWatch(() => updateLayout());
   const updateLayout = () => {
     if (!anchorPoint) {
       setLayout(null);
@@ -114,7 +122,10 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     let top = anchorPoint.y;
     const flipTop = anchorPoint.y - menuHeight;
     // 変更(2.4.0): renderMenu で描いた中身の枠は中身の幅なので、描いた後は実際の幅で画面に収めます。
-    const panelWidth = panel !== null && isCustomMenuPanel(panel) ? panel.offsetWidth : menuWidth;
+    const customPanel = panel !== null && isCustomMenuPanel(panel) ? panel : null;
+    const panelWidth = customPanel !== null ? customPanel.offsetWidth : menuWidth;
+    // 描いた中身の大きさが後から変わったら置き直します(閉じるときに外す)。
+    resizeWatch.observe(customPanel);
     left = Math.max(VIEWPORT_MARGIN, left);
     left = Math.min(left, window.innerWidth - panelWidth - VIEWPORT_MARGIN);
     const viewportBottom = window.innerHeight - VIEWPORT_MARGIN;
@@ -130,6 +141,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const closeWith = (restoreFocus: boolean) => {
     cancelFocusFrame();
+    resizeWatch.disconnect();
     store.setSnapshot({ state: null, layout: null });
     anchorPoint = null;
     itemCount = 0;
@@ -161,7 +173,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
       }
       // 追加(dogfood DF-17): ↓ / ↑ / Home / End で項目を移る(Enter / Space で実行)。Tab はメニューを閉じてグリッドへ戻る。
       const panel = panelRef.current;
-      if (!panel || handleMenuKeyNavigation(panel, event)) {
+      if (!panel || handleMenuKeyNavigation(panel, event, resolveContextMenuItemSelector(panel))) {
         return;
       }
       if (event.key === 'Tab') {
@@ -170,7 +182,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
           !(active instanceof HTMLElement && panel.contains(active)) ||
           active === panel ||
           // 変更(2.4.0): renderMenu で描いた選ぶ項目(menuitemradio など)の上の Tab も閉じる。
-          active.matches(MENU_ITEM_SELECTOR)
+          active.matches(resolveContextMenuItemSelector(panel))
         ) {
           event.preventDefault();
           close();
@@ -201,7 +213,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
         return;
       }
       if (focusMode === 'firstItem') {
-        const first = findMenuItems(panel)[0];
+        const first = findMenuItems(panel, resolveContextMenuItemSelector(panel))[0];
         if (first !== undefined) {
           first.focus({ preventScroll: true });
           return;

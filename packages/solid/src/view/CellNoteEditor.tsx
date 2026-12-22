@@ -20,6 +20,7 @@ import type { GridNoteEditorContext, GridResolvedSlots } from '../model/gridType
 import { useGridPortal } from '../context/portal';
 import { NOTE_EDITOR_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
 import { createLiveObject } from '../primitives/liveObject';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
 
@@ -105,6 +106,23 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                   }}
                 </Show>
               );
+              // 操作の関数と文言は対象が替わっても作り直しません(作り直すと、描く関数の本体で読む書き方が中身を
+              //   作り直してフォーカスが外れる。関数は呼んだときに props を読む。2.4.0 の見直し)。
+              const save = () => props.onSave();
+              const remove = () => props.onRemove();
+              const cancel = () => props.onCancel();
+              const noteTexts = createMemo(
+                (): GridNoteEditorContext['texts'] => ({
+                  title: props.texts.noteEditorTitle,
+                  label: props.texts.noteEditorInput,
+                  hint: formatLocaleText(props.texts.noteEditorHint, { key: props.saveKey }),
+                  readOnlyHint: props.texts.noteEditorReadOnlyHint,
+                  save: props.texts.noteEditorSave,
+                  delete: props.texts.noteEditorDelete,
+                  close: props.texts.noteEditorClose,
+                }),
+                { lazy: true, equals: sameFields },
+              );
               const noteContext = createMemo(
                 (): GridNoteEditorContext => ({
                   rowKey: target().rowKey,
@@ -113,18 +131,10 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                   readOnly: target().readOnly,
                   hasNote: target().original !== '',
                   input,
-                  save: () => props.onSave(),
-                  remove: () => props.onRemove(),
-                  cancel: () => props.onCancel(),
-                  texts: {
-                    title: props.texts.noteEditorTitle,
-                    label: props.texts.noteEditorInput,
-                    hint: formatLocaleText(props.texts.noteEditorHint, { key: props.saveKey }),
-                    readOnlyHint: props.texts.noteEditorReadOnlyHint,
-                    save: props.texts.noteEditorSave,
-                    delete: props.texts.noteEditorDelete,
-                    close: props.texts.noteEditorClose,
-                  },
+                  save,
+                  remove,
+                  cancel,
+                  texts: noteTexts(),
                 }),
                 { lazy: true },
               );

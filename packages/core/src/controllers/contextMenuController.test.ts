@@ -129,4 +129,34 @@ describe('contextMenuController', () => {
     expect(c.getSnapshot().state).toBeNull();
     c.dispose();
   });
+
+  it('内製の中身は menuitem だけを回り(2.3.0 と同じ)、renderMenu で描いた中身は menuitemradio / menuitemcheckbox も回る', () => {
+    const c = createContextMenuController<object>();
+    c.update({ gridRootRef: { current: null } });
+    c.open(params(10, 10), items);
+    const panel = document.createElement('div');
+    panel.setAttribute('role', 'menu');
+    const make = (role: string, label: string) => {
+      const button = document.createElement('button');
+      button.setAttribute('role', role);
+      button.textContent = label;
+      panel.appendChild(button);
+      return button;
+    };
+    const item = make('menuitem', 'A');
+    const radio = make('menuitemradio', 'B');
+    document.body.appendChild(panel);
+    c.panelRef.current = panel;
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      (document.activeElement ?? document.body).dispatchEvent(event);
+    };
+    item.focus();
+    press('ArrowDown');
+    expect(document.activeElement).toBe(item);
+    panel.classList.add('ssg-menu-panel--custom');
+    press('ArrowDown');
+    expect(document.activeElement).toBe(radio);
+    c.dispose();
+  });
 });

@@ -18,6 +18,7 @@ import type { GridFindBarContext, GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { FIND_BAR_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
 import { createLiveObject } from '../primitives/liveObject';
+import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { px } from '../primitives/style';
 
 type GridFindBarProps = {
@@ -139,8 +140,14 @@ export function GridFindBar(props: GridFindBarProps) {
     event.stopPropagation();
   };
 
-  // 検索の入力欄(1 つの要素。今の中身か描いた中身のどちらかに置く)。
-  const queryInput = (
+  // 追加(2.4.0): 描く口。置換の段の文脈は置換の部品と描く口があるときだけ作ります(作り直すのは部品か口が替わったときだけ)。
+  const popupSlots = usePopupSlots();
+  const renderFindBarFn = createMemo(() => popupSlots.renderFindBar);
+
+  // 検索の入力欄。描く口があるときは 1 つの要素を作り、今の中身と描いた中身(ctx.input)のどちらかに置きます。口が無いときは
+  //   2.3.0 までと同じく中身の枝ごとに作ります(読み取り専用への切り替えで置換の段が消えたとき、React 版と同じく新しい入力欄に
+  //   なる。1 つの要素を動かすと、外れたフォーカスの印 `data-mantine-stop-propagation` が残った = 2.4.0 の比較テスト)。
+  const createQueryInput = () => (
     <input
       ref={setInput}
       class="ssg-find-bar-input"
@@ -152,10 +159,7 @@ export function GridFindBar(props: GridFindBarProps) {
       onKeyDown={handleKeyDown}
     />
   );
-
-  // 追加(2.4.0): 描く口。置換の段の文脈は置換の部品と描く口があるときだけ作ります(作り直すのは部品か口が替わったときだけ)。
-  const popupSlots = usePopupSlots();
-  const renderFindBarFn = createMemo(() => popupSlots.renderFindBar);
+  const slotInput = createMemo(() => (renderFindBarFn() === undefined ? undefined : createQueryInput()));
   const replaceSlot = createMemo(() => {
     const parts = props.replaceParts;
     if (parts === undefined || renderFindBarFn() === undefined) {
@@ -173,10 +177,30 @@ export function GridFindBar(props: GridFindBarProps) {
       onClose: () => props.onClose(),
     });
   });
+  // 操作の関数と文言は文脈の計算し直し(打つたびの件数の変化)で作り直しません。作り直すと、描く関数の本体で
+  //   `const { next } = ctx` や `ctx.texts` を読む書き方が 1 文字ごとに中身を作り直し、入力欄のフォーカスと IME の変換が外れます
+  //   (2.4.0 の見直し)。関数は呼んだときに props を読むので古くなりません。
+  const findNext = () => props.onNext();
+  const findPrev = () => props.onPrev();
+  const findClose = () => props.onClose();
+  const findTexts = createMemo(
+    (): GridFindBarContext['texts'] => {
+      const localeTexts = texts();
+      return {
+        label: localeTexts.findLabel,
+        previous: localeTexts.findPrevious,
+        previousHint: localeTexts.findPreviousHint,
+        next: localeTexts.findNext,
+        nextHint: localeTexts.findNextHint,
+        close: localeTexts.findClose,
+        closeHint: localeTexts.findCloseHint,
+      };
+    },
+    { lazy: true, equals: sameFields },
+  );
   const findContext = createMemo(
     (): GridFindBarContext => {
       const snapshot = props.snapshot;
-      const localeTexts = texts();
       const matches = count();
       return {
         query: snapshot.query,
@@ -185,19 +209,11 @@ export function GridFindBar(props: GridFindBarProps) {
         searching: snapshot.scanning,
         truncated: snapshot.truncated,
         countText: countLabel(),
-        input: queryInput,
-        next: () => props.onNext(),
-        prev: () => props.onPrev(),
-        close: () => props.onClose(),
-        texts: {
-          label: localeTexts.findLabel,
-          previous: localeTexts.findPrevious,
-          previousHint: localeTexts.findPreviousHint,
-          next: localeTexts.findNext,
-          nextHint: localeTexts.findNextHint,
-          close: localeTexts.findClose,
-          closeHint: localeTexts.findCloseHint,
-        },
+        input: slotInput(),
+        next: findNext,
+        prev: findPrev,
+        close: findClose,
+        texts: findTexts(),
         replace: replaceSlot()?.context ?? null,
       };
     },
@@ -225,7 +241,7 @@ export function GridFindBar(props: GridFindBarProps) {
           <line x1="20" y1="20" x2="16.5" y2="16.5" />
         </svg>
       </span>
-      {queryInput}
+      {slotInput() ?? createQueryInput()}
       <span
         class={[
           'ssg-find-bar-count',

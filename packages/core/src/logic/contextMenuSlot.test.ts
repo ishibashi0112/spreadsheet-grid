@@ -27,6 +27,11 @@ describe('toContextMenuSlotItems', () => {
     const mine = slot[3] as GridMenuActionItem;
     expect(mine.name).toBeUndefined();
     expect(mine).toMatchObject({ icon: '★', danger: true });
+    // custom の中身は読んだときに作る(口が使わないときに利用側の render を呼ばない。2.4.0 の見直し)。
+    expect(render).not.toHaveBeenCalled();
+    const custom = slot[4] as { kind: 'custom'; content: unknown };
+    expect(custom.content).toEqual({ drawn: close });
+    expect(render).toHaveBeenCalledTimes(1);
     expect(render).toHaveBeenCalledWith({ close });
   });
 
