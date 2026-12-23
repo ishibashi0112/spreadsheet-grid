@@ -52,6 +52,41 @@ describe('オブジェクトの値の守り(2.7.0)', () => {
     expect(blocksObjectOverwrite(column({ parseClipboardValue: () => null }), row, '佐藤')).toBe(true);
   });
 
+  it('setValue の無い列は、getValue が名前を返していても行の下のオブジェクトを守る', () => {
+    expect(blocksObjectOverwrite(column({ getValue: (r) => (r.owner as Person).name }), row, '佐藤')).toBe(true);
+    expect(blocksObjectOverwrite(column({ key: 'ownerName', getValue: (r) => (r.owner as Person).name }), row, '佐藤')).toBe(false);
+  });
+
+  it('自分の文字の形を持つクラスの値(Decimal / Dayjs など)は止めない。toString の無いクラスとプロトタイプの無いオブジェクトは守る', () => {
+    class Decimal {
+      toString() {
+        return '1.5';
+      }
+    }
+    class Plain {
+      id = 1;
+    }
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: new Decimal() }, 12)).toBe(false);
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: new Plain() }, 'x')).toBe(true);
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: Object.assign(Object.create(null), tanaka) }, 'x')).toBe(true);
+  });
+
+  it('オブジェクトをコピーした [object Object] は、空のセルにも書かない', () => {
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: null }, String(tanaka))).toBe(true);
+  });
+
+  it('利用側の validate(reject)を先に見る: メッセージを保ち、setValue の例外で止まらない', () => {
+    const strict = column({
+      setValue: (r, v) => {
+        if (v !== '田中') throw new Error('unknown');
+        return r;
+      },
+      validate: ({ value }) => value === '田中' || '未登録',
+      validationMode: 'reject',
+    });
+    expect(decideCellWrite(strict, row, '佐藤')).toEqual({ action: 'reject', message: '未登録' });
+  });
+
   it('decideCellWrite は文言を付けて断り、利用側のコードが決めた値は通す', () => {
     expect(decideCellWrite(column(), row, '佐藤')).toEqual({ action: 'reject', message: '文字では書き換えられません' });
     expect(decideCellWrite(column(), row, '佐藤', undefined, true)).toEqual({ action: 'write' });
@@ -60,7 +95,7 @@ describe('オブジェクトの値の守り(2.7.0)', () => {
   });
 
   it('開発時の知らせは列ごとに 1 回', () => {
-    const once = column({ key: 'once', getValue: (r) => r.owner });
+    const once = column({ key: 'once', getValue: (r) => r.owner, setValue: (r, v) => ({ ...r, owner: v }) });
     blocksObjectOverwrite(once, row, 'a');
     blocksObjectOverwrite(once, row, 'b');
     expect(warn).toHaveBeenCalledTimes(1);

@@ -131,6 +131,28 @@ describe('値がオブジェクトの列', () => {
     }
   });
 
+  it('getValue だけの列(setValue 無し)でも、行の下のオブジェクトを文字で置き換えない', async () => {
+    await scene({ key: 'owner', title: '担当', width: 120, getValue: (row: Row) => row.owner?.name ?? '' }, async (ctx) => {
+      await select(ctx, 0, 1);
+      await paste(ctx, '佐藤');
+      await select(ctx, 0, 0, 2, 1);
+      await key(ctx, { key: 'r', ctrlKey: true });
+      await typeName(ctx, '佐藤');
+      expect(owners(ctx)).toEqual(PEOPLE);
+      await key(ctx, { key: 'Escape' }, input(ctx));
+      ctx.snapshot('最後');
+    });
+  });
+
+  it('オブジェクトのセルをコピーした文字は、空のセルにも書かない', async () => {
+    await scene(formatted, async (ctx) => {
+      await select(ctx, 2, 1);
+      await key(ctx, { key: 'Delete' });
+      await paste(ctx, '[object Object]');
+      expect(owners(ctx)[2]).toBe('');
+    });
+  });
+
   it('parseClipboardValue が文字を返す列は、2.6 までと同じく文字が入る', async () => {
     await scene({ ...formatted, parseClipboardValue: (text: string) => text }, async (ctx) => {
       await select(ctx, 0, 1);

@@ -446,7 +446,7 @@ const GRID_LOCALE_TEXT_EN = {
   fillSeries: 'Fill Series',
   fillCopy: 'Copy Cells',
   invalidValue: 'Invalid value',
-  objectValue: 'This cell cannot be changed by typing or pasting text',
+  objectValue: 'Text cannot replace this value',
   enterNumber: 'Enter a number',
   enterInteger: 'Enter a whole number',
   enterMin: 'Enter {min} or more',

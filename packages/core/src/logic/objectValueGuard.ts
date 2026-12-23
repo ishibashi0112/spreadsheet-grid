@@ -7,7 +7,7 @@
 //     パーサがオブジェクトを返す列へ、ほかの列の値を写して文字が入る(Ctrl+R)のは止めます。
 //   - 複数選択の列は、値を配列でも区切りの文字でも読むので対象外です。
 import type { GridColumn } from '../model/gridTypes.unbound';
-import { getCellValue, setCellValue } from '../utils/permissions';
+import { getCellValue } from '../utils/permissions';
 import { resolveColumnEditor } from './columnEditor';
 import { isMultiSelectEditor } from './multiSelect';
 
@@ -17,15 +17,27 @@ declare const process: { env: { NODE_ENV?: string } };
 // 文字・数・真偽など、オブジェクトでない値(空は数えない)。
 const isPlainValue = (value: unknown): boolean => value != null && value !== '' && typeof value !== 'object';
 
+// このセルへの書き込みが入る所の値: setValue の列は getValue で読んだ値、ほかは行の key の値(setValue の無い列は、getValue が
+//   名前などを返していても row[key] へ書くため。getValue の値だけを見ると、下にあるオブジェクトが文字に置き換わる)。
+const readStored = <T extends object,>(column: GridColumn<T>, row: T): unknown =>
+  column.setValue ? getCellValue(row, column) : row[column.key as keyof T];
+
 /** オブジェクトの値のセルが、この書き込みで文字や数に変わってしまうか(空にする書き込みは数えない)。 */
 export const losesObjectValue = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): boolean => {
-  const current = isPlainValue(nextValue) && getCellValue(row, column);
+  const current = isPlainValue(nextValue) && readStored(column, row);
   return (
     !!current &&
     !isPlainValue(current) &&
     !(current instanceof Date) &&
-    isPlainValue(getCellValue(setCellValue(row, column, nextValue), column))
+    isPlainValue(column.setValue ? getCellValue(column.setValue(row, nextValue as T[keyof T] | string), column) : nextValue)
   );
+};
+
+// 自分の文字の形を持つ値(toString を書いたクラス = Decimal / Dayjs など)か。数や日付のエディタで打ち替える使い方があるので、
+//   人の書き込みは止めません(文字にすると中身が消えるのは、ただのオブジェクトと配列)。
+const hasOwnText = (value: unknown): boolean => {
+  const toText = (value as { toString?: unknown }).toString;
+  return !Array.isArray(value) && toText !== undefined && toText !== Object.prototype.toString;
 };
 
 let warnedColumns: Set<string> | null = null;
@@ -47,8 +59,13 @@ const warnBlocked = (key: string): void => {
 
 /** 人の書き込みで止めるか。 */
 export const blocksObjectOverwrite = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): boolean => {
+  // 文字の形の無いオブジェクトのセルをコピーした文字は、空のセルやほかの列へ入れても意味が無く、画面からも気づけないので書きません。
+  if (nextValue === '[object Object]') {
+    return true;
+  }
   if (
     !losesObjectValue(column, row, nextValue) ||
+    hasOwnText(readStored(column, row)) ||
     isMultiSelectEditor(resolveColumnEditor(column, row)) ||
     isPlainValue(column.parseClipboardValue?.(String(nextValue), row))
   ) {

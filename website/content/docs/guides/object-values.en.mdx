@@ -40,6 +40,7 @@ const columns: GridColumn<Task>[] = [
     width: 140,
     editable: true,
     editor: { type: 'select', options: OWNER_OPTIONS, clipboard: 'label' },
+    filterType: 'set',
     filterOptions: OWNER_OPTIONS,
     // Hand the grid the id (sorting and filtering use it too)
     getValue: (row) => String(row.owner?.id ?? ''),
@@ -77,6 +78,7 @@ const columns: GridColumn<Task>[] = [
     width: 140,
     editable: true,
     editor: { type: 'select', options: OWNER_OPTIONS, clipboard: 'label' },
+    filterType: 'set',
     filterOptions: OWNER_OPTIONS,
     // Hand the grid the id (sorting and filtering use it too)
     getValue: (row) => String(row.owner?.id ?? ''),
@@ -96,14 +98,15 @@ const columns: GridColumn<Task>[] = [
 | Action | Result |
 | --- | --- |
 | Screen, copy, CSV | The name (`valueFormatter` and `clipboard: 'label'`) |
-| Paste | The object if the text is an option's name or `id`; otherwise unchanged |
+| Paste | The object if the text is an option's name or `id`; otherwise unchanged (not reported to `onPasteSkipped`; to report it, add `validate` and `validationMode: 'reject'` as in the next form) |
 | `Ctrl/Cmd+D`, fill handle | Copies the same object |
 | `Delete` | `null` |
 | Column filter | Choose by the names in `filterOptions` |
 | Top bar search | `globalFilterMatch="both"` also searches names (the default is only the `id`) |
-| Sorting | In the text order of the `id` |
+| `Ctrl/Cmd+R` | Same as pasting the name from the column on the left (the first option if two share the name) |
+| Sorting | By `id` (numeric text is compared as numbers) |
 
-- If two options have the same name, that name pasted into another cell becomes the first option. Put a department or the like in the option's `description` so people can tell them apart when choosing.
+- If two options have the same name, that name pasted into another cell becomes the first option. Put a department or the like in the option's `description` and add `search: true` to the editor so people can tell them apart when choosing (`description` appears in the searchable list).
 - To sort by name, use the next form, "Reading and writing by name".
 
 ## Reading and writing by name
@@ -116,6 +119,7 @@ const ownerColumn: GridColumn<Task> = {
   title: 'Owner',
   width: 140,
   editable: true,
+  filterType: 'set',
   getValue: (row) => row.owner?.name ?? '',
   setValue: (row, value) => {
     const name = String(value ?? '').trim();
@@ -132,25 +136,26 @@ Unknown names are refused by `validate` and `validationMode: 'reject'`. Cells re
 
 ## Display-only columns
 
-For a column nobody edits, `editable: false` and `getValue` are enough. You can also show the name with `valueFormatter` or `renderCell` and no `getValue`, but sorting, search and filtering look at the object itself and don't work.
+For a column nobody edits, `editable: false` and `getValue` are enough. You can also show the name with `valueFormatter` or `renderCell` and no `getValue`, but sorting and filtering look at the object itself and don't work by name, and copies and CSV contain `[object Object]` (search also finds names with `globalFilterMatch="both"`).
 
 ```tsx
-{ key: 'owner', title: 'Owner', editable: false, getValue: (row) => row.owner?.name ?? '' }
+{ key: 'owner', title: 'Owner', width: 140, editable: false, getValue: (row) => row.owner?.name ?? '' }
 ```
 
 ## Text doesn't overwrite objects
 
-Without `getValue` or `setValue`, the grid can't make an object from text. Since 2.7.0, writing text or a number to a cell whose value is an object is blocked and the original object stays (up to 2.6 the text replaced it, and the `id` was lost). This applies to pasting, committing an editor, the fill handle, `Ctrl/Cmd+R`, `Ctrl/Cmd+;` and so on, whatever the column's `validationMode` is.
+Without `setValue`, the grid can't make an object from text. Since 2.7.0, writing text or a number to a cell whose value is an object is blocked and the original object stays (up to 2.6 the text replaced it, and the `id` was lost). This applies to pasting, committing an editor, the fill handle, `Ctrl/Cmd+R`, `Ctrl/Cmd+;` and so on, whatever the column's `validationMode` is.
 
-- Cells blocked in a paste are reported to `onPasteSkipped` with `reason: 'invalid'`. In an editor, "This cell cannot be changed by typing or pasting text" appears near the cell (the text is `objectValue` in `localeText`).
+- Cells blocked in a paste are reported to `onPasteSkipped` with `reason: 'invalid'`. When you press `Enter` or `Tab` in an editor, "Text cannot replace this value" appears near the cell (the text is `objectValue` in `localeText`). When you commit by clicking elsewhere, and with the fill handle or `Ctrl/Cmd+R`, the original value just stays and nothing appears on screen.
 - In development, the console explains how to fix it, once per column.
-- **Empty cells aren't protected.** The grid can't tell whether a `null` or empty cell belongs to a column of objects, so text goes in as it is. Always give editable columns a `setValue` or `parseClipboardValue`.
-- Clearing with `Delete` and replacing an object with another object aren't blocked. A `Date` is a date value, so it isn't covered.
+- **Empty cells aren't protected.** The grid can't tell whether a `null` or empty cell belongs to a column of objects, so text goes in as it is (only `[object Object]`, the text you get by copying an object cell, is never written, even to empty cells). Always give editable columns a `setValue` or `parseClipboardValue`.
+- Clearing with `Delete` (columns without `setValue` get an empty string `''`) and replacing an object with another object aren't blocked.
+- `Date` and values of classes that have their own `toString` (Decimal, Dayjs and so on) aren't covered. As up to 2.6, the typed number or text goes in.
 - Values passed by your own code are written as they are (`commit` of a custom editor, `setValue` of `renderCell`, `fillRow` of a select, `getFillValue` of `fillHandle`).
-- For a column that holds both text and objects, one line of `parseClipboardValue` accepts text as it is. Tables that turn the text into an object in `onRowsChange` also work as they did up to 2.6 with this line.
+- For a column that holds both text and objects, one line of `parseClipboardValue` accepts text as it is. Tables that turn the text into an object in `onRowsChange` also receive the text as they did up to 2.6 with this line (in a column with the number editor, text goes in instead of a number; convert it inside `parseClipboardValue` if you need numbers). The handle's `setCellValues` and the AI tools still don't write text to object cells in such a column.
 
 ```tsx
-{ key: 'note', title: 'Note', parseClipboardValue: (text) => text }
+{ key: 'note', title: 'Note', width: 160, parseClipboardValue: (text) => text }
 ```
 
 ## Related

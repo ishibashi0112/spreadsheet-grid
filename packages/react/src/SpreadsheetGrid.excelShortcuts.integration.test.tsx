@@ -344,6 +344,36 @@ describe('切り取り(Ctrl / ⌘ + X。既定で効く)', () => {
     expect(notes()).toEqual(['n1', 'n2', '[n1]']);
   });
 
+  it('同じ名前の候補が 2 つある select(名前でコピー)では、別の候補になるので元を空にしない(2.7.0)', async () => {
+    const options = [{ value: 'b', label: '田中' }, { value: 'a', label: '田中' }, { value: 'c', label: '佐藤' }];
+    const { ref, shell } = setup({
+      columns: columns.map((column) =>
+        column.key === 'kind' ? { ...column, editor: { type: 'select', options, clipboard: 'label' } } : column,
+      ),
+    });
+    act(() => {
+      ref.current?.selectCell(0, 3);
+    });
+    await cut(shell);
+    expect(clipboardText).toBe('田中');
+    act(() => {
+      ref.current?.selectCell(1, 3);
+    });
+    paste(shell, clipboardText);
+    expect(currentRows[0].kind).toBe('a');
+    // 名前が 1 つだけの候補は、今までどおり動かす。
+    act(() => {
+      ref.current?.selectCell(2, 3);
+    });
+    paste(shell, '佐藤');
+    await cut(shell);
+    act(() => {
+      ref.current?.selectCell(1, 3);
+    });
+    paste(shell, clipboardText);
+    expect(currentRows.map((row) => row.kind)).toEqual(['a', 'c', '']);
+  });
+
   it('貼り付け先がすでに同じ値でも、元は空にする', async () => {
     const { ref, shell } = setup();
     act(() => {

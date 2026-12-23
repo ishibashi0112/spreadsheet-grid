@@ -602,7 +602,7 @@ List of keys (default and English):
 | Key | Default (Japanese) | English (`localeTextEn`) | Description |
 | --- | --- | --- | --- |
 | `invalidValue` | `入力値が不正です` | `Invalid value` | The message when `validate` returns false / an empty string. |
-| `objectValue` | `文字では書き換えられません` | `This cell cannot be changed by typing or pasting text` | The message when writing text or a number to a cell whose value is an object is blocked (since 2.7.0). |
+| `objectValue` | `文字では書き換えられません` | `Text cannot replace this value` | The message when writing text or a number to a cell whose value is an object is blocked (since 2.7.0). |
 | `enterNumber` | `数値で入力してください` | `Enter a number` | The number editor check (not a number). |
 | `enterInteger` | `整数で入力してください` | `Enter a whole number` | The number editor check (`integer`). |
 | `enterMin` | `{min} 以上で入力してください` | `Enter {min} or more` | The number editor check (`min` only). |
@@ -2325,7 +2325,7 @@ const columns: GridColumn<Expense>[] = [
 - Like `numberFormatter`, `numberParser` can be reused without a type argument (`(raw: string) => unknown`).
 - `cells` of `onPasteSkipped` are in the order of the pasted text (left to right, row by row). `rowIndex` is the view row (position after filtering / sorting) and `rowKey` the `rowKeyGetter` value. In serverSide (`dataSource`), cells of loaded rows are reported (written cells go to `updateRows`). Cells the fill handle or `Delete` didn't write aren't included.
 - Empty text pasted into cells that can't be edited (empty cells in an Excel range) isn't put in `cells` (since 1.3.0). A paste with no writable cell at all doesn't call `onRowsChange` and isn't added to undo (no rows / columns are added at the end of the table either; cells of rows / columns that weren't added are outside the table, so they aren't in `cells` either).
-- Since 2.7.0, writing text or a number to a cell whose value is an object (`{ id, name }` and the like, except `Date`) is blocked and the original value stays (whatever `validationMode` is; not only pasting but also committing an editor, the fill handle, `Ctrl/Cmd+R` and so on). A paste puts it in `cells` with `reason: 'invalid'` and the `objectValue` message of `localeText`. Columns whose `setValue` or `parseClipboardValue` makes an object are written. For a column that may hold text as it is, write `parseClipboardValue: (text) => text`. Empty cells (`null` and so on) aren't covered. See the guide "[Columns whose values are objects](https://spreadsheet-grid.dev/en/docs/guides/object-values)".
+- Since 2.7.0, writing text or a number to a cell whose value is an object (`{ id, name }` and the like, except `Date` and values of classes with their own `toString`) is blocked and the original value stays (whatever `validationMode` is; not only pasting but also committing an editor, the fill handle, `Ctrl/Cmd+R` and so on). A paste puts it in `cells` with `reason: 'invalid'` and the `objectValue` message of `localeText`. Columns whose `setValue` or `parseClipboardValue` makes an object are written. For a column that may hold text as it is, write `parseClipboardValue: (text) => text`. Empty cells (`null` and so on) aren't covered (only the text `[object Object]` is never written). See the guide "[Columns whose values are objects](https://spreadsheet-grid.dev/en/docs/guides/object-values)".
 
 ### Cell editors (editor)
 

@@ -602,7 +602,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | キー | 既定(日本語) | 英語(`localeTextEn`) | 説明 |
 | --- | --- | --- | --- |
 | `invalidValue` | `入力値が不正です` | `Invalid value` | `validate` が false / 空の文字を返したときのメッセージ。 |
-| `objectValue` | `文字では書き換えられません` | `This cell cannot be changed by typing or pasting text` | 値がオブジェクトのセルへ文字や数を書こうとして止めたときのメッセージ(2.7.0 から)。 |
+| `objectValue` | `文字では書き換えられません` | `Text cannot replace this value` | 値がオブジェクトのセルへ文字や数を書こうとして止めたときのメッセージ(2.7.0 から)。 |
 | `enterNumber` | `数値で入力してください` | `Enter a number` | number エディタの検査(数値でない)。 |
 | `enterInteger` | `整数で入力してください` | `Enter a whole number` | number エディタの検査(`integer`)。 |
 | `enterMin` | `{min} 以上で入力してください` | `Enter {min} or more` | number エディタの検査(`min` だけ)。 |
@@ -2325,7 +2325,7 @@ const columns: GridColumn<Expense>[] = [
 - `numberParser` は `numberFormatter` と同じく型引数なしで使い回せます(`(raw: string) => unknown`)。
 - `onPasteSkipped` の `cells` は貼り付けた文字の順(行ごとに左から)です。`rowIndex` はビュー行(フィルター / ソート後の位置)、`rowKey` は `rowKeyGetter` の値です。serverSide(`dataSource`)では、読み込み済みの行のセルを知らせます(書いたセルは `updateRows` へ)。フィルハンドル・`Delete` で書かなかったセルは入りません。
 - 編集できないセルへ貼った空の文字(Excel の範囲の空のセル)は `cells` に入れません(1.3.0 から)。書けるセルが 1 つも無い貼り付けは `onRowsChange` を呼ばず、元に戻すにも積みません(表の末尾へ行 / 列も足さない。足さなかった行 / 列のセルは表の外なので `cells` にも入らない)。
-- 値がオブジェクト(`{ id, name }` など。`Date` を除く)のセルへ文字や数を書くと、2.7.0 からは書かずに元の値を残します(`validationMode` に関わらず。貼り付けのほか、エディタの確定・フィルハンドル・`Ctrl/Cmd+R` なども)。貼り付けは `cells` に `reason: 'invalid'` と `localeText` の `objectValue` のメッセージで入ります。`setValue` か `parseClipboardValue` がオブジェクトを作る列は書きます。文字のまま入れてよい列は `parseClipboardValue: (text) => text` を書きます。空(`null` など)のセルは対象外です。詳しくはガイド「[値がオブジェクトの列](https://spreadsheet-grid.dev/docs/guides/object-values)」。
+- 値がオブジェクト(`{ id, name }` など。`Date` と、`toString` を持つクラスの値を除く)のセルへ文字や数を書くと、2.7.0 からは書かずに元の値を残します(`validationMode` に関わらず。貼り付けのほか、エディタの確定・フィルハンドル・`Ctrl/Cmd+R` なども)。貼り付けは `cells` に `reason: 'invalid'` と `localeText` の `objectValue` のメッセージで入ります。`setValue` か `parseClipboardValue` がオブジェクトを作る列は書きます。文字のまま入れてよい列は `parseClipboardValue: (text) => text` を書きます。空(`null` など)のセルは対象外です(`[object Object]` という文字だけは書きません)。詳しくはガイド「[値がオブジェクトの列](https://spreadsheet-grid.dev/docs/guides/object-values)」。
 
 ### セルエディタ(editor)
 

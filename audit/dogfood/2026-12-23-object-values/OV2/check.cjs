@@ -1,0 +1,103 @@
+require('./lib.cjs')(5302, async (h) => {
+  const { p, ok, eq, info, open, click, key, val, text, paste, skipped } = h
+  const T = { id: 1, name: '田中' }, S = { id: 2, name: '佐藤' }, A = { id: 3, name: '青木' }
+  const V1 = { code: 'V1', name: '東京商事', address: { city: '東京' } }, V2 = { code: 'V2', name: '大阪工業', address: { city: '大阪' } }
+  const MSG = '文字では書き換えられません'
+  const edit = async (r, c, t, k = 'Enter') => { await click(r, c); await key('F2', 'Control+a'); await h.type(t); await key(k); await p.waitForTimeout(80) }
+  const editors = () => p.$$eval('.ssg-cell-editor', (e) => e.length)
+  const said = () => p.evaluate((m) => document.body.innerText.includes(m), MSG)
+  const calls = () => p.evaluate(() => { const n = window.calls; window.calls = 0; return n })
+  const fill = async (r, k, r2, k2) => { await click(r, k); const a = await p.locator('.ssg-fill-handle').first().boundingBox(); const t = await h.cell(r2, k2).boundingBox(); await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await p.mouse.down(); await p.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(120) }
+  const allObjects = () => p.evaluate(() => window.rows.filter((r) => ['owner', 'approver', 'vendor'].some((k) => r[k] !== null && typeof r[k] !== 'object') || !Array.isArray(r.labels)).map((r) => [r.id, r.owner, r.approver, r.vendor, r.labels]))
+
+  await open('cell')
+  // ---- 貼り付け ----
+  await skipped(); await calls()
+  await paste(1, 'owner', '佐藤'); eq('貼っても担当は元のまま', await val(1, 'owner'), T)
+  eq('理由が届く', await skipped(), [[{ key: 'owner', text: '佐藤', reason: 'invalid', message: MSG }]]); eq('書かないので onRowsChange なし', await calls(), 0)
+  info('貼り付けで画面にも出るか', await said())
+  await paste(1, 'title', '新件名\t佐藤\t佐藤\t佐藤\tX社\t2026/12/25\t2026/12/26\t保留、輸出\tZ\t１,２３４\ttrue\tよろしく')
+  eq('行まるごと: ふつうの列は書く', [await val(1, 'title'), await val(1, 'start'), await val(1, 'tags'), await val(1, 'qty'), await val(1, 'done'), await val(1, 'memo')], ['新件名', '2026-12-26', ['保留', '輸出'], 1234, true, 'よろしく'])
+  eq('行まるごと: オブジェクトは元のまま', [await val(1, 'owner'), await val(1, 'approver'), await val(1, 'vendor')], [T, S, V1])
+  eq('行まるごと: 逃げ道の列は onRowsChange で直る', await val(1, 'assignee'), S)
+  info('行まるごと: Date の列', await val(1, 'due')); info('行まるごと: 配列の列(エディタなし)', await val(1, 'labels')); info('飛ばした通知', await skipped())
+  await open('cell'); await paste(1, 'title', '新件名\t佐藤\t佐藤'); eq('貼った', [await val(1, 'title'), await val(1, 'owner')], ['新件名', T]); await paste(1, 'due', '2026/12/25')
+  await key('Control+z', 'Control+z'); eq('元に戻す 2 回', [await val(1, 'title'), await val(1, 'owner'), await val(1, 'vendor'), String(await val(1, 'due')).slice(0, 5)], ['受注1', T, V1, 'Date:']); await skipped()
+  await click(2, 'owner'); await key('Control+c'); info('オブジェクトのセルをコピーした文字', await h.readClip())
+  await click(4, 'owner'); await key('Control+v'); eq('セルどうしのコピーで別のオブジェクトへ貼る', await val(4, 'owner'), A); info('同じ', await skipped())
+  await click(3, 'owner'); await key('Control+v'); info('空の担当へコピーを貼る(ガイド: 空は守れない)', await val(3, 'owner')); ok('表の中のコピーで [object Object] が行に入らない', (await val(3, 'owner')) !== '[object Object]', await val(3, 'owner')); await key('Control+z')
+  // ---- エディタ ----
+  await click(1, 'owner'); await key('F2'); info('オブジェクトのセルを F2 で開いた入力欄', await p.locator('.ssg-cell-editor input, input.ssg-cell-editor').first().inputValue().catch((e) => String(e).slice(0, 80)))
+  await key('Enter'); await p.waitForTimeout(100); info('何も打たずに Enter', { editors: await editors(), said: await said(), v: await val(1, 'owner') })
+  eq('何も打たずに Enter でそのまま', await val(1, 'owner'), T); await key('Escape')
+  await edit(1, 'owner', '佐藤'); eq('打って Enter でも元のまま', await val(1, 'owner'), T); ok('セルの近くに理由', await said()); info('エディタは', await editors())
+  await p.screenshot({ path: '/tmp/dog/OV2-msg.png' }); await key('Escape'); await p.waitForTimeout(80); eq('Escape で閉じる', [await editors(), await val(1, 'owner')], [0, T])
+  await click(1, 'approver'); await h.type('abc'); await key('Tab'); await p.waitForTimeout(80); eq('打ち始め + Tab', await val(1, 'approver'), S); ok('Tab でも理由', await said()); await key('Escape')
+  await click(1, 'owner'); await h.type('abc'); await p.click('#outside'); await p.waitForTimeout(150); eq('打って外を押す', [await val(1, 'owner'), await editors()], [T, 0]); ok('外を押して打った文字が捨てられたとき、理由が出る', await said(), '案内なしで打った文字が消える')
+  await edit(1, 'assignee', '佐藤'); eq('逃げ道の列は打っても直る', await val(1, 'assignee'), S)
+  await click(1, 'vendor'); await key('Enter'); await p.selectOption('#vendor', 'V2'); await p.waitForTimeout(100); eq('custom エディタはオブジェクトを書く', await val(1, 'vendor'), V2)
+  // ---- Delete / Ctrl+D / Ctrl+R / Ctrl+; / Ctrl+Enter / フィル ----
+  await click(6, 'owner'); await key('Delete'); info('Delete の値', await val(6, 'owner')); ok('Delete で空', !(await val(6, 'owner')), await val(6, 'owner')); await key('Control+z'); eq('Delete を戻す', await val(6, 'owner'), T)
+  await click(2, 'owner'); await key('Control+d'); eq('Ctrl+D でオブジェクト', await val(2, 'owner'), T); await key('Control+z')
+  await click(1, 'title'); await click(1, 'owner', { modifiers: ['Shift'] }); await key('Control+r'); eq('Ctrl+R(文字 → 担当)は書かない', await val(1, 'owner'), T); info('Ctrl+R で理由が出るか', await said())
+  await click(1, 'owner'); await click(1, 'approver', { modifiers: ['Shift'] }); await key('Control+r'); info('Ctrl+R(担当 → 承認)', await val(1, 'approver'))
+  ok('Ctrl+R(担当 → 承認)でオブジェクトのまま', typeof (await val(1, 'approver')) === 'object')
+  await click(1, 'owner'); await key('Control+;'); eq('Ctrl+; は書かない', await val(1, 'owner'), T); info('Ctrl+; で理由が出るか', await said())
+  await click(1, 'start'); await key('Control+;'); ok('Ctrl+; は日付の列に書く', /^\d{4}-\d\d-\d\d$/.test(await val(1, 'start')) && (await val(1, 'start')) !== '2026-12-01', await val(1, 'start'))
+  await click(1, 'owner'); await click(3, 'owner', { modifiers: ['Shift'] }); await h.type('q'); await key('Control+Enter'); await p.waitForTimeout(100); info('Ctrl+Enter 一括(1〜3 行、3 行目は null)', [await val(1, 'owner'), await val(2, 'owner'), await val(3, 'owner'), await editors(), await said()])
+  eq('一括でもオブジェクトは残る', [await val(1, 'owner'), await val(2, 'owner')], [T, S]); await key('Escape')
+  await p.reload(); await p.waitForSelector('[role=gridcell]')
+  await fill(1, 'owner', 4, 'owner'); eq('フィル下へオブジェクト', [await val(2, 'owner'), await val(3, 'owner'), await val(4, 'owner')], [T, T, T])
+  await fill(1, 'title', 1, 'owner'); eq('フィル右(文字 → 担当)は書かない', await val(1, 'owner'), T)
+  await fill(1, 'owner', 1, 'approver'); eq('フィル右(担当 → 承認)はオブジェクト', await val(1, 'approver'), T)
+  await fill(1, 'qty', 4, 'qty'); eq('数はコピーで埋まる', await val(4, 'qty'), 10)
+  await fill(1, 'memo', 3, 'memo'); info('文字のフィル', [await val(2, 'memo'), await val(3, 'memo')])
+  await fill(1, 'due', 3, 'due'); info('Date のフィル', [await val(1, 'due'), await val(2, 'due'), await val(3, 'due')])
+  await fill(1, 'tags', 3, 'tags'); eq('配列のフィル', await val(3, 'tags'), ['急ぎ'])
+  // ---- ふつうの列 ----
+  await edit(5, 'title', 'かきかえ'); eq('文字の列', await val(5, 'title'), 'かきかえ')
+  await edit(5, 'qty', '77'); eq('数の列', await val(5, 'qty'), 77)
+  await click(5, 'done'); eq('チェック', await val(5, 'done'), true)
+  await edit(5, 'start', '2026/12/24'); eq('日付の列(文字)', await val(5, 'start'), '2026-12-24')
+  await edit(5, 'due', '2026/12/24'); info('Date の列を打って確定', await val(5, 'due')); ok('Date の列は止めない', String(await val(5, 'due')).includes('2026-12-24'), await val(5, 'due'))
+  await click(5, 'tags'); await key('Enter'); await p.waitForTimeout(100); await p.locator('[role=option]', { hasText: '保留' }).click(); await key('Enter'); await p.waitForTimeout(100); eq('複数選択', await val(5, 'tags'), ['急ぎ', '保留'])
+  await paste(6, 'tags', '輸出'); eq('複数選択へ貼る', await val(6, 'tags'), ['輸出'])
+  await skipped(); await paste(6, 'labels', 'Z'); info('エディタの無い配列の列へ貼る', [await val(6, 'labels'), await skipped()])
+  await edit(4, 'labels', 'Z'); info('空の配列の列へ打つ', await val(4, 'labels')); await key('Escape')
+  // ---- 切り取り ----
+  await click(6, 'owner'); await key('Control+x'); await click(5, 'memo'); await key('Control+v'); info('担当を切り取ってメモへ', [await val(6, 'owner'), await val(5, 'memo')]); ok('切り取りの元のオブジェクトは残る', (await val(6, 'owner'))?.id === 1)
+  // ---- 検索と置換 ----
+  await click(1, 'title'); const r = await p.evaluate(async () => { window.grid.current.openFind({ query: '田中', replace: true }); return window.grid.current.replaceAll('山田') })
+  info('すべて置換の結果', r); eq('置換は担当に触らない', await val(1, 'owner'), T); await p.keyboard.press('Escape')
+  await p.evaluate(async () => { window.grid.current.openFind({ query: 'かきかえ', replace: true }); await window.grid.current.replaceAll('置換後') }); await p.waitForTimeout(100); eq('文字の列は置換できる', await val(5, 'title'), '置換後'); await key('Escape')
+  // ---- ハンドル・変更の追跡 ----
+  info('setCellValues', await p.evaluate(() => window.grid.current.setCellValues([{ rowKey: 1, columnKey: 'owner', value: 'x' }, { rowKey: 1, columnKey: 'approver', value: { id: 3, name: '青木' } }])))
+  await p.waitForTimeout(80); eq('setCellValues', [await val(1, 'owner'), await val(1, 'approver')], [T, A])
+  const ch = await p.evaluate(() => window.grid.current.getChanges().rows.map((x) => ({ id: x.row.id, owner: x.row.owner, was: x.original.owner }))); info('getChanges', ch); ok('変更の中の担当もオブジェクト', ch.every((x) => x.owner === null || typeof x.owner === 'object'))
+  eq('ここまで文字になったオブジェクトは無い', await allObjects(), [])
+  await p.evaluate(() => window.grid.current.revertChanges()); await p.waitForTimeout(80); eq('変更の取り消しで元のオブジェクト', [await val(2, 'owner'), await val(3, 'owner'), await val(1, 'vendor')], [S, null, V1])
+  // ---- 入力行 ----
+  await p.evaluate(() => window.grid.current.focusNewRow()); await h.type('new item'); await key('Tab'); await h.type('sato'); await key('Tab'); await h.type('xyz'); await key('Enter'); await p.waitForTimeout(150)
+  info('入力行で承認(作った行は佐藤)に打つ', { said: await said(), editors: await editors() })
+  await key('Escape'); await p.click('#outside'); await p.waitForTimeout(150)
+  info('足した行', await p.evaluate(() => { const r = window.rows.at(-1); return { id: r.id, title: r.title, owner: r.owner, approver: r.approver, assignee: r.assignee } }))
+  ok('入力行の承認はオブジェクトのまま', await p.evaluate(() => window.rows.length === 7 && window.rows[6].approver?.id === 2), await p.evaluate(() => window.rows.length))
+  // 末尾からはみ出す貼り付け(createRow の行にオブジェクトがある)
+  await open('cell'); await skipped(); await paste(6, 'title', 'a\t佐藤\t佐藤\nb\t佐藤\t佐藤'); await p.waitForTimeout(100)
+  info('はみ出した行', await p.evaluate(() => { const r = window.rows.at(-1); return [window.rows.length, r.title, r.owner, r.approver] })); info('はみ出しの通知', await skipped())
+
+  // ---- 行の編集 ----
+  await open('row'); await calls()
+  await click(1, 'title'); await key('F2', 'Control+a'); await h.type('row1'); await key('Tab', 'Control+a'); await h.type('佐藤'); await key('Tab'); await p.waitForTimeout(120)
+  info('行の編集: 担当に打って Tab', { said: await said(), act: await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)) })
+  await key('Enter'); await p.waitForTimeout(200); info('保存を押した後', { said: await said(), title: await val(1, 'title'), owner: await val(1, 'owner'), strip: await p.$$eval('.ssg-row-edit-strip', (e) => e.map((x) => x.innerText)) })
+  await p.screenshot({ path: '/tmp/dog/OV2-row.png' })
+  eq('行の編集でも担当は残る', await val(1, 'owner'), T)
+  await click(2, 'title'); await p.waitForTimeout(150); info('ほかの行を押すと', { editors: await editors(), said: await said(), owner: await val(1, 'owner'), title: await val(1, 'title') })
+  await p.locator('.ssg-row-edit-strip button').last().click(); await p.waitForTimeout(100); eq('取消で閉じる', [await p.$$eval('.ssg-row-edit-strip', (e) => e.length), await val(1, 'title')], [0, '受注1'])
+  await click(2, 'title'); await key('F2', 'Control+a'); await h.type('row2'); await key('Enter'); await p.waitForTimeout(150)
+  eq('行の編集で件名だけ直して保存', [await val(2, 'title'), await val(2, 'owner'), await val(2, 'approver'), await val(2, 'vendor')], ['row2', S, A, V1])
+  await click(3, 'title'); await key('F2', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab'); info('何も打たずに Tab で回る', { said: await said(), act: await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)) })
+  await key('Enter'); await p.waitForTimeout(150); info('回って保存した行', await p.evaluate(() => window.rows[2])); 
+  ok('回って保存しても値は変わらない', await p.evaluate(() => { const r = window.rows[2]; return r.approver.id === 2 && r.vendor.code === 'V2' && r.assignee.id === 3 && Array.isArray(r.labels) && r.owner === null }), await p.evaluate(() => window.rows[2]))
+})

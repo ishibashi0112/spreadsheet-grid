@@ -41,6 +41,7 @@ export function ObjectValuesDemo() {
             width: 140,
             editable: true,
             editor: { type: 'select', options, clipboard: 'label' },
+            filterType: 'set',
             filterOptions: options,
             getValue: (row) => String(row.owner?.id ?? ''),
             setValue: (row, value) => {

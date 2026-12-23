@@ -164,12 +164,10 @@ export const decideCellWrite = <T extends object,>(
   texts: ValidationLocaleText = DEFAULT_GRID_LOCALE_TEXT,
   fromApp = false,
 ): { action: 'write' } | { action: 'reject'; message: string } => {
+  // 利用側の validate を先に見ます(知らない名前で setValue が例外を投げる列や、「未登録」と知らせる列のメッセージを保つ)。
   const message =
-    !fromApp && blocksObjectOverwrite(column, row, value)
-      ? texts.objectValue
-      : column.validationMode === 'reject'
-        ? getInvalidMessage(column, row, value, texts)
-        : null;
+    (column.validationMode === 'reject' ? getInvalidMessage(column, row, value, texts) : null) ??
+    (!fromApp && blocksObjectOverwrite(column, row, value) ? texts.objectValue : null);
   return message === null ? { action: 'write' } : { action: 'reject', message };
 };
 

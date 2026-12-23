@@ -427,7 +427,8 @@ export const createCellSpanController = <T extends object,>(): CellSpanControlle
       if (!isViewCellEditable(guard, rowModel, row, col, target, column)) {
         return false;
       }
-      if (decideCellWrite(column, target, value, guard.validationTexts).action === 'reject') {
+      // 左上のセルに書けた値なので、オブジェクトの値の守り(2.7.0)はここでは通しません(custom エディタの確定などで結合が割れない)。
+      if (decideCellWrite(column, target, value, guard.validationTexts, true).action === 'reject') {
         return false;
       }
       return guard.checkRowWrite === undefined || guard.checkRowWrite(target, setCellValue(target, column, value)) === null;

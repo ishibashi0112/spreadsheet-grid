@@ -3725,7 +3725,7 @@ export type GridLocaleText = {
   // ── 検証・保存・集計 ──
   /** `validate` が false / 空の文字を返したときのメッセージ。既定 `入力値が不正です`、英語 `Invalid value`。 */
   invalidValue: string;
-  /** 値がオブジェクトのセルを、文字や数で上書きしようとしたとき(2.7.0 から)。既定 `文字では書き換えられません`、英語 `This cell cannot be changed by typing or pasting text`。 */
+  /** 値がオブジェクトのセルを、文字や数で上書きしようとしたとき(2.7.0 から)。既定 `文字では書き換えられません`、英語 `Text cannot replace this value`。 */
   objectValue: string;
   /** number エディタの検査(数値でない)。既定 `数値で入力してください`、英語 `Enter a number`。 */
   enterNumber: string;
