@@ -58,7 +58,7 @@ pack した版(中身は 2.6.0 + この変更)を入れた 3 本。ガイドの�
 | Solid 版 | 型 0・656 / 656(開発の変換)・656 / 656(本番の変換)・SSR 全通過 |
 | `examples:check` / `types:check` | 全通過 |
 | `audit:test` の全体(47 本。新しい `t-object-values.mjs` を含む)× Chromium | React 版 2,318 / 2,318・Solid 版 2,319 / 2,319 |
-| 大きさ | solid-lite だけ上限を 0.13KB 超える(146.03KB / 145.9KB)。ほかは上限の中(full 303.63 / lite 134.88 / lazy 193.59 / solid-full 330.09 / solid-lazy 211.38KB)。上限はマージのときに聞く |
+| 大きさ | solid-lite だけ上限を 0.13KB 超える(146.03KB / 145.9KB)。ほかは上限の中(full 303.63 / lite 134.88 / lazy 193.59 / solid-full 330.09 / solid-lazy 211.38KB)。solid-lite の上限は 146.6KB へ上げた(2026-12-23 カードでユーザーの OK) |
 
 していないこと: Firefox / WebKit での確かめ(このコンテナに無い。入力や描き方ではなく値の判定の変更)・2.6.0 との `t-diff.mjs`。
 
