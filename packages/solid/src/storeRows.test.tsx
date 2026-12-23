@@ -74,6 +74,23 @@ function mountStore(count: number, write: Write) {
 }
 
 describe.each(['assign', 'reconcile'] as const)('rows を store で持つ(%s で戻す)', (write) => {
+  it('2.1〜2.7 の総点検 C2-03: 直す → 直す → 行を消す → 元に戻す × 2 の後の編集で、戻した値が復活しない', async () => {
+    const t = mountStore(5, write);
+    t.paste(1, 0, 'X2');
+    t.paste(0, 0, 'X1');
+    t.grid().deleteRows([1]);
+    flush();
+    expect(t.cellText(0, 'name')).toBe('X2');
+    t.key({ key: 'z', ctrlKey: true });
+    t.key({ key: 'z', ctrlKey: true });
+    expect(t.cellText(0, 'name')).toBe('r1');
+    t.paste(4, 0, 'X5');
+    expect(t.state.rows.map((row) => row.name)).toEqual(['r1', 'X2', 'r3', 'r4', 'X5']);
+    t.key({ key: 'z', ctrlKey: true });
+    t.key({ key: 'z', ctrlKey: true });
+    expect(t.state.rows.map((row) => row.name)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+  });
+
   it('編集を元に戻す / やり直すと、store の行も画面も前の行に戻る', () => {
     const t = mountStore(5, write);
     t.paste(0, 0, 'EDITED');
@@ -269,6 +286,15 @@ describe('action の中で store の中身を書く', () => {
     expect(t.cell(4, 'qty')?.textContent).toBe('200');
     await t.finish();
     expect(t.state().rows.map((row) => row.qty)).toEqual([0, 1, 2, 100, 200]);
+  });
+
+  it('項目を action の中で変えて保存している間のグリッドの編集は、1 回でも、保存の書き込みを消さない(C2-03 の直しで見つけた)', async () => {
+    const t = mount('assign');
+    t.bump();
+    await t.settle();
+    await t.paste(3, 1, '100', true);
+    await t.finish();
+    expect(t.state().rows.map((row) => `${row.name}:${row.qty}`)).toEqual(['renamed:0', 'r2:1', 'r3:2', 'r4:100', 'r5:4']);
   });
 
   it('項目を action の中で変えて保存している間も、グリッドの編集が映って残る', async () => {

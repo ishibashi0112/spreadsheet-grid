@@ -3,6 +3,7 @@
 //   文字列のまま(列のパーサが数値 / null へ。core logic/editorValues)。「-」「+」「.」で打ち始めたときと、数値に直せない
 //   初期値のときは type="text"(inputmode="decimal")で開きます(core logic/editorStart。セッションの途中で type は変えない)。
 //   入力の検査の NG とフォーカスが外れたときの扱いは text エディタと同じです。
+import { keepNumberOnWheel } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/numberInputWheel';
 import { createSignal, onCleanup, onSettled, untrack } from 'solid-js';
 import type { EditorCommitResult, EditorEnterMove } from '@ishibashi0112/spreadsheet-grid-core';
 import { handleEditorKeyDown } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
@@ -101,6 +102,7 @@ export function NumberCellEditor(props: NumberCellEditorProps) {
             props.onCancel();
           }
         }}
+        onWheel={keepNumberOnWheel}
         aria-label={props.ariaLabel}
         aria-invalid={error() !== null ? 'true' : undefined}
         class={['ssg-cell-editor-input', { 'ssg-cell-editor-input--invalid': error() !== null }]}

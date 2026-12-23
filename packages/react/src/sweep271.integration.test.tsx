@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 追加(2.7.1): 2.1〜2.7 の総点検(docs/audits/2026-12-23-sweep/)で見つけた不具合の回帰テストです(所見の ID をテストの名前に書く)。
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef, useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GridCellNote, GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './index';
@@ -28,9 +28,11 @@ afterEach(() => {
 const mount = (initial: Row[], props: Partial<SpreadsheetGridProps<Row>> = {}) => {
   const ref = createRef<SpreadsheetGridHandle<Row>>();
   const state = { rows: initial, refuse: false, calls: 0 };
+  const setter: { current: (next: (rows: Row[]) => Row[]) => void } = { current: () => {} };
   const App = () => {
     const [rows, setRows] = useState(initial);
     state.rows = rows;
+    setter.current = setRows;
     return (
       <SpreadsheetGrid<Row>
         ref={ref}
@@ -56,7 +58,7 @@ const mount = (initial: Row[], props: Partial<SpreadsheetGridProps<Row>> = {}) =
     });
     return result as R;
   };
-  return { state, run, view, ref };
+  return { state, run, view, ref, set: (next: (rows: Row[]) => Row[]) => setter.current(next) };
 };
 const rowsOf = (): Row[] => ['1', '2', '3'].map((id) => ({ id, a: `a${id}`, b: `b${id}` }));
 
@@ -168,5 +170,52 @@ describe('2.1〜2.7 の総点検の回帰', () => {
     expect(run((grid) => grid.setCellValues([{ rowKey: '1', columnKey: 'a', value: 5 }])).written).toBe(0);
     expect(state.rows[0]?.a).toEqual({ id: 1, name: '田中' });
     expect(run((grid) => grid.setCellValues([{ rowKey: '1', columnKey: 'a', value: null }])).written).toBe(1);
+  });
+
+  const menu = (cellText: string, item: string, between: () => void) => {
+    const cell = Array.from(document.querySelectorAll<HTMLElement>('.ssg-body-cell')).find((el) => el.textContent === cellText);
+    fireEvent.contextMenu(cell as HTMLElement, { clientX: 20, clientY: 20 });
+    act(between);
+    const button = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) =>
+      el.textContent?.includes(item),
+    );
+    if (button) {
+      fireEvent.click(button);
+    }
+    return button;
+  };
+
+  it.each([
+    ['行を削除', ['新', 'a1', 'a3']],
+    ['内容を消す', ['新', 'a1', '', 'a3']],
+    ['上に行を挿入', ['新', 'a1', '足した', 'a2', 'a3']],
+  ])('C2-04: 右クリックのメニューを開いている間に行が動いても、「%s」は右クリックした行に効く', async (item, expected) => {
+    const { state, set } = mount(rowsOf(), {
+      enableContextMenu: 'standard',
+      createRow: () => ({ id: 'added', a: '足した', b: '' }),
+    });
+    expect(menu('a2', item, () => set((rows) => [{ id: '0', a: '新', b: '' }, ...rows]))).toBeDefined();
+    expect(state.rows.map((row) => row.a ?? '')).toEqual(expected);
+  });
+
+  it('C2-04: 右クリックした行が消えたら、メニューを閉じる', async () => {
+    const { state, set } = mount(rowsOf(), { enableContextMenu: 'standard' });
+    menu('a2', '無い項目', () => set((rows) => rows.filter((row) => row.id !== '2')));
+    await act(async () => {});
+    expect(document.querySelector('[role="menuitem"]')).toBeNull();
+    expect(state.rows).toHaveLength(2);
+  });
+
+  it('C2-02: number のエディタは、ホイールの間だけ readOnly(値が増減しない)', () => {
+    vi.useFakeTimers();
+    const { run } = mount([{ id: '1', a: 5, b: '' }], {
+      columns: [{ key: 'a', title: 'A', width: 100, editor: { type: 'number' } }],
+    });
+    run((grid) => grid.startEditing(0, 0));
+    const input = document.querySelector<HTMLInputElement>('input[type="number"]') as HTMLInputElement;
+    fireEvent.wheel(input, { deltaY: 20 });
+    expect(input.readOnly).toBe(true);
+    act(() => vi.runOnlyPendingTimers());
+    expect(input.readOnly).toBe(false);
   });
 });

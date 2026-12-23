@@ -6,6 +6,7 @@
 //   cancel へフォールバックします(TextCellEditor と同じ規則)。
 // 変更(数値の打ち始め): 「-」「+」「.」のキーで始めた編集だけは type="text" で開きます(下の textMode)。
 // 変更(FC-17): 数値に直せない初期値(英字から打ち始めた等)も type="text" で開きます。
+import { keepNumberOnWheel } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/numberInputWheel';
 import { useEffect, useRef, useState } from 'react';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import type {
@@ -130,6 +131,7 @@ export function NumberCellEditor({
             onCancel();
           }
         }}
+        onWheel={keepNumberOnWheel}
         aria-label={ariaLabel}
         aria-invalid={errorMessage !== null || undefined}
         className={cx(
