@@ -11,6 +11,19 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 文言 `objectValue`(「文字では書き換えられません」)。次の修正で止めたときのメッセージです。
+- ガイド「[値がオブジェクトの列](https://spreadsheet-grid.dev/docs/guides/object-values)」。`{ id, name }` のような値を行に持ったまま、名前で見せて選択・貼り付け・並べ替えをする書き方です。
+
+### 修正
+
+- 値がオブジェクトのセル(`{ id, name }` など)が、貼り付け・エディタの確定・フィルハンドル・`Ctrl/Cmd+R` などで文字や数に置き換わり、`id` などが消えていたのを直しました。書いた後もオブジェクトになる列(`setValue` か `parseClipboardValue` がオブジェクトを作る)にはそのまま書き、ほかは書かずに元の値を残します。貼り付けで止めたセルは `onPasteSkipped` に `reason: 'invalid'` で届き、開発時は直し方をコンソールで知らせます。
+  - `onRowsChange` の中で文字をオブジェクトに直している表や、文字とオブジェクトのどちらも入る列は、列に `parseClipboardValue: (text) => text` を 1 行書くと 2.6 までと同じ動きです。
+  - 空(`null` など)のセルは、オブジェクトを入れる列かどうかを表が知らないので対象外です。編集できる列には `setValue` か `parseClipboardValue` を書いてください。
+
 ## 2.6.0 — 2026-12-22
 
 ### 追加

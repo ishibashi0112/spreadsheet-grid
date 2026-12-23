@@ -1,0 +1,161 @@
+---
+title: Columns whose values are objects
+description: Keep objects such as an owner { id, name } in the rows, show them by name, and still select, paste, sort and filter (getValue / setValue)
+---
+
+Row values don't have to be text or numbers. Data that arrives from an API as `owner: { id: 1, name: 'Tanaka' }` can go into `rows` as it is. Two people with the same name stay distinct by `id`, and you can send the `id` back when saving.
+
+A grid shows text, so the column says how to take the grid's value out of the object (`getValue`) and how to turn the grid's value back into an object (`setValue`).
+
+## Demo
+
+<ObjectValuesDemo />
+
+- Select an Owner cell and press `Enter` to choose from the options. Copy it to another cell and the row value is still `{ id, name }` (the actual row values are shown below the grid).
+- Switch to "Without `getValue` / `setValue`" and pasted text isn't written; the original object stays.
+
+## Choosing from options (recommended)
+
+Hand the grid the `id` as the value, and show the name on screen and in copies.
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid';
+
+type Person = { id: number; name: string };
+type Task = { id: number; title: string; owner: Person | null };
+
+const PEOPLE: Person[] = [
+  { id: 1, name: 'Tanaka' },
+  { id: 2, name: 'Sato' },
+  { id: 3, name: 'Aoki' },
+];
+
+const OWNER_OPTIONS: GridSelectEditorOption[] = PEOPLE.map((person) => ({ value: String(person.id), label: person.name }));
+
+const columns: GridColumn<Task>[] = [
+  { key: 'title', title: 'Title', width: 200, editable: true },
+  {
+    key: 'owner',
+    title: 'Owner',
+    width: 140,
+    editable: true,
+    editor: { type: 'select', options: OWNER_OPTIONS, clipboard: 'label' },
+    filterOptions: OWNER_OPTIONS,
+    // Hand the grid the id (sorting and filtering use it too)
+    getValue: (row) => String(row.owner?.id ?? ''),
+    // When writing, look the object up by id. Empty becomes null, an unknown id keeps the row
+    setValue: (row, value) => {
+      if (value === '' || value == null) return { ...row, owner: null };
+      const owner = PEOPLE.find((person) => String(person.id) === value);
+      return owner ? { ...row, owner } : row;
+    },
+    valueFormatter: ({ value }) => PEOPLE.find((person) => String(person.id) === value)?.name ?? '',
+  },
+];
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} globalFilterMatch="both" />;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid-solid';
+
+type Person = { id: number; name: string };
+type Task = { id: number; title: string; owner: Person | null };
+
+const PEOPLE: Person[] = [
+  { id: 1, name: 'Tanaka' },
+  { id: 2, name: 'Sato' },
+  { id: 3, name: 'Aoki' },
+];
+
+const OWNER_OPTIONS: GridSelectEditorOption[] = PEOPLE.map((person) => ({ value: String(person.id), label: person.name }));
+
+const columns: GridColumn<Task>[] = [
+  { key: 'title', title: 'Title', width: 200, editable: true },
+  {
+    key: 'owner',
+    title: 'Owner',
+    width: 140,
+    editable: true,
+    editor: { type: 'select', options: OWNER_OPTIONS, clipboard: 'label' },
+    filterOptions: OWNER_OPTIONS,
+    // Hand the grid the id (sorting and filtering use it too)
+    getValue: (row) => String(row.owner?.id ?? ''),
+    // When writing, look the object up by id. Empty becomes null, an unknown id keeps the row
+    setValue: (row, value) => {
+      if (value === '' || value == null) return { ...row, owner: null };
+      const owner = PEOPLE.find((person) => String(person.id) === value);
+      return owner ? { ...row, owner } : row;
+    },
+    valueFormatter: ({ value }) => PEOPLE.find((person) => String(person.id) === value)?.name ?? '',
+  },
+];
+
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} globalFilterMatch="both" />;
+```
+
+| Action | Result |
+| --- | --- |
+| Screen, copy, CSV | The name (`valueFormatter` and `clipboard: 'label'`) |
+| Paste | The object if the text is an option's name or `id`; otherwise unchanged |
+| `Ctrl/Cmd+D`, fill handle | Copies the same object |
+| `Delete` | `null` |
+| Column filter | Choose by the names in `filterOptions` |
+| Top bar search | `globalFilterMatch="both"` also searches names (the default is only the `id`) |
+| Sorting | In the text order of the `id` |
+
+- If two options have the same name, that name pasted into another cell becomes the first option. Put a department or the like in the option's `description` so people can tell them apart when choosing.
+- To sort by name, use the next form, "Reading and writing by name".
+
+## Reading and writing by name
+
+If names are unique, making the name the grid's value is simpler. Sorting, search, filtering, copy and CSV all work with names.
+
+```tsx
+const ownerColumn: GridColumn<Task> = {
+  key: 'owner',
+  title: 'Owner',
+  width: 140,
+  editable: true,
+  getValue: (row) => row.owner?.name ?? '',
+  setValue: (row, value) => {
+    const name = String(value ?? '').trim();
+    if (name === '') return { ...row, owner: null };
+    const owner = PEOPLE.find((person) => person.name === name);
+    return owner ? { ...row, owner } : row;
+  },
+  validate: ({ value }) => !value || PEOPLE.some((person) => person.name === String(value).trim()) || 'This name is not registered',
+  validationMode: 'reject',
+};
+```
+
+Unknown names are refused by `validate` and `validationMode: 'reject'`. Cells refused in a paste are reported to `onPasteSkipped`.
+
+## Display-only columns
+
+For a column nobody edits, `editable: false` and `getValue` are enough. You can also show the name with `valueFormatter` or `renderCell` and no `getValue`, but sorting, search and filtering look at the object itself and don't work.
+
+```tsx
+{ key: 'owner', title: 'Owner', editable: false, getValue: (row) => row.owner?.name ?? '' }
+```
+
+## Text doesn't overwrite objects
+
+Without `getValue` or `setValue`, the grid can't make an object from text. Since 2.7.0, writing text or a number to a cell whose value is an object is blocked and the original object stays (up to 2.6 the text replaced it, and the `id` was lost). This applies to pasting, committing an editor, the fill handle, `Ctrl/Cmd+R`, `Ctrl/Cmd+;` and so on, whatever the column's `validationMode` is.
+
+- Cells blocked in a paste are reported to `onPasteSkipped` with `reason: 'invalid'`. In an editor, "This cell cannot be changed by typing or pasting text" appears near the cell (the text is `objectValue` in `localeText`).
+- In development, the console explains how to fix it, once per column.
+- **Empty cells aren't protected.** The grid can't tell whether a `null` or empty cell belongs to a column of objects, so text goes in as it is. Always give editable columns a `setValue` or `parseClipboardValue`.
+- Clearing with `Delete` and replacing an object with another object aren't blocked. A `Date` is a date value, so it isn't covered.
+- Values passed by your own code are written as they are (`commit` of a custom editor, `setValue` of `renderCell`, `fillRow` of a select, `getFillValue` of `fillHandle`).
+- For a column that holds both text and objects, one line of `parseClipboardValue` accepts text as it is. Tables that turn the text into an object in `onRowsChange` also work as they did up to 2.6 with this line.
+
+```tsx
+{ key: 'note', title: 'Note', parseClipboardValue: (text) => text }
+```
+
+## Related
+
+- [Values and labels](/en/docs/guides/value-labels) — columns whose values are codes
+- [Searchable select editor](/en/docs/guides/select-search) — when there are many options
+- [Multi-select](/en/docs/guides/multi-select) — columns whose values are arrays of text (no `setValue` needed)
+- [Let AI agents operate the table](/en/docs/guides/ai-agent) — `ai.read`, which lets the AI read object columns

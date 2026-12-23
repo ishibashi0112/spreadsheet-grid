@@ -19,6 +19,7 @@ import type { GridColumn, GridSelectEditorOption } from '../model/gridTypes.unbo
 import { getCellValue } from '../utils/permissions';
 import { resolveColumnEditor } from './columnEditor';
 import { resolveCellParser } from './editorValues';
+import { losesObjectValue } from './objectValueGuard';
 import {
   isMultiSelectEditor,
   isSameMultiSelectValue,
@@ -27,9 +28,6 @@ import {
   toMultiSelectValues,
 } from './multiSelect';
 import { decideCellWrite, getInvalidMessage, hasCellValidation, type ValidationLocaleText } from './validation';
-
-// process.env.NODE_ENV はビルド時に利用側が置き換えます(開発時だけの知らせ)。
-declare const process: { env: { NODE_ENV?: string } };
 
 export type CellValueWriteDecision =
   // invalidMessage: 書くが、入力の検査('mark')に掛かる値のメッセージ。
@@ -130,45 +128,6 @@ const keepsTypedValue = (editor: { type?: unknown } | undefined, value: unknown)
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 };
 
-// Date は日付の列の値なので、オブジェクトの値には数えません。
-const isObjectValue = (value: unknown): boolean =>
-  typeof value === 'object' && value !== null && !(value instanceof Date);
-
-/**
- * オブジェクトの値のセルが、この書き込みで文字や数に変わってしまうか(2.6.0)。
- * パーサの有無ではなく書いた後の値で見ます(setValue の中で文字を読む列もあるため)。空にする書き込みは数えません。
- */
-export const losesObjectValue = <T extends object,>(
-  column: GridColumn<T>,
-  row: T,
-  nextValue: unknown,
-): boolean => {
-  if (!isObjectValue(getCellValue(row, column)) || nextValue === null || nextValue === undefined || nextValue === '') {
-    return false;
-  }
-  const written = column.setValue
-    ? getCellValue(column.setValue(row, nextValue as T[keyof T] | string), column)
-    : nextValue;
-  return typeof written !== 'object' && written !== null && written !== undefined;
-};
-
-let warnedObjectColumns: Set<string> | null = null;
-/**
- * 人の貼り付けがオブジェクトの値を文字や数に置き換えるとき、開発時に列ごとに 1 回だけ知らせます(2.6.0)。
- * 貼り付けの動きは変えません(止めるのは次の major の候補)。呼び出す側も process.env.NODE_ENV で囲みます。
- */
-export const warnObjectOverwrite = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): void => {
-  if (process.env.NODE_ENV === 'production' || warnedObjectColumns?.has(column.key) || !losesObjectValue(column, row, nextValue)) {
-    return;
-  }
-  warnedObjectColumns ??= new Set();
-  warnedObjectColumns.add(column.key);
-  console.warn(
-    `[SpreadsheetGrid] 列 "${column.key}" の値はオブジェクトですが、貼り付けた文字で置き換えます。列に parseClipboardValue か setValue を書くか、editable を false にしてください。\n` +
-      `[SpreadsheetGrid] The values of column "${column.key}" are objects, and pasted text replaces them. Give the column parseClipboardValue or setValue, or make it not editable.`,
-  );
-};
-
 /** setCellValues の 1 セル: 書く値か、書かない理由を決めます。 */
 export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValueWriteParams<T>): CellValueWriteDecision => {
   const { column, row, editable, validationTexts } = params;
@@ -202,7 +161,7 @@ export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValu
     return {
       action: 'skip',
       reason: 'noTextForm',
-      message: 'This cell holds an object, and the app has not said how to make one from text. Only the user can change it.',
+      message: 'This cell holds an object, and the app has not said how to make one from text, so text cannot be written here.',
     };
   }
   const decision = decideCellWrite(column, row, nextValue, validationTexts);
@@ -210,11 +169,11 @@ export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValu
     return { action: 'skip', reason: 'invalid', message: decision.message };
   }
   // 'mark' の列: 書いて、検査に掛かればメッセージを添えます(画面ではセルに印が付く)。
-  if ((column.validationMode ?? 'mark') !== 'reject' && hasCellValidation(column)) {
-    const message = getInvalidMessage(column, row, nextValue, validationTexts);
-    if (message !== null) {
-      return { action: 'write', value: nextValue, invalidMessage: message };
-    }
-  }
-  return { action: 'write', value: nextValue };
+  const invalidMessage =
+    column.validationMode !== 'reject' && hasCellValidation(column)
+      ? getInvalidMessage(column, row, nextValue, validationTexts)
+      : null;
+  return invalidMessage === null
+    ? { action: 'write', value: nextValue }
+    : { action: 'write', value: nextValue, invalidMessage };
 };

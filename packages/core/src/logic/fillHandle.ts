@@ -363,7 +363,8 @@ export const buildFillEdits = <T extends object,>({
             defaultValue,
           })
         : defaultValue;
-      if (decideCellWrite(column, row, value).action === 'reject') {
+      // getFillValue が決めた値は利用側の意図なので、オブジェクトの値の守りを通しません(既定の値を返したときは通す)。
+      if (decideCellWrite(column, row, value, undefined, !Object.is(value, defaultValue)).action === 'reject') {
         return;
       }
       edits.push({ viewIndex, column, value });

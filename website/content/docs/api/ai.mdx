@@ -492,7 +492,7 @@ const agent = useGridAgentTools({
 - **`ai.read(row)`**: 画面に見えているものを文字・数・真偽か、その配列で返す。`read_rows` / `read_selection` / `read_changes` / `delete_rows` の文字と、`confirm` の `rows` に使う(1 セル 500 字まで)。`exportable: false` の列も `ai.read` があれば読める。書く道具(`set_cells`)には元の値を書くよう AI に伝える。投げたときは空にして `unreadable` に入れる。並べ替え・絞り込み・検索・コピー・エクスポートは変わらない(値を使う。検索が掛かっているときは `set_view` の結果の `searchNote` で AI に伝える)。
 - **`ai.filter`**: `{ description?, schema, parse? }`。AI の書いた値を `schema` で確かめ、`parse`(省くとそのまま)で条件の値にする。`renderFilter` の `ctx.apply` に渡すのと同じ値にする。合わないとき・`parse` が投げたときは条件を変えず、理由を AI に返す。空(`null` / 空の文字 / 空の配列)は条件を外す。`GridAskBar` / `useGridAsk` でも使える(答えは同期で読むので、非同期の検査のスキーマは使えない)。見せない列(`columnHints` の `false`)と `allowFilter: false` では使わない。
 - **`schema` と `input` の形**: JSON Schema のオブジェクトか、Standard JSON Schema に対応した部品(Zod 4.2 以降の `z.object({ … })` など)をそのまま渡せる。部品を渡すと検査と変換もその部品で行う。JSON Schema のときの検査は `type` / `enum` / `const` / `anyOf` / 必須 / 範囲 / 長さ / 配列まで(ほかの書き方は検査しない)。
-- **値がオブジェクトの列に書く**: 文字から値を作る `parseClipboardValue` か、オブジェクトを作る `setValue` が列に無ければ、`set_cells`(と `setCellValues`)は書かずに `'noTextForm'` を返す。人の貼り付け・フィルなどは今までどおり文字で上書きするので、開発時にコンソールで 1 回知らせる。
+- **値がオブジェクトの列に書く**: 文字から値を作る `parseClipboardValue` か、オブジェクトを作る `setValue` が列に無ければ、`set_cells`(と `setCellValues`)は書かずに `'noTextForm'` を返す。人の貼り付け・フィルなども、2.7.0 からは同じく書かない(開発時にコンソールで 1 回知らせる)。
 
 | `actions` の項目(`GridAgentAction<T>`) | 型 | 説明 |
 | --- | --- | --- |

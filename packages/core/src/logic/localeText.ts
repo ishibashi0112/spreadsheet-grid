@@ -63,6 +63,7 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   toolPanelSort: '並び替え',
   toolPanelColumns: '列',
   invalidValue: '入力値が不正です',
+  objectValue: '文字では書き換えられません',
   enterNumber: '数値で入力してください',
   enterInteger: '整数で入力してください',
   enterMin: '{min} 以上で入力してください',

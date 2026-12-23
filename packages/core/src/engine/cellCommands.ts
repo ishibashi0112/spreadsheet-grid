@@ -66,8 +66,8 @@ export const writeCellValueTo = <T extends object>(
   nextValue: unknown,
 ): void => {
   const { rows, rowModel, handleRowsChange, applyServerSideCellEdits } = target;
-  // reject の列は検証 NG の値を書きません。
-  if (decideCellWrite(column, row, nextValue).action === 'reject') {
+  // reject の列は検証 NG の値を書きません(値は renderCell の ctx.setValue = 利用側のコードが決めたもの)。
+  if (decideCellWrite(column, row, nextValue, undefined, true).action === 'reject') {
     return;
   }
   // 追加(1.10.0 / 入力行): 入力行は下書きへ書きます(変わらなければ書かない)。

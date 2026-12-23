@@ -2776,7 +2776,10 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
    * @defaultValue `row[key]`
    */
   getValue?: ((row: T) => unknown) | undefined;
-  /** 値ライター(新しい行を返す)。 */
+  /**
+   * 値ライター(新しい行を返す)。値がオブジェクトの列では、
+   * 表の値からオブジェクトを作って入れる([ガイド](https://spreadsheet-grid.dev/docs/guides/object-values))。
+   */
   setValue?: ((row: T, value: unknown) => T) | undefined;
   /**
    * カスタムセル描画。`detailRow` prop 有効時は
@@ -3722,6 +3725,8 @@ export type GridLocaleText = {
   // ── 検証・保存・集計 ──
   /** `validate` が false / 空の文字を返したときのメッセージ。既定 `入力値が不正です`、英語 `Invalid value`。 */
   invalidValue: string;
+  /** 値がオブジェクトのセルを、文字や数で上書きしようとしたとき(2.7.0 から)。既定 `文字では書き換えられません`、英語 `This cell cannot be changed by typing or pasting text`。 */
+  objectValue: string;
   /** number エディタの検査(数値でない)。既定 `数値で入力してください`、英語 `Enter a number`。 */
   enterNumber: string;
   /** number エディタの検査(`integer`)。既定 `整数で入力してください`、英語 `Enter a whole number`。 */
@@ -6241,11 +6246,11 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` /
    * `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/
    * `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` =
-   * `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)
-   * / `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)
-   * の列は書いて印を付けるので入らない。`validateRow`
-   * で書かなかった行のセルも入らない(セルの近くの案内で知らせる。1.20.0 から)。表の外(`createRow` /
-   * `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、
+   * `validationMode: 'reject'` の列で検査に通らない値か、値がオブジェクトのセルへの文字(2.7.0
+   * から))/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'`
+   * のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。
+   * `validateRow` で書かなかった行のセルも入らない(セルの近くの案内で知らせる。1.20.0 から)。
+   * 表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、
    * 編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。
    */
   onPasteSkipped?: ((params: GridPasteSkippedParams<T>) => void) | undefined;

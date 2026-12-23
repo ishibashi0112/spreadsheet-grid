@@ -28,7 +28,7 @@ import type {
 } from '../model/gridTypes.unbound';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { isUnchangedEditorCommit, parseCommittedValue } from '../logic/editorValues';
-import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
+import { decideCommitWrite, type ValidationLocaleText } from '../logic/validation';
 import { resolveCellValueWrite } from '../logic/cellValueWrites';
 import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import { isSyntheticColumnKey } from '../logic/detailRow';
@@ -453,7 +453,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       if (op.kind !== 'column') {
         continue;
       }
-      const decision = decideCellWrite(op.column, draft, op.value, current.localeTexts);
+      const decision = decideCommitWrite(op.column, draft, op.value, current.localeTexts);
       if (decision.action === 'reject') {
         fields.set(op.column.key, decision.message);
       }
@@ -1155,7 +1155,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
         deleteOp(s, `c\u0000${column.key}`);
       } else {
         const parsed = parseCommittedValue(column, committedValue, draft, current.localeTexts?.multiSelectSeparator);
-        const decision = decideCellWrite(column, draft, parsed, current.localeTexts);
+        const decision = decideCommitWrite(column, draft, parsed, current.localeTexts);
         if (decision.action === 'reject') {
           return { type: 'rejected', message: decision.message };
         }
@@ -1246,7 +1246,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       return { status: 'committed' };
     }
     const parsed = parseCommittedValue(column, committedValue, draft, current.localeTexts?.multiSelectSeparator);
-    const decision = decideCellWrite(column, draft, parsed, current.localeTexts);
+    const decision = decideCommitWrite(column, draft, parsed, current.localeTexts);
     if (decision.action === 'reject') {
       return lost ? { status: 'noop' } : { status: 'rejected', message: decision.message };
     }

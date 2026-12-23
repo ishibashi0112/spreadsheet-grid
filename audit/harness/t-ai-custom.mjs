@@ -5,7 +5,7 @@
 //   - 自前の絞り込み: set_view の customFilters → 表の行・チップの文字・値の形の誤り・null で外す。
 //   - 操作: 確認の中身・「はい」で表のバッジとボタンが替わる・できない行の理由・「いいえ」・確認の口が無い表・聞いている間に
 //     本物のボタンを押された行・描かれていない遠くの行。
-//   - オブジェクトの列への set_cells は書かずに理由を返す(人の貼り付けは今までどおり入り、開発時に 1 回知らせる)。
+//   - オブジェクトの列への set_cells は書かずに理由を返す(人の貼り付けも 2.7.0 からは書かず、開発時に 1 回知らせる)。
 //   - 本物の WebMCP(Chromium)にアプリの操作も登録される。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/ai-custom-<版>-<ブラウザ>.png。
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, events, clearEvents, cell, BROWSER, FRAMEWORK, OUT, SUPPORTS } from './pw.mjs';
@@ -255,14 +255,16 @@ const unexpected = unexpectedPageErrors(pageErrors);
 check('ページのエラーが無い', unexpected.length === 0, unexpected);
 if (SUPPORTS.clipboardSeed) {
   await page.evaluate(() => navigator.clipboard.writeText('貼った文字'));
+  const before = [await text(page, 1, 'owner'), await text(page, 2, 'owner')];
   await cell(page, 0, 'owner').click();
   await page.keyboard.press('Control+V');
-  const pasted = await until(() => text(page, 1, 'owner'), (value) => value === '貼った文字');
+  await waitIdle(page, 300);
   const warned = pageErrors.filter((line) => line.includes('owner'));
-  check('人の貼り付けは今までどおり入り、開発時に 1 回だけ知らせる', pasted === '貼った文字' && warned.length === 1, { pasted, warned });
+  check('人の貼り付けも文字で上書きせず、開発時に 1 回だけ知らせる', (await text(page, 1, 'owner')) === before[0] && warned.length === 1, { before, warned });
   await cell(page, 1, 'owner').click();
   await page.keyboard.press('Control+V');
-  await until(() => text(page, 2, 'owner'), (value) => value === '貼った文字');
+  await waitIdle(page, 300);
+  check('(ほかの行も同じ)', (await text(page, 2, 'owner')) === before[1]);
   check('(2 回目は知らせない)', pageErrors.filter((line) => line.includes('owner')).length === 1);
 } else {
   skip('人の貼り付けの知らせ', '本物のクリップボードを使えるのは Chromium だけ');

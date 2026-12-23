@@ -1,0 +1,161 @@
+---
+title: 値がオブジェクトの列
+description: 担当者 { id, name } のようなオブジェクトを行に持ったまま、表では名前で見せて、選択・貼り付け・並べ替え・絞り込みもできるようにする(getValue / setValue)
+---
+
+行の値は、文字や数でなくてもかまいません。API から `owner: { id: 1, name: '田中' }` のような形で届くデータも、作り替えずにそのまま `rows` に渡せます。同じ名前の人が 2 人いても `id` で見分けられ、保存するときも `id` をそのまま送れます。
+
+表は文字を並べる道具なので、列には「オブジェクトから表の値をどう取り出すか」(`getValue`)と「表の値からオブジェクトをどう戻すか」(`setValue`)を書きます。
+
+## デモ
+
+<ObjectValuesDemo />
+
+- 担当のセルを選んで `Enter` を押すと、候補から選べます。別のセルへコピーして貼っても、行の値は `{ id, name }` のままです(下に、行の実際の値が出ます)。
+- 「`getValue` / `setValue` を書かない」に切り替えると、貼り付けた文字は入らず、元のオブジェクトが残ります。
+
+## 候補から選ばせる(おすすめ)
+
+表には `id` を値として渡し、画面とコピーでは名前を見せます。
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid';
+
+type Person = { id: number; name: string };
+type Task = { id: number; title: string; owner: Person | null };
+
+const PEOPLE: Person[] = [
+  { id: 1, name: '田中' },
+  { id: 2, name: '佐藤' },
+  { id: 3, name: '青木' },
+];
+
+const OWNER_OPTIONS: GridSelectEditorOption[] = PEOPLE.map((person) => ({ value: String(person.id), label: person.name }));
+
+const columns: GridColumn<Task>[] = [
+  { key: 'title', title: '件名', width: 200, editable: true },
+  {
+    key: 'owner',
+    title: '担当',
+    width: 140,
+    editable: true,
+    editor: { type: 'select', options: OWNER_OPTIONS, clipboard: 'label' },
+    filterOptions: OWNER_OPTIONS,
+    // 表には id を渡す(並べ替え・絞り込みの値もこれになる)
+    getValue: (row) => String(row.owner?.id ?? ''),
+    // 書くときは id からオブジェクトを引く。空なら null、知らない id なら元の行のまま
+    setValue: (row, value) => {
+      if (value === '' || value == null) return { ...row, owner: null };
+      const owner = PEOPLE.find((person) => String(person.id) === value);
+      return owner ? { ...row, owner } : row;
+    },
+    valueFormatter: ({ value }) => PEOPLE.find((person) => String(person.id) === value)?.name ?? '',
+  },
+];
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} globalFilterMatch="both" />;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid-solid';
+
+type Person = { id: number; name: string };
+type Task = { id: number; title: string; owner: Person | null };
+
+const PEOPLE: Person[] = [
+  { id: 1, name: '田中' },
+  { id: 2, name: '佐藤' },
+  { id: 3, name: '青木' },
+];
+
+const OWNER_OPTIONS: GridSelectEditorOption[] = PEOPLE.map((person) => ({ value: String(person.id), label: person.name }));
+
+const columns: GridColumn<Task>[] = [
+  { key: 'title', title: '件名', width: 200, editable: true },
+  {
+    key: 'owner',
+    title: '担当',
+    width: 140,
+    editable: true,
+    editor: { type: 'select', options: OWNER_OPTIONS, clipboard: 'label' },
+    filterOptions: OWNER_OPTIONS,
+    // 表には id を渡す(並べ替え・絞り込みの値もこれになる)
+    getValue: (row) => String(row.owner?.id ?? ''),
+    // 書くときは id からオブジェクトを引く。空なら null、知らない id なら元の行のまま
+    setValue: (row, value) => {
+      if (value === '' || value == null) return { ...row, owner: null };
+      const owner = PEOPLE.find((person) => String(person.id) === value);
+      return owner ? { ...row, owner } : row;
+    },
+    valueFormatter: ({ value }) => PEOPLE.find((person) => String(person.id) === value)?.name ?? '',
+  },
+];
+
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} globalFilterMatch="both" />;
+```
+
+| 操作 | どうなるか |
+| --- | --- |
+| 画面・コピー・CSV | 名前(`valueFormatter` と `clipboard: 'label'`) |
+| 貼り付け | 候補の名前か `id` ならそのオブジェクト。どちらでもなければ元のまま |
+| `Ctrl/Cmd+D`・フィルハンドル | 同じオブジェクトを写す |
+| `Delete` | `null` |
+| 列フィルター | `filterOptions` の名前で選ぶ |
+| 上部バーの検索 | `globalFilterMatch="both"` で名前でも探せる(既定は `id` だけ) |
+| 並べ替え | `id` の文字の順 |
+
+- 同じ名前の候補が 2 つあると、別のセルへ貼った名前は最初の候補になります。画面で選ぶときに見分けられるよう、候補の `description` に部署などを書きます。
+- 名前の順に並べ替えたいときは、次の「名前で読み書きする」形にします。
+
+## 名前で読み書きする
+
+名前が重ならないなら、表の値を名前にする形が簡単です。並べ替え・検索・絞り込み・コピー・CSV が、そのまま名前で動きます。
+
+```tsx
+const ownerColumn: GridColumn<Task> = {
+  key: 'owner',
+  title: '担当',
+  width: 140,
+  editable: true,
+  getValue: (row) => row.owner?.name ?? '',
+  setValue: (row, value) => {
+    const name = String(value ?? '').trim();
+    if (name === '') return { ...row, owner: null };
+    const owner = PEOPLE.find((person) => person.name === name);
+    return owner ? { ...row, owner } : row;
+  },
+  validate: ({ value }) => !value || PEOPLE.some((person) => person.name === String(value).trim()) || '登録されていない名前です',
+  validationMode: 'reject',
+};
+```
+
+知らない名前は `validate` と `validationMode: 'reject'` で断ります。貼り付けで断ったセルは `onPasteSkipped` に届きます。
+
+## 見せるだけの列
+
+編集しない列なら `editable: false` と `getValue` だけで足ります。`getValue` を書かずに `valueFormatter` や `renderCell` で名前を見せることもできますが、並べ替え・検索・絞り込みはオブジェクトのままの値を見るので効きません。
+
+```tsx
+{ key: 'owner', title: '担当', editable: false, getValue: (row) => row.owner?.name ?? '' }
+```
+
+## 文字では上書きされない
+
+`getValue` も `setValue` も無い列では、表は文字からオブジェクトを作れません。2.7.0 からは、値がオブジェクトのセルに文字や数を書こうとすると、書かずに元のオブジェクトを残します(2.6 までは文字で上書きしていて、`id` などが消えていました)。貼り付け・エディタの確定・フィルハンドル・`Ctrl/Cmd+R`・`Ctrl/Cmd+;` などのどれでも同じで、列の `validationMode` には関わりません。
+
+- 貼り付けで止めたセルは、`onPasteSkipped` に `reason: 'invalid'` で届きます。エディタでは、セルの近くに「文字では書き換えられません」と出ます(文言は `localeText` の `objectValue`)。
+- 開発中は、列ごとに 1 回、直し方をコンソールで知らせます。
+- **空のセルは守れません。** `null` や空の文字のセルは、オブジェクトを入れる列かどうかを表が知らないので、文字がそのまま入ります。編集できる列には必ず `setValue` か `parseClipboardValue` を書いてください。
+- `Delete` で空にすることと、オブジェクトを別のオブジェクトに替えることは止めません。`Date` は日付の値なので対象外です。
+- 自分のコードが渡した値は、そのまま書きます(custom エディタの `commit`、`renderCell` の `setValue`、select の `fillRow`、`fillHandle` の `getFillValue`)。
+- 文字とオブジェクトのどちらも入る列は、`parseClipboardValue` を 1 行書くと、文字をそのまま受け取ります。`onRowsChange` の中で文字をオブジェクトに直している表も、この 1 行で 2.6 までと同じ動きになります。
+
+```tsx
+{ key: 'note', title: 'メモ', parseClipboardValue: (text) => text }
+```
+
+## 関連
+
+- [値と表示名が別の列](/docs/guides/value-labels) — 値がコードの列
+- [検索できる選択エディタ](/docs/guides/select-search) — 候補が多いとき
+- [複数選択](/docs/guides/multi-select) — 値が文字の配列の列(`setValue` は要りません)
+- [AI エージェントに表を操作させる](/docs/guides/ai-agent) — オブジェクトの列を AI に読ませる `ai.read`
