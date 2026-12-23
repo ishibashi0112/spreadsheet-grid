@@ -63,6 +63,7 @@ The following are not breaking changes (minor or patch):
 
 - Adding optional props, functions or types
 - Fixing a bug so that it works as documented
+- Adding values to union types that name reasons or kinds (such as `GridCellValueSkipReason`). A type that lists every value, like `Record<GridCellValueSkipReason, string>`, becomes a type error when one is added; use `Partial<Record<…>>` with a fallback so upgrades need no change
 - Adding tokens or classes, and adjusting the default values of tokens (colors, sizes)
 
 ## Deprecation process

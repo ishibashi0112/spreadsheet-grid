@@ -58,6 +58,17 @@
 | FX-01 | 別の realm(iframe など)で作られた `{ id, name }` は `toString` が別物なので、2.7.0 の守りの対象から外れ、文字で上書きされる(core `logic/objectValueGuard` の `hasOwnText`)。Firefox の geckodriver で見つけた。ふつうの作りのページでは起きない | 2.7.0 |
 | U1-06 | 網羅して書いた型(`Record<GridCellValueSkipReason, …>` ほか)は minor で落ちる(文書に無い) | — |
 
+## 2.7.1 での扱い
+
+| 扱い | ID |
+| --- | --- |
+| 直した | 高の 8 件すべて・C2-02・R1-01〜03・C1-02・U1-01〜04・FX-01・R3-04・R3-05・R3-07〜16・R3-18 |
+| 文書に書いた | R3-06・R3-17・C1-03・U1-05・U1-06、custom の列の `setCellValues`(U1-02 の残り) |
+| 2.8.0 へ | R2-02(`undefined` で今までの中身へ。約束を広げる変更で、Solid 版の作り替えも要る)。`/lazy` の `onFeatureLoadError` と再試行、L1-02 以降 |
+| 変えない(記録だけ) | C2-05(`setValue` で行をその場で書き換える使い方の通知が止まるため)・C2-06・C2-07・R2-01 |
+
+`/lazy` を読めなかったときの決まりは core `logic/lazyFeatures` の `WRITE_GUARD_FEATURES`、断ったとみなす時間は `logic/unadoptedChange`。
+
 ## `/lazy` を標準(`.`)にできるか(L1 / L2)
 
 結論は「まだ早い」。機能がそろった後の動きは `.` と同じで(実アプリ 8 本・途中で足す 15 機能・メモリ)、困るのは「そろうまで」と「届かなかったとき」。

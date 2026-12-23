@@ -63,6 +63,7 @@ export const CompanyGrid = createSpreadsheetGrid({ features: companyFeatures });
 
 - 省略できる prop・関数・型を足す
 - ドキュメントに書いたとおりに動くよう不具合を直す
+- 理由や種類を表す union 型(`GridCellValueSkipReason` など)に値を足す。`Record<GridCellValueSkipReason, string>` のようにすべての値を並べる型を書くと、足したときに型エラーになります。`Partial<Record<…>>` と既定の扱いにしておくと、上げても直さずに済みます
 - トークン・クラスを足す、トークンの既定値(色・寸法)を調整する
 
 ## 非推奨の手順

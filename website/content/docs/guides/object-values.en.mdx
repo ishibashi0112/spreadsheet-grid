@@ -150,7 +150,8 @@ Without `setValue`, the grid can't make an object from text. Since 2.7.0, writin
 - In development, the console explains how to fix it, once per column.
 - **Empty cells aren't protected.** The grid can't tell whether a `null` or empty cell belongs to a column of objects, so text goes in as it is (only `[object Object]`, the text you get by copying an object cell, is never written, even to empty cells). Always give editable columns a `setValue` or `parseClipboardValue`.
 - Clearing with `Delete` (columns without `setValue` get an empty string `''`) and replacing an object with another object aren't blocked.
-- `Date` and values of classes that have their own `toString` (Decimal, Dayjs and so on) aren't covered. As up to 2.6, the typed number or text goes in.
+- `Date` and values of classes that have their own `toString` (Decimal, Dayjs and so on) aren't covered. As up to 2.6, the typed number or text goes in. Cells holding an array or object with nothing in it (`[]` / `{}`) can be written too, since there is nothing to lose (since 2.7.1).
+- With row editing (`editMode="row"`), putting text in one object column keeps the whole row from being saved until you fix or undo that column.
 - Values passed by your own code are written as they are (`commit` of a custom editor, `setValue` of `renderCell`, `fillRow` of a select, `getFillValue` of `fillHandle`).
 - For a column that holds both text and objects, one line of `parseClipboardValue` accepts text as it is. Tables that turn the text into an object in `onRowsChange` also receive the text as they did up to 2.6 with this line (in a column with the number editor, text goes in instead of a number; convert it inside `parseClipboardValue` if you need numbers). The handle's `setCellValues` and the AI tools still don't write text to object cells in such a column.
 
