@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { it, beforeAll, afterEach } from 'vitest';
+import { render, cleanup, act } from '@testing-library/react';
+import { createRef, useState } from 'react';
+import { SpreadsheetGrid } from '../SpreadsheetGrid';
+import { createGridAgentTools } from '../ai';
+import { installJsdomLayoutStubs } from '../testing';
+beforeAll(() => { installJsdomLayoutStubs({ width: 2400, height: 600 }); });
+afterEach(cleanup);
+const say = (k: string, v: unknown) => require('node:fs').appendFileSync('/tmp/sweep/logs/r3.txt', k + ' ' + JSON.stringify(v) + '\n');
+const cols: any[] = [
+  { key: 'title', title: '件名', width: 100 },
+  { key: 'pay', title: '給与', width: 100, editor: { type: 'number' }, ai: { read: () => '***' } },
+  { key: 'sec', title: '社外秘', width: 100, exportable: false },
+  { key: 'st', title: '状態', width: 100, ai: { read: (r: any) => (r.st === 'w' ? '承認待ち' : '承認済み') } },
+];
+const find = (p: any) => ({ where: [], totals: null, groupBy: null, start: 0, count: 0, columns: null, ...p });
+const row = (i: number) => ({ id: 'r' + i, title: 't' + i, pay: 100000 + i, sec: '極秘' + i, st: i % 2 ? 'w' : 'a' });
+
+class Dec { constructor(public v: string) {} toString() { return this.v; } }
+it('u1', async () => {
+  const ref = createRef<any>(); let cur: any[] = [];
+  const c: any[] = [{ key: 'd', title: 'd', width: 100, setValue: undefined }, { key: 'p', title: 'p', width: 100, parseClipboardValue: (t: string) => new Dec(t) }];
+  const App = () => { const [rows, s] = useState<any[]>(() => [{ id: 1, d: new Dec('1.5'), p: new Dec('2') }]); cur = rows; return <SpreadsheetGrid ref={ref} rows={rows} onRowsChange={(n: any) => s(n)} columns={c} rowKeyGetter={(r: any) => r.id} height={500} />; };
+  render(<App />); let r: any;
+  act(() => { r = ref.current.setCellValues([{ rowKey: 1, columnKey: 'd', value: 3 }, { rowKey: 1, columnKey: 'p', value: '4' }]); });
+  say('U1-01 api', [r, String(cur[0].d), String(cur[0].p)]);
+});
+it('r1-02', async () => {
+  const ref = createRef<any>(); let refuse = true; let cur: any[] = [];
+  const App = () => { const [rows, s] = useState<any[]>(() => [{ a: 'x' }, { a: 'y' }, { a: 'w' }]); cur = rows; return <SpreadsheetGrid ref={ref} rows={rows} createRow={() => ({ a: '' })} onRowsChange={(n: any) => { if (!refuse) s(n); }} columns={[{ key: 'a', title: 'a', width: 100 }]} height={500} />; };
+  render(<App />); let r: any;
+  act(() => { r = ref.current.deleteRows([0]); }); say('R1-02 1', [r, cur.length]);
+  refuse = false; await act(async () => { await new Promise((q) => setTimeout(q, 1500)); });
+  for (let i = 0; i < 2; i++) { act(() => { r = ref.current.deleteRows([0]); }); say('R1-02 again', [r, cur.length]); await act(async () => { await new Promise((q) => setTimeout(q, 200)); }); }
+});

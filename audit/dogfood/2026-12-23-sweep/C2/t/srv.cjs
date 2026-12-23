@@ -1,0 +1,3 @@
+// 静的サーバー: /<dir>/…
+const http = require('http'), fs = require('fs'), path = require('path'); const root = '/tmp/sweep/apps/C2/min'
+http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); let f; if (p.startsWith('/assets/')) { const d = /\/(dist-[^/]+)\//.exec(q.headers.referer ?? '')?.[1]; f = d ? path.join(root, d, p) : null } else f = path.join(root, p, p.endsWith('/') ? 'index.html' : ''); if (!f || !fs.existsSync(f)) { r.writeHead(404); return r.end() } r.writeHead(200, { 'content-type': f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8' }); fs.createReadStream(f).pipe(r) }).listen(5633)

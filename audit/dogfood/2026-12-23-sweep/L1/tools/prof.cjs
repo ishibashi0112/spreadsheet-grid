@@ -1,0 +1,5 @@
+// P3-lazy の骨組み→表の間の CPU
+const {chromium}=require('playwright');const fs=require('fs')
+;(async()=>{for(const v of ['P3-lazy','P3-full']){const b=await chromium.launch();const p=await (await b.newContext({viewport:{width:1280,height:800}})).newPage();const c=await p.context().newCDPSession(p);await c.send('Profiler.enable');await c.send('Profiler.setSamplingInterval',{interval:1000});await c.send('Profiler.start')
+await p.goto(`http://127.0.0.1:5601/${v}/?rows=50000`);await p.waitForTimeout(4500);const {profile}=await c.send('Profiler.stop');const self={},nm={};profile.nodes.forEach(n=>nm[n.id]=n);const dt=profile.timeDeltas;profile.samples.forEach((s,i)=>{const f=nm[s].callFrame;const k=f.functionName+':'+f.url.split('/').pop()+':'+f.lineNumber+':'+f.columnNumber;self[k]=(self[k]||0)+dt[i]/1000})
+console.log(v);Object.entries(self).sort((a,b)=>b[1]-a[1]).slice(0,14).forEach(([k,t])=>console.log('  ',Math.round(t)+'ms',k));fs.writeFileSync('out/'+v+'.cpuprofile',JSON.stringify(profile));await b.close()}})()

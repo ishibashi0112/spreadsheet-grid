@@ -1,0 +1,12 @@
+// ガイドの React のコードを 1 文字も変えずに src/guide/*.tsx へ写す(包むのは前後の行だけ)
+const fs=require('fs');const md=fs.readFileSync('/home/user/spreadsheet-grid/website/content/docs/guides/object-values.mdx','utf8')
+const blocks=[...md.matchAll(/```tsx([^\n]*)\n([\s\S]*?)```/g)].filter(m=>!m[1].includes('Solid')).map(m=>m[2].trimEnd())
+if(blocks.length!==4) throw new Error('blocks '+blocks.length)
+fs.mkdirSync('src/guide',{recursive:true})
+const w=(n,s)=>fs.writeFileSync('src/guide/'+n+'.tsx','// gen.cjs が作る。手で直さない\n'+s)
+const [b1,b2,b3,b4]=blocks
+const i=b1.indexOf('<SpreadsheetGrid rows')
+w('Block1',b1.slice(0,i).replace(/^const PEOPLE/m,'export const PEOPLE').replace(/^type Task/m,'export type Task')+`export function Block1({ rows, setRows }: { rows: Task[]; setRows: (rows: Task[]) => void }) {\n  return (\n    // ---- verbatim ----\n${b1.slice(i).replace(/;$/,'')}\n    // ------------------\n  );\n}\n`)
+w('Block2',`import type { GridColumn } from '@ishibashi0112/spreadsheet-grid';\nimport { PEOPLE, type Task } from './Block1';\n${b2}\nexport { ownerColumn };\n`)
+w('Block3',`import type { GridColumn } from '@ishibashi0112/spreadsheet-grid';\nimport type { Task } from './Block1';\n// width が必須なので、ガイドのままでは型エラー。Omit で受けて外で足す\nconst ownerColumn: GridColumn<Task> =\n${b3}\n;\nexport const displayColumns: GridColumn<Task>[] = [ownerColumn];\n`)
+w('Block4',`import type { GridColumn } from '@ishibashi0112/spreadsheet-grid';\nexport type NoteRow = { id: number; note: string | { id: number; text: string } };\nconst noteColumn: GridColumn<NoteRow> =\n${b4}\n;\nexport const noteColumns: GridColumn<NoteRow>[] = [noteColumn];\n`)

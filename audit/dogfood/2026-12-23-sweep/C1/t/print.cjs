@@ -1,0 +1,6 @@
+const { open } = require('./lib.cjs');
+(async () => { const g = await open(); const { page } = g; await g.tool('set_view', { mode: 'replace', filters: [{ column: 'qty', op: '>', value: '50', to: null, values: null, join: null }], customFilters: [{ column: 'rank', value: ['A'] }], sort: null, search: null, show: [], hide: [], pin: null, order: null }); await g.wait(300);
+ await page.evaluate(() => { document.documentElement.classList.add('dark'); const t0 = Date.now(); const f = () => { for (const n of document.querySelectorAll('iframe')) { const d = n.contentDocument; if (d?.querySelector('table')) window.__h = d.documentElement.outerHTML; } if (Date.now() - t0 < 5000) setTimeout(f, 5); }; f(); });
+ await page.locator('button', { hasText: '印刷' }).click(); await g.wait(3000); const h = await page.evaluate(() => window.__h ?? ''); console.log(JSON.stringify(await g.events('print')), h.length); 
+ if (h) { const p = await page.context().newPage(); await p.setViewportSize({ width: 1060, height: 560 }); await p.setContent(h); await p.screenshot({ path: '/tmp/sweep/apps/C1/shots/print.png' }); console.log((await p.locator('body').innerText()).slice(0, 500)); }
+ const hf = page.locator('[data-ssg-header-filter-key="title"] input').first(); console.log(g.logs); await g.browser.close(); })();

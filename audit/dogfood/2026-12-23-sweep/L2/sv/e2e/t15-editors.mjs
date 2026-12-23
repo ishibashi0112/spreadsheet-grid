@@ -1,0 +1,15 @@
+import { open, sleep, waitGrid, short, solidNotices } from './lib.mjs'
+const { browser, page, consoleMsgs, errors, requests } = await open('/?page=editors')
+await waitGrid(page, 20000)
+await sleep(2000)
+console.log('chunks', requests.filter((u) => /lazy-chunks\/(?!chunk-)|assets\//.test(u)).map((u) => short(u).replace(/.*\//, '')))
+const step = async (name, fn) => { const n = consoleMsgs.length; try { await fn() } catch (e) { console.log(name, 'ERR', String(e).slice(0, 150)) } await sleep(700); const ns = solidNotices(consoleMsgs.slice(n)); console.log(`-- ${name}: ${ns.length ? ns.map((m) => m.text.split('\n')[0].slice(0, 160)).join(' | ') : 'none'}`) }
+const act = (r, c) => page.evaluate(([r, c]) => { window.__grid.setActiveCell({ row: r, col: c }); window.__grid.focus() }, [r, c])
+await step('search select', async () => { await act(0, 0); await page.keyboard.type('fo'); await sleep(500); await page.keyboard.press('Escape') })
+await step('multi select', async () => { await act(0, 1); await page.keyboard.press('F2'); await sleep(500); await page.keyboard.press('Escape') })
+await step('time', async () => { await act(0, 2); await page.keyboard.type('1015'); await page.keyboard.press('Enter') })
+await step('datetime', async () => { await act(0, 3); await page.keyboard.press('F2'); await sleep(500); await page.keyboard.press('Escape') })
+await step('native date', async () => { await act(0, 4); await page.keyboard.press('F2'); await sleep(500); await page.keyboard.press('Escape') })
+console.log('time value', await page.evaluate(() => window.__editors.rows()[0].time))
+console.log('errors', errors)
+await browser.close()

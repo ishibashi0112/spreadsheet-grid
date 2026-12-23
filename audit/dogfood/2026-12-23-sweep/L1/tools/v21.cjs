@@ -1,0 +1,9 @@
+const T=require('./lz.cjs')
+;(async()=>{const base='http://127.0.0.1:5601/LZ-21/';
+ await T('2.1.0','case=RefBang',async p=>{await p.waitForTimeout(1200);return p.evaluate(()=>document.querySelector('#crashed')?.textContent??'落ちない')},{base})
+ await T('2.1.0','case=Feed',async p=>{await p.waitForTimeout(2200);return p.evaluate(()=>window.names())},{base})
+ for(const [f,re] of [['validateRow',/rowEdit-/],['changeTracking',/changeTracking-/],['serverSide',/serverSide-/]])await T('2.1.0','case=Fail&f='+f,async p=>{await p.waitForTimeout(1200);const o={empty:await p.evaluate(()=>document.querySelector('.ssg-root [class*=empty]')?.textContent??null)};if(f!='serverSide'){await p.evaluate(()=>{const h=window.ref.current;h.selectCell(0,2);h.focus()});await p.keyboard.type('99');await p.keyboard.press('Enter');await p.waitForTimeout(300);o.数=await p.evaluate(()=>window.rows()[0].qty);o.changes=await p.evaluate(()=>window.ref.current.getChanges().cellCount)}return o},{base,before:p=>p.route(re,r=>r.abort())})
+ await T('2.1.0','case=Height&f=totalRow&n=5',async p=>{const a=[];for(let i=0;i<20;i++){a.push(await p.evaluate(()=>{const r=document.querySelector('.ssg-root');return r?(r.closest('[inert]')?'骨':'表')+Math.round(r.getBoundingClientRect().height):'無'}));await p.waitForTimeout(40)}return [...new Set(a)]},{base,before:p=>p.route(/assets\/(?!index)[^/]*\.js/,async r=>{await new Promise(x=>setTimeout(x,300));r.continue()})})
+ // 骨組みの見た目
+ for(const [n,u] of [['skel-P1','P1-lazy/'],['skel-P3','P3-lazy/?rows=50000'],['skel-five','LZ-lazy/?case=Five']]){const b=await require('playwright').chromium.launch();const p=await (await b.newContext({viewport:{width:1280,height:800}})).newPage();await p.route(/assets\/(?!index)[^/]*\.js/,async r=>{await new Promise(x=>setTimeout(x,4000));r.continue().catch(()=>{})});await p.goto('http://127.0.0.1:5601/'+u);await p.waitForTimeout(2500);await p.screenshot({path:'shots/'+n+'.png'});await b.close()}
+})()

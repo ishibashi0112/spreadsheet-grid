@@ -1,0 +1,31 @@
+:root { font-family: system-ui, sans-serif; color-scheme: light; }
+:root.dark { color-scheme: dark; background: #0f172a; color: #e2e8f0; }
+.app { max-width: 1000px; margin: 0 auto; padding: 24px; }
+.app h1 { font-size: 18px; margin: 0 0 12px; }
+
+.app-item { display: flex; align-items: center; gap: 8px; width: 100%; }
+.app-item-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
+.app-item-dot[data-tone='edit'] { background: #2563eb; }
+.app-item-dot[data-tone='danger'] { background: #dc2626; }
+.app-item-key { margin-left: auto; font-size: 11px; opacity: 0.6; }
+
+.app-menu { padding: 8px; min-width: 260px; }
+.app-menu h2 { font-size: 12px; margin: 0 0 6px; opacity: 0.7; }
+.app-menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.app-menu-pin { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
+.app-menu hr { border: 0; border-top: 1px solid rgb(148 163 184 / 0.4); margin: 6px 0; }
+.app-menu button { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid rgb(148 163 184 / 0.4); border-radius: 6px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.app-menu button:hover, .app-menu button:focus-visible { background: rgb(37 99 235 / 0.12); outline: 2px solid #2563eb; outline-offset: -1px; }
+.app-menu button[aria-checked='true'] { background: #2563eb; color: #fff; }
+.app-menu button:disabled { opacity: 0.4; cursor: default; }
+
+.app-note { width: 280px; padding: 12px; display: grid; gap: 8px; font-size: 13px; }
+.app-note header { display: flex; justify-content: space-between; font-weight: 600; }
+.app-note footer { display: flex; gap: 8px; justify-content: flex-end; }
+.app-note button, .app-find button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid rgb(148 163 184 / 0.5); background: transparent; color: inherit; cursor: pointer; }
+.app-note button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+.app-find { display: grid; gap: 6px; padding: 8px; font-size: 13px; }
+.app-find-row { display: flex; align-items: center; gap: 6px; }
+.app-find button:disabled { opacity: 0.4; }
+.app-find p { margin: 0; font-size: 12px; opacity: 0.8; }

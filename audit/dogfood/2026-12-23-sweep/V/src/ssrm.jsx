@@ -1,0 +1,12 @@
+import { useRef, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import 'g270/style.css';
+import { SpreadsheetGrid } from 'g270';
+import { useGridAgentTools } from 'g270/ai';
+const N = +(new URLSearchParams(location.search).get('n') ?? 1900);
+const all = Array.from({ length: N }, (_, i) => ({ id: 'r' + i, title: 't' + i, st: i % 2 ? 'w' : 'a' }));
+const cols = [{ key: 'title', title: '件名', width: 160 }, { key: 'st', title: '状態', width: 100, ai: { read: (r) => (r.st === 'w' ? '承認待ち' : '承認済み') } }];
+const ds = { getRows: async (q) => { await new Promise((r) => setTimeout(r, 10)); return { rows: all.slice(q.startIndex, q.endIndex), rowCount: N, totalRowCount: N }; } , maxCachedBlocks: 5 };
+const App = () => { const ref = useRef(null); const agent = useGridAgentTools({ grid: ref, columns: cols, readRows: true }); useEffect(() => { window.agent = agent; window.grid = () => ref.current; });
+  return <SpreadsheetGrid ref={ref} dataSource={ds} columns={cols} rowKeyGetter={(r) => r.id} height={420} />; };
+createRoot(document.querySelector('[id]')).render(<App />);

@@ -1,0 +1,21 @@
+const { open, sleep, waitLoaded, cellBox } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await open()
+  await waitLoaded(page)
+  await sleep(500)
+  await page.click('[data-testid="fail-saves"]')
+  await page.evaluate(() => { window.__serverConfig.saveDelay = [800, 800] })
+  const b = await cellBox(page, 1, 'name')
+  await page.mouse.click(b.x + 20, b.y + b.height / 2)
+  for (const ms of [0, 50, 100, 200, 400]) {
+    await sleep(ms ? 50 : 0)
+    console.log(ms, await page.evaluate(() => document.activeElement?.className + ' / ' + document.querySelector('.ssg-bar--bottom')?.textContent))
+  }
+  await page.keyboard.type('xyz')
+  await sleep(100)
+  console.log('after type', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)))
+  await page.keyboard.press('Enter')
+  await sleep(100)
+  console.log('after enter', await page.evaluate(() => document.activeElement?.className + ' / ' + document.querySelector('.ssg-bar--bottom')?.textContent + ' / ' + JSON.stringify(window.__serverLog.filter(e=>e.type==='updateRows'))))
+  await browser.close()
+})()

@@ -1,0 +1,1 @@
+for e in full lazy; do ENTRY=$e npx vite build --base /$e/ --outDir dist-$e/client >../e2e/out/ssr.$e.c.txt 2>&1 || tail -20 ../e2e/out/ssr.$e.c.txt; ENTRY=$e npx vite build --base /$e/ --ssr src/entry-server.tsx --outDir dist-$e/server >../e2e/out/ssr.$e.s.txt 2>&1 || tail -20 ../e2e/out/ssr.$e.s.txt; done

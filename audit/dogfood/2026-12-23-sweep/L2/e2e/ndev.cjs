@@ -1,0 +1,4 @@
+const {launch,sleep}=require('./lib.cjs');(async()=>{const b=await launch();const [,,port,tag]=process.argv
+for(const path of ['/plain','/orders','/features','/add-later']){const c=await b.newContext({viewport:{width:1200,height:900}});const p=await c.newPage();const L=[];p.on('console',m=>{if(/error|warn/.test(m.type()))L.push(`[${m.type()}] ${m.text().slice(0,300)}`)});p.on('pageerror',e=>L.push('PE '+e.message.slice(0,300)))
+await p.goto(`http://localhost:${port}${path}`,{timeout:90000});await p.locator('.ssg-body-row[data-row-key]').first().waitFor({timeout:60000}).catch(()=>L.push('行が出ない'));await sleep(1500);const ov=await p.locator('nextjs-portal').evaluateAll(e=>e.map(x=>x.shadowRoot?.querySelector('[data-issues-count],[data-nextjs-toast]')?.textContent||'').join('')).catch(()=>'');
+console.log(tag,path,'rows',await p.locator('.ssg-body-row[data-row-key]').count(),JSON.stringify(L));await c.close()}await b.close()})()

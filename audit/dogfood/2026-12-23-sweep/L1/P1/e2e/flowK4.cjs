@@ -1,0 +1,21 @@
+const { open, shot, cellBox } = require('./lib.cjs');
+const st = (page) => page.evaluate(() => ({ active: document.activeElement?.getAttribute('aria-label') ?? (document.activeElement?.tagName + '.' + document.activeElement?.className), editingRow: document.querySelector('[data-testid="orders-main"] .ssg-body-row--row-editing')?.getAttribute('data-row-key') ?? null, editors: [...document.querySelectorAll('[data-testid="orders-main"] .ssg-cell-editor-input')].map((e) => e.getAttribute('aria-label') + '=' + e.value), lists: document.querySelectorAll('[role="listbox"]').length }));
+(async () => {
+  const { browser, page, consoleMsgs } = await open();
+  const b = await cellBox(page, 'L000010', 'customer');
+  await page.mouse.dblclick(b.x + 20, b.y + 10);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  console.log('after Esc', JSON.stringify(await st(page)));
+  await shot(page, 'K6-after-esc-list');
+  await page.keyboard.type('abc');
+  await page.waitForTimeout(300);
+  console.log('typed abc', JSON.stringify(await st(page)));
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(300);
+  console.log('tab', JSON.stringify(await st(page)));
+  await shot(page, 'K7-after-tab');
+  console.log(consoleMsgs.join('\n'));
+  await browser.close();
+})();

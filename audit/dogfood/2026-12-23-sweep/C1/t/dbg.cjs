@@ -1,0 +1,2 @@
+const { open } = require('./lib.cjs');
+(async () => { const g = await open(); const { page } = g; await page.locator('button', { hasText: '承認する' }).click(); await g.wait(500); console.log(await page.locator('ol').innerText(), await page.locator('dialog').count(), await page.evaluate(() => [...document.querySelectorAll('input[type=checkbox]')].slice(0,1).map((x) => x.checked))); console.log(JSON.stringify(await g.events('agent')), (await g.rows()).length, g.logs); await g.shot('dbg'); await g.browser.close(); })();
