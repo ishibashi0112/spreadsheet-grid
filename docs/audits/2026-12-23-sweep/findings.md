@@ -25,9 +25,9 @@
 | C1-02 | core | 複数選択の列にだけ `[object Object]` が書かれ、元の値が消える(貼り付け・`Ctrl+R`) | 値の読み方が配列を返すので守りを抜ける | 1.12.0 でも同じ | 再現(2.0.2・2.7.0) |
 | U1-01 | core | `toString` を持つクラス(Decimal など)の列へ `setCellValues` で数や文字を書けない(`noTextForm`)。人の操作は書ける | `logic/cellValueWrites` と `logic/objectValueGuard` をそろえる | 2.6.0 | 再現(`parseClipboardValue` を書いた列は書ける) |
 | R3-04 | core(AI) | serverSide の `find_rows` は約 2,000 行を超えると 1 回目を断り、表もスクロールする(説明は「5 万行まで」「画面は変えない」) | `gridAgentTools.ts:434`・2619 | 2.6.0 | 再現(2,600 行で断り、表が 72,000px 動いたまま) |
-| R3-05 | core(AI) | `$ref` / `$defs` のあるスキーマで道具の定義が不正になる | `logic/aiSchema.ts:27` | 2.6.0 | |
-| R3-06 | core(AI)/ 文書 | 「`strict: true` をそのまま付けられる」が、アプリの `actions.input` / `ai.filter.schema` では成り立たない | 同上、`ai-agent.mdx`・`API_REFERENCE.md` | 2.6.0 | |
-| R3-07 | core(AI) | `revert_changes` が、確認を待つ間に人が直した「足した行」を消す | `gridAgentTools.ts:3360` | 2.2.0 | |
+| R3-05 | core(AI) | `$ref` / `$defs` のあるスキーマで道具の定義が不正になる | `logic/aiSchema.ts:27` | 2.6.0 | コードを読んで確認(`$schema` を外すだけで、`#/$defs/…` の参照先が道具の形の根元に無い) |
+| R3-06 | core(AI)/ 文書 | 「`strict: true` をそのまま付けられる」が、アプリの `actions.input` / `ai.filter.schema` では成り立たない | 同上、`ai-agent.mdx`・`API_REFERENCE.md` | 2.6.0 | コードを読んで確認(アプリのスキーマは任意の欄や `additionalProperties` をそのまま載せる) |
+| R3-07 | core(AI) | `revert_changes` が、確認を待つ間に人が直した「足した行」を消す | `gridAgentTools.ts:3360` | 2.2.0 | コードを読んで確認(確認の前後を比べる印が、足した行では値を含まない `\|a` だけ) |
 | R3-08 | core(AI) | `revert_changes` は `rowKeys` を書き忘れると未保存の変更を全部戻す | `gridAgentTools.ts:3286` | 2.2.0 | 再現(引数なしで全部戻った) |
 | R3-09 | core(AI) | `set_cells` が `value` の書き忘れでセルを空にし、オブジェクトをそのまま書く | `gridAgentTools.ts:3160` | 1.14.0 | 再現(`value` なしで空になった) |
 
@@ -55,6 +55,7 @@
 | U1-03 | checkbox + オブジェクトの列で `Delete` が何も起こさない | 2.7.0 |
 | U1-04 | 空の配列 `[]` や `{}` のセルに文字が入らない(文書に無い) | 2.7.0 |
 | U1-05 | 行の編集で、オブジェクトの列 1 つのために行全体が保存されない(守りの当然の結果。文書に無い) | 2.7.0 |
+| FX-01 | 別の realm(iframe など)で作られた `{ id, name }` は `toString` が別物なので、2.7.0 の守りの対象から外れ、文字で上書きされる(core `logic/objectValueGuard` の `hasOwnText`)。Firefox の geckodriver で見つけた。ふつうの作りのページでは起きない | 2.7.0 |
 | U1-06 | 網羅して書いた型(`Record<GridCellValueSkipReason, …>` ほか)は minor で落ちる(文書に無い) | — |
 
 ## `/lazy` を標準(`.`)にできるか(L1 / L2)

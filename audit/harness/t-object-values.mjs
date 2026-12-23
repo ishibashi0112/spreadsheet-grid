@@ -5,7 +5,9 @@
 import { open, check, summary, waitIdle, unexpectedPageErrors, cell, cellText, pasteText, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
 const { page, pageErrors, close } = await open('basic', { query: 'n=12' });
-await page.evaluate(() => {
+// 準備はページの <script> で実行する。geckodriver の execute script は別の realm で動くので、そこで作った { id, name } の
+//   toString がページの Object.prototype.toString と別物になり、「自分の文字の形を持つ値」と見なされて守りの対象から外れるため。
+const setup = () => {
   const people = [
     { id: 1, name: '青木' },
     { id: 2, name: '石田' },
@@ -59,7 +61,12 @@ await page.evaluate(() => {
     excelShortcuts: true,
     onPasteSkipped: ({ cells }) => window.__skipped.push(...cells.map(({ columnKey, reason, message }) => ({ columnKey, reason, message }))),
   });
-});
+};
+await page.evaluate((source) => {
+  const script = document.createElement('script');
+  script.textContent = `(${source})()`;
+  document.head.append(script);
+}, setup.toString());
 await waitIdle(page, 400);
 
 const value = (index, key) => page.evaluate(({ index, key }) => window.__rows()[index][key], { index, key });
