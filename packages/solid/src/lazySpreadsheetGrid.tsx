@@ -9,6 +9,8 @@
 //     loading を立てます(編集を止める)。
 //   - ハンドルの print() は呼ばれたときに印刷の機能を読みます(印刷の機能は約 16KB で、使う表は少ないため)。
 //   - 読み込みに失敗した機能は console.error に出し、その表ではその機能なしで描きます(createSpreadsheetGrid で外したときと同じ)。
+//     変更(2.7.1 / L1-01・L2-01): 無いと書く値の意味が変わる機能なら読み取り専用に、サーバーの行の機能なら読み込み中のままにします
+//     (core logic/lazyFeatures の resolveLostFeatureLock)。
 //   - サーバーで描くときと、ハイドレーションの間は、読み込み済みの機能を見ません(どちらも同じ形 = 食い違わない)。
 //
 //   Solid 2.0 の流儀に合わせた所(React 版と作りが違う所):
@@ -34,6 +36,8 @@ import { isServer } from '@solidjs/web';
 import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/printCommands';
 import {
   LAZY_FEATURE_NAMES,
+  reportLazyFeatureLoadError,
+  resolveLostFeatureLock,
   resolveNeededLazyFeatures,
   type LazyFeatureName,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures';
@@ -86,16 +90,6 @@ const mergeNames = (
 const sameNames = (a: readonly LazyFeatureName[], b: readonly LazyFeatureName[]) =>
   a.length === b.length && a.every((name, index) => name === b[index]);
 
-// 文は日本語の行と英語の行の 2 行です(読み込みの失敗は本番でも出します。React 版と同じ文言)。
-const reportLoadError = (names: readonly LazyFeatureName[], error: unknown) => {
-  const list = names.join(', ');
-  console.error(
-    `[SpreadsheetGrid] 機能を読み込めませんでした(${list})。この表はその機能なしで描きます。\n` +
-      `[SpreadsheetGrid] Failed to load the feature(s) ${list}. This grid renders without them.`,
-    error,
-  );
-};
-
 const PRINT_UNAVAILABLE: GridPrintResult = { status: 'unavailable', rowCount: 0 };
 
 // 印刷の機能を読むまでの部品: print() が呼ばれたら印刷の機能を読み、本物の部品をそのときの引数で作って印刷します(React 版と
@@ -113,7 +107,7 @@ const deferredPrintFeature: PrintPart = {
         try {
           await featureLoader.load(['print']);
         } catch (error) {
-          reportLoadError(['print'], error);
+          reportLazyFeatureLoadError(['print'], error);
           return PRINT_UNAVAILABLE;
         }
         const part = featureLoader.getSnapshot().print as PrintPart | undefined;
@@ -296,7 +290,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
       if (!active || lost.length === 0) {
         return;
       }
-      reportLoadError(lost, error);
+      reportLazyFeatureLoadError(lost, error);
       setFailed((current) => mergeNames(current, lost));
     });
     return () => {
@@ -305,10 +299,16 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   });
 
   const featureOverrides = createDisabledFeatureOverrides(props, (name) => loaded()[name as LazyFeatureName] !== undefined);
+  const lock = createMemo(() => resolveLostFeatureLock(failed().filter((name) => loaded()[name] === undefined)), {
+    name: 'lazyLostFeatureLock',
+  });
   // 表ができた後に増えた機能は、届くまで読み込み中にします。
   const gridProps = merge(props, featureOverrides, {
+    get readOnly() {
+      return props.readOnly === true || lock().readOnly;
+    },
     get loading() {
-      return props.loading === true || missing().length > 0;
+      return props.loading === true || missing().length > 0 || lock().loading;
     },
   }) as SpreadsheetGridProps<T>;
   // 骨組みは後から読む機能の prop をすべて切ります(機能を渡さないので)。

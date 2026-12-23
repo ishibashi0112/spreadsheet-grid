@@ -342,6 +342,52 @@ describe('/lazy の入口', () => {
     expect(messages.filter((message) => message.includes('totalRow'))).toHaveLength(1);
   });
 
+  it('L1-01: 行の検査や未保存の追跡を読めなかった表は、読み取り専用にする(値を書かない)', async () => {
+    vi.doMock('./features/rowEdit', () => {
+      throw new Error('network');
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRowsChange = vi.fn();
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={() => 'だめ'}
+        onRowsChange={onRowsChange}
+        height={300}
+      />,
+    );
+    await waitFor(() => expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']));
+    act(() => {
+      ref.current?.setCellValues([{ rowKey: 1, columnKey: 'name', value: '書けた' }]);
+      ref.current?.startEditing(0, 0);
+    });
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    expect(onRowsChange).not.toHaveBeenCalled();
+    expect(error.mock.calls.map((call) => String(call[0])).filter((message) => message.includes('読み取り専用'))).toHaveLength(1);
+  });
+
+  it('L2-01: サーバーの行の機能を読めなかった表は、「行がありません」と出さず読み込み中のままにする', async () => {
+    vi.doMock('./features/serverSide', () => {
+      throw new Error('network');
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const dataSource: ServerSideDataSource<Row> = { getRows: async () => ({ rows, totalRowCount: 3 }) };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <SpreadsheetGrid<Row> ref={ref} dataSource={dataSource} rows={[]} columns={columns} rowKeyGetter={rowKeyGetter} height={300} />,
+    );
+    await waitFor(() => expect(error).toHaveBeenCalled());
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(container.textContent).not.toContain('表示する行がありません');
+  });
+
   it('サーバーでは骨組みを描き、ハイドレーションは食い違わずに本物の表へ移る', async () => {
     const { SpreadsheetGrid, preloadGridFeatures } = await loadLazy();
     const element = (

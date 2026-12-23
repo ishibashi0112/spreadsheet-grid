@@ -15,11 +15,15 @@
 //   - ハンドルの print() は呼ばれたときに印刷の機能を読みます(印刷の機能は約 16KB で、使う表は少ないため)。描き直しを待たずに
 //     エンジンの印刷の部品の中で読むので、テストの act の中で await しても止まりません(printShortcut の表は最初から読む)。
 //   - 読み込みに失敗した機能は console.error に出し、その表ではその機能なしで描きます(/lite で外したときと同じ)。
+//     変更(2.7.1 / L1-01・L2-01): 無いと書く値の意味が変わる機能なら読み取り専用に、サーバーの行の機能なら読み込み中のままにします
+//     (core logic/lazyFeatures の resolveLostFeatureLock)。
 //   - サーバーで描くときと、ハイドレーションの最初の描画は、読み込み済みの機能を見ません(どちらも骨組み = 食い違わない)。
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/printCommands';
 import {
   LAZY_FEATURE_NAMES,
+  reportLazyFeatureLoadError,
+  resolveLostFeatureLock,
   resolveNeededLazyFeatures,
   type LazyFeatureName,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures';
@@ -84,16 +88,6 @@ const mergeNames = (
   return LAZY_FEATURE_NAMES.filter((name) => current.includes(name) || added.includes(name));
 };
 
-// 変更(英語対応と同じ形): 文は日本語の行と英語の行の 2 行です(読み込みの失敗は本番でも出します)。
-const reportLoadError = (names: readonly LazyFeatureName[], error: unknown) => {
-  const list = names.join(', ');
-  console.error(
-    `[SpreadsheetGrid] 機能を読み込めませんでした(${list})。この表はその機能なしで描きます。\n` +
-      `[SpreadsheetGrid] Failed to load the feature(s) ${list}. This grid renders without them.`,
-    error,
-  );
-};
-
 const PRINT_UNAVAILABLE: GridPrintResult = { status: 'unavailable', rowCount: 0 };
 
 // 印刷の機能を読むまでの部品: print() が呼ばれたら印刷の機能を読み、本物の部品をそのときの引数で作って印刷します(描き直しを
@@ -108,7 +102,7 @@ const deferredPrintFeature: PrintPart = {
         try {
           await featureLoader.load(['print']);
         } catch (error) {
-          reportLoadError(['print'], error);
+          reportLazyFeatureLoadError(['print'], error);
           return PRINT_UNAVAILABLE;
         }
         const part = featureLoader.getSnapshot().print as PrintPart | undefined;
@@ -229,7 +223,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
       if (!active || lost.length === 0) {
         return;
       }
-      reportLoadError(lost, error);
+      reportLazyFeatureLoadError(lost, error);
       setFailed((current) => mergeNames(current, lost));
     });
     return () => {
@@ -254,10 +248,12 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   // 表ができた後に増えた機能は、届くまで読み込み中にします。
   const pending = missing.length > 0;
   const overrides = resolveDisabledFeatureProps((name) => features[name] !== undefined);
+  const lock = resolveLostFeatureLock(failed.filter((name) => loaded[name] === undefined));
   const gridProps: SpreadsheetGridProps<T> = {
     ...props,
     ...(overrides as Partial<SpreadsheetGridProps<T>>),
-    loading: props.loading === true || pending,
+    readOnly: props.readOnly === true || lock.readOnly,
+    loading: props.loading === true || pending || lock.loading,
   };
   return <GridShellHost key="grid" gridProps={gridProps} features={features} />;
 }
