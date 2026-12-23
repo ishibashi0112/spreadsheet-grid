@@ -22,23 +22,43 @@ const isPlainValue = (value: unknown): boolean => value != null && value !== '' 
 const readStored = <T extends object,>(column: GridColumn<T>, row: T): unknown =>
   column.setValue ? getCellValue(row, column) : row[column.key as keyof T];
 
+// 値の作りのいちばん元(ふつうのオブジェクトなら Object.prototype。iframe など別の realm の値はその realm のもの)。
+const rootPrototype = (value: object): object | null => {
+  let root: object | null = Object.getPrototypeOf(value);
+  for (let next = root; next !== null; next = Object.getPrototypeOf(next)) {
+    root = next;
+  }
+  return root;
+};
+
+// 追加(2.7.1 / 総点検 U1-04): 中身の無い配列とオブジェクト(`[]` / `{}`)。消える中身が無いので守りません。
+const isHollow = (value: object): boolean =>
+  Array.isArray(value)
+    ? value.length === 0
+    : Object.getPrototypeOf(value) === rootPrototype(value) && Reflect.ownKeys(value).length === 0;
+
+// 自分の文字の形を持つ値(toString を書いたクラス = Decimal / Dayjs など)か。数や日付のエディタで打ち替える使い方があるので、
+//   書き込みは止めません(文字にすると中身が消えるのは、ただのオブジェクトと配列)。
+//   変更(2.7.1 / 総点検 FX-01): 別の realm で作られたただのオブジェクトの toString も「自分の」と数えません。
+const hasOwnText = (value: object): boolean => {
+  const { toString: toText } = value as { toString?: unknown };
+  return !Array.isArray(value) && toText !== undefined && toText !== (rootPrototype(value) as { toString?: unknown } | null)?.toString;
+};
+
+/** 文字や数で上書きすると中身が消える値か(`Date`・自分の文字の形を持つクラスの値・中身の無い配列とオブジェクトは数えない)。 */
+export const isFragileObject = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && !(value instanceof Date) && !isHollow(value) && !hasOwnText(value);
+
 /** オブジェクトの値のセルが、この書き込みで文字や数に変わってしまうか(空にする書き込みは数えない)。 */
 export const losesObjectValue = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): boolean => {
-  const current = isPlainValue(nextValue) && readStored(column, row);
   return (
-    !!current &&
-    !isPlainValue(current) &&
-    !(current instanceof Date) &&
+    isPlainValue(nextValue) &&
+    isFragileObject(readStored(column, row)) &&
     isPlainValue(column.setValue ? getCellValue(column.setValue(row, nextValue as T[keyof T] | string), column) : nextValue)
   );
 };
 
-// 自分の文字の形を持つ値(toString を書いたクラス = Decimal / Dayjs など)か。数や日付のエディタで打ち替える使い方があるので、
-//   人の書き込みは止めません(文字にすると中身が消えるのは、ただのオブジェクトと配列)。
-const hasOwnText = (value: unknown): boolean => {
-  const toText = (value as { toString?: unknown }).toString;
-  return !Array.isArray(value) && toText !== undefined && toText !== Object.prototype.toString;
-};
+const OBJECT_TEXT = '[object Object]';
 
 let warnedColumns: Set<string> | null = null;
 // 止めたことと直し方を、開発時に列ごとに 1 回だけ知らせます。
@@ -57,15 +77,19 @@ const warnBlocked = (key: string): void => {
   );
 };
 
+/** 文字や数のセルへ、ほかの列のオブジェクトの値がそのまま入ってしまうか(空のセルと、配列を値に持つ列は数えない)。 */
+export const bringsObjectIntoText = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): boolean =>
+  !column.setValue && !Array.isArray(nextValue) && isFragileObject(nextValue) && isPlainValue(readStored(column, row));
+
 /** 人の書き込みで止めるか。 */
 export const blocksObjectOverwrite = <T extends object,>(column: GridColumn<T>, row: T, nextValue: unknown): boolean => {
   // 文字の形の無いオブジェクトのセルをコピーした文字は、空のセルやほかの列へ入れても意味が無く、画面からも気づけないので書きません。
-  if (nextValue === '[object Object]') {
+  //   変更(2.7.1 / 総点検 C1-02): 複数選択の列では、読んだ値の配列の中に入ります。
+  if (nextValue === OBJECT_TEXT || (Array.isArray(nextValue) && nextValue.includes(OBJECT_TEXT))) {
     return true;
   }
   if (
     !losesObjectValue(column, row, nextValue) ||
-    hasOwnText(readStored(column, row)) ||
     isMultiSelectEditor(resolveColumnEditor(column, row)) ||
     isPlainValue(column.parseClipboardValue?.(String(nextValue), row))
   ) {

@@ -28,6 +28,7 @@ import {
   type FillRequest,
   type FillValueKind,
 } from './fillSeries';
+import { bringsObjectIntoText } from './objectValueGuard';
 import { decideCellWrite } from './validation';
 import { createCellWriteDraft, getCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
 import { resolveColumnEditor } from './columnEditor';
@@ -363,6 +364,15 @@ export const buildFillEdits = <T extends object,>({
             defaultValue,
           })
         : defaultValue;
+      // 修正(2.7.1 / 総点検 R1-03): 横に引いて、ほかの列のオブジェクトの値を文字や数のセルへ写しません(写すと打ち直せない)。
+      if (
+        Object.is(value, defaultValue) &&
+        sourceCell !== undefined &&
+        sourceCell.column !== column &&
+        bringsObjectIntoText(column, row, value)
+      ) {
+        return;
+      }
       // getFillValue が決めた値は利用側の意図なので、オブジェクトの値の守りを通しません(既定の値を返したときは通す)。
       if (decideCellWrite(column, row, value, undefined, !Object.is(value, defaultValue)).action === 'reject') {
         return;

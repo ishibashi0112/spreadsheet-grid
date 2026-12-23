@@ -383,6 +383,31 @@ const resolveSavedRow = <T extends object,>(
   return columnKeys.length === 0 ? row : buildOriginalRow(row, saved, columnKeys, trackedColumns);
 };
 
+// 消してから戻った行のセルの控え: 保存済みの行と値が違い、まだ控えの無い列を足します。
+const restoreCellRecord = <T extends object,>(
+  cellRecords: UnsavedRecords,
+  key: GridRowKey,
+  index: number,
+  savedRow: T,
+  row: T,
+  trackedColumns: ReadonlyMap<string, GridColumn<T>>,
+): void => {
+  if (savedRow === row) {
+    return;
+  }
+  const saved = new Map(cellRecords.get(key)?.saved);
+  const before = saved.size;
+  for (const [columnKey, column] of trackedColumns) {
+    const savedValue = getCellValue(savedRow, column);
+    if (!saved.has(columnKey) && !isSameCellValue(column, row, getCellValue(row, column), savedValue)) {
+      saved.set(columnKey, savedValue);
+    }
+  }
+  if (saved.size > before) {
+    cellRecords.set(key, { saved, index, present: true });
+  }
+};
+
 // グリッドの変更で足した行と消した行を控えます。変えたら true。
 //   位置ごとに同じキーの行が並ぶ先頭と末尾を飛ばし、間の行だけキーで比べます(セルの書き換え・入力行の 1 行の追加・
 //   続いた行の削除は、行の数に比例する参照の比較だけで済む)。
@@ -465,7 +490,12 @@ export const recordGridRowsAddRemove = <T extends object,>(
       continue;
     }
     changed = true;
-    if (rowChanges.removed.delete(key)) {
+    const removed = rowChanges.removed.get(key);
+    if (removed !== undefined) {
+      rowChanges.removed.delete(key);
+      // 修正(2.7.1 / 総点検 C1-01): 戻った行の値が、消す前の保存済みの値と違う列は控えに戻します(revertChanges で保存済みの
+      //   値の行を戻してから元に戻すと、控えは消えているのに直した値の行が戻り、未保存から漏れていた)。
+      restoreCellRecord(cellRecords, key, i, removed.row, row, trackedColumns);
       continue;
     }
     rowChanges.added.set(key, { index: i });

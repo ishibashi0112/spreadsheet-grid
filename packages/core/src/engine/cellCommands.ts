@@ -222,7 +222,7 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
         const value = getCellValue(draft, column);
         if (
           !(Object.is(value, clearedValue) || (isEmptyCellValue(value) && isEmptyCellValue(clearedValue))) &&
-          decideCellWrite(column, draft, clearedValue).action !== 'reject'
+          decideCellWrite(column, draft, clearedValue, undefined, true).action !== 'reject'
         ) {
           rowModel.newRow?.writeRow(setCellValue(draft, column, clearedValue));
         }

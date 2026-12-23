@@ -173,7 +173,7 @@ export const clearCellsInSelection = <T extends object>({
       }
       // 追加(validation): reject 列はクリア値が検証 NG ならスキップします
       //   (「必須列は Delete で空にできない」を表現)。mark 列(既定)は従来どおりクリア。
-      if (decideCellWrite(column, currentRow, clearedValue).action === 'reject') {
+      if (decideCellWrite(column, currentRow, clearedValue, undefined, true).action === 'reject') {
         continue;
       }
       writeCellValue(nextRow, column, clearedValue);
@@ -257,7 +257,7 @@ export const buildClearCellEdits = <T extends object>({
       if (Object.is(currentValue, clearedValue) || (isEmptyCellValue(currentValue) && isEmptyCellValue(clearedValue))) {
         continue;
       }
-      if (decideCellWrite(column, row, clearedValue).action === 'reject') {
+      if (decideCellWrite(column, row, clearedValue, undefined, true).action === 'reject') {
         continue;
       }
       edits.push({ viewIndex, column, value: clearedValue });

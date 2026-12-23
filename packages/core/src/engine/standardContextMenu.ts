@@ -44,7 +44,7 @@ import {
 } from '../logic/rowInsertDelete';
 import { buildFilterByValueDescriptor, truncateFilterByValueLabel } from '../logic/filterByValue';
 import { formatCellText } from '../logic/cellText';
-import { isSyntheticColumnKey, resolveFirstDataColIndex } from '../logic/detailRow';
+import { findViewRowIndexByKey, isSyntheticColumnKey, resolveFirstDataColIndex } from '../logic/detailRow';
 import { formatLocaleText, type FeatureLocaleText } from '../logic/localeText';
 import type { DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import type { CellNoteTarget } from './cellNotesController';
@@ -197,8 +197,117 @@ const BUSY_SENSITIVE_ITEMS: ReadonlySet<GridContextMenuItemName> = /* @__PURE__ 
   'deleteRows',
 ]);
 
+// 修正(2.7.1 / 総点検 C2-04): メニューを開いている間に行や列が動いたときの読み替えです。開いたときの番号の区間を、行のキー /
+//   列のキーで今の番号へ直します。消えた・並びが変わって 1 つの区間でなくなったら null(メニューを閉じて何もしない。番号の
+//   ままだと、別の行を消したり書き換えたりしていた)。
+type Span = [number, number];
+const moveSpan = (
+  [from, to]: Span,
+  keyBefore: (index: number) => unknown,
+  keyNow: (index: number) => unknown,
+  first: number,
+): Span | null => {
+  if (first < 0) {
+    return null;
+  }
+  for (let offset = 1; offset <= to - from; offset += 1) {
+    if (keyBefore(from + offset) !== keyNow(first + offset)) {
+      return null;
+    }
+  }
+  return [first, first + to - from];
+};
+
+const createTargetLocator = <T extends object,>(
+  target: ResolvedTarget,
+  before: Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns'>,
+  getNow: () => Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns'> | null,
+): (() => ResolvedTarget | null) => {
+  let cache = { rowModel: before.rowModel, orderedColumns: before.orderedColumns, result: target as ResolvedTarget | null };
+
+  const relocate = (now: Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns'>): ResolvedTarget | null => {
+    let lost = false;
+    const indexCache = new Map<GridRowKey, number>();
+    const rowSpan = (a: number, b: number): Span => {
+      const span: Span = [Math.min(a, b), Math.max(a, b)];
+      if (now.rowModel === before.rowModel) {
+        return span;
+      }
+      const key = before.rowModel.getRowKey(span[0]);
+      const first = now.rowModel.getRowKey(span[0]) === key ? span[0] : findViewRowIndexByKey(now.rowModel, key, indexCache);
+      const moved = moveSpan(span, before.rowModel.getRowKey, now.rowModel.getRowKey, first);
+      lost ||= moved === null;
+      return moved ?? span;
+    };
+    const colSpan = (a: number, b: number): Span => {
+      const span: Span = [Math.min(a, b), Math.max(a, b)];
+      if (now.orderedColumns === before.orderedColumns) {
+        return span;
+      }
+      const key = before.orderedColumns[span[0]]?.key;
+      const moved = moveSpan(
+        span,
+        (index) => before.orderedColumns[index]?.key,
+        (index) => now.orderedColumns[index]?.key,
+        now.orderedColumns.findIndex((column) => column.key === key),
+      );
+      lost ||= moved === null;
+      return moved ?? span;
+    };
+    const cellAt = (cell: CellCoord): CellCoord => ({ row: rowSpan(cell.row, cell.row)[0], col: colSpan(cell.col, cell.col)[0] });
+    const moveSelection = <S extends GridSelection>(selection: S): S => {
+      if (selection === null) {
+        return selection;
+      }
+      if (selection.type === 'row') {
+        const [startRow, endRow] = rowSpan(selection.startRow, selection.endRow);
+        return { ...selection, startRow, endRow };
+      }
+      if (selection.type === 'col') {
+        const [startCol, endCol] = colSpan(selection.startCol, selection.endCol);
+        return { ...selection, startCol, endCol };
+      }
+      const { start, end } = selection.range;
+      const [top, bottom] = rowSpan(start.row, end.row);
+      const [left, right] = colSpan(start.col, end.col);
+      return { ...selection, range: { start: { row: top, col: left }, end: { row: bottom, col: right } } };
+    };
+    const { scope } = target;
+    const next: ResolvedTarget = {
+      ...target,
+      cell: cellAt(target.cell),
+      rows: target.rowRuns === undefined ? rowSpan(...target.rows) : target.rows,
+      scope: {
+        ...scope,
+        selection: moveSelection(scope.selection),
+        activeCell: cellAt(scope.activeCell),
+        ...(scope.extraSelections === undefined ? {} : { extraSelections: scope.extraSelections.map(moveSelection) }),
+      },
+    };
+    if (target.rowRuns !== undefined) {
+      const rowRuns = target.rowRuns.map(([start, end]) => rowSpan(start, end)).sort((a, b) => a[0] - b[0]);
+      next.rowRuns = rowRuns;
+      next.rows = [rowRuns[0]?.[0] ?? next.cell.row, rowRuns[rowRuns.length - 1]?.[1] ?? next.cell.row];
+    }
+    return lost ? null : next;
+  };
+
+  return () => {
+    const now = getNow();
+    if (now === null) {
+      return null;
+    }
+    if (now.rowModel !== cache.rowModel || now.orderedColumns !== cache.orderedColumns) {
+      cache = { rowModel: now.rowModel, orderedColumns: now.orderedColumns, result: relocate(now) };
+    }
+    return cache.result;
+  };
+};
+
 export const createStandardContextMenu = <T extends object,>(): StandardContextMenu<T> => {
   let args: StandardContextMenuArgs<T> | null = null;
+  // 開いているメニュー(名前を広げた params)と、その対象を今の番号へ読み替える口。
+  let openedMenu: { params: GridContextMenuParams<T>; locate: () => ResolvedTarget | null } | null = null;
   // 書き換える項目を広げたメニューの params(読み込みが始まったときに、そのメニューが開いていれば閉じる)。
   let busySensitiveParams: GridContextMenuParams<T> | null = null;
 
@@ -364,6 +473,7 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
     current: StandardContextMenuArgs<T>,
     target: ResolvedTarget,
     direction: 'above' | 'below',
+    locate: () => ResolvedTarget | null,
   ): GridContextMenuItem[] => {
     const { texts, rowModel } = current;
     // 変更(1.19.0 / 実アプリの点検 MR1-05・MR3-07・MR5-02): 足した範囲の中で開いたら、行を削除と同じく範囲の行の和で数えます
@@ -395,10 +505,18 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
         disabled,
         onSelect: () => {
           const latest = args;
-          if (latest === null || latest.busy || !latest.createRow || !latest.onRowsChange || target.rowRuns !== undefined) {
+          const now = locate();
+          if (
+            latest === null ||
+            now === null ||
+            latest.busy ||
+            !latest.createRow ||
+            !latest.onRowsChange ||
+            now.rowRuns !== undefined
+          ) {
             return;
           }
-          const plan = resolveRowInsertPlan(latest.rowModel, latest.rows.length, target.rows[0], target.rows[1], direction);
+          const plan = resolveRowInsertPlan(latest.rowModel, latest.rows.length, now.rows[0], now.rows[1], direction);
           if (plan === null || plan.count > MAX_INSERT_ROWS) {
             return;
           }
@@ -408,14 +526,18 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
           latest.onRowsChange(insertRowsAt(latest.rows, plan.position, newRows));
           // 足した最初の行の同じ列へ(行番号なら今のアクティブセルの列)。絞り込みで見えない行になったら動かない。
           if (first !== undefined) {
-            latest.revealAfterRowsChange?.(latest.getRowKey(first, plan.position), target.scope.activeCell.col);
+            latest.revealAfterRowsChange?.(latest.getRowKey(first, plan.position), now.scope.activeCell.col);
           }
         },
       }),
     ];
   };
 
-  const expandDelete = (current: StandardContextMenuArgs<T>, target: ResolvedTarget): GridContextMenuItem[] => {
+  const expandDelete = (
+    current: StandardContextMenuArgs<T>,
+    target: ResolvedTarget,
+    locate: () => ResolvedTarget | null,
+  ): GridContextMenuItem[] => {
     const { texts, rowModel } = current;
     // 変更(1.19.0 / 複数の範囲): 足した範囲の中で開いたら、範囲の行の和。
     const runs = target.rowRuns ?? [target.rows];
@@ -431,22 +553,27 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
         disabled: current.busy || count === 0 || !current.onRowsChange,
         onSelect: () => {
           const latest = args;
-          if (latest === null || latest.busy || !latest.onRowsChange) {
+          const now = locate();
+          if (latest === null || now === null || latest.busy || !latest.onRowsChange) {
             return;
           }
-          const sources = runs.flatMap(([start, end]) => resolveRowDeleteSources(latest.rowModel, start, end));
+          const sources = (now.rowRuns ?? [now.rows]).flatMap(([start, end]) => resolveRowDeleteSources(latest.rowModel, start, end));
           if (sources.length === 0) {
             return;
           }
           latest.onRowsChange(deleteRowsAt(latest.rows, sources));
           // 同じ表示の位置のセル 1 つ(行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
-          selectSingleCell(latest, { row: target.rows[0], col: target.scope.activeCell.col });
+          selectSingleCell(latest, { row: now.rows[0], col: now.scope.activeCell.col });
         },
       }),
     ];
   };
 
-  const expandNote = (current: StandardContextMenuArgs<T>, target: ResolvedTarget): GridContextMenuItem[] => {
+  const expandNote = (
+    current: StandardContextMenuArgs<T>,
+    target: ResolvedTarget,
+    locate: () => ResolvedTarget | null,
+  ): GridContextMenuItem[] => {
     const notes = current.notes;
     if (!notes || target.rowHeader) {
       return [];
@@ -456,7 +583,10 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
     const writable = notes.isWritable();
     const shortcut = formatContextMenuShortcut('note', current.isMac);
     const open = () => {
-      args?.notes?.open(target.cell);
+      const now = locate();
+      if (now !== null) {
+        args?.notes?.open(now.cell);
+      }
     };
     if (noteTarget === null) {
       return [
@@ -483,7 +613,10 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
         id: 'ssg-note-delete',
         label: texts.contextMenuDeleteNote,
         onSelect: () => {
-          args?.notes?.remove(target.cell);
+          const now = locate();
+          if (now !== null) {
+            args?.notes?.remove(now.cell);
+          }
         },
       }),
     ];
@@ -562,6 +695,10 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
     }
     const { texts, availability, isMac } = current;
     const target = resolveTarget(current, params, state);
+    if (openedMenu?.params !== params) {
+      openedMenu = { params, locate: createTargetLocator(target, current, () => args) };
+    }
+    const { locate } = openedMenu;
     if (BUSY_SENSITIVE_ITEMS.has(name)) {
       busySensitiveParams = params;
     }
@@ -578,7 +715,10 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
             //   (押せるときは今までどおり disabled を持たない)。
             ...(target.scope.extraSelections !== undefined && current.canCopy?.(target.scope) === false ? { disabled: true } : {}),
             onSelect: () => {
-              args?.copy(target.scope);
+              const now = locate();
+              if (now !== null) {
+                args?.copy(now.scope);
+              }
             },
           }),
         ];
@@ -598,8 +738,9 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
               (target.scope.extraSelections?.length ?? 0) > 0 ||
               !hasWritableCell(current, target.scope),
             onSelect: () => {
-              if (args !== null && !args.busy) {
-                args.cut?.(target.scope);
+              const now = locate();
+              if (args !== null && now !== null && !args.busy) {
+                args.cut?.(now.scope);
               }
             },
           }),
@@ -612,11 +753,12 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
         // 読めなかった(クリップボードが無い・ブラウザに断られた)とき: 対象を選んでから案内(キーの貼り付けはアクティブセルへ入るため)。
         const failPaste = () => {
           const failed = args;
-          if (failed === null || failed.busy) {
+          const now = locate();
+          if (failed === null || now === null || failed.busy) {
             return;
           }
-          selectTarget(failed, target);
-          const cell = target.scope.activeCell;
+          selectTarget(failed, now);
+          const cell = now.scope.activeCell;
           if (failed.onPasteFailed) {
             failed.onPasteFailed(cell);
             return;
@@ -649,7 +791,10 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
               }
               read().then(
                 (text) => {
-                  args?.pasteText?.(text, target.scope);
+                  const now = locate();
+                  if (now !== null) {
+                    args?.pasteText?.(text, now.scope);
+                  }
                 },
                 failPaste,
               );
@@ -668,19 +813,20 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
             shortcut: formatContextMenuShortcut('clear', isMac),
             disabled: current.busy || !current.clear || !hasWritableCell(current, target.scope),
             onSelect: () => {
-              if (args !== null && !args.busy) {
-                args.clear?.(target.scope);
+              const now = locate();
+              if (args !== null && now !== null && !args.busy) {
+                args.clear?.(now.scope);
               }
             },
           }),
         ];
       case 'insertRowAbove':
       case 'insertRowBelow':
-        return availability.insertRows ? expandInsert(current, target, name === 'insertRowAbove' ? 'above' : 'below') : [];
+        return availability.insertRows ? expandInsert(current, target, name === 'insertRowAbove' ? 'above' : 'below', locate) : [];
       case 'deleteRows':
-        return availability.deleteRows ? expandDelete(current, target) : [];
+        return availability.deleteRows ? expandDelete(current, target, locate) : [];
       case 'note':
-        return availability.note ? expandNote(current, target) : [];
+        return availability.note ? expandNote(current, target, locate) : [];
       case 'filterByValue':
         return availability.filterByValue ? expandFilterByValue(current, target) : [];
       case 'sortAscending':
@@ -695,20 +841,34 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
 
   return {
     update: (next) => {
-      const wasBusy = args?.busy ?? false;
+      const previous = args;
       args = next;
-      if (wasBusy || !next.busy || busySensitiveParams === null) {
-        return;
-      }
-      const opened = busySensitiveParams;
-      busySensitiveParams = null;
-      if (next.getOpenMenuParams?.() === opened) {
-        // 描く途中(Solid 版)や effect の中で閉じないよう、次のマイクロタスクで。
+      // 描く途中(Solid 版)や effect の中で閉じないよう、次のマイクロタスクで。
+      const closeOpened = (opened: GridContextMenuParams<T>) => {
         queueMicrotask(() => {
           if (args?.getOpenMenuParams?.() === opened) {
             args.closeMenu?.();
           }
         });
+      };
+      // 追加(2.7.1 / 総点検 C2-04): 開いている間に対象の行や列が無くなったら(1 つの区間でなくなったら)閉じます。
+      if (
+        openedMenu !== null &&
+        (previous?.rowModel !== next.rowModel || previous.orderedColumns !== next.orderedColumns)
+      ) {
+        if (next.getOpenMenuParams?.() !== openedMenu.params) {
+          openedMenu = null;
+        } else if (openedMenu.locate() === null) {
+          closeOpened(openedMenu.params);
+        }
+      }
+      if (previous?.busy || !next.busy || busySensitiveParams === null) {
+        return;
+      }
+      const opened = busySensitiveParams;
+      busySensitiveParams = null;
+      if (next.getOpenMenuParams?.() === opened) {
+        closeOpened(opened);
       }
     },
     resolveDefaultItems: (targetType) =>
