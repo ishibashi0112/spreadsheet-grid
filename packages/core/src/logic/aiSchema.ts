@@ -23,6 +23,46 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const standardOf = (schema: GridAiSchema): StandardLike | null =>
   '~standard' in schema ? (schema['~standard'] as StandardLike) : null;
 
+// 追加(2.7.1 / 2.7 の総点検 R3-05): スキーマの中の参照($ref)を、参照先の中身に置き換えます。道具の形の途中に置くと
+//   「#/$defs/…」の指す先(根元)が変わり、定義が不正になっていたためです。自分を参照する形は開ききれないので、2 度目は
+//   何でもよい形({})にします(受け取った側の検査・parse / run が決める)。
+const inlineRefs = (root: JsonSchema): JsonSchema => {
+  const resolve = (ref: string): unknown =>
+    ref === '#'
+      ? root
+      : ref
+          .slice(2)
+          .split('/')
+          .map((part) => decodeURIComponent(part).replace(/~1/gu, '/').replace(/~0/gu, '~'))
+          .reduce<unknown>((node, part) => (isRecord(node) || Array.isArray(node) ? (node as JsonSchema)[part] : undefined), root);
+  const walk = (node: unknown, opened: readonly string[], isMap: boolean): unknown => {
+    if (Array.isArray(node)) {
+      return node.map((item) => walk(item, opened, false));
+    }
+    if (!isRecord(node)) {
+      return node;
+    }
+    const { $ref: ref, ...rest } = node;
+    if (!isMap && typeof ref === 'string' && ref.startsWith('#')) {
+      const target = opened.includes(ref) ? {} : resolve(ref);
+      return {
+        ...(isRecord(target) ? (walk(target, [...opened, ref], false) as JsonSchema) : {}),
+        ...(walk(rest, opened, false) as JsonSchema),
+      };
+    }
+    return Object.fromEntries(
+      Object.entries(node).flatMap(([key, value]) =>
+        !isMap && (key === '$defs' || key === 'definitions')
+          ? []
+          : !isMap && (key === 'enum' || key === 'const' || key === 'default' || key === 'examples')
+            ? [[key, value]]
+            : [[key, walk(value, opened, !isMap && key === 'properties')]],
+      ),
+    );
+  };
+  return walk(root, [], false) as JsonSchema;
+};
+
 /** AI に渡す JSON Schema にします。JSON Schema を出せない部品なら投げます(書いた人に開発の時点で分かるように)。 */
 export const toJsonSchema = (schema: GridAiSchema): JsonSchema => {
   const standard = standardOf(schema);
@@ -34,7 +74,7 @@ export const toJsonSchema = (schema: GridAiSchema): JsonSchema => {
   // $schema(版の印)は道具の形の途中に置けないので外します(z.toJSONSchema の結果をそのまま渡したときも)。
   const json = { ...(standard?.jsonSchema ? standard.jsonSchema.input({ target: 'draft-2020-12' }) : (schema as JsonSchema)) };
   delete json.$schema;
-  return json;
+  return inlineRefs(json);
 };
 
 const typeOf = (value: unknown): string => {

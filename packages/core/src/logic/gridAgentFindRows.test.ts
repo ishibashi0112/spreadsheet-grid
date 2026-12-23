@@ -42,6 +42,20 @@ describe('createAgentFindMatcher', () => {
     expect(createAgentFindMatcher({ column: 'x', op: 'greaterThan', values: ['きのう'] })).toBeNull();
   });
 
+  it('番号の文字は数にしない・日付は日で等しい・ai.read の列は見える文字だけで比べる(2.7.1)', () => {
+    expect(hit('equals', ['1'], cell('001'))).toBe(false);
+    expect(hit('equals', ['1000'], cell('1E3'))).toBe(false);
+    expect(hit('equals', ['1'], cell('1.0', 1))).toBe(true);
+    expect(hit('equals', ['2026-12-05'], cell('2026年12月5日'))).toBe(true);
+    expect(hit('notEquals', ['2026-12-05'], cell('2026/12/5'))).toBe(false);
+    expect(hit('lessThan', ['2026-12-05'], cell('2026年12月4日'))).toBe(true);
+    let notCompared = 0;
+    const matches = createAgentFindMatcher({ column: 'x', op: 'greaterThan', values: ['10'] }, () => void (notCompared += 1));
+    expect(matches?.({ text: 'あと 20 個', value: 20, read: true })).toBe(true);
+    expect(matches?.({ text: 'なし', value: 50, read: true })).toBe(false);
+    expect(notCompared).toBe(1);
+  });
+
   it('読めないセルは「含まない」にも当てない', () => {
     expect(hit('notContains', ['a'], { ...cell('(unreadable)'), unreadable: true })).toBe(false);
   });

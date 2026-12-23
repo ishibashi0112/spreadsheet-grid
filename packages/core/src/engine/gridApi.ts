@@ -91,6 +91,7 @@ import {
   type CellWriteDraft,
 } from '../utils/permissions';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
+import type { ServerSideLoading } from '../controllers/serverSideRowModel';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
@@ -270,7 +271,7 @@ export type GridApiArgs<T extends object> = {
   // 追加(監査 C-7): retryServerSideLoads() の委譲先(失敗ブロックだけの再取得)。
   serverSideRetryFailed: () => void;
   // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-4): サーバーから読んでいる間か(getRowCounts の loading)。
-  serverSideLoading?: (() => boolean) | undefined;
+  serverSideLoading?: ServerSideLoading | undefined;
   // getInvalidCells / エクスポートの rowKey 解決(source index 基準)。
   resolvedRowKeyGetter: (row: T, sourceRowIndex: number) => GridRowKey;
   // exportCsv / getExportData の対象行フィルタ。
