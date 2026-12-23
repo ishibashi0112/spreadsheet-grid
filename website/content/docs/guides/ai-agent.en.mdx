@@ -3,7 +3,7 @@ title: Let AI agents operate the table
 description: With useGridAgentTools / createGridAgentTools, build tools for AI agents to change the table's view (filters, pages, open/closed rows), move to rows and (if allowed) read rows, write cells, undo unsaved changes, write notes and add or delete rows. Pass them to your own chat or to a browser agent (WebMCP)
 ---
 
-`useGridAgentTools` from `@ishibashi0112/spreadsheet-grid/ai` (a React hook; `createGridAgentTools` in the Solid version) builds **tools** for AI agents to operate the grid (since 1.14.0). A tool is a pair of "a name, a description and a JSON Schema for its input" and "a function that acts through the grid's handle", and you can pass them to your own chat's AI (Vercel AI SDK, Claude, OpenAI and so on) or to a browser agent (WebMCP). Since 2.2.0, the tools can also read and change the [advanced filter](/en/docs/guides/advanced-filter), [pagination](/en/docs/guides/pagination), opening and closing tree rows and row groups, row selection and unsaved changes, and if allowed they can write [notes](/en/docs/guides/cell-notes) and add or delete rows (the React and Solid versions have the same tools).
+`useGridAgentTools` from `@ishibashi0112/spreadsheet-grid/ai` (a React hook; `createGridAgentTools` in the Solid version) builds **tools** for AI agents to operate the grid (since 1.14.0). A tool is a pair of "a name, a description and a JSON Schema for its input" and "a function that acts through the grid's handle", and you can pass them to your own chat's AI (Vercel AI SDK, Claude, OpenAI and so on) or to a browser agent (WebMCP) ([Choosing how AI reaches the table](#choosing-how-ai-reaches-the-table)). Since 2.2.0, the tools can also read and change the [advanced filter](/en/docs/guides/advanced-filter), [pagination](/en/docs/guides/pagination), opening and closing tree rows and row groups, row selection and unsaved changes, and if allowed they can write [notes](/en/docs/guides/cell-notes) and add or delete rows (the React and Solid versions have the same tools).
 
 `GridAskBar` of [Filter with words](/en/docs/guides/ai-filter) is a component that "changes the view with one answer to one sentence". Agent tools are for a chat AI to call tools any number of times during a conversation, read the results and decide what's next, and if allowed, it can read rows and write cells too.
 
@@ -442,6 +442,43 @@ const agentTools = createGridAgentTools({
 
 Every field is in the [API reference](/en/docs/api/ai#showing-a-customized-table-to-ai-the-columns-ai-and-actions).
 
+## Choosing how AI reaches the table
+
+There are 4 ways for AI to reach a table. Choose by whether the AI lives inside or outside your app, and whether the table's screen is open.
+
+| Way in | Suits | The table's screen | What you prepare |
+| --- | --- | --- | --- |
+| [Your own chat](#using-them-in-your-own-chat) | Putting an AI chat that can operate the table inside your app | Only while open | The chat screen and a server that calls AI |
+| [Browser agents](#browser-agents-webmcp) (WebMCP) | Letting the AI built into the browser operate the table being viewed | Only while open | A call to `registerGridAgentTools` |
+| AI apps on your computer (WebMCP and a relay) | Operating the open table from MCP-capable desktop AI apps and so on | Only while open | The registration above and third-party relay software |
+| Your app's MCP server | Letting outside AI read and write data without opening the screen | Not needed | Your own MCP server and authentication |
+
+- **When unsure, start with your own chat**: it doesn't depend on the browser, and your app decides who can use it, which AI to use and how to show the confirmation screen. WebMCP is still supported by only some browsers and AI products, so it suits being added later (you can register the same tools as is).
+- **Tables aren't exposed automatically**: only tables whose tools you built and passed to a chat, or registered with WebMCP, reach AI. There is no feature that registers every table on the page at once. Your app, which knows each user's permissions, decides who can have which table operated.
+
+```tsx tab="React"
+// register only for people who may let AI operate it (unregisters when canUseAgent becomes false)
+useEffect(() => {
+  if (!canUseAgent) return;
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal });
+  return () => controller.abort();
+}, [agentTools, canUseAgent]);
+```
+```tsx tab="Solid"
+// register only for people who may let AI operate it (unregisters when canUseAgent() becomes false)
+createEffect(canUseAgent, (allowed) => {
+  if (!allowed) return;
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal });
+  return () => controller.abort();
+});
+```
+
+- **Not registering isn't access control**: some browser agents can read the text on screen and click even without tools. Don't send data that must not be seen from the server, and check permissions on the server when saving too. Changes written with the tools also reach your app as actions of the person who has the page open.
+- **Restrict where the relay accepts connections, even when just trying it**: relay software passes the tools a page registered with WebMCP to AI apps outside the browser over MCP. It isn't included in this library. In December 2026, with [`@mcp-b/webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay) 7.1.2 and Chromium 159, we checked that an MCP client outside the browser can read rows and write cells of a registered table. By default this version lets pages of any site register tools, so restrict it with `--widget-origin https://your-app`.
+- **Your app's MCP server doesn't use these tools**: the first 3 ways in the list operate the table on an open screen. For AI that works when there is no screen, build tools on the server that read and write your own API or database.
+
 ## Using them in your own chat
 
 The tools move the grid on screen, so **run them on the client**. The server only passes the list of tools to AI and returns the tools AI called (names and inputs) to the client.
@@ -602,7 +639,7 @@ export async function askAgent(text: string) {
 
 ## Browser agents (WebMCP)
 
-WebMCP is a mechanism by which a page passes tools to the browser's agent (`document.modelContext.registerTool`; as of December 2026, at the stage where it can be tried in Chrome's origin trial and so on). Register the tools with `registerGridAgentTools`, and the browser's agent can operate this page's table with the tools. In browsers without WebMCP it does nothing and returns `false`, so you can leave it in.
+WebMCP is a mechanism by which a page passes tools to the browser's agent (`document.modelContext.registerTool`; as of December 2026, at the stage where it can be tried in Chrome's origin trial and so on). Register the tools with `registerGridAgentTools`, and the browser's agent can operate this page's table with the tools. In browsers without WebMCP it does nothing and returns `false`, so you can leave it in. The WebMCP specification is still changing, so show messages like "AI can operate this table" only when it returns `true`.
 
 ```tsx tab="React"
 import { registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
