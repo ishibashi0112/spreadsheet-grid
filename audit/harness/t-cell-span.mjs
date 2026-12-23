@@ -286,12 +286,12 @@ const spansNow = (page) => page.evaluate(() => window.__grid.getExportData({ inc
   await page.evaluate(() => window.__grid.closeFind());
 
   // 並べ替え: 今の並びで結び直す(名前の降順 = カテゴリは 4 行ずつの逆順。長い結合はそのまま 60 行)。
-  await page.evaluate(() => window.__grid.applyState({ sort: [{ key: 'name', direction: 'desc' }] }));
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'name', direction: 'desc' }] }));
   await waitIdle(page, 300);
   const sorted = await spansNow(page);
   const longSorted = sorted.find((s) => s.col === categoryCol && s.rowSpan === 60);
   check('並べ替え: 名前の降順でも同じ値が隣り合う所を結び直す(長い結合は 70〜129 → 降順で 70〜129 行目)', longSorted?.row === 70, longSorted);
-  await page.evaluate(() => window.__grid.applyState({ sort: [{ key: 'qty', direction: 'asc' }] }));
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'qty', direction: 'asc' }] }));
   await waitIdle(page, 300);
   const byQty = await page.evaluate((col) => {
     const data = window.__grid.getExportData({ includeCellSpans: true });

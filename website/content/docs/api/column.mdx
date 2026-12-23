@@ -36,7 +36,7 @@ description: 列定義(GridColumn<T>)・フィルター・エディタ・バリ�
 | `spanRows` | `boolean \| ((params: GridSpanRowsParams<T>) => boolean)` | — | `true` で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1 つのセルにする(1.16.0 から。`/lite` では `cellSpanFeature` が要る)。値は `Object.is` で比べ(`Date` は時刻、配列は中身)、空の値(`null` / `undefined` / `''` / 空の配列)は結ばない。関数なら `{ valueA, valueB, rowA, rowB, column }`(上の行が A)を受けて、その答えで結ぶ。行のデータは変えず見え方だけを変える。詳細は「セルの結合」節。 |
 | `colSpan` | `(ctx: GridColSpanContext<T>) => number` | — | このセルが使う列の数(自分を含む。1 以下は結ばない)を返す(1.16.0 から)。`ctx` は `{ row, rowIndex, rowKey, column, value }`。見えている列で数え、固定の境(左固定 / 中央 / 右固定)と合成列は越えない。縦の結合(`spanRows`)と重なったら縦が勝つ。行ごとに呼ぶので純粋で軽いこと。答えは行のオブジェクトごとに覚える(同じ行のオブジェクトなら、並べ替えで `rowIndex` が変わっても呼び直さない)ので、答えは `row` と `value` から決める。詳細は「セルの結合」節。 |
 | `getValue` | `(row: T) => unknown` | `row[key]` | 値アクセサ。`setValue` の無い列へ書き込むと値は `row[key]` へ入り、表示(`getValue`)は変わらない。計算列は `editable: false` にするか `setValue` を渡す(開発時は、行に無いプロパティを足した列ごとに 1 回 console.warn)。 |
-| `setValue` | `(row: T, value: unknown) => T` | — | 値ライター(新しい行を返す)。 |
+| `setValue` | `(row: T, value: unknown) => T` | — | 値ライター(新しい行を返す)。値がオブジェクトの列では、表の値からオブジェクトを作って入れる([ガイド](/docs/guides/object-values))。 |
 | `renderCell` | `(ctx: CellRenderContext<T>) => ReactNode` | プレーン `<span>` | カスタムセル描画。`detailRow` prop 有効時は `ctx.detail`(`{ expanded, expandable, toggle, setExpanded }`)で[展開行](/docs/guides/detail-row)のトグルを自前配置できる。 |
 | `align` | `'left' \| 'center' \| 'right'` | `'left'` | セル内容の水平寄せ(UI 表示のみ・元の値は不変)。セル表示と編集 input に反映。 |
 | `headerAlign` | `'left' \| 'center' \| 'right'` | `align` と同じ | 列見出しの水平寄せ(書かなければ `align` に合わせる。見出しだけ変えたい列に書く)。`'right'` は並びを鏡写しにする(並べ替えの矢印とフィルターの印をラベルの左、ホバーで出る grip と ⋮ も左)。`'center'` は文字だけ中央で、印と操作は右(印が出ているときは印を除いた幅の中で中央)。`renderHeader` の中身にも効く(器の `text-align`)。列幅の自動調整の見出しの幅は変わらない。 |
@@ -352,6 +352,7 @@ const columns: GridColumn<Expense>[] = [
 - `numberParser` は `numberFormatter` と同じく型引数なしで使い回せます(`(raw: string) => unknown`)。
 - `onPasteSkipped` の `cells` は貼り付けた文字の順(行ごとに左から)です。`rowIndex` はビュー行(フィルター / ソート後の位置)、`rowKey` は `rowKeyGetter` の値です。serverSide(`dataSource`)では、読み込み済みの行のセルを知らせます(書いたセルは `updateRows` へ)。フィルハンドル・`Delete` で書かなかったセルは入りません。
 - 編集できないセルへ貼った空の文字(Excel の範囲の空のセル)は `cells` に入れません(1.3.0 から)。書けるセルが 1 つも無い貼り付けは `onRowsChange` を呼ばず、元に戻すにも積みません(表の末尾へ行 / 列も足さない。足さなかった行 / 列のセルは表の外なので `cells` にも入らない)。
+- 値がオブジェクト(`{ id, name }` など。`Date` と、`toString` を持つクラスの値を除く)のセルへ文字や数を書くと、2.7.0 からは書かずに元の値を残します(`validationMode` に関わらず。貼り付けのほか、エディタの確定・フィルハンドル・`Ctrl/Cmd+R` なども)。貼り付けは `cells` に `reason: 'invalid'` と `localeText` の `objectValue` のメッセージで入ります。`setValue` か `parseClipboardValue` がオブジェクトを作る列は書きます。文字のまま入れてよい列は `parseClipboardValue: (text) => text` を書きます。空(`null` など)のセルは対象外です(`[object Object]` という文字だけは書きません)。詳しくはガイド「[値がオブジェクトの列](/docs/guides/object-values)」。
 
 ### セルエディタ(editor)
 

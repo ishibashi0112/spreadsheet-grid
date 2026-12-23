@@ -13,6 +13,7 @@ import { CustomBarsDemo } from '@/components/demo/custom-bars-demo';
 import { CustomEditorDemo } from '@/components/demo/custom-editor-demo';
 import { ContextMenuDemo } from '@/components/demo/context-menu-demo';
 import { DialogDemo } from '@/components/demo/dialog-demo';
+import { ObjectValuesDemo } from '@/components/demo/object-values-demo';
 import { ValueLabelsDemo } from '@/components/demo/value-labels-demo';
 import { ScrollHintDemo } from '@/components/demo/scroll-hint-demo';
 import { DetailRowDemo } from '@/components/demo/detail-row-demo';
@@ -91,6 +92,7 @@ export function getMDXComponents(components?: MDXComponents) {
     CustomEditorDemo,
     ContextMenuDemo,
     DialogDemo,
+    ObjectValuesDemo,
     ValueLabelsDemo,
     ScrollHintDemo,
     DetailRowDemo,

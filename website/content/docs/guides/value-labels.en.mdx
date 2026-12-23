@@ -19,6 +19,8 @@ Columns whose values are codes (`'kanto'` / `'transport'`) and whose screen show
 - Type "Central" in the top bar's search box: with `globalFilterMatch` at `value` there are 0 results; with `both` / `display` the Central rows remain. "chubu" matches with `both` / `value`. Thousands separators such as "1,200" in Amount are screen text, so they match with `both` / `display`.
 - Copy a Type cell, and with `clipboard` at `label` you get the display name ("Travel"). Pasting a display name puts the value (`'transport'`) in (with `value`, the text goes in as is, and the cell shows that text too).
 
+For columns whose values are objects such as `{ id, name }`, see [Columns whose values are objects](/en/docs/guides/object-values).
+
 ## Column definitions
 
 ```tsx tab="React"

@@ -226,7 +226,7 @@ describe('何も書かない列(黙って壊れない・黙って抜けない)',
     expect(JSON.stringify(replaced.kept)).toContain('2026-12-23 より前');
   });
 
-  it('人の貼り付けは今までどおり書き、開発時に列ごとに 1 回だけ知らせる', async () => {
+  it('人の貼り付けでも文字で上書きせず、開発時に列ごとに 1 回だけ知らせる(2.7.0)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { grid, container } = setup([{ key: 'title', title: '件名', width: 100 }, { key: 'owner', title: '担当', width: 100 }]);
     const shell = container.querySelector('.ssg-shell') as HTMLElement;
@@ -236,7 +236,7 @@ describe('何も書かない列(黙って壊れない・黙って抜けない)',
         fireEvent.paste(shell, { clipboardData: { getData: () => '貼った文字' } });
       });
     }
-    expect(currentRows.map((row) => row.owner)).toEqual(['貼った文字', '貼った文字', PEOPLE[2]]);
+    expect(currentRows.map((row) => row.owner)).toEqual(PEOPLE);
     expect(warn.mock.calls.filter(([text]) => String(text).includes('parseClipboardValue'))).toHaveLength(1);
   });
 });

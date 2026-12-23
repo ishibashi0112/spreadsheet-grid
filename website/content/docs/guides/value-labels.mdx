@@ -19,6 +19,8 @@ description: 値はコード、画面は表示名の列で、グループの見�
 - 上部バーの検索欄に「中部」と入れると、`globalFilterMatch` が `value` のときは 0 件、`both` / `display` なら中部の行が残ります。「chubu」は `both` / `value` で当たります。金額の「1,200」のような桁区切りも、画面の文字なので `both` / `display` で当たります。
 - 区分のセルをコピーすると、`clipboard` が `label` なら表示名(「交通費」)が出ます。表示名を貼り付けると値(`'transport'`)が入ります(`value` では文字のまま入り、セルにもその文字が出ます)。
 
+値が `{ id, name }` のようなオブジェクトの列は[値がオブジェクトの列](/docs/guides/object-values)を見てください。
+
 ## 列定義
 
 ```tsx tab="React"

@@ -79,6 +79,10 @@ Excel currency formats such as "¥12,000", "12,000円" and "(1,200)" can't be re
 
 In columns whose values are codes and whose screen shows `valueFormatter` display names, the top bar search and group row headings use the values (codes) by default. To search by display name too, use `globalFilterMatch="both"`; to show display names in group headings, the column's `groupLabel: 'formatted'`; to copy and paste display names, the select editor's `clipboard: 'label'` (all since 1.1.0; [Values and labels](/en/docs/guides/value-labels)).
 
+### `[object Object]` is shown / pasted text isn't written
+
+The column's values are objects. Give the column a `getValue` for display and sorting, and a `setValue` for writing. Cells whose values are objects aren't overwritten with text (since 2.7.0). See [Columns whose values are objects](/en/docs/guides/object-values).
+
 ### Pasting one cell's value doesn't fill the selected range
 
 Paste writes only the size that was copied. To fill a range with the same value or a series, use the [fill handle](/en/docs/guides/fill-handle).

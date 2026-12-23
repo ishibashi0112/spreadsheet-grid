@@ -754,3 +754,21 @@ describe('実アプリの点検の修正(30 行の名簿)', () => {
     expect(latest.filter((row) => row.team === '第一')).toHaveLength(0);
   });
 });
+
+// 追加(2.7.0 / 値がオブジェクトのセルの守り): 利用側のコードが決めた値(renderCell の ctx.setValue)は、結合のほかの行へも写す。
+it('値がオブジェクトの結合へ renderCell の setValue で文字を書くと、結合のすべての行に入る', () => {
+  const team = { id: 1, name: 'A' };
+  const { container } = setup({
+    rows: INITIAL.map((row) => ({ ...row, team: team as unknown as string })),
+    onRowsChange: (next) => {
+      currentRows = next;
+    },
+    columns: columns.map((column) =>
+      column.key === 'team'
+        ? { ...column, renderCell: (ctx) => <button type="button" onClick={() => ctx.setValue('X')}>変える</button> }
+        : column,
+    ),
+  });
+  fireEvent.click(container.querySelector('.ssg-body-row[data-row-key="1"] button') as HTMLElement);
+  expect(currentRows.map((row) => row.team)).toEqual(['X', 'X', 'X', 'X', 'X']);
+});

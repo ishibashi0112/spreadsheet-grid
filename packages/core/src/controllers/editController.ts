@@ -5,7 +5,7 @@
 //   - editorActionGuard は「commit / cancel 直後の rAF まで再入を抑止する」共有フラグで、他の hook
 //     (ポインタ系)も参照するため { current } の構造的型で受けます(React の RefObject と互換)。
 //   - 書き込み経路は clientSide(rows → onRowsChange)と serverSide(applyServerSideCellEdits)の 2 つ。
-//     いずれも列パーサ(parseCommittedValue)→ 検証(decideCellWrite。reject なら { status: 'rejected' })。
+//     いずれも列パーサ(parseCommittedValue)→ 検証(decideCommitWrite。reject なら { status: 'rejected' })。
 import { gridActions, type GridUiAction } from '../model/gridActions';
 // 注記: 列 / RowModel の型は logic/(editorValues / validation / serverSideEdits)が現状 React 束縛の
 //   gridTypes を参照しているため、ここも同じ束縛を使います(束ね型 F の一般化は ⑤ パッケージ分割で
@@ -22,7 +22,7 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
 import { isUnchangedEditorCommit, parseCommittedValue, writeRowsCell } from '../logic/editorValues';
-import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
+import { decideCellWrite, decideCommitWrite, type ValidationLocaleText } from '../logic/validation';
 import { clamp } from '../logic/geometry';
 import { findViewRowIndexByKey, isFocusInsideDetailCard, resolveFirstDataColIndex } from '../logic/detailRow';
 import { getCellValue, isCellEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
@@ -326,7 +326,7 @@ const writeFillToMergedRows = <T extends object,>(
     }
     if (
       !isViewCellEditable({ readOnly: args.readOnly, canEditCell: args.canEditCell }, rowModel, viewRow, editingCell.col, target, column) ||
-      decideCellWrite(column, target, value, args.localeTexts).action === 'reject'
+      decideCellWrite(column, target, value, args.localeTexts, true).action === 'reject'
     ) {
       continue;
     }
@@ -865,7 +865,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     }
     if (!isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row)) {
       const parsedValue = parseCommittedValue(column, committedValue, row, current.localeTexts?.multiSelectSeparator);
-      const decision = decideCellWrite(column, row, parsedValue, current.localeTexts);
+      const decision = decideCommitWrite(column, row, parsedValue, current.localeTexts);
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
       }
@@ -1114,7 +1114,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     let write: (() => void) | null = null;
     if (!unchanged && applyServerSideCellEdits) {
       const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
-      const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
+      const decision = decideCommitWrite(column, row, parsedValue, args.localeTexts);
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
       }
@@ -1136,7 +1136,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
         ]);
     } else if (!unchanged && onRowsChange) {
       const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
-      const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
+      const decision = decideCommitWrite(column, row, parsedValue, args.localeTexts);
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
       }
@@ -1290,7 +1290,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
         return { status: 'committed' };
       }
       const parsedEntryValue = parseCommittedValue(column, committedValue, entryRow, current.localeTexts?.multiSelectSeparator);
-      const entryDecision = decideCellWrite(column, entryRow, parsedEntryValue, current.localeTexts);
+      const entryDecision = decideCommitWrite(column, entryRow, parsedEntryValue, current.localeTexts);
       if (entryDecision.action === 'reject') {
         return lost ? { status: 'noop' } : { status: 'rejected', message: entryDecision.message };
       }
@@ -1336,7 +1336,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       return { status: 'committed' };
     }
     const parsedValue = parseCommittedValue(column, committedValue, row, current.localeTexts?.multiSelectSeparator);
-    const decision = decideCellWrite(column, row, parsedValue, current.localeTexts);
+    const decision = decideCommitWrite(column, row, parsedValue, current.localeTexts);
     if (decision.action === 'reject') {
       return lost ? { status: 'noop' } : { status: 'rejected', message: decision.message };
     }

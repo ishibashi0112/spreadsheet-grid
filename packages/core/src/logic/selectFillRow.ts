@@ -38,7 +38,7 @@ export const resolveSelectFillRow = <T extends object,>(
       continue;
     }
     const target = columns.find((candidate) => candidate.key === key);
-    if (target !== undefined && decideCellWrite(target, row, value, texts).action === 'reject') {
+    if (target !== undefined && decideCellWrite(target, row, value, texts, true).action === 'reject') {
       continue;
     }
     (out ??= {})[key] = value;

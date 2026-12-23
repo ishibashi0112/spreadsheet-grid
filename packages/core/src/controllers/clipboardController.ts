@@ -24,7 +24,8 @@ import { isMultiSelectCell, isSameMultiSelectValue } from '../logic/multiSelect'
 import { clamp } from '../logic/geometry';
 import { shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { getActiveElement } from '../utils/shadowDom';
-import { getCellValue, isCellEditable, isViewCellEditable } from '../utils/permissions';
+import { getCellValue, isCellEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
+import { resolveColumnEditor } from '../logic/columnEditor';
 import { resolveCellParser } from '../logic/editorValues';
 import {
   applyClipboardMatrixToRows,
@@ -857,7 +858,11 @@ export const createClipboardController = <T extends object>(): ClipboardControll
           return false;
         }
         const separator = current.localeTexts?.multiSelectSeparator;
-        const parsed = resolveCellParser(column, separator)(formatCellClipboardText(column, value, row, separator), row);
+        // 変更(2.7.0): 名前でコピーする select は、今の値と同じ名前の文字を今の値のままと読むので、空にした行で読みます(同じ名前の
+        //   候補が 2 つあると、貼った先は別の候補になるのに元を空にして、元の値が消えていた)。
+        const editor = resolveColumnEditor(column, row);
+        const parseRow = editor?.type === 'select' && editor.clipboard === 'label' && !multi ? setCellValue(row, column, '') : row;
+        const parsed = resolveCellParser(column, separator)(formatCellClipboardText(column, value, row, separator), parseRow);
         if (multi) {
           if (!isSameMultiSelectValue(parsed, value)) {
             return false;

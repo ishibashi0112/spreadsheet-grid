@@ -13,6 +13,7 @@ import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { getCellValue } from '../utils/permissions';
 import { parseNumberText, toDateInputValue } from './editorValues';
 import { toDateTimeValue, toTimeValue } from './dateTimeValues';
+import { blocksObjectOverwrite } from './objectValueGuard';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 
@@ -20,6 +21,7 @@ import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 export type ValidationLocaleText = Pick<
   GridLocaleText,
   | 'invalidValue'
+  | 'objectValue'
   | 'enterNumber'
   | 'enterInteger'
   | 'enterMin'
@@ -152,20 +154,31 @@ export const getInvalidMessage = <T extends object,>(
 
 // 書き込み可否の判定です。validationMode 既定 'mark' は常に write(警告は表示側で導出)、
 //   'reject' は検証 NG 時に書き込み自体を拒否します。row は書き込み前の行です。
+// 変更(2.7.0): 値がオブジェクトのセルを文字や数で上書きする書き込みは、validationMode に関係なく拒否します
+//   (logic/objectValueGuard)。fromApp = 値を利用側のコードが決めた書き込み(custom エディタの ctx.commit・renderCell の
+//   ctx.setValue・fillRow・getFillValue)は、意図した値なのでこの守りを通しません(validate の検査は今までどおり)。
 export const decideCellWrite = <T extends object,>(
   column: GridColumn<T>,
   row: T,
   value: unknown,
-  texts?: ValidationLocaleText,
+  texts: ValidationLocaleText = DEFAULT_GRID_LOCALE_TEXT,
+  fromApp = false,
 ): { action: 'write' } | { action: 'reject'; message: string } => {
-  if ((column.validationMode ?? 'mark') !== 'reject') {
-    return { action: 'write' };
-  }
-  const message = getInvalidMessage(column, row, value, texts);
-  return message === null
-    ? { action: 'write' }
-    : { action: 'reject', message };
+  // 利用側の validate を先に見ます(知らない名前で setValue が例外を投げる列や、「未登録」と知らせる列のメッセージを保つ)。
+  const message =
+    (column.validationMode === 'reject' ? getInvalidMessage(column, row, value, texts) : null) ??
+    (!fromApp && blocksObjectOverwrite(column, row, value) ? texts.objectValue : null);
+  return message === null ? { action: 'write' } : { action: 'reject', message };
 };
+
+// エディタの確定の判定です(custom エディタの値は利用側のコードが決めたもの)。
+export const decideCommitWrite = <T extends object,>(
+  column: GridColumn<T>,
+  row: T,
+  value: unknown,
+  texts?: ValidationLocaleText,
+): ReturnType<typeof decideCellWrite> =>
+  decideCellWrite(column, row, value, texts, resolveColumnEditor(column, row)?.type === 'custom');
 
 // rows × 検査のある列の全走査です(handle.getInvalidCells 用のオンデマンド計算)。
 //   列は宣言順(非表示列も対象 — 保存前チェックでは見えない列の不正値も検出したい)。

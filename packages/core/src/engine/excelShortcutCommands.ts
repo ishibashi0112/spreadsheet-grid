@@ -29,7 +29,7 @@ import { isSyntheticColumnKey } from '../logic/detailRow';
 import { isUnchangedEditorCommit, parseCommittedValue, resolveCellParser } from '../logic/editorValues';
 import { formatCellClipboardText } from '../logic/selectLabels';
 import { resolveClearTarget } from '../logic/clearCells';
-import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
+import { decideCellWrite, decideCommitWrite, type ValidationLocaleText } from '../logic/validation';
 import type { ResolvedExcelShortcuts } from '../logic/excelShortcuts';
 import {
   createCellWriteDraft,
@@ -78,7 +78,7 @@ export type ExcelShortcutCommands<T extends object> = {
   commitToSelection: (committedValue: unknown) => EditorCommitResult;
 };
 
-type ShortcutCellWrite<T extends object> = { viewIndex: number; colIndex: number; column: GridColumn<T>; value: unknown };
+type ShortcutCellWrite<T extends object> = { viewIndex: number; colIndex: number; column: GridColumn<T>; value: unknown; fromApp?: boolean };
 
 // 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
 const isEmptyCellValue = (value: unknown): boolean =>
@@ -133,7 +133,7 @@ export const createExcelShortcutCommands = <T extends object>(): ExcelShortcutCo
       if (Object.is(currentValue, write.value) || (isEmptyCellValue(currentValue) && isEmptyCellValue(write.value))) {
         continue;
       }
-      if (decideCellWrite(write.column, row, write.value, current.localeTexts).action === 'reject') {
+      if (decideCellWrite(write.column, row, write.value, current.localeTexts, write.fromApp).action === 'reject') {
         continue;
       }
       edits.push(write);
@@ -580,12 +580,13 @@ export const createExcelShortcutCommands = <T extends object>(): ExcelShortcutCo
     const editingValue = isUnchangedEditorCommit(editingColumn, currentValue, committedValue, editingRow)
       ? currentValue
       : parseCommittedValue(editingColumn, committedValue, editingRow, current.localeTexts?.multiSelectSeparator);
-    const decision = decideCellWrite(editingColumn, editingRow, editingValue, current.localeTexts);
+    const decision = decideCommitWrite(editingColumn, editingRow, editingValue, current.localeTexts);
     if (decision.action === 'reject') {
       return { status: 'rejected', message: decision.message };
     }
     // ほかの列へは、編集中のセルの値を貼り付けと同じ文字にしてから入れる列のパーサで読みます(同じ列は打った値と同じ読み方)。
     const separator = current.localeTexts?.multiSelectSeparator;
+    const fromApp = resolveColumnEditor(editingColumn, editingRow)?.type === 'custom';
     const text = formatCellClipboardText(editingColumn, editingValue, editingRow, separator);
     const writes: ShortcutCellWrite<T>[] = [];
     const seen = new Set<string>();
@@ -607,7 +608,7 @@ export const createExcelShortcutCommands = <T extends object>(): ExcelShortcutCo
                   !isEditorKindChange({ column: editingColumn, row: editingRow }, { column, row: row as T | undefined })
                 ? copyCellValue(parseCommittedValue(column, committedValue, row, separator))
                 : resolveCellParser(column, separator)(text, row);
-          writes.push({ viewIndex, colIndex, column, value });
+          writes.push({ viewIndex, colIndex, column, value, fromApp: column.key === editingColumn.key && fromApp });
         }
       }
     }

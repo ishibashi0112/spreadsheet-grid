@@ -9,7 +9,6 @@ import { createCellWriteDraft, getCellValue, writeCellValue } from './permission
 import { resolveCellParser } from '../logic/editorValues';
 import { formatCellClipboardText } from '../logic/selectLabels';
 import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
-import { warnObjectOverwrite } from '../logic/cellValueWrites';
 import { isSyntheticColumnKey } from '../logic/detailRow';
 import { getDeepActiveElement } from './shadowDom';
 import {
@@ -17,9 +16,6 @@ import {
   type ColumnGroupExportCell,
   type ColumnGroupTree,
 } from '../logic/columnGroupCells';
-
-// process.env.NODE_ENV はビルド時に利用側が置き換えます(開発時だけの知らせ)。
-declare const process: { env: { NODE_ENV?: string } };
 
 // 追加: TSV の行列データ型です。
 export type ClipboardMatrix = string[][];
@@ -423,10 +419,6 @@ export const applyClipboardMatrixToRows = <T extends object,>(
         continue;
       }
 
-      // 追加(2.6.0): オブジェクトの値を文字で置き換える貼り付けは、開発時に知らせます。
-      if (process.env.NODE_ENV !== 'production') {
-        warnObjectOverwrite(column, currentRow, parsedValue);
-      }
       writeCellValue(nextRow, column, parsedValue);
       rowChanged = true;
     }
@@ -502,9 +494,6 @@ export const buildClipboardCellEdits = <T extends object,>(
           message: decision.message,
         });
         continue;
-      }
-      if (process.env.NODE_ENV !== 'production') {
-        warnObjectOverwrite(column, row, parsedValue);
       }
       edits.push({ viewIndex, column, value: parsedValue });
     }
