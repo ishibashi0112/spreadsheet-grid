@@ -3903,8 +3903,8 @@ Sizes (gzip of the initially loaded JS; minified with esbuild, React external; m
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 303KB |
-| `/lite` with no features | About 134KB |
+| All-in-one (`SpreadsheetGrid`) | About 306KB |
+| `/lite` with no features | About 135KB |
 | `/lite` + `standardFeatures` | About 167KB |
 | `/lite` + `standardFeatures` + `serverSideFeature` | About 172KB |
 
@@ -3913,7 +3913,7 @@ Sizes (gzip of the initially loaded JS; minified with esbuild, React external; m
 
 ## Loading only the features you use, later (the `/lazy` subpath)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` has the same props, ref handle and types as the all-in-one, and the grid itself loads later only the code of the features its props use (added in 2.1.0). Moving from the all-in-one only means changing the import line, and code for features you don't use is never loaded (a grid that uses none of the later-loaded features goes from about 303KB to about 193KB of initial JS). To pick the features yourself, use `/lite`.
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` has the same props, ref handle and types as the all-in-one, and the grid itself loads later only the code of the features its props use (added in 2.1.0). Moving from the all-in-one only means changing the import line, and code for features you don't use is never loaded (a grid that uses none of the later-loaded features goes from about 306KB to about 194KB of initial JS). To pick the features yourself, use `/lite`.
 
 ```tsx
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
@@ -3943,7 +3943,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 - When a test checks the table right after drawing, `await preloadGridFeatures()` first (until the features load, it's the skeleton with no rows).
 - It shares no files with the all-in-one entry, so using both on one page loads the common parts twice. It is the same build as `/lite` and shares the per-feature files (mixing it with `/lite` on one page doesn't load anything twice).
 - It needs a bundler that supports dynamic import (`import()`) (Vite / webpack / Next.js / Rollup / esbuild and so on). Checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild.
-- The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy` (about 330KB for the all-in-one → about 211KB, not counting solid-js).
+- The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy` (about 333KB for the all-in-one → about 212KB, not counting solid-js).
 
 | Key | Loaded when (props) |
 | --- | --- |
@@ -3988,10 +3988,10 @@ Sizes (gzip of the JS loaded up front, under the same conditions as the `/lite` 
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 303KB |
-| The `/lazy` entry's `SpreadsheetGrid` (a grid using no later-loaded features) | About 193KB |
+| All-in-one (`SpreadsheetGrid`) | About 306KB |
+| The `/lazy` entry's `SpreadsheetGrid` (a grid using no later-loaded features) | About 194KB |
 
-- Measured per bundler (all-in-one → `/lazy`): esbuild about 303 → about 193KB. Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16 Turbopack about 297 → about 188KB (these three were measured on 2.1.0).
+- Measured per bundler (all-in-one → `/lazy`): esbuild about 306 → about 194KB. Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16 Turbopack about 297 → about 188KB (these three were measured on 2.1.0).
 - Using every later-loaded feature ends up bigger than the all-in-one, because the common parts are kept split per feature. For a grid that uses many features, the all-in-one can be smaller.
 
 ## Lazy loading of popover parts (`preloadGridPopups`)
