@@ -441,6 +441,9 @@ const viewIndexOf = (page, key) => page.evaluate((k) => window.__grid.getViewRow
       };
     });
     check('削除の行: 前の値・取り消し線・行番号の「−」と読み上げの名前', removed.text === 'item-000004' && removed.decoration === 'line-through' && removed.header === '−削除した行', removed);
+    // 削除の行が入って下の行が滑る動き(animateRows)の途中で測らない(/lazy や重い実行で、滑り終わる前に来ることがある)。
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
+    await waitIdle(page, 60);
     const placement = { r3: await rowBottom(page, 3), r4: await rowTop(page, 4), r4b: await rowBottom(page, 4), r5: await rowTop(page, 5) };
     check('削除の行は前の版のすぐ前の行(3)の次に並ぶ', Math.abs(placement.r3 - placement.r4) < 1 && Math.abs(placement.r4b - placement.r5) < 1, placement);
     // ハーネスは行番号がチェックボックス(名前「行 N を選択」)。
