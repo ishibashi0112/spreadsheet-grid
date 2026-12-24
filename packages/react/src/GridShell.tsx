@@ -7082,6 +7082,8 @@ export function useGridShell<T extends object>({
     closeToolPanel,
     // 追加(F-2): セル内検索の命令的 API(openFind / closeFind / findNext / findPrev)の委譲先。
     find: {
+      enabled: findEnabled,
+      pending: lazyHost?.findPending,
       open: engine.find.open,
       close: engine.find.close,
       next: engine.find.next,

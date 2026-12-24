@@ -300,6 +300,9 @@ export type GridApiArgs<T extends object> = {
   closeToolPanel: () => void;
   // 追加(F-2): セル内検索(openFind / closeFind / findNext / findPrev の委譲先)。
   find: {
+    // 追加(2.8.0 / 入口 /lazy): 検索が使えるか・検索の機能を読んでいる間か(読んでいる間の openFind() は届いたら開く)。
+    enabled?: boolean | undefined;
+    pending?: boolean | undefined;
     open: (query?: string) => void;
     close: () => void;
     next: () => void;
@@ -3048,6 +3051,9 @@ export const createGridApi = <T extends object,>(
     };
   }
 
+  // 変更(後から読む入口 段 9 / D3-02): featureSwap のあるエンジンは、読む前に呼ばれた機能のメソッドを開発時に知らせるハンドル。
+  const guard = featureSwap?.guardHandle(handle, features, () => args?.find);
+
   return {
     update: (next) => {
       const previousHeight = args?.physicalBodyHeight;
@@ -3075,9 +3081,9 @@ export const createGridApi = <T extends object,>(
         flushPendingReveal();
         settleBottomPin();
       }
+      guard?.flush();
     },
-    // 変更(後から読む入口 段 9 / D3-02): featureSwap のあるエンジンは、読む前に呼ばれた機能のメソッドを開発時に知らせるハンドル。
-    handle: featureSwap ? featureSwap.guardHandle(handle, features) : handle,
+    handle: guard?.handle ?? handle,
     applyScroll,
     verticalTargetFor,
     horizontalTargetFor,

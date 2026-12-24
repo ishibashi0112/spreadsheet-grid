@@ -252,6 +252,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     featureSwap,
     getSnapshot: () => featureSet,
     editPaused: () => wait().editPaused,
+    findPending: () => wait().findPending,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -303,7 +304,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   );
   // 変更(2.8.0 / L1-02): 最初の描画に関係しない機能は待たずに表を描き、届いたら差し込みます。
   const wait = createMemo(() => resolveLazyFeatureWait(missing()), {
-    equals: (a, b) => a.blocked === b.blocked && a.editPaused === b.editPaused,
+    equals: (a, b) => a.blocked === b.blocked && a.editPaused === b.editPaused && a.findPending === b.findPending,
     name: 'lazyFeatureWait',
   });
   // 本物の表を作ったら、その後に機能が足りなくなっても骨組みへは戻しません(作り直さない)。

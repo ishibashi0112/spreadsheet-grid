@@ -4,6 +4,7 @@
 //   - createLiveFeatures: 読んだ時点の機能セットへ渡す受け口(ハンドルが機能の部品を読む)。
 //   - createLiveCommands: 使う部品が変わったら作り直すエクスポートと印刷のコマンド(ハンドルが呼ぶ)。
 //   - guardHandle: 後から読む機能のメソッドが、その機能を読む前に呼ばれたら開発時に知らせるハンドル(段 9 / D3-02)。
+//     検索を読んでいる間の openFind() だけは控えておき、届いたら開きます(2.8.0)。
 import { LAZY_FEATURE_METHODS } from '../logic/lazyFeatures';
 import { createSwappable } from './swappable';
 import type { GridCoreFeatures } from './features';
@@ -14,6 +15,8 @@ import type { PrintCommands } from './printCommands';
 export type LazyHostState = {
   // 編集を始めさせない(エディタの機能が届くまで。表示は変えない)。
   editPaused?: boolean | undefined;
+  // 検索(と置換)の機能を読んでいる間か(openFind() を控えて、届いたら開く)。
+  findPending?: boolean | undefined;
   // 行が無い間に出す骨組みの行の数。
   placeholderRows?: number | undefined;
 };
@@ -26,7 +29,18 @@ export type FeatureSwap = {
     createPrint: () => PrintCommands,
     partsKey: () => unknown[],
   ) => { exportCommands: ExportCommands<T>; printCommands: PrintCommands };
-  guardHandle: <H extends object>(handle: H, features: object) => H;
+  guardHandle: <H extends object>(
+    handle: H,
+    features: object,
+    // 今の検索の状態(ハンドルの引数の find)。
+    readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
+  ) => GuardedHandle<H>;
+};
+
+export type GuardedHandle<H extends object> = {
+  handle: H;
+  // 控えていた openFind() を、検索が使えるようになっていれば呼びます(シェルが引数を渡し直すたびに呼ぶ)。
+  flush: () => void;
 };
 
 // 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える。logic/featureWarnings と同じ)。
@@ -88,9 +102,16 @@ export const featureSwap: FeatureSwap = {
     };
   },
   // features はエンジンの今の機能セットを読む受け口(createLiveFeatures)。読んだ機能はそのまま呼びます。
-  guardHandle: <H extends object>(handle: H, features: object): H => {
+  // 変更(2.8.0): 検索は待たずに表を描く(ref が最初から使える)ので、描いた直後の openFind() が黙って消えないよう、読んでいる
+  //   間に呼ばれた最後の 1 回を控え、届いたら開きます(その前の closeFind() で取り消し)。
+  guardHandle: <H extends object>(
+    handle: H,
+    features: object,
+    readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
+  ): GuardedHandle<H> => {
     const guarded = { ...handle } as Record<string, unknown>;
     const parts = features as Record<string, unknown>;
+    let queuedFind: unknown[] | null = null;
     for (const [feature, methods] of Object.entries(LAZY_FEATURE_METHODS)) {
       for (const method of methods ?? []) {
         const original = guarded[method];
@@ -98,13 +119,38 @@ export const featureSwap: FeatureSwap = {
           continue;
         }
         guarded[method] = (...args: unknown[]) => {
-          if (parts[feature] === undefined) {
+          const findPending = feature === 'find' && readFind()?.pending === true;
+          if (findPending && method === 'openFind') {
+            queuedFind = args;
+            return undefined;
+          }
+          if (method === 'closeFind') {
+            queuedFind = null;
+          }
+          if (parts[feature] === undefined && !(findPending && method === 'closeFind')) {
             warnMethodBeforeLoad(method, feature);
           }
           return (original as (...a: unknown[]) => unknown)(...args);
         };
       }
     }
-    return guarded as H;
+    return {
+      handle: guarded as H,
+      flush: () => {
+        if (queuedFind === null) {
+          return;
+        }
+        // 引数を渡し直すのはシェルの effect の中なので、状態を書くのは次のマイクロタスクで(ほかの部品も新しい引数を受けた後)。
+        queueMicrotask(() => {
+          const find = readFind();
+          if (queuedFind === null || !find?.enabled || find.pending) {
+            return;
+          }
+          const args = queuedFind;
+          queuedFind = null;
+          (handle as { openFind?: (...a: unknown[]) => void }).openFind?.(...args);
+        });
+      },
+    };
   },
 };

@@ -298,7 +298,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     readOnly: props.readOnly === true || lock.readOnly,
     loading: props.loading === true || wait.blocked || lock.loading,
   };
-  return <GridShellHost key="grid" gridProps={gridProps} features={features} host={{ editPaused: wait.editPaused }} />;
+  return <GridShellHost key="grid" gridProps={gridProps} features={features} host={{ editPaused: wait.editPaused, findPending: wait.findPending }} />;
 }
 
 /**

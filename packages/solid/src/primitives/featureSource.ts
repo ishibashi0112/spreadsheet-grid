@@ -18,6 +18,8 @@ export type GridFeatureSource = {
   featureSwap: FeatureSwap;
   // 追加(2.8.0): 機能が届くまで編集を始めさせないか(読んだときの値)。
   editPaused: () => LazyHostState['editPaused'];
+  // 検索の機能を読んでいる間か(その間の openFind() は届いたら開く)。
+  findPending: () => LazyHostState['findPending'];
 };
 
 // 作るのは memo の計算の中です(作ったものの effect や片付けはその memo が持ち、部品が替わると前のものを片付けてから作り直す。

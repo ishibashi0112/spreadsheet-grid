@@ -203,12 +203,15 @@ export type LazyFeatureWait = {
   blocked: boolean;
   // 届くまで編集を始めさせないか(エディタの機能。無いまま開くと別のエディタになるため)。
   editPaused: boolean;
+  // 検索(と置換)がまだ届いていないか(その間に呼ばれた openFind() は、届いたら開く)。
+  findPending: boolean;
 };
 
 // 足りない機能を、待ち方に分けます。
 export const resolveLazyFeatureWait = (missing: readonly LazyFeatureName[]): LazyFeatureWait => ({
   blocked: missing.some((name) => !BACKGROUND_FEATURES.has(name)),
   editPaused: missing.includes('selectSearch') || missing.includes('dateTimeEditors'),
+  findPending: missing.includes('find') || missing.includes('findReplace'),
 });
 
 // 追加(2.8.0 / L1-06・L2-04): 骨組みに出す行の数です(表ができたときに下の中身が動かないよう、出す行の数に合わせる)。行の数が

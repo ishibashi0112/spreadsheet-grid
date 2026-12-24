@@ -5115,6 +5115,8 @@ function GridShellBody<T extends object>(
     openToolPanel,
     closeToolPanel: toolPanel?.close ?? noop,
     find: {
+      enabled: findEnabled(),
+      pending: source?.findPending(),
       open: engine.find.open,
       close: engine.find.close,
       next: engine.find.next,

@@ -247,15 +247,14 @@ describe('/lazy の入口(Solid 版)', () => {
     ));
     setFind(true);
     flush();
-    handle?.openFind();
-    handle?.openFind();
+    handle?.findNext();
+    handle?.findNext();
     flush();
-    expect(container.querySelector('.ssg-find-bar')).toBeNull();
-    expect(logs.filter((log) => log.includes('`openFind()`'))).toHaveLength(1);
+    expect(logs.filter((log) => log.includes('`findNext()`'))).toHaveLength(1);
     expect(logs.some((log) => log.includes("preloadGridFeatures(['find'])"))).toBe(true);
     await testing.waitFor(() => {
       logs.length = 0;
-      handle?.closeFind();
+      handle?.findNext();
       expect(logs).toEqual([]);
     });
     handle?.openFind();
@@ -434,6 +433,43 @@ describe('/lazy の入口(Solid 版)', () => {
     const all = mount(() => <FullSpreadsheetGrid<Row> {...props} />);
     await settle();
     expect(normalizeHtml(lazy.container.innerHTML)).toBe(normalizeHtml(all.container.innerHTML));
+    expect(logs).toEqual([]);
+  });
+
+  // 追加(2.8.0): 検索を待たずに表を描くので、描いた直後(検索を読んでいる間)の openFind() は、届いたら開く。
+  it('描いた直後に呼んだ openFind() は、検索が届いたら開く(置換の段も。closeFind で取り消せる)', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const mountGrid = (use: (grid: SpreadsheetGridHandle<Row>) => void) => {
+      let grid: SpreadsheetGridHandle<Row> | undefined;
+      const { container } = mount(() => (
+        <SpreadsheetGrid<Row>
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={rowKeyGetter}
+          onRowsChange={() => {}}
+          height={300}
+          find={{ replace: true }}
+          ref={(handle: SpreadsheetGridHandle<Row>) => {
+            grid = handle;
+          }}
+        />
+      ));
+      use(grid!);
+      flush();
+      return container;
+    };
+    const opened = mountGrid((grid) => grid.openFind({ query: 'beta', replace: true }));
+    const canceled = mountGrid((grid) => {
+      grid.openFind('beta');
+      grid.closeFind();
+    });
+    expect(opened.querySelector('.ssg-find-bar')).toBeNull();
+    await testing.waitFor(() => {
+      expect(opened.querySelector<HTMLInputElement>('.ssg-find-bar input')?.value).toBe('beta');
+    });
+    expect(opened.querySelector('.ssg-find-bar [aria-expanded="true"]')).not.toBeNull();
+    expect(canceled.querySelector('.ssg-find-bar')).toBeNull();
     expect(logs).toEqual([]);
   });
 

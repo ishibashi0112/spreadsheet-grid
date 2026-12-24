@@ -7,7 +7,7 @@
 //     中身が後から届いてもフックの順番が変わらない(表を作り直さない・React の警告が出ない)。
 //   読み込みの状態はページで 1 つ(モジュールの中)なので、テストごとに vi.resetModules で読み直します。
 // @vitest-environment jsdom
-import { StrictMode, createRef } from 'react';
+import { StrictMode, createRef, useEffect, useRef } from 'react';
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { render, cleanup, act, waitFor, fireEvent } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
@@ -198,13 +198,12 @@ describe('/lazy の入口', () => {
     const { container, rerender } = render(<SpreadsheetGrid<Row> {...props} />);
     rerender(<SpreadsheetGrid<Row> {...props} find pagination />);
     act(() => {
-      ref.current?.openFind();
-      ref.current?.openFind();
+      ref.current?.findNext();
+      ref.current?.findNext();
       expect(ref.current?.getPageInfo()).toBeNull();
     });
-    expect(container.querySelector('.ssg-find-bar')).toBeNull();
     const messages = warns.mock.calls.map((call) => String(call[0]));
-    expect(messages.filter((message) => message.includes('`openFind()`'))).toHaveLength(1);
+    expect(messages.filter((message) => message.includes('`findNext()`'))).toHaveLength(1);
     expect(messages.some((message) => message.includes("preloadGridFeatures(['find'])"))).toBe(true);
     expect(messages.some((message) => message.includes('`getPageInfo()`') && message.includes('`pagination`'))).toBe(
       true,
@@ -212,7 +211,7 @@ describe('/lazy の入口', () => {
     await waitFor(() => {
       expect(container.querySelector('.ssg-root--loading')).toBeNull();
       warns.mockClear();
-      act(() => ref.current?.closeFind());
+      act(() => ref.current?.findNext());
       expect(warns).not.toHaveBeenCalled();
     });
     warns.mockClear();
@@ -399,6 +398,41 @@ describe('/lazy の入口', () => {
     const all = render(<FullSpreadsheetGrid<Row> {...props} />);
     expect(normalizeHtml(lazy.container.innerHTML)).toBe(normalizeHtml(all.container.innerHTML));
   }, 20_000);
+
+  // 追加(2.8.0): 検索を待たずに表を描くので、描いた直後(検索を読んでいる間)の openFind() は、届いたら開く。
+  it('描いた直後の effect で呼んだ openFind() は、検索が届いたら開く(置換の段も。closeFind で取り消せる)', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const warns = vi.spyOn(console, 'warn');
+    function App({ cancel }: { cancel: boolean }) {
+      const ref = useRef<SpreadsheetGridHandle<Row>>(null);
+      useEffect(() => {
+        ref.current?.openFind({ query: 'beta', replace: true });
+        if (cancel) {
+          ref.current?.closeFind();
+        }
+      }, [cancel]);
+      return (
+        <SpreadsheetGrid<Row>
+          ref={ref}
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={rowKeyGetter}
+          onRowsChange={() => {}}
+          height={300}
+          find={{ replace: true }}
+        />
+      );
+    }
+    const opened = render(<App cancel={false} />);
+    const canceled = render(<App cancel />);
+    expect(opened.container.querySelector('.ssg-find-bar')).toBeNull();
+    await waitFor(() => {
+      expect(opened.container.querySelector<HTMLInputElement>('.ssg-find-bar input')?.value).toBe('beta');
+    }, RETRY_WAIT);
+    expect(opened.container.querySelector('.ssg-find-bar [aria-expanded="true"]')).not.toBeNull();
+    expect(canceled.container.querySelector('.ssg-find-bar')).toBeNull();
+    expect(warns).not.toHaveBeenCalled();
+  });
 
   it('骨組みの行の数は、この後に出す行の数と同じ(L1-06 / L2-04)', async () => {
     const { SpreadsheetGrid } = await loadLazy();
