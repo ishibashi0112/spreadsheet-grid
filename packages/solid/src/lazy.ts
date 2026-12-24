@@ -5,6 +5,7 @@
 //   createSpreadsheetGrid と機能の部品は全部入りの入口(`@ishibashi0112/spreadsheet-grid-solid`)から使います(React 版の /lite と
 //   同じく、/lazy には入れない)。
 export { LazySpreadsheetGrid as SpreadsheetGrid } from './lazySpreadsheetGrid';
+export type { GridFeatureLoadError, LazySpreadsheetGridProps } from './lazySpreadsheetGrid';
 export { preloadGridFeatures } from './lazyFeatureLoader';
 export type { GridFeatureName } from './features/types';
 // コンポーネント以外の公開物(関数と型)は全部入りの入口と共通です。

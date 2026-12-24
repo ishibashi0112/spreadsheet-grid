@@ -6,7 +6,8 @@
 //     変更(段 4)): フックだけを最初から入れ(features/<名前>Host。中身が無い間は何もしない)、中身は後から読む機能と同じに
 //     読みます。読んだ部品も同じフックを同じ順番で呼ぶので、表ができた後に増えても表を作り直さずに差し替えられます。
 //   - 後から読む機能(core logic/lazyFeatures の LAZY_FEATURE_NAMES): props から要るものを決め(resolveNeededLazyFeatures)、
-//     /lite と同じ機能ごとのチャンクを動的 import で読みます。最初の描画で足りなければ、読めるまで読み込み中の骨組み
+//     /lite と同じ機能ごとのチャンクを動的 import で読みます。最初の描画に効く機能が足りなければ(2.8.0 から。操作したときに
+//     初めて効く機能は待たずに描く = resolveLazyFeatureWait)、読めるまで読み込み中の骨組み
 //     (1.15.0 の loading と同じ見た目。行も通知も無く、操作もできない)を出し、そろったら本物の表を新しく作ります
 //     (足りない機能で作った表を後から直すと、選択・元に戻す・未保存の印などが半端になるため)。ref はそれまで null
 //     (React.lazy と同じ)。表ができた後に props で増えた機能は、表を作り直さずに後から差し込みます(段 1 のエンジンの
@@ -14,21 +15,23 @@
 //   - 一度使った機能は、その表では外しません(props を戻しても機能は残る = 全部入りと同じく、prop が無ければ何もしない)。
 //   - ハンドルの print() は呼ばれたときに印刷の機能を読みます(印刷の機能は約 16KB で、使う表は少ないため)。描き直しを待たずに
 //     エンジンの印刷の部品の中で読むので、テストの act の中で await しても止まりません(printShortcut の表は最初から読む)。
-//   - 読み込みに失敗した機能は console.error に出し、その表ではその機能なしで描きます(/lite で外したときと同じ)。
+//   - 読み込みに失敗した機能は 1 秒後に 1 回読み直し、それでも読めなければ console.error と onFeatureLoadError で知らせ、その表ではその機能なしで描きます(/lite で外したときと同じ)。
 //     変更(2.7.1 / L1-01・L2-01): 無いと書く値の意味が変わる機能なら読み取り専用に、サーバーの行の機能なら読み込み中のままにします
 //     (core logic/lazyFeatures の resolveLostFeatureLock)。
 //   - サーバーで描くときと、ハイドレーションの最初の描画は、読み込み済みの機能を見ません(どちらも骨組み = 食い違わない)。
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/printCommands';
 import {
   LAZY_FEATURE_NAMES,
   reportLazyFeatureLoadError,
+  resolveLazyFeatureWait,
+  resolveLazyPlaceholderRowCount,
   resolveLostFeatureLock,
   resolveNeededLazyFeatures,
   type LazyFeatureName,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures';
 import { useGridShell } from './GridShell';
-import { featureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
+import { featureSwap, type LazyHostState } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import { resolveDisabledFeatureProps } from './disabledFeatureProps';
 import { columnAutosizeFeature } from './features/columnAutosize';
 import { columnMenuFeature } from './features/columnMenu';
@@ -45,7 +48,7 @@ import { rowDragHostFeature } from './features/rowDragHost';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
 import { serverSideHostFeature } from './features/serverSideHost';
 import { toolPanelFeature } from './features/toolPanel';
-import type { GridFeatures, GridShellFeatures, ReactGridFeatures } from './features/types';
+import type { GridFeatureName, GridFeatures, GridShellFeatures, ReactGridFeatures } from './features/types';
 import { featureLoader } from './lazyFeatureLoader';
 import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
 import { withRefProp } from './withRefProp';
@@ -174,20 +177,44 @@ const getPlaceholderParts = () => {
   return placeholderParts;
 };
 
+/**
+ * 後から読む機能を読み込めなかったときの知らせです(`onFeatureLoadError`)。
+ */
+export type GridFeatureLoadError = {
+  /** 読めなかった機能の名前。 */
+  features: readonly GridFeatureName[];
+  /** 動的 import の失敗の理由。 */
+  error: unknown;
+  /** 読めなかったために、表を読み取り専用(サーバーの行なら読み込み中のまま)にしたか。 */
+  locked: boolean;
+  /** もう一度読み込みます。読めたら、表を作り直さずに機能を差し込み、読み取り専用も戻ります。 */
+  retry: () => void;
+};
+
+/**
+ * `/lazy` の `SpreadsheetGrid` の props です(全部入りの props + `onFeatureLoadError`)。
+ */
+export type LazySpreadsheetGridProps<T extends object, L extends T = T> = SpreadsheetGridProps<T, L> & {
+  /** 機能を読み込めなかったとき(1 秒後の自動の読み直しにも失敗した後)に呼びます。 */
+  onFeatureLoadError?: ((event: GridFeatureLoadError) => void) | undefined;
+};
+
 type GridShellHostProps<T extends object> = {
   gridProps: SpreadsheetGridProps<T>;
   features: GridShellFeatures;
+  host: LazyHostState;
 };
 
 // シェルを持つ部品です(骨組みと本物の表を key で分け、本物の表は新しく作る)。ref は gridProps の中で渡します
 //   (JSX の ref にすると React 18 で props から外れるため)。
-function GridShellHost<T extends object>({ gridProps, features }: GridShellHostProps<T>) {
-  return useGridShell(gridProps, features, featureSwap);
+function GridShellHost<T extends object>({ gridProps, features, host }: GridShellHostProps<T>) {
+  return useGridShell(gridProps, features, featureSwap, host);
 }
 
 // L は labelRow のラベル行の型です(全部入りの SpreadsheetGrid と同じ)。
-function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedProps: SpreadsheetGridProps<T, L>) {
-  const props = labelTypedProps as SpreadsheetGridProps<T>;
+function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedProps: LazySpreadsheetGridProps<T, L>) {
+  const { onFeatureLoadError, ...restProps } = labelTypedProps;
+  const props = restProps as SpreadsheetGridProps<T>;
   const loaded = useSyncExternalStore(featureLoader.subscribe, featureLoader.getSnapshot, getServerSnapshot);
   // この表が使う機能(props が使う機能)。一度使った機能は外しません。
   const needed = resolveNeededLazyFeatures(props);
@@ -203,11 +230,19 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   const missing = used.filter((name) => loaded[name] === undefined && !failed.includes(name));
   // 本物の表を作ったら、その後に機能が足りなくなっても骨組みへは戻しません(作り直さない)。
   const [gridCreated, setGridCreated] = useState(false);
-  const showGrid = gridCreated || missing.length === 0;
+  // 変更(2.8.0 / L1-02): 最初の描画に関係しない機能は待たずに表を描き、届いたら差し込みます。
+  const wait = resolveLazyFeatureWait(missing);
+  const showGrid = gridCreated || !wait.blocked;
   if (showGrid && !gridCreated) {
     setGridCreated(true);
   }
   const features = resolveFeatureSet(loaded, used);
+
+  // 失敗を知らせるときに、その時点の通知を呼びます。
+  const onErrorRef = useRef(onFeatureLoadError);
+  useEffect(() => {
+    onErrorRef.current = onFeatureLoadError;
+  });
 
   const missingKey = missing.join(',');
   useEffect(() => {
@@ -225,6 +260,14 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
       }
       reportLazyFeatureLoadError(lost, error);
       setFailed((current) => mergeNames(current, lost));
+      const { readOnly, loading } = resolveLostFeatureLock(lost);
+      onErrorRef.current?.({
+        features: lost,
+        error,
+        locked: readOnly || loading,
+        // 失敗の記録を消すと、足りない機能に戻って読み直します。
+        retry: () => setFailed((current) => current.filter((name) => !lost.includes(name))),
+      });
     });
     return () => {
       active = false;
@@ -241,28 +284,30 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
         <GridShellHost
           gridProps={{ ...placeholderProps, ...(placeholder.overrides as Partial<SpreadsheetGridProps<T>>) }}
           features={placeholder.features}
+          host={{ placeholderRows: resolveLazyPlaceholderRowCount(props) }}
         />
       </div>
     );
   }
-  // 表ができた後に増えた機能は、届くまで読み込み中にします。
-  const pending = missing.length > 0;
+  // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。
   const overrides = resolveDisabledFeatureProps((name) => features[name] !== undefined);
   const lock = resolveLostFeatureLock(failed.filter((name) => loaded[name] === undefined));
   const gridProps: SpreadsheetGridProps<T> = {
     ...props,
     ...(overrides as Partial<SpreadsheetGridProps<T>>),
     readOnly: props.readOnly === true || lock.readOnly,
-    loading: props.loading === true || pending || lock.loading,
+    loading: props.loading === true || wait.blocked || lock.loading,
   };
-  return <GridShellHost key="grid" gridProps={gridProps} features={features} />;
+  return <GridShellHost key="grid" gridProps={gridProps} features={features} host={{ editPaused: wait.editPaused }} />;
 }
 
 /**
  * 使う機能だけを後から読み込むグリッドです(`@ishibashi0112/spreadsheet-grid/lazy`)。props・ref ハンドル・型は
  * 全部入りの `SpreadsheetGrid` と同じで、props が使う機能のコードを表が自分で読み込みます。
  *
- * - 足りない機能があるうちは読み込み中の骨組みを出し、そろったら表を描きます(`ref` はそれまで `null`)。
+ * - 最初の描画に要る機能が足りないうちは読み込み中の骨組みを出し、そろったら表を描きます(`ref` はそれまで `null`)。検索・
+ *   右クリック・フィルハンドル・日付や検索つき選択のエディタなどは待たずに表を描き、後から差し込みます。
+ * - 機能を読み込めなかったら `onFeatureLoadError` を呼びます(`retry()` で読み直せる)。
  * - ハンドルの `print()` は呼ばれたときに印刷の機能を読み込みます。
  * - テストで描いた直後に表を確かめたいときは、先に `await preloadGridFeatures()` してください(サーバーでは読み込んでも
  *   骨組みを描きます)。

@@ -348,7 +348,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-A grid that uses none of the 33 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 193KB instead of about 303KB (gzip). While a feature it needs is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
+A grid that uses none of the 33 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 193KB instead of about 303KB (gzip). While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -824,7 +824,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-後から読む 33 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 303KB から約 193KB(gzip)になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
+後から読む 33 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 303KB から約 193KB(gzip)になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 

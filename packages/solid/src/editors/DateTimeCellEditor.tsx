@@ -55,7 +55,7 @@ import { dateEditorCalendarModule, createLazyModuleSignal } from '../view/lazyPo
 import { CellEditorError } from './CellEditorErrorBubble';
 import { DateCellEditor } from './DateCellEditor';
 import { usePopupSlots } from '../context/popupSlots';
-import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
+import { createOptionContent, optionRowClass, optionRowStyle } from './optionRows';
 
 // 時刻の一覧の幅の下限(「00:00」と余白。React 版と同じ)。
 const TIME_LIST_MIN_WIDTH = 96;
@@ -481,33 +481,35 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
                     >
                       <div class="ssg-select-editor-rows" role="presentation" style={{ height: px(listCount * rowHeight) }}>
                         <For each={visible()} keyed={false}>
-                          {(item) => (
-                            <div
-                              id={`${popupId}-${item().index}`}
-                              role="option"
-                              aria-selected={item().index === highlight() ? 'true' : 'false'}
-                              aria-setsize={listCount}
-                              aria-posinset={item().index + 1}
-                              class={optionRowClass(item().index === highlight(), renderOptionFn() !== undefined)}
-                              style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined, explicitOptionHeight)}
-                              onClick={() => controller.chooseTime(untrack(item).index)}
-                            >
-                              <Show when={renderOptionFn() !== undefined} fallback={item().time}>
-                                <OptionRowContent
-                                  render={renderOptionFn}
-                                  context={() => ({
-                                    list: 'time',
-                                    columnKey: props.columnKey ?? '',
-                                    option: { value: item().time, label: item().time },
-                                    index: item().index,
-                                    active: item().index === highlight(),
-                                    selected: item().time === snapshot().selectedTime,
-                                    match: null,
-                                  })}
-                                />
-                              </Show>
-                            </div>
-                          )}
+                          {(item) => {
+                            // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                            const content = createOptionContent(renderOptionFn, () => ({
+                              list: 'time',
+                              columnKey: props.columnKey ?? '',
+                              option: { value: item().time, label: item().time },
+                              index: item().index,
+                              active: item().index === highlight(),
+                              selected: item().time === snapshot().selectedTime,
+                              match: null,
+                            }));
+                            const custom = () => content() !== undefined;
+                            return (
+                              <div
+                                id={`${popupId}-${item().index}`}
+                                role="option"
+                                aria-selected={item().index === highlight() ? 'true' : 'false'}
+                                aria-setsize={listCount}
+                                aria-posinset={item().index + 1}
+                                class={optionRowClass(item().index === highlight(), custom())}
+                                style={optionRowStyle(rowHeight, item().index * rowHeight, custom(), explicitOptionHeight)}
+                                onClick={() => controller.chooseTime(untrack(item).index)}
+                              >
+                                <Show when={custom()} fallback={item().time}>
+                                  {content()}
+                                </Show>
+                              </div>
+                            );
+                          }}
                         </For>
                       </div>
                     </div>

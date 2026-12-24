@@ -42,7 +42,7 @@ import { px } from '../primitives/style';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
 import { usePopupSlots } from '../context/popupSlots';
-import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
+import { createOptionContent, optionRowClass, optionRowStyle } from './optionRows';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type MultiSelectCellEditorProps = {
@@ -414,6 +414,17 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                     <For each={visible()} keyed={false}>
                       {(item) => {
                         const checked = () => snapshot().selected.includes(item().result.option.value);
+                        // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                        const content = createOptionContent(renderOptionFn, () => ({
+                          list: 'multiSelect',
+                          columnKey: props.columnKey ?? '',
+                          option: item().result.option,
+                          index: item().index,
+                          active: item().index === snapshot().highlight,
+                          selected: checked(),
+                          match: toOptionMatch(item().result.labelMatch, item().result.descriptionMatch),
+                        }));
+                        const custom = () => content() !== undefined;
                         return (
                           <div
                             id={`${listId}-${item().index}`}
@@ -421,8 +432,8 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                             aria-selected={checked() ? 'true' : 'false'}
                             aria-setsize={results().length}
                             aria-posinset={item().index + 1}
-                            class={optionRowClass(item().index === snapshot().highlight, renderOptionFn() !== undefined, checked())}
-                            style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined, explicitOptionHeight)}
+                            class={optionRowClass(item().index === snapshot().highlight, custom(), checked())}
+                            style={optionRowStyle(rowHeight, item().index * rowHeight, custom(), explicitOptionHeight)}
                             onClick={() => {
                               setError(null);
                               controller.toggle(untrack(item).index);
@@ -437,7 +448,7 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                             }}
                           >
                             <Show
-                              when={renderOptionFn() !== undefined}
+                              when={custom()}
                               fallback={
                                 <>
                                   <span class="ssg-multi-select-check" aria-hidden="true">
@@ -458,18 +469,7 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                                 </>
                               }
                             >
-                              <OptionRowContent
-                                render={renderOptionFn}
-                                context={() => ({
-                                  list: 'multiSelect',
-                                  columnKey: props.columnKey ?? '',
-                                  option: item().result.option,
-                                  index: item().index,
-                                  active: item().index === snapshot().highlight,
-                                  selected: checked(),
-                                  match: toOptionMatch(item().result.labelMatch, item().result.descriptionMatch),
-                                })}
-                              />
+                              {content()}
                             </Show>
                           </div>
                         );

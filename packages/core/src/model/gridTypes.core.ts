@@ -6959,8 +6959,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓
    * などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx`
    * の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)`
-   * などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` /
-   * `renderOption`)」節。
+   * などを呼ぶ。`undefined` を返すと内製のカレンダー(2.8.0 から)。
+   * 詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」節。
    *
    * @defaultValue 内製のカレンダー
    */
@@ -6968,8 +6968,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   /**
    * **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。
    * 並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、
-   * ボタンの中(印や休日の色など)だけを描く。`renderCalendar` があるときは使わない。
-   * 詳細は「ポップアップの中身を描く」節。
+   * ボタンの中(印や休日の色など)だけを描く。`undefined` を返した日は数字のまま(2.8.0 から)。
+   * `renderCalendar` があるときは使わない。詳細は「ポップアップの中身を描く」節。
    *
    * @defaultValue 日の数字
    */
@@ -6978,7 +6978,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * **候補の 1 行の中身を描く口**(2.3.0 から)。
    * select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list`
    * で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と
-   * `Enter`・押したときの確定はグリッドのまま。詳細は「ポップアップの中身を描く」節。
+   * `Enter`・押したときの確定はグリッドのまま。`undefined` を返した候補は内製の中身(2.8.0 から)。
+   * 詳細は「ポップアップの中身を描く」節。
    *
    * @defaultValue 候補の名前(と説明)
    */

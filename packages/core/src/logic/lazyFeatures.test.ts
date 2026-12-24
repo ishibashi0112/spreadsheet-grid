@@ -5,6 +5,8 @@ import {
   createLazyFeatureLoader,
   LAZY_FEATURE_METHODS,
   LAZY_FEATURE_NAMES,
+  resolveLazyFeatureWait,
+  resolveLazyPlaceholderRowCount,
   resolveNeededLazyFeatures,
   type LazyFeatureNeedProps,
 } from './lazyFeatures';
@@ -118,12 +120,47 @@ describe('createLazyFeatureLoader', () => {
     const loader = createLazyFeatureLoader<'a' | 'b', string>({
       a: () => (fail ? Promise.reject(new Error('チャンク')) : Promise.resolve('A')),
       b: () => Promise.resolve('B'),
-    });
+    }, 0);
     await expect(loader.load(['a', 'b'])).rejects.toThrow('チャンク');
     expect(loader.getSnapshot()).toEqual({ b: 'B' });
     fail = false;
     await loader.load(['a']);
     expect(loader.getSnapshot()).toEqual({ a: 'A', b: 'B' });
+  });
+});
+
+// 追加(2.8.0 / 2.1〜2.7 の総点検 L1-02・L1-06・L2-04): 待ち方・自動の読み直し・骨組みの行の数。
+describe('待ち方と読み直し', () => {
+  it('失敗した機能は少し待って 1 回だけ読み直す', async () => {
+    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('切れた')).mockResolvedValue('A');
+    const loader = createLazyFeatureLoader<'a', string>({ a: load }, 0);
+    await loader.load(['a']);
+    expect(loader.getSnapshot()).toEqual({ a: 'A' });
+    expect(load).toHaveBeenCalledTimes(2);
+    const failing = vi.fn(() => Promise.reject(new Error('無い')));
+    await expect(createLazyFeatureLoader<'a', string>({ a: failing }, 0).load(['a'])).rejects.toThrow('無い');
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it('最初の描画に関係しない機能だけなら待たず、エディタの機能の間だけ編集を始めさせない', () => {
+    expect(resolveLazyFeatureWait([])).toEqual({ blocked: false, editPaused: false });
+    expect(resolveLazyFeatureWait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'print'])).toEqual({
+      blocked: false,
+      editPaused: false,
+    });
+    expect(resolveLazyFeatureWait(['find', 'dateTimeEditors'])).toEqual({ blocked: false, editPaused: true });
+    expect(resolveLazyFeatureWait(['selectSearch', 'totalRow'])).toEqual({ blocked: true, editPaused: true });
+    expect(resolveLazyFeatureWait(['multiSelect'])).toEqual({ blocked: true, editPaused: false });
+  });
+
+  it('骨組みの行の数は、出す行の数(ページ送りならページの大きさまで)。分からないときは undefined', () => {
+    const rows = Array.from({ length: 120 }, (_, id) => ({ id }));
+    expect(resolveLazyPlaceholderRowCount({ rows })).toBe(120);
+    expect(resolveLazyPlaceholderRowCount({ rows, pagination: true })).toBe(50);
+    expect(resolveLazyPlaceholderRowCount({ rows, pagination: { pageSize: 20 } })).toBe(20);
+    expect(resolveLazyPlaceholderRowCount({ rows: rows.slice(0, 3), pagination: true })).toBe(3);
+    expect(resolveLazyPlaceholderRowCount({ rows: [] })).toBeUndefined();
+    expect(resolveLazyPlaceholderRowCount({ rows, dataSource: {} })).toBeUndefined();
   });
 });
 

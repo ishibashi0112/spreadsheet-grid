@@ -79,9 +79,9 @@
 | `globalFilterMatch` | `'value' \| 'display' \| 'both'` | `'value'` | グローバルフィルターが照らし合わせる文字(1.1.0 から)。`'value'` はセルの値の文字(1.0 までと同じ)、`'display'` は画面の文字(列の `valueFormatter` の結果。無い列は値の文字)、`'both'` はどちらか(値と表示名が別の列で、コードでも表示名でも探せる)。状態チップの `label`・`renderCell` の中身は見ない。clientSide だけ(serverSide ではグローバルフィルターの文字をサーバーへ渡すだけ。`manualFiltering` でも絞り込まない)。詳細は「値と表示名が別の列」節。 |
 | `enableColumnFilter` | `boolean` | `true` | 列ごとのフィルター。 |
 | `renderFilterDateInput` | `(ctx: FilterDateInputContext) => ReactNode` | 内製の日付フィールド | dateSet フィルター条件の日付入力を利用側コンポーネント(Mantine `DatePickerInput` 等)へ差し替えるスロット。既定は内製フィールド(自由入力 + ドリルアップカレンダー)。詳細は GridColumn の「dateSet の日付入力(既定 UI)」「日付入力の差し替え(renderFilterDateInput)」節と[ソートとフィルター](https://spreadsheet-grid.dev/docs/guides/filter-sort)。 |
-| `renderCalendar` | `(ctx: GridCalendarContext) => ReactNode` | 内製のカレンダー | **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身を描く。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓ などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx` の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)` などを呼ぶ。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」節。 |
-| `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | 日の数字 | **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、ボタンの中(印や休日の色など)だけを描く。`renderCalendar` があるときは使わない。詳細は「ポップアップの中身を描く」節。 |
-| `renderOption` | `(ctx: GridOptionContext) => ReactNode` | 候補の名前(と説明) | **候補の 1 行の中身を描く口**(2.3.0 から)。select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list` で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と `Enter`・押したときの確定はグリッドのまま。詳細は「ポップアップの中身を描く」節。 |
+| `renderCalendar` | `(ctx: GridCalendarContext) => ReactNode` | 内製のカレンダー | **カレンダーの中身を描く口**(2.3.0 から)。セルのエディタ(date の `picker: 'calendar'` と datetime)と列フィルターの日付の欄(`filterType: 'dateSet'` の条件)のカレンダーの中身を描く。枠・位置・開け閉め・`Escape` と外側の押下・入力欄のフォーカスと IME・↑↓ などのキー・値の検査と確定・読めない文字の知らせ・datetime の時刻の欄はグリッドのまま。`ctx` の状態(段・年月・42 日のマス・月と年のマス・文言)を読んで描き、押されたら `ctx.chooseDay(key)` などを呼ぶ。`undefined` を返すと内製のカレンダー(2.8.0 から)。詳細は「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」節。 |
+| `renderCalendarDay` | `(day: GridCalendarDay, ctx: GridCalendarDayContext) => ReactNode` | 日の数字 | **カレンダーの日のマスの中身だけを描く口**(2.3.0 から)。並び・ボタン・読み上げの名前・押したときの動きは内製のカレンダーのまま、ボタンの中(印や休日の色など)だけを描く。`undefined` を返した日は数字のまま(2.8.0 から)。`renderCalendar` があるときは使わない。詳細は「ポップアップの中身を描く」節。 |
+| `renderOption` | `(ctx: GridOptionContext) => ReactNode` | 候補の名前(と説明) | **候補の 1 行の中身を描く口**(2.3.0 から)。select・検索つき・複数選択のエディタと時刻の一覧(`picker: 'list'`)で共通で、`ctx.list` で見分ける。行の箱(`role="option"`・`aria-selected`・ハイライト・高さ)・長い一覧の仮想化・↑↓ と `Enter`・押したときの確定はグリッドのまま。`undefined` を返した候補は内製の中身(2.8.0 から)。詳細は「ポップアップの中身を描く」節。 |
 | `optionHeight` | `number` | `28`(タッチの端末は `44` 以上) | 候補の一覧の 1 行の高さ(px。2.3.0 から)。select・検索つき・複数選択・時刻の一覧で共通。`renderOption` で 2 行にするときなどに使う。16 より小さい値と数でない値は 28、64 より大きい値は 64。タッチの端末(`pointer: coarse`)では 44 より低くしない。 |
 | `renderMenu` | `(ctx: GridMenuContext<T>) => ReactNode` | 内製のメニュー | **メニューの中身を描く口**(2.4.0 から)。右クリックのメニュー(`enableContextMenu`)と列メニュー(`enableColumnMenu` の ⋮ と `Alt+↓`)の中身をまるごと描く。`ctx.menu` が `'cell'` / `'column'`、`ctx.items` が出す項目(並び・区切り・押せるか・選ばれているかはグリッドが決めたもの)。枠・位置・開け閉め・`Escape` と外側の押下・フォーカスを戻す先・↑↓ / `Home` / `End`・項目の動きはグリッドのまま。押せる項目は `<button role="menuitem">` で描いて `item.select()` を呼ぶ。`undefined` を返すとそのメニューは内製の中身。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
 | `renderMenuItem` | `(item: GridMenuActionItem, ctx: GridMenuItemContext) => ReactNode` | アイコンの枠と名前(とキー) | **メニューの項目の中身だけを描く口**(2.4.0 から)。2 つのメニューの押せる項目のボタンの中(アイコン・名前・キー)だけを描き、ボタン・役割・押したときの動き・キー操作は内製のメニューのまま。`undefined` を返すとその項目は内製の中身。`renderMenu` が中身を返したメニューでは使わない。詳細は「メニュー・メモ・検索バーの中身を描く」節。 |
@@ -1755,7 +1755,7 @@ renderCalendar={(ctx) => (
 - **読み上げの名前は `ctx` から**(`day.label` / `ctx.texts.*`)。`localeText` の言葉と同じになる。候補の行の `role="option"` と `aria-selected` はグリッドが付けるので、中身に役割を付けない。
 - 描いた中身の上の `Escape` は、セルのエディタではエディタを閉じ、列フィルターの日付の欄ではカレンダーだけを閉じる(内製と同じ)。
 - 候補の行の高さは `optionHeight`(既定 28px)で、中身が高いと切れる(行の箱は `overflow: hidden`)。検索つき・複数選択・時刻の一覧は見えている行だけを描き、検索の無い select はすべての候補を描くので、`renderOption` は軽く保つ。タッチが主の端末でダブルタップ / `F2` / `Enter` で開いた日付と時刻のエディタはブラウザの入力欄なので、`renderCalendar` と時刻の一覧の `renderOption` は使わない。
-- `renderOption` を書いた表では、行の中身は上下の真ん中にそろう。`renderCalendar` を書いた表では、カレンダーの枠の幅は中身に合わせる(最小は内製と同じ 218px)。書かない表は今までどおり。
+- どの関数も `undefined` を返すとそこだけ内製の中身になる(2.8.0 から。前の版では空だった)。何も出さないときは `null`。`renderOption` で描いた行の中身は上下の真ん中にそろう。`renderCalendar` を書いた表では、カレンダーの枠の幅は中身に合わせる(最小は内製と同じ 218px)。書かない表は今までどおり。
 - Solid 版は同じ名前と形で、`ctx` の項目は読んだときの今の値(`renderCell` と同じ)。JSX の中で読めば、↑↓ や月の移動で中身が付いてくる。Solid 2.0 の JSX は `aria-pressed={true}` を値の無い属性(`aria-pressed=""`)にし `false` では外すので、`aria-pressed={day.selected ? 'true' : 'false'}` と文字で書く。
 
 ### メニュー・メモ・検索バーの中身を描く(`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`)
@@ -3919,23 +3919,27 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 
-// 全部入りと同じ書き方。find を渡したので、検索の機能を読み込んでから表を描く
+// 全部入りと同じ書き方。find を渡したので、検索の機能を表が自分で読み込む
 export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} find />;
 ```
 
 | 公開物 | 説明 |
 | --- | --- |
-| `SpreadsheetGrid` | 全部入りと同じ props・ref ハンドル・型のグリッド。props が使う機能(下の表)を読み込んでから表を描く。 |
+| `SpreadsheetGrid` | 全部入りと同じ props・ref ハンドル・型のグリッド(`onFeatureLoadError` だけ足してある)。props が使う機能(下の表)を自分で読み込む。 |
 | `preloadGridFeatures(names?: readonly GridFeatureName[]): Promise<void>` | 後から読む機能を先に読み込む(名前を省くとすべて)。どれかの読み込みに失敗したら reject する。テストで描いた直後に同期で表を確かめるとき(`beforeAll` で `await`)や、画面を開く前に読んでおきたいときに使う。後から読む機能でない名前(`filtering` など。最初から入っている)は何もしない。 |
 | 型 `GridFeatureName` | 機能のキー(`/lite` と同じ)。 |
+| prop `onFeatureLoadError?: (event: GridFeatureLoadError) => void` | 機能を読み込めなかったとき(自動の読み直しにも失敗した後)に呼ぶ(2.8.0 から)。`event` は `{ features, error, locked, retry }` = 読めなかった機能の名前・失敗の理由・表を読み取り専用か読み込み中のままにしたか・もう一度読み込む関数(読めたら表を作り直さずに差し込み、読み取り専用も戻る)。 |
+| 型 `GridFeatureLoadError` / `LazySpreadsheetGridProps` | 上の知らせと、`/lazy` の `SpreadsheetGrid` の props(全部入りの props + `onFeatureLoadError`)。 |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lazy` のグリッドには `/lazy` から import したものを使う。 |
 
 - **最初から入っている機能**: 本体と、全部入りで prop を書かずに効く 10 の機能(列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計・エクスポート)。これだけで足りる表は全部入りと同じにすぐ描く。
-- **後から読む機能**: 下の表の 33 の機能。描く前に props を見て要る機能を決め、まだ読んでいなければ読み込む。読み込むまでは読み込み中の骨組み(`loading` と同じ見た目)を出し、行・通知・操作は無く、`ref` は `null`(React の `lazy` と同じ)。そろったら表を新しく描く(骨組みの間の状態は持ち越さない)。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。全部入りから移るとき、描いた直後の `useEffect` で `ref.current` を使っていたなら、最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、先に `await preloadGridFeatures([...])` する(Solid 版の `ref` の関数は表ができたときに呼ぶ)。
-- **表ができた後に props で機能を足したとき**: 表を作り直さずに差し込む(選択・スクロール位置・元に戻すの履歴などは残る)。届くまでは `loading` と同じく編集を止め、その機能のハンドルのメソッド(`openFind()`・`setPage()` など)は機能が無いときと同じにしか動かない(開発時は `console.warn` で知らせる。足した直後に呼ぶときは先に `await preloadGridFeatures(['find'])` のように読む)。一度使った機能はその表では外さない(prop を外せば全部入りと同じく何もしない)。
+- **後から読む機能**: 下の表の 33 の機能。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
+- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `fillHandle` / `contextMenu` は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。`selectSearch` / `dateTimeEditors` が届くまではエディタが開かない(貼り付けや `Delete` は使える)。
+- **最初の描画に効く機能**(残りの 22)は、そろうまで読み込み中の骨組み(`loading` と同じ見た目。高さは `rows` の数に合わせる)を出し、行・通知・操作は無く、`ref` は `null`(React の `lazy` と同じ)。そろったら表を新しく描く(骨組みの間の状態は持ち越さない)。描いた直後の `useEffect` で `ref.current` を使っていたなら、最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、先に `await preloadGridFeatures([...])` する(Solid 版の `ref` の関数は表ができたときに呼ぶ)。
+- **表ができた後に props で機能を足したとき**: 表を作り直さずに差し込む(選択・スクロール位置・元に戻すの履歴などは残る)。最初の描画に効く機能なら届くまで `loading` と同じく編集を止める(待たない機能では止めない)。その機能のハンドルのメソッド(`openFind()`・`setPage()` など)は、届くまで機能が無いときと同じにしか動かない(開発時は `console.warn` で知らせる。足した直後に呼ぶときは先に `await preloadGridFeatures(['find'])` のように読む)。一度使った機能はその表では外さない(prop を外せば全部入りと同じく何もしない)。
 - **ハンドルの `print()`** は呼ばれたときに印刷の機能を読む(`printShortcut` を渡した表は最初から読む)。ほかのメソッドは全部入りと同じで、その機能の prop が無ければ動かない。
-- **読み込みに失敗した機能**は `console.error` に出し、その表ではその機能なしで描く(`/lite` で入れなかったときと同じ)。2.7.1 からは、無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・サーバーの行)を読めなかった表は読み取り専用にし、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままにする。その表では読み直さず、ほかの表を描くときや `preloadGridFeatures` で読み直す。
-- **サーバーで描くとき(SSR)**: 後から読む機能を使う表は、サーバーとハイドレーションの最初の描画で骨組みを描き、ブラウザで読み込んでから表を描く(食い違わない)。使わない表は全部入りと同じに描く。
+- **読み込みに失敗した機能**は 1 秒後に 1 回だけ自動で読み直し(2.8.0 から)、それでも読めなければ `console.error` と `onFeatureLoadError` で知らせ、その表ではその機能なしで描く(`/lite` で入れなかったときと同じ)。無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・サーバーの行)を読めなかった表は読み取り専用にし、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままにする(2.7.1 から)。もう一度読むには、知らせの `retry()` を呼ぶ(Safari はサーバーがエラーを返したファイルを、ページを再読み込みするまで読み直さない)。
+- **サーバーで描くとき(SSR)**: 最初の描画に効く機能を使う表は、サーバーとハイドレーションの最初の描画で骨組みを描き、ブラウザで読み込んでから表を描く(食い違わない)。ほかの表は全部入りと同じに描く。
 - テストで描いた直後に表を確かめるときは、先に `await preloadGridFeatures()` する(読み込むまでは骨組みで行が無い)。
 - 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入る。`/lite` とは同じビルドで機能ごとのファイルを共有する(同じページで `/lite` と混ぜても二重にならない)。
 - 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている。

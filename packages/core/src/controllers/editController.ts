@@ -55,7 +55,8 @@ export type EditControllerArgs<T extends object> = {
   //   readOnly へ切り替わった / canEditCell の結果が変わった場合に書き込めてしまうため)。未指定は従来どおり。
   readOnly?: boolean;
   // 追加(1.15.0 の実アプリの点検 PG1-01): 新しい編集を始めない(読み込み中 = loading)。確定は止めません(読み込みが始まった
-  //   ときに開いていたエディタの確定は書く)。止めるのは確定の後に打った文字で次のセルの編集を始めること(startTypedEdit)だけ。
+  //   ときに開いていたエディタの確定は書く)。止めるのは新しい編集の開始だけ。
+  //   変更(2.8.0): 入口 /lazy がエディタの機能を読んでいる間も(無いまま開くと別のエディタになるため)。
   startLocked?: boolean | undefined;
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   // 追加(英語対応): reject の検査のメッセージの文言(localeText。未指定は日本語の既定)。
@@ -637,7 +638,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
   };
 
   const startEditWithValue = (cell: CellCoord, initialValue: string) => {
-    if (args === null) {
+    if (args === null || args.startLocked === true) {
       return;
     }
     args.setEditorInitialValue(initialValue);

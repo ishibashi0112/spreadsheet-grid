@@ -10,6 +10,14 @@ import type { GridCoreFeatures } from './features';
 import type { ExportCommands } from './exportCommands';
 import type { PrintCommands } from './printCommands';
 
+// 入口 `/lazy` が、機能が届くまでの間だけシェルに渡す指示です。
+export type LazyHostState = {
+  // 編集を始めさせない(エディタの機能が届くまで。表示は変えない)。
+  editPaused?: boolean | undefined;
+  // 行が無い間に出す骨組みの行の数。
+  placeholderRows?: number | undefined;
+};
+
 export type FeatureSwap = {
   createSwappable: typeof createSwappable;
   createLiveFeatures: (read: () => GridCoreFeatures) => GridCoreFeatures;

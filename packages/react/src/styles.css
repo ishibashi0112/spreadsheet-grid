@@ -2626,6 +2626,10 @@
     width: max-content;
     min-width: 218px;
   }
+  /* 追加(2.8.0): renderCalendar が undefined を返したときの標準のカレンダーの箱(標準の枠 218px から余白と線を引いた幅)。 */
+  .ssg-date-editor-standard {
+    width: 200px;
+  }
   .ssg-date-editor-popover--times {
     overflow: hidden;
   }
@@ -2681,6 +2685,9 @@
   @media (pointer: coarse) {
     .ssg-date-editor-popover--calendar {
       width: 280px;
+    }
+    .ssg-date-editor-standard {
+      width: 262px;
     }
     .ssg-date-editor-time-input {
       width: 88px;

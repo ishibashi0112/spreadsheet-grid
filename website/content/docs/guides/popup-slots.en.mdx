@@ -127,7 +127,7 @@ Slots that render the contents of the right-click menu, the column menu, the not
 | `renderNoteEditor(ctx)` | the contents of the note editor | the note editor of `cellNotes` (the right-click "Note" item, `Shift+F2`, `openCellNote`) |
 | `renderFindBar(ctx)` | the contents of the find bar (with the replace row when `find={{ replace: true }}`) | the find bar of `find` (`Ctrl/Cmd+F`, `Ctrl+H`, `openFind`) |
 
-For every slot, returning `undefined` keeps the built-in contents for that popup (item), so you can draw only the column menu, or keep the items you added as they are.
+For every slot, returning `undefined` keeps the built-in contents for that popup (item), so you can draw only the column menu, or keep the items you added as they are. For `renderCalendar` / `renderCalendarDay` / `renderOption` this is since 2.8.0; before that nothing was shown. Return `null` to show nothing.
 
 ```tsx tab="React"
 import {

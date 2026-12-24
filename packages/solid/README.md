@@ -65,7 +65,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 
 ## Loading only what you use (`/lazy`, 2.1.0+)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. A grid that uses none of the later-loaded features starts with about 211KB of initial JS instead of about 330KB. While a feature it needs is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. A grid that uses none of the later-loaded features starts with about 211KB of initial JS instead of about 330KB. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Differences from the React version
 
@@ -137,7 +137,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 ### 使う機能だけを後から読む(`/lazy`、2.1.0 から)
 
-`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。後から読む機能を使わない表は、初期読み込みの JS が約 330KB から約 211KB になります。要る機能を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。後から読む機能を使わない表は、初期読み込みの JS が約 330KB から約 211KB になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### React 版との違い
 

@@ -208,3 +208,7 @@ export const buildCalendarContext = (input: CalendarContextInput): GridCalendarC
     ...resolveContextActions(input.actions),
   };
 };
+
+// 追加(2.8.0): 日のマスの中身。renderCalendarDay が undefined を返した日(と書いていない表)は標準の数字です。
+export const calendarDayContent = <T>(content: T | undefined, day: number): T | number =>
+  content === undefined ? day : content;

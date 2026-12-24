@@ -40,7 +40,7 @@ import {
 import { useVirtualizerCore } from './hooks/useVirtualizerCore';
 // 追加(本体分解 E-7): グリッドエンジン(リゾルバ / コマンド / 通知 / DOM コントローラ / store の束ね。React 非依存)。
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
-import type { FeatureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
+import type { FeatureSwap, LazyHostState } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import { useControllerLifecycle, useIsomorphicLayoutEffect, type ControllerLike } from './hooks/useController';
 import type {
   HeaderFilterColumnInfo,
@@ -684,6 +684,8 @@ export function useGridShell<T extends object>({
   // 追加(後から読む入口 段 7): 作った後に機能セットを差し替える仕組み(core engine/featureSwap)。入口 /lazy だけが渡します
   //   (全部入りと createSpreadsheetGrid は機能セットが変わらないので渡さない = 差し替えのコードを初期 JS に入れない)。
   featureSwap?: FeatureSwap,
+  // 追加(2.8.0): 機能が届くまでの間の指示(編集の止め・骨組みの行の数)。入口 /lazy だけが渡します。
+  lazyHost?: LazyHostState,
 ) {
   // 変更(proposals ②): rows / columns は readonly 配列も受け付けます。グリッドは入力配列を
   //   破壊的に変更しない設計(編集は onRowsChange / onColumnsChange が新配列を返す)のため、
@@ -1984,6 +1986,9 @@ export function useGridShell<T extends object>({
   const refetchingRows = isServerSide && serverSide.refetching;
   // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない)。
   const editLocked = readOnly || refetchingRows || loading;
+  // 追加(2.8.0): 新しい編集だけを始めさせないか。入口 /lazy がエディタの機能を読んでいる間は、`Delete`・貼り付け・ハンドルの書き込みは
+  //   効き、エディタだけを開きません(無いまま開くと別のエディタになるため)。
+  const editStartLocked = editLocked || lazyHost?.editPaused === true;
   // 変更(1.15.0 の実アプリの点検 PG1-01 / PG2-02 / PG5-01): 確定の時点の編集可否(editController)には loading を入れません。
   //   読み込みが始まったときに開いていたエディタは、そのまま打って確定すると書きます(新しい編集の開始・貼り付け・Delete などは
   //   止める)。入れていたときは確定しても書かず、打った文字が知らせなく消えていました。
@@ -2565,7 +2570,7 @@ export function useGridShell<T extends object>({
   // 追加(1.15.0 / 読み込み中): 行が無い間は骨組みの行を描きます(縦の配置と本体の層だけに、未ロードの行だけの行モデルを渡す)。
   //   ページ送りのときのラベル行の高さは今のページの中の番号で。
   const loadingPlaceholderCount = loadingEmpty
-    ? resolveLoadingPlaceholderRows(viewportHeight - headerHeight, rowHeight)
+    ? (lazyHost?.placeholderRows ?? resolveLoadingPlaceholderRows(viewportHeight - headerHeight, rowHeight))
     : 0;
   const loadingPlaceholderModel = useMemo(
     () => (loadingPlaceholderCount > 0 ? createLoadingPlaceholderRowModel<T>(loadingPlaceholderCount) : null),
@@ -4558,7 +4563,7 @@ export function useGridShell<T extends object>({
     // 変更(10-E): キーボード移動/編集開始の col は論理 index 空間。
     //             clamp は同数なので不変、indexing 整合のため orderedColumns を渡します。
     visibleColumns: orderedColumns,
-    readOnly: editLocked,
+    readOnly: editStartLocked,
     canEditCell,
     setEditorInitialValue,
     dispatch,
@@ -4656,7 +4661,7 @@ export function useGridShell<T extends object>({
     editorActionGuardRef,
     // 追加(監査 RD-6): 確定時の編集可否の再評価に使います。
     readOnly: editCommitLocked,
-    startLocked: loading,
+    startLocked: loading || lazyHost?.editPaused === true,
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す。
     refetching: refetchingRows,
     canEditCell,
@@ -4795,7 +4800,7 @@ export function useGridShell<T extends object>({
       return column ? { colKey: column.key, align: column.align } : null;
     },
     canStartEdit: (cell: CellCoord) =>
-      imeFeature?.canStartImeEdit({ rowModel, columns: orderedColumns, readOnly: editLocked, canEditCell }, cell) === true,
+      imeFeature?.canStartImeEdit({ rowModel, columns: orderedColumns, readOnly: editStartLocked, canEditCell }, cell) === true,
     startEdit: startEditWithValue,
     // 追加(全角数値): number 列は確定した文字列を半角の数値表記へ直して編集を始めます(読めない変換は捨てる)。
     resolveEditText: (cell: CellCoord, text: string) =>

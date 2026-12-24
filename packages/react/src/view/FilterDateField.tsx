@@ -24,7 +24,7 @@ import {
   buildYearGrid,
   formatFilterDateDisplay,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
-import { buildCalendarContext, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
+import { buildCalendarContext, calendarDayContent, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
@@ -171,7 +171,8 @@ export function FilterDateField({
   // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 中身を描く口。renderCalendar はパネルの中身まるごと、renderCalendarDay は
   //   日のマスの中身だけ(並び・ボタン・読み上げの名前は下の既定のまま)。
   //   変更(別視点の見直し R-低7): 閉じている間は作らない(打つたびに描く口を呼んでいた)。
-  let panelBody: ReactNode = null;
+  //   変更(2.8.0): undefined を返したときは標準のカレンダー(renderMenu と同じ約束)。
+  let panelBody: ReactNode = undefined;
   if (panelOpen && slots.renderCalendar) {
     panelBody = slots.renderCalendar(
       buildCalendarContext({
@@ -186,7 +187,9 @@ export function FilterDateField({
         actions: controller,
       }),
     );
-  } else if (panelOpen) {
+  }
+  const customPanel = panelBody !== undefined;
+  if (panelOpen && !customPanel) {
     const renderDay = slots.renderCalendarDay;
     const dayContext = renderDay ? { where: 'filter' as const, columnKey } : null;
     const dayLabels = renderDay
@@ -263,7 +266,7 @@ export function FilterDateField({
                     aria-label={cell.key}
                     {...pressHandler(() => controller.chooseDay(cell.key))}
                   >
-                    {renderDay && dayContext && dayLabels ? renderDay(dayLabels[index], dayContext) : cell.day}
+                    {calendarDayContent(renderDay && dayContext && dayLabels ? renderDay(dayLabels[index], dayContext) : undefined, cell.day)}
                   </button>
                 ),
               )}
@@ -389,11 +392,11 @@ export function FilterDateField({
             'ssg-dp-panel',
             align === 'right' && 'ssg-dp-panel--right',
             // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): renderCalendar で描いた中身は枠の幅を中身に合わせる。
-            slots.renderCalendar && 'ssg-dp-panel--custom',
+            customPanel && 'ssg-dp-panel--custom',
           )}
           // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます(既定のボタンは自分で止める)。
           onKeyDown={
-            slots.renderCalendar
+            customPanel
               ? (event) => {
                   event.stopPropagation();
                   if (event.key === 'Escape' && !isImeComposingKeyEvent(event.nativeEvent)) {
@@ -402,7 +405,7 @@ export function FilterDateField({
                 }
               : undefined
           }
-          onFocus={slots.renderCalendar ? focusKeeper.noteFocusIn : undefined}
+          onFocus={customPanel ? focusKeeper.noteFocusIn : undefined}
         >
           {panelBody}
         </div>

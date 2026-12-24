@@ -15,7 +15,7 @@ import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 
 export function OrdersTable() {
-  // 全部入りと同じ書き方。find を渡したので、検索の機能を読み込んでから表を描く
+  // 全部入りと同じ書き方。find を渡したので、検索の機能を表が自分で読み込む
   return <SpreadsheetGrid rows={rows} columns={columns} rowKeyGetter={(row) => row.id} find />;
 }
 ```
@@ -25,7 +25,7 @@ import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
 import '@ishibashi0112/spreadsheet-grid-solid/style.css';
 
 export function OrdersTable() {
-  // 全部入りと同じ書き方。find を渡したので、検索の機能を読み込んでから表を描く
+  // 全部入りと同じ書き方。find を渡したので、検索の機能を表が自分で読み込む
   return <SpreadsheetGrid rows={rows()} columns={columns} rowKeyGetter={(row) => row.id} find />;
 }
 ```
@@ -47,7 +47,7 @@ export function OrdersTable() {
 
 esbuild で minify し、React を外部化して計測した値です。全部入りと `/lazy` をバンドラーごとに比べると(2.1.0 で測った値)、Vite 8 は約 283 → 約 194KB、webpack 5 は約 285 → 約 181KB、Next.js 16 の Turbopack は約 297 → 約 188KB でした。Solid 版は全部入りの約 330KB → 約 211KB です(solid-js は含めない)。
 
-後から読む機能を使うと、その機能のファイルを表を描く前に読みます。1 つの機能で増える大きさは、esbuild では [API リファレンス](/docs/api/lite)の `/lite` の表の「目安」とほぼ同じです。webpack や Turbopack は機能のファイルごとに共通の部分を重ねて持つので、その 2〜4 倍ほどになることがあります(初期 JS は小さいままです)。
+後から読む機能を使うと、その機能のファイルを読みます。1 つの機能で増える大きさは、esbuild では [API リファレンス](/docs/api/lite)の `/lite` の表の「目安」とほぼ同じです。webpack や Turbopack は機能のファイルごとに共通の部分を重ねて持つので、その 2〜4 倍ほどになることがあります(初期 JS は小さいままです)。
 
 ## `/lite` との違い
 
@@ -57,7 +57,7 @@ esbuild で minify し、React を外部化して計測した値です。全部�
 | どの機能を入れるか | props を見て表が決める | 自分で選ぶ |
 | 初期 JS | 約 193KB | 約 134〜170KB |
 | 使わない機能 | 読み込まない | バンドルに入らない |
-| 後から読む機能を使う表 | 読み込むまで骨組みを出す | すぐ描く(機能は最初から入っている) |
+| 後から読む機能を使う表 | 最初の描画に効く機能を読み込むまで骨組みを出す | すぐ描く(機能は最初から入っている) |
 | 途中で機能を足す | props を足せば読む | 別の組み合わせのコンポーネントに切り替える |
 
 まず書き方を変えずに小さくしたいときは `/lazy`、使う機能が決まっていて、もっと小さくしたいときや骨組みを出したくないときは `/lite` を選んでください。`/lite` については[バンドルを小さくする](/docs/guides/lite)にあります。
@@ -65,12 +65,14 @@ esbuild で minify し、React を外部化して計測した値です。全部�
 ## 読み込みのようす
 
 - **最初から入っている機能**: 本体(表示・選択・キー操作・編集・コピー / 貼り付け・元に戻す・ソート・行選択・展開行など)と、全部入りで prop を書かずに効く 10 の機能(列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計・エクスポート)です。これだけで足りる表は、全部入りと同じにすぐ描きます。
-- **後から読む機能**: 検索・ページ送り・合計行・条件付き書式・フィルハンドル・SSRM(`dataSource`)など 33 の機能です。どの prop で読むかは [API リファレンス](/docs/api/lite#使う機能だけを後から読むlazy-サブパス)の表にあります。表は描く前に props を見て要る機能を決め、まだ読んでいなければ読み込みます。2.0 から date のエディタの既定はカレンダーなので、`picker` を書かない date の列があると日付と時刻のエディタの機能(`dateTimeEditors`)も読みます(ブラウザの日付の入力欄でよい列は `picker: 'native'` を書くと読みません)。
-- **読み込むまで**は、読み込み中の骨組み(`loading` と同じ見た目)を出します。行・通知・操作は無く、`ref` は `null` です。そろったら表を描きます(骨組みの間に変えた状態は持ち越しません)。同じページの表は読んだ機能を共有し、2 つ目からはすぐ描きます。
-- **全部入りから移るとき**は `ref` に気をつけてください。全部入りでは描いた直後の `useEffect` で `ref.current` を使えますが、後から読む機能を使う表は、読み込むまで `ref.current` が `null` です。最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、表を出す前に `await preloadGridFeatures([...])` してください(Solid 版の `ref` の関数は、表ができたときに呼びます)。
-- **表ができた後に props で機能を足したとき**は、表を作り直さずに差し込みます(選択・スクロール位置・元に戻すの履歴などは残ります)。届くまでは `loading` と同じく編集を止め、その機能のハンドルのメソッド(`openFind()`・`setPage()` など)を呼んでも機能が無いときと同じにしか動きません(開発時は `console.warn` で知らせます)。props に足した直後に呼ぶときは、先に `await preloadGridFeatures(['find'])` のように読んでおいてください。一度使った機能はその表では外しません(prop を外せば、全部入りと同じく何もしません)。
+- **後から読む機能**: 検索・ページ送り・合計行・条件付き書式・フィルハンドル・SSRM(`dataSource`)など 33 の機能です。どの prop で読むかは [API リファレンス](/docs/api/lite#使う機能だけを後から読むlazy-サブパス)の表にあります。表は props を見て要る機能を決め、まだ読んでいなければ読み込みます。2.0 から date のエディタの既定はカレンダーなので、`picker` を書かない date の列があると日付と時刻のエディタの機能(`dateTimeEditors`)も読みます(ブラウザの日付の入力欄でよい列は `picker: 'native'` を書くと読みません)。
+- **待たずに表を出す機能**(2.8.0 から): 操作したときに初めて効く 11 の機能(検索・置換・書式つきのコピー・スクロール中の案内・IME の直接入力・検索できる選択 / 日付と時刻のエディタ・印刷・右クリックのメニューと標準の項目・フィルハンドル)は、待たずに表を描き、届いたら差し込みます。表ははじめから操作でき、`ref` も最初の `useEffect` から使えます。届く前に `openFind()` などを呼んでも何も起きません(開発時は `console.warn` で知らせます)。エディタの機能が届くまでは、エディタが開きません(貼り付けや `Delete` は使えます)。
+- **最初の描画に効く機能**(ページ送り・合計行・条件付き書式・ツリー・SSRM・行の編集など、残りの機能)は、そろってから表を描きます。それまでは読み込み中の骨組み(`loading` と同じ見た目)を出し、行・通知・操作は無く、`ref` は `null` です。骨組みの高さは `rows` の数に合わせます(骨組みの間に変えた状態は持ち越しません)。
+- 同じページの表は読んだ機能を共有し、2 つ目からはすぐ描きます。
+- **全部入りから移るとき**は `ref` に気をつけてください。最初の描画に効く機能を使う表は、読み込むまで `ref.current` が `null` です。最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、表を出す前に `await preloadGridFeatures([...])` してください(Solid 版の `ref` の関数は、表ができたときに呼びます)。
+- **表ができた後に props で機能を足したとき**は、表を作り直さずに差し込みます(選択・スクロール位置・元に戻すの履歴などは残ります)。最初の描画に効く機能なら、届くまで `loading` と同じく編集を止めます(待たない機能では止めません)。その機能のハンドルのメソッド(`openFind()`・`setPage()` など)は、届くまで機能が無いときと同じにしか動きません(開発時は `console.warn` で知らせます)。props に足した直後に呼ぶときは、先に `await preloadGridFeatures(['find'])` のように読んでおいてください。一度使った機能はその表では外しません(prop を外せば、全部入りと同じく何もしません)。
 - **ハンドルの `print()`** は、呼んだときに印刷の機能を読みます(`printShortcut` を渡した表は最初から読みます)。
-- **読み込みに失敗した機能**は `console.error` に出し、その表ではその機能なしで描きます(その表では読み直しません)。2.7.1 からは、無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・サーバーの行)を読めなかった表は読み取り専用になり、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままになります。ほかの表を描くときや `preloadGridFeatures` を呼んだときは、もう一度読みます。
+- **読み込みに失敗した機能**は、1 秒後に 1 回だけ自動で読み直します(2.8.0 から)。それでも読めなければ `console.error` に出し、その表ではその機能なしで描きます。無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・サーバーの行)を読めなかった表は読み取り専用に、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままになります(2.7.1 から)。アプリへは下の `onFeatureLoadError` で知らせます。
 
 骨組みを出したくない画面では、表を出す前に `preloadGridFeatures` で読んでおけます(名前を省くと、後から読むすべての機能)。SSRM(`dataSource`)の表は SSRM の機能を読んでから行を取りに行くので、早く行を出したい画面では `preloadGridFeatures(['serverSide'])` を先に呼んでおくと待ちが短くなります。
 
@@ -91,15 +93,86 @@ preloadGridFeatures(['find', 'pagination']).catch(() => {
 });
 ```
 
+## 読み込めなかったときに知らせる
+
+通信が切れたときや、新しい版を配信して前の版のファイルが消えたときは、機能を読み込めないことがあります。`onFeatureLoadError`(`/lazy` だけの prop。2.8.0 から)を渡すと、自動の読み直しにも失敗したときに呼びます。`retry()` はもう一度読み込み、読めたら表を作り直さずに機能を差し込みます(読み取り専用も戻ります)。
+
+```tsx tab="React"
+import { useState } from 'react';
+import { SpreadsheetGrid, type GridFeatureLoadError } from '@ishibashi0112/spreadsheet-grid/lazy';
+
+export function OrdersTable() {
+  const [failure, setFailure] = useState<GridFeatureLoadError | null>(null);
+  return (
+    <>
+      {failure !== null && (
+        <p role="alert">
+          表の一部の機能を読み込めませんでした{failure.locked && '(いまは編集できません)'}。
+          <button
+            type="button"
+            onClick={() => {
+              setFailure(null);
+              failure.retry();
+            }}
+          >
+            もう一度読み込む
+          </button>
+        </p>
+      )}
+      <SpreadsheetGrid rows={rows} columns={columns} trackChanges onFeatureLoadError={setFailure} />
+    </>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, Show } from 'solid-js';
+import { SpreadsheetGrid, type GridFeatureLoadError } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+export function OrdersTable() {
+  const [failure, setFailure] = createSignal<GridFeatureLoadError | null>(null);
+  return (
+    <>
+      <Show when={failure()}>
+        {(event) => (
+          <p role="alert">
+            表の一部の機能を読み込めませんでした{event().locked ? '(いまは編集できません)' : ''}。
+            <button
+              type="button"
+              onClick={() => {
+                const { retry } = event();
+                setFailure(null);
+                retry();
+              }}
+            >
+              もう一度読み込む
+            </button>
+          </p>
+        )}
+      </Show>
+      <SpreadsheetGrid rows={rows()} columns={columns} trackChanges onFeatureLoadError={(event) => setFailure(event)} />
+    </>
+  );
+}
+```
+
+| 項目 | 説明 |
+| --- | --- |
+| `features` | 読めなかった機能の名前 |
+| `error` | 失敗の理由(動的 import のエラー) |
+| `locked` | 読めなかったために、表を読み取り専用か読み込み中のままにしたか |
+| `retry()` | もう一度読み込む |
+
+Chrome・Edge・Firefox は失敗したファイルを読み直しますが、Safari はサーバーがエラー(404 や 503)を返したファイルを、ページを再読み込みするまで読み直しません。`retry()` の後にもう一度 `onFeatureLoadError` が呼ばれたら、ページの再読み込みを案内してください。新しい版の配信で前のファイルが消えたときも、再読み込みで直ります。
+
 ## サーバーで描くとき
 
-後から読む機能を使う表は、サーバーとハイドレーションの最初の描画では骨組みを描き、ブラウザで機能を読み込んでから表を描きます(サーバーとブラウザで食い違いません)。後から読む機能を使わない表は、全部入りと同じに描きます。
+最初の描画に効く機能を使う表は、サーバーとハイドレーションの最初の描画では骨組みを描き、ブラウザで機能を読み込んでから表を描きます(サーバーとブラウザで食い違いません)。後から読む機能を使わない表と、待たずに出す機能だけを使う表は、全部入りと同じに描きます。
 
 <FrameworkOnly framework="react">Next.js(App Router)では、全部入りと同じく、グリッドを描くコンポーネントを `'use client'` のファイルに置いてください([Next.js](/docs/react/nextjs))。</FrameworkOnly>
 
 ## テスト
 
-`/lazy` のグリッドは、使う機能を読むまで骨組みで、行がありません。描いた直後に同期で表を確かめるテストでは、先に `preloadGridFeatures()` を `await` してください。列フィルターやツールパネルを開くときの `preloadGridPopups` も、同じ `/lazy` の入口から import します([テスト(jsdom)](/docs/guides/testing#ポップオーバーを開くテスト))。`findBy*` / `waitFor` で表示を待つテストなら、無くても動きます。
+`/lazy` のグリッドは、最初の描画に効く機能を読むまで骨組みで、行がありません。検索や右クリックなどの待たない機能も、届くまでは動きません。描いた直後に同期で表を確かめるテストでは、先に `preloadGridFeatures()` を `await` してください。列フィルターやツールパネルを開くときの `preloadGridPopups` も、同じ `/lazy` の入口から import します([テスト(jsdom)](/docs/guides/testing#ポップオーバーを開くテスト))。`findBy*` / `waitFor` で表示を待つテストなら、無くても動きます。
 
 ## 注意
 

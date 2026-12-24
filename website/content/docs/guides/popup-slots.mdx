@@ -127,7 +127,7 @@ const renderOption = (ctx: GridOptionContext) => {
 | `renderNoteEditor(ctx)` | メモの画面の中身 | `cellNotes` のメモの画面(右クリックの「メモ」・`Shift+F2`・`openCellNote`) |
 | `renderFindBar(ctx)` | 検索バーの中身(`find={{ replace: true }}` なら置換の段も) | `find` の検索バー(`Ctrl/Cmd+F`・`Ctrl+H`・`openFind`) |
 
-どの口も、描く関数が `undefined` を返すとそのポップアップ(項目)は今までの中身です(列メニューだけ自分で描く、足した項目だけ今までどおり、など)。
+どの口も、描く関数が `undefined` を返すとそのポップアップ(項目)は標準の中身です(列メニューだけ自分で描く、足した項目だけ標準のまま、など)。`renderCalendar` / `renderCalendarDay` / `renderOption` は 2.8.0 からで、前の版では何も出ませんでした。何も出したくないときは `null` を返します。
 
 ```tsx tab="React"
 import {

@@ -419,6 +419,8 @@ export function GridShell<T extends object>(
   props: SpreadsheetGridProps<T>,
   features: SolidGridFeatures,
   source?: GridFeatureSource,
+  // 追加(2.8.0): 行が無い間に出す骨組みの行の数(入口 /lazy の骨組みだけが渡す)。
+  placeholderRows?: () => number | undefined,
 ): JSX.Element {
   // 追加(段 3-5): サーバーでは、行を空にした骨組み(ハイドレーションする)を隠し、そのすぐ後に行を入れた写し(ハイドレーション
   //   しない)を描きます(primitives/serverSnapshot)。サーバーサイドの行モデル(dataSource)はサーバーで行を読まないので写さない。
@@ -426,7 +428,7 @@ export function GridShell<T extends object>(
   // 追加(0.1.0 の前の実アプリ点検 S5-01): 本体の間だけ、描き終わった後の最初の処理の登録先をこのグリッドの待ち行列にします。
   const mountGate = createMountGate();
   const frame = runInMountGate(mountGate, () =>
-    GridShellBody(props, features, source, mountGate, serverSnapshot ? 'hiddenFrame' : 'normal'),
+    GridShellBody(props, features, source, mountGate, serverSnapshot ? 'hiddenFrame' : 'normal', placeholderRows),
   );
   // NoHydration はクライアントでも同じ位置に置く(利用者の部品の中の id の並びをサーバーとそろえる)。クライアントでは何も描かない。
   const snapshot = (
@@ -435,7 +437,7 @@ export function GridShell<T extends object>(
         ? (() => {
             const snapshotGate = createMountGate();
             return runInMountGate(snapshotGate, () =>
-              GridShellBody(createSnapshotProps(props), features, source, snapshotGate, 'snapshot'),
+              GridShellBody(createSnapshotProps(props), features, source, snapshotGate, 'snapshot', placeholderRows),
             );
           })()
         : null}
@@ -453,6 +455,7 @@ function GridShellBody<T extends object>(
   source: GridFeatureSource | undefined,
   mountGate: MountGate,
   mode: GridShellMode,
+  placeholderRows: (() => number | undefined) | undefined,
 ): JSX.Element {
   // 追加(後から読む入口 段 5): 今の機能セット。source が無ければ(全部入り・createSpreadsheetGrid)いつも同じものです。
   //   後から読む機能は featureOf の accessor から読み(memo や JSX の中で読むので、届いたら読み直す)、最初から入れておく機能は
@@ -1294,6 +1297,9 @@ function GridShellBody<T extends object>(
   // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない。React 版と同じ)。
   const loading = () => props.loading ?? false;
   const editLocked = () => readOnly() || refetchingRows() || loading();
+  // 追加(2.8.0): 新しい編集だけを始めさせないか(入口 /lazy がエディタの機能を読んでいる間。React 版と同じ)。
+  const editPaused = () => source?.editPaused() === true;
+  const editStartLocked = () => editLocked() || editPaused();
   // 変更(1.15.0 の実アプリの点検 PG1-01 / PG5-01): 確定の時点の編集可否(editController)には loading を入れない(読み込みが
   //   始まったときに開いていたエディタの確定は書く。React 版と同じ)。
   const editCommitLocked = () => readOnly() || refetchingRows();
@@ -1533,7 +1539,9 @@ function GridShellBody<T extends object>(
   // 追加(1.15.0 / 読み込み中): 行が無い間は骨組みの行を描きます(縦の配置と本体の層だけに、未ロードの行だけの行モデルを渡す)。
   //   ページ送りのときのラベル行の高さは今のページの中の番号で(React 版と同じ)。
   const loadingPlaceholderCount = createMemo(() =>
-    loadingEmpty() ? resolveLoadingPlaceholderRows(viewportHeight() - headerHeight(), rowHeight()) : 0,
+    loadingEmpty()
+      ? (placeholderRows?.() ?? resolveLoadingPlaceholderRows(viewportHeight() - headerHeight(), rowHeight()))
+      : 0,
   );
   const loadingPlaceholderModel = createMemo(() => {
     const count = loadingPlaceholderCount();
@@ -4119,7 +4127,7 @@ function GridShellBody<T extends object>(
     getUiState: store.getState,
     rowModel: rowModel(),
     visibleColumns: orderedColumns(),
-    readOnly: editLocked(),
+    readOnly: editStartLocked(),
     canEditCell: canEditCell(),
     setEditorInitialValue,
     dispatch,
@@ -4176,7 +4184,7 @@ function GridShellBody<T extends object>(
     cellSpans: engine.cellSpan,
     editorActionGuardRef,
     readOnly: editCommitLocked(),
-    startLocked: loading(),
+    startLocked: loading() || editPaused(),
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す(React 版と同じ)。
     refetching: refetchingRows(),
     canEditCell: canEditCell(),
@@ -4345,7 +4353,7 @@ function GridShellBody<T extends object>(
             {
               rowModel: untrack(rowModel),
               columns: untrack(orderedColumns),
-              readOnly: untrack(editLocked),
+              readOnly: untrack(editStartLocked),
               canEditCell: untrack(canEditCell),
             },
             cell,

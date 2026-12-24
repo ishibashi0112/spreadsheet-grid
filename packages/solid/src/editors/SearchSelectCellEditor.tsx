@@ -47,7 +47,7 @@ import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/int
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
 import { usePopupSlots } from '../context/popupSlots';
-import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
+import { createOptionContent, optionRowClass, optionRowStyle } from './optionRows';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 export type SearchSelectCellEditorProps = {
@@ -379,57 +379,59 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
                 >
                   <div class="ssg-select-editor-rows" role="presentation" style={{ height: px(results().length * rowHeight) }}>
                     <For each={visible()} keyed={false}>
-                      {(item) => (
-                        <div
-                          id={`${listId}-${item().index}`}
-                          role="option"
-                          aria-selected={item().index === snapshot().highlight ? 'true' : 'false'}
-                          aria-setsize={results().length}
-                          aria-posinset={item().index + 1}
-                          class={optionRowClass(item().index === snapshot().highlight, renderOptionFn() !== undefined)}
-                          style={optionRowStyle(rowHeight, item().index * rowHeight, renderOptionFn() !== undefined, explicitOptionHeight)}
-                          onClick={() => controller.choose(untrack(item).index)}
-                          onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
-                            revealOverflowTitle(event.currentTarget)
-                          }
-                          onPointerMove={(event: PointerEvent) => {
-                            if (pointerMoved(event)) {
-                              controller.hover(untrack(item).index);
+                      {(item) => {
+                        // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                        const content = createOptionContent(renderOptionFn, () => ({
+                          list: 'select',
+                          columnKey: props.columnKey ?? '',
+                          option: item().result.option,
+                          index: item().index,
+                          active: item().index === snapshot().highlight,
+                          selected: item().result.option.value === String(props.value ?? ''),
+                          match: toOptionMatch(item().result.labelMatch, item().result.descriptionMatch),
+                        }));
+                        const custom = () => content() !== undefined;
+                        return (
+                          <div
+                            id={`${listId}-${item().index}`}
+                            role="option"
+                            aria-selected={item().index === snapshot().highlight ? 'true' : 'false'}
+                            aria-setsize={results().length}
+                            aria-posinset={item().index + 1}
+                            class={optionRowClass(item().index === snapshot().highlight, custom())}
+                            style={optionRowStyle(rowHeight, item().index * rowHeight, custom(), explicitOptionHeight)}
+                            onClick={() => controller.choose(untrack(item).index)}
+                            onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
+                              revealOverflowTitle(event.currentTarget)
                             }
-                          }}
-                        >
-                          <Show
-                            when={renderOptionFn() !== undefined}
-                            fallback={
-                              <>
-                                <span class="ssg-select-editor-option-label">
-                                  <MatchedText text={item().result.option.label} range={item().result.labelMatch} />
-                                </span>
-                                <Show when={item().result.option.description}>
-                                  {(description) => (
-                                    <span class="ssg-select-editor-option-description">
-                                      <MatchedText text={description()} range={item().result.descriptionMatch} />
-                                    </span>
-                                  )}
-                                </Show>
-                              </>
-                            }
+                            onPointerMove={(event: PointerEvent) => {
+                              if (pointerMoved(event)) {
+                                controller.hover(untrack(item).index);
+                              }
+                            }}
                           >
-                            <OptionRowContent
-                              render={renderOptionFn}
-                              context={() => ({
-                                list: 'select',
-                                columnKey: props.columnKey ?? '',
-                                option: item().result.option,
-                                index: item().index,
-                                active: item().index === snapshot().highlight,
-                                selected: item().result.option.value === String(props.value ?? ''),
-                                match: toOptionMatch(item().result.labelMatch, item().result.descriptionMatch),
-                              })}
-                            />
-                          </Show>
-                        </div>
-                      )}
+                            <Show
+                              when={custom()}
+                              fallback={
+                                <>
+                                  <span class="ssg-select-editor-option-label">
+                                    <MatchedText text={item().result.option.label} range={item().result.labelMatch} />
+                                  </span>
+                                  <Show when={item().result.option.description}>
+                                    {(description) => (
+                                      <span class="ssg-select-editor-option-description">
+                                        <MatchedText text={description()} range={item().result.descriptionMatch} />
+                                      </span>
+                                    )}
+                                  </Show>
+                                </>
+                              }
+                            >
+                              {content()}
+                            </Show>
+                          </div>
+                        );
+                      }}
                     </For>
                   </div>
                 </div>

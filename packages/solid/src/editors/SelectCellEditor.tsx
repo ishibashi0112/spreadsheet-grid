@@ -56,7 +56,7 @@ import { CellEditorError } from './CellEditorErrorBubble';
 import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { usePopupSlots } from '../context/popupSlots';
-import { OptionRowContent, optionRowClass, optionRowStyle } from './optionRows';
+import { createOptionContent, optionRowClass, optionRowStyle } from './optionRows';
 
 type SelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -365,39 +365,41 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                 {/* 候補の要素は位置で使い回します(行で決まる候補の関数が新しい配列を返しても作り直さない。React 版の
                     key={`${value}-${index}`} に近い) */}
                 <For each={props.options} keyed={false}>
-                  {(option, index) => (
-                    <div
-                      id={`${listId}-${index}`}
-                      role="option"
-                      aria-selected={index === highlight() ? 'true' : 'false'}
-                      class={optionRowClass(index === highlight(), renderOptionFn() !== undefined)}
-                      style={optionRowStyle(optionRowHeight, undefined, renderOptionFn() !== undefined, explicitOptionHeight)}
-                      onClick={() => commitValue(option())}
-                      onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
-                        revealOverflowTitle(event.currentTarget)
-                      }
-                      onPointerMove={(event: PointerEvent) => {
-                        if (pointerMoved(event)) {
-                          updateHighlight(index);
+                  {(option, index) => {
+                    // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                    const content = createOptionContent(renderOptionFn, () => ({
+                      list: 'select',
+                      columnKey: props.columnKey ?? '',
+                      option: option(),
+                      index,
+                      active: index === highlight(),
+                      selected: option().value === String(props.value ?? ''),
+                      match: null,
+                    }));
+                    const custom = () => content() !== undefined;
+                    return (
+                      <div
+                        id={`${listId}-${index}`}
+                        role="option"
+                        aria-selected={index === highlight() ? 'true' : 'false'}
+                        class={optionRowClass(index === highlight(), custom())}
+                        style={optionRowStyle(optionRowHeight, undefined, custom(), explicitOptionHeight)}
+                        onClick={() => commitValue(option())}
+                        onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
+                          revealOverflowTitle(event.currentTarget)
                         }
-                      }}
-                    >
-                      <Show when={renderOptionFn() !== undefined} fallback={option().label}>
-                        <OptionRowContent
-                          render={renderOptionFn}
-                          context={() => ({
-                            list: 'select',
-                            columnKey: props.columnKey ?? '',
-                            option: option(),
-                            index,
-                            active: index === highlight(),
-                            selected: option().value === String(props.value ?? ''),
-                            match: null,
-                          })}
-                        />
-                      </Show>
-                    </div>
-                  )}
+                        onPointerMove={(event: PointerEvent) => {
+                          if (pointerMoved(event)) {
+                            updateHighlight(index);
+                          }
+                        }}
+                      >
+                        <Show when={custom()} fallback={option().label}>
+                          {content()}
+                        </Show>
+                      </div>
+                    );
+                  }}
                 </For>
               </Show>
             </div>

@@ -15,7 +15,7 @@ import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 
 export function OrdersTable() {
-  // Same as the full build. find is passed, so the grid loads the find feature before drawing the table
+  // Same as the full build. find is passed, so the grid loads the find feature by itself
   return <SpreadsheetGrid rows={rows} columns={columns} rowKeyGetter={(row) => row.id} find />;
 }
 ```
@@ -25,7 +25,7 @@ import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
 import '@ishibashi0112/spreadsheet-grid-solid/style.css';
 
 export function OrdersTable() {
-  // Same as the full build. find is passed, so the grid loads the find feature before drawing the table
+  // Same as the full build. find is passed, so the grid loads the find feature by itself
   return <SpreadsheetGrid rows={rows()} columns={columns} rowKeyGetter={(row) => row.id} find />;
 }
 ```
@@ -57,7 +57,7 @@ When you use a later-loaded feature, its file is loaded before the table is draw
 | Which features are included | The grid decides from the props | You choose |
 | Initial JS | about 193KB | about 134-170KB |
 | Features you don't use | Not loaded | Not in the bundle |
-| Tables that use later-loaded features | Show a skeleton until loaded | Draw right away (the features are already in) |
+| Tables that use later-loaded features | Show a skeleton until the features affecting the first render have loaded | Draw right away (the features are already in) |
 | Adding a feature later | Add the prop and it loads | Switch to a component made with another set |
 
 Choose `/lazy` when you first want a smaller bundle without changing how you write it, and `/lite` when you know the features you use and want it smaller still, or don't want a skeleton. `/lite` is covered in [Choose the features you bundle](/en/docs/guides/lite).
@@ -65,12 +65,14 @@ Choose `/lazy` when you first want a smaller bundle without changing how you wri
 ## How loading works
 
 - **Features included from the start**: the core (display, selection, keyboard, editing, copy / paste, undo, sorting, row selection, detail rows and so on) and the 10 features that work without a prop in the full build (column filters / global filter, column menu, tool panel, column auto-size, column drag reordering, Excel keys, multiple ranges, the copy-range dashed line and other motion, selection aggregates, export). A table that needs only these draws right away, the same as the full build.
-- **Later-loaded features**: 33 features such as find, pagination, the total row, conditional formatting, the fill handle and SSRM (`dataSource`). Which props load which feature is in the table in the [API reference](/en/docs/api/lite#loading-only-the-features-you-use-later-the-lazy-subpath). Before drawing, the grid looks at the props to decide which features it needs, and loads any it hasn't loaded yet. Since 2.0 the date editor defaults to the calendar, so a date column without `picker` also loads the date and time editors feature (`dateTimeEditors`) (a column that is fine with the browser's date input doesn't load it if you write `picker: 'native'`).
-- **Until they load**, the grid shows a loading skeleton (the same look as `loading`). There are no rows, notifications or interactions, and `ref` is `null`. Once everything is there, the grid draws the table (state changed during the skeleton isn't carried over). Tables on the same page share the loaded features, and from the second one on they draw right away.
-- **When you move from the full build**, watch `ref`. In the full build you can use `ref.current` in a `useEffect` right after rendering, but a table that uses later-loaded features has `ref.current` set to `null` until they load. Pass the initial state with `initialState`, take `ref` as a function and use the handle when the table is up, or `await preloadGridFeatures([...])` before showing the table (the Solid version calls the `ref` function when the table is up).
-- **When you add a feature through props after the table is up**, it's inserted without recreating the table (selection, scroll position, undo history and so on stay). Until it arrives, editing is paused as with `loading`, and the handle's methods for that feature (`openFind()`, `setPage()` and so on) behave as if the feature were missing (in development, a `console.warn` tells you). To call one right after adding the prop, load the feature first, for example with `await preloadGridFeatures(['find'])`. A feature once used isn't removed from that table (if you remove the prop, it does nothing, as in the full build).
+- **Later-loaded features**: 33 features such as find, pagination, the total row, conditional formatting, the fill handle and SSRM (`dataSource`). Which props load which feature is in the table in the [API reference](/en/docs/api/lite#loading-only-the-features-you-use-later-the-lazy-subpath). The grid looks at the props to decide which features it needs, and loads any it hasn't loaded yet. Since 2.0 the date editor defaults to the calendar, so a date column without `picker` also loads the date and time editors feature (`dateTimeEditors`) (a column that is fine with the browser's date input doesn't load it if you write `picker: 'native'`).
+- **Features the table doesn't wait for** (since 2.8.0): the 11 features that take effect only when someone uses them (find, replace, rich copy, the scroll hint, direct IME input, the searchable select / date and time editors, print, the context menu and its standard items, the fill handle) don't hold up the table. It draws right away and the features are inserted when they arrive. The table works from the start, and `ref` is available from the first `useEffect`. Calling `openFind()` and the like before the feature arrives does nothing (in development, a `console.warn` tells you). Until an editor feature arrives, editors don't open (pasting and `Delete` work).
+- **Features that affect the first render** (all the others, such as pagination, the total row, conditional formatting, tree data, SSRM and row editing) have to be there before the table is drawn. Until then the grid shows a loading skeleton (the same look as `loading`) with no rows, notifications or interactions, and `ref` is `null`. The height of the skeleton follows the number of `rows` (state changed during the skeleton isn't carried over).
+- Tables on the same page share the loaded features, and from the second one on they draw right away.
+- **When you move from the full build**, watch `ref`. In a table that uses a feature affecting the first render, `ref.current` is `null` until the features load. Pass the initial state with `initialState`, take `ref` as a function and use the handle when the table is up, or `await preloadGridFeatures([...])` before showing the table (the Solid version calls the `ref` function when the table is up).
+- **When you add a feature through props after the table is up**, it's inserted without recreating the table (selection, scroll position, undo history and so on stay). If the feature affects the first render, editing is paused as with `loading` until it arrives (features the table doesn't wait for don't pause it). The handle's methods for that feature (`openFind()`, `setPage()` and so on) behave as if the feature were missing until then (in development, a `console.warn` tells you). To call one right after adding the prop, load the feature first, for example with `await preloadGridFeatures(['find'])`. A feature once used isn't removed from that table (if you remove the prop, it does nothing, as in the full build).
 - **The handle's `print()`** loads the print feature when called (a table given `printShortcut` loads it from the start).
-- **A feature that fails to load** is reported with `console.error`, and that table is drawn without it (that table doesn't try again). Since 2.7.1, a table that couldn't load a feature whose absence could write wrong values (row editing, change tracking, the diff view, label rows, tree data, cell merging, the multi-select / searchable select / date and time editors, server rows) becomes read-only, and a table that couldn't load server rows (`dataSource`) stays in the loading state. It's loaded again when another table is drawn or when you call `preloadGridFeatures`.
+- **A feature that fails to load** is tried once more automatically after 1 second (since 2.8.0). If that fails too, it's reported with `console.error` and that table is drawn without it. A table that couldn't load a feature whose absence could write wrong values (row editing, change tracking, the diff view, label rows, tree data, cell merging, the multi-select / searchable select / date and time editors, server rows) becomes read-only, and a table that couldn't load server rows (`dataSource`) stays in the loading state (since 2.7.1). Your app is told through `onFeatureLoadError` below.
 
 On screens where you don't want a skeleton, you can load features with `preloadGridFeatures` before showing the table (without names, every later-loaded feature). An SSRM (`dataSource`) table fetches rows only after loading the SSRM feature, so on screens where rows should show quickly, calling `preloadGridFeatures(['serverSide'])` first shortens the wait.
 
@@ -91,15 +93,86 @@ preloadGridFeatures(['find', 'pagination']).catch(() => {
 });
 ```
 
+## Telling the user when loading fails
+
+A feature can fail to load when the connection drops, or when you deploy a new version and the previous version's files are gone. Pass `onFeatureLoadError` (a prop of `/lazy` only, since 2.8.0) and it's called when the automatic second try has failed too. `retry()` loads again, and when that works the feature is inserted without recreating the table (read-only is lifted too).
+
+```tsx tab="React"
+import { useState } from 'react';
+import { SpreadsheetGrid, type GridFeatureLoadError } from '@ishibashi0112/spreadsheet-grid/lazy';
+
+export function OrdersTable() {
+  const [failure, setFailure] = useState<GridFeatureLoadError | null>(null);
+  return (
+    <>
+      {failure !== null && (
+        <p role="alert">
+          Some features of this table could not be loaded{failure.locked && ' (editing is off for now)'}.{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setFailure(null);
+              failure.retry();
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      <SpreadsheetGrid rows={rows} columns={columns} trackChanges onFeatureLoadError={setFailure} />
+    </>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, Show } from 'solid-js';
+import { SpreadsheetGrid, type GridFeatureLoadError } from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+export function OrdersTable() {
+  const [failure, setFailure] = createSignal<GridFeatureLoadError | null>(null);
+  return (
+    <>
+      <Show when={failure()}>
+        {(event) => (
+          <p role="alert">
+            Some features of this table could not be loaded{event().locked ? ' (editing is off for now)' : ''}.{' '}
+            <button
+              type="button"
+              onClick={() => {
+                const { retry } = event();
+                setFailure(null);
+                retry();
+              }}
+            >
+              Try again
+            </button>
+          </p>
+        )}
+      </Show>
+      <SpreadsheetGrid rows={rows()} columns={columns} trackChanges onFeatureLoadError={(event) => setFailure(event)} />
+    </>
+  );
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `features` | Names of the features that failed to load |
+| `error` | Why it failed (the dynamic import error) |
+| `locked` | Whether the table was made read-only or left in the loading state because of it |
+| `retry()` | Loads again |
+
+Chrome, Edge and Firefox load a failed file again, but Safari doesn't load a file for which the server returned an error (404 or 503) again until the page is reloaded. If `onFeatureLoadError` is called again after `retry()`, ask the user to reload the page. A reload also fixes the case where a deployment removed the previous files.
+
 ## Rendering on the server
 
-A table that uses later-loaded features draws the skeleton on the server and in the first render of hydration, then draws the table after loading the features in the browser (the server and the browser don't disagree). A table that uses no later-loaded features renders the same as the full build.
+A table that uses features affecting the first render draws the skeleton on the server and in the first render of hydration, then draws the table after loading the features in the browser (the server and the browser don't disagree). A table that uses no later-loaded features, or only ones it doesn't wait for, renders the same as the full build.
 
 <FrameworkOnly framework="react">In Next.js (App Router), put the component that draws the grid in a `'use client'` file, as with the full build ([Next.js](/en/docs/react/nextjs)).</FrameworkOnly>
 
 ## Tests
 
-A `/lazy` grid is a skeleton with no rows until the features it uses have loaded. In tests that check the table synchronously right after rendering, `await preloadGridFeatures()` first. When opening column filters or the tool panel, import `preloadGridPopups` from the same `/lazy` entry too ([Testing (jsdom)](/en/docs/guides/testing#tests-that-open-popovers)). Tests that wait for display with `findBy*` / `waitFor` work without it.
+A `/lazy` grid is a skeleton with no rows until the features affecting the first render have loaded, and features it doesn't wait for, such as find and the context menu, don't work until they arrive. In tests that check the table synchronously right after rendering, `await preloadGridFeatures()` first. When opening column filters or the tool panel, import `preloadGridPopups` from the same `/lazy` entry too ([Testing (jsdom)](/en/docs/guides/testing#tests-that-open-popovers)). Tests that wait for display with `findBy*` / `waitFor` work without it.
 
 ## Notes
 

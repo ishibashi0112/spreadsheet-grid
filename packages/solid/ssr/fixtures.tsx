@@ -171,6 +171,20 @@ export const fixtures: Record<string, () => JSX.Element> = {
       initialState={{ filters: { columnFilters: { name: { kind: 'text', value: 'a' } } }, sort: [{ columnKey: 'qty', direction: 'desc' }] }}
     />
   ),
+  // 追加(2.8.0): 入口 /lazy で、待たずに描く機能(検索・フィルハンドル・右クリック・日付のエディタ)だけの表。
+  lazyBackground: () => (
+    <LazySpreadsheetGrid
+      {...base}
+      columns={[
+        { key: 'name', title: '名前', width: 160, filterType: 'text', editable: true },
+        { key: 'day', title: '日付', width: 120, editable: true, editor: { type: 'date' } },
+      ]}
+      find
+      fillHandle
+      enableContextMenu="standard"
+      onRowsChange={() => {}}
+    />
+  ),
   // 追加(後から読む入口 段 6): 入口 /lazy で後から読む機能(ツリーデータと合計行)が要る表。
   lazyTree: () => <LazyTreeData />,
   // 主な機能を有効にした構成(サーバーで現在時刻を読まない = React 版の ssrCurrentTime と同じ。ハイドレーションで警告が出ない)。
