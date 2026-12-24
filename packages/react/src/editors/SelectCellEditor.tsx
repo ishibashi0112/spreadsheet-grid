@@ -425,35 +425,38 @@ export function SelectCellEditor({
               {options.length === 0 ? (
                 <div className="ssg-select-editor-empty">{texts.noOptions}</div>
               ) : (
-                options.map((option, index) => (
-                  <div
-                    key={`${option.value}-${index}`}
-                    id={`${listId}-${index}`}
-                    role="option"
-                    aria-selected={index === highlight}
-                    className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
-                    style={optionRowStyle(optionRowHeight, undefined, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
-                    onClick={() => commitValue(option)}
-                    onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
-                    onPointerMove={(event) => {
-                      if (pointerMoved(event)) {
-                        setHighlight(index);
-                      }
-                    }}
-                  >
-                    {slots.renderOption
-                      ? slots.renderOption({
-                          list: 'select',
-                          columnKey,
-                          option,
-                          index,
-                          active: index === highlight,
-                          selected: option.value === String(value ?? ''),
-                          match: null,
-                        })
-                      : option.label}
-                  </div>
-                ))
+                options.map((option, index) => {
+                  // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                  const content = slots.renderOption?.({
+                    list: 'select',
+                    columnKey,
+                    option,
+                    index,
+                    active: index === highlight,
+                    selected: option.value === String(value ?? ''),
+                    match: null,
+                  });
+                  const custom = content !== undefined;
+                  return (
+                    <div
+                      key={`${option.value}-${index}`}
+                      id={`${listId}-${index}`}
+                      role="option"
+                      aria-selected={index === highlight}
+                      className={optionRowClassName(index === highlight, custom)}
+                      style={optionRowStyle(optionRowHeight, undefined, custom, slots.optionHeight !== undefined)}
+                      onClick={() => commitValue(option)}
+                      onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
+                      onPointerMove={(event) => {
+                        if (pointerMoved(event)) {
+                          setHighlight(index);
+                        }
+                      }}
+                    >
+                      {custom ? content : option.label}
+                    </div>
+                  );
+                })
               )}
             </div>,
             popupContainer,

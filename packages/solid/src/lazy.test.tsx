@@ -26,6 +26,7 @@ const columns: GridColumn<Row>[] = [
 const rowKeyGetter = (row: Row) => row.id;
 const treeData = { getParentKey: (row: Row) => row.parentId, column: 'name' };
 
+type GridFeatureLoadError = import('./lazy').GridFeatureLoadError;
 type LazyModule = typeof import('./lazy');
 type IndexModule = typeof import('./index');
 type TestingLibraryModule = typeof import('@solidjs/testing-library');
@@ -75,8 +76,13 @@ afterEach(() => {
   testing?.cleanup();
   vi.doUnmock('./features/print');
   vi.doUnmock('./features/totalRow');
+  vi.doUnmock('./features/rowEdit');
+  vi.doUnmock('./features/serverSide');
   vi.restoreAllMocks();
 });
+
+// 読み込みに失敗すると 1 秒後に 1 回読み直してから知らせるので、長めに待つ。
+const RETRY_WAIT = { timeout: 4000 };
 
 describe('/lazy の入口(Solid 版)', () => {
   it('SpreadsheetGrid と preloadGridFeatures を公開し、コンポーネント以外は全部入りの入口と同じものを公開する', async () => {
@@ -241,14 +247,16 @@ describe('/lazy の入口(Solid 版)', () => {
     ));
     setFind(true);
     flush();
-    handle?.openFind();
-    handle?.openFind();
+    handle?.findNext();
+    handle?.findNext();
     flush();
-    expect(container.querySelector('.ssg-find-bar')).toBeNull();
-    expect(logs.filter((log) => log.includes('`openFind()`'))).toHaveLength(1);
+    expect(logs.filter((log) => log.includes('`findNext()`'))).toHaveLength(1);
     expect(logs.some((log) => log.includes("preloadGridFeatures(['find'])"))).toBe(true);
-    await testing.waitFor(() => expect(container.querySelector('.ssg-root--loading')).toBeNull());
-    logs.length = 0;
+    await testing.waitFor(() => {
+      logs.length = 0;
+      handle?.findNext();
+      expect(logs).toEqual([]);
+    });
     handle?.openFind();
     await settle();
     expect(container.querySelector('.ssg-find-bar')).not.toBeNull();
@@ -369,9 +377,157 @@ describe('/lazy の入口(Solid 版)', () => {
     await testing.waitFor(() => {
       flush();
       expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
-    });
+    }, RETRY_WAIT);
     expect(container.querySelector('.ssg-total-row')).toBeNull();
     expect(logs.filter((message) => message.includes('totalRow'))).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+  });
+
+  // 追加(2.8.0 / L1-02): 人が操作したときに初めて効く機能だけの表は、読むのを待たない(React 版と同じ)。
+  it('検索・右クリック・フィルハンドル・日付のエディタは待たずに行を描き、届いたら全部入りと同じ DOM になる', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const { SpreadsheetGrid: FullSpreadsheetGrid } = await loadIndex();
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const dateColumns: GridColumn<Row>[] = [
+      columns[0]!,
+      { key: 'qty', title: '日付', width: 120, editable: true, editor: { type: 'date' } },
+    ];
+    const onRowsChange = vi.fn();
+    const props = {
+      rows,
+      columns: dateColumns,
+      rowKeyGetter,
+      onRowsChange,
+      height: 300,
+      find: true,
+      fillHandle: true,
+      enableContextMenu: 'standard',
+      copyFormat: 'rich',
+      printShortcut: true,
+    } as const;
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        {...props}
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+      />
+    ));
+    expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(grid).toBeDefined();
+    expect(container.querySelector('.ssg-root--loading')).toBeNull();
+    grid?.startEditing(0, 0);
+    flush();
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    grid?.setCellValues([{ rowKey: 1, columnKey: 'name', value: '書けた' }]);
+    flush();
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    await testing.waitFor(() => {
+      grid?.startEditing(0, 0);
+      flush();
+      expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+    });
+    testing.cleanup();
+    const lazy = mount(() => <SpreadsheetGrid<Row> {...props} />);
+    const all = mount(() => <FullSpreadsheetGrid<Row> {...props} />);
+    await settle();
+    expect(normalizeHtml(lazy.container.innerHTML)).toBe(normalizeHtml(all.container.innerHTML));
+    expect(logs).toEqual([]);
+  });
+
+  // 追加(2.8.0): 検索を待たずに表を描くので、描いた直後(検索を読んでいる間)の openFind() は、届いたら開く。
+  it('描いた直後に呼んだ openFind() は、検索が届いたら開く(置換の段も。closeFind で取り消せる)', async () => {
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    const mountGrid = (use: (grid: SpreadsheetGridHandle<Row>) => void) => {
+      let grid: SpreadsheetGridHandle<Row> | undefined;
+      const { container } = mount(() => (
+        <SpreadsheetGrid<Row>
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={rowKeyGetter}
+          onRowsChange={() => {}}
+          height={300}
+          find={{ replace: true }}
+          ref={(handle: SpreadsheetGridHandle<Row>) => {
+            grid = handle;
+          }}
+        />
+      ));
+      use(grid!);
+      flush();
+      return container;
+    };
+    const opened = mountGrid((grid) => grid.openFind({ query: 'beta', replace: true }));
+    const canceled = mountGrid((grid) => {
+      grid.openFind('beta');
+      grid.closeFind();
+    });
+    expect(opened.querySelector('.ssg-find-bar')).toBeNull();
+    await testing.waitFor(() => {
+      expect(opened.querySelector<HTMLInputElement>('.ssg-find-bar input')?.value).toBe('beta');
+    });
+    expect(opened.querySelector('.ssg-find-bar [aria-expanded="true"]')).not.toBeNull();
+    expect(canceled.querySelector('.ssg-find-bar')).toBeNull();
+    expect(logs).toEqual([]);
+  });
+
+  it('骨組みの行の数は、この後に出す行の数と同じ(L1-06 / L2-04)', async () => {
+    const { SpreadsheetGrid } = await loadLazy();
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} totalRow height="auto" />
+    ));
+    const indexes = Array.from(container.querySelectorAll('[data-skeleton-row]')).map((row) => row.getAttribute('data-row-index'));
+    expect(new Set(indexes).size).toBe(3);
+  });
+
+  it('onFeatureLoadError: 読めなかった機能と理由を知らせ、retry() で読めたら表を作り直さずに戻る', async () => {
+    let broken = true;
+    vi.doMock('./features/rowEdit', async (importOriginal) => {
+      if (broken) {
+        throw new Error('network');
+      }
+      return importOriginal();
+    });
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const onFeatureLoadError = vi.fn<(event: GridFeatureLoadError) => void>();
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={() => null}
+        onRowsChange={() => {}}
+        onFeatureLoadError={onFeatureLoadError}
+        height={300}
+      />
+    ));
+    await testing.waitFor(() => expect(onFeatureLoadError).toHaveBeenCalledTimes(1), RETRY_WAIT);
+    flush();
+    const event = onFeatureLoadError.mock.calls[0]![0];
+    expect(event.features).toEqual(['rowEdit']);
+    expect(event.locked).toBe(true);
+    const root = container.querySelector('.ssg-root');
+    grid?.startEditing(0, 0);
+    flush();
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    broken = false;
+    event.retry();
+    await testing.waitFor(() => {
+      flush();
+      grid?.startEditing(0, 0);
+      flush();
+      expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+    }, RETRY_WAIT);
+    expect(container.querySelector('.ssg-root')).toBe(root);
+    expect(onFeatureLoadError).toHaveBeenCalledTimes(1);
+    // 知らせは読み込みの失敗の 1 つだけ(Solid の開発時の知らせは無い)。
     expect(logs).toHaveLength(1);
   });
 
@@ -402,7 +558,7 @@ describe('/lazy の入口(Solid 版)', () => {
     await testing.waitFor(() => {
       flush();
       expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
-    });
+    }, RETRY_WAIT);
     grid?.setCellValues([{ rowKey: 1, columnKey: 'name', value: '書けた' }]);
     grid?.startEditing(0, 0);
     flush();
@@ -422,7 +578,7 @@ describe('/lazy の入口(Solid 版)', () => {
     await testing.waitFor(() => {
       flush();
       expect(logs.some((message) => message.includes('serverSide'))).toBe(true);
-    });
+    }, RETRY_WAIT);
     flush();
     expect(server.container.querySelector('.ssg-root--loading')).not.toBeNull();
     expect(server.container.textContent).not.toContain('表示する行がありません');

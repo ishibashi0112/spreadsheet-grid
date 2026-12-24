@@ -401,6 +401,17 @@ export function SearchSelectCellEditor({
                     {visible.map((result, offset) => {
                       const index = window_.start + offset;
                       const { option } = result;
+                      // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                      const content = slots.renderOption?.({
+                        list: 'select',
+                        columnKey,
+                        option,
+                        index,
+                        active: index === highlight,
+                        selected: option.value === String(value ?? ''),
+                        match: toOptionMatch(result.labelMatch, result.descriptionMatch),
+                      });
+                      const custom = content !== undefined;
                       return (
                         <div
                           key={`${option.value}-${index}`}
@@ -409,8 +420,8 @@ export function SearchSelectCellEditor({
                           aria-selected={index === highlight}
                           aria-setsize={results.length}
                           aria-posinset={index + 1}
-                          className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
-                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
+                          className={optionRowClassName(index === highlight, custom)}
+                          style={optionRowStyle(rowHeight, index * rowHeight, custom, slots.optionHeight !== undefined)}
                           onClick={() => controller.choose(index)}
                           onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
                           onPointerMove={(event) => {
@@ -419,16 +430,8 @@ export function SearchSelectCellEditor({
                             }
                           }}
                         >
-                          {slots.renderOption ? (
-                            slots.renderOption({
-                              list: 'select',
-                              columnKey,
-                              option,
-                              index,
-                              active: index === highlight,
-                              selected: option.value === String(value ?? ''),
-                              match: toOptionMatch(result.labelMatch, result.descriptionMatch),
-                            })
+                          {custom ? (
+                            content
                           ) : (
                             <>
                               <span className="ssg-select-editor-option-label">

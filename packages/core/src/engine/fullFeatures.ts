@@ -29,7 +29,7 @@ import { createRowEditController } from './rowEditController';
 import { createAdvancedFilterStage } from './advancedFilterStage';
 import { createPrintCommands } from './printCommands';
 import { flattenGroupTree } from '../logic/grouping';
-import { buildGroupTree } from '../logic/groupTreeBuild';
+import { buildGroupTree, createGroupTreeBuilder } from '../logic/groupTreeBuild';
 import {
   collectTreeAncestors,
   followTreeRowsAfterToggle,
@@ -69,7 +69,7 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
     wrapRowModelWithLabelRows,
     resolveStickyLabel,
   },
-  grouping: { buildGroupTree, flattenGroupTree },
+  grouping: { createGroupTreeBuilder, buildGroupTree, flattenGroupTree },
   treeData: {
     createTreeStage,
     collectTreeAncestors,

@@ -9,7 +9,7 @@ import {
   buildYearGrid,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
 import {
-  buildCalendarContext,
+  buildCalendarContext, calendarDayContent,
   formatCalendarTitle,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import type {
@@ -68,10 +68,10 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
   );
   const liveCalendar = createLiveObject(CALENDAR_CONTEXT_KEYS, calendarContext);
   const renderCalendarFn = createMemo(() => slots.renderCalendar);
-  const customCalendar = () => {
+  const customCalendar = createMemo(() => {
     const render = renderCalendarFn();
     return render ? render(liveCalendar) : undefined;
-  };
+  });
   const renderDayFn = createMemo(() => slots.renderCalendarDay);
   let timeElement: HTMLInputElement | undefined;
   // 時刻の入力欄の value は今の値と違うときだけ書きます(打っている間に書き直さない)。
@@ -107,17 +107,12 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
       </label>
     </Show>
   );
-  return (
-    <Show
-      when={renderCalendarFn() === undefined}
-      fallback={
-        <>
-          {props.notice}
-          {customCalendar()}
-          {timeField()}
-        </>
-      }
-    >
+  // 日のマスの中身(renderCalendarDay が undefined を返した日は標準の数字。2.8.0)。
+  const dayContent = (day: number, index: number): JSX.Element => {
+    return calendarDayContent(renderDayFn()?.(calendarContext().days[index]!, { where: 'editor', columnKey: props.columnKey ?? '' }), day);
+  };
+  const standard = () => (
+    <>
       {props.notice}
       <div class="ssg-dp-nav">
         <button
@@ -213,9 +208,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                 aria-pressed={cell().key === selectedDate() ? 'true' : 'false'}
                 onClick={() => props.controller.chooseDay(untrack(cell).key)}
               >
-                {renderDayFn()
-                  ? renderDayFn()!(calendarContext().days[index]!, { where: 'editor', columnKey: props.columnKey ?? '' })
-                  : cell().day}
+                {dayContent(cell().day, index)}
               </button>
             )}
           </For>
@@ -240,6 +233,22 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
           {texts().clear}
         </button>
       </div>
+    </>
+  );
+  return (
+    <Show
+      when={customCalendar() !== undefined}
+      fallback={
+        // 変更(2.8.0): renderCalendar が undefined を返したときは標準のカレンダー。枠は中身の幅に合わせる形(--custom)なので、標準の
+        //   幅の箱に入れます(React 版と同じ)。
+        <Show when={renderCalendarFn() !== undefined} fallback={standard()}>
+          <div class="ssg-date-editor-standard">{standard()}</div>
+        </Show>
+      }
+    >
+      {props.notice}
+      {customCalendar()}
+      {timeField()}
     </Show>
   );
 }

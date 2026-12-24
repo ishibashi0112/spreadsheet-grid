@@ -5,6 +5,7 @@
 //   - カレンダーは入力欄の下に開き(ポップオーバーの中)、日 / 今日 / クリアで確定して閉じます。開いている間は、入力欄の外の
 //     押下で閉じます(ポップオーバーが押下の伝播を止めるので、document の capture 相で見る)。
 //   - renderFilterDateInput(利用側の部品)を渡したときは使いません。
+import type { JSX } from '@solidjs/web';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import {
   buildCalendarDayCells,
@@ -12,7 +13,7 @@ import {
   formatFilterDateDisplay,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
 import {
-  buildCalendarContext,
+  buildCalendarContext, calendarDayContent,
   formatCalendarTitle,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
@@ -182,10 +183,6 @@ export function FilterDateField(props: FilterDateFieldProps) {
   );
   const liveCalendar = createLiveObject(CALENDAR_CONTEXT_KEYS, calendarContext);
   const renderCalendarFn = createMemo(() => slots.renderCalendar);
-  const customPanelContent = () => {
-    const render = renderCalendarFn();
-    return render ? render(liveCalendar) : undefined;
-  };
   const renderDayFn = createMemo(() => slots.renderCalendarDay);
   // 描いたカレンダーのボタンが消えた(日を選んで閉じた・段を描き替えた)ときに、フォーカスを欄の入力欄へ戻します。描き替えは
   //   ctx の変化で起きるので、ctx・開閉・口の関数が変わって DOM を描いた後に見ます(口の無い表では何もしない)。
@@ -204,6 +201,138 @@ export function FilterDateField(props: FilterDateFieldProps) {
     },
     { name: 'filterDateFocusKeeper' },
   );
+  // 日のマスの中身(renderCalendarDay が undefined を返した日は標準の数字。2.8.0)。
+  const dayContent = (day: number, index: number): JSX.Element => {
+    return calendarDayContent(renderDayFn()?.(calendarContext().days[index]!, { where: 'filter', columnKey }), day);
+  };
+  // カレンダーのパネル(開いている間だけ作る)。変更(2.8.0): renderCalendar が undefined を返したときは標準のカレンダー。
+  const CalendarPanel = () => {
+    const customContent = createMemo(() => {
+      const render = renderCalendarFn();
+      return render ? render(liveCalendar) : undefined;
+    });
+    return (
+      <Show
+        when={customContent() !== undefined}
+        fallback={
+          <div class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }]}>
+            <div class="ssg-dp-nav">
+              <button type="button" class="ssg-dp-nav-btn" aria-label={texts().calendarPrevious} {...press(() => controller.navigate(-1))}>
+                ‹
+              </button>
+              <button
+                type="button"
+                class="ssg-dp-nav-title"
+                // 年の段が一番上なので、それより上へは行けません。
+                disabled={view() === 'years'}
+                aria-label={texts().calendarChangeView}
+                {...press(controller.drillUp)}
+              >
+                {navTitle()}
+              </button>
+              <button type="button" class="ssg-dp-nav-btn" aria-label={texts().calendarNext} {...press(() => controller.navigate(1))}>
+                ›
+              </button>
+            </div>
+
+            <Show when={view() === 'days'}>
+              <div class="ssg-dp-dow">
+                <For each={texts().calendarWeekdays}>
+                  {(label, index) => (
+                    <span class={{ 'ssg-dp-dow--sun': index() === 0, 'ssg-dp-dow--sat': index() === 6 }}>{label}</span>
+                  )}
+                </For>
+              </div>
+              <div class="ssg-dp-days">
+                <For each={buildCalendarDayCells(visibleYear(), visibleMonth())}>
+                  {(cell, index) => (
+                    <button
+                      type="button"
+                      class={[
+                        'ssg-dp-day',
+                        {
+                          'ssg-dp-day--out': !cell.inCurrentMonth,
+                          'ssg-dp-day--today': cell.key === todayKey(),
+                          'ssg-dp-day--selected': cell.key === props.value,
+                        },
+                      ]}
+                      aria-label={cell.key}
+                      {...press(() => controller.chooseDay(cell.key))}
+                    >
+                      {dayContent(cell.day, index())}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+
+            <Show when={view() === 'months'}>
+              <div class="ssg-dp-grid">
+                <For each={texts().calendarMonths}>
+                  {(label, monthIndex) => (
+                    <button
+                      type="button"
+                      class={['ssg-dp-cell', { 'ssg-dp-cell--selected': monthIndex() === visibleMonth() }]}
+                      {...press(() => controller.chooseMonth(untrack(monthIndex)))}
+                    >
+                      {label}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+
+            <Show when={view() === 'years'}>
+              <div class="ssg-dp-grid">
+                <For each={buildYearGrid(visibleYear())}>
+                  {(year) => (
+                    <button
+                      type="button"
+                      class={['ssg-dp-cell', { 'ssg-dp-cell--selected': year === visibleYear() }]}
+                      {...press(() => controller.chooseYear(year))}
+                    >
+                      {year}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+
+            <div class="ssg-dp-foot">
+              {/* 月・年の段から 1 段戻る(選ばずに)。 */}
+              <Show when={view() !== 'days'}>
+                <button type="button" class="ssg-dp-foot-btn" {...press(controller.drillDown)}>
+                  {texts().calendarBack}
+                </button>
+              </Show>
+              <button type="button" class="ssg-dp-foot-btn" {...press(controller.chooseToday)}>
+                {texts().calendarToday}
+              </button>
+              <button type="button" class="ssg-dp-foot-btn ssg-dp-foot-btn--muted" {...press(controller.clear)}>
+                {texts().clear}
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div
+          ref={(node) => (panelElement = node)}
+          // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 描いた中身は枠の幅を中身に合わせる(ssg-dp-panel--custom)。
+          class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }, 'ssg-dp-panel--custom']}
+          // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます(IME の変換中の Escape は変換の取り消し)。
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === 'Escape' && !isImeComposingKeyEvent(event)) {
+              handlePanelEscape(event);
+            }
+          }}
+          onFocusIn={() => focusKeeper.noteFocusIn()}
+        >
+          {customContent()}
+        </div>
+      </Show>
+    );
+  };
 
   return (
     <div ref={(node) => (rootElement = node)} class="ssg-dp-root">
@@ -246,125 +375,7 @@ export function FilterDateField(props: FilterDateFieldProps) {
       </div>
 
       <Show when={panelOpen()}>
-        <Show
-          when={renderCalendarFn() !== undefined}
-          fallback={
-            <div class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }]}>
-              <div class="ssg-dp-nav">
-                <button type="button" class="ssg-dp-nav-btn" aria-label={texts().calendarPrevious} {...press(() => controller.navigate(-1))}>
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  class="ssg-dp-nav-title"
-                  // 年の段が一番上なので、それより上へは行けません。
-                  disabled={view() === 'years'}
-                  aria-label={texts().calendarChangeView}
-                  {...press(controller.drillUp)}
-                >
-                  {navTitle()}
-                </button>
-                <button type="button" class="ssg-dp-nav-btn" aria-label={texts().calendarNext} {...press(() => controller.navigate(1))}>
-                  ›
-                </button>
-              </div>
-
-              <Show when={view() === 'days'}>
-                <div class="ssg-dp-dow">
-                  <For each={texts().calendarWeekdays}>
-                    {(label, index) => (
-                      <span class={{ 'ssg-dp-dow--sun': index() === 0, 'ssg-dp-dow--sat': index() === 6 }}>{label}</span>
-                    )}
-                  </For>
-                </div>
-                <div class="ssg-dp-days">
-                  <For each={buildCalendarDayCells(visibleYear(), visibleMonth())}>
-                    {(cell, index) => (
-                      <button
-                        type="button"
-                        class={[
-                          'ssg-dp-day',
-                          {
-                            'ssg-dp-day--out': !cell.inCurrentMonth,
-                            'ssg-dp-day--today': cell.key === todayKey(),
-                            'ssg-dp-day--selected': cell.key === props.value,
-                          },
-                        ]}
-                        aria-label={cell.key}
-                        {...press(() => controller.chooseDay(cell.key))}
-                      >
-                        {renderDayFn() ? renderDayFn()!(calendarContext().days[index()]!, { where: 'filter', columnKey }) : cell.day}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-
-              <Show when={view() === 'months'}>
-                <div class="ssg-dp-grid">
-                  <For each={texts().calendarMonths}>
-                    {(label, monthIndex) => (
-                      <button
-                        type="button"
-                        class={['ssg-dp-cell', { 'ssg-dp-cell--selected': monthIndex() === visibleMonth() }]}
-                        {...press(() => controller.chooseMonth(untrack(monthIndex)))}
-                      >
-                        {label}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-
-              <Show when={view() === 'years'}>
-                <div class="ssg-dp-grid">
-                  <For each={buildYearGrid(visibleYear())}>
-                    {(year) => (
-                      <button
-                        type="button"
-                        class={['ssg-dp-cell', { 'ssg-dp-cell--selected': year === visibleYear() }]}
-                        {...press(() => controller.chooseYear(year))}
-                      >
-                        {year}
-                      </button>
-                    )}
-                  </For>
-                </div>
-              </Show>
-
-              <div class="ssg-dp-foot">
-                {/* 月・年の段から 1 段戻る(選ばずに)。 */}
-                <Show when={view() !== 'days'}>
-                  <button type="button" class="ssg-dp-foot-btn" {...press(controller.drillDown)}>
-                    {texts().calendarBack}
-                  </button>
-                </Show>
-                <button type="button" class="ssg-dp-foot-btn" {...press(controller.chooseToday)}>
-                  {texts().calendarToday}
-                </button>
-                <button type="button" class="ssg-dp-foot-btn ssg-dp-foot-btn--muted" {...press(controller.clear)}>
-                  {texts().clear}
-                </button>
-              </div>
-            </div>
-          }
-        >
-          <div
-            ref={(node) => (panelElement = node)}
-            // 追加(2.3.0 / ポップアップの差し替え口の 1 回目): 描いた中身は枠の幅を中身に合わせる(ssg-dp-panel--custom)。
-            class={['ssg-dp-panel', { 'ssg-dp-panel--right': props.align === 'right' }, 'ssg-dp-panel--custom']}
-            // 自分で描いた中身のキーはグリッドへ流さず、Escape はカレンダーだけ閉じます(IME の変換中の Escape は変換の取り消し)。
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Escape' && !isImeComposingKeyEvent(event)) {
-                handlePanelEscape(event);
-              }
-            }}
-            onFocusIn={() => focusKeeper.noteFocusIn()}
-          >
-            {customPanelContent()}
-          </div>
-        </Show>
+        <CalendarPanel />
       </Show>
     </div>
   );

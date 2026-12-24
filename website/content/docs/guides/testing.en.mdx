@@ -205,7 +205,7 @@ beforeAll(async () => {
 
 For grids created with `createSpreadsheetGrid` from `/lite`, import `preloadGridPopups` from `@ishibashi0112/spreadsheet-grid/lite` too (each entry has separate parts). The Solid version has one entry, so the one from the main entry works for `createSpreadsheetGrid` grids too.
 
-The `SpreadsheetGrid` from `/lazy` draws a skeleton you can't operate until the features it uses have loaded. In tests that check the finished grid's contents synchronously, load the features first with `preloadGridFeatures()` (no argument loads every feature loaded later; an array of names loads only those). Import `preloadGridPopups` from the same `/lazy` entry too.
+The `SpreadsheetGrid` from `/lazy` draws a skeleton you can't operate until the features affecting the first render have loaded (find, the context menu and so on arrive after the table is up). In tests that check the finished grid's contents synchronously, load the features first with `preloadGridFeatures()` (no argument loads every feature loaded later; an array of names loads only those). Import `preloadGridPopups` from the same `/lazy` entry too.
 
 ```ts tab="React"
 import { beforeAll } from 'vitest';

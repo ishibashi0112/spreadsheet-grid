@@ -391,6 +391,17 @@ export function MultiSelectCellEditor({
                       const index = window_.start + offset;
                       const { option } = result;
                       const checked = selected.includes(option.value);
+                      // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+                      const content = slots.renderOption?.({
+                        list: 'multiSelect',
+                        columnKey,
+                        option,
+                        index,
+                        active: index === highlight,
+                        selected: checked,
+                        match: toOptionMatch(result.labelMatch, result.descriptionMatch),
+                      });
+                      const custom = content !== undefined;
                       return (
                         <div
                           key={`${option.value}-${index}`}
@@ -399,8 +410,8 @@ export function MultiSelectCellEditor({
                           aria-selected={checked}
                           aria-setsize={results.length}
                           aria-posinset={index + 1}
-                          className={optionRowClassName(index === highlight, slots.renderOption !== undefined, checked)}
-                          style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
+                          className={optionRowClassName(index === highlight, custom, checked)}
+                          style={optionRowStyle(rowHeight, index * rowHeight, custom, slots.optionHeight !== undefined)}
                           onClick={() => {
                             setErrorMessage(null);
                             controller.toggle(index);
@@ -412,16 +423,8 @@ export function MultiSelectCellEditor({
                             }
                           }}
                         >
-                          {slots.renderOption ? (
-                            slots.renderOption({
-                              list: 'multiSelect',
-                              columnKey,
-                              option,
-                              index,
-                              active: index === highlight,
-                              selected: checked,
-                              match: toOptionMatch(result.labelMatch, result.descriptionMatch),
-                            })
+                          {custom ? (
+                            content
                           ) : (
                             <>
                               <span className="ssg-multi-select-check" aria-hidden="true">

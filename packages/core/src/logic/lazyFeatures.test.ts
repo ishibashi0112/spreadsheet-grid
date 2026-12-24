@@ -5,6 +5,8 @@ import {
   createLazyFeatureLoader,
   LAZY_FEATURE_METHODS,
   LAZY_FEATURE_NAMES,
+  resolveLazyFeatureWait,
+  resolveLazyPlaceholderRowCount,
   resolveNeededLazyFeatures,
   type LazyFeatureNeedProps,
 } from './lazyFeatures';
@@ -118,12 +120,61 @@ describe('createLazyFeatureLoader', () => {
     const loader = createLazyFeatureLoader<'a' | 'b', string>({
       a: () => (fail ? Promise.reject(new Error('チャンク')) : Promise.resolve('A')),
       b: () => Promise.resolve('B'),
-    });
+    }, 0);
     await expect(loader.load(['a', 'b'])).rejects.toThrow('チャンク');
     expect(loader.getSnapshot()).toEqual({ b: 'B' });
     fail = false;
     await loader.load(['a']);
     expect(loader.getSnapshot()).toEqual({ a: 'A', b: 'B' });
+  });
+});
+
+// 追加(2.8.0 / 2.1〜2.7 の総点検 L1-02・L1-06・L2-04): 待ち方・自動の読み直し・骨組みの行の数。
+describe('待ち方と読み直し', () => {
+  it('失敗した機能は少し待って 1 回だけ読み直す', async () => {
+    const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('切れた')).mockResolvedValue('A');
+    const loader = createLazyFeatureLoader<'a', string>({ a: load }, 0);
+    await loader.load(['a']);
+    expect(loader.getSnapshot()).toEqual({ a: 'A' });
+    expect(load).toHaveBeenCalledTimes(2);
+    const failing = vi.fn(() => Promise.reject(new Error('無い')));
+    await expect(createLazyFeatureLoader<'a', string>({ a: failing }, 0).load(['a'])).rejects.toThrow('無い');
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it('最初の描画に関係しない機能だけなら待たず、エディタの機能の間だけ編集を始めさせない', () => {
+    expect(resolveLazyFeatureWait([])).toEqual({ blocked: false, editPaused: false, findPending: false });
+    expect(resolveLazyFeatureWait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'print'])).toEqual({
+      blocked: false,
+      editPaused: false,
+      findPending: true,
+    });
+    expect(resolveLazyFeatureWait(['find', 'dateTimeEditors'])).toEqual({
+      blocked: false,
+      editPaused: true,
+      findPending: true,
+    });
+    expect(resolveLazyFeatureWait(['findReplace']).findPending).toBe(true);
+    expect(resolveLazyFeatureWait(['selectSearch', 'totalRow'])).toEqual({
+      blocked: true,
+      editPaused: true,
+      findPending: false,
+    });
+    expect(resolveLazyFeatureWait(['multiSelect'])).toEqual({
+      blocked: true,
+      editPaused: false,
+      findPending: false,
+    });
+  });
+
+  it('骨組みの行の数は、出す行の数(ページ送りならページの大きさまで)。分からないときは undefined', () => {
+    const rows = Array.from({ length: 120 }, (_, id) => ({ id }));
+    expect(resolveLazyPlaceholderRowCount({ rows })).toBe(120);
+    expect(resolveLazyPlaceholderRowCount({ rows, pagination: true })).toBe(50);
+    expect(resolveLazyPlaceholderRowCount({ rows, pagination: { pageSize: 20 } })).toBe(20);
+    expect(resolveLazyPlaceholderRowCount({ rows: rows.slice(0, 3), pagination: true })).toBe(3);
+    expect(resolveLazyPlaceholderRowCount({ rows: [] })).toBeUndefined();
+    expect(resolveLazyPlaceholderRowCount({ rows, dataSource: {} })).toBeUndefined();
   });
 });
 
@@ -146,7 +197,7 @@ describe('LAZY_FEATURE_METHODS と guardHandle', () => {
     const getPageInfo = vi.fn(() => null);
     const scrollToTop = vi.fn();
     const handle = { openFind, getPageInfo, scrollToTop };
-    const guarded = featureSwap.guardHandle(handle, parts);
+    const guarded = featureSwap.guardHandle(handle, parts, () => undefined).handle;
     guarded.openFind();
     guarded.openFind();
     expect(guarded.getPageInfo()).toBeNull();
@@ -162,11 +213,47 @@ describe('LAZY_FEATURE_METHODS と guardHandle', () => {
     warn.mockRestore();
   });
 
+  // 追加(2.8.0): 検索は待たずに表を描くので、読んでいる間の openFind() が黙って消えないようにする。
+  it('検索を読んでいる間の openFind() は最後の 1 回を控え、使えるようになったら開く。closeFind() で取り消す', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const parts: Record<string, unknown> = {};
+    const find = { enabled: false, pending: true };
+    const openFind = vi.fn();
+    const closeFind = vi.fn();
+    const { handle, flush } = featureSwap.guardHandle({ openFind, closeFind }, parts, () => find);
+    const settle = async () => {
+      flush();
+      await Promise.resolve();
+    };
+    handle.openFind('a');
+    handle.openFind({ query: 'b', replace: true });
+    await settle();
+    expect(openFind).not.toHaveBeenCalled();
+    // 検索だけが先に届いても、置換が届くまで待つ。
+    parts.find = {};
+    find.enabled = true;
+    await settle();
+    expect(openFind).not.toHaveBeenCalled();
+    find.pending = false;
+    await settle();
+    await settle();
+    expect(openFind.mock.calls).toEqual([[{ query: 'b', replace: true }]]);
+    // 取り消し。
+    find.pending = true;
+    handle.openFind('c');
+    handle.closeFind();
+    find.pending = false;
+    await settle();
+    expect(openFind).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   // 追加(2.2.0 の実アプリの点検 D4-04): メモを使わない表では getCellNotes / setCellNotes の [] / 何もしないが正しい答え。
   it('getCellNotes / setCellNotes はメモの機能を読む前でも知らせない(openCellNote は知らせる)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const handle = { getCellNotes: vi.fn(() => []), setCellNotes: vi.fn(), openCellNote: vi.fn() };
-    const guarded = featureSwap.guardHandle(handle, {});
+    const guarded = featureSwap.guardHandle(handle, {}, () => undefined).handle;
     expect(guarded.getCellNotes()).toEqual([]);
     guarded.setCellNotes();
     expect(warn).not.toHaveBeenCalled();

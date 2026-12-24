@@ -10,6 +10,7 @@
 //   logic/lazyFeatures の resolveNeededLazyFeatures)が全部入りのテストが使う機能を漏らしていないか、入口の props の重ね方
 //   (merge)が全部入りと違う動きをしていないかを探します。lazy.test.tsx は全部入りと /lazy を並べて比べるので外します。
 import { expect, vi } from 'vitest';
+import type { GridFeatureSource } from './src/primitives/featureSource';
 
 const mode = process.env.SSG_LATE_FEATURES;
 const SKIP = mode === 'lazy' ? ['lazyPopups.test.tsx', 'lazy.test.tsx'] : ['lazyPopups.test.tsx'];
@@ -36,7 +37,14 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
     function LateSpreadsheetGrid(props: Props) {
       createUnregisteredFeatureWarnings(props, full);
       // 描き終わったときには全部の機能がそろっている出どころ(読み込みを待たない形。最初の描画は 10 の機能のまま)。
-      const source = { featureSwap, getSnapshot: () => full, subscribe: () => () => {} };
+      //   読み込み中の機能は無いので、編集の開始も openFind() も待たせない。
+      const source: GridFeatureSource = {
+        featureSwap,
+        getSnapshot: () => full,
+        subscribe: () => () => {},
+        editPaused: () => false,
+        findPending: () => false,
+      };
       return GridShell(props, initial, source);
     }
     return { SpreadsheetGrid: LateSpreadsheetGrid };

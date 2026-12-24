@@ -30,7 +30,7 @@ import type { DiffStage } from './diffStage';
 import type { collectChangeTargets } from '../logic/changeTargets';
 import type { GridChanges } from '../model/gridTypes.unbound';
 import type { flattenGroupTree } from '../logic/grouping';
-import type { buildGroupTree } from '../logic/groupTreeBuild';
+import type { buildGroupTree, createGroupTreeBuilder } from '../logic/groupTreeBuild';
 import type {
   collectTreeAncestors,
   followTreeRowsAfterToggle,
@@ -177,6 +177,8 @@ export type GridCoreFeatures = {
 };
 
 export type GroupingFeature = {
+  // 行の変わった分だけを反映するグループの木の組み立て(行パイプラインが持つ)と、1 回だけの組み立て(エクスポート)。
+  createGroupTreeBuilder: typeof createGroupTreeBuilder;
   buildGroupTree: typeof buildGroupTree;
   flattenGroupTree: typeof flattenGroupTree;
 };

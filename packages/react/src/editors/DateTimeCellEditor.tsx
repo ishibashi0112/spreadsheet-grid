@@ -433,6 +433,17 @@ function TypedDateTimeEditor({
           <div className="ssg-select-editor-rows" role="presentation" style={{ height: listCount * rowHeight }}>
             {visible.map((time, offset) => {
               const index = window_.start + offset;
+              // renderOption が undefined を返した候補は標準の中身(2.8.0)。
+              const content = slots.renderOption?.({
+                list: 'time',
+                columnKey: columnKey ?? '',
+                option: { value: time, label: time },
+                index,
+                active: index === highlight,
+                selected: time === snapshot.selectedTime,
+                match: null,
+              });
+              const custom = content !== undefined;
               return (
                 <div
                   key={time}
@@ -441,21 +452,11 @@ function TypedDateTimeEditor({
                   aria-selected={index === highlight}
                   aria-setsize={listCount}
                   aria-posinset={index + 1}
-                  className={optionRowClassName(index === highlight, slots.renderOption !== undefined)}
-                  style={optionRowStyle(rowHeight, index * rowHeight, slots.renderOption !== undefined, slots.optionHeight !== undefined)}
+                  className={optionRowClassName(index === highlight, custom)}
+                  style={optionRowStyle(rowHeight, index * rowHeight, custom, slots.optionHeight !== undefined)}
                   onClick={() => controller.chooseTime(index)}
                 >
-                  {slots.renderOption
-                    ? slots.renderOption({
-                        list: 'time',
-                        columnKey: columnKey ?? '',
-                        option: { value: time, label: time },
-                        index,
-                        active: index === highlight,
-                        selected: time === snapshot.selectedTime,
-                        match: null,
-                      })
-                    : time}
+                  {custom ? content : time}
                 </div>
               );
             })}

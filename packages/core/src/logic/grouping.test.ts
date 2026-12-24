@@ -94,10 +94,10 @@ describe('buildGroupTree', () => {
       '高橋',
     ]);
     // 不連続だった 関東/佐藤(source 0 と 3)が 1 ノードに集約される。
-    expect(kanto.children[0].leafSourceIndexes).toEqual([0, 3]);
+    expect(Array.from(kanto.children[0].leafSourceIndexes)).toEqual([0, 3]);
     expect(kanto.children[0].groupRow.leafCount).toBe(2);
     // 最下層でないノードは leaf を直接持たない。
-    expect(kanto.leafSourceIndexes).toEqual([]);
+    expect(kanto.leafSourceIndexes).toHaveLength(0);
   });
 
   it('入力 order の並びがグループの初出順に反映される(ソートとの合成)', () => {

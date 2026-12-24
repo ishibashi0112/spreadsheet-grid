@@ -137,7 +137,7 @@ export type ClientSideRowModelInputs<T extends object> = {
 };
 
 export type ClientSideRowModelResolution<T extends object> = {
-  groupTree: GroupTree<T> | null;
+  groupTree: GroupTree | null;
   groupedDisplay: GroupedDisplay | null;
   // 追加(label-row ①): ラベル行の表示順(有効時のみ。無効時は null)。
   labelDisplay: LabelDisplay<T> | null;
@@ -327,6 +327,8 @@ export const createRowPipelineResolver = <T extends object,>(features: RowPipeli
   );
 
   // グループツリー(集計込み)。開閉状態に依存しないため、開閉操作では再計算されません。
+  // 変更(総点検 PF-02): 行が変わったときは、変わった行のあるグループだけを数え直します(logic/groupTreeBuild)。
+  const groupTreeBuilder = groupingFeature?.createGroupTreeBuilder<T>() ?? null;
   const memoGroupTree = createMemo(
     (
       rowGroupingActive: boolean,
@@ -335,14 +337,22 @@ export const createRowPipelineResolver = <T extends object,>(features: RowPipeli
       groupColumns: GridColumn<T>[],
       aggColumns: GridColumn<T>[],
       sort: GridSortState,
-    ) =>
-      rowGroupingActive && groupingFeature
-        ? groupingFeature.buildGroupTree(rows, order, groupColumns, aggColumns, sort)
-        : null,
+    ): GroupTree | null => {
+      if (!rowGroupingActive || groupTreeBuilder === null) {
+        groupTreeBuilder?.reset();
+        return null;
+      }
+      return groupTreeBuilder.build(rows, order, groupColumns, aggColumns, sort);
+    },
   );
-  const memoGroupedDisplay = createMemo((groupTree: GroupTree<T> | null, collapsedGroupKeys: ReadonlySet<string>) =>
-    groupTree && groupingFeature ? groupingFeature.flattenGroupTree(groupTree, collapsedGroupKeys) : null,
-  );
+  let lastGroupedDisplay: GroupedDisplay | null = null;
+  const memoGroupedDisplay = createMemo((groupTree: GroupTree | null, collapsedGroupKeys: ReadonlySet<string>) => {
+    lastGroupedDisplay =
+      groupTree && groupingFeature
+        ? groupingFeature.flattenGroupTree(groupTree, collapsedGroupKeys, lastGroupedDisplay)
+        : null;
+    return lastGroupedDisplay;
+  });
   // 追加(label-row ①): ラベル行の表示順。グルーピング有効時はバイパス(null)。
   const memoLabelDisplay = createMemo(
     (

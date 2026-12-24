@@ -31,13 +31,6 @@ export const optionRowStyle = (
   'line-height': !custom && explicitHeight ? px(rowHeight) : undefined,
 });
 
-type OptionRowContentProps = {
-  // 表の renderOption(memo で受けた関数)。外した直後に読み直されても描かない(本番の変換の <Show> の三項演算で、部品が
-  //   片付く前に memo が読み直されることがある = primitives/heldValue の説明)。
-  render: () => ((ctx: GridOptionContext) => JSX.Element) | undefined;
-  context: () => GridOptionContext;
-};
-
 // renderOption の中身。ctx の値は読んだときに引く形(バーの renderTopBar・renderCell と同じ): JSX の中で読んだ値はその場で
 //   追従し、関数の本体で読んだ値(引数の分割代入も)はそれが変わったときに関数を呼び直します。行は位置で使い回す(keyed={false})
 //   ので、スクロールで行に入る候補が替わったときも同じ ctx の値が替わります。
@@ -55,11 +48,25 @@ const sameOption = (a: GridOptionContext['option'], b: GridOptionContext['option
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 };
 
-export function OptionRowContent(props: OptionRowContentProps): JSX.Element {
+// 変更(2.8.0): 部品から、行ごとに作る memo に変えました。undefined のとき(renderOption が無い・undefined を返した)は、呼ぶ側が標準の
+//   中身と標準の行のクラスで描きます。renderOption の無い表では ctx を作りません。
+export function createOptionContent(
+  render: () => ((ctx: GridOptionContext) => JSX.Element) | undefined,
+  readContext: () => GridOptionContext,
+): () => JSX.Element {
+  const live = createMemo(() => (render() ? createLiveOption(readContext) : null));
+  return createMemo(() => {
+    const draw = render();
+    const ctx = live();
+    return draw && ctx ? draw(ctx) : undefined;
+  });
+}
+
+const createLiveOption = (readContext: () => GridOptionContext): GridOptionContext => {
   // 変更(別視点の見直し S-低2): 行の ctx を作り直すたび(↑ ↓ でハイライトが動く)に match と時刻の一覧の option が新しい
   //   オブジェクトになり、ctx.match / ctx.option を読んだ中身まで描き直していた。中身が同じなら前のものを使い回します。
   const context = createMemo<GridOptionContext>((previous) => {
-    const next = props.context();
+    const next = readContext();
     if (previous === undefined) {
       return next;
     }
@@ -67,10 +74,5 @@ export function OptionRowContent(props: OptionRowContentProps): JSX.Element {
     const match = sameMatch(previous.match, next.match) ? previous.match : next.match;
     return option === next.option && match === next.match ? next : { ...next, option, match };
   });
-  const live = createLiveObject(OPTION_CONTEXT_KEYS, context);
-  const content = createMemo(() => {
-    const render = props.render();
-    return render ? render(live) : undefined;
-  });
-  return <>{content()}</>;
-}
+  return createLiveObject(OPTION_CONTEXT_KEYS, context);
+};

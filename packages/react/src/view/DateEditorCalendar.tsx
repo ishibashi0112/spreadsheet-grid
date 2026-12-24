@@ -16,7 +16,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { usePopupSlots } from '../hooks/usePopupSlots';
-import { buildCalendarContext, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
+import { buildCalendarContext, calendarDayContent, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 
 export type DateEditorCalendarProps = {
   controller: DateTimeEditorController;
@@ -85,11 +85,12 @@ export function DateEditorCalendar({
       />
     </label>
   ) : null;
-  if (slots.renderCalendar && calendarContext) {
+  const customCalendar = calendarContext ? slots.renderCalendar?.(calendarContext) : undefined;
+  if (customCalendar !== undefined) {
     return (
       <>
         {notice}
-        {slots.renderCalendar(calendarContext)}
+        {customCalendar}
         {timeField}
       </>
     );
@@ -97,7 +98,7 @@ export function DateEditorCalendar({
   const renderDay = slots.renderCalendarDay;
   const dayContext = renderDay ? { where: 'editor' as const, columnKey } : null;
   const title = formatCalendarTitle(view, year, month, texts);
-  return (
+  const standard = (
     <>
       {notice}
       <div className="ssg-dp-nav">
@@ -155,7 +156,7 @@ export function DateEditorCalendar({
                 aria-pressed={cell.key === selectedDate}
                 onClick={() => controller.chooseDay(cell.key)}
               >
-                {renderDay && dayContext && calendarContext ? renderDay(calendarContext.days[index], dayContext) : cell.day}
+                {calendarDayContent(renderDay && dayContext && calendarContext ? renderDay(calendarContext.days[index], dayContext) : undefined, cell.day)}
               </button>
             ))}
           </div>
@@ -208,6 +209,9 @@ export function DateEditorCalendar({
       </div>
     </>
   );
+  // 変更(2.8.0): renderCalendar が undefined を返したときは標準のカレンダー。枠は中身の幅に合わせる形(--custom)になっているので、
+  //   標準の幅の箱に入れます。
+  return slots.renderCalendar ? <div className="ssg-date-editor-standard">{standard}</div> : standard;
 }
 
 export default DateEditorCalendar;

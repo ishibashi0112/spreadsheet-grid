@@ -660,7 +660,8 @@ export type ReactGridFeatures = {
 //   実行時の値は部品そのものです(各 features/<名前> が satisfies で中身を検査し、型だけを付け替える)。
 declare const gridFeatureBrand: unique symbol;
 /** 機能セットのキー(`createSpreadsheetGrid` の `features` のキー。`find` / `filtering` など)。 */
-export type GridFeatureName = keyof ReactGridFeatures;
+// Extract で名前の並びへ開きます(keyof のままだと、利用側のライブラリが推論した型を d.ts に書くとき、公開していない型の名前が要る)。
+export type GridFeatureName = Extract<keyof ReactGridFeatures, string>;
 /**
  * `/lite` が公開する機能の部品(`findFeature` / `filteringFeature` など)の型。
  * 中身は内部の実装で、型からは見えません。`K` はその部品を入れる機能セットのキーです。

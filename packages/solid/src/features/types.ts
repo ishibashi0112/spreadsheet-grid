@@ -430,7 +430,8 @@ export type SolidGridFeatures = {
 
 declare const gridFeatureBrand: unique symbol;
 /** 機能セットのキー(`createSpreadsheetGrid` の `features` のキー)。 */
-export type GridFeatureName = keyof SolidGridFeatures;
+// Extract で名前の並びへ開きます(keyof のままだと、利用側のライブラリが推論した型を d.ts に書くとき、公開していない型の名前が要る)。
+export type GridFeatureName = Extract<keyof SolidGridFeatures, string>;
 /** 機能の部品(`exportFeature` など)の型。中身は内部の実装で、型からは見えません。`K` はその部品を入れる機能セットのキーです。 */
 export interface GridFeature<K extends GridFeatureName> {
   readonly [gridFeatureBrand]: K;

@@ -2,12 +2,13 @@
 //   部品をシェルへ渡します(React 版と同じ)。機能セットに無い構成では行のグループ化はいつも無効で(列の解決が自動グループ列を
 //   作らない)、rowGroup の列もそのまま表示します。aggFunc は合計行でも使うので残ります。
 import { flattenGroupTree } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
-import { buildGroupTree } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/groupTreeBuild';
+import { buildGroupTree, createGroupTreeBuilder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/groupTreeBuild';
 import { DEFAULT_GROUPING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { GridBodyGroupRow } from '../view/GridBodyGroupRow';
 import type { GridFeature, GridFeatureParts } from './types';
 
 export const groupingFeature = {
+  createGroupTreeBuilder,
   buildGroupTree,
   flattenGroupTree,
   BodyGroupRow: GridBodyGroupRow,

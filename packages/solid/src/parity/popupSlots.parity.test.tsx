@@ -415,4 +415,82 @@ describe('React 版と同じポップアップの差し替え口', () => {
       },
     });
   });
+
+  it('undefined を返したときは標準の中身(2.8.0): カレンダーは月ごと、日と候補は 1 つずつ', async () => {
+    const december = (framework: Framework) => (ctx: GridCalendarContext) =>
+      ctx.month === 12 ? (calendarFor(framework)(ctx) as never) : undefined;
+    await expectParity({
+      features,
+      props: (framework) => props({ renderCalendar: december(framework) }),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await openAt(ctx, 0, 1);
+        ctx.snapshot('12 月(描いたカレンダー)');
+        expect(document.querySelector('.ssg-date-editor-popover .my-cal')).not.toBeNull();
+        await clickIn(ctx, '.my-prev');
+        ctx.snapshot('11 月(標準のカレンダー)');
+        expect(document.querySelector('.my-cal')).toBeNull();
+        expect(document.querySelectorAll('.ssg-date-editor-standard .ssg-dp-day')).toHaveLength(42);
+        await clickIn(ctx, '.ssg-dp-nav-btn', (element) => element.textContent === '›');
+        ctx.snapshot('12 月へ戻る');
+        expect(document.querySelector('.ssg-date-editor-standard')).toBeNull();
+        await clickIn(ctx, '.my-prev');
+        await clickIn(ctx, '.ssg-dp-day', (element) => element.getAttribute('aria-label') === '2026-11-20');
+        expect(rowAt(ctx, 0).day).toBe('2026-11-20');
+      },
+    });
+    await expectParity({
+      features: [...features, 'filtering', 'columnMenu'],
+      props: (framework) =>
+        props({
+          columns: filterColumns,
+          renderCalendar: (ctx: GridCalendarContext) =>
+            ctx.where === 'editor' ? (calendarFor(framework)(ctx) as never) : undefined,
+          renderCalendarDay: (day: GridCalendarDay, ctx: { where: string; columnKey: string }) =>
+            day.key.endsWith('-25') ? (dayFor(framework)(day, ctx) as never) : undefined,
+        }),
+      steps: async (ctx) => {
+        await openFilter(ctx, 'due');
+        await openFilterCalendar(ctx);
+        ctx.snapshot('欄のカレンダー(標準の枠と、25 日だけ描いた中身)');
+        const panel = document.querySelector('.ssg-dp-panel');
+        expect(panel?.classList.contains('ssg-dp-panel--custom')).toBe(false);
+        const days = Array.from(panel?.querySelectorAll('.ssg-dp-day') ?? []);
+        expect(days).toHaveLength(42);
+        expect(days.every((day) => day.textContent !== '')).toBe(true);
+        expect(panel!.querySelectorAll('.my-day-inner').length).toBeGreaterThan(0);
+        expect(panel!.querySelectorAll('.my-day-inner').length).toBeLessThan(3);
+      },
+    });
+  });
+
+  it.each([
+    ['select', 3, undefined],
+    ['検索つき', 3, { type: 'select', options: PEOPLE, search: true }],
+    ['複数', 4, undefined],
+    ['時刻の一覧', 5, undefined],
+  ])('renderOption が undefined を返した候補は標準の中身(2.8.0): %s', async (_name, col, editor) => {
+    const columns = editor ? baseColumns.map((column, index) => (index === col ? { ...column, editor } : column)) : baseColumns;
+    await expectParity({
+      features,
+      // ハイライトの候補だけ描く(↑ ↓ で描く候補が入れ替わる)。
+      props: (framework) =>
+        props({ columns, renderOption: (ctx: GridOptionContext) => (ctx.active ? (optionFor(framework)(ctx) as never) : undefined) }),
+      steps: async (ctx) => {
+        await openAt(ctx, 0, col);
+        ctx.snapshot('開いた');
+        const check = () => {
+          const rows = Array.from(document.querySelectorAll('.ssg-select-editor-popover [role="option"]'));
+          expect(rows.length).toBeGreaterThan(2);
+          expect(rows.every((row) => row.textContent !== '')).toBe(true);
+          expect(rows.filter((row) => row.querySelector('.my-option'))).toHaveLength(1);
+          expect(rows.filter((row) => row.classList.contains('ssg-select-editor-option--custom'))).toHaveLength(1);
+        };
+        check();
+        await press(ctx, 'ArrowDown');
+        ctx.snapshot('↓');
+        check();
+      },
+    });
+  });
 });

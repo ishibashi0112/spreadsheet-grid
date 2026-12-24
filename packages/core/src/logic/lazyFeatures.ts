@@ -182,6 +182,57 @@ export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly stri
 export const resolveNeededLazyFeatures = (props: LazyFeatureNeedProps): LazyFeatureName[] =>
   LAZY_FEATURE_NAMES.filter((name) => NEEDS[name](props));
 
+// 追加(2.8.0 / 2.1〜2.7 の総点検 L1-02): 最初の描画に関係しない機能です(人が操作したときに初めて効く)。表はこれらを待たずに描き、
+//   届いたら差し込みます(ref も最初の effect から使える)。
+const BACKGROUND_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new Set<LazyFeatureName>([
+  'find',
+  'findReplace',
+  'richCopy',
+  'scrollHint',
+  'imeDirectInput',
+  'selectSearch',
+  'dateTimeEditors',
+  'print',
+  'standardContextMenu',
+  'fillHandle',
+  'contextMenu',
+]);
+
+export type LazyFeatureWait = {
+  // 届くまで表を描かない(表ができた後なら loading を立てる)か。
+  blocked: boolean;
+  // 届くまで編集を始めさせないか(エディタの機能。無いまま開くと別のエディタになるため)。
+  editPaused: boolean;
+  // 検索(と置換)がまだ届いていないか(その間に呼ばれた openFind() は、届いたら開く)。
+  findPending: boolean;
+};
+
+// 足りない機能を、待ち方に分けます。
+export const resolveLazyFeatureWait = (missing: readonly LazyFeatureName[]): LazyFeatureWait => ({
+  blocked: missing.some((name) => !BACKGROUND_FEATURES.has(name)),
+  editPaused: missing.includes('selectSearch') || missing.includes('dateTimeEditors'),
+  findPending: missing.includes('find') || missing.includes('findReplace'),
+});
+
+// 追加(2.8.0 / L1-06・L2-04): 骨組みに出す行の数です(表ができたときに下の中身が動かないよう、出す行の数に合わせる)。行の数が
+//   分からない(サーバーの行・まだ 0 行)ときは undefined = 本体の見える高さから決めます。
+export const resolveLazyPlaceholderRowCount = (props: {
+  rows?: readonly unknown[] | undefined;
+  dataSource?: unknown;
+  pagination?: unknown;
+}): number | undefined => {
+  const count = props.dataSource == null ? (props.rows?.length ?? 0) : 0;
+  if (count === 0) {
+    return undefined;
+  }
+  const options = props.pagination;
+  if (!isSet(options)) {
+    return count;
+  }
+  const pageSize = isObject(options) && typeof options.pageSize === 'number' ? options.pageSize : 50;
+  return Math.min(count, Math.max(1, Math.floor(pageSize)));
+};
+
 // 追加(2.7.1 / 2.1〜2.7 の総点検 L1-01・L2-01): 読めないと書く値や書ける所の意味が変わる機能です(行の検査・未保存の追跡・ラベル行・
 //   木の集計・結合した行への書き込み・配列や時刻の値のエディタ・サーバーの行)。どれかを読めなかった表は、その機能なしで値を
 //   書かせず読み取り専用にします(これまでは検査や追跡が黙って外れた表をそのまま編集できた)。
@@ -220,12 +271,13 @@ export type LazyFeatureLoader<N extends string, P> = {
   // 読み込んだ機能の部品(読み込むたびに新しいオブジェクト。読み込みが無ければ同じ参照)。
   getSnapshot: () => Readonly<Partial<Record<N, P>>>;
   subscribe: (listener: () => void) => () => void;
-  // 名前の機能を読みます(読み込み済みは読まない)。1 つでも失敗したら reject(読めたものは入る)。
+  // 名前の機能を読みます(読み込み済みは読まない)。失敗した機能は少し待って 1 回だけ読み直します。1 つでも失敗したら reject(読めたものは入る)。
   load: (names: readonly N[]) => Promise<void>;
 };
 
 export const createLazyFeatureLoader = <N extends string, P>(
   loaders: { readonly [K in N]: () => Promise<P> },
+  retryDelayMs = 1000,
 ): LazyFeatureLoader<N, P> => {
   const store = createValueStore<Readonly<Partial<Record<N, P>>>>({} as Readonly<Partial<Record<N, P>>>);
   const pending = new Map<N, Promise<void>>();
@@ -235,16 +287,22 @@ export const createLazyFeatureLoader = <N extends string, P>(
     }
     let promise = pending.get(name);
     if (promise === undefined) {
-      promise = loaders[name]().then(
-        (part) => {
-          pending.delete(name);
-          store.setSnapshot({ ...store.getSnapshot(), [name]: part });
-        },
-        (error: unknown) => {
-          pending.delete(name);
-          throw error;
-        },
-      );
+      promise = loaders[name]()
+        // 追加(2.8.0): 一時的に通信が切れただけのことが多いので、少し待って 1 回だけ読み直します。
+        .catch(async () => {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+          return loaders[name]();
+        })
+        .then(
+          (part) => {
+            pending.delete(name);
+            store.setSnapshot({ ...store.getSnapshot(), [name]: part });
+          },
+          (error: unknown) => {
+            pending.delete(name);
+            throw error;
+          },
+        );
       pending.set(name, promise);
     }
     return promise;

@@ -7,7 +7,7 @@
 //   - featureComponent: 機能の部品の Solid の部品を、部品が後から届いたら差し替えて描きます。
 import { createMemo, dynamicComponent, untrack } from 'solid-js';
 import type { ValidComponent } from 'solid-js';
-import type { FeatureSwap } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
+import type { FeatureSwap, LazyHostState } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import type { SolidGridFeatures } from '../features/types';
 
 export type GridFeatureSource = {
@@ -16,6 +16,10 @@ export type GridFeatureSource = {
   // 追加(段 7): エンジンの部品を差し替える仕組み(core engine/featureSwap)。出どころが持ってくるので、出どころの無い全部入りと
   //   createSpreadsheetGrid の初期 JS には入りません。
   featureSwap: FeatureSwap;
+  // 追加(2.8.0): 機能が届くまで編集を始めさせないか(読んだときの値)。
+  editPaused: () => LazyHostState['editPaused'];
+  // 検索の機能を読んでいる間か(その間の openFind() は届いたら開く)。
+  findPending: () => LazyHostState['findPending'];
 };
 
 // 作るのは memo の計算の中です(作ったものの effect や片付けはその memo が持ち、部品が替わると前のものを片付けてから作り直す。
