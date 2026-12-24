@@ -203,7 +203,7 @@ export type GridApiArgs<T extends object> = {
   viewRowCount: number;
   // グループ行を除くデータ行数(行選択件数用)と、グループツリー(一括開閉 / getGroupRows 用。無効時 null)。
   leafRowCount: number;
-  groupTree: GroupTree<T> | null;
+  groupTree: GroupTree | null;
   rowMetrics: RowMetrics;
   paneLayout: GridPaneLayout<T>;
   orderedColumns: GridColumn<T>[];

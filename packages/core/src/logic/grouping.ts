@@ -1,5 +1,4 @@
 import type { GridColumn, GridGroupRow, GridRowKey } from '../model/gridTypes.unbound';
-import type { BuiltinAggAccumulator } from './aggregation';
 import type { RowOrder } from './filtering';
 
 // 追加(grouping ①): 行グルーピングの純ロジックです。パイプラインの sorted order を入力に、
@@ -59,68 +58,78 @@ export const collectGroupingColumns = <T extends object,>(
   aggColumns: columns.filter((column) => column.aggFunc != null),
 });
 
-// グループツリーのノードです。groupRow 以外は構築・確定用の実装詳細です(公開バレルには
-//   出しません)。leafSourceIndexes は最下層ノードのみ非空です。
-export type GroupTreeNode<T> = {
+// グループツリーのノードです(公開バレルには出しません)。leafSourceIndexes は最下層ノードのみ非空です。
+//   変更(総点検 PF-02): 組み立ての途中の値は logic/groupTreeBuild の中だけに持ち、ノードは作った後に書き換えません。
+export type GroupTreeNode = {
   groupRow: GridGroupRow;
-  children: GroupTreeNode<T>[];
-  childIndex: Map<string, GroupTreeNode<T>>;
-  leafSourceIndexes: number[];
-  accumulators: BuiltinAggAccumulator[];
-  customValues: (unknown[] | null)[];
-  customRows: T[];
+  children: GroupTreeNode[];
+  leafSourceIndexes: Int32Array;
 };
 
-export type GroupTree<T> = {
-  roots: GroupTreeNode<T>[];
+export type GroupTree = {
+  roots: GroupTreeNode[];
   groupCount: number;
+  // グループと行の並びの印です。集計値だけが変わった木では前の木と同じオブジェクトです(表示の順を作り直さない)。
+  shape: object;
 };
+
+const NO_LEAVES = new Int32Array(0);
 
 // 開閉適用後の表示リストです(エンコード仕様はファイル冒頭コメント参照)。
 export type GroupedDisplay = {
   displayOrder: RowOrder;
   // displayOrder の負値からの参照先です(表示順 = DFS 順)。
   groups: GridGroupRow[];
+  // この表示を作った木の並びの印と開閉の状態(次の展開で並びを使い回せるかを見る)。
+  shape: object;
+  collapsedGroupKeys: ReadonlySet<string>;
 };
 
 // 開閉状態を適用して表示リストへ展開します。collapsed なグループは「グループ行自身は表示・
 //   配下(子グループ / leaf)は非表示」です。groups には表示されるグループ行のみが
 //   表示順(DFS 順)で入ります。
-export const flattenGroupTree = <T,>(
-  tree: GroupTree<T>,
+//   変更(総点検 PF-02): previous(前の表示)を渡すと、並びの印と開閉の状態が前と同じ(集計値だけが変わった)なら
+//   displayOrder は前の配列のままにして、グループ行だけを差し替えます。
+export const flattenGroupTree = (
+  tree: GroupTree,
   collapsedGroupKeys: ReadonlySet<string>,
+  previous?: GroupedDisplay | null,
 ): GroupedDisplay => {
-  const out: number[] = [];
   const groups: GridGroupRow[] = [];
+  // グループごとの leaf(閉じたグループと上の階層は空)。先に数を数えて、ちょうどの長さの配列を 1 回だけ作ります。
+  const leaves: Int32Array[] = [];
+  let length = 0;
 
-  const emit = (node: GroupTreeNode<T>): void => {
+  const visit = (node: GroupTreeNode): void => {
     groups.push(node.groupRow);
-    out.push(-groups.length);
-    if (collapsedGroupKeys.has(node.groupRow.groupKey)) {
-      return;
-    }
-    if (node.children.length > 0) {
-      for (const child of node.children) {
-        emit(child);
-      }
-      return;
-    }
-    for (const sourceIndex of node.leafSourceIndexes) {
-      out.push(sourceIndex);
+    const collapsed = collapsedGroupKeys.has(node.groupRow.groupKey);
+    const sources = collapsed ? NO_LEAVES : node.leafSourceIndexes;
+    leaves.push(sources);
+    length += 1 + sources.length;
+    if (!collapsed) {
+      node.children.forEach(visit);
     }
   };
-  for (const root of tree.roots) {
-    emit(root);
-  }
+  tree.roots.forEach(visit);
 
-  return { displayOrder: Int32Array.from(out), groups };
+  if (previous && previous.shape === tree.shape && previous.collapsedGroupKeys === collapsedGroupKeys) {
+    return { ...previous, groups };
+  }
+  const displayOrder = new Int32Array(length);
+  let at = 0;
+  leaves.forEach((sources, index) => {
+    displayOrder[at] = -index - 1;
+    displayOrder.set(sources, at + 1);
+    at += 1 + sources.length;
+  });
+  return { displayOrder, groups, shape: tree.shape, collapsedGroupKeys };
 };
 
 // ツリー内の全グループ行を DFS 順で返します(命令的 API getGroupRows / 一括開閉用。
 //   開閉状態に関わらず全件です)。
-export const collectAllGroupRows = <T,>(tree: GroupTree<T>): GridGroupRow[] => {
+export const collectAllGroupRows = (tree: GroupTree): GridGroupRow[] => {
   const groupRows: GridGroupRow[] = [];
-  const walk = (node: GroupTreeNode<T>): void => {
+  const walk = (node: GroupTreeNode): void => {
     groupRows.push(node.groupRow);
     for (const child of node.children) {
       walk(child);
@@ -133,13 +142,13 @@ export const collectAllGroupRows = <T,>(tree: GroupTree<T>): GridGroupRow[] => {
 };
 
 // ツリー内の全 groupKey を DFS 順で返します(「すべて折りたたむ」等の一括開閉操作用)。
-export const collectAllGroupKeys = <T,>(tree: GroupTree<T>): string[] =>
+export const collectAllGroupKeys = (tree: GroupTree): string[] =>
   collectAllGroupRows(tree).map((groupRow) => groupRow.groupKey);
 
 // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-1): 元の行の位置を含むグループの groupKey を上から順に返します
 //   (どのグループにも無ければ空 = 絞り込みで外れた行)。revealRow が閉じたグループを開くのに使います。
-export const findGroupKeyPath = <T,>(tree: GroupTree<T>, sourceIndex: number): string[] => {
-  const walk = (nodes: GroupTreeNode<T>[], path: string[]): string[] | null => {
+export const findGroupKeyPath = (tree: GroupTree, sourceIndex: number): string[] => {
+  const walk = (nodes: GroupTreeNode[], path: string[]): string[] | null => {
     for (const node of nodes) {
       const next = [...path, node.groupRow.groupKey];
       if (node.children.length === 0) {

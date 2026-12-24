@@ -7,6 +7,15 @@
 //   - 読むときは、そのまま持っている配列を写して差分を当てます(100 万行で数ミリ秒)。差分にした配列がまだどこかで使われていれば
 //     (WeakRef で見て)その配列をそのまま返すので、親が持っている配列なら今までどおり同じ配列が戻ります。
 //   - 行のオブジェクトをその場で書き換えた配列は、書き換えた後の中身で覚えます(今までも同じ配列を持っていたので同じ)。
+// 変更(総点検 PF-01 / 2.8.0): 大きな配列の比べ(100 万行で約 10ms)は、編集や元に戻すのその場ではなく、ブラウザが暇なときに
+//   行います。それまでは前の配列もそのまま持ちます(DEFER_LIMIT 個まで。超えたら古いものからその場で差分にする)。
+import { scheduleIdleTask } from '../utils/scheduler';
+
+// この行の数までは、その場で比べます(1ms もかからない)。
+const DEFER_MIN_ROWS = 20_000;
+const DEFER_LIMIT = 4;
+const DEFER_TIMEOUT_MS = 500;
+
 export type HistoryRows<T> = {
   readonly length: number;
   // そのまま持っている配列(差分にしたら null)。
@@ -36,12 +45,15 @@ const arrayOf = <T,>(snapshot: HistoryRows<T>): T[] | undefined => snapshot.full
 
 export const createHistoryRowsStore = <T,>(): HistoryRowsStore<T> => {
   let head: HistoryRows<T> | null = null;
+  // まだ差分にしていない前の head と、その 1 つ新しい配列(古い順)。
+  let pending: { old: HistoryRows<T>; base: HistoryRows<T> }[] = [];
+  let cancelIdle: (() => void) | null = null;
 
   // 前の head(old)を、新しい head(base)との差分にします。長さが違う / 半分より多く違うときはそのまま持ちます。
-  const demote = (old: HistoryRows<T> | null, base: HistoryRows<T>) => {
-    const rows = old?.full;
+  const demote = (old: HistoryRows<T>, base: HistoryRows<T>) => {
+    const rows = old.full;
     const baseRows = base.full;
-    if (old === null || old === base || !rows || !baseRows || rows.length !== baseRows.length) {
+    if (!rows || !baseRows || rows.length !== baseRows.length) {
       return;
     }
     const length = rows.length;
@@ -59,13 +71,36 @@ export const createHistoryRowsStore = <T,>(): HistoryRowsStore<T> => {
     old.full = null;
   };
 
+  // 待っている分を、keep 個を残して古い順に差分にします(新しい側の配列がまだそのまま残っているうちに比べる)。
+  const demotePending = (keep: number) => {
+    while (pending.length > keep) {
+      const { old, base } = pending[0];
+      pending.shift();
+      demote(old, base);
+    }
+  };
+
   const adopt = (snapshot: HistoryRows<T>, rows: T[]) => {
     const old = head;
     snapshot.full = rows;
     snapshot.weak = null;
     snapshot.patch = null;
     head = snapshot;
-    demote(old, snapshot);
+    // また head になった配列は差分にしません(元に戻すで戻した配列)。
+    pending = pending.filter((item) => item.old !== snapshot);
+    if (old === null || old === snapshot) {
+      return;
+    }
+    pending.push({ old, base: snapshot });
+    if (rows.length <= DEFER_MIN_ROWS) {
+      demotePending(0);
+      return;
+    }
+    demotePending(DEFER_LIMIT);
+    cancelIdle ??= scheduleIdleTask(() => {
+      cancelIdle = null;
+      demotePending(0);
+    }, DEFER_TIMEOUT_MS);
   };
 
   const capture = (rows: T[]): HistoryRows<T> => {
@@ -107,6 +142,9 @@ export const createHistoryRowsStore = <T,>(): HistoryRowsStore<T> => {
     adopt,
     is,
     reset: () => {
+      cancelIdle?.();
+      cancelIdle = null;
+      pending = [];
       head = null;
     },
   };
