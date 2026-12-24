@@ -91,6 +91,34 @@ describe('serverSideRowModel', () => {
     expect(getRows).toHaveBeenCalledTimes(2);
   });
 
+  // 追加(2.7.1 / R3-04): 見えている範囲の外を、範囲を動かさずに読む口。
+  it('isLoading.loadMore は見えていないブロックを読み、見えているブロックを残し、範囲が動いても止まらない', async () => {
+    const { dataSource, getRows } = makeDataSource({ initialRowCount: 1000, total: 1000 });
+    const args = { dataSource: { ...dataSource, maxCachedBlocks: 3 }, rowKeyGetter: (row: Row) => row.v, query: {} as never, queryKey: 'q' };
+    const controller = createServerSideRowModel<Row>(args);
+    controller.update(args);
+    controller.requestRange(0, 20);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(controller.isRowLoaded(0)).toBe(true);
+    for (const from of [100, 300, 500, 700, 900]) {
+      const done = controller.isLoading.loadMore?.(from);
+      controller.requestRange(0, 21);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await done).toBe(true);
+      expect(controller.isRowLoaded(from)).toBe(true);
+      expect(controller.isRowLoaded(0)).toBe(true);
+    }
+    expect(getRows.mock.calls.every(([params]) => !params.signal.aborted)).toBe(true);
+    // 取り直し・片付けでも、待っている人は解放される。
+    const waiting = controller.isLoading.loadMore?.(100);
+    controller.dispose();
+    expect(await waiting).toBe(true);
+    controller.update(args);
+    controller.requestRange(0, 1000);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await controller.isLoading.loadMore?.(500)).toBe(false);
+  });
+
   // 追加(監査 C-7): 失敗ブロックはスクロール(可視窓の変化)では再要求せず、retryFailedBlocks で取り直す。
   it('失敗ブロックはスクロールでは再要求せず onLoadError も 1 回だけ。retryFailedBlocks で取り直す', async () => {
     let fail = true;

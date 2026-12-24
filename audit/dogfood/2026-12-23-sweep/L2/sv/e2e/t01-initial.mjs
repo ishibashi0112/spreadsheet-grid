@@ -1,0 +1,16 @@
+// 最初の表示: 骨組みが出るか、ref のタイミング、読んだファイル、知らせ
+import { open, waitGrid, sleep, short, solidNotices } from './lib.mjs'
+const { browser, page, consoleMsgs, errors, requests } = await open('/')
+await waitGrid(page)
+await sleep(3000)
+const log = await page.evaluate(() => window.__log)
+console.log('log', JSON.stringify(log))
+console.log('rows', await page.locator('.ssg-root [role="row"][aria-rowindex]').count())
+console.log('ssg-root count', await page.locator('.ssg-root').count())
+const pkgReq = requests.filter((u) => u.includes('spreadsheet-grid'))
+console.log('grid files', pkgReq.length)
+for (const u of pkgReq) console.log('  ', short(u))
+console.log('notices', JSON.stringify(solidNotices(consoleMsgs), null, 1))
+console.log('errors', errors)
+await page.screenshot({ path: '/tmp/dogfood-lazy/solid-vite-shots/01-initial.png' })
+await browser.close()

@@ -1,0 +1,2 @@
+const http=require('http'),fs=require('fs'),path=require('path'),zlib=require('zlib');const T={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css'}
+http.createServer((q,r)=>{let p=q.url.split('?')[0];if(p.endsWith('/'))p+='index.html';const f=path.join(__dirname,'../min/dist',p);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[path.extname(f)]||'text/plain','content-encoding':'gzip'});r.end(zlib.gzipSync(fs.readFileSync(f)))}).listen(5619)

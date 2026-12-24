@@ -5386,8 +5386,10 @@ export type SpreadsheetGridHandle<T extends object> = {
    * `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` =
    * 検査で断られた(`message` に理由)/ `'unchanged'` / `'noTextForm'` =
    * 今の値がオブジェクトのセルで、書くとオブジェクトでなくなる(文字からオブジェクトを作る
-   * `parseClipboardValue` / `setValue` が列に無い。2.6.0 から。それまでは文字で上書きしていた))、
-   * `marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの
+   * `parseClipboardValue` / `setValue` が列に無い。2.6.0 から。それまでは文字で上書きしていた。
+   * `custom` エディタの列でも同じ。`Date`・`toString` を持つクラスの値・中身の無い `[]` / `{}`
+   * のセル、空にする値、チェックボックスの列への真偽は書く))、`marked`
+   * は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの
    * `{ rowKey, columnKey, message }`(画面ではセルに印)、`saved` は serverSide
    * で書き戻したときだけの `Promise<boolean>`(保存できたら `true`、失敗して表の値を元に戻したら
    * `false`)。`options.dryRun: true` は書かずに同じ結果(`written` は書くセルの数)

@@ -1,0 +1,7 @@
+const { open } = require('./lib.cjs');
+(async () => { for (const [n, vp, dark] of [['wide-light', { width: 1400, height: 900 }, 0], ['wide-dark', { width: 1400, height: 900 }, 1], ['n-light', { width: 390, height: 844 }, 0], ['n-dark', { width: 390, height: 844 }, 1]]) { const g = await open({ viewport: vp }); const { page } = g; if (dark) await page.evaluate(() => document.documentElement.classList.add('dark')); await g.wait(300);
+ const S = async (x) => { await g.wait(250); await g.shot(`${n}-${x}`); }; await S('0');
+ await g.focus('D-0002', 'due'); await page.keyboard.press('F2'); await S('cal'); await g.key('Escape'); await g.key('Escape');
+ await g.focus('D-0002', 'owner'); await page.keyboard.press('F2'); await S('sel'); await g.key('Escape'); await g.key('Escape');
+ await g.focus('D-0002', 'title'); await page.keyboard.press('Shift+F10'); await S('ctx'); await g.key('Escape'); await page.keyboard.press('Shift+F2'); await S('note'); await g.key('Escape'); await page.keyboard.press('Control+h'); await S('find'); await g.key('Escape');
+ await g.focus('D-0002', 'rank'); await page.keyboard.press('Alt+ArrowDown'); await S('colmenu'); await g.key('Escape'); await page.evaluate(() => window.__app.grid.current.openAdvancedFilter()); await S('adv'); console.log(n, g.logs, await page.evaluate(() => document.documentElement.scrollWidth + '/' + innerWidth)); await g.browser.close(); } })();

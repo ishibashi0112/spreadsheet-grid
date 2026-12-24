@@ -1,0 +1,1 @@
+import * as O from 'olds/locales/en'; import * as N from 'news/locales/en'; export { O, N }

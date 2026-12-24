@@ -1,0 +1,18 @@
+import { open, waitGrid, sleep, short, solidNotices } from './lib.mjs'
+const { browser, page, consoleMsgs, errors, requests } = await open('/')
+await waitGrid(page)
+await sleep(2500)
+requests.length = 0
+await page.click('#btn-print')
+await sleep(2000)
+console.log('requests', requests.filter((u) => /lazy-chunks|assets/.test(u)).map(short))
+const dlg = page.locator('dialog[open]')
+console.log('dialog', await dlg.count(), (await dlg.innerText().catch(() => '')).replace(/\s+/g, ' '))
+const buttons = await dlg.locator('button').allInnerTexts()
+console.log('buttons', buttons)
+await page.screenshot({ path: '/tmp/dogfood-lazy/solid-vite-shots/08-print-confirm.png' })
+await dlg.locator('button').last().click()
+await sleep(5000)
+console.log('frames', page.frames().length, 'log', JSON.stringify(await page.evaluate(() => window.__log.filter((e) => e.kind === 'print'))))
+console.log('notices', JSON.stringify(solidNotices(consoleMsgs).map((m) => m.text.split('\n')[0])), errors)
+await browser.close()

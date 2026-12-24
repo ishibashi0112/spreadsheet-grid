@@ -1,0 +1,28 @@
+// 操作ごとの GC 後のヒープ(状態を戻した後に何が残るか)
+const { open, heap, settle, openColumnMenu, clickMenuItem } = require('./lib.cjs')
+;(async () => {
+  const [url, label] = process.argv.slice(2)
+  const { browser, page, cdp } = await open(url, { width: 1400, height: 900 })
+  await page.goto(url)
+  const cellOf = (key, n) => page.locator(`[role=row]:not(.ssg-pinned-row):not(.ssg-total-row) .ssg-body-cell[data-ssg-col-key="${key}"]`).nth(n)
+  await cellOf('temp', 3).waitFor({ timeout: 180000 }); await settle(page, 5); await page.waitForTimeout(1000)
+  const r = []
+  const h = async (s) => { await page.waitForTimeout(800); r.push([s, +((await heap(cdp)) / 1e6).toFixed(1)]) }
+  await h('load')
+  await page.locator('button:has-text("状態を保存")').click()
+  await openColumnMenu(page, 'temp'); await clickMenuItem(page, /降順で並び替え/); await settle(page, 5); await h('sort temp')
+  await openColumnMenu(page, 'sensor'); await clickMenuItem(page, /昇順で並び替え/); await settle(page, 5); await h('sort sensor')
+  await page.locator('button:has-text("状態を戻す")').click(); await settle(page, 5); await h('state reset')
+  const b = await cellOf('pressure', 2).boundingBox(); await page.mouse.click(b.x + 5, b.y + 5)
+  await page.keyboard.press('Control+f'); await page.keyboard.type('S-1234')
+  await page.waitForFunction(() => /\d+ \/ \d+|0 件/.test(document.querySelector('.ssg-find-bar')?.textContent ?? ''), null, { timeout: 60000 }).catch(() => {})
+  await h('find done'); await page.keyboard.press('Escape'); await h('find closed')
+  await page.locator('label:has-text("グループ化") input').check(); await page.waitForTimeout(500); await page.locator('button:has-text("先頭へ")').click(); await page.locator('[data-ssg-group-row]').first().waitFor({ timeout: 20000, state: 'attached' }).catch(async () => { await page.screenshot({ path: 'shots/memprobe-group-' + label + '.png' }); console.log(label, 'group rows not found; checked=', await page.locator('label:has-text("グループ化") input').isChecked(), 'top=', (await page.locator('.ssg-bar--top').innerText()).replace(/\s+/g, ' ').slice(0, 80)) }); await settle(page, 5); await h('group on')
+  await page.locator('label:has-text("グループ化") input').uncheck(); await settle(page, 5); await h('group off')
+  const g = page.locator('input[aria-label="グローバルフィルター"]'); await g.fill('S-12'); await page.waitForTimeout(6000); await h('global filter')
+  await g.fill(''); await page.waitForTimeout(4000); await h('global cleared')
+  for (let i = 0; i < 3; i++) { const c = await cellOf('humidity', 2 + i).boundingBox(); await page.mouse.click(c.x + 5, c.y + 5); await page.keyboard.type(String(50 + i)); await page.keyboard.press('Enter'); await page.waitForTimeout(600) }
+  await h('3 edits')
+  console.log(label, JSON.stringify(r))
+  await browser.close()
+})().catch((e) => { console.error('MEMPROBE FAIL', e.message); process.exit(1) })

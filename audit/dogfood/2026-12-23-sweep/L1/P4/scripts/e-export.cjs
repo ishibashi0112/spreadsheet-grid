@@ -1,0 +1,25 @@
+const { open, sleep, waitLoaded, serverLog } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleMsgs } = await open()
+  const out = {}
+  const ex = (opts) => page.evaluate((o) => { const d = window.__grid.current.getExportData(o); return { rows: d.rows.length, unloaded: d.unloadedRows, firstKey: d.rowKeys?.[0], lastKey: d.rowKeys?.at(-1), cols: d.columns.map((c) => c.key).join(',') } }, opts)
+  try {
+    await waitLoaded(page)
+    await sleep(300)
+    out.initial = await ex({ includeRowKeys: true })
+    await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollTop = 36 * 1000 })
+    await sleep(2500)
+    await waitLoaded(page)
+    out.afterScroll = await ex({ includeRowKeys: true })
+    out.rangeFrom0 = await ex({ includeRowKeys: true, rows: { start: 0, count: 2000 } })
+    out.rangeFrom950 = await ex({ includeRowKeys: true, rows: { start: 950, count: 200 } })
+    out.rangeFrom150 = await ex({ includeRowKeys: true, rows: { start: 150, count: 10 } })
+    out.selection = await page.evaluate(() => { window.__grid.current.selectRange({ start: { row: 0, col: 0 }, end: { row: 1100, col: 2 } }); return null })
+    await sleep(200)
+    out.sel = await ex({ scope: 'selection', includeRowKeys: true })
+    out.csvLen = await page.evaluate(() => { try { const t = window.__grid.current.getCsv?.() ; return t ? t.length : 'no getCsv' } catch (e) { return String(e) } })
+  } catch (e) { out.error = String(e.stack || e) }
+  out.console = consoleMsgs.filter((m) => !m.includes('[vite]') && !m.includes('React DevTools') && !m.includes('find の replace'))
+  console.log(JSON.stringify(out, null, 1))
+  await browser.close()
+})()

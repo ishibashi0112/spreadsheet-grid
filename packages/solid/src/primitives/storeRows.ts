@@ -36,7 +36,13 @@
 //   (行は同じオブジェクトか、項目が同じ値。配列とふつうのオブジェクトは中まで、Date は時刻で比べる)。
 //   もう 1 つ、Solid 2.0.5 の store は、前に持っていた行と同じオブジェクトを reconcile で戻すと値が戻りません(行のプロキシを
 //   読んだ後に別のオブジェクトで書き、元のオブジェクトで戻したとき。元に戻すで初めの行を戻すのがこれ)。store のときは、
-//   今の行に無い行を写して渡します(prepareEmit)。
+//   前に持っていた行を写して渡します(prepareEmit)。
+//
+//   修正(2.7.1 / 2.1〜2.7 の総点検 C2-03): 写して渡した行は、グリッドの中では写す前の行(元に戻すで戻した初めの行など)として
+//   読むので、次の編集でその「前に持っていた行」をそのまま渡してしまい、戻したはずの値が復活していました(直す → 直す → 元に
+//   戻す → 別の行を編集)。写して渡した行を控え、渡し直すときは控えた写しを渡します。
+//   写すのは「前に渡して、その後の編集で外れた行」だけにしました(これまでは今の行に無い行すべて。利用者の action の中の書き込みが
+//   保留の間は、今の行を写して渡すとその書き込みを古い値で上書きしていた)。
 import { $PROXY, $TRACK, createMemo, createRoot, deep, getOwner, onCleanup, runWithOwner, snapshot, untrack } from 'solid-js';
 
 // store のプロキシか(Solid の store のプロキシは $PROXY を持つ)。
@@ -226,12 +232,17 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
   // 追加(1.16.1 / CS5-05): グリッドが渡した配列(古い順)と、前に返した配列。
   let emitted: (readonly unknown[])[] = [];
   let lastResult: readonly unknown[] | undefined;
+  // 追加(2.7.1 / C2-03): グリッドの行 → 最後に写して渡した行(store が持っているのは写した方)。
+  const handedCopies = new WeakMap<object, unknown>();
+  // 追加(2.7.1 / C2-03): グリッドの編集で行の並びから外れた行(store が前に持っていた行)と、最後に渡した配列(写す前)。
+  const retired = new WeakSet<object>();
+  let lastEmitted: readonly unknown[] = [];
   // store を読んでいるか(signal のときは控えない。古い配列を持ち続けないため)。
   let storeMode = false;
-  // 渡す配列を控え、今の行(前に返した配列)に無い行を写して渡します。Solid 2.0.5 の store は、前に持っていた行と同じ
-  //   オブジェクトを reconcile で戻すと、その後に書いた値のまま残します(元に戻すで初めの行を戻しても画面が戻らない)。写した
-  //   行なら別のオブジェクトとして中身を比べて書くので戻ります。今の行と同じオブジェクトは中身も同じなので写しません(行の
-  //   並べ替えなどは同じ配列のまま渡る)。控えるのは写す前の配列なので、戻ってきた中身は写す前の配列として読みます。
+  // 渡す配列を控え、前に持っていた行を写して渡します。Solid 2.0.5 の store は、前に持っていた行と同じオブジェクトを reconcile で
+  //   戻すと、その後に書いた値のまま残します(元に戻すで初めの行を戻しても画面が戻らない)。写した行なら別のオブジェクトとして
+  //   中身を比べて書くので戻ります。前に写して渡した行はその写しを、ほかの行はそのまま渡します(写した行が無ければ、行の並べ替え
+  //   などは同じ配列のまま渡る)。控えるのは写す前の配列なので、戻ってきた中身は写す前の配列として読みます。
   const prepareEmit = (rows: T[]): T[] => {
     if (!storeMode) {
       return rows;
@@ -240,17 +251,28 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
     if (emitted.length > MAX_EMITTED_ROWS) {
       emitted.shift();
     }
-    const current = new Set<unknown>(lastResult ?? []);
+    const next = new Set<unknown>(rows);
+    for (const before of [lastEmitted, lastResult ?? []]) {
+      for (const row of before) {
+        if (!next.has(row) && typeof row === 'object' && row !== null) {
+          retired.add(row);
+        }
+      }
+    }
+    lastEmitted = rows;
     let copied: T[] | null = null;
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index] as T;
-      if (current.has(row)) {
+      if (typeof row !== 'object' || row === null) {
         continue;
       }
-      const copy = copyRow(row);
-      if (copy !== row) {
+      if (retired.delete(row)) {
+        handedCopies.set(row, copyRow(row));
+      }
+      const handed = (handedCopies.get(row) as T | undefined) ?? row;
+      if (handed !== row) {
         copied ??= rows.slice();
-        copied[index] = copy;
+        copied[index] = handed;
       }
     }
     return copied ?? rows;
@@ -337,6 +359,7 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
       if (top === null || !isSolidStore(value)) {
         storeMode = false;
         lastResult = undefined;
+        lastEmitted = [];
         emitted = [];
         return value;
       }

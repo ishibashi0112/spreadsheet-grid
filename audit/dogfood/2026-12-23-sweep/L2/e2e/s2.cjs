@@ -1,0 +1,28 @@
+const {launch,sleep}=require('./lib.cjs');const fs=require('fs');const crypto=require('crypto')
+;(async()=>{const b=await launch({}),res={},shots={}
+for(const [port,e] of [[5613,'full'],[5614,'lazy']]){const ctx=await b.newContext({viewport:{width:1200,height:760},reducedMotion:'reduce'});await ctx.grantPermissions(['clipboard-read','clipboard-write']);const p=await ctx.newPage();const L=[];p.on('console',m=>L.push(m.text().slice(0,200)));p.on('pageerror',x=>L.push('PE '+x.message.slice(0,200)))
+await p.goto(`http://127.0.0.1:${port}/`);await p.locator('.ssg-body-row[data-row-key="1"]').first().waitFor();await sleep(1200)
+const R=res[e]={},S=shots[e]={};const cell=(k,c)=>p.locator(`.ssg-body-row[data-row-key="${k}"] [data-ssg-col-key="${c}"]`).first()
+const step=async(n,f)=>{let err='';try{await f()}catch(x){err=x.message.split('\n')[0]}await sleep(350);const o=await p.evaluate(()=>({state:document.querySelector('[data-app-state]').textContent,active:document.activeElement?.className+'|'+document.activeElement?.getAttribute('aria-label'),html:document.body.innerHTML.replace(/\b(id|for|aria-\w+)="[^"]*(cl-|_|:)[^"]*"/g,'').replace(/<!--.*?-->/g,'').replace(/_hk="[^"]*"/g,''),text:document.body.innerText}));R[n]={err,...o};S[n]=await p.screenshot();if(/menu|note|find-open/.test(n))fs.writeFileSync(`out/s2.${e}.${n}.png`,S[n])}
+await step('start',async()=>{})
+await step('menu-cell',()=>cell(3,'inspector').click({button:'right'}))
+await step('menu-key',async()=>{await p.keyboard.press('ArrowDown');await p.keyboard.press('ArrowDown')})
+await step('insert-below',()=>p.getByRole('menuitem',{name:/下に行を挿入/}).click())
+await step('undo',()=>p.keyboard.press('Control+z'))
+await step('menu-filter',async()=>{await cell(1,'machine').click({button:'right'});await p.getByRole('menuitem',{name:/絞り込/}).first().click()})
+await step('colmenu',async()=>{await cell(1,'machine').click();await p.keyboard.press('Alt+ArrowDown')})
+await step('colmenu-first',async()=>{await p.keyboard.press('Enter')})
+await step('esc',async()=>{await p.keyboard.press('Escape');await p.keyboard.press('Escape')})
+await step('note-open',async()=>{await cell(1,'comment').click();await p.keyboard.press('Shift+F2')})
+await step('note-save',async()=>{await p.keyboard.type('要確認');await p.locator('[data-app-note-save]').click()})
+await step('note-remove',async()=>{await cell(1,'comment').click();await p.keyboard.press('Shift+F2');await sleep(200);await p.locator('[data-app-note-remove]').click()})
+await step('find-open',async()=>{await p.keyboard.press('Control+f');await sleep(150);await p.keyboard.type('油')})
+await step('find-next',async()=>{await p.keyboard.press('Enter');await p.keyboard.press('Enter')})
+await step('find-replace-open',async()=>{await p.locator('[data-app-find-toggle]').click();await sleep(150);await p.locator('.app-find-row').nth(1).locator('input').first().fill('オイル')})
+await step('replace-all',async()=>{await p.locator('[data-app-find-all]').click();await sleep(400)})
+await step('find-close',()=>p.locator('[data-app-find-close]').click())
+await step('undo2',()=>p.keyboard.press('Control+z'))
+await step('copy-paste',async()=>{await cell(4,'machine').click();await p.keyboard.press('Shift+ArrowDown');await p.keyboard.press('Control+c');await cell(6,'machine').click();await p.keyboard.press('Control+v')})
+R.logs=L;await ctx.close()}
+for(const n of Object.keys(res.full)){if(n==='logs'){console.log('logs',JSON.stringify(res.full.logs),JSON.stringify(res.lazy.logs));continue}const a=res.full[n],z=res.lazy[n];const d=['err','state','active','text','html'].filter(k=>a[k]!==z[k]);const same=Buffer.compare(shots.full[n],shots.lazy[n])===0;console.log(n,d.length?'違い '+d:'同じ','画像',same?'同じ':'違う',a.err||'',z.err||'');if(d.includes('html')||!same){fs.writeFileSync(`out/s2d.${n}.full.html`,a.html.replace(/></g,'>\n<'));fs.writeFileSync(`out/s2d.${n}.lazy.html`,z.html.replace(/></g,'>\n<'));fs.writeFileSync(`out/s2d.${n}.full.png`,shots.full[n]);fs.writeFileSync(`out/s2d.${n}.lazy.png`,shots.lazy[n])}}
+await b.close()})()

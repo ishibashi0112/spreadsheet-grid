@@ -10,7 +10,7 @@
 //   - select の列は候補の値か名前(前後の空白を除く)に合う値だけ。候補に無い値は notOption(allowFreeText の列は書く。
 //     parseClipboardValue のある列はその結果)。loadOptions の列は候補を手元で引けないので、列定義の候補に無い値は
 //     値としてそのまま書く(別視点のレビュー M-6。これまではすべて notOption だった)。複数選択は値の配列か、区切りでつないだ文字。
-//   - 今の値がオブジェクト(Date を除く)で、書いた後の値がオブジェクトでなくなる書き込みは noTextForm(2.6.0。文字で上書きして
+//   - 今の値がオブジェクト(Date と、toString を持つクラスの値を除く。2.7.1 で人の書き込みとそろえた)で、書いた後の値がオブジェクトでなくなる書き込みは noTextForm(2.6.0。文字で上書きして
 //     行のデータを壊していた)。文字からオブジェクトを作る parseClipboardValue / setValue のある列はそのまま書く。空にするのは可。
 //   - 入力の検査(validationMode: 'reject')で断られる値は invalid、今と同じ値は unchanged。'mark' の列で検査に掛かる値は
 //     書いて、そのメッセージを invalidMessage で返す(結果の marked。別視点のレビュー M-5)。
@@ -157,14 +157,18 @@ export const resolveCellValueWrite = <T extends object,>(params: ResolveCellValu
   if (unchanged) {
     return { action: 'skip', reason: 'unchanged' };
   }
-  if (losesObjectValue(column, row, nextValue)) {
+  // 変更(2.7.1 / 総点検 U1-02): 空にする書き込み(チェックボックスの列では false になる)と、チェックボックスの列への真偽は、
+  //   Delete・チェックの操作と同じく書きます。
+  const clears = params.value === null || params.value === undefined || params.value === '';
+  const checks = editor?.type === 'checkbox' && typeof params.value === 'boolean';
+  if (!clears && !checks && losesObjectValue(column, row, nextValue)) {
     return {
       action: 'skip',
       reason: 'noTextForm',
       message: 'This cell holds an object, and the app has not said how to make one from text, so text cannot be written here.',
     };
   }
-  const decision = decideCellWrite(column, row, nextValue, validationTexts);
+  const decision = decideCellWrite(column, row, nextValue, validationTexts, clears || checks);
   if (decision.action === 'reject') {
     return { action: 'skip', reason: 'invalid', message: decision.message };
   }

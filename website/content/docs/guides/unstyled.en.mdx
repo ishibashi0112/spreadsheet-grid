@@ -69,6 +69,9 @@ Write it under your own class, set with `className`. Colors set as tokens also r
 .my-grid {
   /* colors as tokens */
   --ssg-accent: #0f766e;
+  --ssg-accent-strong: #115e59;
+  --ssg-panel-accent: #0f766e; /* the selected thing in popups */
+  --ssg-panel-accent-bg: #ccfbf1;
   --ssg-selection-fill: rgb(15 118 110 / 0.1);
   --ssg-header-bg: #ecfdf5;
   --ssg-header-text: #065f46;
@@ -86,6 +89,7 @@ Write it under your own class, set with `className`. Colors set as tokens also r
 .my-grid .ssg-total-cell { font-weight: 700; }
 ```
 
+- The selection color in popups (filters, menus, the calendar and so on) comes from `--ssg-panel-accent` / `--ssg-panel-accent-bg` / `--ssg-panel-accent-text` (`--ssg-accent-strong` by default) / `--ssg-panel-accent-contrast`, not from `--ssg-accent`.
 - Tokens written under your own class beat the default dark colors. If the grid also goes dark (for example with `theme="class"`), write the dark colors too (`.dark .my-grid { --ssg-header-bg: …; }`).
 - `.ssg-header-cell` is on the column headers and also on the top-left cell, the row numbers, column group cells and header filter cells. To style the column header row only (the column headers and the top-left cell), use `.ssg-header-row > .ssg-header-cell`; for column headers only, `.ssg-header-row > .ssg-header-cell:not(.ssg-corner-cell)`.
 - Total row cells (`.ssg-total-cell`) also have `.ssg-body-cell`. With equal specificity, write the total row's look after `.ssg-body-cell`.

@@ -1,0 +1,1 @@
+{"compilerOptions":{"module":"esnext","moduleResolution":"bundler","target":"es2022","lib":["es2023","dom","dom.iterable"],"strict":true,"exactOptionalPropertyTypes":true,"noEmit":true,"skipLibCheck":false,"jsx":"preserve","jsxImportSource":"solid-js","types":[]},"files":["s0.tsx","s2.tsx","s3.tsx","s4.tsx"]}

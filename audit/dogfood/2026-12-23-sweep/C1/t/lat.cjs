@@ -1,0 +1,5 @@
+const { open } = require('./lib.cjs');
+(async () => { const g = await open(); const { page } = g; const out = [];
+ await page.evaluate(() => { const t = {}; window.__t = t; document.addEventListener('keydown', () => { t.k = performance.now(); }, true); const o = navigator.clipboard.write.bind(navigator.clipboard); navigator.clipboard.write = (x) => { t.call = performance.now(); const p = o(x); p.then(() => { t.done = performance.now(); }); return p; }; const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (x) => { t.call = performance.now(); const p = w(x); p.then(() => { t.done = performance.now(); }); return p; }; });
+ for (const [a, b, c, d] of [['D-0001', 'status', 'D-0001', 'rank'], ['D-0002', 'due', 'D-0002', 'done'], ['D-0001', 'status', 'D-0020', 'done']]) for (let i = 0; i < 5; i++) { await g.range(a, b, c, d); await g.wait(300); await page.keyboard.press('Control+c'); await g.wait(900); out.push(await page.evaluate(() => [Math.round(__t.call - __t.k), Math.round(__t.done - __t.call)].join('+'))); }
+ console.log('keydown→呼ぶ + 呼ぶ→書き終わり(ms)', out.join(' ')); await g.browser.close(); })();

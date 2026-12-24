@@ -7,6 +7,7 @@
 //     undo / redo / handleRowsChange は最新 args のスナップショット(rows / selection / activeCell)を使います。
 //   - onUndoRedoStateChange は canUndo / canRedo のどちらかが変わったときだけ呼びます(初期状態
 //     false / false は通知しない = 従来の契約)。
+import { isUnadoptedChangeExpired } from '../logic/unadoptedChange';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
@@ -239,6 +240,18 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   let lastNotified: UndoRedoState = { canUndo: false, canRedo: false };
   // 追加(1.1.0 / AP-14): 最後に onRowsChange へ渡した rows(次の描画で update が来るまで)。applyRows の関数の形の prev。
   let pendingRows: T[] | null = null;
+  let pendingSince = 0;
+  // 変更(2.7.1 / 総点検 R1-01): 渡してから時間が過ぎても親が描かない rows は、親が断ったものとして土台にしません。
+  const notePending = (rows: T[]) => {
+    pendingRows = rows;
+    pendingSince = Date.now();
+  };
+  const latestRows = (rendered: T[]): T[] => {
+    if (pendingRows !== null && isUnadoptedChangeExpired(pendingSince)) {
+      pendingRows = null;
+    }
+    return pendingRows ?? rendered;
+  };
   // 追加(1.1.0 / AP-14): 履歴を消さずに外からの更新(undoable: false)を入れたか。入れていない間の元に戻す / やり直しは
   //   これまでどおり履歴の rows をそのまま戻す(1.0 と同じ)。
   let rebaseNeeded = false;
@@ -465,7 +478,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       notifyUndoRedoState();
       noteRedoUi(entry);
     }
-    pendingRows = nextRows;
+    notePending(nextRows);
     args.onGridRowsChange?.(prevRows, nextRows);
     args.onRowsChange(nextRows);
   };
@@ -488,8 +501,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         stack = { ...stack, past: [...stack.past.slice(0, -1), { ...top, after: snapshots.capture(nextRows) }] };
       }
     }
-    const amendedRows = pendingRows ?? args.rows;
-    pendingRows = nextRows;
+    const amendedRows = latestRows(args.rows);
+    notePending(nextRows);
     args.onGridRowsChange?.(amendedRows, nextRows);
     args.onRowsChange(nextRows);
   };
@@ -498,7 +511,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     if (args === null || !args.onRowsChange) {
       return;
     }
-    const prevRows = pendingRows ?? args.rows;
+    const prevRows = latestRows(args.rows);
     const nextRows = Array.isArray(next) ? next : next(prevRows);
     if (options?.undoable !== false) {
       // 修正(1.14.0): 関数の形で同じ配列を返したとき(何も変えなかった)は、履歴に空の変更を積まず、onRowsChange も呼びません
@@ -513,7 +526,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       selfEmittedRows = nextRows;
       rebaseNeeded = true;
     }
-    pendingRows = nextRows;
+    notePending(nextRows);
     args.onRowsChange(nextRows);
   };
 
@@ -552,8 +565,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     stack = result.stack;
     const restoredRows = result.rows;
     selfEmittedRows = restoredRows;
-    const currentRows = pendingRows ?? args.rows;
-    pendingRows = restoredRows;
+    const currentRows = latestRows(args.rows);
+    notePending(restoredRows);
     args.onGridRowsChange?.(currentRows, restoredRows);
     args.onRowsChange(restoredRows);
     if (result.snapshot.rowKeys && args.rowLocator && result.snapshot.activeCell !== null) {
@@ -604,7 +617,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     // 変更(1.1.0 / AP-14 の見直し): 外からの更新の直後(親が描き直す前)の元に戻すで、その更新を消さないよう
     //   最後に渡した行から戻します。
-    const current = pendingRows ?? args.rows;
+    const current = latestRows(args.rows);
     // 今の rows を覚えてから(外からの更新を挟んでいれば、前の head はこの rows との差分になる)戻す先を読みます。
     const currentRows = entry === undefined ? null : snapshots.capture(current);
     const target = resolveTarget(entry, current);

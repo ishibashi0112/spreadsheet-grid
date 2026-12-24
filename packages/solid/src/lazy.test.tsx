@@ -375,6 +375,59 @@ describe('/lazy の入口(Solid 版)', () => {
     expect(logs).toHaveLength(1);
   });
 
+  it('L1-01 / L2-01: 行の検査を読めなかった表は読み取り専用、サーバーの行の機能を読めなかった表は読み込み中のまま', async () => {
+    vi.doMock('./features/rowEdit', () => {
+      throw new Error('network');
+    });
+    vi.doMock('./features/serverSide', () => {
+      throw new Error('network');
+    });
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const onRowsChange = vi.fn();
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={() => 'だめ'}
+        onRowsChange={onRowsChange}
+        height={300}
+      />
+    ));
+    await testing.waitFor(() => {
+      flush();
+      expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    });
+    grid?.setCellValues([{ rowKey: 1, columnKey: 'name', value: '書けた' }]);
+    grid?.startEditing(0, 0);
+    flush();
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    expect(onRowsChange).not.toHaveBeenCalled();
+    expect(logs.filter((message) => message.includes('読み取り専用'))).toHaveLength(1);
+
+    const server = mount(() => (
+      <SpreadsheetGrid<Row>
+        rows={[]}
+        dataSource={{ getRows: async () => ({ rows, totalRowCount: 3 }) }}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        height={300}
+      />
+    ));
+    await testing.waitFor(() => {
+      flush();
+      expect(logs.some((message) => message.includes('serverSide'))).toBe(true);
+    });
+    flush();
+    expect(server.container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(server.container.textContent).not.toContain('表示する行がありません');
+  });
+
   // 変更(段 9 / R2-03): 表の機能セットは使う機能だけ(React 版と同じ)。前はページで読んだすべての機能を入れていて、別の表が
   //   機能を読むたびに、その機能を使わない表もエンジンの部品と導く関数を作り直していた(行の並べ替えもやり直す)。
   it('別の表が読んだ機能はこの表に入れず(並べ替えをやり直さない)、使い始めたらその場で差し込む', async () => {

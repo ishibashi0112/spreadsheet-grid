@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2023","lib":["ES2023","DOM","DOM.Iterable"],"module":"ESNext","moduleResolution":"bundler","jsx":"react-jsx","strict":true,"exactOptionalPropertyTypes":true,"noUnusedLocals":true,"verbatimModuleSyntax":true,"skipLibCheck":false,"noEmit":true,"types":["vite/client","vitest/globals"]},"include":["src"]}

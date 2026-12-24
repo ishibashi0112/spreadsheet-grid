@@ -9,6 +9,7 @@
 //   - 命令的 API 由来のスクロールは、クランプ後の位置が実際に変わるときだけ markApiScroll を呼びます
 //     (scroll イベントの source:'api' 判定用。位置不変の scrollTo は scroll イベントを発火しないため)。
 //   - update 前(マウント前)にメソッドが呼ばれた場合は、旧 apiStateRef=null と同じく安全な既定値を返します。
+import { isUnadoptedChangeExpired } from '../logic/unadoptedChange';
 import type {
   CellCoord,
   DetailRowOptions,
@@ -91,6 +92,7 @@ import {
   type CellWriteDraft,
 } from '../utils/permissions';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
+import type { ServerSideLoading } from '../controllers/serverSideRowModel';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
@@ -270,7 +272,7 @@ export type GridApiArgs<T extends object> = {
   // 追加(監査 C-7): retryServerSideLoads() の委譲先(失敗ブロックだけの再取得)。
   serverSideRetryFailed: () => void;
   // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-4): サーバーから読んでいる間か(getRowCounts の loading)。
-  serverSideLoading?: (() => boolean) | undefined;
+  serverSideLoading?: ServerSideLoading | undefined;
   // getInvalidCells / エクスポートの rowKey 解決(source index 基準)。
   resolvedRowKeyGetter: (row: T, sourceRowIndex: number) => GridRowKey;
   // exportCsv / getExportData の対象行フィルタ。
@@ -536,6 +538,10 @@ export const createGridApi = <T extends object,>(
   // 追加(2.2.0 の実アプリの点検 D3-04): rowKeyGetter の無い表で insertRows / deleteRows が行を変え、まだ描かれていない間の rows
   //   (描かれたら null)。その間は行のキーの位置を引き直せないので、dryRun も本番と同じに 'busy' を返します。
   let unrenderedRowsChange: T[] | null = null;
+  let unrenderedSince = 0;
+  // 変更(2.7.1 / 総点検 R1-02): 親が断った変更(時間が過ぎても描かれない)では 'busy' にしません(logic/unadoptedChange)。
+  const isRowsChangeUnrendered = (rows: T[]): boolean =>
+    unrenderedRowsChange === rows && !isUnadoptedChangeExpired(unrenderedSince);
   // 追加(1.9.0 の点検 T3-02 / T6-09): 打っている途中の検索の移動で開いた親と、開いた直後の開閉の状態。
   let transientOpened: { keys: GridRowKey[]; state: GridTreeOpenState | undefined } | null = null;
   const warnedTreeMethods = new Set<string>();
@@ -2523,7 +2529,7 @@ export const createGridApi = <T extends object,>(
       if (dryRun) {
         // 変更(2.2.0 の実アプリの点検 D3-04): 本番と同じに、キーの無い表で前の変更がまだ描かれていなければ 'busy'。
         //   marked のキーは確かめのために作った行(表には入らない)のキーです(ドキュメントに書く。D4-05)。
-        if (anchorSource !== undefined && !source.keyed && unrenderedRowsChange === s.rows) {
+        if (anchorSource !== undefined && !source.keyed && isRowsChangeUnrendered(s.rows)) {
           return blocked('busy');
         }
         return { inserted: newRows.length, rowKeys: [], skipped, marked };
@@ -2579,6 +2585,7 @@ export const createGridApi = <T extends object,>(
       });
       if (!source.keyed) {
         unrenderedRowsChange = s.rows;
+        unrenderedSince = Date.now();
       }
       // 足した行のうち今の表示にある最初の行のセルを、描いた後に選びます(人が打っている間は選ばない)。
       const first = rowKeys[0];
@@ -2628,7 +2635,7 @@ export const createGridApi = <T extends object,>(
       if (dryRun) {
         // 変更(2.2.0 の実アプリの点検 D3-04): 本番と同じに、キーの無い表で前の変更がまだ描かれていなければ 'busy'(描く前の行を
         //   返していた)。
-        if (s.rowInsertDelete?.keyed === false && unrenderedRowsChange === s.rows) {
+        if (s.rowInsertDelete?.keyed === false && isRowsChangeUnrendered(s.rows)) {
           return { deleted: 0, rows: [], skipped, reason: 'busy' };
         }
         const rows: T[] = [];
@@ -2698,6 +2705,7 @@ export const createGridApi = <T extends object,>(
       }
       if (deleted > 0 && !keyed) {
         unrenderedRowsChange = s.rows;
+        unrenderedSince = Date.now();
       }
       // 最初の行(表示の順)の位置のセルを 1 つ(行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
       //   変更(2.2.0 の実アプリの点検 D1-04 / D4-02): ほかのページの行ならそのページへ替えて、描いた後に選びます(insertRows と

@@ -6,6 +6,14 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.dev/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 本番のビルドで、見出しのフィルター欄(`headerFilters`)と固定列のある表に非同期の行が届くと、例外が出てページ全体の反応が止まっていました(1.21.1 から)。
+- 行を `createStore` で持つ表で、行を消して元に戻した後に別のセルを直すと、元に戻したはずの値が復活し、未保存の一覧にも出ませんでした。
+- 行を `createStore` で持つ表で、保存の `action` を待つ間に表を編集すると、`action` の中で書いた値が前の値で上書きされていました。
+
 ## 2.7.0 — 2026-12-23
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 2.7.0)。

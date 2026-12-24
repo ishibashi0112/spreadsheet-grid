@@ -33,7 +33,7 @@ export type UseServerSideRowModelResult<T extends object> = {
   loadError: ServerSideLoadErrorState | null;
   retryFailedBlocks: () => void;
   // 追加(1.14.0): サーバーから読んでいる間か(getRowCounts の loading)。
-  isLoading: () => boolean;
+  isLoading: ServerSideRowModelController<T>['isLoading'];
   canUpdateRows: boolean;
   applyCellEdits: (edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number;
   writeError: ServerSideWriteErrorState | null;

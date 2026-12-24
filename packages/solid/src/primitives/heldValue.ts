@@ -10,5 +10,7 @@ import { createMemo } from 'solid-js';
 
 export function createHeldValue<V>(source: () => V | null | undefined | false): () => V {
   const held = createMemo<V | undefined>((previous) => source() || previous);
-  return held as () => V;
+  // 修正(2.7.1 / 2.1〜2.7 の総点検 C2-01): 今の値が真ならそれを返します。非同期の行が <Loading> の中で届くとき、<Show> の when は
+  //   新しい値で開いているのに、同じ読み取りの held はまだ前の値(undefined)を返すことがあり、中の部品が例外で止まっていました。
+  return () => source() || (held() as V);
 }

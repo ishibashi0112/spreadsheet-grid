@@ -1,0 +1,11 @@
+const { chromium } = require('playwright')
+;(async () => { const b = await chromium.launch(); const run = async (l, f, fn) => { const p = await b.newPage(); const c = []; p.on('console', (m) => /\[[A-Z_]{6,}\]/.test(m.text()) && c.push(m.text().split('\n')[0].slice(0, 330))); p.on('pageerror', (e) => c.push('PAGEERROR ' + e.message)); await p.goto(`http://localhost:5634/?src=signal&f=${f}`); await p.waitForSelector('.ssg-body-row'); await p.waitForTimeout(400); const k = (r, col = 'name') => p.locator(`[data-row-key=${r}] [data-ssg-col-key=${col}]`); await fn(p, k); await p.waitForTimeout(300); console.log(l, `(${f})`, c.length ? '' : 'なし'); for (const x of new Set(c)) console.log('    ', x); await p.close() }
+ const ins = (p) => p.evaluate(() => { for (let i = 0; i < 5; i++) { grid.insertRows({ values: [{ name: 'x' + i }], before: 'r7' }); flush() } })
+ for (const f of ['', 'page']) await run('insertRows ×5', f, ins)
+ await run('右クリックで行の挿入 ×5', '', async (p, k) => { for (let i = 0; i < 5; i++) { await k('r2').click({ button: 'right' }); await p.getByRole('menuitem', { name: /下に行を挿入/ }).click(); await p.waitForTimeout(80) } })
+ await run('入力行 ×5', 'new', async (p) => { for (let i = 0; i < 5; i++) { await p.evaluate(() => { grid.focusNewRow(); flush() }); await p.waitForTimeout(80); await p.keyboard.type('n' + i); await p.keyboard.press('Enter'); await p.waitForTimeout(80) } })
+ await run('列の固定 ×6', '', async (p, k) => { for (let i = 0; i < 6; i++) { await p.evaluate((x) => { grid.autoSizeColumn?.('name'); flush() }, i); await p.waitForTimeout(50) } })
+ await run('fill 編集と範囲', 'fill', async (p, k) => { for (let i = 0; i < 6; i++) { await k('r' + i).dblclick(); await p.keyboard.type('a'); await p.keyboard.press('Enter'); await k('r2').click(); await p.waitForTimeout(50) } })
+ await run('fill 行を消す ×5', 'fill', async (p, k) => { for (let i = 9; i > 4; i--) { await k('r' + i).click(); await p.evaluate((i) => { grid.deleteRows(['r' + i]); flush() }, i); await p.waitForTimeout(60) } })
+ await run('fill 並べ替え', 'fill', async (p, k) => { await k('r3').click(); for (let i = 0; i < 6; i++) { await p.evaluate((i) => { grid.applyState({ sort: [{ columnKey: 'name', direction: i % 2 ? 'asc' : 'desc' }] }); flush() }, i); await p.waitForTimeout(60) } })
+ await b.close() })().catch((e) => console.log(e.message))

@@ -156,7 +156,7 @@ export const getInvalidMessage = <T extends object,>(
 //   'reject' は検証 NG 時に書き込み自体を拒否します。row は書き込み前の行です。
 // 変更(2.7.0): 値がオブジェクトのセルを文字や数で上書きする書き込みは、validationMode に関係なく拒否します
 //   (logic/objectValueGuard)。fromApp = 値を利用側のコードが決めた書き込み(custom エディタの ctx.commit・renderCell の
-//   ctx.setValue・fillRow・getFillValue)は、意図した値なのでこの守りを通しません(validate の検査は今までどおり)。
+//   ctx.setValue・fillRow・getFillValue)と空にする書き込み(Delete。チェックボックスの列では false が入る)は、意図した値なのでこの守りを通しません(validate の検査は今までどおり)。
 export const decideCellWrite = <T extends object,>(
   column: GridColumn<T>,
   row: T,

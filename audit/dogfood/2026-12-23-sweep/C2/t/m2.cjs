@@ -1,0 +1,2 @@
+const { chromium } = require('playwright')
+;(async () => { const b = await chromium.launch(); const vs = process.argv[2].split(','); for (const v of vs) for (const qs of process.argv.slice(3)) { const p = await b.newPage(); const e = []; p.on('pageerror', (x) => e.push(x.message)); await p.goto(`http://localhost:5633/dist-${v}/?${qs}`); await p.waitForTimeout(1500); console.log(v, qs, '行', await p.locator('.ssg-body-row').count(), e.slice(0, 1)); await p.close() } await b.close() })()

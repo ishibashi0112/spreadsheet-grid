@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GridColumn } from '../model/gridTypes.unbound';
-import { blocksObjectOverwrite } from './objectValueGuard';
+import { clearCellsInSelection } from './clearCells';
+import { blocksObjectOverwrite, bringsObjectIntoText } from './objectValueGuard';
 import { decideCellWrite, decideCommitWrite } from './validation';
 
 type Person = { id: number; name: string };
@@ -92,6 +93,48 @@ describe('オブジェクトの値の守り(2.7.0)', () => {
     expect(decideCellWrite(column(), row, '佐藤', undefined, true)).toEqual({ action: 'write' });
     expect(decideCommitWrite(column({ editor: { type: 'custom', render: () => null } }), row, '佐藤')).toEqual({ action: 'write' });
     expect(decideCommitWrite(column(), row, '佐藤').action).toBe('reject');
+  });
+
+  // 2.7.1(2.1〜2.7 の総点検)
+  it('FX-01: 別の realm で作られたただのオブジェクトも守る', () => {
+    // iframe のオブジェクトと同じ形: いちばん元が別の realm の Object.prototype(toString も別の関数)。
+    const foreignObjectPrototype = Object.create(null, { toString: { value: () => '[object Object]' } }) as object;
+    const foreign = Object.assign(Object.create(foreignObjectPrototype), tanaka) as object;
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: foreign }, '佐藤')).toBe(true);
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: Object.create(foreignObjectPrototype) }, '佐藤')).toBe(false);
+  });
+
+  it('U1-04: 中身の無い配列とオブジェクトは止めない', () => {
+    for (const owner of [[], {}, Object.create(null)]) {
+      expect(blocksObjectOverwrite(column(), { id: 1, owner }, '佐藤')).toBe(false);
+    }
+    expect(blocksObjectOverwrite(column(), { id: 1, owner: new Map([['a', 1]]) }, 'x')).toBe(true);
+  });
+
+  it('C1-02: 複数選択の列でも [object Object] は書かない', () => {
+    const multi = column({ editor: { type: 'select', multiple: true, options: [{ value: 'a', label: 'A' }] } });
+    expect(blocksObjectOverwrite(multi, { id: 1, owner: ['a'] }, [String(tanaka)])).toBe(true);
+    expect(blocksObjectOverwrite(multi, { id: 1, owner: ['a'] }, ['b'])).toBe(false);
+  });
+
+  it('U1-03: チェックボックスの列のオブジェクトは Delete で空(false)にできる', () => {
+    const { nextRows } = clearCellsInSelection<Row>({
+      rows: [row],
+      resolveSourceIndex: (index) => index,
+      columns: [column({ editor: { type: 'checkbox' } })],
+      selection: null,
+      activeCell: { row: 0, col: 0 },
+      viewRowCount: 1,
+      canWriteCell: () => true,
+    });
+    expect(nextRows[0]?.owner).toBe(false);
+  });
+
+  it('R1-03: ほかの列のオブジェクトを、文字のセルへは写さない(空のセルと setValue の列へは写す)', () => {
+    expect(bringsObjectIntoText(column(), { id: 1, owner: '文字' }, tanaka)).toBe(true);
+    expect(bringsObjectIntoText(column(), { id: 1, owner: '' }, tanaka)).toBe(false);
+    expect(bringsObjectIntoText(column({ setValue: (r) => r }), { id: 1, owner: '文字' }, tanaka)).toBe(false);
+    expect(bringsObjectIntoText(column(), { id: 1, owner: '文字' }, new Date(0))).toBe(false);
   });
 
   it('開発時の知らせは列ごとに 1 回', () => {

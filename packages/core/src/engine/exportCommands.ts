@@ -22,6 +22,7 @@ import { collectGroupingColumns, flattenGroupTree, isGroupOrderValue } from '../
 import { createGroupSubtotalLineGetter, type GroupSubtotalLine } from '../logic/groupExport';
 import { labelExportCellText, serializeRowsToCsv, type LabelExportLine, type TreeExportCell } from '../logic/exportCsv';
 import { buildGridExportData } from '../logic/exportData';
+import { setExportInternals } from '../logic/exportInternals';
 import { buildTotalRowExportLine } from '../logic/totalRow';
 import type { PrintSource, PrintSourceRow } from '../logic/printDocument';
 import { buildColumnGroupExportRows, type ColumnGroupExportCell } from '../logic/columnGroupCells';
@@ -586,13 +587,21 @@ export const createExportCommands = <T extends object,>(
     const wantNotes = options?.includeNotes === true;
     const dataRows: number[] | null = wantSpans || wantNotes ? [] : null;
     const dataOutputs: number[] = [];
+    // 追加(2.7.1): 行のキーを出すときは、読んだ行と続きを読み込む口も控えます(AI エージェントの道具が使う。exportInternals)。
+    const rowObjects: (object | null)[] | null = options?.includeRowKeys === true ? [] : null;
+    const isRowUnloaded = resolveUnloaded(scope, resolved.joinedViewRow);
+    let unloadedAt = -1;
     const data = buildGridExportData({
-      onDataRow: dataRows
-        ? (rowIndex, outputIndex) => {
-            dataRows.push(rowIndex);
-            dataOutputs.push(outputIndex);
-          }
-        : undefined,
+      onDataRow:
+        dataRows || rowObjects
+          ? (rowIndex, outputIndex) => {
+              dataRows?.push(rowIndex);
+              dataOutputs.push(outputIndex);
+              if (rowObjects) {
+                rowObjects[outputIndex] = resolved.getRow(rowIndex) ?? null;
+              }
+            }
+          : undefined,
       getRow: resolved.getRow,
       startRow: resolved.startRow,
       endRow: resolved.endRow,
@@ -608,16 +617,30 @@ export const createExportCommands = <T extends object,>(
       separator: getArgs()?.localeTexts?.multiSelectSeparator,
       getRowKey: options?.includeRowKeys === true ? resolved.getRowKey : undefined,
       rowSlice,
-      isRowUnloaded: resolveUnloaded(scope, resolved.joinedViewRow),
+      isRowUnloaded: isRowUnloaded
+        ? (rowIndex) => {
+            const unloaded = isRowUnloaded(rowIndex);
+            if (unloaded) {
+              unloadedAt = rowIndex;
+            }
+            return unloaded;
+          }
+        : undefined,
     });
     const withGroups = groupRows ? { ...data, columnGroups: groupRows } : data;
     const withSpans =
       dataRows && wantSpans
         ? { ...withGroups, cellSpans: resolveExportCellSpans(resolved, exportColumns, dataRows, dataOutputs) }
         : withGroups;
-    return dataRows && wantNotes
-      ? { ...withSpans, notes: resolveExportNotes(resolved, exportColumns, dataRows, dataOutputs) }
-      : withSpans;
+    const output =
+      dataRows && wantNotes
+        ? { ...withSpans, notes: resolveExportNotes(resolved, exportColumns, dataRows, dataOutputs) }
+        : withSpans;
+    if (rowObjects) {
+      const loadMore = scope === 'view' && unloadedAt >= 0 ? getArgs()?.serverSideLoading?.loadMore : undefined;
+      setExportInternals(output, { rows: rowObjects, loadMore: loadMore && (() => loadMore(unloadedAt)) });
+    }
+    return output;
   };
 
   // 追加(1.21.0 / 印刷): 印刷の表の元。範囲の解決はエクスポートと同じで、画面に出ているもの(ラベル行・小計の行・固定行・

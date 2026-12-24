@@ -182,6 +182,40 @@ export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly stri
 export const resolveNeededLazyFeatures = (props: LazyFeatureNeedProps): LazyFeatureName[] =>
   LAZY_FEATURE_NAMES.filter((name) => NEEDS[name](props));
 
+// 追加(2.7.1 / 2.1〜2.7 の総点検 L1-01・L2-01): 読めないと書く値や書ける所の意味が変わる機能です(行の検査・未保存の追跡・ラベル行・
+//   木の集計・結合した行への書き込み・配列や時刻の値のエディタ・サーバーの行)。どれかを読めなかった表は、その機能なしで値を
+//   書かせず読み取り専用にします(これまでは検査や追跡が黙って外れた表をそのまま編集できた)。
+const WRITE_GUARD_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new Set<LazyFeatureName>([
+  'rowEdit',
+  'changeTracking',
+  'diffView',
+  'labelRow',
+  'treeData',
+  'cellSpan',
+  'multiSelect',
+  'dateTimeEditors',
+  'selectSearch',
+  'serverSide',
+]);
+
+// 読めなかった機能があるときに表をどう止めるか。サーバーの行を読む機能が無い表は、「表示する行がありません」と出すと行が無いように
+//   見えるので、読み込み中のままにします。
+export const resolveLostFeatureLock = (lost: readonly LazyFeatureName[]): { readOnly: boolean; loading: boolean } => ({
+  readOnly: lost.some((name) => WRITE_GUARD_FEATURES.has(name)),
+  loading: lost.includes('serverSide'),
+});
+
+// 読み込みの失敗の知らせです(本番でも出す。日本語の行と英語の行の 2 行)。
+export const reportLazyFeatureLoadError = (names: readonly LazyFeatureName[], error: unknown): void => {
+  const list = names.join(', ');
+  const { readOnly } = resolveLostFeatureLock(names);
+  console.error(
+    `[SpreadsheetGrid] 機能を読み込めませんでした(${list})。この表はその機能なしで描きます${readOnly ? '(誤った値を書かないよう、読み取り専用にします)' : ''}。\n` +
+      `[SpreadsheetGrid] Failed to load the feature(s) ${list}. This grid renders without them${readOnly ? ' and is read-only to avoid writing wrong values' : ''}.`,
+    error,
+  );
+};
+
 export type LazyFeatureLoader<N extends string, P> = {
   // 読み込んだ機能の部品(読み込むたびに新しいオブジェクト。読み込みが無ければ同じ参照)。
   getSnapshot: () => Readonly<Partial<Record<N, P>>>;

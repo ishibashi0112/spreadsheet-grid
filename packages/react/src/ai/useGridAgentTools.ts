@@ -21,6 +21,8 @@ import type { GridAiSchema } from '@ishibashi0112/spreadsheet-grid-core/internal
 export type UseGridAgentToolsOptions<T extends object> = GridAgentToolsOptions<T>;
 
 // 道具を実行した時点の最新のオプションを読む入れ物です(ref ではない。描画中には読まない)。
+const NO_CONFIRM =
+  'This needs a confirmation from the user, and the app no longer has a way to ask. Nothing was done. Tell the user to do it in the app.';
 const createLatestOptions = <T extends object,>(initial: GridAgentToolsOptions<T>) => {
   let latest = initial;
   return {
@@ -31,8 +33,13 @@ const createLatestOptions = <T extends object,>(initial: GridAgentToolsOptions<T
       const grid = latest.grid;
       return typeof grid === 'function' ? grid() : grid.current;
     },
-    confirm: (request: GridAgentConfirmRequest): boolean | Promise<boolean> =>
-      latest.confirm ? latest.confirm(request) : true,
+    // 変更(2.7.1 / 2.7 の総点検 R3-12): 道具を作ったときにあった confirm が無くなっていたら、聞かずに行わず断ります。
+    confirm: (request: GridAgentConfirmRequest): boolean | Promise<boolean> => {
+      if (!latest.confirm) {
+        throw new Error(NO_CONFIRM);
+      }
+      return latest.confirm(request);
+    },
     onToolCall: (call: GridAgentToolCall) => {
       latest.onToolCall?.(call);
     },

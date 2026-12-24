@@ -85,6 +85,12 @@ const screenTextOf = (cell: Element): string => {
     .join(' ');
 };
 
+// 追加(2.7.1): 何も描いていないセルか(文字も操作も絵も無い。グリッドの描いた部品のあるセルは数えない)。
+const isBlankCell = (cell: Element): boolean =>
+  screenTextOf(cell) === '' &&
+  cell.querySelector(`${CONTROLS}, svg, img, canvas, picture, video, progress, meter`) === null &&
+  ![...cell.querySelectorAll('*')].some((element) => isGridPart(element) || (element as HTMLElement).style?.cssText);
+
 const ROWS_PER_CALL = 100;
 
 /**
@@ -119,7 +125,7 @@ export const findAiGaps = async (
   }
 
   const ignored = new Set(options.ignoreColumns ?? []);
-  const actionTitles = tools.tools.flatMap((tool) => (tool.title === undefined ? [] : [normalize(tool.title)]));
+  const actionTitles = tools.tools.flatMap((tool) => normalize(tool.title ?? '') || []);
   const gaps = new Map<string, GridAiGap>();
   const add = (gap: GridAiGap) => {
     const id = `${gap.column}\n${gap.kind}\n${gap.kind === 'action' ? gap.screen : ''}`;
@@ -147,7 +153,8 @@ export const findAiGaps = async (
         }
         const screen = screenTextOf(cell);
         const index = read.columns?.indexOf(column) ?? -1;
-        if (screen === '') {
+        // 変更(2.7.1 / 2.7 の総点検 R3-18): 画面には何も出していないのに AI が文字を読むセルも知らせます。
+        if (screen === '' && (index < 0 || !isBlankCell(cell))) {
           continue;
         }
         if (index < 0) {
@@ -165,7 +172,7 @@ export const findAiGaps = async (
       }
       shown.delete(rowKey);
     }
-    if (read.more !== true) {
+    if (read.more !== true || (read.rows ?? []).length === 0) {
       break;
     }
   }

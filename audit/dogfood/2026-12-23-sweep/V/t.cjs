@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); await Promise.all(['202','270'].map(async (v) => {
+ const open = async () => { const p = await (await b.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })).newPage(); p.on('pageerror', e => console.log('PE', e.message)); await p.goto('http://localhost:5651/?v=' + v); await p.waitForSelector('[data-row-key=r4] [data-ssg-col-key=name]'); await p.waitForTimeout(200); return p; };
+ const cell = (p, r, c) => p.locator(`[data-row-key=${r}] [data-ssg-col-key=${c}]`);
+ for (const item of [/行を削除/, /内容を消す/]) { const p = await open(); await cell(p, 'r4', 'name').click({ button: 'right' }); await p.waitForTimeout(150);
+  await p.evaluate(() => app.setRows(r => [{ id: 'new', name: '割込', qty: 0, tags: [], who: null }, ...r])); await p.waitForTimeout(150);
+  const it = p.getByRole('menuitem', { name: item }).first(); if (!(await it.count())) { console.log(v, 'C2-04', item.source, '閉じた'); continue; }
+  await it.click(); await p.waitForTimeout(150); console.log(v, 'C2-04 r4 を右クリック', item.source, await p.evaluate(() => app.rows().filter(r => /^n|割込|^$/.test(r.name ?? '')).map(r => r.id + (r.name ? '' : '(空)')).slice(0, 7).join())); await p.context().close(); }
+ { const p = await open(); await cell(p, 'r4', 'qty').dblclick(); await p.waitForTimeout(100); await p.mouse.wheel(0, 100); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(100); console.log(v, 'C2-02 開いてホイール 1 回 4 →', await p.evaluate(() => app.rows()[4].qty)); }
+ { const p = await open(); const s = (l) => p.evaluate((l) => { const c = app.grid().getChanges(); return l + ' name=' + app.rows().find(r => r.id === 'r2')?.name + ' ' + JSON.stringify(c.rows.map(r => [r.rowKey, r.columnKeys, r.original.name])) + ' removed ' + c.removed?.length; }, l);
+  await cell(p, 'r2', 'name').click(); await p.keyboard.type('EDITED'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+  await cell(p, 'r2', 'name').click({ button: 'right' }); await p.getByRole('menuitem', { name: /行を削除/ }).click(); await p.waitForTimeout(100); console.log(v, 'C1-01', await s('消す'));
+  await p.evaluate(() => { app.grid().revertChanges(); app.grid().focus?.(); }); await p.waitForTimeout(100); console.log('  ', await s('revert')); for (const k of [1, 2, 3]) { await p.keyboard.press('Control+z'); await p.waitForTimeout(100); console.log('  ', await s('undo' + k)); } }
+ { const p = await open(); await cell(p, 'r3', 'who').click(); await p.keyboard.press('Control+c'); await p.waitForTimeout(100); await cell(p, 'r5', 'tags').click(); await p.keyboard.press('Control+v'); await p.waitForTimeout(150); console.log(v, 'C1-02', await p.evaluate(() => JSON.stringify(app.rows()[5].tags))); }
+ { const p = await open(); await p.evaluate(() => { window.refuse = true; app.grid().setCellValues([{ rowKey: 'r1', columnKey: 'name', value: 'BAD' }]); }); await p.waitForTimeout(200); await p.evaluate(() => { app.setRows(r => r); window.refuse = false; app.grid().setCellValues([{ rowKey: 'r4', columnKey: 'name', value: 'good' }]); }); await p.waitForTimeout(150); console.log(v, 'R1-01', await p.evaluate(() => app.rows().slice(0, 5).map(r => r.name).join())); }
+ })); await b.close(); })();

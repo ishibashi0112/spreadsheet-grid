@@ -1,0 +1,1 @@
+{"compilerOptions":{"module":"esnext","moduleResolution":"bundler","target":"es2022","lib":["es2023","dom","dom.iterable"],"strict":true,"exactOptionalPropertyTypes":false,"noEmit":true,"skipLibCheck":true,"jsx":"react-jsx","types":["react"]},"files":["u202/use.tsx"]}

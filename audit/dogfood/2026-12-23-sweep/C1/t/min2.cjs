@@ -1,0 +1,8 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const page = await b.newPage(); 
+ const run = async (name, steps) => { await page.goto('http://localhost:5623/?v=270'); await page.waitForSelector('.ssg-body-cell'); await page.waitForTimeout(300); console.log('== ' + name);
+  for (const [l, f] of steps) { await page.evaluate(f); await page.waitForTimeout(150); console.log('  ' + l.padEnd(26), await page.evaluate(() => { const c = app.ref.current.getChanges(); return JSON.stringify({ t: app.rows.find((r) => r.id === 'r2')?.t ?? '-', rows: c.rows.map((r) => [r.rowKey, r.columnKeys.join(), '保存済み=' + r.original.t]), add: c.added.map((r) => r.rowKey), rem: c.removed.map((r) => r.rowKey + ':' + (r.original ?? r.row).t) }); })); } };
+ const edit = ['直す', () => app.ref.current.applyRows((p) => p.map((r) => (r.id === 'r2' ? { ...r, t: 'EDITED' } : r)))]; const del = ['消す', () => app.ref.current.applyRows((p) => p.filter((r) => r.id !== 'r2'))]; const un = ['undo', () => app.ref.current.undo()], re = ['redo', () => app.ref.current.redo()];
+ const rev = ['revertChanges()', () => app.ref.current.revertChanges()], rk = ["revertChanges(['r2'])", () => app.ref.current.revertChanges(['r2'])], mk = ['markChangesSaved()', () => app.ref.current.markChangesSaved()];
+ await run('A 消すだけ(対照)', [edit, del, un, un]); await run('B 行を指定して取り消す', [edit, del, rk, un, un, ['保存を押したとする', () => app.ref.current.markChangesSaved()]]); await run('C 戻した後にもう 1 度取り消す', [edit, del, rev, un, un, un, rev]); await run('D 直さずに消した行', [del, rev, un, un, re, re]);
+ await run('E 消さずに取り消す(対照)', [edit, rev, un, un]); await run('F 消した後に保存', [edit, del, mk, un, un]); await run('G redo だけで戻る', [edit, del, rev, un, un, re, re]); await b.close(); })();

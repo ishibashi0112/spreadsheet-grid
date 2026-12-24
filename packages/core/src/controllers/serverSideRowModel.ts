@@ -83,6 +83,16 @@ export type ServerSideRowModelSnapshot<T extends object> = {
   refetching: boolean;
 };
 
+// 変更(2.7.1 / 2.7 の総点検 R3-04): 読み込み中かを返す関数に、見えている範囲の外を読む口(loadMore)を添えます(シェルは
+//   serverSideLoading としてそのまま渡すだけでよい)。loadMore は viewIndex から先の、まだ無いブロックをいくつか読み、終わる
+//   (失敗・取り直し・片付けを含む)と解決します。false は、見えている範囲だけでキャッシュがいっぱいで読めないとき。
+export type ServerSideLoading = {
+  (): boolean;
+  loadMore?: ((viewIndex: number) => Promise<boolean>) | undefined;
+};
+// loadMore で 1 度に読むブロックの数(サーバーへ一度に投げる数)。
+const LOAD_MORE_BLOCKS = 4;
+
 export type ServerSideRowModelController<T extends object> = {
   update: (args: ServerSideRowModelArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
@@ -92,7 +102,7 @@ export type ServerSideRowModelController<T extends object> = {
   refresh: () => void;
   retryFailedBlocks: () => void;
   // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-4): ブロックを読んでいる間か('keep' の取り直しで前の行を見せている間を含む)。
-  isLoading: () => boolean;
+  isLoading: ServerSideLoading;
   // 変更(1.14.0 / エージェントの道具の実アプリの点検 AT2-04): onSettled は書き戻しの決着(true = 保存できた、false = 失敗して
   //   元に戻した / 外した)。命令的 API の setCellValues が saved で返す。
   applyCellEdits: (edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number;
@@ -118,6 +128,9 @@ export const createServerSideRowModel = <T extends object,>(
   let rowKeyGetterForModel = initial.rowKeyGetter;
 
   const inFlight = new Map<number, AbortController>();
+  // 追加(2.7.1): loadMore が読んでいるブロックと、その終わりを待つ人。見えている範囲の外でも runFetch で止めません。
+  const extraBlocks = new Set<number>();
+  let extraWaiters: ((loaded: boolean) => void)[] = [];
   const failedBlocks = new Set<number>();
   // 追加(audit B-03): 件数が増えたときに「旧件数で末端だった部分ブロック」を入れておき、次に可視窓が
   //   求めたときに取り直します(取り直すまでは手元の行を表示し続ける)。キャッシュ済みでも fetchBlock は飛ばしません。
@@ -253,11 +266,25 @@ export const createServerSideRowModel = <T extends object,>(
     publish();
   };
 
+  const settleExtra = (): void => {
+    for (const blockIndex of extraBlocks) {
+      if (!inFlight.has(blockIndex)) {
+        extraBlocks.delete(blockIndex);
+      }
+    }
+    if (extraBlocks.size === 0 && extraWaiters.length > 0) {
+      const waiters = extraWaiters;
+      extraWaiters = [];
+      waiters.forEach((resolve) => resolve(true));
+    }
+  };
+
   const abortAll = () => {
     for (const [, controller] of inFlight) {
       controller.abort();
     }
     inFlight.clear();
+    settleExtra();
   };
 
   const clearTimer = () => {
@@ -353,7 +380,8 @@ export const createServerSideRowModel = <T extends object,>(
           syncLoadError();
           args.onLoadError?.(error, { startIndex, endIndex });
         }
-      });
+      })
+      .finally(settleExtra);
   };
 
   // 追加(アプリの再確認): 読み込み済みのブロックを出したまま取り直し対象にし、取得中のものは止めて、見えている範囲を取り直します。
@@ -370,7 +398,7 @@ export const createServerSideRowModel = <T extends object,>(
     const needed = computeBlockIndexes(start, end, blockSize, rowCount);
     const neededSet = new Set(needed);
     for (const [blockIndex, controller] of inFlight) {
-      if (!neededSet.has(blockIndex)) {
+      if (!neededSet.has(blockIndex) && !extraBlocks.has(blockIndex)) {
         controller.abort();
         inFlight.delete(blockIndex);
       }
@@ -403,6 +431,36 @@ export const createServerSideRowModel = <T extends object,>(
     // 追加(1.5.0): 見えている範囲が変わって、新しい行がもうそろっていれば差し替えます(並べ替えで先頭へ戻ったとき など)。
     settleStale();
     scheduleFetch();
+  };
+
+  // 追加(2.7.1): 見えている範囲の外を、表を動かさずに読みます。見えているブロックを先に最新へ寄せ、残りの枠に収まる数だけ
+  //   読むので、見えている行はキャッシュから外れません。
+  const loadMore = (viewIndex: number): Promise<boolean> => {
+    const visible = computeBlockIndexes(latestRange.start, latestRange.end, blockSize, rowCount);
+    const room = Math.min(maxBlocks - visible.length, LOAD_MORE_BLOCKS);
+    if (room <= 0) {
+      return Promise.resolve(false);
+    }
+    cache.touchBlocks(visible);
+    const end = Math.ceil(rowCount / blockSize);
+    let count = 0;
+    for (let blockIndex = Math.floor(viewIndex / blockSize); blockIndex < end && count < room; blockIndex += 1) {
+      if (cache.hasBlock(blockIndex)) {
+        continue;
+      }
+      if (failedBlocks.has(blockIndex)) {
+        break;
+      }
+      fetchBlock(blockIndex);
+      if (inFlight.has(blockIndex)) {
+        extraBlocks.add(blockIndex);
+      }
+      count += 1;
+    }
+    return new Promise((resolve) => {
+      extraWaiters.push(resolve);
+      settleExtra();
+    });
   };
 
   // キャッシュ破棄 + 失敗 / 書き戻し状態のクリア(queryKey 変化と refresh() の共通部)。
@@ -691,6 +749,19 @@ export const createServerSideRowModel = <T extends object,>(
     }
   };
 
+  const isLoading = (): boolean => {
+    if (inFlight.size > 0 || stale !== null || waitingWrites !== null) {
+      return true;
+    }
+    if (timer === null) {
+      return false;
+    }
+    return computeBlockIndexes(latestRange.start, latestRange.end, blockSize, rowCount).some(
+      (blockIndex) =>
+        !failedBlocks.has(blockIndex) && (!cache.hasBlock(blockIndex) || staleBlocks.has(blockIndex)),
+    );
+  };
+
   return {
     update,
     subscribe: store.subscribe,
@@ -701,18 +772,7 @@ export const createServerSideRowModel = <T extends object,>(
     retryFailedBlocks,
     // 変更(1.14.0 の実アプリの点検): 待っている取得は、見えている範囲にまだ無いブロックがあるときだけ数えます(スクロールの
     //   たびに張る取得のタイマーで、行がそろっていても loading になっていた)。
-    isLoading: () => {
-      if (inFlight.size > 0 || stale !== null || waitingWrites !== null) {
-        return true;
-      }
-      if (timer === null) {
-        return false;
-      }
-      return computeBlockIndexes(latestRange.start, latestRange.end, blockSize, rowCount).some(
-        (blockIndex) =>
-          !failedBlocks.has(blockIndex) && (!cache.hasBlock(blockIndex) || staleBlocks.has(blockIndex)),
-      );
-    },
+    isLoading: Object.assign(isLoading, { loadMore }),
     applyCellEdits,
     dispose: () => {
       abortAll();

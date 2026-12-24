@@ -1,0 +1,6 @@
+const { open } = require('./lib.cjs')
+;(async () => { const h = await open('view=signal'); await h.page.waitForSelector('[data-row-key]'); await h.wait(800)
+ await h.page.screenshot({ path: '/tmp/sweep/apps/C2/s1.png' })
+ console.log(await h.ev(() => { const c = document.querySelector('[data-row-key="E0002"]'); return c.outerHTML.slice(0, 1500) }))
+ console.log(await h.ev(() => [...document.querySelectorAll('[data-row-key="E0002"] [role]')].map(e => [e.className, e.getAttribute('role'), e.getAttribute('aria-colindex'), [...e.attributes].map(a=>a.name).join(',')].join(' | ')).slice(0, 8)))
+ console.log(h.cons); await h.close() })()

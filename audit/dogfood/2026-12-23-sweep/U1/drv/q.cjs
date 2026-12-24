@@ -1,0 +1,1 @@
+const { chromium } = require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();p.on('pageerror',e=>console.log('PE',e.message));p.on('console',m=>console.log('C',m.text().slice(0,300)));await p.goto(process.argv[2]);await p.waitForTimeout(2500);console.log((await p.evaluate(()=>document.body.innerText)).slice(0,400));await b.close()})()
