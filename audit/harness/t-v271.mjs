@@ -21,7 +21,8 @@ const scrollTop = async (page) => (await scrollContainer(page)).evaluate((elemen
   const opened = await input.inputValue();
   const box = await input.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  for (const delta of [40, 40, -40]) {
+  // WebKitGTK の WebDriver は 2 回目からの量を前の量との差で送るので、増えていく量にする。
+  for (const delta of [40, 100]) {
     await page.mouse.wheel(0, delta);
     await waitIdle(page, 80);
   }
