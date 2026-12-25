@@ -1,0 +1,10 @@
+import { open, w, done, cell, ck } from './lib.mjs'
+const p = await open('basic&strict=0'); await w(p, 900); await p.evaluate(() => { window.__set.a(window.__mk(100000, 'a')); window.__set.aP({ enableRowSelection: true }) }); await w(p, 900)
+const vis = () => p.evaluate(() => { const r = document.querySelector('.ssg-root').getBoundingClientRect(); const s = new Set(); for (let y = r.top + 120; y < r.bottom - 90; y += 20) { const e = document.elementFromPoint(r.left + 300, y)?.closest('[data-row-key]'); s.add(e?.dataset.rowKey ?? '空') } return [...s] })
+for (let i = 0; i < 12; i++) { await p.mouse.move(400, 250); await p.mouse.wheel(0, 900); await w(p, 40) } console.log('ホイール直後', await vis()); await w(p, 700); let v = await vis(); ck('ホイールの後に空き無し', !v.includes('空'), v)
+await p.evaluate(() => window.__h.a.scrollToBottom()); await w(p, 60); console.log('末尾 60ms', await vis()); await w(p, 900); v = await vis(); ck('末尾', !v.includes('空') && v.length > 3, v)
+await p.evaluate(() => window.__h.a.scrollToTop()); await w(p, 900)
+await p.locator('[data-ssg-col-key="qty"][role=columnheader]').first().click(); await w(p, 60); console.log('並べ替え 60ms', (await vis()).length); await w(p, 1200); v = await vis(); ck('並べ替え後', !v.includes('空'), v)
+await p.evaluate(() => window.__h.a.autoSizeColumns?.(['name'])); await w(p, 800); console.log('自動調整の幅', await p.evaluate(() => document.querySelector('[data-ssg-col-key="name"][role=columnheader]').getBoundingClientRect().width))
+const wd = await p.evaluate(() => { let n = 0; return new Promise((r) => { const mo = new MutationObserver((m) => (n += m.length)); mo.observe(document.body, { subtree: true, childList: true, attributes: true }); setTimeout(() => r(n), 700) }) }); ck('静止中に DOM が動かない', wd < 5, wd)
+console.log(p.errs.slice(0, 2)); await done()

@@ -1,0 +1,1 @@
+{"name":"a1","private":true,"type":"module","scripts":{"dev":"vite"},"dependencies":{"@ishibashi0112/spreadsheet-grid":"2.8.0","g1211":"npm:@ishibashi0112/spreadsheet-grid@^1.21.1","g202":"npm:@ishibashi0112/spreadsheet-grid@^2.0.2","g270":"npm:@ishibashi0112/spreadsheet-grid@^2.7.0","react":"^19","react-dom":"^19"},"devDependencies":{"@vitejs/plugin-react":"^5","vite":"^7"}}

@@ -1,0 +1,5 @@
+import { open, api, sleep } from './lib.mjs';
+for (const ins of [0, 1]) { await api('/api/reset', { n: 100, m: 30 }); const { browser, page } = await open('/items?manual&mode=state'); await page.waitForSelector('[data-row-key="I4"]'); await sleep(300);
+  await page.click('[data-row-key="I4"] [data-ssg-col-key="price"]'); await page.evaluate(() => setItemProps({ loading: true })); await sleep(100);
+  const ty = page.keyboard.type('123456', { delay: 100 }); await sleep(330); await page.evaluate((ins) => { if (ins) grid.applyRows((p) => [{ id: 'NEW', name: 'new', qty: 1, price: 1, memo: '', rev: 0 }, ...p], { undoable: false }); setItemProps({}); }, ins); await ty; await page.keyboard.press('Enter'); await sleep(200);
+  console.log('clientSide loading 外で行追加', ins, JSON.stringify(await page.evaluate(() => grid.getChanges().rows.map((r) => [r.rowKey, r.row.price])))); await browser.close(); }

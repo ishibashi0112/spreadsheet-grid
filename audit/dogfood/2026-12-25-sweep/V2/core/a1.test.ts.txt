@@ -1,0 +1,57 @@
+import { it } from 'vitest';
+import { log } from './log';
+import { parseClipboardText, joinTsvRow, joinTsvLines, serializeSelectionToTsv, applyClipboardMatrixToRows } from '../utils/clipboard';
+import { serializeRowsToCsv } from '../logic/exportCsv';
+import { findRangesInText } from '../logic/find';
+import { replaceTextRanges } from '../logic/findReplace';
+let seed = Number(process.env.SEED ?? 12345);
+const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)] as T;
+const atoms = ['a', 'b', '"', '"', '\t', '\n', '\r', '\r\n', ',', ' ', '', '😀', 'ß', 'İ', '\u0000', '\uFEFF', "'", '=', '\u2028', 'é', '👨‍👩‍👧', '\u0301', '__proto__', 'ｱ', '全'];
+const str = (n = 6) => { let s = ''; const k = Math.floor(rnd() * n); for (let i = 0; i < k; i++) s += pick(atoms); return s; };
+const report = (name: string, bad: unknown[], total: number) => log(name, 'total', total, 'bad', bad.length, JSON.stringify(bad.slice(0, 6)));
+it('tsv', () => {
+  const bad: unknown[] = []; const N = 60000;
+  for (let t = 0; t < N; t++) {
+    const w = 1 + Math.floor(rnd() * 4), h = 1 + Math.floor(rnd() * 4);
+    const m = Array.from({ length: h }, () => Array.from({ length: w }, () => str()));
+    const text = joinTsvLines(m.map(joinTsvRow));
+    const back = parseClipboardText(text);
+    const exp = m.map((r) => r.map((c) => c.replace(/\r\n?/g, '\n')));
+    if (JSON.stringify(back) !== JSON.stringify(exp)) bad.push([m, text, back]);
+  }
+  report('tsv', bad, N);
+});
+const parseCsv = (text: string, d: string) => { // RFC4180 参照実装
+  const out: string[][] = []; let row: string[] = []; let f = ''; let i = 0; let q = false;
+  while (i < text.length) {
+    if (q) { if (text[i] === '"') { if (text[i + 1] === '"') { f += '"'; i += 2; } else { q = false; i++; } } else f += text[i++]; }
+    else if (text[i] === '"' && f === '') { q = true; i++; }
+    else if (text.startsWith(d, i)) { row.push(f); f = ''; i += d.length; }
+    else if (text.startsWith('\r\n', i)) { row.push(f); out.push(row); row = []; f = ''; i += 2; }
+    else f += text[i++];
+  }
+  row.push(f); out.push(row); return out;
+};
+it('csv', () => {
+  const bad: unknown[] = []; const N = 60000;
+  for (let t = 0; t < N; t++) {
+    const w = 1 + Math.floor(rnd() * 4), h = 1 + Math.floor(rnd() * 4);
+    const m = Array.from({ length: h }, () => Array.from({ length: w }, () => str()));
+    const cols = Array.from({ length: w }, (_, i) => ({ key: 'c' + i, title: str() || 'x' }));
+    const d = pick([',', ';', '\t', '|']);
+    const rows = m.map((r) => Object.fromEntries(r.map((c, i) => ['c' + i, c])));
+    const text = serializeRowsToCsv({ getRow: (i) => rows[i]!, startRow: 0, endRow: h, columns: cols as never, delimiter: d });
+    const back = parseCsv(text, d);
+    const exp = [cols.map((c) => c.title), ...m];
+    if (JSON.stringify(back) !== JSON.stringify(exp)) bad.push([d, exp, text, back]);
+  }
+  report('csv', bad, N);
+});
+it('paste perf', () => {
+  for (const [n, s] of [['1MB plain', 'x'.repeat(1e6)], ['1MB quoted', '"' + 'x""'.repeat(3e5) + '"'], ['unclosed', '"' + 'x\t'.repeat(5e5)], ['many quote fields', '"x\t'.repeat(3e5)], ['even', ('"a""\t').repeat(2e5)], ['odd', '"' + '""a\t'.repeat(2e5)], ['200k rows', 'a\tb\n'.repeat(2e5)]] as const) {
+    const t0 = performance.now(); const m = parseClipboardText(s); log('perf', n, Math.round(performance.now() - t0), m.length);
+  }
+  const t0 = performance.now(); findRangesInText('ab'.repeat(5e5), 'a' as never, false as never); log('find perf', Math.round(performance.now() - t0));
+});
+it('fn sig', () => { log(String(findRangesInText).slice(0, 1500)); void replaceTextRanges; void serializeSelectionToTsv; void applyClipboardMatrixToRows; });

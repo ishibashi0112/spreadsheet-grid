@@ -1,0 +1,13 @@
+import {T,runAll,cell,probe,snap} from './lib.mjs';
+for(const k of ['constructor','toString','valueOf','hasOwnProperty','__proto__','length','name','size'])
+T('ckey-'+k,async p=>{await p.evaluate(k=>{const rows=mk(8).map((r,i)=>Object.defineProperty(r,k,{value:'v'+(i%3),enumerable:true,writable:true,configurable:true}));mountGrid({rows,columns:[...ck(2),{key:k,title:k.toUpperCase(),filterType:'textSet'},ck(4)[3]],rowKeyGetter:rk,trackChanges:true,find:true,totalRow:true})},k);await p.waitForTimeout(300);
+ const o=[];o.push(await p.evaluate(()=>[...G.el.querySelectorAll('.ssg-body-row')].slice(0,2).map(r=>[...r.querySelectorAll('[data-ssg-col-key]')].map(e=>e.dataset.ssgColKey+':'+e.style.left+'/'+e.style.width+'='+e.textContent)).join(' ')));
+ o.push(await p.evaluate(()=>JSON.stringify(G.ref.current.getState().columnWidths)));
+ try{await cell(p,1,k).click({timeout:2500});await p.keyboard.type('qq');await p.keyboard.press('Enter');await p.waitForTimeout(100);o.push(await p.evaluate(k=>[G.rows()[1][k],G.ref.current.getChanges().rows.map(r=>r.columnKeys)],k));}catch(e){o.push('CLICKFAIL')}
+ o.push(await p.evaluate(()=>[...G.el.querySelectorAll('[role=columnheader]')].map(e=>e.className.slice(0,90)+'|'+(e.getAttribute('aria-sort')??''))));
+ await p.screenshot({path:`/tmp/audit28/a1/ck-${k}.png`});return o},{max:2500});
+for(const [k,v] of Object.entries({nullproto:'Object.assign(Object.create(null),{a:1})',nullprotoempty:'Object.create(null)',symbol:'Symbol("q")',fn:'()=>1',invdate:'new Date(NaN)',big:'10n',throwstr:'({toString(){throw new Error("TS")}})',groupBy:'Object.groupBy([1,2,3],x=>x%2?"odd":"even")',ns:'React',win:'window',regexg:'"a1".match(/(?<x>a)/).groups',node:'document.body',jsx:'React.createElement("b",null,"B")',promise:'Promise.resolve(1)',arrnull:'[Object.create(null)]',map:'new Map([[1,2]])'}))
+T('val-'+k,async p=>{await p.evaluate(`(()=>{const r=mk(6);r[2].c2=${v};mountGrid({rows:r,columns:ck(3),rowKeyGetter:rk,find:true,trackChanges:true})})()`);await p.waitForTimeout(250);const o=[await p.evaluate(()=>window.__crash?'CRASH':G.el.querySelectorAll('[data-ssg-col-key=c2]')[3]?.textContent)];
+ if(o[0]!=='CRASH'){o.push(await probe(p,2,2));await p.evaluate(()=>{G.ref.current.applyState({sort:[{key:'c2',direction:'asc'}]})}).catch(e=>o.push(String(e).slice(0,100)));await p.waitForTimeout(150);await p.evaluate(()=>{G.ref.current.applyState({filters:{globalText:'2'}})}).catch(e=>o.push(String(e).slice(0,100)));await p.waitForTimeout(300);o.push(await p.evaluate(()=>{try{return G.ref.current.exportCsv().length}catch(e){return 'CSV '+e.message}}));o.push(await p.evaluate(()=>window.__crash&&'CRASH2'))}
+ return o});
+runAll(process.argv[2]);

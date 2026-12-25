@@ -1,0 +1,37 @@
+// @ts-nocheck
+import { it } from 'vitest';
+import { log } from './log';
+import { formatDateKey, toDateKey, resolveDateFilterPreset } from '../logic/filtering';
+import { shiftDateKey, readTypedDate, readTypedDateTimeValue, formatDateTimeEditorStartText, resolveDateTimeTypedText } from '../logic/dateTimeEditor';
+import { buildCalendarDayCells } from '../logic/datePickerCalendar';
+import { toDateInputValue, parseFilterDateText } from '../logic/editorValues';
+import { toDateTimeValue } from '../logic/dateTimeValues';
+import { analyzeFillLine, createFillLineValues } from '../logic/fillSeries';
+import { inferColumnFilterType } from '../logic/inferFilterType';
+let seed = Number(process.env.SEED ?? 5); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; const ri = (n) => Math.floor(rnd() * n);
+const p2 = (n) => String(n).padStart(2, '0'); const uk = (y, m, d) => { const x = new Date(0); x.setUTCFullYear(y, m - 1, d); return `${String(x.getUTCFullYear()).padStart(4, '0')}-${p2(x.getUTCMonth() + 1)}-${p2(x.getUTCDate())}`; };
+const fill = (src, n) => { const a = analyzeFillLine(src, {}); const v = createFillLineValues(src, a, 'series'); return Array.from({ length: n }, (_, i) => v(i)); };
+const L = (d) => d instanceof Date ? formatDateKey(d) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) : String(d);
+it('tz', () => {
+  const E = {}; const err = (k, ...x) => { (E[k] ??= { n: 0, ex: [] }).n++; if (E[k].ex.length < 3) E[k].ex.push(x); };
+  let n = 0;
+  for (let day = -3000; day < 30000; day++) { const x = new Date(Date.UTC(1950, 0, 1 + day)); const y = x.getUTCFullYear(), m = x.getUTCMonth() + 1, d = x.getUTCDate(); const k = uk(y, m, d); n++;
+    const loc = new Date(y, m - 1, d); const lk = formatDateKey(loc); if (lk !== k) err('local midnight', k, L(loc));
+    if (toDateKey(k) !== k) err('toDateKey', k);
+    if (toDateInputValue(k) !== k) err('input', k, toDateInputValue(k));
+    if (toDateInputValue(`${y}/${m}/${d}`) !== k) err('input/', k); if (parseFilterDateText(`${y}年${m}月${d}日`) !== k) err('jp', k);
+    if (toDateInputValue(`${m}/${d}/${y}`) !== k) err('mdy', k, toDateInputValue(`${m}/${d}/${y}`));
+    if (readTypedDate(`${m}/${d}`, loc) !== k) err('md', k); if (readTypedDate(`${m}${p2(d)}`, loc) !== k) err('compact', k);
+    const s = ri(800) - 400; if (shiftDateKey(k, s) !== uk(y, m, d + s)) err('shift', k, s, shiftDateKey(k, s));
+    for (const h of [0, 1, 12, 23]) { const now = new Date(y, m - 1, d, h, 30); if (formatDateKey(now) !== k) { err('now', k, h, L(now)); continue; } const l = resolveDateFilterPreset('last30days', now), t = resolveDateFilterPreset('thisMonth', now); if (l.from !== uk(y, m, d - 29) || l.to !== k) err('last30', k, h, l); if (t.from !== uk(y, m, 1) || t.to !== uk(y, m + 1, 0)) err('month', k, t); }
+    if (d === 1) { const c = buildCalendarDayCells(y, m - 1); const off = x.getUTCDay(); c.forEach((e, i) => { if (e.key !== uk(y, m, 1 - off + i)) err('cal', k, i, e.key); }); }
+    // Date のフィル: 毎日・毎週・毎月
+    for (const h of [0, 2, 9]) { const a = new Date(y, m - 1, d, h, 30), b = new Date(y, m - 1, d + 1, h, 30); if (day % 7 === 0) { const f = fill([a, b], 5); f.forEach((v, i) => { const w = new Date(y, m - 1, d + 2 + i, h, 30); if (!(v instanceof Date) || v.getTime() !== w.getTime()) err('fillDate' + h, L(a), L(b), i, L(v), L(w)); });
+      const g = fill([a], 3); g.forEach((v, i) => { const w = new Date(y, m - 1, d + 1 + i, h, 30); if (v.getTime() !== w.getTime()) err('fill1 ' + h, L(a), i, L(v), L(w)); }); } }
+  }
+  log(process.env.TZ, n, JSON.stringify(E, null, 0));
+  log('iso Z', toDateKey('2026-07-14T15:00:00.000Z'), toDateInputValue('2026-07-14T15:00:00.000Z'), toDateTimeValue('2026-07-14T15:00:00.000Z'), toDateTimeValue('2026-07-14T15:00:00'), toDateTimeValue('2026-07-14T15:00:30'), toDateTimeValue('2026-07-14T15:00:00+09:00'));
+  const old = new Date(0); old.setFullYear(1, 0, 1); old.setHours(0, 0, 0, 0); const o2 = new Date(0); o2.setFullYear(12026, 6, 1); log('old', toDateKey(old), toDateInputValue(old), toDateKey(o2), toDateInputValue(o2), toDateTimeValue(old), readTypedDate('0026/7/1', new Date()), readTypedDate('10026/7/1', new Date()));
+  log('start text Z', formatDateTimeEditorStartText('datetime', '2026-07-14T15:00:00.000Z', '00:00'), formatDateTimeEditorStartText('date', '2026-07-14T15:00:00.000Z', '00:00'));
+  log('infer', inferColumnFilterType?.(['2026-07-14T15:00:00.000Z', '2026-07-15']));
+}, 200000);

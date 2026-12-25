@@ -1,0 +1,2 @@
+import { defineConfig } from 'vite'; import react from '@vitejs/plugin-react';
+export default defineConfig({ plugins: [react()], server: { port: Number(process.env.VP || 5420), strictPort: true, hmr: false, proxy: { '/api': 'http://127.0.0.1:' + (process.env.AP || 5421) } }, preview: { port: 5422, strictPort: true, proxy: { '/api': 'http://127.0.0.1:' + (process.env.AP || 5421) } }, build: { minify: false } });

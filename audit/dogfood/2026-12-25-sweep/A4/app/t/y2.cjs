@@ -1,0 +1,7 @@
+const { open, done } = require('./lib.cjs')
+;(async()=>{ for (const prod of [true,false]) for (const on of ['fmt','cell','can']) { const h = await open(`t=thrower&on=${on}&eb=1`,{prod,page:'ext.html'}); const {page,ev}=h; await ev(()=>{T.log.push('armed')}); page.setDefaultTimeout(1500)
+ await ev((on)=>{ T.grid.applyRows((r)=>r.map((x,i)=>i===2?{...x,[on==='fmt'?'memo':'dept']:'X'}:x)); T.flush() }, on).catch(()=>{}); await h.wait(200)
+ const fb=await page.locator('#retry').count(); const er=h.cons.splice(0); await ev(()=>{T.on=''}); if(fb) await page.locator('#retry').click(); await h.wait(200)
+ const cell=(i,k)=>page.locator(`#main .ssg-body-row[data-row-key] [data-ssg-col-key=${k}]`).nth(i); let e1=''
+ try{ await cell(3,'name').click(); await page.keyboard.type('ZZ'); await page.keyboard.press('Enter'); await page.keyboard.press('Control+z') }catch(e){e1=e.message.slice(0,90)}
+ await h.wait(150); console.log(prod?'prod':'dev',on,'fb',fb,JSON.stringify(await ev(()=>({n:document.querySelectorAll('#main .ssg-body-row').length,names:T.rows().slice(2,4).map(x=>[x.name,x.dept,x.memo]),dom:P.dom().slice(0,2)}))),e1,er.map(x=>x.slice(1).join(' ').slice(0,120)).slice(0,2),'後',h.cons.map(x=>x.slice(1).join(' ').slice(0,200)).slice(0,2)); await h.close() } await done()})()

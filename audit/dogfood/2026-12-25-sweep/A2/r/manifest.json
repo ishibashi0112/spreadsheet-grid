@@ -1,0 +1,3208 @@
+[
+ {
+  "id": "001",
+  "f": "website/content/docs/css.mdx",
+  "line": 12,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "001_css_mdx.tsx"
+ },
+ {
+  "id": "002",
+  "f": "website/content/docs/css.mdx",
+  "line": 54,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "002_css_mdx.tsx"
+ },
+ {
+  "id": "003",
+  "f": "website/content/docs/guides/accessibility.mdx",
+  "line": 39,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "003_accessibility_mdx.tsx"
+ },
+ {
+  "id": "004",
+  "f": "website/content/docs/guides/advanced-filter.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "004_advanced_filter_mdx.tsx"
+ },
+ {
+  "id": "005",
+  "f": "website/content/docs/guides/advanced-filter.mdx",
+  "line": 86,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "005_advanced_filter_mdx.tsx"
+ },
+ {
+  "id": "006",
+  "f": "website/content/docs/guides/advanced-filter.mdx",
+  "line": 134,
+  "lang": "ts",
+  "k": "mod",
+  "name": "006_advanced_filter_mdx.tsx"
+ },
+ {
+  "id": "007",
+  "f": "website/content/docs/guides/advanced-filter.mdx",
+  "line": 152,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "007_advanced_filter_mdx.tsx"
+ },
+ {
+  "id": "008",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 74,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "008_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "009",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 110,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "009_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "010",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 143,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "010_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "011",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 196,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "011_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "012",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 316,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "012_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "013",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 348,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "013_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "014",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 459,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "014_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "015",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 486,
+  "lang": "tsx",
+  "tab": "Vercel AI SDK",
+  "k": "mod",
+  "name": "015_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "016",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 530,
+  "lang": "ts",
+  "tab": "Claude",
+  "k": "mod",
+  "name": "016_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "017",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 589,
+  "lang": "ts",
+  "tab": "OpenAI",
+  "k": "mod",
+  "name": "017_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "018",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 644,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "018_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "019",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 673,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "019_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "020",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 679,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "020_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "021",
+  "f": "website/content/docs/guides/ai-agent.mdx",
+  "line": 704,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "021_ai_agent_mdx.tsx"
+ },
+ {
+  "id": "022",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 39,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "022_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "023",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 112,
+  "lang": "ts",
+  "tab": "Claude",
+  "k": "mod",
+  "name": "023_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "024",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 134,
+  "lang": "ts",
+  "tab": "OpenAI",
+  "k": "mod",
+  "name": "024_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "025",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 153,
+  "lang": "ts",
+  "tab": "Gemini",
+  "k": "mod",
+  "name": "025_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "026",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 175,
+  "lang": "ts",
+  "tab": "Vercel AI SDK",
+  "k": "mod",
+  "name": "026_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "027",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 226,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "027_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "028",
+  "f": "website/content/docs/guides/ai-filter.mdx",
+  "line": 248,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "frag",
+  "name": "028_ai_filter_mdx.tsx"
+ },
+ {
+  "id": "029",
+  "f": "website/content/docs/guides/cell-events.mdx",
+  "line": 18,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "029_cell_events_mdx.tsx"
+ },
+ {
+  "id": "030",
+  "f": "website/content/docs/guides/cell-events.mdx",
+  "line": 44,
+  "lang": "tsx",
+  "k": "props",
+  "name": "030_cell_events_mdx.tsx"
+ },
+ {
+  "id": "031",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 25,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "031_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "032",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 76,
+  "lang": "tsx",
+  "k": "props",
+  "name": "032_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "033",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 86,
+  "lang": "tsx",
+  "k": "props",
+  "name": "033_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "034",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 101,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "034_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "035",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 123,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "035_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "036",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 140,
+  "lang": "ts",
+  "k": "mod",
+  "name": "036_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "037",
+  "f": "website/content/docs/guides/cell-notes.mdx",
+  "line": 154,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "037_cell_notes_mdx.tsx"
+ },
+ {
+  "id": "038",
+  "f": "website/content/docs/guides/cell-span.mdx",
+  "line": 23,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "038_cell_span_mdx.tsx"
+ },
+ {
+  "id": "039",
+  "f": "website/content/docs/guides/cell-span.mdx",
+  "line": 35,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "039_cell_span_mdx.tsx"
+ },
+ {
+  "id": "040",
+  "f": "website/content/docs/guides/cell-span.mdx",
+  "line": 118,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "040_cell_span_mdx.tsx"
+ },
+ {
+  "id": "041",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 22,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "041_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "042",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 112,
+  "lang": "ts",
+  "k": "mod",
+  "name": "042_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "043",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 133,
+  "lang": "ts",
+  "k": "mod",
+  "name": "043_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "044",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 161,
+  "lang": "ts",
+  "k": "mod",
+  "name": "044_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "045",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 173,
+  "lang": "ts",
+  "k": "mod",
+  "name": "045_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "046",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 197,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "046_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "047",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 241,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "047_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "048",
+  "f": "website/content/docs/guides/change-tracking.mdx",
+  "line": 309,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "048_change_tracking_mdx.tsx"
+ },
+ {
+  "id": "049",
+  "f": "website/content/docs/guides/column-drag.mdx",
+  "line": 17,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "049_column_drag_mdx.tsx"
+ },
+ {
+  "id": "050",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "050_column_groups_mdx.tsx"
+ },
+ {
+  "id": "051",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 102,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "051_column_groups_mdx.tsx"
+ },
+ {
+  "id": "052",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 127,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "052_column_groups_mdx.tsx"
+ },
+ {
+  "id": "053",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 149,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "053_column_groups_mdx.tsx"
+ },
+ {
+  "id": "054",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 165,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "054_column_groups_mdx.tsx"
+ },
+ {
+  "id": "055",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 178,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "055_column_groups_mdx.tsx"
+ },
+ {
+  "id": "056",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 234,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "056_column_groups_mdx.tsx"
+ },
+ {
+  "id": "057",
+  "f": "website/content/docs/guides/column-groups.mdx",
+  "line": 273,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "057_column_groups_mdx.tsx"
+ },
+ {
+  "id": "058",
+  "f": "website/content/docs/guides/conditional-format.mdx",
+  "line": 8,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "058_conditional_format_mdx.tsx"
+ },
+ {
+  "id": "059",
+  "f": "website/content/docs/guides/conditional-format.mdx",
+  "line": 40,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "059_conditional_format_mdx.tsx"
+ },
+ {
+  "id": "060",
+  "f": "website/content/docs/guides/context-menu.mdx",
+  "line": 23,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "060_context_menu_mdx.tsx"
+ },
+ {
+  "id": "061",
+  "f": "website/content/docs/guides/context-menu.mdx",
+  "line": 78,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "061_context_menu_mdx.tsx"
+ },
+ {
+  "id": "062",
+  "f": "website/content/docs/guides/context-menu.mdx",
+  "line": 103,
+  "lang": "tsx",
+  "k": "props",
+  "name": "062_context_menu_mdx.tsx"
+ },
+ {
+  "id": "063",
+  "f": "website/content/docs/guides/context-menu.mdx",
+  "line": 109,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "063_context_menu_mdx.tsx"
+ },
+ {
+  "id": "064",
+  "f": "website/content/docs/guides/context-menu.mdx",
+  "line": 117,
+  "lang": "tsx",
+  "k": "props",
+  "name": "064_context_menu_mdx.tsx"
+ },
+ {
+  "id": "065",
+  "f": "website/content/docs/guides/context-menu.mdx",
+  "line": 149,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "065_context_menu_mdx.tsx"
+ },
+ {
+  "id": "066",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 14,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "cols",
+  "name": "066_customization_mdx.tsx"
+ },
+ {
+  "id": "067",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 60,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "067_customization_mdx.tsx"
+ },
+ {
+  "id": "068",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 78,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "068_customization_mdx.tsx"
+ },
+ {
+  "id": "069",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 95,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "069_customization_mdx.tsx"
+ },
+ {
+  "id": "070",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 117,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "070_customization_mdx.tsx"
+ },
+ {
+  "id": "071",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 173,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "071_customization_mdx.tsx"
+ },
+ {
+  "id": "072",
+  "f": "website/content/docs/guides/customization.mdx",
+  "line": 199,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "072_customization_mdx.tsx"
+ },
+ {
+  "id": "073",
+  "f": "website/content/docs/guides/date-time-editors.mdx",
+  "line": 20,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "073_date_time_editors_mdx.tsx"
+ },
+ {
+  "id": "074",
+  "f": "website/content/docs/guides/date-time-editors.mdx",
+  "line": 110,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "074_date_time_editors_mdx.tsx"
+ },
+ {
+  "id": "075",
+  "f": "website/content/docs/guides/design-systems.mdx",
+  "line": 31,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "075_design_systems_mdx.tsx"
+ },
+ {
+  "id": "076",
+  "f": "website/content/docs/guides/design-systems.mdx",
+  "line": 54,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "076_design_systems_mdx.tsx"
+ },
+ {
+  "id": "077",
+  "f": "website/content/docs/guides/design-systems.mdx",
+  "line": 88,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "077_design_systems_mdx.tsx"
+ },
+ {
+  "id": "078",
+  "f": "website/content/docs/guides/design-systems.mdx",
+  "line": 116,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "078_design_systems_mdx.tsx"
+ },
+ {
+  "id": "079",
+  "f": "website/content/docs/guides/design-systems.mdx",
+  "line": 129,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "079_design_systems_mdx.tsx"
+ },
+ {
+  "id": "080",
+  "f": "website/content/docs/guides/detail-row.mdx",
+  "line": 19,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "080_detail_row_mdx.tsx"
+ },
+ {
+  "id": "081",
+  "f": "website/content/docs/guides/detail-row.mdx",
+  "line": 55,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "NONE",
+  "name": "081_detail_row_mdx.tsx"
+ },
+ {
+  "id": "082",
+  "f": "website/content/docs/guides/detail-row.mdx",
+  "line": 109,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "082_detail_row_mdx.tsx"
+ },
+ {
+  "id": "083",
+  "f": "website/content/docs/guides/dialogs.mdx",
+  "line": 26,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "frag",
+  "name": "083_dialogs_mdx.tsx"
+ },
+ {
+  "id": "084",
+  "f": "website/content/docs/guides/diff-view.mdx",
+  "line": 8,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "084_diff_view_mdx.tsx"
+ },
+ {
+  "id": "085",
+  "f": "website/content/docs/guides/diff-view.mdx",
+  "line": 84,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "085_diff_view_mdx.tsx"
+ },
+ {
+  "id": "086",
+  "f": "website/content/docs/guides/diff-view.mdx",
+  "line": 98,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "086_diff_view_mdx.tsx"
+ },
+ {
+  "id": "087",
+  "f": "website/content/docs/guides/diff-view.mdx",
+  "line": 159,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "087_diff_view_mdx.tsx"
+ },
+ {
+  "id": "088",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 25,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "088_editing_mdx.tsx"
+ },
+ {
+  "id": "089",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 48,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "NONE",
+  "name": "089_editing_mdx.tsx"
+ },
+ {
+  "id": "090",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 73,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "090_editing_mdx.tsx"
+ },
+ {
+  "id": "091",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 91,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "091_editing_mdx.tsx"
+ },
+ {
+  "id": "092",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 134,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "092_editing_mdx.tsx"
+ },
+ {
+  "id": "093",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 152,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "093_editing_mdx.tsx"
+ },
+ {
+  "id": "094",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 164,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "094_editing_mdx.tsx"
+ },
+ {
+  "id": "095",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 176,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "095_editing_mdx.tsx"
+ },
+ {
+  "id": "096",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 209,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "096_editing_mdx.tsx"
+ },
+ {
+  "id": "097",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 238,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "097_editing_mdx.tsx"
+ },
+ {
+  "id": "098",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 272,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "098_editing_mdx.tsx"
+ },
+ {
+  "id": "099",
+  "f": "website/content/docs/guides/editing.mdx",
+  "line": 286,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "099_editing_mdx.tsx"
+ },
+ {
+  "id": "100",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 14,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "100_export_mdx.tsx"
+ },
+ {
+  "id": "101",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 50,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "101_export_mdx.tsx"
+ },
+ {
+  "id": "102",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 75,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "102_export_mdx.tsx"
+ },
+ {
+  "id": "103",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 91,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "103_export_mdx.tsx"
+ },
+ {
+  "id": "104",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 106,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "104_export_mdx.tsx"
+ },
+ {
+  "id": "105",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 121,
+  "lang": "ts",
+  "k": "mod",
+  "name": "105_export_mdx.tsx"
+ },
+ {
+  "id": "106",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 139,
+  "lang": "ts",
+  "k": "mod",
+  "name": "106_export_mdx.tsx"
+ },
+ {
+  "id": "107",
+  "f": "website/content/docs/guides/export.mdx",
+  "line": 151,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "107_export_mdx.tsx"
+ },
+ {
+  "id": "108",
+  "f": "website/content/docs/guides/fill-handle.mdx",
+  "line": 22,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "108_fill_handle_mdx.tsx"
+ },
+ {
+  "id": "109",
+  "f": "website/content/docs/guides/fill-handle.mdx",
+  "line": 35,
+  "lang": "tsx",
+  "k": "props",
+  "name": "109_fill_handle_mdx.tsx"
+ },
+ {
+  "id": "110",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 23,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "110_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "111",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 41,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "111_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "112",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 61,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "112_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "113",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 103,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "113_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "114",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 144,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "114_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "115",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 170,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "115_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "116",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 187,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "116_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "117",
+  "f": "website/content/docs/guides/filter-sort.mdx",
+  "line": 215,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "117_filter_sort_mdx.tsx"
+ },
+ {
+  "id": "118",
+  "f": "website/content/docs/guides/find.mdx",
+  "line": 8,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "118_find_mdx.tsx"
+ },
+ {
+  "id": "119",
+  "f": "website/content/docs/guides/find.mdx",
+  "line": 29,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "119_find_mdx.tsx"
+ },
+ {
+  "id": "120",
+  "f": "website/content/docs/guides/find.mdx",
+  "line": 50,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "NONE",
+  "name": "120_find_mdx.tsx"
+ },
+ {
+  "id": "121",
+  "f": "website/content/docs/guides/find.mdx",
+  "line": 83,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "NONE",
+  "name": "121_find_mdx.tsx"
+ },
+ {
+  "id": "122",
+  "f": "website/content/docs/guides/grouping.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "122_grouping_mdx.tsx"
+ },
+ {
+  "id": "123",
+  "f": "website/content/docs/guides/grouping.mdx",
+  "line": 48,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "123_grouping_mdx.tsx"
+ },
+ {
+  "id": "124",
+  "f": "website/content/docs/guides/header-filters.mdx",
+  "line": 23,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "124_header_filters_mdx.tsx"
+ },
+ {
+  "id": "125",
+  "f": "website/content/docs/guides/header-filters.mdx",
+  "line": 33,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "125_header_filters_mdx.tsx"
+ },
+ {
+  "id": "126",
+  "f": "website/content/docs/guides/header-filters.mdx",
+  "line": 106,
+  "lang": "ts",
+  "k": "mod",
+  "name": "126_header_filters_mdx.tsx"
+ },
+ {
+  "id": "127",
+  "f": "website/content/docs/guides/header-filters.mdx",
+  "line": 125,
+  "lang": "ts",
+  "k": "mod",
+  "name": "127_header_filters_mdx.tsx"
+ },
+ {
+  "id": "128",
+  "f": "website/content/docs/guides/header-filters.mdx",
+  "line": 160,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "128_header_filters_mdx.tsx"
+ },
+ {
+  "id": "129",
+  "f": "website/content/docs/guides/keyboard.mdx",
+  "line": 72,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "129_keyboard_mdx.tsx"
+ },
+ {
+  "id": "130",
+  "f": "website/content/docs/guides/keyboard.mdx",
+  "line": 110,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "130_keyboard_mdx.tsx"
+ },
+ {
+  "id": "131",
+  "f": "website/content/docs/guides/keyboard.mdx",
+  "line": 165,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "131_keyboard_mdx.tsx"
+ },
+ {
+  "id": "132",
+  "f": "website/content/docs/guides/label-rows.mdx",
+  "line": 33,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "132_label_rows_mdx.tsx"
+ },
+ {
+  "id": "133",
+  "f": "website/content/docs/guides/label-rows.mdx",
+  "line": 68,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "props",
+  "name": "133_label_rows_mdx.tsx"
+ },
+ {
+  "id": "134",
+  "f": "website/content/docs/guides/label-rows.mdx",
+  "line": 103,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "134_label_rows_mdx.tsx"
+ },
+ {
+  "id": "135",
+  "f": "website/content/docs/guides/label-rows.mdx",
+  "line": 137,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "135_label_rows_mdx.tsx"
+ },
+ {
+  "id": "136",
+  "f": "website/content/docs/guides/large-data.mdx",
+  "line": 19,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "136_large_data_mdx.tsx"
+ },
+ {
+  "id": "137",
+  "f": "website/content/docs/guides/large-data.mdx",
+  "line": 37,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "137_large_data_mdx.tsx"
+ },
+ {
+  "id": "138",
+  "f": "website/content/docs/guides/lazy.mdx",
+  "line": 12,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "138_lazy_mdx.tsx"
+ },
+ {
+  "id": "139",
+  "f": "website/content/docs/guides/lazy.mdx",
+  "line": 79,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "139_lazy_mdx.tsx"
+ },
+ {
+  "id": "140",
+  "f": "website/content/docs/guides/lazy.mdx",
+  "line": 100,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "140_lazy_mdx.tsx"
+ },
+ {
+  "id": "141",
+  "f": "website/content/docs/guides/lite.mdx",
+  "line": 12,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "141_lite_mdx.tsx"
+ },
+ {
+  "id": "142",
+  "f": "website/content/docs/guides/lite.mdx",
+  "line": 58,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "142_lite_mdx.tsx"
+ },
+ {
+  "id": "143",
+  "f": "website/content/docs/guides/lite.mdx",
+  "line": 87,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "143_lite_mdx.tsx"
+ },
+ {
+  "id": "144",
+  "f": "website/content/docs/guides/lite.mdx",
+  "line": 125,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "144_lite_mdx.tsx"
+ },
+ {
+  "id": "145",
+  "f": "website/content/docs/guides/localization.mdx",
+  "line": 17,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "145_localization_mdx.tsx"
+ },
+ {
+  "id": "146",
+  "f": "website/content/docs/guides/localization.mdx",
+  "line": 32,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "146_localization_mdx.tsx"
+ },
+ {
+  "id": "147",
+  "f": "website/content/docs/guides/localization.mdx",
+  "line": 46,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "147_localization_mdx.tsx"
+ },
+ {
+  "id": "148",
+  "f": "website/content/docs/guides/localization.mdx",
+  "line": 65,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "148_localization_mdx.tsx"
+ },
+ {
+  "id": "149",
+  "f": "website/content/docs/guides/localization.mdx",
+  "line": 98,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "frag",
+  "name": "149_localization_mdx.tsx"
+ },
+ {
+  "id": "150",
+  "f": "website/content/docs/guides/motion.mdx",
+  "line": 8,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "150_motion_mdx.tsx"
+ },
+ {
+  "id": "151",
+  "f": "website/content/docs/guides/motion.mdx",
+  "line": 48,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "151_motion_mdx.tsx"
+ },
+ {
+  "id": "152",
+  "f": "website/content/docs/guides/motion.mdx",
+  "line": 58,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "152_motion_mdx.tsx"
+ },
+ {
+  "id": "153",
+  "f": "website/content/docs/guides/motion.mdx",
+  "line": 75,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "153_motion_mdx.tsx"
+ },
+ {
+  "id": "154",
+  "f": "website/content/docs/guides/multi-range-selection.mdx",
+  "line": 22,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "frag",
+  "name": "154_multi_range_selection_mdx.tsx"
+ },
+ {
+  "id": "155",
+  "f": "website/content/docs/guides/multi-range-selection.mdx",
+  "line": 70,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "155_multi_range_selection_mdx.tsx"
+ },
+ {
+  "id": "156",
+  "f": "website/content/docs/guides/multi-range-selection.mdx",
+  "line": 134,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "156_multi_range_selection_mdx.tsx"
+ },
+ {
+  "id": "157",
+  "f": "website/content/docs/guides/multi-select.mdx",
+  "line": 20,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "157_multi_select_mdx.tsx"
+ },
+ {
+  "id": "158",
+  "f": "website/content/docs/guides/multi-select.mdx",
+  "line": 129,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "158_multi_select_mdx.tsx"
+ },
+ {
+  "id": "159",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "159_new_row_mdx.tsx"
+ },
+ {
+  "id": "160",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 74,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "160_new_row_mdx.tsx"
+ },
+ {
+  "id": "161",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 116,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "161_new_row_mdx.tsx"
+ },
+ {
+  "id": "162",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 130,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "162_new_row_mdx.tsx"
+ },
+ {
+  "id": "163",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 160,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "163_new_row_mdx.tsx"
+ },
+ {
+  "id": "164",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 171,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "164_new_row_mdx.tsx"
+ },
+ {
+  "id": "165",
+  "f": "website/content/docs/guides/new-row.mdx",
+  "line": 209,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "165_new_row_mdx.tsx"
+ },
+ {
+  "id": "166",
+  "f": "website/content/docs/guides/object-values.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "166_object_values_mdx.tsx"
+ },
+ {
+  "id": "167",
+  "f": "website/content/docs/guides/object-values.mdx",
+  "line": 116,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "167_object_values_mdx.tsx"
+ },
+ {
+  "id": "168",
+  "f": "website/content/docs/guides/object-values.mdx",
+  "line": 141,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "168_object_values_mdx.tsx"
+ },
+ {
+  "id": "169",
+  "f": "website/content/docs/guides/object-values.mdx",
+  "line": 158,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "169_object_values_mdx.tsx"
+ },
+ {
+  "id": "170",
+  "f": "website/content/docs/guides/pagination.mdx",
+  "line": 23,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "170_pagination_mdx.tsx"
+ },
+ {
+  "id": "171",
+  "f": "website/content/docs/guides/pagination.mdx",
+  "line": 80,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "171_pagination_mdx.tsx"
+ },
+ {
+  "id": "172",
+  "f": "website/content/docs/guides/pagination.mdx",
+  "line": 113,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "172_pagination_mdx.tsx"
+ },
+ {
+  "id": "173",
+  "f": "website/content/docs/guides/pagination.mdx",
+  "line": 136,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "173_pagination_mdx.tsx"
+ },
+ {
+  "id": "174",
+  "f": "website/content/docs/guides/pagination.mdx",
+  "line": 197,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "174_pagination_mdx.tsx"
+ },
+ {
+  "id": "175",
+  "f": "website/content/docs/guides/pagination.mdx",
+  "line": 234,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "175_pagination_mdx.tsx"
+ },
+ {
+  "id": "176",
+  "f": "website/content/docs/guides/pinned-rows.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "176_pinned_rows_mdx.tsx"
+ },
+ {
+  "id": "177",
+  "f": "website/content/docs/guides/pinned-rows.mdx",
+  "line": 58,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "177_pinned_rows_mdx.tsx"
+ },
+ {
+  "id": "178",
+  "f": "website/content/docs/guides/pinned-rows.mdx",
+  "line": 96,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "178_pinned_rows_mdx.tsx"
+ },
+ {
+  "id": "179",
+  "f": "website/content/docs/guides/pinned-rows.mdx",
+  "line": 135,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "179_pinned_rows_mdx.tsx"
+ },
+ {
+  "id": "180",
+  "f": "website/content/docs/guides/pinned-rows.mdx",
+  "line": 175,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "180_pinned_rows_mdx.tsx"
+ },
+ {
+  "id": "181",
+  "f": "website/content/docs/guides/popup-slots.mdx",
+  "line": 30,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "181_popup_slots_mdx.tsx"
+ },
+ {
+  "id": "182",
+  "f": "website/content/docs/guides/popup-slots.mdx",
+  "line": 132,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "182_popup_slots_mdx.tsx"
+ },
+ {
+  "id": "183",
+  "f": "website/content/docs/guides/popup-slots.mdx",
+  "line": 247,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "183_popup_slots_mdx.tsx"
+ },
+ {
+  "id": "184",
+  "f": "website/content/docs/guides/print.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "NONE",
+  "name": "184_print_mdx.tsx"
+ },
+ {
+  "id": "185",
+  "f": "website/content/docs/guides/print.mdx",
+  "line": 34,
+  "lang": "ts",
+  "k": "mod",
+  "name": "185_print_mdx.tsx"
+ },
+ {
+  "id": "186",
+  "f": "website/content/docs/guides/print.mdx",
+  "line": 100,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "186_print_mdx.tsx"
+ },
+ {
+  "id": "187",
+  "f": "website/content/docs/guides/range-decorations.mdx",
+  "line": 8,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "187_range_decorations_mdx.tsx"
+ },
+ {
+  "id": "188",
+  "f": "website/content/docs/guides/range-decorations.mdx",
+  "line": 52,
+  "lang": "ts",
+  "k": "mod",
+  "name": "188_range_decorations_mdx.tsx"
+ },
+ {
+  "id": "189",
+  "f": "website/content/docs/guides/range-decorations.mdx",
+  "line": 102,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "189_range_decorations_mdx.tsx"
+ },
+ {
+  "id": "190",
+  "f": "website/content/docs/guides/rich-copy.mdx",
+  "line": 8,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "190_rich_copy_mdx.tsx"
+ },
+ {
+  "id": "191",
+  "f": "website/content/docs/guides/rich-copy.mdx",
+  "line": 47,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "191_rich_copy_mdx.tsx"
+ },
+ {
+  "id": "192",
+  "f": "website/content/docs/guides/row-drag.mdx",
+  "line": 20,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "192_row_drag_mdx.tsx"
+ },
+ {
+  "id": "193",
+  "f": "website/content/docs/guides/row-drag.mdx",
+  "line": 58,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "193_row_drag_mdx.tsx"
+ },
+ {
+  "id": "194",
+  "f": "website/content/docs/guides/row-drag.mdx",
+  "line": 107,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "194_row_drag_mdx.tsx"
+ },
+ {
+  "id": "195",
+  "f": "website/content/docs/guides/row-drag.mdx",
+  "line": 117,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "195_row_drag_mdx.tsx"
+ },
+ {
+  "id": "196",
+  "f": "website/content/docs/guides/row-editing.mdx",
+  "line": 19,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "196_row_editing_mdx.tsx"
+ },
+ {
+  "id": "197",
+  "f": "website/content/docs/guides/row-editing.mdx",
+  "line": 102,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "197_row_editing_mdx.tsx"
+ },
+ {
+  "id": "198",
+  "f": "website/content/docs/guides/row-editing.mdx",
+  "line": 212,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "198_row_editing_mdx.tsx"
+ },
+ {
+  "id": "199",
+  "f": "website/content/docs/guides/row-height.mdx",
+  "line": 19,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "199_row_height_mdx.tsx"
+ },
+ {
+  "id": "200",
+  "f": "website/content/docs/guides/row-height.mdx",
+  "line": 56,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "200_row_height_mdx.tsx"
+ },
+ {
+  "id": "201",
+  "f": "website/content/docs/guides/row-height.mdx",
+  "line": 124,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "201_row_height_mdx.tsx"
+ },
+ {
+  "id": "202",
+  "f": "website/content/docs/guides/scroll-hint.mdx",
+  "line": 23,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "202_scroll_hint_mdx.tsx"
+ },
+ {
+  "id": "203",
+  "f": "website/content/docs/guides/scroll-hint.mdx",
+  "line": 45,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "203_scroll_hint_mdx.tsx"
+ },
+ {
+  "id": "204",
+  "f": "website/content/docs/guides/scroll-hint.mdx",
+  "line": 58,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "204_scroll_hint_mdx.tsx"
+ },
+ {
+  "id": "205",
+  "f": "website/content/docs/guides/select-search.mdx",
+  "line": 20,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "205_select_search_mdx.tsx"
+ },
+ {
+  "id": "206",
+  "f": "website/content/docs/guides/select-search.mdx",
+  "line": 98,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "206_select_search_mdx.tsx"
+ },
+ {
+  "id": "207",
+  "f": "website/content/docs/guides/select-search.mdx",
+  "line": 115,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "cols",
+  "name": "207_select_search_mdx.tsx"
+ },
+ {
+  "id": "208",
+  "f": "website/content/docs/guides/select-search.mdx",
+  "line": 169,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "208_select_search_mdx.tsx"
+ },
+ {
+  "id": "209",
+  "f": "website/content/docs/guides/select-search.mdx",
+  "line": 212,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "209_select_search_mdx.tsx"
+ },
+ {
+  "id": "210",
+  "f": "website/content/docs/guides/selection-clipboard.mdx",
+  "line": 42,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "210_selection_clipboard_mdx.tsx"
+ },
+ {
+  "id": "211",
+  "f": "website/content/docs/guides/selection-clipboard.mdx",
+  "line": 90,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "211_selection_clipboard_mdx.tsx"
+ },
+ {
+  "id": "212",
+  "f": "website/content/docs/guides/selection-clipboard.mdx",
+  "line": 119,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "212_selection_clipboard_mdx.tsx"
+ },
+ {
+  "id": "213",
+  "f": "website/content/docs/guides/sizing.mdx",
+  "line": 30,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "213_sizing_mdx.tsx"
+ },
+ {
+  "id": "214",
+  "f": "website/content/docs/guides/sizing.mdx",
+  "line": 43,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "214_sizing_mdx.tsx"
+ },
+ {
+  "id": "215",
+  "f": "website/content/docs/guides/sizing.mdx",
+  "line": 64,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "215_sizing_mdx.tsx"
+ },
+ {
+  "id": "216",
+  "f": "website/content/docs/guides/sizing.mdx",
+  "line": 85,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "216_sizing_mdx.tsx"
+ },
+ {
+  "id": "217",
+  "f": "website/content/docs/guides/ssrm.mdx",
+  "line": 28,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "NONE",
+  "name": "217_ssrm_mdx.tsx"
+ },
+ {
+  "id": "218",
+  "f": "website/content/docs/guides/ssrm.mdx",
+  "line": 108,
+  "lang": "ts",
+  "k": "mod",
+  "name": "218_ssrm_mdx.tsx"
+ },
+ {
+  "id": "219",
+  "f": "website/content/docs/guides/ssrm.mdx",
+  "line": 143,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "219_ssrm_mdx.tsx"
+ },
+ {
+  "id": "220",
+  "f": "website/content/docs/guides/state.mdx",
+  "line": 31,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "220_state_mdx.tsx"
+ },
+ {
+  "id": "221",
+  "f": "website/content/docs/guides/state.mdx",
+  "line": 54,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "221_state_mdx.tsx"
+ },
+ {
+  "id": "222",
+  "f": "website/content/docs/guides/state.mdx",
+  "line": 94,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "222_state_mdx.tsx"
+ },
+ {
+  "id": "223",
+  "f": "website/content/docs/guides/state.mdx",
+  "line": 127,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "223_state_mdx.tsx"
+ },
+ {
+  "id": "224",
+  "f": "website/content/docs/guides/state.mdx",
+  "line": 155,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "224_state_mdx.tsx"
+ },
+ {
+  "id": "225",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 17,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "225_testing_mdx.tsx"
+ },
+ {
+  "id": "226",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 38,
+  "lang": "ts",
+  "k": "mod",
+  "name": "226_testing_mdx.tsx"
+ },
+ {
+  "id": "227",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 58,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "227_testing_mdx.tsx"
+ },
+ {
+  "id": "228",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 112,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "228_testing_mdx.tsx"
+ },
+ {
+  "id": "229",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 137,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "229_testing_mdx.tsx"
+ },
+ {
+  "id": "230",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 175,
+  "lang": "js",
+  "k": "mod",
+  "name": "230_testing_mdx.tsx"
+ },
+ {
+  "id": "231",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 189,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "231_testing_mdx.tsx"
+ },
+ {
+  "id": "232",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 210,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "232_testing_mdx.tsx"
+ },
+ {
+  "id": "233",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 239,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "233_testing_mdx.tsx"
+ },
+ {
+  "id": "234",
+  "f": "website/content/docs/guides/testing.mdx",
+  "line": 276,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "234_testing_mdx.tsx"
+ },
+ {
+  "id": "235",
+  "f": "website/content/docs/guides/theming.mdx",
+  "line": 14,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "235_theming_mdx.tsx"
+ },
+ {
+  "id": "236",
+  "f": "website/content/docs/guides/theming.mdx",
+  "line": 27,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "236_theming_mdx.tsx"
+ },
+ {
+  "id": "237",
+  "f": "website/content/docs/guides/theming.mdx",
+  "line": 48,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "237_theming_mdx.tsx"
+ },
+ {
+  "id": "238",
+  "f": "website/content/docs/guides/theming.mdx",
+  "line": 99,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "238_theming_mdx.tsx"
+ },
+ {
+  "id": "239",
+  "f": "website/content/docs/guides/theming.mdx",
+  "line": 122,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "239_theming_mdx.tsx"
+ },
+ {
+  "id": "240",
+  "f": "website/content/docs/guides/theming.mdx",
+  "line": 163,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "240_theming_mdx.tsx"
+ },
+ {
+  "id": "241",
+  "f": "website/content/docs/guides/total-row.mdx",
+  "line": 19,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "241_total_row_mdx.tsx"
+ },
+ {
+  "id": "242",
+  "f": "website/content/docs/guides/total-row.mdx",
+  "line": 46,
+  "lang": "tsx",
+  "k": "props",
+  "name": "242_total_row_mdx.tsx"
+ },
+ {
+  "id": "243",
+  "f": "website/content/docs/guides/total-row.mdx",
+  "line": 70,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "243_total_row_mdx.tsx"
+ },
+ {
+  "id": "244",
+  "f": "website/content/docs/guides/total-row.mdx",
+  "line": 86,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "props",
+  "name": "244_total_row_mdx.tsx"
+ },
+ {
+  "id": "245",
+  "f": "website/content/docs/guides/total-row.mdx",
+  "line": 122,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "245_total_row_mdx.tsx"
+ },
+ {
+  "id": "246",
+  "f": "website/content/docs/guides/total-row.mdx",
+  "line": 137,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "246_total_row_mdx.tsx"
+ },
+ {
+  "id": "247",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 21,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "247_tree_data_mdx.tsx"
+ },
+ {
+  "id": "248",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 85,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "248_tree_data_mdx.tsx"
+ },
+ {
+  "id": "249",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 104,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "249_tree_data_mdx.tsx"
+ },
+ {
+  "id": "250",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 130,
+  "lang": "ts",
+  "k": "cols",
+  "name": "250_tree_data_mdx.tsx"
+ },
+ {
+  "id": "251",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 165,
+  "lang": "ts",
+  "k": "NONE",
+  "name": "251_tree_data_mdx.tsx"
+ },
+ {
+  "id": "252",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 194,
+  "lang": "ts",
+  "k": "mod",
+  "name": "252_tree_data_mdx.tsx"
+ },
+ {
+  "id": "253",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 214,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "cols",
+  "name": "253_tree_data_mdx.tsx"
+ },
+ {
+  "id": "254",
+  "f": "website/content/docs/guides/tree-data.mdx",
+  "line": 289,
+  "lang": "ts",
+  "k": "mod",
+  "name": "254_tree_data_mdx.tsx"
+ },
+ {
+  "id": "255",
+  "f": "website/content/docs/guides/troubleshooting.mdx",
+  "line": 53,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "255_troubleshooting_mdx.tsx"
+ },
+ {
+  "id": "256",
+  "f": "website/content/docs/guides/troubleshooting.mdx",
+  "line": 104,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "256_troubleshooting_mdx.tsx"
+ },
+ {
+  "id": "257",
+  "f": "website/content/docs/guides/unstyled.mdx",
+  "line": 18,
+  "lang": "ts",
+  "tab": "React",
+  "k": "mod",
+  "name": "257_unstyled_mdx.tsx"
+ },
+ {
+  "id": "258",
+  "f": "website/content/docs/guides/unstyled.mdx",
+  "line": 61,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "258_unstyled_mdx.tsx"
+ },
+ {
+  "id": "259",
+  "f": "website/content/docs/guides/validation.mdx",
+  "line": 18,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "259_validation_mdx.tsx"
+ },
+ {
+  "id": "260",
+  "f": "website/content/docs/guides/validation.mdx",
+  "line": 54,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "260_validation_mdx.tsx"
+ },
+ {
+  "id": "261",
+  "f": "website/content/docs/guides/validation.mdx",
+  "line": 86,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "261_validation_mdx.tsx"
+ },
+ {
+  "id": "262",
+  "f": "website/content/docs/guides/value-labels.mdx",
+  "line": 26,
+  "lang": "tsx",
+  "tab": "React",
+  "k": "mod",
+  "name": "262_value_labels_mdx.tsx"
+ },
+ {
+  "id": "263",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 61,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "263_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "264",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 70,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "264_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "265",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 88,
+  "lang": "ts",
+  "k": "mod",
+  "name": "265_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "266",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 103,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "266_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "267",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 120,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "267_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "268",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 131,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "268_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "269",
+  "f": "website/content/docs/migrate-2.mdx",
+  "line": 161,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "269_migrate_2_mdx.tsx"
+ },
+ {
+  "id": "270",
+  "f": "website/content/docs/react/installation.mdx",
+  "line": 28,
+  "lang": "ts",
+  "k": "mod",
+  "name": "270_installation_mdx.tsx"
+ },
+ {
+  "id": "271",
+  "f": "website/content/docs/react/installation.mdx",
+  "line": 42,
+  "lang": "ts",
+  "k": "mod",
+  "name": "271_installation_mdx.tsx"
+ },
+ {
+  "id": "272",
+  "f": "website/content/docs/react/nextjs.mdx",
+  "line": 12,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "272_nextjs_mdx.tsx"
+ },
+ {
+  "id": "273",
+  "f": "website/content/docs/react/nextjs.mdx",
+  "line": 32,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "273_nextjs_mdx.tsx"
+ },
+ {
+  "id": "274",
+  "f": "website/content/docs/react/nextjs.mdx",
+  "line": 89,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "274_nextjs_mdx.tsx"
+ },
+ {
+  "id": "275",
+  "f": "website/content/docs/react/notes.mdx",
+  "line": 12,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "275_notes_mdx.tsx"
+ },
+ {
+  "id": "276",
+  "f": "website/content/docs/react/notes.mdx",
+  "line": 28,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "276_notes_mdx.tsx"
+ },
+ {
+  "id": "277",
+  "f": "website/content/docs/react/quick-start.mdx",
+  "line": 10,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "277_quick_start_mdx.tsx"
+ },
+ {
+  "id": "278",
+  "f": "website/content/docs/versioning.mdx",
+  "line": 42,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "278_versioning_mdx.tsx"
+ },
+ {
+  "id": "279",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 196,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "279_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "280",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 747,
+  "lang": "tsx",
+  "k": "props",
+  "name": "280_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "281",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 765,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "281_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "282",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 794,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "282_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "283",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 849,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "283_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "284",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 890,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "284_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "285",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 928,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "285_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "286",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 958,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "286_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "287",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 986,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "287_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "288",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1009,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "288_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "289",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1042,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "289_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "290",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1118,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "290_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "291",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1164,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "291_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "292",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1183,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "292_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "293",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1213,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "293_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "294",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1252,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "294_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "295",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1276,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "295_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "296",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1285,
+  "lang": "tsx",
+  "k": "colsobj",
+  "name": "296_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "297",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1335,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "297_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "298",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1352,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "298_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "299",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1370,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "299_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "300",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1401,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "300_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "301",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1427,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "301_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "302",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1444,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "302_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "303",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1472,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "303_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "304",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1508,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "304_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "305",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1636,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "305_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "306",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1675,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "306_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "307",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1702,
+  "lang": "tsx",
+  "k": "props",
+  "name": "307_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "308",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1772,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "308_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "309",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1796,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "309_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "310",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1825,
+  "lang": "tsx",
+  "k": "props",
+  "name": "310_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "311",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 1903,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "311_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "312",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2051,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "312_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "313",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2094,
+  "lang": "ts",
+  "k": "mod",
+  "name": "313_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "314",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2106,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "314_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "315",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2127,
+  "lang": "tsx",
+  "k": "props",
+  "name": "315_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "316",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2143,
+  "lang": "tsx",
+  "k": "props",
+  "name": "316_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "317",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2170,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "317_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "318",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2209,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "318_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "319",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2232,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "319_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "320",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2285,
+  "lang": "ts",
+  "k": "mod",
+  "name": "320_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "321",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2300,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "321_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "322",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2361,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "322_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "323",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2386,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "323_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "324",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2451,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "324_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "325",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2486,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "325_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "326",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2521,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "326_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "327",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2534,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "327_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "328",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2571,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "328_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "329",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2634,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "329_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "330",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2667,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "330_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "331",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2694,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "331_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "332",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2741,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "332_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "333",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2768,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "333_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "334",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2786,
+  "lang": "tsx",
+  "k": "cols",
+  "name": "334_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "335",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2795,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "335_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "336",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2816,
+  "lang": "ts",
+  "k": "mod",
+  "name": "336_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "337",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2842,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "337_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "338",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2875,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "338_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "339",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2911,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "339_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "340",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2939,
+  "lang": "tsx",
+  "k": "NONE",
+  "name": "340_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "341",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 2983,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "341_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "342",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3014,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "342_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "343",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3055,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "343_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "344",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3108,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "344_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "345",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3160,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "345_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "346",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3183,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "346_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "347",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3212,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "347_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "348",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3276,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "348_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "349",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3451,
+  "lang": "ts",
+  "k": "mod",
+  "name": "349_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "350",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3477,
+  "lang": "ts",
+  "k": "mod",
+  "name": "350_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "351",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3498,
+  "lang": "ts",
+  "k": "mod",
+  "name": "351_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "352",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3513,
+  "lang": "ts",
+  "k": "mod",
+  "name": "352_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "353",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3531,
+  "lang": "ts",
+  "k": "mod",
+  "name": "353_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "354",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3546,
+  "lang": "ts",
+  "k": "mod",
+  "name": "354_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "355",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3560,
+  "lang": "ts",
+  "k": "mod",
+  "name": "355_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "356",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3639,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "356_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "357",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3649,
+  "lang": "ts",
+  "k": "mod",
+  "name": "357_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "358",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3671,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "358_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "359",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3693,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "359_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "360",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3773,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "360_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "361",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3797,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "361_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "362",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3830,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "362_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "363",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 3918,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "363_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "364",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4006,
+  "lang": "ts",
+  "k": "mod",
+  "name": "364_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "365",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4018,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "365_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "366",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4054,
+  "lang": "ts",
+  "k": "mod",
+  "name": "366_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "367",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4140,
+  "lang": "tsx",
+  "k": "frag",
+  "name": "367_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "368",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4285,
+  "lang": "ts",
+  "k": "mod",
+  "name": "368_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "369",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4304,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "369_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "370",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4332,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "370_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "371",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4451,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "371_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "372",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4524,
+  "lang": "ts",
+  "k": "mod",
+  "name": "372_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "373",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4548,
+  "lang": "ts",
+  "k": "mod",
+  "name": "373_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "374",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4586,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "374_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "375",
+  "f": "packages/react/API_REFERENCE.md",
+  "line": 4621,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "375_API_REFERENCE_md.tsx"
+ },
+ {
+  "id": "376",
+  "f": "packages/react/README.md",
+  "line": 15,
+  "lang": "ts",
+  "k": "mod",
+  "name": "376_README_md.tsx"
+ },
+ {
+  "id": "377",
+  "f": "packages/react/README.md",
+  "line": 27,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "377_README_md.tsx"
+ },
+ {
+  "id": "378",
+  "f": "packages/react/README.md",
+  "line": 59,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "378_README_md.tsx"
+ },
+ {
+  "id": "379",
+  "f": "packages/react/README.md",
+  "line": 77,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "379_README_md.tsx"
+ },
+ {
+  "id": "380",
+  "f": "packages/react/README.md",
+  "line": 148,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "380_README_md.tsx"
+ },
+ {
+  "id": "381",
+  "f": "packages/react/README.md",
+  "line": 166,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "381_README_md.tsx"
+ },
+ {
+  "id": "382",
+  "f": "packages/react/skills/spreadsheet-grid/SKILL.md",
+  "line": 24,
+  "lang": "tsx",
+  "k": "mod",
+  "name": "382_SKILL_md.tsx"
+ }
+]

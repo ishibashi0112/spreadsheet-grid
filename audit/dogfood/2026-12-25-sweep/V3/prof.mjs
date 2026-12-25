@@ -1,0 +1,16 @@
+import { launch, BASE, doOp } from './run.mjs';
+const { browser, context } = await launch();
+const page = await context.newPage();
+const t0 = Date.now();
+await page.goto(`${BASE}?cfg=${encodeURIComponent('{}')}`);
+await page.waitForFunction(() => window.__ready === true && window.__v3.grid());
+console.log('load', Date.now() - t0);
+const T = async (n, f) => { const t = Date.now(); for (let i = 0; i < 10; i++) await f(); console.log(n, (Date.now() - t) / 10); };
+await T('noop', () => page.evaluate(() => 1));
+await T('check', () => page.evaluate(() => { const t = performance.now(); window.__v3.check(); return performance.now() - t; }));
+await T('2raf', () => page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 0))))));
+await T('snapshot', () => page.evaluate(() => window.__v3.snapshot()));
+await T('key', () => page.keyboard.press('ArrowDown'));
+await T('click', async () => { await page.mouse.click(300, 200); });
+await T('pick', () => page.evaluate(() => window.__v3.pickCell(0.5, 0.5)));
+await browser.close();

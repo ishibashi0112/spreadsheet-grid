@@ -1,0 +1,10 @@
+// @ts-nocheck
+import { appendFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { flush } from 'solid-js';
+import { render } from '@solidjs/testing-library';
+import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
+import { SpreadsheetGrid } from '../index';
+installJsdomLayoutStubs({ width: 800, height: 400 });
+for (const key of ['constructor', 'ok']) it(key, () => { const rows = [{ id: 1, a: 'A1', [key]: 'T1', z: 'Z1' }]; const r = render(() => <SpreadsheetGrid rows={rows} columns={[{ key: 'a', title: 'a', width: 90 }, { key, title: 'C', width: 90 }, { key: 'z', title: 'z', width: 90 }]} rowKeyGetter={(x) => x.id} height={300} />); flush();
+  appendFileSync('/tmp/audit28/v2s.log', key + ' cells=' + JSON.stringify([...r.container.querySelectorAll('[role=gridcell],[role=columnheader]')].map((c) => c.textContent + '{' + (c.getAttribute('style') ?? '') + '}')) + '\n'); });

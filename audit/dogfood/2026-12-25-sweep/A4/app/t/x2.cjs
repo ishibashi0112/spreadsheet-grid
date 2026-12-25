@@ -1,0 +1,3 @@
+const { open, done } = require('./lib.cjs')
+;(async () => { const prod = process.argv[2] === 'prod'; const h = await open(`t=notify&on=state`, { prod, page: 'ext.html' }); const { page, ev } = h; console.log('初', await ev(() => [T.v(), T.log.length]))
+ const r = await Promise.race([(async () => { await ev(() => { T.grid.applyState({ sort: [{ columnKey: 'hours', direction: 'desc' }] }) }); await h.wait(500); const a = await ev(() => T.v()); await h.wait(500); return [a, await ev(() => T.v())] })(), new Promise((r) => setTimeout(() => r('5 秒固まった'), 5000))]); console.log(r, h.cons.slice(0, 3)); process.exit(0) })()

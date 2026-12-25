@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { createRowPipelineResolver } from '../engine/rowPipeline';
+import { fullCoreFeatures } from '../engine/fullFeatures';
+import { collectAllGroupRows } from '../logic/grouping';
+// @ts-ignore
+import { createRowPipelineResolver as oldCreate } from '../../../../old270/packages/core/src/engine/rowPipeline';
+// @ts-ignore
+import { fullCoreFeatures as oldFeatures } from '../../../../old270/packages/core/src/engine/fullFeatures';
+
+const rng = (seed: number) => () => {
+  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+class Dec { constructor(public n: number) {} toString() { return `D${this.n}`; } }
+const sharedDate = new Date(2026, 1, 1);
+const GV: (() => unknown)[] = [
+  () => null, () => undefined, () => '', () => ' ', () => NaN, () => 0, () => -0, () => 1, () => '1', () => 1n, () => true, () => 'true', () => Infinity,
+  () => new Date(2026, 0, 1), () => sharedDate, () => new Date(NaN), () => ['a', 'b'], () => ['b', 'a'], () => ['a,b'], () => [], () => [null], () => ({ id: 1 }), () => ({ id: 2 }), () => new Dec(1), () => new Dec(2), () => 'A', () => 'A', () => 'B', () => 'C', () => 'A\u001eB', () => 'e',
+];
+const AV: (() => unknown)[] = [
+  () => null, () => undefined, () => '', () => ' ', () => '12', () => '1,000', () => '1.5', () => NaN, () => Infinity, () => -Infinity, () => 1e308, () => -1e308, () => 10n, () => 2n ** 80n, () => true, () => new Date(), () => [5], () => ({}), () => -0, () => 0, () => 0.1, () => 0.2, () => 0.3, () => 1e-320,
+];
+type Row = Record<string, unknown>;
+const pick = <X,>(r: () => number, xs: X[]): X => xs[Math.floor(r() * xs.length)];
+const AV2 = AV.filter((f) => { const v = f(); return !((typeof v === 'number' && Math.abs(v) > 1e6) || (typeof v === 'bigint' && v > 1000n)); });
+let wild = false;
+const small = (r: () => number) => (r() < 0.6 ? Math.floor(r() * 10) : pick(r, wild ? AV : AV2)());
+
+const near = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (a === b) return true;
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 'inf' as unknown as boolean;
+    return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b), 1e300 * 0);
+  }
+  return false;
+};
+
+const run = (seed: number, steps: number, stats: Record<string, number>, custom: boolean, big: boolean) => {
+  const r = rng(seed);
+  wild = seed % 5 === 0;
+  const levels = 1 + Math.floor(r() * 4);
+  const names = ['g0', 'g1', 'g2', 'g3'];
+  const dups = r() < 0.15; // 同じ行オブジェクトの重複
+  const noKey = r() < 0.3;
+  let nextId = 0;
+  const gset = [0, 1, 2, 3].map(() => { const n = 1 + Math.floor(r() * 8); return Array.from({ length: n }, () => pick(r, GV)); });
+  const make = (): Row => ({ id: nextId++, g0: pick(r, gset[0])(), g1: pick(r, gset[1])(), g2: pick(r, gset[2])(), g3: pick(r, gset[3])(), a: small(r), b: small(r), c: small(r), d: small(r), x: Math.floor(r() * 5) });
+  let rows: Row[] = Array.from({ length: big ? 1500 : Math.floor(r() * 40) }, make);
+  const mkCols = () => {
+    const shuffled = names.slice(0, levels).sort(() => r() - 0.5);
+    const cols: any[] = [{ key: 'id', width: 10 }];
+    for (const k of shuffled) cols.push({ key: k, width: 10, rowGroup: true, groupLabel: pick(r, ['value', 'formatted', undefined, ({ value, row }: any) => `${String(value)}#${row.x}`]), ...(r() < 0.2 ? { aggFunc: 'count' } : {}) });
+    cols.push({ key: 'a', width: 10, aggFunc: pick(r, ['sum', 'avg', 'min', 'max', 'count', 'bogus', undefined]) });
+    cols.push({ key: 'b', width: 10, aggFunc: pick(r, ['sum', 'avg', 'min', 'max', 'count', null]) });
+    cols.push({ key: 'c', width: 10, aggFunc: 'sum', getValue: (row: any) => (typeof row.a === 'number' ? row.a * 2 : row.c) });
+    if (custom) cols.push({ key: 'd', width: 10, aggFunc: ({ values, rows: rr }: any) => `${values.length}/${rr.length}/${values.map((v: any) => String(v)).join(',').slice(0, 50)}` });
+    cols.push({ key: 'x', width: 10, filterType: 'number' });
+    return cols;
+  };
+  let cols = mkCols();
+  const split = (cs: any[]) => ({ g: cs.filter((c) => c.rowGroup), a: cs.filter((c) => c.aggFunc != null) });
+  let sp = split(cols);
+  let sort: any[] = [];
+  let filters: Record<string, any> = {};
+  let collapsed: ReadonlySet<string> = new Set();
+  let active = true;
+  let manualSorting = false;
+  let base: Int32Array | null = null;
+  const P = createRowPipelineResolver<Row>(fullCoreFeatures as any) as any;
+  const O = oldCreate(oldFeatures as any) as any;
+  const key = noKey ? (_: any, i: number) => i : (row: any) => row.id;
+  const solve = (p: any) => {
+    const order = p.resolveOrder({ rows, filterSortColumns: cols, columnFilters: filters, globalFilteredOrder: base ?? p.resolveBaseOrder(rows.length), sort, rowDragAvailable: false, manualSorting }).order;
+    const m = p.resolveClientSideRowModel({ rows, order, rowGroupingActive: active, groupColumns: sp.g, aggColumns: sp.a, collapsedGroupKeys: collapsed, rowKeyGetter: key, sort, manualSorting });
+    return m;
+  };
+  const view = (m: any) => {
+    const out: any[] = [];
+    for (let i = 0; i < m.rowModel.getRowCount(); i += 1) {
+      const g = m.rowModel.getGroupRow?.(i);
+      out.push(g ? { g } : { r: m.rowModel.getRow(i), k: m.rowModel.getRowKey(i), s: m.rowModel.getSourceIndex(i) });
+    }
+    return out;
+  };
+  const cmp = (x: any[], y: any[], tol: boolean, what: string) => {
+    if (x.length !== y.length) throw new Error(`${what}: 行数 ${x.length} != ${y.length}`);
+    for (let i = 0; i < x.length; i += 1) {
+      const p = x[i]; const q = y[i];
+      if (!!p.g !== !!q.g) throw new Error(`${what}: 種類 ${i}`);
+      if (p.g) {
+        for (const f of ['kind', 'groupKey', 'columnKey', 'label', 'level', 'leafCount', 'value']) if (!Object.is(p.g[f], q.g[f])) throw new Error(`${what}: ${i} ${f} ${String(p.g[f])} != ${String(q.g[f])}`);
+        const ks = Object.keys(p.g.aggregates); const ks2 = Object.keys(q.g.aggregates);
+        if (ks.join() !== ks2.join()) throw new Error(`${what}: 集計の列 ${ks} ${ks2}`);
+        for (const k of ks) {
+          const ok = tol ? near(p.g.aggregates[k], q.g.aggregates[k]) : Object.is(p.g.aggregates[k], q.g.aggregates[k]);
+          if (ok !== true) { if (String(ok) === 'inf') { stats.inf = (stats.inf ?? 0) + 1; continue; } throw new Error(`${what}: ${i} agg ${k} ${String(p.g.aggregates[k])} != ${String(q.g.aggregates[k])}`); }
+        }
+      } else if (p.r !== q.r || p.k !== q.k || p.s !== q.s) throw new Error(`${what}: 行 ${i}`);
+    }
+  };
+  for (let step = 0; step < steps; step += 1) {
+    const kind = Math.floor(r() * 16);
+    let name = String(kind);
+    const n = rows.length;
+    if (kind <= 5 && n) { // 値の変更
+      rows = rows.slice();
+      const times = r() < 0.1 ? n : 1 + Math.floor(r() * 4);
+      for (let k = 0; k < times; k += 1) { const i = Math.floor(r() * n); rows[i] = { ...rows[i], [pick(r, ['a', 'b', 'c', 'd'])]: small(r) }; }
+    } else if (kind === 6 && n) { // グループの値の変更
+      rows = rows.slice(); const i = r() < 0.4 ? 0 : Math.floor(r() * n); const L = Math.floor(r() * 4); rows[i] = { ...rows[i], [`g${L}`]: pick(r, gset[L])() };
+    } else if (kind === 7) { rows = r() < 0.5 ? [...rows, make()] : [make(), ...rows]; }
+    else if (kind === 8 && n) { const i = Math.floor(r() * n); rows = rows.filter((_, j) => j !== i); if (r() < 0.5) rows = [...rows, make()]; }
+    else if (kind === 9 && n) { rows = rows.slice(); const i = Math.floor(r() * n); const j = Math.floor(r() * n); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+    else if (kind === 10 && n && dups) { rows = rows.slice(); rows[Math.floor(r() * n)] = rows[Math.floor(r() * n)]; }
+    else if (kind === 11) { sort = r() < 0.3 ? [] : Array.from({ length: 1 + Math.floor(r() * 3) }, () => ({ columnKey: pick(r, ['a', 'b', 'c', 'd', 'g0', 'g1', 'g2', 'id', 'x', 'nothing']), direction: r() < 0.5 ? 'asc' : 'desc' })); }
+    else if (kind === 12) { if (r() < 0.5) filters = r() < 0.4 ? {} : { x: { kind: 'number', raw: '>=2', parsed: { mode: 'comparison', operator: '>=', value: Math.floor(r() * 5) } } }; else { base = r() < 0.4 ? null : (P.resolveBaseOrder(rows.length) as Int32Array).filter(() => r() < 0.7); } }
+    else if (kind === 13) { const m = solve(createRowPipelineResolver<Row>(fullCoreFeatures as any)); const all = m.groupTree ? collectAllGroupRows(m.groupTree) : []; const c = new Set(collapsed); for (let k = 0; k < 3 && all.length; k += 1) { const g = pick(r, all).groupKey; if (c.has(g)) c.delete(g); else c.add(g); } collapsed = c; }
+    else if (kind === 14 && r() < 0.5) { if (r() < 0.5) { cols = mkCols(); } else cols = cols.slice(); sp = split(cols); }
+    else if (kind === 15) { const q = r(); if (q < 0.3) active = !active; else if (q < 0.4) manualSorting = !manualSorting; else if (q < 0.7 && n) { // 全行その場で書き換え(新しい配列)
+        for (const row of rows) if (r() < 0.3) row.a = small(r); rows = rows.slice(); } }
+    if (base && (rows.length !== n)) base = null;
+    if (r() < 0.05 && kind !== 15) { // 描かない途中(捨てられた描画): 別の rows で解いてから戻る
+      const keep = rows; rows = rows.slice(); if (rows.length) rows[0] = { ...rows[0], a: 99, g0: 'ZZ' }; solve(P); rows = keep; name += '+捨';
+    }
+    const a = view(solve(P));
+    const fresh = view(solve(createRowPipelineResolver<Row>(fullCoreFeatures as any)));
+    const old = view(solve(O));
+    try { cmp(a, fresh, false, '差分と新規'); if (!wild) cmp(a, old, true, '差分と2.7.0'); } catch (e) { throw new Error(`seed ${seed} step ${step} kind ${name}: ${(e as Error).message}`); }
+    stats.n = (stats.n ?? 0) + 1;
+  }
+};
+describe('fuzz', () => {
+  it('小さい表', () => {
+    const stats: Record<string, number> = {}; const errors: string[] = [];
+    for (let s = 1; s <= Number(process.env.SEEDS ?? 600); s += 1) { try { run(s, 100, stats, s % 4 === 0, false); } catch (e) { errors.push((e as Error).message); } }
+    console.log('small', stats, errors.length, errors.slice(0, 15).join('\n'));
+    expect(errors).toEqual([]);
+  }, 600000);
+  it('大きい表', () => {
+    const stats: Record<string, number> = {}; const errors: string[] = [];
+    for (let s = 10001; s <= 10040; s += 1) { try { run(s, 60, stats, s % 4 === 0, true); } catch (e) { errors.push((e as Error).message); } }
+    console.log('big', stats, errors.length, errors.slice(0, 15).join('\n'));
+    expect(errors).toEqual([]);
+  }, 600000);
+});

@@ -1,0 +1,1 @@
+O=/tmp/audit28/a4; node t/fuzz.cjs prod "" 1000 22 40 > $O/i.sig 2>&1 & node t/fuzz.cjs prod "src=store" 1100 22 40 > $O/i.store 2>&1 & node t/fuzz.cjs prod "src=async&impl=lazy" 1200 18 40 > $O/i.async 2>&1 & wait

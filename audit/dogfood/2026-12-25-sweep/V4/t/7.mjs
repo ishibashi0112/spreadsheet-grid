@@ -1,0 +1,27 @@
+import { open, done, w, ck, cell, ev, clr } from './lib.mjs'
+const rows = (p, id) => p.evaluate((i) => window.__r[i].map((r) => ({ ...r })), id)
+const sel = (p, id = 'a') => p.evaluate((id) => JSON.stringify(window.__h[id].getSelectionRanges().map((r) => r.range ?? r)), id)
+// 指した点のキーと列
+const at = (p, x, y) => p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y)?.closest('[data-ssg-col-key]'); return e ? [e.closest('[data-row-key]')?.dataset.rowKey, e.dataset.ssgColKey] : null }, [x, y])
+async function common(p, name, { drag = true } = {}) {
+  console.log('==', name)
+  await cell(p, 'a2', 'name').click(); await p.keyboard.type('T1'); await p.keyboard.press('Enter'); await w(p, 200); ck('打てる', (await rows(p, 'a'))[2].name === 'T1')
+  if (drag) { const A = await cell(p, 'a1', 'name').boundingBox(), B = await cell(p, 'a3', 'qty').boundingBox(); await p.mouse.move(A.x + 10, A.y + 8); await p.mouse.down(); await p.mouse.move(B.x + B.width / 2, B.y + B.height / 2, { steps: 6 }); await p.mouse.up(); await w(p, 200); const s = await p.evaluate(() => window.__h.a.getSelectionRanges()[0].range); ck('ドラッグの範囲', s.start.row === 1 && s.end.row === 3 && Math.abs(s.end.col - s.start.col) === 2, s)
+    // sel overlay geometry
+    const g = await p.evaluate(() => { const o = [...document.querySelectorAll('.ssg-selection-overlay')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 5); const L = Math.min(...o.map((r) => r.left)), R = Math.max(...o.map((r) => r.right)), T = Math.min(...o.map((r) => r.top)), Bt = Math.max(...o.map((r) => r.bottom)); const a = document.querySelector('[data-row-key="a1"] [data-ssg-col-key="name"]').getBoundingClientRect(), b = document.querySelector('[data-row-key="a3"] [data-ssg-col-key="qty"]').getBoundingClientRect(); return [L - Math.min(a.left, b.left), R - Math.max(a.right, b.right), T - a.top, Bt - b.bottom].map((x) => Math.round(x * 10) / 10) }); ck('枠の位置のずれ', g.every((x) => Math.abs(x) <= 2), g) }
+  // fill
+  await cell(p, 'a3', 'qty').click(); await w(p, 200); const f = await p.locator('.ssg-fill-handle').first().boundingBox().catch(() => null); if (f) { const t = await cell(p, 'a5', 'qty').boundingBox(); await p.mouse.move(f.x + f.width / 2, f.y + f.height / 2); await p.mouse.down(); await p.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 5 }); await p.mouse.up(); await w(p, 250); const r = await rows(p, 'a'); ck('フィル', r[5].qty === 3 || r[5].qty === 5, [r[3].qty, r[4].qty, r[5].qty, r[6].qty]); await p.keyboard.press('Escape'); await p.keyboard.press('Control+z'); await w(p) } else ck('フィルの四角', false)
+  // resize col
+  const rz = p.locator('.ssg-header-cell[data-ssg-col-key="cat"], [data-ssg-col-key="cat"][role=columnheader]').first(); const hb = await rz.boundingBox(); const rt = await p.evaluate(() => getComputedStyle(document.querySelector('.ssg-root')).direction); 
+  { const rh = await rz.locator('[class*=resiz]').first().boundingBox().catch(() => null); if (rh) { await p.mouse.move(rh.x + rh.width / 2, rh.y + rh.height / 2); await p.mouse.down(); await p.mouse.move(rh.x + rh.width / 2 + 40, rh.y + rh.height / 2, { steps: 5 }); await p.mouse.up(); await w(p, 200); const h2 = await rz.boundingBox(); ck('列幅 +40', Math.abs(h2.width - hb.width - 40) <= 2, [hb.width, h2.width]) } else console.log('  把手なし') }
+  // popups
+  for (const [n, fn, pop, anc] of [['select', () => cell(p, 'a2', 'cat').dblclick(), '.ssg-select-editor-popover', () => cell(p, 'a2', 'cat')], ['date', () => cell(p, 'a2', 'date').dblclick(), '.ssg-select-editor-popover', () => cell(p, 'a2', 'date')], ['ctx', () => cell(p, 'a2', 'name').click({ button: 'right' }), '[role=menu]', () => cell(p, 'a2', 'name')]]) {
+    await fn(); await w(p, 300); const P = await p.locator(pop).first().boundingBox().catch(() => null); const A = await anc().boundingBox().catch(() => null); const vp = p.viewportSize(); console.log('  ', n, P && [P.x | 0, P.y | 0, P.width | 0, P.height | 0], '元', A && [A.x | 0, A.y | 0, A.width | 0, A.height | 0], P && (P.x < -1 || P.y < -1 || P.x + P.width > vp.width + 1 || P.y + P.height > vp.height + 1) ? '★画面の外' : ''); await p.keyboard.press('Escape'); await w(p)
+  }
+  // keyboard nav + scroll into view
+  await p.evaluate(() => window.__h.a.scrollToRow(0)); await cell(p, 'a2', 'name').click(); await p.keyboard.press('Control+End'); await w(p, 400); const e = await p.evaluate(() => { const a = document.querySelector('.ssg-active-cell,[id$=active-cell]')?.getBoundingClientRect(), c = document.querySelector('.ssg-scroll-container').getBoundingClientRect(); return a ? [a.left - c.left, c.right - a.right, a.top - c.top, c.bottom - a.bottom].map(Math.round) : null }); ck('Ctrl+End で見える', e && e.every((x) => x >= -2), e); await p.keyboard.press('Control+Home'); await w(p, 400); const h = await p.evaluate(() => { const c = document.querySelector('.ssg-scroll-container'); return [c.scrollTop, c.scrollLeft, document.querySelector('[id$=active-cell]')?.closest('[data-row-key]')?.dataset.rowKey] }); ck('Ctrl+Home', h[2] === 'a0' && h[0] === 0, h)
+  ck('エラーなし', p.errs.length === 0, p.errs.slice(0, 3))
+}
+const run = async (s, n = s, o) => { const p = await open(s + '&strict=0'); await w(p, 900); try { await common(p, n, o) } catch (e) { console.log('!!', e.message.split('\n')[0]) } await p.screenshot({ path: `/tmp/audit28/v4-react/s-${n.replace(/\W/g, '_')}.png` }); await p.context().close() }
+for (const a of process.argv.slice(2)) await run(a)
+await done()

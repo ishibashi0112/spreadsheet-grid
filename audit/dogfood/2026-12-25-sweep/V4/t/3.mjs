@@ -1,0 +1,15 @@
+import { open, done, w, ck, cell, ev, clr } from './lib.mjs'
+const rows = (p, id) => p.evaluate((i) => window.__r[i].map((r) => ({ ...r })), id)
+const info = (p) => p.evaluate(() => ({ vis: [...new Set([...document.querySelectorAll('.ssg-body-row')].map((r) => r.dataset.rowKey))].slice(0, 4), n: window.__r.a.length, act: document.activeElement.className.toString().slice(0, 50) || document.activeElement.tagName, top: document.querySelector('.ssg-scroll-container')?.scrollTop, pop: [...document.querySelectorAll('.ssg-menu-panel,.ssg-find-bar,.ssg-cell-editor')].map((e) => e.className) }))
+for (const strict of ['1', '0']) {
+  console.log('== strict', strict)
+  let p = await open('activity&strict=' + strict); await w(p, 1000)
+  await p.evaluate(() => window.__on(false)); await w(p, 200); await p.evaluate(() => window.__set.a((x) => x.slice(0, 3))); await w(p, 200); await p.evaluate(() => window.__on(true)); await w(p, 500); console.log('先頭で隠して行を減らす', JSON.stringify(await info(p)))
+  p = await open('activity&strict=' + strict); await w(p, 1000); await p.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollTop = 3600 }); await w(p, 300)
+  await p.evaluate(() => window.__on(false)); await w(p, 200); await p.evaluate(() => window.__set.a((x) => x.slice(0, 3))); await w(p, 200); await p.evaluate(() => window.__on(true)); await w(p, 500); console.log('下で隠して行を減らす', JSON.stringify(await info(p)), p.errs)
+  p = await open('activity&strict=' + strict); await w(p, 1000); await cell(p, 'a3', 'name').click(); await p.keyboard.press('Control+f'); await w(p); await p.keyboard.type('item10'); await w(p, 400); console.log('検索 前', JSON.stringify(await info(p))); await p.evaluate(() => window.__on(false)); await w(p, 300); await p.evaluate(() => window.__on(true)); await w(p, 400); console.log('検索 後', JSON.stringify(await info(p)))
+  await cell(p, 'a2', 'name').click().catch((e) => console.log('click ng')); await p.keyboard.type('OK'); await p.keyboard.press('Enter'); await w(p, 200); console.log('編集', (await rows(p, 'a'))[2].name, JSON.stringify(await info(p)))
+  p = await open('activity&strict=' + strict); await w(p, 1000); await cell(p, 'a2', 'name').click(); await p.keyboard.press('Alt+ArrowDown'); await w(p, 300); await p.evaluate(() => window.__on(false)); await w(p, 300); console.log('メニュー 間', JSON.stringify(await info(p)), await p.locator('.ssg-menu-panel').first().isVisible().catch(() => 0)); await p.evaluate(() => window.__on(true)); await w(p, 400); console.log('メニュー 後', JSON.stringify(await info(p))); await p.keyboard.press('Escape'); await w(p, 200); console.log(' Esc', JSON.stringify(await info(p))); await p.screenshot({ path: 'am.png' })
+  await cell(p, 'a2', 'name').click(); await p.keyboard.type('OK'); await p.keyboard.press('Enter'); await w(p, 200); console.log('編集', (await rows(p, 'a'))[2].name, JSON.stringify(await info(p)), p.errs)
+}
+await done()

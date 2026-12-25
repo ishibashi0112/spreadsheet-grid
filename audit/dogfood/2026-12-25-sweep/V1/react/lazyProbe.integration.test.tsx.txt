@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+import { StrictMode, createRef } from 'react';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { render, cleanup, act, fireEvent } from '@testing-library/react';
+import { installJsdomLayoutStubs } from '../testing';
+import type { GridFeatureLoadError } from '../lazy';
+import type { GridColumn, SpreadsheetGridHandle, ServerSideDataSource } from '../model/gridTypes';
+import { appendFileSync } from 'node:fs';
+const LOG = '/tmp/audit28/v1-lazy.log';
+const log = (...a: unknown[]) => appendFileSync(LOG, a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n');
+
+const ctl = vi.hoisted(() => ({
+  broken: new Set<string>(),
+  gate: new Map<string, { promise: Promise<void>; open: () => void }>(),
+  calls: [] as string[],
+  reset: () => {},
+}));
+vi.mock('../lazyFeatureLoader', async () => {
+  const core = await import('@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures');
+  const full = await import('../features/full');
+  const loaders: Record<string, () => Promise<unknown>> = {};
+  for (const name of core.LAZY_FEATURE_NAMES) {
+    loaders[name] = async () => {
+      ctl.calls.push(name);
+      const g = ctl.gate.get(name);
+      if (g) await g.promise;
+      if (ctl.broken.has(name)) throw new Error('network ' + name);
+      return (full.fullGridFeatures as never as Record<string, unknown>)[name];
+    };
+  }
+  let inner = core.createLazyFeatureLoader(loaders as never, 20);
+  ctl.reset = () => { inner = core.createLazyFeatureLoader(loaders as never, 20); };
+  const featureLoader = { load: (n: never) => inner.load(n), subscribe: (l: () => void) => inner.subscribe(l), getSnapshot: () => inner.getSnapshot() };
+  return { featureLoader, preloadGridFeatures: (n: never) => featureLoader.load(n ?? core.LAZY_FEATURE_NAMES) };
+});
+const hold = (name: string) => {
+  let open!: () => void;
+  const promise = new Promise<void>((r) => { open = r; });
+  ctl.gate.set(name, { promise, open });
+  return () => { ctl.gate.delete(name); open(); };
+};
+const sleep = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+
+type Row = { id: number; parentId: number | null; name: string; qty: number; d?: string };
+const rows: Row[] = [
+  { id: 1, parentId: null, name: 'alpha', qty: 3, d: '2026-01-01' },
+  { id: 2, parentId: 1, name: 'beta', qty: 1, d: '2026-01-02' },
+  { id: 3, parentId: null, name: 'gamma', qty: 2, d: '2026-01-03' },
+];
+const columns: GridColumn<Row>[] = [
+  { key: 'name', title: '名前', width: 160, filterType: 'text', editable: true },
+  { key: 'qty', title: '数量', width: 100, filterType: 'number', editable: true },
+];
+const dateColumns: GridColumn<Row>[] = [...columns, { key: 'd', title: '日', width: 120, editable: true, editor: { type: 'date' } }];
+const rowKeyGetter = (row: Row) => row.id;
+const loadLazy = async () => { ctl.reset(); return import('../lazy'); };
+const texts = (c: HTMLElement, key = 'name') => Array.from(c.querySelectorAll(`.ssg-body-cell[data-ssg-col-key="${key}"]`)).map((x) => x.textContent);
+const canEdit = (c: HTMLElement, ref: { current: SpreadsheetGridHandle<Row> | null }) => {
+  act(() => { ref.current?.startEditing(0, 0); });
+  const ok = c.querySelector('.ssg-cell-editor-input') !== null;
+  return ok;
+};
+let restore: () => void;
+beforeAll(async () => { restore = installJsdomLayoutStubs(); await import('../lazy'); }, 60000);
+afterAll(() => restore());
+afterEach(() => { cleanup(); ctl.broken.clear(); ctl.gate.clear(); ctl.calls.length = 0; vi.restoreAllMocks(); });
+
+describe('v1 lazy probe', () => {
+  it('H1a 読めなかった validateRow を外しても読み取り専用のままか', async () => {
+    ctl.broken.add('rowEdit');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ev = vi.fn<(e: GridFeatureLoadError) => void>();
+    const ui = (p: object) => <SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} onRowsChange={vi.fn()} height={300} onFeatureLoadError={ev} {...p} />;
+    const v = render(ui({ validateRow: () => null }));
+    await sleep(80);
+    expect(ev).toHaveBeenCalledTimes(1);
+    const before = canEdit(v.container, ref);
+    v.rerender(ui({}));
+    await sleep(80);
+    const after = canEdit(v.container, ref);
+    log('H1a', { before, after, errs: err.mock.calls.length });
+  });
+  it('H1b dataSource をやめて rows にしたとき読み込み中のままか', async () => {
+    ctl.broken.add('serverSide');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ev = vi.fn<(e: GridFeatureLoadError) => void>();
+    const ds: ServerSideDataSource<Row> = { getRows: async () => ({ rows, totalRowCount: 3 }) };
+    const ui = (p: object) => <SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} onRowsChange={vi.fn()} height={300} onFeatureLoadError={ev} {...p} />;
+    const v = render(ui({ dataSource: ds, rows: [] }));
+    await sleep(80);
+    const l1 = v.container.querySelector('.ssg-root--loading') !== null;
+    v.rerender(ui({}));
+    await sleep(80);
+    log('H1b', { l1, loadingAfter: v.container.querySelector('.ssg-root--loading') !== null, texts: texts(v.container), edit: canEdit(v.container, ref) });
+  });
+  it('H1c 読み込み途中で prop を外す(後から足した treeData)', async () => {
+    const open = hold('treeData');
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ui = (p: object) => <SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} onRowsChange={vi.fn()} height={300} {...p} />;
+    const v = render(ui({}));
+    v.rerender(ui({ treeData: { getParentKey: (r: Row) => r.parentId, column: 'name' } }));
+    await sleep(20);
+    const l1 = v.container.querySelector('.ssg-root--loading') !== null;
+    v.rerender(ui({}));
+    await sleep(20);
+    const l2 = v.container.querySelector('.ssg-root--loading') !== null;
+    const e2 = canEdit(v.container, ref);
+    open();
+    await sleep(20);
+    log('H1c', { l1, l2, e2, l3: v.container.querySelector('.ssg-root--loading') !== null, texts: texts(v.container) });
+  });
+  it('H1d 最初から: 骨組みの途中で prop を外す', async () => {
+    const open = hold('treeData');
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ui = (p: object) => <SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} {...p} />;
+    const v = render(ui({ treeData: { getParentKey: (r: Row) => r.parentId, column: 'name' } }));
+    await sleep(10);
+    v.rerender(ui({}));
+    await sleep(20);
+    log('H1d', { texts: texts(v.container), ref: ref.current !== null });
+    open();
+    await sleep(20);
+    log('H1d2', { texts: texts(v.container), ref: ref.current !== null });
+  });
+  it('H1e 日付のエディタを読めない → 列から外す', async () => {
+    ctl.broken.add('dateTimeEditors');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ui = (p: object) => <SpreadsheetGrid<Row> ref={ref} rows={rows} columns={dateColumns} rowKeyGetter={rowKeyGetter} onRowsChange={vi.fn()} height={300} {...p} />;
+    const v = render(ui({}));
+    await sleep(80);
+    const e1 = canEdit(v.container, ref);
+    v.rerender(ui({ columns }));
+    await sleep(80);
+    log('H1e', { e1, e2: canEdit(v.container, ref) });
+  });
+  it('H2 prop を外して付け直すと読み直すか', async () => {
+    ctl.broken.add('rowEdit');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ui = (p: object) => <SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} {...p} />;
+    const v = render(ui({ validateRow: () => null }));
+    await sleep(80);
+    const c1 = ctl.calls.length;
+    ctl.broken.clear();
+    v.rerender(ui({}));
+    await sleep(40);
+    v.rerender(ui({ validateRow: () => null }));
+    await sleep(80);
+    log('H2', { c1, c2: ctl.calls.length, calls: ctl.calls });
+  });
+  it('H3 1 つ失敗・ほかは後から成功', async () => {
+    ctl.broken.add('rowEdit');
+    const opens = ['totalRow', 'changeTracking', 'pagination', 'cellNotes', 'rangeDecorations'].map((n) => hold(n));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ev = vi.fn<(e: GridFeatureLoadError) => void>();
+    const v = render(<SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} validateRow={() => null} totalRow trackChanges pagination cellNotes={[]} rangeDecorations={[{ id: 'a', rowKeys: [1], columnKeys: ['name'] }]} onFeatureLoadError={ev} />);
+    for (const o of opens) { await sleep(60); o(); }
+    await sleep(100);
+    log('H3', { ev: ev.mock.calls.map((c) => c[0].features), calls: ctl.calls, texts: texts(v.container) });
+  });
+  it('H4 極端な pageSize の骨組み', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const pageSize of [NaN, 0, -5, Infinity, 1e12, '10', null, 0.5]) {
+      const open = hold('pagination');
+      const { SpreadsheetGrid } = await loadLazy();
+      let r: unknown;
+      try {
+        const v = render(<SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height="auto" pagination={{ pageSize: pageSize as number }} />);
+        const sk = new Set(Array.from(v.container.querySelectorAll('[data-skeleton-row]')).map((x) => x.getAttribute('data-row-index'))).size;
+        open();
+        await sleep(20);
+        r = { sk, after: texts(v.container).length };
+      } catch (e) { r = String(e); }
+      log('H4', String(pageSize), r, err.mock.calls.length);
+      cleanup();
+    }
+  });
+  it('H8a onFeatureLoadError の中で同期に retry()', async () => {
+    ctl.broken.add('rowEdit');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    let n = 0;
+    const v = render(<SpreadsheetGrid<Row> rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} validateRow={() => null} onFeatureLoadError={(e) => { n++; e.retry(); }} />);
+    await sleep(300);
+    const n1 = n;
+    ctl.broken.clear();
+    await sleep(200);
+    log('H8a', { n1, n, errs: err.mock.calls.length, texts: texts(v.container), calls: ctl.calls.length });
+  });
+  it('H8b 外した後の retry / 何度も retry / StrictMode', async () => {
+    ctl.broken.add('rowEdit');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ev = vi.fn<(e: GridFeatureLoadError) => void>();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ui = <StrictMode><SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} validateRow={() => null} onRowsChange={() => {}} onFeatureLoadError={ev} /></StrictMode>;
+    const v = render(ui);
+    await sleep(100);
+    const e1 = ev.mock.calls.length;
+    act(() => { for (let i = 0; i < 50; i++) ev.mock.calls[0]![0].retry(); });
+    await sleep(100);
+    const e2 = ev.mock.calls.length;
+    ctl.broken.clear();
+    act(() => { ev.mock.calls[0]![0].retry(); ev.mock.calls[1]![0].retry(); });
+    await sleep(100);
+    const ed = canEdit(v.container, ref);
+    v.unmount();
+    ev.mock.calls[0]![0].retry();
+    await sleep(50);
+    log('H8b', { e1, e2, e3: ev.mock.calls.length, ed, errs: err.mock.calls.map((c) => String(c[0]).slice(0, 80)) });
+  });
+  it('H8c 2 つの表が同じ機能を同時に読み、片方だけ失敗の知らせ・片方 retry', async () => {
+    ctl.broken.add('rowEdit');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const e1 = vi.fn<(e: GridFeatureLoadError) => void>();
+    const e2 = vi.fn<(e: GridFeatureLoadError) => void>();
+    const r1 = createRef<SpreadsheetGridHandle<Row>>();
+    const r2 = createRef<SpreadsheetGridHandle<Row>>();
+    const v = render(<div><div id="a"><SpreadsheetGrid<Row> ref={r1} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} validateRow={() => null} onRowsChange={() => {}} onFeatureLoadError={e1} /></div>
+      <div id="b"><SpreadsheetGrid<Row> ref={r2} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} validateRow={() => null} onRowsChange={() => {}} onFeatureLoadError={e2} /></div></div>);
+    await sleep(100);
+    ctl.broken.clear();
+    act(() => e1.mock.calls[0]![0].retry());
+    await sleep(100);
+    log('H8c', { e1: e1.mock.calls.length, e2: e2.mock.calls.length, a: canEdit(v.container.querySelector('#a') as HTMLElement, r1), b: canEdit(v.container.querySelector('#b') as HTMLElement, r2) });
+  });
+  it('H6 openFind の控え → 失敗 → ずっと後に retry', async () => {
+    ctl.broken.add('find');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ev = vi.fn<(e: GridFeatureLoadError) => void>();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const v = render(<SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} find onFeatureLoadError={ev} />);
+    act(() => { ref.current?.openFind(); });
+    await sleep(100);
+    const a = v.container.querySelector('.ssg-find-bar') !== null;
+    ctl.broken.clear();
+    act(() => ev.mock.calls[0]![0].retry());
+    await sleep(100);
+    log('H6', { a, b: v.container.querySelector('.ssg-find-bar') !== null, ev: ev.mock.calls[0]![0].locked });
+  });
+  it('H6b openFind の控えの後に find を外す・戻す', async () => {
+    const open = hold('find');
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const ui = (p: object) => <SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={rowKeyGetter} height={300} {...p} />;
+    const v = render(ui({ find: true }));
+    act(() => { ref.current?.openFind({ query: 'a' }); });
+    v.rerender(ui({}));
+    await sleep(20);
+    open();
+    await sleep(50);
+    const a = v.container.querySelector('.ssg-find-bar') !== null;
+    v.rerender(ui({ find: true }));
+    await sleep(50);
+    log('H6b', { a, b: v.container.querySelector('.ssg-find-bar') !== null });
+  });
+  it('H7 editPaused の間のキー・Delete・貼り付け', async () => {
+    const open = hold('dateTimeEditors');
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRowsChange = vi.fn();
+    const v = render(<SpreadsheetGrid<Row> ref={ref} rows={rows} columns={dateColumns} rowKeyGetter={rowKeyGetter} height={300} onRowsChange={onRowsChange} />);
+    act(() => { ref.current?.selectCell(0, 0); ref.current?.focus(); });
+    const root = v.container.querySelector('.ssg-root') as HTMLElement;
+    fireEvent.keyDown(document.activeElement ?? root, { key: 'x' });
+    const ed0 = v.container.querySelector('.ssg-cell-editor-input') !== null;
+    fireEvent.keyDown(document.activeElement ?? root, { key: 'Delete' });
+    const del = onRowsChange.mock.calls.length;
+    const wrote = ref.current?.setCellValues([{ rowKey: 1, columnKey: 'd', value: '2026-02-02' }]);
+    open();
+    await sleep(40);
+    log('H7', { ed0, del, wrote, n: onRowsChange.mock.calls.length, ed1: canEdit(v.container, ref) });
+  });
+});

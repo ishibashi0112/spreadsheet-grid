@@ -1,0 +1,8 @@
+import {T,runAll,cell,probe,snap} from './lib.mjs';
+T('50grids-long',async p=>{const o=[];await p.evaluate(()=>{for(let i=0;i<50;i++)mountGrid({rows:mk(1000),columns:ck(),rowKeyGetter:rk,height:200})});for(let i=0;i<8;i++){await p.waitForTimeout(500);o.push(await p.evaluate(()=>[document.querySelectorAll('.ssg-root').length,Math.round(performance.now())]))}return o});
+for(const n of [10000,100000])for(const s of [false,true])for(const m of [false,true])T(`select-${n}-search${s}-multi${m}`,async p=>{
+ await p.evaluate(([n,search,multiple])=>{const options=Array.from({length:n},(_,i)=>({value:'v'+i,label:'label '+i}));const r=mk(5);r.forEach(x=>{x.c0=multiple?['v3']:'v3'});mountGrid({rows:r,columns:[{key:'c0',title:'s',width:150,editor:{type:'select',options,search,multiple}},...ck().slice(1)],rowKeyGetter:rk})},[n,s,m]);await p.waitForTimeout(500);
+ const o=[];const tm=async(k,f)=>{const t=Date.now();await f();await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r))));o.push([k,Date.now()-t])};
+ await tm('click',()=>cell(p,0,0).click());await tm('F2',()=>p.keyboard.press('F2'));await tm('down',()=>p.keyboard.press('ArrowDown'));await tm('down2',()=>p.keyboard.press('ArrowDown'));await tm('type9',()=>p.keyboard.press('9'));await tm('enter',()=>p.keyboard.press('Enter'));await tm('enter2',()=>p.keyboard.press('Enter'));await tm('esc',()=>p.keyboard.press('Escape'));
+ o.push(await p.evaluate(()=>G.rows()[0].c0));return o});
+runAll(process.argv[2]);

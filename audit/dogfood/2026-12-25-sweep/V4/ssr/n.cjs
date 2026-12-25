@@ -1,0 +1,4 @@
+const m = require('@ishibashi0112/spreadsheet-grid'); console.log('cjs .', Object.keys(m).length)
+for (const s of ['lite', 'lazy', 'ai', 'locales/en', 'testing']) { try { console.log('cjs', s, Object.keys(require('@ishibashi0112/spreadsheet-grid/' + s)).length) } catch (e) { console.log('cjs', s, e.code, e.message.slice(0, 200)) } }
+try { console.log('cjs core', Object.keys(require('@ishibashi0112/spreadsheet-grid-core')).length) } catch (e) { console.log(e.message) }
+(async () => { for (const s of ['', '/lite', '/lazy', '/ai', '/locales/en', '/testing']) { const x = await import('@ishibashi0112/spreadsheet-grid' + s); console.log('esm', s || '.', Object.keys(x).length) } const a = (await import('@ishibashi0112/spreadsheet-grid')).SpreadsheetGrid; console.log('同じ実体', a === m.SpreadsheetGrid) })()

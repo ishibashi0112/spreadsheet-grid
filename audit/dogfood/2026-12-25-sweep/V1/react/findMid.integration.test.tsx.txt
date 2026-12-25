@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+import { describe, it, beforeAll, afterEach } from 'vitest';
+import { render, cleanup, act } from '@testing-library/react';
+import { createRef } from 'react';
+import { SpreadsheetGrid } from '../SpreadsheetGrid';
+import { createGridAgentTools } from '../ai';
+import { installJsdomLayoutStubs } from '../testing';
+import { appendFileSync } from 'node:fs';
+const log = (...a: unknown[]) => appendFileSync('/tmp/audit28/v1-findmid.log', a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n');
+beforeAll(() => installJsdomLayoutStubs({ width: 1600, height: 400 }));
+afterEach(() => cleanup());
+const columns = [{ key: 'name', title: '品名', width: 100, sortable: true }, { key: 'n', title: '数', width: 100, editor: { type: 'number' }, sortable: true, filterType: 'number' }] as any[];
+const N = 2000;
+const run = async (name: string, mid: null | ((ref: any, db: any) => void), at = 6, min = '1500') => {
+  const ref = createRef<any>();
+  const db = { rows: Array.from({ length: N }, (_, i) => ({ id: i + 1, name: 'n' + (i + 1), n: i + 1 })) };
+  let calls = 0;
+  const ds = { getRows: async (q: any) => {
+    calls += 1;
+    if (calls === at && mid) { setTimeout(() => mid(ref.current, db), 0); }
+    let r = db.rows.slice(); if (q.query.globalText) r = r.filter((x) => x.name.includes(q.query.globalText));
+    const s = q.query.sort?.[0] ?? q.query.sorts?.[0] ?? q.query.sortModel?.[0];
+    if (calls === 1) log('query', q);
+    if (s) r.sort((a, b) => (s.direction === 'desc' ? b.n - a.n : a.n - b.n));
+    await new Promise((x) => setTimeout(x, 15));
+    return { rows: r.slice(q.startIndex, q.endIndex), totalRowCount: r.length };
+  } };
+  render(<SpreadsheetGrid<any> ref={ref} height={300} columns={columns} rows={[]} rowKeyGetter={(r: any) => r.id} dataSource={ds as any} serverSideRowCount={N} {...({ rowModelType: 'serverSide' } as any)} />);
+  await act(async () => { await new Promise((x) => setTimeout(x, 300)); });
+  const tools = createGridAgentTools({ grid: ref, columns, name: 't', readRows: true } as any);
+  let o: any;
+  await act(async () => { o = await (tools as any).execute('t_find_rows', { where: [{ column: 'n', op: 'greaterThan', values: [min] }], totals: ['n'], groupBy: null, start: 0, count: 3, columns: null }); });
+  log(name, 'calls', calls, { ok: o.ok, matched: o.matched, totals: o.totals, rc: o.rowCounts, err: o.error?.slice?.(0, 200) });
+};
+describe('find_rows の途中で表が変わる', () => {
+  it('run', async () => {
+    await run('変化なし 0', null, 6, '0');
+    await run('先頭に 100 行増えて refresh', (h, db) => { db.rows = [...Array.from({ length: 100 }, (_, i) => ({ id: 5000 + i, name: 'x', n: -1 })), ...db.rows]; h.refreshServerSide(); }, 6, '0');
+    await run('先頭の 100 行が消えて refresh', (h, db) => { db.rows = db.rows.slice(100); h.refreshServerSide(); }, 6, '0');
+    await run('検索の文字で絞る', (h) => h.applyState({ filters: { globalText: 'n19' } }), 6, '0');
+    await run('並べ替え desc', (h) => h.applyState({ sort: [{ columnKey: 'n', direction: 'desc' }] }), 6, '1500');
+  }, 60000);
+});

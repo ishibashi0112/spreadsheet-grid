@@ -1,0 +1,10 @@
+import { open, unexpectedPageErrors, cell, waitIdle } from '/home/user/spreadsheet-grid/audit/harness/pw.mjs';
+const std = { enableContextMenu: 'standard', getContextMenuItems: undefined };
+const st = (p) => p.evaluate(() => { const c = window.__grid.getChanges(); return JSON.stringify({ rows: window.__rows().map((r) => `${String(r.id).slice(-4)}:${r.name}/${r.qty}`), added: c.addedCount, removed: c.removedCount, chg: c.rows.length, newRow: document.querySelector('[data-ssg-new-row]')?.textContent.slice(0, 40) }); });
+for (const how of ['menu', 'handle']) { const { page: p, pageErrors, close } = await open('basic', { query: 'n=5&tc=rows&nr=1' });
+  await p.evaluate((s) => window.__setProps(s), std); await waitIdle(p, 200); console.log(how, '0', await st(p));
+  const nr = p.locator('[data-ssg-new-row] [data-ssg-col-key="name"], [data-ssg-new-row][data-ssg-col-key="name"]').first(); await nr.click(); await p.keyboard.type('NEW'); await p.keyboard.press('Tab'); await waitIdle(p, 150); console.log(how, '下書き', await st(p));
+  if (how === 'menu') { await cell(p, 1, 'name').click({ button: 'right' }); await waitIdle(p, 200); console.log(how, 'メニュー', await st(p)); await p.locator('[role=menuitem]', { hasText: '行を削除' }).click(); } else await p.evaluate(() => { window.__grid.deleteRows([2]); window.__grid.commitNewRow(); });
+  await waitIdle(p, 300); console.log(how, '後', await st(p)); await close(); }
+{ const { page: p, close } = await open('basic', { query: 'n=5&tc=1' }); await p.evaluate(() => window.__setProps({ onRowsChange: (next) => { setTimeout(() => window.__setRows(next), 600); } })); await waitIdle(p, 200); await cell(p, 1, 'name').click(); await p.keyboard.type('A1'); await p.keyboard.press('Enter');
+  await p.evaluate(() => window.__grid.applyRows((prev) => prev.map((r) => r.id === 4 ? { ...r, qty: 777 } : r), { asSaved: true })); await waitIdle(p, 1500); console.log('H8', await st(p)); await close(); }

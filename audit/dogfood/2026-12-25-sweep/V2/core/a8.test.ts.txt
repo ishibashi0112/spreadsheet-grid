@@ -1,0 +1,16 @@
+// @ts-nocheck
+import { it } from 'vitest';
+import { log } from './log';
+import { formatCellClipboardText } from '../logic/selectLabels';
+import { joinTsvLines, joinTsvRow, parseClipboardText } from '../utils/clipboard';
+import { resolveCellParser } from '../logic/editorValues';
+import { getInvalidMessage } from '../logic/validation';
+import { analyzeFillLine, createFillLineValues } from '../logic/fillSeries';
+let seed = Number(process.env.SEED ?? 3); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; const ri = (n) => Math.floor(rnd() * n); const pick = (a) => a[ri(a.length)];
+it('copy paste by editor', () => {
+  const opts = ['a', 'b', '', ' ', '名前', '1', 'A', 'a、b', 'x"y', 'l1\nl2'].map((value, i) => ({ value, label: 'L' + i }));
+  const defs = { text: [{ type: 'text' }, ['a', ' a ', '', '001', '1,234', '=1+1', '２', 'a\tb', '"q"', '\n', 'x\r\ny', '😀', 'e\u0301', '\u202Eabc', '\u0000', '\u00a0', '　', "'x"]], none: [undefined, ['a', 1, 1.5, 0.1 + 0.2, true, null, 1e21, -0, 12345678901234567890]], number: [{ type: 'number' }, [0, -0, 1, -5.25, 1e21, 1e-7, 0.1 + 0.2, null, Number.MAX_SAFE_INTEGER, Number.MAX_VALUE, 5e-324, 1234567.891]], date: [{ type: 'date' }, ['2026-01-01', null, '2028-02-29', '1999-12-31']], time: [{ type: 'time' }, ['09:30', '00:00', '23:59', null]], datetime: [{ type: 'datetime' }, ['2026-01-01T09:30', null]], checkbox: [{ type: 'checkbox' }, [true, false, null]], select: [{ type: 'select', options: opts }, opts.map((o) => o.value)], selectLabel: [{ type: 'select', options: opts, clipboard: 'label' }, opts.map((o) => o.value)], multi: [{ type: 'select', multiple: true, options: opts }, [[], ['a'], ['a', 'b'], ['名前', '1'], ['a、b'], ['x"y', 'l1\nl2']]], multiLabel: [{ type: 'select', multiple: true, options: opts, clipboard: 'label' }, [[], ['a'], ['a', 'b'], ['a、b']]] };
+  for (const [name, [editor, values]] of Object.entries(defs)) { const c = { key: 'k', title: 'k', width: 9, editor }; const bad = []; for (const v of values) { const row = { k: v }; const text = formatCellClipboardText(c, v, row); const cell = parseClipboardText(joinTsvLines([joinTsvRow([text, 'z'])]))?.[0]?.[0]; let back; try { back = resolveCellParser(c)(cell, row); } catch (e) { back = 'THROW ' + e; } if (JSON.stringify(back) !== JSON.stringify(v) || Object.is(back, v) !== Object.is(v, v) && typeof v !== 'object') bad.push([String(v), text, String(back), typeof back]); } log(name, 'bad', bad); }
+});
+it('number col read', () => { const p = resolveCellParser({ key: 'k', title: 'k', width: 9, editor: { type: 'number' } }); for (const t of ['¥1,234', '$5', '50%', '1 234', '(5)', '△5', '▲5', '1.234,56', '1,23', '−5', '1e3', '0x1F', '1_000', 'NaN', 'Infinity', '1,234,567.8', '12,34', ' 5 ', '\u00a05', '１，２３４．５', '5\n', '+5', '五', '.5', '5.', '1,234円', "'5", '1,000,00']) log(JSON.stringify(t), p(t, {})); });
+it('validate', () => { const m = (editor, v) => getInvalidMessage({ key: 'k', title: 'k', width: 9, editor }, { k: v }, v); for (const v of [0, 5, 5.5, 11, NaN, Infinity, '5', '５', 'x', '', null, true, -0, [], 1e21]) log('int0-10', String(v), m({ type: 'number', min: 0, max: 10, integer: true }, v)); });

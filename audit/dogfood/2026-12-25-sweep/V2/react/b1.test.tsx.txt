@@ -1,0 +1,38 @@
+// @ts-nocheck
+// @vitest-environment jsdom
+import { it, beforeAll, afterAll, afterEach } from 'vitest';
+import { render, cleanup, act } from '@testing-library/react';
+import { createRef, useState } from 'react';
+import { appendFileSync } from 'node:fs';
+import { SpreadsheetGrid } from '../SpreadsheetGrid';
+import { installJsdomLayoutStubs } from '../testing';
+const log = (...a) => appendFileSync((process.env.LOGF ?? '/tmp/audit28/v2.log'), a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+let restore; beforeAll(() => { restore = installJsdomLayoutStubs(); }); afterAll(() => restore()); afterEach(cleanup);
+const G = ({ r, api, columns, rows: init, ...p }) => { const [rows, setRows] = useState(init); r.rows = rows; return <SpreadsheetGrid ref={api} rows={rows} onRowsChange={setRows} rowKeyGetter={(x) => x.id} columns={columns} height={400} {...p} />; };
+const KEYS = ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', 'isPrototypeOf'];
+it('odd keys', async () => {
+  for (const key of ['plain', ...KEYS]) for (const extra of [{}, { totalRow: true }, { headerFilters: true, enableColumnFilter: true }, { trackChanges: true }, { group: true }, { tree: true }, { enableAdvancedFilter: true, showSelectionAggregates: true, pagination: true }]) {
+    const { group, tree, ...p } = extra; const r = {}, api = createRef();
+    const mk = (id, v) => { const o = { id, name: 'n' + (id % 2) }; Object.defineProperty(o, key, { value: v, enumerable: true, writable: true, configurable: true }); return o; };
+    const columns = [{ key: 'name', title: '名前', width: 100, rowGroup: group ? true : undefined }, { key, title: 'K', width: 120, aggFunc: 'sum', editor: { type: 'number' }, filterType: 'number' }];
+    const errs = []; const ce = console.error; console.error = (...a) => errs.push(String(a[0]).slice(0, 200)); const cw = console.warn; const warns = []; console.warn = (...a) => warns.push(String(a[0]).slice(0, 120));
+    const out = [];
+    try {
+      const u = render(<G r={r} api={api} columns={columns} rows={[mk(1, 5), mk(2, 3), mk(3, 9)]} {...p} {...(tree ? { treeData: { getParentKey: (x) => x.id === 3 ? 1 : null, column: 'name' } } : {})} />);
+      const cells = () => [...u.container.querySelectorAll('.ssg-body-cell')].map((c) => (c.textContent || '') + '|' + (c.style.width || '')).join(' ');
+      out.push(cells());
+      const st = api.current.getState(); out.push(JSON.stringify(st));
+      await act(async () => { api.current.setCellValues([{ rowKey: 1, columnKey: key, value: 7 }]); });
+      out.push(String(Object.getOwnPropertyDescriptor(r.rows[0], key)?.value));
+      await act(async () => { api.current.applyState({ sort: [{ columnKey: key, direction: 'asc' }], columnWidths: { [key]: 150 }, filters: { columnFilters: JSON.parse(`{"${key}":{"kind":"number","raw":">4","parsed":{"mode":"comparison","operator":">","value":4}}}`) } }); });
+      out.push(cells()); out.push(JSON.stringify(api.current.getState()));
+      out.push(api.current.getCsv ? 'csv' : '', JSON.stringify(api.current.getExportData?.().rows ?? null).slice(0, 200));
+      if (p.trackChanges) out.push(JSON.stringify(api.current.getChanges()));
+      await act(async () => { api.current.undo?.(); });
+      out.push(String(Object.getOwnPropertyDescriptor(r.rows[0], key)?.value));
+    } catch (e) { out.push('THROW ' + String(e).slice(0, 300)); }
+    console.error = ce; console.warn = cw; cleanup();
+    const norm = out.join(' ¦ ').replaceAll(key, 'KEY'); log(key, JSON.stringify(extra), norm === base[JSON.stringify(extra)] ? 'SAME' : norm, errs.slice(0, 2), key === 'plain' ? '' : warns.slice(0, 2)); if (key === 'plain') base[JSON.stringify(extra)] = norm;
+  }
+}, 120000);
+const base = {};

@@ -1,0 +1,1 @@
+require('./lib.cjs').run(async u => { await u.mount(); await u.click(1, 'name'); console.log(await u.act(), await u.sel(), await u.logs(), u.errs); await u.page.screenshot({ path: '/tmp/audit28/a2/' + u.fw + '.png' }) })

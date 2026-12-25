@@ -1,0 +1,8 @@
+import { createRequire } from 'node:module'; const require = createRequire('/'); let pw; try { pw = require('playwright'); } catch { pw = createRequire('/home/user/spreadsheet-grid/')('playwright'); }
+export const B = process.env.BASE ?? 'http://localhost:5420';
+export const api = async (p, b) => { const r = await fetch('http://127.0.0.1:' + (process.env.API ?? 5421) + p, b === undefined ? {} : { method: 'POST', body: JSON.stringify(b) }); return r.json(); };
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function open(path, init, opt = {}) { const browser = await pw.chromium.launch(); const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...opt }); const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push('PE ' + e.message.slice(0, 300))); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') { const t = m.text(); if (!/500 \(|Failed to load resource|ERR_/.test(t)) errs.push(m.type() + ' ' + t.slice(0, 400)); } }); if (init) await page.addInitScript(init); await page.goto(B + path); return { browser, ctx, page, errs }; }
+export const cell = (row, key) => `[data-row-key="${row}"] [data-column-key="${key}"], [data-row-key="${row}"] [data-col-key="${key}"]`;
+export const until = async (f, ms = 8000, step = 30) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) return false; await sleep(step); } };
+export const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

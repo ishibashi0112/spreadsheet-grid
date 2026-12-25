@@ -1,0 +1,13 @@
+import { open, api, sleep } from './lib.mjs';
+const only = process.argv[2]?.split(',');
+const kinds = only ?? ['nan','nocount','str','neg','frac','huge','short','long','dup','nullrow','norows','nul','zero','small','flip'];
+for (const refetch of ['keep','skeleton']) for (const m of kinds) { try { await api('/api/reset', { n: 20000 }); await api('/api/ctl', { malformed: m });
+  const { browser, page, errs } = await open('/orders?refetch=' + refetch); await sleep(2500);
+  const S = () => page.evaluate(() => ({ fatal: window.fatal?.slice(0, 160), rows: document.querySelectorAll('.ssg-body-row').length, sk: document.querySelectorAll('[class*=skeleton]').length, cnt: window.grid?.getRowCounts?.(), bar: document.querySelector('.ssg-bottom-bar')?.innerText.replace(/\n/g, ' ').slice(0, 90), aria: document.querySelector('[role=grid]')?.getAttribute('aria-rowcount'), first: document.querySelector('[data-row-key] [data-ssg-col-key=code]')?.innerText, err: (window.loadErr ?? []).length, scrollH: document.querySelector('.ssg-scroll-container, [class*=scroll]')?.scrollHeight }));
+  const s1 = await S(); const q1 = (await api('/api/stats')).rows; await sleep(1500); const q2 = (await api('/api/stats')).rows;
+  // 操作してみる
+  let op = ''; if (!s1.fatal) { try { await page.evaluate(() => { grid.scrollToRow(150); }); await sleep(500); await page.evaluate(() => { grid.applyState({ sort: [{ columnKey: 'qty', direction: 'desc' }] }); }); await sleep(900); await page.evaluate(() => { grid.scrollToBottom(); }); await sleep(700); await page.evaluate(() => { grid.selectAllRows?.(); grid.getSelectedRows?.(); }); await page.keyboard.press('Control+Home'); } catch (e) { op = String(e).slice(0, 100); } }
+  const q3 = (await api('/api/stats')).rows; await sleep(1500); const q4 = (await api('/api/stats')).rows; const s2 = await S();
+  // 直ったら戻るか
+  await api('/api/ctl', { malformed: '' }); await page.evaluate(() => { window.grid?.applyState({ sort: [] }); window.grid?.refreshServerSide?.(); window.grid?.scrollToTop?.(); }); await sleep(1500); const s3 = await S();
+  console.log(refetch, m, 'req', q1, q2, q3, q4, '\n  1', JSON.stringify(s1), '\n  2', JSON.stringify(s2), '\n  直した後', JSON.stringify({ c: s3.cnt, first: s3.first, sk: s3.sk, f: !!s3.fatal, err: s3.err }), op, [...new Set(errs.map((e) => e.slice(0, 260)))].slice(0, 3)); await browser.close(); } catch (e) { console.log(refetch, m, 'EX', String(e).slice(0, 200)); } }

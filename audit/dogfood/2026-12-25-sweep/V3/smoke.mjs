@@ -1,0 +1,13 @@
+import { launch, BASE, doOp } from './run.mjs';
+const { browser, context } = await launch();
+const page = await context.newPage();
+page.on('console', (m) => console.log('C', m.type(), m.text().slice(0, 300)));
+page.on('pageerror', (e) => console.log('PE', e.message));
+const cfg = JSON.parse(process.argv[2] ?? '{}');
+await page.goto(`${BASE}?cfg=${encodeURIComponent(JSON.stringify(cfg))}`);
+await page.waitForFunction(() => window.__ready === true && window.__v3.grid(), null, { timeout: 60000 });
+await page.waitForTimeout(300);
+console.log(await page.evaluate(() => window.__v3.check()));
+await page.screenshot({ path: '/tmp/audit28/v3-smoke.png' });
+if (process.argv[3]) console.log(await page.evaluate((s) => [...document.querySelectorAll(s)].slice(0, 3).map((e) => e.outerHTML.slice(0, 1500)), process.argv[3]));
+await browser.close();

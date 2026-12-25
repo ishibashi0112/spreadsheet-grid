@@ -1,0 +1,3 @@
+import {T,runAll,cell,probe,snap} from './lib.mjs';
+T('dbg',async p=>{await p.evaluate(n=>mountGrid({dataSource:{getRows:async q=>({rows:mk(q.endIndex-q.startIndex).map((r,i)=>({...r,id:'r'+(q.startIndex+i)})),totalRowCount:n})},columns:ck(4),rowKeyGetter:rk},{controlled:false}),1e6);await p.waitForTimeout(800);await p.screenshot({path:'dbg.png'});const e=await cell(p,1,1).click({timeout:3000}).catch(e=>e.message.slice(0,700));return [e,await p.evaluate(()=>[...document.querySelectorAll('[data-row-key]')].slice(0,5).map(x=>x.outerHTML.slice(0,200)))]},{timeout:20000,max:3000});
+runAll();

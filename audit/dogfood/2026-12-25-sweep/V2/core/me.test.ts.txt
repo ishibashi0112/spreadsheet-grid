@@ -1,0 +1,15 @@
+import { writeFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { analyzeFillLine, createFillLineValues } from '../logic/fillSeries';
+it('x', () => {
+  let bad = 0, tot = 0;
+  const ex: string[] = [];
+  for (let a = 1; a <= 200; a++) for (let s = -20; s <= 20; s++) {
+    if (!s) continue;
+    const v = [a / 10, (a + s) / 10];
+    const f = createFillLineValues(v, analyzeFillLine(v), 'series') as (i: number) => number;
+    tot++;
+    for (let i = 0; i < 10; i++) { const want = (a + s * (i + 2)) / 10; if (f(i) !== want && !(f(i) === 0 && want === 0)) { bad++; if (ex.length < 400) ex.push(`${v} → ${i + 1} 個目 ${f(i)}(正 ${want})`); break; } }
+  }
+  writeFileSync('/tmp/audit28/me/fill.txt', [bad, tot, ...ex].join('\n'));
+});

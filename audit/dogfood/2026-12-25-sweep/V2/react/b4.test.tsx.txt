@@ -1,0 +1,30 @@
+// @vitest-environment jsdom
+// @ts-nocheck
+import { appendFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { act, render, fireEvent, createEvent } from '@testing-library/react';
+import { createRef } from 'react';
+import { SpreadsheetGrid } from '../index';
+import { installJsdomLayoutStubs } from '../testing';
+installJsdomLayoutStubs();
+const log = (...a) => appendFileSync('/tmp/audit28/v2.log', a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+for (const key of ['constructor', 'toString', 'n2']) it('tree copy ' + key, async () => {
+  const rows = [{ id: 1, p: null, g: 'A', [key]: 'T1', n: 1 }, { id: 2, p: 1, g: 'A', [key]: 'T2', n: 2 }, { id: 3, p: 1, g: 'B', [key]: 'T3', n: 3 }];
+  const ref = createRef(); const columns = [{ key: 'g', title: 'g', width: 90 }, { key, title: 'C', width: 90 }, { key: 'n', title: 'n', width: 90, aggFunc: 'sum' }];
+  const r = render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} rowKeyGetter={(x) => x.id} height={300} treeData={{ getParentKey: (x) => x.p, column: 'g', defaultOpenDepth: 9 }} />);
+  await act(async () => { ref.current.focus(); ref.current.selectRange?.({ start: { row: 0, col: 0 }, end: { row: 2, col: 2 } }); });
+  log(key, 'sel', ref.current.getSelectionRanges?.());
+  const root = r.container.querySelector('.ssg-root'); let got = {};
+  const ev = createEvent.copy(root, { clipboardData: { setData: (t, v) => { got[t] = v; }, getData: () => '' } });
+  await act(async () => { fireEvent(root, ev); }); const w = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { w.push(t); } } });
+  await act(async () => { fireEvent.keyDown(document.activeElement ?? root, { key: 'c', ctrlKey: true }); }); log(key, 'copy event', got, 'keyboard', w);
+}, 60000);
+for (const filterType of ['text', 'textSet', 'set', 'auto', undefined]) it('fbv ' + filterType, async () => {
+  const rows = [' 7 ', 'abc ', 'abc', ' ', '', '　品名', 'x'].map((v, id) => ({ id, v })); 
+  for (const i of [0, 1, 3, 5]) { const ref = createRef(); let items;
+    const r = render(<SpreadsheetGrid ref={ref} rows={rows} columns={[{ key: 'v', title: 'V', width: 90, filterType }]} rowKeyGetter={(x) => x.id} height={400} enableColumnFilter enableContextMenu="standard" />);
+    const cell = r.container.querySelectorAll('[role=gridcell]'); const c = [...cell].filter((x) => x.closest('[data-row-key="' + i + '"]')).pop();
+    await act(async () => { fireEvent.contextMenu(c, { clientX: 20, clientY: 20 }); });
+    const m = [...document.querySelectorAll('[role=menuitem]')].find((x) => /絞り込/.test(x.textContent)); const label = m?.textContent; if (m) await act(async () => { fireEvent.click(m); }); await act(async () => { await new Promise((q) => setTimeout(q, 300)); });
+    log('fbv', String(filterType), JSON.stringify(rows[i].v), label ?? 'no item', 'shown', ref.current.getRowCounts(), ref.current.getState().filters?.columnFilters ?? ref.current.getState()); r.unmount(); }
+}, 60000);

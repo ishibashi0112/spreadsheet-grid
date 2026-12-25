@@ -1,0 +1,16 @@
+import { launch, BASE } from './run.mjs';
+const { browser, context } = await launch();
+const page = await context.newPage(); const errs = [];
+page.on('pageerror', (e) => errs.push(e.message));
+await page.goto(`${BASE}?cfg=${encodeURIComponent(JSON.stringify({ rows: 5 }))}`);
+await page.waitForFunction(() => window.__ready === true && window.__v3.grid());
+const c = await page.evaluate(() => window.__v3.pickCell(0.99, 0.2));
+await page.mouse.click(c.x, c.y, { button: 'right' }); await page.waitForSelector('[role="menu"]');
+await page.evaluate(() => { const v = window.__v3; v.host.setRows(v.rows().slice(0, 4)); }); await page.waitForTimeout(300);
+const rowsShown = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.ssg-body-row[data-row-key]')].map((e) => e.dataset.rowKey))].join());
+console.log('4 行にした後の画面の行', await rowsShown(), 'メニュー', await page.evaluate(() => !!document.querySelector('[role="menu"]')));
+await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+console.log('Esc の後: 行', await rowsShown(), 'メニュー', await page.evaluate(() => !!document.querySelector('[role="menu"]')));
+await page.evaluate(() => { const v = window.__v3; v.host.setRows(v.rows().map((r) => ({ ...r, name: 'NEW' }))); }); await page.waitForTimeout(300);
+console.log('rows を替えた後の画面', await page.evaluate(() => [...document.querySelectorAll('[data-ssg-col-key="name"].ssg-body-cell')].map((e) => e.textContent).join()), errs);
+await browser.close();

@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { describe, it, beforeAll, afterEach } from 'vitest';
+import { render, cleanup, act } from '@testing-library/react';
+import { createRef, useState } from 'react';
+import { SpreadsheetGrid } from '../SpreadsheetGrid';
+import { createGridAgentTools } from '../ai';
+import { installJsdomLayoutStubs } from '../testing';
+import { appendFileSync } from 'node:fs';
+const log = (...a: unknown[]) => appendFileSync('/tmp/audit28/v1-agent.log', a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v)))).join(' ') + '\n');
+beforeAll(() => installJsdomLayoutStubs({ width: 1600, height: 400 }));
+afterEach(() => cleanup());
+const setup = (columns: any[], initial: any[], gridProps: any = {}, toolOptions: any = {}) => {
+  const ref = createRef<any>(); let rows = initial;
+  const App = () => { const [value, setValue] = useState(initial); rows = value; return <SpreadsheetGrid<any> ref={ref} height={300} rowKeyGetter={(r: any) => r.id} {...gridProps} rows={value} columns={columns} onRowsChange={setValue} />; };
+  render(<App />);
+  return { ref, tools: createGridAgentTools({ grid: ref, columns, name: 't', readRows: true, editCells: true, ...toolOptions }), rows: () => rows };
+};
+const call = async (tools: any, name: string, input: unknown) => { let o: any; await act(async () => { try { o = await tools.execute(`t_${name}`, input); } catch (e) { o = 'THROW ' + (e as Error).message; } }); return o; };
+const find = (w: any, rest: any = {}) => ({ where: w, totals: null, groupBy: null, start: 0, count: 5, columns: null, ...rest });
+const short = (o: any) => (typeof o === 'string' ? o : { ok: o.ok, matched: o.matched, totals: o.totals, notCompared: o.notCompared?.columns, groups: o.groups, rows: o.rows?.map((r: any) => r.cells.join('|')), error: o.error?.slice?.(0, 160) });
+describe('probe', () => {
+  it('percent / unit / iso', async () => {
+    const columns = [
+      { key: 'name', title: '品名', width: 100 },
+      { key: 'rate', title: '粗利率', width: 100, valueFormatter: (v: any) => `${Math.round((v?.value ?? v) * 100)}%` },
+      { key: 'amt', title: '金額(千円)', width: 100, valueFormatter: (v: any) => `${Math.round((v?.value ?? v) / 1000).toLocaleString()}千円` },
+      { key: 'at', title: '日時', width: 160, valueFormatter: (v: any) => new Date(v?.value ?? v).toLocaleString('ja-JP') },
+    ];
+    const rows = [0.05, 0.12, 0.3].map((rate, i) => ({ id: i + 1, name: 'n' + i, rate, amt: 1234567 * (i + 1), at: `2026-12-0${i + 4}T23:30:00Z` }));
+    const { tools } = setup(columns, rows);
+    log('TZ', process.env.TZ ?? '', new Date().getTimezoneOffset());
+    log('desc', (tools as any).description?.slice?.(0, 100) ?? '', (tools as any).definitions.find((d: any) => d.name === 't_get_view') ? '' : 'noview');
+    const v = await call(tools, 'get_view', {}); log('get_view', JSON.stringify(v).slice(0, 1500));
+    log('read', short(await call(tools, 'read_rows', { start: 0, count: 5, columns: null, rowKeys: null })));
+    for (const x of ['10', '10%', '0.1']) log('rate >', x, short(await call(tools, 'find_rows', find([{ column: 'rate', op: 'greaterThan', values: [x] }], { totals: ['rate'] }))));
+    for (const x of ['2000', '2000千円', '2000000']) log('amt >', x, short(await call(tools, 'find_rows', find([{ column: 'amt', op: 'greaterThan', values: [x] }], { totals: ['amt'] }))));
+    for (const [op, x] of [['equals', '2026-12-05'], ['contains', '2026/12/5'], ['greaterThanOrEqual', '2026-12-05'], ['lessThanOrEqual', '2026-12-05']]) log('at', op, x, short(await call(tools, 'find_rows', find([{ column: 'at', op, values: [x] }]))));
+  });
+  it('broken inputs', async () => {
+    const columns = [{ key: 'name', title: '品名', width: 100, editable: true }, { key: 'n', title: '数', width: 100, editor: { type: 'number' }, editable: true }, { key: '__proto__', title: 'P', width: 50 }, { key: 'constructor', title: 'C', width: 50 }];
+    const rows: any[] = [1, 10n, 1e308, -0, NaN, '1,234', '１２３', '', null, undefined, Infinity, '1e3', '001'].map((n, i) => ({ id: i, name: 'n' + i, n, constructor: 'c' + i }));
+    const { tools } = setup(columns, rows);
+    log('all n', short(await call(tools, 'find_rows', find([], { totals: ['n'], count: 20, columns: ['n'] }))));
+    for (const w of [null, 'x', [null], [[]], [{ column: 'n' }], [{ column: 'n', op: 'equals', values: [] }], [{ column: 'n', op: 'equals', values: null }], [{ column: 'n', op: 'equals', values: [''] }], [{ column: 'n', op: 'equals', values: ['1000'] }], [{ column: 'n', op: 'equals', values: [1] }], [{ column: 'n', op: 'greaterThan', values: ['１００'] }], [{ column: 'n', op: 'greaterThan', values: ['Infinity'] }], [{ column: '__proto__', op: 'equals', values: ['1'] }], [{ column: 'constructor', op: 'equals', values: ['c1'] }], [{ column: 'n', op: 'contains', values: [''] }], [{ column: 'n', op: 'notContains', values: [''] }]]) log('where', w, short(await call(tools, 'find_rows', find(w))));
+    log('groupBy __proto__', short(await call(tools, 'find_rows', find([], { groupBy: '__proto__', totals: ['constructor', 'n'] }))));
+    for (const i of [null, '', '{}', '[]', 5, [], '{"where":[],"totals":null,"groupBy":null,"start":0,"count":2,"columns":null}']) log('input', i, short(await call(tools, 'find_rows', i)));
+    for (const e of [{ start: -1 }, { start: 1e9 }, { start: 1.5 }, { count: -3 }, { count: 0 }, { count: 1e9 }, { start: '0' }, { columns: [] }, { columns: ['nai'] }, { totals: ['name'] }, { totals: ['n', 'n'] }]) log('extra', e, short(await call(tools, 'find_rows', find([], e))));
+  });
+});
