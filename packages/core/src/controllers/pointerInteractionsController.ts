@@ -51,6 +51,8 @@ export type GridPointerEventLike = {
   // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(multiRangeSelection の表だけ。addsSelectionRange が読む)。
   ctrlKey?: boolean | undefined;
   metaKey?: boolean | undefined;
+  // 追加(2.10.0 / タッチ操作): 最初の指か(前の指を離した合図が届かなかったのを見分ける)。
+  isPrimary?: boolean | undefined;
   // 追加(2.9.0 の見直し / V4-05): 押した要素。中に置いた別のグリッドを押したときに反応しないために見ます。
   target?: EventTarget | null | undefined;
   preventDefault: () => void;
@@ -393,9 +395,20 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     args.dispatch(gridActions.endSelection());
     args.dispatch(gridActions.endColumnResize());
   };
-  // 範囲のつまみを引いている指とは別の指のイベントか。
-  const isOtherPointerOfHandleDrag = (event: PointerEvent): boolean =>
-    handleDrag !== null && event.pointerId !== handleDrag.pointerId;
+  // 範囲のつまみを引いている指とは別の指のイベントか。別の指が primary(最初の指)なら、引いていた指はもう離れています(指を離した
+  //   合図が届かないことがある)ので、引くのを終えます。
+  const isOtherPointerOfHandleDrag = (
+    event: Pick<GridPointerEventLike, 'pointerId' | 'pointerType' | 'isPrimary'>,
+  ): boolean => {
+    if (handleDrag === null || event.pointerId === handleDrag.pointerId) {
+      return false;
+    }
+    if (event.pointerType === 'touch' && event.isPrimary === true) {
+      endAllDrags();
+      return false;
+    }
+    return true;
+  };
 
   const handleWindowPointerMove = (event: PointerEvent) => {
     if (args === null || isOtherPointerOfHandleDrag(event)) {
@@ -443,6 +456,13 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     endAllDrags();
   };
 
+  // 範囲のつまみを引いている間にほかのアプリへ移ったら、そこで終えます(戻ったあとに自動スクロールが続かないように)。
+  const handleWindowBlur = () => {
+    if (handleDrag !== null) {
+      endAllDrags();
+    }
+  };
+
   const attachListeners = () => {
     if (listenersAttached) {
       return;
@@ -451,6 +471,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     window.addEventListener('pointermove', handleWindowPointerMove);
     window.addEventListener('pointerup', handleWindowPointerUp);
     window.addEventListener('pointercancel', handleWindowPointerCancel);
+    window.addEventListener('blur', handleWindowBlur);
   };
   const detachListeners = () => {
     if (!listenersAttached) {
@@ -460,6 +481,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     window.removeEventListener('pointermove', handleWindowPointerMove);
     window.removeEventListener('pointerup', handleWindowPointerUp);
     window.removeEventListener('pointercancel', handleWindowPointerCancel);
+    window.removeEventListener('blur', handleWindowBlur);
   };
 
   // 範囲選択ドラッグ中の端 auto-scroll(rAF ループ。押下位置から一定距離動くまで armed しない)。
@@ -617,8 +639,11 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     event.preventDefault();
     // 追加(touch): 範囲のつまみを引いている間に、ほかの指(マウス)で押しても選択を変えません。
-    if (handleDrag !== null) {
+    if (isOtherPointerOfHandleDrag(event)) {
       return false;
+    }
+    if (handleDrag !== null) {
+      endAllDrags();
     }
     // 追加(1.19.0 / 複数の範囲): Mac の Ctrl + クリック('menu')は右クリックと同じく選択を変えません(範囲を足せる表だけ。
     //   足した範囲を外してからメニューが開くと、メニューの操作が押したセルだけに効いていた)。
@@ -697,7 +722,8 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     if (args.enableColumnHover) {
       args.setHoveredColumnIndex(cell.col);
     }
-    if (!args.enableRangeSelection) {
+    // 範囲のつまみを引いている間は、別の指が触れたセルへ広げません(引いている指の位置は window の pointermove で読む)。
+    if (!args.enableRangeSelection || handleDrag !== null) {
       return;
     }
     const current = dragState();

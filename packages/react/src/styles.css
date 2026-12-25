@@ -486,10 +486,10 @@
      描画が食い違っていました。ルート/ポータル(popover / menu)配下を一律 border-box に固定して
      環境差を排除します。:where(特異度 0)なので、利用側が明示した box-sizing はそのまま勝ちます。
      注記: 擬似要素は :is()/:where() の引数に書けないため、::before / ::after は外側に付けます。 */
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-tooltip, .ssg-ask),
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-tooltip, .ssg-ask) :where(*),
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-tooltip, .ssg-ask) :where(*)::before,
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-tooltip, .ssg-ask) :where(*)::after {
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask),
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask) :where(*),
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask) :where(*)::before,
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask) :where(*)::after {
     box-sizing: border-box;
   }
 
@@ -7210,7 +7210,8 @@
     width: 0;
     height: 0;
   }
-  /* 押せる範囲は 44px 四方(見える印は 16px)。指で引いている間に表をスクロールさせません。 */
+  /* 押せる範囲は、角を真ん中にした 44px 四方(見える印は 16px。大きさは core の TOUCH_HANDLE_SIZE と同じ)。角のセルに重なる四分の一は、
+     印の分の 9px を残して外します(セルのタップ・ダブルタップ・スクロールのため)。引いている間は表をスクロールさせません。 */
   .ssg-touch-handle {
     position: absolute;
     top: 0;
@@ -7220,6 +7221,19 @@
     pointer-events: auto;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
+  }
+  .ssg-touch-handle--start {
+    clip-path: polygon(0 0, 100% 0, 100% 31px, 31px 31px, 31px 100%, 0 100%);
+  }
+  .ssg-touch-handle--end {
+    clip-path: polygon(13px 0, 100% 0, 100% 100%, 0 100%, 0 13px, 13px 13px);
+  }
+  /* フィルは値を書くので小さめにし、すぐに払ったときは表をスクロールさせます(押さえてから引いたときは core が止める)。 */
+  .ssg-touch-handle--fill {
+    width: 32px;
+    height: 32px;
+    touch-action: pan-x pan-y;
+    clip-path: polygon(0 0, 24px 0, 24px 8px, 100% 8px, 100% 100%, 0 100%);
   }
   /* 印の中心の位置は core が transform で書くので、中心が原点に来るように置きます。 */
   .ssg-touch-handle-mark {
@@ -7233,8 +7247,9 @@
     border-radius: 50%;
     background-color: var(--ssg-accent);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
   }
-  .ssg-touch-handle--fill .ssg-touch-handle-mark {
+  .ssg-touch-handle-mark--fill {
     border-radius: 4px;
   }
   /* 指で触っている間は、小さなフィルハンドルの代わりにフィル用のつまみ(左下)を出します。 */
@@ -7242,11 +7257,11 @@
     visibility: hidden;
   }
 
-  /* 長押しのバー(選択のすぐ上)と、下からのシート。 */
+  /* 長押しのバー(選択のすぐ上か下)と、下からのシート。表と同じく左から右に並べます。 */
   .ssg-touch-panel {
     position: fixed;
     z-index: 1000;
-    box-sizing: border-box;
+    direction: ltr;
     color: var(--ssg-panel-text-strong);
     pointer-events: auto;
     user-select: none;
@@ -7255,7 +7270,12 @@
     -webkit-tap-highlight-color: transparent;
     outline: none;
   }
-  .ssg-touch-panel button {
+  /* 自分のボタンだけを整えます(利用側が renderMenu などで描いたボタンの見た目は変えない)。 */
+  .ssg-touch-bar-item,
+  .ssg-touch-sheet-item,
+  .ssg-touch-sheet-quick-item,
+  .ssg-touch-sheet-history-item,
+  .ssg-touch-sheet-close {
     margin: 0;
     border: none;
     background-color: transparent;
@@ -7265,7 +7285,11 @@
     cursor: pointer;
     touch-action: manipulation;
   }
-  .ssg-touch-panel button:focus-visible {
+  .ssg-touch-bar-item:focus-visible,
+  .ssg-touch-sheet-item:focus-visible,
+  .ssg-touch-sheet-quick-item:focus-visible,
+  .ssg-touch-sheet-history-item:focus-visible,
+  .ssg-touch-sheet-close:focus-visible {
     outline: 2px solid var(--ssg-panel-accent);
     outline-offset: -2px;
   }
@@ -7306,11 +7330,11 @@
       0 0 0 0.5px var(--ssg-panel-border);
     animation: ssg-touch-bar-in var(--ssg-motion-fast) cubic-bezier(0.2, 0.9, 0.3, 1.2);
   }
-  .ssg-touch-bar .ssg-touch-bar-item {
+  .ssg-touch-bar-item {
     position: relative;
     flex: none;
     min-height: 46px;
-    padding: 0 13px;
+    padding: 0 11px;
     font-size: 15px;
     line-height: 1.3;
     white-space: nowrap;
@@ -7324,10 +7348,15 @@
     width: 1px;
     background-color: var(--ssg-panel-separator);
   }
-  .ssg-touch-bar .ssg-touch-bar-more {
+  /* 狭い画面や長い文言で入りきらないときも、残りを開く「›」はいつも右端に見せます。 */
+  .ssg-touch-bar-more {
+    position: sticky;
+    right: -4px;
     display: flex;
     align-items: center;
-    padding: 0 11px;
+    margin-right: -4px;
+    padding: 0 15px 0 11px;
+    background-color: var(--ssg-panel-bg);
   }
   .ssg-touch-bar-more .ssg-touch-icon,
   .ssg-touch-sheet-close .ssg-touch-icon {
@@ -7335,18 +7364,19 @@
     height: 20px;
     stroke-width: 2.2;
   }
-  .ssg-touch-panel button:active {
+  .ssg-touch-bar-item:active {
     background-color: var(--ssg-panel-hover-bg);
   }
 
   /* シート。選んだセルが見えたままになるよう、高さは画面の一部だけにし(core の resolveTouchSheetSize)、表のほうを上へ
-     ずらします(.ssg-shell の translate と clip-path)。 */
+     ずらします(.ssg-shell の translate と clip-path)。translate は置き場所の補正(ずらしたダイアログの中)に使うので、動きは
+     transform で書きます。 */
   @keyframes ssg-touch-sheet-in {
     from {
-      translate: 0 100%;
+      transform: translateY(100%);
     }
     to {
-      translate: 0 0;
+      transform: none;
     }
   }
   .ssg-touch-sheet {
@@ -7361,7 +7391,7 @@
   .ssg-touch-sheet--pulling {
     animation: none;
   }
-  .ssg-root--touch .ssg-shell {
+  .ssg-root--touch > .ssg-shell {
     transition:
       translate var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1),
       clip-path var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1);
@@ -7407,9 +7437,9 @@
     margin-top: 1px;
     font-size: 13px;
     line-height: 1.35;
-    color: var(--ssg-panel-text-muted);
+    color: var(--ssg-panel-text-sub);
   }
-  .ssg-touch-sheet .ssg-touch-sheet-close {
+  .ssg-touch-sheet-close {
     position: relative;
     flex: none;
     display: flex;
@@ -7448,8 +7478,8 @@
     grid-auto-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .ssg-touch-sheet .ssg-touch-sheet-quick-item,
-  .ssg-touch-sheet .ssg-touch-sheet-history-item {
+  .ssg-touch-sheet-quick-item,
+  .ssg-touch-sheet-history-item {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -7457,7 +7487,7 @@
     background-color: var(--ssg-panel-bg);
     text-align: center;
   }
-  .ssg-touch-sheet .ssg-touch-sheet-quick-item {
+  .ssg-touch-sheet-quick-item {
     flex-direction: column;
     gap: 4px;
     min-height: 66px;
@@ -7465,7 +7495,7 @@
     font-size: 12px;
     line-height: 1.3;
   }
-  .ssg-touch-sheet .ssg-touch-sheet-history-item {
+  .ssg-touch-sheet-history-item {
     gap: 8px;
     min-height: 44px;
     padding: 6px 10px;
@@ -7481,14 +7511,13 @@
     border-radius: 20px;
     background-color: var(--ssg-panel-bg);
   }
-  .ssg-touch-sheet .ssg-touch-sheet-item {
+  .ssg-touch-sheet-item {
     position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
     min-height: 50px;
-    box-sizing: border-box;
     padding: 10px 18px;
     font-size: 16px;
     line-height: 1.35;
@@ -7503,7 +7532,7 @@
     height: 1px;
     background-color: var(--ssg-panel-separator);
   }
-  .ssg-touch-sheet .ssg-touch-sheet-item--danger {
+  .ssg-touch-sheet-item--danger {
     color: var(--ssg-danger);
   }
   .ssg-touch-sheet-item-icon {
@@ -7526,17 +7555,21 @@
     line-height: 1.35;
     color: var(--ssg-panel-text-muted);
   }
-  .ssg-touch-sheet .ssg-touch-sheet-quick-item:active,
-  .ssg-touch-sheet .ssg-touch-sheet-history-item:active,
-  .ssg-touch-sheet .ssg-touch-sheet-item:active {
+  .ssg-touch-sheet-item:active,
+  .ssg-touch-sheet-quick-item:active,
+  .ssg-touch-sheet-history-item:active,
+  .ssg-touch-sheet-close:active {
     background-color: var(--ssg-panel-hover-bg);
   }
-  .ssg-touch-panel button:disabled {
+  .ssg-touch-sheet-item:disabled,
+  .ssg-touch-sheet-quick-item:disabled,
+  .ssg-touch-sheet-history-item:disabled {
     background-color: var(--ssg-panel-bg);
-    color: var(--ssg-panel-text-disabled);
+    color: var(--ssg-panel-text-faint);
     cursor: default;
   }
-  .ssg-touch-panel button:disabled .ssg-touch-icon {
+  .ssg-touch-sheet-quick-item:disabled .ssg-touch-icon,
+  .ssg-touch-sheet-history-item:disabled .ssg-touch-icon {
     color: inherit;
   }
   /* ハイコントラスト(forced-colors)では地の色と影が消えるので、線でかたちを残します。 */
@@ -7547,8 +7580,8 @@
     .ssg-touch-bar,
     .ssg-touch-sheet,
     .ssg-touch-sheet-group,
-    .ssg-touch-sheet .ssg-touch-sheet-quick-item,
-    .ssg-touch-sheet .ssg-touch-sheet-history-item {
+    .ssg-touch-sheet-quick-item,
+    .ssg-touch-sheet-history-item {
       border: 1px solid CanvasText;
     }
   }

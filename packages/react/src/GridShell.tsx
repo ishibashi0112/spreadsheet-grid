@@ -6857,16 +6857,14 @@ export function useGridShell<T extends object>({
       startHandleDrag={startHandleDrag}
       cancelPendingTouchTap={cancelPendingTouchTap}
       noteFollowMove={engine.activeRowFollow.noteFollowMove}
+      isEditing={() => gridStore.getState().editingCell !== null}
+      // マウスで別のセルを押したときと同じ終わらせ方(フォーカスを移すと確定する。自前のエディタが残っていれば閉じる)。
+      finishEditing={() => {
+        gridRootRef.current?.focus({ preventScroll: true });
+        editController.endEditLeftOpen();
+      }}
       menuArgs={{
-        resolveTarget: (press) => {
-          // 編集中に別のセルを長押ししたら、マウスで押したときと同じく先に編集を終えます(フォーカスを移すと確定する)。
-          const editing = gridStore.getState().editingCell !== null;
-          if (editing) {
-            gridRootRef.current?.focus({ preventScroll: true });
-            editController.endEditLeftOpen();
-          }
-          return resolveBodyContextMenu(press, editing ? gridStore.getState() : uiState);
-        },
+        resolveTarget: (press) => resolveBodyContextMenu(press, uiState),
         resolveExpand: expandStandardMenuItem,
         resolveItems: contextMenuEnabled
           ? (params, expand) =>

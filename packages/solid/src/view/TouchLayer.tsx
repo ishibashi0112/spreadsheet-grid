@@ -5,7 +5,7 @@
 //   - 長押しで開くメニューは、選択のすぐ上の小さなバー(押せる操作 + 「›」)と、「›」で開く下からのシートです。
 //     開閉と外側を押して閉じるのは右クリックのメニューと同じ core controllers/contextMenuController、置き場所と
 //     シートを下へ引いて閉じるのは core controllers/touchMenuPanels です。
-//   - 見た目のクラス(ssg-touch-*)は内部のものです(公開は .ssg-root--touch とトークンだけ)。
+//   - 見た目のクラス(ssg-touch-*)のうち、公開しているのはバー .ssg-touch-bar とシート .ssg-touch-sheet だけです。
 import { For, Match, Show, Switch, createMemo, createRenderEffect, createSignal, untrack, type Element as SolidElement } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import type { ContextMenuSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
@@ -84,6 +84,9 @@ export type TouchLayerProps<T extends object> = {
   startHandleDrag: (drag: SelectionHandleDrag) => void;
   cancelPendingTouchTap: () => void;
   noteFollowMove: TouchControllerArgs<T>['noteFollowMove'];
+  // 編集中か / 編集を終える(編集中に長押ししたとき、メニューを開く前に終えます)。
+  isEditing: () => boolean;
+  finishEditing: () => void;
   // 長押ししたときに、その時点の値で作ります(読んだ所が値の変化を追わないように関数で渡す)。
   getMenuArgs: () => Omit<TouchMenuArgs<T>, 'texts'>;
   // 右クリックのメニューの状態(長押しで開いたときは state.touch がある)と、開いているパネル。
@@ -112,6 +115,8 @@ export function TouchLayer<T extends object>(props: TouchLayerProps<T>) {
       startHandleDrag: props.startHandleDrag,
       cancelPendingTouchTap: props.cancelPendingTouchTap,
       noteFollowMove: props.noteFollowMove,
+      isEditing: props.isEditing,
+      finishEditing: props.finishEditing,
       onLongPress: (press) => untrack(() => openTouchMenu(press, { ...props.getMenuArgs(), texts: texts() })),
     }),
     'render',

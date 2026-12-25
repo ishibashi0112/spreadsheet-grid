@@ -517,8 +517,12 @@ describe('pointerInteractionsController', () => {
       expect(state().dragState).not.toBeNull();
       expect(state().selection).toMatchObject({ range: { end: { row: 6, col: 1 } } });
 
-      // 引いている間に別の指で押しても、選択は変わらない。
-      controller.handleCellPointerDown({ row: 9, col: 1 }, pointerEvent({ pointerId: 8 }));
+      // 引いている間に別の指で押しても、その指がセルに触れても、選択は変わらない。
+      const otherFinger = pointerEvent({ pointerId: 8, pointerType: 'touch', isPrimary: false });
+      controller.handleCellPointerDown({ row: 9, col: 1 }, otherFinger);
+      controller.handleCellPointerEnter({ row: 9, col: 1 }, otherFinger);
+      controller.handleRowHeaderPointerEnter(9, otherFinger);
+      controller.handleColumnHeaderPointerEnter(1, otherFinger);
       expect(state().selection).toMatchObject({ range: { end: { row: 6, col: 1 } } });
 
       firePointerUp({ pointerId: 7, clientX: 130, clientY: 80 });
@@ -527,6 +531,32 @@ describe('pointerInteractionsController', () => {
       controller.handleCellPointerDown({ row: 9, col: 1 }, pointerEvent({ pointerId: 8 }));
       expect(state().activeCell).toEqual({ row: 9, col: 1 });
       firePointerUp({ pointerId: 8, clientX: 10, clientY: 10 });
+      controller.dispose();
+    });
+
+    it('離した合図が届かないまま次の最初の指が触れたら、前のつまみのドラッグを終える', () => {
+      const controller = createPointerInteractionsController<Row>();
+      const { args, state } = makeLive();
+      controller.update(args);
+      controller.startHandleDrag(drag);
+      const next = { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 };
+      controller.handleCellPointerDown({ row: 4, col: 1 }, pointerEvent(next));
+      expect(state().dragState).toBeNull();
+      firePointerUp(next);
+      expect(state().activeCell).toEqual({ row: 4, col: 1 });
+
+      // セルの外(ボタンなど)に触れたときは、その指の動きで分かる。
+      controller.startHandleDrag(drag);
+      const before = state().selection;
+      window.dispatchEvent(new PointerEvent('pointermove', { ...next, clientX: 130, clientY: 80 }));
+      expect(state().dragState).toBeNull();
+      expect(state().selection).toEqual(before);
+
+      // ほかのアプリへ移ったら、そこで終える。
+      controller.startHandleDrag(drag);
+      expect(state().dragState).not.toBeNull();
+      window.dispatchEvent(new Event('blur'));
+      expect(state().dragState).toBeNull();
       controller.dispose();
     });
 

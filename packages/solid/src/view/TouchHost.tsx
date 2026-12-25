@@ -35,6 +35,8 @@ export function TouchHost<T extends object>(props: TouchHostProps<T>) {
             startHandleDrag={props.startHandleDrag}
             cancelPendingTouchTap={props.cancelPendingTouchTap}
             noteFollowMove={props.noteFollowMove}
+            isEditing={props.isEditing}
+            finishEditing={props.finishEditing}
             getMenuArgs={props.getMenuArgs}
             menuState={props.menuState}
             menuRef={props.menuRef}

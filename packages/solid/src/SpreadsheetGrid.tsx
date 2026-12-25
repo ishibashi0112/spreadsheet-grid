@@ -4157,20 +4157,18 @@ function GridShellBody<T extends object>(
   // 右クリックの機能が無い構成(createSpreadsheetGrid)では長押しのメニューを開かないので、使わない参照です。
   const touchMenuRef: { current: HTMLDivElement | null } = { current: null };
   const closeTouchMenu = () => untrack(contextMenu)?.close();
+  const isTouchEditing = () => store.getState().editingCell !== null;
+  // マウスで別のセルを押したときと同じ終わらせ方(フォーカスを移すと確定する。自前のエディタが残っていれば閉じる)。
+  const finishTouchEditing = () => {
+    gridRootRef.current?.focus({ preventScroll: true });
+    edit.endEditLeftOpen();
+  };
   // 長押ししたときに、その時点の値で作ります。
   const getTouchMenuArgs = (): Omit<TouchMenuArgs<T>, 'texts'> => {
     const feature = contextMenuPart();
     const onContextMenuOpen = props.onContextMenuOpen;
     return {
-      resolveTarget: (press) => {
-        // 編集中に別のセルを長押ししたら、マウスで押したときと同じく先に編集を終えます(フォーカスを移すと確定する)。
-        const editing = store.getState().editingCell !== null;
-        if (editing) {
-          gridRootRef.current?.focus({ preventScroll: true });
-          edit.endEditLeftOpen();
-        }
-        return resolveBodyContextMenu(press, editing ? store.getState() : untrack(ui));
-      },
+      resolveTarget: (press) => resolveBodyContextMenu(press, untrack(ui)),
       resolveExpand: expandStandardMenuItem,
       resolveItems:
         contextMenuActive() && feature
@@ -7341,6 +7339,8 @@ function GridShellBody<T extends object>(
             startHandleDrag={pointer.startHandleDrag}
             cancelPendingTouchTap={pointer.cancelPendingTouchTap}
             noteFollowMove={engine.activeRowFollow.noteFollowMove}
+            isEditing={isTouchEditing}
+            finishEditing={finishTouchEditing}
             getMenuArgs={getTouchMenuArgs}
             menuState={contextMenu()?.snapshot().state ?? null}
             menuRef={contextMenu()?.panelRef ?? touchMenuRef}

@@ -89,16 +89,11 @@ export const resolveTouchHandlePoint = <T extends object>(
       };
 };
 
-// つまみの押せる箱(44 × 44px)の、角からの位置。角のセルの中には 5px ぐらいしか入れません(セルを押せるように)。
-export const TOUCH_HANDLE_SIZE = 44;
-const HANDLE_INSET = 5;
-const HANDLE_BOX_OFFSET: Record<TouchHandleName, { x: number; y: number }> = {
-  start: { x: HANDLE_INSET - TOUCH_HANDLE_SIZE, y: HANDLE_INSET - TOUCH_HANDLE_SIZE },
-  end: { x: -HANDLE_INSET, y: -HANDLE_INSET },
-  fill: { x: -8, y: -3 },
-};
-// 表の端に近いとき: 箱はこれだけは見える所に入れ、丸は端で切れないように内側へ寄せます。
-const HANDLE_MIN_VISIBLE = 32;
+// つまみの押せる箱の 1 辺。角が真ん中に来るように置き、角のセルに重なる四分の一は styles.css の clip-path で外します(セルを押せるように)。
+//   角から離れた所まで箱を広げると、選んだセルのすぐ下から払ったスクロールがつまみのドラッグになります(フィルなら値が書き換わる)。
+//   フィルは値を書くので、範囲のつまみより小さくします。
+export const TOUCH_HANDLE_SIZE: Record<TouchHandleName, number> = { start: 44, end: 44, fill: 32 };
+// 表の端に近いとき: 箱が端の外へ出るのは 1 辺の四分の一まで、丸は端で切れないように内側へ寄せます。
 const HANDLE_DOT_MARGIN = 9;
 // 角がちょうど端にあるときの計算の誤差。
 const EDGE_TOLERANCE = 1;
@@ -153,12 +148,12 @@ export const resolveTouchHandleLayout = <T extends object>(
   if (x === null || y === null) {
     return null;
   }
-  const offset = HANDLE_BOX_OFFSET[handle];
-  const margin = TOUCH_HANDLE_SIZE - HANDLE_MIN_VISIBLE;
+  const size = TOUCH_HANDLE_SIZE[handle];
+  const margin = size / 4;
   const screenHeight = geometry.viewportHeight + geometry.footerHeight;
   return {
-    boxX: clamp(x + offset.x, -margin, geometry.viewportWidth - HANDLE_MIN_VISIBLE) - cornerX,
-    boxY: clamp(y + offset.y, -margin, screenHeight - HANDLE_MIN_VISIBLE) - cornerY,
+    boxX: clamp(x - size / 2, -margin, geometry.viewportWidth - size + margin) - cornerX,
+    boxY: clamp(y - size / 2, -margin, screenHeight - size + margin) - cornerY,
     dotX: clamp(x, HANDLE_DOT_MARGIN, geometry.viewportWidth - HANDLE_DOT_MARGIN) - cornerX,
     dotY: clamp(y, HANDLE_DOT_MARGIN, screenHeight - HANDLE_DOT_MARGIN) - cornerY,
     shiftX: x - cornerX,
