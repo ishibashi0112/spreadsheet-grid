@@ -3,6 +3,7 @@ import { createGridApi } from '../engine/gridApi';
 import { featureSwap } from '../engine/featureSwap';
 import {
   createLazyFeatureLoader,
+  createLazyFeatureRequests,
   LAZY_FEATURE_METHODS,
   LAZY_FEATURE_NAMES,
   resolveLazyFeatureWait,
@@ -261,5 +262,35 @@ describe('LAZY_FEATURE_METHODS と guardHandle', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("preloadGridFeatures(['cellNotes'])");
     warn.mockRestore();
+  });
+});
+
+describe('createLazyFeatureRequests(総点検 V1-04)', () => {
+  it('ほかの機能が届くたびに頼み直しても、失敗した機能は 1 回だけ読み、知らせも 1 回', async () => {
+    const failing = vi.fn(() => Promise.reject(new Error('無い')));
+    let resolveB: (part: string) => void = () => {};
+    const loader = createLazyFeatureLoader<'a' | 'b' | 'c', string>(
+      { a: failing, b: () => new Promise((resolve) => { resolveB = resolve; }), c: () => Promise.resolve('C') },
+      0,
+    );
+    const requests = createLazyFeatureRequests(loader);
+    const disconnect = requests.connect();
+    const onLost = vi.fn();
+    requests.request(['a', 'b', 'c'], onLost);
+    // 届くたびに、残りの足りない機能で頼み直す(描き直し)。
+    loader.subscribe(() => requests.request(['a', 'b'].filter((name) => !(name in loader.getSnapshot())) as ('a' | 'b')[], onLost));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onLost).not.toHaveBeenCalled();
+    resolveB('B');
+    await vi.waitFor(() => expect(onLost).toHaveBeenCalledTimes(1));
+    expect(onLost.mock.calls[0]?.[0]).toEqual(['a']);
+    expect(failing).toHaveBeenCalledTimes(2);
+
+    // 結果が出た後なら読み直せる。外した後は知らせない。
+    requests.request(['a'], onLost);
+    disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(failing).toHaveBeenCalledTimes(4);
+    expect(onLost).toHaveBeenCalledTimes(1);
   });
 });

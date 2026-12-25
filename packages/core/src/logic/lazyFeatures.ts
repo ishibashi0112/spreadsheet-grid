@@ -319,3 +319,48 @@ export const createLazyFeatureLoader = <N extends string, P>(
     },
   };
 };
+
+// 追加(2.9.0 / 2.8.0 の総点検 V1-04): 1 つの表が足りない機能を読む係です。いくつかの機能を同時に読んでいて 1 つが失敗している
+//   とき、ほかの機能が届くたびに足りない機能が変わって描き直しになるので、そのたびに頼むと失敗した機能だけ何度も読み直して
+//   いました(2 → 12 回)。この表がもう読み始めた機能は、結果が出るまで重ねて頼みません。
+export type LazyFeatureRequests<N extends string> = {
+  // 足りない機能を読みます。読めなかった機能があれば onLost を 1 回呼びます(表を外した後は呼ばない)。
+  request: (names: readonly N[], onLost: (lost: N[], error: unknown) => void) => void;
+  // 表につなぎます(戻り値で外す。StrictMode の付け直しで、もう一度つなげる)。
+  connect: () => () => void;
+};
+
+export const createLazyFeatureRequests = <N extends string, P>(loader: LazyFeatureLoader<N, P>): LazyFeatureRequests<N> => {
+  const requested = new Set<N>();
+  let connected = false;
+  return {
+    request: (names, onLost) => {
+      const fresh = names.filter((name) => !requested.has(name));
+      if (fresh.length === 0) {
+        return;
+      }
+      for (const name of fresh) {
+        requested.add(name);
+      }
+      const settle = () => {
+        for (const name of fresh) {
+          requested.delete(name);
+        }
+      };
+      loader.load(fresh).then(settle, (error: unknown) => {
+        settle();
+        const snapshot = loader.getSnapshot();
+        const lost = fresh.filter((name) => snapshot[name] === undefined);
+        if (connected && lost.length > 0) {
+          onLost(lost, error);
+        }
+      });
+    },
+    connect: () => {
+      connected = true;
+      return () => {
+        connected = false;
+      };
+    },
+  };
+};
