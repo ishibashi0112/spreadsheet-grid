@@ -30,6 +30,7 @@ Pick React or Solid at the top of the sidebar. The installation, quick start and
 - **Cell editing**: editor types (`text` / `number` / `select` / `date` / `checkbox` / `custom`), a select you can type to search (options can come from a server, and the chosen option can fill other columns), IME support (the Enter that confirms a conversion doesn't commit the cell), and validation (`mark` / `reject`)
 - **Clipboard**: range selection, copy and paste, and clearing with Delete / Backspace
 - **Fill handle**: with `fillHandle`, drag the square at the bottom right of the selection to fill a series (numbers / dates / weekdays / a trailing number) or copies. You can switch between the two after filling (like Excel's AutoFill)
+- **Touch**: with `touch`, fingers can select a range on phones and tablets (drag the corner handles) and cut, copy and paste from a small long-press bar. Tables without it don't change, and its code loads only on devices with a touch screen ([Touch](/en/docs/guides/touch))
 - **Undo / redo**: `Ctrl/Cmd+Z` style shortcuts and an imperative API
 - **Row grouping and aggregation**: `rowGroup` / `aggFunc`, an automatic group column, and open / close controls
 - **Total row**: `totalRow` pins a total row to the bottom of the table. It aggregates with each column's `aggFunc` and recalculates over the filtered rows

@@ -1,0 +1,150 @@
+---
+title: タッチ操作
+description: スマホやタブレットの指で、範囲を広げる・コピーして貼り付ける・消す・元に戻すができるようにする
+---
+
+`touch` を書くと、スマホやタブレットの指で表計算ソフトのように操作できます(2.10.0 から)。指で選んだ範囲の角に、引いて広げるつまみが出ます。セルを長押しすると、切り取り・コピー・貼り付け・消すの小さなバーが選択の近くに出ます。
+
+既定では出ません。`touch` を書かない表でも、スワイプのスクロール・タップの選択・ダブルタップの編集はできますが、範囲を広げる・コピーして貼る・元に戻すは、キーボードやマウスが無いと難しいままです。
+
+## デモ(棚卸しの表)
+
+<TouchDemo />
+
+- セルを押すと、角に丸いつまみが出ます。引くと範囲が広がり、表の端へ寄せると先へスクロールします。
+- セルを押したまま 0.5 秒ほど待つと、選択のすぐ近くにバーが出ます。「›」を押すと、行の挿入や元に戻すなど残りの操作が下から開きます。
+- 左下の四角いつまみは、連続データやコピーで埋めるつまみです([フィルハンドル](/docs/guides/fill-handle))。
+- スマホで開いているときはそのまま指で、PC では「マウスを指として扱う」を付けたままマウスで試せます(このスイッチはデモだけのものです)。
+
+## 使い方
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  touch
+  enableContextMenu="standard" // 行の挿入・削除・並べ替えなどもシートに並べる(省ける)
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  touch
+  enableContextMenu="standard" // 行の挿入・削除・並べ替えなどもシートに並べる(省ける)
+/>
+```
+
+PC と両方で使う表にもそのまま書けます。マウスの操作と右クリックのメニューは変わらず、つまみは指で触ったときだけ出ます。つまみとバーの部品は別のファイルになっていて、マウスだけの PC では読み込みません。
+
+## 範囲のつまみ
+
+指でセルを選ぶと、範囲の左上と右下に出ます。
+
+- 固定した列や、画面で切れているセルでも、見えている端に出ます。
+- `fillHandle` を書いた表では、左下にフィル用の四角いつまみも出ます。指では押しにくい右下の小さな四角は、指で触っている間は隠れます。
+- 編集を始める、行や列をまるごと選ぶ、マウスに持ち替える、のどれかで消えます。
+- `enableRangeSelection={false}` の表には出ません。
+
+## 長押しのバーとシート
+
+長押しすると、押したセルを選んでからバーが出ます。選んだ範囲の中を長押ししたときは、範囲のままです。
+
+| 操作 | 同じ動きのキー | 出る所 |
+| --- | --- | --- |
+| 切り取り・コピー・貼り付け・消す | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Delete` | バーとシート |
+| 右クリックのメニューの項目(行の挿入・並べ替え・メモなど) | — | シート |
+| 元に戻す・やり直す | `Ctrl+Z` / `Ctrl+Y` | シート |
+
+- 使えない操作はバーに並びません。読み取り専用の表ではコピーだけになります。
+- 右クリックのメニューの項目は、`enableContextMenu="standard"` の[標準の項目](/docs/guides/context-menu)と、`getContextMenuItems` で足した自分の項目です。`enableContextMenu` を書かない表でも、切り取りから消すまでの 4 つと、元に戻す・やり直すは使えます。
+- シートは画面の一部だけを使い、選んだセルが隠れるときは表のほうが上へずれます。× を押す、下へ引く、外側を押す、のどれかで閉じます。
+- 長押しでは `onCellClick` を呼びません。
+
+## 貼り付けの確認
+
+ブラウザは、ボタンからの貼り付けのときに確認を出すことがあります。iPhone の Safari では、その場に出る「ペースト」をもう一度押します。
+
+断られたときや、`https` でないページで開いているときは、クリップボードを読めません。表は変えずに、読めなかったことをセルの近くに出します。
+
+## スマホの画面に合わせる
+
+表の幅や列は自動では変わりません。狭い画面では、次の 2 つを合わせると見やすくなります。
+
+- **固定列を減らす**: 固定した列は横に流れないので、画面の半分を超えると残りの列がほとんど見えません。スマホでは 1 列だけにします。
+- **高さを画面から決める**: `height="70dvh"` のように書くと、アドレスバーが出入りしても表が画面からはみ出しません([サイズ](/docs/guides/sizing))。
+
+```tsx tab="React"
+const narrow = useMediaQuery('(max-width: 640px)'); // お使いのフックで
+const columns = useMemo<GridColumn<Row>[]>(
+  () => [
+    { key: 'name', title: '品名', width: narrow ? 120 : 200, pinned: 'left' },
+    { key: 'shelf', title: '棚', width: 80, pinned: narrow ? undefined : 'left' },
+    // …
+  ],
+  [narrow],
+);
+
+<SpreadsheetGrid rows={rows} columns={columns} height={narrow ? '70dvh' : 600} touch />
+```
+```tsx tab="Solid"
+const narrow = createMediaQuery('(max-width: 640px)'); // お使いの関数で
+const columns = createMemo<GridColumn<Row>[]>(() => [
+  { key: 'name', title: '品名', width: narrow() ? 120 : 200, pinned: 'left' },
+  { key: 'shelf', title: '棚', width: 80, pinned: narrow() ? undefined : 'left' },
+  // …
+]);
+
+<SpreadsheetGrid rows={rows()} columns={columns()} height={narrow() ? '70dvh' : 600} touch />
+```
+
+## 見た目と文言
+
+- つまみの色は `--ssg-accent`、バーとシートの色は `--ssg-panel-*`、シートの地の色は `--ssg-touch-sheet-bg` です([テーマとスタイリング](/docs/guides/theming))。
+- バーは `.ssg-touch-bar`、シートは `.ssg-touch-sheet` です。`classNames.popover` と `classNames.menuItem` も付きます。
+- `renderMenu` / `renderMenuItem` で描いた中身は、シートの右クリックのメニューの項目の所に出ます([ポップアップの中身を描く](/docs/guides/popup-slots))。
+- 文言は `localeText` の `touchClear`・`touchMore`・`touchUndo` などで変えられます([英語と文言](/docs/guides/localization))。
+
+## `/lite` と `/lazy`
+
+- [`/lite`](/docs/guides/lite) では `touchFeature` を足します。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要ります。無いときはつまみだけになり、開発時に足りない部品の名前を知らせます。
+- [`/lazy`](/docs/guides/lazy) では `touch` を書くだけです。
+
+```tsx tab="React"
+import {
+  contextMenuFeature,
+  createSpreadsheetGrid,
+  standardContextMenuFeature,
+  touchFeature,
+} from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    touch: touchFeature,
+    contextMenu: contextMenuFeature,
+    standardContextMenu: standardContextMenuFeature,
+  },
+});
+```
+```tsx tab="Solid"
+import {
+  contextMenuFeature,
+  createSpreadsheetGrid,
+  standardContextMenuFeature,
+  touchFeature,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    touch: touchFeature,
+    contextMenu: contextMenuFeature,
+    standardContextMenu: standardContextMenuFeature,
+  },
+});
+```
+
+細かい決まりは [API リファレンス](/docs/api/props)の「タッチ操作」にあります。

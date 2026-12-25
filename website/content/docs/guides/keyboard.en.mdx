@@ -173,7 +173,7 @@ The list of roles and attributes is in the [API reference](/en/docs/api/props#ac
 
 ## Touch (phones and tablets)
 
-On touch devices (`pointerType === 'touch'`), dragging is left to the browser's scrolling. The mouse behavior "start selecting on press → extend the range by dragging" doesn't apply; a tap selects.
+On touch devices (`pointerType === 'touch'`), dragging is left to the browser's scrolling. The mouse behavior "start selecting on press → extend the range by dragging" doesn't apply; a tap selects. With `touch` on the table, handles for selecting a range by finger and a long-press menu are available too (see "With `touch`" below).
 
 | Gesture | Behavior |
 | --- | --- |
@@ -184,13 +184,21 @@ On touch devices (`pointerType === 'touch'`), dragging is left to the browser's 
 | Tap a column header | Select the whole column |
 | Tap `⋮` in a column header | Column menu (filter / sort / pin / show…). On touch devices `⋮` is always shown. When you open a column filter, focus doesn't go to its input (so the on-screen keyboard doesn't cover the list of values); tap the input to type |
 
+With `touch` (since 2.10.0; see [Touch](/en/docs/guides/touch)):
+
+| Gesture | Behavior |
+| --- | --- |
+| Drag a round handle at a corner of the selection | Extend or shrink the range (the table scrolls when you drag to its edge) |
+| Long-press a cell (about 0.45 seconds) | A small bar right above or below the selection (cut / copy / paste / clear / ›). "›" opens a sheet with the remaining items |
+| Drag the square at the bottom left of the selection (with `fillHandle`) | Fill with a series or copies |
+
 Notes:
 
-- Range selection (several cells) isn't available with touch. `Shift+tap` sorting isn't available either, since there are no modifier keys (use the column menu).
+- Range selection (several cells) isn't available with touch in tables without `touch`. `Shift+tap` sorting isn't available either, since there are no modifier keys (use the column menu).
 - Column resizing (the handle at the border) and column reordering (the grip) can be dragged with touch too, but the handles are small, so they're secondary. In headers narrower than 120px, if there is a `⋮`, the grip is hidden and only `⋮` shows (to keep the header text. Since 1.0.2; tables without a column menu still show the grip). Reorder narrow columns in the tool panel's Columns tab.
 - On devices where touch is the main input (`pointer: coarse`), the text in the column filter, tool panel, top bar search box, find in cells and AI bar inputs is 16px or larger, like the cell editors (so iOS doesn't zoom the page when an input gets focus. Since 1.0.2).
 - On devices where touch is the main input (`pointer: coarse`), finger targets are larger (since 1.2.0): context menu / column menu items and select editor options are 44px tall; column filter options (checkbox rows), (Select all), the tool panel's column rows and visibility toggles, "Reset" and popover buttons are at least 40px tall; the tool panel's tabs, date inputs, calendar days, previous / next month and "Today" / "Clear" are 36px tall; and the column filter section's "Clear", date presets and date tree toggles are at least 32px (the calendar button in date inputs is 40px wide, and the two inputs of a date range stack vertically). The header `⋮`, the popover `×` and the "Show / hide all columns" checkbox in the tool panel's Columns tab keep their look and only get a larger hit area. Nothing changes on mouse devices.
-- The cell context menu (right-click) doesn't support long-press on touch (it opens in environments where the browser fires `contextmenu` on long-press).
+- The cell context menu (right-click) doesn't support long-press in tables without `touch` (it opens in environments where the browser fires `contextmenu` on long-press; Safari on iOS doesn't).
 - The grid root has `touch-action: manipulation`, so double taps on cells aren't taken by the browser's zoom (panning and pinch zoom still work).
 
 Try the demos in [Cell editing](/en/docs/guides/editing) or [Sorting and filtering](/en/docs/guides/filter-sort).

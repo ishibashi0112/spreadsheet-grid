@@ -156,6 +156,7 @@
 | `pagination` | `boolean \| GridPaginationOptions` | —(無効) | **ページ送り**(1.15.0 から)。見た目の行を `pageSize` ごとに区切って 1 ページずつ見せ、既定の下部バーの右にページ送り(行の範囲・ページの番号・「表示件数」)を出す。`true` は既定(1 ページ 50 行・表示件数 `[20, 50, 100]`)。`GridPaginationOptions` = `{ pageSize?, pageSizeOptions?, autoPageSize? }`。ハンドルの行の番号は全ページの通し番号。詳細は「ページ送り(`pagination`)」節。 |
 | `onPageChange` | `(info: GridPageInfo) => void` | — | ページか 1 ページの行の数が変わったときに呼ばれる(1.15.0 から)。`GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0 始まり)。最初の描画では呼ばない。ページ送りのボタン・「表示件数」・ハンドル・絞り込みや並べ替えで 1 ページ目へ戻ったとき・行が減ってページを寄せたときに呼ぶ。 |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | —(無効) | **フィルハンドル**。選択範囲(無ければアクティブセル)の右下に小さな四角を出し、引いた先のセルを**連続データ**(1, 2, 3 … / 日付 / 曜日・月の名前 / `P-001` のような末尾の数)か**セルのコピー**で埋める(Excel のオートフィル)。ドラッグ中は埋める範囲を点線で、いちばん遠いセルへ入る値をポインタの近くに出し、`Ctrl`(Mac は `⌘`)で埋め方を入れ替え、`Escape` でやめる。離したあとは右下のボタンで「連続データ / セルのコピー」を選び直せる(元に戻す 1 回で埋める前へ)。ハンドルのダブルクリックで隣の列に値が続くところまで下へ埋める。書き込みは貼り付けと同じ規則(編集できないセル・`validate` の reject は飛ばす / undo の対象)。`readOnly` や書き込み先が無い(`onRowsChange` も `dataSource.updateRows` も無い)ときは出さない。`true` で既定、オブジェクトで `{ getFillValue? }`。詳細は「フィルハンドル」節。 |
+| `touch` | `boolean` | `false` | **スマホやタブレットの指の操作**(2.10.0 から)。指で選んだ範囲の角に、引いて広げる丸いつまみを出し、セルの長押しで選択の近くに小さなバー(切り取り・コピー・貼り付け・消す)と、残りの項目・元に戻す・やり直すのシートを開く。`fillHandle` の表ではフィル用のつまみも出す。部品は指で触れる端末だけが後から読み、マウスの操作と右クリックのメニューは変わらない。詳細は「タッチ操作」節。 |
 | `enableRowDrag` | `boolean` | `false` | **行ドラッグ並び替え**。先頭にドラッグハンドル列(幅 28px・タイトル無しの合成列。左固定列があれば左固定側)を挿入し、ハンドル(⋮⋮)を掴んで行を上下へ動かせる。確定時は `onRowsChange` へ移動後の**新配列**を渡し(履歴ラッパ経由 = undo/redo 対象)、続けて `onRowMove` を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 / `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 + 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」節と[ガイド](https://spreadsheet-grid.dev/docs/guides/row-drag)。 |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | 全行可 | 行ごとのドラッグ可否。`false` の行にはハンドルを描画しない。`ctx = { rowKey, sourceRowIndex }`。 |
 | `onRowMove` | `(params: RowMoveParams<T>) => void` | — | 行移動の確定後(`onRowsChange` の直後)に呼ばれる。`params = { rowKey, fromIndex, toIndex, rows }`(index は元 `rows` 配列基準、`rows` は `onRowsChange` と同じ新配列参照)。ハンドルの `moveRow()` による移動でも呼ばれる。 |
@@ -259,6 +260,16 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `goToPage` | `ページ {page}` | `Page {page}` | ページの番号のボタンの名前(`{page}` は 1 始まり)。 |
 | `pageOfPages` | `{page} / {pageCount}` | `{page} of {pageCount}` | 狭い表で縮めたページ送りの「3 / 25」。 |
 | `pageSizeLabel` | `表示件数` | `Rows per page` | ページ送りの「表示件数」の選ぶ欄の名前。 |
+| `touchClear` | `消す` | `Clear` | 長押しのバーの「内容を消す」の短い名前(`touch`)。切り取り・コピー・貼り付けは `cut` / `copy` / `paste`。 |
+| `touchMore` | `ほかの操作` | `More actions` | 同上のバーの「›」(シートを開く)の名前(読み上げ用)。 |
+| `touchUndo` / `touchRedo` | `元に戻す` / `やり直す` | `Undo` / `Redo` | シートの「元に戻す」「やり直す」。 |
+| `touchClose` | `閉じる` | `Close` | シートの × の名前(読み上げ用)。 |
+| `touchEmptyCell` | `空のセル` | `Empty cell` | シートの見出し(値の無いセルを 1 つ選んでいるとき。値があればその文字)。 |
+| `touchSelectedCells` | `{count} セルを選択中` | `{count} cells selected` | シートの見出し(2 セル以上のとき)。 |
+| `touchRow` / `touchRows` | `{row} 行目` / `{first}〜{last} 行目` | `Row {row}` / `Rows {first}–{last}` | シートの見出しの下の行の場所(1 行 / 2 行以上)。 |
+| `touchColumns` | `{first}〜{last}` | `{first} – {last}` | 同上の列の場所(2 列以上のとき。列の名前が入る)。 |
+| `touchPosition` | `{columns} ・ {rows}` | `{columns}, {rows}` | 列と行の場所のつなぎ方。 |
+| `touchPasteFailed` | `クリップボードを読めませんでした。ブラウザの許可を確かめてください` | `Could not read the clipboard. Check the browser permission` | 長押しのメニューの「貼り付け」で、クリップボードを読めなかったときの案内。 |
 
 **共通**
 
@@ -1229,6 +1240,33 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 
 - **id と文言**: 項目の `id` は `ssg-cut` / `ssg-copy` / `ssg-paste` / `ssg-insert-row-above` / `ssg-insert-row-below` / `ssg-delete-rows` / `ssg-clear-contents` / `ssg-note` / `ssg-note-delete` / `ssg-filter-by-value` / `ssg-sort-ascending` / `ssg-sort-descending`。文言は `localeText` の `contextMenuCut` ほか(「文言(`localeText`)と英語」節)。キーの表示は Mac では `⌘X` / `⌘C` / `⌘V` / `⇧F2`。アイコンは付けない。
 - **`/lite`**: `standardContextMenuFeature`(`contextMenuFeature` も要る)。無い構成では `params.defaultItems` は `[]` で、名前は何も出さない(開発時に足すべき部品を警告する)。
+
+### タッチ操作(`touch`)
+
+スマホやタブレットの指で、範囲を広げる・コピーして貼る・元に戻すができるようにする(2.10.0 から。**既定は OFF** で、書かない表は今までと同じ)。`touch` を書かない表でも、スワイプのスクロール・タップの選択・ダブルタップの編集はできる。
+
+```tsx
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
+  touch
+  enableContextMenu="standard" // シートに行の挿入・削除・並べ替えなども並べるとき
+/>
+```
+
+- **範囲のつまみ**: 指でセルを選ぶと、選んだ範囲の左上と右下に丸いつまみが出る。引くと範囲が広がり(縮み)、表の端へ寄せると自動でスクロールする。画面で切れているセルでは、見えている端に出る。マウスで選び直す・編集を始める・行や列を選ぶと消え、`enableRangeSelection={false}` の表では出ない。複数の範囲(`multiRangeSelection`)では最後の範囲に出る。
+- **長押し**(約 0.45 秒): 押したセルを選び(選んだ範囲の中なら範囲のまま)、選択のすぐ上か下に小さなバー「切り取り・コピー・貼り付け・消す」を出す。使えない操作は並べない(読み取り専用の表ではコピーだけ)。どれも `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Delete` と同じ規則で動く。`enableContextMenu` を書かない表でも出る。`onCellClick` は呼ばない。
+- **シート**: バーの「›」で画面の下から開く。選んだセルの値と場所・同じ 4 つの操作・右クリックのメニューの項目(`enableContextMenu="standard"` や `getContextMenuItems` が返したもの)・元に戻す / やり直すが並ぶ。高さは画面の一部だけで、選んだセルが隠れるときは表のほうを上へずらす。× か、下へ引くか、外側を押すと閉じる。
+- **フィル**: `fillHandle` の表では、指で触っている間、小さな四角の代わりに範囲の左下へ四角いつまみを出す。規則は「フィルハンドル」節と同じ。
+- **貼り付け**: ブラウザの決まりで、クリップボードを読む前に「ペースト」の確認が出ることがある(iPhone の Safari など)。断られたときや `https` でないページでは読めず、表は変えずに案内(`localeText.touchPasteFailed`)を出す。
+- **マウスと一緒に使う端末**: マウスの右クリックと `Shift+F10` は今までのメニューのまま。指とマウスのどちらで触ったかで、その場で切り替わる。
+- **読み込み**: つまみ・バー・シートは別のファイル(約 @@LAZY@@KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
+- **通知と描く口**: 長押しでも `getContextMenuItems` / `onContextMenuOpen` を右クリックと同じ引数で呼ぶ。`renderMenu` / `renderMenuItem` で描いた中身は、シートの「右クリックのメニューの項目」の所に出る(バーと 4 つの操作は表が描く)。
+- **支援技術**: バーは `role="menu"`(`←` / `→` で移る)、シートは `role="dialog"`、`Escape` で閉じる。つまみは指だけの部品なので読み上げの対象外(`aria-hidden`)。
+- **見た目**: 色は `--ssg-accent`(つまみ)と `--ssg-panel-*`(バーとシート)、シートの地の色は `--ssg-touch-sheet-bg`。`classNames.popover` / `classNames.menuItem` も付く。
+- **`/lite`**: `touchFeature`。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要る(無ければつまみだけ。開発時に警告する)。
 
 ### スクロール位置インジケーター(`scrollHint`)
 
@@ -3845,7 +3883,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | --- | --- |
 | `createSpreadsheetGrid({ features }): <T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) => JSX.Element`(`displayName` 付き) | 機能セットを差し込んだグリッドのコンポーネントを作る。`features` は `{ キー: 機能の部品 }`(下の表)。機能の組み合わせは作ったときに固定される。モジュールの先頭で 1 回だけ呼ぶ(コンポーネントの中で呼ぶと描画のたびに作り直されてグリッドの状態が消える。そうなっていれば開発時に `console.warn` で知らせる。モジュールの先頭で呼んでいても、そのファイルを書き換えた直後(HMR)に 1 回だけ出ることがある)。 |
 | `standardFeatures` | よく使う組み合わせ(プリセット): `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`。ほかの機能は `{ ...standardFeatures, find: findFeature }` のように広げて足す。 |
-| `xxxFeature`(43 個) | 機能の部品。名前は「キー + `Feature`」(下の表)。中身は内部の部品なので、そのまま `features` に渡す(自分で作ったり書き換えたりしない)。 |
+| `xxxFeature`(44 個) | 機能の部品。名前は「キー + `Feature`」(下の表)。中身は内部の部品なので、そのまま `features` に渡す(自分で作ったり書き換えたりしない)。 |
 | 型 `GridFeatures` / `GridFeature<K>` / `GridFeatureName` / `CreateSpreadsheetGridOptions` | `GridFeatures` は `features` の型(`{ [K in GridFeatureName]?: GridFeature<K> }`)。`GridFeature<K>` は機能の部品の型で、中身は型からは見えない(`K` はその部品を入れるキーで、違うキーへ入れると型エラー)。`GridFeatureName` は機能セットのキー(`'find'` / `'filtering'` など)。`CreateSpreadsheetGridOptions` は `createSpreadsheetGrid` の引数の型。機能の組み合わせを変数にして export するときは、`GridFeatures` を注釈してもしなくてもよい(0.65.0 から。注釈しなくても `declaration: true` の d.ts が書ける)。 |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lite` のグリッドには `/lite` から import したものを使う。 |
 
@@ -3895,6 +3933,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.5KB |
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote` / `getCellNotes` / `setCellNotes`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 1.0KB) |
+| `touch` | `touchFeature` | タッチ操作(`touch`。つまみ・バー・シートは遅延読み込み。長押しのバーとシートには `contextMenu` と `standardContextMenu` も要る) | +@@LITE@@KB(+ 遅延 @@LAZY@@KB) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.8KB |
@@ -3937,8 +3976,8 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lazy` のグリッドには `/lazy` から import したものを使う。 |
 
 - **最初から入っている機能**: 本体と、全部入りで prop を書かずに効く 10 の機能(列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計・エクスポート)。これだけで足りる表は全部入りと同じにすぐ描く。
-- **後から読む機能**: 下の表の 33 の機能。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
-- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `fillHandle` / `contextMenu` は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。検索を読み込んでいる間に呼んだ `openFind()` は、届いたら開く(その前に `closeFind()` を呼べば開かない)。`selectSearch` / `dateTimeEditors` が届くまではエディタが開かない(貼り付けや `Delete` は使える)。
+- **後から読む機能**: 下の表の 34 の機能。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
+- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu` は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。検索を読み込んでいる間に呼んだ `openFind()` は、届いたら開く(その前に `closeFind()` を呼べば開かない)。`selectSearch` / `dateTimeEditors` が届くまではエディタが開かない(貼り付けや `Delete` は使える)。
 - **最初の描画に効く機能**(残りの 22)は、そろうまで読み込み中の骨組み(`loading` と同じ見た目。高さは `rows` の数に合わせる)を出し、行・通知・操作は無く、`ref` は `null`(React の `lazy` と同じ)。そろったら表を新しく描く(骨組みの間の状態は持ち越さない)。描いた直後の `useEffect` で `ref.current` を使っていたなら、最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、先に `await preloadGridFeatures([...])` する(Solid 版の `ref` の関数は表ができたときに呼ぶ)。
 - **表ができた後に props で機能を足したとき**: 表を作り直さずに差し込む(選択・スクロール位置・元に戻すの履歴などは残る)。最初の描画に効く機能なら届くまで `loading` と同じく編集を止める(待たない機能では止めない)。その機能のハンドルのメソッド(`setPage()` など。`openFind()` は届いたら開く)は、届くまで機能が無いときと同じにしか動かない(開発時は `console.warn` で知らせる。足した直後に呼ぶときは先に `await preloadGridFeatures(['pagination'])` のように読む)。一度使った機能はその表では外さない(prop を外せば全部入りと同じく何もしない)。
 - **ハンドルの `print()`** は呼ばれたときに印刷の機能を読む(`printShortcut` を渡した表は最初から読む)。ほかのメソッドは全部入りと同じで、その機能の prop が無ければ動かない。
@@ -3972,8 +4011,9 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `rowEdit` | `editMode="row"` / `validateRow` / `onRowEditStart` / `onRowEditStop` のどれか |
 | `advancedFilter` | `enableAdvancedFilter` |
 | `print` | `printShortcut`(ハンドルの `print()` は呼んだときに読む) |
-| `standardContextMenu` | `enableContextMenu="standard"`、または `enableContextMenu` と `getContextMenuItems`(標準の項目の名前を返せるため) |
+| `standardContextMenu` | `enableContextMenu="standard"`、`touch`、または `enableContextMenu` と `getContextMenuItems`(標準の項目の名前を返せるため) |
 | `cellNotes` | `cellNotes` か `onCellNotesChange` |
+| `touch` | `touch`(`contextMenu` と `standardContextMenu` も読む) |
 | `conditionalFormat` | 列の `conditionalFormat` |
 | `autoHeight` | `autoHeight` |
 | `rowHeights` | `getRowHeight` |
@@ -3982,7 +4022,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `treeData` | `treeData` か `onTreeRowOpenChange` |
 | `fillHandle` | `fillHandle` |
 | `rowDrag` | `enableRowDrag` |
-| `contextMenu` | `enableContextMenu` |
+| `contextMenu` | `enableContextMenu` か `touch` |
 | `serverSide` | `dataSource` |
 
 - 真偽値の prop は `true`(や設定のオブジェクト)のときだけ読む(`find={false}` では読まない)。
@@ -4663,6 +4703,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-root--refetching` | `serverSideRefetch="keep"` で、取り直しの間に前の行を見せているときのルート(このとき本体の見えている所を `--ssg-refetch-row-opacity` の濃さに薄く見せる)。 |
 | `.ssg-root--loading` | 読み込み中(`loading`)のルート(行が無い間の骨組みのときも、行があって薄く見せるときも。1.15.0 から)。 |
 | `.ssg-root--filling` | フィルハンドル(`fillHandle`)のドラッグ中のルート(カーソルを十字に固定)。 |
+| `.ssg-root--touch` | タッチ操作(`touch`)が効いている表のルート(2.10.0 から)。 |
 | `.ssg-theme-dark` | `theme="dark"`(または `'auto'` のダーク解決)時に root と各ポータル(popover / menu / panel / ツールチップ)へ。 |
 | `.ssg-theme-class` | `theme="class"` のとき root と各ポータル(popover / menu / panel / ツールチップ / ドラッグのゴースト)と `GridAskBar` へ。祖先に `.dark` か `[data-theme="dark"]` があるとダークのプリセットになる(`:where` で定義)。 |
 | `.ssg-motion-off` | `motion` が `'off'`(または `'auto'` + 視差効果を減らす)のとき、root と各ポータル・ドラッグのゴースト・ツールチップへ。モーションのトークンが 0 になる(`:where` で定義)。 |
@@ -4759,6 +4800,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-header-filter-operator` / `.ssg-header-filter-clear` | 見出しのフィルター欄の条件のボタン(`operators: true`)/ 条件を消す ×(1.17.0 から)。 |
 | `.ssg-fill-handle` / `.ssg-fill-preview` / `.ssg-fill-options` / `.ssg-fill-menu` / `.ssg-fill-tooltip` | フィルハンドル(`fillHandle`)のハンドル / ドラッグ中の点線 / 埋めたあとのボタン / メニュー / 値のツールチップ。 |
 | `.ssg-menu-panel` / `.ssg-menu-item` | 列メニュー / コンテキストメニュー / フィルハンドルのメニューのパネル / 項目。 |
+| `.ssg-touch-bar` / `.ssg-touch-sheet` | 長押しの小さなバー / 下から出るシート(`touch`。表の外 = `popupContainer`。2.10.0 から)。 |
 | `.ssg-tooltip` | カスタムツールチップ(表の外のシングルトン。`popupContainer`)。 |
 | `.ssg-ask` | `GridAskBar`(入口 `/ai`)のルート。中は `.ssg-ask-form`(入力の行)/ `.ssg-ask-input`(入力欄)/ `.ssg-ask-examples`(例の文)/ `.ssg-ask-chips` / `.ssg-ask-chip`(入れた条件のチップ)/ `.ssg-ask-note`(注意やエラーの文)。 |
 
@@ -4812,7 +4854,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | 行の種類 | `--ssg-group-row-bg` / `--ssg-group-row-hover-bg`(グループ行)、`--ssg-label-row-bg` / `--ssg-label-row-text` / `--ssg-label-row-accent`(ラベル行)、`--ssg-total-row-bg` / `--ssg-total-row-text` / `--ssg-total-row-border`(合計行)、`--ssg-pinned-row-bg` / `--ssg-pinned-row-border`(固定行の背景 / 本体との境の線) |
 | チェックボックス | `--ssg-checkbox-border` / `--ssg-checkbox-bg` / `--ssg-checkbox-checked-bg` / `--ssg-checkbox-checked-mark` / `--ssg-checkbox-hover-border` |
 | 寸法 | `--ssg-radius`、`--ssg-tree-indent`(ツリーデータの深さ 1 つぶんの字下げ。既定 `16px`)、`--ssg-icon-btn-size` / `--ssg-cell-pad-x` / `--ssg-bar-pad-x` / `--ssg-bar-pad-y`(`density` で切り替わる) |
-| パネル(ポップオーバー / メニュー / ツールパネル) | `--ssg-panel-bg` / `--ssg-panel-border` / `--ssg-panel-separator`、`--ssg-panel-text-strong` / `--ssg-panel-text` / `--ssg-panel-text-sub` / `--ssg-panel-text-muted` / `--ssg-panel-text-faint` / `--ssg-panel-text-disabled`(文字。強い順)、`--ssg-panel-hover-bg` / `--ssg-panel-hover-bg-subtle`、`--ssg-panel-accent` / `--ssg-panel-accent-bg` / `--ssg-panel-accent-text` / `--ssg-panel-accent-contrast`、`--ssg-seg-track-bg` / `--ssg-seg-indicator-bg` / `--ssg-seg-indicator-shadow`(ツールパネルのタブの切り替え) |
+| パネル(ポップオーバー / メニュー / ツールパネル) | `--ssg-panel-bg` / `--ssg-panel-border` / `--ssg-panel-separator`、`--ssg-panel-text-strong` / `--ssg-panel-text` / `--ssg-panel-text-sub` / `--ssg-panel-text-muted` / `--ssg-panel-text-faint` / `--ssg-panel-text-disabled`(文字。強い順)、`--ssg-panel-hover-bg` / `--ssg-panel-hover-bg-subtle`、`--ssg-panel-accent` / `--ssg-panel-accent-bg` / `--ssg-panel-accent-text` / `--ssg-panel-accent-contrast`、`--ssg-seg-track-bg` / `--ssg-seg-indicator-bg` / `--ssg-seg-indicator-shadow`(ツールパネルのタブの切り替え)、`--ssg-touch-sheet-bg`(タッチのシートの地の色。2.10.0 から) |
 | 影と固定ペイン | `--ssg-root-shadow` / `--ssg-panel-shadow` / `--ssg-popover-shadow` / `--ssg-overlay-chip-shadow`、`--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right`(固定列のペインの境目) |
 | 暗いチップとドラッグ | `--ssg-pill-bg` / `--ssg-pill-text` / `--ssg-pill-shadow`(列幅の計測中の表示 / スクロール位置の吹き出し / SSRM のエラーバーなど)、`--ssg-ghost-bg` / `--ssg-ghost-text` / `--ssg-ghost-border` / `--ssg-ghost-shadow`(ドラッグのゴースト)、`--ssg-tooltip-bg` / `--ssg-tooltip-text` / `--ssg-tooltip-shadow`(ツールチップ)、`--ssg-drop-indicator`(ドラッグの挿入位置の線) |
 | 入力の検査とメモ | `--ssg-invalid` / `--ssg-invalid-bg` / `--ssg-invalid-contrast`(エラーの色 / セルの背景 / 吹き出しの文字)、`--ssg-note-indicator`(メモの印)、`--ssg-unsaved-indicator`(変更の追跡の未保存の印)、`--ssg-tree-unmatched-text`(ツリーデータの絞り込みで当たっていない親の文字) |

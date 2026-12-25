@@ -7710,6 +7710,16 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   fillHandle?: boolean | FillHandleOptions<T, F> | undefined;
   // ── 追加(2.10.0 / タッチ操作): スマホやタブレットの指の操作 ──
   //   指で触れる端末でだけ中身を後から読みます(マウスだけの PC では読まない)。
+  /**
+   * **スマホやタブレットの指の操作**(2.10.0 から)。指で選んだ範囲の角に、
+   * 引いて広げる丸いつまみを出し、
+   * セルの長押しで選択の近くに小さなバー(切り取り・コピー・貼り付け・消す)と、
+   * 残りの項目・元に戻す・やり直すのシートを開く。`fillHandle` の表ではフィル用のつまみも出す。
+   * 部品は指で触れる端末だけが後から読み、マウスの操作と右クリックのメニューは変わらない。
+   * 詳細は「タッチ操作」節。
+   *
+   * @defaultValue `false`
+   */
   touch?: boolean | undefined;
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──
   //   true で先頭にドラッグハンドル列(幅 28px の合成列。左固定列があれば左ペイン)を挿入し、

@@ -156,6 +156,7 @@
 | `pagination` | `boolean \| GridPaginationOptions` | — (off) | **Pagination** (since 1.15.0). Splits the displayed rows into pages of `pageSize` rows, shows one page at a time, and puts a pager (the row range, page numbers and 「表示件数」 = rows per page) at the right of the default bottom bar. `true` uses the defaults (50 rows per page, rows-per-page choices `[20, 50, 100]`). `GridPaginationOptions` = `{ pageSize?, pageSizeOptions?, autoPageSize? }`. Row numbers on the handle are continuous across all pages. Details in "Pagination (`pagination`)". |
 | `onPageChange` | `(info: GridPageInfo) => void` | — | Called when the page or the rows per page change (since 1.15.0). `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }` (`page` starts at 0). Not called on the first render. Called for the pager buttons, the rows-per-page choice, the handle, going back to the first page after filtering or sorting, and moving the page when rows decrease. |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | — (off) | **Fill handle**. Shows a small square at the bottom right of the selection (the active cell if nothing is selected), and fills the cells you drag over with a **series** (1, 2, 3 … / dates / weekday and month names / a trailing number such as `P-001`) or **copies of the cells** (Excel's AutoFill). While dragging, the fill range is drawn with a dashed line and the value for the farthest cell appears near the pointer; `Ctrl` (`⌘` on Mac) switches the fill mode, and `Escape` cancels. After releasing, the button at the bottom right lets you switch between "series / copy cells" (one undo goes back to before the fill). Double-clicking the handle fills down as far as the neighboring column has values. Writes follow the same rules as pasting (cells that can't be edited and `validate` rejections are skipped / undoable). Not shown when `readOnly` or when there is nowhere to write (neither `onRowsChange` nor `dataSource.updateRows`). `true` uses the defaults; an object takes `{ getFillValue? }`. Details are in "Fill handle". |
+| `touch` | `boolean` | `false` | **Finger operations on phones and tablets** (since 2.10.0). Shows round handles at the corners of a range selected with a finger, to drag it wider, and opens a small bar near the selection (cut, copy, paste, clear) on a long press on a cell, plus a sheet with the other items, undo and redo. Tables with `fillHandle` also get a handle for filling. Only devices with a touch screen load the parts, later; mouse operations and the right-click menu don't change. See "Touch". |
 | `enableRowDrag` | `boolean` | `false` | **Row drag to reorder**. Inserts a drag handle column at the start (28px wide, a synthetic column without a title; on the left pinned side if there are left-pinned columns), and grabbing the handle (⋮⋮) moves rows up and down. On commit, the **new array** after the move goes to `onRowsChange` (through the history wrapper = undo / redo applies), followed by `onRowMove`. clientSide (`rows` + `onRowsChange`) only; the handle column isn't shown with `dataSource` (serverSide) / while row grouping / without `onRowsChange`. While sorting / filtering is applied, the handle is dimmed with a tooltip giving the reason, and dragging is disabled (the column stays). Details are in "Row drag to reorder" and the [guide](https://spreadsheet-grid.dev/en/docs/guides/row-drag). |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | every row | Whether each row can be dragged. Rows returning `false` don't get a handle. `ctx = { rowKey, sourceRowIndex }`. |
 | `onRowMove` | `(params: RowMoveParams<T>) => void` | — | Called after a row move is committed (right after `onRowsChange`). `params = { rowKey, fromIndex, toIndex, rows }` (indexes are based on the original `rows` array, and `rows` is the same new array reference as `onRowsChange`). Also called for moves made with the handle's `moveRow()`. |
@@ -259,6 +260,16 @@ List of keys (default and English):
 | `goToPage` | `ページ {page}` | `Page {page}` | The name of a page number button (`{page}` starts at 1). |
 | `pageOfPages` | `{page} / {pageCount}` | `{page} of {pageCount}` | 「3 / 25」 in the pager shrunk for narrow tables. |
 | `pageSizeLabel` | `表示件数` | `Rows per page` | The name of the pager's rows-per-page choice. |
+| `touchClear` | `消す` | `Clear` | The short name of "Clear contents" on the long-press bar (`touch`). Cut, copy and paste use `cut` / `copy` / `paste`. |
+| `touchMore` | `ほかの操作` | `More actions` | The name of the bar's "›", which opens the sheet (for screen readers). |
+| `touchUndo` / `touchRedo` | `元に戻す` / `やり直す` | `Undo` / `Redo` | "Undo" and "Redo" in the sheet. |
+| `touchClose` | `閉じる` | `Close` | The name of the sheet's × (for screen readers). |
+| `touchEmptyCell` | `空のセル` | `Empty cell` | The sheet's heading when one cell without a value is selected (with a value, its text). |
+| `touchSelectedCells` | `{count} セルを選択中` | `{count} cells selected` | The sheet's heading for 2 or more cells. |
+| `touchRow` / `touchRows` | `{row} 行目` / `{first}〜{last} 行目` | `Row {row}` / `Rows {first}–{last}` | The rows shown under the sheet's heading (one row / 2 or more). |
+| `touchColumns` | `{first}〜{last}` | `{first} – {last}` | The columns shown there (2 or more; filled with the column names). |
+| `touchPosition` | `{columns} ・ {rows}` | `{columns}, {rows}` | How the columns and the rows are joined. |
+| `touchPasteFailed` | `クリップボードを読めませんでした。ブラウザの許可を確かめてください` | `Could not read the clipboard. Check the browser permission` | The notice shown when "Paste" in the long-press menu could not read the clipboard. |
 
 **Shared**
 
@@ -1229,6 +1240,33 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 
 - **ids and text**: item `id`s are `ssg-cut` / `ssg-copy` / `ssg-paste` / `ssg-insert-row-above` / `ssg-insert-row-below` / `ssg-delete-rows` / `ssg-clear-contents` / `ssg-note` / `ssg-note-delete` / `ssg-filter-by-value` / `ssg-sort-ascending` / `ssg-sort-descending`. The text comes from `localeText`'s `contextMenuCut` and so on ("Text (`localeText`) and English"). On a Mac the keys show as `⌘X` / `⌘C` / `⌘V` / `⇧F2`. Items have no icons.
 - **`/lite`**: `standardContextMenuFeature` (`contextMenuFeature` is also needed). Without it, `params.defaultItems` is `[]` and names show nothing (a development warning names the part to add).
+
+### Touch (`touch`)
+
+Lets people extend a range, copy and paste, and undo with a finger on phones and tablets (since 2.10.0; **off by default**, and a table without it works as before). Swipe to scroll, tap to select and double-tap to edit work without `touch` too.
+
+```tsx
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
+  touch
+  enableContextMenu="standard" // to list inserting and deleting rows, sorting and so on in the sheet
+/>
+```
+
+- **Range handles**: selecting a cell with a finger shows round handles at the top left and bottom right of the selection. Drag one to make the range larger (or smaller); near the edge of the table it scrolls by itself. For a cell cut off by the screen, the handle sits at the visible edge. They go away when you select with a mouse, start editing, or select rows or columns, and don't appear with `enableRangeSelection={false}`. With several ranges (`multiRangeSelection`) they are on the last range.
+- **Long press** (about 0.45 seconds): selects the pressed cell (or keeps the range when pressed inside it) and shows a small bar with cut, copy, paste and clear right above or below the selection. Actions that can't be used are left out (a read-only table has copy only). They follow the same rules as `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Delete`. The bar opens without `enableContextMenu` too. `onCellClick` is not called.
+- **Sheet**: "›" on the bar opens it from the bottom of the screen. It lists the value and position of the selected cell, the same 4 actions, the items of the right-click menu (from `enableContextMenu="standard"` or `getContextMenuItems`), and undo / redo. It covers only part of the screen, and when it would hide the selected cell, the table slides up. The ×, pulling it down, or pressing outside closes it.
+- **Fill**: in tables with `fillHandle`, a square handle appears at the bottom left of the range in place of the small square while you use a finger. The rules are the same as in "Fill handle".
+- **Paste**: browsers may ask for confirmation before the clipboard is read (Safari on iPhone, for example). When it is refused, or the page is not on `https`, the clipboard can't be read; the table stays as it is and a notice (`localeText.touchPasteFailed`) is shown.
+- **Devices with a mouse as well**: right-click with a mouse and `Shift+F10` open the same menu as before. The table switches on the spot depending on whether a finger or a mouse was used.
+- **Loading**: the handles, bar and sheet are in a separate file (about @@LAZY@@KB gzip), loaded right after the table appears on devices with a touch screen, and on the first touch on other devices. A PC with only a mouse doesn't load it. To load it ahead of time, call `preloadGridPopups()`.
+- **Callbacks and render props**: a long press also calls `getContextMenuItems` / `onContextMenuOpen` with the same arguments as a right-click. What you draw with `renderMenu` / `renderMenuItem` appears where the sheet lists the right-click menu's items (the grid draws the bar and the 4 actions).
+- **Assistive technology**: the bar is `role="menu"` (`←` / `→` move between items), the sheet is `role="dialog"`, and `Escape` closes them. The handles work only with a finger, so they are hidden from screen readers (`aria-hidden`).
+- **Look**: the colors are `--ssg-accent` (handles) and `--ssg-panel-*` (bar and sheet), and the sheet's base color is `--ssg-touch-sheet-bg`. `classNames.popover` / `classNames.menuItem` are applied too.
+- **`/lite`**: `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature` (without them you get the handles only, with a warning during development).
 
 ### Scroll position indicator (`scrollHint`)
 
@@ -3845,7 +3883,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | --- | --- |
 | `createSpreadsheetGrid({ features }): <T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) => JSX.Element` (with `displayName`) | Creates a grid component with the feature set plugged in. `features` is `{ key: feature part }` (table below). The combination of features is fixed when created. Call it once at the top of the module (calling it inside a component recreates it on every render and the grid's state is lost; if that happens, it tells you with `console.warn` in development. Even when called at the top of the module, it can appear once right after editing that file (HMR)). |
 | `standardFeatures` | A common combination (preset): `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`. Add other features by spreading, like `{ ...standardFeatures, find: findFeature }`. |
-| `xxxFeature` (43 of them) | Feature parts. The name is "key + `Feature`" (table below). The contents are internal parts, so pass them to `features` as they are (don't build or change them yourself). |
+| `xxxFeature` (44 of them) | Feature parts. The name is "key + `Feature`" (table below). The contents are internal parts, so pass them to `features` as they are (don't build or change them yourself). |
 | Types `GridFeatures` / `GridFeature<K>` / `GridFeatureName` / `CreateSpreadsheetGridOptions` | `GridFeatures` is the type of `features` (`{ [K in GridFeatureName]?: GridFeature<K> }`). `GridFeature<K>` is the type of a feature part, whose contents aren't visible from the type (`K` is the key the part goes in; putting it in another key is a type error). `GridFeatureName` is the keys of the feature set (`'find'` / `'filtering'` and so on). `CreateSpreadsheetGridOptions` is the type of `createSpreadsheetGrid`'s argument. When you export a combination of features as a variable, you may or may not annotate it with `GridFeatures` (since 0.65.0; the `declaration: true` d.ts can be written without the annotation). |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` and all public types | The same names and usage as the all-in-one entry. `preloadGridPopups` loads the parts of grids from the same entry, so for `/lite` grids use the one imported from `/lite`. |
 
@@ -3895,6 +3933,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.5KB |
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote` / `getCellNotes` / `setCellNotes`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.6KB (+ 1.0KB lazy) |
+| `touch` | `touchFeature` | Touch (`touch`; the handles, bar and sheet load lazily; the long-press bar and sheet also need `contextMenu` and `standardContextMenu`) | +@@LITE@@KB (+ @@LAZY@@KB lazy) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | Per-row heights (`getRowHeight`, including pinned rows' heights; the column's `wrapText` is in the core) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | Row editing and row checks (`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`, the strip below the row, the handle's `stopRowEdit`) | +10.8KB |
@@ -3937,8 +3976,8 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` and all public types | Same names and usage as the all-in-one entry. `preloadGridPopups` loads the parts of grids from the same entry, so for a `/lazy` grid use the one imported from `/lazy`. |
 
 - **Included from the start**: the core, and the 10 features that work in the all-in-one without writing a prop (column filters / the global filter, the column menu, the tool panel, column autosize, column drag reordering, Excel keys, multiple ranges, the copy-range marching ants and other motion, selection totals, export). A grid that needs only these draws right away, like the all-in-one.
-- **Later-loaded features**: the 33 features in the table below. The grid looks at the props to decide which features it needs and loads any that aren't loaded yet. Grids on the same page share the loaded features, and once loaded they draw right away.
-- **Features the grid doesn't wait for** (since 2.8.0): `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `fillHandle` / `contextMenu`, which take effect only when someone uses them. The grid draws right away and plugs them in when they arrive (`ref` is available from the first effect). An `openFind()` called while find is loading opens the search bar when find arrives (unless `closeFind()` is called first). Until `selectSearch` / `dateTimeEditors` arrive, editors don't open (pasting and `Delete` work).
+- **Later-loaded features**: the 34 features in the table below. The grid looks at the props to decide which features it needs and loads any that aren't loaded yet. Grids on the same page share the loaded features, and once loaded they draw right away.
+- **Features the grid doesn't wait for** (since 2.8.0): `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu`, which take effect only when someone uses them. The grid draws right away and plugs them in when they arrive (`ref` is available from the first effect). An `openFind()` called while find is loading opens the search bar when find arrives (unless `closeFind()` is called first). Until `selectSearch` / `dateTimeEditors` arrive, editors don't open (pasting and `Delete` work).
 - **Features that affect the first render** (the other 22): until they are all in, the grid shows a loading skeleton (the same look as `loading`, with a height that follows the number of `rows`) with no rows, no notifications and no operations, and `ref` is `null` (as with React's `lazy`). Then it draws a new table (nothing from the skeleton is carried over). If you used `ref.current` in a `useEffect` right after drawing, pass the first state with `initialState`, take `ref` as a function and use it when the table is up, or `await preloadGridFeatures([...])` first (the Solid version calls the `ref` function when the table is up).
 - **When props add a feature after the table exists**: the feature is plugged in without recreating the table (selection, scroll position, undo history and so on stay). If the feature affects the first render, editing is stopped as with `loading` until it arrives (features the grid doesn't wait for don't stop it). The handle's methods for that feature (`setPage()` and so on; `openFind()` opens when find arrives) behave as if the feature were missing until then (in development, a `console.warn` tells you; to call one right after adding the prop, load it first, for example with `await preloadGridFeatures(['pagination'])`). A feature used once is never removed from that grid (remove the prop and it does nothing, as in the all-in-one).
 - **The handle's `print()`** loads the print feature when it's called (a grid given `printShortcut` loads it from the start). The other methods are the same as the all-in-one: they don't work without that feature's prop.
@@ -3972,8 +4011,9 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `rowEdit` | Any of `editMode="row"` / `validateRow` / `onRowEditStart` / `onRowEditStop` |
 | `advancedFilter` | `enableAdvancedFilter` |
 | `print` | `printShortcut` (the handle's `print()` loads it when called) |
-| `standardContextMenu` | `enableContextMenu="standard"`, or `enableContextMenu` with `getContextMenuItems` (because it can return standard item names) |
+| `standardContextMenu` | `enableContextMenu="standard"`, `touch`, or `enableContextMenu` with `getContextMenuItems` (because it can return standard item names) |
 | `cellNotes` | `cellNotes` or `onCellNotesChange` |
+| `touch` | `touch` (also loads `contextMenu` and `standardContextMenu`) |
 | `conditionalFormat` | A column's `conditionalFormat` |
 | `autoHeight` | `autoHeight` |
 | `rowHeights` | `getRowHeight` |
@@ -3982,7 +4022,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `treeData` | `treeData` or `onTreeRowOpenChange` |
 | `fillHandle` | `fillHandle` |
 | `rowDrag` | `enableRowDrag` |
-| `contextMenu` | `enableContextMenu` |
+| `contextMenu` | `enableContextMenu` or `touch` |
 | `serverSide` | `dataSource` |
 
 - A boolean prop loads its feature only when it is `true` (or a settings object); `find={false}` doesn't load it.
@@ -4663,6 +4703,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-root--refetching` | The root while the previous rows are shown during a refetch with `serverSideRefetch="keep"` (the visible part of the body is then dimmed to the strength of `--ssg-refetch-row-opacity`). |
 | `.ssg-root--loading` | The root while loading (`loading`) (both with skeleton rows while there are no rows and when the rows are dimmed; since 1.15.0). |
 | `.ssg-root--filling` | The root while dragging the fill handle (`fillHandle`) (fixes the cursor to a crosshair). |
+| `.ssg-root--touch` | The root of a table with touch operations (`touch`) on (since 2.10.0). |
 | `.ssg-theme-dark` | On the root and each portal (popover / menu / panel / tooltip) with `theme="dark"` (or `'auto'` resolved to dark). |
 | `.ssg-theme-class` | On the root, each portal (popover / menu / panel / tooltip / drag ghost) and `GridAskBar` with `theme="class"`. With `.dark` or `[data-theme="dark"]` on an ancestor, it becomes the dark preset (defined with `:where`). |
 | `.ssg-motion-off` | On the root, each portal, the drag ghost and the tooltip when `motion` is `'off'` (or `'auto'` + reduced motion). The motion tokens become 0 (defined with `:where`). |
@@ -4759,6 +4800,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-header-filter-operator` / `.ssg-header-filter-clear` | The condition button of a header filter field (`operators: true`) / the × that removes the condition (since 1.17.0). |
 | `.ssg-fill-handle` / `.ssg-fill-preview` / `.ssg-fill-options` / `.ssg-fill-menu` / `.ssg-fill-tooltip` | The fill handle (`fillHandle`) handle / dotted line while dragging / button after filling / menu / value tooltip. |
 | `.ssg-menu-panel` / `.ssg-menu-item` | The panel / items of the column menu / context menu / fill handle menu. |
+| `.ssg-touch-bar` / `.ssg-touch-sheet` | The small long-press bar / the sheet from the bottom (`touch`; outside the table = `popupContainer`; since 2.10.0). |
 | `.ssg-tooltip` | The custom tooltip (a singleton outside the table; `popupContainer`). |
 | `.ssg-ask` | The root of `GridAskBar` (the `/ai` entry). Inside are `.ssg-ask-form` (the input row) / `.ssg-ask-input` (the input) / `.ssg-ask-examples` (example sentences) / `.ssg-ask-chips` / `.ssg-ask-chip` (chips of applied conditions) / `.ssg-ask-note` (notes and errors). |
 
@@ -4812,7 +4854,7 @@ Parts shown outside the table (directly under `document.body` by default, or ins
 | Row kinds | `--ssg-group-row-bg` / `--ssg-group-row-hover-bg` (group rows), `--ssg-label-row-bg` / `--ssg-label-row-text` / `--ssg-label-row-accent` (label rows), `--ssg-total-row-bg` / `--ssg-total-row-text` / `--ssg-total-row-border` (the total row), `--ssg-pinned-row-bg` / `--ssg-pinned-row-border` (pinned rows' background / the line between them and the body) |
 | Checkboxes | `--ssg-checkbox-border` / `--ssg-checkbox-bg` / `--ssg-checkbox-checked-bg` / `--ssg-checkbox-checked-mark` / `--ssg-checkbox-hover-border` |
 | Dimensions | `--ssg-radius`, `--ssg-tree-indent` (the indent per depth level of tree data; default `16px`), `--ssg-icon-btn-size` / `--ssg-cell-pad-x` / `--ssg-bar-pad-x` / `--ssg-bar-pad-y` (switched by `density`) |
-| Panels (popover / menu / tool panel) | `--ssg-panel-bg` / `--ssg-panel-border` / `--ssg-panel-separator`, `--ssg-panel-text-strong` / `--ssg-panel-text` / `--ssg-panel-text-sub` / `--ssg-panel-text-muted` / `--ssg-panel-text-faint` / `--ssg-panel-text-disabled` (text, strongest first), `--ssg-panel-hover-bg` / `--ssg-panel-hover-bg-subtle`, `--ssg-panel-accent` / `--ssg-panel-accent-bg` / `--ssg-panel-accent-text` / `--ssg-panel-accent-contrast`, `--ssg-seg-track-bg` / `--ssg-seg-indicator-bg` / `--ssg-seg-indicator-shadow` (the tool panel's tab switcher) |
+| Panels (popover / menu / tool panel) | `--ssg-panel-bg` / `--ssg-panel-border` / `--ssg-panel-separator`, `--ssg-panel-text-strong` / `--ssg-panel-text` / `--ssg-panel-text-sub` / `--ssg-panel-text-muted` / `--ssg-panel-text-faint` / `--ssg-panel-text-disabled` (text, strongest first), `--ssg-panel-hover-bg` / `--ssg-panel-hover-bg-subtle`, `--ssg-panel-accent` / `--ssg-panel-accent-bg` / `--ssg-panel-accent-text` / `--ssg-panel-accent-contrast`, `--ssg-seg-track-bg` / `--ssg-seg-indicator-bg` / `--ssg-seg-indicator-shadow` (the tool panel's tab switcher), `--ssg-touch-sheet-bg` (the base color of the touch sheet; since 2.10.0) |
 | Shadows and pinned panes | `--ssg-root-shadow` / `--ssg-panel-shadow` / `--ssg-popover-shadow` / `--ssg-overlay-chip-shadow`, `--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right` (the edge of pinned column panes) |
 | Dark chips and dragging | `--ssg-pill-bg` / `--ssg-pill-text` / `--ssg-pill-shadow` (the display while measuring column widths / the scroll position bubble / the SSRM error bar and so on), `--ssg-ghost-bg` / `--ssg-ghost-text` / `--ssg-ghost-border` / `--ssg-ghost-shadow` (the drag ghost), `--ssg-tooltip-bg` / `--ssg-tooltip-text` / `--ssg-tooltip-shadow` (tooltips), `--ssg-drop-indicator` (the line at a drag's insertion point) |
 | Input checks and notes | `--ssg-invalid` / `--ssg-invalid-bg` / `--ssg-invalid-contrast` (the error color / cell background / bubble text), `--ssg-note-indicator` (the note mark), `--ssg-unsaved-indicator` (the unsaved mark of change tracking), `--ssg-tree-unmatched-text` (text of parents that don't match the tree data filter) |

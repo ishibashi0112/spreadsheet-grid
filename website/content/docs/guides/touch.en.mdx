@@ -1,0 +1,150 @@
+---
+title: Touch
+description: Let people extend a range, copy and paste, clear and undo with a finger on phones and tablets
+---
+
+With `touch`, people can work in the table with a finger on a phone or tablet, the way they do in a spreadsheet app (since 2.10.0). A range selected with a finger gets handles at its corners to drag it wider. A long press on a cell shows a small bar near the selection with cut, copy, paste and clear.
+
+It is off by default. Without `touch` you can still swipe to scroll, tap to select and double-tap to edit, but extending a range, copying and pasting, and undoing stay hard without a keyboard or a mouse.
+
+## Demo (a stocktaking table)
+
+<TouchDemo />
+
+- Tap a cell and round handles appear at its corners. Drag one to extend the range; near the edge the table scrolls on.
+- Hold a cell for about half a second and a bar appears right next to the selection. “›” opens the rest from the bottom: inserting rows, undo and so on.
+- The square handle at the bottom left fills with a series or copies ([Fill handle](/en/docs/guides/fill-handle)).
+- On a phone, just use your finger. On a PC, leave “Treat the mouse as a finger” on and use the mouse (that switch belongs to this demo only).
+
+## Usage
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  touch
+  enableContextMenu="standard" // also lists inserting and deleting rows, sorting and so on in the sheet (optional)
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  touch
+  enableContextMenu="standard" // also lists inserting and deleting rows, sorting and so on in the sheet (optional)
+/>
+```
+
+You can write it on tables that are used on PCs too. Mouse operations and the right-click menu don't change, and the handles appear only when a finger touches the table. The handles and the bar are in a separate file, which a PC with only a mouse doesn't load.
+
+## Range handles
+
+They appear at the top left and bottom right of a range selected with a finger.
+
+- For pinned columns and for cells cut off by the screen, they sit at the visible edge.
+- Tables with `fillHandle` also get a square handle for filling at the bottom left. The small square at the bottom right, which is hard to hit with a finger, is hidden while you use one.
+- They go away when you start editing, select whole rows or columns, or switch to a mouse.
+- They don't appear on tables with `enableRangeSelection={false}`.
+
+## The long-press bar and sheet
+
+A long press selects the pressed cell and then shows the bar. When you press inside the selected range, the range stays.
+
+| Action | The key that does the same | Where |
+| --- | --- | --- |
+| Cut, copy, paste, clear | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Delete` | Bar and sheet |
+| The items of the right-click menu (inserting rows, sorting, notes and so on) | — | Sheet |
+| Undo, redo | `Ctrl+Z` / `Ctrl+Y` | Sheet |
+
+- Actions that can't be used are left out of the bar. A read-only table shows copy only.
+- The items of the right-click menu are the [standard items](/en/docs/guides/context-menu) of `enableContextMenu="standard"` and the ones you add with `getContextMenuItems`. Without `enableContextMenu`, the 4 actions from cut to clear, plus undo and redo, still work.
+- The sheet uses only part of the screen, and when it would hide the selected cell, the table slides up. The ×, pulling it down, or pressing outside closes it.
+- A long press doesn't call `onCellClick`.
+
+## Confirming a paste
+
+Browsers may ask for confirmation when you paste from a button. In Safari on iPhone, press the “Paste” that appears on the spot.
+
+When it is refused, or the page is not opened over `https`, the clipboard can't be read. The table stays as it is, and a notice near the cell says so.
+
+## Fitting a phone screen
+
+The width of the table and its columns don't change by themselves. On a narrow screen, two adjustments make the table easier to read.
+
+- **Pin fewer columns**: pinned columns don't scroll sideways, so once they take more than half the screen, little of the rest is visible. Keep one on phones.
+- **Take the height from the screen**: with something like `height="70dvh"`, the table stays within the screen as the address bar comes and goes ([Sizing](/en/docs/guides/sizing)).
+
+```tsx tab="React"
+const narrow = useMediaQuery('(max-width: 640px)'); // with a hook of your own
+const columns = useMemo<GridColumn<Row>[]>(
+  () => [
+    { key: 'name', title: 'Name', width: narrow ? 120 : 200, pinned: 'left' },
+    { key: 'shelf', title: 'Shelf', width: 80, pinned: narrow ? undefined : 'left' },
+    // …
+  ],
+  [narrow],
+);
+
+<SpreadsheetGrid rows={rows} columns={columns} height={narrow ? '70dvh' : 600} touch />
+```
+```tsx tab="Solid"
+const narrow = createMediaQuery('(max-width: 640px)'); // with a function of your own
+const columns = createMemo<GridColumn<Row>[]>(() => [
+  { key: 'name', title: 'Name', width: narrow() ? 120 : 200, pinned: 'left' },
+  { key: 'shelf', title: 'Shelf', width: 80, pinned: narrow() ? undefined : 'left' },
+  // …
+]);
+
+<SpreadsheetGrid rows={rows()} columns={columns()} height={narrow() ? '70dvh' : 600} touch />
+```
+
+## Look and texts
+
+- The handles use `--ssg-accent`, the bar and the sheet use `--ssg-panel-*`, and the sheet's base color is `--ssg-touch-sheet-bg` ([Theming and styling](/en/docs/guides/theming)).
+- The bar is `.ssg-touch-bar` and the sheet is `.ssg-touch-sheet`. `classNames.popover` and `classNames.menuItem` are applied too.
+- What you draw with `renderMenu` / `renderMenuItem` appears where the sheet lists the right-click menu's items ([Rendering popup contents](/en/docs/guides/popup-slots)).
+- Change the texts with `touchClear`, `touchMore`, `touchUndo` and so on in `localeText` ([English and text](/en/docs/guides/localization)).
+
+## `/lite` and `/lazy`
+
+- With [`/lite`](/en/docs/guides/lite), add `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature`. Without them you get the handles only, and a warning during development names the missing parts.
+- With [`/lazy`](/en/docs/guides/lazy), just write `touch`.
+
+```tsx tab="React"
+import {
+  contextMenuFeature,
+  createSpreadsheetGrid,
+  standardContextMenuFeature,
+  touchFeature,
+} from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    touch: touchFeature,
+    contextMenu: contextMenuFeature,
+    standardContextMenu: standardContextMenuFeature,
+  },
+});
+```
+```tsx tab="Solid"
+import {
+  contextMenuFeature,
+  createSpreadsheetGrid,
+  standardContextMenuFeature,
+  touchFeature,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    touch: touchFeature,
+    contextMenu: contextMenuFeature,
+    standardContextMenu: standardContextMenuFeature,
+  },
+});
+```
+
+The details are under "Touch" in the [API reference](/en/docs/api/props).
