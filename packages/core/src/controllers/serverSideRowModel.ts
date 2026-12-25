@@ -18,6 +18,8 @@
 //     失敗したら)一度に差し替えます(snapshot.refetching が true の間。シェルは編集を止め、行を薄くする)。新しい行は
 //     別のキャッシュへ取り、一部だけ新しい行が混ざる形にはしません。前の行が 1 つも無いとき(初めての取得)は従来どおり
 //     スケルトンです。既定の 'skeleton' は従来どおりキャッシュを捨てて読み込み中の行を見せます。
+import { warnServerRowOrder } from '../logic/usageWarnings';
+import { notifySafely } from '../utils/notifySafely';
 import type {
   GridRowKey,
   RowModel,
@@ -36,6 +38,20 @@ import {
 } from '../logic/serverSideEdits';
 import { createValueStore } from '../logic/valueStore';
 import { setCellValue } from '../utils/permissions';
+
+// 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
+// 追加(2.9.0): getRows の応答の形を確かめます(違えば投げる = 読み込みの失敗として扱う)。
+const assertBlockResult = (result: { rows: unknown; totalRowCount: unknown } | null | undefined): void => {
+  if (Array.isArray(result?.rows) && result.totalRowCount !== null && Number(result.totalRowCount) >= 0) {
+    return;
+  }
+  throw new TypeError(
+    '[spreadsheet-grid] dataSource.getRows の応答は { rows: 行の配列, totalRowCount: 数 } の形で返してください。 / ' +
+      'dataSource.getRows must resolve to { rows: array, totalRowCount: number }.',
+  );
+};
 
 const DEFAULT_BLOCK_SIZE = 100;
 const DEFAULT_MAX_CACHED_BLOCKS = 64;
@@ -190,6 +206,21 @@ export const createServerSideRowModel = <T extends object,>(
       getRowKey: (viewIndex) => {
         const row = getRow(viewIndex);
         return row === undefined ? viewIndex : rowKeyGetterForModel(row, viewIndex);
+      },
+      loaded: {
+        findViewIndex: (rowKey) => {
+          for (const blockIndex of shownCache.loadedBlockIndexes()) {
+            const end = Math.min((blockIndex + 1) * blockSize, shownCount);
+            for (let index = blockIndex * blockSize; index < end; index += 1) {
+              const row = getRow(index);
+              if (row !== undefined && rowKeyGetterForModel(row, index) === rowKey) {
+                return index;
+              }
+            }
+          }
+          return -1;
+        },
+        isLoading: () => isLoading(),
       },
     };
   };
@@ -356,6 +387,10 @@ export const createServerSideRowModel = <T extends object,>(
         if (inFlight.get(blockIndex) !== controller) {
           return;
         }
+        // 追加(2.9.0 / 2.8.0 の総点検「より良くできる所」3): 形の違う応答(rows が配列でない・totalRowCount が数でない)は、読み込みの
+        //   失敗として扱います(エラーのバー + 再試行 + onServerSideLoadError)。これまでは例外が黙って捨てられ、読み込み中の
+        //   骨組みのまま理由が分かりませんでした。
+        assertBlockResult(result);
         inFlight.delete(blockIndex);
         // 件数が増えただけ(末尾に行が足されていく表)なら、読んだ行はそのままなので替えません。
         if (cache.hasBlock(blockIndex) || result.totalRowCount < rowCount) {
@@ -400,7 +435,7 @@ export const createServerSideRowModel = <T extends object,>(
           loadError = { failedBlockCount: failedBlocks.size };
           settleStale();
           syncLoadError();
-          args.onLoadError?.(error, { startIndex, endIndex });
+          notifySafely(args.onLoadError, error, { startIndex, endIndex });
         }
       })
       .finally(settleExtra);
@@ -607,6 +642,16 @@ export const createServerSideRowModel = <T extends object,>(
         const confirmedRows = result === undefined ? undefined : result.rows;
         // 変更(FC-05): 保存状態の印は、同じセルを変える新しい書き込みが保存中でないセルだけ ok にします(古い書き込みの完了で
         //   新しい書き込みの保存中の印が消えていた)。
+        if (process.env.NODE_ENV !== 'production' && args.rowKeyGetter !== undefined) {
+          const { rowKeyGetter } = args;
+          writes.forEach((write, index) => {
+            const serverRow = confirmedRows?.[index];
+            const serverKey = serverRow === undefined || serverRow === null ? write.rowKey : rowKeyGetter(serverRow, write.viewIndex);
+            if (serverKey !== write.rowKey) {
+              warnServerRowOrder(write.rowKey, serverKey);
+            }
+          });
+        }
         const settledCells = writes.map((write, index) => {
           const settlement = writeEdits.settleWrite(
             write.viewIndex,
@@ -676,7 +721,7 @@ export const createServerSideRowModel = <T extends object,>(
         });
         if (rolledBack.length > 0) {
           writeError = { failedRowCount: rolledBack.length };
-          args.onWriteError?.(error, { updates: rolledBack });
+          notifySafely(args.onWriteError, error, { updates: rolledBack });
         }
         if (ownerCache === null) {
           publish();

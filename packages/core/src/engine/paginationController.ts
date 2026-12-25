@@ -10,6 +10,7 @@
 //     描いた後の update から store へ書き戻し、もう 1 回描いていた)。update(描いた後)は、利用側が替えたページの先頭へスクロールを
 //     戻すだけです(DOM の処理)。
 //   - notify(passive)で onPageChange(ページか 1 ページの行の数が変わったときだけ。最初の描画では呼ばない)。
+import { notifySafely } from '../utils/notifySafely';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { CellCoord, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
@@ -459,7 +460,7 @@ export const createPaginationController = <T extends object,>(): PaginationContr
     if (window.keptPage !== undefined) {
       return;
     }
-    args?.onPageChange?.(toGridPageInfo(window));
+    notifySafely(args?.onPageChange, toGridPageInfo(window));
   };
 
   const setPage = (page: number) => {

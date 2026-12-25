@@ -70,6 +70,9 @@ export type RowModel<T extends object> = {
   //   最小・最大が、変わった行の区切りだけを数え直すのに使います(logic/conditionalFormat)。入力行の包みはそのまま渡し(入力行は
   //   getRow が undefined)、行の編集の下書きを重ねた包み・ページの包みは渡しません。グリッドの内部の口です。
   flatSource?: { readonly rows: readonly T[]; readonly order: Int32Array } | undefined;
+  // 追加(2.9.0): serverSide の行モデルだけが持つ、読み込んだ行の口です(行のキー → 表示の番号。読み込んでいなければ -1。読んだ行だけを
+  //   見るので、100 万行の表でもすぐ返る)と、いま取得中か。グリッドの内部の口です。
+  loaded?: { findViewIndex: (rowKey: GridRowKey) => number; isLoading: () => boolean } | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。

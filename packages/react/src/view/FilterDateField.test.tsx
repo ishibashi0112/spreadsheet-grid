@@ -95,7 +95,7 @@ describe('FilterDateField のカレンダー', () => {
     render(<FilterDateField {...props} />);
     openCalendar();
     const title = () =>
-      screen.getByRole('button', { name: '表示単位を切り替える' });
+      screen.getByRole('button', { name: /表示単位を切り替える$/ });
     fireEvent.pointerDown(title());
     expect(screen.getByRole('button', { name: '3月' })).toBeTruthy();
     fireEvent.pointerDown(title());
@@ -115,7 +115,7 @@ describe('FilterDateField のカレンダー', () => {
     // 日ビューには戻るボタンはありません。
     expect(screen.queryByRole('button', { name: '← 戻る' })).toBeNull();
     const title = () =>
-      screen.getByRole('button', { name: '表示単位を切り替える' });
+      screen.getByRole('button', { name: /表示単位を切り替える$/ });
     fireEvent.pointerDown(title());
     fireEvent.pointerDown(title());
     // 年ビュー → 戻る → 月ビュー → 戻る → 日ビュー(値は変わらない)。

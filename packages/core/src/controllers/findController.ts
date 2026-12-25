@@ -7,6 +7,7 @@
 //   - 順送り(next / prev)とクエリ確定時はカレントのヒットへ onNavigate(rowIndex, colIndex)(シェルが selectCell +
 //     スクロール)。ヒット数は MAX_MATCHES で打ち切り(truncated = true)。
 //   - SSRM の未ロード行(getRow が undefined)は読み飛ばします(ロード済み範囲だけが対象)。
+import { notifySafely } from '../utils/notifySafely';
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';
 
 // 追加(1.9.0 の実アプリの点検 T3-02 / T6-09): カレントへ移る理由(ツリーデータで、打っている途中に開いた親を次の文字で閉じ直すため)。
@@ -226,7 +227,7 @@ export const createFindController = <T extends object,>(): FindController<T> => 
       return;
     }
     lastNotified = params;
-    args?.onChange?.(params);
+    notifySafely(args?.onChange, params);
   };
 
   const navigateToCurrent = (cause: FindNavigateCause) => {

@@ -178,6 +178,10 @@ export const findViewRowIndexByKey = <T extends object>(
   ) {
     return cached;
   }
+  // 追加(2.9.0): serverSide は読み込んだ行だけを見ます(100 万行の番号をすべて回らない)。
+  if (rowModel.loaded !== undefined) {
+    return rowModel.loaded.findViewIndex(rowKey);
+  }
   for (let index = 0; index < rowCount; index += 1) {
     if (hasRowAt(index) && rowModel.getRowKey(index) === rowKey) {
       cache.set(rowKey, index);

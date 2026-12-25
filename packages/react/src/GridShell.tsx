@@ -2685,10 +2685,10 @@ export function useGridShell<T extends object>({
   //   描き、gridStore.getState() も同じ値を返します)。React の「You Might Not Need an Effect」と同じ考え方です。順番はこれまでの
   //   effect の順(削除の行から外す DB-2 → 結合 CS6-01 → 足した範囲 → 行に付いていく B-04 → はみ出しの詰め B-05)のままです。
   // 追加(1.2.0 / 2026-11-09 実アプリの総点検 B-04): activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ
-  //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。serverSide は対象外。
+  //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。2.9.0 から serverSide でも。
   //   変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では、既定を 'row' にします(baseline の
   //   値へ打ち直して Enter すると、その行が外れて次の変更の行を 1 つ飛ばしていた)。
-  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
+  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row';
   // 追加(1.19.0 / 複数の範囲): 表の並びの列のキー(足した範囲の見張りが列の並びや隠し方の変化を見る)。
   const orderedColumnKeyList = useMemo(() => orderedColumns.map((column) => column.key), [orderedColumns]);
   // 行選択の controlled の記述子を解決します(rowSelection 優先、無ければ selectedRowKeys の糖衣)。

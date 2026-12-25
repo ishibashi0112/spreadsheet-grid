@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createRef, useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetUsageWarnings } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/usageWarnings';
 import type { GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './index';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
@@ -136,5 +137,102 @@ describe('2.8.0 の総点検の軽い所見', () => {
     await wait(0);
     expect(state.rows[0].a).toBe('a1');
     expect(state.calls).toBe(0);
+  });
+
+  it('通知の中の例外で表は外れず、例外はブラウザへ渡る', async () => {
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    const boom = () => {
+      throw new Error('通知の例外');
+    };
+    const { run } = mount(rowsOf(3), {
+      columns: [{ key: 'a', title: 'A', width: 100, filterType: 'text' }],
+      onStateChange: boom,
+      onActiveCellChange: boom,
+      onSortChange: boom,
+      onFiltersChange: boom,
+      onChangesChange: boom,
+      trackChanges: true,
+    });
+    run((grid) => grid.setActiveCell({ row: 1, col: 0 }));
+    run((grid) => grid.applyState({ sort: [{ columnKey: 'a', direction: 'desc' }] }));
+    run((grid) => grid.setCellValues([{ rowKey: '1', columnKey: 'a', value: 'z' }]));
+    await wait(0);
+    expect(new Set(Array.from(document.querySelectorAll('.ssg-body-row')).map((el) => el.getAttribute('data-row-key'))).size).toBe(3);
+    expect(reported.mock.calls.length).toBeGreaterThanOrEqual(4);
+    // 外すときの通知(onChangesChange の 0 件)も同じ口を通ります。
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('A1-04: 行のキーの重なり・Promise を返す validate / canEditCell を開発時に 1 回だけ知らせる', async () => {
+    resetUsageWarnings();
+    const { run } = mount([...rowsOf(2), ...rowsOf(1)], {
+      columns: [{ key: 'a', title: 'A', width: 100, validate: (async () => true) as never }],
+      canEditCell: (async () => false) as never,
+    });
+    run((grid) => grid.setActiveCell({ row: 0, col: 0 }));
+    await wait(0);
+    const texts = vi.mocked(console.warn).mock.calls.map((call) => String(call[0]));
+    for (const word of ['行のキーが重なっています', '`validate` が Promise', '`canEditCell` が Promise']) {
+      expect(texts.filter((text) => text.includes(word)).length, word).toBe(1);
+    }
+  });
+
+  it('形の違う応答は、骨組みのままにせず読み込みの失敗にする', async () => {
+    const onServerSideLoadError = vi.fn();
+    mount([], {
+      rowModelType: 'serverSide',
+      dataSource: { getRows: async () => ({ items: [] }) as never },
+      onServerSideLoadError,
+    } as Partial<SpreadsheetGridProps<Row>>);
+    await wait(300);
+    expect(onServerSideLoadError).toHaveBeenCalled();
+    expect(String(onServerSideLoadError.mock.calls[0][0])).toContain('totalRowCount');
+  });
+
+  it('オブジェクトの列の行グループは、セルに出ている文字で分ける', () => {
+    const rows = rowsOf(4).map((row, index) => ({ ...row, a: { id: index, name: index < 2 ? '田中' : '佐藤' } }));
+    mount(rows, {
+      columns: [
+        {
+          key: 'a',
+          title: 'A',
+          width: 100,
+          rowGroup: true,
+          valueFormatter: ({ value }) => (value as { name: string }).name,
+        },
+        columns[1],
+      ],
+    });
+    const groups = Array.from(document.querySelectorAll('.ssg-group-cell'))
+      .map((el) => el.textContent ?? '')
+      .filter((text) => text !== '');
+    expect(groups.length).toBe(2);
+    expect(groups.join()).toContain('田中');
+    expect(groups.join()).toContain('佐藤');
+  });
+
+  it('serverSide: activeCellFollows="row" は、取り直しで動いた行にアクティブセルが付いていく', async () => {
+    const server = { rows: rowsOf(9) };
+    const { run, ref } = mount([], {
+      dataSource: { getRows: async ({ startIndex, endIndex }) => ({ rows: server.rows.slice(startIndex, endIndex), totalRowCount: server.rows.length }) },
+      rowModelType: 'serverSide',
+      activeCellFollows: 'row',
+    } as Partial<SpreadsheetGridProps<Row>>);
+    await wait(200);
+    run((grid) => grid.setActiveCell({ row: 1, col: 0 }));
+    const active = () => (ref.current?.getRow(ref.current.getRowKey(ref.current.getActiveCell()?.row ?? -1) as string) as Row | undefined)?.a;
+    expect(active()).toBe('a2');
+    server.rows = [...rowsOf(9)].reverse();
+    run((grid) => grid.refreshServerSide());
+    await wait(300);
+    expect(active()).toBe('a2');
+    expect(ref.current?.getViewRowIndex('2')).toBe(7);
+    // 表から消えた行は待ち続けず、位置に残る。
+    server.rows = server.rows.filter((row) => row.id !== '2');
+    run((grid) => grid.refreshServerSide());
+    await wait(300);
+    expect(active()).toBe('a1');
   });
 });

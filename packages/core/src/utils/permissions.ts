@@ -1,3 +1,4 @@
+import { warnAsyncResult } from '../logic/usageWarnings';
 import type {
   CanEditCellContext,
   GridColumn,
@@ -15,6 +16,14 @@ export const isColumnEditable = <T extends object,>(readOnly: boolean | undefine
 const isEditableByProps = <T extends object,>(props: EditPermissionProps<T>, column: GridColumn<T>): boolean =>
   isColumnEditable(props.readOnly, column);
 
+// 追加(2.9.0): canEditCell が Promise を返したら、開発時だけ知らせます(答えはそのまま = いつも編集できる)。
+const checkSyncAnswer = (answer: boolean): boolean => {
+  if (process.env.NODE_ENV !== 'production') {
+    warnAsyncResult('canEditCell', answer);
+  }
+  return answer;
+};
+
 // 追加: Grid 全体 / 列 / セル単位の条件をまとめて編集可否を判定します。
 // 変更(audit RD-4): rowIndex はビュー行 index。canEditCell へは第 5 引数 context(元 rows の index / rowKey)も
 //   渡します。context 未指定は後方互換のため rowIndex を流用します(グリッド内部の呼び出しは常に渡します)。
@@ -31,12 +40,8 @@ export const isCellEditable = <T extends object,>(
   }
 
   if (props.canEditCell) {
-    return props.canEditCell(
-      rowIndex,
-      colIndex,
-      row,
-      column,
-      context ?? { sourceRowIndex: rowIndex, rowKey: rowIndex },
+    return checkSyncAnswer(
+      props.canEditCell(rowIndex, colIndex, row, column, context ?? { sourceRowIndex: rowIndex, rowKey: rowIndex }),
     );
   }
 
@@ -70,12 +75,14 @@ export const isViewCellEditable = <T extends object,>(
     return true;
   }
   // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号(ページの中の番号 + ページの先頭の行)。
-  return props.canEditCell(
-    viewIndex + (rowModel.pageStart ?? 0),
-    colIndex,
-    row,
-    column,
-    resolveCanEditCellContext(rowModel, viewIndex),
+  return checkSyncAnswer(
+    props.canEditCell(
+      viewIndex + (rowModel.pageStart ?? 0),
+      colIndex,
+      row,
+      column,
+      resolveCanEditCellContext(rowModel, viewIndex),
+    ),
   );
 };
 

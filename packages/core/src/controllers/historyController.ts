@@ -7,6 +7,8 @@
 //     undo / redo / handleRowsChange は最新 args のスナップショット(rows / selection / activeCell)を使います。
 //   - onUndoRedoStateChange は canUndo / canRedo のどちらかが変わったときだけ呼びます(初期状態
 //     false / false は通知しない = 従来の契約)。
+import { warnDuplicateRowKeys } from '../logic/usageWarnings';
+import { notifySafely } from '../utils/notifySafely';
 import { createUnadoptedChangeTimer } from '../logic/unadoptedChange';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
@@ -30,6 +32,9 @@ import {
   undoHistory,
   type HistoryStack,
 } from '../logic/history';
+
+// 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
 
 export type GridHistoryEntry<T> = {
   // 変更の前の rows(元に戻すとこれに戻る)。
@@ -359,7 +364,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       return;
     }
     lastNotified = next;
-    args?.onUndoRedoStateChange?.(next);
+    notifySafely(args?.onUndoRedoStateChange, next);
   };
 
   // 追加(2.8.1 / 総点検 V4-03 の見直し): 親が遅れて入れたとき、最後に渡した rows に前の変更が抜けていれば、重ねた rows を 1 回だけ
@@ -392,11 +397,17 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     });
   };
 
+  let checkedRows: readonly T[] | null = null;
   const update = (next: HistoryControllerArgs<T>) => {
     args = next;
     // 変更(1.1.0 / AP-14 の見直し): 渡した行の控えは、親が新しい rows を描いたときだけ外します。rows の変わらない描き直し
     //   (スクロールなどでグリッドだけが先に描かれる)で外すと、続く関数の形の prev / 元に戻すが古い rows を見て、渡したばかりの
     //   更新を上書きしていました。
+    // 追加(2.9.0 / A1-04): 行のキーの重なりを、rows が変わったときに開発時だけ調べます。
+    if (process.env.NODE_ENV !== 'production' && next.rows !== checkedRows) {
+      checkedRows = next.rows;
+      warnDuplicateRowKeys(next.rows, next.rowKeyGetter);
+    }
     const follow = emitted.follow(next.rows);
     if (follow.kind === 'adopted' && !emitted.isFresh()) {
       follow.data.adopted = true;

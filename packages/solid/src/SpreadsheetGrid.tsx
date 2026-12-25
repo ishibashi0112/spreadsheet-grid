@@ -574,10 +574,10 @@ function GridShellBody<T extends object>(
   const columnFilterEnabled = () => props.enableColumnFilter ?? true;
   const enableRowHover = () => props.enableRowHover ?? true;
   const enableColumnResize = () => props.enableColumnResize ?? true;
-  // サーバーサイドは対象外(React 版と同じ)。
+  // 変更(2.9.0): サーバーサイドでも使えます(React 版と同じ)。
   // 変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では既定を 'row' にします(React 版と同じ)。
   const activeRowFollowEnabled = () =>
-    (props.activeCellFollows ?? (diffChangedOnly() ? 'row' : 'position')) === 'row' && !isServerSide();
+    (props.activeCellFollows ?? (diffChangedOnly() ? 'row' : 'position')) === 'row';
   // 行の選択(チェックボックス)。全選択の既定は enableRowSelection && multiple(React 版と同じ)。
   const enableRowSelection = () => props.enableRowSelection ?? false;
   const rowSelectionMode = () => props.rowSelectionMode ?? 'multiple';

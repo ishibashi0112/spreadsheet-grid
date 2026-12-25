@@ -13,6 +13,7 @@
 //     wrapServerSideEdits を通します。編集中の行への書き込みは下書きへ回し(保存するまで rows を変えない)、ほかの行は
 //     validateRow で新しくエラーの出る行を書きません(案内を出す)。
 //   - 元に戻す / やり直すは行の編集を取り消して、履歴は動かしません(beforeRestore が false)。
+import { notifySafely } from '../utils/notifySafely';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
@@ -554,7 +555,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     const rowIndex = s.rowIndex;
     const onStart = current.onRowEditStart;
     if (onStart !== undefined) {
-      emit(() => onStart({ row, rowKey, rowIndex }));
+      emit(() => notifySafely(onStart, { row, rowKey, rowIndex }));
     }
     notify();
     return s;
@@ -586,7 +587,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
         reason,
         changed,
       };
-      emit(() => onStop(params));
+      emit(() => notifySafely(onStop, params));
     }
     notify();
   };

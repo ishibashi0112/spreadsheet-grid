@@ -22,7 +22,7 @@ import type { RowOrder } from './filtering';
 //     - 同値 leaf が order 上で不連続でも 1 グループへ集約します(bucket ベース)。
 //     - bucket は「型タグ + String(値)」の文字列です(encodeGroupBucket)。数値 1 と
 //       文字列 '1' は別グループ、NaN 同士は同一グループ。オブジェクト値は文字列表現で
-//       同一視します(参照ベースにしないのは、データ再取得(行オブジェクト再生成)を
+//       同一視します(文字の形を持たない { id, name } などは、見出しの文字 = groupLabel / valueFormatter。参照ベースにしないのは、データ再取得(行オブジェクト再生成)を
 //       またいで bucket と開閉キーを安定させるためです)。
 //     - 空値(null / undefined / '' / 空の配列)は 1 つの「(空白)」グループへ集約します
 //       (value は null、label は GROUP_EMPTY_LABEL)。
