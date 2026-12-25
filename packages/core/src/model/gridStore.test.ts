@@ -1,6 +1,6 @@
 // 追加(非依存化 ④-1): 外部 store(createGridStore)の純粋テストです(React 非依存)。
 import { describe, expect, it, vi } from 'vitest';
-import { createGridStore } from './gridStore';
+import { createGridStore, isCopiedRangeCurrent, resolveCopiedEdgeRowKeys } from './gridStore';
 import { createInitialGridUiState } from './gridReducer';
 import { gridActions } from './gridActions';
 
@@ -117,5 +117,38 @@ describe('view スライス(非依存化 ④-2)', () => {
     expect(store.getViewState().copiedRange).toBe(copied);
     store.dispatch(gridActions.startEdit({ row: 1, col: 0 }));
     expect(store.getViewState().copiedRange).toBeNull();
+  });
+});
+
+describe('コピーの点線の範囲(2.9.0 / 総点検 V3-06)', () => {
+  const modelOf = (keys: string[]) => ({ getRowCount: () => keys.length, getRowKey: (index: number) => keys[index] });
+  const state = createInitialGridUiState();
+  const view = {
+    sort: state.sort,
+    filters: state.filters,
+    collapsedGroupKeys: state.collapsedGroupKeys,
+    viewRowCount: 4,
+    columns: [],
+  };
+  const selection = {
+    type: 'cell' as const,
+    range: { start: { row: 2, col: 0 }, end: { row: 1, col: 1 } },
+  };
+  const before = modelOf(['a', 'b', 'c', 'd']);
+  const copied = { selection, view: { ...view, edgeRowKeys: resolveCopiedEdgeRowKeys({ selection }, before) } };
+
+  it('範囲の先頭と末尾が同じ行なら描き、別の行に替わったら消す', () => {
+    expect(copied.view.edgeRowKeys).toEqual(['c', 'b']);
+    expect(isCopiedRangeCurrent(copied, view, before)).toBe(true);
+    // 範囲の外の行だけが替わったときは残す。
+    expect(isCopiedRangeCurrent(copied, view, modelOf(['x', 'b', 'c', 'y']))).toBe(true);
+    // 行数は同じまま、上に 1 行入って下の行が消えた。
+    expect(isCopiedRangeCurrent(copied, view, modelOf(['x', 'a', 'b', 'c']))).toBe(false);
+  });
+
+  it('列の範囲は行を見ない。行モデルを渡さなければ今までどおり', () => {
+    const columns = { type: 'col' as const, startCol: 0, endCol: 1 };
+    expect(resolveCopiedEdgeRowKeys({ selection: columns }, before)).toEqual([]);
+    expect(isCopiedRangeCurrent(copied, view)).toBe(true);
   });
 });

@@ -418,6 +418,8 @@ export const createServerSideRowModel = <T extends object,>(
   const runFetch = (): void => {
     const { start, end } = latestRange;
     const needed = computeBlockIndexes(start, end, blockSize, rowCount);
+    // 追加(2.9.0 / 総点検 V3-09): 取り直しで作り直したキャッシュにも、見えているブロックの数を伝えます。
+    cache.touchBlocks(needed);
     const neededSet = new Set(needed);
     for (const [blockIndex, controller] of inFlight) {
       if (!neededSet.has(blockIndex) && !extraBlocks.has(blockIndex)) {

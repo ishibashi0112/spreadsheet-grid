@@ -58,7 +58,7 @@ import {
   shouldClearChangeNavMark,
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
-import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import { isCopiedRangeCurrent, resolveCopiedEdgeRowKeys } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 // 追加(1.18.0 / 右クリックの標準の項目・画面で書けるメモ)
 import type { StandardContextMenu } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
 import type { StandardContextMenuAvailability } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
@@ -2484,7 +2484,7 @@ function GridShellBody<T extends object>(
       viewRowCount: viewRowCount(),
       columns: orderedColumnKeys(),
       pageStart: copyPageStart(),
-    })
+    }, rowModel())
       ? copied.selection
       : null;
   });
@@ -3313,6 +3313,7 @@ function GridShellBody<T extends object>(
             viewRowCount: untrack(viewRowCount),
             columns: untrack(orderedColumnKeys),
             pageStart: untrack(copyPageStart),
+            edgeRowKeys: resolveCopiedEdgeRowKeys({ selection, ranges }, untrack(rowModel)),
           },
           ...(cut === undefined ? {} : { cut }),
         },
@@ -3330,7 +3331,7 @@ function GridShellBody<T extends object>(
           viewRowCount: untrack(viewRowCount),
           columns: untrack(orderedColumnKeys),
           pageStart: untrack(copyPageStart),
-        })
+        }, untrack(rowModel))
         ? copied
         : null;
     },
@@ -4562,6 +4563,7 @@ function GridShellBody<T extends object>(
       createRow: props.createRow,
       onRowsChange: handleRowsChange(),
       getRowKey: resolvedRowKeyGetter(),
+      hasRowKeys: props.rowKeyGetter !== undefined,
       revealAfterRowsChange: engine.gridApi.revealAfterRowsChange,
       dispatch,
       getSpan: getCellSpanAt,

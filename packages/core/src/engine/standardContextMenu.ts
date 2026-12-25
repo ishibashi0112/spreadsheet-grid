@@ -81,6 +81,9 @@ export type StandardContextMenuArgs<T extends object> = {
   onRowsChange?: ((next: T[]) => void) | undefined;
   // 行のキー(足した行へアクティブセルを移すのに使う)。
   getRowKey: (row: T, sourceIndex: number) => GridRowKey;
+  // 追加(2.9.0 / 総点検 V1-10): 利用側が行のキーを渡しているか。false ならキーは元の番号なので、行が動いても同じ番号のまま =
+  //   開いている間に動いた対象は行のオブジェクトで見分けます(省けば true)。
+  hasRowKeys?: boolean | undefined;
   // 足した行のセルを、行が変わった次の描画で選んで見える所へ(engine/gridApi の revealAfterRowsChange)。
   revealAfterRowsChange?: ((rowKey: GridRowKey, colIndex: number) => void) | undefined;
   dispatch: (action: GridUiAction) => void;
@@ -218,9 +221,42 @@ const moveSpan = (
   return [first, first + to - from];
 };
 
+// 追加(2.9.0 / 総点検 V1-10): 行のキーの無い表の読み替え。行のオブジェクトで探し、見つからない行は、行の数が同じならその場で
+//   値が替わった行(同じ番号)と見なします。indexes は今の行の索引の控え(要るときだけ作る)。
+const moveRowsByObject = <T extends object,>(
+  [from, to]: Span,
+  before: RowModel<T>,
+  now: RowModel<T>,
+  indexes: Map<T, number>,
+): Span | null => {
+  const rowCount = now.getRowCount();
+  const sameCount = rowCount === before.getRowCount();
+  let shift: number | null = null;
+  for (let index = from; index <= to; index += 1) {
+    const row = before.getRow(index);
+    let next: number | undefined = index;
+    if (row === undefined || index >= rowCount || now.getRow(index) !== row) {
+      if (indexes.size === 0) {
+        for (let at = 0; at < rowCount; at += 1) {
+          const candidate = now.getRow(at);
+          if (candidate !== undefined) {
+            indexes.set(candidate, at);
+          }
+        }
+      }
+      next = (row === undefined ? undefined : indexes.get(row)) ?? (sameCount ? index : undefined);
+    }
+    if (next === undefined || (shift !== null && next - index !== shift)) {
+      return null;
+    }
+    shift = next - index;
+  }
+  return shift === null ? null : [from + shift, to + shift];
+};
+
 const createTargetLocator = <T extends object,>(
   target: ResolvedTarget,
-  before: Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns'>,
+  before: Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns' | 'hasRowKeys'>,
   getNow: () => Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns'> | null,
 ): (() => ResolvedTarget | null) => {
   let cache = { rowModel: before.rowModel, orderedColumns: before.orderedColumns, result: target as ResolvedTarget | null };
@@ -228,6 +264,7 @@ const createTargetLocator = <T extends object,>(
   const relocate = (now: Pick<StandardContextMenuArgs<T>, 'rowModel' | 'orderedColumns'>): ResolvedTarget | null => {
     let lost = false;
     const indexCache = new Map<GridRowKey, number>();
+    const nowRowIndexes = new Map<T, number>();
     const rowSpan = (a: number, b: number): Span => {
       const span: Span = [Math.min(a, b), Math.max(a, b)];
       if (now.rowModel === before.rowModel) {
@@ -235,6 +272,11 @@ const createTargetLocator = <T extends object,>(
       }
       // 修正(2.8.1 / 総点検 V1-05): 行が減った後は、開いたときの番号が今の行の数を超えることがある(行モデルの範囲の外は読まない)。
       const rowCount = now.rowModel.getRowCount();
+      if (before.hasRowKeys === false) {
+        const moved = moveRowsByObject(span, before.rowModel, now.rowModel, nowRowIndexes);
+        lost ||= moved === null;
+        return moved ?? span;
+      }
       const keyNow = (index: number) => (index < rowCount ? now.rowModel.getRowKey(index) : undefined);
       const key = before.rowModel.getRowKey(span[0]);
       const first = keyNow(span[0]) === key ? span[0] : findViewRowIndexByKey(now.rowModel, key, indexCache);
@@ -520,6 +562,8 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
             latest === null ||
             now === null ||
             latest.busy ||
+            // 修正(2.9.0 / 総点検 V1-09): 開いている間に使えなくなった(readOnly・グループ化した など)。
+            !latest.availability.insertRows ||
             !latest.createRow ||
             !latest.onRowsChange ||
             now.rowRuns !== undefined
@@ -564,7 +608,7 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
         onSelect: () => {
           const latest = args;
           const now = locate();
-          if (latest === null || now === null || latest.busy || !latest.onRowsChange) {
+          if (latest === null || now === null || latest.busy || !latest.availability.deleteRows || !latest.onRowsChange) {
             return;
           }
           const sources = (now.rowRuns ?? [now.rows]).flatMap(([start, end]) => resolveRowDeleteSources(latest.rowModel, start, end));
@@ -872,7 +916,9 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
           closeOpened(openedMenu.params);
         }
       }
-      if (previous?.busy || !next.busy || busySensitiveParams === null) {
+      // 変更(2.9.0 / 総点検 V1-09): 開いている間に書き換えられなくなった(readOnly になった)ときも閉じます。
+      const isLocked = (current: StandardContextMenuArgs<T>) => current.busy || !current.availability.write;
+      if (previous === null || isLocked(previous) || !isLocked(next) || busySensitiveParams === null) {
         return;
       }
       const opened = busySensitiveParams;

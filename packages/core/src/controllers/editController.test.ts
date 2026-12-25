@@ -723,3 +723,15 @@ describe('editController: 確定の後の打ち始め(forwardText)', () => {
     expect(d.dispatch.mock.calls.some(([action]) => action.type === 'edit/start')).toBe(false);
   });
 });
+
+describe('書き込みの中で表が外れたとき(2.8.0 の総点検 A1-07)', () => {
+  it('onRowsChange の中で dispose されても例外を出さず、後処理もしない', () => {
+    const c = createEditController<Row>();
+    const t = makeArgs([{ id: 1, qty: 1 }], { row: 0, col: 0 });
+    const onRowsChange = vi.fn(() => c.dispose());
+    sync(c, { ...t.args, followsRow: true, onRowsChange });
+    expect(c.commitEdit('3', 'down')).toEqual({ status: 'committed' });
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect(t.args.editorActionGuardRef.current).toBe(false);
+  });
+});

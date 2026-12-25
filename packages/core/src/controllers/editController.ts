@@ -1285,6 +1285,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
         returnFocusToEditor(movedFrom);
         throw error;
       }
+      // 修正(2.9.0 / 総点検 A1-07): 利用者が onRowsChange の中で表を外した(dispose 済み)。後処理はもう要りません。
+      if ((args as EditControllerArgs<T> | null) === null) {
+        editorActionGuardRef.current = false;
+        return { status: 'committed' };
+      }
     }
     // 追加(1.2.0 の確かめ直し K): 'row' では移動の先の行を確定した時点の並び(書き込む前の行モデル)のキーで覚えます。
     let targetRowKey: GridRowKey | undefined;

@@ -79,7 +79,7 @@ import {
   shouldClearChangeNavMark,
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
-import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import { isCopiedRangeCurrent, resolveCopiedEdgeRowKeys } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -4205,6 +4205,7 @@ export function useGridShell<T extends object>({
               viewRowCount,
               columns: orderedColumnKeys,
               pageStart: pageWindow?.firstRow ?? 0,
+              edgeRowKeys: resolveCopiedEdgeRowKeys({ selection, ranges }, rowModel),
             },
             ...(cut === undefined ? {} : { cut }),
           },
@@ -4221,7 +4222,7 @@ export function useGridShell<T extends object>({
             viewRowCount,
             columns: orderedColumnKeys,
             pageStart: pageWindow?.firstRow ?? 0,
-          })
+          }, rowModel)
           ? copied
           : null;
       },
@@ -5053,7 +5054,7 @@ export function useGridShell<T extends object>({
       viewRowCount,
       columns: orderedColumnKeys,
       pageStart: pageWindow?.firstRow ?? 0,
-    })
+    }, rowModel)
       ? copiedRange.selection
       : null;
   const copiedExtents = useMemo(
@@ -5434,6 +5435,7 @@ export function useGridShell<T extends object>({
     createRow,
     onRowsChange: handleRowsChange,
     getRowKey: resolvedRowKeyGetter,
+    hasRowKeys: rowKeyGetter !== undefined,
     revealAfterRowsChange: gridApi.revealAfterRowsChange,
     dispatch,
     getSpan: getCellSpanAt,
