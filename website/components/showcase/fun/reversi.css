@@ -1,0 +1,25 @@
+.table-top { display: grid; grid-template-columns: minmax(0, 556px) minmax(200px, 1fr); gap: clamp(20px, 5vw, 70px); align-items: center; }
+.reversi {
+  --ssg-cell-bg: #f0641e; --ssg-readonly-bg: #f0641e; --ssg-cell-pad-x: 0; --ssg-accent: #fff;
+  padding: 14px; border-radius: 16px; background: #9d3206;
+  box-shadow: 0 10px 0 #7a2503, 0 24px 34px rgb(80 20 0 / .35);
+}
+.reversi .ssg-body-cell { padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1.5px #b13c0b; perspective: 260px; }
+.disc-3d { display: block; width: 74%; aspect-ratio: 1; margin: auto; border-radius: 50%; }
+.disc-3d { background: var(--face); box-shadow: 0 4px 0 var(--edge), 0 7px 8px rgb(80 20 0 / .5); }
+.disc-3d[data-c="黒"] { --face: radial-gradient(circle at 36% 28%, #55535f, #17161c 62%); --edge: #fff6ee; animation: to-black .5s ease-in-out; }
+.disc-3d[data-c="白"] { --face: radial-gradient(circle at 36% 28%, #fff, #efe4da 70%); --edge: #17161c; animation: to-white .5s ease-in-out; }
+/* 色が替わると、半分まわった所で面が入れ替わる */
+@keyframes to-black { 0% { transform: rotateY(0); background: #f3e9df; } 49.9% { background: #f3e9df; } 50% { transform: rotateY(90deg) scale(1.15); background: #17161c; } }
+@keyframes to-white { 0% { transform: rotateY(0); background: #17161c; } 49.9% { background: #17161c; } 50% { transform: rotateY(90deg) scale(1.15); background: #f3e9df; } }
+.hint { display: block; width: 14px; height: 14px; margin: auto; border-radius: 50%; background: #9d3206; }
+.score { display: grid; gap: 12px; color: #401400; }
+.score p { font-weight: 700; } .score b { display: inline-block; min-width: 1.15em; margin-right: 12px; font-size: 76px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.score strong { min-height: 1.8em; }
+.score button { justify-self: start; padding: 9px 20px; border: 0; border-radius: 99px; background: #401400; color: #fff; font-weight: 700; }
+@media (max-width: 760px) { .table-top { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .disc-3d[data-c] { animation: none; } }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.reversi :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }
+/* 列見出しも使わない */
+.reversi .ssg-header-row { visibility: hidden; }
