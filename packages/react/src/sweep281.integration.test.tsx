@@ -140,4 +140,29 @@ describe('2.8.0 の総点検の回帰', () => {
     });
     expect(state.rows.map((row) => row.a)).toEqual(['x', 'y', 'a3']);
   });
+
+  it('V3-03: 編集中の行が消えたら、続きの文字を別の行へ書かず、案内を出す(手が止まれば選び直して打てる)', async () => {
+    const { state, run, set } = mount(rowsOf(4));
+    const root = document.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    run((grid) => {
+      grid.setActiveCell({ row: 1, col: 0 });
+      grid.focus();
+    });
+    fireEvent.keyDown(root, { key: 'x' });
+    expect(document.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+    await act(async () => set((rows) => rows.filter((row) => row.id !== '2')));
+    expect(document.querySelector('.ssg-cell-editor-input')).toBeNull();
+    for (const key of ['y', 'z', 'Enter', 'Delete']) {
+      fireEvent.keyDown(root, { key });
+    }
+    await act(async () => {});
+    expect(document.querySelector('.ssg-cell-editor-input')).toBeNull();
+    expect(state.rows.map((row) => row.a)).toEqual(['a1', 'a3', 'a4']);
+    await vi.waitFor(() =>
+      expect(document.querySelector('.ssg-grid-notice')?.textContent).toContain('続きの入力を止めました'),
+    );
+    run((grid) => grid.setActiveCell({ row: 2, col: 0 }));
+    fireEvent.keyDown(root, { key: 'y' });
+    expect(document.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+  });
 });

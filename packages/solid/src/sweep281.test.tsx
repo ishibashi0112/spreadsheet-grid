@@ -56,4 +56,42 @@ describe('2.8.0 の総点検の回帰(Solid 版)', () => {
     ]);
     expect(cells().map((cell) => cell.textContent)).toEqual(['a1', 'a2']);
   });
+
+  it('V3-03: 編集中の行が消えたら、続きの文字を別の行へ書かず、案内を出す', async () => {
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const [rows, setRows] = createSignal(rowsOf());
+    const { container } = render(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={setRows}
+        height={500}
+      />
+    ));
+    flush();
+    const root = container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    grid?.setActiveCell({ row: 1, col: 0 });
+    grid?.focus();
+    flush();
+    fireEvent.keyDown(root, { key: 'x' });
+    flush();
+    expect(document.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    setRows((current) => current.filter((row) => row.id !== '2'));
+    flush();
+    await vi.waitFor(() => expect(document.querySelector('.ssg-cell-editor-input')).toBeNull());
+    for (const key of ['y', 'z', 'Enter', 'Delete']) {
+      fireEvent.keyDown(root, { key });
+      flush();
+    }
+    expect(document.querySelector('.ssg-cell-editor-input')).toBeNull();
+    expect(rows().slice(0, 3).map((row) => row.a)).toEqual(['a1', 'a3', 'a4']);
+    await vi.waitFor(() =>
+      expect(document.querySelector('.ssg-grid-notice')?.textContent).toContain('続きの入力を止めました'),
+    );
+  });
 });

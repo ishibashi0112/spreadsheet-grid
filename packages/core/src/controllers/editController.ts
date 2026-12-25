@@ -25,7 +25,7 @@ import { isUnchangedEditorCommit, parseCommittedValue, writeRowsCell } from '../
 import { decideCellWrite, decideCommitWrite, type ValidationLocaleText } from '../logic/validation';
 import { clamp } from '../logic/geometry';
 import { findViewRowIndexByKey, isFocusInsideDetailCard, resolveFirstDataColIndex } from '../logic/detailRow';
-import { getCellValue, isCellEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
+import { getCellValue, isCellEditable, isColumnEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
 import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
@@ -35,6 +35,7 @@ import { findBodyCellElementAt } from '../utils/bodyCellElement';
 import { DEFAULT_GRID_LOCALE_TEXT } from '../logic/localeText';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
+import { classifyTypingKey, createTypingHold, type TypingHoldReason, type TypingKind } from './typingHold';
 import { editorKindOf, hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 import type { KeyboardCellSpans } from './keyboardController';
 
@@ -61,10 +62,14 @@ export type EditControllerArgs<T extends object> = {
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   // 追加(英語対応): reject の検査のメッセージの文言(localeText。未指定は日本語の既定)。
   // 変更(2.0.2 / 総点検 P4-01): 取り直しで入力を取り消したときの案内の文言(editCanceledWhileLoading)も読みます。
-  localeTexts?: (ValidationLocaleText & Partial<Pick<GridLocaleText, 'editCanceledWhileLoading'>>) | undefined;
+  localeTexts?: (ValidationLocaleText & Partial<Pick<GridLocaleText, 'editCanceledWhileLoading' | 'typingStopped'>>) | undefined;
   // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しの間(前の行を見せている)か。取り直しが始まったときに開いて
   //   いたエディタは閉じ、セルの近くに案内を出します(これまでは開いたままで、確定しても書かず、打った値が知らせなく消えていた)。
   refetching?: boolean | undefined;
+  // 追加(2.8.1 / 総点検 A3-04): 今は打ち始められないが、すぐ打てるようになる理由(未指定は打鍵の止めを始めない)。
+  //   waiting = 行の読み込み・取り直し・機能の読み込みを待っている、loadsRows = serverSide(まだ届いていない行がある)、
+  //   readOnly = 利用側の readOnly(待っても打てない)、quiet = 案内を出さない(行の読み込みではない)。
+  typing?: { readOnly: boolean; waiting: boolean; loadsRows: boolean; quiet?: boolean | undefined } | undefined;
   // 追加(1.2.0 の確かめ直し K): activeCellFollows: 'row'。確定の後の移動(Enter / Tab)の先を、確定した時点の並びの行キーで
   //   覚え、並びが変わった後もその行へ動かします(並べ替えの列を編集すると、確定で行が動いた後に元の座標へ動いていた)。
   followsRow?: boolean | undefined;
@@ -178,6 +183,18 @@ export type EditController<T extends object> = {
   // 追加(1.4.1 / AP-11): custom エディタの箱が、遅れて届く ctx.commit の受け取り口を登録します(戻り値で外す。外すのは今も
   //   その受け取り口が登録されているときだけ = 次のセッションの箱が先に登録していても消さない)。
   registerLateCommitReceiver: (receiver: LateEditCommitReceiver) => () => void;
+  // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後の打鍵の止め(controllers/typingHold)です。
+  //   guardKey = このキーを受けないなら true(案内も出す)。止めを始めるのは、編集していた行が消えたとき・取り直しで編集を取り消した
+  //   とき(holdTyping。Solid 版の非同期の行の待ちはシェルが呼ぶ)・行の読み込みを待っている間に打ち始めたとき。
+  guardKey: (event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) => boolean;
+  // 貼り付け・日本語の変換の開始を受けないなら true。
+  guardTyping: () => boolean;
+  // 止めを始めて、アクティブセルの近くに案内を出します。
+  holdTyping: (reason: TypingHoldReason) => void;
+  // 選択を動かした(エンジンの store の dispatch)・Escape。
+  releaseTyping: () => void;
+  // 追加(2.8.1 / 総点検 V3-08): 変換を始めたセルを行と列のキーで控え、確定したときに今の位置を探します(無ければ null)。
+  captureCell: (cell: CellCoord) => (() => CellCoord | null) | null;
   // 追加(1.4.1 / AP-11 のレビュー): グリッドを外したときに呼びます(React の useController / Solid の connectController)。
   //   外した後に届いた ctx.commit を書きません(1.4.0 までと同じく何もしない。古い rows で親の新しい行を上書きしない)。
   dispose: () => void;
@@ -399,6 +416,92 @@ export const createEditController = <T extends object>(): EditController<T> => {
     return -1;
   };
 
+  // 追加(2.8.1 / 総点検 V3-03・A3-04): 打鍵の止め。
+  const typingHold = createTypingHold();
+
+  const showTypingNotice = (current: EditControllerArgs<T>, cell: CellCoord | null, reason: TypingHoldReason) => {
+    const root = current.gridRootRef.current;
+    if (root === null || !root.isConnected) {
+      return;
+    }
+    const columnKey = cell === null ? undefined : current.visibleColumns[cell.col]?.key;
+    const anchor = cell === null || columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
+    const textKey = reason === 'loading' ? 'editCanceledWhileLoading' : 'typingStopped';
+    showGridNotice(root, anchor, current.localeTexts?.[textKey] ?? DEFAULT_GRID_LOCALE_TEXT[textKey]);
+  };
+
+  const readActiveKeys = (current: EditControllerArgs<T>, cell: CellCoord | null) =>
+    cell === null ? null : readKeysAt(current, cell);
+
+  // moved は打っていた行がもう無いので、選び直すまで受けません(どのセルとも合わないキー)。
+  const holdTyping = (reason: TypingHoldReason) => {
+    if (args !== null) {
+      const cell = readLiveUiState(args).activeCell;
+      typingHold.begin(reason, reason === 'moved' ? { rowKey: '', columnKey: '' } : readActiveKeys(args, cell));
+      showTypingNotice(args, cell, reason);
+    }
+  };
+
+  // 今のアクティブセルが「待てば打てるようになる」セルか(行がまだ届いていない・読み込みや取り直しの間)。
+  const isWaitingToType = (current: EditControllerArgs<T>, cell: CellCoord): boolean => {
+    const { typing, rowModel } = current;
+    const column = current.visibleColumns[cell.col];
+    if (typing === undefined || typing.readOnly || column === undefined || !isColumnEditable(false, column)) {
+      return false;
+    }
+    const row = peekEditRow(rowModel, cell.row);
+    if (row === undefined) {
+      return (
+        typing.loadsRows &&
+        cell.row < rowModel.getRowCount() &&
+        rowModel.getLabelRow?.(cell.row) === undefined &&
+        !isNewRowAt(rowModel, cell.row)
+      );
+    }
+    return (
+      typing.waiting &&
+      resolveColumnEditor(column, row)?.type !== 'checkbox' &&
+      isViewCellEditable({ readOnly: false, canEditCell: current.canEditCell }, rowModel, cell.row, cell.col, row, column)
+    );
+  };
+
+  const guard = (kind: TypingKind): boolean => {
+    const current = args;
+    if (current === null) {
+      return false;
+    }
+    const cell = readLiveUiState(current).activeCell;
+    let reason = typingHold.check(kind, readActiveKeys(current, cell));
+    if (reason === null) {
+      if (kind !== 'text' || cell === null || !isWaitingToType(current, cell)) {
+        return false;
+      }
+      reason = 'loading';
+      typingHold.begin(reason, readActiveKeys(current, cell));
+    }
+    if (reason !== 'loading' || current.typing?.quiet !== true) {
+      showTypingNotice(current, cell, reason);
+    }
+    return true;
+  };
+
+  const guardKey: EditController<T>['guardKey'] = (event) => {
+    if (event.key === 'Escape') {
+      typingHold.release();
+      return false;
+    }
+    const kind = classifyTypingKey(event);
+    return kind !== null && guard(kind);
+  };
+
+  const captureCell = (cell: CellCoord) => {
+    const keys = args === null ? null : readKeysAt(args, cell);
+    if (keys === null) {
+      return null;
+    }
+    return () => (args === null ? null : locateIdentity(args, { ...keys, cell }));
+  };
+
   const locateIdentity = (
     current: Pick<EditAlignView<T>, 'rowModel' | 'visibleColumns'>,
     target: EditIdentity,
@@ -524,17 +627,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (now === null || now.row !== cell.row || now.col !== cell.col) {
         return;
       }
-      const columnKey = current.visibleColumns[cell.col]?.key;
       cancelEdit();
-      const root = current.gridRootRef.current;
-      if (root !== null && root.isConnected) {
-        const anchor = columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
-        showGridNotice(
-          root,
-          anchor,
-          current.localeTexts?.editCanceledWhileLoading ?? DEFAULT_GRID_LOCALE_TEXT.editCanceledWhileLoading,
-        );
-      }
+      // 追加(2.8.1 / 総点検 A3-04): 続けて打っている文字を、届いた行へ入れません。
+      holdTyping('loading');
     });
   };
 
@@ -584,6 +679,13 @@ export const createEditController = <T extends object>(): EditController<T> => {
   const finishLostEdit = (next: EditControllerArgs<T>, lost: EditIdentity, flush: (() => void) | null) => {
     if (next.editorActionGuardRef.current) {
       return;
+    }
+    // 追加(2.8.1 / 総点検 V3-03): 続けて打っている文字を、同じ番号に来た別の行へ入れません(行が残っていて列だけが隠れたとき =
+    //   列のグループを閉じた後などは、選び直しが済んでいるので止めない)。案内は続きのキーが来たときだけ出します(絞り込みで外れて
+    //   打ちかけを確定したときなど、打つ手がもう止まっていれば出さない)。
+    if (next.visibleColumns.some((column) => column.key === lost.columnKey)) {
+      const reason: TypingHoldReason = next.typing?.loadsRows === true && next.rowModel.getRow(lost.cell.row) === undefined ? 'loading' : 'moved';
+      typingHold.begin(reason, { rowKey: lost.rowKey, columnKey: lost.columnKey });
     }
     lostEditTarget = lost;
     lostEditHandled = false;
@@ -1422,6 +1524,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
     flushDraft,
     endEditLeftOpen,
     registerLateCommitReceiver,
+    guardKey,
+    guardTyping: () => guard('text'),
+    holdTyping,
+    releaseTyping: typingHold.release,
+    captureCell,
     dispose: () => {
       args = null;
       lateCommitReceiver = null;

@@ -91,6 +91,32 @@ describe('serverSideRowModel', () => {
     expect(getRows).toHaveBeenCalledTimes(2);
   });
 
+  // 追加(2.8.1 / 総点検 V1-06): 開いたメニューは前の行モデルから行のキーを読むので、取り直しの後も中身を変えない。
+  it.each([undefined, 'keep' as const])('取り直しの前の行モデルは、前の行を読み続ける(refetch=%s)', async (refetch) => {
+    let shift = 0;
+    const dataSource: ServerSideDataSource<Row> = {
+      blockSize: 100,
+      getRows: async ({ startIndex, endIndex }) => ({
+        rows: Array.from({ length: Math.min(endIndex, 50) - startIndex }, (_, index) => ({ v: startIndex + index + shift })),
+        totalRowCount: 50,
+      }),
+    };
+    const args = { dataSource, rowKeyGetter: (row: Row) => row.v, query: {} as never, queryKey: 'q', refetch };
+    const controller = createServerSideRowModel<Row>(args);
+    controller.update(args);
+    await flush();
+    const before = controller.getSnapshot().rowModel;
+    expect(before.getRowKey(4)).toBe(4);
+    shift = 1000;
+    controller.refresh();
+    controller.requestRange(0, 20);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(controller.getSnapshot().rowModel.getRowKey(4)).toBe(1004);
+    expect(before.getRowKey(4)).toBe(4);
+    expect(before.getRow(4)).toEqual({ v: 4 });
+    controller.dispose();
+  });
+
   // 追加(2.7.1 / R3-04): 見えている範囲の外を、範囲を動かさずに読む口。
   it('isLoading.loadMore は見えていないブロックを読み、見えているブロックを残し、範囲が動いても止まらない', async () => {
     const { dataSource, getRows } = makeDataSource({ initialRowCount: 1000, total: 1000 });

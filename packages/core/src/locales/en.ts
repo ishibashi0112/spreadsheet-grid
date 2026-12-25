@@ -457,6 +457,7 @@ const GRID_LOCALE_TEXT_EN = {
   enterDateTime: 'Enter a date and time (e.g. 2026-03-15 09:30)',
   saveFailedCell: 'Couldn\'t save. The value was restored.',
   editCanceledWhileLoading: 'The rows are loading, so the input was canceled.',
+  typingStopped: 'The row being edited moved or was removed, so further typing was stopped. Select a cell again.',
   loadFailed: ({ count }) => `Couldn't load rows (${count} ${count === 1 ? 'block' : 'blocks'})`,
   dismissLoadError: 'Dismiss the error',
   saveFailed: ({ count }) => `Couldn't save changes (${count} ${count === 1 ? 'row' : 'rows'}). The values were restored.`,

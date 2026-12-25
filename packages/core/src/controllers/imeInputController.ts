@@ -49,6 +49,13 @@ export type ImeInputControllerArgs = {
   resolveCell: (cell: CellCoord) => ImeInputCellInfo | null;
   // 変換の開始 / 確定時に、そのセルへ入力してよいか(logic/imeInput の canStartImeEdit)。
   canStartEdit: (cell: CellCoord) => boolean;
+  // 追加(2.8.1 / 総点検 A3-04): 外の都合で入力が途切れた後の変換を受けない(controllers/editController の guardTyping)。
+  guardTyping?: (() => boolean) | undefined;
+  // 追加(2.8.1 / 総点検 V3-08): 変換を始めたセルを行と列のキーで控えます(返す関数は、今の位置。もう無ければ null)。変換している
+  //   間に行が増減・並べ替えで動いても、始めた行へ入れます。未指定は番号のまま。
+  captureCell?: ((cell: CellCoord) => (() => CellCoord | null) | null) | undefined;
+  // 変換を始めた行がもう表に無いとき(打った文字は捨てる)。
+  onCellGone?: (() => void) | undefined;
   // 確定した文字列を初期値に編集を開始します(edit controller の startEditWithValue)。
   startEdit: (cell: CellCoord, text: string) => void;
   // 追加(全角数値): 確定した文字列から編集の初期値を決めます(logic/imeInput の resolveImeEditText)。null は変換を
@@ -90,7 +97,7 @@ export const createImeInputController = (): ImeInputController => {
   let listenedInput: HTMLInputElement | null = null;
   let documentListening = false;
   // 変換中のセル(入力してよいセルのときだけ表示する)。
-  let composing: { cell: CellCoord; allowed: boolean } | null = null;
+  let composing: { cell: CellCoord; allowed: boolean; locate: (() => CellCoord | null) | null } | null = null;
   // 確定 → 編集開始の受け渡し中(エディタが表示されるまで入力受けの表示を保つ)。
   let handoff = false;
   // 端の列の Tab でルートへ戻すあいだは入力受けへ回さない。
@@ -210,8 +217,8 @@ export const createImeInputController = (): ImeInputController => {
       return;
     }
     const cell = args.activeCell;
-    const allowed = args.canStartEdit(cell);
-    composing = { cell, allowed };
+    const allowed = args.guardTyping?.() !== true && args.canStartEdit(cell);
+    composing = { cell, allowed, locate: args.captureCell?.(cell) ?? null };
     pointerInterrupted = false;
     if (allowed) {
       // 変更(1.2.0): 見た目(枠線と文字の大きさ)を変換中のものにしてから位置を合わせます(上にそろえる余白を測るため)。
@@ -227,6 +234,10 @@ export const createImeInputController = (): ImeInputController => {
     const interrupted = pointerInterrupted;
     pointerInterrupted = false;
     if (!input || current === null || !current.allowed || interrupted) {
+      // 受けなかった変換の終わりも、続けて打っているうちに数えます(止めを始めたのが変換の開始のとき)。
+      if (current !== null && !current.allowed && !interrupted) {
+        args?.guardTyping?.();
+      }
       hideComposing();
       return;
     }
@@ -241,19 +252,28 @@ export const createImeInputController = (): ImeInputController => {
         !target ||
         text === '' ||
         // 変更(1.3.0 / S11-02): Shadow root の中では document.activeElement が host なので、入力受けの Shadow root の中を見ます。
-        getActiveElement(target) !== target ||
-        !args.canStartEdit(current.cell)
+        getActiveElement(target) !== target
       ) {
         hideComposing();
         return;
       }
-      const editText = args.resolveEditText ? args.resolveEditText(current.cell, text) : text;
+      const cell = current.locate === null ? current.cell : current.locate();
+      if (cell === null) {
+        hideComposing();
+        args.onCellGone?.();
+        return;
+      }
+      if (!args.canStartEdit(cell)) {
+        hideComposing();
+        return;
+      }
+      const editText = args.resolveEditText ? args.resolveEditText(cell, text) : text;
       if (editText === null || editText === '') {
         hideComposing();
         return;
       }
       handoff = true;
-      args.startEdit(current.cell, editText);
+      args.startEdit(cell, editText);
       // 編集が始まらなかったとき(外部要因)の保険: 次のフレームでまだ編集していなければ表示を戻します。
       requestAnimationFrame(() => {
         if (handoff && args !== null && !args.editing) {

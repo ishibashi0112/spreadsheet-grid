@@ -613,6 +613,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `enterDateTime` | `日時で入力してください(例: 2026/3/15 9:30)` | `Enter a date and time (e.g. 2026-03-15 09:30)` | 同上(datetime エディタ)。 |
 | `saveFailedCell` | `保存に失敗しました。値を戻しました` | `Couldn't save. The value was restored.` | serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。 |
 | `editCanceledWhileLoading` | `行を読み込んでいるため、入力を取り消しました` | `The rows are loading, so the input was canceled.` | 行を読み込んでいる間(Solid 版で非同期の行を取り直して待っている間、serverSide の `serverSideRefetch: 'keep'` の取り直しの間)に始めた・開いていた入力を取り消したとき、セルの近くに出す案内(2.0.2 から)。 |
+| `typingStopped` | `編集していた行が動いたか無くなったため、続きの入力を止めました。セルを選び直してください` | `The row being edited moved or was removed, so further typing was stopped. Select a cell again.` | 入力している途中で、その行が外から消えたとき・取り直しなどで別の行に替わったとき、続けて打ったキーを別の行へ入れずに止めて、セルの近くに出す案内(2.8.1 から)。セルを選び直すと打てる。 |
 | `loadFailed` | `行の取得に失敗しました({count} ブロック)` | (数で変わる) | serverSide の読み込みに失敗したときのバー。 |
 | `dismissLoadError` | `エラー通知を閉じる` | `Dismiss the error` | 同上の × の読み上げの名前。 |
 | `saveFailed` | `変更の保存に失敗しました({count} 行)。値を元に戻しました` | (数で変わる) | serverSide の保存に失敗したときのバー。 |

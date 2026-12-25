@@ -124,6 +124,8 @@ export type ClipboardControllerArgs<T extends object> = {
   //   文字のコピー(TSV)は結合に関係なく行ごとの値です。
   // 変更(1.16.0 の実アプリの点検 CS3-01): 貼り付けの書き込みの範囲(scopeWrites)も。
   cellSpans?: { current: () => CellSpanIndex; scopeWrites?: (<R,>(area: CellSpanRect | null, run: () => R) => R) | undefined } | undefined;
+  // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後の Ctrl+V を受けない(controllers/editController の guardTyping)。
+  guardTyping?: (() => boolean) | undefined;
   // 追加(1.19.0 / 複数の範囲): 機能 multiRangeSelection があるときだけ、その部品(つなぎ方・1 つの値をすべての範囲へ書く)。
   //   無ければ足した範囲があっても最後の範囲だけ(足した範囲は機能の無い表では作られない)。
   multiRange?: MultiRangeClipboardParts | undefined;
@@ -887,6 +889,10 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     //   書き換わっていました)。
     //   変更(Solid 版 段階 0-1 の見直し): 編集中かは描いた時点か今のどちらか(controllers/liveUiState)。
     if (isEditingAtEvent(args) || shouldIgnoreGridKeydown(resolvePasteGuardTarget(event.target ?? null))) {
+      return;
+    }
+    if (args.guardTyping?.()) {
+      event.preventDefault();
       return;
     }
     const rawText = event.clipboardData?.getData('text/plain') ?? '';

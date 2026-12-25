@@ -4247,6 +4247,7 @@ export function useGridShell<T extends object>({
       cellSpans: engine.cellSpan,
       // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内。
       multiRange: multiRangeActive ? multiRangeParts : undefined,
+      guardTyping: editController.guardTyping,
       onMultiRangeUnavailable: multiRangeParts
         ? (kind) =>
             multiRangeParts.showMultiRangeUnavailableNotice({
@@ -4564,6 +4565,8 @@ export function useGridShell<T extends object>({
     //             clamp は同数なので不変、indexing 整合のため orderedColumns を渡します。
     visibleColumns: orderedColumns,
     readOnly: editStartLocked,
+    // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後に続けて打ったキーを、別の行へ入れない。
+    guardKey: editController.guardKey,
     canEditCell,
     setEditorInitialValue,
     dispatch,
@@ -4664,6 +4667,13 @@ export function useGridShell<T extends object>({
     startLocked: loading || lazyHost?.editPaused === true,
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す。
     refetching: refetchingRows,
+    // 追加(2.8.1 / 総点検 A3-04): 待てば打てるようになる間に打ち始めた文字の続きを、届いた行へ入れない。
+    typing: {
+      readOnly,
+      waiting: editStartLocked && !readOnly,
+      loadsRows: isServerSide,
+      quiet: !refetchingRows && !loading && !isServerSide,
+    },
     canEditCell,
     localeTexts,
     // 追加(1.2.0 の確かめ直し K): 'row' では確定の後の移動の先を行キーで覚える。
@@ -4802,6 +4812,10 @@ export function useGridShell<T extends object>({
     canStartEdit: (cell: CellCoord) =>
       imeFeature?.canStartImeEdit({ rowModel, columns: orderedColumns, readOnly: editStartLocked, canEditCell }, cell) === true,
     startEdit: startEditWithValue,
+    // 追加(2.8.1 / 総点検 V3-08・A3-04): 変換の間に行が動いても始めた行へ入れ、途切れた後の変換は受けない。
+    guardTyping: editController.guardTyping,
+    captureCell: editController.captureCell,
+    onCellGone: () => editController.holdTyping('moved'),
     // 追加(全角数値): number 列は確定した文字列を半角の数値表記へ直して編集を始めます(読めない変換は捨てる)。
     resolveEditText: (cell: CellCoord, text: string) =>
       imeFeature ? imeFeature.resolveImeEditText(orderedColumns, cell, text, rowModel) : text,

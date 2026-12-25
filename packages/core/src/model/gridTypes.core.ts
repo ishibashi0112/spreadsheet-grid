@@ -3747,6 +3747,7 @@ export type GridLocaleText = {
   saveFailedCell: string;
   /** 行を読み込んでいる間(Solid 版で非同期の行を取り直して待っている間、serverSide の `serverSideRefetch: 'keep'` の取り直しの間)に始めた・開いていた入力を取り消したとき、セルの近くに出す案内(2.0.2 から)。既定 `行を読み込んでいるため、入力を取り消しました`、英語 `The rows are loading, so the input was canceled.`。 */
   editCanceledWhileLoading: string;
+  typingStopped: string;
   /** serverSide の読み込みに失敗したときのバー。既定 `行の取得に失敗しました({count} ブロック)`、英語は数で変わる(関数)。 */
   loadFailed: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の × の読み上げの名前。既定 `エラー通知を閉じる`、英語 `Dismiss the error`。 */

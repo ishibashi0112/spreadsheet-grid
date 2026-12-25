@@ -613,6 +613,7 @@ List of keys (default and English):
 | `enterDateTime` | `日時で入力してください(例: 2026/3/15 9:30)` | `Enter a date and time (e.g. 2026-03-15 09:30)` | Same as above (datetime editor). |
 | `saveFailedCell` | `保存に失敗しました。値を戻しました` | `Couldn't save. The value was restored.` | The chip below a cell whose serverSide save failed (`showSaveStatus`). |
 | `editCanceledWhileLoading` | `行を読み込んでいるため、入力を取り消しました` | `The rows are loading, so the input was canceled.` | Notice shown near the cell when input started or open while rows are loading (in the Solid version while async rows are being refetched, and during a serverSide refetch with `serverSideRefetch: 'keep'`) is canceled (since 2.0.2). |
+| `typingStopped` | `編集していた行が動いたか無くなったため、続きの入力を止めました。セルを選び直してください` | `The row being edited moved or was removed, so further typing was stopped. Select a cell again.` | Notice shown near the cell when the row being typed into is removed from outside or replaced by another row (for example by a refetch): the keys that follow are stopped instead of going into the other row (since 2.8.1). Selecting a cell again allows typing. |
 | `loadFailed` | `行の取得に失敗しました({count} ブロック)` | (depends on the number) | The bar shown when serverSide loading fails. |
 | `dismissLoadError` | `エラー通知を閉じる` | `Dismiss the error` | The screen reader name of its ×. |
 | `saveFailed` | `変更の保存に失敗しました({count} 行)。値を元に戻しました` | (depends on the number) | The bar shown when a serverSide save fails. |

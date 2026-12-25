@@ -3,8 +3,13 @@
 //   - V3-02 メモを書いている間に行が減っても落ちず、書いた分を保存して閉じる。
 //   - V1-08 number のエディタの上でホイールを回しながら打っても、数字が落ちず、値も増減しない。
 //   - V1-03 ハンドルの書き込み 2 回の間に 1 秒を超える同期の処理があっても、1 回目が消えない。
+//   残りの高・中:
+//   - V3-03 / A3-04 打っている途中で行が消えた・取り直しが始まったとき、続きの文字を別の行へ入れない(選び直せば打てる)。
+//   - V1-06 serverSide の表でメニューを開いている間に取り直しで行がずれても、右クリックした行に効く。
+//   - V3-04 フィルハンドルを引く途中で行が動いたらやめる(値だけの更新なら続ける)。
+//   - V3-08 日本語の変換の途中で行がずれても始めた行へ入り、消えたら捨てる(Chromium だけ)。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。
-import { open, check, summary, waitIdle, unexpectedPageErrors, cell } from './pw.mjs';
+import { open, check, skip, summary, SUPPORTS, waitIdle, unexpectedPageErrors, cell } from './pw.mjs';
 
 const name = (page, index) => page.evaluate((i) => window.__rows()[i]?.name, index);
 const noErrors = (label, pageErrors) => {
@@ -126,6 +131,151 @@ for (const [label, scenario, shrink] of [
   const names = [await name(page, 0), await name(page, 1)];
   check('書き込み: 1 秒を超えて止まった後も、先の書き込みが残る', names.join() === 'X1,X2', names);
   noErrors('書き込み', pageErrors);
+  await close();
+}
+
+// ───────────────────────── V3-03 打っている途中で行が消える ─────────────────────────
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30' });
+  await waitIdle(page, 200);
+  await cell(page, 1, 'name').click();
+  await page.keyboard.type('ab');
+  await page.evaluate(() => window.__setRows(window.__rows().filter((_, index) => index !== 1)));
+  await waitIdle(page, 150);
+  await page.keyboard.type('cd');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  const after = await page.evaluate(() => window.__rows().slice(0, 4).map((row) => `${row.id}:${row.name}`));
+  check('打つ途中で行が消えた: 続きの文字を別の行へ入れない', after.join() === '1:item-000001,3:item-000003,4:item-000004,5:item-000005', after);
+  check('打つ途中で行が消えた: 案内を出す', (await page.locator('.ssg-grid-notice').count()) === 1);
+  await cell(page, 1, 'name').click();
+  await page.keyboard.type('ef');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  check('打つ途中で行が消えた: 選び直せば打てる', (await name(page, 1)) === 'ef', await name(page, 1));
+  noErrors('打つ途中で行が消えた', pageErrors);
+  await close();
+}
+
+// ───────────────────────── A3-04 取り直しの途中から打つ ─────────────────────────
+for (const refetch of ['skeleton', 'keep']) {
+  const { page, pageErrors, close } = await open('ssrm');
+  await page.evaluate((value) => window.__setProps({ serverSideRefetch: value }), refetch);
+  await waitIdle(page, 400);
+  await cell(page, 4, 'name').click();
+  await page.evaluate(() => {
+    const { server } = window.__ssrm;
+    server.unshift({ ...server[0], id: 99001, name: '新しい行' });
+    window.__ssrm.latency = 400;
+    window.__grid.refreshServerSide();
+  });
+  await waitIdle(page, 150);
+  await page.keyboard.type('123456', { delay: 90 });
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 500);
+  const sent = () => page.evaluate(() => window.__ssrm.updates.flat().map((update) => update.changes.map((change) => change.newValue)));
+  check(`取り直し(${refetch}): 途中から打った文字の後ろだけを書かない`, (await sent()).length === 0, await sent());
+  await page.evaluate(() => {
+    window.__ssrm.latency = 30;
+  });
+  await cell(page, 3, 'name').click();
+  await page.keyboard.type('ok');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 300);
+  check(`取り直し(${refetch}): 選び直せば打てる`, (await sent()).join() === 'ok', await sent());
+  noErrors(`取り直し(${refetch})`, pageErrors);
+  await close();
+}
+
+// ───────────────────────── V1-06 serverSide のメニュー ─────────────────────────
+for (const shift of [true, false]) {
+  const label = shift ? '行がずれた' : '同じ行のまま';
+  const { page, pageErrors, close } = await open('ssrm');
+  await page.evaluate(() => window.__setProps({ enableContextMenu: 'standard', getContextMenuItems: undefined }));
+  await waitIdle(page, 400);
+  await cell(page, 4, 'name').click({ button: 'right' });
+  await page.locator('[role=menuitem]').first().waitFor();
+  const target = await page.evaluate((add) => {
+    const { server } = window.__ssrm;
+    const { id } = server[4];
+    if (add) {
+      server.unshift({ ...server[0], id: 99001, name: '新しい行' });
+    }
+    window.__grid.refreshServerSide();
+    return id;
+  }, shift);
+  await waitIdle(page, 500);
+  const item = page.locator('[role=menuitem]', { hasText: '内容を消す' });
+  await item.click();
+  await waitIdle(page, 300);
+  const ids = await page.evaluate(() => window.__ssrm.updates.flat().map((update) => update.row.id));
+  check(`メニュー(serverSide・${label}): 右クリックした行に効く`, ids.join() === String(target), { target, ids });
+  noErrors(`メニュー(serverSide・${label})`, pageErrors);
+  await close();
+}
+
+// ───────────────────────── V3-04 フィルハンドルを引く途中で行が動く ─────────────────────────
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30' });
+  await page.evaluate(() => window.__setProps({ fillHandle: true }));
+  await waitIdle(page, 200);
+  const dragFill = async (during) => {
+    await cell(page, 2, 'name').click();
+    await waitIdle(page, 200);
+    const handle = await page.locator('.ssg-fill-handle').first().boundingBox();
+    const to = await cell(page, 4, 'name').boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 20, to.y + 5, { steps: 5 });
+    await page.mouse.move(to.x + 20, to.y + 12, { steps: 3 });
+    await page.evaluate(during);
+    await waitIdle(page, 200);
+    await page.mouse.up();
+    await waitIdle(page, 200);
+    return page.evaluate(() => window.__rows().map((row) => row.name));
+  };
+  const added = await dragFill(() => {
+    const rows = window.__rows();
+    window.__setRows([{ ...rows[0], id: 9001, name: 'A' }, { ...rows[0], id: 9002, name: 'B' }, ...rows]);
+  });
+  check('フィル: 引く途中で行が増えたらやめる', added.slice(0, 6).join() === 'A,B,item-000001,item-000002,item-000003,item-000004', added.slice(0, 6));
+  // 値だけの更新では続ける(連番にならない名前の行から引く)。
+  await page.evaluate(() => window.__setRows(window.__rows().map((row, index) => (index === 2 ? { ...row, name: '見本' } : row))));
+  await waitIdle(page, 200);
+  const filled = await dragFill(() => window.__setRows(window.__rows().map((row) => ({ ...row, qty: row.qty + 1 }))));
+  check('フィル: 値だけの更新なら続けて埋める', filled.slice(2, 6).join() === '見本,見本,見本,item-000004', filled.slice(0, 7));
+  noErrors('フィル', pageErrors);
+  await close();
+}
+
+// ───────────────────────── V3-08 日本語の変換の途中で行が動く ─────────────────────────
+if (!SUPPORTS.cdp) {
+  skip('変換: 途中で行が動く', 'CDP の Input.imeSetComposition で変換を流すため Chromium だけ');
+} else {
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30' });
+  await page.evaluate(() => window.__setProps({ imeDirectInput: true }));
+  await waitIdle(page, 200);
+  await cell(page, 3, 'name').click();
+  await waitIdle(page, 100);
+  const cdp = await page.context().newCDPSession(page);
+  const compose = async (during) => {
+    await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 });
+    await waitIdle(page, 100);
+    await page.evaluate(during);
+    await waitIdle(page, 150);
+    await cdp.send('Input.insertText', { text: '漢' });
+    await waitIdle(page, 200);
+    await page.keyboard.press('Enter');
+    await waitIdle(page, 200);
+    return page.evaluate(() => window.__rows().filter((row) => row.name === '漢').map((row) => row.id));
+  };
+  const moved = await compose(() => window.__setRows([{ ...window.__rows()[0], id: 9001, name: '追加' }, ...window.__rows()]));
+  check('変換: 途中で行がずれても、始めた行へ入る', moved.join() === '4', moved);
+  await cell(page, 6, 'name').click();
+  await waitIdle(page, 100);
+  const gone = await compose(() => window.__setRows(window.__rows().filter((_, index) => index !== 6)));
+  check('変換: 途中で行が消えたら、別の行へ入れない', gone.join() === '4', gone);
+  noErrors('変換', pageErrors);
   await close();
 }
 

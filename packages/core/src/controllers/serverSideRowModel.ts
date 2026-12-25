@@ -167,15 +167,24 @@ export const createServerSideRowModel = <T extends object,>(
       : (pendingEdits.getRow(viewIndex) ?? cache.getRow(viewIndex));
   const displayRowCount = (): number => (stale !== null ? stale.rowCount : rowCount);
 
-  const buildRowModel = (): RowModel<T> => ({
-    getRowCount: displayRowCount,
-    getRow: (viewIndex) => getDisplayRow(viewIndex) as T,
-    getSourceIndex: (viewIndex) => viewIndex,
-    getRowKey: (viewIndex) => {
-      const row = getDisplayRow(viewIndex);
-      return row === undefined ? viewIndex : rowKeyGetterForModel(row, viewIndex);
-    },
-  });
+  // 修正(2.8.1 / 総点検 V1-06): 行モデルは、作ったときのキャッシュを読み続けます(取り直しは新しいキャッシュへ取る)。これまでは古い
+  //   行モデルも今のキャッシュを読んでいたので、標準のメニューを開いたときの行のキーが取り直しの後の行のものに変わり、行がずれたことに
+  //   気づけずに別の行を書き換えていました(engine/standardContextMenu の createTargetLocator)。
+  const buildRowModel = (): RowModel<T> => {
+    const shownCache = stale !== null ? stale.cache : cache;
+    const shownEdits = stale !== null ? stale.pendingEdits : pendingEdits;
+    const shownCount = displayRowCount();
+    const getRow = (viewIndex: number): T | undefined => shownEdits.getRow(viewIndex) ?? shownCache.getRow(viewIndex);
+    return {
+      getRowCount: () => shownCount,
+      getRow: (viewIndex) => getRow(viewIndex) as T,
+      getSourceIndex: (viewIndex) => viewIndex,
+      getRowKey: (viewIndex) => {
+        const row = getRow(viewIndex);
+        return row === undefined ? viewIndex : rowKeyGetterForModel(row, viewIndex);
+      },
+    };
+  };
   let rowModel = buildRowModel();
 
   const store = createValueStore<ServerSideRowModelSnapshot<T>>({
@@ -473,12 +482,12 @@ export const createServerSideRowModel = <T extends object,>(
       if (stale === null) {
         stale = { cache, pendingEdits, rowCount, epoch: writeEpoch };
       }
-      cache = createServerSideRowCache<T>({ blockSize, maxBlocks });
       staleReceived = false;
     } else {
       stale = null;
-      cache.clear();
     }
+    // 変更(2.8.1 / V1-06): どちらでも新しいキャッシュへ取ります(前の行モデルは、作ったときのキャッシュを読み続ける)。
+    cache = createServerSideRowCache<T>({ blockSize, maxBlocks });
     failedBlocks.clear();
     staleBlocks.clear();
     loadError = null;

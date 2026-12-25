@@ -157,6 +157,27 @@ describe('fillHandleController: ドラッグ', () => {
     expect(controller.getPointerSnapshot()).toBeNull();
   });
 
+  // 追加(2.8.1 / 総点検 V3-04): 引いている間に行や列が動いたら、違う行へ書かずにやめる。
+  it.each<[string, (rows: Row[]) => Partial<FillHandleControllerArgs<Row>>, boolean]>([
+    ['上に行が増えた', (rows) => ({ rows: [{ id: 90, no: 9, name: null }, ...rows] }), false],
+    ['元の行が消えた', (rows) => ({ rows: rows.slice(1) }), false],
+    ['引いた先の行が入れ替わった', (rows) => ({ rows: [...rows.slice(0, 4), ...rows.slice(4).reverse()] }), false],
+    ['列が入れ替わった', () => ({ columns: [...columns].reverse() }), false],
+    ['値だけが変わった', (rows) => ({ rows: rows.map((row) => ({ ...row, name: 'x' })) }), true],
+    ['列の配列だけが新しい', () => ({ columns: columns.map((column) => ({ ...column })) }), true],
+  ])('引いている間に%s', (_, change, continues) => {
+    const controller = createFillHandleController<Row>();
+    const { args, rows, applyRowsChange } = makeArgs();
+    controller.update(args);
+    controller.handlePointerDown(downEvent());
+    dispatchPointer('pointermove', 1, 45, 45);
+    const next = { ...args, ...change(rows) };
+    controller.update({ ...next, rowModel: modelOf([...next.rows]) });
+    expect(controller.getSnapshot().status).toBe(continues ? 'dragging' : 'idle');
+    dispatchPointer('pointerup', 1, 45, 45);
+    expect(applyRowsChange).toHaveBeenCalledTimes(continues ? 1 : 0);
+  });
+
   it('Ctrl を押しながらだと入れ替わり(コピー)、キーだけでも切り替わる', () => {
     const controller = createFillHandleController<Row>();
     const { args, applyRowsChange } = makeArgs();

@@ -146,8 +146,6 @@ import {
   resolveSelectAllState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
-import { showGridNotice } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/gridNotice';
-import { findBodyCellElementAt } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/bodyCellElement';
 import {
   registerPopupContainer,
   resolvePopupContainer,
@@ -2889,12 +2887,8 @@ function GridShellBody<T extends object>(
         return;
       }
       edit.cancelEdit();
-      const root = gridRootRef.current;
-      if (root !== null) {
-        const columnKey = untrack(orderedColumns)[cell.col]?.key;
-        const anchor = columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
-        showGridNotice(root, anchor, untrack(localeTexts).editCanceledWhileLoading);
-      }
+      // 追加(2.8.1 / 総点検 A3-04): 続けて打っている文字を、届いた行へ入れない(押す・矢印キーなどで選び直すまで)。
+      edit.holdTyping('loading');
     };
     const unsubscribe = store.subscribe(() => {
       const next = store.getRawState().editingCell;
@@ -3350,6 +3344,7 @@ function GridShellBody<T extends object>(
     isRowExportable: props.isRowExportable,
     // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内(React 版と同じ)。
     multiRange: multiRangeActive() ? multiRangeParts : undefined,
+    guardTyping: edit.guardTyping,
     onMultiRangeUnavailable: multiRangeParts
       ? (kind: 'copy' | 'cut' | 'paste') =>
           multiRangeParts.showMultiRangeUnavailableNotice({
@@ -4128,6 +4123,8 @@ function GridShellBody<T extends object>(
     rowModel: rowModel(),
     visibleColumns: orderedColumns(),
     readOnly: editStartLocked(),
+    // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後に続けて打ったキーを、別の行へ入れない(React 版と同じ)。
+    guardKey: edit.guardKey,
     canEditCell: canEditCell(),
     setEditorInitialValue,
     dispatch,
@@ -4187,6 +4184,13 @@ function GridShellBody<T extends object>(
     startLocked: loading() || editPaused(),
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す(React 版と同じ)。
     refetching: refetchingRows(),
+    // 追加(2.8.1 / 総点検 A3-04): 待てば打てるようになる間に打ち始めた文字の続きを、届いた行へ入れない(React 版と同じ)。
+    typing: {
+      readOnly: readOnly(),
+      waiting: editStartLocked() && !readOnly(),
+      loadsRows: isServerSide(),
+      quiet: !refetchingRows() && !loading() && !isServerSide(),
+    },
     canEditCell: canEditCell(),
     localeTexts: localeTexts(),
     followsRow: activeRowFollowEnabled(),
@@ -4359,6 +4363,10 @@ function GridShellBody<T extends object>(
             cell,
           ) === true,
         startEdit: edit.startEditWithValue,
+        // 追加(2.8.1 / 総点検 V3-08・A3-04): 変換の間に行が動いても始めた行へ入れ、途切れた後の変換は受けない(React 版と同じ)。
+        guardTyping: edit.guardTyping,
+        captureCell: edit.captureCell,
+        onCellGone: () => edit.holdTyping('moved'),
         // number の列は確定した文字を半角の数値の表記へ直して編集を始めます(読めない変換は捨てる)。
         resolveEditText: (cell: CellCoord, text: string) => {
           const ime = untrack(imePart);
