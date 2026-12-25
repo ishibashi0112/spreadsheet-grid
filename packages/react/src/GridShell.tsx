@@ -17,6 +17,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type FocusEvent,
+  type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent,
   type MouseEvent as ReactMouseEvent,
@@ -54,7 +55,7 @@ import {
   releaseHeaderFilterCaret,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/headerFilterFocus';
 import { createCellCommands, writeCellValueTo } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellCommands';
-import { GRID_DENSITY_DIMENSIONS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
+import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import {
   isActiveCellRendered,
   placementRectInPane,
@@ -202,6 +203,7 @@ import {
   isControlColumnKey,
   isDetailRowExpandable,
   isInsideDetailCardOf,
+  isInsideNestedGridOf,
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
@@ -708,11 +710,11 @@ export function useGridShell<T extends object>({
   const multiRangeActive = multiRangeSelection !== false && multiRangeParts !== undefined && enableRangeSelection;
 
   // 追加(THEME-2): density プリセットの既定寸法を解決します(明示 prop が常に優先)。
-  //   変更(Solid 版 段階 0-4): 表は core logic/density の GRID_DENSITY_DIMENSIONS(Solid 版と共用)。
-  const rowHeight = rowHeightProp ?? GRID_DENSITY_DIMENSIONS[density].rowHeight;
+  //   変更(Solid 版 段階 0-4): 表は core logic/density の resolveGridDimension(Solid 版と共用)。
+  const rowHeight = resolveGridDimension('rowHeight', rowHeightProp, density);
   // 変更(1.1.0 / 固定行): 列見出しの行の高さ。上の固定行があるときは、本体の上端(headerHeight)= 列見出し + 上の固定行
   //   (下の合計行の後で決める)。列見出しの行そのものの高さが要るところ(GridHeaderRow ほか)はこちら。
-  const columnHeaderHeight = headerHeightProp ?? GRID_DENSITY_DIMENSIONS[density].headerHeight;
+  const columnHeaderHeight = resolveGridDimension('headerHeight', headerHeightProp, density);
 
   // 追加(scrollHint): スクロール位置インジケーターのオプション解決です。
   //   null = 完全無効(オーバーレイ自体を描画しない)。boolean / オブジェクトの両形を吸収します。
@@ -2926,7 +2928,7 @@ export function useGridShell<T extends object>({
     (event: ReactMouseEvent<HTMLDivElement>) => {
       // opt-in 判定: マスタースイッチ OFF(既定)/ getContextMenuItems 未指定なら何もしません
       //   (= ブラウザ標準メニュー)。両方そろって初めて独自メニューの検討に入ります。
-      if (!contextMenuEnabled) {
+      if (!contextMenuEnabled || isInsideNestedGridOf(event.currentTarget, event.target)) {
         return;
       }
       // 追加(1.1.0 / AP-33): キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。
@@ -6835,6 +6837,10 @@ export function useGridShell<T extends object>({
         }
         return;
       }
+      // 追加(2.9.0 / V4-05): 中に置いた別のグリッドへのキーには反応しません。
+      if (isInsideNestedGridOf(event.currentTarget, event.target)) {
+        return;
+      }
       if (!isAnyGridPopupOpen) {
         handleRootKeyDown(event);
       }
@@ -6844,6 +6850,16 @@ export function useGridShell<T extends object>({
       }
     },
     [isAnyGridPopupOpen, handleRootKeyDown, printShortcutKey, gridApi, editController],
+  );
+
+  // 追加(2.9.0 / V4-05): 中に置いた別のグリッドへの貼り付けは、そのグリッドだけが受けます。
+  const handleShellPaste = useCallback(
+    (event: ReactClipboardEvent<HTMLDivElement>) => {
+      if (!isInsideNestedGridOf(event.currentTarget, event.target)) {
+        handlePaste(event);
+      }
+    },
+    [handlePaste],
   );
 
   // ── slot bars ─────────────────────────────────────────
@@ -7339,7 +7355,7 @@ export function useGridShell<T extends object>({
         data-ssg-has-active-cell={uiState.activeCell === null ? undefined : ''}
         // 追加: popup open 中は root の keyboard/paste handler 自体を外します。
         onKeyDown={handleShellKeyDown}
-        onPaste={isAnyGridPopupOpen ? undefined : handlePaste}
+        onPaste={isAnyGridPopupOpen ? undefined : handleShellPaste}
         // 追加(バッチ②): ボディ右クリックの委譲。未 opt-in / 対象外は素通しで標準メニューになります。
         onContextMenu={handleBodyContextMenu}
       >

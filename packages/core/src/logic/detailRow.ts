@@ -67,6 +67,17 @@ export const isInsideDetailCardOf = (
   return card !== null && card !== root && root.contains(card);
 };
 
+// 追加(2.9.0 / 2.8.0 の総点検 V4-05): イベントの対象が、root(このグリッドの .ssg-root かシェル)の中に置いた別のグリッドの中か。
+//   `renderCell` や展開行のカードの中に表を置いたとき、内側の表へのキー・貼り付け・右クリックに外側の表まで反応しないように使います
+//   (内側のポップアップはその表の .ssg-root の外に描かれるので、ここでは見ません)。
+export const isInsideNestedGridOf = (root: Element, target: EventTarget | null): boolean => {
+  if (target === null || typeof (target as Element).closest !== 'function') {
+    return false;
+  }
+  const grid = (target as Element).closest('.ssg-root');
+  return grid !== null && grid !== root && root.contains(grid);
+};
+
 // rowKey → view index の解決キャッシュです(コンポーネントの ref に保持)。
 //   unresolved は「この rowModel では見つからなかったキー」の記録で、同じ rowModel のあいだは
 //   走査を繰り返しません(フィルター除外中のキーで毎レンダー O(n) 走査するのを防ぐ)。

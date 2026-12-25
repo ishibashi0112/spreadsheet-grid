@@ -20,6 +20,7 @@ import {
   type PaneSourceColumns,
 } from '../logic/geometry';
 import { computeCenterFlexWidths, isFlexingColumn } from '../logic/columnFlex';
+import { withUsableColumnWidths } from '../logic/density';
 import { DETAIL_TOGGLE_COLUMN_KEY, DETAIL_TOGGLE_COLUMN_WIDTH } from '../logic/detailRow';
 import {
   ROW_DRAG_HANDLE_COLUMN_KEY,
@@ -85,6 +86,8 @@ export type ColumnResolution<T extends object> = {
 // 変更(差し込み式 段階 5): 機能セットに grouping が無ければ行グルーピングは常に無効(rowGroup 列もそのまま表示)。
 export const createColumnResolver = <T extends object,>(features: Pick<GridCoreFeatures, 'grouping'>) => {
   const groupingAvailable = features.grouping !== undefined;
+  // 追加(2.9.0 / A1-12): 幅が正の数でない列は既定の幅で描きます(ほかの列と、壊れた列の無い表の参照は変わりません)。
+  const memoUsable = createMemo((columns: GridColumn<T>[]) => withUsableColumnWidths(columns));
   const memoGrouping = createMemo((columns: GridColumn<T>[]) => collectGroupingColumns(columns));
   // グルーピング有効時は先頭に自動グループ列(ツリー表示。consumer の columns には現れない合成列)を注入し、
   //   グループ元列(rowGroup)は表示から外します。展開行トグル列(T1)と行ドラッグハンドル列はさらに先頭へ
@@ -193,8 +196,8 @@ export const createColumnResolver = <T extends object,>(features: Pick<GridCoreF
   };
 
   return (inputs: ColumnResolutionInputs<T>): ColumnResolution<T> => {
-    const { columns, isServerSide, enableRowDrag, hasRowsChange, detailToggleColumnActive, renderDetailToggleCell } =
-      inputs;
+    const { isServerSide, enableRowDrag, hasRowsChange, detailToggleColumnActive, renderDetailToggleCell } = inputs;
+    const columns = memoUsable(inputs.columns);
     const { groupColumns, aggColumns } = memoGrouping(columns);
     const treeDataActive = inputs.treeDataActive === true;
     const rowGroupingActive = groupingAvailable && !isServerSide && !treeDataActive && groupColumns.length > 0;

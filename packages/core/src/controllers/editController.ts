@@ -858,6 +858,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (
         nextCell !== null &&
         args !== null &&
+        // 追加(2.9.0 / 2.8.0 の総点検 V1-11): 確定で絞り込みから外れて 0 行になったら、無い行を選びません。
+        args.rowModel.getRowCount() > 0 &&
         !(stayedFrom !== null && isSelectionChangedSince(stayedFrom, args.uiState))
       ) {
         // 行数 / 列数は rAF 時点の最新 args で clamp します(旧 boundsRef 相当)。

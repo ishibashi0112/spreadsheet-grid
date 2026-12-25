@@ -118,6 +118,23 @@ const warnComputedColumnWrite = (row: unknown, key: string): void => {
   );
 };
 
+const warnedSetValueColumns = new Set<string>();
+
+// 追加(2.9.0 / 2.8.0 の総点検 A1-06): setValue が新しい行を返さなかった(return を書き忘れた・行をその場で変えた)ことを、
+//   開発時だけ列ごとに 1 回知らせます。
+const warnSetValueResult = (key: string): void => {
+  if (process.env.NODE_ENV === 'production' || warnedSetValueColumns.has(key)) {
+    return;
+  }
+  warnedSetValueColumns.add(key);
+  console.warn(
+    `[spreadsheet-grid] 列 \`${key}\` の setValue が行を返さなかったので、書き込みませんでした。` +
+      '値を変えた新しい行を返してください(例: `setValue: (row, value) => ({ ...row, name: value })`)。\n' +
+      `[spreadsheet-grid] setValue of column \`${key}\` did not return a row, so nothing was written. ` +
+      'Return a new row with the changed value (e.g. `setValue: (row, value) => ({ ...row, name: value })`).',
+  );
+};
+
 // 追加: 列定義を使ってセル値を書き換えます。setValue 未指定時は key ベース shallow copy を行います。
 export const setCellValue = <T extends object,>(
   row: T,
@@ -125,7 +142,13 @@ export const setCellValue = <T extends object,>(
   value: unknown,
 ): T => {
   if (column.setValue) {
-    return column.setValue(row, value);
+    // 変更(2.9.0 / A1-06): 行でない値(undefined など)が返ったら元の行のままにします(rows に undefined が入って表が壊れていた)。
+    const next: unknown = column.setValue(row, value);
+    if (typeof next !== 'object' || next === null) {
+      warnSetValueResult(column.key);
+      return row;
+    }
+    return next as T;
   }
   if (column.getValue) {
     warnComputedColumnWrite(row, column.key);

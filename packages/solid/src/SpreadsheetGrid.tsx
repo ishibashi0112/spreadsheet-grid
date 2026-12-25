@@ -92,7 +92,7 @@ import {
   resolvePaneBandRect,
   resolvePaneSegmentRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellPlacement';
-import { GRID_DENSITY_DIMENSIONS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
+import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import { resolveGridHeightLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridHeight';
 import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/theme';
 import { MOTION_OFF_CLASS_NAME, resolveGridMotion } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/motion';
@@ -136,6 +136,7 @@ import {
   isControlColumnKey,
   isDetailRowExpandable,
   isInsideDetailCardOf,
+  isInsideNestedGridOf,
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
@@ -557,9 +558,9 @@ function GridShellBody<T extends object>(
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
-  const rowHeight = () => props.rowHeight ?? GRID_DENSITY_DIMENSIONS[density()].rowHeight;
+  const rowHeight = () => resolveGridDimension('rowHeight', props.rowHeight, density());
   // 列見出しの行の高さ。本体の上端(headerHeight)は列見出し + 上の固定行(下の「合計行と固定行」)。
-  const columnHeaderHeight = () => props.headerHeight ?? GRID_DENSITY_DIMENSIONS[density()].headerHeight;
+  const columnHeaderHeight = () => resolveGridDimension('headerHeight', props.headerHeight, density());
   const rowHeaderWidth = () => props.rowHeaderWidth ?? 56;
   const readOnly = () => props.readOnly ?? false;
   const enableRangeSelection = () => props.enableRangeSelection ?? true;
@@ -4006,7 +4007,7 @@ function GridShellBody<T extends object>(
   const handleBodyContextMenu = (event: MouseEvent & { currentTarget: HTMLDivElement }) => {
     const feature = untrack(contextMenuPart);
     const menu = untrack(contextMenu);
-    if (!contextMenuActive() || !feature || !menu) {
+    if (!contextMenuActive() || !feature || !menu || isInsideNestedGridOf(event.currentTarget, event.target)) {
       return;
     }
     // キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。Chrome は button が -1)。
@@ -4462,6 +4463,10 @@ function GridShellBody<T extends object>(
       } else {
         void engine.gridApi.handle.print();
       }
+      return;
+    }
+    // 中に置いた別のグリッドへのキーには反応しません(V4-05。React 版と同じ)。
+    if (event.currentTarget instanceof Element && isInsideNestedGridOf(event.currentTarget, event.target)) {
       return;
     }
     // ポップアップを出している間はグリッドのキー操作を止めます(React 版と同じ)。
@@ -6736,8 +6741,9 @@ function GridShellBody<T extends object>(
           data-ssg-has-active-cell={ui().activeCell === null ? undefined : ''}
           onKeyDown={handleShellKeyDown}
           onPaste={(event) => {
-            // ポップアップを出している間は貼り付けを受けません(React 版はハンドラを外す)。
-            if (untrack(isAnyGridPopupOpen)) {
+            // ポップアップを出している間は貼り付けを受けません(React 版はハンドラを外す)。中に置いた別のグリッドへの貼り付けも
+            //   受けません(V4-05)。
+            if (untrack(isAnyGridPopupOpen) || isInsideNestedGridOf(event.currentTarget, event.target)) {
               return;
             }
             clipboard.handlePaste({

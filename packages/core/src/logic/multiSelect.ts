@@ -18,6 +18,9 @@ export const DEFAULT_MULTI_SELECT_SEPARATOR = '、';
 export const MULTI_SELECT_VISIBLE_ROWS = 7;
 
 const EMPTY_VALUES: readonly string[] = [];
+// 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
 const EMPTY_OPTIONS: readonly GridSelectEditorOption[] = [];
 const EMPTY_KEY: readonly string[] = [''];
 
@@ -50,6 +53,37 @@ export const resolveSelectEditorOptions = <T extends object,>(
   }
   const options = editor.options(row);
   return Array.isArray(options) ? options : EMPTY_OPTIONS;
+};
+
+// 検索の無い select の一覧は候補をすべて描くので、これより多い候補では開くのが遅くなります。
+const MANY_OPTIONS = 1000;
+const warnedManyOptions = new Set<string>();
+
+// 追加(2.9.0 / 2.8.0 の総点検 A1-05 / A1-11): 開いたエディタの候補です。options が無い(関数が何も返さない)ときは空の一覧にし
+//   (これまでは例外で表ごと落ちていた)、検索の無い一覧に候補が多すぎるときは、開発時だけ列ごとに 1 回知らせます。
+export const resolveOpenSelectOptions = <T extends object,>(
+  editor: SelectEditor<T>,
+  row: T | undefined,
+  columnKey: string | undefined,
+): readonly GridSelectEditorOption[] => {
+  const options = resolveSelectEditorOptions(editor, row);
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    columnKey !== undefined &&
+    options.length > MANY_OPTIONS &&
+    !(editor.search ?? editor.loadOptions !== undefined) &&
+    !editor.allowFreeText &&
+    !warnedManyOptions.has(columnKey)
+  ) {
+    warnedManyOptions.add(columnKey);
+    console.warn(
+      `[spreadsheet-grid] 列 \`${columnKey}\` の select の候補が ${options.length} 件あります。検索の無い一覧は候補をすべて描くので` +
+        '開くのが遅くなります。`search: true`(打って絞り込める・見えている候補だけを描く)を付けてください。\n' +
+        `[spreadsheet-grid] The select of column \`${columnKey}\` has ${options.length} options. A list without search renders every option, ` +
+        'so it opens slowly. Add `search: true` (type to narrow; only the visible options are rendered).',
+    );
+  }
+  return options;
 };
 
 /**

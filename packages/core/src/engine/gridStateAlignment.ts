@@ -191,12 +191,21 @@ export const createGridStateAlignment = <T extends object>(parts: {
     });
   };
   // 監査 B-05 補足 / 1.0.2 C-02: 表示の行の数か列の数が減ったら、はみ出したアクティブセルと選択を範囲の中へ詰めます。
-  const clampToViewSize: GridAlignmentStep<I> = onChange(
+  const clampOnSizeChange: GridAlignmentStep<I> = onChange(
     (inputs) => [inputs.viewRowCount, inputs.viewColCount],
     ({ inputs, dispatch }) => {
       dispatch(gridActions.clampSelectionToRowCount(inputs.viewRowCount, inputs.viewColCount));
     },
   );
+  const clampToViewSize: GridAlignmentStep<I> = (context) => {
+    const { inputs, getUiState, dispatch } = context;
+    clampOnSizeChange(context);
+    // 追加(2.9.0 / 2.8.0 の総点検 V1-11): 0 行になった後で書いた選択(貼り付けで行がすべて絞り込みから外れたとき)は、数が変わら
+    //   なくても外します(無い行のアクティブセルが残り、行が戻ったときに別の行を指していた)。
+    if (inputs.viewRowCount === 0 && getUiState().activeCell !== null) {
+      dispatch(gridActions.clampSelectionToRowCount(0, inputs.viewColCount));
+    }
+  };
   const aligner = createStateAligner<I>(parts.reduce, [
     pruneDetailKeys,
     moveOffRemovedRow,

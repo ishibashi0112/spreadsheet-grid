@@ -221,7 +221,8 @@ export function FilterDateField({
             className="ssg-dp-nav-title"
             // 年ビューが最上段のため、これ以上のドリルアップはありません。
             disabled={view === 'years'}
-            aria-label={texts.calendarChangeView}
+            // 変更(2.9.0 / V4-07): 見えている年月を名前の先に入れます(名前だけの読み上げで、いまの年月が分からなかった)。
+            aria-label={`${navTitle} ${texts.calendarChangeView}`}
             {...pressHandler(controller.drillUp)}
           >
             {navTitle}
