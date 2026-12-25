@@ -877,6 +877,10 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     };
     pointerStore.setSnapshot(origin);
     publishDrag();
+    // 追加(2.10.0 / タッチ操作): 指では、動いてから始まるので、始まったときの指の位置まで埋めます(速く引いて、次の移動が来ないまま離しても効く)。
+    if (event.touchOffset !== undefined) {
+      recomputeTarget();
+    }
     drag.rafId = requestAnimationFrame(autoScrollTick);
   };
 

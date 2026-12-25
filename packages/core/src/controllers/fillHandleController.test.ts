@@ -199,6 +199,15 @@ describe('fillHandleController: ドラッグ', () => {
     expect(applyRowsChange.mock.calls[0][0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);
   });
 
+  it('touchOffset つきで始めたときは、次の移動が来ないまま離しても、始まったときの指の位置まで埋める', () => {
+    const controller = createFillHandleController<Row>();
+    const { args, applyRowsChange } = makeArgs();
+    controller.update(args);
+    controller.handlePointerDown(downEvent({ clientX: 20, clientY: 70, currentTarget: args.gridRootRef.current, touchOffset: { x: -10, y: 25 } }));
+    dispatchPointer('pointerup', 1, 20, 70);
+    expect(applyRowsChange.mock.calls[0][0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);
+  });
+
   it('Ctrl を押しながらだと入れ替わり(コピー)、キーだけでも切り替わる', () => {
     const controller = createFillHandleController<Row>();
     const { args, applyRowsChange } = makeArgs();

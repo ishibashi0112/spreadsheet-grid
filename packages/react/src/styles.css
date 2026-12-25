@@ -7236,12 +7236,12 @@
   .ssg-touch-handle--end {
     clip-path: polygon(13px 0, 100% 0, 100% 100%, 0 100%, 0 13px, 13px 13px);
   }
-  /* フィルは値を書くので小さめにし、すぐに払ったときは表をスクロールさせます(押さえてから引いたときは core が止める)。 */
+  /* フィルは値を書くので少し小さめにします。すぐに払ったときのスクロールは core が動かします(ブラウザに任せると、押さえてから引いたときに
+     スクロールと取り合いになり、引けないことがある)。 */
   .ssg-touch-handle--fill {
-    width: 32px;
-    height: 32px;
-    touch-action: pan-x pan-y;
-    clip-path: polygon(0 0, 24px 0, 24px 8px, 100% 8px, 100% 100%, 0 100%);
+    width: 40px;
+    height: 40px;
+    clip-path: polygon(0 0, 29px 0, 29px 11px, 100% 11px, 100% 100%, 0 100%);
   }
   /* 印の中心の位置は core が transform で書くので、中心が原点に来るように置きます。 */
   .ssg-touch-handle-mark {
@@ -7259,6 +7259,21 @@
   }
   .ssg-touch-handle-mark--fill {
     border-radius: 4px;
+    transition:
+      top var(--ssg-motion-fast) ease,
+      left var(--ssg-motion-fast) ease,
+      width var(--ssg-motion-fast) ease,
+      height var(--ssg-motion-fast) ease,
+      box-shadow var(--ssg-motion-fast) ease;
+  }
+  /* 引けるようになった合図(引いている間も)。指に隠れないように、まわりにも色を広げます。 */
+  .ssg-touch-handle-mark--fill[data-ssg-ready] {
+    top: -14px;
+    left: -14px;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--ssg-accent) 26%, transparent);
   }
   /* 指で触っている間は、小さなフィルハンドルの代わりにフィル用のつまみ(左下)を出します。 */
   .ssg-shell[data-ssg-touch] > .ssg-scroll-container > .ssg-inner-row .ssg-fill-handle {

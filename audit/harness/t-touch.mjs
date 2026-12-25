@@ -146,6 +146,8 @@ const handles = (page) =>
       }),
     ),
   );
+const scrollTop = (page) => page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop);
+const names = async (page, count = 16) => (await rows(page)).slice(0, count).map((row) => row.name).join();
 const near = (a, b, px = 2) => a !== null && b !== null && Math.abs(a.x - b.x) <= px && Math.abs(a.y - b.y) <= px;
 // セルの四隅(画面の px)。
 const corners = async (page, from, to = from) => {
@@ -604,6 +606,77 @@ part('フィルのつまみ', async (name) => {
   await page.evaluate(() => window.__grid.undo());
   await waitIdle(page, 120);
   check(`${name}: 元に戻す 1 回で戻る`, (await rows(page)).slice(3, 5).every((row) => row.qty !== 30 && row.qty !== 40), (await rows(page)).slice(1, 6).map((row) => row.qty));
+  await finish(name, phone);
+});
+
+// フィルのつまみの見た目(引けるようになった合図 = 四角が大きくなる)。
+const fillMark = (page) =>
+  page.evaluate(() => {
+    const mark = document.querySelector('.ssg-touch-handle-mark--fill');
+    const rect = mark.getBoundingClientRect();
+    return { ready: mark.hasAttribute('data-ssg-ready'), size: Math.round(rect.width), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+
+part('フィルのつまみの引き始め', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300' });
+  const { page, hand } = phone;
+  await page.evaluate(() => window.__setRows(window.__rows().map((row, index) => (index === 4 ? { ...row, name: 'みかん' } : row))));
+  await waitIdle(page, 120);
+  const initial = await names(page);
+  await hand.tap(await middle(cell(page, 4, 'name')));
+  const at = (await handles(page)).fill;
+  const rest = await fillMark(page);
+  check(`${name}: 触る前は小さい四角`, !rest.ready && rest.size === 16, rest);
+  await hand.down(at);
+  await page.waitForTimeout(420);
+  const ready = await fillMark(page);
+  check(`${name}: 押さえると大きくなる(角の位置は同じ)`, ready.ready && ready.size === 28 && near(ready, at), { ready, at });
+  await hand.move({ x: at.x, y: at.y + 40 });
+  await page.waitForTimeout(60);
+  check(`${name}: 引いている間も大きいまま`, (await fillMark(page)).ready);
+  await hand.up();
+  await settle(page, 300);
+  check(`${name}: 離すと戻る`, !(await fillMark(page)).ready && (await fillMark(page)).size === 16, await fillMark(page));
+  check(`${name}: 引いた分だけ埋まる`, (await names(page)) !== initial);
+  await page.evaluate(() => window.__grid.undo());
+  await waitIdle(page, 120);
+
+  // 押さえている間に指が少し(9px まで)動いても、そのまま引ける。機械が混んで先に 120ms を過ぎても結果は同じ。
+  await hand.tap(await middle(cell(page, 4, 'name')));
+  const early = (await handles(page)).fill;
+  await hand.down(early);
+  await page.waitForTimeout(30);
+  await hand.move({ x: early.x + 1, y: early.y + 6 });
+  await page.waitForTimeout(160);
+  for (let y = 12; y <= 66; y += 6) { await hand.move({ x: early.x, y: early.y + y }); await page.waitForTimeout(16); }
+  await hand.up();
+  await page.waitForTimeout(160);
+  const filled = (await rows(page)).slice(4, 7).map((row) => row.name);
+  check(`${name}: 引き始めが少し早くても埋まる`, filled[1] === 'みかん', filled);
+  await page.evaluate(() => window.__grid.undo());
+  await waitIdle(page, 120);
+  check(`${name}: 元に戻す 1 回で戻る`, (await names(page)) === initial);
+
+  // すぐに払う: 値を書かずに、指の動きのぶんスクロールする。指を離しても選択はそのまま。
+  const before = await selection(page);
+  const swipe = async (dy) => {
+    const from = (await handles(page)).fill;
+    await hand.down(from);
+    for (let i = 1; i <= 8; i++) await hand.move({ x: from.x, y: from.y + (dy * i) / 8 });
+    await hand.up();
+    await settle(page, 200);
+  };
+  await swipe(-80);
+  check(`${name}: すぐに払うと指の分だけスクロールする`, Math.abs((await scrollTop(page)) - 80) <= 2, await scrollTop(page));
+  check(`${name}: 払っても値と選択は変わらない`, (await names(page)) === initial && (await selection(page)) === before, await selection(page));
+  await swipe(80);
+  check(`${name}: 逆へ払うと戻る`, (await scrollTop(page)) <= 2, await scrollTop(page));
+  // 表が端にいるときは、ページが動く。
+  await page.evaluate(() => { document.body.style.paddingBottom = '1500px'; window.scrollTo(0, 60); });
+  await page.waitForTimeout(100);
+  await swipe(40);
+  const page60 = await page.evaluate(() => window.scrollY);
+  check(`${name}: 表が端にいればページが動く`, Math.abs(page60 - 20) <= 2 && (await scrollTop(page)) <= 2, { page: page60, table: await scrollTop(page) });
   await finish(name, phone);
 });
 
@@ -1443,8 +1516,6 @@ part('Shadow DOM の中', async (name) => {
 });
 
 // ── 見直し(2026-12-25)で見つかったものの回帰 ──
-const scrollTop = (page) => page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop);
-const names = async (page, count = 16) => (await rows(page)).slice(0, count).map((row) => row.name).join();
 
 part('選んだセルのすぐ下から払う', async (name) => {
   const phone = await openPhone('basic', { query: 'n=300' });

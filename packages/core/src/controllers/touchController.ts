@@ -20,6 +20,7 @@ import {
   type TouchHandleName,
   type TouchHandlePoint,
 } from '../logic/touchHandles';
+import { scrollByFinger } from '../utils/scrollByFinger';
 import { createScrollPointMapper } from '../utils/scrollPointMapper';
 import { swallowTap } from '../utils/swallowTap';
 import type { FillHandlePointerEvent } from './fillHandleController';
@@ -65,8 +66,11 @@ export const TOUCH_ATTRIBUTE = 'data-ssg-touch';
 export const LONG_PRESS_MS = 450;
 export const LONG_PRESS_SLOP_PX = 9;
 const HANDLE_DRAG_SLOP_PX = 4;
-// フィルのつまみは、これだけ押さえてから引いたときだけフィルにします。
+// フィルのつまみは、これだけ押さえてから引いたときだけフィルにします(引けるようになったら、印を大きくして知らせる)。押さえている間に指が
+//   少し(LONG_PRESS_SLOP_PX まで)動くのは構いません。それより早く払ったときは、表をスクロールさせます。
 export const FILL_HOLD_MS = 120;
+// 引けるようになったフィルのつまみの印に付けます(見た目は styles.css)。
+const FILL_READY_ATTRIBUTE = 'data-ssg-ready';
 // つまみの丸の近くを押したときは、押したまま待ってから引く人のために長押しにしません(箱の残りの所は、下のセルの長押し)。
 const HANDLE_GRIP_RADIUS_PX = 16;
 // 長押しで開いた後に遅れて来る contextmenu(Android)を止める時間と、離した指の click を止める時間。
@@ -85,7 +89,8 @@ const FOCUSABLE_FIELD_SELECTOR = 'input, select, textarea, [contenteditable]:not
 
 type HandleElements = { row: HTMLElement; anchor: HTMLElement; box: HTMLElement; mark: HTMLElement };
 
-// at はイベントの時刻(処理が遅れても、指が触れてから動くまでの時間が分かる)。isSwipe はフィルのつまみをすぐに払ったとき(引かない)。
+// x / y は押した点(isSwipe になってからは最後の点)。at はイベントの時刻(処理が遅れても、指が触れてから動くまでの時間が分かる)。
+//   isSwipe はフィルのつまみをすぐに払ったとき(引かずにスクロールする)。
 type HandlePress = { name: TouchHandleName; pointerId: number; x: number; y: number; at: number; isSwipe: boolean };
 type PendingPress = TouchPress & { pointerId: number; rowKey: string | null; timer: number };
 
@@ -109,8 +114,9 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
   // 今の描画でのつまみの角(出さないつまみは null)。
   let points: Partial<Record<TouchHandleName, TouchHandlePoint | null>> = {};
   let handlePress: HandlePress | null = null;
-  // フィルを引いている指(その間は表をスクロールさせない)。
+  // フィルのつまみを押している指と、引けるようになるのを待っているタイマー(印の見た目だけに使う)。
   let fillPointerId: number | null = null;
+  let fillTimer: number | undefined;
 
   // 長押し: 押している指と、待っているタイマー。
   let press: PendingPress | null = null;
@@ -247,6 +253,16 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     return stack.find((element) => root?.contains(element) === true && layer?.contains(element) !== true) ?? null;
   };
 
+  const setFillReady = (isReady: boolean) => {
+    clearTimeout(fillTimer);
+    handles?.fill.mark.toggleAttribute(FILL_READY_ATTRIBUTE, isReady);
+  };
+
+  const endFillPointer = () => {
+    fillPointerId = null;
+    setFillReady(false);
+  };
+
   const startHandleDrag = (current: HandlePress, event: PointerEvent) => {
     if (args === null || args.range === null || scroller === null) {
       return;
@@ -277,7 +293,7 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     const offsetY = current.y - target.y;
     root?.focus({ preventScroll: true });
     if (current.name === 'fill') {
-      fillPointerId = event.pointerId;
+      setFillReady(true);
       args.startFill?.({
         button: 0,
         pointerId: event.pointerId,
@@ -384,6 +400,7 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     }
     args.cancelPendingTouchTap();
     handlePress = null;
+    endFillPointer();
     holding = true;
     openedAt = performance.now();
     return true;
@@ -447,8 +464,12 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       ? (event.target.dataset.ssgTouchHandle as TouchHandleName | undefined)
       : undefined;
     handlePress = null;
-    fillPointerId = null;
+    endFillPointer();
     if (name !== undefined) {
+      if (name === 'fill') {
+        fillPointerId = event.pointerId;
+        fillTimer = window.setTimeout(setFillReady, FILL_HOLD_MS, true);
+      }
       event.preventDefault();
       handlePress = { name, pointerId: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, isSwipe: false };
     }
@@ -486,28 +507,25 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     if (current === null || event.pointerId !== current.pointerId) {
       return;
     }
-    const distance = Math.hypot(event.clientX - current.x, event.clientY - current.y);
-    if (current.isSwipe) {
-      // スクロールになったので、離してもタップにしません(指が揺れただけならタップのまま)。
-      if (distance > LONG_PRESS_SLOP_PX) {
-        handlePress = null;
+    const dx = event.clientX - current.x;
+    const dy = event.clientY - current.y;
+    const distance = Math.hypot(dx, dy);
+    const isWaiting = current.name === 'fill' && event.timeStamp - current.at < FILL_HOLD_MS;
+    if (current.isSwipe || (isWaiting && distance > LONG_PRESS_SLOP_PX)) {
+      if (!current.isSwipe) {
+        endPress();
+        endFillPointer();
+      }
+      handlePress = { ...current, x: event.clientX, y: event.clientY, isSwipe: true };
+      if (scroller !== null) {
+        scrollByFinger(scroller, dx, dy);
       }
       return;
     }
-    if (distance >= HANDLE_DRAG_SLOP_PX) {
+    if (!isWaiting && distance >= HANDLE_DRAG_SLOP_PX) {
       endPress();
-      if (current.name === 'fill' && event.timeStamp - current.at < FILL_HOLD_MS) {
-        current.isSwipe = true;
-        return;
-      }
       handlePress = null;
       startHandleDrag(current, event);
-    }
-  };
-
-  const endFillPointer = (event: PointerEvent) => {
-    if (event.pointerId === fillPointerId) {
-      fillPointerId = null;
     }
   };
 
@@ -516,18 +534,26 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     if (holding) {
       heldUpAt = performance.now();
     }
-    endFillPointer(event);
+    if (event.pointerId === fillPointerId) {
+      endFillPointer();
+    }
     if (press !== null && event.pointerId === press.pointerId) {
       endPress();
     }
     if (handlePress !== null && event.pointerId === handlePress.pointerId) {
+      const { isSwipe } = handlePress;
       handlePress = null;
-      passPointerDown(event);
+      // スクロールしたときは、離してもタップにしません。
+      if (!isSwipe) {
+        passPointerDown(event);
+      }
     }
   };
 
   const handlePointerCancel = (event: PointerEvent) => {
-    endFillPointer(event);
+    if (event.pointerId === fillPointerId) {
+      endFillPointer();
+    }
     if (press !== null && event.pointerId === press.pointerId) {
       endPress();
     }
@@ -540,16 +566,12 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
   const handleBlur = () => {
     endPress();
     handlePress = null;
-    fillPointerId = null;
+    endFillPointer();
   };
 
-  // 長押しが効いた後に指が少し動いても、表をスクロールさせません(スクロールするとメニューが閉じる)。フィルのつまみは、すぐに払えば
-  //   スクロールできるように touch-action で止めていないので、押さえてから引くときはここで止めます。
+  // 長押しが効いた後に指が少し動いても、表をスクロールさせません(スクロールするとメニューが閉じる)。つまみの上は touch-action で止めています。
   const handleTouchMove = (event: TouchEvent) => {
-    const isFilling =
-      fillPointerId !== null ||
-      (handlePress?.name === 'fill' && !handlePress.isSwipe && event.timeStamp - handlePress.at >= FILL_HOLD_MS);
-    if ((holding || isFilling) && event.cancelable) {
+    if (holding && event.cancelable) {
       event.preventDefault();
     }
   };

@@ -92,7 +92,7 @@ export const resolveTouchHandlePoint = <T extends object>(
 // つまみの押せる箱の 1 辺。角が真ん中に来るように置き、角のセルに重なる四分の一は styles.css の clip-path で外します(セルを押せるように)。
 //   角から離れた所まで箱を広げると、選んだセルのすぐ下から払ったスクロールがつまみのドラッグになります(フィルなら値が書き換わる)。
 //   フィルは値を書くので、範囲のつまみより小さくします。
-export const TOUCH_HANDLE_SIZE: Record<TouchHandleName, number> = { start: 44, end: 44, fill: 32 };
+export const TOUCH_HANDLE_SIZE: Record<TouchHandleName, number> = { start: 44, end: 44, fill: 40 };
 // 表の端に近いとき: 箱が端の外へ出るのは 1 辺の四分の一まで、丸は端で切れないように内側へ寄せます。
 const HANDLE_DOT_MARGIN = 9;
 // 角がちょうど端にあるときの計算の誤差。

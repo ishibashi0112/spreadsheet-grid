@@ -90,7 +90,7 @@ describe('resolveTouchHandleLayout', () => {
     const start = resolveTouchHandlePoint({ ...range, c0: 2 }, 'start', geometry)!;
     expect(resolveTouchHandleLayout('start', start, geometry, origin)).toEqual({ ...unshifted, boxX: -22, boxY: -22, dotX: 0, dotY: 0 });
     const fill = resolveTouchHandlePoint({ ...range, c0: 2 }, 'fill', geometry)!;
-    expect(resolveTouchHandleLayout('fill', fill, geometry, origin)).toEqual({ ...unshifted, boxX: -16, boxY: -16, dotX: 0, dotY: 0 });
+    expect(resolveTouchHandleLayout('fill', fill, geometry, origin)).toEqual({ ...unshifted, boxX: -20, boxY: -20, dotX: 0, dotY: 0 });
   });
 
   it('角のセルが見出し・固定した列・合計行の下に隠れたら出さない', () => {

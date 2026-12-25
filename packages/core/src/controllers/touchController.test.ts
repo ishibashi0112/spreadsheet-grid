@@ -216,15 +216,19 @@ describe('つまみ', () => {
     const onTap = vi.fn();
     cell.addEventListener('pointerdown', onTap);
     const press = () => fire(handle('fill'), 'pointerdown', { clientX: 95, clientY: 120 });
+    const isReady = () => handle('fill').parentElement?.querySelector('.ssg-touch-handle-mark')?.hasAttribute('data-ssg-ready');
+    scroller.style.overflow = 'auto';
+    scroller.scrollTop = 100;
 
-    // すぐに払う: 後からゆっくりになっても始めず、touchmove も止めない。離してもタップにしない。
+    // すぐに払う: 指の動きのぶんスクロールする。後からゆっくりになっても始めず、離してもタップにしない。
     press();
     vi.advanceTimersByTime(FILL_HOLD_MS - 1);
-    fire(window, 'pointermove', { clientX: 95, clientY: 114 });
-    expect(fireTouchMove(handle('fill')).defaultPrevented).toBe(false);
+    fire(window, 'pointermove', { clientX: 95, clientY: 110 });
+    expect(scroller.scrollTop).toBe(110);
     vi.advanceTimersByTime(FILL_HOLD_MS);
-    expect(fireTouchMove(handle('fill')).defaultPrevented).toBe(false);
+    expect(isReady()).toBe(false);
     fire(window, 'pointermove', { clientX: 95, clientY: 60 });
+    expect(scroller.scrollTop).toBe(160);
     fire(window, 'pointerup', { clientX: 95, clientY: 60 });
     expect(spies.startFill).not.toHaveBeenCalled();
     expect(onTap).not.toHaveBeenCalled();
@@ -234,16 +238,36 @@ describe('つまみ', () => {
     fire(window, 'pointermove', { clientX: 95, clientY: 125 });
     fire(window, 'pointerup', { clientX: 95, clientY: 125 });
     expect(onTap).toHaveBeenCalledTimes(1);
-
-    // 押さえてから引く: フィルを始め、引いている間はスクロールさせない。
-    press();
     vi.advanceTimersByTime(FILL_HOLD_MS);
-    expect(fireTouchMove(handle('fill')).defaultPrevented).toBe(true);
+    expect(isReady()).toBe(false);
+
+    // 押さえてから引く: 引けるようになったら印を大きくし、離すまで続ける。
+    scroller.scrollTop = 0;
+    press();
+    vi.advanceTimersByTime(FILL_HOLD_MS - 1);
+    expect(isReady()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(isReady()).toBe(true);
     fire(window, 'pointermove', { clientX: 95, clientY: 140 });
     expect(spies.startFill.mock.calls[0][0]).toMatchObject({ button: 0, pointerId: 1, touchOffset: { x: 95 - 116, y: 20 } });
-    expect(fireTouchMove(handle('fill')).defaultPrevented).toBe(true);
+    expect(isReady()).toBe(true);
     fire(window, 'pointerup', { clientX: 95, clientY: 140 });
-    expect(fireTouchMove(cell).defaultPrevented).toBe(false);
+    expect(isReady()).toBe(false);
+    expect(scroller.scrollTop).toBe(0);
+    controller.dispose();
+  });
+
+  it('フィルのつまみは、押さえている間に指が少し動いても引ける', () => {
+    const controller = createTouchController<Row>();
+    const { args, spies } = makeArgs({ isTouching: () => true });
+    controller.update(args);
+    fire(handle('fill'), 'pointerdown', { clientX: 95, clientY: 120 });
+    vi.advanceTimersByTime(FILL_HOLD_MS / 2);
+    fire(window, 'pointermove', { clientX: 95, clientY: 128 });
+    expect(spies.startFill).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(FILL_HOLD_MS / 2);
+    fire(window, 'pointermove', { clientX: 95, clientY: 130 });
+    expect(spies.startFill).toHaveBeenCalledTimes(1);
     controller.dispose();
   });
 
