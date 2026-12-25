@@ -335,6 +335,10 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
   return {
     update: (next) => {
       args = next;
+      // 追加(2.8.1 / V4-01): <Activity> で隠す前に開いていたら、見せたときに閉じます(suspend の説明を参照)。
+      if (bindings.takeSuspended()) {
+        clearOpenState();
+      }
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
@@ -349,7 +353,7 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
         cancelAnimationFrame(measureFrame);
         measureFrame = null;
       }
-      bindings.detach();
+      bindings.suspend();
     },
   };
 };

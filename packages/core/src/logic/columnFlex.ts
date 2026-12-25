@@ -1,3 +1,4 @@
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { getColumnPane } from './geometry';
 
@@ -122,7 +123,7 @@ export const computeCenterFlexWidths = <T extends object,>(
 
   for (const column of centerColumns) {
     // 手動リサイズ済みの列は固定として扱う(flex より columnWidths が優先)。
-    const manualWidth = columnWidths[column.key];
+    const manualWidth = ownValue(columnWidths, column.key);
     if (manualWidth != null) {
       fixedTotal += manualWidth;
       continue;

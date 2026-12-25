@@ -14,6 +14,7 @@
 //   - 中央のペインでは、フォーカスのある欄の列を横の仮想化で外しません(外すと打ちかけと IME が消える)。
 //   - 条件のボタン(B)は見た目の記号の上に透明な <select> を重ねます(押すとブラウザの一覧。キーでも選べる)。
 // 配置(各ペインの relative ボックスの中): 列見出しの行の直後(通常フロー)の sticky の行。top = グループの段 + 列見出しの高さ。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import {
   memo,
   useEffect,
@@ -403,7 +404,7 @@ function GridHeaderFilterRowInner<T extends object>({
             />
           );
         }
-        const value = columnFilters[column.key];
+        const value = ownValue(columnFilters, column.key);
         const view = controller.viewOf(info, columnFilters);
         const title = titleOf(column);
         return (

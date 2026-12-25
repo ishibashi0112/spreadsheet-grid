@@ -1,0 +1,49 @@
+// @ts-nocheck
+// @vitest-environment jsdom
+import { it, beforeAll, afterAll, afterEach } from 'vitest';
+import { render, cleanup, act } from '@testing-library/react';
+import { createRef, useState, Component } from 'react';
+import { appendFileSync } from 'node:fs';
+import { SpreadsheetGrid } from '../SpreadsheetGrid';
+import { installJsdomLayoutStubs } from '../testing';
+const log = (...a) => appendFileSync((process.env.LOGF ?? '/tmp/audit28/v2.log'), a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+let restore; beforeAll(() => { restore = installJsdomLayoutStubs(); }); afterAll(() => restore()); afterEach(cleanup);
+let seed = Number(process.env.SEED ?? 77); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; const ri = (n) => Math.floor(rnd() * n); const pick = (a) => a[ri(a.length)];
+const COLS = ['text', 'number', 'numberSet', 'textSet', 'date', 'dateSet', 'select', 'set', 'custom', 'auto'].map((t) => ({ key: 'c_' + t, title: t, width: 90, filterType: t, options: undefined, ...(t === 'custom' ? { filterFn: ({ value, filterValue }) => String(value).includes(String(filterValue?.value ?? filterValue)) } : {}) }));
+const rowv = { text: () => pick(['a', 'b', '', null, 'abc']), number: () => pick([1, 2, null, '3', 1e9]), date: () => pick(['2026-01-01', '2026/2/3', null, '2025-12-31T01:00', 'x']) };
+const mkRows = () => Array.from({ length: 12 }, (_, id) => { const r = { id, g: 'g' + (id % 3), p: id > 5 ? id - 6 : null }; for (const c of COLS) r[c.key] = (c.key.includes('umber') ? rowv.number : c.key.includes('ate') ? rowv.date : rowv.text)(); return r; });
+const pt = () => pick([{ mode: 'contains', value: 'a' }, { mode: 'equals', value: 'b' }, { mode: 'blank' }, { mode: 'notBlank' }, { mode: 'endsWith', value: 'c' }]);
+const pn = () => pick([{ mode: 'comparison', operator: pick(['>', '<=', '!=', '=']), value: 1 }, { mode: 'range', min: 1, max: 2 }, { mode: 'blank' }, { mode: 'notBlank' }]);
+const pd = () => pick([{ mode: 'range', from: '2025-01-01', to: '2026-01-01' }, { mode: 'onOrAfter', value: '2026-01-01' }, { mode: 'notEquals', value: '2026-01-01' }, { mode: 'preset', preset: pick(['today', 'zzz']) }, { mode: 'blank' }]);
+const sec = (f) => rnd() < 0.3 ? { second: { join: pick(['and', 'or']), condition: f() } } : {};
+const st = () => rnd() < 0.4 ? null : { ...(rnd() < 0.5 ? { mode: pick(['include', 'exclude']) } : {}), values: pick([['a'], [], ['1', '2'], ['2026-01-01', '']]) };
+const cf = (t) => ({ text: () => ({ kind: 'text', value: 'a', ...sec(pt) }), number: () => { const p = pn(); return { kind: 'number', raw: '>1', parsed: p, ...sec(pn) }; }, numberSet: () => ({ kind: 'numberSet', condition: pick([null, pn()]), set: st(), ...sec(pn) }), textSet: () => ({ kind: 'textSet', condition: pick([null, pt()]), set: st(), ...sec(pt) }), date: () => ({ kind: 'date', value: '2026', ...sec(pt) }), dateSet: () => ({ kind: 'dateSet', condition: pick([null, pd()]), set: st(), ...sec(pd) }), select: () => ({ kind: 'select', value: 'a' }), set: () => ({ kind: 'set', values: ['a', ''] }), custom: () => ({ kind: 'custom', value: pick(['a', { x: [1] }, 0, null]) }), auto: () => cf(pick(['textSet', 'numberSet', 'dateSet'])) }[t]());
+const advItem = (d) => d < 3 && rnd() < 0.3 ? { join: pick(['and', 'or']), items: Array.from({ length: ri(3) }, () => advItem(d + 1)) } : (() => { const t = pick(COLS).filterType; return { columnKey: 'c_' + t, filter: cf(t), ...(rnd() < 0.3 ? { not: true } : {}) }; })();
+const mkState = () => ({ version: pick([1, 2, 3]), columnWidths: { c_text: 120, zz: 5 }, filters: { globalText: pick(['', 'a']), columnFilters: Object.fromEntries(COLS.filter(() => rnd() < 0.25).map((c) => [c.key, cf(c.filterType)])), ...(rnd() < 0.5 ? { advancedFilter: { join: 'and', items: [advItem(0), advItem(0)] } } : {}) }, sort: pick([[], [{ columnKey: 'c_number', direction: 'desc' }, { columnKey: 'c_text', direction: 'asc' }]]), columns: COLS.map((c) => ({ key: c.key, ...(rnd() < 0.2 ? { visible: false } : {}), ...(rnd() < 0.2 ? { pinned: pick(['left', 'right']) } : {}) })), page: ri(4), pageSize: pick([5, 50]), closedTreeRows: [0, 'q'], collapsedGroups: ['x'], closedColumnGroups: ['y'] });
+const JUNK = [null, 0, -1, 1e308, NaN, 'x', '', [], {}, [null], [[]], { kind: 'text' }, { kind: 'zz' }, true, 'a'.repeat(3), [{}], { mode: 'preset' }, { mode: 'range' }, { length: 3 }];
+const mutate = (o) => { const paths = []; const walk = (x) => { if (x && typeof x === 'object') for (const k of Object.keys(x)) { paths.push([x, k]); walk(x[k]); } }; walk(o); for (let i = 0; i < 1 + ri(4); i++) { const p = pick(paths); if (rnd() < 0.25) { if (Array.isArray(p[0])) p[0].splice(+p[1], 1); else delete p[0][p[1]]; } else p[0][p[1]] = structuredClone(pick(JUNK)); } return o; };
+class B extends Component { state = { e: null }; static getDerivedStateFromError(e) { return { e }; } render() { if (this.state.e) { this.props.r.err = this.state.e; return null; } return this.props.children; } }
+const G = ({ r, api, init, ...p }) => { const [columns, setC] = useState(COLS); const [rows, setR] = useState(init); r.columns = columns; return <B r={r}><SpreadsheetGrid ref={api} rows={rows} onRowsChange={setR} rowKeyGetter={(x) => x.id} columns={columns} onColumnsChange={setC} height={600} enableColumnFilter enableGlobalFilter {...p} /></B>; };
+it('state fuzz', async () => {
+  const ce = console.error, cw = console.warn; console.error = () => {}; console.warn = () => {}; const E = {}; const add = (k, ex) => { (E[k] ??= { n: 0, ex: [] }).n++; if (E[k].ex.length < 2) E[k].ex.push(JSON.stringify(ex).slice(0, 700)); };
+  let n = 0; const T = Number(process.env.N ?? 350);
+  for (let t = 0; t < T; t++) {
+    const p = pick([{}, { headerFilters: { operators: true }, filterConditions: 2, enableAdvancedFilter: true, showToolPanel: true }, { pagination: true }, { treeData: { getParentKey: (x) => x.p, column: 'c_text' } }, { totalRow: true, enableAdvancedFilter: true }]);
+    const t0 = Date.now(); if (process.env.V) log("t", t, JSON.stringify(Object.keys(p)));
+    const init = mkRows(); const r = {}, api = createRef(); let u; const s0 = rnd() < 0.5 ? mutate(mkState()) : undefined;
+    try { u = render(<G r={r} api={api} init={init} initialState={s0} {...p} />); } catch (e) { add('initial throw ' + String(e).slice(0, 80), s0); cleanup(); continue; }
+    if (r.err) { add('initial ' + String(r.err).slice(0, 80), s0); cleanup(); continue; }
+    for (let k = 0; k < 4; k++) { n++;
+      const bad = rnd() < 0.6; const s = bad ? mutate(mkState()) : mkState();
+      try { await act(async () => { api.current.applyState(s); }); } catch (e) { add('apply throw ' + String(e).slice(0, 80) + (e.stack ?? '').split('\n').slice(1, 3).join('|').replace(/\/tmp\S*packages/g, ''), s); break; }
+      if (r.err) { add('render ' + String(r.err).slice(0, 90) + (r.err.stack ?? '').split('\n').slice(1, 3).join('|').replace(/\/tmp\S*packages/g, ''), s); break; }
+      const g1 = JSON.stringify(api.current.getState()); const c1 = JSON.stringify(api.current.getRowCounts());
+      await act(async () => { api.current.applyState(JSON.parse(g1)); }); const g2 = JSON.stringify(api.current.getState()); if (g1 !== g2) add('not idempotent', [g1, g2]);
+      if (JSON.stringify(api.current.getRowCounts()) !== c1) add('counts', [g1, c1, api.current.getRowCounts()]);
+      // 別の表へ戻しても同じ
+      if (k === 3) { const r2 = {}, a2 = createRef(); const u2 = render(<G r={r2} api={a2} init={init} {...p} />); await act(async () => { a2.current.applyState(JSON.parse(g2)); }); const g3 = JSON.stringify(a2.current.getState()); if (g3 !== g2) add('other grid', [g2, g3]); u2.unmount(); }
+    }
+    cleanup();
+  }
+  console.error = ce; console.warn = cw; log('n', n); for (const k in E) log(k, E[k].n, ...E[k].ex);
+}, 1500000);

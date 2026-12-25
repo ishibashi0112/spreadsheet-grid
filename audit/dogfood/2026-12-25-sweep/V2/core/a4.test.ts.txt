@@ -1,0 +1,44 @@
+// @ts-nocheck
+import { it } from 'vitest';
+import { log } from './log';
+import { createGroupTreeBuilder, buildGroupTree } from '../logic/groupTreeBuild';
+import { createHistoryRowsStore } from '../logic/historyRows';
+let seed = Number(process.env.SEED ?? 7); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+const pick = (a) => a[Math.floor(rnd() * a.length)]; const ri = (n) => Math.floor(rnd() * n);
+const gv = ['a', 'b', 'c', '', null, undefined, 1, '1', 0, -0, NaN, true, 'true', new Date(0), new Date(86400000), [], ['x', 'y'], ['y', 'x'], '__proto__', 'constructor', '\u0001', '\u001e', 5n];
+const av = [1, 2, 3, 0.5, -7, null, undefined, '', 'x', '10', NaN, Infinity, -Infinity, 100, '１０', true, -0, 1e16, -1e16, 0.1, 0.2];
+const strip = (n) => ({ k: n.groupRow.groupKey, l: n.groupRow.label, v: String(n.groupRow.value), lv: n.groupRow.level, c: n.groupRow.leafCount, a: Object.fromEntries(Object.entries(n.groupRow.aggregates).map(([k, v]) => [k, typeof v === 'number' ? String(v) : String(v)])), ch: n.children.map(strip), s: Array.from(n.leafSourceIndexes) });
+const J = (t) => JSON.stringify({ g: t.groupCount, r: t.roots.map(strip) });
+it('group diff', () => {
+  let n = 0, bad = 0, inv = 0, shapeBad = 0; const ex = [];
+  for (let t = 0; t < 800; t++) {
+    const N = t % 40 === 0 ? 1500 : 1 + ri(60); let rows = Array.from({ length: N }, () => ({ g1: pick(gv.slice(0, 3 + ri(gv.length - 3))), g2: pick(gv), v: pick(av), w: pick(av), m: pick(av) }));
+    let order = Int32Array.from(rows.keys()).filter(() => rnd() < 0.9); const groups = [{ key: 'g1', title: 'g1', groupLabel: rnd() < 0.3 ? ({ value, row }) => String(value) + '/' + String(row.v) : undefined }, { key: 'g2', title: 'g2' }].slice(0, 1 + ri(2));
+    const aggs = [{ key: 'v', aggFunc: pick(['sum', 'avg', 'min', 'max', 'count']) }, { key: 'w', aggFunc: pick(['sum', 'avg', 'min', 'max', 'count']) }, ...(rnd() < 0.1 ? [{ key: 'm', aggFunc: ({ values }) => values.length + ':' + values.map(String).join() }] : [])];
+    let sort = pick([[], [{ columnKey: 'v', direction: 'asc' }], [{ columnKey: 'v', direction: 'desc' }, { columnKey: 'w', direction: 'asc' }], [{ columnKey: 'g1', direction: 'asc' }]]);
+    const b = createGroupTreeBuilder(); let prev = null;
+    for (let s = 0; s < 14; s++) {
+      if (rnd() < 0.9) { rows = rows.slice(); for (let j = 0; j < 1 + ri(4); j++) { const i = ri(rows.length); const k = pick(['v', 'w', 'v', 'w', 'm', 'g1', 'g2']); rows[i] = { ...rows[i], [k]: k[0] === 'g' ? pick(gv) : pick(av) }; } } else if (rnd() < 0.5) order = order.slice().filter(() => rnd() < 0.95); else sort = pick([[], [{ columnKey: 'w', direction: 'desc' }]]);
+      const a = b.build(rows, order, groups, aggs, sort); const f = buildGroupTree(rows, order, groups, aggs, sort); n++;
+      const ja = J(a); if (ja !== J(f)) { bad++; if (ex.length < 2) ex.push([ja, J(f)]); }
+      const keys = JSON.stringify(a.roots.map(function k(x) { return [x.groupRow.groupKey, x.children.map(k)]; }));
+      if (prev && prev.shape === a.shape && prev.keys !== keys) shapeBad++;
+      prev = { shape: a.shape, keys };
+    }
+  }
+  log('group', n, 'bad', bad, 'shapeBad', shapeBad, ex);
+});
+it('history', async () => {
+  let n = 0, bad = 0;
+  for (const big of [false, true]) for (let t = 0; t < (big ? 12 : 1500); t++) {
+    const st = createHistoryRowsStore(); let rows = Array.from({ length: big ? 20050 : 1 + ri(12) }, (_, i) => ({ i })); const snaps = []; let nid = 1e6;
+    for (let s = 0; s < 30; s++) {
+      const op = rnd();
+      if (op < 0.7) { rows = rows.slice(); for (let j = 0; j < 1 + ri(3); j++) { const i = ri(rows.length); rows[i] = { i: nid++ }; } if (rnd() < 0.15) rows.push({ i: nid++ }); if (rnd() < 0.1) rows.splice(0, 1); if (!rows.length) rows = [{ i: nid++ }]; snaps.push({ s: st.capture(rows), want: rows.slice() }); }
+      else if (snaps.length) { const x = pick(snaps); const r = st.read(x.s); rows = r; if (rnd() < 0.7) st.adopt(x.s, r); else snaps.push({ s: st.capture(r), want: r.slice() }); }
+      if (big && rnd() < 0.2) await new Promise((r) => setTimeout(r, 5));
+      for (const x of big ? [pick(snaps)].filter(Boolean) : snaps) { n++; const r = st.read(x.s); if (r.length !== x.want.length || r.some((v, i) => v !== x.want[i])) bad++; }
+    }
+  }
+  log('history', n, 'bad', bad);
+}, 120000);

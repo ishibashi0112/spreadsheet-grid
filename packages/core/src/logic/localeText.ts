@@ -74,6 +74,7 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   enterDateTime: '日時で入力してください(例: 2026/3/15 9:30)',
   saveFailedCell: '保存に失敗しました。値を戻しました',
   editCanceledWhileLoading: '行を読み込んでいるため、入力を取り消しました',
+  typingStopped: '編集していた行が動いたか無くなったため、続きの入力を止めました。セルを選び直してください',
   totalRowLabel: '合計',
   totalAverage: '平均',
   totalMin: '最小',

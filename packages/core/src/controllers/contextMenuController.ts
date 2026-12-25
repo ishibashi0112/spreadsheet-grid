@@ -257,6 +257,10 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
   return {
     update: (next) => {
       args = next;
+      // 追加(2.8.1 / V4-01): <Activity> で隠す前に開いていたら、見せたときに閉じます(suspend の説明を参照)。
+      if (bindings.takeSuspended()) {
+        closeWith(false);
+      }
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
@@ -266,7 +270,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     dispose: () => {
       cancelFocusFrame();
       endReveal();
-      bindings.detach();
+      bindings.suspend();
     },
   };
 };

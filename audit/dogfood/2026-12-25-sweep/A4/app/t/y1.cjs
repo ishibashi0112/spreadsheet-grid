@@ -1,0 +1,6 @@
+const { open, done } = require('./lib.cjs')
+;(async()=>{ for (const prod of [true,false]) for (const on of ['fmt','cell']) for (const eb of ['1','']) { const h = await open(`t=thrower&on=${on}&eb=${eb}`,{prod,page:'ext.html'}); const {page,ev}=h; await ev(()=>{T.log.push('armed')}); page.setDefaultTimeout(1500)
+ const cell=(i,k)=>page.locator(`#main .ssg-body-row[data-row-key] [data-ssg-col-key=${k}]`).nth(i); let e1=''; const snap=()=>ev(()=>({rows:document.querySelectorAll('#main .ssg-body-row').length,retry:!!document.querySelector('#retry'),txt:document.querySelector('#main')?.innerText.slice(0,80)}))
+ try{ await cell(2,'name').click(); await page.keyboard.type('AB'); await page.keyboard.press('Enter') }catch(e){e1=e.message.slice(0,90)}
+ await h.wait(200); const a=await snap(); const st=await ev(()=>JSON.stringify(T.rows().slice(0,4).map(x=>x.name)))
+ console.log(prod?'prod':'dev',on,'eb='+eb,JSON.stringify(a),st,e1,'\n  ',h.cons.map(x=>x.slice(1).join(' ').replace(/\s+/g,' ').slice(0,300)).join('\n   ')); await h.close() } await done()})()

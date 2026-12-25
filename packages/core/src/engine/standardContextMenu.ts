@@ -233,9 +233,12 @@ const createTargetLocator = <T extends object,>(
       if (now.rowModel === before.rowModel) {
         return span;
       }
+      // 修正(2.8.1 / 総点検 V1-05): 行が減った後は、開いたときの番号が今の行の数を超えることがある(行モデルの範囲の外は読まない)。
+      const rowCount = now.rowModel.getRowCount();
+      const keyNow = (index: number) => (index < rowCount ? now.rowModel.getRowKey(index) : undefined);
       const key = before.rowModel.getRowKey(span[0]);
-      const first = now.rowModel.getRowKey(span[0]) === key ? span[0] : findViewRowIndexByKey(now.rowModel, key, indexCache);
-      const moved = moveSpan(span, before.rowModel.getRowKey, now.rowModel.getRowKey, first);
+      const first = keyNow(span[0]) === key ? span[0] : findViewRowIndexByKey(now.rowModel, key, indexCache);
+      const moved = moveSpan(span, before.rowModel.getRowKey, keyNow, first);
       lost ||= moved === null;
       return moved ?? span;
     };
@@ -307,7 +310,14 @@ const createTargetLocator = <T extends object,>(
 export const createStandardContextMenu = <T extends object,>(): StandardContextMenu<T> => {
   let args: StandardContextMenuArgs<T> | null = null;
   // 開いているメニュー(名前を広げた params)と、その対象を今の番号へ読み替える口。
-  let openedMenu: { params: GridContextMenuParams<T>; locate: () => ResolvedTarget | null } | null = null;
+  let openedMenu: { params: GridContextMenuParams<T>; row: number; locate: () => ResolvedTarget | null } | null = null;
+  // 追加(2.8.1 / 総点検 V1-06): serverSide の取り直しで、開いた行の位置がまだ読み込み中か。届くまで閉じずに待ちます(同じ所に
+  //   同じ行が届けば続けて使え、別の行なら閉じる。待つ間に押しても何もしない)。
+  const isTargetLoading = ({ rowModel }: StandardContextMenuArgs<T>, row: number): boolean =>
+    row < rowModel.getRowCount() &&
+    rowModel.getRow(row) === undefined &&
+    rowModel.getLabelRow?.(row) === undefined &&
+    rowModel.getGroupRow?.(row) === undefined;
   // 書き換える項目を広げたメニューの params(読み込みが始まったときに、そのメニューが開いていれば閉じる)。
   let busySensitiveParams: GridContextMenuParams<T> | null = null;
 
@@ -696,7 +706,7 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
     const { texts, availability, isMac } = current;
     const target = resolveTarget(current, params, state);
     if (openedMenu?.params !== params) {
-      openedMenu = { params, locate: createTargetLocator(target, current, () => args) };
+      openedMenu = { params, row: target.cell.row, locate: createTargetLocator(target, current, () => args) };
     }
     const { locate } = openedMenu;
     if (BUSY_SENSITIVE_ITEMS.has(name)) {
@@ -858,7 +868,7 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
       ) {
         if (next.getOpenMenuParams?.() !== openedMenu.params) {
           openedMenu = null;
-        } else if (openedMenu.locate() === null) {
+        } else if (openedMenu.locate() === null && !isTargetLoading(next, openedMenu.row)) {
           closeOpened(openedMenu.params);
         }
       }

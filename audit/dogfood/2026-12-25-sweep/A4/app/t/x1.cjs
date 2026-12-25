@@ -1,0 +1,5 @@
+const { open, done } = require('./lib.cjs')
+;(async () => { const h = await open('', { prod: process.argv[2] === 'prod' }); const inv = () => h.ev(async () => { await P.settle(); return [...document.querySelectorAll('#main [aria-invalid=true]')].map((c) => c.closest('[data-row-key]').dataset.rowKey + '.' + c.dataset.ssgColKey + '=' + c.textContent + '/' + (c.getAttribute('aria-description') ?? c.dataset.ssgTooltip)) })
+await h.ev(() => T.setRows((r) => r.map((x) => (x.id === 3 ? { ...x, hours: 99 } : x)))); console.log('始', await inv()); await h.ev(() => T.setS({ validate: 1 })); console.log('入', await inv()); await h.ev(() => T.setS({})); console.log('切', await inv())
+await h.ev(() => T.setRows((r) => r.map((x) => (x.id === 3 ? { ...x, hours: 'メモ' } : x)))); console.log('文字', await inv());console.log(await h.ev(()=>T.rows().slice(0,4).map(r=>r.hours)))
+await done() })()

@@ -493,6 +493,75 @@ describe('/lazy の入口', () => {
     expect(onFeatureLoadError).toHaveBeenCalledTimes(1);
   });
 
+  it('V1-01: 失敗の知らせの中ですぐ retry() を呼んでも読み直す', async () => {
+    let broken = true;
+    vi.doMock('./features/rowEdit', async (importOriginal) => {
+      if (broken) {
+        throw new Error('network');
+      }
+      return importOriginal();
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onFeatureLoadError = vi.fn((event: GridFeatureLoadError) => {
+      broken = false;
+      event.retry();
+    });
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={() => null}
+        onRowsChange={vi.fn()}
+        onFeatureLoadError={onFeatureLoadError}
+        height={300}
+      />,
+    );
+    await waitFor(() => expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']), RETRY_WAIT);
+    act(() => {
+      ref.current?.startEditing(0, 0);
+    });
+    expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+    expect(onFeatureLoadError).toHaveBeenCalledTimes(1);
+  });
+
+  it('V1-02: 読めなかった機能の prop を外すと、読み取り専用も戻る(足し直すとまた読み取り専用)', async () => {
+    vi.doMock('./features/rowEdit', () => {
+      throw new Error('network');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { SpreadsheetGrid } = await loadLazy();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRowsChange = vi.fn();
+    const view = (validateRow: (() => null) | undefined) => (
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={validateRow}
+        onRowsChange={onRowsChange}
+        height={300}
+      />
+    );
+    const write = () => {
+      act(() => {
+        ref.current?.setCellValues([{ rowKey: 1, columnKey: 'name', value: '書けた' }]);
+      });
+      return onRowsChange.mock.calls.length;
+    };
+    const { container, rerender } = render(view(() => null));
+    await waitFor(() => expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']), RETRY_WAIT);
+    expect(write()).toBe(0);
+    rerender(view(undefined));
+    expect(write()).toBe(1);
+    rerender(view(() => null));
+    expect(write()).toBe(1);
+  });
+
   it('L1-01: 行の検査や未保存の追跡を読めなかった表は、読み取り専用にする(値を書かない)', async () => {
     vi.doMock('./features/rowEdit', () => {
       throw new Error('network');

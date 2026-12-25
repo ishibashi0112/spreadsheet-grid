@@ -20,7 +20,8 @@ const isFields = (value: unknown): value is Fields => typeof value === 'object' 
 const hasOwn = (value: Fields, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 
 // 1 行の取り消し(before の行 b → after の行 a の編集を、今の行 c から取り消す)。
-const revertRow = <T,>(b: T, a: T, c: T): T => {
+//   overwrite のときは、今の行で後から書かれた項目も b の値にします(下の reapplyRowsChange)。
+const revertRow = <T,>(b: T, a: T, c: T, overwrite: boolean): T => {
   if (c === a) {
     return b;
   }
@@ -33,8 +34,7 @@ const revertRow = <T,>(b: T, a: T, c: T): T => {
     // 編集で変わっていない項目と、外の更新が後から書いた項目(外の値のまま)は飛ばす。
     if (
       (hasOwn(b, field) === inAfter && Object.is(b[field], a[field])) ||
-      hasOwn(c, field) !== inAfter ||
-      !Object.is(c[field], a[field])
+      (!overwrite && (hasOwn(c, field) !== inAfter || !Object.is(c[field], a[field])))
     ) {
       continue;
     }
@@ -59,6 +59,7 @@ export function revertRowsChange<T>(
   after: readonly T[],
   current: T[],
   getKey: (row: T, index: number) => unknown,
+  overwrite = false,
 ): T[] {
   if (current === after) {
     return before;
@@ -114,8 +115,10 @@ export function revertRowsChange<T>(
         !c.has(key)
           ? (beforeRow as T)
           : b.has(key) && a.has(key)
-            ? revertRow(beforeRow as T, afterRow as T, row as T)
-            : (row as T),
+            ? revertRow(beforeRow as T, afterRow as T, row as T, overwrite)
+            : overwrite && b.has(key)
+              ? (beforeRow as T)
+              : (row as T),
       );
     }
     // 足す行(extra)は直前の行(anchor)にはならないので、入れ子は 1 段だけ。
@@ -130,4 +133,42 @@ export function revertRowsChange<T>(
     }
   }
   return result.length === current.length && result.every((row, index) => row === current[index]) ? current : result;
+}
+
+/**
+ * 追加(2.8.1 / 総点検 V4-03): 描いてある行(`base`)から作った変更(`base` → `next`)を、渡したがまだ描かれていない行(`current`)へ
+ * 重ねた行を返す。同じ項目は後の変更(`next`)の値。行を対応づけられないとき(キーの無い表で行の数が違う・キーが重なっている)は
+ * `next` をそのまま返す。
+ */
+export function reapplyRowsChange<T>(
+  base: readonly T[],
+  next: T[],
+  current: T[],
+  getKey: ((row: T, index: number) => unknown) | undefined,
+): T[] {
+  if (current === base || current === next) {
+    return next;
+  }
+  // 行の数が同じなら、変わった行だけを見ます(100 万行でキーの表を作らない)。変わった行の位置のキーがそろわなければ下へ。
+  if (base.length === next.length && base.length === current.length) {
+    const result = current.slice();
+    let aligned = true;
+    for (let index = 0; aligned && index < next.length; index += 1) {
+      const nextRow = next[index] as T;
+      const baseRow = base[index] as T;
+      if (nextRow === baseRow) {
+        continue;
+      }
+      const currentRow = current[index] as T;
+      if (getKey) {
+        const key = getKey(baseRow, index);
+        aligned = Object.is(getKey(nextRow, index), key) && Object.is(getKey(currentRow, index), key);
+      }
+      result[index] = revertRow(nextRow, baseRow, currentRow, true);
+    }
+    if (aligned) {
+      return result;
+    }
+  }
+  return getKey ? revertRowsChange(next, base, current, getKey, true) : next;
 }

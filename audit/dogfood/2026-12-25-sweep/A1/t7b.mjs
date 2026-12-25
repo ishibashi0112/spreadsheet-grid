@@ -1,0 +1,8 @@
+import {T,runAll,cell,probe,snap} from './lib.mjs';
+const V='[NaN,-1,1.5,Infinity,1e9,-Infinity]';
+T('nan-scroll',async p=>p.evaluate(async()=>{const out={};const errs=[];const ce=console.error;console.error=(...a)=>{errs.push(String(a[0]).slice(0,60)+a.slice(1,3).join(','));};
+for(const n of ['scrollToRow','scrollToCell','scrollToCell2','setScrollPosition','setActiveCell','selectCell','selectRange','startEditing','openCellNote'])for(const v of [NaN,-1,1.5,Infinity,1e9,-Infinity]){mountGrid({rows:mk(1000),columns:ck(5),rowKeyGetter:rk,cellNotes:[],onCellNotesChange(){}});await wait(60);const h=G.ref.current;errs.length=0;let e='';try{const o={scrollToRow:()=>h.scrollToRow(v),scrollToCell:()=>h.scrollToCell(v,2),scrollToCell2:()=>h.scrollToCell(2,v),setScrollPosition:()=>h.setScrollPosition({top:v,left:v}),setActiveCell:()=>h.setActiveCell(v,1),selectCell:()=>h.selectCell(v,1),selectRange:()=>h.selectRange({start:{row:v,col:0},end:{row:3,col:v}}),startEditing:()=>h.startEditing(v,1),openCellNote:()=>h.openCellNote(v,1)};o[n]();}catch(x){e=x.message}await wait(80);
+const cells=document.querySelectorAll('.ssg-body-cell').length;const ac=JSON.stringify(h.getActiveCell?.());const sel=JSON.stringify(h.getSelection?.());
+if(e||errs.length||cells<20||/null|\.5/.test(ac+sel))out[n+':'+v]=[e,errs.slice(0,2),cells,ac,sel,window.__crash?.slice(0,80)];G.unmount();window.__crash=null}
+console.error=ce;return out}),{max:6000,nerr:4,timeout:60000});
+runAll();

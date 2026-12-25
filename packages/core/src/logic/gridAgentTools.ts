@@ -101,6 +101,7 @@ import { exportInternalsOf } from './exportInternals';
 import { formatCellClipboardText } from './selectLabels';
 import { getCellValue } from '../utils/permissions';
 import type { GridColumn as UnboundGridColumn } from '../model/gridTypes.unbound';
+import { valueText } from '../utils/valueText';
 
 // 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
 declare const process: { env: { NODE_ENV?: string } };
@@ -336,7 +337,7 @@ const valueSignature = (value: unknown): string => {
       return 'o';
     }
   }
-  return `${typeof value}${JSON.stringify(String(value))}`;
+  return `${typeof value}${JSON.stringify(valueText(value))}`;
 };
 // read_rows / read_changes の start と count の形の誤り(省く・null は既定)。
 const readRangeError = (args: Record<string, unknown>): string | null => {
@@ -438,6 +439,8 @@ const MAX_FIND_GROUPS = 100;
 //   変更(2.7.1): 読み込みは回数ではなく、進まなくなったら(続けて MAX_STALLED_LOADS 回)か時間で止めます。
 const MAX_STALLED_LOADS = 3;
 const MAX_FIND_MS = 120_000;
+// 追加(2.8.1 / 総点検 V1-12): 読んでいる途中で表が変わったとき、初めから読み直す回数の上限。
+const MAX_FIND_RESTARTS = 5;
 const VIEW_KEYS_CHUNK = 1_000;
 
 // 道具の入力を読みます(JSON の文字なら読む)。
@@ -1020,7 +1023,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       return '';
     }
     if (select?.multiple && Array.isArray(cell.value)) {
-      return cell.value.map((item) => cut(select.labels.get(String(item)) ?? String(item)));
+      return cell.value.map((item) => cut(select.labels.get(valueText(item)) ?? valueText(item)));
     }
     if (select && !select.multiple && cell.value !== null && cell.value !== undefined && cell.value !== '') {
       return cut(select.labels.get(String(cell.value)) ?? cell.text);
@@ -1051,7 +1054,7 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
       }
       try {
         const value = read(row as T);
-        return Array.isArray(value) ? value.map((item) => cut(String(item ?? ''))) : cut(String(value ?? ''));
+        return Array.isArray(value) ? value.map((item) => cut(valueText(item))) : cut(valueText(value));
       } catch (caught) {
         if (process.env.NODE_ENV !== 'production') {
           console.error(caught);
@@ -2675,6 +2678,10 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
         const levels: (number | null)[] = [];
         const shownOnly: boolean[] = [];
         let columns: GridExportData['columns'];
+        // 追加(2.8.1 / 総点検 V1-12): サーバーから読み込んで待つ間に、取り直し・条件の変化・編集で行が変わったら、前に読んだ行と
+        //   混ざらないように初めから読み直します(混ざった件数や合計を「正確」と返していた)。
+        let revision: object | undefined;
+        let restarts = 0;
         for (let stalled = 0; ; ) {
           const target = getTarget();
           if (!target) {
@@ -2688,6 +2695,23 @@ export const createGridAgentTools = <T extends object,>(options: GridAgentToolsO
           if (isExportMissing(read)) {
             return fail(NO_EXPORT);
           }
+          const readRevision = exportInternalsOf(read)?.revision;
+          if (revision !== undefined && readRevision !== revision) {
+            restarts += 1;
+            if (restarts > MAX_FIND_RESTARTS || Date.now() > deadline || signal?.aborted) {
+              return fail('The table kept changing while its rows were being read, so nothing was counted. Try again in a moment.');
+            }
+            for (const list of [rows, rowObjects, keys, levels, shownOnly]) {
+              list.length = 0;
+            }
+            stalled = 0;
+            // 新しい行が描かれてから読みます(待つ間にまた変われば、次に読んだときの印がこれと違う)。
+            revision = readRevision;
+            await waitForRender(signal);
+            await waitForLoaded(getTarget, signal);
+            continue;
+          }
+          revision = readRevision;
           columns = read.columns;
           const objects = rowObjectsOf(target, read);
           read.rows.forEach((row, index) => {

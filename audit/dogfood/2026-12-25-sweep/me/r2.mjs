@@ -1,0 +1,30 @@
+import { open, unexpectedPageErrors, cell, waitIdle } from '/home/user/spreadsheet-grid/audit/harness/pw.mjs';
+const names = (p, n = 8) => p.evaluate((k) => window.__rows().slice(0, k).map((r) => `${r.id}:${r.name}/${r.qty}`), n);
+const only = process.argv[2]?.split(',');
+const run = async (id, q, sc, fn) => { if (only && !only.includes(id)) return; const { page, pageErrors, close } = await open(sc, { query: q }); try { await fn(page); } catch (e) { console.log(id, 'SCRIPT', e.message.split('\n')[0]); } const e = [...new Set(unexpectedPageErrors(pageErrors).map((s) => s.slice(0, 140)))].slice(0, 3); if (e.length) console.log(id, 'errors', e); await close(); };
+const std = { enableContextMenu: 'standard', getContextMenuItems: undefined };
+// H5: 親が rows を遅れて入れる。続けた 2 つの編集
+for (const d of [5, 40, 300]) await run('H5', 'n=30', 'basic', async (p) => { await p.evaluate((ms) => window.__setProps({ onRowsChange: (next) => setTimeout(() => window.__setRows(next), ms) }), d); await waitIdle(p, 200);
+  await cell(p, 1, 'name').click(); await p.keyboard.type('A1'); await p.keyboard.press('Enter'); await p.keyboard.type('A2'); await p.keyboard.press('Enter'); await p.keyboard.type('A3'); await p.keyboard.press('Enter'); await waitIdle(p, 900); console.log(`H5 遅れ ${d}ms`, await names(p, 5)); });
+// H6: structuralSharing 相当 = 変わっていない行は前の参照、配列は新しいもの
+await run('H6', 'n=30&tc=1', 'basic', async (p) => { await p.evaluate(() => { const share = (prev, next) => next.map((r, i) => { const o = prev[i]; if (!o) return r; const keys = Object.keys(r); return keys.every((k) => Object.is(o[k], r[k])) ? o : { ...r }; }); window.__setProps({ onRowsChange: (next) => setTimeout(() => window.__setRows(share(window.__rows(), next)), 0) }); }); await waitIdle(p, 200);
+  await cell(p, 1, 'name').click(); await p.keyboard.type('A1'); await p.keyboard.press('Enter'); await waitIdle(p, 300); console.log('H6', await names(p, 3), '未保存', await p.evaluate(() => window.__grid.getChanges().rows.length)); await p.keyboard.press('Control+Z'); await waitIdle(p, 200); console.log('H6 元に戻す', await names(p, 3)); });
+// H7: 入力行の下書き中に右クリックで行を消す
+await run('H7', 'n=5&tc=rows&nr=1', 'basic', async (p) => { await p.evaluate((s) => window.__setProps(s), std); await waitIdle(p, 200); await cell(p, 5, 'name').click(); await p.keyboard.type('新規'); await p.keyboard.press('Tab'); await waitIdle(p, 100);
+  await cell(p, 1, 'name').click({ button: 'right' }); await p.locator('[role=menuitem]', { hasText: '行を削除' }).click(); await waitIdle(p, 300); console.log('H7', await names(p, 8), await p.evaluate(() => { const c = window.__grid.getChanges(); return { added: c.addedCount, removed: c.removedCount, rows: c.rows.length }; })); });
+await run('H7b', 'n=5&tc=rows&nr=1', 'basic', async (p) => { await cell(p, 5, 'name').click(); await p.keyboard.type('新規'); await p.keyboard.press('Tab'); await waitIdle(p, 100);
+  await p.evaluate(() => { window.__grid.deleteRows([2]); window.__grid.commitNewRow(); }); await waitIdle(p, 300); console.log('H7b 2 を消したはず', await names(p, 8)); });
+// H8: 親が描く前に asSaved
+await run('H8', 'n=5&tc=1', 'basic', async (p) => { await p.evaluate(() => window.__setProps({ onRowsChange: (next) => { setTimeout(() => window.__setRows(next), 20); } })); await waitIdle(p, 200); await cell(p, 1, 'name').click(); await p.keyboard.type('A1'); await p.keyboard.press('Enter');
+  await p.evaluate(() => window.__grid.applyRows((prev) => prev.map((r) => r.id === 4 ? { ...r, qty: 777 } : r), { asSaved: true })); await waitIdle(p, 400); console.log('H8', await names(p, 5), '未保存', await p.evaluate(() => window.__grid.getChanges().rows.length)); });
+// H3: 引いている途中に並びが変わる
+await run('H3', 'n=30', 'basic', async (p) => { await p.evaluate(() => window.__setProps({ fillHandle: true })); await waitIdle(p, 200); await cell(p, 2, 'name').click(); await waitIdle(p, 200); const h = await p.locator('.ssg-fill-handle').first().boundingBox(); const t = await cell(p, 4, 'name').boundingBox();
+  await p.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await p.mouse.down(); await p.mouse.move(t.x + 20, t.y + 5, { steps: 5 }); await p.mouse.move(t.x + 20, t.y + 12, { steps: 3 }); await waitIdle(p, 100);
+  await p.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'id', direction: 'desc' }] })); await waitIdle(p, 300); await p.mouse.move(t.x + 21, t.y + 12); await p.mouse.up(); await waitIdle(p, 300);
+  console.log('H3 引いたのは id 3 → 4,5。変わった行', await p.evaluate(() => window.__rows().filter((r) => r.name !== 'item-' + String(r.id).padStart(6, '0')).map((r) => `${r.id}:${r.name}`))); });
+// V3-02: メモを書いている間に行が消える
+await run('V3-02', 'n=30', 'basic', async (p) => { await p.evaluate(() => { let notes = []; window.__setProps({ cellNotes: notes, onCellNotesChange: (n) => { notes = n; window.__notes = n; window.__setProps({ cellNotes: n }); } }); }); await waitIdle(p, 200); await cell(p, 8, 'name').click(); await p.keyboard.press('Shift+F2'); await p.locator('textarea').waitFor(); await p.keyboard.type('大事なメモ'); await p.evaluate(() => window.__setRows(window.__rows().slice(0, 5))); await waitIdle(p, 400); console.log('V3-02 メモ', await p.evaluate(() => JSON.stringify(window.__notes ?? null))); });
+await run('H10', 'n=30&tc=1', 'basic', async (p) => { await p.evaluate((s) => window.__setProps(s), std); await waitIdle(p, 200);
+  for (const [r, t] of [[0, 'AAA'], [1, 'BBB'], [6, 'ZZZ']]) { await cell(p, r, 'name').click(); await waitIdle(p, 60); await p.keyboard.type(t); await p.keyboard.press('Enter'); await waitIdle(p, 150); }
+  await cell(p, 0, 'name').click(); await waitIdle(p, 100); await cell(p, 1, 'name').click({ modifiers: ['Shift'] }); await waitIdle(p, 100); console.log('H10 選択', await p.evaluate(() => JSON.stringify(window.__grid.getSelection()))); await cell(p, 6, 'name').click({ button: 'right' }); await waitIdle(p, 250);
+  const it = p.locator('[role=menuitem]', { hasText: '選択範囲の変更を取り消す' }); console.log('H10 項目', await it.count()); if (await it.count()) await it.click(); await waitIdle(p, 200); console.log('H10 後', await names(p, 8)); });

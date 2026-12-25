@@ -1,0 +1,32 @@
+// @ts-nocheck
+import { it } from 'vitest';
+import { log } from './log';
+import { buildTreeStructure, resolveTreeVisibility, resolveTreeAggregates, layoutTree, flattenTree, createTreeOpenResolver, collectClosedTreeRowKeys, collectTreeAncestors, describeTreeStructureProblems } from '../logic/treeData';
+import { createRowPipelineResolver } from '../engine/rowPipeline';
+let seed = Number(process.env.SEED ?? 17); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; const ri = (n) => Math.floor(rnd() * n); const pick = (a) => a[ri(a.length)];
+const cols = [{ key: 'v', title: 'v', width: 9, aggFunc: 'sum' }, { key: 'w', title: 'w', width: 9, aggFunc: 'max' }, { key: 'x', title: 'x', width: 9, aggFunc: ({ values, rows }) => rows.map((r) => r.id).join('/') }];
+it('tree ref', () => {
+  const E = {}; const add = (k, ex) => { (E[k] ??= { n: 0, ex: [] }).n++; if (E[k].ex.length < 2) E[k].ex.push(ex); }; let n = 0;
+  for (let t = 0; t < 8000; t++) {
+    const N = 1 + ri(14); const ids = Array.from({ length: N }, (_, i) => rnd() < 0.03 ? 0 : i); let rows = ids.map((id) => ({ id, p: rnd() < 0.3 ? null : rnd() < 0.06 ? 99 : rnd() < 0.05 ? id : ri(N), v: pick([1, 2, null, 5]), w: pick([1, 3, '', 7]) })); let prev = null;
+    for (let k = 0; k < 4; k++) { n++;
+      if (k) { rows = rows.slice(); const i = ri(rows.length); const r = rnd(); if (r < 0.4) rows[i] = { ...rows[i], v: ri(9) }; else if (r < 0.7) rows[i] = { ...rows[i], p: pick([null, '', undefined, ri(N), rows[i].id]) }; else if (r < 0.85) rows.push({ id: 20 + k, p: ri(N), v: 1, w: 2 }); else if (rows.length > 1) rows.splice(i, 1); }
+      const S = buildTreeStructure(rows, (r) => r.id, (r) => r.p, prev); const F = buildTreeStructure(rows, (r) => r.id, (r) => r.p); prev = S;
+      for (const f of ['parent', 'depth', 'childCount']) if (String(S[f]) !== String(F[f])) add('incr ' + f, [rows, String(S[f]), String(F[f])]);
+      // 参照: 親 = 最初の同じキー。循環は一番前の行で切る
+      const first = new Map(); rows.forEach((r, i) => first.has(r.id) || first.set(r.id, i)); const par = rows.map((r) => r.p == null || r.p === '' ? -1 : first.get(r.p) ?? -1);
+      for (let i = 0; i < rows.length; i++) { let x = par[i], c = 0; while (x !== -1 && x !== i && c++ < 50) x = par[x]; if (x === i) par[i] = -1; }
+      if (String(par) !== String(Array.from(F.parent))) add('parent', [rows.map((r) => [r.id, r.p]), par, Array.from(F.parent)]);
+      const kids = (i) => rows.map((_, j) => j).filter((j) => par[j] === i);
+      const m = rnd() < 0.4 ? null : Int32Array.from(rows.map((_, i) => i).filter(() => rnd() < 0.3)); const vis = resolveTreeVisibility(S, m);
+      const M = new Set(m ?? rows.keys()); if (m) { const down = (i) => kids(i).forEach((j) => { M.add(j); down(j); }); [...m].forEach(down); } const I = new Set(M); for (const i of M) { let x = par[i]; while (x !== -1) { I.add(x); x = par[x]; } }
+      if (vis.matchedCount !== M.size) add('matchedCount', [rows, M.size, vis.matchedCount]); if (String([...vis.includedOrder].sort((a, b) => a - b)) !== String([...I].sort((a, b) => a - b))) add('included', [rows, [...I], [...vis.includedOrder]]);
+      const agg = resolveTreeAggregates(S, vis, cols); const leaves = (i) => kids(i).length === 0 ? (M.has(i) ? [i] : []) : kids(i).flatMap(leaves);
+      for (const i of I) if (kids(i).length) { const l = leaves(i); const a = agg.get(i); const nums = l.map((j) => rows[j].v).filter((v) => v != null); const mx = l.map((j) => rows[j].w).filter((v) => v !== ''); const want = [nums.length ? nums.reduce((p, q) => p + q, 0) : null, mx.length ? Math.max(...mx) : null]; if (!a || (a.v ?? null) !== want[0] && !(want[0] === null && a.v === 0) || (a.w ?? null) !== want[1] || a.x.split('/').sort().join() !== l.map((j) => String(rows[j].id)).sort().join()) add('agg', [rows, i, a, want, l]); }
+      const so = Int32Array.from([...vis.includedOrder].sort(() => rnd() - 0.5)); const L = layoutTree(S, vis, so); const open = rows.map(() => rnd() < 0.7); const D = flattenTree(L, (i) => open[i]); const pos = new Map([...so].map((x, i) => [x, i])); const out = []; const walk = (list) => list.filter((j) => I.has(j)).sort((a, b) => pos.get(a) - pos.get(b)).forEach((j) => { out.push(j); if (open[j]) walk(kids(j)); }); walk(kids(-1)); if (String(out) !== String([...D.order])) add('flat', [rows, out, [...D.order]]);
+    }
+  }
+  log('n', n); for (const k in E) log(k, E[k].n, ...E[k].ex);
+});
+it('deep', () => { for (const [name, N, f] of [['chain', 10000, (i) => i ? i - 1 : null], ['chain', 300000, (i) => i ? i - 1 : null], ['reverse chain', 300000, (i) => i < 299999 ? i + 1 : null], ['one big cycle', 300000, (i) => (i + 1) % 300000], ['star', 300000, (i) => i ? 0 : null]]) { const rows = Array.from({ length: N }, (_, i) => ({ id: i, p: f(i), v: 1, w: i })); const t0 = performance.now(); try { const S = buildTreeStructure(rows, (r) => r.id, (r) => r.p); const vis = resolveTreeVisibility(S, null); const v2 = resolveTreeVisibility(S, Int32Array.from([N - 1])); const a = resolveTreeAggregates(S, vis, cols.slice(0, 2)); const L = layoutTree(S, vis, vis.includedOrder); const D = flattenTree(L, () => true); const D2 = flattenTree(L, () => false); collectTreeAncestors(S, N - 1); log(name, N, 'ms', Math.round(performance.now() - t0), 'cycle', S.cycleCount, 'maxDepth', S.depth.reduce((x, y) => Math.max(x, y), 0), D.order.length, D2.order.length, v2.includedOrder.length, a.size); } catch (e) { log(name, N, 'THROW', String(e)); } } 
+  const N = 10000, rows = Array.from({ length: N }, (_, i) => ({ id: i, p: i ? i - 1 : null, v: 1, w: i })); const t0 = performance.now(); resolveTreeAggregates(buildTreeStructure(rows, (r) => r.id, (r) => r.p), resolveTreeVisibility(buildTreeStructure(rows, (r) => r.id, (r) => r.p), null), cols); log('自前の集計 + 1 万段', Math.round(performance.now() - t0), 'ms'); });

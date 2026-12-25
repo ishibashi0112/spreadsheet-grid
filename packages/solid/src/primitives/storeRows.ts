@@ -43,6 +43,10 @@
 //   戻す → 別の行を編集)。写して渡した行を控え、渡し直すときは控えた写しを渡します。
 //   写すのは「前に渡して、その後の編集で外れた行」だけにしました(これまでは今の行に無い行すべて。利用者の action の中の書き込みが
 //   保留の間は、今の行を写して渡すとその書き込みを古い値で上書きしていた)。
+//
+//   修正(2.8.1 / 2.8.0 の総点検 V1-13): 同じことが、行の中の配列とオブジェクト(複数選択の値など)でも起きていました(行は
+//   新しいオブジェクトでも、中の配列が store が前に持っていたものだと値が戻らない。直す → 行を消す → 変更を取り消す)。行の中の
+//   値も行と同じく、編集で外れたら控え、戻すときに写して渡します。
 import { $PROXY, $TRACK, createMemo, createRoot, deep, getOwner, onCleanup, runWithOwner, snapshot, untrack } from 'solid-js';
 
 // store のプロキシか(Solid の store のプロキシは $PROXY を持つ)。
@@ -208,19 +212,53 @@ export type PlainRows<T> = {
   prepareEmit: (rows: T[]) => T[];
 };
 
-// 行を写します(ふつうのオブジェクトと配列だけ。中の値はそのまま)。store が包まない値(クラスのインスタンスなど)は写さない。
-const copyRow = <T,>(row: T): T => {
-  if (Array.isArray(row)) {
-    return row.slice() as T;
+// store が包む値か(配列とふつうのオブジェクト)。クラスのインスタンスや Date / Map は包まず、同じものが残る。
+const isStoreValue = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
   }
-  if (typeof row !== 'object' || row === null) {
-    return row;
+  if (Array.isArray(value)) {
+    return true;
   }
-  const proto = Object.getPrototypeOf(row) as unknown;
-  if (proto !== Object.prototype && proto !== null) {
-    return row;
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
+};
+
+// 行の中の値を見る深さ(sameValue と同じ。輪になった値で終わらなくならないため)。
+const MAX_VALUE_DEPTH = 8;
+
+// 追加(2.8.1 / V1-13): 中にある配列とふつうのオブジェクトを、深いところまで集めます(自分は入れない)。
+const collectInnerValues = (value: object, into: Set<object>, depth = 0): void => {
+  for (const inner of Object.values(value) as unknown[]) {
+    if (isStoreValue(inner) && !into.has(inner)) {
+      into.add(inner);
+      if (depth < MAX_VALUE_DEPTH) {
+        collectInnerValues(inner, into, depth + 1);
+      }
+    }
   }
-  return Object.assign(Object.create(proto) as object, row) as T;
+};
+
+// 中の値を hand で置き換えた写しを返します。置き換えるものが無ければ、force でない限り同じものを返す。
+const copyWith = <V extends object>(value: V, hand: (inner: object) => object, force: boolean): V => {
+  let copy: Record<string, unknown> | null = null;
+  const create = () =>
+    (Array.isArray(value)
+      ? value.slice()
+      : Object.assign(Object.create(Object.getPrototypeOf(value) as object | null) as object, value)) as unknown as Record<string, unknown>;
+  if (force) {
+    copy = create();
+  }
+  for (const [key, inner] of Object.entries(value) as [string, unknown][]) {
+    if (isStoreValue(inner)) {
+      const handed = hand(inner);
+      if (handed !== inner) {
+        copy ??= create();
+        copy[key] = handed;
+      }
+    }
+  }
+  return (copy ?? value) as V;
 };
 
 export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainRows<T> {
@@ -236,6 +274,25 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
   const handedCopies = new WeakMap<object, unknown>();
   // 追加(2.7.1 / C2-03): グリッドの編集で行の並びから外れた行(store が前に持っていた行)と、最後に渡した配列(写す前)。
   const retired = new WeakSet<object>();
+  // 追加(2.8.1 / V1-13): 同じことを、行の中の配列とオブジェクトについて(外れた値と、写して渡した値)。
+  const retiredValues = new WeakSet<object>();
+  const handedValues = new WeakMap<object, object>();
+  // 行の中の値を渡す形にします(前に持っていた値は写し、写して渡した値はその写し、ほかはそのまま。中まで見る)。
+  const handValue = (value: object, depth: number): object => {
+    if (depth > MAX_VALUE_DEPTH) {
+      return value;
+    }
+    const known = handedValues.get(value);
+    if (known !== undefined) {
+      return known;
+    }
+    const wasRetired = retiredValues.delete(value);
+    const handed = copyWith(value, (inner) => handValue(inner, depth + 1), wasRetired);
+    if (handed !== value) {
+      handedValues.set(value, handed);
+    }
+    return handed;
+  };
   let lastEmitted: readonly unknown[] = [];
   // store を読んでいるか(signal のときは控えない。古い配列を持ち続けないため)。
   let storeMode = false;
@@ -252,10 +309,30 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
       emitted.shift();
     }
     const next = new Set<unknown>(rows);
-    for (const before of [lastEmitted, lastResult ?? []]) {
-      for (const row of before) {
-        if (!next.has(row) && typeof row === 'object' && row !== null) {
-          retired.add(row);
+    const held = new Set<unknown>(lastEmitted);
+    if (lastResult !== undefined && lastResult !== lastEmitted) {
+      for (const row of lastResult) {
+        held.add(row);
+      }
+    }
+    // 新しく入る行の中の値(外れた行と同じ値を持ち続けているものは、外れたと見なさない)。
+    const incomingValues = new Set<object>();
+    for (const row of next) {
+      if (!held.has(row) && isStoreValue(row)) {
+        collectInnerValues(row, incomingValues);
+      }
+    }
+    for (const row of held) {
+      if (next.has(row) || !isStoreValue(row)) {
+        continue;
+      }
+      retired.add(row);
+      const inner = new Set<object>();
+      collectInnerValues(row, inner);
+      for (const value of inner) {
+        if (!incomingValues.has(value)) {
+          retiredValues.add(value);
+          handedValues.delete(value);
         }
       }
     }
@@ -263,11 +340,15 @@ export function createPlainRows<T>(read: () => readonly T[] | undefined): PlainR
     let copied: T[] | null = null;
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index] as T;
-      if (typeof row !== 'object' || row === null) {
+      if (!isStoreValue(row)) {
         continue;
       }
-      if (retired.delete(row)) {
-        handedCopies.set(row, copyRow(row));
+      const wasRetired = retired.delete(row);
+      if (wasRetired || !held.has(row)) {
+        const copy = copyWith(row, (inner) => handValue(inner, 1), wasRetired);
+        if (copy !== row) {
+          handedCopies.set(row, copy);
+        }
       }
       const handed = (handedCopies.get(row) as T | undefined) ?? row;
       if (handed !== row) {

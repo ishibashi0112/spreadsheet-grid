@@ -62,11 +62,13 @@
 //   - autoHeight: true の列も計測対象外です(②-S3)。autoHeight 列は「幅固定 + 折り返し」が本来の姿で、
 //     autoSize は単一行幅で測るため、autoHeight 列を測ると長文を1行幅にし maxWidth で途切れる /
 //     極端に横長になります。consumer が選んだ width を維持し、折り返し(autoHeight 有効時)に委ねます。
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { formatCellText } from './cellText';
 import { mayBeMultiSelectColumn, resolveMultiSelectChipLabels } from './multiSelect';
 import { resolveColumnEditor } from './columnEditor';
+import { valueText } from '../utils/valueText';
 
 // ── レイアウト定数(GridBodyLayer / GridHeaderRow の style と同期) ──
 // セル: padding '0 10px'(=20) + borderRight 1px、box-sizing: border-box。
@@ -474,7 +476,7 @@ export function createColumnWidthAccumulator<T extends object>(
           ? aggregateLabelOf(aggregate)
           : multiSelectColumn[ci]
             ? formatCellText(columns[ci], getCellValue(row, columns[ci]), row)
-            : String(getCellValue(row, columns[ci]) ?? '');
+            : valueText(getCellValue(row, columns[ci]));
       if (rawText === '') {
         continue;
       }
@@ -721,7 +723,7 @@ export function createColumnWidthAccumulator<T extends object>(
           ),
         );
 
-        if (currentWidths[column.key] !== resolved) {
+        if (ownValue(currentWidths, column.key) !== resolved) {
           nextWidths[column.key] = resolved;
         }
       }

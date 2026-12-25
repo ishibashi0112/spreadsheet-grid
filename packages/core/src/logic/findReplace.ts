@@ -12,6 +12,7 @@ import { resolveColumnEditor } from './columnEditor';
 import { resolveCellParser } from './editorValues';
 import { isMultiSelectEditor } from './multiSelect';
 import { decideCellWrite, type ValidationLocaleText } from './validation';
+import { valueText } from '../utils/valueText';
 
 // 書かなかった理由: 変更できないセル / 置換できない種類の列(数値・日付・表示を書き換えた列など)/ 選択の列で候補に無い名前に
 //   なる / 入力の検査(`validationMode: 'reject'`)で断られる / 置き換えても値が変わらない(1.12.0 の実アプリの点検 RC4-06。
@@ -84,7 +85,7 @@ export const resolveCellReplacement = <T extends object,>(params: ResolveCellRep
     nextValue = resolveCellParser(column, separator)(nextText, row);
   } else if (editor.type === 'select' && !isMultiSelectEditor(editor)) {
     const options = selectOptionsOf(editor, row);
-    const current = value === null || value === undefined ? '' : String(value);
+    const current = value === null || value === undefined ? '' : valueText(value);
     const currentLabel = options.find((option) => option.value === current)?.label;
     // 探した文字が今の値の名前か値そのもののときだけ(valueFormatter で別の文字を出している列は書かない)。
     if (text !== currentLabel && text !== current) {

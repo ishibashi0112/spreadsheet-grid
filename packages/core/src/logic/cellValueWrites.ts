@@ -28,6 +28,7 @@ import {
   toMultiSelectValues,
 } from './multiSelect';
 import { decideCellWrite, getInvalidMessage, hasCellValidation, type ValidationLocaleText } from './validation';
+import { valueText } from '../utils/valueText';
 
 export type CellValueWriteDecision =
   // invalidMessage: 書くが、入力の検査('mark')に掛かる値のメッセージ。
@@ -47,7 +48,7 @@ export type ResolveCellValueWriteParams<T extends object> = {
 const isComputedColumn = <T extends object,>(column: GridColumn<T>): boolean =>
   column.getValue !== undefined && column.setValue === undefined;
 
-const toText = (value: unknown): string => (value === null || value === undefined ? '' : String(value));
+const toText = (value: unknown): string => (value === null || value === undefined ? '' : valueText(value));
 
 const DEFAULT_SEPARATOR = '、';
 

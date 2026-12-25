@@ -57,6 +57,7 @@ import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/int
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { usePopupSlots } from '../context/popupSlots';
 import { createOptionContent, optionRowClass, optionRowStyle } from './optionRows';
+import { valueText } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/valueText';
 
 type SelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -282,7 +283,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   };
 
   const highlightedOption = () => props.options[highlight()];
-  const shownText = () => highlightedOption()?.label ?? String(props.value ?? '');
+  const shownText = () => highlightedOption()?.label ?? valueText(props.value);
   const initialShownText = untrack(shownText);
   let disposed = false;
   onCleanup(() => {
@@ -373,7 +374,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                       option: option(),
                       index,
                       active: index === highlight(),
-                      selected: option().value === String(props.value ?? ''),
+                      selected: option().value === valueText(props.value),
                       match: null,
                     }));
                     const custom = () => content() !== undefined;

@@ -8,6 +8,7 @@
 //   反転 set: values は常に小さい側のみ(include=選択値 / exclude=非選択値)。巨大側は作りません。
 //   変更(差し込み式 段階 5): エンジン(createGridEngine)ではなく、描画側のフィルターの機能が作ります
 //   (React 版は features/filtering の useFilterPopoverContent)。
+import { ownValue } from '../utils/ownValue';
 import type {
   ColumnFilterUiType,
   ColumnFilterValue,
@@ -133,7 +134,7 @@ export const createFilterPopoverDerivedResolver = <T extends object,>() => {
     const isDateSetFilterColumn = openedFilterType === 'dateSet';
     const openedPopoverSelectOptions = memoOptions(isDateSetFilterColumn, openedFilterSelectOptions);
     const openedPopoverAllValues = memoAllValues(isDateSetFilterColumn, openedPopoverSelectOptions, openedFilterAllValues);
-    const openedSetFilterValue = openedFilterColumn ? columnFilters[openedFilterColumn.key] : undefined;
+    const openedSetFilterValue = openedFilterColumn ? ownValue(columnFilters, openedFilterColumn.key) : undefined;
     return {
       isDateSetFilterColumn,
       openedPopoverSelectOptions,
@@ -242,7 +243,7 @@ export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverC
   const buildComboDescriptorWithSet = (columnKey: string, setPart: SetPart): ColumnFilterValue | null => {
     const { openedFilterColumn, openedFilterType, columnFilters } = requireArgs();
     const filterType = openedFilterColumn?.key === columnKey ? openedFilterType : undefined;
-    const currentValue = columnFilters[columnKey];
+    const currentValue = ownValue(columnFilters, columnKey);
     // 変更(1.17.0 / 2 つの条件): 2 つ目の条件も残します。
     if (filterType === 'numberSet') {
       const condition = isNumberSetColumnFilterValue(currentValue) ? currentValue.condition : null;
@@ -425,7 +426,7 @@ export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverC
 
   // 複合列の set 部分を「現在の記述子」から取り出します(旧 kind:'set' 値が残っていれば取り込む)。
   const getComboColumnSetPart = (columnKey: string): SetPart => {
-    const currentValue = requireArgs().columnFilters[columnKey];
+    const currentValue = ownValue(requireArgs().columnFilters, columnKey);
     if (
       isNumberSetColumnFilterValue(currentValue) ||
       isTextSetColumnFilterValue(currentValue) ||
@@ -449,7 +450,7 @@ export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverC
     const columnKey = filterPopoverState.columnKey;
     const setPart = getComboColumnSetPart(columnKey);
     if (!hasCondition && !setPart) {
-      if (columnFilters[columnKey]) {
+      if (ownValue(columnFilters, columnKey)) {
         dispatch(gridActions.clearColumnFilter(columnKey));
       }
       return;

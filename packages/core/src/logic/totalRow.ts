@@ -13,6 +13,7 @@ import type { GridLocaleText } from '../model/gridTypes.core';
 import { DETAIL_TOGGLE_COLUMN_KEY } from './detailRow';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from './rowReorder';
 import { formatSelectionAggregateNumber } from './selectionAggregates';
+import { valueText } from '../utils/valueText';
 
 // 変更(英語対応): 合計行のラベルの既定は文言の表(localeText の totalRowLabel)へ移しました。
 
@@ -63,7 +64,7 @@ export const formatTotalRowCellText = <T extends object>(column: GridColumn<T>, 
   if (typeof value === 'number') {
     return formatTotalRowNumber(value);
   }
-  return String(value);
+  return valueText(value);
 };
 
 // 見出し(label)を出す列です。行ドラッグ / 展開トグルの合成列を除いた先頭列で、その列に値があるときは null

@@ -12,6 +12,7 @@ import { getCellValue } from '../utils/permissions';
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { formatEditorValueText } from './cellText';
 import { formatMultiSelectCellText, isMultiSelectEditor } from './multiSelect';
+import { valueText } from '../utils/valueText';
 
 // 追加(1.11.0 / 行ごとのエディタ): `clipboard: 'label'` の select エディタか(行で解決した editor を渡す)。
 // 変更(1.11.0 / 複数選択): 複数選択の列は含めません(読み替えは logic/multiSelect の parseMultiSelectText)。
@@ -83,7 +84,7 @@ export const formatCellClipboardText = <T extends object,>(
   if (multiText !== undefined) {
     return multiText;
   }
-  const text = String(value ?? '');
+  const text = valueText(value);
   const options = labelOptionsOf(column, row);
   if (options === undefined) {
     // 変更(1.11.0): datetime は画面と同じ 'YYYY-MM-DD HH:mm'(Excel が日時として読む。貼り戻しも読む)。

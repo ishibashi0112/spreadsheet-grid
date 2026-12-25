@@ -6,6 +6,7 @@
 //   - 派生値(dateSet の日付のキーへのまとめ直し・選ばれている値)とコマンド(チェック・すべて選択・検索の確定・条件の編集・
 //     適用・クリア)は core の engine/filterPopoverCommands。
 //   シェルにいつも置き(閉じている間は何も描かない)、集めた候補の控えを開き直したときに使います(React 版と同じ)。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { Show, createMemo, untrack } from 'solid-js';
 import {
   createFilterPopoverCommands,
@@ -216,7 +217,7 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
     if (!column) {
       return texts().filterCurrentNone;
     }
-    const rawValue = props.columnFilters[column.key];
+    const rawValue = ownValue(props.columnFilters, column.key);
     if (isSetColumnFilterValue(rawValue)) {
       return formatLocaleText(rawValue.mode === 'exclude' ? texts().filterCurrentExcluded : texts().filterCurrentSelected, {
         count: rawValue.values.length,
@@ -259,7 +260,7 @@ export function ColumnFilterPopoverHost<T extends object>(props: ColumnFilterPop
   );
   const customFilterValue = createMemo(() => {
     const key = openedOptionsKey();
-    return key === null ? undefined : readCustomFilterValue(props.columnFilters[key]);
+    return key === null ? undefined : readCustomFilterValue(ownValue(props.columnFilters, key));
   });
   const customFilterDraft = createMemo(() => {
     const draft = filterPopover.state()?.customDraft ?? null;

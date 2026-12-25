@@ -1,0 +1,10 @@
+// 人の操作: 入力行のエディタを開いたまま、別の行を右クリック→「行を削除」/「上に行を挿入」、外の削除ボタン
+import { open, api, sleep } from './lib.mjs';
+const S = () => { const c = grid.getChanges(); const rows = [...new Map([...document.querySelectorAll('.ssg-body-row:not([data-ssg-new-row]) [data-ssg-col-key="name"]')].map((e) => [e.closest('[data-row-key]')?.dataset.rowKey, e.innerText.trim()])).values()].join(); return JSON.stringify({ rows, upd: c.rows.map((r) => r.rowKey).join(), added: c.added?.map((x) => x.row.name).join(), removed: c.removed?.map((x) => x.rowKey).join() }); };
+const start = async (p) => { await p.evaluate(() => grid.focusNewRow()); await p.keyboard.type('draft'); };
+for (const [n, f] of Object.entries({
+  A_エディタ中_右クリック削除: async (p) => { await start(p); await p.click('[data-row-key="I2"] [data-ssg-col-key="name"]', { button: 'right' }); await sleep(100); await p.getByText('行を削除').click({ timeout: 2000 }); },
+  B_下書き中_ハンドルで削除: async (p) => { await start(p); await p.keyboard.press('Tab'); await sleep(100); await p.evaluate(() => grid.deleteRows(['I2'])); },
+  C_下書き中_setCellValuesと移動: async (p) => { await start(p); await p.keyboard.press('Tab'); await sleep(100); await p.evaluate(() => { grid.setCellValues([{ rowKey: 'I2', columnKey: 'qty', value: 999 }]); grid.setActiveCell({ row: 0, col: 1 }); }); },
+  D_削除してcommitNewRow: async (p) => { await start(p); await p.keyboard.press('Tab'); await sleep(100); await p.evaluate(() => { grid.deleteRows(['I2']); grid.commitNewRow(); }); },
+})) { await api('/api/reset', { n: 1000, m: 6 }); const { browser, page, errs } = await open('/items?manual&mode=state'); try { await page.waitForSelector('[data-row-key="I3"]', { timeout: 5000 }); await sleep(200); await f(page); await sleep(400); console.log(' ', n, await page.evaluate(S)); } catch (e) { console.log(' ', n, String(e).slice(0, 140).replace(/\n/g, ' '), errs[0]); } await browser.close(); }

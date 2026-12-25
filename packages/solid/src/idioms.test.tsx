@@ -818,8 +818,13 @@ describe('取り直しの間の操作(S5-21)', () => {
     expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
     // 押したセルへの移動は今までどおり届いた後に効く(S5-21)。
     expect(cellOf(view.container, 1, 'name')?.getAttribute('aria-selected')).toBe('true');
-    // 続けて打てば、届いた行の今のセルで編集が始まる。
+    // 変更(2.8.1 / 総点検 V3-03): 続けて打った残りは、同じ番号に届いた別の行へは入れない(案内だけ)。
     const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    fireEvent.keyDown(document.activeElement ?? shell, { key: 'y' });
+    await settle();
+    expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
+    // セルを選び直してから打てば、届いた行の今のセルで編集が始まる。
+    press(cellOf(view.container, 1, 'name') as HTMLElement);
     fireEvent.keyDown(document.activeElement ?? shell, { key: 'y' });
     await settle();
     const editor = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input') as HTMLInputElement;
@@ -964,6 +969,63 @@ describe('保存の action の後の取り直し(総点検 P5-02)', () => {
     view.unmount();
     return { whileSaving, whileRefetching, typed, arrived, fetches: fetches.length };
   };
+
+  // 追加(2.8.1 / 2.8.0 の総点検 S4-2): 直した行をそのまま setRows し、サーバーも同じ配列を返す形。
+  it.each([
+    ['latest', 'same'],
+    ['latest', 'fresh'],
+    ['plain', 'same'],
+  ] as const)('取り直しの間に直した値が、届いた後も残る(%s / サーバーは %s の配列)', async (mode, answer) => {
+    watchConsole();
+    const fetches: Array<ReturnType<typeof deferred<Row[]>>> = [];
+    let server = makeRows(5);
+    let refetch!: () => void;
+    const { container } = render(() => {
+      const [rows, setRows] = createSignal<Row[]>(async () => {
+        const request = deferred<Row[]>();
+        fetches.push(request);
+        return request.promise;
+      });
+      refetch = () => refresh(rows);
+      return (
+        <Loading fallback={<p class="fallback">読み込み中</p>}>
+          <SpreadsheetGrid<Row>
+            rows={mode === 'latest' ? latest(rows) : rows()}
+            columns={columns}
+            rowKeyGetter={(row) => row.id}
+            onRowsChange={(next) => {
+              server = next;
+              setRows(next);
+            }}
+          />
+        </Loading>
+      );
+    });
+    fetches[0]?.resolve(server);
+    await settle();
+    const text = (row: number) => cellOf(container, row, 'name')?.textContent;
+    const cell = cellOf(container, 0, 'name') as HTMLElement;
+    fireEvent.doubleClick(cell);
+    await settle();
+    const input = container.querySelector<HTMLInputElement>('.ssg-cell-editor input') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: '直した' } });
+    refetch();
+    flush();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await settle();
+    // 取り直しは 2 回走ることがある(refresh と、その間の setRows)ので、すべてに返す。
+    for (const request of fetches.slice(1)) {
+      request.resolve(answer === 'same' ? server : server.map((row) => ({ ...row })));
+    }
+    await settle();
+    expect(server[0]?.name).toBe('直した');
+    expect(text(0)).toBe('直した');
+    // 続けて別の行を直しても、両方残る。
+    editTo(container, 1, '次も直した');
+    await settle();
+    expect([text(0), text(1)]).toEqual(['直した', '次も直した']);
+    expect([server[0]?.name, server[1]?.name]).toEqual(['直した', '次も直した']);
+  });
 
   it('rows() は取り直しが届くまで保存した値のまま、その間も打てる', async () => {
     watchConsole();

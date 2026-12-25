@@ -1,0 +1,7 @@
+import { open, w, done, cell } from './lib.mjs'
+const kind = process.argv[2] ?? 'solid'
+const p = await open(kind === 'solid' ? 'show' : 'key&strict=0'); await w(p, 900); const cdp = await p.context().newCDPSession(p); await cdp.send('Performance.enable')
+const m = async () => { for (let i = 0; i < 3; i++) { await cdp.send('HeapProfiler.collectGarbage'); await w(p, 200) } const x = await cdp.send('Performance.getMetrics'); return x.metrics.filter((y) => ['Nodes', 'JSEventListeners', 'JSHeapUsedSize'].includes(y.name)).map((y) => (y.name === 'JSHeapUsedSize' ? (y.value / 1e6).toFixed(1) + 'MB' : y.name[0] + y.value)).join(' ') }
+const cyc = (k) => kind === 'solid' ? p.evaluate(async (k) => { for (let i = 0; i < k; i++) { window.__on(false); window.__flush(); await new Promise(requestAnimationFrame); window.__on(true); window.__flush(); await new Promise((r) => setTimeout(r, 60)) } }, k) : p.evaluate(async (k) => { for (let i = 0; i < k; i++) { window.__key((x) => x + 1); await new Promise((r) => setTimeout(r, 80)) } }, k)
+console.log(await m()); for (const k of [10, 40, 40, 80]) { await cyc(k); await w(p, 800); console.log('+' + k, await m()) }
+if (kind === 'solid') { await p.evaluate(() => { window.__on(false); window.__flush() }); await w(p, 1500); console.log('外した後', await m()) } await done()

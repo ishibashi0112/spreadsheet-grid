@@ -1,0 +1,5 @@
+const { open, done } = require('./lib.cjs')
+;(async()=>{ for (const prod of [true,false]) for (const g of ['','1']) for (const how of ['expr']) { const h = await open(`t=plainerr&g=${g}&how=${how}`,{prod,page:'ext.html'}).catch(e=>console.log('open',e.message.slice(0,80))); if(!h) continue; const {page,ev}=h; 
+ await ev(()=>{ T.setRows((r)=>r.map((x,i)=>i===2?{...x,dept:'X'}:x)); T.flush() }).catch(()=>{}); await h.wait(200)
+ const s=()=>ev(()=>document.querySelector('#main').innerHTML.slice(0,110)); const a=await s(); await ev(()=>{T.on=''}); const o=[]; for(let i=0;i<2;i++){ if(await page.locator('#retry').count()) await page.locator('#retry').click(); await h.wait(200); o.push(await s()) }
+ console.log(prod?'prod':'dev','grid='+g,how,'\n ',a,'\n ',o.join('\n  '), h.cons.map(x=>x.join(' ').slice(0,200))); await h.close() } await done()})()

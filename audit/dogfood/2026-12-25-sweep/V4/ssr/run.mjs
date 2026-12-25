@@ -1,0 +1,2 @@
+import { createServer } from 'vite'; import fs from 'node:fs'
+const v = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' }); const m = await v.ssrLoadModule('/src/server.tsx'); fs.writeFileSync('ssr/out.json', JSON.stringify(m.all())); await v.close()

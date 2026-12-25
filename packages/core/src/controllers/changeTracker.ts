@@ -47,6 +47,7 @@ import {
 } from '../logic/changeTracking';
 import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
 import { isSameCellValue } from '../logic/multiSelect';
+import { createEmittedRowsLedger } from '../logic/emittedRows';
 import type { RowDiffer } from './rowDiffer';
 import type { BaselineIndex, RowDiffResult } from '../logic/rowDiff';
 
@@ -91,6 +92,8 @@ export type ChangeTracker<T extends object> = {
   align: (args: ChangeTrackerArgs<T>) => ChangeTrackerSnapshot;
   // historyController の onGridRowsChange(グリッドが出した変更の前後の rows)。
   noteGridRowsChange: (prev: readonly T[], next: readonly T[]) => void;
+  // 追加(2.8.1 / 点検アプリの確かめ直し): historyController の onOutsideRowsChange(applyRows の undoable: false / asSaved)。
+  noteOutsideRowsChange: (prev: readonly T[], next: readonly T[]) => void;
   // 描画用: 今の rows にある行の控え(無ければ undefined)。変わると別の参照になる。
   getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
   // 追加(1.9.0 の点検 T1-04 / T3-05): 今の rows にある未保存の行のキー(ツリーデータの閉じた親の行番号の点。件数と同じ控え)。
@@ -167,12 +170,18 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   let lastBaseline: readonly T[] | undefined;
   // グリッドが出して、親がまだ描いていない変更(その rows と、変更を足した控え)。settled = rows の変わらない描き直し
   //   (か 0ms の待ち)の後も来ていない(親が採らなかったか、後で渡す)。settled の間は見せない。
-  let pending: {
+  //   変更(2.8.1 / 総点検 V4-03・A3-01): 続けて渡した変更を順に控えます(親が 1 つずつ遅れて描く・行を写して入れる)。
+  type PendingChange = {
     rows: readonly T[];
     records: UnsavedRecords;
     rowChanges: RowChangeRecords<T>;
     settled: boolean;
-  } | null = null;
+  };
+  const emitted = createEmittedRowsLedger<T, PendingChange>();
+  // 最後に渡した、まだ描かれていない変更。
+  const getPending = (): PendingChange | null => emitted.last()?.data ?? null;
+  // 最後に採る前の控え(採ったことを取り消すとき = Solid 版の楽観の行が同じ処理の中で戻ったとき)。
+  let beforeAdopt: { records: UnsavedRecords; rowChanges: RowChangeRecords<T> } | null = null;
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let snapshot: ChangeTrackerSnapshot = { version: 0, ...ZERO_SNAPSHOT_COUNTS };
   let lastNotified: SnapshotCounts = { ...ZERO_SNAPSHOT_COUNTS };
@@ -263,7 +272,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   };
 
   const clearAll = () => {
-    pending = null;
+    emitted.clear();
     baselinePending = null;
     clearSettleTimer();
     if (records.size === 0 && isRowChangeRecordsEmpty(rowChanges)) {
@@ -275,12 +284,13 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
   };
 
   // 見せる rows と控え(待ちを見せている間はそれ。onRowsChange の中で呼んでも新しい値)。
-  const current = (): { rows: readonly T[]; records: UnsavedRecords; rowChanges: RowChangeRecords<T> } =>
-    isBaselineMode()
-      ? diffView()
-      : pending !== null && !pending.settled
-        ? pending
-        : { rows: args?.rows ?? [], records, rowChanges };
+  const current = (): { rows: readonly T[]; records: UnsavedRecords; rowChanges: RowChangeRecords<T> } => {
+    if (isBaselineMode()) {
+      return diffView();
+    }
+    const pending = getPending();
+    return pending !== null && !pending.settled ? pending : { rows: args?.rows ?? [], records, rowChanges };
+  };
 
   // 追加(1.13.0): baseline と比べるとき(update の続き)。突き合わせのランナーへ渡します。
   // 変更(2.0.2 / 総点検 P1-01): 1.8.0 の控えと待ちは捨てずに裏で追い続けます(followGridRows。baseline を外すと、その控えで
@@ -294,7 +304,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
         baselinePending = null;
         clearSettleTimer();
       }
-    } else if (pending === null) {
+    } else if (getPending() === null) {
       clearSettleTimer();
     }
     if (differ === null) {
@@ -316,6 +326,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     args = next;
     if (!isEnabled()) {
       lastRows = next.rows;
+      emitted.follow(next.rows);
       lastBaseline = undefined;
       clearAll();
       return;
@@ -326,8 +337,12 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       rowChanges = createRowChangeRecords<T>();
       rowsDropped = true;
     }
-    if (next.trackRows !== true && pending !== null && !isRowChangeRecordsEmpty(pending.rowChanges)) {
-      pending.rowChanges = createRowChangeRecords<T>();
+    if (next.trackRows !== true) {
+      for (const { data } of emitted.entries()) {
+        if (!isRowChangeRecordsEmpty(data.rowChanges)) {
+          data.rowChanges = createRowChangeRecords<T>();
+        }
+      }
     }
     const rowKeyGetter = next.rowKeyGetter as (row: T, index: number) => GridRowKey;
     const columnsChanged = next.columns !== trackedColumnsSource;
@@ -337,7 +352,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       const resolved = resolveTrackedColumns(next.columns);
       // 変更(1.8.0 の別視点のレビュー CT-R3): columns から外した列の控えは捨てずに数え続けます(前の列の定義で比べる。
       //   戻すと印も戻る)。外している間に捨てると、直した値が保存も未保存の印もされないまま残っていました。
-      if (records.size > 0 || pending !== null) {
+      if (records.size > 0 || getPending() !== null) {
         for (const [columnKey, column] of trackedColumns) {
           if (!resolved.has(columnKey) && isColumnInRecords(columnKey)) {
             resolved.set(columnKey, column);
@@ -395,22 +410,44 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     rowKeyGetter: (row: T, index: number) => GridRowKey,
     columnsChanged: boolean,
   ): boolean | null => {
-    const rowsChanged = next.rows !== lastRows;
+    const pending = getPending();
+    const follow = emitted.follow(next.rows);
+    const rowsChanged = follow.kind !== 'unchanged';
     let fromGrid = !rowsChanged;
-    if (pending !== null) {
-      if (!rowsChanged) {
-        // グリッドだけが描き直した(親はまだ rows を変えていない)。
+    // 見せていなかった変更を採ったら、件数が同じでも描画に読み直させます。
+    let adoptedHidden = false;
+    if (follow.kind === 'unchanged') {
+      // グリッドだけが描き直した(親はまだ rows を変えていない)。
+      if (pending !== null) {
         pending.settled = true;
-      } else {
-        if (next.rows === pending.rows || !pending.settled) {
-          // 親が採った(か、その場で直して戻した)。
-          records = pending.records;
-          rowChanges = pending.rowChanges;
-          fromGrid = next.rows === pending.rows;
-        }
-        pending = null;
+      }
+    } else if (follow.kind === 'adopted') {
+      // 親が採った。
+      beforeAdopt = { records, rowChanges };
+      ({ records, rowChanges } = follow.data);
+      adoptedHidden =
+        follow.data.settled &&
+        [beforeAdopt, follow.data].some((held) => held.records.size > 0 || !isRowChangeRecordsEmpty(held.rowChanges));
+      fromGrid = true;
+      if (getPending() === null) {
         clearSettleTimer();
       }
+    } else if (follow.kind === 'reverted') {
+      // 同じ処理の中で前の rows へ戻った(まだ採っていない)。
+      if (beforeAdopt !== null) {
+        ({ records, rowChanges } = beforeAdopt);
+      }
+      const restored = getPending();
+      if (restored !== null) {
+        restored.settled = true;
+      }
+      fromGrid = true;
+    } else if (pending !== null) {
+      if (!pending.settled) {
+        // 親がその場で直して戻した。
+        ({ records, rowChanges } = pending);
+      }
+      clearSettleTimer();
     }
     if (!rowsChanged && !columnsChanged) {
       return null;
@@ -418,11 +455,11 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     lastRows = next.rows;
     const changed = reconcileUnsavedRecords(records, next.rows, rowKeyGetter, trackedColumns, fromGrid);
     const rowsChangedRecords = rowsChanged && reconcileRowChangeRecords(rowChanges, next.rows, rowKeyGetter);
-    return changed || rowsChangedRecords;
+    return changed || rowsChangedRecords || adoptedHidden;
   };
 
   const isColumnInRecords = (columnKey: string): boolean => {
-    for (const map of pending === null ? [records] : [records, pending.records]) {
+    for (const map of [records, ...emitted.entries().map(({ data }) => data.records)]) {
       for (const record of map.values()) {
         if (record.saved.has(columnKey)) {
           return true;
@@ -432,7 +469,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     return false;
   };
 
-  const noteGridRowsChange = (prev: readonly T[], next: readonly T[]) => {
+  const noteGridRowsChange = (prev: readonly T[], next: readonly T[], byUser = false) => {
     // 変更(1.13.0): baseline と比べているときは控えない(描いた rows と baseline を比べる)。親が描くまでの新しい行だけを覚えます
     //   (RD3-01)。
     // 変更(2.0.2 / 総点検 P1-01): 1.8.0 の控えの待ちも裏で作ります(下。baseline を外したときに見せる)。
@@ -444,6 +481,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     }
     // 前の待ちに重ねます(履歴は採られていない前の rows に重ねて出すので、それと合わせる)。
     const rowKeyGetter = args.rowKeyGetter as (row: T, index: number) => GridRowKey;
+    const pending = getPending();
     const nextRecords: UnsavedRecords = new Map(pending?.records ?? records);
     const baseRowChanges = pending?.rowChanges ?? rowChanges;
     let nextRowChanges = baseRowChanges;
@@ -460,11 +498,46 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       trackedColumns,
       nextRowChanges.added.size > 0 ? nextRowChanges.added : undefined,
     );
-    pending = { rows: next, records: nextRecords, rowChanges: nextRowChanges, settled: false };
+    notePending(next, nextRecords, nextRowChanges, byUser);
+  };
+
+  // 外からの更新・取り込みを作った元の rows の控え(まだ描かれていない変更ならその控え)。無ければ null = 採った控え。
+  //   変更(2.8.1 / 総点検 A3-03): 見せていなくても(settled)使います。描いてある行の控えを見ると、描く前の編集が控えに無く、届いた値で
+  //   上書きされて未保存の印も消えていました(startTransition の親など)。いつもその場で入れる親が今回は入れていないなら断った変更
+  //   なので、使いません(断った値が届いた値に勝っていた)。
+  const getPendingBase = (prev: readonly T[]): PendingChange | null => {
+    const pending = getPending();
+    return pending !== null && pending.rows === prev && !(pending.settled && emitted.isLate() === false) ? pending : null;
+  };
+
+  // 追加(2.8.1 / 点検アプリの確かめ直し): 外からの更新も、親が描くまで控えます。控えないと、親が遅れて入れる間に人が編集した
+  //   とき、先に描かれたこの rows を外からの差し替えと読んで、編集の控え(未保存の印と getChanges())を捨てていました。
+  const noteOutsideRowsChange = (prev: readonly T[], next: readonly T[]) => {
+    if (!isEnabled() || args === null || getPending()?.rows === next) {
+      return;
+    }
+    const rowKeyGetter = args.rowKeyGetter as (row: T, index: number) => GridRowKey;
+    const base = getPendingBase(prev) ?? { records, rowChanges };
+    const nextRecords: UnsavedRecords = new Map(base.records);
+    const nextRowChanges = cloneRowChangeRecords(base.rowChanges);
+    reconcileUnsavedRecords(nextRecords, next, rowKeyGetter, trackedColumns, false);
+    reconcileRowChangeRecords(nextRowChanges, next, rowKeyGetter);
+    notePending(next, nextRecords, nextRowChanges);
+  };
+
+  // 親が描くまでの控えを足します。
+  const notePending = (
+    rows: readonly T[],
+    nextRecords: UnsavedRecords,
+    nextRowChanges: RowChangeRecords<T>,
+    byUser = false,
+  ) => {
+    emitted.note(rows, { rows, records: nextRecords, rowChanges: nextRowChanges, settled: false }, byUser);
     // rows の変わらない描き直しが来ない場合(Solid 版は rows が変わらなければ update を呼ばない)に備えて、0ms 後にも見ます。
     clearSettleTimer();
     settleTimer = setTimeout(() => {
       settleTimer = null;
+      const pending = getPending();
       if (pending !== null && args?.rows !== pending.rows) {
         pending.settled = true;
       }
@@ -669,7 +742,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     if (
       records.size === 0 &&
       isRowChangeRecordsEmpty(rowChanges) &&
-      pending === null &&
+      getPending() === null &&
       (target === undefined || Array.isArray(target))
     ) {
       return;
@@ -677,8 +750,8 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     const maps: { map: UnsavedRecords; changes: RowChangeRecords<T>; rows: readonly T[] }[] = [
       { map: records, changes: rowChanges, rows: args?.rows ?? [] },
     ];
-    if (pending !== null) {
-      maps.push({ map: pending.records, changes: pending.rowChanges, rows: pending.rows });
+    for (const { rows, data } of emitted.entries()) {
+      maps.push({ map: data.records, changes: data.rowChanges, rows });
     }
     for (const { map, changes, rows } of maps) {
       if (target === undefined) {
@@ -844,7 +917,8 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       warnBaselineSave(warnedBaselineSaves, 'applyRows(next, { asSaved: true })');
       return savedRows;
     }
-    const view = current();
+    const pending = getPendingBase(currentRows);
+    const view = pending ?? current();
     if (!isEnabled() || args === null || (view.records.size === 0 && isRowChangeRecordsEmpty(view.rowChanges))) {
       return savedRows;
     }
@@ -976,13 +1050,18 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
         result = inserts.length > 0 ? insertRowsAfterAnchors(base, inserts, rowKeyGetter) : base;
       }
     }
-    // 待ちの控え(まだ描かれていないグリッドの変更)は current の行に入っているので、ここで採って一緒に書き換えます。
-    records = nextRecords;
-    rowChanges = nextRowChanges;
-    pending = null;
-    clearSettleTimer();
+    const merged = result ?? savedRows;
+    if (pending !== null) {
+      // 描く前の変更の上に重ねたので、この rows も描かれるまで控えておきます(先に採ると、親が前の rows を描いたときに外れる)。
+      notePending(merged, nextRecords, nextRowChanges);
+    } else {
+      records = nextRecords;
+      rowChanges = nextRowChanges;
+      emitted.clear();
+      clearSettleTimer();
+    }
     publish(true);
-    return result ?? savedRows;
+    return merged;
   };
 
   const revertChanges = (rowKeys?: readonly GridRowKey[]) => {
@@ -1018,6 +1097,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     update,
     align,
     noteGridRowsChange,
+    noteOutsideRowsChange,
     getUnsavedCells,
     getUnsavedRowKeys,
     isAddedRow,

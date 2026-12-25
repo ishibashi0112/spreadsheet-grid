@@ -1,0 +1,17 @@
+import { open, w, done, cell, ck } from './lib.mjs'
+const p = await open('basic&strict=0', { init: () => { window.__csp = []; addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + (e.sample || '') + ' ' + (window.__op ?? '')), true) } })
+await w(p, 1500); const op = async (n, f) => { await p.evaluate((n) => (window.__op = n), n); try { await f() } catch (e) { console.log('操作できない', n, String(e.message).slice(0, 120)) } await w(p, 400) }
+const P = (x) => p.evaluate((x) => { const e = {}; window.__set.aP(eval ? {} : {}) }, x).catch(() => {})
+await op('edit', async () => { await cell(p, 'a1', 'name').click(); await p.keyboard.type('Z'); await p.keyboard.press('Enter') })
+for (const c of ['cat', 'date', 'tags', 'time', 'qty']) await op('ed-' + c, async () => { await cell(p, 'a2', c).dblclick(); await w(p, 300); await p.keyboard.press('Escape') })
+await op('ctx', async () => { await cell(p, 'a2', 'name').click({ button: 'right' }); await w(p, 300); await p.keyboard.press('Escape') })
+await op('find', async () => { await cell(p, 'a2', 'name').click(); await p.keyboard.press('Control+f'); await w(p, 300); await p.keyboard.type('item'); await w(p, 500); await p.keyboard.press('Escape') })
+await op('menu', async () => { await cell(p, 'a2', 'name').click(); await p.keyboard.press('Alt+ArrowDown'); await w(p, 400); await p.keyboard.press('Escape') })
+await op('panel', async () => { await p.evaluate(() => window.__h.a.openToolPanel?.()); await w(p, 500); await p.keyboard.press('Escape') })
+await op('fill', async () => { await cell(p, 'a3', 'qty').click(); const f = await p.locator('.ssg-fill-handle').first().boundingBox(); await p.mouse.move(f.x + 3, f.y + 3); await p.mouse.down(); await p.mouse.move(f.x, f.y + 80, { steps: 4 }); await w(p, 200); await p.mouse.up() })
+await op('coldrag', async () => { const h = await p.locator('.ssg-header-cell[data-ssg-col-key="cat"], [role=columnheader][data-ssg-col-key="cat"]').first().boundingBox(); await p.mouse.move(h.x + 12, h.y + h.height / 2); await p.mouse.down(); await p.mouse.move(h.x + 250, h.y + 10, { steps: 6 }); await w(p, 200); await p.mouse.up() })
+await op('copy', async () => { await cell(p, 'a1', 'name').click(); await p.keyboard.press('Shift+ArrowDown'); await p.keyboard.press('Control+c'); await cell(p, 'a6', 'name').click(); await p.keyboard.press('Control+v') })
+await op('scroll', async () => { await p.evaluate(() => window.__h.a.scrollToBottom()); await w(p, 300) })
+await op('print', async () => { await p.evaluate(() => { window.__pr = window.__h.a.print(); }); await w(p, 1500); console.log('print', await p.evaluate(() => Promise.race([Promise.resolve(window.__pr), new Promise((r) => setTimeout(() => r('待ち'), 500))]).then((x) => JSON.stringify(x))), await p.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => { const d = f.contentDocument; const t = d?.querySelector('table td'); return t && [d.querySelectorAll('tr').length, f.contentWindow.getComputedStyle(t).borderTopWidth, f.contentWindow.getComputedStyle(t).fontSize] }))) })
+console.log('違反', await p.evaluate(() => [...new Set(window.__csp)])); console.log('errs', [...new Set(p.errs)].slice(0, 8))
+await p.screenshot({ path: 'csp.png' }); await done()

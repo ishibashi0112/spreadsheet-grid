@@ -1,0 +1,3 @@
+import {T,runAll,cell,probe,snap} from './lib.mjs';
+T('dup-shot',async p=>{await p.evaluate(async()=>{const r=mk(60);for(let k=0;k<6;k++)r[k*7].id='r1';mountGrid({rows:r,columns:ck(4),rowKeyGetter:rk});await wait(200);const s=x=>(G.ref.current.applyState(x),wait(400));await s({sort:[{key:'c1',direction:'desc'}]});await s({sort:[]});await s({filters:{globalText:'5-',columnFilters:{}}});await s({filters:{globalText:'',columnFilters:{}}});await s({sort:[{key:'c0',direction:'asc'}]})});await p.screenshot({path:'dup-shot.png'})},{nerr:0});
+runAll();

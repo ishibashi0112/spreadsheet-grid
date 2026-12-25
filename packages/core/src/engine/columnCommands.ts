@@ -15,6 +15,7 @@
 //     行も入れ替わるので今までどおり破棄します。
 //   - 列リセット用の「初期 column defs スナップショット」は最初の update で退避します(以後 columns が変わっても
 //     更新しない = ユーザー操作後の状態を「初期」と誤認しない。Map の挿入順が初期の並び順)。
+import { ownValue } from '../utils/ownValue';
 import type { CellCoord, GridColumn, GridColumnPinned, GridSortState, GridUiState } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { ColumnGroupResizeStart } from '../logic/columnGroupCells';
@@ -179,7 +180,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       return;
     }
     const nextColumns = columns.map((column) => {
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       if (column.key === columnKey) {
         return { ...column, width: resolvedWidth, pinned: nextPinned };
       }
@@ -207,7 +208,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       }
     });
     const nextColumns = columns.map((column) => {
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       if (column.key === columnKey) {
         return { ...column, width: resolvedWidth, rowGroup: true };
       }
@@ -229,7 +230,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
     }
     onColumnsChange(
       columns.map((column) => {
-        const resolvedWidth = columnWidths[column.key] ?? column.width;
+        const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
         if (column.rowGroup === true) {
           return { ...column, width: resolvedWidth, rowGroup: false };
         }
@@ -323,7 +324,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       }
     }
     const nextColumns = columns.map((column) => {
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       if (column.key === columnKey) {
         return { ...column, width: resolvedWidth, visible: nextVisible };
       }
@@ -356,7 +357,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       }
     }
     const nextColumns = columns.map((column) => {
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       if (targets.has(column.key)) {
         return { ...column, width: resolvedWidth, visible: nextVisible };
       }
@@ -376,7 +377,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       return;
     }
     const nextColumns = columns.map((column) => {
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       const needsWidth = resolvedWidth !== column.width;
       const needsShow = column.visible === false;
       if (!needsWidth && !needsShow) {
@@ -407,7 +408,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       return;
     }
     const nextColumns = columns.map((column) => {
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       const needsWidth = resolvedWidth !== column.width;
       const needsHide = column.visible !== false && column.key !== keepKey;
       if (!needsWidth && !needsHide) {
@@ -438,7 +439,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
     }
     const reordered = orderedKeys.map((key) => {
       const column = byKey.get(key)!;
-      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      const resolvedWidth = ownValue(columnWidths, column.key) ?? column.width;
       const nextPinned = pinOverride?.has(key) ? pinOverride.get(key) : column.pinned;
       const widthChanged = resolvedWidth !== column.width;
       const pinnedChanged = (column.pinned ?? undefined) !== (nextPinned ?? undefined);
@@ -569,7 +570,7 @@ export const createColumnCommands = <T extends object,>(): ColumnCommands<T> => 
       gridActions.startColumnResize(
         column.key,
         event.clientX,
-        columnWidths[column.key] ?? column.width,
+        ownValue(columnWidths, column.key) ?? column.width,
         column.minWidth ?? 60,
         // maxWidth 未指定列は上限なし(reducer で Number.POSITIVE_INFINITY)。
         column.maxWidth,

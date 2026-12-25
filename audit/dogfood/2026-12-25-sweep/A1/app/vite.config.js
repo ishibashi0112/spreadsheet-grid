@@ -1,0 +1,2 @@
+import {defineConfig} from 'vite';import react from '@vitejs/plugin-react';
+export default defineConfig({plugins:[react()],server:{port:5380,strictPort:true,hmr:false},optimizeDeps:{include:['@ishibashi0112/spreadsheet-grid','@ishibashi0112/spreadsheet-grid/locales/en','react','react-dom/client','g270','g202','g1211']}});

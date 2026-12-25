@@ -1,0 +1,16 @@
+import {render} from '@solidjs/web';import {createSignal,flush,Errored} from 'solid-js';
+import {SpreadsheetGrid} from '@ishibashi0112/spreadsheet-grid-solid';
+import '@ishibashi0112/spreadsheet-grid-solid/style.css';
+window.__crash=null;window.__long=0;
+window.addEventListener('error',e=>{window.__err=(window.__err||'')+e.message+'|'});
+let n=0;
+window.mountGrid=(init)=>{const el=document.createElement('div');document.getElementById('root').appendChild(el);
+ const [rows,setRows]=createSignal(init.rows);const [columns,setColumns]=createSignal(init.columns);const [x,setX]=createSignal({...init,rows:undefined,columns:undefined});
+ const g={el,ref:{current:null},log:[]};const rest={...init};delete rest.rows;delete rest.columns;
+ const dispose=render(()=><Errored fallback={e=>{const er=typeof e==='function'?e():e;window.__crash=String(er?.message||er);return <div id="CRASHED">CRASH</div>}}><SpreadsheetGrid ref={h=>{g.ref.current=h}} rows={rows()} columns={columns()} onRowsChange={r=>{g.log.push(r.length);setRows(()=>r)}} onColumnsChange={c=>setColumns(()=>c)} {...rest}/></Errored>,el);
+ g.set=patch=>new Promise(res=>{if('rows' in patch)setRows(()=>patch.rows);if('columns' in patch)setColumns(()=>patch.columns);flush();requestAnimationFrame(()=>requestAnimationFrame(res))});
+ g.rows=()=>rows();g.unmount=()=>{dispose();el.remove()};window.G=g;return g};
+window.wait=ms=>new Promise(r=>setTimeout(r,ms));
+window.mk=(n,cols=5)=>Array.from({length:n},(_,i)=>{const o={id:'r'+i};for(let c=0;c<cols;c++)o['c'+c]=c===1?i:`${i}-${c}`;return o});
+window.ck=(cols=5,w=100)=>Array.from({length:cols},(_,c)=>({key:'c'+c,title:'C'+c,width:w,...(c===1?{editor:{type:'number'}}:{})}));
+window.rk=r=>r.id;window.ready=true;

@@ -26,6 +26,7 @@ import { hasRowEditor, mayHaveEditorType, resolveColumnEditor, resolveStaticColu
 import { resolveFirstDataCell } from '../controllers/keyboardController';
 import { readLiveUiState } from '../controllers/liveUiState';
 import { isSyntheticColumnKey } from '../logic/detailRow';
+import { valueText } from '../utils/valueText';
 
 // 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
 const isEmptyCellValue = (value: unknown): boolean =>
@@ -162,7 +163,7 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     if (target === null) {
       return false;
     }
-    args.startEditWithValue(cell, String(getCellValue(target.row, target.column) ?? ''));
+    args.startEditWithValue(cell, valueText(getCellValue(target.row, target.column)));
     return true;
   };
 

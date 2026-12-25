@@ -5,6 +5,7 @@
 //   - columnHeaderSpanRows: 列見出しを上へ何段ぶん伸ばすか(グループに入らない列・浅いグループの列)。
 //   - resolveColumnGroupDropPlacement / computeColumnBlockReorderedKeys: 列とグループを引いて動かすときの、置ける所と並び。
 //   段の数は定義の深さで決まり、開閉・列の表示・固定で変わりません。
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn, GridColumnGroup, GridUiState } from '../model/gridTypes.unbound';
 import { getColumnPane, type ColumnPane } from './geometry';
 import type { ColumnGroupNode, ColumnGroupResizeStart, ColumnGroupTree } from './columnGroupCells';
@@ -565,7 +566,7 @@ export const resolveColumnGroupMemberWidths = (
     for (let index = members.length - 1; index >= 0 && rest !== 0; index -= 1) {
       const member = members[index];
       if (!member) continue;
-      const current = widths[member.key] ?? 0;
+      const current = ownValue(widths, member.key) ?? 0;
       const next = clampWidth(current + rest, member.minWidth, member.maxWidth);
       rest -= next - current;
       widths[member.key] = next;

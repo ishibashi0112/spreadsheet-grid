@@ -151,6 +151,64 @@ describe('serverSide の表の find_rows', () => {
     expect(view.container.querySelector('[data-row-key="r0"]')).not.toBeNull();
   }, 30_000);
 
+  // 追加(2.8.1 / 2.8.0 の総点検 V1-12)。
+  it.each<[string, (grid: SpreadsheetGridHandle<Row>, db: { rows: Row[] }) => void, { matched: number; sum: number }]>([
+    ['取り直しで先頭に行が増える', (grid, db) => {
+      db.rows = [...Array.from({ length: 30 }, (_, n) => ({ ...makeRow(5000 + n), amount: 1 })), ...db.rows];
+      grid.refreshServerSide();
+    }, { matched: 630, sum: 30 + (600 * 601 * 10) / 2 }],
+    ['取り直しで先頭の行が消える', (grid, db) => {
+      db.rows = db.rows.slice(100);
+      grid.refreshServerSide();
+    }, { matched: 500, sum: (600 * 601 * 10) / 2 - (100 * 101 * 10) / 2 }],
+    ['並べ替え', (grid) => grid.applyState({ sort: [{ columnKey: 'amount', direction: 'desc' }] }), { matched: 600, sum: (600 * 601 * 10) / 2 }],
+    ['読んだ行のセルの編集', (grid) => {
+      grid.setCellValues([{ rowKey: 'r1', columnKey: 'amount', value: 1010 }]);
+    }, { matched: 600, sum: (600 * 601 * 10) / 2 + 1000 }],
+  ])('V1-12: find_rows の途中で表が変わったら(%s)、混ざった件数や合計を返さず、新しい表で数え直す', async (_name, change, expected) => {
+    const db = { rows: Array.from({ length: 600 }, (_, n) => makeRow(n + 1)) };
+    let calls = 0;
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const dataSource: ServerSideDataSource<Row> = {
+      initialRowCount: 600,
+      blockSize: 50,
+      getRows: async ({ startIndex, endIndex, query }) => {
+        calls += 1;
+        if (calls === 8) {
+          setTimeout(() => change(ref.current as SpreadsheetGridHandle<Row>, db), 0);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        const rows = query.sort?.[0]?.direction === 'desc' ? [...db.rows].reverse() : db.rows;
+        return { rows: rows.slice(startIndex, endIndex), totalRowCount: rows.length };
+      },
+      updateRows: async ({ updates }) => {
+        for (const update of updates) {
+          db.rows = db.rows.map((row) => (row.id === update.rowKey ? update.row : row));
+        }
+      },
+    };
+    render(
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={[]}
+        columns={baseColumns.map((column) => ({ ...column, sortable: true }))}
+        rowKeyGetter={(row) => row.id}
+        height={300}
+        dataSource={dataSource}
+      />,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    const tools = createGridAgentTools<Row>({ grid: ref, columns: baseColumns, name: 't', readRows: true });
+    expect(await call(tools, 'find_rows', { where: [], totals: ['amount'], groupBy: null, start: 0, count: 0, columns: null })).toMatchObject({
+      ok: true,
+      matched: expected.matched,
+      totals: { amount: { sum: expected.sum } },
+    });
+    expect(calls).toBeGreaterThan(8);
+  });
+
   it('R3-04: 上限を超える件数の表は、読み込む前に断る', async () => {
     const { tools, getRows } = serverSetup(200_000, 6);
     await act(async () => {

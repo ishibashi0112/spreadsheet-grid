@@ -1,0 +1,4 @@
+import { launch, runSeq } from './run.mjs'; import { makeCfg, makeOps } from './gen.mjs';
+const { browser, context } = await launch(); const st = {};
+for (let s = 5000; s < 5012; s += 1) { const { log, result } = await runSeq(context, makeCfg(s), makeOps(s, 60)); if (result) console.log(s, JSON.stringify(result).slice(0, 400)); for (const l of log) { const k = l.op.op + (l.op.name ? `:${l.op.name}` : l.op.key ? `:${l.op.key}` : ''); const x = (st[l.op.op] ??= { n: 0, no: 0, rows: 0, act: 0 }); x.n += 1; if (l.ret === 'no' || l.ret === 'nomenu' || l.ret === undefined) x.no += 1; if (/rows\{/.test(l.ev)) x.rows += 1; if (/act:/.test(l.ev)) x.act += 1; } }
+console.log(st); await browser.close();

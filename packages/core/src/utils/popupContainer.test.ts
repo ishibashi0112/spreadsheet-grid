@@ -48,6 +48,41 @@ describe('findPopupHost / resolvePopupContainer', () => {
     expect(resolvePopupContainer(plain, 'auto')).toBe(document.body);
   });
 
+  describe('全画面(2.8.0 の総点検 V4-02)', () => {
+    const fullscreen = (element: Element | null) => {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element });
+    };
+    afterEach(() => {
+      delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+    });
+
+    it('グリッドを囲む要素が全画面なら、その中。終われば body', () => {
+      const root = make('<div id="full"><div class="ssg-root"><div id="grid"></div></div></div><div id="other"></div>');
+      const grid = root.querySelector<HTMLElement>('#grid')!;
+      fullscreen(root.querySelector('#full'));
+      expect(resolvePopupContainer(grid, 'auto')).toBe(root.querySelector('#full'));
+      expect(getPopupContainerFor(grid)).toBe(root.querySelector('#full'));
+      expect(resolvePopupContainer(grid, 'body')).toBe(document.body);
+      // グリッドを囲まない要素・ページ全体・グリッド自身の全画面では変えません。
+      for (const element of [root.querySelector('#other'), document.documentElement, document.body, root.querySelector('.ssg-root'), null]) {
+        fullscreen(element);
+        expect(resolvePopupContainer(grid, 'auto')).toBe(document.body);
+      }
+    });
+
+    it('ダイアログもあるときは内側の方', () => {
+      const inFull = make('<div id="full"><div role="dialog"><div id="grid"></div></div></div>');
+      fullscreen(inFull.querySelector('#full'));
+      expect(resolvePopupContainer(inFull.querySelector<HTMLElement>('#grid'), 'auto')).toBe(inFull.querySelector('[role="dialog"]'));
+      const inDialog = make('<div role="dialog"><div id="full2"><div id="grid2"></div></div></div>');
+      fullscreen(inDialog.querySelector('#full2'));
+      expect(resolvePopupContainer(inDialog.querySelector<HTMLElement>('#grid2'), 'auto')).toBe(inDialog.querySelector('#full2'));
+      const same = make('<dialog id="full3"><div id="grid3"></div></dialog>');
+      fullscreen(same.querySelector('#full3'));
+      expect(resolvePopupContainer(same.querySelector<HTMLElement>('#grid3'), 'auto')).toBe(same.querySelector('#full3'));
+    });
+  });
+
   it('囲むダイアログが transform と overflow を持つ(Mantine の Modal)ときは、外側の position: fixed の祖先へ', () => {
     const root = make(
       '<div id="inner" style="position: fixed; pointer-events: none">' +

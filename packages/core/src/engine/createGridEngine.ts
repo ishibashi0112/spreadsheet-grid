@@ -256,6 +256,15 @@ const isSameColumnLayout = (
 
 // 追加(段階 2 の確かめ直し N2-4): 警告を出した initialState の値です。同じ値への警告は 1 回だけにします(React の StrictMode =
 //   Next.js の開発時の既定では状態の初期化が 2 回呼ばれ、同じ警告が 2 回ずつ出ていた)。
+// 追加(2.8.1): 選択を動かす操作(打鍵の止めを解く。controllers/typingHold)。
+const SELECTING_ACTIONS: ReadonlySet<GridUiAction['type']> = /* @__PURE__ */ new Set<GridUiAction['type']>([
+  'cell/activate',
+  'selection/start',
+  'selection/setRanges',
+  'rowSelection/start',
+  'columnSelection/start',
+]);
+
 const warnedInitialStates = /* @__PURE__ */ new WeakSet<object>();
 
 const resolveInitialUiState = (
@@ -480,12 +489,23 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     newRow,
     edit,
   });
-  const store = createGridStore(
+  const baseStore = createGridStore(
     resolveInitialUiState(init.initialState, init.columnInputs.columns),
     reducer,
     undefined,
     (raw) => (lastAligned !== null && lastAligned.raw === raw ? lastAligned.aligned : pageAlignment.present(raw)),
   );
+  // 追加(2.8.1 / 総点検 V3-03・A3-04): 選択を動かしたら(押した・矢印キー・ハンドル)、打鍵の止めを解きます
+  //   (controllers/typingHold)。行の並びへの合わせ直しは store の dispatch を通らないので、解けません。
+  const store: typeof baseStore = {
+    ...baseStore,
+    dispatch: (action) => {
+      if (SELECTING_ACTIONS.has(action.type)) {
+        edit.releaseTyping();
+      }
+      baseStore.dispatch(action);
+    },
+  };
 
   const initialUiState = store.getState();
   // 追加(2.0.0 / Solid の流儀 段 3b): 行の編集は、エディタを開いた操作の中(表の状態を書いた直後)で始めます
@@ -668,6 +688,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
       saveStatus.dispose();
       find.dispose();
       findReplace.dispose();
+      history.dispose();
       changeTracker.dispose();
       pagination.dispose();
       cellSpan.dispose();

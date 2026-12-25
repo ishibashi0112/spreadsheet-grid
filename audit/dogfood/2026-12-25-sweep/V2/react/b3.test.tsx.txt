@@ -1,0 +1,17 @@
+// @vitest-environment jsdom
+// @ts-nocheck
+import { appendFileSync } from 'node:fs';
+import { it } from 'vitest';
+import { act, render } from '@testing-library/react';
+import { createRef } from 'react';
+import { SpreadsheetGrid } from '../index';
+import { installJsdomLayoutStubs } from '../testing';
+installJsdomLayoutStubs();
+const log = (...a) => appendFileSync('/tmp/audit28/v2.log', a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n');
+const rows = [{ id: 1, p: null, g: 'A', constructor: 'T1', n: 1 }, { id: 2, p: 1, g: 'A', constructor: 'T2', n: 2 }, { id: 3, p: 1, g: 'B', constructor: 'T3', n: 3 }];
+for (const [name, props, cols] of [['tree', { treeData: { getParentKey: (r) => r.p, column: 'g' } }, {}], ['group', {}, { rowGroup: true }], ['total', { totalRow: true }, {}]]) it(name, async () => {
+  const ref = createRef(); const columns = [{ key: 'g', title: 'g', width: 90, ...cols }, { key: 'constructor', title: 'C', width: 90 }, { key: 'n', title: 'n', width: 90, aggFunc: 'sum' }];
+  const r = render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} rowKeyGetter={(x) => x.id} height={300} {...props} />); await act(async () => { ref.current.expandAllGroups?.(); ref.current.expandAllTreeRows?.(); });
+  log(name, 'dom', [...r.container.querySelectorAll('[role=row]')].map((x) => [...x.children].map((c) => c.textContent).join('|')));
+  log(name, 'csv', ref.current.exportCsv?.({ includeGroupRows: true, includeTotalRow: true }) ?? Object.keys(ref.current).filter((k) => /csv|export/i.test(k))); log(name, 'data', ref.current.getExportData({ includeGroupRows: true, includeTotalRow: true }));
+}, 60000);

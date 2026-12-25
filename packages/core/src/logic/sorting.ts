@@ -3,6 +3,7 @@ import { getCellValue } from '../utils/permissions';
 import type { RowOrder } from './filtering';
 import { resolveColumnEditor } from './columnEditor';
 import { DEFAULT_MULTI_SELECT_SEPARATOR, resolveMultiSelectChipLabels } from './multiSelect';
+import { valueNumber, valueText } from '../utils/valueText';
 
 // 追加(DS-1 / perf): 文字列比較用の共有コレーターです。
 //   従来は compareUnknownValues 内で String.prototype.localeCompare(_, 'ja', opts) を
@@ -27,7 +28,7 @@ const SORT_KIND_BLANK = 2;
 // 追加(監査 L-07): ソート上の「空値」判定です(null / undefined / 空白のみの文字列)。
 //   フィルターの isBlankCellValue と同じ規則ですが、filtering ⇄ sorting の依存を増やさないためここに置きます。
 const isBlankSortValue = (value: unknown): boolean =>
-  value === null || value === undefined || String(value).trim() === '';
+  value === null || value === undefined || valueText(value).trim() === '';
 
 // 追加(1.11.0 の実アプリの点検 ED3-09 / ED2-10): 複数選択の列(値が配列)は画面の文字(候補の順に並べた名前を「、」で
 //   つないだ文字)で並べます(値のコードをつないだ文字の順になり、画面からは読めない並びだった)。何も選んでいなければ空。
@@ -85,8 +86,8 @@ export const compareUnknownValues = (left: unknown, right: unknown) => {
   if (leftBlank || rightBlank) {
     return leftBlank === rightBlank ? 0 : leftBlank ? 1 : -1;
   }
-  const leftNumber = Number(left);
-  const rightNumber = Number(right);
+  const leftNumber = valueNumber(left);
+  const rightNumber = valueNumber(right);
   const leftNumeric = Number.isFinite(leftNumber);
   const rightNumeric = Number.isFinite(rightNumber);
   if (leftNumeric && rightNumeric) {
@@ -95,7 +96,7 @@ export const compareUnknownValues = (left: unknown, right: unknown) => {
   if (leftNumeric !== rightNumeric) {
     return leftNumeric ? -1 : 1;
   }
-  return STRING_COLLATOR.compare(String(left), String(right));
+  return STRING_COLLATOR.compare(valueText(left), valueText(right));
 };
 
 // 追加(監査 L-07): ソート方向込みの比較です。空値は昇順でも降順でも末尾に固定し(Excel と同じ)、
@@ -373,7 +374,7 @@ export const decorateSortKeys = <T extends object,>(
         keys[pos] = Number.NaN;
         continue;
       }
-      const numeric = Number(value);
+      const numeric = valueNumber(value);
       if (!Number.isFinite(numeric)) {
         columnIsNumeric = false;
         break;
@@ -409,13 +410,13 @@ export const decorateSortKeys = <T extends object,>(
         kinds[pos] = SORT_KIND_BLANK;
         continue;
       }
-      const numeric = Number(value);
+      const numeric = valueNumber(value);
       if (Number.isFinite(numeric)) {
         kinds[pos] = SORT_KIND_NUMBER;
         numbers[pos] = numeric;
       } else {
         kinds[pos] = SORT_KIND_STRING;
-        strings[pos] = String(value);
+        strings[pos] = valueText(value);
       }
     }
     kindColumns[c] = kinds;
@@ -700,7 +701,7 @@ export const patchSortKeys = <T extends object,>(
       const column = resolved[c].column;
       const value = toSortValue(column, getCellValue(row, column), row);
       const blank = isBlankSortValue(value);
-      const numeric = blank ? Number.NaN : Number(value);
+      const numeric = blank ? Number.NaN : valueNumber(value);
       if (next.numeric) {
         if (!blank && !Number.isFinite(numeric)) {
           return null;
@@ -710,7 +711,7 @@ export const patchSortKeys = <T extends object,>(
         const kind = blank ? SORT_KIND_BLANK : Number.isFinite(numeric) ? SORT_KIND_NUMBER : SORT_KIND_STRING;
         next.kinds[c][pos] = kind;
         next.numbers[c][pos] = kind === SORT_KIND_NUMBER ? numeric : 0;
-        next.strings[c][pos] = kind === SORT_KIND_STRING ? String(value) : '';
+        next.strings[c][pos] = kind === SORT_KIND_STRING ? valueText(value) : '';
       }
     }
   }

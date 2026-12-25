@@ -9,6 +9,7 @@ import { isSelectLabelEditor, readSelectLabelText, resolveSelectLabelParser } fr
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { parseDateTimeEditorValue, parseTimeEditorValue, toDateTimeValue, toTimeValue } from './dateTimeValues';
 import { isMultiSelectEditor, isSameMultiSelectValue, parseMultiSelectCellText } from './multiSelect';
+import { valueText } from '../utils/valueText';
 
 // 追加(全角数値): 数値として読む前に、全角の数字・符号・小数点・スペース(全角の英数字・記号 U+FF01〜U+FF5E と
 //   U+3000 を半角へ)、IME のひらがな入力で「-」キーから入る長音「ー」やマイナス記号「−」、句読点の設定が「、。」の
@@ -302,7 +303,7 @@ export const toEditorStartText = <T extends object,>(column: GridColumn<T>, valu
   if (type === 'date') {
     return toDateInputValue(value);
   }
-  const text = String(value ?? '');
+  const text = valueText(value);
   // 追加(1.11.0 / 時刻と日時のエディタ): 読める値はそろえた形(エディタはそろえた値を確定する)。
   if (type === 'time') {
     return toTimeValue(value) || text;

@@ -1,0 +1,3 @@
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'
+const ty = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
+http.createServer((q, r) => { let u = q.url.split('?')[0]; if (u === '/') u = '/index.html'; const f = path.join(process.argv[2], u); if (!fs.existsSync(f)) { r.writeHead(404); return r.end() } r.writeHead(200, { 'content-type': ty[path.extname(f)] ?? 'application/octet-stream', 'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; require-trusted-types-for 'script'" }); r.end(fs.readFileSync(f)) }).listen(Number(process.argv[3]), '127.0.0.1')

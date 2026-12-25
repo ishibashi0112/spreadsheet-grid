@@ -13,6 +13,7 @@
 //   - ほかの所(applyState・フィルター画面・チップ)でフォーカスのある欄の列の条件が変わったら、適用していない打ちかけは捨てて
 //     新しい条件を出します(残すと待ちの後に打ちかけが新しい条件を上書きしていた。1.17.0 の実アプリの点検で 5 本)。IME の変換中だけは
 //     残します(変換を壊さない)。
+import { ownValue } from '../utils/ownValue';
 import type {
   ColumnFilterTypeOption,
   ColumnFilterUiType,
@@ -237,7 +238,7 @@ export const createHeaderFilterController = (options?: {
     if (draft !== null && draft.columnKey === column.key) {
       return true;
     }
-    return describeHeaderFilterView(args.columnFilters[column.key], column.field, column.withOperators).type === 'input';
+    return describeHeaderFilterView(ownValue(args.columnFilters, column.key), column.field, column.withOperators).type === 'input';
   };
   const setDraft = (draft: HeaderFilterDraft | null) => {
     const snapshot = store.getSnapshot();
@@ -285,7 +286,7 @@ export const createHeaderFilterController = (options?: {
     const column = columnOf(draft.columnKey);
     return column === undefined || column.field === 'choice'
       ? null
-      : presentDraftFor(draft, column, args.columnFilters[draft.columnKey]);
+      : presentDraftFor(draft, column, ownValue(args.columnFilters, draft.columnKey));
   };
 
   // 打ちかけを読んで適用します。読めなければ invalid の印だけ(適用しない)。
@@ -296,7 +297,7 @@ export const createHeaderFilterController = (options?: {
     if (draft === null || draft.columnKey !== columnKey || column === undefined || column.field === 'choice' || draft.composing) {
       return;
     }
-    const current = args.columnFilters[columnKey];
+    const current = ownValue(args.columnFilters, columnKey);
     const result = readHeaderFilterInput({
       field: column.field,
       filterType: column.filterType,
@@ -342,7 +343,7 @@ export const createHeaderFilterController = (options?: {
     if (column === undefined || column.field === 'choice') {
       return null;
     }
-    const current = args.columnFilters[columnKey];
+    const current = ownValue(args.columnFilters, columnKey);
     const base = baseOf(column, current);
     if (base === null) {
       return null;
@@ -399,14 +400,14 @@ export const createHeaderFilterController = (options?: {
       // 変更(1.17.0 の実アプリの点検 HF1-04 ほか): 適用していない打ちかけがあっても、ほかの所の変更を出します(打ちかけと待ちは
       //   捨てる)。残すと 300ms 後に打ちかけが applyState などの条件を上書きしていた。
       // 変更(2.0.0 / Solid の流儀 段 3b): 打ちかけは書き直しません(読むときに直す = presentDraftFor)。待っている適用だけ止めます。
-      if (draft.pending && presentDraftFor(draft, column, args.columnFilters[draft.columnKey]) !== draft) {
+      if (draft.pending && presentDraftFor(draft, column, ownValue(args.columnFilters, draft.columnKey)) !== draft) {
         clearTimer();
       }
     },
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
     viewOf: (column, columnFilters = args.columnFilters) => {
-      const current = columnFilters[column.key];
+      const current = ownValue(columnFilters, column.key);
       if (column.field === 'choice') {
         return { type: 'choice', active: current !== undefined };
       }
@@ -476,7 +477,7 @@ export const createHeaderFilterController = (options?: {
         return;
       }
       // 変換中にほかの所で条件が変わっていても、確定した文字の適用が勝ちます(今の条件を元にした打ちかけにする)。
-      const known = draft.composing ? args.columnFilters[columnKey] : draft.known;
+      const known = draft.composing ? ownValue(args.columnFilters, columnKey) : draft.known;
       setDraft({ ...draft, text, composing: false, pending: true, invalid: false, known });
       schedule(columnKey);
     },
@@ -504,7 +505,7 @@ export const createHeaderFilterController = (options?: {
       if (column === undefined) {
         return;
       }
-      const current = args.columnFilters[columnKey];
+      const current = ownValue(args.columnFilters, columnKey);
       const field = column.field;
       if (field === 'choice' || describeHeaderFilterView(current, field, column.withOperators).type === 'summary') {
         // 要約(と選ぶ型のボタン)の × は列のフィルターを外す(チップの × と同じ)。
@@ -601,7 +602,7 @@ export const createHeaderFilterController = (options?: {
             return false;
           }
           event.preventDefault();
-          if (args.columnFilters[columnKey] !== undefined) {
+          if (ownValue(args.columnFilters, columnKey) !== undefined) {
             const draft = store.getSnapshot().draft;
             if (draft !== null && draft.columnKey === columnKey) {
               dropDraft();

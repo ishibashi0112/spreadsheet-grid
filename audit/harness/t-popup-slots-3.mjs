@@ -94,7 +94,8 @@ const done = async (name, opened) => {
   check('チップ: 条件は { kind: custom, value } のまま状態に入る', same((await filters(page)).category, { kind: 'custom', value: ['B'] }), await filters(page));
   const notified = (await events(page, 'onFiltersChange')).length;
   await clickAt(page, '.hf-chip[data-value="A"]');
-  check('チップ: 2 つ目も足せる', (await shown(page)) > afterB && same((await panel(page)).pressed, ['A', 'B']), await panel(page));
+  // 行数は描き直しの後に変わる。混んだ機械では上の 200ms の後になるので、変わるまで待つ。
+  check('チップ: 2 つ目も足せる', (await until(() => shown(page), (count) => count > afterB)) > afterB && same((await panel(page)).pressed, ['A', 'B']), await panel(page));
   check('チップ: 見出しの欄に条件の文字', (await fieldText(page, 'category'))?.includes('B・A'), await fieldText(page, 'category'));
   const barText = await page.evaluate(() => document.querySelector('.ssg-root').textContent.includes('B・A'));
   check('チップ: 件数バーにも条件の文字', barText);

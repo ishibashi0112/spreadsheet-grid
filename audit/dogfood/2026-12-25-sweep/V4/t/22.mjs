@@ -1,0 +1,3 @@
+import { open, w, done, cell } from './lib.mjs'
+for (const s of ['await', 'act']) { const p = await open(s + '&sv=600'); await w(p, 1000); await cell(p, 'a0', 'name').click(); for (let i = 0; i < 4; i++) { await p.keyboard.type('Z' + i); await p.keyboard.press('Enter'); await w(p, 250) } console.log(s, '直後の表示', await p.evaluate(() => [0, 1, 2, 3].map((i) => document.querySelector(`[data-row-key="a${i}"] [data-ssg-col-key="name"]`)?.textContent).join())); await w(p, 3500); console.log(s, '行', await p.evaluate(() => window.__r.a.slice(0, 4).map((r) => r.name).join()), p.errs.slice(0, 2)); await p.context().close() }
+await done()

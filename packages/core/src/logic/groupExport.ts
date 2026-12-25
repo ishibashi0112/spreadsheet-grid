@@ -5,11 +5,13 @@
 //   修正(段階 2 の見直し): グループ元の列の文字はデータ行と同じ規則(列の formatClipboardValue があればそれ)で
 //   整えます(これまでは生の値で、同じ列のデータ行と書き方が違っていた)。formatClipboardValue の row にはそのグループの
 //   最初の行を渡します(グループ元の列の値はグループの中で同じ)。空白のグループは「(空白)」のままです。
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn, GridGroupRow } from '../model/gridTypes.unbound';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { groupIndexOfOrderValue, isGroupOrderValue } from './grouping';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 import { formatCellClipboardText } from './selectLabels';
+import { valueText } from '../utils/valueText';
 
 // 追加(英語対応): 小計の行の自分の段の文字(「関東 小計」= localeText の exportSubtotal)と空白のグループの名前(blank)。
 export type GroupExportLocaleText = Pick<GridLocaleText, 'exportSubtotal' | 'blank'>;
@@ -32,7 +34,7 @@ type GroupSubtotalLineParams<T extends object> = {
 // 小計の行の 1 行。values は生の値(getExportData の value)、texts は文字(CSV / getExportData の text)です。
 export type GroupSubtotalLine = { values: unknown[]; texts: string[] };
 
-const cellText = (value: unknown): string => (value == null ? '' : String(value));
+const cellText = (value: unknown): string => (value == null ? '' : valueText(value));
 
 // 表示順の index → 小計の行(列順)。グループ行でなければ undefined。行は使うときに組み立てます。
 export const createGroupSubtotalLineGetter = <T extends object,>({
@@ -108,7 +110,7 @@ export const createGroupSubtotalLineGetter = <T extends object,>({
         continue;
       }
       const aggregate = Object.prototype.hasOwnProperty.call(group.aggregates, column.key)
-        ? group.aggregates[column.key]
+        ? ownValue(group.aggregates, column.key)
         : undefined;
       values.push(aggregate);
       texts.push(cellText(aggregate));

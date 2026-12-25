@@ -9,7 +9,7 @@
 //   - 命令的 API 由来のスクロールは、クランプ後の位置が実際に変わるときだけ markApiScroll を呼びます
 //     (scroll イベントの source:'api' 判定用。位置不変の scrollTo は scroll イベントを発火しないため)。
 //   - update 前(マウント前)にメソッドが呼ばれた場合は、旧 apiStateRef=null と同じく安全な既定値を返します。
-import { isUnadoptedChangeExpired } from '../logic/unadoptedChange';
+import { createUnadoptedChangeTimer } from '../logic/unadoptedChange';
 import type {
   CellCoord,
   DetailRowOptions,
@@ -393,6 +393,8 @@ export type GridApiArgs<T extends object> = {
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
   clearUndoHistory: () => void;
+  // 追加(2.8.1): 範囲の選択の無い表か(enableRangeSelection={false})。setActiveCell が前の範囲を外す。
+  rangeSelectionDisabled?: boolean | undefined;
   // 展開行 API の有効判定 / 展開可否ガード / rowKey → view index のキャッシュ(SSRM の query 変化で差し替わる)。
   detailRowEnabled: boolean;
   detailIsExpandable: DetailRowOptions<T>['isExpandable'];
@@ -541,10 +543,10 @@ export const createGridApi = <T extends object,>(
   // 追加(2.2.0 の実アプリの点検 D3-04): rowKeyGetter の無い表で insertRows / deleteRows が行を変え、まだ描かれていない間の rows
   //   (描かれたら null)。その間は行のキーの位置を引き直せないので、dryRun も本番と同じに 'busy' を返します。
   let unrenderedRowsChange: T[] | null = null;
-  let unrenderedSince = 0;
+  const unrenderedTimer = createUnadoptedChangeTimer();
   // 変更(2.7.1 / 総点検 R1-02): 親が断った変更(時間が過ぎても描かれない)では 'busy' にしません(logic/unadoptedChange)。
   const isRowsChangeUnrendered = (rows: T[]): boolean =>
-    unrenderedRowsChange === rows && !isUnadoptedChangeExpired(unrenderedSince);
+    unrenderedRowsChange === rows && !unrenderedTimer.isExpired();
   // 追加(1.9.0 の点検 T3-02 / T6-09): 打っている途中の検索の移動で開いた親と、開いた直後の開閉の状態。
   let transientOpened: { keys: GridRowKey[]; state: GridTreeOpenState | undefined } | null = null;
   const warnedTreeMethods = new Set<string>();
@@ -926,6 +928,10 @@ export const createGridApi = <T extends object,>(
   //   呼ぶと、クランプで無い 1 行目が選ばれ(バーに「F1」「1 セル」)、getSelection() が存在しない行を返していた。
   const hasNoCells = (s: GridApiArgs<T>) => fullRowCount(s) <= 0 || s.orderedColumns.length === 0;
 
+  // 追加(2.8.1): 数でない番号(NaN)は 0、小数は切り捨てて読みます。NaN のまま選ぶと枠の位置が決まらず、セルの結合のある表では
+  //   結合を含むように広げる処理が終わらずにページが固まっていました(FX-1)。
+  const toCellIndex = (index: number): number => Math.trunc(index) || 0;
+
   // 変更(1.15.0 / ページ送り): 行は通し番号の行の数で寄せます(ページ送りが無ければ viewRowCount と同じ)。
   const clampCellCoord = (cell: CellCoord): CellCoord => {
     const s = args;
@@ -933,8 +939,8 @@ export const createGridApi = <T extends object,>(
       return cell;
     }
     return {
-      row: Math.min(Math.max(cell.row, 0), Math.max(fullRowCount(s) - 1, 0)),
-      col: Math.min(Math.max(cell.col, 0), Math.max(s.orderedColumns.length - 1, 0)),
+      row: Math.min(Math.max(toCellIndex(cell.row), 0), Math.max(fullRowCount(s) - 1, 0)),
+      col: Math.min(Math.max(toCellIndex(cell.col), 0), Math.max(s.orderedColumns.length - 1, 0)),
     };
   };
 
@@ -1219,6 +1225,11 @@ export const createGridApi = <T extends object,>(
       const isNewRow = paged(s)
         ? paged(s)?.hasNewRow === true && located.absolute === fullModel(s).getRowCount()
         : clamped.row === s.rowModel.newRow?.index;
+      // 修正(2.8.1 / 総点検 A2-1 の見直し): 範囲の選択の無い表では、Ctrl+A などでできた前の範囲を外します(残すと Delete が前の
+      //   範囲に効く)。
+      if (s.rangeSelectionDisabled && currentUi(s).selection !== null) {
+        s.dispatch(gridActions.clearSelection());
+      }
       if (isNewRow || located.switched) {
         s.dispatch(gridActions.startSelection(clamped));
         s.dispatch(gridActions.endSelection());
@@ -2588,7 +2599,7 @@ export const createGridApi = <T extends object,>(
       });
       if (!source.keyed) {
         unrenderedRowsChange = s.rows;
-        unrenderedSince = Date.now();
+        unrenderedTimer.start();
       }
       // 足した行のうち今の表示にある最初の行のセルを、描いた後に選びます(人が打っている間は選ばない)。
       const first = rowKeys[0];
@@ -2708,7 +2719,7 @@ export const createGridApi = <T extends object,>(
       }
       if (deleted > 0 && !keyed) {
         unrenderedRowsChange = s.rows;
-        unrenderedSince = Date.now();
+        unrenderedTimer.start();
       }
       // 最初の行(表示の順)の位置のセルを 1 つ(行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
       //   変更(2.2.0 の実アプリの点検 D1-04 / D4-02): ほかのページの行ならそのページへ替えて、描いた後に選びます(insertRows と
@@ -3136,6 +3147,7 @@ export const createGridApi = <T extends object,>(
     dispose: () => {
       detached = true;
       bottomPin = null;
+      unrenderedTimer.dispose();
       printCommands.dispose();
     },
   };

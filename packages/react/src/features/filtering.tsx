@@ -13,6 +13,7 @@
 //     - FilterChipBar: フィルターチップバー(showFilterChipBar)。
 //   機能セットに無い構成では enableColumnFilter / enableGlobalFilter を false として扱い(createSpreadsheetGrid)、
 //   行は絞り込みません(代役の useFilterOrder は baseOrder をそのまま返し、ポップオーバーは開かない)。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createColumnFilterStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/columnFilterStage';
 import {
@@ -429,7 +430,7 @@ const useFilterPopoverContent = <T extends object,>({
     if (!openedFilterColumn) {
       return texts.filterCurrentNone;
     }
-    const rawValue = columnFilters[openedFilterColumn.key];
+    const rawValue = ownValue(columnFilters, openedFilterColumn.key);
     if (isSetColumnFilterValue(rawValue)) {
       // 変更(反転set): exclude は「除外中」表示にします(total 非依存で正確)。
       return formatLocaleText(
@@ -469,7 +470,7 @@ const useFilterPopoverContent = <T extends object,>({
 
   // 追加(2.5.0 / 列の自前のフィルター画面): 描く関数と、渡すもの(footer と texts は画面の部品が足す)。
   const customFilterValue =
-    openedFilterColumn !== null ? readCustomFilterValue(columnFilters[openedFilterColumn.key]) : undefined;
+    openedFilterColumn !== null ? readCustomFilterValue(ownValue(columnFilters, openedFilterColumn.key)) : undefined;
   const customFilter =
     openedFilterColumn?.renderFilter !== undefined &&
     openedFilterType !== null &&
@@ -584,7 +585,7 @@ const useFilterManagement = <T extends object,>({
   const filterManagerEntries = useMemo<FilterManagementEntry[]>(() => {
     const entries: FilterManagementEntry[] = [];
     const pushEntry = (column: GridColumn<T>, isHidden: boolean, isGrouped = false) => {
-      const value = columnFilters[column.key];
+      const value = ownValue(columnFilters, column.key);
       if (!value || !isActiveColumnFilterValue(value)) {
         return;
       }
@@ -630,7 +631,7 @@ const useFilterManagement = <T extends object,>({
         .filter(
           (column) =>
             Boolean(column.filterType) &&
-            !isActiveColumnFilterValue(columnFilters[column.key]),
+            !isActiveColumnFilterValue(ownValue(columnFilters, column.key)),
         )
         .map((column) => ({
           key: column.key,

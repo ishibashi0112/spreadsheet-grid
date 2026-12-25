@@ -17,6 +17,7 @@ import type {
 } from '../model/gridTypes.core';
 import { formatLocaleText } from './localeText';
 import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from './localeTextOptionalFeatures';
+import { valueText } from '../utils/valueText';
 
 // 解決済みオプションです(view 消費用の内部型)。省略項目を既定値で埋めます。
 export type ResolvedScrollHintOptions<
@@ -250,7 +251,7 @@ export const resolveScrollHintDetail = <
     if (value === undefined || value === null || value === '') {
       return null;
     }
-    return String(value);
+    return valueText(value);
   }
   return null;
 };

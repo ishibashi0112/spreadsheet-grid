@@ -1,0 +1,4 @@
+import { open, cell, waitIdle } from '/home/user/spreadsheet-grid/audit/harness/pw.mjs';
+for (const d of [0, 5, 60]) { const { page: p, close } = await open('basic', { query: 'n=5&tc=1' }); await p.evaluate((ms) => { if (ms) window.__setProps({ onRowsChange: (next) => { setTimeout(() => window.__setRows(next), ms); } }); }, d); await waitIdle(p, 200);
+  await p.evaluate(() => { window.__grid.setCellValues([{ rowKey: 2, columnKey: 'name', value: 'A1' }]); window.__grid.applyRows((prev) => prev.map((r) => r.id === 2 ? { ...r, name: 'item-000002', qty: 777 } : r), { asSaved: true }); }); await waitIdle(p, 500);
+  console.log('H8', d, await p.evaluate(() => JSON.stringify([window.__rows()[1].name, window.__rows()[1].qty, window.__grid.getChanges().rows.length]))); await close(); }

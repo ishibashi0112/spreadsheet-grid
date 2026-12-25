@@ -1,0 +1,8 @@
+// 取り直し(keep / skeleton)の途中から打ち始めた文字の「後ろ半分」だけが書かれるか
+import { open, api, sleep } from './lib.mjs';
+for (const refetch of ['keep', 'skeleton']) for (const kind of ['refresh', 'sort', 'refresh+外で1行追加']) for (let t = 0; t < 2; t++) { await api('/api/reset', { n: 500 }); const { browser, page, errs } = await open('/orders?refetch=' + refetch); await page.waitForSelector('[data-row-key="O3"] [data-ssg-col-key="note"]'); await sleep(400);
+  const e0 = await page.locator('[data-row-key="O4"] [data-ssg-col-key="price"]').first().boundingBox(); await page.mouse.click(e0.x + 20, e0.y + 12); await api('/api/ctl', { delay: [500, 500] });
+  if (kind !== 'sort' && kind !== 'refresh') await api('/api/mutate', { add: [{ id: 'NEW', note: 'x' }], at: 0 });
+  await page.evaluate((k) => k === 'sort' ? grid.applyState({ sort: [{ columnKey: 'qty', direction: 'desc' }] }) : grid.refreshServerSide(), kind); await sleep(kind === 'sort' ? 500 : 200);
+  await page.keyboard.type('123456', { delay: 100 }); const notice = await page.evaluate(() => document.querySelector('[class*=notice]')?.innerText); await page.keyboard.press('Enter'); await sleep(900);
+  console.log(refetch, kind, 'O4 の単価の欄を押して 123456 と打つ → 送った書き込み', JSON.stringify(await page.evaluate(() => (window.ups ?? []).flat().map((u) => [u.rowKey, u.changes.map((c) => [c.columnKey, c.oldValue, c.newValue])]))), '案内', notice, errs.length); await browser.close(); }

@@ -1,0 +1,1 @@
+import { open, api, sleep } from './lib.mjs'; await api('/api/reset', { n: 100 }); const { browser, page } = await open('/orders'); await sleep(1500); console.log(await page.evaluate(() => [...document.querySelectorAll('[class*=select],[role=checkbox]')].slice(0, 6).map((e) => e.outerHTML.slice(0, 260)))); await browser.close();

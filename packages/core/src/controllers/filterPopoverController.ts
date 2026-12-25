@@ -12,6 +12,7 @@
 //   - update(args) はレンダー後に毎回呼ばれる前提で、ResizeObserver の接続 / フォーカス予約は update で
 //     「開いていてパネル要素があるか」「フォーカス条件(列 / 配置)が変わったか」を見て行います(旧 effect 相当)。
 //     フォーカスの予約はパネルが描画されてから行います(部品の遅延読み込み中に開かれても、描画後に予約)。
+import { ownValue } from '../utils/ownValue';
 import type {
   ColumnFilterUiType,
   ColumnFilterValue,
@@ -431,7 +432,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
         ? resolveColumnFilterType(column)
         : ((column.filterType ?? 'text') as ColumnFilterUiType);
 
-    const currentValue = columnFilterValues[column.key];
+    const currentValue = ownValue(columnFilterValues, column.key);
     const numberDraft =
       filterType === 'number'
         ? numberFilterValueToConditionDraft(
@@ -659,6 +660,10 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
   return {
     update: (next) => {
       args = next;
+      // 追加(2.8.1 / V4-01): <Activity> で隠す前に開いていたら、見せたときに閉じます(suspend の説明を参照)。
+      if (bindings.takeSuspended()) {
+        closeWith('none');
+      }
       syncDom();
       settleFallbackFocus();
     },
@@ -677,7 +682,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     patchDrafts: (patch) => patchState(patch),
     updateCustomDraft: (draft) => patchState({ customDraft: draft }),
     dispose: () => {
-      bindings.detach();
+      bindings.suspend();
       disconnectObserver();
       cancelFocusFrames();
       stopFallbackWatch();

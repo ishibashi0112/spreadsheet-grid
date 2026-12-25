@@ -3747,6 +3747,7 @@ export type GridLocaleText = {
   saveFailedCell: string;
   /** 行を読み込んでいる間(Solid 版で非同期の行を取り直して待っている間、serverSide の `serverSideRefetch: 'keep'` の取り直しの間)に始めた・開いていた入力を取り消したとき、セルの近くに出す案内(2.0.2 から)。既定 `行を読み込んでいるため、入力を取り消しました`、英語 `The rows are loading, so the input was canceled.`。 */
   editCanceledWhileLoading: string;
+  typingStopped: string;
   /** serverSide の読み込みに失敗したときのバー。既定 `行の取得に失敗しました({count} ブロック)`、英語は数で変わる(関数)。 */
   loadFailed: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の × の読み上げの名前。既定 `エラー通知を閉じる`、英語 `Dismiss the error`。 */
@@ -6462,9 +6463,10 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select の候補 /
    * ツールパネル / フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0
    * から)。`'auto'` はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` /
-   * `role="dialog"` / `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow
-   * root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも
-   * `document.body`(1.0 までと同じ)。要素ならその中、
+   * `role="dialog"` / `role="alertdialog"`)
+   * の中(グリッドを囲む要素が全画面のときはその要素の中。2.8.1 から)、無ければ、Shadow root
+   * の中のグリッドはその Shadow root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は
+   * `document.body`。`'body'` はいつも `document.body`(1.0 までと同じ)。要素ならその中、
    * 関数はグリッドの要素を受け取って描く場所を返す(`null` / `undefined` なら `document.body`。
    * ポップアップを開いている間の描画ごとに呼ぶ。閉じている間は呼ばない)。
    * 詳細は「ダイアログの中のグリッド」節。

@@ -8,6 +8,7 @@
 //     (paneLayout)と各種の幅派生値を返します。
 //   メモ化は createMemo(useMemo と同じ Object.is 比較)で、旧 useMemo の依存単位をそのまま保っています
 //   (ライブリサイズ中に幅が変わらないペインの geometry / entries 参照が不変になる 11-B4 の性質を含む)。
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn, GridUiState } from '../model/gridTypes.unbound';
 import {
   buildPaneGeometryFromWidthsKey,
@@ -267,7 +268,7 @@ export type PaneLayoutResolution<T extends object> = {
 };
 
 const sumResolvedWidths = <T extends object,>(items: PaneSourceColumn<T>[], columnWidths: Record<string, number>): number =>
-  items.reduce((acc, { column }) => acc + (columnWidths[column.key] ?? column.width), 0);
+  items.reduce((acc, { column }) => acc + (ownValue(columnWidths, column.key) ?? column.width), 0);
 
 // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-23): 固定列が入りきらないときに、表示の上だけ固定を外します。
 //   固定列(行番号の列を含む)の合計がグリッドより広いと、右の固定列が左の固定列に重なり、中央の列は横にスクロールしても
@@ -289,7 +290,7 @@ export const resolvePinnedOverflowKey = <T extends object,>(
   if (viewportWidth <= 0 || (source.left.length === 0 && source.right.length === 0)) {
     return '';
   }
-  const widthOf = ({ column }: PaneSourceColumn<T>) => columnWidths[column.key] ?? column.width;
+  const widthOf = ({ column }: PaneSourceColumn<T>) => ownValue(columnWidths, column.key) ?? column.width;
   const budget = viewportWidth - Math.min(viewportWidth, MIN_CENTER_PANE_WIDTH);
   let total = rowHeaderWidth + sumResolvedWidths(source.left, columnWidths) + sumResolvedWidths(source.right, columnWidths);
   if (total <= budget) {

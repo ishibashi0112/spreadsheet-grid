@@ -247,6 +247,9 @@ export const createLabelRowModel = <T extends object,>(
     },
     getRowKey: (viewIndex) => {
       const value = displayOrder[viewIndex];
+      if (value === undefined) {
+        return undefined as unknown as GridRowKey;
+      }
       if (isLabelOrderValue(value)) {
         const label = labels[labelIndexOfOrderValue(value)];
         return rowKeyGetter(label.row, label.sourceIndex);

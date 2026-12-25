@@ -1,5 +1,6 @@
 // 変更(差し込み式 段階 5): グループ行の部品を GridBodyLayer.tsx から分けました(行グルーピングの機能 features/grouping
 //   が持ち、GridBodyLayer は GroupRow として受け取る。機能を外した構成に持ち込まないため)。中身は移設前と同じです。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { memo } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
 import type { CellCoord, GridColumn, GridGroupRow as GridGroupRowDescriptor, GridResolvedSlots } from '../model/gridTypes';
@@ -166,7 +167,7 @@ function GridBodyGroupRowInner<T extends object>({
             groupRow.aggregates,
             column.key,
           )
-            ? resolveAggregateDisplay(column, groupRow.aggregates[column.key], texts)
+            ? resolveAggregateDisplay(column, ownValue(groupRow.aggregates, column.key), texts)
             : null;
 
         return (

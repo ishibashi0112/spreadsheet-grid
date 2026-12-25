@@ -89,6 +89,9 @@ export type ServerSideRowModelSnapshot<T extends object> = {
 export type ServerSideLoading = {
   (): boolean;
   loadMore?: ((viewIndex: number) => Promise<boolean>) | undefined;
+  // 追加(2.8.1 / 総点検 V1-12): 行の中身か並びが変わるたびに替わる印(取り直し・条件の変化・編集・件数が減った。まだ無かった
+  //   ブロックが届いただけでは替わらない)。何回かに分けて読む find_rows が、途中で表が変わったことに気づくために使います。
+  revision?: (() => object) | undefined;
 };
 // loadMore で 1 度に読むブロックの数(サーバーへ一度に投げる数)。
 const LOAD_MORE_BLOCKS = 4;
@@ -160,6 +163,11 @@ export const createServerSideRowModel = <T extends object,>(
     epoch: number;
   } | null = null;
   let staleReceived = false;
+  // 追加(2.8.1 / V1-12): ServerSideLoading の revision。
+  let revision: object = {};
+  const markRowsChanged = (): void => {
+    revision = {};
+  };
 
   const getDisplayRow = (viewIndex: number): T | undefined =>
     stale !== null
@@ -167,15 +175,24 @@ export const createServerSideRowModel = <T extends object,>(
       : (pendingEdits.getRow(viewIndex) ?? cache.getRow(viewIndex));
   const displayRowCount = (): number => (stale !== null ? stale.rowCount : rowCount);
 
-  const buildRowModel = (): RowModel<T> => ({
-    getRowCount: displayRowCount,
-    getRow: (viewIndex) => getDisplayRow(viewIndex) as T,
-    getSourceIndex: (viewIndex) => viewIndex,
-    getRowKey: (viewIndex) => {
-      const row = getDisplayRow(viewIndex);
-      return row === undefined ? viewIndex : rowKeyGetterForModel(row, viewIndex);
-    },
-  });
+  // 修正(2.8.1 / 総点検 V1-06): 行モデルは、作ったときのキャッシュを読み続けます(取り直しは新しいキャッシュへ取る)。これまでは古い
+  //   行モデルも今のキャッシュを読んでいたので、標準のメニューを開いたときの行のキーが取り直しの後の行のものに変わり、行がずれたことに
+  //   気づけずに別の行を書き換えていました(engine/standardContextMenu の createTargetLocator)。
+  const buildRowModel = (): RowModel<T> => {
+    const shownCache = stale !== null ? stale.cache : cache;
+    const shownEdits = stale !== null ? stale.pendingEdits : pendingEdits;
+    const shownCount = displayRowCount();
+    const getRow = (viewIndex: number): T | undefined => shownEdits.getRow(viewIndex) ?? shownCache.getRow(viewIndex);
+    return {
+      getRowCount: () => shownCount,
+      getRow: (viewIndex) => getRow(viewIndex) as T,
+      getSourceIndex: (viewIndex) => viewIndex,
+      getRowKey: (viewIndex) => {
+        const row = getRow(viewIndex);
+        return row === undefined ? viewIndex : rowKeyGetterForModel(row, viewIndex);
+      },
+    };
+  };
   let rowModel = buildRowModel();
 
   const store = createValueStore<ServerSideRowModelSnapshot<T>>({
@@ -306,6 +323,7 @@ export const createServerSideRowModel = <T extends object,>(
       return;
     }
     stale = null;
+    markRowsChanged();
     bumpVersion();
   };
 
@@ -339,6 +357,10 @@ export const createServerSideRowModel = <T extends object,>(
           return;
         }
         inFlight.delete(blockIndex);
+        // 件数が増えただけ(末尾に行が足されていく表)なら、読んだ行はそのままなので替えません。
+        if (cache.hasBlock(blockIndex) || result.totalRowCount < rowCount) {
+          markRowsChanged();
+        }
         cache.setBlock(blockIndex, result.rows);
         staleBlocks.delete(blockIndex);
         staleReceived = true;
@@ -467,18 +489,19 @@ export const createServerSideRowModel = <T extends object,>(
   // 変更(1.5.0): refetch: 'keep' で見せている行があれば、前の行として残して新しいキャッシュへ取り直します(取り直している
   //   間にまた取り直すときは、最初に残した前の行のまま)。
   const resetCaches = () => {
+    markRowsChanged();
     abortAll();
     clearTimer();
     if (args.refetch === 'keep' && (stale !== null || cache.loadedBlockIndexes().length > 0)) {
       if (stale === null) {
         stale = { cache, pendingEdits, rowCount, epoch: writeEpoch };
       }
-      cache = createServerSideRowCache<T>({ blockSize, maxBlocks });
       staleReceived = false;
     } else {
       stale = null;
-      cache.clear();
     }
+    // 変更(2.8.1 / V1-06): どちらでも新しいキャッシュへ取ります(前の行モデルは、作ったときのキャッシュを読み続ける)。
+    cache = createServerSideRowCache<T>({ blockSize, maxBlocks });
     failedBlocks.clear();
     staleBlocks.clear();
     loadError = null;
@@ -548,6 +571,7 @@ export const createServerSideRowModel = <T extends object,>(
       rowKey: update.rowKey,
       writeId: writeEdits.beginWrite(update.rowIndex, update.row, changesByRow.get(update.rowIndex) ?? []),
     }));
+    markRowsChanged();
     bumpVersion();
     // 追加(motion-7 / M-9): セル単位の保存状態(rowKey × 変更列)。
     const stateCells = updates.map((update) => ({
@@ -594,6 +618,7 @@ export const createServerSideRowModel = <T extends object,>(
           return { rowKey: write.rowKey, columnKeys: settlement.settledColumnKeys };
         });
         if (ownerCache !== null) {
+          markRowsChanged();
           bumpVersion();
         }
         if (detached && (waitingWrites === null || !waitingWrites.has(token))) {
@@ -654,6 +679,7 @@ export const createServerSideRowModel = <T extends object,>(
         if (ownerCache === null) {
           publish();
         } else {
+          markRowsChanged();
           bumpVersion();
         }
         notifyWriteState('failed', settledCells);
@@ -772,7 +798,7 @@ export const createServerSideRowModel = <T extends object,>(
     retryFailedBlocks,
     // 変更(1.14.0 の実アプリの点検): 待っている取得は、見えている範囲にまだ無いブロックがあるときだけ数えます(スクロールの
     //   たびに張る取得のタイマーで、行がそろっていても loading になっていた)。
-    isLoading: Object.assign(isLoading, { loadMore }),
+    isLoading: Object.assign(isLoading, { loadMore, revision: () => revision }),
     applyCellEdits,
     dispose: () => {
       abortAll();

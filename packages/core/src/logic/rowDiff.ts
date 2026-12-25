@@ -314,7 +314,10 @@ export const createRemovedRowModel = <T extends object,>(
       return (value !== undefined && value >= 0 ? value : undefined) as number;
     },
     getRowKey: (viewIndex) => {
-      const value = displayOrder[viewIndex] as number;
+      const value = displayOrder[viewIndex];
+      if (value === undefined) {
+        return undefined as unknown as GridRowKey;
+      }
       if (value < 0) {
         return (removed[removedIndexOfOrderValue(value)] as RemovedDisplayRow<T>).key;
       }

@@ -13,6 +13,7 @@ import type { ColumnFilterUiType, ColumnFilterValue, GridLocaleText } from '../m
 import { coerceNumberFilterCellValue, isBlankCellValue, toDateSetKey } from './filtering';
 import { formatParsedNumberFilter } from './numberFilterCondition';
 import type { FilterLocaleText } from './localeTextFilters';
+import { valueText } from '../utils/valueText';
 
 export type FilterByValueResult = {
   descriptor: ColumnFilterValue;
@@ -48,12 +49,14 @@ export const buildFilterByValueDescriptor = (
   }
   const value = single.value;
   const blank = isBlankCellValue(value);
+  // 選んだ値の一覧の条件は、セルの文字をそのまま比べます(空白だけの文字も "" とは別の値)。
+  const setText = value === null || value === undefined ? '' : valueText(value);
   switch (filterType) {
     case 'text':
     case 'date':
       return blank
         ? { descriptor: { kind: filterType, value: '', mode: 'blank' }, blank }
-        : { descriptor: { kind: filterType, value: String(value), mode: 'equals' }, blank };
+        : { descriptor: { kind: filterType, value: valueText(value), mode: 'equals' }, blank };
     case 'number': {
       if (blank) {
         const parsed = { mode: 'blank' as const };
@@ -72,7 +75,7 @@ export const buildFilterByValueDescriptor = (
     case 'numberSet':
     case 'textSet':
       return {
-        descriptor: { kind: filterType, condition: null, set: { values: [blank ? '' : String(value)] } },
+        descriptor: { kind: filterType, condition: null, set: { values: [setText] } },
         blank,
       };
     case 'dateSet':
@@ -81,9 +84,9 @@ export const buildFilterByValueDescriptor = (
         blank,
       };
     case 'set':
-      return { descriptor: { kind: 'set', values: [blank ? '' : String(value)] }, blank };
+      return { descriptor: { kind: 'set', values: [setText] }, blank };
     case 'select':
-      return blank ? null : { descriptor: { kind: 'select', value: String(value) }, blank };
+      return blank ? null : { descriptor: { kind: 'select', value: valueText(value) }, blank };
     default:
       return null;
   }

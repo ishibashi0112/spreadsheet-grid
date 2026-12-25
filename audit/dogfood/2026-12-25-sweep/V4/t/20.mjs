@@ -1,0 +1,22 @@
+import { open, w, done, cell } from './lib.mjs'
+import fs from 'node:fs'
+const axe = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8')
+const seen = new Set()
+const run = async (p, n) => { const r = await p.evaluate(async () => { const r = await window.axe.run(document, { resultTypes: ['violations'], rules: { region: { enabled: false }, 'landmark-one-main': { enabled: false }, 'page-has-heading-one': { enabled: false }, 'document-title': { enabled: false }, 'html-has-lang': { enabled: false }, label: { enabled: true } } }); return r.violations.map((v) => [v.id, v.impact, v.nodes.length, v.nodes[0].html.slice(0, 170), v.nodes[0].failureSummary.replace(/\s+/g, ' ').slice(0, 200)]) }); const f = await p.evaluate(() => { const a = document.activeElement; return a === document.body ? 'body' : a.tagName + '.' + String(a.className).slice(0, 40) }); console.log('##', n, 'フォーカス', f); for (const v of r) { const k = v[0] + v[3].slice(0, 60); console.log('  ', v[0], v[1], v[2], seen.has(k) ? '(同じ)' : v[3] + ' :: ' + v[4]); seen.add(k) } }
+const conf = { base: {}, group: { group: 1 }, tree: { tree: 1 }, all: { pagination: true, headerFilters: { operators: true }, enableRowSelection: true, newRow: true, editMode: 'row', pinned: 1, trackChanges: true, columnGroups: 1, dark: 1 }, span: { span: 1 }, loading: { loading: true }, empty: { empty: 1 }, detail: { detail: 1 }, rowdrag: { enableRowDrag: true, highlightChanges: true }, invalid: { invalid: 1 } }
+for (const [n, c] of Object.entries(conf)) { if (process.argv[2] && !process.argv[2].split(',').includes(n)) continue
+  const p = await open('basic&strict=0'); await w(p, 800); await p.addScriptTag({ content: axe }); await p.evaluate(() => { document.querySelector('#before')?.remove() })
+  await p.evaluate((c) => { const rows = window.__r.a; const cols = window.__cols; const x = { ...c }; if (c.group) x.columns = cols.map((k) => k.key === 'cat' ? { ...k, rowGroup: true } : k); if (c.tree) x.treeData = { getParentKey: (r) => (Number(r.id.slice(1)) % 5 ? 'a' + Math.floor(Number(r.id.slice(1)) / 5) * 5 : null), column: 'name' }; if (c.pinned) { x.pinnedTopRows = [rows[1]]; x.pinnedBottomRows = [rows[2]] } if (c.columnGroups) x.columnGroups = [{ key: 'g', title: 'まとめ', children: ['qty', 'price'], collapsible: true }]; if (c.newRow) x.newRow = { placeholder: '追加' }, x.createRow = () => ({ id: 'n' + Math.random() }); if (c.dark) x.theme = 'dark'; if (c.span) x.columns = cols.map((k) => k.key === 'time' ? { ...k, spanRows: true } : k.key === 'note' ? { ...k, colSpan: ({ rowIndex }) => (rowIndex === 2 ? 2 : 1) } : k); if (c.empty) x.rows = []; if (c.detail) x.detailRow = { height: 80, render: () => 'カード' }; if (c.invalid) x.columns = cols.map((k) => k.key === 'name' ? { ...k, validate: () => 'だめ', cellNote: () => 'メモ' } : k); x.height = 600; window.__set.aP(x) }, c); await w(p, 700)
+  await run(p, n + ' 静止')
+  if (!c.empty && !c.loading) { await p.evaluate(() => { window.__h.a.selectCell(3, 2, { scrollIntoView: true }); window.__h.a.focus() }); await w(p, 300); await run(p, n + ' セル選択') }
+  if (['base', 'all'].includes(n)) {
+    for (const k of ['name', 'cat', 'tags', 'date', 'time', 'qty']) { await p.locator(`.ssg-body-row [data-ssg-col-key="${k}"]`).nth(n === 'all' ? 3 : 2).dblclick(); await w(p, 450); await run(p, `${n} エディタ ${k}`); await p.keyboard.press('Escape'); await w(p, 150); await p.keyboard.press('Escape'); await w(p, 150) }
+    const nc = p.locator('.ssg-body-row [data-ssg-col-key="note"]').nth(3)
+    await nc.click({ button: 'right' }); await w(p, 400); await run(p, n + ' 右クリック'); await p.keyboard.press('Escape'); await w(p, 200)
+    await nc.click(); await p.keyboard.press('Alt+ArrowDown'); await w(p, 400); await run(p, n + ' 列メニュー')
+    await p.keyboard.press('Enter'); await w(p, 600); await run(p, n + ' 列フィルター'); await p.keyboard.press('Escape'); await w(p, 300); await run(p, n + ' 閉じた後')
+    await nc.click(); await p.keyboard.press('Control+h'); await w(p, 500); await run(p, n + ' 検索と置換'); await p.keyboard.press('Escape'); await w(p, 200)
+    await nc.click(); await p.keyboard.press('Alt+ArrowDown'); await w(p, 400); await p.locator('.ssg-menu-item', { hasText: 'フィルターを管理' }).click(); await w(p, 700); await run(p, n + ' ツールパネル')
+  }
+  if (p.errs.length) console.log('errs', p.errs[0].slice(0, 200)); await p.context().close() }
+await done()

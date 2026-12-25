@@ -14,6 +14,7 @@
 //   - 列のセルは列のキーで使い回します(打っている間に列の並びや欄の種類の表が作り直されても、入力欄を作り直さない =
 //     フォーカスと変換中の文字を保つ)。入力欄の value は今の値と違うときだけ書きます(primitives/inputValue)。
 // 配置(各ペインの relative ボックスの中): 列見出しの行の直後(通常フロー)の sticky の行。top = グループの段 + 列見出しの高さ。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { For, Match, Show, Switch, createEffect, createMemo, createRenderEffect, createSignal, createUniqueId, untrack } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
@@ -526,7 +527,7 @@ export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRow
                     column={entry().column as unknown as GridColumn<T>}
                     info={shownInfo()}
                     view={shownView()}
-                    value={props.columnFilters[key]}
+                    value={ownValue(props.columnFilters, key)}
                     controller={controller}
                     title={props.titleOf(entry().column as unknown as GridColumn<T>)}
                     popoverOpen={props.openedPopoverColumnKey === key}

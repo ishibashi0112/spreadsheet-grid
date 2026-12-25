@@ -1,0 +1,4 @@
+import { scenes } from './scn.mjs';
+const L = [];
+for (const editRow of [false, true]) for (const by of ['wheel', 'api']) L.push([`clientSide 遠くへ ${editRow ? '行' : ''} ${by}`, { rows: 400, editRow }, async (h) => { if (editRow) { await h.dbl(3, 'name'); await h.k.press('Control+a'); } else await h.click(3, 'name'); await h.k.type('abc'); if (by === 'wheel') { const p = await h.cell(3, 'name'); await h.m.move(p.x, p.y); await h.m.wheel(0, 6000); } else await h.ev(() => window.__v3.grid().scrollToRow(300)); await h.wait(300); const s = await h.snap(); const f = await h.ev(() => document.activeElement?.className + ' ' + (window.__v3.rows()[2].name)); await h.k.type('def'); await h.k.press('Enter'); await h.wait(200); return `${JSON.stringify(s)} ${f} → ${await h.ev(() => window.__v3.rows().filter((r) => r.name !== `名前${r.id}`).map((r) => r.id + ':' + r.name).join(' '))}`; }]);
+await scenes(L);

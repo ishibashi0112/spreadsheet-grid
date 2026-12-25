@@ -348,6 +348,7 @@ export const createInertChangeTracker = <T extends object,>(): ChangeTracker<T> 
   update: noop,
   align: () => INERT_CHANGE_TRACKER_SNAPSHOT,
   noteGridRowsChange: noop,
+  noteOutsideRowsChange: noop,
   getUnsavedCells: () => undefined,
   getUnsavedRowKeys: () => [],
   isAddedRow: () => false,

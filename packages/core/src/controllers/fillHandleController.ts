@@ -62,6 +62,7 @@ import {
 import { getActiveElement } from '../utils/shadowDom';
 import { getSelectableRowCount } from '../logic/newRow';
 import { formatCellText } from '../logic/cellText';
+import { valueText } from '../utils/valueText';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -179,7 +180,7 @@ const formatPreview = <T extends object,>(column: GridColumn<T>, row: T | undefi
     try {
       return column.valueFormatter({ value, row: row as T, column });
     } catch {
-      return String(value ?? '');
+      return valueText(value);
     }
   }
   // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
@@ -249,6 +250,9 @@ type FillRecord<T extends object> = {
   rowKeys: GridRowKey[] | null;
 };
 
+type SeenRowKeys = { startRow: number; keys: readonly (GridRowKey | undefined)[] };
+const NO_ROW_KEYS: SeenRowKeys = { startRow: 0, keys: [] };
+
 export const createFillHandleController = <T extends object,>(): FillHandleController<T> => {
   let args: FillHandleControllerArgs<T> | null = null;
   const store = createValueStore<FillHandleSnapshot>(IDLE);
@@ -273,7 +277,50 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     armed: boolean;
     rafId: number | null;
     cleanup: () => void;
+    // 追加(2.8.1 / 総点検 V3-04): 元の範囲と、埋める範囲のいちばん遠い行のキー(引いている間に行が動いたらやめる)。
+    sourceKeys: SeenRowKeys;
+    targetKeys: SeenRowKeys;
+    columns: GridColumn<T>[];
+    rowModel: RowModel<T>;
   } | null = null;
+
+  // 範囲の行のキー(まだ届いていない行は undefined = 比べない)。
+  const seeRowKeys = (rowModel: RowModel<T>, startRow: number, endRow: number): SeenRowKeys => {
+    const keys: (GridRowKey | undefined)[] = [];
+    const last = Math.min(endRow, rowModel.getRowCount() - 1);
+    for (let viewIndex = startRow; viewIndex <= last; viewIndex += 1) {
+      keys.push(rowModel.getRow(viewIndex) === undefined ? undefined : rowModel.getRowKey(viewIndex));
+    }
+    return { startRow, keys };
+  };
+  const isSameRows = (rowModel: RowModel<T>, seen: SeenRowKeys): boolean => {
+    const rowCount = rowModel.getRowCount();
+    return seen.keys.every((key, offset) => {
+      const viewIndex = seen.startRow + offset;
+      return key === undefined || (viewIndex < rowCount && Object.is(rowModel.getRowKey(viewIndex), key));
+    });
+  };
+
+  // 追加(2.8.1 / 総点検 V3-04): 引いている間に並べ替え・行の追加や削除・列の入れ替えで元の範囲や引いた先が動いたら、引くのを
+  //   やめます(番号のまま続けると、引いた先と違う行を書き換えていた)。値だけの更新では続けます。
+  const isDragStillValid = (next: FillHandleControllerArgs<T>): boolean => {
+    if (drag === null) {
+      return true;
+    }
+    if (next.columns !== drag.columns) {
+      if (!isSameColumnOrder(next.columns, drag.columns)) {
+        return false;
+      }
+      drag.columns = next.columns;
+    }
+    if (next.rowModel !== drag.rowModel) {
+      if (!isSameRows(next.rowModel, drag.sourceKeys) || !isSameRows(next.rowModel, drag.targetKeys)) {
+        return false;
+      }
+      drag.rowModel = next.rowModel;
+    }
+    return true;
+  };
 
   const request = (toggled: boolean): FillRequest => (toggled ? 'toggled' : 'auto');
 
@@ -337,7 +384,15 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     if (bounds === null || cell === null) {
       return;
     }
-    drag.target = resolveFillTarget(drag.source, cell, getSelectableRowCount(args.rowModel), bounds);
+    const target = resolveFillTarget(drag.source, cell, getSelectableRowCount(args.rowModel), bounds);
+    if (target === null || drag.target === null || !isSameFillRange(target.range, drag.target.range)) {
+      const { rowModel } = args;
+      // 埋める範囲は端の行だけを控えます(百万行を引いても動くたびに全部は読まない。行が増減すれば端も動く。
+      //   端が同じまま間の行だけが入れ替わったときは、見えている並びへそのまま埋める)。
+      const farRow = target === null ? -1 : target.direction === 'up' ? target.range.startRow : target.range.endRow;
+      drag.targetKeys = farRow < 0 ? NO_ROW_KEYS : seeRowKeys(rowModel, farRow, farRow);
+    }
+    drag.target = target;
     publishDrag();
   };
 
@@ -795,6 +850,10 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     const releaseEscape = beginEscapeCancelableDrag();
     const origin = { x: event.clientX, y: event.clientY };
     drag = {
+      sourceKeys: seeRowKeys(args.rowModel, source.startRow, source.endRow),
+      targetKeys: NO_ROW_KEYS,
+      columns: args.columns,
+      rowModel: args.rowModel,
       pointerId,
       source,
       activeCell: args.activeCell,
@@ -844,8 +903,12 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
   return {
     update: (next) => {
       args = next;
-      if (drag !== null && (!next.enabled || next.editing)) {
+      if (drag !== null && (!next.enabled || next.editing || !isDragStillValid(next))) {
         endDrag(false);
+      }
+      // 追加(2.8.1 / V4-01): <Activity> で隠して見せると、dispose で record を捨てたボタンだけが残ります。押しても効かないので消します。
+      if (record === null && store.getSnapshot().status === 'filled') {
+        hideChip();
       }
       validateRecord(next);
     },

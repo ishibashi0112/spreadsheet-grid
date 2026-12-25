@@ -1,0 +1,5 @@
+import {T,runAll,cell,probe,snap} from './lib.mjs';
+for(const [n,x] of [['plain','{}'],['track','{trackChanges:true}']])
+T('arrow-cost-'+n,async p=>{await p.evaluate(`mountGrid({rows:mk(2000),columns:ck(5),rowKeyGetter:rk,...(${x})})`);await p.waitForTimeout(400);await cell(p,0,2).click();const c=await p.context().newCDPSession(p);await c.send('Performance.enable');const g=async()=>Object.fromEntries((await c.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));const a=await g();const t=Date.now();for(let i=0;i<50;i++)await p.keyboard.press('ArrowDown');const b=await g();return {wall:Date.now()-t,script:b.ScriptDuration-a.ScriptDuration,style:b.RecalcStyleDuration-a.RecalcStyleDuration,layout:b.LayoutDuration-a.LayoutDuration,task:b.TaskDuration-a.TaskDuration}});
+T('baseline-input-1mb',async p=>{const t=Date.now();await p.evaluate(()=>{const s='あ🎉'.repeat(400000);const i=document.createElement('input');i.id='big';i.value=s;document.body.append(i);i.focus();i.select()});await p.keyboard.press('End');await p.keyboard.type('Z');await p.waitForTimeout(100);return Date.now()-t});
+runAll();

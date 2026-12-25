@@ -82,12 +82,12 @@ describe('2.1〜2.7 の総点検の回帰', () => {
   });
 
   it('R1-01: 親が断った変更は、後の書き込みと一緒に入らない(続けて呼んだ分は今までどおり重なる)', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const { state, run } = mount(rowsOf());
     state.refuse = true;
     run((grid) => grid.setCellValues([{ rowKey: '1', columnKey: 'a', value: '断る' }]));
     state.refuse = false;
-    vi.setSystemTime(Date.now() + 1500);
+    vi.advanceTimersByTime(1500);
     run((grid) => grid.setCellValues([{ rowKey: '2', columnKey: 'a', value: '入る' }]));
     expect(state.rows.map((row) => row.a)).toEqual(['a1', '入る', 'a3']);
     run((grid) => {
@@ -98,7 +98,7 @@ describe('2.1〜2.7 の総点検の回帰', () => {
   });
 
   it('R1-01: 断ったメモも後の書き込みと一緒に入らない', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const ref = createRef<SpreadsheetGridHandle<Row>>();
     const state: { refuse: boolean; notes: GridCellNote[] } = { refuse: true, notes: [] };
     const App = () => {
@@ -123,19 +123,19 @@ describe('2.1〜2.7 の総点検の回帰', () => {
     render(<App />);
     act(() => void ref.current?.setCellNotes([{ rowKey: '1', columnKey: 'a', text: '断る' }]));
     state.refuse = false;
-    vi.setSystemTime(Date.now() + 1500);
+    vi.advanceTimersByTime(1500);
     act(() => void ref.current?.setCellNotes([{ rowKey: '2', columnKey: 'a', text: '入る' }]));
     expect(state.notes.map((note) => note.text)).toEqual(['入る']);
   });
 
   it("R1-02: rowKeyGetter の無い表で 1 回断っても、deleteRows が 'busy' のままにならない", () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const { state, run } = mount(rowsOf(), { rowKeyGetter: undefined });
     state.refuse = true;
     run((grid) => grid.deleteRows([0]));
     expect(state.rows).toHaveLength(3);
     state.refuse = false;
-    vi.setSystemTime(Date.now() + 1500);
+    vi.advanceTimersByTime(1500);
     run((grid) => grid.deleteRows([0]));
     expect(state.rows.map((row) => row.id)).toEqual(['2', '3']);
     run((grid) => grid.deleteRows([0]));

@@ -1,0 +1,57 @@
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('../logic/historyRows', () => import('./historyRowsSmall'));
+import { createHistoryController } from '../controllers/historyController';
+import { flushIdle, flushCount } from './idleMock';
+// @ts-ignore
+import { createHistoryController as createOld } from '../../../../old270/packages/core/src/controllers/historyController';
+const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+type Row = { id: number; v: number };
+const run = (seed: number, steps: number, weak: boolean) => {
+  const r = rng(seed);
+  const realWeak = globalThis.WeakRef;
+  if (!weak) (globalThis as any).WeakRef = undefined; else (globalThis as any).WeakRef = class { constructor(private v: any) { } deref() { return r2() < 0.5 ? undefined : this.v; } };
+  const r2 = rng(seed + 1);
+  try {
+    let nid = 0; const mk = (): Row => ({ id: nid++, v: Math.floor(r() * 100) });
+    const initial = Array.from({ length: 3 + Math.floor(r() * 20) }, mk);
+    const limit = 1 + Math.floor(r() * 12);
+    const keyed = r() < 0.7;
+    const side = (create: any) => {
+      const s: any = { rows: initial, emitted: null, c: create(), log: [] as any[], renders: 0 };
+      s.args = () => ({ rows: s.rows, selection: null, activeCell: null, dispatch: () => {}, enabled: true, paused: s.paused, limit, onRowsChange: (n: Row[]) => { s.emitted = n; }, onUndoRedoStateChange: (st: any) => s.log.push(JSON.stringify(st)), rowKeyGetter: keyed ? (row: Row) => row.id : undefined });
+      s.update = () => s.c.update(s.args());
+      s.render = () => { if (s.emitted) { s.rows = s.emitted; s.emitted = null; } s.update(); };
+      s.update();
+      return s;
+    };
+    const A = side(createHistoryController); const B = side(createOld);
+    const both = (f: (s: any) => void) => { f(A); f(B); };
+    for (let step = 0; step < steps; step += 1) {
+      const k = Math.floor(r() * 14); let nm = String(k);
+      if (r() < 0.25) flushIdle();
+      const len = A.rows.length;
+      if (k <= 4) { const i = Math.floor(r() * len); const v = Math.floor(r() * 100); const many = r() < 0.1; both((s) => { const n = s.rows.map((row: Row, j: number) => (many ? { ...row, v: v + j } : j === i ? { ...row, v } : row)); s.c.handleRowsChange(n); }); }
+      else if (k === 5) { const nr = mk(); both((s) => s.c.handleRowsChange([nr, ...s.rows])); }
+      else if (k === 6 && len > 2) { const i = Math.floor(r() * len); both((s) => s.c.handleRowsChange(s.rows.filter((_: Row, j: number) => j !== i))); }
+      else if (k <= 8) both((s) => s.c.undo());
+      else if (k === 9) both((s) => s.c.redo());
+      else if (k === 10) { if (r() < 0.15) { const nx = A.rows.map((x: Row) => ({ ...x })); both((s) => { s.rows = nx; s.emitted = null; s.update(); }); } }
+      else if (k === 11) { const i = Math.floor(r() * len); const v = Math.floor(r() * 1000); const undoable = r() < 0.3; both((s) => s.c.applyRows((p: Row[]) => p.map((row, j) => (j === i ? { ...row, v } : row)), { undoable })); }
+      else if (k === 12) { const i = Math.floor(r() * len); const v = Math.floor(r() * 1000); both((s) => s.c.amendRowsChange(s.rows.map((row: Row, j: number) => (j === i ? { ...row, v } : row)))); }
+      else if (k === 13 && r() < 0.1) both((s) => s.c.clearHistory());
+      if (r() < 0.85) { const reject = r() < 0.05; both((s) => { if (reject) s.emitted = null; s.render(); }); }
+      const sa = JSON.stringify(A.rows); const sb = JSON.stringify(B.rows);
+      if (sa !== sb) throw new Error(`seed ${seed} step ${step} kind ${nm} rows\n${sa}\n${sb}`);
+      if (A.c.canUndo() !== B.c.canUndo() || A.c.canRedo() !== B.c.canRedo()) throw new Error(`seed ${seed} step ${step} canUndo`);
+      if (A.log.join() !== B.log.join()) throw new Error(`seed ${seed} step ${step} log`);
+    }
+  } finally { (globalThis as any).WeakRef = realWeak; }
+};
+describe('history', () => {
+  it.each([true, false])('2.7.0 と同じ weak=%s', (weak) => {
+    const errors: string[] = [];
+    for (let s = 1; s <= 1500; s += 1) { try { run(s, 120, weak); } catch (e) { errors.push((e as Error).message + ((e as Error).stack ?? '').split('\n')[2]); } }
+    console.log('idle', flushCount.n, errors.length, errors.slice(0, 5).join('\n'));
+    expect(errors.length).toBe(0); expect(flushCount.n).toBe(-1);
+  }, 300000);
+});

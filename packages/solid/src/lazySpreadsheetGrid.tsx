@@ -237,8 +237,12 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   const initialLoaded = isServer || isHydrating() ? NOTHING_LOADED : featureLoader.getSnapshot();
   const [loaded, setLoaded] = createSignal<LoadedFeatures>(initialLoaded, { name: 'lazyLoadedFeatures' });
   // この表が使う機能(props が使う機能)。一度使った機能は外しません(React 版と同じ)。
+  const needed = createMemo<readonly LazyFeatureName[]>(() => resolveNeededLazyFeatures(props), {
+    equals: sameNames,
+    name: 'lazyNeededFeatures',
+  });
   const used = createMemo<readonly LazyFeatureName[]>(
-    (previous) => mergeNames(previous ?? NO_NAMES, resolveNeededLazyFeatures(props)),
+    (previous) => mergeNames(previous ?? NO_NAMES, needed()),
     { name: 'lazyUsedFeatures' },
   );
   let loadedNow = initialLoaded;
@@ -294,6 +298,9 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
 
   // 読み込みに失敗した機能(その表ではその機能なしで描く)。書くのは読み込みの Promise の後だけです。
   const [failed, setFailed] = createSignal<readonly LazyFeatureName[]>(NO_NAMES, { name: 'lazyFailedFeatures' });
+  // 修正(2.8.1 / 総点検 V1-01): retry() の回数。失敗の知らせの中ですぐ retry() を呼ぶと、失敗の記録と取り消しが 1 回の更新に
+  //   まとまって足りない機能が変わらないので、これで読み直します。
+  const [retryCount, setRetryCount] = createSignal(0, { name: 'lazyRetryCount' });
   const missing = createMemo(
     () => {
       const current = loaded();
@@ -314,7 +321,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
 
   // 足りない機能を読みます(effect の apply = 計算の外で始める。props が変わって足りない機能が替わったら、前の読み込みの失敗は
   //   新しい読み込みの側で記録する)。
-  createEffect(missing, (names) => {
+  createEffect(() => ({ names: missing(), attempt: retryCount() }), ({ names }) => {
     if (names.length === 0) {
       return undefined;
     }
@@ -333,7 +340,10 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
         error,
         locked: readOnly || loading,
         // 失敗の記録を消すと、足りない機能に戻って読み直します。
-        retry: () => setFailed((current) => current.filter((name) => !lost.includes(name))),
+        retry: () => {
+          setFailed((current) => current.filter((name) => !lost.includes(name)));
+          setRetryCount((count) => count + 1);
+        },
       });
     });
     return () => {
@@ -342,9 +352,11 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   });
 
   const featureOverrides = createDisabledFeatureOverrides(props, (name) => loaded()[name as LazyFeatureName] !== undefined);
-  const lock = createMemo(() => resolveLostFeatureLock(failed().filter((name) => loaded()[name] === undefined)), {
-    name: 'lazyLostFeatureLock',
-  });
+  // 修正(2.8.1 / 総点検 V1-02): 読めなかった機能の prop を外したら、読み取り専用も戻します(今の props が使う機能だけを見る)。
+  const lock = createMemo(
+    () => resolveLostFeatureLock(failed().filter((name) => loaded()[name] === undefined && needed().includes(name))),
+    { name: 'lazyLostFeatureLock' },
+  );
   // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。
   const gridProps = merge(props, featureOverrides, {
     get readOnly() {

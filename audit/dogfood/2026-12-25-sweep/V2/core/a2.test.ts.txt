@@ -1,0 +1,32 @@
+// @ts-nocheck
+import { it } from 'vitest';
+import { log } from './log';
+import { analyzeFillLine, createFillLineValues } from '../logic/fillSeries';
+import { parseNumberText, toNumberInputText, normalizeNumberText } from '../logic/editorValues';
+import { parseHeaderNumberExpression, describeHeaderFilterView, headerFilterTextOf } from '../logic/headerFilter';
+const fill = (src, n, opt = {}) => { const a = analyzeFillLine(src, opt); const v = createFillLineValues(src, a, a.series ? 'series' : 'copy'); return Array.from({ length: n }, (_, i) => v(i)); };
+it('fill decimals', () => {
+  // 参照: 整数(10^d 倍)で計算
+  let bad = 0, total = 0; const ex = []; const firstBad = {};
+  for (const d of [1, 2, 3]) for (const base of [1, 100, 1000, 12345]) for (const st of [1, 5, 25, -1, -7]) for (const n of [2, 3, 5]) {
+    const p = 10 ** d; const b0 = base * p + 1;
+    const src = Array.from({ length: n }, (_, i) => Number(((b0 + st * i) / p).toFixed(d)));
+    const out = fill(src, 2000);
+    let first = -1;
+    out.forEach((v, i) => { total++; const e = Number(((b0 + st * (n + i)) / p).toFixed(d)); if (v !== e) { bad++; if (first < 0) { first = i; ex.push([src, i, v, e]); } } });
+  }
+  log('fill dec bad', bad, 'of', total, ex.length, 'seqs'); ex.sort((a, b) => a[1] - b[1]); ex.slice(0, 12).forEach((e) => log(e));
+});
+it('fill misc', () => {
+  for (const s of [['3', '2', '1'], ['5', '3', '1'], ['A-3', 'A-2', 'A-1'], ['1.5', '1.0', '0.5'], ['008', '009'], ['2026-01-31', '2026-02-28'], ['2026-01-31', '2026-02-28', '2026-03-31'], ['2026-01-31'], ['2024-02-29', '2025-02-28'], ['0001-01-01', '0001-01-02'], ['9999-12-31'], ['1月', '3月'], ['12月'], ['第1回'], ['9'], ['99'], ['001-9'], ['1e3'], ['-5'], ['１'], ['2026/1/9'], ['2026/01/9', '2026/01/10'], [1, 2, 4], [1e21, 2e21], [0.1, 0.2], [0.1, 0.2, 0.3], [1, 1], [NaN], [5n, 6n], [true, false]])
+    log(s.map(String), '=>', fill(s, 5).map(String), analyzeFillLine(s).defaultKind, '上', fill([...s].reverse(), 4, { backward: true }).map(String));
+  for (const v of ['time', 'datetime']) for (const s of [['23:30'], ['09:00', '09:30'], ['23:00', '01:00'], ['2026-12-31T23:30', '2027-01-01T00:30'], ['2026-01-31 10:00', '2026-02-28 10:00'], ['2026-02-28T10:00']]) log(v, s, fill(s, 4, { valueKind: v }));
+});
+it('fill big', () => { try { const src = Array.from({ length: 200000 }, (_, i) => (i / 10).toFixed(1)); log('big', fill(src, 2)); } catch (e) { log('big throws', String(e)); } });
+it('fill DST dates', () => { const s = [new Date(2026, 2, 7, 2, 30), new Date(2026, 2, 8, 2, 30)]; log('dst', fill([s[0]], 4).map(String)); });
+it('numbers', () => {
+  for (const s of ['１２３', '1,234', '1,23', '０.５', '1e5', '1E5', '0x1F', '0b11', '1e400', '-1e400', '12345678901234567890', '9007199254740993', '-0', '－０', '.5', '5.', '+5', '--5', '1 000', '￥1,000', '1,234.5,6', 'Infinity', 'NaN', '１，２３４', '1.2.3', '−5', '△5', '(5)', '5%', '0.1e-400', '٣', '１e５', '1_000', '0,123', '00012', '1.'])
+    log(s, '->', String(parseNumberText(s)), Object.is(parseNumberText(s), -0) ? '-0' : '', '| input', toNumberInputText(s), '| header', parseHeaderNumberExpression(s));
+  for (const s of ['>1000', '≧5', '>=1,000', '10..20', '20..10', '-5..-1', '-5--1', '10-20', '10~20', '10〜20', '!=0', '<>0', '=5', '> -5', '1e3..2e3', '..5', '5..', '>', '!=', '=', '1e21', '>1e21', '０..５', '$5', '5..5', '>=５'])
+    log('hdr', s, JSON.stringify(parseHeaderNumberExpression(s)));
+});

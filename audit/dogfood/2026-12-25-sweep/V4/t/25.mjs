@@ -1,0 +1,7 @@
+import { open, w, done, cell } from './lib.mjs'
+for (const [kind, B] of [['solid', 'http://127.0.0.1:5369/?s=show'], ['react', 'http://127.0.0.1:5364/?s=basic&strict=0']]) {
+const p = await open('', { path: B }); await w(p, 900); const cdp = await p.context().newCDPSession(p)
+const m = async () => { await p.evaluate(() => { delete window.__ref; if (window.__h) for (const k of Object.keys(window.__h)) if (k !== 'b') window.__h[k] = null }); for (let i = 0; i < 3; i++) { await cdp.send('HeapProfiler.collectGarbage'); await w(p, 200) } const r = await cdp.send('Runtime.getHeapUsage'); return (r.usedSize / 1e6).toFixed(0) + 'MB' }
+console.log(kind, '500 行', await m()); await p.evaluate(() => { window.__set.a(window.__mk(300000, 'a')); window.__flush?.() }); await w(p, 1500); await cell(p, 'a2', 'name').click(); await p.keyboard.type('Q'); await p.keyboard.press('Enter'); await w(p, 500); console.log(kind, '30 万行', await m())
+await p.evaluate(() => { if (window.__on) { window.__on(false); window.__flush() } else window.__root.unmount(); window.__r.a = null; delete window.__set.a; delete window.__set.aP; try { delete window.__r.a } catch {} }).catch((e) => console.log(e.message.slice(0, 100))); await w(p, 2500); console.log(kind, '外した後', await m()); await p.mouse.click(600, 200); await p.mouse.move(300, 300); await w(p, 3000); console.log(kind, 'さらに待って', await m()); await p.context().close() }
+await done()

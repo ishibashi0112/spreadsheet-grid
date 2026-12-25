@@ -181,9 +181,10 @@ describe('resolveContextMenuSelectionMove', () => {
       { type: 'selection/end' },
     ]);
   });
-  it('範囲の選択の無い表はアクティブセルだけ、行は通し番号からページの中の番号へ戻す', () => {
+  it('範囲の選択の無い表はアクティブセルだけ(前の範囲は外す = A2-1)、行は通し番号からページの中の番号へ戻す', () => {
     expect(resolveContextMenuSelectionMove(cellParams(false, 57), { ...options, pageStart: 50, enableRangeSelection: false })).toEqual([
       { type: 'cell/activate', cell: { row: 7, col: 2 } },
+      { type: 'selection/clear' },
     ]);
   });
   it('行番号はその行の範囲', () => {

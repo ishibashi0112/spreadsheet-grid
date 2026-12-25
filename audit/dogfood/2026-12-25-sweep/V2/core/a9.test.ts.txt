@@ -1,0 +1,114 @@
+// @ts-nocheck
+// @vitest-environment jsdom
+import { it } from 'vitest';
+import { log } from './log';
+import { createTotalRowCellsResolver } from '../logic/totalRowCompute';
+import { buildBaselineIndex, computeRowDiff, mergeRemovedIntoOrder, resolveRemovedRowsComparator } from '../logic/rowDiff';
+import { compileAdvancedFilter, normalizeAdvancedFilter } from '../logic/advancedFilter';
+import { draftFromAdvancedFilter, buildAdvancedFilterFromDraft } from '../logic/advancedFilterDraft';
+import { buildClipboardHtml } from '../logic/clipboardHtml';
+import { buildPrintDocument, buildPrintTableHtml } from '../logic/printDocument';
+import { createCellSpanIndex } from '../logic/cellSpans';
+import { applyFillEditsToRows, buildFillEdits, resolveFillTarget } from '../logic/fillHandle';
+import { findRangesInText } from '../logic/find';
+import { replaceTextRanges } from '../logic/findReplace';
+let seed = Number(process.env.SEED ?? 5); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let z = Math.imul(seed ^ (seed >>> 15), 1 | seed); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; const ri = (n) => Math.floor(rnd() * n); const pick = (a) => a[ri(a.length)];
+const S = Number(process.env.S ?? 1); const T = 250000;
+const near = (a, b) => Object.is(a, b) || (typeof a === 'number' && typeof b === 'number' && (a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))));
+it('total', () => {
+  let n = 0, bad = 0;
+  for (let t = 0; t < 400 * S; t++) {
+    let cols = ['sum', 'avg', 'min', 'max', 'count'].map((f, i) => ({ key: 'c' + i, title: '', width: 1, aggFunc: f, getValue: (r) => r.v })); cols.push({ key: 'x', title: '', width: 1, aggFunc: ({ values }) => values.length }, { key: 'none', title: '', width: 1 });
+    const val = () => pick([ri(100), -ri(100), ri(1000) / 10, '12', ' 3 ', '1,234', 'abc', '', null, undefined, NaN, Infinity, 0, -0, true, 5n, [3], new Date(5)]);
+    let rows = Array.from({ length: ri(900) }, () => ({ v: val() })); const res = createTotalRowCellsResolver(); let order = Int32Array.from(rows.keys()); let values;
+    for (let s = 0; s < 14; s++) {
+      const op = ri(8); if (op === 0) { rows = rows.map((r) => (rnd() < 0.02 ? { v: val() } : r)); } else if (op === 1) { rows = [...rows]; rows.splice(ri(rows.length + 1), ri(300)); } else if (op === 2) { rows = [...rows]; rows.splice(ri(rows.length + 1), 0, ...Array.from({ length: ri(300) }, () => ({ v: val() }))); } else if (op === 3) cols = [...cols]; else if (op === 4) values = pick([undefined, { c0: 'V' }, { c1: null, zz: 1 }]); else if (op === 5 && rows.length) { rows = [...rows]; rows[ri(rows.length)] = { v: val() }; }
+      const orderKind = ri(4); order = orderKind === 0 ? null : orderKind === 1 ? Int32Array.from(rows.keys()).filter(() => rnd() < 0.5) : orderKind === 2 ? Int32Array.from(rows.keys()).reverse() : Int32Array.from(rows.keys());
+      const got = res({ rows, order, columns: cols, values }); const vals = order === null ? null : [...order].map((i) => rows[i].v); const nums = (vals ?? []).map((v) => (typeof v === 'number' || typeof v === 'bigint' ? Number(v) : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN)).filter(Number.isFinite);
+      const exp = vals === null ? {} : { c0: nums.length ? nums.reduce((a, b) => a + b, 0) : undefined, c1: nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : undefined, c2: nums.length ? Math.min(...nums) : undefined, c3: nums.length ? Math.max(...nums) : undefined, c4: vals.length, x: vals.length };
+      for (const k of Object.keys(values ?? {})) if (cols.some((c) => c.key === k)) exp[k] = values[k];
+      n++; for (const c of cols) { const g = got.get(c.key)?.value; if (!near(g, exp[c.key])) { bad++; if (bad < 4) log('total', c.key, String(g), String(exp[c.key]), s, op); } }
+    }
+  } log('total n', n, 'bad', bad);
+}, T);
+it('rowdiff merge', () => {
+  let n = 0, bad = 0;
+  for (let t = 0; t < 4000 * S; t++) {
+    const key = (r) => r.id; const cols = [{ key: 'a', title: '', width: 1 }, { key: 'b', title: '', width: 1 }]; const base = Array.from({ length: ri(30) }, (_, i) => ({ id: i, a: ri(4), b: ri(3) }));
+    let rows = base.filter(() => rnd() < 0.7).map((r) => (rnd() < 0.3 ? { ...r, a: ri(4) } : r)); for (let k = ri(5); k > 0; k--) rows.splice(ri(rows.length + 1), 0, { id: 1000 + k, a: ri(4), b: 0 }); if (rnd() < 0.2) rows.sort(() => rnd() - 0.5);
+    const bi = buildBaselineIndex(base, key); const d = computeRowDiff(rows, bi, key, new Map(cols.map((c) => [c.key, c]))); const ids = new Set(rows.map(key));
+    const expRem = base.filter((r) => !ids.has(r.id)).map((r) => r.id); if (JSON.stringify(expRem) !== JSON.stringify(d.removedKeys)) { bad++; log('removed', expRem, d.removedKeys); }
+    let order = Int32Array.from(rows.keys()).filter(() => rnd() < 0.8); const sort = rnd() < 0.5 ? [{ columnKey: 'a', direction: pick(['asc', 'desc']) }] : []; const cmp = resolveRemovedRowsComparator(cols, sort);
+    if (cmp) order = Int32Array.from([...order].sort((x, y) => cmp(rows[x], rows[y]) || x - y));
+    const removed = d.removedKeys.map((k) => ({ key: k, row: base[k] })); const out = mergeRemovedIntoOrder({ rows, order, removed, rowKeyGetter: key, baselineIndex: bi, comparator: cmp }); n++;
+    if (out.length !== order.length + removed.length || JSON.stringify([...out].filter((x) => x >= 0)) !== JSON.stringify([...order]) || new Set([...out].filter((x) => x < 0)).size !== removed.length) { bad++; log('merge', [...out], [...order], removed.length); }
+    const rr = [...out].map((x) => (x >= 0 ? rows[x] : removed[-x - 1].row)); if (cmp) { for (let i = 1; i < rr.length; i++) if (cmp(rr[i - 1], rr[i]) > 0) { bad++; log('unsorted'); break; } }
+  } log('rowdiff n', n, 'bad', bad);
+}, T);
+const vals = ['', ' ', null, undefined, 'abc', 'ABC', 'ａｂｃ', '12', '1,234', 12, 0, -5, 1.5, NaN, true, '2026-01-05', '2026/1/5', '2026-02-30', '2026-01-05T10:00', new Date(2026, 0, 5, 23, 59), new Date(NaN), '東京', 'a b'];
+const blank = (v) => v === null || v === undefined || String(v).trim() === '';
+const dkey = (v) => { if (v === null || v === undefined) return null; let y, m, d; if (v instanceof Date) { if (isNaN(v)) return null; [y, m, d] = [v.getFullYear(), v.getMonth() + 1, v.getDate()]; } else { const k = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ].*)?$/.exec(String(v).trim()); if (!k) return null; [y, m, d] = k.slice(1).map(Number); const q = new Date(2000, 0, 1); q.setFullYear(y, m - 1, d); if (q.getMonth() !== m - 1 || q.getDate() !== d) return null; } return y * 10000 + m * 100 + d; };
+const evalNum = (p, v) => { if (p.mode === 'blank') return blank(v); if (p.mode === 'notBlank') return !blank(v); const x = blank(v) ? NaN : Number(v); if (!Number.isFinite(x)) return false; return p.mode === 'range' ? x >= p.min && x <= p.max : { '>': x > p.value, '>=': x >= p.value, '<': x < p.value, '<=': x <= p.value, '=': x === p.value, '!=': x !== p.value }[p.operator]; };
+const evalText = (p, v) => { if (p.mode === 'blank') return blank(v); if (p.mode === 'notBlank') return !blank(v); const s = String(v ?? '').toLowerCase(), q = p.value.toLowerCase(); return { contains: s.includes(q), equals: s === q, startsWith: s.startsWith(q), endsWith: s.endsWith(q) }[p.mode]; };
+const evalDate = (p, v) => { if (p.mode === 'blank') return blank(v); if (p.mode === 'notBlank') return !blank(v); const k = dkey(v); if (k === null) return false; const q = (s) => Number(s.replace(/-/g, '')); return p.mode === 'range' ? k >= q(p.from) && k <= q(p.to) : { equals: k === q(p.value ?? '0'), notEquals: k !== q(p.value ?? '0'), onOrAfter: k >= q(p.value ?? '0'), onOrBefore: k <= q(p.value ?? '0') }[p.mode]; };
+const gnum = () => pick([{ mode: 'blank' }, { mode: 'notBlank' }, { mode: 'range', min: -5, max: 12 }, { mode: 'comparison', operator: pick(['>', '>=', '<', '<=', '=', '!=']), value: pick([0, 12, 1.5, -5]) }]);
+const gtext = () => pick([{ mode: 'blank' }, { mode: 'notBlank' }, { mode: pick(['contains', 'equals', 'startsWith', 'endsWith']), value: pick(['a', 'AB', '12', '東', 'c', ' b']) }]);
+const gdate = () => pick([{ mode: 'blank' }, { mode: 'notBlank' }, { mode: 'range', from: '2026-01-01', to: '2026-01-05' }, { mode: pick(['equals', 'notEquals', 'onOrAfter', 'onOrBefore']), value: pick(['2026-01-05', '2026-01-04', '2026-02-01']) }]);
+const gset = () => ({ mode: pick(['include', 'exclude']), values: [0, 1, 2].slice(ri(3)).map(() => pick(['abc', '12', '', '東京', '2026-01-05', 'true'])) });
+const gcond = () => { const k = pick(['number', 'text', 'numberSet', 'textSet', 'dateSet', 'set']); const second = rnd() < 0.4; const join = pick(['and', 'or']); const pair = (g, e) => { const a = g(), b = g(); return { a, sec: second ? { second: { join, condition: b } } : {}, ev: (v) => (second ? (join === 'and' ? e(a, v) && e(b, v) : e(a, v) || e(b, v)) : e(a, v)) }; }; const setOf = (v) => (v === null || v === undefined ? '' : String(v)); let set = rnd() < 0.4 ? gset() : null;
+  if (k === 'set') { const s = gset(); return { key: 's', filter: { kind: 'set', ...s }, ev: (v) => s.values.includes(setOf(v)) === (s.mode === 'include'), set: 1 }; }
+  if (k === 'number') { const p = pair(gnum, evalNum); return { key: 'n', filter: { kind: 'number', raw: 'x', parsed: p.a, ...p.sec }, ev: p.ev }; }
+  if (k === 'text') { const p = pair(gtext, evalText); return { key: 't', filter: { kind: 'text', value: p.a.value ?? '', mode: p.a.mode, ...p.sec }, ev: null, p, second, join }; }
+  const [g, e] = k === 'numberSet' ? [gnum, evalNum] : k === 'textSet' ? [gtext, evalText] : [gdate, evalDate]; const p = pair(g, e); return { key: k, filter: { kind: k, condition: p.a, set: null, ...p.sec }, ev: p.ev }; };
+it('advanced filter', () => {
+  let n = 0, bad = 0, rt = 0; const cols = [['n', 'number'], ['t', 'text'], ['numberSet', 'numberSet'], ['textSet', 'textSet'], ['dateSet', 'dateSet'], ['s', 'set']].map(([key, filterType]) => ({ key, title: key, width: 1, filterType, getValue: (r) => r.v }));
+  const typeOf = (k) => cols.find((c) => c.key === k)?.filterType ?? null;
+  for (let t = 0; t < 12000 * S; t++) {
+    const mk = () => { const c = gcond(); let ev = c.ev; if (c.key === 't') { const trim = (p) => ('value' in p ? { ...p, value: p.value.trim() } : p); const a = trim(c.p.a), b = c.second ? c.filter.second.condition : null; ev = (v) => (b ? (c.join === 'and' ? evalText(a, v) && evalText(b, v) : evalText(a, v) || evalText(b, v)) : evalText(a, v)); } const not = rnd() < 0.3; return { item: { columnKey: c.key, filter: c.filter, ...(not ? { not: true } : {}) }, ev: not ? (v) => !ev(v) : ev }; };
+    const grp = (d) => { const join = pick(['and', 'or']); const ch = Array.from({ length: 1 + ri(3) }, () => (d > 0 && rnd() < 0.4 ? grp(d - 1) : mk())); return { item: { join, items: ch.map((c) => c.item) }, ev: (v) => (join === 'and' ? ch.every((c) => c.ev(v)) : ch.some((c) => c.ev(v))) }; };
+    const g = grp(1); const f = normalizeAdvancedFilter(g.item); const p = compileAdvancedFilter(f, cols); for (const v of vals) { n++; const got = p({ v }, 0); if (got !== g.ev(v)) { bad++; if (bad < 6) log('adv', JSON.stringify(g.item), String(v), typeof v, got); } }
+    try { const dr = draftFromAdvancedFilter(f, typeOf); const back = buildAdvancedFilterFromDraft(dr, typeOf); const p2 = compileAdvancedFilter(normalizeAdvancedFilter(back), cols); for (const v of vals) if ((p2 ? p2({ v }, 0) : true) !== p({ v }, 0)) { rt++; if (rt < 6) log('draft rt', JSON.stringify(f), JSON.stringify(back), String(v)); break; } } catch (e) { rt++; if (rt < 6) log('draft throw', String(e.stack).slice(0, 400)); }
+  } log('adv n', n, 'bad', bad, 'rt', rt);
+}, T);
+it('html', () => {
+  let n = 0, bad = 0; const frag = ['<', '>', '"', "'", '&', '&lt;', '</td>', '<script>', '</style>', '</title>', '--><img src=x onerror=1>', '\n', '\r\n', '$&', '$1', 'a', '日本', '\u2028', ']]>', '`', '{summary}', '&#39;', '\t', ' ']; const str = () => Array.from({ length: ri(6) }, () => pick(frag)).join('');
+  const colors = { background: () => '#ffffff', text: () => '#000000' };
+  const textOf = (el) => { el.querySelectorAll('br').forEach((b) => b.replaceWith('\n')); return el.textContent; }; const norm = (s) => s.replace(/\r\n?/g, '\n');
+  for (let t = 0; t < 1500 * S; t++) {
+    const columns = ['a', 'b'].map((key) => ({ key, title: str(), width: 9, ...(rnd() < 0.3 ? { conditionalFormat: { chips: () => ({ label: str() }) } } : {}) })); const rows = Array.from({ length: 1 + ri(4) }, () => ({ a: str(), b: str() }));
+    const html = buildClipboardHtml({ columns: columns.map(({ conditionalFormat, ...c }) => c), rows: rows.map((row, viewIndex) => ({ row, viewIndex })), header: { groupRows: [], depths: [0, 0] }, colors });
+    const doc = new DOMParser().parseFromString(html, 'text/html'); const got = [...doc.querySelectorAll('td')].map(textOf); const exp = rows.flatMap((r) => [norm(r.a), norm(r.b)]); n++;
+    if (JSON.stringify(got) !== JSON.stringify(exp) || doc.querySelector('script,img,style') || [...doc.querySelectorAll('*')].some((e) => [...e.attributes].some((a) => a.name.startsWith('on')))) { bad++; if (bad < 4) log('html', html.slice(0, 600), exp); }
+    const table = buildPrintTableHtml({ source: { columns: columns.map(({ conditionalFormat, ...c }) => c), rows: [...rows.map((row, index) => ({ kind: 'data', row, index, rowKey: index, level: null, aggregates: undefined })), { kind: 'label', texts: [str(), ''], full: true }, { kind: 'group', texts: [str(), str()] }], cellSpans: [], unloadedRows: 0, rowIndexOffset: 0 }, columnGroupTree: null, colors, texts: {} });
+    const title = str(), summary = str(); const pd = new DOMParser().parseFromString(buildPrintDocument({ table, title, summary, orientation: 'portrait', lang: 'ja"><script>', colors: { text: null, muted: null, faint: null } }), 'text/html'); const g2 = [...pd.querySelectorAll('tbody tr')].slice(0, rows.length).flatMap((tr) => [...tr.querySelectorAll('td')].map(textOf));
+    if (JSON.stringify(g2) !== JSON.stringify(exp) || pd.querySelector('script,img') || pd.querySelectorAll('style').length !== 1 || (title && pd.querySelector('h1').textContent !== norm(title))) { bad++; if (bad < 4) log('print', JSON.stringify(g2), JSON.stringify(exp), title); }
+  } log('html n', n, 'bad', bad);
+}, T);
+it('spans', () => {
+  let n = 0, bad = 0;
+  for (let t = 0; t < 3000 * S; t++) {
+    const R = 1 + ri(12), C = 1 + ri(6); const rows = Array.from({ length: R }, (_, i) => ({ id: i, v: Array.from({ length: C }, () => pick(['a', 'a', 'b', '', null])), cs: Array.from({ length: C }, () => pick([1, 1, 1, 2, 3, 99, 0, -1, NaN, undefined])) })); const pins = Array.from({ length: C }, () => ri(3)).sort();
+    const vert = Array.from({ length: C }, () => rnd() < 0.4), hor = Array.from({ length: C }, () => rnd() < 0.5); const columns = Array.from({ length: C }, (_, c) => ({ key: 'c' + c, title: '', width: 1, pinned: pins[c] === 0 ? 'left' : pins[c] === 2 ? 'right' : undefined, getValue: (r) => r.v[c], ...(vert[c] ? { spanRows: true } : {}), ...(hor[c] ? { colSpan: ({ row }) => row.cs[c] } : {}) }));
+    const ix = createCellSpanIndex({ rowModel: { getRowCount: () => R, getRow: (i) => rows[i], getSourceIndex: (i) => i, getRowKey: (i) => i }, columns });
+    // 参照: 縦を先に決め、横は縦の結合に当たる手前で切る
+    const own = Array.from({ length: R }, () => Array(C).fill(null)); for (let c = 0; c < C; c++) if (vert[c]) for (let r = 0; r < R; ) { let e = r; while (e + 1 < R && rows[e].v[c] !== null && rows[e].v[c] !== '' && rows[e + 1].v[c] === rows[r].v[c]) e++; if (e > r) for (let k = r; k <= e; k++) own[k][c] = { top: r, bottom: e, left: c, right: c }; r = e + 1; }
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { if (own[r][c] || !hor[c]) continue; const w = rows[r].cs[c]; let e = c; while (e + 1 < C && e + 1 - c < w && pins[e + 1] === pins[c] && !own[r][e + 1]) e++; if (e > c) { for (let k = c; k <= e; k++) own[r][k] = { top: r, bottom: r, left: c, right: e }; } }
+    n++; let miss = false; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const g = ix.getSpan(r, c), e = own[r][c]; if (JSON.stringify(g) !== JSON.stringify(e) || ix.isCovered(r, c) !== (!!e && (e.top !== r || e.left !== c))) miss = [r, c, g, e]; }
+    const rect = { top: ri(R), left: ri(C) }; rect.bottom = rect.top + ri(R - rect.top); rect.right = rect.left + ri(C - rect.left); let q = { ...rect }; for (let ch = true; ch; ) { ch = false; for (let r = q.top; r <= q.bottom; r++) for (let c = q.left; c <= q.right; c++) { const e = own[r][c]; if (e && (e.top < q.top || e.bottom > q.bottom || e.left < q.left || e.right > q.right)) { q = { top: Math.min(q.top, e.top), bottom: Math.max(q.bottom, e.bottom), left: Math.min(q.left, e.left), right: Math.max(q.right, e.right) }; ch = true; } } }
+    const x = ix.expandRect(rect); if (['top', 'bottom', 'left', 'right'].some((k) => x[k] !== q[k])) miss = ['expand', rect, x, q];
+    if (miss) { bad++; if (bad < 4) log('span', JSON.stringify(miss), JSON.stringify(rows.map((r) => [r.v, r.cs.map(String)])), pins, vert, hor); }
+  } log('span n', n, 'bad', bad);
+}, T);
+it('fill', () => {
+  let n = 0, bad = 0;
+  for (let t = 0; t < 8000 * S; t++) {
+    const R = 2 + ri(14), C = 2 + ri(5); const rows = Array.from({ length: R }, () => Object.fromEntries(Array.from({ length: C }, (_, c) => ['c' + c, pick([ri(9), 'a' + ri(5), null, 'x', new Date(2026, 0, 1 + ri(9))])]))); const columns = Array.from({ length: C }, (_, c) => ({ key: 'c' + c, title: '', width: 1 })); const perm = [...rows.keys()].sort(() => rnd() - 0.5); const rm = { getRowCount: () => R, getRow: (i) => rows[perm[i]], getSourceIndex: (i) => perm[i], getRowKey: (i) => perm[i] };
+    const s = { startRow: ri(R), startCol: ri(C) }; s.endRow = s.startRow + ri(R - s.startRow); s.endCol = s.startCol + ri(C - s.startCol); const target = resolveFillTarget(s, { row: ri(R), col: ri(C) }, R, { first: 0, last: C - 1 }); if (!target) continue; const lock = new Set([ri(R * C), ri(R * C)]);
+    const before = JSON.stringify(rows); const res = buildFillEdits({ rowModel: rm, columns, source: s, target, request: pick(['copy', 'auto', 'series', 'toggled']), canWriteCell: (r, c) => !lock.has(r * C + c) }); const next = applyFillEditsToRows(rows, rm, res.edits); n++; if (JSON.stringify(rows) !== before) { bad++; log('mutated'); }
+    const g = target.range; const H = s.endRow - s.startRow + 1, W = s.endCol - s.startCol + 1; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const inT = r >= g.startRow && r <= g.endRow && c >= g.startCol && c <= g.endCol && !lock.has(r * C + c); const a = rows[perm[r]]['c' + c], b = next[perm[r]]['c' + c]; if (!inT && !Object.is(a, b)) { bad++; if (bad < 4) log('fill out', r, c); } if (inT && res.kind === 'copy') { const m = (x, k) => ((x % k) + k) % k; const er = s.startRow + m(r - s.startRow, H), ec = s.startCol + m(c - s.startCol, W); const e = rows[perm[er]]['c' + ec]; if (JSON.stringify(e) !== JSON.stringify(b)) { bad++; if (bad < 4) log('fill copy', JSON.stringify([target, s, r, c, e, b])); } } }
+  } log('fill n', n, 'bad', bad);
+}, T);
+it('replace', () => {
+  let n = 0, bad = 0; const cs = ['a', 'A', 'b', 'İ', 'ß', 'ẞ', '😀', '$', '\\', '.', 'ｱ', 'Σ', 'ς', 'K'];
+  for (let t = 0; t < 60000 * S; t++) { const text = Array.from({ length: ri(12) }, () => pick(cs)).join(''); const q = Array.from({ length: 1 + ri(2) }, () => pick(cs)).join(''); const rep = pick(['', 'Z', '$&', q + q, 'a']); const sens = rnd() < 0.5; const r = findRangesInText(text, q, sens); n++; const got = replaceTextRanges(text, r, rep); if (sens && got !== text.split(q).join(rep)) { bad++; if (bad < 4) log('rep', text, q, rep, got); } if (!sens) { const parts = r.map((x) => text.slice(x.start, x.start + x.length)); if (parts.some((p) => p.toLowerCase() !== q.toLowerCase())) { bad++; if (bad < 8) log('rep ci', text, q, parts); } } } log('replace n', n, 'bad', bad);
+}, T);

@@ -189,7 +189,8 @@ describe('pointerInteractionsController', () => {
     const noRangeArgs = makeArgs({ uiState, enableRangeSelection: false });
     noRange.update(noRangeArgs);
     noRange.handleCellPointerDown({ row: 4, col: 1 }, pointerEvent({ shiftKey: true }));
-    expect(noRangeArgs.actions.map((action) => action.type)).toEqual(['cell/activate']);
+    // 変更(2.8.1 / A2-1): 範囲の選択の無い表でも、前の範囲(Ctrl+A など)は外す。
+    expect(noRangeArgs.actions.map((action) => action.type)).toEqual(['cell/activate', 'selection/clear']);
     firePointerUp({ pointerId: 1, clientX: 10, clientY: 10 });
     noRange.dispose();
   });

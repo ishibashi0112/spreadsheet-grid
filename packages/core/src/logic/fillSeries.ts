@@ -41,6 +41,19 @@ const isFiniteNumber = (value: unknown): value is number =>
 const cleanNumber = (value: number): number =>
   Number.isInteger(value) ? value : Number(value.toPrecision(15));
 
+// 小数の桁の数(0.25 は 2、1e-7 は 7、整数は 0)。元の値に残っている誤差(0.30000000000000004)は桁に数えません。
+const decimalPlaces = (value: number): number => {
+  const [mantissa, exponent] = String(cleanNumber(value)).split('e');
+  const fraction = (mantissa ?? '').split('.')[1]?.length ?? 0;
+  return Math.max(0, fraction - Number(exponent ?? 0));
+};
+
+// 追加(2.8.1 / 2.8.0 の総点検 V2-01): 差が一定の数の続きは、元の値の小数の桁で丸めます。0 の近くでは誤差が値より大きい
+//   桁に残るので、15 桁で丸めても消えませんでした(0.3, 0.2, 0.1 の続きが 0 でなく 5.55e-17)。100 桁より細かい値は今までどおり。
+const roundToPlaces = (value: number, places: number): number =>
+  // toFixed は 1e21 以上を指数の形にするだけで、値は変わりません。-0 は 0 にします。
+  Number.isInteger(value) ? value + 0 : places > 100 ? cleanNumber(value) : Number(value.toFixed(places)) + 0;
+
 // 最小二乗の直線(x = 0..n-1)。n = 1 のときは傾き 0。
 const fitLine = (values: readonly number[]): ((x: number) => number) => {
   const n = values.length;
@@ -62,13 +75,19 @@ const fitLine = (values: readonly number[]): ((x: number) => number) => {
 };
 
 // 差が一定ならその差、そうでなければ null。
-const constantStep = (values: readonly number[]): number | null => {
+//   変更(2.8.1 / V2-01): places(値の小数の桁)を渡すと、差をその桁で丸めて比べます(0.3, 0.2, 0.1 の差は浮動小数では
+//   -0.09999999999999998 と -0.1 で、一定と見なされなかった)。
+const constantStep = (values: readonly number[], places?: number): number | null => {
   if (values.length < 2) {
     return null;
   }
-  const step = values[1] - values[0];
+  const between = (index: number) => {
+    const step = values[index] - values[index - 1];
+    return places === undefined ? step : roundToPlaces(step, places);
+  };
+  const step = between(1);
   for (let index = 2; index < values.length; index += 1) {
-    if (values[index] - values[index - 1] !== step) {
+    if (between(index) !== step) {
       return null;
     }
   }
@@ -82,15 +101,23 @@ type SingleStep = 1 | -1;
 const numericSeries = (values: readonly number[], singleStep: SingleStep): ((index: number) => number) => {
   const n = values.length;
   const last = values[n - 1];
+  const places = values.reduce((max, value) => Math.max(max, decimalPlaces(value)), 0);
   if (n === 1) {
-    return (index) => cleanNumber(last + singleStep * (index + 1));
+    return (index) => roundToPlaces(last + singleStep * (index + 1), places);
   }
-  const step = constantStep(values);
-  if (step !== null) {
-    return (index) => cleanNumber(last + step * (index + 1));
+  // 丸めた差は「一定か」を見るだけに使い、続きは丸めない差(端から端まで)から作ります(丸めた差に行の数を掛けると、1/3 の
+  //   ような割り切れない小数で誤差が行の数だけ積もる)。
+  if (constantStep(values, places) !== null) {
+    const step = (last - values[0]) / (n - 1);
+    return (index) => cleanNumber(roundToPlaces(last + step * (index + 1), places));
   }
   const line = fitLine(values);
-  return (index) => cleanNumber(line(n + index));
+  // 直線の続きは元の値より桁が増えるので 15 桁で丸めます。元の値の大きさに対して誤差の分だけの値は 0 とします。
+  const noise = values.reduce((max, value) => Math.max(max, Math.abs(value)), 0) * 1e-14;
+  return (index) => {
+    const value = line(n + index);
+    return Math.abs(value) <= noise ? 0 : cleanNumber(value);
+  };
 };
 
 // ---- 日付 ----

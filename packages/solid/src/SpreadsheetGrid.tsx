@@ -11,6 +11,7 @@
 //   - 部品の本体では props を直接読まない(Solid 2.0 は本体での読み取りを警告する)。props は関数や memo の中で読む。
 //   - React の onXxxCapture / onBlur / onFocus(子孫からも上がってくる)は、Solid では capture のリスナーを自分で付ける /
 //     onFocusOut / onFocusIn にします。
+import type { ResolveRevertItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import { For, Match, NoHydration, Show, Switch, createEffect, createMemo, createOptimistic, createSignal, createUniqueId, flush, isHydrating, onCleanup, runWithOwner, untrack } from 'solid-js';
 import type { Ref, ValidComponent } from 'solid-js';
 // 追加(1.16.0 / セルの結合): 結合を外した表(行を引いている間)。
@@ -25,7 +26,6 @@ import type {
   GridChangesSummary,
   GridContextMenuItem,
   GridContextMenuItemName,
-  GridContextMenuTarget,
   GridLabelRow,
   GridRangeDecoration,
   GridPaginationContext,
@@ -146,8 +146,6 @@ import {
   resolveSelectAllState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
-import { showGridNotice } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/gridNotice';
-import { findBodyCellElementAt } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/bodyCellElement';
 import {
   registerPopupContainer,
   resolvePopupContainer,
@@ -538,13 +536,24 @@ function GridShellBody<T extends object>(
   }
   // 変更(段 3-2 / S1-01): store(createStore)の rows は、グリッドの計算にプロキシではなく中身を渡します(primitives/storeRows)。
   const plainRows = createPlainRows<T>(() => props.rows as readonly T[] | undefined);
-  // グリッドの編集を先に見せる楽観の行(上の説明。書くのは下の emitRows だけ)。
-  const [shownRows, setShownRows] = createOptimistic(() => plainRows.rows(), { name: 'shownRows' });
+  // グリッドの編集を先に見せる楽観の行(上の説明。書くのは下の emitRows だけ)。楽観の値が無い間は null。
+  // 修正(2.8.1 / 2.8.0 の総点検 S4-2): 前は `createOptimistic(() => plainRows.rows())` で、楽観の値が終わった後の行もここから
+  //   読んでいました。rows={latest(rows)} の表で、取り直しの間に直した行がその場で source にも入ると(onRowsChange の中の
+  //   setRows)、楽観の値が終わったときに直す前の行へ戻ったまま、source の新しい値が知らされませんでした(グリッドなしの最小の
+  //   形でも同じ)。楽観の値が無いときの行は、rows の memo が元の行から直接読みます。ここで元の行を読むのは、取り直しを待つ間は
+  //   楽観の値も待つため(保存の action の後の refresh の間も、保存した値のまま出す = 上の P5-02)。
+  const [editedRows, setEditedRows] = createOptimistic<readonly T[] | null>(
+    () => {
+      void plainRows.rows();
+      return null;
+    },
+    { name: 'editedRows' },
+  );
   const rows = createMemo(() => {
     if (props.dataSource != null || !hydrated()) {
       return EMPTY_ROWS as T[];
     }
-    return (shownRows() ?? EMPTY_ROWS) as T[];
+    return (editedRows() ?? plainRows.rows() ?? EMPTY_ROWS) as T[];
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
@@ -2889,12 +2898,8 @@ function GridShellBody<T extends object>(
         return;
       }
       edit.cancelEdit();
-      const root = gridRootRef.current;
-      if (root !== null) {
-        const columnKey = untrack(orderedColumns)[cell.col]?.key;
-        const anchor = columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
-        showGridNotice(root, anchor, untrack(localeTexts).editCanceledWhileLoading);
-      }
+      // 追加(2.8.1 / 総点検 A3-04): 続けて打っている文字を、届いた行へ入れない(押す・矢印キーなどで選び直すまで)。
+      edit.holdTyping('loading');
     };
     const unsubscribe = store.subscribe(() => {
       const next = store.getRawState().editingCell;
@@ -2970,7 +2975,7 @@ function GridShellBody<T extends object>(
       : (next: T[]) => {
           const emitted = plainRows.prepareEmit(next);
           callInOwnTick(() => {
-            setShownRows(() => next);
+            setEditedRows(() => next);
             onRowsChange(emitted);
           });
         };
@@ -3006,6 +3011,7 @@ function GridShellBody<T extends object>(
     rowKeyGetter: props.rowKeyGetter,
     // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
     onGridRowsChange: changeTrackingActive() ? changeTracker.noteGridRowsChange : undefined,
+    onOutsideRowsChange: changeTrackingActive() ? changeTracker.noteOutsideRowsChange : undefined,
     // 追加(1.9.0 の点検): 元に戻した後のアクティブセルと選択を行のキーで付け替える(React 版と同じ)。
     rowLocator: historyRowLocator(),
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える(React 版と同じ)。
@@ -3130,22 +3136,21 @@ function GridShellBody<T extends object>(
       : null,
   );
   // 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。readOnly の間も空(React 版と同じ)。
-  const resolveRevertItems = (): ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined => {
+  const resolveRevertItems = (): ResolveRevertItems<T> | undefined => {
     const parts = untrack(changeTrackingPart);
     if (!untrack(changeTrackingActive) || untrack(readOnly) || !parts) {
       return undefined;
     }
-    const state = untrack(ui);
     const model = untrack(rowModel);
     const ordered = untrack(orderedColumns);
     const texts = untrack(localeTexts) as unknown as Parameters<typeof parts.buildRevertMenuItems>[0]['texts'];
-    return (target, isTargetSelected) =>
+    return (target, isTargetSelected, ranges) =>
       parts.buildRevertMenuItems<T>({
         target,
         isTargetSelected,
-        selection: state.selection,
-        // 追加(1.19.0 / 複数の範囲): 足した範囲の変更も取り消します(React 版と同じ)。
-        extraSelections: untrack(extraSelections),
+        // 修正(2.8.1 / 総点検 V1-07): メニューを開く時点の範囲(右クリックで移した後のもの。足した範囲も。React 版と同じ)。
+        selection: ranges.selection,
+        extraSelections: ranges.extraSelections,
         rowModel: model,
         orderedColumns: ordered,
         getUnsavedCells: changeTracker.getUnsavedCells,
@@ -3350,6 +3355,7 @@ function GridShellBody<T extends object>(
     isRowExportable: props.isRowExportable,
     // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内(React 版と同じ)。
     multiRange: multiRangeActive() ? multiRangeParts : undefined,
+    guardTyping: edit.guardTyping,
     onMultiRangeUnavailable: multiRangeParts
       ? (kind: 'copy' | 'cut' | 'paste') =>
           multiRangeParts.showMultiRangeUnavailableNotice({
@@ -4128,6 +4134,8 @@ function GridShellBody<T extends object>(
     rowModel: rowModel(),
     visibleColumns: orderedColumns(),
     readOnly: editStartLocked(),
+    // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後に続けて打ったキーを、別の行へ入れない(React 版と同じ)。
+    guardKey: edit.guardKey,
     canEditCell: canEditCell(),
     setEditorInitialValue,
     dispatch,
@@ -4187,6 +4195,13 @@ function GridShellBody<T extends object>(
     startLocked: loading() || editPaused(),
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す(React 版と同じ)。
     refetching: refetchingRows(),
+    // 追加(2.8.1 / 総点検 A3-04): 待てば打てるようになる間に打ち始めた文字の続きを、届いた行へ入れない(React 版と同じ)。
+    typing: {
+      readOnly: readOnly(),
+      waiting: editStartLocked() && !readOnly(),
+      loadsRows: isServerSide(),
+      quiet: !refetchingRows() && !loading() && !isServerSide(),
+    },
     canEditCell: canEditCell(),
     localeTexts: localeTexts(),
     followsRow: activeRowFollowEnabled(),
@@ -4359,6 +4374,10 @@ function GridShellBody<T extends object>(
             cell,
           ) === true,
         startEdit: edit.startEditWithValue,
+        // 追加(2.8.1 / 総点検 V3-08・A3-04): 変換の間に行が動いても始めた行へ入れ、途切れた後の変換は受けない(React 版と同じ)。
+        guardTyping: edit.guardTyping,
+        captureCell: edit.captureCell,
+        onCellGone: () => edit.holdTyping('moved'),
         // number の列は確定した文字を半角の数値の表記へ直して編集を始めます(読めない変換は捨てる)。
         resolveEditText: (cell: CellCoord, text: string) => {
           const ime = untrack(imePart);
@@ -5135,6 +5154,7 @@ function GridShellBody<T extends object>(
     canUndoRows: history.canUndo,
     canRedoRows: history.canRedo,
     clearUndoHistory: history.clearHistory,
+    rangeSelectionDisabled: !enableRangeSelection(),
     applyRowsChange: props.onRowsChange ? history.applyRows : undefined,
     // 追加(1.14.0): setCellValues の書いてよいセルの判定と、serverSide の書き込み口(React 版と同じ)。
     // 変更(1.20.0): serverSide の口は編集中の行への書き込みを下書きへ回す包んだ口(ページ送りの表は通し番号の口のまま)。

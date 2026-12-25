@@ -637,8 +637,13 @@ export const createExportCommands = <T extends object,>(
         ? { ...withSpans, notes: resolveExportNotes(resolved, exportColumns, dataRows, dataOutputs) }
         : withSpans;
     if (rowObjects) {
-      const loadMore = scope === 'view' && unloadedAt >= 0 ? getArgs()?.serverSideLoading?.loadMore : undefined;
-      setExportInternals(output, { rows: rowObjects, loadMore: loadMore && (() => loadMore(unloadedAt)) });
+      const loading = getArgs()?.serverSideLoading;
+      const loadMore = scope === 'view' && unloadedAt >= 0 ? loading?.loadMore : undefined;
+      setExportInternals(output, {
+        rows: rowObjects,
+        loadMore: loadMore && (() => loadMore(unloadedAt)),
+        revision: loading?.revision?.(),
+      });
     }
     return output;
   };

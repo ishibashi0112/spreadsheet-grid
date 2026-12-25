@@ -64,7 +64,7 @@ export const omitOwnColumnFilter = (
   columnFilters: Record<string, ColumnFilterValue>,
   columnKey: string,
 ): Record<string, ColumnFilterValue> => {
-  if (!(columnKey in columnFilters)) {
+  if (!Object.hasOwn(columnFilters, columnKey)) {
     return columnFilters;
   }
   const next: Record<string, ColumnFilterValue> = {};

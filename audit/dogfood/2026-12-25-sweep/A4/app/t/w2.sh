@@ -1,0 +1,1 @@
+O=/tmp/audit28/a4; node t/lock.cjs 1 14 35 'prod:' 'prod:src=store' 'prod:src=async' > $O/j.src 2>&1 & node t/lock.cjs 101 14 35 'prod:' 'prod:impl=lite' 'prod:impl=lazy' > $O/j.impl 2>&1 & wait

@@ -10,6 +10,7 @@ import type { GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { resolveColumnEditor } from './columnEditor';
 import { isMultiSelectEditor } from './multiSelect';
+import { valueText } from '../utils/valueText';
 
 // process.env.NODE_ENV はビルド時に利用側が置き換えます(開発時だけの知らせ)。
 declare const process: { env: { NODE_ENV?: string } };
@@ -91,7 +92,7 @@ export const blocksObjectOverwrite = <T extends object,>(column: GridColumn<T>, 
   if (
     !losesObjectValue(column, row, nextValue) ||
     isMultiSelectEditor(resolveColumnEditor(column, row)) ||
-    isPlainValue(column.parseClipboardValue?.(String(nextValue), row))
+    isPlainValue(column.parseClipboardValue?.(valueText(nextValue), row))
   ) {
     return false;
   }

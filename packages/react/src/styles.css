@@ -439,6 +439,12 @@
     touch-action: manipulation;
     background-color: var(--ssg-cell-bg);
     box-shadow: var(--ssg-root-shadow);
+    /* 追加(2.8.1 / 2.8.0 の総点検 V4-04): 右から左に書くページ(dir="rtl")でも表は左から右に並べます。列の位置・仮想化・
+       選択・ドラッグはどれも左端からの px で計算しているので、親の向きを継ぐと列の並びと当たり判定がずれます。 */
+    direction: ltr;
+  }
+  :where([data-grid-drag-ghost]) {
+    direction: ltr;
   }
 
   /* ヘッダーのアイコンボタン(フィルター / メニュー) */

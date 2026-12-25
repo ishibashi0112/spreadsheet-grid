@@ -1,0 +1,5 @@
+import { useEffect, useRef, useState } from 'react'; import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import { makeDs, orderColumns, type Order } from './orders';
+const ds = makeDs({ blockSize: 50 }); const W = window as any;
+export function SharedPage() { const a = useRef<SpreadsheetGridHandle<Order>>(null), b = useRef<SpreadsheetGridHandle<Order>>(null); const [cols, setCols] = useState(orderColumns); useEffect(() => { W.a = a.current; W.b = b.current; });
+  return <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}><div id="ga"><SpreadsheetGrid<Order> ref={a} dataSource={ds} columns={cols} onColumnsChange={setCols} rowKeyGetter={(r) => r.id} height={420} /></div><div id="gb"><SpreadsheetGrid<Order> ref={b} dataSource={ds} columns={cols} onColumnsChange={setCols} rowKeyGetter={(r) => r.id} height={420} serverSideRefetch="keep" /></div></div>; }

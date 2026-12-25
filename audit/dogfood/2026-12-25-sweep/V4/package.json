@@ -1,0 +1,30 @@
+{
+  "name": "v4-react",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "^2.8.0",
+    "@tailwindcss/forms": "^0.5.11",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "^4.14.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "normalize.css": "^8.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind3": "npm:tailwindcss@^3.4.19",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^7.3.8"
+  }
+}

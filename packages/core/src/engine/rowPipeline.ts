@@ -387,13 +387,16 @@ export const createRowPipelineResolver = <T extends object,>(features: RowPipeli
         return {
           getRowCount: () => displayOrder.length,
           // グループ行では displayOrder 値が負のため rows[負値] = undefined(型は T のまま・実行時 undefined)。
-          getRow: (viewIndex) => rows[displayOrder[viewIndex]],
+          getRow: (viewIndex) => rows[displayOrder[viewIndex]] ?? undefined,
           getSourceIndex: (viewIndex) => {
             const value = displayOrder[viewIndex];
             return value >= 0 ? value : (undefined as unknown as number);
           },
           getRowKey: (viewIndex) => {
             const value = displayOrder[viewIndex];
+            if (value === undefined) {
+              return undefined as unknown as GridRowKey;
+            }
             if (isGroupOrderValue(value)) {
               return groupRowKey(groups[groupIndexOfOrderValue(value)]);
             }
@@ -409,9 +412,15 @@ export const createRowPipelineResolver = <T extends object,>(features: RowPipeli
       }
       return {
         getRowCount: () => order.length,
-        getRow: (viewIndex) => rows[order[viewIndex]],
+        // null の行は無い行(未読み込みと同じ)として返します(2.8.1 / A1-03)。
+        getRow: (viewIndex) => rows[order[viewIndex]] ?? undefined,
         getSourceIndex: (viewIndex) => order[viewIndex],
-        getRowKey: (viewIndex) => rowKeyGetter(rows[order[viewIndex]], order[viewIndex]),
+        // 修正(2.8.1 / 総点検 V1-05): 範囲の外は undefined(行が減った後の番号で呼ばれても、利用側の rowKeyGetter に undefined の行を
+        //   渡さない。グループ・ラベル行・差分の行モデルも同じ)。
+        getRowKey: (viewIndex) => {
+          const index = order[viewIndex];
+          return index === undefined ? (undefined as unknown as GridRowKey) : rowKeyGetter(rows[index], index);
+        },
         // 追加(大量行の速さ / P3-02): 条件付き書式の最小・最大を変わった区切りだけ数え直すための元の行と順。
         flatSource: { rows, order },
       };

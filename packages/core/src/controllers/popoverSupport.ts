@@ -324,12 +324,18 @@ export type PopoverWindowBindings = {
   attach: () => void;
   detach: () => void;
   isAttached: () => boolean;
+  // 追加(2.8.1 / 2.8.0 の総点検 V4-01): コントローラの dispose 用です。detach と同じに見張りを外し、開いたままだったことを
+  //   覚えます。React の <Activity> で隠して見せると dispose の後にまた update が来るので、コントローラは update で
+  //   takeSuspended() を見て、開いていた画面を閉じます(見張りが外れたままだと、外側を押しても閉じない)。
+  suspend: () => void;
+  takeSuspended: () => boolean;
 };
 
 export const createPopoverWindowBindings = (
   handlers: PopoverWindowHandlers,
 ): PopoverWindowBindings => {
   let attached = false;
+  let suspended = false;
   const handleResize = () => handlers.onResize?.();
   const handleScroll = (event: Event) => handlers.onScroll?.(event);
   // 変更(1.3.0 / S11-05): window で受けるので、Shadow root の中で押したときの target は host です。押した要素はグリッドの木へ
@@ -383,6 +389,23 @@ export const createPopoverWindowBindings = (
     hiddenObserver.observe(root);
   };
 
+  const detach = () => {
+    if (!attached) {
+      return;
+    }
+    attached = false;
+    if (openEntry !== null) {
+      openGridPopups.delete(openEntry);
+      openEntry = null;
+    }
+    hiddenObserver?.disconnect();
+    hiddenObserver = null;
+    window.removeEventListener('resize', handleResize);
+    window.removeEventListener('scroll', handleScroll, true);
+    window.removeEventListener('pointerdown', handlePointerDown);
+    window.removeEventListener('keydown', handleKeyDown, true);
+  };
+
   return {
     attach: () => {
       if (attached) {
@@ -396,22 +419,16 @@ export const createPopoverWindowBindings = (
       watchGridHidden();
       claimOpenPopup();
     },
-    detach: () => {
-      if (!attached) {
-        return;
-      }
-      attached = false;
-      if (openEntry !== null) {
-        openGridPopups.delete(openEntry);
-        openEntry = null;
-      }
-      hiddenObserver?.disconnect();
-      hiddenObserver = null;
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown, true);
-    },
+    detach,
     isAttached: () => attached,
+    suspend: () => {
+      suspended = suspended || attached;
+      detach();
+    },
+    takeSuspended: () => {
+      const was = suspended;
+      suspended = false;
+      return was;
+    },
   };
 };

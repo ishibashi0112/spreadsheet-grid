@@ -1,0 +1,3 @@
+import { open, api, sleep } from './lib.mjs'; await api('/api/reset', { n: 200000, m: 300 });
+let { browser, page, errs } = await open('/orders'); await sleep(1500); console.log(await page.evaluate(() => document.querySelector('[data-row-key]')?.outerHTML.slice(0, 1500))); console.log(errs); await page.screenshot({ path: '/tmp/audit28/a3/o.png' });
+await page.goto('http://localhost:5420/items?manual'); await sleep(1500); await page.screenshot({ path: '/tmp/audit28/a3/i.png' }); console.log(errs); await browser.close();

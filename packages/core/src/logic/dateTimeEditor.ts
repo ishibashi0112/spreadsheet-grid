@@ -16,6 +16,7 @@ import {
   toHalfWidthDateTimeText,
   toTimeValue,
 } from './dateTimeValues';
+import { valueText } from '../utils/valueText';
 
 export type DateTimeEditorKind = 'date' | 'time' | 'datetime';
 
@@ -211,7 +212,7 @@ export const formatDateTimeEditorStartText = (
   value: unknown,
   defaultTime: string,
 ): string => {
-  const text = String(value ?? '');
+  const text = valueText(value);
   if (kind === 'date') {
     return toDateInputValue(value) || text;
   }
@@ -229,7 +230,7 @@ export const resolveDateTimeTypedText = (
   value: unknown,
   defaultTime: string,
 ): string | undefined => {
-  const text = String(value ?? '');
+  const text = valueText(value);
   if (initialValue === text) {
     return undefined;
   }

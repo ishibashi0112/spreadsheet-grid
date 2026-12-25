@@ -6,6 +6,13 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.dev/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- `createStore` の行で、値が配列やオブジェクトの列を直すと、「元に戻す」と変更の取り消しで値が戻らなかったのを直しました。
+- `rows={latest(rows)}` の表で、編集した後の取り直しが同じ配列を返すと、表が直す前の値に戻ったまま残っていたのを直しました(2.0.0 から)。
+
 ## 2.8.0 — 2026-12-24
 
 ### 修正

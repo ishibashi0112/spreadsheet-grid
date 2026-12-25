@@ -111,6 +111,10 @@ let grid!: SpreadsheetGridHandle<Row>;
 <SpreadsheetGrid ref={grid} columns={columns} rows={rows()} localeText={localeTextEn} />
 ```
 
+## 右から左に書くページ
+
+表は、`dir="rtl"` のページでもいつも左から右に並びます(2.8.1 から)。列の位置や選択を左端から数えているためで、右から左に並べる設定はありません。セルの中の文字の向きを変えたいときは、列の `cellStyle` に `direction: 'rtl'` を書いてください。
+
 ## キーの一覧
 
 キーと既定(日本語)・英語の値の一覧は API リファレンスにあります。

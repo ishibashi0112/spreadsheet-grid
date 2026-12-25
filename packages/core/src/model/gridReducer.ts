@@ -1,3 +1,4 @@
+import { ownValue } from '../utils/ownValue';
 import type { GridUiAction } from './gridActions';
 import type { CellCoord, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
 // 追加(監査 RD-5 / M-03): columns 変化時の列幅 state 整合(参照変化だけではエントリを消さない)。
@@ -735,7 +736,7 @@ const reduceGridUiState = (
       if (resolveWidths !== undefined) {
         const widths = resolveWidths(nextWidth);
         const keys = Object.keys(widths);
-        return keys.every((key) => state.columnWidths[key] === widths[key])
+        return keys.every((key) => ownValue(state.columnWidths, key) === ownValue(widths, key))
           ? state
           : { ...state, columnWidths: { ...state.columnWidths, ...widths } };
       }
@@ -744,7 +745,7 @@ const reduceGridUiState = (
       // 変更理由: min/max に張り付いている間や、縦方向のみのポインタ移動でも
       //           pointermove は発火し続けるため、同値更新を弾くことで
       //           ライブリサイズ中の無駄な全体再レンダーを抑止します。
-      if (state.columnWidths[state.dragState.columnKey] === nextWidth) {
+      if (ownValue(state.columnWidths, state.dragState.columnKey) === nextWidth) {
         return state;
       }
 
@@ -811,7 +812,7 @@ const reduceGridUiState = (
     case 'filter/setColumn': {
       // 追加(監査 B-11): 同じ中身の値(構造等価。onFiltersChange と同じ判定)なら no-op。列フィルターの参照が
       //   保たれるため、行の絞り込み(とその下流)も再計算されません。
-      const currentValue = state.filters.columnFilters[action.columnKey];
+      const currentValue = ownValue(state.filters.columnFilters, action.columnKey);
       if (
         currentValue !== undefined &&
         (currentValue === action.value || isSameColumnFilterValue(currentValue, action.value))
@@ -832,7 +833,7 @@ const reduceGridUiState = (
 
     case 'filter/clearColumn': {
       // 追加(監査 B-11): その列にフィルターが無ければ no-op。
-      if (!(action.columnKey in state.filters.columnFilters)) {
+      if (!Object.hasOwn(state.filters.columnFilters, action.columnKey)) {
         return state;
       }
       const nextColumnFilters = { ...state.filters.columnFilters };
