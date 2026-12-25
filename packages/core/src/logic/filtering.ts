@@ -1,3 +1,4 @@
+import { ownValue } from '../utils/ownValue';
 import type {
   ColumnFilterJoin,
   ColumnFilterValue,
@@ -1187,7 +1188,7 @@ export const filterOrderByColumns = <T extends object,>(
   //   フィルターが無くても描画中に new Date() を読み、Next.js 16 の既定(cacheComponents)で `next build` が止まっていた。
   let resolveNow = now;
   for (const column of columns) {
-    const filterValue = columnFilters[column.key];
+    const filterValue = ownValue(columnFilters, column.key);
     if (resolveNow === undefined && filterValue?.kind === 'dateSet' && filterValue.condition) {
       resolveNow = new Date();
     }

@@ -29,6 +29,7 @@ import { INERT_CELL_SPAN_INDEX } from '@ishibashi0112/spreadsheet-grid-core/inte
 
 // 追加(UI CSS移行): 基底スタイル(トークン + .ssg-* クラス)を読み込みます(THEME-1 で未レイヤー化)。
 import './styles.css';
+import type { ContextMenuRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import { mergeStyles, resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { resolveGridHeightLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridHeight';
@@ -2805,13 +2806,14 @@ export function useGridShell<T extends object>({
   const resolveRevertItems = useMemo(
     () =>
       changeTrackingActive && !readOnly && buildRevertMenuItems
-        ? (target: GridContextMenuTarget<T>, isTargetSelected: boolean) =>
+        ? (target: GridContextMenuTarget<T>, isTargetSelected: boolean, ranges: ContextMenuRanges) =>
             buildRevertMenuItems<T>({
               target,
               isTargetSelected,
-              selection: uiState.selection,
               // 追加(1.19.0 / 複数の範囲): 「選択範囲の変更を取り消す」はすべての範囲の和。
-              extraSelections,
+              // 修正(2.8.1 / 総点検 V1-07): 描いたときの範囲ではなく、メニューを開く時点の範囲(右クリックで移した後のもの)。
+              selection: ranges.selection,
+              extraSelections: ranges.extraSelections,
               rowModel,
               orderedColumns,
               getUnsavedCells: changeTracker.getUnsavedCells,
@@ -2822,7 +2824,7 @@ export function useGridShell<T extends object>({
               getSpan: (row, col) => engine.cellSpan.current().getSpan(row, col),
             }) as GridContextMenuItem[]
         : undefined,
-    [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, extraSelections, rowModel, orderedColumns, changeTracker, localeTexts, engine],
+    [changeTrackingActive, readOnly, buildRevertMenuItems, rowModel, orderedColumns, changeTracker, localeTexts, engine],
   );
   // 変更(1.18.0): enableContextMenu="standard" は getContextMenuItems が無くても開く(標準の項目)。
   const contextMenuEnabled =

@@ -5,6 +5,7 @@
 //     分かるように出します(✎ は使えない)。行のグループ化の最中のグループ元の列は「(グループ化中)」で、✎ で開ける。
 //   - 対象の列へ移るとき: 中央のペインの列なら見える所まで横にスクロールし、見出しのセルが描かれるのを rAF で待って(最大 8 回)
 //     から開き、見出しを一瞬光らせます(列の仮想化で描かれていない列は、開いても位置が決まらないため)。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { createMemo, onCleanup, untrack } from 'solid-js';
 import {
   createColumnFilterDescribeOptions,
@@ -67,7 +68,7 @@ export function createFilterManagement<T extends object>(inputs: FilterManagemen
     const titles = inputs.columnTitles?.();
     const result: FilterManagementEntry[] = [];
     const pushEntry = (column: GridColumn<T>, isHidden: boolean, isGrouped = false) => {
-      const value = columnFilters[column.key];
+      const value = ownValue(columnFilters, column.key);
       if (!value || !isActiveColumnFilterValue(value)) {
         return;
       }
@@ -103,7 +104,7 @@ export function createFilterManagement<T extends object>(inputs: FilterManagemen
     const titles = inputs.columnTitles?.();
     const grouped = groupColumnKeys();
     return [...inputs.visibleColumns(), ...groupColumns()]
-      .filter((column) => Boolean(column.filterType) && !isActiveColumnFilterValue(columnFilters[column.key]))
+      .filter((column) => Boolean(column.filterType) && !isActiveColumnFilterValue(ownValue(columnFilters, column.key)))
       .map((column) => ({
         key: column.key,
         title: grouped.has(column.key)

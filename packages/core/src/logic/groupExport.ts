@@ -5,6 +5,7 @@
 //   修正(段階 2 の見直し): グループ元の列の文字はデータ行と同じ規則(列の formatClipboardValue があればそれ)で
 //   整えます(これまでは生の値で、同じ列のデータ行と書き方が違っていた)。formatClipboardValue の row にはそのグループの
 //   最初の行を渡します(グループ元の列の値はグループの中で同じ)。空白のグループは「(空白)」のままです。
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn, GridGroupRow } from '../model/gridTypes.unbound';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { groupIndexOfOrderValue, isGroupOrderValue } from './grouping';
@@ -108,7 +109,7 @@ export const createGroupSubtotalLineGetter = <T extends object,>({
         continue;
       }
       const aggregate = Object.prototype.hasOwnProperty.call(group.aggregates, column.key)
-        ? group.aggregates[column.key]
+        ? ownValue(group.aggregates, column.key)
         : undefined;
       values.push(aggregate);
       texts.push(cellText(aggregate));

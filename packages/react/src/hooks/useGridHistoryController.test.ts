@@ -102,8 +102,8 @@ describe('useGridHistoryController(特性テスト)', () => {
     expect(t.onUndoRedoStateChange).toHaveBeenLastCalledWith({ canUndo: true, canRedo: false });
     const calls = t.onUndoRedoStateChange.mock.calls.length;
     // 同じ状態の再通知はしない。
-    t.rerender({ ...t.props, rows: [{ id: 2 }], onUndoRedoStateChange: t.onUndoRedoStateChange });
-    // ↑ 自己発行ではない別参照の rows → リセット → false/false を通知。
+    t.rerender({ ...t.props, rows: [{ id: 3 }], onUndoRedoStateChange: t.onUndoRedoStateChange });
+    // ↑ 自己発行ではない rows(中身も違う。中身が同じ写しは自分の変更とみなす = 2.8.1 A3-01)→ リセット → false/false を通知。
     expect(t.onUndoRedoStateChange).toHaveBeenLastCalledWith({ canUndo: false, canRedo: false });
     expect(t.onUndoRedoStateChange.mock.calls.length).toBe(calls + 1);
     expect(t.result.current.canUndo()).toBe(false);

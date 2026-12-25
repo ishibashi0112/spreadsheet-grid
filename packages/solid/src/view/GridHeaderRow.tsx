@@ -2,6 +2,7 @@
 //   段階 1(機能なし)の範囲: コーナー(# / 全選択のチェック)・見出しの文字(renderHeader)・並びの印・フィルター中の印・
 //   列幅のつまみ。列の並べ替えのつまみ(grip)は機能 columnReorder で、シェルが onColumnDragHandlePointerDown を渡したときだけ
 //   描きます。列メニューの ⋮ と見出しの右クリックは機能 columnMenu で、シェルが enableColumnMenu を true にしたときだけ出します。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { For, Show, createMemo } from 'solid-js';
 import type {
   ColumnFilterValue,
@@ -148,7 +149,7 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
           const column = createMemo(() => entry().column as unknown as GridColumn<T>, { equals: sameFields });
           const colIndex = createMemo(() => entry().logicalIndex);
           const size = createMemo(() => entry().paneLocalSize);
-          const isFiltered = () => isActiveColumnFilterValue(props.columnFilterValues[column().key]);
+          const isFiltered = () => isActiveColumnFilterValue(ownValue(props.columnFilterValues, column().key));
           // 変更(1.19.0 / 複数の範囲): 範囲を足した表では、どれかの列の範囲に入る列(React 版と同じ)。
           const isColumnSelected = () => {
             const runs = props.selectedColumnRuns;
@@ -179,7 +180,7 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
               return column();
             },
             get filterValue() {
-              return props.columnFilterValues[column().key];
+              return ownValue(props.columnFilterValues, column().key);
             },
             get isFiltered() {
               return isFiltered();

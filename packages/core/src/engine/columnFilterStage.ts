@@ -3,6 +3,7 @@
 //   前計算(B-2)と、結果の中身が前回と同じなら前回の参照を返すキャッシュ(監査 B-10)を含みます。挙動は移設前と同じです。
 //   機能セットの filtering から行パイプラインへ渡し(createRowPipelineResolver の引数)、無い構成では行パイプラインが
 //   この段を通しません(列フィルターは評価しない)。
+import { ownValue } from '../utils/ownValue';
 import type { ColumnFilterValue, GridColumn } from '../model/gridTypes.unbound';
 import {
   coerceNumberFilterCellValue,
@@ -34,7 +35,7 @@ export const createColumnFilterStage = <T extends object,>(): ColumnFilterStage<
     (visibleColumns: GridColumn<T>[], columnFilters: Record<string, ColumnFilterValue>) => {
       const keys: string[] = [];
       for (const column of visibleColumns) {
-        if (columnFilterUsesNumericKey(columnFilters[column.key])) {
+        if (columnFilterUsesNumericKey(ownValue(columnFilters, column.key))) {
           keys.push(column.key);
         }
       }

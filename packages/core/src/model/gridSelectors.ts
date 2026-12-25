@@ -1,3 +1,4 @@
+import { ownValue } from '../utils/ownValue';
 import type { CellCoord, CellRange, GridUiState } from './gridTypes.unbound';
 
 // 追加: セル範囲を正規化して左上/右下を求めるユーティリティです。
@@ -35,14 +36,14 @@ export const selectEditingCell = (state: GridUiState) => state.editingCell;
 
 // 追加: 列幅を取得します。
 export const selectColumnWidth = (state: GridUiState, columnKey: string) =>
-  state.columnWidths[columnKey];
+  ownValue(state.columnWidths, columnKey);
 
 // 追加: グローバルフィルター値を取得します。
 export const selectGlobalFilter = (state: GridUiState) => state.filters.globalText;
 
 // 追加: 列フィルター値を取得します。
 export const selectColumnFilter = (state: GridUiState, columnKey: string) =>
-  state.filters.columnFilters[columnKey];
+  ownValue(state.filters.columnFilters, columnKey);
 
 // 追加: active cell 判定です。
 export const selectIsActiveCell = (

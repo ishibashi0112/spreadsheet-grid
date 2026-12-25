@@ -353,4 +353,69 @@ if (!SUPPORTS.cdp) {
   await close();
 }
 
+// ---- A2-1 / V1-07 / V2-05: 選択と列の名前 ----
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30' });
+  await page.evaluate(() => window.__setProps({ enableRangeSelection: false }));
+  await waitIdle(page, 200);
+  await cell(page, 0, 'name').click();
+  await page.keyboard.press('Control+A');
+  await waitIdle(page, 100);
+  await cell(page, 3, 'name').click();
+  await waitIdle(page, 100);
+  await page.keyboard.press('Delete');
+  await waitIdle(page, 200);
+  const empty = await page.evaluate(() => window.__rows().flatMap((row, index) => (row.name ? [] : [index])).join());
+  check('範囲の選択の無い表: Ctrl+A の後に押したセルだけを消す', empty === '3', empty);
+  noErrors('範囲の選択の無い表', pageErrors);
+  await close();
+}
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30&tc=1' });
+  await page.evaluate(() => window.__setProps({ enableContextMenu: 'standard' }));
+  await waitIdle(page, 200);
+  await page.evaluate(() =>
+    window.__grid.setCellValues(
+      [0, 1, 6].map((index) => ({ rowKey: window.__grid.getRowKey(index), columnKey: 'name', value: `x${index}` })),
+    ),
+  );
+  await waitIdle(page, 200);
+  await cell(page, 0, 'name').click();
+  await cell(page, 1, 'name').click({ modifiers: ['Shift'] });
+  await cell(page, 6, 'name').click({ button: 'right' });
+  const item = page.locator('[role=menuitem]', { hasText: '変更を取り消す' });
+  await item.first().waitFor();
+  const labels = (await item.allTextContents()).join('/');
+  check('範囲の外の右クリック: 取り消しの項目は右クリックしたセルの分', !labels.includes('選択範囲'), labels);
+  await item.first().click();
+  await waitIdle(page, 200);
+  const names = await page.evaluate(() => [0, 1, 6].map((index) => window.__rows()[index].name).join());
+  check('範囲の外の右クリック: 前の範囲の変更は残る', names === 'x0,x1,item-000007', names);
+  noErrors('範囲の外の右クリック', pageErrors);
+  await close();
+}
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=10' });
+  await page.evaluate(() =>
+    window.__setColumns(
+      ['name', 'constructor', 'toString', 'valueOf', '__proto__', 'price'].map((key) => ({
+        key,
+        title: key,
+        width: 100,
+        getValue: (row) => (key === 'name' || key === 'price' ? row[key] : 'v'),
+      })),
+    ),
+  );
+  await waitIdle(page, 300);
+  const xs = await page.evaluate(() =>
+    [...document.querySelectorAll('.ssg-body-cell[data-ssg-col-key]')]
+      .slice(0, 6)
+      .map((el) => Math.round(el.getBoundingClientRect().width))
+      .join(),
+  );
+  check('constructor などの名前の列: 幅が書いたとおり', xs === '100,100,100,100,100,100', xs);
+  noErrors('constructor などの名前の列', pageErrors);
+  await close();
+}
+
 summary();

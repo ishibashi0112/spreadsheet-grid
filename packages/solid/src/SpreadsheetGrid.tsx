@@ -11,6 +11,7 @@
 //   - 部品の本体では props を直接読まない(Solid 2.0 は本体での読み取りを警告する)。props は関数や memo の中で読む。
 //   - React の onXxxCapture / onBlur / onFocus(子孫からも上がってくる)は、Solid では capture のリスナーを自分で付ける /
 //     onFocusOut / onFocusIn にします。
+import type { ResolveRevertItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import { For, Match, NoHydration, Show, Switch, createEffect, createMemo, createOptimistic, createSignal, createUniqueId, flush, isHydrating, onCleanup, runWithOwner, untrack } from 'solid-js';
 import type { Ref, ValidComponent } from 'solid-js';
 // 追加(1.16.0 / セルの結合): 結合を外した表(行を引いている間)。
@@ -25,7 +26,6 @@ import type {
   GridChangesSummary,
   GridContextMenuItem,
   GridContextMenuItemName,
-  GridContextMenuTarget,
   GridLabelRow,
   GridRangeDecoration,
   GridPaginationContext,
@@ -3124,22 +3124,21 @@ function GridShellBody<T extends object>(
       : null,
   );
   // 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。readOnly の間も空(React 版と同じ)。
-  const resolveRevertItems = (): ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined => {
+  const resolveRevertItems = (): ResolveRevertItems<T> | undefined => {
     const parts = untrack(changeTrackingPart);
     if (!untrack(changeTrackingActive) || untrack(readOnly) || !parts) {
       return undefined;
     }
-    const state = untrack(ui);
     const model = untrack(rowModel);
     const ordered = untrack(orderedColumns);
     const texts = untrack(localeTexts) as unknown as Parameters<typeof parts.buildRevertMenuItems>[0]['texts'];
-    return (target, isTargetSelected) =>
+    return (target, isTargetSelected, ranges) =>
       parts.buildRevertMenuItems<T>({
         target,
         isTargetSelected,
-        selection: state.selection,
-        // 追加(1.19.0 / 複数の範囲): 足した範囲の変更も取り消します(React 版と同じ)。
-        extraSelections: untrack(extraSelections),
+        // 修正(2.8.1 / 総点検 V1-07): メニューを開く時点の範囲(右クリックで移した後のもの。足した範囲も。React 版と同じ)。
+        selection: ranges.selection,
+        extraSelections: ranges.extraSelections,
         rowModel: model,
         orderedColumns: ordered,
         getUnsavedCells: changeTracker.getUnsavedCells,

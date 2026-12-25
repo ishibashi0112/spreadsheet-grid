@@ -818,8 +818,13 @@ describe('取り直しの間の操作(S5-21)', () => {
     expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
     // 押したセルへの移動は今までどおり届いた後に効く(S5-21)。
     expect(cellOf(view.container, 1, 'name')?.getAttribute('aria-selected')).toBe('true');
-    // 続けて打てば、届いた行の今のセルで編集が始まる。
+    // 変更(2.8.1 / 総点検 V3-03): 続けて打った残りは、同じ番号に届いた別の行へは入れない(案内だけ)。
     const shell = view.container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    fireEvent.keyDown(document.activeElement ?? shell, { key: 'y' });
+    await settle();
+    expect(view.container.querySelector('.ssg-cell-editor')).toBeNull();
+    // セルを選び直してから打てば、届いた行の今のセルで編集が始まる。
+    press(cellOf(view.container, 1, 'name') as HTMLElement);
     fireEvent.keyDown(document.activeElement ?? shell, { key: 'y' });
     await settle();
     const editor = view.container.querySelector<HTMLInputElement>('.ssg-cell-editor input') as HTMLInputElement;

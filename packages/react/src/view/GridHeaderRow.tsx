@@ -1,5 +1,6 @@
 // 変更(11-B5): GridHeaderRow を React.memo 化するため memo を追加 import します。
 // 変更(13-A): ヘッダー右クリック(contextmenu)用に MouseEvent 型を追加 import します。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import {
   memo,
   type CSSProperties,
@@ -322,7 +323,7 @@ function GridHeaderRowInner<T extends object>({
         // 変更(12-A): set フィルター値(オブジェクト)も正しく「フィルター済み」と
         //             判定できるよう、共通 helper へ置き換えます。
         const isColumnFiltered = isActiveColumnFilterValue(
-          columnFilterValues[column.key],
+          ownValue(columnFilterValues, column.key),
         );
         // 変更(11-A): selectIsColumnSelected(uiState, ...) と等価の判定を
         //             SelectionSnapshot のプリミティブ比較で行います。
@@ -454,7 +455,7 @@ function GridHeaderRowInner<T extends object>({
                     colIndex,
                     width: size,
                     column,
-                    filterValue: columnFilterValues[column.key],
+                    filterValue: ownValue(columnFilterValues, column.key),
                     isFiltered: isColumnFiltered,
                   })
                 : isDetailToggleColumn

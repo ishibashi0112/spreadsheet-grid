@@ -16,7 +16,7 @@ import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/interna
 import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
 import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
 import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
-import type { resolveContextMenuSelectionMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
+import type { ContextMenuRanges, resolveContextMenuSelectionMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { resolveScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
 import type {
@@ -394,7 +394,7 @@ export type BodyContextMenuInput<T extends object> = {
   extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   // 追加(1.8.0 / 変更の追跡): 「変更を取り消す」の項目(params.revertItems。trackChanges が効いていなければ省略 = 空)。
   resolveRevertItems?:
-    | ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[])
+    | ((target: GridContextMenuTarget<T>, isTargetSelected: boolean, ranges: ContextMenuRanges) => GridContextMenuItem[])
     | undefined;
   // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象の標準の項目の名前(params.defaultItems。機能が無ければ省略 = 空)。
   resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;

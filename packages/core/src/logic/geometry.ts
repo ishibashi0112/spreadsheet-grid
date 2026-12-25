@@ -1,3 +1,4 @@
+import { ownValue } from '../utils/ownValue';
 import type { GridColumn } from '../model/gridTypes.unbound';
 
 // ────────────────────────────────────────────────
@@ -24,7 +25,7 @@ export const buildColumnMeasurements = <T extends object,>(
 ): ColumnMeasurement<T>[] => {
   let start = 0;
   return columns.map((column, index) => {
-    const size = columnWidths[column.key] ?? column.width;
+    const size = ownValue(columnWidths, column.key) ?? column.width;
     const measurement: ColumnMeasurement<T> = {
       index,
       column,
@@ -222,7 +223,7 @@ const resolvePaneWidths = <T extends object,>(
   items: PaneSourceColumn<T>[],
   columnWidths: Record<string, number>,
 ): number[] =>
-  items.map(({ column }) => columnWidths[column.key] ?? column.width);
+  items.map(({ column }) => ownValue(columnWidths, column.key) ?? column.width);
 
 // 追加(11-B4): 1 ペイン分の解決済み列幅を join した「幅キー文字列」を作ります。
 //             useMemo の依存値として使うことで、「そのペインの幅が実際に変わったとき」

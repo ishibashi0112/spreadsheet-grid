@@ -1,3 +1,4 @@
+import { ownValue } from '../utils/ownValue';
 import type {
   ColumnFilterJoin,
   ColumnFilterSecond,
@@ -648,7 +649,7 @@ export const applyColumnState = <T extends object,>(
     column: GridColumn<T>,
     meta: GridColumnState | undefined,
   ): GridColumn<T> => {
-    const savedWidth = savedWidths[column.key];
+    const savedWidth = ownValue(savedWidths, column.key);
     const hasSavedWidth = typeof savedWidth === 'number';
     if (!meta && !hasSavedWidth) {
       return column;
@@ -911,7 +912,7 @@ const isSameNumberRecord = (
     return false;
   }
   for (const key of aKeys) {
-    if (!(key in b) || a[key] !== b[key]) {
+    if (!Object.hasOwn(b, key) || a[key] !== b[key]) {
       return false;
     }
   }
@@ -928,7 +929,7 @@ const isSameColumnFilters = (
     return false;
   }
   for (const key of aKeys) {
-    if (!(key in b) || !isSameColumnFilterValue(a[key], b[key])) {
+    if (!Object.hasOwn(b, key) || !isSameColumnFilterValue(a[key], b[key])) {
       return false;
     }
   }

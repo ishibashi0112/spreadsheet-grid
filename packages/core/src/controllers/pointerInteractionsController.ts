@@ -338,6 +338,8 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       if (enableRangeSelection) {
         dispatch(gridActions.startSelection(target.cell));
         dispatch(gridActions.endSelection());
+      } else {
+        dispatch(gridActions.clearSelection());
       }
       return;
     }
@@ -630,6 +632,10 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     args.dispatch(gridActions.activateCell(cell));
     if (args.enableRangeSelection) {
       args.dispatch(gridActions.startSelection(cell, addsRange(event)));
+    } else {
+      // 修正(2.8.1 / 総点検 A2-1): 範囲の選択の無い表でも、Ctrl+A・行番号・列見出し・Shift+矢印では範囲ができます。押したセルへ
+      //   移っても残っていて、Delete が見えていない範囲ごと消していたので外します。
+      args.dispatch(gridActions.clearSelection());
     }
   };
 

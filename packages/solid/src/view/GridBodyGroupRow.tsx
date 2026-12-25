@@ -5,6 +5,7 @@
 //   - そのほかの列: 空。
 //   セルを押すとアクティブセルになり(Enter / Space の開閉が押した行に効く)、行のダブルクリックと開閉のボタンで開け閉め
 //   します。
+import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
 import { For, Show, createMemo } from 'solid-js';
 import type { CellCoord, GridGroupRow } from '@ishibashi0112/spreadsheet-grid-core';
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
@@ -115,7 +116,7 @@ export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<
             if (isAutoGroupColumn() || !Object.prototype.hasOwnProperty.call(props.groupRow.aggregates, current.key)) {
               return null;
             }
-            const value = props.groupRow.aggregates[current.key];
+            const value = ownValue(props.groupRow.aggregates, current.key);
             const kind = typeof current.aggFunc === 'string' ? current.aggFunc : 'custom';
             return { text: formatTotalRowCellText(current, { value, kind }), caption: resolveTotalRowCaption(kind, texts()) };
           }, { equals: sameFields });

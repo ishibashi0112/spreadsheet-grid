@@ -223,4 +223,62 @@ describe('2.8.0 の総点検の回帰', () => {
     expect(state.rows.map((row) => [row.a, row.b])).toEqual([['a1', 'saved'], ['x', 'saved'], ['a3', 'saved'], ['a4', 'saved']]);
     expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['2']);
   });
+
+  it.each<[string, () => void]>([
+    ['Ctrl+A', () => void fireEvent.keyDown(document.querySelector('.ssg-shell') as HTMLElement, { key: 'a', ctrlKey: true })],
+    ['Shift+↓', () => void fireEvent.keyDown(document.querySelector('.ssg-shell') as HTMLElement, { key: 'ArrowDown', shiftKey: true })],
+  ])('A2-1: enableRangeSelection={false} の表は、%s の後に押したセルだけが Delete の対象', (_name, select) => {
+    const { state, view, ref } = mount(rowsOf(4), { enableRangeSelection: false });
+    const press = (text: string, init = {}) => {
+      fireEvent.pointerDown(cellOf(text), { button: 0, pointerId: 1, pointerType: 'mouse', ...init });
+      fireEvent.pointerUp(window, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    };
+    press('a1');
+    select();
+    press('b4');
+    expect(ref.current?.getSelection()).toBeNull();
+    fireEvent.keyDown(view.container.querySelector('.ssg-shell') as HTMLElement, { key: 'Delete' });
+    expect(state.rows.map((row) => [row.a, row.b || ''])).toEqual([['a1', 'b1'], ['a2', 'b2'], ['a3', 'b3'], ['a4', '']]);
+  });
+
+  it('A2-1: 右クリックで移したときも、範囲の選択の無い表に前の範囲を残さない', () => {
+    const { ref, view } = mount(rowsOf(4), { enableRangeSelection: false, enableContextMenu: 'standard' });
+    act(() => ref.current?.setActiveCell({ row: 0, col: 0 }));
+    fireEvent.keyDown(view.container.querySelector('.ssg-shell') as HTMLElement, { key: 'ArrowDown', shiftKey: true });
+    expect(ref.current?.getSelection()).not.toBeNull();
+    fireEvent.contextMenu(cellOf('b4'), { button: 2 });
+    expect(ref.current?.getSelection()).toBeNull();
+  });
+
+  it('V1-07: 範囲の外を右クリックして開いたメニューの「変更を取り消す」は、前の範囲に効かない', () => {
+    const { ref, run, state } = mount(rowsOf(8), { trackChanges: true, enableContextMenu: 'standard' });
+    run((grid) => grid.setCellValues([0, 1, 6].map((rowIndex) => ({ rowKey: String(rowIndex + 1), columnKey: 'a', value: `x${rowIndex + 1}` }))));
+    run((grid) => grid.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }));
+    fireEvent.contextMenu(cellOf('x7'), { button: 2 });
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    expect(items.map((item) => item.textContent).filter((text) => text?.includes('変更を取り消す'))).toEqual(['このセルの変更を取り消す']);
+    fireEvent.click(items.find((item) => item.textContent === 'このセルの変更を取り消す') as HTMLElement);
+    expect(state.rows.map((row) => row.a)).toEqual(['x1', 'x2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8']);
+    // 範囲の中の右クリックは、範囲の変更をまとめて取り消せる(今までどおり)。
+    run((grid) => grid.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }));
+    fireEvent.contextMenu(cellOf('x2'), { button: 2 });
+    fireEvent.click(
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === '選択範囲の変更を取り消す') as HTMLElement,
+    );
+    expect(state.rows.slice(0, 2).map((row) => row.a)).toEqual(['a1', 'a2']);
+    expect(ref.current?.getChanges().rows).toEqual([]);
+  });
+
+  it('V2-05: キーが constructor / toString / valueOf / __proto__ の列でも、幅が数で、フィルターが掛かっていない', () => {
+    const keys = ['constructor', 'toString', 'valueOf', '__proto__'];
+    const { ref, view } = mount(rowsOf(3), {
+      columns: [columns[0] as GridColumn<Row>, ...keys.map((key) => ({ key, title: key, width: 90, filterType: 'text' as const, getValue: () => 'v' }))],
+    });
+    const headers = Array.from(view.container.querySelectorAll<HTMLElement>('[role="columnheader"]')).filter((el) => keys.includes(el.textContent ?? '') || el.textContent?.startsWith('A'));
+    expect(headers.length).toBeGreaterThanOrEqual(1);
+    expect(view.container.querySelectorAll('.ssg-body-cell').length).toBe(3 * 5);
+    expect(ref.current?.getState().columnWidths).toEqual({});
+    expect(ref.current?.getRowCounts()).toMatchObject({ shown: 3, total: 3 });
+    expect(view.container.innerHTML).not.toMatch(/NaN|\[object|function /);
+  });
 });

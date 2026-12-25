@@ -2,6 +2,7 @@
 //   フィルター欄が 1 つを共有し、どちらで先に決めても同じ種類になる)。
 //   優先順位: 掛かっている記述子の kind > 控え > 列の editor / 値の見本(logic/inferFilterType)。材料が無かった回(行がまだ無い
 //   など。conclusive = false)は控えず、次に決め直します(欄は text として描き、行が来たら決め直す)。
+import { ownValue } from '../utils/ownValue';
 import type { ColumnFilterUiType, ColumnFilterValue, GridColumn } from '../model/gridTypes.unbound';
 import { inferColumnFilterType } from './inferFilterType';
 import { resolveStaticColumnEditor } from './columnEditor';
@@ -22,7 +23,7 @@ export const createAutoColumnFilterTypeResolver = <T extends object,>(): AutoCol
   return (column, { columnFilters, isServerSide, rows, isLabelRow }) => {
     // 「掛かっている記述子が先」は applyState で戻した状態(フィルター画面を一度も開いていない列に条件がある)でも画面と記述子を
     //   そろえるためです。
-    const currentValue = columnFilters[column.key];
+    const currentValue = ownValue(columnFilters, column.key);
     if (
       currentValue?.kind === 'numberSet' ||
       currentValue?.kind === 'textSet' ||
