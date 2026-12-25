@@ -4,6 +4,8 @@
 // サーバーでは描かず、ブラウザで Solid の部品を読み込んでから描く(読み込むまでは同じ高さの枠だけ)。
 import { useEffect, useRef, useState } from 'react';
 import { useLang } from '@/lib/use-lang';
+// Solid 版の表の CSS(React 版と同じファイル)。ページは使うデモの CSS だけを読むので、このデモが自分で読む。
+import '@ishibashi0112/spreadsheet-grid/style.css';
 
 export function SolidBasicGridDemo() {
   const ref = useRef<HTMLDivElement>(null);

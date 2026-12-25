@@ -22,7 +22,7 @@ cd website && vp exec next start
 ## 構成
 
 - `content/docs/` — MDX コンテンツ(`meta.json` がサイドバー順)
-- `components/demo/` — ライブデモ(`'use client'`。`components/mdx.tsx` に登録すると MDX から `<XxxDemo />` で埋め込める)
+- `components/demo/` — ライブデモ(`'use client'`。`components/demo/docs-demos.tsx` に 1 行足すと MDX から `<XxxDemo />` で埋め込める。`components/mdx.tsx` で直接 import すると全ページがそのデモの JS を読むので、必ずここから遅延読み込みする。`style.css` は各デモが自分で import する)
 - `app/api/ssrm/` — SSRM デモ用 Route Handler(シード固定 50,000 行・ステートレス。遅延 / 失敗は body パラメータでシミュレート)
 - `lib/shared.ts` — サイト名 / GitHub リポジトリ設定
 
