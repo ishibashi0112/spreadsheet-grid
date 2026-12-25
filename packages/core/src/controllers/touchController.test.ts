@@ -1,0 +1,360 @@
+// 追加(2.10.0 / タッチ操作 touch): 指の操作のコントローラ(つまみ・長押し・下の要素へのタップの渡し方)のテストです。
+//   画面の大きさや座標が要る所の実際の動きは audit/harness/t-touch.mjs(実ブラウザ)で確かめます。
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GridPaneLayout } from '../logic/geometry';
+import { createUniformRowMetrics } from '../logic/verticalGeometry';
+import type { GridColumn } from '../model/gridTypes.unbound';
+import {
+  createTouchController,
+  LONG_PRESS_MS,
+  TOUCH_ATTRIBUTE,
+  type TouchControllerArgs,
+} from './touchController';
+
+type Row = { id: number };
+
+const paneLayout: GridPaneLayout<Row> = {
+  left: { pane: 'left', entries: [], totalWidth: 0 },
+  center: {
+    pane: 'center',
+    entries: [0, 1, 2].map((index) => ({
+      column: { key: `c${index}` } as GridColumn<Row>,
+      logicalIndex: index,
+      paneLocalStart: index * 100,
+      paneLocalSize: 100,
+      paneLocalEnd: index * 100 + 100,
+    })),
+    totalWidth: 300,
+  },
+  right: { pane: 'right', entries: [], totalWidth: 0 },
+};
+
+let root: HTMLElement;
+let scroller: HTMLElement;
+let cell: HTMLElement;
+let under: Element[];
+
+const makeArgs = (overrides: Partial<TouchControllerArgs<Row>> = {}) => {
+  const spies = {
+    startFill: vi.fn<NonNullable<TouchControllerArgs<Row>['startFill']>>(),
+    startHandleDrag: vi.fn<TouchControllerArgs<Row>['startHandleDrag']>(),
+    cancelPendingTouchTap: vi.fn<() => void>(),
+    noteFollowMove: vi.fn<TouchControllerArgs<Row>['noteFollowMove']>(),
+    onLongPress: vi.fn<TouchControllerArgs<Row>['onLongPress']>(() => true),
+  };
+  const args: TouchControllerArgs<Row> = {
+    gridRootRef: { current: root },
+    scrollContainerRef: { current: scroller },
+    isTouching: () => false,
+    geometry: {
+      paneLayout,
+      rowMetrics: createUniformRowMetrics(20, 20),
+      rowCount: 20,
+      windowFirstRow: 0,
+      windowLastRow: 19,
+      overlayBaseOffset: 0,
+      bodyLayerTranslateY: 0,
+      headerHeight: 30,
+      footerHeight: 0,
+      contentHeight: 430,
+      leftLeadingWidth: 0,
+      centerLeadingWidth: 0,
+      rightLeadingWidth: 0,
+      leftPaneTotalWidth: 0,
+      rightPaneTotalWidth: 0,
+      totalScrollWidth: 300,
+      viewportWidth: 300,
+      viewportHeight: 200,
+    },
+    range: { r0: 1, r1: 3, c0: 1, c1: 1 },
+    ...spies,
+    ...overrides,
+  };
+  return { args, spies };
+};
+
+const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) => {
+  const event = new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    pointerId: 1,
+    pointerType: 'touch',
+    isPrimary: true,
+    ...init,
+  });
+  target.dispatchEvent(event);
+  return event;
+};
+const handle = (name: string) => scroller.querySelector<HTMLElement>(`[data-ssg-touch-handle="${name}"]`)!;
+const isShown = (name: string) => {
+  const element = scroller.querySelector<HTMLElement>(`[data-ssg-touch-handle="${name}"]`);
+  return element !== null && element.closest<HTMLElement>('.ssg-touch-handle-row')!.style.visibility === '';
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  root = document.createElement('div');
+  root.tabIndex = -1;
+  root.className = 'ssg-root';
+  scroller = document.createElement('div');
+  Object.defineProperties(scroller, { offsetWidth: { value: 300 }, offsetHeight: { value: 200 } });
+  scroller.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+  cell = document.createElement('div');
+  cell.className = 'ssg-body-cell';
+  scroller.append(cell);
+  root.append(scroller);
+  document.body.append(root);
+  under = [cell];
+  // jsdom には無い。つまみの層も一番上に入れて返す(実ブラウザと同じ)。
+  Object.defineProperty(document, 'elementsFromPoint', {
+    configurable: true,
+    value: () => [...scroller.querySelectorAll('.ssg-touch-handle'), ...under, root, document.body],
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+  Reflect.deleteProperty(document, 'elementsFromPoint');
+});
+
+describe('つまみ', () => {
+  it('指で触ったときだけ出し、マウスが来たら隠す。外すと跡を残さない', () => {
+    const controller = createTouchController<Row>();
+    const { args } = makeArgs();
+    controller.update(args);
+    expect(scroller.querySelector('.ssg-touch-layer')).toBeNull();
+    expect(root.hasAttribute(TOUCH_ATTRIBUTE)).toBe(false);
+
+    fire(cell, 'pointerdown');
+    expect(root.hasAttribute(TOUCH_ATTRIBUTE)).toBe(true);
+    const layer = scroller.querySelector<HTMLElement>('.ssg-touch-layer')!;
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(layer.style).toMatchObject({ width: '300px', height: '430px' });
+    expect([isShown('start'), isShown('end'), isShown('fill')]).toEqual([true, true, true]);
+    expect(handle('start').parentElement!.style.left).toBe('100px');
+    expect(handle('start').closest<HTMLElement>('.ssg-touch-handle-row')!.style.top).toBe('50px');
+    expect(handle('end').parentElement!.style.left).toBe('200px');
+    expect(handle('end').closest<HTMLElement>('.ssg-touch-handle-row')!.style.top).toBe('110px');
+
+    fire(cell, 'pointerover', { pointerType: 'mouse' });
+    expect(root.hasAttribute(TOUCH_ATTRIBUTE)).toBe(false);
+    expect(isShown('start')).toBe(false);
+    controller.dispose();
+    expect(scroller.children).toHaveLength(1);
+  });
+
+  it('部品を読む前から指で触っていたら、つないだときに出す。範囲が無い・フィルが無い表では出さない', () => {
+    const controller = createTouchController<Row>();
+    const { args } = makeArgs({ isTouching: () => true, startFill: null });
+    controller.update(args);
+    expect([isShown('start'), isShown('end'), isShown('fill')]).toEqual([true, true, false]);
+    controller.update({ ...args, range: null });
+    expect([isShown('start'), isShown('end')]).toEqual([false, false]);
+    controller.update(args);
+    expect(isShown('start')).toBe(true);
+    controller.dispose();
+    expect(root.hasAttribute(TOUCH_ATTRIBUTE)).toBe(false);
+  });
+
+  it('見出しの下に隠れたらスクロールの間も隠し、戻ると出す', () => {
+    const controller = createTouchController<Row>();
+    controller.update(makeArgs({ isTouching: () => true }).args);
+    scroller.scrollTop = 60;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect([isShown('start'), isShown('end')]).toEqual([false, true]);
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(isShown('start')).toBe(true);
+    controller.dispose();
+  });
+
+  it('引くと反対の角を起点に範囲のドラッグを始める(少し動くまでは始めない)', () => {
+    const controller = createTouchController<Row>();
+    const { args, spies } = makeArgs({ isTouching: () => true });
+    controller.update(args);
+    expect(fire(handle('end'), 'pointerdown', { clientX: 210, clientY: 120 }).defaultPrevented).toBe(true);
+    fire(window, 'pointermove', { clientX: 212, clientY: 121 });
+    expect(spies.startHandleDrag).not.toHaveBeenCalled();
+    fire(window, 'pointermove', { clientX: 220, clientY: 130 });
+    expect(spies.noteFollowMove).toHaveBeenCalledWith({ row: 1, col: 1 });
+    // つまみが指すのは角のセルの内側 (200 - 16, 110 - 10)。押した点とのずれ。
+    expect(spies.startHandleDrag.mock.calls).toEqual([
+      [{ pointerId: 1, anchor: { row: 1, col: 1 }, focus: { row: 3, col: 1 }, clientX: 220, clientY: 130, offsetX: 26, offsetY: 20 }],
+    ]);
+    expect(document.activeElement).toBe(root);
+    fire(window, 'pointermove', { clientX: 260, clientY: 160 });
+    fire(window, 'pointerup', { clientX: 260, clientY: 160 });
+    expect(spies.startHandleDrag).toHaveBeenCalledTimes(1);
+
+    fire(handle('start'), 'pointerdown', { clientX: 95, clientY: 45 });
+    fire(window, 'pointermove', { clientX: 80, clientY: 45 });
+    expect(spies.startHandleDrag.mock.calls[1][0]).toMatchObject({ anchor: { row: 3, col: 1 }, focus: { row: 1, col: 1 } });
+
+    fire(handle('fill'), 'pointerdown', { clientX: 95, clientY: 120 });
+    fire(window, 'pointermove', { clientX: 95, clientY: 140 });
+    expect(spies.startFill.mock.calls[0][0]).toMatchObject({ button: 0, pointerId: 1, touchOffset: { x: 95 - 116, y: 20 } });
+    controller.dispose();
+  });
+
+  it('動かさずに離したら、下にあるセルのタップと click にする', () => {
+    const controller = createTouchController<Row>();
+    const { args, spies } = makeArgs({ isTouching: () => true });
+    controller.update(args);
+    const seen: string[] = [];
+    for (const type of ['pointerdown', 'click']) {
+      cell.addEventListener(type, () => seen.push(type));
+    }
+    window.addEventListener('pointerup', () => seen.push('pointerup'), { once: true });
+    fire(handle('end'), 'pointerdown', { clientX: 210, clientY: 120 });
+    expect(seen).toEqual([]);
+    fire(handle('end'), 'pointerup', { clientX: 210, clientY: 120 });
+    handle('end').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 210, clientY: 120 }));
+    expect(seen).toEqual(['pointerdown', 'pointerup', 'click']);
+    expect(spies.startHandleDrag).not.toHaveBeenCalled();
+    // 渡した pointerdown を自分で拾って、長押しの待ちを始めない。
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    expect(spies.onLongPress).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+});
+
+describe('長押し', () => {
+  const setup = (overrides: Partial<TouchControllerArgs<Row>> = {}) => {
+    const controller = createTouchController<Row>();
+    const { args, spies } = makeArgs(overrides);
+    controller.update(args);
+    return { controller, ...spies };
+  };
+
+  it('450ms 押すと 1 回だけ呼び、控えのタップを捨て、離した後の click を止める', () => {
+    const { controller, onLongPress, cancelPendingTouchTap } = setup();
+    const onClick = vi.fn();
+    cell.addEventListener('click', onClick);
+    fire(cell, 'pointerdown', { clientX: 120, clientY: 60 });
+    vi.advanceTimersByTime(LONG_PRESS_MS - 1);
+    expect(onLongPress).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onLongPress.mock.calls).toEqual([[{ target: cell, clientX: 120, clientY: 60 }]]);
+    expect(cancelPendingTouchTap).toHaveBeenCalledTimes(1);
+    // 押したまま少し動いてもスクロールさせない。
+    const touchMove = new Event('touchmove', { bubbles: true, cancelable: true });
+    cell.dispatchEvent(touchMove);
+    expect(touchMove.defaultPrevented).toBe(true);
+    fire(cell, 'pointerup');
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(onClick).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    fire(cell, 'pointerdown');
+    fire(cell, 'pointerup');
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
+
+  it('何も開かなかったら、ふつうのタップのまま', () => {
+    const { controller, cancelPendingTouchTap } = setup({ onLongPress: () => false });
+    const onClick = vi.fn();
+    cell.addEventListener('click', onClick);
+    fire(cell, 'pointerdown');
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    fire(cell, 'pointerup');
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(cancelPendingTouchTap).not.toHaveBeenCalled();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
+
+  it.each<[string, () => void]>([
+    ['9px より動いた', () => fire(window, 'pointermove', { clientX: 10, clientY: 0 })],
+    ['離した', () => fire(cell, 'pointerup')],
+    ['取り消された', () => fire(cell, 'pointercancel')],
+    ['スクロールした', () => scroller.dispatchEvent(new Event('scroll'))],
+    ['2 本目の指が付いた', () => fire(cell, 'pointerdown', { pointerId: 2, isPrimary: false })],
+    ['マウスで押した', () => fire(cell, 'pointerdown', { pointerId: 9, pointerType: 'mouse' })],
+  ])('待っている間に%sら長押しにしない', (_, interrupt) => {
+    const { controller, onLongPress } = setup();
+    fire(cell, 'pointerdown');
+    fire(window, 'pointermove', { clientX: 3, clientY: 3 });
+    interrupt();
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    expect(onLongPress).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('セルと行番号だけ。見出し・セルの中の押せるもの・展開行のカード・中に置いた別の表では始めない', () => {
+    const { controller, onLongPress } = setup();
+    const hold = (target: Element) => {
+      onLongPress.mockClear();
+      fire(target, 'pointerdown');
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      fire(target, 'pointerup');
+      return onLongPress.mock.calls.length;
+    };
+    const add = (html: string) => {
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      scroller.append(box);
+      return box.querySelector('[data-target]')!;
+    };
+    expect(hold(add('<div class="ssg-row-header-cell" data-target>1</div>'))).toBe(1);
+    expect(hold(add('<div class="ssg-body-cell"><span data-target>文字</span></div>'))).toBe(1);
+    expect(hold(add('<div class="ssg-header-cell" data-target>名前</div>'))).toBe(0);
+    expect(hold(add('<div class="ssg-body-cell"><button data-target>開く</button></div>'))).toBe(0);
+    expect(hold(add('<div class="ssg-body-cell"><a href="/x"><b data-target>開く</b></a></div>'))).toBe(0);
+    expect(hold(add('<div class="ssg-body-cell"><input data-target /></div>'))).toBe(0);
+    expect(hold(add('<div data-ssg-detail><div class="ssg-body-cell" data-target>中</div></div>'))).toBe(0);
+    expect(hold(add('<div class="ssg-root"><div class="ssg-body-cell" data-target>別の表</div></div>'))).toBe(0);
+    controller.dispose();
+  });
+
+  it('つまみの丸を押したまま待っても長押しにせず、丸から離れた所では下のセルの長押し', () => {
+    const { controller, onLongPress } = setup({ isTouching: () => true });
+    const mark = handle('end').querySelector<HTMLElement>('.ssg-touch-handle-mark')!;
+    mark.getBoundingClientRect = () => new DOMRect(192, 102, 16, 16);
+    fire(handle('end'), 'pointerdown', { clientX: 202, clientY: 112 });
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(onLongPress).not.toHaveBeenCalled();
+    fire(window, 'pointercancel');
+    fire(handle('end'), 'pointerdown', { clientX: 230, clientY: 140 });
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(onLongPress.mock.calls[0][0].target).toBe(cell);
+    controller.dispose();
+  });
+
+  it('Android の contextmenu は同じ長押しの合図にして止める。マウスの右クリックには触らない', () => {
+    const { controller, onLongPress } = setup();
+    const contextMenu = () => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      cell.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(contextMenu()).toBe(false);
+    fire(cell, 'pointerdown');
+    vi.advanceTimersByTime(300);
+    expect(contextMenu()).toBe(true);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    // 開いた後に遅れて来ても、2 回目は開かない。
+    expect(contextMenu()).toBe(true);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    fire(cell, 'pointerup');
+    controller.dispose();
+  });
+
+  it('IME の入力受けには、指の間だけ画面のキーボードを出さない印を付ける', () => {
+    const input = document.createElement('textarea');
+    input.setAttribute('data-ssg-ime-input', '');
+    root.append(input);
+    const { controller } = setup();
+    fire(cell, 'pointerdown');
+    expect(input.getAttribute('inputmode')).toBe('none');
+    fire(cell, 'pointerdown', { pointerType: 'mouse' });
+    expect(input.hasAttribute('inputmode')).toBe(false);
+    fire(cell, 'pointerdown');
+    controller.dispose();
+    expect(input.hasAttribute('inputmode')).toBe(false);
+  });
+});

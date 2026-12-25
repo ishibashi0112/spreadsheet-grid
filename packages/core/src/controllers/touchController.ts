@@ -1,0 +1,578 @@
+// 追加(2.10.0 / タッチ操作 touch): 指で表を使うための DOM の処理です(フレームワーク非依存。後から読むチャンクに入ります)。
+//   - 最後に触ったのが指かを覚え、指の間だけグリッドのルートに data-ssg-touch を付けます(マウス / ペンに戻ると外す)。
+//   - 選んだ範囲の角に丸いつまみ 2 つと、フィルの四角いつまみを出します(置き場所は logic/touchHandles)。つまみを引くと、範囲は
+//     controllers/pointerInteractionsController、フィルは controllers/fillHandleController の続きの処理(端の自動スクロールなど)へ
+//     渡します。動かさずに離したら、下にあるもの(セル・見出しのボタン)を押したことにします。
+//   - セルの長押しで onLongPress を呼びます。iOS の Safari は長押しで contextmenu を出さないので、指の動きから判定します。
+//     Android の Chrome が出す contextmenu は、同じ長押しの合図として使って止めます。
+//   つまみの層は .ssg-scroll-container の末尾に素の DOM で足します(描き直しに乗せない)。行と一緒に流れるので、スクロールの間に
+//   書くのは「見出しの下に隠れたか」と「端で寄せる量」が変わったときだけです。
+import type { CellCoord } from '../model/gridTypes.unbound';
+import { isInsideDetailCard, isInsideNestedGridOf } from '../logic/detailRow';
+import { IME_INPUT_ATTRIBUTE } from '../logic/domGuards';
+import type { RangeRect } from '../logic/multiRangeSelection';
+import {
+  resolveTouchHandleAim,
+  resolveTouchHandleLayout,
+  resolveTouchHandlePoint,
+  type TouchGeometry,
+  type TouchHandleName,
+  type TouchHandlePoint,
+} from '../logic/touchHandles';
+import { createScrollPointMapper } from '../utils/scrollPointMapper';
+import type { FillHandlePointerEvent } from './fillHandleController';
+import type { SelectionHandleDrag } from './pointerInteractionsController';
+
+type ReadonlyRef<V> = { readonly current: V };
+
+export type TouchPress = { target: Element; clientX: number; clientY: number };
+
+export type TouchControllerArgs<T extends object> = {
+  gridRootRef: ReadonlyRef<HTMLElement | null>;
+  scrollContainerRef: ReadonlyRef<HTMLElement | null>;
+  // つないだ時点で、最後に押したのが指か(utils/touchDevice)。
+  isTouching: () => boolean;
+  geometry: TouchGeometry<T>;
+  // つまみを出す範囲(出さないときは null)。
+  range: RangeRect | null;
+  // フィルを始める関数(フィルのつまみを出さないときは null)。
+  startFill: ((event: FillHandlePointerEvent) => void) | null;
+  startHandleDrag: (drag: SelectionHandleDrag) => void;
+  cancelPendingTouchTap: () => void;
+  // つまみを引き始める前に、アクティブセルになる角を知らせます(activeCellFollows: 'row' の表で、行の控えを移すため)。
+  noteFollowMove: (cell: CellCoord) => void;
+  // セルか行番号の長押し。何か開いたら true(離したときのタップと、ブラウザの標準のメニューを止めます)。
+  onLongPress: (press: TouchPress) => boolean;
+};
+
+export type TouchController<T extends object> = {
+  update: (args: TouchControllerArgs<T>) => void;
+  dispose: () => void;
+};
+
+// 指の間だけグリッドのルートに付ける印(styles.css が、8px の四角いフィルハンドルを隠すのにも使う)。
+export const TOUCH_ATTRIBUTE = 'data-ssg-touch';
+
+export const LONG_PRESS_MS = 450;
+export const LONG_PRESS_SLOP_PX = 9;
+const HANDLE_DRAG_SLOP_PX = 4;
+// つまみの丸の近くを押したときは、押したまま待ってから引く人のために長押しにしません(箱の残りの所は、下のセルの長押し)。
+const HANDLE_GRIP_RADIUS_PX = 16;
+// 長押しで開いた後に遅れて来る contextmenu(Android)を止める時間と、離した指の click を止める時間。
+const CONTEXT_MENU_GUARD_MS = 1000;
+const CLICK_GUARD_MS = 100;
+
+const HANDLE_NAMES: readonly TouchHandleName[] = ['start', 'end', 'fill'];
+
+// 長押しの対象にしないもの(押せるものとブラウザの標準のメニューが要るもの、行の掴み手)。
+const PRESS_CONTROL_SELECTOR =
+  'button, input, select, textarea, a[href], label, summary, audio, video, ' +
+  '[contenteditable]:not([contenteditable="false"]), [role="button"], [role="checkbox"], [role="switch"], [role="link"], ' +
+  '[role="textbox"], [role="combobox"], [role="slider"], .ssg-row-drag-handle';
+const FOCUSABLE_FIELD_SELECTOR = 'input, select, textarea, [contenteditable]:not([contenteditable="false"])';
+
+type HandleElements = { row: HTMLElement; anchor: HTMLElement; box: HTMLElement; mark: HTMLElement };
+
+type HandlePress = { name: TouchHandleName; pointerId: number; x: number; y: number };
+
+const createDiv = (owner: Document, className: string): HTMLElement => {
+  const element = owner.createElement('div');
+  element.className = className;
+  return element;
+};
+
+const px = (value: number): string => `${Math.round(value * 100) / 100}px`;
+
+export const createTouchController = <T extends object,>(): TouchController<T> => {
+  let args: TouchControllerArgs<T> | null = null;
+  let root: HTMLElement | null = null;
+  let scroller: HTMLElement | null = null;
+  let layer: HTMLElement | null = null;
+  let handles: Record<TouchHandleName, HandleElements> | null = null;
+  // 最後に触ったのが指か。
+  let touching = false;
+  // 今の描画でのつまみの角(出さないつまみは null)。
+  let points: Partial<Record<TouchHandleName, TouchHandlePoint | null>> = {};
+  let handlePress: HandlePress | null = null;
+
+  // 長押し: 押している指と、待っているタイマー。
+  let press: (TouchPress & { pointerId: number; timer: number }) | null = null;
+  // 長押しが効いた指を、まだ離していない(スクロールと click を止める)。
+  let holding = false;
+  let openedAt = Number.NEGATIVE_INFINITY;
+  let heldUpAt = Number.NEGATIVE_INFINITY;
+  // つまみの下の要素へタップを渡している間(作った pointerdown を自分で拾わない)。
+  let passing = false;
+
+  // ── つまみ ──
+
+  const buildLayer = () => {
+    if (scroller === null || layer !== null) {
+      return;
+    }
+    const owner = scroller.ownerDocument;
+    layer = createDiv(owner, 'ssg-touch-layer');
+    layer.setAttribute('aria-hidden', 'true');
+    const build = (name: TouchHandleName): HandleElements => {
+      const row = createDiv(owner, 'ssg-touch-handle-row');
+      const anchor = createDiv(owner, 'ssg-touch-handle-anchor');
+      const box = createDiv(owner, `ssg-touch-handle ssg-touch-handle--${name}`);
+      box.dataset.ssgTouchHandle = name;
+      const mark = createDiv(owner, 'ssg-touch-handle-mark');
+      box.append(mark);
+      anchor.append(box);
+      row.append(anchor);
+      row.style.visibility = 'hidden';
+      layer?.append(row);
+      return { row, anchor, box, mark };
+    };
+    handles = { start: build('start'), end: build('end'), fill: build('fill') };
+    scroller.append(layer);
+  };
+
+  const removeLayer = () => {
+    layer?.remove();
+    layer = null;
+    handles = null;
+  };
+
+  // スクロールのたびに呼びます(値が同じならブラウザは描き直さない)。
+  const placeHandles = () => {
+    if (args === null || handles === null || scroller === null) {
+      return;
+    }
+    const { geometry } = args;
+    const scroll = { left: scroller.scrollLeft, top: scroller.scrollTop };
+    for (const name of HANDLE_NAMES) {
+      const point = points[name] ?? null;
+      const layout = point === null ? null : resolveTouchHandleLayout(name, point, geometry, scroll);
+      const { row, box, mark } = handles[name];
+      // 隠すのは visibility(引いている途中の要素を外すと、iOS はその指のイベントを届けなくなる)。
+      const visibility = layout === null ? 'hidden' : '';
+      if (row.style.visibility !== visibility) {
+        row.style.visibility = visibility;
+      }
+      if (layout === null) {
+        continue;
+      }
+      const boxTransform = `translate(${px(layout.boxX)}, ${px(layout.boxY)})`;
+      const markTransform = `translate(${px(layout.dotX - layout.boxX)}, ${px(layout.dotY - layout.boxY)})`;
+      if (box.style.transform !== boxTransform) {
+        box.style.transform = boxTransform;
+      }
+      if (mark.style.transform !== markTransform) {
+        mark.style.transform = markTransform;
+      }
+    }
+  };
+
+  const syncHandles = () => {
+    if (args === null) {
+      return;
+    }
+    const { geometry, range, startFill } = args;
+    const shown = touching && range !== null;
+    if (!shown) {
+      points = {};
+      placeHandles();
+      return;
+    }
+    buildLayer();
+    if (layer === null || handles === null) {
+      return;
+    }
+    layer.style.width = px(geometry.totalScrollWidth);
+    layer.style.height = px(geometry.contentHeight);
+    for (const name of HANDLE_NAMES) {
+      const point = name === 'fill' && startFill === null ? null : resolveTouchHandlePoint(range, name, geometry);
+      points[name] = point;
+      if (point !== null) {
+        const { row, anchor } = handles[name];
+        row.style.top = px(point.y);
+        // 固定した列の角は横に留めます(sticky)。
+        anchor.style.position = point.pane === 'center' ? 'absolute' : 'sticky';
+        anchor.style.left = px(point.x);
+      }
+    }
+    placeHandles();
+  };
+
+  const setTouching = (next: boolean) => {
+    if (root === null || touching === next) {
+      return;
+    }
+    touching = next;
+    root.toggleAttribute(TOUCH_ATTRIBUTE, next);
+    // IME の入力受け(imeDirectInput)は入力欄なので、指で選ぶたびに画面のキーボードが出ます。指の間は出さない印を付けます
+    //   (ダブルタップで開いた編集の入力欄は別の要素なので、キーボードが出る)。
+    const imeInput = root.querySelector(`[${IME_INPUT_ATTRIBUTE}]`);
+    if (next) {
+      imeInput?.setAttribute('inputmode', 'none');
+    } else {
+      imeInput?.removeAttribute('inputmode');
+    }
+    syncHandles();
+  };
+
+  // つまみの下にある要素(つまみの層を除いた一番上)。
+  const elementUnderHandle = (clientX: number, clientY: number): Element | null => {
+    if (root === null) {
+      return null;
+    }
+    const tree = root.getRootNode() as Partial<DocumentOrShadowRoot>;
+    const stack = tree.elementsFromPoint?.(clientX, clientY) ?? [];
+    return stack.find((element) => root?.contains(element) === true && layer?.contains(element) !== true) ?? null;
+  };
+
+  const startHandleDrag = (current: HandlePress, event: PointerEvent) => {
+    if (args === null || args.range === null || scroller === null) {
+      return;
+    }
+    const { range, geometry } = args;
+    // 引く角のセルと、反対の角のセル。
+    const corner = {
+      row: current.name === 'start' ? range.r0 : range.r1,
+      col: current.name === 'end' ? range.c1 : range.c0,
+    };
+    const point = points[current.name] ?? null;
+    if (point === null) {
+      return;
+    }
+    const aim = resolveTouchHandleAim(current.name, corner, geometry);
+    // 押した点から「つまみが指している点(角のセルの内側)」までのずれ。当たり判定だけこのずれを引くので、指の下に隠れたセルでは
+    //   なく、つまみが指しているセルまで選びます。
+    const toClient = createScrollPointMapper(scroller);
+    const target = toClient(
+      (point.pane === 'center' ? point.x - scroller.scrollLeft : point.x) + aim.x,
+      point.y - scroller.scrollTop + aim.y,
+    );
+    const offsetX = current.x - target.x;
+    const offsetY = current.y - target.y;
+    root?.focus({ preventScroll: true });
+    if (current.name === 'fill') {
+      args.startFill?.({
+        button: 0,
+        pointerId: event.pointerId,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        ctrlKey: false,
+        metaKey: false,
+        timeStamp: event.timeStamp,
+        touchOffset: { x: offsetX, y: offsetY },
+        preventDefault: () => undefined,
+      });
+      return;
+    }
+    const anchor =
+      current.name === 'start' ? { row: range.r1, col: range.c1 } : { row: range.r0, col: range.c0 };
+    args.noteFollowMove(anchor);
+    args.startHandleDrag({
+      pointerId: event.pointerId,
+      anchor,
+      focus: corner,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      offsetX,
+      offsetY,
+    });
+  };
+
+  // 動かさずに離したつまみのタップを、下の要素へ渡します。pointerdown はここで作り、pointerup は今のイベントがそのまま届きます。
+  const passPointerDown = (event: PointerEvent) => {
+    const under = elementUnderHandle(event.clientX, event.clientY);
+    if (under === null) {
+      return;
+    }
+    passing = true;
+    try {
+      under.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+          isPrimary: event.isPrimary,
+          button: 0,
+          buttons: 1,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        }),
+      );
+    } finally {
+      passing = false;
+    }
+  };
+
+  // ── 長押し ──
+
+  const endPress = () => {
+    if (press !== null) {
+      clearTimeout(press.timer);
+      press = null;
+    }
+  };
+
+  const firePress = () => {
+    if (press === null || args === null) {
+      return false;
+    }
+    const { target, clientX, clientY } = press;
+    endPress();
+    if (!args.onLongPress({ target, clientX, clientY })) {
+      return false;
+    }
+    args.cancelPendingTouchTap();
+    handlePress = null;
+    holding = true;
+    openedAt = performance.now();
+    return true;
+  };
+
+  // 長押しの対象(本体のセルか行番号の中の、押せるものではない所)。
+  const resolvePressTarget = (target: Element | null): Element | null => {
+    if (root === null || target === null || isInsideDetailCard(target)) {
+      return null;
+    }
+    const cell = target.closest('.ssg-body-cell, .ssg-row-header-cell');
+    if (cell === null || !root.contains(cell)) {
+      return null;
+    }
+    const control = target.closest(PRESS_CONTROL_SELECTOR);
+    return control !== null && cell.contains(control) ? null : target;
+  };
+
+  // ── イベント ──
+
+  const isHandle = (target: EventTarget | null): target is HTMLElement =>
+    target instanceof HTMLElement && layer?.contains(target) === true;
+
+  const isOnGrip = (name: TouchHandleName, event: PointerEvent): boolean => {
+    const rect = handles?.[name].mark.getBoundingClientRect();
+    return (
+      rect !== undefined &&
+      Math.hypot(event.clientX - (rect.left + rect.right) / 2, event.clientY - (rect.top + rect.bottom) / 2) <=
+        HANDLE_GRIP_RADIUS_PX
+    );
+  };
+
+  const handlePointerOver = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') {
+      setTouching(false);
+    }
+  };
+
+  const handlePointerDown = (event: PointerEvent) => {
+    if (passing || root === null || args === null || isInsideNestedGridOf(root, event.target)) {
+      return;
+    }
+    holding = false;
+    if (event.pointerType !== 'touch') {
+      endPress();
+      setTouching(false);
+      return;
+    }
+    // 2 本目の指(拡大など)は長押しでもつまみのドラッグでもありません。
+    if (!event.isPrimary) {
+      endPress();
+      handlePress = null;
+      return;
+    }
+    setTouching(true);
+    endPress();
+    const name = isHandle(event.target) ? (event.target.dataset.ssgTouchHandle as TouchHandleName | undefined) : undefined;
+    handlePress = null;
+    if (name !== undefined) {
+      event.preventDefault();
+      handlePress = { name, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+    if (name !== undefined && isOnGrip(name, event)) {
+      return;
+    }
+    const target = resolvePressTarget(
+      name !== undefined
+        ? elementUnderHandle(event.clientX, event.clientY)
+        : event.target instanceof Element
+          ? event.target
+          : null,
+    );
+    if (target !== null) {
+      press = {
+        target,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        pointerId: event.pointerId,
+        timer: window.setTimeout(firePress, LONG_PRESS_MS),
+      };
+    }
+  };
+
+  const handlePointerMove = (event: PointerEvent) => {
+    if (
+      press !== null &&
+      event.pointerId === press.pointerId &&
+      Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > LONG_PRESS_SLOP_PX
+    ) {
+      endPress();
+    }
+    if (
+      handlePress !== null &&
+      event.pointerId === handlePress.pointerId &&
+      Math.hypot(event.clientX - handlePress.x, event.clientY - handlePress.y) >= HANDLE_DRAG_SLOP_PX
+    ) {
+      const current = handlePress;
+      handlePress = null;
+      endPress();
+      startHandleDrag(current, event);
+    }
+  };
+
+  // window の捕捉で受けます(範囲とタップの処理 = window の bubble より先に、つまみの下へ pointerdown を渡すため)。
+  const handlePointerUp = (event: PointerEvent) => {
+    if (holding) {
+      heldUpAt = performance.now();
+    }
+    if (press !== null && event.pointerId === press.pointerId) {
+      endPress();
+    }
+    if (handlePress !== null && event.pointerId === handlePress.pointerId) {
+      handlePress = null;
+      passPointerDown(event);
+    }
+  };
+
+  const handlePointerCancel = (event: PointerEvent) => {
+    if (press !== null && event.pointerId === press.pointerId) {
+      endPress();
+    }
+    if (handlePress !== null && event.pointerId === handlePress.pointerId) {
+      handlePress = null;
+    }
+  };
+
+  // 長押しが効いた後に指が少し動いても、表をスクロールさせません(スクロールするとメニューが閉じる)。
+  const handleTouchMove = (event: TouchEvent) => {
+    if (holding && event.cancelable) {
+      event.preventDefault();
+    }
+  };
+
+  // 長押しの後に離しても click にしません(touchend の無い環境の click は handleClick が止める)。
+  const handleTouchEnd = (event: TouchEvent) => {
+    if (holding && event.cancelable) {
+      event.preventDefault();
+    }
+    if (event.touches.length === 0) {
+      holding = false;
+    }
+  };
+
+  // つまみに来た click は、下の要素の click にします(見出しの並べ替えのボタン・セルの onCellClick など)。
+  const handleClick = (event: MouseEvent) => {
+    if (performance.now() - heldUpAt < CLICK_GUARD_MS) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (!isHandle(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const under = elementUnderHandle(event.clientX, event.clientY);
+    if (under === null) {
+      return;
+    }
+    if (under instanceof HTMLElement && under.matches(FOCUSABLE_FIELD_SELECTOR)) {
+      under.focus();
+    }
+    under.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        detail: event.detail,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      }),
+    );
+  };
+
+  const handleContextMenu = (event: MouseEvent) => {
+    if (root === null || isInsideNestedGridOf(root, event.target)) {
+      return;
+    }
+    // ブラウザの長押しのほうが早かったら、それを合図にします。
+    const opened = firePress() || holding || performance.now() - openedAt < CONTEXT_MENU_GUARD_MS;
+    if (opened || isHandle(event.target)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const handleScroll = () => {
+    endPress();
+    placeHandles();
+  };
+
+  // ── 接続 ──
+
+  const detach = () => {
+    endPress();
+    handlePress = null;
+    holding = false;
+    removeLayer();
+    if (root !== null) {
+      root.removeEventListener('pointerover', handlePointerOver, true);
+      root.removeEventListener('pointerdown', handlePointerDown, true);
+      root.removeEventListener('touchmove', handleTouchMove);
+      root.removeEventListener('touchend', handleTouchEnd);
+      root.removeEventListener('touchcancel', handleTouchEnd);
+      root.removeEventListener('click', handleClick, true);
+      root.removeEventListener('contextmenu', handleContextMenu, true);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp, true);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      setTouching(false);
+    }
+    scroller?.removeEventListener('scroll', handleScroll);
+    root = null;
+    scroller = null;
+  };
+
+  const attach = (nextRoot: HTMLElement, nextScroller: HTMLElement) => {
+    root = nextRoot;
+    scroller = nextScroller;
+    root.addEventListener('pointerover', handlePointerOver, true);
+    root.addEventListener('pointerdown', handlePointerDown, true);
+    root.addEventListener('touchmove', handleTouchMove, { passive: false });
+    root.addEventListener('touchend', handleTouchEnd, { passive: false });
+    root.addEventListener('touchcancel', handleTouchEnd);
+    root.addEventListener('click', handleClick, true);
+    root.addEventListener('contextmenu', handleContextMenu, true);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp, true);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    scroller.addEventListener('scroll', handleScroll, { passive: true });
+  };
+
+  return {
+    update: (next) => {
+      args = next;
+      const nextRoot = next.gridRootRef.current;
+      const nextScroller = next.scrollContainerRef.current;
+      if (nextRoot !== root || nextScroller !== scroller) {
+        detach();
+        if (nextRoot !== null && nextScroller !== null) {
+          attach(nextRoot, nextScroller);
+          setTouching(next.isTouching());
+        }
+      }
+      syncHandles();
+    },
+    dispose: () => {
+      detach();
+      args = null;
+    },
+  };
+};

@@ -137,6 +137,9 @@ export type FillHandlePointerEvent = {
   timeStamp: number;
   // ハンドルの要素(見えている四角の矩形でダブルクリックを判定します。無ければ判定しない)。
   currentTarget?: EventTarget | null;
+  // 追加(タッチの操作 touch): 指で引くつまみ(controllers/touchController)から始めたときの、指の位置から「つまみが指している点」を
+  //   引いた差。埋める先のセルの判定からだけ引きます(ツールチップと端の自動スクロールは指の位置)。ダブルクリックの判定はしません。
+  touchOffset?: { x: number; y: number };
   preventDefault: () => void;
   // 変更(見直し): 呼びません(開いているポップオーバーの外側クリック判定へ届かせるため)。型の互換で残しています。
   stopPropagation?: () => void;
@@ -252,6 +255,7 @@ type FillRecord<T extends object> = {
 
 type SeenRowKeys = { startRow: number; keys: readonly (GridRowKey | undefined)[] };
 const NO_ROW_KEYS: SeenRowKeys = { startRow: 0, keys: [] };
+const NO_OFFSET = { x: 0, y: 0 };
 
 export const createFillHandleController = <T extends object,>(): FillHandleController<T> => {
   let args: FillHandleControllerArgs<T> | null = null;
@@ -269,6 +273,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     source: FillRange;
     activeCell: CellCoord | null;
     origin: { x: number; y: number };
+    offset: { x: number; y: number };
     // 見えている四角を押したか(ダブルクリックの 1 回目にできるか)。
     onSquare: boolean;
     pointer: { x: number; y: number };
@@ -380,7 +385,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       return;
     }
     const bounds = resolveFillColumnBounds(args.columns);
-    const cell = args.hitTest(drag.pointer.x, drag.pointer.y);
+    const cell = args.hitTest(drag.pointer.x - drag.offset.x, drag.pointer.y - drag.offset.y);
     if (bounds === null || cell === null) {
       return;
     }
@@ -785,7 +790,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     // 2 回目の押下(埋めずに離した直後・近い位置)はダブルクリック: 隣の列に合わせて下へ埋めます。
     const previousClick = lastClick;
     lastClick = null;
-    const onSquare = isPressOnVisibleSquare(event);
+    const onSquare = event.touchOffset === undefined && isPressOnVisibleSquare(event);
     if (
       previousClick !== null &&
       onSquare &&
@@ -858,6 +863,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       source,
       activeCell: args.activeCell,
       origin,
+      offset: event.touchOffset ?? NO_OFFSET,
       onSquare,
       pointer: origin,
       toggled: event.ctrlKey || event.metaKey,

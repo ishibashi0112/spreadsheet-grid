@@ -178,6 +178,27 @@ describe('fillHandleController: ドラッグ', () => {
     expect(applyRowsChange).toHaveBeenCalledTimes(continues ? 1 : 0);
   });
 
+  // 追加(2.10.0 / タッチ操作 touch): 指で引くつまみは、指の位置とつまみが指す点のずれを引いて埋める先を決める。
+  it('touchOffset つきで始めると、ずれを引いたセルまで埋め、2 回続けて押してもダブルクリックにしない', () => {
+    const controller = createFillHandleController<Row>();
+    const { args, applyRowsChange } = makeArgs();
+    controller.update(args);
+    const touchDown = (timeStamp: number) =>
+      downEvent({ clientX: 20, clientY: 40, timeStamp, currentTarget: args.gridRootRef.current, touchOffset: { x: -10, y: 25 } });
+    // 押しただけで離しても、もう一度押しても、下まで埋めない。
+    controller.handlePointerDown(touchDown(1000));
+    dispatchPointer('pointerup', 1, 20, 40, { timeStamp: 1010 });
+    controller.handlePointerDown(touchDown(1100));
+    expect(applyRowsChange).not.toHaveBeenCalled();
+    // 指は y = 70、つまみが指すのは y = 45(行 4)。
+    dispatchPointer('pointermove', 1, 20, 70);
+    expect(controller.getSnapshot()).toMatchObject({ target: { range: { startRow: 2, endRow: 4 } }, previewText: '5' });
+    expect(controller.getPointerSnapshot()).toEqual({ x: 20, y: 70 });
+    dispatchPointer('pointerup', 1, 20, 70);
+    expect(applyRowsChange).toHaveBeenCalledTimes(1);
+    expect(applyRowsChange.mock.calls[0][0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);
+  });
+
   it('Ctrl を押しながらだと入れ替わり(コピー)、キーだけでも切り替わる', () => {
     const controller = createFillHandleController<Row>();
     const { args, applyRowsChange } = makeArgs();

@@ -1,0 +1,142 @@
+// 追加(2.10.0 / タッチ操作 touch): つまみの置き場所(純ロジック)のテストです。
+import { describe, expect, it } from 'vitest';
+import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridPaneLayout } from './geometry';
+import {
+  resolveTouchHandleAim,
+  resolveTouchHandleLayout,
+  resolveTouchHandlePoint,
+  resolveTouchHandleRange,
+  resolveVisibleRangeRect,
+  type TouchGeometry,
+} from './touchHandles';
+import { createUniformRowMetrics } from './verticalGeometry';
+
+type Row = { id: number };
+
+// 左の固定 1 列(80)・中央 4 列(各 100)・右の固定 1 列(60)。
+const makeLayout = (): GridPaneLayout<Row> => {
+  const pane = (name: 'left' | 'center' | 'right', first: number, widths: number[]) => {
+    let start = 0;
+    const entries = widths.map((width, index) => {
+      const entry = {
+        column: { key: `c${first + index}` } as GridColumn<Row>,
+        logicalIndex: first + index,
+        paneLocalStart: start,
+        paneLocalSize: width,
+        paneLocalEnd: start + width,
+      };
+      start += width;
+      return entry;
+    });
+    return { pane: name, entries, totalWidth: start };
+  };
+  return { left: pane('left', 0, [80]), center: pane('center', 1, [100, 100, 100, 100]), right: pane('right', 5, [60]) };
+};
+// 行番号の列 40 は左のペインの先頭。見出し 30・行 20px × 50・合計行 24・見えている所 300 × 200。
+const geometry: TouchGeometry<Row> = {
+  paneLayout: makeLayout(),
+  rowMetrics: createUniformRowMetrics(50, 20),
+  rowCount: 50,
+  windowFirstRow: 0,
+  windowLastRow: 20,
+  overlayBaseOffset: 0,
+  bodyLayerTranslateY: 0,
+  headerHeight: 30,
+  footerHeight: 24,
+  contentHeight: 30 + 1000 + 24,
+  leftLeadingWidth: 40,
+  centerLeadingWidth: 0,
+  rightLeadingWidth: 0,
+  leftPaneTotalWidth: 120,
+  rightPaneTotalWidth: 60,
+  totalScrollWidth: 580,
+  viewportWidth: 300,
+  viewportHeight: 200,
+};
+const range = { r0: 1, r1: 3, c0: 1, c1: 2 };
+const origin = { left: 0, top: 0 };
+
+describe('resolveTouchHandlePoint', () => {
+  it('始まりは左上、終わりは右下、フィルは左下', () => {
+    expect(resolveTouchHandlePoint(range, 'start', geometry)).toEqual({ pane: 'center', x: 120, y: 50 });
+    expect(resolveTouchHandlePoint(range, 'end', geometry)).toEqual({ pane: 'center', x: 320, y: 110 });
+    expect(resolveTouchHandlePoint(range, 'fill', geometry)).toEqual({ pane: 'center', x: 120, y: 110 });
+  });
+
+  it('固定した列は見えている所の左端から(右の固定は、中身が狭ければ中央のすぐ右)', () => {
+    expect(resolveTouchHandlePoint({ ...range, c0: 0 }, 'start', geometry)).toEqual({ pane: 'left', x: 40, y: 50 });
+    expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)).toEqual({ pane: 'right', x: 300, y: 110 });
+    expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', { ...geometry, viewportWidth: 900 })).toMatchObject({ x: 580 });
+  });
+
+  it('描いていない行と無い行・無い列では出さない', () => {
+    expect(resolveTouchHandlePoint({ ...range, r1: 30 }, 'end', geometry)).toBeNull();
+    expect(resolveTouchHandlePoint({ ...range, r1: 30 }, 'start', geometry)).not.toBeNull();
+    expect(resolveTouchHandlePoint({ ...range, r1: 10 }, 'end', { ...geometry, rowCount: 5 })).toBeNull();
+    expect(resolveTouchHandlePoint({ ...range, c1: 9 }, 'end', geometry)).toBeNull();
+  });
+
+  it('縮めて写す大きな表では、描画窓の基準からの差で置く', () => {
+    const big = { ...geometry, overlayBaseOffset: 40, bodyLayerTranslateY: 15, windowFirstRow: 2 };
+    expect(resolveTouchHandlePoint({ ...range, r0: 3 }, 'start', big)).toMatchObject({ y: 30 + 15 - 40 + 60 });
+  });
+});
+
+describe('resolveTouchHandleLayout', () => {
+  it('ふつうの所では角のすぐ外に箱、丸は角の真上', () => {
+    const start = resolveTouchHandlePoint({ ...range, c0: 2 }, 'start', geometry)!;
+    expect(resolveTouchHandleLayout('start', start, geometry, origin)).toEqual({ boxX: -39, boxY: -39, dotX: 0, dotY: 0 });
+    const fill = resolveTouchHandlePoint({ ...range, c0: 2 }, 'fill', geometry)!;
+    expect(resolveTouchHandleLayout('fill', fill, geometry, origin)).toEqual({ boxX: -8, boxY: -3, dotX: 0, dotY: 0 });
+  });
+
+  it('見出し・固定した列・合計行の下に隠れた角は出さない', () => {
+    const start = resolveTouchHandlePoint(range, 'start', geometry)!;
+    expect(resolveTouchHandleLayout('start', start, geometry, { left: 0, top: 40 })).toBeNull();
+    expect(resolveTouchHandleLayout('start', start, geometry, { left: 20, top: 0 })).toBeNull();
+    const end = resolveTouchHandlePoint(range, 'end', geometry)!;
+    // 右端 320 は、右の固定列(240 から)の下。横に流すと見える。
+    expect(resolveTouchHandleLayout('end', end, geometry, origin)).toBeNull();
+    expect(resolveTouchHandleLayout('end', end, geometry, { left: 100, top: 0 })).not.toBeNull();
+    const low = resolveTouchHandlePoint({ ...range, r1: 9 }, 'end', geometry)!;
+    expect(resolveTouchHandleLayout('end', low, geometry, { left: 100, top: 0 })).toBeNull();
+  });
+
+  it('表の端では箱を 32px は見える所へ入れ、丸は切れないように 9px 内側へ', () => {
+    const wide = { ...geometry, leftPaneTotalWidth: 0, leftLeadingWidth: 0, headerHeight: 0 };
+    const first = resolveTouchHandlePoint({ r0: 0, r1: 0, c0: 1, c1: 1 }, 'start', wide)!;
+    expect(resolveTouchHandleLayout('start', first, wide, origin)).toEqual({ boxX: -12, boxY: -12, dotX: 9, dotY: 9 });
+    const right = resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)!;
+    expect(resolveTouchHandleLayout('end', right, geometry, origin)).toMatchObject({ boxX: -32, dotX: -9 });
+  });
+});
+
+describe('範囲', () => {
+  it('当たり判定の基準は、角のセルの内側(狭いセルでは真ん中)', () => {
+    expect(resolveTouchHandleAim('start', { row: 1, col: 1 }, geometry)).toEqual({ x: 16, y: 10 });
+    expect(resolveTouchHandleAim('end', { row: 3, col: 2 }, geometry)).toEqual({ x: -16, y: -10 });
+    expect(resolveTouchHandleAim('fill', { row: 3, col: 1 }, geometry)).toEqual({ x: 16, y: -10 });
+  });
+
+  it('範囲の見えている所。すっかり隠れたら端の幅 / 高さ 0', () => {
+    expect(resolveVisibleRangeRect(range, geometry, origin)).toEqual({ left: 120, top: 50, right: 240, bottom: 110 });
+    expect(resolveVisibleRangeRect(range, geometry, { left: 0, top: 30 })).toEqual({ left: 120, top: 30, right: 240, bottom: 80 });
+    expect(resolveVisibleRangeRect(range, geometry, { left: 0, top: 500 })).toMatchObject({ top: 30, bottom: 30 });
+    expect(resolveVisibleRangeRect({ ...range, c0: 0, c1: 5 }, geometry, origin)).toMatchObject({ left: 40, right: 300 });
+    expect(resolveVisibleRangeRect({ ...range, c1: 9 }, geometry, origin)).toBeNull();
+  });
+
+  it('つまみを出すのはセルの範囲だけ。表の外は詰める', () => {
+    const cell = (r0: number, c0: number, r1: number, c1: number) => ({
+      type: 'cell' as const,
+      range: { start: { row: r0, col: c0 }, end: { row: r1, col: c1 } },
+    });
+    expect(resolveTouchHandleRange(cell(3, 2, 1, 1), 50, 6)).toEqual(range);
+    expect(resolveTouchHandleRange(cell(3, 2, 90, 9), 50, 6)).toEqual({ r0: 3, r1: 49, c0: 2, c1: 5 });
+    expect(resolveTouchHandleRange(cell(60, 2, 90, 9), 50, 6)).toBeNull();
+    expect(resolveTouchHandleRange(cell(0, 0, 0, 0), 0, 6)).toBeNull();
+    expect(resolveTouchHandleRange(null, 50, 6)).toBeNull();
+    expect(resolveTouchHandleRange({ type: 'row', startRow: 0, endRow: 1 }, 50, 6)).toBeNull();
+  });
+});

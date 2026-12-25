@@ -11,7 +11,7 @@ import {
   type GridPointerEventLike,
   type PointerInteractionsArgs,
 } from './pointerInteractionsController';
-import { createInitialGridUiState } from '../model/gridReducer';
+import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
 import type { GridUiAction } from '../model/gridActions';
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { createUniformRowMetrics } from '../logic/verticalGeometry';
@@ -472,5 +472,104 @@ describe('pointerInteractionsController', () => {
     expect(args.actions.map((action) => action.type)).toEqual(['cell/activate', 'selection/start']);
     expect(args.actions.some((action) => 'extra' in action)).toBe(false);
     controller.dispose();
+  });
+
+  // 追加(2.10.0 / タッチ操作 touch): 範囲のつまみ(controllers/touchController)からのドラッグ。
+  describe('範囲のつまみ', () => {
+    const drag = { pointerId: 7, anchor: { row: 1, col: 0 }, focus: { row: 2, col: 0 }, clientX: 60, clientY: 40, offsetX: 10, offsetY: 15 };
+    const makeLive = (overrides: Partial<PointerInteractionsArgs<Row>> = {}) => {
+      let ui = createInitialGridUiState();
+      const scroller = document.createElement('div');
+      Object.defineProperties(scroller, { clientWidth: { value: 200 }, clientHeight: { value: 100 } });
+      scroller.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100);
+      const args = makeArgs({
+        getUiState: () => ui,
+        scrollContainerRef: { current: scroller },
+        bodyScrollRef: { current: scroller },
+        ...overrides,
+      });
+      args.dispatch = (action) => {
+        args.actions.push(action);
+        ui = gridUiReducer(ui, action);
+      };
+      return { args, state: () => ui };
+    };
+    const move = (pointerId: number, clientX: number, clientY: number) =>
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId, pointerType: 'touch', clientX, clientY }));
+
+    it('反対の角を起点にし、指の位置ではなくつまみが指す点のセルまで選ぶ。ほかの指は見ない', () => {
+      const controller = createPointerInteractionsController<Row>();
+      const { args, state } = makeLive();
+      controller.update(args);
+      controller.startHandleDrag(drag);
+      expect(args.actions).toEqual([
+        { type: 'selection/start', cell: { row: 1, col: 0 } },
+        { type: 'selection/update', cell: { row: 2, col: 0 } },
+      ]);
+      expect(state().activeCell).toEqual({ row: 1, col: 0 });
+
+      // 指は (130, 80)、つまみが指すのは (120, 65) = 行 6・列 1。
+      move(7, 130, 80);
+      expect(state().selection).toEqual({ type: 'cell', range: { start: { row: 1, col: 0 }, end: { row: 6, col: 1 } } });
+      move(8, 20, 20);
+      firePointerUp({ pointerId: 8, clientX: 20, clientY: 20 });
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 8 }));
+      expect(state().dragState).not.toBeNull();
+      expect(state().selection).toMatchObject({ range: { end: { row: 6, col: 1 } } });
+
+      // 引いている間に別の指で押しても、選択は変わらない。
+      controller.handleCellPointerDown({ row: 9, col: 1 }, pointerEvent({ pointerId: 8 }));
+      expect(state().selection).toMatchObject({ range: { end: { row: 6, col: 1 } } });
+
+      firePointerUp({ pointerId: 7, clientX: 130, clientY: 80 });
+      expect(state().dragState).toBeNull();
+      // 離した後の押下は、いつもどおり。
+      controller.handleCellPointerDown({ row: 9, col: 1 }, pointerEvent({ pointerId: 8 }));
+      expect(state().activeCell).toEqual({ row: 9, col: 1 });
+      firePointerUp({ pointerId: 8, clientX: 10, clientY: 10 });
+      controller.dispose();
+    });
+
+    it('取り消されたら(pointercancel)そこで終わり、次のマウスのドラッグはいつもどおり', () => {
+      const controller = createPointerInteractionsController<Row>();
+      const { args, state } = makeLive();
+      controller.update(args);
+      controller.startHandleDrag(drag);
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 7 }));
+      expect(state().dragState).toBeNull();
+      controller.handleCellPointerDown({ row: 0, col: 0 }, pointerEvent());
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 130, clientY: 80 }));
+      expect(args.pointerClientRef.current).toEqual({ x: 130, y: 80 });
+      controller.handleCellPointerEnter({ row: 8, col: 1 }, pointerEvent());
+      expect(state().selection).toMatchObject({ range: { end: { row: 8, col: 1 } } });
+      firePointerUp({ pointerId: 1, clientX: 130, clientY: 80 });
+      controller.dispose();
+    });
+
+    it('足した範囲がある表では、最後の範囲だけを直す(前の範囲は残す)', () => {
+      const controller = createPointerInteractionsController<Row>();
+      const { args } = makeLive({ addsSelectionRange: () => undefined });
+      controller.update(args);
+      controller.startHandleDrag(drag);
+      expect(args.actions[0]).toEqual({ type: 'selection/start', cell: { row: 1, col: 0 }, extra: 'keep' });
+      controller.dispose();
+    });
+
+    it('cancelPendingTouchTap の後に離しても、タップとして選ばない', () => {
+      const controller = createPointerInteractionsController<Row>();
+      const onDouble = vi.fn();
+      const args = makeArgs({ onCellDoubleClickRef: { current: onDouble } });
+      controller.update(args);
+      const touch = pointerEvent({ pointerType: 'touch', pointerId: 7 });
+      controller.handleCellPointerDown({ row: 1, col: 0 }, touch);
+      controller.cancelPendingTouchTap();
+      firePointerUp({ pointerId: 7, clientX: 10, clientY: 10, timeStamp: 100 });
+      expect(args.actions.map((action) => action.type)).toEqual(['selection/end', 'column/resizeEnd']);
+      // 直後のタップも、前の長押しと合わせてダブルタップにはしない。
+      controller.handleCellPointerDown({ row: 1, col: 0 }, touch);
+      firePointerUp({ pointerId: 7, clientX: 10, clientY: 10, timeStamp: 200 });
+      expect(onDouble).not.toHaveBeenCalled();
+      controller.dispose();
+    });
   });
 });

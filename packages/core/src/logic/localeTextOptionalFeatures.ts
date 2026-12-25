@@ -285,3 +285,20 @@ export const DEFAULT_PAGINATION_LOCALE_TEXT = {
   pageOfPages: '{page} / {pageCount}',
   pageSizeLabel: '表示件数',
 } satisfies Partial<GridLocaleText>;
+
+// 追加(2.10.0): セルの長押しで開くバーとシート(touch の機能)。切り取り・コピー・貼り付けの文字は右クリックの標準の項目と同じ
+//   contextMenu*(本体)を使います。
+export const DEFAULT_TOUCH_LOCALE_TEXT = {
+  touchClear: '消す',
+  touchMore: 'ほかの操作',
+  touchUndo: '元に戻す',
+  touchRedo: 'やり直す',
+  touchClose: '閉じる',
+  touchEmptyCell: '空のセル',
+  touchSelectedCells: '{count} セルを選択中',
+  touchRow: '{row} 行目',
+  touchRows: '{first}〜{last} 行目',
+  touchColumns: '{first}〜{last}',
+  touchPosition: '{columns} ・ {rows}',
+  touchPasteFailed: 'クリップボードを読めませんでした。ブラウザの許可を確かめてください',
+} satisfies Partial<GridLocaleText>;

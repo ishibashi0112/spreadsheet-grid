@@ -8,6 +8,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 1);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
@@ -116,6 +117,49 @@ describe('contextMenuController', () => {
     c.close();
     c.open(params(10, 10), items);
     scroll();
+    expect(isOpen()).toBe(false);
+    c.dispose();
+  });
+
+  // 追加(2.10.0 / タッチ操作): 長押しで開いたバーとシートは、枠と位置をタッチの部品が決める。
+  it('touch つきで開くと layout は null のまま。シートの中と開いた直後のスクロールでは閉じず、外側の押下とその後のスクロールで閉じる', () => {
+    let time = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const c = createContextMenuController<object>();
+    c.update({ gridRootRef: { current: null } });
+    const touch = { quick: [], items: [], history: [], heading: 'A', detail: '' };
+    const isOpen = () => c.getSnapshot().state !== null;
+    // 右クリックで開いたあとに長押しで開いても、前の位置は残らない。
+    c.open(params(10, 10), items);
+    expect(c.getSnapshot().layout).not.toBeNull();
+    c.open(params(10, 10), items, { touch });
+    expect(c.getSnapshot().state?.touch).toBe(touch);
+    expect(c.getSnapshot().layout).toBeNull();
+    window.dispatchEvent(new Event('resize'));
+    expect(c.getSnapshot().layout).toBeNull();
+
+    window.dispatchEvent(new Event('scroll'));
+    expect(isOpen()).toBe(true);
+    time += 500;
+    const panel = document.createElement('div');
+    const list = document.createElement('div');
+    panel.appendChild(list);
+    document.body.appendChild(panel);
+    c.panelRef.current = panel;
+    list.dispatchEvent(new Event('scroll'));
+    panel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(isOpen()).toBe(true);
+    window.dispatchEvent(new Event('scroll'));
+    expect(isOpen()).toBe(false);
+
+    c.open(params(10, 10), items, { touch });
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(isOpen()).toBe(false);
+    // 次に右クリックで開いたメニューは、今までどおり位置を持ち、すぐのスクロールで閉じる。
+    c.open(params(10, 10), items);
+    expect(c.getSnapshot().state).not.toHaveProperty('touch');
+    expect(c.getSnapshot().layout).not.toBeNull();
+    window.dispatchEvent(new Event('scroll'));
     expect(isOpen()).toBe(false);
     c.dispose();
   });

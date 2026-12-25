@@ -44,8 +44,8 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 0 | 作業前の確かめ(ビルド・大きさ・tsc・eslint・vp test 424 ファイル 5,244 件) | 済み(すべて通過) |
-| 1 | core: 口 2 つ・`presentation`・つまみの置き場所・長押し・項目の組み立て・文言・`/lazy` の表 | 作業中 |
-| 2 | React 版: `features/touch`・`view/TouchHost`・`view/TouchLayer`・シェル・CSS・`/lite`・`/lazy` | |
+| 1 | core: 口 2 つ・`presentation`・つまみの置き場所・長押し・項目の組み立て・文言・`/lazy` の表。単体テスト(16 ファイル) | 済み(React 版につなぐまで、リポジトリ全体の型は通らない) |
+| 2 | React 版: `features/touch`・`view/TouchHost`・`view/TouchLayer`・シェル・CSS・`/lite`・`/lazy` | 作業中 |
 | 3 | Solid 版: 同じ | |
 | 4 | 自動テストと実ブラウザのハーネス `t-touch.mjs`(Chromium / Firefox / WebKitGTK) | |
 | 5 | ドキュメント(日英)・デモ・プレイグラウンド・Skill・CHANGELOG | |

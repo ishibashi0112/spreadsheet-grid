@@ -137,7 +137,23 @@ export type PointerInteractionsController<T extends object> = {
   handleColumnHeaderPointerEnter: (colIndex: number, event: GridPointerEventLike) => void;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出し(中の列 firstCol〜lastCol を選ぶ。Shift で今の列の選択から広げる)。
   handleColumnGroupHeaderPointerDown: (firstCol: number, lastCol: number, event: GridPointerEventLike) => void;
+  // 追加(タッチの操作 touch): 範囲のつまみ(controllers/touchController)からのドラッグを始めます。anchor = 引いていないほうの角
+  //   (アクティブセルになる)、focus = 引いている角。offset = 指の位置から「つまみが指している点」を引いた差で、当たり判定からだけ
+  //   引きます(端の自動スクロールの判定は指の位置のまま)。始めた後の移動と終わりは、ほかの範囲のドラッグと同じ window のリスナー。
+  startHandleDrag: (drag: SelectionHandleDrag) => void;
+  // 追加(タッチの操作 touch): 控えているタップを捨てます(長押しが効いたとき。離しても選び直さない)。
+  cancelPendingTouchTap: () => void;
   dispose: () => void;
+};
+
+export type SelectionHandleDrag = {
+  pointerId: number;
+  anchor: CellCoord;
+  focus: CellCoord;
+  clientX: number;
+  clientY: number;
+  offsetX: number;
+  offsetY: number;
 };
 
 export const createPointerInteractionsController = <T extends object,>(): PointerInteractionsController<T> => {
@@ -151,6 +167,8 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
   let autoScrollOrigin: { x: number; y: number } | null = null;
   let autoScrollArmed = false;
   let selectionAutoScrollActive = false;
+  // 追加(touch): 範囲のつまみを引いている間の指と、つまみが指している点とのずれ(ほかの指の移動 / 離すは見ない)。
+  let handleDrag: { pointerId: number; offsetX: number; offsetY: number } | null = null;
 
   // 変更(Solid 版 段階 0-1): 状態はイベントの時点の store から読みます(getUiState が無いときは update で受けた値)。
   const dragState = () => (args === null ? null : readLiveUiState(args).dragState ?? null);
@@ -287,7 +305,10 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     if (args === null || !current || current.type !== 'selection') {
       return;
     }
-    const cell = getCellCoordFromClientPoint(clientX, clientY);
+    const cell = getCellCoordFromClientPoint(
+      clientX - (handleDrag?.offsetX ?? 0),
+      clientY - (handleDrag?.offsetY ?? 0),
+    );
     if (!cell) {
       return;
     }
@@ -368,15 +389,23 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     rowSelectionDragging = false;
     columnGroupSpan = null;
+    handleDrag = null;
     args.dispatch(gridActions.endSelection());
     args.dispatch(gridActions.endColumnResize());
   };
+  // 範囲のつまみを引いている指とは別の指のイベントか。
+  const isOtherPointerOfHandleDrag = (event: PointerEvent): boolean =>
+    handleDrag !== null && event.pointerId !== handleDrag.pointerId;
 
   const handleWindowPointerMove = (event: PointerEvent) => {
-    if (args === null) {
+    if (args === null || isOtherPointerOfHandleDrag(event)) {
       return;
     }
     args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
+    if (handleDrag !== null) {
+      updateSelectionFromPointer(event.clientX, event.clientY);
+      return;
+    }
     const drag = dragState();
     if (drag?.type === 'columnResize') {
       // 変更(1.0.1 / AP-29): 祖先の transform: scale() の中では、動かした量(画面の px)を倍率で割って列幅(レイアウトの px)に
@@ -390,6 +419,9 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
   };
   const handleWindowPointerUp = (event: PointerEvent) => {
+    if (isOtherPointerOfHandleDrag(event)) {
+      return;
+    }
     const pending = pendingTouchTap;
     if (pending) {
       pendingTouchTap = null;
@@ -403,7 +435,10 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     endAllDrags();
   };
-  const handleWindowPointerCancel = () => {
+  const handleWindowPointerCancel = (event: PointerEvent) => {
+    if (isOtherPointerOfHandleDrag(event)) {
+      return;
+    }
     pendingTouchTap = null;
     endAllDrags();
   };
@@ -581,6 +616,10 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       return false;
     }
     event.preventDefault();
+    // 追加(touch): 範囲のつまみを引いている間に、ほかの指(マウス)で押しても選択を変えません。
+    if (handleDrag !== null) {
+      return false;
+    }
     // 追加(1.19.0 / 複数の範囲): Mac の Ctrl + クリック('menu')は右クリックと同じく選択を変えません(範囲を足せる表だけ。
     //   足した範囲を外してからメニューが開くと、メニューの操作が押したセルだけに効いていた)。
     if (args === null || event.button !== 0 || args.addsSelectionRange?.(event) === 'menu') {
@@ -824,7 +863,27 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     handleColumnHeaderPointerDown,
     handleColumnHeaderPointerEnter,
     handleColumnGroupHeaderPointerDown,
+    startHandleDrag: (drag) => {
+      if (args === null) {
+        return;
+      }
+      pendingTouchTap = null;
+      lastTouchTap = null;
+      columnGroupSpan = null;
+      lastPointerType = 'touch';
+      handleDrag = { pointerId: drag.pointerId, offsetX: drag.offsetX, offsetY: drag.offsetY };
+      args.pointerClientRef.current = { x: drag.clientX, y: drag.clientY };
+      autoScrollOrigin = { x: drag.clientX, y: drag.clientY };
+      autoScrollArmed = false;
+      args.dispatch(gridActions.startSelection(drag.anchor, keepsRanges()));
+      args.dispatch(gridActions.updateSelection(drag.focus));
+    },
+    cancelPendingTouchTap: () => {
+      pendingTouchTap = null;
+      lastTouchTap = null;
+    },
     dispose: () => {
+      handleDrag = null;
       detachListeners();
       stopSelectionAutoScroll();
       if (gutterAutoScrollFrame !== null) {

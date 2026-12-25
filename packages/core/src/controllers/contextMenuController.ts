@@ -6,6 +6,7 @@
 //   - パネル要素は panelRef({ current })で受け取り、外側判定に使います(view が ref に渡します)。
 import type { GridContextMenuItem, GridContextMenuParams } from '../model/gridTypes.unbound';
 import { createValueStore } from '../logic/valueStore';
+import type { TouchMenuContent } from '../logic/touchMenu';
 import {
   blurForPopover,
   focusPanelIfIdle,
@@ -33,6 +34,9 @@ export type CellContextMenuLayout = {
 export type CellContextMenuState<T extends object> = {
   params: GridContextMenuParams<T>;
   items: GridContextMenuItem[];
+  // 追加(2.10.0 / タッチ操作): セルの長押しで開いたときの中身(小さなバーと下からのシート)。あるとき、メニューの枠と位置は
+  //   タッチの部品(view/TouchLayer)が決め、右クリックのメニュー(CellContextMenuPopover)は描きません。layout は null のまま。
+  touch?: TouchMenuContent | undefined;
 };
 
 export type ContextMenuSnapshot<T extends object> = {
@@ -45,6 +49,8 @@ export type ContextMenuOpenOptions = {
   // 追加(2.4.0 の点検 PR-H2): 右クリックで選択(アクティブセル)を移してから開くとき true。端で切れた行 / 列のセルだと、移した
   //   セルを見える所へ出すスクロールが開いた直後に起きるので、そのスクロールでは閉じません(下の revealFrame)。
   selectionMoved?: boolean;
+  // 追加(2.10.0 / タッチ操作): 長押しで開くとき、バーとシートの中身。
+  touch?: TouchMenuContent | undefined;
 };
 
 export type ContextMenuControllerArgs = {
@@ -73,6 +79,9 @@ const VIEWPORT_MARGIN = 8;
 //   34px の見積もりのままだと下の項目が画面の外へ出ていた。項目の custom / 区切り / 見出しも高さが違う)。
 const ESTIMATED_ITEM_HEIGHT = 34;
 const PANEL_VPAD = 16;
+// 追加(2.10.0 / タッチ操作): 長押しで開いた直後にスクロールで閉じない時間。編集中のセルから開くと画面のキーボードが閉じ、
+//   ブラウザがページを少しずつ戻すスクロールを出します(指は止まっているので、利用者のスクロールではない)。
+const TOUCH_OPEN_GRACE_MS = 400;
 
 // 追加(2.4.0 の見直し): 項目の探し方。内製の中身は今までどおり menuitem だけ(getContextMenuItems の custom の項目の中の
 //   menuitemradio などは回らない = 2.3.0 と同じ)、renderMenu で描いた中身は選ぶ項目(menuitemradio / menuitemcheckbox)も回ります。
@@ -114,6 +123,9 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     });
   };
 
+  // 追加(2.10.0 / タッチ操作): 長押しで開いた時刻(開いていない・右クリックで開いたときは null)。
+  let touchOpenedAt: number | null = null;
+
   const setLayout = (next: CellContextMenuLayout | null) => {
     const current = store.getSnapshot();
     if (
@@ -132,6 +144,9 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const resizeWatch = createPanelResizeWatch(() => updateLayout());
   const updateLayout = () => {
+    if (touchOpenedAt !== null) {
+      return;
+    }
     if (!anchorPoint) {
       setLayout(null);
       return;
@@ -168,6 +183,7 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     store.setSnapshot({ state: null, layout: null });
     anchorPoint = null;
     itemCount = 0;
+    touchOpenedAt = null;
     bindings.detach();
     // 変更(1.3.0 の確かめ直し): 項目が開いたツールパネル / 列フィルターにあるフォーカスは動かしません。
     if (args !== null && restoreFocus && !isFocusInPopupOpenedFromMenu(args.gridRootRef)) {
@@ -178,7 +194,14 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,
-    onScroll: () => {
+    onScroll: (event) => {
+      // 追加(2.10.0 / タッチ操作): シートの中のスクロールと、開いた直後のスクロールでは閉じない(TOUCH_OPEN_GRACE_MS)。
+      if (touchOpenedAt !== null) {
+        const inPanel = event.target instanceof Node && panelRef.current?.contains(event.target) === true;
+        if (inPanel || performance.now() - touchOpenedAt < TOUCH_OPEN_GRACE_MS) {
+          return;
+        }
+      }
       if (revealFrame === null) {
         close();
       }
@@ -225,7 +248,12 @@ export const createContextMenuController = <T extends object,>(): ContextMenuCon
     menuWidth = items.some((item) => item.kind === 'action' && item.shortcut !== undefined)
       ? MENU_WIDTH_WITH_SHORTCUTS
       : MENU_WIDTH;
-    store.setSnapshot({ ...store.getSnapshot(), state: { params, items } });
+    const touch = options?.touch;
+    touchOpenedAt = touch === undefined ? null : performance.now();
+    store.setSnapshot({
+      layout: touch === undefined ? store.getSnapshot().layout : null,
+      state: touch === undefined ? { params, items } : { params, items, touch },
+    });
     updateLayout();
     bindings.attach();
     endReveal();

@@ -22,6 +22,7 @@ import { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '../logic/localeTextFe
 import { DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import { DEFAULT_NEW_ROW_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import { DEFAULT_PAGINATION_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
+import { DEFAULT_TOUCH_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
 import { DEFAULT_ROW_EDIT_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
@@ -77,6 +78,7 @@ const DEFAULT_TABLES = {
   multiSelect: DEFAULT_MULTI_SELECT_LOCALE_TEXT,
   newRow: DEFAULT_NEW_ROW_LOCALE_TEXT,
   pagination: DEFAULT_PAGINATION_LOCALE_TEXT,
+  touch: DEFAULT_TOUCH_LOCALE_TEXT,
   pinnedRows: DEFAULT_PINNED_ROWS_LOCALE_TEXT,
   rowDrag: DEFAULT_ROW_DRAG_LOCALE_TEXT,
   rowEdit: DEFAULT_ROW_EDIT_LOCALE_TEXT,
