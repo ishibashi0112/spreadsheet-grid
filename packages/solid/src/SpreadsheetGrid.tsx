@@ -64,6 +64,9 @@ import type { StandardContextMenu } from '@ishibashi0112/spreadsheet-grid-core/i
 import type { StandardContextMenuAvailability } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import type { NoteEditorSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/noteEditorController';
 import type { GridCutSource } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+// 追加(2.10.0 / タッチ操作)
+import type { TouchMenuArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/touchMenuCommands';
+import type { TouchGeometry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/touchHandles';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -3904,7 +3907,8 @@ function GridShellBody<T extends object>(
     'standardContextMenu',
   );
   // 名前を項目へ広げます(押したときの対象は開いた時点の選択とアクティブセルで決める)。
-  const expandStandardMenuItem = (params: GridContextMenuParams<T>) => {
+  // 変更(2.10.0 / タッチ操作): pasteFailedText は、クリップボードを読めなかったときの案内の文(省くと「Ctrl+V で…」)。
+  const expandStandardMenuItem = (params: GridContextMenuParams<T>, pasteFailedText?: string) => {
     const standard = untrack(standardContextMenu);
     return standard === null
       ? undefined
@@ -3915,6 +3919,7 @@ function GridShellBody<T extends object>(
             activeCell: live.activeCell,
             // 追加(1.19.0 / 複数の範囲): 足した範囲も対象にします(React 版と同じ)。
             extraSelections: untrack(multiRangeActive) ? live.extraSelections : undefined,
+            pasteFailedText,
           });
         };
   };
@@ -4005,6 +4010,66 @@ function GridShellBody<T extends object>(
     }
     return opened;
   };
+  // 対象(セル / 行番号)を解き、選んだ範囲の外なら選択をそこへ移します。開かない対象なら null(右クリックは標準のメニューへ)。
+  // 変更(2.10.0 / タッチ操作): 指の長押しでも同じ手順を使うので、handleBodyContextMenu から分けました。state は対象を解く
+  //   ときの選択(右クリックは描いた時点、長押しで編集を終えた直後は store の今の値。React 版と同じ)。
+  const resolveBodyContextMenu = (
+    source: { readonly target: EventTarget | null; readonly clientX: number; readonly clientY: number },
+    state: Pick<GridUiState, 'selection' | 'activeCell' | 'extraSelections'>,
+  ): { params: GridContextMenuParams<T>; selectionMoved: boolean } | null => {
+    const feature = untrack(contextMenuPart);
+    if (!feature) {
+      return null;
+    }
+    const model = untrack(rowModel);
+    const columnsNow = untrack(orderedColumns);
+    const buildParams = (current: typeof state) =>
+      feature.buildBodyContextMenuParams<T>({
+        event: source,
+        rowModel: model,
+        orderedColumns: columnsNow,
+        selection: current.selection,
+        activeCell: current.activeCell,
+        // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
+        extraSelections: untrack(multiRangeActive) ? current.extraSelections : undefined,
+        resolveRevertItems: resolveRevertItems(),
+        resolveDefaultItems: untrack(standardContextMenu)?.resolveDefaultItems,
+      });
+    const params = buildParams(state);
+    if (!params) {
+      return null;
+    }
+    // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます(React 版と同じ。
+    //   core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。dispatch の
+    //   後の状態はイベントの時点の値として store から読みます(core controllers/liveUiState と同じ考え方)。
+    if (store.getState().editingCell !== null) {
+      return { params, selectionMoved: false };
+    }
+    const moves = feature.resolveSelectionMove(params, {
+      pageStart: model.pageStart ?? 0,
+      enableRangeSelection: enableRangeSelection(),
+      firstDataCol: resolveFirstDataColIndex(columnsNow),
+    });
+    if (moves.length === 0) {
+      return { params, selectionMoved: false };
+    }
+    moves.forEach(dispatch);
+    // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
+    //   イベントの中でここから出します(2.0.0 の点検 U1-01。React 版と同じ。effect に任せると開いた後になっていた)。
+    //   通知はセルが変わったときだけなので、後の effect の update では同じセルとして出ません。
+    const moved = store.getState();
+    engine.activeCellNotifier.update({
+      activeCell: moved.activeCell,
+      editingCell: moved.editingCell,
+      rowModel: model,
+      orderedColumns: columnsNow,
+      onActiveCellChange: inOwnTick(props.onActiveCellChange),
+      followsRow: untrack(activeRowFollowEnabled),
+      isRowFollowPending: engine.activeRowFollow.isFollowPending,
+    });
+    const movedParams = buildParams(moved);
+    return movedParams === null ? null : { params: movedParams, selectionMoved: true };
+  };
   const handleBodyContextMenu = (event: MouseEvent & { currentTarget: HTMLDivElement }) => {
     const feature = untrack(contextMenuPart);
     const menu = untrack(contextMenu);
@@ -4030,56 +4095,11 @@ function GridShellBody<T extends object>(
       }
       return;
     }
-    const model = untrack(rowModel);
-    const columnsNow = untrack(orderedColumns);
-    const buildParams = (state: Pick<GridUiState, 'selection' | 'activeCell' | 'extraSelections'>) =>
-      feature.buildBodyContextMenuParams<T>({
-        event,
-        rowModel: model,
-        orderedColumns: columnsNow,
-        selection: state.selection,
-        activeCell: state.activeCell,
-        // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
-        extraSelections: untrack(multiRangeActive) ? state.extraSelections : undefined,
-        resolveRevertItems: resolveRevertItems(),
-        resolveDefaultItems: untrack(standardContextMenu)?.resolveDefaultItems,
-      });
-    let params = buildParams(untrack(ui));
-    if (!params) {
+    const resolved = resolveBodyContextMenu(event, untrack(ui));
+    if (!resolved) {
       return;
     }
-    // 追加(2.0.0): 選んだ範囲の外の右クリックは、選択をそこへ移してから(Excel と同じ)、移した選択で開きます(React 版と同じ。
-    //   core logic/contextMenuTarget の resolveContextMenuSelectionMove。範囲の中なら範囲のまま。編集中は移さない)。dispatch の
-    //   後の状態はイベントの時点の値として store から読みます(core controllers/liveUiState と同じ考え方)。
-    let selectionMoved = false;
-    if (store.getState().editingCell === null) {
-      const moves = feature.resolveSelectionMove(params, {
-        pageStart: model.pageStart ?? 0,
-        enableRangeSelection: enableRangeSelection(),
-        firstDataCol: resolveFirstDataColIndex(columnsNow),
-      });
-      if (moves.length > 0) {
-        selectionMoved = true;
-        moves.forEach(dispatch);
-        // 移したアクティブセルの通知(onActiveCellChange)は、メニューを開く前(getContextMenuItems / onContextMenuOpen の前)に
-        //   イベントの中でここから出します(2.0.0 の点検 U1-01。React 版と同じ。effect に任せると開いた後になっていた)。
-        //   通知はセルが変わったときだけなので、後の effect の update では同じセルとして出ません。
-        const moved = store.getState();
-        engine.activeCellNotifier.update({
-          activeCell: moved.activeCell,
-          editingCell: moved.editingCell,
-          rowModel: model,
-          orderedColumns: columnsNow,
-          onActiveCellChange: inOwnTick(props.onActiveCellChange),
-          followsRow: untrack(activeRowFollowEnabled),
-          isRowFollowPending: engine.activeRowFollow.isFollowPending,
-        });
-        params = buildParams(moved);
-        if (!params) {
-          return;
-        }
-      }
-    }
+    const { params, selectionMoved } = resolved;
     // 空(または未定義・押せる項目が無い)なら標準のメニューへ(空のパネルは出さない)。
     const items = feature.resolveItemsToOpen<T>(params, {
       getContextMenuItems: props.getContextMenuItems,
@@ -4095,6 +4115,90 @@ function GridShellBody<T extends object>(
       callInOwnTick(props.onContextMenuOpen, params);
     }
     menu.open(params, items, { selectionMoved });
+  };
+  // ── 追加(2.10.0): タッチ操作(touch。機能 features/touch)──
+  //   機能の入口(view/TouchHost)だけを描き、指で触れる端末でだけ中身(つまみ・長押しのバーとシート)を後から読みます。
+  //   長押しのメニューは右クリックと同じ手順(対象の解決 → 選択を移す → 項目 → onContextMenuOpen → 開く)を通ります。
+  const touchFeaturePart = featureOf('touch');
+  const TouchHost = featureView(() => touchFeaturePart()?.TouchHost);
+  const touchActive = createMemo(() => props.touch === true && touchFeaturePart() !== undefined);
+  const touchGeometry = (): TouchGeometry<T> => ({
+    paneLayout: paneLayout(),
+    rowMetrics: vertical().rowMetrics,
+    rowCount: viewRowCount(),
+    windowFirstRow: vertical().windowFirstRow,
+    windowLastRow: vertical().windowLastRow,
+    overlayBaseOffset: vertical().overlayBaseOffset,
+    bodyLayerTranslateY: vertical().bodyLayerTranslateY,
+    headerHeight: headerHeight(),
+    footerHeight: footerHeight(),
+    contentHeight: headerHeight() + vertical().physicalBodyHeight + footerHeight(),
+    leftLeadingWidth: paneResolution().leftLeadingWidth,
+    centerLeadingWidth: paneResolution().centerLeadingWidth,
+    rightLeadingWidth: paneResolution().rightLeadingWidth,
+    leftPaneTotalWidth: paneResolution().leftPaneTotalWidth,
+    rightPaneTotalWidth: paneResolution().rightPaneTotalWidth,
+    totalScrollWidth: paneResolution().totalScrollWidth,
+    viewportWidth: viewportWidth(),
+    viewportHeight: viewportHeight(),
+  });
+  // つまみは、範囲を選べる表で、編集もポップアップも開いていないときだけ(長押しのメニューを開いている間は出したまま)。
+  const touchHandleSelection = () =>
+    enableRangeSelection() &&
+    ui().editingCell === null &&
+    (!isAnyGridPopupOpen() || contextMenu()?.snapshot().state?.touch !== undefined)
+      ? ui().selection
+      : null;
+  // フィルを始める関数(fillHandle の無い表・埋められない範囲では null)。
+  const touchStartFill = () => {
+    const state = fill();
+    return state === null || state.corner() === null ? null : state.controller.handlePointerDown;
+  };
+  // 右クリックの機能が無い構成(createSpreadsheetGrid)では長押しのメニューを開かないので、使わない参照です。
+  const touchMenuRef: { current: HTMLDivElement | null } = { current: null };
+  const closeTouchMenu = () => untrack(contextMenu)?.close();
+  // 長押ししたときに、その時点の値で作ります。
+  const getTouchMenuArgs = (): Omit<TouchMenuArgs<T>, 'texts'> => {
+    const feature = contextMenuPart();
+    const onContextMenuOpen = props.onContextMenuOpen;
+    return {
+      resolveTarget: (press) => {
+        // 編集中に別のセルを長押ししたら、マウスで押したときと同じく先に編集を終えます(フォーカスを移すと確定する)。
+        const editing = store.getState().editingCell !== null;
+        if (editing) {
+          gridRootRef.current?.focus({ preventScroll: true });
+          edit.endEditLeftOpen();
+        }
+        return resolveBodyContextMenu(press, editing ? store.getState() : untrack(ui));
+      },
+      resolveExpand: (params) =>
+        expandStandardMenuItem(params, (localeTexts() as unknown as { touchPasteFailed: string }).touchPasteFailed),
+      resolveItems:
+        contextMenuActive() && feature
+          ? (params, expand) =>
+              feature.resolveItemsToOpen<T>(params, {
+                getContextMenuItems: props.getContextMenuItems,
+                standard: props.enableContextMenu === 'standard',
+                expand,
+              })
+          : null,
+      onContextMenuOpen: onContextMenuOpen && ((params) => callInOwnTick(onContextMenuOpen, params)),
+      history:
+        (props.enableUndoRedo ?? true) && !readOnly() && !isServerSide() && props.onRowsChange !== undefined
+          ? {
+              undo: engine.history.undo,
+              redo: engine.history.redo,
+              canUndo: engine.history.canUndo,
+              canRedo: engine.history.canRedo,
+            }
+          : null,
+      open: (params, items, options) => contextMenu()?.open(params, items, options),
+      orderedColumns: orderedColumns(),
+      numberSkipViewIndexes: labelViewIndexes(),
+      rowCount: fullRowModel().getRowCount(),
+      columnName: (column) => columnTitles()?.get(column.key) ?? (column.title || column.key),
+      multiSelectSeparator: localeTexts().multiSelectSeparator,
+    };
   };
   // 開いているメニュー(項目と位置と読み上げの名前)。閉じている間 / 位置が決まる前は null。
   const contextMenuView = createMemo(() => {
@@ -6703,6 +6807,8 @@ function GridShellBody<T extends object>(
             'ssg-root--hover-cross': hoverCross(),
             // 追加(1.16.0 の別視点のレビュー): セルの結合を描いている(内部のクラス。React 版と同じ)。
             'ssg-root--cell-spans': cellSpanIndex().active,
+            // 追加(2.10.0 / タッチ操作): touch を使う表(React 版と同じ)。
+            'ssg-root--touch': touchActive(),
           },
         ]}
         style={{
@@ -7223,6 +7329,27 @@ function GridShellBody<T extends object>(
         ))}
         {/* フィルハンドルの埋めたあとのメニュー / ドラッグ中の値のツールチップ(グリッドの外のポップアップ)。 */}
         {withFeatureValue(fill, (state) => <FillHandlePortals fill={state} themeClassName={portalClassName()} />)}
+        {/* 追加(2.10.0 / タッチ操作): つまみと、長押しのバーとシート(機能 touch。指で触れる端末でだけ中身を後から読む)。 */}
+        <Show when={touchActive()}>
+          <TouchHost<T>
+            gridRootRef={gridRootRef}
+            scrollContainerRef={scrollContainerRef}
+            geometry={touchGeometry()}
+            rowModel={rowModel()}
+            orderedColumns={orderedColumns()}
+            handleSelection={touchHandleSelection()}
+            startFill={touchStartFill()}
+            startHandleDrag={pointer.startHandleDrag}
+            cancelPendingTouchTap={pointer.cancelPendingTouchTap}
+            noteFollowMove={engine.activeRowFollow.noteFollowMove}
+            getMenuArgs={getTouchMenuArgs}
+            menuState={contextMenu()?.snapshot().state ?? null}
+            menuRef={contextMenu()?.panelRef ?? touchMenuRef}
+            onCloseMenu={closeTouchMenu}
+            themeClassName={portalClassName()}
+            slots={slots()}
+          />
+        </Show>
       </div>
       </GridPortalContext>
       </PopupSlotsContext>
