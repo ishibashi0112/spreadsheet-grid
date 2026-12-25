@@ -10,7 +10,7 @@ Solid 2.0 向けの仮想化データグリッドです。React 版(`@ishibashi0
 
 ## 1. まず資料を開く
 
-- **正本**: `node_modules/@ishibashi0112/spreadsheet-grid-solid/API_REFERENCE.md`(インストールした版の公開 API すべて。日本語)。React 版と同じ文書で、先頭に Solid 版での読み替えがあります。約 2,900 行あるので全部は読まず、見出しを一覧してから要る節だけ読みます。
+- **正本**: `node_modules/@ishibashi0112/spreadsheet-grid-solid/API_REFERENCE.md`(インストールした版の公開 API すべて。日本語)。React 版と同じ文書で、先頭に Solid 版での読み替えがあります。長いので全部は読まず、見出しを一覧してから要る節だけ読みます。「SpreadsheetGrid props」と「文言(`localeText`)と英語」の節は特に長いので、節全体は読まず、prop 名や文言のキーで grep します。
 
   ```sh
   grep -nE "^#{2,3} " node_modules/@ishibashi0112/spreadsheet-grid-solid/API_REFERENCE.md
@@ -88,18 +88,31 @@ export function Inventory() {
 | --- | --- |
 | グリッド全体の設定(高さ・読み取り専用・選択・フィルターの有効化など) | 「SpreadsheetGrid props」 |
 | 列の定義(幅・固定・表示・値の読み書き・フィルターの種類) | 「GridColumn props」 |
+| 列の幅を余りに合わせて伸ばす・中身に合わせて自動で決める(`flex` / `autoSizeColumns`) | 「flex と autoSize(列幅の決め方)」「autoSizeColumns(データ投入時の自動フィット)」 |
+| 上と下のバーを隠す・自分のバーに替える(`showTopBar` / `renderTopBar` / `renderBottomBar`) | 「バーの表示制御(top / bottom)」 |
 | セルのエディタ(数値 / 選択肢 / 日付 / チェック / 自作) | 「セルエディタ(editor)」 |
+| 同じ列で行ごとにエディタを変える(`editorForRow`) | 「行ごとのエディタ(`editorForRow`)」 |
 | 候補の多い選択肢を打って絞る・サーバーから候補を取る・選んだ候補でほかの列も埋める(`search` / `loadOptions` / `fillRow`) | 「検索できる選択エディタ(`search` / `loadOptions` / `fillRow`)」 |
+| 時刻・日時のエディタ、日付をカレンダーで選ぶ(`type: 'time'` / `'datetime'` / date は 2.0.0 から既定でカレンダー、`picker: 'native'` でブラウザの入力欄) | 「時刻・日時・カレンダーの日付のエディタ(`time` / `datetime` / `picker: 'calendar'`)」 |
+| 1 つのセルに候補をいくつも選ぶ(担当者・タグ。select の `multiple: true`、値は `string[]`) | 「複数選択(`multiple`)」 |
 | 入力の検査 | 「バリデーション(validate / validationMode)」 |
+| 日本語入力(IME)をオンにしたまま、セルを選んですぐ打ち始める(`imeDirectInput`) | 「IME オンのままの直接入力(`imeDirectInput`)」 |
+| 表の最後の入力行に打って行を足す(`newRow` / `focusNewRow`) | 「入力行(`newRow`)」 |
 | 直したセルに未保存の印を付け、保存に送る内容を取り出す・保存済みにする・取り消す・サーバーの値を取り込む(`trackChanges` / `getChanges` / `markChangesSaved` / `revertChanges` / `applyRows` の `asSaved`) | 「変更の追跡(`trackChanges`)」 |
+| 足した行と消した行も保存に送る内容に入れる(`trackChanges={{ rows: true }}` の `added` / `removed`) | 「変更の追跡(`trackChanges`)」の中の小見出し(行の追加と削除の追跡) |
 | 前の版の行と今の行を比べて変更・追加・削除を色で見せる・変更を順に回る(`trackChanges={{ baseline }}` / `goToNextChange`) | 「変更の追跡(`trackChanges`)」の中の小見出し(差分の表示) |
 | 行と列のキーで決めた範囲に枠と名札を描く(`rangeDecorations`) | 「範囲の飾り(`rangeDecorations`)」 |
 | 行を読み込んでいる間に骨組みの行や動く線を出す(`loading`) | 「読み込み中の表示(`loading`)」 |
 | 行をページに分けて見せる・ページを替える(`pagination` / `setPage` / `getPageInfo`) | 「ページ送り(`pagination`)」 |
 | 表示の整形(桁区切りなど) | 「値フォーマッタ(UI 表示)」 |
+| 値の大きさや状態で、セルに棒・色・チップを付ける(`conditionalFormat`) | 「条件付き書式(`conditionalFormat`)」 |
 | 値はコード、画面は表示名の列 | 「値と表示名が別の列」 |
+| 通貨記号や単位の付いた数を貼り付けで読む / 貼り付けで書かなかったセルを知らせる(`numberParser` / `onPasteSkipped`) | 「貼り付けで読めない値(`numberParser` / `onPasteSkipped`)」 |
 | フィルターとソートの保存・復元 | 「状態の保存 / 復元」 |
+| 列の値からフィルターの種類を自動で決める・日付の「今日」「今月」のボタンを変える・日付の入力欄を差し替える(`filterType: 'auto'` / `dateFilterPresets` / `renderFilterDateInput`) | 「filterType: 'auto'(自動判定)」「dateSet の相対プリセット(dateFilterPresets)」「日付入力の差し替え(renderFilterDateInput)」 |
 | サーバーから少しずつ読む(SSRM) | 「serverSide モード」「dataSource とパラメータ」「セル編集の書き戻し」 |
+| サーバーで絞り込み・並べ替えをする・フィルターの候補をサーバーから出す(`params.query` / `getFilterOptions`) | 「query 配線」「set / select フィルターの候補(SSRM)」 |
+| サーバーの行を取り直す・その間も前の行を見せる・読み込みの失敗を知らせてやり直す(`refreshServerSide` / `serverSideRefetch` / `onServerSideLoadError`) | 「サーバ最新の取り直し」「取り直しの間の見せ方」「getRows 失敗時のエラー表示とリトライ」 |
 | グループと集計、合計行、固定行 | 「行グルーピング + 集計」「合計行」「固定行」 |
 | 親子のある行を開閉できる階層の表にする(`treeData` / `setTreeRowOpen` / `revealRow`) | 「ツリーデータ(`treeData`)」 |
 | 同じ値の続く行を縦に 1 つのセルにする・セルを右の列まで広げる(`spanRows` / `colSpan`) | 「セルの結合(`spanRows` / `colSpan`)」 |
@@ -111,22 +124,35 @@ export function Inventory() {
 | CSV / Excel への出力 | 「CSV エクスポート」「Excel / スプレッドシート エクスポート」 |
 | 表を印刷する・PDF にする(`print()` / `printShortcut`) | 「印刷(`print()` / `printShortcut`)」 |
 | スクロール・選択・undo をコードから | 「命令的 API」 |
+| スクロールしている間に今の行の番号を見せる(`scrollHint`) | 「スクロール位置インジケーター(`scrollHint`)」 |
+| 選んだ範囲の右下の四角を引いて、続きの値やコピーで埋める(`fillHandle`) | 「フィルハンドル(`fillHandle`)」 |
+| 選んだ範囲の合計・平均・個数を下のバーに出す・止める(`showSelectionAggregates`) | 「選択範囲の集計(`showSelectionAggregates`)」 |
+| 行を消さずに文字を探す(`Ctrl+F`。`find` / `openFind`) | 「セル内検索(`find`)」 |
+| 検索バーで置換する・すべて置換する(`find={{ replace: true }}` / `replaceAll`) | 「検索と置換(`find.replace`)」 |
+| Excel やメールに罫線・色の付いた表で貼れるコピーにする・列の名前の行も入れる(`copyFormat` / `copyHeaders`) | 「書式つきのコピー(`copyFormat` / `copyHeaders`)」 |
+| Excel と同じキー(`Ctrl+X` の切り取り・`Ctrl+D` / `Ctrl+R` / `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`)を効かせる・止める(`excelShortcuts`) | 「Excel のキー(`excelShortcuts`)」 |
 | ことばで絞り込み(AI に条件を作らせる) | 「ことばで絞り込み(`/ai` サブパス)」 |
 | AI エージェントに表を読ませる・操作させる(`createGridAgentTools` / `registerGridAgentTools`) | 「AI エージェントの道具(`/ai` サブパス)」 |
 | カスタムした表(`renderCell` / 自前の絞り込み / 独自のボタン)を AI にも伝える(列の `ai`、道具の `actions`、`findAiGaps`) | 「カスタムした表を AI に見せる(列の `ai` と `actions`)」 |
 | 右クリックメニュー、セルのクリックの通知 | 「コンテキストメニュー」「セル操作の通知」 |
 | 表計算ソフトと同じ右クリックの項目(切り取り・コピー・貼り付け・行の挿入と削除・この値で絞り込む)を出す・自分の項目と混ぜる(`enableContextMenu="standard"` / `params.defaultItems`) | 「コンテキストメニュー」の中の小見出し(標準の項目) |
 | 利用者がセルにメモを書く・書いたメモを Excel へ出す(`cellNotes` / `onCellNotesChange` / `Shift+F2` / `includeNotes`) | 「画面で書けるメモ(`cellNotes`)」 |
+| コードで決めた注意書きをセルに付ける(列の `cellNote`) | 「セルのメモ(`cellNote`)」 |
 | `Ctrl`(Mac は `⌘`)を押しながら離れた範囲をいくつも選ぶ・すべての範囲を読む / まとめて選ぶ(`multiRangeSelection` / `getSelectionRanges` / `selectRanges`) | 「複数の範囲(`multiRangeSelection`)」 |
 | 行ごとに高さを変える・長い文字を高い行で折り返す(`getRowHeight` / 列の `wrapText`) | 「行ごとの高さ(`getRowHeight`)」 |
+| 長い文字を折り返して、行の高さを中身に合わせる・日本語の折り返しの位置を整える(`autoHeight` / `wordBreak`) | 「auto-height 行(可変行高)」「日本語テキストの折り返し(word-break / BudouX)」 |
 | 行の欄をまとめて直して保存 / 取消する・行の検査(`editMode: 'row'` / `validateRow` / `stopRowEdit`) | 「行単位の編集(`editMode: 'row'`)」 |
 | 見た目(クラス・色・デザインシステム) | 「パーツ別スロット」「デザインシステムのテーマ」「スタイリング用の状態クラス」 |
+| 色・余白・線の色を CSS の変数でまとめて変える(`--ssg-*`) | 「CSS トークン(`--ssg-*`)」 |
+| 動きを止める・速さを変える・変わったセルを光らせる(`motion` / `highlightChanges`) | 「モーション(`motion`)」 |
 | 表の面の見た目(罫線・文字の太さ・外枠)を外して一から書く(`style.css` の代わりに `style.base.css`) | 「スタイリング用の状態クラス(公開契約)」 |
 | カレンダー・候補の一覧の中身を自分で描く(祝日の印・色の付いた候補・行の高さ。`renderCalendar` / `renderCalendarDay` / `renderOption` / `optionHeight`) | 「ポップアップの中身を描く(`renderCalendar` / `renderCalendarDay` / `renderOption`)」 |
 | 右クリックのメニュー・列メニュー・メモの画面・検索バーの中身を自分で描く(デザインシステムの部品で項目を描く・項目の中身だけ・メモと検索の入力欄はグリッドのもの。`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`) | 「メニュー・メモ・検索バーの中身を描く(`renderMenu` / `renderMenuItem` / `renderNoteEditor` / `renderFindBar`)」 |
 | 列のフィルター画面を自分で描く(押すとすぐ効くチップ・スライダー・自分の日付の部品。`filterType: 'custom'` の列の `renderFilter` + `filterFn`、条件の文字は `filterValueFormatter`、列の値の候補は `collectFilterOptions`) | 「列の自前のフィルター画面を描く(`renderFilter` / `filterValueFormatter` / `collectFilterOptions`)」 |
-| ダイアログの中に置く | 「ダイアログの中のグリッド」 |
-| 英語の UI・文言を変える | 「文言(`localeText`)と英語」 |
+| ダイアログ(モーダル)の中に置く・メニューや候補の一覧を出す場所を決める(`popupContainer`) | 「ダイアログの中のグリッド(`popupContainer`)」 |
+| Web Components の Shadow DOM の中に置く | 「Shadow DOM の中のグリッド」 |
+| 使えるキーの一覧・読み上げ(スクリーンリーダー)の役割を確かめる | 「キーボード操作」「アクセシビリティ」 |
+| 英語の UI・文言を変える | 「文言(`localeText`)と英語」「AI バーの文言(`localeText`)」 |
 | 機能を絞って小さくする | 「機能を選んで組み込む」 |
 | 書き方は全部入りのまま、使う機能だけを読み込んで小さくする(`/lazy`) | 「使う機能だけを後から読む」 |
 | jsdom でのテスト | 「テスト支援」 |
