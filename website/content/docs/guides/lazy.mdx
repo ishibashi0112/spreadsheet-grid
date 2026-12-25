@@ -3,7 +3,7 @@ title: 使う機能だけを後から読む(/lazy)
 description: 全部入りと同じ書き方のまま、props が使う機能だけを表が後から読み込み、初期読み込みの JS を約 3 分の 2 にする
 ---
 
-`SpreadsheetGrid` は全機能入りで、初期読み込みの JS は約 310KB(gzip)です。`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込みます。使わない機能のコードは読み込みません。
+`SpreadsheetGrid` は全機能入りで、初期読み込みの JS は約 312KB(gzip)です。`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込みます。使わない機能のコードは読み込みません。
 
 全部入りから移るときは、import の行を書き換えるだけです。
 
@@ -40,12 +40,12 @@ export function OrdersTable() {
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 310KB |
-| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 197KB |
-| `/lite` + `standardFeatures`(参考) | 約 170KB |
-| `/lite` 機能なし(参考) | 約 137KB |
+| 全部入り(`SpreadsheetGrid`) | 約 312KB |
+| `/lazy` の `SpreadsheetGrid`(後から読む機能を使わない表) | 約 199KB |
+| `/lite` + `standardFeatures`(参考) | 約 172KB |
+| `/lite` 機能なし(参考) | 約 139KB |
 
-esbuild で minify し、React を外部化して計測した値です。全部入りと `/lazy` をバンドラーごとに比べると(2.1.0 で測った値)、Vite 8 は約 283 → 約 194KB、webpack 5 は約 285 → 約 181KB、Next.js 16 の Turbopack は約 297 → 約 188KB でした。Solid 版は全部入りの約 336KB → 約 215KB です(solid-js は含めない)。
+esbuild で minify し、React を外部化して計測した値です。全部入りと `/lazy` をバンドラーごとに比べると(2.1.0 で測った値)、Vite 8 は約 283 → 約 194KB、webpack 5 は約 285 → 約 181KB、Next.js 16 の Turbopack は約 297 → 約 188KB でした。Solid 版は全部入りの約 339KB → 約 217KB です(solid-js は含めない)。
 
 後から読む機能を使うと、その機能のファイルを読みます。1 つの機能で増える大きさは、esbuild では [API リファレンス](/docs/api/lite)の `/lite` の表の「目安」とほぼ同じです。webpack や Turbopack は機能のファイルごとに共通の部分を重ねて持つので、その 2〜4 倍ほどになることがあります(初期 JS は小さいままです)。
 
@@ -55,7 +55,7 @@ esbuild で minify し、React を外部化して計測した値です。全部�
 | --- | --- | --- |
 | 書き方 | 全部入りと同じ(import の行だけ替える) | `createSpreadsheetGrid({ features })` で機能を選ぶ |
 | どの機能を入れるか | props を見て表が決める | 自分で選ぶ |
-| 初期 JS | 約 197KB | 約 137〜170KB |
+| 初期 JS | 約 199KB | 約 137〜170KB |
 | 使わない機能 | 読み込まない | バンドルに入らない |
 | 後から読む機能を使う表 | 最初の描画に効く機能を読み込むまで骨組みを出す | すぐ描く(機能は最初から入っている) |
 | 途中で機能を足す | props を足せば読む | 別の組み合わせのコンポーネントに切り替える |
