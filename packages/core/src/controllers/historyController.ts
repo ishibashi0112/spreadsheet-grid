@@ -249,6 +249,8 @@ type EmittedWrite<T> = {
   outside: boolean;
   // この変更を積んだ履歴(渡し直すときに、重ねた rows で作り直す)。
   entry: GridHistoryEntry<T> | undefined;
+  // 重ねずに渡した変更の後の元に戻す / やり直しが、何から何への変更か(渡した rows には無い変更も戻すので、base → rows では足りない)。
+  restore?: { from: T[]; to: T[] } | undefined;
 };
 
 export const createHistoryController = <T,>(): HistoryController<T> => {
@@ -313,7 +315,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     if (onto === write.base) {
       return write.rows;
     }
-    const merged = rebaseOnto(write.base, write.rows, onto);
+    const { restore } = write;
+    const merged = restore ? rebaseOnto(restore.from, restore.to, onto) : rebaseOnto(write.base, write.rows, onto);
     if (rewrite && write.entry) {
       write.entry.rows = snapshots.capture(onto);
       write.entry.after = snapshots.capture(merged);
@@ -372,7 +375,9 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         return;
       }
       const merged = layeredRows(newest, true);
-      const withOutside = layeredOutside(newest, newest.rows);
+      const underOutside = layeredOutside(newest, newest.rows);
+      // 最後に渡したものも外からの更新なら、その値を上に(前の外からの更新の値へ戻さない)。
+      const withOutside = newest.outside ? rebaseOnto(newest.base, newest.rows, underOutside) : underOutside;
       rebaseNeeded = true;
       notePending(merged, newest.rows);
       const healed = emitted.last();
@@ -668,6 +673,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
 
   const applyRestore = (
     result: { stack: HistoryStack<GridHistoryEntry<T>>; snapshot: GridHistoryEntry<T>; rows: T[] } | null,
+    restore?: { from: T[]; to: T[] },
   ) => {
     if (result === null || args === null || !args.onRowsChange) {
       return;
@@ -676,6 +682,10 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     const restoredRows = result.rows;
     const currentRows = latestRows(args.rows);
     notePending(restoredRows, currentRows);
+    const noted = emitted.last();
+    if (noted && restore) {
+      noted.data.restore = restore;
+    }
     args.onGridRowsChange?.(currentRows, restoredRows);
     args.onRowsChange(restoredRows);
     if (result.snapshot.rowKeys && args.rowLocator && result.snapshot.activeCell !== null) {
@@ -727,6 +737,16 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     // 変更(1.1.0 / AP-14 の見直し): 外からの更新の直後(親が描き直す前)の元に戻すで、その更新を消さないよう
     //   最後に渡した行から戻します。
     const current = latestRows(args.rows);
+    // 追加(2.8.1): 最後に渡した rows に前の変更が抜けている(遅れて入れる親と分かる前に続けて編集した)なら、戻すのはその変更だけに
+    //   します。履歴の rows ごと戻すと、抜けていた変更を戻したことが残らず、後で重ねて渡し直すときに戻したはずの値が入りました。
+    const last = emitted.last()?.data;
+    const skipped = last !== undefined && last.rows === current && layeredRows(last) !== current;
+    if (skipped) {
+      rebaseNeeded = true;
+      // 同じセルを続けて直していたら、1 つ前の値へ戻るように、履歴の前後の rows も重ねたものにします。
+      layeredRows(last, true);
+    }
+    const change = skipped && entry ? { from: snapshots.read(entry.after), to: snapshots.read(entry.rows) } : undefined;
     // 今の rows を覚えてから(外からの更新を挟んでいれば、前の head はこの rows との差分になる)戻す先を読みます。
     const currentRows = entry === undefined ? null : snapshots.capture(current);
     const target = resolveTarget(entry, current);
@@ -738,7 +758,9 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     if (target.same) {
       snapshots.adopt(entry.rows, target.rows);
     }
-    const snapshot = currentSnapshot(currentRows, targetRows, entry);
+    const snapshot = change
+      ? currentSnapshot(entry.after, entry.rows, entry)
+      : currentSnapshot(currentRows, targetRows, entry);
     if (snapshot === null) {
       return;
     }
@@ -753,6 +775,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
             snapshot: { ...result.snapshot, rows: targetRows, ...(redoUi ?? {}) },
             rows: target.rows,
           },
+      change,
     );
   };
 

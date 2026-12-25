@@ -337,6 +337,38 @@ describe('2.8.0 の総点検の回帰', () => {
     },
   );
 
+  it.each([
+    ['まだ遅い親と分からないとき', false],
+    ['遅い親と分かっているとき', true],
+  ])('点検アプリの確かめ直し: 親が入れる前に 2 回編集して 2 回とも元に戻すと、どちらも残らない(%s)', async (_name, learned) => {
+    const { state, run, queue, settle } = late({ trackChanges: true });
+    if (learned) {
+      await edit(run, 3, 'w');
+      await settle();
+    }
+    const others = learned ? ['4'] : [];
+    const keys = () => run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey));
+    await edit(run, 0, 'x');
+    await edit(run, 1, 'y');
+    run((grid) => grid.undo());
+    run((grid) => grid.undo());
+    await wait(0);
+    for (let count = 0; count < 8 && queue.length > 0; count += 1) {
+      await settle();
+    }
+    expect(queue).toEqual([]);
+    expect(valuesOf(state.rows)).toEqual(['a1', 'a2']);
+    expect(run((grid) => [grid.canUndo(), grid.canRedo()])).toEqual([learned, true]);
+    expect(keys()).toEqual(others);
+    run((grid) => grid.redo());
+    await settle();
+    expect(valuesOf(state.rows)).toEqual(['x', 'a2']);
+    run((grid) => grid.redo());
+    await settle();
+    expect(valuesOf(state.rows)).toEqual(['x', 'y']);
+    expect(keys()).toEqual(['1', '2', ...others]);
+  });
+
   it.each([['asSaved', { asSaved: true }], ['undoable: false', { undoable: false }]])(
     '点検アプリの確かめ直し: 外からの更新(%s)が入る前に編集しても、未保存の印が残る',
     async (_name, options) => {
