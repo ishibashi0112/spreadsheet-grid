@@ -462,6 +462,8 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
       window.__grid = ref.current;
       window.__rows = () => rowsRef.current;
       window.__setRows = (r) => setRowsState(r);
+      // 後から読むポップアップとタッチの部品を先に読む(t-touch が、読み終わる前に押さないように待つ)。
+      window.__preloadPopups = () => gridEntry.preloadGridPopups();
       window.__setProps = (patch) => {
         setProps((p) => ({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }));
         return afterSetProps('preloadGridFeatures' in gridEntry, () => propsRef.current?.loading === true);

@@ -391,6 +391,7 @@ const win = window as unknown as Window & {
   __grid2: SpreadsheetGridHandle<Row> | null;
   __rows: () => Row[];
   __setRows: (rows: Row[]) => void;
+  __preloadPopups: () => Promise<void>;
   __setProps: (patch: Partial<Props> | ((p: Partial<Props>) => Partial<Props>)) => void | Promise<void>;
   __getProps: () => Partial<Props>;
   __setColumns: (cols: GridColumn<Row>[]) => void;
@@ -513,6 +514,8 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
   if (which === 1) {
     win.__rows = () => rows();
     win.__setRows = (r) => setRowsState(() => r);
+    // 後から読むポップアップとタッチの部品を先に読む(t-touch が、読み終わる前に押さないように待つ)。
+    win.__preloadPopups = () => gridEntry.preloadGridPopups();
     win.__setProps = (patch) => {
       setProps(typeof patch === 'function' ? patch(currentOverrides) : patch);
       return afterSetProps(lazyEntry, () => currentOverrides.loading === true);

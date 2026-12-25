@@ -74,12 +74,22 @@ const createHand = async (page) => {
       await page.waitForTimeout(100);
     },
     // 続けて 2 回のタップ(間は 300ms まで。混んだ計測機でも間に合うように、間をあけずに打つ)。
+    // 2 回のタップの間が 300ms を超えるとダブルタップにならない(表の決まり。離した時刻どうし)。機械が混んで間が空いたときは、待ってから押し直す。
     doubleTap: async (p) => {
-      for (let i = 0; i < 2; i++) {
-        await finger.down(p);
-        await page.waitForTimeout(20);
-        await finger.up();
-        await page.waitForTimeout(20);
+      await page.evaluate(() => {
+        if (window.__upTimes === undefined) window.addEventListener('pointerup', (event) => window.__upTimes.push(event.timeStamp), true);
+        window.__upTimes = [];
+      });
+      for (let round = 0; round < 6; round++) {
+        for (let i = 0; i < 2; i++) {
+          await finger.down(p);
+          await page.waitForTimeout(20);
+          await finger.up();
+          await page.waitForTimeout(20);
+        }
+        const times = await page.evaluate(() => window.__upTimes.splice(0));
+        if (times.length === 2 && times[1] - times[0] < 290) break;
+        await page.waitForTimeout(500);
       }
       await page.waitForTimeout(150);
     },
@@ -180,6 +190,9 @@ const openPhone = async (scenario = 'basic', { query = '', props = {}, viewport 
       for (const type of ['pointerdown', 'pointerup']) document.documentElement.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true }));
     });
   }
+  // タッチの部品は表を出した直後に読み始める。読み終わる前の長押しは受けられないので、読めてから操作を始める(混雑した開発サーバーでは
+  //   100ms を超えることがある)。
+  if (touch) await page.evaluate(() => window.__preloadPopups());
   await page.waitForTimeout(REAL_TOUCH ? 150 : 400);
   return { ...opened, hand: await createHand(page) };
 };
@@ -1130,9 +1143,7 @@ part('自作の入力欄', async (name) => {
   await page.evaluate(() => window.__grid.scrollToCell({ row: 0, col: 0 }));
   await waitIdle(page, 200);
   const target = cell(page, 3, 'custom');
-  await hand.tap(await middle(target));
-  await hand.tap(await middle(target));
-  await page.waitForTimeout(250);
+  await hand.doubleTap(await middle(target));
   const input = page.locator('.ssg-editor-overlay input, [data-testid="custom-editor"]').first();
   check(`${name}: ダブルタップで開く`, (await input.count()) === 1, await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)));
   await hand.press(await middle(input));
@@ -1496,7 +1507,7 @@ for (const shape of shapes) {
     const { page, hand } = phone;
     await page.evaluate(() => window.__setColumns(window.__columns().map((column) => (column.pinned === undefined ? column : { ...column, pinned: undefined }))));
     await shape.ready?.(page);
-    await page.waitForTimeout(shape.settle ?? 250);
+    await settle(page, shape.settle ?? 250);
     let cells = await visibleNames(page);
     // name の列が画面の外にある形(グループの列が先頭に入る表など)では、見える所まで横に流す。
     if (cells.length > 0 && cells[0].x + cells[0].width > PHONE.width) {
