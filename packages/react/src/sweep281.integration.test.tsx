@@ -165,4 +165,62 @@ describe('2.8.0 の総点検の回帰', () => {
     fireEvent.keyDown(root, { key: 'y' });
     expect(document.querySelector('.ssg-cell-editor-input')).not.toBeNull();
   });
+
+  const late = (props: Partial<SpreadsheetGridProps<Row>> = {}) => {
+    const queue: Row[][] = [];
+    const handle = mount(rowsOf(4), { onRowsChange: (next) => queue.push(next), ...props });
+    return { ...handle, queue, settle: () => act(async () => handle.set(() => queue.shift() as Row[])) };
+  };
+
+  it('V4-03: 親が rows を遅れて入れる間に続けて編集しても、前の編集が消えず、1 つずつ元に戻せる', async () => {
+    const { state, run, queue, settle } = late({ trackChanges: true });
+    for (const [rowKey, value] of [['1', 'x'], ['2', 'y'], ['1', 'z']] as const) {
+      const root = document.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+      run((grid) => {
+        grid.setActiveCell({ row: Number(rowKey) - 1, col: 0 });
+        grid.focus();
+      });
+      fireEvent.keyDown(root, { key: 'F2' });
+      const input = document.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    }
+    expect(queue.map((rows) => rows.slice(0, 2).map((row) => row.a))).toEqual([['x', 'a2'], ['x', 'y'], ['z', 'y']]);
+    await settle();
+    expect(state.rows.map((row) => row.a)).toEqual(['x', 'a2', 'a3', 'a4']);
+    await settle();
+    await settle();
+    expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['1', '2']);
+    for (const expected of [['x', 'y'], ['x', 'a2'], ['a1', 'a2']]) {
+      run((grid) => grid.undo());
+      await settle();
+      expect(state.rows.slice(0, 2).map((row) => row.a)).toEqual(expected);
+    }
+    expect(run((grid) => grid.getChanges().rows)).toEqual([]);
+  });
+
+  it('A3-01: 行を写して入れる親(structuralSharing)でも、未保存に数え、元に戻せる', async () => {
+    const { state, run, set } = mount(rowsOf(3), {
+      trackChanges: true,
+      onRowsChange: (next) => set((prev) => next.map((row, index) => (row === prev[index] ? row : { ...row }))),
+    });
+    run((grid) => grid.setCellValues([{ rowKey: '2', columnKey: 'a', value: 'x' }]));
+    expect(state.rows[1]?.a).toBe('x');
+    expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['2']);
+    run((grid) => grid.undo());
+    expect(state.rows[1]?.a).toBe('a2');
+    expect(run((grid) => grid.getChanges().rows)).toEqual([]);
+  });
+
+  it('A3-03: 編集が描かれる前に保存の応答を取り込んでも、編集の値と未保存の印が残る', async () => {
+    const { state, run, settle } = late({ trackChanges: true });
+    run((grid) => grid.setCellValues([{ rowKey: '2', columnKey: 'a', value: 'x' }]));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    run((grid) => grid.applyRows((prev) => prev.map((row) => ({ ...row, a: `a${row.id}`, b: 'saved' })), { asSaved: true }));
+    await settle();
+    await settle();
+    expect(state.rows.map((row) => [row.a, row.b])).toEqual([['a1', 'saved'], ['x', 'saved'], ['a3', 'saved'], ['a4', 'saved']]);
+    expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['2']);
+  });
 });

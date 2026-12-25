@@ -294,6 +294,21 @@ describe('historyController', () => {
       expect(c.canUndo()).toBe(false);
     });
 
+    // 追加(2.8.1 / 総点検 V3-05)
+    it('readOnly の間(enabled が false)に入れた更新でも、履歴は残り、元に戻してもその更新は残る', () => {
+      const { c, onRowsChange, render, base } = makeLive();
+      c.handleRowsChange(render().map((row) => (row.id === 1 ? { ...row, memo: 'A' } : row)));
+      const rows = render();
+      c.update({ ...base, rows, enabled: false });
+      c.applyRows((prev) => tick(prev, 1), { undoable: false });
+      const ticked = onRowsChange.mock.lastCall?.[0] as typeof rows;
+      c.update({ ...base, rows: ticked, enabled: false });
+      c.update({ ...base, rows: ticked });
+      expect(c.canUndo()).toBe(true);
+      c.undo();
+      expect(onRowsChange.mock.lastCall?.[0]).toEqual(ticked.map((row) => (row.id === 1 ? { ...row, memo: '' } : row)));
+    });
+
     // 追加(1.1.0 / AP-14 の見直し)
     it('外からの更新の直後(親が描き直す前)に元に戻しても、その更新は残る', () => {
       const { c, render } = makeLive();

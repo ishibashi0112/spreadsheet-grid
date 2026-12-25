@@ -18,7 +18,8 @@ import type {
   UndoRedoState,
 } from '../model/gridTypes.unbound';
 import { findViewRowIndexByKey } from '../logic/detailRow';
-import { revertRowsChange } from '../logic/historyRebase';
+import { createEmittedRowsLedger, isAdoptedRows } from '../logic/emittedRows';
+import { reapplyRowsChange, revertRowsChange } from '../logic/historyRebase';
 import { createHistoryRowsStore, type HistoryRows } from '../logic/historyRows';
 import {
   canRedoHistory,
@@ -234,24 +235,33 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   let stack: HistoryStack<GridHistoryEntry<T>> = createHistoryStack();
   // 追加(大量行の速さ / P3-03): 履歴が持つ rows の配列(いちばん新しい配列だけをそのまま持ち、前のものは差分)。
   const snapshots = createHistoryRowsStore<T>();
-  // handleRowsChange / undo / redo で自分が発行した rows(親から同じ参照が戻ってきてもリセットしない)。
-  let selfEmittedRows: T[] | null = null;
-  let lastRows: T[] | null = null;
+  // グリッドが onRowsChange へ渡して、まだ描かれていない rows(親が描いたら外れる。ここにある rows が描かれても履歴を消さない)。
+  //   変更(2.8.1 / 総点検 V4-03・A3-01): 最後の 1 つを参照で覚える形(selfEmittedRows / pendingRows)から、logic/emittedRows へ。
+  const emitted = createEmittedRowsLedger<T>();
   let lastNotified: UndoRedoState = { canUndo: false, canRedo: false };
-  // 追加(1.1.0 / AP-14): 最後に onRowsChange へ渡した rows(次の描画で update が来るまで)。applyRows の関数の形の prev。
-  let pendingRows: T[] | null = null;
   const pendingTimer = createUnadoptedChangeTimer();
-  // 変更(2.7.1 / 総点検 R1-01): 渡してから時間が過ぎても親が描かない rows は、親が断ったものとして土台にしません。
+  // 変更(2.7.1 / 総点検 R1-01): 渡してから時間が過ぎても親が描かない rows は、親が断ったものとして土台にしません(遅れて描かれた
+  //   ときに自分の変更と分かるように控えは残し、次に渡すときに捨てます)。
   const notePending = (rows: T[]) => {
-    pendingRows = rows;
+    if (pendingTimer.isExpired()) {
+      emitted.clear();
+    }
+    emitted.note(rows, null);
     pendingTimer.start();
   };
-  const latestRows = (rendered: T[]): T[] => {
-    if (pendingRows !== null && pendingTimer.isExpired()) {
-      pendingRows = null;
-    }
-    return pendingRows ?? rendered;
-  };
+  // 最後に渡した rows(applyRows の関数の形の prev。まだ描かれていなければそれ)。
+  const latestRows = (rendered: T[]): T[] =>
+    pendingTimer.isExpired() ? rendered : ((emitted.last()?.rows as T[] | undefined) ?? rendered);
+  // 追加(2.8.1 / 総点検 V4-03): 人の操作の書き込み(描いてある行から作る)を重ねる rows。親が rows を遅れて入れる(保存を待つ・
+  //   startTransition)間に続けて編集すると、前の編集の無い rows から作った変更が前の編集を消していました。
+  //   いつもその場で rows を入れる親が今回は入れていないなら、断った(確かめて入れない)と読んで重ねません(断った値が次の編集と
+  //   一緒に入らないように)。
+  const writeBase = (rendered: T[]): T[] =>
+    !emitted.isFresh() && emitted.isLate() === false ? rendered : latestRows(rendered);
+  // 最後の人の操作の書き込みが見ていた行と、重ねた先(フィルの選び直しが同じように重ねる)。
+  let lastWrite: { base: T[]; onto: T[] } | null = null;
+  const rebaseOnto = (base: T[], nextRows: T[], onto: T[]): T[] =>
+    onto === base ? nextRows : reapplyRowsChange(base, nextRows, onto, args?.rowKeyGetter);
   // 追加(1.1.0 / AP-14): 履歴を消さずに外からの更新(undoable: false)を入れたか。入れていない間の元に戻す / やり直しは
   //   これまでどおり履歴の rows をそのまま戻す(1.0 と同じ)。
   let rebaseNeeded = false;
@@ -281,27 +291,15 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
 
   const update = (next: HistoryControllerArgs<T>) => {
     args = next;
-    // 変更(1.1.0 / AP-14 の見直し): 最後に渡した行(pendingRows)は、親が新しい rows を描いたときだけ消します。rows の
-    //   変わらない描き直し(スクロールなどでグリッドだけが先に描かれる)で消すと、続く関数の形の prev / 元に戻すが古い rows を
-    //   見て、渡したばかりの更新を上書きしていました。
-    if (next.rows !== lastRows) {
-      pendingRows = null;
-    }
-    if (lastRows === null) {
-      // 初回: 現在の rows を基準にするだけ(履歴は空のまま)。
-      lastRows = next.rows;
-    } else if (next.rows !== lastRows) {
-      lastRows = next.rows;
-      if (selfEmittedRows === next.rows) {
-        // 自己発行した rows が親から戻ってきた(履歴は維持)。
-        selfEmittedRows = null;
-      } else {
-        // 外部からの差し替え → 履歴をリセット。
-        selfEmittedRows = null;
-        stack = createHistoryStack();
-        snapshots.reset();
-        rebaseNeeded = false;
-      }
+    // 変更(1.1.0 / AP-14 の見直し): 渡した行の控えは、親が新しい rows を描いたときだけ外します。rows の変わらない描き直し
+    //   (スクロールなどでグリッドだけが先に描かれる)で外すと、続く関数の形の prev / 元に戻すが古い rows を見て、渡したばかりの
+    //   更新を上書きしていました。
+    if (emitted.follow(next.rows).kind === 'external') {
+      // 外部からの差し替え → 履歴をリセット(初回は空のまま)。
+      stack = createHistoryStack();
+      snapshots.reset();
+      rebaseNeeded = false;
+      lastWrite = null;
     }
     // enabled / onRowsChange / onUndoRedoStateChange の変化やリセットを反映(変化時のみ通知)。
     notifyUndoRedoState();
@@ -318,16 +316,18 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   // 変更(2.0.0 / Solid の流儀 SI-2): これまでは描いた後の update から store へ書き戻していました。描くときの合わせ直しへ移し、
   //   dispatch は途中の値へ当たります。
   const align = (context: HistoryAlignContext, view: HistoryAlignView<T>) => {
-    const rowsChanged = alignRows !== null && view.rows !== alignRows;
+    const previousRows = alignRows;
+    const rowsChanged = previousRows !== null && view.rows !== previousRows;
     alignRows = view.rows;
     const follow = pendingFollow;
     if (follow === null) {
       return;
     }
-    if (view.rows === follow.rows) {
+    // 変更(2.8.1 / 総点検 A3-01): 行を写して入れる親でも付け替えます。
+    if (view.rows === follow.rows || (rowsChanged && isAdoptedRows(view.rows, follow.rows, previousRows))) {
       pendingFollow = null;
       followed = { activeCell: followRestoredRows(follow.entry, view, context.dispatch) };
-    } else if (rowsChanged) {
+    } else if (rowsChanged && !emitted.entries().some((entry) => entry.rows === view.rows)) {
       pendingFollow = null;
     }
   };
@@ -474,9 +474,11 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         rowKeys: captureRowKeys(args.selection, args.activeCell),
       };
       stack = pushHistory(stack, entry, args.limit);
-      selfEmittedRows = nextRows;
       notifyUndoRedoState();
       noteRedoUi(entry);
+    } else {
+      // 積まない間(readOnly など)の変更は、外からの更新と同じく、元に戻すで巻き戻しません(2.8.1 / 総点検 V3-05)。
+      rebaseNeeded = true;
     }
     notePending(nextRows);
     args.onGridRowsChange?.(prevRows, nextRows);
@@ -487,15 +489,18 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     if (args === null || !args.onRowsChange) {
       return;
     }
-    pushAndEmit(args.rows, nextRows);
+    const base = args.rows;
+    const onto = writeBase(base);
+    lastWrite = { base, onto };
+    pushAndEmit(onto, rebaseOnto(base, nextRows, onto));
   };
 
-  const amendRowsChange = (nextRows: T[]) => {
+  const amendRowsChange = (amendedNext: T[]) => {
     if (args === null || !args.onRowsChange) {
       return;
     }
+    const nextRows = lastWrite === null ? amendedNext : rebaseOnto(lastWrite.base, amendedNext, lastWrite.onto);
     if (args.enabled) {
-      selfEmittedRows = nextRows;
       const top = stack.past[stack.past.length - 1];
       if (top) {
         stack = { ...stack, past: [...stack.past.slice(0, -1), { ...top, after: snapshots.capture(nextRows) }] };
@@ -522,10 +527,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       pushAndEmit(prevRows, nextRows);
       return;
     }
-    if (args.enabled) {
-      selfEmittedRows = nextRows;
-      rebaseNeeded = true;
-    }
+    // 変更(2.8.1 / 総点検 V3-05): readOnly の間でも履歴を消しません(前は外からの差し替えと読んで、すべて消えていた)。
+    rebaseNeeded = true;
     notePending(nextRows);
     args.onRowsChange(nextRows);
   };
@@ -564,7 +567,6 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     stack = result.stack;
     const restoredRows = result.rows;
-    selfEmittedRows = restoredRows;
     const currentRows = latestRows(args.rows);
     notePending(restoredRows);
     args.onGridRowsChange?.(currentRows, restoredRows);

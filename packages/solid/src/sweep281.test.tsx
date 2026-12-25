@@ -94,4 +94,43 @@ describe('2.8.0 の総点検の回帰(Solid 版)', () => {
       expect(document.querySelector('.ssg-grid-notice')?.textContent).toContain('続きの入力を止めました'),
     );
   });
+
+  it('V4-03: 親が rows を遅れて入れる間に続けて編集しても、前の編集が消えず、1 つずつ元に戻せる', async () => {
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const [rows, setRows] = createSignal(rowsOf());
+    const { container } = render(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={(next) => setTimeout(() => setRows(next), 30)}
+        trackChanges
+        height={500}
+      />
+    ));
+    flush();
+    const root = container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    for (const [row, key] of [[0, 'x'], [1, 'y']] as const) {
+      grid?.setActiveCell({ row, col: 0 });
+      grid?.focus();
+      flush();
+      fireEvent.keyDown(root, { key: 'F2' });
+      flush();
+      const input = container.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
+      fireEvent.input(input, { target: { value: key } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      flush();
+    }
+    await vi.waitFor(() => expect(rows().slice(0, 2).map((row) => row.a)).toEqual(['x', 'y']));
+    flush();
+    expect(grid?.getChanges().rows.map(({ rowKey }) => rowKey)).toEqual(['1', '2']);
+    grid?.undo();
+    await vi.waitFor(() => expect(rows().slice(0, 2).map((row) => row.a)).toEqual(['x', 'a2']));
+    flush();
+    grid?.undo();
+    await vi.waitFor(() => expect(rows().slice(0, 2).map((row) => row.a)).toEqual(['a1', 'a2']));
+  });
 });

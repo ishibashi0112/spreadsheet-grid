@@ -279,4 +279,78 @@ if (!SUPPORTS.cdp) {
   await close();
 }
 
+// ───────────────────────── V4-03 / A3-01 / A3-02 / A3-03 まだ rows に入っていない編集 ─────────────────────────
+{
+  const names = (page, count) => page.evaluate((n) => window.__rows().slice(0, n).map((row) => row.name), count);
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30&tc=1' });
+  await page.evaluate(() => window.__setProps({ onRowsChange: (next) => setTimeout(() => window.__setRows(next), 40) }));
+  await waitIdle(page, 200);
+  await cell(page, 1, 'name').click();
+  for (const text of ['A1', 'A2', 'A3']) {
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  }
+  await waitIdle(page, 500);
+  const typed = await names(page, 4);
+  check('遅れて入れる: 続けて打った 3 つが残る', typed.slice(1).join() === 'A1,A2,A3', typed);
+  check('遅れて入れる: 3 つとも未保存', (await page.evaluate(() => window.__grid.getChanges().rows.length)) === 3);
+  await page.keyboard.press('Control+z');
+  await waitIdle(page, 200);
+  await page.keyboard.press('Control+z');
+  await waitIdle(page, 200);
+  const undone = await names(page, 4);
+  check('遅れて入れる: 1 つずつ元に戻る', undone.slice(1).join() === 'A1,item-000003,item-000004', undone);
+  await page.evaluate(() => {
+    window.__grid.setCellValues([{ rowKey: 5, columnKey: 'name', value: 'B' }]);
+    window.__grid.applyRows((prev) => prev.map((row) => (row.id === 5 ? { ...row, name: 'item-000005', qty: 777 } : row)), { asSaved: true });
+  });
+  await waitIdle(page, 400);
+  const absorbed = await page.evaluate(() => [window.__rows()[4].name, window.__rows()[4].qty, window.__grid.getChanges().rows.length].join());
+  check('遅れて入れる: 応答を先に取り込んでも編集が残る', absorbed === 'B,777,2', absorbed);
+  noErrors('遅れて入れる', pageErrors);
+  await close();
+}
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30&tc=1' });
+  await page.evaluate(() =>
+    window.__setProps({
+      onRowsChange: (next) => {
+        const prev = window.__rows();
+        window.__setRows(next.map((row, index) => (row === prev[index] ? row : { ...row })));
+      },
+    }),
+  );
+  await waitIdle(page, 200);
+  await cell(page, 1, 'name').click();
+  await page.keyboard.type('A1');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  check('行を写して入れる親: 未保存に数える', (await page.evaluate(() => window.__grid.getChanges().rows.length)) === 1);
+  await page.keyboard.press('Control+z');
+  await waitIdle(page, 200);
+  const back = await page.evaluate(() => window.__rows()[1].name);
+  check('行を写して入れる親: 元に戻せる', back === 'item-000002', back);
+  noErrors('行を写して入れる親', pageErrors);
+  await close();
+}
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=5&tc=rows&nr=1' });
+  await page.locator('[data-ssg-new-row] [data-ssg-col-key="name"], [data-ssg-new-row][data-ssg-col-key="name"]').first().click();
+  await page.keyboard.type('NEW');
+  await page.keyboard.press('Tab');
+  await waitIdle(page, 200);
+  await page.evaluate(() => {
+    window.__grid.deleteRows([2]);
+    window.__grid.commitNewRow();
+  });
+  await waitIdle(page, 300);
+  const result = await page.evaluate(() => {
+    const changes = window.__grid.getChanges();
+    return [window.__rows().map((row) => row.name).join('/'), changes.addedCount, changes.removedCount].join();
+  });
+  check('入力行: 行を消した直後に確定しても、消した行が戻らず、足した行を数える', result === 'item-000001/item-000003/item-000004/item-000005/NEW,1,1', result);
+  noErrors('入力行', pageErrors);
+  await close();
+}
+
 summary();
