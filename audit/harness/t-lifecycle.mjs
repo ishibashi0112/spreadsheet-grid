@@ -227,7 +227,9 @@ const diffListeners = (a, b) => Object.fromEntries(Object.entries(b).filter(([k,
   await page.keyboard.press('Escape');
   await waitIdle(page, 100);
   const errs = await errorsOf(page);
-  check('empty/edge: no console errors', errs.filter((e) => !e.includes('same key')).length === 0 && pageErrors.filter((e) => !e.includes('same key')).length === 0, [...errs, ...pageErrors].slice(0, 6));
+  // わざと重ねた行のキーの知らせ(React の「same key」と、2.9.0 からのグリッドの警告)は除く。
+  const isExpected = (e) => e.includes('same key') || e.includes('Duplicate row key');
+  check('empty/edge: no console errors', errs.every(isExpected) && pageErrors.every(isExpected), [...errs, ...pageErrors].slice(0, 6));
   await close();
 }
 

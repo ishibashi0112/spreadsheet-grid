@@ -232,11 +232,15 @@ describe('2.8.0 の総点検の軽い所見', () => {
     }
   });
 
-  it('形の違う応答は、骨組みのままにせず読み込みの失敗にする', async () => {
+  it.each([
+    ['rows が無い', { items: [] }],
+    ['行の数が Infinity', { rows: rowsOf(3), totalRowCount: Infinity }],
+    ['行の数が負', { rows: rowsOf(3), totalRowCount: -1 }],
+  ])('形の違う応答(%s)は、骨組みのままにせず読み込みの失敗にする', async (_name, response) => {
     const onServerSideLoadError = vi.fn();
     mount([], {
       rowModelType: 'serverSide',
-      dataSource: { getRows: async () => ({ items: [] }) as never },
+      dataSource: { getRows: async () => response as never },
       onServerSideLoadError,
     } as Partial<SpreadsheetGridProps<Row>>);
     await wait(300);

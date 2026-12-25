@@ -138,8 +138,8 @@ async function run(feature, change) {
 
 const only = process.env.SSG_AUDIT_ONLY;
 const jobs = FEATURES.filter((feature) => !only || feature.name.includes(only)).flatMap((feature) => Object.keys(CHANGES).map((change) => () => run(feature, change)));
-// WebDriver(webkitgtk)は 1 つずつ。ほかは 3 つ並べる(1 つずつだと約 3 分かかる)。
-const lanes = BROWSER === 'webkitgtk' ? 1 : 3;
+// WebDriver(webkitgtk / geckodriver)は同時に 1 つしか開けないので 1 つずつ。ほかは 3 つ並べる(1 つずつだと約 3 分かかる)。
+const lanes = BROWSER === 'webkitgtk' || BROWSER === 'geckodriver' ? 1 : 3;
 await Promise.all(Array.from({ length: lanes }, async () => {
   while (jobs.length > 0) {
     await jobs.shift()();

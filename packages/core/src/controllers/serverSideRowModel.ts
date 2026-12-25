@@ -45,11 +45,12 @@ declare const process: { env: { NODE_ENV?: string } };
 // 追加(2.9.0): getRows の応答の形を確かめます(違えば投げる = 読み込みの失敗として扱う)。
 //   0 件のときの rows は null / undefined でもよいことにします(0 件を null で返すサーバーがあり、これまでも空の表になっていた)。
 const readBlockRows = <T extends object,>(result: { rows: T[]; totalRowCount: number } | null | undefined): T[] => {
-  if (result != null && result.totalRowCount !== null && Number(result.totalRowCount) >= 0) {
+  const total = Number(result?.totalRowCount ?? Number.NaN);
+  if (result != null && total >= 0 && Number.isFinite(total)) {
     if (Array.isArray(result.rows)) {
       return result.rows;
     }
-    if (result.rows == null && Number(result.totalRowCount) === 0) {
+    if (result.rows == null && total === 0) {
       return [];
     }
   }
