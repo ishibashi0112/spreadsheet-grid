@@ -7278,6 +7278,7 @@
   .ssg-touch-sheet-close {
     margin: 0;
     border: none;
+    border-radius: 0;
     background-color: transparent;
     color: inherit;
     font: inherit;

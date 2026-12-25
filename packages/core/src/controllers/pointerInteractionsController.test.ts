@@ -116,13 +116,14 @@ describe('pointerInteractionsController', () => {
     controller.update(makeArgs());
     controller.update(makeArgs());
     const attached = add.mock.calls.map(([type]) => type);
-    expect(attached).toEqual(['pointermove', 'pointerup', 'pointercancel']);
+    expect(attached).toEqual(['pointermove', 'pointerup', 'pointercancel', 'blur']);
 
     controller.dispose();
     expect(remove.mock.calls.map(([type]) => type)).toEqual([
       'pointermove',
       'pointerup',
       'pointercancel',
+      'blur',
     ]);
   });
 
