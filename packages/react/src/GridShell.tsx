@@ -3802,7 +3802,7 @@ export function useGridShell<T extends object>({
   const {
     // 追加(フィルハンドル 1A): ヒットテスト(フィルハンドルのドラッグ)。
     getCellCoordFromClientPoint,
-    updateSelectionFromPointer,
+    handleGridPointerMove,
     handleCellPointerDown,
     // 追加(touch): タッチ由来の native dblclick を無視するラッパ(参照恒久安定)。
     handleCellDoubleClick: handleCellDoubleClickGuarded,
@@ -7443,10 +7443,7 @@ export function useGridShell<T extends object>({
             }
           }
         }}
-        onPointerMoveCapture={(event) => {
-          pointerClientRef.current = { x: event.clientX, y: event.clientY };
-          updateSelectionFromPointer(event.clientX, event.clientY);
-        }}
+        onPointerMoveCapture={handleGridPointerMove}
         // 追加(フォーカスの枠): マウス / タッチで触ったら data-ssg-pointer を付け、キーを押したときと、フォーカスが
         //   グリッドの外へ移ったときに外します(styles.css の .ssg-shell:focus-visible。Chromium はクリックでシェルへ
         //   フォーカスを移した後も :focus-visible にするため、枠を出すのはキーボードで操作しているときだけにする)。

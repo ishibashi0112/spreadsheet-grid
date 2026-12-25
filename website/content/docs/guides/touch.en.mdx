@@ -62,10 +62,14 @@ A long press selects the pressed cell and then shows the bar. When you press ins
 | The items of the right-click menu (inserting rows, sorting, notes and so on) | — | Sheet |
 | Undo, redo | `Ctrl+Z` / `Ctrl+Y` | Sheet |
 
-- Actions that can't be used are left out of the bar. A read-only table shows copy only.
+- Actions that can't be used are left out of the bar. A read-only table shows copy only. When only some cells can't be written, as with `editable: false` on a column, “Paste” stays: what you copied may also cover the writable columns next to it, and the cells that can't be written are skipped (the same as `Ctrl+V`).
 - The items of the right-click menu are the [standard items](/en/docs/guides/context-menu) of `enableContextMenu="standard"` and the ones you add with `getContextMenuItems`. Without `enableContextMenu`, the 4 actions from cut to clear, plus undo and redo, still work.
-- The sheet uses only part of the screen, and when it would hide the selected cell, the table slides up. The ×, pulling it down, or pressing outside closes it.
+- The sheet uses only part of the screen, and when it would hide the selected cell, the table slides up. On a low screen, such as a phone held sideways, it sits at the side away from the selected cell. The ×, pulling it down, or pressing outside closes it. A tap outside only closes it and doesn't reach the cell or button underneath.
+- If rows are added or reordered while it is open and the selected place becomes another row, it closes. On tables with `activeCellFollows="row"`, it follows the row together with the selection.
+- A long press on group rows, label rows and column headers shows no bar.
 - A long press doesn't call `onCellClick`.
+
+The `onSelect` of your own items runs whenever the item is pressed, some time after the menu opened. Keep the target row as the `params.target.rowKey` you had when it opened (“Mixing with your own items” in [Context menu](/en/docs/guides/context-menu)).
 
 ## Confirming a paste
 
@@ -79,6 +83,8 @@ The width of the table and its columns don't change by themselves. On a narrow s
 
 - **Pin fewer columns**: pinned columns don't scroll sideways, so once they take more than half the screen, little of the rest is visible. Keep one on phones.
 - **Take the height from the screen**: with something like `height="70dvh"`, the table stays within the screen as the address bar comes and goes ([Sizing](/en/docs/guides/sizing)).
+
+To show more rows, hide the bars above and below with `showTopBar={false}` / `showBottomBar={false}`.
 
 ```tsx tab="React"
 const narrow = useMediaQuery('(max-width: 640px)'); // with a hook of your own
@@ -108,6 +114,7 @@ const columns = createMemo<GridColumn<Row>[]>(() => [
 
 - The handles use `--ssg-accent`, the bar and the sheet use `--ssg-panel-*`, and the sheet's base color is `--ssg-touch-sheet-bg` ([Theming and styling](/en/docs/guides/theming)).
 - The bar is `.ssg-touch-bar` and the sheet is `.ssg-touch-sheet`. `classNames.popover` and `classNames.menuItem` are applied too.
+- The background and border of the buttons in the bar and the sheet are written so that your app's `button { … }` doesn't change them. Only with `style.layer.css` does a `button { … }` outside any layer win (that is how CSS layers work); put such a rule inside `@layer base { button { … } }`.
 - What you draw with `renderMenu` / `renderMenuItem` appears where the sheet lists the right-click menu's items ([Rendering popup contents](/en/docs/guides/popup-slots)).
 - Change the texts with `touchClear`, `touchMore`, `touchUndo` and so on in `localeText` ([English and text](/en/docs/guides/localization)).
 

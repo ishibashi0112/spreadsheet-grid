@@ -5422,10 +5422,6 @@ function GridShellBody<T extends object>(
     if (!element) {
       return;
     }
-    const onMove = (event: PointerEvent) => {
-      pointerClientRef.current = { x: event.clientX, y: event.clientY };
-      pointer.updateSelectionFromPointer(event.clientX, event.clientY);
-    };
     // ポインタで操作を始めたら目印(キーボードで動かしたときだけフォーカスの枠を出す)。
     const onDown = () => element.setAttribute('data-ssg-pointer', '');
     const onKey = () => element.removeAttribute('data-ssg-pointer');
@@ -5438,12 +5434,12 @@ function GridShellBody<T extends object>(
         element.removeAttribute('data-ssg-pointer');
       }
     };
-    element.addEventListener('pointermove', onMove, { capture: true });
+    element.addEventListener('pointermove', pointer.handleGridPointerMove, { capture: true });
     element.addEventListener('pointerdown', onDown, { capture: true });
     element.addEventListener('keydown', onKey, { capture: true });
     element.addEventListener('blur', onBlur, { capture: true });
     return () => {
-      element.removeEventListener('pointermove', onMove, { capture: true });
+      element.removeEventListener('pointermove', pointer.handleGridPointerMove, { capture: true });
       element.removeEventListener('pointerdown', onDown, { capture: true });
       element.removeEventListener('keydown', onKey, { capture: true });
       element.removeEventListener('blur', onBlur, { capture: true });

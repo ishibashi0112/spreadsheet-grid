@@ -1473,6 +1473,11 @@ part('つまみを引く間の別の指', async (name) => {
     await hand.send('touchStart', [first, { ...other, id: 1 }]);
     await page.waitForTimeout(80);
     check(`${name}: 2 本目を置いても範囲は同じ`, (await selection(page)) === pulled, await selection(page));
+    for (const dx of [3, 8, 16, 30]) {
+      await hand.send('touchMove', [first, { x: other.x + dx, y: other.y, id: 1 }]);
+      await page.waitForTimeout(30);
+    }
+    check(`${name}: 2 本目が動いても範囲は同じ`, (await selection(page)) === pulled, await selection(page));
     await hand.send('touchEnd', [first]);
     await page.waitForTimeout(80);
     check(`${name}: 2 本目を離しても範囲は同じ`, (await selection(page)) === pulled, await selection(page));

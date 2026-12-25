@@ -62,10 +62,14 @@ PC と両方で使う表にもそのまま書けます。マウスの操作と�
 | 右クリックのメニューの項目(行の挿入・並べ替え・メモなど) | — | シート |
 | 元に戻す・やり直す | `Ctrl+Z` / `Ctrl+Y` | シート |
 
-- 使えない操作はバーに並びません。読み取り専用の表ではコピーだけになります。
+- 使えない操作はバーに並びません。読み取り専用の表ではコピーだけになります。列ごとの `editable: false` のように一部のセルだけ書けないときは「貼り付け」が残ります。コピーした範囲が隣の書ける列にもかかることがあるためで、書けないセルは飛ばします(`Ctrl+V` と同じ)。
 - 右クリックのメニューの項目は、`enableContextMenu="standard"` の[標準の項目](/docs/guides/context-menu)と、`getContextMenuItems` で足した自分の項目です。`enableContextMenu` を書かない表でも、切り取りから消すまでの 4 つと、元に戻す・やり直すは使えます。
-- シートは画面の一部だけを使い、選んだセルが隠れるときは表のほうが上へずれます。× を押す、下へ引く、外側を押す、のどれかで閉じます。
+- シートは画面の一部だけを使い、選んだセルが隠れるときは表のほうが上へずれます。横向きのスマホのように低い画面では、選んだセルの反対側の端に付きます。× を押す、下へ引く、外側を押す、のどれかで閉じます。外側を押したタップは閉じるだけで、下のセルやボタンには届きません。
+- 開いている間に行が増えたり並び替わったりして、選んだ所が別の行になったら閉じます。`activeCellFollows="row"` の表では、選択と一緒に行へ付いていきます。
+- グループ行・ラベル行・列見出しの長押しではバーは出ません。
 - 長押しでは `onCellClick` を呼びません。
+
+自分の項目の `onSelect` は、メニューが開いた後の好きなときに押されます。対象の行は、開いたときの `params.target.rowKey` で控えます([右クリックメニュー](/docs/guides/context-menu)の「自分の項目と混ぜる」)。
 
 ## 貼り付けの確認
 
@@ -79,6 +83,8 @@ PC と両方で使う表にもそのまま書けます。マウスの操作と�
 
 - **固定列を減らす**: 固定した列は横に流れないので、画面の半分を超えると残りの列がほとんど見えません。スマホでは 1 列だけにします。
 - **高さを画面から決める**: `height="70dvh"` のように書くと、アドレスバーが出入りしても表が画面からはみ出しません([サイズ](/docs/guides/sizing))。
+
+行をもっと見せたいときは、上下のバーを `showTopBar={false}` / `showBottomBar={false}` で隠せます。
 
 ```tsx tab="React"
 const narrow = useMediaQuery('(max-width: 640px)'); // お使いのフックで
@@ -108,6 +114,7 @@ const columns = createMemo<GridColumn<Row>[]>(() => [
 
 - つまみの色は `--ssg-accent`、バーとシートの色は `--ssg-panel-*`、シートの地の色は `--ssg-touch-sheet-bg` です([テーマとスタイリング](/docs/guides/theming))。
 - バーは `.ssg-touch-bar`、シートは `.ssg-touch-sheet` です。`classNames.popover` と `classNames.menuItem` も付きます。
+- バーとシートのボタンの地の色や枠は、アプリの `button { … }` に負けないように書いてあります。`style.layer.css` を使う表だけは、レイヤーの外に書いた `button { … }` が勝ちます(CSS の決まり)。その書き方は `@layer base { button { … } }` の中へ入れてください。
 - `renderMenu` / `renderMenuItem` で描いた中身は、シートの右クリックのメニューの項目の所に出ます([ポップアップの中身を描く](/docs/guides/popup-slots))。
 - 文言は `localeText` の `touchClear`・`touchMore`・`touchUndo` などで変えられます([英語と文言](/docs/guides/localization))。
 

@@ -42,7 +42,7 @@ export const useGridPointerInteractions = <T extends object,>(args: UseGridPoint
   return {
     // 追加(フィルハンドル 1A): ヒットテスト(フィルハンドルのドラッグが使う)。
     getCellCoordFromClientPoint: controller.getCellCoordFromClientPoint,
-    updateSelectionFromPointer: controller.updateSelectionFromPointer,
+    handleGridPointerMove: controller.handleGridPointerMove,
     handleCellPointerDown: controller.handleCellPointerDown,
     handleCellDoubleClick: controller.handleCellDoubleClick,
     handleCellPointerEnter: controller.handleCellPointerEnter,

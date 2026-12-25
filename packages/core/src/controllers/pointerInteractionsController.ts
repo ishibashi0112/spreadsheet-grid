@@ -126,7 +126,8 @@ export type PointerInteractionsController<T extends object> = {
   update: (args: PointerInteractionsArgs<T>) => void;
   // 追加(フィルハンドル 1A): クライアント座標 → セル座標(3 ペインのヒットテスト。表が空なら null)。
   getCellCoordFromClientPoint: (clientX: number, clientY: number) => CellCoord | null;
-  updateSelectionFromPointer: (clientX: number, clientY: number) => void;
+  // 表の中でポインタが動いた(シェルが捕捉で受ける)。範囲のつまみを引いている間は、引いている指だけを見ます。
+  handleGridPointerMove: (event: GridPointerEventLike) => void;
   handleCellPointerDown: (cell: CellCoord, event: GridPointerEventLike) => void;
   handleCellDoubleClick: (cell: CellCoord, event: MouseEvent) => void;
   handleCellPointerEnter: (cell: CellCoord, event: GridPointerEventLike) => void;
@@ -861,7 +862,13 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       syncSelectionAutoScroll();
     },
     getCellCoordFromClientPoint,
-    updateSelectionFromPointer,
+    handleGridPointerMove: (event) => {
+      if (args === null || isOtherPointerOfHandleDrag(event)) {
+        return;
+      }
+      args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
+      updateSelectionFromPointer(event.clientX, event.clientY);
+    },
     handleCellPointerDown,
     handleCellDoubleClick,
     handleCellPointerEnter,

@@ -98,6 +98,8 @@ To add or delete rows from your app in the same tables, use the handle's `insert
 />
 ```
 
+`getContextMenuItems` is called once, when the menu opens. Rows may be added or reordered while it is open, so find the row in `onSelect` with the `params.target.rowKey` you had when it opened (`rowIndex`, or the active cell at the time of the press, may point to another row).
+
 You can also list names one by one (the type is `GridContextMenuItemName`). A name the table can't use shows nothing, and repeated dividers and dividers at the ends are collapsed.
 
 ```tsx

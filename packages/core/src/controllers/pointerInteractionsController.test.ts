@@ -525,6 +525,14 @@ describe('pointerInteractionsController', () => {
       controller.handleRowHeaderPointerEnter(9, otherFinger);
       controller.handleColumnHeaderPointerEnter(1, otherFinger);
       expect(state().selection).toMatchObject({ range: { end: { row: 6, col: 1 } } });
+      // その指が表の中で動いても(シェルが捕捉で渡す)、選択も自動スクロールの基準の点も変わらない。
+      controller.handleGridPointerMove(pointerEvent({ pointerId: 8, pointerType: 'touch', isPrimary: false, clientX: 20, clientY: 20 }));
+      expect(state().selection).toMatchObject({ range: { end: { row: 6, col: 1 } } });
+      expect(args.pointerClientRef.current).toEqual({ x: 130, y: 80 });
+      // 引いている指は、表の中の動きでもつまみのずれを引いて読む。
+      controller.handleGridPointerMove(pointerEvent({ pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 130, clientY: 60 }));
+      expect(state().selection).toMatchObject({ range: { end: { row: 4, col: 1 } } });
+      move(7, 130, 80);
 
       firePointerUp({ pointerId: 7, clientX: 130, clientY: 80 });
       expect(state().dragState).toBeNull();
