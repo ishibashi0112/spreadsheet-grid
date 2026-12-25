@@ -137,8 +137,17 @@ See the [API reference](/en/docs/api/column#cell-notes-cellnote) for details.
 
 `notes` (`{ row, col, text }[]`) of `getExportData({ includeNotes: true })` holds the column's `cellNote` and the written notes. In ExcelJS, putting them in a cell's `note` makes Excel notes ([Export](/en/docs/guides/export#including-cell-notes-includenotes)). They aren't in CSV / TSV or copies.
 
-```ts
+```ts tab="React"
 const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // + 2 for the one header row
+}
+```
+```ts tab="Solid"
+const { columns, rows, notes } = grid.getExportData({ includeNotes: true });
 const ws = wb.addWorksheet('Sheet1');
 ws.addRow(columns.map((c) => c.title)); // row 1 is the header
 for (const r of rows) ws.addRow(r.map((cell) => cell.value));

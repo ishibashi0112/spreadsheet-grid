@@ -60,12 +60,13 @@ The relative preset chips of the `dateSet` popover can be configured per column 
 
 ```tsx
 // (1) Hidden (opt out): no row of chips at all
-{ key: 'updatedAt', title: 'Updated', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: 'Updated', width: 120, filterType: 'dateSet', dateFilterPresets: false }
 
 // (2) Custom configuration: built-in IDs and custom definitions can be mixed (drawn in this order)
 {
   key: 'updatedAt',
   title: 'Updated',
+  width: 120,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // built-in ID (default label "Today")

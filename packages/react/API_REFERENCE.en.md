@@ -1450,7 +1450,7 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
   rows={rows}
   onRowsChange={setRows}
   columns={[
-    { key: 'name', title: 'Name' },
+    { key: 'name', title: 'Name', width: 120 },
     { key: 'note', title: 'Note', width: 280, wrapText: true },
   ]}
   getRowHeight={getRowHeight}
@@ -2052,11 +2052,11 @@ The relative preset chips in the `filterType: 'dateSet'` popover (default: today
 
 ```tsx
 // ① Hidden (opt-out): no chip row at all
-{ key: 'updatedAt', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: '更新日時', width: 160, filterType: 'dateSet', dateFilterPresets: false }
 
 // ② Custom setup: built-in IDs and custom definitions can be mixed in display order
 {
-  key: 'updatedAt',
+  key: 'updatedAt', title: '更新日時', width: 160,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // built-in ID (the label is the default "今日" (today))
@@ -2212,8 +2212,8 @@ With `filterConditions={2}` (per column, the column's `filterConditions`), the f
 <SpreadsheetGrid
   rows={rows}
   columns={[
-    { key: 'price', title: 'Unit price', filterType: 'numberSet' },   // under 1000 or 50000 and over
-    { key: 'name', title: 'Item', filterType: 'text', filterConditions: 1 }, // only one for this column
+    { key: 'price', title: 'Unit price', width: 120, filterType: 'numberSet' },   // under 1000 or 50000 and over
+    { key: 'name', title: 'Item', width: 120, filterType: 'text', filterConditions: 1 }, // only one for this column
   ]}
   filterConditions={2}
   onRowsChange={setRows}
@@ -2787,7 +2787,7 @@ Internally it is "**grid `autoHeight` && `column.autoHeight === true`**", and on
 
 ```tsx
 // Chromium (Chrome / Edge): phrase-based wrapping with CSS alone.
-{ key: 'desc', title: 'Description', autoHeight: true, wordBreak: 'auto-phrase' }
+{ key: 'desc', title: 'Description', width: 120, autoHeight: true, wordBreak: 'auto-phrase' }
 ```
 
 > `auto-phrase` isn't supported in Firefox, and Safari has it partly behind a flag (its own engine, not BudouX). For stricter line-breaking rules, combine it with `lineBreak: 'strict'`.
@@ -2802,6 +2802,7 @@ const parser = loadDefaultJapaneseParser();
 {
   key: 'desc',
   title: 'Description',
+  width: 120,
   autoHeight: true,          // wrapping = variable row height
   wordBreak: 'keep-all',     // don't break between characters (wrap only at zero-width spaces)
   renderCell: ({ value }) =>
@@ -3798,7 +3799,7 @@ Giving `dataSource.updateRows` enables **cell editing** in serverSide too (edito
 
 ```tsx
 const dataSource: ServerSideDataSource<Row> = {
-  getRows: async ({ startIndex, endIndex, query, signal }) => { /* fetch */ },
+  getRows: (params) => api.fetchRows(params), // load rows
   updateRows: async ({ updates }) => {
     // updates: per-row update descriptors (1 user action = 1 call; multiple rows of a paste are merged into 1 too)
     //   { rowKey, rowIndex, row, previousRow, changes: [{ columnKey, previousValue, newValue }] }
@@ -4455,6 +4456,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'status',
     title: '状態',
+    width: 120,
     // Shows "承認待ち" (Waiting) on screen, but the value is 'waiting'
     renderCell: ({ row }) => <StatusBadge status={row.status} />,
     ai: { read: (row) => STATUS_LABELS[row.status] },
@@ -4462,6 +4464,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'stock',
     title: '在庫',
+    width: 120,
     filterType: 'custom',
     renderFilter: (ctx) => <StockSlider ctx={ctx} />,
     filterFn: (row, filter) => matchesStock(row, filter),
@@ -4598,7 +4601,7 @@ const s = stylex.create({
 
 <SpreadsheetGrid
   classNames={{ root: stylex.props(s.grid), bodyCell: stylex.props(s.cell) }}
-  columns={[{ key: 'amount', title: 'Amount', cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
+  columns={[{ key: 'amount', title: 'Amount', width: 120, cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
 />
 ```
 

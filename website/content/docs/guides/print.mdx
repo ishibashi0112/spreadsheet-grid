@@ -31,10 +31,15 @@ let grid!: SpreadsheetGridHandle<Row>;
 <SpreadsheetGrid ref={grid} rows={rows()} onRowsChange={setRows} columns={columns} printShortcut />
 ```
 
-```ts
+```ts tab="React"
 // 選んだ範囲だけを横向きで、要約の行なし
 const result = await gridRef.current?.print({ scope: 'selection', orientation: 'landscape', summary: false });
 if (result?.status === 'tooMany') showMessage('絞り込んでから印刷してください');
+```
+```ts tab="Solid"
+// 選んだ範囲だけを横向きで、要約の行なし
+const result = await grid.print({ scope: 'selection', orientation: 'landscape', summary: false });
+if (result.status === 'tooMany') showMessage('絞り込んでから印刷してください');
 ```
 
 | オプション | 意味(既定) |

@@ -60,12 +60,13 @@ const columns: GridColumn<Row>[] = [
 
 ```tsx
 // ① 非表示(オプトアウト): チップ行そのものを出さない
-{ key: 'updatedAt', title: '更新日時', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: '更新日時', width: 120, filterType: 'dateSet', dateFilterPresets: false }
 
 // ② カスタム構成: ビルトイン ID の再利用とカスタム定義を混在できる(表示順のまま描画)
 {
   key: 'updatedAt',
   title: '更新日時',
+  width: 120,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // ビルトイン ID(ラベルは既定の「今日」)

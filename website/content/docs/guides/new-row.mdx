@@ -113,12 +113,21 @@ const [rows, setRows] = createSignal<Item[]>(initialRows);
 
 下書きは `getChanges()` に入りません。グリッドの外の「保存」ボタンを押したときは、押して離した時点で行になるので、ボタンの `onClick` で読む `getChanges()` に入ります。フォーカスがグリッドに残ったまま保存する(`Ctrl+S` のようなキー)ときは、先にハンドルの `commitNewRow()` を呼んでください。入力行を編集中ならエディタを確定してから行にします(行にしたら `true`)。
 
-```tsx
+```tsx tab="React"
 window.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key === 's') {
     event.preventDefault();
     gridRef.current?.commitNewRow();
     save(gridRef.current?.getChanges());
+  }
+});
+```
+```tsx tab="Solid"
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+    event.preventDefault();
+    grid.commitNewRow();
+    save(grid.getChanges());
   }
 });
 ```

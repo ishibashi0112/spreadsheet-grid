@@ -125,7 +125,7 @@ Windows のハイコントラストなど、ブラウザが色をシステムの
   classNames={{
     root: 'my-grid',                                       // 文字列
     bodyCell: { className: 'tabular', style: { fontVariantNumeric: 'tabular-nums' } },
-    popover: { style: { '--ssg-accent': '#7c3aed' } },     // ポップアップ(body 直下)だけ別の値にする
+    popover: { style: { '--ssg-accent': '#7c3aed' } as CSSProperties }, // ポップアップ(body 直下)だけ別の値にする
   }}
   getRowClassName={(row) => (row.archived ? { className: 'is-archived', style: { fontStyle: 'italic' } } : undefined)}
 />
@@ -177,6 +177,7 @@ const s = stylex.create({
     {
       key: 'amount',
       title: '金額',
+      width: 120,
       cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)),
     },
   ]}

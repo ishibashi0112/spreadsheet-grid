@@ -10,7 +10,7 @@ React 18.3 / 19 向けの仮想化データグリッドです。新しいライ�
 
 ## 1. まず資料を開く
 
-- **正本**: `node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md`(インストールした版の公開 API すべて。日本語)。約 2,600 行あるので全部は読まず、見出しを一覧してから要る節だけ読みます。
+- **正本**: `node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md`(インストールした版の公開 API すべて。日本語)。約 4,900 行あるので全部は読まず、見出しを一覧してから要る節だけ読みます。
 
   ```sh
   grep -nE "^#{2,3} " node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md

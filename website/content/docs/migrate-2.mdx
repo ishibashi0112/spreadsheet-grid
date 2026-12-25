@@ -129,7 +129,7 @@ const params: GridContextMenuParams<Row> = {
 `picker` を書かない date のエディタは、セルがそのまま文字の入力欄になり、下にカレンダーが出ます(`2026/3/15`・`3/15`・`315` も読みます)。1.x の既定のブラウザの `<input type="date">` は `picker: 'native'` で使えます。
 
 ```tsx
-{ key: 'due', title: '期日', editable: true, editor: { type: 'date', picker: 'native' } }
+{ key: 'due', title: '期日', width: 120, editable: true, editor: { type: 'date', picker: 'native' } }
 ```
 
 タッチが主の端末で値から開いたときと、`/lite` で `dateTimeEditorsFeature` を入れない構成は、今までどおりブラウザの日付の入力欄です。テストで値を `'YYYY-MM-DD'` で打つものはそのまま動きますが、`input[type="date"]` で入力欄を探していたものは文字の入力欄を探すように直します。

@@ -1450,7 +1450,7 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
   rows={rows}
   onRowsChange={setRows}
   columns={[
-    { key: 'name', title: '名前' },
+    { key: 'name', title: '名前', width: 120 },
     { key: 'note', title: 'メモ', width: 280, wrapText: true },
   ]}
   getRowHeight={getRowHeight}
@@ -2052,11 +2052,11 @@ const columns: GridColumn<Order>[] = [
 
 ```tsx
 // ① 非表示(オプトアウト): チップ行そのものを出さない
-{ key: 'updatedAt', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: '更新日時', width: 160, filterType: 'dateSet', dateFilterPresets: false }
 
 // ② カスタム構成: ビルトイン ID の再利用とカスタム定義を表示順のまま混在できる
 {
-  key: 'updatedAt',
+  key: 'updatedAt', title: '更新日時', width: 160,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // ビルトイン ID(ラベルは既定の「今日」)
@@ -2212,8 +2212,8 @@ const columns: GridColumn<Item>[] = [
 <SpreadsheetGrid
   rows={rows}
   columns={[
-    { key: 'price', title: '単価', filterType: 'numberSet' },   // 1000 未満 または 50000 以上
-    { key: 'name', title: '品名', filterType: 'text', filterConditions: 1 }, // この列は 1 つだけ
+    { key: 'price', title: '単価', width: 120, filterType: 'numberSet' },   // 1000 未満 または 50000 以上
+    { key: 'name', title: '品名', width: 120, filterType: 'text', filterConditions: 1 }, // この列は 1 つだけ
   ]}
   filterConditions={2}
   onRowsChange={setRows}
@@ -2787,7 +2787,7 @@ flex 列を**手動リサイズ**すると、その列はドラッグした幅�
 
 ```tsx
 // Chromium(Chrome / Edge): CSS だけで文節折り返し。
-{ key: 'desc', title: '説明', autoHeight: true, wordBreak: 'auto-phrase' }
+{ key: 'desc', title: '説明', width: 120, autoHeight: true, wordBreak: 'auto-phrase' }
 ```
 
 > `auto-phrase` は Firefox 未対応、Safari は一部フラグ付き(BudouX ではなく独自エンジン)です。禁則の厳格化は `lineBreak: 'strict'` を併用します。
@@ -2802,6 +2802,7 @@ const parser = loadDefaultJapaneseParser();
 {
   key: 'desc',
   title: '説明',
+  width: 120,
   autoHeight: true,          // 折り返し = 行高可変
   wordBreak: 'keep-all',     // 文字間では切らない(ゼロ幅スペースでのみ折り返す)
   renderCell: ({ value }) =>
@@ -3798,7 +3799,7 @@ set / select / 複合(numberSet / textSet / dateSet)の候補集合はクライ�
 
 ```tsx
 const dataSource: ServerSideDataSource<Row> = {
-  getRows: async ({ startIndex, endIndex, query, signal }) => { /* 取得 */ },
+  getRows: (params) => api.fetchRows(params), // 取得
   updateRows: async ({ updates }) => {
     // updates: 行単位の更新記述子(1 ユーザー操作 = 1 呼び出し。ペーストの複数行も 1 回に集約)
     //   { rowKey, rowIndex, row, previousRow, changes: [{ columnKey, previousValue, newValue }] }
@@ -4455,6 +4456,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'status',
     title: '状態',
+    width: 120,
     // 画面には「承認待ち」と出るが、値は 'waiting'
     renderCell: ({ row }) => <StatusBadge status={row.status} />,
     ai: { read: (row) => STATUS_LABELS[row.status] },
@@ -4462,6 +4464,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'stock',
     title: '在庫',
+    width: 120,
     filterType: 'custom',
     renderFilter: (ctx) => <StockSlider ctx={ctx} />,
     filterFn: (row, filter) => matchesStock(row, filter),
@@ -4598,7 +4601,7 @@ const s = stylex.create({
 
 <SpreadsheetGrid
   classNames={{ root: stylex.props(s.grid), bodyCell: stylex.props(s.cell) }}
-  columns={[{ key: 'amount', title: '金額', cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
+  columns={[{ key: 'amount', title: '金額', width: 120, cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
 />
 ```
 

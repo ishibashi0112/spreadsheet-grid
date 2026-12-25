@@ -129,7 +129,7 @@ In `/lite`, it works only in setups with `multiRangeSelectionFeature` (setups wi
 A date editor without `picker` turns the cell into a text field with a calendar below (it also reads `2026/3/15`, `3/15` and `315`). The 1.x default, the browser's `<input type="date">`, is available with `picker: 'native'`.
 
 ```tsx
-{ key: 'due', title: 'Due', editable: true, editor: { type: 'date', picker: 'native' } }
+{ key: 'due', title: 'Due', width: 120, editable: true, editor: { type: 'date', picker: 'native' } }
 ```
 
 On touch-first devices when opened from a value, and in `/lite` setups without `dateTimeEditorsFeature`, it is still the browser's date field. Tests that type values as `'YYYY-MM-DD'` keep working, but tests that look for the field with `input[type="date"]` need to look for the text field instead.

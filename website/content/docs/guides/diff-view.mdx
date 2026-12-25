@@ -81,8 +81,11 @@ description: trackChanges の baseline で、前の版の行と今の行を比�
 - 回るのは表に出ている行だけです。たたんだグループ(`rowGroup`)・閉じたツリーデータの親の中の変更へは行きません(開いてから回ってください)。
 - 戻り値は動けたら `true`、行ける変更が無ければ `false` です。変更が無いときは ▲ ▼ を押せません(たたんだ所にだけ変更があるときは押せますが、動きません)。
 
-```tsx
+```tsx tab="React"
 <button type="button" onClick={() => gridRef.current?.goToNextChange()}>次の変更へ</button>
+```
+```tsx tab="Solid"
+<button type="button" onClick={() => grid.goToNextChange()}>次の変更へ</button>
 ```
 
 ## 編集と保存

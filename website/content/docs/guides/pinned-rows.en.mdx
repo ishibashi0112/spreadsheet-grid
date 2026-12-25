@@ -60,6 +60,7 @@ const columns: GridColumn<Sale>[] = [
   {
     key: 'branch',
     title: 'Branch',
+    width: 120,
     renderCell: (ctx) => (ctx.pinned ? <strong>{String(ctx.value)}</strong> : String(ctx.value)),
   },
   // …

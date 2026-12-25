@@ -125,7 +125,7 @@ Values of `classNames.*` / `cellClassName` / `getRowClassName` / `detailRow.clas
   classNames={{
     root: 'my-grid',                                       // string
     bodyCell: { className: 'tabular', style: { fontVariantNumeric: 'tabular-nums' } },
-    popover: { style: { '--ssg-accent': '#7c3aed' } },     // a different value only for popups (directly under body)
+    popover: { style: { '--ssg-accent': '#7c3aed' } as CSSProperties }, // a different value only for popups (directly under body)
   }}
   getRowClassName={(row) => (row.archived ? { className: 'is-archived', style: { fontStyle: 'italic' } } : undefined)}
 />
@@ -177,6 +177,7 @@ const s = stylex.create({
     {
       key: 'amount',
       title: 'Amount',
+      width: 120,
       cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)),
     },
   ]}

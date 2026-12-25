@@ -492,7 +492,7 @@ Details: [Versioning](https://spreadsheet-grid.dev/en/docs/versioning).
 
 ## 日本語
 
-[English](#ishibashi0112spreadsheet-grid)
+[English](#spreadsheetgrid)
 
 **React 18.3 / 19** 向けの高性能な仮想化スプレッドシート／データグリッドです。TypeScript で書かれています。
 

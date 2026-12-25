@@ -24,7 +24,7 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
   rows={rows}
   onRowsChange={setRows}
   columns={[
-    { key: 'name', title: 'Name' },
+    { key: 'name', title: 'Name', width: 120 },
     { key: 'note', title: 'Note', width: 280, wrapText: true },
   ]}
   getRowHeight={getRowHeight}
@@ -37,7 +37,7 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
   rows={rows()}
   onRowsChange={setRows}
   columns={[
-    { key: 'name', title: 'Name' },
+    { key: 'name', title: 'Name', width: 120 },
     { key: 'note', title: 'Note', width: 280, wrapText: true },
   ]}
   getRowHeight={getRowHeight}
