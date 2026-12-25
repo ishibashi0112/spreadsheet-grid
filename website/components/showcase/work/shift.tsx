@@ -68,7 +68,7 @@ export default function Shift({ bare, lang }: SampleProps) {
     api.setCellValues(edits); api.focus();
   };
   const columns = useMemo<GridColumn<Staff>[]>(() => [
-    { key: 'name', title: t('名前'), width: 142, pinned: 'left', readOnly: true, renderCell: bare ? undefined : ({ row }) => <span className="who">{row.name}{row.role && <small>{row.role}</small>}</span> },
+    { key: 'name', title: t('名前'), width: lang === 'en' ? 172 : 142, pinned: 'left', readOnly: true, renderCell: bare ? undefined : ({ row }) => <span className="who">{row.name}{row.role && <small>{row.role}</small>}</span> },
     ...DAYS.map((d): GridColumn<Staff> => ({
       key: `d${d}`, title: en ? `${WD_EN[d % 7]} ${d + 4}` : `${d + 4}日`, width: 58, flex: 1, minWidth: 52, align: 'center', editor: { type: 'select', options: KINDS.map(([value]) => ({ value, label: t(value) })) },
       valueFormatter: ({ value }) => t(String(value ?? '')),
