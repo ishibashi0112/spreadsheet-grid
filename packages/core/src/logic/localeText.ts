@@ -75,6 +75,7 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   saveFailedCell: '保存に失敗しました。値を戻しました',
   editCanceledWhileLoading: '行を読み込んでいるため、入力を取り消しました',
   typingStopped: '編集していた行が動いたか無くなったため、続きの入力を止めました。セルを選び直してください',
+  editDiscarded: '編集していたセルに書き込めなくなったため、入力を取り消しました',
   totalRowLabel: '合計',
   totalAverage: '平均',
   totalMin: '最小',

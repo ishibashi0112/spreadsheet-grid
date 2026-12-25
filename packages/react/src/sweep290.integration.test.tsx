@@ -235,4 +235,25 @@ describe('2.8.0 の総点検の軽い所見', () => {
     await wait(300);
     expect(active()).toBe('a1');
   });
+
+  it('打ちかけを書けずに編集が終わったら、セルの近くに案内を出す(何も打っていなければ出さない)', async () => {
+    const notice = () => document.querySelector('.ssg-grid-notice')?.textContent ?? '';
+    const start = (typed: string | null) => {
+      const { run, set } = mount(rowsOf(3));
+      run((grid) => grid.setActiveCell({ row: 1, col: 0 }));
+      run((grid) => grid.startEditing());
+      const input = document.querySelector('.ssg-cell-editor input, input.ssg-cell-editor') ?? document.querySelector('.ssg-root input');
+      if (typed !== null) {
+        fireEvent.change(input as Element, { target: { value: typed } });
+      }
+      return () => act(() => set((rows) => rows.filter((row) => row.id !== '2')));
+    };
+    start('打ちかけ')();
+    await wait(60);
+    expect(notice()).toContain('入力を取り消しました');
+    cleanup();
+    start(null)();
+    await wait(60);
+    expect(notice()).toBe('');
+  });
 });
