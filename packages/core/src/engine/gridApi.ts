@@ -91,6 +91,7 @@ import {
   writeCellValue,
   type CellWriteDraft,
 } from '../utils/permissions';
+import { replaceArrayContents } from '../utils/replaceArrayContents';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ServerSideLoading } from '../controllers/serverSideRowModel';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
@@ -2300,12 +2301,9 @@ export const createGridApi = <T extends object,>(
               accepted.filter((_, index) => rejected.has(index)).map((write) => `${String(write.edit.rowKey)}\u0000${String(write.edit.columnKey)}`),
             );
             const keptMarked = marked.filter((mark) => !rejectedKeys.has(`${String(mark.rowKey)}\u0000${String(mark.columnKey)}`));
-            serverEdits.length = 0;
-            serverEdits.push(...keptEdits);
-            accepted.length = 0;
-            accepted.push(...keptWrites);
-            marked.length = 0;
-            marked.push(...keptMarked);
+            replaceArrayContents(serverEdits, keptEdits);
+            replaceArrayContents(accepted, keptWrites);
+            replaceArrayContents(marked, keptMarked);
           }
         }
         if (serverEdits.length === 0 || dryRun) {

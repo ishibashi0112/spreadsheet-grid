@@ -276,3 +276,36 @@ describe('複数選択の列は画面の名前で並べる(1.11.0 の実アプ�
     expect(ids('desc')).toEqual([2, 0, 3, 1]);
   });
 });
+
+describe('2^53 を超える整数(2.8.0 の総点検 V2-04)', () => {
+  type Slip = { id: number; no: unknown };
+  const column: GridColumn<Slip> = { key: 'no', title: '番号', width: 100 };
+  const ids = (rows: Slip[], direction: 'asc' | 'desc' = 'asc') =>
+    Array.from(
+      sortOrder(rows, createSourceOrder(rows.length), [column], [{ columnKey: 'no', direction }]),
+      (index) => rows[index]?.id,
+    );
+
+  it('Number にすると同じ数になる文字の番号も桁のまま並べる', () => {
+    const rows: Slip[] = [
+      { id: 0, no: '12345678901234567893' },
+      { id: 1, no: '12345678901234567891' },
+      { id: 2, no: '5' },
+      { id: 3, no: '12345678901234567892' },
+      { id: 4, no: null },
+    ];
+    expect(ids(rows)).toEqual([2, 1, 3, 0, 4]);
+    expect(ids(rows, 'desc')).toEqual([0, 3, 1, 2, 4]);
+  });
+
+  it('BigInt と、文字・number が混ざる列も', () => {
+    const rows: Slip[] = [
+      { id: 0, no: 9007199254740995n },
+      { id: 1, no: '9007199254740993' },
+      { id: 2, no: 9007199254740992 },
+      { id: 3, no: 1 },
+    ];
+    expect(ids(rows)).toEqual([3, 2, 1, 0]);
+    expect(compareUnknownValues('9007199254740993', '9007199254740992')).toBeGreaterThan(0);
+  });
+});

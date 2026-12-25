@@ -57,6 +57,7 @@ import { isSyntheticColumnKey } from '../logic/detailRow';
 import type { RangeJoinPlan, RangeRun } from '../logic/multiRangeSelection';
 import type { RangeFillParams } from '../logic/multiRangeWrites';
 import { isEditingAtEvent, readLiveUiState } from './liveUiState';
+import { replaceArrayContents } from '../utils/replaceArrayContents';
 import { valueText } from '../utils/valueText';
 
 export type ClipboardEventLike = {
@@ -1317,8 +1318,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       const inside = skipped.filter(
         (cell) => cell.rowIndex < viewRowCountForPaste && cell.colIndex < visibleColumns.length,
       );
-      skipped.length = 0;
-      skipped.push(...inside);
+      replaceArrayContents(skipped, inside);
     }
     const endRow = clamp(
       lastTargetViewIndex,

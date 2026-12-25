@@ -43,6 +43,31 @@ const toSortValue = <T extends object,>(column: GridColumn<T>, value: unknown, r
   return labels.length === 0 ? null : labels.join(DEFAULT_MULTI_SELECT_SEPARATOR);
 };
 
+// 追加(2.9.0 / 2.8.0 の総点検 V2-04): 2^53 以上の整数は Number にすると下の桁が落ち、違う番号(17 桁以上の伝票番号・JAN や
+//   GS1 の番号・BigInt の ID)が同じ数になって元の順のまま並んでいました。その値があれば元の文字も控え、数が同じ
+//   ときに桁のまま比べます。
+//   大きな整数どうしは文字・BigInt・number のどれでも桁の文字にして比べます(混ざった列でも並びの前提が崩れないように)。
+const INTEGER_TEXT_RE = /^[+-]?\d+$/;
+const toExactIntegerText = (value: unknown, numeric: number): string => {
+  if (!(Math.abs(numeric) > Number.MAX_SAFE_INTEGER)) {
+    return '';
+  }
+  const text = valueText(value).trim();
+  return INTEGER_TEXT_RE.test(text) ? text.replace('+', '') : BigInt(numeric).toString();
+};
+// 数だけのキー(Float64)では並べられない値か。元から number の値は、読んだ時点の数がすべてなので当たりません。
+const needsExactInteger = (value: unknown, numeric: number): boolean =>
+  Math.abs(numeric) > Number.MAX_SAFE_INTEGER && typeof value !== 'number' && INTEGER_TEXT_RE.test(valueText(value).trim());
+// 数が同じだった 2 つを、控えた文字(無ければ '')で比べます。
+const compareExactIntegers = (left: string, right: string): number => {
+  if (left === right || left === '' || right === '') {
+    return 0;
+  }
+  const a = BigInt(left);
+  const b = BigInt(right);
+  return a === b ? 0 : a < b ? -1 : 1;
+};
+
 // 追加(1.13.0 / 差分の表示): 2 つの行を今の並べ替えで比べる比較子(削除の行を並べ替えた表へ差し込む。decorate しない少ない行用)。
 //   並べ替えが無い / 有効な列が無ければ null。比べ方は sortOrder と同じ(列ごとに toSortValue → compareSortValues)。
 export const createRowSortComparator = <T extends object,>(
@@ -91,7 +116,10 @@ export const compareUnknownValues = (left: unknown, right: unknown) => {
   const leftNumeric = Number.isFinite(leftNumber);
   const rightNumeric = Number.isFinite(rightNumber);
   if (leftNumeric && rightNumeric) {
-    return leftNumber - rightNumber;
+    return (
+      leftNumber - rightNumber ||
+      compareExactIntegers(toExactIntegerText(left, leftNumber), toExactIntegerText(right, rightNumber))
+    );
   }
   if (leftNumeric !== rightNumeric) {
     return leftNumeric ? -1 : 1;
@@ -306,7 +334,7 @@ export const sortOrder = <T extends object,>(
 
 // 追加(監査 B-10): sortOrder の decorate 結果(order の位置ごとのソートキー)です。
 //   - numeric: 全ソート列が数値か空値だけ(空値は NaN)。Float64 の key だけで比較します(B-1 の fast path)。
-//   - mixed: 1 列でも空値以外の非数値を含む。全列を種別(数値 / 文字列 / 空値)+ 値で持ちます(fallback)。
+//   - mixed: 1 列でも空値以外の非数値(か、桁の落ちる大きな整数の文字 = strings に元の文字を持つ。V2-04)を含む。全列を種別(数値 / 文字列 / 空値)+ 値で持ちます(fallback)。
 export type DecoratedSortKeys =
   | { length: number; multipliers: number[]; numeric: true; keys: Float64Array[] }
   | {
@@ -375,7 +403,7 @@ export const decorateSortKeys = <T extends object,>(
         continue;
       }
       const numeric = valueNumber(value);
-      if (!Number.isFinite(numeric)) {
+      if (!Number.isFinite(numeric) || needsExactInteger(value, numeric)) {
         columnIsNumeric = false;
         break;
       }
@@ -414,6 +442,7 @@ export const decorateSortKeys = <T extends object,>(
       if (Number.isFinite(numeric)) {
         kinds[pos] = SORT_KIND_NUMBER;
         numbers[pos] = numeric;
+        strings[pos] = toExactIntegerText(value, numeric);
       } else {
         kinds[pos] = SORT_KIND_STRING;
         strings[pos] = valueText(value);
@@ -512,7 +541,8 @@ export const sortPositionsByKeys = (decorated: DecoratedSortKeys, order: RowOrde
       if (leftKind !== rightKind) {
         compared = leftKind - rightKind;
       } else if (leftKind === SORT_KIND_NUMBER) {
-        compared = numberColumns[c][a] - numberColumns[c][b];
+        compared =
+          numberColumns[c][a] - numberColumns[c][b] || compareExactIntegers(stringColumns[c][a], stringColumns[c][b]);
       } else {
         compared = STRING_COLLATOR.compare(stringColumns[c][a], stringColumns[c][b]);
       }
@@ -550,9 +580,9 @@ const keyKindAt = (decorated: DecoratedSortKeys, c: number, pos: number): number
 };
 const keyNumberAt = (decorated: DecoratedSortKeys, c: number, pos: number): number =>
   decorated.numeric ? decorated.keys[c][pos] : decorated.numbers[c][pos];
-// 種別が文字列のときだけ読みます(numeric は文字列を持たない)。
+// 種別が文字列のときと、桁の落ちる大きな整数の元の文字(V2-04。無ければ '')を読みます(numeric は文字列を持たない)。
 const keyStringAt = (decorated: DecoratedSortKeys, c: number, pos: number): string =>
-  decorated.numeric ? '' : decorated.strings[c][pos];
+  decorated.numeric ? '' : (decorated.strings[c][pos] ?? '');
 
 // 2 つの decorate 結果が「同じ並べ方」を表すか(列数と各列の方向が同じ)。違えば位置ごとの比較に意味が無い。
 // 変更(1.0.1 / AP-25): 末尾に足した order(前回の order が今回の先頭と同じ)も比べられるように、前回が今回より短くてもよい。
@@ -585,7 +615,7 @@ const isSameSortKeyAt = (prev: DecoratedSortKeys, next: DecoratedSortKeys, pos: 
     if (
       kind !== keyKindAt(prev, c, pos) ||
       (kind === SORT_KIND_NUMBER && keyNumberAt(next, c, pos) !== keyNumberAt(prev, c, pos)) ||
-      (kind === SORT_KIND_STRING && keyStringAt(next, c, pos) !== keyStringAt(prev, c, pos))
+      (kind !== SORT_KIND_BLANK && keyStringAt(next, c, pos) !== keyStringAt(prev, c, pos))
     ) {
       return false;
     }
@@ -703,7 +733,7 @@ export const patchSortKeys = <T extends object,>(
       const blank = isBlankSortValue(value);
       const numeric = blank ? Number.NaN : valueNumber(value);
       if (next.numeric) {
-        if (!blank && !Number.isFinite(numeric)) {
+        if (!blank && (!Number.isFinite(numeric) || needsExactInteger(value, numeric))) {
           return null;
         }
         next.keys[c][pos] = numeric;
@@ -711,7 +741,8 @@ export const patchSortKeys = <T extends object,>(
         const kind = blank ? SORT_KIND_BLANK : Number.isFinite(numeric) ? SORT_KIND_NUMBER : SORT_KIND_STRING;
         next.kinds[c][pos] = kind;
         next.numbers[c][pos] = kind === SORT_KIND_NUMBER ? numeric : 0;
-        next.strings[c][pos] = kind === SORT_KIND_STRING ? valueText(value) : '';
+        next.strings[c][pos] =
+          kind === SORT_KIND_STRING ? valueText(value) : kind === SORT_KIND_NUMBER ? toExactIntegerText(value, numeric) : '';
       }
     }
   }
@@ -740,7 +771,9 @@ const comparePositionsByKeys = (
     if (leftKind !== rightKind) {
       compared = leftKind - rightKind;
     } else if (leftKind === SORT_KIND_NUMBER) {
-      compared = keyNumberAt(decorated, c, a) - keyNumberAt(decorated, c, b);
+      compared =
+        keyNumberAt(decorated, c, a) - keyNumberAt(decorated, c, b) ||
+        compareExactIntegers(keyStringAt(decorated, c, a), keyStringAt(decorated, c, b));
     } else {
       compared = STRING_COLLATOR.compare(keyStringAt(decorated, c, a), keyStringAt(decorated, c, b));
     }
