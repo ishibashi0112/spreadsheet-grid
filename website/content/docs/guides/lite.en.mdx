@@ -44,9 +44,9 @@ Choose features, and the grid switches to one built with that combination. Props
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| Full build (`SpreadsheetGrid`) | About 306KB |
-| `/lite` with no features | About 135KB |
-| `/lite` + `standardFeatures` | About 167KB |
+| Full build (`SpreadsheetGrid`) | About 310KB |
+| `/lite` with no features | About 137KB |
+| `/lite` + `standardFeatures` | About 170KB |
 | `/lite` + `standardFeatures` + `serverSideFeature` | About 172KB |
 
 Measured with esbuild minification and React externalized. It varies by a few KB per bundler (measuring the 0.61.0 full build, Vite 8 (Rolldown) was about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same; in Next.js 16, webpack was about 4KB larger than Turbopack). How much each feature adds is in the table in the [API reference](/en/docs/api/lite).
