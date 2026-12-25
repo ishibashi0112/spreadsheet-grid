@@ -1,11 +1,12 @@
 // 追加(Solid 版 段階 1-2): 組み込みエディタを開くときの値と、確定するときの値の決め方(React 版の editors/ と CellEditorLayer.tsx
 //   から移しました。Solid 版と共用)。
 import { isNumberInputPrefix, normalizeNumberText, normalizeTypedDateText, toDateInputValue, toNumberInputText } from './editorValues';
+import { valueText } from '../utils/valueText';
 
 // 文字から打ち始めたときの文字(select のタイプアヘッド / date の文字の欄)。F2 / Enter / ダブルクリックでの開始はセル値の
 //   文字列が初期値なので undefined(audit RD-9 / 1.0.2 / J-12)。
 export const resolveTypedStartText = (initialValue: string, cellValue: unknown): string | undefined =>
-  initialValue !== String(cellValue ?? '') ? initialValue : undefined;
+  initialValue !== valueText(cellValue) ? initialValue : undefined;
 
 // number エディタを開く値と、type="text" で開くか。
 //   - 初期値は type="number" が表示できる半角の数値表記に直します('1,234' / '１２' の文字列の値 → '1234' / '12')。
@@ -31,7 +32,7 @@ export const resolveNumberEditorCommitValue = (draft: string, textMode: boolean)
 //   読めなければ null(呼ぶ側が「日付で入力してください」を出して編集を続ける)。IME をオンのまま打った全角の数字や
 //   「2026年3月15日」も読みます(1.0.2 / J-12・レビュー QA-5)。
 export const readTypedDateCommitValue = (value: unknown): string | null => {
-  const text = String(value).trim();
+  const text = valueText(value).trim();
   if (text === '') {
     return '';
   }

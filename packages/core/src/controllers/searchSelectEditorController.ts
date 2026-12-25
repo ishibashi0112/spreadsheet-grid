@@ -31,6 +31,7 @@ import {
   type SelectSearchResult,
 } from '../logic/selectSearch';
 import { createValueStore } from '../logic/valueStore';
+import { valueText } from '../utils/valueText';
 
 export const SELECT_SEARCH_DEBOUNCE_MS = 200;
 
@@ -122,7 +123,7 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
   const load = init.load !== undefined;
   let handlers: SearchSelectEditorHandlers = { onCommit: init.onCommit, onCancel: init.onCancel, load: init.load };
   const debounceMs = init.debounceMs ?? SELECT_SEARCH_DEBOUNCE_MS;
-  const currentValue = String(init.value ?? '');
+  const currentValue = valueText(init.value);
   let options = init.options;
   const labelOf = (value: string) => options.find((option) => option.value === value)?.label;
   // 打ち始めたか(打っていなければ、フォーカスが外れても確定しない・Enter は今の値のまま)。

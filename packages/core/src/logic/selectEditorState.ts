@@ -2,6 +2,7 @@
 //   タイプアヘッド / ドロップダウン配置)です。DOM 非依存のため単体テストで網羅します。
 import type { EditorCommitDirection, EditorEnterMove, GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { resolveEnterDirection } from './editorKeys';
+import { valueText } from '../utils/valueText';
 
 // ドロップダウンの配置定数です(行高は styles.css の .ssg-select-editor-option と揃えます)。
 export const SELECT_POPOVER_MIN_WIDTH = 180;
@@ -48,7 +49,7 @@ export const resolveInitialHighlight = (
   options: readonly GridSelectEditorOption[],
   currentValue: unknown,
 ): number => {
-  const current = String(currentValue ?? '');
+  const current = valueText(currentValue);
   const index = options.findIndex((option) => option.value === current);
   return index >= 0 ? index : 0;
 };

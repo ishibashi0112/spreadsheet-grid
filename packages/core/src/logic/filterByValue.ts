@@ -13,6 +13,7 @@ import type { ColumnFilterUiType, ColumnFilterValue, GridLocaleText } from '../m
 import { coerceNumberFilterCellValue, isBlankCellValue, toDateSetKey } from './filtering';
 import { formatParsedNumberFilter } from './numberFilterCondition';
 import type { FilterLocaleText } from './localeTextFilters';
+import { valueText } from '../utils/valueText';
 
 export type FilterByValueResult = {
   descriptor: ColumnFilterValue;
@@ -53,7 +54,7 @@ export const buildFilterByValueDescriptor = (
     case 'date':
       return blank
         ? { descriptor: { kind: filterType, value: '', mode: 'blank' }, blank }
-        : { descriptor: { kind: filterType, value: String(value), mode: 'equals' }, blank };
+        : { descriptor: { kind: filterType, value: valueText(value), mode: 'equals' }, blank };
     case 'number': {
       if (blank) {
         const parsed = { mode: 'blank' as const };
@@ -72,7 +73,7 @@ export const buildFilterByValueDescriptor = (
     case 'numberSet':
     case 'textSet':
       return {
-        descriptor: { kind: filterType, condition: null, set: { values: [blank ? '' : String(value)] } },
+        descriptor: { kind: filterType, condition: null, set: { values: [blank ? '' : valueText(value)] } },
         blank,
       };
     case 'dateSet':
@@ -81,9 +82,9 @@ export const buildFilterByValueDescriptor = (
         blank,
       };
     case 'set':
-      return { descriptor: { kind: 'set', values: [blank ? '' : String(value)] }, blank };
+      return { descriptor: { kind: 'set', values: [blank ? '' : valueText(value)] }, blank };
     case 'select':
-      return blank ? null : { descriptor: { kind: 'select', value: String(value) }, blank };
+      return blank ? null : { descriptor: { kind: 'select', value: valueText(value) }, blank };
     default:
       return null;
   }

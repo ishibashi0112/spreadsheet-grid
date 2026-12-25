@@ -8,6 +8,7 @@ import type { GridColumn, GridColumnEditor } from '../model/gridTypes.unbound';
 import { resolveColumnEditor } from './columnEditor';
 import { formatDateTimeText } from './dateTimeValues';
 import { formatMultiSelectCellText } from './multiSelect';
+import { valueText } from '../utils/valueText';
 
 // エディタの種類で決まる値の文字(valueFormatter を見ない)。
 export const formatEditorValueText = <T extends object,>(
@@ -20,7 +21,7 @@ export const formatEditorValueText = <T extends object,>(
     ? formatDateTimeText(value, editor.defaultTime)
     : editor?.type === 'select'
       ? formatMultiSelectCellText(editor, value, row, separator, 'display')
-      : undefined) ?? String(value ?? '');
+      : undefined) ?? valueText(value);
 
 // セルの文字(valueFormatter があればその返り値)。
 export const formatCellText = <T extends object,>(column: GridColumn<T>, value: unknown, row: T | undefined, separator?: string): string =>

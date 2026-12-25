@@ -536,13 +536,24 @@ function GridShellBody<T extends object>(
   }
   // 変更(段 3-2 / S1-01): store(createStore)の rows は、グリッドの計算にプロキシではなく中身を渡します(primitives/storeRows)。
   const plainRows = createPlainRows<T>(() => props.rows as readonly T[] | undefined);
-  // グリッドの編集を先に見せる楽観の行(上の説明。書くのは下の emitRows だけ)。
-  const [shownRows, setShownRows] = createOptimistic(() => plainRows.rows(), { name: 'shownRows' });
+  // グリッドの編集を先に見せる楽観の行(上の説明。書くのは下の emitRows だけ)。楽観の値が無い間は null。
+  // 修正(2.8.1 / 2.8.0 の総点検 S4-2): 前は `createOptimistic(() => plainRows.rows())` で、楽観の値が終わった後の行もここから
+  //   読んでいました。rows={latest(rows)} の表で、取り直しの間に直した行がその場で source にも入ると(onRowsChange の中の
+  //   setRows)、楽観の値が終わったときに直す前の行へ戻ったまま、source の新しい値が知らされませんでした(グリッドなしの最小の
+  //   形でも同じ)。楽観の値が無いときの行は、rows の memo が元の行から直接読みます。ここで元の行を読むのは、取り直しを待つ間は
+  //   楽観の値も待つため(保存の action の後の refresh の間も、保存した値のまま出す = 上の P5-02)。
+  const [editedRows, setEditedRows] = createOptimistic<readonly T[] | null>(
+    () => {
+      void plainRows.rows();
+      return null;
+    },
+    { name: 'editedRows' },
+  );
   const rows = createMemo(() => {
     if (props.dataSource != null || !hydrated()) {
       return EMPTY_ROWS as T[];
     }
-    return (shownRows() ?? EMPTY_ROWS) as T[];
+    return (editedRows() ?? plainRows.rows() ?? EMPTY_ROWS) as T[];
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
@@ -2964,7 +2975,7 @@ function GridShellBody<T extends object>(
       : (next: T[]) => {
           const emitted = plainRows.prepareEmit(next);
           callInOwnTick(() => {
-            setShownRows(() => next);
+            setEditedRows(() => next);
             onRowsChange(emitted);
           });
         };

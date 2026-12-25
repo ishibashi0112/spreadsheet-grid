@@ -335,3 +335,38 @@ describe('配列のコピー', () => {
     expect(first).not.toBe(second);
   });
 });
+
+// 追加(2.8.1 / 2.8.0 の総点検 V2-01): 小数の等差は、どこまで進めても元の値の桁のきれいな値。
+describe('小数の連続データの誤差', () => {
+  it('0 を通るとき、0 の近くに誤差の残りを書かない', () => {
+    expect(fill([0.3, 0.2], 3).values).toEqual([0.1, 0, -0.1]);
+    expect(fill([0.3, 0.2, 0.1], 2).values).toEqual([0, -0.1]);
+    expect(fill([-0.15, -0.1], 3).values).toEqual([-0.05, 0, 0.05]);
+    expect(Object.is(fill([-0.2, -0.1], 1).values[0], 0)).toBe(true);
+  });
+
+  it('小数 1〜3 桁の 2 つの値からの続き 30 個が、整数で計算した値と同じ', () => {
+    for (const scale of [10, 100, 1000]) {
+      for (let start = -12; start <= 12; start += 1) {
+        for (let step = -7; step <= 7; step += 1) {
+          const expected = Array.from({ length: 30 }, (_, index) => (start + step * (index + 2)) / scale + 0);
+          expect(fill([start / scale, (start + step) / scale], 30).values, `${start}/${scale} から ${step}`).toEqual(expected);
+          expect(fill([start / scale, (start + step) / scale, (start + 2 * step) / scale], 29).values).toEqual(expected.slice(1));
+        }
+      }
+    }
+  });
+
+  it('誤差の残った値・細かい値・大きな値', () => {
+    expect(fill([0.1, 0.1 + 0.2], 2).values).toEqual([0.5, 0.7]);
+    expect(fill([1e-7, 2e-7], 2).values).toEqual([3e-7, 4e-7]);
+    expect(fill([1e21, 2e21], 1).values).toEqual([3e21]);
+    expect(fill([123456789.25, 123456789.5], 2).values).toEqual([123456789.75, 123456790]);
+  });
+
+  it('一定でない値の直線の続きも、0 のはずの所は 0', () => {
+    expect(fill([0.48, 0.38, 0.22, 0.12], 1).values[0]).toBeCloseTo(-0.01, 10);
+    expect(fill([0.2, 0.1, 0.1, 0], 1).values[0]).toBe(-0.05);
+    expect(fill([0.4, 0.2, 0.3, 0.1], 1).values[0]).toBe(0.05);
+  });
+});

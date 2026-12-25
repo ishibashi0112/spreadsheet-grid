@@ -2,6 +2,7 @@ import type { GridColumn } from '../model/gridTypes.unbound';
 import type { GroupSubtotalLine } from './groupExport';
 import { getCellValue } from '../utils/permissions';
 import { formatCellClipboardText } from './selectLabels';
+import { valueText } from '../utils/valueText';
 
 // 追加(imperative API #1): CSV エクスポートの純ロジックです。ハンドル(SpreadsheetGridHandle の
 //   exportCsv / downloadCsv)から呼ばれ、DOM や副作用には一切触れません(文字列を返すだけ)。
@@ -97,10 +98,10 @@ export type LabelExportLine = ReadonlyArray<string | number | null | undefined>;
 
 // ラベル行のセル値 → 文字列(null / undefined は空)。
 export const labelExportCellText = (value: string | number | null | undefined): string =>
-  value == null ? '' : String(value);
+  value == null ? '' : valueText(value);
 
 // 追加(合計行 3A): 合計行のセル値 → 文字列(null / undefined は空)。
-export const totalExportCellText = (value: unknown): string => (value == null ? '' : String(value));
+export const totalExportCellText = (value: unknown): string => (value == null ? '' : valueText(value));
 
 // 行レンジ × 列集合から CSV 文字列を生成します。行区切りは RFC 4180 に従い CRLF です。
 export const serializeRowsToCsv = <T extends object,>({

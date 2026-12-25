@@ -6,7 +6,8 @@
 //   - Radix(shadcn)/ React Aria(HeroUI)/ Headless UI のダイアログは、外側のポインタを止め(body に pointer-events: none)、
 //     フォーカスを中に閉じ込め、外側の押下で閉じるため、body の直下のポップアップを押せない / 入力できない。
 //   既定('auto')では、グリッドを囲むダイアログ(`<dialog>` / popover / `aria-modal="true"` / role が dialog・alertdialog)の
-//   中へ描きます。Radix のダイアログとポップオーバーは aria-modal を付けないので role で見ます。
+//   中へ描きます。Radix のダイアログとポップオーバーは aria-modal を付けないので role で見ます。グリッドを囲む要素が全画面の間は
+//   その中へ描きます(2.8.1)。
 //
 // 位置: ポップアップは position: fixed で、画面の座標(getBoundingClientRect)で位置を決めます。描く場所の祖先に transform /
 //   translate などがあると(shadcn の DialogContent は translate で真ん中に置く)、fixed の基準が画面ではなくその要素になり、
@@ -86,10 +87,33 @@ const escapeClippingHost = (host: HTMLElement): HTMLElement => {
   return host;
 };
 
-// グリッドを囲むダイアログです(グリッド自身のポップアップは見ない = グリッドはポップアップの中に無い)。
+// 追加(2.8.1 / 2.8.0 の総点検 V4-02): グリッドを囲む要素が全画面(requestFullscreen)なら、その要素です。全画面の間はその中しか
+//   画面に出ないので、body の直下のポップアップは見えませんでした。ページ全体(html / body)の全画面は body のままで見えます。
+//   Shadow root の中の全画面の要素は、document では host に見えるので Shadow root に聞きます。グリッド自身(.ssg-root)の全画面は、
+//   中へ描けないので対象外です(包む要素を全画面にする)。
+function findFullscreenHost(element: Element): HTMLElement | null {
+  const doc = element.ownerDocument;
+  const host = getShadowRoot(element)?.fullscreenElement ?? doc.fullscreenElement;
+  return isElementNode(host) &&
+    host !== doc.documentElement &&
+    host !== doc.body &&
+    host !== element &&
+    !host.matches('.ssg-root') &&
+    host.contains(element)
+    ? host
+    : null;
+}
+
+// グリッドを囲むダイアログか全画面の要素です(グリッド自身のポップアップは見ない = グリッドはポップアップの中に無い)。
+//   どちらもあれば内側の方です(ダイアログの一部だけを全画面にしたときは全画面の要素の中)。
 export function findPopupHost(element: Element): HTMLElement | null {
-  const host = element.parentElement?.closest(POPUP_HOST_SELECTOR);
-  return isElementNode(host) ? escapeClippingHost(host) : null;
+  const fullscreen = findFullscreenHost(element);
+  const found = element.parentElement?.closest(POPUP_HOST_SELECTOR);
+  if (!isElementNode(found)) {
+    return fullscreen;
+  }
+  const host = escapeClippingHost(found);
+  return fullscreen !== null && !fullscreen.contains(host) ? fullscreen : host;
 }
 
 // 追加(1.3.0 / Solid 版の品質の段 2 S11-05): グリッドが Shadow root の中にあるときは、その Shadow root の直下の要素(グリッドを

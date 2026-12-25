@@ -49,6 +49,7 @@ import { CellEditorError } from './CellEditorErrorBubble';
 import { usePopupSlots } from '../context/popupSlots';
 import { createOptionContent, optionRowClass, optionRowStyle } from './optionRows';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
+import { valueText } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/valueText';
 
 export type SearchSelectCellEditorProps = {
   ariaLabel?: string | undefined;
@@ -387,7 +388,7 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
                           option: item().result.option,
                           index: item().index,
                           active: item().index === snapshot().highlight,
-                          selected: item().result.option.value === String(props.value ?? ''),
+                          selected: item().result.option.value === valueText(props.value),
                           match: toOptionMatch(item().result.labelMatch, item().result.descriptionMatch),
                         }));
                         const custom = () => content() !== undefined;

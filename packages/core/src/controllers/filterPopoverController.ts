@@ -660,6 +660,10 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
   return {
     update: (next) => {
       args = next;
+      // 追加(2.8.1 / V4-01): <Activity> で隠す前に開いていたら、見せたときに閉じます(suspend の説明を参照)。
+      if (bindings.takeSuspended()) {
+        closeWith('none');
+      }
       syncDom();
       settleFallbackFocus();
     },
@@ -678,7 +682,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     patchDrafts: (patch) => patchState(patch),
     updateCustomDraft: (draft) => patchState({ customDraft: draft }),
     dispose: () => {
-      bindings.detach();
+      bindings.suspend();
       disconnectObserver();
       cancelFocusFrames();
       stopFallbackWatch();

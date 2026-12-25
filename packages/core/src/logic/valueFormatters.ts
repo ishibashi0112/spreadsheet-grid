@@ -2,6 +2,7 @@
 //   - 返り値は表示文字列。元の値・編集・コピー・ソート・フィルターには一切影響しません。
 //   - 各フォーマッタは CellValueFormatter<T> を返すファクタです。将来パターン(日付/％/通貨等)は
 //     本ファイルへファクタを足し、index.ts でバレル公開すれば拡張できます。
+import { valueNumber, valueText } from '../utils/valueText';
 
 // 追加(③): numberFormatter のオプションです。
 export type NumberFormatterOptions = {
@@ -73,9 +74,9 @@ export function numberFormatter(
     if (value === null || value === undefined || value === '') {
       return emptyText;
     }
-    const n = typeof value === 'number' ? value : Number(value);
+    const n = typeof value === 'number' ? value : valueNumber(value);
     if (!Number.isFinite(n)) {
-      return String(value);
+      return valueText(value);
     }
 
     // 既定の小数桁: 値が本来持つ桁数(指数表記は 0 桁扱い・上限 20)。固定指定があればそれを優先。

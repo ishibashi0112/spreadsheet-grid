@@ -6463,9 +6463,10 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select の候補 /
    * ツールパネル / フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0
    * から)。`'auto'` はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` /
-   * `role="dialog"` / `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow
-   * root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも
-   * `document.body`(1.0 までと同じ)。要素ならその中、
+   * `role="dialog"` / `role="alertdialog"`)
+   * の中(グリッドを囲む要素が全画面のときはその要素の中。2.8.1 から)、無ければ、Shadow root
+   * の中のグリッドはその Shadow root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は
+   * `document.body`。`'body'` はいつも `document.body`(1.0 までと同じ)。要素ならその中、
    * 関数はグリッドの要素を受け取って描く場所を返す(`null` / `undefined` なら `document.body`。
    * ポップアップを開いている間の描画ごとに呼ぶ。閉じている間は呼ばない)。
    * 詳細は「ダイアログの中のグリッド」節。

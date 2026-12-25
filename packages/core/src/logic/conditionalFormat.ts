@@ -19,6 +19,7 @@ import type {
 import { getCellValue } from '../utils/permissions';
 import { createBlockStatsTracker, type BlockStatsColumn } from './blockStats';
 import { EMPTY_CONDITIONAL_FORMAT_STATS, type ConditionalFormatStats, type ConditionalFormatStatsMap } from './conditionalFormatStats';
+import { valueText } from '../utils/valueText';
 
 const CHIP_TONES: readonly GridChipTone[] = ['neutral', 'info', 'good', 'warning', 'critical'];
 
@@ -255,7 +256,7 @@ export const resolveChipSpec = <T extends object>(
 ): GridChipSpec | null => {
   // 変更(1.0 前の最終チェック FC-25): 対応表は自分のキーだけ引きます(値が 'constructor' / 'toString' / '__proto__' だと
   //   プロトタイプの関数を拾い、無色のチップが出ていた)。
-  const key = String(ctx.value ?? '');
+  const key = valueText(ctx.value);
   const raw = typeof chips === 'function' ? chips(ctx) : Object.hasOwn(chips, key) ? chips[key] : undefined;
   if (raw === null || raw === undefined) {
     return null;

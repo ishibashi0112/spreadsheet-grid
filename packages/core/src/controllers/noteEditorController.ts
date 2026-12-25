@@ -377,6 +377,10 @@ export const createNoteEditorController = (): NoteEditorController => {
   return {
     update: (next) => {
       args = next;
+      // 追加(2.8.1 / V4-01): <Activity> で隠す前に開いていたら、見せたときに閉じます(グリッドが隠れたときと同じに、書いた文は保存)。
+      if (bindings.takeSuspended()) {
+        closeWith('outside', false);
+      }
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
@@ -418,7 +422,7 @@ export const createNoteEditorController = (): NoteEditorController => {
     },
     dispose: () => {
       cancelFocusFrame();
-      bindings.detach();
+      bindings.suspend();
       releaseHold();
       anchorRect = null;
       anchorElement = null;

@@ -41,6 +41,7 @@ import {
   readTextFilterMode,
   toParsedTextFilterFromTextValue,
 } from './columnFilterConditions';
+import { valueNumber, valueText } from '../utils/valueText';
 
 // 追加(DS-1 / index ベースパイプライン): 「ビュー順に並んだ元 rows の index 列」です。
 //   オブジェクト配列({row, sourceIndex, ...})を各段で割り当て直す従来方式に代えて、
@@ -88,7 +89,7 @@ export const isDateSetColumnFilterValue = (
 export const isBlankCellValue = (cellValue: unknown): boolean =>
   cellValue === null ||
   cellValue === undefined ||
-  String(cellValue).trim() === '';
+  valueText(cellValue).trim() === '';
 
 // 追加(12-A): 列フィルター値が「有効」かを判定する共通 helper です。
 // 変更理由: 従来は GridHeaderRow(フィルター済みバッジ) / gridBarHelpers(有効件数) /
@@ -139,7 +140,7 @@ export const coerceNumberFilterCellValue = (cellValue: unknown): number => {
   if (typeof cellValue === 'string' && cellValue.trim() === '') {
     return Number.NaN;
   }
-  return Number(cellValue);
+  return valueNumber(cellValue);
 };
 
 // 追加(filter-ext B): 単一値 vs ParsedNumberFilter の合否です(行 predicate の非 key 経路と
@@ -176,6 +177,11 @@ export const matchesParsedNumberFilter = (
   }
 };
 
+// 「等しい」の比べ方です。修正(2.8.1 / 2.8.0 の総点検 V2-06): 条件の文字は前後の空白を落として持つので、セルの文字も前後の
+//   空白を落として比べます(前後に空白のあるセルの「この値で絞り込む」で、押した行まで消えていた)。
+const isSameTrimmedText = (cellText: string, needle: string): boolean =>
+  cellText === needle || cellText.trim() === needle.trim();
+
 // 追加(filter-ext C): 単一値 vs ParsedTextFilter の合否です(matchesParsedNumberFilter の
 //   テキスト版)。判定は大文字小文字無視(既存 text フィルターの contains と同じ規則)で、
 //   textSet の候補連動と行 predicate(compileParsedTextPredicate)が同じ意味論を共有します。
@@ -186,11 +192,11 @@ export const matchesParsedTextFilter = (
   if (parsed.mode === 'blank' || parsed.mode === 'notBlank') {
     return isBlankCellValue(cellValue) === (parsed.mode === 'blank');
   }
-  const normalizedCell = String(cellValue ?? '').toLowerCase();
+  const normalizedCell = valueText(cellValue).toLowerCase();
   const needle = parsed.value.toLowerCase();
   switch (parsed.mode) {
     case 'equals':
-      return normalizedCell === needle;
+      return isSameTrimmedText(normalizedCell, needle);
     case 'startsWith':
       return normalizedCell.startsWith(needle);
     case 'endsWith':
@@ -224,7 +230,7 @@ export const toDateKey = (cellValue: unknown): string | null => {
   if (cellValue instanceof Date) {
     return Number.isNaN(cellValue.getTime()) ? null : formatDateKey(cellValue);
   }
-  const normalized = String(cellValue).trim();
+  const normalized = valueText(cellValue).trim();
   if (!normalized) {
     return null;
   }
@@ -255,7 +261,7 @@ export const toDateSetKey = (cellValue: unknown): string => {
   if (isBlankCellValue(cellValue)) {
     return '';
   }
-  return String(cellValue);
+  return valueText(cellValue);
 };
 
 // 追加(filter-ext D): 相対プリセットを絶対範囲へ解決します(now 基準・両端含む)。
@@ -590,7 +596,7 @@ export const applyNumberFilter = (
   const parsedFilter = parseNumberFilterExpression(normalizedFilter);
   if (!parsedFilter) {
     // 追加: 式として解釈できない場合は contains にフォールバックします。
-    return String(cellValue ?? '')
+    return valueText(cellValue)
       .toLowerCase()
       .includes(normalizedFilter.toLowerCase());
   }
@@ -727,7 +733,7 @@ const compileParsedTextPredicate = <T extends object,>(
     const normalizedCell = text.toLowerCase();
     switch (mode) {
       case 'equals':
-        return normalizedCell === needle;
+        return isSameTrimmedText(normalizedCell, needle);
       case 'startsWith':
         return normalizedCell.startsWith(needle);
       case 'endsWith':
@@ -740,7 +746,7 @@ const compileParsedTextPredicate = <T extends object,>(
   return (row) => {
     const value = getCellValue(row, column);
     const texts = multi ? resolveMultiSelectConditionTexts(column, value, row) : null;
-    return texts === null ? matches(String(value ?? '')) : texts.some(matches);
+    return texts === null ? matches(valueText(value)) : texts.some(matches);
   };
 };
 
@@ -760,16 +766,16 @@ const compileSetMembershipPredicate = <T extends object,>(
       const value = getCellValue(row, column);
       const keys = toFilterMembershipKeys(value);
       if (keys === null) {
-        const key = String(value ?? '');
+        const key = valueText(value);
         return mode === 'exclude' ? !targetValues.has(key) : targetValues.has(key);
       }
       return mode === 'exclude' ? keys.some((key) => !targetValues.has(key)) : keys.some((key) => targetValues.has(key));
     };
   }
   if (mode === 'exclude') {
-    return (row) => !targetValues.has(String(getCellValue(row, column) ?? ''));
+    return (row) => !targetValues.has(valueText(getCellValue(row, column)));
   }
-  return (row) => targetValues.has(String(getCellValue(row, column) ?? ''));
+  return (row) => targetValues.has(valueText(getCellValue(row, column)));
 };
 
 // 追加(filter-ext D): dateSet の set 照合です。生値ではなく正規化日付キー(toDateSetKey)で
@@ -916,7 +922,7 @@ export const compileSingleColumnFilter = <T extends object,>(
       if (parsed === null) {
         const needle = value.raw.toLowerCase();
         firstPredicate = (row) =>
-          String(getCellValue(row, column) ?? '')
+          valueText(getCellValue(row, column))
             .toLowerCase()
             .includes(needle);
       } else {
@@ -988,11 +994,11 @@ export const compileSingleColumnFilter = <T extends object,>(
         return (row) => {
           const cellValue = getCellValue(row, column);
           const keys = toFilterMembershipKeys(cellValue);
-          return keys === null ? String(cellValue ?? '') === expectedValue : keys.includes(expectedValue);
+          return keys === null ? valueText(cellValue) === expectedValue : keys.includes(expectedValue);
         };
       }
       return (row) =>
-        String(getCellValue(row, column) ?? '') === expectedValue;
+        valueText(getCellValue(row, column)) === expectedValue;
     }
 
     // 追加(記述子化 / text・date): 部分一致です(旧 text/date と等価)。date は現状 text と
@@ -1018,12 +1024,12 @@ export const compileSingleColumnFilter = <T extends object,>(
           const cellValue = getCellValue(row, column);
           const texts = resolveMultiSelectConditionTexts(column, cellValue, row);
           return texts === null
-            ? String(cellValue ?? '').toLowerCase().includes(normalizedFilter)
+            ? valueText(cellValue).toLowerCase().includes(normalizedFilter)
             : texts.some((text) => text.toLowerCase().includes(normalizedFilter));
         };
       }
       return (row) =>
-        String(getCellValue(row, column) ?? '')
+        valueText(getCellValue(row, column))
           .toLowerCase()
           .includes(normalizedFilter);
     }
@@ -1035,7 +1041,7 @@ export const compileSingleColumnFilter = <T extends object,>(
         .trim()
         .toLowerCase();
       return (row) =>
-        String(getCellValue(row, column) ?? '')
+        valueText(getCellValue(row, column))
           .toLowerCase()
           .includes(needle);
     }
@@ -1064,7 +1070,7 @@ export const rowMatchesGlobalText = <T extends object,>(
   const columnCount = columns.length;
   for (let c = 0; c < columnCount; c += 1) {
     const value = getCellValue(row, columns[c]);
-    if (String(value ?? '').toLowerCase().includes(normalizedNeedle)) {
+    if (valueText(value).toLowerCase().includes(normalizedNeedle)) {
       return true;
     }
   }
@@ -1109,7 +1115,7 @@ export const toGlobalFilterColumns = <T extends object,>(
           const editor = resolveColumnEditor(column, row);
           if (dateTime && editor?.type === 'datetime') {
             const text = formatDateTimeText(value, editor.defaultTime);
-            return text === undefined ? value : `${String(value ?? '')}\u0000${text}`;
+            return text === undefined ? value : `${valueText(value)}\u0000${text}`;
           }
           if (!multi || !isMultiSelectCell(column, row)) {
             return value;
@@ -1124,7 +1130,7 @@ export const toGlobalFilterColumns = <T extends object,>(
       getValue: (row: T) => {
         const value = getCellValue(row, column);
         const text = format({ value, row, column });
-        return match === 'both' ? `${String(value ?? '')}\u0000${text}` : text;
+        return match === 'both' ? `${valueText(value)}\u0000${text}` : text;
       },
     };
   });

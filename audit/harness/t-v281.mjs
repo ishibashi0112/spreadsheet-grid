@@ -417,5 +417,72 @@ if (!SUPPORTS.cdp) {
   noErrors('constructor などの名前の列', pageErrors);
   await close();
 }
+{
+  // A1-02 / A1-03: 文字にできない値と null の行。
+  const { page, pageErrors, close } = await open('basic', { query: 'n=20' });
+  await page.evaluate(() => {
+    const rows = window.__rows().slice();
+    rows[2] = { ...rows[2], note: Object.create(null) };
+    rows[4] = null;
+    window.__setProps({ rowKeyGetter: (row, index) => row?.id ?? `n${index}` });
+    window.__setRows(rows);
+  });
+  await waitIdle(page, 200);
+  await cell(page, 1, 'name').click();
+  await cell(page, 6, 'price').click({ modifiers: ['Shift'] });
+  await waitIdle(page, 200);
+  check('文字にできない値と null の行: 範囲を選べる', (await page.evaluate(() => window.__grid.getSelection()?.range?.end.row)) === 6);
+  noErrors('文字にできない値と null の行', pageErrors);
+  await close();
+}
+{
+  // V4-02: 表を含む一部だけの全画面。
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30' });
+  await page.evaluate(() => {
+    const wrapper = document.querySelector('.ssg-root').parentElement;
+    document.addEventListener('click', () => wrapper.requestFullscreen?.().catch(() => {}), { once: true, capture: true });
+  });
+  await cell(page, 2, 'name').click();
+  await waitIdle(page, 600);
+  if (!(await page.evaluate(() => document.fullscreenElement !== null))) {
+    skip('一部だけの全画面: メニューが全画面の要素の中', 'このブラウザでは全画面にできない');
+  } else {
+    await cell(page, 3, 'name').click({ button: 'right' });
+    await waitIdle(page, 300);
+    const inside = await page.evaluate(() => {
+      const menu = document.querySelector('[role=menu]');
+      if (menu === null || !document.fullscreenElement.contains(menu)) return false;
+      const rect = menu.getBoundingClientRect();
+      return menu.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 12));
+    });
+    check('一部だけの全画面: メニューが全画面の要素の中で見える', inside);
+  }
+  noErrors('一部だけの全画面', pageErrors);
+  await close();
+}
+{
+  // V4-04: 右から左に書くページ。
+  const { page, pageErrors, close } = await open('basic', { query: 'n=30' });
+  await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+  await waitIdle(page, 300);
+  const from = await cell(page, 1, 'name').boundingBox();
+  const to = await cell(page, 3, 'price').boundingBox();
+  check('dir="rtl": 列は左から右', from.x < to.x, `${from.x} / ${to.x}`);
+  await page.mouse.move(from.x + 10, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 10, to.y + 8, { steps: 6 });
+  await page.mouse.up();
+  await waitIdle(page, 200);
+  const range = await page.evaluate(() => {
+    const { start, end } = window.__grid.getSelection().range;
+    return [start.row, start.col, end.row, end.col].join();
+  });
+  const expected = await page.evaluate(() =>
+    [1, window.__grid.getColIndex('name'), 3, window.__grid.getColIndex('price')].join(),
+  );
+  check('dir="rtl": 引いた範囲を選ぶ', range === expected, `${range} / ${expected}`);
+  noErrors('dir="rtl"', pageErrors);
+  await close();
+}
 
 summary();

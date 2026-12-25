@@ -68,6 +68,7 @@ import { getCellValue } from '../utils/permissions';
 import { formatCellText } from './cellText';
 import { mayBeMultiSelectColumn, resolveMultiSelectChipLabels } from './multiSelect';
 import { resolveColumnEditor } from './columnEditor';
+import { valueText } from '../utils/valueText';
 
 // ── レイアウト定数(GridBodyLayer / GridHeaderRow の style と同期) ──
 // セル: padding '0 10px'(=20) + borderRight 1px、box-sizing: border-box。
@@ -475,7 +476,7 @@ export function createColumnWidthAccumulator<T extends object>(
           ? aggregateLabelOf(aggregate)
           : multiSelectColumn[ci]
             ? formatCellText(columns[ci], getCellValue(row, columns[ci]), row)
-            : String(getCellValue(row, columns[ci]) ?? '');
+            : valueText(getCellValue(row, columns[ci]));
       if (rawText === '') {
         continue;
       }

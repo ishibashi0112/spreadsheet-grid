@@ -83,4 +83,16 @@ describe('truncateFilterByValueLabel', () => {
     expect(truncateFilterByValueLabel('品番品番 item-0001234')).toBe('品番品番 item-000123…');
     expect(truncateFilterByValueLabel('a\nb')).toBe('a b');
   });
+
+  it('前後に空白のある値でも、押した行が残る(2.8.0 の総点検 V2-06)', () => {
+    const values = [' 東京', '東京', '東京 ', '\u3000東京', '東京都', 'Tokyo ', ''];
+    for (const value of values.slice(0, 4)) {
+      const descriptor = buildFilterByValueDescriptor('text', value)?.descriptor as ColumnFilterValue;
+      expect(matching(values, descriptor)).toEqual([' 東京', '東京', '東京 ', '\u3000東京']);
+    }
+    expect(matching(values, buildFilterByValueDescriptor('text', 'Tokyo ')?.descriptor as ColumnFilterValue)).toEqual(['Tokyo ']);
+    // 条件が 2 つのときの「等しい」も同じです。
+    const two = { kind: 'text', value: '東京', mode: 'equals', second: { join: 'or', condition: { mode: 'equals', value: 'Tokyo' } } };
+    expect(matching(values, two as ColumnFilterValue)).toEqual([' 東京', '東京', '東京 ', '\u3000東京', 'Tokyo ']);
+  });
 });

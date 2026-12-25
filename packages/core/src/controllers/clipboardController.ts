@@ -57,6 +57,7 @@ import { isSyntheticColumnKey } from '../logic/detailRow';
 import type { RangeJoinPlan, RangeRun } from '../logic/multiRangeSelection';
 import type { RangeFillParams } from '../logic/multiRangeWrites';
 import { isEditingAtEvent, readLiveUiState } from './liveUiState';
+import { valueText } from '../utils/valueText';
 
 export type ClipboardEventLike = {
   clipboardData: { getData: (type: string) => string } | null;
@@ -871,7 +872,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
           }
           continue;
         }
-        if (!Object.is(parsed, value) && (typeof parsed === 'object' || String(parsed) !== String(value))) {
+        if (!Object.is(parsed, value) && (typeof parsed === 'object' || valueText(parsed) !== valueText(value))) {
           return false;
         }
       }

@@ -62,6 +62,7 @@ import {
 import { getActiveElement } from '../utils/shadowDom';
 import { getSelectableRowCount } from '../logic/newRow';
 import { formatCellText } from '../logic/cellText';
+import { valueText } from '../utils/valueText';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -179,7 +180,7 @@ const formatPreview = <T extends object,>(column: GridColumn<T>, row: T | undefi
     try {
       return column.valueFormatter({ value, row: row as T, column });
     } catch {
-      return String(value ?? '');
+      return valueText(value);
     }
   }
   // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
@@ -904,6 +905,10 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       args = next;
       if (drag !== null && (!next.enabled || next.editing || !isDragStillValid(next))) {
         endDrag(false);
+      }
+      // 追加(2.8.1 / V4-01): <Activity> で隠して見せると、dispose で record を捨てたボタンだけが残ります。押しても効かないので消します。
+      if (record === null && store.getSnapshot().status === 'filled') {
+        hideChip();
       }
       validateRecord(next);
     },

@@ -11,6 +11,7 @@
 //     比べます(並びの違いだけは同じ)。
 import type { GridColumn, GridColumnEditor, GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { hasRowEditor, resolveColumnEditor, resolveStaticColumnEditor } from './columnEditor';
+import { valueText } from '../utils/valueText';
 
 export const DEFAULT_MULTI_SELECT_SEPARATOR = '、';
 // エディタの一覧で見せる候補の行の数(下に操作の案内の 1 行を足して、ほかの select の一覧と同じ 8 行の高さ)。
@@ -60,7 +61,7 @@ export const toMultiSelectValues = (value: unknown): readonly string[] => {
     return EMPTY_VALUES;
   }
   if (!Array.isArray(value)) {
-    return [String(value)];
+    return [valueText(value)];
   }
   let clean = true;
   for (const item of value) {
@@ -75,7 +76,7 @@ export const toMultiSelectValues = (value: unknown): readonly string[] => {
   const out: string[] = [];
   for (const item of value) {
     if (item !== null && item !== undefined && item !== '') {
-      out.push(String(item));
+      out.push(valueText(item));
     }
   }
   return out;

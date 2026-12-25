@@ -44,6 +44,7 @@ import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { useGridLocaleText } from '../hooks/useGridLocaleText';
+import { valueText } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/valueText';
 
 // 追加(dogfood DF-13): PageUp / PageDown で動かす候補の数です。
 const SELECT_PAGE_STEP = 8;
@@ -341,7 +342,7 @@ export function SelectCellEditor({
   };
 
   const highlightedOption = options[highlight];
-  const shownText = highlightedOption?.label ?? String(value ?? '');
+  const shownText = highlightedOption?.label ?? valueText(value);
 
   // 追加(1.0.2 / C-05): 名前の先頭を見せます(細い列で入力欄が末尾までスクロールしていた)。変換中は触りません。
   useIsomorphicLayoutEffect(() => {
@@ -433,7 +434,7 @@ export function SelectCellEditor({
                     option,
                     index,
                     active: index === highlight,
-                    selected: option.value === String(value ?? ''),
+                    selected: option.value === valueText(value),
                     match: null,
                   });
                   const custom = content !== undefined;

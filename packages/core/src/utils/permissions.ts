@@ -81,6 +81,11 @@ export const isViewCellEditable = <T extends object,>(
 
 // 追加: 列定義からセル値を取り出します。getValue 未指定時は key ベースで取得します。
 export const getCellValue = <T extends object,>(row: T, column: GridColumn<T>): unknown => {
+  // 追加(2.8.1 / 2.8.0 の総点検 A1-03): rows に null / undefined が混ざった表(型の上では渡せない)で画面が落ちないように、
+  //   その行は中身の無い行として読みます。
+  if (row === null || row === undefined) {
+    return undefined;
+  }
   if (column.getValue) {
     return column.getValue(row);
   }

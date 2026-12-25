@@ -11,6 +11,7 @@ import type { GridLocaleText } from '../model/gridTypes.core';
 import { groupIndexOfOrderValue, isGroupOrderValue } from './grouping';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 import { formatCellClipboardText } from './selectLabels';
+import { valueText } from '../utils/valueText';
 
 // 追加(英語対応): 小計の行の自分の段の文字(「関東 小計」= localeText の exportSubtotal)と空白のグループの名前(blank)。
 export type GroupExportLocaleText = Pick<GridLocaleText, 'exportSubtotal' | 'blank'>;
@@ -33,7 +34,7 @@ type GroupSubtotalLineParams<T extends object> = {
 // 小計の行の 1 行。values は生の値(getExportData の value)、texts は文字(CSV / getExportData の text)です。
 export type GroupSubtotalLine = { values: unknown[]; texts: string[] };
 
-const cellText = (value: unknown): string => (value == null ? '' : String(value));
+const cellText = (value: unknown): string => (value == null ? '' : valueText(value));
 
 // 表示順の index → 小計の行(列順)。グループ行でなければ undefined。行は使うときに組み立てます。
 export const createGroupSubtotalLineGetter = <T extends object,>({

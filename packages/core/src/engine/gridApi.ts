@@ -926,6 +926,10 @@ export const createGridApi = <T extends object,>(
   //   呼ぶと、クランプで無い 1 行目が選ばれ(バーに「F1」「1 セル」)、getSelection() が存在しない行を返していた。
   const hasNoCells = (s: GridApiArgs<T>) => fullRowCount(s) <= 0 || s.orderedColumns.length === 0;
 
+  // 追加(2.8.1): 数でない番号(NaN)は 0、小数は切り捨てて読みます。NaN のまま選ぶと枠の位置が決まらず、セルの結合のある表では
+  //   結合を含むように広げる処理が終わらずにページが固まっていました(FX-1)。
+  const toCellIndex = (index: number): number => Math.trunc(index) || 0;
+
   // 変更(1.15.0 / ページ送り): 行は通し番号の行の数で寄せます(ページ送りが無ければ viewRowCount と同じ)。
   const clampCellCoord = (cell: CellCoord): CellCoord => {
     const s = args;
@@ -933,8 +937,8 @@ export const createGridApi = <T extends object,>(
       return cell;
     }
     return {
-      row: Math.min(Math.max(cell.row, 0), Math.max(fullRowCount(s) - 1, 0)),
-      col: Math.min(Math.max(cell.col, 0), Math.max(s.orderedColumns.length - 1, 0)),
+      row: Math.min(Math.max(toCellIndex(cell.row), 0), Math.max(fullRowCount(s) - 1, 0)),
+      col: Math.min(Math.max(toCellIndex(cell.col), 0), Math.max(s.orderedColumns.length - 1, 0)),
     };
   };
 

@@ -8,6 +8,7 @@ import { compareSortValues } from './sorting';
 import { accumulateBuiltinAgg, createBuiltinAggAccumulator, finalizeBuiltinAgg, isBuiltinAggFuncName, type BuiltinAggAccumulator } from './aggregation';
 import { formatCellText } from './cellText';
 import type { GroupTree, GroupTreeNode } from './grouping';
+import { valueText } from '../utils/valueText';
 
 // 空白グループの表示ラベルです。
 export const GROUP_EMPTY_LABEL = '(空白)';
@@ -25,7 +26,7 @@ export const resolveGroupLabel = <T extends object,>(column: GridColumn<T>, valu
   if (option === 'formatted' || Array.isArray(value)) {
     return formatCellText(column, value, row);
   }
-  return String(value);
+  return valueText(value);
 };
 
 // グループ値の bucket 文字列です(同一グループ判定のキー)。型タグは String() で衝突する
@@ -44,7 +45,7 @@ const encodeScalarBucket = (raw: unknown): string => {
         : type === 'string'
           ? 's'
           : 'o';
-  return `${tag}:${String(raw)}`;
+  return `${tag}:${valueText(raw)}`;
 };
 
 const encodeGroupBucket = (raw: unknown): string => {

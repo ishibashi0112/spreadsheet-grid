@@ -5,6 +5,7 @@
 import { STRING_COLLATOR } from './sorting';
 import type { GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { labelOfMultiSelectValue, orderMultiSelectValues, toFilterMembershipKeys } from './multiSelect';
+import { valueText } from '../utils/valueText';
 
 // 候補の最小型です。view 層の ColumnFilterPopoverOption と構造的に同一で相互代入可能ですが、
 //   logic -> view の依存を作らないため別定義にします。
@@ -53,7 +54,7 @@ export const createSelectOptionsAccumulator = (
     collect(rawValue: unknown): void {
       const keys = multiOptions === undefined ? null : toFilterMembershipKeys(rawValue);
       if (keys === null) {
-        add(String(rawValue ?? ''));
+        add(valueText(rawValue));
         return;
       }
       for (const key of keys) {

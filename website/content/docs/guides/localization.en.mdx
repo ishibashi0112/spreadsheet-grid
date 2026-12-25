@@ -111,6 +111,10 @@ let grid!: SpreadsheetGridHandle<Row>;
 <SpreadsheetGrid ref={grid} columns={columns} rows={rows()} localeText={localeTextEn} />
 ```
 
+## Right-to-left pages
+
+The table is always laid out left to right, even on pages with `dir="rtl"` (since 2.8.1). Column positions and selection are measured from the left edge, and there's no setting to lay it out right to left. To change the direction of the text inside cells, write `direction: 'rtl'` in the column's `cellStyle`.
+
 ## Key list
 
 The list of keys with their default (Japanese) and English values is in the API reference.
