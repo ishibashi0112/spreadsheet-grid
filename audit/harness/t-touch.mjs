@@ -432,10 +432,11 @@ part('マウスで引いていない向き', async (name) => {
     await page.waitForTimeout(120);
     return during;
   };
-  const key = await alignRight(page, 10);
+  // 流れ始める幅(24px)の中で、WebKitGTK の浮いたスクロールバー(端から約 20px)を避けた所にそろえる。
+  const key = await alignRight(page, 22);
   const from = await scrollLeftOf(page);
   const box = await cell(page, 3, key).boundingBox();
-  const start = { x: box.x + box.width - 4, y: box.y + box.height / 2 }; // 端から 14px の所
+  const start = { x: box.x + box.width - 1, y: box.y + box.height / 2 }; // 端から 23px の所
   const moved = await drag(start, { x: start.x, y: start.y + 90 }, 500);
   const range = await selection(page);
   check(`${name}(範囲): 端の近くからまっすぐ下へ引いても横へ動かず、同じ列だけを選ぶ`, from > 0 && moved === from && range.split('-')[0].split(',')[1] === range.split('-')[1].split(',')[1], [from, moved, range]);
@@ -445,7 +446,7 @@ part('マウスで引いていない向き', async (name) => {
   const filled = await drag(mark, { x: mark.x, y: mark.y + 60 }, 500);
   const after = await selection(page);
   check(`${name}(フィル): まっすぐ下へ引いても横へ動かず、同じ列だけに埋める`, filled === from && after.split('-')[0].split(',')[1] === after.split('-')[1].split(',')[1], [from, filled, after]);
-  const outside = await drag({ x: box.x + 12, y: start.y }, { x: box.x + box.width + 8, y: start.y }, 500);
+  const outside = await drag({ x: box.x + 12, y: start.y }, { x: box.x + box.width + 16, y: start.y }, 500);
   check(`${name}(範囲): 右の端へ引いたら横へ流れる`, outside > from, [from, outside]);
   await finish(name, opened);
 });
