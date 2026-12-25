@@ -63,7 +63,7 @@ import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/inter
 import type { CellSpanLayout, RowCellSpans } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { GridPaneKind } from './GridHeaderRow';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
-import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
+import { isForeignEventOf, isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
 import { NEW_ROW_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 // 追加(UI CSS移行): className 合成ヘルパー。
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -808,6 +808,9 @@ function GridBodyRowInner<T extends object>({
               if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle, .ssg-tree-toggle')) {
                 return;
               }
+              if (isForeignEventOf(event.currentTarget, event.target)) {
+                return;
+              }
               onCellPointerDown({ row: rowIndex, col: colIndex }, event);
             }}
             onPointerEnter={(event) =>
@@ -815,12 +818,17 @@ function GridBodyRowInner<T extends object>({
             }
             // 追加(G-1): click は押した位置と離した位置が同じセルのときだけここへ届きます(別のセルで離すと共通の
             //   親で発火する)ため、範囲選択のドラッグはクリック扱いになりません。左ボタンのみ(仕様)。
-            onClick={(event) =>
-              onCellClick({ row: rowIndex, col: colIndex }, event.nativeEvent)
-            }
-            onDoubleClick={(event) =>
-              onCellDoubleClick({ row: rowIndex, col: colIndex }, event.nativeEvent)
-            }
+            // 変更(2.9.0 の見直し / V4-05): セルの中に置いた別のグリッド(とそのポップアップ)のクリックでは、外側の表の通知と編集開始をしません。
+            onClick={(event) => {
+              if (!isForeignEventOf(event.currentTarget, event.target)) {
+                onCellClick({ row: rowIndex, col: colIndex }, event.nativeEvent);
+              }
+            }}
+            onDoubleClick={(event) => {
+              if (!isForeignEventOf(event.currentTarget, event.target)) {
+                onCellDoubleClick({ row: rowIndex, col: colIndex }, event.nativeEvent);
+              }
+            }}
             style={{
               // 追加(slot-props): スロット / 行 / セルの style を先に展開し、座標 / 寸法はグリッドが後勝ち。
               ...slots?.bodyCell?.style,

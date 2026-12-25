@@ -225,7 +225,8 @@ export function FilterDateField(props: FilterDateFieldProps) {
                 class="ssg-dp-nav-title"
                 // 年の段が一番上なので、それより上へは行けません。
                 disabled={view() === 'years'}
-                aria-label={texts().calendarChangeView}
+                // 変更(2.9.0 / V4-07): 見えている年月を名前の先に入れます(名前だけの読み上げで、いまの年月が分からなかった)。
+                aria-label={`${navTitle()} ${texts().calendarChangeView}`}
                 {...press(controller.drillUp)}
               >
                 {navTitle()}

@@ -7,6 +7,8 @@ Columns are editable by default (omitting `editable` = editable. To stop editing
 
 Columns with only `getValue` and no `setValue` (computed columns) are also editable by default; the committed value is just added to the row as `row[key]`, and the display (`getValue`) doesn't change. Make computed columns `editable: false`, or write back to the source field with `setValue` (in development, a console.warn tells you once per column that added a property the row didn't have).
 
+For where to keep edited rows and how to save them to a server, see [Holding and saving data](/en/docs/guides/data-ownership).
+
 For tables where you edit the fields of a row together and decide them with "Save" / "Cancel", use `editMode="row"` ([Row editing](/en/docs/guides/row-editing)).
 
 ## Demo
@@ -226,6 +228,7 @@ When the row being edited moves through sorting or rows added above, the editor 
 - text / number / date editors write the unfinished input. Custom editors write the value if the input's `onBlur` calls `ctx.commit` (when filtering shrinks the table and no row remains at the editing position, the editor may be removed before `onBlur` and nothing is written); select cancels.
 - Rows that can't be written (`canEditCell` is `false`; the position passed is the one before it left) and values validation rejects aren't written.
 - When `rows` is replaced by other rows and the row being edited is gone (looked up by row key), and with serverSide, the edit is cancelled.
+- When an edit ends without its unfinished input being written, a notice appears near the cell: "The cell being edited can no longer be written, so your input was discarded" (since 2.9.0; `editDiscarded` in `localeText`).
 
 Up to 1.2.x, the edit ended silently (the unfinished input was discarded), and focus fell to the page's `body`, where keys didn't work.
 
@@ -278,7 +281,7 @@ In tables whose values change while sorted (a stock board sorted by largest dail
 - When the followed row disappears or is hidden by a filter, the cell stays at its position. It doesn't move while dragging a selection, and follows on release.
 - To follow through rows being added / removed too, write `rowKeyGetter` (without it, row keys are positions in `rows`, so removing a row above makes the same key point at another row).
 - `onActiveCellChange` isn't called when only the position moves (only when the cell itself moves).
-- Only for tables given `rows` (clientSide). With serverSide, sorting happens on the server and the order doesn't change until refetched, so the cell stays at its position. A cell being edited follows its row even by default.
+- In serverSide tables, the grid looks for the row with the same key among the loaded rows after a refetch and follows it (since 2.9.0). When the row moved to a part that isn't loaded yet, the cell stays at its position. A cell being edited follows its row even by default.
 - When you edit and commit the sort column and that row moves, `Enter` goes to the row that was below in the order before the commit, and `Tab` goes to the next cell of the edited row (so the row you keep entering doesn't jump). With the default `'position'`, it goes below / beside that position in the order after the commit.
 
 ## Validation

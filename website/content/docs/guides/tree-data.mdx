@@ -131,6 +131,7 @@ grid.setTreeRowOpen('sales', false);
 {
   key: 'rate',
   title: '達成率',
+  width: 120,
   getValue: (row) => (row.budget ? row.actual / row.budget : null),
   aggFunc: ({ rows }) => {
     const budget = rows.reduce((sum, row) => sum + (row.budget ?? 0), 0);
@@ -174,6 +175,7 @@ const wouldCycle = (byId: Map<string, Employee>, id: string, parentId: string | 
 {
   key: 'managerId',
   title: '上司',
+  width: 120,
   editable: true,
   validate: ({ row, value }) =>
     wouldCycle(byId, row.id, (value as string | null) ?? null) ? '部下を上司にはできません' : true,

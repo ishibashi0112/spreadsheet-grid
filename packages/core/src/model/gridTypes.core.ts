@@ -70,6 +70,9 @@ export type RowModel<T extends object> = {
   //   最小・最大が、変わった行の区切りだけを数え直すのに使います(logic/conditionalFormat)。入力行の包みはそのまま渡し(入力行は
   //   getRow が undefined)、行の編集の下書きを重ねた包み・ページの包みは渡しません。グリッドの内部の口です。
   flatSource?: { readonly rows: readonly T[]; readonly order: Int32Array } | undefined;
+  // 追加(2.9.0): serverSide の行モデルだけが持つ、読み込んだ行の口です(行のキー → 表示の番号。読み込んでいなければ -1。読んだ行だけを
+  //   見るので、100 万行の表でもすぐ返る)と、いま取得中か。グリッドの内部の口です。
+  loaded?: { findViewIndex: (rowKey: GridRowKey) => number; isLoading: () => boolean } | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
@@ -2722,7 +2725,9 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
   /**
    * 行グルーピングのグループ行の見出しの文字(1.1.0 から)。`'value'` は値の文字(1.0 までと同じ)、
    * `'formatted'` は列の `valueFormatter`(セルと同じ表示名。無ければ値の文字)、
-   * 関数はその返り値(`row` はそのグループの最初の行)。空白のグループは「(空白)」のまま。
+   * 関数はその返り値(`row` はそのグループの最初の行)。値がオブジェクト(`{ id, name }`)の列は、
+   * この見出しの文字(`'value'` のときも `valueFormatter` の文字)でグループを分けます(2.9.0 から)。
+   * 空白のグループは「(空白)」のまま。
    * エクスポートの小計の行の見出しはコピーと同じ規則(`formatClipboardValue`)。
    * 詳細は「値と表示名が別の列」節。
    *
@@ -3748,6 +3753,8 @@ export type GridLocaleText = {
   /** 行を読み込んでいる間(Solid 版で非同期の行を取り直して待っている間、serverSide の `serverSideRefetch: 'keep'` の取り直しの間)に始めた・開いていた入力を取り消したとき、セルの近くに出す案内(2.0.2 から)。既定 `行を読み込んでいるため、入力を取り消しました`、英語 `The rows are loading, so the input was canceled.`。 */
   editCanceledWhileLoading: string;
   typingStopped: string;
+  // 追加(2.9.0): 編集していた行が無くなった・編集できなくなったために、打ちかけの値を書けなかったときの案内。
+  editDiscarded: string;
   /** serverSide の読み込みに失敗したときのバー。既定 `行の取得に失敗しました({count} ブロック)`、英語は数で変わる(関数)。 */
   loadFailed: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の × の読み上げの名前。既定 `エラー通知を閉じる`、英語 `Dismiss the error`。 */
@@ -6650,7 +6657,7 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //   (.ssg-body-cell--readonly)は常時付与されるため、利用側 CSS のフックとして使えます。
   /**
    * readonly セルの組み込み淡色表示(背景 + 文字色)を有効化。`false` でもセマンティッククラス
-   * `.ssg-body-cell--readonly` は常時付与され、利用側 CSS のフックに使える。
+   * `.ssg-body-cell--readonly` は範囲選択に入っていないセルに付き、利用側 CSS のフックに使える。
    *
    * @defaultValue `false`
    */
@@ -7258,7 +7265,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 未ロード行 / 合成列)へ移ったときは `null`。行キー・列キー・位置(`rowIndex` / `colIndex`)
    * がすべて同じなら呼ばれない(同じセルへの再設定)。座標が同じでも、
    * ソートなどでその位置の行が変われば呼ばれる(`activeCellFollows: 'row'` では、
-   * 並びが変わってアクティブセルが行に付いて動いただけのときは呼ばれない)。
+   * 並びが変わってアクティブセルが行に付いて動いただけのときは呼ばれない。serverSide
+   * の取り直しでは、行が届くまでの間に `null` で 1 回、届いて付いていったときに 1 回呼ばれる)。
    * 初回マウントでは呼ばれない。通知はペイント後(クリックでは `onCellClick` より先)。
    * インライン関数可。
    */
@@ -7278,9 +7286,11 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 追う行が消えた・絞り込みで隠れたときは位置に残る。選択のドラッグ中は動かさず、
    * 離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは
    * `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange`
-   * は位置だけ動いたときは呼ばれない。clientSide だけ(serverSide は取り直すまで並びが変わらないので
-   * `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。
-   * `rowKeyGetter` が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、
+   * は位置だけ動いたときは呼ばれない。serverSide では、
+   * 取り直した後に読み込んだ行の中で同じキーの行を探し、見つかれば付いていき、
+   * 無ければ位置に残る(2.9.0 から。それまでは `'position'` のまま)。
+   * 編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。`rowKeyGetter`
+   * が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、
    * 並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、
    * `Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。
    *

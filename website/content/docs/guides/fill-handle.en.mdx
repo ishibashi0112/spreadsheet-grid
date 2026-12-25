@@ -66,8 +66,12 @@ It's decided per column (when dragging up or down) / per row (when dragging left
 | `'1.50', '1.75'` (strings) | Series | `'2.00', '2.25' …` (stay strings; decimal places match the most in the originals) |
 | `2026-11-02` | Series | `2026-11-03, 2026-11-04 …` (keeps the format) |
 | `2026-01-15, 2026-02-15` | Series | `2026-03-15, 2026-04-15 …` (monthly when the day is the same) |
+| `2026-01-31, 2026-02-28` | Series | `2026-03-31, 2026-04-30 …` (month ends stay month ends; when only the short month falls on its last day, as in `2026-01-30, 2026-02-28`, the next is `2026-03-30`; when the day is the same, as in `2026-04-30, 2026-06-30`, that day is kept: `2026-08-30`. Since 2.9.0) |
 | `月` / `Mon` / `1月` / `Jan` | Series | `火, 水 …` / `Tue, Wed …` / `2月, 3月 …` (wraps around) |
 | `LOT-001` | Series | `LOT-002, LOT-003 …` (keeps the zero-padding width) |
+| `第1回` ("No. 1" in Japanese) | Series | `第2回, 第3回 …` (since 2.9.0) |
+| `10kg` | Copy | `11kg, 12kg …` (`Ctrl` / `⌘`). Two or more, such as `1kg, 3kg`, give `5kg, 7kg …` by default (since 2.9.0; text with decimals or thousands separators, such as `1.5kg` or `1,000 yen`, is copied) |
+| `'2', '1'` (strings) | Series | `'0', '-1' …` (since 2.9.0; zero-padded numbers such as `003, 002` don't go negative: `001, 000, 001 …`) |
 | `09:00` (a time editor column) | Series | `10:00, 11:00 …` (one value goes by 1 hour; two or more follow a line in minutes, `09:00, 09:15` → `09:30`; wraps within 0:00–23:59. Since 1.11.0) |
 | `2026-12-02T09:00` (a datetime editor column) | Series | `2026-12-03T09:00 …` (one value goes by 1 day; when times match, the same rules as dates, otherwise a line in minutes. Since 1.11.0) |
 | `Cutting, Grinding, Inspection` | Copy | — |

@@ -160,9 +160,14 @@ grid.markChangesSaved({ rows: changes.rows.filter((change) => saved.has(change.r
 
 保存の応答の行・ほかの人の更新・取り直した行(Next.js の `router.refresh()` で届いた行など)を渡すと、渡した値がサーバーの今の値 = 保存済みの値になります。
 
-```ts
+```ts tab="React"
 const receiveFromServer = (serverRows: Product[]) => {
   gridRef.current?.applyRows(serverRows, { asSaved: true });
+};
+```
+```ts tab="Solid"
+const receiveFromServer = (serverRows: Product[]) => {
+  grid.applyRows(serverRows, { asSaved: true });
 };
 ```
 
@@ -172,10 +177,16 @@ const receiveFromServer = (serverRows: Product[]) => {
 - 保存を待つ間(送った後、応答の前)に届いた行も同じように渡せます。送ったセルは、届いた値が送った値と違えば未保存のまま残り、保存の応答で `markChangesSaved(changes)` を呼ぶと保存済みになります。
 - 返ったのが一部の行(保存した行だけ)なら、今の行に重ねて渡せます。渡した行のうち今の行と同じもの(`===`。返っていない行)はサーバーの値として扱わないので、待つ間に直したセル・足した行・消した行は未保存のまま残ります(1.10.0 から。1.9 までは重ねて渡すと、待つ間に直したセルも保存済みになっていました)。
 
-```ts
+```ts tab="React"
 const merge = (returned: Product[]) => {
   const byId = new Map(returned.map((row) => [row.id, row]));
   gridRef.current?.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
+};
+```
+```ts tab="Solid"
+const merge = (returned: Product[]) => {
+  const byId = new Map(returned.map((row) => [row.id, row]));
+  grid.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
 };
 ```
 

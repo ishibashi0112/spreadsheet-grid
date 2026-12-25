@@ -53,7 +53,7 @@
 | `height` | `number \| string` | `—` | The grid's explicit height. **What it measures depends on the kind of value**. ① A string containing `%` (`'100%'` / `'50%'` / `'calc(100% - 40px)'`): the height of **the whole grid**, including the top bar, filter chip bar and bottom bar. `'100%'` fits the grid into its parent, and what remains after the bars becomes the scroll area (`ssg-root--fill-height` is added to the root). This assumes the parent has a definite height; if the parent's height is `auto`, the grid grows to fit every row and virtualization doesn't work. ② A `number` (px) / a string without `%` (`'400px'` / `'50vh'` / `'calc(100vh - 120px)'`): the height of **the scroll area only** (the whole grid is taller by the bars). ③ Not given: the scroll area is as tall as its content, clipped by `maxHeight`. Setting `style={{ height }}` on the root alone doesn't size the scroll area, so set the height with this prop. |
 | `maxHeight` | `number \| string` | `—` (480px by default) | The maximum height of **the scroll area** (bars not included; the same whatever kind of `height` you use). The default of 480px applies **only when neither `height` nor `maxHeight` is given** (the original behavior). With a numeric `height`, the scroll area is `min(height, maxHeight)`; with a `%` `height`, `min(maxHeight, parent height − bars)` (if the parent is taller, the whole grid shrinks to the bars + `maxHeight`). |
 | `readOnly` | `boolean` | `false` | Disables editing for the whole grid. If it switches to `true` during an edit, the edit ends without being written when committed (`canEditCell` is also re-evaluated on commit). `ctx.setValue` in `renderCell` is not affected and can write even while `readOnly` (check `ctx.readOnly` and disable it yourself). Row drag reordering (`enableRowDrag`) is not affected either (it isn't a cell edit); to stop it, pass `enableRowDrag={!readOnly}`. |
-| `dimReadOnlyCells` | `boolean` | `false` | Enables the built-in dimmed look (background + text color) for readonly cells. Even with `false`, the semantic class `.ssg-body-cell--readonly` is always added, so you can hook your own CSS to it. |
+| `dimReadOnlyCells` | `boolean` | `false` | Enables the built-in dimmed look (background + text color) for readonly cells. Even with `false`, the semantic class `.ssg-body-cell--readonly` is added to cells outside the range selection, so you can hook your own CSS to it. |
 | `canEditCell` | `(rowIndex, colIndex, row, column, ctx) => boolean` | — | A per-cell gate for editing. `rowIndex` is the **view row index** (the displayed position after filtering / sorting), and the same value is passed on every path: display (the readonly look), starting an edit, committing, pasting, clearing with Delete and IME input. `ctx` (`CanEditCellContext`) is `{ sourceRowIndex, rowKey }` = the index in the original `rows` and the row key (the same basis as `cellClassName`'s ctx; in serverSide, `sourceRowIndex` equals the view index). Decide things that shouldn't move with sorting / filtering from `row` or `ctx.rowKey`. Rows appended by a paste are called with their position after being added and their index in the original `rows`. Note: up to v0.48, only clientSide pasting and Delete clearing passed the index in the original `rows`. |
 | `enableUndoRedo` | `boolean` | `true` | Undo / redo of grid edits (cell edits / pastes / `setValue` in `renderCell`). `Ctrl/Cmd+Z` = undo, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` = redo (also the handle's `undo()` / `redo()`). clientSide (`rows` + `onRowsChange`) only; disabled for serverSide (`dataSource`) / `readOnly` / when `onRowsChange` isn't given. The history keeps the "rows array before the change" as its difference from the newest array (the changed rows), so even on a 1-million-row table a change that keeps the row count, such as a cell edit or a paste, adds memory only for the rows it changed (changes that add or remove rows keep the whole array, as before). **It assumes the array received in `onRowsChange` is passed back to `rows` as the same reference** (rebuilding it with map and the like is treated as an outside change every time, and the history is cleared). When rows are replaced by something other than the grid (a direct setState in the parent and so on), the history is discarded automatically. Undoing typing inside an editor is left to the input's native undo (the grid's undo covers **committed edits**). |
 | `undoHistoryLimit` | `number` | `100` | The maximum number of undo steps kept. Older ones are discarded first. |
@@ -105,8 +105,8 @@
 | `onHoveredRowChange` | `(viewRowIndex: number \| null, ctx: { source: 'pointer' }) => void` | — | Reports changes of row hover (called even when uncontrolled). `viewRowIndex` is the view row index after filtering / sorting. Not called for the same value (pointerenter also fires when moving between cells of the same row). Use it to sync hover between several grids and the like. |
 | `onCellClick` | `(params: GridCellEventParams<T>) => void` | — | Called on a click on a data cell (a data row × one of your columns). Left button only, and only when the press and release happen on the same cell (a range selection drag doesn't count as a click). Called for readonly cells too, and clicks on elements inside the cell (checkboxes and the like) are reported as clicks on that cell. `params` is `GridCellRef<T>` (`{ row, rowKey, rowIndex, sourceRowIndex, column, columnKey, colIndex, value }`) + `event` (the standard DOM `MouseEvent`). Not called for column headers / row numbers / group rows / label rows / expanded rows / SSRM rows not loaded yet / synthetic columns (the expand toggle and the row drag handle). Inline functions are fine. Since 2.0.0, `Ctrl` (`⌘` on Mac) + click adds a range by default (`multiRangeSelection`), so tables that check `event.ctrlKey` / `event.metaKey` for their own handling write `multiRangeSelection={false}`. Details are in "Cell event callbacks". |
 | `onCellDoubleClick` | `(params: GridCellDoubleClickParams<T>) => void` | — | Called on a double click on a data cell (including a double tap on touch), before the default action (starting an edit if the cell is editable). Called for readonly cells too. `params.preventDefault()` stops the default action (`params.event.preventDefault()` doesn't). The cells covered are the same as `onCellClick`. Inline functions are fine. |
-| `onActiveCellChange` | `(cell: GridCellRef<T> \| null) => void` | — | Called when the active cell changes (whatever the cause: click / keys / `setActiveCell` and so on). `null` when there is no active cell anymore / it moved to something other than a data cell (a group row / label row / row not loaded / synthetic column). Not called when the row key, column key and position (`rowIndex` / `colIndex`) are all the same (setting the same cell again). Called when the coordinates are the same but the row at that position changed through sorting and the like (with `activeCellFollows: 'row'`, not called when the active cell just moved with its row after the order changed). Not called on the first mount. Called after paint (before `onCellClick` for clicks). Inline functions are fine. |
-| `activeCellFollows` | `'position' \| 'row'` | `'position'` (`'row'` with `changedOnly` in the diff view) | What the active cell does when the order changes (values changing while sorted, rows added / removed, row drag and so on) (since 1.2.0). `'position'` stays at the displayed position (the nth row) and points at whatever row comes to that position (the same as Excel; the same as up to 1.1). `'row'` follows the row you clicked (for tables whose values change while sorted, such as a stock ticker board). With `'row'`, a range within the active cell's row only (some columns of the same row / that row's row selection) moves with it, and a range spanning several rows is replaced by the single active cell when the rows inside the range change (so you never copy, delete or paste over rows you didn't mean to select. The same even if the active cell's row doesn't move; if only rows outside the range change, it stays). Ranges spanning every row (`Ctrl+A` and the like) and column selections stay. The table doesn't scroll (if the cell moves off screen, the arrow keys move to it). If the followed row disappears or is hidden by a filter, it stays at the position. It doesn't move while dragging a selection, and follows when released. Following through rows added / removed needs `rowKeyGetter` (without it the row key is the position in `rows`, so deleting a row above makes the same key point at another row). `onActiveCellChange` isn't called when only the position moved. clientSide only (serverSide doesn't reorder until a refetch, so it stays `'position'`). A cell being edited follows its row either way (with the active cell and the selection; on tables without `rowKeyGetter` it stays at its position when rows are added or deleted above). With `'row'`, when you edit and commit a cell in the sorted column and its row moves, `Enter` moves to the row that was below it in the order before the commit, and `Tab` to the next cell of the edited row (`'position'` moves below / next to that position in the order after the commit). |
+| `onActiveCellChange` | `(cell: GridCellRef<T> \| null) => void` | — | Called when the active cell changes (whatever the cause: click / keys / `setActiveCell` and so on). `null` when there is no active cell anymore / it moved to something other than a data cell (a group row / label row / row not loaded / synthetic column). Not called when the row key, column key and position (`rowIndex` / `colIndex`) are all the same (setting the same cell again). Called when the coordinates are the same but the row at that position changed through sorting and the like (with `activeCellFollows: 'row'`, not called when the active cell just moved with its row after the order changed; when serverSide refetches, it's called once with `null` until the row arrives and once when the active cell follows it). Not called on the first mount. Called after paint (before `onCellClick` for clicks). Inline functions are fine. |
+| `activeCellFollows` | `'position' \| 'row'` | `'position'` (`'row'` with `changedOnly` in the diff view) | What the active cell does when the order changes (values changing while sorted, rows added / removed, row drag and so on) (since 1.2.0). `'position'` stays at the displayed position (the nth row) and points at whatever row comes to that position (the same as Excel; the same as up to 1.1). `'row'` follows the row you clicked (for tables whose values change while sorted, such as a stock ticker board). With `'row'`, a range within the active cell's row only (some columns of the same row / that row's row selection) moves with it, and a range spanning several rows is replaced by the single active cell when the rows inside the range change (so you never copy, delete or paste over rows you didn't mean to select. The same even if the active cell's row doesn't move; if only rows outside the range change, it stays). Ranges spanning every row (`Ctrl+A` and the like) and column selections stay. The table doesn't scroll (if the cell moves off screen, the arrow keys move to it). If the followed row disappears or is hidden by a filter, it stays at the position. It doesn't move while dragging a selection, and follows when released. Following through rows added / removed needs `rowKeyGetter` (without it the row key is the position in `rows`, so deleting a row above makes the same key point at another row). `onActiveCellChange` isn't called when only the position moved. With serverSide, the grid looks for the row with the same key among the loaded rows after a refetch; if found it follows, otherwise it stays at the position (since 2.9.0; it stayed `'position'` before). A cell being edited follows its row either way (with the active cell and the selection; on tables without `rowKeyGetter` it stays at its position when rows are added or deleted above). With `'row'`, when you edit and commit a cell in the sorted column and its row moves, `Enter` moves to the row that was below it in the order before the commit, and `Tab` to the next cell of the edited row (`'position'` moves below / next to that position in the order after the commit). |
 | `enableColumnHeaderHover` | `boolean` | `true` | Faintly highlights the header cell on column header hover. |
 | `noMatchingRowsText` | `string` | `localeText`'s `noMatchingRows` (`'一致する行がありません'`) | The overlay text when filtering leaves 0 rows. In serverSide (`dataSource`), this shows for 0 results while column / global filters are applied, and `noRowsText` when they aren't. |
 | `noRowsText` | `string` | `localeText`'s `noRows` (`'表示する行がありません'`) | The text shown when rows is empty. |
@@ -553,7 +553,7 @@ List of keys (default and English):
 | `calendarClose` | `カレンダーを閉じる` | `Close calendar` | The calendar button (when open). |
 | `calendarPrevious` | `前へ` | `Previous` | Previous in the calendar. |
 | `calendarNext` | `次へ` | `Next` | Next in the calendar. |
-| `calendarChangeView` | `表示単位を切り替える` | `Change view` | The heading button of the calendar. |
+| `calendarChangeView` | `表示単位を切り替える` | `Change view` | The heading button of the calendar (changes the view). Its accessible name is the year and month shown, followed by this text (since 2.9.0; only this text before). |
 | `calendarBack` | `← 戻る` | `← Back` | Back in the calendar. |
 | `calendarToday` | `今日` | `Today` | Today in the calendar. |
 
@@ -614,6 +614,7 @@ List of keys (default and English):
 | `saveFailedCell` | `保存に失敗しました。値を戻しました` | `Couldn't save. The value was restored.` | The chip below a cell whose serverSide save failed (`showSaveStatus`). |
 | `editCanceledWhileLoading` | `行を読み込んでいるため、入力を取り消しました` | `The rows are loading, so the input was canceled.` | Notice shown near the cell when input started or open while rows are loading (in the Solid version while async rows are being refetched, and during a serverSide refetch with `serverSideRefetch: 'keep'`) is canceled (since 2.0.2). |
 | `typingStopped` | `編集していた行が動いたか無くなったため、続きの入力を止めました。セルを選び直してください` | `The row being edited moved or was removed, so further typing was stopped. Select a cell again.` | Notice shown near the cell when the row being typed into is removed from outside or replaced by another row (for example by a refetch): the keys that follow are stopped instead of going into the other row (since 2.8.1). Selecting a cell again allows typing. |
+| `editDiscarded` | `編集していたセルに書き込めなくなったため、入力を取り消しました` | `The cell being edited can no longer be written, so your input was discarded` | Notice shown near the cell when an edit ends without its unfinished input being written (the row being edited was removed, can no longer be written, and so on) (since 2.9.0). |
 | `loadFailed` | `行の取得に失敗しました({count} ブロック)` | (depends on the number) | The bar shown when serverSide loading fails. |
 | `dismissLoadError` | `エラー通知を閉じる` | `Dismiss the error` | The screen reader name of its ×. |
 | `saveFailed` | `変更の保存に失敗しました({count} 行)。値を元に戻しました` | (depends on the number) | The bar shown when a serverSide save fails. |
@@ -829,9 +830,9 @@ With `fillHandle`, a small square (the fill handle) appears at the bottom right 
 - **Default fill mode**: decided per column (when filling up / down) / per row (when filling left / right). Values whose progression is clear become a series; a single number, a single digits-only string and values without a progression are copied. Filling select editor columns up / down also copies (since 1.7.0; advancing `C-0005` would give a different option or a code that isn't an option). `Ctrl` / `⌘` switches this (a single number increases by 1). Dragging up / left continues backward (above `1, 2, 3` comes `0, -1 …`; a single original value steps back by 1, and dates go to the previous day).
 - **Series rules**:
   - Numbers: with two or more, continue along a least-squares line (for an arithmetic sequence, by its difference: `1, 3` → `5, 7`). Floating-point errors are rounded. Numeric strings (`'1.5'`) follow the same rule and return strings, with decimals matched to the most decimal places in the original values (`'1.50', '1.75'` → `'2.00', '2.25'`).
-  - Dates: `Date` and `'YYYY-MM-DD'` / `'YYYY/MM/DD'` strings (the format is kept). If the day is the same and the month difference is constant, by month (`2026-01-15, 2026-02-15` → `2026-03-15`; days that don't exist in a month are rounded to the month's end), otherwise by day (one day at a time for a single value).
+  - Dates: `Date` and `'YYYY-MM-DD'` / `'YYYY/MM/DD'` strings (the format is kept). If the day is the same and the month difference is constant, by month (`2026-01-15, 2026-02-15` → `2026-03-15`; days that don't exist in a month are rounded to the month's end; if all of them are month ends, they stay month ends: `2026-01-31, 2026-02-28` → `2026-03-31`; if the day is the same, as in `2026-04-30, 2026-06-30`, that day is kept: `2026-08-30`; month ends since 2.9.0), otherwise by day (one day at a time for a single value).
   - Weekday / month names: Japanese (`月` / `月曜` / `月曜日`, `1月`) and English abbreviated / full (`Mon` / `Monday`, `Jan` / `January`). English capitalization follows the last value.
-  - Strings ending in a number (`P-001`, `No.9`): when the prefix is the same, the trailing number advances. Zero padding keeps its width only when the last value starts with 0.
+  - Strings ending in a number (`P-001`, `No.9`): when the prefix is the same, the trailing number advances. Zero padding keeps its width only when the last value starts with 0. Since 2.9.0, text after the number also continues (`第1回` → `第2回`). Text starting with a number (`10kg`) is copied for a single value (`Ctrl` / `⌘` continues it) and continued for two or more (text with decimals or thousands separators, such as `1.5kg` or `1,000 yen`, is copied).
   - Times / date-times (time / datetime editor columns; since 1.11.0): a single time steps by 1 hour, two or more follow a line in minutes (`09:00, 09:15` → `09:30`, wrapping within 0:00-23:59). A single date-time steps by 1 day; if the times are all the same, the same rules as dates apply (including by month), otherwise a line in minutes. Unreadable text is copied. When filling left / right, only when the original columns are all of the same kind.
   - Original values that include empty cells, mixed types and booleans are always copied (dragging from empty cells empties the fill range, the same as Excel).
 - **The button after filling**: appears at the bottom right of the filled range. Pressing it opens a menu (series / copy cells), and choosing again rebuilds from the values before the fill (the history stays one entry = one undo goes back to before the fill). If columns / rows were filled in mixed modes, choosing one fills every column / row that way (values without a progression stay copies). When no values can form a series, "series" can't be chosen. When there is no room at the bottom right (the bottom of the table, the total row or the bottom of the visible area), it shows above the corner. It disappears when the selection changes, a cell's value changes from outside, the columns change, sorting / filtering / group open state changes, or editing starts.
@@ -1450,7 +1451,7 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
   rows={rows}
   onRowsChange={setRows}
   columns={[
-    { key: 'name', title: 'Name' },
+    { key: 'name', title: 'Name', width: 120 },
     { key: 'note', title: 'Note', width: 280, wrapText: true },
   ]}
   getRowHeight={getRowHeight}
@@ -2004,7 +2005,7 @@ The `ctx` of `renderFilter` (`GridFilterContext`):
 | `pinned` | `'left' \| 'right'` | undefined = center scrolling | Which side to pin the column to. While the total width of pinned columns (including the row number column) is too wide to leave 120px for the center, pinning is lifted for display only, first from the innermost right pinned columns, then from the innermost left pinned columns, and they scroll in the center (`pinned` in `columns` doesn't change, and they pin again when there is room; because at phone widths the right pinned columns overlapped the left ones and the center couldn't be seen; since 1.0.1). When the total column width is narrower than the table, right pinned columns sit right after the center columns, not at the table's right edge (to put them at the right edge, give one of the center columns `flex` to fill the leftover width). |
 | `rowGroup` | `boolean` | — | `true` makes this column a row grouping key (with several, the order in the `columns` array is the hierarchy order). When on, the group source columns leave the display and an auto group column (tree display) is inserted first. **clientSide only** (ignored in serverSide, with a development warning). In tables where any column has `rowGroup` written (including `false`), the column menu shows "この列でグループ化" (group by this column) / "グループ化を外す" (ungroup) (`onColumnsChange` is needed; shown not only on columns with `rowGroup` but on every column except those with aggregates and the last data column). Details in "Row grouping and aggregation (rowGroup / aggFunc)". |
 | `aggFunc` | `'sum' \| 'min' \| 'max' \| 'avg' \| 'count' \| GridAggFunc<T>` | — | This column's aggregate when grouping and in the total row (`totalRow`). The built-ins count only numbers and numeric strings (empty values, whitespace-only strings, `true` / `false`, `Date`, arrays and so on are excluded; `count` is the number of leaf rows below / in the total row, the number of target rows). A function gives a custom aggregate (its return value shows in group rows / the total row). With tree data (`treeData`), cells of this column in rows with children show the aggregate of the leaf rows below (since 1.9.0; see "Tree data (`treeData`)"). Ignored when there is no `rowGroup` column, `totalRow` or `treeData`. |
-| `groupLabel` | `'value' \| 'formatted' \| CellValueFormatter<T>` | `'value'` | The heading text of row grouping group rows (since 1.1.0). `'value'` is the value's text (the same as up to 1.0), `'formatted'` the column's `valueFormatter` (the same display name as cells; the value's text if none), and a function its return value (`row` is the group's first row). Blank groups stay "(空白)" (blank). Subtotal row headings in exports follow the same rules as copy (`formatClipboardValue`). Details in "Columns whose value and label differ". |
+| `groupLabel` | `'value' \| 'formatted' \| CellValueFormatter<T>` | `'value'` | The heading text of row grouping group rows (since 1.1.0). `'value'` is the value's text (the same as up to 1.0), `'formatted'` the column's `valueFormatter` (the same display name as cells; the value's text if none), and a function its return value (`row` is the group's first row). Columns whose values are objects (`{ id, name }`) are grouped by this heading text (by the `valueFormatter`'s text with `'value'` too; since 2.9.0). Blank groups stay "(空白)" (blank). Subtotal row headings in exports follow the same rules as copy (`formatClipboardValue`). Details in "Columns whose value and label differ". |
 | `exportable` | `boolean` | `true` | `false` leaves this column out of CSV / TSV export (`exportCsv` / `downloadCsv`, including scope `'selection'`) and `getExportData` (since 1.3.0). Use it for columns of action buttons or internal-only IDs. Copying a selected range (`Ctrl/Cmd+C`) includes it as before (copies what you selected). To leave out rows, use the `isRowExportable` prop. |
 | `ai` | `GridColumnAi<T>` | — | How this column is shown to AI (the `/ai` tools and `GridAskBar`; since 2.6.0. Nothing changes on screen). `read(row)` = the value the AI reads (for columns that show something other than their value, and columns whose values are objects), `filter` = lets the AI use a `filterType: 'custom'` filter, `hint` = a note about the column. See "Showing a customized table to AI". |
 | `selectionAggregate` | `boolean` | `true` | `false` keeps this column's cells out of the sum / average of selection aggregates (`showSelectionAggregates`) (and the min / max of `slotContext.selectionAggregates`). They are still counted in the count (since 1.2.0). Use it for columns of digit strings that aren't numbers, such as JAN codes, postal codes and employee numbers. Has no effect on group aggregates and the total row (`aggFunc`). |
@@ -2052,11 +2053,11 @@ The relative preset chips in the `filterType: 'dateSet'` popover (default: today
 
 ```tsx
 // ① Hidden (opt-out): no chip row at all
-{ key: 'updatedAt', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: '更新日時', width: 160, filterType: 'dateSet', dateFilterPresets: false }
 
 // ② Custom setup: built-in IDs and custom definitions can be mixed in display order
 {
-  key: 'updatedAt',
+  key: 'updatedAt', title: '更新日時', width: 160,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // built-in ID (the label is the default "今日" (today))
@@ -2212,8 +2213,8 @@ With `filterConditions={2}` (per column, the column's `filterConditions`), the f
 <SpreadsheetGrid
   rows={rows}
   columns={[
-    { key: 'price', title: 'Unit price', filterType: 'numberSet' },   // under 1000 or 50000 and over
-    { key: 'name', title: 'Item', filterType: 'text', filterConditions: 1 }, // only one for this column
+    { key: 'price', title: 'Unit price', width: 120, filterType: 'numberSet' },   // under 1000 or 50000 and over
+    { key: 'name', title: 'Item', width: 120, filterType: 'text', filterConditions: 1 }, // only one for this column
   ]}
   filterConditions={2}
   onRowsChange={setRows}
@@ -2787,7 +2788,7 @@ Internally it is "**grid `autoHeight` && `column.autoHeight === true`**", and on
 
 ```tsx
 // Chromium (Chrome / Edge): phrase-based wrapping with CSS alone.
-{ key: 'desc', title: 'Description', autoHeight: true, wordBreak: 'auto-phrase' }
+{ key: 'desc', title: 'Description', width: 120, autoHeight: true, wordBreak: 'auto-phrase' }
 ```
 
 > `auto-phrase` isn't supported in Firefox, and Safari has it partly behind a flag (its own engine, not BudouX). For stricter line-breaking rules, combine it with `lineBreak: 'strict'`.
@@ -2802,6 +2803,7 @@ const parser = loadDefaultJapaneseParser();
 {
   key: 'desc',
   title: 'Description',
+  width: 120,
   autoHeight: true,          // wrapping = variable row height
   wordBreak: 'keep-all',     // don't break between characters (wrap only at zero-width spaces)
   renderCell: ({ value }) =>
@@ -3798,7 +3800,7 @@ Giving `dataSource.updateRows` enables **cell editing** in serverSide too (edito
 
 ```tsx
 const dataSource: ServerSideDataSource<Row> = {
-  getRows: async ({ startIndex, endIndex, query, signal }) => { /* fetch */ },
+  getRows: (params) => api.fetchRows(params), // load rows
   updateRows: async ({ updates }) => {
     // updates: per-row update descriptors (1 user action = 1 call; multiple rows of a paste are merged into 1 too)
     //   { rowKey, rowIndex, row, previousRow, changes: [{ columnKey, previousValue, newValue }] }
@@ -3915,7 +3917,7 @@ Sizes (gzip of the initially loaded JS; minified with esbuild, React external; m
 
 ## Loading only the features you use, later (the `/lazy` subpath)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` has the same props, ref handle and types as the all-in-one, and the grid itself loads later only the code of the features its props use (added in 2.1.0). Moving from the all-in-one only means changing the import line, and code for features you don't use is never loaded (a grid that uses none of the later-loaded features goes from about 310KB to about 197KB of initial JS). To pick the features yourself, use `/lite`.
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` has the same props, ref handle and types as the all-in-one, and the grid itself loads later only the code of the features its props use (added in 2.1.0). Moving from the all-in-one only means changing the import line, and code for features you don't use is never loaded (a grid that uses none of the later-loaded features goes from about 312KB to about 199KB of initial JS). To pick the features yourself, use `/lite`.
 
 ```tsx
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
@@ -3945,7 +3947,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 - When a test checks the table right after drawing, `await preloadGridFeatures()` first (until the features load, it's the skeleton with no rows).
 - It shares no files with the all-in-one entry, so using both on one page loads the common parts twice. It is the same build as `/lite` and shares the per-feature files (mixing it with `/lite` on one page doesn't load anything twice).
 - It needs a bundler that supports dynamic import (`import()`) (Vite / webpack / Next.js / Rollup / esbuild and so on). Checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild.
-- The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy` (about 336KB for the all-in-one → about 215KB, not counting solid-js).
+- The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy` (about 339KB for the all-in-one → about 217KB, not counting solid-js).
 
 | Key | Loaded when (props) |
 | --- | --- |
@@ -3993,7 +3995,7 @@ Sizes (gzip of the JS loaded up front, under the same conditions as the `/lite` 
 | All-in-one (`SpreadsheetGrid`) | About 310KB |
 | The `/lazy` entry's `SpreadsheetGrid` (a grid using no later-loaded features) | About 197KB |
 
-- Measured per bundler (all-in-one → `/lazy`): esbuild about 310 → about 197KB. Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16 Turbopack about 297 → about 188KB (these three were measured on 2.1.0).
+- Measured per bundler (all-in-one → `/lazy`): esbuild about 312 → about 199KB. Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16 Turbopack about 297 → about 188KB (these three were measured on 2.1.0).
 - Using every later-loaded feature ends up bigger than the all-in-one, because the common parts are kept split per feature. For a grid that uses many features, the all-in-one can be smaller.
 
 ## Lazy loading of popover parts (`preloadGridPopups`)
@@ -4455,6 +4457,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'status',
     title: '状態',
+    width: 120,
     // Shows "承認待ち" (Waiting) on screen, but the value is 'waiting'
     renderCell: ({ row }) => <StatusBadge status={row.status} />,
     ai: { read: (row) => STATUS_LABELS[row.status] },
@@ -4462,6 +4465,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'stock',
     title: '在庫',
+    width: 120,
     filterType: 'custom',
     renderFilter: (ctx) => <StockSlider ctx={ctx} />,
     filterFn: (row, filter) => matchesStock(row, filter),
@@ -4598,7 +4602,7 @@ const s = stylex.create({
 
 <SpreadsheetGrid
   classNames={{ root: stylex.props(s.grid), bodyCell: stylex.props(s.cell) }}
-  columns={[{ key: 'amount', title: 'Amount', cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
+  columns={[{ key: 'amount', title: 'Amount', width: 120, cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
 />
 ```
 

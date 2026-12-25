@@ -12,6 +12,7 @@
 //     変更(2.0.0 / Solid の流儀 SI-2): 同期と外すのは描くときに導く値にしました(engine/gridStateAlignment の段)。これまでは
 //     描いた後の update の中で store へ書き戻していました。onRowSelectionChange の知らせは今までどおり描いた後の update で。
 //   shift / ドラッグ範囲のアンカー(view index)は揮発 UI 状態としてコントローラ内に持ちます。
+import { notifySafely } from '../utils/notifySafely';
 import type { GridRowKey, RowModel, RowSelectionModel, RowSelectionState } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { RowOrder } from '../logic/filtering';
@@ -299,7 +300,7 @@ export const createRowSelectionCommands = <T extends object,>(): RowSelectionCom
       const queued = notices;
       notices = [];
       for (const selection of queued) {
-        notify(next.onRowSelectionChange, selection);
+        notifySafely(notify, next.onRowSelectionChange, selection);
       }
     },
     align,

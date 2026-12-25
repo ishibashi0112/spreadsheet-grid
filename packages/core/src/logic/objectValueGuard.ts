@@ -7,7 +7,7 @@
 //     パーサがオブジェクトを返す列へ、ほかの列の値を写して文字が入る(Ctrl+R)のは止めます。
 //   - 複数選択の列は、値を配列でも区切りの文字でも読むので対象外です。
 import type { GridColumn } from '../model/gridTypes.unbound';
-import { getCellValue } from '../utils/permissions';
+import { getCellValue, setCellValue } from '../utils/permissions';
 import { resolveColumnEditor } from './columnEditor';
 import { isMultiSelectEditor } from './multiSelect';
 import { valueText } from '../utils/valueText';
@@ -55,7 +55,7 @@ export const losesObjectValue = <T extends object,>(column: GridColumn<T>, row: 
   return (
     isPlainValue(nextValue) &&
     isFragileObject(readStored(column, row)) &&
-    isPlainValue(column.setValue ? getCellValue(column.setValue(row, nextValue as T[keyof T] | string), column) : nextValue)
+    isPlainValue(column.setValue ? getCellValue(setCellValue(row, column, nextValue), column) : nextValue)
   );
 };
 

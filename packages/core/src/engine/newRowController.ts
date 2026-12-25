@@ -9,6 +9,7 @@
 //   - 編集していない入力行の Escape は下書きを捨てます(base は残す)。
 //   - 入力行の番号(= データの行の数)が変わったとき、編集していない入力行にいたアクティブセルは新しい入力行へ付いていきます
 //     (外から行が増えた・減った)。グリッドが足した行(下書きを行にした・入力行から貼った)のときは付いていきません。
+import { notifySafely } from '../utils/notifySafely';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { GridNewRowDraft, GridViewState, GridViewStatePatch } from '../model/gridStore';
 import type { CellCoord, GridRowKey, GridUiState, NewRowAccess, RowModel } from '../model/gridTypes.unbound';
@@ -243,6 +244,7 @@ export const createNewRowController = <T extends object,>(): NewRowController<T>
       // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号をそのまま。
       pageStart: base.pageStart,
       pageHasMore: base.pageHasMore,
+      loaded: base.loaded,
       // 追加(大量行の速さ / P3-02): 入力行は getRow が undefined(集計に入らない)なので、元の行と順はそのまま渡せます。
       flatSource: base.flatSource,
       newRow: access(index),
@@ -278,7 +280,7 @@ export const createNewRowController = <T extends object,>(): NewRowController<T>
       return;
     }
     notifiedDraft = draft;
-    onDraftChange?.(draft as T | null);
+    notifySafely(onDraftChange, draft as T | null);
   };
 
   const commitDraft = (): boolean => {

@@ -19,7 +19,7 @@ import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/inte
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
-import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
+import { isMultiSelectEditor, resolveOpenSelectOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import type { LateEditCommitReceiver } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import type { GridColumn, GridColumnEditor, GridResolvedSlots, SolidGridTypes } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
@@ -165,11 +165,12 @@ export function CellEditorLayer<T extends object>(props: CellEditorLayerProps<T>
       if (current?.type !== 'select') {
         return [];
       }
-      if (typeof current.options !== 'function') {
-        return current.options;
-      }
-      const row = props.session?.row;
-      return row !== undefined ? current.options(row) : [];
+      // 行を読むのは、行に依る候補(関数)のときだけです。
+      return resolveOpenSelectOptions(
+        current,
+        typeof current.options === 'function' ? props.session?.row : undefined,
+        props.session?.column.key,
+      );
     }, { equals: sameFields });
 
   const renderCustomEditor = (

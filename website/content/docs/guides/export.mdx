@@ -118,10 +118,23 @@ const data = grid.getExportData({ includeColumnGroups: true });
 
 [セルの結合](/docs/guides/cell-span)(列の `spanRows` / `colSpan`)のある表では、CSV / TSV と `getExportData` の `rows` は結合した行にも同じ値を出します。`getExportData({ includeCellSpans: true })` の `cellSpans` に結合の位置(`{ row, col, rowSpan, colSpan }`。`row` は `rows` の位置、`col` は `columns` の位置)が入るので、Excel 側でセルを結合できます(1.16.0 から)。
 
-```ts
+```ts tab="React"
 import ExcelJS from 'exceljs';
 
 const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const wb = new ExcelJS.Workbook();
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS の行と列は 1 から。見出しの 1 行のぶん、データの行は + 2
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
+```
+```ts tab="Solid"
+import ExcelJS from 'exceljs';
+
+const { columns, rows, cellSpans } = grid.getExportData({ includeCellSpans: true });
 const wb = new ExcelJS.Workbook();
 const ws = wb.addWorksheet('Sheet1');
 ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
@@ -136,8 +149,17 @@ for (const span of cellSpans ?? []) {
 
 [セルのメモ](/docs/guides/cell-notes)(列の `cellNote` と、画面で書いたメモ `cellNotes`)は CSV / TSV に出ません。`getExportData({ includeNotes: true })` の `notes` にメモの位置と文(`{ row, col, text }`。`row` は `rows` の位置、`col` は `columns` の位置)が入るので、Excel のメモにできます(1.18.0 から)。
 
-```ts
+```ts tab="React"
 const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // 見出しの 1 行のぶん + 2
+}
+```
+```ts tab="Solid"
+const { columns, rows, notes } = grid.getExportData({ includeNotes: true });
 const ws = wb.addWorksheet('Sheet1');
 ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
 for (const r of rows) ws.addRow(r.map((cell) => cell.value));

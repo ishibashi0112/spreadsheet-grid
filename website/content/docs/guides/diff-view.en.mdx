@@ -81,8 +81,11 @@ The handle's `goToNextChange()` / `goToPrevChange()` and the ▲ ▼ in the bott
 - Only rows shown in the table are visited. Changes inside collapsed groups (`rowGroup`) or closed tree-data parents aren't visited (open them first).
 - The return value is `true` if it moved, `false` if there was no change to go to. With no changes, ▲ ▼ can't be pressed (when changes exist only in collapsed parts, they can be pressed but don't move).
 
-```tsx
+```tsx tab="React"
 <button type="button" onClick={() => gridRef.current?.goToNextChange()}>Next change</button>
+```
+```tsx tab="Solid"
+<button type="button" onClick={() => grid.goToNextChange()}>Next change</button>
 ```
 
 ## Editing and saving

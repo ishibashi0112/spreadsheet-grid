@@ -58,7 +58,7 @@ import {
   shouldClearChangeNavMark,
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
-import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import { isCopiedRangeCurrent, resolveCopiedEdgeRowKeys } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 // 追加(1.18.0 / 右クリックの標準の項目・画面で書けるメモ)
 import type { StandardContextMenu } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
 import type { StandardContextMenuAvailability } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
@@ -92,7 +92,7 @@ import {
   resolvePaneBandRect,
   resolvePaneSegmentRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellPlacement';
-import { GRID_DENSITY_DIMENSIONS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
+import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import { resolveGridHeightLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridHeight';
 import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/theme';
 import { MOTION_OFF_CLASS_NAME, resolveGridMotion } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/motion';
@@ -136,6 +136,8 @@ import {
   isControlColumnKey,
   isDetailRowExpandable,
   isInsideDetailCardOf,
+  isForeignEventOf,
+  isInsideNestedGridOf,
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
@@ -557,9 +559,9 @@ function GridShellBody<T extends object>(
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
-  const rowHeight = () => props.rowHeight ?? GRID_DENSITY_DIMENSIONS[density()].rowHeight;
+  const rowHeight = () => resolveGridDimension('rowHeight', props.rowHeight, density());
   // 列見出しの行の高さ。本体の上端(headerHeight)は列見出し + 上の固定行(下の「合計行と固定行」)。
-  const columnHeaderHeight = () => props.headerHeight ?? GRID_DENSITY_DIMENSIONS[density()].headerHeight;
+  const columnHeaderHeight = () => resolveGridDimension('headerHeight', props.headerHeight, density());
   const rowHeaderWidth = () => props.rowHeaderWidth ?? 56;
   const readOnly = () => props.readOnly ?? false;
   const enableRangeSelection = () => props.enableRangeSelection ?? true;
@@ -573,10 +575,10 @@ function GridShellBody<T extends object>(
   const columnFilterEnabled = () => props.enableColumnFilter ?? true;
   const enableRowHover = () => props.enableRowHover ?? true;
   const enableColumnResize = () => props.enableColumnResize ?? true;
-  // サーバーサイドは対象外(React 版と同じ)。
+  // 変更(2.9.0): サーバーサイドでも使えます(React 版と同じ)。
   // 変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では既定を 'row' にします(React 版と同じ)。
   const activeRowFollowEnabled = () =>
-    (props.activeCellFollows ?? (diffChangedOnly() ? 'row' : 'position')) === 'row' && !isServerSide();
+    (props.activeCellFollows ?? (diffChangedOnly() ? 'row' : 'position')) === 'row';
   // 行の選択(チェックボックス)。全選択の既定は enableRowSelection && multiple(React 版と同じ)。
   const enableRowSelection = () => props.enableRowSelection ?? false;
   const rowSelectionMode = () => props.rowSelectionMode ?? 'multiple';
@@ -2484,7 +2486,7 @@ function GridShellBody<T extends object>(
       viewRowCount: viewRowCount(),
       columns: orderedColumnKeys(),
       pageStart: copyPageStart(),
-    })
+    }, rowModel())
       ? copied.selection
       : null;
   });
@@ -3313,6 +3315,7 @@ function GridShellBody<T extends object>(
             viewRowCount: untrack(viewRowCount),
             columns: untrack(orderedColumnKeys),
             pageStart: untrack(copyPageStart),
+            edgeRowKeys: resolveCopiedEdgeRowKeys({ selection, ranges }, untrack(rowModel)),
           },
           ...(cut === undefined ? {} : { cut }),
         },
@@ -3330,7 +3333,7 @@ function GridShellBody<T extends object>(
           viewRowCount: untrack(viewRowCount),
           columns: untrack(orderedColumnKeys),
           pageStart: untrack(copyPageStart),
-        })
+        }, untrack(rowModel))
         ? copied
         : null;
     },
@@ -4005,7 +4008,7 @@ function GridShellBody<T extends object>(
   const handleBodyContextMenu = (event: MouseEvent & { currentTarget: HTMLDivElement }) => {
     const feature = untrack(contextMenuPart);
     const menu = untrack(contextMenu);
-    if (!contextMenuActive() || !feature || !menu) {
+    if (!contextMenuActive() || !feature || !menu || isInsideNestedGridOf(event.currentTarget, event.target)) {
       return;
     }
     // キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。Chrome は button が -1)。
@@ -4450,6 +4453,12 @@ function GridShellBody<T extends object>(
   //   変更(後から読む入口 段 5): 判定は押したときの機能セットから読みます。
   const printPart = featureOf('print');
   const handleShellKeyDown = (event: KeyboardEvent) => {
+    // 中に置いた別のグリッドへのキーには反応しません(V4-05。React 版と同じ)。
+    //   ポップアップを出していないのに外側の要素から届いたキー(中の表のポップアップなど)も同じです。
+    const isForeign = untrack(isAnyGridPopupOpen) ? isInsideNestedGridOf : isForeignEventOf;
+    if (event.currentTarget instanceof Element && isForeign(event.currentTarget, event.target)) {
+      return;
+    }
     // 追加(1.21.0 / 印刷): printShortcut の表は、表の中(エディタを含む)の Ctrl+P / ⌘P で表を印刷します(IME の変換中は除く)。
     const printShortcutKey = untrack(printPart)?.isPrintShortcutEvent;
     if (printShortcutKey && props.printShortcut === true && !event.isComposing && printShortcutKey(event)) {
@@ -4562,6 +4571,7 @@ function GridShellBody<T extends object>(
       createRow: props.createRow,
       onRowsChange: handleRowsChange(),
       getRowKey: resolvedRowKeyGetter(),
+      hasRowKeys: props.rowKeyGetter !== undefined,
       revealAfterRowsChange: engine.gridApi.revealAfterRowsChange,
       dispatch,
       getSpan: getCellSpanAt,
@@ -6734,8 +6744,9 @@ function GridShellBody<T extends object>(
           data-ssg-has-active-cell={ui().activeCell === null ? undefined : ''}
           onKeyDown={handleShellKeyDown}
           onPaste={(event) => {
-            // ポップアップを出している間は貼り付けを受けません(React 版はハンドラを外す)。
-            if (untrack(isAnyGridPopupOpen)) {
+            // ポップアップを出している間は貼り付けを受けません(React 版はハンドラを外す)。中に置いた別のグリッドへの貼り付けも
+            //   受けません(V4-05)。
+            if (untrack(isAnyGridPopupOpen) || isInsideNestedGridOf(event.currentTarget, event.target)) {
               return;
             }
             clipboard.handlePaste({

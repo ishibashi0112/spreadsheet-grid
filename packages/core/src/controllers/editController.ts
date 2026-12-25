@@ -62,7 +62,7 @@ export type EditControllerArgs<T extends object> = {
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'];
   // 追加(英語対応): reject の検査のメッセージの文言(localeText。未指定は日本語の既定)。
   // 変更(2.0.2 / 総点検 P4-01): 取り直しで入力を取り消したときの案内の文言(editCanceledWhileLoading)も読みます。
-  localeTexts?: (ValidationLocaleText & Partial<Pick<GridLocaleText, 'editCanceledWhileLoading' | 'typingStopped'>>) | undefined;
+  localeTexts?: (ValidationLocaleText & Partial<Pick<GridLocaleText, 'editCanceledWhileLoading' | 'editDiscarded' | 'typingStopped'>>) | undefined;
   // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しの間(前の行を見せている)か。取り直しが始まったときに開いて
   //   いたエディタは閉じ、セルの近くに案内を出します(これまでは開いたままで、確定しても書かず、打った値が知らせなく消えていた)。
   refetching?: boolean | undefined;
@@ -419,15 +419,27 @@ export const createEditController = <T extends object>(): EditController<T> => {
   // 追加(2.8.1 / 総点検 V3-03・A3-04): 打鍵の止め。
   const typingHold = createTypingHold();
 
-  const showTypingNotice = (current: EditControllerArgs<T>, cell: CellCoord | null, reason: TypingHoldReason) => {
+  // discarded(2.9.0 / 2.8.0 の総点検「より良くできる所」1)は止めではなく、打ちかけを書けずに捨てたことの案内だけです。
+  const showTypingNotice = (current: EditControllerArgs<T>, cell: CellCoord | null, reason: TypingHoldReason | 'discarded') => {
     const root = current.gridRootRef.current;
     if (root === null || !root.isConnected) {
       return;
     }
     const columnKey = cell === null ? undefined : current.visibleColumns[cell.col]?.key;
     const anchor = cell === null || columnKey === undefined ? null : findBodyCellElementAt(root, cell.row, columnKey);
-    const textKey = reason === 'loading' ? 'editCanceledWhileLoading' : 'typingStopped';
+    const textKey = reason === 'loading' ? 'editCanceledWhileLoading' : reason === 'moved' ? 'typingStopped' : 'editDiscarded';
     showGridNotice(root, anchor, current.localeTexts?.[textKey] ?? DEFAULT_GRID_LOCALE_TEXT[textKey]);
+  };
+
+  // 打ちかけを書けずに編集を終えるとき、開いたときの値から変えていれば案内を出します(これまでは打った値が知らせなく消えていた)。
+  const noticeDiscarded = (current: EditControllerArgs<T>, lost: EditIdentity | null, column: GridColumn<T> | undefined, committedValue: unknown, row?: T) => {
+    if (
+      lost !== null &&
+      lost.startValue !== undefined &&
+      (column === undefined || !isUnchangedEditorCommit(column, lost.startValue.value, committedValue, row))
+    ) {
+      showTypingNotice(current, readLiveUiState(current).activeCell, current.typing?.loadsRows === true && row === undefined ? 'loading' : 'discarded');
+    }
   };
 
   const readActiveKeys = (current: EditControllerArgs<T>, cell: CellCoord | null) =>
@@ -521,8 +533,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
   //   - cancel: editorForRow の列でエディタの種類が替わった(取り消しと同じ後処理)。
   type PendingEnd =
     | { kind: 'lost'; identity: EditIdentity; flush: (() => void) | null }
-    | { kind: 'cancel'; row: number };
+    | { kind: 'cancel'; row: number; identity: EditIdentity; flush: (() => void) | null };
   let pendingEnd: PendingEnd | null = null;
+  // 追加(2.9.0 の見直し): 立っている間の commitEdit は書かずに、打ちかけの値だけを渡します(取り消すときに、打ちかけがあったかを見る)。
+  let readDraft: ((value: unknown) => void) | null = null;
 
   // 変更(2.0.0 / Solid の流儀 SI-2): 編集しているセルの付け替えは、描くときに導く値にしました(engine/gridStateAlignment の段。
   //   描いた後に store へ書き戻すと、Solid 2.0 の開発時の知らせ EFFECT_WRITES_OWN_SOURCE = 書く前の値で 1 回描いていた)。
@@ -604,7 +618,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (end?.kind === 'lost') {
       finishLostEdit(next, end.identity, end.flush);
     } else if (end?.kind === 'cancel') {
-      finishKindCancel(next, end.row);
+      finishKindCancel(next, end.row, end.identity, end.flush);
     }
   };
 
@@ -640,20 +654,32 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (identity === null || identity.editorKind === undefined || editorKindAt(view, cell) === identity.editorKind) {
       return;
     }
+    const canceled = identity;
+    const flush = draftFlush;
     identity = null;
     draftFlush = null;
     if (view.editorActionGuardRef.current) {
       return;
     }
-    pendingEnd = { kind: 'cancel', row: cell.row };
+    pendingEnd = { kind: 'cancel', row: cell.row, identity: canceled, flush };
     context.dispatch(gridActions.stopEdit());
   };
 
   // 取り消し(cancelEdit)と同じ後処理です(編集は合わせ直しで終えている)。エディタはもう外れているので、フォーカスが body に
   //   落ちていればルートへ戻します。
-  const finishKindCancel = (next: EditControllerArgs<T>, row: number) => {
+  const finishKindCancel = (next: EditControllerArgs<T>, row: number, canceled: EditIdentity, flush: (() => void) | null) => {
     if (next.editorActionGuardRef.current) {
       return;
+    }
+    // 案内は、打ちかけがあったときだけ出します(開いただけなら消えたものは無い)。
+    const draft: { value: unknown }[] = [];
+    if (flush !== null) {
+      readDraft = (value) => draft.push({ value });
+      try {
+        flush();
+      } finally {
+        readDraft = null;
+      }
     }
     lostEditHandled = false;
     lostEditTarget = null;
@@ -666,6 +692,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
     }
     next.rowEdit?.cancelField(row);
     scheduleAfterEdit(null, null, undefined, immediate);
+    if (draft.length > 0) {
+      const column = (next.columns ?? next.visibleColumns).find((candidate) => candidate.key === canceled.columnKey);
+      noticeDiscarded(next, canceled, column, draft[0].value, next.rowModel.getRow(row));
+    }
   };
 
   // 追加(1.3.0 / Solid 版の品質の段 2 S7-03 / S8-04): 編集していた行が表から消えたときの終わり方です。これまでは知らせなく
@@ -858,6 +888,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (
         nextCell !== null &&
         args !== null &&
+        // 追加(2.9.0 / 2.8.0 の総点検 V1-11): 確定で絞り込みから外れて 0 行になったら、無い行を選びません。
+        args.rowModel.getRowCount() > 0 &&
         !(stayedFrom !== null && isSelectionChangedSince(stayedFrom, args.uiState))
       ) {
         // 行数 / 列数は rAF 時点の最新 args で clamp します(旧 boundsRef 相当)。
@@ -964,6 +996,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       editorActionGuardRef.current = true;
       dispatch(gridActions.stopEdit());
       scheduleAfterEdit(null);
+      noticeDiscarded(current, identity, column, committedValue, row);
       return { status: 'noop' };
     }
     if (!isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row)) {
@@ -1097,6 +1130,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (args === null) {
       return { status: 'noop' };
     }
+    if (readDraft !== null) {
+      readDraft(committedValue);
+      return { status: 'noop' };
+    }
     const {
       uiState,
       visibleColumns,
@@ -1115,7 +1152,22 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (finishingLostEdit) {
       const target = lostEditTarget;
       lostEditTarget = null;
-      return target === null ? { status: 'noop' } : commitByKey(args, target, committedValue, true, option);
+      if (target === null) {
+        return { status: 'noop' };
+      }
+      const current = args;
+      const result = commitByKey(current, target, committedValue, true, option);
+      if (result.status === 'noop') {
+        const sourceIndex = findSourceIndexByKey(current, target.rowKey);
+        noticeDiscarded(
+          current,
+          target,
+          (current.columns ?? current.visibleColumns).find((candidate) => candidate.key === target.columnKey),
+          committedValue,
+          sourceIndex < 0 ? undefined : current.rows[sourceIndex],
+        );
+      }
+      return result;
     }
     if (!uiState.editingCell) {
       return { status: 'noop' };
@@ -1196,6 +1248,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       editorActionGuardRef.current = true;
       dispatch(gridActions.stopEdit());
       scheduleAfterEdit(null);
+      noticeDiscarded(args, identity, column, committedValue, row);
       return { status: 'noop' };
     }
 
@@ -1284,6 +1337,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
         editorActionGuardRef.current = false;
         returnFocusToEditor(movedFrom);
         throw error;
+      }
+      // 修正(2.9.0 / 総点検 A1-07): 利用者が onRowsChange の中で表を外した(dispose 済み)。後処理はもう要りません。
+      if ((args as EditControllerArgs<T> | null) === null) {
+        editorActionGuardRef.current = false;
+        return { status: 'committed' };
       }
     }
     // 追加(1.2.0 の確かめ直し K): 'row' では移動の先の行を確定した時点の並び(書き込む前の行モデル)のキーで覚えます。

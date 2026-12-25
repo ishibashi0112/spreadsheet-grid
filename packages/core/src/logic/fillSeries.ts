@@ -8,10 +8,13 @@
 //   - 連続データの規則:
 //     - 数値: 2 つ以上は最小二乗の直線(等差ならその差)で続けます。浮動小数の誤差は 15 桁で丸めます。
 //     - 日付: Date と 'YYYY-MM-DD' / 'YYYY/MM/DD' の文字列(形式を保ちます)。日が同じで月の差が一定なら
-//       月単位(月末は丸める)、それ以外は日単位(2 つ以上は日数の最小二乗)。
+//       月単位(月末は丸める)、それ以外は日単位(2 つ以上は日数の最小二乗)。月末でそろう日付(1/31, 2/28)も月単位
+//       (次は 3/31)で続けます(2.9.0)。
 //     - 曜日 / 月の名前(日本語 / 英語の短縮・正式。英語は大文字小文字を最後の値に合わせます)。差が一定のとき。
 //     - 末尾が数字の文字列(P-001 など): 前置きが同じとき末尾の数を進めます。負になる位置は絶対値
 //       (Excel と同じ)、0 埋めは最後の値が 0 で始まるときだけ桁数を保ちます。
+//     - 数の後に文字が続く文字列(2.9.0): 「第1回」は末尾の数と同じ。「10kg」のように数で始まるものは、量を知らないうちに
+//       書き換えないよう 1 つのときの既定はコピーです(Ctrl か埋めたあとのボタンで連続データ)。
 //     - 数値の文字列('1.5' / '-3'): 数値と同じ規則で文字列を返します(数字だけの文字列は末尾の数の規則)。
 //   - 空(null / undefined / '')を含む元の値、型の混在、真偽値などはコピーです。
 //   - 追加(1.11.0 / レビュー EA-1): time / datetime のエディタの列(呼ぶ側が valueKind を渡す)の文字は時刻 / 日時として続けます
@@ -189,6 +192,20 @@ const calendarSeries = (
       return (index) => addMonths(last, monthStep * (index + 1));
     }
   }
+  // 追加(2.9.0 / 2.8.0 の総点検の「より良くできる所」7): 日がそろわなくても、月末(か、短い月だけ末日に丸めた同じ日)でそろう
+  //   ときは月単位です(1/31, 2/28 → 3/31。1/30, 2/28, 3/30 → 4/30)。日単位の直線だと 3/28, 4/25 と月末からずれていた。
+  if (n >= 2) {
+    const monthStep = constantStep(dates.map((date) => date.year * 12 + date.monthIndex));
+    const lastDayOf = (date: CalendarDate) => daysInMonth(date.year, date.monthIndex);
+    const day = dates.every((date) => date.day === lastDayOf(date)) ? 31 : Math.max(dates[0].day, dates[1].day);
+    if (
+      monthStep !== null &&
+      monthStep !== 0 &&
+      dates.every((date) => date.day === Math.min(day, lastDayOf(date)))
+    ) {
+      return (index) => addMonths({ ...last, day }, monthStep * (index + 1));
+    }
+  }
   const serials = dates.map(toDaySerial);
   const nextSerial = numericSeries(serials, singleStep);
   return (index) => fromDaySerial(Math.round(nextSerial(index)));
@@ -285,27 +302,35 @@ const nameListSeries = (values: readonly string[], singleStep: SingleStep): ((in
 // ---- 末尾が数字の文字列 / 数値の文字列 ----
 
 const TRAILING_NUMBER_RE = /^(.*?)(\d+)$/;
+// 数の後に文字が続く文字列(「第1回」「10kg」)。数は 1 か所だけで、後ろが小数や桁区切りに見えるもの(「1.5kg」「1,000円」)は除く。
+const LEADING_NUMBER_RE = /^(第?)(\d+)([^\d.,][^\d]*)$/;
 const DIGITS_ONLY_RE = /^\d+$/;
 const NUMERIC_TEXT_RE = /^-?\d+(?:\.\d+)?$/;
 // 末尾の数がこれより長いと Number で桁が落ちるため、続き方の無い値として扱います。
 const MAX_SAFE_DIGITS = 15;
 
 const trailingNumberSeries = (values: readonly string[], singleStep: SingleStep): ((index: number) => string) | null => {
-  const parts: { prefix: string; digits: string }[] = [];
+  const parts: { prefix: string; digits: string; suffix: string }[] = [];
   for (const value of values) {
-    const match = TRAILING_NUMBER_RE.exec(value);
+    const match = TRAILING_NUMBER_RE.exec(value) ?? LEADING_NUMBER_RE.exec(value);
     if (!match || match[2].length > MAX_SAFE_DIGITS) {
       return null;
     }
-    parts.push({ prefix: match[1], digits: match[2] });
+    parts.push({ prefix: match[1], digits: match[2], suffix: match[3] ?? '' });
   }
-  const { prefix, digits: lastDigits } = parts[parts.length - 1];
-  if (parts.some((part) => part.prefix !== prefix)) {
+  const { prefix, digits: lastDigits, suffix } = parts[parts.length - 1];
+  if (parts.some((part) => part.prefix !== prefix || part.suffix !== suffix)) {
     return null;
   }
   const width = lastDigits.length > 1 && lastDigits.startsWith('0') ? lastDigits.length : 0;
   const next = numericSeries(parts.map((part) => Number(part.digits)), singleStep);
-  return (index) => `${prefix}${String(Math.abs(Math.round(next(index)))).padStart(width, '0')}`;
+  // 変更(2.9.0 / 2.8.0 の総点検 V2-02): 0 埋めの無い数字だけの文字列は数値と同じに 0 の下へ続けます('2', '1' → '0', '-1'。
+  //   数値の列と '-3' の文字列はそうなるのに、ここだけ '1', '2' と折り返していた)。前置きや 0 埋めのある番号は絶対値のまま。
+  const signed = prefix === '' && suffix === '' && width === 0;
+  return (index) => {
+    const value = Math.round(next(index));
+    return `${prefix}${signed ? String(value + 0) : String(Math.abs(value)).padStart(width, '0')}${suffix}`;
+  };
 };
 
 // ---- 時刻 / 日時(time / datetime のエディタの列) ----
@@ -443,7 +468,7 @@ export const analyzeFillLine = (
     // 変更(1.0 前の最終チェック FC-22): 小数の桁は元の値の最大の桁にそろえます('1.50', '1.75' → '2.00', '2.25'。
     //   旧実装は '2', '2.25' と桁がそろわなかった)。元が整数だけなら従来どおり。
     const next = numericSeries(texts.map(Number), singleStep);
-    const decimals = Math.max(...texts.map((text) => text.split('.')[1]?.length ?? 0));
+    const decimals = texts.reduce((max, text) => Math.max(max, text.split('.')[1]?.length ?? 0), 0);
     const toText = (value: number): string => {
       if (decimals === 0) return String(value);
       const fixed = value.toFixed(decimals);
@@ -460,8 +485,9 @@ export const analyzeFillLine = (
   const trailing = trailingNumberSeries(texts, singleStep);
   if (trailing) {
     // 数字だけの文字列 1 つは数値と同じく既定コピー。
-    const digitsOnly = texts.every((text) => DIGITS_ONLY_RE.test(text));
-    return { defaultKind: single && digitsOnly ? 'copy' : 'series', series: trailing };
+    //   数で始まり文字が続くもの(「10kg」)も、量を知らないうちに変えないよう 1 つならコピーです(2.9.0)。
+    const startsWithNumber = /^\d/.test(texts[0]) && (DIGITS_ONLY_RE.test(texts[0]) || !/\d$/.test(texts[0]));
+    return { defaultKind: single && startsWithNumber ? 'copy' : 'series', series: trailing };
   }
 
   return copyOnly;

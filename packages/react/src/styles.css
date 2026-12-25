@@ -414,6 +414,69 @@
     --ssg-scrollhint-thumb-active: #545a64;
   }
 
+  /* 追加(2.9.0 / 2.8.0 の総点検 V4-06): 利用側の全体の CSS(`button { min-height: 48px; margin: 8px; width: 100% }` など)が、
+     グリッドの小さなボタンへ効いて下部バーやカレンダーが膨らまないように、大きさと余白を button の初めの値で書いておきます。
+     それぞれのクラスの規則(下)はこの後にあるので、そこで決めた値はそのまま勝ちます。slots でクラスを足せるボタン
+     (.ssg-icon-btn / .ssg-menu-item)は、足したクラスを消さないように入れません。 */
+  .ssg-advanced-filter-add-button,
+  .ssg-advanced-filter-choice,
+  .ssg-advanced-filter-clear,
+  .ssg-advanced-filter-remove,
+  .ssg-ask-button,
+  .ssg-ask-chip-remove,
+  .ssg-ask-example,
+  .ssg-ask-link,
+  .ssg-bar-chip,
+  .ssg-bar-diff-nav-btn,
+  .ssg-bar-input-clear,
+  .ssg-chooser-master-btn,
+  .ssg-chooser-reset-btn,
+  .ssg-chooser-toggle,
+  .ssg-detail-toggle,
+  .ssg-dp-cal-btn,
+  .ssg-dp-cell,
+  .ssg-dp-day,
+  .ssg-dp-foot-btn,
+  .ssg-dp-nav-btn,
+  .ssg-dp-nav-title,
+  .ssg-fill-options,
+  .ssg-filter-add-cond,
+  .ssg-filter-btn-primary,
+  .ssg-filter-btn-secondary,
+  .ssg-filter-chip-bar-clear-all,
+  .ssg-filter-chip-clear,
+  .ssg-filter-chip-label,
+  .ssg-filter-join-btn,
+  .ssg-filter-manage-clear-all,
+  .ssg-filter-manage-icon-btn,
+  .ssg-filter-sec-clear,
+  .ssg-filter-second-remove,
+  .ssg-filter-tree-toggle,
+  .ssg-find-bar-btn,
+  .ssg-find-bar-text-btn,
+  .ssg-group-toggle,
+  .ssg-header-filter-clear,
+  .ssg-header-filter-summary,
+  .ssg-menu-close-btn,
+  .ssg-multi-select-chip-remove,
+  .ssg-pager-button,
+  .ssg-popover-close,
+  .ssg-row-edit-strip-button,
+  .ssg-row-edit-strip-error,
+  .ssg-select-editor-retry,
+  .ssg-sort-delete,
+  .ssg-sort-dir-btn,
+  .ssg-sort-footer-btn,
+  .ssg-ssrm-error-bar-close,
+  .ssg-ssrm-error-bar-retry,
+  .ssg-toolpanel-seg-btn,
+  .ssg-tree-toggle {
+    width: auto;
+    min-width: auto;
+    min-height: auto;
+    margin: 0;
+  }
+
   /* box-sizing の自前正規化(THEME-1)。従来は一部要素が利用側グローバルリセットの有無で
      content-box / border-box が揺れ、素の環境と Tailwind 環境(preflight が全要素 border-box)で
      描画が食い違っていました。ルート/ポータル(popover / menu)配下を一律 border-box に固定して
@@ -5211,6 +5274,7 @@
   }
   .ssg-dp-nav-btn {
     flex: none;
+    padding: 0;
     width: 22px;
     height: 22px;
     border: none;
@@ -5268,6 +5332,7 @@
   }
   .ssg-dp-day {
     height: 24px;
+    padding: 0;
     border: none;
     border-radius: 6px;
     background: transparent;
@@ -5321,6 +5386,7 @@
   }
   .ssg-dp-cell {
     height: 30px;
+    padding: 0;
     border: none;
     border-radius: 6px;
     background: transparent;

@@ -113,12 +113,21 @@ The default text is `newRowPlaceholder` in `localeText`; to change it per table,
 
 Drafts aren't in `getChanges()`. When a "Save" button outside the grid is pressed, the draft becomes a row on release, so it's in the `getChanges()` read in the button's `onClick`. When saving with focus still in the grid (a key such as `Ctrl+S`), call the handle's `commitNewRow()` first. If the entry row is being edited, it commits the editor and then makes the row (`true` if it made a row).
 
-```tsx
+```tsx tab="React"
 window.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key === 's') {
     event.preventDefault();
     gridRef.current?.commitNewRow();
     save(gridRef.current?.getChanges());
+  }
+});
+```
+```tsx tab="Solid"
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+    event.preventDefault();
+    grid.commitNewRow();
+    save(grid.getChanges());
   }
 });
 ```

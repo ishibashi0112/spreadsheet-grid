@@ -137,8 +137,17 @@ const columns: GridColumn<Task>[] = [
 
 `getExportData({ includeNotes: true })` の `notes`(`{ row, col, text }[]`)に、列の `cellNote` と書いたメモが入ります。ExcelJS ではセルの `note` に入れると Excel のメモになります([エクスポート](/docs/guides/export#セルのメモを含めるincludenotes))。CSV / TSV とコピーには入りません。
 
-```ts
+```ts tab="React"
 const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // 見出しの 1 行のぶん + 2
+}
+```
+```ts tab="Solid"
+const { columns, rows, notes } = grid.getExportData({ includeNotes: true });
 const ws = wb.addWorksheet('Sheet1');
 ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
 for (const r of rows) ws.addRow(r.map((cell) => cell.value));

@@ -116,7 +116,8 @@ export function DateEditorCalendar({
           tabIndex={-1}
           className="ssg-dp-nav-title"
           disabled={view === 'years'}
-          aria-label={texts.calendarChangeView}
+          // 変更(2.9.0 / V4-07): 見えている年月を名前の先に入れます(名前だけの読み上げで、いまの年月が分からなかった)。
+          aria-label={`${title} ${texts.calendarChangeView}`}
           onClick={() => controller.drillUp()}
         >
           {title}

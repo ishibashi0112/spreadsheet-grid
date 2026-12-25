@@ -447,6 +447,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'status',
     title: '状態',
+    width: 120,
     // 画面には「承認待ち」と出るが、値は 'waiting'
     renderCell: ({ row }) => <StatusBadge status={row.status} />,
     ai: { read: (row) => STATUS_LABELS[row.status] },
@@ -454,6 +455,7 @@ const columns: GridColumn<Order>[] = [
   {
     key: 'stock',
     title: '在庫',
+    width: 120,
     filterType: 'custom',
     renderFilter: (ctx) => <StockSlider ctx={ctx} />,
     filterFn: (row, filter) => matchesStock(row, filter),

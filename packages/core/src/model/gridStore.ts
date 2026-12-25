@@ -86,6 +86,23 @@ export type GridCopiedRangeView = {
   //   ほかのページへ替えたら点線を描かず、切り取りもふつうの貼り付けにします(ページの中の番号で控えているので、同じ位置の
   //   別の行に点線が出ていた)。
   pageStart?: number | undefined;
+  // 追加(2.9.0 / 総点検 V3-06): 範囲の先頭と末尾の行のキー(コピーした時点)。行の数を変えずに行が動いた(行ドラッグ・値の変化に
+  //   よる並べ替え・差し替え)とき、同じ番号の別の行に点線が残っていた。
+  edgeRowKeys?: readonly (GridRowKey | undefined)[] | undefined;
+};
+// 追加(2.9.0 / 総点検 V3-06): 範囲の先頭と末尾の行のキー(列の範囲は行を決めないので無し)。
+export const resolveCopiedEdgeRowKeys = (
+  copied: Pick<GridCopiedRange, 'selection' | 'ranges'>,
+  rowModel: { getRowCount: () => number; getRowKey: (index: number) => GridRowKey },
+): (GridRowKey | undefined)[] => {
+  const rowCount = rowModel.getRowCount();
+  return (copied.ranges ?? [copied.selection]).flatMap((range) => {
+    if (range.type === 'col') {
+      return [];
+    }
+    const rows = range.type === 'row' ? [range.startRow, range.endRow] : [range.range.start.row, range.range.end.row];
+    return rows.map((row) => (row >= 0 && row < rowCount ? rowModel.getRowKey(row) : undefined));
+  });
 };
 // 追加(1.10.0 / Excel のキー): 切り取った元。範囲はビューの座標(両端を含む)で、行と列はキーでも控えます(貼るときに同じ行と
 //   列のままかを確かめる)。text はクリップボードへ入れた文字です。
@@ -101,13 +118,21 @@ export type GridCutSource = {
 
 // 追加(1.10.0 / Excel のキー): コピー範囲が今の見え方のままか(動く点線を描くか・切り取りが生きているかの判定。React 版・
 //   Solid 版で共通)。コピーした時点の見え方(ソート / フィルター / グループの開閉 / 行数 / 列)と今を参照で比べます。
-export const isCopiedRangeCurrent = (copied: GridCopiedRange, view: GridCopiedRangeView): boolean =>
+export const isCopiedRangeCurrent = (
+  copied: GridCopiedRange,
+  view: GridCopiedRangeView,
+  // 追加(2.9.0): 今の行モデル(渡せば、範囲の先頭と末尾がコピーしたときと同じ行かも見る)。
+  rowModel?: Parameters<typeof resolveCopiedEdgeRowKeys>[1],
+): boolean =>
   copied.view.sort === view.sort &&
   copied.view.filters === view.filters &&
   copied.view.collapsedGroupKeys === view.collapsedGroupKeys &&
   copied.view.viewRowCount === view.viewRowCount &&
   copied.view.columns === view.columns &&
-  (copied.view.pageStart ?? 0) === (view.pageStart ?? 0);
+  (copied.view.pageStart ?? 0) === (view.pageStart ?? 0) &&
+  (rowModel === undefined ||
+    copied.view.edgeRowKeys === undefined ||
+    resolveCopiedEdgeRowKeys(copied, rowModel).every((key, index) => key === copied.view.edgeRowKeys?.[index]));
 
 export const createInitialGridViewState = (): GridViewState => ({
   scrollTop: 0,

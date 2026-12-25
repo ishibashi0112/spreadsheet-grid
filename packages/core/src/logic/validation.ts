@@ -2,6 +2,7 @@
 //   invalid 判定は「表示時導出」(state 非保持)を採用します — undo/redo(rows スナップショット
 //   丸ごと復元)・外部 rows 差し替え・初期データの不正値と常に整合し、同期コードが不要なため。
 //   コストは仮想化ウィンドウ内の validate 指定列のみ(cellClassName 関数と同じコスト階級)。
+import { warnAsyncResult } from './usageWarnings';
 import type {
   CellValidationResult,
   GridColumn,
@@ -16,6 +17,9 @@ import { toDateTimeValue, toTimeValue } from './dateTimeValues';
 import { blocksObjectOverwrite } from './objectValueGuard';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
+
+// 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
 
 // 追加(英語対応): 検査のメッセージの文言(localeText の一部)。未指定は日本語の既定です。
 export type ValidationLocaleText = Pick<
@@ -143,7 +147,11 @@ export const getInvalidMessage = <T extends object,>(
   texts: ValidationLocaleText = DEFAULT_GRID_LOCALE_TEXT,
 ): string | null => {
   if (column.validate) {
-    const normalized = normalizeValidationResult(column.validate({ value, row, column }), texts.invalidValue);
+    const result = column.validate({ value, row, column });
+    if (process.env.NODE_ENV !== 'production') {
+      warnAsyncResult('validate', result);
+    }
+    const normalized = normalizeValidationResult(result, texts.invalidValue);
     if (!normalized.valid) {
       return normalized.message;
     }

@@ -3,7 +3,7 @@ title: Loading only the features you use, later (/lazy)
 description: Keep the full build's way of writing while the grid loads only the features its props use, cutting the initial JS to about two thirds
 ---
 
-`SpreadsheetGrid` includes every feature, and its initial JS is about 310KB (gzip). The `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` keeps the same props, `ref` handle and types as the full build, and the grid itself loads later only the code of the features its props use. Code for features you don't use isn't loaded.
+`SpreadsheetGrid` includes every feature, and its initial JS is about 312KB (gzip). The `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` keeps the same props, `ref` handle and types as the full build, and the grid itself loads later only the code of the features its props use. Code for features you don't use isn't loaded.
 
 To move from the full build, you only change the import line.
 
@@ -40,12 +40,12 @@ Choosing a feature passes its prop. The list below shows, per feature, the JS fi
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| Full build (`SpreadsheetGrid`) | about 310KB |
-| `SpreadsheetGrid` from `/lazy` (a table that uses no later-loaded features) | about 197KB |
-| `/lite` + `standardFeatures` (for reference) | about 170KB |
-| `/lite` with no features (for reference) | about 137KB |
+| Full build (`SpreadsheetGrid`) | about 312KB |
+| `SpreadsheetGrid` from `/lazy` (a table that uses no later-loaded features) | about 199KB |
+| `/lite` + `standardFeatures` (for reference) | about 172KB |
+| `/lite` with no features (for reference) | about 139KB |
 
-Measured with esbuild, minified, with React externalized. Comparing the full build and `/lazy` per bundler (measured on 2.1.0): Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16's Turbopack about 297 → about 188KB. The Solid version goes from about 336KB for the full build to about 215KB (solid-js not included).
+Measured with esbuild, minified, with React externalized. Comparing the full build and `/lazy` per bundler (measured on 2.1.0): Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16's Turbopack about 297 → about 188KB. The Solid version goes from about 339KB for the full build to about 217KB (solid-js not included).
 
 When you use a later-loaded feature, its file is loaded before the table is drawn. With esbuild, the size one feature adds is about the same as the "Approx." column of the `/lite` table in the [API reference](/en/docs/api/lite). webpack and Turbopack keep shared parts in each feature's files, so it can be about 2-4 times that (the initial JS stays small).
 
@@ -55,7 +55,7 @@ When you use a later-loaded feature, its file is loaded before the table is draw
 | --- | --- | --- |
 | How you write it | Same as the full build (only the import line changes) | Choose features with `createSpreadsheetGrid({ features })` |
 | Which features are included | The grid decides from the props | You choose |
-| Initial JS | about 197KB | about 137-170KB |
+| Initial JS | about 199KB | about 137-170KB |
 | Features you don't use | Not loaded | Not in the bundle |
 | Tables that use later-loaded features | Show a skeleton until the features affecting the first render have loaded | Draw right away (the features are already in) |
 | Adding a feature later | Add the prop and it loads | Switch to a component made with another set |

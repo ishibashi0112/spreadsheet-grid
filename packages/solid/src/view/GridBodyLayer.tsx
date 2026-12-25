@@ -31,7 +31,7 @@ import type { SelectionRangesLookup } from '@ishibashi0112/spreadsheet-grid-core
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
-import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
+import { isForeignEventOf, isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
 import type { GridNewRowDraft } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 import { shouldMarkCellOverflowTooltip } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellOverflowTooltip';
 import { getInvalidMessage, hasCellValidation } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/validation';
@@ -1340,11 +1340,15 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                             if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle, .ssg-tree-toggle')) {
                               return;
                             }
+                            // 中に置いた別のグリッドと、そのポップアップを押したときは何もしません(V4-05。React 版と同じ)。
+                            if (isForeignEventOf(event.currentTarget, event.target)) {
+                              return;
+                            }
                             props.onCellPointerDown(cell(), event);
                           }}
                           onPointerEnter={isRemoved ? IGNORE_POINTER : (event) => props.onCellPointerEnter(cell(), event)}
-                          onClick={isRemoved ? IGNORE_POINTER : (event) => props.onCellClick(cell(), event)}
-                          onDblClick={isRemoved ? IGNORE_POINTER : (event) => props.onCellDoubleClick(cell(), event)}
+                          onClick={isRemoved ? IGNORE_POINTER : (event) => !isForeignEventOf(event.currentTarget, event.target) && props.onCellClick(cell(), event)}
+                          onDblClick={isRemoved ? IGNORE_POINTER : (event) => !isForeignEventOf(event.currentTarget, event.target) && props.onCellDoubleClick(cell(), event)}
                           ref={spanMode ? bindSpanAttributes : markClickTarget}
                           style={{
                             ...cellEnv().bodyCellSlot?.style,

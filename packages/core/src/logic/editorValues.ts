@@ -48,7 +48,8 @@ export const normalizeTypedDateText = (raw: string): string =>
 // 追加(全角数値): 文字列を数値として読みます(normalizeNumberText を通す)。読めない / 空白だけ / 非有限は null。
 export const parseNumberText = (raw: string): number | null => {
   const text = normalizeNumberText(raw);
-  if (text === '') {
+  // 変更(2.9.0): '0x1F' / '0b11' / '0o17' は数として読みません(品番などの文字が、貼り付けで 31 や 3 に化けていた。Excel も文字)。
+  if (text === '' || /^[+-]?0[box]/i.test(text)) {
     return null;
   }
   const parsed = Number(text);
@@ -56,7 +57,7 @@ export const parseNumberText = (raw: string): number | null => {
 };
 
 // 追加(全角数値): number エディタ(<input type="number">)の初期値に渡す半角の文字列です。数値として読めなければ
-//   null。type="number" が受け付けない書き方("1." / ".5" / "+5" / "0x1F" など。value に入れると空になる)は
+//   null。type="number" が受け付けない書き方("1." / ".5" / "+5" など。value に入れると空になる)は
 //   読んだ数値を文字列に戻して渡します。
 const HTML_FLOAT_PATTERN = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 

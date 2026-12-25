@@ -62,7 +62,7 @@ export type GridAlignInputs<T extends object> = {
   viewColCount: number;
   // 表の並びの列のキー(合成列を含む。足した範囲の列の並びの変化を見る)。同じ並びの間は同じ参照を渡す。
   columnKeys: readonly string[];
-  // activeCellFollows: 'row' が効いているか(serverSide では false)。
+  // activeCellFollows: 'row' が効いているか(serverSide では、読み込んだ行の中で追う行を探す。2.9.0)。
   followActiveRow: boolean;
   // 差分の表示で削除の行を見せているか(アクティブセルを削除の行から外す。1.13.0 のレビュー DB-2)。
   showsRemovedRows: boolean;
@@ -191,12 +191,21 @@ export const createGridStateAlignment = <T extends object>(parts: {
     });
   };
   // 監査 B-05 補足 / 1.0.2 C-02: 表示の行の数か列の数が減ったら、はみ出したアクティブセルと選択を範囲の中へ詰めます。
-  const clampToViewSize: GridAlignmentStep<I> = onChange(
+  const clampOnSizeChange: GridAlignmentStep<I> = onChange(
     (inputs) => [inputs.viewRowCount, inputs.viewColCount],
     ({ inputs, dispatch }) => {
       dispatch(gridActions.clampSelectionToRowCount(inputs.viewRowCount, inputs.viewColCount));
     },
   );
+  const clampToViewSize: GridAlignmentStep<I> = (context) => {
+    const { inputs, getUiState, dispatch } = context;
+    clampOnSizeChange(context);
+    // 追加(2.9.0 / 2.8.0 の総点検 V1-11): 0 行になった後で書いた選択(貼り付けで行がすべて絞り込みから外れたとき)は、数が変わら
+    //   なくても外します(無い行のアクティブセルが残り、行が戻ったときに別の行を指していた)。
+    if (inputs.viewRowCount === 0 && getUiState().activeCell !== null) {
+      dispatch(gridActions.clampSelectionToRowCount(0, inputs.viewColCount));
+    }
+  };
   const aligner = createStateAligner<I>(parts.reduce, [
     pruneDetailKeys,
     moveOffRemovedRow,

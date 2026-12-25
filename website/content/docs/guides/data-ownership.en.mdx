@@ -1,0 +1,254 @@
+---
+title: Holding and saving data
+description: Complete examples of holding edited rows in state, TanStack Query or a Solid action and saving them, and shapes to avoid (startTransition, useOptimistic, waiting for the save)
+---
+
+The grid doesn't hold rows; it passes the result of an edit to `onRowsChange`. This page shows where to put those rows and when to send them to the server. When in doubt, keep to these three rules.
+
+1. **Put the array you receive in right away, as is.** Don't wait for the save, and don't rebuild it with `map`.
+2. **Write `rowKeyGetter`.** Return a unique, stable value for each row (an ID).
+3. **Take what to send from `getChanges()`.** You don't need to compare before and after yourself ([Change tracking](/en/docs/guides/change-tracking)).
+
+| What you want | Example |
+| --- | --- |
+| Send everything with a "Save" button | [Change tracking](/en/docs/guides/change-tracking#usage) |
+| Send automatically once typing stops | [Saving automatically](#saving-automatically) |
+| Send every edit, and revert it if it fails | [Sending every edit](#sending-every-edit) |
+| Hold a cache of server values in TanStack Query | [Holding rows in TanStack Query](#holding-rows-in-tanstack-query) |
+| Many rows, with sorting and filtering on the server | [Server-side row model](/en/docs/guides/ssrm) |
+
+## Saving automatically
+
+Once edits pause for 0.5 seconds, only the edited rows are sent. `Item` is a row type such as `{ id: string; name: string; qty: number }`, and `api.saveItems` sends an array of rows and returns the rows as saved.
+
+```tsx tab="React"
+import { useRef, useState } from 'react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+
+function ItemsGrid({ initialRows }: { initialRows: Item[] }) {
+  const [rows, setRows] = useState(initialRows);
+  const [failed, setFailed] = useState(false);
+  const gridRef = useRef<SpreadsheetGridHandle<Item>>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saving = useRef(false);
+
+  const save = async () => {
+    const grid = gridRef.current;
+    if (!grid || saving.current) return; // one save at a time
+    const changes = grid.getChanges();
+    if (changes.rowCount === 0) return;
+    saving.current = true;
+    try {
+      const saved = await api.saveItems(changes.rows.map(({ row }) => row));
+      grid.markChangesSaved(changes); // mark the values sent as saved
+      const byId = new Map(saved.map((row) => [row.id, row]));
+      grid.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
+      setFailed(false);
+      if (grid.getChanges().rowCount > 0) saveSoon(); // edits made while waiting
+    } catch {
+      setFailed(true); // the edits and unsaved marks stay
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const saveSoon = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(), 500);
+  };
+
+  return (
+    <>
+      {failed && (
+        <button type="button" onClick={() => void save()}>
+          Couldn't save. Try again
+        </button>
+      )}
+      <SpreadsheetGrid
+        ref={gridRef}
+        rows={rows}
+        onRowsChange={setRows}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        trackChanges
+        onChangesChange={({ rowCount }) => {
+          if (rowCount > 0) saveSoon();
+        }}
+      />
+    </>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, Show } from 'solid-js';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+
+function ItemsGrid(props: { initialRows: Item[] }) {
+  const [rows, setRows] = createSignal(() => props.initialRows);
+  const [failed, setFailed] = createSignal(false);
+  let grid: SpreadsheetGridHandle<Item> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let saving = false;
+
+  const save = async () => {
+    if (!grid || saving) return; // one save at a time
+    const changes = grid.getChanges();
+    if (changes.rowCount === 0) return;
+    saving = true;
+    try {
+      const saved = await api.saveItems(changes.rows.map(({ row }) => row));
+      grid.markChangesSaved(changes); // mark the values sent as saved
+      const byId = new Map(saved.map((row) => [row.id, row]));
+      grid.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
+      setFailed(false);
+      if (grid.getChanges().rowCount > 0) saveSoon(); // edits made while waiting
+    } catch {
+      setFailed(true); // the edits and unsaved marks stay
+    } finally {
+      saving = false;
+    }
+  };
+
+  const saveSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void save(), 500);
+  };
+
+  return (
+    <>
+      <Show when={failed()}>
+        <button type="button" onClick={() => void save()}>
+          Couldn't save. Try again
+        </button>
+      </Show>
+      <SpreadsheetGrid
+        ref={(handle) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        onRowsChange={(next) => setRows(next)}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        trackChanges
+        onChangesChange={({ rowCount }) => {
+          if (rowCount > 0) saveSoon();
+        }}
+      />
+    </>
+  );
+}
+```
+
+- Users can keep editing while a save is running. Cells edited in the meantime stay unsaved and go out next time.
+- If the server returns corrected values (trimmed spaces, for example), `applyRows(…, { asSaved: true })` takes them in without overwriting cells still being edited.
+- Undo (`Ctrl/Cmd+Z`) works after a save too. The reverted value becomes unsaved again and is sent the same way.
+- To avoid sending values that fail validation, check `getInvalidCells()` before sending ([Validation](/en/docs/guides/validation)).
+- Leaving the page loses whatever hasn't been sent. Use the count from `onChangesChange` to ask before leaving.
+
+## Sending every edit
+
+This sends each edit on its own. Put the rows in first, then send, and if it fails, revert only those rows.
+
+```tsx tab="React"
+const [rows, setRows] = useState(initialRows);
+
+const saveEach = (next: Item[]) => {
+  const before = rows;
+  const changed = next.filter((row, index) => row !== before[index]);
+  setRows(next); // put the rows in first
+  api.saveItems(changed).catch(() => {
+    // revert only the rows that failed (rows edited again since stay as they are)
+    setRows((current) =>
+      current.map((row) => (changed.includes(row) ? (before.find(({ id }) => id === row.id) ?? row) : row)),
+    );
+  });
+};
+
+<SpreadsheetGrid rows={rows} onRowsChange={saveEach} columns={columns} rowKeyGetter={(row) => row.id} />;
+```
+```tsx tab="Solid"
+import { action, createSignal } from 'solid-js';
+
+const [rows, setRows] = createSignal(initialRows);
+
+const save = action(function* (next: Item[], before: Item[]) {
+  const changed = next.filter((row, index) => row !== before[index]);
+  try {
+    yield api.saveItems(changed);
+  } catch {
+    // revert only the rows that failed (rows edited again since stay as they are)
+    setRows((current) =>
+      current.map((row) => (changed.includes(row) ? (before.find(({ id }) => id === row.id) ?? row) : row)),
+    );
+  }
+});
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={(next) => {
+    const before = rows();
+    setRows(next); // put the rows in first
+    void save(next, before);
+  }}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+/>;
+```
+
+- Reverting after a failure counts as replacing rows from outside, so the undo history is cleared.
+- Tables with continuous editing send many requests, and a later one may arrive first. With [Saving automatically](#saving-automatically), only one save runs at a time.
+
+<FrameworkOnly framework="react">
+
+## Holding rows in TanStack Query
+
+Use the cache (`['items']`) directly as `rows`, and put the array you receive in as is with `setQueryData`. `onChangesChange` and the save function from "Saving automatically" work unchanged (the result of `applyRows` also reaches the cache through `onRowsChange`).
+
+```tsx
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+
+const EMPTY: Item[] = []; // avoid a new array on every render
+
+const client = useQueryClient();
+const { data: rows = EMPTY, isPending } = useQuery({
+  queryKey: ['items'],
+  queryFn: api.fetchItems,
+  staleTime: Infinity,
+  refetchOnWindowFocus: false, // don't refetch while someone is editing
+});
+
+const reload = async () => {
+  const fetched = await api.fetchItems();
+  gridRef.current?.applyRows(fetched, { asSaved: true }); // keep cells still being edited
+};
+
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  loading={isPending}
+  onRowsChange={(next) => client.setQueryData(['items'], next)}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  trackChanges
+/>;
+```
+
+- Refetching with `invalidateQueries` replaces `rows` from outside, and unsaved values turn into the server's. Fetch and pass the rows with `applyRows(…, { asSaved: true })`, like `reload` above, to keep unsaved cells.
+- Call `markChangesSaved(changes)` after a save. Just putting refetched rows in may leave the unsaved marks, because the default `structuralSharing` reuses the previous row objects.
+
+</FrameworkOnly>
+
+## Shapes to avoid
+
+- **Waiting for the save before putting rows in** (`onRowsChange={async (next) => { await save(next); setRows(next); }}`): edits made in the meantime aren't lost (since 2.8.1), but `rows` stays old while waiting, so other parts reading the same `rows` (totals and so on) lag behind.
+<FrameworkOnly framework="react">
+
+- **Putting rows in inside `startTransition`**: it works, but it only delays `rows`, with no benefit. If a heavy component reads `rows`, give the table `setRows(next)` right away and use `useDeferredValue(rows)` in the heavy component.
+- **Holding rows in `useOptimistic`**: the display works, but `rows` turns into a different array each time a save ends, so undo (`Ctrl/Cmd+Z`) doesn't work after a save. Use "Sending every edit" above.
+
+</FrameworkOnly>
+<FrameworkOnly framework="solid">
+
+- **Writing to `createOptimistic` inside an `action`**: it works, but if people type into the next cell before the previous save ends, input that has just started may be canceled. Put the rows in with `setRows(next)` first, then start the `action` ([Notes for Solid](/en/docs/solid/notes)).
+
+</FrameworkOnly>

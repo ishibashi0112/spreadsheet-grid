@@ -19,7 +19,7 @@ import type { DateTimeCellEditor } from './editors/DateTimeCellEditor';
 import type { MultiSelectCellEditor } from './editors/MultiSelectCellEditor';
 import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
-import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
+import { isMultiSelectEditor, resolveOpenSelectOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import { toDateInputValue } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorValues';
 import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorStart';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -266,13 +266,7 @@ export function CellEditorLayer<T extends object>({
         ariaLabel={editLabel}
         popoverSlot={slots?.popover}
         enterMove={enterMove}
-        options={
-          typeof editor.options === 'function'
-            ? editorSession
-              ? editor.options(editorSession.row)
-              : []
-            : editor.options
-        }
+        options={resolveOpenSelectOptions(editor, editorSession?.row, editorSession?.column.key)}
         value={editorSession?.value}
         search={editor.search ?? loadOptions !== undefined}
         load={
@@ -372,12 +366,7 @@ export function CellEditorLayer<T extends object>({
   } else if (editor?.type === 'select' && !isMultiSelectEditor(editor)) {
     // 変更(1.11.0 / 複数選択): multiple の列は、multiSelect の機能が無ければ文字の入力欄(下の text)で開きます。
     // 動的 options(行依存)は編集中の行で解決します(消費側関数はレンダー中に呼ばれるため純粋前提)。
-    const options =
-      typeof editor.options === 'function'
-        ? editorSession
-          ? editor.options(editorSession.row)
-          : []
-        : editor.options;
+    const options = resolveOpenSelectOptions(editor, editorSession?.row, editorSession?.column.key);
     // 修正(audit RD-9): 印字キー / IME 確定での開始(初期値がセル値の文字列と異なる)ならタイプアヘッドに使います。
     //   F2 / Enter / ダブルクリックでの開始はセル値の文字列が初期値のため使いません。
     const initialText = editorSession ? resolveTypedStartText(initialValue, editorSession.value) : undefined;

@@ -62,6 +62,10 @@ jobs:
       - name: Check public types
         run: pnpm run types:check
 
+      # 追加(2.9.0): 文書(ガイド・API リファレンス・README・Skill)のコードの例の型の検査。
+      - name: Check doc examples
+        run: pnpm run docs:check
+
       # 追加(audit P-6): CLAUDE.md のゲート表にあるデモ app のビルドも CI で確認する(website は対象外)。
       - name: Build demo app
         run: pnpm exec vp build

@@ -44,6 +44,13 @@ export const wrapRowModelForPage = <T extends object,>(base: RowModel<T>, window
     getLabelRow: optional(base.getLabelRow),
     getTreeRow: optional(base.getTreeRow),
     getRemovedRow: optional(base.getRemovedRow),
+    loaded: base.loaded && {
+      findViewIndex: (rowKey) => {
+        const viewIndex = (base.loaded?.findViewIndex(rowKey) ?? -1) - start;
+        return inPage(viewIndex) ? viewIndex : -1;
+      },
+      isLoading: base.loaded.isLoading,
+    },
     pageStart: start,
     pageHasMore: window.page < window.pageCount - 1,
   };

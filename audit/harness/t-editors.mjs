@@ -125,12 +125,18 @@ const chipsOf = (page, rowIndex, key) =>
     },
     { rowIndex, key },
   );
+// 一覧が動いた直後(次のフレームで行を描き直す前)に押すと、Solid 版は行の要素を位置で使い回すので押した行と離した行が別の要素に
+//   なり、クリックが外れます(人の操作ではほぼ起きない。2026-12-25-sweep の記録)。見せてから 2 フレーム待って、場所を読み直して押します。
 const clickInPopover = async (page, selector, text) => {
   const point = await page.evaluate(
-    ({ selector, text }) => {
-      const element = [...document.querySelectorAll(selector)].find((candidate) => text === undefined || candidate.textContent === text || candidate.getAttribute('aria-label') === text);
+    async ({ selector, text }) => {
+      const find = () => [...document.querySelectorAll(selector)].find((candidate) => text === undefined || candidate.textContent === text || candidate.getAttribute('aria-label') === text);
+      const found = find();
+      if (!found) return null;
+      found.scrollIntoView({ block: 'nearest' });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const element = find();
       if (!element) return null;
-      element.scrollIntoView({ block: 'nearest' });
       const r = element.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     },

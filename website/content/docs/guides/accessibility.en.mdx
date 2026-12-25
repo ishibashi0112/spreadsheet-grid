@@ -36,8 +36,11 @@ The following can be done only with a mouse or touch. If keyboard-only users nee
 
 - **Name of the table**: give the table a name with `ariaLabel`. Always do so when you put several grids on one screen.
 
-  ```tsx
+  ```tsx tab="React"
   <SpreadsheetGrid ariaLabel="Orders" rows={rows} columns={columns} />
+  ```
+  ```tsx tab="Solid"
+  <SpreadsheetGrid ariaLabel="Orders" rows={rows()} columns={columns} />
   ```
 
 - **Reading cells**: the `aria-activedescendant` of the focused element points at the active cell, so assistive technology reads the cell every time you move with the arrow keys. Rows and columns not rendered because of virtualization aren't in the DOM, so the position within the whole table is conveyed with `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount`.

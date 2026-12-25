@@ -31,12 +31,13 @@
 //     すべての機能を渡していて、ほかの表が機能を読むたびに、その機能を使わない表もエンジンの部品と導く関数を作り直していた。
 //   - 骨組みは最初からの機能だけで描きます(機能の出どころを渡さない = 差し替えない。段 9 / R2-01・R2-02: 前は読み込んだ機能も
 //     渡していて、通知を外した骨組みの props に対して機能の開発時の警告が出ていた)。
-import { Show, createEffect, createMemo, createSignal, isHydrating, merge, onSettled, untrack } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, isHydrating, merge, onCleanup, onSettled, untrack } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { isServer } from '@solidjs/web';
 import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/printCommands';
 import {
   LAZY_FEATURE_NAMES,
+  createLazyFeatureRequests,
   reportLazyFeatureLoadError,
   resolveLazyFeatureWait,
   resolveLazyPlaceholderRowCount,
@@ -319,19 +320,15 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     name: 'lazyGridCreated',
   });
 
-  // 足りない機能を読みます(effect の apply = 計算の外で始める。props が変わって足りない機能が替わったら、前の読み込みの失敗は
-  //   新しい読み込みの側で記録する)。
+  // 足りない機能を読みます(effect の apply = 計算の外で始める)。もう読み始めた機能は、ほかの機能が届いて足りない機能が
+  //   変わっても重ねて頼みません(2.9.0 / 総点検 V1-04)。
+  const requests = createLazyFeatureRequests(featureLoader);
+  onCleanup(requests.connect());
   createEffect(() => ({ names: missing(), attempt: retryCount() }), ({ names }) => {
     if (names.length === 0) {
-      return undefined;
+      return;
     }
-    let active = true;
-    featureLoader.load(names).catch((error: unknown) => {
-      const snapshot = featureLoader.getSnapshot();
-      const lost = names.filter((name) => snapshot[name] === undefined);
-      if (!active || lost.length === 0) {
-        return;
-      }
+    requests.request(names, (lost, error) => {
       reportLazyFeatureLoadError(lost, error);
       setFailed((current) => mergeNames(current, lost));
       const { readOnly, loading } = resolveLostFeatureLock(lost);
@@ -346,9 +343,6 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
         },
       });
     });
-    return () => {
-      active = false;
-    };
   });
 
   const featureOverrides = createDisabledFeatureOverrides(props, (name) => loaded()[name as LazyFeatureName] !== undefined);

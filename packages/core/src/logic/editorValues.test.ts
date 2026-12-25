@@ -4,6 +4,7 @@ import type { GridColumn } from '../model/gridTypes.unbound';
 import {
   isNumberInputPrefix,
   parseCommittedValue,
+  parseNumberText,
   resolveCellParser,
   normalizeTypedDateText,
   toDateInputValue,
@@ -28,6 +29,16 @@ const qtyColumn: GridColumn<Row> = {
   width: 80,
   parseClipboardValue: (raw) => (raw === '' ? null : Number(raw)),
 };
+
+describe('parseNumberText の基数つきの書き方(2.9.0)', () => {
+  it('0x / 0b / 0o は数として読まない', () => {
+    for (const text of ['0x1F', '0X1f', '0b11', '0o17', '０ｘ１Ｆ']) {
+      expect(parseNumberText(text)).toBeNull();
+    }
+    expect(parseNumberText('0')).toBe(0);
+    expect(parseNumberText('1e3')).toBe(1000);
+  });
+});
 
 describe('resolveCellParser', () => {
   it('parseClipboardValue 未指定なら identity(生文字列のまま)', () => {

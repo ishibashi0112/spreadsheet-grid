@@ -156,3 +156,17 @@ describe('createServerSideRowCache', () => {
     });
   });
 });
+
+describe('見えているブロックが maxBlocks に収まらないとき(2.8.0 の総点検 V3-09)', () => {
+  it('touchBlocks で渡した数までは追い出さず、少なくなったら maxBlocks へ戻る', () => {
+    const cache = createServerSideRowCache<{ v: number }>({ blockSize: 1, maxBlocks: 2 });
+    cache.touchBlocks([0, 1, 2, 3]);
+    for (const index of [0, 1, 2, 3]) {
+      cache.setBlock(index, [{ v: index }]);
+    }
+    expect(cache.loadedBlockIndexes()).toEqual([0, 1, 2, 3]);
+    cache.touchBlocks([4]);
+    cache.setBlock(4, [{ v: 4 }]);
+    expect(cache.loadedBlockIndexes()).toEqual([3, 4]);
+  });
+});

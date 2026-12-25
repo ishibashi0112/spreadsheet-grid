@@ -23,6 +23,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/printCommands';
 import {
   LAZY_FEATURE_NAMES,
+  createLazyFeatureRequests,
   reportLazyFeatureLoadError,
   resolveLazyFeatureWait,
   resolveLazyPlaceholderRowCount,
@@ -247,20 +248,15 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     onErrorRef.current = onFeatureLoadError;
   });
 
+  // 変更(2.9.0 / 総点検 V1-04): もう読み始めた機能は、ほかの機能が届いて足りない機能が変わっても重ねて頼みません。
+  const [requests] = useState(() => createLazyFeatureRequests(featureLoader));
+  useEffect(() => requests.connect(), [requests]);
   const missingKey = missing.join(',');
   useEffect(() => {
     if (missingKey === '') {
-      return undefined;
+      return;
     }
-    const names = missingKey.split(',') as LazyFeatureName[];
-    let active = true;
-    featureLoader.load(names).catch((error: unknown) => {
-      const snapshot = featureLoader.getSnapshot();
-      const lost = names.filter((name) => snapshot[name] === undefined);
-      // 読み込み中に props が変わって読み直した(新しい effect が同じ読み込みを待つ)ときは、そちらで記録します。
-      if (!active || lost.length === 0) {
-        return;
-      }
+    requests.request(missingKey.split(',') as LazyFeatureName[], (lost, error) => {
       reportLazyFeatureLoadError(lost, error);
       setFailed((current) => mergeNames(current, lost));
       const { readOnly, loading } = resolveLostFeatureLock(lost);
@@ -275,10 +271,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
         },
       });
     });
-    return () => {
-      active = false;
-    };
-  }, [missingKey, retryCount]);
+  }, [requests, missingKey, retryCount]);
 
   if (!showGrid) {
     // 変更(段 9 / R2-01): 骨組みは最初からの機能だけで描きます(読み込んだ機能を渡すと、その機能の開発時の警告が骨組みの

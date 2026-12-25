@@ -10,6 +10,7 @@
 //   - createCellEventNotifier(追加 G-1): データセルのクリック / ダブルクリックの通知(onCellClick / onCellDoubleClick)。
 //     イベント時点の最新 args を読むため、接続はレイアウト effect(既定)で行います。
 //   - createActiveCellNotifier(追加 G-1): アクティブセルの変化通知(onActiveCellChange。passive)。
+import { notifySafely } from '../utils/notifySafely';
 import type {
   CellCoord,
   ColumnGroupOpenChangeParams,
@@ -84,7 +85,7 @@ export const createHoverRowNotifier = (): HoverRowNotifier => {
       if (!args.isHoverControlled) {
         args.setHoveredRowIndex(next);
       }
-      args.onHoveredRowChange?.(next === null ? null : next + offset, { source: 'pointer' });
+      notifySafely(args.onHoveredRowChange, next === null ? null : next + offset, { source: 'pointer' });
     },
   };
 };
@@ -113,7 +114,7 @@ export const createDetailKeysNotifier = (): DetailKeysNotifier => {
         return;
       }
       lastKeys = expandedKeys;
-      onChange?.(Array.from(expandedKeys));
+      notifySafely(onChange, Array.from(expandedKeys));
     },
   };
 };
@@ -186,10 +187,10 @@ export const createStateChangeNotifier = <T extends object,>(): StateChangeNotif
       // 追加(change-callbacks): スライス単位の通知。参照が変わったときだけ構造比較し、同値なら非発火。
       if (prev !== null) {
         if (next.onFiltersChange && !Object.is(prev.filters, next.filters) && !isSameFilterState(prev.filters, next.filters)) {
-          next.onFiltersChange(cloneFilterState(next.filters));
+          notifySafely(next.onFiltersChange, cloneFilterState(next.filters));
         }
         if (next.onSortChange && !Object.is(prev.sort, next.sort) && !isSameSortState(prev.sort, next.sort)) {
-          next.onSortChange(cloneSortState(next.sort));
+          notifySafely(next.onSortChange, cloneSortState(next.sort));
         }
       }
       // onStateChange 未指定なら何もしません(snapshot 組み立て / 比較すら省略)。
@@ -226,7 +227,7 @@ export const createStateChangeNotifier = <T extends object,>(): StateChangeNotif
       const decision = decideStateChangeEmit(lastEmitted, current, next.dragState !== null);
       lastEmitted = decision.nextLast;
       if (decision.emit) {
-        next.onStateChange(current);
+        notifySafely(next.onStateChange, current);
       }
     },
   };
@@ -257,7 +258,7 @@ export const createTreeRowOpenNotifier = (): TreeRowOpenNotifier => {
         return;
       }
       for (const params of pending) {
-        onTreeRowOpenChange(params);
+        notifySafely(onTreeRowOpenChange, params);
       }
     },
   };
@@ -299,7 +300,7 @@ export const createColumnGroupOpenNotifier = (): ColumnGroupOpenNotifier => {
         const wasOpen = !(prev?.has(group.key) ?? false);
         const isOpen = !(closed?.has(group.key) ?? false);
         if (wasOpen !== isOpen) {
-          next.onColumnGroupOpenChange?.({ groupKey: group.key, open: isOpen, closedGroups: [...closedGroups] });
+          notifySafely(next.onColumnGroupOpenChange, { groupKey: group.key, open: isOpen, closedGroups: [...closedGroups] });
         }
       });
     },
@@ -464,7 +465,7 @@ export const createActiveCellNotifier = <T extends object,>(): ActiveCellNotifie
         !(next.followsRow === true ? isSameCellByKey(lastRef, current) : isSameGridCellRef(lastRef, current));
       lastRef = current;
       if (changed) {
-        next.onActiveCellChange?.(current);
+        notifySafely(next.onActiveCellChange, current);
       }
     },
   };

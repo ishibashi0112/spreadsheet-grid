@@ -22,12 +22,12 @@ Pass column groups to `columnGroups` to add levels of headers above the column h
 import { SpreadsheetGrid, type GridColumn, type GridColumnGroup } from '@ishibashi0112/spreadsheet-grid';
 
 const columns: GridColumn<Row>[] = [
-  { key: 'name', title: 'Product', pinned: 'left' },
-  { key: 'tokyoApr', title: 'Apr' },
-  { key: 'tokyoMay', title: 'May' },
-  { key: 'tokyoTotal', title: 'Total' },
-  { key: 'osakaApr', title: 'Apr' },
-  { key: 'osakaMay', title: 'May' },
+  { key: 'name', title: 'Product', width: 120, pinned: 'left' },
+  { key: 'tokyoApr', title: 'Apr', width: 120 },
+  { key: 'tokyoMay', title: 'May', width: 120 },
+  { key: 'tokyoTotal', title: 'Total', width: 120 },
+  { key: 'osakaApr', title: 'Apr', width: 120 },
+  { key: 'osakaMay', title: 'May', width: 120 },
 ];
 
 const columnGroups: GridColumnGroup[] = [
@@ -57,12 +57,12 @@ import { createSignal } from 'solid-js';
 import { SpreadsheetGrid, type GridColumn, type GridColumnGroup } from '@ishibashi0112/spreadsheet-grid-solid';
 
 const columns: GridColumn<Row>[] = [
-  { key: 'name', title: 'Product', pinned: 'left' },
-  { key: 'tokyoApr', title: 'Apr' },
-  { key: 'tokyoMay', title: 'May' },
-  { key: 'tokyoTotal', title: 'Total' },
-  { key: 'osakaApr', title: 'Apr' },
-  { key: 'osakaMay', title: 'May' },
+  { key: 'name', title: 'Product', width: 120, pinned: 'left' },
+  { key: 'tokyoApr', title: 'Apr', width: 120 },
+  { key: 'tokyoMay', title: 'May', width: 120 },
+  { key: 'tokyoTotal', title: 'Total', width: 120 },
+  { key: 'osakaApr', title: 'Apr', width: 120 },
+  { key: 'osakaMay', title: 'May', width: 120 },
 ];
 
 const columnGroups: GridColumnGroup[] = [

@@ -36,8 +36,11 @@ description: キーボードだけでの操作、スクリーンリーダーへ�
 
 - **表の名前**: `ariaLabel` で表に名前を付けます。1 画面に複数のグリッドを置くときは必ず付けてください。
 
-  ```tsx
+  ```tsx tab="React"
   <SpreadsheetGrid ariaLabel="受注一覧" rows={rows} columns={columns} />
+  ```
+  ```tsx tab="Solid"
+  <SpreadsheetGrid ariaLabel="受注一覧" rows={rows()} columns={columns} />
   ```
 
 - **セルの読み上げ**: フォーカスを受ける要素の `aria-activedescendant` がアクティブセルを指すので、矢印キーで動くたびに支援技術がそのセルを読み上げます。仮想化で描いていない行・列は DOM に無いため、表全体の中の位置は `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount` で伝えます。

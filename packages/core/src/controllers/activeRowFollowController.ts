@@ -18,8 +18,10 @@
 //   - 選択のドラッグ中と編集中は動かさない(編集中のセルは editController が行キーで付いていく)。
 //   - onActiveCellChange は呼ばない(engine/notifiers が、動かすと決めた描画の途中の位置を通知せず、動いた後は行キーと列キーで
 //     比べる)。
-// 接続: update はレイアウト effect で毎描画(動かす dispatch は描く前に反映される)。serverSide では呼び出し側が enabled を
-//   false にする(並べ替えはサーバーで、取り直すまで並びが変わらないため)。
+//   - 変更(2.9.0): serverSide の表でも使えます。取り直しの間は行がまだ無いので、覚えた行を持ったまま待ち、読み込んだ行の中に
+//     見つかったらそこへ動かします。見えている範囲の取得が終わっても見つからなければ(遠くへ動いた・絞り込みで外れた)、位置に
+//     残してその位置の行を覚え直します(読んでいない行の場所はサーバーに聞かないと分からないため)。
+// 接続: update は描くときの合わせ直し(engine/gridStateAlignment)で毎描画。
 import type { CellCoord, GridRowKey, GridSelection, RowModel } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import { findViewRowIndexByKey } from '../logic/detailRow';
@@ -150,6 +152,10 @@ export const createActiveRowFollowController = <T extends object,>(): ActiveRowF
         return;
       }
       if ((!rowModelChanged && !deferred) || args.editing) {
+        // serverSide で前の行を待っている間に、いまの位置の行の編集を始めた: その行を覚え直します。
+        if (args.editing && !rowModelChanged && rowModel.loaded !== undefined) {
+          tracked = keyAt(rowModel, activeCell.row);
+        }
         return;
       }
       const here = keyAt(rowModel, activeCell.row);
@@ -174,6 +180,10 @@ export const createActiveRowFollowController = <T extends object,>(): ActiveRowF
       deferred = false;
       const row = findViewRowIndexByKey(rowModel, tracked, indexCache);
       if (row < 0) {
+        // serverSide で、その位置の行か見えている範囲の行がまだ届いていない: 覚えた行のまま待つ(届くたびに行モデルが替わる)。
+        if (rowModel.loaded !== undefined && (here === NO_KEY || rowModel.loaded.isLoading())) {
+          return;
+        }
         // 追う行が消えた / 隠れた: 位置に残し、その位置の行を覚え直す。
         tracked = here;
         return;

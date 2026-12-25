@@ -12,7 +12,7 @@ import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { CellCoord, GridColumn, GridUiState } from '../model/gridTypes.unbound';
 import { nextSortEntries } from '../logic/sorting';
 import { readLiveUiState } from './liveUiState';
-import { isSyntheticColumnKey } from '../logic/detailRow';
+import { isInsideNestedGridOf, isSyntheticColumnKey } from '../logic/detailRow';
 import { mayHaveEditorType } from '../logic/columnEditor';
 import {
   clamp,
@@ -51,6 +51,8 @@ export type GridPointerEventLike = {
   // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(multiRangeSelection の表だけ。addsSelectionRange が読む)。
   ctrlKey?: boolean | undefined;
   metaKey?: boolean | undefined;
+  // 追加(2.9.0 の見直し / V4-05): 押した要素。中に置いた別のグリッドを押したときに反応しないために見ます。
+  target?: EventTarget | null | undefined;
   preventDefault: () => void;
 };
 
@@ -572,6 +574,12 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
   // pointerdown 共通の前処理(主ボタンのみ / タッチはタップ保留 / フォーカスとポインタ位置の記録)。
   //   戻り値 false = 以降の処理を行わない。
   const beginPointerDown = (event: GridPointerEventLike, target: PendingTouchTap['target']): boolean => {
+    // 追加(2.9.0 の見直し / V4-05): セルや展開行の中に置いた別のグリッドを押したときは何もしません(外側の表がフォーカスを
+    //   取り、続けて打った文字が外側のセルへ入っていた)。
+    const root = args?.gridRootRef.current ?? null;
+    if (root !== null && isInsideNestedGridOf(root, event.target ?? null)) {
+      return false;
+    }
     event.preventDefault();
     // 追加(1.19.0 / 複数の範囲): Mac の Ctrl + クリック('menu')は右クリックと同じく選択を変えません(範囲を足せる表だけ。
     //   足した範囲を外してからメニューが開くと、メニューの操作が押したセルだけに効いていた)。

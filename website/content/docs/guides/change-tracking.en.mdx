@@ -160,9 +160,14 @@ When new values arrive from the server, we recommend passing them with `applyRow
 
 Pass the rows of a save response, someone else's update or refetched rows (rows arriving through Next.js's `router.refresh()` and so on), and the values you pass become the server's current values = the saved values.
 
-```ts
+```ts tab="React"
 const receiveFromServer = (serverRows: Product[]) => {
   gridRef.current?.applyRows(serverRows, { asSaved: true });
+};
+```
+```ts tab="Solid"
+const receiveFromServer = (serverRows: Product[]) => {
+  grid.applyRows(serverRows, { asSaved: true });
 };
 ```
 
@@ -172,10 +177,16 @@ const receiveFromServer = (serverRows: Product[]) => {
 - Rows arriving while waiting for a save (after sending, before the response) can be passed the same way. Sent cells stay unsaved if the arrived value differs from the sent value, and become saved when you call `markChangesSaved(changes)` on the save response.
 - If only some rows came back (only the saved rows), you can lay them over the current rows and pass that. Rows you pass that are the same as the current rows (`===`; rows that didn't come back) aren't treated as server values, so cells edited while waiting and rows added or removed stay unsaved (since 1.10.0. Up to 1.9, passing them laid over also marked cells edited while waiting as saved).
 
-```ts
+```ts tab="React"
 const merge = (returned: Product[]) => {
   const byId = new Map(returned.map((row) => [row.id, row]));
   gridRef.current?.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
+};
+```
+```ts tab="Solid"
+const merge = (returned: Product[]) => {
+  const byId = new Map(returned.map((row) => [row.id, row]));
+  grid.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
 };
 ```
 

@@ -17,6 +17,7 @@
 //   - 保存済みにする(markChangesSaved)と元に戻す(revertChanges)。元に戻すは applyRows(履歴 1 つ・onRowsChange 1 回)。
 //   - 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドの変更で足した行と消した行も控えます(logic/changeTracking の
 //     recordGridRowsAddRemove。セルの控えと同じく待ちの控えに入れ、親が描いたら採る)。足した行はセルの未保存に数えません。
+import { notifySafely } from '../utils/notifySafely';
 import type {
   GridAddedRow,
   GridChanges,
@@ -261,7 +262,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     }
     lastNotified = counts;
     lastNotifiedTrackRows = isTrackingRows();
-    callback?.(toSummary(counts, lastNotifiedTrackRows));
+    notifySafely(callback, toSummary(counts, lastNotifiedTrackRows));
   };
 
   const clearSettleTimer = () => {
@@ -1132,7 +1133,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       differ?.dispose();
       if (!sameCounts(lastNotified, ZERO_SNAPSHOT_COUNTS)) {
         lastNotified = { ...ZERO_SNAPSHOT_COUNTS };
-        lastNotifyCallback?.(toSummary(ZERO_SNAPSHOT_COUNTS, lastNotifiedTrackRows));
+        notifySafely(lastNotifyCallback, toSummary(ZERO_SNAPSHOT_COUNTS, lastNotifiedTrackRows));
       }
     },
   };

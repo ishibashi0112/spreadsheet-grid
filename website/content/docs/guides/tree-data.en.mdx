@@ -131,6 +131,7 @@ A `getValue` computed column is a per-row value, so in rows with children it's c
 {
   key: 'rate',
   title: 'Achieved',
+  width: 120,
   getValue: (row) => (row.budget ? row.actual / row.budget : null),
   aggFunc: ({ rows }) => {
     const budget = rows.reduce((sum, row) => sum + (row.budget ?? 0), 0);
@@ -174,6 +175,7 @@ const wouldCycle = (byId: Map<string, Employee>, id: string, parentId: string | 
 {
   key: 'managerId',
   title: 'Manager',
+  width: 120,
   editable: true,
   validate: ({ row, value }) =>
     wouldCycle(byId, row.id, (value as string | null) ?? null) ? "A report can't become the manager" : true,

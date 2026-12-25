@@ -13,6 +13,9 @@ import { valueText } from '../utils/valueText';
 // 空白グループの表示ラベルです。
 export const GROUP_EMPTY_LABEL = '(空白)';
 
+// 文字の形を持たないオブジェクトの String()。
+const PLAIN_OBJECT_TEXT = '[object Object]';
+
 // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-08 / I-01): グループ行の見出しの文字です。列の groupLabel が 'formatted' なら
 //   列の valueFormatter(無ければ String(値))、関数ならその返り値、それ以外(既定 'value')は String(値) = 1.0 と同じ。
 //   row はそのグループで最初に出てきた行(入力 order の順。グループ元の列の値はグループの中で同じ)。
@@ -26,7 +29,10 @@ export const resolveGroupLabel = <T extends object,>(column: GridColumn<T>, valu
   if (option === 'formatted' || Array.isArray(value)) {
     return formatCellText(column, value, row);
   }
-  return valueText(value);
+  // 追加(2.9.0 / 2.8.0 の総点検「より良くできる所」6): 文字の形を持たないオブジェクト({ id, name } など)は、セルに出ている文字
+  //   (valueFormatter の返り値)にします(これまではどのグループも「[object Object]」)。
+  const text = valueText(value);
+  return text === PLAIN_OBJECT_TEXT ? formatCellText(column, value, row) : text;
 };
 
 // グループ値の bucket 文字列です(同一グループ判定のキー)。型タグは String() で衝突する
@@ -48,15 +54,22 @@ const encodeScalarBucket = (raw: unknown): string => {
   return `${tag}:${valueText(raw)}`;
 };
 
-const encodeGroupBucket = (raw: unknown): string => {
+// 追加(2.9.0): 文字の形を持たないオブジェクトは、グループの見出しの文字で分けます(これまでは名前の違う行も 1 つのグループに
+//   まとまっていた。参照で分けないのは、取り直しで行のオブジェクトが作り直されても開閉のキーを変えないため)。
+const encodeGroupBucket = <T extends object,>(column: GridColumn<T>, raw: unknown, row: T): string => {
   if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
     return 'e';
   }
   if (Array.isArray(raw)) {
     const items = [...new Set(raw)].map(encodeScalarBucket).sort();
+    // 追加(2.9.0 の見直し): 要素が文字の形を持たないオブジェクトの配列も、下の 1 つのオブジェクトと同じく見出しの文字で分けます。
+    if (items.includes(`o:${PLAIN_OBJECT_TEXT}`)) {
+      return `a:${resolveGroupLabel(column, raw, row)}`;
+    }
     return `a:${items.join('\u0001')}`;
   }
-  return encodeScalarBucket(raw);
+  const bucket = encodeScalarBucket(raw);
+  return bucket === `o:${PLAIN_OBJECT_TEXT}` ? `o:${resolveGroupLabel(column, raw, row)}` : bucket;
 };
 
 // 変更(総点検 PF-02 / 2.8.0): 組み立てを「状態を持つ部品」にしました。これまでは行が 1 行でも変わると、100 万行の木と集計を
@@ -189,7 +202,7 @@ export const createGroupTreeBuilder = <T extends object,>(): GroupTreeBuilder<T>
       for (let level = 0; level < levelCount; level += 1) {
         const column = groupColumns[level];
         const raw = getCellValue(row, column);
-        const bucket = encodeGroupBucket(raw);
+        const bucket = encodeGroupBucket(column, raw, row);
         let child = siblingIndex.get(bucket);
         if (!child) {
           // 開閉キーの階層区切りは \u001e、列 key と bucket の区切りは \u0001 です
@@ -281,7 +294,7 @@ export const createGroupTreeBuilder = <T extends object,>(): GroupTreeBuilder<T>
       for (let node: BuildNode<T> | null = leaf; node !== null; node = node.parent) {
         const raw = getCellValue(row, node.column);
         // 同じ値(オブジェクトでない)なら文字にするまでもなく同じグループです。
-        if ((!Object.is(raw, node.raw) || typeof raw === 'object') && encodeGroupBucket(raw) !== node.bucket) {
+        if ((!Object.is(raw, node.raw) || typeof raw === 'object') && encodeGroupBucket(node.column, raw, row) !== node.bucket) {
           return false;
         }
         if (node.firstSourceIndex === i) {

@@ -306,6 +306,7 @@ export const wrapRowModelWithLabelRows = <T extends object,>(
     getRowKey: base.getRowKey,
     getGroupRow: base.getGroupRow,
     getLabelRow: labelOf,
+    loaded: base.loaded,
   };
 };
 

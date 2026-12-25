@@ -1,3 +1,4 @@
+import { warnAsyncResult } from '../logic/usageWarnings';
 import type {
   CanEditCellContext,
   GridColumn,
@@ -15,6 +16,14 @@ export const isColumnEditable = <T extends object,>(readOnly: boolean | undefine
 const isEditableByProps = <T extends object,>(props: EditPermissionProps<T>, column: GridColumn<T>): boolean =>
   isColumnEditable(props.readOnly, column);
 
+// 追加(2.9.0): canEditCell が Promise を返したら、開発時だけ知らせます(答えはそのまま = いつも編集できる)。
+const checkSyncAnswer = (answer: boolean): boolean => {
+  if (process.env.NODE_ENV !== 'production') {
+    warnAsyncResult('canEditCell', answer);
+  }
+  return answer;
+};
+
 // 追加: Grid 全体 / 列 / セル単位の条件をまとめて編集可否を判定します。
 // 変更(audit RD-4): rowIndex はビュー行 index。canEditCell へは第 5 引数 context(元 rows の index / rowKey)も
 //   渡します。context 未指定は後方互換のため rowIndex を流用します(グリッド内部の呼び出しは常に渡します)。
@@ -31,12 +40,8 @@ export const isCellEditable = <T extends object,>(
   }
 
   if (props.canEditCell) {
-    return props.canEditCell(
-      rowIndex,
-      colIndex,
-      row,
-      column,
-      context ?? { sourceRowIndex: rowIndex, rowKey: rowIndex },
+    return checkSyncAnswer(
+      props.canEditCell(rowIndex, colIndex, row, column, context ?? { sourceRowIndex: rowIndex, rowKey: rowIndex }),
     );
   }
 
@@ -70,12 +75,14 @@ export const isViewCellEditable = <T extends object,>(
     return true;
   }
   // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号(ページの中の番号 + ページの先頭の行)。
-  return props.canEditCell(
-    viewIndex + (rowModel.pageStart ?? 0),
-    colIndex,
-    row,
-    column,
-    resolveCanEditCellContext(rowModel, viewIndex),
+  return checkSyncAnswer(
+    props.canEditCell(
+      viewIndex + (rowModel.pageStart ?? 0),
+      colIndex,
+      row,
+      column,
+      resolveCanEditCellContext(rowModel, viewIndex),
+    ),
   );
 };
 
@@ -118,6 +125,23 @@ const warnComputedColumnWrite = (row: unknown, key: string): void => {
   );
 };
 
+const warnedSetValueColumns = new Set<string>();
+
+// 追加(2.9.0 / 2.8.0 の総点検 A1-06): setValue が新しい行を返さなかった(return を書き忘れた・行をその場で変えた)ことを、
+//   開発時だけ列ごとに 1 回知らせます。
+const warnSetValueResult = (key: string): void => {
+  if (process.env.NODE_ENV === 'production' || warnedSetValueColumns.has(key)) {
+    return;
+  }
+  warnedSetValueColumns.add(key);
+  console.warn(
+    `[spreadsheet-grid] 列 \`${key}\` の setValue が行を返さなかったので、書き込みませんでした。` +
+      '値を変えた新しい行を返してください(例: `setValue: (row, value) => ({ ...row, name: value })`)。\n' +
+      `[spreadsheet-grid] setValue of column \`${key}\` did not return a row, so nothing was written. ` +
+      'Return a new row with the changed value (e.g. `setValue: (row, value) => ({ ...row, name: value })`).',
+  );
+};
+
 // 追加: 列定義を使ってセル値を書き換えます。setValue 未指定時は key ベース shallow copy を行います。
 export const setCellValue = <T extends object,>(
   row: T,
@@ -125,7 +149,13 @@ export const setCellValue = <T extends object,>(
   value: unknown,
 ): T => {
   if (column.setValue) {
-    return column.setValue(row, value);
+    // 変更(2.9.0 / A1-06): 行でない値(undefined など)が返ったら元の行のままにします(rows に undefined が入って表が壊れていた)。
+    const next: unknown = column.setValue(row, value);
+    if (typeof next !== 'object' || next === null) {
+      warnSetValueResult(column.key);
+      return row;
+    }
+    return next as T;
   }
   if (column.getValue) {
     warnComputedColumnWrite(row, column.key);

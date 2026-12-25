@@ -367,3 +367,46 @@ describe('standardContextMenu', () => {
     });
   });
 });
+
+describe('開いている間に表が変わったとき(2.8.0 の総点検 V1-09 / V1-10)', () => {
+  const state = { selection: null, activeCell: null };
+  const indexKeyed = (list: readonly Row[]): RowModel<Row> => ({
+    getRowCount: () => list.length,
+    getRow: (view) => list[view] as Row,
+    getSourceIndex: (view) => view,
+    getRowKey: (view) => view,
+  });
+
+  it('readOnly になったら閉じ、閉じる前に押しても行を足さない・消さない', async () => {
+    const closeMenu = vi.fn();
+    let open: GridContextMenuParams<Row> | null = null;
+    const { menu, args } = setup({ getOpenMenuParams: () => open, closeMenu });
+    open = cellParams(1, 0);
+    const insert = asAction(menu.expand('insertRowAbove', open, state));
+    const remove = asAction(menu.expand('deleteRows', open, state));
+    menu.update({ ...args, availability: { ...ALL, write: false, insertRows: false, deleteRows: false } });
+    insert.onSelect();
+    remove.onSelect();
+    expect(args.onRowsChange).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(closeMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it('行のキーが無い表は、動いた行を行のオブジェクトで見分ける', () => {
+    const [a, b, c] = rows as [Row, Row, Row];
+    const run = (next: Row[]) => {
+      const { menu, args } = setup({ rowModel: indexKeyed(rows), hasRowKeys: false });
+      const remove = asAction(menu.expand('deleteRows', cellParams(1, 0), state));
+      menu.update({ ...args, rows: next, rowModel: indexKeyed(next) });
+      remove.onSelect();
+      return vi.mocked(args.onRowsChange!).mock.calls[0]?.[0];
+    };
+    // 前の行が消えた・先頭に足された。
+    expect(run([b, c])).toEqual([c]);
+    expect(run([{ id: 9, name: '', qty: null }, a, b, c])).toEqual([{ id: 9, name: '', qty: null }, a, c]);
+    // その場で値が替わった行は同じ行。
+    expect(run([a, { ...b, qty: 5 }, c])).toEqual([a, c]);
+    // 対象の行そのものが消えたら何もしない。
+    expect(run([a, c])).toBeUndefined();
+  });
+});

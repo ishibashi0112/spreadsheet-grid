@@ -38,6 +38,8 @@ export type ServerSideRowCache<T> = {
   //   (編集対象ブロックは可視帯として requestRange の touchBlocks が MRU 化済みのため)。
   updateRow: (viewIndex: number, row: T) => boolean;
   // 指定ブロックを MRU(最新)へ更新します(可視帯の保護用・effect から呼びます)。
+  //   変更(2.9.0 / 総点検 V3-09): 渡したブロックの数が maxBlocks より多いときは、次に呼ばれるまでその数まで持ちます
+  //   (見えている行が maxBlocks に収まらないと、届いたブロックが見えているほかのブロックを追い出し、骨組みが残っていた)。
   touchBlocks: (blockIndexes: number[]) => void;
   // 全ブロックを破棄します(rows / dataSource 切替時など)。
   clear: () => void;
@@ -49,7 +51,7 @@ export function createServerSideRowCache<T>(
   options: ServerSideRowCacheOptions,
 ): ServerSideRowCache<T> {
   const blockSize = options.blockSize;
-  const maxBlocks = options.maxBlocks;
+  let maxBlocks = options.maxBlocks;
   // blockIndex -> その範囲の行配列。Map の挿入順を LRU 順として使います。
   const blocks = new Map<number, T[]>();
 
@@ -122,6 +124,7 @@ export function createServerSideRowCache<T>(
   };
 
   const touchBlocks = (blockIndexes: number[]): void => {
+    maxBlocks = Math.max(options.maxBlocks, blockIndexes.length);
     for (const blockIndex of blockIndexes) {
       moveToNewest(blockIndex);
     }
