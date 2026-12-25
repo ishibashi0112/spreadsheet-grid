@@ -188,6 +188,9 @@ export type HistoryControllerArgs<T> = {
   //   onRowsChange の直前に呼びます。外からの更新(applyRows の undoable: false)では呼びません(controllers/changeTracker)。
   //   byUser = 人の操作(キー・マウス・貼り付け)の書き込みか(2.8.1。logic/emittedRows の note)。
   onGridRowsChange?: ((prevRows: T[], nextRows: T[], byUser?: boolean) => void) | undefined;
+  // 追加(2.8.1 / 点検アプリの確かめ直し): 外からの更新(applyRows の undoable: false / asSaved)の前後の rows。onRowsChange の直前に
+  //   呼びます(親が遅れて入れる間に人が編集しても、変更の追跡が自分の変更と分かるように)。
+  onOutsideRowsChange?: ((prevRows: T[], nextRows: T[]) => void) | undefined;
   // 追加(1.9.0 の点検 T1-03 / T4-01): 今の並びの行のキーと位置(無ければ記録した表示の位置のまま戻す = これまでどおり)。
   rowLocator?: HistoryRowLocator | undefined;
   // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替える(上の rowLocator)ので、並びに付いていく仕組み
@@ -242,6 +245,8 @@ type EmittedWrite<T> = {
   prev: EmittedWrite<T> | null;
   trusted: boolean;
   adopted: boolean;
+  // 外からの更新(applyRows の undoable: false / asSaved)か。未保存に数えません。
+  outside: boolean;
   // この変更を積んだ履歴(渡し直すときに、重ねた rows で作り直す)。
   entry: GridHistoryEntry<T> | undefined;
 };
@@ -257,7 +262,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   let lastNotified: UndoRedoState = { canUndo: false, canRedo: false };
   const pendingTimer = createUnadoptedChangeTimer();
   // 渡した rows を控えます。base は、この変更を作った元の rows。
-  const notePending = (rows: T[], base: T[], byUser = false, entry?: GridHistoryEntry<T>) => {
+  const notePending = (rows: T[], base: T[], byUser = false, entry?: GridHistoryEntry<T>, outside = false) => {
     const last = emitted.last()?.data ?? null;
     // いつもその場で入れる親が入れていないものは、断った変更なのでつなぎません。
     const linked = last !== null && (base === last.rows || emitted.isLate() !== false);
@@ -270,6 +275,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         trusted: linked && (base === last.rows || !pendingTimer.isExpired()),
         adopted: false,
         entry,
+        outside,
       },
       byUser,
     );
@@ -314,6 +320,16 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     return merged;
   };
+  // 重ねずに渡した変更(write)の rows に、その前の変更のうち外からの更新だけを重ねた rows(渡し直すときに、変更の追跡が外の値を
+  //   未保存に数えないように分ける。下の healSkippedWrites)。
+  const layeredOutside = (write: EmittedWrite<T>, rows: T[]): T[] => {
+    const { prev } = write;
+    if (prev === null || (!prev.adopted && !write.trusted)) {
+      return rows;
+    }
+    const under = layeredOutside(prev, rows);
+    return prev.outside ? rebaseOnto(prev.base, prev.rows, under) : under;
+  };
   // 追加(1.1.0 / AP-14): 履歴を消さずに外からの更新(undoable: false)を入れたか。入れていない間の元に戻す / やり直しは
   //   これまでどおり履歴の rows をそのまま戻す(1.0 と同じ)。
   let rebaseNeeded = false;
@@ -356,13 +372,17 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         return;
       }
       const merged = layeredRows(newest, true);
+      const withOutside = layeredOutside(newest, newest.rows);
       rebaseNeeded = true;
       notePending(merged, newest.rows);
       const healed = emitted.last();
       if (healed) {
         healed.data.prev = null;
       }
-      args.onGridRowsChange?.(newest.rows, merged);
+      if (withOutside !== newest.rows) {
+        args.onOutsideRowsChange?.(newest.rows, withOutside);
+      }
+      args.onGridRowsChange?.(withOutside, merged);
       args.onRowsChange(merged);
     });
   };
@@ -615,7 +635,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     // 変更(2.8.1 / 総点検 V3-05): readOnly の間でも履歴を消しません(前は外からの差し替えと読んで、すべて消えていた)。
     rebaseNeeded = true;
-    notePending(nextRows, prevRows);
+    notePending(nextRows, prevRows, false, undefined, true);
+    args.onOutsideRowsChange?.(prevRows, nextRows);
     args.onRowsChange(nextRows);
   };
 

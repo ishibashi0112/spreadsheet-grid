@@ -102,18 +102,14 @@ export const createEmittedRowsLedger = <T, D = null>(): EmittedRowsLedger<T, D> 
   // 最後に採ったときの前の様子(同じ処理の中で戻ったら、これに戻す)。
   let adoption: { from: readonly T[]; entries: Entry[]; late: boolean | undefined } | null = null;
 
+  // 変更(2.8.1 / 点検アプリの確かめ直し): 元に戻すと前に渡したのと同じ配列を渡すので、同じものが 2 つ控えにあることがあります。
+  //   後の処理で描かれたなら親が順に入れているので古い方を採ります(新しい方を採ると、間の控えを捨てて、次に描かれた自分の変更を
+  //   外からの差し替えと読んでいた)。同じ処理の中なら、親は最後に渡したものを描いています。
   const findAdopted = (next: readonly T[], from: readonly T[] | null): number => {
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      if (entries[index]?.rows === next) {
-        return index;
-      }
-    }
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      if (isAdoptedRows(next, (entries[index] as Entry).rows, from)) {
-        return index;
-      }
-    }
-    return -1;
+    const find = (matches: (rows: readonly T[]) => boolean) =>
+      fresh ? entries.findLastIndex((entry) => matches(entry.rows)) : entries.findIndex((entry) => matches(entry.rows));
+    const same = find((rows) => rows === next);
+    return same >= 0 ? same : find((rows) => isAdoptedRows(next, rows, from));
   };
 
   return {

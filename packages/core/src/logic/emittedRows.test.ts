@@ -56,6 +56,27 @@ describe('createEmittedRowsLedger', () => {
     expect(ledger.entries()).toEqual([]);
   });
 
+  it('同じ配列を 2 回渡したら(元に戻す)、後の処理では古い方、同じ処理の中では新しい方を採る', async () => {
+    const a = [row(1, 'a')];
+    const b = [row(1, 'b')];
+    const late = createEmittedRowsLedger<Row, string>();
+    late.follow([row(1)]);
+    late.note(a, 'a');
+    late.note(b, 'b');
+    late.note(a, '戻した a');
+    await afterTask();
+    expect(late.follow(a)).toEqual({ kind: 'adopted', data: 'a' });
+    expect(late.follow(b)).toEqual({ kind: 'adopted', data: 'b' });
+    expect(late.follow(a)).toEqual({ kind: 'adopted', data: '戻した a' });
+    const sync = createEmittedRowsLedger<Row, string>();
+    sync.follow([row(1)]);
+    sync.note(a, 'a');
+    sync.note(b, 'b');
+    sync.note(a, '戻した a');
+    expect(sync.follow(a)).toEqual({ kind: 'adopted', data: '戻した a' });
+    expect(sync.entries()).toEqual([]);
+  });
+
   it('同じ処理の中で前の rows へ戻ったら、採ったことを取り消す(Solid 版の楽観の行)', async () => {
     const ledger = createEmittedRowsLedger<Row, string>();
     const base = [row(1)];

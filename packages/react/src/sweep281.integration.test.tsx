@@ -309,6 +309,55 @@ describe('2.8.0 の総点検の回帰', () => {
     expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['2']);
   });
 
+  it.each([['初めの編集', false], ['遅れて入れる親と分かった後', true]])(
+    '点検アプリの確かめ直し: 親が入れる前に 2 回編集してすぐ元に戻しても、履歴と未保存の印が残る(%s)',
+    async (_name, learned) => {
+      const { state, run, queue, settle } = late({ trackChanges: true });
+      if (learned) {
+        await edit(run, 3, 'w');
+        await settle();
+      }
+      const others = learned ? ['4'] : [];
+      const keys = () => run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey));
+      await edit(run, 0, 'x');
+      await edit(run, 1, 'y');
+      run((grid) => grid.undo());
+      await wait(0);
+      for (let count = 0; count < 6 && queue.length > 0; count += 1) {
+        await settle();
+      }
+      expect(queue).toEqual([]);
+      expect(valuesOf(state.rows)).toEqual(['x', 'a2']);
+      expect(run((grid) => [grid.canUndo(), grid.canRedo()])).toEqual([true, true]);
+      expect(keys()).toEqual(['1', ...others]);
+      run((grid) => grid.redo());
+      await settle();
+      expect(valuesOf(state.rows)).toEqual(['x', 'y']);
+      expect(keys()).toEqual(['1', '2', ...others]);
+    },
+  );
+
+  it.each([['asSaved', { asSaved: true }], ['undoable: false', { undoable: false }]])(
+    '点検アプリの確かめ直し: 外からの更新(%s)が入る前に編集しても、未保存の印が残る',
+    async (_name, options) => {
+      const { state, run, queue, settle } = late({ trackChanges: { rows: true } });
+      run((grid) => grid.applyRows((prev) => prev.map((row) => ({ ...row, b: 'live' })), options));
+      await wait(0);
+      await edit(run, 1, 'y');
+      run((grid) => grid.deleteRows(['4']));
+      await wait(0);
+      for (let count = 0; count < 6 && queue.length > 0; count += 1) {
+        await settle();
+      }
+      expect(queue).toEqual([]);
+      expect(state.rows.map((row) => [row.a, row.b])).toEqual([['a1', 'live'], ['y', 'live'], ['a3', 'live']]);
+      const changes = run((grid) => grid.getChanges());
+      expect(changes.rows.map(({ rowKey }) => rowKey)).toEqual(['2']);
+      expect(changes.removed?.map(({ rowKey }) => rowKey)).toEqual(['4']);
+      expect(run((grid) => grid.canUndo())).toBe(true);
+    },
+  );
+
   it.each<[string, () => void]>([
     ['Ctrl+A', () => void fireEvent.keyDown(document.querySelector('.ssg-shell') as HTMLElement, { key: 'a', ctrlKey: true })],
     ['Shift+↓', () => void fireEvent.keyDown(document.querySelector('.ssg-shell') as HTMLElement, { key: 'ArrowDown', shiftKey: true })],

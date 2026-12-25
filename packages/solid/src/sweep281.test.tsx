@@ -134,6 +134,39 @@ describe('2.8.0 の総点検の回帰(Solid 版)', () => {
     await vi.waitFor(() => expect(rows().slice(0, 2).map((row) => row.a)).toEqual(['a1', 'a2']));
   });
 
+  it('点検アプリの確かめ直し: 外からの更新と編集が入る前に元に戻しても、履歴と未保存の印が残る', async () => {
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const [rows, setRows] = createSignal(rowsOf());
+    render(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={(next) => setTimeout(() => setRows(next), 40)}
+        trackChanges
+        height={500}
+      />
+    ));
+    flush();
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const write = (rowKey: string, value: string) => grid?.setCellValues([{ rowKey, columnKey: 'a', value }]);
+    grid?.applyRows((prev) => prev.map((row) => (row.id === '3' ? { ...row, a: 'live' } : row)), { undoable: false });
+    await wait(5);
+    write('1', 'x');
+    await wait(5);
+    write('2', 'y');
+    await wait(5);
+    grid?.undo();
+    await wait(100);
+    flush();
+    expect(rows().slice(0, 3).map((row) => row.a)).toEqual(['x', 'a2', 'live']);
+    expect([grid?.canUndo(), grid?.canRedo()]).toEqual([true, true]);
+    expect(grid?.getChanges().rows.map(({ rowKey }) => rowKey)).toEqual(['1']);
+  });
+
   it('V4-03 の見直し: 親が断った編集は、すぐ次の編集に混ざらない', async () => {
     let grid: SpreadsheetGridHandle<Row> | undefined;
     const [rows, setRows] = createSignal(rowsOf());

@@ -3011,6 +3011,7 @@ function GridShellBody<T extends object>(
     rowKeyGetter: props.rowKeyGetter,
     // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
     onGridRowsChange: changeTrackingActive() ? changeTracker.noteGridRowsChange : undefined,
+    onOutsideRowsChange: changeTrackingActive() ? changeTracker.noteOutsideRowsChange : undefined,
     // 追加(1.9.0 の点検): 元に戻した後のアクティブセルと選択を行のキーで付け替える(React 版と同じ)。
     rowLocator: historyRowLocator(),
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える(React 版と同じ)。

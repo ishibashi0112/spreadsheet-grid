@@ -92,6 +92,8 @@ export type ChangeTracker<T extends object> = {
   align: (args: ChangeTrackerArgs<T>) => ChangeTrackerSnapshot;
   // historyController の onGridRowsChange(グリッドが出した変更の前後の rows)。
   noteGridRowsChange: (prev: readonly T[], next: readonly T[]) => void;
+  // 追加(2.8.1 / 点検アプリの確かめ直し): historyController の onOutsideRowsChange(applyRows の undoable: false / asSaved)。
+  noteOutsideRowsChange: (prev: readonly T[], next: readonly T[]) => void;
   // 描画用: 今の rows にある行の控え(無ければ undefined)。変わると別の参照になる。
   getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
   // 追加(1.9.0 の点検 T1-04 / T3-05): 今の rows にある未保存の行のキー(ツリーデータの閉じた親の行番号の点。件数と同じ控え)。
@@ -423,7 +425,9 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       // 親が採った。
       beforeAdopt = { records, rowChanges };
       ({ records, rowChanges } = follow.data);
-      adoptedHidden = follow.data.settled;
+      adoptedHidden =
+        follow.data.settled &&
+        [beforeAdopt, follow.data].some((held) => held.records.size > 0 || !isRowChangeRecordsEmpty(held.rowChanges));
       fromGrid = true;
       if (getPending() === null) {
         clearSettleTimer();
@@ -495,6 +499,30 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       nextRowChanges.added.size > 0 ? nextRowChanges.added : undefined,
     );
     notePending(next, nextRecords, nextRowChanges, byUser);
+  };
+
+  // 外からの更新・取り込みを作った元の rows の控え(まだ描かれていない変更ならその控え)。無ければ null = 採った控え。
+  //   変更(2.8.1 / 総点検 A3-03): 見せていなくても(settled)使います。描いてある行の控えを見ると、描く前の編集が控えに無く、届いた値で
+  //   上書きされて未保存の印も消えていました(startTransition の親など)。いつもその場で入れる親が今回は入れていないなら断った変更
+  //   なので、使いません(断った値が届いた値に勝っていた)。
+  const getPendingBase = (prev: readonly T[]): PendingChange | null => {
+    const pending = getPending();
+    return pending !== null && pending.rows === prev && !(pending.settled && emitted.isLate() === false) ? pending : null;
+  };
+
+  // 追加(2.8.1 / 点検アプリの確かめ直し): 外からの更新も、親が描くまで控えます。控えないと、親が遅れて入れる間に人が編集した
+  //   とき、先に描かれたこの rows を外からの差し替えと読んで、編集の控え(未保存の印と getChanges())を捨てていました。
+  const noteOutsideRowsChange = (prev: readonly T[], next: readonly T[]) => {
+    if (!isEnabled() || args === null || getPending()?.rows === next) {
+      return;
+    }
+    const rowKeyGetter = args.rowKeyGetter as (row: T, index: number) => GridRowKey;
+    const base = getPendingBase(prev) ?? { records, rowChanges };
+    const nextRecords: UnsavedRecords = new Map(base.records);
+    const nextRowChanges = cloneRowChangeRecords(base.rowChanges);
+    reconcileUnsavedRecords(nextRecords, next, rowKeyGetter, trackedColumns, false);
+    reconcileRowChangeRecords(nextRowChanges, next, rowKeyGetter);
+    notePending(next, nextRecords, nextRowChanges);
   };
 
   // 親が描くまでの控えを足します。
@@ -889,13 +917,8 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       warnBaselineSave(warnedBaselineSaves, 'applyRows(next, { asSaved: true })');
       return savedRows;
     }
-    // 変更(2.8.1 / 総点検 A3-03): 取り込む先がまだ描かれていない変更なら、見せていなくても(settled)その控えを使います。描いてある
-    //   行の控えを見ると、描く前の編集が控えに無く、届いた値で上書きされて未保存の印も消えていました(startTransition の親など)。
-    const pending = getPending();
-    //   いつもその場で入れる親が今回は入れていないなら断った変更なので、使いません(断った値が届いた値に勝っていた)。
-    const isPendingBase =
-      pending !== null && pending.rows === currentRows && !(pending.settled && emitted.isLate() === false);
-    const view = isPendingBase ? pending : current();
+    const pending = getPendingBase(currentRows);
+    const view = pending ?? current();
     if (!isEnabled() || args === null || (view.records.size === 0 && isRowChangeRecordsEmpty(view.rowChanges))) {
       return savedRows;
     }
@@ -1028,7 +1051,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       }
     }
     const merged = result ?? savedRows;
-    if (isPendingBase) {
+    if (pending !== null) {
       // 描く前の変更の上に重ねたので、この rows も描かれるまで控えておきます(先に採ると、親が前の rows を描いたときに外れる)。
       notePending(merged, nextRecords, nextRowChanges);
     } else {
@@ -1074,6 +1097,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     update,
     align,
     noteGridRowsChange,
+    noteOutsideRowsChange,
     getUnsavedCells,
     getUnsavedRowKeys,
     isAddedRow,
