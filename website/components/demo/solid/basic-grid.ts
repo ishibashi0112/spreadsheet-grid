@@ -1,6 +1,6 @@
 // Solid 版で動くデモ(Solid のクイックスタート)。このサイトは Next.js(React)なので、Solid の JSX は使わず
 // createComponent で書き、React の部品(../solid-basic-grid-demo.tsx)が用意した要素へ @solidjs/web の render で描く。
-// 表は React 版のデモ(basic-grid-demo.tsx)と同じ。CSS は同じファイルなので、サイトが読み込んだ style.css が効く。
+// 表は React 版のデモ(basic-grid-demo.tsx)と同じ。CSS は同じファイルで、../solid-basic-grid-demo.tsx が読む。
 import { createComponent, createSignal } from 'solid-js';
 import { render } from '@solidjs/web';
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid-solid';
