@@ -9,6 +9,8 @@ type Point = { x: number; y: number };
 
 export function treatMouseAsFinger(isInside: (target: Element) => boolean): () => void {
   let press: { target: Element; start: Point; last: Point; canceled: boolean } | null = null;
+  // 最後に触れた本物のポインタの種類。指で触れた後にブラウザが送る mousedown / click は、指のものなので止めない。
+  let lastPointerType = 'mouse';
 
   const pointer = (type: string, target: Element, at: Point, pressed: boolean) =>
     target.dispatchEvent(
@@ -48,7 +50,11 @@ export function treatMouseAsFinger(isInside: (target: Element) => boolean): () =
   };
 
   const onPointer = (event: PointerEvent) => {
-    if (!event.isTrusted || event.pointerType !== 'mouse') {
+    if (!event.isTrusted) {
+      return;
+    }
+    lastPointerType = event.pointerType;
+    if (event.pointerType !== 'mouse') {
       return;
     }
     const at = { x: event.clientX, y: event.clientY };
@@ -102,6 +108,9 @@ export function treatMouseAsFinger(isInside: (target: Element) => boolean): () =
 
   // 本物のマウスの click / dblclick などは、上で送り直しているので止める。
   const onMouse = (event: MouseEvent) => {
+    if (lastPointerType !== 'mouse') {
+      return;
+    }
     if (event.isTrusted && event.button === 0 && event.target instanceof Element && isInside(event.target)) {
       // キーボードで押したボタンの click(detail が 0)は通す。
       if (event.type === 'click' && event.detail === 0) {

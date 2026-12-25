@@ -1,0 +1,12 @@
+import { launch, open, sleep } from './lib.mjs'
+const b = await launch(); const s = await open(b)
+let c = await s.show('E3', 'stock')
+await s.tap(c.x, c.y); await sleep(400)
+console.log('sel', await s.selection(), await s.handles())
+await s.shot('00-tap')
+await s.longPress(c.x, c.y); await s.shot('00-long')
+console.log(await s.bar())
+await s.pressBar('›').catch(async (e) => { console.log(e.message); const i = (await s.bar()).items.at(-1); await s.tap(i.x, i.y); await sleep(300) })
+await sleep(300); await s.shot('00-sheet'); console.log(await s.sheet())
+console.log(s.errors)
+await b.close()

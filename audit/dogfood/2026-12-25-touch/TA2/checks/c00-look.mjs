@@ -1,0 +1,17 @@
+import { chromium, devices, open, sleep, done, check } from './lib.mjs';
+const b = await chromium.launch();
+const t = await open(b, devices['iPhone 13']);
+await t.shot('00-first');
+const c = await t.cell('orders', 'J10003', '得意先'); console.log(c);
+await t.tap(c.x, c.y); await sleep(500);
+console.log(await t.handles(), await t.sel('orders'), await t.log());
+await t.shot('00-tap');
+const c2 = await t.cell('orders', 'J10004', '得意先');
+await t.long(c2.x, c2.y); await sleep(300);
+console.log(JSON.stringify(await t.bar()));
+await t.shot('00-bar');
+await t.press('bar', 'ほかの操作'); await sleep(500);
+console.log(JSON.stringify(await t.sheet()));
+await t.shot('00-sheet');
+console.log(t.page.logs, await t.log());
+await done(b);

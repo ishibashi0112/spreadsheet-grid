@@ -1,0 +1,15 @@
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-slate-100 text-slate-900 dark:bg-slate-900 dark:text-slate-100; }
+  /* 社内のデザインの決まり: ボタンと入力欄はどこでも同じ見た目 */
+  button {
+    @apply rounded-full bg-emerald-600 px-4 py-2 text-base font-bold uppercase tracking-wider text-white shadow;
+    min-height: 44px;
+  }
+  button:disabled { @apply opacity-40; }
+  input, select { @apply rounded border-2 border-emerald-500 bg-white px-3 py-2 dark:bg-slate-800; }
+}

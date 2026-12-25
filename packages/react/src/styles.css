@@ -7466,7 +7466,8 @@
     margin-top: 1px;
     font-size: 13px;
     line-height: 1.35;
-    color: var(--ssg-panel-text-sub);
+    /* シートの面はパネルより濃い(暗い)ので、薄い字のトークンだとデザインシステムのテーマ(Mantine など)で読みにくい。本文の色から薄める。 */
+    color: color-mix(in srgb, var(--ssg-panel-text) 80%, transparent);
   }
   .ssg-touch-sheet-close {
     position: relative;
@@ -7479,7 +7480,7 @@
     padding: 0;
     border-radius: 50%;
     background-color: color-mix(in srgb, var(--ssg-panel-text) 12%, transparent);
-    color: var(--ssg-panel-text-muted);
+    color: color-mix(in srgb, var(--ssg-panel-text) 80%, transparent);
   }
   /* 見える丸は 32px のまま、押せる範囲を 44px に。 */
   .ssg-touch-sheet-close::after {

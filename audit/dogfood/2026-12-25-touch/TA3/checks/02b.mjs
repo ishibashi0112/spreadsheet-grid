@@ -1,0 +1,12 @@
+import { launch, open, shot, cellAt, bar, sheet, btn, tapBtn, done, sleep, check } from './lib.mjs'
+const b = await launch()
+const { page, f } = await open(`tab=shift`)
+await page.evaluate(() => { for (const t of ['pointerdown','pointerup','click','touchstart','touchend','mousedown']) window.addEventListener(t, (e) => window.__t.log.push(t + ':' + e.target.tagName + '.' + String(e.target.className).slice(0, 30) + ':' + e.defaultPrevented), true) })
+await f.press(await cellAt(page, 5, 'note')); await tapBtn(page, f, 'ほかの操作', '.ssg-touch-bar'); await sleep(300); await tapBtn(page, f, '保存の確認を開く', '.ssg-touch-sheet'); await sleep(400)
+await page.evaluate(() => { window.__t.log.length = 0 })
+console.log(await btn(page, '保存する', '.dialog'))
+await tapBtn(page, f, '保存する', '.dialog'); await sleep(300)
+console.log(await page.evaluate(() => window.__t.log), await page.textContent('.status'), !!(await page.$('.dialog')))
+await shot(page, 'dlg-after')
+console.log('pager', await page.evaluate(() => document.querySelector('.ssg-pager').outerHTML.slice(0, 1500)))
+await done(b)

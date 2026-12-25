@@ -1,0 +1,5 @@
+import { chromium, devices, open, sleep } from './lib.mjs';
+const b = await chromium.launch();
+for (const second of [null, [120, 460], [300, 660], [200, 725]]) { const t = await open(b, devices['Pixel 7'], '/?edit=cell'); await t.toLines(); const c = await t.cell('lines', 'J10001-3', '品番'); await t.tap(c.x, c.y); const h = (await t.handles()).find((x) => /--fill/.test(x.c)); const st = await t.page.evaluate(() => document.querySelector('#lines .ssg-scroll-container').scrollTop);
+  await t.send('touchStart', [[h.x, h.y, 0]]); await sleep(180); for (let i = 1; i <= 5; i++) { await t.send('touchMove', [[h.x, h.y + 12 * i, 0]]); await sleep(20); } if (second) { await t.send('touchStart', [[h.x, h.y + 60, 0], [...second, 1]]); await sleep(60); await t.send('touchMove', [[h.x, h.y + 60, 0]]); await sleep(60); } await t.send('touchMove', [[h.x, h.y + 70, 0], ...(second ? [[...second, 1]] : [])]); await sleep(60); await t.send('touchEnd', []); await sleep(400); console.log('2 本目', second, (await t.lines()).slice(2, 7).map((r) => r.code).join(), JSON.stringify((await t.sel('lines'))[0].range), t.page.logs); await t.ctx.close(); }
+await b.close(); process.exit(0);
