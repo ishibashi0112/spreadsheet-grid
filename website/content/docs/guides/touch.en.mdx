@@ -26,6 +26,7 @@ It is off by default. Without `touch` you can still swipe to scroll, tap to sele
   rowKeyGetter={(row) => row.id}
   touch
   enableContextMenu="standard" // also lists inserting and deleting rows, sorting and so on in the sheet (optional)
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // the blank row used when inserting
 />
 ```
 ```tsx tab="Solid"
@@ -36,6 +37,7 @@ It is off by default. Without `touch` you can still swipe to scroll, tap to sele
   rowKeyGetter={(row) => row.id}
   touch
   enableContextMenu="standard" // also lists inserting and deleting rows, sorting and so on in the sheet (optional)
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // the blank row used when inserting
 />
 ```
 
@@ -46,8 +48,8 @@ You can write it on tables that are used on PCs too. Mouse operations and the ri
 They appear at the top left and bottom right of a range selected with a finger.
 
 - For pinned columns and for cells cut off by the screen, they sit at the visible edge.
-- Tables with `fillHandle` also get a square handle for filling at the bottom left. The small square at the bottom right, which is hard to hit with a finger, is hidden while you use one.
-- They go away when you start editing, select whole rows or columns, or switch to a mouse.
+- Tables with `fillHandle` also get a square handle for filling at the bottom left. Hold it briefly and then drag to fill; a quick swipe on it scrolls as usual. The small square at the bottom right, which is hard to hit with a finger, is hidden while you use one.
+- They go away when you start editing, select whole rows or columns, or switch to a mouse or a pen. A pen counts as a mouse.
 - They don't appear on tables with `enableRangeSelection={false}`.
 
 ## The long-press bar and sheet
@@ -111,7 +113,7 @@ const columns = createMemo<GridColumn<Row>[]>(() => [
 
 ## `/lite` and `/lazy`
 
-- With [`/lite`](/en/docs/guides/lite), add `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature`. Without them you get the handles only, and a warning during development names the missing parts.
+- With [`/lite`](/en/docs/guides/lite), add `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature`. Without `contextMenuFeature` you get the handles only. Without just `standardContextMenuFeature`, no bar appears and a sheet with the items you add with `getContextMenuItems` opens. A warning during development names the missing parts.
 - With [`/lazy`](/en/docs/guides/lazy), just write `touch`.
 
 ```tsx tab="React"

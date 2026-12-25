@@ -1411,7 +1411,7 @@ part('アプリの button の CSS', async (name) => {
 
 part('細い画面と右から左', async (name) => {
   if (!REAL_TOUCH) return skip(name, '幅 500px 未満の窓を作れない');
-  const phone = await openPhone('basic', { query: 'n=300', viewport: { width: 320, height: 560 }, props: { undoRedo: true } });
+  const phone = await openPhone('basic', { query: 'n=300', viewport: { width: 320, height: 560 } });
   const { page, hand } = phone;
   for (const dir of ['ltr', 'rtl']) {
     await page.evaluate((value) => { document.documentElement.dir = value; }, dir);

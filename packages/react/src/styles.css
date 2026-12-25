@@ -7359,6 +7359,15 @@
     padding: 0 15px 0 11px;
     background-color: var(--ssg-panel-bg);
   }
+  /* 幅 360px 未満の画面でも、日本語の 4 つの操作が切れずに並ぶ幅にします。 */
+  @media (max-width: 359px) {
+    .ssg-touch-bar-item {
+      padding: 0 8px;
+    }
+    .ssg-touch-bar-more {
+      padding: 0 12px 0 8px;
+    }
+  }
   .ssg-touch-bar-more .ssg-touch-icon,
   .ssg-touch-sheet-close .ssg-touch-icon {
     width: 20px;
@@ -7554,7 +7563,7 @@
     padding: 12px 18px 4px;
     font-size: 13px;
     line-height: 1.35;
-    color: var(--ssg-panel-text-muted);
+    color: var(--ssg-panel-text-sub);
   }
   .ssg-touch-sheet-item:active,
   .ssg-touch-sheet-quick-item:active,

@@ -26,6 +26,7 @@ description: スマホやタブレットの指で、範囲を広げる・コピ�
   rowKeyGetter={(row) => row.id}
   touch
   enableContextMenu="standard" // 行の挿入・削除・並べ替えなどもシートに並べる(省ける)
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // 行の挿入に使う空の行
 />
 ```
 ```tsx tab="Solid"
@@ -36,6 +37,7 @@ description: スマホやタブレットの指で、範囲を広げる・コピ�
   rowKeyGetter={(row) => row.id}
   touch
   enableContextMenu="standard" // 行の挿入・削除・並べ替えなどもシートに並べる(省ける)
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // 行の挿入に使う空の行
 />
 ```
 
@@ -46,8 +48,8 @@ PC と両方で使う表にもそのまま書けます。マウスの操作と�
 指でセルを選ぶと、範囲の左上と右下に出ます。
 
 - 固定した列や、画面で切れているセルでも、見えている端に出ます。
-- `fillHandle` を書いた表では、左下にフィル用の四角いつまみも出ます。指では押しにくい右下の小さな四角は、指で触っている間は隠れます。
-- 編集を始める、行や列をまるごと選ぶ、マウスに持ち替える、のどれかで消えます。
+- `fillHandle` を書いた表では、左下にフィル用の四角いつまみも出ます。少し押さえてから引くと埋まり、さっと払うとふつうのスクロールになります。指では押しにくい右下の小さな四角は、指で触っている間は隠れます。
+- 編集を始める、行や列をまるごと選ぶ、マウスやペンに持ち替える、のどれかで消えます。ペンはマウスと同じ扱いです。
 - `enableRangeSelection={false}` の表には出ません。
 
 ## 長押しのバーとシート
@@ -111,7 +113,7 @@ const columns = createMemo<GridColumn<Row>[]>(() => [
 
 ## `/lite` と `/lazy`
 
-- [`/lite`](/docs/guides/lite) では `touchFeature` を足します。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要ります。無いときはつまみだけになり、開発時に足りない部品の名前を知らせます。
+- [`/lite`](/docs/guides/lite) では `touchFeature` を足します。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要ります。`contextMenuFeature` が無いとつまみだけになり、`standardContextMenuFeature` だけが無いとバーは出ず、`getContextMenuItems` で足した項目のシートが開きます。足りない部品の名前は開発時に知らせます。
 - [`/lazy`](/docs/guides/lazy) では `touch` を書くだけです。
 
 ```tsx tab="React"

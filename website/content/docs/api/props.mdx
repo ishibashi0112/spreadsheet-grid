@@ -262,7 +262,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `goToPage` | `ページ {page}` | `Page {page}` | ページの番号のボタンの名前(`{page}` は 1 始まり)。 |
 | `pageOfPages` | `{page} / {pageCount}` | `{page} of {pageCount}` | 狭い表で縮めたページ送りの「3 / 25」。 |
 | `pageSizeLabel` | `表示件数` | `Rows per page` | ページ送りの「表示件数」の選ぶ欄の名前。 |
-| `touchClear` | `消す` | `Clear` | 長押しのバーの「内容を消す」の短い名前(`touch`)。切り取り・コピー・貼り付けは `cut` / `copy` / `paste`。 |
+| `touchClear` | `消す` | `Clear` | 長押しのバーの「内容を消す」の短い名前(`touch`)。切り取り・コピー・貼り付けは `contextMenuCut` / `contextMenuCopy` / `contextMenuPaste`。 |
 | `touchMore` | `ほかの操作` | `More actions` | 同上のバーの「›」(シートを開く)の名前(読み上げ用)。 |
 | `touchUndo` / `touchRedo` | `元に戻す` / `やり直す` | `Undo` / `Redo` | シートの「元に戻す」「やり直す」。 |
 | `touchClose` | `閉じる` | `Close` | シートの × の名前(読み上げ用)。 |
@@ -1255,21 +1255,21 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
   rowKeyGetter={(row) => row.id}
   onRowsChange={setRows}
   touch
-  enableContextMenu="standard" // シートに行の挿入・削除・並べ替えなども並べるとき
+  enableContextMenu="standard" // シートに行の挿入・削除・並べ替えなども並べるとき(挿入には createRow も要る)
 />
 ```
 
 - **範囲のつまみ**: 指でセルを選ぶと、選んだ範囲の左上と右下に丸いつまみが出る。引くと範囲が広がり(縮み)、表の端へ寄せると自動でスクロールする。画面で切れているセルでは、見えている端に出る。マウスで選び直す・編集を始める・行や列を選ぶと消え、`enableRangeSelection={false}` の表では出ない。複数の範囲(`multiRangeSelection`)では最後の範囲に出る。
 - **長押し**(約 0.45 秒): 押したセルを選び(選んだ範囲の中なら範囲のまま)、選択のすぐ上か下に小さなバー「切り取り・コピー・貼り付け・消す」を出す。使えない操作は並べない(読み取り専用の表ではコピーだけ)。どれも `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Delete` と同じ規則で動く。`enableContextMenu` を書かない表でも出る。`onCellClick` は呼ばない。
 - **シート**: バーの「›」で画面の下から開く。選んだセルの値と場所・同じ 4 つの操作・右クリックのメニューの項目(`enableContextMenu="standard"` や `getContextMenuItems` が返したもの)・元に戻す / やり直すが並ぶ。高さは画面の一部だけで、選んだセルが隠れるときは表のほうを上へずらす。× か、下へ引くか、外側を押すと閉じる。
-- **フィル**: `fillHandle` の表では、指で触っている間、小さな四角の代わりに範囲の左下へ四角いつまみを出す。規則は「フィルハンドル」節と同じ。
+- **フィル**: `fillHandle` の表では、指で触っている間、小さな四角の代わりに範囲の左下へ四角いつまみを出す。少し押さえてから引くと埋まり、すぐ払うと表のスクロールになる(選択のすぐ下から払ったときに値を書かないため)。規則は「フィルハンドル」節と同じ。
 - **貼り付け**: ブラウザの決まりで、クリップボードを読む前に「ペースト」の確認が出ることがある(iPhone の Safari など)。断られたときや `https` でないページでは読めず、表は変えずに案内(`localeText.touchPasteFailed`)を出す。
-- **マウスと一緒に使う端末**: マウスの右クリックと `Shift+F10` は今までのメニューのまま。指とマウスのどちらで触ったかで、その場で切り替わる。
+- **マウスと一緒に使う端末**: マウスの右クリックと `Shift+F10` は今までのメニューのまま。指とマウスのどちらで触ったかで、その場で切り替わる。ペンはマウスと同じ扱い(つまみと長押しのバーは出ない)。
 - **読み込み**: つまみ・バー・シートは別のファイル(約 9KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
 - **通知と描く口**: 長押しでも `getContextMenuItems` / `onContextMenuOpen` を右クリックと同じ引数で呼ぶ。`renderMenu` / `renderMenuItem` で描いた中身は、シートの「右クリックのメニューの項目」の所に出る(バーと 4 つの操作は表が描く)。
 - **支援技術**: バーは `role="menu"`(`←` / `→` で移る)、シートは `role="dialog"`、`Escape` で閉じる。つまみは指だけの部品なので読み上げの対象外(`aria-hidden`)。
 - **見た目**: 色は `--ssg-accent`(つまみ)と `--ssg-panel-*`(バーとシート)、シートの地の色は `--ssg-touch-sheet-bg`。`classNames.popover` / `classNames.menuItem` も付く。
-- **`/lite`**: `touchFeature`。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要る(無ければつまみだけ。開発時に警告する)。
+- **`/lite`**: `touchFeature`。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要る(開発時に警告する)。`contextMenuFeature` が無ければつまみだけ、`standardContextMenuFeature` だけが無ければバーは出ず、`getContextMenuItems` の項目のシートが開く。
 
 ### スクロール位置インジケーター(`scrollHint`)
 

@@ -34,6 +34,7 @@ const EN_WORDS: Record<string, string> = {
   棚: 'Shelf',
   帳簿の数: 'On the books',
   数えた数: 'Counted',
+  メモ: 'Note',
 };
 
 const buildRows = (lang: Lang): Part[] =>

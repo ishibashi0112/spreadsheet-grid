@@ -260,7 +260,7 @@ List of keys (default and English):
 | `goToPage` | `ページ {page}` | `Page {page}` | The name of a page number button (`{page}` starts at 1). |
 | `pageOfPages` | `{page} / {pageCount}` | `{page} of {pageCount}` | 「3 / 25」 in the pager shrunk for narrow tables. |
 | `pageSizeLabel` | `表示件数` | `Rows per page` | The name of the pager's rows-per-page choice. |
-| `touchClear` | `消す` | `Clear` | The short name of "Clear contents" on the long-press bar (`touch`). Cut, copy and paste use `cut` / `copy` / `paste`. |
+| `touchClear` | `消す` | `Clear` | The short name of "Clear contents" on the long-press bar (`touch`). Cut, copy and paste use `contextMenuCut` / `contextMenuCopy` / `contextMenuPaste`. |
 | `touchMore` | `ほかの操作` | `More actions` | The name of the bar's "›", which opens the sheet (for screen readers). |
 | `touchUndo` / `touchRedo` | `元に戻す` / `やり直す` | `Undo` / `Redo` | "Undo" and "Redo" in the sheet. |
 | `touchClose` | `閉じる` | `Close` | The name of the sheet's × (for screen readers). |
@@ -1252,21 +1252,21 @@ Lets people extend a range, copy and paste, and undo with a finger on phones and
   rowKeyGetter={(row) => row.id}
   onRowsChange={setRows}
   touch
-  enableContextMenu="standard" // to list inserting and deleting rows, sorting and so on in the sheet
+  enableContextMenu="standard" // to list inserting and deleting rows, sorting and so on in the sheet (inserting also needs createRow)
 />
 ```
 
 - **Range handles**: selecting a cell with a finger shows round handles at the top left and bottom right of the selection. Drag one to make the range larger (or smaller); near the edge of the table it scrolls by itself. For a cell cut off by the screen, the handle sits at the visible edge. They go away when you select with a mouse, start editing, or select rows or columns, and don't appear with `enableRangeSelection={false}`. With several ranges (`multiRangeSelection`) they are on the last range.
 - **Long press** (about 0.45 seconds): selects the pressed cell (or keeps the range when pressed inside it) and shows a small bar with cut, copy, paste and clear right above or below the selection. Actions that can't be used are left out (a read-only table has copy only). They follow the same rules as `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Delete`. The bar opens without `enableContextMenu` too. `onCellClick` is not called.
 - **Sheet**: "›" on the bar opens it from the bottom of the screen. It lists the value and position of the selected cell, the same 4 actions, the items of the right-click menu (from `enableContextMenu="standard"` or `getContextMenuItems`), and undo / redo. It covers only part of the screen, and when it would hide the selected cell, the table slides up. The ×, pulling it down, or pressing outside closes it.
-- **Fill**: in tables with `fillHandle`, a square handle appears at the bottom left of the range in place of the small square while you use a finger. The rules are the same as in "Fill handle".
+- **Fill**: in tables with `fillHandle`, a square handle appears at the bottom left of the range in place of the small square while you use a finger. Hold it briefly and then drag to fill; a quick swipe on it scrolls the table (so that swiping from just below the selection doesn't write values). The rules are the same as in "Fill handle".
 - **Paste**: browsers may ask for confirmation before the clipboard is read (Safari on iPhone, for example). When it is refused, or the page is not on `https`, the clipboard can't be read; the table stays as it is and a notice (`localeText.touchPasteFailed`) is shown.
-- **Devices with a mouse as well**: right-click with a mouse and `Shift+F10` open the same menu as before. The table switches on the spot depending on whether a finger or a mouse was used.
+- **Devices with a mouse as well**: right-click with a mouse and `Shift+F10` open the same menu as before. The table switches on the spot depending on whether a finger or a mouse was used. A pen counts as a mouse (no handles and no long-press bar).
 - **Loading**: the handles, bar and sheet are in a separate file (about 9KB gzip), loaded right after the table appears on devices with a touch screen, and on the first touch on other devices. A PC with only a mouse doesn't load it. To load it ahead of time, call `preloadGridPopups()`.
 - **Callbacks and render props**: a long press also calls `getContextMenuItems` / `onContextMenuOpen` with the same arguments as a right-click. What you draw with `renderMenu` / `renderMenuItem` appears where the sheet lists the right-click menu's items (the grid draws the bar and the 4 actions).
 - **Assistive technology**: the bar is `role="menu"` (`←` / `→` move between items), the sheet is `role="dialog"`, and `Escape` closes them. The handles work only with a finger, so they are hidden from screen readers (`aria-hidden`).
 - **Look**: the colors are `--ssg-accent` (handles) and `--ssg-panel-*` (bar and sheet), and the sheet's base color is `--ssg-touch-sheet-bg`. `classNames.popover` / `classNames.menuItem` are applied too.
-- **`/lite`**: `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature` (without them you get the handles only, with a warning during development).
+- **`/lite`**: `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature` (you get a warning during development). Without `contextMenuFeature` you get the handles only; without just `standardContextMenuFeature`, no bar appears and a sheet with the items from `getContextMenuItems` opens.
 
 ### Scroll position indicator (`scrollHint`)
 
