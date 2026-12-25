@@ -9,7 +9,7 @@
 //   - V3-04 フィルハンドルを引く途中で行が動いたらやめる(値だけの更新なら続ける)。
 //   - V3-08 日本語の変換の途中で行がずれても始めた行へ入り、消えたら捨てる(Chromium だけ)。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。
-import { open, check, skip, summary, SUPPORTS, waitIdle, unexpectedPageErrors, cell } from './pw.mjs';
+import { open, check, skip, summary, SUPPORTS, waitIdle, unexpectedPageErrors, cell, BROWSER } from './pw.mjs';
 
 const name = (page, index) => page.evaluate((i) => window.__rows()[i]?.name, index);
 const noErrors = (label, pageErrors) => {
@@ -85,12 +85,18 @@ for (const [label, scenario, shrink] of [
     await waitIdle(page, 80);
     await page.keyboard.press('Control+a');
     let stop = false;
+    const turn = () => page.mouse.wheel(0, round % 2 === 0 ? 1 : -1);
+    // WebKitGTK の WebDriver は操作を 2 つ重ねて送れない(A previous interaction is still underway)ので、交互に送る。
+    const overlaps = BROWSER !== 'webkitgtk';
     const wheel = (async () => {
-      while (!stop) {
-        await page.mouse.wheel(0, round % 2 === 0 ? 1 : -1);
+      while (overlaps && !stop) {
+        await turn();
       }
     })();
     for (const digit of '1234567890') {
+      if (!overlaps) {
+        await turn();
+      }
       await page.keyboard.press(digit);
     }
     stop = true;
@@ -312,14 +318,16 @@ if (!SUPPORTS.cdp) {
 }
 {
   const { page, pageErrors, close } = await open('basic', { query: 'n=30&tc=1' });
-  await page.evaluate(() =>
+  await page.evaluate(() => {
+    // 写しはページの側の関数で作る(WebDriver の Firefox は台本をページと別の領域で動かし、写しの prototype が別になる)。
+    const copyRow = window.eval('(row) => ({ ...row })');
     window.__setProps({
       onRowsChange: (next) => {
         const prev = window.__rows();
-        window.__setRows(next.map((row, index) => (row === prev[index] ? row : { ...row })));
+        window.__setRows(next.map((row, index) => (row === prev[index] ? row : copyRow(row))));
       },
-    }),
-  );
+    });
+  });
   await waitIdle(page, 200);
   await cell(page, 1, 'name').click();
   await page.keyboard.type('A1');
