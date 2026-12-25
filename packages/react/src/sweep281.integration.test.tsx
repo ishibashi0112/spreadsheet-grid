@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+// 追加(2.8.1): 2.8.0 の総点検(docs/audits/2026-12-25-sweep/)で見つけた不具合の回帰テストです(所見の ID をテストの名前に書く)。
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { createRef, useState } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GridCellNote, GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './index';
+import { SpreadsheetGrid } from './SpreadsheetGrid';
+import { installJsdomLayoutStubs } from './testing';
+
+type Row = { id: string; g: string; a: unknown; b: unknown };
+const columns: GridColumn<Row>[] = [
+  { key: 'a', title: 'A', width: 100 },
+  { key: 'b', title: 'B', width: 100 },
+];
+
+beforeAll(() => {
+  installJsdomLayoutStubs({ width: 1200, height: 600 });
+});
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const mount = (initial: Row[], props: Partial<SpreadsheetGridProps<Row>> = {}) => {
+  const ref = createRef<SpreadsheetGridHandle<Row>>();
+  const state = { rows: initial, refuse: false, calls: 0 };
+  const setter: { current: (next: (rows: Row[]) => Row[]) => void } = { current: () => {} };
+  const App = () => {
+    const [rows, setRows] = useState(initial);
+    state.rows = rows;
+    setter.current = setRows;
+    return (
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        height={500}
+        onRowsChange={(next) => {
+          state.calls += 1;
+          if (!state.refuse) {
+            setRows(next);
+          }
+        }}
+        {...props}
+      />
+    );
+  };
+  const view = render(<App />);
+  const run = <R,>(fn: (grid: SpreadsheetGridHandle<Row>) => R): R => {
+    let result: R | undefined;
+    act(() => {
+      result = fn(ref.current as SpreadsheetGridHandle<Row>);
+    });
+    return result as R;
+  };
+  return { state, run, view, ref, set: (next: (rows: Row[]) => Row[]) => setter.current(next) };
+};
+const rowsOf = (count = 9): Row[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: String(index + 1),
+    g: index < 4 ? '東' : '西',
+    a: `a${index + 1}`,
+    b: `b${index + 1}`,
+  }));
+const cellOf = (text: string) =>
+  Array.from(document.querySelectorAll<HTMLElement>('.ssg-body-cell')).find((el) => el.textContent === text) as HTMLElement;
+
+describe('2.8.0 の総点検の回帰', () => {
+  const grouped: GridColumn<Row>[] = [{ key: 'g', title: 'G', width: 100, rowGroup: true }, ...columns];
+  it.each<[string, Partial<SpreadsheetGridProps<Row>>]>([
+    ['ふつうの表', {}],
+    ['行グループ', { columns: grouped }],
+    ['ラベル行', { labelRow: { isLabelRow: (row) => row.id === '1', getLabel: () => '見出し' } }],
+    ['差分の表示', { trackChanges: { baseline: rowsOf(), showRemoved: false } }],
+    ['ページ送り', { pagination: { pageSize: 20 } }],
+  ])('V1-05: 標準の右クリックのメニューを開いている間に行が減っても落ちず、メニューを閉じる(%s)', async (_, props) => {
+    const { state, set } = mount(rowsOf(), { enableContextMenu: 'standard', ...props });
+    fireEvent.contextMenu(cellOf('a9'), { clientX: 20, clientY: 20 });
+    expect(document.querySelector('[role="menuitem"]')).not.toBeNull();
+    act(() => set((rows) => rows.slice(0, 2)));
+    await act(async () => {});
+    expect(document.querySelector('[role="menuitem"]')).toBeNull();
+    expect(document.querySelector('.ssg-root')).not.toBeNull();
+    expect(state.rows).toHaveLength(2);
+  });
+
+  it('V1-05: 複数の行を選んで開いたメニューも、空になった表で落ちない', async () => {
+    const { run, set } = mount(rowsOf(), { enableContextMenu: 'standard' });
+    run((grid) => grid.selectRange({ start: { row: 6, col: 0 }, end: { row: 8, col: 1 } }));
+    fireEvent.contextMenu(cellOf('a8'), { clientX: 20, clientY: 20 });
+    act(() => set(() => []));
+    await act(async () => {});
+    expect(document.querySelector('[role="menuitem"]')).toBeNull();
+    expect(document.querySelector('.ssg-root')).not.toBeNull();
+  });
+
+  it('V3-02: メモを書いている間に行が減っても落ちず、書いたメモを保存して閉じる', async () => {
+    const onCellNotesChange = vi.fn<(notes: GridCellNote[]) => void>();
+    const { run, set } = mount(rowsOf(), { cellNotes: [], onCellNotesChange });
+    run((grid) => grid.openCellNote(8, 0));
+    await vi.waitFor(() => expect(document.querySelector('.ssg-note-editor-input')).not.toBeNull());
+    fireEvent.input(document.querySelector('.ssg-note-editor-input') as HTMLTextAreaElement, { target: { value: '大事' } });
+    await act(async () => set((rows) => rows.slice(0, 2)));
+    expect(document.querySelector('.ssg-note-editor-input')).toBeNull();
+    expect(onCellNotesChange.mock.calls.map(([notes]) => notes.map(({ rowKey, text }) => [rowKey, text]))).toEqual([
+      [['9', '大事']],
+    ]);
+  });
+
+  it('V1-08: ホイールの直後に届いたキーは、readOnly を戻してから通す', () => {
+    vi.useFakeTimers();
+    const { run } = mount([{ id: '1', g: '', a: 5, b: '' }], {
+      columns: [{ key: 'a', title: 'A', width: 100, editor: { type: 'number' } }],
+    });
+    run((grid) => grid.startEditing(0, 0));
+    const input = document.querySelector<HTMLInputElement>('input[type="number"]') as HTMLInputElement;
+    fireEvent.wheel(input, { deltaY: 20 });
+    expect(input.readOnly).toBe(true);
+    fireEvent.keyDown(input, { key: '1' });
+    expect(input.readOnly).toBe(false);
+    // 次のホイールでもまた止まり、キーが無ければ次のタスクで戻る。
+    fireEvent.wheel(input, { deltaY: 20 });
+    expect(input.readOnly).toBe(true);
+    act(() => vi.runOnlyPendingTimers());
+    expect(input.readOnly).toBe(false);
+  });
+
+  it('V1-03: 書き込み 2 回の間に 1 秒を超える同期の処理があっても、1 回目が消えない', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const { state, run } = mount(rowsOf(3));
+    run((grid) => {
+      grid.setCellValues([{ rowKey: '1', columnKey: 'a', value: 'x' }]);
+      vi.setSystemTime(Date.now() + 1500);
+      grid.setCellValues([{ rowKey: '2', columnKey: 'a', value: 'y' }]);
+    });
+    expect(state.rows.map((row) => row.a)).toEqual(['x', 'y', 'a3']);
+  });
+});

@@ -531,6 +531,86 @@ describe('/lazy の入口(Solid 版)', () => {
     expect(logs).toHaveLength(1);
   });
 
+  it('V1-01: 失敗の知らせの中ですぐ retry() を呼んでも読み直す', async () => {
+    let broken = true;
+    vi.doMock('./features/rowEdit', async (importOriginal) => {
+      if (broken) {
+        throw new Error('network');
+      }
+      return importOriginal();
+    });
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const onFeatureLoadError = vi.fn((event: GridFeatureLoadError) => {
+      broken = false;
+      event.retry();
+    });
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={() => null}
+        onRowsChange={() => {}}
+        onFeatureLoadError={onFeatureLoadError}
+        height={300}
+      />
+    ));
+    await testing.waitFor(() => {
+      flush();
+      expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    }, RETRY_WAIT);
+    grid?.startEditing(0, 0);
+    flush();
+    expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+    expect(onFeatureLoadError).toHaveBeenCalledTimes(1);
+    expect(logs).toHaveLength(1);
+  });
+
+  it('V1-02: 読めなかった機能の prop を外すと、読み取り専用も戻る(足し直すとまた読み取り専用)', async () => {
+    vi.doMock('./features/rowEdit', () => {
+      throw new Error('network');
+    });
+    watchConsole();
+    const { SpreadsheetGrid } = await loadLazy();
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const onRowsChange = vi.fn();
+    const [checked, setChecked] = createSignal(true);
+    const { container } = mount(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={rowKeyGetter}
+        validateRow={checked() ? () => null : undefined}
+        onRowsChange={onRowsChange}
+        height={300}
+      />
+    ));
+    const write = () => {
+      grid?.setCellValues([{ rowKey: 1, columnKey: 'name', value: '書けた' }]);
+      flush();
+      return onRowsChange.mock.calls.length;
+    };
+    await testing.waitFor(() => {
+      flush();
+      expect(cellTexts(container)).toEqual(['alpha', 'beta', 'gamma']);
+    }, RETRY_WAIT);
+    expect(write()).toBe(0);
+    setChecked(false);
+    flush();
+    expect(write()).toBe(1);
+    setChecked(true);
+    flush();
+    expect(write()).toBe(1);
+  });
+
   it('L1-01 / L2-01: 行の検査を読めなかった表は読み取り専用、サーバーの行の機能を読めなかった表は読み込み中のまま', async () => {
     vi.doMock('./features/rowEdit', () => {
       throw new Error('network');

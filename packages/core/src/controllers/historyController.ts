@@ -7,7 +7,7 @@
 //     undo / redo / handleRowsChange は最新 args のスナップショット(rows / selection / activeCell)を使います。
 //   - onUndoRedoStateChange は canUndo / canRedo のどちらかが変わったときだけ呼びます(初期状態
 //     false / false は通知しない = 従来の契約)。
-import { isUnadoptedChangeExpired } from '../logic/unadoptedChange';
+import { createUnadoptedChangeTimer } from '../logic/unadoptedChange';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
@@ -240,14 +240,14 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   let lastNotified: UndoRedoState = { canUndo: false, canRedo: false };
   // 追加(1.1.0 / AP-14): 最後に onRowsChange へ渡した rows(次の描画で update が来るまで)。applyRows の関数の形の prev。
   let pendingRows: T[] | null = null;
-  let pendingSince = 0;
+  const pendingTimer = createUnadoptedChangeTimer();
   // 変更(2.7.1 / 総点検 R1-01): 渡してから時間が過ぎても親が描かない rows は、親が断ったものとして土台にしません。
   const notePending = (rows: T[]) => {
     pendingRows = rows;
-    pendingSince = Date.now();
+    pendingTimer.start();
   };
   const latestRows = (rendered: T[]): T[] => {
-    if (pendingRows !== null && isUnadoptedChangeExpired(pendingSince)) {
+    if (pendingRows !== null && pendingTimer.isExpired()) {
       pendingRows = null;
     }
     return pendingRows ?? rendered;

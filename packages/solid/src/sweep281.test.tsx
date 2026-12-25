@@ -1,0 +1,59 @@
+// 2.8.0 の総点検(docs/audits/2026-12-25-sweep)の回帰テスト(Solid 版。React 版の sweep281.integration.test.tsx と同じ場面のうち、
+//   表の外の例外で反応が止まる所)。所見の ID をテスト名に。
+import { fireEvent, render } from '@solidjs/testing-library';
+import { createSignal, flush } from 'solid-js';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
+import { SpreadsheetGrid } from './index';
+import type { GridCellNote, GridColumn, SpreadsheetGridHandle } from './index';
+
+type Row = { id: string; a: string };
+const columns: GridColumn<Row>[] = [{ key: 'a', title: 'A', width: 100 }];
+const rowsOf = (): Row[] => Array.from({ length: 9 }, (_, index) => ({ id: String(index + 1), a: `a${index + 1}` }));
+
+beforeAll(() => {
+  installJsdomLayoutStubs({ width: 800, height: 600 });
+});
+
+describe('2.8.0 の総点検の回帰(Solid 版)', () => {
+  it('V1-05 / V3-02: メニューやメモを開いている間に行が減っても、反応が止まらない', async () => {
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const [rows, setRows] = createSignal(rowsOf());
+    const onCellNotesChange = vi.fn<(notes: GridCellNote[]) => void>();
+    const { container } = render(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={setRows}
+        height={500}
+        enableContextMenu="standard"
+        cellNotes={[]}
+        onCellNotesChange={onCellNotesChange}
+      />
+    ));
+    flush();
+    const cells = () => Array.from(container.querySelectorAll<HTMLElement>('.ssg-body-cell[data-ssg-col-key="a"]'));
+    fireEvent.contextMenu(cells()[8] as HTMLElement, { clientX: 20, clientY: 20 });
+    flush();
+    expect(document.querySelector('[role="menuitem"]')).not.toBeNull();
+    setRows((current) => current.slice(0, 5));
+    flush();
+    await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')).toBeNull());
+    expect(cells().map((cell) => cell.textContent)).toEqual(['a1', 'a2', 'a3', 'a4', 'a5']);
+
+    grid?.openCellNote(4, 0);
+    await vi.waitFor(() => expect(document.querySelector('.ssg-note-editor-input')).not.toBeNull());
+    fireEvent.input(document.querySelector('.ssg-note-editor-input') as HTMLTextAreaElement, { target: { value: '大事' } });
+    setRows((current) => current.slice(0, 2));
+    flush();
+    await vi.waitFor(() => expect(document.querySelector('.ssg-note-editor-input')).toBeNull());
+    expect(onCellNotesChange.mock.calls.map(([notes]) => notes.map(({ rowKey, text }) => [rowKey, text]))).toEqual([
+      [['5', '大事']],
+    ]);
+    expect(cells().map((cell) => cell.textContent)).toEqual(['a1', 'a2']);
+  });
+});

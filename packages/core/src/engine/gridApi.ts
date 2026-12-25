@@ -9,7 +9,7 @@
 //   - 命令的 API 由来のスクロールは、クランプ後の位置が実際に変わるときだけ markApiScroll を呼びます
 //     (scroll イベントの source:'api' 判定用。位置不変の scrollTo は scroll イベントを発火しないため)。
 //   - update 前(マウント前)にメソッドが呼ばれた場合は、旧 apiStateRef=null と同じく安全な既定値を返します。
-import { isUnadoptedChangeExpired } from '../logic/unadoptedChange';
+import { createUnadoptedChangeTimer } from '../logic/unadoptedChange';
 import type {
   CellCoord,
   DetailRowOptions,
@@ -541,10 +541,10 @@ export const createGridApi = <T extends object,>(
   // 追加(2.2.0 の実アプリの点検 D3-04): rowKeyGetter の無い表で insertRows / deleteRows が行を変え、まだ描かれていない間の rows
   //   (描かれたら null)。その間は行のキーの位置を引き直せないので、dryRun も本番と同じに 'busy' を返します。
   let unrenderedRowsChange: T[] | null = null;
-  let unrenderedSince = 0;
+  const unrenderedTimer = createUnadoptedChangeTimer();
   // 変更(2.7.1 / 総点検 R1-02): 親が断った変更(時間が過ぎても描かれない)では 'busy' にしません(logic/unadoptedChange)。
   const isRowsChangeUnrendered = (rows: T[]): boolean =>
-    unrenderedRowsChange === rows && !isUnadoptedChangeExpired(unrenderedSince);
+    unrenderedRowsChange === rows && !unrenderedTimer.isExpired();
   // 追加(1.9.0 の点検 T3-02 / T6-09): 打っている途中の検索の移動で開いた親と、開いた直後の開閉の状態。
   let transientOpened: { keys: GridRowKey[]; state: GridTreeOpenState | undefined } | null = null;
   const warnedTreeMethods = new Set<string>();
@@ -2588,7 +2588,7 @@ export const createGridApi = <T extends object,>(
       });
       if (!source.keyed) {
         unrenderedRowsChange = s.rows;
-        unrenderedSince = Date.now();
+        unrenderedTimer.start();
       }
       // 足した行のうち今の表示にある最初の行のセルを、描いた後に選びます(人が打っている間は選ばない)。
       const first = rowKeys[0];
@@ -2708,7 +2708,7 @@ export const createGridApi = <T extends object,>(
       }
       if (deleted > 0 && !keyed) {
         unrenderedRowsChange = s.rows;
-        unrenderedSince = Date.now();
+        unrenderedTimer.start();
       }
       // 最初の行(表示の順)の位置のセルを 1 つ(行が減って範囲の外なら、行の数が変わったときに最後の行へ寄る)。
       //   変更(2.2.0 の実アプリの点検 D1-04 / D4-02): ほかのページの行ならそのページへ替えて、描いた後に選びます(insertRows と

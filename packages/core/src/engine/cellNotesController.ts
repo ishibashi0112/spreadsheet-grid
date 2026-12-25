@@ -9,7 +9,7 @@
 //   - 変更(1.18.0 の点検 MN4-02): 開いている間に、そのセルの位置の行や列が変わった(外からの並べ替え・絞り込み・applyState・
 //     serverSide の取り直し・rows の差し替え・列の入れ替え)ら、書いた文を保存して閉じます(画面が前の位置と前の番地のまま
 //     別の行の横に残り、その行のメモだと思って書いていた)。表のスクロールで閉じるのと同じ。
-import { isUnadoptedChangeExpired } from '../logic/unadoptedChange';
+import { createUnadoptedChangeTimer } from '../logic/unadoptedChange';
 import type {
   CellCoord,
   GridCellNote,
@@ -101,10 +101,11 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
   //   親が新しい cellNotes を描いたときだけ外します(行の pendingRows = historyController と同じ。notes の変わらない描き直しで
   //   外すと、親が後で入れるとき(startTransition・保存の後)に続く書き込みが前のメモを落としていました = 2.2.0 の見直し R1-01)。
   //   変更(2.7.1 / 総点検 R1-01): 時間が過ぎても描かれなければ、親が断ったものとして外します(logic/unadoptedChange)。
-  let pending: { base: readonly GridCellNote[] | undefined; next: GridCellNote[]; since: number } | null = null;
+  let pending: { base: readonly GridCellNote[] | undefined; next: GridCellNote[] } | null = null;
+  const pendingTimer = createUnadoptedChangeTimer();
   const currentNotes = (): readonly GridCellNote[] => {
     const base = args?.notes;
-    if (pending !== null && isUnadoptedChangeExpired(pending.since)) {
+    if (pending !== null && pendingTimer.isExpired()) {
       pending = null;
     }
     if (pending !== null && pending.base === base) {
@@ -122,7 +123,11 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
     if (target === null || current === null) {
       return;
     }
-    const rowKey = current.active ? current.rowModel.getRowKey(target.cell.row) : undefined;
+    // 修正(2.8.1 / 総点検 V3-02): 行が減って番号が範囲の外になったら、行モデルは読まずに保存して閉じます(例外で書いたメモを失っていた)。
+    const rowKey =
+      current.active && target.cell.row < current.rowModel.getRowCount()
+        ? current.rowModel.getRowKey(target.cell.row)
+        : undefined;
     if (rowKey === target.rowKey && current.orderedColumns[target.cell.col]?.key === target.columnKey) {
       return;
     }
@@ -150,7 +155,8 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
     }
     const result = resolveCellNoteEdit(currentNotes(), target.rowKey, target.columnKey, text);
     if (result !== null) {
-      pending = { base: current.notes, next: result.next, since: Date.now() };
+      pending = { base: current.notes, next: result.next };
+      pendingTimer.start();
       current.onCellNotesChange(result.next, result.change);
     }
   };
@@ -321,7 +327,8 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
       changes.push(result);
     }
     if (!dryRun && changes.length > 0 && current !== null && onChange !== undefined) {
-      pending = { base: current.notes, next: notes as GridCellNote[], since: Date.now() };
+      pending = { base: current.notes, next: notes as GridCellNote[] };
+      pendingTimer.start();
       for (const { next, change } of changes) {
         onChange(next, change);
       }

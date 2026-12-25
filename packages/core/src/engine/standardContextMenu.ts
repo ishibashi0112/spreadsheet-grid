@@ -233,9 +233,12 @@ const createTargetLocator = <T extends object,>(
       if (now.rowModel === before.rowModel) {
         return span;
       }
+      // 修正(2.8.1 / 総点検 V1-05): 行が減った後は、開いたときの番号が今の行の数を超えることがある(行モデルの範囲の外は読まない)。
+      const rowCount = now.rowModel.getRowCount();
+      const keyNow = (index: number) => (index < rowCount ? now.rowModel.getRowKey(index) : undefined);
       const key = before.rowModel.getRowKey(span[0]);
-      const first = now.rowModel.getRowKey(span[0]) === key ? span[0] : findViewRowIndexByKey(now.rowModel, key, indexCache);
-      const moved = moveSpan(span, before.rowModel.getRowKey, now.rowModel.getRowKey, first);
+      const first = keyNow(span[0]) === key ? span[0] : findViewRowIndexByKey(now.rowModel, key, indexCache);
+      const moved = moveSpan(span, before.rowModel.getRowKey, keyNow, first);
       lost ||= moved === null;
       return moved ?? span;
     };
