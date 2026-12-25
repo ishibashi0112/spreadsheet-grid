@@ -8,10 +8,13 @@ import { createExternalStoreSignal } from '../primitives/externalStore';
 import { createLazyModuleSignal, touchLayerModule } from './lazyPopups';
 import type { TouchLayerProps } from './TouchLayer';
 
-export type TouchHostProps<T extends object> = Omit<TouchLayerProps<T>, 'isTouching'>;
+export type TouchHostProps<T extends object> = Omit<TouchLayerProps<T>, 'isTouching'> & {
+  // 表を最後に押したのが指か(この部品が後から届く表 /lazy で、届く前に触っていたとき)。
+  wasTouched: () => boolean;
+};
 
 export function TouchHost<T extends object>(props: TouchHostProps<T>) {
-  const device = createTouchDeviceStore();
+  const device = createTouchDeviceStore(() => props.wasTouched());
   const available = createExternalStoreSignal(
     { subscribe: device.subscribe, getSnapshot: device.isAvailable, getServerSnapshot: () => false },
     'touchDevice',
@@ -31,6 +34,8 @@ export function TouchHost<T extends object>(props: TouchHostProps<T>) {
             rowModel={props.rowModel}
             orderedColumns={props.orderedColumns}
             handleSelection={props.handleSelection}
+            selection={props.selection}
+            activeCell={props.activeCell}
             startFill={props.startFill}
             startHandleDrag={props.startHandleDrag}
             cancelPendingTouchTap={props.cancelPendingTouchTap}

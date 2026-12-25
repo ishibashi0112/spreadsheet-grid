@@ -120,6 +120,27 @@ describe('シート', () => {
     expect(shell.className).toBe('');
   });
 
+  it('横向きのスマホでは横の端に置き、表はずらさない。向きを変えたら置き直す', () => {
+    const controller = createTouchPanelController();
+    const panel = makePanel(360, 300);
+    anchor = { left: 100, top: 300, right: 200, bottom: 340 };
+    vi.stubGlobal('innerWidth', 844);
+    vi.stubGlobal('innerHeight', 390);
+    controller.update(makeArgs(panel, 'sheet'));
+    expect(panel.style).toMatchObject({ left: '476px', width: '360px', maxHeight: '382px', top: '90px' });
+    expect(shell.style.translate).toBe('');
+    vi.stubGlobal('innerWidth', 390);
+    vi.stubGlobal('innerHeight', 500);
+    window.dispatchEvent(new Event('resize'));
+    expect(panel.style).toMatchObject({ left: '0px', width: '390px', top: '200px' });
+    expect(shell.style.translate).not.toBe('');
+    vi.stubGlobal('innerWidth', 844);
+    vi.stubGlobal('innerHeight', 390);
+    window.dispatchEvent(new Event('resize'));
+    expect(shell.style.translate).toBe('');
+    controller.dispose();
+  });
+
   it('隠れないセルでは表をずらさない。バーからシートへ替えると付け直す', () => {
     const controller = createTouchPanelController();
     const bar = makePanel(200, 46);

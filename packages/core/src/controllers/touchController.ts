@@ -21,6 +21,7 @@ import {
   type TouchHandlePoint,
 } from '../logic/touchHandles';
 import { createScrollPointMapper } from '../utils/scrollPointMapper';
+import { swallowTap } from '../utils/swallowTap';
 import type { FillHandlePointerEvent } from './fillHandleController';
 import type { SelectionHandleDrag } from './pointerInteractionsController';
 
@@ -48,6 +49,9 @@ export type TouchControllerArgs<T extends object> = {
   finishEditing: () => void;
   // セルか行番号の長押し。何か開いたら true(離したときのタップと、ブラウザの標準のメニューを止めます)。
   onLongPress: (press: TouchPress) => boolean;
+  // 開いているバーかシート(controllers/contextMenuController の panelRef)。
+  menuRef: ReadonlyRef<HTMLElement | null>;
+  closeMenu: () => void;
 };
 
 export type TouchController<T extends object> = {
@@ -97,6 +101,7 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
   let args: TouchControllerArgs<T> | null = null;
   let root: HTMLElement | null = null;
   let scroller: HTMLElement | null = null;
+  let resizeObserver: ResizeObserver | null = null;
   let layer: HTMLElement | null = null;
   let handles: Record<TouchHandleName, HandleElements> | null = null;
   // 最後に触ったのが指か。
@@ -156,6 +161,10 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       return;
     }
     const { geometry } = args;
+    // 隠れている間(display: none)はスクロールの位置を読めない(いつも 0)ので、また見えたとき(resizeObserver)に置き直します。
+    if (scroller.clientWidth === 0 && geometry.viewportWidth > 0) {
+      return;
+    }
     const scroll = { left: scroller.scrollLeft, top: scroller.scrollTop };
     for (const name of HANDLE_NAMES) {
       const point = points[name] ?? null;
@@ -603,6 +612,23 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     placeHandles();
   };
 
+  // シートを開いている間に外側へ触ったタップは、シートを閉じるだけにします(controllers/contextMenuController の「外側を押したら閉じる」
+  //   へも届かないので、ここで閉じる)。シートの間はよく見ずに外側を押すので、下のチェックボックスの値や、
+  //   アプリのボタン・ダイアログの外側を押したことにしません。小さなバーのときは、続けて別のセルを選べるようにそのまま届けます。
+  const handleWindowPointerDown = (event: PointerEvent) => {
+    const menu = args?.menuRef.current ?? null;
+    if (
+      args !== null &&
+      event.pointerType === 'touch' &&
+      menu !== null &&
+      menu.classList.contains('ssg-touch-sheet') &&
+      !event.composedPath().includes(menu)
+    ) {
+      swallowTap(event);
+      args.closeMenu();
+    }
+  };
+
   // ── 接続 ──
 
   const detach = () => {
@@ -618,6 +644,7 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       root.removeEventListener('touchcancel', handleTouchEnd);
       root.removeEventListener('click', handleClick, true);
       root.removeEventListener('contextmenu', handleContextMenu, true);
+      window.removeEventListener('pointerdown', handleWindowPointerDown, true);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp, true);
       window.removeEventListener('pointercancel', handlePointerCancel);
@@ -625,6 +652,8 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       setTouching(false);
     }
     scroller?.removeEventListener('scroll', handleScroll);
+    resizeObserver?.disconnect();
+    resizeObserver = null;
     root = null;
     scroller = null;
   };
@@ -639,11 +668,16 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     root.addEventListener('touchcancel', handleTouchEnd);
     root.addEventListener('click', handleClick, true);
     root.addEventListener('contextmenu', handleContextMenu, true);
+    window.addEventListener('pointerdown', handleWindowPointerDown, true);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp, true);
     window.addEventListener('pointercancel', handlePointerCancel);
     window.addEventListener('blur', handleBlur);
     scroller.addEventListener('scroll', handleScroll, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(placeHandles);
+      resizeObserver.observe(scroller);
+    }
   };
 
   return {

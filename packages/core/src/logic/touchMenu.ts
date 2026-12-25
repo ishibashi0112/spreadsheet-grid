@@ -209,11 +209,31 @@ export const placeTouchBar = (
 export const TOUCH_SHEET_MAX_HEIGHT = 380;
 const TOUCH_SHEET_HEIGHT_RATIO = 0.44;
 export const TOUCH_SHEET_MAX_WIDTH = 520;
-// 低い画面(横向きのスマホ)でも見出しとボタンの段が見える高さ。
+// 低い画面(画面のキーボードが出ているとき)でも見出しとボタンの段が見える高さ。
 const TOUCH_SHEET_MIN_HEIGHT = 200;
-export const resolveTouchSheetSize = (screen: TouchRect): { left: number; width: number; maxHeight: number } => {
+// 横向きのスマホ(この高さより低く、この幅より広い画面)では、下から出すと表がほとんど隠れるので、横の端に置きます(beside)。
+//   高さは画面いっぱいまで、左右は選んだセルに重ならない側(どちらも同じなら右)。
+const BESIDE_MAX_SCREEN_HEIGHT = 480;
+const BESIDE_MIN_SCREEN_WIDTH = 560;
+const BESIDE_MAX_WIDTH = 360;
+const BESIDE_WIDTH_RATIO = 0.46;
+export type TouchSheetSize = { left: number; width: number; maxHeight: number; beside: boolean };
+export const resolveTouchSheetSize = (screen: TouchRect, anchor: TouchRect | null): TouchSheetSize => {
   const screenWidth = screen.right - screen.left;
   const screenHeight = screen.bottom - screen.top;
+  if (screenHeight < BESIDE_MAX_SCREEN_HEIGHT && screenWidth >= BESIDE_MIN_SCREEN_WIDTH) {
+    const besideWidth = Math.min(BESIDE_MAX_WIDTH, screenWidth * BESIDE_WIDTH_RATIO);
+    const leftSide = screen.left + SCREEN_MARGIN;
+    const rightSide = screen.right - SCREEN_MARGIN - besideWidth;
+    const overlap = (left: number) =>
+      anchor === null ? 0 : Math.max(0, Math.min(anchor.right, left + besideWidth) - Math.max(anchor.left, left));
+    return {
+      left: overlap(rightSide) <= overlap(leftSide) ? rightSide : leftSide,
+      width: besideWidth,
+      maxHeight: Math.max(screenHeight - SCREEN_MARGIN, 0),
+      beside: true,
+    };
+  }
   const width = Math.min(screenWidth, TOUCH_SHEET_MAX_WIDTH);
   return {
     left: screen.left + (screenWidth - width) / 2,
@@ -222,6 +242,7 @@ export const resolveTouchSheetSize = (screen: TouchRect): { left: number; width:
       Math.max(Math.min(screenHeight * TOUCH_SHEET_HEIGHT_RATIO, TOUCH_SHEET_MAX_HEIGHT), TOUCH_SHEET_MIN_HEIGHT),
       Math.max(screenHeight - SCREEN_MARGIN, 0),
     ),
+    beside: false,
   };
 };
 

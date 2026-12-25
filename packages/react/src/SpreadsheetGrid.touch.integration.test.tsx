@@ -246,6 +246,56 @@ describe('touch: 長押しのメニュー', () => {
     unmount();
     expect(document.querySelector('.ssg-touch-panel')).toBeNull();
   });
+
+  // 上に 1 行足した行(開いたセル beta が 2 行目から 3 行目へ動く)。
+  const added = [{ id: 9, name: 'new', qty: 0, memo: '' }, ...INITIAL];
+
+  it('開いている間に行が動き、選択が元の番号に残る表では閉じる(別の行のセルへ効くのを防ぐ)', async () => {
+    const { container, rerender, ref } = await setup();
+    await longPress(cellOf(container, 1, 'name'));
+    expect(bar()).not.toBeNull();
+    rerender(<Harness gridRef={ref} extra={{ rows: added }} />);
+    await settle();
+    expect(document.querySelector('.ssg-touch-panel')).toBeNull();
+  });
+
+  it("選択が行に付いていく表(activeCellFollows='row')では開いたままで、見出しの行の番号も今のものになる", async () => {
+    const { container, rerender, ref } = await setup({ activeCellFollows: 'row' });
+    await longPress(cellOf(container, 1, 'name'));
+    await pressItem(bar(), 'ほかの操作');
+    const heading = () => Array.from(sheet()?.querySelector('.ssg-touch-sheet-title')?.children ?? []).map((el) => el.textContent);
+    expect(heading()).toEqual(['beta', '名前 ・ 2 行目']);
+    rerender(<Harness gridRef={ref} extra={{ activeCellFollows: 'row', rows: added }} />);
+    await settle();
+    expect(heading()).toEqual(['beta', '名前 ・ 3 行目']);
+    rerender(<Harness gridRef={ref} extra={{ activeCellFollows: 'row' }} />);
+    await settle();
+    expect(heading()).toEqual(['beta', '名前 ・ 2 行目']);
+  });
+
+  it('シートの外側へ触ると閉じるだけ(下のセルもアプリのボタンも動かない)。次のタップは効く', async () => {
+    const { container } = await setup();
+    const clicked = vi.fn();
+    const button = document.createElement('button');
+    button.addEventListener('click', clicked);
+    document.body.append(button);
+    const touchAndClick = async (element: HTMLElement) => {
+      fireEvent.pointerDown(element, touchInit);
+      fireEvent.pointerUp(element, touchInit);
+      act(() => {
+        element.click();
+      });
+      await settle();
+    };
+    await longPress(cellOf(container, 1, 'name'));
+    await pressItem(bar(), 'ほかの操作');
+    await touchAndClick(button);
+    expect(sheet()).toBeNull();
+    expect(clicked).not.toHaveBeenCalled();
+    await touchAndClick(button);
+    expect(clicked).toHaveBeenCalledTimes(1);
+    button.remove();
+  });
 });
 
 describe('touch: 付け外し', () => {

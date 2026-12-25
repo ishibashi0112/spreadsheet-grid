@@ -12,7 +12,7 @@ import type {
 } from '../model/gridTypes.unbound';
 import type { TouchGeometry } from '../logic/touchHandles';
 import { createUniformRowMetrics } from '../logic/verticalGeometry';
-import { createTouchMenuAnchor, openTouchMenu, readTouchAnchorRect, type TouchMenuArgs } from './touchMenuCommands';
+import { createTouchMenuAnchor, describeMovedTouchTarget, openTouchMenu, readTouchAnchorRect, type TouchMenuArgs } from './touchMenuCommands';
 
 type Row = { id: number; name: string };
 
@@ -146,32 +146,100 @@ describe('openTouchMenu', () => {
 });
 
 describe('createTouchMenuAnchor', () => {
-  const opened = { rowModel: modelOf(rows), orderedColumns: columns };
+  // 今の表と、画面に見えている選択(既定は、開いたときの範囲のまま)。
+  const tableOf = (selection: GridSelection, overrides: Partial<Parameters<typeof createTouchMenuAnchor<Row>>[1]> = {}) => ({
+    rowModel: modelOf(rows),
+    orderedColumns: columns,
+    selection,
+    activeCell: null,
+    ...overrides,
+  });
+  const opened = tableOf(null);
+  const added = modelOf([{ id: 90, name: '' }, { id: 91, name: '' }, ...rows]);
 
   it('範囲の中なら、押した所を含む範囲。外ならその 1 セル、行番号なら行', () => {
     const ranges = [cellRange(0, 0, 1, 1), cellRange(3, 1, 5, 2)];
-    expect(createTouchMenuAnchor(makeParams(4, 1, { ranges }), opened)(opened)).toEqual({ r0: 3, r1: 5, c0: 1, c1: 2 });
-    expect(createTouchMenuAnchor(makeParams(4, 1, { ranges, selected: false }), opened)(opened)).toEqual({ r0: 4, r1: 4, c0: 1, c1: 1 });
+    const at = (params: GridContextMenuParams<Row>) => createTouchMenuAnchor(params, opened)(opened);
+    expect(at(makeParams(4, 1, { ranges }))).toEqual({ range: { r0: 3, r1: 5, c0: 1, c1: 2 }, moved: null });
+    expect(at(makeParams(4, 1, { ranges, selected: false }))?.range).toEqual({ r0: 4, r1: 4, c0: 1, c1: 1 });
     const gutter: GridContextMenuParams<Row> = {
       ...makeParams(4, 1),
       target: { type: 'rowHeader', rowIndex: 4, rowKey: 4, row: rows[4] },
     };
-    expect(createTouchMenuAnchor(gutter, opened)(opened)).toEqual({ r0: 4, r1: 4, c0: 0, c1: 2 });
+    expect(at(gutter)?.range).toEqual({ r0: 4, r1: 4, c0: 0, c1: 2 });
   });
 
   it('ページ送りの表では、通しの番号からページの中の番号へ', () => {
-    const page = { rowModel: modelOf(rows.slice(4, 8), 4), orderedColumns: columns };
-    const params = makeParams(5, 1, { ranges: [cellRange(5, 1, 6, 1)] });
-    expect(createTouchMenuAnchor(params, page)(page)).toEqual({ r0: 1, r1: 2, c0: 1, c1: 1 });
+    const page = tableOf(cellRange(1, 1, 2, 1), { rowModel: modelOf(rows.slice(4, 8), 4) });
+    const anchor = createTouchMenuAnchor(makeParams(5, 1, { ranges: [cellRange(5, 1, 6, 1)] }), page);
+    expect(anchor(page)).toEqual({ range: { r0: 1, r1: 2, c0: 1, c1: 1 }, moved: null });
+    // 前のページに 1 行足されて、同じページの中で 1 つ下がった(動いた量は通しの番号でも同じ)。
+    const shifted = { ...page, rowModel: modelOf([rows[3], ...rows.slice(4, 7)], 4), selection: cellRange(2, 1, 3, 1) };
+    expect(anchor(shifted)).toEqual({ range: { r0: 2, r1: 3, c0: 1, c1: 1 }, moved: { rows: 1, cols: 0 } });
   });
 
-  it('開いている間に行と列が動いたら付いていき、無くなったら null', () => {
-    const anchor = createTouchMenuAnchor(makeParams(4, 1, { ranges: [cellRange(4, 1, 5, 1)] }), opened);
-    const moved = { rowModel: modelOf([{ id: 90, name: '' }, { id: 91, name: '' }, ...rows]), orderedColumns: [columns[2], ...columns.slice(0, 2)] };
-    expect(anchor(moved)).toEqual({ r0: 6, r1: 7, c0: 2, c1: 2 });
-    expect(anchor(opened)).toEqual({ r0: 4, r1: 5, c0: 1, c1: 1 });
-    expect(anchor({ ...opened, rowModel: modelOf(rows.filter((row) => row.id !== 4)) })).toBeNull();
-    expect(anchor({ ...opened, orderedColumns: [columns[0], columns[2]] })).toBeNull();
+  it('開いている間に行と列が動き、選択も一緒に動いたら付いていく。無くなったら null', () => {
+    const before = tableOf(cellRange(4, 1, 5, 1));
+    const anchor = createTouchMenuAnchor(makeParams(4, 1, { ranges: [cellRange(4, 1, 5, 1)] }), before);
+    const moved = tableOf(cellRange(6, 2, 7, 2), { rowModel: added, orderedColumns: [columns[2], ...columns.slice(0, 2)] });
+    expect(anchor(moved)).toEqual({ range: { r0: 6, r1: 7, c0: 2, c1: 2 }, moved: { rows: 2, cols: 1 } });
+    expect(anchor(before)).toEqual({ range: { r0: 4, r1: 5, c0: 1, c1: 1 }, moved: null });
+    expect(anchor({ ...before, rowModel: modelOf(rows.filter((row) => row.id !== 4)) })).toBeNull();
+    expect(anchor({ ...before, orderedColumns: [columns[0], columns[2]] })).toBeNull();
+  });
+
+  it('行が動いたのに選択かアクティブセルが元の番号に残ったら null(別のセルを指すため)', () => {
+    const range = tableOf(cellRange(4, 1, 5, 1));
+    const byRange = createTouchMenuAnchor(makeParams(4, 1, { ranges: [cellRange(4, 1, 5, 1)] }), range);
+    expect(byRange({ ...range, rowModel: added })).toBeNull();
+    // 範囲が 1 セルに縮んだときも。
+    expect(byRange({ ...range, rowModel: added, selection: cellRange(6, 1, 6, 1) })).toBeNull();
+    // 範囲を選べない表では、アクティブセルで見る。
+    const active = tableOf(null, { activeCell: { row: 4, col: 1 } });
+    const byActive = createTouchMenuAnchor(makeParams(4, 1), active);
+    expect(byActive({ ...active, rowModel: added })).toBeNull();
+    expect(byActive({ ...active, rowModel: added, activeCell: { row: 6, col: 1 } })?.range).toMatchObject({ r0: 6, c0: 1 });
+    // 行の選択は行だけ、列の選択は列だけを見る。
+    const row = tableOf({ type: 'row', startRow: 4, endRow: 4 });
+    const byRow = createTouchMenuAnchor(makeParams(4, 1), row);
+    expect(byRow({ ...row, rowModel: added })).toBeNull();
+    expect(byRow({ ...row, rowModel: added, selection: { type: 'row', startRow: 6, endRow: 6 } })).not.toBeNull();
+    const column = tableOf({ type: 'col', startCol: 1, endCol: 1 });
+    expect(createTouchMenuAnchor(makeParams(4, 1), column)({ ...column, rowModel: added })).not.toBeNull();
+  });
+
+  it('動いていなければ、選択だけが変わっても閉じない(アプリが選択を変えたとき)', () => {
+    const before = tableOf(cellRange(4, 1, 4, 1));
+    const anchor = createTouchMenuAnchor(makeParams(4, 1), before);
+    expect(anchor({ ...before, selection: null })).not.toBeNull();
+  });
+});
+
+describe('describeMovedTouchTarget', () => {
+  const headingArgs = {
+    orderedColumns: columns,
+    numberSkipViewIndexes: undefined,
+    rowCount: 12,
+    columnName: (column: GridColumn<Row>) => column.title ?? column.key,
+    texts: DEFAULT_TOUCH_LOCALE_TEXT,
+  };
+
+  it('セルの値はそのまま、場所は動いた先の番号。範囲と行の選択も', () => {
+    const cell = makeParams(4, 1, { ranges: [cellRange(4, 1, 4, 1)] });
+    expect(describeMovedTouchTarget(cell, { rows: 2, cols: 0 }, '品名 4', headingArgs)).toEqual({
+      heading: '品名 4',
+      detail: '名前 ・ 7 行目',
+    });
+    const range = makeParams(4, 1, { ranges: [cellRange(4, 1, 5, 2)] });
+    expect(describeMovedTouchTarget(range, { rows: 2, cols: -1 }, '4 セルを選択中', headingArgs)).toEqual({
+      heading: '4 セルを選択中',
+      detail: 'ID〜名前 ・ 7〜8 行目',
+    });
+    const gutter: GridContextMenuParams<Row> = {
+      ...makeParams(4, 1, { ranges: [{ type: 'row', startRow: 4, endRow: 4 }] }),
+      target: { type: 'rowHeader', rowIndex: 4, rowKey: 4, row: rows[4] },
+    };
+    expect(describeMovedTouchTarget(gutter, { rows: 2, cols: 0 }, '5 行目', headingArgs)).toEqual({ heading: '7 行目', detail: '' });
   });
 });
 

@@ -47,6 +47,8 @@ const makeArgs = (overrides: Partial<TouchControllerArgs<Row>> = {}) => {
     onLongPress: vi.fn<TouchControllerArgs<Row>['onLongPress']>(() => true),
   };
   const args: TouchControllerArgs<Row> = {
+    menuRef: { current: null },
+    closeMenu: vi.fn(),
     gridRootRef: { current: root },
     scrollContainerRef: { current: scroller },
     isTouching: () => false,
@@ -110,7 +112,7 @@ beforeEach(() => {
   root.tabIndex = -1;
   root.className = 'ssg-root';
   scroller = document.createElement('div');
-  Object.defineProperties(scroller, { offsetWidth: { value: 300 }, offsetHeight: { value: 200 } });
+  Object.defineProperties(scroller, { offsetWidth: { value: 300 }, offsetHeight: { value: 200 }, clientWidth: { value: 300, configurable: true } });
   scroller.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
   cell = document.createElement('div');
   cell.className = 'ssg-body-cell';
@@ -278,6 +280,75 @@ describe('つまみ', () => {
     // 渡した pointerdown を自分で拾って、長押しの待ちを始めない。
     vi.advanceTimersByTime(LONG_PRESS_MS * 2);
     expect(spies.onLongPress).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+});
+
+describe('隠した後と、シートの外側', () => {
+  it('隠れている間は置き直さず、また見えたら今のスクロールの位置で置き直す', () => {
+    const callbacks: (() => void)[] = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          callbacks.push(callback);
+        }
+        observe = () => undefined;
+        disconnect = disconnect;
+      },
+    );
+    const controller = createTouchController<Row>();
+    const { args } = makeArgs({ isTouching: () => true });
+    scroller.scrollTop = 100;
+    controller.update(args);
+    expect(isShown('start')).toBe(false);
+    // 隠すとスクロールの位置は 0 と読める。
+    Object.defineProperty(scroller, 'clientWidth', { value: 0, configurable: true });
+    scroller.scrollTop = 0;
+    controller.update({ ...args });
+    expect(isShown('start')).toBe(false);
+    Object.defineProperty(scroller, 'clientWidth', { value: 300, configurable: true });
+    scroller.scrollTop = 0;
+    callbacks.forEach((callback) => callback());
+    expect(isShown('start')).toBe(true);
+    controller.dispose();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('シートの間に外側へ触ったタップは、どこにも届かない。バーの間・シートの中・マウスはそのまま', () => {
+    const controller = createTouchController<Row>();
+    const menu = document.createElement('div');
+    menu.className = 'ssg-touch-panel ssg-touch-sheet';
+    const item = document.createElement('button');
+    menu.append(item);
+    const outside = document.createElement('button');
+    document.body.append(menu, outside);
+    const seen: string[] = [];
+    [item, outside, cell].forEach((element, index) => {
+      element.addEventListener('pointerdown', () => seen.push(`${index} down`));
+      element.addEventListener('click', () => seen.push(`${index} click`));
+    });
+    const tap = (target: Element, pointerType = 'touch') => {
+      seen.length = 0;
+      fire(target, 'pointerdown', { pointerType });
+      fire(target, 'pointerup', { pointerType });
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return [...seen];
+    };
+    const { args } = makeArgs({ menuRef: { current: menu } });
+    controller.update(args);
+    expect(tap(outside)).toEqual([]);
+    expect(tap(cell)).toEqual([]);
+    expect(args.closeMenu).toHaveBeenCalledTimes(2);
+    expect(tap(item)).toEqual(['0 down', '0 click']);
+    expect(tap(outside, 'mouse')).toEqual(['1 down', '1 click']);
+    menu.className = 'ssg-touch-panel ssg-touch-bar';
+    expect(tap(outside)).toEqual(['1 down', '1 click']);
+    controller.update({ ...args, menuRef: { current: null } });
+    expect(tap(outside)).toEqual(['1 down', '1 click']);
+    expect(args.closeMenu).toHaveBeenCalledTimes(2);
     controller.dispose();
   });
 });

@@ -74,7 +74,7 @@ describe('watchTouchDevice', () => {
 describe('createTouchDeviceStore', () => {
   it('購読するまでは見張らず、購読すると知らせる。やめて購読し直しても(StrictMode)続きから', () => {
     stubMatchMedia(false);
-    const store = createTouchDeviceStore();
+    const store = createTouchDeviceStore(() => false);
     press('touch');
     expect([store.isAvailable(), store.isTouching()]).toEqual([false, false]);
     const first = vi.fn();
@@ -95,9 +95,21 @@ describe('createTouchDeviceStore', () => {
 
   it('指で触れる端末では、購読した時点で知らせる', () => {
     stubMatchMedia(true);
-    const store = createTouchDeviceStore();
+    const store = createTouchDeviceStore(() => false);
     expect(store.isAvailable()).toBe(false);
     store.subscribe(() => undefined)();
     expect(store.isAvailable()).toBe(true);
+  });
+
+  it('見張り始める前に指で触っていたら、最初から指(機能が後から届く /lazy でも、つまみをすぐに出す)', () => {
+    stubMatchMedia(false);
+    const store = createTouchDeviceStore(() => true);
+    const onAvailable = vi.fn();
+    const stop = store.subscribe(onAvailable);
+    expect(onAvailable).toHaveBeenCalledTimes(1);
+    expect([store.isAvailable(), store.isTouching()]).toEqual([true, true]);
+    press('mouse');
+    expect(store.isTouching()).toBe(false);
+    stop();
   });
 });

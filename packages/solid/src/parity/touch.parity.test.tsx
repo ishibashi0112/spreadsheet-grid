@@ -417,10 +417,26 @@ describe('React 版と同じタッチ操作', { timeout: 30_000 }, () => {
       watch: ['onContextMenuOpen'],
       props: () => baseProps(),
       steps: async (ctx) => {
+        // 選択が元の番号に残る表(既定)では、行が動いたら閉じる。
         await longPress(ctx, ctx.cell(1, 'name'));
         await ctx.setProps({ rows: [...rows].reverse() });
-        mustSee(ctx, '.ssg-touch-bar');
+        expect(document.querySelector('.ssg-touch-panel')).toBeNull();
+        ctx.snapshot('並びが変わって閉じた');
+        // 選択が行に付いていく表では開いたままで、見出しの行の番号も変わる。
+        await ctx.setProps({ rows, activeCellFollows: 'row' });
+        await longPress(ctx, ctx.cell(1, 'name'));
+        await pressItem(ctx, 'ほかの操作');
+        ctx.snapshot('シート');
+        await ctx.setProps({ rows: [...rows].reverse() });
+        mustSee(ctx, '.ssg-touch-sheet');
+        expect(document.querySelector('.ssg-touch-sheet-detail')?.textContent).toBe('名前 ・ 3 行目');
         ctx.snapshot('並びが変わった');
+        // シートの外側へ触ると閉じるだけ(下のセルは選ばない)。
+        await tap(ctx, ctx.cell(0, 'qty'));
+        expect(document.querySelector('.ssg-touch-panel')).toBeNull();
+        ctx.snapshot('シートの外側のタップ');
+        await tap(ctx, ctx.cell(0, 'qty'));
+        ctx.snapshot('次のタップ');
         await ctx.setProps({ rows: rows.slice(0, 1), theme: 'dark' });
         ctx.snapshot('行が減ってダーク');
         await ctx.setProps({ rows, columns: columns.slice(1) });

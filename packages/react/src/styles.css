@@ -2244,6 +2244,14 @@
     cursor: pointer;
     z-index: 5;
   }
+  /* 追加(2.10.0): タッチの端末では押せる範囲を広げます(見た目の大きさは同じ)。 */
+  @media (pointer: coarse) {
+    .ssg-fill-options::before {
+      content: '';
+      position: absolute;
+      inset: -10px -4px;
+    }
+  }
   .ssg-fill-options-caret {
     font-size: 9px;
     line-height: 1;
@@ -7270,19 +7278,30 @@
     -webkit-tap-highlight-color: transparent;
     outline: none;
   }
-  /* 自分のボタンだけを整えます(利用側が renderMenu などで描いたボタンの見た目は変えない)。 */
+  /* 自分のボタンだけを整えます(利用側が renderMenu などで描いたボタンの見た目は変えない)。アプリの button への指定(影・高さ・幅・
+     字の間隔など)が残らないように、よく書かれるものはここで戻します。 */
   .ssg-touch-bar-item,
   .ssg-touch-sheet-item,
   .ssg-touch-sheet-quick-item,
   .ssg-touch-sheet-history-item,
   .ssg-touch-sheet-close {
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    min-height: 0;
     margin: 0;
     border: none;
     border-radius: 0;
-    background-color: transparent;
+    background: transparent;
+    box-shadow: none;
     color: inherit;
     font: inherit;
+    letter-spacing: normal;
     text-align: inherit;
+    text-shadow: none;
+    text-transform: none;
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -7323,7 +7342,7 @@
     scrollbar-width: none;
     padding: 0 4px;
     border-radius: 23px;
-    background-color: color-mix(in srgb, var(--ssg-panel-bg) 88%, transparent);
+    background-color: color-mix(in srgb, var(--ssg-panel-bg) 94%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
     backdrop-filter: blur(24px) saturate(1.8);
     box-shadow:

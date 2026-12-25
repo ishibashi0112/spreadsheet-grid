@@ -1,7 +1,8 @@
 // 追加(2.10.0 / タッチ操作 touch): 長押しで開く小さなバーと下からのシートの、画面の上の置き方です(フレームワーク非依存)。
 //   中身は view/TouchLayer が描き、ここは描いた要素へ位置と大きさを書きます(中身の大きさ・画面の大きさが変わったら置き直す)。
 //   - バー: 選んだセルのすぐ上(入らなければ下)。logic/touchMenu の placeTouchBar。
-//   - シート: 画面の下の端。選んだセルが隠れるときは、開いている間だけ表(.ssg-shell)を上へずらします。見出しを下へ引くと閉じる。
+//   - シート: 画面の下の端。選んだセルが隠れるときは、開いている間だけ表(.ssg-shell)を上へずらします(横向きのスマホでは横の端に
+//     置いて、表は動かさない)。見出しを下へ引くと閉じる。
 //   画面は、拡大や画面のキーボードで狭まった見えている所(visualViewport)です。
 import { resolveElementScale } from '../logic/elementScale';
 import { placeTouchBar, resolveTouchSheetShift, resolveTouchSheetSize, type TouchRect } from '../logic/touchMenu';
@@ -101,15 +102,14 @@ const mountTouchSheet = (panel: HTMLElement, { getAnchor, getShell, onClose }: T
 
   const place = () => {
     const screen = getVisibleScreen();
-    const size = resolveTouchSheetSize(screen);
+    const anchor = getAnchor();
+    const size = resolveTouchSheetSize(screen, anchor);
     setPx(panel, 'left', size.left);
     setPx(panel, 'width', size.width);
     setPx(panel, 'maxHeight', size.maxHeight);
     const top = screen.bottom - panel.offsetHeight;
     setPx(panel, 'top', top);
     syncPopupOrigin(panel);
-    // 表の今の見た目の位置から、もうずらしている量(動いている途中の値も)を除いた位置で決めます。
-    const anchor = getAnchor();
     if (anchor === null) {
       onClose();
       return;
@@ -117,6 +117,11 @@ const mountTouchSheet = (panel: HTMLElement, { getAnchor, getShell, onClose }: T
     if (shell === null) {
       return;
     }
+    if (size.beside) {
+      shiftShell(0, 0, 1);
+      return;
+    }
+    // 表の今の見た目の位置から、もうずらしている量(動いている途中の値も)を除いた位置で決めます。
     const shellRect = shell.getBoundingClientRect();
     const scale = resolveElementScale(shell, shellRect).y;
     const moved = readTranslateY(shell) * scale;

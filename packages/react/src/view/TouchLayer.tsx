@@ -21,6 +21,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/touchMenuPanels';
 import {
   createTouchMenuAnchor,
+  describeMovedTouchTarget,
   openTouchMenu,
   readTouchAnchorRect,
   type TouchMenuArgs,
@@ -45,6 +46,7 @@ import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { usePopupSlots } from '../hooks/usePopupSlots';
 import type {
+  CellCoord,
   GridContextMenuActionItem,
   GridContextMenuItem,
   GridContextMenuParams,
@@ -63,6 +65,9 @@ export type TouchLayerProps<T extends object> = {
   rowModel: RowModel<T>;
   // つまみを出す選択(編集中・範囲を選べない表などでは null)。
   handleSelection: GridSelection;
+  // 画面に見えている選択とアクティブセル(開いているメニューが同じ所を指しているかを確かめる)。
+  selection: GridSelection;
+  activeCell: CellCoord | null;
   // フィルを始める関数(埋められない範囲・fillHandle の無い表では null)。
   startFill: TouchControllerArgs<T>['startFill'];
   startHandleDrag: (drag: SelectionHandleDrag) => void;
@@ -276,6 +281,8 @@ export function TouchLayer<T extends object>({
   geometry,
   rowModel,
   handleSelection,
+  selection,
+  activeCell,
   startFill,
   startHandleDrag,
   cancelPendingTouchTap,
@@ -308,6 +315,8 @@ export function TouchLayer<T extends object>({
     noteFollowMove,
     isEditing,
     finishEditing,
+    menuRef,
+    closeMenu: onCloseMenu,
     onLongPress: (press: TouchPress) => openTouchMenu(press, { ...menuArgs, texts }),
   });
 
@@ -316,7 +325,7 @@ export function TouchLayer<T extends object>({
   let current = opened;
   if (menuState?.touch !== undefined && opened?.params !== menuState.params) {
     const params = menuState.params as GridContextMenuParams<T>;
-    current = { params, anchor: createTouchMenuAnchor(params, { rowModel, orderedColumns }), expanded: false };
+    current = { params, anchor: createTouchMenuAnchor(params, { rowModel, orderedColumns, selection, activeCell }), expanded: false };
     setOpened(current);
   } else if (menuState === null && opened !== null) {
     current = null;
@@ -329,6 +338,8 @@ export function TouchLayer<T extends object>({
     return null;
   }
   const { params, anchor } = current;
+  // 指す行や列が無くなった・選択と別の所を指すことになったら null(置くときに閉じる)。
+  const target = anchor({ rowModel, orderedColumns, selection, activeCell });
   const expand = () => setOpened((state) => (state === null ? null : { ...state, expanded: true }));
   const handleSelect = (item: GridContextMenuActionItem) => {
     item.onSelect();
@@ -340,7 +351,7 @@ export function TouchLayer<T extends object>({
   const panelProps = {
     ariaLabel,
     panelRef: menuRef,
-    getAnchor: () => readTouchAnchorRect(anchor({ rowModel, orderedColumns }), geometry, scrollContainerRef.current),
+    getAnchor: () => readTouchAnchorRect(target?.range ?? null, geometry, scrollContainerRef.current),
     getShell,
     onClose: onCloseMenu,
     themeClassName,
@@ -375,12 +386,15 @@ export function TouchLayer<T extends object>({
       </TouchPanel>
     );
   }
+  const moved = target?.moved ?? null;
+  const { heading, detail } =
+    moved === null ? content : describeMovedTouchTarget(params, moved, content.heading, { ...menuArgs, texts });
   return (
     <TouchPanel key="sheet" kind="sheet" role="dialog" {...panelProps}>
       <div className="ssg-touch-sheet-head" {...{ [TOUCH_SHEET_GRIP_ATTRIBUTE]: '' }}>
         <div className="ssg-touch-sheet-title">
-          <div className="ssg-touch-sheet-heading">{content.heading}</div>
-          <div className="ssg-touch-sheet-detail">{content.detail}</div>
+          <div className="ssg-touch-sheet-heading">{heading}</div>
+          <div className="ssg-touch-sheet-detail">{detail}</div>
         </div>
         <button type="button" className="ssg-touch-sheet-close" aria-label={texts.touchClose} onClick={onCloseMenu}>
           <TouchIcon name="close" />

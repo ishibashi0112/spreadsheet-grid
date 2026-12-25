@@ -19,11 +19,13 @@ import {
   type TouchRect,
 } from '../logic/touchMenu';
 import type {
+  CellCoord,
   GridColumn,
   GridContextMenuActionItem,
   GridContextMenuItem,
   GridContextMenuItemName,
   GridContextMenuParams,
+  GridSelection,
   RowModel,
 } from '../model/gridTypes.unbound';
 import { createScrollPointMapper } from '../utils/scrollPointMapper';
@@ -110,15 +112,7 @@ export const openTouchMenu = <T extends object,>(press: TouchPress, args: TouchM
     quick: resolveQuickActions(expand, texts.touchClear),
     items: items ?? [],
     history: history === null ? null : { ...history, canUndo: history.canUndo(), canRedo: history.canRedo() },
-    heading: describeTouchTarget({
-      params,
-      orderedColumns: args.orderedColumns,
-      rowNumberer: createDataRowNumberer(args.numberSkipViewIndexes),
-      rowCount: args.rowCount,
-      columnName: args.columnName,
-      cellText: readCellText(press, params, args.multiSelectSeparator),
-      texts,
-    }),
+    heading: describeTarget(params, readCellText(press, params, args.multiSelectSeparator), args),
     texts,
   });
   if (content === null) {
@@ -132,6 +126,8 @@ export const openTouchMenu = <T extends object,>(press: TouchPress, args: TouchM
 };
 
 type RowsAndColumns<T extends object> = { rowModel: RowModel<T>; orderedColumns: readonly GridColumn<T>[] };
+// 今の表。selection と activeCell は、画面に選択として見えているもの(番号は orderedColumns とページの中の行)。
+type TouchMenuTable<T extends object> = RowsAndColumns<T> & { selection: GridSelection; activeCell: CellCoord | null };
 
 // メニューが指す範囲(グリッドの中の番号)。長押しした所が選択の中ならその範囲、外ならその 1 セル(行番号なら行)。
 const resolveAnchorRange = <T extends object,>(
@@ -156,18 +152,46 @@ const resolveAnchorRange = <T extends object,>(
   return { r0: row, r1: row, c0: col ?? 0, c1: col ?? orderedColumns.length - 1 };
 };
 
+// 選択が覆う行と列の番号(行の選択は行だけ、列の選択は列だけ)。選択の無い表ではアクティブセル。
+const readSelectedSpan = ({ selection, activeCell }: Pick<TouchMenuTable<object>, 'selection' | 'activeCell'>) => {
+  switch (selection?.type) {
+    case 'row':
+      return { rows: [selection.startRow, selection.endRow], cols: [] };
+    case 'col':
+      return { rows: [], cols: [selection.startCol, selection.endCol] };
+    default: {
+      const start = selection?.range.start ?? activeCell;
+      const end = selection?.range.end ?? activeCell;
+      return start === null || end === null ? { rows: [], cols: [] } : { rows: [start.row, end.row], cols: [start.col, end.col] };
+    }
+  }
+};
+
+const isShiftedBy = (now: readonly number[], opened: readonly number[], shift: number): boolean =>
+  now.length === opened.length && now.every((value, index) => value === opened[index]! + shift);
+
+// メニューが今指す所。moved は、開いたときから動いた量(行は通しの番号。動いていなければ null)。
+export type TouchMenuTarget = { range: RangeRect; moved: { rows: number; cols: number } | null };
+
 // 開いている間に行や列が動いたら(ほかの人の変更・並べ替え)、メニューが指す所も一緒に動かします(押したときに効くのは、動いた先の
-//   セルなので)。長押しした行か列が無くなったら null。
+//   セルなので)。長押しした行か列が無くなったら null。行が動いたのに選択が元の番号に残る表(activeCellFollows の既定の 'index')でも、
+//   選択の枠とメニューが別のセルを指すので null(どちらも、呼ぶ側はメニューを閉じる)。
 export const createTouchMenuAnchor = <T extends object,>(
   params: GridContextMenuParams<T>,
-  opened: RowsAndColumns<T>,
-): ((now: RowsAndColumns<T>) => RangeRect | null) => {
+  opened: TouchMenuTable<T>,
+): ((now: TouchMenuTable<T>) => TouchMenuTarget | null) => {
   const range = resolveAnchorRange(params, opened);
   const { target } = params;
-  const row = target.rowIndex - (opened.rowModel.pageStart ?? 0);
+  const openedPageStart = opened.rowModel.pageStart ?? 0;
+  const row = target.rowIndex - openedPageStart;
+  const openedSpan = readSelectedSpan(opened);
   const indexCache = new Map([[target.rowKey, row]]);
-  let last: RowsAndColumns<T> & { range: RangeRect | null } = { ...opened, range };
-  const locate = (now: RowsAndColumns<T>): RangeRect | null => {
+  type Located = { rowShift: number; colShift: number; result: TouchMenuTarget };
+  let last: RowsAndColumns<T> & { located: Located | null } = {
+    ...opened,
+    located: { rowShift: 0, colShift: 0, result: { range, moved: null } },
+  };
+  const locate = (now: RowsAndColumns<T>): Located | null => {
     const rowIndex = now.rowModel === opened.rowModel ? row : findViewRowIndexByKey(now.rowModel, target.rowKey, indexCache);
     const colShift =
       target.type !== 'cell' || now.orderedColumns === opened.orderedColumns
@@ -176,22 +200,90 @@ export const createTouchMenuAnchor = <T extends object,>(
     if (rowIndex < 0 || (target.type === 'cell' && target.colIndex + colShift < 0)) {
       return null;
     }
-    const lastRow = now.rowModel.getRowCount() - 1;
-    const lastCol = now.orderedColumns.length - 1;
     const rowShift = rowIndex - row;
+    const movedRows = rowShift + (now.rowModel.pageStart ?? 0) - openedPageStart;
     return {
-      r0: Math.max(range.r0 + rowShift, 0),
-      r1: Math.min(range.r1 + rowShift, lastRow),
-      c0: Math.max(range.c0 + colShift, 0),
-      c1: Math.min(range.c1 + colShift, lastCol),
+      rowShift,
+      colShift,
+      result: {
+        range: {
+          r0: Math.max(range.r0 + rowShift, 0),
+          r1: Math.min(range.r1 + rowShift, now.rowModel.getRowCount() - 1),
+          c0: Math.max(range.c0 + colShift, 0),
+          c1: Math.min(range.c1 + colShift, now.orderedColumns.length - 1),
+        },
+        moved: movedRows === 0 && colShift === 0 ? null : { rows: movedRows, cols: colShift },
+      },
     };
   };
   return (now) => {
     if (now.rowModel !== last.rowModel || now.orderedColumns !== last.orderedColumns) {
-      last = { rowModel: now.rowModel, orderedColumns: now.orderedColumns, range: locate(now) };
+      last = { rowModel: now.rowModel, orderedColumns: now.orderedColumns, located: locate(now) };
     }
-    return last.range;
+    if (last.located === null) {
+      return null;
+    }
+    const { rowShift, colShift, result } = last.located;
+    if (rowShift !== 0 || colShift !== 0) {
+      const span = readSelectedSpan(now);
+      if (!isShiftedBy(span.rows, openedSpan.rows, rowShift) || !isShiftedBy(span.cols, openedSpan.cols, colShift)) {
+        return null;
+      }
+    }
+    return result;
   };
+};
+
+const shiftRange = (selection: NonNullable<GridSelection>, rows: number, cols: number): NonNullable<GridSelection> => {
+  switch (selection.type) {
+    case 'row':
+      return { ...selection, startRow: selection.startRow + rows, endRow: selection.endRow + rows };
+    case 'col':
+      return { ...selection, startCol: selection.startCol + cols, endCol: selection.endCol + cols };
+    default: {
+      const { start, end } = selection.range;
+      return {
+        type: 'cell',
+        range: { start: { row: start.row + rows, col: start.col + cols }, end: { row: end.row + rows, col: end.col + cols } },
+      };
+    }
+  }
+};
+
+type HeadingArgs<T extends object> = Pick<
+  TouchMenuArgs<T>,
+  'orderedColumns' | 'numberSkipViewIndexes' | 'rowCount' | 'columnName' | 'texts'
+>;
+
+const describeTarget = <T extends object,>(params: GridContextMenuParams<T>, cellText: string, args: HeadingArgs<T>) =>
+  describeTouchTarget({
+    params,
+    orderedColumns: args.orderedColumns,
+    rowNumberer: createDataRowNumberer(args.numberSkipViewIndexes),
+    rowCount: args.rowCount,
+    columnName: args.columnName,
+    cellText,
+    texts: args.texts,
+  });
+
+// 開いている間に行や列が動いた後の、シートの見出し(セルの値は開いたときのまま、場所は今の番号)。
+export const describeMovedTouchTarget = <T extends object,>(
+  params: GridContextMenuParams<T>,
+  { rows, cols }: NonNullable<TouchMenuTarget['moved']>,
+  heading: string,
+  args: HeadingArgs<T>,
+): { heading: string; detail: string } => {
+  const { target } = params;
+  const rowIndex = target.rowIndex + rows;
+  return describeTarget(
+    {
+      ...params,
+      target: target.type === 'cell' ? { ...target, rowIndex, colIndex: target.colIndex + cols } : { ...target, rowIndex },
+      selectionRanges: params.selectionRanges.map((selection) => shiftRange(selection, rows, cols)),
+    },
+    heading,
+    args,
+  );
 };
 
 // メニューが指す範囲の、見えている所(画面の座標)。バーとシートの置き場所の基準です。

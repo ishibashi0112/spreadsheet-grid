@@ -359,6 +359,231 @@ part('端での自動スクロール', async (name) => {
   await finish(name, phone);
 });
 
+// 見えている右の端(固定列の手前)に全部入っている、いちばん右の本体のセル。
+const rightmostCell = async (page, row) => {
+  const key = await page.evaluate((index) => {
+    const scroller = document.querySelector('.ssg-scroll-container').getBoundingClientRect();
+    const line = document.querySelector(`[data-pane="center"][data-row-index="${index}"]`);
+    const keys = [...line.querySelectorAll('[data-ssg-col-key]')].filter((one) => one.getBoundingClientRect().right <= scroller.right + 1).map((one) => one.getAttribute('data-ssg-col-key'));
+    return keys.at(-1);
+  }, row);
+  return cell(page, row, key);
+};
+// 横へ少しスクロールして、ある列の右の端が見えている所の右の端から inset px 内側に来るようにする。その列のキーを返す。
+const alignRight = async (page, inset) => {
+  const key = await page.evaluate((px) => {
+    const scroller = document.querySelector('.ssg-scroll-container');
+    const edge = scroller.getBoundingClientRect().left + scroller.clientWidth - px;
+    const cells = [...document.querySelectorAll('[data-pane="center"][data-row-index="3"] .ssg-body-cell[data-ssg-col-key]')];
+    const one = cells.find((element) => element.getBoundingClientRect().right > edge);
+    scroller.scrollLeft += one.getBoundingClientRect().right - edge;
+    return one.getAttribute('data-ssg-col-key');
+  }, inset);
+  await waitIdle(page, 150);
+  return key;
+};
+const scrollLeftOf = (page) => page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollLeft);
+
+part('引いていない向き', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300' });
+  const { page, hand } = phone;
+  // 右の端から 10px の所に右の端がある列(端の自動スクロールの幅 24px の中)。
+  const key = await alignRight(page, 10);
+  const from = await scrollLeftOf(page);
+  await hand.tap(await middle(cell(page, 3, key), { x: 12 }));
+  const end = (await handles(page)).end;
+  check(`${name}: 準備(つまみが端の近く)`, from > 0 && end !== null, [from, end]);
+  await hand.pull(end, { x: end.x, y: end.y + 90 });
+  await page.waitForTimeout(500);
+  await hand.up();
+  await page.waitForTimeout(150);
+  const range = await selection(page);
+  check(`${name}(つまみ): まっすぐ下へ引くと横へは動かず、同じ列だけを選ぶ`, (await scrollLeftOf(page)) === from && range.split('-')[0].split(',')[1] === range.split('-')[1].split(',')[1], [from, await scrollLeftOf(page), range]);
+  // 左の列から右の端へ引いたら、今までどおり横へ流れる。
+  const left = await cell(page, 3, 'name').boundingBox();
+  await hand.tap({ x: left.x + left.width - 12, y: left.y + left.height / 2 });
+  const again = (await handles(page)).end;
+  const box = await page.locator('.ssg-scroll-container').boundingBox();
+  await hand.pull(again, { x: box.x + box.width - 4, y: again.y }, 12);
+  await page.waitForTimeout(600);
+  const moved = await scrollLeftOf(page);
+  await hand.up();
+  check(`${name}(つまみ): 右の端へ引いたら横へ流れる`, moved > from, [from, moved]);
+  await finish(name, phone);
+});
+
+part('マウスで引いていない向き', async (name) => {
+  // touch に関係なく、すべての表のマウスのドラッグ(範囲の選択とフィルハンドル)も同じ直し。
+  const opened = await open('basic', { query: 'n=300', viewport: { width: 700, height: 600 } });
+  const { page } = opened;
+  openPages.add(opened);
+  await pinOnlyId(page);
+  await setProps(page, { fillHandle: true });
+  const drag = async (from, to, wait = 0) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) {
+      await page.mouse.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+      await page.waitForTimeout(16);
+    }
+    await page.waitForTimeout(wait);
+    const during = await scrollLeftOf(page);
+    await page.mouse.up();
+    await page.waitForTimeout(120);
+    return during;
+  };
+  const key = await alignRight(page, 10);
+  const from = await scrollLeftOf(page);
+  const box = await cell(page, 3, key).boundingBox();
+  const start = { x: box.x + box.width - 4, y: box.y + box.height / 2 }; // 端から 14px の所
+  const moved = await drag(start, { x: start.x, y: start.y + 90 }, 500);
+  const range = await selection(page);
+  check(`${name}(範囲): 端の近くからまっすぐ下へ引いても横へ動かず、同じ列だけを選ぶ`, from > 0 && moved === from && range.split('-')[0].split(',')[1] === range.split('-')[1].split(',')[1], [from, moved, range]);
+  await page.mouse.click(box.x + 12, start.y);
+  await waitIdle(page, 150);
+  const mark = await middle(page.locator('.ssg-fill-handle'));
+  const filled = await drag(mark, { x: mark.x, y: mark.y + 60 }, 500);
+  const after = await selection(page);
+  check(`${name}(フィル): まっすぐ下へ引いても横へ動かず、同じ列だけに埋める`, filled === from && after.split('-')[0].split(',')[1] === after.split('-')[1].split(',')[1], [from, filled, after]);
+  const outside = await drag({ x: box.x + 12, y: start.y }, { x: box.x + box.width + 8, y: start.y }, 500);
+  check(`${name}(範囲): 右の端へ引いたら横へ流れる`, outside > from, [from, outside]);
+  await finish(name, opened);
+});
+
+part('シートの外側', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300' });
+  const { page, hand } = phone;
+  await page.evaluate(() => {
+    const button = document.createElement('button');
+    button.id = 'app-button';
+    button.textContent = 'アプリのボタン';
+    button.style.cssText = 'position:fixed;left:8px;top:4px;z-index:5;height:36px';
+    window.__clicks = [];
+    for (const type of ['pointerdown', 'mousedown', 'click']) button.addEventListener(type, () => window.__clicks.push(type));
+    document.body.append(button);
+  });
+  const clicks = () => page.evaluate(() => window.__clicks.splice(0).join(' '));
+  const openSheet = async () => {
+    await hand.press(await middle(cell(page, 8, 'name')));
+    await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
+    await settle(page, 450);
+  };
+  await openSheet();
+  const before = [await selection(page), JSON.stringify((await rows(page)).slice(0, 12))];
+  check(`${name}: 準備(シートが開く)`, (await sheet(page).count()) === 1);
+  await hand.tap(await middle(page.locator('#app-button')));
+  await settle(page, 450);
+  check(`${name}: アプリのボタンに触ると、閉じるだけ`, (await sheet(page).count()) === 0 && (await clicks()) === '');
+  await hand.tap(await middle(page.locator('#app-button')));
+  check(`${name}: 次のタップはボタンに届く`, (await clicks()).includes('click'));
+  await openSheet();
+  // 画面に見えているセル(シートの上)。
+  const point = await page.evaluate(() => {
+    const limit = document.querySelector('.ssg-touch-sheet').getBoundingClientRect().top;
+    const line = [...document.querySelectorAll('[data-pane="center"][data-row-index] [data-ssg-col-key="name"]')].map((one) => one.getBoundingClientRect()).find((rect) => rect.top > 60 && rect.bottom < limit - 80);
+    return { x: line.x + line.width / 2, y: line.y + line.height / 2 };
+  });
+  await hand.tap(point);
+  await settle(page, 450);
+  check(`${name}: 表のセルに触っても、閉じるだけで選択と値は変わらない`, (await sheet(page).count()) === 0 && (await selection(page)) === before[0] && JSON.stringify((await rows(page)).slice(0, 12)) === before[1], [before[0], await selection(page)]);
+  await hand.tap(await middle(cell(page, 4, 'name')));
+  check(`${name}: 次のタップはセルを選ぶ`, (await selection(page)) === '4,1-4,1', await selection(page));
+  await finish(name, phone);
+});
+
+part('開いている間に行が動く', async (name) => {
+  for (const follows of ['index', 'row']) {
+    const phone = await openPhone('basic', { query: 'n=300', props: { activeCellFollows: follows } });
+    const { page, hand } = phone;
+    await hand.press(await middle(cell(page, 5, 'name')));
+    await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
+    await settle(page, 450);
+    const detail = () => page.evaluate(() => document.querySelector('.ssg-touch-sheet-detail')?.textContent ?? null);
+    const first = await detail();
+    // 開いた行より上の 2 行が消える(ほかの人の変更が届いた)。
+    await page.evaluate(() => window.__setRows(window.__rows().slice(2)));
+    await settle(page, 450);
+    const next = await detail();
+    if (follows === 'index') {
+      check(`${name}(index): 選択が別の行を指すので閉じる`, first?.includes('6 行目') && next === null, [first, next]);
+    } else {
+      check(`${name}(row): 開いたままで、見出しの行の番号も変わる`, first?.includes('6 行目') && next?.includes('4 行目'), [first, next]);
+      const id = (await rows(page))[3].id;
+      await hand.tap(await middle(sheet(page).getByText('消す')));
+      await page.waitForTimeout(200);
+      const emptied = (await rows(page)).filter((row) => row.name === '' || row.name === null).map((row) => row.id);
+      check(`${name}(row): 消すのは開いた行だけ`, emptied.length === 1 && emptied[0] === id, [id, emptied]);
+    }
+    await finish(`${name}(${follows})`, phone);
+  }
+});
+
+part('隠して出し直す', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300' });
+  const { page, hand } = phone;
+  await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollTop = 1000; });
+  await waitIdle(page, 200);
+  const row = await page.evaluate(() => {
+    const top = document.querySelector('.ssg-scroll-container').getBoundingClientRect().top + 90;
+    return Number([...document.querySelectorAll('[data-pane="center"][data-row-index]')].find((one) => one.getBoundingClientRect().top > top).getAttribute('data-row-index'));
+  });
+  await hand.tap(await middle(cell(page, row, 'name')));
+  const before = await handles(page);
+  await page.evaluate(() => {
+    const holder = document.querySelector('.ssg-root').parentElement;
+    window.__holder = holder;
+    holder.style.display = 'none';
+  });
+  await page.waitForTimeout(200);
+  // 隠れている間に行の値が変わる。
+  await page.evaluate(() => window.__setRows(window.__rows().map((one, index) => (index === 0 ? { ...one, name: 'x' } : one))));
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { window.__holder.style.display = ''; });
+  await waitIdle(page, 400);
+  const at = await corners(page, [row, 'name']);
+  const shown = await handles(page);
+  check(`${name}: つまみが選んだセルの角に戻る`, before.end !== null && near(shown.start, at.topLeft) && near(shown.end, at.bottomRight), { before, shown, at });
+  await finish(name, phone);
+});
+
+part('後から touch が付く', async (name) => {
+  // /lazy では表の機能が後から届く。届く前に指で選んでいたら、届いたときにつまみが出る。
+  const phone = await openPhone('basic', { query: 'n=300', touch: false, props: { ...TOUCH_PROPS, touch: undefined } });
+  const { page, hand } = phone;
+  await hand.tap(await middle(cell(page, 3, 'name')));
+  await setProps(page, { touch: true });
+  await page.evaluate(() => window.__preloadPopups());
+  await waitIdle(page, 300);
+  const shown = await handles(page);
+  const at = await corners(page, [3, 'name']);
+  check(`${name}: 先に指で選んでいたら、付いたときにつまみが出る`, near(shown.start, at.topLeft) && near(shown.end, at.bottomRight), { shown, at });
+  await finish(name, phone);
+});
+
+part('フィルの後のボタン', async (name) => {
+  for (const pinned of [false, true]) {
+    const phone = await openPhone('basic', { query: 'n=300' });
+    const { page, hand } = phone;
+    if (pinned) await page.evaluate(() => window.__setColumns(window.__columns().map((column) => ({ ...column, pinned: column.key === 'id' ? 'left' : column.key === 'active' ? 'right' : undefined }))));
+    await waitIdle(page, 150);
+    // 列の右の端が、見えている所(右固定の手前)の右の端にそろう。
+    const paneWidth = await page.evaluate(() => document.querySelector('[data-pane="right"][data-row-index]')?.getBoundingClientRect().width ?? 0);
+    const key = await alignRight(page, paneWidth);
+    await hand.tap(await middle(cell(page, 3, key), { x: 20 }));
+    const fill = (await handles(page)).fill;
+    await hand.drag(fill, { x: fill.x, y: fill.y + 70 }, 8, FILL_HOLD);
+    await page.waitForTimeout(300);
+    const box = await page.locator('.ssg-fill-options').boundingBox();
+    const area = await page.evaluate(() => { const rect = document.querySelector('.ssg-scroll-container').getBoundingClientRect(); return { left: rect.left, right: rect.left + document.querySelector('.ssg-scroll-container').clientWidth, bottom: rect.bottom }; });
+    check(`${name}(右固定${pinned ? 'あり' : 'なし'}): 見えている所の中に出る`, box !== null && box.x >= area.left && box.x + box.width <= area.right - paneWidth + 1 && box.y + box.height <= area.bottom + 1, { box, area, paneWidth });
+    if (box !== null) {
+      await hand.tap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      check(`${name}(右固定${pinned ? 'あり' : 'なし'}): 押すと選び直しのメニューが開く`, (await page.locator('.ssg-fill-menu').count()) === 1);
+    }
+    await finish(`${name}(右固定${pinned ? 'あり' : 'なし'})`, phone);
+  }
+});
+
 part('フィルのつまみ', async (name) => {
   const phone = await openPhone('basic', { query: 'n=300' });
   const { page, hand } = phone;
@@ -957,12 +1182,23 @@ part('横向き', async (name) => {
   const { page, hand } = phone;
   await hand.press(await middle(cell(page, 3, 'name')));
   const box = await bar(page).boundingBox();
+  const before = await cell(page, 3, 'name').boundingBox();
   check(`${name}: バーが画面の中`, box !== null && box.y >= 0 && box.y + box.height <= 340 && box.x >= 0 && box.x + box.width <= 740, box);
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
   await settle(page, 450);
   const low = await sheet(page).boundingBox();
   const now = await cell(page, 3, 'name').boundingBox();
-  check(`${name}: シートを開いても選んだセルが見える`, now.y >= -1 && now.y + now.height <= low.y + 1 && low.y + low.height <= 341, { low, now });
+  check(`${name}: シートは横の端に付き、画面いっぱいより低い`, low.x > 0 && Math.abs(low.x + low.width - 732) <= 1 && low.y >= 7 && Math.abs(low.y + low.height - 340) <= 1, low);
+  check(`${name}: シートを開いても選んだセルに重ならず、表は動かない`, now.x + now.width <= low.x + 1 && Math.abs(now.y - before.y) <= 1 && Math.abs(now.x - before.x) <= 1, { low, now, before });
+  await hand.tap(await middle(page.locator('.ssg-touch-sheet-close')));
+  await settle(page, 450);
+  // 右の列を選んでいるときは左の端に付く。
+  const right = await rightmostCell(page, 3);
+  await hand.press(await middle(right));
+  await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
+  await settle(page, 450);
+  const other = [await sheet(page).boundingBox(), await right.boundingBox()];
+  check(`${name}: 右の列を選んでいるときは左の端に付く`, Math.abs(other[0].x - 8) <= 1 && other[1].x >= other[0].x + other[0].width - 1, other);
   await page.setViewportSize(PHONE);
   await settle(page, 400);
   const turned = await sheet(page).boundingBox();

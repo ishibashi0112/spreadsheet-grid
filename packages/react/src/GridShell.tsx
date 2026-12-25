@@ -3816,6 +3816,7 @@ export function useGridShell<T extends object>({
     // 追加(2.10.0 / タッチ操作): 範囲のつまみのドラッグと、長押しにしたタップの取り消し。
     startHandleDrag,
     cancelPendingTouchTap,
+    wasTouched,
   } = useGridPointerInteractions({
     gridRootRef,
     bodyScrollRef,
@@ -6853,6 +6854,9 @@ export function useGridShell<T extends object>({
           ? uiState.selection
           : null
       }
+      selection={uiState.selection}
+      activeCell={uiState.activeCell}
+      wasTouched={wasTouched}
       startFill={fill.startFill}
       startHandleDrag={startHandleDrag}
       cancelPendingTouchTap={cancelPendingTouchTap}

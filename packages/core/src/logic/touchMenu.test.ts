@@ -157,10 +157,26 @@ describe('置き場所', () => {
   });
 
   it('シートの大きさ: 高さは 44%(最大 380px)、低い画面では 200px まで、幅は 520px まで', () => {
-    expect(resolveTouchSheetSize(screen)).toEqual({ left: 0, width: 390, maxHeight: 308 });
-    expect(resolveTouchSheetSize({ left: 0, top: 0, right: 1000, bottom: 1200 })).toEqual({ left: 240, width: 520, maxHeight: 380 });
-    expect(resolveTouchSheetSize({ left: 0, top: 0, right: 800, bottom: 360 }).maxHeight).toBe(200);
-    expect(resolveTouchSheetSize({ left: 0, top: 0, right: 800, bottom: 150 }).maxHeight).toBe(142);
+    const sizeOf = (right: number, bottom: number) => resolveTouchSheetSize({ left: 0, top: 0, right, bottom }, null);
+    expect(resolveTouchSheetSize(screen, null)).toEqual({ left: 0, width: 390, maxHeight: 308, beside: false });
+    expect(sizeOf(1000, 1200)).toEqual({ left: 240, width: 520, maxHeight: 380, beside: false });
+    // 縦向きで画面のキーボードが出ているとき。
+    expect(sizeOf(390, 360).maxHeight).toBe(200);
+    expect(sizeOf(390, 150).maxHeight).toBe(142);
+  });
+
+  it('横向きのスマホでは、選んだセルに重ならない側の端に置き、高さは画面いっぱいまで', () => {
+    const landscape = { left: 0, top: 0, right: 844, bottom: 390 };
+    const at = (left: number, right: number) => resolveTouchSheetSize(landscape, { left, top: 100, right, bottom: 140 });
+    expect(at(100, 200)).toEqual({ left: 844 - 8 - 360, width: 360, maxHeight: 382, beside: true });
+    expect(at(600, 700).left).toBe(8);
+    // 両方に重なる・どちらにも重ならないときは、重なりの少ない側(同じなら右)。
+    expect(at(300, 700).left).toBe(8);
+    expect(at(0, 844).left).toBe(476);
+    expect(at(400, 440).left).toBe(476);
+    expect(resolveTouchSheetSize(landscape, null).left).toBe(476);
+    // 小さい画面では幅を 46% に。
+    expect(resolveTouchSheetSize({ left: 0, top: 0, right: 600, bottom: 320 }, null)).toMatchObject({ width: 276, left: 316 });
   });
 
   it('シートに隠れるセルの分だけ表を上へずらし、画面の上へは出さない', () => {

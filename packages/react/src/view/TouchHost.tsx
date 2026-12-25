@@ -6,12 +6,15 @@ import { createTouchDeviceStore } from '@ishibashi0112/spreadsheet-grid-core/int
 import { touchLayerModule, useLazyModule } from './lazyPopups';
 import type { TouchLayerProps } from './TouchLayer';
 
-export type TouchHostProps<T extends object> = Omit<TouchLayerProps<T>, 'isTouching'>;
+export type TouchHostProps<T extends object> = Omit<TouchLayerProps<T>, 'isTouching'> & {
+  // 表を最後に押したのが指か(この部品が後から届く表 /lazy で、届く前に触っていたとき)。
+  wasTouched: () => boolean;
+};
 
 const isUnavailable = () => false;
 
-export function TouchHost<T extends object>(props: TouchHostProps<T>) {
-  const [device] = useState(createTouchDeviceStore);
+export function TouchHost<T extends object>({ wasTouched, ...props }: TouchHostProps<T>) {
+  const [device] = useState(() => createTouchDeviceStore(wasTouched));
   const available = useSyncExternalStore(device.subscribe, device.isAvailable, isUnavailable);
   const views = useLazyModule(touchLayerModule, { needed: available, prefetch: false });
   if (views === null) {

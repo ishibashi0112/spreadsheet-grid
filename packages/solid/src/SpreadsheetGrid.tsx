@@ -7335,6 +7335,9 @@ function GridShellBody<T extends object>(
             rowModel={rowModel()}
             orderedColumns={orderedColumns()}
             handleSelection={touchHandleSelection()}
+            selection={ui().selection}
+            activeCell={ui().activeCell}
+            wasTouched={pointer.wasTouched}
             startFill={touchStartFill()}
             startHandleDrag={pointer.startHandleDrag}
             cancelPendingTouchTap={pointer.cancelPendingTouchTap}

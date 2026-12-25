@@ -20,6 +20,7 @@ import { createHeldValue } from '../primitives/heldValue';
 import { px } from '../primitives/style';
 import type { FillHandleState } from '../primitives/fillHandle';
 import { readEventKey } from '../primitives/eventKey';
+import { keepFillOptionsChipInView } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/fillOptionsChip';
 import { getActiveElement } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 
 type FillTexts = typeof DEFAULT_FILL_HANDLE_LOCALE_TEXT;
@@ -115,6 +116,11 @@ function FillOptionsChip(props: FillOptionsChipProps) {
   const texts = useFeatureLocaleText<FillTexts>();
   const { chipElement } = props.fill.controller;
   let element: HTMLButtonElement | undefined;
+  // 追加(2.10.0): 右端の列が途中で切れて見えている表でも押せるように、見えている所へ寄せます。
+  createEffect(
+    () => props.x,
+    () => keepFillOptionsChipInView(element ?? null),
+  );
   onCleanup(() => {
     if (chipElement.current === element) {
       chipElement.current = null;

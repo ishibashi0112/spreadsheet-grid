@@ -143,6 +143,8 @@ export type PointerInteractionsController<T extends object> = {
   startHandleDrag: (drag: SelectionHandleDrag) => void;
   // 追加(タッチの操作 touch): 控えているタップを捨てます(長押しが効いたとき。離しても選び直さない)。
   cancelPendingTouchTap: () => void;
+  // 追加(2.10.0 / タッチ操作): 表を最後に押したのが指か。
+  wasTouched: () => boolean;
   dispose: () => void;
 };
 
@@ -889,6 +891,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       pendingTouchTap = null;
       lastTouchTap = null;
     },
+    wasTouched: () => lastPointerType === 'touch',
     dispose: () => {
       handleDrag = null;
       detachListeners();

@@ -8,8 +8,9 @@ const COARSE_POINTER_QUERY = '(any-pointer: coarse)';
 
 export type TouchDeviceWatch = { isTouching: () => boolean; dispose: () => void };
 
-export const watchTouchDevice = (onAvailable: () => void): TouchDeviceWatch => {
-  let touching = false;
+// wasTouching: 見張り始めるより前に、表を最後に押したのが指だったか(機能 touch が後から届く表 /lazy でも、届いた時につまみを出す)。
+export const watchTouchDevice = (onAvailable: () => void, wasTouching = false): TouchDeviceWatch => {
+  let touching = wasTouching;
   let available = false;
   const notify = () => {
     if (!available) {
@@ -31,7 +32,7 @@ export const watchTouchDevice = (onAvailable: () => void): TouchDeviceWatch => {
   };
   window.addEventListener('pointerdown', handlePointerDown, true);
   query?.addEventListener?.('change', handleChange);
-  if (query?.matches === true || navigator.maxTouchPoints > 0) {
+  if (wasTouching || query?.matches === true || navigator.maxTouchPoints > 0) {
     notify();
   }
   return {
@@ -50,7 +51,7 @@ export type TouchDeviceStore = {
   isTouching: () => boolean;
 };
 
-export const createTouchDeviceStore = (): TouchDeviceStore => {
+export const createTouchDeviceStore = (wasTouching: () => boolean): TouchDeviceStore => {
   let watch: TouchDeviceWatch | null = null;
   let available = false;
   return {
@@ -58,7 +59,7 @@ export const createTouchDeviceStore = (): TouchDeviceStore => {
       watch = watchTouchDevice(() => {
         available = true;
         onAvailable();
-      });
+      }, wasTouching());
       return () => {
         watch?.dispose();
         watch = null;

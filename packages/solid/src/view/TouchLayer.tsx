@@ -20,6 +20,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/touchMenuPanels';
 import {
   createTouchMenuAnchor,
+  describeMovedTouchTarget,
   openTouchMenu,
   readTouchAnchorRect,
   type TouchMenuArgs,
@@ -44,6 +45,7 @@ import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
 import { MENU_CONTEXT_KEYS, usePopupSlots } from '../context/popupSlots';
 import type {
+  CellCoord,
   GridColumn,
   GridContextMenuActionItem,
   GridContextMenuItem,
@@ -79,6 +81,9 @@ export type TouchLayerProps<T extends object> = {
   orderedColumns: readonly GridColumn<T>[];
   // つまみを出す選択(編集中・範囲を選べない表などでは null)。
   handleSelection: GridSelection;
+  // 画面に見えている選択とアクティブセル(開いているメニューが同じ所を指しているかを確かめる)。
+  selection: GridSelection;
+  activeCell: CellCoord | null;
   // フィルを始める関数(埋められない範囲・fillHandle の無い表では null)。
   startFill: TouchControllerArgs<T>['startFill'];
   startHandleDrag: (drag: SelectionHandleDrag) => void;
@@ -117,6 +122,8 @@ export function TouchLayer<T extends object>(props: TouchLayerProps<T>) {
       noteFollowMove: props.noteFollowMove,
       isEditing: props.isEditing,
       finishEditing: props.finishEditing,
+      menuRef: props.menuRef,
+      closeMenu: props.onCloseMenu,
       onLongPress: (press) => untrack(() => openTouchMenu(press, { ...props.getMenuArgs(), texts: texts() })),
     }),
     'render',
@@ -133,6 +140,9 @@ export function TouchLayer<T extends object>(props: TouchLayerProps<T>) {
           geometry={geometry()}
           rowModel={props.rowModel}
           orderedColumns={props.orderedColumns}
+          selection={props.selection}
+          activeCell={props.activeCell}
+          getMenuArgs={props.getMenuArgs}
           gridRootRef={props.gridRootRef}
           scrollContainerRef={props.scrollContainerRef}
           menuRef={props.menuRef}
@@ -155,6 +165,9 @@ type TouchMenuProps<T extends object> = {
   | 'geometry'
   | 'rowModel'
   | 'orderedColumns'
+  | 'selection'
+  | 'activeCell'
+  | 'getMenuArgs'
   | 'gridRootRef'
   | 'scrollContainerRef'
   | 'menuRef'
@@ -164,12 +177,26 @@ type TouchMenuProps<T extends object> = {
 
 function TouchMenu<T extends object>(props: TouchMenuProps<T>) {
   const texts = createTouchTexts();
+  const readTable = () => ({
+    rowModel: props.rowModel,
+    orderedColumns: props.orderedColumns,
+    selection: props.selection,
+    activeCell: props.activeCell,
+  });
   const { content, params, anchor } = untrack(() => ({
     content: props.content,
     params: props.params,
-    // メニューが指す範囲(開いている間に行や列が動いたら付いていく)。
-    anchor: createTouchMenuAnchor(props.params, { rowModel: props.rowModel, orderedColumns: props.orderedColumns }),
+    anchor: createTouchMenuAnchor(props.params, readTable()),
   }));
+  // メニューが指す所(開いている間に行や列が動いたら付いていく)。指す行や列が無くなった・選択と別の所を指すことになったら null(置く
+  //   ときに閉じる)。
+  const target = createMemo(() => anchor(readTable()));
+  const title = createMemo(() => {
+    const moved = target()?.moved ?? null;
+    return moved === null
+      ? content
+      : describeMovedTouchTarget(params, moved, content.heading, { ...props.getMenuArgs(), texts: texts() });
+  });
   const barActions = getTouchBarActions(content);
   // バーから始めます(押せる操作が無ければ最初からシート)。
   const [expanded, setExpanded] = createSignal(barActions.length === 0);
@@ -181,9 +208,9 @@ function TouchMenu<T extends object>(props: TouchMenuProps<T>) {
   // 指す範囲の今の位置(読んだ値が変わるたびに、パネルを置き直す)。
   const getAnchor = createMemo(() => {
     const geometry = props.geometry;
-    const now = anchor({ rowModel: props.rowModel, orderedColumns: props.orderedColumns });
+    const range = target()?.range ?? null;
     const scrollContainerRef = props.scrollContainerRef;
-    return () => readTouchAnchorRect(now, geometry, scrollContainerRef.current);
+    return () => readTouchAnchorRect(range, geometry, scrollContainerRef.current);
   });
   return (
     <Show
@@ -235,8 +262,8 @@ function TouchMenu<T extends object>(props: TouchMenuProps<T>) {
       >
         <div class="ssg-touch-sheet-head" {...{ [TOUCH_SHEET_GRIP_ATTRIBUTE]: '' }}>
           <div class="ssg-touch-sheet-title">
-            <div class="ssg-touch-sheet-heading">{content.heading}</div>
-            <div class="ssg-touch-sheet-detail">{content.detail}</div>
+            <div class="ssg-touch-sheet-heading">{title().heading}</div>
+            <div class="ssg-touch-sheet-detail">{title().detail}</div>
           </div>
           <button type="button" class="ssg-touch-sheet-close" aria-label={texts().touchClose} onClick={() => props.onClose()}>
             <TouchIcon name="close" />
