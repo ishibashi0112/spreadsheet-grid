@@ -22,16 +22,14 @@ import {
 import { clientYToRowIndex, type RowMetrics } from '../logic/verticalGeometry';
 import { resolveElementScale } from '../logic/elementScale';
 import {
-  AUTO_SCROLL_ACTIVATION_DISTANCE,
   AUTO_SCROLL_EDGE_THRESHOLD,
-  AUTO_SCROLL_STEP,
   clampClientYAboveFooter,
   clampClientYBelowHeader,
   computeNextScrollPosition,
-  hasPointerLeftActivationRadius,
-  resolveAutoScrollAxisDirection,
+  createAutoScrollGate,
   resolveTopAutoScrollStart,
   resolveScrollContentBox,
+  type AutoScrollGate,
 } from '../logic/autoScrollGeometry';
 
 // タッチのタップ確定: pointerdown から pointerup までの許容移動量(px)と、ダブルタップ判定の間隔(ms)。
@@ -166,8 +164,8 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
   let lastTouchTap: { cell: CellCoord; time: number } | null = null;
   let lastPointerType = 'mouse';
   let gutterAutoScrollFrame: number | null = null;
-  let autoScrollOrigin: { x: number; y: number } | null = null;
-  let autoScrollArmed = false;
+  // 変更(2.10.0): 自動スクロールは、引いた向きにだけ始めます(logic/autoScrollGeometry の createAutoScrollGate)。
+  let autoScrollGate: AutoScrollGate | null = null;
   let selectionAutoScrollActive = false;
   // 追加(touch): 範囲のつまみを引いている間の指と、つまみが指している点とのずれ(ほかの指の移動 / 離すは見ない)。
   let handleDrag: { pointerId: number; offsetX: number; offsetY: number } | null = null;
@@ -503,14 +501,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       autoScrollFrameRef.current = requestAnimationFrame(selectionAutoScrollTick);
       return;
     }
-    if (!autoScrollArmed) {
-      const origin = autoScrollOrigin;
-      if (origin && !hasPointerLeftActivationRadius(origin, pointer, AUTO_SCROLL_ACTIVATION_DISTANCE)) {
-        autoScrollFrameRef.current = requestAnimationFrame(selectionAutoScrollTick);
-        return;
-      }
-      autoScrollArmed = true;
-    }
+    autoScrollGate ??= createAutoScrollGate(pointer);
     const rect = scrollElement.getBoundingClientRect();
     const scale = resolveElementScale(scrollElement, rect);
     const contentBox = resolveScrollContentBox({
@@ -527,27 +518,25 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     const isRowSelection = current?.type === 'selection' && current.selectionKind === 'row';
     // 変更(合計行 3A): 下の帯は合計行の上端から(既定 footerHeight 0 = 従来どおり)。
     //   変更(1.1.0 / 固定行): 上の固定行があるときは、上の帯を本体の行が見え始める位置まで広げます。
-    const verticalDirection = isColumnSelection
-      ? 0
-      : resolveAutoScrollAxisDirection(
-          pointer.y,
-          resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
-          contentBox.bottom - (args.footerHeight ?? 0),
-          AUTO_SCROLL_EDGE_THRESHOLD,
-        );
-    const horizontalDirection = isRowSelection
-      ? 0
-      : resolveAutoScrollAxisDirection(pointer.x, contentBox.left, contentBox.right, AUTO_SCROLL_EDGE_THRESHOLD);
+    const direction = autoScrollGate.resolve(pointer, {
+      x: isRowSelection ? null : { start: contentBox.left, end: contentBox.right },
+      y: isColumnSelection
+        ? null
+        : {
+            start: resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
+            end: contentBox.bottom - (args.footerHeight ?? 0),
+          },
+    });
     const nextScrollTop = computeNextScrollPosition(
       scrollElement.scrollTop,
-      verticalDirection,
-      AUTO_SCROLL_STEP,
+      direction.y,
+      autoScrollGate.step(),
       scrollElement.scrollHeight - scrollElement.clientHeight,
     );
     const nextScrollLeft = computeNextScrollPosition(
       scrollElement.scrollLeft,
-      horizontalDirection,
-      AUTO_SCROLL_STEP,
+      direction.x,
+      autoScrollGate.step(),
       scrollElement.scrollWidth - scrollElement.clientWidth,
     );
     if (nextScrollTop !== scrollElement.scrollTop || nextScrollLeft !== scrollElement.scrollLeft) {
@@ -585,14 +574,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
         gutterAutoScrollFrame = requestAnimationFrame(tick);
         return;
       }
-      if (!autoScrollArmed) {
-        const origin = autoScrollOrigin;
-        if (origin && !hasPointerLeftActivationRadius(origin, pointer, AUTO_SCROLL_ACTIVATION_DISTANCE)) {
-          gutterAutoScrollFrame = requestAnimationFrame(tick);
-          return;
-        }
-        autoScrollArmed = true;
-      }
+      autoScrollGate ??= createAutoScrollGate(pointer);
       const rect = scrollElement.getBoundingClientRect();
       const scale = resolveElementScale(scrollElement, rect);
       const contentBox = resolveScrollContentBox({
@@ -604,16 +586,17 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
         clientHeight: scrollElement.clientHeight,
         scale,
       });
-      const verticalDirection = resolveAutoScrollAxisDirection(
-        pointer.y,
-        resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
-        contentBox.bottom - (args.footerHeight ?? 0),
-        AUTO_SCROLL_EDGE_THRESHOLD,
-      );
+      const direction = autoScrollGate.resolve(pointer, {
+        x: null,
+        y: {
+          start: resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
+          end: contentBox.bottom - (args.footerHeight ?? 0),
+        },
+      });
       const nextScrollTop = computeNextScrollPosition(
         scrollElement.scrollTop,
-        verticalDirection,
-        AUTO_SCROLL_STEP,
+        direction.y,
+        autoScrollGate.step(),
         scrollElement.scrollHeight - scrollElement.clientHeight,
       );
       if (nextScrollTop !== scrollElement.scrollTop) {
@@ -674,8 +657,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     // 追加(1.4.1 / AP-11): フォーカスを移した(エディタの blur の確定は済んだ)後も custom エディタが開いていれば終えます。
     args.endEditLeftOpen?.();
     args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
-    autoScrollOrigin = { x: event.clientX, y: event.clientY };
-    autoScrollArmed = false;
+    autoScrollGate = createAutoScrollGate({ x: event.clientX, y: event.clientY });
     return true;
   };
 
@@ -899,8 +881,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       lastPointerType = 'touch';
       handleDrag = { pointerId: drag.pointerId, offsetX: drag.offsetX, offsetY: drag.offsetY };
       args.pointerClientRef.current = { x: drag.clientX, y: drag.clientY };
-      autoScrollOrigin = { x: drag.clientX, y: drag.clientY };
-      autoScrollArmed = false;
+      autoScrollGate = createAutoScrollGate({ x: drag.clientX, y: drag.clientY }, { isTouch: true });
       args.dispatch(gridActions.startSelection(drag.anchor, keepsRanges()));
       args.dispatch(gridActions.updateSelection(drag.focus));
     },

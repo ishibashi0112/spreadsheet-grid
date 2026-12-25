@@ -537,3 +537,78 @@ describe('fillHandleController: serverSide', () => {
     expect(applyServerSideCellEdits).toHaveBeenCalledTimes(1);
   });
 });
+
+// 追加(2.10.0): 右の帯(端から 24px)に見えているセルから真下へ引くと、横へも流れて右の列へ値を書いていた。
+describe('fillHandleController: 引いていない向きへは流れない', () => {
+  const makeScrollElement = () => {
+    const element = document.createElement('div');
+    const define = (key: string, value: number) => Object.defineProperty(element, key, { value, configurable: true });
+    define('clientLeft', 0);
+    define('clientTop', 0);
+    define('clientWidth', 100);
+    define('clientHeight', 60);
+    define('offsetWidth', 100);
+    define('offsetHeight', 60);
+    define('scrollWidth', 400);
+    define('scrollHeight', 400);
+    let left = 0;
+    let top = 0;
+    Object.defineProperty(element, 'scrollLeft', { get: () => left });
+    Object.defineProperty(element, 'scrollTop', { get: () => top });
+    element.scrollTo = ((options: ScrollToOptions) => {
+      left = options.left ?? left;
+      top = options.top ?? top;
+    }) as typeof element.scrollTo;
+    element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 60);
+    return element;
+  };
+
+  const start = (overrides: Partial<FillHandlePointerEvent> = {}) => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    const element = makeScrollElement();
+    const wide: GridColumn<Row>[] = [
+      { key: 'no', width: 50 },
+      { key: 'name', width: 50 },
+    ];
+    const controller = createFillHandleController<Row>();
+    const { args, applyRowsChange } = makeArgs({
+      columns: wide,
+      selection: cellSelection(0, 1, 0, 1),
+      activeCell: { row: 0, col: 1 },
+      scrollContainerRef: { current: element },
+    });
+    controller.update(args);
+    controller.handlePointerDown(downEvent({ clientX: 95, clientY: 9, ...overrides }));
+    const frame = () => frames.splice(0).forEach((callback) => callback(0));
+    return { controller, element, frame, applyRowsChange };
+  };
+
+  it('右の帯の中から真下へ引いても、横へは流れない(下へは流れる)', () => {
+    const { controller, element, frame } = start();
+    for (const y of [20, 30, 40, 55]) {
+      dispatchPointer('pointermove', 1, 97, y);
+      frame();
+    }
+    expect(element.scrollLeft).toBe(0);
+    expect(element.scrollTop).toBeGreaterThan(0);
+    controller.dispose();
+  });
+
+  it('右へ引けば横へ流れる', () => {
+    const { controller, element, frame } = start({ clientX: 80 });
+    dispatchPointer('pointermove', 1, 98, 9);
+    frame();
+    expect(element.scrollLeft).toBe(18);
+    controller.dispose();
+  });
+
+  it('指で引いたときは、ゆっくり流れ始める', () => {
+    const { controller, element, frame } = start({ clientX: 80, touchOffset: { x: 0, y: 0 } });
+    dispatchPointer('pointermove', 1, 98, 9);
+    frame();
+    expect(element.scrollLeft).toBeGreaterThan(0);
+    expect(element.scrollLeft).toBeLessThan(8);
+    controller.dispose();
+  });
+});

@@ -17,16 +17,14 @@ import {
   resolveRowDropSlotTop,
 } from '../logic/rowReorder';
 import {
-  AUTO_SCROLL_ACTIVATION_DISTANCE,
   AUTO_SCROLL_EDGE_THRESHOLD,
-  AUTO_SCROLL_STEP,
   clampClientYAboveFooter,
   clampClientYBelowHeader,
   computeNextScrollPosition,
-  hasPointerLeftActivationRadius,
-  resolveAutoScrollAxisDirection,
+  createAutoScrollGate,
   resolveTopAutoScrollStart,
   resolveScrollContentBox,
+  type AutoScrollGate,
 } from '../logic/autoScrollGeometry';
 import { resolveElementScale } from '../logic/elementScale';
 import { isInsideDetailCardOf } from '../logic/detailRow';
@@ -246,7 +244,7 @@ export const createRowDragController = (): RowDragController => {
   };
   let pointer = { x: 0, y: 0 };
   let dragOrigin: { x: number; y: number } | null = null;
-  let autoScrollArmed = false;
+  let autoScrollGate: AutoScrollGate | null = null;
   let activeDragDispose: (() => void) | null = null;
   // 追加(audit C-9): ドラッグ中のポインタ(2 本目のポインタで始め直さないため)。
   let activePointerId: number | null = null;
@@ -580,38 +578,33 @@ export const createRowDragController = (): RowDragController => {
     }
     const el = args?.scrollContainerRef.current ?? null;
     if (el) {
-      if (!autoScrollArmed) {
-        if (!dragOrigin || hasPointerLeftActivationRadius(dragOrigin, pointer, AUTO_SCROLL_ACTIVATION_DISTANCE)) {
-          autoScrollArmed = true;
-        }
-      }
-      if (autoScrollArmed) {
-        const rect = el.getBoundingClientRect();
-        const scale = resolveElementScale(el, rect);
-        const contentBox = resolveScrollContentBox({
-          rectLeft: rect.left,
-          rectTop: rect.top,
-          clientLeft: el.clientLeft,
-          clientTop: el.clientTop,
-          clientWidth: el.clientWidth,
-          clientHeight: el.clientHeight,
-          scale,
-        });
-        const direction = resolveAutoScrollAxisDirection(
-          pointer.y,
-          resolveTopAutoScrollStart(contentBox.top, (args?.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
-          contentBox.bottom - (args?.footerHeight ?? 0),
-          AUTO_SCROLL_EDGE_THRESHOLD,
-        );
-        const nextTop = computeNextScrollPosition(
-          el.scrollTop,
-          direction,
-          AUTO_SCROLL_STEP,
-          el.scrollHeight - el.clientHeight,
-        );
-        if (nextTop !== el.scrollTop) {
-          el.scrollTo({ top: nextTop, behavior: 'auto' });
-        }
+      autoScrollGate ??= createAutoScrollGate(pointer);
+      const rect = el.getBoundingClientRect();
+      const scale = resolveElementScale(el, rect);
+      const contentBox = resolveScrollContentBox({
+        rectLeft: rect.left,
+        rectTop: rect.top,
+        clientLeft: el.clientLeft,
+        clientTop: el.clientTop,
+        clientWidth: el.clientWidth,
+        clientHeight: el.clientHeight,
+        scale,
+      });
+      const direction = autoScrollGate.resolve(pointer, {
+        x: null,
+        y: {
+          start: resolveTopAutoScrollStart(contentBox.top, (args?.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
+          end: contentBox.bottom - (args?.footerHeight ?? 0),
+        },
+      });
+      const nextTop = computeNextScrollPosition(
+        el.scrollTop,
+        direction.y,
+        autoScrollGate.step(),
+        el.scrollHeight - el.clientHeight,
+      );
+      if (nextTop !== el.scrollTop) {
+        el.scrollTo({ top: nextTop, behavior: 'auto' });
       }
     }
     // 端スクロールで rect が動くため、停止中の指でも毎フレーム slot を再計算します。
@@ -861,7 +854,7 @@ export const createRowDragController = (): RowDragController => {
     dropSlot = null;
     pointer = { x: event.clientX, y: event.clientY };
     dragOrigin = { x: event.clientX, y: event.clientY };
-    autoScrollArmed = false;
+    autoScrollGate = createAutoScrollGate(dragOrigin);
     document.body.style.cursor = 'grabbing';
     if (isLive()) {
       liveBases = captureLiveBases();

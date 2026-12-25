@@ -29,13 +29,10 @@ import {
   type PaneGeometry,
 } from '../logic/geometry';
 import {
-  AUTO_SCROLL_ACTIVATION_DISTANCE,
-  AUTO_SCROLL_EDGE_THRESHOLD,
-  AUTO_SCROLL_STEP,
   computeNextScrollPosition,
-  hasPointerLeftActivationRadius,
-  resolveAutoScrollAxisDirection,
+  createAutoScrollGate,
   resolveScrollContentBox,
+  type AutoScrollGate,
 } from '../logic/autoScrollGeometry';
 import { resolveElementScale } from '../logic/elementScale';
 import { isInsideDetailCardOf, isSyntheticColumnKey } from '../logic/detailRow';
@@ -441,13 +438,13 @@ export const createColumnHeaderDragController = <T extends object,>(): ColumnHea
   //   applyReorderSettle で消費。cross-pane / reduced-motion は null = スナップ)。
   let settlePending: Map<string, number> | null = null;
   let pointer = { x: 0, y: 0 };
-  // 端 autoscroll の armed 管理。掴んだ座標を起点に AUTO_SCROLL_ACTIVATION_DISTANCE 以上動くまで発動しません。
+  // 端 autoscroll は、掴んだ座標から端の向きへ動いたときだけ始めます(logic/autoScrollGeometry の createAutoScrollGate)。
   let dragOrigin: { x: number; y: number } | null = null;
   // 追加(1.0.2 / RB-7): 祖先の transform: scale() の倍率(ドラッグの開始で表の枠から測る)。ポインタや矩形の画面の px を、
   //   列の位置(レイアウトの px)と比べる前にこれで割ります(倍率 0.8 の箱の中で落とし先の縦線と確定する位置が 1/0.8 倍
   //   右へずれていた。AP-29 の範囲選択 / フィルハンドル / 列幅と同じ)。倍率 1 では何も変わりません。
   let dragScale = 1;
-  let autoScrollArmed = false;
+  let autoScrollGate: AutoScrollGate | null = null;
   // 進行中ドラッグの window リスナー解除関数(pointerdown 内で登録。dispose の最終後始末ネットからも呼ぶ)。
   let activeDragDispose: (() => void) | null = null;
   // 修正(M-12 D 見直し): 進行中ドラッグのポインタ(2 本目の指 / ペンの pointerdown を無視するため)。
@@ -1125,37 +1122,29 @@ export const createColumnHeaderDragController = <T extends object,>(): ColumnHea
     }
     const el = args?.scrollContainerRef.current ?? null;
     if (el) {
-      if (!autoScrollArmed) {
-        if (!dragOrigin || hasPointerLeftActivationRadius(dragOrigin, pointer, AUTO_SCROLL_ACTIVATION_DISTANCE)) {
-          autoScrollArmed = true;
-        }
-      }
-      if (autoScrollArmed) {
-        const rect = el.getBoundingClientRect();
-        const contentBox = resolveScrollContentBox({
-          rectLeft: rect.left,
-          rectTop: rect.top,
-          clientLeft: el.clientLeft,
-          clientTop: el.clientTop,
-          clientWidth: el.clientWidth,
-          clientHeight: el.clientHeight,
-          scale: resolveElementScale(el, rect),
-        });
-        const direction = resolveAutoScrollAxisDirection(
-          pointer.x,
-          contentBox.left,
-          contentBox.right,
-          AUTO_SCROLL_EDGE_THRESHOLD,
-        );
-        const nextLeft = computeNextScrollPosition(
-          el.scrollLeft,
-          direction,
-          AUTO_SCROLL_STEP,
-          el.scrollWidth - el.clientWidth,
-        );
-        if (nextLeft !== el.scrollLeft) {
-          el.scrollTo({ left: nextLeft, behavior: 'auto' });
-        }
+      autoScrollGate ??= createAutoScrollGate(pointer);
+      const rect = el.getBoundingClientRect();
+      const contentBox = resolveScrollContentBox({
+        rectLeft: rect.left,
+        rectTop: rect.top,
+        clientLeft: el.clientLeft,
+        clientTop: el.clientTop,
+        clientWidth: el.clientWidth,
+        clientHeight: el.clientHeight,
+        scale: resolveElementScale(el, rect),
+      });
+      const direction = autoScrollGate.resolve(pointer, {
+        x: { start: contentBox.left, end: contentBox.right },
+        y: null,
+      });
+      const nextLeft = computeNextScrollPosition(
+        el.scrollLeft,
+        direction.x,
+        autoScrollGate.step(),
+        el.scrollWidth - el.clientWidth,
+      );
+      if (nextLeft !== el.scrollLeft) {
+        el.scrollTo({ left: nextLeft, behavior: 'auto' });
       }
     }
     // 端スクロールで rect が動くため、停止中の指でも毎フレーム slot を再計算します。
@@ -1423,7 +1412,7 @@ export const createColumnHeaderDragController = <T extends object,>(): ColumnHea
     pointer = { x: event.clientX, y: event.clientY };
     dragOrigin = { x: event.clientX, y: event.clientY };
     dragScale = resolveElementScale(args.scrollContainerRef.current).x;
-    autoScrollArmed = false;
+    autoScrollGate = createAutoScrollGate(dragOrigin);
     document.body.style.cursor = 'grabbing';
     ghostLabel = column.title || column.key;
     if (isLive()) {

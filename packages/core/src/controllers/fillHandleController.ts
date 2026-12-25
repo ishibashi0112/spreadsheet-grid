@@ -43,14 +43,12 @@ import {
 import type { FillRequest } from '../logic/fillSeries';
 import { isViewCellEditable } from '../utils/permissions';
 import {
-  AUTO_SCROLL_ACTIVATION_DISTANCE,
   AUTO_SCROLL_EDGE_THRESHOLD,
-  AUTO_SCROLL_STEP,
   computeNextScrollPosition,
-  hasPointerLeftActivationRadius,
-  resolveAutoScrollAxisDirection,
+  createAutoScrollGate,
   resolveTopAutoScrollStart,
   resolveScrollContentBox,
+  type AutoScrollGate,
 } from '../logic/autoScrollGeometry';
 import { resolveElementScale } from '../logic/elementScale';
 import { beginEscapeCancelableDrag } from './escapeClaimController';
@@ -279,7 +277,8 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     pointer: { x: number; y: number };
     toggled: boolean;
     target: FillTarget | null;
-    armed: boolean;
+    // 自動スクロールは、引いた向きにだけ始めます(見えている端のセルから下へ引いて、右の列へ書かないように)。
+    autoScroll: AutoScrollGate;
     rafId: number | null;
     cleanup: () => void;
     // 追加(2.8.1 / 総点検 V3-04): 元の範囲と、埋める範囲のいちばん遠い行のキー(引いている間に行が動いたらやめる)。
@@ -411,12 +410,6 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     if (!scrollElement) {
       return;
     }
-    if (!active.armed) {
-      if (!hasPointerLeftActivationRadius(active.origin, active.pointer, AUTO_SCROLL_ACTIVATION_DISTANCE)) {
-        return;
-      }
-      active.armed = true;
-    }
     const rect = scrollElement.getBoundingClientRect();
     const scale = resolveElementScale(scrollElement, rect);
     const contentBox = resolveScrollContentBox({
@@ -428,21 +421,23 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       clientHeight: scrollElement.clientHeight,
       scale,
     });
+    const direction = active.autoScroll.resolve(active.pointer, {
+      x: { start: contentBox.left, end: contentBox.right },
+      y: {
+        start: resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
+        end: contentBox.bottom - (args.footerHeight ?? 0),
+      },
+    });
     const nextScrollTop = computeNextScrollPosition(
       scrollElement.scrollTop,
-      resolveAutoScrollAxisDirection(
-        active.pointer.y,
-        resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
-        contentBox.bottom - (args.footerHeight ?? 0),
-        AUTO_SCROLL_EDGE_THRESHOLD,
-      ),
-      AUTO_SCROLL_STEP,
+      direction.y,
+      active.autoScroll.step(),
       scrollElement.scrollHeight - scrollElement.clientHeight,
     );
     const nextScrollLeft = computeNextScrollPosition(
       scrollElement.scrollLeft,
-      resolveAutoScrollAxisDirection(active.pointer.x, contentBox.left, contentBox.right, AUTO_SCROLL_EDGE_THRESHOLD),
-      AUTO_SCROLL_STEP,
+      direction.x,
+      active.autoScroll.step(),
       scrollElement.scrollWidth - scrollElement.clientWidth,
     );
     if (nextScrollTop !== scrollElement.scrollTop || nextScrollLeft !== scrollElement.scrollLeft) {
@@ -868,7 +863,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       pointer: origin,
       toggled: event.ctrlKey || event.metaKey,
       target: null,
-      armed: false,
+      autoScroll: createAutoScrollGate(origin, { isTouch: event.touchOffset !== undefined }),
       rafId: null,
       cleanup: () => {
         window.removeEventListener('pointermove', handleMove);
