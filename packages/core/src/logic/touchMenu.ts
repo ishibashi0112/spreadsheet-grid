@@ -7,12 +7,9 @@ import type { GridColumn, GridContextMenuActionItem, GridContextMenuItem, GridCo
 import { isSyntheticColumnKey } from './detailRow';
 import { collapseContextMenuSeparators } from './contextMenuItems';
 import type { GridRowNumberer } from './gridBarSummary';
-import type { FeatureLocaleText } from './localeText';
 import { formatLocaleText } from './localeText';
-import type { DEFAULT_TOUCH_LOCALE_TEXT } from './localeTextOptionalFeatures';
+import type { TouchLocaleText } from './localeTextTouch';
 import { splitRangesIntoBands, toRangeRects } from './multiRangeSelection';
-
-export type TouchLocaleText = FeatureLocaleText<typeof DEFAULT_TOUCH_LOCALE_TEXT>;
 
 // バーに並べる 4 つの操作(この順)。名前は右クリックの標準の項目と同じ。
 export const TOUCH_QUICK_NAMES = ['cut', 'copy', 'paste', 'clearContents'] as const;

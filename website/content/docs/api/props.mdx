@@ -1265,7 +1265,7 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 - **フィル**: `fillHandle` の表では、指で触っている間、小さな四角の代わりに範囲の左下へ四角いつまみを出す。規則は「フィルハンドル」節と同じ。
 - **貼り付け**: ブラウザの決まりで、クリップボードを読む前に「ペースト」の確認が出ることがある(iPhone の Safari など)。断られたときや `https` でないページでは読めず、表は変えずに案内(`localeText.touchPasteFailed`)を出す。
 - **マウスと一緒に使う端末**: マウスの右クリックと `Shift+F10` は今までのメニューのまま。指とマウスのどちらで触ったかで、その場で切り替わる。
-- **読み込み**: つまみ・バー・シートは別のファイル(約 @@LAZY@@KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
+- **読み込み**: つまみ・バー・シートは別のファイル(約 9KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
 - **通知と描く口**: 長押しでも `getContextMenuItems` / `onContextMenuOpen` を右クリックと同じ引数で呼ぶ。`renderMenu` / `renderMenuItem` で描いた中身は、シートの「右クリックのメニューの項目」の所に出る(バーと 4 つの操作は表が描く)。
 - **支援技術**: バーは `role="menu"`(`←` / `→` で移る)、シートは `role="dialog"`、`Escape` で閉じる。つまみは指だけの部品なので読み上げの対象外(`aria-hidden`)。
 - **見た目**: 色は `--ssg-accent`(つまみ)と `--ssg-panel-*`(バーとシート)、シートの地の色は `--ssg-touch-sheet-bg`。`classNames.popover` / `classNames.menuItem` も付く。

@@ -4171,8 +4171,7 @@ function GridShellBody<T extends object>(
         }
         return resolveBodyContextMenu(press, editing ? store.getState() : untrack(ui));
       },
-      resolveExpand: (params) =>
-        expandStandardMenuItem(params, (localeTexts() as unknown as { touchPasteFailed: string }).touchPasteFailed),
+      resolveExpand: expandStandardMenuItem,
       resolveItems:
         contextMenuActive() && feature
           ? (params, expand) =>

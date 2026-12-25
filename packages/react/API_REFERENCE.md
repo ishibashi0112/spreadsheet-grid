@@ -1262,7 +1262,7 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 - **フィル**: `fillHandle` の表では、指で触っている間、小さな四角の代わりに範囲の左下へ四角いつまみを出す。規則は「フィルハンドル」節と同じ。
 - **貼り付け**: ブラウザの決まりで、クリップボードを読む前に「ペースト」の確認が出ることがある(iPhone の Safari など)。断られたときや `https` でないページでは読めず、表は変えずに案内(`localeText.touchPasteFailed`)を出す。
 - **マウスと一緒に使う端末**: マウスの右クリックと `Shift+F10` は今までのメニューのまま。指とマウスのどちらで触ったかで、その場で切り替わる。
-- **読み込み**: つまみ・バー・シートは別のファイル(約 @@LAZY@@KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
+- **読み込み**: つまみ・バー・シートは別のファイル(約 9KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
 - **通知と描く口**: 長押しでも `getContextMenuItems` / `onContextMenuOpen` を右クリックと同じ引数で呼ぶ。`renderMenu` / `renderMenuItem` で描いた中身は、シートの「右クリックのメニューの項目」の所に出る(バーと 4 つの操作は表が描く)。
 - **支援技術**: バーは `role="menu"`(`←` / `→` で移る)、シートは `role="dialog"`、`Escape` で閉じる。つまみは指だけの部品なので読み上げの対象外(`aria-hidden`)。
 - **見た目**: 色は `--ssg-accent`(つまみ)と `--ssg-panel-*`(バーとシート)、シートの地の色は `--ssg-touch-sheet-bg`。`classNames.popover` / `classNames.menuItem` も付く。
@@ -3933,7 +3933,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.5KB |
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote` / `getCellNotes` / `setCellNotes`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 1.0KB) |
-| `touch` | `touchFeature` | タッチ操作(`touch`。つまみ・バー・シートは遅延読み込み。長押しのバーとシートには `contextMenu` と `standardContextMenu` も要る) | +@@LITE@@KB(+ 遅延 @@LAZY@@KB) |
+| `touch` | `touchFeature` | タッチ操作(`touch`。つまみ・バー・シートは遅延読み込み。長押しのバーとシートには `contextMenu` と `standardContextMenu` も要る) | +0.9KB(+ 遅延 9.4KB) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.8KB |

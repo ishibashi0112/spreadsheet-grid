@@ -656,7 +656,7 @@ export type ReactGridFeatures = {
     NoteEditorHost: (props: CellNoteEditorHostProps) => ReactNode;
   } | undefined;
   // タッチ操作(2.10.0 / touch): 指で触れる端末でだけ、つまみと長押しのメニューの部品を読んで描く部品。
-  touch?: FeatureLocaleDefaults & {
+  touch?: {
     TouchHost: <T extends object>(props: TouchHostProps<T>) => ReactNode;
   } | undefined;
   // スクロール位置インジケーター(scrollHint): オプションの解決 + 描画部品。

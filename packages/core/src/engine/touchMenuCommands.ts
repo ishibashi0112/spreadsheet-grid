@@ -7,13 +7,13 @@ import type { TouchPress } from '../controllers/touchController';
 import { formatCellText } from '../logic/cellText';
 import { findViewRowIndexByKey } from '../logic/detailRow';
 import { createDataRowNumberer } from '../logic/gridBarSummary';
+import type { TouchLocaleText } from '../logic/localeTextTouch';
 import { toRangeRects, type RangeRect } from '../logic/multiRangeSelection';
 import { resolveVisibleRangeRect, type TouchGeometry } from '../logic/touchHandles';
 import {
   buildTouchMenu,
   describeTouchTarget,
   TOUCH_QUICK_NAMES,
-  type TouchLocaleText,
   type TouchMenuContent,
   type TouchQuickAction,
   type TouchRect,
@@ -33,8 +33,9 @@ type ExpandItem = (name: GridContextMenuItemName) => GridContextMenuItem[];
 export type TouchMenuArgs<T extends object> = {
   // 長押しした所の params(範囲の外なら選択を移した後)。セルでも行番号でもない所・グループ行・未読み込みの行では null。
   resolveTarget: (press: TouchPress) => { params: GridContextMenuParams<T>; selectionMoved: boolean } | null;
-  // 右クリックの標準の項目の名前を項目へ(標準の項目の機能が無ければ undefined)。
-  resolveExpand: (params: GridContextMenuParams<T>) => ExpandItem | undefined;
+  // 右クリックの標準の項目の名前を項目へ(標準の項目の機能が無ければ undefined)。pasteFailedText はクリップボードを読めな
+  //   かったときの案内(電話には Ctrl+V が無いので、右クリックとは別の文)。
+  resolveExpand: (params: GridContextMenuParams<T>, pasteFailedText: string) => ExpandItem | undefined;
   // 右クリックのメニューの項目(enableContextMenu が無い表では null)。
   resolveItems: ((params: GridContextMenuParams<T>, expand: ExpandItem | undefined) => GridContextMenuItem[] | null) | null;
   onContextMenuOpen: ((params: GridContextMenuParams<T>) => void) | undefined;
@@ -62,6 +63,7 @@ export type TouchMenuArgs<T extends object> = {
     | 'touchRows'
     | 'touchColumns'
     | 'touchPosition'
+    | 'touchPasteFailed'
   >;
 };
 
@@ -102,7 +104,7 @@ export const openTouchMenu = <T extends object,>(press: TouchPress, args: TouchM
   }
   const { params, selectionMoved } = resolved;
   const { texts, history } = args;
-  const expand = args.resolveExpand(params);
+  const expand = args.resolveExpand(params, texts.touchPasteFailed);
   const items = args.resolveItems?.(params, expand) ?? null;
   const content = buildTouchMenu({
     quick: resolveQuickActions(expand, texts.touchClear),

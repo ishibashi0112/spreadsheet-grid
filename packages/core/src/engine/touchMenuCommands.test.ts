@@ -1,7 +1,7 @@
 // 追加(2.10.0 / タッチ操作 touch): セルの長押しからメニューを開くまでの流れと、メニューが指す範囲のテストです。
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_TOUCH_LOCALE_TEXT } from '../logic/localeTextOptionalFeatures';
+import { DEFAULT_TOUCH_LOCALE_TEXT } from '../logic/localeTextTouch';
 import type {
   GridColumn,
   GridContextMenuItem,

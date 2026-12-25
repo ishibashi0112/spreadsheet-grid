@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GridColumn, GridContextMenuItem, GridContextMenuParams, GridSelection } from '../model/gridTypes.unbound';
 import { createDataRowNumberer } from './gridBarSummary';
-import { DEFAULT_TOUCH_LOCALE_TEXT } from './localeTextOptionalFeatures';
+import { DEFAULT_TOUCH_LOCALE_TEXT } from './localeTextTouch';
 import {
   buildTouchMenu,
   describeTouchTarget,

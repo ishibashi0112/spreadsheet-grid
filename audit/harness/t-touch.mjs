@@ -6,7 +6,8 @@
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, header, events, clearEvents, rows, SUPPORTS, BROWSER, FRAMEWORK } from './pw.mjs';
 
 const REAL_TOUCH = BROWSER === 'chromium';
-const PHONE = { width: 390, height: 780 };
+// WebDriver の Firefox / WebKitGTK は窓を 500px より狭くできない。
+const PHONE = { width: REAL_TOUCH ? 390 : 500, height: 780 };
 const TOUCH_PROPS = { touch: true, enableContextMenu: 'standard', getContextMenuItems: undefined, fillHandle: true };
 
 // ── 指 ──
@@ -32,13 +33,21 @@ const createFinger = async (page) => {
       on.dispatchEvent(event);
       return event.defaultPrevented;
     };
+    // Shadow root の中のグリッドでは、host ではなく中の要素に触る。
+    const elementAt = (p) => {
+      let element = document.elementFromPoint(p.x, p.y);
+      while (element?.shadowRoot?.elementFromPoint(p.x, p.y)) element = element.shadowRoot.elementFromPoint(p.x, p.y);
+      if (element === null) throw new Error(`画面の外: ${p.x},${p.y} / ${innerWidth}x${innerHeight}`);
+      return element;
+    };
     window.__finger = {
-      down: (p) => { target = document.elementFromPoint(p.x, p.y); start = last = p; prevented = false; capture = target; pointer('pointerover', target, p); pointer('pointerdown', target, p); prevented = touch('touchstart', target, p); },
+      down: (p) => { target = elementAt(p); start = last = p; prevented = false; capture = target; pointer('pointerover', target, p); pointer('pointerdown', target, p); prevented = touch('touchstart', target, p); },
       move: (p) => { last = p; pointer('pointermove', capture, p); touch('touchmove', target, p); },
       up: () => {
         pointer('pointerup', capture, last);
         prevented = touch('touchend', target, last) || prevented;
         if (!prevented && target.isConnected && Math.hypot(last.x - start.x, last.y - start.y) < 10) {
+          if (target.matches('input, textarea')) target.focus(); // 本物の指なら、この後の mousedown で入力欄に入る
           target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: last.x, clientY: last.y, view: window }));
         }
       },
@@ -100,7 +109,9 @@ const createHand = async (page) => {
 // ── 表の状態 ──
 
 const setProps = async (page, props) => {
-  await page.evaluate((patch) => window.__setProps(patch), props);
+  // WebDriver は undefined の項目を落とすので、外す props は名前で渡す。
+  const cleared = Object.keys(props).filter((key) => props[key] === undefined);
+  await page.evaluate(([patch, names]) => window.__setProps({ ...patch, ...Object.fromEntries(names.map((name) => [name, undefined])) }), [props, cleared]);
   await waitIdle(page, 120);
 };
 const selection = async (page) => {
@@ -134,6 +145,17 @@ const bar = (page) => page.locator('.ssg-touch-bar');
 const sheet = (page) => page.locator('.ssg-touch-sheet');
 const barTexts = (page) => page.evaluate(() => [...document.querySelectorAll('.ssg-touch-bar > button')].map((button) => button.getAttribute('aria-label') ?? button.textContent));
 
+// ms 待ってから、終わりのある動き(シートの出入り・表のずれ)が止まるまで待つ(遅いブラウザでも同じ所を見るため)。
+const settle = async (page, ms) => {
+  await page.waitForTimeout(ms);
+  for (let i = 0; i < 40; i += 1) {
+    const moving = await page.evaluate(() => document.getAnimations().some((animation) => animation.playState === 'running' && animation.effect.getComputedTiming().endTime !== Infinity));
+    if (!moving) return;
+    await page.waitForTimeout(100);
+  }
+};
+
+const openPages = new Set();
 const openPhone = async (scenario = 'basic', { query = '', props = {}, viewport = PHONE, pin = true, touch = true } = {}) => {
   const opened = await open(scenario, {
     query,
@@ -141,13 +163,20 @@ const openPhone = async (scenario = 'basic', { query = '', props = {}, viewport 
     contextOptions: { hasTouch: true, isMobile: true, deviceScaleFactor: 1 },
   });
   const { page } = opened;
+  openPages.add(opened);
   await page.evaluate(() => {
     const col = (key) => window.__grid.getColIndex(key);
     window.__select = (r0, c0, r1, c1) => window.__grid.selectRange({ start: { row: r0, col: col(c0) }, end: { row: r1, col: col(c1) } });
   });
   if (pin) await pinOnlyId(page);
   await setProps(page, touch ? { ...TOUCH_PROPS, ...props } : props);
-  await page.waitForTimeout(150);
+  if (!REAL_TOUCH && touch) {
+    // 指の入力が無い PC のブラウザなので、表の外を 1 回押したことにしてタッチの部品を読ませておく(電話では表を出した直後に読む)。
+    await page.evaluate(() => {
+      for (const type of ['pointerdown', 'pointerup']) document.documentElement.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true }));
+    });
+  }
+  await page.waitForTimeout(REAL_TOUCH ? 150 : 400);
   return { ...opened, hand: await createHand(page) };
 };
 
@@ -155,25 +184,31 @@ const finish = async (name, { page, pageErrors, close }) => {
   const bad = unexpectedPageErrors(pageErrors);
   check(`${name}: ページのエラーが無い`, bad.length === 0 && (await page.locator('.ssg-root').count()) > 0, bad.slice(0, 3));
   await close();
+  for (const opened of openPages) if (opened.page === page) openPages.delete(opened);
 };
 
-// 部ごとに自分のページを持つので、5 つずつ並べて回す(ONLY=<名前の一部> でその部だけ)。
+// 部ごとに自分のページを持つので、5 つずつ並べて回す(ONLY=<名前の一部> でその部だけ)。WebDriver は 1 つのプロセスで 1 つの
+//   窓しか開けないので 1 つずつ。並べたいときは SHARD=1/4 … 4/4 のように部を分けて別のプロセスで回す。
 const only = process.env.ONLY;
 const parts = [];
 const part = (name, run) => {
   if (only === undefined || name.includes(only)) parts.push({ name, run });
 };
 const runParts = async () => {
+  const [shard, shards] = (process.env.SHARD ?? '1/1').split('/').map(Number);
+  parts.splice(0, parts.length, ...parts.filter((_, index) => index % shards === shard - 1));
   const next = async () => {
     for (let entry = parts.shift(); entry !== undefined; entry = parts.shift()) {
       try {
         await entry.run(entry.name);
       } catch (error) {
         check(`${entry.name}: 最後まで動いた`, false, String(error?.stack ?? error).slice(0, 400));
+        // WebDriver は 1 つの窓しか開けないので、途中で止まった部の窓を閉じてから次へ。
+        if (!REAL_TOUCH) for (const opened of openPages) { openPages.delete(opened); await opened.close().catch(() => {}); }
       }
     }
   };
-  await Promise.all(Array.from({ length: 5 }, next));
+  await Promise.all(Array.from({ length: REAL_TOUCH ? 5 : 1 }, next));
 };
 
 // ── 1. 書かない表・マウスだけの端末では何も足さない ──
@@ -192,7 +227,7 @@ part('マウスだけの端末', async (name) => {
   const desktop = await open('basic', { query: 'n=300' });
   const { page } = desktop;
   await setProps(page, TOUCH_PROPS);
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((url) => url.includes('TouchLayer')).length);
   const touchPoints = await page.evaluate(() => navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches);
   if (touchPoints) {
@@ -288,6 +323,9 @@ part('端での自動スクロール', async (name) => {
   check(`${name}: 離すと止まる`, (await scrollTop()) === after, [during, after, await scrollTop()]);
   const range = await selection(page);
   check(`${name}: 起点は動かず、端の行まで選ぶ`, range.startsWith('6,1-') && Number(range.split('-')[1].split(',')[0]) > 10, range);
+  // 離した所では、つまみが下の端で半分切れていることがある(最後の行が端にかかる)。少し流して全体を出してからつかむ。
+  await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollTop += 70; });
+  await waitIdle(page, 150);
   const shown = await handles(page);
   if (shown.end !== null) {
     await hand.pull(shown.end, { x: shown.end.x, y: box.y + 16 }); // 見出しの上まで(マウスのドラッグと同じ)
@@ -383,7 +421,7 @@ part('長押しとスワイプ', async (name) => {
   const { page, hand } = phone;
   const from = await middle(cell(page, 8, 'qty'), { x: 20 });
   await hand.drag(from, { x: from.x, y: from.y - 160 }, 10);
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   const scrolled = await page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop);
   check(`${name}: スワイプで表が流れ、バーは開かない`, scrolled > 80 && (await bar(page).count()) === 0, scrolled);
   check(`${name}: スワイプでは選ばない`, ['null', 'undefined'].includes(await selection(page)) || (await selection(page)) === 'null', await selection(page));
@@ -392,11 +430,11 @@ part('長押しとスワイプ', async (name) => {
   await hand.down(again);
   await page.waitForTimeout(200);
   for (let i = 1; i <= 8; i++) { await hand.move({ x: again.x, y: again.y - i * 14 }); await page.waitForTimeout(16); }
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   await hand.up();
   check(`${name}: 開く前に動かせばそのまま流れる`, (await bar(page).count()) === 0 && (await page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop)) > scrolled + 40);
   // 開いた後に指が動いても、表は流れずバーは残る。
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   const third = await middle(cell(page, 14, 'qty'), { x: 20 });
   await hand.down(third);
   await page.waitForTimeout(600);
@@ -428,10 +466,17 @@ part('範囲の長押し', async (name) => {
 part('コピーと貼り付け', async (name) => {
   const phone = await openPhone('basic', { query: 'n=300' });
   const { page, hand } = phone;
+  const { close } = phone;
   const press = async (row, key = 'name') => hand.press(await middle(cell(page, row, key)));
   const choose = async (text) => { await hand.tap(await middle(bar(page).getByText(text, { exact: true }))); await page.waitForTimeout(250); };
   await press(2);
   await choose('コピー');
+  if (!REAL_TOUCH) {
+    skip(`${name}: コピー・貼り付け・切り取り`, 'ページの中で作った指の操作ではクリップボードに書けない(人の操作として扱われない)');
+    await close();
+    openPages.clear();
+    return;
+  }
   check(`${name}: コピーでコピー元の点線が出る`, (await page.locator('.ssg-copy-range-overlay').count()) === 1);
   if (SUPPORTS.clipboardSeed) {
     check(`${name}: クリップボードに値が入る`, (await page.evaluate(() => navigator.clipboard.readText())) === 'item-000003', await page.evaluate(() => navigator.clipboard.readText()));
@@ -472,7 +517,7 @@ part('シート', async (name) => {
   const { page, hand } = phone;
   await hand.press(await middle(cell(page, 9, 'name')));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   check(`${name}: 「›」で開き、バーは閉じる`, (await sheet(page).count()) === 1 && (await bar(page).count()) === 0);
   const text = await sheet(page).innerText();
   check(`${name}: 値と場所を出す`, text.startsWith('item-000010\n名前 ・ 10 行目'), text.slice(0, 60));
@@ -484,26 +529,26 @@ part('シート', async (name) => {
   check(`${name}: 開いた直後は「元に戻す」が無い(まだ変えていない)`, !text.includes('元に戻す'));
   await page.locator('.ssg-touch-sheet-close').boundingBox().then((close) => check(`${name}: 閉じるボタンの大きさ`, close.width >= 28 && close.height >= 28, close));
   await hand.tap(await middle(page.locator('.ssg-touch-sheet-close')));
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   check(`${name}: × で閉じ、表の位置が戻る`, (await sheet(page).count()) === 0 && (await page.evaluate(() => { const style = document.querySelector('.ssg-shell').style; return style.translate === '' && style.clipPath === ''; })), await page.evaluate(() => document.querySelector('.ssg-shell').style.cssText));
   const openSheet = async (row) => {
     await hand.press(await middle(cell(page, row, 'name')));
     await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-    await page.waitForTimeout(450);
+    await settle(page, 450);
   };
   await openSheet(2);
   await hand.tap(await middle(sheet(page).getByText('下に行を挿入')));
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   check(`${name}: 行を挿入できる`, (await rows(page)).length === 301 && (await rows(page))[3].name === '', (await rows(page)).length);
   check(`${name}: 押すと閉じる`, (await sheet(page).count()) === 0);
   await openSheet(2);
   check(`${name}: 変えた後は「元に戻す」が出る`, (await sheet(page).innerText()).includes('元に戻す'), await sheet(page).innerText());
   await hand.tap(await middle(sheet(page).getByText('元に戻す')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   check(`${name}: 元に戻る`, (await rows(page)).length === 300, (await rows(page)).length);
   if ((await sheet(page).count()) === 0) await openSheet(2);
   await hand.tap(await middle(sheet(page).getByText('やり直す')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   check(`${name}: やり直せる`, (await rows(page)).length === 301, (await rows(page)).length);
   if ((await sheet(page).count()) === 0) await openSheet(2);
   const grip = await middle(page.locator('.ssg-touch-sheet-heading'));
@@ -511,11 +556,11 @@ part('シート', async (name) => {
   await page.waitForTimeout(300);
   check(`${name}: 見出しを少し下げて離すと戻る`, (await sheet(page).count()) === 1 && Math.abs((await sheet(page).boundingBox()).y - box.y) < 60);
   await hand.drag(grip, { x: grip.x, y: grip.y + 170 });
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   check(`${name}: 大きく下げると閉じる`, (await sheet(page).count()) === 0);
   await openSheet(3);
   await hand.tap(await middle(page.locator('.ssg-touch-sheet'), { y: -60 }));
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   check(`${name}: 外のタップで閉じる`, (await sheet(page).count()) === 0);
   await finish(name, phone);
 });
@@ -635,7 +680,7 @@ part('自前の項目', async (name) => {
   await waitIdle(page, 100);
   await hand.press(await middle(cell(page, 5, 'name')));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const text = await sheet(page).innerText();
   check(`${name}: 自前の項目もシートに並ぶ`, text.includes('自分の項目') && text.includes('押せない項目'), text);
   await hand.tap(await middle(sheet(page).getByText('自分の項目')));
@@ -654,11 +699,11 @@ part('行番号の長押し', async (name) => {
   const texts = await barTexts(page);
   check(`${name}: 行のメニューが開く`, texts.length > 0 && (await bar(page).count()) === 1, texts);
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const text = await sheet(page).innerText();
   check(`${name}: 行の削除がある`, text.includes('行を削除') && text.includes('5 行目'), text.slice(0, 80));
   await hand.tap(await middle(sheet(page).getByText('行を削除')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   check(`${name}: その行が消える`, (await rows(page)).length === 299 && !(await rows(page)).some((row) => row.id === 5), (await rows(page)).slice(3, 6).map((row) => row.id));
   await finish(name, phone);
 });
@@ -730,7 +775,7 @@ part('外す・切り替える', async (name) => {
   check(`${name}: 付け直すとつまみが出る`, (await handles(page)).end !== null);
   await hand.press(await middle(cell(page, 6, 'name')));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   await setProps(page, { touch: false });
   await page.waitForTimeout(300);
   check(`${name}: シートを開いたまま外すと、表のずれも戻る`, (await sheet(page).count()) === 0 && (await page.evaluate(() => { const shell = document.querySelector('.ssg-shell'); return shell.style.translate === '' && shell.style.clipPath === '' && !shell.className.includes('touch'); })), await page.evaluate(() => { const shell = document.querySelector('.ssg-shell'); return [shell.className, shell.style.cssText]; }));
@@ -857,12 +902,12 @@ for (const [label, variant] of Object.entries(VARIANTS)) {
     const target = await cell(page, 7, 'name').boundingBox();
     check(`${name}: バーが画面の中で、セルに重ならない`, box !== null && box.x >= 0 && box.x + box.width <= PHONE.width && (box.y + box.height <= target.y + 1 || box.y >= target.y + target.height - 1), { box, target });
     await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-    await page.waitForTimeout(450);
+    await settle(page, 450);
     const low = await sheet(page).boundingBox();
     const now = await cell(page, 7, 'name').boundingBox();
     check(`${name}: シートを開いても選んだセルが見えている`, low !== null && now.y + now.height <= low.y + 1, { low, now });
     await hand.tap(await middle(page.locator('.ssg-touch-sheet-close')));
-    await page.waitForTimeout(450);
+    await settle(page, 450);
     check(`${name}: 閉じられる`, (await sheet(page).count()) === 0);
     await finish(name, phone);
   });
@@ -876,13 +921,13 @@ part('一番下の行のシート', async (name) => {
   await waitIdle(page, 200);
   await hand.press(await middle(cell(page, 298, 'name')));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   let low = await sheet(page).boundingBox();
   let now = await cell(page, 298, 'name').boundingBox();
   check(`${name}: 表が上へずれて選んだセルが見える`, now.y >= 0 && now.y + now.height <= low.y + 1, { low, now });
   const top = await page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop);
   await hand.tap(await middle(page.locator('.ssg-touch-sheet-close')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   const style = await page.evaluate(() => { const shell = document.querySelector('.ssg-shell'); return [shell.style.translate, shell.style.clipPath, shell.className.includes('touch-shifted'), document.querySelector('.ssg-scroll-container').scrollTop]; });
   check(`${name}: 閉じると元の位置へ戻り、スクロールの位置も同じ`, style[0] === '' && style[1] === '' && style[2] === false && Math.abs(style[3] - top) <= 1, [style, top]);
   await finish(name, phone);
@@ -895,14 +940,14 @@ part('横向き', async (name) => {
   const box = await bar(page).boundingBox();
   check(`${name}: バーが画面の中`, box !== null && box.y >= 0 && box.y + box.height <= 340 && box.x >= 0 && box.x + box.width <= 740, box);
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   const low = await sheet(page).boundingBox();
   const now = await cell(page, 3, 'name').boundingBox();
   check(`${name}: シートを開いても選んだセルが見える`, now.y >= -1 && now.y + now.height <= low.y + 1 && low.y + low.height <= 341, { low, now });
-  await page.setViewportSize({ width: 390, height: 780 });
-  await page.waitForTimeout(400);
+  await page.setViewportSize(PHONE);
+  await settle(page, 400);
   const turned = await sheet(page).boundingBox();
-  check(`${name}: 向きを変えてもシートは下に付く`, turned !== null && Math.abs(turned.y + turned.height - 780) <= 1 && turned.width <= 390, turned);
+  check(`${name}: 向きを変えてもシートは下に付く`, turned !== null && Math.abs(turned.y + turned.height - PHONE.height) <= 1 && turned.width <= PHONE.width, turned);
   await finish(name, phone);
 });
 
@@ -916,12 +961,12 @@ part('長いページの中', async (name) => {
   const target = await cell(page, 5, 'name').boundingBox();
   check(`${name}: ページを流した表でもセルのすぐ上`, box !== null && Math.abs(box.y + box.height - target.y) <= 16, { box, target });
   await page.evaluate(() => window.scrollTo(0, 470));
-  await page.waitForTimeout(500);
+  await settle(page, 500);
   check(`${name}: ページのスクロールで閉じる`, (await bar(page).count()) === 0);
   await hand.press(await middle(cell(page, 5, 'name')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   const low = await sheet(page).boundingBox();
   const now = await cell(page, 5, 'name').boundingBox();
   check(`${name}: シートでも選んだセルが見える`, low !== null && now.y + now.height <= low.y + 1, { low, now });
@@ -936,7 +981,7 @@ part('英語', async (name) => {
   const inBar = await bar(page).evaluate((element) => element.outerHTML);
   check(`${name}: バーに日本語が無い`, !hasJapanese(inBar) && inBar.includes('Clear'), inBar.slice(0, 400));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const inSheet = await sheet(page).evaluate((element) => element.outerHTML);
   check(`${name}: シートに日本語が無い`, !hasJapanese(inSheet.replaceAll('名前', '')) && inSheet.includes('Row 6'), inSheet.match(/[^>]*[\u3000-\u9fff][^<]*/g));
   const overflow = await sheet(page).evaluate((element) => [...element.querySelectorAll('button')].filter((button) => button.textContent !== '' && button.scrollWidth > button.clientWidth + 1).map((button) => button.textContent));
@@ -960,7 +1005,7 @@ part('ダーク', async (name) => {
   const inBar = await contrast(page.locator('.ssg-touch-bar-item').first());
   check(`${name}: バーの文字が読める(4.5:1 以上)`, inBar >= 4.5, inBar);
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const inSheet = [];
   for (const selector of ['.ssg-touch-sheet-heading', '.ssg-touch-sheet-detail', '.ssg-touch-sheet-item', '.ssg-touch-sheet-item--danger']) inSheet.push([selector, await contrast(page.locator(selector).first())]);
   check(`${name}: シートの文字が読める(4.5:1 以上)`, inSheet.every(([, value]) => value >= 4.5), inSheet);
@@ -973,7 +1018,7 @@ part('自分で描いたメニュー', async (name) => {
   await hand.press(await middle(cell(page, 5, 'name')));
   check(`${name}: バーは表のもの`, (await bar(page).count()) === 1, await barTexts(page));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const text = await sheet(page).evaluate((element) => element.querySelector('.ssg-touch-sheet-body').innerHTML);
   check(`${name}: シートの下の項目に renderMenu の中身が出る`, text.includes('hm-menu'), text.slice(0, 600));
   await finish(name, phone);
@@ -1012,8 +1057,9 @@ part('セルの結合', async (name) => {
   check(`${name}: 3 行が結合している`, box !== null && box.height > 100, box);
   await hand.tap(await middle(cell(page, 3, 'status')));
   const shown = await handles(page);
-  // 右端の列なので、終わりのつまみの丸は切れないように 9px 内側。
-  check(`${name}: つまみは結合の角`, near(shown.start, { x: box.x, y: box.y }) && near(shown.end, { x: box.x + box.width - 9, y: box.y + box.height }), { shown, box });
+  // 画面の右端の列なら、終わりのつまみの丸は切れないように 9px 内側(幅 390 の電話)。
+  const edge = await page.evaluate(() => { const scroller = document.querySelector('.ssg-scroll-container'); return scroller.getBoundingClientRect().left + scroller.clientWidth; });
+  check(`${name}: つまみは結合の角`, near(shown.start, { x: box.x, y: box.y }) && near(shown.end, { x: Math.min(box.x + box.width, edge - 9), y: box.y + box.height }), { shown, box });
   await hand.press(await middle(cell(page, 3, 'status')));
   check(`${name}: 長押しで範囲を保ってバーが出る`, (await bar(page).count()) === 1 && (await selection(page)).startsWith('3,'), await selection(page));
   await finish(name, phone);
@@ -1040,10 +1086,21 @@ part('詳細のカードの中', async (name) => {
 });
 
 part('表が 2 つ', async (name) => {
-  const phone = await openPhone('two', { query: 'n=300', pin: false, viewport: { width: 820, height: 780 } });
+  const phone = await openPhone('two', { query: 'n=300', pin: false, viewport: { width: 820, height: 1040 } });
   const { page, hand } = phone;
+  // 横に並んだ 2 つの表を縦に積んで、どちらも画面の中に入れる。
+  await page.evaluate(() => {
+    const shells = [...document.querySelectorAll('.ssg-shell')];
+    let row = shells[0].parentElement;
+    while (!row.contains(shells[1])) row = row.parentElement;
+    row.style.flexDirection = 'column';
+    for (const cellHost of row.children) Object.assign(cellHost.style, { width: '800px', flex: 'none' });
+  });
+  await waitIdle(page, 200);
   // ハーネスの window.__setProps は 1 つ目の表だけに効くので、2 つ目は touch を書かない表。
   const at = async (index, row) => middle(page.locator('.ssg-root').nth(index).locator(`[data-row-index="${row}"] [data-ssg-col-key="name"]`).first(), { x: 14 });
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('.ssg-root')].map((root) => { const box = root.getBoundingClientRect(); return [box.right, box.bottom].map(Math.round); }));
+  check(`${name}: 2 つとも画面の中にある`, boxes.every(([right, bottom]) => right <= 820 && bottom <= 1040), boxes);
   await hand.press(await at(0, 3));
   check(`${name}: 1 つ目は長押しで開く`, (await bar(page).count()) === 1 && (await selection(page)).startsWith('3,'), await selection(page));
   await hand.tap(await at(1, 5));
@@ -1052,8 +1109,11 @@ part('表が 2 つ', async (name) => {
   const second = page.locator('.ssg-root').nth(1);
   check(`${name}: touch を書かない表には何も出ない`, (await page.locator('.ssg-touch-panel').count()) === 0 && (await second.locator('.ssg-touch-layer').count()) === 0);
   await hand.press(await at(0, 2));
-  await hand.tap(await middle(page.locator('.ssg-touch-bar > button').nth(1)));
-  check(`${name}: 1 つ目のセルをコピーする`, (await page.evaluate(() => navigator.clipboard.readText().catch(() => null))) !== '' && (await selection(page)).startsWith('2,'));
+  check(`${name}: 1 つ目はまた開く`, (await bar(page).count()) === 1 && (await selection(page)).startsWith('2,'), await selection(page));
+  if (SUPPORTS.clipboardSeed) {
+    await hand.tap(await middle(page.locator('.ssg-touch-bar > button').nth(1)));
+    check(`${name}: 1 つ目のセルをコピーする`, (await page.evaluate(() => navigator.clipboard.readText())) === 'item-000003', await page.evaluate(() => navigator.clipboard.readText()));
+  }
   await finish(name, phone);
 });
 
@@ -1087,7 +1147,7 @@ part('StrictMode', async (name) => {
   await hand.press(await middle(cell(page, 8, 'name')));
   check(`${name}: 長押しのバーが 1 つ`, (await page.locator('.ssg-touch-panel').count()) === 1);
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   check(`${name}: シートを開いて、選んだセルが見えている`, (await sheet(page).count()) === 1 && (await cell(page, 8, 'name').boundingBox()).y < (await sheet(page).boundingBox()).y);
   await page.evaluate(() => window.__mount(false));
   await page.waitForTimeout(200);
@@ -1112,12 +1172,12 @@ part('Shadow DOM の中', async (name) => {
   await hand.press(await middle(cell(page, 8, 'name')));
   check(`${name}: バーが出て、Shadow root の中にある`, (await bar(page).count()) === 1 && (await bar(page).evaluate((element) => element.getRootNode() !== document)));
   await hand.tap(await middle(page.locator('.ssg-touch-bar-more')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   const low = await sheet(page).boundingBox();
   const now = await cell(page, 8, 'name').boundingBox();
   check(`${name}: シートを開いても選んだセルが見えている`, low !== null && now.y + now.height <= low.y + 1, { low, now });
   await hand.tap(await middle(page.locator('.ssg-touch-sheet-close')));
-  await page.waitForTimeout(450);
+  await settle(page, 450);
   check(`${name}: 閉じられる`, (await sheet(page).count()) === 0);
   await finish(name, phone);
 });
@@ -1189,12 +1249,12 @@ for (const shape of shapes) {
     if (box === null) return finish(name, phone);
     check(`${name}: バーは画面の中で、範囲に重ならない`, box.x >= 0 && box.x + box.width <= PHONE.width && (box.y + box.height <= from.y + 1 || box.y >= to.y + to.height - 1), { box, from, to });
     await hand.tap(await middle(bar(page).locator('button').last()));
-    await page.waitForTimeout(400);
+    await settle(page, 400);
     const panel = await sheet(page).boundingBox().catch(() => null);
     check(`${name}: シートが画面の下に出る`, panel !== null && Math.abs(panel.y + panel.height - PHONE.height) <= 2 && panel.x >= 0 && panel.width <= PHONE.width, panel);
     if (panel !== null) {
       await hand.tap(await middle(page.locator('.ssg-touch-sheet-close')));
-      await page.waitForTimeout(400);
+      await settle(page, 400);
       check(`${name}: シートを閉じると選択は残る`, (await sheet(page).count()) === 0 && JSON.stringify(await state()) === JSON.stringify(pulled), await state());
     }
     await finish(name, phone);

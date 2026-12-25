@@ -6,7 +6,7 @@
 //     開閉と外側を押して閉じるのは右クリックのメニューと同じ core controllers/contextMenuController、置き場所と
 //     シートを下へ引いて閉じるのは core controllers/touchMenuPanels です。
 //   - 見た目のクラス(ssg-touch-*)は内部のものです(公開は .ssg-root--touch とトークンだけ)。
-import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, untrack, type Element as SolidElement } from 'solid-js';
+import { For, Match, Show, Switch, createMemo, createRenderEffect, createSignal, untrack, type Element as SolidElement } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import type { ContextMenuSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
 import type { SelectionHandleDrag } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pointerInteractionsController';
@@ -28,10 +28,8 @@ import {
   toContextMenuSlotAction,
   toContextMenuSlotItems,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuSlot';
-import type {
-  DEFAULT_CONTEXT_MENU_LOCALE_TEXT,
-  DEFAULT_TOUCH_LOCALE_TEXT,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
+import type { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
+import { resolveTouchLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextTouch';
 import { resolveTouchHandleRange, type TouchGeometry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/touchHandles';
 import {
   getTouchBarActions,
@@ -60,7 +58,11 @@ import { createLiveObject } from '../primitives/liveObject';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { callInOwnFrame } from '../primitives/userCallback';
 
-type TouchTexts = typeof DEFAULT_TOUCH_LOCALE_TEXT & typeof DEFAULT_CONTEXT_MENU_LOCALE_TEXT;
+// 文言: グリッドの文言に、この部品だけが使う文言を既定で埋めます(後から読むので機能の localeText には入れていない)。
+const createTouchTexts = () => {
+  const gridTexts = useFeatureLocaleText<typeof DEFAULT_CONTEXT_MENU_LOCALE_TEXT>();
+  return createMemo(() => resolveTouchLocaleText(gridTexts()));
+};
 
 // 利用者の onSelect は自分のフレームで呼ぶ(右クリックのメニューと同じ)。
 const invokeInOwnFrame = (fn: () => void) => {
@@ -93,7 +95,7 @@ export type TouchLayerProps<T extends object> = {
 };
 
 export function TouchLayer<T extends object>(props: TouchLayerProps<T>) {
-  const texts = useFeatureLocaleText<TouchTexts>();
+  const texts = createTouchTexts();
   const geometry = createMemo(() => props.geometry);
   const range = createMemo(() =>
     resolveTouchHandleRange(props.handleSelection, geometry().rowCount, props.orderedColumns.length),
@@ -156,7 +158,7 @@ type TouchMenuProps<T extends object> = {
 >;
 
 function TouchMenu<T extends object>(props: TouchMenuProps<T>) {
-  const texts = useFeatureLocaleText<TouchTexts>();
+  const texts = createTouchTexts();
   const { content, params, anchor } = untrack(() => ({
     content: props.content,
     params: props.params,
@@ -274,22 +276,25 @@ function TouchPanel(props: TouchPanelProps) {
   // 描く場所は開いたときに 1 回決めます(右クリックのメニューと同じ)。
   const container = useGridPortal().container();
   const [panel, setPanel] = createSignal<HTMLDivElement>();
-  let panelElement: HTMLDivElement | undefined;
-  onCleanup(() => {
-    if (props.panelRef.current === panelElement) {
-      props.panelRef.current = null;
-    }
-  });
+  // メニューの controller の参照(panelRef)は、右クリックの機能が後から届く表(/lazy)では入れ替わるので、追って渡します。
+  createRenderEffect(
+    () => [props.panelRef, panel() ?? null] as const,
+    ([panelRef, node]) => {
+      panelRef.current = node;
+      return () => {
+        if (panelRef.current === node) {
+          panelRef.current = null;
+        }
+      };
+    },
+    { name: 'touchPanelRef' },
+  );
   const element = (
     <Show when={container}>
       {(mount) => (
         <Portal mount={mount()}>
           <div
-            ref={(node) => {
-              panelElement = node;
-              props.panelRef.current = node;
-              setPanel(node);
-            }}
+            ref={setPanel}
             role={props.role}
             aria-label={props.ariaLabel}
             aria-orientation={props.role === 'menu' ? 'horizontal' : undefined}

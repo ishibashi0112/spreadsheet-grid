@@ -27,10 +27,8 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/touchMenuCommands';
 import { toContextMenuSlotAction, toContextMenuSlotItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuSlot';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
-import type {
-  DEFAULT_CONTEXT_MENU_LOCALE_TEXT,
-  DEFAULT_TOUCH_LOCALE_TEXT,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
+import type { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
+import { resolveTouchLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextTouch';
 import type { RangeRect } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiRangeSelection';
 import { resolveTouchHandleRange, type TouchGeometry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/touchHandles';
 import {
@@ -55,8 +53,6 @@ import type {
   GridSelection,
   RowModel,
 } from '../model/gridTypes';
-
-type TouchTexts = typeof DEFAULT_TOUCH_LOCALE_TEXT & typeof DEFAULT_CONTEXT_MENU_LOCALE_TEXT;
 
 export type TouchLayerProps<T extends object> = {
   // 最後に押したのが指か(view/TouchHost)。
@@ -288,7 +284,8 @@ export function TouchLayer<T extends object>({
   themeClassName,
   slots,
 }: TouchLayerProps<T>) {
-  const texts = useFeatureLocaleText<TouchTexts>();
+  const gridTexts = useFeatureLocaleText<typeof DEFAULT_CONTEXT_MENU_LOCALE_TEXT>();
+  const texts = useMemo(() => resolveTouchLocaleText(gridTexts), [gridTexts]);
   const { orderedColumns } = menuArgs;
   const range = useMemo<RangeRect | null>(
     () => resolveTouchHandleRange(handleSelection, geometry.rowCount, orderedColumns.length),

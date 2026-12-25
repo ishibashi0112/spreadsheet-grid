@@ -6867,8 +6867,7 @@ export function useGridShell<T extends object>({
           }
           return resolveBodyContextMenu(press, editing ? gridStore.getState() : uiState);
         },
-        resolveExpand: (params) =>
-          expandStandardMenuItem(params, (localeTexts as unknown as { touchPasteFailed: string }).touchPasteFailed),
+        resolveExpand: expandStandardMenuItem,
         resolveItems: contextMenuEnabled
           ? (params, expand) =>
               resolveContextMenuItemsToOpen<T>(params, {
