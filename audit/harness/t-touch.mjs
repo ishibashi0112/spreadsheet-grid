@@ -877,8 +877,12 @@ part('行の編集中の長押し', async (name) => {
   await page.waitForTimeout(150);
   await page.evaluate(() => window.__setProps({ validateRow: (row) => (row.name === 'だめ' ? { name: 'その名前は使えません' } : null) }));
   await waitIdle(page, 100);
-  await hand.doubleTap(at);
-  await page.waitForTimeout(200);
+  // 混んでいる機械では 2 回のタップの間が空いてダブルタップにならないことがあるので、開くまで繰り返す(開くことは上で見ている)。
+  for (let attempt = 0; attempt < 3 && (await page.locator('.ssg-cell-editor-input').count()) === 0; attempt += 1) {
+    await page.waitForTimeout(400);
+    await hand.doubleTap(at);
+    await page.waitForTimeout(200);
+  }
   await page.keyboard.press('Control+a');
   await page.keyboard.type('だめ');
   await hand.press(await middle(cell(page, 8, 'name')));
@@ -1215,6 +1219,8 @@ part('長いページの中', async (name) => {
   const box = await bar(page).boundingBox();
   const target = await cell(page, 5, 'name').boundingBox();
   check(`${name}: ページを流した表でもセルのすぐ上`, box !== null && Math.abs(box.y + box.height - target.y) <= 16, { box, target });
+  // 開いた直後(400ms)のスクロールは、押した指の揺れとして閉じない(バーはセルに付いて動く)。その間を過ぎてから流す。
+  await page.waitForTimeout(500);
   await page.evaluate(() => window.scrollTo(0, 470));
   await settle(page, 500);
   check(`${name}: ページのスクロールで閉じる`, (await bar(page).count()) === 0);
