@@ -5153,6 +5153,7 @@ function GridShellBody<T extends object>(
     canUndoRows: history.canUndo,
     canRedoRows: history.canRedo,
     clearUndoHistory: history.clearHistory,
+    rangeSelectionDisabled: !enableRangeSelection(),
     applyRowsChange: props.onRowsChange ? history.applyRows : undefined,
     // 追加(1.14.0): setCellValues の書いてよいセルの判定と、serverSide の書き込み口(React 版と同じ)。
     // 変更(1.20.0): serverSide の口は編集中の行への書き込みを下書きへ回す包んだ口(ページ送りの表は通し番号の口のまま)。

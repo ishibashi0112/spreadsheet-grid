@@ -89,7 +89,7 @@ export type ServerSideRowModelSnapshot<T extends object> = {
 export type ServerSideLoading = {
   (): boolean;
   loadMore?: ((viewIndex: number) => Promise<boolean>) | undefined;
-  // 追加(2.8.1 / 総点検 V1-12): 行の中身か並びが変わるたびに替わる印(取り直し・条件の変化・編集・件数の変化。まだ無かった
+  // 追加(2.8.1 / 総点検 V1-12): 行の中身か並びが変わるたびに替わる印(取り直し・条件の変化・編集・件数が減った。まだ無かった
   //   ブロックが届いただけでは替わらない)。何回かに分けて読む find_rows が、途中で表が変わったことに気づくために使います。
   revision?: (() => object) | undefined;
 };
@@ -357,7 +357,8 @@ export const createServerSideRowModel = <T extends object,>(
           return;
         }
         inFlight.delete(blockIndex);
-        if (cache.hasBlock(blockIndex) || result.totalRowCount !== rowCount) {
+        // 件数が増えただけ(末尾に行が足されていく表)なら、読んだ行はそのままなので替えません。
+        if (cache.hasBlock(blockIndex) || result.totalRowCount < rowCount) {
           markRowsChanged();
         }
         cache.setBlock(blockIndex, result.rows);

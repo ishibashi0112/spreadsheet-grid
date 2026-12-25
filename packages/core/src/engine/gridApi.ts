@@ -393,6 +393,8 @@ export type GridApiArgs<T extends object> = {
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
   clearUndoHistory: () => void;
+  // 追加(2.8.1): 範囲の選択の無い表か(enableRangeSelection={false})。setActiveCell が前の範囲を外す。
+  rangeSelectionDisabled?: boolean | undefined;
   // 展開行 API の有効判定 / 展開可否ガード / rowKey → view index のキャッシュ(SSRM の query 変化で差し替わる)。
   detailRowEnabled: boolean;
   detailIsExpandable: DetailRowOptions<T>['isExpandable'];
@@ -1223,6 +1225,11 @@ export const createGridApi = <T extends object,>(
       const isNewRow = paged(s)
         ? paged(s)?.hasNewRow === true && located.absolute === fullModel(s).getRowCount()
         : clamped.row === s.rowModel.newRow?.index;
+      // 修正(2.8.1 / 総点検 A2-1 の見直し): 範囲の選択の無い表では、Ctrl+A などでできた前の範囲を外します(残すと Delete が前の
+      //   範囲に効く)。
+      if (s.rangeSelectionDisabled && currentUi(s).selection !== null) {
+        s.dispatch(gridActions.clearSelection());
+      }
       if (isNewRow || located.switched) {
         s.dispatch(gridActions.startSelection(clamped));
         s.dispatch(gridActions.endSelection());
@@ -3140,6 +3147,7 @@ export const createGridApi = <T extends object,>(
     dispose: () => {
       detached = true;
       bottomPin = null;
+      unrenderedTimer.dispose();
       printCommands.dispose();
     },
   };

@@ -133,4 +133,42 @@ describe('2.8.0 の総点検の回帰(Solid 版)', () => {
     grid?.undo();
     await vi.waitFor(() => expect(rows().slice(0, 2).map((row) => row.a)).toEqual(['a1', 'a2']));
   });
+
+  it('V4-03 の見直し: 親が断った編集は、すぐ次の編集に混ざらない', async () => {
+    let grid: SpreadsheetGridHandle<Row> | undefined;
+    const [rows, setRows] = createSignal(rowsOf());
+    const { container } = render(() => (
+      <SpreadsheetGrid<Row>
+        ref={(handle: SpreadsheetGridHandle<Row>) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        onRowsChange={(next) => {
+          if (!next.some((row) => row.a === 'bad')) {
+            setRows(next);
+          }
+        }}
+        trackChanges
+        height={500}
+      />
+    ));
+    flush();
+    const root = container.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
+    for (const [row, value, expected] of [[0, 'bad', ['a1', 'a2']], [1, 'good', ['a1', 'good']], [0, 'bad', ['a1', 'good']], [0, 'ok', ['ok', 'good']]] as const) {
+      grid?.setActiveCell({ row, col: 0 });
+      grid?.focus();
+      flush();
+      fireEvent.keyDown(root, { key: 'F2' });
+      flush();
+      const input = container.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
+      fireEvent.input(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      flush();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(rows().slice(0, 2).map((item) => item.a)).toEqual(expected);
+    }
+    expect(grid?.getChanges().rows.map(({ rowKey }) => rowKey)).toEqual(['1', '2']);
+  });
 });

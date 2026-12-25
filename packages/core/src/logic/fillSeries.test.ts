@@ -364,6 +364,11 @@ describe('小数の連続データの誤差', () => {
     expect(fill([123456789.25, 123456789.5], 2).values).toEqual([123456789.75, 123456790]);
   });
 
+  it('割り切れない差の続きで、誤差が行の数だけ積もらない', () => {
+    const { values } = fill([1 / 3, 2 / 3], 300);
+    values.forEach((value, index) => expect(Math.abs((value as number) - (index + 3) / 3)).toBeLessThan(1e-9));
+  });
+
   it('一定でない値の直線の続きも、0 のはずの所は 0', () => {
     expect(fill([0.48, 0.38, 0.22, 0.12], 1).values[0]).toBeCloseTo(-0.01, 10);
     expect(fill([0.2, 0.1, 0.1, 0], 1).values[0]).toBe(-0.05);

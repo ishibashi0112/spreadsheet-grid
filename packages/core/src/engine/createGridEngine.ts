@@ -688,6 +688,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
       saveStatus.dispose();
       find.dispose();
       findReplace.dispose();
+      history.dispose();
       changeTracker.dispose();
       pagination.dispose();
       cellSpan.dispose();

@@ -49,6 +49,8 @@ export const buildFilterByValueDescriptor = (
   }
   const value = single.value;
   const blank = isBlankCellValue(value);
+  // 選んだ値の一覧の条件は、セルの文字をそのまま比べます(空白だけの文字も "" とは別の値)。
+  const setText = value === null || value === undefined ? '' : valueText(value);
   switch (filterType) {
     case 'text':
     case 'date':
@@ -73,7 +75,7 @@ export const buildFilterByValueDescriptor = (
     case 'numberSet':
     case 'textSet':
       return {
-        descriptor: { kind: filterType, condition: null, set: { values: [blank ? '' : valueText(value)] } },
+        descriptor: { kind: filterType, condition: null, set: { values: [setText] } },
         blank,
       };
     case 'dateSet':
@@ -82,7 +84,7 @@ export const buildFilterByValueDescriptor = (
         blank,
       };
     case 'set':
-      return { descriptor: { kind: 'set', values: [blank ? '' : valueText(value)] }, blank };
+      return { descriptor: { kind: 'set', values: [setText] }, blank };
     case 'select':
       return blank ? null : { descriptor: { kind: 'select', value: valueText(value) }, blank };
     default:

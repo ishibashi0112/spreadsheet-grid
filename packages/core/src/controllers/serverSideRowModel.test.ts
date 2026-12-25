@@ -354,4 +354,32 @@ describe('serverSideRowModel', () => {
     expect(events.map((e) => e.state)).toEqual(['pending', 'cleared']);
     okController.dispose();
   });
+
+  it('件数が増えていく表では、読んだ行はそのままなので「行が替わった」と数えない(減ったときは数える)', async () => {
+    let total = 250;
+    const dataSource: ServerSideDataSource<Row> = {
+      blockSize: 100,
+      getRows: async ({ startIndex, endIndex }) => ({
+        rows: Array.from({ length: Math.min(endIndex, total) - startIndex }, (_, index) => ({ v: startIndex + index })),
+        totalRowCount: total,
+      }),
+    };
+    const common = { dataSource, rowKeyGetter: (row: Row) => row.v, query: {} as never, queryKey: 'q1' };
+    const controller = createServerSideRowModel<Row>(common);
+    controller.update(common);
+    await flush();
+    const version = controller.isLoading.revision?.();
+    total = 260;
+    controller.requestRange(100, 150);
+    vi.advanceTimersByTime(500);
+    await flush();
+    expect(controller.getSnapshot().rowCount).toBe(260);
+    expect(controller.isLoading.revision?.()).toBe(version);
+    total = 240;
+    controller.requestRange(200, 210);
+    vi.advanceTimersByTime(500);
+    await flush();
+    expect(controller.getSnapshot().rowCount).toBe(240);
+    expect(controller.isLoading.revision?.()).not.toBe(version);
+  });
 });

@@ -9,6 +9,8 @@
 
 // 控える数です(描かれないまま続けて渡したとき。古いものから捨てる)。
 const MAX_ENTRIES = 32;
+// いつもその場で入れる親が採らなかったもの(断った変更)は、これだけ残します(行の多い表で配列を抱え続けない)。
+const MAX_REFUSED_ENTRIES = 3;
 
 // 値が同じか。配列とふつうのオブジェクト(Object / null を原型に持つもの)は中まで、Date は時刻で比べ、ほかは同じもの(Object.is)だけ。
 const isSameContent = (a: unknown, b: unknown, depth: number): boolean => {
@@ -47,6 +49,8 @@ const isSameContent = (a: unknown, b: unknown, depth: number): boolean => {
 // 描いた rows(rendered)が、渡した rows(emitted)を親が採ったものか。from はその前に描いていた rows。
 //   同じ配列か、渡した変更を写したもの(変わっていない行は前と同じ参照のまま、変わった行は同じ中身)。変わっていない行まで新しい
 //   オブジェクトなら、中身が同じでも外から取り直した行です(保存した後にサーバーの行を入れた表に、未保存の印を付けない)。
+//   保存を待ってから取り直した行を structuralSharing で入れる親(変わっていない行は前の参照)は、渡してすぐ写して入れる親と
+//   見分けられないので、採ったと読みます(未保存の印は markChangesSaved で外す。ガイドに記載)。
 export const isAdoptedRows = <T,>(rendered: readonly T[], emitted: readonly T[], from: readonly T[] | null): boolean => {
   if (rendered === emitted) {
     return true;
@@ -74,7 +78,9 @@ export type EmittedRowsFollow<D> =
   | { kind: 'external' };
 
 export type EmittedRowsLedger<T, D> = {
-  note: (rows: readonly T[], data: D) => void;
+  // byUser = 人の操作(キー・マウス・貼り付け)の書き込みか。React は操作のイベントの中の更新をその場で描くので、後で描かれたら
+  //   親が遅れて入れていると分かる(タイマーや通信の後の applyRows は、ふつうの親でも後で描かれる)。
+  note: (rows: readonly T[], data: D, byUser?: boolean) => void;
   follow: (rendered: readonly T[]) => EmittedRowsFollow<D>;
   // まだ描かれていない rows(古い順)。
   entries: () => readonly { rows: readonly T[]; data: D }[];
@@ -82,12 +88,12 @@ export type EmittedRowsLedger<T, D> = {
   clear: () => void;
   // 最後に渡したのと同じ処理の中か(親が描く機会がまだ無い)。
   isFresh: () => boolean;
-  // 親が rows を遅れて入れるか(最後に採ったのが、渡した処理の後だったか)。まだ分からなければ undefined。
+  // 親が rows を遅れて入れるか(最後に採った人の操作の書き込みが、渡した処理の後だったか)。まだ分からなければ undefined。
   isLate: () => boolean | undefined;
 };
 
 export const createEmittedRowsLedger = <T, D = null>(): EmittedRowsLedger<T, D> => {
-  type Entry = { rows: readonly T[]; data: D };
+  type Entry = { rows: readonly T[]; data: D; byUser: boolean };
   let entries: Entry[] = [];
   let rendered: readonly T[] | null = null;
   let late: boolean | undefined;
@@ -111,8 +117,9 @@ export const createEmittedRowsLedger = <T, D = null>(): EmittedRowsLedger<T, D> 
   };
 
   return {
-    note: (rows, data) => {
-      entries = [...entries.slice(1 - MAX_ENTRIES), { rows, data }];
+    note: (rows, data, byUser = false) => {
+      const kept = late === false && !fresh ? MAX_REFUSED_ENTRIES : MAX_ENTRIES - 1;
+      entries = [...entries.slice(-kept), { rows, data, byUser }];
       adoption = null;
       token += 1;
       const current = token;
@@ -142,13 +149,21 @@ export const createEmittedRowsLedger = <T, D = null>(): EmittedRowsLedger<T, D> 
       const index = findAdopted(next, from);
       const entry = entries[index];
       if (entry === undefined) {
+        // すべての行を写して入れる親も、渡した処理の中で描いたなら、その場で入れる親です。
+        if (fresh && entries.length > 0) {
+          late = false;
+        }
         entries = [];
         adoption = null;
         return { kind: 'external' };
       }
       adoption = fresh && from !== null ? { from, entries, late } : null;
       entries = entries.slice(index + 1);
-      late = !fresh;
+      if (fresh) {
+        late = false;
+      } else if (entry.byUser) {
+        late = true;
+      }
       return { kind: 'adopted', data: entry.data };
     },
     entries: () => entries,

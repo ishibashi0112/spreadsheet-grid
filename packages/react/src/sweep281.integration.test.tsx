@@ -172,32 +172,117 @@ describe('2.8.0 の総点検の回帰', () => {
     return { ...handle, queue, settle: () => act(async () => handle.set(() => queue.shift() as Row[])) };
   };
 
+  const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  const edit = async (run: ReturnType<typeof mount>['run'], row: number, value: string) => {
+    run((grid) => {
+      grid.setActiveCell({ row, col: 0 });
+      grid.focus();
+    });
+    fireEvent.keyDown(document.querySelector('.ssg-shell') as HTMLElement, { key: 'F2' });
+    const input = document.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await wait(20);
+  };
+  const valuesOf = (rows: Row[], count = 2) => rows.slice(0, count).map((row) => row.a);
+
   it('V4-03: 親が rows を遅れて入れる間に続けて編集しても、前の編集が消えず、1 つずつ元に戻せる', async () => {
     const { state, run, queue, settle } = late({ trackChanges: true });
-    for (const [rowKey, value] of [['1', 'x'], ['2', 'y'], ['1', 'z']] as const) {
-      const root = document.querySelector<HTMLElement>('.ssg-shell') as HTMLElement;
-      run((grid) => {
-        grid.setActiveCell({ row: Number(rowKey) - 1, col: 0 });
-        grid.focus();
-      });
-      fireEvent.keyDown(root, { key: 'F2' });
-      const input = document.querySelector('.ssg-cell-editor-input') as HTMLInputElement;
-      fireEvent.change(input, { target: { value } });
-      fireEvent.keyDown(input, { key: 'Enter' });
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    }
-    expect(queue.map((rows) => rows.slice(0, 2).map((row) => row.a))).toEqual([['x', 'a2'], ['x', 'y'], ['z', 'y']]);
+    await edit(run, 0, 'x');
+    await edit(run, 1, 'y');
+    await edit(run, 0, 'z');
+    // 初めは断る親かもしれないので重ねない。1 つ目が遅れて入ったら、抜けた編集を足して 1 回だけ渡し直す。
+    expect(queue.map((rows) => valuesOf(rows))).toEqual([['x', 'a2'], ['a1', 'y'], ['z', 'a2']]);
     await settle();
-    expect(state.rows.map((row) => row.a)).toEqual(['x', 'a2', 'a3', 'a4']);
+    expect(queue.map((rows) => valuesOf(rows))).toEqual([['a1', 'y'], ['z', 'a2'], ['z', 'y']]);
     await settle();
     await settle();
+    await settle();
+    expect(queue).toEqual([]);
+    expect(state.rows.map((row) => row.a)).toEqual(['z', 'y', 'a3', 'a4']);
     expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['1', '2']);
     for (const expected of [['x', 'y'], ['x', 'a2'], ['a1', 'a2']]) {
       run((grid) => grid.undo());
       await settle();
-      expect(state.rows.slice(0, 2).map((row) => row.a)).toEqual(expected);
+      expect(valuesOf(state.rows)).toEqual(expected);
     }
     expect(run((grid) => grid.getChanges().rows)).toEqual([]);
+    // 遅れて入れる親と分かった後は、初めから重ねて渡す。
+    await edit(run, 0, 'p');
+    await edit(run, 1, 'q');
+    expect(queue.map((rows) => valuesOf(rows))).toEqual([['p', 'a2'], ['p', 'q']]);
+  });
+
+  it('V4-03: 途中の rows を飛ばして最後だけ描く親(startTransition)でも、前の編集が消えない', async () => {
+    const { state, run, queue, set } = late({ trackChanges: true });
+    await edit(run, 0, 'x');
+    await edit(run, 1, 'y');
+    await act(async () => set(() => queue[1] as Row[]));
+    expect(queue.map((rows) => valuesOf(rows))).toEqual([['x', 'a2'], ['a1', 'y'], ['x', 'y']]);
+    await act(async () => set(() => queue[2] as Row[]));
+    expect(queue).toHaveLength(3);
+    expect(valuesOf(state.rows)).toEqual(['x', 'y']);
+    expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['1', '2']);
+  });
+
+  it('V4-03: 1 秒より長くかかる親が、間を空けた 2 つの編集を順に入れても、1 つ目が消えない', async () => {
+    const { state, run, queue, settle } = late({ trackChanges: true });
+    await edit(run, 0, 'x');
+    await wait(1050);
+    await edit(run, 1, 'y');
+    await settle();
+    await settle();
+    await settle();
+    expect(queue).toEqual([]);
+    expect(valuesOf(state.rows)).toEqual(['x', 'y']);
+    expect(run((grid) => grid.getChanges().rows.map(({ rowKey }) => rowKey))).toEqual(['1', '2']);
+  });
+
+  it.each<[string, boolean, boolean]>([
+    ['その場で入れる親', false, false],
+    ['すべての行を写して入れる親', true, false],
+    ['タイマーの中の applyRows の後', false, true],
+  ])('V4-03 の見直し: 親が断った編集は、すぐ次の編集に混ざらない(%s)', async (_name, copies, afterTimer) => {
+    const asked: unknown[][] = [];
+    const { state, run, set } = mount(rowsOf(4), {
+      trackChanges: true,
+      onRowsChange: (next) => {
+        asked.push(valuesOf(next));
+        if (!next.some((row) => row.a === 'bad')) {
+          set(() => (copies ? next.map((row) => ({ ...row })) : next));
+        }
+      },
+    });
+    if (afterTimer) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        run((grid) => grid.applyRows((prev) => prev.map((row) => ({ ...row, b: 'live' })), { undoable: false }));
+      });
+    }
+    await edit(run, 0, 'bad');
+    await edit(run, 1, 'good');
+    expect(asked.at(-1)).toEqual(['a1', 'good']);
+    expect(valuesOf(state.rows)).toEqual(['a1', 'good']);
+    await edit(run, 0, 'bad');
+    await edit(run, 2, 'ok');
+    expect(valuesOf(state.rows, 3)).toEqual(['a1', 'good', 'ok']);
+  });
+
+  it('A3-03 の見直し: 断った編集のすぐ後に保存の応答を取り込むと、サーバーの値が入る', async () => {
+    const { state, run, set } = mount(rowsOf(4), {
+      trackChanges: true,
+      onRowsChange: (next) => {
+        if (!next.some((row) => row.a === 'bad')) {
+          set(() => next);
+        }
+      },
+    });
+    await edit(run, 1, 'ok');
+    await edit(run, 0, 'bad');
+    run((grid) => grid.applyRows((prev) => prev.map((row) => ({ ...row, a: `s${row.id}`, b: 'saved' })), { asSaved: true }));
+    await wait(0);
+    expect(state.rows[0]).toMatchObject({ a: 's1', b: 'saved' });
+    expect(state.rows[2]).toMatchObject({ a: 's3', b: 'saved' });
   });
 
   it('A3-01: 行を写して入れる親(structuralSharing)でも、未保存に数え、元に戻せる', async () => {
@@ -238,6 +323,21 @@ describe('2.8.0 の総点検の回帰', () => {
     press('b4');
     expect(ref.current?.getSelection()).toBeNull();
     fireEvent.keyDown(view.container.querySelector('.ssg-shell') as HTMLElement, { key: 'Delete' });
+    expect(state.rows.map((row) => [row.a, row.b || ''])).toEqual([['a1', 'b1'], ['a2', 'b2'], ['a3', 'b3'], ['a4', '']]);
+  });
+
+  it('A2-1 の見直し: 範囲の選択の無い表は、Ctrl+A の後に setActiveCell で移っても、そのセルだけが Delete の対象', () => {
+    const { state, ref, run } = mount(rowsOf(4), { enableRangeSelection: false });
+    run((grid) => {
+      grid.setActiveCell({ row: 0, col: 0 });
+      grid.focus();
+    });
+    const shell = document.querySelector('.ssg-shell') as HTMLElement;
+    fireEvent.keyDown(shell, { key: 'a', ctrlKey: true });
+    expect(ref.current?.getSelection()).not.toBeNull();
+    run((grid) => grid.setActiveCell({ row: 3, col: 1 }));
+    expect(ref.current?.getSelection()).toBeNull();
+    fireEvent.keyDown(shell, { key: 'Delete' });
     expect(state.rows.map((row) => [row.a, row.b || ''])).toEqual([['a1', 'b1'], ['a2', 'b2'], ['a3', 'b3'], ['a4', '']]);
   });
 

@@ -31,8 +31,8 @@ describe('createEmittedRowsLedger', () => {
     const a = [row(1, 'a')];
     const b = [row(1, 'b')];
     expect(ledger.follow(base).kind).toBe('external');
-    ledger.note(a, 'a');
-    ledger.note(b, 'b');
+    ledger.note(a, 'a', true);
+    ledger.note(b, 'b', true);
     await afterTask();
     expect(ledger.follow(base).kind).toBe('unchanged');
     expect(ledger.follow(a)).toEqual({ kind: 'adopted', data: 'a' });
@@ -69,5 +69,26 @@ describe('createEmittedRowsLedger', () => {
     expect(ledger.follow(a)).toEqual({ kind: 'adopted', data: 'a' });
     // 後の処理で前の rows へ戻ったら、外からの差し替え。
     expect(ledger.follow(base).kind).toBe('external');
+  });
+
+  it('遅れて入れる親と読むのは人の操作の書き込みだけで、すべて写して入れる親もその場で入れる親と読む', async () => {
+    const ledger = createEmittedRowsLedger<Row>();
+    const second = row(2);
+    ledger.follow([row(1), second]);
+    const a = [row(1, 'a'), second];
+    ledger.note(a, null);
+    await afterTask();
+    expect(ledger.follow(a).kind).toBe('adopted');
+    expect(ledger.isLate()).toBeUndefined();
+    const b = [row(1, 'b'), second];
+    ledger.note(b, null, true);
+    expect(ledger.follow(b.map((item) => ({ ...item }))).kind).toBe('external');
+    expect(ledger.isLate()).toBe(false);
+    // その場で入れる親が入れなかったもの(断った変更)は、3 つまで残す。
+    for (let index = 0; index < 6; index += 1) {
+      ledger.note([row(1, index), row(2)], null, true);
+      await afterTask();
+    }
+    expect(ledger.entries()).toHaveLength(4);
   });
 });

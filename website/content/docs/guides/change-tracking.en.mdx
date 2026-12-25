@@ -138,6 +138,8 @@ grid.markChangesSaved({ rows: changes.rows.filter((change) => saved.has(change.r
 
 - It doesn't change values, so it isn't recorded in the undo history. If you revert with `Ctrl+Z` after marking as saved, the reverted value differs from the saved value, so it becomes unsaved again (save again, or type it back).
 - When the server corrects values and returns them (trimming spaces, assigning numbers and so on), call `markChangesSaved(changes)` first, then pass the returned rows with `applyRows(returnedRows, { asSaved: true })`. Cells whose sent value was marked as saved get the returned value, and cells retyped while waiting keep the retyped value and stay unsaved (passing with `asSaved` alone leaves cells whose sent and returned values differ at the sent value and unsaved).
+- Call `markChangesSaved(changes)` even when you simply put the rows refetched after a save into `rows`. If unchanged rows keep the same objects (TanStack Query's default `structuralSharing`, for example), the refetched rows can't be told apart from a copy of the edited rows, so the unsaved marks stay.
+- Put the `rows` from `onRowsChange` in right away whenever you can. A table that puts them in only after the save finishes doesn't lose edits made in a row, but if it rejects an edit, the rejected value can come in with the next edit made within 1 second. And if rows put in late also turn the unchanged rows into new objects, they can't be told apart from an outside replacement, and edits made while waiting can be lost.
 
 ## What is tracked
 

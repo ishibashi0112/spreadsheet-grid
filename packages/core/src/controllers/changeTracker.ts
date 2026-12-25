@@ -465,7 +465,7 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     return false;
   };
 
-  const noteGridRowsChange = (prev: readonly T[], next: readonly T[]) => {
+  const noteGridRowsChange = (prev: readonly T[], next: readonly T[], byUser = false) => {
     // 変更(1.13.0): baseline と比べているときは控えない(描いた rows と baseline を比べる)。親が描くまでの新しい行だけを覚えます
     //   (RD3-01)。
     // 変更(2.0.2 / 総点検 P1-01): 1.8.0 の控えの待ちも裏で作ります(下。baseline を外したときに見せる)。
@@ -494,12 +494,17 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
       trackedColumns,
       nextRowChanges.added.size > 0 ? nextRowChanges.added : undefined,
     );
-    notePending(next, nextRecords, nextRowChanges);
+    notePending(next, nextRecords, nextRowChanges, byUser);
   };
 
   // 親が描くまでの控えを足します。
-  const notePending = (rows: readonly T[], nextRecords: UnsavedRecords, nextRowChanges: RowChangeRecords<T>) => {
-    emitted.note(rows, { rows, records: nextRecords, rowChanges: nextRowChanges, settled: false });
+  const notePending = (
+    rows: readonly T[],
+    nextRecords: UnsavedRecords,
+    nextRowChanges: RowChangeRecords<T>,
+    byUser = false,
+  ) => {
+    emitted.note(rows, { rows, records: nextRecords, rowChanges: nextRowChanges, settled: false }, byUser);
     // rows の変わらない描き直しが来ない場合(Solid 版は rows が変わらなければ update を呼ばない)に備えて、0ms 後にも見ます。
     clearSettleTimer();
     settleTimer = setTimeout(() => {
@@ -887,7 +892,9 @@ export const createChangeTracker = <T extends object,>(): ChangeTracker<T> => {
     // 変更(2.8.1 / 総点検 A3-03): 取り込む先がまだ描かれていない変更なら、見せていなくても(settled)その控えを使います。描いてある
     //   行の控えを見ると、描く前の編集が控えに無く、届いた値で上書きされて未保存の印も消えていました(startTransition の親など)。
     const pending = getPending();
-    const isPendingBase = pending !== null && pending.rows === currentRows;
+    //   いつもその場で入れる親が今回は入れていないなら断った変更なので、使いません(断った値が届いた値に勝っていた)。
+    const isPendingBase =
+      pending !== null && pending.rows === currentRows && !(pending.settled && emitted.isLate() === false);
     const view = isPendingBase ? pending : current();
     if (!isEnabled() || args === null || (view.records.size === 0 && isRowChangeRecordsEmpty(view.rowChanges))) {
       return savedRows;

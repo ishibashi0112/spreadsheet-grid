@@ -15,6 +15,8 @@ export type UnadoptedChangeTimer = {
   start: () => void;
   // 最後に渡した変更の時間が過ぎたか。
   isExpired: () => boolean;
+  // 数えをやめて、過ぎたことにします(表を外したとき)。
+  dispose: () => void;
 };
 
 export const createUnadoptedChangeTimer = (): UnadoptedChangeTimer => {
@@ -37,5 +39,9 @@ export const createUnadoptedChangeTimer = (): UnadoptedChangeTimer => {
       arm(true);
     },
     isExpired: () => expired,
+    dispose: () => {
+      clearTimeout(timer);
+      expired = true;
+    },
   };
 };

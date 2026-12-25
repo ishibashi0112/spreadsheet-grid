@@ -84,6 +84,15 @@ describe('truncateFilterByValueLabel', () => {
     expect(truncateFilterByValueLabel('a\nb')).toBe('a b');
   });
 
+  it('空白だけの値でも、選んだ値の一覧の条件なら押した行が残る', () => {
+    const values = ['東京', '  ', '', '\u3000'];
+    for (const type of ['set', 'textSet'] as const) {
+      for (const value of values) {
+        expect(matching(values, buildFilterByValueDescriptor(type, value)?.descriptor as ColumnFilterValue)).toContain(value);
+      }
+    }
+  });
+
   it('前後に空白のある値でも、押した行が残る(2.8.0 の総点検 V2-06)', () => {
     const values = [' 東京', '東京', '東京 ', '\u3000東京', '東京都', 'Tokyo ', ''];
     for (const value of values.slice(0, 4)) {

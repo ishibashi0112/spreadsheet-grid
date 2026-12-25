@@ -361,6 +361,7 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
     editor,
     dispose: () => {
       cancelOpenFrame();
+      pendingTimer.dispose();
       editor.dispose();
     },
   };

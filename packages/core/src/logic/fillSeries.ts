@@ -105,9 +105,11 @@ const numericSeries = (values: readonly number[], singleStep: SingleStep): ((ind
   if (n === 1) {
     return (index) => roundToPlaces(last + singleStep * (index + 1), places);
   }
-  const step = constantStep(values, places);
-  if (step !== null) {
-    return (index) => roundToPlaces(last + step * (index + 1), places);
+  // 丸めた差は「一定か」を見るだけに使い、続きは丸めない差(端から端まで)から作ります(丸めた差に行の数を掛けると、1/3 の
+  //   ような割り切れない小数で誤差が行の数だけ積もる)。
+  if (constantStep(values, places) !== null) {
+    const step = (last - values[0]) / (n - 1);
+    return (index) => cleanNumber(roundToPlaces(last + step * (index + 1), places));
   }
   const line = fitLine(values);
   // 直線の続きは元の値より桁が増えるので 15 桁で丸めます。元の値の大きさに対して誤差の分だけの値は 0 とします。
