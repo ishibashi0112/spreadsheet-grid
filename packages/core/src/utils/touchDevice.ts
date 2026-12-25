@@ -42,3 +42,29 @@ export const watchTouchDevice = (onAvailable: () => void): TouchDeviceWatch => {
     },
   };
 };
+
+// 描画につなぐ形(React 版の useSyncExternalStore。見張りは購読している間だけ = サーバーと最初の描画では false)。
+export type TouchDeviceStore = {
+  subscribe: (onAvailable: () => void) => () => void;
+  isAvailable: () => boolean;
+  isTouching: () => boolean;
+};
+
+export const createTouchDeviceStore = (): TouchDeviceStore => {
+  let watch: TouchDeviceWatch | null = null;
+  let available = false;
+  return {
+    subscribe: (onAvailable) => {
+      watch = watchTouchDevice(() => {
+        available = true;
+        onAvailable();
+      });
+      return () => {
+        watch?.dispose();
+        watch = null;
+      };
+    },
+    isAvailable: () => available,
+    isTouching: () => watch?.isTouching() ?? false,
+  };
+};

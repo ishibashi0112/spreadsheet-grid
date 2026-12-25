@@ -10,7 +10,9 @@ import type {
   GridSelection,
   RowModel,
 } from '../model/gridTypes.unbound';
-import { createTouchMenuAnchor, openTouchMenu, type TouchMenuArgs } from './touchMenuCommands';
+import type { TouchGeometry } from '../logic/touchHandles';
+import { createUniformRowMetrics } from '../logic/verticalGeometry';
+import { createTouchMenuAnchor, openTouchMenu, readTouchAnchorRect, type TouchMenuArgs } from './touchMenuCommands';
 
 type Row = { id: number; name: string };
 
@@ -170,5 +172,70 @@ describe('createTouchMenuAnchor', () => {
     expect(anchor(opened)).toEqual({ r0: 4, r1: 5, c0: 1, c1: 1 });
     expect(anchor({ ...opened, rowModel: modelOf(rows.filter((row) => row.id !== 4)) })).toBeNull();
     expect(anchor({ ...opened, orderedColumns: [columns[0], columns[2]] })).toBeNull();
+  });
+});
+
+describe('readTouchAnchorRect', () => {
+  // 見出し 30・行 20px × 10・列 100px × 3(固定なし)・見えている所 200 × 150。
+  const geometry: TouchGeometry<Row> = {
+    paneLayout: {
+      left: { pane: 'left', entries: [], totalWidth: 0 },
+      center: {
+        pane: 'center',
+        entries: columns.map((column, index) => ({
+          column,
+          logicalIndex: index,
+          paneLocalStart: index * 100,
+          paneLocalSize: 100,
+          paneLocalEnd: (index + 1) * 100,
+        })),
+        totalWidth: 300,
+      },
+      right: { pane: 'right', entries: [], totalWidth: 0 },
+    },
+    rowMetrics: createUniformRowMetrics(10, 20),
+    rowCount: 10,
+    windowFirstRow: 0,
+    windowLastRow: 9,
+    overlayBaseOffset: 0,
+    bodyLayerTranslateY: 0,
+    headerHeight: 30,
+    footerHeight: 0,
+    contentHeight: 230,
+    leftLeadingWidth: 0,
+    centerLeadingWidth: 0,
+    rightLeadingWidth: 0,
+    leftPaneTotalWidth: 0,
+    rightPaneTotalWidth: 0,
+    totalScrollWidth: 300,
+    viewportWidth: 200,
+    viewportHeight: 150,
+  };
+  const scrollerAt = (scale: number, scroll: { left: number; top: number }) => {
+    const scroller = document.createElement('div');
+    Object.defineProperties(scroller, {
+      clientLeft: { value: 1 },
+      clientTop: { value: 1 },
+      offsetWidth: { value: 202 },
+      offsetHeight: { value: 152 },
+    });
+    scroller.getBoundingClientRect = () => new DOMRect(50, 100, 202 * scale, 152 * scale);
+    scroller.scrollLeft = scroll.left;
+    scroller.scrollTop = scroll.top;
+    return scroller;
+  };
+  const range = { r0: 1, r1: 2, c0: 0, c1: 1 };
+
+  it('範囲の見えている所を画面の座標で返す(スクロールと、祖先の拡大縮小も)', () => {
+    expect(readTouchAnchorRect(range, geometry, scrollerAt(1, { left: 0, top: 0 }))).toEqual({ left: 51, top: 151, right: 251, bottom: 191 });
+    expect(readTouchAnchorRect(range, geometry, scrollerAt(1, { left: 50, top: 30 }))).toEqual({ left: 51, top: 131, right: 201, bottom: 161 });
+    expect(readTouchAnchorRect(range, geometry, scrollerAt(0.5, { left: 0, top: 0 }))).toEqual({ left: 50.5, top: 125.5, right: 150.5, bottom: 145.5 });
+  });
+
+  it('範囲・スクローラ・列が無ければ null', () => {
+    const scroller = scrollerAt(1, { left: 0, top: 0 });
+    expect(readTouchAnchorRect(null, geometry, scroller)).toBeNull();
+    expect(readTouchAnchorRect(range, geometry, null)).toBeNull();
+    expect(readTouchAnchorRect({ ...range, c1: 7 }, geometry, scroller)).toBeNull();
   });
 });

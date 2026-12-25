@@ -189,7 +189,8 @@ describe('つまみ', () => {
     fire(window, 'pointerup', { clientX: 260, clientY: 160 });
     expect(spies.startHandleDrag).toHaveBeenCalledTimes(1);
 
-    fire(handle('start'), 'pointerdown', { clientX: 95, clientY: 45 });
+    // 指が当たるのは、たいてい箱の中の印のほうです。
+    fire(handle('start').querySelector('.ssg-touch-handle-mark')!, 'pointerdown', { clientX: 95, clientY: 45 });
     fire(window, 'pointermove', { clientX: 80, clientY: 45 });
     expect(spies.startHandleDrag.mock.calls[1][0]).toMatchObject({ anchor: { row: 3, col: 1 }, focus: { row: 1, col: 1 } });
 

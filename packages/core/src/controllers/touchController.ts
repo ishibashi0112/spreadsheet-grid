@@ -239,12 +239,16 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       return;
     }
     const aim = resolveTouchHandleAim(current.name, corner, geometry);
+    const layout = resolveTouchHandleLayout(current.name, point, geometry, {
+      left: scroller.scrollLeft,
+      top: scroller.scrollTop,
+    });
     // 押した点から「つまみが指している点(角のセルの内側)」までのずれ。当たり判定だけこのずれを引くので、指の下に隠れたセルでは
     //   なく、つまみが指しているセルまで選びます。
     const toClient = createScrollPointMapper(scroller);
     const target = toClient(
-      (point.pane === 'center' ? point.x - scroller.scrollLeft : point.x) + aim.x,
-      point.y - scroller.scrollTop + aim.y,
+      (point.pane === 'center' ? point.x - scroller.scrollLeft : point.x) + (layout?.shiftX ?? 0) + aim.x,
+      point.y - scroller.scrollTop + (layout?.shiftY ?? 0) + aim.y,
     );
     const offsetX = current.x - target.x;
     const offsetY = current.y - target.y;
@@ -380,7 +384,12 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     }
     setTouching(true);
     endPress();
-    const name = isHandle(event.target) ? (event.target.dataset.ssgTouchHandle as TouchHandleName | undefined) : undefined;
+    // 指が当たるのは箱か、その中の印です。
+    const name = isHandle(event.target)
+      ? (event.target.closest<HTMLElement>('[data-ssg-touch-handle]')?.dataset.ssgTouchHandle as
+          | TouchHandleName
+          | undefined)
+      : undefined;
     handlePress = null;
     if (name !== undefined) {
       event.preventDefault();

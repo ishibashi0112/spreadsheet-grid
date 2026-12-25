@@ -61,6 +61,20 @@ export const buildTouchMenu = (input: {
 export const getTouchBarActions = (content: TouchMenuContent): TouchQuickAction[] =>
   content.quick.filter((action) => action.item.disabled !== true);
 
+// バーとシートの線の絵(24 × 24 の path)。React 版と Solid 版で同じものを描きます。
+export const TOUCH_ICON_PATHS = {
+  cut: 'M8.2 15.6 17 4M15.8 15.6 7 4M9 18a2.6 2.6 0 1 1-5.2 0A2.6 2.6 0 0 1 9 18ZM20.2 18A2.6 2.6 0 1 1 15 18a2.6 2.6 0 0 1 5.2 0Z',
+  copy: 'M9 8h9a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 18 21H9a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 9 8ZM16 5V4.5A1.5 1.5 0 0 0 14.5 3h-9A1.5 1.5 0 0 0 4 4.5v10A1.5 1.5 0 0 0 5.5 16',
+  paste:
+    'M9 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H15M9 3h6v3.5H9ZM8.5 11.5h7M8.5 15.5h5',
+  clearContents: 'M8.5 6H20v12H8.5L3 12ZM11.5 9.5l5 5M16.5 9.5l-5 5',
+  undo: 'M9 5 4 10l5 5M4.5 10H15a5 5 0 0 1 0 10h-3',
+  redo: 'm15 5 5 5-5 5M19.5 10H9a5 5 0 0 0 0 10h3',
+  more: 'm9 6 6 6-6 6',
+  close: 'm7 7 10 10M17 7 7 17',
+} as const;
+export type TouchIconName = keyof typeof TOUCH_ICON_PATHS;
+
 // 「›」を出すか(バーに出ない操作があるとき)。
 export const hasMoreTouchActions = (content: TouchMenuContent): boolean =>
   content.items.length > 0 || content.history.length > 0;

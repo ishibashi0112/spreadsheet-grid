@@ -33,7 +33,7 @@ const makeLayout = (): GridPaneLayout<Row> => {
   };
   return { left: pane('left', 0, [80]), center: pane('center', 1, [100, 100, 100, 100]), right: pane('right', 5, [60]) };
 };
-// 行番号の列 40 は左のペインの先頭。見出し 30・行 20px × 50・合計行 24・見えている所 300 × 200。
+// 行番号の列 40 は左のペインの先頭。見出し 30・行 20px × 50・合計行 24・見えている所 300 × 200(下端の合計行を除くと 176)。
 const geometry: TouchGeometry<Row> = {
   paneLayout: makeLayout(),
   rowMetrics: createUniformRowMetrics(50, 20),
@@ -52,21 +52,21 @@ const geometry: TouchGeometry<Row> = {
   rightPaneTotalWidth: 60,
   totalScrollWidth: 580,
   viewportWidth: 300,
-  viewportHeight: 200,
+  viewportHeight: 176,
 };
 const range = { r0: 1, r1: 3, c0: 1, c1: 2 };
 const origin = { left: 0, top: 0 };
 
 describe('resolveTouchHandlePoint', () => {
   it('始まりは左上、終わりは右下、フィルは左下', () => {
-    expect(resolveTouchHandlePoint(range, 'start', geometry)).toEqual({ pane: 'center', x: 120, y: 50 });
-    expect(resolveTouchHandlePoint(range, 'end', geometry)).toEqual({ pane: 'center', x: 320, y: 110 });
-    expect(resolveTouchHandlePoint(range, 'fill', geometry)).toEqual({ pane: 'center', x: 120, y: 110 });
+    expect(resolveTouchHandlePoint(range, 'start', geometry)).toEqual({ pane: 'center', x: 120, y: 50, width: 100, height: 20 });
+    expect(resolveTouchHandlePoint(range, 'end', geometry)).toEqual({ pane: 'center', x: 320, y: 110, width: 100, height: 20 });
+    expect(resolveTouchHandlePoint(range, 'fill', geometry)).toEqual({ pane: 'center', x: 120, y: 110, width: 100, height: 20 });
   });
 
   it('固定した列は見えている所の左端から(右の固定は、中身が狭ければ中央のすぐ右)', () => {
-    expect(resolveTouchHandlePoint({ ...range, c0: 0 }, 'start', geometry)).toEqual({ pane: 'left', x: 40, y: 50 });
-    expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)).toEqual({ pane: 'right', x: 300, y: 110 });
+    expect(resolveTouchHandlePoint({ ...range, c0: 0 }, 'start', geometry)).toEqual({ pane: 'left', x: 40, y: 50, width: 80, height: 20 });
+    expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)).toEqual({ pane: 'right', x: 300, y: 110, width: 60, height: 20 });
     expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', { ...geometry, viewportWidth: 900 })).toMatchObject({ x: 580 });
   });
 
@@ -84,29 +84,57 @@ describe('resolveTouchHandlePoint', () => {
 });
 
 describe('resolveTouchHandleLayout', () => {
+  const unshifted = { shiftX: 0, shiftY: 0 };
+
   it('ふつうの所では角のすぐ外に箱、丸は角の真上', () => {
     const start = resolveTouchHandlePoint({ ...range, c0: 2 }, 'start', geometry)!;
-    expect(resolveTouchHandleLayout('start', start, geometry, origin)).toEqual({ boxX: -39, boxY: -39, dotX: 0, dotY: 0 });
+    expect(resolveTouchHandleLayout('start', start, geometry, origin)).toEqual({ ...unshifted, boxX: -39, boxY: -39, dotX: 0, dotY: 0 });
     const fill = resolveTouchHandlePoint({ ...range, c0: 2 }, 'fill', geometry)!;
-    expect(resolveTouchHandleLayout('fill', fill, geometry, origin)).toEqual({ boxX: -8, boxY: -3, dotX: 0, dotY: 0 });
+    expect(resolveTouchHandleLayout('fill', fill, geometry, origin)).toEqual({ ...unshifted, boxX: -8, boxY: -3, dotX: 0, dotY: 0 });
   });
 
-  it('見出し・固定した列・合計行の下に隠れた角は出さない', () => {
+  it('角のセルが見出し・固定した列・合計行の下に隠れたら出さない', () => {
     const start = resolveTouchHandlePoint(range, 'start', geometry)!;
     expect(resolveTouchHandleLayout('start', start, geometry, { left: 0, top: 40 })).toBeNull();
-    expect(resolveTouchHandleLayout('start', start, geometry, { left: 20, top: 0 })).toBeNull();
-    const end = resolveTouchHandlePoint(range, 'end', geometry)!;
+    expect(resolveTouchHandleLayout('start', start, geometry, { left: 90, top: 0 })).toBeNull();
     // 右端 320 は、右の固定列(240 から)の下。横に流すと見える。
-    expect(resolveTouchHandleLayout('end', end, geometry, origin)).toBeNull();
-    expect(resolveTouchHandleLayout('end', end, geometry, { left: 100, top: 0 })).not.toBeNull();
+    const end = resolveTouchHandlePoint(range, 'end', geometry)!;
+    expect(resolveTouchHandleLayout('end', end, { ...geometry, viewportWidth: 270 }, origin)).toBeNull();
+    expect(resolveTouchHandleLayout('end', end, geometry, { left: 100, top: 0 })).toMatchObject(unshifted);
+    // 反対の側へすっかり流れた角(右の端が左の固定列の下)。
+    expect(resolveTouchHandleLayout('end', end, geometry, { left: 250, top: 0 })).toBeNull();
     const low = resolveTouchHandlePoint({ ...range, r1: 9 }, 'end', geometry)!;
     expect(resolveTouchHandleLayout('end', low, geometry, { left: 100, top: 0 })).toBeNull();
+  });
+
+  it('角が隠れていても角のセルが途中まで見えていれば、見えている端に出す', () => {
+    // 右の角 320 が右の固定列(240)の下で、セルは 220 から 20px だけ見えている → 出さない。30px 見えたら出す。
+    const end = resolveTouchHandlePoint(range, 'end', geometry)!;
+    expect(resolveTouchHandleLayout('end', end, geometry, origin)).toBeNull();
+    expect(resolveTouchHandleLayout('end', end, geometry, { left: 10, top: 0 })).toEqual({
+      boxX: 240 - 5 - 310,
+      boxY: -5,
+      dotX: 240 - 310,
+      dotY: 0,
+      shiftX: 240 - 310,
+      shiftY: 0,
+    });
+    // 左の角が左の固定列(120)の下で、セルは 80px 見えている。
+    const start = resolveTouchHandlePoint(range, 'start', geometry)!;
+    expect(resolveTouchHandleLayout('start', start, geometry, { left: 20, top: 0 })).toMatchObject({ shiftX: 20, dotX: 20 });
+    // 上の角が見出し(30)の下で、行(20px)は 15px 見えている。半分より見えなくなったら出さない。
+    expect(resolveTouchHandleLayout('start', start, geometry, { left: 0, top: 25 })).toMatchObject({ shiftY: 5, dotY: 5 });
+    expect(resolveTouchHandleLayout('start', start, geometry, { left: 0, top: 31 })).toBeNull();
+    // 下の角 190 が合計行(176)の下で、行は 6px → 出さない。下へ流して 12px 見えたら出す。
+    const low = resolveTouchHandlePoint({ ...range, r1: 7, c1: 1 }, 'end', geometry)!;
+    expect(resolveTouchHandleLayout('end', low, geometry, origin)).toBeNull();
+    expect(resolveTouchHandleLayout('end', low, geometry, { left: 0, top: 6 })).toMatchObject({ shiftY: -8 });
   });
 
   it('表の端では箱を 32px は見える所へ入れ、丸は切れないように 9px 内側へ', () => {
     const wide = { ...geometry, leftPaneTotalWidth: 0, leftLeadingWidth: 0, headerHeight: 0 };
     const first = resolveTouchHandlePoint({ r0: 0, r1: 0, c0: 1, c1: 1 }, 'start', wide)!;
-    expect(resolveTouchHandleLayout('start', first, wide, origin)).toEqual({ boxX: -12, boxY: -12, dotX: 9, dotY: 9 });
+    expect(resolveTouchHandleLayout('start', first, wide, origin)).toEqual({ ...unshifted, boxX: -12, boxY: -12, dotX: 9, dotY: 9 });
     const right = resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)!;
     expect(resolveTouchHandleLayout('end', right, geometry, origin)).toMatchObject({ boxX: -32, dotX: -9 });
   });

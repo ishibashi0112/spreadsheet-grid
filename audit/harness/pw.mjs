@@ -65,8 +65,9 @@ export const SUPPORTS = {
 let announced = false;
 
 // beforeGoto(page): ページを開く前に呼ぶ(page.clock.install で時計を差し替える等。監査 L-15 の確認で使う)。
+// 追加(2.10.0): contextOptions はページの設定(Playwright のときだけ。t-touch の hasTouch / isMobile = 指の端末)。
 // 追加(1.14.0): args はブラウザの起動の引数(Playwright のときだけ。t-agent-tools の本物の WebMCP = --enable-features=WebMCP)。
-export async function open(scenario, { query = '', viewport = { width: 1400, height: 800 }, headless = true, beforeGoto, args } = {}) {
+export async function open(scenario, { query = '', viewport = { width: 1400, height: 800 }, headless = true, beforeGoto, args, contextOptions } = {}) {
   let page;
   let closeBrowser;
   let version;
@@ -74,7 +75,7 @@ export async function open(scenario, { query = '', viewport = { width: 1400, hei
     const executablePath = BROWSER === 'chromium' ? CHROME : viaBidi ? process.env.SSG_AUDIT_FIREFOX : undefined;
     const browser = await PLAYWRIGHT_BROWSERS[BROWSER].launch({ ...(executablePath ? { executablePath } : {}), ...(args ? { args } : {}), headless });
     // クリップボードの権限は Chromium だけが持つ(Firefox / WebKit は名前を知らず例外になる)。
-    const context = await browser.newContext({ viewport, ...(BROWSER === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}) });
+    const context = await browser.newContext({ viewport, ...contextOptions, ...(BROWSER === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}) });
     // Playwright は window の error のうち例外でないもの(ResizeObserver のループの通知など)を pageerror にも console にも
     //   出さない。WebDriver(wd.mjs)は拾うので、揃えるため console.error へ流す(ページ側の console の包みより先に
     //   元の console.error を取っておき、window.__errors には二重に入れない)。

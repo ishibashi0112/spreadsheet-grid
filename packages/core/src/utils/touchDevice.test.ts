@@ -1,7 +1,7 @@
 // 追加(2.10.0 / タッチ操作 touch): 指で触れる端末かの見張りのテストです。
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { watchTouchDevice } from './touchDevice';
+import { createTouchDeviceStore, watchTouchDevice } from './touchDevice';
 
 const press = (pointerType: string) => window.dispatchEvent(new PointerEvent('pointerdown', { pointerType }));
 
@@ -68,5 +68,36 @@ describe('watchTouchDevice', () => {
     press('touch');
     expect(onAvailable).not.toHaveBeenCalled();
     expect(watch.isTouching()).toBe(false);
+  });
+});
+
+describe('createTouchDeviceStore', () => {
+  it('購読するまでは見張らず、購読すると知らせる。やめて購読し直しても(StrictMode)続きから', () => {
+    stubMatchMedia(false);
+    const store = createTouchDeviceStore();
+    press('touch');
+    expect([store.isAvailable(), store.isTouching()]).toEqual([false, false]);
+    const first = vi.fn();
+    const unsubscribe = store.subscribe(first);
+    press('touch');
+    expect(first).toHaveBeenCalledTimes(1);
+    expect([store.isAvailable(), store.isTouching()]).toEqual([true, true]);
+    unsubscribe();
+    press('mouse');
+    expect([store.isAvailable(), store.isTouching()]).toEqual([true, false]);
+    const second = vi.fn();
+    const stop = store.subscribe(second);
+    press('touch');
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(store.isTouching()).toBe(true);
+    stop();
+  });
+
+  it('指で触れる端末では、購読した時点で知らせる', () => {
+    stubMatchMedia(true);
+    const store = createTouchDeviceStore();
+    expect(store.isAvailable()).toBe(false);
+    store.subscribe(() => undefined)();
+    expect(store.isAvailable()).toBe(true);
   });
 });

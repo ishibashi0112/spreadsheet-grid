@@ -48,6 +48,7 @@ const INERT_FILL_HANDLE_RESULT: FillHandleFeatureResult = {
   filling: false,
   renderLayer: () => null,
   renderPortals: () => null,
+  startFill: null,
 };
 
 export const useFillHandleHost = <T extends object,>(
@@ -280,6 +281,7 @@ export const useFillHandleHost = <T extends object,>(
 
   return {
     filling: fillSnapshot.status === 'dragging',
+    startFill: fillHandleCorner === null ? null : fillController.handlePointerDown,
     renderLayer: renderFillHandleLayer,
     // 埋めたあとのメニュー / ドラッグ中の値のツールチップ(ポータル)。
     renderPortals: () => (

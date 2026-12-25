@@ -33,6 +33,7 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   standardContextMenu: () =>
     import('./features/standardContextMenu').then((module) => module.standardContextMenuFeature),
   cellNotes: () => import('./features/cellNotes').then((module) => module.cellNotesFeature),
+  touch: () => import('./features/touch').then((module) => module.touchFeature),
   conditionalFormat: () => import('./features/conditionalFormat').then((module) => module.conditionalFormatFeature),
   autoHeight: () => import('./features/autoHeight').then((module) => module.autoHeightFeature),
   rowHeights: () => import('./features/rowHeights').then((module) => module.rowHeightsFeature),

@@ -5,6 +5,7 @@ import {
   blurForPopover,
   createPanelResizeWatch,
   createPopoverWindowBindings,
+  handleMenuKeyNavigation,
   isInsideGridRoot,
   restoreGridFocus,
 } from './popoverSupport';
@@ -329,5 +330,42 @@ describe('createPanelResizeWatch', () => {
     watch.disconnect();
     expect(onResize).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+// 追加(2.10.0 / タッチ操作): 横に並ぶメニュー(長押しのバー)のキー。
+describe('handleMenuKeyNavigation の横に並ぶメニュー', () => {
+  const openMenu = (attributes: string) => {
+    document.body.innerHTML = `<div id="menu" tabindex="-1" ${attributes}><button role="menuitem">A</button><button role="menuitem">B</button><button role="menuitem">C</button></div>`;
+    const panel = document.getElementById('menu')!;
+    panel.focus();
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true });
+      const handled = handleMenuKeyNavigation(panel, event);
+      return [handled, document.activeElement?.textContent];
+    };
+    return press;
+  };
+
+  it('aria-orientation="horizontal" では ← / → で前後の項目へ(端で回る)', () => {
+    const press = openMenu('aria-orientation="horizontal"');
+    expect(press('ArrowRight')).toEqual([true, 'A']);
+    expect(press('ArrowRight')).toEqual([true, 'B']);
+    expect(press('ArrowLeft')).toEqual([true, 'A']);
+    expect(press('ArrowLeft')).toEqual([true, 'C']);
+    expect(press('ArrowDown')).toEqual([true, 'A']);
+  });
+
+  it('右から左のページでは向きが逆', () => {
+    const press = openMenu('aria-orientation="horizontal" style="direction: rtl"');
+    expect(press('ArrowLeft')).toEqual([true, 'A']);
+    expect(press('ArrowLeft')).toEqual([true, 'B']);
+    expect(press('ArrowRight')).toEqual([true, 'A']);
+  });
+
+  it('縦に並ぶメニューの ← / → は今までどおり項目を移らない', () => {
+    const press = openMenu('');
+    expect(press('ArrowDown')).toEqual([true, 'A']);
+    expect(press('ArrowRight')).toEqual([false, 'A']);
   });
 });

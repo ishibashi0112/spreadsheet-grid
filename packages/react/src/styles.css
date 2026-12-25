@@ -24,7 +24,7 @@
      追加(ことばで絞り込み): 入口 /ai の GridAskBar(.ssg-ask)もグリッドの外に置くため、同じリストに入れます。
      追加(DevBI の報告): .ssg-token-probe は、ポップアップへ表のトークンを写すとき(core utils/portalTokens)に既定値を
      読むための見えない要素です(内部。利用側は書かない)。themes/*.css の並びにも同じく入れます。 */
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-select-editor-popover, [data-grid-drag-ghost], .ssg-tooltip, .ssg-ask, .ssg-token-probe) {
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-select-editor-popover, .ssg-touch-panel, [data-grid-drag-ghost], .ssg-tooltip, .ssg-ask, .ssg-token-probe) {
     /* ネイティブ UI(スクロールバー / select 等)の描画をテーマへ揃えます(TH-DK-2)。
        ダーク時は .ssg-theme-dark 側で dark に切替。:where のため利用側上書きが常に勝ちます。 */
     color-scheme: light;
@@ -118,6 +118,9 @@
     --ssg-panel-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
     --ssg-popover-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
     --ssg-overlay-chip-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+    /* 追加(2.10.0 / タッチ操作 touch): 下から出るシートの地の色。項目のまとまりは --ssg-panel-bg の面なので、それより
+       少し沈んだ色にします。 */
+    --ssg-touch-sheet-bg: color-mix(in srgb, var(--ssg-panel-text) 8%, var(--ssg-panel-bg));
     /* ピン留めペインの境界/影(SpreadsheetGrid.tsx の inline style から var() 参照) */
     --ssg-pane-border: #cbd5e1;
     --ssg-pane-shadow-left: 6px 0 8px -6px rgba(15, 23, 42, 0.35);
@@ -354,6 +357,7 @@
     /* 影(ダークでは黒ベースで深めに) */
     --ssg-root-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     --ssg-panel-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    --ssg-touch-sheet-bg: color-mix(in srgb, #000000 38%, var(--ssg-panel-bg));
     --ssg-popover-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
     --ssg-overlay-chip-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     /* ピン留めペイン */
@@ -5474,6 +5478,7 @@
   .ssg-filter-popover,
   .ssg-select-editor-popover,
   .ssg-popover,
+  .ssg-touch-panel,
   .ssg-toolpanel {
     pointer-events: auto;
   }
@@ -7173,5 +7178,377 @@
       min-height: 36px;
       padding: 0 10px;
       font-size: 12.5px;
+    }
+  }
+
+  /* ── タッチ操作(touch。2.10.0) ──
+     つまみの層と、長押しのバー / シートです。要素と置き場所(left / top / transform / 幅)は core の touchController と
+     touchMenuPanels が書き、ここは見た目と当たり判定だけを決めます。touch を書かない表にはどの要素も付きません。 */
+  /* 長押しで iOS のリンクや画像の吹き出しを出しません(文字の選択は .ssg-body-cell の user-select: none で止まっている)。 */
+  .ssg-root--touch .ssg-scroll-container {
+    -webkit-touch-callout: none;
+  }
+  /* 層は本体の中身と同じ大きさで、つまみのほかは押せません。列見出しと合計行(z 6 / 7)より上、浮くバー類(z 9〜)より下。 */
+  .ssg-touch-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    min-width: 100%;
+    min-height: 100%;
+    overflow: clip;
+    pointer-events: none;
+    z-index: 8;
+  }
+  .ssg-touch-handle-row {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 0;
+  }
+  .ssg-touch-handle-anchor {
+    top: 0;
+    width: 0;
+    height: 0;
+  }
+  /* 押せる範囲は 44px 四方(見える印は 16px)。指で引いている間に表をスクロールさせません。 */
+  .ssg-touch-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 44px;
+    height: 44px;
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* 印の中心の位置は core が transform で書くので、中心が原点に来るように置きます。 */
+  .ssg-touch-handle-mark {
+    position: absolute;
+    top: -8px;
+    left: -8px;
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 2px solid var(--ssg-cell-bg);
+    border-radius: 50%;
+    background-color: var(--ssg-accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  }
+  .ssg-touch-handle--fill .ssg-touch-handle-mark {
+    border-radius: 4px;
+  }
+  /* 指で触っている間は、小さなフィルハンドルの代わりにフィル用のつまみ(左下)を出します。 */
+  .ssg-shell[data-ssg-touch] > .ssg-scroll-container > .ssg-inner-row .ssg-fill-handle {
+    visibility: hidden;
+  }
+
+  /* 長押しのバー(選択のすぐ上)と、下からのシート。 */
+  .ssg-touch-panel {
+    position: fixed;
+    z-index: 1000;
+    box-sizing: border-box;
+    color: var(--ssg-panel-text-strong);
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+  }
+  .ssg-touch-panel button {
+    margin: 0;
+    border: none;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .ssg-touch-panel button:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: -2px;
+  }
+  .ssg-touch-icon {
+    display: block;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  @keyframes ssg-touch-bar-in {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .ssg-touch-bar {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding: 0 4px;
+    border-radius: 23px;
+    background-color: color-mix(in srgb, var(--ssg-panel-bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow:
+      0 8px 28px rgba(0, 0, 0, 0.24),
+      0 0 0 0.5px var(--ssg-panel-border);
+    animation: ssg-touch-bar-in var(--ssg-motion-fast) cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+  .ssg-touch-bar .ssg-touch-bar-item {
+    position: relative;
+    flex: none;
+    min-height: 46px;
+    padding: 0 13px;
+    font-size: 15px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .ssg-touch-bar-item + .ssg-touch-bar-item::before {
+    content: '';
+    position: absolute;
+    top: 13px;
+    bottom: 13px;
+    left: 0;
+    width: 1px;
+    background-color: var(--ssg-panel-separator);
+  }
+  .ssg-touch-bar .ssg-touch-bar-more {
+    display: flex;
+    align-items: center;
+    padding: 0 11px;
+  }
+  .ssg-touch-bar-more .ssg-touch-icon,
+  .ssg-touch-sheet-close .ssg-touch-icon {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2.2;
+  }
+  .ssg-touch-panel button:active {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+
+  /* シート。選んだセルが見えたままになるよう、高さは画面の一部だけにし(core の resolveTouchSheetSize)、表のほうを上へ
+     ずらします(.ssg-shell の translate と clip-path)。 */
+  @keyframes ssg-touch-sheet-in {
+    from {
+      translate: 0 100%;
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+  .ssg-touch-sheet {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 26px 26px 0 0;
+    background-color: var(--ssg-touch-sheet-bg);
+    box-shadow: 0 -6px 32px rgba(0, 0, 0, 0.22);
+    animation: ssg-touch-sheet-in var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .ssg-touch-sheet--pulling {
+    animation: none;
+  }
+  .ssg-root--touch .ssg-shell {
+    transition:
+      translate var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1),
+      clip-path var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .ssg-touch-sheet-head {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 16px 10px 20px;
+    touch-action: none;
+  }
+  /* 下へ引ける印。 */
+  .ssg-touch-sheet-head::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background-color: var(--ssg-panel-text-muted);
+    opacity: 0.45;
+  }
+  .ssg-touch-sheet-title {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ssg-touch-sheet-heading,
+  .ssg-touch-sheet-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ssg-touch-sheet-heading {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .ssg-touch-sheet-detail {
+    margin-top: 1px;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-close {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--ssg-panel-text) 12%, transparent);
+    color: var(--ssg-panel-text-muted);
+  }
+  /* 見える丸は 32px のまま、押せる範囲を 44px に。 */
+  .ssg-touch-sheet-close::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  .ssg-touch-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  .ssg-touch-sheet-body > * {
+    flex: none;
+  }
+  .ssg-touch-sheet-quick,
+  .ssg-touch-sheet-history {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-quick-item,
+  .ssg-touch-sheet .ssg-touch-sheet-history-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    background-color: var(--ssg-panel-bg);
+    text-align: center;
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-quick-item {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 66px;
+    padding: 8px 4px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-history-item {
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .ssg-touch-sheet-quick-item .ssg-touch-icon,
+  .ssg-touch-sheet-history-item .ssg-touch-icon {
+    color: var(--ssg-panel-accent);
+  }
+  .ssg-touch-sheet-group {
+    overflow: hidden;
+    border-radius: 20px;
+    background-color: var(--ssg-panel-bg);
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 50px;
+    box-sizing: border-box;
+    padding: 10px 18px;
+    font-size: 16px;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .ssg-touch-sheet-item + .ssg-touch-sheet-item::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 18px;
+    left: 18px;
+    height: 1px;
+    background-color: var(--ssg-panel-separator);
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-item--danger {
+    color: var(--ssg-danger);
+  }
+  .ssg-touch-sheet-item-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    color: var(--ssg-panel-text-sub);
+  }
+  .ssg-touch-sheet-item--danger .ssg-touch-sheet-item-icon {
+    color: inherit;
+  }
+  .ssg-touch-sheet-item-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ssg-touch-sheet-label {
+    padding: 12px 18px 4px;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-touch-sheet .ssg-touch-sheet-quick-item:active,
+  .ssg-touch-sheet .ssg-touch-sheet-history-item:active,
+  .ssg-touch-sheet .ssg-touch-sheet-item:active {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-touch-panel button:disabled {
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text-disabled);
+    cursor: default;
+  }
+  .ssg-touch-panel button:disabled .ssg-touch-icon {
+    color: inherit;
+  }
+  /* ハイコントラスト(forced-colors)では地の色と影が消えるので、線でかたちを残します。 */
+  @media (forced-colors: active) {
+    .ssg-touch-handle-mark {
+      background-color: Highlight;
+    }
+    .ssg-touch-bar,
+    .ssg-touch-sheet,
+    .ssg-touch-sheet-group,
+    .ssg-touch-sheet .ssg-touch-sheet-quick-item,
+    .ssg-touch-sheet .ssg-touch-sheet-history-item {
+      border: 1px solid CanvasText;
     }
   }

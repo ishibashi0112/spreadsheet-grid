@@ -28,13 +28,14 @@ export type TouchGeometry<T extends object> = {
   leftPaneTotalWidth: number;
   rightPaneTotalWidth: number;
   totalScrollWidth: number;
-  // 見えている所の大きさ(スクロールバーを除く)。
+  // 見えている所の大きさ(スクロールバーを除く)。高さは、view スライスと同じで、下端に固定する行(footerHeight)に隠れる分も除く。
   viewportWidth: number;
   viewportHeight: number;
 };
 
 export type TouchHandleName = 'start' | 'end' | 'fill';
-export type TouchHandlePoint = { pane: ColumnPane; x: number; y: number };
+// width / height は角のセルの大きさ(角が隠れていてもセルが見えているときに、見えている端へ寄せるため)。
+export type TouchHandlePoint = { pane: ColumnPane; x: number; y: number; width: number; height: number };
 
 // 右の固定列のペインの左端(見えている所の左端から)。列が少なく表が見えている幅より狭いときは、中央の列のすぐ右。
 const rightPaneLeft = <T extends object>(geometry: TouchGeometry<T>): number =>
@@ -44,19 +45,20 @@ const columnEdge = <T extends object>(
   geometry: TouchGeometry<T>,
   col: number,
   edge: 'start' | 'end',
-): { pane: ColumnPane; x: number } | null => {
+): { pane: ColumnPane; x: number; width: number } | null => {
   const single = computeSinglePaneColumnExtent(geometry.paneLayout, col);
   if (single === null) {
     return null;
   }
   const local = single.extent[edge];
+  const { width } = single.extent;
   if (single.pane === 'left') {
-    return { pane: 'left', x: geometry.leftLeadingWidth + local };
+    return { pane: 'left', x: geometry.leftLeadingWidth + local, width };
   }
   if (single.pane === 'right') {
-    return { pane: 'right', x: rightPaneLeft(geometry) + geometry.rightLeadingWidth + local };
+    return { pane: 'right', x: rightPaneLeft(geometry) + geometry.rightLeadingWidth + local, width };
   }
-  return { pane: 'center', x: geometry.leftPaneTotalWidth + geometry.centerLeadingWidth + local };
+  return { pane: 'center', x: geometry.leftPaneTotalWidth + geometry.centerLeadingWidth + local, width };
 };
 
 // 行の上端 / 下端(展開行の帯は含まない)の、表の中身の座標。
@@ -78,7 +80,13 @@ export const resolveTouchHandlePoint = <T extends object>(
     return null;
   }
   const column = columnEdge(geometry, handle === 'end' ? range.c1 : range.c0, handle === 'end' ? 'end' : 'start');
-  return column === null ? null : { ...column, y: rowEdge(geometry, row, handle === 'start' ? 'start' : 'end') };
+  return column === null
+    ? null
+    : {
+        ...column,
+        y: rowEdge(geometry, row, handle === 'start' ? 'start' : 'end'),
+        height: geometry.rowMetrics.cellHeight(row),
+      };
 };
 
 // つまみの押せる箱(44 × 44px)の、角からの位置。角のセルの中には 5px ぐらいしか入れません(セルを押せるように)。
@@ -95,41 +103,66 @@ const HANDLE_DOT_MARGIN = 9;
 // 角がちょうど端にあるときの計算の誤差。
 const EDGE_TOLERANCE = 1;
 
+// 角が隠れていても、角のセルがこれだけ(低い行や狭い列は半分)見えていれば、見えている端につまみを出します(狭い画面では、押したセルの右の端が画面の外や
+//   右の固定列の下にあることが多い)。
+const HANDLE_MIN_CELL_VISIBLE = 24;
 export type TouchHandleLayout = {
   // 箱の左上と丸の中心(どちらも角からのずれ)。
   boxX: number;
   boxY: number;
   dotX: number;
   dotY: number;
+  // 角が隠れているときに、見えている端へ寄せた分(当たり判定の基準も同じだけ寄せる)。
+  shiftX: number;
+  shiftY: number;
 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), Math.max(min, max));
 
-// 今のスクロールの位置でのつまみの置き方。見出し・固定した列・合計行の下に隠れた角なら null(出さない)。
+// 1 つの向きでの角の位置。edge = 角の位置、size = 角のセルの大きさ、isEnd = 角がセルの終わりの側か、[min, max] = 見えている所。
+//   見えていればそのまま、セルが途中まで見えていれば見えている端、隠れていれば null。
+const resolveVisibleEdge = (edge: number, size: number, isEnd: boolean, min: number, max: number): number | null => {
+  if (edge >= min - EDGE_TOLERANCE && edge <= max + EDGE_TOLERANCE) {
+    return edge;
+  }
+  const visible = isEnd ? max - (edge - size) : edge + size - min;
+  const isPastOwnSide = isEnd ? edge > max : edge < min;
+  return isPastOwnSide && visible >= Math.min(HANDLE_MIN_CELL_VISIBLE, size / 2) ? (isEnd ? max : min) : null;
+};
+
+// 今のスクロールの位置でのつまみの置き方。角のセルが見出し・固定した列・合計行の下に隠れていれば null(出さない)。
 export const resolveTouchHandleLayout = <T extends object>(
   handle: TouchHandleName,
   point: TouchHandlePoint,
   geometry: TouchGeometry<T>,
   scroll: { left: number; top: number },
 ): TouchHandleLayout | null => {
-  const x = point.pane === 'center' ? point.x - scroll.left : point.x;
-  const y = point.y - scroll.top;
-  if (y < geometry.headerHeight - EDGE_TOLERANCE || y > geometry.viewportHeight - geometry.footerHeight + EDGE_TOLERANCE) {
-    return null;
-  }
-  if (
-    point.pane === 'center' &&
-    (x < geometry.leftPaneTotalWidth - EDGE_TOLERANCE || x > rightPaneLeft(geometry) + EDGE_TOLERANCE)
-  ) {
+  const cornerX = point.pane === 'center' ? point.x - scroll.left : point.x;
+  const cornerY = point.y - scroll.top;
+  const x =
+    point.pane === 'center'
+      ? resolveVisibleEdge(cornerX, point.width, handle === 'end', geometry.leftPaneTotalWidth, rightPaneLeft(geometry))
+      : cornerX;
+  const y = resolveVisibleEdge(
+    cornerY,
+    point.height,
+    handle !== 'start',
+    geometry.headerHeight,
+    geometry.viewportHeight,
+  );
+  if (x === null || y === null) {
     return null;
   }
   const offset = HANDLE_BOX_OFFSET[handle];
   const margin = TOUCH_HANDLE_SIZE - HANDLE_MIN_VISIBLE;
+  const screenHeight = geometry.viewportHeight + geometry.footerHeight;
   return {
-    boxX: clamp(x + offset.x, -margin, geometry.viewportWidth - HANDLE_MIN_VISIBLE) - x,
-    boxY: clamp(y + offset.y, -margin, geometry.viewportHeight - HANDLE_MIN_VISIBLE) - y,
-    dotX: clamp(x, HANDLE_DOT_MARGIN, geometry.viewportWidth - HANDLE_DOT_MARGIN) - x,
-    dotY: clamp(y, HANDLE_DOT_MARGIN, geometry.viewportHeight - HANDLE_DOT_MARGIN) - y,
+    boxX: clamp(x + offset.x, -margin, geometry.viewportWidth - HANDLE_MIN_VISIBLE) - cornerX,
+    boxY: clamp(y + offset.y, -margin, screenHeight - HANDLE_MIN_VISIBLE) - cornerY,
+    dotX: clamp(x, HANDLE_DOT_MARGIN, geometry.viewportWidth - HANDLE_DOT_MARGIN) - cornerX,
+    dotY: clamp(y, HANDLE_DOT_MARGIN, screenHeight - HANDLE_DOT_MARGIN) - cornerY,
+    shiftX: x - cornerX,
+    shiftY: y - cornerY,
   };
 };
 
@@ -162,7 +195,7 @@ export const resolveVisibleRangeRect = <T extends object>(
   const toView = (edge: { pane: ColumnPane; x: number }) =>
     edge.pane === 'center' ? clamp(edge.x - scroll.left, geometry.leftPaneTotalWidth, paneRight) : edge.x;
   const toViewY = (row: number, edge: 'start' | 'end') =>
-    clamp(rowEdge(geometry, row, edge) - scroll.top, geometry.headerHeight, geometry.viewportHeight - geometry.footerHeight);
+    clamp(rowEdge(geometry, row, edge) - scroll.top, geometry.headerHeight, geometry.viewportHeight);
   const left = toView(start);
   const top = toViewY(range.r0, 'start');
   return { left, top, right: Math.max(left, toView(end)), bottom: Math.max(top, toViewY(range.r1, 'end')) };

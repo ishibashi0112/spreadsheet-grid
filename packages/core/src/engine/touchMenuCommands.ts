@@ -8,6 +8,7 @@ import { formatCellText } from '../logic/cellText';
 import { findViewRowIndexByKey } from '../logic/detailRow';
 import { createDataRowNumberer } from '../logic/gridBarSummary';
 import { toRangeRects, type RangeRect } from '../logic/multiRangeSelection';
+import { resolveVisibleRangeRect, type TouchGeometry } from '../logic/touchHandles';
 import {
   buildTouchMenu,
   describeTouchTarget,
@@ -15,6 +16,7 @@ import {
   type TouchLocaleText,
   type TouchMenuContent,
   type TouchQuickAction,
+  type TouchRect,
 } from '../logic/touchMenu';
 import type {
   GridColumn,
@@ -24,6 +26,7 @@ import type {
   GridContextMenuParams,
   RowModel,
 } from '../model/gridTypes.unbound';
+import { createScrollPointMapper } from '../utils/scrollPointMapper';
 
 type ExpandItem = (name: GridContextMenuItemName) => GridContextMenuItem[];
 
@@ -187,4 +190,23 @@ export const createTouchMenuAnchor = <T extends object,>(
     }
     return last.range;
   };
+};
+
+// メニューが指す範囲の、見えている所(画面の座標)。バーとシートの置き場所の基準です。
+export const readTouchAnchorRect = <T extends object,>(
+  range: RangeRect | null,
+  geometry: TouchGeometry<T>,
+  scroller: HTMLElement | null,
+): TouchRect | null => {
+  if (range === null || scroller === null) {
+    return null;
+  }
+  const rect = resolveVisibleRangeRect(range, geometry, { left: scroller.scrollLeft, top: scroller.scrollTop });
+  if (rect === null) {
+    return null;
+  }
+  const toScreen = createScrollPointMapper(scroller);
+  const start = toScreen(rect.left, rect.top);
+  const end = toScreen(rect.right, rect.bottom);
+  return { left: start.x, top: start.y, right: end.x, bottom: end.y };
 };

@@ -49,6 +49,8 @@ export const POPUP_SELECTOR = new RegExp(
     '\\.ssg-sort-|find-bar|tooltip|drag-ghost|token-probe|token-sync|\\.ssg-ask',
     // 表の上に浮かぶ知らせと道具: 印刷の確かめ・セルの近くの案内・自動調整の札・読み込みの失敗・スクロールの位置
     'print-confirm|grid-notice|autosize-pill|ssrm-error|scroll-hint|custom-scrollbar',
+    // タッチ操作(touch)のつまみ・長押しのバー・シートと、表をずらす動き
+    '\\.ssg-touch-|root--touch',
   ].join('|'),
 );
 

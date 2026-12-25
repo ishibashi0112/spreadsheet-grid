@@ -39,6 +39,8 @@ export const useCellContextMenuHost = <T extends object,>(
   return {
     isContextMenuOpen,
     openContextMenu,
+    contextMenuState,
+    contextMenuRef,
     contextMenuParams: contextMenuState?.params ?? null,
     closeContextMenu,
     // コンテキストメニュー popover の描画です(portal で body 直下へ出します)。

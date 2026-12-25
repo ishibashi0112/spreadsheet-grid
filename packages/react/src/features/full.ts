@@ -17,6 +17,7 @@ import { conditionalFormatFeature } from './conditionalFormat';
 import { contextMenuFeature } from './contextMenu';
 import { standardContextMenuFeature } from './standardContextMenu';
 import { cellNotesFeature } from './cellNotes';
+import { touchFeature } from './touch';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -78,6 +79,7 @@ export const fullGridFeatures = {
   contextMenu: contextMenuFeature,
   standardContextMenu: standardContextMenuFeature,
   cellNotes: cellNotesFeature,
+  touch: touchFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,
   motionExtras: motionExtrasFeature,

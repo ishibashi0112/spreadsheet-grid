@@ -52,6 +52,8 @@ export const useGridPointerInteractions = <T extends object,>(args: UseGridPoint
     handleColumnHeaderPointerDown: controller.handleColumnHeaderPointerDown,
     // 追加(1.6.0 / 列見出しの多段化): グループの見出しを押したとき(中の列をまとめて選ぶ)。
     handleColumnGroupHeaderPointerDown: controller.handleColumnGroupHeaderPointerDown,
+    startHandleDrag: controller.startHandleDrag,
+    cancelPendingTouchTap: controller.cancelPendingTouchTap,
     handleColumnHeaderPointerEnter: controller.handleColumnHeaderPointerEnter,
   };
 };

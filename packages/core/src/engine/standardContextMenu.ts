@@ -140,6 +140,9 @@ export type StandardContextMenuState = {
   activeCell: CellCoord | null;
   // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 selection より前)。
   extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
+  // 追加(2.10.0 / タッチ操作): クリップボードを読めなかったときの案内の文(省くと「Ctrl+V で貼り付けてください」。
+  //   指の長押しで開いたメニューでは、キーボードが無いので別の文にします)。
+  pasteFailedText?: string | undefined;
 };
 
 // 選んだ範囲の行(グリッドの中の番号)。列の選択は行を決めないので null(対象の行だけ)。
@@ -825,7 +828,7 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
           const column = failed.orderedColumns[cell.col];
           const anchor =
             rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
-          showGridNotice(root, anchor, formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
+          showGridNotice(root, anchor, state.pasteFailedText ?? formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
         };
         return [
           action({

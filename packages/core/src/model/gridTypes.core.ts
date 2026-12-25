@@ -7708,6 +7708,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * @defaultValue —(無効)
    */
   fillHandle?: boolean | FillHandleOptions<T, F> | undefined;
+  // ── 追加(2.10.0 / タッチ操作): スマホやタブレットの指の操作 ──
+  //   指で触れる端末でだけ中身を後から読みます(マウスだけの PC では読まない)。
+  touch?: boolean | undefined;
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──
   //   true で先頭にドラッグハンドル列(幅 28px の合成列。左固定列があれば左ペイン)を挿入し、
   //   ハンドルを掴んで行を上下へ動かせます(既定 false)。確定時は onRowsChange へ「移動後の

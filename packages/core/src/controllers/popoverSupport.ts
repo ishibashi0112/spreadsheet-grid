@@ -217,6 +217,15 @@ export const createPanelResizeWatch = (onResize: () => void): PanelResizeWatch =
   };
 };
 
+// 追加(2.10.0 / タッチ操作): 横に並ぶメニュー(長押しのバー。aria-orientation="horizontal")では、← / → も前 / 次の項目です。
+const resolveMenuKey = (panel: HTMLElement, key: string): string => {
+  if ((key !== 'ArrowLeft' && key !== 'ArrowRight') || panel.getAttribute('aria-orientation') !== 'horizontal') {
+    return key;
+  }
+  const isRtl = window.getComputedStyle(panel).direction === 'rtl';
+  return (key === 'ArrowRight') === isRtl ? 'ArrowUp' : 'ArrowDown';
+};
+
 export const handleMenuKeyNavigation = (
   panel: HTMLElement,
   event: KeyboardEvent,
@@ -229,7 +238,7 @@ export const handleMenuKeyNavigation = (
   if (focusInside && !active.matches(itemSelector)) {
     return false;
   }
-  const key = event.key;
+  const key = resolveMenuKey(panel, event.key);
   if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
     event.preventDefault();
     const items = findMenuItems(panel, itemSelector);
