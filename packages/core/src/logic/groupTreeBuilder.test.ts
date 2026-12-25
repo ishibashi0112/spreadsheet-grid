@@ -34,6 +34,15 @@ const makeRows = (count: number, random: () => number): Row[] =>
   }));
 
 describe('createGroupTreeBuilder', () => {
+  it('文字の形を持たないオブジェクトの配列も、見出しの文字で分ける(2.9.0 の見直し)', () => {
+    const rows = [['田中'], ['佐藤'], ['田中'], ['田中', '佐藤']].map(
+      (names, i): Row => ({ area: names.map((name) => ({ name })), line: '', qty: 1, price: 1, memo: String(i) }),
+    );
+    const groups = [col('area', { rowGroup: true, groupLabel: ({ value }) => (value as { name: string }[]).map(({ name }) => name).join('、') })];
+    const tree = buildGroupTree(rows, createSourceOrder(rows.length), groups, [], []);
+    expect(tree.roots.map((node) => Array.from(node.leafSourceIndexes))).toEqual([[0, 2], [1], [3]]);
+  });
+
   it.each([
     ['並べ替えなし', []],
     ['集計値の順', [{ columnKey: 'qty', direction: 'desc' }, { columnKey: 'price', direction: 'asc' }]],

@@ -43,9 +43,15 @@ import { setCellValue } from '../utils/permissions';
 declare const process: { env: { NODE_ENV?: string } };
 
 // 追加(2.9.0): getRows の応答の形を確かめます(違えば投げる = 読み込みの失敗として扱う)。
-const assertBlockResult = (result: { rows: unknown; totalRowCount: unknown } | null | undefined): void => {
-  if (Array.isArray(result?.rows) && result.totalRowCount !== null && Number(result.totalRowCount) >= 0) {
-    return;
+//   0 件のときの rows は null / undefined でもよいことにします(0 件を null で返すサーバーがあり、これまでも空の表になっていた)。
+const readBlockRows = <T extends object,>(result: { rows: T[]; totalRowCount: number } | null | undefined): T[] => {
+  if (result != null && result.totalRowCount !== null && Number(result.totalRowCount) >= 0) {
+    if (Array.isArray(result.rows)) {
+      return result.rows;
+    }
+    if (result.rows == null && Number(result.totalRowCount) === 0) {
+      return [];
+    }
   }
   throw new TypeError(
     '[spreadsheet-grid] dataSource.getRows の応答は { rows: 行の配列, totalRowCount: 数 } の形で返してください。 / ' +
@@ -390,13 +396,13 @@ export const createServerSideRowModel = <T extends object,>(
         // 追加(2.9.0 / 2.8.0 の総点検「より良くできる所」3): 形の違う応答(rows が配列でない・totalRowCount が数でない)は、読み込みの
         //   失敗として扱います(エラーのバー + 再試行 + onServerSideLoadError)。これまでは例外が黙って捨てられ、読み込み中の
         //   骨組みのまま理由が分かりませんでした。
-        assertBlockResult(result);
+        const blockRows = readBlockRows(result);
         inFlight.delete(blockIndex);
         // 件数が増えただけ(末尾に行が足されていく表)なら、読んだ行はそのままなので替えません。
         if (cache.hasBlock(blockIndex) || result.totalRowCount < rowCount) {
           markRowsChanged();
         }
-        cache.setBlock(blockIndex, result.rows);
+        cache.setBlock(blockIndex, blockRows);
         staleBlocks.delete(blockIndex);
         staleReceived = true;
         if (failedBlocks.delete(blockIndex)) {
@@ -644,10 +650,13 @@ export const createServerSideRowModel = <T extends object,>(
         //   新しい書き込みの保存中の印が消えていた)。
         if (process.env.NODE_ENV !== 'production' && args.rowKeyGetter !== undefined) {
           const { rowKeyGetter } = args;
+          // 並びが違うと言えるのは、同じ回のほかの行のキーが返ったときだけです(キーの列を編集した・一部の項目だけの行を返した
+          //   ときもキーは違って見えるが、並びは合っている)。
+          const writtenKeys = new Set(writes.map((write) => write.rowKey));
           writes.forEach((write, index) => {
             const serverRow = confirmedRows?.[index];
             const serverKey = serverRow === undefined || serverRow === null ? write.rowKey : rowKeyGetter(serverRow, write.viewIndex);
-            if (serverKey !== write.rowKey) {
+            if (serverKey !== write.rowKey && writtenKeys.has(serverKey)) {
               warnServerRowOrder(write.rowKey, serverKey);
             }
           });

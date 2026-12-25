@@ -203,6 +203,7 @@ import {
   isControlColumnKey,
   isDetailRowExpandable,
   isInsideDetailCardOf,
+  isForeignEventOf,
   isInsideNestedGridOf,
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
@@ -6825,6 +6826,11 @@ export function useGridShell<T extends object>({
   });
   const handleShellKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      // 追加(2.9.0 / V4-05): 中に置いた別のグリッドへのキーには反応しません。
+      //   ポップアップを出していないのに外側の要素から届いたキー(中の表のポップアップなど)も同じです。
+      if (isAnyGridPopupOpen ? isInsideNestedGridOf(event.currentTarget, event.target) : isForeignEventOf(event.currentTarget, event.target)) {
+        return;
+      }
       // 追加(1.21.0 / 印刷): printShortcut の表は、表の中(エディタを含む)の Ctrl+P / ⌘P で表を印刷します(IME の変換中は除く)。
       if (printShortcutKey && !event.nativeEvent.isComposing && printShortcutKey(event.nativeEvent)) {
         event.preventDefault();
@@ -6835,10 +6841,6 @@ export function useGridShell<T extends object>({
         } else {
           void gridApi.handle.print();
         }
-        return;
-      }
-      // 追加(2.9.0 / V4-05): 中に置いた別のグリッドへのキーには反応しません。
-      if (isInsideNestedGridOf(event.currentTarget, event.target)) {
         return;
       }
       if (!isAnyGridPopupOpen) {

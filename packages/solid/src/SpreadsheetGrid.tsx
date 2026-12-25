@@ -136,6 +136,7 @@ import {
   isControlColumnKey,
   isDetailRowExpandable,
   isInsideDetailCardOf,
+  isForeignEventOf,
   isInsideNestedGridOf,
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
@@ -4452,6 +4453,12 @@ function GridShellBody<T extends object>(
   //   変更(後から読む入口 段 5): 判定は押したときの機能セットから読みます。
   const printPart = featureOf('print');
   const handleShellKeyDown = (event: KeyboardEvent) => {
+    // 中に置いた別のグリッドへのキーには反応しません(V4-05。React 版と同じ)。
+    //   ポップアップを出していないのに外側の要素から届いたキー(中の表のポップアップなど)も同じです。
+    const isForeign = untrack(isAnyGridPopupOpen) ? isInsideNestedGridOf : isForeignEventOf;
+    if (event.currentTarget instanceof Element && isForeign(event.currentTarget, event.target)) {
+      return;
+    }
     // 追加(1.21.0 / 印刷): printShortcut の表は、表の中(エディタを含む)の Ctrl+P / ⌘P で表を印刷します(IME の変換中は除く)。
     const printShortcutKey = untrack(printPart)?.isPrintShortcutEvent;
     if (printShortcutKey && props.printShortcut === true && !event.isComposing && printShortcutKey(event)) {
@@ -4463,10 +4470,6 @@ function GridShellBody<T extends object>(
       } else {
         void engine.gridApi.handle.print();
       }
-      return;
-    }
-    // 中に置いた別のグリッドへのキーには反応しません(V4-05。React 版と同じ)。
-    if (event.currentTarget instanceof Element && isInsideNestedGridOf(event.currentTarget, event.target)) {
       return;
     }
     // ポップアップを出している間はグリッドのキー操作を止めます(React 版と同じ)。

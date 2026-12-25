@@ -2,6 +2,7 @@
 //   保存が失敗したときの回帰テストです。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServerSideRowModel, SERVER_SIDE_WRITE_WAIT_MS } from './serverSideRowModel';
+import { resetUsageWarnings } from '../logic/usageWarnings';
 import type { ServerSideDataSource, ServerSideUpdateRowsParams } from '../model/gridTypes.unbound';
 
 type Row = { id: number; a: string; b: string };
@@ -413,5 +414,38 @@ describe('DF-09: 上書き済みの変更の保存が失敗しても知らせな
     expect(model.getSnapshot().rowModel.getRow(3)).toEqual({ id: 3, a: 'a0', b: 'b0' });
     expect(model.getSnapshot().rowModel.getRow(4)).toEqual({ id: 4, a: 'a2', b: 'b0' });
     model.dispose();
+  });
+
+  // 追加(2.9.0 の見直し): キーの列を編集した・一部の項目だけの行を返したときは、並びの違いとは言えないので知らせません。
+  it('updateRows の並びの警告は、同じ回のほかの行が返ったときだけ出す', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const save = async (respond: (rows: Row[]) => Row[]) => {
+      resetUsageWarnings();
+      warn.mockClear();
+      const args = {
+        dataSource: {
+          initialRowCount: 3,
+          getRows: async () => ({ rows: [0, 1, 2].map((id) => ({ id, a: 'a0', b: 'b0' })), totalRowCount: 3 }),
+          updateRows: async ({ updates }: ServerSideUpdateRowsParams<Row>) => ({ rows: respond(updates.map(({ row }) => row)) }),
+        },
+        rowKeyGetter: (row: Row) => row.id,
+        query: {},
+        queryKey: 'q',
+      };
+      const model = createServerSideRowModel<Row>(args);
+      model.update(args);
+      model.requestRange(0, 3);
+      vi.runAllTimers();
+      await flush();
+      expect(model.applyCellEdits([{ viewIndex: 0, column: colA, value: 'x' }, { viewIndex: 1, column: colA, value: 'y' }])).toBe(2);
+      await flush();
+      model.dispose();
+      return warn.mock.calls.length;
+    };
+    expect(await save((rows) => rows)).toBe(0);
+    expect(await save((rows) => rows.map((row) => ({ ...row, id: row.id + 100 })))).toBe(0);
+    expect(await save((rows) => rows.map(({ a }) => ({ a }) as Row))).toBe(0);
+    expect(await save((rows) => [...rows].reverse())).toBe(1);
+    warn.mockRestore();
   });
 });

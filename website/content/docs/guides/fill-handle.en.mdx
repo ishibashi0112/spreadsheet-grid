@@ -66,7 +66,7 @@ It's decided per column (when dragging up or down) / per row (when dragging left
 | `'1.50', '1.75'` (strings) | Series | `'2.00', '2.25' …` (stay strings; decimal places match the most in the originals) |
 | `2026-11-02` | Series | `2026-11-03, 2026-11-04 …` (keeps the format) |
 | `2026-01-15, 2026-02-15` | Series | `2026-03-15, 2026-04-15 …` (monthly when the day is the same) |
-| `2026-01-31, 2026-02-28` | Series | `2026-03-31, 2026-04-30 …` (month ends stay month ends; when only the short month falls on its last day, as in `2026-01-30, 2026-02-28`, the next is `2026-03-30`. Since 2.9.0) |
+| `2026-01-31, 2026-02-28` | Series | `2026-03-31, 2026-04-30 …` (month ends stay month ends; when only the short month falls on its last day, as in `2026-01-30, 2026-02-28`, the next is `2026-03-30`; when the day is the same, as in `2026-04-30, 2026-06-30`, that day is kept: `2026-08-30`. Since 2.9.0) |
 | `月` / `Mon` / `1月` / `Jan` | Series | `火, 水 …` / `Tue, Wed …` / `2月, 3月 …` (wraps around) |
 | `LOT-001` | Series | `LOT-002, LOT-003 …` (keeps the zero-padding width) |
 | `第1回` ("No. 1" in Japanese) | Series | `第2回, 第3回 …` (since 2.9.0) |

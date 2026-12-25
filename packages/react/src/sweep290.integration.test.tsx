@@ -139,6 +139,59 @@ describe('2.8.0 の総点検の軽い所見', () => {
     expect(state.calls).toBe(0);
   });
 
+  it('V4-05: 中に置いた別の表を押しても、外の表は選択・編集・通知をしない', async () => {
+    const onCellClick = vi.fn();
+    const onCellDoubleClick = vi.fn();
+    const onActiveCellChange = vi.fn();
+    const { state, run, view } = mount(rowsOf(2), {
+      rowHeight: 200,
+      onCellClick,
+      onCellDoubleClick,
+      onActiveCellChange,
+      columns: [
+        columns[0],
+        {
+          key: 'b',
+          title: 'B',
+          width: 400,
+          renderCell: ({ rowIndex }) =>
+            rowIndex === 0 ? (
+              <div id="inner">
+                <SpreadsheetGrid<Row>
+                  rows={rowsOf(1)}
+                  columns={[columns[0], { key: 'b', title: 'B', width: 100, editable: true, editor: { type: 'select', options: [{ value: 'x', label: 'X' }] } }]}
+                  onRowsChange={() => {}}
+                  rowKeyGetter={(row) => row.id}
+                  height={100}
+                />
+              </div>
+            ) : null,
+        },
+      ],
+    });
+    run((grid) => grid.setActiveCell({ row: 1, col: 0 }));
+    onActiveCellChange.mockClear();
+    const cell = view.container.querySelector('#inner .ssg-body-cell') as HTMLElement;
+    const press = (target: HTMLElement) => {
+      fireEvent.pointerDown(target, { button: 0, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.pointerUp(target, { button: 0, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.click(target);
+      fireEvent.doubleClick(target);
+    };
+    press(cell);
+    expect(onActiveCellChange).not.toHaveBeenCalled();
+    // 中の表の候補の一覧(body の下に出る)を押しても同じです。
+    fireEvent.doubleClick(view.container.querySelector('#inner .ssg-body-cell[data-ssg-col-key="b"]') as HTMLElement);
+    await wait(50);
+    const option = document.querySelector('[role="option"]') as HTMLElement;
+    expect(option).not.toBeNull();
+    press(option);
+    expect(onActiveCellChange).not.toHaveBeenCalled();
+    expect(onCellClick).not.toHaveBeenCalled();
+    expect(onCellDoubleClick).not.toHaveBeenCalled();
+    expect(state.calls).toBe(0);
+  });
+
   it('通知の中の例外で表は外れず、例外はブラウザへ渡る', async () => {
     const reported = vi.fn();
     vi.stubGlobal('reportError', reported);
@@ -189,6 +242,18 @@ describe('2.8.0 の総点検の軽い所見', () => {
     await wait(300);
     expect(onServerSideLoadError).toHaveBeenCalled();
     expect(String(onServerSideLoadError.mock.calls[0][0])).toContain('totalRowCount');
+  });
+
+  it('0 件の応答の rows が null でも、読み込みの失敗にせず空の表にする', async () => {
+    const onServerSideLoadError = vi.fn();
+    mount([], {
+      rowModelType: 'serverSide',
+      dataSource: { getRows: async () => ({ rows: null, totalRowCount: 0 }) as never },
+      onServerSideLoadError,
+    } as Partial<SpreadsheetGridProps<Row>>);
+    await wait(300);
+    expect(onServerSideLoadError).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('.ssg-body-cell')).toHaveLength(0);
   });
 
   it('オブジェクトの列の行グループは、セルに出ている文字で分ける', () => {
@@ -255,5 +320,35 @@ describe('2.8.0 の総点検の軽い所見', () => {
     start(null)();
     await wait(60);
     expect(notice()).toBe('');
+  });
+
+  it('エディタの種類が替わって編集を取り消したときの案内は、打ちかけがあったときだけ出す', async () => {
+    const notice = () => document.querySelector('.ssg-grid-notice')?.textContent ?? '';
+    const change = async (typed: string | null) => {
+      const { run, set } = mount(rowsOf(3), {
+        columns: [
+          {
+            key: 'a',
+            title: 'A',
+            width: 100,
+            editorForRow: (row) => (row.g === 'flag' ? { type: 'checkbox' } : { type: 'text' }),
+          },
+          columns[1],
+        ],
+      });
+      run((grid) => grid.setActiveCell({ row: 1, col: 0 }));
+      run((grid) => grid.startEditing());
+      if (typed !== null) {
+        fireEvent.change(document.querySelector('.ssg-cell-editor-input') as Element, { target: { value: typed } });
+      }
+      act(() => set((rows) => rows.map((row) => (row.id === '2' ? { ...row, g: 'flag' } : row))));
+      expect(document.querySelector('.ssg-cell-editor-input')).toBeNull();
+      await wait(60);
+    };
+    await change(null);
+    expect(notice()).toBe('');
+    cleanup();
+    await change('打ちかけ');
+    expect(notice()).toContain('入力を取り消しました');
   });
 });

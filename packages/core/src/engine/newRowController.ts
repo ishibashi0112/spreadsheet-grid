@@ -244,6 +244,7 @@ export const createNewRowController = <T extends object,>(): NewRowController<T>
       // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号をそのまま。
       pageStart: base.pageStart,
       pageHasMore: base.pageHasMore,
+      loaded: base.loaded,
       // 追加(大量行の速さ / P3-02): 入力行は getRow が undefined(集計に入らない)なので、元の行と順はそのまま渡せます。
       flatSource: base.flatSource,
       newRow: access(index),

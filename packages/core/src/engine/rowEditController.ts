@@ -2138,6 +2138,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       getRemovedRow: base.getRemovedRow,
       pageStart: base.pageStart,
       pageHasMore: base.pageHasMore,
+      loaded: base.loaded,
       newRow: base.newRow,
     };
     wrapped = { base, draftKey, model };

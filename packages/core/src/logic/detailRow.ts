@@ -78,6 +78,16 @@ export const isInsideNestedGridOf = (root: Element, target: EventTarget | null):
   return grid !== null && grid !== root && root.contains(grid);
 };
 
+// 追加(2.9.0 の見直し / V4-05): セル(element)に届いたイベントが、そのセルの操作ではないか。中に置いた別のグリッドの中のほか、
+//   セルの外に描いた部品(中の表の候補の一覧・列のフィルター、renderCell の中の部品のメニューなど)からのものです。React と Solid は
+//   Portal の中のイベントを部品の親へ伝えるので、DOM ではセルの外の要素でもここへ届きます(外側の表がフォーカスを取り、中の表の
+//   候補を選べなかった)。
+export const isForeignEventOf = (element: Element, target: EventTarget | null): boolean =>
+  target !== null &&
+  typeof (target as Node).nodeType === 'number' &&
+  // 押した部品が自分の処理で描き直されて外れたとき(isConnected が false)は、セルの操作のままにします。
+  (((target as Node).isConnected && !element.contains(target as Node)) || isInsideNestedGridOf(element, target));
+
 // rowKey → view index の解決キャッシュです(コンポーネントの ref に保持)。
 //   unresolved は「この rowModel では見つからなかったキー」の記録で、同じ rowModel のあいだは
 //   走査を繰り返しません(フィルター除外中のキーで毎レンダー O(n) 走査するのを防ぐ)。

@@ -2725,7 +2725,9 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
   /**
    * 行グルーピングのグループ行の見出しの文字(1.1.0 から)。`'value'` は値の文字(1.0 までと同じ)、
    * `'formatted'` は列の `valueFormatter`(セルと同じ表示名。無ければ値の文字)、
-   * 関数はその返り値(`row` はそのグループの最初の行)。空白のグループは「(空白)」のまま。
+   * 関数はその返り値(`row` はそのグループの最初の行)。値がオブジェクト(`{ id, name }`)の列は、
+   * この見出しの文字(`'value'` のときも `valueFormatter` の文字)でグループを分けます(2.9.0 から)。
+   * 空白のグループは「(空白)」のまま。
    * エクスポートの小計の行の見出しはコピーと同じ規則(`formatClipboardValue`)。
    * 詳細は「値と表示名が別の列」節。
    *
@@ -7263,7 +7265,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 未ロード行 / 合成列)へ移ったときは `null`。行キー・列キー・位置(`rowIndex` / `colIndex`)
    * がすべて同じなら呼ばれない(同じセルへの再設定)。座標が同じでも、
    * ソートなどでその位置の行が変われば呼ばれる(`activeCellFollows: 'row'` では、
-   * 並びが変わってアクティブセルが行に付いて動いただけのときは呼ばれない)。
+   * 並びが変わってアクティブセルが行に付いて動いただけのときは呼ばれない。serverSide
+   * の取り直しでは、行が届くまでの間に `null` で 1 回、届いて付いていったときに 1 回呼ばれる)。
    * 初回マウントでは呼ばれない。通知はペイント後(クリックでは `onCellClick` より先)。
    * インライン関数可。
    */

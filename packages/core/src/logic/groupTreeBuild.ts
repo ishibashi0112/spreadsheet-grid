@@ -62,6 +62,10 @@ const encodeGroupBucket = <T extends object,>(column: GridColumn<T>, raw: unknow
   }
   if (Array.isArray(raw)) {
     const items = [...new Set(raw)].map(encodeScalarBucket).sort();
+    // 追加(2.9.0 の見直し): 要素が文字の形を持たないオブジェクトの配列も、下の 1 つのオブジェクトと同じく見出しの文字で分けます。
+    if (items.includes(`o:${PLAIN_OBJECT_TEXT}`)) {
+      return `a:${resolveGroupLabel(column, raw, row)}`;
+    }
     return `a:${items.join('\u0001')}`;
   }
   const bucket = encodeScalarBucket(raw);
