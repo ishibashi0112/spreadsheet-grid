@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import skill from '../skills/spreadsheet-grid/SKILL.md?raw';
 import reference from '../API_REFERENCE.md?raw';
 import packageJsonText from '../package.json?raw';
+import { checkSkillTable, headingNames, parseHeadings, parseSkillTable } from '../../../scripts/skill-headings.mjs';
 import { standardFeatures } from './features/standard';
 
 // 追加(AI の入口): npm に同梱する Skill(skills/spreadsheet-grid/SKILL.md)が、公開 API とずれていないかを見張ります。
@@ -10,6 +11,7 @@ import { standardFeatures } from './features/standard';
 //   - 本文の `名前` が API_REFERENCE.md に単語として出てくる(prop / メソッド / 型の改名を検出する)
 //   - 本文に並べた standardFeatures の機能が、実際のプリセットの機能と同じ
 //   - 「見出し」が API_REFERENCE.md の見出しにある(AI はこの名前で節を探す)
+//   - 逆に、API_REFERENCE.md の見出しが早見表か載せない一覧(scripts/skill-headings.mjs)にある(機能の載せ忘れを検出する)
 //   - パッケージのパスが exports か同梱ファイルにある
 //   失敗したら Skill を直す(API_REFERENCE.md の見出しや名前を変えたときは Skill も合わせる)。
 const SKILL_DIR = 'spreadsheet-grid';
@@ -33,8 +35,6 @@ const NOT_IN_REFERENCE = new Set(['forwardRef', 'map', 'tsc']);
 // 部分一致だと `ref` が `refreshServerSide` に当たるなどで改名を見逃すため、前後が英数字でない所に出てくるかで見ます。
 const appearsAsWord = (text: string, name: string): boolean =>
   new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(text);
-
-const referenceHeadings = reference.split('\n').filter((line) => /^#{2,3} /.test(line));
 
 describe('同梱の Skill(skills/spreadsheet-grid/SKILL.md)', () => {
   it('frontmatter が Agent Skills の仕様に沿う', () => {
@@ -74,12 +74,29 @@ describe('同梱の Skill(skills/spreadsheet-grid/SKILL.md)', () => {
     expect([...names].sort()).toEqual(Object.keys(standardFeatures).sort());
   });
 
-  it('「見出し」が API_REFERENCE.md の見出しにある', () => {
-    const table = body.slice(body.indexOf('## 5.'), body.indexOf('## 6.'));
-    const names = [...table.matchAll(/「([^」]+)」/g)].map((m) => m[1] ?? '');
-    expect(names.length).toBeGreaterThan(15);
-    const missing = names.filter((name) => !referenceHeadings.some((heading) => heading.includes(name)));
-    expect(missing).toEqual([]);
+  it('早見表の「見出し」が API_REFERENCE.md の見出しにある', () => {
+    expect(parseSkillTable(skill).length).toBeGreaterThan(15);
+    expect(checkSkillTable(skill, reference).unknown).toEqual([]);
+  });
+
+  // 失敗したら: 出た見出しを早見表に足す。載せるまでもない見出しなら、理由を付けて scripts/skill-headings.mjs の一覧へ。
+  it('API_REFERENCE.md の見出しが、早見表か載せない一覧にある', () => {
+    expect(parseHeadings(reference).length).toBeGreaterThan(50);
+    expect(checkSkillTable(skill, reference).missing).toEqual([]);
+  });
+
+  it('載せない一覧の見出しが API_REFERENCE.md にあり、早見表には無い', () => {
+    const { stale, both } = checkSkillTable(skill, reference);
+    expect(stale).toEqual([]);
+    expect(both).toEqual([]);
+  });
+
+  it('見出しの名前は部分一致では比べない', () => {
+    const table = (name: string) => `\n## 5. 表\n| a | b |\n| x | 「${name}」 |\n## 6. 次`;
+    const text = '## 列のグループ(多段)(`columnGroups`)\n### 列\n```sh\n## コードの中\n```\n### 列のグループの幅';
+    expect(headingNames('印刷(`print()` / `printShortcut`)')).toEqual(['印刷(`print()` / `printShortcut`)', '印刷']);
+    expect(checkSkillTable(table('列のグループ'), text).missing).toEqual(['列', '列のグループの幅']);
+    expect(checkSkillTable(table('列のグル'), text).unknown).toEqual(['列のグル']);
   });
 
   it('パッケージのパスが exports か同梱ファイルにある', () => {

@@ -11,6 +11,12 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 同梱の Agent Skill(React 版と Solid 版)の早見表に、載っていなかった機能(条件付き書式・フィルハンドル・列幅の自動調整・IME オンのままの直接入力・セル内検索・CSS トークンなど)を足し、`API_REFERENCE.md` の古い行数の表記を消しました。
+
 ## 2.8.1 — 2026-12-25
 
 ### 修正

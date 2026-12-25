@@ -4,10 +4,12 @@
 //   - frontmatter が Agent Skills の仕様(name はディレクトリ名と同じ英小文字 + ハイフン、description は 1024 字まで)に沿う
 //   - 本文の `名前` が API_REFERENCE.md に単語として出てくる(prop / メソッド / 型の改名を検出する)
 //   - 「見出し」が API_REFERENCE.md の見出しにある(AI はこの名前で節を探す)
+//   - 逆に、API_REFERENCE.md の見出しが早見表か載せない一覧(scripts/skill-headings.mjs)にある(機能の載せ忘れを検出する)
 //   - パッケージのパスが exports か同梱ファイルにある / 同梱の設定(files と build:lib)
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { checkSkillTable, parseHeadings, parseSkillTable } from '../../../scripts/skill-headings.mjs';
 import * as entry from './index';
 // 追加(後から読む入口 段 8): `/lazy` の preloadGridFeatures も Skill に書くので、その入口も見ます。
 import * as lazyEntry from './lazy';
@@ -39,8 +41,6 @@ const NOT_IN_REFERENCE = new Set(['useState', 'useRef', 'createStore', 'createSi
 
 const appearsAsWord = (text: string, name: string): boolean =>
   new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(text);
-
-const referenceHeadings = reference.split('\n').filter((line) => /^#{2,3} /.test(line));
 
 describe('同梱の Skill(skills/spreadsheet-grid-solid/SKILL.md)', () => {
   it('frontmatter が Agent Skills の仕様に沿う', () => {
@@ -80,12 +80,21 @@ describe('同梱の Skill(skills/spreadsheet-grid-solid/SKILL.md)', () => {
     expect(names.filter((name) => !(name in entry) && !(name in lazyEntry))).toEqual([]);
   });
 
-  it('「見出し」が API_REFERENCE.md の見出しにある', () => {
-    const table = body.slice(body.indexOf('## 5.'), body.indexOf('## 6.'));
-    const names = [...table.matchAll(/「([^」]+)」/g)].map((m) => m[1] ?? '');
-    expect(names.length).toBeGreaterThan(15);
-    const missing = names.filter((name) => !referenceHeadings.some((heading) => heading.includes(name)));
-    expect(missing).toEqual([]);
+  it('早見表の「見出し」が API_REFERENCE.md の見出しにある', () => {
+    expect(parseSkillTable(skill).length).toBeGreaterThan(15);
+    expect(checkSkillTable(skill, reference).unknown).toEqual([]);
+  });
+
+  // 失敗したら: 出た見出しを早見表に足す。載せるまでもない見出しなら、理由を付けて scripts/skill-headings.mjs の一覧へ。
+  it('API_REFERENCE.md の見出しが、早見表か載せない一覧にある', () => {
+    expect(parseHeadings(reference).length).toBeGreaterThan(50);
+    expect(checkSkillTable(skill, reference).missing).toEqual([]);
+  });
+
+  it('載せない一覧の見出しが API_REFERENCE.md にあり、早見表には無い', () => {
+    const { stale, both } = checkSkillTable(skill, reference);
+    expect(stale).toEqual([]);
+    expect(both).toEqual([]);
   });
 
   // 追加(1.3.0 の別視点のレビュー): Skill が名前を出す README の見出し / 項目が README にある(README の見出しの改名を検出する)。
