@@ -87,7 +87,7 @@ Giving `dataSource.updateRows` enables **cell editing** in serverSide too (edito
 
 ```tsx
 const dataSource: ServerSideDataSource<Row> = {
-  getRows: async ({ startIndex, endIndex, query, signal }) => { /* fetch */ },
+  getRows: (params) => api.fetchRows(params), // load rows
   updateRows: async ({ updates }) => {
     // updates: per-row update descriptors (1 user action = 1 call; multiple rows of a paste are merged into 1 too)
     //   { rowKey, rowIndex, row, previousRow, changes: [{ columnKey, previousValue, newValue }] }

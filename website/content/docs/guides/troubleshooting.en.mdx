@@ -15,7 +15,7 @@ This page collects common questions and what the current version can't do. For a
 
 ### Column widths don't match `width`
 
-Columns with `flex` don't use `width` (it isn't a minimum either). Write the width you don't want it to shrink below as `minWidth`. A column whose width was changed by hand keeps that width until you change that column's `width` / `flex` / `pinned` or reset the columns.
+Columns with `flex` don't use `width` (it isn't a minimum either). Write the width you don't want it to shrink below as `minWidth`. A column whose `width` is missing, `NaN` or negative is drawn at the default 120px, with a warning in development (since 2.9.0; such columns could disappear before). A column whose width was changed by hand keeps that width until you change that column's `width` / `flex` / `pinned` or reset the columns.
 
 ### Fading a row made it twice as faint
 
@@ -60,6 +60,14 @@ const [rows, setRows] = createSignal(initialRows);
 ```
 
 When editing doesn't start, check the grid's `readOnly`, the column's `editable: false`, and `canEditCell`.
+
+### Deleted rows stay on screen / selection or edits attach to another row
+
+This happens when `rowKeyGetter` returns the same value for different rows. Return a unique, stable value for each row (such as a database ID). If one column isn't enough, combine them, as in `` (row) => `${row.orderId}-${row.lineNo}` ``. In development, the grid warns once when keys repeat within the first 10,000 rows (since 2.9.0).
+
+### The select editor is slow to open
+
+A select without search renders every option. For columns with many options (from about 1,000; over 10,000 it's visibly slow), add `search: true`: users type to narrow, and only the visible options are rendered ([Searchable select editor](/en/docs/guides/select-search)).
 
 ### The undo (`Ctrl/Cmd+Z`) history disappears
 
@@ -142,7 +150,7 @@ jsdom doesn't compute layout, so the grid's visible size is 0 and no rows or col
 
 ### Warnings appear in the console in development
 
-The grid warns about mistakes and combinations that don't work, in development only (two lines, one Japanese and one English; nothing in production builds). Examples: a feature missing from `/lite` (the warning names the part to add in the form `filtering: filteringFeature`), a typo in a column key of `columnHints`, or `applyState` containing conditions for columns not in the current columns. Fix things as the warning says.
+The grid warns about mistakes and combinations that don't work, in development only (two lines, one Japanese and one English; nothing in production builds). Examples: a feature missing from `/lite` (the warning names the part to add in the form `filtering: filteringFeature`), a typo in a column key of `columnHints`, or `applyState` containing conditions for columns not in the current columns. Since 2.9.0 it also reports repeated row keys, unusable `width` / `rowHeight` / `headerHeight`, `canEditCell` / `validate` returning a Promise (the grid doesn't wait), a column's `setValue` that returns no row (a forgotten `return`), `updateRows` returning rows in a different order from the one sent, and too many options in a select without search. Fix things as the warning says.
 
 ### I want an English UI
 
@@ -160,5 +168,5 @@ What the current version can't do.
 - **Row move animation** (`animateRows`) stops automatically for `autoHeight` rows and serverSide.
 - **Size**: clientSide handles up to about 1 million rows. When rows × row height exceeds 15,000,000px (8,000,000px in Firefox), the scroll position is scaled down to fit the browser's limit on element height. Sorting all rows and CSV export aren't time-sliced, so 1 million rows means some waiting ([Large data](/en/docs/guides/large-data)).
 - **Server rendering** is only the table's skeleton; without JavaScript, the table's contents don't show.
-- **iframes**: drawing the grid on a page inside an iframe is fine. Drawing from a parent page into the `document` of a same-origin iframe (as react-frame-component does) isn't supported (the grid listens for presses and keys on the `window` of the script that drew it, so column width drag, the fill handle, tooltips, ↑↓ in menus and `Escape` don't work).
+- **iframes**: drawing the grid on a page inside an iframe is fine. Drawing from a parent page into the `document` of a same-origin iframe (as react-frame-component does) isn't supported (the grid listens for presses and keys on the `window` of the script that drew it, so column width drag, the fill handle, tooltips, ↑↓ in menus and `Escape` don't work). Drawing into another window opened with `window.open` isn't supported for the same reason.
 - **Supported browsers** are Chrome / Edge 111+, Firefox 121+ and Safari 16.4+. In Firefox, the browser's vertical scrollbar remains even with the custom vertical scrollbar (`scrollHint`).

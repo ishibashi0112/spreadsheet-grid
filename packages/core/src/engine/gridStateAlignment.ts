@@ -62,7 +62,7 @@ export type GridAlignInputs<T extends object> = {
   viewColCount: number;
   // 表の並びの列のキー(合成列を含む。足した範囲の列の並びの変化を見る)。同じ並びの間は同じ参照を渡す。
   columnKeys: readonly string[];
-  // activeCellFollows: 'row' が効いているか(serverSide では false)。
+  // activeCellFollows: 'row' が効いているか(serverSide では、読み込んだ行の中で追う行を探す。2.9.0)。
   followActiveRow: boolean;
   // 差分の表示で削除の行を見せているか(アクティブセルを削除の行から外す。1.13.0 のレビュー DB-2)。
   showsRemovedRows: boolean;

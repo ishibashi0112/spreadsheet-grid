@@ -55,7 +55,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `height` | `number \| string` | `—` | グリッドの明示高さ。**値の種類で何の高さかが変わる**。① `%` を含む文字列(`'100%'` / `'50%'` / `'calc(100% - 40px)'`): トップバー・フィルターチップバー・ボトムバーを含む**グリッド全体**の高さ。`'100%'` でグリッドが親要素に収まり、バーを除いた残りがスクロール領域になる(ルートに `ssg-root--fill-height` が付く)。親要素が確定高さを持つ前提で、親が高さ `auto` だと全行分まで伸びて仮想化が効かない。② `number`(px)/ `%` を含まない文字列(`'400px'` / `'50vh'` / `'calc(100vh - 120px)'`): **スクロール領域だけ**の高さ(グリッド全体はバーの分だけ高くなる)。③ 未指定: スクロール領域は内容の高さで `maxHeight` によりクリップ。ルートへの `style={{ height }}` だけではスクロール領域は決まらないため、高さはこの prop で指定する。 |
 | `maxHeight` | `number \| string` | `—`（既定 480px） | **スクロール領域**の高さ上限(バーは含まない。`height` の種類に関わらず同じ)。`height`・`maxHeight` が**共に未指定のときのみ**既定の 480px が効く（従来挙動）。数値の `height` と併用するとスクロール領域 = `min(height, maxHeight)`、`%` の `height` と併用すると `min(maxHeight, 親の高さ − バー)`(親が大きければグリッド全体はバー + `maxHeight` に縮む)。 |
 | `readOnly` | `boolean` | `false` | グリッド全体の編集を無効化。編集中に `true` へ切り替わった場合、その編集は確定時に書き込まれず終了する(`canEditCell` も確定時に再評価)。`renderCell` の `ctx.setValue` は対象外で、`readOnly` 中も書き込める(`ctx.readOnly` を見て利用側で無効化する)。行ドラッグによる並べ替え(`enableRowDrag`)も対象外(セル値の編集ではないため)で、止める場合は `enableRowDrag={!readOnly}` を渡す。 |
-| `dimReadOnlyCells` | `boolean` | `false` | readonly セルの組み込み淡色表示(背景 + 文字色)を有効化。`false` でもセマンティッククラス `.ssg-body-cell--readonly` は常時付与され、利用側 CSS のフックに使える。 |
+| `dimReadOnlyCells` | `boolean` | `false` | readonly セルの組み込み淡色表示(背景 + 文字色)を有効化。`false` でもセマンティッククラス `.ssg-body-cell--readonly` は範囲選択に入っていないセルに付き、利用側 CSS のフックに使える。 |
 | `canEditCell` | `(rowIndex, colIndex, row, column, ctx) => boolean` | — | セル単位の編集可否ゲート。`rowIndex` は**ビュー行 index**(フィルター / ソート後の表示位置)で、表示(読み取り専用の見た目)・編集開始・確定・貼り付け・Delete クリア・IME 入力のどの経路でも同じ値が渡る。`ctx`(`CanEditCellContext`)は `{ sourceRowIndex, rowKey }` = 元 `rows` の index と行キー(`cellClassName` の ctx と同基準。serverSide では `sourceRowIndex` は view index と同値)。ソート / フィルターで動かない判定は `row` か `ctx.rowKey` で行う。貼り付けで末尾に追加される行は、追加後の位置と元 `rows` の index で呼ばれる。※ v0.48 以前は clientSide の貼り付けと Delete クリアだけ元 `rows` の index が渡っていた。 |
 | `enableUndoRedo` | `boolean` | `true` | グリッド編集(セル編集 / ペースト / `renderCell` の `setValue`)の取り消し/やり直し。`Ctrl/Cmd+Z` = undo、`Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` = redo(ハンドルの `undo()` / `redo()` でも可)。clientSide(`rows` + `onRowsChange`)専用で、serverSide(`dataSource`)/ `readOnly` / `onRowsChange` 未指定時は無効。履歴は「変更前 rows 配列」を、いちばん新しい配列との違い(変えた行)で持つ(100 万行の表でも、セルの編集・貼り付けのような行の数が変わらない変更 1 回で増えるメモリは変えた行の分だけ。行を足す・消す変更は今までどおり配列をそのまま持つ)。**`onRowsChange` で受け取った配列は参照そのまま `rows` へ戻すのが前提**(map 等で作り直すと毎回「外部変更」と見なされ履歴が消える)。rows が grid 起点以外(親の直接 setState 等)で差し替わると履歴は自動破棄。エディタ内の文字入力の取り消しは input のネイティブ undo に委譲(グリッドの undo は**確定済みの編集**が対象)。 |
 | `undoHistoryLimit` | `number` | `100` | 保持する undo ステップ数の上限。超過分は古い順に破棄。 |
@@ -108,7 +108,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `onCellClick` | `(params: GridCellEventParams<T>) => void` | — | データセル(データ行 × 利用側の列)のクリックで呼ばれる。左ボタンのみで、押した位置と離した位置が同じセルのときだけ呼ばれる(範囲選択のドラッグはクリック扱いにしない)。読み取り専用セルでも呼ばれ、セル内の要素(checkbox 等)のクリックもそのセルのクリックとして通知する。`params` は `GridCellRef<T>`(`{ row, rowKey, rowIndex, sourceRowIndex, column, columnKey, colIndex, value }`)+ `event`(DOM 標準の `MouseEvent`)。列ヘッダー / 行番号 / グループ行 / ラベル行 / 展開行 / SSRM の未ロード行 / 合成列(展開トグル・行ドラッグハンドル)では呼ばれない。インライン関数可。2.0.0 から `Ctrl`(Mac は `⌘`)+クリックは既定で範囲を足す(`multiRangeSelection`)ので、`event.ctrlKey` / `event.metaKey` を見て自分の処理をする表は `multiRangeSelection={false}` を書く。詳細は「セル操作の通知」節。 |
 | `onCellDoubleClick` | `(params: GridCellDoubleClickParams<T>) => void` | — | データセルのダブルクリック(タッチのダブルタップ含む)で、既定の動作(編集可能セルなら編集開始)の前に呼ばれる。読み取り専用セルでも呼ばれる。`params.preventDefault()` で既定の動作を止められる(`params.event.preventDefault()` では止まらない)。対象のセルは `onCellClick` と同じ。インライン関数可。 |
 | `onActiveCellChange` | `(cell: GridCellRef<T> \| null) => void` | — | アクティブセルが変わったときに呼ばれる(クリック / キー操作 / `setActiveCell` など由来を問わない)。アクティブセルが無くなった / データセル以外(グループ行 / ラベル行 / 未ロード行 / 合成列)へ移ったときは `null`。行キー・列キー・位置(`rowIndex` / `colIndex`)がすべて同じなら呼ばれない(同じセルへの再設定)。座標が同じでも、ソートなどでその位置の行が変われば呼ばれる(`activeCellFollows: 'row'` では、並びが変わってアクティブセルが行に付いて動いただけのときは呼ばれない)。初回マウントでは呼ばれない。通知はペイント後(クリックでは `onCellClick` より先)。インライン関数可。 |
-| `activeCellFollows` | `'position' \| 'row'` | `'position'`(差分の表示の `changedOnly` では `'row'`) | 並び(ソート中の値の変化・行の追加 / 削除・行ドラッグなど)が変わったときのアクティブセル(1.2.0 から)。`'position'` は表示位置(何行目か)に残り、同じ位置に来た別の行を指す(Excel と同じ。1.1 までと同じ)。`'row'` は押した行に付いていく(株価ボードのようにソートしたまま値が変わる表向け)。`'row'` では、アクティブセルの行だけの範囲(同じ行の何列か / その行の行選択)は一緒に動き、何行かにまたがる範囲は、範囲の中の行が入れ替わったら外してアクティブセルの 1 セルにする(選んだつもりの無い行をコピー・削除・貼り付けしないため。アクティブセルの行が動かなくても同じ。範囲の外だけが変わったときはそのまま)。全部の行にまたがる範囲(`Ctrl+A` など)と列選択はそのまま。表はスクロールしない(画面の外へ動いたら矢印キーでそのセルまで動く)。追う行が消えた・絞り込みで隠れたときは位置に残る。選択のドラッグ中は動かさず、離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange` は位置だけ動いたときは呼ばれない。clientSide だけ(serverSide は取り直すまで並びが変わらないので `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。`rowKeyGetter` が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、`Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。 |
+| `activeCellFollows` | `'position' \| 'row'` | `'position'`(差分の表示の `changedOnly` では `'row'`) | 並び(ソート中の値の変化・行の追加 / 削除・行ドラッグなど)が変わったときのアクティブセル(1.2.0 から)。`'position'` は表示位置(何行目か)に残り、同じ位置に来た別の行を指す(Excel と同じ。1.1 までと同じ)。`'row'` は押した行に付いていく(株価ボードのようにソートしたまま値が変わる表向け)。`'row'` では、アクティブセルの行だけの範囲(同じ行の何列か / その行の行選択)は一緒に動き、何行かにまたがる範囲は、範囲の中の行が入れ替わったら外してアクティブセルの 1 セルにする(選んだつもりの無い行をコピー・削除・貼り付けしないため。アクティブセルの行が動かなくても同じ。範囲の外だけが変わったときはそのまま)。全部の行にまたがる範囲(`Ctrl+A` など)と列選択はそのまま。表はスクロールしない(画面の外へ動いたら矢印キーでそのセルまで動く)。追う行が消えた・絞り込みで隠れたときは位置に残る。選択のドラッグ中は動かさず、離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange` は位置だけ動いたときは呼ばれない。serverSide では、取り直した後に読み込んだ行の中で同じキーの行を探し、見つかれば付いていき、無ければ位置に残る(2.9.0 から。それまでは `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。`rowKeyGetter` が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、`Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。 |
 | `enableColumnHeaderHover` | `boolean` | `true` | 列ヘッダーのホバー時にヘッダーセルを薄くハイライト。 |
 | `noMatchingRowsText` | `string` | `localeText` の `noMatchingRows`(`'一致する行がありません'`) | フィルター結果 0 行時のオーバーレイ文言。serverSide(`dataSource`)では列 / グローバルフィルターが掛かった状態で 0 件のときにこちら、掛かっていなければ `noRowsText` を出す。 |
 | `noRowsText` | `string` | `localeText` の `noRows`(`'表示する行がありません'`) | rows が 0 件のときの文言。 |
@@ -555,7 +555,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `calendarClose` | `カレンダーを閉じる` | `Close calendar` | カレンダーのボタン(開いているとき)。 |
 | `calendarPrevious` | `前へ` | `Previous` | カレンダーの前へ。 |
 | `calendarNext` | `次へ` | `Next` | カレンダーの次へ。 |
-| `calendarChangeView` | `表示単位を切り替える` | `Change view` | カレンダーの見出しのボタン。 |
+| `calendarChangeView` | `表示単位を切り替える` | `Change view` | カレンダーの見出しのボタン(表示単位を替える)。読み上げの名前は、見えている年月などの後ろにこの文言が続く(2.9.0 から。それまではこの文言だけ)。 |
 | `calendarBack` | `← 戻る` | `← Back` | カレンダーの戻る。 |
 | `calendarToday` | `今日` | `Today` | カレンダーの今日。 |
 
@@ -616,6 +616,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `saveFailedCell` | `保存に失敗しました。値を戻しました` | `Couldn't save. The value was restored.` | serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。 |
 | `editCanceledWhileLoading` | `行を読み込んでいるため、入力を取り消しました` | `The rows are loading, so the input was canceled.` | 行を読み込んでいる間(Solid 版で非同期の行を取り直して待っている間、serverSide の `serverSideRefetch: 'keep'` の取り直しの間)に始めた・開いていた入力を取り消したとき、セルの近くに出す案内(2.0.2 から)。 |
 | `typingStopped` | `編集していた行が動いたか無くなったため、続きの入力を止めました。セルを選び直してください` | `The row being edited moved or was removed, so further typing was stopped. Select a cell again.` | 入力している途中で、その行が外から消えたとき・取り直しなどで別の行に替わったとき、続けて打ったキーを別の行へ入れずに止めて、セルの近くに出す案内(2.8.1 から)。セルを選び直すと打てる。 |
+| `editDiscarded` | `編集していたセルに書き込めなくなったため、入力を取り消しました` | `The cell being edited can no longer be written, so your input was discarded` | 打ちかけを書けないまま編集が終わったとき(編集していた行が消えた・書けなくなったなど)に、セルの近くに出す案内(2.9.0 から)。 |
 | `loadFailed` | `行の取得に失敗しました({count} ブロック)` | (数で変わる) | serverSide の読み込みに失敗したときのバー。 |
 | `dismissLoadError` | `エラー通知を閉じる` | `Dismiss the error` | 同上の × の読み上げの名前。 |
 | `saveFailed` | `変更の保存に失敗しました({count} 行)。値を元に戻しました` | (数で変わる) | serverSide の保存に失敗したときのバー。 |
@@ -1715,7 +1716,7 @@ const getRowHeight = (row: Row) => (row.note.length > 40 ? 64 : undefined); // u
   rows={rows}
   onRowsChange={setRows}
   columns={[
-    { key: 'name', title: '名前' },
+    { key: 'name', title: '名前', width: 120 },
     { key: 'note', title: 'メモ', width: 280, wrapText: true },
   ]}
   getRowHeight={getRowHeight}
@@ -2300,7 +2301,7 @@ const s = stylex.create({
 
 <SpreadsheetGrid
   classNames={{ root: stylex.props(s.grid), bodyCell: stylex.props(s.cell) }}
-  columns={[{ key: 'amount', title: '金額', cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
+  columns={[{ key: 'amount', title: '金額', width: 120, cellClassName: (ctx) => stylex.props(typeof ctx.value === 'number' && ctx.value < 0 && s.negative, s.width(120)) }]}
 />
 ```
 

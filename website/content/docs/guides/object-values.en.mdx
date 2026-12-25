@@ -136,7 +136,7 @@ Unknown names are refused by `validate` and `validationMode: 'reject'`. Cells re
 
 ## Display-only columns
 
-For a column nobody edits, `editable: false` and `getValue` are enough. You can also show the name with `valueFormatter` or `renderCell` and no `getValue`, but sorting and filtering look at the object itself and don't work by name, and copies and CSV contain `[object Object]` (search also finds names with `globalFilterMatch="both"`).
+For a column nobody edits, `editable: false` and `getValue` are enough. You can also show the name with `valueFormatter` or `renderCell` and no `getValue`, but sorting and filtering look at the object itself and don't work by name, and copies and CSV contain `[object Object]` (search also finds names with `globalFilterMatch="both"`). Row grouping goes by the text from `valueFormatter` (since 2.9.0).
 
 ```tsx
 { key: 'owner', title: 'Owner', width: 140, editable: false, getValue: (row) => row.owner?.name ?? '' }

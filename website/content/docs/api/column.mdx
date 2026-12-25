@@ -77,11 +77,11 @@ description: 列定義(GridColumn<T>)・フィルター・エディタ・バリ�
 
 ```tsx
 // ① 非表示(オプトアウト): チップ行そのものを出さない
-{ key: 'updatedAt', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: '更新日時', width: 160, filterType: 'dateSet', dateFilterPresets: false }
 
 // ② カスタム構成: ビルトイン ID の再利用とカスタム定義を表示順のまま混在できる
 {
-  key: 'updatedAt',
+  key: 'updatedAt', title: '更新日時', width: 160,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // ビルトイン ID(ラベルは既定の「今日」)
@@ -237,8 +237,8 @@ const columns: GridColumn<Item>[] = [
 <SpreadsheetGrid
   rows={rows}
   columns={[
-    { key: 'price', title: '単価', filterType: 'numberSet' },   // 1000 未満 または 50000 以上
-    { key: 'name', title: '品名', filterType: 'text', filterConditions: 1 }, // この列は 1 つだけ
+    { key: 'price', title: '単価', width: 120, filterType: 'numberSet' },   // 1000 未満 または 50000 以上
+    { key: 'name', title: '品名', width: 120, filterType: 'text', filterConditions: 1 }, // この列は 1 つだけ
   ]}
   filterConditions={2}
   onRowsChange={setRows}
@@ -812,7 +812,7 @@ flex 列を**手動リサイズ**すると、その列はドラッグした幅�
 
 ```tsx
 // Chromium(Chrome / Edge): CSS だけで文節折り返し。
-{ key: 'desc', title: '説明', autoHeight: true, wordBreak: 'auto-phrase' }
+{ key: 'desc', title: '説明', width: 120, autoHeight: true, wordBreak: 'auto-phrase' }
 ```
 
 > `auto-phrase` は Firefox 未対応、Safari は一部フラグ付き(BudouX ではなく独自エンジン)です。禁則の厳格化は `lineBreak: 'strict'` を併用します。
@@ -827,6 +827,7 @@ const parser = loadDefaultJapaneseParser();
 {
   key: 'desc',
   title: '説明',
+  width: 120,
   autoHeight: true,          // 折り返し = 行高可変
   wordBreak: 'keep-all',     // 文字間では切らない(ゼロ幅スペースでのみ折り返す)
   renderCell: ({ value }) =>

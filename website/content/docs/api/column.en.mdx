@@ -77,11 +77,11 @@ The relative preset chips in the `filterType: 'dateSet'` popover (default: today
 
 ```tsx
 // ① Hidden (opt-out): no chip row at all
-{ key: 'updatedAt', filterType: 'dateSet', dateFilterPresets: false }
+{ key: 'updatedAt', title: '更新日時', width: 160, filterType: 'dateSet', dateFilterPresets: false }
 
 // ② Custom setup: built-in IDs and custom definitions can be mixed in display order
 {
-  key: 'updatedAt',
+  key: 'updatedAt', title: '更新日時', width: 160,
   filterType: 'dateSet',
   dateFilterPresets: [
     'today',                       // built-in ID (the label is the default "今日" (today))
@@ -237,8 +237,8 @@ With `filterConditions={2}` (per column, the column's `filterConditions`), the f
 <SpreadsheetGrid
   rows={rows}
   columns={[
-    { key: 'price', title: 'Unit price', filterType: 'numberSet' },   // under 1000 or 50000 and over
-    { key: 'name', title: 'Item', filterType: 'text', filterConditions: 1 }, // only one for this column
+    { key: 'price', title: 'Unit price', width: 120, filterType: 'numberSet' },   // under 1000 or 50000 and over
+    { key: 'name', title: 'Item', width: 120, filterType: 'text', filterConditions: 1 }, // only one for this column
   ]}
   filterConditions={2}
   onRowsChange={setRows}
@@ -812,7 +812,7 @@ Internally it is "**grid `autoHeight` && `column.autoHeight === true`**", and on
 
 ```tsx
 // Chromium (Chrome / Edge): phrase-based wrapping with CSS alone.
-{ key: 'desc', title: 'Description', autoHeight: true, wordBreak: 'auto-phrase' }
+{ key: 'desc', title: 'Description', width: 120, autoHeight: true, wordBreak: 'auto-phrase' }
 ```
 
 > `auto-phrase` isn't supported in Firefox, and Safari has it partly behind a flag (its own engine, not BudouX). For stricter line-breaking rules, combine it with `lineBreak: 'strict'`.
@@ -827,6 +827,7 @@ const parser = loadDefaultJapaneseParser();
 {
   key: 'desc',
   title: 'Description',
+  width: 120,
   autoHeight: true,          // wrapping = variable row height
   wordBreak: 'keep-all',     // don't break between characters (wrap only at zero-width spaces)
   renderCell: ({ value }) =>

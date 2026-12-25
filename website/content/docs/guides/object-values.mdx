@@ -136,7 +136,7 @@ const ownerColumn: GridColumn<Task> = {
 
 ## 見せるだけの列
 
-編集しない列なら `editable: false` と `getValue` だけで足ります。`getValue` を書かずに `valueFormatter` や `renderCell` で名前を見せることもできますが、並べ替えと絞り込みはオブジェクトのままの値を見るので名前では効かず、コピーと CSV は `[object Object]` になります(検索は `globalFilterMatch="both"` なら名前でも探せます)。
+編集しない列なら `editable: false` と `getValue` だけで足ります。`getValue` を書かずに `valueFormatter` や `renderCell` で名前を見せることもできますが、並べ替えと絞り込みはオブジェクトのままの値を見るので名前では効かず、コピーと CSV は `[object Object]` になります(検索は `globalFilterMatch="both"` なら名前でも探せます)。行のグループ化は `valueFormatter` の文字で分けます(2.9.0 から)。
 
 ```tsx
 { key: 'owner', title: '担当', width: 140, editable: false, getValue: (row) => row.owner?.name ?? '' }

@@ -6655,7 +6655,7 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //   (.ssg-body-cell--readonly)は常時付与されるため、利用側 CSS のフックとして使えます。
   /**
    * readonly セルの組み込み淡色表示(背景 + 文字色)を有効化。`false` でもセマンティッククラス
-   * `.ssg-body-cell--readonly` は常時付与され、利用側 CSS のフックに使える。
+   * `.ssg-body-cell--readonly` は範囲選択に入っていないセルに付き、利用側 CSS のフックに使える。
    *
    * @defaultValue `false`
    */
@@ -7283,9 +7283,11 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 追う行が消えた・絞り込みで隠れたときは位置に残る。選択のドラッグ中は動かさず、
    * 離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは
    * `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange`
-   * は位置だけ動いたときは呼ばれない。clientSide だけ(serverSide は取り直すまで並びが変わらないので
-   * `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。
-   * `rowKeyGetter` が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、
+   * は位置だけ動いたときは呼ばれない。serverSide では、
+   * 取り直した後に読み込んだ行の中で同じキーの行を探し、見つかれば付いていき、
+   * 無ければ位置に残る(2.9.0 から。それまでは `'position'` のまま)。
+   * 編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に。`rowKeyGetter`
+   * が無い表で上に行を足す・上の行を消したときは位置に残る)。`'row'` では、
    * 並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、
    * `Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。
    *

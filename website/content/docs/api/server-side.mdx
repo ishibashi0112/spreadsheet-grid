@@ -87,7 +87,7 @@ set / select / 複合(numberSet / textSet / dateSet)の候補集合はクライ�
 
 ```tsx
 const dataSource: ServerSideDataSource<Row> = {
-  getRows: async ({ startIndex, endIndex, query, signal }) => { /* 取得 */ },
+  getRows: (params) => api.fetchRows(params), // 取得
   updateRows: async ({ updates }) => {
     // updates: 行単位の更新記述子(1 ユーザー操作 = 1 呼び出し。ペーストの複数行も 1 回に集約)
     //   { rowKey, rowIndex, row, previousRow, changes: [{ columnKey, previousValue, newValue }] }

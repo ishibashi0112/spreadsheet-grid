@@ -1,0 +1,254 @@
+---
+title: データの持ち方と保存
+description: 編集した行を state・TanStack Query・Solid の action で持って保存する完成した例と、避けたい形(startTransition・useOptimistic・保存を待ってから入れる)
+---
+
+グリッドは行を持たず、編集した結果を `onRowsChange` で渡します。このページは、受け取った行をどこに置き、いつサーバーへ送るかの例です。迷ったら次の 3 つを守ってください。
+
+1. **受け取った配列を、その場で、そのまま入れる。** 保存を待ったり、`map` で作り直したりしません。
+2. **`rowKeyGetter` を書く。** 行ごとに違う、変わらない値(ID)を返します。
+3. **送る内容は `getChanges()` で取る。** 自分で前後を比べる必要はありません([変更の追跡](/docs/guides/change-tracking))。
+
+| やりたいこと | 例 |
+| --- | --- |
+| 「保存」ボタンでまとめて送る | [変更の追跡](/docs/guides/change-tracking#使い方) |
+| 打ち終わったら自動でまとめて送る | [自動で保存する](#自動で保存する) |
+| 1 回の編集ごとに送り、失敗したら戻す | [編集ごとに送る](#編集ごとに送る) |
+| サーバーの値のキャッシュを TanStack Query で持つ | [TanStack Query で持つ](#tanstack-query-で持つ) |
+| 行が多く、サーバーで並べ替え・絞り込みをする | [サーバーサイド行モデル](/docs/guides/ssrm) |
+
+## 自動で保存する
+
+編集が 0.5 秒止まったら、直した行だけを送ります。`Item` は `{ id: string; name: string; qty: number }` のような行の型、`api.saveItems` は行の配列を送って保存後の行を返す関数です。
+
+```tsx tab="React"
+import { useRef, useState } from 'react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+
+function ItemsGrid({ initialRows }: { initialRows: Item[] }) {
+  const [rows, setRows] = useState(initialRows);
+  const [failed, setFailed] = useState(false);
+  const gridRef = useRef<SpreadsheetGridHandle<Item>>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saving = useRef(false);
+
+  const save = async () => {
+    const grid = gridRef.current;
+    if (!grid || saving.current) return; // 保存は 1 つずつ
+    const changes = grid.getChanges();
+    if (changes.rowCount === 0) return;
+    saving.current = true;
+    try {
+      const saved = await api.saveItems(changes.rows.map(({ row }) => row));
+      grid.markChangesSaved(changes); // 送った値を保存済みにする
+      const byId = new Map(saved.map((row) => [row.id, row]));
+      grid.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
+      setFailed(false);
+      if (grid.getChanges().rowCount > 0) saveSoon(); // 待つ間に直した分
+    } catch {
+      setFailed(true); // 直した値と未保存の印は残る
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const saveSoon = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(), 500);
+  };
+
+  return (
+    <>
+      {failed && (
+        <button type="button" onClick={() => void save()}>
+          保存できませんでした。もう一度保存
+        </button>
+      )}
+      <SpreadsheetGrid
+        ref={gridRef}
+        rows={rows}
+        onRowsChange={setRows}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        trackChanges
+        onChangesChange={({ rowCount }) => {
+          if (rowCount > 0) saveSoon();
+        }}
+      />
+    </>
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal, Show } from 'solid-js';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+
+function ItemsGrid(props: { initialRows: Item[] }) {
+  const [rows, setRows] = createSignal(() => props.initialRows);
+  const [failed, setFailed] = createSignal(false);
+  let grid: SpreadsheetGridHandle<Item> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let saving = false;
+
+  const save = async () => {
+    if (!grid || saving) return; // 保存は 1 つずつ
+    const changes = grid.getChanges();
+    if (changes.rowCount === 0) return;
+    saving = true;
+    try {
+      const saved = await api.saveItems(changes.rows.map(({ row }) => row));
+      grid.markChangesSaved(changes); // 送った値を保存済みにする
+      const byId = new Map(saved.map((row) => [row.id, row]));
+      grid.applyRows((prev) => prev.map((row) => byId.get(row.id) ?? row), { asSaved: true });
+      setFailed(false);
+      if (grid.getChanges().rowCount > 0) saveSoon(); // 待つ間に直した分
+    } catch {
+      setFailed(true); // 直した値と未保存の印は残る
+    } finally {
+      saving = false;
+    }
+  };
+
+  const saveSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void save(), 500);
+  };
+
+  return (
+    <>
+      <Show when={failed()}>
+        <button type="button" onClick={() => void save()}>
+          保存できませんでした。もう一度保存
+        </button>
+      </Show>
+      <SpreadsheetGrid
+        ref={(handle) => {
+          grid = handle;
+        }}
+        rows={rows()}
+        onRowsChange={(next) => setRows(next)}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        trackChanges
+        onChangesChange={({ rowCount }) => {
+          if (rowCount > 0) saveSoon();
+        }}
+      />
+    </>
+  );
+}
+```
+
+- 保存を待つ間も編集できます。待つ間に直したセルは未保存のまま残り、次の回に送ります。
+- サーバーが値を直して返しても(前後の空白を詰めるなど)、`applyRows(…, { asSaved: true })` が取り込みます。直しかけのセルは上書きしません。
+- 元に戻す(`Ctrl/Cmd+Z`)は保存の後も効きます。戻した値はまた未保存になり、同じように送られます。
+- 検査に通らない値を送らないときは、送る前に `getInvalidCells()` を見ます([入力の検査](/docs/guides/validation))。
+- 画面を離れると、まだ送っていない分は失われます。離れる前の確認は `onChangesChange` の件数で出してください。
+
+## 編集ごとに送る
+
+まとめずに 1 回ずつ送る形です。先に行を入れてから送り、失敗したら、その行だけを前の値へ戻します。
+
+```tsx tab="React"
+const [rows, setRows] = useState(initialRows);
+
+const saveEach = (next: Item[]) => {
+  const before = rows;
+  const changed = next.filter((row, index) => row !== before[index]);
+  setRows(next); // 先に入れる
+  api.saveItems(changed).catch(() => {
+    // 失敗した行だけを戻す(その後にまた直した行は、そのまま)
+    setRows((current) =>
+      current.map((row) => (changed.includes(row) ? (before.find(({ id }) => id === row.id) ?? row) : row)),
+    );
+  });
+};
+
+<SpreadsheetGrid rows={rows} onRowsChange={saveEach} columns={columns} rowKeyGetter={(row) => row.id} />;
+```
+```tsx tab="Solid"
+import { action, createSignal } from 'solid-js';
+
+const [rows, setRows] = createSignal(initialRows);
+
+const save = action(function* (next: Item[], before: Item[]) {
+  const changed = next.filter((row, index) => row !== before[index]);
+  try {
+    yield api.saveItems(changed);
+  } catch {
+    // 失敗した行だけを戻す(その後にまた直した行は、そのまま)
+    setRows((current) =>
+      current.map((row) => (changed.includes(row) ? (before.find(({ id }) => id === row.id) ?? row) : row)),
+    );
+  }
+});
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={(next) => {
+    const before = rows();
+    setRows(next); // 先に入れる
+    void save(next, before);
+  }}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+/>;
+```
+
+- 失敗で戻すと外から行を差し替えたことになるので、元に戻すの履歴は消えます。
+- 続けて編集する表では送る回数が多くなり、後から送った方が先に届くこともあります。[自動で保存する](#自動で保存する) の形なら、保存は 1 つずつです。
+
+<FrameworkOnly framework="react">
+
+## TanStack Query で持つ
+
+キャッシュ(`['items']`)をそのまま `rows` にします。受け取った配列は `setQueryData` でそのまま入れてください。`onChangesChange` と保存の関数は「自動で保存する」と同じものが使えます(`applyRows` の結果も `onRowsChange` からキャッシュへ入ります)。
+
+```tsx
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+
+const EMPTY: Item[] = []; // 毎回新しい配列を作らない
+
+const client = useQueryClient();
+const { data: rows = EMPTY, isPending } = useQuery({
+  queryKey: ['items'],
+  queryFn: api.fetchItems,
+  staleTime: Infinity,
+  refetchOnWindowFocus: false, // 編集中に勝手に取り直さない
+});
+
+const reload = async () => {
+  const fetched = await api.fetchItems();
+  gridRef.current?.applyRows(fetched, { asSaved: true }); // 直しかけのセルは残す
+};
+
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  loading={isPending}
+  onRowsChange={(next) => client.setQueryData(['items'], next)}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  trackChanges
+/>;
+```
+
+- `invalidateQueries` で取り直すと、`rows` が外から差し替わり、直しかけの値がサーバーの値に替わります。上の `reload` のように取ってから `applyRows(…, { asSaved: true })` で渡すと、直しかけのセルが残ります。
+- 保存の後は `markChangesSaved(changes)` を呼びます。取り直した行を入れるだけでは、既定の `structuralSharing` が前の行のオブジェクトを使い回すので、未保存の印が消えないことがあります。
+
+</FrameworkOnly>
+
+## 避けたい形
+
+- **保存を待ってから入れる**(`onRowsChange={async (next) => { await save(next); setRows(next); }}`): 続けて直した編集は消えませんが(2.8.1 から)、待つ間は `rows` が古いままなので、同じ `rows` を見ているほかの部品(合計など)が遅れます。
+<FrameworkOnly framework="react">
+
+- **`startTransition` の中で入れる**: 動きますが、`rows` に入るのが遅れるので利点がありません。重い部品が `rows` を見ているなら、表には `setRows(next)` をその場で渡し、重い部品の側で `useDeferredValue(rows)` を使います。
+- **`useOptimistic` で持つ**: 表示は動きますが、保存が終わるたびに `rows` が別の配列に替わるので、保存の後に元に戻す(`Ctrl/Cmd+Z`)が効きません。上の「編集ごとに送る」の形を使ってください。
+
+</FrameworkOnly>
+<FrameworkOnly framework="solid">
+
+- **`action` の中で `createOptimistic` に書く**: 動きますが、前の保存が終わらないうちに次のセルへ続けて打つと、打ち始めた入力が取り消されることがあります。先に `setRows(next)` で入れてから `action` を始めてください([Solid での注意](/docs/solid/notes))。
+
+</FrameworkOnly>
