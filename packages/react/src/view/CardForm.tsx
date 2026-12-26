@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { GridColumn, GridRowKey, SpreadsheetGridHandle, SpreadsheetGridProps } from '../model/gridTypes';
 import type { CardViewOptions } from './CardViewLayer';
-import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { useController, useIsomorphicLayoutEffect } from '../hooks/useController';
 import type { RowModel } from './cardViewTypes';
+import { createSwipeBackController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/swipeBackController';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 import { toEditorStartText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorValues';
@@ -25,6 +26,8 @@ export type CardFormProps<T extends object> = {
 };
 
 type Draft = Record<string, unknown>;
+// 保存していない変更があるまま離れようとしたときに聞くこと。
+type Leaving = { saveLabel: string; go: () => void };
 const same = (a: unknown, b: unknown) =>
   Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => v === b[i]) : Object.is(a, b);
 
@@ -44,7 +47,7 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
   const [draft, setDraft] = useState<Draft>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [marks, setMarks] = useState<Record<string, string>>({});
-  const [asking, setAsking] = useState<(() => void) | null>(null);
+  const [asking, setAsking] = useState<Leaving | null>(null);
   const [openCustom, setOpenCustom] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const formRef = useRef<HTMLElement | null>(null);
@@ -83,10 +86,9 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
     };
   }, [options.form]);
 
-  if (row === null) return null;
-
   const byKey = new Map(columns.map((entry) => [entry.column.key, entry]));
   const startValue = (column: GridColumn<T>): unknown => {
+    if (row === null) return undefined;
     const editor = resolveColumnEditor(column, row);
     const value = getCellValue(row, column);
     if (editor?.type === 'checkbox') return Object.is(value, editor.checkedValue ?? true);
@@ -94,15 +96,27 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
     if (editor?.type === 'custom') return value;
     return toEditorStartText(column, value, row);
   };
+  const dirtyKeys = Object.keys(draft).filter((key) => {
+    const entry = byKey.get(key);
+    return entry !== undefined && !same(draft[key], startValue(entry.column));
+  });
+  const swipe = useController(createSwipeBackController, {
+    enabled: asking === null,
+    canLeave: dirtyKeys.length === 0,
+    onLeave: props.onClose,
+    onBlocked: () => setAsking({ saveLabel: '保存して一覧へ', go: () => swipe.leave() }),
+  });
+  useEffect(() => {
+    if (formRef.current) swipe.attach(formRef.current);
+  }, [swipe]);
+
+  if (row === null) return null;
+
   const toCellValue = (column: GridColumn<T>, value: unknown): unknown => {
     const editor = resolveColumnEditor(column, row);
     if (editor?.type === 'checkbox') return value === true ? (editor.checkedValue ?? true) : (editor.uncheckedValue ?? false);
     return value;
   };
-  const dirtyKeys = Object.keys(draft).filter((key) => {
-    const entry = byKey.get(key);
-    return entry !== undefined && !same(draft[key], startValue(entry.column));
-  });
 
   const run = (keys: readonly string[], source: Draft, dryRun: boolean) => {
     const result = handle.setCellValues(
@@ -145,7 +159,8 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
     setDraft(next);
     if (errors[key] !== undefined) run([key], next, true);
   };
-  const leave = (action: () => void) => (dirtyKeys.length > 0 ? setAsking(() => action) : action());
+  const leave = (saveLabel: string, go: () => void) => (dirtyKeys.length > 0 ? setAsking({ saveLabel, go }) : go());
+  const backToList = () => leave('保存して一覧へ', () => swipe.leave());
   const at = viewIndex >= 0 ? viewIndex : lastIndex;
   const previousKey = findNeighbor(rowModel, props.rowCount, at, -1);
   // 並びから外れた後は、同じ位置に次の行が来ている。
@@ -163,7 +178,7 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
     // 次の行は保存の前に決める(保存で絞り込みや並びが変わっても飛ばない)。
     const target = nextKey;
     if (!save()) return;
-    if (target === null) props.onClose();
+    if (target === null) swipe.leave();
     else move(target);
   };
 
@@ -280,17 +295,13 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.stopPropagation();
           if (asking) setAsking(null);
-          else leave(props.onClose);
+          else backToList();
         }
       }}
     >
       <header>
-        <button type="button" onClick={() => leave(props.onClose)}>‹ 一覧</button>
+        <button type="button" onClick={backToList}>‹ 一覧</button>
         <span>{(rowModel.pageStart ?? 0) + at + 1} / {handle.getRowCounts().shown}</span>
-        <span className="ssg-card-form-nav">
-          <button type="button" aria-label="前の行" disabled={previousKey === null} onClick={() => previousKey !== null && leave(() => move(previousKey))}>▲</button>
-          <button type="button" aria-label="次の行" disabled={nextKey === null} onClick={() => nextKey !== null && leave(() => move(nextKey))}>▼</button>
-        </span>
       </header>
       <div className="ssg-card-form-fields">
         <h2 ref={titleRef} tabIndex={-1}>{titleText}</h2>
@@ -299,6 +310,7 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
         {groups.map((keys, index) => <div key={index} className="ssg-card-form-group">{keys.map(renderField)}</div>)}
       </div>
       <footer>
+        <button type="button" className="ssg-card-form-previous" disabled={previousKey === null} onClick={() => previousKey !== null && leave('保存して前へ', () => move(previousKey))}>前へ</button>
         <button type="button" className="ssg-card-form-main" onClick={saveAndNext}>
           {dirtyKeys.length > 0 ? (nextKey === null ? '保存して一覧へ' : '保存して次へ') : nextKey === null ? '一覧へ' : '次へ'}
         </button>
@@ -307,8 +319,9 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
         <div className="ssg-card-ask">
           <div role="alertdialog" aria-label="保存していない変更">
             <p>保存していない変更が {dirtyKeys.length} 件あります</p>
-            <button type="button" className="ssg-card-ask-discard" onClick={() => { const action = asking; setAsking(null); setDraft({}); action(); }}>変更を捨てる</button>
-            <button type="button" autoFocus onClick={() => setAsking(null)}>続けて直す</button>
+            <button type="button" className="ssg-card-ask-save" autoFocus onClick={() => { setAsking(null); if (save()) asking.go(); }}>{asking.saveLabel}</button>
+            <button type="button" className="ssg-card-ask-discard" onClick={() => { setAsking(null); setDraft({}); asking.go(); }}>変更を捨てる</button>
+            <button type="button" onClick={() => setAsking(null)}>続けて直す</button>
           </div>
         </div>
       )}

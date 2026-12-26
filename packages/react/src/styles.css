@@ -7672,13 +7672,14 @@
 .ssg-card-group small { color: var(--ssg-panel-text-muted); font-weight: 400; }
 .ssg-card-skeleton { margin: auto 16px; height: 14px; width: 55%; border-radius: 4px; background: var(--ssg-header-bg); }
 .ssg-root:has(> .ssg-card-form--grid) { position: relative; }
-.ssg-card-form { z-index: 1000; display: flex; flex-direction: column; background: var(--ssg-header-bg); color: var(--ssg-cell-text); font-size: 16px; }
+.ssg-card-form { z-index: 1000; display: flex; flex-direction: column; background: var(--ssg-header-bg); color: var(--ssg-cell-text); font-size: 16px; touch-action: pan-y pinch-zoom; box-shadow: 0 0 24px rgb(0 0 0 / 22%); animation: ssg-card-form-in var(--ssg-motion-base) var(--ssg-motion-ease); }
+@keyframes ssg-card-form-in { from { transform: translateX(100%); } }
 .ssg-card-form--grid { position: absolute; inset: 0; }
 .ssg-card-form--screen { position: fixed; inset: 0; }
 .ssg-card-form button { font: inherit; color: var(--ssg-accent); background: none; border: 0; min-height: 44px; cursor: pointer; }
 .ssg-card-form button:disabled { opacity: .35; }
-.ssg-card-form > header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: var(--ssg-cell-bg); border-bottom: 1px solid var(--ssg-line-strong); font-variant-numeric: tabular-nums; }
-.ssg-card-form-nav button { width: 44px; }
+.ssg-card-form > header { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 4px 8px; background: var(--ssg-cell-bg); border-bottom: 1px solid var(--ssg-line-strong); font-variant-numeric: tabular-nums; }
+.ssg-card-form > header > button { justify-self: start; padding: 0 12px; }
 .ssg-card-form-fields { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
 .ssg-card-form-fields h2 { font-size: 22px; margin: 16px 4px 8px; outline: none; }
 .ssg-card-form-group { background: var(--ssg-cell-bg); border-radius: 10px; margin-top: 16px; overflow: hidden; }
@@ -7688,10 +7689,16 @@
 .ssg-card-field--changed > :first-child { color: var(--ssg-accent); }
 .ssg-card-field > :nth-child(2) { flex: 1; min-width: 0; text-align: end; }
 .ssg-card-field input:not([type='checkbox']), .ssg-card-field select, .ssg-card-field textarea { box-sizing: border-box; font: inherit; color: inherit; background: none; border: 0; min-height: 44px; width: 100%; text-align: end; }
+/* 入力欄は自分が横にスクロールする箱なので、親の touch-action が効かない。付けないと、打っている欄を右へ払ったときに
+   ブラウザの「前のページへ戻る」が動いて打ちかけが消える(Chromium で確認)。 */
+.ssg-card-field input, .ssg-card-field select, .ssg-card-field textarea { touch-action: pan-y pinch-zoom; }
 .ssg-card-field input[type='checkbox'] { flex: none; margin-inline-start: auto; width: 24px; height: 24px; accent-color: var(--ssg-accent); }
 .ssg-card-error, .ssg-card-mark { margin: 0; padding: 0 14px 10px; font-size: 14px; color: var(--ssg-invalid); }
-.ssg-card-form > footer { flex: none; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--ssg-cell-bg); border-top: 1px solid var(--ssg-line-strong); }
-.ssg-card-form button.ssg-card-form-main { width: 100%; min-height: 50px; border-radius: 12px; background: var(--ssg-accent); color: #fff; font-weight: 600; }
+.ssg-card-form > footer { flex: none; display: flex; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--ssg-cell-bg); border-top: 1px solid var(--ssg-line-strong); }
+.ssg-card-form button.ssg-card-form-previous { flex: none; width: 104px; min-height: 50px; border-radius: 12px; background: color-mix(in srgb, var(--ssg-accent) 12%, var(--ssg-cell-bg)); font-weight: 600; }
+.ssg-card-form button.ssg-card-form-main { flex: 1; min-height: 50px; border-radius: 12px; background: var(--ssg-accent); color: #fff; font-weight: 600; }
 .ssg-card-ask { position: absolute; inset: 0; display: grid; align-items: end; padding: 12px; background: rgb(0 0 0 / 35%); }
 .ssg-card-ask > div { display: grid; background: var(--ssg-cell-bg); border-radius: 14px; text-align: center; padding-bottom: env(safe-area-inset-bottom); }
+.ssg-card-ask button { min-height: 52px; border-top: 1px solid var(--ssg-line-strong); }
+.ssg-card-form .ssg-card-ask-save { font-weight: 600; }
 .ssg-card-form .ssg-card-ask-discard { color: #d70015; }
