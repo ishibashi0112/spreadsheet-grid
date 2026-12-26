@@ -13,7 +13,7 @@ const scenario = async (name, query, run) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !message.text().includes('404')) errors.push(message.text().slice(0, 200)); });
-  await page.goto(`${BASE}?${query}`);
+  await page.goto(`${BASE}?bar=grid&${query}`);
   await page.waitForSelector('.ssg-card, .ssg-body-cell');
   await page.waitForTimeout(300);
   const h = {

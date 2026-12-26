@@ -76,7 +76,7 @@ export function CardViewLayer<T extends object>(props: CardViewLayerProps<T>) {
   const renderGroup = (group: GridGroupRow, rowIndex: number, top: number, height: number) => {
     const open = props.collapsedGroupKeys?.has(group.groupKey) !== true;
     return (
-      <div key={`g:${group.groupKey}`} role="listitem" className="ssg-card-group" data-row-index={rowIndex} style={{ height, transform: `translateY(${top}px)`, paddingInlineStart: group.level * 16 }}>
+      <div key={`g:${group.groupKey}`} role="listitem" className="ssg-card-group" data-row-index={rowIndex} style={{ height, transform: `translateY(${top}px)`, paddingInlineStart: 16 + group.level * 16 }}>
         <button type="button" tabIndex={-1} aria-expanded={open} onClick={() => props.onGroupToggle(group.groupKey)}>
           <span className="ssg-card-group-mark" aria-hidden="true">{open ? '▾' : '▸'}</span>
           {group.label}

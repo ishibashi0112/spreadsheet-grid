@@ -6,6 +6,8 @@ import './app.css';
 
 const query = new URLSearchParams(location.search);
 const scenario = query.get('s') ?? 'stock';
+// 触れる見本では、カードの間は表のバーの代わりに検索だけの欄を出す(前からある renderTopBar の口)。?bar=grid で表のバーのまま。
+const ownBar = query.get('bar') !== 'grid';
 // 試作の口は公開の型に無いので、ここだけで型を足す。
 type Card = { row: Item; text: (key: string) => string; cell: (key: string) => ReactNode; unsavedCount: number };
 type SpikeProps = { view: 'table' | 'cards'; cardView: { cardHeight?: number; title?: string; subtitle?: string[]; value?: string; renderCard?: (card: Card) => ReactNode; fields?: string[][]; form?: 'grid' | 'screen' } };
@@ -72,8 +74,8 @@ function App() {
       {query.get('bare') !== '1' && (
         <div className="app-tools">
           <label><input type="checkbox" checked={todo} onChange={(event) => setTodo(event.target.checked)} />未確認だけ</label>
-          <button type="button" onClick={() => grid.current?.undo()}>元に戻す</button>
-          {changes > 0 && <span>未保存 {changes}</span>}
+          <span>確認済み {rows.filter((row) => row.ok).length} / {rows.length}</span>
+          <button type="button" disabled={changes === 0} onClick={() => grid.current?.undo()}>元に戻す</button>
         </div>
       )}
       <Grid
@@ -86,6 +88,9 @@ function App() {
         height="100%"
         touch
         enableGlobalFilter
+        showTopBarSummary={!ownBar}
+        showBottomBar={!ownBar || view === 'table'}
+        renderTopBar={ownBar && view === 'cards' ? ({ globalFilterText, setGlobalFilterText }) => <input className="app-search" type="search" placeholder="品名・棚・品番で探す" aria-label="品名・棚・品番で探す" value={globalFilterText} onChange={(event) => setGlobalFilterText(event.target.value)} /> : undefined}
         find
         trackChanges={scenario !== 'ssrm'}
         onChangesChange={(next) => setChanges(next.cellCount)}
@@ -98,8 +103,8 @@ function App() {
       />
       {query.get('bare') !== '1' && (
         <footer className="app-opts">
-          <button type="button" onClick={() => setForm(form === 'grid' ? 'screen' : 'grid')}>編集画面: {form === 'grid' ? '表の枠の中' : '画面いっぱい'}</button>
-          <button type="button" onClick={() => setLook(look === 'own' ? 'plain' : 'own')}>カード: {look === 'own' ? '自分で描く' : 'おまかせ'}</button>
+          <label>編集画面<select value={form} onChange={(event) => setForm(event.target.value as 'grid' | 'screen')}><option value="screen">画面いっぱい</option><option value="grid">表の枠の中</option></select></label>
+          <label>カード<select value={look} onChange={(event) => setLook(event.target.value as 'plain' | 'own')}><option value="own">アプリで描く</option><option value="plain">おまかせ</option></select></label>
         </footer>
       )}
     </main>

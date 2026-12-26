@@ -1,8 +1,9 @@
 // 試作(カード表示 2026-12-26): 1 件の編集画面です。初めて開いたときに後から読むかたまり。書き込みと検査は表のハンドルの
 //   setCellValues(貼り付けと同じ規則・元に戻す 1 回・変更の追跡・validate / validateRow・serverSide の書き戻し)に任せます。
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { GridColumn, GridRowKey, SpreadsheetGridHandle, SpreadsheetGridProps } from '../model/gridTypes';
 import type { CardViewOptions } from './CardViewLayer';
+import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import type { RowModel } from './cardViewTypes';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
@@ -60,7 +61,7 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
   const [lastIndex, setLastIndex] = useState(viewIndex);
   if (viewIndex >= 0 && viewIndex !== lastIndex) setLastIndex(viewIndex);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
   }, []);
 
