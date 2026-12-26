@@ -265,7 +265,7 @@ const GRID_LOCALE_TEXT_EN = {
   touchPosition: '{columns}, {rows}',
   touchPasteFailed: 'Could not read the clipboard. Check the browser permission',
   // cardView の機能(カードの一覧と 1 件の編集画面)
-  cardOpen: 'Open {title}',
+  cardOpen: 'Open details for {title}',
   cardSelect: 'Select {title}',
   cardUnsaved: '{count} unsaved',
   cardFormLabel: 'Edit {title}',
@@ -284,6 +284,7 @@ const GRID_LOCALE_TEXT_EN = {
   cardRowGone: 'This row was removed from the table and cannot be saved',
   cardSaveFailed: 'Could not save {title} to the server',
   cardFailedOpen: 'Open and fix',
+  cardSaveOpen: 'Save and open',
   cardSaveWaiting: 'Will save when loading finishes',
   cardLoadFailed: 'Couldn\'t load the data',
   cardFieldsReverted: 'Put back fields that can no longer be edited: {columns}',

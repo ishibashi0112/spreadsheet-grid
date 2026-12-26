@@ -13,6 +13,7 @@ export const DEFAULT_CARD_FORM_LOCALE_TEXT = {
   cardSavePrevious: '保存して前へ',
   cardSaveNext: '保存して次へ',
   cardSaveToList: '保存して一覧へ',
+  cardSaveOpen: '保存して開く',
   cardUnsavedTitle: '保存していない変更が {count} 件あります',
   cardDiscard: '変更を捨てる',
   cardKeepEditing: '続けて直す',

@@ -288,7 +288,7 @@ export const DEFAULT_PAGINATION_LOCALE_TEXT = {
 
 // 追加(2.10.0 / カード表示 view="cards"): カードの一覧と標準の上のバーの文言(編集画面の文言は後から読む logic/localeTextCards.ts)。
 export const DEFAULT_CARD_VIEW_LOCALE_TEXT = {
-  cardOpen: '{title} を開く',
+  cardOpen: '{title} の詳細を開く',
   cardSelect: '{title} を選択',
   cardUnsaved: '未保存 {count} 件',
 } satisfies Partial<GridLocaleText>;

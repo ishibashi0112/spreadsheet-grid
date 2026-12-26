@@ -52,7 +52,7 @@ Always pass `rowKeyGetter`: the open row is tracked by its key. Without it the r
 | The grid provides | The app provides |
 | --- | --- |
 | The card list, the edit screen, previous / next, the swipe, and the question before losing edits | When to show cards (a “Cards / Table” button, or the screen width) |
-| The search box, the “Filter and sort” button, the row count and the pager | The page title and any filters of your own |
+| The search box, the “Filter” and “Sort” buttons, the row count and the pager | The page title and any filters of your own |
 | Text, colors and finger-sized controls | Which columns go on a card (`cardView`), and the content when you draw it yourself (`renderCard`) |
 
 The search box appears in the top bar of tables with `enableGlobalFilter`. To place your own search field, draw the bar with `renderTopBar` ([Custom rendering](/en/docs/guides/customization)).
@@ -177,17 +177,34 @@ Without `fields`, the visible columns are listed in one group. `fields` sets the
 />
 ```
 
+### Fields that only show a value
+
+Columns that can't be edited (`editable: false`, `getValue`-only computed columns, cells where `canEditCell` is `false`, and so on) only show their value. The text comes from the column's `valueFormatter`; `renderCell` isn't used. If a column shows its value only through `renderCell`, or its value is an object, give it a `valueFormatter` too.
+
+```tsx
+const columns: GridColumn<Row>[] = [
+  {
+    key: 'assignee', // the value is { id, name }
+    title: 'Assignee',
+    width: 120,
+    editable: false,
+    renderCell: ({ row }) => <Avatar user={row.assignee} />, // the table and the card list
+    valueFormatter: ({ row }) => row?.assignee.name ?? '', // the edit screen, copying, searching
+  },
+];
+```
+
 ### Saving and validation
 
 - Edited values don't reach `rows` until you press the button at the bottom (“Save and next” and so on). Saving one card is one `onRowsChange` call and one undo step.
 - A column's [`validate`](/en/docs/guides/validation) message appears under the field when you leave it. Saving checks every field and [`validateRow`](/en/docs/guides/row-editing); if something fails, it moves to the first failing field and doesn't save. Columns with `validationMode: 'mark'` only show the message and don't block saving.
-- In a [server-side](/en/docs/guides/ssrm) table, saving one card is one `updateRows` call. If it fails, the edit screen says so.
+- In a [server-side](/en/docs/guides/ssrm) table, saving one card is one `updateRows` call. If it fails, the edit screen says so. Even after you have moved on to another card, “Open and fix” takes you back to it with your changes kept.
 - If a field can no longer be edited while you are changing it (for example `canEditCell` now returns `false`), saving puts its original value back and tells you. Press again to save the other fields.
 - If the row disappears because of someone else's change, or drops out of the filter while you are editing, the edit screen tells you. An open edit screen stays on the same row even when the order of the rows changes.
 
 ### Going back
 
-“List” at the top left, a swipe to the right, `Esc` and Android's Back all return to the list. With unsaved edits you choose between “Save and back to list”, “Discard changes” and “Keep editing”.
+“List” at the top left, a swipe to the right, `Esc` and Android's Back all return to the list. With unsaved edits you choose between “Save and back to list”, “Discard changes” and “Keep editing”. It also asks when you press “Previous” or open another row with `openCard`.
 
 ### Full screen or inside the table's frame
 
@@ -236,7 +253,7 @@ Phones have no `Ctrl+Z`, so if you need an undo button, place one in the app and
 | Tree data, row grouping, label rows | Pinned rows, the total row, detail rows, merged cells, the entry row, row dragging |
 | Pagination, the loading skeleton, server-side rows | Per-row heights, row editing |
 
-- Sorting and filtering are changed in the tool panel, opened from the button in the top bar.
+- Sorting and filtering are changed in the tool panel, opened from the “Filter” and “Sort” buttons in the top bar.
 - Validation and save marks don't appear on the cards in the list. They show on the edit screen.
 - Switching between the table and the cards keeps the row you were looking at in view. If you switch to the table with the edit screen open and there are unsaved edits, it asks whether to save them.
 - On a PC, `↑` / `↓` move between cards and `Enter` opens one ([Keyboard and touch](/en/docs/guides/keyboard)).
@@ -266,7 +283,7 @@ const Grid = createSpreadsheetGrid({
   features: {
     cardView: cardViewFeature,
     filtering: filteringFeature, // search and filters
-    toolPanel: toolPanelFeature, // the “Filter and sort” button
+    toolPanel: toolPanelFeature, // the “Filter” and “Sort” buttons
   },
 });
 ```
@@ -282,7 +299,7 @@ const Grid = createSpreadsheetGrid({
   features: {
     cardView: cardViewFeature,
     filtering: filteringFeature, // search and filters
-    toolPanel: toolPanelFeature, // the “Filter and sort” button
+    toolPanel: toolPanelFeature, // the “Filter” and “Sort” buttons
   },
 });
 ```

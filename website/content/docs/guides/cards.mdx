@@ -52,7 +52,7 @@ const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
 | 表が用意するもの | アプリが用意するもの |
 | --- | --- |
 | カードの一覧・編集画面・前へ / 次へ・スワイプ・保存前の確かめ | いつカードにするか(「カード / 表」のボタンや画面の幅) |
-| 検索窓と「絞り込みと並べ替え」のボタン・件数・ページ送り | 画面の題名や、独自の絞り込みの欄 |
+| 検索窓と「絞り込み」「並び替え」のボタン・件数・ページ送り | 画面の題名や、独自の絞り込みの欄 |
 | 文字・色・押しやすい大きさ | カードに並べる列(`cardView`)と、描き方を変えるときの中身(`renderCard`) |
 
 検索窓は `enableGlobalFilter` の表で、上のバーに出ます。自分の検索欄を置くときは `renderTopBar` で描きます([カスタムレンダリング](/docs/guides/customization))。
@@ -177,17 +177,34 @@ const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
 />
 ```
 
+### 値だけを見せる欄
+
+書けない列(`editable: false`・`getValue` だけの計算列・`canEditCell` が `false` のセルなど)は、値だけを見せます。文字は列の `valueFormatter` が決め、`renderCell` は使いません。`renderCell` だけで見せている列や、値がオブジェクトの列には、`valueFormatter` も書いてください。
+
+```tsx
+const columns: GridColumn<Row>[] = [
+  {
+    key: 'assignee', // 値は { id, name }
+    title: '担当',
+    width: 120,
+    editable: false,
+    renderCell: ({ row }) => <Avatar user={row.assignee} />, // 表とカードの一覧
+    valueFormatter: ({ row }) => row?.assignee.name ?? '', // 編集画面の欄・コピー・検索
+  },
+];
+```
+
 ### 保存と検査
 
 - 直した値は、下のボタン(「保存して次へ」など)を押すまで `rows` に入りません。1 枚の保存が `onRowsChange` 1 回で、元に戻すも 1 回です。
 - 列の [`validate`](/docs/guides/validation) のメッセージは、欄を離れたときに欄の下に出ます。保存のときは全部の欄と [`validateRow`](/docs/guides/row-editing) を見て、通らない欄があれば最初の欄へ移り、保存しません。`validationMode: 'mark'` の列は、メッセージを出すだけで保存は止めません。
-- [サーバーサイド](/docs/guides/ssrm)の表では、1 枚の保存が `updateRows` 1 回です。失敗したら編集画面に出します。
+- [サーバーサイド](/docs/guides/ssrm)の表では、1 枚の保存が `updateRows` 1 回です。失敗したら編集画面に出します。次のカードへ進んだ後に失敗したときも、「開いて直す」を押すと、直した値のまま元のカードへ戻れます。
 - 直している間に書けなくなった欄(`canEditCell` が `false` になったときなど)は、保存のときに元の値へ戻して知らせます。もう一度押すと、残りの欄を保存します。
 - 直している間に別の人の変更で行が消えたり、絞り込みから外れたりしたときは、編集画面に案内が出ます。開いている編集画面は、行の並びが変わっても同じ行のままです。
 
 ### 戻り方
 
-左上の「一覧」・右へのスワイプ・`Esc`・Android の「戻る」で一覧へ戻ります。直しかけがあれば、「保存して一覧へ」「変更を捨てる」「続けて直す」から選びます。
+左上の「一覧」・右へのスワイプ・`Esc`・Android の「戻る」で一覧へ戻ります。直しかけがあれば、「保存して一覧へ」「変更を捨てる」「続けて直す」から選びます。直しかけのまま「前へ」を押したときと、`openCard` で別の行を開いたときも聞きます。
 
 ### 画面いっぱいか、表の枠の中か
 
@@ -236,7 +253,7 @@ const openRow = (id: number) => {
 | ツリーデータ・行のグループ・ラベル行 | 固定行・合計行・展開行・セルの結合・入力行・行のドラッグ |
 | ページ送り・読み込み中の骨組み・サーバーサイド | 行ごとの高さ・行単位の編集 |
 
-- 並べ替えと絞り込みは、上のバーのボタンから開くツールパネルで変えます。
+- 並べ替えと絞り込みは、上のバーの「絞り込み」と「並び替え」のボタンから開くツールパネルで変えます。
 - 値の検査と保存の印は一覧のカードには出ません。編集画面で見えます。
 - 表とカードを切り替えても、見ていた行はそのまま見えます。編集画面を開いたまま表へ切り替えると、直しかけがあれば保存するかを聞きます。
 - PC で使うときは、`↑` / `↓` でカードを移り、`Enter` で開きます([キーボード / タッチ操作](/docs/guides/keyboard))。
@@ -266,7 +283,7 @@ const Grid = createSpreadsheetGrid({
   features: {
     cardView: cardViewFeature,
     filtering: filteringFeature, // 検索と絞り込み
-    toolPanel: toolPanelFeature, // 「絞り込みと並べ替え」のボタン
+    toolPanel: toolPanelFeature, // 「絞り込み」と「並び替え」のボタン
   },
 });
 ```
@@ -282,7 +299,7 @@ const Grid = createSpreadsheetGrid({
   features: {
     cardView: cardViewFeature,
     filtering: filteringFeature, // 検索と絞り込み
-    toolPanel: toolPanelFeature, // 「絞り込みと並べ替え」のボタン
+    toolPanel: toolPanelFeature, // 「絞り込み」と「並び替え」のボタン
   },
 });
 ```

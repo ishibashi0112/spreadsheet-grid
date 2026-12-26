@@ -599,6 +599,8 @@ S6-01。`primitives/clickTarget.ts`)/ テーマの CSS のコメントのパッ�
   | `EFFECT_WRITES_OWN_SOURCE` / `EFFECT_RELAY_TEAR` | `autoHeightMeasurer` | `autoHeight` の列があるとき | 描いた行の高さを DOM で測って行の高さの表へ書き、その高さで並べ直して新しく描いた行をまた測る(本当に測る。React 版も 2 回描く)。公式の手引きの「測ることの手間」。見通し: 高さを描く前に決められる表は `getRowHeight` を勧める・測りを ResizeObserver の次のフレームにまとめる |
   | `EFFECT_RELAY_TEAR` | `serverSideRowModel` | `dataSource` の表で条件が変わったとき | 条件が変わると前のキャッシュを捨てて取り直す(中断と取得という外への作用を伴う)。公式の手引きの「元から作り直す、ほかにも書く所がある状態」(editable state reset from a source)。見通し: 合わせ直し(`changeTracker` の `align` と同じ、知らせない畳み込み)と取り直しの作用を分けるか、Solid の非同期の部品で行を持つ |
   | `EFFECT_RELAY_TEAR` | `reconcileColumnWidths` | `columns` を替えたとき(テストでは 3 回に届かず出ていない) | 列定義が変わったら、手で変えた幅・消えた列のフィルターと並びを合わせる(ほかにも書く所がある状態を元から作り直す。上と同じ形) |
+  | `EFFECT_RELAY_TEAR` / `EFFECT_WRITES_OWN_SOURCE` | `cardForm`(2.10.0) | カード表示の編集画面を開いたまま、アプリが `openCard` で別の行を開く・`view` を替える・`columns` を替えるのを 3 回くり返したとき | アプリの頼み(開く行・見せ方)は、直しかけがあれば利用者に聞いてから受けるか断る(断ったら頼みのほうを今の行へ戻す)。答えと打ちかけは編集画面が持つので、頼みから導くだけの値にはできない(上の 2 つと同じ「ほかにも書く所がある状態を元から作り直す」形)。見通し: 頼みを memo で読み、答え待ちだけを状態に持つ形に `cardFormController` を分ける(両版の状態の持ち方が変わるので、次に編集画面を大きく直すとき) |
+  | `EFFECT_RELAY_TEAR` / `EFFECT_WRITES_OWN_SOURCE` | `cardFormSurface`(2.10.0) | 候補を選ぶ画面・確かめの画面を開け閉めしたとき | 描いた後にフォーカスを新しい画面へ移すと、離れた欄の `focusout` が届き、その欄の検査の結果を状態へ書く(DOM のイベントを通る。人が欄を離れたときと同じ道)。見通し: 画面を替える前に、離れる欄の検査を先に済ませる |
 
   2.0.0 の段 3b(2026-12-15)で、段 3-6 から置いていた `outsideGraphApply`(apply の引数を残余引数にして数を 0 に見せ、Solid の
   計測に「測ることの手間」と数えさせて `EFFECT_RELAY_TEAR` を console に出さない包み)を消した。計測の形をまねて知らせを隠すのは

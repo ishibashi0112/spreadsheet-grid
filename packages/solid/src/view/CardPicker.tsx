@@ -26,14 +26,17 @@ type CardPickerProps<T extends object> = {
   texts: CardFormLocaleText;
 };
 
+// 名前の箱は縦に並べる grid なので、1 つの要素で包みます(包まないと、当たった所の前後で行が分かれる)。
 const Matched = (props: { text: string; range: SelectSearchRange | null }) => (
-  <For each={splitSelectSearchText(props.text, props.range)} keyed={false}>
-    {(part) => (
-      <Show when={part().match} fallback={part().text}>
-        <mark class="ssg-select-editor-match">{part().text}</mark>
-      </Show>
-    )}
-  </For>
+  <span class="ssg-card-picker-text">
+    <For each={splitSelectSearchText(props.text, props.range)} keyed={false}>
+      {(part) => (
+        <Show when={part().match} fallback={part().text}>
+          <mark class="ssg-select-editor-match">{part().text}</mark>
+        </Show>
+      )}
+    </For>
+  </span>
 );
 
 const CheckIcon = () => (

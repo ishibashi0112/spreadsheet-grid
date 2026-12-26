@@ -243,6 +243,7 @@ describe('画面の下のボタン', () => {
   it('離れる前の確かめのボタンは行き先の言葉で。保存できない行では出さない', () => {
     const view = { changedCount: 1, canSave: true, previous: neighbor, next: neighbor };
     const ask = (to: 'previous' | 'next' | 'list') => resolveCardFormActions(view, { to }, texts).askSave;
+    expect(resolveCardFormActions(view, { to: 'row', rowKey: 1 }, texts).askSave).toBe(texts.cardSaveOpen);
     expect([ask('previous'), ask('next'), ask('list')]).toEqual(['保存して前へ', '保存して次へ', '保存して一覧へ']);
     expect(resolveCardFormActions({ ...view, canSave: false }, { to: 'list' }, texts).askSave).toBeNull();
   });

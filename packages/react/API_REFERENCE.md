@@ -272,20 +272,23 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `touchColumns` | `{first}〜{last}` | `{first} – {last}` | 同上の列の場所(2 列以上のとき。列の名前が入る)。 |
 | `touchPosition` | `{columns} ・ {rows}` | `{columns}, {rows}` | 列と行の場所のつなぎ方。 |
 | `touchPasteFailed` | `クリップボードを読めませんでした。ブラウザの許可を確かめてください` | `Could not read the clipboard. Check the browser permission` | 長押しのメニューの「貼り付け」で、クリップボードを読めなかったときの案内。 |
-| `cardOpen` | `{title} を開く` | `Open {title}` | カードの読み上げの名前(`view="cards"`。`{title}` は題名の列の文字)。 |
+| `cardOpen` | `{title} の詳細を開く` | `Open details for {title}` | カードの読み上げの名前(`view="cards"`。`{title}` は題名の列の文字)。 |
 | `cardSelect` | `{title} を選択` | `Select {title}` | カードの行選択のチェックの名前(読み上げ用)。 |
 | `cardUnsaved` | `未保存 {count} 件` | `{count} unsaved` | カードの未保存の印の名前(読み上げ用。`trackChanges`)。 |
 | `cardFormLabel` | `{title} の編集` | `Edit {title}` | 編集画面の名前(読み上げ用)。 |
 | `cardBack` | `一覧` | `List` | 編集画面の左上の戻るボタン。 |
 | `cardPosition` | `{index} / {count}` | `{index} of {count}` | 編集画面の上に出る「何件目か」。 |
 | `cardPrevious` / `cardNext` / `cardToList` | `前へ` / `次へ` / `一覧へ` | `Previous` / `Next` / `Back to list` | 編集画面の下のボタン(直しかけが無いとき。最後のカードでは「一覧へ」)。 |
-| `cardSavePrevious` / `cardSaveNext` / `cardSaveToList` | `保存して前へ` / `保存して次へ` / `保存して一覧へ` | `Save and previous` / `Save and next` / `Save and back to list` | 同上(直しかけがあるとき)。 |
-| `cardUnsavedTitle` | `保存していない変更が {count} 件あります` | `You have {count} unsaved changes` | 直しかけのまま戻ろうとしたときの確かめの見出し。英語の表は 1 件のとき `You have 1 unsaved change`。 |
-| `cardDiscard` / `cardKeepEditing` | `変更を捨てる` / `続けて直す` | `Discard changes` / `Keep editing` | 確かめのボタン(保存は `cardSaveToList`)。 |
+| `cardSaveNext` / `cardSaveToList` | `保存して次へ` / `保存して一覧へ` | `Save and next` / `Save and back to list` | 同上(直しかけがあるとき)。確かめの保存のボタンにも使う。 |
+| `cardSavePrevious` / `cardSaveOpen` | `保存して前へ` / `保存して開く` | `Save and previous` / `Save and open` | 確かめの保存のボタン(直しかけのまま「前へ」を押したとき / `openCard` で別の行を開いたとき)。 |
+| `cardUnsavedTitle` | `保存していない変更が {count} 件あります` | `You have {count} unsaved changes` | 直しかけのまま離れようとしたとき(一覧へ・前へ・`openCard`)の確かめの見出し。英語の表は 1 件のとき `You have 1 unsaved change`。 |
+| `cardDiscard` / `cardKeepEditing` | `変更を捨てる` / `続けて直す` | `Discard changes` / `Keep editing` | 確かめのボタン(保存は `cardSaveToList` / `cardSavePrevious` / `cardSaveOpen`)。 |
 | `cardFilteredOut` | `この行は今の絞り込みから外れました` | `This row no longer matches the current filter` | 編集画面の案内(保存した値で、開いている行が絞り込みから外れたとき)。 |
 | `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | 編集画面の案内(開いている行が `rows` から消えたとき)。 |
-| `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | 編集画面の案内(serverSide の `updateRows` が失敗したとき)。 |
+| `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | 編集画面の案内(serverSide の `updateRows` が失敗したとき。次のカードへ進んだ後に失敗したら、下のボタンを付けて出す)。 |
+| `cardFailedOpen` | `開いて直す` | `Open and fix` | 同上のボタン(失敗した行へ戻り、直した欄をそのまま出す。右の × で捨てる)。 |
 | `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | 編集画面の案内(読み込み中に保存を押したとき)。 |
+| `cardLoadFailed` | `データを読み込めませんでした` | `Couldn't load the data` | 編集画面の案内(serverSide で、開いている行や次の行を読み込めなかったとき。`retry` のボタンが付く)。 |
 | `cardFieldsReverted` | `書けなくなった欄を元の値に戻しました: {columns}` | `Put back fields that can no longer be edited: {columns}` | 編集画面の案内(開いている間に `canEditCell` などで書けなくなった欄は、保存せずに元の値へ戻す)。 |
 | `cardOn` / `cardOff` | `はい` / `いいえ` | `Yes` / `No` | 書けないチェックボックスの列の値。 |
 | `cardEmpty` | `—` | `—` | 編集画面の、値の無い欄。 |
@@ -1311,23 +1314,23 @@ const isPhone = useMediaQuery('(max-width: 640px)'); // いつカードにする
 | `cardView` の項目 | 型 | 既定 | 説明 |
 | --- | --- | --- | --- |
 | `title` | `string` | 見えている先頭の列 | 題名にする列の `key`。編集画面の題名と、カードの読み上げの名前にも使う。 |
-| `subtitle` | `readonly string[]` | 題名と `value` を除いた先頭の 2 列 | 題名の下に薄く並べる列。`[]` で出さない。 |
+| `subtitle` | `string \| readonly string[]` | 題名と `value` を除いた先頭の 2 列 | 題名の下に薄く並べる列。`[]` で出さない。 |
 | `value` | `string` | — | 右端に大きく出す列(数・金額・状態など)。 |
-| `details` | `readonly string[]` | — | さらに下へ 1 行ずつ足す列(空の値は出さない。列の名前は出ない)。増やすときは `cardHeight` も広げる。 |
+| `details` | `string \| readonly string[]` | — | さらに下へ 1 行ずつ足す列(空の値は出さない。列の名前は出ない)。増やすときは `cardHeight` も広げる。 |
 | `renderCard` | `(ctx: GridCardContext<T>) => ReactNode` | — | カードの中身を自分で描く。`undefined` を返すと上の並べ方。押して開く動き・行選択のチェック・未保存の印・ツリーの開閉は表が付ける。 |
 | `cardHeight` | `number` | `76` | カードの高さ(px。44 以上)。すべてのカードで同じ。 |
 | `fields` | `readonly GridCardFieldGroup[]` | 見えている列を 1 つのまとまりに | 編集画面の欄の並び `{ title?, columns }[]`(`title` はまとまりの見出し)。 |
 | `form` | `'screen' \| 'grid'` | `'screen'` | 編集画面の出し方。`'screen'` は画面いっぱい(幅 700px 以上の画面では右側の 440px)、`'grid'` は表の枠の中(表の幅が 700px 以上なら右側の 440px)。 |
 
 - **カード**: 値は表のセルと同じ文字・`renderCell`・条件付き書式で描く(中のボタンとリンクも押せる)。仮想スクロールなので行の多い表でも速い。並べるのは表に見えている列だけで、隠した列は出ない。
-- **表と共通のもの**: 並べ替え・絞り込み(上のバーのボタンからツールパネル)・`enableGlobalFilter` の検索・セル内検索・行選択・ページ送り・読み込み中の骨組み・元に戻す。ツリーデータと行のグループは字下げと開閉、ラベル行は見出しになる。表とカードを切り替えても、見ていた行はそのまま見える。
+- **表と共通のもの**: 並べ替え・絞り込み(上のバーの「絞り込み」「並び替え」のボタンからツールパネル)・`enableGlobalFilter` の検索・セル内検索・行選択・ページ送り・読み込み中の骨組み・元に戻す。ツリーデータと行のグループは字下げと開閉、ラベル行は見出しになる。表とカードを切り替えても、見ていた行はそのまま見える。
 - **カードの間に出さないもの**: 列見出し・見出しのフィルター欄・固定行・合計行・展開行・行のドラッグ・入力行・セルの結合・フィルハンドル・`touch` のつまみとメニュー・右クリックのメニュー・コピーと貼り付け・行ごとの高さ・行単位の編集。表へ戻せばそのまま使える(入力行のエディタに打ちかけた文字だけは、カードへ替えたときに落ちる)。
-- **編集画面**: 欄は列のエディタで決まる。文字・数・日付・時刻は端末の入力欄、チェックボックスはスイッチ、`select` は端末の選ぶ画面、検索できる select と複数選択は候補を選ぶ画面、`custom` は押すと列のエディタが開く。`editorForRow`・`fillRow`・`loadOptions` も効く。`editable: false` の列・`readOnly` や `onRowsChange` の無い表・`canEditCell` が `false` のセル・`getValue` だけの列・値がオブジェクトで `setValue` も `parseClipboardValue` も無い列は、値だけを見せる(`editor` を省いた列は文字の欄)。
+- **編集画面**: 欄は列のエディタで決まる。文字・数・日付・時刻は端末の入力欄、チェックボックスはスイッチ、`select` は端末の選ぶ画面、検索できる select と複数選択は候補を選ぶ画面、`custom` は押すと列のエディタが開く。`editorForRow`・`fillRow`・`loadOptions` も効く。`editable: false` の列・`readOnly` や `onRowsChange` の無い表・`canEditCell` が `false` のセル・`getValue` だけの列・値がオブジェクトで `setValue` も `parseClipboardValue` も無い列は、値だけを見せる(`editor` を省いた列は文字の欄)。値だけの欄は `valueFormatter` の文字で、`renderCell` は使わない(`renderCell` だけの列や、値がオブジェクトの列には `valueFormatter` も書く)。
 - **値の検査**: 欄を離れたときに `validate` のメッセージを欄の下に出す。保存では全部の欄と `validateRow` を見て、通らなければ最初の欄へ移って保存しない。`validationMode: 'mark'` の列はメッセージを出すだけで保存は止めない。
-- **保存**: 下のボタン(直しかけがあれば「保存して次へ」)か `Ctrl/Cmd+Enter` で保存する。1 枚の保存が `onRowsChange` 1 回・元に戻す 1 回。serverSide は `updateRows` 1 回で、失敗したら編集画面に出す。直している間に書けなくなった欄は、保存のときに元の値へ戻して知らせる。
-- **戻り方**: 左上の「一覧」・右へのスワイプ・`Escape`・Android の「戻る」。直しかけがあれば「保存して一覧へ / 変更を捨てる / 続けて直す」を聞く。
+- **保存**: 下のボタン(直しかけがあれば「保存して次へ」)か `Ctrl/Cmd+Enter` で保存する。1 枚の保存が `onRowsChange` 1 回・元に戻す 1 回。serverSide は `updateRows` 1 回で、失敗したら編集画面に出す(次のカードへ進んだ後でも、「開いて直す」で直した値のまま戻れる)。直している間に書けなくなった欄は、保存のときに元の値へ戻して知らせる。
+- **戻り方**: 左上の「一覧」・右へのスワイプ・`Escape`・Android の「戻る」。直しかけがあれば「保存して一覧へ / 変更を捨てる / 続けて直す」を聞く(「前へ」と `openCard` でも聞く)。
 - **キー**: `↑` / `↓` / `PageUp` / `PageDown` / `Home` / `End` でカードを移り、`Enter`(`F2`)で開く。`Space` は行選択(`enableRowSelection` が無ければ開く)、`Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Ctrl/Cmd+F` は表と同じ、ツリーの開閉は `Alt+Shift+↓` / `Alt+Shift+↑`。
-- **上のバーと下のバー**: 標準の上のバーは、指で押しやすい高さの検索窓と「絞り込みと並べ替え」のボタンになる(`enableGlobalFilter` の表だけ検索窓を出す)。下のバーは件数・未保存・ページ送りだけ。題名や「カード / 表」のボタンはアプリが置く(`renderTopBar` でも、表の外でもよい)。
+- **上のバーと下のバー**: 標準の上のバーは、指で押しやすい高さの検索窓と「絞り込み」「並び替え」のボタンになる(`enableGlobalFilter` の表だけ検索窓を出す)。下のバーは件数・未保存・ページ送りだけ。題名や「カード / 表」のボタンはアプリが置く(`renderTopBar` でも、表の外でもよい)。
 - **`rowKeyGetter`**: 開いている行をキーで追うので渡す(無ければ行の位置で追い、並びが変わると別の行を指す)。
 - **読み込み**: 編集画面は別のファイル(約 13KB gzip)で、カードを出した後の暇なときに読む。`view` を書かない表では読まない。前もって読むなら `preloadGridPopups()`。
 - **支援技術**: 一覧は表と同じ `role="grid"`(ツリーは `treegrid`)で、カードは `row`。編集画面は `role="dialog"` で、`Tab` は中を回る。

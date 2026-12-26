@@ -6396,6 +6396,7 @@ function GridShellBody<T extends object>(
         physicalHeight={vertical().physicalBodyHeight}
         transform={vertical().bodyLayerTransform}
         visibleColumns={orderedColumns()}
+        columns={columns()}
         options={cardViewOptions()}
         activeRow={ui().activeCell?.row ?? -1}
         activeDomId={activeCellDomId}

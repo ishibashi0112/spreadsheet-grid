@@ -31,6 +31,38 @@ export const resolveCardTitleColumn = <T extends object,>(
   return columns.find((column) => column.key === title) ?? columns.find((column) => column.key !== value) ?? columns[0];
 };
 
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
+const toColumnKeys = (keys: string | readonly string[] | undefined): readonly string[] =>
+  typeof keys === 'string' ? [keys] : (keys ?? []);
+
+// 同じ列の知らせは 1 回だけ(cardView をインラインで渡すと描くたびに呼ばれる)。
+let warnedCardKeys: Set<string> | null = null;
+
+// 開発時だけ: cardView に書いた列のうち、列定義に無いもの(打ち間違い)を知らせます。隠しているだけの列は知らせません。
+export const warnUnknownCardKeys = <T extends object,>(
+  { title, subtitle, value, details, fields }: Pick<GridCardViewOptions<T>, 'title' | 'subtitle' | 'value' | 'details' | 'fields'>,
+  columns: readonly { key: string }[],
+): void => {
+  // 列をあとから読み込む表では、列が届くまで見ません。
+  if (process.env.NODE_ENV === 'production' || columns.length === 0) {
+    return;
+  }
+  warnedCardKeys ??= new Set();
+  const keys = [title, ...toColumnKeys(subtitle), value, ...toColumnKeys(details), ...(fields ?? []).flatMap((group) => group.columns)];
+  for (const key of new Set(keys)) {
+    if (key === undefined || warnedCardKeys.has(key) || columns.some((column) => column.key === key)) {
+      continue;
+    }
+    warnedCardKeys.add(key);
+    console.warn(
+      `[spreadsheet-grid] cardView: 列定義(columns)に無い列 \`${key}\` があります(無視します。書き間違いでないか確かめてください)。\n` +
+        `[spreadsheet-grid] cardView: \`${key}\` is not in the columns (ignored; check for typos).`,
+    );
+  }
+};
+
 // 何も書かなければ、先頭の列を題名、次の 2 列をその下に並べます。見えていない列のキーは飛ばします。
 export const resolveCardLayout = <T extends object,>(
   visibleColumns: readonly GridColumn<T>[],
@@ -38,7 +70,7 @@ export const resolveCardLayout = <T extends object,>(
 ): CardLayout<T> => {
   const all = visibleColumns.flatMap((column, colIndex) => (isSyntheticColumnKey(column.key) ? [] : [{ column, colIndex }]));
   const byKey = new Map(all.map((entry) => [entry.column.key, entry]));
-  const pick = (keys: readonly string[]) => keys.flatMap((key) => byKey.get(key) ?? []);
+  const pick = (keys: string | readonly string[]) => toColumnKeys(keys).flatMap((key) => byKey.get(key) ?? []);
   const value = options.value === undefined ? undefined : byKey.get(options.value);
   const titleColumn = resolveCardTitleColumn(visibleColumns, options);
   const title = titleColumn && byKey.get(titleColumn.key);

@@ -76,7 +76,7 @@ const setup = async (extra?: Partial<SpreadsheetGridProps<Row>>, Component = Har
 const cardTexts = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('.ssg-card'), (card) => card.querySelector('.ssg-card-content')?.textContent);
 const openCard = async (name: string) => {
-  fireEvent.click(screen.getByRole('button', { name: `${name} を開く` }));
+  fireEvent.click(screen.getByRole('button', { name: `${name} の詳細を開く` }));
   return screen.findByRole('dialog', { name: new RegExp(name) });
 };
 const click = async (name: string | RegExp) => {
@@ -180,7 +180,7 @@ describe('一覧', () => {
   it('ラベル行は見出しになり、開けない', async () => {
     const { container, ref } = await setup({ labelRow: { isLabelRow: (row) => row.id === 12, getLabel: (row) => `見出し ${row.name}` } });
     expect(container.querySelector('.ssg-card--label')?.textContent).toBe('見出し beta');
-    expect(screen.queryByRole('button', { name: 'beta を開く' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'beta の詳細を開く' })).toBeNull();
     let opened: boolean | undefined;
     act(() => {
       opened = ref.current?.openCard(12);

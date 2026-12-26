@@ -4125,6 +4125,8 @@ export type GridLocaleText = {
   cardSaveNext: string;
   /** 直した値を保存して一覧へ。 */
   cardSaveToList: string;
+  /** 直しかけのまま openCard で別の行を開こうとしたときの、保存してからその行を開くボタン。 */
+  cardSaveOpen: string;
   /** 保存していない変更があるまま離れようとしたときの見出し。 */
   cardUnsavedTitle: GridLocaleTextTemplate<{ count: number }>;
   /** 保存していない変更を捨てるボタン。 */
@@ -5086,11 +5088,11 @@ export type GridCardViewOptions<T extends object, F extends GridFrameworkTypes =
   /** 題名にする列の key(省くと見えている先頭の列)。編集画面の題名と、カードの読み上げの名前にも使う。 */
   title?: string | undefined;
   /** 題名の下に薄く並べる列の key(省くと題名と `value` を除いた先頭の 2 列)。 */
-  subtitle?: readonly string[] | undefined;
+  subtitle?: string | readonly string[] | undefined;
   /** 右端に大きく出す列の key(省くと出さない)。 */
   value?: string | undefined;
   /** さらに下に 1 行ずつ足す列の key(空の値は出さない)。増やすときは `cardHeight` も広げる。 */
-  details?: readonly string[] | undefined;
+  details?: string | readonly string[] | undefined;
   /** カードの中身を自分で描く。`undefined` を返すと「おまかせ」の並べ方。描くときの副作用は書かない。 */
   renderCard?: ((ctx: GridCardContext<T, F>) => F['node'] | undefined) | undefined;
   /** 編集画面の欄の並びとまとまり(省くと、見えている列を今の並びで 1 つのまとまりに)。 */

@@ -3,13 +3,14 @@
 //   元に戻すは表と同じ状態)。何を並べるかは core logic/cardView。表の role(grid / treegrid)のまま、カード 1 枚を 1 行として
 //   読ませます。押すボタンはカードの下に敷き、中身は上に重ねます(中身にボタンやリンクを置いても入れ子にならない)。
 //   カードはキー(行のキー)で対応づけ、位置・値・印は読んだときに引きます(並べ替えや編集ではカードを作り直さない)。
-import { createMemo, For, Match, Show, Switch } from 'solid-js';
+import { createEffect, createMemo, For, Match, Show, Switch } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import type { GridTreeRow } from '@ishibashi0112/spreadsheet-grid-core';
 import {
   countUnsavedCardCells,
   resolveCardLayout,
   resolveCardText,
+  warnUnknownCardKeys,
   type CardLayout,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
 import type { FindIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
@@ -39,6 +40,8 @@ export type CardViewLayerProps<T extends object> = {
   physicalHeight: number;
   transform: string | undefined;
   visibleColumns: readonly GridColumn<T>[];
+  // 利用側の列定義(cardView の列の打ち間違いを見つける)。
+  columns: readonly GridColumn<T>[];
   options: GridCardViewOptions<T>;
   activeRow: number;
   activeDomId: string;
@@ -67,6 +70,12 @@ const INTERACTIVE = 'a[href], input, select, textarea, button:not(.ssg-card-butt
 export function CardViewLayer<T extends object>(props: CardViewLayerProps<T>) {
   const layout = createMemo(() => resolveCardLayout(props.visibleColumns, props.options));
   const pageStart = createMemo(() => props.rowModel.pageStart ?? 0);
+  // cardView に書いた列の打ち間違いを開発時に知らせる(本番では core の関数が何もしない)。
+  createEffect(
+    () => [props.options, props.columns] as const,
+    ([options, columns]) => warnUnknownCardKeys(options, columns),
+    { name: 'warnUnknownCardKeys' },
+  );
 
   // キーボードの相手は表の根のまま(押したボタンへ移さない)。中身のボタンや入力欄を押したときはブラウザに任せます。
   const handleMouseDown = (event: MouseEvent) => {

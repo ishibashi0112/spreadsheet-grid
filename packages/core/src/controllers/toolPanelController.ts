@@ -141,10 +141,9 @@ export const createToolPanelController = (): ToolPanelController => {
   };
 
   // 追加(1.21.0): パネルの幅と高さの上限(広いパネルは画面が狭ければ画面の幅 - 余白 2 つ)。
-  const panelWidth = () =>
-    args?.wide === true
-      ? Math.max(PANEL_WIDTH, Math.min(WIDE_PANEL_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2))
-      : PANEL_WIDTH;
+  // 修正(2.10.0 / カード表示の実アプリの点検 CA3-3): ふつうのパネルも画面の幅に収めます(幅 360px の画面で 360px のまま出て、
+  //   右端の「閉じる」と項目が切れていた)。
+  const panelWidth = () => Math.min(args?.wide === true ? WIDE_PANEL_WIDTH : PANEL_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2);
   const maxHeightCap = () => (args?.wide === true ? WIDE_TOOL_PANEL_MAX_HEIGHT : TOOL_PANEL_MAX_HEIGHT);
   let laidOutWide = false;
 

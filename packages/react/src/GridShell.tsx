@@ -6901,6 +6901,7 @@ export function useGridShell<T extends object>({
       physicalHeight={physicalBodyHeight}
       transform={bodyLayerTransform}
       visibleColumns={orderedColumns}
+      columns={columns}
       options={cardView}
       activeRow={uiState.activeCell?.row ?? -1}
       activeDomId={activeCellDomId}

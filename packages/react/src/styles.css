@@ -7795,7 +7795,12 @@
     font-size: 13px;
     color: var(--ssg-panel-text-muted);
   }
-  .ssg-card-line > * + * {
+  /* 値が空の列は場所を取りません(先頭の列が空だと左に隙間ができ、行ごと空だと題名が上へ寄っていた)。 */
+  .ssg-card-line:not(:has(> :not(:empty))),
+  .ssg-card-line > :empty {
+    display: none;
+  }
+  .ssg-card-line > :not(:empty) ~ * {
     margin-inline-start: 12px;
   }
   .ssg-card-value {
@@ -7870,6 +7875,12 @@
   }
   .ssg-root--cards > .ssg-bar--top .ssg-bar-input {
     font-size: 16px;
+  }
+  /* 入力の文字の色(-webkit-text-fill-color)が効いて、打つ前の案内が打った文字と同じ濃さに見えていました。 */
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-input::placeholder {
+    color: var(--ssg-panel-text-muted);
+    -webkit-text-fill-color: currentColor;
+    opacity: 1;
   }
   .ssg-root--cards > .ssg-bar--top .ssg-bar-input-icon > svg {
     width: 17px;
@@ -8046,7 +8057,12 @@
     overflow: hidden auto;
     overscroll-behavior: contain;
   }
+  /* 長い題名は 3 行まで(欄が画面の下へ押し出されないように。全体の文字はその列の欄にあります)。 */
   .ssg-card-form-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
     margin: 16px 4px 0;
     font-size: 22px;
     font-weight: 700;
@@ -8123,6 +8139,7 @@
     background-color: color-mix(in srgb, var(--ssg-accent) 8%, var(--ssg-cell-bg));
   }
   .ssg-card-field-label {
+    margin: 0;
     font-size: 15px;
     font-weight: 400;
     color: var(--ssg-panel-text-muted);
@@ -8179,6 +8196,16 @@
   .ssg-card-field > :is(input:not([type='checkbox']), textarea):focus {
     outline: none;
   }
+  /* 日時は長いので、欄の幅を文字に合わせます(割り当ての 6 割ほどだと先頭の年が切れた)。狭い画面では項目名の下へ。 */
+  .ssg-card-field:has(> input[type='datetime-local']) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  @media (max-width: 374px) {
+    .ssg-card-field:has(> input[type='datetime-local']) {
+      grid-template-columns: minmax(0, 1fr);
+      padding-top: 8px;
+    }
+  }
   .ssg-card-field > input::-webkit-date-and-time-value {
     text-align: end;
   }
@@ -8196,8 +8223,11 @@
     appearance: none;
     justify-self: end;
     width: 50px;
+    min-width: 0;
     height: 30px;
+    min-height: 0;
     margin: 0;
+    padding: 0;
     border: none;
     border-radius: 15px;
     background: radial-gradient(circle, #fff 12.5px, transparent 13px) 0 0 / 30px 30px no-repeat
@@ -8226,7 +8256,7 @@
     grid-template-columns: minmax(0, 1fr);
     padding-block: 10px;
   }
-  .ssg-card-field--multiline > textarea {
+  .ssg-card-field.ssg-card-field--multiline > textarea {
     padding-block: 6px;
     text-align: start;
     resize: vertical;
@@ -8382,7 +8412,7 @@
     min-width: 0;
     line-height: 1.25;
   }
-  .ssg-card-picker-label,
+  .ssg-card-picker-text,
   .ssg-card-picker-label > small {
     overflow: hidden;
     text-overflow: ellipsis;

@@ -526,8 +526,12 @@ export const resolveCardFormActions = (
 ): CardFormActions => {
   const save = view.changedCount > 0 && view.canSave;
   const toList = view.next === null;
-  const askSave =
-    asking?.to === 'previous' ? texts.cardSavePrevious : asking?.to === 'list' ? texts.cardSaveToList : texts.cardSaveNext;
+  const askSave = {
+    previous: texts.cardSavePrevious,
+    next: texts.cardSaveNext,
+    list: texts.cardSaveToList,
+    row: texts.cardSaveOpen,
+  };
   return {
     main: {
       label: toList ? (save ? texts.cardSaveToList : texts.cardToList) : save ? texts.cardSaveNext : texts.cardNext,
@@ -535,6 +539,6 @@ export const resolveCardFormActions = (
       save,
     },
     canGoPrevious: view.previous !== null && view.previous !== 'loading',
-    askSave: asking !== null && view.canSave ? askSave : null,
+    askSave: asking !== null && view.canSave ? askSave[asking.to] : null,
   };
 };

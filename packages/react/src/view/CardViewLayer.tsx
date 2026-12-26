@@ -2,11 +2,12 @@
 //   描画は表のものをそのまま使います(絞り込み・並べ替え・検索・ページ送り・元に戻すは表と同じ状態)。何を並べるかは core logic/cardView。
 //   表の role(grid / treegrid)のまま、カード 1 枚を 1 行として読ませます。押すボタンはカードの下に敷き、中身は上に重ねます
 //   (中身にボタンやリンクを置いても入れ子にならない)。
-import { useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   countUnsavedCardCells,
   resolveCardLayout,
   resolveCardText,
+  warnUnknownCardKeys,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
 import type { UnsavedCells } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -24,6 +25,8 @@ export type CardViewLayerProps<T extends object> = {
   physicalHeight: number;
   transform: string | undefined;
   visibleColumns: readonly GridColumn<T>[];
+  // 利用側の列定義(cardView の列の打ち間違いを見つける)。
+  columns: readonly GridColumn<T>[];
   options: GridCardViewOptions<T>;
   activeRow: number;
   activeDomId: string;
@@ -47,7 +50,7 @@ export type CardViewLayerProps<T extends object> = {
 const INTERACTIVE = 'a[href], input, select, textarea, button:not(.ssg-card-button), [contenteditable="true"]';
 
 export function CardViewLayer<T extends object>(props: CardViewLayerProps<T>) {
-  const { rowModel, rowHeight, visibleColumns, options, separator, TreePrefix, focusGrid } = props;
+  const { rowModel, rowHeight, visibleColumns, columns, options, separator, TreePrefix, focusGrid } = props;
   const texts = useFeatureLocaleText<typeof DEFAULT_CARD_VIEW_LOCALE_TEXT>();
   const { title, subtitle, value, details } = options;
   const layout = useMemo(
@@ -55,6 +58,9 @@ export function CardViewLayer<T extends object>(props: CardViewLayerProps<T>) {
     [visibleColumns, title, subtitle, value, details],
   );
   const pageStart = rowModel.pageStart ?? 0;
+  useEffect(() => {
+    warnUnknownCardKeys(options, columns);
+  }, [options, columns]);
 
   // キーボードの相手は表の根のまま(押したボタンへ移さない)。中身のボタンや入力欄を押したときはブラウザに任せます。
   const handleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
