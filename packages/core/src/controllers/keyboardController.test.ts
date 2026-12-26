@@ -446,4 +446,40 @@ describe('見出しのフィルター欄へ(1.17.0)', () => {
     await c.handleKeyDown({ ...ev('F2'), shiftKey: true });
     expect(t.args.handleCellDoubleClick).toHaveBeenCalledTimes(2);
   });
+
+  // 追加(2.10.0 / カード表示): カードの間のキー(onCardKeyDown)。
+  describe('カード表示(onCardKeyDown)', () => {
+    const rowModel: RowModel<Row> = {
+      getRow: (i) => rows[i],
+      getRowCount: () => rows.length,
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => rows[i]?.id ?? i,
+    };
+
+    it('カードのキーで済んだら表のキー操作をしない。済まなければ表のキー操作へ', async () => {
+      const c = createKeyboardController<Row>();
+      const t = makeArgs(rowModel);
+      const onCardKeyDown = vi.fn((event: { key: string }) => event.key === 'Enter');
+      c.update({ ...t.args, onCardKeyDown });
+      await c.handleKeyDown(ev('Enter'));
+      expect(onCardKeyDown).toHaveBeenCalledWith(expect.objectContaining({ key: 'Enter' }), 0);
+      expect(t.args.handleCellDoubleClick).not.toHaveBeenCalled();
+      expect(t.dispatch).not.toHaveBeenCalled();
+      await c.handleKeyDown(ev('ArrowDown'));
+      expect(t.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({ type: 'cell/activate', cell: { row: 1 } });
+    });
+
+    it('Home / End は先頭 / 末尾の行へ(列は見えていないので動かさない)', async () => {
+      const c = createKeyboardController<Row>();
+      const t = makeArgs(rowModel);
+      c.update({ ...t.args, onCardKeyDown: () => false });
+      await c.handleKeyDown(ev('End'));
+      expect(t.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({ cell: { row: 1 } });
+      // 渡さない表では今までどおり列の端へ(1 列なので動かない)。
+      const plain = makeArgs(rowModel);
+      c.update(plain.args);
+      await c.handleKeyDown(ev('End'));
+      expect(plain.dispatch.mock.calls.at(-1)?.[0]).not.toMatchObject({ cell: { row: 1 } });
+    });
+  });
 });

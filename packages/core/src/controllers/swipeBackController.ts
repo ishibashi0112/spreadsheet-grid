@@ -47,7 +47,13 @@ export const createSwipeBackController = () => {
     sign = element && getComputedStyle(element).direction === 'rtl' ? -1 : 1;
     slideTo(`translateX(${sign * 100}%)`, () => (done ?? args?.onLeave)?.());
   };
-  const settle = () => slideTo('translateX(0)');
+  const clearSlide = () => {
+    clearTimeout(timer);
+    element?.style.removeProperty('transition');
+    element?.style.removeProperty('transform');
+  };
+  // 返し終わったら transform を外します(残すと、欄の中の position: fixed の部品の基準がこの画面になる)。
+  const settle = () => slideTo('translateX(0)', clearSlide);
 
   const findTouch = (touches: TouchList) => Array.from(touches).find((touch) => touch.identifier === gesture?.id);
   const handleStart = (event: TouchEvent) => {
@@ -79,6 +85,7 @@ export const createSwipeBackController = () => {
         gesture = null;
         return;
       }
+      clearTimeout(timer);
       element.style.transition = 'none';
     }
     if (event.cancelable) event.preventDefault();
@@ -130,11 +137,9 @@ export const createSwipeBackController = () => {
     leave,
     // 出ていく途中で別の行を開いたとき、元の位置へ戻します。
     reset: () => {
-      clearTimeout(timer);
+      clearSlide();
       leaving = false;
       gesture = null;
-      element?.style.removeProperty('transition');
-      element?.style.removeProperty('transform');
     },
     dispose: () => {
       clearTimeout(timer);

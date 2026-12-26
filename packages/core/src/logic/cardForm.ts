@@ -113,7 +113,7 @@ export type CardFormField<T extends object> = {
   title: string;
   kind: CardFormFieldKind;
   editor: GridColumnEditor<T> | undefined;
-  // 下書きの値と、その表示の文字(セルと同じ文字)。
+  // 下書きの値と、その表示の文字(セルと同じ文字。候補を選ぶ欄は選んだ候補の名前)。
   value: unknown;
   display: string;
   // 入力欄の文字(text / multiline)。
@@ -151,6 +151,17 @@ export type CardFormView<T extends object> = {
 };
 
 const EMPTY_OPTIONS: readonly GridSelectEditorOption[] = [];
+
+// 候補を選ぶ欄のボタンの文字。選んだ名前がそのまま見えるように、列の valueFormatter が無ければ候補の名前にします(セルは値のまま)。
+const resolvePickedLabel = <T extends object,>(
+  column: GridColumn<T>,
+  editor: GridColumnEditor<T> | undefined,
+  value: unknown,
+  draft: T,
+): string | undefined =>
+  column.valueFormatter !== undefined || editor?.type !== 'select' || isMultiSelectEditor(editor)
+    ? undefined
+    : resolveSelectEditorOptions(editor, draft).find((option) => Object.is(option.value, value))?.label;
 
 export type CardDraft<T extends object> = {
   // 直した欄をすべて重ねた行から、'reject' の検査に通らない欄を除いたもの。
@@ -277,13 +288,15 @@ const resolveKind = <T extends object,>(editor: GridColumnEditor<T> | undefined,
 const startTextOf = <T extends object,>(column: GridColumn<T>, value: unknown, draft: T, inputType: string): string =>
   inputType === 'date' ? toDateInputValue(value) : toEditorStartText(column, value, draft);
 
-export const isCardFieldEditable = <T extends object,>(
+// 計算の列(getValue だけで setValue の無い列)は書いても見た目が変わらないので、表の「検索と置換」や setCellValues と同じく書けない欄にします。
+const isCardFieldEditable = <T extends object,>(
   args: Pick<CardFormArgs<T>, 'readOnly' | 'canEditCell'>,
   location: CardFormLocation<T>,
   draft: T,
   { column, colIndex }: CardFormColumn<T>,
 ): boolean =>
   location.status !== 'gone' &&
+  !(column.getValue !== undefined && column.setValue === undefined) &&
   isCellEditable({ readOnly: args.readOnly, canEditCell: args.canEditCell }, Math.max(location.viewIndex, 0), colIndex, draft, column, {
     sourceRowIndex: location.sourceIndex < 0 ? Math.max(location.viewIndex, 0) : location.sourceIndex,
     rowKey: location.rowKey,
@@ -328,7 +341,7 @@ export const resolveCardFormView = <T extends object,>(
         kind,
         editor,
         value,
-        display: formatCellText(column, value, draft, separator),
+        display: (kind === 'picker' ? resolvePickedLabel(column, editor, value, draft) : undefined) ?? formatCellText(column, value, draft, separator),
         text: state.texts.get(key) ?? startTextOf(column, value, draft, input.inputType),
         ...input,
         checked: editor?.type === 'checkbox' && Object.is(value, editor.checkedValue ?? true),

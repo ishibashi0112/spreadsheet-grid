@@ -136,6 +136,28 @@ describe('editController', () => {
     expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
   });
 
+  // 追加(2.10.0 / カード表示): セルを描かない見せ方へ替わったら、打ちかけを行へ確定して編集を終える。
+  it('編集中にカード表示へ替わると、打ちかけを確定して stopEdit する(cellsHidden)', () => {
+    const c = createEditController<Row>();
+    const rowsA = [{ id: 1, qty: 1 }, { id: 2, qty: 2 }];
+    const t = makeArgs(rowsA, { row: 1, col: 0 });
+    const args = { ...t.args, rowKeyGetter: (row: Row) => row.id };
+    const syncHidden = (next: EditControllerArgs<Row>) => {
+      c.align({ getUiState: () => next.uiState, dispatch: next.dispatch }, { ...next, cellsHidden: true });
+      c.update(next);
+    };
+    sync(c, args);
+    c.registerDraftFlush(() => c.commitEdit('9'));
+    syncHidden(args);
+    expect(t.dispatch.mock.calls.map(([a]) => a.type)).toEqual(['edit/stop']);
+    const written = vi.mocked(t.args.onRowsChange!).mock.calls;
+    expect(written).toHaveLength(1);
+    expect(written[0][0]).toEqual([{ id: 1, qty: 1 }, { id: 2, qty: 9 }]);
+    // もう一度合わせても、書き直さない。
+    syncHidden({ ...args, uiState: { ...args.uiState, editingCell: null } });
+    expect(t.args.onRowsChange).toHaveBeenCalledTimes(1);
+  });
+
   // 追加(2.0.1 / SS-6): Solid 版は確定で書いた行をその場で反映します(onRowsChange の中で合わせ直しが走る)。そのとき、並べ替えで
   //   動いた行へ編集とアクティブセルを付いていかせず、編集を終えます(React 版は書いた行と編集の終わりを 1 回で描く)。
   it('確定の書き込みの中の合わせ直しは付いていかずに編集を終える(SS-6)', () => {
