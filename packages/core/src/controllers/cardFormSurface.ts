@@ -46,6 +46,11 @@ export const createCardFormSurface = () => {
   let pending: { field: string } | 'top' | null = null;
   let watcher: CloseWatcherLike | null = null;
   let releaseViewport: (() => void) | null = null;
+  // フォーカスが欄から次の所へ移っている途中か(blur の処理で描き直すと、移る先が決まる前に update が呼ばれる)。
+  let movingFocus: number | null = null;
+  // 自分の部品(custom エディタ)の中で押した Enter の相手。その Enter で部品が閉じてフォーカスが欄のボタンへ戻ると、同じ Enter の続きが
+  //   ボタンを押して、また開いてしまう(離すまでの間、ほかの要素への続きの click を止める)。
+  let enterTarget: EventTarget | null = null;
   const swipe = createSwipeBackController();
 
   const find = (selector: string): HTMLElement | null => element?.querySelector<HTMLElement>(selector) ?? null;
@@ -141,6 +146,34 @@ export const createCardFormSurface = () => {
     }
   };
 
+  // フォーカスのあった欄やボタンが描き直しで消えたら、題名(小さな画面ではその画面)へ戻します(キーがページへ抜けない)。
+  const keepFocusInside = () => {
+    if (element === null) {
+      return;
+    }
+    const active = getActiveElement(element);
+    if (active === null || active === element.ownerDocument.body) {
+      if (panel === null) {
+        focusTitle();
+      } else {
+        focusQuietly(find('[data-ssg-card-panel]'));
+      }
+    }
+  };
+  const settleFocusMove = () => {
+    if (movingFocus !== null) {
+      cancelAnimationFrame(movingFocus);
+      movingFocus = null;
+    }
+  };
+  const handleBlur = () => {
+    settleFocusMove();
+    movingFocus = requestAnimationFrame(() => {
+      movingFocus = null;
+      keepFocusInside();
+    });
+  };
+
   const update = (next: CardFormSurfaceArgs) => {
     const modeChanged = args !== null && args.mode !== next.mode;
     args = next;
@@ -170,14 +203,8 @@ export const createCardFormSurface = () => {
     if (panel === null) {
       applyPending();
     }
-    // フォーカスのあった欄やボタンが描き直しで消えたら、題名(小さな画面ではその画面)へ戻します(キーがページへ抜けない)。
-    const active = getActiveElement(element);
-    if (active === null || active === element.ownerDocument.body) {
-      if (panel === null) {
-        focusTitle();
-      } else {
-        focusQuietly(find('[data-ssg-card-panel]'));
-      }
+    if (movingFocus === null) {
+      keepFocusInside();
     }
   };
 
@@ -192,7 +219,18 @@ export const createCardFormSurface = () => {
     }
   };
 
+  const stopEnterClick = (event: MouseEvent) => {
+    if (enterTarget !== null && event.detail === 0 && event.target !== enterTarget) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  const handleKeyUp = () => {
+    enterTarget = null;
+  };
+
   const handleFocusIn = (event: FocusEvent) => {
+    settleFocusMove();
     const field = (event.target as Element | null)?.closest?.('[data-ssg-card-field]');
     if (panel === null) {
       returnTo = field?.getAttribute('data-ssg-card-field') ?? null;
@@ -231,7 +269,12 @@ export const createCardFormSurface = () => {
 
   const detach = () => {
     element?.removeEventListener('focusin', handleFocusIn);
+    element?.removeEventListener('blur', handleBlur, true);
+    settleFocusMove();
     element?.removeEventListener('click', handleClick);
+    element?.removeEventListener('click', stopEnterClick, true);
+    element?.removeEventListener('keyup', handleKeyUp, true);
+    enterTarget = null;
     releaseViewport?.();
     releaseViewport = null;
     watcher?.destroy();
@@ -250,7 +293,11 @@ export const createCardFormSurface = () => {
       detach();
       element = next;
       next.addEventListener('focusin', handleFocusIn);
+      // 欄の blur の処理(両版の onBlur)より先に受けます。
+      next.addEventListener('blur', handleBlur, true);
       next.addEventListener('click', handleClick);
+      next.addEventListener('click', stopEnterClick, true);
+      next.addEventListener('keyup', handleKeyUp, true);
       // 右から左の言語では、画面も左から入ります。
       next.style.setProperty('--ssg-card-form-from', getComputedStyle(next).direction === 'rtl' ? '-100%' : '100%');
       swipe.attach(next);
@@ -263,6 +310,7 @@ export const createCardFormSurface = () => {
       if (args === null || element === null || isImeComposingKeyEvent(event)) {
         return;
       }
+      enterTarget = event.key === 'Enter' && panel === 'custom' ? event.target : null;
       if (event.key === 'Escape') {
         // グリッドが「使う」と印を付けた Escape は preventDefault 済みなので、中の部品が先に使ったかを専用の判定で見ます。
         if (!isEscapePreventedInside(event)) {

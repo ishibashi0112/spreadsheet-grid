@@ -121,10 +121,17 @@ iPhone / Android の実機(キーボードが出たときの編集画面の高�
 | 0 | 決めたこと・作り(この節) | 済み |
 | 1 | core の部品と公開の型・文言・単体テスト | 済み(約 110 件) |
 | 2 | React 版(シェル・一覧・編集画面・CSS・`/lite`・`/lazy`) | 済み(結合テスト 26 件 `SpreadsheetGrid.cards.integration.test.tsx`)。試作のアプリの台本 15 場面が Chromium で通過 |
-| 3 | Solid 版 | これから |
+| 3 | Solid 版 | 済み(結合テスト 26 件 `cards.test.tsx`・React 版との比較 7 件 `parity/cards.parity.test.tsx`・SSR・本番の変換・後から読む形) |
 | 4 | ドキュメント(日英)・デモ・プレイグラウンド・CHANGELOG・Skill | これから |
 | 5 | テストとすべてのゲート | これから |
-| 6 | 実ブラウザ(Chromium / Firefox / WebKitGTK)で両版 | これから |
+| 6 | 実ブラウザ(Chromium / Firefox / WebKitGTK)で両版 | 台本 `t-cards.mjs`(27 の場面・125 項目)を作り、Chromium は両版とも全部通過。Firefox / WebKitGTK はこれから |
 | 7 | カードを使わない表が前の版と同じか | これから |
 | 8 | 実アプリと別の視点の見直し | これから |
 | 9 | 大きさの実測・PR | これから |
+
+### 台本で見つけて直したもの
+
+| # | 中身 | 直し |
+| --- | --- | --- |
+| CB-1 | 両版。編集画面で値を直してから次の欄を押す(`Tab` でも)と、最初の 1 回は次の欄へ行けず題名へ戻る。欄を離れた「触れた」印の描き直しの間は `activeElement` が body なので、「フォーカスが消えた」と見なして題名へ移していた | core `controllers/cardFormSurface`: 移る途中(捕捉の `blur` から `focusin` か次の rAF まで)は戻さない。Solid は欄の `blur` の中で描き直すので、`focusout` ではなく捕捉の `blur` で受ける |
+| CB-2 | Solid 版。自前のエディタの中で `Enter` を押して確定すると、閉じた直後にまた開く。フォーカスが戻った欄のボタンを、同じ `Enter` の続き(ブラウザが出す `click`)が押していた | 同じ所: 自前のエディタの中で押した `Enter` は、離すまでの間、ほかの要素への続きの `click` を止める |

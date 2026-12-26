@@ -129,6 +129,26 @@ describe('フォーカス', () => {
     t.update();
     expect(document.activeElement).toBe(title());
   });
+
+  it('欄を離れる処理の中で描き直しても、次の欄へのフォーカスを奪わない(触れた印で描き直す)。何も無い所へ外れたら題名へ', async () => {
+    const h = setup();
+    const redraw = () => h.update();
+    // React は focusout、Solid は欄の blur の中で描き直します。
+    document.body.addEventListener('focusout', redraw);
+    h.byId('name').addEventListener('blur', redraw);
+    try {
+      h.byId('name').focus();
+      h.byId('kind').focus();
+      expect(document.activeElement).toBe(h.byId('kind'));
+      h.byId('qty').focus();
+      expect(document.activeElement).toBe(h.byId('qty'));
+      h.byId('qty').blur();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(document.activeElement).toBe(h.element.querySelector('[data-ssg-card-title]'));
+    } finally {
+      document.body.removeEventListener('focusout', redraw);
+    }
+  });
 });
 
 describe('小さな画面', () => {
@@ -184,6 +204,33 @@ describe('小さな画面', () => {
     expect(click).toHaveBeenCalledTimes(1);
   });
 
+  it('自分の部品を閉じた Enter の続きの click は、フォーカスの戻った欄を押さない。離した後の Enter では押せる', () => {
+    const h = setup();
+    const opened = vi.fn();
+    h.element.addEventListener('click', opened);
+    h.element.insertAdjacentHTML('beforeend', '<span id="own" data-ssg-card-panel=""><input id="editor" /><button id="ok">OK</button></span>');
+    h.update({ panel: 'custom' });
+    h.byId('editor').focus();
+    h.press('Enter');
+    h.byId('ok').remove();
+    h.update({ panel: null });
+    h.byId('kind').click();
+    expect(opened).not.toHaveBeenCalled();
+    h.byId('kind').dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    h.byId('kind').click();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+  it('自分の部品の中のボタンは Enter で押せる', () => {
+    const h = setup();
+    const opened = vi.fn();
+    h.element.addEventListener('click', opened);
+    h.element.insertAdjacentHTML('beforeend', '<span data-ssg-card-panel=""><button id="ok">OK</button></span>');
+    h.update({ panel: 'custom' });
+    h.byId('ok').focus();
+    h.press('Enter');
+    h.byId('ok').click();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
   it('Tab は小さな画面の中で回る', () => {
     const t = setup();
     t.openPicker();
