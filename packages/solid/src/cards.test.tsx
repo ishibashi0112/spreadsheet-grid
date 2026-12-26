@@ -7,6 +7,7 @@ import { createSignal, flush } from 'solid-js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { resetUnregisteredFeatureWarnings } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
+import { DEFAULT_GRID_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { cardViewFeature, createSpreadsheetGrid, SpreadsheetGrid } from './index';
 import type { GridCardContext, GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './index';
 
@@ -396,6 +397,84 @@ describe('切り替えと片付け', () => {
     await setExtra({ view: 'cards' });
     expect(currentRows[0].name).toBe('途中');
     expect(cardTexts(container)[0]).toContain('途中');
+  });
+
+  it('行の編集の途中でカードへ替えると 1 回で保存し、通らなければ書かずに知らせる', async () => {
+    const onRowsChange = vi.fn();
+    const editRow = async (col: number, values: readonly string[]) => {
+      const input = () => document.querySelector<HTMLInputElement>('.ssg-cell-editor-input')!;
+      const { ref, setExtra, unmount } = await setup({ view: 'table', editMode: 'row', onRowsChange });
+      ref.current?.setActiveCell({ row: 0, col });
+      flush();
+      ref.current?.startEditing();
+      flush();
+      await settle();
+      for (const [index, value] of values.entries()) {
+        if (index > 0) {
+          fireEvent.keyDown(input(), { key: 'Tab' });
+          await settle();
+        }
+        fireEvent.input(input(), { target: { value } });
+      }
+      await setExtra({ view: 'cards', editMode: 'row', onRowsChange });
+      return unmount;
+    };
+    const unmount = await editRow(0, ['途中', '15']);
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect(onRowsChange.mock.calls[0][0][0]).toMatchObject({ name: '途中', qty: 15 });
+    unmount();
+    onRowsChange.mockClear();
+    await editRow(2, ['-5']);
+    expect(onRowsChange).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(DEFAULT_GRID_LOCALE_TEXT.editDiscarded);
+  });
+
+  it('開いていた列のメニューは、カードへ替えると閉じる', async () => {
+    const { ref, root, setExtra } = await setup({ view: 'table', enableColumnMenu: true });
+    ref.current?.setActiveCell({ row: 0, col: 0 });
+    flush();
+    fireEvent.keyDown(root, { key: 'ArrowDown', altKey: true });
+    await settle();
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await setExtra({ view: 'cards', enableColumnMenu: true });
+    expect(screen.queryByRole('menu')).toBeNull();
+    await setExtra({ view: 'table', enableColumnMenu: true });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('直した後で書けなくなった欄は、保存のときに元の値へ戻して知らせる(もう一度押すと残りを保存)', async () => {
+    const { setExtra } = await setup();
+    const dialog = await openCard('alpha');
+    type('名前', 'x');
+    type('数量', '15');
+    await setExtra({ canEditCell: (_rowIndex, _colIndex, _row, column) => column.key !== 'name' });
+    expect(within(dialog).queryByLabelText('名前')).toBeNull();
+    await click('保存して次へ');
+    expect(currentRows).toBe(INITIAL);
+    expect(within(dialog).getAllByRole('alert').map((element) => element.textContent)).toEqual([
+      '書けなくなった欄を元の値に戻しました: 名前',
+    ]);
+    // 続けて押した 1 回は受けない(案内を読む前に残りだけが保存されないように)。
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await click('保存して次へ');
+    expect(currentRows[0]).toEqual({ ...INITIAL[0], qty: 15 });
+  });
+
+  it('閉じた後のフォーカスは表へ戻す。アプリの入力欄へ移していれば奪わない', async () => {
+    const { root } = await setup();
+    await openCard('alpha');
+    await click('一覧');
+    expect(root.contains(document.activeElement)).toBe(true);
+    const search = document.body.appendChild(document.createElement('input'));
+    try {
+      await openCard('alpha');
+      fireEvent.click(screen.getByRole('button', { name: '一覧' }));
+      search.focus();
+      await settle();
+      expect(document.activeElement).toBe(search);
+    } finally {
+      search.remove();
+    }
   });
 
   it('編集画面を開いたまま表へ替えると、直していなければ閉じ、直していれば聞く', async () => {
