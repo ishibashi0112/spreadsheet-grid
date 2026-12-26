@@ -254,7 +254,7 @@ import {
   type GridUnsavedTracking,
   type GridBodyRemovedRowLayer,
 } from './view/GridBodyLayer';
-import { resolveCardHeight } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
+import { resolveCardHeight } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardHeight';
 import type { GridKeyboardEventLike } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
 import type { CardFormControllerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/cardFormController';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';

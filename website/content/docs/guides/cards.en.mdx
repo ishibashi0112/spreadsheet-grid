@@ -1,0 +1,279 @@
+---
+title: Card view
+description: On a phone, show each row as a card in a vertical list and open an edit screen when it is tapped
+---
+
+`view="cards"` shows the same rows as a vertical list where one row is one card (2.10.0+). Tapping a card opens that row's edit screen; after saving you can move straight on to the next card. Even a table with many columns can be read and fixed without scrolling sideways.
+
+It isn't a separate component but another way of showing the same table. `rows`, `columns` and `onRowsChange` stay as they are, and sorting, filtering, row selection, undo and the unsaved marks are shared between the table and the cards. Tables that don't write `view` don't change at all.
+
+## Demo (a stock count)
+
+<CardsDemo />
+
+- Tap a card to open the edit screen. Change “Counted” and press “Save and next” to move to the next card.
+- “List” at the top left, or a swipe to the right on a phone, goes back to the list. If you go back with unsaved edits, it asks whether to save them.
+- “Table” shows the same rows as a table. The values you changed and the unsaved marks are still there.
+- This demo opens the edit screen inside the table's frame so you can try it within the page (`form: 'grid'`). Without it, the edit screen fills the screen.
+
+## Usage
+
+The app decides when to show cards. It doesn't switch by screen width on its own. This example uses cards only on narrow screens.
+
+```tsx tab="React"
+const isPhone = useMediaQuery('(max-width: 640px)'); // your own hook
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view={isPhone ? 'cards' : 'table'}
+  cardView={{ title: 'name', subtitle: ['code', 'shelf'], value: 'qty' }}
+/>
+```
+```tsx tab="Solid"
+const isPhone = createMediaQuery('(max-width: 640px)'); // your own function
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view={isPhone() ? 'cards' : 'table'}
+  cardView={{ title: 'name', subtitle: ['code', 'shelf'], value: 'qty' }}
+/>
+```
+
+Always pass `rowKeyGetter`: the open row is tracked by its key. Without it the row is tracked by position, so sorting or adding rows makes it point at a different row.
+
+### What the grid does and what the app does
+
+| The grid provides | The app provides |
+| --- | --- |
+| The card list, the edit screen, previous / next, the swipe, and the question before losing edits | When to show cards (a “Cards / Table” button, or the screen width) |
+| The search box, the “Filter and sort” button, the row count and the pager | The page title and any filters of your own |
+| Text, colors and finger-sized controls | Which columns go on a card (`cardView`), and the content when you draw it yourself (`renderCard`) |
+
+The search box appears in the top bar of tables with `enableGlobalFilter`. To place your own search field, draw the bar with `renderTopBar` ([Custom rendering](/en/docs/guides/customization)).
+
+## What goes on a card
+
+Write column `key`s in `cardView`. With nothing written, the first visible column is the title and the next two are the supporting text.
+
+| Item | Where it shows |
+| --- | --- |
+| `title` | The title. Also used as the title of the edit screen and the accessible name |
+| `subtitle` | Light text under the title (a list of columns) |
+| `value` | Large text at the right edge: a number, an amount, a status |
+| `details` | One more line per column below. Lines with an empty value are left out |
+
+Values look the same as in the table's cells: `valueFormatter`, `renderCell` and conditional-format chips all apply. Only visible columns are shown; `hidden` columns are not.
+
+Every card has the same height, 76px by default. When you add `details`, raise `cardHeight` too.
+
+### Drawing the card yourself
+
+`renderCard` draws the whole content of a card. The grid adds tapping to open, the row-selection check, the unsaved mark and the tree toggle, so return only the content. Rows for which you return `undefined` use the layout above.
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name', // used for the edit screen's title and the accessible name
+    cardHeight: 96,
+    renderCard: ({ row, text }) => (
+      <div className="order-card">
+        <strong>{row.name}</strong>
+        <span>{text('dueDate')}</span>
+        <StatusBadge value={row.status} />
+      </div>
+    ),
+  }}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name', // used for the edit screen's title and the accessible name
+    cardHeight: 96,
+    renderCard: (card) => (
+      <div class="order-card">
+        <strong>{card.row.name}</strong>
+        <span>{card.text('dueDate')}</span>
+        <StatusBadge value={card.row.status} />
+      </div>
+    ),
+  }}
+/>
+```
+
+`text(key)` is the text that column shows in a table cell. `cell(key)` is the cell's content, including `renderCell` and chips.
+
+## The edit screen
+
+The kind of field comes from the column's editor. You don't have to rewrite your columns for cards.
+
+| Column editor | Field on the edit screen |
+| --- | --- |
+| `text` / `number` / `date` / `time` / `datetime` | The device's own input (a number pad for numbers, the device's calendar for dates) |
+| `checkbox` | A switch |
+| `select` | The device's own picker |
+| Searchable `select`, multi-select | A screen for picking options (with a search box) |
+| `custom` | Shows the value; tapping it opens the column's editor |
+| None, `readOnly`, or `canEditCell` returning `false` | The value only |
+
+`editorForRow` (a different editor per row), `fillRow` (picking one value fills other fields) and `loadOptions` (options from the server) work too. If a `select` should be clearable, add an option whose value is `''`.
+
+### Order and groups of fields
+
+Without `fields`, the visible columns are listed in one group. `fields` sets the order and the headings. Hidden columns don't appear even when listed in `fields`.
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name',
+    fields: [
+      { title: 'Count', columns: ['counted', 'status', 'note'] },
+      { title: 'Part', columns: ['code', 'shelf', 'qty'] },
+    ],
+  }}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name',
+    fields: [
+      { title: 'Count', columns: ['counted', 'status', 'note'] },
+      { title: 'Part', columns: ['code', 'shelf', 'qty'] },
+    ],
+  }}
+/>
+```
+
+### Saving and validation
+
+- Edited values don't reach `rows` until you press the button at the bottom (“Save and next” and so on). Saving one card is one `onRowsChange` call and one undo step.
+- A column's [`validate`](/en/docs/guides/validation) message appears under the field when you leave it. Saving checks every field and [`validateRow`](/en/docs/guides/row-editing); if something fails, it moves to the first failing field and doesn't save. Columns with `validationMode: 'mark'` only show the message and don't block saving.
+- In a [server-side](/en/docs/guides/ssrm) table, saving one card is one `updateRows` call. If it fails, the edit screen says so.
+- If the row disappears because of someone else's change, or drops out of the filter while you are editing, the edit screen tells you. An open edit screen stays on the same row even when the order of the rows changes.
+
+### Going back
+
+“List” at the top left, a swipe to the right, `Esc` and Android's Back all return to the list. With unsaved edits you choose between “Save and back to list”, “Discard changes” and “Keep editing”.
+
+### Full screen or inside the table's frame
+
+Set it with `cardView.form`.
+
+- `'screen'` (default): fills the screen. On screens 700px or wider it takes the right 440px.
+- `'grid'`: stays inside the table's frame. Use it to keep the app's header or tabs in view.
+
+## Opening and closing from code
+
+`openCard(rowKey)` on the handle opens that row's edit screen: open a row when its notification is tapped, or let the user fill in a row right after adding it.
+
+```tsx tab="React"
+const grid = useRef<SpreadsheetGridHandle<Row>>(null);
+
+const openRow = (id: number) => {
+  const opened = grid.current?.openCard(id); // true when it opened
+  if (!opened) {
+    // filtered out, or currently shown as a table, and so on
+  }
+};
+```
+```tsx tab="Solid"
+let grid: SpreadsheetGridHandle<Row> | undefined;
+
+const openRow = (id: number) => {
+  const opened = grid?.openCard(id); // true when it opened
+  if (!opened) {
+    // filtered out, or currently shown as a table, and so on
+  }
+};
+```
+
+- For a row on another page, it changes the page first.
+- Rows inside a closed group or parent don't open. Call `revealRow(rowKey)` first.
+- `closeCard()` returns to the list. With unsaved edits, it asks whether to save before closing.
+
+Phones have no `Ctrl+Z`, so if you need an undo button, place one in the app and call `undo()` (the “Undo” button in the demo above).
+
+## How it works with other features
+
+| Works the same with cards | Not shown while in cards (switch back to the table to use them) |
+| --- | --- |
+| Sorting, column filters, the advanced filter, global search, find | Column headers, header filter fields, column groups |
+| Row selection, undo, change tracking | Range selection, copy and paste, the fill handle, the context menu, `touch` |
+| Tree data, row grouping, label rows | Pinned rows, the total row, detail rows, merged cells, the entry row, row dragging |
+| Pagination, the loading skeleton, server-side rows | Per-row heights, row editing |
+
+- Sorting and filtering are changed in the tool panel, opened from the button in the top bar.
+- Validation and save marks don't appear on the cards in the list. They show on the edit screen.
+- Switching between the table and the cards keeps the row you were looking at in view. If you switch to the table with the edit screen open and there are unsaved edits, it asks whether to save them.
+- On a PC, `↑` / `↓` move between cards and `Enter` opens one ([Keyboard and touch](/en/docs/guides/keyboard)).
+
+## Look and text
+
+- Colors come from the same tokens as the table (`--ssg-*`) ([Theming and styling](/en/docs/guides/theming)). A card is `.ssg-card` and the edit screen is `.ssg-card-form`; the other classes are listed in the [API reference](/en/docs/api/props).
+- Change the text with the `localeText` keys that start with `card` ([English and text](/en/docs/guides/localization)).
+- The buttons on the edit screen are written so that an app's `button { … }` rule doesn't change their background and borders.
+- If a `custom` editor renders a part under `body`, give that part a `z-index` above 1000 so it isn't hidden under the edit screen.
+
+## `/lite` and `/lazy`
+
+- With [`/lite`](/en/docs/guides/lite), add `cardViewFeature`. Without it, none of the card-view code is included.
+- With [`/lazy`](/en/docs/guides/lazy), just write `view="cards"`. Screens that stay a table don't load it.
+- With every entry, the edit screen's code is a separate file that loads only on screens that show cards.
+
+```tsx tab="React"
+import {
+  cardViewFeature,
+  createSpreadsheetGrid,
+  filteringFeature,
+  toolPanelFeature,
+} from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    cardView: cardViewFeature,
+    filtering: filteringFeature, // search and filters
+    toolPanel: toolPanelFeature, // the “Filter and sort” button
+  },
+});
+```
+```tsx tab="Solid"
+import {
+  cardViewFeature,
+  createSpreadsheetGrid,
+  filteringFeature,
+  toolPanelFeature,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    cardView: cardViewFeature,
+    filtering: filteringFeature, // search and filters
+    toolPanel: toolPanelFeature, // the “Filter and sort” button
+  },
+});
+```

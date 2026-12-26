@@ -5807,9 +5807,13 @@ export type SpreadsheetGridHandle<T extends object> = {
    */
   openCellNote: (viewRowIndex?: number, colIndex?: number) => boolean;
   // 追加(2.10.0 / カード表示): 1 件の編集画面を開く・閉じる。
-  /** x */
+  /**
+   * その行の編集画面を開き、開けたかを `boolean` で返す。ほかのページの行はページを替えて開く。
+   * 無い行・絞り込みで外れた行・閉じた親やグループの中の行(先に `revealRow(rowKey)`)・ラベル行では
+   * `false`。編集画面が開いていて直しかけがあれば、先に保存するかを聞く。
+   */
   openCard: (rowKey: GridRowKey) => boolean;
-  /** x */
+  /** 編集画面を閉じて一覧へ戻る。直しかけがあれば、保存するかを聞いてから閉じる。 */
   closeCard: () => void;
   // 追加(2.2.0 / メモの書き込み): 画面で書いたメモを読む・書く(`cellNotes` / `onCellNotesChange` の表)。
   /**
@@ -7851,9 +7855,19 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   touch?: boolean | undefined;
   // ── 追加(2.10.0 / カード表示): 同じ表をカードの一覧で見せる ──
   //   編集画面は、カードを開く表でだけ後から読みます。
-  /** x */
+  /**
+   * **カード表示**(2.10.0 から)。`'cards'` で、同じ行を「1 行 = 1 枚のカード」の縦の一覧で見せ、
+   * カードを押すとその行の編集画面を開く(スマホ向け)。
+   * 並べ替え・絞り込み・選択・元に戻す・未保存の印は表のときと共通で、いつでも切り替えられる。
+   * いつカードにするかはアプリが決める(幅で自動には切り替わらない)。詳細は「カード表示」節。
+   *
+   * @defaultValue `'table'`
+   */
   view?: GridView | undefined;
-  /** x */
+  /**
+   * カード表示(`view="cards"`)のカードの並べ方と編集画面の設定(2.10.0 から)。省くと、
+   * 見えている列から題名と補足を選ぶ。
+   */
   cardView?: GridCardViewOptions<T, F> | undefined;
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──
   //   true で先頭にドラッグハンドル列(幅 28px の合成列。左固定列があれば左ペイン)を挿入し、

@@ -100,7 +100,7 @@ import {
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './hooks/useGridLocaleText';
 import { NO_POPUP_SLOTS, PopupSlotsContext, type PopupSlots } from './hooks/usePopupSlots';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
-import { resolveCardHeight } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
+import { resolveCardHeight } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardHeight';
 import type { CardRequest } from './view/CardFormHost';
 import { DetailToggleButton } from './view/DetailToggleButton';
 import {

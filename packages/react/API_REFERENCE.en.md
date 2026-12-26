@@ -157,6 +157,8 @@
 | `onPageChange` | `(info: GridPageInfo) => void` | — | Called when the page or the rows per page change (since 1.15.0). `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }` (`page` starts at 0). Not called on the first render. Called for the pager buttons, the rows-per-page choice, the handle, going back to the first page after filtering or sorting, and moving the page when rows decrease. |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | — (off) | **Fill handle**. Shows a small square at the bottom right of the selection (the active cell if nothing is selected), and fills the cells you drag over with a **series** (1, 2, 3 … / dates / weekday and month names / a trailing number such as `P-001`) or **copies of the cells** (Excel's AutoFill). While dragging, the fill range is drawn with a dashed line and the value for the farthest cell appears near the pointer; `Ctrl` (`⌘` on Mac) switches the fill mode, and `Escape` cancels. After releasing, the button at the bottom right lets you switch between "series / copy cells" (one undo goes back to before the fill). Double-clicking the handle fills down as far as the neighboring column has values. Writes follow the same rules as pasting (cells that can't be edited and `validate` rejections are skipped / undoable). Not shown when `readOnly` or when there is nowhere to write (neither `onRowsChange` nor `dataSource.updateRows`). `true` uses the defaults; an object takes `{ getFillValue? }`. Details are in "Fill handle". |
 | `touch` | `boolean` | `false` | **Finger operations on phones and tablets** (since 2.10.0). Shows round handles at the corners of a range selected with a finger, to drag it wider, and opens a small bar near the selection (cut, copy, paste, clear) on a long press on a cell, plus a sheet with the other items, undo and redo. Tables with `fillHandle` also get a handle for filling. Only devices with a touch screen load the parts, later; mouse operations and the right-click menu don't change. See "Touch". |
+| `view` | `'table' \| 'cards'` | `'table'` | **The card view** (since 2.10.0). `'cards'` shows the same rows as a vertical list with one card per row, and pressing a card opens an edit screen for that row (made for phones). Sorting, filters, selection, undo and unsaved marks are shared with the table, and you can switch at any time. Your app decides when to use cards (it never switches by width on its own). See "Card view". |
+| `cardView` | `GridCardViewOptions<T>` | — | How the cards are laid out and what the edit screen shows for `view="cards"` (since 2.10.0). When omitted, the title and the sub line are picked from the visible columns. |
 | `enableRowDrag` | `boolean` | `false` | **Row drag to reorder**. Inserts a drag handle column at the start (28px wide, a synthetic column without a title; on the left pinned side if there are left-pinned columns), and grabbing the handle (⋮⋮) moves rows up and down. On commit, the **new array** after the move goes to `onRowsChange` (through the history wrapper = undo / redo applies), followed by `onRowMove`. clientSide (`rows` + `onRowsChange`) only; the handle column isn't shown with `dataSource` (serverSide) / while row grouping / without `onRowsChange`. While sorting / filtering is applied, the handle is dimmed with a tooltip giving the reason, and dragging is disabled (the column stays). Details are in "Row drag to reorder" and the [guide](https://spreadsheet-grid.dev/en/docs/guides/row-drag). |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | every row | Whether each row can be dragged. Rows returning `false` don't get a handle. `ctx = { rowKey, sourceRowIndex }`. |
 | `onRowMove` | `(params: RowMoveParams<T>) => void` | — | Called after a row move is committed (right after `onRowsChange`). `params = { rowKey, fromIndex, toIndex, rows }` (indexes are based on the original `rows` array, and `rows` is the same new array reference as `onRowsChange`). Also called for moves made with the handle's `moveRow()`. |
@@ -270,6 +272,27 @@ List of keys (default and English):
 | `touchColumns` | `{first}〜{last}` | `{first} – {last}` | The columns shown there (2 or more; filled with the column names). |
 | `touchPosition` | `{columns} ・ {rows}` | `{columns}, {rows}` | How the columns and the rows are joined. |
 | `touchPasteFailed` | `クリップボードを読めませんでした。ブラウザの許可を確かめてください` | `Could not read the clipboard. Check the browser permission` | The notice shown when "Paste" in the long-press menu could not read the clipboard. |
+| `cardOpen` | `{title} を開く` | `Open {title}` | The name of a card for screen readers (`view="cards"`; `{title}` is the text of the title column). |
+| `cardSelect` | `{title} を選択` | `Select {title}` | The name of a card's row-selection checkbox (for screen readers). |
+| `cardUnsaved` | `未保存 {count} 件` | `{count} unsaved` | The name of a card's unsaved mark (for screen readers; `trackChanges`). |
+| `cardFilter` | `絞り込みと並べ替え` | `Filter and sort` | The name of the button next to the search box in the top bar while cards are shown (for screen readers). |
+| `cardFormLabel` | `{title} の編集` | `Edit {title}` | The name of the edit screen (for screen readers). |
+| `cardBack` | `一覧` | `List` | The edit screen's back button at the top left. |
+| `cardPosition` | `{index} / {count}` | `{index} of {count}` | The position shown at the top of the edit screen. |
+| `cardPrevious` / `cardNext` / `cardToList` | `前へ` / `次へ` / `一覧へ` | `Previous` / `Next` / `Back to list` | The buttons at the bottom of the edit screen (with nothing changed; on the last card, "Back to list"). |
+| `cardSavePrevious` / `cardSaveNext` / `cardSaveToList` | `保存して前へ` / `保存して次へ` / `保存して一覧へ` | `Save and previous` / `Save and next` / `Save and back to list` | The same buttons when something has been changed. |
+| `cardUnsavedTitle` | `保存していない変更が {count} 件あります` | `You have {count} unsaved changes` | The heading of the question shown when you go back with unsaved changes. The English table uses `You have 1 unsaved change` for one. |
+| `cardDiscard` / `cardKeepEditing` | `変更を捨てる` / `続けて直す` | `Discard changes` / `Keep editing` | The buttons of that question (saving uses `cardSaveToList`). |
+| `cardFilteredOut` | `この行は今の絞り込みから外れました` | `This row no longer matches the current filter` | A note on the edit screen, when the open row stopped matching the filter. |
+| `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | A note on the edit screen, when the open row disappeared from `rows`. |
+| `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | A note on the edit screen, when `updateRows` failed (serverSide). |
+| `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | A note on the edit screen, when saving was pressed while rows were loading. |
+| `cardOn` / `cardOff` | `はい` / `いいえ` | `Yes` / `No` | The value of a checkbox column that cannot be edited. |
+| `cardEmpty` | `—` | `—` | A field without a value on the edit screen. |
+| `cardPickSearch` | `検索` | `Search` | The search box of the screen for picking an option (searchable and multiple selects). |
+| `cardPickFreeText` | `「{text}」を使う` | `Use “{text}”` | On the same screen: the row that uses the typed text as is (`allowFreeText`). |
+| `cardPickDone` / `cardPickBack` | `完了` / `戻る` | `Done` / `Back` | On the same screen: the top-left button ("Done" for multiple selects). |
+| `cardPickLoading` / `cardPickFailed` / `cardPickNoMatch` | `候補を取得中…` / `候補を読み込めませんでした` / `一致する候補がありません` | `Loading options…` / `Could not load the options` / `No matching options` | On the same screen: the state of the options. |
 
 **Shared**
 
@@ -1267,6 +1290,48 @@ Lets people extend a range, copy and paste, and undo with a finger on phones and
 - **Assistive technology**: the bar is `role="menu"` (`←` / `→` move between items), the sheet is `role="dialog"`, and `Escape` closes them. The handles work only with a finger, so they are hidden from screen readers (`aria-hidden`).
 - **Look**: the colors are `--ssg-accent` (handles) and `--ssg-panel-*` (bar and sheet), and the sheet's base color is `--ssg-touch-sheet-bg`. `classNames.popover` / `classNames.menuItem` are applied too.
 - **`/lite`**: `touchFeature`. The long-press bar and sheet also need `contextMenuFeature` and `standardContextMenuFeature` (you get a warning during development). Without `contextMenuFeature` you get the handles only; without just `standardContextMenuFeature`, no bar appears and a sheet with the items from `getContextMenuItems` opens.
+
+### Card view (`view="cards"` / `cardView`)
+
+Shows the same grid as a vertical list with one card per row, and pressing a card opens an edit screen for that row (since 2.10.0; made for phones). It is not a separate component but another way of showing the grid, so `rows` / `columns` / `onRowsChange` stay as they are, and sorting, filters, find, row selection, pages, undo and unsaved marks are shared. Grids that don't set it are unchanged.
+
+```tsx
+const isPhone = useMediaQuery('(max-width: 640px)'); // your app decides when to use cards
+
+<SpreadsheetGrid<Item>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
+  view={isPhone ? 'cards' : 'table'}
+  cardView={{ title: 'name', subtitle: ['code', 'place'], value: 'stock' }}
+/>
+```
+
+| `cardView` item | Type | Default | Description |
+| --- | --- | --- | --- |
+| `title` | `string` | The first visible column | The `key` of the title column. Also used for the edit screen's title and the card's name for screen readers. |
+| `subtitle` | `readonly string[]` | The first 2 columns other than the title and `value` | Columns shown in a lighter line below the title. `[]` shows none. |
+| `value` | `string` | — | The column shown large at the right end (a number, an amount, a status and so on). |
+| `details` | `readonly string[]` | — | More columns, one line each below that (empty values are skipped; column names aren't shown). When you add some, raise `cardHeight` too. |
+| `renderCard` | `(ctx: GridCardContext<T>) => ReactNode` | — | Draws the inside of a card yourself. Return `undefined` for the layout above. The grid adds pressing to open, the row-selection checkbox, the unsaved mark and the tree toggle. |
+| `cardHeight` | `number` | `76` | The height of a card (px, 44 or more). The same for every card. |
+| `fields` | `readonly GridCardFieldGroup[]` | The visible columns as one group | The fields of the edit screen as `{ title?, columns }[]` (`title` is the heading of the group). |
+| `form` | `'screen' \| 'grid'` | `'screen'` | Where the edit screen appears. `'screen'` fills the screen (on screens 700px or wider, the right-hand 440px), `'grid'` stays inside the grid's frame (the right-hand 440px when the grid is 700px or wider). |
+
+- **Cards**: Values are drawn with the same text, `renderCell` and conditional formatting as the grid's cells (buttons and links inside still work). The list is virtualized, so grids with many rows stay fast. Only columns visible in the grid appear; hidden ones don't.
+- **Shared with the table**: sorting and filters (the tool panel opens from the button in the top bar), the `enableGlobalFilter` search, find in cells, row selection, pagination, the loading skeleton and undo. Tree data and row groups become indents with toggles, and label rows become headings. Switching between the table and cards keeps the row you were looking at in view.
+- **Not shown while cards are on**: column headers, the header filter row, pinned rows, the total row, detail rows, row dragging, the entry row, merged cells, the fill handle, the `touch` handles and menu, the right-click menu, copy and paste, per-row heights and row editing. They work again when you switch back to the table (only text being typed in the entry row's editor is dropped when you switch to cards).
+- **The edit screen**: Each field follows the column's editor. Text, number, date and time use the device's inputs, checkboxes are switches, `select` uses the device's picker, searchable and multiple selects open a screen for picking options, and `custom` opens the column's editor when pressed. `editorForRow`, `fillRow` and `loadOptions` work too. Columns without an editor, `readOnly`, cells where `canEditCell` is `false` and `getValue`-only columns just show the value.
+- **Validation**: Leaving a field shows the message from `validate` below it. Saving checks every field and `validateRow`; if something fails, it moves to the first such field and doesn't save. Columns with `validationMode: 'mark'` show the message but don't stop saving.
+- **Saving**: The button at the bottom saves ("Save and next" once something has changed). Saving one card is one `onRowsChange` and one undo step. In serverSide it is one `updateRows` call, and a failure is shown on the edit screen.
+- **Going back**: "List" at the top left, a swipe to the right, `Escape`, or Android's back. With unsaved changes it asks: "Save and back to list / Discard changes / Keep editing".
+- **Keys**: `↑` / `↓` / `PageUp` / `PageDown` / `Home` / `End` move between cards, `Enter` (`F2`) opens one. `Space` toggles row selection (opens the card without `enableRowSelection`), `Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Ctrl/Cmd+F` work as in the table, and `Alt+Shift+↓` / `Alt+Shift+↑` open and close tree rows.
+- **Top and bottom bars**: The built-in top bar becomes a search box tall enough for a finger and a "Filter and sort" button (the search box appears only with `enableGlobalFilter`). The bottom bar shows only the row count, unsaved changes and the pager. Your app places the title and any "Cards / Table" switch (in `renderTopBar` or outside the grid).
+- **`rowKeyGetter`**: Pass it, because the open row is followed by its key (without it the row's position is used, and it points at another row when the order changes).
+- **Loading**: The edit screen is a separate file (about 10KB gzip), read at an idle moment after the cards appear. Grids without `view` never read it. To read it earlier, use `preloadGridPopups()`.
+- **Assistive technology**: The list has the same `role="grid"` as the table (`treegrid` with a tree) and each card is a `row`. The edit screen is a `role="dialog"`, and `Tab` cycles inside it.
+- **`/lite`**: `cardViewFeature` (not in `standardFeatures`). Without it, `view="cards"` keeps showing the table and warns once in development.
 
 ### Scroll position indicator (`scrollHint`)
 
@@ -3448,6 +3513,15 @@ Works only when `pagination` is in effect (since 1.15.0; otherwise it does nothi
 | `getPageInfo()` | The current page `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }` (`page` starts at 0, `rowCount` is the number of rows before splitting = the entry row isn't counted, `firstRow` is the continuous number of this page's first row). |
 
 Row numbers (`viewRowIndex`) of other methods are continuous across all pages even with pagination (the current page is `firstRow` to `firstRow + pageSize - 1`). `scrollToRow` / `selectCell` / `setActiveCell` / `startEditing` / `revealRow` and others pointing at a row on another page switch to that page first, and the range of `selectRange` stays within the page of its starting row (the part beyond is pulled to the edge). Numbers returned by `getSelection()` and others are continuous too.
+### Card view
+
+Works only with `view="cards"` (since 2.10.0; in the table it does nothing and `openCard` returns `false`). See also "Card view (`view="cards"` / `cardView`)".
+
+| Method | Description |
+| --- | --- |
+| `openCard(rowKey)` | Opens the edit screen of that row and returns whether it could as a `boolean`. A row on another page switches the page first. Returns `false` for a missing row, a filtered-out row, a row inside a closed parent or group (call `revealRow(rowKey)` first) and a label row. If an edit screen is open with unsaved changes, it asks about saving first. |
+| `closeCard()` | Closes the edit screen and goes back to the list. With unsaved changes, it asks about saving before closing. |
+
 ### serverSide (SSRM)
 
 | Method | Description |
@@ -3934,6 +4008,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote` / `getCellNotes` / `setCellNotes`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.6KB (+ 1.0KB lazy) |
 | `touch` | `touchFeature` | Touch (`touch`; the handles, bar and sheet load lazily; the long-press bar and sheet also need `contextMenu` and `standardContextMenu`) | +0.9KB (+ 9.4KB lazy) |
+| `cardView` | `cardViewFeature` | The card view (`view="cards"` / `cardView`, the handle's `openCard` / `closeCard`; the edit screen loads later) | +2.9KB (+ 12.6KB lazy) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | Per-row heights (`getRowHeight`, including pinned rows' heights; the column's `wrapText` is in the core) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | Row editing and row checks (`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`, the strip below the row, the handle's `stopRowEdit`) | +10.8KB |
@@ -3976,9 +4051,9 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` and all public types | Same names and usage as the all-in-one entry. `preloadGridPopups` loads the parts of grids from the same entry, so for a `/lazy` grid use the one imported from `/lazy`. |
 
 - **Included from the start**: the core, and the 10 features that work in the all-in-one without writing a prop (column filters / the global filter, the column menu, the tool panel, column autosize, column drag reordering, Excel keys, multiple ranges, the copy-range marching ants and other motion, selection totals, export). A grid that needs only these draws right away, like the all-in-one.
-- **Later-loaded features**: the 34 features in the table below. The grid looks at the props to decide which features it needs and loads any that aren't loaded yet. Grids on the same page share the loaded features, and once loaded they draw right away.
+- **Later-loaded features**: the 35 features in the table below. The grid looks at the props to decide which features it needs and loads any that aren't loaded yet. Grids on the same page share the loaded features, and once loaded they draw right away.
 - **Features the grid doesn't wait for** (since 2.8.0): `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu`, which take effect only when someone uses them. The grid draws right away and plugs them in when they arrive (`ref` is available from the first effect). An `openFind()` called while find is loading opens the search bar when find arrives (unless `closeFind()` is called first). Until `selectSearch` / `dateTimeEditors` arrive, editors don't open (pasting and `Delete` work).
-- **Features that affect the first render** (the other 22): until they are all in, the grid shows a loading skeleton (the same look as `loading`, with a height that follows the number of `rows`) with no rows, no notifications and no operations, and `ref` is `null` (as with React's `lazy`). Then it draws a new table (nothing from the skeleton is carried over). If you used `ref.current` in a `useEffect` right after drawing, pass the first state with `initialState`, take `ref` as a function and use it when the table is up, or `await preloadGridFeatures([...])` first (the Solid version calls the `ref` function when the table is up).
+- **Features that affect the first render** (the other 23): until they are all in, the grid shows a loading skeleton (the same look as `loading`, with a height that follows the number of `rows`) with no rows, no notifications and no operations, and `ref` is `null` (as with React's `lazy`). Then it draws a new table (nothing from the skeleton is carried over). If you used `ref.current` in a `useEffect` right after drawing, pass the first state with `initialState`, take `ref` as a function and use it when the table is up, or `await preloadGridFeatures([...])` first (the Solid version calls the `ref` function when the table is up).
 - **When props add a feature after the table exists**: the feature is plugged in without recreating the table (selection, scroll position, undo history and so on stay). If the feature affects the first render, editing is stopped as with `loading` until it arrives (features the grid doesn't wait for don't stop it). The handle's methods for that feature (`setPage()` and so on; `openFind()` opens when find arrives) behave as if the feature were missing until then (in development, a `console.warn` tells you; to call one right after adding the prop, load it first, for example with `await preloadGridFeatures(['pagination'])`). A feature used once is never removed from that grid (remove the prop and it does nothing, as in the all-in-one).
 - **The handle's `print()`** loads the print feature when it's called (a grid given `printShortcut` loads it from the start). The other methods are the same as the all-in-one: they don't work without that feature's prop.
 - **A feature that fails to load** is tried once more automatically after 1 second (since 2.8.0). If that fails too, the grid reports it with `console.error` and `onFeatureLoadError` and draws without it (the same as leaving it out with `/lite`). A grid that couldn't load a feature whose absence could write wrong values (row editing, change tracking, the diff view, label rows, tree data, cell merging, the multi-select / searchable select / date and time editors, server rows) is read-only, and a grid that couldn't load server rows (`dataSource`) stays in the loading state (since 2.7.1). To load it again, call `retry()` of the event (Safari doesn't load a file for which the server returned an error again until the page is reloaded).
@@ -4014,6 +4089,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `standardContextMenu` | `enableContextMenu="standard"`, `touch`, or `enableContextMenu` with `getContextMenuItems` (because it can return standard item names) |
 | `cellNotes` | `cellNotes` or `onCellNotesChange` |
 | `touch` | `touch` (also loads `contextMenu` and `standardContextMenu`) |
+| `cardView` | `view="cards"` |
 | `conditionalFormat` | A column's `conditionalFormat` |
 | `autoHeight` | `autoHeight` |
 | `rowHeights` | `getRowHeight` |
@@ -4704,6 +4780,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-root--loading` | The root while loading (`loading`) (both with skeleton rows while there are no rows and when the rows are dimmed; since 1.15.0). |
 | `.ssg-root--filling` | The root while dragging the fill handle (`fillHandle`) (fixes the cursor to a crosshair). |
 | `.ssg-root--touch` | The root of a table with touch operations (`touch`) on (since 2.10.0). |
+| `.ssg-root--cards` | The root while the card view (`view="cards"`) is shown (since 2.10.0). |
 | `.ssg-theme-dark` | On the root and each portal (popover / menu / panel / tooltip) with `theme="dark"` (or `'auto'` resolved to dark). |
 | `.ssg-theme-class` | On the root, each portal (popover / menu / panel / tooltip / drag ghost) and `GridAskBar` with `theme="class"`. With `.dark` or `[data-theme="dark"]` on an ancestor, it becomes the dark preset (defined with `:where`). |
 | `.ssg-motion-off` | On the root, each portal, the drag ghost and the tooltip when `motion` is `'off'` (or `'auto'` + reduced motion). The motion tokens become 0 (defined with `:where`). |
@@ -4801,6 +4878,11 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-fill-handle` / `.ssg-fill-preview` / `.ssg-fill-options` / `.ssg-fill-menu` / `.ssg-fill-tooltip` | The fill handle (`fillHandle`) handle / dotted line while dragging / button after filling / menu / value tooltip. |
 | `.ssg-menu-panel` / `.ssg-menu-item` | The panel / items of the column menu / context menu / fill handle menu. |
 | `.ssg-touch-bar` / `.ssg-touch-sheet` | The small long-press bar / the sheet from the bottom (`touch`; outside the table = `popupContainer`; since 2.10.0). |
+| `.ssg-card` | One card of the card view (since 2.10.0). The keyboard position is `.ssg-card--active`, row selection `.ssg-card--checked`, a group heading `.ssg-card--group`, a label row `.ssg-card--label`. |
+| `.ssg-card-title` / `.ssg-card-line` / `.ssg-card-value` / `.ssg-card-unsaved` | A card's title / the lines below it (`subtitle` and `details`) / the value at the right end / the unsaved mark (since 2.10.0). |
+| `.ssg-card-form` | The edit screen of a card (since 2.10.0). Filling the screen it is `.ssg-card-form--screen` (outside the grid = `popupContainer`), inside the grid `.ssg-card-form--grid`. Its title is `.ssg-card-form-title`, the buttons at the bottom `.ssg-card-form-previous` / `.ssg-card-form-main`. |
+| `.ssg-card-field` | A field of the edit screen (since 2.10.0). Changed fields have `.ssg-card-field--changed`, fields that fail validation `.ssg-card-field--invalid`, fields that can't be edited `.ssg-card-field--readonly`. |
+| `.ssg-card-picker` | The edit screen's screen for picking an option (searchable and multiple selects; since 2.10.0). |
 | `.ssg-tooltip` | The custom tooltip (a singleton outside the table; `popupContainer`). |
 | `.ssg-ask` | The root of `GridAskBar` (the `/ai` entry). Inside are `.ssg-ask-form` (the input row) / `.ssg-ask-input` (the input) / `.ssg-ask-examples` (example sentences) / `.ssg-ask-chips` / `.ssg-ask-chip` (chips of applied conditions) / `.ssg-ask-note` (notes and errors). |
 
@@ -4821,6 +4903,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `[data-ssg-header-filter-key]` | A header filter field's cell (`.ssg-header-filter-cell`). The value is the column's `key` (since 1.17.0). |
 | `[data-ssg-filter-active]` | A header filter field's cell whose column has a condition (since 1.17.0). |
 | `[data-ssg-range-decoration]` | The frame of a range decoration (`.ssg-range-decoration`). The value is the decoration's `id` (since 1.13.0). |
+| `[data-ssg-card-field]` | The input element of an editable field on a card's edit screen (input, select, switch or button). The value is the column's `key` (since 2.10.0). |
 | `[data-pane="left" \| "center" \| "right"]` | The pane a row (`.ssg-body-row`) or header row belongs to (left pinned / center / right pinned). Rows are drawn in the left and right pinned panes too, and the row number "#" is in the rows of the left pane (since 0.63.0, even in tables without left-pinned columns). To count rows in tests, use `[data-pane="center"].ssg-body-row`. |
 | `[data-ssg-save="pending" \| "ok" \| "failed"]` | Cells being saved / saved / not saved in SSRM write-back. |
 | `[data-ssg-detail]` | The card of expandable rows (`.ssg-detail-card`). Keyboard / clipboard / context menu / drag-start events inside it don't reach the grid. |
@@ -4874,6 +4957,8 @@ Parts shown outside the table (directly under `document.body` by default, or ins
 - `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }` (options of the select editor. `description` is a note shown faintly on the right in the list (only in the searchable select editor's list; not shown in the list of selects without `search`), `searchText` is text used only for searching, and `data` is any value you like for `fillRow`. All since 1.7.0)
 - `GridFindOpenOptions = { query?: string; replace?: boolean }` (options of the handle's `openFind`) / `GridFindReplaceResult = { replaced: number; skipped: number }` (the result of `replaceNext` / `replaceAll`; both are numbers of matches). Both since 1.12.0 (see "Find and replace (`find.replace`)")
 - `GridNewRowOptions<T> = { placeholder?: string | ((column: GridColumn<T>) => string | null | undefined) }` (options of the entry row `newRow`; since 1.10.0. See "Entry row (`newRow`)")
+- `GridView = 'table' | 'cards'` (`view`) / `GridCardViewOptions<T> = { cardHeight?, title?, subtitle?, value?, details?, renderCard?, fields?, form? }` (`cardView`) / `GridCardFieldGroup = { title?: string; columns: readonly string[] }`. All since 2.10.0 ("Card view")
+- `GridCardContext<T> = { row, rowKey, rowIndex, isActive, isSelected, unsavedCount, text(columnKey), cell(columnKey), open() }` (the argument of `cardView.renderCard`; since 2.10.0). `rowIndex` is continuous across pages (from 0), `text` is the same text as the grid's cell, `cell` is its content with `renderCell`, conditional formatting and find marks (empty for columns that aren't visible), and `open()` opens the edit screen
 - `GridTrackChangesOptions = { rows?: boolean }` (the object form of `trackChanges`; `rows: true` also tracks adding and removing rows; since 1.10.0), `GridAddedRow<T> = { rowKey, row }` / `GridRemovedRow<T> = { rowKey, row }` (one row of `getChanges()`'s `added` / `removed`. See "Tracking added and removed rows (`trackChanges={{ rows: true }}`)")
 - `GridSelectLoadOptionsParams<T> = { query, row, rowKey, column, signal }` (the argument of the select editor's `loadOptions`) / `GridSelectFillRowContext<T> = { row, rowKey }` (the second argument of `fillRow`). Both since 1.7.0. Exported from the barrel (see "Searchable select editor (`search` / `loadOptions` / `fillRow`)")
 - `CellRenderContext<T> = { row, rowIndex, sourceRowIndex, rowKey, colIndex, value, column, isActive, isSelected, isEditing, readOnly, setValue, detail?, pinned?, tree? }`

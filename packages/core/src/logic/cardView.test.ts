@@ -2,12 +2,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import type { GridColumn, GridGroupRow, GridRowKey, GridTreeRow, RowModel } from '../model/gridTypes.unbound';
+import { DEFAULT_CARD_HEIGHT, resolveCardHeight } from './cardHeight';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from './rowReorder';
 import {
   countUnsavedCardCells,
-  DEFAULT_CARD_HEIGHT,
   handleCardKeyDown,
-  resolveCardHeight,
   resolveCardKey,
   resolveCardLayout,
   resolveCardOptionHeight,

@@ -123,6 +123,7 @@ export function Inventory() {
 | スクロールしている間に今の行の番号を見せる(`scrollHint`) | 「スクロール位置インジケーター(`scrollHint`)」 |
 | 選んだ範囲の右下の四角を引いて、続きの値やコピーで埋める(`fillHandle`) | 「フィルハンドル(`fillHandle`)」 |
 | スマホやタブレットの指で範囲を選ぶ・長押しでコピーと貼り付けのメニューを出す(`touch`) | 「タッチ操作(`touch`)」 |
+| スマホで 1 行を 1 枚のカードにして見せる・押して編集画面で直す(`view="cards"` / `cardView`) | 「カード表示(`view="cards"` / `cardView`)」 |
 | 選んだ範囲の合計・平均・個数を下のバーに出す・止める(`showSelectionAggregates`) | 「選択範囲の集計(`showSelectionAggregates`)」 |
 | 行を消さずに文字を探す(`Ctrl+F`。`find` / `openFind`) | 「セル内検索(`find`)」 |
 | 検索バーで置換する・すべて置換する(`find={{ replace: true }}` / `replaceAll`) | 「検索と置換(`find.replace`)」 |

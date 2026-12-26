@@ -207,6 +207,15 @@ const addRow = () => {
 
 ほかのメソッドの行の番号(`viewRowIndex`)は、ページ送りがあっても全ページの通し番号(`firstRow` から `firstRow + pageSize - 1` が今のページ)。ほかのページの行を指す `scrollToRow` / `selectCell` / `setActiveCell` / `startEditing` / `revealRow` などはそのページへ替えてから動き、`selectRange` の範囲は起点の行のページの中だけ(はみ出した分は端へ寄せる)。`getSelection()` などが返す番号も通し番号。
 
+### カード表示
+
+`view="cards"` のときだけ動く(2.10.0 から。表のときは何もせず、`openCard` は `false`)。「カード表示(`view="cards"` / `cardView`)」節も参照。
+
+| メソッド | 説明 |
+| --- | --- |
+| `openCard(rowKey)` | その行の編集画面を開き、開けたかを `boolean` で返す。ほかのページの行はページを替えて開く。無い行・絞り込みで外れた行・閉じた親やグループの中の行(先に `revealRow(rowKey)`)・ラベル行では `false`。編集画面が開いていて直しかけがあれば、先に保存するかを聞く。 |
+| `closeCard()` | 編集画面を閉じて一覧へ戻る。直しかけがあれば、保存するかを聞いてから閉じる。 |
+
 ### serverSide(SSRM)
 
 | メソッド | 説明 |

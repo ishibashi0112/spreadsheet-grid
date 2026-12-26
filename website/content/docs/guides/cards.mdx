@@ -1,0 +1,279 @@
+---
+title: カード表示
+description: スマホで、1 行を 1 枚のカードにして縦に並べ、押すと編集画面が開くようにする
+---
+
+`view="cards"` を書くと、同じ行を「1 行 = 1 枚のカード」の縦の一覧で見せます(2.10.0 から)。カードを押すとその行の編集画面が開き、直して保存すると次のカードへ進めます。列の多い表でも、横にスクロールせずに見て直せます。
+
+別の部品ではなく、表の見せ方の切り替えです。`rows`・`columns`・`onRowsChange` は表のときのまま使え、並べ替え・絞り込み・選択・元に戻す・未保存の印は表とカードで共通です。`view` を書かない表は何も変わりません。
+
+## デモ(棚卸しの表)
+
+<CardsDemo />
+
+- カードを押すと編集画面が開きます。「数えた数」を直して「保存して次へ」を押すと、次のカードへ進みます。
+- 左上の「一覧」か、スマホなら右へのスワイプで一覧へ戻ります。直しかけのまま戻ると、保存するかを聞きます。
+- 「表」を押すと、同じ行が表になります。直した値と未保存の印はそのままです。
+- このデモは、ページの中で試せるように編集画面を表の枠の中に出しています(`form: 'grid'`)。書かなければ画面いっぱいに出ます。
+
+## 使い方
+
+いつカードにするかはアプリが決めます。画面の幅では自動で切り替わりません。次の例は、狭い画面だけカードにします。
+
+```tsx tab="React"
+const isPhone = useMediaQuery('(max-width: 640px)'); // お使いのフックで
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view={isPhone ? 'cards' : 'table'}
+  cardView={{ title: 'name', subtitle: ['code', 'shelf'], value: 'qty' }}
+/>
+```
+```tsx tab="Solid"
+const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view={isPhone() ? 'cards' : 'table'}
+  cardView={{ title: 'name', subtitle: ['code', 'shelf'], value: 'qty' }}
+/>
+```
+
+`rowKeyGetter` は必ず渡してください。開いている行をキーで追うためです。無いと行の位置で追うので、並べ替えや行の追加で別の行を指します。
+
+### 表とアプリの分担
+
+| 表が用意するもの | アプリが用意するもの |
+| --- | --- |
+| カードの一覧・編集画面・前へ / 次へ・スワイプ・保存前の確かめ | いつカードにするか(「カード / 表」のボタンや画面の幅) |
+| 検索窓と「絞り込みと並べ替え」のボタン・件数・ページ送り | 画面の題名や、独自の絞り込みの欄 |
+| 文字・色・押しやすい大きさ | カードに並べる列(`cardView`)と、描き方を変えるときの中身(`renderCard`) |
+
+検索窓は `enableGlobalFilter` の表で、上のバーに出ます。自分の検索欄を置くときは `renderTopBar` で描きます([カスタムレンダリング](/docs/guides/customization))。
+
+## カードに並べるもの
+
+`cardView` に列の `key` で書きます。何も書かなければ、見えている先頭の列が題名、続く 2 列が補足になります。
+
+| 項目 | 出る所 |
+| --- | --- |
+| `title` | 題名。編集画面の題名と、読み上げの名前にも使います |
+| `subtitle` | 題名の下の薄い文字(列の並び) |
+| `value` | 右端の大きな文字。数・金額・状態など |
+| `details` | さらに下へ 1 行ずつ。空の値の行は出ません |
+
+値は表のセルと同じ見え方です。`valueFormatter`・`renderCell`・条件付き書式のチップもそのまま出ます。並ぶのは見えている列だけで、`hidden` の列は出ません。
+
+カードの高さはすべて同じで、既定は 76px です。`details` を足すときは `cardHeight` も広げてください。
+
+### カードの中身を自分で描く
+
+`renderCard` を書くと、カードの中身をまるごと描けます。押して開く動き・行選択のチェック・未保存の印・ツリーの開閉は表が付けるので、中身だけを返します。`undefined` を返した行は、上の並べ方で出ます。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name', // 編集画面の題名と読み上げに使う
+    cardHeight: 96,
+    renderCard: ({ row, text }) => (
+      <div className="order-card">
+        <strong>{row.name}</strong>
+        <span>{text('dueDate')}</span>
+        <StatusBadge value={row.status} />
+      </div>
+    ),
+  }}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name', // 編集画面の題名と読み上げに使う
+    cardHeight: 96,
+    renderCard: (card) => (
+      <div class="order-card">
+        <strong>{card.row.name}</strong>
+        <span>{card.text('dueDate')}</span>
+        <StatusBadge value={card.row.status} />
+      </div>
+    ),
+  }}
+/>
+```
+
+`text(key)` は、その列が表のセルに出す文字です。`cell(key)` は、`renderCell` やチップも含めたセルの中身です。
+
+## 編集画面
+
+欄の種類は、列のエディタで決まります。カードのために列を書き直す必要はありません。
+
+| 列のエディタ | 編集画面の欄 |
+| --- | --- |
+| `text` / `number` / `date` / `time` / `datetime` | 端末の入力欄(数は数字のキーボード、日付は端末のカレンダー) |
+| `checkbox` | スイッチ |
+| `select` | 端末の選ぶ画面 |
+| 検索できる `select`・複数選択 | 候補を選ぶ画面(検索窓つき) |
+| `custom` | 値を見せ、押すと列のエディタが開く |
+| 無し・`readOnly`・`canEditCell` が `false` | 値だけ |
+
+`editorForRow`(行ごとのエディタ)・`fillRow`(選ぶとほかの欄も埋まる)・`loadOptions`(サーバーから候補)も効きます。`select` は、空に戻したいときは値が `''` の候補を足してください。
+
+### 欄の並びとまとまり
+
+省くと、見えている列が 1 つのまとまりで並びます。`fields` で順番と見出しを決められます。隠した列は `fields` に書いても出ません。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name',
+    fields: [
+      { title: '数えた結果', columns: ['counted', 'status', 'note'] },
+      { title: '部品', columns: ['code', 'shelf', 'qty'] },
+    ],
+  }}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  view="cards"
+  cardView={{
+    title: 'name',
+    fields: [
+      { title: '数えた結果', columns: ['counted', 'status', 'note'] },
+      { title: '部品', columns: ['code', 'shelf', 'qty'] },
+    ],
+  }}
+/>
+```
+
+### 保存と検査
+
+- 直した値は、下のボタン(「保存して次へ」など)を押すまで `rows` に入りません。1 枚の保存が `onRowsChange` 1 回で、元に戻すも 1 回です。
+- 列の [`validate`](/docs/guides/validation) のメッセージは、欄を離れたときに欄の下に出ます。保存のときは全部の欄と [`validateRow`](/docs/guides/row-editing) を見て、通らない欄があれば最初の欄へ移り、保存しません。`validationMode: 'mark'` の列は、メッセージを出すだけで保存は止めません。
+- [サーバーサイド](/docs/guides/ssrm)の表では、1 枚の保存が `updateRows` 1 回です。失敗したら編集画面に出します。
+- 直している間に別の人の変更で行が消えたり、絞り込みから外れたりしたときは、編集画面に案内が出ます。開いている編集画面は、行の並びが変わっても同じ行のままです。
+
+### 戻り方
+
+左上の「一覧」・右へのスワイプ・`Esc`・Android の「戻る」で一覧へ戻ります。直しかけがあれば、「保存して一覧へ」「変更を捨てる」「続けて直す」から選びます。
+
+### 画面いっぱいか、表の枠の中か
+
+`cardView.form` で決めます。
+
+- `'screen'`(既定): 画面いっぱいに出ます。幅が 700px 以上の画面では、右側の 440px に出ます。
+- `'grid'`: 表の枠の中に出ます。アプリの見出しやタブを見せたままにしたいときに使います。
+
+## コードから開く・閉じる
+
+ハンドルの `openCard(rowKey)` で、その行の編集画面を開きます。通知を押したらその行を開く、行を足したらすぐ書いてもらう、といったときに使います。
+
+```tsx tab="React"
+const grid = useRef<SpreadsheetGridHandle<Row>>(null);
+
+const openRow = (id: number) => {
+  const opened = grid.current?.openCard(id); // 開けたら true
+  if (!opened) {
+    // 絞り込みで外れている・表の見せ方のとき など
+  }
+};
+```
+```tsx tab="Solid"
+let grid: SpreadsheetGridHandle<Row> | undefined;
+
+const openRow = (id: number) => {
+  const opened = grid?.openCard(id); // 開けたら true
+  if (!opened) {
+    // 絞り込みで外れている・表の見せ方のとき など
+  }
+};
+```
+
+- ほかのページの行は、ページを替えてから開きます。
+- 閉じたグループや親の中の行は開きません。先に `revealRow(rowKey)` を呼びます。
+- `closeCard()` で一覧へ戻します。直しかけがあれば、保存するかを聞いてから閉じます。
+
+スマホには `Ctrl+Z` が無いので、元に戻すボタンが要るときはアプリに置いて `undo()` を呼びます(上のデモの「元に戻す」)。
+
+## 表のほかの機能との関係
+
+| カードでもそのまま使えるもの | カードの間は出ないもの(表に戻せば使えます) |
+| --- | --- |
+| 並べ替え・列フィルター・詳細フィルター・全体の検索・セル内検索 | 列見出し・見出しのフィルター欄・列のグループ |
+| 行選択・元に戻す・変更の追跡 | 範囲の選択・コピーと貼り付け・フィルハンドル・右クリックのメニュー・`touch` |
+| ツリーデータ・行のグループ・ラベル行 | 固定行・合計行・展開行・セルの結合・入力行・行のドラッグ |
+| ページ送り・読み込み中の骨組み・サーバーサイド | 行ごとの高さ・行単位の編集 |
+
+- 並べ替えと絞り込みは、上のバーのボタンから開くツールパネルで変えます。
+- 値の検査と保存の印は一覧のカードには出ません。編集画面で見えます。
+- 表とカードを切り替えても、見ていた行はそのまま見えます。編集画面を開いたまま表へ切り替えると、直しかけがあれば保存するかを聞きます。
+- PC で使うときは、`↑` / `↓` でカードを移り、`Enter` で開きます([キーボード / タッチ操作](/docs/guides/keyboard))。
+
+## 見た目と文言
+
+- 色は表と同じトークン(`--ssg-*`)です([テーマとスタイリング](/docs/guides/theming))。カードは `.ssg-card`、編集画面は `.ssg-card-form` で、ほかのクラスは [API リファレンス](/docs/api/props)の表にあります。
+- 文言は `localeText` の `card` で始まるキーで変えられます([英語と文言](/docs/guides/localization))。
+- 編集画面のボタンの地の色や枠は、アプリの `button { … }` に負けないように書いてあります。
+- `custom` のエディタが `body` の下に部品を出すときは、その部品の `z-index` を 1000 より大きくしてください(編集画面の下に隠れないように)。
+
+## `/lite` と `/lazy`
+
+- [`/lite`](/docs/guides/lite) では `cardViewFeature` を足します。足さなければ、カード表示のコードは入りません。
+- [`/lazy`](/docs/guides/lazy) では `view="cards"` を書くだけです。表のままの画面では読み込みません。
+- どの入口でも、編集画面のコードは別のファイルで、カードを出した画面でだけ読み込みます。
+
+```tsx tab="React"
+import {
+  cardViewFeature,
+  createSpreadsheetGrid,
+  filteringFeature,
+  toolPanelFeature,
+} from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    cardView: cardViewFeature,
+    filtering: filteringFeature, // 検索と絞り込み
+    toolPanel: toolPanelFeature, // 「絞り込みと並べ替え」のボタン
+  },
+});
+```
+```tsx tab="Solid"
+import {
+  cardViewFeature,
+  createSpreadsheetGrid,
+  filteringFeature,
+  toolPanelFeature,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    cardView: cardViewFeature,
+    filtering: filteringFeature, // 検索と絞り込み
+    toolPanel: toolPanelFeature, // 「絞り込みと並べ替え」のボタン
+  },
+});
+```

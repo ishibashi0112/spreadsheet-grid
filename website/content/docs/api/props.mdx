@@ -159,6 +159,8 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `onPageChange` | `(info: GridPageInfo) => void` | — | ページか 1 ページの行の数が変わったときに呼ばれる(1.15.0 から)。`GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0 始まり)。最初の描画では呼ばない。ページ送りのボタン・「表示件数」・ハンドル・絞り込みや並べ替えで 1 ページ目へ戻ったとき・行が減ってページを寄せたときに呼ぶ。 |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | —(無効) | **フィルハンドル**。選択範囲(無ければアクティブセル)の右下に小さな四角を出し、引いた先のセルを**連続データ**(1, 2, 3 … / 日付 / 曜日・月の名前 / `P-001` のような末尾の数)か**セルのコピー**で埋める(Excel のオートフィル)。ドラッグ中は埋める範囲を点線で、いちばん遠いセルへ入る値をポインタの近くに出し、`Ctrl`(Mac は `⌘`)で埋め方を入れ替え、`Escape` でやめる。離したあとは右下のボタンで「連続データ / セルのコピー」を選び直せる(元に戻す 1 回で埋める前へ)。ハンドルのダブルクリックで隣の列に値が続くところまで下へ埋める。書き込みは貼り付けと同じ規則(編集できないセル・`validate` の reject は飛ばす / undo の対象)。`readOnly` や書き込み先が無い(`onRowsChange` も `dataSource.updateRows` も無い)ときは出さない。`true` で既定、オブジェクトで `{ getFillValue? }`。詳細は「フィルハンドル」節。 |
 | `touch` | `boolean` | `false` | **スマホやタブレットの指の操作**(2.10.0 から)。指で選んだ範囲の角に、引いて広げる丸いつまみを出し、セルの長押しで選択の近くに小さなバー(切り取り・コピー・貼り付け・消す)と、残りの項目・元に戻す・やり直すのシートを開く。`fillHandle` の表ではフィル用のつまみも出す。部品は指で触れる端末だけが後から読み、マウスの操作と右クリックのメニューは変わらない。詳細は「タッチ操作」節。 |
+| `view` | `'table' \| 'cards'` | `'table'` | **カード表示**(2.10.0 から)。`'cards'` で、同じ行を「1 行 = 1 枚のカード」の縦の一覧で見せ、カードを押すとその行の編集画面を開く(スマホ向け)。並べ替え・絞り込み・選択・元に戻す・未保存の印は表のときと共通で、いつでも切り替えられる。いつカードにするかはアプリが決める(幅で自動には切り替わらない)。詳細は「カード表示」節。 |
+| `cardView` | `GridCardViewOptions<T>` | — | カード表示(`view="cards"`)のカードの並べ方と編集画面の設定(2.10.0 から)。省くと、見えている列から題名と補足を選ぶ。 |
 | `enableRowDrag` | `boolean` | `false` | **行ドラッグ並び替え**。先頭にドラッグハンドル列(幅 28px・タイトル無しの合成列。左固定列があれば左固定側)を挿入し、ハンドル(⋮⋮)を掴んで行を上下へ動かせる。確定時は `onRowsChange` へ移動後の**新配列**を渡し(履歴ラッパ経由 = undo/redo 対象)、続けて `onRowMove` を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 / `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 + 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」節と[ガイド](/docs/guides/row-drag)。 |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | 全行可 | 行ごとのドラッグ可否。`false` の行にはハンドルを描画しない。`ctx = { rowKey, sourceRowIndex }`。 |
 | `onRowMove` | `(params: RowMoveParams<T>) => void` | — | 行移動の確定後(`onRowsChange` の直後)に呼ばれる。`params = { rowKey, fromIndex, toIndex, rows }`(index は元 `rows` 配列基準、`rows` は `onRowsChange` と同じ新配列参照)。ハンドルの `moveRow()` による移動でも呼ばれる。 |
@@ -272,6 +274,27 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `touchColumns` | `{first}〜{last}` | `{first} – {last}` | 同上の列の場所(2 列以上のとき。列の名前が入る)。 |
 | `touchPosition` | `{columns} ・ {rows}` | `{columns}, {rows}` | 列と行の場所のつなぎ方。 |
 | `touchPasteFailed` | `クリップボードを読めませんでした。ブラウザの許可を確かめてください` | `Could not read the clipboard. Check the browser permission` | 長押しのメニューの「貼り付け」で、クリップボードを読めなかったときの案内。 |
+| `cardOpen` | `{title} を開く` | `Open {title}` | カードの読み上げの名前(`view="cards"`。`{title}` は題名の列の文字)。 |
+| `cardSelect` | `{title} を選択` | `Select {title}` | カードの行選択のチェックの名前(読み上げ用)。 |
+| `cardUnsaved` | `未保存 {count} 件` | `{count} unsaved` | カードの未保存の印の名前(読み上げ用。`trackChanges`)。 |
+| `cardFilter` | `絞り込みと並べ替え` | `Filter and sort` | カードの間、上のバーの検索窓の横に出るボタンの名前(読み上げ用)。 |
+| `cardFormLabel` | `{title} の編集` | `Edit {title}` | 編集画面の名前(読み上げ用)。 |
+| `cardBack` | `一覧` | `List` | 編集画面の左上の戻るボタン。 |
+| `cardPosition` | `{index} / {count}` | `{index} of {count}` | 編集画面の上に出る「何件目か」。 |
+| `cardPrevious` / `cardNext` / `cardToList` | `前へ` / `次へ` / `一覧へ` | `Previous` / `Next` / `Back to list` | 編集画面の下のボタン(直しかけが無いとき。最後のカードでは「一覧へ」)。 |
+| `cardSavePrevious` / `cardSaveNext` / `cardSaveToList` | `保存して前へ` / `保存して次へ` / `保存して一覧へ` | `Save and previous` / `Save and next` / `Save and back to list` | 同上(直しかけがあるとき)。 |
+| `cardUnsavedTitle` | `保存していない変更が {count} 件あります` | `You have {count} unsaved changes` | 直しかけのまま戻ろうとしたときの確かめの見出し。英語の表は 1 件のとき `You have 1 unsaved change`。 |
+| `cardDiscard` / `cardKeepEditing` | `変更を捨てる` / `続けて直す` | `Discard changes` / `Keep editing` | 確かめのボタン(保存は `cardSaveToList`)。 |
+| `cardFilteredOut` | `この行は今の絞り込みから外れました` | `This row no longer matches the current filter` | 編集画面の案内(保存した値で、開いている行が絞り込みから外れたとき)。 |
+| `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | 編集画面の案内(開いている行が `rows` から消えたとき)。 |
+| `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | 編集画面の案内(serverSide の `updateRows` が失敗したとき)。 |
+| `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | 編集画面の案内(読み込み中に保存を押したとき)。 |
+| `cardOn` / `cardOff` | `はい` / `いいえ` | `Yes` / `No` | 書けないチェックボックスの列の値。 |
+| `cardEmpty` | `—` | `—` | 編集画面の、値の無い欄。 |
+| `cardPickSearch` | `検索` | `Search` | 候補を選ぶ画面の検索窓(検索できる select・複数選択)。 |
+| `cardPickFreeText` | `「{text}」を使う` | `Use “{text}”` | 同上: 打った文字をそのまま使う行(`allowFreeText`)。 |
+| `cardPickDone` / `cardPickBack` | `完了` / `戻る` | `Done` / `Back` | 同上: 左上のボタン(複数選択は「完了」)。 |
+| `cardPickLoading` / `cardPickFailed` / `cardPickNoMatch` | `候補を取得中…` / `候補を読み込めませんでした` / `一致する候補がありません` | `Loading options…` / `Could not load the options` / `No matching options` | 同上: 候補の状態。 |
 
 **共通**
 
@@ -1270,6 +1293,48 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 - **支援技術**: バーは `role="menu"`(`←` / `→` で移る)、シートは `role="dialog"`、`Escape` で閉じる。つまみは指だけの部品なので読み上げの対象外(`aria-hidden`)。
 - **見た目**: 色は `--ssg-accent`(つまみ)と `--ssg-panel-*`(バーとシート)、シートの地の色は `--ssg-touch-sheet-bg`。`classNames.popover` / `classNames.menuItem` も付く。
 - **`/lite`**: `touchFeature`。長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要る(開発時に警告する)。`contextMenuFeature` が無ければつまみだけ、`standardContextMenuFeature` だけが無ければバーは出ず、`getContextMenuItems` の項目のシートが開く。
+
+### カード表示(`view="cards"` / `cardView`)
+
+同じ表を「1 行 = 1 枚のカード」の縦の一覧で見せ、カードを押すとその行の編集画面を開く(2.10.0 から。スマホ向け)。別の部品ではなく表の見せ方の切り替えなので、`rows` / `columns` / `onRowsChange` は表のときのまま使え、並べ替え・絞り込み・検索・行選択・ページ・元に戻す・未保存の印も共通。書かない表は今までと同じ。
+
+```tsx
+const isPhone = useMediaQuery('(max-width: 640px)'); // いつカードにするかはアプリが決める
+
+<SpreadsheetGrid<Item>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
+  view={isPhone ? 'cards' : 'table'}
+  cardView={{ title: 'name', subtitle: ['code', 'place'], value: 'stock' }}
+/>
+```
+
+| `cardView` の項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `title` | `string` | 見えている先頭の列 | 題名にする列の `key`。編集画面の題名と、カードの読み上げの名前にも使う。 |
+| `subtitle` | `readonly string[]` | 題名と `value` を除いた先頭の 2 列 | 題名の下に薄く並べる列。`[]` で出さない。 |
+| `value` | `string` | — | 右端に大きく出す列(数・金額・状態など)。 |
+| `details` | `readonly string[]` | — | さらに下へ 1 行ずつ足す列(空の値は出さない。列の名前は出ない)。増やすときは `cardHeight` も広げる。 |
+| `renderCard` | `(ctx: GridCardContext<T>) => ReactNode` | — | カードの中身を自分で描く。`undefined` を返すと上の並べ方。押して開く動き・行選択のチェック・未保存の印・ツリーの開閉は表が付ける。 |
+| `cardHeight` | `number` | `76` | カードの高さ(px。44 以上)。すべてのカードで同じ。 |
+| `fields` | `readonly GridCardFieldGroup[]` | 見えている列を 1 つのまとまりに | 編集画面の欄の並び `{ title?, columns }[]`(`title` はまとまりの見出し)。 |
+| `form` | `'screen' \| 'grid'` | `'screen'` | 編集画面の出し方。`'screen'` は画面いっぱい(幅 700px 以上の画面では右側の 440px)、`'grid'` は表の枠の中(表の幅が 700px 以上なら右側の 440px)。 |
+
+- **カード**: 値は表のセルと同じ文字・`renderCell`・条件付き書式で描く(中のボタンとリンクも押せる)。仮想スクロールなので行の多い表でも速い。並べるのは表に見えている列だけで、隠した列は出ない。
+- **表と共通のもの**: 並べ替え・絞り込み(上のバーのボタンからツールパネル)・`enableGlobalFilter` の検索・セル内検索・行選択・ページ送り・読み込み中の骨組み・元に戻す。ツリーデータと行のグループは字下げと開閉、ラベル行は見出しになる。表とカードを切り替えても、見ていた行はそのまま見える。
+- **カードの間に出さないもの**: 列見出し・見出しのフィルター欄・固定行・合計行・展開行・行のドラッグ・入力行・セルの結合・フィルハンドル・`touch` のつまみとメニュー・右クリックのメニュー・コピーと貼り付け・行ごとの高さ・行単位の編集。表へ戻せばそのまま使える(入力行のエディタに打ちかけた文字だけは、カードへ替えたときに落ちる)。
+- **編集画面**: 欄は列のエディタで決まる。文字・数・日付・時刻は端末の入力欄、チェックボックスはスイッチ、`select` は端末の選ぶ画面、検索できる select と複数選択は候補を選ぶ画面、`custom` は押すと列のエディタが開く。`editorForRow`・`fillRow`・`loadOptions` も効く。エディタの無い列・`readOnly`・`canEditCell` が `false` のセル・`getValue` だけの列は、値だけを見せる。
+- **値の検査**: 欄を離れたときに `validate` のメッセージを欄の下に出す。保存では全部の欄と `validateRow` を見て、通らなければ最初の欄へ移って保存しない。`validationMode: 'mark'` の列はメッセージを出すだけで保存は止めない。
+- **保存**: 下のボタン(直しかけがあれば「保存して次へ」)で保存する。1 枚の保存が `onRowsChange` 1 回・元に戻す 1 回。serverSide は `updateRows` 1 回で、失敗したら編集画面に出す。
+- **戻り方**: 左上の「一覧」・右へのスワイプ・`Escape`・Android の「戻る」。直しかけがあれば「保存して一覧へ / 変更を捨てる / 続けて直す」を聞く。
+- **キー**: `↑` / `↓` / `PageUp` / `PageDown` / `Home` / `End` でカードを移り、`Enter`(`F2`)で開く。`Space` は行選択(`enableRowSelection` が無ければ開く)、`Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Ctrl/Cmd+F` は表と同じ、ツリーの開閉は `Alt+Shift+↓` / `Alt+Shift+↑`。
+- **上のバーと下のバー**: 標準の上のバーは、指で押しやすい高さの検索窓と「絞り込みと並べ替え」のボタンになる(`enableGlobalFilter` の表だけ検索窓を出す)。下のバーは件数・未保存・ページ送りだけ。題名や「カード / 表」のボタンはアプリが置く(`renderTopBar` でも、表の外でもよい)。
+- **`rowKeyGetter`**: 開いている行をキーで追うので渡す(無ければ行の位置で追い、並びが変わると別の行を指す)。
+- **読み込み**: 編集画面は別のファイル(約 10KB gzip)で、カードを出した後の暇なときに読む。`view` を書かない表では読まない。前もって読むなら `preloadGridPopups()`。
+- **支援技術**: 一覧は表と同じ `role="grid"`(ツリーは `treegrid`)で、カードは `row`。編集画面は `role="dialog"` で、`Tab` は中を回る。
+- **`/lite`**: `cardViewFeature`(`standardFeatures` には入れない)。無い構成では `view="cards"` は表のまま出し、開発時に 1 回警告する。
 
 ### スクロール位置インジケーター(`scrollHint`)
 
@@ -2401,6 +2466,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-root--loading` | 読み込み中(`loading`)のルート(行が無い間の骨組みのときも、行があって薄く見せるときも。1.15.0 から)。 |
 | `.ssg-root--filling` | フィルハンドル(`fillHandle`)のドラッグ中のルート(カーソルを十字に固定)。 |
 | `.ssg-root--touch` | タッチ操作(`touch`)が効いている表のルート(2.10.0 から)。 |
+| `.ssg-root--cards` | カード表示(`view="cards"`)のルート(2.10.0 から)。 |
 | `.ssg-theme-dark` | `theme="dark"`(または `'auto'` のダーク解決)時に root と各ポータル(popover / menu / panel / ツールチップ)へ。 |
 | `.ssg-theme-class` | `theme="class"` のとき root と各ポータル(popover / menu / panel / ツールチップ / ドラッグのゴースト)と `GridAskBar` へ。祖先に `.dark` か `[data-theme="dark"]` があるとダークのプリセットになる(`:where` で定義)。 |
 | `.ssg-motion-off` | `motion` が `'off'`(または `'auto'` + 視差効果を減らす)のとき、root と各ポータル・ドラッグのゴースト・ツールチップへ。モーションのトークンが 0 になる(`:where` で定義)。 |
@@ -2498,6 +2564,11 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-fill-handle` / `.ssg-fill-preview` / `.ssg-fill-options` / `.ssg-fill-menu` / `.ssg-fill-tooltip` | フィルハンドル(`fillHandle`)のハンドル / ドラッグ中の点線 / 埋めたあとのボタン / メニュー / 値のツールチップ。 |
 | `.ssg-menu-panel` / `.ssg-menu-item` | 列メニュー / コンテキストメニュー / フィルハンドルのメニューのパネル / 項目。 |
 | `.ssg-touch-bar` / `.ssg-touch-sheet` | 長押しの小さなバー / 下から出るシート(`touch`。表の外 = `popupContainer`。2.10.0 から)。 |
+| `.ssg-card` | カード表示の 1 枚(2.10.0 から)。キーボードの位置は `.ssg-card--active`、行選択は `.ssg-card--checked`、グループの見出しは `.ssg-card--group`、ラベル行は `.ssg-card--label`。 |
+| `.ssg-card-title` / `.ssg-card-line` / `.ssg-card-value` / `.ssg-card-unsaved` | カードの題名 / 題名の下の行(`subtitle` と `details`)/ 右端の値 / 未保存の印(2.10.0 から)。 |
+| `.ssg-card-form` | カードの編集画面(2.10.0 から)。画面いっぱいは `.ssg-card-form--screen`(表の外 = `popupContainer`)、表の中は `.ssg-card-form--grid`。中の題名は `.ssg-card-form-title`、下のボタンは `.ssg-card-form-previous` / `.ssg-card-form-main`。 |
+| `.ssg-card-field` | 編集画面の欄(2.10.0 から)。直した欄は `.ssg-card-field--changed`、検査を通らない欄は `.ssg-card-field--invalid`、書けない欄は `.ssg-card-field--readonly`。 |
+| `.ssg-card-picker` | 編集画面の、候補を選ぶ画面(検索できる select・複数選択。2.10.0 から)。 |
 | `.ssg-tooltip` | カスタムツールチップ(表の外のシングルトン。`popupContainer`)。 |
 | `.ssg-ask` | `GridAskBar`(入口 `/ai`)のルート。中は `.ssg-ask-form`(入力の行)/ `.ssg-ask-input`(入力欄)/ `.ssg-ask-examples`(例の文)/ `.ssg-ask-chips` / `.ssg-ask-chip`(入れた条件のチップ)/ `.ssg-ask-note`(注意やエラーの文)。 |
 
@@ -2518,6 +2589,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-header-filter-key]` | 見出しのフィルター欄のセル(`.ssg-header-filter-cell`)。値は列の `key`(1.17.0 から)。 |
 | `[data-ssg-filter-active]` | 条件が掛かっている見出しのフィルター欄のセル(1.17.0 から)。 |
 | `[data-ssg-range-decoration]` | 範囲の飾りの枠(`.ssg-range-decoration`)。値は飾りの `id`(1.13.0 から)。 |
+| `[data-ssg-card-field]` | カードの編集画面の、書ける欄の入力の要素(入力欄・選ぶ欄・スイッチ・ボタン)。値は列の `key`(2.10.0 から)。 |
 | `[data-pane="left" \| "center" \| "right"]` | 行(`.ssg-body-row`)と見出しの行が属するペイン(左固定 / 中央 / 右固定)。行は左右の固定ペインにも同じ行が描かれ、行番号「#」は左のペインの行にある(0.63.0 から、左固定列が無い表でも)。テストで行を数えるときは `[data-pane="center"].ssg-body-row`。 |
 | `[data-ssg-save="pending" \| "ok" \| "failed"]` | SSRM の書き戻しで保存中 / 保存できた / 保存できなかったセル。 |
 | `[data-ssg-detail]` | 展開行のカード(`.ssg-detail-card`)。この中のキーボード / クリップボード / コンテキストメニュー / ドラッグ開始のイベントはグリッドへ伝わらない。 |
@@ -2571,6 +2643,8 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }`(select エディタの候補。`description` は一覧で右に薄く出す補足(検索できる選択エディタの一覧だけ。`search` の無い select の一覧には出さない)、`searchText` は探すときだけ使う文字、`data` は `fillRow` で使う好きな値。どれも 1.7.0 から)
 - `GridFindOpenOptions = { query?: string; replace?: boolean }`(ハンドルの `openFind` のオプション)/ `GridFindReplaceResult = { replaced: number; skipped: number }`(`replaceNext` / `replaceAll` の結果。どちらも当たりの数)。どちらも 1.12.0 から(「検索と置換(`find.replace`)」節)
 - `GridNewRowOptions<T> = { placeholder?: string | ((column: GridColumn<T>) => string | null | undefined) }`(入力行 `newRow` のオプション。1.10.0 から。「入力行(`newRow`)」節)
+- `GridView = 'table' | 'cards'`(`view`)/ `GridCardViewOptions<T> = { cardHeight?, title?, subtitle?, value?, details?, renderCard?, fields?, form? }`(`cardView`)/ `GridCardFieldGroup = { title?: string; columns: readonly string[] }`。どれも 2.10.0 から(「カード表示」節)
+- `GridCardContext<T> = { row, rowKey, rowIndex, isActive, isSelected, unsavedCount, text(columnKey), cell(columnKey), open() }`(`cardView.renderCard` の引数。2.10.0 から)。`rowIndex` は全ページの通し番号(0 から)、`text` は表のセルと同じ文字、`cell` は `renderCell`・条件付き書式・検索の印つきの中身(見えていない列は空)、`open()` は編集画面を開く
 - `GridTrackChangesOptions = { rows?: boolean }`(`trackChanges` のオブジェクトの形。`rows: true` で行の追加と削除も追う。1.10.0 から)、`GridAddedRow<T> = { rowKey, row }` / `GridRemovedRow<T> = { rowKey, row }`(`getChanges()` の `added` / `removed` の 1 行。「行の追加と削除の追跡」節)
 - `GridSelectLoadOptionsParams<T> = { query, row, rowKey, column, signal }`(select エディタの `loadOptions` の引数)/ `GridSelectFillRowContext<T> = { row, rowKey }`(`fillRow` の第 2 引数)。どちらも 1.7.0 から。バレルから公開(「検索できる選択エディタ」節)
 - `CellRenderContext<T> = { row, rowIndex, sourceRowIndex, rowKey, colIndex, value, column, isActive, isSelected, isEditing, readOnly, setValue, detail?, pinned?, tree? }`

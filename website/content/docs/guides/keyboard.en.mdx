@@ -192,6 +192,18 @@ With `touch` (since 2.10.0; see [Touch](/en/docs/guides/touch)):
 | Long-press a cell (about 0.45 seconds) | A small bar right above or below the selection (cut / copy / paste / clear / ›). "›" opens a sheet with the remaining items |
 | Drag the square at the bottom left of the selection (with `fillHandle`) | Fill with a series or copies |
 
+With `view="cards"` (since 2.10.0; see [Card view](/en/docs/guides/cards)):
+
+| Gesture | Behavior |
+| --- | --- |
+| Tap a card | Open that row's edit screen |
+| Swipe the edit screen to the right | Back to the list (asks whether to save when there are unsaved edits) |
+| `↑` / `↓` / `PageUp` / `PageDown` / `Home` / `End` | Move between cards |
+| `Enter` / `F2` | Open the edit screen |
+| `Space` | Toggle row selection (opens the edit screen in tables without `enableRowSelection`) |
+| `Alt+Shift+↓` / `Alt+Shift+↑` | Open / close a tree row or group |
+| `Esc` (on the edit screen) | Back to the list |
+
 Notes:
 
 - Range selection (several cells) isn't available with touch in tables without `touch`. `Shift+tap` sorting isn't available either, since there are no modifier keys (use the column menu).

@@ -8,13 +8,6 @@ import { isUnsavedCell, type UnsavedCells } from './changeTracking';
 import { isSyntheticColumnKey } from './detailRow';
 import { resolveSelectOptionRowHeight } from './selectEditorState';
 
-export const DEFAULT_CARD_HEIGHT = 76;
-// 表の本体の行の高さと同じ下限(押せる大きさ)。
-export const MIN_CARD_HEIGHT = 44;
-
-export const resolveCardHeight = (cardHeight: number | undefined): number =>
-  cardHeight !== undefined && Number.isFinite(cardHeight) ? Math.max(Math.round(cardHeight), MIN_CARD_HEIGHT) : DEFAULT_CARD_HEIGHT;
-
 // 候補を選ぶ画面の 1 行の高さ。表の一覧(optionHeight)より低くはせず、名前と説明の 2 行が入る高さから始めます。
 export const resolveCardOptionHeight = (optionHeight: number | undefined): number => Math.max(48, resolveSelectOptionRowHeight(optionHeight));
 
