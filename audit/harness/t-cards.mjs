@@ -235,6 +235,65 @@ part('検索と絞り込み', async (name) => {
   await finish(name, h);
 });
 
+// 列見出しの無いカードからも、パネルで列の条件を足す・直す(実アプリの点検 CA1-05)。
+part('列の条件', async (name) => {
+  const h = await openCards('basic', { props: { enableGlobalFilter: true, enableColumnFilter: true, renderTopBar: undefined } });
+  const { page } = h;
+  const inside = (selector) => page.evaluate((query) => {
+    const element = window.__all(query)[0];
+    if (element === undefined) return null;
+    const box = element.getBoundingClientRect();
+    return { ok: box.width > 0 && box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1, box: [box.left, box.top, box.right, box.bottom].map(Math.round), screen: [innerWidth, innerHeight] };
+  }, selector);
+  const labels = await page.evaluate(() => window.__all('.ssg-bar--top button').map((element) => element.getAttribute('aria-label') ?? element.textContent));
+  await h.press(page.locator('.ssg-bar--top button').first());
+  await page.waitForSelector('.ssg-filter-manage-add');
+  await settle(page, 200);
+  const panel = await inside('.ssg-toolpanel');
+  check(`${name}: 「絞り込み」でパネルが画面の中に開く`, panel?.ok === true, { panel, labels });
+  await page.evaluate(() => {
+    const select = window.__all('.ssg-filter-manage-add')[0];
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex').set.call(select, [...select.options].findIndex((option) => option.textContent.trim() === '数量'));
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForSelector('.ssg-filter-popover', { timeout: 3000 }).catch(() => {});
+  await settle(page, 200);
+  const popover = await inside('.ssg-filter-popover');
+  check(`${name}: 列を選ぶと条件の画面が画面の中に開く`, popover?.ok === true, popover);
+  if (popover !== null) {
+    await page.locator('.ssg-filter-popover input').first().fill('900'); // 条件は「以上」
+    await page.locator('.ssg-filter-popover input').first().press('Enter');
+    await settle(page, 300);
+    const shown = await page.evaluate(() => window.__all('.ssg-card[data-row-key]').map((element) => window.__row(Number(element.dataset.rowKey)).qty));
+    check(`${name}: 足した条件が一覧に効く`, shown.length > 0 && shown.every((qty) => qty >= 900), shown.slice(0, 8));
+    const state = await page.evaluate(() => Object.keys(window.__grid.getState().filters.columnFilters));
+    check(`${name}: 表と同じ列フィルターの状態に入る`, same(state, ['qty']), state);
+  }
+  await finish(name, h);
+});
+
+// カードへ替えても、アプリの入力欄からフォーカスを奪わない(実アプリの点検 CA1-01)。
+part('アプリの入力欄', async (name) => {
+  const h = await openCards('basic', { mouse: true, viewport: DESKTOP, props: { enableColumnMenu: true } });
+  const { page } = h;
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.id = 'app-search';
+    document.body.prepend(input);
+    input.focus();
+  });
+  const focused = () => page.evaluate(() => document.activeElement?.id === 'app-search');
+  await setProps(page, { view: 'table' });
+  const table = await focused();
+  await setProps(page, { view: 'cards' });
+  const cards = await focused();
+  await page.evaluate(() => window.__setRows(window.__rows().slice(1)));
+  await settle(page, 200);
+  check(`${name}: 表とカードを替えても、行が変わっても、フォーカスはアプリの欄のまま`, table && cards && (await focused()), { table, cards });
+  await finish(name, h);
+});
+
 // ── 3. 編集画面 ──
 part('編集と保存', async (name) => {
   const h = await openCards('basic', { query: 'n=300&strict=1' });
@@ -597,6 +656,66 @@ part('サーバーの行', async (name) => {
   await finish(name, h, ['mock update failure']);
 });
 
+// 次のカードへ進んだ後の保存の失敗・取り直しの失敗(実アプリの点検 CA2-02 / CA2-03)と、書き戻し先の無い表。
+part('サーバーの失敗', async (name) => {
+  const h = await openCards('ssrm', { query: 'n=300', props: { trackChanges: undefined, cardView: { title: 'name' } } });
+  const { page } = h;
+  await page.waitForSelector('.ssg-card[data-row-key="5"]');
+  const notes = () => page.evaluate(() => window.__all('.ssg-card-form-notes [role="alert"]').map((element) => element.innerText.replace(/\s+/g, ' ').trim()));
+  const action = (text) => page.locator('.ssg-card-form-note-action').filter({ hasText: text }).first();
+  await page.evaluate(() => { window.__ssrm.updateFail = true; window.__ssrm.updateLatency = 700; });
+  const next = async (id, text) => {
+    await h.openCard(id);
+    await h.field('note').fill(text);
+    await h.main();
+    await page.waitForTimeout(900);
+    await settle(page, 100);
+  };
+  await next(5, '後で失敗');
+  const told = await notes();
+  check(`${name}: 次のカードへ進んだ後の失敗を、開いているカードで知らせる`, (await h.title()).includes('000006') && told.length === 1 && told[0].includes('サーバーに保存できませんでした') && told[0].includes('開いて直す'), { title: await h.title(), told });
+  const cover = await page.evaluate(() => {
+    const note = window.__all('.ssg-card-form-note')[0].getBoundingClientRect();
+    const main = window.__all('[data-ssg-card-main]')[0].getBoundingClientRect();
+    return { note: [note.left, note.right, note.bottom].map(Math.round), main: Math.round(main.top), width: innerWidth };
+  });
+  check(`${name}: 知らせは画面の中で、下のボタンに重ならない`, cover.note[0] >= 0 && cover.note[1] <= cover.width && cover.note[2] <= cover.main + 1, cover);
+  await h.press(action('開いて直す'));
+  await settle(page, 200);
+  check(`${name}: 「開いて直す」で、打った値のまま戻る`, (await h.title()).includes('000005') && (await h.field('note').inputValue()) === '後で失敗', { title: await h.title(), note: await h.field('note').inputValue() });
+  await page.evaluate(() => { window.__ssrm.updateFail = false; window.__ssrm.updateLatency = 10; });
+  await page.waitForTimeout(450);
+  await h.main();
+  await page.waitForTimeout(300);
+  check(`${name}: もう一度保存すると入り、知らせは消える`, (await page.evaluate(() => window.__ssrm.server[4].note)) === '後で失敗' && (await notes()).length === 0, await notes());
+  await page.evaluate(() => { window.__ssrm.updateFail = true; });
+  await h.field('note').fill('捨てる');
+  await page.waitForTimeout(450);
+  await h.main();
+  await page.waitForTimeout(400);
+  await h.press(action('閉じる'));
+  check(`${name}: 「閉じる」で知らせを消せる`, (await notes()).length === 0 && (await h.isOpen()), await notes());
+  // 取り直しの失敗
+  await page.evaluate(() => { window.__ssrm.updateFail = false; window.__ssrm.failNext = 99; window.__grid.refreshServerSide(); });
+  await page.waitForTimeout(700);
+  const lost = await notes();
+  check(`${name}: 開いたまま取り直しに失敗したら「再試行」を出す(消えたとは言わない)`, lost.length === 1 && lost[0].includes('読み込めませんでした') && lost[0].includes('再試行'), lost);
+  await page.evaluate(() => { window.__ssrm.failNext = 0; });
+  await h.press(action('再試行'));
+  await page.waitForTimeout(600);
+  check(`${name}: 再試行で読み込めたら消え、続けて直せる`, (await notes()).length === 0 && (await h.field('note').count()) === 1, await notes());
+  await finish(name, h, ['mock update failure', 'mock failure']);
+
+  const read = await openCards('ssrm', { query: 'n=300&noupdate=1', props: { trackChanges: undefined, cardView: { title: 'name' } } });
+  await read.page.waitForSelector('.ssg-card[data-row-key="5"]');
+  await read.openCard(5);
+  const look = await read.page.evaluate(() => ({ fields: document.querySelectorAll('[data-ssg-card-field]').length, values: document.querySelectorAll('.ssg-card-form .ssg-card-field-value').length }));
+  check(`${name}: 書き戻し先の無い表では、値だけの画面が開く`, look.fields === 0 && look.values > 3, look);
+  await read.main();
+  check(`${name}: 書き戻し先の無い表でも次へ送れる`, (await read.title()).includes('000006'), await read.title());
+  await finish(`${name}(読むだけ)`, read);
+});
+
 part('100 万行', async (name) => {
   const h = await openCards('big', { query: 'n=1000000' });
   const { page } = h;
@@ -689,6 +808,65 @@ part('表の箱の中に開く', async (name) => {
   await h.main();
   check(`${name}: 保存できる`, (await h.row(2)).note === '箱の中');
   await finish(name, h);
+});
+
+part('長い値と空の値', async (name) => {
+  for (const width of REAL_TOUCH ? [360, 320] : [500]) {
+    const h = await openCards('basic', {
+      query: 'n=60',
+      viewport: { width, height: 700 },
+      props: { cardView: { title: 'name', subtitle: ['note', 'qty'], value: 'price' } },
+    });
+    const { page } = h;
+    const label = `${name}(幅 ${width})`;
+    await page.evaluate(() => {
+      window.__setColumns((columns) => [
+        ...columns.map((column) => (column.key === 'note' ? { ...column, editor: { type: 'text', multiline: true } } : column)),
+        { key: 'at', title: '日時', width: 160, editor: { type: 'datetime' } },
+        { key: 'start', title: '時刻', width: 90, editor: { type: 'time' } },
+      ]);
+      window.__setRows(window.__rows().map((row) => {
+        if (row.id === 1) return { ...row, name: 'とても長い品名 '.repeat(20), note: '' };
+        if (row.id === 2) return { ...row, name: 'NOSPACE'.repeat(30), note: '1 行目\n2 行目' };
+        return row;
+      }));
+    });
+    await settle(page, 300);
+    const card = await page.evaluate(() => [1, 2].map((id) => {
+      const element = window.__all(`.ssg-card[data-row-key="${id}"]`)[0];
+      const box = element.getBoundingClientRect();
+      // 題名は箱が切って「…」にするので、箱の置き場所で見る。
+      const title = element.querySelector('.ssg-card-title').getBoundingClientRect();
+      const value = element.querySelector('.ssg-card-value').getBoundingClientRect();
+      return { inside: title.width > 40 && title.right <= value.left + 1 && value.right <= box.right + 1 && title.bottom <= box.bottom, subtitle: [...element.querySelectorAll('.ssg-card-subtitle')].map((child) => child.innerText) };
+    }));
+    check(`${label}: 長い題名でもカードからはみ出さない`, card.every((entry) => entry.inside), card);
+    check(`${label}: 空の補足は区切りも出さない`, !/^[\s·・,、|/]|[·・|/]\s*$/.test(card[0].subtitle.join('')), card[0].subtitle);
+    await h.openCard(1);
+    const long = await page.evaluate(() => {
+      const title = document.querySelector('.ssg-card-form-title');
+      return { lines: Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight)), clipped: title.scrollHeight > title.clientHeight + 1 };
+    });
+    check(`${label}: 編集画面の長い題名は 3 行まで`, long.lines <= 3, long);
+    const form = () => page.evaluate(() => {
+      const root = document.querySelector('.ssg-card-form');
+      const body = document.querySelector('.ssg-card-form-body') ?? root;
+      return {
+        sideways: body.scrollWidth - body.clientWidth,
+        outside: [...root.querySelectorAll('input, select, textarea, button')].filter((element) => { const box = element.getBoundingClientRect(); return box.width > 0 && (box.left < -1 || box.right > innerWidth + 1); }).map((element) => element.dataset.ssgCardField ?? element.className),
+      };
+    });
+    const first = await form();
+    check(`${label}: 日時・時刻・複数行の欄も画面の幅に収まる`, first.sideways <= 0 && first.outside.length === 0, first);
+    const area = await page.evaluate(() => document.querySelector('[data-ssg-card-field="note"]').tagName);
+    check(`${label}: 複数行の列は複数行の欄`, area === 'TEXTAREA', area);
+    await h.field('note').fill('a\nb');
+    await h.main();
+    check(`${label}: 改行のまま保存する`, (await h.row(1)).note === 'a\nb', (await h.row(1)).note);
+    const second = await form();
+    check(`${label}: 切れ目の無い長い題名でもはみ出さない`, second.sideways <= 0 && second.outside.length === 0, second);
+    await finish(label, h);
+  }
 });
 
 part('カードの設定', async (name) => {

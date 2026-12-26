@@ -218,6 +218,29 @@ describe('createFilterPopoverController', () => {
     expect(moved?.left).not.toBe(opened?.left);
     c.dispose();
   });
+
+  it('カード表示では、列見出しの代わりに一覧の上端の中央へ開く。表のときは一覧を錨にしない(実アプリの点検 CA1-05)', () => {
+    const c = createFilterPopoverController<object>();
+    const root = document.createElement('div');
+    root.className = 'ssg-root ssg-root--cards';
+    const list = document.createElement('div');
+    list.className = 'ssg-scroll-container';
+    list.getBoundingClientRect = () => ({ top: 60, left: 200, width: 390, height: 600, right: 590, bottom: 660, x: 200, y: 60 }) as DOMRect;
+    root.appendChild(list);
+    document.body.appendChild(root);
+    c.update({ visibleColumns: columns, columnFilterValues: {}, enableColumnFilter: true, gridRootRef: { current: root } });
+    c.open(columns[0]);
+    const layout = c.getSnapshot().layout;
+    expect(c.getSnapshot().state?.columnKey).toBe('name');
+    expect(layout?.top).toBeGreaterThanOrEqual(60);
+    expect(layout?.top).toBeLessThan(80);
+    expect((layout?.left ?? 0) + (layout?.width ?? 0) / 2).toBeCloseTo(395, 0);
+    c.close('none');
+    root.className = 'ssg-root';
+    c.open(columns[0]);
+    expect(c.getSnapshot().layout).toBeNull();
+    c.dispose();
+  });
 });
 
 // 追加(1.17.0 の実アプリの点検 HF3-02 / HF2-01): 入れたい欄がまだ無いときのフォーカスと、フォーカスを戻さずに閉じる。

@@ -288,7 +288,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `cardFilteredOut` | `この行は今の絞り込みから外れました` | `This row no longer matches the current filter` | 編集画面の案内(保存した値で、開いている行が絞り込みから外れたとき)。 |
 | `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | 編集画面の案内(開いている行が `rows` から消えたとき)。 |
 | `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | 編集画面の案内(serverSide の `updateRows` が失敗したとき。次のカードへ進んだ後に失敗したら、下のボタンを付けて出す)。 |
-| `cardFailedOpen` | `開いて直す` | `Open and fix` | 同上のボタン(失敗した行へ戻り、直した欄をそのまま出す。右の × で捨てる)。 |
+| `cardFailedOpen` | `開いて直す` | `Open and fix` | 同上のボタン(失敗した行へ戻り、直した欄をそのまま出す。「閉じる」で捨てる)。 |
 | `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | 編集画面の案内(読み込み中に保存を押したとき)。 |
 | `cardLoadFailed` | `データを読み込めませんでした` | `Couldn't load the data` | 編集画面の案内(serverSide で、開いている行や次の行を読み込めなかったとき。`retry` のボタンが付く)。 |
 | `cardFieldsReverted` | `書けなくなった欄を元の値に戻しました: {columns}` | `Put back fields that can no longer be edited: {columns}` | 編集画面の案内(開いている間に `canEditCell` などで書けなくなった欄は、保存せずに元の値へ戻す)。 |

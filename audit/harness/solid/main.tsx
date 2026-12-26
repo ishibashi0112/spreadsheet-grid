@@ -394,7 +394,7 @@ const win = window as unknown as Window & {
   __preloadPopups: () => Promise<void>;
   __setProps: (patch: Partial<Props> | ((p: Partial<Props>) => Partial<Props>)) => void | Promise<void>;
   __getProps: () => Partial<Props>;
-  __setColumns: (cols: GridColumn<Row>[]) => void;
+  __setColumns: (cols: GridColumn<Row>[] | ((columns: GridColumn<Row>[]) => GridColumn<Row>[])) => void;
   __columns: () => GridColumn<Row>[];
 };
 
@@ -521,7 +521,7 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
       return afterSetProps(lazyEntry, () => currentOverrides.loading === true);
     };
     win.__getProps = () => currentOverrides;
-    win.__setColumns = (c) => setColumns(() => c);
+    win.__setColumns = (c) => setColumns((columns) => (typeof c === 'function' ? c(columns) : c));
     win.__columns = () => columns();
   }
   const onRef = (handle: SpreadsheetGridHandle<Row>) => {

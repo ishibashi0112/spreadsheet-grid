@@ -499,6 +499,97 @@ describe('切り替えと片付け', () => {
     expect(JSON.stringify(updateRows.mock.calls)).toContain('"qty":7');
     expect(screen.getByRole('heading', { name: 'beta' })).toBeTruthy();
   });
+
+  it('書き戻し先(updateRows)の無い serverSide の表では読むだけ', async () => {
+    const dataSource = { getRows: async () => ({ rows: INITIAL, totalRowCount: 3 }) };
+    const { container } = await setup({ dataSource, rows: undefined, onRowsChange: undefined } as never);
+    await waitFor(() => expect(cardTexts(container)[0] ?? '').toContain('alpha'));
+    const dialog = await openCard('alpha');
+    expect(dialog.querySelector('input, select')).toBeNull();
+    await click('次へ');
+    expect(screen.getByRole('heading', { name: 'beta' })).toBeTruthy();
+  });
+
+  // 実アプリの点検(CA2-02): 次の行へ進んだ後に、前の行の保存がサーバーで失敗したとき。
+  const failingServer = async () => {
+    const pending: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const updateRows = vi.fn(
+      () =>
+        new Promise<undefined>((resolve, reject) => {
+          pending.push({ resolve: () => resolve(undefined), reject });
+        }),
+    );
+    const dataSource = { getRows: async () => ({ rows: INITIAL, totalRowCount: 3 }), updateRows };
+    const view = await setup({ dataSource, rows: undefined, onRowsChange: undefined } as never);
+    await waitFor(() => expect(cardTexts(view.container)[0] ?? '').toContain('alpha'));
+    await openCard('alpha');
+    type('名前', 'x');
+    await click('保存して次へ');
+    await waitFor(() => expect(updateRows).toHaveBeenCalledTimes(1));
+    return { ...view, pending, updateRows };
+  };
+  // 行を替えた直後の続けて押した 1 回は受けない(400ms)。
+  const afterDoublePress = () => new Promise((resolve) => setTimeout(resolve, 450));
+  const alerts = () =>
+    Array.from(document.querySelectorAll('.ssg-card-form [role="alert"]'), (element) => (element.querySelector('span') ?? element).textContent);
+
+  it('後から失敗した保存は、開いている行に知らせを出し、「開いて直す」で打った値のまま戻れる', async () => {
+    const { pending, updateRows } = await failingServer();
+    expect(alerts()).toEqual([]);
+    pending[0].reject(new Error('no'));
+    await settle();
+    // 開いている行(beta)はそのまま。
+    expect(screen.getByRole('heading', { name: 'beta' })).toBeTruthy();
+    expect(alerts()).toEqual(['x をサーバーに保存できませんでした']);
+    await afterDoublePress();
+    await click('開いて直す');
+    expect((screen.getByLabelText('名前') as HTMLInputElement).value).toBe('x');
+    expect(alerts()).toEqual(['x をサーバーに保存できませんでした']);
+    expect(screen.queryByRole('button', { name: '開いて直す' })).toBeNull();
+    // もう一度保存できる。
+    await afterDoublePress();
+    await click('保存して次へ');
+    await waitFor(() => expect(updateRows).toHaveBeenCalledTimes(2));
+    pending[1].resolve();
+    await settle();
+    expect(screen.getByRole('heading', { name: 'beta' })).toBeTruthy();
+    expect(alerts()).toEqual([]);
+  });
+
+  it('後からの失敗: 直している途中なら「開いて直す」で聞き、「閉じる」で知らせだけを捨てる', async () => {
+    const { pending } = await failingServer();
+    type('名前', 'y');
+    pending[0].reject(new Error('no'));
+    await settle();
+    await afterDoublePress();
+    await click('開いて直す');
+    expect(screen.getByRole('button', { name: '保存して開く' })).toBeTruthy();
+    await click('続けて直す');
+    expect((screen.getByLabelText('名前') as HTMLInputElement).value).toBe('y');
+    await click('閉じる');
+    expect(alerts()).toEqual([]);
+    expect((screen.getByLabelText('名前') as HTMLInputElement).value).toBe('y');
+  });
+
+  it('serverSide: 編集画面を開いたまま取り直しが失敗したら、再試行を出す', async () => {
+    let fail = false;
+    const getRows = vi.fn(async () => {
+      if (fail) {
+        throw new Error('no');
+      }
+      return { rows: INITIAL, totalRowCount: 3 };
+    });
+    const { container, ref } = await setup({ dataSource: { getRows, updateRows: async () => undefined }, rows: undefined, onRowsChange: undefined } as never);
+    await waitFor(() => expect(cardTexts(container)[0] ?? '').toContain('alpha'));
+    await openCard('alpha');
+    fail = true;
+    act(() => ref.current?.refreshServerSide());
+    await waitFor(() => expect(screen.getByText('データを読み込めませんでした').closest('.ssg-card-form')).not.toBeNull());
+    fail = false;
+    fireEvent.click(document.querySelector<HTMLElement>('.ssg-card-form-note-action')!);
+    await waitFor(() => expect(document.querySelector('.ssg-card-form-note-action')).toBeNull());
+    expect((screen.getByLabelText('名前') as HTMLInputElement).value).toBe('alpha');
+  });
 });
 
 describe('/lite', () => {

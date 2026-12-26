@@ -49,7 +49,7 @@ declare global {
     __setRows: (rows: Row[]) => void;
     __setProps: (patch: Partial<SpreadsheetGridProps<Row>> | ((p: Partial<SpreadsheetGridProps<Row>>) => Partial<SpreadsheetGridProps<Row>>)) => void | Promise<void>;
     __getProps: () => Partial<SpreadsheetGridProps<Row>>;
-    __setColumns: (cols: GridColumn<Row>[]) => void;
+    __setColumns: (cols: GridColumn<Row>[] | ((columns: GridColumn<Row>[]) => GridColumn<Row>[])) => void;
     __columns: () => GridColumn<Row>[];
     __mount: (on: boolean) => void;
     // 追加(1.0.2 / RV-D3): Next.js の画面遷移と同じく <Activity> で隠す / 見せる。
@@ -619,7 +619,8 @@ export function makeDataSource(): ServerSideDataSource<Row> {
         });
       });
     },
-    updateRows: ({ updates }) =>
+    // ?noupdate=1: 書き戻し先の無い(読むだけの)サーバーの表。
+    updateRows: params.get('noupdate') === '1' ? undefined : ({ updates }) =>
       new Promise((resolve, reject) => {
         setTimeout(() => {
           ctl.updates.push(updates);

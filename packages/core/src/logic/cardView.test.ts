@@ -11,6 +11,7 @@ import {
   resolveCardLayout,
   resolveCardOptionHeight,
   resolveCardText,
+  warnUnknownCardKeys,
   type CardKeyArgs,
 } from './cardView';
 
@@ -54,6 +55,8 @@ describe('resolveCardLayout', () => {
       value: undefined,
       details: [],
     });
+    // 1 つだけなら文字列でも書ける(実アプリの点検 CA3-9)。
+    expect(keys(resolveCardLayout(columns, { subtitle: 'memo', details: 'qty' }))).toMatchObject({ subtitle: ['memo'], details: ['qty'] });
     // 空の配列は「出さない」。
     expect(keys(resolveCardLayout(columns, { subtitle: [] })).subtitle).toEqual([]);
   });
@@ -62,6 +65,24 @@ describe('resolveCardLayout', () => {
     const one = columns.slice(1, 2);
     expect(keys(resolveCardLayout(one, { value: 'name' }))).toMatchObject({ title: 'name', value: 'name', subtitle: [] });
     expect(keys(resolveCardLayout<Row>([], {}))).toMatchObject({ title: undefined, subtitle: [] });
+  });
+});
+
+describe('warnUnknownCardKeys(実アプリの点検 CA1-06)', () => {
+  it('列定義に無い列だけを、開発時に列ごとに 1 回知らせる。列が届くまでは見ない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const options = { title: 'titel', subtitle: 'code', value: 'qty', details: ['memo', 'memo2'], fields: [{ columns: ['name', 'nmae'] }] };
+    warnUnknownCardKeys<Row>(options, []);
+    expect(warn).not.toHaveBeenCalled();
+    warnUnknownCardKeys<Row>(options, columns);
+    warnUnknownCardKeys<Row>({ ...options }, columns);
+    expect(warn.mock.calls.map(([text]) => /`([^`]+)` があります/.exec(String(text))?.[1])).toEqual(['titel', 'memo2', 'nmae']);
+    warn.mockClear();
+    vi.stubEnv('NODE_ENV', 'production');
+    warnUnknownCardKeys<Row>({ title: 'other' }, columns);
+    expect(warn).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    warn.mockRestore();
   });
 });
 

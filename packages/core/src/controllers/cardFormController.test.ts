@@ -51,6 +51,7 @@ const setup = (initial: GridRowKey = 1, extra: Partial<CardFormControllerArgs<Ro
     rowKeyGetter: (row) => row.id,
     saveLocked: false,
     commitRows: vi.fn(),
+    serverSide: false,
     applyServerSideCellEdits: undefined,
     setOpenCard: vi.fn(),
     ...extra,
@@ -468,7 +469,7 @@ describe('書き戻しを受け付けない間・serverSide', () => {
       settles.push(onSettled!);
       return edits.length;
     });
-    return { ...setup(1, { applyServerSideCellEdits: apply, commitRows: undefined, ...extra }), apply, settles };
+    return { ...setup(1, { serverSide: true, applyServerSideCellEdits: apply, commitRows: undefined, ...extra }), apply, settles };
   };
 
   it('serverSide は直した欄をまとめて 1 回。失敗は次の行を開いた後も知らせ、その行を開くと直した欄が戻る', () => {
@@ -589,8 +590,16 @@ describe('書き戻しを受け付けない間・serverSide', () => {
     expect(t.args.setOpenCard).toHaveBeenLastCalledWith(null);
   });
 
+  it('書き戻し先の無い serverSide の表でも開き、読むだけ(行は rows ではなく読み込んだ行から探す)', () => {
+    const t = setup(1, { serverSide: true, readOnly: true, rows: [], rowModel: modelOf(makeRows()), commitRows: undefined });
+    expect(t.args.setOpenCard).not.toHaveBeenCalled();
+    expect(t.view()).toMatchObject({ rowKey: 1, status: 'shown', canSave: false });
+    t.controller.submit({ to: 'next' });
+    expect(t.view()).toMatchObject({ rowKey: 2 });
+  });
+
   it('serverSide で受け取られなかったら、直した欄を残して知らせる', () => {
-    const t = setup(1, { applyServerSideCellEdits: () => 0 });
+    const t = setup(1, { serverSide: true, applyServerSideCellEdits: () => 0 });
     t.controller.input('name', 'ねじ');
     expect(t.controller.submit({ to: 'next' })).toBe(false);
     expect(t.view()).toMatchObject({ rowKey: 1, changedCount: 1 });
@@ -599,7 +608,7 @@ describe('書き戻しを受け付けない間・serverSide', () => {
 
   it('serverSide の取り直しの間は「読み込んでいる」、終わって無ければ「無くなった」', () => {
     let loading = true;
-    const t = setup(1, { applyServerSideCellEdits: () => 1, isLoading: () => loading });
+    const t = setup(1, { serverSide: true, applyServerSideCellEdits: () => 1, isLoading: () => loading });
     const { rows } = t.args;
     t.update({ rowModel: modelOf(rows, [1, 2]) });
     expect(t.view()).toMatchObject({ status: 'loading', title: '品 1' });

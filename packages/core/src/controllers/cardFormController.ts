@@ -53,6 +53,8 @@ export type CardFormControllerArgs<T extends object> = CardFormArgs<T> & {
   saveLocked: boolean;
   // ラベル行の表示の番号(何件目かを数えるときに飛ばす)。
   labelViewIndexes?: ArrayLike<number> | undefined;
+  // serverSide の表か(読むだけの表には applyServerSideCellEdits が無いので、別に受け取る)。
+  serverSide: boolean;
   // serverSide で行を取っている間か。
   isLoading?: (() => boolean) | undefined;
   // 同上で、読み込めなかった行があるか。もう一度読み込むのが retryLoad。
@@ -188,7 +190,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
     }
     const known = last !== null && Object.is(last.rowKey, rowKey) ? last : null;
     const resolve = (): CardFormLocation<T> | null => {
-      if (current.applyServerSideCellEdits !== undefined) {
+      if (current.serverSide) {
         const viewIndex = findViewIndex(rowModel, rowKey);
         const row = viewIndex < 0 ? undefined : (rowModel.getRow(viewIndex) as T | undefined);
         if (row !== undefined) {

@@ -288,7 +288,7 @@ List of keys (default and English):
 | `cardFilteredOut` | `この行は今の絞り込みから外れました` | `This row no longer matches the current filter` | A note on the edit screen, when the open row stopped matching the filter. |
 | `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | A note on the edit screen, when the open row disappeared from `rows`. |
 | `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | A note on the edit screen, when `updateRows` failed (serverSide). If it fails after moving on to another card, the note comes with the button below. |
-| `cardFailedOpen` | `開いて直す` | `Open and fix` | The button of that note (goes back to the failed row with the changed fields kept; × discards them). |
+| `cardFailedOpen` | `開いて直す` | `Open and fix` | The button of that note (goes back to the failed row with the changed fields kept; "Close" discards them). |
 | `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | A note on the edit screen, when saving was pressed while rows were loading. |
 | `cardLoadFailed` | `データを読み込めませんでした` | `Couldn't load the data` | A note on the edit screen, when the open row or the next one could not be loaded (serverSide). It has the `retry` button. |
 | `cardFieldsReverted` | `書けなくなった欄を元の値に戻しました: {columns}` | `Put back fields that can no longer be edited: {columns}` | A note on the edit screen (a field that became read-only while the screen was open, e.g. through `canEditCell`, is not saved and goes back to its original value). |
