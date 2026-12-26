@@ -2,6 +2,8 @@
 //   - 右へ払うと一覧へ戻る(swipeBackController)。Android の端の「戻る」はブラウザの CloseWatcher で受ける。
 //   - フォーカス: 開いたら題名へ、Tab は画面の中で回る、Enter で次の欄へ、小さな画面(候補・確かめ・自分の部品)を閉じたら元の欄へ。
 //   - iPhone の Safari はソフトキーボードが出ても画面に固定した箱の高さを縮めないので、見えている高さに合わせる(下のボタンを隠さない)。
+//     縮めた後に、打っている欄が見える所へスクロールする。
+//   - 右に寄せた欄の左の余白を押すと、ブラウザはカーソルを先頭に置く(続けて打った数が前に付く)。末尾へ移す。
 //   要素は印で探します: 題名 data-ssg-card-title / 欄 data-ssg-card-field="列のキー" / 小さな画面 data-ssg-card-panel /
 //   小さな画面の下になる所 data-ssg-card-screen / スクロールする所 data-ssg-card-body / 下の大きなボタン data-ssg-card-main / 候補の行 data-ssg-card-option /
 //   小さな画面を開いたときにフォーカスする所 data-ssg-card-autofocus。
@@ -53,6 +55,8 @@ export const createCardFormSurface = () => {
   // 自分の部品(custom エディタ)の中で押した Enter の相手。その Enter で部品が閉じてフォーカスが欄のボタンへ戻ると、同じ Enter の続きが
   //   ボタンを押して、また開いてしまう(離すまでの間、ほかの要素への続きの click を止める)。
   let enterTarget: EventTarget | null = null;
+  // 押す前はフォーカスの無かった欄(押し終わったら、先頭に置かれたカーソルを末尾へ移す)。
+  let enteredByPress: EventTarget | null = null;
   const swipe = createSwipeBackController();
 
   const find = (selector: string): HTMLElement | null => element?.querySelector<HTMLElement>(selector) ?? null;
@@ -83,6 +87,22 @@ export const createCardFormSurface = () => {
     };
   };
 
+  // 高さが縮んだときに、打っている欄が下のボタンの陰に入らないようにします(ブラウザは見える所へ出すのをキーボードが出る前に終えている)。
+  const keepFieldVisible = () => {
+    const body = find('[data-ssg-card-body]');
+    const active = element && getActiveElement(element);
+    if (!body || !active || !body.contains(active) || active.matches('[data-ssg-card-title]')) {
+      return;
+    }
+    const field = active.getBoundingClientRect();
+    const area = body.getBoundingClientRect();
+    if (field.bottom > area.bottom) {
+      body.scrollTop += Math.min(field.bottom - area.bottom + 12, field.top - area.top);
+    } else if (field.top < area.top) {
+      body.scrollTop += field.top - area.top - 12;
+    }
+  };
+
   const followViewport = () => {
     releaseViewport?.();
     releaseViewport = null;
@@ -100,10 +120,14 @@ export const createCardFormSurface = () => {
       target.style.top = `${viewport.offsetTop}px`;
     };
     sync();
-    viewport.addEventListener('resize', sync);
+    const resize = () => {
+      sync();
+      keepFieldVisible();
+    };
+    viewport.addEventListener('resize', resize);
     viewport.addEventListener('scroll', sync);
     releaseViewport = () => {
-      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('resize', resize);
       viewport.removeEventListener('scroll', sync);
       target.style.removeProperty('height');
       target.style.removeProperty('top');
@@ -221,7 +245,19 @@ export const createCardFormSurface = () => {
     }
   };
 
+  const handlePointerDown = (event: PointerEvent) => {
+    enteredByPress = element !== null && getActiveElement(element) !== event.target ? event.target : null;
+  };
+
   const handleClickCapture = (event: MouseEvent) => {
+    const entered = event.target as HTMLInputElement | null;
+    if (entered !== null && entered === enteredByPress && entered.tagName === 'INPUT') {
+      const { value, selectionStart, selectionEnd } = entered;
+      if (value !== '' && selectionStart === 0 && selectionEnd === 0) {
+        entered.setSelectionRange(value.length, value.length);
+      }
+    }
+    enteredByPress = null;
     if (enterTarget !== null && event.detail === 0 && event.target !== enterTarget) {
       event.preventDefault();
       event.stopPropagation();
@@ -279,10 +315,12 @@ export const createCardFormSurface = () => {
     element?.removeEventListener('focusin', handleFocusIn);
     element?.removeEventListener('blur', handleBlur, true);
     settleFocusMove();
+    element?.removeEventListener('pointerdown', handlePointerDown, true);
     element?.removeEventListener('click', handleClick);
     element?.removeEventListener('click', handleClickCapture, true);
     element?.removeEventListener('keyup', handleKeyUp, true);
     enterTarget = null;
+    enteredByPress = null;
     releaseViewport?.();
     releaseViewport = null;
     followedMode = null;
@@ -304,6 +342,7 @@ export const createCardFormSurface = () => {
       next.addEventListener('focusin', handleFocusIn);
       // 欄の blur の処理(両版の onBlur)より先に受けます。
       next.addEventListener('blur', handleBlur, true);
+      next.addEventListener('pointerdown', handlePointerDown, true);
       next.addEventListener('click', handleClick);
       next.addEventListener('click', handleClickCapture, true);
       next.addEventListener('keyup', handleKeyUp, true);

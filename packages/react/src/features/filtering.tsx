@@ -14,6 +14,7 @@
 //   機能セットに無い構成では enableColumnFilter / enableGlobalFilter を false として扱い(createSpreadsheetGrid)、
 //   行は絞り込みません(代役の useFilterOrder は baseOrder をそのまま返し、ポップオーバーは開かない)。
 import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
+import { findCardListAnchor } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/cardListAnchor';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createColumnFilterStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/columnFilterStage';
 import {
@@ -706,7 +707,10 @@ const useFilterManagement = <T extends object,>({
         }
         const cell = findHeaderCell();
         if (cell === null) {
-          if (attempt < 8) {
+          // 追加(2.10.0 / カード表示): 列見出しの無い一覧では、待たずに一覧の上へ開きます(光らせる見出しも無い)。
+          if (findCardListAnchor(gridRootRef.current) !== null) {
+            openColumnFilterPopover(column);
+          } else if (attempt < 8) {
             requestAnimationFrame(() => tryOpen(attempt + 1));
           }
           return;

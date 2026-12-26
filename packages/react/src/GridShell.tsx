@@ -6955,6 +6955,8 @@ export function useGridShell<T extends object>({
         saveLocked: refetchingRows || loading,
         labelViewIndexes: numberSkipViewIndexes,
         isLoading: isServerSide ? serverSide.isLoading : undefined,
+        loadFailed: isServerSide && serverSide.loadError !== null,
+        retryLoad: serverSide.retryFailedBlocks,
         commitRows: spanRowsChange,
         applyServerSideCellEdits: applyServerSideCellEditsAbsolute,
         setOpenCard,

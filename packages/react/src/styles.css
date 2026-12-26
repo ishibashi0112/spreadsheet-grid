@@ -7966,6 +7966,7 @@
   .ssg-card-form-back,
   .ssg-card-form-previous,
   .ssg-card-form-main,
+  .ssg-card-form-note-action,
   .ssg-card-field-open,
   .ssg-card-ask-save,
   .ssg-card-ask-discard,
@@ -8053,10 +8054,42 @@
     overflow-wrap: anywhere;
     outline: none;
   }
+  /* 案内(下のボタンのすぐ上)。長いときは中だけスクロールします。 */
+  .ssg-card-form-notes {
+    flex: none;
+    max-height: 40%;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    background-color: var(--ssg-cell-bg);
+  }
   .ssg-card-form-note {
-    margin: 10px 4px 0;
-    font-size: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0;
+    padding: 10px 20px;
+    border-top: 1px solid var(--ssg-line-strong);
+    font-size: 15px;
     color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-form-note > span {
+    flex: 1 1 60%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ssg-card-form-note:has(> button) {
+    padding-block: 2px;
+  }
+  .ssg-card-form-note:has(> button + button) > span {
+    flex-basis: 100%;
+    padding-top: 8px;
+  }
+  .ssg-card-form-note > button {
+    margin-inline-start: auto;
+    font-weight: 600;
+  }
+  .ssg-card-form-note > button + button {
+    margin-inline-start: 0;
   }
   .ssg-card-form-note--error {
     color: var(--ssg-invalid);

@@ -461,13 +461,19 @@ describe('書き戻しを受け付けない間・serverSide', () => {
     expect(t.view()).toMatchObject({ rowKey: 1, changedCount: 1 });
   });
 
-  it('serverSide は直した欄をまとめて 1 回。失敗は次の行を開いた後も知らせる', () => {
-    let settle: ((saved: boolean) => void) | undefined;
+  // 保存の決着を後から付けられる serverSide の表。
+  const serverSide = (extra: Partial<CardFormControllerArgs<Row>> = {}) => {
+    const settles: ((saved: boolean) => void)[] = [];
     const apply = vi.fn((edits: readonly unknown[], onSettled?: (saved: boolean) => void) => {
-      settle = onSettled;
+      settles.push(onSettled!);
       return edits.length;
     });
-    const t = setup(1, { applyServerSideCellEdits: apply, commitRows: undefined });
+    return { ...setup(1, { applyServerSideCellEdits: apply, commitRows: undefined, ...extra }), apply, settles };
+  };
+
+  it('serverSide は直した欄をまとめて 1 回。失敗は次の行を開いた後も知らせ、その行を開くと直した欄が戻る', () => {
+    const t = serverSide();
+    const { apply } = t;
     t.controller.input('name', 'ねじ');
     t.controller.input('qty', '9');
     expect(t.controller.submit({ to: 'next' })).toBe(true);
@@ -477,8 +483,110 @@ describe('書き戻しを受け付けない間・serverSide', () => {
       { viewIndex: 0, column: { key: 'qty' }, value: 9 },
     ]);
     expect(t.view().rowKey).toBe(2);
-    settle?.(false);
+    t.controller.input('name', '次の品');
+    t.settles[0](false);
+    expect(t.controller.getState().notice).toBeNull();
+    expect(t.view().failed).toEqual([{ rowKey: 1, title: 'ねじ', canOpen: true }]);
+    // 直しかけがあれば聞いてから開く。
+    t.controller.move({ to: 'row', rowKey: 1 });
+    expect(t.view()).toMatchObject({ rowKey: 2, panel: 'asking' });
+    t.controller.answer('discard');
+    expect(t.view()).toMatchObject({ rowKey: 1, title: 'ねじ', changedCount: 2, failed: [] });
+    expect(t.field('qty').text).toBe('9');
     expect(t.controller.getState().notice).toEqual({ failed: 'ねじ' });
+    vi.advanceTimersByTime(1000);
+    expect(t.controller.submit({ to: 'next' })).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(t.controller.getState().notice).toBeNull();
+  });
+
+  it('後から失敗した行をまだ開いていたら、その場で直した欄を戻す(その後に直した欄はそのまま)', () => {
+    const t = serverSide({ rows: [makeRows()[0]] });
+    t.controller.input('name', 'ねじ');
+    t.controller.input('qty', '9');
+    // 行が 1 つだけなので、保存すると一覧へ戻る途中(画面が消える前に決着が付いた)。
+    expect(t.controller.submit({ to: 'list' })).toBe(true);
+    t.controller.input('qty', '7');
+    t.settles[0](false);
+    expect(t.field('name').text).toBe('ねじ');
+    expect(t.field('qty').text).toBe('7');
+    expect(t.view().failed).toEqual([]);
+    expect(t.controller.getState().notice).toEqual({ failed: 'ねじ' });
+  });
+
+  it('同じ行が 2 回失敗したら 1 つにまとめ、消すと直した欄も捨てる。並びに無い行は開けない', () => {
+    const t = serverSide();
+    t.controller.input('name', 'ねじ');
+    t.controller.submit({ to: 'next' });
+    vi.advanceTimersByTime(1000);
+    t.controller.move({ to: 'previous' });
+    t.controller.input('qty', '9');
+    t.controller.submit({ to: 'next' });
+    t.settles[0](false);
+    t.settles[1](false);
+    expect(t.view().failed).toHaveLength(1);
+    expect(t.controller.getState().failed[0].ops.size).toBe(2);
+    t.update({ rowModel: modelOf(t.args.rows, [1, 2]) });
+    expect(t.view().failed).toMatchObject([{ rowKey: 1, canOpen: false }]);
+    t.controller.dismissFailed(1);
+    expect(t.view().failed).toEqual([]);
+  });
+
+  it('次の行を読み込んでいる間は待ってから保存し、読み込めなかったら保存だけしてこの行に留まる', () => {
+    let loading = true;
+    const retryLoad = vi.fn();
+    const t = serverSide({ isLoading: () => loading, retryLoad });
+    const { rows } = t.args;
+    t.update({ rowModel: modelOf(rows, [0, 9]) });
+    expect(t.view()).toMatchObject({ next: 'loading', canRetryLoad: false });
+    t.controller.input('name', 'ねじ');
+    expect(t.controller.submit({ to: 'next' })).toBe(false);
+    expect(t.controller.getState().notice).toBe('waiting');
+    loading = false;
+    t.update({ rowModel: modelOf(rows, [0, 1]) });
+    expect(t.apply).toHaveBeenCalledTimes(1);
+    expect(t.view().rowKey).toBe(2);
+
+    vi.advanceTimersByTime(1000);
+    t.update({ rowModel: modelOf(rows, [0, 1, 9]), loadFailed: true });
+    expect(t.view()).toMatchObject({ next: 'loading', canRetryLoad: true });
+    t.controller.input('name', '品 2 の直し');
+    expect(t.controller.submit({ to: 'next' })).toBe(true);
+    expect(t.apply).toHaveBeenCalledTimes(2);
+    expect(t.view()).toMatchObject({ rowKey: 2, changedCount: 0 });
+    expect(t.args.setOpenCard).not.toHaveBeenCalledWith(null);
+  });
+
+  it('取り直しに失敗したら「無くなった」にせず、もう一度読み込んだ後に保存する', () => {
+    let loading = true;
+    const t = serverSide({ isLoading: () => loading, retryLoad: vi.fn() });
+    const { rows } = t.args;
+    t.controller.input('name', 'ねじ');
+    t.update({ rowModel: modelOf(rows, [9]) });
+    t.controller.submit({ to: 'list' });
+    expect(t.controller.getState().notice).toBe('waiting');
+    loading = false;
+    t.update({ rowModel: modelOf(rows, [9]), loadFailed: true });
+    expect(t.view()).toMatchObject({ status: 'unloaded', changedCount: 1, canRetryLoad: true });
+    expect(t.apply).not.toHaveBeenCalled();
+    t.update({ rowModel: modelOf(rows), loadFailed: false });
+    expect(t.apply).toHaveBeenCalledTimes(1);
+    expect(t.args.setOpenCard).toHaveBeenLastCalledWith(null);
+  });
+
+  it('「一覧」のボタンは、自分の部品を開いていても 1 回で戻る。直していれば聞く', () => {
+    const visibleColumns: GridColumn<Row>[] = [columns[0], { ...columns[1], editor: { type: 'custom', render: () => null } }];
+    const t = setup(1, { visibleColumns, columns: visibleColumns });
+    t.controller.openCustom('qty');
+    expect(t.view().panel).toBe('custom');
+    t.controller.back();
+    expect(t.view().panel).toBeNull();
+    t.controller.openCustom('qty');
+    t.controller.input('name', 'ねじ');
+    t.controller.leave();
+    expect(t.view().panel).toBe('asking');
+    t.controller.answer('discard');
+    expect(t.args.setOpenCard).toHaveBeenLastCalledWith(null);
   });
 
   it('serverSide で受け取られなかったら、直した欄を残して知らせる', () => {

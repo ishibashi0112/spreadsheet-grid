@@ -39,7 +39,8 @@ export type CardFormProps<T extends object> = {
 };
 
 export function CardForm<T extends object>({ initialKey, args, mode, themeClassName }: CardFormProps<T>) {
-  const texts = resolveCardFormLocaleText(useGridLocaleText());
+  const gridTexts = useGridLocaleText();
+  const texts = resolveCardFormLocaleText(gridTexts);
   const [controller] = useState(() => createCardFormController<T>(initialKey));
   const [surface] = useState(createCardFormSurface);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
@@ -112,7 +113,7 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
     >
       <div className="ssg-card-form-screen" data-ssg-card-screen="">
         <header className="ssg-card-form-header">
-          <button type="button" className="ssg-card-form-back" onClick={controller.back}>
+          <button type="button" className="ssg-card-form-back" onClick={controller.leave}>
             <BackIcon />
             {texts.cardBack}
           </button>
@@ -122,26 +123,6 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
           <h2 className="ssg-card-form-title" tabIndex={-1} data-ssg-card-title="">
             {view.title}
           </h2>
-          {view.status === 'filtered' && (
-            <p className="ssg-card-form-note" role="status">
-              {texts.cardFilteredOut}
-            </p>
-          )}
-          {view.status === 'gone' && (
-            <p className="ssg-card-form-note ssg-card-form-note--error" role="alert">
-              {texts.cardRowGone}
-            </p>
-          )}
-          {notice !== null && (
-            <p className={cx('ssg-card-form-note', notice.error && 'ssg-card-form-note--error')} role={notice.error ? 'alert' : 'status'}>
-              {notice.text}
-            </p>
-          )}
-          {view.rowErrors.map((message, index) => (
-            <p key={index} className="ssg-card-form-note ssg-card-form-note--error" role="alert">
-              {message}
-            </p>
-          ))}
           {view.groups.map((group, groupIndex) => (
             <div
               key={groupIndex}
@@ -168,6 +149,60 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
                 ))}
               </div>
             </div>
+          ))}
+        </div>
+        {/* 案内は下のボタンのすぐ上に置きます(欄を下まで送っていても見え、押したボタンのそばに理由が出る)。 */}
+        <div className="ssg-card-form-notes">
+          {view.failed.map(({ rowKey, title, canOpen }, index) => (
+            <div key={`${typeof rowKey}:${rowKey}`} className="ssg-card-form-note ssg-card-form-note--error" role="alert">
+              <span id={`${uid}-f${index}`}>{formatLocaleText(texts.cardSaveFailed, { title })}</span>
+              {canOpen && (
+                <button
+                  type="button"
+                  className="ssg-card-form-note-action"
+                  aria-describedby={`${uid}-f${index}`}
+                  onClick={() => controller.move({ to: 'row', rowKey })}
+                >
+                  {texts.cardFailedOpen}
+                </button>
+              )}
+              <button
+                type="button"
+                className="ssg-card-form-note-action"
+                aria-describedby={`${uid}-f${index}`}
+                onClick={() => controller.dismissFailed(rowKey)}
+              >
+                {gridTexts.close}
+              </button>
+            </div>
+          ))}
+          {view.canRetryLoad && (
+            <div className="ssg-card-form-note ssg-card-form-note--error" role="alert">
+              <span>{texts.cardLoadFailed}</span>
+              <button type="button" className="ssg-card-form-note-action" onClick={args.retryLoad}>
+                {gridTexts.retry}
+              </button>
+            </div>
+          )}
+          {view.status === 'filtered' && (
+            <p className="ssg-card-form-note" role="status">
+              {texts.cardFilteredOut}
+            </p>
+          )}
+          {view.status === 'gone' && (
+            <p className="ssg-card-form-note ssg-card-form-note--error" role="alert">
+              {texts.cardRowGone}
+            </p>
+          )}
+          {notice !== null && (
+            <p className={cx('ssg-card-form-note', notice.error && 'ssg-card-form-note--error')} role={notice.error ? 'alert' : 'status'}>
+              {notice.text}
+            </p>
+          )}
+          {view.rowErrors.map((message, index) => (
+            <p key={index} className="ssg-card-form-note ssg-card-form-note--error" role="alert">
+              {message}
+            </p>
           ))}
         </div>
         <footer className="ssg-card-form-footer">

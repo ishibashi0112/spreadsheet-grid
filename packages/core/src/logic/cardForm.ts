@@ -46,9 +46,12 @@ export type CardPickerState = {
   errorMessage: string | null;
 };
 
-// 編集画面の上に出す案内: 読み込みが終わるのを待って保存する / 描き終わっていない間の入力を取り消した / 保存に失敗した行の題名 /
-//   書けなくなったので元の値へ戻した欄の名前。
+// 編集画面の上に出す案内: 読み込みが終わるのを待って保存する / 描き終わっていない間の入力を取り消した / 開いている行の保存に失敗した
+//   (行の題名)/ 書けなくなったので元の値へ戻した欄の名前。
 export type CardFormNotice = 'waiting' | 'canceled' | { failed: string } | { reverted: string } | null;
+
+// 次の行へ進んだ後に、サーバーへの保存が失敗した行。直した欄は、その行を開いたときに戻します。
+export type CardFailedSave<T extends object> = { rowKey: GridRowKey; title: string; ops: ReadonlyMap<string, RowDraftOp<T>> };
 
 export type CardFormState<T extends object> = {
   rowKey: GridRowKey;
@@ -66,6 +69,7 @@ export type CardFormState<T extends object> = {
   customKey: string | null;
   picker: CardPickerState | null;
   notice: CardFormNotice;
+  failed: readonly CardFailedSave<T>[];
 };
 
 export const createCardFormState = <T extends object,>(rowKey: GridRowKey): CardFormState<T> => ({
@@ -78,12 +82,20 @@ export const createCardFormState = <T extends object,>(rowKey: GridRowKey): Card
   customKey: null,
   picker: null,
   notice: null,
+  failed: [],
 });
+
+// 先に直した欄へ、後から直した欄を重ねます(同じ欄は後のほうが勝つ)。
+export const mergeCardOps = <T extends object,>(
+  first: ReadonlyMap<string, RowDraftOp<T>>,
+  later: ReadonlyMap<string, RowDraftOp<T>>,
+): ReadonlyMap<string, RowDraftOp<T>> => new Map([...Array.from(first).filter(([id]) => !later.has(id)), ...later]);
 
 // 開いている行の今の所在(controllers/cardFormController の locate が決める)。
 export type CardFormLocation<T extends object> = {
-  // 表に見えている('shown')/ 絞り込みから外れた('filtered')/ 無くなった('gone')/ serverSide で読み込んでいる('loading')。
-  status: 'shown' | 'filtered' | 'gone' | 'loading';
+  // 表に見えている('shown')/ 絞り込みから外れた('filtered')/ 無くなった('gone')/ serverSide で読み込んでいる('loading')・
+  //   読み込めなかった('unloaded'。もう一度読み込めば見つかるかもしれない)。
+  status: 'shown' | 'filtered' | 'gone' | 'loading' | 'unloaded';
   rowKey: GridRowKey;
   // 表示の番号(ページで区切る前の通し。見えていなければ -1)と rows の番号(serverSide と無くなった行は -1)。
   viewIndex: number;
@@ -497,7 +509,8 @@ export const resolveCardFieldDisplay = <T extends object,>(
 };
 
 export type CardFormActions = {
-  // 下の大きなボタン。move が null の間は押せない(次の行を読み込んでいる)。save でなければ、聞いてから離れる。
+  // 下の大きなボタン。move が null の間は押せない(次の行を読み込んでいる。直した欄があれば押せて、読み込みを待って保存する)。
+  //   save でなければ、聞いてから離れる。
   main: { label: string; move: CardFormMove | null; save: boolean };
   // 「前へ」が押せるか。
   canGoPrevious: boolean;
@@ -518,7 +531,7 @@ export const resolveCardFormActions = (
   return {
     main: {
       label: toList ? (save ? texts.cardSaveToList : texts.cardToList) : save ? texts.cardSaveNext : texts.cardNext,
-      move: toList ? { to: 'list' } : view.next === 'loading' ? null : { to: 'next' },
+      move: toList ? { to: 'list' } : view.next === 'loading' && !save ? null : { to: 'next' },
       save,
     },
     canGoPrevious: view.previous !== null && view.previous !== 'loading',

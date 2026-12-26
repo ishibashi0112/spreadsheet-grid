@@ -148,7 +148,8 @@ part('書かない表', async (name) => {
     loaded: performance.getEntriesByType('resource').map((entry) => entry.name).filter((url) => /CardForm(\.|$)|cardFormController|localeTextCards/.test(url)),
   }));
   check(`${name}: カードの印も部品も無く、編集画面のかたまりを読みに行かない`, look.cards === 0 && look.header && look.opened === false && look.loaded.length === 0, look);
-  await finish(name, { ...opened });
+  // /lazy では「まだ読み込んでいない機能」の案内が出る(カード表示を書いていない表で呼んだので正しい)。
+  await finish(name, { ...opened }, process.env.SSG_AUDIT_LAZY === '1' ? ['`openCard()`'] : []);
 });
 
 // ── 2. 一覧 ──

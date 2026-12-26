@@ -6,6 +6,7 @@
 //   - 対象の列へ移るとき: 中央のペインの列なら見える所まで横にスクロールし、見出しのセルが描かれるのを rAF で待って(最大 8 回)
 //     から開き、見出しを一瞬光らせます(列の仮想化で描かれていない列は、開いても位置が決まらないため)。
 import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
+import { findCardListAnchor } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/cardListAnchor';
 import { createMemo, onCleanup, untrack } from 'solid-js';
 import {
   createColumnFilterDescribeOptions,
@@ -184,7 +185,10 @@ export function createFilterManagement<T extends object>(inputs: FilterManagemen
         }
         const cell = findHeaderCell();
         if (cell === null) {
-          if (attempt < 8) {
+          // カード表示(列見出しの無い一覧)では、待たずに一覧の上へ開きます(光らせる見出しも無い)。
+          if (findCardListAnchor(inputs.gridRootRef.current) !== null) {
+            inputs.openColumnFilterPopover(column);
+          } else if (attempt < 8) {
             scheduleFrame(() => tryOpen(attempt + 1));
           }
           return;

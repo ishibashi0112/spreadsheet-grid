@@ -232,6 +232,8 @@ describe('画面の下のボタン', () => {
     [{ changedCount: 1, canSave: true, previous: neighbor, next: null }, '保存して一覧へ', { to: 'list' }, true, true],
     [{ changedCount: 0, canSave: true, previous: 'loading', next: null }, '一覧へ', { to: 'list' }, false, false],
     [{ changedCount: 0, canSave: true, previous: null, next: 'loading' }, '次へ', null, false, false],
+    // 次の行を読み込んでいる間も、直した欄があれば押せる(読み込みを待って保存する)。
+    [{ changedCount: 1, canSave: true, previous: null, next: 'loading' }, '保存して次へ', { to: 'next' }, true, false],
     // 保存できない行(無くなった・読み取り専用)では「保存して」と言わない。
     [{ changedCount: 1, canSave: false, previous: null, next: neighbor }, '次へ', { to: 'next' }, false, false],
   ])('%j → %s', (view, label, move, save, canGoPrevious) => {

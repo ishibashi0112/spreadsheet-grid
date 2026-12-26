@@ -17,6 +17,7 @@ import {
   createCardFormState,
   dropCardOps,
   findLockedCardOps,
+  mergeCardOps,
   resolveCardDraft,
   resolveCardErrors,
   resolveCardFormView,
@@ -54,6 +55,9 @@ export type CardFormControllerArgs<T extends object> = CardFormArgs<T> & {
   labelViewIndexes?: ArrayLike<number> | undefined;
   // serverSide で行を取っている間か。
   isLoading?: (() => boolean) | undefined;
+  // 同上で、読み込めなかった行があるか。もう一度読み込むのが retryLoad。
+  loadFailed?: boolean | undefined;
+  retryLoad?: (() => void) | undefined;
   commitRows: ((rows: T[]) => void) | undefined;
   applyServerSideCellEdits:
     | ((edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number)
@@ -88,10 +92,14 @@ export type CardFormController<T extends object> = {
   blur: (columnKey: string) => void;
   openCustom: (columnKey: string | null) => void;
   // 離れる: 直した欄があれば聞く。submit は下の大きなボタン(直していれば保存してから進む)。
+  //   back は開いている小さな画面を 1 つ閉じ(Escape・Android の「戻る」)、leave は一覧へ戻ります(「一覧」のボタン)。
   back: () => void;
+  leave: () => void;
   move: (move: CardFormMove) => void;
   submit: (move: CardFormMove) => boolean;
   answer: (choice: 'save' | 'discard' | 'keep') => void;
+  // 後から保存に失敗した行の知らせを消す(直した欄も捨てる)。
+  dismissFailed: (rowKey: GridRowKey) => void;
   // 候補を選ぶ画面。
   openPicker: (columnKey: string) => void;
   closePicker: () => void;
@@ -111,6 +119,10 @@ export type CardFormScreen<T extends object> = CardFormView<T> & {
   previous: CardNeighbor;
   next: CardNeighbor;
   picker: CardPickerView | null;
+  // この行か次の行を読み込めなかったので、「再試行」を出すか。
+  canRetryLoad: boolean;
+  // 後から保存に失敗した行(canOpen = 今の並びにあって、開き直せる)。
+  failed: readonly { rowKey: GridRowKey; title: string; canOpen: boolean }[];
 };
 
 const isDataRow = <T extends object,>(model: RowModel<T>, index: number): boolean =>
@@ -136,7 +148,13 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
   let disposed = false;
   // 最後に見た行の所在と、探した結果の控え(行モデルと rows が同じなら探し直さない)。
   let last: { rowKey: GridRowKey; viewIndex: number; sourceIndex: number; row: T; rowsLength: number } | null = null;
-  let located: { model: RowModel<T>; rows: readonly T[]; rowKey: GridRowKey; result: CardFormLocation<T> | null } | null = null;
+  let located: {
+    model: RowModel<T>;
+    rows: readonly T[];
+    rowKey: GridRowKey;
+    loadFailed: boolean | undefined;
+    result: CardFormLocation<T> | null;
+  } | null = null;
   // 保存を待っている間の行き先(書き戻しを受け付けない間に保存を押した)。
   let waiting: CardFormMove | null = null;
   let drawnKey: GridRowKey | null = null;
@@ -158,8 +176,14 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
   };
 
   const locate = (current: CardFormControllerArgs<T>, rowKey: GridRowKey): CardFormLocation<T> | null => {
-    const { rowModel, rows } = current;
-    if (located !== null && located.model === rowModel && located.rows === rows && Object.is(located.rowKey, rowKey)) {
+    const { rowModel, rows, loadFailed } = current;
+    if (
+      located !== null &&
+      located.model === rowModel &&
+      located.rows === rows &&
+      located.loadFailed === loadFailed &&
+      Object.is(located.rowKey, rowKey)
+    ) {
       return located.result;
     }
     const known = last !== null && Object.is(last.rowKey, rowKey) ? last : null;
@@ -170,8 +194,9 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
         if (row !== undefined) {
           return { status: 'shown', rowKey, viewIndex, sourceIndex: rowModel.getSourceIndex(viewIndex) ?? viewIndex, row };
         }
-        // 読み込んだ行の中に無い(取り直しの間か、並びから外れたか、消えたか)。
-        return known && { status: current.isLoading?.() ? 'loading' : 'gone', rowKey, viewIndex: -1, sourceIndex: -1, row: known.row };
+        // 読み込んだ行の中に無い(取り直しの間か、取り直しに失敗したか、並びから外れたか、消えたか)。
+        const status = current.isLoading?.() ? 'loading' : loadFailed ? 'unloaded' : 'gone';
+        return known && { status, rowKey, viewIndex: -1, sourceIndex: -1, row: known.row };
       }
       if (known === null) {
         const viewIndex = findViewIndex(rowModel, rowKey);
@@ -199,14 +224,14 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       return { status: viewIndex < 0 ? 'filtered' : 'shown', rowKey: nowKey, viewIndex, sourceIndex, row: rows[sourceIndex] };
     };
     const result = resolve();
-    located = { model: rowModel, rows, rowKey, result };
+    located = { model: rowModel, rows, rowKey, loadFailed, result };
     return result;
   };
 
   // 所在を覚えます(update から。描くときには覚えない)。
   const remember = (current: CardFormControllerArgs<T>, rowKey: GridRowKey) => {
     const location = locate(current, rowKey);
-    if (location === null || location.status === 'gone' || location.status === 'loading') {
+    if (location === null || (location.status !== 'shown' && location.status !== 'filtered')) {
       return;
     }
     last = {
@@ -249,7 +274,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
     pickerRequest = null;
   };
 
-  // 行や欄を触ったら消える案内を外します(保存の失敗は、どの行かを文に書いて残す)。
+  // 欄を触ったら消える案内を外します(この行の保存の失敗は、保存し直すまで残す)。
   const keepFailed = (notice: CardFormState<T>['notice']) => (notice !== null && typeof notice === 'object' && 'failed' in notice ? notice : null);
 
   // 保存を待っている間にほかの操作をしたら、待つのをやめます(確かめに答える前や、打っている途中のまま保存しない)。
@@ -278,16 +303,39 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
     return stale;
   };
 
-  // 別の行を開く(直した欄は無い)。
-  const show = (rowKey: GridRowKey, notice: CardFormState<T>['notice'] = null) => {
+  // 別の行を開く。前に保存が失敗した行なら、そのとき直した欄を戻して知らせます。
+  const show = (rowKey: GridRowKey) => {
     stopPicker();
     waiting = null;
     located = null;
     last = null;
-    store.setSnapshot({ ...createCardFormState<T>(rowKey), notice });
+    const { failed } = store.getSnapshot();
+    const mine = failed.find((entry) => Object.is(entry.rowKey, rowKey));
+    store.setSnapshot({
+      ...createCardFormState<T>(rowKey),
+      ...(mine && { ops: mine.ops, notice: { failed: mine.title } }),
+      failed: failed.filter((entry) => entry !== mine),
+    });
     if (args !== null) {
       remember(args, rowKey);
     }
+  };
+
+  // サーバーへの保存が後から失敗しました。グリッドは値を元へ戻しているので、直した欄は編集画面が持っておきます(この行をまだ開いて
+  //   いれば、ここで戻す。その後に直した欄はそのまま)。
+  const keepFailedSave = (rowKey: GridRowKey, title: string, ops: CardFormState<T>['ops']) => {
+    const state = store.getSnapshot();
+    if (Object.is(state.rowKey, rowKey)) {
+      patch({ ops: mergeCardOps(ops, state.ops), notice: { failed: title } });
+      return;
+    }
+    const before = state.failed.find((entry) => Object.is(entry.rowKey, rowKey));
+    patch({
+      failed: [
+        ...state.failed.filter((entry) => entry !== before),
+        { rowKey, title, ops: before ? mergeCardOps(before.ops, ops) : ops },
+      ],
+    });
   };
 
   const goTo = (move: CardFormMove, target: CardNeighbor) => {
@@ -295,7 +343,12 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       return;
     }
     const { setOpenCard } = args;
-    if (move.to !== 'row' && (target === null || target === 'loading')) {
+    // 次の行を読み込めなかった。保存だけして、この行に留まります(「再試行」を出している)。
+    if (target === 'loading') {
+      patch({ asking: null });
+      return;
+    }
+    if (move.to !== 'row' && target === null) {
       const close = () => setOpenCard(null);
       if (effects === null) {
         close();
@@ -305,11 +358,17 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       return;
     }
     const rowKey = move.to === 'row' ? move.rowKey : (target as { rowKey: GridRowKey }).rowKey;
-    // 保存に失敗した知らせは、次の行を開いた後も残します(どの行かは文に入る)。
-    show(rowKey, keepFailed(store.getSnapshot().notice));
+    show(rowKey);
     setOpenCard(rowKey);
     effects?.showTop();
   };
+
+  // 行き先が決まるのを待つか(この行か次の行を読み込んでいる・この行を読み込めていない)。
+  const mustWait = (current: CardFormControllerArgs<T>, location: CardFormLocation<T>, target: CardNeighbor): boolean =>
+    current.saveLocked ||
+    location.status === 'loading' ||
+    location.status === 'unloaded' ||
+    (target === 'loading' && current.isLoading?.() === true);
 
   const targetOf = (now: NonNullable<ReturnType<typeof locateNow>>, move: CardFormMove): CardNeighbor =>
     move.to === 'previous' || move.to === 'next' ? neighborsOf(now.current, now.location)[move.to] : null;
@@ -357,7 +416,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       holdRow();
       return false;
     }
-    if (current.saveLocked || location.status === 'loading') {
+    if (mustWait(current, location, target)) {
       // 受け付けない間が終わったら保存します(update)。
       waiting = move;
       patch({ asking: null, texts: new Map(), notice: 'waiting' });
@@ -402,7 +461,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       }));
       const accepted = current.applyServerSideCellEdits(edits, (saved) => {
         if (!saved && !disposed) {
-          patch({ notice: { failed: title } });
+          keepFailedSave(state.rowKey, title, state.ops);
         }
       });
       return accepted > 0;
@@ -616,6 +675,20 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
     goTo(asking, now && targetOf(now, asking));
   };
 
+  const back = () => {
+    const { asking, picker, customKey } = store.getSnapshot();
+    if (asking !== null) {
+      answer('keep');
+    } else if (picker !== null) {
+      stopPicker();
+      patch({ picker: null });
+    } else if (customKey !== null) {
+      patch({ customKey: null });
+    } else {
+      move({ to: 'list' });
+    }
+  };
+
   return {
     getState: store.getSnapshot,
     subscribe: store.subscribe,
@@ -636,12 +709,18 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       const view = resolveCardFormView(state, location, current);
       const picker = resolvePicker(state, location, current);
       const customOpen = state.customKey !== null && hasCustomField(view, state.customKey);
+      const neighbors = neighborsOf(current, location);
       return {
         ...view,
         openKey: state.rowKey,
         position,
-        ...neighborsOf(current, location),
+        ...neighbors,
         picker,
+        canRetryLoad:
+          current.loadFailed === true &&
+          current.retryLoad !== undefined &&
+          (location.status === 'unloaded' || (neighbors.next === 'loading' && !current.isLoading?.())),
+        failed: state.failed.map(({ rowKey, title }) => ({ rowKey, title, canOpen: findViewIndex(rowModel, rowKey) >= 0 })),
         panel: state.asking !== null ? 'asking' : picker !== null ? 'picker' : customOpen ? 'custom' : null,
       };
     },
@@ -668,7 +747,8 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
         return;
       }
       closeLostPanels(next);
-      if (waiting !== null && !next.saveLocked && locate(next, state.rowKey)?.status !== 'loading') {
+      const now = waiting && locateNow();
+      if (waiting !== null && now && !mustWait(next, now.location, targetOf(now, waiting))) {
         const target = waiting;
         waiting = null;
         patch({ notice: null });
@@ -705,19 +785,8 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
         patch({ customKey: columnKey });
       }
     },
-    back: () => {
-      const { asking, picker, customKey } = store.getSnapshot();
-      if (asking !== null) {
-        answer('keep');
-      } else if (picker !== null) {
-        stopPicker();
-        patch({ picker: null });
-      } else if (customKey !== null) {
-        patch({ customKey: null });
-      } else {
-        move({ to: 'list' });
-      }
-    },
+    back,
+    leave: () => move({ to: 'list' }),
     move: (next) => {
       if (canPress()) {
         move(next);
@@ -725,6 +794,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
     },
     submit: (next) => canPress() && save(next),
     answer,
+    dismissFailed: (rowKey) => patch({ failed: store.getSnapshot().failed.filter((entry) => !Object.is(entry.rowKey, rowKey)) }),
     openPicker: (columnKey) => {
       if (refuseStale()) {
         return;

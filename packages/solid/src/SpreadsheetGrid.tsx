@@ -6437,6 +6437,8 @@ function GridShellBody<T extends object>(
       saveLocked: refetchingRows() || loading(),
       labelViewIndexes: labelViewIndexes(),
       isLoading: serverSideModel()?.isLoading,
+      loadFailed: (serverSideModel()?.loadError() ?? null) !== null,
+      retryLoad: serverSideModel()?.retryFailedBlocks,
       commitRows: spanRowsChange(),
       applyServerSideCellEdits: applyServerSideCellEditsAbsolute(),
       setOpenCard,

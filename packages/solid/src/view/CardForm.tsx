@@ -130,7 +130,7 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
     >
       <div class="ssg-card-form-screen" data-ssg-card-screen="">
         <header class="ssg-card-form-header">
-          <button type="button" class="ssg-card-form-back" onClick={() => controller.back()}>
+          <button type="button" class="ssg-card-form-back" onClick={() => controller.leave()}>
             <BackIcon />
             {texts().cardBack}
           </button>
@@ -140,28 +140,6 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
           <h2 class="ssg-card-form-title" tabindex={-1} data-ssg-card-title="">
             {heldView().title}
           </h2>
-          <Show when={heldView().status === 'filtered'}>
-            <p class="ssg-card-form-note" role="status">
-              {texts().cardFilteredOut}
-            </p>
-          </Show>
-          <Show when={heldView().status === 'gone'}>
-            <p class="ssg-card-form-note ssg-card-form-note--error" role="alert">
-              {texts().cardRowGone}
-            </p>
-          </Show>
-          <Show when={state().notice !== null}>
-            <p class={['ssg-card-form-note', { 'ssg-card-form-note--error': notice().error }]} role={notice().error ? 'alert' : 'status'}>
-              {notice().text}
-            </p>
-          </Show>
-          <For each={heldView().rowErrors} keyed={false}>
-            {(message) => (
-              <p class="ssg-card-form-note ssg-card-form-note--error" role="alert">
-                {message()}
-              </p>
-            )}
-          </For>
           <For each={heldView().groups} keyed={false}>
             {(group, groupIndex) => (
               <div
@@ -189,6 +167,64 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
                   </For>
                 </div>
               </div>
+            )}
+          </For>
+        </div>
+        {/* 案内は下のボタンのすぐ上に置きます(欄を下まで送っていても見え、押したボタンのそばに理由が出る)。 */}
+        <div class="ssg-card-form-notes">
+          <For each={heldView().failed} keyed={(entry) => entry.rowKey}>
+            {(entry, index) => (
+              <div class="ssg-card-form-note ssg-card-form-note--error" role="alert">
+                <span id={`${uid}-f${index()}`}>{formatLocaleText(texts().cardSaveFailed, { title: entry().title })}</span>
+                <Show when={entry().canOpen}>
+                  <button
+                    type="button"
+                    class="ssg-card-form-note-action"
+                    aria-describedby={`${uid}-f${index()}`}
+                    onClick={() => controller.move({ to: 'row', rowKey: entry().rowKey })}
+                  >
+                    {texts().cardFailedOpen}
+                  </button>
+                </Show>
+                <button
+                  type="button"
+                  class="ssg-card-form-note-action"
+                  aria-describedby={`${uid}-f${index()}`}
+                  onClick={() => controller.dismissFailed(entry().rowKey)}
+                >
+                  {gridTexts().close}
+                </button>
+              </div>
+            )}
+          </For>
+          <Show when={heldView().canRetryLoad}>
+            <div class="ssg-card-form-note ssg-card-form-note--error" role="alert">
+              <span>{texts().cardLoadFailed}</span>
+              <button type="button" class="ssg-card-form-note-action" onClick={() => props.args.retryLoad?.()}>
+                {gridTexts().retry}
+              </button>
+            </div>
+          </Show>
+          <Show when={heldView().status === 'filtered'}>
+            <p class="ssg-card-form-note" role="status">
+              {texts().cardFilteredOut}
+            </p>
+          </Show>
+          <Show when={heldView().status === 'gone'}>
+            <p class="ssg-card-form-note ssg-card-form-note--error" role="alert">
+              {texts().cardRowGone}
+            </p>
+          </Show>
+          <Show when={state().notice !== null}>
+            <p class={['ssg-card-form-note', { 'ssg-card-form-note--error': notice().error }]} role={notice().error ? 'alert' : 'status'}>
+              {notice().text}
+            </p>
+          </Show>
+          <For each={heldView().rowErrors} keyed={false}>
+            {(message) => (
+              <p class="ssg-card-form-note ssg-card-form-note--error" role="alert">
+                {message()}
+              </p>
             )}
           </For>
         </div>

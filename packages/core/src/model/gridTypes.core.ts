@@ -4137,8 +4137,12 @@ export type GridLocaleText = {
   cardRowGone: string;
   /** serverSide の保存に失敗したときの案内。 */
   cardSaveFailed: GridLocaleTextTemplate<{ title: string }>;
+  /** 次の行へ進んだ後に保存が失敗した行の案内の横の、その行を開き直すボタン(直した値は残っている)。 */
+  cardFailedOpen: string;
   /** serverSide の取り直しが終わるのを待って保存するときの案内。 */
   cardSaveWaiting: string;
+  /** serverSide の読み込みに失敗したときの案内(横に `retry` のボタン)。 */
+  cardLoadFailed: string;
   /** 開いている間に書けなくなった欄を、保存せずに元の値へ戻したときの案内。 */
   cardFieldsReverted: GridLocaleTextTemplate<{ columns: string }>;
   /** 入 / 切の欄(checkbox のエディタ)を書けないときの「入」の文字。 */

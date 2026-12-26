@@ -334,4 +334,58 @@ describe('ソフトキーボード', () => {
       Reflect.deleteProperty(window, 'visualViewport');
     }
   });
+
+  it('高さが縮んだら、打っている欄が見える所まで送る。見えていれば動かさない。題名のときも動かさない', () => {
+    const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+    try {
+      const t = setup();
+      const body = t.element.querySelector<HTMLElement>('[data-ssg-card-body]')!;
+      const place = (target: Element, top: number, bottom: number) => {
+        target.getBoundingClientRect = () => ({ top, bottom }) as DOMRect;
+      };
+      place(body, 50, 300);
+      place(t.byId('qty'), 400, 444);
+      const resize = () => viewport.dispatchEvent(new Event('resize'));
+      resize();
+      expect(body.scrollTop).toBe(0);
+      t.byId('qty').focus();
+      resize();
+      expect(body.scrollTop).toBe(156);
+      // 見える高さより背の高い欄は、上の端まで。
+      place(t.byId('qty'), 60, 900);
+      resize();
+      expect(body.scrollTop).toBe(166);
+      place(t.byId('qty'), 60, 104);
+      resize();
+      expect(body.scrollTop).toBe(166);
+      place(t.byId('qty'), 20, 64);
+      resize();
+      expect(body.scrollTop).toBe(124);
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport');
+    }
+  });
+});
+
+describe('押して入った欄のカーソル', () => {
+  const press = (target: HTMLElement, caret: number) => {
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    target.focus();
+    (target as HTMLInputElement).setSelectionRange(caret, caret);
+    target.click();
+    return (target as HTMLInputElement).selectionStart;
+  };
+  it('先頭に置かれたら末尾へ。途中に置いたときと、もう入っている欄を押したときはそのまま', () => {
+    const t = setup();
+    const qty = t.byId('qty') as HTMLInputElement;
+    qty.value = '120';
+    expect(press(qty, 0)).toBe(3);
+    expect(press(qty, 0)).toBe(0);
+    t.byId('name').focus();
+    expect(press(qty, 1)).toBe(1);
+    const memo = t.byId('memo') as HTMLTextAreaElement;
+    memo.value = 'メモ';
+    expect(press(memo, 0)).toBe(0);
+  });
 });
