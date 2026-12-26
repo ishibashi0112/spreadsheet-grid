@@ -327,6 +327,9 @@ describe('保存できなかったとき・続けて押したとき', () => {
     expect(t.args.commitRows).not.toHaveBeenCalled();
     expect(t.controller.getState().notice).toEqual({ reverted: '数量' });
     expect(t.view()).toMatchObject({ rowKey: 1, changedCount: 1 });
+    // 指の二度押しの 2 回目では、案内を見せないまま残りを保存しない。
+    expect(t.controller.submit({ to: 'next' })).toBe(false);
+    vi.setSystemTime(Date.now() + 500);
     expect(t.controller.submit({ to: 'next' })).toBe(true);
     expect(vi.mocked(t.args.commitRows!).mock.calls[0][0][0]).toMatchObject({ name: 'ねじ', qty: 1 });
   });
@@ -337,6 +340,7 @@ describe('保存できなかったとき・続けて押したとき', () => {
     t.controller.change('kind', 'a', options[0]);
     t.update({ canEditCell: (_rowIndex, _colIndex, _row, column) => column.key !== 'kind' });
     t.controller.submit({ to: 'next' });
+    vi.setSystemTime(Date.now() + 500);
     t.controller.submit({ to: 'next' });
     expect(vi.mocked(t.args.commitRows!).mock.calls[0][0][0]).toMatchObject({ name: 'ねじ', kind: '', maker: '' });
   });

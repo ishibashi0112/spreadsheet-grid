@@ -41,7 +41,7 @@ import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { createValueStore } from '../logic/valueStore';
 
 const PICKER_DEBOUNCE_MS = 200;
-// 保存して次の行へ移った直後の、同じボタンの 2 回目(指の二度押し)を受けない時間。
+// 保存して次の行へ移った直後と、欄を元に戻した案内を出した直後の、同じボタンの 2 回目(指の二度押し)を受けない時間。
 const DOUBLE_PRESS_MS = 400;
 
 export type CardFormControllerArgs<T extends object> = CardFormArgs<T> & {
@@ -140,7 +140,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
   // 保存を待っている間の行き先(書き戻しを受け付けない間に保存を押した)。
   let waiting: CardFormMove | null = null;
   let drawnKey: GridRowKey | null = null;
-  let savedAt = -Infinity;
+  let pressedAt = -Infinity;
   let pickerTimer: ReturnType<typeof setTimeout> | null = null;
   let pickerRequest: AbortController | null = null;
   let searchCache: { options: readonly GridSelectEditorOption[]; query: string; results: readonly SelectSearchResult[] } | null = null;
@@ -343,6 +343,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
         customKey: null,
         notice: { reverted: locked.map((column) => column.title ?? column.key).join(' / ') },
       });
+      pressedAt = Date.now();
       holdRow();
       return false;
     }
@@ -380,7 +381,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       holdRow();
       throw error;
     }
-    savedAt = Date.now();
+    pressedAt = Date.now();
     goTo(move, target);
     return true;
   };
@@ -429,8 +430,8 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
     goTo(next, targetOf(now, next));
   };
 
-  // 画面のボタンからの前へ・次へ・保存。描き終わっていない間と、保存して移った直後の 2 回目は受けません。
-  const canPress = () => !isStale() && Date.now() - savedAt >= DOUBLE_PRESS_MS;
+  // 画面のボタンからの前へ・次へ・保存。描き終わっていない間と、二度押しの 2 回目は受けません。
+  const canPress = () => !isStale() && Date.now() - pressedAt >= DOUBLE_PRESS_MS;
 
   // 欄の値を下書きへ入れます(元の行の値へ戻したら直しを消す)。
   const write = (columnKey: string, committed: unknown, option: GridSelectEditorOption | undefined, rest: Partial<CardFormState<T>>) => {
@@ -440,7 +441,7 @@ export const createCardFormController = <T extends object>(initialKey: GridRowKe
       return;
     }
     waiting = null;
-    savedAt = -Infinity;
+    pressedAt = -Infinity;
     const { current, state, location } = now;
     const { localeTexts } = current;
     const { row } = location;

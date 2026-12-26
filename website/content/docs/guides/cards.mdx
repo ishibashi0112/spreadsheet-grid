@@ -130,7 +130,13 @@ const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
 | `select` | 端末の選ぶ画面 |
 | 検索できる `select`・複数選択 | 候補を選ぶ画面(検索窓つき) |
 | `custom` | 値を見せ、押すと列のエディタが開く |
-| 無し・`readOnly`・`canEditCell` が `false` | 値だけ |
+
+`editor` を省いた列は、表と同じく文字の欄です。次の欄は値だけを見せます。
+
+- `editable: false` の列と、`canEditCell` が `false` を返すセル
+- `readOnly` の表と、`onRowsChange` の無い表(すべての欄)
+- `getValue` だけの列(書き込む先が無いため)
+- 値が `{ id, name }` のようなオブジェクトで、`setValue` も `parseClipboardValue` も無い列([値がオブジェクトの列](/docs/guides/object-values))
 
 `editorForRow`(行ごとのエディタ)・`fillRow`(選ぶとほかの欄も埋まる)・`loadOptions`(サーバーから候補)も効きます。`select` は、空に戻したいときは値が `''` の候補を足してください。
 
@@ -143,6 +149,7 @@ const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
   rows={rows}
   columns={columns}
   rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
   view="cards"
   cardView={{
     title: 'name',
@@ -158,6 +165,7 @@ const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
   rows={rows()}
   columns={columns}
   rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
   view="cards"
   cardView={{
     title: 'name',
@@ -174,6 +182,7 @@ const isPhone = createMediaQuery('(max-width: 640px)'); // お使いの関数で
 - 直した値は、下のボタン(「保存して次へ」など)を押すまで `rows` に入りません。1 枚の保存が `onRowsChange` 1 回で、元に戻すも 1 回です。
 - 列の [`validate`](/docs/guides/validation) のメッセージは、欄を離れたときに欄の下に出ます。保存のときは全部の欄と [`validateRow`](/docs/guides/row-editing) を見て、通らない欄があれば最初の欄へ移り、保存しません。`validationMode: 'mark'` の列は、メッセージを出すだけで保存は止めません。
 - [サーバーサイド](/docs/guides/ssrm)の表では、1 枚の保存が `updateRows` 1 回です。失敗したら編集画面に出します。
+- 直している間に書けなくなった欄(`canEditCell` が `false` になったときなど)は、保存のときに元の値へ戻して知らせます。もう一度押すと、残りの欄を保存します。
 - 直している間に別の人の変更で行が消えたり、絞り込みから外れたりしたときは、編集画面に案内が出ます。開いている編集画面は、行の並びが変わっても同じ行のままです。
 
 ### 戻り方
@@ -241,7 +250,7 @@ const openRow = (id: number) => {
 
 ## `/lite` と `/lazy`
 
-- [`/lite`](/docs/guides/lite) では `cardViewFeature` を足します。足さなければ、カード表示のコードは入りません。
+- [`/lite`](/docs/guides/lite) では `cardViewFeature` を足します。足さなければ、カード表示のコードは入りません。`validateRow` も使うなら `rowEditFeature` も足します。
 - [`/lazy`](/docs/guides/lazy) では `view="cards"` を書くだけです。表のままの画面では読み込みません。
 - どの入口でも、編集画面のコードは別のファイルで、カードを出した画面でだけ読み込みます。
 

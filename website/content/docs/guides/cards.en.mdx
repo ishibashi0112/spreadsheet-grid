@@ -130,7 +130,13 @@ The kind of field comes from the column's editor. You don't have to rewrite your
 | `select` | The device's own picker |
 | Searchable `select`, multi-select | A screen for picking options (with a search box) |
 | `custom` | Shows the value; tapping it opens the column's editor |
-| None, `readOnly`, or `canEditCell` returning `false` | The value only |
+
+A column without `editor` is a text field, as in the table. These fields only show the value:
+
+- Columns with `editable: false`, and cells where `canEditCell` returns `false`
+- Every field of a `readOnly` grid or a grid without `onRowsChange`
+- Columns that only have `getValue` (there is nowhere to write)
+- Columns whose value is an object such as `{ id, name }`, without `setValue` or `parseClipboardValue` ([Columns whose values are objects](/en/docs/guides/object-values))
 
 `editorForRow` (a different editor per row), `fillRow` (picking one value fills other fields) and `loadOptions` (options from the server) work too. If a `select` should be clearable, add an option whose value is `''`.
 
@@ -143,6 +149,7 @@ Without `fields`, the visible columns are listed in one group. `fields` sets the
   rows={rows}
   columns={columns}
   rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
   view="cards"
   cardView={{
     title: 'name',
@@ -158,6 +165,7 @@ Without `fields`, the visible columns are listed in one group. `fields` sets the
   rows={rows()}
   columns={columns}
   rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
   view="cards"
   cardView={{
     title: 'name',
@@ -174,6 +182,7 @@ Without `fields`, the visible columns are listed in one group. `fields` sets the
 - Edited values don't reach `rows` until you press the button at the bottom (“Save and next” and so on). Saving one card is one `onRowsChange` call and one undo step.
 - A column's [`validate`](/en/docs/guides/validation) message appears under the field when you leave it. Saving checks every field and [`validateRow`](/en/docs/guides/row-editing); if something fails, it moves to the first failing field and doesn't save. Columns with `validationMode: 'mark'` only show the message and don't block saving.
 - In a [server-side](/en/docs/guides/ssrm) table, saving one card is one `updateRows` call. If it fails, the edit screen says so.
+- If a field can no longer be edited while you are changing it (for example `canEditCell` now returns `false`), saving puts its original value back and tells you. Press again to save the other fields.
 - If the row disappears because of someone else's change, or drops out of the filter while you are editing, the edit screen tells you. An open edit screen stays on the same row even when the order of the rows changes.
 
 ### Going back
@@ -241,7 +250,7 @@ Phones have no `Ctrl+Z`, so if you need an undo button, place one in the app and
 
 ## `/lite` and `/lazy`
 
-- With [`/lite`](/en/docs/guides/lite), add `cardViewFeature`. Without it, none of the card-view code is included.
+- With [`/lite`](/en/docs/guides/lite), add `cardViewFeature`. Without it, none of the card-view code is included. Add `rowEditFeature` too if you use `validateRow`.
 - With [`/lazy`](/en/docs/guides/lazy), just write `view="cards"`. Screens that stay a table don't load it.
 - With every entry, the edit screen's code is a separate file that loads only on screens that show cards.
 

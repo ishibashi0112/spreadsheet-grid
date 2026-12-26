@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.dev/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 選ぶ欄(ページの件数・並べ替え・フィルターの条件)の候補と選んでいる値が同時に替わると、先頭の候補を選んだように見えることがあったのを直しました(例: `pageSizeOptions` と `pageSize` を一緒に替えたとき)。
+
 ## 2.9.0 — 2026-12-25
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 2.9.0)。

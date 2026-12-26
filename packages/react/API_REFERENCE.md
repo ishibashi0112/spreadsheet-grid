@@ -1322,16 +1322,16 @@ const isPhone = useMediaQuery('(max-width: 640px)'); // いつカードにする
 - **カード**: 値は表のセルと同じ文字・`renderCell`・条件付き書式で描く(中のボタンとリンクも押せる)。仮想スクロールなので行の多い表でも速い。並べるのは表に見えている列だけで、隠した列は出ない。
 - **表と共通のもの**: 並べ替え・絞り込み(上のバーのボタンからツールパネル)・`enableGlobalFilter` の検索・セル内検索・行選択・ページ送り・読み込み中の骨組み・元に戻す。ツリーデータと行のグループは字下げと開閉、ラベル行は見出しになる。表とカードを切り替えても、見ていた行はそのまま見える。
 - **カードの間に出さないもの**: 列見出し・見出しのフィルター欄・固定行・合計行・展開行・行のドラッグ・入力行・セルの結合・フィルハンドル・`touch` のつまみとメニュー・右クリックのメニュー・コピーと貼り付け・行ごとの高さ・行単位の編集。表へ戻せばそのまま使える(入力行のエディタに打ちかけた文字だけは、カードへ替えたときに落ちる)。
-- **編集画面**: 欄は列のエディタで決まる。文字・数・日付・時刻は端末の入力欄、チェックボックスはスイッチ、`select` は端末の選ぶ画面、検索できる select と複数選択は候補を選ぶ画面、`custom` は押すと列のエディタが開く。`editorForRow`・`fillRow`・`loadOptions` も効く。エディタの無い列・`readOnly`・`canEditCell` が `false` のセル・`getValue` だけの列は、値だけを見せる。
+- **編集画面**: 欄は列のエディタで決まる。文字・数・日付・時刻は端末の入力欄、チェックボックスはスイッチ、`select` は端末の選ぶ画面、検索できる select と複数選択は候補を選ぶ画面、`custom` は押すと列のエディタが開く。`editorForRow`・`fillRow`・`loadOptions` も効く。`editable: false` の列・`readOnly` や `onRowsChange` の無い表・`canEditCell` が `false` のセル・`getValue` だけの列・値がオブジェクトで `setValue` も `parseClipboardValue` も無い列は、値だけを見せる(`editor` を省いた列は文字の欄)。
 - **値の検査**: 欄を離れたときに `validate` のメッセージを欄の下に出す。保存では全部の欄と `validateRow` を見て、通らなければ最初の欄へ移って保存しない。`validationMode: 'mark'` の列はメッセージを出すだけで保存は止めない。
-- **保存**: 下のボタン(直しかけがあれば「保存して次へ」)で保存する。1 枚の保存が `onRowsChange` 1 回・元に戻す 1 回。serverSide は `updateRows` 1 回で、失敗したら編集画面に出す。
+- **保存**: 下のボタン(直しかけがあれば「保存して次へ」)か `Ctrl/Cmd+Enter` で保存する。1 枚の保存が `onRowsChange` 1 回・元に戻す 1 回。serverSide は `updateRows` 1 回で、失敗したら編集画面に出す。直している間に書けなくなった欄は、保存のときに元の値へ戻して知らせる。
 - **戻り方**: 左上の「一覧」・右へのスワイプ・`Escape`・Android の「戻る」。直しかけがあれば「保存して一覧へ / 変更を捨てる / 続けて直す」を聞く。
 - **キー**: `↑` / `↓` / `PageUp` / `PageDown` / `Home` / `End` でカードを移り、`Enter`(`F2`)で開く。`Space` は行選択(`enableRowSelection` が無ければ開く)、`Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Ctrl/Cmd+F` は表と同じ、ツリーの開閉は `Alt+Shift+↓` / `Alt+Shift+↑`。
 - **上のバーと下のバー**: 標準の上のバーは、指で押しやすい高さの検索窓と「絞り込みと並べ替え」のボタンになる(`enableGlobalFilter` の表だけ検索窓を出す)。下のバーは件数・未保存・ページ送りだけ。題名や「カード / 表」のボタンはアプリが置く(`renderTopBar` でも、表の外でもよい)。
 - **`rowKeyGetter`**: 開いている行をキーで追うので渡す(無ければ行の位置で追い、並びが変わると別の行を指す)。
-- **読み込み**: 編集画面は別のファイル(約 10KB gzip)で、カードを出した後の暇なときに読む。`view` を書かない表では読まない。前もって読むなら `preloadGridPopups()`。
+- **読み込み**: 編集画面は別のファイル(約 13KB gzip)で、カードを出した後の暇なときに読む。`view` を書かない表では読まない。前もって読むなら `preloadGridPopups()`。
 - **支援技術**: 一覧は表と同じ `role="grid"`(ツリーは `treegrid`)で、カードは `row`。編集画面は `role="dialog"` で、`Tab` は中を回る。
-- **`/lite`**: `cardViewFeature`(`standardFeatures` には入れない)。無い構成では `view="cards"` は表のまま出し、開発時に 1 回警告する。
+- **`/lite`**: `cardViewFeature`(`standardFeatures` には入れない)。無い構成では `view="cards"` は表のまま出し、開発時に 1 回警告する。`validateRow` も使うなら `rowEditFeature` も足す。
 
 ### スクロール位置インジケーター(`scrollHint`)
 
@@ -4008,7 +4008,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote` / `getCellNotes` / `setCellNotes`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 1.0KB) |
 | `touch` | `touchFeature` | タッチ操作(`touch`。つまみ・バー・シートは遅延読み込み。長押しのバーとシートには `contextMenu` と `standardContextMenu` も要る) | +0.9KB(+ 遅延 9.4KB) |
-| `cardView` | `cardViewFeature` | カード表示(`view="cards"` / `cardView`、ハンドルの `openCard` / `closeCard`。編集画面は遅延読み込み) | +2.9KB(+ 遅延 12.6KB) |
+| `cardView` | `cardViewFeature` | カード表示(`view="cards"` / `cardView`、ハンドルの `openCard` / `closeCard`。編集画面は遅延読み込み) | +3.0KB(+ 遅延 13.4KB) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.8KB |
