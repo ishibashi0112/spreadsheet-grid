@@ -29,6 +29,14 @@ import type {
 } from '../model/gridTypes.unbound';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { isUnchangedEditorCommit, parseCommittedValue } from '../logic/editorValues';
+import {
+  applyRowDraftOps,
+  columnOpId,
+  findRowDraftSourceIndex,
+  rowDraftOpDiffers,
+  rowDraftOpId,
+  type RowDraftOp,
+} from '../logic/rowDraft';
 import { decideCommitWrite, type ValidationLocaleText } from '../logic/validation';
 import { resolveCellValueWrite } from '../logic/cellValueWrites';
 import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
@@ -44,7 +52,7 @@ import {
   runRowValidation,
   type RowValidationErrors,
 } from '../logic/rowEdit';
-import { getCellValue, isViewCellEditable, setCellValue } from '../utils/permissions';
+import { getCellValue, isViewCellEditable } from '../utils/permissions';
 import { findBodyCellElement, findBodyCellElementAt } from '../utils/bodyCellElement';
 import { showGridNotice } from '../controllers/gridNotice';
 import { GRID_POPUP_SELECTOR } from '../controllers/escapeClaimController';
@@ -244,11 +252,6 @@ export const ROW_EDIT_STRIP_PLACED_ATTRIBUTE = 'data-ssg-placed';
 const STRIP_GAP = 4;
 const STRIP_SIDE_MARGIN = 6;
 
-// 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。
-type RowEditOp<T extends object> =
-  | { kind: 'column'; column: GridColumn<T>; value: unknown }
-  | { kind: 'field'; key: string; value: unknown };
-
 type RowEditSession<T extends object> = {
   rowKey: GridRowKey;
   viewRow: number;
@@ -259,7 +262,7 @@ type RowEditSession<T extends object> = {
   // clientSide の rows の番号とそのときの rows の長さ(rowKeyGetter の無い表で行を見分ける)。
   sourceIndex: number;
   rowsLength: number;
-  ops: Map<string, RowEditOp<T>>;
+  ops: Map<string, RowDraftOp<T>>;
   // ops を変えるたびに 1 つ進めます(下書きの控えの鍵)。
   version: number;
   errors: RowValidationErrors | null;
@@ -277,24 +280,6 @@ type RowEditSession<T extends object> = {
   //   回したもの。行を保存して書き戻しが決着したら(取り消したら false で)知らせます。
   settles: ((saved: boolean) => void)[];
 };
-
-const opId = <T extends object,>(op: RowEditOp<T>): string => (op.kind === 'column' ? `c\u0000${op.column.key}` : `f\u0000${op.key}`);
-
-const applyOps = <T extends object,>(row: T, ops: ReadonlyMap<string, RowEditOp<T>>): T => {
-  let next = row;
-  for (const op of ops.values()) {
-    next =
-      op.kind === 'column'
-        ? setCellValue(next, op.column, op.value)
-        : ({ ...(next as object), [op.key]: op.value } as T);
-  }
-  return next;
-};
-
-const opDiffers = <T extends object,>(row: T, op: RowEditOp<T>): boolean =>
-  op.kind === 'column'
-    ? !Object.is(getCellValue(row, op.column), op.value)
-    : !Object.is((row as Record<string, unknown>)[op.key], op.value);
 
 const EMPTY_KEYS: ReadonlyMap<string, string> = /* @__PURE__ */ new Map();
 
@@ -341,36 +326,8 @@ export const createRowEditController = <T extends object>(): RowEditController<T
   const pageStartOf = (current: RowEditControllerArgs<T>): number => current.rowModel.pageStart ?? 0;
 
   // 編集中の行の元の行(clientSide は rows から行のキーで、serverSide は行モデル)。
-  const findSourceIndex = (current: RowEditControllerArgs<T>, rows: readonly T[], s: RowEditSession<T>): number => {
-    const keyOf = current.rowKeyGetter;
-    if (keyOf === undefined) {
-      // 修正(1.20.0 の見直し QA-1): rowKeyGetter の無い表は行のキーが rows の番号で、上に行を足す・消すと同じ番号に別の行が
-      //   来る(下書きを別の行へ保存していた)。行のオブジェクトで見分け、見つからないときに同じ番号の行を同じ行とみなすのは、
-      //   rows の長さが変わっていない(外から行の値を変えた)ときだけ。
-      if (rows[s.sourceIndex] === s.lastRow) {
-        return s.sourceIndex;
-      }
-      const found = rows.indexOf(s.lastRow);
-      if (found >= 0) {
-        return found;
-      }
-      return rows.length === s.rowsLength && s.sourceIndex >= 0 && s.sourceIndex < rows.length ? s.sourceIndex : -1;
-    }
-    if (s.viewRow >= 0) {
-      const index = current.rowModel.getSourceIndex(s.viewRow);
-      const row = index === undefined ? undefined : rows[index];
-      if (index !== undefined && row !== undefined && Object.is(keyOf(row, index), s.rowKey)) {
-        return index;
-      }
-    }
-    for (let index = 0; index < rows.length; index += 1) {
-      const row = rows[index];
-      if (row !== undefined && Object.is(keyOf(row, index), s.rowKey)) {
-        return index;
-      }
-    }
-    return -1;
-  };
+  const findSourceIndex = (current: RowEditControllerArgs<T>, rows: readonly T[], s: RowEditSession<T>): number =>
+    findRowDraftSourceIndex(rows, current.rowModel, current.rowKeyGetter, s);
 
   const realRowOf = (current: RowEditControllerArgs<T>, s: RowEditSession<T>): T | undefined => {
     if (current.applyServerSideCellEdits !== undefined) {
@@ -392,22 +349,22 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     if (s.cache !== null && s.cache.base === base && s.cache.version === s.version) {
       return s.cache.draft;
     }
-    const draft = applyOps(base, s.ops);
+    const draft = applyRowDraftOps(base, s.ops.values());
     s.cache = { base, version: s.version, draft };
     return draft;
   };
 
   const hasChange = (s: RowEditSession<T>, base: T): boolean => {
     for (const op of s.ops.values()) {
-      if (opDiffers(base, op)) {
+      if (rowDraftOpDiffers(base, op)) {
         return true;
       }
     }
     return false;
   };
 
-  const setOp = (s: RowEditSession<T>, op: RowEditOp<T>) => {
-    const id = opId(op);
+  const setOp = (s: RowEditSession<T>, op: RowDraftOp<T>) => {
+    const id = rowDraftOpId(op);
     s.ops.delete(id);
     s.ops.set(id, op);
     s.version += 1;
@@ -421,7 +378,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
 
   // 欄の値を下書きへ書きます(元の行の値へ戻したら直しを消す)。
   const writeColumn = (s: RowEditSession<T>, base: T, column: GridColumn<T>, value: unknown) => {
-    const id = `c\u0000${column.key}`;
+    const id = columnOpId(column.key);
     if (Object.is(getCellValue(base, column), value)) {
       deleteOp(s, id);
     } else {
@@ -643,7 +600,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       discardSession(current, s);
       return 'discarded';
     }
-    const changedOps = Array.from(s.ops.values()).filter((op) => opDiffers(real, op));
+    const changedOps = Array.from(s.ops.values()).filter((op) => rowDraftOpDiffers(real, op));
     if (changedOps.length === 0) {
       end(current, s, 'save', real, false);
       return 'saved';
@@ -1153,7 +1110,7 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     if (isField(current, s, draft, cell.col) && !isUnchangedEditorCommit(column, getCellValue(draft, column), committedValue, draft)) {
       if (isUnchangedEditorCommit(column, getCellValue(real, column), committedValue, real)) {
         // 元の値へ打ち直した(元の値のオブジェクトのまま)。
-        deleteOp(s, `c\u0000${column.key}`);
+        deleteOp(s, columnOpId(column.key));
       } else {
         const parsed = parseCommittedValue(column, committedValue, draft, current.localeTexts?.multiSelectSeparator);
         const decision = decideCommitWrite(column, draft, parsed, current.localeTexts);
@@ -1798,11 +1755,11 @@ export const createRowEditController = <T extends object>(): RowEditController<T
     }
     const parsed = parseCommittedValue(column, target.value, draft, current.localeTexts?.multiSelectSeparator);
     const probe: RowEditSession<T> = { ...s, ops: new Map(s.ops), cache: null };
-    probe.ops.delete(`c\u0000${column.key}`);
+    probe.ops.delete(columnOpId(column.key));
     if (!Object.is(getCellValue(real, column), parsed)) {
-      probe.ops.set(`c\u0000${column.key}`, { kind: 'column', column, value: parsed });
+      probe.ops.set(columnOpId(column.key), { kind: 'column', column, value: parsed });
     }
-    const next = computeErrors(current, probe, applyOps(real, probe.ops));
+    const next = computeErrors(current, probe, applyRowDraftOps(real, probe.ops.values()));
     if (!isSameRowValidation(next, s.errors)) {
       s.errors = next;
       notify();

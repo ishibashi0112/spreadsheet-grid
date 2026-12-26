@@ -38,6 +38,7 @@ export const LAZY_FEATURE_NAMES = [
   'standardContextMenu',
   'cellNotes',
   'touch',
+  'cardView',
   'conditionalFormat',
   'autoHeight',
   'rowHeights',
@@ -94,6 +95,7 @@ export type LazyFeatureNeedProps = {
   cellNotes?: unknown;
   onCellNotesChange?: unknown;
   touch?: boolean | undefined;
+  view?: unknown;
   autoHeight?: boolean | undefined;
   getRowHeight?: unknown;
   labelRow?: unknown;
@@ -149,6 +151,7 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
     props.touch === true,
   cellNotes: (props) => props.cellNotes !== undefined || props.onCellNotesChange !== undefined,
   touch: (props) => props.touch === true,
+  cardView: (props) => props.view === 'cards',
   conditionalFormat: (props) => props.columns.some((column) => column.conditionalFormat !== undefined),
   autoHeight: (props) => props.autoHeight === true,
   rowHeights: (props) => props.getRowHeight !== undefined,
@@ -177,6 +180,7 @@ export const LAZY_FEATURE_METHODS: Partial<Record<LazyFeatureName, readonly stri
   //   答えで、読み込みの案内が合わなかった。メモを使う表で読み終わる前に呼ぶと [] / 書かない = ドキュメント)。
   cellNotes: ['openCellNote'],
   advancedFilter: ['openAdvancedFilter'],
+  cardView: ['openCard', 'closeCard'],
   changeTracking: ['getChanges', 'markChangesSaved', 'revertChanges'],
   diffView: ['goToNextChange', 'goToPrevChange'],
   columnGroups: ['setColumnGroupOpen'],

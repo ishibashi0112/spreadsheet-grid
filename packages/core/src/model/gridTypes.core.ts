@@ -4100,6 +4100,63 @@ export type GridLocaleText = {
   touchPosition: GridLocaleTextTemplate<{ columns: string; rows: string }>;
   /** タッチの操作の「貼り付け」でクリップボードを読めなかったときの案内。既定 `クリップボードを読めませんでした。ブラウザの許可を確かめてください`、英語 `Could not read the clipboard. Check the browser permission`。2.10.0 から。 */
   touchPasteFailed: string;
+  // ── カード表示(view="cards"。2.10.0) ──
+  /** カードを押すと開くものの読み上げの名前(`{title}` はカードの題名)。 */
+  cardOpen: GridLocaleTextTemplate<{ title: string }>;
+  /** カードのチェックボックスの読み上げの名前(行選択の表)。 */
+  cardSelect: GridLocaleTextTemplate<{ title: string }>;
+  /** カードの未保存の印の読み上げの名前(`trackChanges` の表)。 */
+  cardUnsaved: GridLocaleTextTemplate<{ count: number }>;
+  /** 標準の上のバーの、絞り込みと並べ替えの画面を開くボタン。 */
+  cardFilter: string;
+  /** 編集画面の読み上げの名前。 */
+  cardFormLabel: GridLocaleTextTemplate<{ title: string }>;
+  /** 編集画面の左上の、一覧へ戻るボタン。 */
+  cardBack: string;
+  /** 編集画面の右上の場所(`{index}` 件目 / 全部で `{count}` 件)。 */
+  cardPosition: GridLocaleTextTemplate<{ index: number; count: number }>;
+  /** 前の行へ。 */
+  cardPrevious: string;
+  /** 次の行へ(直していないとき)。 */
+  cardNext: string;
+  /** 一覧へ(最後の行で、直していないとき)。 */
+  cardToList: string;
+  /** 直した値を保存して前の行へ。 */
+  cardSavePrevious: string;
+  /** 直した値を保存して次の行へ。 */
+  cardSaveNext: string;
+  /** 直した値を保存して一覧へ。 */
+  cardSaveToList: string;
+  /** 保存していない変更があるまま離れようとしたときの見出し。 */
+  cardUnsavedTitle: GridLocaleTextTemplate<{ count: number }>;
+  /** 保存していない変更を捨てるボタン。 */
+  cardDiscard: string;
+  /** 離れずに編集画面に残るボタン。 */
+  cardKeepEditing: string;
+  /** 開いている行が今の絞り込みから外れたときの案内。 */
+  cardFilteredOut: string;
+  /** 開いている行が表から無くなったときの案内。 */
+  cardRowGone: string;
+  /** serverSide の保存に失敗したときの案内。 */
+  cardSaveFailed: GridLocaleTextTemplate<'title'>;
+  /** serverSide の取り直しが終わるのを待って保存するときの案内。 */
+  cardSaveWaiting: string;
+  /** 入 / 切の欄(checkbox のエディタ)を書けないときの「入」の文字。 */
+  cardOn: string;
+  /** 入 / 切の欄(checkbox のエディタ)を書けないときの「切」の文字。 */
+  cardOff: string;
+  /** 値が空の欄に出す文字。 */
+  cardEmpty: string;
+  /** 候補を選ぶ画面の検索の欄。 */
+  cardPickSearch: string;
+  /** 候補を選ぶ画面の、打った文字をそのまま使う行(`allowFreeText`)。 */
+  cardPickFreeText: GridLocaleTextTemplate<{ text: string }>;
+  /** 候補を選ぶ画面を閉じるボタン(複数選択)。 */
+  cardPickDone: string;
+  /** 候補を選ぶ画面から編集画面へ戻るボタン。 */
+  cardPickBack: string;
+  /** 候補を選ぶ画面で、候補を取れなかったときの案内(`loadOptions`)。 */
+  cardPickFailed: string;
 };
 
 export type SpreadsheetGridDerivedSummary = {
@@ -4976,6 +5033,68 @@ export type GridStatePatch = {
  * 各メソッドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
  * の「命令的 API」節の表と同じ内容です。
  */
+// ── 追加(2.10.0 / カード表示) ──
+/** 表の見せ方(`view`。2.10.0 から)。 */
+export type GridView = 'table' | 'cards';
+
+/** カードの編集画面で、ひとまとまりに並べる欄(`cardView.fields`)。 */
+export type GridCardFieldGroup = {
+  /** まとまりの見出し(省くと出さない)。 */
+  title?: string | undefined;
+  /** 並べる列の key(表に見えている列だけが出る)。 */
+  columns: readonly string[];
+};
+
+/** `cardView.renderCard` の引数(1 枚のカード)。 */
+export type GridCardContext<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 行のデータ。 */
+  row: T;
+  /** 行のキー(`rowKeyGetter`)。 */
+  rowKey: GridRowKey;
+  /** 今の並びの番号(全ページの通し。0 から)。 */
+  rowIndex: number;
+  /** キーボードの位置があるカードか。 */
+  isActive: boolean;
+  /** 行選択のチェックが入っているか(`enableRowSelection` の表だけ)。 */
+  isSelected: boolean;
+  /** 保存していないセルの数(`trackChanges` の表だけ。ほかは 0)。 */
+  unsavedCount: number;
+  /** 列の値の文字(`valueFormatter` を通した、表のセルと同じ文字)。見えていない列は `''`。 */
+  text: (columnKey: string) => string;
+  /** 列のセルの中身(`renderCell`・条件付き書式のチップ・検索の印つき)。見えていない列は何も描かない。 */
+  cell: (columnKey: string) => F['node'];
+  /** この行の編集画面を開く(カードを押したのと同じ)。 */
+  open: () => void;
+};
+
+/** カード表示(`view="cards"`)の設定(`cardView`。2.10.0 から)。どれも省ける(「おまかせ」で並べる)。 */
+export type GridCardViewOptions<T extends object, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /**
+   * カードの高さ(px)。すべてのカードで同じ。
+   *
+   * @defaultValue `76`
+   */
+  cardHeight?: number | undefined;
+  /** 題名にする列の key(省くと見えている先頭の列)。編集画面の題名と、カードの読み上げの名前にも使う。 */
+  title?: string | undefined;
+  /** 題名の下に薄く並べる列の key(省くと題名と `value` を除いた先頭の 2 列)。 */
+  subtitle?: readonly string[] | undefined;
+  /** 右端に大きく出す列の key(省くと出さない)。 */
+  value?: string | undefined;
+  /** さらに下に 1 行ずつ足す列の key(空の値は出さない)。増やすときは `cardHeight` も広げる。 */
+  details?: readonly string[] | undefined;
+  /** カードの中身を自分で描く。`undefined` を返すと「おまかせ」の並べ方。描くときの副作用は書かない。 */
+  renderCard?: ((ctx: GridCardContext<T, F>) => F['node'] | undefined) | undefined;
+  /** 編集画面の欄の並びとまとまり(省くと、見えている列を今の並びで 1 つのまとまりに)。 */
+  fields?: readonly GridCardFieldGroup[] | undefined;
+  /**
+   * 編集画面の出し方。`'screen'` は画面いっぱい(幅 700px 以上の画面では右側の 440px)、`'grid'` は表の枠の中。
+   *
+   * @defaultValue `'screen'`
+   */
+  form?: 'screen' | 'grid' | undefined;
+};
+
 export type SpreadsheetGridHandle<T extends object> = {
   // ── viewport(スクロール)──
   // 指定行が可視になるようスクロールします(align 既定 'auto')。
@@ -5683,6 +5802,11 @@ export type SpreadsheetGridHandle<T extends object> = {
    * `false`。ほかのページの行はページを替えてから開く。
    */
   openCellNote: (viewRowIndex?: number, colIndex?: number) => boolean;
+  // 追加(2.10.0 / カード表示): 1 件の編集画面を開く・閉じる。
+  /** x */
+  openCard: (rowKey: GridRowKey) => boolean;
+  /** x */
+  closeCard: () => void;
   // 追加(2.2.0 / メモの書き込み): 画面で書いたメモを読む・書く(`cellNotes` / `onCellNotesChange` の表)。
   /**
    * 画面で書けるメモ(`cellNotes`)のうち、今効いているものを返す(2.2.0 から。AI エージェントの道具
@@ -7721,6 +7845,12 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * @defaultValue `false`
    */
   touch?: boolean | undefined;
+  // ── 追加(2.10.0 / カード表示): 同じ表をカードの一覧で見せる ──
+  //   編集画面は、カードを開く表でだけ後から読みます。
+  /** x */
+  view?: GridView | undefined;
+  /** x */
+  cardView?: GridCardViewOptions<T, F> | undefined;
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──
   //   true で先頭にドラッグハンドル列(幅 28px の合成列。左固定列があれば左ペイン)を挿入し、
   //   ハンドルを掴んで行を上下へ動かせます(既定 false)。確定時は onRowsChange へ「移動後の

@@ -1,4 +1,5 @@
-// 試作(カード表示 2026-12-26): 1 件の編集画面を右へ払って一覧へ戻す動きです。画面が指に付いてきて、離した所で戻るか元の位置へ返します。
+// 追加(2.10.0 / カード表示 view="cards"): 1 件の編集画面を右へ払って一覧へ戻す動きです。画面が指に付いてきて、離した所で戻るか元の
+//   位置へ返します。右から左の言語の表(dir="rtl")では向きも左右も逆です(画面は左から入り、左へ払うと戻る)。
 //   - 画面のどこからでも始められます。左端から払うとブラウザの「前のページへ戻る」が動くので、左端の帯の touchstart は止めて
 //     こちらで受け取ります(iPhone の Safari 13.4 以上。Android の端の「戻る」はページから止められない)。
 //   - 縦のスクロールと取り合わないように、画面の CSS は touch-action: pan-y にします。
@@ -13,6 +14,7 @@ export type SwipeBackArgs = {
   enabled: boolean;
   // 保存していない変更があるなど、すぐには戻れないとき false(元の位置へ返して onBlocked を呼ぶ)。
   canLeave: boolean;
+  // 払って(または leave で)画面の外へ出終わった。
   onLeave: () => void;
   onBlocked: () => void;
 };
@@ -24,6 +26,8 @@ export const createSwipeBackController = () => {
   let element: HTMLElement | null = null;
   let gesture: Gesture | null = null;
   let leaving = false;
+  // 払う向き(1 = 右、-1 = 左)。
+  let sign: 1 | -1 = 1;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   // 動きの時間は表と同じトークンから(motion="off" と「視差効果を減らす」では 0ms)。
@@ -37,10 +41,11 @@ export const createSwipeBackController = () => {
     if (duration === 0) done?.();
     else if (done) timer = setTimeout(done, duration);
   };
-  const leave = () => {
+  const leave = (done?: () => void) => {
     if (leaving) return;
     leaving = true;
-    slideTo('translateX(100%)', () => args?.onLeave());
+    sign = element && getComputedStyle(element).direction === 'rtl' ? -1 : 1;
+    slideTo(`translateX(${sign * 100}%)`, () => (done ?? args?.onLeave)?.());
   };
   const settle = () => slideTo('translateX(0)');
 
@@ -57,13 +62,16 @@ export const createSwipeBackController = () => {
     // 打っている欄の中の横の動きは、文字のカーソルの移動に使う。
     if (target.closest(EXCLUDED_SELECTOR) || target === target.ownerDocument.activeElement) return;
     const touch = event.touches[0];
-    if (touch.clientX < EDGE_PX && event.cancelable && !target.closest(CONTROL_SELECTOR)) event.preventDefault();
+    sign = element && getComputedStyle(element).direction === 'rtl' ? -1 : 1;
+    const view = target.ownerDocument.defaultView;
+    const fromEdge = sign === 1 ? touch.clientX : (view?.innerWidth ?? 0) - touch.clientX;
+    if (fromEdge < EDGE_PX && event.cancelable && !target.closest(CONTROL_SELECTOR)) event.preventDefault();
     gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, offset: null, previousX: touch.clientX, previousTime: event.timeStamp, velocity: 0 };
   };
   const handleMove = (event: TouchEvent) => {
     const touch = gesture && findTouch(event.changedTouches);
     if (!gesture || !touch || !element) return;
-    const dx = touch.clientX - gesture.x;
+    const dx = (touch.clientX - gesture.x) * sign;
     const dy = touch.clientY - gesture.y;
     if (gesture.offset === null) {
       if (Math.hypot(dx, dy) < SLOP_PX) return;
@@ -76,10 +84,10 @@ export const createSwipeBackController = () => {
     if (event.cancelable) event.preventDefault();
     gesture.offset = Math.max(0, dx - SLOP_PX);
     const elapsed = event.timeStamp - gesture.previousTime;
-    if (elapsed > 0) gesture.velocity = (touch.clientX - gesture.previousX) / elapsed;
+    if (elapsed > 0) gesture.velocity = ((touch.clientX - gesture.previousX) * sign) / elapsed;
     gesture.previousX = touch.clientX;
     gesture.previousTime = event.timeStamp;
-    element.style.transform = `translateX(${gesture.offset}px)`;
+    element.style.transform = `translateX(${gesture.offset * sign}px)`;
   };
   const handleEnd = (event: TouchEvent) => {
     if (!gesture || !findTouch(event.changedTouches) || !element) return;
@@ -120,6 +128,14 @@ export const createSwipeBackController = () => {
     },
     // 左上のボタンや Esc で戻るときも、払ったときと同じ向きへ出ていく。
     leave,
+    // 出ていく途中で別の行を開いたとき、元の位置へ戻します。
+    reset: () => {
+      clearTimeout(timer);
+      leaving = false;
+      gesture = null;
+      element?.style.removeProperty('transition');
+      element?.style.removeProperty('transform');
+    },
     dispose: () => {
       clearTimeout(timer);
       detach();
