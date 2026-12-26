@@ -28,7 +28,7 @@ description: セルの範囲選択・行の選択(チェックボックス)と�
 | `Ctrl`(Mac は `⌘`)を押しながら押す | 今の範囲を残して範囲を足す(2.0.0 から既定。`multiRangeSelection={false}` で止める。[複数の範囲](/docs/guides/multi-range-selection)) |
 
 - `enableRangeSelection={false}` にすると、押したセルだけを選びます(範囲を作らない)。
-- タッチの端末では、タップでセルを選び、スワイプはスクロールです(範囲選択はできません)。
+- タッチの端末では、タップでセルを選び、スワイプはスクロールです。範囲を選ぶ・長押しでコピーや貼り付けをするには、表に `touch` を書きます([タッチ操作](/docs/guides/touch))。
 - 選んだ範囲はハンドルの `getSelection()` で読めます。`{ type: 'cell', range }` / `{ type: 'row', startRow, endRow }` / `{ type: 'col', startCol, endCol }` / `null` のどれかで、位置は並べ替え・絞り込みの後の**表示の位置**です。範囲に掛かる行のデータは `getSelectedRows()` です。
 - コードから選ぶときは `selectCell(viewRowIndex, colIndex)` / `selectRange(range)` / `clearSelection()` を使います。これらはフォーカスを移さないので、続けてキー操作を受けたいときは `focus()` も呼びます。行キーや列キーから位置を引くときは `getViewRowIndex(rowKey)` / `getColIndex(columnKey)` です。
 - 選択が変わったときの通知の prop はありません。アクティブセルの変化は [`onActiveCellChange`](/docs/guides/cell-events) で受けられ、自前のバー(`renderTopBar` / `renderBottomBar`)の `ctx.selection` には今の範囲が入っています。

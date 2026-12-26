@@ -7,6 +7,7 @@
 //   ボタン / メニューの要素はコントローラの外側クリックの判定に使うので、外したら控えを消します(React 版の ref の null)。
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Portal } from '@solidjs/web';
+import { resolveFillTooltipPosition } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillTooltip';
 import type { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { ColumnPane } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
@@ -20,6 +21,7 @@ import { createHeldValue } from '../primitives/heldValue';
 import { px } from '../primitives/style';
 import type { FillHandleState } from '../primitives/fillHandle';
 import { readEventKey } from '../primitives/eventKey';
+import { keepFillOptionsChipInView } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/fillOptionsChip';
 import { getActiveElement } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 
 type FillTexts = typeof DEFAULT_FILL_HANDLE_LOCALE_TEXT;
@@ -115,6 +117,11 @@ function FillOptionsChip(props: FillOptionsChipProps) {
   const texts = useFeatureLocaleText<FillTexts>();
   const { chipElement } = props.fill.controller;
   let element: HTMLButtonElement | undefined;
+  // 追加(2.10.0): 右端の列が途中で切れて見えている表でも押せるように、見えている所へ寄せます。
+  createEffect(
+    () => props.x,
+    () => keepFillOptionsChipInView(element ?? null),
+  );
   onCleanup(() => {
     if (chipElement.current === element) {
       chipElement.current = null;
@@ -264,9 +271,6 @@ function FillOptionsMenu(props: FillOptionsMenuProps) {
   return element;
 }
 
-const TOOLTIP_OFFSET_X = 14;
-const TOOLTIP_OFFSET_Y = 18;
-
 type FillTooltipProps = {
   fill: FillHandleState;
   text: string;
@@ -281,6 +285,14 @@ function FillTooltip(props: FillTooltipProps) {
     getSnapshot: props.fill.controller.getPointerSnapshot,
   }, 'fillPointerStore');
   const visible = createMemo(() => pointer() !== null);
+  const style = createMemo(() => {
+    const current = pointer();
+    if (current === null) {
+      return {};
+    }
+    const { left, top, transform } = resolveFillTooltipPosition(current, document.documentElement.clientWidth);
+    return { left: px(left), top: px(top), transform };
+  });
   // 描く場所は出たときに決めます(ポインタが動くたびには探し直さない)。
   const container = createMemo(() => (visible() ? portal.container() : null));
   const [tooltip, setTooltip] = createSignal<HTMLDivElement>();
@@ -290,11 +302,14 @@ function FillTooltip(props: FillTooltipProps) {
         <Portal mount={mount()}>
           <div
             ref={setTooltip}
-            class={['ssg-tooltip', 'ssg-tooltip--visible', 'ssg-fill-tooltip', props.themeClassName]}
-            style={{
-              left: px((pointer()?.x ?? 0) + TOOLTIP_OFFSET_X),
-              top: px((pointer()?.y ?? 0) + TOOLTIP_OFFSET_Y),
-            }}
+            class={[
+              'ssg-tooltip',
+              'ssg-tooltip--visible',
+              'ssg-fill-tooltip',
+              pointer()?.isTouch && 'ssg-fill-tooltip--touch',
+              props.themeClassName,
+            ]}
+            style={style()}
             aria-hidden="true"
             data-ssg-fill-tooltip=""
           >

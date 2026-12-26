@@ -98,6 +98,8 @@ To add or delete rows from your app in the same tables, use the handle's `insert
 />
 ```
 
+`getContextMenuItems` is called once, when the menu opens. Rows may be added or reordered while it is open, so find the row in `onSelect` with the `params.target.rowKey` you had when it opened (`rowIndex`, or the active cell at the time of the press, may point to another row).
+
 You can also list names one by one (the type is `GridContextMenuItemName`). A name the table can't use shows nothing, and repeated dividers and dividers at the ends are collapsed.
 
 ```tsx
@@ -153,3 +155,7 @@ const Grid = createSpreadsheetGrid({
   features: { ...standardFeatures, contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature },
 });
 ```
+
+## Long press on phones and tablets
+
+With `touch` on the table, a long press on a cell shows the same items: cut, copy, paste and clear in a small bar right above or below the selection, and the rest in a bottom sheet. Right-clicking with a mouse doesn't change. See [Touch](/en/docs/guides/touch).

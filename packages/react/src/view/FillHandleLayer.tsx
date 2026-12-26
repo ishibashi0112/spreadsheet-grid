@@ -22,9 +22,12 @@ import type {
 import type { GridFillKind } from '../model/gridTypes';
 import type { SelectionOverlayRect } from '../SelectionOverlay';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
+import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
+import { resolveFillTooltipPosition } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillTooltip';
 import type { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { keepFillOptionsChipInView } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/fillOptionsChip';
 import { getActiveElement } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 
 // 描画部品が使うコントローラの面(行の型 T に依らない部分だけ)。
@@ -109,6 +112,13 @@ export function FillOptionsChip({
 }) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_FILL_HANDLE_LOCALE_TEXT>();
+  // 追加(2.10.0): 右端の列が途中で切れて見えている表でも押せるように、見えている所へ寄せます。
+  const x = position === null ? null : leadingWidth + position.x;
+  useIsomorphicLayoutEffect(() => {
+    if (x !== null) {
+      keepFillOptionsChipInView(chipRef.current);
+    }
+  }, [chipRef, x]);
   if (!position) {
     return null;
   }
@@ -244,9 +254,6 @@ export function FillOptionsMenu({
   );
 }
 
-const TOOLTIP_OFFSET_X = 14;
-const TOOLTIP_OFFSET_Y = 18;
-
 // ドラッグ中の値のツールチップ(ポータル)。ポインタ位置だけを購読します(シェルは再描画しない)。
 export function FillTooltip({
   text,
@@ -272,8 +279,14 @@ export function FillTooltip({
   return createPortal(
     <div
       ref={tooltipRef}
-      className={cx('ssg-tooltip', 'ssg-tooltip--visible', 'ssg-fill-tooltip', themeClassName)}
-      style={{ left: pointer.x + TOOLTIP_OFFSET_X, top: pointer.y + TOOLTIP_OFFSET_Y }}
+      className={cx(
+        'ssg-tooltip',
+        'ssg-tooltip--visible',
+        'ssg-fill-tooltip',
+        pointer.isTouch && 'ssg-fill-tooltip--touch',
+        themeClassName,
+      )}
+      style={resolveFillTooltipPosition(pointer, document.documentElement.clientWidth)}
       aria-hidden="true"
       data-ssg-fill-tooltip=""
     >

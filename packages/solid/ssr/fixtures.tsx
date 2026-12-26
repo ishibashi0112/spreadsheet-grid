@@ -187,6 +187,10 @@ export const fixtures: Record<string, () => JSX.Element> = {
   ),
   // 追加(後から読む入口 段 6): 入口 /lazy で後から読む機能(ツリーデータと合計行)が要る表。
   lazyTree: () => <LazyTreeData />,
+  // タッチ操作(2.10.0)。つまみとバーの部品はブラウザだけで読むので、サーバーの HTML には印のクラスだけが出る。
+  touch: () => (
+    <SpreadsheetGrid {...base} touch fillHandle enableContextMenu="standard" onRowsChange={() => {}} />
+  ),
   // 主な機能を有効にした構成(サーバーで現在時刻を読まない = React 版の ssrCurrentTime と同じ。ハイドレーションで警告が出ない)。
   features: () => (
     <SpreadsheetGrid

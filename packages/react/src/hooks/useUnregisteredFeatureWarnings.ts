@@ -150,18 +150,24 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
       prop: 'enableContextMenu',
       isUsed: (props) => props.enableContextMenu === true || props.enableContextMenu === 'standard',
     },
+    // 追加(2.10.0 / touch): 長押しのメニューの窓も右クリックと同じ機能(無いとつまみだけ)。
+    { prop: 'touch(long-press menu)', isUsed: (props) => props.touch === true },
   ],
   // 追加(1.18.0 / 右クリックの標準の項目): 'standard' は標準の項目の機能も要る(getContextMenuItems が名前を返すときも要るが、
   //   関数の戻り値は描く前に分からないので、名前を返す表は開いたときに項目が出ないことで分かる = ガイドに書く)。
   standardContextMenu: [
     // 変更(1.18.0 の点検 MN2-05): 名前を分けて、contextMenu の警告と一緒に出す(同じ prop の名前だと 1 回目しか出なかった)。
     { prop: 'enableContextMenu="standard"', isUsed: (props) => props.enableContextMenu === 'standard' },
+    // 追加(2.10.0 / touch): 長押しのメニューの切り取り・コピー・貼り付け・消すは標準の項目(無いと出ない)。
+    { prop: 'touch(cut / copy / paste / clear)', isUsed: (props) => props.touch === true },
   ],
   // 追加(1.18.0 / 画面で書けるメモ)
   cellNotes: [
     { prop: 'cellNotes', isUsed: (props) => props.cellNotes !== undefined },
     { prop: 'onCellNotesChange', isUsed: (props) => props.onCellNotesChange !== undefined },
   ],
+  // 追加(2.10.0 / タッチ操作)
+  touch: [{ prop: 'touch', isUsed: (props) => props.touch === true }],
   // 列メニューは既定で有効(enableColumnMenu 省略 = true)なので、明示した true だけ警告する。ツールパネルがあれば
   //   enableColumnMenu はその「列」タブの有無に効くので警告しない。
   columnMenu: [

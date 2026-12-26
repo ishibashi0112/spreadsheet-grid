@@ -1,0 +1,9 @@
+import { chromium, devices, open, sleep } from './lib.mjs';
+const b = await chromium.launch();
+for (const mode of ['離さず続ける', '2 本目だけ離す(touchMove で抜く)', '2 本目だけ離す(touchEnd)']) { const t = await open(b, devices['Pixel 7'], '/?edit=cell'); await t.toLines(); console.log('---', mode);
+  await t.page.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'touchstart', 'touchend', 'touchcancel']) window.addEventListener(k, (e) => window.__ev.push(`${k}${e.pointerId ?? ''}${e.changedTouches ? '#' + [...e.changedTouches].map((x) => x.identifier) + '/' + e.touches.length : ''}@${(e.target.className || e.target.tagName).toString().slice(0, 40)}`), true); });
+  const S = async (n) => console.log(' ', n, JSON.stringify((await t.sel('lines'))[0].range)); const c = await t.cell('lines', 'J10001-3', '品番'); await t.tap(c.x, c.y); await t.page.evaluate(() => { window.__ev.length = 0; }); const h = (await t.handles()).find((x) => /--end/.test(x.c)); const X = h.x - 4;
+  await t.send('touchStart', [[h.x, h.y, 0]]); await sleep(50); for (let i = 1; i <= 4; i++) { await t.send('touchMove', [[X, h.y + i * 10, 0]]); await sleep(20); } await S('40px');
+  await t.send('touchStart', [[X, h.y + 40, 0], [300, 660, 1]]); await sleep(80); if (mode.includes('touchMove')) await t.send('touchMove', [[X, h.y + 40, 0]]); else if (mode.includes('touchEnd')) await t.send('touchEnd', [[X, h.y + 40, 0]]); await sleep(80);
+  await t.send('touchMove', mode.startsWith('離さず') ? [[X, h.y + 76, 0], [300, 660, 1]] : [[X, h.y + 76, 0]]); await sleep(80); await S('1 本目を続けた'); await t.send('touchEnd', []); await sleep(300); await S('離した'); console.log('  ', (await t.page.evaluate(() => window.__ev)).join('\n   ')); await t.ctx.close(); }
+await b.close(); process.exit(0);

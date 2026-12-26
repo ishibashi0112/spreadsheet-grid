@@ -5,7 +5,7 @@
 //     hook の部品はシェルが機能を移す前と同じ位置で必ず呼ぶため、無い機能には代役を入れて渡します(features/resolve.ts)。
 //     機能セットはモジュールの読み込み時に決まって描画中は変わらないため、本物と代役が入れ替わることはありません。
 import type { RichCopyParts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/clipboardHtml';
-import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import type { GridCoreFeatures } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 // 追加(1.18.0): 右クリックの標準の項目と画面で書けるメモの部品の型。
 import type {
@@ -15,6 +15,8 @@ import type {
 import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
 import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
+import type { TouchHostProps } from '../view/TouchHost';
+import type { ContextMenuOpenOptions, ContextMenuSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
 import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import type { ContextMenuRanges, resolveContextMenuSelectionMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
@@ -29,7 +31,11 @@ import type {
   resolveTotalRowCaption,
   resolveTotalRowLabelColumnKey,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
-import type { FillHandleControllerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';
+import type { FillTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillHandle';
+import type {
+  FillHandleControllerArgs,
+  FillHandlePointerEvent,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';
 import type {
   ColumnGroupDragSupport,
   ColumnHeaderDragController,
@@ -186,6 +192,10 @@ export type FillHandleFeatureResult = {
   renderLayer: (pane: ColumnPane, leadingWidth: number) => ReactNode;
   // ルートの末尾に置く、埋めたあとのメニュー / ドラッグ中の値のツールチップ(ポータル)。
   renderPortals: () => ReactNode;
+  // 追加(2.10.0 / touch): 今の選択からフィルを始める関数(四角いハンドルを出さないときは null)。
+  startFill: ((event: FillHandlePointerEvent) => void) | null;
+  // 追加(2.10.0 / touch): 引いている間の、今の指の位置で埋まる範囲(引いていない・元の範囲の中では null)。
+  fillTarget: FillTarget | null;
 };
 
 // フィルター(filtering)の行の絞り込みの hook が受け取るシェルの値と返す値です。
@@ -379,13 +389,18 @@ export type CellContextMenuFeatureResult<T extends object> = {
     params: GridContextMenuParams<T>,
     items: GridContextMenuItem[],
     // 追加(2.4.0): selectionMoved = 右クリックで選択を移してから開いた(core contextMenuController)。
-    options?: { focus?: 'panel' | 'firstItem'; selectionMoved?: boolean },
+    // 追加(2.10.0): touch = 長押しで開いた(メニューは touch の機能がバーかシートで描く)。
+    options?: ContextMenuOpenOptions,
   ) => void;
+  // 追加(2.10.0): 開いているメニューの状態とパネル(touch の機能がバーとシートを描く)。
+  contextMenuState: ContextMenuSnapshot<T>['state'];
+  contextMenuRef: { current: HTMLDivElement | null };
   // ルートの末尾に置く popover(閉じているときは何も描かない)。
   renderContextMenuPopover: (slots: GridResolvedSlots, themeClassName: string | undefined) => ReactNode;
 };
 export type BodyContextMenuInput<T extends object> = {
-  event: ReactMouseEvent<HTMLDivElement>;
+  // 変更(2.10.0 / タッチ操作): 指の長押しでも同じ解き方を使うので、読む 3 つだけの形にしました(右クリックのイベントもそのまま渡せる)。
+  event: { readonly target: EventTarget | null; readonly clientX: number; readonly clientY: number };
   rowModel: RowModel<T>;
   orderedColumns: GridColumn<T>[];
   selection: GridSelection;
@@ -642,6 +657,10 @@ export type ReactGridFeatures = {
   cellNotes?: FeatureLocaleDefaults & {
     createCellNotesController: typeof createCellNotesController;
     NoteEditorHost: (props: CellNoteEditorHostProps) => ReactNode;
+  } | undefined;
+  // タッチ操作(2.10.0 / touch): 指で触れる端末でだけ、つまみと長押しのメニューの部品を読んで描く部品。
+  touch?: {
+    TouchHost: <T extends object>(props: TouchHostProps<T>) => ReactNode;
   } | undefined;
   // スクロール位置インジケーター(scrollHint): オプションの解決 + 描画部品。
   scrollHint?: FeatureLocaleDefaults & {

@@ -1,0 +1,25 @@
+{
+  "name": "shift-and-sales",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/pack210/ishibashi0112-spreadsheet-grid-core-2.9.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/pack210/ishibashi0112-spreadsheet-grid-solid-2.9.0.tgz",
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/pack210/ishibashi0112-spreadsheet-grid-core-2.9.0.tgz"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  }
+}

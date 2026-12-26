@@ -10,6 +10,7 @@ import { conditionalFormatFeature } from './conditionalFormat';
 import { contextMenuFeature } from './contextMenu';
 import { standardContextMenuFeature } from './standardContextMenu';
 import { cellNotesFeature } from './cellNotes';
+import { touchFeature } from './touch';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
 import { rowEditFeature } from './rowEdit';
 import { advancedFilterFeature } from './advancedFilter';
@@ -82,6 +83,7 @@ export const fullGridFeatures = {
   contextMenu: contextMenuFeature,
   standardContextMenu: standardContextMenuFeature,
   cellNotes: cellNotesFeature,
+  touch: touchFeature,
   filtering: filteringFeature,
   columnMenu: columnMenuFeature,
   toolPanel: toolPanelFeature,

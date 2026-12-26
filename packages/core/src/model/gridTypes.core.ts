@@ -4075,6 +4075,31 @@ export type GridLocaleText = {
   pageOfPages: GridLocaleTextTemplate<{ page: number; pageCount: number }>;
   /** ページ送りの「表示件数」の選ぶ欄の名前。既定 `表示件数`、英語 `Rows per page`。1.15.0 から。 */
   pageSizeLabel: string;
+  // 追加(2.10.0 / タッチ操作): touch の機能の文言。
+  /** タッチの操作のバーとシートの「消す」(選んだセルの内容を消す)のボタン。既定 `消す`、英語 `Clear`。2.10.0 から。 */
+  touchClear: string;
+  /** タッチの操作のバーの最後の「›」のボタンの名前(下からのシートを開く)。既定 `ほかの操作`、英語 `More actions`。2.10.0 から。 */
+  touchMore: string;
+  /** 下からのシートの「元に戻す」。既定 `元に戻す`、英語 `Undo`。2.10.0 から。 */
+  touchUndo: string;
+  /** 下からのシートの「やり直す」。既定 `やり直す`、英語 `Redo`。2.10.0 から。 */
+  touchRedo: string;
+  /** 下からのシートの × のボタンの名前。既定 `閉じる`、英語 `Close`。2.10.0 から。 */
+  touchClose: string;
+  /** 下からのシートの見出し(選んだセルが空のとき。値があればその文字)。既定 `空のセル`、英語 `Empty cell`。2.10.0 から。 */
+  touchEmptyCell: string;
+  /** 下からのシートの見出し(2 セル以上を選んでいるとき)。既定 `{count} セルを選択中`、英語 `{count} cells selected`。2.10.0 から。 */
+  touchSelectedCells: GridLocaleTextTemplate<{ count: number }>;
+  /** 下からのシートの見出しの行の番号(`{row}` は行番号の列と同じ)。既定 `{row} 行目`、英語 `Row {row}`。2.10.0 から。 */
+  touchRow: GridLocaleTextTemplate<{ row: number }>;
+  /** 同上で 2 行以上のとき。既定 `{first}〜{last} 行目`、英語 `Rows {first}–{last}`。2.10.0 から。 */
+  touchRows: GridLocaleTextTemplate<{ first: number; last: number }>;
+  /** 下からのシートの見出しの列の名前で、2 列以上のとき。既定 `{first}〜{last}`、英語 `{first} – {last}`。2.10.0 から。 */
+  touchColumns: GridLocaleTextTemplate<{ first: string; last: string }>;
+  /** 下からのシートの見出しの下の場所(`{columns}` は列の名前、`{rows}` は `touchRow` / `touchRows`)。既定 `{columns} ・ {rows}`、英語 `{columns}, {rows}`。2.10.0 から。 */
+  touchPosition: GridLocaleTextTemplate<{ columns: string; rows: string }>;
+  /** タッチの操作の「貼り付け」でクリップボードを読めなかったときの案内。既定 `クリップボードを読めませんでした。ブラウザの許可を確かめてください`、英語 `Could not read the clipboard. Check the browser permission`。2.10.0 から。 */
+  touchPasteFailed: string;
 };
 
 export type SpreadsheetGridDerivedSummary = {
@@ -7683,6 +7708,19 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * @defaultValue —(無効)
    */
   fillHandle?: boolean | FillHandleOptions<T, F> | undefined;
+  // ── 追加(2.10.0 / タッチ操作): スマホやタブレットの指の操作 ──
+  //   指で触れる端末でだけ中身を後から読みます(マウスだけの PC では読まない)。
+  /**
+   * **スマホやタブレットの指の操作**(2.10.0 から)。指で選んだ範囲の角に、
+   * 引いて広げる丸いつまみを出し、
+   * セルの長押しで選択の近くに小さなバー(切り取り・コピー・貼り付け・消す)と、
+   * 残りの項目・元に戻す・やり直すのシートを開く。`fillHandle` の表ではフィル用のつまみも出す。
+   * 部品は指で触れる端末だけが後から読み、マウスの操作と右クリックのメニューは変わらない。
+   * 詳細は「タッチ操作」節。
+   *
+   * @defaultValue `false`
+   */
+  touch?: boolean | undefined;
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──
   //   true で先頭にドラッグハンドル列(幅 28px の合成列。左固定列があれば左ペイン)を挿入し、
   //   ハンドルを掴んで行を上下へ動かせます(既定 false)。確定時は onRowsChange へ「移動後の

@@ -127,7 +127,7 @@ describe('fillHandleController: ドラッグ', () => {
     controller.update(args);
     controller.handlePointerDown(downEvent());
     expect(controller.getSnapshot()).toMatchObject({ status: 'dragging', target: null, previewText: null });
-    expect(controller.getPointerSnapshot()).toEqual({ x: 45, y: 19 });
+    expect(controller.getPointerSnapshot()).toEqual({ x: 45, y: 19, isTouch: false });
 
     // 行 4 まで引く。
     dispatchPointer('pointermove', 1, 45, 45);
@@ -176,6 +176,36 @@ describe('fillHandleController: ドラッグ', () => {
     expect(controller.getSnapshot().status).toBe(continues ? 'dragging' : 'idle');
     dispatchPointer('pointerup', 1, 45, 45);
     expect(applyRowsChange).toHaveBeenCalledTimes(continues ? 1 : 0);
+  });
+
+  // 追加(2.10.0 / タッチ操作 touch): 指で引くつまみは、指の位置とつまみが指す点のずれを引いて埋める先を決める。
+  it('touchOffset つきで始めると、ずれを引いたセルまで埋め、2 回続けて押してもダブルクリックにしない', () => {
+    const controller = createFillHandleController<Row>();
+    const { args, applyRowsChange } = makeArgs();
+    controller.update(args);
+    const touchDown = (timeStamp: number) =>
+      downEvent({ clientX: 20, clientY: 40, timeStamp, currentTarget: args.gridRootRef.current, touchOffset: { x: -10, y: 25 } });
+    // 押しただけで離しても、もう一度押しても、下まで埋めない。
+    controller.handlePointerDown(touchDown(1000));
+    dispatchPointer('pointerup', 1, 20, 40, { timeStamp: 1010 });
+    controller.handlePointerDown(touchDown(1100));
+    expect(applyRowsChange).not.toHaveBeenCalled();
+    // 指は y = 70、つまみが指すのは y = 45(行 4)。
+    dispatchPointer('pointermove', 1, 20, 70);
+    expect(controller.getSnapshot()).toMatchObject({ target: { range: { startRow: 2, endRow: 4 } }, previewText: '5' });
+    expect(controller.getPointerSnapshot()).toEqual({ x: 20, y: 70, isTouch: true });
+    dispatchPointer('pointerup', 1, 20, 70);
+    expect(applyRowsChange).toHaveBeenCalledTimes(1);
+    expect(applyRowsChange.mock.calls[0][0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);
+  });
+
+  it('touchOffset つきで始めたときは、次の移動が来ないまま離しても、始まったときの指の位置まで埋める', () => {
+    const controller = createFillHandleController<Row>();
+    const { args, applyRowsChange } = makeArgs();
+    controller.update(args);
+    controller.handlePointerDown(downEvent({ clientX: 20, clientY: 70, currentTarget: args.gridRootRef.current, touchOffset: { x: -10, y: 25 } }));
+    dispatchPointer('pointerup', 1, 20, 70);
+    expect(applyRowsChange.mock.calls[0][0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);
   });
 
   it('Ctrl を押しながらだと入れ替わり(コピー)、キーだけでも切り替わる', () => {
@@ -514,5 +544,80 @@ describe('fillHandleController: serverSide', () => {
     expect(controller.getSnapshot()).toEqual({ status: 'idle' });
     controller.chooseKind('copy');
     expect(applyServerSideCellEdits).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 追加(2.10.0): 右の帯(端から 24px)に見えているセルから真下へ引くと、横へも流れて右の列へ値を書いていた。
+describe('fillHandleController: 引いていない向きへは流れない', () => {
+  const makeScrollElement = () => {
+    const element = document.createElement('div');
+    const define = (key: string, value: number) => Object.defineProperty(element, key, { value, configurable: true });
+    define('clientLeft', 0);
+    define('clientTop', 0);
+    define('clientWidth', 100);
+    define('clientHeight', 60);
+    define('offsetWidth', 100);
+    define('offsetHeight', 60);
+    define('scrollWidth', 400);
+    define('scrollHeight', 400);
+    let left = 0;
+    let top = 0;
+    Object.defineProperty(element, 'scrollLeft', { get: () => left });
+    Object.defineProperty(element, 'scrollTop', { get: () => top });
+    element.scrollTo = ((options: ScrollToOptions) => {
+      left = options.left ?? left;
+      top = options.top ?? top;
+    }) as typeof element.scrollTo;
+    element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 60);
+    return element;
+  };
+
+  const start = (overrides: Partial<FillHandlePointerEvent> = {}) => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    const element = makeScrollElement();
+    const wide: GridColumn<Row>[] = [
+      { key: 'no', width: 50 },
+      { key: 'name', width: 50 },
+    ];
+    const controller = createFillHandleController<Row>();
+    const { args, applyRowsChange } = makeArgs({
+      columns: wide,
+      selection: cellSelection(0, 1, 0, 1),
+      activeCell: { row: 0, col: 1 },
+      scrollContainerRef: { current: element },
+    });
+    controller.update(args);
+    controller.handlePointerDown(downEvent({ clientX: 95, clientY: 9, ...overrides }));
+    const frame = () => frames.splice(0).forEach((callback) => callback(0));
+    return { controller, element, frame, applyRowsChange };
+  };
+
+  it('右の帯の中から真下へ引いても、横へは流れない(下へは流れる)', () => {
+    const { controller, element, frame } = start();
+    for (const y of [20, 30, 40, 55]) {
+      dispatchPointer('pointermove', 1, 97, y);
+      frame();
+    }
+    expect(element.scrollLeft).toBe(0);
+    expect(element.scrollTop).toBeGreaterThan(0);
+    controller.dispose();
+  });
+
+  it('右へ引けば横へ流れる', () => {
+    const { controller, element, frame } = start({ clientX: 80 });
+    dispatchPointer('pointermove', 1, 98, 9);
+    frame();
+    expect(element.scrollLeft).toBe(18);
+    controller.dispose();
+  });
+
+  it('指で引いたときは、ゆっくり流れ始める', () => {
+    const { controller, element, frame } = start({ clientX: 80, touchOffset: { x: 0, y: 0 } });
+    dispatchPointer('pointermove', 1, 98, 9);
+    frame();
+    expect(element.scrollLeft).toBeGreaterThan(0);
+    expect(element.scrollLeft).toBeLessThan(8);
+    controller.dispose();
   });
 });

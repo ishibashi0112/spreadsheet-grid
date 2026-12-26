@@ -469,6 +469,9 @@ type Settings = {
   loading: boolean;
   // フィルハンドル。ON で選択範囲の右下の四角を引いて連続データ / コピーで埋める(readOnly では出ない)。
   fillHandle: boolean;
+  // 追加(2.10.0): タッチ操作(touch)。ON で、指で選んだ範囲の角につまみを出し、長押しで切り取り・コピー・貼り付けのバーを出す
+  //   (指で触れる端末だけ。マウスの操作は変わらない)。
+  touch: boolean;
   // 列見出しの寄せ(GridColumn.headerAlign)。'follow' は未指定(列の align に合わせる = 既定)、ほかは全列へ書く。
   headerAlign: 'follow' | 'left' | 'center' | 'right';
   // 行の高さを中身に合わせる(autoHeight)。ON で商品名の列が折り返し、3 行に 1 行の長い商品名で行が伸びる。
@@ -603,6 +606,7 @@ const DEFAULTS: Settings = {
   cellSpan: false,
   loading: false,
   fillHandle: false,
+  touch: false,
   headerAlign: 'follow',
   autoHeight: false,
   verticalAlign: 'unset',
@@ -737,6 +741,7 @@ const BUSINESS_SETTINGS: Settings = {
   columnGroups: true,
   totalRow: true,
   fillHandle: true,
+  touch: true,
   find: true,
   trackChanges: true,
   standardContextMenu: true,
@@ -953,6 +958,7 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.richCopy ? ['  copyFormat="rich"'] : []),
     ...(s.copyHeaders ? ['  copyHeaders'] : []),
     ...(s.fillHandle ? ['  fillHandle'] : []),
+    ...(s.touch ? ['  touch'] : []),
     ...(s.pagination ? ['  pagination'] : []),
     ...(s.headerFilters === 'operators' ? ['  headerFilters={{ operators: true }}'] : s.headerFilters === 'on' ? ['  headerFilters'] : []),
     ...(s.filterConditions ? ['  filterConditions={2}'] : []),
@@ -1496,6 +1502,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       copyFormat={settings.richCopy ? 'rich' : undefined}
       copyHeaders={settings.copyHeaders}
       fillHandle={settings.fillHandle}
+      touch={settings.touch}
       pasteFillsSelection={settings.pasteFillsSelection}
       activeCellFollows={settings.activeCellFollows}
       enableRowSelection={settings.enableRowSelection}
@@ -2269,6 +2276,7 @@ export function Playground() {
           <Toggle name={t('列の名前の行もコピー', 'Copy column headers')} prop="copyHeaders" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
           <Toggle name={t('印刷(表の中の Ctrl+P)', 'Print (Ctrl+P in the grid)')} prop="printShortcut" checked={settings.printShortcut} onChange={(v) => set('printShortcut', v)} />
           <Toggle name={t('フィルハンドル', 'Fill handle')} prop="fillHandle" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
+          <Toggle name={t('タッチ操作(スマホの指)', 'Touch (fingers on a phone)')} prop="touch" checked={settings.touch} onChange={(v) => set('touch', v)} />
           <Toggle
             name={t('範囲いっぱいに貼る', 'Paste fills the selection')}
             prop="pasteFillsSelection"

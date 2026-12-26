@@ -43,14 +43,12 @@ import {
 import type { FillRequest } from '../logic/fillSeries';
 import { isViewCellEditable } from '../utils/permissions';
 import {
-  AUTO_SCROLL_ACTIVATION_DISTANCE,
   AUTO_SCROLL_EDGE_THRESHOLD,
-  AUTO_SCROLL_STEP,
   computeNextScrollPosition,
-  hasPointerLeftActivationRadius,
-  resolveAutoScrollAxisDirection,
+  createAutoScrollGate,
   resolveTopAutoScrollStart,
   resolveScrollContentBox,
+  type AutoScrollGate,
 } from '../logic/autoScrollGeometry';
 import { resolveElementScale } from '../logic/elementScale';
 import { beginEscapeCancelableDrag } from './escapeClaimController';
@@ -60,6 +58,7 @@ import {
   restoreGridFocus,
 } from './popoverSupport';
 import { getActiveElement } from '../utils/shadowDom';
+import type { FillPointer } from '../logic/fillTooltip';
 import { getSelectableRowCount } from '../logic/newRow';
 import { formatCellText } from '../logic/cellText';
 import { valueText } from '../utils/valueText';
@@ -137,6 +136,9 @@ export type FillHandlePointerEvent = {
   timeStamp: number;
   // ハンドルの要素(見えている四角の矩形でダブルクリックを判定します。無ければ判定しない)。
   currentTarget?: EventTarget | null;
+  // 追加(タッチの操作 touch): 指で引くつまみ(controllers/touchController)から始めたときの、指の位置から「つまみが指している点」を
+  //   引いた差。埋める先のセルの判定からだけ引きます(ツールチップと端の自動スクロールは指の位置)。ダブルクリックの判定はしません。
+  touchOffset?: { x: number; y: number };
   preventDefault: () => void;
   // 変更(見直し): 呼びません(開いているポップオーバーの外側クリック判定へ届かせるため)。型の互換で残しています。
   stopPropagation?: () => void;
@@ -148,7 +150,7 @@ export type FillHandleController<T extends object> = {
   getSnapshot: () => FillHandleSnapshot;
   // ドラッグ中のポインタ位置(ツールチップ用。ドラッグしていないときは null)。
   subscribePointer: (listener: () => void) => () => void;
-  getPointerSnapshot: () => { x: number; y: number } | null;
+  getPointerSnapshot: () => FillPointer | null;
   handlePointerDown: (event: FillHandlePointerEvent) => void;
   // ハンドルのダブルクリック(左隣 / 右隣の列に値が続くところまで下へ)。押下の間隔でも判定します。
   handleDoubleClick: () => void;
@@ -252,11 +254,12 @@ type FillRecord<T extends object> = {
 
 type SeenRowKeys = { startRow: number; keys: readonly (GridRowKey | undefined)[] };
 const NO_ROW_KEYS: SeenRowKeys = { startRow: 0, keys: [] };
+const NO_OFFSET = { x: 0, y: 0 };
 
 export const createFillHandleController = <T extends object,>(): FillHandleController<T> => {
   let args: FillHandleControllerArgs<T> | null = null;
   const store = createValueStore<FillHandleSnapshot>(IDLE);
-  const pointerStore = createValueStore<{ x: number; y: number } | null>(null);
+  const pointerStore = createValueStore<FillPointer | null>(null);
   const menuPanel: { current: HTMLDivElement | null } = { current: null };
   const chipElement: { current: HTMLButtonElement | null } = { current: null };
   let record: FillRecord<T> | null = null;
@@ -269,12 +272,14 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     source: FillRange;
     activeCell: CellCoord | null;
     origin: { x: number; y: number };
+    offset: { x: number; y: number };
     // 見えている四角を押したか(ダブルクリックの 1 回目にできるか)。
     onSquare: boolean;
     pointer: { x: number; y: number };
     toggled: boolean;
     target: FillTarget | null;
-    armed: boolean;
+    // 自動スクロールは、引いた向きにだけ始めます(見えている端のセルから下へ引いて、右の列へ書かないように)。
+    autoScroll: AutoScrollGate;
     rafId: number | null;
     cleanup: () => void;
     // 追加(2.8.1 / 総点検 V3-04): 元の範囲と、埋める範囲のいちばん遠い行のキー(引いている間に行が動いたらやめる)。
@@ -380,7 +385,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       return;
     }
     const bounds = resolveFillColumnBounds(args.columns);
-    const cell = args.hitTest(drag.pointer.x, drag.pointer.y);
+    const cell = args.hitTest(drag.pointer.x - drag.offset.x, drag.pointer.y - drag.offset.y);
     if (bounds === null || cell === null) {
       return;
     }
@@ -406,12 +411,6 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     if (!scrollElement) {
       return;
     }
-    if (!active.armed) {
-      if (!hasPointerLeftActivationRadius(active.origin, active.pointer, AUTO_SCROLL_ACTIVATION_DISTANCE)) {
-        return;
-      }
-      active.armed = true;
-    }
     const rect = scrollElement.getBoundingClientRect();
     const scale = resolveElementScale(scrollElement, rect);
     const contentBox = resolveScrollContentBox({
@@ -423,21 +422,23 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       clientHeight: scrollElement.clientHeight,
       scale,
     });
+    const direction = active.autoScroll.resolve(active.pointer, {
+      x: { start: contentBox.left, end: contentBox.right },
+      y: {
+        start: resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
+        end: contentBox.bottom - (args.footerHeight ?? 0),
+      },
+    });
     const nextScrollTop = computeNextScrollPosition(
       scrollElement.scrollTop,
-      resolveAutoScrollAxisDirection(
-        active.pointer.y,
-        resolveTopAutoScrollStart(contentBox.top, (args.stickyTopHeight ?? 0) * scale.y, AUTO_SCROLL_EDGE_THRESHOLD),
-        contentBox.bottom - (args.footerHeight ?? 0),
-        AUTO_SCROLL_EDGE_THRESHOLD,
-      ),
-      AUTO_SCROLL_STEP,
+      direction.y,
+      active.autoScroll.step(),
       scrollElement.scrollHeight - scrollElement.clientHeight,
     );
     const nextScrollLeft = computeNextScrollPosition(
       scrollElement.scrollLeft,
-      resolveAutoScrollAxisDirection(active.pointer.x, contentBox.left, contentBox.right, AUTO_SCROLL_EDGE_THRESHOLD),
-      AUTO_SCROLL_STEP,
+      direction.x,
+      active.autoScroll.step(),
       scrollElement.scrollWidth - scrollElement.clientWidth,
     );
     if (nextScrollTop !== scrollElement.scrollTop || nextScrollLeft !== scrollElement.scrollLeft) {
@@ -785,7 +786,8 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     // 2 回目の押下(埋めずに離した直後・近い位置)はダブルクリック: 隣の列に合わせて下へ埋めます。
     const previousClick = lastClick;
     lastClick = null;
-    const onSquare = isPressOnVisibleSquare(event);
+    const isTouch = event.touchOffset !== undefined;
+    const onSquare = !isTouch && isPressOnVisibleSquare(event);
     if (
       previousClick !== null &&
       onSquare &&
@@ -806,7 +808,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       }
       drag.pointer = { x: nativeEvent.clientX, y: nativeEvent.clientY };
       drag.toggled = nativeEvent.ctrlKey || nativeEvent.metaKey;
-      pointerStore.setSnapshot(drag.pointer);
+      pointerStore.setSnapshot({ ...drag.pointer, isTouch });
       recomputeTarget();
     };
     const handleUp = (nativeEvent: PointerEvent) => {
@@ -858,11 +860,12 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       source,
       activeCell: args.activeCell,
       origin,
+      offset: event.touchOffset ?? NO_OFFSET,
       onSquare,
       pointer: origin,
       toggled: event.ctrlKey || event.metaKey,
       target: null,
-      armed: false,
+      autoScroll: createAutoScrollGate(origin, { isTouch }),
       rafId: null,
       cleanup: () => {
         window.removeEventListener('pointermove', handleMove);
@@ -874,8 +877,12 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
         releaseEscape();
       },
     };
-    pointerStore.setSnapshot(origin);
+    pointerStore.setSnapshot({ ...origin, isTouch });
     publishDrag();
+    // 追加(2.10.0 / タッチ操作): 指では、動いてから始まるので、始まったときの指の位置まで埋めます(速く引いて、次の移動が来ないまま離しても効く)。
+    if (isTouch) {
+      recomputeTarget();
+    }
     drag.rafId = requestAnimationFrame(autoScrollTick);
   };
 

@@ -28,6 +28,8 @@ export const dateEditorCalendarModule = /* @__PURE__ */ createLazyModule(() => i
 export const cellNoteEditorModule = /* @__PURE__ */ createLazyModule(() => import('./CellNoteEditor'));
 // 追加(1.21.0): 詳細フィルターの組み立ての画面(advancedFilter の機能がツールパネルの「フィルター」のタブで読む)。
 export const advancedFilterBuilderModule = /* @__PURE__ */ createLazyModule(() => import('./AdvancedFilterBuilder'));
+// 追加(2.10.0): タッチ操作のつまみ・長押しのメニュー(touch の機能が、指で触れる端末でだけ読む)。
+export const touchLayerModule = /* @__PURE__ */ createLazyModule(() => import('./TouchLayer'));
 
 export type ToolPanelViews = typeof import('./toolPanelViews');
 export type FilterPopoverViews = typeof import('./ColumnFilterPopover');
@@ -37,7 +39,7 @@ export type AdvancedFilterBuilderViews = typeof import('./AdvancedFilterBuilder'
 
 /**
  * 列フィルターポップオーバーとツールパネル、カレンダーの日付・日時のエディタのカレンダー、セルのメモの画面、詳細フィルターの
- * 組み立ての画面の部品を先に読み込みます。
+ * 組み立ての画面、タッチ操作(`touch`)の部品を先に読み込みます。
  * グリッドはマウント後に自動で先読みするため通常は呼ぶ必要はありません。テストでポップオーバーを開いた直後に
  * 同期で中身を確かめたいときは、`beforeAll` などで `await preloadGridPopups()` してください。
  */
@@ -48,6 +50,7 @@ export const preloadGridPopups = async (): Promise<void> => {
     dateEditorCalendarModule.load(),
     cellNoteEditorModule.load(),
     advancedFilterBuilderModule.load(),
+    touchLayerModule.load(),
   ]);
 };
 

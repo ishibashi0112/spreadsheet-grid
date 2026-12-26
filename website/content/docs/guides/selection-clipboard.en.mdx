@@ -28,7 +28,7 @@ The grid has two kinds of selection: the **cell range selection** that selects c
 | Hold `Ctrl` (`⌘` on Mac) and press | Adds a range and keeps the current ones (on by default since 2.0.0; `multiRangeSelection={false}` turns it off. [Multiple ranges](/en/docs/guides/multi-range-selection)) |
 
 - With `enableRangeSelection={false}`, only the pressed cell is selected (no ranges).
-- On touch devices, a tap selects a cell and a swipe scrolls (range selection isn't available).
+- On touch devices, a tap selects a cell and a swipe scrolls. To select a range, or to copy and paste with a long press, add `touch` to the table ([Touch](/en/docs/guides/touch)).
 - Read the selected range with the handle's `getSelection()`. It returns one of `{ type: 'cell', range }` / `{ type: 'row', startRow, endRow }` / `{ type: 'col', startCol, endCol }` / `null`, and positions are **view positions** after sorting and filtering. The data of the rows in the range is `getSelectedRows()`.
 - To select from code, use `selectCell(viewRowIndex, colIndex)` / `selectRange(range)` / `clearSelection()`. They don't move focus, so call `focus()` too if you want the grid to receive keys next. To get positions from row keys or column keys, use `getViewRowIndex(rowKey)` / `getColIndex(columnKey)`.
 - There is no prop that notifies selection changes. Changes of the active cell come through [`onActiveCellChange`](/en/docs/guides/cell-events), and `ctx.selection` in your own bars (`renderTopBar` / `renderBottomBar`) holds the current range.

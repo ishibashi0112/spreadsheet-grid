@@ -37,6 +37,7 @@ export const LAZY_FEATURE_NAMES = [
   'print',
   'standardContextMenu',
   'cellNotes',
+  'touch',
   'conditionalFormat',
   'autoHeight',
   'rowHeights',
@@ -92,6 +93,7 @@ export type LazyFeatureNeedProps = {
   getContextMenuItems?: unknown;
   cellNotes?: unknown;
   onCellNotesChange?: unknown;
+  touch?: boolean | undefined;
   autoHeight?: boolean | undefined;
   getRowHeight?: unknown;
   labelRow?: unknown;
@@ -140,9 +142,13 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   // ハンドルの print() は呼ばれたときに読む(入口が受ける)。ここは Ctrl+P の印刷だけ。
   print: (props) => props.printShortcut === true,
   // getContextMenuItems は標準の項目の名前を返せるので、自分の項目の表でも使うとみなす(戻り値は描く前に分からない)。
+  //   タッチ操作(touch)の長押しのメニューの切り取り・コピー・貼り付け・消すも、中身は標準の項目。
   standardContextMenu: (props) =>
-    props.enableContextMenu === 'standard' || (props.enableContextMenu === true && props.getContextMenuItems !== undefined),
+    props.enableContextMenu === 'standard' ||
+    (props.enableContextMenu === true && props.getContextMenuItems !== undefined) ||
+    props.touch === true,
   cellNotes: (props) => props.cellNotes !== undefined || props.onCellNotesChange !== undefined,
+  touch: (props) => props.touch === true,
   conditionalFormat: (props) => props.columns.some((column) => column.conditionalFormat !== undefined),
   autoHeight: (props) => props.autoHeight === true,
   rowHeights: (props) => props.getRowHeight !== undefined,
@@ -152,8 +158,8 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   treeData: (props) => props.treeData !== undefined || props.onTreeRowOpenChange !== undefined,
   fillHandle: (props) => isSet(props.fillHandle),
   rowDrag: (props) => props.enableRowDrag === true,
-  // 標準の項目('standard')もメニューの窓はこの機能。
-  contextMenu: (props) => isSet(props.enableContextMenu),
+  // 標準の項目('standard')もメニューの窓はこの機能。タッチ操作(touch)の長押しのメニューも、開閉はこの機能。
+  contextMenu: (props) => isSet(props.enableContextMenu) || props.touch === true,
   serverSide: (props) => props.dataSource != null,
 };
 
@@ -194,6 +200,7 @@ const BACKGROUND_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new Se
   'dateTimeEditors',
   'print',
   'standardContextMenu',
+  'touch',
   'fillHandle',
   'contextMenu',
 ]);

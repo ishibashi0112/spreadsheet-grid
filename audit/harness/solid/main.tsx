@@ -391,6 +391,7 @@ const win = window as unknown as Window & {
   __grid2: SpreadsheetGridHandle<Row> | null;
   __rows: () => Row[];
   __setRows: (rows: Row[]) => void;
+  __preloadPopups: () => Promise<void>;
   __setProps: (patch: Partial<Props> | ((p: Partial<Props>) => Partial<Props>)) => void | Promise<void>;
   __getProps: () => Partial<Props>;
   __setColumns: (cols: GridColumn<Row>[]) => void;
@@ -463,6 +464,31 @@ const contextItems = (p: ContextMenuParams) => {
   ];
 };
 
+type NestedRow = { id: number; a: string; b: string };
+const NESTED_COLUMNS: GridColumn<NestedRow>[] = [
+  { key: 'a', title: 'A', width: 120, editor: { type: 'text' } },
+  { key: 'b', title: 'B', width: 120, editor: { type: 'text' } },
+];
+const makeNestedRows = (): NestedRow[] => Array.from({ length: 5 }, (_, id) => ({ id, a: `a${id}`, b: `b${id}` }));
+
+function NestedGrid() {
+  const [rows, setRows] = createSignal(makeNestedRows());
+  return (
+    <div data-testid="nested" style="padding: 6px">
+      <SpreadsheetGrid<NestedRow>
+        rows={rows()}
+        columns={NESTED_COLUMNS}
+        onRowsChange={setRows}
+        rowKeyGetter={(row) => row.id}
+        height={200}
+        touch
+        fillHandle
+        enableContextMenu="standard"
+      />
+    </div>
+  );
+}
+
 function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
   const which = hostProps.which;
   const [rows, setRowsState] = createSignal<Row[]>(scenario === 'ssrm' || scenario === 'empty' ? [] : makeRows(n, which));
@@ -488,6 +514,8 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
   if (which === 1) {
     win.__rows = () => rows();
     win.__setRows = (r) => setRowsState(() => r);
+    // 後から読むポップアップとタッチの部品を先に読む(t-touch が、読み終わる前に押さないように待つ)。
+    win.__preloadPopups = () => gridEntry.preloadGridPopups();
     win.__setProps = (patch) => {
       setProps(typeof patch === 'function' ? patch(currentOverrides) : patch);
       return afterSetProps(lazyEntry, () => currentOverrides.loading === true);
@@ -525,7 +553,10 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
         : undefined;
   const scenarioProps = ((): Partial<Props> => {
     const sp: Partial<Props> = {};
-    if (scenario === 'detail') {
+    // ?nested=1 = 展開行の中に、タッチ操作を書いた別の表を置く(2.10.0)。
+    if (scenario === 'detail' && params.get('nested') === '1') {
+      sp.detailRow = { render: () => <NestedGrid />, height: 230 };
+    } else if (scenario === 'detail') {
       sp.detailRow = {
         render: ({ row }) => (
           <div data-testid="detail-card" style="padding: 8px">

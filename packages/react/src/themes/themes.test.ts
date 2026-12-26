@@ -63,6 +63,7 @@ const PRESET_KEPT = [
   '--ssg-save-failed',
   '--ssg-fill-line',
   '--ssg-fill-handle-ring',
+  '--ssg-touch-sheet-bg',
   '--ssg-refetch-bar',
   '--ssg-refetch-bar-track',
   // 寸法 / 影 / 動き

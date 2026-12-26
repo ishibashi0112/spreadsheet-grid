@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 import {
+  AUTO_SCROLL_STEP,
   clampClientYAboveFooter,
   clampClientYBelowHeader,
   computeNextScrollPosition,
-  hasPointerLeftActivationRadius,
+  createAutoScrollGate,
   resolveAutoScrollAxisDirection,
   resolveScrollContentBox,
   resolveTopAutoScrollStart,
@@ -89,33 +90,6 @@ describe('computeNextScrollPosition', () => {
   });
 });
 
-describe('hasPointerLeftActivationRadius', () => {
-  const origin = { x: 100, y: 100 };
-
-  it('起点から activationDistance 未満なら false(押しただけ/手ブレでは発動しない)', () => {
-    expect(
-      hasPointerLeftActivationRadius(origin, { x: 100, y: 100 }, 6),
-    ).toBe(false);
-    // 距離 5(3-4-5 の直角三角形)。
-    expect(
-      hasPointerLeftActivationRadius(origin, { x: 103, y: 104 }, 6),
-    ).toBe(false);
-  });
-
-  it('activationDistance ちょうど以上なら true', () => {
-    expect(
-      hasPointerLeftActivationRadius(origin, { x: 106, y: 100 }, 6),
-    ).toBe(true);
-    expect(
-      hasPointerLeftActivationRadius(origin, { x: 100, y: 94 }, 6),
-    ).toBe(true);
-    // 斜め移動(距離 ≒7.07)。
-    expect(
-      hasPointerLeftActivationRadius(origin, { x: 105, y: 105 }, 6),
-    ).toBe(true);
-  });
-});
-
 // 追加(合計行 3A): 合計行の上の clientY を本体の見えている最後の位置へ詰める(footerHeight 0 は素通し)。
 describe('clampClientYAboveFooter', () => {
   it('footerHeight 0 なら clientY をそのまま返す', () => {
@@ -147,5 +121,101 @@ describe('clampClientYBelowHeader / resolveTopAutoScrollStart(1.1.0 / 固定行)
     expect(resolveAutoScrollAxisDirection(126, start, 500, 24)).toBe(0);
     // 固定する高さが帯より狭くても始端はコンテンツ上端より上へ出さない
     expect(resolveTopAutoScrollStart(50, 10, 24)).toBe(50);
+  });
+});
+
+// 追加(2.10.0): 引いた向きにだけ始める(右端に見えているセルから真下へ引いて、横へも流れて別の列へ書いていた)。
+describe('createAutoScrollGate', () => {
+  const X = { start: 0, end: 400 };
+  const Y = { start: 0, end: 300 };
+  const both = { x: X, y: Y };
+
+  it('押しただけ・手ぶれ(6px 未満)では、帯の中でも始めない', () => {
+    const gate = createAutoScrollGate({ x: 390, y: 290 });
+    expect(gate.resolve({ x: 390, y: 290 }, both)).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 393, y: 294 }, both)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('右の帯の中から真下へ引くと、縦だけが流れる(揺れは見ない)', () => {
+    const gate = createAutoScrollGate({ x: 385, y: 100 });
+    expect(gate.resolve({ x: 386, y: 150 }, both)).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 393, y: 200 }, both)).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 393, y: 290 }, both)).toEqual({ x: 0, y: 1 });
+  });
+
+  it('下の帯の中から真横へ引くと、横だけが流れる', () => {
+    const gate = createAutoScrollGate({ x: 100, y: 285 });
+    expect(gate.resolve({ x: 390, y: 288 }, both)).toEqual({ x: 1, y: 0 });
+  });
+
+  it('帯の中から端の向きへ引けば始まる(6px 以上)', () => {
+    const gate = createAutoScrollGate({ x: 380, y: 100 });
+    expect(gate.resolve({ x: 385, y: 100 }, both)).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 386, y: 100 }, both)).toEqual({ x: 1, y: 0 });
+  });
+
+  it('帯の外から入ったときは、すぐ始まる(これまでと同じ)', () => {
+    const gate = createAutoScrollGate({ x: 200, y: 150 });
+    expect(gate.resolve({ x: 380, y: 280 }, both)).toEqual({ x: 1, y: 1 });
+    const back = createAutoScrollGate({ x: 200, y: 150 });
+    expect(back.resolve({ x: 20, y: 20 }, both)).toEqual({ x: -1, y: -1 });
+  });
+
+  it('端の行を反対の向きへ引き始めても、逆へは流れない', () => {
+    const gate = createAutoScrollGate({ x: 100, y: 290 });
+    expect(gate.resolve({ x: 100, y: 280 }, { x: null, y: Y })).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 100, y: 278 }, { x: null, y: Y })).toEqual({ x: 0, y: 0 });
+    // 戻って端の向きへ動けば始まる(いちばん内側にいた所から測る)。
+    expect(gate.resolve({ x: 100, y: 285 }, { x: null, y: Y })).toEqual({ x: 0, y: 1 });
+  });
+
+  it('もう片方の軸へ長く引いていても、端まで動かせば(それより先が無い)始まる', () => {
+    const gate = createAutoScrollGate({ x: 390, y: 20 });
+    expect(gate.resolve({ x: 397, y: 260 }, both)).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 398, y: 260 }, both)).toEqual({ x: 1, y: 0 });
+  });
+
+  it('一度始めた向きは、帯を出て戻るとすぐ始まる', () => {
+    const gate = createAutoScrollGate({ x: 200, y: 100 });
+    expect(gate.resolve({ x: 200, y: 290 }, both)).toEqual({ x: 0, y: 1 });
+    expect(gate.resolve({ x: 200, y: 270 }, both)).toEqual({ x: 0, y: 0 });
+    expect(gate.resolve({ x: 200, y: 277 }, both)).toEqual({ x: 0, y: 1 });
+  });
+
+  it('流さない軸(列の選択・行の選択)は null', () => {
+    const gate = createAutoScrollGate({ x: 200, y: 100 });
+    expect(gate.resolve({ x: 395, y: 295 }, { x: X, y: null })).toEqual({ x: 1, y: 0 });
+    // 流さない軸へ動いた長さは揺れの判定に使わない(列見出しから下へ大きく離れて引いてもよい)。
+    const narrow = createAutoScrollGate({ x: 380, y: 0 });
+    expect(narrow.resolve({ x: 387, y: 280 }, { x: X, y: null })).toEqual({ x: 1, y: 0 });
+  });
+
+  it('指は弧を描くので、横への揺れを 24px まで見ない', () => {
+    const mouse = createAutoScrollGate({ x: 378, y: 20 });
+    expect(mouse.resolve({ x: 393, y: 200 }, both).x).toBe(1);
+    const finger = createAutoScrollGate({ x: 378, y: 20 }, { isTouch: true });
+    expect(finger.resolve({ x: 393, y: 200 }, both).x).toBe(0);
+  });
+
+  it('マウスの速さは今までどおり、指はゆっくり始めて 1.2 秒で同じ速さになる', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    try {
+      const mouse = createAutoScrollGate({ x: 200, y: 100 });
+      mouse.resolve({ x: 200, y: 290 }, both);
+      expect(mouse.step()).toBe(AUTO_SCROLL_STEP);
+      const finger = createAutoScrollGate({ x: 200, y: 100 }, { isTouch: true });
+      finger.resolve({ x: 200, y: 290 }, both);
+      expect(finger.step()).toBe(5);
+      now.mockReturnValue(1600);
+      expect(finger.step()).toBeCloseTo(11.5);
+      now.mockReturnValue(9000);
+      expect(finger.step()).toBe(AUTO_SCROLL_STEP);
+      // 帯から出たら、次はまたゆっくり。
+      finger.resolve({ x: 200, y: 200 }, both);
+      finger.resolve({ x: 200, y: 290 }, both);
+      expect(finger.step()).toBe(5);
+    } finally {
+      now.mockRestore();
+    }
   });
 });

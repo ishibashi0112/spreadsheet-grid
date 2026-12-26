@@ -42,7 +42,7 @@ export const useGridPointerInteractions = <T extends object,>(args: UseGridPoint
   return {
     // 追加(フィルハンドル 1A): ヒットテスト(フィルハンドルのドラッグが使う)。
     getCellCoordFromClientPoint: controller.getCellCoordFromClientPoint,
-    updateSelectionFromPointer: controller.updateSelectionFromPointer,
+    handleGridPointerMove: controller.handleGridPointerMove,
     handleCellPointerDown: controller.handleCellPointerDown,
     handleCellDoubleClick: controller.handleCellDoubleClick,
     handleCellPointerEnter: controller.handleCellPointerEnter,
@@ -52,6 +52,9 @@ export const useGridPointerInteractions = <T extends object,>(args: UseGridPoint
     handleColumnHeaderPointerDown: controller.handleColumnHeaderPointerDown,
     // 追加(1.6.0 / 列見出しの多段化): グループの見出しを押したとき(中の列をまとめて選ぶ)。
     handleColumnGroupHeaderPointerDown: controller.handleColumnGroupHeaderPointerDown,
+    startHandleDrag: controller.startHandleDrag,
+    cancelPendingTouchTap: controller.cancelPendingTouchTap,
+    wasTouched: controller.wasTouched,
     handleColumnHeaderPointerEnter: controller.handleColumnHeaderPointerEnter,
   };
 };

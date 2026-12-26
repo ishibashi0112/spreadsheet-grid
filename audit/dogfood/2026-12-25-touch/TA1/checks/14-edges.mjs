@@ -1,0 +1,12 @@
+import { launch, open, sleep, diffRows, Report } from './lib.mjs'
+const R = new Report('14-edges'); const b = await launch()
+const H = async (s, n) => (await s.handles()).filter((x) => x.cls.includes('--' + n) && !/mark/.test(x.cls)).at(-1)
+for (const tab of ['east', 'west']) { console.log('-- 10 万行', tab); const s = await open(b, { query: '?rows=100000', tab }); const P = tab === 'east' ? 'E' : 'W'
+  await s.page.evaluate(([t, k]) => { const g = window.app[t].grid(); g.setCellValues([{ rowKey: k + 60000, columnKey: 'counted', value: 7 }]) }, [tab, P]); await s.show(P + 60007, 'counted'); let c = await s.cell(P + 60000, 'counted'); await s.tap(c.x, c.y); await sleep(500)
+  const base = await s.rows(); const f = await H(s, 'fill'); const t = await s.cell(P + 60003, 'counted'); await s.drag({ x: f.x, y: f.y }, { x: f.x, y: t.y }, { wait: 180, steps: 10 }); await sleep(500)
+  const d = diffRows(base, await s.rows()); R.check('6 万行目からのフィル', d.length === 3 && d.every((x) => x.endsWith('null→7')), d.join(' '))
+  const h = await H(s, 'end'); const top = (await s.scroll()).top; await s.send('touchStart', [{ x: h.x, y: h.y }]); for (let i = 1; i <= 8; i++) { await s.send('touchMove', [{ x: h.x, y: h.y + ((565 - h.y) * i) / 8 }]); await sleep(16) } await sleep(1200); const mid = (await s.scroll()).top; await s.send('touchEnd', []); await sleep(300); R.check('下の端で自動スクロール', mid > top, `${top}→${mid} ` + await s.selection()); await s.context.close() }
+{ console.log('-- 縦の端: 一番下に見えている行のつまみを横へ'); const s = await open(b, {}); for (const col of ['name', 'shelf']) { await s.page.evaluate(() => window.app.east.grid().setScrollPosition({ top: 0, left: 0 })); await sleep(200)
+  // 合計行のすぐ上に見える行
+  const tot = await s.page.evaluate(() => { const e = document.querySelector('.ssg-total-row, [class*=total-row]').getBoundingClientRect(); return e.top }); let k = null; for (let n = 3; n < 16; n++) { const c = await s.cell('E' + n, col); if (c && c.bottom <= tot + 2) k = n } const c = await s.cell('E' + k, col); await s.tap(c.x, c.y); await sleep(500); const h = await H(s, 'end'); const to = await s.cell('E' + k, 'stock'); const a = await s.scroll(); console.log('  行', k, '下端', c.bottom, '合計行', tot, 'つまみ', h.x, h.y); await s.drag({ x: h.x, y: h.y }, { x: Math.min(to?.x ?? 340, 340), y: h.y }, { steps: 12, holdEnd: 250 }); const z = await s.scroll(); console.log('   横へ引く: scroll', JSON.stringify(a), '→', JSON.stringify(z), await s.selection()) } await s.context.close() }
+R.end(); await b.close()

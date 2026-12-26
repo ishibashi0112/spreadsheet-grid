@@ -74,7 +74,7 @@ export function Inventory() {
 
 - `@ishibashi0112/spreadsheet-grid-solid` の `SpreadsheetGrid`: 全部入り。迷ったらこれ。
 - 同じ入口の `createSpreadsheetGrid`: 使う機能だけを入れる(React 版と違い `/lite` はなく、機能の部品も本体の入口から import します)。モジュールの先頭で 1 回だけ作ります。部品の名前は「キー + `Feature`」です(例: `{ ...standardFeatures, serverSide: serverSideFeature }`)。足りない機能は開発時に `console.warn` が名指しします。
-- `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid`(2.1.0 から): 全部入りと同じ props・ハンドル・型のまま、props が使う機能のコードだけを後から読み込みます(初期 JS 約 330KB → 約 211KB)。後から読む機能(検索・ページ送り・SSRM など)を使う表は、読み込むまで行の無い骨組みで `ref` も届きません。テストでは先に `await preloadGridFeatures()` し、`preloadGridPopups` も `/lazy` から import します。全部入りの入口と同じページで混ぜると共通部分が二重に入ります。
+- `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid`(2.1.0 から): 全部入りと同じ props・ハンドル・型のまま、props が使う機能のコードだけを後から読み込みます(初期 JS 約 342KB → 約 218KB)。後から読む機能(検索・ページ送り・SSRM など)を使う表は、読み込むまで行の無い骨組みで `ref` も届きません。テストでは先に `await preloadGridFeatures()` し、`preloadGridPopups` も `/lazy` から import します。全部入りの入口と同じページで混ぜると共通部分が二重に入ります。
 - `@ishibashi0112/spreadsheet-grid-solid/locales/en`: 英語の文言 `localeTextEn`。
 - `@ishibashi0112/spreadsheet-grid-solid/testing`: jsdom のテストで行と列を描画させる `installJsdomLayoutStubs()`。
 - `@ishibashi0112/spreadsheet-grid-solid/ai`: ことばで絞り込み(`GridAskBar` / `createGridAsk`。React 版の `useGridAsk` は `createGridAsk`)。`grid` はハンドルを返す関数 `grid={() => grid}` か signal で渡します。
@@ -126,6 +126,7 @@ export function Inventory() {
 | スクロール・選択・undo をコードから | 「命令的 API」 |
 | スクロールしている間に今の行の番号を見せる(`scrollHint`) | 「スクロール位置インジケーター(`scrollHint`)」 |
 | 選んだ範囲の右下の四角を引いて、続きの値やコピーで埋める(`fillHandle`) | 「フィルハンドル(`fillHandle`)」 |
+| スマホやタブレットの指で範囲を選ぶ・長押しでコピーと貼り付けのメニューを出す(`touch`) | 「タッチ操作(`touch`)」 |
 | 選んだ範囲の合計・平均・個数を下のバーに出す・止める(`showSelectionAggregates`) | 「選択範囲の集計(`showSelectionAggregates`)」 |
 | 行を消さずに文字を探す(`Ctrl+F`。`find` / `openFind`) | 「セル内検索(`find`)」 |
 | 検索バーで置換する・すべて置換する(`find={{ replace: true }}` / `replaceAll`) | 「検索と置換(`find.replace`)」 |

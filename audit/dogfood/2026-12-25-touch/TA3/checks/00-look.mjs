@@ -1,0 +1,11 @@
+import { launch, open, shot, cellAt, marks, bar, sheet, tapBtn, done, sel, sleep } from './lib.mjs'
+const b = await launch()
+const { page, f } = await open('tab=shift')
+console.log(await page.evaluate(() => document.querySelector('.ssg-body-cell')?.outerHTML.slice(0, 500)))
+await shot(page, 'shift-0')
+const c = await cellAt(page, 3, 'd1'); console.log('cell', c)
+await f.tap(c); console.log(await sel(page), await marks(page)); await shot(page, 'shift-1-tap')
+await f.press(c); console.log(await bar(page)); await shot(page, 'shift-2-bar')
+await tapBtn(page, f, 'ほかの操作', '.ssg-touch-bar'); await sleep(400); console.log(await sheet(page)); await shot(page, 'shift-3-sheet')
+console.log(page.msgs)
+await done(b)

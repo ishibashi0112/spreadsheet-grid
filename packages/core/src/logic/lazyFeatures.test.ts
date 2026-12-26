@@ -60,6 +60,9 @@ describe('resolveNeededLazyFeatures', () => {
     // 自分の項目の表は、getContextMenuItems が標準の項目の名前を返せるので読む。
     expect(needs({ enableContextMenu: true })).toEqual(['contextMenu']);
     expect(needs({ enableContextMenu: true, getContextMenuItems: () => [] })).toEqual(['standardContextMenu', 'contextMenu']);
+    // タッチ操作: 長押しのメニューの開閉は contextMenu、切り取り・コピー・貼り付け・消すの中身は標準の項目。
+    expect(needs({ touch: true })).toEqual(['standardContextMenu', 'touch', 'contextMenu']);
+    expect(needs({ touch: false })).toEqual([]);
     expect(needs({ onCellNotesChange: () => {} })).toEqual(['cellNotes']);
     expect(needs({ autoHeight: true, getRowHeight: () => 40 })).toEqual(['autoHeight', 'rowHeights']);
     expect(needs({ labelRow: {} })).toEqual(['labelRow']);
@@ -145,7 +148,7 @@ describe('待ち方と読み直し', () => {
 
   it('最初の描画に関係しない機能だけなら待たず、エディタの機能の間だけ編集を始めさせない', () => {
     expect(resolveLazyFeatureWait([])).toEqual({ blocked: false, editPaused: false, findPending: false });
-    expect(resolveLazyFeatureWait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'print'])).toEqual({
+    expect(resolveLazyFeatureWait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'touch', 'print'])).toEqual({
       blocked: false,
       editPaused: false,
       findPending: true,

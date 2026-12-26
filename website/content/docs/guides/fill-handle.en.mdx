@@ -88,6 +88,8 @@ Dragging up / left continues in reverse (`1, 2, 3` dragged up gives `0, -1 …`.
 - **serverSide**: it writes back through `dataSource.updateRows` (optimistic updates and rollback on failure are the same as editing). Rows not loaded aren't written, and columns / rows whose original range includes rows not loaded aren't filled. There is no undo / redo. Choosing again with the button writes over the rows as they are at that time, so cells that the re-choice doesn't write because of a `validate` reject keep the value from the first fill.
 - **Keyboard**: the handle is a pointer-only part (hidden from assistive technology). With the keyboard, copy / paste does the same. In the button's menu, ↑ / ↓ move, and `Escape` / `Tab` close.
 
+On phones and tablets, add `touch` to the table as well to get a finger-sized handle at the bottom left of the range ([Touch](/en/docs/guides/touch)).
+
 ## Changing the look
 
 | Target | Class / CSS variable |

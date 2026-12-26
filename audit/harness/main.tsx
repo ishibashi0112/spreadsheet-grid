@@ -406,6 +406,31 @@ function baseColumnsWithoutWide(): GridColumn<Row>[] {
   }));
 }
 
+type NestedRow = { id: number; a: string; b: string };
+const NESTED_COLUMNS: GridColumn<NestedRow>[] = [
+  { key: 'a', title: 'A', width: 120, editor: { type: 'text' } },
+  { key: 'b', title: 'B', width: 120, editor: { type: 'text' } },
+];
+const makeNestedRows = (): NestedRow[] => Array.from({ length: 5 }, (_, id) => ({ id, a: `a${id}`, b: `b${id}` }));
+
+function NestedGrid() {
+  const [rows, setRows] = useState(makeNestedRows);
+  return (
+    <div data-testid="nested" style={{ padding: 6 }}>
+      <SpreadsheetGrid<NestedRow>
+        rows={rows}
+        columns={NESTED_COLUMNS}
+        onRowsChange={setRows}
+        rowKeyGetter={(row) => row.id}
+        height={200}
+        touch
+        fillHandle
+        enableContextMenu="standard"
+      />
+    </div>
+  );
+}
+
 function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetGridProps<Row>> }) {
   const ref = useRef<SpreadsheetGridHandle<Row>>(null);
   const [rows, setRowsState] = useState<Row[]>(() => (scenario === 'ssrm' || scenario === 'empty' ? [] : makeRows(n, which)));
@@ -437,6 +462,8 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
       window.__grid = ref.current;
       window.__rows = () => rowsRef.current;
       window.__setRows = (r) => setRowsState(r);
+      // 後から読むポップアップとタッチの部品を先に読む(t-touch が、読み終わる前に押さないように待つ)。
+      window.__preloadPopups = () => gridEntry.preloadGridPopups();
       window.__setProps = (patch) => {
         setProps((p) => ({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }));
         return afterSetProps('preloadGridFeatures' in gridEntry, () => propsRef.current?.loading === true);
@@ -468,7 +495,10 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
   if (scenario === 'grouping') {
     scenarioProps.columns = columns.map((c) => (c.key === 'category' || c.key === 'status' ? { ...c, rowGroup: true } : c));
   }
-  if (scenario === 'detail') {
+  // ?nested=1 = 展開行の中に、タッチ操作を書いた別の表を置く(2.10.0)。
+  if (scenario === 'detail' && params.get('nested') === '1') {
+    scenarioProps.detailRow = { render: () => <NestedGrid />, height: 230 };
+  } else if (scenario === 'detail') {
     scenarioProps.detailRow = {
       render: ({ row }) => (
         <div data-testid="detail-card" style={{ padding: 8 }}>

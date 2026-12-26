@@ -22,6 +22,8 @@ const INERT_FILL_HANDLE: FillHandleFeatureResult = {
   filling: false,
   renderLayer: () => null,
   renderPortals: () => null,
+  startFill: null,
+  fillTarget: null,
 };
 
 const inertFillHandleFeature: GridShellFeatures['fillHandle'] = {
@@ -66,6 +68,8 @@ const inertColumnAutosizeFeature: GridShellFeatures['columnAutosize'] = {
 const INERT_CONTEXT_MENU = {
   isContextMenuOpen: false,
   openContextMenu: () => {},
+  contextMenuState: null,
+  contextMenuRef: { current: null },
   contextMenuParams: null,
   closeContextMenu: () => {},
   renderContextMenuPopover: () => null,

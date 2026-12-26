@@ -98,6 +98,8 @@ description: 表計算ソフトと同じ右クリックの項目(切り取り・
 />
 ```
 
+`getContextMenuItems` を呼ぶのは、メニューを開くときの 1 回です。開いている間に行が増えたり並び替わったりすることがあるので、`onSelect` では開いたときの `params.target.rowKey` で行を探します(`rowIndex` や、押した時点のアクティブセルは別の行を指すことがあります)。
+
 名前は 1 つずつ並べてもかまいません(型は `GridContextMenuItemName`)。表で使えない名前は何も出さず、続いた区切りと端の区切りは詰めます。
 
 ```tsx
@@ -153,3 +155,7 @@ const Grid = createSpreadsheetGrid({
   features: { ...standardFeatures, contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature },
 });
 ```
+
+## スマホやタブレットの長押し
+
+表に `touch` を書くと、セルの長押しで同じ項目を出します。切り取り・コピー・貼り付け・消すは選択のすぐ上か下の小さなバーに、残りの項目は下からのシートに並びます。マウスの右クリックの動きは変わりません。詳しくは [タッチ操作](/docs/guides/touch) を参照してください。

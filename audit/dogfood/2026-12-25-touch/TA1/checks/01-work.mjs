@@ -1,0 +1,81 @@
+// 指だけで棚卸しの仕事を 1 周(東 = 全部入り / 西 = /lazy)
+import { launch, open, sleep, diffRows, Report, devices } from './lib.mjs'
+const tab = process.argv[2] ?? 'east', dev = process.argv[3] ?? 'iPhone 13', w = process.argv[4]
+const P = tab === 'east' ? 'E' : 'W'
+const R = new Report(`01-work ${tab} ${dev} ${w ?? ''}`)
+const b = await launch()
+const s = await open(b, { tab, device: devices[dev], ...(w ? { viewport: { width: +w, height: 568 } } : {}) })
+const base = await s.rows()
+// 選ぶ → 右下のつまみで広げる
+let c = await s.show(P + 3, 'stock')
+await s.tap(c.x, c.y); await sleep(500)
+R.check('タップで 1 セル選択', (await s.selection()) === '{"start":{"row":2,"col":3},"end":{"row":2,"col":3}}', await s.selection())
+let h = (await s.handles()).find((x) => x.cls.includes('handle--end'))
+let t = await s.cell(P + 6, 'stock')
+await s.drag({ x: h.x, y: h.y }, { x: t.x, y: t.y })
+R.check('右下のつまみで 4 行へ', (await s.selection()) === '{"start":{"row":2,"col":3},"end":{"row":5,"col":3}}', await s.selection())
+// 端の自動スクロール
+h = (await s.handles()).find((x) => x.cls.includes('handle--end'))
+const sc0 = await s.scroll()
+const foot = await s.rect('.screen:last-of-type .ssg-scroll-container')
+await s.drag({ x: h.x, y: h.y }, { x: h.x - 20, y: foot.bottom - 45 }, { holdEnd: 1200 })
+const sel2 = JSON.parse(await s.selection())
+const sc1 = await s.scroll()
+R.check('端で自動スクロールして範囲が伸びる', sel2.end.row > 15 && sc1.top > sc0.top, JSON.stringify([sel2, sc0, sc1]))
+await s.shot(`01-${tab}-autoscroll`)
+// 逆に縮める: 左上へ戻して 3〜6 行
+await s.page.evaluate((x) => window.app[x].grid().scrollToTop(), tab); await sleep(300)
+c = await s.show(P + 3, 'stock'); await s.tap(c.x, c.y); await sleep(400)
+h = (await s.handles()).find((x) => x.cls.includes('handle--end')); t = await s.cell(P + 6, 'stock')
+await s.drag({ x: h.x, y: h.y }, { x: t.x, y: t.y })
+// 範囲の中を長押し → コピー
+c = await s.cell(P + 5, 'stock')
+await s.longPress(c.x, c.y)
+R.check('範囲の中の長押しは範囲のまま', (await s.selection()) === '{"start":{"row":2,"col":3},"end":{"row":5,"col":3}}', await s.selection())
+await s.pressBar('コピー')
+R.check('コピーの中身', (await s.clip()).trim().split(/\r?\n/).join(',') === base.slice(2, 6).map((r) => r.stock).join(','), JSON.stringify(await s.clip()))
+R.check('ここまで値は変わらない', diffRows(base, await s.rows()).length === 0)
+// 「数えた数」の 3 行目へ貼り付け
+c = await s.show(P + 3, 'counted'); await s.longPress(c.x, c.y)
+await s.shot(`01-${tab}-bar-counted`)
+await s.pressBar('貼り付け'); await sleep(300)
+let d = diffRows(base, await s.rows())
+R.check('数えた数へ 4 セル貼り付け', d.length === 4 && [3, 4, 5, 6].every((n) => d.includes(`${P}${n}.counted: null→${base[n - 1].stock}`)), d.join(' '))
+await s.shot(`01-${tab}-pasted`)
+R.check('未保存 4 セル', (await s.page.getByTestId('message').last().innerText()).includes('4 セル'), await s.page.getByTestId('message').last().innerText())
+// シートから元に戻す
+c = await s.cell(P + 4, 'counted'); await s.longPress(c.x, c.y); await s.pressBar('ほかの操作'); await sleep(300)
+await s.pressSheet('元に戻す')
+d = diffRows(base, await s.rows())
+R.check('シートの元に戻すで貼り付けが戻る', d.length === 0, d.join(' '))
+R.check('シートは閉じている?', (await s.sheet()) === null, (await s.sheet()) ? '開いたまま' : '閉')
+if (await s.sheet()) { const x = (await s.sheet()).items.find((i) => i.t === '閉じる'); await s.tap(x.x, x.y); await sleep(400) }
+// ダブルタップで編集 → 打つ → 別のセルを押して確定
+c = await s.cell(P + 4, 'counted'); await s.doubleTap(c.x, c.y)
+const act = await s.page.evaluate(() => { const e = document.activeElement; return { tag: e.tagName, type: e.type, im: e.inputMode, fs: getComputedStyle(e).fontSize } })
+R.check('ダブルタップで数の入力欄', act.tag === 'INPUT', JSON.stringify(act))
+await s.shot(`01-${tab}-edit`)
+await s.page.keyboard.type('29')
+c = await s.cell(P + 7, 'counted'); await s.tap(c.x, c.y); await sleep(300)
+d = diffRows(base, await s.rows())
+R.check('打って別のセルを押すと確定', d.join() === `${P}4.counted: null→29`, d.join())
+// 消す
+c = await s.cell(P + 4, 'counted'); await s.longPress(c.x, c.y); await s.pressBar('消す'); await sleep(200)
+d = diffRows(base, await s.rows())
+R.check('消す', d.length === 0, d.join())
+// アプリのバーの元に戻す × 2
+await s.page.getByRole('button', { name: '元に戻す' }).last().tap(); await sleep(200)
+d = diffRows(base, await s.rows()); R.check('アプリの元に戻す 1 回で 29 が戻る', d.join() === `${P}4.counted: null→29`, d.join())
+// 保存
+await s.page.getByTestId('save').last().tap(); await sleep(700)
+R.check('保存', (await s.page.getByTestId('message').last().innerText()).includes('1 行を保存'), await s.page.getByTestId('message').last().innerText())
+// 切り取り → 貼り付け
+c = await s.cell(P + 4, 'counted'); await s.longPress(c.x, c.y); await s.pressBar('切り取り')
+await s.shot(`01-${tab}-cut`)
+c = await s.cell(P + 9, 'counted'); await s.longPress(c.x, c.y); await s.pressBar('貼り付け'); await sleep(300)
+d = diffRows(base, await s.rows()); R.check('切り取り → 貼り付けで移る', d.join() === `${P}9.counted: null→29`, d.join())
+// 確認(チェックボックス)
+c = await s.show(P + 3, 'checked'); await s.tap(c.x, c.y); await sleep(250)
+d = diffRows(base, await s.rows()); R.check('チェックボックスを押すと入る', d.some((x) => x.startsWith(`${P}3.checked`)), d.join())
+R.check('例外・警告なし', s.errors.length === 0, s.errors.join(' | ').slice(0, 500))
+R.end(); await b.close()

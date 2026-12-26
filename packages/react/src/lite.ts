@@ -41,6 +41,7 @@ export { printFeature } from './features/print';
 export { contextMenuFeature } from './features/contextMenu';
 export { standardContextMenuFeature } from './features/standardContextMenu';
 export { cellNotesFeature } from './features/cellNotes';
+export { touchFeature } from './features/touch';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { selectionAggregatesFeature } from './features/selectionAggregates';
 export { motionExtrasFeature } from './features/motionExtras';
