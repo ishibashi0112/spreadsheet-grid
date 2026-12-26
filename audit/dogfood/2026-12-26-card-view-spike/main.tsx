@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import { SpreadsheetGrid as Grid, type GridCardViewOptions, type GridColumn, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import { columns, makeRows, type Item } from './data';
 import './app.css';
 
@@ -8,11 +8,6 @@ const query = new URLSearchParams(location.search);
 const scenario = query.get('s') ?? 'stock';
 // 触れる見本では、カードの間は表のバーの代わりに検索だけの欄を出す(前からある renderTopBar の口)。?bar=grid で表のバーのまま。
 const ownBar = query.get('bar') !== 'grid';
-// 試作の口は公開の型に無いので、ここだけで型を足す。
-type Card = { row: Item; text: (key: string) => string; cell: (key: string) => ReactNode; unsavedCount: number };
-type SpikeProps = { view: 'table' | 'cards'; cardView: { cardHeight?: number; title?: string; subtitle?: string[]; value?: string; renderCard?: (card: Card) => ReactNode; fields?: string[][]; form?: 'grid' | 'screen' } };
-const Grid = SpreadsheetGrid as unknown as (props: ComponentProps<typeof SpreadsheetGrid<Item>> & SpikeProps) => ReactNode;
-
 const extraColumns: GridColumn<Item>[] = [
   { key: 'time', title: '時刻', width: 90, editor: { type: 'time' } },
   { key: 'tags', title: '札', width: 140, editor: { type: 'select', multiple: true, options: ['急ぎ', '割れ物', '要確認'].map((value) => ({ value, label: value })) } },
@@ -46,13 +41,17 @@ function App() {
     [],
   );
   (window as unknown as Record<string, unknown>).spike = { grid, setView, setForm, getRows: () => rows };
-  const cardView: SpikeProps['cardView'] = {
+  const cardView: GridCardViewOptions<Item> = {
     title: 'name', subtitle: ['shelf', 'id'], value: 'count', form,
-    fields: [['count', 'ok', 'date'], ['shelf', 'kind', 'memo', ...(scenario === 'editors' ? ['time', 'tags', 'color'] : [])], ['book', 'diff', 'id']],
+    fields: [
+      { columns: ['count', 'ok', 'date'] },
+      { title: '置き場所', columns: ['shelf', 'kind', 'memo', ...(scenario === 'editors' ? ['time', 'tags', 'color'] : [])] },
+      { title: '帳簿', columns: ['book', 'diff', 'id'] },
+    ],
     cardHeight: 76,
     ...(look === 'own'
       ? {
-          renderCard: ({ row, cell, text }: Card) => (
+          renderCard: ({ row, cell, text }) => (
             <span className="stock-card">
               <span className={`stock-state${row.ok ? ' done' : ''}`} aria-label={row.ok ? '確認済み' : '未確認'}>{row.ok ? '✓' : ''}</span>
               <span className="stock-main"><strong>{cell('name')}</strong><small>{cell('shelf')} ／ 帳簿 {text('book')}</small></span>
@@ -87,6 +86,7 @@ function App() {
         onRowsChange={(next) => setRows((all) => { const by = new Map(next.map((row) => [row.id, row])); return all.map((row) => by.get(row.id) ?? row); })}
         height="100%"
         touch
+        theme={query.get('dark') === '1' ? 'dark' : undefined}
         enableGlobalFilter
         showTopBarSummary={!ownBar}
         showBottomBar={!ownBar || view === 'table'}

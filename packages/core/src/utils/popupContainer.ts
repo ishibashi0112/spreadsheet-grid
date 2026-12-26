@@ -30,7 +30,7 @@ export type { GridPopupContainer };
 const POPUP_HOST_SELECTOR = 'dialog, [popover], [aria-modal="true"], [role="dialog"], [role="alertdialog"]';
 // グリッドのポップアップの root です(この中の要素のツールチップは、そのポップアップと同じ場所へ)。
 const POPUP_ROOT_SELECTOR =
-  '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover, .ssg-popover, .ssg-touch-panel';
+  '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover, .ssg-popover, .ssg-touch-panel, .ssg-card-form';
 
 const isElementNode = (value: unknown): value is HTMLElement =>
   typeof value === 'object' && value !== null && (value as { nodeType?: unknown }).nodeType === 1;

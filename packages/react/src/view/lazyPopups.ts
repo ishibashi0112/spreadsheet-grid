@@ -30,7 +30,7 @@ export const cellNoteEditorModule = /* @__PURE__ */ createLazyModule(() => impor
 export const advancedFilterBuilderModule = /* @__PURE__ */ createLazyModule(() => import('./AdvancedFilterBuilder'));
 // 追加(2.10.0): タッチ操作のつまみ・長押しのメニュー(touch の機能が、指で触れる端末でだけ読む)。
 export const touchLayerModule = /* @__PURE__ */ createLazyModule(() => import('./TouchLayer'));
-// 試作(カード表示): 1 件の編集画面(カードの一覧を描いたら暇なときに読む)。
+// 追加(2.10.0 / カード表示): 1 件の編集画面(カードの一覧を描いたら暇なときに読む)。
 export const cardFormModule = /* @__PURE__ */ createLazyModule(() => import('./CardForm'));
 
 export type ToolPanelViews = typeof import('./toolPanelViews');

@@ -3,10 +3,12 @@
 //   - フォーカス: 開いたら題名へ、Tab は画面の中で回る、Enter で次の欄へ、小さな画面(候補・確かめ・自分の部品)を閉じたら元の欄へ。
 //   - iPhone の Safari はソフトキーボードが出ても画面に固定した箱の高さを縮めないので、見えている高さに合わせる(下のボタンを隠さない)。
 //   要素は印で探します: 題名 data-ssg-card-title / 欄 data-ssg-card-field="列のキー" / 小さな画面 data-ssg-card-panel /
-//   スクロールする所 data-ssg-card-body / 下の大きなボタン data-ssg-card-main。
+//   小さな画面の下になる所 data-ssg-card-screen / スクロールする所 data-ssg-card-body / 下の大きなボタン data-ssg-card-main / 候補の行 data-ssg-card-option /
+//   小さな画面を開いたときにフォーカスする所 data-ssg-card-autofocus。
 import { isImeComposingKeyEvent } from '../logic/domGuards';
 import { listTabbable, resolveFocusWrapTarget } from '../logic/focusCycle';
 import { getActiveElement } from '../utils/shadowDom';
+import { isEscapePreventedInside } from './escapeClaimController';
 import { createSwipeBackController } from './swipeBackController';
 
 export type CardFormSurfaceArgs = {
@@ -121,6 +123,9 @@ export const createCardFormSurface = () => {
     }
   };
 
+  // 候補を選ぶ画面・確かめの画面が開いている間、下の画面は押せず、読み上げもされないようにします(React 18 は inert を知らないので DOM で)。
+  const syncInert = () => find('[data-ssg-card-screen]')?.toggleAttribute('inert', panel === 'picker' || panel === 'asking');
+
   const enterPanel = () => {
     const opened = find('[data-ssg-card-panel]');
     if (!opened) {
@@ -149,8 +154,13 @@ export const createCardFormSurface = () => {
     if (next.panel !== panel) {
       panel = next.panel;
       if (panel !== null) {
+        // フォーカスを移してから下を inert にする(先にすると body へ落ちる)。
         enterPanel();
-      } else if (pending === null) {
+        syncInert();
+      } else {
+        syncInert();
+      }
+      if (panel === null && pending === null) {
         // 題名などから開いていたら、題名へ(先頭へはスクロールしない)。
         if (returnTo === null || !focusField(returnTo)) {
           focusTitle();
@@ -159,11 +169,26 @@ export const createCardFormSurface = () => {
     }
     if (panel === null) {
       applyPending();
-      // フォーカスのあった欄やボタンが描き直しで消えたら、題名へ戻します(キーがページへ抜けない)。
-      const active = getActiveElement(element);
-      if (active === null || active === element.ownerDocument.body) {
+    }
+    // フォーカスのあった欄やボタンが描き直しで消えたら、題名(小さな画面ではその画面)へ戻します(キーがページへ抜けない)。
+    const active = getActiveElement(element);
+    if (active === null || active === element.ownerDocument.body) {
+      if (panel === null) {
         focusTitle();
+      } else {
+        focusQuietly(find('[data-ssg-card-panel]'));
       }
+    }
+  };
+
+  // 右側に開いたときの、残りの暗い所(CSS の ::before)を押したら戻ります。
+  const handleClick = (event: MouseEvent) => {
+    if (element === null || event.target !== element) {
+      return;
+    }
+    const { left, right } = element.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right) {
+      args?.onBack();
     }
   };
 
@@ -174,8 +199,39 @@ export const createCardFormSurface = () => {
     }
   };
 
+  // 候補を選ぶ画面のキー: ↑ / ↓ で候補を移り、Enter / Space で選ぶ。検索の欄の Enter は、打った文字で絞った先頭の候補を選びます
+  //   (何も打っていないときと、候補を取りに行っている間は選ばない)。
+  const handlePickerKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || element === null) {
+      return;
+    }
+    const options = Array.from(element.querySelectorAll<HTMLElement>('[data-ssg-card-option]'));
+    const target = event.target as HTMLElement | null;
+    const at = target === null ? -1 : options.indexOf(target);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const next = event.key === 'ArrowDown' ? options[at + 1] : (options[at - 1] ?? find('[data-ssg-card-autofocus]'));
+      if (next !== undefined && next !== null) {
+        event.preventDefault();
+        next.focus();
+      }
+      return;
+    }
+    if (event.key === 'Enter' || (event.key === ' ' && at >= 0)) {
+      if (at >= 0) {
+        event.preventDefault();
+        options[at]?.click();
+      } else if (target?.tagName === 'INPUT') {
+        event.preventDefault();
+        if ((target as HTMLInputElement).value.trim() !== '' && find('[data-ssg-card-panel] [aria-busy="true"]') === null) {
+          options[0]?.click();
+        }
+      }
+    }
+  };
+
   const detach = () => {
     element?.removeEventListener('focusin', handleFocusIn);
+    element?.removeEventListener('click', handleClick);
     releaseViewport?.();
     releaseViewport = null;
     watcher?.destroy();
@@ -194,6 +250,7 @@ export const createCardFormSurface = () => {
       detach();
       element = next;
       next.addEventListener('focusin', handleFocusIn);
+      next.addEventListener('click', handleClick);
       // 右から左の言語では、画面も左から入ります。
       next.style.setProperty('--ssg-card-form-from', getComputedStyle(next).direction === 'rtl' ? '-100%' : '100%');
       swipe.attach(next);
@@ -207,7 +264,8 @@ export const createCardFormSurface = () => {
         return;
       }
       if (event.key === 'Escape') {
-        if (!event.defaultPrevented) {
+        // グリッドが「使う」と印を付けた Escape は preventDefault 済みなので、中の部品が先に使ったかを専用の判定で見ます。
+        if (!isEscapePreventedInside(event)) {
           event.preventDefault();
           args.onBack();
         }
@@ -219,6 +277,10 @@ export const createCardFormSurface = () => {
           event.preventDefault();
           target.focus();
         }
+        return;
+      }
+      if (panel === 'picker') {
+        handlePickerKey(event);
         return;
       }
       if (event.key !== 'Enter' || event.defaultPrevented || event.altKey || event.shiftKey || panel !== null) {

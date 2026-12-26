@@ -24,7 +24,7 @@
      追加(ことばで絞り込み): 入口 /ai の GridAskBar(.ssg-ask)もグリッドの外に置くため、同じリストに入れます。
      追加(DevBI の報告): .ssg-token-probe は、ポップアップへ表のトークンを写すとき(core utils/portalTokens)に既定値を
      読むための見えない要素です(内部。利用側は書かない)。themes/*.css の並びにも同じく入れます。 */
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-select-editor-popover, .ssg-touch-panel, [data-grid-drag-ghost], .ssg-tooltip, .ssg-ask, .ssg-token-probe) {
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-select-editor-popover, .ssg-touch-panel, .ssg-card-form--screen, [data-grid-drag-ghost], .ssg-tooltip, .ssg-ask, .ssg-token-probe) {
     /* ネイティブ UI(スクロールバー / select 等)の描画をテーマへ揃えます(TH-DK-2)。
        ダーク時は .ssg-theme-dark 側で dark に切替。:where のため利用側上書きが常に勝ちます。 */
     color-scheme: light;
@@ -486,10 +486,10 @@
      描画が食い違っていました。ルート/ポータル(popover / menu)配下を一律 border-box に固定して
      環境差を排除します。:where(特異度 0)なので、利用側が明示した box-sizing はそのまま勝ちます。
      注記: 擬似要素は :is()/:where() の引数に書けないため、::before / ::after は外側に付けます。 */
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask),
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask) :where(*),
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask) :where(*)::before,
-  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-tooltip, .ssg-ask) :where(*)::after {
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-card-form, .ssg-tooltip, .ssg-ask),
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-card-form, .ssg-tooltip, .ssg-ask) :where(*),
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-card-form, .ssg-tooltip, .ssg-ask) :where(*)::before,
+  :where(.ssg-root, .ssg-popover, .ssg-menu-panel, .ssg-filter-popover, .ssg-touch-panel, .ssg-card-form, .ssg-tooltip, .ssg-ask) :where(*)::after {
     box-sizing: border-box;
   }
 
@@ -7653,52 +7653,716 @@
       border: 1px solid CanvasText;
     }
   }
-/* ── 試作(カード表示 view="cards" 2026-12-26)── */
-.ssg-card-list { position: relative; overflow: clip; }
-.ssg-card, .ssg-card-group, .ssg-card-label { position: absolute; inset-inline: 0; top: 0; box-sizing: border-box; display: flex; align-items: stretch; border-bottom: 1px solid var(--ssg-line-strong); background: var(--ssg-cell-bg); color: var(--ssg-cell-text); }
-.ssg-card--active { box-shadow: inset 3px 0 0 var(--ssg-accent); }
-.ssg-card--checked { background: var(--ssg-row-selected-bg); }
-.ssg-card-check { flex: none; width: 22px; margin: 0 0 0 14px; accent-color: var(--ssg-accent); }
-.ssg-card-button { all: unset; box-sizing: border-box; position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ssg-card-button:active { background: var(--ssg-row-hover-bg); }
-.ssg-card-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.ssg-card-main strong { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ssg-card-main small { font-size: 13px; color: var(--ssg-panel-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ssg-card-main small > span + span { margin-inline-start: 12px; }
-.ssg-card-value { flex: none; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ssg-card-unsaved { position: absolute; top: 8px; left: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--ssg-unsaved-indicator); }
-.ssg-card-group, .ssg-card-label { align-items: center; background: var(--ssg-header-bg); font-weight: 600; padding-inline: 16px; }
-.ssg-card-group > button { all: unset; flex: 1; align-self: stretch; display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.ssg-card-group small { color: var(--ssg-panel-text-muted); font-weight: 400; }
-.ssg-card-skeleton { margin: auto 16px; height: 14px; width: 55%; border-radius: 4px; background: var(--ssg-header-bg); }
-.ssg-root:has(> .ssg-card-form--grid) { position: relative; }
-.ssg-card-form { z-index: 1000; display: flex; flex-direction: column; background: var(--ssg-header-bg); color: var(--ssg-cell-text); font-size: 16px; touch-action: pan-y pinch-zoom; box-shadow: 0 0 24px rgb(0 0 0 / 22%); animation: ssg-card-form-in var(--ssg-motion-base) var(--ssg-motion-ease); }
-@keyframes ssg-card-form-in { from { transform: translateX(100%); } }
-.ssg-card-form--grid { position: absolute; inset: 0; }
-.ssg-card-form--screen { position: fixed; inset: 0; }
-.ssg-card-form button { font: inherit; color: var(--ssg-accent); background: none; border: 0; min-height: 44px; cursor: pointer; }
-.ssg-card-form button:disabled { opacity: .35; }
-.ssg-card-form > header { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 4px 8px; background: var(--ssg-cell-bg); border-bottom: 1px solid var(--ssg-line-strong); font-variant-numeric: tabular-nums; }
-.ssg-card-form > header > button { justify-self: start; padding: 0 12px; }
-.ssg-card-form-fields { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
-.ssg-card-form-fields h2 { font-size: 22px; margin: 16px 4px 8px; outline: none; }
-.ssg-card-form-group { background: var(--ssg-cell-bg); border-radius: 10px; margin-top: 16px; overflow: hidden; }
-.ssg-card-form-group > * + * { border-top: 1px solid var(--ssg-line-strong); }
-.ssg-card-field { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 2px 14px; }
-.ssg-card-field > :first-child { flex: 0 0 34%; color: var(--ssg-panel-text-muted); font-size: 15px; }
-.ssg-card-field--changed > :first-child { color: var(--ssg-accent); }
-.ssg-card-field > :nth-child(2) { flex: 1; min-width: 0; text-align: end; }
-.ssg-card-field input:not([type='checkbox']), .ssg-card-field select, .ssg-card-field textarea { box-sizing: border-box; font: inherit; color: inherit; background: none; border: 0; min-height: 44px; width: 100%; text-align: end; }
-/* 入力欄は自分が横にスクロールする箱なので、親の touch-action が効かない。付けないと、打っている欄を右へ払ったときに
-   ブラウザの「前のページへ戻る」が動いて打ちかけが消える(Chromium で確認)。 */
-.ssg-card-field input, .ssg-card-field select, .ssg-card-field textarea { touch-action: pan-y pinch-zoom; }
-.ssg-card-field input[type='checkbox'] { flex: none; margin-inline-start: auto; width: 24px; height: 24px; accent-color: var(--ssg-accent); }
-.ssg-card-error, .ssg-card-mark { margin: 0; padding: 0 14px 10px; font-size: 14px; color: var(--ssg-invalid); }
-.ssg-card-form > footer { flex: none; display: flex; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--ssg-cell-bg); border-top: 1px solid var(--ssg-line-strong); }
-.ssg-card-form button.ssg-card-form-previous { flex: none; width: 104px; min-height: 50px; border-radius: 12px; background: color-mix(in srgb, var(--ssg-accent) 12%, var(--ssg-cell-bg)); font-weight: 600; }
-.ssg-card-form button.ssg-card-form-main { flex: 1; min-height: 50px; border-radius: 12px; background: var(--ssg-accent); color: #fff; font-weight: 600; }
-.ssg-card-ask { position: absolute; inset: 0; display: grid; align-items: end; padding: 12px; background: rgb(0 0 0 / 35%); }
-.ssg-card-ask > div { display: grid; background: var(--ssg-cell-bg); border-radius: 14px; text-align: center; padding-bottom: env(safe-area-inset-bottom); }
-.ssg-card-ask button { min-height: 52px; border-top: 1px solid var(--ssg-line-strong); }
-.ssg-card-form .ssg-card-ask-save { font-weight: 600; }
-.ssg-card-form .ssg-card-ask-discard { color: #d70015; }
+
+  /* ───────────────────────────────────────────────────────────────────────────────────────────────
+     追加(2.10.0 / カード表示 view="cards"): スマホなど幅の狭い画面で、行を 1 枚のカードで見せる一覧と、1 件の編集画面です。
+     - 一覧: カードの箱(.ssg-card)の下に押すボタン(.ssg-card-button)を敷き、中身(.ssg-card-content)は上に重ねます。中身は
+       クリックを通し、利用側が置いたボタン・リンク・入力欄だけが受けます(押す所が入れ子にならない)。
+     - 編集画面(.ssg-card-form): 右から滑って入ります。画面いっぱい(--screen)はポータル、表の枠の中(--grid)は表の根の中に描きます。
+       幅が 700px 以上あるときは右側に 440px で開き、残りは暗くします(押すと戻る)。
+     ─────────────────────────────────────────────────────────────────────────────────────────────── */
+  .ssg-card-list {
+    position: relative;
+    overflow: clip;
+  }
+  .ssg-card {
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    border-bottom: 1px solid var(--ssg-line-strong);
+    background-color: var(--ssg-cell-bg);
+    color: var(--ssg-cell-text);
+    line-height: 1.35;
+  }
+  .ssg-card--group {
+    background-color: var(--ssg-group-row-bg);
+  }
+  .ssg-card--label {
+    background-color: var(--ssg-label-row-bg);
+    color: var(--ssg-label-row-text);
+  }
+  .ssg-card--checked {
+    background-color: var(--ssg-row-selected-bg);
+  }
+  /* アクティブなカード(キーボードで動く所。編集画面から戻ったときに、どれを見ていたかも分かる)。 */
+  .ssg-card--active::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 3px;
+    background-color: var(--ssg-accent);
+    pointer-events: none;
+  }
+  .ssg-card--removed .ssg-card-content {
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+  .ssg-card--unmatched .ssg-card-content {
+    color: var(--ssg-tree-unmatched-text);
+  }
+  .ssg-card-check {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    height: 100%;
+    margin-inline-end: -12px;
+    cursor: pointer;
+  }
+  .ssg-card-check > input {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--ssg-accent);
+    cursor: pointer;
+  }
+  .ssg-card-cell,
+  .ssg-card-group-cell,
+  .ssg-card-label-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .ssg-card-label-cell {
+    padding-inline: 16px;
+    font-weight: 600;
+  }
+  .ssg-card-button {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ssg-card-button:active {
+    background-color: var(--ssg-row-hover-bg);
+  }
+  @media (hover: hover) {
+    .ssg-card-button:hover {
+      background-color: var(--ssg-row-hover-bg);
+    }
+  }
+  .ssg-card-content {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding-inline: 16px;
+    pointer-events: none;
+  }
+  .ssg-card-content :is(a[href], button, select, textarea, [contenteditable='true']),
+  .ssg-card-content input:not(:disabled) {
+    pointer-events: auto;
+  }
+  .ssg-card-main {
+    display: grid;
+    flex: 1 1 0;
+    gap: 3px;
+    min-width: 0;
+  }
+  .ssg-card-title,
+  .ssg-card-line {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ssg-card-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .ssg-card-line {
+    font-size: 13px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-line > * + * {
+    margin-inline-start: 12px;
+  }
+  .ssg-card-value {
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ssg-card-unsaved {
+    position: absolute;
+    top: 8px;
+    inset-inline-start: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--ssg-unsaved-indicator);
+    pointer-events: none;
+  }
+  .ssg-card-group-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .ssg-card-group-cell small {
+    font-size: 13px;
+    color: var(--ssg-panel-text-muted);
+  }
+  /* 開閉の印(閉じているときは行の向き、開いているときは下)。 */
+  .ssg-card-group-mark {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 2px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+    transition: transform var(--ssg-motion-fast) var(--ssg-motion-ease);
+  }
+  .ssg-card-group-mark:dir(rtl) {
+    transform: rotate(135deg);
+  }
+  .ssg-card-group-mark.ssg-card-group-mark--open {
+    transform: rotate(45deg);
+  }
+  .ssg-card-skeleton {
+    width: 55%;
+    height: 14px;
+    margin-inline: 16px;
+    border-radius: 4px;
+    background-color: var(--ssg-header-bg);
+  }
+
+  /* カードのときの上部バーと下部バー(指で押せる大きさ。検索の欄は 1 段目いっぱいに)。 */
+  .ssg-root--cards > .ssg-bar--top > .ssg-bar-container {
+    gap: 8px;
+    padding: 10px 16px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-input-group {
+    order: -1;
+    flex: 1 0 100%;
+    max-width: none;
+    min-height: 44px;
+    padding-inline: 12px 6px;
+    border-radius: 10px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-input {
+    font-size: 16px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-input-icon > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-input-clear {
+    width: 36px;
+    height: 36px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-group {
+    gap: 8px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-chip {
+    max-width: 100%;
+    font-size: 14px;
+  }
+  .ssg-root--cards > .ssg-bar--top .ssg-bar-chip--action {
+    display: block;
+    min-height: 40px;
+    padding-inline: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 10px;
+    background-color: var(--ssg-cell-bg);
+    color: var(--ssg-accent);
+    touch-action: manipulation;
+  }
+  .ssg-root--cards > .ssg-bar--bottom > .ssg-bar-container {
+    padding-inline: 16px;
+  }
+  .ssg-root--cards > .ssg-bar--bottom .ssg-bar-chip {
+    font-size: 13px;
+    padding-inline: 0 6px;
+  }
+
+  /* 編集画面。 */
+  .ssg-root:has(> .ssg-card-form--grid) {
+    position: relative;
+    overflow: clip;
+  }
+  @keyframes ssg-card-form-in {
+    from {
+      transform: translateX(var(--ssg-card-form-from, 100%));
+    }
+  }
+  .ssg-card-form {
+    z-index: 1000;
+    inset-block: 0;
+    inset-inline-end: 0;
+    /* 置いた所の幅が 700px より狭ければいっぱいに、広ければ右側に 440px。 */
+    width: min(100%, max(440px, (700px - 100%) * 9999));
+    background-color: var(--ssg-header-bg);
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.22);
+    color: var(--ssg-cell-text);
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.4;
+    outline: none;
+    pointer-events: auto;
+    /* 右へ払うと一覧へ戻る(core controllers/swipeBackController)。横の動きはブラウザに渡しません。 */
+    touch-action: pan-y pinch-zoom;
+    animation: ssg-card-form-in var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .ssg-card-form--screen {
+    position: fixed;
+  }
+  .ssg-card-form--grid {
+    position: absolute;
+  }
+  /* 右側に開いたときの残り(いっぱいに開いたときは画面の外)。 */
+  .ssg-card-form::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    width: 9999px;
+    background-color: rgba(0, 0, 0, 0.28);
+  }
+  .ssg-card-form-screen,
+  .ssg-card-picker {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background-color: var(--ssg-header-bg);
+  }
+  .ssg-card-picker {
+    position: absolute;
+    inset: 0;
+    outline: none;
+    animation: ssg-card-form-in var(--ssg-motion-base) cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* 自分のボタンだけを整えます(利用側の button への指定が残らないように)。custom エディタの中のボタンは変えません。 */
+  .ssg-card-form-back,
+  .ssg-card-form-previous,
+  .ssg-card-form-main,
+  .ssg-card-field-open,
+  .ssg-card-ask-save,
+  .ssg-card-ask-discard,
+  .ssg-card-ask-keep,
+  .ssg-card-picker-free,
+  .ssg-card-picker-retry {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ssg-accent);
+    font: inherit;
+    letter-spacing: normal;
+    text-shadow: none;
+    text-transform: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ssg-card-form-previous:disabled,
+  .ssg-card-form-main:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .ssg-card-form :is(button, select, input[type='checkbox'], [role='option']):focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: -2px;
+  }
+  .ssg-card-form-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    flex: none;
+    min-height: 52px;
+    padding: 4px 8px;
+    padding-top: calc(4px + env(safe-area-inset-top));
+    border-bottom: 1px solid var(--ssg-line-strong);
+    background-color: var(--ssg-cell-bg);
+    font-variant-numeric: tabular-nums;
+  }
+  .ssg-card-form-back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .ssg-card-form-back-icon,
+  .ssg-card-field-chevron {
+    flex: none;
+    width: auto;
+    height: 18px;
+  }
+  .ssg-card-field-chevron {
+    height: 12px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-form-back-icon:dir(rtl),
+  .ssg-card-field-chevron:dir(rtl) {
+    transform: scaleX(-1);
+  }
+  .ssg-card-form-fields {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0 16px 16px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .ssg-card-form-title {
+    margin: 16px 4px 0;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    outline: none;
+  }
+  .ssg-card-form-note {
+    margin: 10px 4px 0;
+    font-size: 14px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-form-note--error {
+    color: var(--ssg-invalid);
+  }
+  .ssg-card-form-group {
+    margin-top: 16px;
+  }
+  .ssg-card-form-group-title {
+    margin: 22px 14px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-form-group-fields {
+    overflow: hidden;
+    border-radius: 10px;
+    background-color: var(--ssg-cell-bg);
+  }
+  .ssg-card-field {
+    display: grid;
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    min-height: 48px;
+    padding: 2px 14px;
+  }
+  .ssg-card-field + .ssg-card-field {
+    border-top: 1px solid var(--ssg-line-strong);
+  }
+  .ssg-card-field:focus-within {
+    background-color: color-mix(in srgb, var(--ssg-accent) 8%, var(--ssg-cell-bg));
+  }
+  .ssg-card-field-label {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--ssg-panel-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .ssg-card-field--changed > .ssg-card-field-label {
+    color: var(--ssg-accent);
+  }
+  .ssg-card-field--invalid > .ssg-card-field-label,
+  .ssg-card-field-message {
+    color: var(--ssg-invalid);
+  }
+  .ssg-card-field-message {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-bottom: 10px;
+    font-size: 14px;
+  }
+  .ssg-card-field-value {
+    min-width: 0;
+    padding-block: 8px;
+    text-align: end;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .ssg-card-field--readonly > .ssg-card-field-value {
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-field > :is(input:not([type='checkbox']), select, textarea) {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    color: inherit;
+    /* iPhone の Safari は 16px より小さい入力欄を押すとページを拡大します。 */
+    font: inherit;
+    text-align: end;
+  }
+  .ssg-card-field > select {
+    text-align-last: end;
+    cursor: pointer;
+  }
+  .ssg-card-field > select > option {
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+  }
+  .ssg-card-field > :is(input:not([type='checkbox']), textarea):focus {
+    outline: none;
+  }
+  .ssg-card-field > input::-webkit-date-and-time-value {
+    text-align: end;
+  }
+  .ssg-card-field > input::-webkit-datetime-edit {
+    display: flex;
+    justify-content: flex-end;
+  }
+  /* 入力欄は自分が横にスクロールする箱なので、親の touch-action が効きません。付けないと、打っている欄を右へ払ったときに
+     ブラウザの「前のページへ戻る」が動いて打ちかけが消えます(Chromium で確認)。 */
+  .ssg-card-form :is(input, select, textarea) {
+    touch-action: pan-y pinch-zoom;
+  }
+  .ssg-card-field > input[type='checkbox'] {
+    justify-self: end;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--ssg-accent);
+    cursor: pointer;
+  }
+  .ssg-card-field--multiline {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 10px;
+  }
+  .ssg-card-field--multiline > textarea {
+    padding-block: 6px;
+    text-align: start;
+    resize: vertical;
+  }
+  .ssg-card-field-open {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0;
+    color: inherit;
+    text-align: end;
+  }
+  .ssg-card-field-custom {
+    position: relative;
+    min-width: 0;
+    min-height: 36px;
+    text-align: end;
+  }
+  .ssg-card-form-footer {
+    display: flex;
+    flex: none;
+    gap: 10px;
+    padding: 10px 16px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--ssg-line-strong);
+    background-color: var(--ssg-cell-bg);
+  }
+  .ssg-card-form-previous,
+  .ssg-card-form-main {
+    min-height: 50px;
+    border-radius: 12px;
+    font-weight: 600;
+  }
+  .ssg-card-form-previous {
+    flex: none;
+    min-width: 104px;
+    background-color: color-mix(in srgb, var(--ssg-accent) 12%, var(--ssg-cell-bg));
+  }
+  .ssg-card-form-main {
+    flex: 1 1 0;
+    background-color: var(--ssg-accent);
+    color: var(--ssg-panel-accent-contrast);
+  }
+
+  /* 直した欄があるまま戻るときの確かめ。 */
+  .ssg-card-ask {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-items: end;
+    padding: 12px;
+    background-color: rgba(0, 0, 0, 0.35);
+  }
+  .ssg-card-ask-panel {
+    display: grid;
+    margin-bottom: env(safe-area-inset-bottom);
+    overflow: hidden;
+    border-radius: 14px;
+    background-color: var(--ssg-cell-bg);
+    text-align: center;
+    outline: none;
+  }
+  .ssg-card-ask-panel > p {
+    margin: 0;
+    padding: 18px 16px;
+  }
+  .ssg-card-ask-panel > button {
+    min-height: 52px;
+    border-top: 1px solid var(--ssg-line-strong);
+  }
+  .ssg-card-ask-save {
+    font-weight: 600;
+  }
+  .ssg-card-ask-discard {
+    color: var(--ssg-danger);
+  }
+
+  /* 候補を選ぶ画面。 */
+  .ssg-card-picker-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .ssg-card-picker-search {
+    flex: none;
+    padding: 10px 16px;
+  }
+  .ssg-card-picker-search > input {
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--ssg-line-strong);
+    border-radius: 10px;
+    background-color: var(--ssg-cell-bg);
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+  }
+  .ssg-card-picker-search > input:focus {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: -1px;
+  }
+  .ssg-card-picker-scroller {
+    flex: 1 1 0;
+    min-height: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .ssg-card-picker-free {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    border-block: 1px solid var(--ssg-line-strong);
+    background-color: var(--ssg-cell-bg);
+    text-align: start;
+  }
+  .ssg-card-picker-status {
+    margin: 0;
+    padding: 14px 16px;
+    font-size: 15px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-picker-status--error {
+    color: var(--ssg-invalid);
+  }
+  .ssg-card-picker-list {
+    position: relative;
+    background-color: var(--ssg-cell-bg);
+  }
+  .ssg-card-picker-option {
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-inline: 16px;
+    border-bottom: 1px solid var(--ssg-line-strong);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ssg-card-picker-option:active {
+    background-color: var(--ssg-row-hover-bg);
+  }
+  .ssg-card-picker-label {
+    display: grid;
+    flex: 1 1 0;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .ssg-card-picker-label,
+  .ssg-card-picker-label > small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ssg-card-picker-label > small {
+    font-size: 12.5px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-card-picker-check {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-inline-start: auto;
+    color: var(--ssg-accent);
+  }
+  .ssg-card-picker-check > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ハイコントラスト(forced-colors)では地の色と影が消えるので、線でかたちを残します。 */
+  @media (forced-colors: active) {
+    .ssg-card--active::after,
+    .ssg-card-unsaved {
+      background-color: Highlight;
+    }
+    .ssg-card--checked {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .ssg-card-skeleton,
+    .ssg-card-form-group-fields,
+    .ssg-card-form-previous,
+    .ssg-card-form-main,
+    .ssg-card-ask-panel {
+      border: 1px solid CanvasText;
+    }
+    .ssg-card-form {
+      border-inline-start: 1px solid CanvasText;
+    }
+  }

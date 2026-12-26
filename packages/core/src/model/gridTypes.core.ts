@@ -4138,7 +4138,7 @@ export type GridLocaleText = {
   /** 開いている行が表から無くなったときの案内。 */
   cardRowGone: string;
   /** serverSide の保存に失敗したときの案内。 */
-  cardSaveFailed: GridLocaleTextTemplate<'title'>;
+  cardSaveFailed: GridLocaleTextTemplate<{ title: string }>;
   /** serverSide の取り直しが終わるのを待って保存するときの案内。 */
   cardSaveWaiting: string;
   /** 入 / 切の欄(checkbox のエディタ)を書けないときの「入」の文字。 */
@@ -4155,8 +4155,12 @@ export type GridLocaleText = {
   cardPickDone: string;
   /** 候補を選ぶ画面から編集画面へ戻るボタン。 */
   cardPickBack: string;
+  /** 候補を選ぶ画面で、候補を取っている間の案内(`loadOptions`)。 */
+  cardPickLoading: string;
   /** 候補を選ぶ画面で、候補を取れなかったときの案内(`loadOptions`)。 */
   cardPickFailed: string;
+  /** 候補を選ぶ画面で、検索に合う候補が無いときの案内。 */
+  cardPickNoMatch: string;
 };
 
 export type SpreadsheetGridDerivedSummary = {

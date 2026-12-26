@@ -32,6 +32,11 @@ export type GridFillValueParams<T extends object> = Core.GridFillValueParams<T, 
 export type CellStyleContext<T extends object> = Core.CellStyleContext<T, ReactGridTypes>;
 /** 条件付き書式(`GridColumn.conditionalFormat`)。`dataBar` / `colorScale` / `chips`。 */
 export type GridConditionalFormat<T extends object> = Core.GridConditionalFormat<T, ReactGridTypes>;
+// 追加(2.10.0 / カード表示)
+/** カード表示(`view="cards"`)の設定(`cardView` prop)。 */
+export type GridCardViewOptions<T extends object> = Core.GridCardViewOptions<T, ReactGridTypes>;
+/** `cardView.renderCard` へ渡るカード 1 枚の文脈。 */
+export type GridCardContext<T extends object> = Core.GridCardContext<T, ReactGridTypes>;
 export type HeaderRenderContext<T extends object> = Core.HeaderRenderContext<T, ReactGridTypes>;
 // 追加(1.6.0 / 列見出しの多段化)
 /** 列のグループ(`columnGroups` prop の要素)。各フィールドの説明は JSDoc と同梱の `API_REFERENCE.md`の「列のグループ」節。 */

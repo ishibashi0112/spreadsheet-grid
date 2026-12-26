@@ -28,6 +28,8 @@ type DefaultGridBottomBarProps = {
   diffChip?: ReactNode;
   // 追加(1.15.0 / 読み込み中): 件数の所に出す「読み込み中」(loading のとき。無ければ null = 件数)。
   loadingText?: string | null;
+  // 追加(2.10.0 / カード表示): カードの一覧の下に出すとき(件数・未保存・ページ送りだけ。番地・選択・集計・列の件数は出さない)。
+  cards?: boolean;
   // 追加(1.15.0 / ページ送り): 右端のページ送り(pagination のとき。無ければ出さない)。
   pager?: ReactNode;
 };
@@ -52,13 +54,14 @@ export function DefaultGridBottomBar({
   unsavedText = null,
   diffChip = null,
   loadingText = null,
+  cards = false,
   pager = null,
 }: DefaultGridBottomBarProps) {
   // 追加(1.8.0): 未保存の件数のチップ(件数のグループの後ろ。件数を出さないときは右のグループの先頭)。
   //   変更(1.13.0): 差分の表示のときは差分の件数と ▲ ▼ を同じ場所に出します。
   const unsavedChip =
     diffChip ?? (unsavedText !== null ? <span className="ssg-bar-chip ssg-bar-chip--unsaved">{unsavedText}</span> : null);
-  const aggregates = SelectionAggregates ? (
+  const aggregates = SelectionAggregates && !cards ? (
     <SelectionAggregates aggregates={selectionAggregates} trailing={!showCounts} localeTexts={localeTexts} />
   ) : null;
 
@@ -71,29 +74,37 @@ export function DefaultGridBottomBar({
             <span className={cx('ssg-bar-chip', loadingText !== null && 'ssg-bar-chip--loading')}>
               {loadingText ?? derivedSummary.rowSummaryText}
             </span>
-            <span className="ssg-bar-chip">
-              {derivedSummary.columnSummaryText}
-            </span>
+            {cards ? null : (
+              <span className="ssg-bar-chip">
+                {derivedSummary.columnSummaryText}
+              </span>
+            )}
             {unsavedChip}
           </div>
         ) : null}
         {showCounts ? aggregates : null}
 
-        <div className="ssg-bar-group">
-          {showCounts || loadingText === null ? null : (
-            <span className="ssg-bar-chip ssg-bar-chip--loading">{loadingText}</span>
-          )}
-          {showCounts ? null : unsavedChip}
-          {/* 変更(段階 2 DU-18): 文言を localeText から(既定は「セル B3」「範囲 B3:D5」「9 セル / 3 行」「3 列」)。 */}
-          <span className="ssg-bar-chip">
-            {formatLocaleText(localeTexts.activeCell, { cell: derivedSummary.activeCellLabel })}
-          </span>
-          <span className="ssg-bar-chip">
-            {formatLocaleText(localeTexts.selection, { range: derivedSummary.selectionLabel })}
-          </span>
-          <span className="ssg-bar-chip">{derivedSummary.selectionStatsText}</span>
-          <span className="ssg-bar-chip">{derivedSummary.selectedColumnsText}</span>
-        </div>
+        {cards && showCounts ? null : (
+          <div className="ssg-bar-group">
+            {showCounts || loadingText === null ? null : (
+              <span className="ssg-bar-chip ssg-bar-chip--loading">{loadingText}</span>
+            )}
+            {showCounts ? null : unsavedChip}
+            {cards ? null : (
+              <>
+                {/* 変更(段階 2 DU-18): 文言を localeText から(既定は「セル B3」「範囲 B3:D5」「9 セル / 3 行」「3 列」)。 */}
+                <span className="ssg-bar-chip">
+                  {formatLocaleText(localeTexts.activeCell, { cell: derivedSummary.activeCellLabel })}
+                </span>
+                <span className="ssg-bar-chip">
+                  {formatLocaleText(localeTexts.selection, { range: derivedSummary.selectionLabel })}
+                </span>
+                <span className="ssg-bar-chip">{derivedSummary.selectionStatsText}</span>
+                <span className="ssg-bar-chip">{derivedSummary.selectedColumnsText}</span>
+              </>
+            )}
+          </div>
+        )}
         {showCounts ? null : aggregates}
         {pager}
       </div>

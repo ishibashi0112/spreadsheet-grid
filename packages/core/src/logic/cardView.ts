@@ -1,8 +1,12 @@
 // 追加(2.10.0 / カード表示 view="cards"): 一覧のカードに何を並べるかと、カードの間のキーの決まりです(純粋な計算。React 版と
 //   Solid 版の view/CardViewLayer とシェルが使う)。
-import type { GridCardViewOptions, GridColumn } from '../model/gridTypes.unbound';
+import type { GridTreeRow } from '../model/gridTypes.core';
+import type { GridCardViewOptions, GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
+import { formatCellText } from './cellText';
+import { isUnsavedCell, type UnsavedCells } from './changeTracking';
 import { isSyntheticColumnKey } from './detailRow';
+import { resolveSelectOptionRowHeight } from './selectEditorState';
 
 export const DEFAULT_CARD_HEIGHT = 76;
 // 表の本体の行の高さと同じ下限(押せる大きさ)。
@@ -10,6 +14,9 @@ export const MIN_CARD_HEIGHT = 44;
 
 export const resolveCardHeight = (cardHeight: number | undefined): number =>
   cardHeight !== undefined && Number.isFinite(cardHeight) ? Math.max(Math.round(cardHeight), MIN_CARD_HEIGHT) : DEFAULT_CARD_HEIGHT;
+
+// 候補を選ぶ画面の 1 行の高さ。表の一覧(optionHeight)より低くはせず、名前と説明の 2 行が入る高さから始めます。
+export const resolveCardOptionHeight = (optionHeight: number | undefined): number => Math.max(48, resolveSelectOptionRowHeight(optionHeight));
 
 export type CardColumn<T extends object> = { column: GridColumn<T>; colIndex: number };
 
@@ -45,37 +52,99 @@ export const resolveCardLayout = <T extends object,>(
   };
 };
 
-// 保存していないセルの数(trackChanges。originals = 列のキー → 保存済みの値)。
+// 列の値の文字(表のセルと同じ。ツリーの親の集計のある列は集計値)。見えていない列は空。
+export const resolveCardText = <T extends object,>(
+  entry: CardColumn<T> | undefined,
+  row: T,
+  treeRow: GridTreeRow | undefined,
+  separator: string,
+): string => {
+  if (entry === undefined) {
+    return '';
+  }
+  const { column } = entry;
+  const aggregates = treeRow?.aggregates;
+  const value = aggregates !== undefined && Object.hasOwn(aggregates, column.key) ? aggregates[column.key] : getCellValue(row, column);
+  return formatCellText(column, value, row, separator);
+};
+
+// 保存していないセルの数(trackChanges。saved = 列のキー → 保存済みの値)。
 export const countUnsavedCardCells = <T extends object,>(
   row: T,
-  originals: ReadonlyMap<string, unknown> | undefined,
+  saved: UnsavedCells | undefined,
   byKey: CardLayout<T>['byKey'],
 ): number => {
   let count = 0;
-  for (const [key, original] of originals ?? []) {
+  for (const key of saved?.keys() ?? []) {
     const entry = byKey.get(key);
-    if (entry !== undefined && !Object.is(original, getCellValue(row, entry.column))) {
+    if (entry !== undefined && isUnsavedCell(row, entry.column, saved)) {
       count += 1;
     }
   }
   return count;
 };
 
-// カードの間のキー: 'open' = アクティブなカードを開く / 'pass' = 表のキー操作へ(行の移動・元に戻す・検索)/ 'ignore' = 何もしない
-//   (見えないセルへの打ち込み・Delete・貼り付け・左右の移動を起こさない。ブラウザの既定の動きは残す)。
-export const resolveCardKey = (
-  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
-): 'open' | 'pass' | 'ignore' => {
+type CardKeyEvent = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
+
+// カードの間のキー: 'open' = アクティブなカードを開く / 'check' = 行選択のチェック(無い表では開く)/ 'treeOpen'・'treeClose' = 木の
+//   開閉(表と同じ Alt+Shift+↓ / ↑)/ 'pass' = 表のキー操作へ(行の移動・元に戻す・検索)/ 'ignore' = 何もしない(見えないセルへの
+//   打ち込み・Delete・貼り付け・左右の移動を起こさない。ブラウザの既定の動きは残す)。
+export const resolveCardKey = (event: CardKeyEvent): 'open' | 'check' | 'treeOpen' | 'treeClose' | 'pass' | 'ignore' => {
+  const { key, altKey, shiftKey } = event;
   if (event.ctrlKey || event.metaKey) {
-    return !event.altKey && /^(z|y|f|home|end|arrowup|arrowdown)$/i.test(event.key) && !(event.shiftKey && !/^z$/i.test(event.key))
-      ? 'pass'
-      : 'ignore';
+    return !altKey && /^(z|y|f|home|end|arrowup|arrowdown)$/i.test(key) && !(shiftKey && !/^z$/i.test(key)) ? 'pass' : 'ignore';
   }
-  if (event.altKey || event.shiftKey) {
+  if (altKey && shiftKey) {
+    return key === 'ArrowDown' ? 'treeOpen' : key === 'ArrowUp' ? 'treeClose' : 'ignore';
+  }
+  if (altKey || shiftKey) {
     return 'ignore';
   }
-  if (event.key === 'Enter' || event.key === 'F2' || event.key === ' ') {
+  if (key === 'Enter' || key === 'F2') {
     return 'open';
   }
-  return ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', 'Escape'].includes(event.key) ? 'pass' : 'ignore';
+  if (key === ' ') {
+    return 'check';
+  }
+  return ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', 'Escape'].includes(key) ? 'pass' : 'ignore';
+};
+
+export type CardKeyArgs<T extends object> = {
+  rowModel: RowModel<T>;
+  openCard: (rowKey: GridRowKey) => void;
+  // 行選択のチェックがある表だけ。
+  toggleChecked: ((rowIndex: number) => void) | undefined;
+  // ツリーデータの表だけ。
+  setTreeRowOpen: ((rowKey: GridRowKey, open: boolean) => void) | undefined;
+};
+
+// controllers/keyboardController の onCardKeyDown の中身。true = ここで済んだ(表のキー操作へ渡さない)。グループの見出しの開閉
+//   (Enter / Space)は表のキー操作がする。
+export const handleCardKeyDown = <T extends object,>(
+  event: CardKeyEvent & { target: EventTarget | null; preventDefault: () => void },
+  activeRow: number | null,
+  { rowModel, openCard, toggleChecked, setTreeRowOpen }: CardKeyArgs<T>,
+): boolean => {
+  const action = resolveCardKey(event);
+  // 中身のリンクなどにフォーカスがあるときのキーは、そのまま中身へ。
+  const inContent = event.target instanceof Element && event.target.closest('.ssg-card-content a[href], .ssg-card-content [role]') !== null;
+  if (action === 'pass' || action === 'ignore' || activeRow === null || inContent) {
+    return action !== 'pass';
+  }
+  if (rowModel.getGroupRow?.(activeRow)) {
+    return event.key === 'F2';
+  }
+  if (!rowModel.getRow(activeRow) || rowModel.getLabelRow?.(activeRow) || rowModel.getRemovedRow?.(activeRow)) {
+    return true;
+  }
+  event.preventDefault();
+  const rowKey = rowModel.getRowKey(activeRow);
+  if (action === 'treeOpen' || action === 'treeClose') {
+    setTreeRowOpen?.(rowKey, action === 'treeOpen');
+  } else if (action === 'check' && toggleChecked) {
+    toggleChecked(activeRow);
+  } else {
+    openCard(rowKey);
+  }
+  return true;
 };

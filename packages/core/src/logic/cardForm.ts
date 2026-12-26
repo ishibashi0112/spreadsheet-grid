@@ -20,6 +20,7 @@ import { resolveColumnEditor } from './columnEditor';
 import { isSyntheticColumnKey } from './detailRow';
 import { toDateInputValue, toEditorStartText } from './editorValues';
 import { isMultiSelectEditor, resolveSelectEditorOptions, toMultiSelectValues } from './multiSelect';
+import type { CardFormLocaleText } from './localeTextCards';
 import { applyRowDraftOps, columnOpId, rowDraftOpDiffers, rowDraftOpId, type RowDraftOp } from './rowDraft';
 import { runRowValidation, type RowValidationErrors } from './rowEdit';
 import { isSearchSelectEditor } from './selectEditorState';
@@ -136,6 +137,9 @@ export type CardFormGroup<T extends object> = { title: string | undefined; field
 export type CardFormView<T extends object> = {
   rowKey: GridRowKey;
   status: CardFormLocation<T>['status'];
+  // 表示の番号と rows の番号(並びから外れたら -1)。
+  viewIndex: number;
+  sourceIndex: number;
   // 直した欄を重ねた行(検査に通らない値は除く)。
   draft: T;
   title: string;
@@ -253,7 +257,7 @@ const resolveInput = <T extends object,>(
 
 const resolveKind = <T extends object,>(editor: GridColumnEditor<T> | undefined, editable: boolean): CardFormFieldKind => {
   if (!editable) {
-    return editor?.type === 'checkbox' ? 'switch' : 'readonly';
+    return 'readonly';
   }
   switch (editor?.type) {
     case 'checkbox':
@@ -353,6 +357,8 @@ export const resolveCardFormView = <T extends object,>(
   return {
     rowKey: location.rowKey,
     status: location.status,
+    viewIndex: location.viewIndex,
+    sourceIndex: location.sourceIndex,
     draft,
     title: titleColumn === undefined ? '' : formatCellText(titleColumn, getCellValue(draft, titleColumn), draft, separator),
     groups,
@@ -394,4 +400,45 @@ export const toSelectedValues = (multiple: boolean, value: unknown): ReadonlySet
     return new Set(toMultiSelectValues(value));
   }
   return typeof value === 'string' && value !== '' ? new Set([value]) : new Set();
+};
+
+// 書けない欄に出す文字(入 / 切は言葉で、空は「—」で見せる)。候補を選ぶ欄のボタンの文字にも使います。
+export const resolveCardFieldDisplay = <T extends object,>(
+  field: Pick<CardFormField<T>, 'editor' | 'checked' | 'display'>,
+  texts: Pick<CardFormLocaleText, 'cardOn' | 'cardOff' | 'cardEmpty'>,
+): string => {
+  if (field.editor?.type === 'checkbox') {
+    return field.checked ? texts.cardOn : texts.cardOff;
+  }
+  return field.display === '' ? texts.cardEmpty : field.display;
+};
+
+export type CardFormActions = {
+  // 下の大きなボタン。move が null の間は押せない(次の行を読み込んでいる)。save でなければ、聞いてから離れる。
+  main: { label: string; move: CardFormMove | null; save: boolean };
+  // 「前へ」が押せるか。
+  canGoPrevious: boolean;
+  // 離れる前に聞いている間の「保存して…」(保存できない行では null)。
+  askSave: string | null;
+};
+
+// 画面の下のボタンと、確かめのボタンの文字。
+export const resolveCardFormActions = (
+  view: { changedCount: number; canSave: boolean; previous: unknown; next: unknown },
+  asking: CardFormMove | null,
+  texts: CardFormLocaleText,
+): CardFormActions => {
+  const save = view.changedCount > 0 && view.canSave;
+  const toList = view.next === null;
+  const askSave =
+    asking?.to === 'previous' ? texts.cardSavePrevious : asking?.to === 'list' ? texts.cardSaveToList : texts.cardSaveNext;
+  return {
+    main: {
+      label: toList ? (save ? texts.cardSaveToList : texts.cardToList) : save ? texts.cardSaveNext : texts.cardNext,
+      move: toList ? { to: 'list' } : view.next === 'loading' ? null : { to: 'next' },
+      save,
+    },
+    canGoPrevious: view.previous !== null && view.previous !== 'loading',
+    askSave: asking !== null && view.canSave ? askSave : null,
+  };
 };

@@ -27,7 +27,9 @@ export const DEFAULT_CARD_FORM_LOCALE_TEXT = {
   cardPickFreeText: '「{text}」を使う',
   cardPickDone: '完了',
   cardPickBack: '戻る',
+  cardPickLoading: '候補を取得中…',
   cardPickFailed: '候補を読み込めませんでした',
+  cardPickNoMatch: '一致する候補がありません',
 } satisfies Partial<GridLocaleText>;
 
 export type CardFormLocaleText = FeatureLocaleText<typeof DEFAULT_CARD_FORM_LOCALE_TEXT>;

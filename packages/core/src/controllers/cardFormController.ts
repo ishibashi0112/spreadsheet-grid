@@ -52,7 +52,7 @@ export type CardFormControllerArgs<T extends object> = CardFormArgs<T> & {
   isLoading?: (() => boolean) | undefined;
   commitRows: ((rows: T[]) => void) | undefined;
   applyServerSideCellEdits:
-    | ((edits: readonly ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number)
+    | ((edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number)
     | undefined;
   // 開く行を替える(null = 一覧へ戻った後の片付け)。
   setOpenCard: (rowKey: GridRowKey | null) => void;
