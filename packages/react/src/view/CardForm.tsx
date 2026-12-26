@@ -214,13 +214,13 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
 }
 
 const BackIcon = () => (
-  <svg className="ssg-card-form-back-icon" viewBox="0 0 12 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+  <svg className="ssg-card-form-back-icon" viewBox="0 0 12 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M10 2 2 10l8 8" />
   </svg>
 );
 
 const ChevronIcon = () => (
-  <svg className="ssg-card-field-chevron" viewBox="0 0 8 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+  <svg className="ssg-card-field-chevron" viewBox="0 0 8 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m1 1 6 6-6 6" />
   </svg>
 );

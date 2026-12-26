@@ -199,8 +199,7 @@ describe('一覧', () => {
     const { container, ref } = await setup({ labelRow: { isLabelRow: (row) => row.id === 12, getLabel: (row) => `見出し ${row.name}` } });
     expect(container.querySelector('.ssg-card--label')?.textContent).toBe('見出し beta');
     expect(screen.queryByRole('button', { name: 'beta を開く' })).toBeNull();
-    let opened: boolean | undefined;
-    opened = ref.current?.openCard(12);
+    const opened = ref.current?.openCard(12);
     flush();
     await settle();
     expect(opened).toBe(false);
@@ -313,8 +312,7 @@ describe('編集画面', () => {
 
   it('ハンドル: openCard は無い行に false、表のときも false。closeCard は直していれば聞く', async () => {
     const { ref, setExtra } = await setup();
-    let opened: boolean | undefined;
-    opened = ref.current?.openCard(99);
+    let opened = ref.current?.openCard(99);
     flush();
     expect(opened).toBe(false);
     opened = ref.current?.openCard(13);
@@ -445,8 +443,7 @@ describe('/lite', () => {
     expect(container.querySelector('.ssg-card')).toBeNull();
     expect(container.querySelector('.ssg-body-cell')).not.toBeNull();
     expect(notices.some((text) => text.includes('cardView: cardViewFeature'))).toBe(true);
-    let opened: boolean | undefined;
-    opened = ref.current?.openCard(11);
+    const opened = ref.current?.openCard(11);
     flush();
     expect(opened).toBe(false);
   });

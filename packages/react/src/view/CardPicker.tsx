@@ -37,7 +37,7 @@ const Matched = ({ text, range }: { text: string; range: SelectSearchRange | nul
 );
 
 const CheckIcon = () => (
-  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2.6 6.3 4.9 8.6 9.4 3.7" />
   </svg>
 );
