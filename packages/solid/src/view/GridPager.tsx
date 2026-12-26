@@ -14,7 +14,7 @@ import {
 import type { DEFAULT_PAGINATION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { keepPagerFocus } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/pagerFocus';
 import { useFeatureLocaleText } from '../context/localeText';
-import { createInputValue } from '../primitives/inputValue';
+import { createSettledInputValue } from '../primitives/inputValue';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 type GridPagerProps = {
@@ -49,7 +49,7 @@ export function GridPager(props: GridPagerProps) {
   const choices = createMemo(() => resolvePageSizeChoices(props.info.pageSizeOptions, props.info.pageSize), {
     equals: sameFields,
   });
-  const bindSize = createInputValue<HTMLSelectElement>(() => String(props.info.pageSize));
+  const bindSize = createSettledInputValue<HTMLSelectElement>(() => String(props.info.pageSize));
   // ページを替えたときだけ行の範囲を読み上げます(最初の値は読まない)。
   //   変更(1.15.0 の実アプリの点検): 行が無い間と、行が届いて控えていたページへ移ったときは読み上げません(React 版と同じ)。
   const [announcement, setAnnouncement] = createSignal('');

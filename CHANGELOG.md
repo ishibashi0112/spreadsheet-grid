@@ -23,11 +23,20 @@
   - `/lite` の `touchFeature`(長押しのバーとシートには `contextMenuFeature` と `standardContextMenuFeature` も要ります。`standardFeatures` には入れません)。`/lazy` は `touch` を書くだけです。
   - 公開クラス `.ssg-root--touch` / `.ssg-touch-bar` / `.ssg-touch-sheet`、トークン `--ssg-touch-sheet-bg`、文言 `touchClear` ほか 11 キー。
   - ガイド「[タッチ操作](https://spreadsheet-grid.dev/docs/guides/touch)」。
+- **カード表示 `view="cards"`** を足しました。同じ行を「1 行 = 1 枚のカード」の縦の一覧で見せ、カードを押すとその行の編集画面が開きます(スマホ向け)。書かない表の動きは変わりません。
+  - 表の見せ方の切り替えなので、`rows` / `columns` / `onRowsChange` は表のときのまま使えます。並べ替え・絞り込み・検索・行選択・ページ・元に戻す・未保存の印は共通で、いつでも切り替えられます。いつカードにするかはアプリが決めます。
+  - 編集画面の欄は列のエディタから作ります。値の検査・`validateRow`・serverSide の書き戻しも表と同じです。「保存して次へ」で次のカードへ進み(後からサーバーへの保存に失敗したカードへは「開いて直す」で戻れます)、左上のボタン・右へのスワイプ・`Esc`・Android の「戻る」で一覧へ戻ります。直しかけがあれば、保存するかを聞きます。
+  - `cardView` で、カードに並べる列・カードの中身(`renderCard`)・欄の並びとまとまり(`fields`)・編集画面の出し方(`form`)を決められます。省けば見えている列から選びます。
+  - ハンドルの `openCard(rowKey)` / `closeCard()`、型 `GridView` / `GridCardViewOptions` / `GridCardContext` / `GridCardFieldGroup`。
+  - 編集画面は別のファイルで、カードを出した画面でだけ後から読みます。`/lite` の `cardViewFeature`(`standardFeatures` には入れません)。`/lazy` は `view="cards"` を書くだけです。
+  - 公開クラス `.ssg-root--cards` / `.ssg-card` / `.ssg-card-form` ほか、属性 `data-ssg-card-field`、文言 `cardOpen` ほか(`card` で始まるキー)。
+  - ガイド「[カード表示](https://spreadsheet-grid.dev/docs/guides/cards)」。
 
 ### 修正
 
 - 見えている端(24px 以内)のセルからまっすぐ下へ(または真横へ)引くと、引いていない向きにも表がスクロールし、範囲が隣の列や行まで広がっていたのを直しました。フィルハンドルでは、埋めるつもりのない右の列に値を書くことがありました(範囲の選択・行番号・フィルハンドル・行と列の並べ替えのドラッグ。前からの不具合で、マウスでも起きていました)。端の向きへ引けば、これまでどおりスクロールします。
 - フィルハンドルで埋めた後に出るボタンが、表の右の端の列では枠の外に出たり右固定の列の下に隠れたりして押せないことがあったのを直しました。いつも見えている所に出ます。
+- 幅 376px より狭い画面で、ツールパネル(列フィルターと並び替えの画面)が画面の端からはみ出していたのを直しました。画面の幅に合わせて縮みます。
 
 ## 2.9.0 — 2026-12-25
 

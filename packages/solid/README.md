@@ -52,7 +52,7 @@ A runnable example (an editable inventory table with 10,000 rows) is in [`exampl
 
 ## Picking features
 
-`SpreadsheetGrid` includes every feature (about 342KB gzip of initial JS; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 29KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 152KB with no features, about 192KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
+`SpreadsheetGrid` includes every feature (about 348KB gzip of initial JS; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 29KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 154KB with no features, about 195KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid-solid'
@@ -65,7 +65,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 
 ## Loading only what you use (`/lazy`, 2.1.0+)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. A grid that uses none of the later-loaded features starts with about 218KB of initial JS instead of about 342KB. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. A grid that uses none of the later-loaded features starts with about 220KB of initial JS instead of about 348KB. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Differences from the React version
 
@@ -90,7 +90,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 - **Values from outside the rows.** `getValue` and `valueFormatter` should depend only on the row and the value. If they read a signal from outside, the cells follow it but totals (`aggFunc`) do not; re-create the columns when that signal changes (for example `const columns = createMemo(() => makeColumns(totals()))`).
 - **Sharing props between grids.** Spread a stable object, or write the props out. Spreading an object that is re-created on every change (`{...gridProps()}`) works, but in development Solid reports `HUGE_FAN_OUT`.
 - **Shadow DOM (Web Components).** Put `style.css` inside the shadow root (a `<style>` or `adoptedStyleSheets`), wrap the grid in an element instead of rendering it directly into the shadow root (popups are drawn inside that element), use an open shadow root, and call the `dispose` that `render()` returns from `disconnectedCallback`. Details: the section 「Shadow DOM の中のグリッド」 of the API reference.
-- **Development diagnostics.** In `vite dev`, Solid may print notices with these names: `autoHeightMeasurer` (when `autoHeight` columns measure row heights in the DOM; `EFFECT_WRITES_OWN_SOURCE` / `EFFECT_RELAY_TEAR`), `serverSideRowModel` (when a `dataSource` grid refetches after its conditions change; `EFFECT_RELAY_TEAR`) and `reconcileColumnWidths` (when replacing `columns` re-aligns widths you changed and the filters of removed columns; `EFFECT_RELAY_TEAR`). These measure the DOM, refetch from the server, or rebuild state that has other writers from its source, which Solid's guide calls the cost of measuring and editable state reset from a source. They do not change the result and do not appear in production builds. From 2.0.0 the grid no longer hides notices (it used to make the write half of its effects look like effects that only measure); it derives what can be derived in memos, the Solid 2 way, so `activeRowFollow`, `edit`, `newRow`, `history`, `rowSelectionCommands`, `pagination` and `multiRange` from 1.x no longer appear.
+- **Development diagnostics.** In `vite dev`, Solid may print notices with these names: `autoHeightMeasurer` (when `autoHeight` columns measure row heights in the DOM; `EFFECT_WRITES_OWN_SOURCE` / `EFFECT_RELAY_TEAR`), `serverSideRowModel` (when a `dataSource` grid refetches after its conditions change; `EFFECT_RELAY_TEAR`), `reconcileColumnWidths` (when replacing `columns` re-aligns widths you changed and the filters of removed columns; `EFFECT_RELAY_TEAR`), and `cardForm` / `cardFormSurface` (with `view="cards"`, when your app opens another row, switches the view or replaces `columns` while the edit screen is open, and when a picker screen opens; `EFFECT_RELAY_TEAR` / `EFFECT_WRITES_OWN_SOURCE`). These measure the DOM, refetch from the server, or rebuild state that has other writers from its source, which Solid's guide calls the cost of measuring and editable state reset from a source. They do not change the result and do not appear in production builds. From 2.0.0 the grid no longer hides notices (it used to make the write half of its effects look like effects that only measure); it derives what can be derived in memos, the Solid 2 way, so `activeRowFollow`, `edit`, `newRow`, `history`, `rowSelectionCommands`, `pagination` and `multiRange` from 1.x no longer appear.
 
 ## Using with AI coding assistants
 
@@ -133,11 +133,11 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 ### 機能を選んで組み込む
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 342KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 29KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 152KB、プリセット `standardFeatures` で約 192KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 348KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 29KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 154KB、プリセット `standardFeatures` で約 195KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
 
 ### 使う機能だけを後から読む(`/lazy`、2.1.0 から)
 
-`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。後から読む機能を使わない表は、初期読み込みの JS が約 342KB から約 218KB になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。後から読む機能を使わない表は、初期読み込みの JS が約 348KB から約 220KB になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### React 版との違い
 
@@ -162,7 +162,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 - **行の外の値。** `getValue` / `valueFormatter` は行と値だけから決めてください。外の signal を読むと、セルはそれに追従しますが合計(`aggFunc`)は追従しません。その signal が変わったら列を作り直してください(`const columns = createMemo(() => makeColumns(totals()))` など)。
 - **複数のグリッドで props を共有する。** 変わらないオブジェクトを spread するか、props を書き並べてください。変化のたびに作り直すオブジェクトを spread しても(`{...gridProps()}`)動きますが、開発時に Solid が `HUGE_FAN_OUT` を出します。
 - **Shadow DOM(Web Components)。** `style.css` は Shadow root の中に入れ(`<style>` か `adoptedStyleSheets`)、グリッドは Shadow root の直下に描かずに要素で包み(ポップアップはその要素の中に出ます)、open の Shadow root を使い、`disconnectedCallback` で `render()` が返す `dispose` を呼んでください。詳しくは API リファレンスの「Shadow DOM の中のグリッド」。
-- **開発時の Solid の知らせ。** `vite dev` では、Solid が次の名前で知らせを出すことがあります: `autoHeightMeasurer`(`autoHeight` の列で行の高さを DOM で測ったとき。`EFFECT_WRITES_OWN_SOURCE` / `EFFECT_RELAY_TEAR`)/ `serverSideRowModel`(`dataSource` の表で条件が変わって取り直すとき。`EFFECT_RELAY_TEAR`)/ `reconcileColumnWidths`(`columns` を替えて、手で変えた幅や消えた列のフィルターを合わせるとき。`EFFECT_RELAY_TEAR`)。DOM を測る・サーバーから取り直す・ほかにも書く所がある状態を元から作り直す、という処理で、Solid の手引きが「測ることの手間」「元から作り直す状態」とする形です。結果は変わらず、本番のビルドでは出ません。2.0.0 から、グリッドは知らせを隠す工夫(書き込みの側を「測るだけの effect」に見せる形)をやめ、Solid の流儀どおり導ける値を memo にして出さないようにしました。1.x で出ていた `activeRowFollow` / `edit` / `newRow` / `history` / `rowSelectionCommands` / `pagination` / `multiRange` は出ません。
+- **開発時の Solid の知らせ。** `vite dev` では、Solid が次の名前で知らせを出すことがあります: `autoHeightMeasurer`(`autoHeight` の列で行の高さを DOM で測ったとき。`EFFECT_WRITES_OWN_SOURCE` / `EFFECT_RELAY_TEAR`)/ `serverSideRowModel`(`dataSource` の表で条件が変わって取り直すとき。`EFFECT_RELAY_TEAR`)/ `reconcileColumnWidths`(`columns` を替えて、手で変えた幅や消えた列のフィルターを合わせるとき。`EFFECT_RELAY_TEAR`)/ `cardForm`・`cardFormSurface`(`view="cards"` で、編集画面を開いたままアプリが別の行を開く・見せ方を替える・`columns` を替えるときと、候補を選ぶ画面を開くとき。`EFFECT_RELAY_TEAR` / `EFFECT_WRITES_OWN_SOURCE`)。DOM を測る・サーバーから取り直す・ほかにも書く所がある状態を元から作り直す、という処理で、Solid の手引きが「測ることの手間」「元から作り直す状態」とする形です。結果は変わらず、本番のビルドでは出ません。2.0.0 から、グリッドは知らせを隠す工夫(書き込みの側を「測るだけの effect」に見せる形)をやめ、Solid の流儀どおり導ける値を memo にして出さないようにしました。1.x で出ていた `activeRowFollow` / `edit` / `newRow` / `history` / `rowSelectionCommands` / `pagination` / `multiRange` は出ません。
 
 ### AI コーディングツールで使う
 

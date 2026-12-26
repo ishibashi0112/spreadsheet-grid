@@ -1,0 +1,4 @@
+import { launch, open, sleep } from './lib.mjs'
+const b = await launch(); const s = await open(b, { pc: true, query: '?mode=table' })
+await s.page.evaluate(() => { const g = window.app.main.grid(); g.selectCell?.(0, g.getColIndex('staff')); g.setActiveCell?.(0, g.getColIndex('staff')); g.focus() }); await sleep(300); await s.page.keyboard.type('木 健'); await sleep(700); await s.shot('90-table-select')
+console.log(await s.page.evaluate(() => { const m = document.querySelector('mark'); return m && { parent: m.parentElement.className, display: getComputedStyle(m.parentElement).display, optH: m.closest('[role=option]')?.getBoundingClientRect().height, html: m.closest('[role=option]')?.innerHTML.slice(0, 200) } })); await b.close()

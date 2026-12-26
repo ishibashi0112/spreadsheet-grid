@@ -31,6 +31,7 @@ description: SpreadsheetGrid — React 18.3 / 19 と Solid 2.0 向けの高性�
 - **クリップボード** — 範囲選択、コピー & ペースト、Delete / Backspace クリア
 - **フィルハンドル** — `fillHandle` で選択範囲の右下の四角を引き、連続データ(数値 / 日付 / 曜日 / 末尾の数)かコピーで埋める。埋めたあとに選び直せる(Excel のオートフィル)
 - **タッチ操作** — `touch` で、スマホやタブレットの指でも範囲を選び(角のつまみを引く)、長押しの小さなバーから切り取り・コピー・貼り付けができる。書かない表の動きは変わらず、中身はタッチできる端末でだけ読む([タッチ操作](/docs/guides/touch))
+- **カード表示** — `view="cards"` で、同じ行を「1 行 = 1 枚のカード」の縦の一覧にして、押すと編集画面が開く。スマホで横にスクロールせずに見て直せる。並べ替え・絞り込み・元に戻すは表と共通で、いつ切り替えるかはアプリが決める([カード表示](/docs/guides/cards))
 - **undo / redo** — `Ctrl/Cmd+Z` 系ショートカット + 命令的 API
 - **行グルーピング + 集計** — `rowGroup` / `aggFunc`、自動グループ列、開閉 UI
 - **合計行** — `totalRow` で表の下端に合計行を固定。列の `aggFunc` で集計し、フィルター後の行で計算し直す
@@ -49,7 +50,7 @@ description: SpreadsheetGrid — React 18.3 / 19 と Solid 2.0 向けの高性�
 - **アクセシビリティ** — WAI-ARIA の grid パターン、`Tab` 1 回で出入りできるキー操作、読み上げの名前([アクセシビリティ](/docs/guides/accessibility))
 - **共存前提の CSS 設計** — Tailwind(v3 / v4)・Mantine・HeroUI・StyleX と衝突しない
 - **TypeScript ファースト** — 完全な型定義、コントロールドな API
-- **機能を選んで組み込める** — `createSpreadsheetGrid` で使う機能だけを入れ、初期読み込みの JS を全部入り(React 版 約 315KB / Solid 版 約 342KB)から約 141〜192KB へ([バンドルを小さくする](/docs/guides/lite))
+- **機能を選んで組み込める** — `createSpreadsheetGrid` で使う機能だけを入れ、初期読み込みの JS を全部入り(React 版 約 320KB / Solid 版 約 348KB)から約 142〜195KB へ([バンドルを小さくする](/docs/guides/lite))
 
 ## 対応環境
 

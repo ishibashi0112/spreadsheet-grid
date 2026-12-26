@@ -51,6 +51,8 @@ export const POPUP_SELECTOR = new RegExp(
     'print-confirm|grid-notice|autosize-pill|ssrm-error|scroll-hint|custom-scrollbar',
     // タッチ操作(touch)のつまみ・長押しのバー・シートと、表をずらす動き
     '\\.ssg-touch-|root--touch',
+    // カード表示(view="cards")の編集画面(一覧のカードは下の「prop で入れた機能」)
+    '\\.ssg-card-(form|picker|ask|field)',
   ].join('|'),
 );
 
@@ -69,8 +71,8 @@ export const MARK_SELECTOR = new RegExp(
     'sort-indicator|header-sort|header-filtered-mark|header-label--filtered|filter-active|\\.ssg-filter-chip(?!-bar)|toggle|checkbox|body-row--checked',
     // 使えない・今のページの状態、ほかの印のための空き(見出しのフィルター欄の × の分)
     ':disabled|aria-current|has\\(>\\s*\\.ssg-header-filter-clear\\)',
-    // prop で入れた機能: 行のホバー・十字のホバー・読み取り専用を薄く・木の当たらない親・条件付き書式とチップ・複数選択のチップ
-    'row-hovered|hover-cross|dim-readonly|density-|tree-unmatched|cell-span|bar-diff|\\.ssg-cf-|--cf-|\\.ssg-chip|multi-select-chip',
+    // prop で入れた機能: 行のホバー・十字のホバー・読み取り専用を薄く・木の当たらない親・カード表示の一覧とバー・条件付き書式とチップ・複数選択のチップ
+    'row-hovered|hover-cross|dim-readonly|density-|tree-unmatched|cell-span|bar-diff|\\.ssg-card|root--cards|\\.ssg-cf-|--cf-|\\.ssg-chip|multi-select-chip',
     // 小さな道具: 見出しのアイコンボタン・下部バーの印つきの札・寄せ・折り返し
     'icon-btn|bar-chip|align-(center|right)|valign-top|autoheight-content|body-cell--wrap',
   ].join('|'),

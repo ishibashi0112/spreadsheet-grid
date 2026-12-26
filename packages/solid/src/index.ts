@@ -49,6 +49,7 @@ export { contextMenuFeature } from './features/contextMenu';
 export { standardContextMenuFeature } from './features/standardContextMenu';
 export { cellNotesFeature } from './features/cellNotes';
 export { touchFeature } from './features/touch';
+export { cardViewFeature } from './features/cardView';
 export { filteringFeature } from './features/filtering';
 export { columnMenuFeature } from './features/columnMenu';
 export { toolPanelFeature } from './features/toolPanel';

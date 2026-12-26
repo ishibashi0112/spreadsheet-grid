@@ -60,6 +60,9 @@ export type KeyboardControllerArgs<T extends object> = {
   // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後に続けて打ったキーを受けない(controllers/editController の
   //   guardKey。受けないなら true)。
   guardKey?: ((event: GridKeyboardEventLike) => boolean) | undefined;
+  // 追加(2.10.0 / カード表示): カードの間だけ渡す、カードのキー(logic/cardView の handleCardKeyDown)。true = そこで済んだ。渡した表では
+  //   Home / End が先頭 / 末尾の行へ動きます(列は見えていないので)。
+  onCardKeyDown?: ((event: GridKeyboardEventLike, activeRow: number | null) => boolean) | undefined;
   handleCopy: () => Promise<void>;
   // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(コピーして点線を出し、このグリッドへ貼ったときに元のセルを空にする)。
   //   未指定(excelShortcuts で切り取りを外した表)はブラウザの既定のまま。
@@ -446,6 +449,9 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       event.preventDefault();
       return;
     }
+    if (args.onCardKeyDown?.(event, uiState.activeCell?.row ?? null)) {
+      return;
+    }
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
       event.preventDefault();
@@ -569,7 +575,7 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       const toLast = event.key === 'End';
       jumpActiveCell(
         (current, model, columns) => ({
-          row: ctrlOrMeta ? (toLast ? lastRowIndex(model) : firstRowIndex(model)) : current.row,
+          row: ctrlOrMeta || args?.onCardKeyDown ? (toLast ? lastRowIndex(model) : firstRowIndex(model)) : current.row,
           col: toLast ? columns.length - 1 : firstColIndex(columns),
         }),
         event.shiftKey,

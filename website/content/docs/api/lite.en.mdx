@@ -74,6 +74,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote` / `getCellNotes` / `setCellNotes`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.6KB (+ 1.0KB lazy) |
 | `touch` | `touchFeature` | Touch (`touch`; the handles, bar and sheet load lazily; the long-press bar and sheet also need `contextMenu` and `standardContextMenu`) | +0.9KB (+ 9.4KB lazy) |
+| `cardView` | `cardViewFeature` | The card view (`view="cards"` / `cardView`, the handle's `openCard` / `closeCard`; the edit screen loads later) | +3.0KB (+ 13.4KB lazy) |
 | `multiRangeSelection` | `multiRangeSelectionFeature` | Multiple ranges (`multiRangeSelection`: adding ranges with `Ctrl` / `⌘`, frames of added ranges, "+N more" and union counts in the bottom bar, joining ranges for copy, `Delete` and paste into all ranges. The handle's `getSelectionRanges` / `selectRanges` are in the base; without the part there is one range) | +3.5KB |
 | `rowHeights` | `rowHeightsFeature` | Per-row heights (`getRowHeight`, including pinned rows' heights; the column's `wrapText` is in the core) | +0.5KB |
 | `rowEdit` | `rowEditFeature` | Row editing and row checks (`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`, the strip below the row, the handle's `stopRowEdit`) | +10.8KB |
@@ -82,21 +83,21 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.4KB |
 
-Sizes (gzip of the initially loaded JS; minified with esbuild, React external; measured on the 2026-12-18 dist):
+Sizes (gzip of the initially loaded JS; minified with esbuild, React external; measured on the 2026-12-26 dist):
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 315KB |
-| `/lite` with no features | About 141KB |
-| `/lite` + `standardFeatures` | About 174KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 174KB |
+| All-in-one (`SpreadsheetGrid`) | About 320KB |
+| `/lite` with no features | About 142KB |
+| `/lite` + `standardFeatures` | About 176KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 176KB |
 
 - Each feature's estimate is the increase when added alone to "no features" (for a part that needs other features, the increase when added on top of them); combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).
 
 ## Loading only the features you use, later (the `/lazy` subpath)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` has the same props, ref handle and types as the all-in-one, and the grid itself loads later only the code of the features its props use (added in 2.1.0). Moving from the all-in-one only means changing the import line, and code for features you don't use is never loaded (a grid that uses none of the later-loaded features goes from about 315KB to about 200KB of initial JS). To pick the features yourself, use `/lite`.
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` has the same props, ref handle and types as the all-in-one, and the grid itself loads later only the code of the features its props use (added in 2.1.0). Moving from the all-in-one only means changing the import line, and code for features you don't use is never loaded (a grid that uses none of the later-loaded features goes from about 320KB to about 202KB of initial JS). To pick the features yourself, use `/lite`.
 
 ```tsx
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
@@ -116,9 +117,9 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` and all public types | Same names and usage as the all-in-one entry. `preloadGridPopups` loads the parts of grids from the same entry, so for a `/lazy` grid use the one imported from `/lazy`. |
 
 - **Included from the start**: the core, and the 10 features that work in the all-in-one without writing a prop (column filters / the global filter, the column menu, the tool panel, column autosize, column drag reordering, Excel keys, multiple ranges, the copy-range marching ants and other motion, selection totals, export). A grid that needs only these draws right away, like the all-in-one.
-- **Later-loaded features**: the 34 features in the table below. The grid looks at the props to decide which features it needs and loads any that aren't loaded yet. Grids on the same page share the loaded features, and once loaded they draw right away.
+- **Later-loaded features**: the 35 features in the table below. The grid looks at the props to decide which features it needs and loads any that aren't loaded yet. Grids on the same page share the loaded features, and once loaded they draw right away.
 - **Features the grid doesn't wait for** (since 2.8.0): `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu`, which take effect only when someone uses them. The grid draws right away and plugs them in when they arrive (`ref` is available from the first effect). An `openFind()` called while find is loading opens the search bar when find arrives (unless `closeFind()` is called first). Until `selectSearch` / `dateTimeEditors` arrive, editors don't open (pasting and `Delete` work).
-- **Features that affect the first render** (the other 22): until they are all in, the grid shows a loading skeleton (the same look as `loading`, with a height that follows the number of `rows`) with no rows, no notifications and no operations, and `ref` is `null` (as with React's `lazy`). Then it draws a new table (nothing from the skeleton is carried over). If you used `ref.current` in a `useEffect` right after drawing, pass the first state with `initialState`, take `ref` as a function and use it when the table is up, or `await preloadGridFeatures([...])` first (the Solid version calls the `ref` function when the table is up).
+- **Features that affect the first render** (the other 23): until they are all in, the grid shows a loading skeleton (the same look as `loading`, with a height that follows the number of `rows`) with no rows, no notifications and no operations, and `ref` is `null` (as with React's `lazy`). Then it draws a new table (nothing from the skeleton is carried over). If you used `ref.current` in a `useEffect` right after drawing, pass the first state with `initialState`, take `ref` as a function and use it when the table is up, or `await preloadGridFeatures([...])` first (the Solid version calls the `ref` function when the table is up).
 - **When props add a feature after the table exists**: the feature is plugged in without recreating the table (selection, scroll position, undo history and so on stay). If the feature affects the first render, editing is stopped as with `loading` until it arrives (features the grid doesn't wait for don't stop it). The handle's methods for that feature (`setPage()` and so on; `openFind()` opens when find arrives) behave as if the feature were missing until then (in development, a `console.warn` tells you; to call one right after adding the prop, load it first, for example with `await preloadGridFeatures(['pagination'])`). A feature used once is never removed from that grid (remove the prop and it does nothing, as in the all-in-one).
 - **The handle's `print()`** loads the print feature when it's called (a grid given `printShortcut` loads it from the start). The other methods are the same as the all-in-one: they don't work without that feature's prop.
 - **A feature that fails to load** is tried once more automatically after 1 second (since 2.8.0). If that fails too, the grid reports it with `console.error` and `onFeatureLoadError` and draws without it (the same as leaving it out with `/lite`). A grid that couldn't load a feature whose absence could write wrong values (row editing, change tracking, the diff view, label rows, tree data, cell merging, the multi-select / searchable select / date and time editors, server rows) is read-only, and a grid that couldn't load server rows (`dataSource`) stays in the loading state (since 2.7.1). To load it again, call `retry()` of the event (Safari doesn't load a file for which the server returned an error again until the page is reloaded).
@@ -126,7 +127,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 - When a test checks the table right after drawing, `await preloadGridFeatures()` first (until the features load, it's the skeleton with no rows).
 - It shares no files with the all-in-one entry, so using both on one page loads the common parts twice. It is the same build as `/lite` and shares the per-feature files (mixing it with `/lite` on one page doesn't load anything twice).
 - It needs a bundler that supports dynamic import (`import()`) (Vite / webpack / Next.js / Rollup / esbuild and so on). Checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild.
-- The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy` (about 342KB for the all-in-one → about 218KB, not counting solid-js).
+- The Solid version has an entry used the same way, `@ishibashi0112/spreadsheet-grid-solid/lazy` (about 348KB for the all-in-one → about 220KB, not counting solid-js).
 
 | Key | Loaded when (props) |
 | --- | --- |
@@ -154,6 +155,7 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `standardContextMenu` | `enableContextMenu="standard"`, `touch`, or `enableContextMenu` with `getContextMenuItems` (because it can return standard item names) |
 | `cellNotes` | `cellNotes` or `onCellNotesChange` |
 | `touch` | `touch` (also loads `contextMenu` and `standardContextMenu`) |
+| `cardView` | `view="cards"` |
 | `conditionalFormat` | A column's `conditionalFormat` |
 | `autoHeight` | `autoHeight` |
 | `rowHeights` | `getRowHeight` |
@@ -168,12 +170,12 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 - A boolean prop loads its feature only when it is `true` (or a settings object); `find={false}` doesn't load it.
 - How much one feature adds is, with esbuild, about the same as the "estimate" in the `/lite` table. webpack and Turbopack keep shared parts again in each feature's file, so it can be about 2 to 4 times that (the initial JS stays small). An SSRM (`dataSource`) grid fetches rows only after loading the SSRM feature, so on screens where rows should show quickly, call `preloadGridFeatures(['serverSide'])` first.
 
-Sizes (gzip of the JS loaded up front, under the same conditions as the `/lite` table, measured on the 2026-12-18 dist):
+Sizes (gzip of the JS loaded up front, under the same conditions as the `/lite` table, measured on the 2026-12-26 dist):
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 315KB |
-| The `/lazy` entry's `SpreadsheetGrid` (a grid using no later-loaded features) | About 197KB |
+| All-in-one (`SpreadsheetGrid`) | About 320KB |
+| The `/lazy` entry's `SpreadsheetGrid` (a grid using no later-loaded features) | About 202KB |
 
-- Measured per bundler (all-in-one → `/lazy`): esbuild about 315 → about 200KB. Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16 Turbopack about 297 → about 188KB (these three were measured on 2.1.0).
+- Measured per bundler (all-in-one → `/lazy`): esbuild about 320 → about 202KB. Vite 8 about 283 → about 194KB, webpack 5 about 285 → about 181KB, Next.js 16 Turbopack about 297 → about 188KB (these three were measured on 2.1.0).
 - Using every later-loaded feature ends up bigger than the all-in-one, because the common parts are kept split per feature. For a grid that uses many features, the all-in-one can be smaller.

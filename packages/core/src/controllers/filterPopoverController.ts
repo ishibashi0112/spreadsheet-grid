@@ -13,6 +13,7 @@
 //     「開いていてパネル要素があるか」「フォーカス条件(列 / 配置)が変わったか」を見て行います(旧 effect 相当)。
 //     フォーカスの予約はパネルが描画されてから行います(部品の遅延読み込み中に開かれても、描画後に予約)。
 import { ownValue } from '../utils/ownValue';
+import { CARD_LIST_ANCHOR_CLASS, findCardListAnchor } from '../utils/cardListAnchor';
 import type {
   ColumnFilterUiType,
   ColumnFilterValue,
@@ -228,7 +229,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     return (
       Array.from(headerCells).find(
         (cell) => cell.dataset.ssgColKey === columnKey && !isInsideDetailCardOf(rootEl, cell),
-      ) ?? null
+      ) ?? findCardListAnchor(rootEl)
     );
   };
 
@@ -258,10 +259,11 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
           ? ESTIMATED_SET_POPUP_HEIGHT
           : ESTIMATED_POPUP_HEIGHT;
     const width = measuredWidth ?? POPUP_WIDTH;
+    const isCardList = anchorElement.classList.contains(CARD_LIST_ANCHOR_CLASS);
     const { top, left, maxHeight } = computeFilterPopoverPlacement({
       anchorTop: anchorRect.top,
-      anchorBottom: anchorRect.bottom,
-      anchorRight: anchorRect.right,
+      anchorBottom: isCardList ? anchorRect.top : anchorRect.bottom,
+      anchorRight: isCardList ? (anchorRect.left + anchorRect.right + width) / 2 : anchorRect.right,
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
       popupWidth: width,

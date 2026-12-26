@@ -24,6 +24,8 @@ export const cellNoteEditorModule = /* @__PURE__ */ createLazyModule(() => impor
 export const advancedFilterBuilderModule = /* @__PURE__ */ createLazyModule(() => import('./AdvancedFilterBuilder'));
 // 追加(2.10.0): タッチ操作の部品(touch の機能が、指で触れる端末でだけ読む。React 版と同じ)。
 export const touchLayerModule = /* @__PURE__ */ createLazyModule(() => import('./TouchLayer'));
+// 追加(2.10.0): カード表示の 1 件の編集画面(cardView の機能が、カードの一覧の間に読む。React 版と同じ)。
+export const cardFormModule = /* @__PURE__ */ createLazyModule(() => import('./CardForm'));
 
 export type FilterPopoverViews = typeof import('./ColumnFilterPopover');
 export type ToolPanelViews = typeof import('./toolPanelViews');
@@ -31,10 +33,11 @@ export type DateEditorCalendarViews = typeof import('./DateEditorCalendar');
 export type CellNoteEditorViews = typeof import('./CellNoteEditor');
 export type AdvancedFilterBuilderViews = typeof import('./AdvancedFilterBuilder');
 export type TouchLayerViews = typeof import('./TouchLayer');
+export type CardFormViews = typeof import('./CardForm');
 
 /**
  * 列フィルターのポップオーバーとツールパネル、カレンダーの日付・日時のエディタのカレンダー、セルのメモの画面、詳細フィルターの
- * 組み立ての画面、タッチ操作(`touch`)の部品を先に読み込みます(React 版と同じ)。
+ * 組み立ての画面、タッチ操作(`touch`)の部品、カード表示(`view="cards"`)の編集画面を先に読み込みます(React 版と同じ)。
  * 表は描いた後に自動で先読みするので、ふつうは呼ばなくて構いません。テストでポップオーバーを開いた直後に中身を
  * 確かめたいときは、`beforeAll` などで `await preloadGridPopups()` してください。
  */
@@ -46,6 +49,7 @@ export const preloadGridPopups = async (): Promise<void> => {
     cellNoteEditorModule.load(),
     advancedFilterBuilderModule.load(),
     touchLayerModule.load(),
+    cardFormModule.load(),
   ]);
 };
 

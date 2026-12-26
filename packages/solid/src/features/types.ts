@@ -113,6 +113,10 @@ import type {
 import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
 import type { CellNoteEditorHost } from '../view/CellNoteEditorHost';
 import type { TouchHost } from '../view/TouchHost';
+import type { handleCardKeyDown } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
+import type { restoreGridFocusAfterCard } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/cardFocus';
+import type { CardFormHost } from '../view/CardFormHost';
+import type { CardViewLayer } from '../view/CardViewLayer';
 import type { createFilterOrder } from '../primitives/filterOrder';
 import type { createFilterPopover } from '../primitives/filterPopover';
 import type { ColumnFilterPopoverHost } from '../view/ColumnFilterPopoverHost';
@@ -355,6 +359,15 @@ export type SolidGridFeatures = {
   // タッチ操作(2.10.0 / touch): 指で触れる端末でだけ中身(範囲のつまみ・長押しのメニュー・フィルのつまみ。core の touch* と
   //   後から読むかたまり view/TouchLayer)を読んで描く部品。
   touch?: { TouchHost: typeof TouchHost } | undefined;
+  // カード表示(2.10.0 / view="cards"): カードの一覧と、1 件の編集画面(後から読むかたまり view/CardForm)の入口。
+  cardView?:
+    | (FeatureLocaleDefaults & {
+        CardViewLayer: typeof CardViewLayer;
+        CardFormHost: typeof CardFormHost;
+        handleCardKeyDown: typeof handleCardKeyDown;
+        restoreGridFocusAfterCard: typeof restoreGridFocusAfterCard;
+      })
+    | undefined;
   // フィルター: 行パイプラインの列フィルターの段 + 相対日付プリセットの日付の変わり目の見張り(いずれも core。エンジンが作る)+
   //   グローバルフィルターの適用(大きな表は時間分割)+ 列フィルターのポップオーバー(コントローラの接続と、候補の収集・
   //   コマンド・描画の部品)+ 適用中のフィルターの一覧と列へ移って開く処理 + フィルターのチップのバー。

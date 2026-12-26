@@ -207,6 +207,15 @@ Works only when `pagination` is in effect (since 1.15.0; otherwise it does nothi
 
 Row numbers (`viewRowIndex`) of other methods are continuous across all pages even with pagination (the current page is `firstRow` to `firstRow + pageSize - 1`). `scrollToRow` / `selectCell` / `setActiveCell` / `startEditing` / `revealRow` and others pointing at a row on another page switch to that page first, and the range of `selectRange` stays within the page of its starting row (the part beyond is pulled to the edge). Numbers returned by `getSelection()` and others are continuous too.
 
+### Card view
+
+Works only with `view="cards"` (since 2.10.0; in the table it does nothing and `openCard` returns `false`). See also "Card view (`view="cards"` / `cardView`)".
+
+| Method | Description |
+| --- | --- |
+| `openCard(rowKey)` | Opens the edit screen of that row and returns whether it could as a `boolean`. A row on another page switches the page first. Returns `false` for a missing row, a filtered-out row, a row inside a closed parent or group (call `revealRow(rowKey)` first) and a label row. If an edit screen is open with unsaved changes, it asks about saving first. |
+| `closeCard()` | Closes the edit screen and goes back to the list. With unsaved changes, it asks about saving before closing. |
+
 ### serverSide (SSRM)
 
 | Method | Description |

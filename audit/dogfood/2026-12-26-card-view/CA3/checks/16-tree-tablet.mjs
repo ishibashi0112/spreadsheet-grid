@@ -1,0 +1,13 @@
+import { launch, open, sleep, R, diff } from './lib.mjs'
+const b = await launch(); const r = new R('16')
+{ const s = await open(b, { s: 'b', query: 'mode=tree' }); const lab = () => s.page.evaluate(() => [...document.querySelectorAll('.ssg-card')].slice(0, 3).map((c) => [...c.querySelectorAll('button')].map((x) => x.getAttribute('aria-label') + ' / expanded=' + x.getAttribute('aria-expanded') + ' / title=' + x.title)))
+  console.log('  開いた親', JSON.stringify(await lab())); await s.ev((a) => a.grid().collapseAllTreeRows()); await sleep(500); console.log('  閉じた親', JSON.stringify(await lab())); await s.shot('16-tree-closed')
+  await s.tapEl(s.page.locator('.ssg-card button').nth(0)); await sleep(500); console.log('  1 つ目のボタンを押す', (await s.form())?.title ?? '一覧', JSON.stringify((await lab())[1])); await s.context.close() }
+for (const q of ['view=cards', 'view=cards&form=grid']) { const s = await open(b, { device: null, viewport: { width: 1024, height: 768 }, query: q }); await s.page.close(); const { devices } = await import('./lib.mjs'); const t = await open(b, { device: 'iPad Mini landscape', query: q })
+  const base = await t.rows(); await t.shot('16-tab-list' + q.length); await t.tapEl(t.card('受変電盤 01')); await sleep(600); await t.shot('16-tab-form' + q.length)
+  console.log('  タブレット', await t.page.evaluate(() => { const f = document.querySelector('.ssg-card-form').getBoundingClientRect(); return [innerWidth, Math.round(f.left), Math.round(f.width), Math.round(f.top), Math.round(f.height)] }))
+  await t.field('measure').fill('33'); await t.tap(200, 500); await sleep(500); console.log('  幕を押す', await t.page.evaluate(() => document.querySelector('[class*=card-ask]')?.textContent ?? '聞かない'), !!(await t.form())); await t.shot('16-tab-ask' + q.length)
+  const k = t.page.locator('.ssg-card-form button', { hasText: '続けて直す' }); if (await k.count()) await t.tapEl(k.last()); await t.main(); await sleep(400); r.check('タブレットで保存 ' + q, diff(base, await t.rows()).join() === '3.measure: 27.4→33', diff(base, await t.rows()))
+  const f = await t.form(); if (f) { const bx = await t.page.evaluate(() => { const x = document.querySelector('.ssg-card-form').getBoundingClientRect(); return { l: x.left, w: x.width } }); await t.drag({ x: bx.l + 40, y: 400 }, { x: bx.l + Math.min(bx.w - 20, 380), y: 400 }); r.check('払って一覧', !(await t.form())) }
+  if (t.errors.length) console.log(t.errors); await t.context.close(); await s.context.close() }
+r.end(); await b.close()

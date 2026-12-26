@@ -66,6 +66,10 @@ type DefaultGridTopBarProps = {
   onFilterSummaryClick?: () => void;
   // 追加(1.1.0 の確かめ直し L-b): フィルター管理のパネルが開いているか(要約のボタンの aria-expanded)。
   filterPanelOpen?: boolean;
+  // 追加(2.10.0 / カード表示): カードの一覧の上に出すとき(列の件数は出さず、並び替えの要約もボタンにする。大きさは styles.css)。
+  cards?: boolean;
+  onSortSummaryClick?: (() => void) | undefined;
+  sortPanelOpen?: boolean;
   // 追加(1.15.0 の実アプリの点検): 件数の所に出す「読み込み中」(loading のとき。無ければ null = 件数。下部バーと同じ)。
   loadingText?: string | null;
   // 追加(slot-props): classNames.toolbar の解決済みスロット(既定バーの root .ssg-bar--top へ)。
@@ -96,6 +100,9 @@ export function DefaultGridTopBar({
   globalFilterIcon,
   onFilterSummaryClick,
   filterPanelOpen = false,
+  cards = false,
+  onSortSummaryClick,
+  sortPanelOpen = false,
   loadingText = null,
   slot,
 }: DefaultGridTopBarProps) {
@@ -125,9 +132,11 @@ export function DefaultGridTopBar({
                   {loadingText ?? derivedSummary.rowSummaryText}
                 </span>
 
-                <span className="ssg-bar-chip ssg-bar-chip--emphasis">
-                  {derivedSummary.columnSummaryText}
-                </span>
+                {cards ? null : (
+                  <span className="ssg-bar-chip ssg-bar-chip--emphasis">
+                    {derivedSummary.columnSummaryText}
+                  </span>
+                )}
               </>
             ) : null}
 
@@ -156,9 +165,24 @@ export function DefaultGridTopBar({
               </span>
             )}
 
-            <span className="ssg-bar-chip ssg-bar-chip--emphasis">
-              {derivedSummary.sortSummaryText}
-            </span>
+            {onSortSummaryClick ? (
+              <button
+                type="button"
+                className="ssg-bar-chip ssg-bar-chip--emphasis ssg-bar-chip--action"
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                }}
+                onClick={onSortSummaryClick}
+                aria-haspopup="dialog"
+                aria-expanded={sortPanelOpen}
+              >
+                {derivedSummary.sortSummaryText}
+              </button>
+            ) : (
+              <span className="ssg-bar-chip ssg-bar-chip--emphasis">
+                {derivedSummary.sortSummaryText}
+              </span>
+            )}
             {onFilterSummaryClick ? (
               // 名前の後半(操作の説明)。ボタンの中に置くとボタンの textContent に混ざるので外に置きます。
               <span id={`${filterSummaryId}-action`} hidden>

@@ -222,6 +222,8 @@ import type {
   GridContextMenuParams,
   SolidGridTypes,
   SpreadsheetGridProps,
+  // 追加(2.10.0 / カード表示)
+  GridCardViewOptions,
   SpreadsheetGridSlotContext,
 } from './model/gridTypes';
 import { GridLocaleTextContext, mergeFeatureLocaleDefaults } from './context/localeText';
@@ -252,8 +254,13 @@ import {
   type GridUnsavedTracking,
   type GridBodyRemovedRowLayer,
 } from './view/GridBodyLayer';
+import { resolveCardHeight } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardHeight';
+import type { GridKeyboardEventLike } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
+import type { CardFormControllerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/cardFormController';
+import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import type { GridLabelRowRenderContent } from './view/GridBodyLabelRow';
 import type { AdvancedFilterBuilderColumn } from './view/AdvancedFilterBuilder';
+import type { CardRequest } from './view/CardFormHost';
 // 追加(1.15.0 / loading): 行が無い読み込み中の骨組みの行(serverSide の機能が無い構成でも描くので本体で読み込む。React 版と同じ)。
 import { GridBodySkeletonRow } from './view/GridBodySkeletonRow';
 import type { GridStickyLabelEntry } from './view/GridStickyLabelLayer';
@@ -283,6 +290,7 @@ import {
 declare const process: { env: { NODE_ENV?: string } };
 
 const EMPTY_ROWS: never[] = [];
+const EMPTY_CARD_VIEW: GridCardViewOptions<never> = {};
 // 追加(1.13.0 / 範囲の飾り): 飾りが無いときの空の並び(参照を変えない)。
 const EMPTY_RANGE_DECORATIONS: readonly GridRangeDecoration[] = [];
 const EMPTY_DECORATION_FRAMES: readonly RangeDecorationFrame[] = [];
@@ -562,7 +570,18 @@ function GridShellBody<T extends object>(
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
-  const rowHeight = () => resolveGridDimension('rowHeight', props.rowHeight, density());
+  // ── 追加(2.10.0): カード表示(view="cards"。機能 features/cardView。無ければ表のまま = 開発時に警告)──
+  //   カードの間は、行の高さ = カードの高さ・見出しと固定行と合計行は無し(下の headerHeight / footerHeight)で、縦の仮想化と
+  //   スクロールは表と同じ計算を使います(React 版と同じ)。
+  const cardViewPart = featureOf('cardView');
+  const cardsActive = createMemo(() => props.view === 'cards' && cardViewPart() !== undefined);
+  const cardViewOptions = () => props.cardView ?? (EMPTY_CARD_VIEW as GridCardViewOptions<T>);
+  const rowHeight = () =>
+    cardsActive()
+      ? resolveCardHeight(cardViewOptions().cardHeight)
+      : resolveGridDimension('rowHeight', props.rowHeight, density());
+  // 1 件の編集画面で開いている行(null = 閉じている。型の説明は view/CardFormHost)。
+  const [cardRequest, setCardRequest] = createSignal<CardRequest>(null, { name: 'cardRequest' });
   // 列見出しの行の高さ。本体の上端(headerHeight)は列見出し + 上の固定行(下の「合計行と固定行」)。
   const columnHeaderHeight = () => resolveGridDimension('headerHeight', props.headerHeight, density());
   const rowHeaderWidth = () => props.rowHeaderWidth ?? 56;
@@ -633,15 +652,17 @@ function GridShellBody<T extends object>(
     typeof props.totalRow === 'object' && props.totalRow !== null ? props.totalRow : null,
   );
   const totalRowEnabled = createMemo(
-    () => (props.totalRow === true || totalRowOptions() !== null) && totalRowPart() !== undefined,
+    () => !cardsActive() && (props.totalRow === true || totalRowOptions() !== null) && totalRowPart() !== undefined,
   );
   const totalRowLabel = () => totalRowOptions()?.label ?? localeTexts().totalRowLabel;
   const totalRowHeight = createMemo(() => (totalRowEnabled() ? Math.max(0, totalRowOptions()?.height ?? rowHeight()) : 0));
   const pinnedTop = createMemo(() =>
-    pinnedRowsPart() && props.pinnedTopRows && props.pinnedTopRows.length > 0 ? props.pinnedTopRows : null,
+    !cardsActive() && pinnedRowsPart() && props.pinnedTopRows && props.pinnedTopRows.length > 0 ? props.pinnedTopRows : null,
   );
   const pinnedBottom = createMemo(() =>
-    pinnedRowsPart() && props.pinnedBottomRows && props.pinnedBottomRows.length > 0 ? props.pinnedBottomRows : null,
+    !cardsActive() && pinnedRowsPart() && props.pinnedBottomRows && props.pinnedBottomRows.length > 0
+      ? props.pinnedBottomRows
+      : null,
   );
   const pinnedTopCount = () => pinnedTop()?.length ?? 0;
   const pinnedBottomCount = () => pinnedBottom()?.length ?? 0;
@@ -670,6 +691,7 @@ function GridShellBody<T extends object>(
   const headerFiltersPart = featureOf('headerFilters');
   const headerFiltersActive = createMemo(
     () =>
+      !cardsActive() &&
       headerFiltersPart() !== undefined &&
       props.headerFilters !== undefined &&
       props.headerFilters !== false &&
@@ -700,8 +722,8 @@ function GridShellBody<T extends object>(
     const heights = pinnedBottomHeights();
     return heights ? sumHeights(heights) : pinnedBottomCount() * rowHeight();
   };
-  const headerHeight = createMemo(
-    () => columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight() + pinnedTopHeight(),
+  const headerHeight = createMemo(() =>
+    cardsActive() ? 0 : columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight() + pinnedTopHeight(),
   );
   const footerHeight = createMemo(() => totalRowHeight() + pinnedBottomHeight());
   // 下の固定行を合計行の下に置く('belowTotal')。合計行が無ければいつもどおり。高さは同じで、並び(描く順・sticky の bottom・
@@ -945,7 +967,7 @@ function GridShellBody<T extends object>(
   const labelRowClassName = createMemo(() => props.labelRow?.className);
   const labelRowHeightOption = createMemo(() => props.labelRow?.height);
   const labelSortMode = createMemo(() => props.labelRow?.sortMode ?? 'section');
-  const labelSticky = createMemo(() => props.labelRow?.sticky === true);
+  const labelSticky = createMemo(() => !cardsActive() && props.labelRow?.sticky === true);
   const labelExportText = createMemo(() => props.labelRow?.exportText);
   const labelKeepEmptySections = createMemo(() => props.labelRow?.keepEmptySections ?? false);
   const labelRowEnabled = createMemo(
@@ -1342,6 +1364,8 @@ function GridShellBody<T extends object>(
   const newRowHasRowGroup = () => !isServerSide() && clientRowModel().groupedDisplay != null;
   const newRowActive = createMemo(
     () =>
+      // 追加(2.10.0): カードには入力行を出しません(1 行を欄に分けて打つ表の操作。書きかけは update が行にする)。
+      !cardsActive() &&
       newRowGiven() &&
       newRowPart() !== undefined &&
       !isServerSide() &&
@@ -1410,7 +1434,7 @@ function GridShellBody<T extends object>(
   //   行の編集の間は、編集中の行の値を下書きに持ち(rows は保存まで変えない)、描くための行モデルの編集中の行は下書きを重ねた行です。
   //   validateRow はセル単位の編集でも効き(確定・まとめて書く操作で行の検査を通らない書き込みを止める)、行の編集では保存のときに。
   const rowEditPart = featureOf('rowEdit');
-  const rowEditActive = createMemo(() => props.editMode === 'row' && rowEditPart() !== undefined);
+  const rowEditActive = createMemo(() => props.editMode === 'row' && rowEditPart() !== undefined && !cardsActive());
   // まとめて書く操作(貼り付け・Delete・フィル・置換・Excel のキー・renderCell の setValue・setCellValues)を包むか。
   const rowEditWired = createMemo(() => rowEditPart() !== undefined && (rowEditActive() || props.validateRow !== undefined));
   // 変更(1.20.0): 入力行まで重ねた行モデル(縦の配置 = 行の高さは保存した行から。行の編集の下書きでは高さを変えない)。
@@ -1573,10 +1597,11 @@ function GridShellBody<T extends object>(
   const vertical = createMemo(() =>
     engineResolvers().resolveVerticalLayout({
       isServerSide: isServerSide(),
-      autoHeight: props.autoHeight ?? false,
+      // 変更(2.10.0): カードは 1 枚ずつ同じ高さ(行の高さの実測・getRowHeight・展開行は使わない。React 版と同じ)。
+      autoHeight: (props.autoHeight ?? false) && !cardsActive(),
       visibleColumns: visibleColumns(),
       viewRowCount: layoutRowCount(),
-      estimateRowHeight: props.estimateRowHeight ?? rowHeight(),
+      estimateRowHeight: cardsActive() ? rowHeight() : (props.estimateRowHeight ?? rowHeight()),
       rowHeight: rowHeight(),
       headerHeight: headerHeight(),
       viewportHeight: viewportHeight(),
@@ -1584,7 +1609,7 @@ function GridShellBody<T extends object>(
       rowModel: layoutRowModel(),
       measuredHeights: engine.autoHeightMeasurer.measuredHeights,
       autoHeightVersion: autoHeightSnapshot().version,
-      detailRowEnabled: detailRowEnabled(),
+      detailRowEnabled: detailRowEnabled() && !cardsActive(),
       expandedDetailRowKeys: storedUi().expandedDetailRowKeys,
       detailHeight: props.detailRow?.height ?? DEFAULT_DETAIL_ROW_HEIGHT,
       detailIsExpandable: props.detailRow?.isExpandable,
@@ -1593,7 +1618,7 @@ function GridShellBody<T extends object>(
       labelRowHeight: labelRowHeightOption(),
       maxBodyPx: viewMaxBodyPx(),
       // 追加(1.20.0 / 行ごとの高さ): 読み込み中の骨組みの行には使わない(行が無い)。
-      getRowHeight: loadingPlaceholderModel() ? undefined : props.getRowHeight,
+      getRowHeight: loadingPlaceholderModel() || cardsActive() ? undefined : props.getRowHeight,
     }),
   );
   // 開発時の警告(React 版の GridShell.tsx と同じ条件と文言。本番では何もしない)。
@@ -2145,7 +2170,8 @@ function GridShellBody<T extends object>(
       return INERT_CELL_SPAN_INDEX;
     }
     return engine.cellSpan.resolve({
-      enabled: !isServerSide() && !loadingEmpty(),
+      // 変更(2.10.0): カードの間も結びません(1 行 = 1 枚。↓ が結合の行を飛ばさず、直すのもその行だけ)。
+      enabled: !isServerSide() && !loadingEmpty() && !cardsActive(),
       rowModel: rowModel(),
       columns,
       detailOpenRows: vertical().detailActive ? vertical().detailExtras : null,
@@ -2190,6 +2216,8 @@ function GridShellBody<T extends object>(
       showsRemovedRows: removedViewIndexes() !== null,
       multiRange: multiRangeActive(),
       cellSpanIndex: cellSpanIndex(),
+      // 追加(2.10.0): カードの間はセルが見えないので、開いていたエディタは閉じます(打ちかけは確定。React 版と同じ)。
+      cellsHidden: cardsActive(),
     }),
   );
   // 足した範囲(最後の範囲より前。最後の範囲は ui().selection)。機能が効いていなければ undefined。
@@ -2268,6 +2296,8 @@ function GridShellBody<T extends object>(
   //   描かれたセルへ合わせ直す合図に使います。
   const activeCellRendered = createMemo(
     () =>
+      // 追加(2.10.0 / カード表示): カードの間は、アクティブセルの行のカードを指します。
+      (cardsActive() && ui().activeCell !== null && vertical().virtualRowIndexes.has(ui().activeCell!.row)) ||
       isActiveCellRendered(ui().activeCell, vertical().virtualRowIndexes, rowModel(), [
         paneLayout().left.entries,
         centerRenderEntries(),
@@ -2633,7 +2663,8 @@ function GridShellBody<T extends object>(
           rowMetrics: layout.rowMetrics,
           getRowKey: layoutRowModel().getRowKey,
           token: autoHeightSnapshot().version,
-          variable: layout.rowHeightsTable !== null,
+          // 追加(2.10.0): 表 ↔ カードの切り替えは行の高さが一度に変わるので、見ていた行を行ごとの高さの表と同じ仕組みで保つ。
+          variable: layout.rowHeightsTable !== null || cardsActive(),
           getScrollTop: () => store.getViewState().scrollTop,
         },
       };
@@ -3806,6 +3837,16 @@ function GridShellBody<T extends object>(
     gridRootRef,
   });
   const columnMenuEnabled = () => enableColumnMenu() && columnMenu !== undefined;
+  // 追加(2.10.0 / カード表示): カードには列見出しが無いので、開いていた列メニューは閉じます。
+  createEffect(
+    cardsActive,
+    (cards) => {
+      if (cards) {
+        columnMenu?.close();
+      }
+    },
+    { name: 'closeColumnMenuForCards' },
+  );
   // 列フィルターを開いたまま ⋮ を押したら、フィルターを閉じてからメニューを開きます(⋮ の pointerdown は見出しの列の選択と
   //   ぶつからないよう伝播を止めるので、フィルターの「外を押したら閉じる」に届かない。React 版の 1.0.2 / C-09)。
   const openColumnMenuFromButton = columnMenu
@@ -3878,16 +3919,19 @@ function GridShellBody<T extends object>(
         })
       : undefined;
   // 既定の上部バーの絞り込みのチップでフィルターのタブを開け閉めします(別のタブを出しているときはフィルターのタブへ切り替える)。
-  const toggleFilterManager = () => {
+  const toggleToolPanelTab = (tab: 'filter' | 'sort') => {
     if (!toolPanel) {
       return;
     }
-    if (untrack(toolPanel.activeTab) === 'filter') {
+    if (untrack(toolPanel.activeTab) === tab) {
       toolPanel.close();
     } else {
-      toolPanel.open('filter');
+      toolPanel.open(tab);
     }
   };
+  const toggleFilterManager = () => toggleToolPanelTab('filter');
+  // 追加(2.10.0 / カード表示): 列見出しの無いカードでは、並び替えの要約のチップで並べ替えのタブを開け閉めします。
+  const toggleSortPanel = () => toggleToolPanelTab('sort');
 
   // ── 右クリックメニュー(機能 features/contextMenu) ──
   //   本体の右クリックはシェルの 1 つの委譲のハンドラ(onContextMenu)で受け、対象(セル / 行番号)を DOM から逆引きして
@@ -3935,7 +3979,28 @@ function GridShellBody<T extends object>(
     (toolPanel ? toolPanel.activeTab() !== null : false) ||
     (contextMenu()?.isOpen() ?? false) ||
     // 追加(1.18.0 / 画面で書けるメモ): メモの画面を開いている間も。
-    noteEditorSnapshot().target !== null;
+    noteEditorSnapshot().target !== null ||
+    // 追加(2.10.0 / カード表示): 1 件の編集画面を開いている間も。
+    cardRequest() !== null;
+  // 追加(2.10.0 / カード表示): 編集画面を開く / 閉じるように頼む(描くのは下の renderCardForm)。
+  const requestCard = (rowKey: GridRowKey) => {
+    setCardRequest({ key: rowKey });
+  };
+  const requestCloseCard = () => {
+    setCardRequest((current) => (current === null ? null : { key: null }));
+  };
+  const finishCard = () => {
+    setCardRequest(null);
+    untrack(cardViewPart)?.restoreGridFocusAfterCard(gridRootRef);
+  };
+  const setOpenCard = (rowKey: GridRowKey | null) => {
+    if (rowKey === null) {
+      finishCard();
+    } else if (!engine.gridApi.handle.openCard(rowKey)) {
+      requestCard(rowKey);
+    }
+  };
+  const toggleCardChecked = (rowIndex: number) => rowSelectionCommands.handleGutterRowSelect(rowIndex, { shiftKey: false });
   // キーボードで開こうとした時刻(ms)と開いたか。続けてブラウザが送る contextmenu(Shift+F10 / メニューキーの既定の動作)で、
   //   開いたときは標準のメニューを止め、開かなかった(項目が無い)ときは標準のメニューのままにします(項目をもう一度聞かない)。
   let keyboardContextMenu: { at: number; opened: boolean } | null = null;
@@ -4073,7 +4138,14 @@ function GridShellBody<T extends object>(
   const handleBodyContextMenu = (event: MouseEvent & { currentTarget: HTMLDivElement }) => {
     const feature = untrack(contextMenuPart);
     const menu = untrack(contextMenu);
-    if (!contextMenuActive() || !feature || !menu || isInsideNestedGridOf(event.currentTarget, event.target)) {
+    // 変更(2.10.0): カードの間は表の右クリックのメニューを出しません(React 版と同じ)。
+    if (
+      !contextMenuActive() ||
+      untrack(cardsActive) ||
+      !feature ||
+      !menu ||
+      isInsideNestedGridOf(event.currentTarget, event.target)
+    ) {
       return;
     }
     // キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。Chrome は button が -1)。
@@ -4121,7 +4193,8 @@ function GridShellBody<T extends object>(
   //   長押しのメニューは右クリックと同じ手順(対象の解決 → 選択を移す → 項目 → onContextMenuOpen → 開く)を通ります。
   const touchFeaturePart = featureOf('touch');
   const TouchHost = featureView(() => touchFeaturePart()?.TouchHost);
-  const touchActive = createMemo(() => props.touch === true && touchFeaturePart() !== undefined);
+  // 変更(2.10.0 / カード表示): カードの間は、つまみも長押しのメニューも出しません(セルの範囲が無い)。
+  const touchActive = createMemo(() => props.touch === true && touchFeaturePart() !== undefined && !cardsActive());
   const touchGeometry = (): TouchGeometry<T> => ({
     paneLayout: paneLayout(),
     rowMetrics: vertical().rowMetrics,
@@ -4234,6 +4307,19 @@ function GridShellBody<T extends object>(
         }
       : undefined;
   });
+  // 追加(2.10.0 / カード表示): カードの間のキー(行の移動と開く・選ぶだけ。見えないセルへは打ち込まない。React 版と同じ)。
+  const onCardKeyDown = createMemo(() => {
+    const part = cardViewPart();
+    return cardsActive() && part !== undefined
+      ? (event: GridKeyboardEventLike, activeRow: number | null): boolean =>
+          part.handleCardKeyDown(event, activeRow, {
+            rowModel: untrack(rowModel),
+            openCard: engine.gridApi.handle.openCard,
+            toggleChecked: untrack(enableRowSelection) ? toggleCardChecked : undefined,
+            setTreeRowOpen: untrack(treeStage) ? engine.gridApi.handle.setTreeRowOpen : undefined,
+          }) === true
+      : undefined;
+  });
   connectController(keyboard, () => ({
     uiState: ui(),
     // 端の固定列へ移ったときに中央の横のスクロールを端へ戻す(S12-05。React 版と同じ)。
@@ -4284,6 +4370,7 @@ function GridShellBody<T extends object>(
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     onArrowUpFromFirstRow: arrowUpToHeaderFilter(),
+    onCardKeyDown: onCardKeyDown(),
   }), 'render', 'keyboard');
 
   // ── 編集(コントローラは上のポインタの前で作っている) ──
@@ -4301,7 +4388,7 @@ function GridShellBody<T extends object>(
     cellSpans: engine.cellSpan,
     editorActionGuardRef,
     readOnly: editCommitLocked(),
-    startLocked: loading() || editPaused(),
+    startLocked: loading() || cardsActive() || editPaused(),
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す(React 版と同じ)。
     refetching: refetchingRows(),
     // 追加(2.8.1 / 総点検 A3-04): 待てば打てるようになる間に打ち始めた文字の続きを、届いた行へ入れない(React 版と同じ)。
@@ -4320,7 +4407,8 @@ function GridShellBody<T extends object>(
     columns: columns(),
     // 追加(1.20.0 / 行単位の編集): editMode: 'row' では確定を行の下書きへ回し(保存は行の編集の口)、validateRow があればセル
     //   単位の確定でも行を検査します(React 版と同じ)。
-    rowEdit: rowEditActive() ? engine.rowEdit : undefined,
+    //   カード表示へ替わったときも渡したままにします(開いていた欄の確定を行の下書きに入れ、行の編集として 1 回で保存する)。
+    rowEdit: props.editMode === 'row' && rowEditPart() !== undefined ? engine.rowEdit : undefined,
     checkRowWrite: rowEditWired() ? engine.rowEdit.checkRowWrite : undefined,
   }), 'render', 'edit');
   // ── 行単位の編集(1.20.0) ─────────────────────
@@ -5181,6 +5269,9 @@ function GridShellBody<T extends object>(
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口(React 版と同じ)。
     cellNotes: cellNotesActive() ? cellNoteIndex() : undefined,
     openCellNote: cellNotesActive() ? cellNotesController()?.open : undefined,
+    // 追加(2.10.0 / カード表示): openCard / closeCard(カードの表でなければ openCard は false)。
+    openCard: cardsActive() ? requestCard : undefined,
+    closeCard: requestCloseCard,
     // 追加(2.2.0 / メモの書き込み): getCellNotes / setCellNotes の材料(React 版と同じ)。
     cellNotesSource: cellNotesActive() ? (cellNotesController() ?? undefined) : undefined,
     // 追加(2.2.0 / 行の追加と削除): insertRows / deleteRows の材料(標準の右クリックの「行を挿入」「行を削除」と同じ条件)。
@@ -5635,6 +5726,14 @@ function GridShellBody<T extends object>(
   const showTopBarFilter = () => (props.showTopBarFilter ?? true) && globalFilterEnabled();
   // 上下のバー(React 版と同じ選び方: 出さない → 利用側のバー → 既定のバー)。条件は Show で分け、条件が変わったときだけ
   //   作り直す(props が広げ直されても既定のバーを作り直さない)。
+  const topBarCountsShown = createMemo(
+    () =>
+      (props.showTopBarCounts ?? true) &&
+      !(cardsActive() && (props.showBottomBar ?? true) && (props.showBottomBarCounts ?? true)),
+  );
+  const cardSortSummaryClick = createMemo(() =>
+    cardsActive() && toolPanel?.availableTabs().includes('sort') ? toggleSortPanel : undefined,
+  );
   const topBar = () => (
     <Show when={props.showTopBar ?? true}>
       <Show
@@ -5648,7 +5747,11 @@ function GridShellBody<T extends object>(
               setGlobalFilterText={setGlobalFilterText}
               showSummary={showTopBarSummary()}
               showFilter={showTopBarFilter()}
-              showCounts={props.showTopBarCounts ?? true}
+              // 変更(2.10.0 / カード表示): 幅の狭い画面では、件数は下部バーがあればそちらだけに出します。
+              showCounts={topBarCountsShown()}
+              cards={cardsActive()}
+              onSortSummaryClick={cardSortSummaryClick()}
+              sortPanelOpen={toolPanel?.activeTab() === 'sort'}
               globalFilterPlaceholder={props.globalFilterPlaceholder}
               globalFilterIcon={props.globalFilterIcon}
               // 絞り込みのチップでツールパネルのフィルターのタブを開け閉めする(フィルターかツールパネルが無ければ押せない span)。
@@ -5739,6 +5842,7 @@ function GridShellBody<T extends object>(
             slot={slots().statusBar}
             derivedSummary={derivedSummary()}
             showCounts={props.showBottomBarCounts ?? true}
+            cards={cardsActive()}
             selectionAggregates={selectionAggregates()}
             SelectionAggregates={selectionAggregatesFeature?.SelectionAggregates}
             unsavedText={
@@ -6215,32 +6319,33 @@ function GridShellBody<T extends object>(
   //   (renderCell の列は ctx.value が集計値)、木の列は中身の前に深さぶんの字下げと開閉の印を置きます(renderCell の列でも。
   //   セルは flex なので、既定の文字の省略記号はそのまま)。木の情報は読んだときに引くので、開閉や絞り込みでは中身を作り直さず、
   //   印と集計だけが追従します。印の読み上げの名前の {row} は木の列の文字(空なら行の番号。React 版と同じ)。
-  const renderCellContent = (currentRow: () => T, column: GridColumn<T>, cell: GridCellContentContext): JSX.Element => {
-    const treeKey = treeColumnKey();
+  // 変更(2.10.0 / カード表示): 木の列の前に置く字下げと印は下の renderCellContent で足し、集計までをここで描きます(カードの中身は
+  //   こちらを使う。字下げと印はカードの先頭に 1 回だけ置く)。
+  const renderBaseCellContent = (currentRow: () => T, column: GridColumn<T>, cell: GridCellContentContext): JSX.Element => {
     const parts = treeDataPart();
-    if (treeKey === undefined || !parts || column.key === ROW_DRAG_HANDLE_COLUMN_KEY) {
+    if (treeColumnKey() === undefined || !parts || column.key === ROW_DRAG_HANDLE_COLUMN_KEY || column.aggFunc == null) {
       return renderDefaultCellContent(currentRow, column, cell);
     }
-    let content: JSX.Element;
-    if (column.aggFunc != null) {
-      const has = createMemo(() => {
-        const aggregates = cell.treeRow?.aggregates;
-        return aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key);
-      });
-      const value = createMemo(() => cell.treeRow?.aggregates?.[column.key]);
-      const aggregate: TreeCellAggregate = { has, value };
-      const TreeAggregateValue = parts.TreeAggregateValue;
-      content = column.renderCell ? (
-        renderDefaultCellContent(currentRow, column, cell, aggregate)
-      ) : (
-        <Show when={has()} fallback={renderDefaultCellContent(currentRow, column, cell)}>
-          <TreeAggregateValue column={column} value={value()} />
-        </Show>
-      );
-    } else {
-      content = renderDefaultCellContent(currentRow, column, cell);
-    }
-    if (column.key !== treeKey) {
+    const has = createMemo(() => {
+      const aggregates = cell.treeRow?.aggregates;
+      return aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key);
+    });
+    const value = createMemo(() => cell.treeRow?.aggregates?.[column.key]);
+    const aggregate: TreeCellAggregate = { has, value };
+    const TreeAggregateValue = parts.TreeAggregateValue;
+    return column.renderCell ? (
+      renderDefaultCellContent(currentRow, column, cell, aggregate)
+    ) : (
+      <Show when={has()} fallback={renderDefaultCellContent(currentRow, column, cell)}>
+        <TreeAggregateValue column={column} value={value()} />
+      </Show>
+    );
+  };
+  const renderCellContent = (currentRow: () => T, column: GridColumn<T>, cell: GridCellContentContext): JSX.Element => {
+    const content = renderBaseCellContent(currentRow, column, cell);
+    const treeKey = treeColumnKey();
+    const parts = treeDataPart();
+    if (treeKey === undefined || !parts || column.key !== treeKey) {
       return content;
     }
     const TreeCellPrefix = parts.TreeCellPrefix;
@@ -6263,6 +6368,92 @@ function GridShellBody<T extends object>(
         </Show>
         {content}
       </>
+    );
+  };
+
+  // ── 追加(2.10.0): カード表示(view="cards")の一覧と、1 件の編集画面 ──
+  //   機能 cardView の部品(見出しと行の代わりに描く一覧と、後から読む編集画面の器)。開いている行は cardRequest(行のキー)で、アプリの
+  //   openCard / closeCard もここを通ります(直した欄があれば編集画面が聞いてから閉じる / 替える。React 版と同じ)。
+  const CardViewLayer = featureView(() => cardViewPart()?.CardViewLayer);
+  const CardFormHost = featureView(() => cardViewPart()?.CardFormHost);
+  const focusGridRoot = () => gridRootRef.current?.focus({ preventScroll: true });
+  const renderCardList = () => {
+    // 表の 3 つのペインは描いていない(React 版は ref が null になる)。
+    leftPaneScrollRef.current = null;
+    bodyScrollRef.current = null;
+    rightPaneScrollRef.current = null;
+    const TreePrefix = createMemo(() => (treeStage() ? treeDataPart()?.TreeCellPrefix : undefined));
+    // 選択が変わるたびに新しい関数にします(カードが読み直す)。
+    const isRowChecked = createMemo(() => {
+      const state = ui().rowSelection;
+      return enableRowSelection() ? (rowKey: GridRowKey) => resolveIsRowSelected(state, rowKey) : undefined;
+    });
+    return (
+      <CardViewLayer<T>
+        rowModel={bodyRowModel()}
+        rows={bodyRows()}
+        rowHeight={rowHeight()}
+        physicalHeight={vertical().physicalBodyHeight}
+        transform={vertical().bodyLayerTransform}
+        visibleColumns={orderedColumns()}
+        columns={columns()}
+        options={cardViewOptions()}
+        activeRow={ui().activeCell?.row ?? -1}
+        activeDomId={activeCellDomId}
+        collapsedGroupKeys={ui().collapsedGroupKeys}
+        onGroupToggle={handleGroupToggle}
+        TreePrefix={TreePrefix()}
+        onTreeToggle={engine.gridApi.handle.setTreeRowOpen}
+        unsavedTracking={unsavedTracking()}
+        isRowChecked={isRowChecked()}
+        onToggleChecked={toggleCardChecked}
+        separator={localeTexts().multiSelectSeparator}
+        findIndex={findIndex()}
+        findCurrentIndex={findCurrentIndex()}
+        renderLabel={renderLabelRowContent()}
+        renderCellContent={renderBaseCellContent}
+        onOpen={setOpenCard}
+        focusGrid={focusGridRoot}
+      />
+    );
+  };
+  const renderCardForm = () => {
+    const args = createMemo((): CardFormControllerArgs<T> => ({
+      // 編集画面を開いたまま view="table" へ替わったら、閉じるように頼む。
+      requestedKey: cardsActive() ? (cardRequest()?.key ?? null) : null,
+      rows: rows(),
+      // 何件目か・前へ / 次へは、ページで区切る前の今の並び(番号は通し番号)。
+      rowModel: baseRowModel(),
+      visibleColumns: orderedColumns(),
+      columns: columns(),
+      titleKey: cardViewOptions().title,
+      valueKey: cardViewOptions().value,
+      fields: cardViewOptions().fields,
+      // 書き戻し先の無い表は読むだけ。
+      readOnly: readOnly() || (isServerSide() ? !(serverSideModel()?.canUpdateRows() ?? false) : props.onRowsChange === undefined),
+      canEditCell: canEditCell(),
+      validateRow: rowEditPart() ? (props.validateRow as ((row: T) => unknown) | undefined) : undefined,
+      rowKeyGetter: resolvedRowKeyGetter(),
+      localeTexts: localeTexts(),
+      saveLocked: refetchingRows() || loading(),
+      labelViewIndexes: labelViewIndexes(),
+      serverSide: isServerSide(),
+      isLoading: serverSideModel()?.isLoading,
+      loadFailed: (serverSideModel()?.loadError() ?? null) !== null,
+      retryLoad: serverSideModel()?.retryFailedBlocks,
+      commitRows: spanRowsChange(),
+      applyServerSideCellEdits: applyServerSideCellEditsAbsolute(),
+      setOpenCard,
+    }));
+    return (
+      <CardFormHost<T>
+        request={cardRequest()}
+        prefetch={cardsActive()}
+        onClose={finishCard}
+        mode={cardViewOptions().form ?? 'screen'}
+        themeClassName={portalClassName()}
+        args={args()}
+      />
     );
   };
 
@@ -6807,6 +6998,8 @@ function GridShellBody<T extends object>(
             'ssg-root--cell-spans': cellSpanIndex().active,
             // 追加(2.10.0 / タッチ操作): touch を使う表(React 版と同じ)。
             'ssg-root--touch': touchActive(),
+            // 追加(2.10.0 / カード表示): 行をカードで見せている(バーをスマホの大きさに)。
+            'ssg-root--cards': cardsActive(),
           },
         ]}
         style={{
@@ -6850,7 +7043,8 @@ function GridShellBody<T extends object>(
           onPaste={(event) => {
             // ポップアップを出している間は貼り付けを受けません(React 版はハンドラを外す)。中に置いた別のグリッドへの貼り付けも
             //   受けません(V4-05)。
-            if (untrack(isAnyGridPopupOpen) || isInsideNestedGridOf(event.currentTarget, event.target)) {
+            //   カードの間も(React 版と同じ)。
+            if (untrack(isAnyGridPopupOpen) || untrack(cardsActive) || isInsideNestedGridOf(event.currentTarget, event.target)) {
               return;
             }
             clipboard.handlePaste({
@@ -6898,11 +7092,18 @@ function GridShellBody<T extends object>(
             // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
             role={treeStage() ? 'treegrid' : 'grid'}
             aria-label={props.ariaLabel}
+            // 変更(2.10.0 / カード表示): カードの間は見出しと固定行・合計行が無く、1 行 = カード 1 枚(行選択があればチェックの列も)。
             aria-rowcount={
-              ariaBodyRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + headerRowDepth()
+              cardsActive()
+                ? ariaBodyRowCount()
+                : ariaBodyRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + headerRowDepth()
             }
-            aria-colcount={orderedColumns().length + 1}
-            aria-multiselectable={enableRangeSelection() ? 'true' : undefined}
+            aria-colcount={cardsActive() ? (enableRowSelection() ? 2 : 1) : orderedColumns().length + 1}
+            aria-multiselectable={
+              (cardsActive() ? enableRowSelection() && rowSelectionMode() === 'multiple' : enableRangeSelection())
+                ? 'true'
+                : undefined
+            }
             aria-readonly={readOnly() ? 'true' : undefined}
             // 追加(1.5.0 / serverSideRefetch="keep"): 前の行を見せたまま取り直している間は読み込み中。
             // 変更(1.15.0): 読み込み中(loading)も。
@@ -6911,6 +7112,8 @@ function GridShellBody<T extends object>(
             class={['ssg-scroll-container', { 'ssg-scroll-container--custom-scrollbar': customScrollbar() }]}
             style={toSolidStyle(heightLayout().scrollContainerStyle)}
           >
+            {/* 追加(2.10.0 / カード表示): 見出しと行の代わりにカードの一覧を描く。 */}
+            <Show when={!cardsActive()} fallback={renderCardList()}>
             <div
               class="ssg-inner-row"
               style={{
@@ -6972,6 +7175,7 @@ function GridShellBody<T extends object>(
                 {renderColumnDropIndicator('right')}
               </div>
             </div>
+            </Show>
             {/* 変更(1.15.0): 読み込み中で行が無い間は骨組みの行を描くので、空の文言は出しません。 */}
             <Show when={viewRowCount() === 0 && hydrated() && !loadingEmpty()}>
               <div class={['ssg-empty-state', slots().emptyState?.className]} style={slots().emptyState?.style}>
@@ -7354,6 +7558,8 @@ function GridShellBody<T extends object>(
             slots={slots()}
           />
         </Show>
+        {/* 追加(2.10.0 / カード表示): 1 件の編集画面(.ssg-shell の外 = 表のキー処理に届かない)。 */}
+        <Show when={cardsActive() || cardRequest() !== null}>{renderCardForm()}</Show>
       </div>
       </GridPortalContext>
       </PopupSlotsContext>

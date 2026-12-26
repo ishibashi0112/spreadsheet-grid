@@ -1,0 +1,11 @@
+import { launch, open, sleep } from './lib.mjs'
+const b = await launch(); const s = await open(b, {})
+const val = () => s.field('name').inputValue(); const foc = () => s.page.evaluate(() => [document.activeElement?.tagName, document.activeElement?.getAttribute('data-ssg-card-field'), document.activeElement?.className])
+await s.tapEl(s.card('受変電盤 01')); await sleep(400)
+await s.tapEl(s.field('name')); await s.page.keyboard.press('Control+A'); await s.page.keyboard.type('  '); console.log(JSON.stringify(await val()), await foc())
+await s.prev(); console.log('prev後', JSON.stringify(await val()), await foc(), (await s.form()).title)
+await s.shot('dbg1a')
+await s.tapEl(s.field('name')); console.log('tap後', await foc()); await s.page.keyboard.press('Control+A'); await s.page.keyboard.type('受変電盤 X'); console.log(JSON.stringify(await val()), await foc())
+await s.shot('dbg1b')
+await s.prev(); console.log('prev後', JSON.stringify(await val()), await foc(), (await s.form()).title, (await s.rows())[2].name)
+await b.close()

@@ -1,0 +1,11 @@
+import { launch, open } from './lib.mjs'
+const b = await launch()
+const s = await open(b, {})
+await s.shot('00-list')
+await s.tap(s.card('K000003'))
+await s.page.waitForTimeout(600)
+await s.shot('00-form')
+console.log(await s.title())
+console.log((await s.page.locator('.ssg-card-form').first().evaluate((e) => e.outerHTML)).slice(0, 9000))
+console.log(s.errors)
+await b.close()

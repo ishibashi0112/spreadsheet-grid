@@ -166,6 +166,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
     { prop: 'cellNotes', isUsed: (props) => props.cellNotes !== undefined },
     { prop: 'onCellNotesChange', isUsed: (props) => props.onCellNotesChange !== undefined },
   ],
+  // 追加(2.10.0 / カード表示)
+  cardView: [{ prop: 'view="cards"', isUsed: (props) => props.view === 'cards' }],
   // 追加(2.10.0 / タッチ操作)
   touch: [{ prop: 'touch', isUsed: (props) => props.touch === true }],
   // 列メニューは既定で有効(enableColumnMenu 省略 = true)なので、明示した true だけ警告する。ツールパネルがあれば

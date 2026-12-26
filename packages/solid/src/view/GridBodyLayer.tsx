@@ -108,7 +108,7 @@ const IGNORE_POINTER = () => {};
 
 // 追加(1.9.0 / ツリーデータ): 行の木の情報が同じか(行モデルは開閉のたびに作り直され、getTreeRow は新しいオブジェクトを返す。
 //   親の集計は木の段が同じなら同じ参照)。
-const sameTreeRow = (a: GridTreeRow | undefined, b: GridTreeRow | undefined): boolean =>
+export const sameTreeRow = (a: GridTreeRow | undefined, b: GridTreeRow | undefined): boolean =>
   a === b ||
   (a !== undefined &&
     b !== undefined &&

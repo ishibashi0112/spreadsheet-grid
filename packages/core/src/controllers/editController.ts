@@ -139,6 +139,8 @@ export type EditAlignView<T extends object> = {
   rowModel: RowModel<T>;
   visibleColumns: readonly GridColumn<T>[];
   editorActionGuardRef: { current: boolean };
+  // 追加(カード表示): セルを描いていない見せ方(view="cards")か。開いていた編集は、打ちかけを行へ確定して終えます。
+  cellsHidden?: boolean | undefined;
 };
 
 // 追加(2.0.0): 合わせ直しの途中の値(engine/stateAlignment の GridAlignmentContext と同じ形)。
@@ -532,7 +534,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
   //   - lost: 編集していた行が表から消えた(打ちかけをその行へ確定し、フォーカスをグリッドへ)。
   //   - cancel: editorForRow の列でエディタの種類が替わった(取り消しと同じ後処理)。
   type PendingEnd =
-    | { kind: 'lost'; identity: EditIdentity; flush: (() => void) | null }
+    | { kind: 'lost'; identity: EditIdentity; flush: (() => void) | null; holdTyping: boolean }
     | { kind: 'cancel'; row: number; identity: EditIdentity; flush: (() => void) | null };
   let pendingEnd: PendingEnd | null = null;
   // 追加(2.9.0 の見直し): 立っている間の commitEdit は書かずに、打ちかけの値だけを渡します(取り消すときに、打ちかけがあったかを見る)。
@@ -546,6 +548,17 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (!editingCell) {
       identity = null;
       draftFlush = null;
+      return;
+    }
+    // 追加(カード表示): 編集中にカード表示へ替わったら、消えた行のときと同じ道で打ちかけを行へ確定して終えます(エディタは
+    //   もう描かれないので、残すとキー操作が効かなくなる)。
+    if (view.cellsHidden === true) {
+      if (identity !== null && !view.editorActionGuardRef.current) {
+        pendingEnd = { kind: 'lost', identity, flush: draftFlush, holdTyping: false };
+      }
+      identity = null;
+      draftFlush = null;
+      context.dispatch(gridActions.stopEdit());
       return;
     }
     const keysHere = readKeysAt(view, editingCell);
@@ -602,7 +615,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       identity = null;
       const flush = draftFlush;
       draftFlush = null;
-      pendingEnd = { kind: 'lost', identity: lost, flush };
+      pendingEnd = { kind: 'lost', identity: lost, flush, holdTyping: true };
       context.dispatch(gridActions.stopEdit());
     }
   };
@@ -616,7 +629,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     const end = pendingEnd;
     pendingEnd = null;
     if (end?.kind === 'lost') {
-      finishLostEdit(next, end.identity, end.flush);
+      finishLostEdit(next, end.identity, end.flush, end.holdTyping);
     } else if (end?.kind === 'cancel') {
       finishKindCancel(next, end.row, end.identity, end.flush);
     }
@@ -706,14 +719,19 @@ export const createEditController = <T extends object>(): EditController<T> => {
   //   (registerDraftFlush)で確定し、それ以外はフォーカスをルートへ移してエディタの blur の確定を受けます。どちらの確定
   //   (commitEdit)も lostEditTarget の行へ向けます(blur で確定しないエディタ = select は取り消し)。
   // 変更(2.0.0): 編集を終える(stopEdit)のは合わせ直し(align)で、ここは描いた後の確定とフォーカスだけです。
-  const finishLostEdit = (next: EditControllerArgs<T>, lost: EditIdentity, flush: (() => void) | null) => {
+  const finishLostEdit = (
+    next: EditControllerArgs<T>,
+    lost: EditIdentity,
+    flush: (() => void) | null,
+    holdTyping: boolean,
+  ) => {
     if (next.editorActionGuardRef.current) {
       return;
     }
     // 追加(2.8.1 / 総点検 V3-03): 続けて打っている文字を、同じ番号に来た別の行へ入れません(行が残っていて列だけが隠れたとき =
     //   列のグループを閉じた後などは、選び直しが済んでいるので止めない)。案内は続きのキーが来たときだけ出します(絞り込みで外れて
     //   打ちかけを確定したときなど、打つ手がもう止まっていれば出さない)。
-    if (next.visibleColumns.some((column) => column.key === lost.columnKey)) {
+    if (holdTyping && next.visibleColumns.some((column) => column.key === lost.columnKey)) {
       const reason: TypingHoldReason = next.typing?.loadsRows === true && next.rowModel.getRow(lost.cell.row) === undefined ? 'loading' : 'moved';
       typingHold.begin(reason, { rowKey: lost.rowKey, columnKey: lost.columnKey });
     }

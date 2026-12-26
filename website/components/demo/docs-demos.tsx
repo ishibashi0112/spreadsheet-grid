@@ -44,6 +44,7 @@ export const AdvancedFilterDemo = dynamic(() => import('./advanced-filter-demo')
 export const PrintDemo = dynamic(() => import('./print-demo').then((m) => m.PrintDemo));
 export const HeaderFiltersDemo = dynamic(() => import('./header-filters-demo').then((m) => m.HeaderFiltersDemo));
 export const TouchDemo = dynamic(() => import('./touch-demo').then((m) => m.TouchDemo));
+export const CardsDemo = dynamic(() => import('./cards-demo').then((m) => m.CardsDemo));
 export const FillHandleDemo = dynamic(() => import('./fill-handle-demo').then((m) => m.FillHandleDemo));
 export const SelectSearchDemo = dynamic(() => import('./select-search-demo').then((m) => m.SelectSearchDemo));
 export const DateTimeEditorsDemo = dynamic(() => import('./date-time-editors-demo').then((m) => m.DateTimeEditorsDemo));

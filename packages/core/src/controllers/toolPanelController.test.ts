@@ -155,7 +155,7 @@ describe('広いパネル(wide)', () => {
     return root;
   };
 
-  it('wide の表は 560px・高さの上限 640px、狭い画面では画面の幅 - 16px(既定の 360px より狭くはしない)', () => {
+  it('wide の表は 560px・高さの上限 640px、狭い画面では画面の幅 - 16px', () => {
     const root = setup(1200, 1000);
     const c = createToolPanelController();
     c.update({ canUseFilterTab: true, canUseColumnsTab: true, canUseSortTab: true, gridRootRef: { current: root }, wide: true });
@@ -174,7 +174,7 @@ describe('広いパネル(wide)', () => {
     const tiny = createToolPanelController();
     tiny.update({ canUseFilterTab: true, canUseColumnsTab: true, canUseSortTab: true, gridRootRef: { current: root }, wide: true });
     tiny.open('filter');
-    expect(tiny.getSnapshot().layout).toMatchObject({ width: 360 });
+    expect(tiny.getSnapshot().layout).toMatchObject({ width: 284, left: 8 });
     tiny.dispose();
   });
 

@@ -194,6 +194,9 @@ export type GridApiArgs<T extends object> = {
   //   開く口(openCellNote。セルはページの中の番号。開いたら true)。
   cellNotes?: CellNoteIndex | undefined;
   openCellNote?: ((cell: CellCoord) => boolean) | undefined;
+  // 追加(2.10.0 / カード表示): 1 件の編集画面を開く / 閉じる口(view="cards" の間だけ。機能が無ければ undefined)。
+  openCard?: ((rowKey: GridRowKey) => void) | undefined;
+  closeCard?: (() => void) | undefined;
   // 追加(英語対応): グリッドの文言(getInvalidCells のメッセージ・エクスポートの小計。未指定は日本語の既定)。
   localeTexts?: ResolvedGridLocaleText;
   // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(multiRangeSelection の prop と機能。selectRanges が 2 つ以上を選ぶ)。
@@ -1347,6 +1350,22 @@ export const createGridApi = <T extends object,>(
       moveActive(s, cell);
       return true;
     },
+    openCard: (rowKey) => {
+      const s = args;
+      const viewIndex = s?.openCard ? handle.getViewRowIndex(rowKey) : -1;
+      if (!s?.openCard || viewIndex < 0 || fullModel(s).getLabelRow?.(viewIndex) !== undefined) {
+        return false;
+      }
+      // 一覧の位置もその行へ(ほかのページの行ならページを替える)。閉じたときに、その行のカードの所へ戻ります。
+      if (currentUi(s).activeCell === null || absoluteRow(s, currentUi(s).activeCell!.row) !== viewIndex) {
+        const col = Math.max(s.orderedColumns.findIndex((column) => !isSyntheticColumnKey(column.key)), 0);
+        handle.setActiveCell({ row: viewIndex, col });
+        handle.scrollToRow(viewIndex);
+      }
+      s.openCard(rowKey);
+      return true;
+    },
+    closeCard: () => args?.closeCard?.(),
     startEditing: (viewRowIndex?: number, colIndex?: number) => {
       const s = args;
       if (!s || !s.startEditCell) {
@@ -3028,7 +3047,8 @@ export const createGridApi = <T extends object,>(
         name === 'stopRowEdit' ||
         name === 'goToNextChange' ||
         name === 'goToPrevChange' ||
-        name === 'openCellNote'
+        name === 'openCellNote' ||
+        name === 'openCard'
       ) {
         return false;
       }

@@ -472,6 +472,8 @@ type Settings = {
   // 追加(2.10.0): タッチ操作(touch)。ON で、指で選んだ範囲の角につまみを出し、長押しで切り取り・コピー・貼り付けのバーを出す
   //   (指で触れる端末だけ。マウスの操作は変わらない)。
   touch: boolean;
+  // 追加(2.10.0): カード表示(view="cards")。ON で同じ行を「1 行 = 1 枚のカード」の一覧にし、押すと編集画面を開く(スマホ向け)。
+  cards: boolean;
   // 列見出しの寄せ(GridColumn.headerAlign)。'follow' は未指定(列の align に合わせる = 既定)、ほかは全列へ書く。
   headerAlign: 'follow' | 'left' | 'center' | 'right';
   // 行の高さを中身に合わせる(autoHeight)。ON で商品名の列が折り返し、3 行に 1 行の長い商品名で行が伸びる。
@@ -607,6 +609,7 @@ const DEFAULTS: Settings = {
   loading: false,
   fillHandle: false,
   touch: false,
+  cards: false,
   headerAlign: 'follow',
   autoHeight: false,
   verticalAlign: 'unset',
@@ -750,6 +753,9 @@ const BUSINESS_SETTINGS: Settings = {
   dateTimeEditors: true,
   scrollHint: true,
 };
+// カード表示(view="cards")の並べ方。
+const CARD_VIEW = { title: 'name', subtitle: ['category', 'status'], value: 'qty' };
+
 // 変更(英語版): 名前と説明に英語(labelEn / hintEn)。
 const PRESETS: { id: PresetId; label: string; hint: string; labelEn: string; hintEn: string; settings: Settings }[] = [
   { id: 'plain', label: '標準', hint: '何も足さない素の表', labelEn: 'Standard', hintEn: 'The plain table, nothing added', settings: DEFAULTS },
@@ -959,6 +965,7 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.copyHeaders ? ['  copyHeaders'] : []),
     ...(s.fillHandle ? ['  fillHandle'] : []),
     ...(s.touch ? ['  touch'] : []),
+    ...(s.cards ? ['  view="cards"', "  cardView={{ title: 'name', subtitle: ['category', 'status'], value: 'qty' }}"] : []),
     ...(s.pagination ? ['  pagination'] : []),
     ...(s.headerFilters === 'operators' ? ['  headerFilters={{ operators: true }}'] : s.headerFilters === 'on' ? ['  headerFilters'] : []),
     ...(s.filterConditions ? ['  filterConditions={2}'] : []),
@@ -1503,6 +1510,8 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       copyHeaders={settings.copyHeaders}
       fillHandle={settings.fillHandle}
       touch={settings.touch}
+      view={settings.cards ? 'cards' : 'table'}
+      cardView={CARD_VIEW}
       pasteFillsSelection={settings.pasteFillsSelection}
       activeCellFollows={settings.activeCellFollows}
       enableRowSelection={settings.enableRowSelection}
@@ -2277,6 +2286,7 @@ export function Playground() {
           <Toggle name={t('印刷(表の中の Ctrl+P)', 'Print (Ctrl+P in the grid)')} prop="printShortcut" checked={settings.printShortcut} onChange={(v) => set('printShortcut', v)} />
           <Toggle name={t('フィルハンドル', 'Fill handle')} prop="fillHandle" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
           <Toggle name={t('タッチ操作(スマホの指)', 'Touch (fingers on a phone)')} prop="touch" checked={settings.touch} onChange={(v) => set('touch', v)} />
+          <Toggle name={t('カード表示(スマホ向け)', 'Card view (for phones)')} prop='view="cards"' checked={settings.cards} onChange={(v) => set('cards', v)} />
           <Toggle
             name={t('範囲いっぱいに貼る', 'Paste fills the selection')}
             prop="pasteFillsSelection"

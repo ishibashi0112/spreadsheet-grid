@@ -35,6 +35,20 @@ describe('columnMenuController', () => {
     expect(c.getSnapshot().columnKey).toBeNull();
   });
 
+  it('開いていないメニューの close はフォーカスを動かさない(実アプリの点検 CA1-01)', () => {
+    const root = document.createElement('div');
+    root.tabIndex = 0;
+    const outside = document.createElement('input');
+    document.body.append(root, outside);
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => (run(0), 1));
+    const c = createColumnMenuController<object>();
+    c.update({ visibleColumns: [column], enableColumnMenu: true, gridRootRef: { current: root } });
+    outside.focus();
+    c.close();
+    expect(document.activeElement).toBe(outside);
+    c.dispose();
+  });
+
   // 追加(1.1.0 の確かめ直しの見直し): 画面に収まらないメニューの中のスクロールでは閉じない(右クリックで開いたとき)。
   it('座標アンカー: メニュー自身のスクロールでは閉じない', () => {
     const c = createColumnMenuController<object>();

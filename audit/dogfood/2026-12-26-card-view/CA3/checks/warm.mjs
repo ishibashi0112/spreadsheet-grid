@@ -1,0 +1,2 @@
+import { launch, open } from './lib.mjs'
+const b = await launch(); for (const q of ['', 'entry=lazy']) { const s = await open(b, { query: q, base: 'http://localhost:7230/' }); console.log(q, s.errors); await s.context.close() } await b.close()

@@ -1,0 +1,6 @@
+import { createRequire } from 'node:module'; import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+const REPO = '/home/user/spreadsheet-grid', pnpm = `${REPO}/node_modules/.pnpm/`, D = `${REPO}/audit/dogfood/2026-12-26-card-view-spike`;
+const esbuild = createRequire(`${pnpm}${readdirSync(pnpm).find((n) => /^esbuild@/.test(n))}/node_modules/esbuild/package.json`)('esbuild');
+await esbuild.build({ entryPoints: [`${D}/main.tsx`], bundle: true, minify: true, format: 'iife', outfile: '/tmp/card-pub/app.js', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, target: 'es2022', charset: 'utf8', nodePaths: [`${REPO}/node_modules`],
+  plugins: [{ name: 'src', setup(b) { b.onResolve({ filter: /^@ishibashi0112\/spreadsheet-grid$/ }, () => ({ path: `${REPO}/packages/react/src/index.ts` })); b.onResolve({ filter: /^@ishibashi0112\/spreadsheet-grid-core/ }, (a) => { const sub = a.path.slice('@ishibashi0112/spreadsheet-grid-core'.length); return { path: `${REPO}/packages/core/src/${sub === '' ? 'index' : sub.replace(/^\/internal\//, '')}.ts` }; }); } }] });
+writeFileSync('/tmp/card-pub/index.html', readFileSync(`${D}/index.html`, 'utf8').replace('<script type="module" src="./main.tsx"></script>', '<script src="app.js"></script>').replace('</head>', '<link rel="stylesheet" href="app.css"></head>'));

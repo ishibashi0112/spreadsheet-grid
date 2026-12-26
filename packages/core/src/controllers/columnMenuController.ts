@@ -185,6 +185,10 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
   };
 
   const closeWith = (restoreFocus: boolean) => {
+    // 開いていないときはフォーカスも動かしません(カード表示への切り替えなど、開いているかを見ずに呼ばれる)。
+    if (store.getSnapshot().columnKey === null) {
+      return;
+    }
     clearOpenState();
     anchorButton = null;
     anchorPoint = null;

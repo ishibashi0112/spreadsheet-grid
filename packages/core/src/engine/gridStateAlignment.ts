@@ -57,6 +57,8 @@ export type GridAlignInputs<T extends object> = {
   // 追加(2.0.0): 編集の付け替え(表の並びの列と、確定 / 取消の後処理の間の再入抑止)。
   visibleColumns: readonly GridColumn<T>[];
   editorActionGuardRef: { current: boolean };
+  // 追加(カード表示): セルを描いていない見せ方(view="cards")か(開いていた編集を終える)。
+  cellsHidden?: boolean | undefined;
   // 表示の行の数と列の数(はみ出した選択を詰める)。
   viewRowCount: number;
   viewColCount: number;
@@ -188,6 +190,7 @@ export const createGridStateAlignment = <T extends object>(parts: {
       rowModel: inputs.rowModel,
       visibleColumns: inputs.visibleColumns,
       editorActionGuardRef: inputs.editorActionGuardRef,
+      cellsHidden: inputs.cellsHidden,
     });
   };
   // 監査 B-05 補足 / 1.0.2 C-02: 表示の行の数か列の数が減ったら、はみ出したアクティブセルと選択を範囲の中へ詰めます。

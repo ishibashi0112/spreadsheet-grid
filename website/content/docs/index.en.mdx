@@ -31,6 +31,7 @@ Pick React or Solid at the top of the sidebar. The installation, quick start and
 - **Clipboard**: range selection, copy and paste, and clearing with Delete / Backspace
 - **Fill handle**: with `fillHandle`, drag the square at the bottom right of the selection to fill a series (numbers / dates / weekdays / a trailing number) or copies. You can switch between the two after filling (like Excel's AutoFill)
 - **Touch**: with `touch`, fingers can select a range on phones and tablets (drag the corner handles) and cut, copy and paste from a small long-press bar. Tables without it don't change, and its code loads only on devices with a touch screen ([Touch](/en/docs/guides/touch))
+- **Card view**: `view="cards"` turns the same rows into a vertical list of cards, and tapping one opens an edit screen, so a phone can read and fix rows without scrolling sideways. Sorting, filters and undo are shared with the table, and your app decides when to switch ([Card view](/en/docs/guides/cards))
 - **Undo / redo**: `Ctrl/Cmd+Z` style shortcuts and an imperative API
 - **Row grouping and aggregation**: `rowGroup` / `aggFunc`, an automatic group column, and open / close controls
 - **Total row**: `totalRow` pins a total row to the bottom of the table. It aggregates with each column's `aggFunc` and recalculates over the filtered rows
@@ -49,7 +50,7 @@ Pick React or Solid at the top of the sidebar. The installation, quick start and
 - **Accessibility**: the WAI-ARIA grid pattern, keyboard support where one `Tab` moves into and out of the grid, and names for screen readers ([accessibility](/en/docs/guides/accessibility))
 - **CSS designed to coexist**: no conflicts with Tailwind (v3 / v4), Mantine, HeroUI or StyleX
 - **TypeScript first**: complete type definitions and a controlled API
-- **Pick the features you ship**: `createSpreadsheetGrid` includes only the features you use, taking the JS loaded up front from about 315KB (React, everything included) / about 342KB (Solid) down to about 141-192KB ([reduce the bundle size](/en/docs/guides/lite))
+- **Pick the features you ship**: `createSpreadsheetGrid` includes only the features you use, taking the JS loaded up front from about 320KB (React, everything included) / about 348KB (Solid) down to about 142-195KB ([reduce the bundle size](/en/docs/guides/lite))
 
 ## Requirements
 
