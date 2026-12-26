@@ -286,6 +286,7 @@ List of keys (default and English):
 | `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | A note on the edit screen, when the open row disappeared from `rows`. |
 | `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | A note on the edit screen, when `updateRows` failed (serverSide). |
 | `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | A note on the edit screen, when saving was pressed while rows were loading. |
+| `cardFieldsReverted` | `書けなくなった欄を元の値に戻しました: {columns}` | `Put back fields that can no longer be edited: {columns}` | A note on the edit screen (a field that became read-only while the screen was open, e.g. through `canEditCell`, is not saved and goes back to its original value). |
 | `cardOn` / `cardOff` | `はい` / `いいえ` | `Yes` / `No` | The value of a checkbox column that cannot be edited. |
 | `cardEmpty` | `—` | `—` | A field without a value on the edit screen. |
 | `cardPickSearch` | `検索` | `Search` | The search box of the screen for picking an option (searchable and multiple selects). |

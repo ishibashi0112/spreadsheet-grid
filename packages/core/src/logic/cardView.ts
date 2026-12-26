@@ -22,6 +22,15 @@ export type CardLayout<T extends object> = {
   byKey: ReadonlyMap<string, CardColumn<T>>;
 };
 
+// 題名の列(一覧のカードと編集画面で同じ): 書いた列、無ければ右上の値に使っていない先頭の列。
+export const resolveCardTitleColumn = <T extends object,>(
+  visibleColumns: readonly GridColumn<T>[],
+  { title, value }: { title?: string | undefined; value?: string | undefined },
+): GridColumn<T> | undefined => {
+  const columns = visibleColumns.filter((column) => !isSyntheticColumnKey(column.key));
+  return columns.find((column) => column.key === title) ?? columns.find((column) => column.key !== value) ?? columns[0];
+};
+
 // 何も書かなければ、先頭の列を題名、次の 2 列をその下に並べます。見えていない列のキーは飛ばします。
 export const resolveCardLayout = <T extends object,>(
   visibleColumns: readonly GridColumn<T>[],
@@ -31,7 +40,8 @@ export const resolveCardLayout = <T extends object,>(
   const byKey = new Map(all.map((entry) => [entry.column.key, entry]));
   const pick = (keys: readonly string[]) => keys.flatMap((key) => byKey.get(key) ?? []);
   const value = options.value === undefined ? undefined : byKey.get(options.value);
-  const title = (options.title === undefined ? undefined : byKey.get(options.title)) ?? all.find((entry) => entry !== value) ?? all[0];
+  const titleColumn = resolveCardTitleColumn(visibleColumns, options);
+  const title = titleColumn && byKey.get(titleColumn.key);
   const details = pick(options.details ?? []);
   return {
     title,

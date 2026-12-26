@@ -5,7 +5,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import type { GridSortEntry } from '@ishibashi0112/spreadsheet-grid-core';
 import { usePopupLocaleText } from '../context/localeText';
-import { createInputValue } from '../primitives/inputValue';
+import { createSettledInputValue } from '../primitives/inputValue';
 import { DragHandleGlyph } from './DragHandleGlyph';
 
 // 並び替えに選べる列(見えている列。呼ぶ側が作る)。
@@ -34,7 +34,7 @@ function SortColumnSelect(props: {
   disabled: boolean;
   onChange: (columnKey: string) => void;
 }) {
-  const bindValue = createInputValue<HTMLSelectElement>(() => props.value);
+  const bindValue = createSettledInputValue<HTMLSelectElement>(() => props.value);
   return (
     <select
       ref={bindValue}

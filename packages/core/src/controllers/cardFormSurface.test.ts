@@ -36,8 +36,8 @@ const setup = (extra: Partial<CardFormSurfaceArgs> = {}) => {
     ...extra,
   };
   const surface = createCardFormSurface();
-  surface.update(args);
   surface.attach(element);
+  surface.update(args);
   element.addEventListener('keydown', surface.handleKeyDown);
   const byId = (id: string) => document.getElementById(id)!;
   return {

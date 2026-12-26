@@ -4139,6 +4139,8 @@ export type GridLocaleText = {
   cardSaveFailed: GridLocaleTextTemplate<{ title: string }>;
   /** serverSide の取り直しが終わるのを待って保存するときの案内。 */
   cardSaveWaiting: string;
+  /** 開いている間に書けなくなった欄を、保存せずに元の値へ戻したときの案内。 */
+  cardFieldsReverted: GridLocaleTextTemplate<{ columns: string }>;
   /** 入 / 切の欄(checkbox のエディタ)を書けないときの「入」の文字。 */
   cardOn: string;
   /** 入 / 切の欄(checkbox のエディタ)を書けないときの「切」の文字。 */

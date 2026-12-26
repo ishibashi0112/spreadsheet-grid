@@ -17,6 +17,7 @@ import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-
 import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
 import type { CardFormHost } from '../view/CardFormHost';
 import type { handleCardKeyDown } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
+import type { restoreGridFocusAfterCard } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/cardFocus';
 import type { CardViewLayer } from '../view/CardViewLayer';
 import type { TouchHostProps } from '../view/TouchHost';
 import type { ContextMenuOpenOptions, ContextMenuSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
@@ -670,6 +671,7 @@ export type ReactGridFeatures = {
     CardViewLayer: typeof CardViewLayer;
     CardFormHost: typeof CardFormHost;
     handleCardKeyDown: typeof handleCardKeyDown;
+    restoreGridFocusAfterCard: typeof restoreGridFocusAfterCard;
   } | undefined;
   // スクロール位置インジケーター(scrollHint): オプションの解決 + 描画部品。
   scrollHint?: FeatureLocaleDefaults & {

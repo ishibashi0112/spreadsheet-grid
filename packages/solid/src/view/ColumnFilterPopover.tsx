@@ -89,7 +89,7 @@ import { useGridPortal } from '../context/portal';
 import { usePopupLocaleText } from '../context/localeText';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { createColumnVirtualizer } from '../primitives/columnVirtualizer';
-import { controlledToggle, createIndeterminate, createInputValue } from '../primitives/inputValue';
+import { controlledToggle, createIndeterminate, createInputValue, createSettledInputValue } from '../primitives/inputValue';
 import { px } from '../primitives/style';
 import { FilterDateField } from './FilterDateField';
 import { connectController } from '../primitives/controller';
@@ -414,7 +414,7 @@ type NumberConditionEditorProps = {
 function NumberConditionEditor(props: NumberConditionEditorProps) {
   const texts = usePopupLocaleText();
   const operandCount = createMemo(() => numberFilterOperandCount(props.draft.operator));
-  const bindOperator = createInputValue<HTMLSelectElement>(() => props.draft.operator);
+  const bindOperator = createSettledInputValue<HTMLSelectElement>(() => props.draft.operator);
   // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
   const focusOperator = createAutoFocusRef<HTMLSelectElement>(() => props.operatorAutoFocus);
   return (
@@ -513,7 +513,7 @@ type TextConditionEditorProps = {
 function TextConditionEditor(props: TextConditionEditorProps) {
   const texts = usePopupLocaleText();
   const operandCount = createMemo(() => textFilterOperandCount(props.draft.operator));
-  const bindOperator = createInputValue<HTMLSelectElement>(() => props.draft.operator);
+  const bindOperator = createSettledInputValue<HTMLSelectElement>(() => props.draft.operator);
   // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
   const focusOperator = createAutoFocusRef<HTMLSelectElement>(() => props.operatorAutoFocus);
   return (
@@ -571,7 +571,7 @@ function DateConditionEditor(props: DateConditionEditorProps) {
   const operandCount = createMemo(() =>
     props.draft.preset !== null ? 0 : dateFilterOperandCount(props.draft.operator),
   );
-  const bindOperator = createInputValue<HTMLSelectElement>(() => props.draft.operator);
+  const bindOperator = createSettledInputValue<HTMLSelectElement>(() => props.draft.operator);
   // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
   const focusOperator = createAutoFocusRef<HTMLSelectElement>(() => props.operatorAutoFocus);
   // 差し替えの部品からの値('YYYY-MM-DD' / '' にそろえる。チップは外す)。
@@ -1126,7 +1126,7 @@ function SelectFilterField(props: {
   onRequestClose: () => void;
 }) {
   const texts = usePopupLocaleText();
-  const bindValue = createInputValue<HTMLSelectElement>(() => props.draftValue);
+  const bindValue = createSettledInputValue<HTMLSelectElement>(() => props.draftValue);
   const holdSelect = createHeldRef(() => props.selectRef);
   return (
     <>

@@ -3,10 +3,11 @@
 import type { GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import { getCellValue, setCellValue } from '../utils/permissions';
 
-// 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。
+// 直した欄(列の欄は column、fillRow の項目は key)。挿入の順に重ねます(後の書き込みが勝つ)。from は fillRow を書いた列のキー
+//   (カードの編集画面だけ。その列の直しを外すときに一緒に外す)。
 export type RowDraftOp<T extends object> =
   | { kind: 'column'; column: GridColumn<T>; value: unknown }
-  | { kind: 'field'; key: string; value: unknown };
+  | { kind: 'field'; key: string; value: unknown; from?: string };
 
 export const columnOpId = (columnKey: string): string => `c\u0000${columnKey}`;
 

@@ -284,6 +284,7 @@ const GRID_LOCALE_TEXT_EN = {
   cardRowGone: 'This row was removed from the table and cannot be saved',
   cardSaveFailed: 'Could not save {title} to the server',
   cardSaveWaiting: 'Will save when loading finishes',
+  cardFieldsReverted: 'Put back fields that can no longer be edited: {columns}',
   cardOn: 'Yes',
   cardOff: 'No',
   cardEmpty: '—',

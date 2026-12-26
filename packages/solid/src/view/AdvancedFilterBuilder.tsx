@@ -9,7 +9,7 @@
 //   - select の値は候補を入れた後に書きます(条件の種類が変わると候補も変わるため。描いた後の effect で今の値と比べて書く)。
 //   変更(段 6c): 値の欄の Enter で適用・足した行 / 消した行の隣へフォーカス・選ぶ条件の × を候補の後(読む順)・読めない値の
 //   赤い枠と説明・候補の下の文・フォーカスの求めを受けても置き場を書かない(開発時の EFFECT_WRITES_OWN_SOURCE。AF5-01)。React 版と同じ。
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, untrack } from 'solid-js';
+import { For, Show, createEffect, createMemo, createUniqueId, untrack } from 'solid-js';
 import type {
   ColumnFilterJoin,
   ColumnFilterUiType,
@@ -63,7 +63,7 @@ import { DEFAULT_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core
 import type { PopupLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextPopups';
 import { usePopupLocaleText } from '../context/localeText';
 import { createExternalStoreSignal } from '../primitives/externalStore';
-import { createInputValue } from '../primitives/inputValue';
+import { createInputValue, createSettledInputValue } from '../primitives/inputValue';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 
 // 組み立ての画面で選べる列(絞り込める列。'auto' は決めた種類)。
@@ -149,23 +149,6 @@ const splitTemplate = (template: GridLocaleTextTemplate<{ join: string }>): [str
   return index < 0 ? [text, ''] : [text.slice(0, index), text.slice(index + JOIN_MARK.length)];
 };
 
-// select の値を、候補を描いた後に今の値と比べて書きます(戻り値は ref に渡す関数。options は候補が変わったことを知らせる)。
-const createSelectValue = (value: () => string, options: () => unknown): ((element: HTMLSelectElement) => void) => {
-  const [element, setElement] = createSignal<HTMLSelectElement>();
-  createEffect(
-    () => [element(), value(), options()] as const,
-    ([target, next]) => {
-      if (target && target.value !== next) {
-        target.value = next;
-      }
-    },
-    { name: 'advancedFilterSelectValue' },
-  );
-  return (target) => {
-    setElement(() => target);
-  };
-};
-
 function JoinSelect(props: {
   value: ColumnFilterJoin;
   onChange: (join: ColumnFilterJoin) => void;
@@ -173,7 +156,7 @@ function JoinSelect(props: {
   texts: PopupLocaleText;
   class: string;
 }) {
-  const bindValue = createSelectValue(
+  const bindValue = createSettledInputValue<HTMLSelectElement>(
     () => props.value,
     () => props.texts,
   );
@@ -256,12 +239,12 @@ function ConditionRow(props: ConditionRowProps) {
       props.columns.filter((column) => !column.hidden || column.key === props.condition.columnKey),
     { equals: sameFields },
   );
-  const bindColumn = createSelectValue(
+  const bindColumn = createSettledInputValue<HTMLSelectElement>(
     () => props.condition.columnKey,
     () => [options(), columnMissing()],
   );
   const groupLabel = () => formatLocaleText(props.texts.advancedFilterConditionGroup, { index: props.index });
-  const bindOperator = createSelectValue(
+  const bindOperator = createSettledInputValue<HTMLSelectElement>(
     () => props.condition.operator,
     () => [operators(), props.texts],
   );

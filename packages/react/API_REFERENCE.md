@@ -286,6 +286,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `cardRowGone` | `この行は表から無くなりました。保存できません` | `This row was removed from the table and cannot be saved` | 編集画面の案内(開いている行が `rows` から消えたとき)。 |
 | `cardSaveFailed` | `{title} をサーバーに保存できませんでした` | `Could not save {title} to the server` | 編集画面の案内(serverSide の `updateRows` が失敗したとき)。 |
 | `cardSaveWaiting` | `読み込みが終わったら保存します` | `Will save when loading finishes` | 編集画面の案内(読み込み中に保存を押したとき)。 |
+| `cardFieldsReverted` | `書けなくなった欄を元の値に戻しました: {columns}` | `Put back fields that can no longer be edited: {columns}` | 編集画面の案内(開いている間に `canEditCell` などで書けなくなった欄は、保存せずに元の値へ戻す)。 |
 | `cardOn` / `cardOff` | `はい` / `いいえ` | `Yes` / `No` | 書けないチェックボックスの列の値。 |
 | `cardEmpty` | `—` | `—` | 編集画面の、値の無い欄。 |
 | `cardPickSearch` | `検索` | `Search` | 候補を選ぶ画面の検索窓(検索できる select・複数選択)。 |

@@ -3,6 +3,8 @@
 //   - 画面のどこからでも始められます。左端から払うとブラウザの「前のページへ戻る」が動くので、左端の帯の touchstart は止めて
 //     こちらで受け取ります(iPhone の Safari 13.4 以上。Android の端の「戻る」はページから止められない)。
 //   - 縦のスクロールと取り合わないように、画面の CSS は touch-action: pan-y にします。
+import { getActiveElement } from '../utils/shadowDom';
+
 const EDGE_PX = 20;
 const SLOP_PX = 8;
 const FLICK_PX_PER_MS = 0.3;
@@ -66,7 +68,7 @@ export const createSwipeBackController = () => {
     const target = event.target as Element | null;
     if (!args?.enabled || leaving || event.touches.length !== 1 || !target) return;
     // 打っている欄の中の横の動きは、文字のカーソルの移動に使う。
-    if (target.closest(EXCLUDED_SELECTOR) || target === target.ownerDocument.activeElement) return;
+    if (target.closest(EXCLUDED_SELECTOR) || target === getActiveElement(target)) return;
     const touch = event.touches[0];
     sign = element && getComputedStyle(element).direction === 'rtl' ? -1 : 1;
     const view = target.ownerDocument.defaultView;

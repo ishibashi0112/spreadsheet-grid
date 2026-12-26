@@ -5,6 +5,7 @@
 //   - 打った文字はそのまま見せ(texts)、値は貼り付けやセルの編集と同じ読み方で下書きへ入れます。計算の列・候補・書けるかどうか・
 //     行ごとのエディタは下書きの行で決めます。
 //   - 'reject' の検査に通らない値は下書きに重ねません(計算の列を壊さない)。欄の文字はそのまま残し、離れたら文を出します。
+import type { GridLocaleText } from '../model/gridTypes.core';
 import type {
   GridCardFieldGroup,
   GridColumn,
@@ -15,12 +16,15 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
 import { getCellValue, isCellEditable } from '../utils/permissions';
+import { resolveCardTitleColumn } from './cardView';
 import { formatCellText } from './cellText';
 import { resolveColumnEditor } from './columnEditor';
 import { isSyntheticColumnKey } from './detailRow';
 import { toDateInputValue, toEditorStartText } from './editorValues';
 import { isMultiSelectEditor, resolveSelectEditorOptions, toMultiSelectValues } from './multiSelect';
 import type { CardFormLocaleText } from './localeTextCards';
+import { formatLocaleText } from './localeTextFilters';
+import { isFragileObject } from './objectValueGuard';
 import { applyRowDraftOps, columnOpId, rowDraftOpDiffers, rowDraftOpId, type RowDraftOp } from './rowDraft';
 import { runRowValidation, type RowValidationErrors } from './rowEdit';
 import { isSearchSelectEditor } from './selectEditorState';
@@ -42,7 +46,9 @@ export type CardPickerState = {
   errorMessage: string | null;
 };
 
-export type CardFormNotice = 'waiting' | { failed: string } | null;
+// 編集画面の上に出す案内: 読み込みが終わるのを待って保存する / 描き終わっていない間の入力を取り消した / 保存に失敗した行の題名 /
+//   書けなくなったので元の値へ戻した欄の名前。
+export type CardFormNotice = 'waiting' | 'canceled' | { failed: string } | { reverted: string } | null;
 
 export type CardFormState<T extends object> = {
   rowKey: GridRowKey;
@@ -99,8 +105,9 @@ export type CardFormArgs<T extends object> = {
   canEditCell: SpreadsheetGridProps<T>['canEditCell'];
   validateRow: ((row: T) => unknown) | undefined;
   localeTexts: ValidationLocaleText & { multiSelectSeparator?: string | undefined };
-  // cardView の title と fields。
+  // cardView の title・value(題名の列を一覧と同じに決める)と fields。
   titleKey: string | undefined;
+  valueKey: string | undefined;
   fields: readonly GridCardFieldGroup[] | undefined;
 };
 
@@ -288,6 +295,15 @@ const resolveKind = <T extends object,>(editor: GridColumnEditor<T> | undefined,
 const startTextOf = <T extends object,>(column: GridColumn<T>, value: unknown, draft: T, inputType: string): string =>
   inputType === 'date' ? toDateInputValue(value) : toEditorStartText(column, value, draft);
 
+// 値がオブジェクト({ id, name } など)で、文字から直す決まり(setValue / parseClipboardValue)の無い列か。何を打っても保存できない
+//   (logic/objectValueGuard)ので、値だけを見せます。
+const isObjectOnlyColumn = <T extends object,>(column: GridColumn<T>, editor: GridColumnEditor<T> | undefined, draft: T): boolean =>
+  column.setValue === undefined &&
+  column.parseClipboardValue === undefined &&
+  editor?.type !== 'custom' &&
+  !isMultiSelectEditor(editor) &&
+  isFragileObject(draft[column.key as keyof T]);
+
 // 計算の列(getValue だけで setValue の無い列)は書いても見た目が変わらないので、表の「検索と置換」や setCellValues と同じく書けない欄にします。
 const isCardFieldEditable = <T extends object,>(
   args: Pick<CardFormArgs<T>, 'readOnly' | 'canEditCell'>,
@@ -301,6 +317,62 @@ const isCardFieldEditable = <T extends object,>(
     sourceRowIndex: location.sourceIndex < 0 ? Math.max(location.viewIndex, 0) : location.sourceIndex,
     rowKey: location.rowKey,
   });
+
+// 打っている間に書けなくなった欄(保存する前に見直す。表のセルの編集と同じ)。下書きの行でも元の行でも書けない欄だけです
+//   (ほかの欄を直したことで書けるようになった・書けなくなった欄は、画面で直せたとおりに保存する)。隠れただけの列は書けます。
+export const findLockedCardOps = <T extends object,>(
+  args: Pick<CardFormArgs<T>, 'readOnly' | 'canEditCell' | 'visibleColumns' | 'columns'>,
+  location: CardFormLocation<T>,
+  draft: T,
+  ops: ReadonlyMap<string, RowDraftOp<T>>,
+): GridColumn<T>[] => {
+  const locked: GridColumn<T>[] = [];
+  for (const op of ops.values()) {
+    if (op.kind !== 'column') {
+      continue;
+    }
+    const hasKey = (column: GridColumn<T>) => column.key === op.column.key;
+    const visibleIndex = args.visibleColumns.findIndex(hasKey);
+    const colIndex = visibleIndex >= 0 ? visibleIndex : args.columns.findIndex(hasKey);
+    const column = visibleIndex >= 0 ? args.visibleColumns[visibleIndex] : args.columns[colIndex];
+    const isEditable = (row: T) => column !== undefined && isCardFieldEditable(args, location, row, { column, colIndex });
+    if (!isEditable(draft) && !isEditable(location.row)) {
+      locked.push(column ?? op.column);
+    }
+  }
+  return locked;
+};
+
+// 書けなくなった欄の直しを外した下書き(その欄の候補が書いたほかの項目も一緒に)。
+export const dropCardOps = <T extends object,>(
+  ops: ReadonlyMap<string, RowDraftOp<T>>,
+  columns: readonly GridColumn<T>[],
+): Map<string, RowDraftOp<T>> => {
+  const keys = new Set(columns.map((column) => column.key));
+  return new Map(
+    Array.from(ops).filter(([, op]) => !(op.kind === 'column' ? keys.has(op.column.key) : op.from !== undefined && keys.has(op.from))),
+  );
+};
+
+// 案内の文と、エラーか(読み上げと色を分ける)。
+export const resolveCardNotice = (
+  notice: CardFormNotice,
+  texts: CardFormLocaleText & Pick<GridLocaleText, 'editCanceledWhileLoading'>,
+): { text: string; error: boolean } | null => {
+  if (notice === null) {
+    return null;
+  }
+  if (typeof notice === 'string') {
+    return { text: notice === 'waiting' ? texts.cardSaveWaiting : texts.editCanceledWhileLoading, error: false };
+  }
+  return {
+    text:
+      'failed' in notice
+        ? formatLocaleText(texts.cardSaveFailed, { title: notice.failed })
+        : formatLocaleText(texts.cardFieldsReverted, { columns: notice.reverted }),
+    error: true,
+  };
+};
 
 // 編集画面に見せるもの。
 export const resolveCardFormView = <T extends object,>(
@@ -325,7 +397,7 @@ export const resolveCardFormView = <T extends object,>(
       const editor = resolveColumnEditor(column, draft);
       // 通らない値の欄は、打った値をそのまま見せます(下書きには重ねていない)。
       const value = isRejected && op !== undefined ? op.value : getCellValue(draft, column);
-      const kind = resolveKind(editor, isCardFieldEditable(args, location, draft, entry));
+      const kind = resolveKind(editor, isCardFieldEditable(args, location, draft, entry) && !isObjectOnlyColumn(column, editor, draft));
       const input = resolveInput(editor, value);
       const options = kind === 'select' && editor?.type === 'select' ? resolveSelectEditorOptions(editor, draft) : EMPTY_OPTIONS;
       const settled = op === undefined || state.validated || state.touched.has(key);
@@ -364,9 +436,7 @@ export const resolveCardFormView = <T extends object,>(
       }
     }
   }
-  const titleColumn =
-    args.visibleColumns.find((column) => column.key === args.titleKey) ??
-    args.visibleColumns.find((column) => !isSyntheticColumnKey(column.key));
+  const titleColumn = resolveCardTitleColumn(args.visibleColumns, { title: args.titleKey, value: args.valueKey });
   return {
     rowKey: location.rowKey,
     status: location.status,

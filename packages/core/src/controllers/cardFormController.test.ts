@@ -45,6 +45,7 @@ const setup = (initial: GridRowKey = 1, extra: Partial<CardFormControllerArgs<Ro
     validateRow: undefined,
     localeTexts: DEFAULT_GRID_LOCALE_TEXT,
     titleKey: undefined,
+    valueKey: undefined,
     fields: undefined,
     requestedKey: initial,
     rowKeyGetter: (row) => row.id,
@@ -304,6 +305,106 @@ describe('離れるときの確かめ', () => {
   });
 });
 
+describe('保存できなかったとき・続けて押したとき', () => {
+  it('アプリが別の行を開こうとして「保存する」を選んでも、通らなければ今の行に戻す', () => {
+    const t = setup(1);
+    t.controller.input('name', '');
+    t.update({ requestedKey: 3 });
+    expect(t.controller.getState().asking).toEqual({ to: 'row', rowKey: 3 });
+    t.controller.answer('save');
+    expect(t.args.commitRows).not.toHaveBeenCalled();
+    expect(t.args.setOpenCard).toHaveBeenLastCalledWith(1);
+    expect(t.args.requestedKey).toBe(1);
+    expect(t.view()).toMatchObject({ rowKey: 1, panel: null });
+  });
+
+  it('打っている間に書けなくなった欄は元の値へ戻して知らせ、ほかの直しは残す', () => {
+    const t = setup(1);
+    t.controller.input('name', 'ねじ');
+    t.controller.input('qty', '9');
+    t.update({ canEditCell: (_rowIndex, _colIndex, _row, column) => column.key !== 'qty' });
+    expect(t.controller.submit({ to: 'next' })).toBe(false);
+    expect(t.args.commitRows).not.toHaveBeenCalled();
+    expect(t.controller.getState().notice).toEqual({ reverted: '数量' });
+    expect(t.view()).toMatchObject({ rowKey: 1, changedCount: 1 });
+    expect(t.controller.submit({ to: 'next' })).toBe(true);
+    expect(vi.mocked(t.args.commitRows!).mock.calls[0][0][0]).toMatchObject({ name: 'ねじ', qty: 1 });
+  });
+
+  it('書けなくなった欄が候補を選ぶ欄なら、fillRow で入れた項目も戻す', () => {
+    const t = setup(1);
+    t.controller.input('name', 'ねじ');
+    t.controller.change('kind', 'a', options[0]);
+    t.update({ canEditCell: (_rowIndex, _colIndex, _row, column) => column.key !== 'kind' });
+    t.controller.submit({ to: 'next' });
+    t.controller.submit({ to: 'next' });
+    expect(vi.mocked(t.args.commitRows!).mock.calls[0][0][0]).toMatchObject({ name: 'ねじ', kind: '', maker: '' });
+  });
+
+  it('書く処理が例外を投げたら、打った内容を残して例外を外へ出す', () => {
+    const t = setup(1, {
+      commitRows: () => {
+        throw new Error('保存できません');
+      },
+    });
+    t.controller.input('name', 'ねじ');
+    expect(() => t.controller.submit({ to: 'next' })).toThrow('保存できません');
+    expect(t.view()).toMatchObject({ rowKey: 1, changedCount: 1 });
+    expect(t.field('name').text).toBe('ねじ');
+  });
+
+  it('保存して次へ移った直後の二度押しで、もう 1 件先へ進まない', () => {
+    const t = setup(1);
+    t.controller.input('name', 'ねじ');
+    t.controller.submit({ to: 'next' });
+    expect(t.view().rowKey).toBe(2);
+    expect(t.controller.submit({ to: 'next' })).toBe(false);
+    t.controller.move({ to: 'previous' });
+    expect(t.view().rowKey).toBe(2);
+    vi.advanceTimersByTime(400);
+    expect(t.controller.submit({ to: 'next' })).toBe(true);
+    expect(t.view().rowKey).toBe(3);
+  });
+
+  it('移った先でもう打っていれば、すぐ保存できる', () => {
+    const t = setup(1);
+    t.controller.input('name', 'ねじ');
+    t.controller.submit({ to: 'next' });
+    t.controller.input('name', 'ナット');
+    expect(t.controller.submit({ to: 'next' })).toBe(true);
+    expect(t.view().rowKey).toBe(3);
+  });
+});
+
+describe('描き終わるまでの間・表の作りが替わったとき', () => {
+  it('前の行の画面がまだ見えている間に打った文字は、新しい行へ入れない', () => {
+    const t = setup(1);
+    t.controller.drawn(1);
+    t.controller.move({ to: 'next' });
+    expect(t.view().rowKey).toBe(2);
+    t.controller.input('name', 'ねじ');
+    expect(t.controller.change('qty', 9)).toEqual({ status: 'noop' });
+    t.controller.openPicker('kind');
+    t.controller.move({ to: 'next' });
+    expect(t.view()).toMatchObject({ rowKey: 2, changedCount: 0, picker: null });
+    expect(t.controller.getState().notice).toBe('canceled');
+    t.controller.drawn(2);
+    t.controller.input('name', 'ねじ');
+    expect(t.view().changedCount).toBe(1);
+    expect(t.controller.getState().notice).toBeNull();
+  });
+
+  it('開いていた小さな画面の列が消えたら閉じ、下の画面を使えるようにする', () => {
+    const t = setup(1);
+    t.controller.openPicker('kind');
+    expect(t.view().panel).toBe('picker');
+    t.update({ visibleColumns: columns.filter((column) => column.key !== 'kind') });
+    expect(t.view().panel).toBeNull();
+    t.update({ visibleColumns: columns });
+    expect(t.view().panel).toBeNull();
+  });
+});
+
 describe('行が並びから外れた・無くなった', () => {
   it('絞り込みから外れても開いたまま保存でき、同じ位置に来た行へ進む', () => {
     const t = setup(2);
@@ -341,13 +442,19 @@ describe('書き戻しを受け付けない間・serverSide', () => {
     expect(t.controller.getState().notice).toBeNull();
   });
 
-  it('待っている間に続けて直したら、押した保存は取り消さない(打った文字も入る)', () => {
+  it.each([
+    ['続けて打った', (t: ReturnType<typeof setup>) => t.controller.input('name', 'ねじ大')],
+    ['候補の画面を開いた', (t: ReturnType<typeof setup>) => t.controller.openPicker('kind')],
+    ['一覧へ戻ろうとした(確かめの画面)', (t: ReturnType<typeof setup>) => t.controller.move({ to: 'list' })],
+  ])('待っている間に%sら、待つのをやめる(答える前・打っている途中で保存しない)', (_name, act) => {
     const t = setup(1, { saveLocked: true });
     t.controller.input('name', 'ねじ');
-    t.controller.submit({ to: 'list' });
-    t.controller.input('name', 'ねじ大');
+    t.controller.submit({ to: 'next' });
+    act(t);
+    expect(t.controller.getState().notice).toBeNull();
     t.update({ saveLocked: false });
-    expect(vi.mocked(t.args.commitRows!).mock.calls[0][0][0]).toMatchObject({ name: 'ねじ大' });
+    expect(t.args.commitRows).not.toHaveBeenCalled();
+    expect(t.view()).toMatchObject({ rowKey: 1, changedCount: 1 });
   });
 
   it('serverSide は直した欄をまとめて 1 回。失敗は次の行を開いた後も知らせる', () => {

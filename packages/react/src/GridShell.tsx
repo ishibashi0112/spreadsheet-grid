@@ -1398,6 +1398,12 @@ export function useGridShell<T extends object>({
     },
     [isFilterPopoverOpen, closeColumnFilterPopover, openColumnMenuFromButton],
   );
+  // 追加(2.10.0 / カード表示): カードには列見出しが無いので、開いていた列メニューは閉じます。
+  useEffect(() => {
+    if (cardsActive) {
+      closeColumnMenu();
+    }
+  }, [cardsActive, closeColumnMenu]);
 
   // ── tool panel(UP-1) ─────────────────────────────────
   // 変更(UP-1): フィルター管理 / 列の表示 / 並び替えの独立 3 パネルを、SegmentedControl で
@@ -4764,7 +4770,8 @@ export function useGridShell<T extends object>({
     columns,
     // 追加(1.20.0 / 行単位の編集): editMode: 'row' では確定を行の下書きへ回し(保存は行の編集の口)、validateRow があればセル
     //   単位の確定でも行を検査します。
-    rowEdit: rowEditActive ? engine.rowEdit : undefined,
+    //   カード表示へ替わったときも渡したままにします(開いていた欄の確定を行の下書きに入れ、行の編集として 1 回で保存する)。
+    rowEdit: editMode === 'row' && rowEditParts !== undefined ? engine.rowEdit : undefined,
     checkRowWrite: rowEditWired ? engine.rowEdit.checkRowWrite : undefined,
   }, editController);
   // ── 行単位の編集(1.20.0) ─────────────────────
@@ -6873,8 +6880,8 @@ export function useGridShell<T extends object>({
   const requestCloseCard = useCallback(() => setCardRequest((current) => (current === null ? null : { key: null })), []);
   const finishCard = useCallback(() => {
     setCardRequest(null);
-    requestAnimationFrame(() => gridRootRef.current?.focus({ preventScroll: true }));
-  }, []);
+    features.cardView?.restoreGridFocusAfterCard(gridRootRef);
+  }, [features.cardView]);
   const setOpenCard = useCallback(
     (rowKey: GridRowKey | null) => {
       if (rowKey === null) {
@@ -6937,6 +6944,7 @@ export function useGridShell<T extends object>({
         visibleColumns: orderedColumns,
         columns,
         titleKey: cardView.title,
+        valueKey: cardView.value,
         fields: cardView.fields,
         // 書き戻し先の無い表は読むだけ。
         readOnly: readOnly || (onRowsChange === undefined && !isServerSide),

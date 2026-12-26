@@ -3837,6 +3837,16 @@ function GridShellBody<T extends object>(
     gridRootRef,
   });
   const columnMenuEnabled = () => enableColumnMenu() && columnMenu !== undefined;
+  // 追加(2.10.0 / カード表示): カードには列見出しが無いので、開いていた列メニューは閉じます。
+  createEffect(
+    cardsActive,
+    (cards) => {
+      if (cards) {
+        columnMenu?.close();
+      }
+    },
+    { name: 'closeColumnMenuForCards' },
+  );
   // 列フィルターを開いたまま ⋮ を押したら、フィルターを閉じてからメニューを開きます(⋮ の pointerdown は見出しの列の選択と
   //   ぶつからないよう伝播を止めるので、フィルターの「外を押したら閉じる」に届かない。React 版の 1.0.2 / C-09)。
   const openColumnMenuFromButton = columnMenu
@@ -3981,7 +3991,7 @@ function GridShellBody<T extends object>(
   };
   const finishCard = () => {
     setCardRequest(null);
-    requestAnimationFrame(() => gridRootRef.current?.focus({ preventScroll: true }));
+    untrack(cardViewPart)?.restoreGridFocusAfterCard(gridRootRef);
   };
   const setOpenCard = (rowKey: GridRowKey | null) => {
     if (rowKey === null) {
@@ -4397,7 +4407,8 @@ function GridShellBody<T extends object>(
     columns: columns(),
     // 追加(1.20.0 / 行単位の編集): editMode: 'row' では確定を行の下書きへ回し(保存は行の編集の口)、validateRow があればセル
     //   単位の確定でも行を検査します(React 版と同じ)。
-    rowEdit: rowEditActive() ? engine.rowEdit : undefined,
+    //   カード表示へ替わったときも渡したままにします(開いていた欄の確定を行の下書きに入れ、行の編集として 1 回で保存する)。
+    rowEdit: props.editMode === 'row' && rowEditPart() !== undefined ? engine.rowEdit : undefined,
     checkRowWrite: rowEditWired() ? engine.rowEdit.checkRowWrite : undefined,
   }), 'render', 'edit');
   // ── 行単位の編集(1.20.0) ─────────────────────
@@ -6415,6 +6426,7 @@ function GridShellBody<T extends object>(
       visibleColumns: orderedColumns(),
       columns: columns(),
       titleKey: cardViewOptions().title,
+      valueKey: cardViewOptions().value,
       fields: cardViewOptions().fields,
       // 書き戻し先の無い表は読むだけ。
       readOnly: readOnly() || (props.onRowsChange === undefined && !isServerSide()),

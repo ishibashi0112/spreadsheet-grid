@@ -114,6 +114,7 @@ import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-
 import type { CellNoteEditorHost } from '../view/CellNoteEditorHost';
 import type { TouchHost } from '../view/TouchHost';
 import type { handleCardKeyDown } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardView';
+import type { restoreGridFocusAfterCard } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/cardFocus';
 import type { CardFormHost } from '../view/CardFormHost';
 import type { CardViewLayer } from '../view/CardViewLayer';
 import type { createFilterOrder } from '../primitives/filterOrder';
@@ -364,6 +365,7 @@ export type SolidGridFeatures = {
         CardViewLayer: typeof CardViewLayer;
         CardFormHost: typeof CardFormHost;
         handleCardKeyDown: typeof handleCardKeyDown;
+        restoreGridFocusAfterCard: typeof restoreGridFocusAfterCard;
       })
     | undefined;
   // フィルター: 行パイプラインの列フィルターの段 + 相対日付プリセットの日付の変わり目の見張り(いずれも core。エンジンが作る)+

@@ -1871,7 +1871,11 @@ export const createRowEditController = <T extends object>(): RowEditController<T
       if (s !== null) {
         // 行の編集が効かなくなった(editMode を変えた)。通れば保存、通らなければ取り消し。
         if (!save() && session === s) {
+          const changed = hasChange(s, realRowOf(next, s) ?? s.lastRow);
           cancelSession(next, s);
+          if (changed) {
+            showDiscardedNotice(next);
+          }
         }
       }
       return;

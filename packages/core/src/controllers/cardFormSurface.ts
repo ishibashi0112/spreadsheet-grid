@@ -46,6 +46,8 @@ export const createCardFormSurface = () => {
   let pending: { field: string } | 'top' | null = null;
   let watcher: CloseWatcherLike | null = null;
   let releaseViewport: (() => void) | null = null;
+  // 今どちらの形に合わせているか(付けた直後は、まだ update で形を知らない)。
+  let followedMode: CardFormSurfaceArgs['mode'] | null = null;
   // フォーカスが欄から次の所へ移っている途中か(blur の処理で描き直すと、移る先が決まる前に update が呼ばれる)。
   let movingFocus: number | null = null;
   // 自分の部品(custom エディタ)の中で押した Enter の相手。その Enter で部品が閉じてフォーカスが欄のボタンへ戻ると、同じ Enter の続きが
@@ -175,13 +177,13 @@ export const createCardFormSurface = () => {
   };
 
   const update = (next: CardFormSurfaceArgs) => {
-    const modeChanged = args !== null && args.mode !== next.mode;
     args = next;
     swipe.update({ enabled: next.panel === null, canLeave: next.canLeave, onLeave: next.onLeft, onBlocked: next.onBlocked });
     if (element === null) {
       return;
     }
-    if (modeChanged) {
+    if (followedMode !== next.mode) {
+      followedMode = next.mode;
       followViewport();
     }
     if (next.panel !== panel) {
@@ -277,6 +279,7 @@ export const createCardFormSurface = () => {
     enterTarget = null;
     releaseViewport?.();
     releaseViewport = null;
+    followedMode = null;
     watcher?.destroy();
     watcher = null;
     swipe.dispose();
@@ -301,7 +304,6 @@ export const createCardFormSurface = () => {
       // 右から左の言語では、画面も左から入ります。
       next.style.setProperty('--ssg-card-form-from', getComputedStyle(next).direction === 'rtl' ? '-100%' : '100%');
       swipe.attach(next);
-      followViewport();
       watchClose();
       focusTitle();
     },
@@ -336,7 +338,10 @@ export const createCardFormSurface = () => {
       }
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
-        args.onSubmit();
+        // 押したままのくり返しでは続けて保存しません(次の行へ移った後の分まで保存してしまう)。
+        if (!event.repeat) {
+          args.onSubmit();
+        }
         return;
       }
       const field = event.target as HTMLElement | null;

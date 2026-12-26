@@ -13,6 +13,7 @@ import { createCardFormSurface } from '@ishibashi0112/spreadsheet-grid-core/inte
 import {
   resolveCardFieldDisplay,
   resolveCardFormActions,
+  resolveCardNotice,
   type CardFormField,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardForm';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -48,7 +49,7 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
   const container = usePopupContainer(mode === 'screen');
   usePortalTokens(formRef, mode === 'screen' && view !== null, themeClassName, { origin: false });
 
-  const { asking, picker, customKey } = state;
+  const { asking, customKey } = state;
   const actions = view && resolveCardFormActions(view, asking, texts);
   const submit = () => {
     const move = actions?.main.move;
@@ -70,9 +71,12 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
     if (formRef.current) {
       surface.attach(formRef.current);
     }
+    if (view !== null) {
+      controller.drawn(view.openKey);
+    }
     surface.update({
       mode,
-      panel: asking !== null ? 'asking' : picker !== null ? 'picker' : customKey !== null ? 'custom' : null,
+      panel: view?.panel ?? null,
       canLeave: view === null || view.changedCount === 0,
       onLeft: () => args.setOpenCard(null),
       onBlocked: controller.back,
@@ -91,7 +95,7 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
   if (view === null || actions === null || (mode === 'screen' && container === null)) {
     return null;
   }
-  const { notice } = state;
+  const notice = resolveCardNotice(state.notice, texts);
   const form = (
     <section
       ref={formRef}
@@ -129,8 +133,8 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
             </p>
           )}
           {notice !== null && (
-            <p className={cx('ssg-card-form-note', notice !== 'waiting' && 'ssg-card-form-note--error')} role={notice === 'waiting' ? 'status' : 'alert'}>
-              {notice === 'waiting' ? texts.cardSaveWaiting : formatLocaleText(texts.cardSaveFailed, { title: notice.failed })}
+            <p className={cx('ssg-card-form-note', notice.error && 'ssg-card-form-note--error')} role={notice.error ? 'alert' : 'status'}>
+              {notice.text}
             </p>
           )}
           {view.rowErrors.map((message, index) => (
@@ -180,8 +184,8 @@ export function CardForm<T extends object>({ initialKey, args, mode, themeClassN
           </button>
         </footer>
       </div>
-      {picker !== null && view.picker !== null && asking === null && (
-        <CardPicker key={picker.columnKey} view={view.picker} controller={controller} texts={texts} />
+      {view.panel === 'picker' && view.picker !== null && (
+        <CardPicker key={view.picker.columnKey} view={view.picker} controller={controller} texts={texts} />
       )}
       {asking !== null && (
         <div className="ssg-card-ask">
@@ -253,7 +257,7 @@ function CardField<T extends object>({ id, field, view, controller, texts, custo
   const renderControl = (): ReactNode => {
     switch (kind) {
       case 'readonly':
-        return <output className="ssg-card-field-value">{resolveCardFieldDisplay(field, texts)}</output>;
+        return <div className="ssg-card-field-value">{resolveCardFieldDisplay(field, texts)}</div>;
       case 'switch': {
         const editor = field.editor?.type === 'checkbox' ? field.editor : undefined;
         return (

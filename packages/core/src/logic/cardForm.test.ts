@@ -9,6 +9,7 @@ import {
   resolveCardFieldDisplay,
   resolveCardFormActions,
   resolveCardFormView,
+  resolveCardNotice,
   type CardFormArgs,
   type CardFormLocation,
   type CardFormState,
@@ -56,6 +57,7 @@ const makeArgs = (extra: Partial<CardFormArgs<Row>> = {}): CardFormArgs<Row> => 
   validateRow: undefined,
   localeTexts: DEFAULT_GRID_LOCALE_TEXT,
   titleKey: undefined,
+  valueKey: undefined,
   fields: undefined,
   ...extra,
 });
@@ -149,6 +151,17 @@ describe('欄の形', () => {
     expect(picker({ editor: { type: 'select', search: true, options: [] } }).display).toBe('b');
   });
 
+  it('値がオブジェクトの列は、文字から戻す決まりが無ければ書けない(文字で上書きしない)', () => {
+    const person = { id: 7, name: '佐藤' };
+    const at = { ...shown, row: { ...row, memo: person as unknown as string } };
+    const memo = (extra: Partial<GridColumn<Row>>) => [{ ...column('memo'), valueFormatter: () => '佐藤', ...extra }];
+    const kindOf = (visibleColumns: GridColumn<Row>[]) =>
+      fieldsOf(createCardFormState(1), makeArgs({ visibleColumns, columns: visibleColumns }), at).field('memo').kind;
+    expect(kindOf(memo({}))).toBe('readonly');
+    expect(kindOf(memo({ parseClipboardValue: (text) => text }))).toBe('multiline');
+    expect(kindOf(memo({ setValue: (target) => target }))).toBe('multiline');
+  });
+
   it('書けない欄の文字は、入 / 切を言葉で、空を「—」で見せる', () => {
     const texts = DEFAULT_CARD_FORM_LOCALE_TEXT;
     const { field } = fieldsOf(createCardFormState<Row>(1));
@@ -196,6 +209,17 @@ describe('下書きと検査', () => {
     const after = fieldsOf(withOps({ qty: 11 }, { validated: true }), args);
     expect(after.field('qty').error).toBe('10 まで');
     expect(after.view.rowErrors).toEqual(['隠れた列の文']);
+  });
+});
+
+describe('画面の案内', () => {
+  const texts = { ...DEFAULT_GRID_LOCALE_TEXT, ...DEFAULT_CARD_FORM_LOCALE_TEXT };
+  it('待っている・取り消した・戻した・失敗したで文と強さが違う', () => {
+    expect(resolveCardNotice(null, texts)).toBeNull();
+    expect(resolveCardNotice('waiting', texts)).toEqual({ text: texts.cardSaveWaiting, error: false });
+    expect(resolveCardNotice('canceled', texts)).toEqual({ text: texts.editCanceledWhileLoading, error: false });
+    expect(resolveCardNotice({ reverted: '数量 / 差額' }, texts)?.text).toBe('書けなくなった欄を元の値に戻しました: 数量 / 差額');
+    expect(resolveCardNotice({ failed: 'ねじ' }, texts)?.error).toBe(true);
   });
 });
 

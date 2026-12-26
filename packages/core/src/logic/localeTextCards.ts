@@ -20,6 +20,7 @@ export const DEFAULT_CARD_FORM_LOCALE_TEXT = {
   cardRowGone: 'この行は表から無くなりました。保存できません',
   cardSaveFailed: '{title} をサーバーに保存できませんでした',
   cardSaveWaiting: '読み込みが終わったら保存します',
+  cardFieldsReverted: '書けなくなった欄を元の値に戻しました: {columns}',
   cardOn: 'はい',
   cardOff: 'いいえ',
   cardEmpty: '—',

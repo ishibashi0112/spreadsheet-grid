@@ -14,6 +14,7 @@ import { createCardFormSurface } from '@ishibashi0112/spreadsheet-grid-core/inte
 import {
   resolveCardFieldDisplay,
   resolveCardFormActions,
+  resolveCardNotice,
   type CardFormField,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cardForm';
 import {
@@ -28,7 +29,7 @@ import type { CellEditorContext, GridColumnEditor, GridRowKey } from '../model/g
 import { connectController } from '../primitives/controller';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { createHeldValue } from '../primitives/heldValue';
-import { createInputValue } from '../primitives/inputValue';
+import { createInputValue, createSettledInputValue } from '../primitives/inputValue';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { CardPicker } from './CardPicker';
 
@@ -68,12 +69,8 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
     return current && resolveCardFormActions(current, asking(), texts());
   });
   const heldActions = createHeldValue(actions);
-  // 上に重なっている画面(確かめ → 候補 → custom エディタの順)。
-  const panel = createMemo(() => {
-    const { asking: move, picker, customKey } = state();
-    return move !== null ? 'asking' : picker !== null ? 'picker' : customKey !== null ? 'custom' : null;
-  });
-  const pickerKey = createMemo(() => (panel() === 'picker' && view()?.picker ? state().picker!.columnKey : null));
+  const panel = createMemo(() => view()?.panel ?? null);
+  const pickerKey = createMemo(() => (panel() === 'picker' ? (view()?.picker?.columnKey ?? null) : null));
   const heldPicker = createHeldValue(createMemo(() => view()?.picker));
 
   const submit = () => {
@@ -96,6 +93,9 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
       if (element) {
         surface.attach(element);
       }
+      if (current !== null) {
+        controller.drawn(current.openKey);
+      }
       surface.update({
         mode,
         panel: open,
@@ -110,11 +110,7 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
   );
   onCleanup(() => surface.dispose());
 
-  const notice = createMemo(() => state().notice);
-  const failedTitle = createMemo(() => {
-    const current = notice();
-    return current !== null && current !== 'waiting' ? current.failed : null;
-  });
+  const notice = createHeldValue(createMemo(() => resolveCardNotice(state().notice, texts())));
 
   const renderForm = (): JSX.Element => (
     <section
@@ -154,14 +150,9 @@ export function CardForm<T extends object>(props: CardFormProps<T>) {
               {texts().cardRowGone}
             </p>
           </Show>
-          <Show when={notice() === 'waiting'}>
-            <p class="ssg-card-form-note" role="status">
-              {texts().cardSaveWaiting}
-            </p>
-          </Show>
-          <Show when={failedTitle() !== null}>
-            <p class="ssg-card-form-note ssg-card-form-note--error" role="alert">
-              {formatLocaleText(texts().cardSaveFailed, { title: failedTitle() ?? '' })}
+          <Show when={state().notice !== null}>
+            <p class={['ssg-card-form-note', { 'ssg-card-form-note--error': notice().error }]} role={notice().error ? 'alert' : 'status'}>
+              {notice().text}
             </p>
           </Show>
           <For each={heldView().rowErrors} keyed={false}>
@@ -293,7 +284,7 @@ function CardField<T extends object>(props: CardFieldProps<T>) {
       </label>
       <Switch fallback={<TextField<T> {...props} />}>
         <Match when={kind() === 'readonly'}>
-          <output class="ssg-card-field-value">{resolveCardFieldDisplay(props.field, props.texts)}</output>
+          <div class="ssg-card-field-value">{resolveCardFieldDisplay(props.field, props.texts)}</div>
         </Match>
         <Match when={kind() === 'switch'}>
           <SwitchField<T> {...props} />
@@ -342,7 +333,7 @@ function TextField<T extends object>(props: CardFieldProps<T>) {
       step={props.field.step}
       enterkeyhint="next"
       autocomplete="off"
-      ref={createInputValue<HTMLInputElement>(() => props.field.text)}
+      ref={createSettledInputValue<HTMLInputElement>(() => props.field.text)}
       onInput={(event) => props.controller.input(props.field.key, event.currentTarget.value)}
       onBlur={() => props.controller.blur(props.field.key)}
     />
@@ -395,10 +386,10 @@ function SelectField<T extends object>(props: CardFieldProps<T>) {
       aria-invalid={invalid(props)}
       aria-describedby={describedBy(props)}
       // 候補が替わったときも選び直します(ブラウザは選んでいた候補が消えると先頭を選ぶ)。
-      ref={createInputValue<HTMLSelectElement>(() => {
-        void props.field.options;
-        return String(props.field.selectedIndex);
-      })}
+      ref={createSettledInputValue<HTMLSelectElement>(
+        () => String(props.field.selectedIndex),
+        () => props.field.options,
+      )}
       onChange={(event) => {
         const option = props.field.options[Number(event.currentTarget.value)];
         if (option) {
