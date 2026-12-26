@@ -324,7 +324,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 315KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 320KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -336,9 +336,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~315KB |
-| `/lite`, no features | ~141KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~174KB |
+| `SpreadsheetGrid` (everything) | ~320KB |
+| `/lite`, no features | ~142KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~176KB |
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 43 features and their sizes.
 
@@ -350,7 +350,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-A grid that uses none of the 35 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 200KB instead of about 315KB (gzip). While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
+A grid that uses none of the 35 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 202KB instead of about 320KB (gzip). While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -802,7 +802,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 315KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -814,9 +814,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 315KB |
-| `/lite` 機能なし | 約 141KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 174KB |
+| `SpreadsheetGrid`(全部入り) | 約 320KB |
+| `/lite` 機能なし | 約 142KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 176KB |
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。43 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 
@@ -828,7 +828,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-後から読む 35 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 315KB から約 200KB(gzip)になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
+後から読む 35 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 320KB から約 202KB(gzip)になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 
