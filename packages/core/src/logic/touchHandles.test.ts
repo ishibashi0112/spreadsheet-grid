@@ -1,8 +1,9 @@
 // 追加(2.10.0 / タッチ操作 touch): つまみの置き場所(純ロジック)のテストです。
 import { describe, expect, it } from 'vitest';
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridColumn, GridFillDirection } from '../model/gridTypes.unbound';
 import type { GridPaneLayout } from './geometry';
 import {
+  resolveTouchFillPoint,
   resolveTouchHandleAim,
   resolveTouchHandleLayout,
   resolveTouchHandlePoint,
@@ -59,14 +60,15 @@ const origin = { left: 0, top: 0 };
 
 describe('resolveTouchHandlePoint', () => {
   it('始まりは左上、終わりは右下、フィルは左下', () => {
-    expect(resolveTouchHandlePoint(range, 'start', geometry)).toEqual({ pane: 'center', x: 120, y: 50, width: 100, height: 20 });
-    expect(resolveTouchHandlePoint(range, 'end', geometry)).toEqual({ pane: 'center', x: 320, y: 110, width: 100, height: 20 });
-    expect(resolveTouchHandlePoint(range, 'fill', geometry)).toEqual({ pane: 'center', x: 120, y: 110, width: 100, height: 20 });
+    const size = { width: 100, height: 20 };
+    expect(resolveTouchHandlePoint(range, 'start', geometry)).toEqual({ pane: 'center', x: 120, y: 50, ...size, isRight: false, isBottom: false });
+    expect(resolveTouchHandlePoint(range, 'end', geometry)).toEqual({ pane: 'center', x: 320, y: 110, ...size, isRight: true, isBottom: true });
+    expect(resolveTouchHandlePoint(range, 'fill', geometry)).toEqual({ pane: 'center', x: 120, y: 110, ...size, isRight: false, isBottom: true });
   });
 
   it('固定した列は見えている所の左端から(右の固定は、中身が狭ければ中央のすぐ右)', () => {
-    expect(resolveTouchHandlePoint({ ...range, c0: 0 }, 'start', geometry)).toEqual({ pane: 'left', x: 40, y: 50, width: 80, height: 20 });
-    expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)).toEqual({ pane: 'right', x: 300, y: 110, width: 60, height: 20 });
+    expect(resolveTouchHandlePoint({ ...range, c0: 0 }, 'start', geometry)).toMatchObject({ pane: 'left', x: 40, y: 50, width: 80, height: 20 });
+    expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', geometry)).toMatchObject({ pane: 'right', x: 300, y: 110, width: 60, height: 20 });
     expect(resolveTouchHandlePoint({ ...range, c1: 5 }, 'end', { ...geometry, viewportWidth: 900 })).toMatchObject({ x: 580 });
   });
 
@@ -80,6 +82,27 @@ describe('resolveTouchHandlePoint', () => {
   it('縮めて写す大きな表では、描画窓の基準からの差で置く', () => {
     const big = { ...geometry, overlayBaseOffset: 40, bodyLayerTranslateY: 15, windowFirstRow: 2 };
     expect(resolveTouchHandlePoint({ ...range, r0: 3 }, 'start', big)).toMatchObject({ y: 30 + 15 - 40 + 60 });
+  });
+});
+
+describe('resolveTouchFillPoint', () => {
+  const at = (direction: GridFillDirection, r0: number, r1: number, c0: number, c1: number) =>
+    resolveTouchFillPoint({ direction, range: { startRow: r0, endRow: r1, startCol: c0, endCol: c1 } }, geometry);
+
+  it('フィルのつまみは引いた先の端の角へ(下と左は左下、右は右下、上は左上)', () => {
+    expect(at('down', 4, 6, 1, 2)).toMatchObject({ x: 120, y: 170, isRight: false, isBottom: true });
+    expect(at('up', 0, 1, 1, 2)).toMatchObject({ x: 120, y: 30, isRight: false, isBottom: false });
+    expect(at('right', 2, 3, 3, 3)).toMatchObject({ x: 420, y: 110, isRight: true, isBottom: true });
+    expect(at('left', 2, 3, 0, 1)).toMatchObject({ pane: 'left', x: 40, y: 110, isRight: false, isBottom: true });
+    // 引いた先の端の行がまだ描かれていない(自動スクロールの途中など)。
+    expect(at('down', 4, 40, 1, 2)).toBeNull();
+  });
+
+  it('引いた先の角が隠れていれば、見えている端に出す', () => {
+    // 上へ引いた角(左上)が見出しの下で、行は 15px 見えている。
+    expect(resolveTouchHandleLayout('fill', at('up', 1, 1, 2, 2)!, geometry, { left: 0, top: 25 })).toMatchObject({ shiftY: 5 });
+    // 右へ引いた角(右下)が右の固定列の下。
+    expect(resolveTouchHandleLayout('fill', at('right', 2, 2, 2, 2)!, geometry, { left: 10, top: 0 })).toMatchObject({ shiftX: 240 - 310 });
   });
 });
 

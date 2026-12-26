@@ -680,6 +680,131 @@ part('フィルのつまみの引き始め', async (name) => {
   await finish(name, phone);
 });
 
+part('どこまで埋まるか', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300' });
+  const { page, hand } = phone;
+  const before = await names(page);
+  const look = () =>
+    page.evaluate(() => {
+      const box = (element) => { const rect = element?.getBoundingClientRect(); return rect === undefined ? null : { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom }; };
+      const frame = document.querySelector('.ssg-fill-preview');
+      const tip = document.querySelector('.ssg-fill-tooltip');
+      const style = frame === null ? null : getComputedStyle(frame);
+      return {
+        frame: box(frame),
+        line: style === null ? null : `${style.borderTopStyle} ${style.borderTopWidth}`,
+        filled: style !== null && !/^rgba\(.*, 0\)$|transparent/.test(style.backgroundColor),
+        tip: box(tip),
+        text: tip?.textContent ?? null,
+        size: tip === null ? 0 : parseFloat(getComputedStyle(tip).fontSize),
+        width: document.documentElement.clientWidth,
+      };
+    });
+  // 上下とも、端の自動スクロールが始まらない所まで引く。
+  await hand.tap(await middle(cell(page, 3, 'name')));
+  await settle(page, 60);
+  const at = (await handles(page)).fill;
+  const step = async (to, target, corner, label) => {
+    for (let i = 1; i <= 6; i++) { await hand.move({ x: at.x + ((to.x - at.x) * i) / 6, y: at.y + ((to.y - at.y) * i) / 6 }); await page.waitForTimeout(16); }
+    await settle(page, 120);
+    const seen = await look();
+    const shown = await handles(page);
+    const area = await corners(page, [Math.min(3, target), 'name'], [Math.max(3, target), 'name']);
+    check(`${name}(${label}): 元の範囲から引いた先までを、太い線と色で囲む`, seen.line === 'solid 3px' && seen.filled && near(seen.frame, area.topLeft) && near({ x: seen.frame.right, y: seen.frame.bottom }, area.bottomRight), { seen, area });
+    check(`${name}(${label}): 値は指の上に出て、画面からはみ出さない`, seen.tip !== null && seen.tip.bottom <= to.y - 40 && seen.tip.x >= 0 && seen.tip.right <= seen.width && seen.size === 15 && (seen.text ?? '') !== '', { seen, to });
+    check(`${name}(${label}): 四角が引いた先の端へ付いてきて、丸いつまみは隠れる`, near(shown.fill, corner(area)) && shown.start === null && shown.end === null, { shown, area });
+  };
+  await hand.down(at);
+  await page.waitForTimeout(FILL_HOLD);
+  const row = (await cell(page, 3, 'name').boundingBox()).height;
+  await step({ x: at.x, y: at.y + row * 2 }, 5, (area) => area.bottomLeft, '下');
+  await step({ x: at.x, y: at.y - row * 2 }, 1, (area) => area.topLeft, '上');
+  // 元の範囲へ戻す: 枠と値が消え、四角は元の角へ。
+  await hand.move({ x: at.x, y: at.y - 2 });
+  await settle(page, 120);
+  const back = await look();
+  check(`${name}: 元の範囲へ戻すと枠と値が消え、四角も元の角へ`, back.frame === null && back.tip === null && near((await handles(page)).fill, at), { back, at });
+  await hand.up();
+  await settle(page, 200);
+  const rest = await handles(page);
+  check(`${name}: 元の範囲で離すと何も埋めず、丸いつまみも戻る`, (await names(page)) === before && (await selection(page)) === '3,1-3,1' && rest.start !== null && rest.end !== null, { rest });
+  // 押さえてから引かずに離しても、選んだ範囲はそのまま(つまみの下のセルを押したことにしない)。
+  await page.evaluate(() => window.__select(3, 'name', 5, 'name'));
+  await waitIdle(page, 100);
+  await clearEvents(page);
+  await hand.press((await handles(page)).fill, 600);
+  check(`${name}: 押さえてから引かずに離すと、選んだ範囲が残る`, (await selection(page)) === '3,1-5,1' && (await events(page, 'onCellClick')).length === 0 && (await bar(page).count()) === 0, await selection(page));
+  await finish(name, phone);
+});
+
+part('長押しで文字を選ばせない', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300', props: { totalRow: true, headerFilters: true } });
+  const { page, hand } = phone;
+  // iOS は、つまみや見出しを長押しすると近くの選べる文字を選び、「コピー」などの吹き出しを出す。指の間は表の中の文字を選べなくする。
+  const selectable = () =>
+    page.evaluate(() => {
+      // Firefox の計算値は受け継がず auto のままなので、親へたどって読む。
+      const isNone = (element) => {
+        const { userSelect, webkitUserSelect } = getComputedStyle(element);
+        const value = userSelect || webkitUserSelect;
+        return value === 'auto' && element.parentElement !== null ? isNone(element.parentElement) : value === 'none';
+      };
+      const texts = [];
+      const walker = document.createTreeWalker(document.querySelector('.ssg-scroll-container'), NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if (node.textContent.trim() !== '' && !isNone(node.parentElement) && node.parentElement.closest('.ssg-tab-exit') === null) texts.push(node.textContent.trim().slice(0, 12));
+      }
+      const layers = [...document.querySelectorAll('.ssg-touch-layer, .ssg-touch-handle')];
+      return { texts, layers: layers.length, selectableLayers: layers.filter((element) => !isNone(element)).length };
+    });
+  await hand.tap(await middle(cell(page, 3, 'name')));
+  await page.waitForTimeout(100);
+  // WebKit は -webkit- の付いた指定しか読まない。開発サーバーの CSS には付かず、配る CSS にはビルドで付く(size:check の前の build:lib)。
+  if (await page.evaluate(() => CSS.supports('user-select', 'none') || CSS.supports('-webkit-user-select', 'none') === false)) {
+    const seen = await selectable();
+    check(`${name}: 見出し・セル・合計行・つまみのどれも選べない`, seen.texts.length === 0 && seen.layers === 4 && seen.selectableLayers === 0, seen);
+  }
+  const holds = { フィルのつまみ: (await handles(page)).fill, 右下のつまみ: (await handles(page)).end, 見出し: await middle(header(page, 'name')) };
+  for (const [label, at] of Object.entries(holds)) {
+    await hand.press(at, 700);
+    const picked = await page.evaluate(() => getSelection().toString());
+    check(`${name}: ${label}を長押ししても文字を選ばない`, picked === '', picked);
+  }
+  // つまみの touchstart はブラウザへ渡さない(iOS は止めないと選び始める版がある)。セルと見出しは渡す(スクロールとタップのため)。
+  await page.evaluate(() => {
+    window.__starts = {};
+    window.addEventListener('touchstart', (event) => { window.__starts[event.target.closest('.ssg-touch-handle') === null ? 'ほか' : 'つまみ'] = event.defaultPrevented; });
+  });
+  await hand.tap(await middle(cell(page, 3, 'name')));
+  await hand.tap((await handles(page)).end);
+  const starts = await page.evaluate(() => window.__starts);
+  check(`${name}: つまみの上だけ、触れた時点でブラウザの処理を止める`, starts['つまみ'] === true && starts['ほか'] === false, starts);
+  await finish(name, phone);
+});
+
+// つまみに触れた指の click はブラウザの代わりに自分で作るので、下にあるものへ 1 回だけ届くことを確かめる。
+part('つまみの下の見出しと入力欄', async (name) => {
+  const phone = await openPhone('basic', { query: 'n=300', props: { headerFilters: true } });
+  const { page, hand } = phone;
+  await hand.tap(await middle(cell(page, 0, 'name')));
+  await page.evaluate(() => {
+    window.__clicks = [];
+    window.addEventListener('click', (event) => window.__clicks.push(event.target.closest('.ssg-touch-handle') !== null ? 'つまみ' : event.target.closest('.ssg-header-filter-row') !== null ? '欄' : event.target.closest('.ssg-body-cell') !== null ? 'セル' : 'ほか'));
+  });
+  const start = (await handles(page)).start;
+  // 左上のつまみの押せる範囲のうち、見出しのフィルター欄に重なる所。
+  await hand.tap({ x: start.x + 14, y: start.y - 16 });
+  const seen = await page.evaluate(() => ({ clicks: window.__clicks.splice(0), focus: document.activeElement?.closest('.ssg-header-filter-row') !== null }));
+  check(`${name}: フィルターの欄に入る(click は 1 回)`, seen.clicks.join() === '欄' && seen.focus, seen);
+  await hand.tap(await middle(cell(page, 4, 'name')));
+  await page.evaluate(() => window.__clicks.splice(0));
+  const end = (await handles(page)).end;
+  await hand.tap({ x: end.x - 4, y: end.y + 20 });
+  const below = await page.evaluate(() => window.__clicks.splice(0));
+  check(`${name}: 下のセルの click も 1 回`, below.join() === 'セル' && (await selection(page)) === '5,1-5,1', [below, await selection(page)]);
+  await finish(name, phone);
+});
+
 part('つまみの下のタップ', async (name) => {
   const phone = await openPhone('basic', { query: 'n=300' });
   const { page, hand } = phone;

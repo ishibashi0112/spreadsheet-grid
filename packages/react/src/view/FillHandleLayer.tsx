@@ -24,6 +24,7 @@ import type { SelectionOverlayRect } from '../SelectionOverlay';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
+import { resolveFillTooltipPosition } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillTooltip';
 import type { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { keepFillOptionsChipInView } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/fillOptionsChip';
@@ -253,9 +254,6 @@ export function FillOptionsMenu({
   );
 }
 
-const TOOLTIP_OFFSET_X = 14;
-const TOOLTIP_OFFSET_Y = 18;
-
 // ドラッグ中の値のツールチップ(ポータル)。ポインタ位置だけを購読します(シェルは再描画しない)。
 export function FillTooltip({
   text,
@@ -281,8 +279,14 @@ export function FillTooltip({
   return createPortal(
     <div
       ref={tooltipRef}
-      className={cx('ssg-tooltip', 'ssg-tooltip--visible', 'ssg-fill-tooltip', themeClassName)}
-      style={{ left: pointer.x + TOOLTIP_OFFSET_X, top: pointer.y + TOOLTIP_OFFSET_Y }}
+      className={cx(
+        'ssg-tooltip',
+        'ssg-tooltip--visible',
+        'ssg-fill-tooltip',
+        pointer.isTouch && 'ssg-fill-tooltip--touch',
+        themeClassName,
+      )}
+      style={resolveFillTooltipPosition(pointer, document.documentElement.clientWidth)}
       aria-hidden="true"
       data-ssg-fill-tooltip=""
     >

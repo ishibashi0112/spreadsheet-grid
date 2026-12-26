@@ -37,6 +37,7 @@ export function TouchHost<T extends object>(props: TouchHostProps<T>) {
             selection={props.selection}
             activeCell={props.activeCell}
             startFill={props.startFill}
+            fillTarget={props.fillTarget}
             startHandleDrag={props.startHandleDrag}
             cancelPendingTouchTap={props.cancelPendingTouchTap}
             noteFollowMove={props.noteFollowMove}

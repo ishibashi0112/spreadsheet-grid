@@ -58,6 +58,7 @@ import {
   restoreGridFocus,
 } from './popoverSupport';
 import { getActiveElement } from '../utils/shadowDom';
+import type { FillPointer } from '../logic/fillTooltip';
 import { getSelectableRowCount } from '../logic/newRow';
 import { formatCellText } from '../logic/cellText';
 import { valueText } from '../utils/valueText';
@@ -149,7 +150,7 @@ export type FillHandleController<T extends object> = {
   getSnapshot: () => FillHandleSnapshot;
   // ドラッグ中のポインタ位置(ツールチップ用。ドラッグしていないときは null)。
   subscribePointer: (listener: () => void) => () => void;
-  getPointerSnapshot: () => { x: number; y: number } | null;
+  getPointerSnapshot: () => FillPointer | null;
   handlePointerDown: (event: FillHandlePointerEvent) => void;
   // ハンドルのダブルクリック(左隣 / 右隣の列に値が続くところまで下へ)。押下の間隔でも判定します。
   handleDoubleClick: () => void;
@@ -258,7 +259,7 @@ const NO_OFFSET = { x: 0, y: 0 };
 export const createFillHandleController = <T extends object,>(): FillHandleController<T> => {
   let args: FillHandleControllerArgs<T> | null = null;
   const store = createValueStore<FillHandleSnapshot>(IDLE);
-  const pointerStore = createValueStore<{ x: number; y: number } | null>(null);
+  const pointerStore = createValueStore<FillPointer | null>(null);
   const menuPanel: { current: HTMLDivElement | null } = { current: null };
   const chipElement: { current: HTMLButtonElement | null } = { current: null };
   let record: FillRecord<T> | null = null;
@@ -785,7 +786,8 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     // 2 回目の押下(埋めずに離した直後・近い位置)はダブルクリック: 隣の列に合わせて下へ埋めます。
     const previousClick = lastClick;
     lastClick = null;
-    const onSquare = event.touchOffset === undefined && isPressOnVisibleSquare(event);
+    const isTouch = event.touchOffset !== undefined;
+    const onSquare = !isTouch && isPressOnVisibleSquare(event);
     if (
       previousClick !== null &&
       onSquare &&
@@ -806,7 +808,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       }
       drag.pointer = { x: nativeEvent.clientX, y: nativeEvent.clientY };
       drag.toggled = nativeEvent.ctrlKey || nativeEvent.metaKey;
-      pointerStore.setSnapshot(drag.pointer);
+      pointerStore.setSnapshot({ ...drag.pointer, isTouch });
       recomputeTarget();
     };
     const handleUp = (nativeEvent: PointerEvent) => {
@@ -863,7 +865,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       pointer: origin,
       toggled: event.ctrlKey || event.metaKey,
       target: null,
-      autoScroll: createAutoScrollGate(origin, { isTouch: event.touchOffset !== undefined }),
+      autoScroll: createAutoScrollGate(origin, { isTouch }),
       rafId: null,
       cleanup: () => {
         window.removeEventListener('pointermove', handleMove);
@@ -875,10 +877,10 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
         releaseEscape();
       },
     };
-    pointerStore.setSnapshot(origin);
+    pointerStore.setSnapshot({ ...origin, isTouch });
     publishDrag();
     // 追加(2.10.0 / タッチ操作): 指では、動いてから始まるので、始まったときの指の位置まで埋めます(速く引いて、次の移動が来ないまま離しても効く)。
-    if (event.touchOffset !== undefined) {
+    if (isTouch) {
       recomputeTarget();
     }
     drag.rafId = requestAnimationFrame(autoScrollTick);

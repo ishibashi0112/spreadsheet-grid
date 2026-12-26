@@ -11,8 +11,10 @@
 import type { CellCoord } from '../model/gridTypes.unbound';
 import { isInsideDetailCardOf, isInsideNestedGridOf } from '../logic/detailRow';
 import { IME_INPUT_ATTRIBUTE } from '../logic/domGuards';
+import type { FillTarget } from '../logic/fillHandle';
 import type { RangeRect } from '../logic/multiRangeSelection';
 import {
+  resolveTouchFillPoint,
   resolveTouchHandleAim,
   resolveTouchHandleLayout,
   resolveTouchHandlePoint,
@@ -40,6 +42,8 @@ export type TouchControllerArgs<T extends object> = {
   range: RangeRect | null;
   // フィルを始める関数(フィルのつまみを出さないときは null)。
   startFill: ((event: FillHandlePointerEvent) => void) | null;
+  // フィルを引いている間の、今の指の位置で埋まる範囲(引いていない・元の範囲の中では null)。
+  fillTarget: FillTarget | null;
   startHandleDrag: (drag: SelectionHandleDrag) => void;
   cancelPendingTouchTap: () => void;
   // つまみを引き始める前に、アクティブセルになる角を知らせます(activeCellFollows: 'row' の表で、行の控えを移すため)。
@@ -90,8 +94,17 @@ const FOCUSABLE_FIELD_SELECTOR = 'input, select, textarea, [contenteditable]:not
 type HandleElements = { row: HTMLElement; anchor: HTMLElement; box: HTMLElement; mark: HTMLElement };
 
 // x / y は押した点(isSwipe になってからは最後の点)。at はイベントの時刻(処理が遅れても、指が触れてから動くまでの時間が分かる)。
-//   isSwipe はフィルのつまみをすぐに払ったとき(引かずにスクロールする)。
-type HandlePress = { name: TouchHandleName; pointerId: number; x: number; y: number; at: number; isSwipe: boolean };
+//   isGrip は見えている印の上を押したとき(離れた所の長押しは、下のセルの長押し)、isSwipe はフィルのつまみをすぐに払ったとき(引かずに
+//   スクロールする)。
+type HandlePress = {
+  name: TouchHandleName;
+  pointerId: number;
+  x: number;
+  y: number;
+  at: number;
+  isGrip: boolean;
+  isSwipe: boolean;
+};
 type PendingPress = TouchPress & { pointerId: number; rowKey: string | null; timer: number };
 
 const createDiv = (owner: Document, className: string): HTMLElement => {
@@ -128,6 +141,9 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
   let heldUpAt = Number.NEGATIVE_INFINITY;
   // つまみの下の要素へタップを渡している間(作った pointerdown を自分で拾わない)。
   let passing = false;
+  // つまみに触れた指の click を、ブラウザの代わりに自分で作るか(handleHandleTouchStart)と、その指を離したタップの点。
+  let ownsClick = false;
+  let tapPoint: { clientX: number; clientY: number } | null = null;
 
   // ── つまみ ──
 
@@ -143,6 +159,8 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       const anchor = createDiv(owner, 'ssg-touch-handle-anchor');
       const box = createDiv(owner, `ssg-touch-handle ssg-touch-handle--${name}`);
       box.dataset.ssgTouchHandle = name;
+      box.addEventListener('touchstart', handleHandleTouchStart, { passive: false });
+      box.addEventListener('touchend', handleHandleTouchEnd);
       // 印は箱の外に置きます(箱は clip-path で角のセルの側を外すので、中に置くと印まで切れる)。
       const mark = createDiv(owner, `ssg-touch-handle-mark ssg-touch-handle-mark--${name}`);
       anchor.append(box, mark);
@@ -199,7 +217,7 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     if (args === null) {
       return;
     }
-    const { geometry, range, startFill } = args;
+    const { geometry, range, startFill, fillTarget } = args;
     const shown = touching && range !== null;
     if (!shown) {
       points = {};
@@ -213,7 +231,12 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     layer.style.width = px(geometry.totalScrollWidth);
     layer.style.height = px(geometry.contentHeight);
     for (const name of HANDLE_NAMES) {
-      const point = name === 'fill' && startFill === null ? null : resolveTouchHandlePoint(range, name, geometry);
+      const point =
+        name === 'fill' && fillTarget !== null
+          ? resolveTouchFillPoint(fillTarget, geometry)
+          : name === 'fill' && startFill === null
+            ? null
+            : resolveTouchHandlePoint(range, name, geometry);
       points[name] = point;
       if (point !== null) {
         const { row, anchor } = handles[name];
@@ -348,6 +371,36 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     }
   };
 
+  // つまみのタップの click を、下の要素へ渡します(見出しの並べ替えのボタン・セルの onCellClick など)。
+  const passClick = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
+    const under = elementUnderHandle(clientX, clientY);
+    if (under === null) {
+      return;
+    }
+    if (under instanceof HTMLElement && under.matches(FOCUSABLE_FIELD_SELECTOR)) {
+      under.focus();
+    }
+    under.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1, clientX, clientY }),
+    );
+  };
+
+  // iOS はつまみを押さえている指を文字の長押しと見て、近くの文字を選んで「コピー」などの吹き出しを出します。styles.css の user-select: none
+  //   だけでは、タップしてすぐ押さえたときに止まらない版がある(WebKit の bug 296492)ので、触れた時点でブラウザの処理を止めます。
+  //   止めるとブラウザの click も来なくなるので、動かさずに離したタップの click は touchend(pointerup の後)で作ります。
+  const handleHandleTouchStart = (event: TouchEvent) => {
+    event.preventDefault();
+    ownsClick = event.defaultPrevented;
+  };
+
+  const handleHandleTouchEnd = () => {
+    const point = tapPoint;
+    tapPoint = null;
+    if (ownsClick && point !== null) {
+      passClick(point);
+    }
+  };
+
   // ── 長押し ──
 
   const endPress = () => {
@@ -464,16 +517,27 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       ? (event.target.dataset.ssgTouchHandle as TouchHandleName | undefined)
       : undefined;
     handlePress = null;
+    ownsClick = false;
+    tapPoint = null;
     endFillPointer();
+    const isGrip = name !== undefined && isOnGrip(name, event);
     if (name !== undefined) {
       if (name === 'fill') {
         fillPointerId = event.pointerId;
         fillTimer = window.setTimeout(setFillReady, FILL_HOLD_MS, true);
       }
       event.preventDefault();
-      handlePress = { name, pointerId: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, isSwipe: false };
+      handlePress = {
+        name,
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        at: event.timeStamp,
+        isGrip,
+        isSwipe: false,
+      };
     }
-    if (name !== undefined && isOnGrip(name, event)) {
+    if (isGrip) {
       return;
     }
     const target = resolvePressTarget(
@@ -541,11 +605,12 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
       endPress();
     }
     if (handlePress !== null && event.pointerId === handlePress.pointerId) {
-      const { isSwipe } = handlePress;
+      const { isSwipe, isGrip, at } = handlePress;
       handlePress = null;
-      // スクロールしたときは、離してもタップにしません。
-      if (!isSwipe) {
+      // スクロールしたときと、つまみをしばらく押さえてから引かずにやめたときは、離してもタップにしません(選んだ範囲を残す)。
+      if (!isSwipe && !(isGrip && event.timeStamp - at >= LONG_PRESS_MS)) {
         passPointerDown(event);
+        tapPoint = { clientX: event.clientX, clientY: event.clientY };
       }
     }
   };
@@ -586,7 +651,7 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     }
   };
 
-  // つまみに来た click は、下の要素の click にします(見出しの並べ替えのボタン・セルの onCellClick など)。
+  // つまみに来た click(touchstart の無い環境)は、下の要素の click にします。
   const handleClick = (event: MouseEvent) => {
     if (performance.now() - heldUpAt < CLICK_GUARD_MS) {
       event.preventDefault();
@@ -598,23 +663,9 @@ export const createTouchController = <T extends object,>(): TouchController<T> =
     }
     event.preventDefault();
     event.stopPropagation();
-    const under = elementUnderHandle(event.clientX, event.clientY);
-    if (under === null) {
-      return;
+    if (!ownsClick) {
+      passClick(event);
     }
-    if (under instanceof HTMLElement && under.matches(FOCUSABLE_FIELD_SELECTOR)) {
-      under.focus();
-    }
-    under.dispatchEvent(
-      new MouseEvent('click', {
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        detail: event.detail,
-        clientX: event.clientX,
-        clientY: event.clientY,
-      }),
-    );
   };
 
   const handleContextMenu = (event: MouseEvent) => {

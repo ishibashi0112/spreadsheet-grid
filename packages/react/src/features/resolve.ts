@@ -23,6 +23,7 @@ const INERT_FILL_HANDLE: FillHandleFeatureResult = {
   renderLayer: () => null,
   renderPortals: () => null,
   startFill: null,
+  fillTarget: null,
 };
 
 const inertFillHandleFeature: GridShellFeatures['fillHandle'] = {

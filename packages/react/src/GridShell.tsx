@@ -6858,6 +6858,7 @@ export function useGridShell<T extends object>({
       activeCell={uiState.activeCell}
       wasTouched={wasTouched}
       startFill={fill.startFill}
+      fillTarget={fill.fillTarget}
       startHandleDrag={startHandleDrag}
       cancelPendingTouchTap={cancelPendingTouchTap}
       noteFollowMove={engine.activeRowFollow.noteFollowMove}

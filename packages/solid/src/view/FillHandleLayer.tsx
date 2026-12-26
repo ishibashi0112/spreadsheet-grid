@@ -7,6 +7,7 @@
 //   ボタン / メニューの要素はコントローラの外側クリックの判定に使うので、外したら控えを消します(React 版の ref の null)。
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Portal } from '@solidjs/web';
+import { resolveFillTooltipPosition } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillTooltip';
 import type { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { ColumnPane } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
@@ -270,9 +271,6 @@ function FillOptionsMenu(props: FillOptionsMenuProps) {
   return element;
 }
 
-const TOOLTIP_OFFSET_X = 14;
-const TOOLTIP_OFFSET_Y = 18;
-
 type FillTooltipProps = {
   fill: FillHandleState;
   text: string;
@@ -287,6 +285,14 @@ function FillTooltip(props: FillTooltipProps) {
     getSnapshot: props.fill.controller.getPointerSnapshot,
   }, 'fillPointerStore');
   const visible = createMemo(() => pointer() !== null);
+  const style = createMemo(() => {
+    const current = pointer();
+    if (current === null) {
+      return {};
+    }
+    const { left, top, transform } = resolveFillTooltipPosition(current, document.documentElement.clientWidth);
+    return { left: px(left), top: px(top), transform };
+  });
   // 描く場所は出たときに決めます(ポインタが動くたびには探し直さない)。
   const container = createMemo(() => (visible() ? portal.container() : null));
   const [tooltip, setTooltip] = createSignal<HTMLDivElement>();
@@ -296,11 +302,14 @@ function FillTooltip(props: FillTooltipProps) {
         <Portal mount={mount()}>
           <div
             ref={setTooltip}
-            class={['ssg-tooltip', 'ssg-tooltip--visible', 'ssg-fill-tooltip', props.themeClassName]}
-            style={{
-              left: px((pointer()?.x ?? 0) + TOOLTIP_OFFSET_X),
-              top: px((pointer()?.y ?? 0) + TOOLTIP_OFFSET_Y),
-            }}
+            class={[
+              'ssg-tooltip',
+              'ssg-tooltip--visible',
+              'ssg-fill-tooltip',
+              pointer()?.isTouch && 'ssg-fill-tooltip--touch',
+              props.themeClassName,
+            ]}
+            style={style()}
             aria-hidden="true"
             data-ssg-fill-tooltip=""
           >

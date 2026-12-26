@@ -7192,9 +7192,14 @@
   /* ── タッチ操作(touch。2.10.0) ──
      つまみの層と、長押しのバー / シートです。要素と置き場所(left / top / transform / 幅)は core の touchController と
      touchMenuPanels が書き、ここは見た目と当たり判定だけを決めます。touch を書かない表にはどの要素も付きません。 */
-  /* 長押しで iOS のリンクや画像の吹き出しを出しません(文字の選択は .ssg-body-cell の user-select: none で止まっている)。 */
+  /* 長押しで iOS のリンクや画像の吹き出しを出しません。 */
   .ssg-root--touch .ssg-scroll-container {
     -webkit-touch-callout: none;
+  }
+  /* 指の間は、見出し・つまみ・セルのすき間の文字も選ばせません(セルは前から。iOS はつまみや見出しを長押しすると近くの文字を選び、「コピー」などの
+     吹き出しを出す)。展開行のカードは自分で user-select: text を持つので、選べるままです。 */
+  .ssg-shell[data-ssg-touch] > .ssg-scroll-container {
+    user-select: none;
   }
   /* 層は本体の中身と同じ大きさで、つまみのほかは押せません。列見出しと合計行(z 6 / 7)より上、浮くバー類(z 9〜)より下。 */
   .ssg-touch-layer {
@@ -7278,6 +7283,24 @@
   /* 指で触っている間は、小さなフィルハンドルの代わりにフィル用のつまみ(左下)を出します。 */
   .ssg-shell[data-ssg-touch] > .ssg-scroll-container > .ssg-inner-row .ssg-fill-handle {
     visibility: hidden;
+  }
+
+  /* 指でフィルを引いている間は、どこまで埋まるかを太い枠と色で見せ、範囲のつまみは隠します(マウスは点線のまま)。フィルのつまみは引いた先の
+     端へ付いていきます(core の touchController)。枠は公開のクラスなので、利用側の .ssg-fill-preview { … } で変えられる強さ(:where)にします。 */
+  :where(.ssg-shell[data-ssg-touch] > .ssg-scroll-container > .ssg-inner-row) .ssg-fill-preview {
+    border: 3px solid var(--ssg-accent);
+    background-color: color-mix(in srgb, var(--ssg-accent) 18%, transparent);
+  }
+  .ssg-root--filling > .ssg-shell[data-ssg-touch] > .ssg-scroll-container > .ssg-touch-layer .ssg-touch-handle-mark:not(.ssg-touch-handle-mark--fill) {
+    visibility: hidden;
+  }
+  /* 値は指の上に、離れて見ても読める大きさで。 */
+  .ssg-tooltip.ssg-fill-tooltip--touch {
+    max-width: min(260px, 50vw);
+    font-size: 15px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
   }
 
   /* 長押しのバー(選択のすぐ上か下)と、下からのシート。表と同じく左から右に並べます。 */

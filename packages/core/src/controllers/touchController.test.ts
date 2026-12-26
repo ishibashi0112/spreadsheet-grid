@@ -73,6 +73,7 @@ const makeArgs = (overrides: Partial<TouchControllerArgs<Row>> = {}) => {
       viewportHeight: 200,
     },
     range: { r0: 1, r1: 3, c0: 1, c1: 1 },
+    fillTarget: null,
     ...spies,
     ...overrides,
   };
@@ -94,8 +95,9 @@ const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
   target.dispatchEvent(event);
   return event;
 };
-const fireTouchMove = (target: EventTarget) => {
-  const event = new Event('touchmove', { bubbles: true, cancelable: true });
+const fireTouch = (target: EventTarget, type: 'touchstart' | 'touchmove' | 'touchend') => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{}] });
   Object.defineProperty(event, 'timeStamp', { value: performance.now() });
   target.dispatchEvent(event);
   return event;
@@ -304,6 +306,108 @@ describe('つまみ', () => {
     // 渡した pointerdown を自分で拾って、長押しの待ちを始めない。
     vi.advanceTimersByTime(LONG_PRESS_MS * 2);
     expect(spies.onLongPress).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  // 本物の指の順番(pointerdown → touchstart → pointerup → touchend → click)。
+  describe('触れた時点でブラウザの処理を止める(iOS の文字の選択を出さない)', () => {
+    const setup = (overrides: Partial<TouchControllerArgs<Row>> = {}) => {
+      const controller = createTouchController<Row>();
+      const { args, spies } = makeArgs({ isTouching: () => true, ...overrides });
+      controller.update(args);
+      const seen: string[] = [];
+      for (const type of ['pointerdown', 'click']) {
+        cell.addEventListener(type, () => seen.push(type));
+      }
+      const press = (name: string, at: PointerEventInit) => {
+        const element = handle(name);
+        // 見えている印は、角 (200, 110) / (100, 110) を真ん中にした 16px。
+        const mark = element.nextElementSibling!;
+        const x = name === 'fill' ? 100 : 200;
+        mark.getBoundingClientRect = () => new DOMRect(x - 8, 102, 16, 16);
+        fire(element, 'pointerdown', at);
+        return fireTouch(element, 'touchstart').defaultPrevented;
+      };
+      const release = (name: string, at: PointerEventInit) => {
+        fire(handle(name), 'pointerup', at);
+        fireTouch(handle(name), 'touchend');
+      };
+      return { controller, seen, press, release, ...spies };
+    };
+
+    it('つまみの touchstart を止め、タップの click は自分で 1 回だけ作る', () => {
+      const { controller, seen, press, release } = setup({ startFill: vi.fn() });
+      const at = { clientX: 210, clientY: 125 };
+      expect(press('end', at)).toBe(true);
+      release('end', at);
+      expect(seen).toEqual(['pointerdown', 'click']);
+      // 止めたのに click が来ても(合成の指など)、もう一度は渡さない。
+      handle('end').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...at }));
+      expect(seen).toEqual(['pointerdown', 'click']);
+      expect(press('fill', { clientX: 95, clientY: 125 })).toBe(true);
+      release('fill', { clientX: 95, clientY: 125 });
+      expect(seen).toEqual(['pointerdown', 'click', 'pointerdown', 'click']);
+      // つまみでない所は止めない(スクロールとタップのまま)。
+      expect(fireTouch(cell, 'touchstart').defaultPrevented).toBe(false);
+      controller.dispose();
+    });
+
+    it('つまみを押さえてから引かずに離したら、選んだ範囲を残す(下のセルを押したことにしない)', () => {
+      const { controller, seen, press, release, onLongPress } = setup({ startFill: vi.fn() });
+      for (const [name, at] of [['fill', { clientX: 96, clientY: 114 }], ['end', { clientX: 202, clientY: 112 }]] as const) {
+        press(name, at);
+        vi.advanceTimersByTime(LONG_PRESS_MS);
+        release(name, at);
+      }
+      expect(seen).toEqual([]);
+      expect(onLongPress).not.toHaveBeenCalled();
+      controller.dispose();
+    });
+
+    it('印から離れた所の長押しは下のセルのもの: 開いたら click を作らず、何も開かなければふつうのタップ', () => {
+      const { controller, seen, press, release, onLongPress } = setup();
+      const at = { clientX: 218, clientY: 128 };
+      press('end', at);
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      expect(onLongPress).toHaveBeenCalledTimes(1);
+      release('end', at);
+      expect(seen).toEqual([]);
+      onLongPress.mockReturnValue(false);
+      press('end', at);
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      release('end', at);
+      expect(seen).toEqual(['pointerdown', 'click']);
+      controller.dispose();
+    });
+
+    it('引いた・取り消されたときは click を作らない', () => {
+      const { controller, seen, press, release, startHandleDrag } = setup();
+      press('end', { clientX: 202, clientY: 112 });
+      fire(window, 'pointermove', { clientX: 230, clientY: 150 });
+      expect(startHandleDrag).toHaveBeenCalledTimes(1);
+      release('end', { clientX: 230, clientY: 150 });
+      press('end', { clientX: 202, clientY: 112 });
+      fire(window, 'pointercancel');
+      fireTouch(handle('end'), 'touchend');
+      expect(seen).toEqual([]);
+      controller.dispose();
+    });
+  });
+
+  it('フィルを引いている間は、フィルのつまみを引いた先の端へ動かす', () => {
+    const controller = createTouchController<Row>();
+    const { args } = makeArgs({ isTouching: () => true });
+    const place = () => {
+      const row = handle('fill').closest<HTMLElement>('.ssg-touch-handle-row')!;
+      const anchor = handle('fill').closest<HTMLElement>('.ssg-touch-handle-anchor')!;
+      return [anchor.style.left, row.style.top];
+    };
+    controller.update(args);
+    const rest = place();
+    controller.update({ ...args, fillTarget: { direction: 'down', range: { startRow: 4, endRow: 6, startCol: 1, endCol: 1 } } });
+    expect(place()).toEqual([rest[0], '170px']);
+    controller.update(args);
+    expect(place()).toEqual(rest);
     controller.dispose();
   });
 });
@@ -523,7 +627,7 @@ describe('長押し', () => {
     expect(finishEditing).toHaveBeenCalledTimes(1);
     expect(cancelPendingTouchTap).toHaveBeenCalledTimes(1);
     expect(onLongPress).not.toHaveBeenCalled();
-    expect(fireTouchMove(cell).defaultPrevented).toBe(true);
+    expect(fireTouch(cell, 'touchmove').defaultPrevented).toBe(true);
     vi.advanceTimersByTime(40);
     expect(onLongPress).toHaveBeenCalledTimes(1);
     fire(cell, 'pointerup');

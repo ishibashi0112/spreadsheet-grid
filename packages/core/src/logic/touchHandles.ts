@@ -4,6 +4,7 @@
 //   座標: 縦 y は表の中身の上端から(列見出しの高さを含む)。横 x は、中央の列は表の中身の左端から、固定した列は見えている所の左端から。
 import type { GridSelection } from '../model/gridTypes.unbound';
 import { computeSinglePaneColumnExtent, type ColumnPane, type GridPaneLayout } from './geometry';
+import type { FillTarget } from './fillHandle';
 import type { RangeRect } from './multiRangeSelection';
 import type { TouchRect } from './touchMenu';
 import type { RowMetrics } from './verticalGeometry';
@@ -34,8 +35,17 @@ export type TouchGeometry<T extends object> = {
 };
 
 export type TouchHandleName = 'start' | 'end' | 'fill';
-// width / height は角のセルの大きさ(角が隠れていてもセルが見えているときに、見えている端へ寄せるため)。
-export type TouchHandlePoint = { pane: ColumnPane; x: number; y: number; width: number; height: number };
+// width / height は角のセルの大きさ、isRight / isBottom はセルの右 / 下の側の角か(角が隠れていてもセルが見えているときに、見えて
+//   いる端へ寄せるため)。
+export type TouchHandlePoint = {
+  pane: ColumnPane;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  isRight: boolean;
+  isBottom: boolean;
+};
 
 // 右の固定列のペインの左端(見えている所の左端から)。列が少なく表が見えている幅より狭いときは、中央の列のすぐ右。
 const rightPaneLeft = <T extends object>(geometry: TouchGeometry<T>): number =>
@@ -69,25 +79,49 @@ const rowEdge = <T extends object>(geometry: TouchGeometry<T>, row: number, edge
   geometry.rowMetrics.rowTop(row) +
   (edge === 'end' ? geometry.rowMetrics.cellHeight(row) : 0);
 
+const cornerPoint = <T extends object>(
+  geometry: TouchGeometry<T>,
+  { row, col, isRight, isBottom }: { row: number; col: number; isRight: boolean; isBottom: boolean },
+): TouchHandlePoint | null => {
+  if (row < geometry.windowFirstRow || row > geometry.windowLastRow || row >= geometry.rowCount) {
+    return null;
+  }
+  const column = columnEdge(geometry, col, isRight ? 'end' : 'start');
+  return column === null
+    ? null
+    : {
+        ...column,
+        y: rowEdge(geometry, row, isBottom ? 'end' : 'start'),
+        height: geometry.rowMetrics.cellHeight(row),
+        isRight,
+        isBottom,
+      };
+};
+
 // つまみが指す角: 始まり = 左上、終わり = 右下、フィル = 左下(右下は終わりのつまみがあるため)。
 export const resolveTouchHandlePoint = <T extends object>(
   range: RangeRect,
   handle: TouchHandleName,
   geometry: TouchGeometry<T>,
-): TouchHandlePoint | null => {
-  const row = handle === 'start' ? range.r0 : range.r1;
-  if (row < geometry.windowFirstRow || row > geometry.windowLastRow || row >= geometry.rowCount) {
-    return null;
-  }
-  const column = columnEdge(geometry, handle === 'end' ? range.c1 : range.c0, handle === 'end' ? 'end' : 'start');
-  return column === null
-    ? null
-    : {
-        ...column,
-        y: rowEdge(geometry, row, handle === 'start' ? 'start' : 'end'),
-        height: geometry.rowMetrics.cellHeight(row),
-      };
-};
+): TouchHandlePoint | null =>
+  cornerPoint(geometry, {
+    row: handle === 'start' ? range.r0 : range.r1,
+    col: handle === 'end' ? range.c1 : range.c0,
+    isRight: handle === 'end',
+    isBottom: handle !== 'start',
+  });
+
+// フィルを引いている間の、フィルのつまみの角: 引いた先の端(下と左へは左下、右へは右下、上へは左上)。
+export const resolveTouchFillPoint = <T extends object>(
+  { direction, range }: FillTarget,
+  geometry: TouchGeometry<T>,
+): TouchHandlePoint | null =>
+  cornerPoint(geometry, {
+    row: direction === 'up' ? range.startRow : range.endRow,
+    col: direction === 'right' ? range.endCol : range.startCol,
+    isRight: direction === 'right',
+    isBottom: direction !== 'up',
+  });
 
 // つまみの押せる箱の 1 辺。角が真ん中に来るように置き、角のセルに重なる四分の一は styles.css の clip-path で外します(セルを押せるように)。
 //   角から離れた所まで箱を広げると、選んだセルのすぐ下から払ったスクロールがつまみのドラッグになります(フィルなら値が書き換わる)。
@@ -136,12 +170,12 @@ export const resolveTouchHandleLayout = <T extends object>(
   const cornerY = point.y - scroll.top;
   const x =
     point.pane === 'center'
-      ? resolveVisibleEdge(cornerX, point.width, handle === 'end', geometry.leftPaneTotalWidth, rightPaneLeft(geometry))
+      ? resolveVisibleEdge(cornerX, point.width, point.isRight, geometry.leftPaneTotalWidth, rightPaneLeft(geometry))
       : cornerX;
   const y = resolveVisibleEdge(
     cornerY,
     point.height,
-    handle !== 'start',
+    point.isBottom,
     geometry.headerHeight,
     geometry.viewportHeight,
   );

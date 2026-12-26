@@ -31,6 +31,7 @@ import type {
   resolveTotalRowCaption,
   resolveTotalRowLabelColumnKey,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
+import type { FillTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillHandle';
 import type {
   FillHandleControllerArgs,
   FillHandlePointerEvent,
@@ -193,6 +194,8 @@ export type FillHandleFeatureResult = {
   renderPortals: () => ReactNode;
   // 追加(2.10.0 / touch): 今の選択からフィルを始める関数(四角いハンドルを出さないときは null)。
   startFill: ((event: FillHandlePointerEvent) => void) | null;
+  // 追加(2.10.0 / touch): 引いている間の、今の指の位置で埋まる範囲(引いていない・元の範囲の中では null)。
+  fillTarget: FillTarget | null;
 };
 
 // フィルター(filtering)の行の絞り込みの hook が受け取るシェルの値と返す値です。

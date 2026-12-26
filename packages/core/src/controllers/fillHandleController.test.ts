@@ -127,7 +127,7 @@ describe('fillHandleController: ドラッグ', () => {
     controller.update(args);
     controller.handlePointerDown(downEvent());
     expect(controller.getSnapshot()).toMatchObject({ status: 'dragging', target: null, previewText: null });
-    expect(controller.getPointerSnapshot()).toEqual({ x: 45, y: 19 });
+    expect(controller.getPointerSnapshot()).toEqual({ x: 45, y: 19, isTouch: false });
 
     // 行 4 まで引く。
     dispatchPointer('pointermove', 1, 45, 45);
@@ -193,7 +193,7 @@ describe('fillHandleController: ドラッグ', () => {
     // 指は y = 70、つまみが指すのは y = 45(行 4)。
     dispatchPointer('pointermove', 1, 20, 70);
     expect(controller.getSnapshot()).toMatchObject({ target: { range: { startRow: 2, endRow: 4 } }, previewText: '5' });
-    expect(controller.getPointerSnapshot()).toEqual({ x: 20, y: 70 });
+    expect(controller.getPointerSnapshot()).toEqual({ x: 20, y: 70, isTouch: true });
     dispatchPointer('pointerup', 1, 20, 70);
     expect(applyRowsChange).toHaveBeenCalledTimes(1);
     expect(applyRowsChange.mock.calls[0][0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);

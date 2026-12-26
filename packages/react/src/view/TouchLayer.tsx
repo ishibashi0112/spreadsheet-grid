@@ -70,6 +70,8 @@ export type TouchLayerProps<T extends object> = {
   activeCell: CellCoord | null;
   // フィルを始める関数(埋められない範囲・fillHandle の無い表では null)。
   startFill: TouchControllerArgs<T>['startFill'];
+  // フィルを引いている間の、今の指の位置で埋まる範囲(つまみを引いた先の端へ置く)。
+  fillTarget: TouchControllerArgs<T>['fillTarget'];
   startHandleDrag: (drag: SelectionHandleDrag) => void;
   cancelPendingTouchTap: () => void;
   noteFollowMove: TouchControllerArgs<T>['noteFollowMove'];
@@ -284,6 +286,7 @@ export function TouchLayer<T extends object>({
   selection,
   activeCell,
   startFill,
+  fillTarget,
   startHandleDrag,
   cancelPendingTouchTap,
   noteFollowMove,
@@ -310,6 +313,7 @@ export function TouchLayer<T extends object>({
     geometry,
     range,
     startFill,
+    fillTarget,
     startHandleDrag,
     cancelPendingTouchTap,
     noteFollowMove,

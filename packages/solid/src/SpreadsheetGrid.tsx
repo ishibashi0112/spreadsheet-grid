@@ -4154,6 +4154,11 @@ function GridShellBody<T extends object>(
     const state = fill();
     return state === null || state.corner() === null ? null : state.controller.handlePointerDown;
   };
+  // フィルを引いている間の、今の指の位置で埋まる範囲。
+  const touchFillTarget = () => {
+    const snapshot = fill()?.snapshot();
+    return snapshot?.status === 'dragging' ? snapshot.target : null;
+  };
   // 右クリックの機能が無い構成(createSpreadsheetGrid)では長押しのメニューを開かないので、使わない参照です。
   const touchMenuRef: { current: HTMLDivElement | null } = { current: null };
   const closeTouchMenu = () => untrack(contextMenu)?.close();
@@ -7335,6 +7340,7 @@ function GridShellBody<T extends object>(
             activeCell={ui().activeCell}
             wasTouched={pointer.wasTouched}
             startFill={touchStartFill()}
+            fillTarget={touchFillTarget()}
             startHandleDrag={pointer.startHandleDrag}
             cancelPendingTouchTap={pointer.cancelPendingTouchTap}
             noteFollowMove={engine.activeRowFollow.noteFollowMove}

@@ -239,6 +239,53 @@ describe('React 版と同じタッチ操作', { timeout: 30_000 }, () => {
     });
   });
 
+  it('フィルのつまみ: 押さえてから引いている間の枠・値・つまみの場所と、離した後', async () => {
+    await expectParity({
+      features: ['touch', 'fillHandle'],
+      allowMissingFeatures: ['contextMenu', 'standardContextMenu'],
+      props: () => ({ ...baseProps(), enableContextMenu: undefined, fillHandle: true }),
+      steps: async (ctx) => {
+        const fill = () => document.querySelector<HTMLElement>('[data-ssg-touch-handle="fill"]') as HTMLElement;
+        const fillRow = () => fill().closest<HTMLElement>('.ssg-touch-handle-row')?.getAttribute('style') ?? null;
+        const tooltip = () => {
+          const element = document.querySelector<HTMLElement>('.ssg-fill-tooltip');
+          return element === null ? null : [element.className, element.getAttribute('style'), element.textContent].join(' / ');
+        };
+        await tap(ctx, ctx.cell(1, 'qty'));
+        const home = fillRow();
+        const pullTo = async (label: string, clientY: number) => {
+          await ctx.act(() => {
+            fireEvent.pointerMove(window, { ...finger, clientX: 160, clientY });
+          });
+          ctx.log(label, [visibleHandles(), fillRow(), tooltip()].join(' | '));
+          ctx.snapshot(label);
+        };
+        // つまみに触れた時点で、ブラウザの処理(文字の選択)を止める。
+        ctx.log('touchstart を止めた', !fireEvent.touchStart(fill()));
+        await ctx.act(() => {
+          fireEvent.pointerDown(fill(), { ...finger, clientX: 160, clientY: 100 });
+        }, 160);
+        await pullTo('下へ 2 行', 160);
+        mustSee(ctx, '.ssg-fill-preview');
+        mustSee(ctx, '.ssg-fill-tooltip--touch');
+        expect(fillRow()).not.toBe(home);
+        await pullTo('上へ 1 行', 55);
+        mustSee(ctx, '.ssg-fill-preview');
+        await pullTo('元の範囲', 98);
+        mustSee(ctx, '.ssg-fill-preview', 0);
+        expect(fillRow()).toBe(home);
+        await pullTo('また下へ', 160);
+        await ctx.act(() => {
+          fireEvent.pointerUp(window, { ...finger, clientX: 160, clientY: 160 });
+        });
+        ctx.log('値', rowsOf(ctx));
+        ctx.log('見えるつまみ', visibleHandles());
+        ctx.snapshot('離した');
+        expect(rowsOf(ctx)).toContain('4:delta:10:m4');
+      },
+    });
+  });
+
   it('長押しのバーとシート: コピー・貼り付け・消す・元に戻す・やり直す', async () => {
     await expectParity({
       features: [...MENU_FEATURES, 'fillHandle'],

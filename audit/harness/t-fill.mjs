@@ -138,7 +138,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const el = document.querySelector('.ssg-fill-tooltip');
       if (!el) return null;
       const cs = getComputedStyle(el);
-      return { whiteSpace: cs.whiteSpace, transition: cs.transitionDuration };
+      const r = el.getBoundingClientRect();
+      return { whiteSpace: cs.whiteSpace, transition: cs.transitionDuration, left: r.left, top: r.top, isTouch: el.classList.contains('ssg-fill-tooltip--touch') };
     })(),
     filling: document.querySelector('.ssg-root').classList.contains('ssg-root--filling'),
     bodyCursor: getComputedStyle(document.querySelector('.ssg-body-cell')).cursor,
@@ -152,6 +153,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   );
   check('fill: いちばん遠いセルへ入る値をツールチップに出す(valueFormatter 込み)', mid.tip === '50', mid.tip);
   check('fill: ツールチップは折り返さず、遅れずに付いてくる(.ssg-tooltip より強い指定)', mid.tipStyle?.whiteSpace === 'nowrap' && mid.tipStyle?.transition === '0s', mid.tipStyle);
+  const at5 = await cellCenter(page, 5, 'qty');
+  check('fill: マウスでは値がポインタの右下に出る(指のときの大きな見せ方にしない)', near(mid.tipStyle?.left, at5.x + 14, 1) && near(mid.tipStyle?.top, at5.y + 18, 1) && mid.tipStyle?.isTouch === false, { tip: mid.tipStyle, at5 });
   check('fill: ドラッグ中はルートに .ssg-root--filling(カーソルは十字)', mid.filling && mid.bodyCursor === 'crosshair', mid);
   // ドラッグ中のキーはグリッドへ流さない
   const activeBefore = await page.evaluate(() => window.__grid.getActiveCell());
