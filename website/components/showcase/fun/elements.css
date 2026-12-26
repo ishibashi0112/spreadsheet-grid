@@ -1,0 +1,27 @@
+.periodic { position: relative; }
+.elements { --ssg-cell-bg: transparent; --ssg-readonly-bg: transparent; --ssg-accent: transparent; --ssg-selection-fill: transparent; --ssg-cell-pad-x: 0; background: transparent; }
+.elements .ssg-body-cell { padding: 2px; align-items: flex-end; }
+.k0 { --k: #1fa35c; } .k1 { --k: #e8322f; } .k2 { --k: #f07a13; } .k3 { --k: #2f62e0; } .k4 { --k: #0f8f9c; }
+.k5 { --k: #8a7a1c; } .k6 { --k: #c22fa3; } .k7 { --k: #6a3fd9; } .k8 { --k: #b0563a; } .k9 { --k: #59606e; }
+/* 焼いたタイルのつや */
+.el { display: grid; align-content: center; justify-items: center; width: 100%; height: 62px; border-radius: 5px; color: #fff; cursor: pointer;
+  background: linear-gradient(155deg, rgb(255 255 255 / .42), transparent 34%), var(--k); box-shadow: inset 0 -4px 0 rgb(0 0 0 / .2), 0 2px 3px rgb(40 20 90 / .35); transition: opacity .2s, scale .15s; }
+.el small { font: 500 12px/1 "Jost", sans-serif; } .el b { font: 600 25px/1.05 "Jost", sans-serif; }
+.el[data-dim] { opacity: .16; }
+.el[data-at] { outline: 3px solid #24124f; outline-offset: 0; }
+/* 表の上の空いている所に、選んだ元素を大きく */
+.big { position: absolute; top: 8px; left: calc(100% / 18 * 3); width: calc(100% / 18 * 9); height: 186px; display: flex; align-items: center; gap: 24px; pointer-events: none; color: #24124f; }
+.big .el { flex: none; width: 178px; height: 178px; border-radius: 14px; animation: pop .22s ease-out; }
+.big .el small { font-size: 24px; } .big .el b { font-size: 92px; line-height: 1; }
+.big p { display: grid; font-weight: 500; } .big p b { font-size: clamp(22px, 2.7vw, 38px); font-weight: 900; line-height: 1.25; white-space: nowrap; }
+@keyframes pop { from { scale: .8; } }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.kinds button { display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 7px; border: 2px solid transparent; border-radius: 7px; background: rgb(255 255 255 / .6); color: #24124f; font-size: 14px; font-weight: 700; }
+.kinds button[aria-pressed="true"] { border-color: #24124f; background: #fff; }
+.kinds i { width: 18px; height: 18px; border-radius: 4px; background: var(--k); }
+@media (max-width: 1040px) { .big { position: static; width: auto; height: auto; margin-top: 14px; } .big .el { width: 92px; height: 92px; } .big .el b { font-size: 46px; } .big .el small { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .big .el { animation: none; } }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.elements :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }
+/* 列見出しも使わない */
+.elements .ssg-header-row { visibility: hidden; }

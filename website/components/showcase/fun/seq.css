@@ -1,0 +1,44 @@
+.seq {
+  --ssg-cell-bg: #241a5e;
+  --ssg-header-bg: #241a5e;
+  --ssg-header-text: #b9aef5;
+  --ssg-cell-text: #efeaff;
+  --ssg-readonly-bg: #241a5e;
+  --ssg-readonly-text: #efeaff;
+  --ssg-accent: #ffffff;
+  --ssg-selection-fill: rgb(255 255 255 / .16);
+  --ssg-select-bg: #3a2c8a;
+  --ssg-pane-border: none;
+  --ssg-pane-shadow-left: none;
+  --ssg-cell-pad-x: 0;
+  background: #241a5e;
+  padding: 10px 14px 12px;
+  border-radius: 22px;
+  font: 700 14px/1 "Zen Kaku Gothic New", sans-serif;
+}
+.seq [data-pane="left"] .ssg-body-cell { padding-left: 10px; }
+.seq .ssg-header-row { font-size: 13px; }
+.seq .pad {
+  display: block;
+  width: calc(100% - 8px);
+  height: 36px;
+  margin: auto;
+  border-radius: 9px;
+  background: #35298080;
+  box-shadow: inset 0 0 0 2px #40339a;
+  transition: background .12s, transform .12s;
+}
+.seq .beat .pad { box-shadow: inset 0 0 0 2px #6656d0; }
+.seq .pad.pink   { --c: #ff5fa8; }
+.seq .pad.yellow { --c: #ffd02e; }
+.seq .pad.cyan   { --c: #35d6e8; }
+.seq .pad.white  { --c: #ffffff; }
+.seq .pad[data-on] { background: var(--c); box-shadow: none; }
+/* 再生位置の列。--now は 1 拍ごとに 1 列だけ 1 になる */
+.seq .pad { transform: scale(calc(1 + var(--now, 0) * .12)); }
+.seq .pad:not([data-on]) { opacity: calc(.75 + var(--now, 0) * .25); }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.seq :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }
+.seq-ctl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.seq-ctl button { padding: 8px 18px; border: 0; border-radius: 99px; background: #241a5e; color: #fff; font-weight: 700; font-size: 15px; }
+.seq-ctl button:first-child { background: #ffd02e; color: #241a5e; }
