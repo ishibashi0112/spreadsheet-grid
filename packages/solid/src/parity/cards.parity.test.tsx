@@ -346,9 +346,9 @@ describe('React 版と同じカード表示', { timeout: 30_000 }, () => {
       features: ['cardView'],
       props: () => ({ ...baseProps(), readOnly: true, cardView: { form: 'grid' } }),
       steps: async (ctx) => {
-        ctx.log('無い行', ctx.handle().openCard(99));
+        ctx.log('無い行', ctx.handle().openCard(99 as never));
         await ctx.act(() => {
-          ctx.log('開く', ctx.handle().openCard(4));
+          ctx.log('開く', ctx.handle().openCard(4 as never));
         });
         ctx.snapshot('読むだけ・最後の行');
         await press(ctx, '前へ');
@@ -362,7 +362,7 @@ describe('React 版と同じカード表示', { timeout: 30_000 }, () => {
         await press(ctx, '保存して一覧へ', 400);
         ctx.log('値', rowsOf(ctx));
         ctx.snapshot('保存して閉じた');
-        ctx.log('表のとき', ctx.handle().openCard(4));
+        ctx.log('表のとき', ctx.handle().openCard(4 as never));
       },
     });
   });
