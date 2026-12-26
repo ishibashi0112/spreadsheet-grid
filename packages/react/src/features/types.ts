@@ -15,6 +15,8 @@ import type {
 import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
 import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
+import type { CardFormHost } from '../view/CardFormHost';
+import type { CardViewLayer } from '../view/CardViewLayer';
 import type { TouchHostProps } from '../view/TouchHost';
 import type { ContextMenuOpenOptions, ContextMenuSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
 import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
@@ -661,6 +663,11 @@ export type ReactGridFeatures = {
   // タッチ操作(2.10.0 / touch): 指で触れる端末でだけ、つまみと長押しのメニューの部品を読んで描く部品。
   touch?: {
     TouchHost: <T extends object>(props: TouchHostProps<T>) => ReactNode;
+  } | undefined;
+  // 試作(カード表示 view="cards"): カードの一覧と、1 件の編集画面(後から読むかたまり)の部品。
+  cardView?: {
+    CardViewLayer: typeof CardViewLayer;
+    CardFormHost: typeof CardFormHost;
   } | undefined;
   // スクロール位置インジケーター(scrollHint): オプションの解決 + 描画部品。
   scrollHint?: FeatureLocaleDefaults & {
