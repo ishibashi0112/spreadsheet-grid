@@ -1,10 +1,10 @@
-// 入力欄(input / select)の value を、今の値と違うときだけ書きます(React 版の制御された入力欄の代わり)。Solid の JSX の式で
+// 入力欄(input / textarea / select)の value を、今の値と違うときだけ書きます(React 版の制御された入力欄の代わり)。Solid の JSX の式で
 //   value を結ぶと、同じ要素のほかの属性が変わったときにも書き直され、IME の変換中の文字を消すことがあるため(上部バーの検索欄と
 //   同じ)。select は候補(option)を入れた後に書く必要があるので、要素を受け取った後の描画の effect で書きます。
 //   戻り値は ref に渡す関数です。
 import { createRenderEffect, createSignal } from 'solid-js';
 
-export function createInputValue<E extends HTMLInputElement | HTMLSelectElement>(
+export function createInputValue<E extends HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
   value: () => string,
 ): (element: E) => void {
   const [element, setElement] = createSignal<E>();

@@ -59,6 +59,10 @@ type DefaultGridTopBarProps = {
   onFilterSummaryClick?: (() => void) | undefined;
   // フィルター管理のパネルが開いているか(要約のボタンの aria-expanded)。
   filterPanelOpen?: boolean | undefined;
+  // 追加(2.10.0 / カード表示): カードの一覧の上に出すとき(列の件数は出さず、並び替えの要約もボタンにする。React 版と同じ)。
+  cards?: boolean | undefined;
+  onSortSummaryClick?: (() => void) | undefined;
+  sortPanelOpen?: boolean | undefined;
   // 追加(1.15.0 の実アプリの点検): 件数の所に出す「読み込み中」(loading のとき。無ければ null = 件数。React 版と同じ)。
   loadingText?: string | null | undefined;
   slot?: GridResolvedSlot | undefined;
@@ -101,7 +105,9 @@ export function DefaultGridTopBar(props: DefaultGridTopBarProps) {
               >
                 {props.loadingText ?? props.derivedSummary.rowSummaryText}
               </span>
-              <span class="ssg-bar-chip ssg-bar-chip--emphasis">{props.derivedSummary.columnSummaryText}</span>
+              <Show when={props.cards !== true}>
+                <span class="ssg-bar-chip ssg-bar-chip--emphasis">{props.derivedSummary.columnSummaryText}</span>
+              </Show>
             </Show>
             <Show
               when={props.onFilterSummaryClick}
@@ -124,7 +130,23 @@ export function DefaultGridTopBar(props: DefaultGridTopBarProps) {
                 </button>
               )}
             </Show>
-            <span class="ssg-bar-chip ssg-bar-chip--emphasis">{props.derivedSummary.sortSummaryText}</span>
+            <Show
+              when={props.onSortSummaryClick}
+              fallback={<span class="ssg-bar-chip ssg-bar-chip--emphasis">{props.derivedSummary.sortSummaryText}</span>}
+            >
+              {(onClick) => (
+                <button
+                  type="button"
+                  class="ssg-bar-chip ssg-bar-chip--emphasis ssg-bar-chip--action"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => onClick()()}
+                  aria-haspopup="dialog"
+                  aria-expanded={props.sortPanelOpen === true ? 'true' : 'false'}
+                >
+                  {props.derivedSummary.sortSummaryText}
+                </button>
+              )}
+            </Show>
             <Show when={props.onFilterSummaryClick}>
               <span id={`${filterSummaryId}-action`} hidden>
                 {texts().toggleFilterPanel}

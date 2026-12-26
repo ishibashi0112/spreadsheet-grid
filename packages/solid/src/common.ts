@@ -336,6 +336,11 @@ export type {
   // 追加(1.20.0 / 行ごとの高さ・行単位の編集): getRowHeight の 2 つ目の引数、editMode、validateRow の戻り値、
   //   onRowEditStart / onRowEditStop の引数、ハンドルの stopRowEdit の引数。
   GridRowHeightContext,
+  // 追加(2.10.0 / カード表示): view / cardView の型です。
+  GridView,
+  GridCardViewOptions,
+  GridCardContext,
+  GridCardFieldGroup,
   GridEditMode,
   GridRowValidationResult,
   GridRowEditParams,

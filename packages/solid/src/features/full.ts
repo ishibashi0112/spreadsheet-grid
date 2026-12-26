@@ -11,6 +11,7 @@ import { contextMenuFeature } from './contextMenu';
 import { standardContextMenuFeature } from './standardContextMenu';
 import { cellNotesFeature } from './cellNotes';
 import { touchFeature } from './touch';
+import { cardViewFeature } from './cardView';
 import { multiRangeSelectionFeature } from './multiRangeSelection';
 import { rowEditFeature } from './rowEdit';
 import { advancedFilterFeature } from './advancedFilter';
@@ -84,6 +85,7 @@ export const fullGridFeatures = {
   standardContextMenu: standardContextMenuFeature,
   cellNotes: cellNotesFeature,
   touch: touchFeature,
+  cardView: cardViewFeature,
   filtering: filteringFeature,
   columnMenu: columnMenuFeature,
   toolPanel: toolPanelFeature,

@@ -25,6 +25,8 @@ type DefaultGridBottomBarProps = {
   diffChip?: JSX.Element | undefined;
   // 追加(1.15.0 / loading): 読み込み中の文字(件数の所に出す。読み込み中でなければ null。React 版と同じ)。
   loadingText?: string | null | undefined;
+  // 追加(2.10.0 / カード表示): カードの一覧の下に出すとき(件数・未保存・ページ送りだけ。React 版と同じ)。
+  cards?: boolean | undefined;
   // 追加(1.15.0 / ページ送り): 右のページ送りの部品(無ければ出さない。React 版と同じ)と、ページ送りが効いているか(バーを
   //   コンテナクエリの器にする class。部品は 1 回だけ読むので別に渡す)。
   pager?: JSX.Element | undefined;
@@ -33,6 +35,7 @@ type DefaultGridBottomBarProps = {
 
 export function DefaultGridBottomBar(props: DefaultGridBottomBarProps) {
   const texts = useGridLocaleText();
+  const isCards = () => props.cards === true;
   const aggregates = (trailing: boolean) => {
     const SelectionAggregates = props.SelectionAggregates;
     return SelectionAggregates ? (
@@ -61,26 +64,32 @@ export function DefaultGridBottomBar(props: DefaultGridBottomBarProps) {
             <span class={['ssg-bar-chip', { 'ssg-bar-chip--loading': props.loadingText != null }]}>
               {props.loadingText ?? props.derivedSummary.rowSummaryText}
             </span>
-            <span class="ssg-bar-chip">{props.derivedSummary.columnSummaryText}</span>
+            <Show when={!isCards()}>
+              <span class="ssg-bar-chip">{props.derivedSummary.columnSummaryText}</span>
+            </Show>
             {unsavedChip()}
           </div>
-          {aggregates(false)}
+          <Show when={!isCards()}>{aggregates(false)}</Show>
         </Show>
-        <div class="ssg-bar-group">
-          <Show when={!props.showCounts && props.loadingText != null}>
-            <span class="ssg-bar-chip ssg-bar-chip--loading">{props.loadingText}</span>
-          </Show>
-          <Show when={!props.showCounts}>{unsavedChip()}</Show>
-          <span class="ssg-bar-chip">
-            {formatLocaleText(texts().activeCell, { cell: props.derivedSummary.activeCellLabel })}
-          </span>
-          <span class="ssg-bar-chip">
-            {formatLocaleText(texts().selection, { range: props.derivedSummary.selectionLabel })}
-          </span>
-          <span class="ssg-bar-chip">{props.derivedSummary.selectionStatsText}</span>
-          <span class="ssg-bar-chip">{props.derivedSummary.selectedColumnsText}</span>
-        </div>
-        <Show when={!props.showCounts}>{aggregates(true)}</Show>
+        <Show when={!isCards() || !props.showCounts}>
+          <div class="ssg-bar-group">
+            <Show when={!props.showCounts && props.loadingText != null}>
+              <span class="ssg-bar-chip ssg-bar-chip--loading">{props.loadingText}</span>
+            </Show>
+            <Show when={!props.showCounts}>{unsavedChip()}</Show>
+            <Show when={!isCards()}>
+              <span class="ssg-bar-chip">
+                {formatLocaleText(texts().activeCell, { cell: props.derivedSummary.activeCellLabel })}
+              </span>
+              <span class="ssg-bar-chip">
+                {formatLocaleText(texts().selection, { range: props.derivedSummary.selectionLabel })}
+              </span>
+              <span class="ssg-bar-chip">{props.derivedSummary.selectionStatsText}</span>
+              <span class="ssg-bar-chip">{props.derivedSummary.selectedColumnsText}</span>
+            </Show>
+          </div>
+        </Show>
+        <Show when={!props.showCounts && !isCards()}>{aggregates(true)}</Show>
         {props.pager}
       </div>
     </div>
