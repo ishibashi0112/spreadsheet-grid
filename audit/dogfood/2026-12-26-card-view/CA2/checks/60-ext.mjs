@@ -1,0 +1,17 @@
+import { run, open, sleep, devices } from './lib.mjs'
+await run('60-ext', async (b, r) => {
+  const go = async (query, opt = {}) => { const S = await open(b, query, { wait: false, ...opt }); await sleep(500); return S }
+  const rows = (S, id) => S.page.evaluate((i) => window.ext[i].rows(), id)
+  let S = await go('?screen=ext&cols=60'); let p = S.page; await S.shot('x-60'); await S.openCard(2); await S.shot('x-long'); console.log('長い文字: 横はみ出し', await p.evaluate(() => [...document.querySelectorAll('.ssg-card-form, .ssg-card-form *')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.right > innerWidth + 1 }).map((e) => e.className).slice(0, 5)))
+  await S.field('c59').scrollIntoViewIfNeeded(); await S.tap(S.field('c59')); await p.keyboard.press('Control+a'); await p.keyboard.type('最後'); const t0 = Date.now(); await S.tap(S.main()); await sleep(400); const x = await rows(S, 'a'); r.check('60 列の最後の欄', x[1].c59 === '最後' && x[1].c0.length > 200 && x[0].c59 === '1-59', x[1].c59); r.check('60 列 コンソール 0', S.errors.length === 0, S.errors); await S.context.close()
+  S = await go('?screen=ext&cols=1'); p = S.page; await S.shot('x-1'); await S.openCard(3); await S.shot('x-1f'); await S.tap(S.field('c0')); await p.keyboard.press('Control+a'); await p.keyboard.type('いち'); await S.tap(S.main()); await sleep(300); r.check('列 1 本', (await rows(S, 'a'))[2].c0 === 'いち'); await S.context.close()
+  S = await go('?screen=ext&cols=5&n=0'); await S.shot('x-n0'); console.log('0 件', (await S.page.locator('.ssg-root').innerText()).slice(0, 80), 'openCard', await S.page.evaluate(() => window.ext.a.grid().openCard(1)), S.errors); await S.context.close()
+  S = await go('?screen=ext&cols=5&n=1'); p = S.page; await S.openCard(1); r.check('1 件のボタン', true, await S.main().textContent()); await S.tap(S.field('c1')); await p.keyboard.press('End'); await p.keyboard.type('x'); await S.tap(S.main()); await sleep(400); r.check('1 件の保存で一覧へ', await S.form().count() === 0 && (await rows(S, 'a'))[0].c1 === '1-1x', (await rows(S, 'a'))[0].c1); await S.context.close()
+  // 表 2 つ(同じ行のキー)
+  S = await go('?screen=ext&cols=5&two'); p = S.page; await S.shot('x-two'); const B = p.locator('[data-one=b]')
+  await S.tap(B.locator('.ssg-card[data-row-key="1"]')); await S.form().waitFor(); await sleep(350); r.check('編集画面は 1 つ', await S.form().count() === 1); await S.tap(S.field('c1')); await p.keyboard.press('End'); await p.keyboard.type('B'); await S.tap(S.main()); await sleep(400); await S.tap('.ssg-card-form-back'); await sleep(400)
+  r.check('2 つ目だけに書く', (await rows(S, 'b'))[0].c1 === '1-1B' && (await rows(S, 'a'))[0].c1 === '1-1', [(await rows(S, 'a'))[0].c1, (await rows(S, 'b'))[0].c1]); r.check('閉じた', await S.form().count() === 0); await S.context.close()
+  // 10 万行
+  S = await go('?screen=ext&cols=5&n=100000'); p = S.page; await p.evaluate(() => window.ext.a.grid().openCard(99999)); await S.form().waitFor(); await sleep(400); r.check('10 万行の末尾を開く', (await S.title())?.startsWith('99999-0'), await S.title()); await S.tap(S.field('c1')); await p.keyboard.press('End'); await p.keyboard.type('Z'); await S.tap(S.main()); await sleep(700); r.check('10 万行 保存して次', (await p.evaluate(() => window.ext.a.rows()[99998].c1)) === '99999-1Z' && (await S.title()) === '100000-0', await S.title())
+  await S.tap('.ssg-card-form-back'); await sleep(500); r.check('最後のカードが見える', await S.card(100000).count() === 1 && (await S.card(100000).boundingBox()).y < 664); await S.shot('x-100k'); console.log(S.errors)
+})

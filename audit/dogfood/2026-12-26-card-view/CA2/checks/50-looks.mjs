@@ -1,0 +1,14 @@
+import { run, open, sleep, devices } from './lib.mjs'
+await run('50-looks', async (b, r) => {
+  const over = (p) => p.evaluate(() => { const w = innerWidth; return [document.documentElement.scrollWidth - w, [...document.querySelectorAll('.ssg-card-form *, .ssg-card, .ssg-card *')].filter((e) => { const q = e.getBoundingClientRect(); return q.width && (q.right > w + 1 || q.left < -1) }).slice(0, 4).map((e) => e.className)] })
+  let S = await open(b, '?screen=quotes&view=cards&dark', { device: devices['Pixel 7'] }); let p = S.page; await S.shot('d-list'); await S.openCard(2)
+  await S.tap(S.field('qty')); await p.keyboard.press('Control+a'); await p.keyboard.type('0'); await S.tap(S.field('price')); await sleep(300); await S.shot('d-form'); await S.tap(S.field('color')); await sleep(400); await S.shot('d-custom'); await S.tap(S.field('material')); await sleep(400); await S.shot('d-pick'); await S.tap('.ssg-card-form-back'); await sleep(300); await S.tap('.ssg-card-form-back'); await sleep(400); await S.shot('d-ask'); await S.context.close()
+  S = await open(b, '?screen=quotes&view=cards', { device: devices['iPhone 13'], viewport: { width: 320, height: 568 } }); p = S.page; await S.shot('n-list'); console.log('320 一覧', await over(p)); await S.openCard(2); await S.shot('n-form'); console.log('320 編集', await over(p))
+  await p.locator('.ssg-card-form-body, .ssg-card-form').last().evaluate((e) => e.scrollTo(0, 300)); await S.tap(S.field('note')); await p.keyboard.type('長い備考。'.repeat(20)); await sleep(200)
+  // キーボードが出た形: visualViewport を縮める
+  await p.evaluate(() => { const v = window.visualViewport; Object.defineProperty(v, 'height', { configurable: true, get: () => 300 }); v.dispatchEvent(new Event('resize')) }); await sleep(500); await S.shot('n-kbd')
+  console.log('キーボードの形', await p.evaluate(() => { const f = document.querySelector('.ssg-card-form').getBoundingClientRect(), a = document.activeElement.getBoundingClientRect(), m = document.querySelector('.ssg-card-form-main').getBoundingClientRect(); return { form: [f.top, f.bottom], active: [a.top, a.bottom], main: [m.top, m.bottom] } })); await S.context.close()
+  S = await open(b, '?screen=quotes&view=cards&dark', { device: devices['iPad (gen 7) landscape'] ?? devices['iPad (gen 7)'], viewport: { width: 1024, height: 768 } }); p = S.page; await S.openCard(3); await S.shot('t-form'); const w = await p.locator('.ssg-card-form').boundingBox(); console.log('タブレット', w, await over(p)); 
+  // 右側の外を押すと?
+  await S.tapXY(200, 400); await sleep(400); console.log('外を押す → 編集画面', await S.form().count()); console.log(S.errors)
+})

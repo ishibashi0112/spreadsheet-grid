@@ -1,0 +1,51 @@
+// 画面 B: 指だけで 1 周、全部の欄の種類、値と型、回数、元に戻す
+import { run, open, sleep, diff } from './lib.mjs'
+await run('10-round', async (b, r) => {
+  const S = await open(b, '?screen=quotes'); const p = S.page
+  const before = await S.rows(); const id = before[0].id
+  await S.openCard(id); await S.clearLog()
+  const type = async (key, text) => { await S.tap(S.field(key)); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await sleep(60) }
+  const opt = (t) => p.locator('[data-ssg-card-panel] [role=option]').filter({ hasText: t }).first()
+  await type('qty', '12'); await type('price', '1,500'); await type('discount', '３００')
+  r.check('計算の列が追従 ¥17,700', (await S.text()).includes('17,700'))
+  await S.field('dueDate').fill('2026-02-28')
+  await S.field('owner').selectOption({ index: 4 }); console.log('owner opts', await S.field('owner').evaluate((e) => [...e.options].map((o) => o.value + ':' + o.text)))
+  await type('item', '改 フレーム')
+  await S.field('type').selectOption('作業'); await sleep(100)
+  console.log('spec after type=作業', await S.field('spec').evaluate((e) => [e.type, e.inputMode, e.value]))
+  await type('spec', '45')
+  await S.tap(S.field('color')); await sleep(500); await S.shot('b-color'); console.log('color panel', await p.evaluate(() => [...document.querySelectorAll('[data-ssg-card-panel]')].map((e) => e.dataset.ssgCardPanel + '|' + e.innerText.replace(/\n/g, ' '))))
+  await S.tap(p.locator('[data-ssg-card-panel] [data-color="青"]')); await sleep(400); console.log('color', await S.field('color').innerText())
+  await S.tap(S.field('rating')); await sleep(500); await S.shot('b-rating')
+  const range = await p.locator('[data-ssg-card-panel] input[type=range]').boundingBox(); await S.tapXY(range.x + range.width * 0.8 - 2, range.y + range.height / 2); await sleep(150)
+  console.log('range v', await p.locator('[data-ssg-card-panel] input[type=range]').inputValue().catch(() => 'closed'))
+  // 開いたまま次の欄を押す(blur で確定)
+  await S.tap(S.field('material')); await sleep(500); console.log('rating', await S.field('rating').innerText()); await S.shot('b-material')
+  await p.keyboard.type('15'); await sleep(300); console.log('mat', (await p.locator('[data-ssg-card-panel] [role=option]').allInnerTexts()).slice(0, 5)); await S.shot('b-material2')
+  await S.tap(p.locator('[data-ssg-card-panel] [role=option]').nth(1)); await sleep(400)
+  console.log('material', await S.field('material').innerText(), 'note', await S.field('note').inputValue())
+  await S.tap(S.field('tags')); await sleep(500); await S.shot('b-tags'); console.log('tags', await p.locator('[data-ssg-card-panel] [role=option]').allInnerTexts(), 'selected', await p.locator('[data-ssg-card-panel] [role=option][aria-selected=true]').allInnerTexts())
+  await S.tap(p.locator('[data-ssg-card-panel] [role=option]').first()); await S.tap(p.locator('[data-ssg-card-panel] [role=option]').last()); await sleep(200)
+  console.log('panel buttons', await p.locator('[data-ssg-card-panel] button').allInnerTexts())
+  const d2 = p.locator('[data-ssg-card-panel] button').filter({ hasText: /完了|決定|閉じる|戻る/ }).last(); if (await d2.count()) await S.tap(d2); await sleep(400)
+  console.log('tags', await S.field('tags').innerText())
+  await S.tap(S.field('checked')); await sleep(100)
+  await S.tap(S.field('note')); await p.keyboard.press('Control+End'); await p.keyboard.type('一行目'); await p.keyboard.press('Enter'); await p.keyboard.type('二行目'); await sleep(80)
+  await S.field('section').selectOption('工事')
+  r.check('まだ行は変わらない', diff(before, await S.rows()).length === 0)
+  await S.shot('b-before-save'); await S.tap(S.main()); await sleep(600)
+  let after = await S.rows(); console.log('diff', diff(before, after)); const n = (await S.log()).filter((x) => x.t === 'rows').length
+  r.check('onRowsChange 1 回', n === 1, n); console.log('title', await S.title())
+  await S.shot('b-next')
+  // 前へ
+  await S.tap(p.locator('.ssg-card-form-previous')); await sleep(400); r.check('前へで 1 件目', (await S.title()) === '改 フレーム', await S.title())
+  // 払って戻る
+  await S.drag({ x: 20, y: 300 }, { x: 330, y: 310 }); await sleep(600); r.check('払って一覧へ', (await S.form().count()) === 0)
+  await S.shot('b-list-after')
+  console.log('未保存', await p.locator('button', { hasText: '保存(' }).innerText(), 'card', await S.card(id).innerText())
+  await S.tap(p.locator('button', { hasText: '元に戻す' })); await sleep(300)
+  r.check('元に戻す 1 回で全部戻る', diff(before, await S.rows()).length === 0, diff(before, await S.rows()))
+  await S.tap(p.locator('button', { hasText: 'やり直す' })); await sleep(300)
+  r.check('やり直すで同じ', diff(after, await S.rows()).length === 0)
+  r.check('コンソール 0', S.errors.length === 0, S.errors)
+})

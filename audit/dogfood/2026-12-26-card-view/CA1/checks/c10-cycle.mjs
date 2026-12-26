@@ -1,0 +1,71 @@
+// 指だけで 1 周: 探す → 押す → 全種類の欄を直す → 保存して次へ → 前へ → 払って戻る → 元に戻す
+import { launch, open, sleep, Report, diffRows, devices } from './lib.mjs'
+const dev = process.env.DEV ?? 'iPhone 13'
+const b = await launch(); const R = new Report('c10 ' + dev)
+const s = await open(b, { device: devices[dev], query: process.env.Q ?? '' })
+const before = await s.rows()
+// 検索
+await s.tap('.ssg-bar-input'); await s.page.keyboard.type('結束', { delay: 30 }); await sleep(600)
+const shown = await s.page.evaluate(() => window.app.main.grid().getRowCounts())
+R.check('検索で絞れる', shown.shown === 40, shown)
+await s.shot('10-search')
+const first = await s.page.locator('.ssg-card').first().getAttribute('data-row-key')
+await s.tap(s.card(first)); await sleep(500)
+R.check('編集画面が開く', await s.formOpen(), await s.title() + ' ' + first)
+// 数
+await s.tap(s.field('counted')); await s.page.keyboard.type('123')
+await s.shot('10-typing')
+R.check('主のボタンが「保存して次へ」', (await s.btn('保存して次へ').count()) === 1)
+// チェック
+await s.tap(s.field('checked'))
+// 日付(端末のカレンダーの代わりに fill)
+await s.field('checkedAt').fill('2026-12-26')
+// 担当(検索できる select)
+await s.tap(s.field('staff')); await sleep(400); await s.shot('10-picker-staff')
+await s.page.keyboard.type('すずき'); await sleep(300)
+const noKana = await s.page.locator('.ssg-card-picker').innerText()
+await s.page.locator('.ssg-card-picker input').fill('鈴木 美'); await sleep(300)
+await s.shot('10-picker-search')
+await s.tap(s.page.locator('.ssg-card-picker').getByRole('option').filter({ hasText: '鈴木 美咲' })); await sleep(400)
+R.check('担当が入る', (await s.field('staff').innerText()).includes('鈴木 美咲'), await s.field('staff').innerText())
+// タグ(複数)
+await s.tap(s.field('tags')); await sleep(400)
+await s.tap(s.page.locator('.ssg-card-picker').getByRole('option', { name: /破損あり/ }))
+await s.tap(s.page.locator('.ssg-card-picker').getByRole('option', { name: /要補充/ })); await s.shot('10-picker-tags')
+await s.tap(s.page.locator('.ssg-card-picker').getByRole('button', { name: '完了' })); await sleep(400)
+// メモ
+await s.tap(s.field('note')); await s.page.keyboard.type('一行目'); await s.page.keyboard.press('Enter'); await s.page.keyboard.type('二行目')
+// 区分
+await s.field('category').scrollIntoViewIfNeeded(); await s.field('category').selectOption({ label: '梱包材' })
+// 棚
+await s.field('shelf').fill('Z-99'); await s.field('shelf').blur()
+await s.shot('10-form-filled')
+const log0 = (await s.log('rows')).length
+await s.tap(s.btn('保存して次へ')); await sleep(500)
+const after = await s.rows()
+const d = diffRows(before, after)
+console.log(d)
+const exp = { counted: 123, checked: true, checkedAt: '2026-12-26', staff: 'S012', tags: ['要補充', '破損あり'], note: '一行目\n二行目', category: '梱包材', shelf: 'Z-99' }
+const row = after.find((r) => r.id === first)
+for (const [k, v] of Object.entries(exp)) R.check(`${k} の値と型`, JSON.stringify(row[k]) === JSON.stringify(v), JSON.stringify(row[k]))
+R.check('ほかの行・列は不変', d.every((x) => x.startsWith(first + '.') && Object.keys(exp).includes(x.split('.')[1].split(':')[0])), d.length)
+R.check('onRowsChange 1 回', (await s.log('rows')).length - log0 === 1)
+R.check('次のカードへ', (await s.title()) !== null && (await s.page.locator('.ssg-card-form header span').innerText()) === '2 / 40', await s.page.locator('.ssg-card-form header span').innerText())
+await s.tap(s.btn('前へ')); await sleep(400)
+R.check('前へで戻る', (await s.page.locator('.ssg-card-form header span').innerText()) === '1 / 40')
+R.check('戻った欄の値', (await s.field('counted').inputValue()) === '123')
+// 払って戻る
+await s.drag({ x: 40, y: 300 }, { x: 330, y: 306 }); await sleep(400)
+R.check('右へ払って一覧へ', !(await s.formOpen()))
+await s.shot('10-list-after')
+R.check('未保存の追跡', JSON.stringify(await s.changes()) === JSON.stringify([{ id: first, cols: ['category', 'shelf', 'counted', 'checked', 'checkedAt', 'staff', 'tags', 'note'] }]), await s.changes())
+await s.tap(s.page.getByRole('button', { name: '元に戻す' })); await sleep(300)
+R.check('元に戻す 1 回で全部戻る', diffRows(before, await s.rows()).length === 0, diffRows(before, await s.rows()).slice(0, 3))
+await s.tap(s.page.getByRole('button', { name: 'やり直す' })); await sleep(300)
+R.check('やり直す 1 回で全部入る', diffRows(after, await s.rows()).length === 0)
+// 保存ボタン
+await s.tap(s.page.getByRole('button', { name: '保存', exact: true })); await sleep(1700)
+R.check('サーバーへ 1 行', JSON.stringify((await s.saves())[0]?.map((x) => [x.id, x.values.counted, x.values.staff])) === JSON.stringify([[first, 123, 'S012']]), await s.saves())
+R.check('保存の後は未保存 0', (await s.changes()).length === 0)
+console.log('かなで探した結果:', noKana.slice(0, 80).replace(/\n/g, ' / '))
+R.end(s.errors); await b.close()

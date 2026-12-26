@@ -263,7 +263,7 @@ part('列の条件', async (name) => {
   check(`${name}: 列を選ぶと条件の画面が画面の中に開く`, popover?.ok === true, popover);
   if (popover !== null) {
     await page.locator('.ssg-filter-popover input').first().fill('900'); // 条件は「以上」
-    await page.locator('.ssg-filter-popover input').first().press('Enter');
+    await page.keyboard.press('Enter');
     await settle(page, 300);
     const shown = await page.evaluate(() => window.__all('.ssg-card[data-row-key]').map((element) => window.__row(Number(element.dataset.rowKey)).qty));
     check(`${name}: 足した条件が一覧に効く`, shown.length > 0 && shown.every((qty) => qty >= 900), shown.slice(0, 8));
@@ -860,9 +860,11 @@ part('長い値と空の値', async (name) => {
     check(`${label}: 日時・時刻・複数行の欄も画面の幅に収まる`, first.sideways <= 0 && first.outside.length === 0, first);
     const area = await page.evaluate(() => document.querySelector('[data-ssg-card-field="note"]').tagName);
     check(`${label}: 複数行の列は複数行の欄`, area === 'TEXTAREA', area);
-    await h.field('note').fill('a\nb');
+    await h.field('note').fill('a');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('b');
     await h.main();
-    check(`${label}: 改行のまま保存する`, (await h.row(1)).note === 'a\nb', (await h.row(1)).note);
+    check(`${label}: 「Enter」 は改行になり、そのまま保存する`, (await h.row(1)).note === 'a\nb', (await h.row(1)).note);
     const second = await form();
     check(`${label}: 切れ目の無い長い題名でもはみ出さない`, second.sideways <= 0 && second.outside.length === 0, second);
     await finish(label, h);
