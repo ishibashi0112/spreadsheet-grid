@@ -256,7 +256,7 @@ describe('React 版と同じカード表示', { timeout: 30_000 }, () => {
       watch: ['onChangesChange'],
       props: () => ({ ...baseProps(), trackChanges: true }),
       steps: async (ctx) => {
-        await press(ctx, 'beta を開く');
+        await press(ctx, 'beta の詳細を開く');
         mustSee(ctx, '.ssg-card-form');
         ctx.snapshot('開いた');
         await write(ctx, field(ctx, 'name'), 'ベータ');
@@ -308,7 +308,7 @@ describe('React 版と同じカード表示', { timeout: 30_000 }, () => {
         cardView: { fields: [{ title: '基本', columns: ['name', 'done'] }, { columns: ['kind', 'tags', 'due', 'memo'] }] },
       }),
       steps: async (ctx) => {
-        await press(ctx, 'beta を開く');
+        await press(ctx, 'beta の詳細を開く');
         ctx.snapshot('開いた');
         await ctx.act(() => {
           fireEvent.click(field(ctx, 'done'));
@@ -381,7 +381,7 @@ describe('React 版と同じカード表示', { timeout: 30_000 }, () => {
           } as never);
         });
         ctx.snapshot('要約のチップ');
-        await press(ctx, 'beta を開く');
+        await press(ctx, 'beta の詳細を開く');
         ctx.snapshot('開いた');
         await press(ctx, '一覧', 400);
         ctx.snapshot('戻った');

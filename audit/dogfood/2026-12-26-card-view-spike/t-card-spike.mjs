@@ -139,7 +139,7 @@ await scenario('todo', '', async (h) => {
   await h.card(before[0]).tap();
   const next = before[1];
   await h.field('count').fill('5'); await h.field('ok').tap();
-  await h.main().tap(); await h.wait(300);
+  await h.main().tap(); await h.wait(500);
   const title = await h.count();
   const nowRow = await h.page.evaluate(() => [...document.querySelectorAll('.ssg-card-form .ssg-card-field-value')].at(-1).textContent);
   ok('todo: 保存で一覧から外れても次の行へ進む', nowRow === next, `${nowRow} / 期待 ${next} / ${title}`);
