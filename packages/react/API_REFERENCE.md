@@ -275,7 +275,6 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `cardOpen` | `{title} を開く` | `Open {title}` | カードの読み上げの名前(`view="cards"`。`{title}` は題名の列の文字)。 |
 | `cardSelect` | `{title} を選択` | `Select {title}` | カードの行選択のチェックの名前(読み上げ用)。 |
 | `cardUnsaved` | `未保存 {count} 件` | `{count} unsaved` | カードの未保存の印の名前(読み上げ用。`trackChanges`)。 |
-| `cardFilter` | `絞り込みと並べ替え` | `Filter and sort` | カードの間、上のバーの検索窓の横に出るボタンの名前(読み上げ用)。 |
 | `cardFormLabel` | `{title} の編集` | `Edit {title}` | 編集画面の名前(読み上げ用)。 |
 | `cardBack` | `一覧` | `List` | 編集画面の左上の戻るボタン。 |
 | `cardPosition` | `{index} / {count}` | `{index} of {count}` | 編集画面の上に出る「何件目か」。 |

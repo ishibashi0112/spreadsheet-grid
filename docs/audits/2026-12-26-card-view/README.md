@@ -107,6 +107,7 @@ iPhone / Android の実機(キーボードが出たときの編集画面の高�
 | --- | --- |
 | core `model/gridTypes.core.ts` | 公開の型とハンドル、文言のキー |
 | core `logic/cardView.ts` | 一覧の側: 「おまかせ」の並べ方(題名・右の値・補足)、欄のまとまり、カードの字下げ |
+| core `logic/cardHeight.ts` | カードの高さの既定値と下限。シェルがいつも読むので `cardView.ts` から分けた(`/lazy` の書かない表が 3.5KB 小さくなる) |
 | core `logic/cardForm.ts` | 編集画面の側: 欄の種類・下書き・検査・保存の書き込み |
 | core `controllers/cardFormController.ts` | 編集画面の状態と操作(打つ・離れる・前へ / 次へ・保存・確かめ・選ぶ画面)。DOM は触らない |
 | core `controllers/cardFormSurface.ts` | 編集画面の DOM の側: 右へ払う(`swipeBackController`)・`Tab` の巡回・`Escape`・`CloseWatcher`・キーボードを避ける高さ |
@@ -122,7 +123,7 @@ iPhone / Android の実機(キーボードが出たときの編集画面の高�
 | 1 | core の部品と公開の型・文言・単体テスト | 済み(約 110 件) |
 | 2 | React 版(シェル・一覧・編集画面・CSS・`/lite`・`/lazy`) | 済み(結合テスト 26 件 `SpreadsheetGrid.cards.integration.test.tsx`)。試作のアプリの台本 15 場面が Chromium で通過 |
 | 3 | Solid 版 | 済み(結合テスト 26 件 `cards.test.tsx`・React 版との比較 7 件 `parity/cards.parity.test.tsx`・SSR・本番の変換・後から読む形) |
-| 4 | ドキュメント(日英)・デモ・プレイグラウンド・CHANGELOG・Skill | これから |
+| 4 | ドキュメント(日英)・デモ・プレイグラウンド・CHANGELOG・Skill | 済み。サイトのデモを本番のビルドで確かめ(iPhone 14 の大きさ・ダーク・英語・プレイグラウンド)、チェックの欄をスイッチの見た目にし、使っていない文言 `cardFilter` を消した |
 | 5 | テストとすべてのゲート | これから |
 | 6 | 実ブラウザ(Chromium / Firefox / WebKitGTK)で両版 | 台本 `t-cards.mjs`(27 の場面・125 項目)を作り、Chromium は両版とも全部通過。Firefox / WebKitGTK はこれから |
 | 7 | カードを使わない表が前の版と同じか | これから |

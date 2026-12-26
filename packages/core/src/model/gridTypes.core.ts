@@ -4107,8 +4107,6 @@ export type GridLocaleText = {
   cardSelect: GridLocaleTextTemplate<{ title: string }>;
   /** カードの未保存の印の読み上げの名前(`trackChanges` の表)。 */
   cardUnsaved: GridLocaleTextTemplate<{ count: number }>;
-  /** 標準の上のバーの、絞り込みと並べ替えの画面を開くボタン。 */
-  cardFilter: string;
   /** 編集画面の読み上げの名前。 */
   cardFormLabel: GridLocaleTextTemplate<{ title: string }>;
   /** 編集画面の左上の、一覧へ戻るボタン。 */

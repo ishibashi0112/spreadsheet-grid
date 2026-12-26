@@ -268,7 +268,6 @@ const GRID_LOCALE_TEXT_EN = {
   cardOpen: 'Open {title}',
   cardSelect: 'Select {title}',
   cardUnsaved: '{count} unsaved',
-  cardFilter: 'Filter and sort',
   cardFormLabel: 'Edit {title}',
   cardBack: 'List',
   cardPosition: '{index} of {count}',

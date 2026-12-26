@@ -291,5 +291,4 @@ export const DEFAULT_CARD_VIEW_LOCALE_TEXT = {
   cardOpen: '{title} を開く',
   cardSelect: '{title} を選択',
   cardUnsaved: '未保存 {count} 件',
-  cardFilter: '絞り込みと並べ替え',
 } satisfies Partial<GridLocaleText>;

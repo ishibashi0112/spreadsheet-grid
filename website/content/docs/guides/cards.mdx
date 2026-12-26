@@ -235,7 +235,7 @@ const openRow = (id: number) => {
 ## 見た目と文言
 
 - 色は表と同じトークン(`--ssg-*`)です([テーマとスタイリング](/docs/guides/theming))。カードは `.ssg-card`、編集画面は `.ssg-card-form` で、ほかのクラスは [API リファレンス](/docs/api/props)の表にあります。
-- 文言は `localeText` の `card` で始まるキーで変えられます([英語と文言](/docs/guides/localization))。
+- 文言は `localeText` の `card` で始まるキーで変えられます([英語と文言](/docs/guides/localization))。標準の検索の欄の文字は `globalFilterPlaceholder` です(例「品名・品番で探す」)。
 - 編集画面のボタンの地の色や枠は、アプリの `button { … }` に負けないように書いてあります。
 - `custom` のエディタが `body` の下に部品を出すときは、その部品の `z-index` を 1000 より大きくしてください(編集画面の下に隠れないように)。
 

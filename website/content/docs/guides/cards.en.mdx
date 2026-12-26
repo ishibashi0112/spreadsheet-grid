@@ -235,7 +235,7 @@ Phones have no `Ctrl+Z`, so if you need an undo button, place one in the app and
 ## Look and text
 
 - Colors come from the same tokens as the table (`--ssg-*`) ([Theming and styling](/en/docs/guides/theming)). A card is `.ssg-card` and the edit screen is `.ssg-card-form`; the other classes are listed in the [API reference](/en/docs/api/props).
-- Change the text with the `localeText` keys that start with `card` ([English and text](/en/docs/guides/localization)).
+- Change the text with the `localeText` keys that start with `card` ([English and text](/en/docs/guides/localization)). The text in the standard search box is `globalFilterPlaceholder` (for example "Search by name or number").
 - The buttons on the edit screen are written so that an app's `button { … }` rule doesn't change their background and borders.
 - If a `custom` editor renders a part under `body`, give that part a `z-index` above 1000 so it isn't hidden under the edit screen.
 

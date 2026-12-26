@@ -108,6 +108,10 @@ const buildColumns = (lang: Lang): GridColumn<Part>[] =>
     EN_WORDS,
   );
 
+// 検索の欄の文字は、棚卸しの人が探すときのことばにします。
+const LOCALE_TEXT_JA = { globalFilterPlaceholder: '品名・品番・棚で探す' };
+const LOCALE_TEXT_EN = { ...localeTextEn, globalFilterPlaceholder: 'Search by name, number or shelf' };
+
 export function CardsDemo() {
   const { lang, t } = useT();
   const [rows, setRows] = useState<Part[]>(() => buildRows(lang));
@@ -154,7 +158,7 @@ export function CardsDemo() {
           rows={rows}
           onRowsChange={setRows}
           columns={columns}
-          localeText={lang === 'en' ? localeTextEn : undefined}
+          localeText={lang === 'en' ? LOCALE_TEXT_EN : LOCALE_TEXT_JA}
           rowKeyGetter={(row) => row.id}
           height={560}
           theme="class"
