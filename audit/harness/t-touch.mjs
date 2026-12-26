@@ -52,10 +52,23 @@ const createFinger = async (page) => {
         }
       },
       cancel: () => { pointer('pointercancel', capture, last); touch('touchend', target, last); },
+      // 触れて 40ms で離す。離すのもページの中で予約する(台本から「離す」を送る形だと、機械が混んだときに届くのが遅れて、タップが長押し = 450ms になる)。
+      tap: (p) => {
+        window.__finger.isTapping = true;
+        window.__finger.down(p);
+        window.setTimeout(() => {
+          window.__finger.isTapping = false;
+          window.__finger.up();
+        }, 40);
+      },
     };
   });
   const call = (name) => (p) => page.evaluate(([key, point]) => window.__finger[key](point), [name, p ?? null]);
-  return { down: call('down'), move: call('move'), up: call('up'), cancel: call('cancel') };
+  const tap = async (p) => {
+    await call('tap')(p);
+    for (let i = 0; i < 100 && (await page.evaluate(() => window.__finger.isTapping)); i++) await page.waitForTimeout(20);
+  };
+  return { down: call('down'), move: call('move'), up: call('up'), cancel: call('cancel'), tap };
 };
 
 const middle = async (locator, at = {}) => {
@@ -68,9 +81,12 @@ const createHand = async (page) => {
   const hand = {
     ...finger,
     tap: async (p) => {
-      await finger.down(p);
-      await page.waitForTimeout(40);
-      await finger.up();
+      if (finger.tap) await finger.tap(p);
+      else {
+        await finger.down(p);
+        await page.waitForTimeout(40);
+        await finger.up();
+      }
       await page.waitForTimeout(100);
     },
     // 続けて 2 回のタップ(間は 300ms まで。混んだ計測機でも間に合うように、間をあけずに打つ)。
