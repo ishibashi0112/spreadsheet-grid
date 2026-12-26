@@ -221,10 +221,16 @@ export const createCardFormSurface = () => {
     }
   };
 
-  const stopEnterClick = (event: MouseEvent) => {
+  const handleClickCapture = (event: MouseEvent) => {
     if (enterTarget !== null && event.detail === 0 && event.target !== enterTarget) {
       event.preventDefault();
       event.stopPropagation();
+      return;
+    }
+    // Safari はボタンを押してもフォーカスを移さないので、押した欄も「戻る先」として覚えます(候補を選ぶ画面を閉じたとき)。
+    const pressed = panel === null ? (event.target as Element | null)?.closest?.('[data-ssg-card-field]') : null;
+    if (pressed) {
+      returnTo = pressed.getAttribute('data-ssg-card-field');
     }
   };
   const handleKeyUp = () => {
@@ -274,7 +280,7 @@ export const createCardFormSurface = () => {
     element?.removeEventListener('blur', handleBlur, true);
     settleFocusMove();
     element?.removeEventListener('click', handleClick);
-    element?.removeEventListener('click', stopEnterClick, true);
+    element?.removeEventListener('click', handleClickCapture, true);
     element?.removeEventListener('keyup', handleKeyUp, true);
     enterTarget = null;
     releaseViewport?.();
@@ -299,7 +305,7 @@ export const createCardFormSurface = () => {
       // 欄の blur の処理(両版の onBlur)より先に受けます。
       next.addEventListener('blur', handleBlur, true);
       next.addEventListener('click', handleClick);
-      next.addEventListener('click', stopEnterClick, true);
+      next.addEventListener('click', handleClickCapture, true);
       next.addEventListener('keyup', handleKeyUp, true);
       // 右から左の言語では、画面も左から入ります。
       next.style.setProperty('--ssg-card-form-from', getComputedStyle(next).direction === 'rtl' ? '-100%' : '100%');

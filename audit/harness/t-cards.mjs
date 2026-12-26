@@ -609,7 +609,8 @@ part('100 万行', async (name) => {
     const last = document.querySelector('.ssg-card[data-row-key="1000000"]')?.getBoundingClientRect();
     return last === undefined ? null : Math.round(container.getBoundingClientRect().top + container.clientHeight - last.bottom);
   });
-  check(`${name}: 最後のカードが切れない`, end !== null && end >= -3, end);
+  // Firefox は縦の物理の高さを 8M px までに縮めるので、100 万枚では 1px のスクロールが約 11px 分になり、末尾が数 px 重なる(表の t-total と同じ既知の丸め)。カードの下の余白の中。
+  check(`${name}: 最後のカードが切れない`, end !== null && end >= (BROWSER === 'geckodriver' ? -6 : -3), end);
   await h.openCard(1_000_000);
   await h.field('qty').fill('9');
   await h.main();
@@ -693,7 +694,7 @@ part('カードの設定', async (name) => {
   const h = await openCards('basic', { props: { cardView: { title: 'category', subtitle: ['name'], value: 'price', details: ['qty', 'date'], cardHeight: 120, fields: [{ title: '数', columns: ['qty', 'price'] }, { title: 'ほか', columns: ['note'] }] } } });
   const { page } = h;
   const card = await page.evaluate(() => { const element = document.querySelector('.ssg-card[data-row-key="3"]'); return { height: Math.round(element.getBoundingClientRect().height), text: element.innerText }; });
-  check(`${name}: 題名・補足・足す行・右の値・高さを決められる`, card.height === 120 && card.text.replace(/\s+/g, ' ') === 'C item-000003 968 2026-01-15 281.1', card);
+  check(`${name}: 題名・補足・足す行・右の値・高さを決められる`, card.height === 120 && card.text.trim().replace(/\s+/g, ' ') === 'C item-000003 968 2026-01-15 281.1', card);
   await h.openCard(1);
   const form = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.ssg-card-form-group-title')].map((element) => element.textContent), fields: [...document.querySelectorAll('[data-ssg-card-field]')].map((element) => element.dataset.ssgCardField) }));
   check(`${name}: 編集画面の欄のまとまりを決められる`, same(form, { groups: ['数', 'ほか'], fields: ['qty', 'price', 'note'] }), form);

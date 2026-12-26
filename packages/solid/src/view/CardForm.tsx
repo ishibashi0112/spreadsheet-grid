@@ -321,6 +321,8 @@ const describedBy = <T extends object>(props: CardFieldProps<T>) =>
   messageOf(props.field) === null ? undefined : `${props.id}-m`;
 const invalid = <T extends object>(props: CardFieldProps<T>) => (props.field.error === null ? undefined : 'true');
 
+// 欄を離れる処理は、画面がフォーカスを移す effect の中でも呼ばれます(Safari はボタンを押してもフォーカスが欄に残るため)。
+//   どの欄かは props ではなく離れた要素から読みます(Shadow DOM の中では window.event が空で、Solid がイベントの中の読み取りと見分けられず警告を出す)。
 function TextField<T extends object>(props: CardFieldProps<T>) {
   return (
     <input
@@ -335,7 +337,7 @@ function TextField<T extends object>(props: CardFieldProps<T>) {
       autocomplete="off"
       ref={createSettledInputValue<HTMLInputElement>(() => props.field.text)}
       onInput={(event) => props.controller.input(props.field.key, event.currentTarget.value)}
-      onBlur={() => props.controller.blur(props.field.key)}
+      onBlur={(event) => props.controller.blur(event.currentTarget.dataset.ssgCardField ?? '')}
     />
   );
 }
@@ -351,7 +353,7 @@ function MultilineField<T extends object>(props: CardFieldProps<T>) {
       autocomplete="off"
       ref={createInputValue<HTMLTextAreaElement>(() => props.field.text)}
       onInput={(event) => props.controller.input(props.field.key, event.currentTarget.value)}
-      onBlur={() => props.controller.blur(props.field.key)}
+      onBlur={(event) => props.controller.blur(event.currentTarget.dataset.ssgCardField ?? '')}
     />
   );
 }

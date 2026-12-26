@@ -164,6 +164,17 @@ describe('小さな画面', () => {
     expect(document.activeElement).toBe(t.byId('kind'));
   });
 
+  it('押してもフォーカスが移らないブラウザ(Safari のボタン)でも、選ぶ画面を閉じたら押した欄へ戻る', () => {
+    const { byId, openPicker, update } = setup();
+    byId('name').focus();
+    // Safari: ボタンの click は届くが、フォーカスは移らない。
+    byId('kind').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    openPicker();
+    document.getElementById('panel')!.remove();
+    update({ panel: null });
+    expect(document.activeElement).toBe(byId('kind'));
+  });
+
   it('スマホでは検索の欄へフォーカスしない(キーボードが候補を隠す)', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
     window.matchMedia = globalThis.matchMedia;

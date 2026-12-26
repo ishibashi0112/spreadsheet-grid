@@ -460,6 +460,16 @@ describe('切り替えと片付け', () => {
     expect(currentRows[0]).toEqual({ ...INITIAL[0], qty: 15 });
   });
 
+  it('欄にフォーカスを残したまま保存ボタンが押されても(Safari はボタンを押してもフォーカスを移さない)、次の行の題名へ移り、Solid の知らせを出さない', async () => {
+    await setup();
+    await openCard('alpha');
+    screen.getByLabelText('名前').focus();
+    type('名前', 'x');
+    await click('保存して次へ');
+    expect(currentRows[0].name).toBe('x');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'beta' }));
+  });
+
   it('閉じた後のフォーカスは表へ戻す。アプリの入力欄へ移していれば奪わない', async () => {
     const { root } = await setup();
     await openCard('alpha');
