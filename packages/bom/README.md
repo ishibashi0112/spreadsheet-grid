@@ -108,6 +108,7 @@ readBom(rows, { shape: 'ready' });
 | --- | --- |
 | `BomExplosion.tsx` | 正展開。階層のまま・部品ごとの合計、段数、台数、CSV |
 | `BomWhereUsed.tsx` | 逆展開。製品までたどる・すぐ上の親だけ・製品だけ、CSV |
+| `BomCompare.tsx` | 比較。左右に並べる・1 つにまとめる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
 | `part.ts` | 品名や支給の区分など、自分のデータの項目 |
 | `bom.css` | 操作の欄の見た目。色はページの文字の色から作ります |
 
@@ -125,6 +126,24 @@ export function BomPage({ bom }: { bom: Bom<Part> }) {
     <BomExplosion key={screen.code} bom={bom} code={screen.code} onOpenWhereUsed={(code) => setScreen({ name: 'whereUsed', code })} />
   ) : (
     <BomWhereUsed key={screen.code} bom={bom} code={screen.code} onOpenExplosion={(code) => setScreen({ name: 'explosion', code })} />
+  );
+}
+```
+
+比較の画面には、比べる 2 つを渡します。持ち方の違うデータどうしでも、別の品目どうし(製品 A と製品 B など)でもかまいません。
+
+```tsx
+import type { Bom } from '@ishibashi0112/spreadsheet-grid-bom';
+import { BomCompare } from './bom/BomCompare';
+import type { Part } from './bom/part';
+
+export function ChangeReview({ now, next }: { now: Bom<Part>; next: Bom<Part> }) {
+  return (
+    <BomCompare
+      before={{ bom: now, code: 'FAN', title: '変更前' }}
+      after={{ bom: next, code: 'FAN', title: '変更後' }}
+      onOpenExplosion={(code) => location.assign(`/bom/${encodeURIComponent(code)}`)}
+    />
   );
 }
 ```
@@ -157,6 +176,11 @@ affectedProducts(after, compareBom(explode(before, 'FAN'), explode(after, 'FAN')
 - `fields` でアプリの項目(材質・仕入先など)も比べます。前と後で列が違うときは `{ before, after }` で読む所を分けます。
 - `summary.distinct` は、直した所の数です。同じ組立が何か所に出てきても、同じ違いは 1 つと数えます。
 
+比較の画面を自分で作るときは、次の 2 つが使えます。どちらも行の配列を受け取るだけで、画面には触りません。
+
+- `changedRows(rows)`: 違いのある行と、そこまでの親だけを残します。
+- `findChange(rows, key, 'next')`: 今の行の次の違いの `key` と、上から何番目かを返します。`'previous'` なら前の違いです。端まで来たら反対の端へ戻ります。
+
 ## 含まないもの
 
 版や有効日による絞り込み、品目マスタとの結合、歩留まりや端数の丸めは、アプリの側で済ませてから渡してください。承認・図面・在庫・版の管理は扱いません。
@@ -168,8 +192,8 @@ Calculations for bills of materials (BOM): multi-level **explosion**, **where-us
 - `readBom(rows, { shape, ... })` reads parent-child tables, row IDs, levels, paths (`111_222_333`, `1.2.3`), one column per level, nested data, or rows already prepared on the server (`shape: 'ready'`). Every shape gives the same result, so two differently stored BOMs can be compared.
 - `explode(bom, item)` starts from any item, not only a finished product. `totalQty` is the cumulative quantity.
 - `whereUsed(bom, code)` and `affectedProducts` search only the data you loaded. To search every product, query your database and pass the result.
-- `compareBom(before, after)` pairs rows place by place, so the same part may appear in many places.
-- No UI components inside. Screens built with `@ishibashi0112/spreadsheet-grid` (React) are in [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react): copy the folder into your app and change anything.
+- `compareBom(before, after)` pairs rows place by place, so the same part may appear in many places. `changedRows` keeps only the differences and their parents; `findChange` moves to the next or previous one.
+- No UI components inside. Screens for all three (React, built with `@ishibashi0112/spreadsheet-grid`) are in [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react): copy the folder into your app and change anything.
 - Messages come in Japanese and English: `describeBomIssue(issue, 'en')`.
 
 ## License

@@ -96,6 +96,85 @@
   text-decoration: underline;
   cursor: pointer;
 }
+/* 比較。行とセルの塗りだけは、表の中なので spreadsheet-grid の変数から作ります。 */
+.bom-move {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.bom-move output {
+  min-width: 4em;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.bom-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bom-row-changed {
+  background-color: color-mix(in srgb, var(--ssg-diff-changed) 10%, var(--ssg-cell-bg));
+}
+.bom-row-added {
+  background-color: color-mix(in srgb, var(--ssg-diff-added) 14%, var(--ssg-cell-bg));
+}
+.bom-row-removed {
+  background-color: color-mix(in srgb, var(--ssg-diff-removed) 14%, var(--ssg-cell-bg));
+}
+.bom-changed {
+  background-color: color-mix(in srgb, var(--ssg-diff-changed) 26%, var(--ssg-cell-bg));
+  font-weight: 700;
+}
+.bom-changed del {
+  font-weight: 400;
+}
+/* 片方にしか無い行の、無い側 */
+.bom-none {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 10%, var(--ssg-cell-bg)) 0 1px, var(--ssg-cell-bg) 1px 7px);
+}
+.bom-none .ssg-tree-toggle {
+  visibility: hidden;
+}
+.bom-kind {
+  font-weight: 700;
+}
+.bom-soft {
+  color: color-mix(in srgb, var(--ssg-cell-text) 70%, var(--ssg-cell-bg));
+}
+/* 右側の品番。左側の開閉の印と同じ大きさにそろえます。 */
+.bom-tree {
+  display: inline-flex;
+  align-items: center;
+}
+.bom-tree button,
+.bom-tree i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ssg-glyph-hover);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bom-affected h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.bom-affected ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bom-affected li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  font-size: 14px;
+}
 @media (pointer: coarse) {
   .bom-bar input,
   .bom-bar select,

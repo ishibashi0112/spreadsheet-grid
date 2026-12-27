@@ -8,6 +8,8 @@ export type { BomRollUp, BomTotal, BomTotals, PartTotalsOptions } from './totals
 export { checkBom } from './checkBom';
 export { compareBom } from './compareBom';
 export type { BomChange, BomCompareKind, BomCompareRow, BomCompareSummary, BomComparison, CompareBomOptions } from './compareBom';
+export { changedRows, findChange } from './compareRows';
+export type { BomChangePlace } from './compareRows';
 export { affectedProducts } from './affectedProducts';
 export type { AffectedProduct } from './affectedProducts';
 export { BomReadError, describeBomIssue } from './issues';
