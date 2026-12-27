@@ -1,0 +1,56 @@
+{
+  "name": "@ishibashi0112/spreadsheet-grid-bom",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BOM(部品構成表)の計算: いろいろな持ち方のデータを読み、正展開・逆展開・比較・部品の合計・点検をします。画面の部品に依存しないので、サーバーでも使えます。",
+  "keywords": [
+    "bom",
+    "bill-of-materials",
+    "where-used",
+    "bom-compare",
+    "multi-level-bom",
+    "manufacturing",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "Yuki Sakakibara",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ishibashi0112/spreadsheet-grid.git",
+    "directory": "packages/bom"
+  },
+  "homepage": "https://spreadsheet-grid.dev",
+  "bugs": {
+    "url": "https://github.com/ishibashi0112/spreadsheet-grid/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.cjs",
+    "module": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "require": "./dist/index.cjs"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build:lib": "vp build --config vite.lib.config.ts && tsc -p tsconfig.lib.json && node ../../scripts/fix-dts-extensions.mjs dist",
+    "prepublishOnly": "pnpm run build:lib"
+  }
+}

@@ -65,6 +65,23 @@ export default defineConfig([
       ],
     },
   },
+  // 追加(BOM のパッケージ 2026-12-27): packages/bom の計算の部分は、サーバーでも動くように、画面の部品にもグリッドにも依存しない。
+  {
+    files: ['packages/bom/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['react', 'react-dom', 'react-dom/*', 'solid-js', '@solidjs/*', '@ishibashi0112/*'],
+              message: 'BOM の計算の部分は、画面の部品にもグリッドにも依存しません。',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // 追加(React 18 対応 2026-10-28): React 版のライブラリは素の useLayoutEffect を使わない(React 18 の SSR の開発ビルドで描くたびに
   //   警告が出る)。hooks/useController の useIsomorphicLayoutEffect を使う。
   // 追加(semver / 1.0 の準備): React 版は core の部品を `…-core/internal/*` から import する(旧サブパス `…-core/<dir>/<module>` は
