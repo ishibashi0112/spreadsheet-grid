@@ -1,0 +1,168 @@
+---
+title: 計算
+description: 正展開・逆展開・部品の合計・使っている製品・積み上げ・比較・ほかの製品への影響・点検の関数
+---
+
+どの関数も、[`readBom`](/docs/bom/data) で読んだ結果を受け取り、行の配列を返すだけです。画面には触らないので、サーバーでも使えます。
+
+このページの例は、次のデータを使います。
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const lines = [
+  { parent: 'FAN', code: 'HEAD', qty: 1 },
+  { parent: 'FAN', code: 'BASE', qty: 1 },
+  { parent: 'HEAD', code: 'MOTOR', qty: 2 },
+  { parent: 'HEAD', code: 'SCREW', qty: 6 },
+  { parent: 'MOTOR', code: 'BEARING', qty: 2 },
+  { parent: 'BASE', code: 'SCREW', qty: 4 },
+]
+export const bom = readBom(lines, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+```
+
+## 正展開
+
+`explode(bom, 品番)` は、その品目から下へ開きます。
+
+```ts
+import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+
+explode(bom, 'FAN').rows
+```
+
+| `level` | `code` | `qty` | `totalQty` |
+| --- | --- | --- | --- |
+| 0 | FAN | 1 | 1 |
+| 1 | HEAD | 1 | 1 |
+| 2 | MOTOR | 2 | 2 |
+| 3 | BEARING | 2 | 4 |
+| 2 | SCREW | 6 | 6 |
+| 1 | BASE | 1 | 1 |
+| 2 | SCREW | 4 | 4 |
+
+`qty` は親 1 つあたりの員数、`totalQty` は一番上の品目 1 つあたりの累積数です。同じ品番が何か所に出てきてもかまいません。行は場所で区別し、`key` は品番を上からつないだもの(`FAN/HEAD/SCREW`)です。
+
+| 設定 | 中身 |
+| --- | --- |
+| `depth` | 何段下まで開くか。`1` ならすぐ下だけ |
+| `units` | 何台分か。累積数に掛けます |
+| `stopAt` | `true` を返した品目は、中を開きません(支給品・購入ユニットなど) |
+| `maxRows` | 行の数の上限。既定は 200,000 |
+
+結果の `truncated` が `true` なら、上限で止めた続きがあります。`loops` は、親子が輪になっていて止めた行の数です。
+
+## 逆展開
+
+`whereUsed(bom, 品番)` は、使っている所を上へたどります。`depth: 1` なら、すぐ上の組立だけです。
+
+```ts
+import { whereUsed } from '@ishibashi0112/spreadsheet-grid-bom'
+
+whereUsed(bom, 'BEARING').rows
+```
+
+| `level` | `code` | `qty` | `totalQty` |
+| --- | --- | --- | --- |
+| 0 | BEARING | 1 | 1 |
+| 1 | MOTOR | 2 | 2 |
+| 2 | HEAD | 2 | 4 |
+| 3 | FAN | 1 | 4 |
+
+ここでの `totalQty` は、その組立 1 つの中に、探した部品が全部で何個入るかです。同じ組立の中に何行あっても 1 行にまとめ、まとめた行の数を `places` に入れます。
+
+## 合計と、使っている製品
+
+```ts
+import { partTotals, productsUsing } from '@ishibashi0112/spreadsheet-grid-bom'
+
+partTotals(bom, 'FAN', { units: 100 }).rows // 100 台分の、部品ごとの合計
+productsUsing(bom, 'SCREW').rows // どの製品に、1 つあたり何個入るか
+```
+
+`partTotals` は一番下の部品だけを数えます。途中の組立も出すときは `assemblies: true`、中を数えずに 1 つの部品として扱うものは `stopAt` で渡します。
+
+どちらも結果に `uncounted` があります。親子が輪になっていて数えられなかった品番で、空でなければ合計は足りていません。
+
+## 単価や重さを積み上げる
+
+```ts
+import { readBom, rollUp } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const priced = readBom(
+  [
+    { parent: 'FAN', code: 'MOTOR', qty: 2, price: 1200 },
+    { parent: 'FAN', code: 'SCREW', qty: 6, price: 5 },
+  ],
+  { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' },
+)
+rollUp(priced, 'FAN', (row) => row?.price) // { total: 2430, missing: [], uncounted: [] }
+```
+
+値の無かった部品は `missing` に入ります。空でなければ、合計は足りていません。
+
+## 比較
+
+`compareBom` には、展開した 2 つの結果を渡します。持ち方の違うデータどうしでも、別の品目どうし(製品 A と製品 B など)でもかまいません。
+
+```ts
+import { compareBom, explode, readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const next = readBom(
+  lines.map((line) => (line.code === 'BEARING' ? { ...line, qty: 3 } : line)),
+  { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' },
+)
+const comparison = compareBom(explode(bom, 'FAN'), explode(next, 'FAN'))
+
+comparison.summary // { same: 6, changed: 1, added: 0, removed: 0, distinct: 1, uncompared: 0 }
+comparison.rows.filter((row) => row.kind === 'changed').map((row) => row.changes)
+// [[{ field: 'qty', before: 2, after: 3 }]]
+```
+
+行は、前と後を 1 つに並べたものです。`kind` は `same`・`changed`・`added`・`removed` のどれかで、`before` と `after` に、それぞれの正展開の行が入ります。
+
+### 対にする決まり
+
+- 上から順に親を対にし、その下の行どうしを対にします。順番は、品番と位置が同じもの、品番が同じもの、旧品番(`replaces`)でつながる後継品です。
+- 員数は親 1 つあたりで比べます。上の組立の員数が変わっても、その下の行は「変更」になりません。
+- 足した組立・消した組立は、その組立だけを 1 つと数えます。
+- `summary.distinct` は、直した所の数です。同じ組立が何か所に出てきても、同じ違いは 1 つと数えます。
+
+| 設定 | 中身 |
+| --- | --- |
+| `fields` | アプリの項目も比べます。`{ 材質: 'material' }` のように、違いに出す名前と読む列を渡します。前と後で列が違うときは `{ before, after }` で分けます |
+| `totalQty` | 累積数の違いも出すか。既定は `false` |
+| `successors` | 後継品を「品番違い」の 1 行にするか。`false` なら、消した行と足した行に分けます |
+
+`summary.uncompared` が 0 でなければ、中身を読み込んでいない組立があります。その下は「違いなし」ではなく、比べていません。
+
+### 違いだけを残す・次の違いへ移る
+
+比較の画面を自分で作るときに使います。
+
+```ts
+import { changedRows, findChange } from '@ishibashi0112/spreadsheet-grid-bom'
+
+changedRows(comparison.rows) // 違いのある行と、そこまでの親だけ
+findChange(comparison.rows, undefined, 'next') // { key: 'FAN/HEAD/MOTOR/BEARING', number: 1 }
+```
+
+`findChange` の 2 つ目の引数は、今いる行の `key` です。`'previous'` なら前の違いへ、端まで来たら反対の端へ戻ります。
+
+### ほかの製品への影響
+
+```ts
+import { affectedProducts } from '@ishibashi0112/spreadsheet-grid-bom'
+
+affectedProducts(next, comparison) // 中身の変わった組立を使っている、ほかの製品
+```
+
+## データを点検する
+
+```ts
+import { checkBom, describeBomIssue } from '@ishibashi0112/spreadsheet-grid-bom'
+
+checkBom(bom).map((issue) => describeBomIssue(issue))
+```
+
+親子の輪・書き方だけが違う品番(全角と半角など)・0 以下の員数・位置でも見分けられない重なり・場所によって中身の違う同じ品番を探します。

@@ -184,6 +184,9 @@ importers:
       '@ishibashi0112/spreadsheet-grid':
         specifier: workspace:*
         version: link:../packages/react
+      '@ishibashi0112/spreadsheet-grid-bom':
+        specifier: workspace:*
+        version: link:../packages/bom
       '@ishibashi0112/spreadsheet-grid-solid':
         specifier: workspace:*
         version: link:../packages/solid

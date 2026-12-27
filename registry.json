@@ -1,0 +1,37 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "spreadsheet-grid",
+  "homepage": "https://spreadsheet-grid.dev",
+  "items": [
+    {
+      "name": "bom-screens",
+      "type": "registry:item",
+      "title": "BOM の画面(正展開・逆展開・比較)",
+      "description": "spreadsheet-grid で作った、部品構成表の画面のテンプレートです。写した後は自由に書き換えられます。",
+      "dependencies": ["@ishibashi0112/spreadsheet-grid", "@ishibashi0112/spreadsheet-grid-bom"],
+      "files": [
+        { "path": "packages/bom/templates/react/BomExplosion.tsx", "type": "registry:file", "target": "~/src/bom/BomExplosion.tsx" },
+        { "path": "packages/bom/templates/react/BomWhereUsed.tsx", "type": "registry:file", "target": "~/src/bom/BomWhereUsed.tsx" },
+        { "path": "packages/bom/templates/react/BomCompare.tsx", "type": "registry:file", "target": "~/src/bom/BomCompare.tsx" },
+        { "path": "packages/bom/templates/react/part.ts", "type": "registry:file", "target": "~/src/bom/part.ts" },
+        { "path": "packages/bom/templates/react/bom.css", "type": "registry:file", "target": "~/src/bom/bom.css" }
+      ],
+      "docs": "src/bom に写しました。使い方: https://spreadsheet-grid.dev/docs/bom"
+    },
+    {
+      "name": "bom-screens-en",
+      "type": "registry:item",
+      "title": "BOM screens (explosion, where-used, comparison)",
+      "description": "Bill of materials screens built with spreadsheet-grid. Once copied, the code is yours to change.",
+      "dependencies": ["@ishibashi0112/spreadsheet-grid", "@ishibashi0112/spreadsheet-grid-bom"],
+      "files": [
+        { "path": "packages/bom/templates/react-en/BomExplosion.tsx", "type": "registry:file", "target": "~/src/bom/BomExplosion.tsx" },
+        { "path": "packages/bom/templates/react-en/BomWhereUsed.tsx", "type": "registry:file", "target": "~/src/bom/BomWhereUsed.tsx" },
+        { "path": "packages/bom/templates/react-en/BomCompare.tsx", "type": "registry:file", "target": "~/src/bom/BomCompare.tsx" },
+        { "path": "packages/bom/templates/react-en/part.ts", "type": "registry:file", "target": "~/src/bom/part.ts" },
+        { "path": "packages/bom/templates/react-en/bom.css", "type": "registry:file", "target": "~/src/bom/bom.css" }
+      ],
+      "docs": "Copied to src/bom. Guide: https://spreadsheet-grid.dev/en/docs/bom"
+    }
+  ]
+}

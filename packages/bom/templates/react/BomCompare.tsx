@@ -187,7 +187,7 @@ const sideColumns = (from: 'before' | 'after'): GridColumn<Row>[] => [
   side(from, 'qty', '員数', 52, (row) => row.qty, { align: 'right' }),
   side(from, 'totalQty', '累積数', 64, (row) => row.totalQty, { align: 'right' }),
   side(from, 'pos', '位置', 50, (row) => row.pos),
-  side(from, 'supply', '支給', 60, (row) => row.data?.supply),
+  side(from, 'supply', '支給', 84, (row) => row.data?.supply),
 ];
 const BEFORE = sideColumns('before');
 const AFTER = sideColumns('after');

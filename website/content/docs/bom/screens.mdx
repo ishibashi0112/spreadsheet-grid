@@ -1,0 +1,131 @@
+---
+title: 画面
+description: 正展開・逆展開・比較の画面のコードを自分のアプリへ写し、自分の会社の形に直す
+---
+
+3 つの画面は、このグリッドで作った React のコードです。自分のアプリへ写して使います。数え方は [`@ishibashi0112/spreadsheet-grid-bom`](/docs/bom/calculations) が受け持ち、写すコードには列と見た目だけがあります。
+
+## 写す
+
+```sh
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
+```
+
+`src/bom` に、次の 5 つのファイルができます。shadcn/ui を使っていないアプリでも動きます。画面の言葉が英語のものは、`bom-screens-en` です。手で写すときは[画面のコード](/docs/bom/code)から写してください。
+
+| ファイル | 中身 |
+| --- | --- |
+| `BomExplosion.tsx` | 正展開。階層のまま・部品ごとの合計、段数、台数、CSV |
+| `BomWhereUsed.tsx` | 逆展開。製品までたどる・すぐ上の親だけ・製品だけ、CSV |
+| `BomCompare.tsx` | 比較。左右に並べる・1 つにまとめる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
+| `part.ts` | 品名や支給の区分など、自分のデータの項目 |
+| `bom.css` | 操作の欄の見た目。色はページの文字の色から作ります |
+
+グリッドの CSS(`@ishibashi0112/spreadsheet-grid/style.css`)は、アプリで 1 回読み込んでください。
+
+## 画面をつなぐ
+
+正展開と逆展開は、[始め方](/docs/bom#始め方)のように互いに行き来できます。比較の画面には、比べる 2 つを渡します。
+
+```tsx
+import type { Bom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { BomCompare } from './bom/BomCompare'
+import type { Part } from './bom/part'
+
+export function ChangeReview({ now, next }: { now: Bom<Part>; next: Bom<Part> }) {
+  return (
+    <BomCompare
+      before={{ bom: now, code: 'TF-100', title: '変更前' }}
+      after={{ bom: next, code: 'TF-100', title: '変更後' }}
+      onOpenExplosion={(code) => location.assign(`/bom/${encodeURIComponent(code)}`)}
+    />
+  )
+}
+```
+
+`before` と `after` の `code` は、別の品番でもかまいません。
+
+## 自分の会社の形に直す
+
+### 項目を足す
+
+`part.ts` を自分のデータの列に書き換え、画面の「列」と書いてある所に列を足します。
+
+```ts
+export type Part = {
+  name: string
+  material?: string
+  supplier?: string
+}
+```
+
+```tsx
+import type { GridColumn } from '@ishibashi0112/spreadsheet-grid'
+import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { Part } from './part'
+
+const MATERIAL: GridColumn<BomRow<Part>> = { key: 'material', title: '材質', width: 120, getValue: (row) => row.data?.material }
+```
+
+列の書き方は、グリッドの[列定義](/docs/api/column)と同じです。
+
+### 比べる項目を足す
+
+`BomCompare.tsx` の `FIELDS` に足すと、違いに数えます。`LABELS` には、画面に出す名前を書きます。
+
+```ts
+const FIELDS = { supply: 'supply', material: 'material' } as const
+const LABELS: Record<string, string> = { code: '品番', qty: '員数', pos: '位置', supply: '支給', material: '材質' }
+```
+
+### 展開を止める所を決める
+
+支給品やユニット購入品の中を開かないときは、`explode` と `partTotals` に `stopAt` を渡します。
+
+```ts
+import { explode, type Bom } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { Part } from './part'
+
+export const explodeOurs = (bom: Bom<Part>, code: string) => explode(bom, code, { stopAt: (item) => item.data?.supply === '支給' })
+```
+
+### 使わない見方を消す
+
+比較の画面は、左右に並べる形と、1 つにまとめる形の両方を持っています。片方しか使わないなら、もう片方の列と、切り替えのボタンを消してください。
+
+## 比較の画面の作り
+
+前と後は、表 2 つではなく、1 つの表の左右の列です。`compareBom` が前と後を対にした行を返すので、左右でスクロールや開閉がずれることはありません。どちらかにしか無い行は、無い側に斜線が出ます。
+
+色は、変更がオレンジ、追加が緑、削除が赤です。色だけに頼らず、「違い」の列に言葉でも出します。
+
+## Solid で使う
+
+写すコードは React だけです。計算は Solid でもそのまま使えるので、`explode` や `compareBom` の行を、Solid 版のグリッドの `rows` に渡してください。階層は [`treeData`](/docs/guides/tree-data) で出せます。
+
+```tsx tab="React"
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid'
+import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+
+export const Explosion = () => (
+  <SpreadsheetGrid
+    rows={explode(bom, 'TF-100').rows}
+    columns={columns}
+    rowKeyGetter={(row) => row.key}
+    treeData={{ getParentKey: (row) => row.parentKey, column: 'code' }}
+  />
+)
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid'
+import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+
+export const Explosion = () => (
+  <SpreadsheetGrid
+    rows={explode(bom, 'TF-100').rows}
+    columns={columns}
+    rowKeyGetter={(row) => row.key}
+    treeData={{ getParentKey: (row) => row.parentKey, column: 'code' }}
+  />
+)
+```

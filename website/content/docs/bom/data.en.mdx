@@ -1,0 +1,176 @@
+---
+title: Reading data
+description: Read parent-child tables, row IDs, levels, paths, one column per level, nested data, or rows prepared on a server with readBom
+---
+
+Tell `readBom(rows, { shape, … })` how the data is stored and which column holds what. Every shape gives the same result, so you can compare a CSV with paths against a parent-child table.
+
+A column is a name, or a function such as `(row) => row.item.no`.
+
+## Choose a shape
+
+### A column with the parent part number
+
+The usual form of a BOM table in a database. The contents of an assembly are written once.
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const rows = [
+  { parent: 'FAN', code: 'HEAD', qty: 1 },
+  { parent: 'HEAD', code: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+```
+
+A row for the product itself, for example to hold its name, has an empty parent. It is optional.
+
+An exploded list, where the contents of an assembly are repeated wherever it is used, can be read too. It is recognized from the order of the rows, and a [notice](#check-what-was-read) says so. If you know which one it is, pass `exploded: true` or `false`.
+
+### A row ID and the ID of the parent row
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const rows = [
+  { id: 1, parentId: null, code: 'FAN', qty: 1 },
+  { id: 2, parentId: 1, code: 'HEAD', qty: 1 },
+  { id: 3, parentId: 2, code: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'id', id: 'id', parentId: 'parentId', code: 'code', qty: 'qty' })
+```
+
+### A level number
+
+`2`, `..2` and `Level 2` are all read. Put children right after their parent.
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const rows = [
+  { level: 0, code: 'FAN', qty: 1 },
+  { level: 1, code: 'HEAD', qty: 1 },
+  { level: 2, code: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'level', level: 'level', code: 'code', qty: 'qty' })
+```
+
+### A path or an outline number
+
+With a path such as `111_222_333`, the last piece is read as the part number. With outline numbers such as `1.2.3`, pass the part number column as `code`.
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const rows = [
+  { key: 'FAN', qty: 1 },
+  { key: 'FAN_HEAD', qty: 1 },
+  { key: 'FAN_HEAD_BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'path', path: 'key', qty: 'qty' })
+```
+
+The separator is found from the values. Pass `separator: 3` when each level is a fixed number of characters (`001002003`), and `pathOf: 'parent'` when the path points to the parent.
+
+### One column per level
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const rows = [
+  { L1: 'FAN', L2: '', L3: '', qty: 1 },
+  { L1: '', L2: 'HEAD', L3: '', qty: 1 },
+  { L1: '', L2: '', L3: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'columns', columns: ['L1', 'L2', 'L3'], qty: 'qty' })
+```
+
+### Nested data
+
+```ts
+import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+type Node = { code: string; qty: number; parts?: Node[] }
+const tree: Node[] = [{ code: 'FAN', qty: 1, parts: [{ code: 'HEAD', qty: 1, parts: [{ code: 'BEARING', qty: 2 }] }] }]
+readBom(tree, { shape: 'nested', children: 'parts', code: 'code', qty: 'qty' })
+```
+
+### Rows already exploded on the server
+
+Pass rows of the form below, with children right after their parent. `'ready'` never guesses or fills in anything. If a row has the wrong form, the error says which row and what is wrong.
+
+```ts
+import { readBom, type BomRowInput } from '@ishibashi0112/spreadsheet-grid-bom'
+
+const rows: BomRowInput<{ name: string }>[] = [
+  { level: 0, code: 'HEAD', parent: null, qty: 1, data: { name: 'Head assembly' } },
+  { level: 1, code: 'MOTOR', parent: 'HEAD', qty: 2, hasMore: true, data: { name: 'Motor assembly' } },
+  { level: 1, code: 'SCREW', parent: 'HEAD', qty: 6, data: { name: 'Screw' } },
+]
+readBom(rows, { shape: 'ready' })
+```
+
+| Field | Content |
+| --- | --- |
+| `level` | The level. The top row is 0 |
+| `code` | The part number |
+| `parent` | The part number of the row right above in the structure. `null` for the top row |
+| `qty` | The quantity per parent |
+| `totalQty` | The total quantity (optional). If present, it is checked against the calculated value |
+| `pos`, `replaces`, `hasMore` | Same as in "Columns for every shape" below (optional) |
+| `data` | Your own fields, such as the name (optional) |
+
+Rows from `explode` have this form too, so you can explode on the server with this package and send `rows` as JSON.
+
+## Columns for every shape
+
+| Option | Content |
+| --- | --- |
+| `qty` | The quantity. Without it, every row counts as 1 |
+| `pos` | The position or reference designator. It tells two lines of the same part in one assembly apart |
+| `replaces` | The old part number. The comparison then shows a successor part as one row with a changed part number |
+| `hasMore` | Marks an item whose contents exist but are not in the data |
+
+If the only quantity column is a total per finished product, pass `qtyPer: 'top'` and it is converted to a quantity per parent (not for `'parent'` and `'ready'`).
+
+The row you passed stays in `data`, so columns such as the name, material or supplier are available as `row.data?.name` in the screens and in the comparison.
+
+## Check what was read
+
+Anything that had to be filled in, or looked odd, is reported in `notices` instead of being fixed silently. Data that cannot be read, for example because of a misspelled column name, throws a `BomReadError`. `describeBomIssue` turns both into sentences; pass `'en'` for English.
+
+```ts
+import { BomReadError, describeBomIssue, readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+
+export const load = (rows: { parent: string; code: string; qty: string }[]) => {
+  try {
+    const bom = readBom(rows, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+    // For example: 3 row(s) have no quantity; 1 was used (first: row 12).
+    return { bom, messages: bom.notices.map((issue) => describeBomIssue(issue, 'en')) }
+  } catch (error) {
+    if (!(error instanceof BomReadError)) throw error
+    // For example: No row has the column "partNo" given as code. Columns found: …
+    return { bom: undefined, messages: error.issues.map((issue) => describeBomIssue(issue, 'en')) }
+  }
+}
+```
+
+To check the content of the data (loops, spelling variants and so on), use [`checkBom`](/en/docs/bom/calculations#check-the-data).
+
+## Pass only what you need
+
+You do not have to load every level or every product.
+
+- Explosion, totals and comparison need only the rows below the starting item.
+- Mark an assembly whose contents you left out with `hasMore`. It is then shown as having more below instead of as a part, and the comparison treats what is below it as not compared.
+- Where-used and the effect on other products search only the data you loaded.
+
+To add contents later, call `readBom` again with the added rows included. A row key is the chain of part numbers from the top, so rows that were open on the screen stay open.
+
+## Large data
+
+Reading 1 million lines took about 2 seconds, showing an explosion of about 200,000 rows about 0.6 seconds, and comparing two of them about 0.9 seconds (Chromium on a 4-core Linux machine, production build, made-up data). Memory was about 150 MB per 1 million lines, including your own rows.
+
+- The contents of an assembly are kept once. Rows for each place it is used are made only when you explode.
+- `explode` and `whereUsed` stop at 200,000 rows, and `truncated` in the result becomes `true`. Change the limit with `maxRows`.
+- `partTotals`, `productsUsing` and `rollUp` count without making rows, so they also work for structures of more than 200,000 rows.

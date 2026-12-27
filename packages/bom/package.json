@@ -19,7 +19,7 @@
     "url": "git+https://github.com/ishibashi0112/spreadsheet-grid.git",
     "directory": "packages/bom"
   },
-  "homepage": "https://spreadsheet-grid.dev",
+  "homepage": "https://spreadsheet-grid.dev/docs/bom",
   "bugs": {
     "url": "https://github.com/ishibashi0112/spreadsheet-grid/issues"
   },

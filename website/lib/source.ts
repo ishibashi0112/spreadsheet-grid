@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { docs } from 'collections/server';
 import { loader } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
@@ -60,8 +62,17 @@ const API_FRAMEWORK_NOTE_TEXT: Record<Lang, string> = {
   en: '> This reference covers both the React version (`@ishibashi0112/spreadsheet-grid`) and the Solid version (`@ishibashi0112/spreadsheet-grid-solid`). The example code is written for React. How to read it for Solid (`useState` → `createSignal`, a `ref` object → `let grid!` and `ref={grid}`, `/lite` lives in the main entry, and so on) is at the top of the `API_REFERENCE.md` bundled with the Solid package and in [Notes for Solid](/en/docs/solid/notes.md).',
 };
 
+// ほかのファイルを読み込むページ(docs/bom/code)は、Markdown では `<include>` の印のまま残るので、ファイルの中身に置き換える。
+//   Markdown はビルドのときに作るので、リポジトリの中のファイルをそのまま読める。
+const INCLUDE = /<include cwd meta='([^']*)'>([^<]+)<\/include>/g;
+
+async function fillIncludes(text: string): Promise<string> {
+  const files = await Promise.all([...text.matchAll(INCLUDE)].map(([, , file]) => readFile(join(/* turbopackIgnore: true */ process.cwd(), file), 'utf8')));
+  return text.replace(INCLUDE, (_, meta: string, file: string) => `\`\`\`${file.slice(file.lastIndexOf('.') + 1)} ${meta}\n${files.shift()}\n\`\`\``);
+}
+
 export async function getLLMText(page: DocsPage) {
-  const processed = (await page.data.getText('processed')).replace('<ApiFrameworkNote />', API_FRAMEWORK_NOTE_TEXT[pageLang(page)]);
+  const processed = (await fillIncludes(await page.data.getText('processed'))).replace('<ApiFrameworkNote />', API_FRAMEWORK_NOTE_TEXT[pageLang(page)]);
 
   return `# ${page.data.title} (${page.url})
 

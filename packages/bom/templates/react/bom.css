@@ -156,6 +156,7 @@
   background: none;
   color: var(--ssg-glyph-hover);
   font-size: 12px;
+  line-height: 1;
   cursor: pointer;
 }
 .bom-affected h3 {

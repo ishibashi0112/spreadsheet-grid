@@ -4,6 +4,8 @@ BOM(部品構成表)の計算の部品です。いろいろな持ち方のデー
 
 ほかのパッケージには依存しません。画面は、写して書き換える[テンプレート](#画面のテンプレート)として別に置いています。ブラウザでもサーバー(Node.js 18 以上)でも同じように動きます。
 
+動くデモとガイドは [spreadsheet-grid.dev/docs/bom](https://spreadsheet-grid.dev/docs/bom) にあります。
+
 > まだ npm には公開していません。0.1.0 の公開までは、名前や形が変わることがあります。English summary is [at the end](#english).
 
 ## 使い方
@@ -102,7 +104,13 @@ readBom(rows, { shape: 'ready' });
 
 ## 画面のテンプレート
 
-このパッケージに画面の部品は入っていません。見せる列や並びは、会社ごとに違うからです。代わりに、表の [`@ishibashi0112/spreadsheet-grid`](https://spreadsheet-grid.dev) で作った画面を [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react) に置いています。フォルダごと自分のアプリへ写して、自由に書き換えてください。
+このパッケージに画面の部品は入っていません。見せる列や並びは、会社ごとに違うからです。代わりに、表の [`@ishibashi0112/spreadsheet-grid`](https://spreadsheet-grid.dev) で作った画面を [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react) に置いています。次のコマンドで `src/bom` に写し、自由に書き換えてください(shadcn/ui を使っていないアプリでも動きます)。フォルダを手で写してもかまいません。
+
+```sh
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
+```
+
+文字が英語の版は `bom-screens-en`([`templates/react-en`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react-en))です。
 
 | ファイル | 中身 |
 | --- | --- |
@@ -187,13 +195,13 @@ affectedProducts(after, compareBom(explode(before, 'FAN'), explode(after, 'FAN')
 
 ## English
 
-Calculations for bills of materials (BOM): multi-level **explosion**, **where-used** and **comparison**, plus part totals, cost / weight roll-up and data checks. No dependencies; runs in the browser and on Node.js 18+. Not published yet; names may change until 0.1.0.
+Calculations for bills of materials (BOM): multi-level **explosion**, **where-used** and **comparison**, plus part totals, cost / weight roll-up and data checks. No dependencies; runs in the browser and on Node.js 18+. Not published yet; names may change until 0.1.0. Guide and live demo: [spreadsheet-grid.dev/en/docs/bom](https://spreadsheet-grid.dev/en/docs/bom).
 
 - `readBom(rows, { shape, ... })` reads parent-child tables, row IDs, levels, paths (`111_222_333`, `1.2.3`), one column per level, nested data, or rows already prepared on the server (`shape: 'ready'`). Every shape gives the same result, so two differently stored BOMs can be compared.
 - `explode(bom, item)` starts from any item, not only a finished product. `totalQty` is the cumulative quantity.
 - `whereUsed(bom, code)` and `affectedProducts` search only the data you loaded. To search every product, query your database and pass the result.
 - `compareBom(before, after)` pairs rows place by place, so the same part may appear in many places. `changedRows` keeps only the differences and their parents; `findChange` moves to the next or previous one.
-- No UI components inside. Screens for all three (React, built with `@ishibashi0112/spreadsheet-grid`) are in [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react): copy the folder into your app and change anything.
+- No UI components inside. Copy the three screens (React, built with `@ishibashi0112/spreadsheet-grid`) into `src/bom` with `npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens-en` and change anything. The source is in [`templates/react-en`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react-en).
 - Messages come in Japanese and English: `describeBomIssue(issue, 'en')`.
 
 ## License

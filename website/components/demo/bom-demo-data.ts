@@ -1,0 +1,142 @@
+// BOM のデモのデータ(架空の卓上ファンと、部品を分け合うほかの 3 製品)。構成マスタの形 = 親・品番・員数の表で持つ。
+//   前(BEFORE)を正本にして、後(AFTER)は設計変更で直した所だけを書く。
+import type { Lang } from '@/lib/i18n';
+
+type Line = { parent: string; code: string; qty: number; pos?: string; supplied?: boolean; replaces?: string };
+
+const NAMES: Record<string, Record<Lang, string>> = {
+  'TF-100': { ja: '卓上ファン', en: 'Desk fan' },
+  'WF-200': { ja: '壁掛けファン', en: 'Wall fan' },
+  'CF-300': { ja: 'サーキュレーター', en: 'Air circulator' },
+  'RM-10': { ja: 'リモコン', en: 'Remote control' },
+  A100: { ja: 'ヘッド組立', en: 'Head assembly' },
+  A110: { ja: '大型ヘッド組立', en: 'Large head assembly' },
+  A200: { ja: '支柱組立', en: 'Stand assembly' },
+  A210: { ja: '壁掛け金具組立', en: 'Wall bracket assembly' },
+  A300: { ja: 'モーター組立', en: 'Motor assembly' },
+  A350: { ja: '配線組立', en: 'Wiring assembly' },
+  A400: { ja: '台座組立', en: 'Base assembly' },
+  A410: { ja: '大型台座組立', en: 'Large base assembly' },
+  A450: { ja: 'USB 給電組立', en: 'USB power assembly' },
+  A500: { ja: '操作基板組立', en: 'Control board assembly' },
+  P110: { ja: '羽根', en: 'Blade' },
+  P111: { ja: '大型羽根', en: 'Large blade' },
+  P120: { ja: '前ガード', en: 'Front guard' },
+  P121: { ja: '後ガード', en: 'Rear guard' },
+  P210: { ja: '支柱パイプ', en: 'Stand pipe' },
+  P211: { ja: '壁掛け金具', en: 'Wall bracket' },
+  P220: { ja: '高さ調整つまみ', en: 'Height knob' },
+  P310: { ja: 'モーター本体', en: 'Motor' },
+  P320: { ja: 'モーターケース', en: 'Motor case' },
+  P330: { ja: '軸受', en: 'Bearing' },
+  P331: { ja: '軸受(長寿命品)', en: 'Bearing (long life)' },
+  P351: { ja: 'コネクター', en: 'Connector' },
+  P352: { ja: 'リード線', en: 'Lead wire' },
+  P353: { ja: '圧着端子', en: 'Crimp terminal' },
+  P410: { ja: '台座カバー', en: 'Base cover' },
+  P411: { ja: '大型台座カバー', en: 'Large base cover' },
+  P420: { ja: 'おもり', en: 'Weight' },
+  P430: { ja: 'ゴム足', en: 'Rubber foot' },
+  P451: { ja: 'USB コネクター', en: 'USB connector' },
+  P452: { ja: '給電基板', en: 'Power board' },
+  P510: { ja: '基板', en: 'Circuit board' },
+  P520: { ja: 'マイコン', en: 'Microcontroller' },
+  P530: { ja: 'コンデンサー', en: 'Capacitor' },
+  P540: { ja: 'スイッチ', en: 'Switch' },
+  P600: { ja: 'AC アダプター', en: 'AC adapter' },
+  P710: { ja: 'リモコンケース', en: 'Remote case' },
+  P720: { ja: '電池ばね', en: 'Battery spring' },
+  S900: { ja: 'ねじ M3×8', en: 'Screw M3×8' },
+};
+const SUPPLY: Record<Lang, { yes: string; no: string }> = { ja: { yes: '支給', no: '社内' }, en: { yes: 'Client', no: 'Own' } };
+
+const BEFORE: Line[] = [
+  { parent: '', code: 'TF-100', qty: 1 },
+  { parent: '', code: 'WF-200', qty: 1 },
+  { parent: '', code: 'CF-300', qty: 1 },
+  { parent: 'TF-100', code: 'A100', qty: 1 },
+  { parent: 'TF-100', code: 'A200', qty: 1 },
+  { parent: 'TF-100', code: 'A400', qty: 1 },
+  { parent: 'TF-100', code: 'P600', qty: 1, supplied: true },
+  { parent: 'A100', code: 'P110', qty: 1 },
+  { parent: 'A100', code: 'P120', qty: 1 },
+  { parent: 'A100', code: 'P121', qty: 1 },
+  { parent: 'A100', code: 'A300', qty: 1 },
+  { parent: 'A100', code: 'A350', qty: 2 },
+  { parent: 'A100', code: 'S900', qty: 6 },
+  { parent: 'A300', code: 'P310', qty: 1 },
+  { parent: 'A300', code: 'P320', qty: 1 },
+  { parent: 'A300', code: 'P330', qty: 2 },
+  { parent: 'A300', code: 'S900', qty: 4 },
+  { parent: 'A350', code: 'P351', qty: 1 },
+  { parent: 'A350', code: 'P352', qty: 2 },
+  { parent: 'A350', code: 'P353', qty: 2 },
+  { parent: 'A200', code: 'P210', qty: 1 },
+  { parent: 'A200', code: 'P220', qty: 1 },
+  { parent: 'A200', code: 'S900', qty: 2 },
+  { parent: 'A400', code: 'P410', qty: 1 },
+  { parent: 'A400', code: 'P420', qty: 1 },
+  { parent: 'A400', code: 'P430', qty: 4 },
+  { parent: 'A400', code: 'A500', qty: 1 },
+  { parent: 'A400', code: 'A350', qty: 1 },
+  { parent: 'A400', code: 'S900', qty: 8 },
+  { parent: 'A500', code: 'P510', qty: 1 },
+  { parent: 'A500', code: 'P520', qty: 1 },
+  { parent: 'A500', code: 'P530', qty: 2, pos: 'C1' },
+  { parent: 'A500', code: 'P530', qty: 1, pos: 'C5' },
+  { parent: 'A500', code: 'P540', qty: 3 },
+  { parent: 'WF-200', code: 'A100', qty: 1 },
+  { parent: 'WF-200', code: 'A210', qty: 1 },
+  { parent: 'WF-200', code: 'A500', qty: 1 },
+  { parent: 'WF-200', code: 'P600', qty: 1, supplied: true },
+  { parent: 'WF-200', code: 'RM-10', qty: 1 },
+  { parent: 'WF-200', code: 'S900', qty: 4 },
+  { parent: 'A210', code: 'P211', qty: 1 },
+  { parent: 'A210', code: 'S900', qty: 6 },
+  { parent: 'CF-300', code: 'A110', qty: 1 },
+  { parent: 'CF-300', code: 'A410', qty: 1 },
+  { parent: 'CF-300', code: 'P600', qty: 1, supplied: true },
+  { parent: 'A110', code: 'P111', qty: 1 },
+  { parent: 'A110', code: 'P120', qty: 1 },
+  { parent: 'A110', code: 'P121', qty: 1 },
+  { parent: 'A110', code: 'A300', qty: 1 },
+  { parent: 'A110', code: 'A350', qty: 2 },
+  { parent: 'A110', code: 'S900', qty: 6 },
+  { parent: 'A410', code: 'P411', qty: 1 },
+  { parent: 'A410', code: 'P420', qty: 2 },
+  { parent: 'A410', code: 'P430', qty: 4 },
+  { parent: 'A410', code: 'A500', qty: 1 },
+  { parent: 'A410', code: 'S900', qty: 8 },
+  { parent: 'RM-10', code: 'P710', qty: 1 },
+  { parent: 'RM-10', code: 'P720', qty: 2 },
+  { parent: 'RM-10', code: 'S900', qty: 2 },
+];
+
+/** 直した明細(親と品番で指す)。null は消した明細。 */
+const EDITS: Record<string, Partial<Line> | null> = {
+  'A100/A350': { qty: 3 },
+  'A100/S900': { qty: 4 },
+  'A300/P330': { code: 'P331', replaces: 'P330' },
+  'A350/P352': { qty: 3 },
+  'A200/P220': null,
+  'A400/P410': { supplied: true },
+  'A400/P430': { qty: 5 },
+};
+const AFTER: Line[] = [
+  ...BEFORE.flatMap((line) => {
+    const edit = EDITS[`${line.parent}/${line.code}`];
+    return edit === null ? [] : [{ ...line, ...edit }];
+  }),
+  { parent: 'A400', code: 'A450', qty: 1 },
+  { parent: 'A450', code: 'P451', qty: 1 },
+  { parent: 'A450', code: 'P452', qty: 1 },
+];
+
+/** ページの言語の名前を付けた、明細の表。 */
+export const makeBomLines = (version: 'before' | 'after', lang: Lang) =>
+  (version === 'before' ? BEFORE : AFTER).map(({ supplied, ...line }) => ({
+    ...line,
+    name: NAMES[line.code][lang],
+    supply: supplied ? SUPPLY[lang].yes : SUPPLY[lang].no,
+  }));
+export const bomNameOf = (code: string, lang: Lang): string => NAMES[code]?.[lang] ?? '';
