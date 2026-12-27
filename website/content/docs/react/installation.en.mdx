@@ -31,6 +31,16 @@ import '@ishibashi0112/spreadsheet-grid/style.css'
 
 The base styles are plain (unlayered) CSS scoped to `.ssg-*` classes, and the design tokens are defined with zero specificity (`:where(.ssg-root)`). So **your overrides always win, whatever the import order**. How to load it together with Tailwind CSS and others is in [Loading the CSS and coexistence](/en/docs/css).
 
+## Choose an entry
+
+If you're not sure, start with the all-in-one `SpreadsheetGrid`. All three take the same props, so you can switch later.
+
+| How | Import from | JS loaded up front (gzip) | Good when |
+| --- | --- | --- | --- |
+| Everything included | `@ishibashi0112/spreadsheet-grid` | About 320KB | You want every feature ready to use |
+| [Load the features you use, later](/en/docs/guides/lazy) | `@ishibashi0112/spreadsheet-grid/lazy` | From about 202KB | You want it smaller without changing your code |
+| [Choose the features you bundle](/en/docs/guides/lite) | `@ishibashi0112/spreadsheet-grid/lite` | From about 142KB | You want to pick the features yourself and keep it as small as possible |
+
 ## Parts loaded on demand
 
 The column filter popover and the tool panel (filter management / column visibility / column order) are split into separate chunks and are not part of the initial load (the JS loaded up front is about 10% smaller). Nothing to configure: any bundler that supports dynamic `import()` (Vite / webpack / Next.js / Rollup / esbuild and others) handles it as is.

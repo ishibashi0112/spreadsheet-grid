@@ -42,11 +42,11 @@ const addRow = () => {
 
 - `renderCell` / `renderHeader` and the bar functions (`renderTopBar` and others) are called every time the grid re-renders. Keep them light, and do heavy work ahead of time with `useMemo`.
 - Create a text table that holds functions (`localeText`) outside the component, or wrap it in `useMemo` ([English and text](/en/docs/guides/localization)).
-- Call `createSpreadsheetGrid` from `/lite` once, at the top of a module. Calling it inside a component creates a different component on every render, and the grid's state (selection, scroll position, values being edited) is lost ([reduce the bundle size](/en/docs/guides/lite)).
+- Call `createSpreadsheetGrid` from `/lite` once, at the top of a module. Calling it inside a component creates a different component on every render, and the grid's state (selection, scroll position, values being edited) is lost ([choose the features you bundle](/en/docs/guides/lite)).
 
 ## Picking the features you ship (`/lite`)
 
-`SpreadsheetGrid` includes every feature (about 320KB gzip of JS loaded up front). `createSpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and the rest stay out of your bundle (about 142KB with no features, about 176KB with the `standardFeatures` preset). The feature names and what they contain are in [reduce the bundle size](/en/docs/guides/lite).
+`SpreadsheetGrid` includes every feature (about 320KB gzip of JS loaded up front). `createSpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and the rest stay out of your bundle (about 142KB with no features, about 176KB with the `standardFeatures` preset). The feature names and what they contain are in [choose the features you bundle](/en/docs/guides/lite).
 
 ## Testing
 

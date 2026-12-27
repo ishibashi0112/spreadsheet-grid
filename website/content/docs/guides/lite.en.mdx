@@ -51,6 +51,26 @@ Choose features, and the grid switches to one built with that combination. Props
 
 Measured with esbuild minification and React externalized. It varies by a few KB per bundler (measuring the 0.61.0 full build, Vite 8 (Rolldown) was about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same; in Next.js 16, webpack was about 4KB larger than Turbopack). How much each feature adds is in the table in the [API reference](/en/docs/api/lite).
 
+## How it compares with other grids
+
+The JS loaded up front (gzip) for feature-rich grids, measured the same way on 2026-12-27 with the latest React versions on npm (AG Grid 37.0.0 / MUI X 9.20.0 / Handsontable 19.0.0 / SpreadsheetGrid 2.10.0).
+
+| Grid | JS loaded up front | What was measured |
+| --- | --- | --- |
+| SpreadsheetGrid `/lite` with no features | About 142KB | `createSpreadsheetGrid({ features: {} })` |
+| SpreadsheetGrid `/lite` + `standardFeatures` | About 176KB | Filters, column menu, tool panel, column autosize, export |
+| MUI X Data Grid Community | About 240KB | `DataGrid`, including Material UI and Emotion (about 135KB if your app already uses them) |
+| SpreadsheetGrid with everything | About 320KB | `SpreadsheetGrid` |
+| MUI X Data Grid Premium | About 339KB | `DataGridPremium`, plus about 301KB loaded later |
+| AG Grid Community | About 377KB | `AllCommunityModule`; from about 235KB when you pick modules |
+| Handsontable | About 693KB | `registerAllModules()`; from about 249KB when you pick modules |
+| AG Grid Enterprise | About 822KB | `AllEnterpriseModule` (without charts) |
+
+- Each grid includes different features. Some include features SpreadsheetGrid doesn't have, such as pivoting in AG Grid Enterprise. For which features fall in which tier, see the [comparison table on the top page](/en#compare-heading).
+- Bundled and minified with esbuild, excluding `react` and `react-dom`. It varies by a few KB per bundler.
+- CSS is not included. SpreadsheetGrid ships about 23KB separately and Handsontable about 29KB. AG Grid and MUI X include their styles in the JS.
+- The measuring script is in the [repository](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/docs/audits/2026-12-27-size-compare).
+
 ## Choosing features
 
 Even with no features, display (virtual scrolling, pinned columns), selection, keyboard operation, editing, copy / paste, undo, column resizing, sorting, row selection, detail rows and `getState` / `applyState` work. Add the features you need on top as `{ key: part }`. A part's name is "the key + `Feature`".

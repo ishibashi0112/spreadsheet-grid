@@ -31,6 +31,16 @@ import '@ishibashi0112/spreadsheet-grid/style.css'
 
 ベーススタイルは `.ssg-*` クラスにスコープされた通常(未レイヤー)の CSS で、デザイントークンは特異度ゼロ(`:where(.ssg-root)`)で定義されています。そのため **import 順序に関係なく、利用側の上書きが常に勝ちます**。Tailwind CSS などと一緒に使うときの読み込み方は [CSS の読み込みと共存](/docs/css)にあります。
 
+## 入口を選ぶ
+
+迷ったら、全部入りの `SpreadsheetGrid` から始めてください。props は 3 つとも同じなので、あとから替えられます。
+
+| 作り方 | import 元 | 最初に読む JS(gzip) | 向いているとき |
+| --- | --- | --- | --- |
+| 全部入り | `@ishibashi0112/spreadsheet-grid` | 約 320KB | すべての機能をそのまま使いたい |
+| [使う機能だけを後から読む](/docs/guides/lazy) | `@ishibashi0112/spreadsheet-grid/lazy` | 約 202KB から | 書き方を変えずに小さくしたい |
+| [必要な機能だけを組み込む](/docs/guides/lite) | `@ishibashi0112/spreadsheet-grid/lite` | 約 142KB から | 入れる機能を自分で選び、いちばん小さくしたい |
+
 ## 遅延読み込みされる部品
 
 列フィルターのポップオーバーと、ツールパネル(フィルター管理 / 列の表示 / 並び替え)の部品は、本体とは別のチャンクに分かれていて最初の読み込みには含まれません(最初に読み込む JS が約 1 割小さくなります)。設定は不要で、動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)ならそのまま動きます。

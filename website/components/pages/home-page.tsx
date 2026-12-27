@@ -2,6 +2,9 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { HeroShowcase } from '@/components/demo/hero-showcase';
 import { HeroActions } from '@/components/hero-actions';
+import { PickFeatures } from '@/components/pick-features';
+import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
+import type { Framework } from '@/lib/framework-names';
 import { homeImage, homeJsonLd, homeShareTitle, homeTitle, languageAlternates, siteDescription, siteOpenGraph } from '@/lib/seo';
 import { withLang, type Lang } from '@/lib/i18n';
 
@@ -36,12 +39,78 @@ const BULLETS: Record<Lang, string[]> = {
     '100 万行対応の仮想化 + 3 ペイン固定列',
     'Excel ライクな編集・undo/redo(IME 対応)',
     'Tailwind / Mantine / HeroUI と共存する CSS 設計',
+    '全部入りでも、必要な機能だけを足す作り方でも',
   ],
   en: [
     'Virtualized for a million rows + 3-pane pinned columns',
     'Excel-like editing and undo/redo (IME-aware)',
     'CSS that coexists with Tailwind / Mantine / HeroUI',
+    'Use everything at once, or add only the features you need',
   ],
+};
+
+// 追加(2026-12-27 /lite を見つけやすく): 「必要な機能だけを足していく」の区画のコード。書き方はガイド guides/lite と同じ。
+const PICK_CODE: Record<Lang, Record<Framework, string>> = {
+  ja: {
+    react: `import {
+  createSpreadsheetGrid, standardFeatures, findFeature,
+} from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    ...standardFeatures, // フィルターや列メニューなどの一式
+    find: findFeature, // 検索を足す
+  },
+});
+
+// 使い方は SpreadsheetGrid と同じ
+<Grid rows={rows} columns={columns}
+  onRowsChange={setRows} find />`,
+    solid: `import {
+  createSpreadsheetGrid, standardFeatures, findFeature,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    ...standardFeatures, // フィルターや列メニューなどの一式
+    find: findFeature, // 検索を足す
+  },
+});
+
+// 使い方は SpreadsheetGrid と同じ
+<Grid rows={rows()} columns={columns}
+  onRowsChange={(next) => setRows(next)} find />`,
+  },
+  en: {
+    react: `import {
+  createSpreadsheetGrid, standardFeatures, findFeature,
+} from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    ...standardFeatures, // filters, the column menu and more
+    find: findFeature, // add find
+  },
+});
+
+// Use it just like SpreadsheetGrid
+<Grid rows={rows} columns={columns}
+  onRowsChange={setRows} find />`,
+    solid: `import {
+  createSpreadsheetGrid, standardFeatures, findFeature,
+} from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({
+  features: {
+    ...standardFeatures, // filters, the column menu and more
+    find: findFeature, // add find
+  },
+});
+
+// Use it just like SpreadsheetGrid
+<Grid rows={rows()} columns={columns}
+  onRowsChange={(next) => setRows(next)} find />`,
+  },
 };
 
 // 他にない 7 つ(他社グリッドに相当機能が無い、または日本語環境で差が出るもの)。1.13.0 で範囲の飾りと差分の表示を足した。
@@ -284,6 +353,16 @@ export function HomePage({ lang }: { lang: Lang }) {
         </div>
         <HeroShowcase lang={lang} />
       </div>
+
+      {/* 追加(2026-12-27): 必要な機能だけを足していく作り方(/lite)。ドキュメントを読み込まなくても気づけるように、
+            実物の表のすぐ下に置く。大きさはほかの表と並べる(全部入りの約 320KB だけだと重く見えるため。ユーザー判断)。 */}
+      <PickFeatures
+        lang={lang}
+        code={{
+          react: <ServerCodeBlock lang="tsx" code={PICK_CODE[lang].react} />,
+          solid: <ServerCodeBlock lang="tsx" code={PICK_CODE[lang].solid} />,
+        }}
+      />
 
       {/* 他にない 7 つ */}
       <section className="border-t" aria-labelledby="unique-heading">

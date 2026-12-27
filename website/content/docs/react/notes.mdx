@@ -42,11 +42,11 @@ const addRow = () => {
 
 - `renderCell` / `renderHeader` / バーの関数(`renderTopBar` など)は、グリッドが描き直すたびに呼ばれます。軽く保ち、重い計算は `useMemo` で前もって済ませてください。
 - 関数を入れた文言の表(`localeText`)は、コンポーネントの外で作るか `useMemo` で包みます([英語と文言](/docs/guides/localization))。
-- `/lite` の `createSpreadsheetGrid` はモジュールの先頭で 1 回だけ呼びます。コンポーネントの中で呼ぶと描画のたびに別のコンポーネントになり、グリッドの状態(選択・スクロール位置・編集中の値)が消えます([バンドルを小さくする](/docs/guides/lite))。
+- `/lite` の `createSpreadsheetGrid` はモジュールの先頭で 1 回だけ呼びます。コンポーネントの中で呼ぶと描画のたびに別のコンポーネントになり、グリッドの状態(選択・スクロール位置・編集中の値)が消えます([必要な機能だけを組み込む](/docs/guides/lite))。
 
 ## 機能を選んで組み込む(`/lite`)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 142KB、プリセット `standardFeatures` で約 176KB)。機能の名前と中身は[バンドルを小さくする](/docs/guides/lite)にあります。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 142KB、プリセット `standardFeatures` で約 176KB)。機能の名前と中身は[必要な機能だけを組み込む](/docs/guides/lite)にあります。
 
 ## テスト
 

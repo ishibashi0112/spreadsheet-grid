@@ -31,6 +31,16 @@ import '@ishibashi0112/spreadsheet-grid-solid/style.css'
 
 It is the same file as the React version's `style.css`. `style.layer.css`, the unstyled `style.base.css` / `style.base.layer.css` (from 2.3.0) and the design system themes (`themes/astryx.css` / `themes/mantine.css` / `themes/heroui.css` / `themes/shadcn.css`) exist under the same names too. How to load it together with Tailwind CSS and others is in [Loading the CSS and coexistence](/en/docs/css), the themes are in [Matching a design system](/en/docs/guides/design-systems), and the unstyled CSS is in [Building the look from scratch](/en/docs/guides/unstyled).
 
+## Choose an entry
+
+If you're not sure, start with the all-in-one `SpreadsheetGrid`. All three take the same props, so you can switch later.
+
+| How | What to import | JS loaded up front (gzip) | Good when |
+| --- | --- | --- | --- |
+| Everything included | `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid` | About 348KB | You want every feature ready to use |
+| [Load the features you use, later](/en/docs/guides/lazy) | `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` | From about 220KB | You want it smaller without changing your code |
+| [Choose the features you bundle](/en/docs/guides/lite) | `createSpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid` | From about 154KB | You want to pick the features yourself and keep it as small as possible |
+
 ## Bundler setup
 
 Following the convention for Solid libraries, the package ships its source as JSX under the `solid` condition, and your bundler compiles it with your own Solid settings (DOM / SSR, development / production). With Vite, use `@solidjs/vite-plugin` 3 (Vite 8 or later). Tools without the `solid` condition read a build precompiled for the DOM (ESM only).
