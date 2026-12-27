@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.app.json",
-  "include": ["src", "packages/*/src", "vitest.setup.ts"],
+  "include": ["src", "packages/*/src", "packages/bom/templates", "vitest.setup.ts"],
   "exclude": ["packages/solid"]
 }

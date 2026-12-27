@@ -2,7 +2,7 @@
 
 BOM(部品構成表)の計算の部品です。いろいろな持ち方のデータをそのまま読み込み、**正展開**・**逆展開**・**比較**をします。部品の合計、単価や重さの積み上げ、データの点検もできます。
 
-画面の部品にも、ほかのパッケージにも依存しません。ブラウザでもサーバー(Node.js 18 以上)でも同じように動きます。
+ほかのパッケージには依存しません。画面は、写して書き換える[テンプレート](#画面のテンプレート)として別に置いています。ブラウザでもサーバー(Node.js 18 以上)でも同じように動きます。
 
 > まだ npm には公開していません。0.1.0 の公開までは、名前や形が変わることがあります。English summary is [at the end](#english).
 
@@ -100,6 +100,37 @@ readBom(rows, { shape: 'ready' });
 - **途中まで渡すとき**: 中身を渡していない組立に `hasMore` の印を付けると、部品と区別します。比較では、その下を「違い」ではなく「比べていない」(`uncompared`)にします。
 - **逆展開・影響する製品**: 読み込んだデータの中だけを探します。全部の製品から探すときは、データベースに問い合わせた結果を渡してください。
 
+## 画面のテンプレート
+
+このパッケージに画面の部品は入っていません。見せる列や並びは、会社ごとに違うからです。代わりに、表の [`@ishibashi0112/spreadsheet-grid`](https://spreadsheet-grid.dev) で作った画面を [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react) に置いています。フォルダごと自分のアプリへ写して、自由に書き換えてください。
+
+| ファイル | 中身 |
+| --- | --- |
+| `BomExplosion.tsx` | 正展開。階層のまま・部品ごとの合計、段数、台数、CSV |
+| `BomWhereUsed.tsx` | 逆展開。製品までたどる・すぐ上の親だけ・製品だけ、CSV |
+| `part.ts` | 品名や支給の区分など、自分のデータの項目 |
+| `bom.css` | 操作の欄の見た目。色はページの文字の色から作ります |
+
+```tsx
+import '@ishibashi0112/spreadsheet-grid/style.css';
+import { useState } from 'react';
+import type { Bom } from '@ishibashi0112/spreadsheet-grid-bom';
+import { BomExplosion } from './bom/BomExplosion';
+import { BomWhereUsed } from './bom/BomWhereUsed';
+import type { Part } from './bom/part';
+
+export function BomPage({ bom }: { bom: Bom<Part> }) {
+  const [screen, setScreen] = useState({ name: 'explosion', code: 'FAN' });
+  return screen.name === 'explosion' ? (
+    <BomExplosion key={screen.code} bom={bom} code={screen.code} onOpenWhereUsed={(code) => setScreen({ name: 'whereUsed', code })} />
+  ) : (
+    <BomWhereUsed key={screen.code} bom={bom} code={screen.code} onOpenExplosion={(code) => setScreen({ name: 'explosion', code })} />
+  );
+}
+```
+
+列や見た目はテンプレートの中で、数え方(どこで展開を止めるかなど)は `explode` などに渡す設定で変えます。写した後は自分のコードなので、このパッケージを上げても画面は変わりません。
+
 ## そのほかの計算
 
 ```ts
@@ -138,6 +169,7 @@ Calculations for bills of materials (BOM): multi-level **explosion**, **where-us
 - `explode(bom, item)` starts from any item, not only a finished product. `totalQty` is the cumulative quantity.
 - `whereUsed(bom, code)` and `affectedProducts` search only the data you loaded. To search every product, query your database and pass the result.
 - `compareBom(before, after)` pairs rows place by place, so the same part may appear in many places.
+- No UI components inside. Screens built with `@ishibashi0112/spreadsheet-grid` (React) are in [`templates/react`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/bom/templates/react): copy the folder into your app and change anything.
 - Messages come in Japanese and English: `describeBomIssue(issue, 'en')`.
 
 ## License

@@ -4,6 +4,7 @@
     { "path": "./packages/core/tsconfig.json" },
     { "path": "./packages/react/tsconfig.json" },
     { "path": "./packages/bom/tsconfig.json" },
+    { "path": "./packages/bom/tsconfig.templates.json" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }
   ]
