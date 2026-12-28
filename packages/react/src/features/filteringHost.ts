@@ -1,6 +1,6 @@
 // 分離(/lazy の初回を軽くする 2026-12-28): フィルターの hook の本体(行の絞り込み・ポップオーバーの開閉・適用中の一覧)です。
-//   全部入りと /lite は中身(FilteringParts)を最初から渡し(features/filtering)、/lazy は届くまで undefined のまま同じ hook を
-//   呼びます(行はそのまま・ポップオーバーは押したら控えて届いたら開く)。hook の数と順番は parts の有無で変わりません。
+//   全部入りと /lite は中身(FilteringParts)を最初から渡し(features/filtering)、/lazy は届くまで何もしない部品(features/lazyIdleParts)で同じ hook を
+//   呼びます(行はそのまま・ポップオーバーは押したら控えて届いたら開く)。hook の数と順番は変わりません。
 //   core からは型と、小さな部品だけを読みます(ここから中身を import すると /lazy の最初の JS に入る)。
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { resolveRelativeDateFilterKey, columnFiltersUseRelativeDate, toGlobalFilterColumns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
@@ -11,7 +11,6 @@ import { useControllerLifecycle, useLateValue } from '../hooks/useController';
 import { useGlobalFilteredOrder, type GlobalFilteredOrderParts } from '../hooks/useGlobalFilteredOrder';
 import { useFilterPopoverController, type FilterPopoverParts } from '../hooks/useFilterPopoverController';
 import { filterPopoverModule, useLazyModule, type UseLazyModuleOptions } from '../view/lazyPopups';
-import type { FilterManagementAddableColumn, FilterManagementEntry } from '../view/FilterManagementPanel';
 import type { ColumnFilterUiType, GridColumn } from '../model/gridTypes';
 import type { buildFilterManagerAddableColumns, buildFilterManagerEntries, jumpToColumnFilter } from './filterManagement';
 import type {
@@ -56,12 +55,12 @@ export const useFilterOrderHost = <T extends object,>(
   isServerSide,
   dateRollover,
 }: FilterOrderFeatureArgs<T>,
-  parts: FilteringParts | undefined,
+  parts: FilteringParts,
 ): FilterOrderFeatureResult => {
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-08): 'display' / 'both' では valueFormatter の画面の文字でも照らし合わせます
   //   (core logic/filtering の toGlobalFilterColumns。'value' と valueFormatter の無い表は列の参照も同じ = 結果の控えが続く)。
   const globalFilterColumns = useMemo(
-    () => (parts === undefined ? visibleColumns : parts.toGlobalFilterColumns(visibleColumns, globalFilterMatch)),
+    () => parts.toGlobalFilterColumns(visibleColumns, globalFilterMatch),
     [parts, visibleColumns, globalFilterMatch],
   );
   // 変更(F-async): globalFilteredOrder の同期 useMemo を時間分割フックへ差し替えます。
@@ -92,10 +91,9 @@ export const useFilterOrderHost = <T extends object,>(
   // 変更(1.21.0): 詳細フィルターの日付のプリセットも見ます(効いていなければ null)。
   const relativeDateFilterActive = useMemo(
     () =>
-      parts !== undefined &&
-      (isServerSide
+      isServerSide
         ? columnFilterEnabled && parts.usesRelativeDate(columnFilters, advancedFilter)
-        : !manualFiltering && parts.usesRelativeDate(deferredColumnFilters, deferredAdvancedFilter)),
+        : !manualFiltering && parts.usesRelativeDate(deferredColumnFilters, deferredAdvancedFilter),
     [
       parts,
       isServerSide,
@@ -115,7 +113,7 @@ export const useFilterOrderHost = <T extends object,>(
   );
   const relativeDateKey = useMemo(
     () =>
-      relativeDateFilterActive && parts !== undefined
+      relativeDateFilterActive
         ? parts.resolveRelativeDateKey(
             effectiveColumns,
             isServerSide ? columnFilters : deferredColumnFilters,
@@ -151,7 +149,7 @@ export const useFilterPopoverHost = <T extends object,>(
   groupColumns,
   filterConditions,
 }: FilterPopoverFeatureArgs<T>,
-  parts: FilteringParts | undefined,
+  parts: FilteringParts,
 ): FilterPopoverFeatureResult<T> => {
   // 追加(filter-ext E): filterType: 'auto' の列の種類を決める所です(列キー → 種類の控えを持つ)。
   //   合意仕様「初回オープン時に推定して以後固定」を担保します。行の追加 / 編集で推定が揺れると、適用済み記述子(kind)と
@@ -161,9 +159,7 @@ export const useFilterPopoverHost = <T extends object,>(
   const autoFilterTypeResolver = useLateValue(parts, (part) => part.createAutoTypeResolver<T>());
   const resolveAutoColumnFilterType = useCallback(
     (column: GridColumn<T>): ColumnFilterUiType =>
-      autoFilterTypeResolver === null
-        ? 'text'
-        : autoFilterTypeResolver(column, { columnFilters, isServerSide, rows, isLabelRow }),
+      autoFilterTypeResolver(column, { columnFilters, isServerSide, rows, isLabelRow }),
     [autoFilterTypeResolver, columnFilters, isServerSide, rows, isLabelRow],
   );
   // 'auto' 以外の列はそのまま(見出しのフィルター欄が列ごとに呼ぶ)。
@@ -175,12 +171,12 @@ export const useFilterPopoverHost = <T extends object,>(
   // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(列の filterConditions > グリッドの filterConditions。select / set / custom は 1)。
   const resolveFilterConditions = useCallback(
     (column: GridColumn<T>, filterType: ColumnFilterUiType) =>
-      parts === undefined ? 1 : parts.resolveConditions(filterType, column.filterConditions, filterConditions),
+      parts.resolveConditions(filterType, column.filterConditions, filterConditions),
     [parts, filterConditions],
   );
   // select / set / custom の列の filterConditions: 2 は効かないことを開発時に列ごとに 1 回だけ知らせます(本番では何もしない)。
   useEffect(() => {
-    parts?.warnIgnoredItems(visibleColumns);
+    parts.warnIgnoredItems(visibleColumns);
   }, [parts, visibleColumns]);
 
   // 追加(段階 2 DU-11): 行グルーピング中はグループ元の列も開けます(表示から外れているので、自動グループ列の見出しの下に出す)。
@@ -208,12 +204,9 @@ export const useFilterPopoverHost = <T extends object,>(
 
 export const useFilterPopoverViewsHost = (options: UseLazyModuleOptions) => useLazyModule(filterPopoverModule, options);
 
-const NO_ENTRIES: FilterManagementEntry[] = [];
-const NO_ADDABLE_COLUMNS: FilterManagementAddableColumn[] = [];
-
 export const useFilterManagementHost = <T extends object,>(
   args: FilterManagementFeatureArgs<T>,
-  parts: FilteringParts | undefined,
+  parts: FilteringParts,
 ): FilterManagementFeatureResult => {
   const {
     columns,
@@ -232,34 +225,26 @@ export const useFilterManagementHost = <T extends object,>(
     columnTitles,
   } = args;
   const filterManagerEntries = useMemo(
-    () =>
-      parts === undefined
-        ? NO_ENTRIES
-        : parts.buildEntries({ columns, orderedColumns, columnFilters, groupColumns, localeTexts, columnTitles }),
+    () => parts.buildEntries(columns, orderedColumns, columnFilters, groupColumns, localeTexts, columnTitles),
     [parts, columnFilters, columns, orderedColumns, groupColumns, localeTexts, columnTitles],
   );
   const filterManagerAddableColumns = useMemo(
-    () =>
-      parts === undefined
-        ? NO_ADDABLE_COLUMNS
-        : parts.buildAddableColumns({ visibleColumns, columnFilters, groupColumns, localeTexts, columnTitles }),
+    () => parts.buildAddableColumns(visibleColumns, columnFilters, groupColumns, localeTexts, columnTitles),
     [parts, columnFilters, visibleColumns, groupColumns, localeTexts, columnTitles],
   );
   const jumpToColumnFilter = useCallback(
     (columnKey: string) => {
-      parts?.jump(
-        {
-          scrollContainerRef,
-          gridRootRef,
-          orderedColumns,
-          groupColumns,
-          paneLayout,
-          leftPaneTotalWidth,
-          centerLeadingWidth,
-          rightPaneTotalWidth,
-          openColumnFilterPopover,
-        },
+      parts.jump(
         columnKey,
+        scrollContainerRef,
+        gridRootRef,
+        orderedColumns,
+        groupColumns,
+        paneLayout,
+        leftPaneTotalWidth,
+        centerLeadingWidth,
+        rightPaneTotalWidth,
+        openColumnFilterPopover,
       );
     },
     [

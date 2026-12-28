@@ -40,7 +40,7 @@ import { resolveDisabledFeatureProps } from './disabledFeatureProps';
 import { contextMenuHostFeature } from './features/contextMenuHost';
 import { exportFeature } from './features/export';
 import { fillHandleHostFeature } from './features/fillHandleHost';
-import { LAZY_HOST_NAMES, LOST_HOSTS, PENDING_HOSTS, pendingExcelShortcuts, type LazyHostName } from './features/lazyHosts';
+import { LAZY_HOST_NAMES, LOST_HOSTS, PENDING_HOSTS, pendingExcelShortcuts, wrapLateFeature, type LazyHostName } from './features/lazyHosts';
 import { resolveGridShellFeatures } from './features/resolve';
 import { rowDragHostFeature } from './features/rowDragHost';
 import { serverSideHostFeature } from './features/serverSideHost';
@@ -134,7 +134,7 @@ const resolveFeatureSet = (
       }
     }
     for (const name of available) {
-      parts[name] = loaded[name];
+      parts[name] = wrapLateFeature(name, loaded[name]);
     }
     features = resolveGridShellFeatures(parts as ReactGridFeatures);
     featureSets.set(key, features);

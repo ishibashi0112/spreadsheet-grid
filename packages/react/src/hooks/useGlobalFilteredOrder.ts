@@ -2,7 +2,7 @@
 //   入力テキストの遅延(useDeferredValue)は React 固有なので本 hook に残し、同期経路は純関数を
 //   useMemo、非同期経路は useController でキーを渡して進め、useSyncExternalStore で進捗 / 完了を
 //   購読します。返り値(order / status / progress)と「計算中は order 参照が安定」の契約は従来どおりです。
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useSyncExternalStore } from 'react';
 import type { GridColumn } from '../model/gridTypes';
 import type {
   createGlobalFilteredOrderRunner,
@@ -11,7 +11,7 @@ import type {
   GlobalFilteredOrderResult,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/globalFilteredOrder';
 import type { RowOrder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
-import { useLateController, useLateSnapshot } from './useController';
+import { useLateController } from './useController';
 
 export {
   ASYNC_GLOBAL_FILTER_ROW_THRESHOLD,
@@ -36,8 +36,6 @@ export type GlobalFilteredOrderParts = {
   selectResult: typeof selectGlobalFilteredOrderResult;
 };
 
-const getIdle = () => null;
-
 export const useGlobalFilteredOrder = <T extends object,>({
   rows,
   baseOrder,
@@ -45,7 +43,7 @@ export const useGlobalFilteredOrder = <T extends object,>({
   globalText,
   urgent = false,
   enabled,
-}: UseGlobalFilteredOrderArgs<T>, parts: GlobalFilteredOrderParts | undefined): GlobalFilteredOrderResult => {
+}: UseGlobalFilteredOrderArgs<T>, parts: GlobalFilteredOrderParts): GlobalFilteredOrderResult => {
   const laggingText = useDeferredValue(globalText);
   const deferredText = urgent ? globalText : laggingText;
   const needle = deferredText.trim().toLowerCase();
@@ -54,17 +52,15 @@ export const useGlobalFilteredOrder = <T extends object,>({
     [rows, baseOrder, columns, needle],
   );
   const syncResult = useMemo(
-    () => (parts === undefined ? null : parts.resolveSync(key, deferredText, enabled)),
+    () => parts.resolveSync(key, deferredText, enabled),
     [parts, key, deferredText, enabled],
   );
   const runner = useLateController(parts, (part) => part.createRunner<T>(), {
     ...key,
-    needsAsync: parts !== undefined && syncResult === null,
+    needsAsync: syncResult === null,
   });
-  const snapshot = useLateSnapshot(runner, getIdle);
-  return parts === undefined || snapshot === null
-    ? { order: baseOrder, status: 'idle', progress: 1 }
-    : parts.selectResult(syncResult, snapshot, key);
+  const snapshot = useSyncExternalStore(runner.subscribe, runner.getSnapshot, runner.getSnapshot);
+  return parts.selectResult(syncResult, snapshot, key);
 };
 
 export default useGlobalFilteredOrder;

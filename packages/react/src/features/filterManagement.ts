@@ -17,6 +17,7 @@ import type { FilterManagementAddableColumn, FilterManagementEntry } from '../vi
 import type { GridColumn } from '../model/gridTypes';
 import type { FilterManagementFeatureArgs } from './types';
 
+type Args<T extends object> = FilterManagementFeatureArgs<T>;
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
 
 const toGroupColumnKeys = (groupColumns: readonly { key: string }[] | undefined) =>
@@ -26,19 +27,14 @@ const toGroupColumnKeys = (groupColumns: readonly { key: string }[] | undefined)
 //   (columns 定義順)の順で、isActiveColumnFilterValue な値だけを載せます。非表示列も
 //   出すのは「見えない列に絞り込みが残っている」という発見性の穴を塞ぐのが本機能の主目的
 //   のためです(非表示列はジャンプ先が無いため ✎ 不可・× のみ可 = isHidden で view が判別)。
-export type FilterManagerEntriesArgs<T extends object> = Pick<
-  FilterManagementFeatureArgs<T>,
-  'columns' | 'orderedColumns' | 'columnFilters' | 'groupColumns' | 'localeTexts' | 'columnTitles'
->;
-
-export const buildFilterManagerEntries = <T extends object,>({
-  columns,
-  orderedColumns,
-  columnFilters,
-  groupColumns,
-  localeTexts,
-  columnTitles,
-}: FilterManagerEntriesArgs<T>): FilterManagementEntry[] => {
+export const buildFilterManagerEntries = <T extends object,>(
+  columns: Args<T>['columns'],
+  orderedColumns: Args<T>['orderedColumns'],
+  columnFilters: Args<T>['columnFilters'],
+  groupColumns: Args<T>['groupColumns'],
+  localeTexts: Args<T>['localeTexts'],
+  columnTitles: Args<T>['columnTitles'],
+): FilterManagementEntry[] => {
   const groupColumnKeys = toGroupColumnKeys(groupColumns);
   const entries: FilterManagementEntry[] = [];
   const pushEntry = (column: GridColumn<T>, isHidden: boolean, isGrouped = false) => {
@@ -80,18 +76,13 @@ export const buildFilterManagerEntries = <T extends object,>({
 //   filterType 条件は列メニューの「フィルター…」項目(canFilter)と同じ規約です。
 // 変更(段階 2 DU-11): 行グルーピング中はグループ元の列も候補に入れます(「地域(グループ化中)」。選ぶと自動グループ列の
 //   見出しの下に開く)。これまでは画面から足す入口が無く、applyState でしか掛けられなかった。
-export type FilterManagerAddableColumnsArgs<T extends object> = Pick<
-  FilterManagementFeatureArgs<T>,
-  'visibleColumns' | 'columnFilters' | 'groupColumns' | 'localeTexts' | 'columnTitles'
->;
-
-export const buildFilterManagerAddableColumns = <T extends object,>({
-  visibleColumns,
-  columnFilters,
-  groupColumns,
-  localeTexts,
-  columnTitles,
-}: FilterManagerAddableColumnsArgs<T>): FilterManagementAddableColumn[] => {
+export const buildFilterManagerAddableColumns = <T extends object,>(
+  visibleColumns: Args<T>['visibleColumns'],
+  columnFilters: Args<T>['columnFilters'],
+  groupColumns: Args<T>['groupColumns'],
+  localeTexts: Args<T>['localeTexts'],
+  columnTitles: Args<T>['columnTitles'],
+): FilterManagementAddableColumn[] => {
   const groupColumnKeys = toGroupColumnKeys(groupColumns);
   return [...visibleColumns, ...(groupColumns ?? [])]
     .filter(
@@ -117,32 +108,17 @@ export const buildFilterManagerAddableColumns = <T extends object,>({
 //   の順に組み立てます。リトライは上限付きの有限ループでゾンビ化しません(13-B3-7 の
 //   自己停止ガードと同趣旨)。上限まで出現しなければ開かず終了します(非表示化直後など。
 //   無表示 popover 状態を作らないため)。
-export type JumpToColumnFilterArgs<T extends object> = Pick<
-  FilterManagementFeatureArgs<T>,
-  | 'scrollContainerRef'
-  | 'gridRootRef'
-  | 'orderedColumns'
-  | 'groupColumns'
-  | 'paneLayout'
-  | 'leftPaneTotalWidth'
-  | 'centerLeadingWidth'
-  | 'rightPaneTotalWidth'
-  | 'openColumnFilterPopover'
->;
-
 export const jumpToColumnFilter = <T extends object,>(
-  {
-    scrollContainerRef,
-    gridRootRef,
-    orderedColumns,
-    groupColumns,
-    paneLayout,
-    leftPaneTotalWidth,
-    centerLeadingWidth,
-    rightPaneTotalWidth,
-    openColumnFilterPopover,
-  }: JumpToColumnFilterArgs<T>,
   columnKey: string,
+  scrollContainerRef: Args<T>['scrollContainerRef'],
+  gridRootRef: Args<T>['gridRootRef'],
+  orderedColumns: Args<T>['orderedColumns'],
+  groupColumns: Args<T>['groupColumns'],
+  paneLayout: Args<T>['paneLayout'],
+  leftPaneTotalWidth: Args<T>['leftPaneTotalWidth'],
+  centerLeadingWidth: Args<T>['centerLeadingWidth'],
+  rightPaneTotalWidth: Args<T>['rightPaneTotalWidth'],
+  openColumnFilterPopover: Args<T>['openColumnFilterPopover'],
 ): void => {
   const el = scrollContainerRef.current;
   // 追加(段階 2 DU-11): グループ元の列は表示から外れているので、自動グループ列へスクロールしてその見出しの下に開きます。

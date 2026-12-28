@@ -1,5 +1,5 @@
 // 分離(/lazy の初回を軽くする 2026-12-28): 列の並べ替えの hook の本体です。全部入りと /lite は中身(列ヘッダーのドラッグの
-//   コントローラ)を最初から渡し、/lazy は中身が届くまで undefined のまま同じ hook を呼びます(掴み手の場所だけを出し、
+//   コントローラ)を最初から渡し、/lazy は中身が届くまで何もしない部品(lazyIdleParts)で同じ hook を呼びます(掴み手の場所だけを出し、
 //   押しても何も起きない。届いたときに見出しがずれないようにするため)。
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
 import {
@@ -10,7 +10,7 @@ import type { ColumnReorderFeatureArgs, ColumnReorderFeatureResult } from './typ
 
 export const useColumnReorderHost = <T extends object,>(
   args: ColumnReorderFeatureArgs<T>,
-  create: CreateColumnHeaderDragController | undefined,
+  create: CreateColumnHeaderDragController,
 ): ColumnReorderFeatureResult<T> => {
   // 追加(13-B3-2): ヘッダー D&D 並べ替え controller(ドロップインジケータ ref + 安定ハンドラ)。
   //   enabled は controlled columns(onColumnsChange あり)のときだけ true。

@@ -18,7 +18,7 @@ export type PendingColumnMenu<T extends object> = Pick<
 const noop = () => undefined;
 
 export const createPendingColumnMenu = <T extends object,>(
-  queue: LateCommandQueue<ColumnMenuController<T>>,
+  queue: Pick<LateCommandQueue<PendingColumnMenu<T>>, 'push' | 'clear'>,
 ): PendingColumnMenu<T> => {
   let touchAnchor: HTMLButtonElement | null = null;
 

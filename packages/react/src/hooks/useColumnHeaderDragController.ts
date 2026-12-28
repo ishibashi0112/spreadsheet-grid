@@ -29,11 +29,9 @@ export type UseColumnHeaderDragControllerArgs<T extends object> = Omit<
 //   届く前の掴み手の押下は何もしません(ドラッグは押した瞬間から追う操作なので、後から始められない)。
 export type CreateColumnHeaderDragController = typeof createColumnHeaderDragController;
 
-const noop = () => undefined;
-
 export const useColumnHeaderDragController = <T extends object,>(
   args: UseColumnHeaderDragControllerArgs<T>,
-  create: CreateColumnHeaderDragController | undefined,
+  create: CreateColumnHeaderDragController,
 ) => {
   const leftIndicatorRef = useRef<HTMLDivElement | null>(null);
   const centerIndicatorRef = useRef<HTMLDivElement | null>(null);
@@ -45,11 +43,11 @@ export const useColumnHeaderDragController = <T extends object,>(
     rightIndicatorRef,
   });
   return {
-    onColumnDragHandlePointerDown: controller?.onColumnDragHandlePointerDown ?? noop,
-    onColumnGroupDragHandlePointerDown: controller?.onColumnGroupDragHandlePointerDown ?? noop,
+    onColumnDragHandlePointerDown: controller.onColumnDragHandlePointerDown,
+    onColumnGroupDragHandlePointerDown: controller.onColumnGroupDragHandlePointerDown,
     leftIndicatorRef,
     centerIndicatorRef,
     rightIndicatorRef,
-    applyReorderSettle: controller?.applyReorderSettle ?? noop,
+    applyReorderSettle: controller.applyReorderSettle,
   };
 };
