@@ -15,9 +15,10 @@ import { withLang, type Lang } from '@/lib/i18n';
 
 type Bar = { label: string; kb: number };
 
-const OWN_KB: Record<Framework, { lite: number; standard: number; lazy: number; full: number }> = {
-  react: { lite: 142, standard: 176, lazy: 202, full: 320 },
-  solid: { lite: 154, standard: 195, lazy: 220, full: 348 },
+// lazy は表が出るまでに読む分、lazyAll は書かなくても効く 9 つの機能を裏で読み終えたときの合計。
+const OWN_KB: Record<Framework, { lite: number; standard: number; lazy: number; lazyAll: number; full: number }> = {
+  react: { lite: 142, standard: 176, lazy: 169, lazyAll: 206, full: 320 },
+  solid: { lite: 154, standard: 195, lazy: 184, lazyAll: 226, full: 348 },
 };
 
 // 小さい順。無料版と有料版で入っている機能が違うので、版の名前まで出す。
@@ -41,7 +42,7 @@ const TEXT = {
     from: (kb: number) => `約 ${kb}KB から`,
     lazyTitle: '書き方はそのまま、自動で小さく',
     lazyBody:
-      '機能の登録は要りません。フィルターや列メニューは最初から入っていて、検索やツリーデータなどは、props に書いた表だけが後から読み込みます。',
+      '機能の登録は要りません。先に表を出して、フィルターや列メニューは裏で読みます。検索やツリーデータなどは、props に書いた表だけが読みます。',
     lazyLink: '読み込むようすを試す',
     lazyGuide: '/lazy の使い方',
     liteTitle: '機能を自分で選んで、いちばん小さく',
@@ -57,6 +58,7 @@ const TEXT = {
     lazy: '/lazy',
     full: '全部入り',
     note: 'gzip 後の大きさで、React と solid-js は含みません。2026-12-27 に AG Grid 37.0 / MUI X 9.20 / Handsontable 19.0 を同じ条件で測りました。ほかの表は、それぞれの版の機能をすべて入れた大きさです。入っている機能は表ごとに違い、AG Grid と Handsontable も部品を選ぶと小さくなります。',
+    lazyNote: (kb: number) => `/lazy は表が出るまでに読む大きさで、裏で読む分まで含めると約 ${kb}KB です。`,
     solidNote: 'ほかの表は React 用の大きさです。',
     detail: '測り方と内訳',
     detailHash: '#ほかの表と比べる',
@@ -69,7 +71,7 @@ const TEXT = {
     from: (kb: number) => `from about ${kb}KB`,
     lazyTitle: 'Same code, smaller by itself',
     lazyBody:
-      'No features to register. Filters and the column menu are there from the start, and things like find or tree data load later, only for grids whose props use them.',
+      'No features to register. The table appears first, then filters and the column menu load in the background. Things like find or tree data load only for grids whose props use them.',
     lazyLink: 'Watch it load',
     lazyGuide: 'How to use /lazy',
     liteTitle: 'Pick the features yourself for the smallest size',
@@ -85,6 +87,8 @@ const TEXT = {
     lazy: '/lazy',
     full: 'Everything',
     note: 'Sizes are gzipped and exclude React and solid-js. AG Grid 37.0, MUI X 9.20 and Handsontable 19.0 were measured the same way on 2026-12-27, each with everything in its edition included. Features differ by grid, and AG Grid and Handsontable also get smaller when you pick modules.',
+    lazyNote: (kb: number) =>
+      `The /lazy figure is what loads before the table appears; it is about ${kb}KB with the features loaded in the background.`,
     solidNote: 'The other grids are measured for React.',
     detail: 'How we measured',
     detailHash: '#how-it-compares-with-other-grids',
@@ -203,14 +207,16 @@ export function PickFeatures({
             title={text.own}
             bars={[
               { label: framework === 'react' ? `/lite ${text.lite}` : text.lite, kb: kb.lite },
-              { label: framework === 'react' ? `/lite ${text.standard}` : text.standard, kb: kb.standard },
               { label: text.lazy, kb: kb.lazy },
+              { label: framework === 'react' ? `/lite ${text.standard}` : text.standard, kb: kb.standard },
               { label: text.full, kb: kb.full },
             ]}
           />
           <BarList title={text.others} bars={OTHERS} />
         </div>
         <p className="mt-4 text-xs leading-relaxed text-fd-muted-foreground">
+          {text.lazyNote(kb.lazyAll)}
+          {lang === 'en' ? ' ' : ''}
           {text.note}
           {lang === 'en' ? ' ' : ''}
           {framework === 'solid' ? text.solidNote + (lang === 'en' ? ' ' : '') : ''}

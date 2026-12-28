@@ -352,7 +352,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-A grid that uses none of the 35 later-loaded features (find, pagination, tree data, server-side and so on) starts with about 202KB instead of about 320KB (gzip). While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
+The table appears after about 169KB of JS instead of about 320KB (gzip). The 9 features that work without a prop (column filters, the column menu, the tool panel and so on) load in the background after that, for about 206KB in total, and features such as find, pagination, tree data and server-side rows load only when your props use them. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -832,7 +832,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-後から読む 35 の機能(検索・ページ送り・ツリーデータ・サーバーサイドなど)を使わない表は、初期読み込みの JS が約 320KB から約 202KB(gzip)になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
+表が出るまでに読む JS は、約 320KB から約 169KB(gzip)になります。書かなくても効く 9 つの機能(列フィルター・列メニュー・ツールパネルなど)は表を出した後に裏で読み(合わせて約 206KB)、検索・ページ送り・ツリーデータ・サーバーサイドなどは props に書いた表だけが読みます。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 

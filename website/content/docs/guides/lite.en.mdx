@@ -58,6 +58,7 @@ The JS loaded up front (gzip) for feature-rich grids, measured the same way on 2
 | Grid | JS loaded up front | What was measured |
 | --- | --- | --- |
 | SpreadsheetGrid `/lite` with no features | About 142KB | `createSpreadsheetGrid({ features: {} })` |
+| SpreadsheetGrid `/lazy` | About 169KB | What loads before the table appears (since 2.11.0); filters, the column menu and so on load in the background (about 206KB in total) |
 | SpreadsheetGrid `/lite` + `standardFeatures` | About 176KB | Filters, column menu, tool panel, column autosize, export |
 | MUI X Data Grid Community | About 240KB | `DataGrid`, including Material UI and Emotion (about 135KB if your app already uses them) |
 | SpreadsheetGrid with everything | About 320KB | `SpreadsheetGrid` |
@@ -67,7 +68,7 @@ The JS loaded up front (gzip) for feature-rich grids, measured the same way on 2
 | AG Grid Enterprise | About 822KB | `AllEnterpriseModule` (without charts) |
 
 - Each grid includes different features. Some include features SpreadsheetGrid doesn't have, such as pivoting in AG Grid Enterprise. For which features fall in which tier, see the [comparison table on the top page](/en#compare-heading).
-- Bundled and minified with esbuild, excluding `react` and `react-dom`. It varies by a few KB per bundler.
+- Bundled and minified with esbuild, excluding `react` and `react-dom`. It varies by bundler (SpreadsheetGrid with everything is about 301-324KB with Vite, webpack and Next.js).
 - CSS is not included. SpreadsheetGrid ships about 23KB separately and Handsontable about 29KB. AG Grid and MUI X include their styles in the JS.
 - The measuring script is in the [repository](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/docs/audits/2026-12-27-size-compare).
 

@@ -58,6 +58,7 @@ esbuild で minify し、React を外部化して計測した値です。バン�
 | 表 | 最初に読む JS | 測った中身 |
 | --- | --- | --- |
 | SpreadsheetGrid `/lite` 機能なし | 約 142KB | `createSpreadsheetGrid({ features: {} })` |
+| SpreadsheetGrid `/lazy` | 約 169KB | 表が出るまでに読む分(2.11.0 から)。フィルターや列メニューなどは裏で読む(合わせて約 206KB) |
 | SpreadsheetGrid `/lite` + `standardFeatures` | 約 176KB | フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート |
 | MUI X Data Grid Community | 約 240KB | `DataGrid`。Material UI と Emotion を含む(アプリですでに使っていれば約 135KB) |
 | SpreadsheetGrid 全部入り | 約 320KB | `SpreadsheetGrid` |
@@ -67,7 +68,7 @@ esbuild で minify し、React を外部化して計測した値です。バン�
 | AG Grid Enterprise | 約 822KB | `AllEnterpriseModule`(グラフを除く) |
 
 - 入っている機能は表ごとに違います。AG Grid Enterprise のピボットなど、SpreadsheetGrid に無い機能を含むものもあります。機能の区分は[トップページの比較表](/#compare-heading)を見てください。
-- esbuild で束ねて minify し、`react` と `react-dom` を除いた値です。バンドラーによって数 KB 前後します。
+- esbuild で束ねて minify し、`react` と `react-dom` を除いた値です。バンドラーによって前後します(SpreadsheetGrid の全部入りは、Vite・webpack・Next.js で約 301〜324KB)。
 - CSS は含みません。SpreadsheetGrid は別に約 23KB、Handsontable は約 29KB です。AG Grid と MUI X はスタイルを JS に含みます。
 - 測ったスクリプトは[リポジトリ](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/docs/audits/2026-12-27-size-compare)にあります。
 
