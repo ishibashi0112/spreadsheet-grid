@@ -21,6 +21,7 @@
   - 初めから絞り込みのある表(`initialState`)と、`showFilterChipBar`・`autoSizeColumns` の表は、その機能が届くまで読み込み中の骨組みを出します。サーバーで描くときも骨組みになり、`ref` は表ができるまで `null` です(2.10 まではすぐ行を描いていました)。すぐに描きたい画面では、先に `preloadGridFeatures(['filtering'])` などで読んでおけます(サーバーで描く HTML は骨組みのままです)。
   - `/lazy` で列フィルターや列メニューを開くテストは、先に `await preloadGridFeatures()` してください。
 - 同梱の Agent Skill と README(React 版と Solid 版)に、入口(全部入り・`/lazy`・`/lite`。Solid 版は `createSpreadsheetGrid`)を選ぶ順番を書きました。指定が無ければ全部入りにします。AI コーディングツールの選び方がそろうようにするためです。
+- 同梱の API リファレンスと README の大きさの目安(入口ごと・機能ごと)を測り直しました。古いままの値があり、たとえば `/lite` に列フィルターを足したときに増える分は約 17.3KB ではなく約 20.1KB です。
 
 ## 2.10.0 — 2026-12-26
 

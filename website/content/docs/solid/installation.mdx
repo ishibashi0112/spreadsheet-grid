@@ -53,7 +53,7 @@ TypeScript は 5.8 以上で、`moduleResolution` は `bundler` / `nodenext`、`
 
 ## 遅延読み込みされる部品
 
-列フィルターのポップオーバーとツールパネルの部品(約 16KB gzip)は、React 版と同じく本体とは別のチャンクに分かれていて、表示された後にブラウザが暇なときに先読みします(設定は不要)。画面遷移の前などに先に読み込んでおきたいときは `preloadGridPopups()` を呼べます(通常は不要。テストでの使い方は[テスト](/docs/guides/testing#ポップオーバーを開くテスト))。
+列フィルターのポップオーバーとツールパネルの部品は、React 版と同じく本体とは別のチャンクに分かれていて、表示された後にブラウザが暇なときに先読みします(設定は不要)。画面遷移の前などに先に読み込んでおきたいときは `preloadGridPopups()` を呼べます(通常は不要。テストでの使い方は[テスト](/docs/guides/testing#ポップオーバーを開くテスト))。
 
 ```ts
 import { preloadGridPopups } from '@ishibashi0112/spreadsheet-grid-solid'

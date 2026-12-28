@@ -1291,7 +1291,7 @@ getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sort
 - **フィル**: `fillHandle` の表では、指で触っている間、小さな四角の代わりに範囲の左下へ四角いつまみを出す。少し(約 0.1 秒)押さえると四角が大きくなり、そこから引くと埋まる。すぐ払うと表のスクロールになる(選択のすぐ下から払ったときに値を書かないため)。規則は「フィルハンドル」節と同じ。
 - **貼り付け**: ブラウザの決まりで、クリップボードを読む前に「ペースト」の確認が出ることがある(iPhone の Safari など)。断られたときや `https` でないページでは読めず、表は変えずに案内(`localeText.touchPasteFailed`)を出す。
 - **マウスと一緒に使う端末**: マウスの右クリックと `Shift+F10` は今までのメニューのまま。指とマウスのどちらで触ったかで、その場で切り替わる。ペンはマウスと同じ扱い(つまみと長押しのバーは出ない)。
-- **読み込み**: つまみ・バー・シートは別のファイル(約 9KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
+- **読み込み**: つまみ・バー・シートは別のファイル(約 11KB gzip)で、指で触れる端末では表を出した直後に、そうでない端末でははじめて指で触ったときに読む。マウスだけの PC では読まない。前もって読むなら `preloadGridPopups()`。
 - **通知と描く口**: 長押しでも `getContextMenuItems` / `onContextMenuOpen` を右クリックと同じ引数で呼ぶ。`renderMenu` / `renderMenuItem` で描いた中身は、シートの「右クリックのメニューの項目」の所に出る(バーと 4 つの操作は表が描く)。
 - **支援技術**: バーは `role="menu"`(`←` / `→` で移る)、シートは `role="dialog"`、`Escape` で閉じる。つまみは指だけの部品なので読み上げの対象外(`aria-hidden`)。
 - **見た目**: 色は `--ssg-accent`(つまみ)と `--ssg-panel-*`(バーとシート)、シートの地の色は `--ssg-touch-sheet-bg`。`classNames.popover` / `classNames.menuItem` も付く。
@@ -1335,7 +1335,7 @@ const isPhone = useMediaQuery('(max-width: 640px)'); // いつカードにする
 - **キー**: `↑` / `↓` / `PageUp` / `PageDown` / `Home` / `End` でカードを移り、`Enter`(`F2`)で開く。`Space` は行選択(`enableRowSelection` が無ければ開く)、`Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Ctrl/Cmd+F` は表と同じ、ツリーの開閉は `Alt+Shift+↓` / `Alt+Shift+↑`。
 - **上のバーと下のバー**: 標準の上のバーは、指で押しやすい高さの検索窓と「絞り込み」「並び替え」のボタンになる(`enableGlobalFilter` の表だけ検索窓を出す)。下のバーは件数・未保存・ページ送りだけ。題名や「カード / 表」のボタンはアプリが置く(`renderTopBar` でも、表の外でもよい)。
 - **`rowKeyGetter`**: 開いている行をキーで追うので渡す(無ければ行の位置で追い、並びが変わると別の行を指す)。
-- **読み込み**: 編集画面は別のファイル(約 13KB gzip)で、カードを出した後の暇なときに読む。`view` を書かない表では読まない。前もって読むなら `preloadGridPopups()`。
+- **読み込み**: 編集画面は別のファイル(約 14KB gzip)で、カードを出した後の暇なときに読む。`view` を書かない表では読まない。前もって読むなら `preloadGridPopups()`。
 - **支援技術**: 一覧は表と同じ `role="grid"`(ツリーは `treegrid`)で、カードは `row`。編集画面は `role="dialog"` で、`Tab` は中を回る。
 - **`/lite`**: `cardViewFeature`(`standardFeatures` には入れない)。無い構成では `view="cards"` は表のまま出し、開発時に 1 回警告する。`validateRow` も使うなら `rowEditFeature` も足す。
 

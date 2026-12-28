@@ -5,20 +5,21 @@
 //   選んだフレームワーク(lib/framework)で、大きさの数字とコードが替わる。Solid 版には /lite の入口が無く、全部入りと
 //   同じ入口の createSpreadsheetGrid を使うので、名前も分ける。
 //   コードは色付けをサーバーで済ませたものを受け取る(ここで shiki を読み込まない)。
-//   大きさ: SpreadsheetGrid は scripts/measure-size.mjs、ほかの表は docs/audits/2026-12-27-size-compare/measure.mjs の値。
-//   片方だけ直すと比べられなくなるので、数字を直すときはガイド guides/lite の表と一緒に直す。
+//   大きさ: SpreadsheetGrid は文書の大きさの正本 lib/grid-sizes.json(`pnpm run size:docs` で測って書き直す)、ほかの表は
+//   docs/audits/2026-12-27-size-compare/measure.mjs の値(直すときはガイド guides/lite の表と一緒に手で直す)。
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useFramework } from '@/lib/framework';
 import type { Framework } from '@/lib/framework-names';
+import gridSizes from '@/lib/grid-sizes.json';
 import { withLang, type Lang } from '@/lib/i18n';
 
 type Bar = { label: string; kb: number };
 
 // lazy は表が出るまでに読む分、lazyAll は書かなくても効く 9 つの機能を裏で読み終えたときの合計。
 const OWN_KB: Record<Framework, { lite: number; standard: number; lazy: number; lazyAll: number; full: number }> = {
-  react: { lite: 142, standard: 176, lazy: 169, lazyAll: 206, full: 320 },
-  solid: { lite: 154, standard: 195, lazy: 184, lazyAll: 226, full: 348 },
+  react: gridSizes.react,
+  solid: gridSizes.solid,
 };
 
 // 小さい順。無料版と有料版で入っている機能が違うので、版の名前まで出す。

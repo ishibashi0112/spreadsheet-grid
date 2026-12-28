@@ -1,0 +1,174 @@
+{
+  "_note": "文書に書く大きさ(初期 JS の gzip、KB。React・solid-js は含めない)。手で直さず `pnpm run size:docs` で書き直す。`pnpm run size:check` が、今の dist を測った値とのずれと、文書の数字がここにあるかを見る(scripts/doc-sizes.mjs)。react / solid = 入口や組み合わせごとの大きさ(standardServerSide = standardFeatures + serverSide / mixed = 全部入りと /lite + standardFeatures を同じページで使ったとき / lazyAll = /lazy が裏で読む分まで合わせた合計 / lazyLater = その裏で読む分 / aiAgent = エージェントの道具だけ / aiBoth = GridAskBar と両方 / cardForm・touchLayer・later = 後から読む部品 / css = style.css)。features = /lite に 1 つ足したときに増える分(initial = 最初に読む分 / later = 後から読む分)。",
+  "measuredOn": "2026-12-28",
+  "react": {
+    "full": 320,
+    "lite": 142,
+    "standard": 176,
+    "standardServerSide": 182,
+    "mixed": 373,
+    "lazy": 169,
+    "lazyAll": 206,
+    "lazyLater": 37,
+    "ai": 18,
+    "aiAgent": 50,
+    "aiBoth": 53,
+    "cardForm": 14,
+    "touchLayer": 11,
+    "css": 23
+  },
+  "solid": {
+    "full": 348,
+    "lite": 154,
+    "standard": 195,
+    "lazy": 184,
+    "lazyAll": 226,
+    "later": 28,
+    "ai": 19
+  },
+  "features": {
+    "filtering": {
+      "initial": 20.1,
+      "later": 11.4
+    },
+    "fillHandle": {
+      "initial": 11.7
+    },
+    "columnReorder": {
+      "initial": 6.7
+    },
+    "rowDrag": {
+      "initial": 5.5
+    },
+    "serverSide": {
+      "initial": 6
+    },
+    "columnMenu": {
+      "initial": 5.5
+    },
+    "columnGroups": {
+      "initial": 4.2
+    },
+    "headerFilters": {
+      "initial": 6.8
+    },
+    "export": {
+      "initial": 5.3
+    },
+    "contextMenu": {
+      "initial": 5.2
+    },
+    "standardContextMenu": {
+      "initial": 5.7
+    },
+    "find": {
+      "initial": 4
+    },
+    "findReplace": {
+      "initial": 5.1
+    },
+    "richCopy": {
+      "initial": 3.1
+    },
+    "grouping": {
+      "initial": 4.1
+    },
+    "columnAutosize": {
+      "initial": 2.9
+    },
+    "scrollHint": {
+      "initial": 2.3
+    },
+    "toolPanel": {
+      "initial": 2.3,
+      "later": 9.4
+    },
+    "selectionAggregates": {
+      "initial": 2.8
+    },
+    "labelRow": {
+      "initial": 1.8
+    },
+    "totalRow": {
+      "initial": 2.3
+    },
+    "motionExtras": {
+      "initial": 1.3
+    },
+    "pinnedRows": {
+      "initial": 1.6
+    },
+    "imeDirectInput": {
+      "initial": 1.6
+    },
+    "selectSearch": {
+      "initial": 4.3
+    },
+    "dateTimeEditors": {
+      "initial": 6.6,
+      "later": 5
+    },
+    "multiSelect": {
+      "initial": 5.3
+    },
+    "changeTracking": {
+      "initial": 7.7
+    },
+    "diffView": {
+      "initial": 4.3
+    },
+    "rangeDecorations": {
+      "initial": 2.6
+    },
+    "newRow": {
+      "initial": 2.2
+    },
+    "excelShortcuts": {
+      "initial": 2.4
+    },
+    "treeData": {
+      "initial": 6.6
+    },
+    "pagination": {
+      "initial": 3.4
+    },
+    "cellSpan": {
+      "initial": 5.9
+    },
+    "cellNotes": {
+      "initial": 4.5,
+      "later": 1.2
+    },
+    "touch": {
+      "initial": 0.7,
+      "later": 11
+    },
+    "cardView": {
+      "initial": 3,
+      "later": 14.1
+    },
+    "multiRangeSelection": {
+      "initial": 3.1
+    },
+    "rowHeights": {
+      "initial": 0.5
+    },
+    "rowEdit": {
+      "initial": 10.3
+    },
+    "advancedFilter": {
+      "initial": 1.2,
+      "later": 5.3
+    },
+    "print": {
+      "initial": 15.3,
+      "withExportAndRichCopy": 7.1
+    },
+    "conditionalFormat": {
+      "initial": 2
+    },
+    "autoHeight": {
+      "initial": 1.3
+    }
+  }
+}

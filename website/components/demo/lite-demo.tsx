@@ -36,42 +36,42 @@ import {
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import { trDeep } from '@/lib/demo-text';
+import gridSizes from '@/lib/grid-sizes.json';
 import type { Lang } from '@/lib/i18n';
 import { useT } from '@/lib/use-lang';
 
 type FeatureKey = keyof GridFeatures;
 
-// 機能の一覧(サイズは API リファレンスの表と同じ。esbuild・gzip の初期 JS の増分)。
+// 機能の一覧(大きさは API リファレンスの表と同じ lib/grid-sizes.json。esbuild・gzip の初期 JS の増分)。
 // 変更(英語版): 名前と試し方に英語(labelEn / howToEn)。
 const FEATURES: {
   key: FeatureKey;
   part: NonNullable<GridFeatures[FeatureKey]>;
   label: string;
-  size: string;
   howTo: string;
   labelEn: string;
   howToEn: string;
 }[] = [
-  { key: 'filtering', part: filteringFeature, label: 'フィルター', size: '+13.8KB', howTo: '上部の検索欄 / 列メニューの「フィルター…」', labelEn: 'Filtering', howToEn: 'Search box at the top / "Filter…" in the column menu' },
-  { key: 'columnMenu', part: columnMenuFeature, label: '列メニュー', size: '+3.5KB', howTo: '列見出しの右端のボタン(ソート・固定)', labelEn: 'Column menu', howToEn: 'Button at the right of a column header (sort, pin)' },
-  { key: 'toolPanel', part: toolPanelFeature, label: 'ツールパネル', size: '+2.0KB', howTo: '「フィルター管理を開く」/ 列メニューの「列の表示」', labelEn: 'Tool panel', howToEn: '"Open filter manager" / "Show columns" in the column menu' },
-  { key: 'columnAutosize', part: columnAutosizeFeature, label: '列幅の自動調整', size: '+2.5KB', howTo: '列見出しの境界をダブルクリック', labelEn: 'Column autosize', howToEn: 'Double-click a column header border' },
-  { key: 'export', part: exportFeature, label: 'エクスポート', size: '+2.4KB', howTo: '「CSV を見る」', labelEn: 'Export', howToEn: '"Show CSV"' },
-  { key: 'find', part: findFeature, label: 'セル内検索', size: '+3.8KB', howTo: 'グリッドをクリックして Ctrl / ⌘ + F、または「検索を開く」', labelEn: 'Find', howToEn: 'Click the grid and press Ctrl / ⌘ + F, or "Open find"' },
-  { key: 'fillHandle', part: fillHandleFeature, label: 'フィルハンドル', size: '+9.3KB', howTo: '選択範囲の右下の四角を下へ引く', labelEn: 'Fill handle', howToEn: 'Drag the square at the bottom right of the selection down' },
-  { key: 'columnReorder', part: columnReorderFeature, label: '列の並べ替え', size: '+6.0KB', howTo: '列見出しをドラッグ', labelEn: 'Column reordering', howToEn: 'Drag a column header' },
-  { key: 'rowDrag', part: rowDragFeature, label: '行の並べ替え', size: '+5.3KB', howTo: '左端のつまみで行をドラッグ', labelEn: 'Row dragging', howToEn: 'Drag a row by the grip at the left' },
-  { key: 'scrollHint', part: scrollHintFeature, label: 'スクロール位置', size: '+2.3KB', howTo: '縦にスクロールすると右に位置の目印', labelEn: 'Scroll hint', howToEn: 'Scroll down and a position marker appears at the right' },
-  { key: 'totalRow', part: totalRowFeature, label: '合計行', size: '+1.7KB', howTo: '表の下端に合計行', labelEn: 'Total row', howToEn: 'A total row at the bottom of the table' },
-  { key: 'imeDirectInput', part: imeDirectInputFeature, label: 'IME の直接入力', size: '+1.2KB', howTo: 'セルを選んで IME オンのまま打ち始める', labelEn: 'Direct IME input', howToEn: 'Select a cell and start typing with the IME on' },
-  { key: 'contextMenu', part: contextMenuFeature, label: '右クリックメニュー', size: '+2.2KB', howTo: 'セルを右クリック', labelEn: 'Context menu', howToEn: 'Right-click a cell' },
-  { key: 'conditionalFormat', part: conditionalFormatFeature, label: '条件付き書式', size: '+1.3KB', howTo: '数量の帯・状態のチップ', labelEn: 'Conditional formatting', howToEn: 'Bars in Qty, chips in Status' },
-  { key: 'selectionAggregates', part: selectionAggregatesFeature, label: '選択範囲の集計', size: '+2.2KB', howTo: '数量を 2 セル以上選ぶと下に合計', labelEn: 'Selection totals', howToEn: 'Select two or more Qty cells and the sum shows below' },
-  { key: 'motionExtras', part: motionExtrasFeature, label: '動きの追加分', size: '+1.5KB', howTo: 'コピーで点線 / 十字のホバー / 値の変更で光る', labelEn: 'Extra motion', howToEn: 'Marching ants on copy / crosshair hover / flash on change' },
-  { key: 'autoHeight', part: autoHeightFeature, label: '行の高さの実測', size: '+1.2KB', howTo: '備考の長い文が折り返して行が伸びる', labelEn: 'Measured row height', howToEn: 'Long notes wrap and the row grows' },
-  { key: 'serverSide', part: serverSideFeature, label: 'サーバーサイド', size: '+5.1KB', howTo: 'データを「サーバーサイド」にする(無いと通常の 300 行で動く)', labelEn: 'Server-side', howToEn: 'Set the data to "Server-side" (without it, the normal 300 rows are used)' },
-  { key: 'labelRow', part: labelRowFeature, label: 'ラベル行', size: '+1.8KB', howTo: 'データを「ラベル行」にする', labelEn: 'Label rows', howToEn: 'Set the data to "Label rows"' },
-  { key: 'grouping', part: groupingFeature, label: '行グルーピング', size: '+2.7KB', howTo: 'データを「グループ化」にする', labelEn: 'Row grouping', howToEn: 'Set the data to "Group by region"' },
+  { key: 'filtering', part: filteringFeature, label: 'フィルター', howTo: '上部の検索欄 / 列メニューの「フィルター…」', labelEn: 'Filtering', howToEn: 'Search box at the top / "Filter…" in the column menu' },
+  { key: 'columnMenu', part: columnMenuFeature, label: '列メニュー', howTo: '列見出しの右端のボタン(ソート・固定)', labelEn: 'Column menu', howToEn: 'Button at the right of a column header (sort, pin)' },
+  { key: 'toolPanel', part: toolPanelFeature, label: 'ツールパネル', howTo: '「フィルター管理を開く」/ 列メニューの「列の表示」', labelEn: 'Tool panel', howToEn: '"Open filter manager" / "Show columns" in the column menu' },
+  { key: 'columnAutosize', part: columnAutosizeFeature, label: '列幅の自動調整', howTo: '列見出しの境界をダブルクリック', labelEn: 'Column autosize', howToEn: 'Double-click a column header border' },
+  { key: 'export', part: exportFeature, label: 'エクスポート', howTo: '「CSV を見る」', labelEn: 'Export', howToEn: '"Show CSV"' },
+  { key: 'find', part: findFeature, label: 'セル内検索', howTo: 'グリッドをクリックして Ctrl / ⌘ + F、または「検索を開く」', labelEn: 'Find', howToEn: 'Click the grid and press Ctrl / ⌘ + F, or "Open find"' },
+  { key: 'fillHandle', part: fillHandleFeature, label: 'フィルハンドル', howTo: '選択範囲の右下の四角を下へ引く', labelEn: 'Fill handle', howToEn: 'Drag the square at the bottom right of the selection down' },
+  { key: 'columnReorder', part: columnReorderFeature, label: '列の並べ替え', howTo: '列見出しをドラッグ', labelEn: 'Column reordering', howToEn: 'Drag a column header' },
+  { key: 'rowDrag', part: rowDragFeature, label: '行の並べ替え', howTo: '左端のつまみで行をドラッグ', labelEn: 'Row dragging', howToEn: 'Drag a row by the grip at the left' },
+  { key: 'scrollHint', part: scrollHintFeature, label: 'スクロール位置', howTo: '縦にスクロールすると右に位置の目印', labelEn: 'Scroll hint', howToEn: 'Scroll down and a position marker appears at the right' },
+  { key: 'totalRow', part: totalRowFeature, label: '合計行', howTo: '表の下端に合計行', labelEn: 'Total row', howToEn: 'A total row at the bottom of the table' },
+  { key: 'imeDirectInput', part: imeDirectInputFeature, label: 'IME の直接入力', howTo: 'セルを選んで IME オンのまま打ち始める', labelEn: 'Direct IME input', howToEn: 'Select a cell and start typing with the IME on' },
+  { key: 'contextMenu', part: contextMenuFeature, label: '右クリックメニュー', howTo: 'セルを右クリック', labelEn: 'Context menu', howToEn: 'Right-click a cell' },
+  { key: 'conditionalFormat', part: conditionalFormatFeature, label: '条件付き書式', howTo: '数量の帯・状態のチップ', labelEn: 'Conditional formatting', howToEn: 'Bars in Qty, chips in Status' },
+  { key: 'selectionAggregates', part: selectionAggregatesFeature, label: '選択範囲の集計', howTo: '数量を 2 セル以上選ぶと下に合計', labelEn: 'Selection totals', howToEn: 'Select two or more Qty cells and the sum shows below' },
+  { key: 'motionExtras', part: motionExtrasFeature, label: '動きの追加分', howTo: 'コピーで点線 / 十字のホバー / 値の変更で光る', labelEn: 'Extra motion', howToEn: 'Marching ants on copy / crosshair hover / flash on change' },
+  { key: 'autoHeight', part: autoHeightFeature, label: '行の高さの実測', howTo: '備考の長い文が折り返して行が伸びる', labelEn: 'Measured row height', howToEn: 'Long notes wrap and the row grows' },
+  { key: 'serverSide', part: serverSideFeature, label: 'サーバーサイド', howTo: 'データを「サーバーサイド」にする(無いと通常の 300 行で動く)', labelEn: 'Server-side', howToEn: 'Set the data to "Server-side" (without it, the normal 300 rows are used)' },
+  { key: 'labelRow', part: labelRowFeature, label: 'ラベル行', howTo: 'データを「ラベル行」にする', labelEn: 'Label rows', howToEn: 'Set the data to "Label rows"' },
+  { key: 'grouping', part: groupingFeature, label: '行グルーピング', howTo: 'データを「グループ化」にする', labelEn: 'Row grouping', howToEn: 'Set the data to "Group by region"' },
 ];
 
 const STANDARD_KEYS = Object.keys(standardFeatures) as FeatureKey[];
@@ -292,7 +292,7 @@ export function LiteDemo() {
               <span>
                 {t(feature.label, feature.labelEn)} <code className="text-xs">{feature.key}</code>{' '}
                 <span className="text-xs text-fd-muted-foreground">
-                  {feature.size} · {t(feature.howTo, feature.howToEn)}
+                  +{gridSizes.features[feature.key].initial.toFixed(1)}KB · {t(feature.howTo, feature.howToEn)}
                 </span>
               </span>
             </label>
