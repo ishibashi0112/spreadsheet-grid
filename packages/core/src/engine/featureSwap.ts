@@ -38,7 +38,7 @@ export type FeatureSwap = {
     features: object,
     // 今の検索の状態(ハンドルの引数の find)。
     readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
-    readRangesPending?: () => boolean | undefined,
+    readHost?: () => LazyHostState | undefined,
   ) => GuardedHandle<H>;
 };
 
@@ -113,7 +113,7 @@ export const featureSwap: FeatureSwap = {
     handle: H,
     features: object,
     readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
-    readRangesPending: () => boolean | undefined = () => false,
+    readHost: () => LazyHostState | undefined = () => undefined,
   ): GuardedHandle<H> => {
     const guarded = { ...handle } as Record<string, unknown>;
     const parts = features as Record<string, unknown>;
@@ -149,7 +149,7 @@ export const featureSwap: FeatureSwap = {
     if (ranges.selectRanges !== undefined) {
       guarded.selectRanges = (...args: [readonly unknown[], unknown?]) => {
         queuedRanges = null;
-        if (args[0].length < 2 || !readRangesPending()) {
+        if (args[0].length < 2 || !readHost()?.rangesPending) {
           ranges.selectRanges?.(...args);
           return;
         }
@@ -158,7 +158,7 @@ export const featureSwap: FeatureSwap = {
       };
     }
     const flushRanges = () => {
-      if (queuedRanges === null || readRangesPending()) {
+      if (queuedRanges === null || readHost()?.rangesPending) {
         return;
       }
       const { args, selected } = queuedRanges;
@@ -167,6 +167,23 @@ export const featureSwap: FeatureSwap = {
         ranges.selectRanges?.(...args);
       }
     };
+    // 追加(2026-12-28): フィルターが届く前に絞り込んだら、件数は「読み込み中」として返します(AI の道具の set_view は、これを見て
+    //   件数が決まるのを待つ。待たないと絞り込む前の件数を答える)。
+    type CountsHandle = {
+      getRowCounts?: () => { loading: boolean };
+      getState?: () => { filters: { globalText: string; columnFilters: object; advancedFilter?: unknown } };
+    };
+    const counts = handle as CountsHandle;
+    if (counts.getRowCounts !== undefined) {
+      guarded.getRowCounts = () => {
+        const result = counts.getRowCounts?.();
+        const filters = readHost()?.filterPending ? counts.getState?.().filters : undefined;
+        return filters !== undefined &&
+          (filters.globalText.trim() !== '' || Object.keys(filters.columnFilters).length > 0 || filters.advancedFilter != null)
+          ? { ...result, loading: true }
+          : result;
+      };
+    }
     return {
       handle: guarded as H,
       flush: () => {

@@ -121,11 +121,14 @@ const resolveFeatureSet = (
   lost: readonly LazyFeatureName[],
 ): GridShellFeatures => {
   const available = names.filter((name) => loaded[name] !== undefined);
-  const key = `${available.join(',')}|${lost.join(',')}`;
+  // Excel のキーを受け止めるかは、使う機能(読んでいなくても)で決まるので、控えのキーに入れます(入れないと、先に描いた
+  //   excelShortcuts={false} の表の機能セットを次の表が使い、届く前の Ctrl+R がページの再読み込みになる)。
+  const holdsExcelKeys = names.includes('excelShortcuts') && !lost.includes('excelShortcuts');
+  const key = `${available.join(',')}|${lost.join(',')}|${holdsExcelKeys}`;
   let features = featureSets.get(key);
   if (features === undefined) {
     const parts: Record<string, unknown> = { ...STATIC_FEATURES, ...HOST_FEATURES, ...PENDING_HOSTS, print: deferredPrintFeature };
-    if (names.includes('excelShortcuts') && !lost.includes('excelShortcuts')) {
+    if (holdsExcelKeys) {
       parts.excelShortcuts = pendingExcelShortcuts;
     }
     for (const name of LAZY_HOST_NAMES) {
@@ -250,9 +253,10 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   const features = resolveFeatureSet(loaded, used, lost);
 
   // 失敗を知らせるときに、その時点の通知を呼びます。
-  const onErrorRef = useRef(onFeatureLoadError);
+  const latest = { onFeatureLoadError, initialState: props.initialState };
+  const latestRef = useRef(latest);
   useEffect(() => {
-    onErrorRef.current = onFeatureLoadError;
+    latestRef.current = latest;
   });
 
   // 変更(2.9.0 / 総点検 V1-04): もう読み始めた機能は、ほかの機能が届いて足りない機能が変わっても重ねて頼みません。
@@ -266,8 +270,8 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     requests.request(missingKey.split(',') as LazyFeatureName[], (lost, error) => {
       reportLazyFeatureLoadError(lost, error);
       setFailed((current) => mergeNames(current, lost));
-      const { readOnly, loading } = resolveLostFeatureLock(lost);
-      onErrorRef.current?.({
+      const { readOnly, loading } = resolveLostFeatureLock(lost, latestRef.current);
+      latestRef.current.onFeatureLoadError?.({
         features: lost,
         error,
         locked: readOnly || loading,
@@ -298,7 +302,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。
   const overrides = resolveOverrides(features, lost);
   // 修正(2.8.1 / 総点検 V1-02): 読めなかった機能の prop を外したら、読み取り専用も戻します(今の props が使う機能だけを見る)。
-  const lock = resolveLostFeatureLock(lost.filter((name) => needed.includes(name)));
+  const lock = resolveLostFeatureLock(lost.filter((name) => needed.includes(name)), props);
   const gridProps: SpreadsheetGridProps<T> = {
     ...props,
     ...(overrides as Partial<SpreadsheetGridProps<T>>),

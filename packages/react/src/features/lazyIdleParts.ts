@@ -2,6 +2,7 @@
 //   渡す「何もしない部品」です。器の hook の側に「まだ届いていない」分岐を持たせると、全部入りと /lite の JS にも入るので、
 //   ここ(/lazy だけが読む)に置きます。
 import { createValueStore } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/valueStore';
+import { holdColumnGrip } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/lateCommandQueue';
 import type { CreateColumnAutosizeRunner } from '../hooks/useColumnAutosizeRunner';
 import type { CreateColumnHeaderDragController } from '../hooks/useColumnHeaderDragController';
 import type { CreateColumnMenuController } from '../hooks/useColumnMenuController';
@@ -42,8 +43,8 @@ export const createIdleColumnAutosize: CreateColumnAutosizeRunner = () => ({
 
 export const createIdleColumnDrag: CreateColumnHeaderDragController = () => ({
   ...idle,
-  onColumnDragHandlePointerDown: noop,
-  onColumnGroupDragHandlePointerDown: noop,
+  onColumnDragHandlePointerDown: (_column, event) => holdColumnGrip(event),
+  onColumnGroupDragHandlePointerDown: (_group, _pane, event) => holdColumnGrip(event),
   applyReorderSettle: noop,
 });
 

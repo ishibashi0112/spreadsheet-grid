@@ -298,7 +298,7 @@ describe('LAZY_FEATURE_METHODS と guardHandle', () => {
       selected = ranges;
     });
     const target = { selectRanges, getSelectionRanges: () => selected };
-    const { handle, flush } = featureSwap.guardHandle(target, {}, () => undefined, () => pending);
+    const { handle, flush } = featureSwap.guardHandle(target, {}, () => undefined, () => ({ rangesPending: pending }));
     const settle = async () => {
       flush();
       await Promise.resolve();

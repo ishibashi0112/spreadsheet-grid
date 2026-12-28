@@ -357,7 +357,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     requests.request(names, (lost, error) => {
       reportLazyFeatureLoadError(lost, error);
       updateFailed(mergeNames(failedNow, lost));
-      const { readOnly, loading } = resolveLostFeatureLock(lost);
+      const { readOnly, loading } = untrack(() => resolveLostFeatureLock(lost, props));
       untrack(() => props.onFeatureLoadError)?.({
         features: lost,
         error,
@@ -379,7 +379,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   );
   // 修正(2.8.1 / 総点検 V1-02): 読めなかった機能の prop を外したら、読み取り専用も戻します(今の props が使う機能だけを見る)。
   const lock = createMemo(
-    () => resolveLostFeatureLock(failed().filter((name) => loaded()[name] === undefined && needed().includes(name))),
+    () => resolveLostFeatureLock(failed().filter((name) => loaded()[name] === undefined && needed().includes(name)), props),
     { name: 'lazyLostFeatureLock' },
   );
   // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。

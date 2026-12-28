@@ -25,7 +25,7 @@ const rowKeyGetter = (row: Row) => row.id;
 type Handle = SpreadsheetGridHandle<Row>;
 type Props = Partial<SpreadsheetGridProps<Row>>;
 
-const MOCKED = ['columnMenu', 'toolPanel', 'filteringLate', 'excelShortcuts', 'multiRangeSelection', 'columnAutosize'] as const;
+const MOCKED = ['columnMenu', 'toolPanel', 'filteringLate', 'excelShortcuts', 'multiRangeSelection', 'columnAutosize', 'columnReorder'] as const;
 // 機能のファイルの読み込みを、release() を呼ぶまで止めます(遅い回線の代わり)。
 const hold = (name: (typeof MOCKED)[number]) => {
   let release = () => {};
@@ -63,9 +63,9 @@ const key = (container: HTMLElement, name: string) =>
 const quiet = () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 };
-// 読み込みの状態はページで 1 つ(モジュールの中)なので、描くたびに読み直します。
-const mountGrid = async (props: Props, onFeatureLoadError?: (event: GridFeatureLoadError) => void) => {
-  vi.resetModules();
+// 読み込みの状態はページで 1 つ(モジュールの中)なので、描くたびに読み直します(keepModules は同じページの 2 つ目の表)。
+const mountGrid = async (props: Props, onFeatureLoadError?: (event: GridFeatureLoadError) => void, keepModules = false) => {
+  if (!keepModules) vi.resetModules();
   const { SpreadsheetGrid } = await import('./lazy');
   const ref = createRef<Handle>();
   const { container } = render(
@@ -303,5 +303,70 @@ describe('/lazy: 書かなくても効く機能が後から届く表', () => {
     await settle(150);
     expect(requested).not.toHaveBeenCalled();
     expect(menuButton(container)).toBeNull();
+  });
+
+  // 追加(別視点の見直し): 機能セットの控えを使い回しても、先に描いた表の excelShortcuts={false} や骨組みに引きずられない。
+  it('excelShortcuts={false} の表の後に描いた表と、骨組みから描いた表も、届く前の Ctrl+R を受け止める', async () => {
+    hold('excelShortcuts');
+    const grid = await mountGrid({ excelShortcuts: false, onRowsChange: () => {} });
+    run(() => grid.handle().selectCell(0, 0));
+    expect(key(grid.container, 'r')).toBe(true);
+    // ほかの機能が届くまで待つ(読み込み済みの組み合わせが、次の表と同じになる)。
+    await settle(150);
+    const next = await mountGrid({ onRowsChange: () => {} }, undefined, true);
+    run(() => next.handle().selectCell(0, 0));
+    expect(key(next.container, 'r')).toBe(false);
+    cleanupGrids();
+
+    // 骨組み(機能を 1 つも使わない)が先に描かれた場合。何も読み終わらないうちに次の表を描く。
+    for (const name of MOCKED) hold(name);
+    await mountGrid({ autoSizeColumns: 'onMount' });
+    const plain = await mountGrid({ onRowsChange: () => {} }, undefined, true);
+    run(() => plain.handle().selectCell(0, 0));
+    expect(key(plain.container, 'r')).toBe(false);
+  });
+
+  it('コードから呼んだ openFilterManager() は、届く前に利用者が別の所を押しても残る(操作の中から呼んだものは捨てる)', async () => {
+    const release = hold('toolPanel');
+    const { container, handle } = await mountGrid({});
+    run(() => handle().openFilterManager());
+    key(container, 'x');
+    release();
+    await waitUntil(() => expect(toolPanel()).not.toBeNull(), RETRY_WAIT);
+  });
+
+  it('列の並べ替えが届く前に掴み手を押しても、列の範囲を選ばない', async () => {
+    const release = hold('columnReorder');
+    const { container, handle } = await mountGrid({ onColumnsChange: () => {} });
+    const grip = container.querySelector('.ssg-header-cell[data-ssg-col-key="name"] .ssg-header-grip') as HTMLElement;
+    run(() => press(grip));
+    expect(handle().getSelection()).toBeNull();
+    release();
+  });
+
+  it('届く前に applyState() で絞り込むと getRowCounts() は loading になる(AI の道具が絞り込む前の件数を答えない)', async () => {
+    const release = hold('filteringLate');
+    const { handle } = await mountGrid({});
+    expect(handle().getRowCounts().loading).toBe(false);
+    run(() => handle().applyState({ filters: { globalText: 'alpha' } }));
+    expect(handle().getRowCounts().loading).toBe(true);
+    release();
+    await waitUntil(() => expect(handle().getRowCounts()).toEqual({ shown: 1, total: 3, loading: false }), RETRY_WAIT);
+  });
+
+  it('初めから絞り込みのある表がフィルターを読めなかったら、絞り込む前の行を見せずに読み込み中のままにする', async () => {
+    vi.doMock('./features/filteringLate', () => {
+      throw new Error('network');
+    });
+    quiet();
+    const onFeatureLoadError = vi.fn();
+    const { container } = await mountGrid(
+      { initialState: { filters: { globalText: 'alpha', columnFilters: {} } } },
+      onFeatureLoadError,
+    );
+    await waitUntil(() => expect(onFeatureLoadError).toHaveBeenCalled(), RETRY_WAIT);
+    expect(onFeatureLoadError.mock.calls[0]?.[0]).toMatchObject({ features: ['filtering'], locked: true });
+    await settle(50);
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 });

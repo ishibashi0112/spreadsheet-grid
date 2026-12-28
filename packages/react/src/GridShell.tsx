@@ -7316,7 +7316,6 @@ export function useGridShell<T extends object>({
     dispatch,
     // 追加(1.19.0 / 複数の範囲): selectRanges が 2 つ以上を選べる表か。
     multiRangeSelection: multiRangeActive,
-    rangesPending: lazyHost?.rangesPending,
     // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
     cellSpans: engine.cellSpan,
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口。
@@ -7467,6 +7466,8 @@ export function useGridShell<T extends object>({
       cancelActiveCellFollow();
       return scrollSync.markApiScroll();
     },
+    // 追加(/lazy の初回を軽くする 2026-12-28): まだ届いていない機能(/lazy だけ)。
+    lazyHost,
   });
   useImperativeHandle(ref, () => gridApi.handle, [gridApi]);
 

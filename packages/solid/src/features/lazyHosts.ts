@@ -10,7 +10,7 @@
 import { createMemo, onCleanup, untrack } from 'solid-js';
 import type { ColumnMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 import type { ColumnAutosizeRunnerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
-import { createLateCommandQueue } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/lateCommandQueue';
+import { createLateCommandQueue, holdColumnGrip } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/lateCommandQueue';
 import { createPendingColumnMenu } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pendingColumnMenu';
 import { createInertDateRolloverStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import { createPendingExcelShortcutCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/pendingExcelShortcutCommands';
@@ -279,7 +279,7 @@ export const createLazyHosts = (
           }
           queue.push((late) => {
             void late.runAutosize(columns);
-          });
+          }, true);
           return Promise.resolve();
         },
       };
@@ -304,8 +304,22 @@ export const createLazyHosts = (
       const now = () => untrack(made);
       return {
         available: () => !isLost('columnReorder'),
-        onColumnDragHandlePointerDown: (...handlerArgs) => now()?.onColumnDragHandlePointerDown(...handlerArgs),
-        onColumnGroupDragHandlePointerDown: (...handlerArgs) => now()?.onColumnGroupDragHandlePointerDown(...handlerArgs),
+        onColumnDragHandlePointerDown: (column, event) => {
+          const current = now();
+          if (current === null) {
+            holdColumnGrip(event);
+          } else {
+            current.onColumnDragHandlePointerDown(column, event);
+          }
+        },
+        onColumnGroupDragHandlePointerDown: (groupKey, pane, event) => {
+          const current = now();
+          if (current === null) {
+            holdColumnGrip(event);
+          } else {
+            current.onColumnGroupDragHandlePointerDown(groupKey, pane, event);
+          }
+        },
         setIndicator: (pane, element) => {
           indicators.set(pane, element);
           now()?.setIndicator(pane, element);

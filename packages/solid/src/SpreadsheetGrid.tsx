@@ -5282,8 +5282,8 @@ function GridShellBody<T extends object>(
     dispatch,
     // 追加(1.19.0 / 複数の範囲): selectRanges が 2 つ以上を選べる表か(React 版と同じ)。
     multiRangeSelection: multiRangeActive(),
-    // 追加(/lazy の初回を軽くする 2026-12-28): 複数の範囲の機能をまだ読んでいるか(selectRanges を控える)。
-    rangesPending: source?.rangesPending(),
+    // 追加(/lazy の初回を軽くする 2026-12-28): まだ届いていない機能(selectRanges を控える・件数を読み込み中にする)。
+    lazyHost: source && { rangesPending: source.rangesPending(), filterPending: source.filterPending() },
     // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
     cellSpans: engine.cellSpan,
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口(React 版と同じ)。

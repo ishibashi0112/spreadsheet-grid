@@ -113,7 +113,7 @@ const lateFilterPopover = (useInner: AnyHook<LazyHosts['filtering']['useFilterPo
 const lateColumnAutosize = (useInner: AnyHook<LazyHosts['columnAutosize']['useColumnAutosize']>, state: HostState) =>
   withLateCommands(useInner, state, (queue) => ({
     runAutosize: (columns) => {
-      queue.push((late) => void late.runAutosize(columns));
+      queue.push((late) => void late.runAutosize(columns), true);
       return Promise.resolve();
     },
   })) as LazyHosts['columnAutosize']['useColumnAutosize'];

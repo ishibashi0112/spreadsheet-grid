@@ -349,16 +349,20 @@ const WRITE_GUARD_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new S
 ]);
 
 // 読めなかった機能があるときに表をどう止めるか。サーバーの行を読む機能が無い表は、「表示する行がありません」と出すと行が無いように
-//   見えるので、読み込み中のままにします。
-export const resolveLostFeatureLock = (lost: readonly LazyFeatureName[]): { readOnly: boolean; loading: boolean } => ({
+//   見えるので、読み込み中のままにします。初めから絞り込みのある表がフィルターを読めなかったときも同じです(絞り込んでいない行を
+//   正しい結果に見せない・その行へ書かない)。
+export const resolveLostFeatureLock = (
+  lost: readonly LazyFeatureName[],
+  props: Pick<LazyFeatureNeedProps, 'initialState'>,
+): { readOnly: boolean; loading: boolean } => ({
   readOnly: lost.some((name) => WRITE_GUARD_FEATURES.has(name)),
-  loading: lost.includes('serverSide'),
+  loading: lost.includes('serverSide') || (lost.includes('filtering') && hasInitialFilter(props.initialState)),
 });
 
 // 読み込みの失敗の知らせです(本番でも出す。日本語の行と英語の行の 2 行)。
 export const reportLazyFeatureLoadError = (names: readonly LazyFeatureName[], error: unknown): void => {
   const list = names.join(', ');
-  const { readOnly } = resolveLostFeatureLock(names);
+  const { readOnly } = resolveLostFeatureLock(names, {});
   console.error(
     `[SpreadsheetGrid] 機能を読み込めませんでした(${list})。この表はその機能なしで描きます${readOnly ? '(誤った値を書かないよう、読み取り専用にします)' : ''}。\n` +
       `[SpreadsheetGrid] Failed to load the feature(s) ${list}. This grid renders without them${readOnly ? ' and is read-only to avoid writing wrong values' : ''}.`,
