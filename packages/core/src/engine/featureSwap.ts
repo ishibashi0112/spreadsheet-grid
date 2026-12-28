@@ -38,7 +38,7 @@ export type FeatureSwap = {
     features: object,
     // 今の検索の状態(ハンドルの引数の find)。
     readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
-    readRangesPending?: () => boolean,
+    readRangesPending?: () => boolean | undefined,
   ) => GuardedHandle<H>;
 };
 
@@ -113,7 +113,7 @@ export const featureSwap: FeatureSwap = {
     handle: H,
     features: object,
     readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
-    readRangesPending: () => boolean = () => false,
+    readRangesPending: () => boolean | undefined = () => false,
   ): GuardedHandle<H> => {
     const guarded = { ...handle } as Record<string, unknown>;
     const parts = features as Record<string, unknown>;

@@ -8,18 +8,16 @@ export type ToolPanelTabFlags = {
   canUseSortTab: boolean;
 };
 
-const TAB_ORDER: ToolPanelTab[] = ['filter', 'columns', 'sort'];
-
 // 表示順どおりの可用タブ。
 export const resolveAvailableToolPanelTabs = (
   args: ToolPanelTabFlags,
 ): ToolPanelTab[] => {
-  const flags: Record<ToolPanelTab, boolean> = {
-    filter: args.canUseFilterTab,
-    columns: args.canUseColumnsTab,
-    sort: args.canUseSortTab,
-  };
-  return TAB_ORDER.filter((tab) => flags[tab]);
+  const tabs: (ToolPanelTab | false)[] = [
+    args.canUseFilterTab && 'filter',
+    args.canUseColumnsTab && 'columns',
+    args.canUseSortTab && 'sort',
+  ];
+  return tabs.filter((tab) => tab !== false);
 };
 
 // 要求タブ → 実際に表示するタブ(null = 閉)。
@@ -27,8 +25,4 @@ export const resolveActiveToolPanelTab = (
   requestedTab: ToolPanelTab | null,
   availableTabs: ToolPanelTab[],
 ): ToolPanelTab | null =>
-  requestedTab === null
-    ? null
-    : availableTabs.includes(requestedTab)
-      ? requestedTab
-      : (availableTabs[0] ?? null);
+  requestedTab === null || availableTabs.includes(requestedTab) ? requestedTab : (availableTabs[0] ?? null);

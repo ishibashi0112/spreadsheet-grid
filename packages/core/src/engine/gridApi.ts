@@ -3084,7 +3084,7 @@ export const createGridApi = <T extends object,>(
   }
 
   // 変更(後から読む入口 段 9 / D3-02): featureSwap のあるエンジンは、読む前に呼ばれた機能のメソッドを開発時に知らせるハンドル。
-  const guard = featureSwap?.guardHandle(handle, features, () => args?.find, () => args?.rangesPending === true);
+  const guard = featureSwap?.guardHandle(handle, features, () => args?.find, () => args?.rangesPending);
 
   return {
     update: (next) => {

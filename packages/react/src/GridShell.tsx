@@ -1582,12 +1582,14 @@ export function useGridShell<T extends object>({
   const deferredAdvancedFilter = filtersUrgent ? appliedAdvancedFilter : laggingAdvancedFilter;
   // 追加(/lazy の初回を軽くする 2026-12-28): /lazy でフィルターが届く前に絞り込みが掛かったら(applyState・検索の欄)、届くまで
   //   読み込み中として扱います(絞り込んでいない行を正しい結果に見せない・その行へ書かない)。
+  // グローバルフィルターの行を出すか(下の読み込み中の判定と、詳細フィルターの節の「ほかに … も効いています」にも使う)。
+  const showGlobalFilterRow = globalFilterEnabled && globalFilterText.trim().length > 0;
   const loading =
     loadingProp ||
     (lazyHost?.filterPending === true &&
       !isServerSide &&
       !manualFiltering &&
-      ((globalFilterEnabled && globalFilterText.trim() !== '') ||
+      (showGlobalFilterRow ||
         (columnFilterEnabled && Object.keys(columnFilters).length > 0) ||
         appliedAdvancedFilter !== null));
   // 詳細フィルターがほかの所(チップの ×・applyState・すべてクリア)で変わったら、組み立ての画面の下書きを捨てます。
@@ -6647,9 +6649,6 @@ export function useGridShell<T extends object>({
     />
   ) : null;
 
-  // 変更(1.21.0): グローバルフィルターの行を出すか(詳細フィルターの節の「ほかに … も効いています」にも使うので前へ)。
-  const showGlobalFilterRow =
-    globalFilterEnabled && globalFilterText.trim().length > 0;
   // ── 詳細フィルター(1.21.0 / enableAdvancedFilter)────────────────
   // ツールパネルの「フィルター」のタブの組み立ての画面(機能 advancedFilter。後から読む)・チップ「詳細: …」・ハンドルの
   //   openAdvancedFilter。下書きは表ごとの置き場(タブを閉じても残る)。選べる列は列フィルターの画面と同じ(見えている列と
