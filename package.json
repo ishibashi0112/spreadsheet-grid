@@ -27,6 +27,7 @@
     "docs:api:check": "node scripts/sync-api-pages.mjs --check",
     "size": "node scripts/measure-size.mjs",
     "size:check": "node scripts/measure-size.mjs --check",
+    "size:docs": "node scripts/measure-size.mjs --update-docs && node scripts/sync-api-pages.mjs",
     "examples:check": "node scripts/check-examples.mjs",
     "types:check": "node scripts/check-types.mjs",
     "docs:check": "node scripts/check-doc-examples.mjs",

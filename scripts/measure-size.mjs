@@ -16,12 +16,15 @@
 //           node scripts/measure-size.mjs --update  上限を「今の値 + 余裕」に書き直す(機能を足して大きくなったとき)
 //           node scripts/measure-size.mjs --update=lite,standard   指定した構成の上限だけ書き直す(カンマ区切りで
 //                                                   複数可。full の上限はユーザーが決める(今は 112.6KB)ので、ふだんは書き換えない)
+//           node scripts/measure-size.mjs --update-docs   文書(サイト・README・API リファレンス)に書いた大きさを、測った値に
+//                                                   書き直す(`pnpm run size:docs`)。--check は文書の数字のずれも見る(doc-sizes.mjs)
 //   どのディレクトリから実行しても同じ結果になります(esbuild の作業ディレクトリをリポジトリ直下に固定)。
 import { build } from 'esbuild';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { checkDocSizes, measureDocSizes, updateDocSizes } from './doc-sizes.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BUDGET_PATH = fileURLToPath(new URL('./size-budget.json', import.meta.url));
@@ -462,6 +465,16 @@ async function measure(config, { splitting = true } = {}) {
     }
   };
   walk(entryKey);
+  // 追加(2026-12-29): 後から読む機能のうち、alsoLoad の機能(/lazy が裏で読むもの)まで読み終えたときの大きさも数えます。
+  //   機能のファイル名は「機能の名前(+ Late)(-ハッシュ).js」です。見つからなければ、黙って小さく数えないように止めます。
+  for (const name of config.alsoLoad ?? []) {
+    const pattern = new RegExp(`/${name}(?:Late)?(?:-[\\w-]+)?\\.js$`);
+    const featureKeys = Object.keys(outputs).filter((key) => pattern.test(outputs[key].entryPoint ?? ''));
+    if (featureKeys.length === 0) {
+      throw new Error(`size: 後から読む機能 ${name} のファイルが見つかりません`);
+    }
+    featureKeys.forEach(walk);
+  }
   const concat = (keys) =>
     Buffer.concat(
       keys.map((key) => {
@@ -505,6 +518,9 @@ async function measure(config, { splitting = true } = {}) {
     lazyGzipKB: lazyBuf.length > 0 ? kb(gzipBytes(lazyBuf)) : 0,
   };
 }
+
+// 文書の大きさ(doc-sizes.mjs)も同じ測り方で測ります。
+measure.gzipKB = (buf) => kb(gzipBytes(buf));
 
 const argv = process.argv.slice(2);
 const args = new Set(argv);
@@ -557,6 +573,19 @@ if (updateTargets) {
   }
   writeFileSync(BUDGET_PATH, JSON.stringify({ ...budget, limits }, null, 2));
   console.log(`\n上限を書き直しました(${updateTargets.join(', ')}): ${BUDGET_PATH}`);
+}
+
+if (args.has('--update-docs')) {
+  if (staleDists.length > 0) {
+    console.error('size: dist が古いままでは正しく測れません。`pnpm run build:lib` の後に実行してください。');
+    process.exit(1);
+  }
+  const { changedFiles, unsure, other } = updateDocSizes(await measureDocSizes(measure, rows));
+  console.log(`\n文書の大きさを測った値に書き直しました(${changedFiles} ファイルと website/lib/grid-sizes.json)。`);
+  for (const place of unsure) {
+    console.log(`  手で直してください(どの値か決められない): ${place}`);
+  }
+  console.log(['  次の値はここでは測れません。大きく変わったときは測り直して、手で直してください。', ...other.map((what) => `  - ${what}`)].join('\n'));
 }
 
 if (args.has('--check')) {
@@ -616,6 +645,14 @@ if (args.has('--check')) {
       );
     }
     console.error('意図した増加なら `node scripts/measure-size.mjs --update` で上限を更新し、理由をコミットに書いてください。');
+    process.exit(1);
+  }
+  const docProblems = checkDocSizes(await measureDocSizes(measure, rows));
+  if (docProblems.length > 0) {
+    for (const problem of docProblems) {
+      console.error(`size: ${problem}`);
+    }
+    console.error('文書(サイト・README・API リファレンス)に書いた大きさは、`pnpm run size:docs` で測った値に書き直せます。');
     process.exit(1);
   }
 }

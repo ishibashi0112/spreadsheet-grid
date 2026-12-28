@@ -73,4 +73,17 @@
 | 実アプリ | 済み |
 | 全テスト・ハーネス(3 つのブラウザ)・main との比べ | 済み |
 
-`audit/dogfood/2026-12-28-lazy-smaller/measure/` は試作を測った台本です(パスは /tmp/lz の決め打ち)。サイトや README にある大きさの数字(約 202KB / 約 220KB)は PR #146 で差し替えます。
+`audit/dogfood/2026-12-28-lazy-smaller/measure/` は試作を測った台本です(パスは /tmp/lz の決め打ち)。サイトや README にある大きさの数字(約 202KB / 約 220KB)は PR #146 で差し替えました。
+
+## バンドラーごとの大きさ(PR #146 で測定)
+
+pack した React 版を小さなアプリに入れ、表の無い同じアプリとの差を gzip で比べた値(React を除く)。後から読む分は Chromium で開いて実際に読んだファイルの合計で、表は `rows` / `columns` / `onRowsChange` / `onColumnsChange` と、文字のフィルターと編集のある列だけのもの。
+
+| バンドラー | 全部入り: 最初 | `/lazy`: 最初 | 全部入り: 裏で読む分も | `/lazy`: 裏で読む分も |
+| --- | --- | --- | --- | --- |
+| esbuild(`size:check` と同じ測り方) | 320KB | 169KB | - | 206KB(書かなくても効く 9 つの機能まで。ポップアップの画面は含めない) |
+| Vite 8.4.6 | 301KB | 158KB | 317KB | 219KB |
+| webpack 5.114.4 | 307KB | 162KB | 326KB | 231KB |
+| Next.js 16.5.3(Turbopack) | 324KB | 167KB | 344KB | 242KB |
+
+Solid 版は esbuild で最初 184KB、書かなくても効く 9 つの機能まで 226KB(全部入りは 348KB)。

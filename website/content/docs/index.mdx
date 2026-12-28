@@ -24,6 +24,7 @@ description: SpreadsheetGrid — React 18.3 / 19 と Solid 2.0 向けの高性�
 ## 主な特徴
 
 - **仮想化** — 行・列ともに仮想化し、〜100 万行のデータをスムーズにスクロール
+- **機能を選んで組み込める** — `createSpreadsheetGrid` で使う機能だけを入れ、初期読み込みの JS を全部入り(React 版 約 320KB / Solid 版 約 348KB)から約 142〜195KB へ([必要な機能だけを組み込む](/docs/guides/lite))
 - **3 ペイン固定列** — 左右の列ピン留め(sticky ベース)
 - **列のグループ(多段の列見出し)** — `columnGroups` で列見出しの上にグループの段を足す。開閉・グループごとのドラッグ・まとめて選ぶ・比のまま幅を変える([ガイド](/docs/guides/column-groups))
 - **ソート / フィルター** — 列ごとのフィルター(`text` / `number` / `date` / `select` / `set`、条件と値の一覧を組み合わせる `textSet` / `numberSet` / `dateSet`、値から種別を決める `auto`、`custom`)+ グローバルフィルター、フィルター管理パネル付き
@@ -50,7 +51,6 @@ description: SpreadsheetGrid — React 18.3 / 19 と Solid 2.0 向けの高性�
 - **アクセシビリティ** — WAI-ARIA の grid パターン、`Tab` 1 回で出入りできるキー操作、読み上げの名前([アクセシビリティ](/docs/guides/accessibility))
 - **共存前提の CSS 設計** — Tailwind(v3 / v4)・Mantine・HeroUI・StyleX と衝突しない
 - **TypeScript ファースト** — 完全な型定義、コントロールドな API
-- **機能を選んで組み込める** — `createSpreadsheetGrid` で使う機能だけを入れ、初期読み込みの JS を全部入り(React 版 約 320KB / Solid 版 約 348KB)から約 142〜195KB へ([バンドルを小さくする](/docs/guides/lite))
 
 ## 対応環境
 
