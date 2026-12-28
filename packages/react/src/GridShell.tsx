@@ -451,7 +451,7 @@ export function useGridShell<T extends object>({
   // 追加(1.5.0): 取り直しの間の見せ方('keep' = 新しい行が届くまで前の行を薄く見せる)。フックへ refetch として渡します。
   serverSideRefetch,
   // 追加(1.15.0): 読み込み中の表示(行が無ければ骨組みの行、行があれば薄くする面と動く線。編集は止める)。
-  loading = false,
+  loading: loadingProp = false,
   // 追加(1.15.0 / ページ送り): 見た目の行を pageSize ごとに区切る(機能 pagination)と、ページが変わったときの通知。
   pagination,
   onPageChange,
@@ -1580,6 +1580,16 @@ export function useGridShell<T extends object>({
   const appliedAdvancedFilter = advancedFilterActive ? (storedUiState.filters.advancedFilter ?? null) : null;
   const laggingAdvancedFilter = useDeferredValue(appliedAdvancedFilter);
   const deferredAdvancedFilter = filtersUrgent ? appliedAdvancedFilter : laggingAdvancedFilter;
+  // 追加(/lazy の初回を軽くする 2026-12-28): /lazy でフィルターが届く前に絞り込みが掛かったら(applyState・検索の欄)、届くまで
+  //   読み込み中として扱います(絞り込んでいない行を正しい結果に見せない・その行へ書かない)。
+  const loading =
+    loadingProp ||
+    (lazyHost?.filterPending === true &&
+      !isServerSide &&
+      !manualFiltering &&
+      ((globalFilterEnabled && globalFilterText.trim() !== '') ||
+        (columnFilterEnabled && Object.keys(columnFilters).length > 0) ||
+        appliedAdvancedFilter !== null));
   // 詳細フィルターがほかの所(チップの ×・applyState・すべてクリア)で変わったら、組み立ての画面の下書きを捨てます。
   useEffect(() => {
     advancedFilterDraftStore?.syncApplied(appliedAdvancedFilter);
@@ -7307,6 +7317,7 @@ export function useGridShell<T extends object>({
     dispatch,
     // 追加(1.19.0 / 複数の範囲): selectRanges が 2 つ以上を選べる表か。
     multiRangeSelection: multiRangeActive,
+    rangesPending: lazyHost?.rangesPending,
     // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
     cellSpans: engine.cellSpan,
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口。

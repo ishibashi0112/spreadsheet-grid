@@ -2,6 +2,7 @@
 //   接続(hooks/useColumnMenuController)と popover の描画部品で、シェルは元の位置で useColumnMenu を呼びます。
 //   機能セットに無い構成では代役が受け(available: false = 閉じたまま)、シェルは ⋮ ボタンもヘッダーの右クリックも
 //   出しません(右クリックはブラウザ標準のメニュー)。ツールパネルの「列」タブの可否は従来どおり enableColumnMenu で決まります。
+import { createColumnMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 import { useColumnMenuController } from '../hooks/useColumnMenuController';
 import { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { ColumnMenuPopover } from '../view/ColumnMenuPopover';
@@ -9,7 +10,7 @@ import type { ColumnMenuFeatureArgs, ColumnMenuFeatureResult, GridFeature, GridF
 
 const useColumnMenuFeature = <T extends object,>(args: ColumnMenuFeatureArgs<T>): ColumnMenuFeatureResult<T> => ({
   available: true,
-  ...useColumnMenuController<T>(args),
+  ...useColumnMenuController<T>(args, createColumnMenuController),
 });
 
 export const columnMenuFeature = {

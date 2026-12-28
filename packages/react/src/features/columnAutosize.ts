@@ -2,11 +2,12 @@
 //   autoSizeColumns prop)の機能です。中身は計測の時間分割ランナー(controllers/columnAutosizeRunner)の接続で、シェルは
 //   元の位置で useColumnAutosize を呼びます(中の hook の順番は従来どおり)。機能セットに無い構成では代役が受け、
 //   列メニューの 2 項目を出さず、境界のダブルクリックは通常のリサイズ、autoSizeColumns は false 扱いです。
+import { createColumnAutosizeRunner } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
 import { useColumnAutosizeRunner } from '../hooks/useColumnAutosizeRunner';
 import type { ColumnAutosizeFeatureArgs, ColumnAutosizeFeatureResult, GridFeature, GridFeatureParts } from './types';
 
 const useColumnAutosizeFeature = <T extends object,>(args: ColumnAutosizeFeatureArgs<T>): ColumnAutosizeFeatureResult<T> => {
-  const { isAutosizing, runAutosize } = useColumnAutosizeRunner<T>(args);
+  const { isAutosizing, runAutosize } = useColumnAutosizeRunner<T>(args, createColumnAutosizeRunner);
   return { available: true, isAutosizing, runAutosize };
 };
 

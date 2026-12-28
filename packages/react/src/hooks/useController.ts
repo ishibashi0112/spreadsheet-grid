@@ -8,7 +8,8 @@
 //   - レンダー中に読む値を持つコントローラは subscribe / getSnapshot を公開し、useSyncExternalStore で
 //     購読します。dispose を持つコントローラはアンマウントで呼びます。
 //   Solid 版は同じコントローラを onMount / createEffect / onCleanup で接続します。
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { createLateCommandQueue, type LateCommandQueue } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/lateCommandQueue';
 
 // 変更(React 18 対応 2026-10-28): 素の useLayoutEffect は React 18 の SSR(開発ビルド)で描くたびに警告を出すため、
 //   レイアウト effect が要る所はすべてこれを使います(React 19 は警告しない)。
@@ -58,22 +59,24 @@ export function useController<Args, C extends ControllerLike<Args>>(
 //   useFeaturePart と同じ)。前のコントローラは effect の片付けで dispose します。part が最初から変わらない(全部入り・/lite)
 //   なら useController と同じ動き(生成はマウント時に 1 回・update はレイアウト effect・dispose はアンマウント)で、hook の数と
 //   種類も part の有無で変わりません(入口 /lazy で部品が後から届いても hook の順番が崩れない)。
+// 後から届く部品から作るもの(コントローラ・控えを持つ関数)を 1 つだけ保ちます。part が替わったら、その描画の中で作り直します。
+export function useLateValue<P, V>(part: P | undefined, create: (part: P) => V): V | null {
+  const [state, setState] = useState(() => ({ part, value: part === undefined ? null : create(part) }));
+  if (state.part === part) {
+    return state.value;
+  }
+  const next = { part, value: part === undefined ? null : create(part) };
+  setState(next);
+  return next.value;
+}
+
 export function useLateController<P, Args, C extends ControllerLike<Args>>(
   part: P | undefined,
   create: (part: P) => C,
   args: Args,
   timing: ControllerUpdateTiming = 'layout',
 ): C | null {
-  const [state, setState] = useState(() => ({
-    part,
-    controller: part === undefined ? null : create(part),
-  }));
-  let controller = state.controller;
-  if (state.part !== part) {
-    const next = { part, controller: part === undefined ? null : create(part) };
-    setState(next);
-    controller = next.controller;
-  }
+  const controller = useLateValue(part, create);
   const useUpdateEffect = timing === 'passive' ? useEffect : useIsomorphicLayoutEffect;
   useUpdateEffect(() => {
     controller?.update(args);
@@ -85,3 +88,32 @@ export function useLateController<P, Args, C extends ControllerLike<Args>>(
   }, [controller]);
   return controller;
 }
+
+// 追加(/lazy の初回を軽くする 2026-12-28): useLateController のコントローラの状態を購読します。中身が届くまでは idle(モジュールの定数
+//   を渡す = 参照が変わらない)を返します。
+const subscribeNothing = () => () => undefined;
+
+export function useLateSnapshot<S>(
+  controller: { subscribe: (listener: () => void) => () => void; getSnapshot: () => S } | null,
+  idle: () => S,
+): S {
+  const getSnapshot = controller?.getSnapshot ?? idle;
+  return useSyncExternalStore(controller?.subscribe ?? subscribeNothing, getSnapshot, getSnapshot);
+}
+
+// 追加(/lazy の初回を軽くする 2026-12-28): 中身が届くまでに押された操作の控えです(core controllers/lateCommandQueue)。届いた描画の
+//   レイアウト effect で行います。コントローラの update(useLateController のレイアウト effect)の後に走るように、
+//   useLateController より後で呼びます。中身が最初からある構成(全部入り・/lite)では何も控えません。
+export function useLateCommandQueue<C>(controller: C | null): LateCommandQueue<C> {
+  const [queue] = useState(() => createLateCommandQueue<C>());
+  useIsomorphicLayoutEffect(() => {
+    if (controller !== null) {
+      queue.flush(controller);
+    }
+  }, [controller, queue]);
+  useEffect(() => queue.clear, [queue]);
+  return queue;
+}
+
+// 中身が届くまでの ref(どの要素にも付かない)。
+export const LATE_NULL_REF: { current: null } = { current: null };

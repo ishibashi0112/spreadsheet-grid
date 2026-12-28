@@ -8,12 +8,14 @@
 import { createMemo } from 'solid-js';
 import {
   createToolPanelController,
-  resolveActiveToolPanelTab,
-  resolveAvailableToolPanelTabs,
   type ToolPanelController,
   type ToolPanelLayout,
-  type ToolPanelTab,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
+import {
+  resolveActiveToolPanelTab,
+  resolveAvailableToolPanelTabs,
+  type ToolPanelTab,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/toolPanelTabs';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 

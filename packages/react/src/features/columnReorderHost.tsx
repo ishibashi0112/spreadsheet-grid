@@ -1,12 +1,17 @@
-// 追加(差し込み式 段階 2): 列ヘッダーのドラッグによる列の並べ替え(onColumnsChange があるときの grip / ドロップの縦線 /
-//   live 方式の columnDragMotion)の機能です。中身はシェル(GridShell.tsx)にあった節をそのまま移したもので、シェルは
-//   元の位置で useColumnReorder を呼びます(中の hook の順番はシェルにあったときと同じ)。機能セットに無い構成では
-//   代役(grip を出さない = onColumnsChange が無いときと同じ見出し、縦線も描かない)が受けます。
+// 分離(/lazy の初回を軽くする 2026-12-28): 列の並べ替えの hook の本体です。全部入りと /lite は中身(列ヘッダーのドラッグの
+//   コントローラ)を最初から渡し、/lazy は中身が届くまで undefined のまま同じ hook を呼びます(掴み手の場所だけを出し、
+//   押しても何も起きない。届いたときに見出しがずれないようにするため)。
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
-import { useColumnHeaderDragController } from '../hooks/useColumnHeaderDragController';
-import type { ColumnReorderFeatureArgs, ColumnReorderFeatureResult, GridFeature, GridFeatureParts } from './types';
+import {
+  useColumnHeaderDragController,
+  type CreateColumnHeaderDragController,
+} from '../hooks/useColumnHeaderDragController';
+import type { ColumnReorderFeatureArgs, ColumnReorderFeatureResult } from './types';
 
-const useColumnReorderFeature = <T extends object,>(args: ColumnReorderFeatureArgs<T>): ColumnReorderFeatureResult<T> => {
+export const useColumnReorderHost = <T extends object,>(
+  args: ColumnReorderFeatureArgs<T>,
+  create: CreateColumnHeaderDragController | undefined,
+): ColumnReorderFeatureResult<T> => {
   // 追加(13-B3-2): ヘッダー D&D 並べ替え controller(ドロップインジケータ ref + 安定ハンドラ)。
   //   enabled は controlled columns(onColumnsChange あり)のときだけ true。
   const {
@@ -18,7 +23,7 @@ const useColumnReorderFeature = <T extends object,>(args: ColumnReorderFeatureAr
     applyReorderSettle,
     // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出しの掴み手。
     onColumnGroupDragHandlePointerDown,
-  } = useColumnHeaderDragController<T>(args);
+  } = useColumnHeaderDragController<T>(args, create);
 
   // 追加(案A): 列レイアウト確定(並べ替え commit を含む)後に settle アニメを発火します。
   //   applyReorderSettle は「直前のドラッグが same-pane 並べ替えで armed のとき」だけ動き、
@@ -44,7 +49,3 @@ const useColumnReorderFeature = <T extends object,>(args: ColumnReorderFeatureAr
     ),
   };
 };
-
-export const columnReorderFeature = {
-  useColumnReorder: useColumnReorderFeature,
-} satisfies GridFeatureParts<'columnReorder'> as unknown as GridFeature<'columnReorder'>;

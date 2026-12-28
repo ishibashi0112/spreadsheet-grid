@@ -2,6 +2,7 @@
 //   ボタン / 右クリックからの open、同じボタン再押下でのトグル close、タッチは click で確定、
 //   外側 pointerdown / Escape で close、アンカーが DOM から消えたら close を検証します。
 // @vitest-environment jsdom
+import { createColumnMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { MouseEvent, PointerEvent } from 'react';
@@ -53,7 +54,7 @@ const setup = (enableColumnMenu = true) => {
   document.body.appendChild(root);
   const gridRootRef = { current: root };
   const view = renderHook(() =>
-    useColumnMenuController<Row>({ visibleColumns: columns, enableColumnMenu, gridRootRef }),
+    useColumnMenuController<Row>({ visibleColumns: columns, enableColumnMenu, gridRootRef }, createColumnMenuController),
   );
   return { ...view, root };
 };

@@ -19,6 +19,10 @@ export type LazyHostState = {
   findPending?: boolean | undefined;
   // 行が無い間に出す骨組みの行の数。
   placeholderRows?: number | undefined;
+  // 追加(2026-12-28): フィルターが届いていない(絞り込みが掛かっていれば、表は読み込み中として扱う)。
+  filterPending?: boolean | undefined;
+  // 追加(2026-12-28): 複数の範囲が届いていない(selectRanges を控える)。
+  rangesPending?: boolean | undefined;
 };
 
 export type FeatureSwap = {
@@ -34,6 +38,7 @@ export type FeatureSwap = {
     features: object,
     // 今の検索の状態(ハンドルの引数の find)。
     readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
+    readRangesPending?: () => boolean,
   ) => GuardedHandle<H>;
 };
 
@@ -108,6 +113,7 @@ export const featureSwap: FeatureSwap = {
     handle: H,
     features: object,
     readFind: () => { enabled?: boolean | undefined; pending?: boolean | undefined } | undefined,
+    readRangesPending: () => boolean = () => false,
   ): GuardedHandle<H> => {
     const guarded = { ...handle } as Record<string, unknown>;
     const parts = features as Record<string, unknown>;
@@ -134,9 +140,39 @@ export const featureSwap: FeatureSwap = {
         };
       }
     }
+    // 追加(2026-12-28): 複数の範囲が届く前の selectRanges は、まず最後の範囲だけを選び、届いたら全部を選び直します(その間に
+    //   選択が変わっていたら何もしない)。
+    type RangesHandle = { selectRanges?: (ranges: readonly unknown[], options?: unknown) => void; getSelectionRanges?: () => unknown };
+    const ranges = handle as RangesHandle;
+    const readRanges = () => JSON.stringify(ranges.getSelectionRanges?.());
+    let queuedRanges: { args: [readonly unknown[], unknown?]; selected: string } | null = null;
+    if (ranges.selectRanges !== undefined) {
+      guarded.selectRanges = (...args: [readonly unknown[], unknown?]) => {
+        queuedRanges = null;
+        if (args[0].length < 2 || !readRangesPending()) {
+          ranges.selectRanges?.(...args);
+          return;
+        }
+        ranges.selectRanges?.(args[0].slice(-1), args[1]);
+        queuedRanges = { args, selected: readRanges() };
+      };
+    }
+    const flushRanges = () => {
+      if (queuedRanges === null || readRangesPending()) {
+        return;
+      }
+      const { args, selected } = queuedRanges;
+      queuedRanges = null;
+      if (readRanges() === selected) {
+        ranges.selectRanges?.(...args);
+      }
+    };
     return {
       handle: guarded as H,
       flush: () => {
+        if (queuedRanges !== null) {
+          queueMicrotask(flushRanges);
+        }
         if (queuedFind === null) {
           return;
         }

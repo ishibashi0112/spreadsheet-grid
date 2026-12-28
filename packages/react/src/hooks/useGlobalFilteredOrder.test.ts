@@ -15,6 +15,9 @@
 //   揺らぎに依存しません。中断 / stale 排除は useDeferredValue の遅延に依存しない経路
 //   (rows / baseOrder の即時変化・unmount)で検証します。
 // @vitest-environment jsdom
+import { createGlobalFilteredOrderRunner } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/globalFilteredOrder';
+import { resolveSyncGlobalFilteredOrder } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/globalFilteredOrder';
+import { selectGlobalFilteredOrderResult } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/globalFilteredOrder';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // yieldToMain をゲート化します。run() は await yieldToMain() でここに溜まり、テストが flushYield で
@@ -84,6 +87,13 @@ const flushYield = async (): Promise<void> => {
   });
 };
 
+// 中身(features/filtering が渡すものと同じ)。
+const parts = {
+  createRunner: createGlobalFilteredOrderRunner,
+  resolveSync: resolveSyncGlobalFilteredOrder,
+  selectResult: selectGlobalFilteredOrderResult,
+};
+
 describe('useGlobalFilteredOrder - 同期経路(従来挙動・チラつきなし)', () => {
   it('空文字は idle で baseOrder を返し、非同期 run を起こさない', () => {
     const rows = makeRows(SYNC_N);
@@ -95,7 +105,7 @@ describe('useGlobalFilteredOrder - 同期経路(従来挙動・チラつきな�
         columns,
         globalText: '   ',
         enabled: true,
-      }),
+      }, parts),
     );
     expect(result.current.status).toBe('idle');
     expect(result.current.order).toBe(baseOrder);
@@ -113,7 +123,7 @@ describe('useGlobalFilteredOrder - 同期経路(従来挙動・チラつきな�
         columns,
         globalText: 'aaa',
         enabled: false,
-      }),
+      }, parts),
     );
     expect(result.current.status).toBe('idle');
     expect(result.current.order).toBe(baseOrder);
@@ -130,7 +140,7 @@ describe('useGlobalFilteredOrder - 同期経路(従来挙動・チラつきな�
         columns,
         globalText: 'aaa',
         enabled: true,
-      }),
+      }, parts),
     );
     expect(result.current.status).toBe('ready');
     expect(pendingYields.length).toBe(0);
@@ -149,7 +159,7 @@ describe('useGlobalFilteredOrder - 同期経路(従来挙動・チラつきな�
         columns,
         globalText: 'aaa',
         enabled: true,
-      }),
+      }, parts),
     );
     expect(result.current.status).toBe('ready');
     expect(pendingYields.length).toBe(0);
@@ -167,7 +177,7 @@ describe('useGlobalFilteredOrder - 非同期経路(大規模・時間分割)', (
         columns,
         globalText: 'aaa',
         enabled: true,
-      }),
+      }, parts),
     );
 
     // 初期は filtering。order は前回確定(初期は baseOrder)を表示します。
@@ -207,7 +217,7 @@ describe('useGlobalFilteredOrder - 非同期経路(大規模・時間分割)', (
         columns,
         globalText: 'aaa',
         enabled: true,
-      }),
+      }, parts),
     );
     expect(result.current.status).toBe('filtering');
     const orderRef = result.current.order;
@@ -229,7 +239,7 @@ describe('useGlobalFilteredOrder - 中断 / stale 排除', () => {
         columns,
         globalText: 'aaa',
         enabled: true,
-      }),
+      }, parts),
     );
     expect(result.current.status).toBe('filtering');
     await flushYield(); // in-flight
@@ -242,7 +252,7 @@ describe('useGlobalFilteredOrder - 中断 / stale 排除', () => {
     const rows1 = makeUniform(ASYNC_N, 'aaa'); // 'aaa' は全行一致(旧 run の結果は全件)
     const baseOrder1 = createSourceOrder(rows1.length);
     const { result, rerender } = renderHook(
-      (props: HookArgs) => useGlobalFilteredOrder(props),
+      (props: HookArgs) => useGlobalFilteredOrder(props, parts),
       {
         initialProps: {
           rows: rows1,

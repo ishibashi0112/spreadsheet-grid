@@ -46,15 +46,16 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   rowDrag: () => import('./features/rowDrag').then((module) => module.rowDragFeature),
   contextMenu: () => import('./features/contextMenu').then((module) => module.contextMenuFeature),
   serverSide: () => import('./features/serverSide').then((module) => module.serverSideFeature),
-  toolPanel: () => import('./features/late/toolPanel').then((module) => module.toolPanelLate as never),
+  // 追加(2026-12-28): 書かなくても効く 9 つの機能(器は features/lazyHosts)。
+  toolPanel: () => import('./features/toolPanel').then((module) => module.toolPanelFeature),
   excelShortcuts: () => import('./features/excelShortcuts').then((module) => module.excelShortcutsFeature),
   multiRangeSelection: () => import('./features/multiRangeSelection').then((module) => module.multiRangeSelectionFeature),
   motionExtras: () => import('./features/motionExtras').then((module) => module.motionExtrasFeature),
-  filtering: () => import('./features/late/filtering').then((module) => module.filteringLate as never),
-  columnMenu: () => import('./features/late/columnMenu').then((module) => module.columnMenuLate as never),
-  columnAutosize: () => import('./features/late/columnAutosize').then((module) => module.columnAutosizeLate as never),
-  columnReorder: () => import('./features/late/columnReorder').then((module) => module.columnReorderLate as never),
-  selectionAggregates: () => import('./features/late/selectionAggregates').then((module) => module.selectionAggregatesLate as never),
+  filtering: () => import('./features/filteringLate').then((module) => module.filteringLateFeature),
+  columnMenu: () => import('./features/columnMenu').then((module) => module.columnMenuFeature),
+  columnAutosize: () => import('./features/columnAutosize').then((module) => module.columnAutosizeFeature),
+  columnReorder: () => import('./features/columnReorder').then((module) => module.columnReorderFeature),
+  selectionAggregates: () => import('./features/selectionAggregates').then((module) => module.selectionAggregatesFeature),
 };
 
 export const featureLoader = /* @__PURE__ */ createLazyFeatureLoader<LazyFeatureName, unknown>(FEATURE_LOADERS);

@@ -15,6 +15,8 @@
 //   FM-1 共存テスト(suppressEscape 委譲 / alliedRef outside-close)は統合 controller へ
 //   引き継いでいます(共存拡張はどのタブ表示中でも効くパネル全体の性質になりました)。
 // @vitest-environment jsdom
+import { createColumnMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
+import { createToolPanelController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   render,
@@ -164,7 +166,7 @@ describe('POP-KEY: 3 controller の keydown は capture 登録(第 3 引数 true
         visibleColumns: [column],
         enableColumnMenu: true,
         gridRootRef: makeGridRootRef(),
-      }),
+      }, createColumnMenuController),
     );
     const fakeContextMenuEvent = {
       preventDefault: () => {},
@@ -178,7 +180,7 @@ describe('POP-KEY: 3 controller の keydown は capture 登録(第 3 引数 true
     expectCaptureRegistration(addSpy, removeSpy, unmount);
   });
 
-  it('useToolPanelController(旧 ColumnChooser / SortManagement / FilterManagement の統合)', () => {
+  it('useToolPanelController(旧 ColumnChooser / SortManagement / FilterManagement の統合, createToolPanelController)', () => {
     const addSpy = vi.spyOn(window, 'addEventListener');
     const removeSpy = vi.spyOn(window, 'removeEventListener');
     const { result, unmount } = renderHook(() =>
@@ -187,7 +189,7 @@ describe('POP-KEY: 3 controller の keydown は capture 登録(第 3 引数 true
         canUseColumnsTab: true,
         canUseSortTab: true,
         gridRootRef: makeGridRootRef(),
-      }),
+      }, createToolPanelController),
     );
     act(() => {
       result.current.openToolPanel('filter');
@@ -212,7 +214,7 @@ describe('FM-1(UP-1): 統合ツールパネルとフィルター popover の共�
           gridRootRef: makeGridRootRef(),
           suppressEscape,
           onSuppressedEscape,
-        }),
+        }, createToolPanelController),
       { initialProps: { suppressEscape: true } },
     );
     act(() => {
@@ -249,7 +251,7 @@ describe('FM-1(UP-1): 統合ツールパネルとフィルター popover の共�
           canUseSortTab: true,
           gridRootRef: makeGridRootRef(),
           alliedRef: { current: allied },
-        }),
+        }, createToolPanelController),
       );
       act(() => {
         result.current.openToolPanel('filter');

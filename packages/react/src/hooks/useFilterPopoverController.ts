@@ -1,14 +1,15 @@
 // 変更(非依存化 ③-16): 本体は controllers/filterPopoverController.ts(React 非依存)へ移設し、本 hook は
 //   useController で最新 args を渡し、useSyncExternalStore で開閉状態 / ドラフト / 配置を購読する薄い
 //   アダプタです。開いている列(openedFilterColumn)は純関数を useMemo で呼びます。返り値の形は従来どおり。
-import { useMemo, useSyncExternalStore, type RefObject } from 'react';
+import { useCallback, useMemo, type RefObject } from 'react';
 import type { ColumnFilterUiType, ColumnFilterValue, GridColumn } from '../model/gridTypes';
-import {
+import type {
   createFilterPopoverController,
+  FilterPopoverController,
+  FilterPopoverLayout,
   resolveOpenedFilterColumn,
-  type FilterPopoverLayout,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
-import { useController } from './useController';
+import { LATE_NULL_REF, useLateCommandQueue, useLateController, useLateSnapshot } from './useController';
 
 export type { FilterPopoverLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
 
@@ -24,41 +25,58 @@ type UseFilterPopoverControllerArgs<T extends object> = {
   resolveFilterConditions?: (column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2;
 };
 
-export const useFilterPopoverController = <T extends object,>(args: UseFilterPopoverControllerArgs<T>) => {
-  const controller = useController(() => createFilterPopoverController<T>(), args);
-  const snapshot = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-    controller.getSnapshot,
+// 変更(/lazy の初回を軽くする 2026-12-28): コントローラと「開いている列」の関数を引数で受けます(hooks/useColumnMenuController の
+//   説明を参照)。届く前に開いたら控えて、届いたら開きます。
+export type FilterPopoverParts = {
+  createPopover: typeof createFilterPopoverController;
+  resolveOpenedColumn: typeof resolveOpenedFilterColumn;
+};
+
+const IDLE: ReturnType<FilterPopoverController<object>['getSnapshot']> = { state: null, layout: null };
+const getIdle = () => IDLE;
+const noop = () => undefined;
+
+export const useFilterPopoverController = <T extends object,>(
+  args: UseFilterPopoverControllerArgs<T>,
+  parts: FilterPopoverParts | undefined,
+) => {
+  const controller = useLateController(parts, (part) => part.createPopover<T>(), args);
+  const snapshot = useLateSnapshot(controller, getIdle);
+  const queue = useLateCommandQueue(controller);
+  const openLater = useCallback(
+    (column: GridColumn<T>) => {
+      queue.push((late) => late.open(column));
+    },
+    [queue],
   );
   const { visibleColumns } = args;
   const filterPopoverState = snapshot.state;
   const openedFilterColumn = useMemo(
-    () => resolveOpenedFilterColumn(visibleColumns, filterPopoverState),
-    [visibleColumns, filterPopoverState],
+    () => (parts === undefined ? null : parts.resolveOpenedColumn(visibleColumns, filterPopoverState)),
+    [parts, visibleColumns, filterPopoverState],
   );
   const filterPopoverLayout: FilterPopoverLayout | null = snapshot.layout;
   return {
     filterPopoverState,
     filterPopoverLayout,
-    filterPopoverRef: controller.panelRef,
-    filterTextInputRef: controller.textInputRef,
-    filterSelectRef: controller.selectRef,
+    filterPopoverRef: controller?.panelRef ?? LATE_NULL_REF,
+    filterTextInputRef: controller?.textInputRef ?? LATE_NULL_REF,
+    filterSelectRef: controller?.selectRef ?? LATE_NULL_REF,
     isFilterPopoverOpen: filterPopoverState !== null,
     openedFilterColumn,
     openedFilterType: filterPopoverState?.filterType ?? null,
-    openColumnFilterPopover: controller.open,
-    closeColumnFilterPopover: controller.close,
-    updateFilterPopoverDraft: controller.updateDraft,
-    updateFilterPopoverNumberDraft: controller.updateNumberDraft,
-    updateFilterPopoverTextDraft: controller.updateTextDraft,
-    updateFilterPopoverDateDraft: controller.updateDateDraft,
+    openColumnFilterPopover: controller?.open ?? openLater,
+    closeColumnFilterPopover: controller?.close ?? queue.clear,
+    updateFilterPopoverDraft: controller?.updateDraft ?? noop,
+    updateFilterPopoverNumberDraft: controller?.updateNumberDraft ?? noop,
+    updateFilterPopoverTextDraft: controller?.updateTextDraft ?? noop,
+    updateFilterPopoverDateDraft: controller?.updateDateDraft ?? noop,
     // 追加(1.17.0 / 2 つの条件)
-    updateFilterPopoverSecondDraft: controller.updateSecondDraft,
-    patchFilterPopoverDrafts: controller.patchDrafts,
+    updateFilterPopoverSecondDraft: controller?.updateSecondDraft ?? noop,
+    patchFilterPopoverDrafts: controller?.patchDrafts ?? noop,
     // 追加(2.5.0 / 列の自前のフィルター画面)
-    updateFilterPopoverCustomDraft: controller.updateCustomDraft,
-    readFilterPopoverSnapshot: controller.getSnapshot,
+    updateFilterPopoverCustomDraft: controller?.updateCustomDraft ?? noop,
+    readFilterPopoverSnapshot: controller?.getSnapshot ?? getIdle,
   };
 };
 

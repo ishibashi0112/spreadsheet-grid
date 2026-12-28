@@ -3,12 +3,8 @@
 //   可用性変化による自動クローズ(リスナーの付け外し)を固定します。
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  createToolPanelController,
-  resolveActiveToolPanelTab,
-  resolveAvailableToolPanelTabs,
-  resolveToolPanelVerticalPlacement,
-} from './toolPanelController';
+import { resolveActiveToolPanelTab, resolveAvailableToolPanelTabs } from '../logic/toolPanelTabs';
+import { createToolPanelController, resolveToolPanelVerticalPlacement } from './toolPanelController';
 
 beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 1);
