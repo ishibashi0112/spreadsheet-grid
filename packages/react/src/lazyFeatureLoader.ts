@@ -46,6 +46,16 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   rowDrag: () => import('./features/rowDrag').then((module) => module.rowDragFeature),
   contextMenu: () => import('./features/contextMenu').then((module) => module.contextMenuFeature),
   serverSide: () => import('./features/serverSide').then((module) => module.serverSideFeature),
+  // 追加(2026-12-28): 書かなくても効く 9 つの機能(器は features/lazyHosts)。
+  toolPanel: () => import('./features/toolPanel').then((module) => module.toolPanelFeature),
+  excelShortcuts: () => import('./features/excelShortcuts').then((module) => module.excelShortcutsFeature),
+  multiRangeSelection: () => import('./features/multiRangeSelection').then((module) => module.multiRangeSelectionFeature),
+  motionExtras: () => import('./features/motionExtras').then((module) => module.motionExtrasFeature),
+  filtering: () => import('./features/filteringLate').then((module) => module.filteringLateFeature),
+  columnMenu: () => import('./features/columnMenu').then((module) => module.columnMenuFeature),
+  columnAutosize: () => import('./features/columnAutosize').then((module) => module.columnAutosizeFeature),
+  columnReorder: () => import('./features/columnReorder').then((module) => module.columnReorderFeature),
+  selectionAggregates: () => import('./features/selectionAggregates').then((module) => module.selectionAggregatesFeature),
 };
 
 export const featureLoader = /* @__PURE__ */ createLazyFeatureLoader<LazyFeatureName, unknown>(FEATURE_LOADERS);

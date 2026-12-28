@@ -3,6 +3,7 @@
 //   それぞれ元の位置で useToolPanel / useToolPanelViews を呼びます(hook の順番は従来どおり)。機能セットに無い構成では
 //   代役が受け(available: false = 閉じたまま、部品は読み込まない)、シェルはパネルを開く入口(列メニューの「並び替えを
 //   管理…」「フィルターを管理…」「列の表示」/ 既定の上部バーの Filters チップ)を出しません。
+import { createToolPanelController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
 import { useToolPanelController } from '../hooks/useToolPanelController';
 import { toolPanelModule, useLazyModule } from '../view/lazyPopups';
 import type { UseLazyModuleOptions } from '../view/lazyPopups';
@@ -10,7 +11,7 @@ import type { GridFeature, GridFeatureParts, ToolPanelFeatureArgs, ToolPanelFeat
 
 const useToolPanelFeature = (args: ToolPanelFeatureArgs): ToolPanelFeatureResult => ({
   available: true,
-  ...useToolPanelController(args),
+  ...useToolPanelController(args, createToolPanelController),
 });
 
 const useToolPanelViewsFeature = (options: UseLazyModuleOptions) => useLazyModule(toolPanelModule, options);

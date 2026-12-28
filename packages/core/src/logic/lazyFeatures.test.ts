@@ -9,11 +9,18 @@ import {
   resolveLazyFeatureWait,
   resolveLazyPlaceholderRowCount,
   resolveNeededLazyFeatures,
+  type LazyFeatureName,
   type LazyFeatureNeedProps,
 } from './lazyFeatures';
 
 const base: LazyFeatureNeedProps = { columns: [{}] };
-const needs = (props: Partial<LazyFeatureNeedProps>) => resolveNeededLazyFeatures({ ...base, ...props });
+// 書かなくても効く 9 つの機能(下の「切った props があるときだけ読まない」で確かめる)は除いて比べる。
+const DEFAULT_ON: readonly LazyFeatureName[] = [
+  'excelShortcuts', 'multiRangeSelection', 'motionExtras', 'filtering', 'columnMenu', 'columnAutosize',
+  'columnReorder', 'selectionAggregates', 'toolPanel',
+];
+const needs = (props: Partial<LazyFeatureNeedProps>) =>
+  resolveNeededLazyFeatures({ ...base, ...props }).filter((name) => !DEFAULT_ON.includes(name));
 
 describe('resolveNeededLazyFeatures', () => {
   it('何も書かない表は後から読む機能を使わない', () => {
@@ -147,28 +154,57 @@ describe('待ち方と読み直し', () => {
   });
 
   it('最初の描画に関係しない機能だけなら待たず、エディタの機能の間だけ編集を始めさせない', () => {
-    expect(resolveLazyFeatureWait([])).toEqual({ blocked: false, editPaused: false, findPending: false });
-    expect(resolveLazyFeatureWait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'touch', 'print'])).toEqual({
-      blocked: false,
-      editPaused: false,
-      findPending: true,
-    });
-    expect(resolveLazyFeatureWait(['find', 'dateTimeEditors'])).toEqual({
-      blocked: false,
-      editPaused: true,
-      findPending: true,
-    });
-    expect(resolveLazyFeatureWait(['findReplace']).findPending).toBe(true);
-    expect(resolveLazyFeatureWait(['selectSearch', 'totalRow'])).toEqual({
-      blocked: true,
-      editPaused: true,
-      findPending: false,
-    });
-    expect(resolveLazyFeatureWait(['multiSelect'])).toEqual({
-      blocked: true,
-      editPaused: false,
-      findPending: false,
-    });
+    const wait = (names: LazyFeatureName[], props: Partial<LazyFeatureNeedProps> = {}) =>
+      Object.entries(resolveLazyFeatureWait(names, { columns: [], ...props }))
+        .filter(([, value]) => value)
+        .map(([key]) => key);
+    expect(wait([])).toEqual([]);
+    expect(wait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'touch', 'print'])).toEqual(['findPending']);
+    expect(wait(['find', 'dateTimeEditors'])).toEqual(['editPaused', 'findPending']);
+    expect(wait(['findReplace'])).toEqual(['findPending']);
+    expect(wait(['selectSearch', 'totalRow'])).toEqual(['blocked', 'editPaused']);
+    expect(wait(['multiSelect'])).toEqual(['blocked']);
+    // 追加(2026-12-28): 書かなくても効く 9 つの機能は待たない。最初の描画に出る使い方のときだけ待つ。
+    expect(
+      wait(['excelShortcuts', 'motionExtras', 'columnMenu', 'columnReorder', 'selectionAggregates', 'toolPanel', 'columnAutosize']),
+    ).toEqual([]);
+    expect(wait(['multiRangeSelection'])).toEqual(['rangesPending']);
+    expect(wait(['columnAutosize'], { autoSizeColumns: 'onDataLoaded' })).toEqual(['blocked']);
+    const empty = { filters: { globalText: '', columnFilters: {}, advancedFilter: null } };
+    expect(wait(['filtering'], { initialState: empty })).toEqual(['filterPending']);
+    for (const props of [
+      { initialState: { filters: { globalText: 'a' } } },
+      { initialState: { filters: { columnFilters: { name: { kind: 'text' } } } } },
+      { initialState: { filters: { advancedFilter: { join: 'and', items: [] } } } },
+      { headerFilters: true },
+      { showFilterChipBar: true },
+    ]) {
+      expect(wait(['filtering'], props)).toEqual(['blocked', 'filterPending']);
+    }
+  });
+
+  it('書かなくても効く 9 つの機能は、切った props があるときだけ読まない', () => {
+    const dropped = (props: Partial<LazyFeatureNeedProps>) => {
+      const needed = resolveNeededLazyFeatures({ columns: [], onColumnsChange: () => {}, ...props });
+      return DEFAULT_ON.filter((name) => !needed.includes(name));
+    };
+    expect(dropped({})).toEqual([]);
+    expect(dropped({ onColumnsChange: undefined })).toEqual(['columnReorder']);
+    expect(dropped({ excelShortcuts: false })).toEqual(['excelShortcuts']);
+    expect(dropped({ multiRangeSelection: false })).toEqual(['multiRangeSelection']);
+    expect(dropped({ enableRangeSelection: false })).toEqual(['multiRangeSelection']);
+    expect(dropped({ enableColumnFilter: false })).toEqual([]);
+    expect(dropped({ enableColumnFilter: false, enableGlobalFilter: false })).toEqual(['filtering']);
+    expect(dropped({ enableColumnMenu: false })).toEqual(['columnMenu']);
+    expect(dropped({ enableColumnMenu: false, enableColumnResize: false })).toEqual(['columnMenu', 'columnAutosize']);
+    expect(dropped({ enableColumnMenu: false, enableColumnResize: false, columns: [{ resizable: true }] })).toEqual(['columnMenu']);
+    expect(dropped({ enableColumnMenu: false, enableColumnFilter: false, enableSorting: false })).toEqual(['columnMenu', 'toolPanel']);
+    expect(dropped({ showSelectionAggregates: false })).toEqual(['selectionAggregates']);
+    expect(dropped({ showBottomBar: false })).toEqual(['selectionAggregates']);
+    expect(dropped({ showBottomBar: false, renderTopBar: () => null })).toEqual([]);
+    expect(dropped({ showCopyRange: false })).toEqual(['motionExtras']);
+    expect(dropped({ showCopyRange: false, hoverHighlight: 'cross' })).toEqual([]);
+    expect(dropped({ showCopyRange: false, highlightChanges: true })).toEqual([]);
   });
 
   it('骨組みの行の数は、出す行の数(ページ送りならページの大きさまで)。分からないときは undefined', () => {
@@ -249,6 +285,38 @@ describe('LAZY_FEATURE_METHODS と guardHandle', () => {
     find.pending = false;
     await settle();
     expect(openFind).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  // 追加(2026-12-28): 複数の範囲を読んでいる間の selectRanges は、最後の範囲を選んでおき、届いたら全部を選び直す。
+  it('届く前の selectRanges は届いた後に全部を選ぶ。その間に選択が変わっていたら何もしない', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let selected: readonly unknown[] = [];
+    let pending = true;
+    const selectRanges = vi.fn<(ranges: readonly unknown[], options?: unknown) => void>((ranges) => {
+      selected = ranges;
+    });
+    const target = { selectRanges, getSelectionRanges: () => selected };
+    const { handle, flush } = featureSwap.guardHandle(target, {}, () => undefined, () => ({ rangesPending: pending }));
+    const settle = async () => {
+      flush();
+      await Promise.resolve();
+    };
+    handle.selectRanges(['a', 'b'], { scroll: true });
+    expect(selected).toEqual(['b']);
+    await settle();
+    expect(selected).toEqual(['b']);
+    pending = false;
+    await settle();
+    expect(selected).toEqual(['a', 'b']);
+    expect(selectRanges).toHaveBeenLastCalledWith(['a', 'b'], { scroll: true });
+    pending = true;
+    handle.selectRanges(['a', 'b']);
+    selected = ['c'];
+    pending = false;
+    await settle();
+    expect(selected).toEqual(['c']);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

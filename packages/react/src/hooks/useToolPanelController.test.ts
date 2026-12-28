@@ -2,6 +2,7 @@
 //   タブの可用性による解決、open(既開時のフラッシュ)/ close、移動(ドラッグ位置の clamp と維持)、
 //   外側 pointerdown(allied 要素は除外)/ Escape(抑止時は onSuppressedEscape)を検証します。
 // @vitest-environment jsdom
+import { createToolPanelController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { useToolPanelController } from './useToolPanelController';
@@ -36,7 +37,7 @@ const setup = (flags: Flags = {}) => {
         alliedRef: { current: allied },
         suppressEscape: p.suppressEscape ?? false,
         onSuppressedEscape,
-      }),
+      }, createToolPanelController),
     { initialProps: flags },
   );
   return { ...view, root, allied, onSuppressedEscape };

@@ -3,12 +3,12 @@
 //   アダプタです。開いている列(openedFilterColumn)は純関数を useMemo で呼びます。返り値の形は従来どおり。
 import { useMemo, useSyncExternalStore, type RefObject } from 'react';
 import type { ColumnFilterUiType, ColumnFilterValue, GridColumn } from '../model/gridTypes';
-import {
+import type {
   createFilterPopoverController,
+  FilterPopoverLayout,
   resolveOpenedFilterColumn,
-  type FilterPopoverLayout,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
-import { useController } from './useController';
+import { useLateController } from './useController';
 
 export type { FilterPopoverLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
 
@@ -24,18 +24,24 @@ type UseFilterPopoverControllerArgs<T extends object> = {
   resolveFilterConditions?: (column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2;
 };
 
-export const useFilterPopoverController = <T extends object,>(args: UseFilterPopoverControllerArgs<T>) => {
-  const controller = useController(() => createFilterPopoverController<T>(), args);
-  const snapshot = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-    controller.getSnapshot,
-  );
+// 変更(/lazy の初回を軽くする 2026-12-28): コントローラと「開いている列」の関数を引数で受けます(hooks/useColumnMenuController の
+//   説明を参照)。届く前に開いた分の控えは features/lazyHosts が持ちます(/lazy だけ)。
+export type FilterPopoverParts = {
+  createPopover: typeof createFilterPopoverController;
+  resolveOpenedColumn: typeof resolveOpenedFilterColumn;
+};
+
+export const useFilterPopoverController = <T extends object,>(
+  args: UseFilterPopoverControllerArgs<T>,
+  parts: FilterPopoverParts,
+) => {
+  const controller = useLateController(parts, (part) => part.createPopover<T>(), args);
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { visibleColumns } = args;
   const filterPopoverState = snapshot.state;
   const openedFilterColumn = useMemo(
-    () => resolveOpenedFilterColumn(visibleColumns, filterPopoverState),
-    [visibleColumns, filterPopoverState],
+    () => parts.resolveOpenedColumn(visibleColumns, filterPopoverState),
+    [parts, visibleColumns, filterPopoverState],
   );
   const filterPopoverLayout: FilterPopoverLayout | null = snapshot.layout;
   return {

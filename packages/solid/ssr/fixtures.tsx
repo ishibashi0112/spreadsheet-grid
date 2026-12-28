@@ -152,10 +152,26 @@ export const fixtures: Record<string, () => JSX.Element> = {
   styleDisplay: () => <StyleDisplay />,
   // ツリーデータ(1.9.0。木の行の深さ・開閉と字下げもサーバーで描く)。
   treeData: () => <TreeData />,
-  // 追加(後から読む入口 段 6): 入口 /lazy で後から読む機能が要らない表(最初から入れておく 10 の機能だけ)。全部入りと同じく
+  // 追加(後から読む入口 段 6): 入口 /lazy で最初の描画に効く機能を使わない表。全部入りと同じく
   //   サーバーが行を描き、ハイドレーションはサーバーの要素を使う。
   //   (base の列は条件付き書式と日付のカレンダーのエディタ = 後から読む機能を使うので、それを外した列で描く。)
   lazyPlain: () => (
+    <LazySpreadsheetGrid
+      {...base}
+      columns={[
+        { key: 'name', title: '名前', width: 160, filterType: 'text', editor: { type: 'text' } },
+        { key: 'qty', title: '数量', width: 100, filterType: 'number' },
+        { key: 'day', title: '日付', width: 120, filterType: 'dateSet' },
+        { key: 'status', title: '状態', width: 120, filterType: 'set' },
+      ]}
+      enableColumnFilter
+      enableGlobalFilter
+      enableColumnMenu
+      initialState={{ sort: [{ columnKey: 'qty', direction: 'desc' }] }}
+    />
+  ),
+  // 追加(/lazy の初回を軽くする): 初めから絞り込みのある表。フィルターの機能が届くまで行を出せないので、サーバーは骨組みを描く。
+  lazyFiltered: () => (
     <LazySpreadsheetGrid
       {...base}
       columns={[

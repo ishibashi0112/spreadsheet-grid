@@ -20,6 +20,10 @@ export type GridFeatureSource = {
   editPaused: () => LazyHostState['editPaused'];
   // 検索の機能を読んでいる間か(その間の openFind() は届いたら開く)。
   findPending: () => LazyHostState['findPending'];
+  // 追加(/lazy の初回を軽くする 2026-12-28): 列フィルターなどの絞り込みの機能を読んでいる間か(その間に絞り込みが掛かったら、
+  //   届くまで読み込み中にする)・複数の範囲の機能を読んでいる間か(その間の selectRanges は届いたら選び直す)。
+  filterPending: () => LazyHostState['filterPending'];
+  rangesPending: () => LazyHostState['rangesPending'];
 };
 
 // 作るのは memo の計算の中です(作ったものの effect や片付けはその memo が持ち、部品が替わると前のものを片付けてから作り直す。

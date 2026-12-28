@@ -11,11 +11,12 @@
 //     - useFilterManagement: 適用中フィルターの一覧 / 「フィルターを追加」の候補列(ツールパネルのフィルタータブと
 //       フィルターチップバーで共用)と、対象列へ横スクロールしてポップオーバーを開くジャンプ。
 //     - FilterChipBar: フィルターチップバー(showFilterChipBar)。
+//   変更(/lazy の初回を軽くする 2026-12-28): order / popover / management の hook の本体は features/filteringHost へ移し、ここからは
+//   中身(FilteringParts)を渡します(/lazy は届くまで中身なしで同じ hook を呼ぶ)。
 //   機能セットに無い構成では enableColumnFilter / enableGlobalFilter を false として扱い(createSpreadsheetGrid)、
 //   行は絞り込みません(代役の useFilterOrder は baseOrder をそのまま返し、ポップオーバーは開かない)。
 import { ownValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/ownValue';
-import { findCardListAnchor } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/cardListAnchor';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { createColumnFilterStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/columnFilterStage';
 import {
   createFilterPopoverCommands,
@@ -57,191 +58,35 @@ import {
   warnIgnoredCustomFilterItems,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
-import { computeSinglePaneColumnExtent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
-import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
-import { computeHorizontalScrollTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollTargets';
-import { isInsideDetailCardOf } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
-import { useController, useControllerLifecycle } from '../hooks/useController';
-import { useGlobalFilteredOrder } from '../hooks/useGlobalFilteredOrder';
-import { useFilterPopoverController } from '../hooks/useFilterPopoverController';
+import { useController } from '../hooks/useController';
+import {
+  createGlobalFilteredOrderRunner,
+  resolveSyncGlobalFilteredOrder,
+  selectGlobalFilteredOrderResult,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/globalFilteredOrder';
+import {
+  createFilterPopoverController,
+  resolveOpenedFilterColumn,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
+import {
+  useFilterManagementHost,
+  useFilterOrderHost,
+  useFilterPopoverHost,
+  useFilterPopoverViewsHost,
+  type FilteringParts,
+} from './filteringHost';
+import { buildFilterManagerAddableColumns, buildFilterManagerEntries, jumpToColumnFilter } from './filterManagement';
 import { useAsyncSelectOptionsSource } from '../hooks/useAsyncSelectOptionsSource';
 import useColumnSelectOptionsCollector from '../hooks/useColumnSelectOptionsCollector';
-import { filterPopoverModule, useLazyModule, type UseLazyModuleOptions } from '../view/lazyPopups';
 import GridFilterChipBar from '../view/GridFilterChipBar';
-import type { FilterManagementAddableColumn, FilterManagementEntry } from '../view/FilterManagementPanel';
-import type { ColumnFilterUiType, GridColumn } from '../model/gridTypes';
 import type {
   FilterManagementFeatureArgs,
-  FilterManagementFeatureResult,
   FilterOrderFeatureArgs,
-  FilterOrderFeatureResult,
   FilterPopoverContentFeatureArgs,
   FilterPopoverFeatureArgs,
-  FilterPopoverFeatureResult,
   GridFeature,
   GridFeatureParts,
 } from './types';
-
-const useFilterOrder = <T extends object,>({
-  rows,
-  baseOrder,
-  visibleColumns,
-  effectiveColumns,
-  globalFilterText,
-  globalFilterMatch,
-  globalFilterUrgent,
-  globalFilterEnabled,
-  columnFilterEnabled,
-  columnFilters,
-  deferredColumnFilters,
-  advancedFilter = null,
-  deferredAdvancedFilter = null,
-  manualFiltering,
-  isServerSide,
-  dateRollover,
-}: FilterOrderFeatureArgs<T>): FilterOrderFeatureResult => {
-  // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-08): 'display' / 'both' では valueFormatter の画面の文字でも照らし合わせます
-  //   (core logic/filtering の toGlobalFilterColumns。'value' と valueFormatter の無い表は列の参照も同じ = 結果の控えが続く)。
-  const globalFilterColumns = useMemo(
-    () => toGlobalFilterColumns(visibleColumns, globalFilterMatch),
-    [visibleColumns, globalFilterMatch],
-  );
-  // 変更(F-async): globalFilteredOrder の同期 useMemo を時間分割フックへ差し替えます。
-  //   返り値の order は「現在表示すべきビュー順」で、計算中は前回確定 order を維持します
-  //   (= 下流 columnFiltered / sorted / rowModel は order 参照が安定する限りスキップ＝
-  //   進捗 tick では本体行は再描画されず、トップバーの進捗表示だけが更新されます)。
-  //   status / progress は下のバーコンテキストへ渡してローディング表示に使います。
-  const {
-    order: globalFilteredOrder,
-    status: globalFilterStatus,
-    progress: globalFilterProgress,
-  } = useGlobalFilteredOrder({
-    rows,
-    baseOrder,
-    columns: globalFilterColumns,
-    globalText: globalFilterText,
-    // 追加(dogfood DF-18): applyState で入れた検索は遅らせずに評価します。
-    urgent: globalFilterUrgent,
-    // 変更(manual-mode): 手動フィルターでは走らせない(order は baseOrder のまま)。
-    enabled: globalFilterEnabled && !manualFiltering,
-  });
-
-  // 追加(監査 L-15): 相対日付プリセット(今日 / 今月 / 過去 30 日 / カスタム)の基準日。プリセットを含む列フィルターが
-  //   掛かっている間だけ日付の変わり目を見張り(controllers/dateRolloverStore)、基準日で解決した範囲のキー
-  //   (resolveRelativeDateFilterKey)を行パイプラインの入力に足します。日付が変わって範囲も変わると、clientSide は
-  //   列フィルターを評価し直し、serverSide は queryKey が変わって取り直します(「今月」の月内など範囲が同じなら何もしない)。
-  //   手動フィルター(manualFiltering)では行を絞り込まないため見張りません。
-  // 変更(1.21.0): 詳細フィルターの日付のプリセットも見ます(効いていなければ null)。
-  const relativeDateFilterActive = useMemo(
-    () =>
-      isServerSide
-        ? columnFilterEnabled && columnFiltersUseRelativeDate(columnFilters, advancedFilter)
-        : !manualFiltering && columnFiltersUseRelativeDate(deferredColumnFilters, deferredAdvancedFilter),
-    [
-      isServerSide,
-      columnFilterEnabled,
-      columnFilters,
-      advancedFilter,
-      manualFiltering,
-      deferredColumnFilters,
-      deferredAdvancedFilter,
-    ],
-  );
-  useControllerLifecycle(dateRollover, { active: relativeDateFilterActive });
-  const relativeDateSnapshot = useSyncExternalStore(
-    dateRollover.subscribe,
-    dateRollover.getSnapshot,
-    dateRollover.getSnapshot,
-  );
-  const relativeDateKey = useMemo(
-    () =>
-      relativeDateFilterActive
-        ? resolveRelativeDateFilterKey(
-            effectiveColumns,
-            isServerSide ? columnFilters : deferredColumnFilters,
-            relativeDateSnapshot,
-            isServerSide ? advancedFilter : deferredAdvancedFilter,
-          )
-        : '',
-    [
-      relativeDateFilterActive,
-      effectiveColumns,
-      isServerSide,
-      columnFilters,
-      deferredColumnFilters,
-      advancedFilter,
-      deferredAdvancedFilter,
-      relativeDateSnapshot,
-    ],
-  );
-
-  return { globalFilteredOrder, globalFilterStatus, globalFilterProgress, relativeDateKey };
-};
-
-const useFilterPopover = <T extends object,>({
-  visibleColumns,
-  columnFilters,
-  columnFilterEnabled,
-  gridRootRef,
-  isServerSide,
-  rows,
-  isLabelRow,
-  groupColumns,
-  filterConditions,
-}: FilterPopoverFeatureArgs<T>): FilterPopoverFeatureResult<T> => {
-  // 追加(filter-ext E): filterType: 'auto' の列の種類を決める所です(列キー → 種類の控えを持つ)。
-  //   合意仕様「初回オープン時に推定して以後固定」を担保します。行の追加 / 編集で推定が揺れると、適用済み記述子(kind)と
-  //   UI が食い違うためです。判定材料が無かった回(conclusive=false: まだ行が空 等)は控えず、次回再推定します。
-  // 変更(1.17.0 / 見出しのフィルター欄): 本体は core logic/autoFilterType(見出しのフィルター欄と控えを共有する)。
-  //   優先順位: 適用済み記述子の kind > 控え > editor ヒント / 値サンプリング。
-  const [autoFilterTypeResolver] = useState(createAutoColumnFilterTypeResolver<T>);
-  const resolveAutoColumnFilterType = useCallback(
-    (column: GridColumn<T>): ColumnFilterUiType =>
-      autoFilterTypeResolver(column, { columnFilters, isServerSide, rows, isLabelRow }),
-    [autoFilterTypeResolver, columnFilters, isServerSide, rows, isLabelRow],
-  );
-  // 'auto' 以外の列はそのまま(見出しのフィルター欄が列ごとに呼ぶ)。
-  const resolveColumnFilterType = useCallback(
-    (column: GridColumn<T>): ColumnFilterUiType =>
-      column.filterType === 'auto' ? resolveAutoColumnFilterType(column) : ((column.filterType ?? 'text') as ColumnFilterUiType),
-    [resolveAutoColumnFilterType],
-  );
-  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(列の filterConditions > グリッドの filterConditions。select / set / custom は 1)。
-  const resolveFilterConditions = useCallback(
-    (column: GridColumn<T>, filterType: ColumnFilterUiType) =>
-      resolveColumnFilterConditions(filterType, column.filterConditions, filterConditions),
-    [filterConditions],
-  );
-  // select / set / custom の列の filterConditions: 2 は効かないことを開発時に列ごとに 1 回だけ知らせます(本番では何もしない)。
-  useEffect(() => {
-    warnIgnoredFilterConditions(visibleColumns);
-    warnIgnoredCustomFilterItems(visibleColumns);
-  }, [visibleColumns]);
-
-  // 追加(段階 2 DU-11): 行グルーピング中はグループ元の列も開けます(表示から外れているので、自動グループ列の見出しの下に出す)。
-  const popoverColumns = useMemo(
-    () => (groupColumns && groupColumns.length > 0 ? [...visibleColumns, ...groupColumns] : visibleColumns),
-    [visibleColumns, groupColumns],
-  );
-  const resolveAnchorColumnKey = useCallback(
-    (columnKey: string) =>
-      groupColumns?.some((column) => column.key === columnKey) === true ? GROUP_AUTO_COLUMN_KEY : columnKey,
-    [groupColumns],
-  );
-
-  const controller = useFilterPopoverController({
-    visibleColumns: popoverColumns,
-    columnFilterValues: columnFilters,
-    enableColumnFilter: columnFilterEnabled,
-    gridRootRef,
-    resolveColumnFilterType: resolveAutoColumnFilterType,
-    resolveAnchorColumnKey,
-    resolveFilterConditions,
-  });
-  return { ...controller, resolveColumnFilterType };
-};
-
-const useFilterPopoverViews = (options: UseLazyModuleOptions) => useLazyModule(filterPopoverModule, options);
 
 // 追加(1.0.2 / B-08): 候補を固定していないときの空の rows(参照を安定させる)。
 const NO_OPTION_ROWS: readonly never[] = [];
@@ -561,202 +406,30 @@ const useFilterPopoverContent = <T extends object,>({
   return renderedFilterPopover;
 };
 
-const useFilterManagement = <T extends object,>({
-  columns,
-  orderedColumns,
-  visibleColumns,
-  columnFilters,
-  scrollContainerRef,
-  gridRootRef,
-  paneLayout,
-  leftPaneTotalWidth,
-  centerLeadingWidth,
-  rightPaneTotalWidth,
-  openColumnFilterPopover,
-  groupColumns,
-  localeTexts,
-  columnTitles,
-}: FilterManagementFeatureArgs<T>): FilterManagementFeatureResult => {
-  // 追加(段階 2 DU-11): 行グルーピング中のグループ元の列の key(無ければ空)。
-  const groupColumnKeys = useMemo(() => new Set((groupColumns ?? []).map((column) => column.key)), [groupColumns]);
-  // 追加(FM-1): パネルへ渡す「適用中フィルター」一覧です。可視列(視覚順)→ 非表示列
-  //   (columns 定義順)の順で、isActiveColumnFilterValue な値だけを載せます。非表示列も
-  //   出すのは「見えない列に絞り込みが残っている」という発見性の穴を塞ぐのが本機能の主目的
-  //   のためです(非表示列はジャンプ先が無いため ✎ 不可・× のみ可 = isHidden で view が判別)。
-  const filterManagerEntries = useMemo<FilterManagementEntry[]>(() => {
-    const entries: FilterManagementEntry[] = [];
-    const pushEntry = (column: GridColumn<T>, isHidden: boolean, isGrouped = false) => {
-      const value = ownValue(columnFilters, column.key);
-      if (!value || !isActiveColumnFilterValue(value)) {
-        return;
-      }
-      entries.push({
-        columnKey: column.key,
-        title: columnTitles?.get(column.key) ?? (column.title || column.key),
-        // 変更(preset-opt): dateSet はカスタムプリセットのラベル逆引き用に列のプリセット
-        //   構成を渡します(他 kind は未使用のため従来どおり)。
-        // 変更(dogfood DU-07): select / set の値はラベルで、数値の条件は列の valueFormatter で出します
-        //   (チップバーとフィルターの管理が共有)。
-        summaryText: describeColumnFilterValue(value, createColumnFilterDescribeOptions(column, localeTexts)),
-        isHidden,
-        isGrouped,
-      });
-    };
-    const shownKeys = new Set<string>();
-    for (const column of orderedColumns) {
-      shownKeys.add(column.key);
-      pushEntry(column, false);
-    }
-    // 変更(1.0 前の最終チェック FC-08 の見直し): 表示から外れている列は visible: false の列だけでなく、グルーピング中の
-    //   グループ元列も含めます(グループ元列のフィルターは効くので、出さないと外す手段が無い)。
-    // 変更(段階 2 DU-11): グループ元の列は「(グループ化中)」として ✎ で開けます(自動グループ列の見出しの下)。
-    for (const column of columns) {
-      if (!shownKeys.has(column.key)) {
-        const isGrouped = groupColumnKeys.has(column.key);
-        pushEntry(column, !isGrouped, isGrouped);
-      }
-    }
-    return entries;
-  }, [columnFilters, columns, orderedColumns, groupColumnKeys, localeTexts, columnTitles]);
-
-  // 追加(FM-1): 「フィルターを追加」の候補列です(可視・filterType あり・未適用)。
-  //   非表示列は除外します(追加 = ✎ と同じ「ジャンプ + popover」で、非表示列は開けないため)。
-  //   filterType 条件は列メニューの「フィルター…」項目(canFilter)と同じ規約です。
-  // 変更(段階 2 DU-11): 行グルーピング中はグループ元の列も候補に入れます(「地域(グループ化中)」。選ぶと自動グループ列の
-  //   見出しの下に開く)。これまでは画面から足す入口が無く、applyState でしか掛けられなかった。
-  const filterManagerAddableColumns = useMemo<
-    FilterManagementAddableColumn[]
-  >(
-    () =>
-      [...visibleColumns, ...(groupColumns ?? [])]
-        .filter(
-          (column) =>
-            Boolean(column.filterType) &&
-            !isActiveColumnFilterValue(ownValue(columnFilters, column.key)),
-        )
-        .map((column) => ({
-          key: column.key,
-          title: groupColumnKeys.has(column.key)
-            ? formatLocaleText((localeTexts as FilteringTexts).groupedColumnTitle, { column: column.title || column.key })
-            : (columnTitles?.get(column.key) ?? (column.title || column.key)),
-        })),
-    [columnFilters, visibleColumns, groupColumns, groupColumnKeys, localeTexts, columnTitles],
-  );
-
-  // 追加(FM-1): 対象列まで横スクロールしてからフィルター popover を開きます(パネルの
-  //   ✎ 編集 / フィルターを追加)。openColumnFilterPopover は anchor(ヘッダーセル
-  //   data-ssg-col-key)を開いた時点の DOM から解決するため、列仮想化で対象列が未描画の
-  //   まま開くと layout=null で表示されません。そこで
-  //     ① 横スクロール(center ペインのみ。固定列は常時可視のためスクロール不要)
-  //     ② rAF リトライ(上限 8 フレーム)でヘッダーセルの出現を待つ
-  //     ③ open + ジャンプ先ヘッダーのフラッシュ(ssg-header-cell--jump-flash)
-  //   の順に組み立てます。リトライは上限付きの有限ループでゾンビ化しません(13-B3-7 の
-  //   自己停止ガードと同趣旨)。上限まで出現しなければ開かず終了します(非表示化直後など。
-  //   無表示 popover 状態を作らないため)。
-  const jumpToColumnFilter = useCallback(
-    (columnKey: string) => {
-      const el = scrollContainerRef.current;
-      // 追加(段階 2 DU-11): グループ元の列は表示から外れているので、自動グループ列へスクロールしてその見出しの下に開きます。
-      const groupColumn = groupColumns?.find((candidate) => candidate.key === columnKey);
-      const anchorKey = groupColumn ? GROUP_AUTO_COLUMN_KEY : columnKey;
-      const colIndex = orderedColumns.findIndex(
-        (column) => column.key === anchorKey,
-      );
-      if (colIndex < 0) {
-        return;
-      }
-      const column = groupColumn ?? orderedColumns[colIndex];
-      if (el) {
-        const single = computeSinglePaneColumnExtent(paneLayout, colIndex);
-        if (single && single.pane === 'center') {
-          const target = computeHorizontalScrollTarget({
-            cellLeft:
-              leftPaneTotalWidth + centerLeadingWidth + single.extent.start,
-            cellWidth: single.extent.width,
-            leftPaneWidth: leftPaneTotalWidth,
-            rightPaneWidth: rightPaneTotalWidth,
-            viewportWidth: el.clientWidth,
-            currentScrollLeft: el.scrollLeft,
-            align: 'auto',
-            maxScrollLeft: el.scrollWidth - el.clientWidth,
-          });
-          if (target !== el.scrollLeft) {
-            el.scrollTo({ left: target, behavior: 'auto' });
-          }
-        }
-      }
-      const findHeaderCell = (): HTMLElement | null => {
-        const root = gridRootRef.current;
-        const cells = root?.querySelectorAll<HTMLElement>('[data-ssg-col-key]');
-        if (!root || !cells) {
-          return null;
-        }
-        return (
-          Array.from(cells).find(
-            (cell) =>
-              cell.dataset.ssgColKey === anchorKey &&
-              // 追加(detail ④): 展開行カード内にネストしたグリッドの同名列は対象外です。
-              !isInsideDetailCardOf(root, cell),
-          ) ?? null
-        );
-      };
-      const tryOpen = (attempt: number) => {
-        // unmount 後の遅延実行ガードです(root が消えていたら何もしません)。
-        if (!gridRootRef.current) {
-          return;
-        }
-        const cell = findHeaderCell();
-        if (cell === null) {
-          // 追加(2.10.0 / カード表示): 列見出しの無い一覧では、待たずに一覧の上へ開きます(光らせる見出しも無い)。
-          if (findCardListAnchor(gridRootRef.current) !== null) {
-            openColumnFilterPopover(column);
-          } else if (attempt < 8) {
-            requestAnimationFrame(() => tryOpen(attempt + 1));
-          }
-          return;
-        }
-        openColumnFilterPopover(column);
-        // ジャンプ先の視認補助フラッシュです。React はヘッダーセルの className prop が
-        //   変化したときだけ属性を書き戻すため、直付けクラスは通常アニメ完了まで残ります
-        //   (途中で hover 等により書き戻されても視認補助が早く消えるだけで実害なし)。
-        cell.classList.remove('ssg-header-cell--jump-flash');
-        // 追加(1.0 前の最終チェック FC-29): モーションを止めているときは付けません(CSS でも止める。animationend が来ず残るため)。
-        if (cell.closest('.ssg-motion-off') !== null) {
-          return;
-        }
-        // reflow を挟み、連続ジャンプでも再アニメーションさせます。
-        void cell.offsetWidth;
-        cell.classList.add('ssg-header-cell--jump-flash');
-        cell.addEventListener(
-          'animationend',
-          () => {
-            cell.classList.remove('ssg-header-cell--jump-flash');
-          },
-          { once: true },
-        );
-      };
-      requestAnimationFrame(() => {
-        tryOpen(0);
-      });
-    },
-    // 変更(本体分解 E-5): 旧 apiStateRef 経由の読みを直接参照へ(列レイアウト変化で参照が変わるが、
-    //   渡し先はパネル / バーのコールバックのみでコールドパス)。
-    // 変更(差し込み式 段階 5): scrollContainerRef はシェルの useRef(参照は不変)を引数で受けるため deps に足します。
-    [
-      gridRootRef,
-      scrollContainerRef,
-      openColumnFilterPopover,
-      orderedColumns,
-      groupColumns,
-      paneLayout,
-      leftPaneTotalWidth,
-      centerLeadingWidth,
-      rightPaneTotalWidth,
-    ],
-  );
-
-  return { filterManagerEntries, filterManagerAddableColumns, jumpToColumnFilter };
+const parts: FilteringParts = {
+  createRunner: createGlobalFilteredOrderRunner,
+  resolveSync: resolveSyncGlobalFilteredOrder,
+  selectResult: selectGlobalFilteredOrderResult,
+  createPopover: createFilterPopoverController,
+  resolveOpenedColumn: resolveOpenedFilterColumn,
+  toGlobalFilterColumns,
+  usesRelativeDate: columnFiltersUseRelativeDate,
+  resolveRelativeDateKey: resolveRelativeDateFilterKey,
+  createAutoTypeResolver: createAutoColumnFilterTypeResolver,
+  resolveConditions: resolveColumnFilterConditions,
+  warnIgnoredItems: (columns) => {
+    warnIgnoredFilterConditions(columns);
+    warnIgnoredCustomFilterItems(columns);
+  },
+  buildEntries: buildFilterManagerEntries,
+  buildAddableColumns: buildFilterManagerAddableColumns,
+  jump: jumpToColumnFilter,
 };
+
+const useFilterOrder = <T extends object,>(args: FilterOrderFeatureArgs<T>) => useFilterOrderHost<T>(args, parts);
+const useFilterPopover = <T extends object,>(args: FilterPopoverFeatureArgs<T>) => useFilterPopoverHost<T>(args, parts);
+const useFilterManagement = <T extends object,>(args: FilterManagementFeatureArgs<T>) =>
+  useFilterManagementHost<T>(args, parts);
 
 export const filteringFeature = {
   createColumnFilterStage,
@@ -764,7 +437,7 @@ export const filteringFeature = {
   resolveRelativeDateFilterKey,
   useFilterOrder,
   useFilterPopover,
-  useFilterPopoverViews,
+  useFilterPopoverViews: useFilterPopoverViewsHost,
   useFilterPopoverContent,
   useFilterManagement,
   // 追加(英語対応): この機能だけが使う文言の既定(シェルが本体の既定に重ねる)。

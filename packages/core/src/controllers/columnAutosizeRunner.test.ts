@@ -30,7 +30,8 @@ vi.mock('../logic/columnAutosize', () => ({
   }),
 }));
 
-import { createAutoSizeOnDataTrigger, createColumnAutosizeRunner } from './columnAutosizeRunner';
+import { createAutoSizeOnDataTrigger } from './autoSizeOnDataTrigger';
+import { createColumnAutosizeRunner } from './columnAutosizeRunner';
 
 type Row = { id: number };
 const columns: GridColumn<Row>[] = [{ key: 'id', title: 'ID', width: 80 }];

@@ -19,6 +19,8 @@ export type ColumnReorderArgs<T extends object> = Omit<
 >;
 
 export type ColumnReorder<T extends object> = {
+  // 使えるか(/lazy で読めなかったときだけ false。省略 = 使える)。
+  available?: (() => boolean) | undefined;
   // 見出しの grip の pointerdown。
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'];
   // 列のグループの見出しの掴み手の pointerdown(1.6.0 / 列見出しの多段化。グループごと動かす)。

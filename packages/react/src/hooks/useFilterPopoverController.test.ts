@@ -2,6 +2,8 @@
 //   open(アンカー解決・filterType 'auto' の解決・ドラフト初期化)、ドラフト更新、resize での再配置、
 //   外側 pointerdown / keep-open 要素、close 後の rAF フォーカス復帰、無効時の no-op を検証します。
 // @vitest-environment jsdom
+import { createFilterPopoverController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
+import { resolveOpenedFilterColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { useFilterPopoverController } from './useFilterPopoverController';
@@ -22,6 +24,8 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
 });
+// 中身は描くたびに同じものを渡します(替わるとコントローラを作り直す)。
+const PARTS = { createPopover: createFilterPopoverController, resolveOpenedColumn: resolveOpenedFilterColumn };
 const flushRaf = () => {
   // 二重 rAF(フォーカス)も進めるため 2 周回します。
   for (let i = 0; i < 2; i += 1) {
@@ -57,7 +61,7 @@ const setup = (opts: { enable?: boolean; values?: Record<string, ColumnFilterVal
       enableColumnFilter: opts.enable ?? true,
       gridRootRef: { current: root },
       resolveColumnFilterType,
-    }),
+    }, PARTS),
   );
   return { ...view, root, resolveColumnFilterType };
 };
