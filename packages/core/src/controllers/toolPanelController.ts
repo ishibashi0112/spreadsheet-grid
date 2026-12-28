@@ -196,7 +196,12 @@ export const createToolPanelController = (): ToolPanelController => {
     }
     restoreGridFocus(args.gridRootRef);
   };
-  const close = () => closeWith(true, true);
+  // 閉じているときは何もしません(フォーカスも動かさない)。
+  const close = () => {
+    if (store.getSnapshot().requestedTab !== null) {
+      closeWith(true, true);
+    }
+  };
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,

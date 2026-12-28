@@ -2958,9 +2958,10 @@ export const createGridApi = <T extends object,>(
       args?.openToolPanel('filter');
     },
     closeFilterManager: () => {
-      const s = args;
-      if (s && s.activeToolPanelTab === 'filter') {
-        s.closeToolPanel();
+      // 変更(/lazy の初回を軽くする): 閉じているときも渡します(/lazy で、パネルが届く前に控えた「開く」を取り消すため。
+      //   開いていないパネルの closeToolPanel は何もしない)。
+      if ((args?.activeToolPanelTab ?? 'filter') === 'filter') {
+        args?.closeToolPanel();
       }
     },
     // 追加(1.21.0 / 詳細フィルター): シェルが渡す口へ(詳細フィルターの無い表は何もしない)。

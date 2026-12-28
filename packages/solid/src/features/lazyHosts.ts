@@ -7,7 +7,7 @@
 //     パネル・列幅の自動調整は、押したら控えて届いたら行います(core controllers/lateCommandQueue)。
 //   - 読めなかったとき(isLost): createSpreadsheetGrid で外したときと同じに、入口を出しません(available)。
 //   ※ ここから core のコントローラなどの中身を import すると /lazy の最初の JS に入るので、型と小さな部品だけを読みます。
-import { createEffect, createMemo, onCleanup, untrack } from 'solid-js';
+import { createMemo, onCleanup, untrack } from 'solid-js';
 import type { ColumnMenuController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 import type { ColumnAutosizeRunnerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
 import { createLateCommandQueue } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/lateCommandQueue';
@@ -26,6 +26,7 @@ import {
 import type { ColumnFilterUiType } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { ColumnMenu, ColumnMenuInputs } from '../primitives/columnMenu';
 import { createFeaturePart, featureComponent } from '../primitives/featureSource';
+import { onGridMounted } from '../primitives/mountGate';
 import type { FilterPopover, FilterPopoverInputs } from '../primitives/filterPopover';
 import type { ColumnAutosize } from '../primitives/columnAutosize';
 import type { ToolPanel } from '../primitives/toolPanel';
@@ -63,21 +64,18 @@ const createLateRef = <E,>(read: () => { current: E | null } | undefined): { cur
   },
 });
 
-// 届くまでに押された操作の控えです。中身を作った所で flushWith を呼ぶと、中身を表へつなぐ effect の後に控えを行います
-//   (effect は作った順に走る)。
+// 届くまでに押された操作の控えです。中身を作った所で flushWith を呼ぶと、中身のコントローラの最初の update の後に控えを行います
+//   (どちらも onGridMounted = onSettled で、作った順に走る。createEffect だと update より先に走り、コントローラがまだ表を
+//   知らないので「開く」が捨てられる)。
 const createLateQueue = <C,>() => {
   const queue = createLateCommandQueue<C>();
   onCleanup(queue.clear);
   return {
     queue,
     flushWith: (controller: C) => {
-      createEffect(
-        () => controller,
-        (value) => {
-          queue.flush(value);
-        },
-        { name: 'lateCommands' },
-      );
+      onGridMounted(() => {
+        queue.flush(controller);
+      });
     },
   };
 };
