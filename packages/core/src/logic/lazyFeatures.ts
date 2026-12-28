@@ -50,6 +50,15 @@ export const LAZY_FEATURE_NAMES = [
   'rowDrag',
   'contextMenu',
   'serverSide',
+  'excelShortcuts',
+  'multiRangeSelection',
+  'motionExtras',
+  'filtering',
+  'columnMenu',
+  'columnAutosize',
+  'columnReorder',
+  'selectionAggregates',
+  'toolPanel',
 ] as const;
 
 export type LazyFeatureName = (typeof LAZY_FEATURE_NAMES)[number];
@@ -164,6 +173,15 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   // 標準の項目('standard')もメニューの窓はこの機能。タッチ操作(touch)の長押しのメニューも、開閉はこの機能。
   contextMenu: (props) => isSet(props.enableContextMenu) || props.touch === true,
   serverSide: (props) => props.dataSource != null,
+  excelShortcuts: () => true,
+  multiRangeSelection: () => true,
+  motionExtras: () => true,
+  filtering: () => true,
+  columnMenu: () => true,
+  columnAutosize: () => true,
+  columnReorder: () => true,
+  selectionAggregates: () => true,
+  toolPanel: () => true,
 };
 
 // 追加(段 9 / D3-02): 後から読む機能の命令的 API のメソッドです。機能を読み終わるまでは何もしないので、入口 /lazy のハンドルは
@@ -207,6 +225,15 @@ const BACKGROUND_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new Se
   'touch',
   'fillHandle',
   'contextMenu',
+  'excelShortcuts',
+  'multiRangeSelection',
+  'motionExtras',
+  'filtering',
+  'columnMenu',
+  'columnAutosize',
+  'columnReorder',
+  'selectionAggregates',
+  'toolPanel',
 ]);
 
 export type LazyFeatureWait = {

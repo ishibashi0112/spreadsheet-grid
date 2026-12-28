@@ -46,6 +46,15 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   rowDrag: () => import('./features/rowDrag').then((module) => module.rowDragFeature),
   contextMenu: () => import('./features/contextMenu').then((module) => module.contextMenuFeature),
   serverSide: () => import('./features/serverSide').then((module) => module.serverSideFeature),
+  toolPanel: () => import('./features/late/toolPanel').then((module) => module.toolPanelLate as never),
+  excelShortcuts: () => import('./features/excelShortcuts').then((module) => module.excelShortcutsFeature),
+  multiRangeSelection: () => import('./features/multiRangeSelection').then((module) => module.multiRangeSelectionFeature),
+  motionExtras: () => import('./features/motionExtras').then((module) => module.motionExtrasFeature),
+  filtering: () => import('./features/late/filtering').then((module) => module.filteringLate as never),
+  columnMenu: () => import('./features/late/columnMenu').then((module) => module.columnMenuLate as never),
+  columnAutosize: () => import('./features/late/columnAutosize').then((module) => module.columnAutosizeLate as never),
+  columnReorder: () => import('./features/late/columnReorder').then((module) => module.columnReorderLate as never),
+  selectionAggregates: () => import('./features/late/selectionAggregates').then((module) => module.selectionAggregatesLate as never),
 };
 
 export const featureLoader = /* @__PURE__ */ createLazyFeatureLoader<LazyFeatureName, unknown>(FEATURE_LOADERS);

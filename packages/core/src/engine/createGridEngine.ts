@@ -59,7 +59,7 @@ import type { ConditionalFormatStatsResolver } from '../logic/conditionalFormat'
 import type { TotalRowCellsResolver } from '../logic/totalRowCompute';
 import { createDebouncedValueStore, type DebouncedValueStore } from '../controllers/debouncedValueStore';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
-import { createAutoSizeOnDataTrigger, type AutoSizeOnDataTrigger } from '../controllers/columnAutosizeRunner';
+import { createAutoSizeOnDataTrigger, type AutoSizeOnDataTrigger } from '../controllers/autoSizeOnDataTrigger';
 import type { ImeInputController } from '../controllers/imeInputController';
 import {
   createColumnResolver,

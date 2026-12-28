@@ -34,21 +34,13 @@ import {
 import { useGridShell } from './GridShell';
 import { featureSwap, type LazyHostState } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap';
 import { resolveDisabledFeatureProps } from './disabledFeatureProps';
-import { columnAutosizeFeature } from './features/columnAutosize';
-import { columnMenuFeature } from './features/columnMenu';
-import { columnReorderFeature } from './features/columnReorder';
 import { contextMenuHostFeature } from './features/contextMenuHost';
-import { excelShortcutsFeature } from './features/excelShortcuts';
+import { BASIC_HOSTS } from './features/basicsHost';
 import { exportFeature } from './features/export';
 import { fillHandleHostFeature } from './features/fillHandleHost';
-import { filteringFeature } from './features/filtering';
-import { motionExtrasFeature } from './features/motionExtras';
-import { multiRangeSelectionFeature } from './features/multiRangeSelection';
 import { resolveGridShellFeatures } from './features/resolve';
 import { rowDragHostFeature } from './features/rowDragHost';
-import { selectionAggregatesFeature } from './features/selectionAggregates';
 import { serverSideHostFeature } from './features/serverSideHost';
-import { toolPanelFeature } from './features/toolPanel';
 import type { GridFeatureName, GridFeatures, GridShellFeatures, ReactGridFeatures } from './features/types';
 import { featureLoader } from './lazyFeatureLoader';
 import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
@@ -56,15 +48,6 @@ import { withRefProp } from './withRefProp';
 
 // 最初から入れておく機能です(既定で効く 10)。
 const STATIC_FEATURES = {
-  filtering: filteringFeature,
-  columnMenu: columnMenuFeature,
-  toolPanel: toolPanelFeature,
-  columnAutosize: columnAutosizeFeature,
-  columnReorder: columnReorderFeature,
-  excelShortcuts: excelShortcutsFeature,
-  multiRangeSelection: multiRangeSelectionFeature,
-  motionExtras: motionExtrasFeature,
-  selectionAggregates: selectionAggregatesFeature,
   export: exportFeature,
 } satisfies GridFeatures as unknown as ReactGridFeatures;
 // 追加(段 4): フックの 4 つの機能は、中身なしの部品(フックだけ)から始めます(読んだら中身つきの部品へ替わる)。
@@ -133,7 +116,7 @@ const resolveFeatureSet = (loaded: LoadedFeatures, names: readonly LazyFeatureNa
   const key = available.join(',');
   let features = featureSets.get(key);
   if (features === undefined) {
-    const parts: Record<string, unknown> = { ...STATIC_FEATURES, ...HOST_FEATURES, print: deferredPrintFeature };
+    const parts: Record<string, unknown> = { ...STATIC_FEATURES, ...HOST_FEATURES, ...BASIC_HOSTS, print: deferredPrintFeature };
     for (const name of available) {
       parts[name] = loaded[name];
     }
@@ -172,7 +155,7 @@ const getPlaceholderParts = () => {
     const features = resolveFeatureSet(NOTHING_LOADED, NO_NAMES);
     placeholderParts = {
       features,
-      overrides: resolveDisabledFeatureProps((name) => features[name] !== undefined),
+      overrides: resolveDisabledFeatureProps((name) => name === 'motionExtras' || features[name] !== undefined),
     };
   }
   return placeholderParts;
@@ -289,7 +272,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     );
   }
   // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。
-  const overrides = resolveDisabledFeatureProps((name) => features[name] !== undefined);
+  const overrides = resolveDisabledFeatureProps((name) => name === 'motionExtras' || features[name] !== undefined);
   // 修正(2.8.1 / 総点検 V1-02): 読めなかった機能の prop を外したら、読み取り専用も戻します(今の props が使う機能だけを見る)。
   const lock = resolveLostFeatureLock(failed.filter((name) => loaded[name] === undefined && needed.includes(name)));
   const gridProps: SpreadsheetGridProps<T> = {
