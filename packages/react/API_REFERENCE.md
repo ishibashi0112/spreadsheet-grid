@@ -4047,20 +4047,21 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | 公開物 | 説明 |
 | --- | --- |
 | `SpreadsheetGrid` | 全部入りと同じ props・ref ハンドル・型のグリッド(`onFeatureLoadError` だけ足してある)。props が使う機能(下の表)を自分で読み込む。 |
-| `preloadGridFeatures(names?: readonly GridFeatureName[]): Promise<void>` | 後から読む機能を先に読み込む(名前を省くとすべて)。どれかの読み込みに失敗したら reject する。テストで描いた直後に同期で表を確かめるとき(`beforeAll` で `await`)や、画面を開く前に読んでおきたいときに使う。後から読む機能でない名前(`filtering` など。最初から入っている)は何もしない。 |
+| `preloadGridFeatures(names?: readonly GridFeatureName[]): Promise<void>` | 後から読む機能を先に読み込む(名前を省くとすべて)。どれかの読み込みに失敗したら reject する。テストで描いた直後に同期で表を確かめるとき(`beforeAll` で `await`)や、画面を開く前に読んでおきたいときに使う。後から読む機能でない名前(`export`。最初から入っている)は何もしない。 |
 | 型 `GridFeatureName` | 機能のキー(`/lite` と同じ)。 |
 | prop `onFeatureLoadError?: (event: GridFeatureLoadError) => void` | 機能を読み込めなかったとき(自動の読み直しにも失敗した後)に呼ぶ(2.8.0 から)。`event` は `{ features, error, locked, retry }` = 読めなかった機能の名前・失敗の理由・表を読み取り専用か読み込み中のままにしたか・もう一度読み込む関数(読めたら表を作り直さずに差し込み、読み取り専用も戻る)。 |
 | 型 `GridFeatureLoadError` / `LazySpreadsheetGridProps` | 上の知らせと、`/lazy` の `SpreadsheetGrid` の props(全部入りの props + `onFeatureLoadError`)。 |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lazy` のグリッドには `/lazy` から import したものを使う。 |
 
-- **最初から入っている機能**: 本体と、全部入りで prop を書かずに効く 10 の機能(列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計・エクスポート)。これだけで足りる表は全部入りと同じにすぐ描く。
-- **後から読む機能**: 下の表の 35 の機能。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
-- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu` は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。検索を読み込んでいる間に呼んだ `openFind()` は、届いたら開く(その前に `closeFind()` を呼べば開かない)。`selectSearch` / `dateTimeEditors` が届くまではエディタが開かない(貼り付けや `Delete` は使える)。
+- **最初から入っている機能**: 本体と、全部入りで prop を書かずに効く 1 つの機能(エクスポート。`exportCsv()` / `getExportData()` は呼んだその場で値を返すため)。prop を書かずに効くほかの 9 つ(下の「書かなくても効く 9 つの機能」)は、表をすぐ描いてから読む(2.11.0 から。2.10 までは最初から入っていた)。
+- **後から読む機能**: 下の表の 44 の機能。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
+- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu` と、書かなくても効く 9 つの機能は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。検索を読み込んでいる間に呼んだ `openFind()` は、届いたら開く(その前に `closeFind()` を呼べば開かない)。`selectSearch` / `dateTimeEditors` が届くまではエディタが開かない(貼り付けや `Delete` は使える)。
+- **書かなくても効く 9 つの機能**(2.11.0 から後で読む): 列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計。使わないと分かる prop(`enableColumnMenu={false}` など。下の表)を書けば読まない。ボタンや検索の欄は最初から同じ場所に出し、届く前に押した列メニュー・フィルター・パネルは届いたら開く(その前にほかの所を押せば開かない)。届く前の `Ctrl+R` / `Ctrl+D` などの Excel のキーは何もしない(ブラウザの再読み込みやブックマークにもしない)。初めから絞り込みのある表(`initialState`)・`showFilterChipBar` か `headerFilters` の表はフィルターを、`autoSizeColumns` の表は自動調整を待ち、それまで骨組みを出す。届く前に `applyState()` などで絞り込むと、届くまで `loading` と同じ見た目になる(その間の `getExportData()` は絞り込む前の行を返す)。
 - **最初の描画に効く機能**(残りの 23)は、そろうまで読み込み中の骨組み(`loading` と同じ見た目。高さは `rows` の数に合わせる)を出し、行・通知・操作は無く、`ref` は `null`(React の `lazy` と同じ)。そろったら表を新しく描く(骨組みの間の状態は持ち越さない)。描いた直後の `useEffect` で `ref.current` を使っていたなら、最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、先に `await preloadGridFeatures([...])` する(Solid 版の `ref` の関数は表ができたときに呼ぶ)。
 - **表ができた後に props で機能を足したとき**: 表を作り直さずに差し込む(選択・スクロール位置・元に戻すの履歴などは残る)。最初の描画に効く機能なら届くまで `loading` と同じく編集を止める(待たない機能では止めない)。その機能のハンドルのメソッド(`setPage()` など。`openFind()` は届いたら開く)は、届くまで機能が無いときと同じにしか動かない(開発時は `console.warn` で知らせる。足した直後に呼ぶときは先に `await preloadGridFeatures(['pagination'])` のように読む)。一度使った機能はその表では外さない(prop を外せば全部入りと同じく何もしない)。
 - **ハンドルの `print()`** は呼ばれたときに印刷の機能を読む(`printShortcut` を渡した表は最初から読む)。ほかのメソッドは全部入りと同じで、その機能の prop が無ければ動かない。
 - **読み込みに失敗した機能**は 1 秒後に 1 回だけ自動で読み直し(2.8.0 から)、それでも読めなければ `console.error` と `onFeatureLoadError` で知らせ、その表ではその機能なしで描く(`/lite` で入れなかったときと同じ)。無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・サーバーの行)を読めなかった表は読み取り専用にし、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままにする(2.7.1 から)。もう一度読むには、知らせの `retry()` を呼ぶ(Safari はサーバーがエラーを返したファイルを、ページを再読み込みするまで読み直さない)。
-- **サーバーで描くとき(SSR)**: 最初の描画に効く機能を使う表は、サーバーとハイドレーションの最初の描画で骨組みを描き、ブラウザで読み込んでから表を描く(食い違わない)。ほかの表は全部入りと同じに描く。
+- **サーバーで描くとき(SSR)**: 最初の描画に効く機能を使う表(初めから絞り込みのある表なども。2.11.0 から)は、サーバーとハイドレーションの最初の描画で骨組みを描き、ブラウザで読み込んでから表を描く(食い違わない)。ほかの表は全部入りと同じに描く。
 - テストで描いた直後に表を確かめるときは、先に `await preloadGridFeatures()` する(読み込むまでは骨組みで行が無い)。
 - 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入る。`/lite` とは同じビルドで機能ごとのファイルを共有する(同じページで `/lite` と混ぜても二重にならない)。
 - 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている。
@@ -4103,6 +4104,15 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `rowDrag` | `enableRowDrag` |
 | `contextMenu` | `enableContextMenu` か `touch` |
 | `serverSide` | `dataSource` |
+| `excelShortcuts` | いつも(`excelShortcuts={false}` なら読まない) |
+| `multiRangeSelection` | いつも(`multiRangeSelection={false}` か `enableRangeSelection={false}` なら読まない) |
+| `motionExtras` | いつも(`showCopyRange={false}` で、`hoverHighlight="cross"` も `highlightChanges` も無ければ読まない) |
+| `filtering` | いつも(`enableColumnFilter={false}` と `enableGlobalFilter={false}` の両方なら読まない) |
+| `columnMenu` | いつも(`enableColumnMenu={false}` なら読まない) |
+| `columnAutosize` | いつも(`enableColumnResize={false}` と `enableColumnMenu={false}` の両方で、`autoSizeColumns` も `resizable: true` の列も無ければ読まない) |
+| `columnReorder` | `onColumnsChange` |
+| `selectionAggregates` | いつも(`showSelectionAggregates={false}` なら読まない。`showBottomBar={false}` で `renderTopBar` も無いときも) |
+| `toolPanel` | いつも(`enableColumnFilter={false}`・`enableColumnMenu={false}`・`enableSorting={false}` のすべてなら読まない) |
 
 - 真偽値の prop は `true`(や設定のオブジェクト)のときだけ読む(`find={false}` では読まない)。
 - 1 つの機能で増える大きさの目安は、esbuild では `/lite` の表の「目安」とほぼ同じ。webpack や Turbopack は機能のファイルごとに共通の部分を重ねて持つので、その 2〜4 倍ほどになることがある(初期 JS は小さいまま)。SSRM(`dataSource`)の表は SSRM の機能を読んでから行を取りに行くので、早く行を出したい画面では `preloadGridFeatures(['serverSide'])` を先に呼んでおく。
