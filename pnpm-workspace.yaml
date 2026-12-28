@@ -10,8 +10,9 @@
 #   公式の `vp migrate` はテストの `from 'vitest'` を `vite-plus/test` へ書き換え(443 ファイル)、設定をまとめ、
 #   直したファイルを oxfmt で整える(末尾改行なしの決まりと合わない)ので使わず、版だけを上げました。
 # 変更(2026-12-21): vite-plus 1.11.1(vite-plus-core 8.4.4001 = Vite 8.4.4 / Rolldown 1.5.0、vitest 5.1.2 のまま)へ。
+# 変更(2026-12-28): vite-plus 1.12.0(vite-plus-core 8.4.5000 = Vite 8.4.5 / Rolldown 1.5.1、vitest 5.1.2 のまま)へ。
 overrides:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vitest: 5.1.2
 
 # 変更(非依存化 ⑤-2): packages/core(フレームワーク非依存コア)/ packages/react(React 版)の monorepo 化。
