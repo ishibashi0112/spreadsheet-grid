@@ -44,6 +44,8 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
         subscribe: () => () => {},
         editPaused: () => false,
         findPending: () => false,
+        filterPending: () => false,
+        rangesPending: () => false,
       };
       return GridShell(props, initial, source);
     }

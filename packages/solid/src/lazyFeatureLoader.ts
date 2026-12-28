@@ -46,6 +46,16 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   labelRow: () => import('./features/labelRow').then((module) => module.labelRowFeature),
   grouping: () => import('./features/grouping').then((module) => module.groupingFeature),
   treeData: () => import('./features/treeData').then((module) => module.treeDataFeature),
+  // 追加(/lazy の初回を軽くする 2026-12-28): 書かなくても効く機能のうち、同期で返すエクスポートを除いた 9 つ(表は待たずに描く)。
+  filtering: () => import('./features/filtering').then((module) => module.filteringFeature),
+  columnMenu: () => import('./features/columnMenu').then((module) => module.columnMenuFeature),
+  toolPanel: () => import('./features/toolPanel').then((module) => module.toolPanelFeature),
+  columnAutosize: () => import('./features/columnAutosize').then((module) => module.columnAutosizeFeature),
+  columnReorder: () => import('./features/columnReorder').then((module) => module.columnReorderFeature),
+  excelShortcuts: () => import('./features/excelShortcuts').then((module) => module.excelShortcutsFeature),
+  multiRangeSelection: () => import('./features/multiRangeSelection').then((module) => module.multiRangeSelectionFeature),
+  motionExtras: () => import('./features/motionExtras').then((module) => module.motionExtrasFeature),
+  selectionAggregates: () => import('./features/selectionAggregates').then((module) => module.selectionAggregatesFeature),
   // Solid 版にはフックの順番の決まりが無いので、この 4 つもほかの機能と同じに読みます(React 版は入口がフックだけを最初から持つ)。
   fillHandle: () => import('./features/fillHandle').then((module) => module.fillHandleFeature),
   rowDrag: () => import('./features/rowDrag').then((module) => module.rowDragFeature),

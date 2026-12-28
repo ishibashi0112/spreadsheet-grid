@@ -36,6 +36,8 @@ export type ToolPanelInputs = {
 };
 
 export type ToolPanel = {
+  // 使えるか(/lazy で読めなかったときだけ false。省略 = 使える)。
+  available?: (() => boolean) | undefined;
   // 開いているタブ(閉じていれば null。頼まれたタブが使えなければ使える最初のタブ)。
   activeTab: () => ToolPanelTab | null;
   // 使えるタブ(表示の順)。
