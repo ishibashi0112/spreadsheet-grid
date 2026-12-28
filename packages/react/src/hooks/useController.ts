@@ -58,22 +58,39 @@ export function useController<Args, C extends ControllerLike<Args>>(
 //   useFeaturePart と同じ)。前のコントローラは effect の片付けで dispose します。part が最初から変わらない(全部入り・/lite)
 //   なら useController と同じ動き(生成はマウント時に 1 回・update はレイアウト effect・dispose はアンマウント)で、hook の数と
 //   種類も part の有無で変わりません(入口 /lazy で部品が後から届いても hook の順番が崩れない)。
-export function useLateController<P, Args, C extends ControllerLike<Args>>(
+// 後から届く部品から作るもの(コントローラ・控えを持つ関数)を 1 つだけ保ちます。part が替わったら、その描画の中で作り直します。
+//   part がいつもある呼び出し(書かなくても効く機能の器。届くまでは features/lazyIdleParts の何もしない部品)では null になりません。
+export function useLateValue<P extends object, V>(part: P, create: (part: P) => V): V;
+export function useLateValue<P extends object, V>(part: P | undefined, create: (part: P) => V): V | null;
+export function useLateValue<P extends object, V>(part: P | undefined, create: (part: P) => V): V | null {
+  const [state, setState] = useState(() => ({ part, value: part === undefined ? null : create(part) }));
+  if (state.part === part) {
+    return state.value;
+  }
+  const next = { part, value: part === undefined ? null : create(part) };
+  setState(next);
+  return next.value;
+}
+
+export function useLateController<P extends object, Args, C extends ControllerLike<Args>>(
+  part: P,
+  create: (part: P) => C,
+  args: Args,
+  timing?: ControllerUpdateTiming,
+): C;
+export function useLateController<P extends object, Args, C extends ControllerLike<Args>>(
+  part: P | undefined,
+  create: (part: P) => C,
+  args: Args,
+  timing?: ControllerUpdateTiming,
+): C | null;
+export function useLateController<P extends object, Args, C extends ControllerLike<Args>>(
   part: P | undefined,
   create: (part: P) => C,
   args: Args,
   timing: ControllerUpdateTiming = 'layout',
 ): C | null {
-  const [state, setState] = useState(() => ({
-    part,
-    controller: part === undefined ? null : create(part),
-  }));
-  let controller = state.controller;
-  if (state.part !== part) {
-    const next = { part, controller: part === undefined ? null : create(part) };
-    setState(next);
-    controller = next.controller;
-  }
+  const controller = useLateValue(part, create);
   const useUpdateEffect = timing === 'passive' ? useEffect : useIsomorphicLayoutEffect;
   useUpdateEffect(() => {
     controller?.update(args);

@@ -12,7 +12,8 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 検査が増えて 14 分前後かかり、15 分では最後の lint の途中で切れることがあった(2026-12-28)。
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 

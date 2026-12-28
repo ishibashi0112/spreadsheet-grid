@@ -1,6 +1,7 @@
 // 追加(後から読む入口 段 5): `pnpm --filter ./packages/solid run test:late` のときだけ読む設定です(React 版のルートの
-//   vitest.lateFeatures.ts と同じ考え)。全部入りの SpreadsheetGrid を、最初は入口 `/lazy` が最初から入れておく 10 の機能だけで
-//   描き、描き終わったときに全部の機能へ差し替える版に替えて、テストを丸ごと回します(機能の差し替え = シェルの featureOf /
+//   vitest.lateFeatures.ts と同じ考え)。全部入りの SpreadsheetGrid を、最初は入口 `/lazy` が最初から入れておく機能だけで
+//   (書かなくても効く 6 つの機能は、/lazy と同じ「届くまでの器」= features/lazyHosts で)描き、描き終わったときに全部の機能へ
+//   差し替える版に替えて、テストを丸ごと回します(機能の差し替え = シェルの featureOf /
 //   featurePart / featureView と core engine.setFeatures の後に、前の部品のままの所が残っていないかを探すため)。
 //   差し替えはシェルの機能の出どころ(GridFeatureSource)で渡し、描き終わったとき(onGridMounted)に 1 回で受けます。
 //   SKIP は読み込みの仕組みそのもの(vi.resetModules で読み直す)を確かめるテストです(差し替えた版は読み直しても前のモジュールを
@@ -28,6 +29,8 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
     const { fullGridFeatures } = await import('./src/features/full');
     const { createUnregisteredFeatureWarnings, withMethodWarningFeatures } = await import('./src/devWarnings');
     const { LAZY_FEATURE_NAMES } = await import('@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures');
+    const { createLazyHosts } = await import('./src/features/lazyHosts');
+    const { createSignal, onSettled } = await import('solid-js');
     const { featureSwap } = await import('@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap');
     type Features = Parameters<typeof GridShell>[1];
     type Props = Parameters<typeof GridShell>[0];
@@ -36,16 +39,33 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
     const initial = Object.fromEntries(Object.entries(full).filter(([name]) => !lazyNames.has(name))) as Features;
     function LateSpreadsheetGrid(props: Props) {
       createUnregisteredFeatureWarnings(props, full);
-      // 描き終わったときには全部の機能がそろっている出どころ(読み込みを待たない形。最初の描画は 10 の機能のまま)。
+      // 器の中身(シェルが最初に 1 回だけ部品を読む 6 つの機能)は、描き終わったときに届く。
+      const [arrived, setArrived] = createSignal(false);
+      const hosts = createLazyHosts(
+        (name) => (arrived() ? full[name] : undefined),
+        () => false,
+      );
+      onSettled(() => {
+        setArrived(true);
+      });
+      const { createColumnFilterStage, createDateRolloverStore, resolveRelativeDateFilterKey } = full.filtering!;
+      const late = {
+        ...full,
+        ...hosts,
+        filtering: { ...hosts.filtering, createColumnFilterStage, createDateRolloverStore, resolveRelativeDateFilterKey },
+      } as Features;
+      // 描き終わったときには全部の機能がそろっている出どころ(読み込みを待たない形。最初の描画は最初からの機能と器だけ)。
       //   読み込み中の機能は無いので、編集の開始も openFind() も待たせない。
       const source: GridFeatureSource = {
         featureSwap,
-        getSnapshot: () => full,
+        getSnapshot: () => late,
         subscribe: () => () => {},
         editPaused: () => false,
         findPending: () => false,
+        filterPending: () => false,
+        rangesPending: () => false,
       };
-      return GridShell(props, initial, source);
+      return GridShell(props, { ...initial, ...hosts } as Features, source);
     }
     return { SpreadsheetGrid: LateSpreadsheetGrid };
   });

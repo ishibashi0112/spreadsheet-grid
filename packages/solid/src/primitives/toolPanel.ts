@@ -8,12 +8,14 @@
 import { createMemo } from 'solid-js';
 import {
   createToolPanelController,
-  resolveActiveToolPanelTab,
-  resolveAvailableToolPanelTabs,
   type ToolPanelController,
   type ToolPanelLayout,
-  type ToolPanelTab,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
+import {
+  resolveActiveToolPanelTab,
+  resolveAvailableToolPanelTabs,
+  type ToolPanelTab,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/toolPanelTabs';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
@@ -34,6 +36,8 @@ export type ToolPanelInputs = {
 };
 
 export type ToolPanel = {
+  // 使えるか(/lazy で読めなかったときだけ false。省略 = 使える)。
+  available?: (() => boolean) | undefined;
   // 開いているタブ(閉じていれば null。頼まれたタブが使えなければ使える最初のタブ)。
   activeTab: () => ToolPanelTab | null;
   // 使えるタブ(表示の順)。

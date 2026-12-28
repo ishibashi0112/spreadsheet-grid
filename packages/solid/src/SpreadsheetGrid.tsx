@@ -340,6 +340,10 @@ const noop = () => {};
 // 追加(1.20.0): 固定行の高さの合計。
 const sumHeights = (heights: readonly number[]): number => heights.reduce((sum, height) => sum + height, 0);
 // 追加(1.10.0): trackChanges を指定したか(true か、オブジェクトの形 = { rows: true } / {})。React 版と同じ。
+// 追加(/lazy の初回を軽くする 2026-12-28): 機能の入口を出すか(機能があり、/lazy で読めなかったのでもないとき)。
+const isAvailable = (part: { available?: (() => boolean) | undefined } | undefined): boolean =>
+  part !== undefined && part.available?.() !== false;
+
 const isTrackChangesOn = (value: unknown): boolean => value === true || (typeof value === 'object' && value !== null);
 // 追加(段階 3-3 のレビュー): ref(solid-js の Ref)へハンドルを渡します。関数はそのまま呼び、配列は中の関数を順に呼ぶ
 //   (@solidjs/web の applyRef と同じ。変数の ref はコンパイラが代入の関数に書き換えて渡す)。関数でない値は何もしない。
@@ -787,9 +791,9 @@ function GridShellBody<T extends object>(
   const { state: storedUi, view } = createGridStoreSignals(store);
   // ── 複数の範囲(1.19.0 / 機能 multiRangeSelection。範囲を選べる表だけ。React 版と同じ) ──
   //   変更(2.0.0 / MR-1): 既定で足せる(`multiRangeSelection={false}` で止める。React 版と同じ)。
-  const multiRangeParts = initialFeatures.multiRangeSelection;
+  const multiRangeParts = featureOf('multiRangeSelection');
   const multiRangeActive = createMemo(
-    () => props.multiRangeSelection !== false && multiRangeParts !== undefined && enableRangeSelection(),
+    () => props.multiRangeSelection !== false && multiRangeParts() !== undefined && enableRangeSelection(),
   );
   // view スライスの大きさとスクロールの位置は値ごとの memo で読みます(view() はホバーやスクロールのたびに新しいオブジェクトに
   //   なるので、そのまま読むとペインの幅の計算や縦のレイアウトがホバーのたびに走り直し、見えているすべてのセルの effect まで
@@ -1331,7 +1335,16 @@ function GridShellBody<T extends object>(
   //   aria-readonly / renderCell の readOnly)は変えない(React 版と同じ)。
   const refetchingRows = createMemo(() => isServerSide() && (serverSideModel()?.refetching() ?? false));
   // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない。React 版と同じ)。
-  const loading = () => props.loading ?? false;
+  // 追加(/lazy の初回を軽くする 2026-12-28): /lazy でフィルターが届く前に絞り込みが掛かったら(applyState・検索の欄)、届くまで
+  //   読み込み中として扱います(絞り込んでいない行を正しい結果に見せない・その行へ書かない。React 版と同じ)。
+  const loading = () =>
+    (props.loading ?? false) ||
+    (source?.filterPending() === true &&
+      !isServerSide() &&
+      !manualFiltering() &&
+      ((globalFilterEnabled() && globalFilterText().trim() !== '') ||
+        (columnFilterEnabled() && Object.keys(columnFilters()).length > 0) ||
+        appliedAdvancedFilter() !== null));
   const editLocked = () => readOnly() || refetchingRows() || loading();
   // 追加(2.8.0): 新しい編集だけを始めさせないか(入口 /lazy がエディタの機能を読んでいる間。React 版と同じ)。
   const editPaused = () => source?.editPaused() === true;
@@ -2460,8 +2473,9 @@ function GridShellBody<T extends object>(
   // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前)の枠。細い枠と同じ塗り(重なった所は塗りが重なって濃くなる)。
   const extraSelectionRects = createMemo(() => {
     const extras = extraSelections();
-    return extras !== undefined && multiRangeParts !== undefined
-      ? multiRangeParts.resolveSelectionsPaneRects(extras, overlayFrame())
+    const part = multiRangeParts();
+    return extras !== undefined && part !== undefined
+      ? part.resolveSelectionsPaneRects(extras, overlayFrame())
       : null;
   });
   const extraSelectionRectsForPane = (pane: ColumnPane): OverlayRect[] => extraSelectionRects()?.[pane] ?? [];
@@ -2471,11 +2485,12 @@ function GridShellBody<T extends object>(
   const lastSelection = createMemo(() => ui().selection);
   const selectionLookup = createMemo(() => {
     const extras = extraSelections();
-    if (extras === undefined || multiRangeParts === undefined) {
+    const part = multiRangeParts();
+    if (extras === undefined || part === undefined) {
       return null;
     }
     const selection = lastSelection();
-    return multiRangeParts.createSelectionRangesLookup(
+    return part.createSelectionRangesLookup(
       selection === null ? extras : [...extras, selection],
       viewRowCount(),
       orderedColumns().length,
@@ -2504,11 +2519,12 @@ function GridShellBody<T extends object>(
     ];
   // コピー範囲の動く点線(showCopyRange。機能 motionExtras)。コピーした時点の見え方(ソート / フィルター / グループの開閉 /
   //   行数 / 列)と今を参照で比べ、変わっていれば描かない(React 版と同じ)。矩形の求め方は選択範囲と同じ。
-  const motionExtrasFeature = initialFeatures.motionExtras;
+  const motionExtrasPart = featureOf('motionExtras');
+  const ColumnHoverOverlay = featureView(() => motionExtrasPart()?.ColumnHoverOverlay);
   const copiedSelection = createMemo(() => {
     const copied = view().copiedRange;
     // 変更(1.10.0 の実アプリの点検 E2-05): 切り取りの点線は motionExtras が無い・showCopyRange={false} でも描く(React 版と同じ)。
-    if (!copied || (copied.cut === undefined && (!motionExtrasFeature || !(props.showCopyRange ?? true)))) {
+    if (!copied || (copied.cut === undefined && (motionExtrasPart() === undefined || !(props.showCopyRange ?? true)))) {
       return null;
     }
     const state = ui();
@@ -2528,8 +2544,9 @@ function GridShellBody<T extends object>(
   const copiedRangeRanges = createMemo(() => view().copiedRange?.ranges);
   const copiedRangesRects = createMemo(() => {
     const ranges = copiedSelection() !== null ? copiedRangeRanges() : undefined;
-    return ranges !== undefined && multiRangeParts !== undefined
-      ? multiRangeParts.resolveSelectionsPaneRects(ranges, overlayFrame())
+    const part = multiRangeParts();
+    return ranges !== undefined && part !== undefined
+      ? part.resolveSelectionsPaneRects(ranges, overlayFrame())
       : null;
   });
   const copiedExtents = createMemo(() => resolveSelectionExtents(copiedSelection(), paneLayout(), viewRowCount()));
@@ -2559,7 +2576,7 @@ function GridShellBody<T extends object>(
   };
   // クロスヘア(hoverHighlight: 'cross'。機能 motionExtras。無い構成では 'row' に置き換わる): 本体のセルのホバーで列もホバーの
   //   列にし、その列の帯を描く(描いている窓の縦の範囲だけ)。
-  const hoverCross = () => motionExtrasFeature !== undefined && props.hoverHighlight === 'cross';
+  const hoverCross = () => motionExtrasPart() !== undefined && props.hoverHighlight === 'cross';
   const columnHoverRectForPane = (pane: ColumnPane): OverlayRect | null =>
     hoverCross()
       ? resolveColumnHoverRect(
@@ -2972,7 +2989,7 @@ function GridShellBody<T extends object>(
     dispatch,
     enableRangeSelection: enableRangeSelection(),
     // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(multiRangeSelection の表だけ)。
-    addsSelectionRange: multiRangeActive() ? multiRangeParts?.classifyRangeClick : undefined,
+    addsSelectionRange: multiRangeActive() ? multiRangeParts()?.classifyRangeClick : undefined,
     enableSorting: enableSorting(),
     orderedColumns: orderedColumns(),
     resolveFirstDataCell: () => resolveFirstDataCell(rowModel(), visibleColumns()),
@@ -3310,12 +3327,13 @@ function GridShellBody<T extends object>(
   const orderedColumnKeys = createMemo(() => orderedColumns().map((column) => column.key).join('\u0000'));
   // 追加(1.10.0 / Excel のキー): キーごとに効くか(core logic/excelShortcuts)。切り取りは本体、ほかの 6 つは機能 excelShortcuts
   //   (無ければ効かない。開発時に警告。React 版と同じ)。
+  const excelShortcutsPart = featureOf('excelShortcuts');
   const resolvedExcelShortcuts = createMemo(() => resolveExcelShortcuts(props.excelShortcuts));
   const excelShortcutCommandsEnabled = createMemo(
-    () => initialFeatures.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts()),
+    () => excelShortcutsPart() !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts()),
   );
   const fillSelectionEnabled = createMemo(
-    () => initialFeatures.excelShortcuts !== undefined && resolvedExcelShortcuts().fillSelection,
+    () => excelShortcutsPart() !== undefined && resolvedExcelShortcuts().fillSelection,
   );
   const clipboard = createClipboardController<T>();
   connectController(clipboard, () => ({
@@ -3391,11 +3409,11 @@ function GridShellBody<T extends object>(
     applyServerSideCellEdits: writeServerSideEdits(),
     isRowExportable: props.isRowExportable,
     // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内(React 版と同じ)。
-    multiRange: multiRangeActive() ? multiRangeParts : undefined,
+    multiRange: multiRangeActive() ? multiRangeParts() : undefined,
     guardTyping: edit.guardTyping,
-    onMultiRangeUnavailable: multiRangeParts
+    onMultiRangeUnavailable: multiRangeParts() !== undefined
       ? (kind: 'copy' | 'cut' | 'paste') =>
-          multiRangeParts.showMultiRangeUnavailableNotice({
+          untrack(multiRangeParts)?.showMultiRangeUnavailableNotice({
             root: gridRootRef.current,
             kind,
             activeCell: store.getState().activeCell,
@@ -3836,7 +3854,7 @@ function GridShellBody<T extends object>(
     enableColumnMenu,
     gridRootRef,
   });
-  const columnMenuEnabled = () => enableColumnMenu() && columnMenu !== undefined;
+  const columnMenuEnabled = () => enableColumnMenu() && isAvailable(columnMenu);
   // 追加(2.10.0 / カード表示): カードには列見出しが無いので、開いていた列メニューは閉じます。
   createEffect(
     cardsActive,
@@ -5018,10 +5036,10 @@ function GridShellBody<T extends object>(
     columnGroups: columnGroupDragSupport(),
   }));
   const columnDragHandler = createMemo(() =>
-    columnReorder && props.onColumnsChange ? columnReorder.onColumnDragHandlePointerDown : undefined,
+    columnReorder && isAvailable(columnReorder) && props.onColumnsChange ? columnReorder.onColumnDragHandlePointerDown : undefined,
   );
   const columnGroupDragHandler = createMemo(() =>
-    columnReorder && props.onColumnsChange ? columnReorder.onColumnGroupDragHandlePointerDown : undefined,
+    columnReorder && isAvailable(columnReorder) && props.onColumnsChange ? columnReorder.onColumnGroupDragHandlePointerDown : undefined,
   );
   // ドロップの縦線(各ペインに常設。表示と位置はコントローラが直接書く)。高さは見出しから合計行までを貫く(React 版と同じ)。
   const renderColumnDropIndicator = (pane: ColumnPane) =>
@@ -5264,6 +5282,8 @@ function GridShellBody<T extends object>(
     dispatch,
     // 追加(1.19.0 / 複数の範囲): selectRanges が 2 つ以上を選べる表か(React 版と同じ)。
     multiRangeSelection: multiRangeActive(),
+    // 追加(/lazy の初回を軽くする 2026-12-28): まだ届いていない機能(selectRanges を控える・件数を読み込み中にする)。
+    lazyHost: source && { rangesPending: source.rangesPending(), filterPending: source.filterPending() },
     // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
     cellSpans: engine.cellSpan,
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口(React 版と同じ)。
@@ -5584,7 +5604,7 @@ function GridShellBody<T extends object>(
   // 範囲が 2 つ以上のときの下部バーの範囲の文字(3 つ + 「ほか N」)と数(すべての範囲の和)。
   const rangesSummary = createMemo(() => {
     const ranges = selectionRanges();
-    const summarize = multiRangeActive() ? multiRangeParts?.summarizeSelectionRangesForBar : undefined;
+    const summarize = multiRangeActive() ? multiRangeParts()?.summarizeSelectionRangesForBar : undefined;
     return summarize !== undefined && ranges.length > 1
       ? summarize(
           ranges,
@@ -5660,7 +5680,7 @@ function GridShellBody<T extends object>(
         rowModel: rowModel(),
         // 追加(1.19.0 / 複数の範囲): すべての範囲の和を数えます(React 版と同じ)。
         extraSelections: extraSelections(),
-        multiRange: multiRangeParts,
+        multiRange: multiRangeParts(),
       }))
     : () => null;
   const liveDerivedSummary = createLiveObject(DERIVED_SUMMARY_KEYS, derivedSummary);
@@ -5755,7 +5775,7 @@ function GridShellBody<T extends object>(
               globalFilterPlaceholder={props.globalFilterPlaceholder}
               globalFilterIcon={props.globalFilterIcon}
               // 絞り込みのチップでツールパネルのフィルターのタブを開け閉めする(フィルターかツールパネルが無ければ押せない span)。
-              onFilterSummaryClick={columnFilterEnabled() && toolPanel ? toggleFilterManager : undefined}
+              onFilterSummaryClick={columnFilterEnabled() && isAvailable(toolPanel) ? toggleFilterManager : undefined}
               filterPanelOpen={toolPanel?.activeTab() === 'filter'}
               loadingText={loading() ? localeTexts().loadingRows : null}
             />
@@ -6105,7 +6125,7 @@ function GridShellBody<T extends object>(
         // 変更(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の
         //   Ctrl + クリックで値を変えません(React 版と同じ)。
         onToggle={(event) => {
-          if (untrack(multiRangeActive) && multiRangeParts?.classifyRangeClick(event) !== undefined) {
+          if (untrack(multiRangeActive) && untrack(multiRangeParts)?.classifyRangeClick(event) !== undefined) {
             return;
           }
           cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex });
@@ -6750,21 +6770,12 @@ function GridShellBody<T extends object>(
               />
             )}
           </For>
-          {motionExtrasFeature
-            ? (() => {
-                const { ColumnHoverOverlay } = motionExtrasFeature;
-                return (
-                  <>
-                    <ColumnHoverOverlay
-                      rect={columnHoverRectForPane(pane)}
-                      headerHeight={headerHeight()}
-                      leadingWidth={leadingWidth()}
-                      baseOffset={vertical().overlayBaseOffset}
-                    />
-                  </>
-                );
-              })()
-            : null}
+          <ColumnHoverOverlay
+            rect={columnHoverRectForPane(pane)}
+            headerHeight={headerHeight()}
+            leadingWidth={leadingWidth()}
+            baseOffset={vertical().overlayBaseOffset}
+          />
           <Overlay
             class="ssg-active-cell-overlay"
             slot={slots().activeCellOverlay}
@@ -7343,17 +7354,17 @@ function GridShellBody<T extends object>(
                     canSort={enableSorting()}
                     sortDirection={ui().sort.find((entry) => entry.columnKey === column().key)?.direction ?? null}
                     onSortChange={(direction) => columnCommands.handleColumnMenuSortChange(column().key, direction)}
-                    onOpenSortManager={toolPanel ? columnCommands.handleColumnMenuOpenSortManager : undefined}
+                    onOpenSortManager={isAvailable(toolPanel) ? columnCommands.handleColumnMenuOpenSortManager : undefined}
                     canManageFilters={columnFilterEnabled()}
-                    onOpenFilterManager={toolPanel ? columnCommands.handleColumnMenuOpenFilterManager : undefined}
+                    onOpenFilterManager={isAvailable(toolPanel) ? columnCommands.handleColumnMenuOpenFilterManager : undefined}
                     pinned={column().pinned}
                     canChangePinned={props.onColumnsChange !== undefined}
                     layout={layout()}
                     panelRef={columnMenu.panelRef}
                     onPinnedChange={columnCommands.handleColumnMenuPinnedChange}
-                    onAutosizeColumn={columnAutosize ? columnCommands.handleColumnMenuAutosizeColumn : undefined}
-                    onAutosizeAllColumns={columnAutosize ? columnCommands.handleColumnMenuAutosizeAllColumns : undefined}
-                    onOpenColumnChooser={toolPanel ? columnCommands.handleColumnMenuOpenChooser : undefined}
+                    onAutosizeColumn={isAvailable(columnAutosize) ? columnCommands.handleColumnMenuAutosizeColumn : undefined}
+                    onAutosizeAllColumns={isAvailable(columnAutosize) ? columnCommands.handleColumnMenuAutosizeAllColumns : undefined}
+                    onOpenColumnChooser={isAvailable(toolPanel) ? columnCommands.handleColumnMenuOpenChooser : undefined}
                     canResetColumns={props.onColumnsChange !== undefined}
                     onResetColumns={columnCommands.handleColumnMenuResetColumns}
                     onGroupByColumn={

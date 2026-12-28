@@ -2,6 +2,7 @@
 //   計測ロジック(logic/columnAutosize)はモックし、「時間分割で全行を collect → finalize → dispatch」
 //   「遅延後に isAutosizing が立ち、完了で下りる」「世代切替 / rowModel 差し替えで中断」を検証します。
 // @vitest-environment jsdom
+import { createColumnAutosizeRunner } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { GridColumn, RowModel } from '../model/gridTypes';
@@ -72,7 +73,7 @@ const setup = (rows: Row[]) => {
         gridRootRef,
         columnWidths: {},
         dispatch,
-      }),
+      }, createColumnAutosizeRunner),
     { initialProps: { rowModel: makeRowModel(rows) } },
   );
   return { ...view, dispatch };

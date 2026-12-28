@@ -1,4 +1,4 @@
-// 追加(後から読む入口 段 6): 入口 /lazy で後から読む機能が要らない表のハイドレーション(全部入りと同じくサーバーの要素を使い、
+// 追加(後から読む入口 段 6): 入口 /lazy で最初の描画に効く機能を使わない表のハイドレーション(全部入りと同じくサーバーの要素を使い、
 //   警告を出さない)。
 import { expect, it } from 'vitest';
 import { hydrateFixture, stubMatchMedia } from './hydrate';
@@ -13,7 +13,6 @@ it('警告を出さずにサーバーの要素を使い、サーバーが描い�
   expect(serverHtml).not.toContain('ssg-root--loading');
   expect(container.querySelector('.ssg-root')).toBe(serverRoot);
   expect(container.querySelector('[inert]')).toBeNull();
-  expect(container.textContent).toContain('"a" を含む');
   const keys = Array.from(container.querySelectorAll('[data-pane="left"].ssg-body-row'), (row) => row.getAttribute('data-row-key'));
   expect(keys).toEqual(['4', '1', '3', '2']);
 });

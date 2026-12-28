@@ -1,19 +1,19 @@
 // 追加(選択範囲の集計): 選択範囲の集計を求める薄いアダプタです(本体は core の controllers/selectionAggregatesRunner)。
 //   同期経路は純関数を useMemo、大きな選択は useController でキーを渡して時間分割し、useSyncExternalStore で
 //   進捗 / 完了を購読します。enabled=false(showSelectionAggregates=false / 下部バー非表示)では計算しません。
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import type { GridColumn, GridSelection, GridSelectionAggregates, RowModel } from '../model/gridTypes';
-import {
+import type {
   createSelectionAggregatesRunner,
   resolveSyncSelectionAggregates,
   selectSelectionAggregatesResult,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectionAggregatesRunner';
-import {
+import type {
   createSelectionAggregateTargetStabilizer,
   resolveSelectionAggregateTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionAggregates';
 import type { MultiRangeSelectionCore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
-import { useController } from './useController';
+import { useLateController, useLateValue } from './useController';
 
 export type UseSelectionAggregatesArgs<T extends object> = {
   enabled: boolean;
@@ -26,18 +26,23 @@ export type UseSelectionAggregatesArgs<T extends object> = {
   multiRange?: Pick<MultiRangeSelectionCore, 'toRangeRects' | 'splitRangesIntoBands' | 'toRangesAggregateTarget'> | undefined;
 };
 
-export const useSelectionAggregates = <T extends object,>({
-  enabled,
-  selection,
-  viewRowCount,
-  orderedColumns,
-  rowModel,
-  extraSelections,
-  multiRange,
-}: UseSelectionAggregatesArgs<T>): GridSelectionAggregates | null => {
+// 変更(/lazy の初回を軽くする 2026-12-28): 集計の計算は引数で受けます(本 hook は core から型だけを読む)。全部入りと /lite は機能の
+//   部品(features/selectionAggregates)が渡し、/lazy は届くまで何もしない部品(features/lazyIdleParts)= 集計なし(null)です。
+export type SelectionAggregatesParts = {
+  createRunner: typeof createSelectionAggregatesRunner;
+  createTargetStabilizer: typeof createSelectionAggregateTargetStabilizer;
+  resolveTarget: typeof resolveSelectionAggregateTarget;
+  resolveSync: typeof resolveSyncSelectionAggregates;
+  selectResult: typeof selectSelectionAggregatesResult;
+};
+
+export const useSelectionAggregates = <T extends object,>(
+  { enabled, selection, viewRowCount, orderedColumns, rowModel, extraSelections, multiRange }: UseSelectionAggregatesArgs<T>,
+  parts: SelectionAggregatesParts,
+): GridSelectionAggregates | null => {
   // columns をインラインで渡されても(毎レンダー新しい参照)、同じ範囲・同じ列なら対象の参照を保ちます
   //   (対象が変わると大きな選択の時間分割の計算が最初からやり直しになるため)。
-  const [stabilizeTarget] = useState(() => createSelectionAggregateTargetStabilizer<T>());
+  const stabilizeTarget = useLateValue(parts, (part) => part.createTargetStabilizer<T>());
   const target = useMemo(
     () =>
       stabilizeTarget(
@@ -55,19 +60,22 @@ export const useSelectionAggregates = <T extends object,>({
                 ),
                 orderedColumns,
               )
-            : resolveSelectionAggregateTarget(selection, viewRowCount, orderedColumns),
+            : parts.resolveTarget(selection, viewRowCount, orderedColumns),
       ),
-    [stabilizeTarget, enabled, selection, viewRowCount, orderedColumns, extraSelections, multiRange],
+    [parts, stabilizeTarget, enabled, selection, viewRowCount, orderedColumns, extraSelections, multiRange],
   );
   const key = useMemo(() => ({ rowModel, target }), [rowModel, target]);
-  const syncResult = useMemo(() => resolveSyncSelectionAggregates(key), [key]);
-  const runner = useController(() => createSelectionAggregatesRunner<T>(), {
+  const syncResult = useMemo(() => parts.resolveSync(key), [parts, key]);
+  const runner = useLateController(parts, (part) => part.createRunner<T>(), {
     ...key,
     needsAsync: syncResult === undefined,
   });
   const snapshot = useSyncExternalStore(runner.subscribe, runner.getSnapshot, runner.getSnapshot);
   // 計算中の値は呼ぶたびに新しいオブジェクトになるため memo して、slotContext の参照を無駄に変えないようにします。
-  return useMemo(() => selectSelectionAggregatesResult(syncResult, snapshot, key), [syncResult, snapshot, key]);
+  return useMemo(
+    () => parts.selectResult(syncResult, snapshot, key),
+    [parts, syncResult, snapshot, key],
+  );
 };
 
 export default useSelectionAggregates;

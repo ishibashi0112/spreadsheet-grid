@@ -10,6 +10,8 @@ import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
 export type ColumnAutosize<T extends object> = {
+  // 使えるか(/lazy で読めなかったときだけ false。省略 = 使える)。
+  available?: (() => boolean) | undefined;
   isAutosizing: () => boolean;
   runAutosize: (columns: GridColumn<T>[]) => Promise<void>;
 };
