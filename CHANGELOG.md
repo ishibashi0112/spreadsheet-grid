@@ -11,6 +11,12 @@
 
 詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.dev)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 変更
+
+- 同梱の Agent Skill と README(React 版と Solid 版)に、入口(全部入り・`/lazy`・`/lite`。Solid 版は `createSpreadsheetGrid`)を選ぶ順番を書きました。指定が無ければ全部入りにします。AI コーディングツールの選び方がそろうようにするためです。
+
 ## 2.10.0 — 2026-12-26
 
 ### 追加

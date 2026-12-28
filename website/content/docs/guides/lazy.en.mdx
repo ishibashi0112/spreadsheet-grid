@@ -62,6 +62,22 @@ When you use a later-loaded feature, its file is loaded before the table is draw
 
 Choose `/lazy` when you first want a smaller bundle without changing how you write it, and `/lite` when you know the features you use and want it smaller still, or don't want a skeleton. `/lite` is covered in [Choose the features you bundle](/en/docs/guides/lite).
 
+## When the full build fits
+
+If you don't particularly need a lighter first load, stay with the full build. In an app people open every day, such as an internal business tool, the browser cache covers later visits. The full build has these advantages:
+
+- **The table appears right away**: with `/lazy`, a table that uses pagination, a total row, tree data and so on shows a skeleton and has no `ref` until they have loaded. The full build shows the table from the start.
+- **It holds up better when loading fails**: with `/lazy`, a feature can fail to load when the connection drops, or when a new deployment has removed the old files ([Telling the user when loading fails](#telling-the-user-when-loading-fails)). The full build only loads screens such as the column filter, the tool panel and the calendar later.
+- **The total is smaller when you use almost every feature**: `/lazy` keeps the common parts separately per feature, so the total grows with the number of features you use.
+- **Tests need no preparation**: with `/lazy`, a test that checks the table right after rendering has to `await preloadGridFeatures()` first.
+
+| Your case | What to choose |
+| --- | --- |
+| No particular reason, many features, or used where the connection is unstable | The full build |
+| A lighter first load, on a public site for example | `/lazy` |
+| You know which features you use and want it as small as possible | `/lite` |
+| Your app already uses one of them | The same one |
+
 ## How loading works
 
 - **Features included from the start**: the core (display, selection, keyboard, editing, copy / paste, undo, sorting, row selection, detail rows and so on) and the 10 features that work without a prop in the full build (column filters / global filter, column menu, tool panel, column auto-size, column drag reordering, Excel keys, multiple ranges, the copy-range dashed line and other motion, selection aggregates, export). A table that needs only these draws right away, the same as the full build.

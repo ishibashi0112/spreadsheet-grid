@@ -54,6 +54,8 @@ More runnable examples (server-side row model, Astryx) are in [`examples/`](http
 
 ## Smaller bundles: `/lite` (0.54.0+)
 
+Unless you have a reason not to, use the all-in-one `SpreadsheetGrid`. Switch to `/lazy` when you want a lighter first load (on a public site, for example), and to `/lite` when you know which features you use and want the smallest bundle. All three take the same props ([how to choose](https://spreadsheet-grid.dev/en/docs/guides/lazy#when-the-full-build-fits)).
+
 `SpreadsheetGrid` includes every feature (about 320KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 142KB with no features, about 176KB with the `standardFeatures` preset).
 
 ```tsx
@@ -142,6 +144,8 @@ Astryx / Mantine / HeroUI v3 / shadcn/ui の中で使うときは、`style.css` 
 対応ブラウザは Chrome / Edge 111 以降、Firefox 121 以降、Safari 16.4 以降です。
 
 ### バンドルを小さくする: `/lite`(0.54.0 から)
+
+特に理由が無ければ、全部入りの `SpreadsheetGrid` を使ってください。公開サイトなどで最初の読み込みを軽くしたいときは `/lazy`、使う機能が決まっていていちばん小さくしたいときは `/lite` にします。props は 3 つとも同じです([選び方](https://spreadsheet-grid.dev/docs/guides/lazy#全部入りが向くとき))。
 
 `SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 142KB、プリセット `standardFeatures` で約 176KB)。
 
