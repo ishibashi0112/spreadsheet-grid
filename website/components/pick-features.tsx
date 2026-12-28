@@ -1,8 +1,9 @@
 'use client';
 
-// 追加(2026-12-27 /lite を見つけやすく): トップの「必要な機能だけを足していく」の区画。
-//   選んだフレームワーク(lib/framework)で、大きさの数字とコードが替わる。Solid 版には /lite の入口が無く、同じ入口の
-//   createSpreadsheetGrid を使うので、文も分ける。
+// 追加(2026-12-27 /lite を見つけやすく): トップの「大きさは、使う機能で選べます」の区画。
+//   変更(2026-12-28): 書き方を変えずに済む /lazy と、いちばん小さい /lite を並べる。
+//   選んだフレームワーク(lib/framework)で、大きさの数字とコードが替わる。Solid 版には /lite の入口が無く、全部入りと
+//   同じ入口の createSpreadsheetGrid を使うので、名前も分ける。
 //   コードは色付けをサーバーで済ませたものを受け取る(ここで shiki を読み込まない)。
 //   大きさ: SpreadsheetGrid は scripts/measure-size.mjs、ほかの表は docs/audits/2026-12-27-size-compare/measure.mjs の値。
 //   片方だけ直すと比べられなくなるので、数字を直すときはガイド guides/lite の表と一緒に直す。
@@ -29,19 +30,31 @@ const OTHERS: Bar[] = [
 ];
 const MAX_KB = Math.max(...OTHERS.map((bar) => bar.kb));
 
+// /lite の呼び名。Solid 版は入口が分かれていないので、関数の名前で呼ぶ。
+const LITE_NAME: Record<Framework, string> = { react: '/lite', solid: 'createSpreadsheetGrid' };
+
 const TEXT = {
   ja: {
-    heading: '必要な機能だけを、足していけます',
+    heading: '大きさは、使う機能で選べます',
     lead: (kb: number) =>
-      `使う機能だけを選んで、自分の表を組み立てられます。機能を足さない約 ${kb}KB の状態でも、100 万行の表示・固定列・選択・編集・コピー・元に戻す・ソートが動きます。検索やツリーデータ、サーバーからの取得は、使う分だけ足してください。`,
-    tryIt: '機能を選んで試す',
-    lazy: (kb: number) => `書き方を変えずに小さくする(/lazy、約 ${kb}KB から)`,
+      `全機能入りの SpreadsheetGrid は、最初に読む JS が約 ${kb}KB です。使う機能だけにして小さくする方法が 2 つあります。props は同じなので、あとから替えられます。`,
+    from: (kb: number) => `約 ${kb}KB から`,
+    lazyTitle: '書き方はそのまま、自動で小さく',
+    lazyBody:
+      '機能の登録は要りません。フィルターや列メニューは最初から入っていて、検索やツリーデータなどは、props に書いた表だけが後から読み込みます。',
+    lazyLink: '読み込むようすを試す',
+    lazyGuide: '/lazy の使い方',
+    liteTitle: '機能を自分で選んで、いちばん小さく',
+    liteBody:
+      '機能を足さなくても、100 万行の表示・固定列・選択・編集・コピー・元に戻す・ソートが動きます。ほかは使う分だけ登録します。',
+    liteLink: '機能を選んで試す',
     perFeature: '機能ごとの大きさ',
     chart: '最初に読む JS の大きさ',
     own: 'SpreadsheetGrid',
     others: 'ほかの高機能な表',
     lite: '機能なし',
     standard: 'よく使う機能入り',
+    lazy: '/lazy',
     full: '全部入り',
     note: 'gzip 後の大きさで、React と solid-js は含みません。2026-12-27 に AG Grid 37.0 / MUI X 9.20 / Handsontable 19.0 を同じ条件で測りました。ほかの表は、それぞれの版の機能をすべて入れた大きさです。入っている機能は表ごとに違い、AG Grid と Handsontable も部品を選ぶと小さくなります。',
     solidNote: 'ほかの表は React 用の大きさです。',
@@ -50,17 +63,26 @@ const TEXT = {
     tryHash: '#試してみる',
   },
   en: {
-    heading: 'Start small and add only what you need',
+    heading: 'Choose the size to match the features you use',
     lead: (kb: number) =>
-      `Build your own grid from just the features you use. With none added, at about ${kb}KB, you already get a million rows, pinned columns, selection, editing, copy and paste, undo and sorting. Add find, tree data or server-side rows only where you need them.`,
-    tryIt: 'Pick features and try it',
-    lazy: (kb: number) => `Make it smaller without changing your code (/lazy, from about ${kb}KB)`,
+      `SpreadsheetGrid with every feature loads about ${kb}KB of JS up front. There are two ways to ship only what you use. The props are the same, so you can switch later.`,
+    from: (kb: number) => `from about ${kb}KB`,
+    lazyTitle: 'Same code, smaller by itself',
+    lazyBody:
+      'No features to register. Filters and the column menu are there from the start, and things like find or tree data load later, only for grids whose props use them.',
+    lazyLink: 'Watch it load',
+    lazyGuide: 'How to use /lazy',
+    liteTitle: 'Pick the features yourself for the smallest size',
+    liteBody:
+      'With no features added you already get a million rows, pinned columns, selection, editing, copy and paste, undo and sorting. Register the rest only where you need it.',
+    liteLink: 'Pick features and try it',
     perFeature: 'Size per feature',
     chart: 'JS loaded up front',
     own: 'SpreadsheetGrid',
     others: 'Other full-featured grids',
     lite: 'No extra features',
     standard: 'Common features',
+    lazy: '/lazy',
     full: 'Everything',
     note: 'Sizes are gzipped and exclude React and solid-js. AG Grid 37.0, MUI X 9.20 and Handsontable 19.0 were measured the same way on 2026-12-27, each with everything in its edition included. Features differ by grid, and AG Grid and Handsontable also get smaller when you pick modules.',
     solidNote: 'The other grids are measured for React.',
@@ -72,11 +94,11 @@ const TEXT = {
 
 function BarList({ title, bars, own }: { title: string; bars: Bar[]; own?: boolean }) {
   return (
-    <div className="mt-4">
+    <div className="min-w-0">
       <p className="text-xs font-medium text-fd-muted-foreground">{title}</p>
       <ul className="mt-2 space-y-2">
         {bars.map((bar) => (
-          <li key={bar.label} className="grid gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[9.5rem_1fr] sm:items-center">
+          <li key={bar.label} className="grid gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[11rem_1fr] sm:items-center">
             <span className={own ? 'font-medium' : 'text-fd-muted-foreground'}>{bar.label}</span>
             <span className="flex items-center gap-2">
               <span
@@ -97,59 +119,105 @@ function BarList({ title, bars, own }: { title: string; bars: Bar[]; own?: boole
   );
 }
 
-export function PickFeatures({ lang, code }: { lang: Lang; code: Record<Framework, ReactNode> }) {
+function Way({
+  name,
+  size,
+  title,
+  body,
+  code,
+  children,
+}: {
+  name: string;
+  size: string;
+  title: string;
+  body: string;
+  code: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col rounded-xl border border-fd-border p-4 sm:p-5">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
+        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{name}</span>
+        <span className="tabular-nums text-fd-muted-foreground">{size}</span>
+      </p>
+      <h3 className="mt-1 text-sm font-semibold">{title}</h3>
+      <p className="mt-1 text-sm leading-relaxed text-fd-muted-foreground">{body}</p>
+      <div className="mt-4 mb-4 [&>figure]:my-0">{code}</div>
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">{children}</div>
+    </div>
+  );
+}
+
+const PRIMARY_LINK = 'rounded-lg border px-4 py-2 font-semibold hover:bg-fd-accent';
+const SUB_LINK = 'text-fd-muted-foreground underline underline-offset-4 hover:text-fd-foreground';
+
+export function PickFeatures({
+  lang,
+  lazyCode,
+  liteCode,
+}: {
+  lang: Lang;
+  lazyCode: Record<Framework, ReactNode>;
+  liteCode: Record<Framework, ReactNode>;
+}) {
   const framework = useFramework();
   const text = TEXT[lang];
   const kb = OWN_KB[framework];
-  const guide = withLang(lang, '/docs/guides/lite');
+  const lazyGuide = withLang(lang, '/docs/guides/lazy');
+  const liteGuide = withLang(lang, '/docs/guides/lite');
   return (
     <section className="border-t" aria-labelledby="pick-features-heading">
-      <div className="mx-auto grid w-full max-w-6xl gap-x-12 gap-y-8 px-6 py-10 lg:grid-cols-2">
-        <div className="min-w-0">
-          <h2 id="pick-features-heading" className="text-lg font-semibold">
-            {text.heading}
-          </h2>
-          <p className="mt-1 text-sm leading-relaxed text-fd-muted-foreground">{text.lead(kb.lite)}</p>
-          <div className="my-5 [&>figure]:my-0">{code[framework]}</div>
-          <div className="flex flex-col items-start gap-3 text-sm">
-            <Link href={guide + text.tryHash} className="rounded-lg border px-4 py-2 font-semibold hover:bg-fd-accent">
-              {text.tryIt}
+      <div className="mx-auto w-full max-w-6xl px-6 py-10">
+        <h2 id="pick-features-heading" className="text-lg font-semibold">
+          {text.heading}
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-fd-muted-foreground">{text.lead(kb.full)}</p>
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          <Way name="/lazy" size={text.from(kb.lazy)} title={text.lazyTitle} body={text.lazyBody} code={lazyCode[framework]}>
+            <Link href={lazyGuide + text.tryHash} className={PRIMARY_LINK}>
+              {text.lazyLink}
             </Link>
-            <Link
-              href={withLang(lang, '/docs/guides/lazy')}
-              className="text-fd-muted-foreground underline underline-offset-4 hover:text-fd-foreground"
-            >
-              {text.lazy(kb.lazy)}
+            <Link href={lazyGuide} className={SUB_LINK}>
+              {text.lazyGuide}
             </Link>
-            <Link
-              href={withLang(lang, '/docs/api/lite')}
-              className="text-fd-muted-foreground underline underline-offset-4 hover:text-fd-foreground"
-            >
+          </Way>
+          <Way
+            name={LITE_NAME[framework]}
+            size={text.from(kb.lite)}
+            title={text.liteTitle}
+            body={text.liteBody}
+            code={liteCode[framework]}
+          >
+            <Link href={liteGuide + text.tryHash} className={PRIMARY_LINK}>
+              {text.liteLink}
+            </Link>
+            <Link href={withLang(lang, '/docs/api/lite')} className={SUB_LINK}>
               {text.perFeature}
             </Link>
-          </div>
+          </Way>
         </div>
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{text.chart}</h3>
+        <h3 className="mt-8 text-sm font-semibold">{text.chart}</h3>
+        <div className="mt-3 grid gap-x-12 gap-y-5 lg:grid-cols-2">
           <BarList
             own
             title={text.own}
             bars={[
-              { label: text.lite, kb: kb.lite },
-              { label: text.standard, kb: kb.standard },
+              { label: framework === 'react' ? `/lite ${text.lite}` : text.lite, kb: kb.lite },
+              { label: framework === 'react' ? `/lite ${text.standard}` : text.standard, kb: kb.standard },
+              { label: text.lazy, kb: kb.lazy },
               { label: text.full, kb: kb.full },
             ]}
           />
           <BarList title={text.others} bars={OTHERS} />
-          <p className="mt-4 text-xs leading-relaxed text-fd-muted-foreground">
-            {text.note}
-            {lang === 'en' ? ' ' : ''}
-            {framework === 'solid' ? text.solidNote + (lang === 'en' ? ' ' : '') : ''}
-            <Link href={guide + text.detailHash} className="underline underline-offset-4 hover:text-fd-foreground">
-              {text.detail}
-            </Link>
-          </p>
         </div>
+        <p className="mt-4 text-xs leading-relaxed text-fd-muted-foreground">
+          {text.note}
+          {lang === 'en' ? ' ' : ''}
+          {framework === 'solid' ? text.solidNote + (lang === 'en' ? ' ' : '') : ''}
+          <Link href={liteGuide + text.detailHash} className="underline underline-offset-4 hover:text-fd-foreground">
+            {text.detail}
+          </Link>
+        </p>
       </div>
     </section>
   );

@@ -49,35 +49,64 @@ const BULLETS: Record<Lang, string[]> = {
   ],
 };
 
-// 追加(2026-12-27 /lite を見つけやすく): 「必要な機能だけを足していく」の区画のコード。書き方はガイド guides/lite と同じ。
-const PICK_CODE: Record<Lang, Record<Framework, string>> = {
+// 追加(2026-12-27 /lite を見つけやすく): 「大きさは、使う機能で選べます」の区画のコード。書き方はガイド guides/lazy・guides/lite と同じ。
+const LAZY_CODE: Record<Lang, Record<Framework, string>> = {
+  ja: {
+    react: `// 末尾に /lazy を足すだけ
+import { SpreadsheetGrid }
+  from '@ishibashi0112/spreadsheet-grid/lazy';
+
+// find を書いたので、検索の機能を表が自分で読み込む
+<SpreadsheetGrid rows={rows} columns={columns}
+  onRowsChange={setRows} find />`,
+    solid: `// 末尾に /lazy を足すだけ
+import { SpreadsheetGrid }
+  from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+// find を書いたので、検索の機能を表が自分で読み込む
+<SpreadsheetGrid rows={rows()} columns={columns}
+  onRowsChange={(next) => setRows(next)} find />`,
+  },
+  en: {
+    react: `// Just add /lazy here
+import { SpreadsheetGrid }
+  from '@ishibashi0112/spreadsheet-grid/lazy';
+
+// find is set, so the grid loads that feature itself
+<SpreadsheetGrid rows={rows} columns={columns}
+  onRowsChange={setRows} find />`,
+    solid: `// Just add /lazy here
+import { SpreadsheetGrid }
+  from '@ishibashi0112/spreadsheet-grid-solid/lazy';
+
+// find is set, so the grid loads that feature itself
+<SpreadsheetGrid rows={rows()} columns={columns}
+  onRowsChange={(next) => setRows(next)} find />`,
+  },
+};
+
+const LITE_CODE: Record<Lang, Record<Framework, string>> = {
   ja: {
     react: `import {
   createSpreadsheetGrid, standardFeatures, findFeature,
 } from '@ishibashi0112/spreadsheet-grid/lite';
 
+// よく使う機能の一式に、検索を足す
 const Grid = createSpreadsheetGrid({
-  features: {
-    ...standardFeatures, // フィルターや列メニューなどの一式
-    find: findFeature, // 検索を足す
-  },
+  features: { ...standardFeatures, find: findFeature },
 });
 
-// 使い方は SpreadsheetGrid と同じ
 <Grid rows={rows} columns={columns}
   onRowsChange={setRows} find />`,
     solid: `import {
   createSpreadsheetGrid, standardFeatures, findFeature,
 } from '@ishibashi0112/spreadsheet-grid-solid';
 
+// よく使う機能の一式に、検索を足す
 const Grid = createSpreadsheetGrid({
-  features: {
-    ...standardFeatures, // フィルターや列メニューなどの一式
-    find: findFeature, // 検索を足す
-  },
+  features: { ...standardFeatures, find: findFeature },
 });
 
-// 使い方は SpreadsheetGrid と同じ
 <Grid rows={rows()} columns={columns}
   onRowsChange={(next) => setRows(next)} find />`,
   },
@@ -86,28 +115,22 @@ const Grid = createSpreadsheetGrid({
   createSpreadsheetGrid, standardFeatures, findFeature,
 } from '@ishibashi0112/spreadsheet-grid/lite';
 
+// The common features, plus find
 const Grid = createSpreadsheetGrid({
-  features: {
-    ...standardFeatures, // filters, the column menu and more
-    find: findFeature, // add find
-  },
+  features: { ...standardFeatures, find: findFeature },
 });
 
-// Use it just like SpreadsheetGrid
 <Grid rows={rows} columns={columns}
   onRowsChange={setRows} find />`,
     solid: `import {
   createSpreadsheetGrid, standardFeatures, findFeature,
 } from '@ishibashi0112/spreadsheet-grid-solid';
 
+// The common features, plus find
 const Grid = createSpreadsheetGrid({
-  features: {
-    ...standardFeatures, // filters, the column menu and more
-    find: findFeature, // add find
-  },
+  features: { ...standardFeatures, find: findFeature },
 });
 
-// Use it just like SpreadsheetGrid
 <Grid rows={rows()} columns={columns}
   onRowsChange={(next) => setRows(next)} find />`,
   },
@@ -354,16 +377,6 @@ export function HomePage({ lang }: { lang: Lang }) {
         <HeroShowcase lang={lang} />
       </div>
 
-      {/* 追加(2026-12-27): 必要な機能だけを足していく作り方(/lite)。ドキュメントを読み込まなくても気づけるように、
-            実物の表のすぐ下に置く。大きさはほかの表と並べる(全部入りの約 320KB だけだと重く見えるため。ユーザー判断)。 */}
-      <PickFeatures
-        lang={lang}
-        code={{
-          react: <ServerCodeBlock lang="tsx" code={PICK_CODE[lang].react} />,
-          solid: <ServerCodeBlock lang="tsx" code={PICK_CODE[lang].solid} />,
-        }}
-      />
-
       {/* 他にない 7 つ */}
       <section className="border-t" aria-labelledby="unique-heading">
         <div className="mx-auto w-full max-w-6xl px-6 py-10">
@@ -390,6 +403,21 @@ export function HomePage({ lang }: { lang: Lang }) {
           </div>
         </div>
       </section>
+
+      {/* 追加(2026-12-27): 使う機能だけにして小さくする 2 つの方法(/lazy と /lite)。ドキュメントを読み込まなくても気づける
+            ように置く。大きさを選べるのはほかの表にもあることなので、「他にない 7 つ」の後の案内にする(2026-12-28)。
+            大きさはほかの表と並べる(全部入りの約 320KB だけだと重く見えるため。ユーザー判断)。 */}
+      <PickFeatures
+        lang={lang}
+        lazyCode={{
+          react: <ServerCodeBlock lang="tsx" code={LAZY_CODE[lang].react} />,
+          solid: <ServerCodeBlock lang="tsx" code={LAZY_CODE[lang].solid} />,
+        }}
+        liteCode={{
+          react: <ServerCodeBlock lang="tsx" code={LITE_CODE[lang].react} />,
+          solid: <ServerCodeBlock lang="tsx" code={LITE_CODE[lang].solid} />,
+        }}
+      />
 
       {/* 他社比較 */}
       <section className="border-t" aria-labelledby="compare-heading">
