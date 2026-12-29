@@ -96,7 +96,7 @@
   text-decoration: underline;
   cursor: pointer;
 }
-/* 比較。行とセルの塗りだけは、表の中なので spreadsheet-grid の変数から作ります。 */
+/* 比較。前(変更前)は赤、後(変更後)は青。表の中なので、下地は spreadsheet-grid の変数から作ります。 */
 .bom-move {
   display: flex;
   gap: 8px;
@@ -111,53 +111,34 @@
   opacity: 0.5;
   cursor: default;
 }
-.bom-row-changed {
-  background-color: color-mix(in srgb, var(--ssg-diff-changed) 10%, var(--ssg-cell-bg));
+/* 長い文字は「…」で切ります(renderCell で描いたセルの分)。 */
+.bom-twice {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.bom-row-added {
-  background-color: color-mix(in srgb, var(--ssg-diff-added) 14%, var(--ssg-cell-bg));
+.bom-twice del {
+  color: color-mix(in srgb, var(--ssg-diff-removed) 80%, var(--ssg-cell-text));
 }
-.bom-row-removed {
-  background-color: color-mix(in srgb, var(--ssg-diff-removed) 14%, var(--ssg-cell-bg));
+.bom-twice ins {
+  color: color-mix(in srgb, var(--ssg-accent) 80%, var(--ssg-cell-text));
+  font-weight: 700;
+  text-decoration: none;
 }
-.bom-changed {
-  background-color: color-mix(in srgb, var(--ssg-diff-changed) 26%, var(--ssg-cell-bg));
+.bom-was {
+  color: color-mix(in srgb, var(--ssg-diff-removed) 80%, var(--ssg-cell-text));
+  background-color: color-mix(in srgb, var(--ssg-diff-removed) 12%, var(--ssg-cell-bg));
   font-weight: 700;
 }
-.bom-changed del {
-  font-weight: 400;
-}
-/* 片方にしか無い行の、無い側 */
-.bom-none {
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 10%, var(--ssg-cell-bg)) 0 1px, var(--ssg-cell-bg) 1px 7px);
-}
-.bom-none .ssg-tree-toggle {
-  visibility: hidden;
+.bom-is {
+  color: color-mix(in srgb, var(--ssg-accent) 80%, var(--ssg-cell-text));
+  background-color: color-mix(in srgb, var(--ssg-accent) 12%, var(--ssg-cell-bg));
+  font-weight: 700;
 }
 .bom-kind {
   font-weight: 700;
 }
 .bom-soft {
   color: color-mix(in srgb, var(--ssg-cell-text) 70%, var(--ssg-cell-bg));
-}
-/* 右側の品番。左側の開閉の印と同じ大きさにそろえます。 */
-.bom-tree {
-  display: inline-flex;
-  align-items: center;
-}
-.bom-tree button,
-.bom-tree i {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-right: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ssg-glyph-hover);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
 }
 .bom-affected h3 {
   margin: 0 0 4px;

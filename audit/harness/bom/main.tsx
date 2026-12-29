@@ -72,8 +72,8 @@ function App() {
       </p>
       {screen.kind === 'compare' && pair ? (
         <BomCompare
-          before={{ bom: pair[0], code: screen.code, title: '変更前' }}
-          after={{ bom: pair[1], code: screen.code, title: '変更後' }}
+          before={{ bom: pair[0], code: screen.code }}
+          after={{ bom: pair[1], code: screen.code }}
           onOpenExplosion={(code) => setScreen({ kind: 'explosion', code })}
         />
       ) : screen.kind === 'explosion' ? (

@@ -116,7 +116,7 @@ npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
 | --- | --- |
 | `BomExplosion.tsx` | 正展開。階層のまま・部品ごとの合計、段数、台数、CSV |
 | `BomWhereUsed.tsx` | 逆展開。製品までたどる・すぐ上の親だけ・製品だけ、CSV |
-| `BomCompare.tsx` | 比較。左右に並べる・1 つにまとめる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
+| `BomCompare.tsx` | 比較。項目ごとに前と後を隣に並べる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
 | `part.ts` | 品名や支給の区分など、自分のデータの項目 |
 | `bom.css` | 操作の欄の見た目。色はページの文字の色から作ります |
 
@@ -148,8 +148,8 @@ import type { Part } from './bom/part';
 export function ChangeReview({ now, next }: { now: Bom<Part>; next: Bom<Part> }) {
   return (
     <BomCompare
-      before={{ bom: now, code: 'FAN', title: '変更前' }}
-      after={{ bom: next, code: 'FAN', title: '変更後' }}
+      before={{ bom: now, code: 'FAN' }}
+      after={{ bom: next, code: 'FAN' }}
       onOpenExplosion={(code) => location.assign(`/bom/${encodeURIComponent(code)}`)}
     />
   );

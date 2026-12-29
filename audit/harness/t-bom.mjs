@@ -221,26 +221,17 @@ const activeInView = (page) =>
   });
 
 await part('compare', { scenario: 'compare', viewport: { width: 1280, height: 860 } }, async (page) => {
-  const lines = await page.evaluate(() =>
-    ['TF-100', 'TF-100/A100', 'TF-100/A100/A300/P330'].map((key) => {
-      const text = (column) => {
-        const cell = document.querySelector(`.ssg-body-row[data-row-key="${key}"] [data-ssg-col-key="${column}"]`);
-        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-        let node = walker.nextNode();
-        while (node && !/[A-Z]/.test(node.textContent)) node = walker.nextNode();
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        return Math.round((range.getBoundingClientRect().left - cell.getBoundingClientRect().left) * 10) / 10;
-      };
-      return [text('before.code'), text('after.code')];
-    }),
-  );
-  check('compare: 左右の品番の字下げが同じ', lines.every(([left, right]) => Math.abs(left - right) <= 1) && lines[0][0] < lines[1][0] && lines[1][0] < lines[2][0], lines);
+  const pairs = await page.evaluate(() => {
+    const at = (key, column) => document.querySelector(`.ssg-body-row[data-row-key="${key}"] [data-ssg-col-key="${column}"]`);
+    const [was, is] = ['qty.before', 'qty.after'].map((column) => at('TF-100/A100/A350/P352', column));
+    return { texts: [was.textContent, is.textContent], gap: Math.round(is.getBoundingClientRect().left - was.getBoundingClientRect().right), code: at('TF-100/A100/A300/P330', 'code').textContent.replace(/[^P0-9 ]/g, '').trim() };
+  });
+  check('compare: 員数の前と後がすぐ隣にあり、替わった品番は前と後の両方が出る', pairs.texts.join() === '2,3' && Math.abs(pairs.gap) <= 1 && /P330\s*P331/.test(pairs.code), pairs);
   const wide = await page.evaluate(() => {
     const box = document.querySelector('.ssg-scroll-container');
     return { over: box.scrollWidth - box.clientWidth, page: document.documentElement.scrollWidth - innerWidth };
   });
-  check('compare: 幅 1,280px の画面に左右が収まる', wide.over <= 0 && wide.page <= 0, wide);
+  check('compare: 幅 1,280px の画面に、横に動かさずに収まる', wide.over <= 0 && wide.page <= 0, wide);
 
   const seen = [];
   for (let index = 0; index < 10; index += 1) {
@@ -257,21 +248,12 @@ await part('compare', { scenario: 'compare', viewport: { width: 1280, height: 86
   await press(page, '次の違い');
   await page.waitForTimeout(100);
   check('compare: 見せる行を替えても、今の違いから続けられる', kept === '2 / 9' && (await place(page)) === '3 / 9' && (await activeInView(page)), [kept, await place(page)]);
-  await press(page, '1 つにまとめる');
-  await page.waitForTimeout(150);
-  const merged = await place(page);
-  await press(page, '次の違い');
-  await page.waitForTimeout(100);
-  check('compare: 見方を替えても、今の違いから続けられる', merged === '3 / 9' && (await place(page)) === '4 / 9' && (await activeInView(page)), [merged, await place(page)]);
-  const joined = await saveCsv(page);
-  check('compare: まとめた形の CSV には「2 → 3」と入る', joined.lines[0].startsWith('品番') && joined.lines.some((line) => line.includes('P352') && line.includes('2 → 3') && line.includes('4 → 9')), joined.lines.slice(0, 3));
-  await press(page, '左右に並べる');
 
-  const sides = await saveCsv(page);
-  check('compare: 左右の CSV は、変更前と変更後の見出しが付き、左右の値が 1 行に入る', sides.names[0] === 'TF-100-比較.csv' && /変更前.*変更後/.test(sides.lines[0]) && sides.lines.some((line) => line.includes('P330') && line.includes('P331')), sides.lines.slice(0, 3));
+  const saved = await saveCsv(page);
+  check('compare: CSV は、項目の見出しが付き、前と後の値が 1 行に入る', saved.names[0] === 'TF-100-比較.csv' && /員数.*累積数.*支給/.test(saved.lines[0]) && saved.lines.some((line) => /P352,[^,]*,2,3,4,9/.test(line)) && saved.lines.some((line) => line.includes('P330 → P331')), saved.lines.slice(0, 6));
 
-  await page.click(`${cellOf('TF-100/A100', 'after.code')} button`);
-  check('compare: 右側の印で閉じると、左右とも閉じる', await until(page, () => !document.querySelector('.ssg-body-row[data-row-key^="TF-100/A100/"]')));
+  await page.click(`${cellOf('TF-100/A100', 'code')} .ssg-tree-toggle`);
+  check('compare: 組立を閉じると、中の行が消える', await until(page, () => !document.querySelector('.ssg-body-row[data-row-key^="TF-100/A100/"]')));
   await press(page, '次の違い');
   check('compare: 閉じた組立の中の違いへ移ると、開いて見せる', await until(page, () => !!document.querySelector('.ssg-body-row[data-row-key^="TF-100/A100/"]')), await place(page));
   await page.screenshot({ path: `${OUT}bom-compare-${BROWSER}.png` });
@@ -281,11 +263,10 @@ await part('compare', { scenario: 'compare', viewport: { width: 1280, height: 86
 });
 
 await part('compare-narrow', { scenario: 'compare', viewport: { width: BROWSER === 'chromium' ? 390 : 500, height: 860 } }, async (page) => {
-  await press(page, '1 つにまとめる');
   await press(page, '次の違い');
   await page.waitForTimeout(150);
   const size = await page.evaluate(() => ({ page: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('.bom-bar button')].filter((element) => element.getBoundingClientRect().right > innerWidth).length }));
-  check('compare-narrow: 狭い画面で、ページが横にはみ出さず、違いの列が見える所に出る', size.page <= 0 && size.cut === 0 && (await activeInView(page)), size);
+  check('compare-narrow: 狭い画面で、ページが横にはみ出さず、違うセルが見える所に出る', size.page <= 0 && size.cut === 0 && (await activeInView(page)), size);
   await page.screenshot({ path: `${OUT}bom-compare-narrow-${BROWSER}.png` });
 });
 
@@ -303,11 +284,8 @@ for (const [name, className, style] of [
     );
     await page.waitForTimeout(300);
     const ratios = {};
-    for (const selector of ['.bom-soft .ssg-cell-value, .bom-soft', '.bom-kind', '.bom-changed', '.bom-row-removed .ssg-body-cell', '.bom-row-added .bom-kind', '.bom-affected .bom-link']) ratios[selector] = await contrast(page, selector);
-    await press(page, '1 つにまとめる');
-    await until(page, () => !!document.querySelector('.bom-changed del'));
-    ratios.del = await contrast(page, '.bom-changed del');
-    check(`${name}: 色を塗った行の文字が読める濃さ(4.5 以上)`, Object.values(ratios).every((ratio) => ratio >= 4.5), ratios);
+    for (const selector of ['.bom-soft', '.bom-kind', '.bom-was', '.bom-is', '.ssg-body-cell del', '.ssg-body-cell ins', '.bom-affected .bom-link']) ratios[selector] = await contrast(page, selector);
+    check(`${name}: 色を付けた文字が読める濃さ(4.5 以上)`, Object.values(ratios).every((ratio) => ratio >= 4.5), ratios);
     await page.screenshot({ path: `${OUT}bom-${name}-${BROWSER}.png` });
   });
 }
@@ -324,9 +302,9 @@ await part('compare-big', { scenario: 'compare-big', query: 'rows=80000', viewpo
       await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
       return Math.round(performance.now() - start);
     }, name);
-  const times = { all: await measure('全部'), next: await measure('次の違い'), next2: await measure('次の違い'), merged: await measure('1 つにまとめる'), changes: await measure('違いだけ') };
+  const times = { all: await measure('全部'), next: await measure('次の違い'), next2: await measure('次の違い'), changes: await measure('違いだけ') };
   const note = await page.evaluate(() => document.querySelector('.bom-note').textContent);
-  check('compare-big: 8 万行どうしの比較で、全部の行・次の違い・見方の切り替えができる', /違い \d+ か所/.test(note) && Object.values(times).every((time) => time < 3000), { note, times });
+  check('compare-big: 8 万行どうしの比較で、全部の行・次の違い・見せる行の切り替えができる', /違い \d+ か所/.test(note) && Object.values(times).every((time) => time < 3000), { note, times });
 });
 
 summary();

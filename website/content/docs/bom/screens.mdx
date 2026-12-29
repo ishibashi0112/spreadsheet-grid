@@ -17,7 +17,7 @@ npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
 | --- | --- |
 | `BomExplosion.tsx` | 正展開。階層のまま・部品ごとの合計、段数、台数、CSV |
 | `BomWhereUsed.tsx` | 逆展開。製品までたどる・すぐ上の親だけ・製品だけ、CSV |
-| `BomCompare.tsx` | 比較。左右に並べる・1 つにまとめる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
+| `BomCompare.tsx` | 比較。項目ごとに前と後を隣に並べる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
 | `part.ts` | 品名や支給の区分など、自分のデータの項目 |
 | `bom.css` | 操作の欄の見た目。色はページの文字の色から作ります |
 
@@ -35,8 +35,8 @@ import type { Part } from './bom/part'
 export function ChangeReview({ now, next }: { now: Bom<Part>; next: Bom<Part> }) {
   return (
     <BomCompare
-      before={{ bom: now, code: 'TF-100', title: '変更前' }}
-      after={{ bom: next, code: 'TF-100', title: '変更後' }}
+      before={{ bom: now, code: 'TF-100' }}
+      after={{ bom: next, code: 'TF-100' }}
       onOpenExplosion={(code) => location.assign(`/bom/${encodeURIComponent(code)}`)}
     />
   )
@@ -71,11 +71,16 @@ const MATERIAL: GridColumn<BomRow<Part>> = { key: 'material', title: '材質', w
 
 ### 比べる項目を足す
 
-`BomCompare.tsx` の `FIELDS` に足すと、違いに数えます。`LABELS` には、画面に出す名前を書きます。
+`BomCompare.tsx` の `FIELDS` に足すと、違いに数えます。`LABELS` には、画面に出す名前を書きます。`PAIRS` にも 1 行足すと、その項目の前と後が列になります。足さなければ、「違い」の列に言葉で出ます。
 
 ```ts
+import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { Part } from './part'
+
 const FIELDS = { supply: 'supply', material: 'material' } as const
 const LABELS: Record<string, string> = { code: '品番', qty: '員数', pos: '位置', supply: '支給', material: '材質' }
+// PAIRS に足す行
+const MATERIAL_PAIR = { field: 'material', title: '材質', width: 90, read: (row: BomRow<Part>) => row.data?.material }
 ```
 
 ### 展開を止める所を決める
@@ -89,15 +94,11 @@ import type { Part } from './part'
 export const explodeOurs = (bom: Bom<Part>, code: string) => explode(bom, code, { stopAt: (item) => item.data?.supply === '支給' })
 ```
 
-### 使わない見方を消す
-
-比較の画面は、左右に並べる形と、1 つにまとめる形の両方を持っています。片方しか使わないなら、もう片方の列と、切り替えのボタンを消してください。
-
 ## 比較の画面の作り
 
-前と後は、表 2 つではなく、1 つの表の左右の列です。`compareBom` が前と後を対にした行を返すので、左右でスクロールや開閉がずれることはありません。どちらかにしか無い行は、無い側に斜線が出ます。
+品番と品名は 1 回だけ出し、員数・累積数・支給のそれぞれで、前と後を隣に並べます。違う所だけ、前が赤、後が青になります。色だけに頼らず、「違い」の列に言葉でも出します。
 
-色は、変更がオレンジ、追加が緑、削除が赤です。色だけに頼らず、「違い」の列に言葉でも出します。
+`compareBom` が、前と後を対にした行(`before` と `after`)を返します。画面はそれを並べているだけなので、別の見せ方にするときも、計算はそのままで列だけを書き換えます。
 
 ## Solid で使う
 

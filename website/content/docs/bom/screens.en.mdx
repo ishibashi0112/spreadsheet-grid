@@ -17,7 +17,7 @@ This creates the five files below in `src/bom`. It also works in apps that do no
 | --- | --- |
 | `BomExplosion.tsx` | Explosion: as a tree or as totals by part, number of levels, number of units, CSV |
 | `BomWhereUsed.tsx` | Where-used: up to the products, only the direct parents, or only the products, CSV |
-| `BomCompare.tsx` | Comparison: side by side or merged, only the differences or everything, previous / next difference, effect on other products, CSV |
+| `BomCompare.tsx` | Comparison: before and after next to each other for every field, only the differences or everything, previous / next difference, effect on other products, CSV |
 | `part.ts` | Your own fields, such as the name and who supplies the part |
 | `bom.css` | The look of the controls. Colors are derived from the text color of the page |
 
@@ -35,8 +35,8 @@ import type { Part } from './bom/part'
 export function ChangeReview({ now, next }: { now: Bom<Part>; next: Bom<Part> }) {
   return (
     <BomCompare
-      before={{ bom: now, code: 'TF-100', title: 'Before' }}
-      after={{ bom: next, code: 'TF-100', title: 'After' }}
+      before={{ bom: now, code: 'TF-100' }}
+      after={{ bom: next, code: 'TF-100' }}
       onOpenExplosion={(code) => location.assign(`/bom/${encodeURIComponent(code)}`)}
     />
   )
@@ -71,11 +71,16 @@ Columns are the [column definitions](/en/docs/api/column) of the grid.
 
 ### Add a field to the comparison
 
-Fields listed in `FIELDS` in `BomCompare.tsx` count as differences. `LABELS` holds the names shown on the screen.
+Fields listed in `FIELDS` in `BomCompare.tsx` count as differences. `LABELS` holds the names shown on the screen. Add a line to `PAIRS` as well to get before / after columns for the field. Without it, the difference is written in the "Difference" column.
 
 ```ts
+import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { Part } from './part'
+
 const FIELDS = { supply: 'supply', material: 'material' } as const
 const LABELS: Record<string, string> = { code: 'Part no.', qty: 'Qty', pos: 'Position', supply: 'Supply', material: 'Material' }
+// the line to add to PAIRS
+const MATERIAL_PAIR = { field: 'material', title: 'Material', width: 90, read: (row: BomRow<Part>) => row.data?.material }
 ```
 
 ### Decide where the explosion stops
@@ -89,15 +94,11 @@ import type { Part } from './part'
 export const explodeOurs = (bom: Bom<Part>, code: string) => explode(bom, code, { stopAt: (item) => item.data?.supply === 'Supplied' })
 ```
 
-### Remove a view you do not need
-
-The comparison has both a side-by-side view and a merged view. If you use only one, delete the columns of the other and the buttons that switch between them.
-
 ## How the comparison screen works
 
-Before and after are the left and right columns of one table, not two tables. `compareBom` returns rows that already pair both sides, so scrolling and opening never get out of step. A row that exists on one side only is hatched on the other.
+The part number and name appear once. Quantity, total quantity and supply each put before and after next to each other. Only what differs is colored: red for before, blue for after. Color is never the only sign: the "Difference" column says it in words.
 
-Changes are orange, additions green and removals red. Color is never the only sign: the "Difference" column says it in words.
+`compareBom` returns rows that already pair both sides (`before` and `after`). The screen only lays them out, so to show the comparison another way you keep the calculation and change the columns.
 
 ## Using Solid
 

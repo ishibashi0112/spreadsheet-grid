@@ -76,8 +76,8 @@ export function BomDemo() {
       {screen === 'compare' && (
         <Compare
           key={code}
-          before={{ bom: before, code, title: t('変更前', 'Before') }}
-          after={{ bom: after, code, title: t('変更後', 'After') }}
+          before={{ bom: before, code }}
+          after={{ bom: after, code }}
           onOpenExplosion={openExplosion}
         />
       )}

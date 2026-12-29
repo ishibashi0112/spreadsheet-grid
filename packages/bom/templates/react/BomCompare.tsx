@@ -1,7 +1,6 @@
 // 比較の画面のテンプレートです。自分のアプリへ写して、自由に書き換えてください。
 //   比べるのは spreadsheet-grid-bom、表は spreadsheet-grid です。ここにあるのは、列と見た目だけです。
-//   前と後は 1 つの表に並べるので、左右でスクロールや開閉がずれることはありません。
-//   「左右に並べる」と「1 つにまとめる」のどちらかしか使わないなら、もう一方の列と、切り替えのボタンを消してください。
+//   品番と品名は 1 回だけ出し、員数などの項目ごとに、前と後を隣に並べます。比べる項目を足すときは、下の PAIRS に 1 行足します。
 import { useMemo, useRef, useState } from 'react';
 import { SpreadsheetGrid, type GridColumn, type GridColumnGroup, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import { affectedProducts, changedRows, compareBom, explode, findChange, type Bom, type BomChangePlace, type BomCompareRow, type BomComparison, type BomRow } from '@ishibashi0112/spreadsheet-grid-bom';
@@ -12,8 +11,6 @@ type Side = {
   bom: Bom<Part>;
   /** 比べる品番。製品でも、途中の組立でもかまいません。 */
   code: string;
-  /** 見出しに出す名前(「変更前」「改訂 B」など)。 */
-  title: string;
 };
 type Props = {
   before: Side;
@@ -22,16 +19,84 @@ type Props = {
   onOpenExplosion: (code: string) => void;
 };
 type Row = BomCompareRow<Part>;
-type Read = (row: BomRow<Part>) => string | number | undefined;
 
 /** 品番・員数・位置のほかに比べる項目。足したら、下の LABELS に名前も書きます。 */
 const FIELDS = { supply: 'supply' } as const;
 const LABELS: Record<string, string> = { code: '品番', qty: '員数', pos: '位置', supply: '支給' };
 const digits = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 6 });
-const show = (value: string | number | undefined) => (typeof value === 'number' ? digits.format(value) : (value ?? ''));
+const show = (value: unknown) => (typeof value === 'number' ? digits.format(value) : String(value ?? ''));
+
+// ---- 列(ここを自分の会社の型に書き換えます)----
+/** 前と後を隣に並べる項目。`field` は、上の FIELDS に書いた名前か、`qty`(員数)・`totalQty`(累積数)です。 */
+const PAIRS: { field: string; title: string; width: number; align?: 'right'; read: (row: BomRow<Part>) => string | number | undefined }[] = [
+  { field: 'qty', title: '員数', width: 60, align: 'right', read: (row) => row.qty },
+  { field: 'totalQty', title: '累積数', width: 60, align: 'right', read: (row) => row.totalQty },
+  { field: 'supply', title: '支給', width: 68, read: (row) => row.data?.supply },
+];
+const SIDES = [
+  { from: 'before', title: '前', className: 'bom-was' },
+  { from: 'after', title: '後', className: 'bom-is' },
+] as const;
+const hasColumn = (field: string) => PAIRS.some((pair) => pair.field === field);
+/** 色を付ける行か。足した行と消した行は、すべての項目に付けます。 */
+const isColored = (row: Row, field: string) => row.kind === 'added' || row.kind === 'removed' || row.changes.some((change) => change.field === field);
+
+/** 前と後で違えば「P330 → P331」。片方にしか無い行は、ある方だけを出します。 */
+const once = (key: string, title: string, width: number, read: (row: BomRow<Part>) => string | undefined, more: Partial<GridColumn<Row>>): GridColumn<Row> => {
+  const texts = (row: Row) => [row.before && read(row.before), row.after && read(row.after)];
+  return {
+    key,
+    title,
+    width,
+    getValue: (row) => [...new Set(texts(row).filter(Boolean))].join(' → '),
+    renderCell: ({ row }) => {
+      const [was, is] = texts(row);
+      return was === is ? (
+        <span>{is}</span>
+      ) : (
+        <span className="bom-twice">
+          {was && <del>{was}</del>} {is && <ins>{is}</ins>}
+        </span>
+      );
+    },
+    ...more,
+  };
+};
+const COLUMNS: GridColumn<Row>[] = [
+  once('code', '品番', 200, (row) => row.code, { pinned: 'left' }),
+  once('name', '品名', 200, (row) => row.data?.name, { flex: 1, minWidth: 130 }),
+  ...PAIRS.flatMap(({ field, width, align, read }) =>
+    SIDES.map(
+      (side): GridColumn<Row> => ({
+        key: `${field}.${side.from}`,
+        title: side.title,
+        width,
+        align,
+        getValue: (row) => row[side.from] && read(row[side.from]!),
+        valueFormatter: ({ value }) => show(value),
+        cellClassName: ({ row }) => (!row[side.from] ? undefined : isColored(row, field) ? side.className : 'bom-soft'),
+      }),
+    ),
+  ),
+  {
+    key: 'difference',
+    title: '違い',
+    width: 130,
+    // 列に無い項目(位置など)の違いは、ここに「位置 C1 → C2」と出します。
+    getValue: (row) =>
+      [
+        row.kind === 'added' ? '追加' : row.kind === 'removed' ? '削除' : row.changes.map(({ field, before, after }) => (field === 'code' || hasColumn(field) ? LABELS[field] : `${LABELS[field] ?? field} ${show(before) || 'なし'} → ${show(after) || 'なし'}`)).join('・'),
+        row.changesBelow > 0 && `下に ${row.changesBelow.toLocaleString()} 件`,
+        row.uncompared && '中身は比べていません',
+      ]
+        .filter(Boolean)
+        .join('、'),
+    cellClassName: ({ row }) => (row.kind === 'same' ? 'bom-soft' : 'bom-kind'),
+  },
+];
+const GROUPS: GridColumnGroup[] = PAIRS.map(({ field, title }) => ({ key: field, title, children: SIDES.map(({ from }) => `${field}.${from}`) }));
 
 export function BomCompare({ before, after, onOpenExplosion }: Props) {
-  const [view, setView] = useState<'sides' | 'merged'>('sides');
   const [onlyChanges, setOnlyChanges] = useState(true);
   const [activeKey, setActiveKey] = useState<string>();
   const [place, setPlace] = useState<BomChangePlace & { of: BomComparison<Part> }>();
@@ -46,34 +111,20 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
   const rows = useMemo(() => (onlyChanges ? changedRows(comparison.rows) : comparison.rows), [onlyChanges, comparison]);
   const products = useMemo(() => affectedProducts(after.bom, comparison), [after.bom, comparison]);
   const nameOf = (code: string) => `${code} ${after.bom.byCode.get(code)?.[0]?.data?.name ?? ''}`.trim();
-  const groups = useMemo<GridColumnGroup[]>(
-    () => [
-      { key: 'before', title: before.title, children: BEFORE.map((column) => column.key) },
-      { key: 'after', title: after.title, children: AFTER.map((column) => column.key) },
-    ],
-    [before.title, after.title],
-  );
 
   const move = (direction: 'next' | 'previous') => {
     const found = findChange(rows, activeKey, direction);
     if (!found) return;
     setPlace({ ...found, of: comparison });
     setActiveKey(found.key);
-    gridRef.current?.revealRow(found.key, { columnKey: 'difference' });
+    // 違う値のセルを選びます(列の無い項目は「違い」の列)。
+    const field = rows.find((row) => row.key === found.key)?.changes[0]?.field ?? 'code';
+    gridRef.current?.revealRow(found.key, { columnKey: field === 'code' ? 'code' : hasColumn(field) ? `${field}.after` : 'difference' });
   };
 
   return (
     <section className="bom-screen">
       <div className="bom-bar">
-        <fieldset className="bom-seg">
-          <legend>見方</legend>
-          <button type="button" aria-pressed={view === 'sides'} onClick={() => setView('sides')}>
-            左右に並べる
-          </button>
-          <button type="button" aria-pressed={view === 'merged'} onClick={() => setView('merged')}>
-            1 つにまとめる
-          </button>
-        </fieldset>
         <fieldset className="bom-seg">
           <legend>見せる行</legend>
           <button type="button" aria-pressed={onlyChanges} onClick={() => setOnlyChanges(true)}>
@@ -94,7 +145,7 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
             {place?.of === comparison && place.key === activeKey ? place.number : '–'} / {total}
           </output>
         </div>
-        <button type="button" onClick={() => gridRef.current?.downloadCsv(`${after.code}-比較.csv`, { includeColumnGroups: view === 'sides' })}>
+        <button type="button" onClick={() => gridRef.current?.downloadCsv(`${after.code}-比較.csv`, { includeColumnGroups: true })}>
           CSV で保存
         </button>
       </div>
@@ -118,13 +169,14 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
       <SpreadsheetGrid
         ref={gridRef}
         rows={rows}
-        columns={view === 'sides' ? SIDES : MERGED}
-        columnGroups={view === 'sides' ? groups : undefined}
+        columns={COLUMNS}
+        columnGroups={GROUPS}
         rowKeyGetter={(row) => row.key}
-        treeData={{ getParentKey: (row) => row.parentKey, column: view === 'sides' ? 'before.code' : 'code' }}
-        getRowClassName={(row) => (row.kind === 'same' ? undefined : `bom-row-${row.kind}`)}
+        treeData={{ getParentKey: (row) => row.parentKey, column: 'code' }}
         activeCellFollows="row"
         onActiveCellChange={(cell) => setActiveKey(cell?.row.key)}
+        showTopBar={false}
+        rowHeaderWidth={44}
         enableGlobalFilter={false} // 絞り込んで隠れた行へは「次の違い」で移れないので、探すのは Ctrl+F にする
         readOnly
         find
@@ -151,102 +203,3 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
     </section>
   );
 }
-
-// ---- 列(ここを自分の会社の型に書き換えます)----
-const isChanged = (row: Row, field: string) => row.changes.some((change) => change.field === field);
-
-/** 「員数、下に 3 件」のように、その行の違いを言葉にする列。左右の境目にも、まとめた形にも置きます。 */
-const DIFFERENCE: GridColumn<Row> = {
-  key: 'difference',
-  title: '違い',
-  width: 144,
-  getValue: (row) =>
-    [
-      row.kind === 'added' ? '追加' : row.kind === 'removed' ? '削除' : row.changes.map(({ field }) => LABELS[field] ?? field).join('・'),
-      row.changesBelow > 0 && `下に ${row.changesBelow.toLocaleString()} 件`,
-      row.uncompared && '中身は比べていません',
-    ]
-      .filter(Boolean)
-      .join('、'),
-  cellClassName: ({ row }) => (row.kind === 'same' ? 'bom-soft' : 'bom-kind'),
-};
-
-// 左右に並べる
-const side = (from: 'before' | 'after', field: string, title: string, width: number, read: Read, more?: Partial<GridColumn<Row>>): GridColumn<Row> => ({
-  key: `${from}.${field}`,
-  title,
-  width,
-  getValue: (row) => row[from] && read(row[from]),
-  valueFormatter: ({ value }) => show(value as string | number | undefined),
-  cellClassName: ({ row }) => (!row[from] ? 'bom-none' : isChanged(row, field) ? 'bom-changed' : undefined),
-  ...more,
-});
-const sideColumns = (from: 'before' | 'after'): GridColumn<Row>[] => [
-  side(from, 'code', '品番', 150, (row) => row.code, from === 'after' ? { renderCell: AfterCode } : undefined),
-  side(from, 'name', '品名', 130, (row) => row.data?.name, { flex: 1, minWidth: 120 }),
-  side(from, 'qty', '員数', 52, (row) => row.qty, { align: 'right' }),
-  side(from, 'totalQty', '累積数', 64, (row) => row.totalQty, { align: 'right' }),
-  side(from, 'pos', '位置', 50, (row) => row.pos),
-  side(from, 'supply', '支給', 84, (row) => row.data?.supply),
-];
-const BEFORE = sideColumns('before');
-const AFTER = sideColumns('after');
-const SIDES = [...BEFORE, DIFFERENCE, ...AFTER];
-
-/** 右側の品番。字下げと開閉の印は、表が左の品番の列にだけ付けるので、右側は自分で描きます(開閉は左と同じもの)。 */
-function AfterCode({ row, tree }: Parameters<NonNullable<GridColumn<Row>['renderCell']>>[0]) {
-  return (
-    <span className="bom-tree" style={{ paddingLeft: `calc(var(--ssg-tree-indent) * ${row.level})` }}>
-      {tree?.hasChildren && row.after ? (
-        <button type="button" tabIndex={-1} aria-label={`${row.after.code} を${tree.open ? '閉じる' : '開く'}`} onClick={() => tree.setOpen(!tree.open)}>
-          {tree.open ? '▾' : '▸'}
-        </button>
-      ) : (
-        <i />
-      )}
-      {row.after?.code}
-    </span>
-  );
-}
-
-// 1 つにまとめる(違う所は「2 → 3」)
-const both = (field: string, title: string, width: number, read: Read, more?: Partial<GridColumn<Row>>): GridColumn<Row> => {
-  const texts = (row: Row) => {
-    const [was, is] = [row.before, row.after].map((from) => from && show(read(from)));
-    return was !== undefined && is !== undefined && was !== is ? { was: was || 'なし', is: is || 'なし' } : { is: is ?? was };
-  };
-  return {
-    key: field,
-    title,
-    width,
-    getValue: (row) => {
-      const { was, is } = texts(row);
-      return was === undefined ? is : `${was} → ${is}`;
-    },
-    renderCell: ({ row }) => {
-      const { was, is } = texts(row);
-      return (
-        <span>
-          {was !== undefined && (
-            <>
-              <del>{was}</del> →{' '}
-            </>
-          )}
-          {is}
-        </span>
-      );
-    },
-    cellClassName: ({ row }) => (isChanged(row, field) ? 'bom-changed' : undefined),
-    ...more,
-  };
-};
-const MERGED: GridColumn<Row>[] = [
-  both('code', '品番', 230, (row) => row.code, { pinned: 'left' }),
-  both('name', '品名', 220, (row) => row.data?.name, { flex: 1, minWidth: 180 }),
-  DIFFERENCE,
-  { key: 'level', title: '階層', width: 60, align: 'right' },
-  both('qty', '員数', 90, (row) => row.qty, { align: 'right' }),
-  both('totalQty', '累積数', 100, (row) => row.totalQty, { align: 'right' }),
-  both('pos', '位置', 80, (row) => row.pos),
-  both('supply', '支給', 110, (row) => row.data?.supply),
-];

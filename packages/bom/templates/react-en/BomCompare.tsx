@@ -1,7 +1,6 @@
 // A template for the comparison screen. Copy it into your app and change anything you like.
 //   spreadsheet-grid-bom does the comparing and spreadsheet-grid draws the table. Only the columns and the look live here.
-//   Before and after share one table, so the two sides always scroll, open and close together.
-//   If you only need "Side by side" or "Merged", delete the columns of the other one and the switch.
+//   The part number and name appear once, and each field puts before and after next to each other. To compare one more field, add a line to PAIRS below.
 import { useMemo, useRef, useState } from 'react';
 import { SpreadsheetGrid, type GridColumn, type GridColumnGroup, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
 import { affectedProducts, changedRows, compareBom, explode, findChange, type Bom, type BomChangePlace, type BomCompareRow, type BomComparison, type BomRow } from '@ishibashi0112/spreadsheet-grid-bom';
@@ -13,8 +12,6 @@ type Side = {
   bom: Bom<Part>;
   /** The item to compare. A finished product or any assembly below it. */
   code: string;
-  /** The name shown in the heading ("Before", "Rev. B" and so on). */
-  title: string;
 };
 type Props = {
   before: Side;
@@ -23,16 +20,84 @@ type Props = {
   onOpenExplosion: (code: string) => void;
 };
 type Row = BomCompareRow<Part>;
-type Read = (row: BomRow<Part>) => string | number | undefined;
 
 /** Fields to compare besides the part number, quantity and position. Add a name to LABELS below too. */
 const FIELDS = { supply: 'supply' } as const;
 const LABELS: Record<string, string> = { code: 'Part no.', qty: 'Qty', pos: 'Position', supply: 'Supply' };
 const digits = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
-const show = (value: string | number | undefined) => (typeof value === 'number' ? digits.format(value) : (value ?? ''));
+const show = (value: unknown) => (typeof value === 'number' ? digits.format(value) : String(value ?? ''));
+
+// ---- Columns (change these to the form your company uses) ----
+/** Fields shown as a before / after pair. `field` is a name from FIELDS above, or `qty` or `totalQty`. */
+const PAIRS: { field: string; title: string; width: number; align?: 'right'; read: (row: BomRow<Part>) => string | number | undefined }[] = [
+  { field: 'qty', title: 'Qty', width: 60, align: 'right', read: (row) => row.qty },
+  { field: 'totalQty', title: 'Total qty', width: 60, align: 'right', read: (row) => row.totalQty },
+  { field: 'supply', title: 'Supply', width: 68, read: (row) => row.data?.supply },
+];
+const SIDES = [
+  { from: 'before', title: 'Before', className: 'bom-was' },
+  { from: 'after', title: 'After', className: 'bom-is' },
+] as const;
+const hasColumn = (field: string) => PAIRS.some((pair) => pair.field === field);
+/** Whether to color the pair. Added and removed rows are colored in every field. */
+const isColored = (row: Row, field: string) => row.kind === 'added' || row.kind === 'removed' || row.changes.some((change) => change.field === field);
+
+/** Shows "P330 → P331" when before and after differ. A row that exists on one side only shows that side. */
+const once = (key: string, title: string, width: number, read: (row: BomRow<Part>) => string | undefined, more: Partial<GridColumn<Row>>): GridColumn<Row> => {
+  const texts = (row: Row) => [row.before && read(row.before), row.after && read(row.after)];
+  return {
+    key,
+    title,
+    width,
+    getValue: (row) => [...new Set(texts(row).filter(Boolean))].join(' → '),
+    renderCell: ({ row }) => {
+      const [was, is] = texts(row);
+      return was === is ? (
+        <span>{is}</span>
+      ) : (
+        <span className="bom-twice">
+          {was && <del>{was}</del>} {is && <ins>{is}</ins>}
+        </span>
+      );
+    },
+    ...more,
+  };
+};
+const COLUMNS: GridColumn<Row>[] = [
+  once('code', 'Part no.', 200, (row) => row.code, { pinned: 'left' }),
+  once('name', 'Name', 200, (row) => row.data?.name, { flex: 1, minWidth: 130 }),
+  ...PAIRS.flatMap(({ field, width, align, read }) =>
+    SIDES.map(
+      (side): GridColumn<Row> => ({
+        key: `${field}.${side.from}`,
+        title: side.title,
+        width,
+        align,
+        getValue: (row) => row[side.from] && read(row[side.from]!),
+        valueFormatter: ({ value }) => show(value),
+        cellClassName: ({ row }) => (!row[side.from] ? undefined : isColored(row, field) ? side.className : 'bom-soft'),
+      }),
+    ),
+  ),
+  {
+    key: 'difference',
+    title: 'Difference',
+    width: 130,
+    // A difference in a field without its own columns, such as the position, is written here as "Position C1 → C2".
+    getValue: (row) =>
+      [
+        row.kind === 'added' ? 'Added' : row.kind === 'removed' ? 'Removed' : row.changes.map(({ field, before, after }) => (field === 'code' || hasColumn(field) ? LABELS[field] : `${LABELS[field] ?? field} ${show(before) || 'none'} → ${show(after) || 'none'}`)).join(' / '),
+        row.changesBelow > 0 && `${row.changesBelow.toLocaleString()} below`,
+        row.uncompared && 'contents not compared',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    cellClassName: ({ row }) => (row.kind === 'same' ? 'bom-soft' : 'bom-kind'),
+  },
+];
+const GROUPS: GridColumnGroup[] = PAIRS.map(({ field, title }) => ({ key: field, title, children: SIDES.map(({ from }) => `${field}.${from}`) }));
 
 export function BomCompare({ before, after, onOpenExplosion }: Props) {
-  const [view, setView] = useState<'sides' | 'merged'>('sides');
   const [onlyChanges, setOnlyChanges] = useState(true);
   const [activeKey, setActiveKey] = useState<string>();
   const [place, setPlace] = useState<BomChangePlace & { of: BomComparison<Part> }>();
@@ -47,34 +112,20 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
   const rows = useMemo(() => (onlyChanges ? changedRows(comparison.rows) : comparison.rows), [onlyChanges, comparison]);
   const products = useMemo(() => affectedProducts(after.bom, comparison), [after.bom, comparison]);
   const nameOf = (code: string) => `${code} ${after.bom.byCode.get(code)?.[0]?.data?.name ?? ''}`.trim();
-  const groups = useMemo<GridColumnGroup[]>(
-    () => [
-      { key: 'before', title: before.title, children: BEFORE.map((column) => column.key) },
-      { key: 'after', title: after.title, children: AFTER.map((column) => column.key) },
-    ],
-    [before.title, after.title],
-  );
 
   const move = (direction: 'next' | 'previous') => {
     const found = findChange(rows, activeKey, direction);
     if (!found) return;
     setPlace({ ...found, of: comparison });
     setActiveKey(found.key);
-    gridRef.current?.revealRow(found.key, { columnKey: 'difference' });
+    // Selects the cell that differs (the Difference column when the field has no columns).
+    const field = rows.find((row) => row.key === found.key)?.changes[0]?.field ?? 'code';
+    gridRef.current?.revealRow(found.key, { columnKey: field === 'code' ? 'code' : hasColumn(field) ? `${field}.after` : 'difference' });
   };
 
   return (
     <section className="bom-screen">
       <div className="bom-bar">
-        <fieldset className="bom-seg">
-          <legend>View</legend>
-          <button type="button" aria-pressed={view === 'sides'} onClick={() => setView('sides')}>
-            Side by side
-          </button>
-          <button type="button" aria-pressed={view === 'merged'} onClick={() => setView('merged')}>
-            Merged
-          </button>
-        </fieldset>
         <fieldset className="bom-seg">
           <legend>Rows</legend>
           <button type="button" aria-pressed={onlyChanges} onClick={() => setOnlyChanges(true)}>
@@ -95,7 +146,7 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
             {place?.of === comparison && place.key === activeKey ? place.number : '–'} / {total}
           </output>
         </div>
-        <button type="button" onClick={() => gridRef.current?.downloadCsv(`${after.code}-compare.csv`, { includeColumnGroups: view === 'sides' })}>
+        <button type="button" onClick={() => gridRef.current?.downloadCsv(`${after.code}-compare.csv`, { includeColumnGroups: true })}>
           Save as CSV
         </button>
       </div>
@@ -119,13 +170,14 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
       <SpreadsheetGrid
         ref={gridRef}
         rows={rows}
-        columns={view === 'sides' ? SIDES : MERGED}
-        columnGroups={view === 'sides' ? groups : undefined}
+        columns={COLUMNS}
+        columnGroups={GROUPS}
         rowKeyGetter={(row) => row.key}
-        treeData={{ getParentKey: (row) => row.parentKey, column: view === 'sides' ? 'before.code' : 'code' }}
-        getRowClassName={(row) => (row.kind === 'same' ? undefined : `bom-row-${row.kind}`)}
+        treeData={{ getParentKey: (row) => row.parentKey, column: 'code' }}
         activeCellFollows="row"
         onActiveCellChange={(cell) => setActiveKey(cell?.row.key)}
+        showTopBar={false}
+        rowHeaderWidth={44}
         enableGlobalFilter={false} // "Next" cannot move to filtered-out rows, so searching is left to Ctrl+F
         readOnly
         find
@@ -153,102 +205,3 @@ export function BomCompare({ before, after, onOpenExplosion }: Props) {
     </section>
   );
 }
-
-// ---- Columns (change these to the form your company uses) ----
-const isChanged = (row: Row, field: string) => row.changes.some((change) => change.field === field);
-
-/** Puts the differences of the row into words, such as "Qty, 3 below". Used in both views. */
-const DIFFERENCE: GridColumn<Row> = {
-  key: 'difference',
-  title: 'Difference',
-  width: 144,
-  getValue: (row) =>
-    [
-      row.kind === 'added' ? 'Added' : row.kind === 'removed' ? 'Removed' : row.changes.map(({ field }) => LABELS[field] ?? field).join(' / '),
-      row.changesBelow > 0 && `${row.changesBelow.toLocaleString()} below`,
-      row.uncompared && 'contents not compared',
-    ]
-      .filter(Boolean)
-      .join(', '),
-  cellClassName: ({ row }) => (row.kind === 'same' ? 'bom-soft' : 'bom-kind'),
-};
-
-// Side by side
-const side = (from: 'before' | 'after', field: string, title: string, width: number, read: Read, more?: Partial<GridColumn<Row>>): GridColumn<Row> => ({
-  key: `${from}.${field}`,
-  title,
-  width,
-  getValue: (row) => row[from] && read(row[from]),
-  valueFormatter: ({ value }) => show(value as string | number | undefined),
-  cellClassName: ({ row }) => (!row[from] ? 'bom-none' : isChanged(row, field) ? 'bom-changed' : undefined),
-  ...more,
-});
-const sideColumns = (from: 'before' | 'after'): GridColumn<Row>[] => [
-  side(from, 'code', 'Part no.', 150, (row) => row.code, from === 'after' ? { renderCell: AfterCode } : undefined),
-  side(from, 'name', 'Name', 130, (row) => row.data?.name, { flex: 1, minWidth: 120 }),
-  side(from, 'qty', 'Qty', 52, (row) => row.qty, { align: 'right' }),
-  side(from, 'totalQty', 'Total', 64, (row) => row.totalQty, { align: 'right' }),
-  side(from, 'pos', 'Pos.', 50, (row) => row.pos),
-  side(from, 'supply', 'Supply', 84, (row) => row.data?.supply),
-];
-const BEFORE = sideColumns('before');
-const AFTER = sideColumns('after');
-const SIDES = [...BEFORE, DIFFERENCE, ...AFTER];
-
-/** The part number on the right. The grid indents only the left column, so the right one draws its own (same open / close state). */
-function AfterCode({ row, tree }: Parameters<NonNullable<GridColumn<Row>['renderCell']>>[0]) {
-  return (
-    <span className="bom-tree" style={{ paddingLeft: `calc(var(--ssg-tree-indent) * ${row.level})` }}>
-      {tree?.hasChildren && row.after ? (
-        <button type="button" tabIndex={-1} aria-label={`${row.after.code}: ${tree.open ? 'collapse' : 'expand'}`} onClick={() => tree.setOpen(!tree.open)}>
-          {tree.open ? '▾' : '▸'}
-        </button>
-      ) : (
-        <i />
-      )}
-      {row.after?.code}
-    </span>
-  );
-}
-
-// Merged (differences read "2 → 3")
-const both = (field: string, title: string, width: number, read: Read, more?: Partial<GridColumn<Row>>): GridColumn<Row> => {
-  const texts = (row: Row) => {
-    const [was, is] = [row.before, row.after].map((from) => from && show(read(from)));
-    return was !== undefined && is !== undefined && was !== is ? { was: was || 'none', is: is || 'none' } : { is: is ?? was };
-  };
-  return {
-    key: field,
-    title,
-    width,
-    getValue: (row) => {
-      const { was, is } = texts(row);
-      return was === undefined ? is : `${was} → ${is}`;
-    },
-    renderCell: ({ row }) => {
-      const { was, is } = texts(row);
-      return (
-        <span>
-          {was !== undefined && (
-            <>
-              <del>{was}</del> →{' '}
-            </>
-          )}
-          {is}
-        </span>
-      );
-    },
-    cellClassName: ({ row }) => (isChanged(row, field) ? 'bom-changed' : undefined),
-    ...more,
-  };
-};
-const MERGED: GridColumn<Row>[] = [
-  both('code', 'Part no.', 230, (row) => row.code, { pinned: 'left' }),
-  both('name', 'Name', 220, (row) => row.data?.name, { flex: 1, minWidth: 180 }),
-  DIFFERENCE,
-  { key: 'level', title: 'Level', width: 60, align: 'right' },
-  both('qty', 'Qty', 90, (row) => row.qty, { align: 'right' }),
-  both('totalQty', 'Total qty', 100, (row) => row.totalQty, { align: 'right' }),
-  both('pos', 'Position', 80, (row) => row.pos),
-  both('supply', 'Supply', 110, (row) => row.data?.supply),
-];

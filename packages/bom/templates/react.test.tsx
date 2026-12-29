@@ -18,8 +18,8 @@ afterAll(() => restore());
 afterEach(cleanup);
 
 const bom = readMaster(MASTER_BEFORE);
-const before = { bom, code: 'TF-100', title: '変更前' };
-const after = { bom: readMaster(MASTER_AFTER), code: 'TF-100', title: '変更後' };
+const before = { bom, code: 'TF-100' };
+const after = { bom: readMaster(MASTER_AFTER), code: 'TF-100' };
 const cell = (key: string, column: string) => document.querySelector(`.ssg-body-row[data-row-key="${key}"] [data-ssg-col-key="${column}"]`)?.textContent;
 const count = () => document.querySelectorAll('.ssg-body-row:has([data-ssg-col-key="name"])').length;
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -109,26 +109,40 @@ it('CSV は、いま見ている方の表を保存する', async () => {
 const rowOf = (key: string) => document.querySelector(`.ssg-body-row[data-row-key="${key}"]:has([data-ssg-col-key="difference"])`);
 const place = () => document.querySelector('.bom-move output')?.textContent;
 
-it('比較: 左右に並べ、違いのある行とそこまでの親だけを出す', () => {
+const classOf = (key: string, column: string) => rowOf(key)?.querySelector(`[data-ssg-col-key="${column}"]`)?.className ?? '';
+
+it('比較: 項目ごとに前と後を隣に出し、違いのある行とそこまでの親だけを出す', () => {
   render(<BomCompare before={before} after={after} onOpenExplosion={() => {}} />);
   expect(screen.getByText('違い 9 か所').parentElement?.textContent).toBe('違い 9 か所(変更 7、追加 1、削除 1)。同じ組立の中の同じ違いをまとめると 8 種類です。');
-  const bearing = 'TF-100/A100/A300/P330';
-  expect(['before.code', 'difference', 'after.code'].map((column) => cell(bearing, column))).toEqual(['P330', '品番', 'P331']);
-  expect(rowOf(bearing)?.className).toContain('bom-row-changed');
-  expect(cell('TF-100/A200/P220', 'after.code')).toBe(''); // 消した部品の右側は空
+  const lead = 'TF-100/A100/A350/P352';
+  expect(['qty.before', 'qty.after', 'totalQty.before', 'totalQty.after', 'difference'].map((column) => cell(lead, column))).toEqual(['2', '3', '4', '9', '員数']);
   expect(cell('TF-100/A100/P110', 'difference')).toBeUndefined(); // 変わっていない行は出さない
 
   press('全部');
   expect(cell('TF-100/A100/P110', 'difference')).toBe('');
 });
 
-it('比較: 1 つにまとめる形では「2 → 3」と出し、累積数だけの違いは色を付けない', () => {
+it('比較: 違う所だけに色を付け、累積数だけの違いには付けない', () => {
   render(<BomCompare before={before} after={after} onOpenExplosion={() => {}} />);
-  press('1 つにまとめる');
-  const terminal = 'TF-100/A100/A350/P352';
-  expect(['code', 'qty', 'totalQty', 'difference'].map((column) => cell(terminal, column))).toEqual(['P352', '2 → 3', '4 → 9', '員数']);
-  const painted = (column: string) => rowOf(terminal)?.querySelector(`[data-ssg-col-key="${column}"]`)?.classList.contains('bom-changed');
-  expect(['qty', 'totalQty'].map(painted)).toEqual([true, false]);
+  const lead = 'TF-100/A100/A350/P352';
+  expect(classOf(lead, 'qty.before')).toContain('bom-was');
+  expect(classOf(lead, 'qty.after')).toContain('bom-is');
+  expect(classOf(lead, 'totalQty.after')).toContain('bom-soft');
+});
+
+it('比較: 品番が替わった行は前と後の両方を、消した行と足した行は片側だけを出す', () => {
+  render(<BomCompare before={before} after={after} onOpenExplosion={() => {}} />);
+  const code = (key: string) => document.querySelector(`.ssg-body-row[data-row-key="${key}"] [data-ssg-col-key="code"]`);
+  const bearing = 'TF-100/A100/A300/P330';
+  expect([code(bearing)?.querySelector('del')?.textContent, code(bearing)?.querySelector('ins')?.textContent, cell(bearing, 'difference')]).toEqual(['P330', 'P331', '品番']);
+  const knob = 'TF-100/A200/P220';
+  expect([code(knob)?.querySelector('ins'), cell(knob, 'qty.before'), cell(knob, 'qty.after'), cell(knob, 'difference')]).toEqual([null, '1', '', '削除']);
+});
+
+it('比較: 列に無い項目の違いは、「違い」の列に言葉で出す', () => {
+  const read = (pos: string) => readBom([{ parent: 'FAN', code: 'BOARD', name: '', pos }], { shape: 'parent', parent: 'parent', code: 'code', pos: 'pos' });
+  render(<BomCompare before={{ bom: read('C1'), code: 'FAN' }} after={{ bom: read('C5'), code: 'FAN' }} onOpenExplosion={() => {}} />);
+  expect(cell('FAN/BOARD', 'difference')).toBe('位置 C1 → C5');
 });
 
 it('比較: 「次の違い」「前の違い」で順に回り、端まで来たら反対の端へ移る', () => {
@@ -143,15 +157,6 @@ it('比較: 「次の違い」「前の違い」で順に回り、端まで来�
   expect(place()).toBe('2 / 9');
 });
 
-it('比較: 右側の印でも開け閉めでき、左右は同じ行のまま', () => {
-  render(<BomCompare before={before} after={after} onOpenExplosion={() => {}} />);
-  const pressRight = (name: string) => fireEvent.click(rowOf('TF-100/A100')?.querySelector(`[data-ssg-col-key="after.code"] [aria-label="${name}"]`) as Element);
-  pressRight('A100 を閉じる');
-  expect(cell('TF-100/A100/A300', 'after.code')).toBeUndefined();
-  pressRight('A100 を開く');
-  expect(cell('TF-100/A100/A300', 'after.code')).toContain('A300');
-});
-
 it('比較: 変わった組立を使っている、ほかの製品へ移れる', () => {
   const onOpenExplosion = vi.fn();
   render(<BomCompare before={before} after={after} onOpenExplosion={onOpenExplosion} />);
@@ -162,11 +167,11 @@ it('比較: 変わった組立を使っている、ほかの製品へ移れる',
 });
 
 it('比較: 違いが無ければそう書き、移るボタンは押せない', () => {
-  render(<BomCompare before={before} after={{ ...before, title: '変更後' }} onOpenExplosion={() => {}} />);
+  render(<BomCompare before={before} after={before} onOpenExplosion={() => {}} />);
   expect(screen.getByText('違いはありません。')).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '次の違い' }).disabled).toBe(true);
   press('全部');
-  expect(cell('TF-100/A100/P110', 'after.code')).toBe('P110');
+  expect(cell('TF-100/A100/P110', 'qty.after')).toBe('1');
 });
 
 it('比較: 比べていない所があれば知らせる(片方にしか無い項目・中身を読み込んでいない組立)', () => {
@@ -174,7 +179,7 @@ it('比較: 比べていない所があれば知らせる(片方にしか無い�
     readBom(lines.map((line) => ({ ...line, name: '' })), { shape: 'parent', parent: 'parent', code: 'code', hasMore: 'more' });
   const old = read([{ parent: 'FAN', code: 'HEAD', more: true }, { parent: 'FAN', code: 'BASE' }]);
   const now = read([{ parent: 'FAN', code: 'HEAD', more: true, supply: '支給' }, { parent: 'FAN', code: 'BASE', supply: '社内' }]);
-  render(<BomCompare before={{ bom: old, code: 'FAN', title: '変更前' }} after={{ bom: now, code: 'FAN', title: '変更後' }} onOpenExplosion={() => {}} />);
+  render(<BomCompare before={{ bom: old, code: 'FAN' }} after={{ bom: now, code: 'FAN' }} onOpenExplosion={() => {}} />);
   expect(screen.getByText('片方のデータにしか無いので、比べていない項目: 支給')).toBeTruthy();
   expect(screen.getByText('中身を読み込んでいない組立が 1 件あり、その下は比べていません。')).toBeTruthy();
   expect(cell('FAN/HEAD', 'difference')).toBe('中身は比べていません');
