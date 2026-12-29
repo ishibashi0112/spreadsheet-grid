@@ -1,6 +1,7 @@
 // 追加(後から読む入口 2026-12-17): 全部入りと同じ props で書いたグリッドが、使う機能だけを後から読むための判定と読み込みです
 //   (React 版・Solid 版の入口 `/lazy`。フレームワークに依存しない)。
-//   - LAZY_FEATURE_NAMES: 後から読む機能(入口が最初から入れておく既定で効く 10 の機能は含まない)。
+//   - LAZY_FEATURE_NAMES: 後から読む機能(入口が最初から持つのは、同期で値を返す export だけ)。
+//     変更(2026-12-28): 書かなくても効くほかの 9 つの機能(フィルター・列メニュー・Excel のキー・集計など)も後から読みます。
 //     変更(段 4): 呼ぶ順番の決まったフックの 4 つの機能(fillHandle / rowDrag / contextMenu / serverSide)も後から読みます。入口は
 //     フックだけを最初から持ち(中身が無い間は何もしない)、読み込んだ中身を同じフックへ渡します(表を作り直さない)。
 //   - resolveNeededLazyFeatures(props): 全部入りでその props がその機能を使うか(使うかもしれないものは使うとみなす)。
@@ -50,6 +51,15 @@ export const LAZY_FEATURE_NAMES = [
   'rowDrag',
   'contextMenu',
   'serverSide',
+  'excelShortcuts',
+  'multiRangeSelection',
+  'motionExtras',
+  'filtering',
+  'columnMenu',
+  'columnAutosize',
+  'columnReorder',
+  'selectionAggregates',
+  'toolPanel',
 ] as const;
 
 export type LazyFeatureName = (typeof LAZY_FEATURE_NAMES)[number];
@@ -62,6 +72,7 @@ type NeedColumn = {
   colSpan?: unknown;
   conditionalFormat?: unknown;
   rowGroup?: unknown;
+  resizable?: boolean | undefined;
 };
 
 // 判定に読む props です(React 版・Solid 版の SpreadsheetGridProps をそのまま渡せる形)。
@@ -102,6 +113,25 @@ export type LazyFeatureNeedProps = {
   treeData?: unknown;
   onTreeRowOpenChange?: unknown;
   dataSource?: unknown;
+  // 書かなくても効く機能の判定に使う props。
+  excelShortcuts?: unknown;
+  multiRangeSelection?: boolean | undefined;
+  enableRangeSelection?: boolean | undefined;
+  enableGlobalFilter?: boolean | undefined;
+  enableColumnMenu?: boolean | undefined;
+  enableSorting?: boolean | undefined;
+  enableColumnResize?: boolean | undefined;
+  autoSizeColumns?: unknown;
+  onColumnsChange?: unknown;
+  showSelectionAggregates?: boolean | undefined;
+  showTopBar?: boolean | undefined;
+  showBottomBar?: boolean | undefined;
+  renderTopBar?: unknown;
+  showCopyRange?: boolean | undefined;
+  hoverHighlight?: unknown;
+  highlightChanges?: unknown;
+  showFilterChipBar?: boolean | undefined;
+  initialState?: unknown;
 };
 
 const isSet = (value: unknown): boolean => value !== undefined && value !== null && value !== false;
@@ -164,6 +194,26 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   // 標準の項目('standard')もメニューの窓はこの機能。タッチ操作(touch)の長押しのメニューも、開閉はこの機能。
   contextMenu: (props) => isSet(props.enableContextMenu) || props.touch === true,
   serverSide: (props) => props.dataSource != null,
+  // 書かなくても効く機能: 既定が有効なので、切った props があるときだけ読みません。
+  excelShortcuts: (props) => props.excelShortcuts !== false,
+  multiRangeSelection: (props) => props.multiRangeSelection !== false && props.enableRangeSelection !== false,
+  motionExtras: (props) =>
+    props.showCopyRange !== false || props.hoverHighlight === 'cross' || isSet(props.highlightChanges),
+  filtering: (props) => props.enableColumnFilter !== false || props.enableGlobalFilter !== false,
+  columnMenu: (props) => props.enableColumnMenu !== false,
+  // 自動調整の入口は、列の境界のダブルクリック・列メニュー・autoSizeColumns です。
+  columnAutosize: (props) =>
+    props.enableColumnResize !== false ||
+    props.enableColumnMenu !== false ||
+    isSet(props.autoSizeColumns) ||
+    props.columns.some((column) => column.resizable === true),
+  columnReorder: (props) => props.onColumnsChange !== undefined,
+  selectionAggregates: (props) =>
+    props.showSelectionAggregates !== false &&
+    (props.showBottomBar !== false || (props.showTopBar !== false && props.renderTopBar !== undefined)),
+  // 開けるタブ(フィルター・列・並び替え)が 1 つも無ければ読みません。
+  toolPanel: (props) =>
+    props.enableColumnFilter !== false || props.enableColumnMenu !== false || props.enableSorting !== false,
 };
 
 // 追加(段 9 / D3-02): 後から読む機能の命令的 API のメソッドです。機能を読み終わるまでは何もしないので、入口 /lazy のハンドルは
@@ -207,6 +257,15 @@ const BACKGROUND_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new Se
   'touch',
   'fillHandle',
   'contextMenu',
+  'excelShortcuts',
+  'multiRangeSelection',
+  'motionExtras',
+  'filtering',
+  'columnMenu',
+  'columnAutosize',
+  'columnReorder',
+  'selectionAggregates',
+  'toolPanel',
 ]);
 
 export type LazyFeatureWait = {
@@ -216,13 +275,42 @@ export type LazyFeatureWait = {
   editPaused: boolean;
   // 検索(と置換)がまだ届いていないか(その間に呼ばれた openFind() は、届いたら開く)。
   findPending: boolean;
+  // フィルターが届いていない(絞り込みが掛かっている間だけ、シェルが読み込み中として扱う)。
+  filterPending: boolean;
+  // 複数の範囲が届いていない(ハンドルの selectRanges を控える)。
+  rangesPending: boolean;
 };
 
+// 表を作るときの状態(initialState)に絞り込みがあるか。
+const hasInitialFilter = (initialState: unknown): boolean => {
+  const filters = isObject(initialState) ? initialState.filters : undefined;
+  if (!isObject(filters)) {
+    return false;
+  }
+  return (
+    (typeof filters.globalText === 'string' && filters.globalText.trim() !== '') ||
+    (isObject(filters.columnFilters) && Object.keys(filters.columnFilters).length > 0) ||
+    isSet(filters.advancedFilter)
+  );
+};
+
+// 書かなくても効く機能のうち、最初の描画に出る使い方をしている間だけ待つもの。
+const blocksFirstPaint = (name: LazyFeatureName, props: LazyFeatureNeedProps): boolean =>
+  !BACKGROUND_FEATURES.has(name) ||
+  (name === 'filtering' &&
+    (props.showFilterChipBar === true || isSet(props.headerFilters) || hasInitialFilter(props.initialState))) ||
+  (name === 'columnAutosize' && isSet(props.autoSizeColumns));
+
 // 足りない機能を、待ち方に分けます。
-export const resolveLazyFeatureWait = (missing: readonly LazyFeatureName[]): LazyFeatureWait => ({
-  blocked: missing.some((name) => !BACKGROUND_FEATURES.has(name)),
+export const resolveLazyFeatureWait = (
+  missing: readonly LazyFeatureName[],
+  props: LazyFeatureNeedProps,
+): LazyFeatureWait => ({
+  blocked: missing.some((name) => blocksFirstPaint(name, props)),
   editPaused: missing.includes('selectSearch') || missing.includes('dateTimeEditors'),
   findPending: missing.includes('find') || missing.includes('findReplace'),
+  filterPending: missing.includes('filtering'),
+  rangesPending: missing.includes('multiRangeSelection'),
 });
 
 // 追加(2.8.0 / L1-06・L2-04): 骨組みに出す行の数です(表ができたときに下の中身が動かないよう、出す行の数に合わせる)。行の数が
@@ -261,16 +349,20 @@ const WRITE_GUARD_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new S
 ]);
 
 // 読めなかった機能があるときに表をどう止めるか。サーバーの行を読む機能が無い表は、「表示する行がありません」と出すと行が無いように
-//   見えるので、読み込み中のままにします。
-export const resolveLostFeatureLock = (lost: readonly LazyFeatureName[]): { readOnly: boolean; loading: boolean } => ({
+//   見えるので、読み込み中のままにします。初めから絞り込みのある表がフィルターを読めなかったときも同じです(絞り込んでいない行を
+//   正しい結果に見せない・その行へ書かない)。
+export const resolveLostFeatureLock = (
+  lost: readonly LazyFeatureName[],
+  props: Pick<LazyFeatureNeedProps, 'initialState'>,
+): { readOnly: boolean; loading: boolean } => ({
   readOnly: lost.some((name) => WRITE_GUARD_FEATURES.has(name)),
-  loading: lost.includes('serverSide'),
+  loading: lost.includes('serverSide') || (lost.includes('filtering') && hasInitialFilter(props.initialState)),
 });
 
 // 読み込みの失敗の知らせです(本番でも出す。日本語の行と英語の行の 2 行)。
 export const reportLazyFeatureLoadError = (names: readonly LazyFeatureName[], error: unknown): void => {
   const list = names.join(', ');
-  const { readOnly } = resolveLostFeatureLock(names);
+  const { readOnly } = resolveLostFeatureLock(names, {});
   console.error(
     `[SpreadsheetGrid] 機能を読み込めませんでした(${list})。この表はその機能なしで描きます${readOnly ? '(誤った値を書かないよう、読み取り専用にします)' : ''}。\n` +
       `[SpreadsheetGrid] Failed to load the feature(s) ${list}. This grid renders without them${readOnly ? ' and is read-only to avoid writing wrong values' : ''}.`,

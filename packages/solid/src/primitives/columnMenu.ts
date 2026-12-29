@@ -19,6 +19,8 @@ export type ColumnMenuInputs<T extends object> = {
 };
 
 export type ColumnMenu<T extends object> = {
+  // 使えるか(/lazy で読めなかったときだけ false。省略 = 使える)。
+  available?: (() => boolean) | undefined;
   // 開いている列のキー / 列(表示列から引く。無ければ null)/ 位置。
   openedColumnKey: () => string | null;
   openedColumn: () => GridColumn<T> | null;

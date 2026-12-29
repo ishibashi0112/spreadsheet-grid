@@ -5,6 +5,7 @@
 //     ビューポート内に clamp(resize / scroll でも root 基準へ戻さない)。
 //   - 開いている間: resize / scroll(capture)で再配置、外側 pointerdown で閉じる(パネル内と allied 要素
 //     = フィルターポップオーバーは除外)、Escape は suppressEscape のとき onSuppressedEscape へ委譲。
+import { resolveActiveToolPanelTab, resolveAvailableToolPanelTabs, type ToolPanelTab } from '../logic/toolPanelTabs';
 import { clampPanelDragPosition } from '../logic/panelDragGeometry';
 import { createValueStore } from '../logic/valueStore';
 import {
@@ -17,7 +18,7 @@ import {
 import { GRID_POPUP_SELECTOR } from './escapeClaimController';
 import { getActiveElement } from '../utils/shadowDom';
 
-export type ToolPanelTab = 'filter' | 'columns' | 'sort';
+export type { ToolPanelTab } from '../logic/toolPanelTabs';
 
 export type ToolPanelLayout = {
   top: number;
@@ -67,7 +68,6 @@ export const WIDE_TOOL_PANEL_MAX_HEIGHT = 640;
 const TOOL_PANEL_MIN_HEIGHT = 336;
 const VIEWPORT_MARGIN = 8;
 const GRID_INSET = 12;
-const TAB_ORDER: ToolPanelTab[] = ['filter', 'columns', 'sort'];
 
 // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-30): 縦の位置と高さの上限を画面に収めます。スマホの横向き(高さ 390px)では
 //   グリッドの右上から max-height 420px で出して画面の下にはみ出し、下の項目と「すべての列を初期状態に戻す」に届かなかった。
@@ -91,29 +91,6 @@ export const resolveToolPanelVerticalPlacement = (
   const maxHeight = Math.max(0, Math.min(maxHeightCap, viewportHeight - VIEWPORT_MARGIN - nextTop));
   return { top: nextTop, maxHeight };
 };
-
-// 表示順どおりの可用タブ。
-export const resolveAvailableToolPanelTabs = (
-  args: Pick<ToolPanelControllerArgs, 'canUseFilterTab' | 'canUseColumnsTab' | 'canUseSortTab'>,
-): ToolPanelTab[] => {
-  const flags: Record<ToolPanelTab, boolean> = {
-    filter: args.canUseFilterTab,
-    columns: args.canUseColumnsTab,
-    sort: args.canUseSortTab,
-  };
-  return TAB_ORDER.filter((tab) => flags[tab]);
-};
-
-// 要求タブ → 実際に表示するタブ(null = 閉)。
-export const resolveActiveToolPanelTab = (
-  requestedTab: ToolPanelTab | null,
-  availableTabs: ToolPanelTab[],
-): ToolPanelTab | null =>
-  requestedTab === null
-    ? null
-    : availableTabs.includes(requestedTab)
-      ? requestedTab
-      : (availableTabs[0] ?? null);
 
 export const createToolPanelController = (): ToolPanelController => {
   let args: ToolPanelControllerArgs | null = null;
@@ -219,7 +196,12 @@ export const createToolPanelController = (): ToolPanelController => {
     }
     restoreGridFocus(args.gridRootRef);
   };
-  const close = () => closeWith(true, true);
+  // 閉じているときは何もしません(フォーカスも動かさない)。
+  const close = () => {
+    if (store.getSnapshot().requestedTab !== null) {
+      closeWith(true, true);
+    }
+  };
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,

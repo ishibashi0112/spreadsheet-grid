@@ -7,6 +7,7 @@
 //   - 不可用タブへの open は no-op なこと / availableToolPanelTabs が可用性と表示順を反映すること。
 //   - 表示中にアクティブタブが不可用化されたら先頭の可用タブへ退避すること(派生解決)。
 // @vitest-environment jsdom
+import { createToolPanelController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { RefObject } from 'react';
@@ -31,7 +32,7 @@ const makeArgs = (overrides?: {
 
 describe('UP-1: 統合ツールパネル(controller の move / clamp / リセット)', () => {
   it('moveToolPanel で layout が移動し、範囲外はビューポートへ clamp される', () => {
-    const { result } = renderHook(() => useToolPanelController(makeArgs()));
+    const { result } = renderHook(() => useToolPanelController(makeArgs(), createToolPanelController));
     act(() => {
       result.current.openToolPanel('filter');
     });
@@ -58,7 +59,7 @@ describe('UP-1: 統合ツールパネル(controller の move / clamp / リセッ
   });
 
   it('ドラッグ後に close → 再 open すると前回のドラッグ位置へ復元する(UP-2 位置記憶)', () => {
-    const { result } = renderHook(() => useToolPanelController(makeArgs()));
+    const { result } = renderHook(() => useToolPanelController(makeArgs(), createToolPanelController));
     act(() => {
       result.current.openToolPanel('filter');
     });
@@ -82,7 +83,7 @@ describe('UP-1: 統合ツールパネル(controller の move / clamp / リセッ
   });
 
   it('ドラッグ後の resize はビューポートへ再 clamp する(gridRoot アンカーへは戻らない)', () => {
-    const { result } = renderHook(() => useToolPanelController(makeArgs()));
+    const { result } = renderHook(() => useToolPanelController(makeArgs(), createToolPanelController));
     act(() => {
       result.current.openToolPanel('filter');
     });
@@ -132,7 +133,7 @@ describe('UP-1: 統合ツールパネル(controller の move / clamp / リセッ
 
 describe('UP-1: 統合ツールパネル(タブと可用性)', () => {
   it('既に開いているときの open(tab) はタブ切替のみで layout が不動', () => {
-    const { result } = renderHook(() => useToolPanelController(makeArgs()));
+    const { result } = renderHook(() => useToolPanelController(makeArgs(), createToolPanelController));
     act(() => {
       result.current.openToolPanel('filter');
     });
@@ -156,7 +157,7 @@ describe('UP-1: 統合ツールパネル(タブと可用性)', () => {
 
   it('不可用タブへの open は no-op(閉じたまま / 表示タブ不変)', () => {
     const { result } = renderHook(() =>
-      useToolPanelController(makeArgs({ canUseSortTab: false })),
+      useToolPanelController(makeArgs({ canUseSortTab: false }), createToolPanelController),
     );
     act(() => {
       result.current.openToolPanel('sort');
@@ -172,7 +173,7 @@ describe('UP-1: 統合ツールパネル(タブと可用性)', () => {
   });
 
   it('availableToolPanelTabs は可用性と表示順(filter → columns → sort)を反映する', () => {
-    const all = renderHook(() => useToolPanelController(makeArgs()));
+    const all = renderHook(() => useToolPanelController(makeArgs(), createToolPanelController));
     expect(all.result.current.availableToolPanelTabs).toEqual([
       'filter',
       'columns',
@@ -180,7 +181,7 @@ describe('UP-1: 統合ツールパネル(タブと可用性)', () => {
     ]);
 
     const partial = renderHook(() =>
-      useToolPanelController(makeArgs({ canUseFilterTab: false })),
+      useToolPanelController(makeArgs({ canUseFilterTab: false }), createToolPanelController),
     );
     expect(partial.result.current.availableToolPanelTabs).toEqual([
       'columns',
@@ -191,7 +192,7 @@ describe('UP-1: 統合ツールパネル(タブと可用性)', () => {
   it('表示中にアクティブタブが不可用化されたら先頭の可用タブへ退避する(派生解決)', () => {
     const { result, rerender } = renderHook(
       ({ canUseSortTab }: { canUseSortTab: boolean }) =>
-        useToolPanelController(makeArgs({ canUseSortTab })),
+        useToolPanelController(makeArgs({ canUseSortTab }), createToolPanelController),
       { initialProps: { canUseSortTab: true } },
     );
     act(() => {
@@ -208,7 +209,7 @@ describe('UP-1: 統合ツールパネル(タブと可用性)', () => {
 
 describe('UP-2: 統合ツールパネル(既開時フラッシュ toolPanelFlashTick)', () => {
   it('閉→開では increment しない / 既に開いているときの open で increment する', () => {
-    const { result } = renderHook(() => useToolPanelController(makeArgs()));
+    const { result } = renderHook(() => useToolPanelController(makeArgs(), createToolPanelController));
     // 初期値は 0。
     expect(result.current.toolPanelFlashTick).toBe(0);
     // 閉→開(1 回目)では増えません。
@@ -238,7 +239,7 @@ describe('UP-2: 統合ツールパネル(既開時フラッシュ toolPanelFlash
 
   it('不可用タブへの open は no-op のため increment しない', () => {
     const { result } = renderHook(() =>
-      useToolPanelController(makeArgs({ canUseSortTab: false })),
+      useToolPanelController(makeArgs({ canUseSortTab: false }), createToolPanelController),
     );
     act(() => {
       result.current.openToolPanel('filter');

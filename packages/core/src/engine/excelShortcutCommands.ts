@@ -31,6 +31,7 @@ import { formatCellClipboardText } from '../logic/selectLabels';
 import { resolveClearTarget } from '../logic/clearCells';
 import { decideCellWrite, decideCommitWrite, type ValidationLocaleText } from '../logic/validation';
 import type { ResolvedExcelShortcuts } from '../logic/excelShortcuts';
+import { matchExcelShortcut, type ExcelKeyShortcut } from '../logic/excelShortcutKeys';
 import {
   createCellWriteDraft,
   getCellValue,
@@ -495,40 +496,25 @@ export const createExcelShortcutCommands = <T extends object>(): ExcelShortcutCo
     dispatch(gridActions.activateCell(activeCell));
   };
 
+  const runners: Record<ExcelKeyShortcut, (current: ExcelShortcutCommandsArgs<T>) => void> = {
+    selectRow: selectRows,
+    selectColumn: selectColumns,
+    fillDown,
+    fillRight,
+    today: writeToday,
+  };
+
   const handleKeyDown = (event: GridKeyboardEventLike): boolean => {
     const current = args;
     if (current === null || event.isComposing) {
       return false;
     }
-    const { shortcuts } = current;
-    const ctrlOrMeta = event.ctrlKey || event.metaKey;
-    const key = event.key;
-    let run: ((current: ExcelShortcutCommandsArgs<T>) => void) | null = null;
-    if (key === ' ') {
-      if (event.altKey) {
-        return false;
-      }
-      // Shift + Space = 行を選ぶ / Ctrl + Space = 列を選ぶ(⌘ では受けない = Mac の Spotlight)。
-      if (event.shiftKey && !ctrlOrMeta && shortcuts.selectRow) {
-        run = selectRows;
-      } else if (event.ctrlKey && !event.metaKey && !event.shiftKey && shortcuts.selectColumn) {
-        run = selectColumns;
-      }
-    } else if (ctrlOrMeta && !event.altKey && !event.shiftKey) {
-      const lower = key.toLowerCase();
-      if (lower === 'd' && shortcuts.fillDown) {
-        run = fillDown;
-      } else if (lower === 'r' && shortcuts.fillRight) {
-        run = fillRight;
-      } else if (key === ';' && shortcuts.today) {
-        run = writeToday;
-      }
-    }
-    if (run === null) {
+    const name = matchExcelShortcut(event, current.shortcuts);
+    if (name === null) {
       return false;
     }
     event.preventDefault();
-    run(current);
+    runners[name](current);
     return true;
   };
 

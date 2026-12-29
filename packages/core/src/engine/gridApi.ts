@@ -98,7 +98,7 @@ import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, createInertPrintCommands, type GridCoreFeatures } from './features';
-import type { FeatureSwap } from './featureSwap';
+import type { FeatureSwap, LazyHostState } from './featureSwap';
 import type { ConditionalFormatStatsMap } from '../logic/conditionalFormatStats';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
@@ -201,6 +201,8 @@ export type GridApiArgs<T extends object> = {
   localeTexts?: ResolvedGridLocaleText;
   // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(multiRangeSelection の prop と機能。selectRanges が 2 つ以上を選ぶ)。
   multiRangeSelection?: boolean | undefined;
+  // 追加(/lazy の初回を軽くする 2026-12-28): まだ届いていない機能(/lazy だけ。engine/featureSwap の guardHandle が読む)。
+  lazyHost?: LazyHostState | undefined;
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
   dispatch: (action: GridUiAction) => void;
   rowModel: RowModel<T>;
@@ -2956,9 +2958,10 @@ export const createGridApi = <T extends object,>(
       args?.openToolPanel('filter');
     },
     closeFilterManager: () => {
-      const s = args;
-      if (s && s.activeToolPanelTab === 'filter') {
-        s.closeToolPanel();
+      // 変更(/lazy の初回を軽くする): 閉じているときも渡します(/lazy で、パネルが届く前に控えた「開く」を取り消すため。
+      //   開いていないパネルの closeToolPanel は何もしない)。
+      if ((args?.activeToolPanelTab ?? 'filter') === 'filter') {
+        args?.closeToolPanel();
       }
     },
     // 追加(1.21.0 / 詳細フィルター): シェルが渡す口へ(詳細フィルターの無い表は何もしない)。
@@ -3081,7 +3084,7 @@ export const createGridApi = <T extends object,>(
   }
 
   // 変更(後から読む入口 段 9 / D3-02): featureSwap のあるエンジンは、読む前に呼ばれた機能のメソッドを開発時に知らせるハンドル。
-  const guard = featureSwap?.guardHandle(handle, features, () => args?.find);
+  const guard = featureSwap?.guardHandle(handle, features, () => args?.find, () => args?.lazyHost);
 
   return {
     update: (next) => {

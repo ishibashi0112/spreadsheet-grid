@@ -71,7 +71,7 @@ const [rows, setRows] = createSignal<Dept[]>(initialRows);
 - 親のキーが `rows` に無い行は一番上に置きます(開発時に 1 回警告)。
 - 親をたどると自分に戻る行(循環)は、循環に入っている行のうち `rows` で一番前の行の親を切って、その行を一番上に置きます(ほかの行はその下に並ぶので、編集していない行が一番上へ出ることがある。開発時に 1 回警告)。親の列を編集できる表では、下の「循環を止める」のように `validate` で止めてください。
 - 効くのは `rowKeyGetter` があり、clientSide(`rows` で行を渡す)のときです。`rowKeyGetter` が無いときは平らな表のままで、開発時に警告します。
-- `/lite` では `treeDataFeature` を足します([機能を選んで組み込む](/docs/guides/lite))。
+- `/lite` では `treeDataFeature` を足します([必要な機能だけを組み込む](/docs/guides/lite))。
 
 ## 開閉
 

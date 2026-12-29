@@ -8,10 +8,17 @@
 //   SKIP の 2 つは vi.resetModules() で SpreadsheetGrid を読み直して、読み込みの仕組みそのもの(ポップオーバーの部品の
 //   遅延読み込み・React 18 の forwardRef)を確かめるテストです。差し替えた版は読み直しても前のモジュールを指したままなので
 //   外します(機能の差し替えとは関係が無い)。
+//   'lazy' では、初めから絞り込みのある表をサーバーで描くテストも外します(/lazy はサーバーでは骨組みを描く仕様で、
+//   先に読んでも同じ。lazyDefaults.integration.test.tsx の「初めから絞り込みのある表」で確かめる)。
 import { expect, vi } from 'vitest';
 
 // lazy.integration.test.tsx は全部入りと /lazy を並べて比べるので外します。
-const SKIP = ['SpreadsheetGrid.lazyPopups.integration.test.tsx', 'withRefProp.test.tsx', 'lazy.integration.test.tsx'];
+const SKIP = [
+  'SpreadsheetGrid.lazyPopups.integration.test.tsx',
+  'withRefProp.test.tsx',
+  'lazy.integration.test.tsx',
+  ...(process.env.SSG_LATE_FEATURES === 'lazy' ? ['SpreadsheetGrid.initialState.ssr.test.tsx'] : []),
+];
 const testPath = expect.getState().testPath ?? '';
 if (process.env.SSG_LATE_FEATURES === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
   vi.doMock('./packages/react/src/SpreadsheetGrid', async () => {

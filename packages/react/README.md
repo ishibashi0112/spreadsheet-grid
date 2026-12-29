@@ -54,6 +54,8 @@ More runnable examples (server-side row model, Astryx) are in [`examples/`](http
 
 ## Smaller bundles: `/lite` (0.54.0+)
 
+Unless you have a reason not to, use the all-in-one `SpreadsheetGrid`. Switch to `/lazy` when you want a lighter first load (on a public site, for example), and to `/lite` when you know which features you use and want the smallest bundle. All three take the same props ([how to choose](https://spreadsheet-grid.dev/en/docs/guides/lazy#when-the-full-build-fits)).
+
 `SpreadsheetGrid` includes every feature (about 320KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 142KB with no features, about 176KB with the `standardFeatures` preset).
 
 ```tsx
@@ -68,11 +70,11 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 
 ## Load only what you use: `/lazy` (2.1.0+)
 
-`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). A grid that uses none of the later-loaded features starts with about 202KB of initial JS instead of about 320KB. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). The table appears after about 169KB of JS instead of about 320KB; the 9 features that work without a prop (column filters, the column menu and so on) load in the background after that, for about 206KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Natural-language filtering: `/ai` (0.57.0+)
 
-`GridAskBar` from the `/ai` entry turns a sentence ("Tokyo items with 10 or fewer in stock, most expensive first") into the grid's filters, sort, global search and column visibility. The grid never calls an AI: your `ask` function forwards the request to your own server, which calls any model with structured output. Row data is never sent, and every answer is validated, shown as chips and undoable. It is a separate entry (about 17.7KB gzip). Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide](https://spreadsheet-grid.dev/en/docs/guides/ai-filter); the API is in `API_REFERENCE.md` (「ことばで絞り込み」).
+`GridAskBar` from the `/ai` entry turns a sentence ("Tokyo items with 10 or fewer in stock, most expensive first") into the grid's filters, sort, global search and column visibility. The grid never calls an AI: your `ask` function forwards the request to your own server, which calls any model with structured output. Row data is never sent, and every answer is validated, shown as chips and undoable. It is a separate entry (about 18KB gzip). Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide](https://spreadsheet-grid.dev/en/docs/guides/ai-filter); the API is in `API_REFERENCE.md` (「ことばで絞り込み」).
 
 ```tsx
 import { GridAskBar } from '@ishibashi0112/spreadsheet-grid/ai'
@@ -143,6 +145,8 @@ Astryx / Mantine / HeroUI v3 / shadcn/ui の中で使うときは、`style.css` 
 
 ### バンドルを小さくする: `/lite`(0.54.0 から)
 
+特に理由が無ければ、全部入りの `SpreadsheetGrid` を使ってください。公開サイトなどで最初の読み込みを軽くしたいときは `/lazy`、使う機能が決まっていていちばん小さくしたいときは `/lite` にします。props は 3 つとも同じです([選び方](https://spreadsheet-grid.dev/docs/guides/lazy#全部入りが向くとき))。
+
 `SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 142KB、プリセット `standardFeatures` で約 176KB)。
 
 ```tsx
@@ -157,11 +161,11 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 
 ### 使う機能だけを後から読む: `/lazy`(2.1.0 から)
 
-`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。後から読む機能を使わない表は、初期読み込みの JS が約 320KB から約 202KB になります。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。表が出るまでに読む JS は、約 320KB から約 169KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)は、表を出した後に裏で読みます(合わせて約 206KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### ことばで絞り込み: `/ai`(0.57.0 から)
 
-`/ai` の入口の `GridAskBar` は、「東京の在庫が 10 個以下を高い順に」のような文から、グリッドのフィルター・並び・グローバル検索・列の表示を AI に入れさせます。グリッドは AI を呼びません。利用側の `ask` が自分のサーバーへ頼みを送り、サーバーが好きな AI を構造化出力で呼びます。行のデータは送らず、答えはすべて検査してチップで見せ、元に戻せます。別の入口です(約 17.7KB gzip)。Claude・OpenAI・Gemini・Vercel AI SDK(AI Gateway)のサーバー側のコードは[ガイド](https://spreadsheet-grid.dev/docs/guides/ai-filter)に、API は `API_REFERENCE.md` の「ことばで絞り込み」にあります。
+`/ai` の入口の `GridAskBar` は、「東京の在庫が 10 個以下を高い順に」のような文から、グリッドのフィルター・並び・グローバル検索・列の表示を AI に入れさせます。グリッドは AI を呼びません。利用側の `ask` が自分のサーバーへ頼みを送り、サーバーが好きな AI を構造化出力で呼びます。行のデータは送らず、答えはすべて検査してチップで見せ、元に戻せます。別の入口です(約 18KB gzip)。Claude・OpenAI・Gemini・Vercel AI SDK(AI Gateway)のサーバー側のコードは[ガイド](https://spreadsheet-grid.dev/docs/guides/ai-filter)に、API は `API_REFERENCE.md` の「ことばで絞り込み」にあります。
 
 ```tsx
 import { GridAskBar } from '@ishibashi0112/spreadsheet-grid/ai'

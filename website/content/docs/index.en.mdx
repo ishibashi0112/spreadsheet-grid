@@ -24,6 +24,7 @@ Pick React or Solid at the top of the sidebar. The installation, quick start and
 ## Features
 
 - **Virtualization**: rows and columns are both virtualized, so up to a million rows scroll smoothly
+- **Pick the features you ship**: `createSpreadsheetGrid` includes only the features you use, taking the JS loaded up front from about 320KB (React, everything included) / about 348KB (Solid) down to about 142-195KB ([choose the features you bundle](/en/docs/guides/lite))
 - **Three panes with pinned columns**: pin columns to the left or right (sticky based)
 - **Column groups (multi-level column headers)**: `columnGroups` adds group rows above the column headers. Groups can be opened and closed, dragged as a whole, selected at once, and resized while keeping their proportions ([guide](/en/docs/guides/column-groups))
 - **Sorting and filtering**: per-column filters (`text` / `number` / `date` / `select` / `set`, the condition-plus-value-list filters `textSet` / `numberSet` / `dateSet`, `auto`, which picks a kind from the values, and `custom`), a global filter, and a filter management panel
@@ -50,7 +51,6 @@ Pick React or Solid at the top of the sidebar. The installation, quick start and
 - **Accessibility**: the WAI-ARIA grid pattern, keyboard support where one `Tab` moves into and out of the grid, and names for screen readers ([accessibility](/en/docs/guides/accessibility))
 - **CSS designed to coexist**: no conflicts with Tailwind (v3 / v4), Mantine, HeroUI or StyleX
 - **TypeScript first**: complete type definitions and a controlled API
-- **Pick the features you ship**: `createSpreadsheetGrid` includes only the features you use, taking the JS loaded up front from about 320KB (React, everything included) / about 348KB (Solid) down to about 142-195KB ([reduce the bundle size](/en/docs/guides/lite))
 
 ## Requirements
 

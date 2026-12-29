@@ -3,11 +3,11 @@
 //   開いている列(openedMenuColumn)は純粋な検索なので useMemo で求めます。返り値の形は従来どおり。
 import { useMemo, useSyncExternalStore, type RefObject } from 'react';
 import type { GridColumn } from '../model/gridTypes';
-import {
+import type {
+  ColumnMenuLayout,
   createColumnMenuController,
-  type ColumnMenuLayout,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
-import { useController } from './useController';
+import { useLateController } from './useController';
 
 export type { ColumnMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 
@@ -17,13 +17,17 @@ export type UseColumnMenuControllerArgs<T extends object> = {
   gridRootRef: RefObject<HTMLDivElement | null>;
 };
 
-export const useColumnMenuController = <T extends object,>(args: UseColumnMenuControllerArgs<T>) => {
-  const controller = useController(() => createColumnMenuController<T>(), args);
-  const snapshot = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-    controller.getSnapshot,
-  );
+// 変更(/lazy の初回を軽くする 2026-12-28): コントローラを作る関数を引数で受けます(本 hook は core から型だけを読む)。全部入りと
+//   /lite は機能の部品(features/columnMenu)が渡し、/lazy は中身が届くまで何もしない部品(features/lazyIdleParts)です(その間に押された「開く」操作は控えて、
+//   届いたら開く)。hook の数と順番は create の有無で変わりません。
+export type CreateColumnMenuController = typeof createColumnMenuController;
+
+export const useColumnMenuController = <T extends object,>(
+  args: UseColumnMenuControllerArgs<T>,
+  create: CreateColumnMenuController,
+) => {
+  const controller = useLateController(create, (make) => make<T>(), args);
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const openedMenuColumnKey = snapshot.columnKey;
   const { visibleColumns } = args;
   const openedMenuColumn = useMemo(

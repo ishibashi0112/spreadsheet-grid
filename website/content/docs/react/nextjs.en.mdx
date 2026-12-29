@@ -46,7 +46,7 @@ A server component can't pass functions to a client component as props. The foll
 | Column definitions (columns with `valueFormatter` / `renderCell` / `validate` / `getValue` and so on) | A `'use client'` file |
 | Column groups (`columnGroups`) with `renderHeader` | A `'use client'` file (definitions without `renderHeader` can be passed from the server) |
 | The English text tables `localeTextEn` / `gridAskLocaleTextEn` | Import them in a `'use client'` file, and pass only the language (`'ja'` / `'en'`) from the server ([English and text](/en/docs/guides/localization#nextjs-app-router)) |
-| A grid made with `createSpreadsheetGrid` from `/lite`, and `standardFeatures` | Add `'use client'` to the file that calls `createSpreadsheetGrid` ([reduce the bundle size](/en/docs/guides/lite)) |
+| A grid made with `createSpreadsheetGrid` from `/lite`, and `standardFeatures` | Add `'use client'` to the file that calls `createSpreadsheetGrid` ([choose the features you bundle](/en/docs/guides/lite)) |
 | serverSide's `dataSource`, and the AI bar's `ask` | A `'use client'` file (that `fetch`es your own Route Handler) |
 
 Row data (values without functions) can be created on the server and passed down. The date editor reads and writes `'YYYY-MM-DD'` strings, so if you turn date values into strings on the server, they keep the same shape after editing.
@@ -60,7 +60,7 @@ The HTML rendered on the server is the table's skeleton.
 - Only the row numbers and the cells of pinned columns (`pinned`) are rendered. Columns that aren't pinned (subject to horizontal virtualization) render after hydration. A table without pinned columns shows only row numbers until hydration.
 - Where JavaScript doesn't run, the table's contents don't appear. On pages where you want search engines to read the table's contents, add an HTML table or text separately from the grid.
 - `initialState` (initial sorting, filtering and column widths) takes effect from the server render ([Saving and restoring state](/en/docs/guides/state)).
-- A table from `/lazy`'s `SpreadsheetGrid` that uses features affecting the first render (pagination, tree data and so on) draws the loading skeleton (no rows) on the server and in the first render of hydration, then draws the table after loading the features in the browser ([Loading only the features you use, later](/en/docs/guides/lazy#rendering-on-the-server)).
+- A table from `/lazy`'s `SpreadsheetGrid` that uses features affecting the first render (pagination, tree data and so on), starts filtered, or uses `showFilterChipBar` or `autoSizeColumns` draws the loading skeleton (no rows) on the server and in the first render of hydration, then draws the table after loading the features in the browser ([Loading only the features you use, later](/en/docs/guides/lazy#rendering-on-the-server)).
 
 ### Dark mode
 

@@ -2,14 +2,16 @@
 //   useController で最新 args を渡し、useSyncExternalStore で要求タブ / 配置 / フラッシュ tick を購読する
 //   薄いアダプタです。可用タブと実タブの解決は純関数を useMemo で呼びます。返り値の形は従来どおり。
 import { useMemo, useSyncExternalStore, type RefObject } from 'react';
-import {
+import type {
   createToolPanelController,
+  ToolPanelLayout,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
+import {
   resolveActiveToolPanelTab,
   resolveAvailableToolPanelTabs,
-  type ToolPanelLayout,
   type ToolPanelTab,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
-import { useController } from './useController';
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/toolPanelTabs';
+import { useLateController } from './useController';
 
 export type { ToolPanelLayout, ToolPanelTab } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/toolPanelController';
 
@@ -25,13 +27,16 @@ export type UseToolPanelControllerArgs = {
   wide?: boolean | undefined;
 };
 
-export const useToolPanelController = (args: UseToolPanelControllerArgs) => {
-  const controller = useController(createToolPanelController, args);
-  const snapshot = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-    controller.getSnapshot,
-  );
+// 変更(/lazy の初回を軽くする 2026-12-28): コントローラを作る関数を引数で受けます(hooks/useColumnMenuController の説明を参照)。
+//   届く前に開いた分の控えは features/lazyHosts が持ちます(/lazy だけ)。
+export type CreateToolPanelController = typeof createToolPanelController;
+
+export const useToolPanelController = (
+  args: UseToolPanelControllerArgs,
+  create: CreateToolPanelController,
+) => {
+  const controller = useLateController(create, (make) => make(), args);
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { canUseFilterTab, canUseColumnsTab, canUseSortTab } = args;
   const availableToolPanelTabs = useMemo(
     () => resolveAvailableToolPanelTabs({ canUseFilterTab, canUseColumnsTab, canUseSortTab }),

@@ -8,6 +8,7 @@
 //   pointerdown → window へ pointerup を dispatch → endDrag 到達(body cursor 復帰)」が本命の
 //   回帰観点で、旧実装ではこのテストは落ちます(要素直付けでは window 直 dispatch を受けられない)。
 // @vitest-environment jsdom
+import { createColumnHeaderDragController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
 import { describe, it, expect, afterEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -85,7 +86,7 @@ const dispatchWindowPointerEvent = (type: string, pointerId: number) => {
 describe('useColumnHeaderDragController 後始末(13-B3-7)', () => {
   it('グリップが document 外(unmount 相当)でも window の pointerup でドラッグが終了する', () => {
     const { result } = renderHook(() =>
-      useColumnHeaderDragController<Row>(makeArgs()),
+      useColumnHeaderDragController<Row>(makeArgs(), createColumnHeaderDragController),
     );
     const grip = document.createElement('span');
 
@@ -106,7 +107,7 @@ describe('useColumnHeaderDragController 後始末(13-B3-7)', () => {
 
   it('別 pointerId の pointerup では終了しない(pointerId フィルタ)', () => {
     const { result } = renderHook(() =>
-      useColumnHeaderDragController<Row>(makeArgs()),
+      useColumnHeaderDragController<Row>(makeArgs(), createColumnHeaderDragController),
     );
     const grip = document.createElement('span');
 
@@ -131,7 +132,7 @@ describe('useColumnHeaderDragController 後始末(13-B3-7)', () => {
 
   it('window の pointercancel でもドラッグが終了する', () => {
     const { result } = renderHook(() =>
-      useColumnHeaderDragController<Row>(makeArgs()),
+      useColumnHeaderDragController<Row>(makeArgs(), createColumnHeaderDragController),
     );
     const grip = document.createElement('span');
 
@@ -151,7 +152,7 @@ describe('useColumnHeaderDragController 後始末(13-B3-7)', () => {
 
   it('ドラッグ中にコントローラが unmount しても後始末される(最終ネット + window リスナー解除)', () => {
     const { result, unmount } = renderHook(() =>
-      useColumnHeaderDragController<Row>(makeArgs()),
+      useColumnHeaderDragController<Row>(makeArgs(), createColumnHeaderDragController),
     );
     const grip = document.createElement('span');
 
