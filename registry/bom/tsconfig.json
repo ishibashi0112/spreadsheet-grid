@@ -1,0 +1,30 @@
+{
+  // 計算(calc/)の型検査です。画面・ブラウザ・サーバーのどれにも依存しないことを、DOM と Node.js の型を外して確かめます。
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.bom-calc.tsbuildinfo",
+    "target": "es2022",
+    "lib": ["ES2022"],
+    "module": "esnext",
+    "types": [],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    // 写した先のアプリの設定が厳しくても、そのまま通るようにします。
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["ja/calc", "en/calc"]
+}

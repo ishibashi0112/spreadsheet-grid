@@ -31,8 +31,6 @@ export default defineConfig({
       { find: /^@ishibashi0112\/spreadsheet-grid\/ai$/, replacement: `${REPO}/packages/react/src/ai.ts` },
       // 追加(2.6.0): 画面と AI の見え方の検査 findAiGaps(t-ai-custom)。
       { find: /^@ishibashi0112\/spreadsheet-grid\/testing$/, replacement: `${REPO}/packages/react/src/testing/index.ts` },
-      // 追加(2026-12-27): BOM(部品構成表)の計算の部分(bom/ のページ。t-bom)。
-      { find: /^@ishibashi0112\/spreadsheet-grid-bom$/, replacement: `${REPO}/packages/bom/src/index.ts` },
     ],
     dedupe: ['react', 'react-dom'],
   },

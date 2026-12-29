@@ -1,4 +1,4 @@
-// BOM のテンプレート(packages/bom/templates/react の正展開・逆展開・比較)の実ブラウザでの確かめ。数え方は packages/bom の単体テストの担当で、
+// BOM の見本(registry/bom/ja の正展開・逆展開・比較)の実ブラウザでの確かめ。数え方は registry/bom/test の単体テストの担当で、
 //   ここでは、写したままの画面が使えるか(字下げ・開閉・段数・台数・行き来・検索・CSV・大きさ・ダーク・行の多い構成)を見ます。
 //   ONLY=<部の名前,…> で、書いた部だけを回せます(部はどれも独立なので、分けて同時に回せます)。
 import { BROWSER, OUT, check, open, summary, unexpectedPageErrors } from './pw.mjs';
@@ -137,7 +137,7 @@ await part('narrow', { viewport: { width: BROWSER === 'chromium' ? 390 : 500, he
   await page.screenshot({ path: `${OUT}bom-narrow-${BROWSER}.png` });
 });
 
-// 文字と地の色の比(WCAG)。テンプレートは文字の色から作るので、ページの地の色のままで読めるはずです。
+// 文字と地の色の比(WCAG)。画面は文字の色から作るので、ページの地の色のままで読めるはずです。
 const contrast = (page, selector) =>
   page.evaluate((target) => {
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });

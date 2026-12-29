@@ -14,7 +14,7 @@ A column is a name, or a function such as `(row) => row.item.no`.
 The usual form of a BOM table in a database. The contents of an assembly are written once.
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const rows = [
   { parent: 'FAN', code: 'HEAD', qty: 1 },
@@ -30,7 +30,7 @@ An exploded list, where the contents of an assembly are repeated wherever it is 
 ### A row ID and the ID of the parent row
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const rows = [
   { id: 1, parentId: null, code: 'FAN', qty: 1 },
@@ -45,7 +45,7 @@ readBom(rows, { shape: 'id', id: 'id', parentId: 'parentId', code: 'code', qty: 
 `2`, `..2` and `Level 2` are all read. Put children right after their parent.
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const rows = [
   { level: 0, code: 'FAN', qty: 1 },
@@ -60,7 +60,7 @@ readBom(rows, { shape: 'level', level: 'level', code: 'code', qty: 'qty' })
 With a path such as `111_222_333`, the last piece is read as the part number. With outline numbers such as `1.2.3`, pass the part number column as `code`.
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const rows = [
   { key: 'FAN', qty: 1 },
@@ -75,7 +75,7 @@ The separator is found from the values. Pass `separator: 3` when each level is a
 ### One column per level
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const rows = [
   { L1: 'FAN', L2: '', L3: '', qty: 1 },
@@ -88,7 +88,7 @@ readBom(rows, { shape: 'columns', columns: ['L1', 'L2', 'L3'], qty: 'qty' })
 ### Nested data
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 type Node = { code: string; qty: number; parts?: Node[] }
 const tree: Node[] = [{ code: 'FAN', qty: 1, parts: [{ code: 'HEAD', qty: 1, parts: [{ code: 'BEARING', qty: 2 }] }] }]
@@ -100,7 +100,7 @@ readBom(tree, { shape: 'nested', children: 'parts', code: 'code', qty: 'qty' })
 Pass rows of the form below, with children right after their parent. `'ready'` never guesses or fills in anything. If a row has the wrong form, the error says which row and what is wrong.
 
 ```ts
-import { readBom, type BomRowInput } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom, type BomRowInput } from './bom/calc'
 
 const rows: BomRowInput<{ name: string }>[] = [
   { level: 0, code: 'HEAD', parent: null, qty: 1, data: { name: 'Head assembly' } },
@@ -120,7 +120,7 @@ readBom(rows, { shape: 'ready' })
 | `pos`, `replaces`, `hasMore` | Same as in "Columns for every shape" below (optional) |
 | `data` | Your own fields, such as the name (optional) |
 
-Rows from `explode` have this form too, so you can explode on the server with this package and send `rows` as JSON.
+Rows from `explode` have this form too, so you can copy `calc` to your server as well, explode there and send `rows` as JSON.
 
 ## Columns for every shape
 
@@ -137,20 +137,20 @@ The row you passed stays in `data`, so columns such as the name, material or sup
 
 ## Check what was read
 
-Anything that had to be filled in, or looked odd, is reported in `notices` instead of being fixed silently. Data that cannot be read, for example because of a misspelled column name, throws a `BomReadError`. `describeBomIssue` turns both into sentences; pass `'en'` for English.
+Anything that had to be filled in, or looked odd, is reported in `notices` instead of being fixed silently. Data that cannot be read, for example because of a misspelled column name, throws a `BomReadError`. `describeBomIssue` turns both into sentences. To change the wording, edit `calc/issues.ts`.
 
 ```ts
-import { BomReadError, describeBomIssue, readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { BomReadError, describeBomIssue, readBom } from './bom/calc'
 
 export const load = (rows: { parent: string; code: string; qty: string }[]) => {
   try {
     const bom = readBom(rows, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
     // For example: 3 row(s) have no quantity; 1 was used (first: row 12).
-    return { bom, messages: bom.notices.map((issue) => describeBomIssue(issue, 'en')) }
+    return { bom, messages: bom.notices.map((issue) => describeBomIssue(issue)) }
   } catch (error) {
     if (!(error instanceof BomReadError)) throw error
     // For example: No row has the column "partNo" given as code. Columns found: …
-    return { bom: undefined, messages: error.issues.map((issue) => describeBomIssue(issue, 'en')) }
+    return { bom: undefined, messages: error.issues.map((issue) => describeBomIssue(issue)) }
   }
 }
 ```

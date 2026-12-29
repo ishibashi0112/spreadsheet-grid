@@ -65,9 +65,9 @@ export default defineConfig([
       ],
     },
   },
-  // 追加(BOM のパッケージ 2026-12-27): packages/bom の計算の部分は、サーバーでも動くように、画面の部品にもグリッドにも依存しない。
+  // 追加(BOM の見本 2026-12-27): 計算の部分は、写した先のサーバーでも動くように、画面の部品にもグリッドにも依存しない。
   {
-    files: ['packages/bom/src/**/*.ts'],
+    files: ['registry/bom/*/calc/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

@@ -3,15 +3,15 @@ title: Screens
 description: Copy the explosion, where-used and comparison screens into your app and turn them into your own
 ---
 
-The three screens are React code built with this grid, meant to be copied into your app. [`@ishibashi0112/spreadsheet-grid-bom`](/en/docs/bom/calculations) does the counting; the copied code holds only columns and looks.
+The three screens are React code built with this grid, meant to be copied into your app. [`calc`](/en/docs/bom/calculations) does the counting; the screen files hold only columns and looks.
 
 ## Copy the code
 
 ```sh
-npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens-en
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-en
 ```
 
-This creates the five files below in `src/bom`. It also works in apps that do not use shadcn/ui. `bom-screens` is the version with Japanese text. To copy by hand, use [Screen code](/en/docs/bom/code).
+This creates the files below in `src/bom`. It also works in apps that do not use shadcn/ui. `bom` is the version with Japanese text. To copy by hand, take the whole folder [`registry/bom/en`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/registry/bom/en) from GitHub.
 
 | File | Content |
 | --- | --- |
@@ -20,6 +20,7 @@ This creates the five files below in `src/bom`. It also works in apps that do no
 | `BomCompare.tsx` | Comparison: before and after next to each other for every field, only the differences or everything, previous / next difference, effect on other products, CSV |
 | `part.ts` | Your own fields, such as the name and who supplies the part |
 | `bom.css` | The look of the controls. Colors are derived from the text color of the page |
+| `calc/` | [Reading data](/en/docs/bom/data) and [calculations](/en/docs/bom/calculations). Import from `calc/index.ts` |
 
 Load the CSS of the grid (`@ishibashi0112/spreadsheet-grid/style.css`) once in your app.
 
@@ -28,7 +29,7 @@ Load the CSS of the grid (`@ishibashi0112/spreadsheet-grid/style.css`) once in y
 Explosion and where-used link to each other as shown in [Getting started](/en/docs/bom#getting-started). The comparison takes the two sides to compare.
 
 ```tsx
-import type { Bom } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { Bom } from './bom/calc'
 import { BomCompare } from './bom/BomCompare'
 import type { Part } from './bom/part'
 
@@ -61,7 +62,7 @@ export type Part = {
 
 ```tsx
 import type { GridColumn } from '@ishibashi0112/spreadsheet-grid'
-import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { BomRow } from './calc'
 import type { Part } from './part'
 
 const MATERIAL: GridColumn<BomRow<Part>> = { key: 'material', title: 'Material', width: 120, getValue: (row) => row.data?.material }
@@ -74,7 +75,7 @@ Columns are the [column definitions](/en/docs/api/column) of the grid.
 Fields listed in `FIELDS` in `BomCompare.tsx` count as differences. `LABELS` holds the names shown on the screen. Add a line to `PAIRS` as well to get before / after columns for the field. Without it, the difference is written in the "Difference" column.
 
 ```ts
-import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { BomRow } from './calc'
 import type { Part } from './part'
 
 const FIELDS = { supply: 'supply', material: 'material' } as const
@@ -88,7 +89,7 @@ const MATERIAL_PAIR = { field: 'material', title: 'Material', width: 90, read: (
 To keep supplied parts or purchased units closed, pass `stopAt` to `explode` and `partTotals`.
 
 ```ts
-import { explode, type Bom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode, type Bom } from './calc'
 import type { Part } from './part'
 
 export const explodeOurs = (bom: Bom<Part>, code: string) => explode(bom, code, { stopAt: (item) => item.data?.supply === 'Supplied' })
@@ -100,13 +101,19 @@ The part number and name appear once. Quantity, total quantity and supply each p
 
 `compareBom` returns rows that already pair both sides (`before` and `after`). The screen only lays them out, so to show the comparison another way you keep the calculation and change the columns.
 
-## Using Solid
+## Only the calculations (Solid, servers)
 
-The code to copy is React only. The calculations work in Solid as they are: pass the rows of `explode` or `compareBom` to the `rows` of the Solid grid, and show the levels with [`treeData`](/en/docs/guides/tree-data).
+The screen code is React only. The calculations work in Solid as they are, so copy only those. You get `src/bom/calc`. The same goes for a server.
+
+```sh
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-calc-en
+```
+
+Pass the rows of `explode` or `compareBom` to the `rows` of the Solid grid, and show the levels with [`treeData`](/en/docs/guides/tree-data).
 
 ```tsx tab="React"
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid'
-import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode } from './bom/calc'
 
 export const Explosion = () => (
   <SpreadsheetGrid
@@ -119,7 +126,7 @@ export const Explosion = () => (
 ```
 ```tsx tab="Solid"
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid'
-import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode } from './bom/calc'
 
 export const Explosion = () => (
   <SpreadsheetGrid

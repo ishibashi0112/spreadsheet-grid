@@ -15,7 +15,6 @@
     "@heroui/react": "^3.2.9",
     "@heroui/styles": "^3.2.9",
     "@ishibashi0112/spreadsheet-grid": "workspace:*",
-    "@ishibashi0112/spreadsheet-grid-bom": "workspace:*",
     "@ishibashi0112/spreadsheet-grid-solid": "workspace:*",
     "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.2",

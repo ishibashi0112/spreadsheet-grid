@@ -3,15 +3,15 @@ title: 画面
 description: 正展開・逆展開・比較の画面のコードを自分のアプリへ写し、自分の会社の形に直す
 ---
 
-3 つの画面は、このグリッドで作った React のコードです。自分のアプリへ写して使います。数え方は [`@ishibashi0112/spreadsheet-grid-bom`](/docs/bom/calculations) が受け持ち、写すコードには列と見た目だけがあります。
+3 つの画面は、このグリッドで作った React のコードです。自分のアプリへ写して使います。数え方は [`calc`](/docs/bom/calculations) が受け持ち、画面のファイルには列と見た目だけがあります。
 
 ## 写す
 
 ```sh
-npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom
 ```
 
-`src/bom` に、次の 5 つのファイルができます。shadcn/ui を使っていないアプリでも動きます。画面の言葉が英語のものは、`bom-screens-en` です。手で写すときは[画面のコード](/docs/bom/code)から写してください。
+`src/bom` に、次のファイルができます。shadcn/ui を使っていないアプリでも動きます。言葉が英語のものは `bom-en` です。手で写すときは、GitHub の [`registry/bom/ja`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/registry/bom/ja) をフォルダごと写してください。
 
 | ファイル | 中身 |
 | --- | --- |
@@ -20,6 +20,7 @@ npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
 | `BomCompare.tsx` | 比較。項目ごとに前と後を隣に並べる、違いだけ・全部、前の違い・次の違い、ほかの製品への影響、CSV |
 | `part.ts` | 品名や支給の区分など、自分のデータの項目 |
 | `bom.css` | 操作の欄の見た目。色はページの文字の色から作ります |
+| `calc/` | [データの読み込み](/docs/bom/data)と[計算](/docs/bom/calculations)。`calc/index.ts` から読みます |
 
 グリッドの CSS(`@ishibashi0112/spreadsheet-grid/style.css`)は、アプリで 1 回読み込んでください。
 
@@ -28,7 +29,7 @@ npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
 正展開と逆展開は、[始め方](/docs/bom#始め方)のように互いに行き来できます。比較の画面には、比べる 2 つを渡します。
 
 ```tsx
-import type { Bom } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { Bom } from './bom/calc'
 import { BomCompare } from './bom/BomCompare'
 import type { Part } from './bom/part'
 
@@ -61,7 +62,7 @@ export type Part = {
 
 ```tsx
 import type { GridColumn } from '@ishibashi0112/spreadsheet-grid'
-import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { BomRow } from './calc'
 import type { Part } from './part'
 
 const MATERIAL: GridColumn<BomRow<Part>> = { key: 'material', title: '材質', width: 120, getValue: (row) => row.data?.material }
@@ -74,7 +75,7 @@ const MATERIAL: GridColumn<BomRow<Part>> = { key: 'material', title: '材質', w
 `BomCompare.tsx` の `FIELDS` に足すと、違いに数えます。`LABELS` には、画面に出す名前を書きます。`PAIRS` にも 1 行足すと、その項目の前と後が列になります。足さなければ、「違い」の列に言葉で出ます。
 
 ```ts
-import type { BomRow } from '@ishibashi0112/spreadsheet-grid-bom'
+import type { BomRow } from './calc'
 import type { Part } from './part'
 
 const FIELDS = { supply: 'supply', material: 'material' } as const
@@ -88,7 +89,7 @@ const MATERIAL_PAIR = { field: 'material', title: '材質', width: 90, read: (ro
 支給品やユニット購入品の中を開かないときは、`explode` と `partTotals` に `stopAt` を渡します。
 
 ```ts
-import { explode, type Bom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode, type Bom } from './calc'
 import type { Part } from './part'
 
 export const explodeOurs = (bom: Bom<Part>, code: string) => explode(bom, code, { stopAt: (item) => item.data?.supply === '支給' })
@@ -100,13 +101,19 @@ export const explodeOurs = (bom: Bom<Part>, code: string) => explode(bom, code, 
 
 `compareBom` が、前と後を対にした行(`before` と `after`)を返します。画面はそれを並べているだけなので、別の見せ方にするときも、計算はそのままで列だけを書き換えます。
 
-## Solid で使う
+## 計算だけを使う(Solid・サーバー)
 
-写すコードは React だけです。計算は Solid でもそのまま使えるので、`explode` や `compareBom` の行を、Solid 版のグリッドの `rows` に渡してください。階層は [`treeData`](/docs/guides/tree-data) で出せます。
+画面のコードは React だけです。計算は Solid でもそのまま使えるので、計算だけを写します。`src/bom/calc` ができます。サーバーで使うときも同じです。
+
+```sh
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-calc
+```
+
+`explode` や `compareBom` の行を、Solid 版のグリッドの `rows` に渡してください。階層は [`treeData`](/docs/guides/tree-data) で出せます。
 
 ```tsx tab="React"
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid'
-import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode } from './bom/calc'
 
 export const Explosion = () => (
   <SpreadsheetGrid
@@ -119,7 +126,7 @@ export const Explosion = () => (
 ```
 ```tsx tab="Solid"
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid'
-import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode } from './bom/calc'
 
 export const Explosion = () => (
   <SpreadsheetGrid

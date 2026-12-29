@@ -11,7 +11,7 @@ import { defineConfig } from 'vitest/config';
 const REACT_SRC = new URL('./packages/react/src/', import.meta.url).pathname;
 
 export default defineConfig({
-  // 追加(BOM のテンプレート): テンプレートは表を npm の名前で import するので、ビルドの前でも動くように src へ向ける。
+  // 追加(BOM の見本): 画面は表を npm の名前で import するので、ビルドの前でも動くように src へ向ける。
   resolve: {
     alias: [
       { find: /^@ishibashi0112\/spreadsheet-grid$/, replacement: `${REACT_SRC}index.ts` },
@@ -22,8 +22,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     // 変更(非依存化 ⑤-2): テストは packages/*/src 配下(core / react)。
-    // 追加(BOM のテンプレート): 写して使う画面のテンプレートは packages/bom/templates にあります。
-    include: ['packages/*/src/**/*.test.{ts,tsx}', 'packages/bom/templates/**/*.test.{ts,tsx}'],
+    // 追加(BOM の見本): 写して使うコードと、そのテストは registry/ にあります。
+    include: ['packages/*/src/**/*.test.{ts,tsx}', 'registry/**/*.test.{ts,tsx}'],
     // 追加(Solid 版の試作): packages/solid は自分の vitest.config.ts(Solid の JSX 変換)で回すので、ここでは拾わない。
     exclude: ['**/node_modules/**', 'packages/solid/**'],
     // 追加(lazy-popups): React 版の jsdom テストで遅延読み込みのポップオーバー部品を先読みします。

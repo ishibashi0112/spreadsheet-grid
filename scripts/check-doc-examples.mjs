@@ -33,14 +33,12 @@ const DOCS = [
     'packages/react/skills/spreadsheet-grid/SKILL.md',
     'packages/solid/README.md',
     'packages/solid/skills/spreadsheet-grid-solid/SKILL.md',
-    'packages/bom/README.md',
   ].map((file) => join(root, file)),
 ].filter((file) => existsSync(file));
 
 const REACT = '@ishibashi0112/spreadsheet-grid';
 const SOLID = '@ishibashi0112/spreadsheet-grid-solid';
 const CORE = '@ishibashi0112/spreadsheet-grid-core';
-const BOM = '@ishibashi0112/spreadsheet-grid-bom';
 const FRAMEWORKS = {
   React: {
     packageName: REACT,
@@ -142,9 +140,12 @@ const readExamples = (framework) => {
         imports.push(statement);
         return statement.replace(/[^\n]/g, '');
       });
+      // BOM の見本は src/bom へ写して使うので、例の './bom/calc' や './calc' は写す元(日本語 / 英語)を読みます。
+      const sample = join(root, 'registry/bom', /\.en\.mdx$/.test(file) ? 'en' : 'ja');
+      const toSample = (statement) => (/docs\/bom\//.test(file) ? statement.replace(/(['"])\.\/(bom\/)?/, `$1${sample}/`) : statement);
       const wrapped = wrap(rest, framework);
       // 「…」や「/* 取得 */」で中身を省いた例は、足りない項目の指摘を見ません。
-      examples.push({ file: relative(root, file), line: start, imports, wrapped, abridged: /(\/\/|\/\*)\s*(…|\.\.\.)/.test(code) });
+      examples.push({ file: relative(root, file), line: start, imports: imports.map(toSample), wrapped, abridged: /(\/\/|\/\*)\s*(…|\.\.\.)/.test(code) });
     }
   }
   return examples;
@@ -158,7 +159,6 @@ const check = (framework) => {
   const examples = readExamples(framework);
   const paths = {
     [CORE]: [join(root, 'packages/core/src/index.ts')],
-    [BOM]: [join(root, 'packages/bom/src/index.ts')],
     ...Object.fromEntries(Object.entries(config.entries).map(([entry, file]) => [config.packageName + entry, [join(config.base, file)]])),
   };
   const options = {

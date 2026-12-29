@@ -3,12 +3,12 @@ title: Calculations
 description: Functions for explosion, where-used, part totals, products using a part, roll-up, comparison, effect on other products, and data checks
 ---
 
-Every function takes the result of [`readBom`](/en/docs/bom/data) and returns plain rows. Nothing touches the screen, so the same functions work on a server.
+Every function takes the result of [`readBom`](/en/docs/bom/data) and returns plain rows. Nothing touches the screen, so the same functions work on a server. In your copy they live in `src/bom/calc`.
 
 The examples on this page use this data.
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const lines = [
   { parent: 'FAN', code: 'HEAD', qty: 1 },
@@ -26,7 +26,7 @@ export const bom = readBom(lines, { shape: 'parent', parent: 'parent', code: 'co
 `explode(bom, partNumber)` opens the structure below that item.
 
 ```ts
-import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode } from './bom/calc'
 
 explode(bom, 'FAN').rows
 ```
@@ -57,7 +57,7 @@ When `truncated` in the result is `true`, the list was cut at the limit. `loops`
 `whereUsed(bom, partNumber)` goes up through everything that contains the part. With `depth: 1` you get only the assemblies right above it.
 
 ```ts
-import { whereUsed } from '@ishibashi0112/spreadsheet-grid-bom'
+import { whereUsed } from './bom/calc'
 
 whereUsed(bom, 'BEARING').rows
 ```
@@ -74,7 +74,7 @@ Here `totalQty` is how many of the searched part go into one of that assembly. S
 ## Totals and products using a part
 
 ```ts
-import { partTotals, productsUsing } from '@ishibashi0112/spreadsheet-grid-bom'
+import { partTotals, productsUsing } from './bom/calc'
 
 partTotals(bom, 'FAN', { units: 100 }).rows // totals by part for 100 units
 productsUsing(bom, 'SCREW').rows // which products use it, and how many per product
@@ -87,7 +87,7 @@ Both results have `uncounted`: part numbers that could not be counted because th
 ## Roll up cost or weight
 
 ```ts
-import { readBom, rollUp } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom, rollUp } from './bom/calc'
 
 const priced = readBom(
   [
@@ -106,7 +106,7 @@ Parts without a value are listed in `missing`. If it is not empty, the total is 
 Pass two explosions to `compareBom`. The two can come from data stored in different shapes, or start from different items, such as product A and product B.
 
 ```ts
-import { compareBom, explode, readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { compareBom, explode, readBom } from './bom/calc'
 
 const next = readBom(
   lines.map((line) => (line.code === 'BEARING' ? { ...line, qty: 3 } : line)),
@@ -141,7 +141,7 @@ If `summary.uncompared` is not 0, some assemblies had contents that were not loa
 For building your own comparison screen.
 
 ```ts
-import { changedRows, findChange } from '@ishibashi0112/spreadsheet-grid-bom'
+import { changedRows, findChange } from './bom/calc'
 
 changedRows(comparison.rows) // rows with differences, and the parents leading to them
 findChange(comparison.rows, undefined, 'next') // { key: 'FAN/HEAD/MOTOR/BEARING', number: 1 }
@@ -152,7 +152,7 @@ The second argument of `findChange` is the `key` of the current row. `'previous'
 ### Effect on other products
 
 ```ts
-import { affectedProducts } from '@ishibashi0112/spreadsheet-grid-bom'
+import { affectedProducts } from './bom/calc'
 
 affectedProducts(next, comparison) // other products that contain a changed assembly
 ```
@@ -160,9 +160,9 @@ affectedProducts(next, comparison) // other products that contain a changed asse
 ## Check the data
 
 ```ts
-import { checkBom, describeBomIssue } from '@ishibashi0112/spreadsheet-grid-bom'
+import { checkBom, describeBomIssue } from './bom/calc'
 
-checkBom(bom).map((issue) => describeBomIssue(issue, 'en'))
+checkBom(bom).map((issue) => describeBomIssue(issue))
 ```
 
 It finds loops, part numbers that differ only in spelling (such as full-width and half-width characters), quantities of 0 or less, duplicate lines that the position does not tell apart, and part numbers whose contents differ from place to place.

@@ -1,23 +1,23 @@
 'use client';
 
-// BOM(部品構成表)のデモ: 写して使うテンプレート(packages/bom/templates)の 3 画面を、そのまま並べて行き来する。
-//   日本語のページは templates/react、英語のページは templates/react-en。
+// BOM(部品構成表)のデモ: 写して使う見本(registry/bom)の 3 画面を、そのまま並べて行き来する。
+//   日本語のページは ja、英語のページは en。計算は同じなので、ja のものを使う。
 import { useMemo, useState } from 'react';
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom';
+import { readBom } from '../../../registry/bom/ja/calc';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import { useT } from '@/lib/use-lang';
 import type { Lang } from '@/lib/i18n';
-import { BomCompare } from '../../../packages/bom/templates/react/BomCompare';
-import { BomExplosion } from '../../../packages/bom/templates/react/BomExplosion';
-import { BomWhereUsed } from '../../../packages/bom/templates/react/BomWhereUsed';
-import { BomCompare as BomCompareEn } from '../../../packages/bom/templates/react-en/BomCompare';
-import { BomExplosion as BomExplosionEn } from '../../../packages/bom/templates/react-en/BomExplosion';
-import { BomWhereUsed as BomWhereUsedEn } from '../../../packages/bom/templates/react-en/BomWhereUsed';
+import { BomCompare } from '../../../registry/bom/ja/BomCompare';
+import { BomExplosion } from '../../../registry/bom/ja/BomExplosion';
+import { BomWhereUsed } from '../../../registry/bom/ja/BomWhereUsed';
+import { BomCompare as BomCompareEn } from '../../../registry/bom/en/BomCompare';
+import { BomExplosion as BomExplosionEn } from '../../../registry/bom/en/BomExplosion';
+import { BomWhereUsed as BomWhereUsedEn } from '../../../registry/bom/en/BomWhereUsed';
 import { bomNameOf, makeBomLines } from './bom-demo-data';
 
 type Screen = 'explosion' | 'whereUsed' | 'compare';
 
-const TEMPLATES = {
+const SCREENS = {
   ja: { Explosion: BomExplosion, WhereUsed: BomWhereUsed, Compare: BomCompare },
   en: { Explosion: BomExplosionEn, WhereUsed: BomWhereUsedEn, Compare: BomCompareEn },
 };
@@ -26,7 +26,7 @@ const read = (version: 'before' | 'after', lang: Lang) =>
 
 export function BomDemo() {
   const { lang, t } = useT();
-  const { Explosion, WhereUsed, Compare } = TEMPLATES[lang];
+  const { Explosion, WhereUsed, Compare } = SCREENS[lang];
   const { before, after } = useMemo(() => ({ before: read('before', lang), after: read('after', lang) }), [lang]);
   const [{ screen, code }, setPlace] = useState<{ screen: Screen; code: string }>({ screen: 'explosion', code: 'TF-100' });
 

@@ -1,16 +1,16 @@
-// BOM のテンプレート(packages/bom/templates/react)を、写したアプリと同じように並べたページです(t-bom.mjs)。
+// BOM の見本(registry/bom/ja)を、写したアプリと同じように並べたページです(t-bom.mjs)。
 //   ?s=fan(4 つの製品の見本)/ ?s=loop(親子が輪になっている構成)/ ?s=big(組立を共有する大きな構成。?rows=N で展開した行の目安)。
 //   ?s=compare(TF-100 の変更前と変更後)/ ?s=compare-big(大きな構成の中の 1 つの組立と 1 つの製品を直したもの)/ ?s=compare-same(同じものどうし)。
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { readBom, type Bom } from '@ishibashi0112/spreadsheet-grid-bom';
+import { readBom, type Bom } from '../../../registry/bom/ja/calc';
 import '@ishibashi0112/spreadsheet-grid/style.css';
-import { BomCompare } from '../../../packages/bom/templates/react/BomCompare';
-import { BomExplosion } from '../../../packages/bom/templates/react/BomExplosion';
-import { BomWhereUsed } from '../../../packages/bom/templates/react/BomWhereUsed';
-import type { Part } from '../../../packages/bom/templates/react/part';
-import { MASTER_AFTER, MASTER_BEFORE } from '../../../packages/bom/test-data/products';
-import { readMaster } from '../../../packages/bom/test-data/read';
+import { BomCompare } from '../../../registry/bom/ja/BomCompare';
+import { BomExplosion } from '../../../registry/bom/ja/BomExplosion';
+import { BomWhereUsed } from '../../../registry/bom/ja/BomWhereUsed';
+import type { Part } from '../../../registry/bom/ja/part';
+import { MASTER_AFTER, MASTER_BEFORE } from '../../../registry/bom/test/data/products';
+import { readMaster } from '../../../registry/bom/test/data/read';
 
 const params = new URLSearchParams(location.search);
 window.__errors = [];

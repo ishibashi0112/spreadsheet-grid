@@ -3,12 +3,12 @@ title: 計算
 description: 正展開・逆展開・部品の合計・使っている製品・積み上げ・比較・ほかの製品への影響・点検の関数
 ---
 
-どの関数も、[`readBom`](/docs/bom/data) で読んだ結果を受け取り、行の配列を返すだけです。画面には触らないので、サーバーでも使えます。
+どの関数も、[`readBom`](/docs/bom/data) で読んだ結果を受け取り、行の配列を返すだけです。画面には触らないので、サーバーでも使えます。写した先では `src/bom/calc` にあります。
 
 このページの例は、次のデータを使います。
 
 ```ts
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 
 const lines = [
   { parent: 'FAN', code: 'HEAD', qty: 1 },
@@ -26,7 +26,7 @@ export const bom = readBom(lines, { shape: 'parent', parent: 'parent', code: 'co
 `explode(bom, 品番)` は、その品目から下へ開きます。
 
 ```ts
-import { explode } from '@ishibashi0112/spreadsheet-grid-bom'
+import { explode } from './bom/calc'
 
 explode(bom, 'FAN').rows
 ```
@@ -57,7 +57,7 @@ explode(bom, 'FAN').rows
 `whereUsed(bom, 品番)` は、使っている所を上へたどります。`depth: 1` なら、すぐ上の組立だけです。
 
 ```ts
-import { whereUsed } from '@ishibashi0112/spreadsheet-grid-bom'
+import { whereUsed } from './bom/calc'
 
 whereUsed(bom, 'BEARING').rows
 ```
@@ -74,7 +74,7 @@ whereUsed(bom, 'BEARING').rows
 ## 合計と、使っている製品
 
 ```ts
-import { partTotals, productsUsing } from '@ishibashi0112/spreadsheet-grid-bom'
+import { partTotals, productsUsing } from './bom/calc'
 
 partTotals(bom, 'FAN', { units: 100 }).rows // 100 台分の、部品ごとの合計
 productsUsing(bom, 'SCREW').rows // どの製品に、1 つあたり何個入るか
@@ -87,7 +87,7 @@ productsUsing(bom, 'SCREW').rows // どの製品に、1 つあたり何個入る
 ## 単価や重さを積み上げる
 
 ```ts
-import { readBom, rollUp } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom, rollUp } from './bom/calc'
 
 const priced = readBom(
   [
@@ -106,7 +106,7 @@ rollUp(priced, 'FAN', (row) => row?.price) // { total: 2430, missing: [], uncoun
 `compareBom` には、展開した 2 つの結果を渡します。持ち方の違うデータどうしでも、別の品目どうし(製品 A と製品 B など)でもかまいません。
 
 ```ts
-import { compareBom, explode, readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { compareBom, explode, readBom } from './bom/calc'
 
 const next = readBom(
   lines.map((line) => (line.code === 'BEARING' ? { ...line, qty: 3 } : line)),
@@ -141,7 +141,7 @@ comparison.rows.filter((row) => row.kind === 'changed').map((row) => row.changes
 比較の画面を自分で作るときに使います。
 
 ```ts
-import { changedRows, findChange } from '@ishibashi0112/spreadsheet-grid-bom'
+import { changedRows, findChange } from './bom/calc'
 
 changedRows(comparison.rows) // 違いのある行と、そこまでの親だけ
 findChange(comparison.rows, undefined, 'next') // { key: 'FAN/HEAD/MOTOR/BEARING', number: 1 }
@@ -152,7 +152,7 @@ findChange(comparison.rows, undefined, 'next') // { key: 'FAN/HEAD/MOTOR/BEARING
 ### ほかの製品への影響
 
 ```ts
-import { affectedProducts } from '@ishibashi0112/spreadsheet-grid-bom'
+import { affectedProducts } from './bom/calc'
 
 affectedProducts(next, comparison) // 中身の変わった組立を使っている、ほかの製品
 ```
@@ -160,7 +160,7 @@ affectedProducts(next, comparison) // 中身の変わった組立を使ってい
 ## データを点検する
 
 ```ts
-import { checkBom, describeBomIssue } from '@ishibashi0112/spreadsheet-grid-bom'
+import { checkBom, describeBomIssue } from './bom/calc'
 
 checkBom(bom).map((issue) => describeBomIssue(issue))
 ```

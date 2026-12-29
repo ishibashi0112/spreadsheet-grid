@@ -4,34 +4,476 @@
   "homepage": "https://spreadsheet-grid.dev",
   "items": [
     {
-      "name": "bom-screens",
+      "name": "bom",
       "type": "registry:item",
-      "title": "BOM の画面(正展開・逆展開・比較)",
-      "description": "spreadsheet-grid で作った、部品構成表の画面のテンプレートです。写した後は自由に書き換えられます。",
-      "dependencies": ["@ishibashi0112/spreadsheet-grid", "@ishibashi0112/spreadsheet-grid-bom"],
+      "title": "BOM(部品構成表)の正展開・逆展開・比較",
+      "description": "部品構成表の計算と、spreadsheet-grid で作った画面の見本です。写した後は自由に書き換えられます。",
+      "dependencies": [
+        "@ishibashi0112/spreadsheet-grid"
+      ],
       "files": [
-        { "path": "packages/bom/templates/react/BomExplosion.tsx", "type": "registry:file", "target": "~/src/bom/BomExplosion.tsx" },
-        { "path": "packages/bom/templates/react/BomWhereUsed.tsx", "type": "registry:file", "target": "~/src/bom/BomWhereUsed.tsx" },
-        { "path": "packages/bom/templates/react/BomCompare.tsx", "type": "registry:file", "target": "~/src/bom/BomCompare.tsx" },
-        { "path": "packages/bom/templates/react/part.ts", "type": "registry:file", "target": "~/src/bom/part.ts" },
-        { "path": "packages/bom/templates/react/bom.css", "type": "registry:file", "target": "~/src/bom/bom.css" }
+        {
+          "path": "registry/bom/ja/BomCompare.tsx",
+          "type": "registry:file",
+          "target": "~/src/bom/BomCompare.tsx"
+        },
+        {
+          "path": "registry/bom/ja/BomExplosion.tsx",
+          "type": "registry:file",
+          "target": "~/src/bom/BomExplosion.tsx"
+        },
+        {
+          "path": "registry/bom/ja/BomWhereUsed.tsx",
+          "type": "registry:file",
+          "target": "~/src/bom/BomWhereUsed.tsx"
+        },
+        {
+          "path": "registry/bom/ja/bom.css",
+          "type": "registry:file",
+          "target": "~/src/bom/bom.css"
+        },
+        {
+          "path": "registry/bom/ja/part.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/part.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/affectedProducts.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/affectedProducts.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/checkBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/checkBom.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/compareBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareBom.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/compareRows.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareRows.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/explode.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/explode.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/graph.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/graph.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/index.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/index.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/issues.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/issues.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/keys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/keys.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/numbers.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/numbers.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/totals.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/totals.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/types.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/types.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/whereUsed.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/whereUsed.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/fields.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/fields.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/pathKeys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/pathKeys.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readBom.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readParent.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readParent.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readReady.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readReady.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readTree.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readTree.ts"
+        }
       ],
       "docs": "src/bom に写しました。使い方: https://spreadsheet-grid.dev/docs/bom"
     },
     {
-      "name": "bom-screens-en",
+      "name": "bom-en",
       "type": "registry:item",
-      "title": "BOM screens (explosion, where-used, comparison)",
-      "description": "Bill of materials screens built with spreadsheet-grid. Once copied, the code is yours to change.",
-      "dependencies": ["@ishibashi0112/spreadsheet-grid", "@ishibashi0112/spreadsheet-grid-bom"],
+      "title": "Bill of materials: explosion, where-used and comparison",
+      "description": "Sample calculations and screens for bills of materials, built with spreadsheet-grid. Once copied, the code is yours to change.",
+      "dependencies": [
+        "@ishibashi0112/spreadsheet-grid"
+      ],
       "files": [
-        { "path": "packages/bom/templates/react-en/BomExplosion.tsx", "type": "registry:file", "target": "~/src/bom/BomExplosion.tsx" },
-        { "path": "packages/bom/templates/react-en/BomWhereUsed.tsx", "type": "registry:file", "target": "~/src/bom/BomWhereUsed.tsx" },
-        { "path": "packages/bom/templates/react-en/BomCompare.tsx", "type": "registry:file", "target": "~/src/bom/BomCompare.tsx" },
-        { "path": "packages/bom/templates/react-en/part.ts", "type": "registry:file", "target": "~/src/bom/part.ts" },
-        { "path": "packages/bom/templates/react-en/bom.css", "type": "registry:file", "target": "~/src/bom/bom.css" }
+        {
+          "path": "registry/bom/en/BomCompare.tsx",
+          "type": "registry:file",
+          "target": "~/src/bom/BomCompare.tsx"
+        },
+        {
+          "path": "registry/bom/en/BomExplosion.tsx",
+          "type": "registry:file",
+          "target": "~/src/bom/BomExplosion.tsx"
+        },
+        {
+          "path": "registry/bom/en/BomWhereUsed.tsx",
+          "type": "registry:file",
+          "target": "~/src/bom/BomWhereUsed.tsx"
+        },
+        {
+          "path": "registry/bom/en/bom.css",
+          "type": "registry:file",
+          "target": "~/src/bom/bom.css"
+        },
+        {
+          "path": "registry/bom/en/part.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/part.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/affectedProducts.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/affectedProducts.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/checkBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/checkBom.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/compareBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareBom.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/compareRows.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareRows.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/explode.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/explode.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/graph.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/graph.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/index.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/index.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/issues.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/issues.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/keys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/keys.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/numbers.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/numbers.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/totals.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/totals.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/types.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/types.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/whereUsed.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/whereUsed.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/fields.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/fields.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/pathKeys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/pathKeys.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readBom.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readParent.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readParent.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readReady.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readReady.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readTree.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readTree.ts"
+        }
       ],
       "docs": "Copied to src/bom. Guide: https://spreadsheet-grid.dev/en/docs/bom"
+    },
+    {
+      "name": "bom-calc",
+      "type": "registry:item",
+      "title": "BOM(部品構成表)の計算だけ",
+      "description": "部品構成表の読み込み・正展開・逆展開・比較の計算です。ほかのパッケージに依存しないので、Solid でもサーバーでも使えます。",
+      "files": [
+        {
+          "path": "registry/bom/ja/calc/affectedProducts.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/affectedProducts.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/checkBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/checkBom.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/compareBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareBom.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/compareRows.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareRows.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/explode.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/explode.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/graph.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/graph.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/index.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/index.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/issues.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/issues.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/keys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/keys.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/numbers.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/numbers.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/totals.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/totals.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/types.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/types.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/whereUsed.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/whereUsed.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/fields.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/fields.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/pathKeys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/pathKeys.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readBom.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readParent.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readParent.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readReady.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readReady.ts"
+        },
+        {
+          "path": "registry/bom/ja/calc/read/readTree.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readTree.ts"
+        }
+      ],
+      "docs": "src/bom/calc に写しました。使い方: https://spreadsheet-grid.dev/docs/bom/calculations"
+    },
+    {
+      "name": "bom-calc-en",
+      "type": "registry:item",
+      "title": "Bill of materials: only the calculations",
+      "description": "Reading, explosion, where-used and comparison for bills of materials. No dependencies, so it works in Solid and on servers.",
+      "files": [
+        {
+          "path": "registry/bom/en/calc/affectedProducts.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/affectedProducts.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/checkBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/checkBom.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/compareBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareBom.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/compareRows.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/compareRows.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/explode.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/explode.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/graph.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/graph.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/index.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/index.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/issues.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/issues.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/keys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/keys.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/numbers.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/numbers.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/totals.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/totals.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/types.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/types.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/whereUsed.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/whereUsed.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/fields.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/fields.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/pathKeys.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/pathKeys.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readBom.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readBom.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readParent.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readParent.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readReady.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readReady.ts"
+        },
+        {
+          "path": "registry/bom/en/calc/read/readTree.ts",
+          "type": "registry:file",
+          "target": "~/src/bom/calc/read/readTree.ts"
+        }
+      ],
+      "docs": "Copied to src/bom/calc. Guide: https://spreadsheet-grid.dev/en/docs/bom/calculations"
     }
   ]
 }

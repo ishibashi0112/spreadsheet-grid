@@ -19,6 +19,7 @@ overrides:
 #   ルートはデモ app + 共通ツールチェーン(private)。website は React 版を workspace:* で参照する。
 packages:
   - packages/*
+  - registry/*
   - website
 
 # website の依存(esbuild / sharp)のビルドスクリプト許可(pnpm 11 の allowBuilds)。

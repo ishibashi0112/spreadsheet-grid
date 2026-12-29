@@ -1,10 +1,10 @@
 ---
 title: BOM(部品構成表)
-description: 部品構成表の正展開・逆展開・比較。いろいろな持ち方のデータを読む計算の関数と、写して書き換える React の画面
+description: 部品構成表の正展開・逆展開・比較の見本。いろいろな持ち方のデータを読む計算と、React の画面のコードを、写して書き換えて使う
 full: true
 ---
 
-`@ishibashi0112/spreadsheet-grid-bom` は、BOM(部品構成表)のための別のパッケージです。どんな持ち方のデータでもそのまま読み込み、**正展開**(上から下へ開く)・**逆展開**(使っている所を下から上へたどる)・**比較**(2 つの構成の違いを出す)をします。
+BOM(部品構成表)の画面を、このグリッドで作った見本です。コードをまるごと自分のアプリへ写し、書き換えて使います。どんな持ち方のデータでもそのまま読み込み、**正展開**(上から下へ開く)・**逆展開**(使っている所を下から上へたどる)・**比較**(2 つの構成の違いを出す)をします。
 
 ## デモ
 
@@ -16,37 +16,23 @@ full: true
 - **逆展開**: 「使われている所」を押すと、その部品からすぐ上の組立、製品へとたどれます。
 - **比較**: 「次の違い」で違いを順に回れます。違いのあった組立を使うほかの製品も、下に出ます。
 
-## 2 つに分かれています
+## 写すもの
 
-| | 中身 | 使い方 |
+| | 中身 | 写す先 |
 | --- | --- | --- |
-| 計算 | 読み込み・正展開・逆展開・比較・合計・積み上げ・点検 | npm のパッケージを入れて、関数を呼びます |
-| 画面 | 上のデモの 3 画面 | コードを自分のアプリへ写して、自由に書き換えます |
+| 計算 | 読み込み・正展開・逆展開・比較・合計・積み上げ・点検 | `src/bom/calc/` |
+| 画面 | 上のデモの 3 画面 | `src/bom/` |
 
-見せる列や並び、言葉は、会社ごとに違います。そのため画面は部品として配らず、このグリッドで作ったコードのまま渡しています。写した後は自分のコードなので、パッケージを上げても画面は変わりません。
+見せる列や並び、数え方の決まりは、会社ごとに違います。そのため npm のパッケージにはせず、コードのまま渡しています。写した後は自分のコードです。こちらの見本が後で変わっても、写したものは変わりません。
 
 計算はほかのパッケージに依存せず、React・Solid・サーバー(Node.js 18 以上)のどこでも同じように動きます。画面のコードは React だけです。
 
 ## 始め方
 
-グリッドと一緒に入れます。
-
-```sh tab="npm"
-npm install @ishibashi0112/spreadsheet-grid @ishibashi0112/spreadsheet-grid-bom
-```
-
-```sh tab="pnpm"
-pnpm add @ishibashi0112/spreadsheet-grid @ishibashi0112/spreadsheet-grid-bom
-```
-
-```sh tab="yarn"
-yarn add @ishibashi0112/spreadsheet-grid @ishibashi0112/spreadsheet-grid-bom
-```
-
-画面のコードを `src/bom` へ写します。手で写すときは[画面のコード](/docs/bom/code)から写してください。
+アプリのフォルダで、次のコマンドを実行します。コードが `src/bom` に入り、グリッドもまだなら一緒に入ります。shadcn/ui を使っていないアプリでも動きます。
 
 ```sh
-npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom
 ```
 
 データを読み込んで、画面に渡します。
@@ -54,7 +40,7 @@ npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-screens
 ```tsx
 import '@ishibashi0112/spreadsheet-grid/style.css'
 import { useState } from 'react'
-import { readBom } from '@ishibashi0112/spreadsheet-grid-bom'
+import { readBom } from './bom/calc'
 import { BomExplosion } from './bom/BomExplosion'
 import { BomWhereUsed } from './bom/BomWhereUsed'
 
@@ -80,6 +66,8 @@ export function BomPage() {
 
 始める品目は製品でなくてもかまいません。装置やモジュールの途中の組立から始めれば、そこが階層 0・累積数 1 になります。
 
+コードはすべて手元にあるので、AI のエージェントにも「`src/bom` を、うちのデータの列に合わせて直して」のように頼めます。
+
 ## 含まないもの
 
 - 版や有効日による絞り込み、品目マスタとの結合、歩留まりや端数の丸めは、アプリの側で済ませてから渡してください。
@@ -91,3 +79,4 @@ export function BomPage() {
 - [データを読み込む](/docs/bom/data) — 7 つの持ち方の読み方と、サーバーで展開した行の渡し方
 - [計算](/docs/bom/calculations) — 正展開・逆展開・比較・合計・点検の関数
 - [画面](/docs/bom/screens) — 写した画面を自分の会社の形に直す
+- [画面のコード](/docs/bom/code) — 写す前に、コードの全文を読む
