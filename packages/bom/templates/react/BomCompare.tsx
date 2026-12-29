@@ -81,7 +81,7 @@ const COLUMNS: GridColumn<Row>[] = [
   {
     key: 'difference',
     title: '違い',
-    width: 130,
+    width: 140,
     // 列に無い項目(位置など)の違いは、ここに「位置 C1 → C2」と出します。
     getValue: (row) =>
       [

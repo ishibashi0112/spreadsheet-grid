@@ -82,7 +82,7 @@ const COLUMNS: GridColumn<Row>[] = [
   {
     key: 'difference',
     title: 'Difference',
-    width: 130,
+    width: 140,
     // A difference in a field without its own columns, such as the position, is written here as "Position C1 → C2".
     getValue: (row) =>
       [
