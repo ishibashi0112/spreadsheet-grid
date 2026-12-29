@@ -1,5 +1,13 @@
 {
   "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    // 追加(BOM のテンプレート): 表は npm の名前で import するので、ビルドの前でも通るように src へ向ける。
+    "paths": {
+      "@ishibashi0112/spreadsheet-grid": ["./packages/react/src/index.ts"],
+      "@ishibashi0112/spreadsheet-grid/locales/en": ["./packages/react/src/locales/en.ts"],
+      "@ishibashi0112/spreadsheet-grid/testing": ["./packages/react/src/testing/index.ts"]
+    }
+  },
   "include": ["src", "packages/*/src", "packages/bom/templates", "vitest.setup.ts"],
   "exclude": ["packages/solid"]
 }
