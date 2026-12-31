@@ -336,7 +336,8 @@ await section('ranges', async () => {
   await waitIdle(page, 150);
   check('終わりを待つ案内とポインタの形', (await notice())?.includes('終わりのセル') === true && (await page.evaluate(() => getComputedStyle(document.querySelector('.ssg-body-row [data-ssg-col-key="name"]')).cursor)) === 'cell', await page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-row-index="3"] .ssg-body-cell')].map((el) => `${el.className} ${getComputedStyle(el).cursor}`).slice(0, 3)));
   await page.screenshot({ path: `${OUT}/keyboard-moves-rangepick-${FRAMEWORK}.png` });
-  await page.evaluate(() => window.__grid.scrollToRow(40));
+  // 40 行目が下端に来ないようにする(重なって出るスクロールバーのブラウザでは、下端の行を押すとバーに当たる = BR-4)。
+  await page.evaluate(() => window.__grid.scrollToRow(43));
   await waitIdle(page, 300);
   await clickCell(page, 40, 'qty');
   await waitIdle(page, 150);

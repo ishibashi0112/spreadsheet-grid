@@ -458,6 +458,16 @@ class Keyboard {
   constructor(page) { this._page = page; }
   _key(actions) { return { type: 'key', id: 'keyboard', actions }; }
   async press(combo, { delay = 0 } = {}) {
+    // メニューキーは WebDriver のキーの表に無いので、同じイベントをフォーカスのある要素へ送る。
+    if (combo === 'ContextMenu') {
+      await this._page.evaluate(() => {
+        const target = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup']) {
+          target.dispatchEvent(new KeyboardEvent(type, { key: 'ContextMenu', code: 'ContextMenu', bubbles: true, cancelable: true, composed: true }));
+        }
+      });
+      return;
+    }
     const parts = combo === '+' ? ['+'] : combo.split('+').map((p) => p || '+');
     const values = parts.map(keyValue);
     const main = values.pop();
