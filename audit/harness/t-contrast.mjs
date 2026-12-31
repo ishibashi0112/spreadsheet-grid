@@ -8,10 +8,13 @@
 import { readFileSync } from 'node:fs';
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, focusGrid, scrollTo, BROWSER, OUT, FRAMEWORK } from './pw.mjs';
 import { failuresOf, measureContrast } from './contrast.mjs';
+import { measureTargets } from './a11y-layout.mjs';
 import { createHand } from './finger.mjs';
 
 const THEME = process.env.SSG_CONTRAST_THEME ?? '';
 const only = process.env.ONLY;
+// LAYOUT=1 で、色の代わりに押せる所の大きさを同じ画面で測る(a11y-layout.mjs)。
+const LAYOUT = process.env.LAYOUT === '1';
 const seen = new Set();
 
 // 装飾だけの印・同じことを別の濃い文字や形で伝えているもの(1.4.11 の対象外)。
@@ -91,7 +94,13 @@ const axeSnap = async (page, name, root) => {
 
 // 1 つの画面をライトとダークで測る。
 const failed = [];
+const targetSnap = async (page, name) => {
+  const { count, small, bad } = await measureTargets(page);
+  for (const item of bad) failed.push({ name, mode: 'target', kind: 'size', ratio: item.size, fg: item.native ? 'native' : '', bg: item.clash, where: item.where, text: item.label });
+  check(`${name}: 押せる所の大きさ(${count} か所、うち 24px 未満 ${small})`, bad.length === 0, [...new Set(bad.map((b) => `${b.where} ${b.size} ← ${b.clash}`))].slice(0, 8));
+};
 const snap = async (page, name, { modes = ['light', 'dark'], root } = {}) => {
+  if (LAYOUT) return targetSnap(page, name);
   if (AXE_PATH) return axeSnap(page, name, root);
   for (const mode of modes) {
     await setMode(page, mode);

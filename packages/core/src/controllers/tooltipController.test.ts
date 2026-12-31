@@ -48,6 +48,41 @@ describe('tooltipController', () => {
     expect(findTooltip()).toBeNull();
   });
 
+  // 追加(2.12.0 / アクセシビリティ): WCAG 1.4.13(ポインターを吹き出しの上へ動かしても消えない)。
+  it('マウスを吹き出しの上へ動かしている間は消さず、離れたら閉じてそこの対象のものを出す', () => {
+    const controller = acquireTooltipController();
+    const other = document.createElement('div');
+    other.setAttribute('data-ssg-tooltip', '隣');
+    document.body.append(other);
+    const at = (type: string, x: number, y: number, pointerType = 'mouse') => new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerType });
+    target.dispatchEvent(at('pointerover', 50, 110));
+    vi.advanceTimersByTime(400);
+    findTooltip()!.getBoundingClientRect = () => new DOMRect(20, 60, 100, 30);
+
+    // すき間(下へ 7px)と吹き出しの上では残る。下にある別の対象のものへも替わらない。
+    target.dispatchEvent(at('pointerout', 50, 96));
+    other.dispatchEvent(at('pointerover', 50, 96));
+    other.dispatchEvent(at('pointermove', 50, 70));
+    vi.advanceTimersByTime(1000);
+    expect(isVisible()).toBe(true);
+    expect(findTooltip()?.textContent).toBe('ヒント');
+
+    // 吹き出しから出たら、そこの対象のものになる。
+    other.dispatchEvent(at('pointermove', 150, 70));
+    expect(findTooltip()?.textContent).toBe('隣');
+    expect(isVisible()).toBe(true);
+    // 吹き出しの上でも、押す / Esc で閉じる。
+    other.dispatchEvent(at('pointerout', 50, 70));
+    expect(isVisible()).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isVisible()).toBe(false);
+    document.dispatchEvent(at('pointermove', 50, 70));
+    vi.advanceTimersByTime(1000);
+    expect(isVisible()).toBe(false);
+    other.remove();
+    controller.dispose();
+  });
+
   it('複数の参照で共有し、最後の dispose まで撤去しない(二重 dispose は no-op)', () => {
     const a = acquireTooltipController();
     const b = acquireTooltipController();

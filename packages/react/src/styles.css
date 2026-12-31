@@ -1362,7 +1362,7 @@
   /* × がある欄は右に × のぶん空けます。 */
   .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-input,
   .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-summary {
-    padding-right: 22px;
+    padding-right: 26px;
   }
   /* 条件が掛かっている列はアクセント色の枠、フォーカスは太い枠(内側の影 = セルの外へはみ出さない)。 */
   .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input,
@@ -1446,12 +1446,14 @@
   .ssg-header-filter-clear {
     position: absolute;
     top: 50%;
-    right: 8px;
+    right: 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    /* アクセシビリティ: 押せる所は 24px 以上(WCAG 2.5.8)。 */
+    width: 24px;
+    height: 24px;
+    max-height: 100%;
     margin: 0;
     padding: 0;
     border: 0;
@@ -1478,7 +1480,7 @@
       padding-right: 4px;
     }
     .ssg-header-filter-clear {
-      right: 6px;
+      right: 2px;
       background-color: var(--ssg-cell-bg);
     }
     .ssg-header-filter-cell:not(:hover):not(:focus-within) > .ssg-header-filter-clear {
@@ -1670,8 +1672,9 @@
     color: var(--ssg-danger);
   }
   .ssg-find-bar-btn {
-    width: 22px;
-    height: 22px;
+    /* アクセシビリティ: 押せる所は 24px 以上(WCAG 2.5.8)。 */
+    width: 24px;
+    height: 24px;
     border: 0;
     border-radius: 5px;
     background: transparent;
@@ -1783,6 +1786,7 @@
   .ssg-find-bar-check {
     display: inline-flex;
     align-items: center;
+    min-height: 24px;
     gap: 5px;
     white-space: nowrap;
     cursor: pointer;
@@ -2266,7 +2270,7 @@
     justify-content: center;
     gap: 3px;
     width: 36px;
-    height: 22px;
+    height: 24px;
     padding: 0;
     box-sizing: border-box;
     border: 1px solid var(--ssg-panel-border);
@@ -3606,7 +3610,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
+    width: 24px;
     align-self: stretch;
     border: none;
     background-color: transparent;
@@ -4631,7 +4635,12 @@
   /* 全選択チェックボックスのボタン枠。 */
   .ssg-chooser-master-btn {
     display: flex;
+    /* アクセシビリティ: 押せる所は 24px 以上(WCAG 2.5.8)。 */
     align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    margin: -3px;
     border: none;
     background: transparent;
     padding: 0;
@@ -4714,7 +4723,7 @@
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: 18px;
+    width: 24px;
     height: 28px;
     border-radius: 6px;
     cursor: grab;
@@ -4984,6 +4993,10 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  /* 追加(2.12.0): カレンダーのボタンを 24px にした分、日付の 2 つの欄の間を詰める(年月日が切れないように)。 */
+  .ssg-filter-cond-values:has(> .ssg-dp-root) {
+    gap: 2px;
   }
   .ssg-filter-cond-values .ssg-filter-input {
     flex: 1 1 0;
@@ -5268,13 +5281,13 @@
     border-color: #d64545;
   }
   /* 注記(date-picker B): 範囲時は 1 フィールド約 97px。'2024/06/10'(10 字)が収まるよう
-     フォント 11px + 横 padding 5px + ボタン 20px に抑えます(compact 密度の他要素とも整合)。 */
+     フォント 11px + 横 padding 6px + 2px + ボタン 24px に抑えます(compact 密度の他要素とも整合)。 */
   .ssg-dp-input {
     flex: 1 1 0;
     min-width: 0;
     border: none;
     outline: none;
-    padding: 5px 5px 5px 6px;
+    padding: 5px 2px 5px 6px;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     font-family: inherit;
@@ -5286,7 +5299,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
+    width: 24px;
     border: none;
     border-left: 1px solid var(--ssg-panel-separator);
     background: transparent;
@@ -5326,8 +5339,8 @@
   .ssg-dp-nav-btn {
     flex: none;
     padding: 0;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border: none;
     border-radius: 5px;
     background: transparent;
@@ -6519,6 +6532,8 @@
     appearance: none;
     background: none;
     border: none;
+    min-width: 24px;
+    min-height: 24px;
     padding: 2px 6px;
     font-size: 13px;
     line-height: 1;

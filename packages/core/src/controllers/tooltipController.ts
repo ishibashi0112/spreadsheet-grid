@@ -26,7 +26,7 @@
 // 既知の制約(実機確認ポイント):
 //   - `disabled` 属性付きフォーム要素上の pointer イベントはブラウザ差があります(近年の
 //     Chrome / Edge は pointerover が発火・旧挙動のブラウザは抑止)。
-import { computeTooltipPlacement } from '../logic/tooltipGeometry';
+import { TOOLTIP_GAP_PX, computeTooltipPlacement } from '../logic/tooltipGeometry';
 import { applySlotToElement, type AppliedSlot } from '../logic/slotDom';
 import type { GridResolvedSlot } from '../model/gridTypes.unbound';
 import { syncPortalTokens } from '../utils/portalTokens';
@@ -133,6 +133,7 @@ function watchTarget() {
 function hideTooltip() {
   clearShowTimer();
   stopWatchingTarget();
+  stopWatchingPointer();
   if (currentTarget !== null) {
     // 表示中からの hide のみウォームアップを開始します(未表示の hide で延長しないため)。
     warmupUntil = Date.now() + WARMUP_MS;
@@ -218,6 +219,40 @@ function isClipped(element: Element): boolean {
 //   その木へ付け替えて見ます(セルの中に置いた Web Component の中の要素ではなく、その host = セルの中)。
 const eventTree = (event: Event): Node | Window | null => event.currentTarget as Node | Window | null;
 
+// 追加(2.12.0 / アクセシビリティ): マウスを吹き出しの上へ動かしても消しません(WCAG 1.4.13。画面を拡大している人が、吹き出しの
+//   続きを読むためにポインターを動かせるように)。吹き出しは pointer-events: none のまま = 下のセルはふつうに押せます(押すと消える)。
+//   対象と吹き出しの間のすき間も、吹き出しの続きとして数えます。離れたら閉じ、そこにある対象のものを出します。
+function isOverTooltip(event: Event): boolean {
+  if (tooltipEl === null || currentTarget === null || !(event instanceof MouseEvent) || (event as PointerEvent).pointerType === 'touch') {
+    return false;
+  }
+  const rect = tooltipEl.getBoundingClientRect();
+  return (
+    rect.width > 0 &&
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top - TOOLTIP_GAP_PX &&
+    event.clientY <= rect.bottom + TOOLTIP_GAP_PX
+  );
+}
+
+function handlePointerMoveOverTooltip(event: Event) {
+  if (currentTarget !== null && isOverTooltip(event)) {
+    return;
+  }
+  stopWatchingPointer();
+  const node = getEventTarget(event, eventTree(event));
+  if (currentTarget === null || (node instanceof Node && currentTarget.contains(node))) {
+    return;
+  }
+  hideTooltip();
+  handlePointerOverOrFocusIn(event);
+}
+
+function stopWatchingPointer() {
+  window.removeEventListener('pointermove', handlePointerMoveOverTooltip, true);
+}
+
 function handlePointerOverOrFocusIn(event: Event) {
   const node = getEventTarget(event, eventTree(event));
   if (!(node instanceof Element)) {
@@ -226,6 +261,9 @@ function handlePointerOverOrFocusIn(event: Event) {
   // 修正(M-12 fix): ボタンを押したまま(列 / 行のドラッグ、範囲選択)の移動では出しません。押下で一度消えても、
   //   直後のウォームアップ中にドラッグ先の列名ラベルや grip の上を通ると即時に出て、ドラッグ中に残っていました。
   if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent && event.buttons !== 0) {
+    return;
+  }
+  if (event.type === 'pointerover' && isOverTooltip(event)) {
     return;
   }
   // overflow マーカーだけの要素は、実際に省略(クリップ)されているときだけ表示します。
@@ -289,6 +327,10 @@ function handlePointerOutOrFocusOut(event: Event) {
   // 対象内部への移動(子要素間)では閉じません。
   const related = (event as PointerEvent | FocusEvent).relatedTarget;
   if (related instanceof Node && target.contains(related)) {
+    return;
+  }
+  if (event.type === 'pointerout' && isOverTooltip(event)) {
+    window.addEventListener('pointermove', handlePointerMoveOverTooltip, true);
     return;
   }
   hideTooltip();
