@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CHANGED_CLASS_NAME,
+  MIN_FLASH_INTERVAL_MS,
   createChangeHighlightController,
   diffChangedCells,
   MAX_CHANGED_ROWS,
@@ -109,12 +110,36 @@ describe('createChangeHighlightController', () => {
     expect(nameB.classList.contains(CHANGED_CLASS_NAME)).toBe(false);
     qtyB.dispatchEvent(new Event('animationend'));
     expect(qtyB.classList.contains(CHANGED_CLASS_NAME)).toBe(false);
-    // フォールバック。
+    // フォールバック(光らせ直すまでの間を空ける)。
+    vi.advanceTimersByTime(MIN_FLASH_INTERVAL_MS);
     qtyB.firstElementChild!.textContent = '3個';
     controller.update({ enabled: true, rows: [a, { ...b, qty: 3 }], rowKeyGetter: keyOf, columns, scrollContainerRef: ref });
     expect(qtyB.classList.contains(CHANGED_CLASS_NAME)).toBe(true);
     vi.advanceTimersByTime(2000);
     expect(qtyB.classList.contains(CHANGED_CLASS_NAME)).toBe(false);
+    controller.dispose();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): 値が 1 秒に何度も変わっても、同じセルが光るのは 1 秒に 3 回まで(WCAG 2.3.1)。
+  it('同じセルを短い間に何度変えても、光らせ直すのは MIN_FLASH_INTERVAL_MS ごと', () => {
+    const controller = createChangeHighlightController<Row>();
+    const cell = makeCell(1, 'name', 'a');
+    let starts = 0;
+    const add = cell.classList.add.bind(cell.classList);
+    cell.classList.add = (...names: string[]) => {
+      if (names.includes(CHANGED_CLASS_NAME)) starts += 1;
+      add(...names);
+    };
+    const put = (name: string) =>
+      controller.update({ enabled: true, rows: [{ id: 1, name, qty: 1 }], rowKeyGetter: keyOf, columns, scrollContainerRef: { current: container } });
+    put('a');
+    // 50ms ごとに 20 回 = 1 秒。
+    for (let i = 0; i < 20; i += 1) {
+      put(`v${i}`);
+      expect(cell.classList.contains(CHANGED_CLASS_NAME)).toBe(true);
+      vi.advanceTimersByTime(50);
+    }
+    expect(starts).toBe(3);
     controller.dispose();
   });
 
