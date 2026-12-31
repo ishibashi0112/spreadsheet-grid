@@ -3240,6 +3240,10 @@ export type GridLocaleText = {
   selectAllRows: string;
   /** 行のチェックボックスの読み上げの名前(`{row}` = 行番号)。既定 `行 {row} を選択`、英語 `Select row {row}`。 */
   selectRow: GridLocaleTextTemplate<{ row: number }>;
+  /** チェックボックスの列(`editor: { type: 'checkbox' }`)の、チェックの付いたセルの読み上げ(2.12.0 から)。既定 `チェックあり`、英語 `Checked`。 */
+  checkboxOn: string;
+  /** チェックボックスの列の、チェックの付いていないセルの読み上げ(2.12.0 から)。既定 `チェックなし`、英語 `Not checked`。 */
+  checkboxOff: string;
   /** 見出しの並び替えの印のツールチップ。既定 `昇順で並び替え中`、英語 `Sorted ascending`。 */
   sortedAscending: string;
   /** 見出しの並び替えの印のツールチップ。既定 `降順で並び替え中`、英語 `Sorted descending`。 */

@@ -48,6 +48,10 @@ const record = (name, query, script, { path = 'index.html', ready = '.ssg-root' 
     await page.goto(`/${path}?${query}`, { waitUntil: 'load' });
     await page.locator(ready).first().waitFor();
     await screenReader.navigateToWebContent();
+    // navigateToWebContent は画面の中央をクリックする(そのセルが始まりの位置になってしまう)ので、表を作り直す。
+    await page.evaluate(() => window.__resetTable?.());
+    await page.locator(ready).first().waitFor();
+    await wait(500);
     seen = (await screenReader.spokenPhraseLog()).length;
     await script({ page, sr: screenReader, step, press });
   });
@@ -167,7 +171,11 @@ record('browse-ja', `s=pinned&lang=ja`, async ({ step, sr }) => {
 for (const v of ['group', 'grid', 'groupsel', 'app', 'roving', 'late', 'refocus']) {
   record(`shape-${v}`, `v=${v}`, async ({ page, step, press }) => {
     await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
-    await press('Tab', 'Tab(表へ)');
+    // NVDA の最初の Tab は、読んでいた位置(ページの先頭)からボタンへ移るだけのことがある。
+    for (let i = 0; i < 3; i += 1) {
+      await press('Tab', `Tab(表へ ${i + 1})`);
+      if (await page.evaluate(() => document.activeElement !== null && !['BUTTON', 'BODY'].includes(document.activeElement.tagName))) break;
+    }
     await press('ArrowRight', '→');
     await press('ArrowRight', '→');
     await press('ArrowDown', '↓');

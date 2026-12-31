@@ -58,7 +58,6 @@ import { createCellCommands, writeCellValueTo } from '@ishibashi0112/spreadsheet
 import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import {
   isActiveCellRendered,
-  isDefaultCheckboxCell,
   placementRectInPane,
   resolveCellPlacement,
   resolveColumnHoverRect,
@@ -70,7 +69,6 @@ import {
   resolveGridCellDomId,
   resolveGridCellLevelDomId,
   resolveGridCellTextDomId,
-  resolveGridCellWidgetDomId,
   resolveGridPaneDomId,
   resolveGridPaneOwns,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
@@ -3573,15 +3571,7 @@ export function useGridShell<T extends object>({
       cellSpanLayout,
     ],
   );
-  // 追加(アクセシビリティ N-13): checkbox の列では、セルの中のチェックボックスを指します(チェックが付いているかが読まれる)。
-  const activeDescendantId =
-    !isActiveCellDrawn || activeCellDomId === undefined
-      ? undefined
-      : !cardsActive &&
-          activeCellForAria !== null &&
-          isDefaultCheckboxCell(orderedColumns[activeCellForAria.col], rowModel, activeCellForAria.row)
-        ? resolveGridCellWidgetDomId(activeCellDomId)
-        : activeCellDomId;
+  const activeDescendantId = isActiveCellDrawn ? activeCellDomId : undefined;
 
   // ── active cell placement（10-D: ペイン別座標系） ──────
   // 追加(10-D): active cell が属するペインと、そのペインローカル矩形を求めます。
@@ -5977,7 +5967,6 @@ export function useGridShell<T extends object>({
       colIndex: number,
       cellState: CellRenderState,
       treeRow: GridTreeRow | undefined,
-      cellDomId?: string,
     ) => {
       // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のある列(aggFunc)は、下にある末端の行の集計値です。
       const treeAggregates = treeRow?.aggregates;
@@ -6084,7 +6073,6 @@ export function useGridShell<T extends object>({
       if (cellEditor?.type === 'checkbox') {
         return (
           <CheckboxCell
-            id={cellDomId && resolveGridCellWidgetDomId(cellDomId)}
             slot={slots.checkbox}
             label={column.title || column.key}
             checked={isCheckboxChecked(value, cellEditor)}
@@ -6214,7 +6202,7 @@ export function useGridShell<T extends object>({
       cellDomId?: string,
     ) => {
       const treeRow = treeStage ? rowModel.getTreeRow?.(rowIndex) : undefined;
-      const content = renderBaseCellContent(row, rowIndex, column, colIndex, cellState, treeRow, cellDomId);
+      const content = renderBaseCellContent(row, rowIndex, column, colIndex, cellState, treeRow);
       if (!treeRow || !TreeCellPrefix || column.key !== treeColumnKey) {
         return content;
       }

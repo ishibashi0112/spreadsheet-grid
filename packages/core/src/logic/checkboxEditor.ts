@@ -1,6 +1,10 @@
 // 追加(editor: checkbox): checkbox エディタ(直接トグル方式)の純粋ロジックです。
 //   値マッピングは checkedValue(既定 true)/ uncheckedValue(既定 false)。checked 判定は
 //   Object.is 一致のみで、それ以外の値はすべて unchecked 扱いです(indeterminate 表示は対象外)。
+import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridLocaleText } from '../model/gridTypes.core';
+import { resolveColumnEditor } from './columnEditor';
+
 type CheckboxValueOptions = {
   checkedValue?: unknown;
   uncheckedValue?: unknown;
@@ -49,4 +53,26 @@ export const parseCheckboxEditorValue = (
     return checkedValue;
   }
   return uncheckedValue;
+};
+
+// 追加(アクセシビリティ N-13 / N-14): checkbox の列のセル(既定のチェックボックスを描くセル)の読み上げの名前です。
+//   セルの名前は中のチェックボックスの名前(列の見出し)になり、チェックが付いているかが読まれません。
+//   中のチェックボックスを aria-activedescendant で指すと、NVDA が表の操作をやめて(ブラウズモードに戻って)矢印キーが
+//   表に届かなくなるので、セルを指したまま、セルの名前を「チェックあり / なし」にします(列の見出しは読み上げソフトが足す)。
+//   既定のチェックボックスを描かないセル(renderCell の列・ほかのエディタ)は undefined です。
+export const resolveCheckboxCellLabel = <T extends object,>(
+  column: GridColumn<T>,
+  row: T,
+  value: unknown,
+  texts: Pick<GridLocaleText, 'checkboxOn' | 'checkboxOff'>,
+): string | undefined => {
+  if (column.renderCell !== undefined || (column.editor === undefined && column.editorForRow === undefined)) {
+    return undefined;
+  }
+  const editor = resolveColumnEditor(column, row);
+  return editor?.type === 'checkbox'
+    ? isCheckboxChecked(value, editor)
+      ? texts.checkboxOn
+      : texts.checkboxOff
+    : undefined;
 };

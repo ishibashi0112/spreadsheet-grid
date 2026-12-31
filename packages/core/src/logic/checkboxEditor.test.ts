@@ -1,8 +1,10 @@
 // logic/checkboxEditor(checkbox エディタ純ロジック)の単体テストです。
 import { describe, expect, it } from 'vitest';
+import type { GridColumn } from '../model/gridTypes.unbound';
 import {
   isCheckboxChecked,
   parseCheckboxEditorValue,
+  resolveCheckboxCellLabel,
   resolveCheckboxValues,
   toggleCheckboxValue,
 } from './checkboxEditor';
@@ -64,5 +66,29 @@ describe('parseCheckboxEditorValue', () => {
     expect(parseCheckboxEditorValue('1', { checkedValue: '有' })).toBe('有');
     expect(parseCheckboxEditorValue('不正値', {})).toBe(false);
     expect(parseCheckboxEditorValue('yes', {})).toBe(false);
+  });
+});
+
+describe('resolveCheckboxCellLabel', () => {
+  type Row = { a: string };
+  const texts = { checkboxOn: 'あり', checkboxOff: 'なし' };
+  const column: GridColumn<Row> = { key: 'a', title: 'A', width: 60, editor: { type: 'checkbox', checkedValue: 'x' } };
+  const label = (target: GridColumn<Row>, a: string) => resolveCheckboxCellLabel(target, { a }, a, texts);
+
+  it('既定のチェックボックスを描くセルだけに、付いているかの名前を付ける', () => {
+    expect(label(column, 'x')).toBe('あり');
+    expect(label(column, 'y')).toBe('なし');
+    expect(label({ ...column, editor: { type: 'text' } }, 'x')).toBeUndefined();
+    expect(label({ ...column, editor: undefined }, 'x')).toBeUndefined();
+    expect(label({ ...column, renderCell: () => null }, 'x')).toBeUndefined();
+  });
+
+  it('行ごとのエディタは、その行のエディタで決める', () => {
+    const perRow: GridColumn<Row> = {
+      ...column,
+      editorForRow: (row) => (row.a === 't' ? { type: 'text' } : undefined),
+    };
+    expect(label(perRow, 'x')).toBe('あり');
+    expect(label(perRow, 't')).toBeUndefined();
   });
 });

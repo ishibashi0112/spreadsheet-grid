@@ -10,15 +10,12 @@ type CheckboxCellProps = {
   onToggle: (event: { ctrlKey: boolean; metaKey: boolean }) => void;
   slot?: GridResolvedSlot | undefined;
   label?: string | undefined;
-  // 追加(アクセシビリティ N-13): DOM の id。アクティブセルがこの列にあるときは、シェルの aria-activedescendant がセルではなくここを指す。
-  id?: string | undefined;
 };
 
 export function CheckboxCell(props: CheckboxCellProps) {
   return (
     <span
       role="checkbox"
-      id={props.id}
       aria-checked={props.checked ? 'true' : 'false'}
       aria-label={props.label}
       aria-disabled={props.readOnly ? 'true' : undefined}

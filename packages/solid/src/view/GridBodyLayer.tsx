@@ -35,6 +35,7 @@ import {
   resolvePaneRowOwns,
   type GridAriaRowStitch,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import { resolveCheckboxCellLabel } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
@@ -1325,6 +1326,12 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                           // 追加(アクセシビリティ N-8): 木の列のセルは、中身だけを名前にして(開閉のボタンの名前を混ぜない)、開閉の状態と
                           //   深さも読ませます(React 版と同じ)。
                           aria-expanded={isTreeCell() && treeRow()?.hasChildren ? (treeRow()!.open ? 'true' : 'false') : undefined}
+                          // 追加(アクセシビリティ N-14): checkbox の列のセルは、チェックが付いているかを名前にします(React 版と同じ)。
+                          aria-label={
+                            decorOff() || treeAggregates() !== undefined
+                              ? undefined
+                              : resolveCheckboxCellLabel(unbound(), currentRow(), value(), texts())
+                          }
                           aria-labelledby={isTreeCell() && !isEditing() ? resolveGridCellTextDomId(cellDomId()) : undefined}
                           aria-describedby={
                             isTreeCell() && treeRow()!.level > 0 && !describeCell(tooltipText(), isActive())

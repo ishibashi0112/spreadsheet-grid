@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   isActiveCellRendered,
-  isDefaultCheckboxCell,
   placementRectInPane,
   resolveCellPlacement,
   resolveColumnHoverRect,
@@ -105,38 +104,5 @@ describe('cellPlacement', () => {
     >;
     expect(isActiveCellRendered({ row: 4, col: 0 }, rendered, grouped, panes)).toBe(true);
     expect(isActiveCellRendered({ row: 7, col: 0 }, rendered, grouped, panes)).toBe(false);
-  });
-
-  it('isDefaultCheckboxCell: 中身が既定のチェックボックスのセルだけ(renderCell・木の集計・行の無い所は除く)', () => {
-    const column: GridColumn<Row> = { key: 'a', title: 'A', width: 60, editor: { type: 'checkbox' } };
-    const rowModel = { getRow: (i: number) => (i < 2 ? { a: 'x' } : undefined) as Row };
-    expect(isDefaultCheckboxCell(column, rowModel, 0)).toBe(true);
-    expect(isDefaultCheckboxCell(undefined, rowModel, 0)).toBe(false);
-    expect(isDefaultCheckboxCell(column, rowModel, 5)).toBe(false);
-    expect(isDefaultCheckboxCell({ ...column, editor: { type: 'text' } }, rowModel, 0)).toBe(false);
-    expect(isDefaultCheckboxCell({ ...column, renderCell: () => null }, rowModel, 0)).toBe(false);
-    // 行ごとのエディタ。
-    const perRow: GridColumn<Row> = {
-      key: 'a',
-      title: 'A',
-      width: 60,
-      editorForRow: (row) => ({ type: row.a === 'x' ? 'checkbox' : 'text' }),
-    };
-    expect(isDefaultCheckboxCell(perRow, rowModel, 0)).toBe(true);
-    // 子の集計を出している木の親の行は、数や文字を描く。
-    const tree = { ...rowModel, getTreeRow: (i: number) => (i === 0 ? { aggregates: { a: 1 } } : {}) } as unknown as Pick<
-      RowModel<Row>,
-      'getRow' | 'getTreeRow'
-    >;
-    expect(isDefaultCheckboxCell(column, tree, 0)).toBe(false);
-    expect(isDefaultCheckboxCell(column, tree, 1)).toBe(true);
-    // 入力行は、下書きができてから。
-    const entry = (draft: boolean) =>
-      ({ ...rowModel, newRow: { index: 2, hasDraft: () => draft, peekRow: () => ({ a: '' }) } }) as unknown as Pick<
-        RowModel<Row>,
-        'getRow' | 'newRow'
-      >;
-    expect(isDefaultCheckboxCell(column, entry(false), 2)).toBe(false);
-    expect(isDefaultCheckboxCell(column, entry(true), 2)).toBe(true);
   });
 });

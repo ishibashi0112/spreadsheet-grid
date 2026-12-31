@@ -75,4 +75,9 @@ function App() {
 }
 
 void preloadGridPopups();
-createRoot(document.getElementById('root')!).render(<App />);
+// 録る側が最初に画面の中央をクリックするので、押されたセルが始まりの位置になる。録り始める前に表を作り直す。
+const root = createRoot(document.getElementById('root')!);
+let drawn = 0;
+const draw = () => root.render(<App key={(drawn += 1)} />);
+(window as unknown as { __resetTable: () => void }).__resetTable = draw;
+draw();

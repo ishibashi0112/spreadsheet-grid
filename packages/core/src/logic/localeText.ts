@@ -44,6 +44,9 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   loadingRows: '読み込み中',
   selectAllRows: 'すべての行を選択',
   selectRow: '行 {row} を選択',
+  // 追加(アクセシビリティ N-14): checkbox の列のセルの読み上げ。
+  checkboxOn: 'チェックあり',
+  checkboxOff: 'チェックなし',
   sortedAscending: '昇順で並び替え中',
   sortedDescending: '降順で並び替え中',
   sortPriority: ' (優先度 {priority})',

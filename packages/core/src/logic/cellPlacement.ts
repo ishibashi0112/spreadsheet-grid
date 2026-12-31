@@ -2,8 +2,7 @@
 //   ペインごとの矩形と、シェルの aria-activedescendant を付けてよいかの判断です(React 版の GridShell.tsx の useCallback /
 //   useMemo の本体を移設。Solid 版と共用)。矩形の left はペインの列領域のローカル座標(leadingWidth を含まない)で、
 //   top は行の論理座標(描画窓の基準オフセットは描く側が引く)です。
-import type { CellCoord, GridColumn, RowModel } from '../model/gridTypes.unbound';
-import { resolveColumnEditor } from './columnEditor';
+import type { CellCoord, RowModel } from '../model/gridTypes.unbound';
 import { computeSinglePaneColumnExtent, type ColumnPane, type GridPaneLayout, type PaneColumnEntry } from './geometry';
 import type { RowBand, SelectionExtents } from './selectionOverlayGeometry';
 import type { RowMetrics } from './verticalGeometry';
@@ -109,25 +108,4 @@ export const isActiveCellRendered = <T extends object,>(
     return false;
   }
   return paneEntries.some((entries) => entries.some((entry) => entry?.logicalIndex === cell.col));
-};
-
-// 追加(アクセシビリティ N-13): そのセルの中身が既定のチェックボックス(checkbox のエディタの列で renderCell が無い)か。true のとき、
-//   シェルの aria-activedescendant はセルではなく中のチェックボックスを指します(チェックが付いているかが読まれる)。
-//   判断はセルの中身の描き方(シェルの renderCellContent)と同じ順です: renderCell → 木の行の集計 → checkbox。
-export const isDefaultCheckboxCell = <T extends object,>(
-  column: GridColumn<T> | undefined,
-  rowModel: Pick<RowModel<T>, 'getRow' | 'newRow' | 'getTreeRow'>,
-  rowIndex: number,
-): boolean => {
-  if (column === undefined || column.renderCell !== undefined) {
-    return false;
-  }
-  const newRow = rowModel.newRow?.index === rowIndex ? rowModel.newRow : undefined;
-  const row = rowModel.getRow(rowIndex) ?? (newRow?.hasDraft() ? newRow.peekRow() : undefined);
-  const aggregates = rowModel.getTreeRow?.(rowIndex)?.aggregates;
-  return (
-    row !== undefined &&
-    !(aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key)) &&
-    resolveColumnEditor(column, row)?.type === 'checkbox'
-  );
 };

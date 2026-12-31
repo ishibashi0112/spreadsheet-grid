@@ -183,23 +183,28 @@ describe('読み上げの名前', () => {
     expect(within(grid).getByRole('columnheader', { name: '数と入金' })).toBeTruthy();
   });
 
-  it('チェックボックスの列では、アクティブセルの中のチェックボックスを指す', () => {
+  it('チェックボックスの列でもセルを指し、チェックが付いているかをセルの名前にする', () => {
     const { shell, ref } = setup();
     act(() => {
       ref.current?.selectCell(0, 3);
     });
-    const box = activeElementOf(shell);
-    expect(box?.getAttribute('role')).toBe('checkbox');
-    expect(box?.getAttribute('aria-checked')).toBe('true');
-    expect(box?.closest('[role="gridcell"]')?.getAttribute('aria-colindex')).toBe('5');
-    // ほかの列ではセル。
+    const cell = activeElementOf(shell);
+    // 中のチェックボックスを指すと、NVDA が表の操作をやめて矢印キーが表に届かなくなる(N-14)。
+    expect(cell?.getAttribute('role')).toBe('gridcell');
+    expect(cell?.getAttribute('aria-label')).toBe('チェックあり');
+    expect(cell?.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')).toBe('true');
+    act(() => {
+      ref.current?.selectCell(1, 3);
+    });
+    expect(activeElementOf(shell)?.getAttribute('aria-label')).toBe('チェックなし');
+    // ほかの列は、中身の文字のまま。
     act(() => {
       ref.current?.selectCell(0, 2);
     });
-    expect(activeElementOf(shell)?.getAttribute('role')).toBe('gridcell');
+    expect(activeElementOf(shell)?.hasAttribute('aria-label')).toBe(false);
   });
 
-  it('checkbox のエディタの列でも、renderCell で描いたセルはセルを指す', () => {
+  it('checkbox のエディタの列でも、renderCell で描いたセルには名前を付けない', () => {
     const { shell, ref } = setup({
       columns: columns.map((column) => (column.key === 'paid' ? { ...column, renderCell: () => <b>済</b> } : column)),
     });
@@ -207,6 +212,7 @@ describe('読み上げの名前', () => {
       ref.current?.selectCell(0, 3);
     });
     expect(activeElementOf(shell)?.getAttribute('role')).toBe('gridcell');
+    expect(activeElementOf(shell)?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('グループの行はアクティブセルを指し、「名前 (件数)」・開閉の状態・深さを持つ', () => {

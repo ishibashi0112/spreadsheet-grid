@@ -15,9 +15,6 @@ type CheckboxCellProps = {
   slot?: GridResolvedSlot;
   // 追加(audit RD-10): アクセシブル名(列の見出し)。
   label?: string;
-  // 追加(アクセシビリティ N-13): DOM の id。アクティブセルがこの列にあるときは、シェルの aria-activedescendant がセルではなくここを指す
-  //   (セルを指すと、チェックが付いているかが読まれない)。
-  id?: string | undefined;
 };
 
 export function CheckboxCell({
@@ -26,12 +23,10 @@ export function CheckboxCell({
   onToggle,
   slot,
   label,
-  id,
 }: CheckboxCellProps) {
   return (
     <span
       role="checkbox"
-      id={id}
       aria-checked={checked}
       aria-label={label}
       aria-disabled={readOnly || undefined}

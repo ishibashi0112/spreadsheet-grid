@@ -89,7 +89,6 @@ import {
 import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/findScope';
 import {
   isActiveCellRendered,
-  isDefaultCheckboxCell,
   placementRectInPane,
   resolveCellPlacement,
   resolveColumnHoverRect,
@@ -101,7 +100,6 @@ import {
   resolveGridCellDomId,
   resolveGridCellLevelDomId,
   resolveGridCellTextDomId,
-  resolveGridCellWidgetDomId,
   resolveGridPaneDomId,
   resolveGridPaneOwns,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
@@ -6152,7 +6150,6 @@ function GridShellBody<T extends object>(
     //   ダブルクリックの 2 回目の的が外れた要素になり、onCellDoubleClick が届かなかった(React 版は同じ要素を使い回す)。
     const renderCheckbox = (editor: () => Parameters<typeof isCheckboxChecked>[1]) => (
       <CheckboxCell
-        id={cell.cellDomId && resolveGridCellWidgetDomId(cell.cellDomId)}
         slot={slots().checkbox}
         label={column.title || column.key}
         checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor())}
@@ -6967,17 +6964,7 @@ function GridShellBody<T extends object>(
   };
 
   // aria-activedescendant は参照先のセルが描かれているときだけ(activeCellRendered)。
-  //   checkbox の列では、セルの中のチェックボックスを指します(チェックが付いているかが読まれる = N-13。React 版と同じ)。
-  const activeDescendantId = () => {
-    const cellDomId = activeCellDomId();
-    const active = ui().activeCell;
-    if (!activeCellRendered() || cellDomId === undefined || active === null) {
-      return undefined;
-    }
-    return !cardsActive() && isDefaultCheckboxCell(orderedColumns()[active.col], bodyRowModel(), active.row)
-      ? resolveGridCellWidgetDomId(cellDomId)
-      : cellDomId;
-  };
+  const activeDescendantId = () => (activeCellRendered() ? activeCellDomId() : undefined);
 
   // サーバーサイドは rows がいつも空なので、絞り込みの条件があるかで文言を分ける(React 版と同じ)。
   // 変更(1.13.0 の実アプリでの点検 RD2-10 / RD3-08): changedOnly の空の表は「変更はありません」/「比べています…」(React 版と同じ)。

@@ -72,6 +72,7 @@ import {
   resolvePaneRowOwns,
   type GridAriaRowStitch,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import { resolveCheckboxCellLabel } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 // 追加(UI CSS移行): className 合成ヘルパー。
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 // 追加(1.20.0 / 文字を折り返す列 wrapText): 行の高さに入る行数。
@@ -817,6 +818,12 @@ function GridBodyRowInner<T extends object>({
             id={cellDomId}
             // 追加(アクセシビリティ N-8): 木の列のセルは、中身だけを名前にして(開閉のボタンの名前を混ぜない)、開閉の状態と深さも読ませます。
             aria-expanded={isTreeCell ? treeExpanded : undefined}
+            // 追加(アクセシビリティ N-14): checkbox の列のセルは、チェックが付いているかを名前にします。
+            aria-label={
+              isTreeAggregateCell || blankNewRow || newRowSynthetic || removedRowDescription !== undefined
+                ? undefined
+                : resolveCheckboxCellLabel(column, row, getCellValue(row, column), texts)
+            }
             aria-labelledby={isTreeCell && !isEditing ? cellDomId && resolveGridCellTextDomId(cellDomId) : undefined}
             aria-describedby={
               isTreeCell && treeLevel > 0 && !cellDescription && cellDomId ? resolveGridCellLevelDomId(cellDomId) : undefined

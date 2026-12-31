@@ -10,10 +10,6 @@
 export const resolveGridCellDomId = (gridDomId: string, ariaRowIndex: number, ariaColIndex: number): string =>
   `${gridDomId}-r${ariaRowIndex}c${ariaColIndex}`;
 
-// セルの中のチェックボックス(checkbox の列の既定の描画)の id。アクティブセルがその列にあるときは、セルではなくチェックボックスを
-//   指します(セルを指すと、チェックが付いているかが読まれない)。
-export const resolveGridCellWidgetDomId = (cellDomId: string): string => `${cellDomId}-w`;
-
 // セルの中の文字(ツリーデータの木の列・行グループの見出しの名前。開閉の印を除いた部分)の id。
 export const resolveGridCellTextDomId = (cellDomId: string): string => `${cellDomId}-t`;
 

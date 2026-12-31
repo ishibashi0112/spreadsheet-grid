@@ -317,6 +317,8 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `noMatchingRows` | `一致する行がありません` | `No matching rows` | 絞り込みで行が 0 件のとき(prop `noMatchingRowsText` を渡せばそちら)。 |
 | `selectAllRows` | `すべての行を選択` | `Select all rows` | 見出しのチェックボックスの読み上げの名前。 |
 | `selectRow` | `行 {row} を選択` | `Select row {row}` | 行のチェックボックスの読み上げの名前(`{row}` = 行番号)。 |
+| `checkboxOn` | `チェックあり` | `Checked` | チェックボックスの列(`editor: { type: 'checkbox' }`)の、チェックの付いたセルの読み上げ(2.12.0 から)。 |
+| `checkboxOff` | `チェックなし` | `Not checked` | チェックボックスの列の、チェックの付いていないセルの読み上げ(2.12.0 から)。 |
 | `sortedAscending` | `昇順で並び替え中` | `Sorted ascending` | 見出しの並び替えの印のツールチップ。 |
 | `sortedDescending` | `降順で並び替え中` | `Sorted descending` | 見出しの並び替えの印のツールチップ。 |
 | `sortPriority` | ` (優先度 {priority})` | ` (priority {priority})` | 複数の列で並べたときの優先度(上の 2 つの後ろに付く)。 |
@@ -1689,7 +1691,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 要素 | 役割 / 属性 |
 | --- | --- |
 | 表本体(`.ssg-scroll-container`) | `role="grid"`。`aria-label`(`ariaLabel`)/ `aria-rowcount`(見出し行を含む表示中の行数。固定行(`pinnedTopRows` / `pinnedBottomRows`)と合計行(`totalRow`)があればそれも含む)/ `aria-colcount`(行番号列を含む列数)/ `aria-multiselectable`(`enableRangeSelection` 時)/ `aria-readonly`(`readOnly` 時)。 |
-| フォーカスを受ける要素(`.ssg-shell`) | `role="group"`。`aria-activedescendant` はアクティブセルが描画されているときだけ、そのセルの `id`(キーボードでセルを移動すると支援技術がそのセルを読み上げる)。 チェックボックスの列では、セルの中のチェックボックスの `id`(チェックが付いているかも読まれる。2.12.0 から)。 |
+| フォーカスを受ける要素(`.ssg-shell`) | `role="group"`。`aria-activedescendant` はアクティブセルが描画されているときだけ、そのセルの `id`(キーボードでセルを移動すると支援技術がそのセルを読み上げる)。 チェックボックスの列(既定の描き方)のセルは、チェックが付いているかを `aria-label` に持つ(`localeText` の `checkboxOn` / `checkboxOff`。2.12.0 から)。 |
 | 見出し行 / データ行 | `role="row"`。`aria-rowindex` は見出し行が 1、データ行は表示順 + 2(上の固定行があればその数も足す。列のグループの段があれば、見出し行もデータ行もその数だけ後ろ)。行選択のチェックボックスがあるときは `aria-selected`。未ロード行(SSRM のスケルトン)は `aria-busy`。 DOM の行は左固定・中央・右固定に分かれるが、中央の行が `aria-owns` で行番号の欄と左右のセルも持つので、支援技術には 1 つの行に見える(固定行・合計行・見出しの段も同じ。2.12.0 から)。 |
 | 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 名前は見出しの文字だけで、中の `⋮` の名前は混ざらない(`aria-labelledby`。2.12.0 から)。 |
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |

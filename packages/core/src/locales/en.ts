@@ -78,6 +78,8 @@ const GRID_LOCALE_TEXT_EN = {
   loadingRows: 'Loading…',
   selectAllRows: 'Select all rows',
   selectRow: 'Select row {row}',
+  checkboxOn: 'Checked',
+  checkboxOff: 'Not checked',
   sortedAscending: 'Sorted ascending',
   sortedDescending: 'Sorted descending',
   sortPriority: ' (priority {priority})',
