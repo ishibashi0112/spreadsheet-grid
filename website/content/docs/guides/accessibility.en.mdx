@@ -8,8 +8,8 @@ The grid follows the WAI-ARIA [grid pattern](https://www.w3.org/WAI/ARIA/apg/pat
 ## Keyboard
 
 - **One `Tab` in, one `Tab` out.** Buttons inside the grid (the header's `⋮`, group row toggles, detail toggles) aren't in the `Tab` order; inside the grid you move with the arrow keys. `Tab` in the last column / `Shift+Tab` in the first column moves to the next / previous element outside the grid.
-- **Header actions**: `Alt+↓` (`Option+↓` on Mac) on the active cell opens the column menu of that column. Sorting, filters, pinning, autosizing and column visibility are all there.
-- **Context menu**: `Shift+F10` / the Menu key (the application key on Windows) on the active cell opens the context menu of that cell (`enableContextMenu`) (since 1.1.0). The standard items (`enableContextMenu="standard"`) show their keys (`Ctrl+C` and so on) on the right, so the same actions are available from the keyboard.
+- **Header actions**: `Alt+↓` (`Option+↓` on Mac) on the active cell opens the column menu of that column. Sorting, filters, pinning, moving and resizing, and column visibility are all there.
+- **Context menu**: `Shift+F10` / the Menu key (the application key on Windows) on the active cell opens the context menu of that cell (`enableContextMenu`) (since 1.1.0). While rows are selected (`Shift+Space`), it opens the row number menu (since 2.12.0). The standard items (`enableContextMenu="standard"`) show their keys (`Ctrl+C` and so on) on the right, so the same actions are available from the keyboard.
 - **Cell notes**: `Shift+F2` on the active cell opens that cell's [note editor](/en/docs/guides/cell-notes) (since 1.18.0). The editor is a `role="dialog"`; opening it moves focus to the input, and saving with `Ctrl/Cmd+Enter` or closing with `Escape` moves focus back to the grid. Notes are also read as the cell's description (`aria-description`).
 - **Expand and collapse**: group rows and detail toggles use `Enter` / `Space` on the active cell. Rows of [tree data](/en/docs/guides/tree-data) use `Alt+Shift+↓` (expand) / `Alt+Shift+↑` (collapse) on a cell of the tree column (`Enter` edits, so it isn't used).
 - **Popovers and menus**: the column menu and context menu receive focus whether opened by mouse or key; arrow keys move between items and `Escape` / `Tab` closes them. In the column filter popover and the tool panel, `Tab` cycles inside; closing with `Escape` returns focus to the grid for the column filter, and to the part that opened it (such as the filter summary in the top bar) for the tool panel.
@@ -19,18 +19,24 @@ The grid follows the WAI-ARIA [grid pattern](https://www.w3.org/WAI/ARIA/apg/pat
 
 The list of keys is in [Keyboard and touch](/en/docs/guides/keyboard).
 
-### Actions only a pointer can do
+### Pointer actions from the keyboard
 
-The following can be done only with a mouse or touch. If keyboard-only users need them too, make your app's buttons do the same. Opening and closing column groups (`columnGroups`) works from the keyboard too (the "Collapse …" / "Expand …" item at the top of the column menu opened with `Alt+↓` on the active cell).
+Dragging and right-clicking have keyboard ways too (since 2.12.0). All of them work with keys alone, and the ones that use a menu also work with clicks alone (for people who find dragging difficult; 2.1.1 and 2.5.7 of WCAG 2.2).
 
-| Pointer action | What keyboard or your app's buttons can do instead |
+| Pointer action | From the keyboard |
 | --- | --- |
-| Context menu of a row number (`target.type` is `'rowHeader'`) | Keys open only the active cell's menu (`target.type: 'cell'`), so also put row actions in the cell menu or in your app's buttons |
-| Dragging a column width | "Autosize this column" in the column menu. For a fixed width, `applyState({ columnWidths })` from your app's button |
-| Dragging to reorder columns (including the grip of column group headers) | Reorder the `columns` you hold with `onColumnsChange` from your app's buttons |
-| Pressing a column group header (`columnGroups`) to select its columns / dragging its right edge to resize | Select the range of its columns with `Shift+Arrow`. Widths through `applyState({ columnWidths })` from your app's button |
-| Row drag (`enableRowDrag`) | A button that calls the handle's `moveRow` |
-| Fill handle (`fillHandle`) | Copy (`Ctrl/Cmd+C`) and paste (`Ctrl/Cmd+V`) |
+| Dragging a column header to reorder | `Alt+Shift+←` / `Alt+Shift+→`, or "Move left" / "Move right" in the column menu |
+| Dragging a column group header to move the whole group | "Move (group) left" / "Move (group) right" in the column menu |
+| Dragging the right edge of a column header to resize | "Column width…" in the column menu (type a number, or `↑` / `↓` for 10px steps) and "Autosize this column" |
+| Pressing a column group header to select its columns | Extend the selection over its columns with `Shift+←` / `Shift+→`, then `Ctrl+Space` |
+| Dragging a row by its handle (`enableRowDrag`) | `Alt+Shift+↑` / `Alt+Shift+↓`, or "Move row up" / "Move row down" in the context menu |
+| Dragging the fill handle (`fillHandle`) | Select the original values together with the empty cells, then "Fill series" / "Fill by copying" in the context menu |
+| Context menu of a row number | Select the row with `Shift+Space`, then `Shift+F10` / the Menu key |
+| Dragging a grip in the tool panel's "Sort" tab | Move to the grip with `Tab`, then `↑` / `↓` |
+
+The column menu opens with `Alt+↓` on the active cell, and the context menu with `Shift+F10` / the Menu key. `Alt` is `Option` on Mac. The context menu items come with `enableContextMenu="standard"`. The result of a move ("Moved Unit price to column 3") and the reason when something can't move aren't shown on screen but are announced to screen readers.
+
+The one action without a keyboard way is adding separate ranges to the selection (`Ctrl+click`; [multiple ranges](/en/docs/guides/multi-range-selection)). Select the ranges one at a time and repeat the action, or call the handle's `selectRanges` from your app's button.
 
 ## Screen readers
 
@@ -73,6 +79,6 @@ The list of roles and attributes per element is in ["Accessibility" in Spreadshe
 
 ## Known limitations
 
-- With pinned columns (`pinned`), one row is split into a row (`role="row"`) per left / center / right pane. They all have the same `aria-rowindex`, but the reading order is per pane.
+- With pinned columns (`pinned`), the DOM splits one row into a row (`role="row"`) per left / center / right pane. Assistive technology gets one row (see "Reading cells" above), but when you count `role="row"` elements, in tests for example, there are several rows with the same `aria-rowindex`.
 - The band of a detail row (`detailRow`) has no `aria-rowindex` (so data row numbers don't shift). The copy of a vertically pinned label row (`labelRow.sticky`) is `aria-hidden`, and the real label row is the one read.
 - While editing, checkers such as axe may report `aria-required-children` on the table. The editor is drawn outside the row and linked from the cell being edited with `aria-owns`, so in the browser's accessibility tree it's a child of the cell (checked in Chrome), but checkers count an element moved with `aria-owns` as a child of its original parent too.

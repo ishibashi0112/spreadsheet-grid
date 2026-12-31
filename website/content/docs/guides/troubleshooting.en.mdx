@@ -164,7 +164,6 @@ What the current version can't do.
 - With **serverSide**, undo / redo, adding rows and columns for pasted data that spills over, and row drag aren't available. To add or delete rows, apply the change on the server and reload with `refreshServerSide()` (["Constraints" in Server-side row model](/en/docs/guides/ssrm#limitations)).
 - **Row drag** isn't available while sorting, filtering or grouping rows (the screen order wouldn't match the order of `rows`).
 - **Multi-select** (the select's `multiple`) doesn't support `allowFreeText` for text not in the options, `fillRow`, a limit on how many can be chosen, or row grouping by value (1.11.0; ["What this version doesn't support" in Multi-select](/en/docs/guides/multi-select#what-this-version-doesnt-support)).
-- **The context menu of row numbers** can't be opened from the keyboard (the cell menu opens with `Shift+F10` / the Menu key on the active cell; [Accessibility](/en/docs/guides/accessibility#actions-only-a-pointer-can-do)).
 - **Row move animation** (`animateRows`) stops automatically for `autoHeight` rows and serverSide.
 - **Size**: clientSide handles up to about 1 million rows. When rows × row height exceeds 15,000,000px (8,000,000px in Firefox), the scroll position is scaled down to fit the browser's limit on element height. Sorting all rows and CSV export aren't time-sliced, so 1 million rows means some waiting ([Large data](/en/docs/guides/large-data)).
 - **Server rendering** is only the table's skeleton; without JavaScript, the table's contents don't show.

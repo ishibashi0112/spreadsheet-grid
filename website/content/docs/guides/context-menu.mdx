@@ -3,7 +3,7 @@ title: 右クリックメニュー
 description: 表計算ソフトと同じ右クリックの項目(切り取り・コピー・貼り付け・行の挿入と削除・この値で絞り込む)を出す・自分の項目と混ぜる・項目を自作する
 ---
 
-`enableContextMenu="standard"` で、セルの右クリックに表計算ソフトと同じ項目を出します(1.18.0 から)。切り取り・コピー・貼り付け、行の挿入と削除、内容を消す、メモ、この値で絞り込む、並び替え、変更の取り消しです。`getContextMenuItems` を書くと、標準の項目と自分の項目を混ぜたり、メニューを丸ごと自作したりできます。
+`enableContextMenu="standard"` で、セルの右クリックに表計算ソフトと同じ項目を出します(1.18.0 から)。切り取り・コピー・貼り付け、行の挿入と削除、行を動かす、内容を消す、空のセルを埋める、メモ、この値で絞り込む、並び替え、変更の取り消しです。`getContextMenuItems` を書くと、標準の項目と自分の項目を混ぜたり、メニューを丸ごと自作したりできます。
 
 右クリックメニューは既定では出ません(`enableContextMenu` を書かない表は、今までどおりブラウザのメニュー)。
 
@@ -52,13 +52,15 @@ description: 表計算ソフトと同じ右クリックの項目(切り取り・
 | 切り取り・コピー・貼り付け | `cut` / `copy` / `paste` | コピーはいつも。切り取りと貼り付けは書ける表(`readOnly` でなく、`onRowsChange` か serverSide の `dataSource.updateRows` がある)だけ。貼り付けはクリップボードを `navigator.clipboard.readText()` で読みます。読めないとき(クリップボードが無い環境・ブラウザに断られた)は、対象を選んでからセルの近くに「Ctrl+V で貼り付けてください」の案内を出します(続けて押す `Ctrl+V` がその対象へ貼ります) |
 | 上に行を挿入・下に行を挿入 | `insertRowAbove` / `insertRowBelow` | clientSide で `onRowsChange` と `createRow` があり、`readOnly`・[ツリーデータ](/docs/guides/tree-data)・[行グルーピング](/docs/guides/grouping)でない表。対象の行の数だけ `createRow()` を呼んで足し、足した最初の行のセルへ移ります(1 回に 1,000 行まで) |
 | 行を削除 | `deleteRows` | clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない表。確かめずに消します(`Ctrl+Z` で戻せます) |
+| 行を上へ動かす・行を下へ動かす | `moveRowUp` / `moveRowDown` | [行を動かせる表](/docs/guides/row-drag)(`enableRowDrag`)。その行を 1 つ上 / 下へ動かします(`Alt+Shift+↑` / `↓` と同じ)。並べ替え・絞り込みの間・2 行以上を選んでいるとき・`isRowDraggable` / `canDropRow` で動かせない行・端の行では押せません(2.12.0 から) |
 | 内容を消す | `clearContents` | 書ける表。`Delete` と同じ |
+| 連続データで埋める・コピーで埋める | `fillSeries` / `fillCopy` | [フィルハンドル](/docs/guides/fill-handle)(`fillHandle`)の表。選んだ範囲の空のセルを、初めの値から埋めます。埋める空のセルが無いとき・残りに値が入っているときは押せません。行番号では出しません(2.12.0 から) |
 | メモを追加 / 編集 / 削除 / 見る | `note` | [画面で書けるメモ](/docs/guides/cell-notes)(`cellNotes` / `onCellNotesChange`)の表。行番号では出しません |
 | 「値」で絞り込む | `filterByValue` | 列フィルター(`enableColumnFilter`)の表。その列の条件を「この値に等しい」で置き換えます(空のセルは「空白で絞り込む」)。`filterType` の無い列・`custom` の列では押せません |
 | 昇順で並び替え・降順で並び替え | `sortAscending` / `sortDescending` | 並べ替え(`enableSorting`)の表。列メニューの並び替えと同じです |
 | このセル / この行 / 選択範囲の変更を取り消す | `revertChanges` | [変更の追跡](/docs/guides/change-tracking)(`trackChanges`)の表で、対象に未保存のセルがあるとき |
 
-`loading` の間と serverSide の取り直しの間は、書き換える項目(切り取り・貼り付け・行の挿入と削除・内容を消す)を押せない形にします。
+`loading` の間と serverSide の取り直しの間は、書き換える項目(切り取り・貼り付け・行の挿入と削除・行を動かす・内容を消す・埋める)を押せない形にします。
 
 同じ表でアプリから行を足す・消すときは、ハンドルの `insertRows` / `deleteRows` を使えます(2.2.0 から。使える表は上の項目と同じで、1 回の `onRowsChange`・元に戻す 1 回。[AI エージェントの道具](/docs/guides/ai-agent)の `add_rows` / `delete_rows` もこれを呼びます)。
 
@@ -138,7 +140,7 @@ getContextMenuItems={(params) => [
 
 ## キー操作
 
-アクティブセルで `Shift+F10` / メニューキーを押すと、そのセルのメニューを開きます。メニューの中は `↓` / `↑` で移り、`Enter` で押し、`Esc` で閉じます([キーボード](/docs/guides/keyboard#右クリックメニュー))。
+アクティブセルで `Shift+F10` / メニューキーを押すと、そのセルのメニューを開きます。行を選んでいるとき(`Shift+Space` か行番号のクリック)は、行番号の右クリックと同じメニューを開きます(2.12.0 から)。メニューの中は `↓` / `↑` で移り、`Enter` で押し、`Esc` で閉じます([キーボード](/docs/guides/keyboard#右クリックメニュー))。
 
 ## 文言と英語
 

@@ -3,7 +3,7 @@ title: Context menu
 description: Show the same right-click items as spreadsheet apps (cut, copy, paste, insert and delete rows, filter by this value), mix them with your own items, or build your own menu
 ---
 
-With `enableContextMenu="standard"`, right-clicking a cell shows the same items as spreadsheet apps (since 1.18.0): cut, copy and paste, inserting and deleting rows, clearing contents, notes, filtering by the value, sorting and reverting changes. With `getContextMenuItems`, you can mix the standard items with your own, or build the whole menu yourself.
+With `enableContextMenu="standard"`, right-clicking a cell shows the same items as spreadsheet apps (since 1.18.0): cut, copy and paste, inserting and deleting rows, moving rows, clearing contents, filling empty cells, notes, filtering by the value, sorting and reverting changes. With `getContextMenuItems`, you can mix the standard items with your own, or build the whole menu yourself.
 
 There is no context menu by default (a table without `enableContextMenu` keeps the browser's menu, as before).
 
@@ -52,13 +52,15 @@ Items the table can't use at all aren't shown, and items the target or the curre
 | Cut, copy, paste | `cut` / `copy` / `paste` | Copy always. Cut and paste only in tables that can be written (not `readOnly`, with `onRowsChange` or serverSide's `dataSource.updateRows`). Paste reads the clipboard with `navigator.clipboard.readText()`. When it can't be read (no clipboard in this environment, or the browser refused), the grid selects the target and shows a notice near the cell ("Ctrl+V で貼り付けてください", press Ctrl+V to paste; the `Ctrl+V` you press next pastes into that target) |
 | Insert row above, insert row below | `insertRowAbove` / `insertRowBelow` | clientSide tables with `onRowsChange` and `createRow` that aren't `readOnly`, [tree data](/en/docs/guides/tree-data) or [row grouping](/en/docs/guides/grouping). Calls `createRow()` once per target row, adds the rows, and moves to a cell of the first added row (up to 1,000 rows at a time) |
 | Delete row | `deleteRows` | clientSide tables with `onRowsChange` that aren't `readOnly` or tree data. Deletes without asking (`Ctrl+Z` brings the rows back) |
+| Move row up, move row down | `moveRowUp` / `moveRowDown` | [Tables whose rows can move](/en/docs/guides/row-drag) (`enableRowDrag`). Moves the row one place up / down (the same as `Alt+Shift+↑` / `↓`). Disabled while sorted or filtered, with two or more rows selected, for rows `isRowDraggable` / `canDropRow` don't allow, and at the ends (since 2.12.0) |
 | Clear contents | `clearContents` | Tables that can be written. The same as `Delete` |
+| Fill series, fill by copying | `fillSeries` / `fillCopy` | Tables with the [fill handle](/en/docs/guides/fill-handle) (`fillHandle`). Fills the empty cells of the selected range from its first values. Disabled when there are no empty cells to fill or the rest already has values. Not on row numbers (since 2.12.0) |
 | Add / edit / delete / view note | `note` | Tables with [editable notes](/en/docs/guides/cell-notes) (`cellNotes` / `onCellNotesChange`). Not on row numbers |
 | Filter by "value" | `filterByValue` | Tables with column filters (`enableColumnFilter`). Replaces that column's condition with "equals this value" ("Filter by blank" for an empty cell). Disabled on columns without `filterType` and `custom` columns |
 | Sort ascending, sort descending | `sortAscending` / `sortDescending` | Tables with sorting (`enableSorting`). The same as the column menu's sort |
 | Revert this cell / row / the selection | `revertChanges` | Tables with [change tracking](/en/docs/guides/change-tracking) (`trackChanges`), when the target has unsaved cells |
 
-While `loading` and while serverSide refetches, the items that change data (cut, paste, inserting and deleting rows, clear contents) are disabled.
+While `loading` and while serverSide refetches, the items that change data (cut, paste, inserting, deleting and moving rows, clear contents, filling) are disabled.
 
 To add or delete rows from your app in the same tables, use the handle's `insertRows` / `deleteRows` (since 2.2.0; they work in the same tables as the items above, with one `onRowsChange` and one undo; `add_rows` / `delete_rows` of the [AI agent tools](/en/docs/guides/ai-agent) call them too).
 
@@ -138,7 +140,7 @@ When it returns `[]` (or no items remain after expanding the names), the browser
 
 ## Keys
 
-`Shift+F10` / the Menu key on the active cell opens that cell's menu. Inside the menu, `↓` / `↑` move, `Enter` presses and `Esc` closes ([Keyboard](/en/docs/guides/keyboard#context-menu)).
+`Shift+F10` / the Menu key on the active cell opens that cell's menu. While rows are selected (`Shift+Space` or a click on the row number), it opens the same menu as right-clicking the row number (since 2.12.0). Inside the menu, `↓` / `↑` move, `Enter` presses and `Esc` closes ([Keyboard](/en/docs/guides/keyboard#context-menu)).
 
 ## Text and English
 

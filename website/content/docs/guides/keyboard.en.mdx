@@ -16,7 +16,9 @@ These keys work while the grid itself has focus (not while editing). They are of
 | `PageUp` / `PageDown` (+ `Shift`) | Up / down by one visible screen of rows |
 | `Alt+↓` (`Option+↓` on Mac) | Open the column menu of the active cell's column (with `enableColumnMenu`; focus goes to the first item. Inside the menu, `↓` / `↑` / `Home` / `End` move, `Enter` / `Space` run, `Escape` / `Tab` close. "Pin column" opens its submenu with `→` / `Enter` / `Space` and focuses its first item; `←` in the submenu closes it and goes back. For a column inside a collapsible column group (`columnGroups`), the top item is "Close …" / "Open …") |
 | `↑` (on the grid's first row) | In a table with [header filter fields](/en/docs/guides/header-filters#keyboard) (`headerFilters`), move to that column's field (when filtering leaves 0 rows, to the field you were last in. Since 1.17.0) |
-| `Shift+F10` / Menu key | Open the context menu of the active cell (with `enableContextMenu`; see "Context menu" below. Since 1.1.0) |
+| `Shift+F10` / Menu key | Open the context menu of the active cell (with `enableContextMenu`; see "Context menu" below. Since 1.1.0). While rows are selected, the row number menu (since 2.12.0) |
+| `Alt+Shift+←` / `Alt+Shift+→` (`Option` on Mac) | Move the active cell's column one place left / right (tables whose columns can move = `onColumnsChange`. Since 2.12.0). It doesn't cross the border between pinned and unpinned columns or between column groups |
+| `Alt+Shift+↑` / `Alt+Shift+↓` (`Option` on Mac) | Move the active cell's row one place up / down ([tables whose rows can move](/en/docs/guides/row-drag) = `enableRowDrag`. Since 2.12.0). It doesn't move while sorted or filtered |
 | `Shift+F2` | Open the note editor for the active cell (in tables with [editable notes](/en/docs/guides/cell-notes), `cellNotes`; since 1.18.0. Inside, `Enter` adds a line break, `Ctrl/Cmd+Enter` saves and `Escape` cancels) |
 | `Alt+Shift+↓` / `Alt+Shift+↑` (`Option` on Mac) | On a cell of the tree column in [tree data](/en/docs/guides/tree-data#open-and-close), open / close that row (since 1.9.0. In other columns, the same range extension as `Shift+↓` / `↑`) |
 | `Enter` / `F2` / typing a printable key | Start editing (a printable key becomes the initial value. A date column opens a text input and reads the text as a date when you commit) |
@@ -148,7 +150,7 @@ There is no key to change pages. `Tab` moves to the pager buttons (‹ page numb
 | `Enter` / `Space` | Run the item |
 | `Escape` / `Tab` | Close and return to the grid |
 
-The standard items (cut, copy, paste, inserting and deleting rows and so on) come with `enableContextMenu="standard"` ([Context menu](/en/docs/guides/context-menu)). Besides a right-click, the menu also opens with `Shift+F10` / the Menu key (the application key on Windows) on the active cell (since 1.1.0). A menu opened from the keyboard appears at the bottom left of the cell, with focus on its first item. If `getContextMenuItems` returns no items (including when there is no active cell), the browser's own menu stays. The row number menu doesn't open from the keyboard.
+The standard items (cut, copy, paste, inserting and deleting rows and so on) come with `enableContextMenu="standard"` ([Context menu](/en/docs/guides/context-menu)). Besides a right-click, the menu also opens with `Shift+F10` / the Menu key (the application key on Windows) on the active cell (since 1.1.0). A menu opened from the keyboard appears at the bottom left of the cell, with focus on its first item. If `getContextMenuItems` returns no items (including when there is no active cell), the browser's own menu stays. While rows are selected (`Shift+Space` or a click on the row number), the same menu as right-clicking the row number opens at the bottom left of the row number (since 2.12.0).
 
 ## Column filter popover
 
@@ -169,7 +171,7 @@ The table is exposed as a WAI-ARIA grid. When you move the active cell with the 
 <SpreadsheetGrid ariaLabel="Orders" rows={rows()} columns={columns} />
 ```
 
-The list of roles and attributes is in the [API reference](/en/docs/api/props#accessibility); operations only possible with a pointer and what to take care of in your app are in [Accessibility](/en/docs/guides/accessibility).
+The list of roles and attributes is in the [API reference](/en/docs/api/props#accessibility); keyboard ways for drag actions and what to take care of in your app are in [Accessibility](/en/docs/guides/accessibility).
 
 ## Touch (phones and tablets)
 
