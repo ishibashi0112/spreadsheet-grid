@@ -11,7 +11,7 @@ const mac = process.platform === 'darwin';
 const reader = mac ? 'voiceover' : 'nvda';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const record = (name, query, script) =>
+const record = (name, query, script, { path = 'index.html', ready = '.ssg-root' } = {}) =>
   test(name, async ({ page, screenReader }) => {
     const log = [];
     let seen = 0;
@@ -45,8 +45,8 @@ const record = (name, query, script) =>
       return said;
     };
     const press = (key, label = key) => step(label, () => screenReader.press(key));
-    await page.goto(`/index.html?${query}`, { waitUntil: 'load' });
-    await page.locator('.ssg-root').waitFor();
+    await page.goto(`/${path}?${query}`, { waitUntil: 'load' });
+    await page.locator(ready).first().waitFor();
     await screenReader.navigateToWebContent();
     seen = (await screenReader.spokenPhraseLog()).length;
     await script({ page, sr: screenReader, step, press });
@@ -60,7 +60,7 @@ const intoGrid = async ({ page, step, press }) => {
 };
 
 for (const lang of ['ja', 'en']) {
-  record(`move-${lang}`, `s=edit&lang=${lang}&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+  record(`move-${lang}`, `s=edit&lang=${lang}`, async (ctx) => {
     const { press } = ctx;
     await intoGrid(ctx);
     await press('ArrowRight', '→');
@@ -76,7 +76,7 @@ for (const lang of ['ja', 'en']) {
   });
 }
 
-record('edit-ja', `s=edit&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+record('edit-ja', `s=edit&lang=ja`, async (ctx) => {
   const { press, step, sr } = ctx;
   await intoGrid(ctx);
   await press('F2', 'F2(編集)');
@@ -101,7 +101,7 @@ record('edit-ja', `s=edit&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => 
   await press('Space', 'Space(チェック)');
 });
 
-record('menu-ja', `s=edit&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+record('menu-ja', `s=edit&lang=ja`, async (ctx) => {
   const { press, step, sr } = ctx;
   await intoGrid(ctx);
   await press('ArrowRight', '→(数量)');
@@ -121,7 +121,7 @@ record('menu-ja', `s=edit&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => 
   await press(mac ? 'Meta+z' : 'Control+z', '元に戻す');
 });
 
-record('group-ja', `s=group&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+record('group-ja', `s=group&lang=ja`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
   await press('ArrowDown', '↓');
@@ -132,7 +132,7 @@ record('group-ja', `s=group&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) =
   await press('Enter', 'Enter(グループを開く)');
 });
 
-record('tree-ja', `s=tree&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+record('tree-ja', `s=tree&lang=ja`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
   await press('ArrowDown', '↓');
@@ -141,7 +141,7 @@ record('tree-ja', `s=tree&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => 
   await press('Alt+Shift+ArrowDown', 'Alt+Shift+↓(開く)');
 });
 
-record('pinned-ja', `s=pinned&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+record('pinned-ja', `s=pinned&lang=ja`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
   await press('ArrowRight', '→(中央)');
@@ -150,7 +150,7 @@ record('pinned-ja', `s=pinned&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx)
   await press('Home', 'Home');
 });
 
-record('big-ja', `s=big&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
+record('big-ja', `s=big&lang=ja`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
   await press('Control+End', 'Ctrl+End(最後)');
@@ -159,6 +159,19 @@ record('big-ja', `s=big&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
 });
 
 // 閲覧モード(NVDA のブラウズモード / VoiceOver の読み進め)で、表がどう読まれるか。
-record('browse-ja', `s=pinned&lang=ja&fix=${process.env.FIX ?? ''}`, async ({ step, sr }) => {
+record('browse-ja', `s=pinned&lang=ja`, async ({ step, sr }) => {
   for (let i = 0; i < 26; i += 1) await step(`次へ ${i + 1}`, () => sr.next());
 });
+
+// どの形なら、矢印キーで移ったセルが読まれるか(app/public/variants.html の見本。ライブラリの部品は使わない)。
+for (const v of ['group', 'grid', 'groupsel', 'app', 'roving', 'late', 'refocus']) {
+  record(`shape-${v}`, `v=${v}`, async ({ page, step, press }) => {
+    await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
+    await press('Tab', 'Tab(表へ)');
+    await press('ArrowRight', '→');
+    await press('ArrowRight', '→');
+    await press('ArrowDown', '↓');
+    await press('ArrowLeft', '←');
+    await press('ArrowDown', '↓');
+  }, { path: 'variants.html', ready: '[role=grid]' });
+}

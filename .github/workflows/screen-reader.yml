@@ -72,7 +72,6 @@ jobs:
       - name: Read
         env:
           GREP: ${{ inputs.grep }}
-          FIX: '1'
         shell: bash
         run: npx playwright test --grep "${GREP:-.}"
       - name: Summary

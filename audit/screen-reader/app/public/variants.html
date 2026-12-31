@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>フォーカスの持ち方の見本</title>
+<style>table,div{font:14px sans-serif}.row{display:flex}.cell{width:120px;padding:6px;border:1px solid #ccc}.on{outline:2px solid #06c}</style>
+</head>
+<body>
+<h1>フォーカスの持ち方の見本</h1>
+<button type="button">表の前のボタン</button>
+<div id="host"></div>
+<button type="button">表の後のボタン</button>
+<script>
+// セルの伝え方だけを変えた小さな表。どの形なら、矢印キーで移ったセルをスクリーンリーダーが読むかを見る(ライブラリの部品は使わない)。
+//   group   = 今のライブラリと同じ(role=group の要素がフォーカスを持ち、aria-activedescendant が中の role=grid のセルを指す)
+//   grid    = role=grid の要素がフォーカスと aria-activedescendant を持つ
+//   groupsel = group + いまのセルに aria-selected
+//   app     = role=application の要素がフォーカスを持つ
+//   roving  = セルそのものがフォーカスを持つ
+//   late    = group と同じで、aria-activedescendant を 1 フレーム外してから付け直す
+//   refocus = group と同じで、セルを移るたびにフォーカスを付け直す
+const v = new URLSearchParams(location.search).get('v') ?? 'group';
+const words = [['りんご', '東京', '新規'], ['バナナ', '大阪', '出荷済み'], ['さくらんぼ', '名古屋', '完了'], ['ぶどう', '福岡', '保留']];
+const titles = ['品名', '届け先', '状態'];
+const make = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, x] of Object.entries(attrs)) e.setAttribute(k, x); e.append(...kids); return e; };
+const grid = make('div', { role: 'grid', 'aria-label': '見本', 'aria-rowcount': '5', 'aria-colcount': '3' },
+  make('div', { role: 'row', class: 'row', 'aria-rowindex': '1' }, ...titles.map((t, c) => make('div', { role: 'columnheader', class: 'cell', 'aria-colindex': String(c + 1) }, t))),
+  ...words.map((line, r) => make('div', { role: 'row', class: 'row', 'aria-rowindex': String(r + 2) }, ...line.map((t, c) => make('div', { role: 'gridcell', id: `c${r}-${c}`, class: 'cell', 'aria-colindex': String(c + 1) }, t)))));
+const outer = v === 'grid' || v === 'roving' ? grid : make('div', { role: v === 'app' ? 'application' : 'group', 'aria-label': '見本' }, grid);
+document.getElementById('host').append(outer);
+let r = 0, c = 0;
+const cell = () => document.getElementById(`c${r}-${c}`);
+if (v !== 'roving') outer.tabIndex = 0; else cell().tabIndex = 0;
+const show = () => {
+  document.querySelectorAll('.on').forEach((e) => { e.classList.remove('on'); if (v === 'roving') e.tabIndex = -1; if (v === 'groupsel') e.removeAttribute('aria-selected'); });
+  const e = cell(); e.classList.add('on');
+  if (v === 'groupsel') e.setAttribute('aria-selected', 'true');
+  if (v === 'roving') { e.tabIndex = 0; e.focus(); return; }
+  if (v === 'late') { outer.removeAttribute('aria-activedescendant'); requestAnimationFrame(() => outer.setAttribute('aria-activedescendant', cell().id)); return; }
+  outer.setAttribute('aria-activedescendant', e.id);
+  if (v === 'refocus') { outer.blur(); outer.focus(); }
+};
+outer.addEventListener('focus', () => { if (!document.querySelector('.on')) show(); });
+outer.addEventListener('keydown', (event) => {
+  const step = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  r = Math.max(0, Math.min(3, r + step[0])); c = Math.max(0, Math.min(2, c + step[1]));
+  show();
+});
+</script>
+</body>
+</html>
