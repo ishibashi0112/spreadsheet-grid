@@ -749,6 +749,42 @@
     cursor: pointer;
   }
 
+  /* 追加(2.12.0 / WCAG 2.5.8): セルや列見出しの中の小さい的(開閉の印 18px・見出しの ⋮ とグループの開閉 20px・チェックと
+     チップの × 16px)は、見た目のまま押せる範囲だけ 24 × 24px にします(周りを押したときの選択や並べ替えと押し間違えないように)。
+     タッチの端末ではさらに広げます(下の pointer: coarse)。 */
+  .ssg-tree-toggle,
+  .ssg-group-toggle,
+  .ssg-detail-toggle,
+  .ssg-header-actions .ssg-icon-btn,
+  .ssg-col-group-toggle,
+  .ssg-cell-checkbox,
+  .ssg-multi-select-chip-remove {
+    position: relative;
+  }
+  .ssg-tree-toggle::after,
+  .ssg-group-toggle::after,
+  .ssg-detail-toggle::after,
+  .ssg-header-actions .ssg-icon-btn::after,
+  .ssg-col-group-toggle::after,
+  .ssg-cell-checkbox::after,
+  .ssg-multi-select-chip-remove::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+  .ssg-cell-checkbox::after,
+  .ssg-multi-select-chip-remove::after {
+    inset: -4px;
+  }
+  /* 位置は 1px の枠線の内側から測るので、(大きさ - 24px)/ 2 からもう 1px 広げます。グループの開閉は、すぐ右の掴み手より上に。 */
+  .ssg-header-actions .ssg-icon-btn::after,
+  .ssg-col-group-toggle::after {
+    inset: calc((var(--ssg-icon-btn-size) - 26px) / 2);
+  }
+  .ssg-col-group-toggle {
+    z-index: 1;
+  }
+
   .ssg-group-toggle:hover {
     background-color: var(--ssg-icon-hover-bg);
     color: var(--ssg-accent);
@@ -2858,6 +2894,10 @@
     align-items: center;
     cursor: pointer;
   }
+  /* 中央 / 右寄せのセルの文字を切る指定(.ssg-body-cell--align-center > span)が効くと、広げた押せる範囲も切れるので戻します。 */
+  span.ssg-cell-checkbox.ssg-cell-checkbox {
+    overflow: visible;
+  }
   .ssg-cell-checkbox[aria-disabled='true'] {
     cursor: default;
   }
@@ -3719,6 +3759,14 @@
     color: var(--ssg-panel-text-muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+  }
+  /* 追加(2.12.0 / アクセシビリティ): セルのツールチップの、メモのほかの文(検査のメッセージ・変更前の値・切れている文字の全文)。 */
+  .ssg-note-editor-info {
+    color: var(--ssg-panel-text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .ssg-note-editor-input {
     width: 100%;
@@ -7204,12 +7252,10 @@
       padding-left: 14px;
       padding-right: 14px;
     }
-    .ssg-header-actions .ssg-icon-btn,
     .ssg-popover-close,
     .ssg-toolpanel-move {
       position: relative;
     }
-    .ssg-header-actions .ssg-icon-btn::after,
     .ssg-popover-close::after,
     .ssg-toolpanel-move::after {
       content: '';
@@ -7218,25 +7264,18 @@
     }
     /* 追加(1.9.0 の実アプリの点検 T3-06 / T4-05): ツリーデータ・行グルーピング・展開行の開閉の印(18px)も、見た目のまま押せる
        範囲を広げます(行の高さの中に収まる上下 8px)。 */
-    .ssg-tree-toggle,
-    .ssg-group-toggle,
-    .ssg-detail-toggle {
-      position: relative;
-    }
     .ssg-tree-toggle::after,
     .ssg-group-toggle::after,
     .ssg-detail-toggle::after {
-      content: '';
-      position: absolute;
       inset: -8px -6px;
     }
     /* 見出しの ⋮ の左はつまみ(grip)なので、左へは隙間のぶんだけ広げます。 */
     .ssg-header-actions .ssg-icon-btn::after {
-      inset: -8px -6px -8px -2px;
+      inset: -8px -6px -8px -3px;
     }
     /* 追加(1.2.0 の見直し QH-4): 右寄せの見出しは並びが逆(つまみが ⋮ の右)なので、広げる向きも逆にします。 */
     .ssg-header-cell--align-right .ssg-header-actions .ssg-icon-btn::after {
-      inset: -8px -2px -8px -6px;
+      inset: -8px -3px -8px -6px;
     }
     /* 追加(1.2.0 の見直し QH-5): 列フィルターの中の小さい的(節の「クリア」・日付のプリセット・日付のツリーの開閉・日付の
        入力欄のカレンダーのボタンとカレンダーの日 / 前後の月)と、ツールパネルの列の表示の切り替えも大きくします。 */

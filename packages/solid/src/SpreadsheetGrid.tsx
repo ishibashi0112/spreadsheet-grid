@@ -3052,6 +3052,7 @@ function GridShellBody<T extends object>(
     enableRowSelection: enableRowSelection(),
     onGutterRowSelect: rowSelectionCommands.handleGutterRowSelect,
     onGutterRowSelectDrag: rowSelectionCommands.handleGutterRowSelectDrag,
+    resolveGutterRowKey: rowSelectionCommands.resolveGutterRowKey,
   }), 'render', 'pointer');
 
   // ── 元に戻す(履歴) ──

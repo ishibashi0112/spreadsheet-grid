@@ -91,6 +91,8 @@ export type RowSelectionCommands<T extends object> = {
   pendingRowSelection: () => RowSelectionState | null;
   handleGutterRowSelect: (viewIndex: number, opts: { shiftKey: boolean }) => void;
   handleGutterRowSelectDrag: (viewIndex: number) => void;
+  // 追加(2.12.0): その行のキー(離したときに同じ行かを見る。controllers/pointerInteractionsController)。
+  resolveGutterRowKey: (viewIndex: number) => GridRowKey | undefined;
   handleToggleSelectAllRows: () => void;
   // 追加(2.12.0 / WCAG 2.1.1): キーで行のチェックを付け外しします(行ごと選んで Space。controllers/keyboardController)。
   //   'all' は見出しのチェックと同じ、行の範囲は「すべて付いていれば外す、そうでなければすべて付ける」です。single は今の行を
@@ -204,6 +206,11 @@ export const createRowSelectionCommands = <T extends object,>(): RowSelectionCom
       return;
     }
     commitRowSelection(selectRowRange(resolveRowKeysBetween(rowModel, anchorIndex, viewIndex)));
+  };
+
+  const resolveGutterRowKey = (pageIndex: number): GridRowKey | undefined => {
+    const { rowModel, rowOffset = 0 } = requireArgs();
+    return rowModel.getRowKey(pageIndex + rowOffset) ?? undefined;
   };
 
   const resolveToggledAllRows = (): RowSelectionState => {
@@ -355,6 +362,7 @@ export const createRowSelectionCommands = <T extends object,>(): RowSelectionCom
     pendingRowSelection: () => pending,
     handleGutterRowSelect,
     handleGutterRowSelectDrag,
+    resolveGutterRowKey,
     handleToggleSelectAllRows,
     toggleChecks,
   };

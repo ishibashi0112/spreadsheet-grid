@@ -1,6 +1,7 @@
 // 追加(2026-12-31 / アクセシビリティ): 画面に出ている押せる所の大きさを測る(WCAG 2.2 の 2.5.8「ターゲットのサイズ(最低限)」)。
 //   押せる所は 24×24px 以上か、足りないなら中心に置いた直径 24px の円がほかの押せる所(と、足りないほかの所の円)に重ならないこと。
-//   入れ子(セルの中のボタンなど)は、外側の大きな押せる所とは重なって当たり前なので、外側は数えずに隣どうしだけを見る。
+//   入れ子(セルの中のボタンなど)は、外側の押せる所と重なって当たり前なので、中心から上下左右 11.5px の所を押してもその部品に当たるかを見る
+//   (見えない ::after で広げた分も数える)。行番号のセルと左上の角の中のチェックは、セルのどこを押しても同じ働きなので数えない。
 //   t-contrast.mjs の画面をそのまま使う(LAYOUT=1)。
 const TARGETS = [
   'button', 'a[href]', 'input', 'select', 'textarea', 'summary', '[tabindex="0"]',
@@ -71,10 +72,29 @@ export async function measureTargets(page) {
       const hit = document.elementFromPoint(x, y);
       return hit !== null && (o.el.contains(hit) || hit.closest('label')?.contains(o.el) === true);
     };
+    // 上に浮いた別の画面(保存の失敗のバーなど)に隠れた分は数えない(その画面を閉じるかスクロールすれば押せる)。
+    const holds = (el, outer) => {
+      const r = el.getBoundingClientRect();
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      return [[-11.5, 0], [11.5, 0], [0, -11.5], [0, 11.5]].every(([dx, dy]) => {
+        const hit = document.elementFromPoint(x + dx, y + dy);
+        return hit !== null && (!outer.contains(hit) || el.contains(hit) || hit.closest('label')?.contains(el) === true);
+      });
+    };
+    const probe = (el) => {
+      const r = el.getBoundingClientRect();
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      return [['左', -11.5, 0], ['右', 11.5, 0], ['上', 0, -11.5], ['下', 0, 11.5]].map(([label, dx, dy]) => {
+        const hit = document.elementFromPoint(x + dx, y + dy);
+        return hit !== null && (el.contains(hit) || hit.closest('label')?.contains(el) === true) ? '' : `${label}: ${hit === null ? 'なし' : name(hit)}`;
+      }).filter((text) => text !== '').join('、');
+    };
     const bad = [];
     for (const t of small) {
       const clash = targets.find((o) => o !== t && !under(t, o) && !o.el.contains(t.el) && !t.el.contains(o.el) && ((near(t.cx, t.cy, o.area) && reachable(t, o)) || (small.includes(o) && Math.hypot(o.cx - t.cx, o.cy - t.cy) < 24 - 0.05)));
+      const nested = clash === undefined && t.el.closest('.ssg-row-header-cell, .ssg-corner-cell') === null && targets.some((o) => o !== t && o.el.contains(t.el) && !holds(t.el, o.el));
       const native = t.el.matches('input[type="checkbox"], input[type="radio"]') && getComputedStyle(t.el).appearance !== 'none';
+      if (nested) bad.push({ where: name(t.el), size: `${Math.round(t.w * 10) / 10}×${Math.round(t.h * 10) / 10}`, clash: `外側のセル(${probe(t.el)})`, native, label: (t.el.getAttribute('aria-label') ?? t.el.textContent ?? '').slice(0, 20) });
       if (clash !== undefined) bad.push({ where: name(t.el), size: `${Math.round(t.w * 10) / 10}×${Math.round(t.h * 10) / 10}`, clash: name(clash.el), native, label: (t.el.getAttribute('aria-label') ?? t.el.textContent ?? '').slice(0, 20) });
     }
     return { count: targets.length, small: small.length, bad };

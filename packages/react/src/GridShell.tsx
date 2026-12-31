@@ -3838,7 +3838,7 @@ export function useGridShell<T extends object>({
       dispatch,
     },
   );
-  const { handleGutterRowSelect, handleGutterRowSelectDrag, handleToggleSelectAllRows } =
+  const { handleGutterRowSelect, handleGutterRowSelectDrag, resolveGutterRowKey, handleToggleSelectAllRows } =
     rowSelectionCommands;
 
   // ── セル操作の通知(G-1)─────────────────────────────
@@ -3955,6 +3955,7 @@ export function useGridShell<T extends object>({
     enableRowSelection,
     onGutterRowSelect: handleGutterRowSelect,
     onGutterRowSelectDrag: handleGutterRowSelectDrag,
+    resolveGutterRowKey,
   });
 
   // ── undo/redo 復元先セルのスクロール追従 ───────────────

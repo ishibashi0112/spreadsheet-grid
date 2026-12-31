@@ -175,7 +175,7 @@ const WIDE = { width: 1600, height: 900 };
 part('ふつうの表', 'basic', { query: 'n=60', viewport: WIDE }, async (page) => {
   await setPropsIn(page, () => {
     window.__setRows(window.__rows().map((row, i) => (i === 3 ? { ...row, name: '', qty: -5 } : row)));
-    return window.__setProps({ rowSelection: 'multiple', showRowCheckboxes: true, totalRow: true, fillHandle: true, hoverHighlight: 'cross', pinnedTopRows: [{ ...window.__rows()[0], name: '固定の行' }], pinnedBottomRows: [{ ...window.__rows()[1], name: '下の固定の行' }] });
+    return window.__setProps({ rowSelection: 'multiple', totalRow: true, fillHandle: true, hoverHighlight: 'cross', pinnedTopRows: [{ ...window.__rows()[0], name: '固定の行' }], pinnedBottomRows: [{ ...window.__rows()[1], name: '下の固定の行' }] });
   });
   await select(page, 2, 'name', 5, 'category');
   await hover(page, 7, 'name');
@@ -190,7 +190,7 @@ part('ふつうの表', 'basic', { query: 'n=60', viewport: WIDE }, async (page)
 part('読み取り専用', 'basic', { query: 'n=60', viewport: WIDE }, async (page) => {
   await setPropsIn(page, () => {
     window.__setColumns(window.__columns().map((c) => (['name', 'price', 'date', 'category'].includes(c.key) ? { ...c, editable: false } : c)));
-    return window.__setProps({ dimReadOnlyCells: true, hoverHighlight: 'cross', highlightReadOnly: true });
+    return window.__setProps({ dimReadOnlyCells: true, hoverHighlight: 'cross' });
   });
   await select(page, 2, 'name', 5, 'category');
   await hover(page, 7, 'name');

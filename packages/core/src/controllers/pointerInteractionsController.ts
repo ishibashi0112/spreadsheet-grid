@@ -115,6 +115,9 @@ export type PointerInteractionsArgs<T extends object> = {
   enableRowSelection: boolean;
   onGutterRowSelect: (viewIndex: number, opts: { shiftKey: boolean }) => void;
   onGutterRowSelectDrag: (viewIndex: number) => void;
+  // 追加(2.12.0 / WCAG 2.5.2): その行のキー。行のチェックは離したときに変えるので、押している間に行が動いて別の行になっていたら
+  //   何もしません。省略は比べません。
+  resolveGutterRowKey?: ((viewIndex: number) => unknown) | undefined;
   // 変更(G-1): ダブルクリック元のイベント(mouse = dblclick / touch = ダブルタップを離した pointerup)も渡します
   //   (onCellDoubleClick の params.event)。
   onCellDoubleClickRef: ReadonlyRef<(cell: CellCoord, event: MouseEvent) => void>;
@@ -177,6 +180,9 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
   let listenersAttached = false;
   let rowSelectionDragging = false;
   let pendingTouchTap: PendingTouchTap | null = null;
+  // 追加(2.12.0 / WCAG 2.5.2): 押しただけではまだ効かせない操作(行のチェックと、見出しの Shift+クリックの並べ替え)。同じ所で
+  //   離したら効かせ、ほかへ外して離したら何もしません(押し間違えたときにやめられる)。
+  let pendingPress: { pointerId: number; zone: Element | null; commit: () => void; rowIndex: number | null } | null = null;
   // 追加(2.12.0 / WCAG 2.5.7): 範囲の終わりを押すのを待っている間の、始めたときの選択(待っていなければ undefined)。選択が
   //   別のものに変わったか、表の外を押したら待つのを終えます。待っている間は器に印を付けます(style.css がポインタの形を変える)。
   let rangePickSelection: GridSelection | undefined;
@@ -448,6 +454,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     rowSelectionDragging = false;
     columnGroupSpan = null;
     handleDrag = null;
+    pendingPress = null;
     args.dispatch(gridActions.endSelection());
     args.dispatch(gridActions.endColumnResize());
   };
@@ -487,6 +494,25 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       args.dispatch(gridActions.updateColumnResize(clientX));
     }
   };
+  // 離した要素が分からない(テストで window に送ったイベントなど)ときは、同じ所で離したことにします。
+  const isInsidePressZone = (zone: Element | null, event: PointerEvent): boolean => {
+    const path = event.composedPath();
+    return zone === null || !(path[0] instanceof Element) || path.includes(zone);
+  };
+  const pressZoneOf = (event: GridPointerEventLike): Element | null =>
+    event.target instanceof Element ? event.target.closest('.ssg-row-header-cell, .ssg-header-cell') : null;
+  // 行のチェックを引いてほかの行へ移ったら、押した行のチェックをそこで効かせてから広げます。
+  const dragGutterRowSelection = (rowIndex: number) => {
+    const press = pendingPress;
+    if (press !== null) {
+      if (press.rowIndex === rowIndex) {
+        return;
+      }
+      pendingPress = null;
+      press.commit();
+    }
+    args?.onGutterRowSelectDrag(rowIndex);
+  };
   const handleWindowPointerUp = (event: PointerEvent) => {
     if (isOtherPointerOfHandleDrag(event)) {
       return;
@@ -501,6 +527,11 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       ) {
         commitTouchTap(pending, event);
       }
+    }
+    const press = pendingPress;
+    pendingPress = null;
+    if (press !== null && press.pointerId === event.pointerId && isInsidePressZone(press.zone, event)) {
+      press.commit();
     }
     endAllDrags();
   };
@@ -625,7 +656,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
         gutterAutoScrollFrame = null;
         return;
       }
-      const { scrollContainerRef, pointerClientRef, onGutterRowSelectDrag } = args;
+      const { scrollContainerRef, pointerClientRef } = args;
       const scrollElement = scrollContainerRef.current;
       const pointer = pointerClientRef.current;
       if (!scrollElement || !pointer) {
@@ -661,7 +692,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
         scrollElement.scrollTo({ top: nextScrollTop, left: scrollElement.scrollLeft, behavior: 'auto' });
         const cell = getCellCoordFromClientPoint(pointer.x, pointer.y);
         if (cell) {
-          onGutterRowSelectDrag(cell.row);
+          dragGutterRowSelection(cell.row);
         }
       }
       gutterAutoScrollFrame = requestAnimationFrame(tick);
@@ -817,7 +848,18 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     if (args.enableRowSelection) {
       rowSelectionDragging = true;
-      args.onGutterRowSelect(rowIndex, { shiftKey: takeRangePick() || event.shiftKey });
+      const shiftKey = takeRangePick() || event.shiftKey;
+      const rowKey = args.resolveGutterRowKey?.(rowIndex);
+      pendingPress = {
+        pointerId: event.pointerId,
+        zone: pressZoneOf(event),
+        rowIndex,
+        commit: () => {
+          if (args !== null && Object.is(args.resolveGutterRowKey?.(rowIndex), rowKey)) {
+            args.onGutterRowSelect(rowIndex, { shiftKey });
+          }
+        },
+      };
       startGutterRowSelectionAutoScroll();
       return;
     }
@@ -841,7 +883,7 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     if (rowSelectionDragging) {
       args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
-      args.onGutterRowSelectDrag(rowIndex);
+      dragGutterRowSelection(rowIndex);
       return;
     }
     const current = dragState();
@@ -850,6 +892,16 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
     args.dispatch(gridActions.updateRowSelection(rowIndex));
+  };
+
+  const toggleSortLevel = (columnKey: string) => {
+    if (args === null) {
+      return;
+    }
+    const current = readLiveUiState(args).sort;
+    const existingDir = current.find((entry) => entry.columnKey === columnKey)?.direction;
+    const next = nextSortEntries(current, columnKey, existingDir ? 'desc' : 'asc', true);
+    args.dispatch(next.length === 0 ? gridActions.clearSort() : gridActions.setSort(next));
   };
 
   const handleColumnHeaderPointerDown = (colIndex: number, event: GridPointerEventLike) => {
@@ -863,11 +915,12 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     if (event.shiftKey && args.enableSorting) {
       const column = args.orderedColumns[colIndex];
       if (column && !isSyntheticColumnKey(column.key)) {
-        const current = readLiveUiState(args).sort;
-        const existingDir = current.find((entry) => entry.columnKey === column.key)?.direction;
-        const direction: 'asc' | 'desc' = existingDir ? 'desc' : 'asc';
-        const next = nextSortEntries(current, column.key, direction, true);
-        args.dispatch(next.length === 0 ? gridActions.clearSort() : gridActions.setSort(next));
+        pendingPress = {
+          pointerId: event.pointerId,
+          zone: pressZoneOf(event),
+          rowIndex: null,
+          commit: () => toggleSortLevel(column.key),
+        };
       }
       return;
     }

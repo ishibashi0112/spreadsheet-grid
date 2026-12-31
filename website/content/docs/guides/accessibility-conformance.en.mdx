@@ -5,7 +5,7 @@ description: How SpreadsheetGrid meets each WCAG 2.2 level A and AA success crit
 
 This page lists the result of checking the grid against each of the 55 success criteria of WCAG 2.2 levels A and AA. The goal is to meet every criterion that the grid is responsible for. How to use the grid and what your app needs to do are in [Accessibility](/en/docs/guides/accessibility).
 
-- **Scope**: SpreadsheetGrid 2.12.0 (React and Solid versions) with the standard CSS and parts, and the four bundled themes
+- **Scope**: SpreadsheetGrid 2.12.0 (React and Solid versions) with the standard CSS and parts. Where the four bundled themes differ is listed in [a separate section](#the-four-bundled-themes)
 - **Standard**: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) levels A and AA
 - **Date**: December 31, 2026
 - **Evaluated by**: the developers (a self-assessment; there is no third-party certification or audit)
@@ -16,12 +16,14 @@ A grid that meets the criteria does not make the whole page conform to WCAG. Hea
 
 | Result | A | AA | Total |
 | --- | --- | --- | --- |
-| Meets | 20 | 16 | 36 |
+| Meets | 20 | 15 | 35 |
+| Meets when enabled | 0 | 1 | 1 |
 | Your app | 4 | 4 | 8 |
 | Not applicable | 7 | 4 | 11 |
 | Total | 31 | 24 | 55 |
 
 - **Meets**: the grid meets the criterion when used as is.
+- **Meets when enabled**: the grid meets the criterion once you turn on the one setting named in the notes.
 - **Your app**: a page-level or site-level criterion, or one decided by how your app is set up.
 - **Not applicable**: the grid has nothing the criterion applies to.
 
@@ -48,18 +50,18 @@ It has not been tested with users with disabilities.
 | 1.3.3 Sensory Characteristics | Meets | No instruction relies only on shape or position. |
 | 1.4.1 Use of Color | Meets | Invalid cells, unsaved changes, notes and diffs use marks and text besides color. When you add color with `cellClassName` and the like, add text for its meaning. |
 | 1.4.2 Audio Control | Not applicable | The grid plays no sound. |
-| 2.1.1 Keyboard | Meets | Everything you can do with a mouse has a keyboard way ([list](/en/docs/guides/accessibility#pointer-actions-from-the-keyboard)). |
+| 2.1.1 Keyboard | Meets | Everything you can do with a mouse has a keyboard way ([list](/en/docs/guides/accessibility#pointer-actions-from-the-keyboard)). In tables with `fillHandle`, also show the standard context menu (`enableContextMenu="standard"`) so series can be filled from the keyboard. |
 | 2.1.2 No Keyboard Trap | Meets | `Tab` on the last column and `Shift+Tab` on the first column leave the grid. `Escape` closes popups. |
 | 2.1.4 Character Key Shortcuts | Meets | Character keys are used only to start typing into a cell while the grid has focus. |
 | 2.2.1 Timing Adjustable | Meets | No operation has a time limit. Short notices near a cell disappear after a few seconds and are also sent to screen readers. |
-| 2.2.2 Pause, Stop, Hide | Meets | Only the dashed line around a copied range and the loading bar keep moving. `Escape` removes the dashed line; `motion="off"` or the OS "reduce motion" setting stops it. |
+| 2.2.2 Pause, Stop, Hide | Meets | Only the dashed line around a copied range and the loading and saving marks (line, gray bars, spinner) keep moving. `Escape` removes the dashed line, and the other marks disappear when loading or saving ends. `motion="off"` or the OS "reduce motion" setting stops all of them. |
 | 2.3.1 Three Flashes or Below Threshold | Meets | The flash of changed cells (`highlightChanges`) is limited to three times per second for a cell. |
 | 2.4.1 Bypass Blocks | Your app | A page-level criterion. One `Tab` passes the grid. |
 | 2.4.2 Page Titled | Your app | A page-level criterion. |
 | 2.4.3 Focus Order | Meets | Focus moves in the visible order, and closing a menu or panel returns it to where it was opened. |
 | 2.4.4 Link Purpose (In Context) | Not applicable | The grid draws no links. Your app decides the text of links placed in `renderCell`. |
 | 2.5.1 Pointer Gestures | Meets | Swipes (swipe right to go back in the [card view](/en/docs/guides/cards)) also have a button. |
-| 2.5.2 Pointer Cancellation | Meets | Buttons and menu items act on release. Selecting a cell starts on press, but changes no value and can be redone. `Escape` cancels a drag. |
+| 2.5.2 Pointer Cancellation | Meets | Buttons, menu items, sorting and row checkboxes act on release, and releasing outside the place you pressed does nothing. Selecting cells, rows and columns starts on press so that you can keep dragging, but it changes no value and can be redone. `Escape` cancels a drag. |
 | 2.5.3 Label in Name | Meets | The accessible name of a button with visible text contains that text. |
 | 2.5.4 Motion Actuation | Not applicable | No function uses device motion. |
 | 3.1.1 Language of Page | Your app | A page-level criterion (`<html lang>`). |
@@ -79,19 +81,19 @@ It has not been tested with users with disabilities.
 | 1.2.5 Audio Description (Prerecorded) | Not applicable | Same as above. |
 | 1.3.4 Orientation | Meets | Works in both portrait and landscape. |
 | 1.3.5 Identify Input Purpose | Not applicable | The grid has no fields that collect information about the user. |
-| 1.4.3 Contrast (Minimum) | Meets | With the default colors, text is at least 4.5:1 in light and dark. The four bundled themes match this except for text on the primary color, such as filled buttons, which uses the design system's own colors: the default blues of Mantine and HeroUI give 3.6:1 ([how to fix it](/en/docs/guides/design-systems#contrast)). Check it yourself when you override colors. |
+| 1.4.3 Contrast (Minimum) | Meets | Text is at least 4.5:1 in light and dark. Check it yourself when you override colors. |
 | 1.4.4 Resize Text | Meets | Works at 200% browser zoom. |
 | 1.4.5 Images of Text | Meets | Text is never drawn as an image. |
 | 1.4.10 Reflow | Meets | A data table needs two-dimensional scrolling, which this criterion exempts. Menus, panels and bars fit in 320px. For narrow screens there is also the [card view](/en/docs/guides/cards). |
-| 1.4.11 Non-text Contrast | Meets | Borders of inputs and checkboxes, the active cell outline and marks needed for operation are at least 3:1 (except Mantine's default blue in dark: 2.8:1 as an outline on the header). |
+| 1.4.11 Non-text Contrast | Meets | Borders of inputs and checkboxes, the active cell outline and marks needed for operation are at least 3:1. |
 | 1.4.12 Text Spacing | Meets | No text or function is lost with the spacing values of this criterion. Text that does not fit in a cell can be read in full with `Shift+F2` or `F2`. |
 | 1.4.13 Content on Hover or Focus | Meets | Tooltips can be dismissed with `Escape`, stay while you hover them, and do not disappear on their own. |
 | 2.4.5 Multiple Ways | Your app | A site-level criterion. |
 | 2.4.6 Headings and Labels | Meets | Inputs and buttons drawn by the grid have names that say what they are for. Your app decides column names (`title`). |
-| 2.4.7 Focus Visible | Meets | The active cell, menu items, buttons and inputs all show an outline. |
+| 2.4.7 Focus Visible | Meets | The active cell, menu items, buttons and inputs show an outline. The input of the find bar shows the text cursor. |
 | 2.4.11 Focus Not Obscured (Minimum) | Meets | When the active cell would be hidden by pinned columns, the header, the total row or the find bar, the grid scrolls it into view. |
-| 2.5.7 Dragging Movements | Meets | Selecting ranges, moving columns and rows, column widths and filling series can all be done from menus without dragging ([list](/en/docs/guides/accessibility#pointer-actions-from-the-keyboard)). |
-| 2.5.8 Target Size (Minimum) | Meets | Targets are at least 24 × 24px or spaced accordingly, and larger on touch devices. |
+| 2.5.7 Dragging Movements | Meets when enabled | Moving and resizing columns works from the column menu with clicks only, as is. Selecting ranges, moving rows and filling series work with clicks only when you show the standard context menu (`enableContextMenu="standard"`) ([list](/en/docs/guides/accessibility#pointer-actions-from-the-keyboard)). |
+| 2.5.8 Target Size (Minimum) | Meets | Targets are at least 24 × 24px or spaced accordingly. Small-looking parts such as expand marks and checkboxes also have a 24 × 24px clickable area. Targets are larger on touch devices. |
 | 3.1.2 Language of Parts | Your app | The grid's texts are Japanese by default. On an English page pass [`localeTextEn`](/en/docs/guides/localization) so they match the page. |
 | 3.2.3 Consistent Navigation | Your app | A site-level criterion. |
 | 3.2.4 Consistent Identification | Meets | Buttons and items with the same function use the same name and icon everywhere. |
@@ -100,13 +102,24 @@ It has not been tested with users with disabilities.
 | 3.3.8 Accessible Authentication (Minimum) | Not applicable | The grid has no authentication. |
 | 4.1.3 Status Messages | Meets | Results of filtering and sorting, find counts, page changes, cells skipped by paste and so on are announced without moving focus. |
 
+## The four bundled themes
+
+With the [themes](/en/docs/guides/design-systems) for Astryx, Mantine, HeroUI and shadcn/ui, two results differ from the tables above, because the primary color of the design system is used as is. All other results are the same.
+
+| Success criterion | Result | Notes |
+| --- | --- | --- |
+| 1.4.3 Contrast (Minimum) | Partly not met | With the default blues of Mantine and HeroUI, text on filled buttons and selected dates is 3.6:1. All other text is at least 4.5:1. |
+| 1.4.11 Non-text Contrast | Partly not met | With Mantine's default blue in dark, the outline on the header is 2.8:1. All other borders and marks are at least 3:1. |
+
+The default colors of Astryx and shadcn/ui meet both. To meet them with Mantine and HeroUI, use a darker primary color ([how to fix it](/en/docs/guides/design-systems#contrast)).
+
 ## Good to know
 
 These do not fail a criterion but affect how the grid feels to use.
 
 - In the calendar you move one day at a time with `Tab`, not with the arrow keys. You can also type the date into the input.
 - Inside the grid `Tab` moves to the next cell on the right and leaves the grid at the last column. To leave quickly, go to the last column (`End`) and press `Tab`.
-- In tables with [editable notes](/en/docs/guides/cell-notes), `Shift+F2` opens the note editor, so the tooltip with the value before a change appears only with a mouse. Screen readers get "Unsaved (was 120)".
+- `Shift+F2` shows the same text as hovering with a mouse (errors, the value before a change, the full text of a clipped cell) next to the cell. In tables with [editable notes](/en/docs/guides/cell-notes) it opens the note editor, which shows the same text inside.
 - Other limitations are in ["Known limitations" of Accessibility](/en/docs/guides/accessibility#known-limitations).
 
 If you find something that does not meet a criterion or is hard to use, please [open an issue on GitHub](https://github.com/ishibashi0112/spreadsheet-grid/issues).

@@ -150,22 +150,20 @@ function hideTooltip() {
   }
 }
 
+// 静的 data-ssg-tooltip があればその値を、無ければ overflow マーカーとみなし textContent を使います。
+//   追加(見直し): overflow マーカーに値があれば(合計行の「平均 482.1」のように表示を組み立てたセル)その値を使います。
+const readTooltipText = (target: Element): string =>
+  target.getAttribute(TOOLTIP_ATTRIBUTE) ||
+  target.getAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) ||
+  (target.textContent ?? '').trim();
+
 function showTooltipFor(target: Element) {
   // 修正(audit C-10): 表示待ちの間に対象が再描画で DOM から外れたら出しません(外れた要素の矩形は 0 で、
   //   画面左上に出て pointerout も来ないまま残るため)。
   if (!target.isConnected) {
     return;
   }
-  // 静的 data-ssg-tooltip があればその値を、無ければ overflow マーカーとみなし textContent を使います。
-  //   追加(見直し): overflow マーカーに値があれば(合計行の「平均 482.1」のように表示を組み立てたセル)その値を使います。
-  const staticText = target.getAttribute(TOOLTIP_ATTRIBUTE);
-  const overflowText = target.getAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE);
-  const text =
-    staticText !== null && staticText !== ''
-      ? staticText
-      : overflowText !== null && overflowText !== ''
-        ? overflowText
-        : (target.textContent ?? '').trim();
+  const text = readTooltipText(target);
   if (text === '') {
     return;
   }
@@ -525,6 +523,34 @@ export function revealTooltip(target: Element): void {
   }
 }
 
+// セルのツールチップの要素。セルの文言(エラー・メモ・未保存)が先で、無ければ、切れている文字のマーカー(セルか、その中の名前や
+//   チップ)。
+const findCellTooltipTarget = (cell: Element): Element | undefined =>
+  [cell, ...Array.from(cell.querySelectorAll(TOOLTIP_SELECTOR))].find((element) =>
+    element.hasAttribute(TOOLTIP_ATTRIBUTE)
+      ? element.getAttribute(TOOLTIP_ATTRIBUTE) !== ''
+      : element.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) && isClipped(element),
+  );
+
+// 追加(2.12.0 / アクセシビリティ): セルのツールチップの文のうち、画面で書いたメモの文を除いたもの(検査のメッセージ・列のメモ・
+//   変更前の値。どれも無ければ切れている文字の全文)。Shift+F2 でメモの画面が開く表では、ツールチップの代わりにメモの画面に出します。
+export function readCellTooltipBesideNote(cell: Element, note: string): string {
+  const own = (cell.getAttribute(TOOLTIP_ATTRIBUTE) ?? '').split('\n');
+  const noteLines = note === '' ? [] : note.split('\n');
+  const start = noteLines.length === 0 ? -1 : own.findIndex((_, index) => noteLines.every((line, i) => own[index + i] === line));
+  if (start >= 0) {
+    own.splice(start, noteLines.length);
+  }
+  const rest = own.join('\n').trim();
+  if (rest !== '') {
+    return rest;
+  }
+  const clipped = [cell, ...Array.from(cell.querySelectorAll(TOOLTIP_SELECTOR))].find(
+    (element) => element.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) && isClipped(element),
+  );
+  return clipped === undefined ? '' : clipped.getAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) || (clipped.textContent ?? '').trim();
+}
+
 // 追加(2.12.0 / アクセシビリティ): アクティブセルのツールチップをキー(Shift+F2)で出します。マウスを乗せたときと同じ文(メモ・
 //   変更前の値・切れている文字の全文)で、乗せなくても読めるように(WCAG 2.1.1)。出す文が無ければ false です。
 //   消え方は検査 NG のツールチップと同じ(ほかのセルへ移る・押す・スクロール・Escape・グリッドの外へ出る)。
@@ -535,12 +561,7 @@ export function revealActiveCellTooltip(node: Element): boolean {
   if (refCount === 0 || cell === null) {
     return false;
   }
-  // セルの文言(エラー・メモ・未保存)が先。無ければ、切れている文字のマーカー(セルか、その中の名前やチップ)。
-  const target = [cell, ...Array.from(cell.querySelectorAll(TOOLTIP_SELECTOR))].find((element) =>
-    element.hasAttribute(TOOLTIP_ATTRIBUTE)
-      ? element.getAttribute(TOOLTIP_ATTRIBUTE) !== ''
-      : element.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) && isClipped(element),
-  );
+  const target = findCellTooltipTarget(cell);
   if (target === undefined) {
     return false;
   }
