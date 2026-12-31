@@ -13,8 +13,18 @@
 
 ## 未リリース
 
+### 追加
+
+- トークン `--ssg-input-border` を足しました。入力欄と選ぶ欄の枠の色です(上部バーの検索の欄・見出しのフィルター欄・フィルターの画面・検索バー・メモなど)。
+
 ### 変更
 
+- **既定の色を、アクセシビリティの基準(WCAG 2.2 の AA)の濃さに合わせました。** 控えめな文字(読み取り専用の列・件数・空の表示・入力欄の案内の文字など)は 4.5:1 以上、入力欄とチェックボックスの枠・並べ替えの矢印・掴み手・メモの印は 3:1 以上です。ライトとダークの両方で、選択範囲や行のホバーの上でも届きます。何も書かなくても効きます。
+  - 変わったトークンの既定値は `--ssg-readonly-text` / `--ssg-glyph` / `--ssg-glyph-faint` / `--ssg-checkbox-border` / `--ssg-panel-text-muted` / `--ssg-panel-text-faint` / `--ssg-panel-text-disabled` / `--ssg-danger` / `--ssg-invalid` / `--ssg-save-ok` / `--ssg-note-indicator` と、ダークの `--ssg-panel-text-sub` / `--ssg-invalid-contrast` / `--ssg-save-ok-contrast` / `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg` です。自分で上書きした値はそのまま効きます。
+  - 並べ替えの矢印・「今日」のボタン・ツールパネルの番号などのアクセント色の文字は、`--ssg-accent-strong`(パネルの中は `--ssg-panel-accent-text`)で描きます。
+  - 非表示の列の条件のチップは、薄くする代わりに点線の枠と塗りなしで見分けます。
+  - デザインシステムのテーマ(`themes/*.css`)も、文字と枠を同じ濃さになるように決めます。主の色で塗ったボタンの上の文字は、デザインシステムの組み合わせのままです。
+  - 前の色に戻す値は、ガイドの「[テーマ](https://spreadsheet-grid.dev/docs/guides/theming#コントラスト)」にあります。
 - 同梱の Agent Skill(React 版と Solid 版)に、見た目と部品の選び方を書きました。特別な理由が無い限り既定の見た目と部品をそのまま使い、デザインの要件などがあるときは必要な所を柔軟に変えます(トークン・デザインシステムのテーマ・`render…`・`style.base.css`)。AI コーディングツールの選び方がそろうようにするためです。
 
 ## 2.11.0 — 2026-12-29

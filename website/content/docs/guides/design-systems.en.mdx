@@ -148,6 +148,12 @@ It uses the color variables shadcn/ui's init writes in `globals.css` (`--backgro
 @import '@ishibashi0112/spreadsheet-grid/themes/shadcn.css' layer(components);
 ```
 
+## Contrast
+
+When a theme derives text colors from the design system's colors, it moves them to a readable contrast (4.5:1 or more, WCAG 2.2 AA) (since 2.12.0). For example, Mantine's `dimmed` is 3.3:1 on white, so subdued text becomes a color moved a little toward the body text. The borders of inputs and checkboxes are 3:1 or more.
+
+Pairs of "the primary color and the text on it", such as filled buttons and selected dates, are used exactly as the design system decides. The default blues of Mantine and HeroUI have a contrast of 3.6:1 with the text on them, which doesn't reach 4.5:1. Mantine's default blue in dark is also 2.8:1 as a border on the header background. For screens that must meet the standard, choose a different primary color on the design system's side (Mantine's `primaryColor` / `primaryShade` and so on).
+
 ## Other design systems, or Tailwind CSS alone
 
 With Tailwind CSS alone there are no color variables, so write the grid's tokens (`--ssg-*`) directly. You can paste the CSS made in the [theme builder](/en/theme-builder) as is. For the list of tokens, see [Theming and styling](/en/docs/guides/theming).

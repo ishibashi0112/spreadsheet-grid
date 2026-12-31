@@ -61,7 +61,7 @@ The list of roles and attributes per element is in ["Accessibility" in Spreadshe
 
 - **Reduce motion**: the default `motion="auto"` stops animations when the OS / browser "reduce motion" setting (`prefers-reduced-motion: reduce`) is on. To always stop them, use `motion="off"` ([Motion](/en/docs/guides/motion)).
 - **High contrast**: where the browser replaces colors with system colors (`forced-colors: active`), such as Windows high contrast, parts that relied on color alone (invalid cells, note marks, unsaved marks, conditional format chips) are drawn with borders and symbols ([Theming](/en/docs/guides/theming#high-contrast-forced-colors)).
-- **Contrast**: among the default colors, secondary text such as in the tool panel doesn't reach WCAG AA's 4.5:1 (conditional format chips have been 5:1 or more in all 5 colors since 1.3.0). Token values to override to meet the standard are in ["Raising contrast" in Theming](/en/docs/guides/theming#raising-contrast).
+- **Contrast**: in the default colors, both light and dark, text is 4.5:1 or more, and the borders of inputs and checkboxes and the marks needed for operation are 3:1 or more (WCAG 2.2 AA; since 2.12.0). For checking colors you override, see ["Contrast" in Theming](/en/docs/guides/theming#contrast). In the [design system themes](/en/docs/guides/design-systems#contrast), text colors are derived from the design system's colors to reach the same contrast.
 - **Row height and padding**: change row height and padding with `density` (`'compact'` / `'standard'` / `'comfortable'`) and `rowHeight`. Make them roomier on screens where ease of pressing comes first.
 
 ## What to take care of in your app

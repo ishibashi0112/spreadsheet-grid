@@ -580,7 +580,7 @@ Contract and notes:
 - Keep `validate` **pure and light**. For mark display it is evaluated on every render for every visible cell being drawn (only columns with validate) (the same cost class as the `cellClassName` function).
 - The validation context is `{ value, row, column }` (`row` is the row before the write; view indexes aren't passed because they are unstable under sorting / filtering).
 - For a check of everything before saving, use the handle's `getInvalidCells()` (see "Imperative API").
-- The colors of the invalid display can be adjusted with the tokens `--ssg-invalid` / `--ssg-invalid-bg` (light / dark supported). The text color of the error bubble is `--ssg-invalid-contrast` (default `#ffffff`).
+- The colors of the invalid display can be adjusted with the tokens `--ssg-invalid` / `--ssg-invalid-bg` (light / dark supported). The text color of the error bubble is `--ssg-invalid-contrast` (default: light `#ffffff` / dark `#141517`).
 - When the same cell has a note (`cellNote`), the error's 6px triangle sits on top of the note's 10px triangle (see "Cell notes (`cellNote`)").
 
 #### Controlling when marks show (showValidationMarks)
@@ -681,7 +681,7 @@ const columns: GridColumn<Part>[] = [
 ```
 
 - **Return value**: a string means a note (`\n` breaks lines). `undefined` / `null` / an empty string (only whitespace) means no note. `ctx` is `CellStyleContext<T>`, the same as the function form of `cellClassName` (`row` / `rowIndex` / `sourceRowIndex` / `rowKey` / `colIndex` / `value` / `column` / `isActive` / `isSelected` / `isEditing` / `readOnly`).
-- **Mark**: a 10px triangle at the top right of the cell (default color light `#f59e0b` / dark `#fbbf24`). Change the color with the token `--ssg-note-indicator`. Cells with a note get the public contract class `.ssg-body-cell--has-note` (the mark is `::before`; to change its shape, override `.ssg-body-cell.ssg-body-cell--has-note::before`).
+- **Mark**: a 10px triangle at the top right of the cell (default color light `#c96a04` / dark `#fbbf24`). Change the color with the token `--ssg-note-indicator`. Cells with a note get the public contract class `.ssg-body-cell--has-note` (the mark is `::before`; to change its shape, override `.ssg-body-cell.ssg-body-cell--has-note::before`).
 - **On a cell with an input error too**: the error's 6px red triangle (`::after`) sits on top of the note's triangle, so both show as a double triangle. The tooltip is "error message → line break → note". While `showValidationMarks={false}`, only the note shows.
 - **Tooltip**: shown with the grid's existing custom tooltip (`data-ssg-tooltip`; see "Tooltips"). It shows on hover (with the existing delay). The note also goes into the cell's `aria-description`, and assistive technology reads it as the active cell's description (1.0.1). On cells with a note, the note takes priority over the full-text tooltip for truncated text (`showCellOverflowTooltip`).
 - **Output**: not output to CSV / TSV (copy) (display-only information). Included in `notes` of `getExportData({ includeNotes: true })` (since 1.18.0; joined with notes written on screen (`cellNotes`) by a line break. Up to 1.17 it wasn't in `getExportData` either).
