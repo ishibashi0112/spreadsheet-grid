@@ -45,6 +45,7 @@ export const createIdleColumnDrag: CreateColumnHeaderDragController = () => ({
   ...idle,
   onColumnDragHandlePointerDown: (_column, event) => holdColumnGrip(event),
   onColumnGroupDragHandlePointerDown: (_group, _pane, event) => holdColumnGrip(event),
+  moveColumnStep: () => null,
   applyReorderSettle: noop,
 });
 

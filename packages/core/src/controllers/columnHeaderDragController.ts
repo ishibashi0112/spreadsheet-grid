@@ -35,6 +35,7 @@ import {
   type AutoScrollGate,
 } from '../logic/autoScrollGeometry';
 import { resolveElementScale } from '../logic/elementScale';
+import { resolveColumnStepMove, type ColumnStepDirection } from '../logic/columnStepMove';
 import { isInsideDetailCardOf, isSyntheticColumnKey } from '../logic/detailRow';
 import { beginEscapeCancelableDrag } from './escapeClaimController';
 import { applySlotToElement } from '../logic/slotDom';
@@ -251,6 +252,9 @@ export type ColumnHeaderDragController<T extends object> = {
   onColumnDragHandlePointerDown: (column: GridColumn<T>, event: ColumnDragHandlePointerEvent) => void;
   // 追加(1.6.0 / 列見出しの多段化): グループの見出しの掴み手(pane = 押したセルのペイン。そのペインにあるグループの列を動かす)。
   onColumnGroupDragHandlePointerDown: (groupKey: string, pane: ColumnPane, event: ColumnDragHandlePointerEvent) => void;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに 1 つ隣へ動かします(groupKey を渡すとグループごと)。動かした後の列の番号(0 から。行番号の
+  //   列は数えない)を返し、動かせなければ null。
+  moveColumnStep: (columnKey: string, direction: ColumnStepDirection, groupKey?: string | undefined) => number | null;
   // 並べ替え確定後(commit 済みの DOM、paint 前)に呼ぶ settle アニメ発火関数(armed 時のみ動作)。
   applyReorderSettle: () => void;
   dispose: () => void;
@@ -1281,10 +1285,14 @@ export const createColumnHeaderDragController = <T extends object,>(): ColumnHea
     const pinOverride = new Map<string, GridColumnPinned | undefined>(
       group !== null && item !== null ? [...item.keys].map((key) => [key, pinned] as const) : [[draggedKey, pinned]],
     );
-    const pending = settlePending;
     applyColumnOrderAndPin(keys, pinOverride);
-    // 追加(1.0 前の最終チェック FC-31): 予約は確定の直後の 1 回だけ有効にします。利用側が columns を差し替えない(断る /
-    //   後から反映する)と予約が残り、後の無関係な列の変化(幅の変更等)で古い位置から滑っていた。
+    releaseUnusedSettle();
+  };
+
+  // 追加(1.0 前の最終チェック FC-31): 滑り込みの予約は確定の直後の 1 回だけ有効にします。利用側が columns を差し替えない(断る /
+  //   後から反映する)と予約が残り、後の無関係な列の変化(幅の変更等)で古い位置から滑っていた。
+  const releaseUnusedSettle = () => {
+    const pending = settlePending;
     if (pending !== null) {
       requestAnimationFrame(() => {
         if (settlePending === pending) {
@@ -1515,10 +1523,24 @@ export const createColumnHeaderDragController = <T extends object,>(): ColumnHea
     beginDrag({ ...representative, title }, event, { groupKey, pane, item });
   };
 
+  // 追加(2.12.0 / アクセシビリティ): 引かずに 1 つ隣へ動かす(列メニューの「左へ移動」「右へ移動」と Alt+Shift+← / →)。
+  //   groupKey を渡すとそのペインのグループごと。同じペインの並べ替えなので、離したときと同じ滑り込みを付けます。
+  const moveColumnStep = (columnKey: string, direction: ColumnStepDirection, groupKey?: string | undefined): number | null => {
+    if (args === null || draggingKey !== null) return null;
+    const { applyColumnOrderAndPin, scrollContainerRef } = args;
+    const move = args.enabled ? resolveColumnStepMove(args, columnKey, direction, groupKey) : null;
+    if (move === null) return null;
+    settlePending = isMotionOff(scrollContainerRef.current) ? null : captureColumnLefts(scrollContainerRef.current);
+    applyColumnOrderAndPin(move.keys);
+    releaseUnusedSettle();
+    return move.index;
+  };
+
   return {
     update: (next) => {
       args = next;
     },
+    moveColumnStep,
     onColumnDragHandlePointerDown,
     onColumnGroupDragHandlePointerDown,
     applyReorderSettle,
