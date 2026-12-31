@@ -3,7 +3,7 @@ title: Loading only the features you use, later (/lazy)
 description: Keep the full build's way of writing while the grid loads only the features its props use, cutting the JS loaded first to about half
 ---
 
-`SpreadsheetGrid` includes every feature, and its initial JS is about 320KB (gzip). The `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` keeps the same props, `ref` handle and types as the full build, and the grid itself loads later only the code of the features its props use. Code for features you don't use isn't loaded.
+`SpreadsheetGrid` includes every feature, and its initial JS is about 329KB (gzip). The `SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lazy` keeps the same props, `ref` handle and types as the full build, and the grid itself loads later only the code of the features its props use. Code for features you don't use isn't loaded.
 
 To move from the full build, you only change the import line.
 
@@ -40,14 +40,14 @@ Choosing a feature passes its prop. The list below shows, per feature, the JS fi
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| Full build (`SpreadsheetGrid`) | about 320KB |
-| `SpreadsheetGrid` from `/lazy` (loaded before the table appears, for a table that uses no features affecting the first render) | about 169KB |
-| `/lite` + `standardFeatures` (for reference) | about 176KB |
-| `/lite` with no features (for reference) | about 142KB |
+| Full build (`SpreadsheetGrid`) | about 329KB |
+| `SpreadsheetGrid` from `/lazy` (loaded before the table appears, for a table that uses no features affecting the first render) | about 173KB |
+| `/lite` + `standardFeatures` (for reference) | about 182KB |
+| `/lite` with no features (for reference) | about 146KB |
 
-Measured with esbuild, minified, with React externalized. Comparing the full build and `/lazy` per bundler: Vite 8 about 301 → about 158KB, webpack 5 about 307 → about 162KB, Next.js 16's Turbopack about 324 → about 167KB. The Solid version goes from about 348KB for the full build to about 184KB (solid-js not included).
+Measured with esbuild, minified, with React externalized. Comparing the full build and `/lazy` per bundler: Vite 8 about 301 → about 158KB, webpack 5 about 307 → about 162KB, Next.js 16's Turbopack about 324 → about 167KB. The Solid version goes from about 358KB for the full build to about 189KB (solid-js not included).
 
-The 9 features that work without a prop, such as column filters and the column menu, load in the background after the table appears. Including them, the total is about 206KB (about 226KB for the Solid version, and about 219-242KB with Vite, webpack and Next.js).
+The 9 features that work without a prop, such as column filters and the column menu, load in the background after the table appears. Including them, the total is about 213KB (about 234KB for the Solid version, and about 219-242KB with Vite, webpack and Next.js).
 
 When you use another later-loaded feature, its file is loaded too. With esbuild, the size one feature adds is about the same as the "Approx." column of the `/lite` table in the [API reference](/en/docs/api/lite). webpack and Turbopack keep shared parts in each feature's files, so it can be about 2-4 times that (the initial JS stays small).
 
@@ -57,8 +57,8 @@ When you use another later-loaded feature, its file is loaded too. With esbuild,
 | --- | --- | --- |
 | How you write it | Same as the full build (only the import line changes) | Choose features with `createSpreadsheetGrid({ features })` |
 | Which features are included | The grid decides from the props | You choose |
-| JS loaded before the table appears | about 169KB | from about 142KB (about 176KB with `standardFeatures`) |
-| JS loaded in the background afterwards | from about 37KB, for the features that work without a prop | none (only the popup screens) |
+| JS loaded before the table appears | about 173KB | from about 146KB (about 182KB with `standardFeatures`) |
+| JS loaded in the background afterwards | from about 39KB, for the features that work without a prop | none (only the popup screens) |
 | Features you don't use | Not loaded | Not in the bundle |
 | Tables that use later-loaded features | Show a skeleton until the features affecting the first render have loaded | Draw right away (the features are already in) |
 | Adding a feature later | Add the prop and it loads | Switch to a component made with another set |

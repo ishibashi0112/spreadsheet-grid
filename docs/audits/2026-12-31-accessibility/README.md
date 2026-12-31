@@ -10,7 +10,7 @@
 | 2 | NVDA と VoiceOver の読み上げを GitHub Actions で録り、見つかった問題を直す(`audit/screen-reader/`) | 済み |
 | 3 | マウスだけの操作に、キーボードでの方法を足す | 済み(2026-12-31 のカードで、ユーザーが案 A「メニューとショートカット」を選んだ。見本 https://claude.ai/artifact/CbVG5SJuZ1ixRqS5FtR7dQ 、元は project-files の `a11y-keyboard/`) |
 | 4 | 分担の表と、WCAG の項目ごとの結果をサイトに載せる(日本語・英語) | 済み(`guides/accessibility` と `guides/accessibility-conformance`) |
-| 5 | 別の目での見直し・ゲート・3 つのブラウザ・実アプリ | 下の「確かめ」 |
+| 5 | 別の目での見直し・ゲート・3 つのブラウザ・実アプリ | 済み(下の「確かめ」) |
 
 再開のしかた: ブランチは `claude/project-thread-neacz6`。下の「所見」の表の「状況」と、このブランチのコミットを見る。
 
@@ -120,7 +120,65 @@ NVDA(Windows Server 2025 + Chromium)と VoiceOver(macOS 15 + WebKit)の両方で
 - `t-keyboard-moves.mjs`: 段 3 の操作と、離したときに動くこと。
 - `t-focus-order.mjs`: `Tab` の順番と、開く・閉じるときのフォーカスの行き先。
 - `audit/screen-reader/`: NVDA と VoiceOver の録音(手で回す)。
+- `t-diff.mjs` の `SSG_DIFF_OMIT=popups`: 前の版と比べるとき、わざと変えたポップアップの中身を外して比べる。
+- WebDriver(Firefox / WebKitGTK)でも回るように、`wd.mjs` にメニューキー・要素への `press`・`isDisabled` を足し、遅い往復で落ちていた `t-fill`(滑ってくる四角が止まってから押す)・`t-v281`(応答を遅くする)・`t-header-filter`(消さずに打ち替える)を直した。
 
 ## 別の目での見直し
 
 サイトの説明と API リファレンスだけを読んで使う目で見直した。16 件で、すべて直した(3eab8c38・366397eb・efb027fe)。おもなもの: 「埋める」が途中の値を上書きしていた・「ここから範囲を選ぶ」を待っている間の `Esc` が表の外でも効いていた・支援技術からの `click()` で動かないボタン・幅の欄の打ち途中の値・適合状況の表の言い過ぎ(2.5.7 とテーマ)・行のチェックとツールパネルのつまみがキーで動かない・メモの画面で変更前の値が見えない。
+
+## 確かめ
+
+### 3 つのブラウザ
+
+React 版と Solid 版の両方で回した。
+
+| ブラウザ | 台本 | 結果 |
+| --- | --- | --- |
+| Chromium | 58 本すべて | 両版とも FAIL 0(`t-keyboard-moves` 103・`t-focus-order` 102 を含む) |
+| Firefox 162 | 関わる 22 本 | 両版とも、残るのは前から分かっている BR-4(`t-fill` の行グループと 100 万行)と `t-pinned` の 100 万行の末尾の 1 件だけ |
+| WebKitGTK 2.52 | 関わる 22 本 | 両版とも、残るのは BR-4 と、`t-menu-notes` の「行番号: コピーはその行の全部の列」(main でも同じように落ちる = 台本から OS のクリップボードを読む所)だけ |
+
+混んだ機械で回すと、時間を測る項目(`t-header-filter` の「Enter ですぐ絞る」、`t-select-search` の約 200ms の待ちなど)が落ちることがある。空いているときに 1 本ずつ回し直して通ることを確かめた。
+
+### 実アプリ
+
+サイトの説明だけを読んで作った 3 本(`audit/dogfood/2026-12-31-accessibility/`)を、pack した版で動かした。
+
+| アプリ | 作り | 結果 |
+| --- | --- | --- |
+| AA1 | React 19 + Mantine 9、全部入り | 43 / 43 |
+| AA2 | Solid 2 の `/lazy`、英語、ライトとダーク | 43 / 43 |
+| AA3 | React 18.3 の `/lite` + `style.base.css`、自前の部品 | 40 / 40 |
+
+見つけた不具合は 1 件(N-15 = `Tab` で表に入った直後に表の名前を読まない。直した)。ほかに文書へ 2 つ足した(`/lite` の列の移動には `columnReorderFeature` が要る・セルの中のボタンは `tabIndex={-1}`)。
+
+### ゲート
+
+| ゲート | 結果 |
+| --- | --- |
+| `tsc -b` / `tsc -p tsconfig.vitest.json` / `eslint .` | 0 / 0 / 0 |
+| `vp test` | 5,688 / 5,688(457 ファイル) |
+| `build:lib` / `docs:check` / `types:check` / `examples:check` | 全部通過 |
+| サイトの `next build` | 通過 |
+| Solid 版の型・テスト・SSR・本番の変換・最新の 2.x、`test:late`(両版) | プルリクエストの CI で回す |
+
+### 色の濃さと axe
+
+- 描いた画素から測る `t-contrast.mjs` は、既定の見た目(ライト・ダーク)で FAIL 0。付属の 4 つのテーマで基準に足りないのは、文書に書いた所だけ(Mantine と HeroUI の塗りの上の青い文字 3.6:1、Mantine のダークの見出しの枠 2.8:1)。
+- axe に残るのは 3 か所で、どれも main でも出る。編集中とフィルの後のボタンの `aria-required-children`(エディタとボタンを行の外に描くため。ガイドの「分かっている制限」に書いた)と、列が 1 つも無い表に行を渡して読み込み中にしたときの `scrollable-region-focusable`(セルが無いため。ハーネスの場面だけ)。
+
+### 大きさ(初期 JS の gzip)
+
+| 構成 | 2.11.0 | 今 | 新しい上限 |
+| --- | --- | --- | --- |
+| 全部入り | 320.45KB | 329.09KB | 329.6KB |
+| `/lite` 機能なし | 142.04KB | 145.65KB | 146.2KB |
+| `/lite` + `standardFeatures` | 176.08KB | 181.52KB | 182.1KB |
+| `/lazy` | 169.15KB | 173.45KB | 174.0KB |
+| Solid 版 全部入り | 348.13KB | 357.51KB | 358.1KB |
+| Solid 版 機能なし | 153.82KB | 157.73KB | 158.3KB |
+| Solid 版 + `standardFeatures` | 195.22KB | 201.14KB | 201.7KB |
+| Solid 版 `/lazy` | 184.32KB | 189.36KB | 189.9KB |
+
+`/ai` の 3 つは上限の中。増えたのはおもに、列・行・幅・フィルをキーと押すだけで動かす操作とその文言、変化を読み上げる知らせ、固定列のある行を 1 行として読ませる `aria-owns` と id、押す操作を離したときに効かせる口。

@@ -254,6 +254,8 @@ part('列のメニューとフィルター画面', 'basic', { query: 'n=60', vie
     }
     if (key === 'qty') {
       await page.locator('.ssg-filter-popover input:not([type=checkbox])').first().fill('abc').catch(() => {});
+      // 赤い枠と理由は打ち終わってから出るので、出るのを待つ(出る前と後の 2 枚を比べて、枠の色を下の色と読まないように)。
+      await page.locator('.ssg-filter-popover input[aria-invalid="true"]').waitFor({ timeout: 3000 }).catch(() => {});
       await waitIdle(page, 250);
       await snap(page, 'フィルター画面(読めない数)');
     }
