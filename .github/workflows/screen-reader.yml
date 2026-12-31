@@ -2,7 +2,7 @@ name: Screen reader
 
 # 追加(2026-12-31 / アクセシビリティ): NVDA(Windows + Chromium)と VoiceOver(macOS + WebKit)に表を読ませて、読み上げの文を録る。
 #   録った文は成果物(screen-reader-*)とジョブの要約に出る。台本と使い方は audit/screen-reader/README.md。
-#   時間がかかるので PR ごとには回さない(手で回すか、台本を直したとき)。
+#   時間がかかるので PR ごとには回さない(手で回す)。
 on:
   workflow_dispatch:
     inputs:
@@ -10,9 +10,6 @@ on:
         description: 回す場面の名前の一部(空ならすべて)
         required: false
         default: ''
-  push:
-    branches: ['claude/project-thread-neacz6']
-    paths: ['audit/screen-reader/**', '.github/workflows/screen-reader.yml']
 
 permissions:
   contents: read
@@ -71,7 +68,7 @@ jobs:
       - run: npx @guidepup/setup install
       - name: Read
         env:
-          GREP: ${{ inputs.grep || 'cut3-' }}
+          GREP: ${{ inputs.grep }}
         shell: bash
         run: npx playwright test --grep "${GREP:-.}" --pass-with-no-tests
       - name: Summary
