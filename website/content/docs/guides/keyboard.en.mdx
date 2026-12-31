@@ -28,6 +28,7 @@ These keys work while the grid itself has focus (not while editing). They are of
 | `Ctrl/Cmd+V` | Paste from the top-left of the selection (from the active cell with no range; a column selection pastes from the column's first data row. A no-op with readOnly. Ranges with in-cell line breaks or blank rows from Excel / spreadsheets paste as is) |
 | `Ctrl/Cmd+X` | Cut (since 1.10.0, on by default). See "Excel keys" below |
 | `Ctrl/Cmd+A` | Select all (press again to clear) |
+| `Shift+Space`, then `Space` | Toggles the row checkboxes (`enableRowSelection`; since 2.12.0): unchecks when every selected row is checked, otherwise checks them all. For several rows, extend with `Shift+↓` before `Shift+Space`. After `Ctrl/Cmd+A` it works like the header's "select all" checkbox. In tables where `Shift+Space` doesn't select rows (such as `excelShortcuts={false}`), `Shift+Space` toggles the current row directly |
 | `Ctrl/Cmd+P` | Only in grids with `printShortcut`, prints the grid ([Printing and PDF](/en/docs/guides/print); since 1.21.0; works inside editors too). In other grids and outside the grid, the browser prints the page |
 | `Delete` / `Backspace` | Clear the selected cells (cells that can't be edited are skipped) |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | Undo / redo |
@@ -85,7 +86,7 @@ Cut, copy down / right, fill the selection, today's date, and selecting a row / 
 | `Ctrl` / `⌘+R` | `fillRight` | Copy right. With 2 or more columns selected, copies the leftmost column into the rest; with one column, copies the column to the left (read by the target column's parser) |
 | `Ctrl+Enter` (`⌘+Enter` on Mac; inside the editor) | `fillSelection` | Fill the selection. Select a range, start typing, and the same value is written to every cell in the range (the selection stays and doesn't move). In a multiline text editor it stays a new line |
 | `Ctrl` / `⌘+;` | `today` | Today's date in the active cell (`YYYY-MM-DD`. Only the active cell even with a range selected, as in Excel). Not written to number, checkbox or select columns. Does nothing while editing |
-| `Shift+Space` | `selectRow` | Select the whole rows of the selection (the same range selection as clicking the row numbers; row selection checkboxes don't change) |
+| `Shift+Space` | `selectRow` | Select the whole rows of the selection (the same range selection as clicking the row numbers). Press `Space` next to toggle the row selection checkboxes (`enableRowSelection`) |
 | `Ctrl+Space` | `selectColumn` | Select the whole columns of the selection (`Ctrl` on Mac too) |
 
 - Writing follows the same rules as pasting (cells that can't be edited, label rows and group rows are skipped, and columns with `validationMode: 'reject'` don't write values that fail validation). One key press is one change (one `onRowsChange`, one undo).

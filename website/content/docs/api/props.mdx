@@ -71,7 +71,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `onChangesChange` | `(summary: GridChangesSummary) => void` | — | 未保存の行とセルの数(`{ rowCount, cellCount }`。`trackChanges={{ rows: true }}` のときは足した行と消した行の数 `addedCount` / `removedCount` も)が変わったときに呼ばれる(保存ボタンの有効 / 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。1 件以上を知らせた後にグリッドを外すと 0 件を知らせる(作り直したグリッドは 0 件から始まるので、親が持つ件数を戻す)。`trackChanges` が効いているときだけ。 |
 | `rangeDecorations` | `readonly GridRangeDecoration[]` | — | **範囲の飾り**(1.13.0 から)。行のキーと列のキーで決めた範囲に枠と名札を描く(見せるだけ。選択・編集・コピー・エクスポートには関わらない)。`GridRangeDecoration` = `{ id, rowKeys, columnKeys, color?, label?, labelColor?, fill?, lineStyle?: 'solid' \| 'dashed' }`。並べ替えや絞り込みの後も今の表示の位置に描き、同じ `id` の範囲が変わると枠が滑る。詳細は「範囲の飾り(`rangeDecorations`)」節。 |
 | `enableRangeSelection` | `boolean` | `true` | 複数セル範囲選択。 |
-| `enableRowSelection` | `boolean` | `false` | チェックボックス行選択の有効化(マスタースイッチ)。`true` で行ヘッダ(行NO)ガターが行選択のヒット領域になり、Excel 風のガター起点セル範囲選択は off(ボディ側セルのドラッグ範囲選択は不変)。判定は O(1)・全選択は除外集合でキーを列挙しない(1M 行でも一定コスト)。 |
+| `enableRowSelection` | `boolean` | `false` | チェックボックス行選択の有効化(マスタースイッチ)。`true` で行ヘッダ(行NO)ガターが行選択のヒット領域になり、Excel 風のガター起点セル範囲選択は off(ボディ側セルのドラッグ範囲選択は不変)。判定は O(1)・全選択は除外集合でキーを列挙しない(1M 行でも一定コスト)。キーでは `Shift+Space` で行を選んで `Space`(2.12.0 から。「キーボードショートカット」)。 |
 | `rowSelectionMode` | `'single' \| 'multiple'` | `'multiple'` | 単一/複数の選択モード。single は常に 1 行。multiple はクリックでトグル、shift+クリック/ガタードラッグで範囲選択。 |
 | `enableSelectAllRows` | `boolean` | `enableRowSelection && multiple` | ヘッダ左上コーナーの全選択チェック(tri-state: none/some/all)の有効化。clientSide のフィルターで行が隠れている間は、見えている行だけを選ぶ / 外す(印も見えている行だけで決める)。ツリーデータ(`treeData`)では、絞り込みで当たった行の全部(閉じた中の行も入れ、当たっていない親は入れない。1.9.0 から)。 |
 | `rowSelection` | `RowSelectionModel` | — | **controlled** の行選択記述子。`{ type:'include', rowKeys }`=これらを選択 / `{ type:'exclude', rowKeys }`=全選択のうち除外。全選択をキー列挙せず表現できる。指定時は controlled(内部 state を使わない)。 |
@@ -321,6 +321,8 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `noMatchingRows` | `一致する行がありません` | `No matching rows` | 絞り込みで行が 0 件のとき(prop `noMatchingRowsText` を渡せばそちら)。 |
 | `selectAllRows` | `すべての行を選択` | `Select all rows` | 見出しのチェックボックスの読み上げの名前。 |
 | `selectRow` | `行 {row} を選択` | `Select row {row}` | 行のチェックボックスの読み上げの名前(`{row}` = 行番号)。 |
+| `rowsChecked` | `チェックを付けました(チェックした行 {count})` | `Checked (rows checked: {count})` | 行のチェックをキー(行を選んで `Space`)で付けた後の読み上げ(`{count}` = チェックした行の数。2.12.0 から)。 |
+| `rowsUnchecked` | `チェックを外しました(チェックした行 {count})` | `Unchecked (rows checked: {count})` | 行のチェックをキーで外した後の読み上げ(`{count}` = チェックした行の数。2.12.0 から)。 |
 | `checkboxOn` | `チェックあり` | `Checked` | チェックボックスの列(`editor: { type: 'checkbox' }`)の、チェックの付いたセルの読み上げ(2.12.0 から)。 |
 | `checkboxOff` | `チェックなし` | `Not checked` | チェックボックスの列の、チェックの付いていないセルの読み上げ(2.12.0 から)。 |
 | `sortedAscending` | `昇順で並び替え中` | `Sorted ascending` | 見出しの並び替えの印のツールチップ。 |
@@ -394,18 +396,20 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `toolPanelSort` | `並び替え` | `Sort` | ツールパネルのタブ。 |
 | `toolPanelColumns` | `列` | `Columns` | ツールパネルのタブ。 |
 | `toolPanelLabel` | `ツールパネル` | `Tool panel` | ツールパネル(ダイアログ)の読み上げの名前(1.1.0 から)。 |
+| `toolPanelMove` | `パネルを画面の反対側へ動かす(矢印キーで少しずつ)` | `Move the panel to the other side of the screen (arrow keys move it little by little)` | ツールパネルを引かずに動かすボタンの名前とツールチップ(2.12.0 から)。左右に余りの無い狭い画面ではボタンを出しません。 |
 | `columnsPinnedLeft` | `左固定` | `Pinned left` | 列のタブの見出し。 |
 | `columnsUnpinned` | `固定なし` | `Not pinned` | 列のタブの見出し。 |
 | `columnsPinnedRight` | `右固定` | `Pinned right` | 列のタブの見出し。 |
 | `columnsHideAll` | `すべての列を非表示(先頭の列は残ります)` | `Hide all columns (the first one stays)` | 列のタブのすべてのチェック(すべて表示のとき)。 |
 | `columnsShowAll` | `すべての列を表示` | `Show all columns` | 列のタブのすべてのチェック。 |
-| `columnsDragToReorder` | `ドラッグして並べ替え` | `Drag to reorder` | 列のタブのつまみのツールチップ。 |
-| `columnsDragWithinSection` | `ドラッグして並べ替え(同じセクション内のみ)` | `Drag to reorder (within the same section)` | 列のタブのつまみのツールチップ(固定の区分があるとき)。 |
+| `columnsDragToReorder` | `ドラッグか ↑ / ↓ で並べ替え` | `Drag or press ↑ / ↓ to reorder` | 列のタブのつまみのツールチップ。 |
+| `columnsDragWithinSection` | `ドラッグか ↑ / ↓ で並べ替え(同じセクション内のみ)` | `Drag or press ↑ / ↓ to reorder (within the same section)` | 列のタブのつまみのツールチップ(固定の区分があるとき)。 |
 | `columnsReorderUnavailable` | `この表では列を並べ替えられません` | `Columns can't be reordered in this grid.` | `onColumnsChange` が無いときのつまみのツールチップ。 |
 | `columnsReorderWhileSearching` | `検索中は並べ替えできません` | `Columns can't be reordered while searching.` | 列のタブで検索している間のつまみのツールチップ。 |
 | `columnsGroupedHint` | `グループ化している列です(値は自動グループ列に出ます)` | `This column is grouped. Its values appear in the group column.` | グループ化している列のツールチップ。 |
 | `columnsToggleGroup` | `{group} の列をまとめて表示 / 非表示` | `Show or hide the columns in {group}` | 列のタブの列のグループ(`columnGroups`)の見出しのツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
-| `columnsDragWithinGroup` | `ドラッグして並べ替え(同じグループ内のみ)` | `Drag to reorder (within the same group)` | 列のタブのグループに入っている列のつまみのツールチップ(1.6.0 から)。 |
+| `columnsDragWithinGroup` | `ドラッグか ↑ / ↓ で並べ替え(同じグループ内のみ)` | `Drag or press ↑ / ↓ to reorder (within the same group)` | 列のタブのグループに入っている列のつまみのツールチップ(1.6.0 から)。 |
+| `columnsMoved` | `{column} を {position} 番目へ動かしました` | `Moved {column} to position {position}` | 列のタブのつまみを `↑` / `↓` で動かしたときに読み上げる文(2.12.0 から)。`position` は一覧の上から数えた番号。 |
 | `groupedColumnTitle` | `{column}(グループ化中)` | `{column} (grouped)` | グループ化している列の名前(列のタブ、フィルターを足す列の一覧)。 |
 | `columnsSearchPlaceholder` | `検索...` | `Search…` | 列のタブの検索欄。 |
 | `columnsNoMatches` | `該当する列がありません` | `No matching columns` | 列のタブの検索で 0 件のとき。 |
@@ -1821,7 +1825,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 | `Ctrl` / `⌘+R` | `fillRight` | 右へコピー。2 列以上を選んでいれば範囲の左端の列を残りの列へ、1 列なら左の列(合成列は飛ばす)を選んだ列へ書く。列が違うので、写す元の表示の文字を書く先の列のパーサで読む(貼り付けと同じ)。 |
 | `Ctrl+Enter`(Mac は `⌘+Enter`。エディタの中) | `fillSelection` | 一括入力。範囲を選んでから打ち始め(アクティブセルは範囲の中)、`Ctrl+Enter` で確定すると、範囲のすべてのセルへ同じ値を書く(選択は残し、アクティブセルは動かない)。1 セルのときは `Enter` と同じく確定し、動かない。複数行の text エディタでは改行のまま。custom エディタは対象外。 |
 | `Ctrl` / `⌘+;` | `today` | アクティブセルへ今日の日付(端末の日付で `YYYY-MM-DD`)を書く(範囲を選んでいてもアクティブセルだけ = Excel と同じ。範囲のすべてへは、日付を打って `Ctrl+Enter`)。数値・チェックボックス・選択の列は書かない。編集中は何もしない。 |
-| `Shift+Space` | `selectRow` | 選んでいる行を行ごと選ぶ(行番号を押したのと同じ範囲の選択。行選択のチェックボックスは変えない)。 |
+| `Shift+Space` | `selectRow` | 選んでいる行を行ごと選ぶ(行番号を押したのと同じ範囲の選択)。行選択のチェックボックス(`enableRowSelection`)は変えず、続けて `Space` を押すと付け外しする(2.12.0 から)。 |
 | `Ctrl+Space` | `selectColumn` | 選んでいる列を列ごと選ぶ(列見出しを押したのと同じ)。Mac も `Ctrl`(`⌘+Space` は Spotlight)。 |
 
 - 書き込みは貼り付けと同じ規則です(編集できないセル・ラベル行・グループ行・ツリーデータの集計のセルは飛ばし、`'reject'` の列は検査で通らない値を書かない)。何も変わらなければ書きません。1 回のキーは 1 回の変更(`onRowsChange` 1 回・元に戻す 1 回)で、serverSide では `dataSource.updateRows` へ 1 回で送ります(切り取りの貼り付けは、空にするセルと貼るセルを 1 回で)。
@@ -1962,6 +1966,7 @@ if (result?.status === 'tooMany') showMessage('絞り込んでから印刷して
 | `Ctrl+H` | 置換の段を開いた検索バーを開く(`find={{ replace: true }}` で置換が使えるとき。1.12.0 から。`Cmd+H` は macOS のアプリを隠すキーなので使わない)。 |
 | `Ctrl/Cmd+P` | 表を印刷する(`printShortcut` の表だけ。1.21.0 から。ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。エディタの中でも効き、IME の変換中は効かない。Mac は `⌘P` だけ)。書いていない表とグリッドの外では、ブラウザのページの印刷(「印刷(`print()` / `printShortcut`)」節)。 |
 | `Ctrl/Cmd+A` | 全体選択(2 回目で解除)。 |
+| `Shift+Space` → `Space` | 行のチェックボックス(`enableRowSelection`)を付け外しする(2.12.0 から)。すべて付いていれば外し、そうでなければすべて付ける。何行かは `Shift+↓` で広げてから `Shift+Space`。`Ctrl/Cmd+A` の後は見出しの「すべて選ぶ」と同じ。`Shift+Space` を行の選択に使わない表(`excelShortcuts={false}` など)では、`Shift+Space` がそのまま今の行を付け外しする。 |
 | `Delete` / `Backspace` | 選択セル(なければアクティブセル)の値クリア。編集不可セルは対象外。クリア値は「空文字のペースト」と同じ規則(`parseClipboardValue('')` 経由、未定義なら `''`)。変更が無ければ no-op(undo 履歴にも積まれない)。 |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo(詳細は命令的 API の「undo / redo」節)。 |
 

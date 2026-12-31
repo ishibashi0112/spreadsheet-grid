@@ -7,7 +7,7 @@ import { createKeyboardController, type KeyboardControllerArgs } from './keyboar
 import { createInitialGridUiState } from '../model/gridReducer';
 import { createGridStore } from '../model/gridStore';
 import { gridActions, type GridUiAction } from '../model/gridActions';
-import type { GridColumn, GridGroupRow, RowModel } from '../model/gridTypes.unbound';
+import type { GridColumn, GridGroupRow, GridSelection, RowModel } from '../model/gridTypes.unbound';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from '../logic/rowReorder';
 
 type Row = { id: number; name: string };
@@ -50,6 +50,55 @@ const ev = (key: string, target: EventTarget | null = null) => ({
 });
 
 describe('keyboardController', () => {
+  describe('行のチェックを Space で付け外しする(2.12.0 / WCAG 2.1.1)', () => {
+    const model: RowModel<Row> = {
+      getRowCount: () => rows.length,
+      getRow: (i) => rows[i],
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => rows[i].id,
+    };
+    const run = async (over: Partial<KeyboardControllerArgs<Row>>, key: object = {}, selection: GridSelection = null) => {
+      const c = createKeyboardController<Row>();
+      const { args } = makeArgs(model);
+      const onToggleRowChecks = vi.fn(() => true);
+      c.update({ ...args, onToggleRowChecks, ...over, uiState: { ...args.uiState, selection } });
+      const event = { ...ev(' '), ...key };
+      await c.handleKeyDown(event);
+      return { toggled: onToggleRowChecks, event, args };
+    };
+    const cells = (endRow: number): GridSelection => ({ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: endRow, col: 0 } } });
+
+    it('行ごと選んでいるとき・表の全体を選んでいるとき。セルの範囲だけなら今までどおり', async () => {
+      const row = await run({}, {}, { type: 'row', startRow: 0, endRow: 1 });
+      expect(row.toggled).toHaveBeenCalledWith([expect.objectContaining({ startRow: 0, endRow: 1 })], 0);
+      expect(row.event.preventDefault).toHaveBeenCalled();
+      expect((await run({ isWholeGridSelected: true }, {}, cells(1))).toggled).toHaveBeenCalledWith('all', 0);
+      expect((await run({}, {}, cells(1))).toggled).not.toHaveBeenCalled();
+      // 1 行 1 列だけの表は、セルを 1 つ選んだだけで全体になるので数えない。
+      expect((await run({ isWholeGridSelected: true }, {}, cells(0))).toggled).not.toHaveBeenCalled();
+      expect((await run({}, { ctrlKey: true }, { type: 'row', startRow: 0, endRow: 1 })).toggled).not.toHaveBeenCalled();
+    });
+
+    it('Shift+Space は、行を選ぶキーが先に使えばそちら。使わない表では今の行(セルの範囲の行)をそのまま', async () => {
+      const taken = await run({ onShortcutKeyDown: () => true }, { shiftKey: true });
+      expect(taken.toggled).not.toHaveBeenCalled();
+      expect((await run({}, { shiftKey: true })).toggled).toHaveBeenCalledWith([{ startRow: 0, endRow: 0 }], 0);
+      expect((await run({}, { shiftKey: true }, cells(1))).toggled).toHaveBeenCalledWith([{ startRow: 0, endRow: 1 }], 0);
+    });
+
+    it('付け外しできる行が無ければ(グループ行だけなど)、今までの Space の動きに渡す', async () => {
+      const onToggleGroup = vi.fn();
+      const grouped: RowModel<Row> = { ...model, getRow: () => undefined, getGroupRow: () => ({ groupKey: 'g' }) as GridGroupRow };
+      const { event } = await run(
+        { onToggleRowChecks: () => false, onToggleGroup, rowModel: grouped },
+        {},
+        { type: 'row', startRow: 0, endRow: 0 },
+      );
+      expect(onToggleGroup).toHaveBeenCalledWith('g');
+      expect(event.preventDefault).toHaveBeenCalled();
+    });
+  });
+
   it('update 前は何もしない', async () => {
     const c = createKeyboardController<Row>();
     await expect(c.handleKeyDown(ev('ArrowDown'))).resolves.toBeUndefined();

@@ -18,6 +18,7 @@ import type {
   RowModel,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
+import { getSelectionRanges, isSameCellCoord } from '../model/gridSelectors';
 import { clamp } from '../logic/geometry';
 import { isImeInputTarget, isPrintableKey, shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
@@ -26,6 +27,7 @@ import { resolveColumnEditor } from '../logic/columnEditor';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 import type { CellSpanIndex, CellSpanRect } from '../logic/cellSpans';
 import { refreshEscapeClaims } from './escapeClaimController';
+import type { RowCheckTarget } from '../engine/rowSelectionCommands';
 
 // 追加(1.16.0 / セルの結合): キーが読む結合(engine/cellSpanController の一部)。結合が無い構成は未指定。
 export type KeyboardCellSpans = {
@@ -78,6 +80,9 @@ export type KeyboardControllerArgs<T extends object> = {
   getChangeNavOrigin?: (() => number | null) | undefined;
   // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
   onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.1.1): 行のチェックボックス(enableRowSelection)のキーでの付け外し。渡した行に付け外しできるものが
+  //   無ければ false。行を選べない表には渡しません。'all' は表の全体(見出しのチェックと同じ)です。
+  onToggleRowChecks?: ((target: RowCheckTarget, activeRow: number | null) => boolean) | undefined;
   // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape(外す選択が無いとき)。閉じたら true。
   onEscapeFind?: (() => boolean) | undefined;
   // 追加(2.12.0 / WCAG 2.5.7): 範囲の終わりを押すのを待っている間の Escape。やめたら true(pointerInteractionsController)。
@@ -168,6 +173,27 @@ export type KeyboardController<T extends object> = {
   handleKeyDown: (event: GridKeyboardEventLike) => Promise<void>;
   // 追加(2.12.0): Shift+F8 で範囲を足している間か(その間の Escape はこの表が使う)。
   isAddingRange: () => boolean;
+};
+
+// Space で付け外しする行(行ごと選んだ範囲。表の全体なら 'all')。direct は Shift+Space で、セルの範囲と今のセルの行にも効きます。
+const resolveRowCheckTarget = (uiState: GridUiState, isWholeGridSelected: boolean, direct: boolean): RowCheckTarget | null => {
+  const active = uiState.selection;
+  // 1 行 1 列だけの表では、セルを 1 つ選んだだけで表の全体になるので、ふつうのセルとして扱います。
+  if (isWholeGridSelected && !direct && active?.type === 'cell' && !isSameCellCoord(active.range.start, active.range.end)) {
+    return 'all';
+  }
+  const rows: { startRow: number; endRow: number }[] = [];
+  for (const selection of getSelectionRanges(uiState)) {
+    if (selection.type === 'row') {
+      rows.push(selection);
+    } else if (direct && selection.type === 'cell') {
+      rows.push({ startRow: selection.range.start.row, endRow: selection.range.end.row });
+    }
+  }
+  if (rows.length === 0 && direct && uiState.activeCell) {
+    rows.push({ startRow: uiState.activeCell.row, endRow: uiState.activeCell.row });
+  }
+  return rows.length > 0 ? rows : null;
 };
 
 export const createKeyboardController = <T extends object,>(): KeyboardController<T> => {
@@ -766,6 +792,15 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       event.preventDefault();
       onClearSelection();
       return;
+    }
+    // 追加(2.12.0 / WCAG 2.1.1): 行ごと選んでいるときの Space は、その行のチェックを付け外しします(Shift+Space で行を、Ctrl+A で
+    //   表の全体を選んでから)。Shift+Space がここまで来るのは行を選ぶキーを切った表で、そのまま今の行のチェックを付け外しします。
+    if (event.key === ' ' && !ctrlOrMeta && !event.altKey && args.onToggleRowChecks) {
+      const target = resolveRowCheckTarget(uiState, isWholeGridSelected, event.shiftKey);
+      if (target !== null && args.onToggleRowChecks(target, uiState.activeCell?.row ?? null)) {
+        event.preventDefault();
+        return;
+      }
     }
     // グループ行では Enter / Space が開閉トグル。
     if ((event.key === 'Enter' || event.key === ' ') && uiState.activeCell) {

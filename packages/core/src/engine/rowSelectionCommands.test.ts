@@ -198,4 +198,41 @@ describe('createRowSelectionCommands', () => {
     expect(lastState(actions)).toEqual(rowSelectionFromModel({ type: 'exclude', rowKeys: [] }));
   });
 
+  it('toggleChecks: 選んだ行の範囲は「すべて付いていれば外す、そうでなければすべて付ける」。読み込んでいない行は飛ばす', () => {
+    const { commands, args, actions } = setup();
+    // 3 行目(index 3)は読み込んでいない。
+    expect(commands.toggleChecks([{ startRow: 1, endRow: 3 }], 1)).toEqual({ checked: true, count: 2 });
+    expect(lastState(actions)).toEqual(rowSelectionFromModel({ type: 'include', rowKeys: [2, 3] }));
+    sync(commands, { ...args, rowSelectionState: lastState(actions)! });
+    // 付いている行と付いていない行が混ざれば付ける。離れた範囲も一度に。
+    expect(commands.toggleChecks([{ startRow: 0, endRow: 0 }, { startRow: 2, endRow: 2 }], 0)).toEqual({ checked: true, count: 3 });
+    sync(commands, { ...args, rowSelectionState: lastState(actions)! });
+    expect(commands.toggleChecks([{ startRow: 1, endRow: 0 }], 0)).toEqual({ checked: false, count: 1 });
+    expect(lastState(actions)).toEqual(rowSelectionFromModel({ type: 'include', rowKeys: [3] }));
+  });
+
+  it('toggleChecks: 付け外しできる行が無ければ何もせず null。single は今の行を選ぶ。all は見出しのチェックと同じ', () => {
+    const { commands, args, actions, onRowSelectionChange } = setup();
+    expect(commands.toggleChecks([{ startRow: 3, endRow: 3 }], 3)).toBeNull();
+    sync(commands, { ...args, rowModel: { ...rowModel, getLabelRow: () => ({ id: 1 }) } });
+    expect(commands.toggleChecks([{ startRow: 0, endRow: 0 }], 0)).toBeNull();
+    expect(onRowSelectionChange).not.toHaveBeenCalled();
+
+    sync(commands, args);
+    expect(commands.toggleChecks('all', 0)).toEqual({ checked: true, count: 5 });
+    expect(lastState(actions)).toEqual(rowSelectionFromModel({ type: 'exclude', rowKeys: [] }));
+    sync(commands, { ...args, rowSelectionState: lastState(actions)! });
+    expect(commands.toggleChecks('all', 0)).toEqual({ checked: false, count: 0 });
+
+    sync(commands, { ...args, rowSelectionMode: 'single' });
+    expect(commands.toggleChecks([{ startRow: 0, endRow: 2 }], 2)).toEqual({ checked: true, count: 1 });
+    expect(lastState(actions)).toEqual(rowSelectionFromModel({ type: 'include', rowKeys: [3] }));
+  });
+
+  it('toggleChecks: 次のページの行は、ページの先頭の行の通し番号を足して見る', () => {
+    const { commands, args, actions } = setup();
+    sync(commands, { ...args, rowOffset: 4 });
+    expect(commands.toggleChecks([{ startRow: 0, endRow: 0 }], 0)).toEqual({ checked: true, count: 1 });
+    expect(lastState(actions)).toEqual(rowSelectionFromModel({ type: 'include', rowKeys: [5] }));
+  });
 });

@@ -223,6 +223,7 @@ import type { StandardContextMenuAvailability } from '@ishibashi0112/spreadsheet
 // 追加(1.18.0): 右クリックの標準の項目の部品の型・メモの画面の状態の型・メモの画面の名前に添えるセルの番地。
 import type { StandardContextMenu } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
 import type { NoteEditorSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/noteEditorController';
+import { toggleRowChecksFromKeyboard } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowCheckKeys';
 import {
   createDataColumnNamer,
   createDataRowNumberer,
@@ -4717,6 +4718,18 @@ export function useGridShell<T extends object>({
       : undefined,
     // 追加(2.12.0 / WCAG 2.5.7・2.1.1): 範囲の終わりを待つのをやめる Escape と、範囲を足す Shift+F8。
     onEscapeRangePick: cancelRangePick,
+    // 追加(2.12.0 / WCAG 2.1.1): 行のチェックボックスを、行を選んでからの Space で付け外しする。
+    onToggleRowChecks: enableRowSelection
+      ? (target, activeRow) =>
+          toggleRowChecksFromKeyboard(
+            rowSelectionCommands,
+            enableSelectAllRows,
+            gridRootRef.current,
+            localeTexts,
+            target,
+            activeRow,
+          )
+      : undefined,
     onAddRangeStart: multiRangeActive ? () => showMultiRangeNotice?.('add') : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から。
     getChangeNavOrigin: diffActive

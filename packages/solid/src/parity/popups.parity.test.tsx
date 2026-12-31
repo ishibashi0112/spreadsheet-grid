@@ -1240,6 +1240,35 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
           const chooserHandles = allInPanel<HTMLElement>('[data-chooser-pane="center"] .ssg-chooser-handle');
           await dragHandle(ctx, chooserHandles[0], 100, 300);
           await commit('品名を末尾へ');
+          // フォーカスで出るツールチップは 350ms の時計で出るので、比べる前にスクロールで消します。
+          const hideTooltip = () =>
+            ctx.act(() => {
+              fireEvent.scroll(window);
+            });
+          // ⠿ は ↑ / ↓ でも動き、フォーカスは同じ列のつまみに残る(2.12.0)。区分の端では動かない。
+          for (const key of ['ArrowUp', 'ArrowDown', 'ArrowDown']) {
+            await ctx.act(() => {
+              const handle = inPanel<HTMLElement>('[data-chooser-row="name"] .ssg-chooser-handle');
+              if (handle) {
+                handle.focus();
+                fireEvent.keyDown(handle, { key });
+              }
+            });
+            // 並べ直しで要素が動くと一度フォーカスが外れるので、次のフレームで戻った後を比べます。
+            if (latest !== null) {
+              await ctx.setProps({ columns: latest });
+              latest = null;
+            }
+            await ctx.act(() => {}, 60);
+            await hideTooltip();
+            ctx.snapshot(`列のつまみで ${key}`);
+            ctx.log(`列のつまみで ${key} の後`, {
+              focused: document.activeElement?.closest('[data-chooser-row]')?.getAttribute('data-chooser-row'),
+              name: document.activeElement?.getAttribute('aria-label'),
+              order: allInPanel('[data-chooser-row]').map((row) => row.getAttribute('data-chooser-row')),
+              announced: allInPanel('[data-ssg-announcer]')[0]?.textContent,
+            });
+          }
 
           // 並び替えのタブ: 基準を 2 つ、向き・列を変え、⠿ で入れ替え、削除、すべてクリア。
           await click(ctx, tab('並び替え'), '並び替えのタブ');
@@ -1271,6 +1300,7 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
               focused: allInPanel('.ssg-sort-handle').indexOf(document.activeElement as HTMLElement),
               announced: allInPanel('[data-ssg-announcer]')[0]?.textContent,
             });
+            await hideTooltip();
           };
           await pressHandle(0, 'ArrowDown');
           ctx.snapshot('1 つ目を下へ');
@@ -1307,6 +1337,25 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
             }
           });
           ctx.snapshot('ヘッダーを掴んで動かした');
+          // 引かずに動かすボタン(2.12.0): 押すと画面の反対側へ、矢印キーで少しずつ。
+          const panelPlace = () => {
+            const style = inPanel('.ssg-toolpanel-move')?.closest<HTMLElement>('.ssg-toolpanel')?.style;
+            return `${style?.left} / ${style?.top}`;
+          };
+          await click(ctx, inPanel('.ssg-toolpanel-move'), 'パネルを反対側へ');
+          ctx.log('反対側へ', panelPlace());
+          await click(ctx, inPanel('.ssg-toolpanel-move'), 'パネルを反対側へ');
+          ctx.log('もう一度', panelPlace());
+          for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Enter']) {
+            await ctx.act(() => {
+              const button = inPanel<HTMLButtonElement>('.ssg-toolpanel-move');
+              if (button) {
+                fireEvent.keyDown(button, { key });
+              }
+            });
+            ctx.log(`ボタンで ${key}`, panelPlace());
+          }
+          ctx.snapshot('ボタンで動かした');
           // Tab はパネルの中で回る。
           await ctx.act(() => {
             const buttons = allInPanel<HTMLButtonElement>('button:not(:disabled)');

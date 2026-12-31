@@ -46,6 +46,9 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   loadingRows: '読み込み中',
   selectAllRows: 'すべての行を選択',
   selectRow: '行 {row} を選択',
+  // 追加(2.12.0 / WCAG 4.1.3): 行のチェックをキーで付け外しした後の読み上げ(controllers/rowCheckKeys)。
+  rowsChecked: 'チェックを付けました(チェックした行 {count})',
+  rowsUnchecked: 'チェックを外しました(チェックした行 {count})',
   // 追加(アクセシビリティ N-14): checkbox の列のセルの読み上げ。
   checkboxOn: 'チェックあり',
   checkboxOff: 'チェックなし',

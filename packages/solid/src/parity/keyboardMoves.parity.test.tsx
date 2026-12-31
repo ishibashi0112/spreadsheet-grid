@@ -557,6 +557,63 @@ describe('引かずに範囲を選ぶ', () => {
 });
 
 // 追加(2.12.0 / WCAG 2.1.1): 列のメモ(cellNote)など、マウスを乗せると出るツールチップをキーで出す Shift+F2。
+describe('行のチェックをキーで付け外しする', () => {
+  const checkedRows = () =>
+    Array.from(document.querySelectorAll('.ssg-row-header-cell--checkbox [role="checkbox"]')).map(
+      (box) => box.getAttribute('aria-checked') === 'true',
+    );
+
+  it('Shift+Space で行を選んで Space。何行か選べばまとめて、Ctrl+A の後は見出しのチェックと同じ。結果を読み上げる', async () => {
+    const changes: unknown[] = [];
+    await expectParity({
+      features: ['excelShortcuts'],
+      props: () => ({
+        ...baseProps(),
+        enableRowSelection: true,
+        onRowSelectionChange: (model: unknown) => {
+          changes.push(model);
+        },
+      }),
+      steps: async (ctx) => {
+        changes.length = 0;
+        const { shell } = ctx;
+        await setCell(ctx, 1, 2);
+        await press(ctx, shell, ' ', { shiftKey: true });
+        await press(ctx, shell, ' ');
+        ctx.snapshot('2 行目に付けた');
+        expect(checkedRows()).toEqual([false, true, false, false]);
+        expect(announced()).toBe('チェックを付けました(チェックした行 1)');
+        // 何行かまとめて: Shift+↓ で広げてから Shift+Space。付いていない行が混ざるので付ける。
+        await press(ctx, shell, 'ArrowDown', { shiftKey: true });
+        await press(ctx, shell, ' ', { shiftKey: true });
+        await press(ctx, shell, ' ');
+        expect(checkedRows()).toEqual([false, true, true, false]);
+        await press(ctx, shell, ' ');
+        expect(checkedRows()).toEqual([false, false, false, false]);
+        expect(announced()).toBe('チェックを外しました(チェックした行 0)');
+        await press(ctx, shell, 'a', { ctrlKey: true });
+        await press(ctx, shell, ' ');
+        expect(checkedRows()).toEqual([true, true, true, true]);
+        expect(changes).toHaveLength(4);
+        ctx.snapshot('すべての行に付けた');
+      },
+    });
+  });
+
+  it('行を選ぶキーを切った表では、Shift+Space がそのまま今の行のチェックを付け外しする', async () => {
+    await expectParity({
+      features: ['excelShortcuts'],
+      props: () => ({ ...baseProps(), enableRowSelection: true, excelShortcuts: { selectRow: false }, readOnly: true }),
+      steps: async (ctx) => {
+        await setCell(ctx, 2, 1);
+        await press(ctx, ctx.shell, ' ', { shiftKey: true });
+        expect(checkedRows()).toEqual([false, false, true, false]);
+        ctx.snapshot('3 行目に付けた');
+      },
+    });
+  });
+});
+
 describe('ツールチップをキーで出す(Shift+F2)', () => {
   it('文のあるセルはツールチップを出し、無いセルは今までどおり編集を始める。Escape と移動で閉じる', async () => {
     const tip = () => document.querySelector('.ssg-tooltip--visible')?.textContent ?? null;

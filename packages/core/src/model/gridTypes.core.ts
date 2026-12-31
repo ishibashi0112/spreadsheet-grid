@@ -3250,6 +3250,10 @@ export type GridLocaleText = {
   selectAllRows: string;
   /** 行のチェックボックスの読み上げの名前(`{row}` = 行番号)。既定 `行 {row} を選択`、英語 `Select row {row}`。 */
   selectRow: GridLocaleTextTemplate<{ row: number }>;
+  /** 行のチェックをキー(行を選んで `Space`)で付けた後の読み上げ(`{count}` = チェックした行の数。2.12.0 から)。既定 `チェックを付けました(チェックした行 {count})`、英語 `Checked (rows checked: {count})`。 */
+  rowsChecked: GridLocaleTextTemplate<{ count: number }>;
+  /** 行のチェックをキーで外した後の読み上げ(`{count}` = チェックした行の数。2.12.0 から)。既定 `チェックを外しました(チェックした行 {count})`、英語 `Unchecked (rows checked: {count})`。 */
+  rowsUnchecked: GridLocaleTextTemplate<{ count: number }>;
   /** チェックボックスの列(`editor: { type: 'checkbox' }`)の、チェックの付いたセルの読み上げ(2.12.0 から)。既定 `チェックあり`、英語 `Checked`。 */
   checkboxOn: string;
   /** チェックボックスの列の、チェックの付いていないセルの読み上げ(2.12.0 から)。既定 `チェックなし`、英語 `Not checked`。 */
@@ -3378,6 +3382,7 @@ export type GridLocaleText = {
   toolPanelColumns: string;
   /** ツールパネル(ダイアログ)の読み上げの名前(1.1.0 から)。既定 `ツールパネル`、英語 `Tool panel`。 */
   toolPanelLabel: string;
+  toolPanelMove: string;
   /** 列のタブの見出し。既定 `左固定`、英語 `Pinned left`。 */
   columnsPinnedLeft: string;
   /** 列のタブの見出し。既定 `固定なし`、英語 `Not pinned`。 */
@@ -3402,6 +3407,7 @@ export type GridLocaleText = {
   columnsToggleGroup: GridLocaleTextTemplate<{ group: string }>;
   /** 列のタブのグループに入っている列のつまみのツールチップ。既定 `ドラッグして並べ替え(同じグループ内のみ)`、英語 `Drag to reorder (within the same group)`。 */
   columnsDragWithinGroup: string;
+  columnsMoved: GridLocaleTextTemplate<{ column: string; position: number }>;
   /** グループ化している列の名前(列のタブ、フィルターを足す列の一覧)。既定 `{column}(グループ化中)`、英語 `{column} (grouped)`。 */
   groupedColumnTitle: GridLocaleTextTemplate<{ column: string }>;
   /** 列のタブの検索欄。既定 `検索...`、英語 `Search…`。 */
@@ -7109,7 +7115,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * チェックボックス行選択の有効化(マスタースイッチ)。`true` で行ヘッダ(行NO)
    * ガターが行選択のヒット領域になり、Excel 風のガター起点セル範囲選択は
    * off(ボディ側セルのドラッグ範囲選択は不変)。判定は O(1)・全選択は除外集合でキーを列挙しない(1M
-   * 行でも一定コスト)。
+   * 行でも一定コスト)。キーでは `Shift+Space` で行を選んで `Space`(2.12.0 から。
+   * 「キーボードショートカット」)。
    *
    * @defaultValue `false`
    */

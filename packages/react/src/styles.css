@@ -475,6 +475,7 @@
   .ssg-multi-select-chip-remove,
   .ssg-pager-button,
   .ssg-popover-close,
+  .ssg-toolpanel-move,
   .ssg-row-edit-strip-button,
   .ssg-row-edit-strip-error,
   .ssg-select-editor-retry,
@@ -3844,7 +3845,9 @@
     display: none;
   }
 
-  .ssg-popover-close {
+  .ssg-popover-close,
+  .ssg-toolpanel-move {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3858,7 +3861,8 @@
     font-size: 16px;
     line-height: 1;
   }
-  .ssg-popover-close:hover {
+  .ssg-popover-close:hover,
+  .ssg-toolpanel-move:hover {
     background-color: var(--ssg-panel-hover-bg);
   }
 
@@ -4749,6 +4753,10 @@
   }
   .ssg-chooser-handle:not(.ssg-chooser-handle--disabled):hover {
     background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-chooser-handle:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: -1px;
   }
 
   /* 表示/非表示トグル(チェックボックス + ラベル)。 */
@@ -7197,11 +7205,13 @@
       padding-right: 14px;
     }
     .ssg-header-actions .ssg-icon-btn,
-    .ssg-popover-close {
+    .ssg-popover-close,
+    .ssg-toolpanel-move {
       position: relative;
     }
     .ssg-header-actions .ssg-icon-btn::after,
-    .ssg-popover-close::after {
+    .ssg-popover-close::after,
+    .ssg-toolpanel-move::after {
       content: '';
       position: absolute;
       inset: -8px -6px;
