@@ -54,7 +54,7 @@ it('正展開: 部品ごとの合計は 1 品番 1 行で、使われている�
   const onOpenWhereUsed = vi.fn();
   render(<BomExplosion bom={bom} code="TF-100" onOpenWhereUsed={onOpenWhereUsed} />);
   press('部品ごとの合計');
-  const link = screen.getByRole('button', { name: 'P330 が使われている所を見る' });
+  const link = screen.getByRole('button', { name: '3 製品: P330 が使われている所を見る' });
   expect(link.textContent).toBe('3 製品');
   fireEvent.click(link);
   expect(onOpenWhereUsed).toHaveBeenCalledExactlyOnceWith('P330');

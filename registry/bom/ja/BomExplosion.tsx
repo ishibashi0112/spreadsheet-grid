@@ -148,7 +148,7 @@ function whereUsedColumn<Row extends { code: string }>(bom: Bom<Part>, onOpen: (
     getValue: (row) => countOf(row.code),
     renderCell: ({ row }) =>
       countOf(row.code) > 0 && (
-        <button type="button" className="bom-link" aria-label={`${row.code} が使われている所を見る`} onClick={() => onOpen(row.code)}>
+        <button type="button" className="bom-link" aria-label={`${countOf(row.code)} 製品: ${row.code} が使われている所を見る`} onClick={() => onOpen(row.code)}>
           {countOf(row.code)} 製品
         </button>
       ),
