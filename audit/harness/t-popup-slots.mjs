@@ -388,7 +388,7 @@ await close();
     { builtInDays: cal.builtInDays, nums: cal.builtInNums.length, label: cal.builtInLabel },
   );
   // 内製の日のボタンの読み上げの名前は日付のキー(YYYY-MM-DD)。
-  const target = await page.evaluate(() => document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)')[10]?.getAttribute('aria-label') ?? null);
+  const target = await page.evaluate(() => document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)')[10]?.getAttribute('data-ssg-date') ?? null);
   const clicked = await clickAt(page, `.ssg-date-editor-popover .ssg-dp-day[data-ssg-date="${target}"]`);
   await waitIdle(page, 200);
   const date = (await rowAt(page, 1)).date;

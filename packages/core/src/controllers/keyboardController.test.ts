@@ -88,7 +88,7 @@ describe('keyboardController', () => {
 
     it('付け外しできる行が無ければ(グループ行だけなど)、今までの Space の動きに渡す', async () => {
       const onToggleGroup = vi.fn();
-      const grouped: RowModel<Row> = { ...model, getRow: () => undefined, getGroupRow: () => ({ groupKey: 'g' }) as GridGroupRow };
+      const grouped: RowModel<Row> = { ...model, getRow: () => undefined as never, getGroupRow: () => ({ groupKey: 'g' }) as GridGroupRow };
       const { event } = await run(
         { onToggleRowChecks: () => false, onToggleGroup, rowModel: grouped },
         {},

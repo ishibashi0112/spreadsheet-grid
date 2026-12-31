@@ -214,7 +214,7 @@ describe('createRowSelectionCommands', () => {
   it('toggleChecks: 付け外しできる行が無ければ何もせず null。single は今の行を選ぶ。all は見出しのチェックと同じ', () => {
     const { commands, args, actions, onRowSelectionChange } = setup();
     expect(commands.toggleChecks([{ startRow: 3, endRow: 3 }], 3)).toBeNull();
-    sync(commands, { ...args, rowModel: { ...rowModel, getLabelRow: () => ({ id: 1 }) } });
+    sync(commands, { ...args, rowModel: { ...rowModel, getLabelRow: () => ({ id: 1 }) as never } });
     expect(commands.toggleChecks([{ startRow: 0, endRow: 0 }], 0)).toBeNull();
     expect(onRowSelectionChange).not.toHaveBeenCalled();
 
