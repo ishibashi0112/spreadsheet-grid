@@ -82,6 +82,13 @@ jobs:
         if: always()
         shell: bash
         run: cat .out/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      # 注記は 1 ステップに 10 個までなので 2 つに分ける(annotate.mjs)。
+      - name: Annotate 1
+        if: always()
+        run: node annotate.mjs 0
+      - name: Annotate 2
+        if: always()
+        run: node annotate.mjs 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
