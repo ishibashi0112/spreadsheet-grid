@@ -22,6 +22,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { handleSortLevelKey } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/sortLevelKeys';
 import type { PointerEvent } from 'react';
 import type { GridSortEntry } from '../model/gridTypes';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
@@ -245,10 +246,23 @@ export function SortManagementPanel({
                   isDragging && 'ssg-sort-level--dragging',
                 )}
               >
-                {/* ⠿ ドラッグハンドル(MS-3-2) */}
+                {/* ⠿ ドラッグハンドル(MS-3-2)。↑ / ↓ でも動かせます(2.12.0。controllers/sortLevelKeys) */}
                 <span
                   role="button"
-                  aria-label={texts.sortPanelDrag}
+                  tabIndex={canDrag ? 0 : undefined}
+                  aria-disabled={!canDrag || undefined}
+                  aria-label={`${titleOf(entry.columnKey)}: ${texts.sortPanelDrag}`}
+                  onKeyDown={(event) =>
+                    handleSortLevelKey(event, {
+                      handle: event.currentTarget,
+                      index,
+                      count: entries.length,
+                      canMove: canDrag,
+                      column: titleOf(entry.columnKey),
+                      movedText: texts.sortPanelMoved,
+                      onMove,
+                    })
+                  }
                   data-ssg-tooltip={
                     !canSort
                       ? texts.sortPanelDisabled

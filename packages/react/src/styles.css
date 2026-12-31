@@ -4052,6 +4052,10 @@
   .ssg-sort-handle:not(.ssg-sort-handle--disabled):hover {
     background-color: var(--ssg-panel-hover-bg);
   }
+  .ssg-sort-handle:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: -1px;
+  }
 
   .ssg-sort-badge {
     flex: 0 0 auto;

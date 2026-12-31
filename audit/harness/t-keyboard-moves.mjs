@@ -352,4 +352,34 @@ await section('rowmenu', async () => {
   await close();
 });
 
+// ツールパネルの「並び替え」のつまみ(⠿)も ↑ / ↓ で動く。
+await section('sortpanel', async () => {
+  const { page, close, pageErrors } = await open('');
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'name', direction: 'asc' }, { columnKey: 'category', direction: 'desc' }] }));
+  await waitIdle(page, 200);
+  await page.evaluate(() => window.__grid.openFilterManager());
+  await page.waitForSelector('.ssg-toolpanel-seg button');
+  await page.locator('.ssg-toolpanel-seg button', { hasText: '並び替え' }).click();
+  await waitIdle(page, 300);
+  const sortKeys = () => page.evaluate(() => window.__grid.getState().sort.map((entry) => entry.columnKey).join());
+  const focusedHandle = () => page.evaluate(() => [...document.querySelectorAll('.ssg-sort-handle')].indexOf(document.activeElement));
+  for (let i = 0; i < 20 && (await focusedHandle()) !== 0; i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  check('Tab でつまみに届く', (await focusedHandle()) === 0, await focusedHandle());
+  await page.keyboard.press('ArrowUp');
+  await waitIdle(page, 100);
+  check('先頭で ↑ は何もしない', (await sortKeys()) === 'name,category', await sortKeys());
+  await page.keyboard.press('ArrowDown');
+  await waitIdle(page, 200);
+  check('↓ で優先順位が下がる', (await sortKeys()) === 'category,name', await sortKeys());
+  check('フォーカスは同じ列のつまみに残る', (await focusedHandle()) === 1, await focusedHandle());
+  check('結果を読み上げる', /優先順位 2 へ動かしました$/.test((await announced(page)) ?? ''), await announced(page));
+  await page.keyboard.press('ArrowUp');
+  await waitIdle(page, 200);
+  check('続けて ↑ で戻る', (await sortKeys()) === 'name,category' && (await focusedHandle()) === 0, [await sortKeys(), await focusedHandle()]);
+  errorsOf('sortpanel', pageErrors);
+  await close();
+});
+
 summary();

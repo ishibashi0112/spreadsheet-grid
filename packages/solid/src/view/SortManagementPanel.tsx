@@ -4,6 +4,7 @@
 //   - 優先度の入れ替えは ⠿ のポインタ(pointer capture)で、行の中ほどより上 / 下で落とし先を決めます。基準が 2 つ以上のときだけ。
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import type { GridSortEntry } from '@ishibashi0112/spreadsheet-grid-core';
+import { handleSortLevelKey } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/sortLevelKeys';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { usePopupLocaleText } from '../context/localeText';
 import { createSettledInputValue } from '../primitives/inputValue';
@@ -163,10 +164,23 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                     'ssg-sort-level--dragging': isDragging(),
                   }}
                 >
-                  {/* ⠿ ドラッグハンドル */}
+                  {/* ⠿ ドラッグハンドル。↑ / ↓ でも動かせます(2.12.0。controllers/sortLevelKeys) */}
                   <span
                     role="button"
-                    aria-label={texts().sortPanelDrag}
+                    tabindex={canDrag() ? 0 : undefined}
+                    aria-disabled={canDrag() ? undefined : 'true'}
+                    aria-label={`${titleOf(entry().columnKey)}: ${texts().sortPanelDrag}`}
+                    onKeyDown={(event) =>
+                      handleSortLevelKey(event, {
+                        handle: event.currentTarget,
+                        index: index(),
+                        count: props.entries.length,
+                        canMove: canDrag(),
+                        column: titleOf(entry().columnKey),
+                        movedText: texts().sortPanelMoved,
+                        onMove: props.onMove,
+                      })
+                    }
                     data-ssg-tooltip={
                       !props.canSort
                         ? texts().sortPanelDisabled

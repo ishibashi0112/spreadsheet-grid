@@ -1236,6 +1236,23 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
           ctx.snapshot('1 つ目の列を都市へ');
           await dragHandle(ctx, allInPanel<HTMLElement>('.ssg-sort-handle')[1], 300, 100);
           ctx.snapshot('2 つ目を先頭へ');
+          // つまみは ↑ / ↓ でも動き、フォーカスは同じ列のつまみに残る(2.12.0)。
+          const pressHandle = async (index: number, key: string) => {
+            await ctx.act(() => {
+              const handle = allInPanel<HTMLElement>('.ssg-sort-handle')[index];
+              handle.focus();
+              fireEvent.keyDown(handle, { key });
+            }, 60);
+            ctx.log(`${key} の後`, {
+              focused: allInPanel('.ssg-sort-handle').indexOf(document.activeElement as HTMLElement),
+              announced: allInPanel('[data-ssg-announcer]')[0]?.textContent,
+            });
+          };
+          await pressHandle(0, 'ArrowDown');
+          ctx.snapshot('1 つ目を下へ');
+          await pressHandle(1, 'ArrowDown');
+          await pressHandle(1, 'ArrowUp');
+          ctx.snapshot('元の順へ');
           await click(ctx, allInPanel('.ssg-sort-delete')[0], '削除');
           ctx.snapshot('先頭を削除');
           await click(ctx, inPanel('.ssg-sort-footer-btn--clear'), 'すべてクリア');

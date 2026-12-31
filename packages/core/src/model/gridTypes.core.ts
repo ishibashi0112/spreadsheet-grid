@@ -3424,8 +3424,10 @@ export type GridLocaleText = {
   addFilterNone: string;
   /** 並び替えのタブで並び替えが無いとき。既定 `並び替えは設定されていません`、英語 `No sorting`。 */
   sortPanelEmpty: string;
-  /** 並び替えのタブのつまみのツールチップ。既定 `ドラッグして優先順位を変更`、英語 `Drag to change the priority`。 */
+  /** 並び替えのタブのつまみのツールチップ。既定 `ドラッグか ↑ / ↓ で優先順位を変更`、英語 `Drag or press ↑ / ↓ to change the priority`。 */
   sortPanelDrag: string;
+  /** 並び替えのタブのつまみを `↑` / `↓` で動かしたときに読み上げる文。既定 `{column} を優先順位 {priority} へ動かしました`、英語 `Moved {column} to priority {priority}`。 */
+  sortPanelMoved: GridLocaleTextTemplate<{ column: string; priority: number }>;
   /** 並び替えが無効のときのツールチップ。既定 `並び替えが無効です`、英語 `Sorting is turned off`。 */
   sortPanelDisabled: string;
   /** 並び替えのレベルが 1 つのときのつまみのツールチップ。既定 `レベルが 2 件以上のとき並べ替えできます`、英語 `Add a second level to reorder`。 */
@@ -7531,7 +7533,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //             onColumnsChange が指定されている場合にのみ反映されます
   //             (未指定時はメニュー項目が無効表示になります)。
   /**
-   * 列メニュー(⋮ + ヘッダー右クリック)。
+   * 列メニュー(⋮ + ヘッダー右クリック。アクティブセルの `Alt+↓` でも開く)。
+   * 並べ替え・絞り込み・固定のほか、引かずに列を動かす「左へ移動」「右へ移動」と、
+   * 幅を打つ「列の幅…」も入る(2.12.0 から)。
    *
    * @defaultValue `true`
    */
@@ -7900,7 +7904,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 回で埋める前へ)。ハンドルのダブルクリックで隣の列に値が続くところまで下へ埋める。
    * 書き込みは貼り付けと同じ規則(編集できないセル・`validate` の reject は飛ばす / undo の対象)。
    * `readOnly` や書き込み先が無い(`onRowsChange` も `dataSource.updateRows` も無い)ときは出さない。
-   * `true` で既定、オブジェクトで `{ getFillValue? }`。詳細は「フィルハンドル」節。
+   * 引かずに埋めるときは、右クリックの標準の項目「連続データで埋める」「コピーで埋める」
+   * (`enableContextMenu="standard"`。2.12.0 から)。`true` で既定、オブジェクトで
+   * `{ getFillValue? }`。詳細は「フィルハンドル」節。
    *
    * @defaultValue —(無効)
    */
@@ -7951,7 +7957,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * `onRowsChange` へ移動後の**新配列**を渡し(履歴ラッパ経由 = undo/redo 対象)、続けて `onRowMove`
    * を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 /
    * `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 +
-   * 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」
+   * 理由ツールチップにして操作を無効化する(列は残る)。引かずに動かすときは、アクティブセルの
+   * `Alt+Shift+↑` / `↓` か、右クリックの標準の項目「行を上へ動かす」「行を下へ動かす」(2.12.0
+   * から)。詳細は「行ドラッグ並び替え」
    * 節と[ガイド](https://spreadsheet-grid.dev/docs/guides/row-drag)。
    *
    * @defaultValue `false`
@@ -7995,7 +8003,7 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * `false` のあいだは `getContextMenuItems` を渡しても発火せず、
    * 右クリックはブラウザ標準メニューのまま。`true` は `getContextMenuItems`
    * が返した項目のメニュー。`'standard'` は `getContextMenuItems`
-   * が無くても標準の項目(切り取り・コピー・貼り付け・行の挿入と削除・内容を消す・メモ・値で絞り込む・並び替え・変更の取り消し)
+   * が無くても標準の項目(切り取り・コピー・貼り付け・行の挿入と移動と削除・内容を消す・空のセルを埋める・メモ・値で絞り込む・並び替え・変更の取り消し)
    * のメニューを出す(1.18.0 から。`getContextMenuItems` があればその項目。`/lite` では
    * `standardContextMenuFeature` も要る)。詳細は「コンテキストメニュー」節。
    *
