@@ -55,7 +55,7 @@ const renderField = (slots: PopupSlots) => {
   ));
   flush();
   const open = () => {
-    fireEvent.pointerDown(utils.container.querySelector('.ssg-dp-cal-btn')!);
+    fireEvent.click(utils.container.querySelector('.ssg-dp-cal-btn')!);
     flush();
   };
   const dayButton = (key: string) => utils.container.querySelector<HTMLElement>(`.my-day[data-key="${key}"]`);

@@ -28,6 +28,14 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import type { SelectionRangesLookup } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiRangeSelection';
+import {
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import { resolveCheckboxCellLabel } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRowLookup';
@@ -150,6 +158,8 @@ export type GridCellContentContext = CellRenderState & {
   readonly findCurrentIndex: number | null;
   // 追加(1.9.0 / ツリーデータ): この行の木の情報(ツリーデータでなければ undefined)。
   readonly treeRow: GridTreeRow | undefined;
+  // 追加(アクセシビリティ N-8 / N-13): セルの DOM の id(中のチェックボックス・木の列の文字と深さの id のもと。カードには無い)。
+  readonly cellDomId?: string | undefined;
 };
 
 const NO_SELECTED_COLUMNS: readonly (readonly [number, number])[] = [];
@@ -324,7 +334,8 @@ type GridBodyLayerProps<T extends object> = {
   showCellOverflowTooltip: boolean;
   getRowClassName: SpreadsheetGridProps<T>['getRowClassName'];
   slots: GridResolvedSlots;
-  activeCellDomId: string;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   cellEditorDomId: string;
   // 行は読んだときに引く(読まない中身 = checkbox 列の既定のセルは、行の値が変わっても作り直さない)。
   renderCellContent: (row: () => T, column: GridColumn<T>, cell: GridCellContentContext) => JSX.Element;
@@ -437,7 +448,8 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
     const entries = props.entries;
     return rows.filter((row) => {
       const ghost = row.spanGhost;
-      return ghost === undefined || entries.some((entry) => ghost.has(entry.logicalIndex));
+      // 中央のペインは、結合の列が無くても行だけを置く(左右のペインの結合のセルを 1 つの行として持つ = N-2)。
+      return ghost === undefined || props.pane === 'center' || entries.some((entry) => ghost.has(entry.logicalIndex));
     });
   }, { equals: sameFields });
   const slotted = createMemo(
@@ -483,6 +495,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
               top={item().start}
               rowHeight={item().size ?? props.rowHeight}
               ariaRowOffset={rowAriaOffset()}
+              ariaStitch={props.ariaStitch}
               rowHeaderWidth={props.rowHeaderWidth}
               entries={props.entries}
               isRowHovered={!props.placeholderRows && props.hoveredRowIndex === rowIndex()}
@@ -540,6 +553,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                     rowHeaderWidth={props.rowHeaderWidth}
                     entries={props.entries}
                     ariaRowOffset={rowAriaOffset()}
+                    ariaStitch={props.ariaStitch}
                     rowNumberOffset={rowOffset()}
                     isRowHovered={props.hoveredRowIndex === rowIndex()}
                     showRowCheckbox={props.enableRowSelection}
@@ -644,6 +658,8 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                     : withExtras;
                 }, { equals: sameFields });
                 const spanHost = () => rowSpans()?.host === true;
+                // 追加(アクセシビリティ N-2): セルの id のもとになる行の番号(aria-rowindex と同じ)。
+                const ariaRowIndex = () => rowIndex() + 2 + rowAriaOffset();
                 // 変更(1.10.0 / 入力行): 入力行は行の選択・行のチェックボックス・列の選択に入らない(選べるのはアクティブセルの
                 //   セルだけ。React 版と同じ)。
                 // 変更(1.13.0): 削除の行も選べない(行の選択・列の選択・範囲・アクティブセル・編集・ホバーの印を付けない)。
@@ -924,7 +940,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                       aria-readonly={readOnlyCell() ? 'true' : undefined}
                       aria-invalid={rowEditError() ? 'true' : undefined}
                       aria-description={describeCell(textCellTooltip(), isActive())}
-                      id={isActive() ? props.activeCellDomId : undefined}
+                      id={resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), colIndex() + 2)}
                       aria-owns={editingCol() === colIndex() ? props.cellEditorDomId : undefined}
                       data-ssg-col-key={column().key}
                       data-ssg-tooltip={textCellTooltip() ?? undefined}
@@ -1049,7 +1065,13 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                       //   クリックの pointerdown でアクティブセルが変わるたびに中身を作り直すと、pointerup が別の要素に落ちて
                       //   click が起きない(チェックボックスのセルや renderCell のボタンが押せない)。並べ替えで行の位置が
                       //   変わるたびに作り直すと、renderCell の中の入力欄のフォーカスが外れる。React は同じ要素を使い回す。
+                      const cellDomId = () =>
+                        resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), colIndex() + 2);
+                      const isTreeCell = () => treeRow() !== undefined && column().key === props.treeColumnKey;
                       const cellState: GridCellContentContext = {
+                        get cellDomId() {
+                          return cellDomId();
+                        },
                         get rowIndex() {
                           return rowIndex();
                         },
@@ -1300,7 +1322,22 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                           aria-readonly={readOnlyCell() ? 'true' : undefined}
                           aria-invalid={invalidMessage() !== null || rowEditError() ? 'true' : undefined}
                           aria-description={describeCell(tooltipText(), isActive())}
-                          id={isActive() ? props.activeCellDomId : undefined}
+                          id={cellDomId()}
+                          // 追加(アクセシビリティ N-8): 木の列のセルは、中身だけを名前にして(開閉のボタンの名前を混ぜない)、開閉の状態と
+                          //   深さも読ませます(React 版と同じ)。
+                          aria-expanded={isTreeCell() && treeRow()?.hasChildren ? (treeRow()!.open ? 'true' : 'false') : undefined}
+                          // 追加(アクセシビリティ N-14): checkbox の列のセルは、チェックが付いているかを名前にします(React 版と同じ)。
+                          aria-label={
+                            decorOff() || treeAggregates() !== undefined
+                              ? undefined
+                              : resolveCheckboxCellLabel(unbound(), currentRow(), value(), texts())
+                          }
+                          aria-labelledby={isTreeCell() && !isEditing() ? resolveGridCellTextDomId(cellDomId()) : undefined}
+                          aria-describedby={
+                            isTreeCell() && treeRow()!.level > 0 && !describeCell(tooltipText(), isActive())
+                              ? resolveGridCellLevelDomId(cellDomId())
+                              : undefined
+                          }
                           aria-owns={isEditing() ? props.cellEditorDomId : undefined}
                           data-ssg-col-key={column().key}
                           data-autoheight-cell={isAutoHeightCell() ? '' : undefined}
@@ -1394,10 +1431,14 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                     data-pane={props.pane}
                     data-row-index={rowIndex()}
                     role="row"
-                    aria-rowindex={rowIndex() + 2 + rowAriaOffset()}
+                    aria-rowindex={ariaRowIndex()}
+                    // 追加(アクセシビリティ N-2): 中央の行が、左固定・中央・右固定のセルを 1 つの行として持つ。
+                    aria-owns={resolvePaneRowOwns(props.ariaStitch, props.pane, ariaRowIndex(), rowEntries())}
                     aria-selected={
                       props.enableRowSelection && !isEntry && !isRemoved ? (isRowChecked() ? 'true' : 'false') : undefined
                     }
+                    // 追加(アクセシビリティ): セルが 1 つも無いペインの行は、中身の無い行として読ませない。
+                    aria-hidden={!props.ownsRowHeader && props.entries.length === 0 && props.pane !== 'center' ? 'true' : undefined}
                     data-row-key={String(rowKey())}
                     data-ssg-new-row={newRowState?.()}
                     // 追加(1.9.0 / ツリーデータ): 深さ(一番上 = 1)・開閉(見えている子がある行)・きょうだいの中の位置と数。
@@ -1442,6 +1483,7 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                     <Show when={props.ownsRowHeader && !isGhost}>
                       <div
                         role="rowheader"
+                        id={resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), 1)}
                         aria-colindex={1}
                         aria-description={rowHeaderDescription()}
                         onPointerDown={isRemoved ? IGNORE_POINTER : (event) => props.onRowHeaderPointerDown(rowIndex(), event)}

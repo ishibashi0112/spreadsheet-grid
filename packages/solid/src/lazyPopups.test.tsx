@@ -65,6 +65,7 @@ const openFilterFromColumnMenu = async (container: HTMLElement, columnKey: strin
   const menuButton = container.querySelector<HTMLElement>(`.ssg-header-cell[data-ssg-col-key="${columnKey}"] .ssg-icon-btn`);
   expect(menuButton).not.toBeNull();
   fireEvent.pointerDown(menuButton as HTMLElement, { button: 0, pointerId: 1, pointerType: 'mouse' });
+  fireEvent.click(menuButton as HTMLElement, { detail: 1 });
   fireEvent.pointerUp(menuButton as HTMLElement, { button: 0, pointerId: 1, pointerType: 'mouse' });
   fireEvent.click(menuButton as HTMLElement, { detail: 1 });
   flush();

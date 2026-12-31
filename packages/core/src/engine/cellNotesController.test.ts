@@ -178,6 +178,39 @@ describe('cellNotesController', () => {
     expect(readOnly.onCellNotesChange).not.toHaveBeenCalled();
   });
 
+  it('ツールチップの、メモのほかの文(検査のメッセージ・変更前の値・切れている文字)を画面へ渡す(2.12.0 / WCAG 2.1.1)', () => {
+    const open = (prepare: (cell: HTMLElement) => void, notes: GridCellNote[] = []) => {
+      const { controller, root } = setup({ notes });
+      const cell = root.querySelector<HTMLElement>('.ssg-body-cell') as HTMLElement;
+      prepare(cell);
+      controller.open({ row: 1, col: 1 });
+      frames.splice(0).forEach((frame) => frame(0));
+      const info = controller.editor.getSnapshot().target?.cellInfo;
+      controller.dispose();
+      root.remove();
+      return info;
+    };
+    const note = { rowKey: 2, columnKey: 'name', text: '1 行目\n2 行目' };
+    expect(open(() => {})).toBe('');
+    expect(open((cell) => cell.setAttribute('data-ssg-tooltip', '1 行目\n2 行目'), [note])).toBe('');
+    expect(
+      open((cell) => cell.setAttribute('data-ssg-tooltip', '必須です\n1 行目\n2 行目\n未保存(変更前: a)'), [note]),
+    ).toBe('必須です\n未保存(変更前: a)');
+    const clip = (cell: HTMLElement) => {
+      cell.setAttribute('data-ssg-tooltip-overflow', '');
+      cell.textContent = '長い品名';
+      Object.defineProperty(cell, 'scrollWidth', { value: 300 });
+      Object.defineProperty(cell, 'clientWidth', { value: 80 });
+    };
+    expect(open(clip)).toBe('長い品名');
+    expect(
+      open((cell) => {
+        clip(cell);
+        cell.setAttribute('data-ssg-tooltip', note.text);
+      }, [note]),
+    ).toBe('長い品名');
+  });
+
   it('結合のセルは左上のセルのキー', () => {
     const { controller } = setup({ toSpanAnchor: (cell) => (cell.row === 1 ? { row: 0, col: cell.col } : cell) });
     expect(controller.resolveTarget({ row: 1, col: 1 })).toMatchObject({ rowKey: 1, cell: { row: 0, col: 1 } });

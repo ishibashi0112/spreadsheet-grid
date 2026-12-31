@@ -30,7 +30,7 @@
 .ssg-corner-cell | border-right: 1px solid var(--ssg-line-strong)
 .ssg-corner-cell | line-height: 1
 .ssg-header-filter-cell | font-weight: 400
-.ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | border: 1px solid var(--ssg-line) (残す: 1px solid transparent)
+.ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | border: 1px solid var(--ssg-input-border) (残す: 1px solid transparent)
 .ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | border-radius: 4px
 .ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | background-color: var(--ssg-cell-bg) (残す: transparent)
 .ssg-header-filter-input, .ssg-header-filter-summary, .ssg-header-filter-operator | font-weight: 400
@@ -47,7 +47,7 @@
 .ssg-bar-input | padding: 6px 0
 .ssg-bar-input | font-size: 13px
 .ssg-bar-input | line-height: 1.4
-.ssg-bar-input-group | border: 1px solid var(--ssg-panel-border) (残す: 1px solid transparent)
+.ssg-bar-input-group | border: 1px solid var(--ssg-input-border) (残す: 1px solid transparent)
 .ssg-bar-input-group | border-radius: 6px
 .ssg-bar-input-group | background-color: var(--ssg-cell-bg)
 .ssg-filter-chip-bar | background-color: var(--ssg-header-bg)
@@ -64,7 +64,7 @@
 .ssg-pager-button--prev, .ssg-pager-button--next | font-size: 15px
 .ssg-pager-button:hover:not(:disabled) | background-color: var(--ssg-header-hover-bg)
 .ssg-pager-size-select | padding: 0 2px
-.ssg-pager-size-select | border: 1px solid var(--ssg-panel-border) (残す: 1px solid transparent)
+.ssg-pager-size-select | border: 1px solid var(--ssg-input-border) (残す: 1px solid transparent)
 .ssg-pager-size-select | border-radius: 5px
 .ssg-pager-size-select | background-color: var(--ssg-cell-bg) (残す: transparent)
 .ssg-empty-state | font-size: 13px

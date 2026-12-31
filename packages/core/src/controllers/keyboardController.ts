@@ -8,14 +8,17 @@
 import { isClearableSelection } from './escapeClaimController';
 import { computeIsWholeGridSelected } from './clipboardController';
 import { isEditingAtEvent, readLiveUiState } from './liveUiState';
+import { revealActiveCellTooltip } from './tooltipController';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
   GridColumn,
+  GridSelection,
   GridUiState,
   RowModel,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
+import { getSelectionRanges, isSameCellCoord } from '../model/gridSelectors';
 import { clamp } from '../logic/geometry';
 import { isImeInputTarget, isPrintableKey, shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
@@ -23,6 +26,8 @@ import { getSelectableRowCount, resolveEditRow, resolveFirstEditableColIndex } f
 import { resolveColumnEditor } from '../logic/columnEditor';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 import type { CellSpanIndex, CellSpanRect } from '../logic/cellSpans';
+import { refreshEscapeClaims } from './escapeClaimController';
+import type { RowCheckTarget } from '../engine/rowSelectionCommands';
 
 // 追加(1.16.0 / セルの結合): キーが読む結合(engine/cellSpanController の一部)。結合が無い構成は未指定。
 export type KeyboardCellSpans = {
@@ -75,6 +80,15 @@ export type KeyboardControllerArgs<T extends object> = {
   getChangeNavOrigin?: (() => number | null) | undefined;
   // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
   onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.1.1): 行のチェックボックス(enableRowSelection)のキーでの付け外し。渡した行に付け外しできるものが
+  //   無ければ false。行を選べない表には渡しません。'all' は表の全体(見出しのチェックと同じ)です。
+  onToggleRowChecks?: ((target: RowCheckTarget, activeRow: number | null) => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape(外す選択が無いとき)。閉じたら true。
+  onEscapeFind?: (() => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.5.7): 範囲の終わりを押すのを待っている間の Escape。やめたら true(pointerInteractionsController)。
+  onEscapeRangePick?: (() => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.1.1): Shift+F8 で範囲を足せる表(複数の範囲)だけ渡します。始めたとき(案内を出す)に呼びます。
+  onAddRangeStart?: (() => void) | undefined;
   // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の最初の
   //   編集できる列(firstCol)へ移り true(エディタの Tab と同じ。グリッドの外へ出していた)。
   onTabPastNewRowDraft?: ((cell: CellCoord, firstCol: number) => boolean) | undefined;
@@ -102,6 +116,10 @@ export type KeyboardControllerArgs<T extends object> = {
   // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓(開く)/ Alt+Shift+↑(閉じる)。木の列のセルなら true(キーを使う)。
   //   ツリーデータが無い構成は未指定。
   onToggleTreeRow?: ((cell: CellCoord, open: boolean) => boolean) | undefined;
+  // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ動かす(動かせない表・列では false)。
+  onMoveColumn?: ((cell: CellCoord, direction: 'left' | 'right') => boolean) | undefined;
+  // 追加(2.12.0 / アクセシビリティ): Alt+Shift+↑ / ↓ でアクティブセルの行を 1 つ上 / 下へ動かす(行のドラッグを使っていない表では false)。
+  onMoveRow?: ((cell: CellCoord, direction: 'up' | 'down') => boolean) | undefined;
   // 追加(別視点のレビュー): Alt+↓ でアクティブセルの列の列メニューを開く。開いたら true(列メニューが無い構成は未指定)。
   openColumnMenu?: (col: number) => boolean;
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): Shift+F10 / メニューキーでアクティブセルの右クリックメニューを開く。
@@ -153,6 +171,29 @@ export const resolveFirstDataCell = <T extends object,>(rowModel: RowModel<T>, v
 export type KeyboardController<T extends object> = {
   update: (args: KeyboardControllerArgs<T>) => void;
   handleKeyDown: (event: GridKeyboardEventLike) => Promise<void>;
+  // 追加(2.12.0): Shift+F8 で範囲を足している間か(その間の Escape はこの表が使う)。
+  isAddingRange: () => boolean;
+};
+
+// Space で付け外しする行(行ごと選んだ範囲。表の全体なら 'all')。direct は Shift+Space で、セルの範囲と今のセルの行にも効きます。
+const resolveRowCheckTarget = (uiState: GridUiState, isWholeGridSelected: boolean, direct: boolean): RowCheckTarget | null => {
+  const active = uiState.selection;
+  // 1 行 1 列だけの表では、セルを 1 つ選んだだけで表の全体になるので、ふつうのセルとして扱います。
+  if (isWholeGridSelected && !direct && active?.type === 'cell' && !isSameCellCoord(active.range.start, active.range.end)) {
+    return 'all';
+  }
+  const rows: { startRow: number; endRow: number }[] = [];
+  for (const selection of getSelectionRanges(uiState)) {
+    if (selection.type === 'row') {
+      rows.push(selection);
+    } else if (direct && selection.type === 'cell') {
+      rows.push({ startRow: selection.range.start.row, endRow: selection.range.end.row });
+    }
+  }
+  if (rows.length === 0 && direct && uiState.activeCell) {
+    rows.push({ startRow: uiState.activeCell.row, endRow: uiState.activeCell.row });
+  }
+  return rows.length > 0 ? rows : null;
 };
 
 export const createKeyboardController = <T extends object,>(): KeyboardController<T> => {
@@ -175,6 +216,17 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     return skipLabelRows(rowModel, last, -1, last);
   };
 
+  // 追加(2.12.0 / WCAG 2.1.1): Shift+F8 の「範囲を足す」(Excel と同じキー)。始めた後の初めの移動で今の範囲を残して新しい範囲を
+  //   作り('add')、そのまま移る間は新しい範囲だけが動きます('keep')。Shift+移動で広げるか、Escape で終わります。selection は
+  //   最後に自分が置いた選択で、ほかの操作で変わっていたら終わっています。
+  let addRange: { moved: boolean; selection: GridSelection } | null = null;
+  const isAddingRange = (): boolean => {
+    if (addRange !== null && (!args?.onAddRangeStart || readLiveUiState(args).selection !== addRange.selection)) {
+      addRange = null;
+    }
+    return addRange !== null;
+  };
+
   // 移動先のセルへアクティブセルを移します(Shift で範囲拡張。起点は今の範囲の起点か、無ければアクティブセル)。
   const commitMove = (currentCell: CellCoord, nextCell: CellCoord, extendSelection: boolean) => {
     if (args === null) {
@@ -194,9 +246,13 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       dispatch(gridActions.activateCell(nextCell));
       return;
     }
-    dispatch(gridActions.startSelection(nextCell));
+    const extra = isAddingRange() ? (addRange?.moved ? 'keep' : 'add') : undefined;
+    dispatch(gridActions.startSelection(nextCell, extra));
     dispatch(gridActions.endSelection());
     dispatch(gridActions.activateCell(nextCell));
+    if (extra !== undefined) {
+      addRange = { moved: true, selection: readLiveUiState(args).selection };
+    }
   };
 
   // 追加(dogfood DU-16): アクティブセルが無いとき(Tab でグリッドに入った直後など)の最初の移動キーは、先頭のセル
@@ -540,6 +596,31 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       event.preventDefault();
       return;
     }
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+↑ / ↓(Mac は Option)で、引かずに行を動かします(木の列の開閉が先。ツリーデータでは
+    //   行を動かせない)。
+    if (
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      event.altKey &&
+      event.shiftKey &&
+      !ctrlOrMeta &&
+      uiState.activeCell &&
+      args.onMoveRow?.(uiState.activeCell, event.key === 'ArrowUp' ? 'up' : 'down')
+    ) {
+      event.preventDefault();
+      return;
+    }
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / →(Mac は Option)で、引かずに列を動かします。
+    if (
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+      event.altKey &&
+      event.shiftKey &&
+      !ctrlOrMeta &&
+      uiState.activeCell &&
+      args.onMoveColumn?.(uiState.activeCell, event.key === 'ArrowLeft' ? 'left' : 'right')
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (
       event.key === 'ArrowDown' &&
       event.altKey &&
@@ -671,7 +752,22 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       moveActiveCell(0, event.shiftKey ? -1 : 1, false);
       return;
     }
+    // 追加(2.12.0 / WCAG 2.1.1): Shift+F8 で範囲を足します(引いて足す Ctrl+ドラッグの代わり)。
+    if (event.key === 'F8' && event.shiftKey && !event.altKey && !ctrlOrMeta && args.onAddRangeStart && uiState.activeCell) {
+      event.preventDefault();
+      addRange = { moved: false, selection: uiState.selection };
+      refreshEscapeClaims();
+      args.onAddRangeStart();
+      return;
+    }
     if (event.key === 'Escape') {
+      // 追加(2.12.0): 範囲の終わりを押すのを待っている・範囲を足している間は、選択を残してそれだけをやめます。
+      if (args.onEscapeRangePick?.() || isAddingRange()) {
+        addRange = null;
+        refreshEscapeClaims();
+        event.preventDefault();
+        return;
+      }
       // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てます(利用側には何も届かない)。
       if (uiState.activeCell && args.onEscapeNewRow?.(uiState.activeCell)) {
         event.preventDefault();
@@ -681,6 +777,10 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       //   <dialog> などが閉じるのに使えるように)。
       if (isClearableSelection(uiState.selection, uiState.extraSelections)) {
         event.preventDefault();
+      } else if (args.onEscapeFind?.()) {
+        // 追加(2.12.0 / WCAG 2.4.11): 表の上に浮いた検索バーがセルを隠していることがあるので、表にいるまま閉じられるように。
+        event.preventDefault();
+        return;
       }
       dispatch(gridActions.clearSelection());
       return;
@@ -692,6 +792,15 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       event.preventDefault();
       onClearSelection();
       return;
+    }
+    // 追加(2.12.0 / WCAG 2.1.1): 行ごと選んでいるときの Space は、その行のチェックを付け外しします(Shift+Space で行を、Ctrl+A で
+    //   表の全体を選んでから)。Shift+Space がここまで来るのは行を選ぶキーを切った表で、そのまま今の行のチェックを付け外しします。
+    if (event.key === ' ' && !ctrlOrMeta && !event.altKey && args.onToggleRowChecks) {
+      const target = resolveRowCheckTarget(uiState, isWholeGridSelected, event.shiftKey);
+      if (target !== null && args.onToggleRowChecks(target, uiState.activeCell?.row ?? null)) {
+        event.preventDefault();
+        return;
+      }
     }
     // グループ行では Enter / Space が開閉トグル。
     if ((event.key === 'Enter' || event.key === ' ') && uiState.activeCell) {
@@ -715,6 +824,8 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     if (event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault();
       // 追加(1.18.0 / 画面で書けるメモ): Shift+F2 はメモ(Excel と同じキー)。
+      //   変更(2.12.0 / アクセシビリティ): 画面で書けるメモが無ければ、セルのツールチップ(列の cellNote のメモ・変更前の値・
+      //   切れている文字の全文)を出します。どちらも無いセルは今までどおり F2 と同じです。
       if (
         event.key === 'F2' &&
         event.shiftKey &&
@@ -722,7 +833,8 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
         !event.metaKey &&
         !event.altKey &&
         uiState.activeCell &&
-        args.onOpenCellNote?.(uiState.activeCell)
+        (args.onOpenCellNote?.(uiState.activeCell) ||
+          (event.target instanceof Element && revealActiveCellTooltip(event.target)))
       ) {
         return;
       }
@@ -778,5 +890,5 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     }
   };
 
-  return { update, handleKeyDown };
+  return { update, handleKeyDown, isAddingRange };
 };

@@ -39,7 +39,7 @@ Design tokens are defined with zero specificity (`:where(.ssg-root)`), so **a si
   --ssg-accent: #7c3aed;          /* accent (selection outline and so on) */
   --ssg-header-bg: #f8fafc;       /* header background */
   --ssg-invalid: #dc2626;         /* color for failed validation */
-  --ssg-note-indicator: #f59e0b;  /* cell note (cellNote) mark */
+  --ssg-note-indicator: #c96a04;  /* cell note (cellNote) mark */
   --ssg-cf-bar: rgba(124, 58, 237, 0.26); /* conditional formatting data bar. The default is a fixed blue that doesn't follow the accent (also --ssg-cf-seq-* / --ssg-cf-div-* / --ssg-cf-good and so on) */
   --ssg-tooltip-bg: #1e293b;      /* tooltip background */
 }
@@ -56,17 +56,51 @@ The column menu, column filters, context menu, select options, tool panel, toolt
 - When attributes of `<html>` / `<body>` (dark mode classes and so on) or the OS color scheme change while open, the values are copied again. When you replace your CSS in other ways, it catches up the next time they open.
 - The approach recommended in earlier versions, passing the same class to `popover` / `tooltip` / `dragGhost` of `classNames` too, still works.
 
-### Raising contrast
+### Contrast
 
-Among the default colors, secondary text in panels (filter counts, empty states like "No sorting", section headings in the column chooser, unselected tabs in the tool panel) doesn't reach WCAG AA's 4.5:1 (2.56:1 / 4.27:1 on white). To meet accessibility standards, override with these values (changing the default colors would change the look, so the defaults stay).
+The default colors (light and dark) meet the contrast of WCAG 2.2 AA (since 2.12.0). Without writing anything, you get the following.
+
+- **Text is 4.5:1 or more**: this includes read-only columns, subdued text such as counts and empty states, and placeholders of inputs. It holds on row hover and selection backgrounds too.
+- **Borders and marks are 3:1 or more**: borders of inputs and checkboxes, sort arrows, drag handles, note marks and so on.
+- Buttons and items that can't be used are out of the standard's scope, so they stay faint to be told apart.
+
+When you override colors, your colors show as they are, so check the pairs of background and text. Palettes made with the [theme builder](/en/theme-builder) are fixed automatically where contrast is insufficient.
+
+To go back to the colors up to 2.11, write these values (subdued text and borders will no longer reach 4.5:1 / 3:1).
 
 ```css
 .my-grid {
-  --ssg-panel-text-muted: #475569;  /* tool panel tabs and so on (6.8:1) */
-  --ssg-panel-text-faint: #64748b;  /* counts, empty states, section headings (4.8:1) */
+  --ssg-readonly-text: #64748b;
+  --ssg-glyph: #94a3b8;
+  --ssg-glyph-faint: #cbd5e1;
+  --ssg-checkbox-border: #94a3b8;
+  --ssg-input-border: #cbd5e1;
+  --ssg-panel-text-muted: #64748b;
+  --ssg-panel-text-faint: #94a3b8;
+  --ssg-panel-text-disabled: #cbd5e1;
+  --ssg-danger: #dc2626;
+  --ssg-invalid: #ef4444;
+  --ssg-save-ok: #16a34a;
+  --ssg-note-indicator: #f59e0b;
 }
 .my-grid.ssg-theme-dark {
-  --ssg-panel-text-faint: #909296;  /* counts, empty states, section headings in dark (4.8:1) */
+  --ssg-readonly-text: #909296;
+  --ssg-glyph: #909296;
+  --ssg-glyph-faint: #5c5f66;
+  --ssg-checkbox-border: #5c5f66;
+  --ssg-input-border: #373a40;
+  --ssg-panel-text-sub: #a6a7ab;
+  --ssg-panel-text-muted: #909296;
+  --ssg-panel-text-faint: #5c5f66;
+  --ssg-panel-text-disabled: #43464d;
+  --ssg-danger: #ff6b6b;
+  --ssg-invalid: #f87171;
+  --ssg-invalid-contrast: #ffffff;
+  --ssg-save-ok: #4ade80;
+  --ssg-save-ok-contrast: #ffffff;
+  --ssg-note-indicator: #fbbf24;
+  --ssg-find-mark-bg: rgba(251, 191, 36, 0.35);
+  --ssg-find-mark-current-bg: rgba(77, 171, 247, 0.35);
 }
 ```
 
@@ -90,7 +124,7 @@ In the [theme builder](/en/theme-builder), pick one brand color and it makes the
 - The brand color reaches the active cell border, range selection, selected rows, checkboxes, selected items in panels, data bars and color scales, `info` chips and the current find match. "How much brand color" (Subtle / Standard / Bold) sets how much it also tints headers and bands such as group and total rows.
 - "Gray tint" moves the grays of surfaces, borders and muted text toward the brand hue (0 keeps them neutral).
 - In dark, the brand color is lightened so it stays visible on dark surfaces. The CSS has a light block and a dark block; the dark block applies to `theme="dark"` / `"auto"` and to `theme="class"` under `.dark` or `[data-theme="dark"]`.
-- Hard-to-read pairs (below the WCAG contrast ratio of 4.5:1 for text or 3:1 for borders and icons) are fixed by moving only their lightness, keeping hue and vividness, and the fixes are listed. The overrides in "Raising contrast" above are not needed.
+- Hard-to-read pairs (below the WCAG contrast ratio of 4.5:1 for text or 3:1 for borders and icons) are fixed by moving only their lightness, keeping hue and vividness, and the fixes are listed.
 - Meaningful colors (input errors, saved marks, diffs, and `good` / `warning` / `critical` chips) keep the library defaults instead of following the brand. You are told when the brand color is close to one of them.
 - Under "Details" you can set the cell background, text, header background, grid lines and border for light and dark separately. You can also start from presets (Default / Mantine-like / HeroUI-like / Business gray / Excel-like), and the state goes in the URL so you can share it with your team.
 

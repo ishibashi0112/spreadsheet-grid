@@ -65,6 +65,15 @@ import {
   resolvePaneSegmentRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellPlacement';
 import {
+  createGridAriaRowStitch,
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolveGridPaneDomId,
+  resolveGridPaneOwns,
+  resolveGridTableDomId,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import {
   GRID_POPUP_SELECTOR,
   createEscapeClaimController,
   isClearableSelection,
@@ -205,7 +214,6 @@ import {
   DETAIL_TOGGLE_COLUMN_KEY,
   isControlColumnKey,
   isDetailRowExpandable,
-  isInsideDetailCardOf,
   isForeignEventOf,
   isInsideNestedGridOf,
   isSyntheticColumnKey,
@@ -216,6 +224,7 @@ import type { StandardContextMenuAvailability } from '@ishibashi0112/spreadsheet
 // 追加(1.18.0): 右クリックの標準の項目の部品の型・メモの画面の状態の型・メモの画面の名前に添えるセルの番地。
 import type { StandardContextMenu } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
 import type { NoteEditorSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/noteEditorController';
+import { toggleRowChecksFromKeyboard } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowCheckKeys';
 import {
   createDataColumnNamer,
   createDataRowNumberer,
@@ -297,6 +306,10 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
 import { getSelectableRowCount, peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import {
+  createColumnWidthRestorer,
+  resolveColumnWidthLimits,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnWidthBox';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { CheckboxCell } from './editors/CheckboxCell';
 // 変更(lazy-popups): 列フィルターポップオーバーとツールパネル(+ 3 タブ)は別チャンクへ分けて遅延読み込みします
@@ -376,6 +389,9 @@ const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   filterByValue: false,
   sort: false,
   revert: false,
+  moveRows: false,
+  fill: false,
+  rangePick: false,
 };
 const getClosedNoteEditorSnapshot = () => CLOSED_NOTE_EDITOR_SNAPSHOT;
 
@@ -1379,6 +1395,8 @@ export function useGridShell<T extends object>({
     openColumnMenuFromContextMenu,
     openColumnMenuFromKeyboard,
     closeColumnMenu,
+    isColumnWidthOpen,
+    openColumnWidth,
   } = features.columnMenu.useColumnMenu<T>({
     visibleColumns,
     enableColumnMenu,
@@ -1477,7 +1495,7 @@ export function useGridShell<T extends object>({
     contextMenuRef,
   } = features.contextMenu.useCellContextMenu<T>({ gridRootRef, localeTexts });
   const buildBodyContextMenuParams = features.contextMenu.buildBodyContextMenuParams;
-  const buildCellContextMenuParams = features.contextMenu.buildCellContextMenuParams;
+  const buildKeyboardContextMenuParams = features.contextMenu.buildKeyboardContextMenuParams;
   // 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す action。
   const resolveContextMenuSelectionMove = features.contextMenu.resolveSelectionMove;
   // 追加(1.18.0): 開くときの項目(標準の項目の名前は項目へ広げる。機能の部品 = 機能なしの構成の初期 JS に入れない)。
@@ -2856,7 +2874,7 @@ export function useGridShell<T extends object>({
   //   ヘッダーは [data-row-index] を持たないため必ず早期 return し、列メニューと自然排他になります。
   //   本ハンドラは常時再レンダーされる shell 上に置くため latest-ref 不要(参照安定は不問)です。
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルの右クリックメニューを
-  //   開きます。メニューはセルの左下に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
+  //   開きます。メニューはセルの左下(行を選んでいるときは行番号の左下。2.12.0)に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
   //   開かず false(ブラウザの既定のまま)。セルが描かれていない(画面の外)ときは表の左上に出します。
   // 追加(1.8.0 / 変更の追跡): 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
   //   readOnly の間も空(ほかの書き換える項目と同じく、利用者が値を変えられない。別視点のレビュー CT-R5)。
@@ -2890,19 +2908,13 @@ export function useGridShell<T extends object>({
   const openContextMenuForCell = useCallback(
     (cell: CellCoord): boolean => {
       const root = gridRootRef.current;
-      const column = orderedColumns[cell.col];
-      if (!contextMenuEnabled || !root || !column) {
+      if (!contextMenuEnabled || !root) {
         return false;
       }
-      // 修正(1.1.0 の見直し): 展開行のカードの中の入れ子のグリッドのセルは数えません。
-      const cellEl = Array.from(
-        root.querySelectorAll<HTMLElement>(`[data-row-index="${cell.row}"] [data-ssg-col-key]`),
-      ).find((element) => element.dataset.ssgColKey === column.key && !isInsideDetailCardOf(root, element));
-      const rect = (cellEl ?? root).getBoundingClientRect();
-      const params = buildCellContextMenuParams<T>({
+      // 位置と対象(セルか、行を選んでいれば行番号)は core(2.12.0。Solid 版と共通)。
+      const params = buildKeyboardContextMenuParams<T>({
         cell,
-        clientX: rect.left,
-        clientY: cellEl ? rect.bottom : rect.top,
+        root,
         rowModel,
         orderedColumns,
         selection: uiState.selection,
@@ -2933,7 +2945,7 @@ export function useGridShell<T extends object>({
       enableContextMenu,
       getContextMenuItems,
       onContextMenuOpen,
-      buildCellContextMenuParams,
+      buildKeyboardContextMenuParams,
       rowModel,
       orderedColumns,
       uiState.selection,
@@ -3513,14 +3525,35 @@ export function useGridShell<T extends object>({
 
   // 追加(audit V-05): アクティブセルの DOM id と、シェルの aria-activedescendant。フォーカスはシェル(またはエディタ /
   //   入力受け)に置いたままなので、支援技術へはアクティブセルを aria-activedescendant で伝えます。参照先が描画されて
-  //   いないとき(縦横の仮想化で外れた / グループ行・ラベル行・未ロード行)は付けません(存在しない id を指さない)。
+  //   いないとき(縦横の仮想化で外れた / ラベル行・未ロード行)は付けません(存在しない id を指さない)。
   const gridDomId = useId();
-  const activeCellDomId = `${gridDomId}-active-cell`;
+  // 変更(アクセシビリティ N-2): 表のセルはどれも行と列の番号の id を持ち(core の logic/ariaIds)、アクティブセルの id もその 1 つです。
+  //   カードの間だけ、アクティブセルの行のカードがこの決まった id を持ちます。
+  const activeCardDomId = `${gridDomId}-active-cell`;
   // 追加(見直し): 編集中のエディタの DOM id(編集中のセルが aria-owns で子に持つ)。
   const cellEditorDomId = `${gridDomId}-cell-editor`;
+  // 追加(アクセシビリティ N-2): ペインに分かれた行を 1 つの行として読ませる aria-owns のもと。固定の列の数が変わるまで同じ参照(行の memo を保つ)。
+  const leftColumnCount = leftRenderEntries.length;
+  const rightColumnCount = rightRenderEntries.length;
+  const visibleColumnCount = orderedColumns.length;
+  const ariaStitch = useMemo(
+    () => createGridAriaRowStitch(gridDomId, leftColumnCount, rightColumnCount, visibleColumnCount),
+    [gridDomId, leftColumnCount, rightColumnCount, visibleColumnCount],
+  );
   const activeCellForAria = uiState.activeCell;
+  // 行の aria-rowindex は、見出しの行 1 つと番号の始まり 1 のぶんの 2 と、上の固定行・見出しの段・前のページの行数を足した番号
+  //   (GridBodyLayer と同じ数え方)。aria-colindex は行番号の列が 1。
+  const activeCellDomId = cardsActive
+    ? activeCardDomId
+    : activeCellForAria === null
+      ? undefined
+      : resolveGridCellDomId(
+          gridDomId,
+          activeCellForAria.row + 2 + pinnedTopCount + headerRowDepth + pageStart,
+          activeCellForAria.col + 2,
+        );
   // 変更(Solid 版 段階 0-3): 判断は core logic/cellPlacement の isActiveCellRendered(Solid 版と共用)。
-  const activeDescendantId = useMemo(
+  const isActiveCellDrawn = useMemo(
     () =>
       // 追加(2.10.0 / カード表示): カードの間は、アクティブセルの行のカードを指します。
       (cardsActive && activeCellForAria !== null && virtualRowIndexes.has(activeCellForAria.row)) ||
@@ -3530,9 +3563,7 @@ export function useGridShell<T extends object>({
         rightRenderEntries,
       ]) ||
       // 追加(1.16.0): 窓より上の結合の左上・横の窓の外の結合の左の列も描いている。
-      (activeCellForAria !== null && cellSpanLayout?.drawsCell(activeCellForAria) === true)
-        ? activeCellDomId
-        : undefined,
+      (activeCellForAria !== null && cellSpanLayout?.drawsCell(activeCellForAria) === true),
     [
       cardsActive,
       activeCellForAria,
@@ -3541,10 +3572,10 @@ export function useGridShell<T extends object>({
       leftRenderEntries,
       centerRenderEntries,
       rightRenderEntries,
-      activeCellDomId,
       cellSpanLayout,
     ],
   );
+  const activeDescendantId = isActiveCellDrawn ? activeCellDomId : undefined;
 
   // ── active cell placement（10-D: ペイン別座標系） ──────
   // 追加(10-D): active cell が属するペインと、そのペインローカル矩形を求めます。
@@ -3677,7 +3708,7 @@ export function useGridShell<T extends object>({
   const tooltipActiveCol = uiState.activeCell?.col;
   const tooltipEditing = uiState.editingCell !== null;
   useEffect(() => {
-    if (tooltipActiveRow === undefined || tooltipActiveCol === undefined || tooltipEditing) {
+    if (tooltipActiveRow === undefined || tooltipActiveCol === undefined || tooltipEditing || activeCellDomId === undefined) {
       hideActiveCellTooltip(gridRootRef.current);
       return undefined;
     }
@@ -3808,7 +3839,7 @@ export function useGridShell<T extends object>({
       dispatch,
     },
   );
-  const { handleGutterRowSelect, handleGutterRowSelectDrag, handleToggleSelectAllRows } =
+  const { handleGutterRowSelect, handleGutterRowSelectDrag, resolveGutterRowKey, handleToggleSelectAllRows } =
     rowSelectionCommands;
 
   // ── セル操作の通知(G-1)─────────────────────────────
@@ -3864,6 +3895,11 @@ export function useGridShell<T extends object>({
     startHandleDrag,
     cancelPendingTouchTap,
     wasTouched,
+    // 追加(2.12.0 / アクセシビリティ): 引かずに範囲を選ぶ(右クリックの「ここから範囲を選ぶ」)。
+    startRangePick,
+    cancelRangePick,
+    isPickingRange,
+    isRangeEndClick,
   } = useGridPointerInteractions({
     gridRootRef,
     bodyScrollRef,
@@ -3920,6 +3956,7 @@ export function useGridShell<T extends object>({
     enableRowSelection,
     onGutterRowSelect: handleGutterRowSelect,
     onGutterRowSelectDrag: handleGutterRowSelectDrag,
+    resolveGutterRowKey,
   });
 
   // ── undo/redo 復元先セルのスクロール追従 ───────────────
@@ -4250,6 +4287,19 @@ export function useGridShell<T extends object>({
   const excelShortcutCommandsEnabled =
     features.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts);
   const fillSelectionEnabled = features.excelShortcuts !== undefined && resolvedExcelShortcuts.fillSelection;
+  // 複数の範囲の案内(できない操作・Shift+F8 で範囲を足し始めたとき)。範囲を足せる機能のある構成だけ。
+  const showMultiRangeNotice = multiRangeParts
+    ? (kind: 'copy' | 'cut' | 'paste' | 'add') =>
+        multiRangeParts.showMultiRangeNotice({
+          root: gridRootRef.current,
+          kind,
+          activeCell: gridStore.getState().activeCell,
+          rowModel,
+          columns: orderedColumns,
+          texts: localeTexts as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+        })
+    : undefined;
+
   const { isWholeGridSelected, handleCopy, handleCut, handlePaste, pasteText: pasteClipboardText, canCopyScope } =
     useGridClipboardController({
       // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します)。
@@ -4334,17 +4384,7 @@ export function useGridShell<T extends object>({
       // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内。
       multiRange: multiRangeActive ? multiRangeParts : undefined,
       guardTyping: editController.guardTyping,
-      onMultiRangeUnavailable: multiRangeParts
-        ? (kind) =>
-            multiRangeParts.showMultiRangeUnavailableNotice({
-              root: gridRootRef.current,
-              kind,
-              activeCell: gridStore.getState().activeCell,
-              rowModel,
-              columns: orderedColumns,
-              texts: localeTexts as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
-            })
-        : undefined,
+      onMultiRangeUnavailable: showMultiRangeNotice,
       // 追加(SSRM 書き戻し): serverSide の paste 書き込み口です(updateRows 指定時のみ定義)。
       applyServerSideCellEdits: writeServerSideEdits,
       // 追加(proposals ⑪): コピー(TSV)の出力対象行フィルタです。
@@ -4639,7 +4679,7 @@ export function useGridShell<T extends object>({
     [orderedColumns, gridRootRef, openColumnMenuFromKeyboard],
   );
 
-  const { handleKeyDown } = useGridKeyboardInteractions({
+  const { handleKeyDown, isAddingRange } = useGridKeyboardInteractions({
     uiState,
     // 追加(1.3.0 / S12-05): 端の固定列へ移ったときに中央の横のスクロールを端へ戻す。
     scrollContainerRef,
@@ -4671,6 +4711,28 @@ export function useGridShell<T extends object>({
     handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive ? engine.newRow.discardAt : undefined,
+    // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape は、表にいるまま検索バーを閉じる。
+    onEscapeFind: findSnapshot.open
+      ? () => {
+          engine.find.close();
+          return true;
+        }
+      : undefined,
+    // 追加(2.12.0 / WCAG 2.5.7・2.1.1): 範囲の終わりを待つのをやめる Escape と、範囲を足す Shift+F8。
+    onEscapeRangePick: cancelRangePick,
+    // 追加(2.12.0 / WCAG 2.1.1): 行のチェックボックスを、行を選んでからの Space で付け外しする。
+    onToggleRowChecks: enableRowSelection
+      ? (target, activeRow) =>
+          toggleRowChecksFromKeyboard(
+            rowSelectionCommands,
+            enableSelectAllRows,
+            gridRootRef.current,
+            localeTexts,
+            target,
+            activeRow,
+          )
+      : undefined,
+    onAddRangeStart: multiRangeActive ? () => showMultiRangeNotice?.('add') : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から。
     getChangeNavOrigin: diffActive
       ? () => resolveChangeNavOrigin(gridStore.getViewState(), gridStore.getState().activeCell, rowModel)
@@ -4709,6 +4771,15 @@ export function useGridShell<T extends object>({
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
     onToggleTreeRow: treeStage ? gridApi.toggleTreeCell : undefined,
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ。
+    onMoveColumn: (cell: CellCoord, direction: 'left' | 'right') => moveColumnOfCell(cell, direction),
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+↑ / ↓ でアクティブセルの行を 1 つ隣へ(行のドラッグを使う表だけ)。
+    onMoveRow: (cell: CellCoord, direction: 'up' | 'down') => {
+      if (rowDragAvailable) {
+        moveRow(cell.row, direction);
+      }
+      return rowDragAvailable;
+    },
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     // 追加(1.17.0 / 見出しのフィルター欄): 表の 1 行目の ↑ で、その列の欄へ(欄の無い列は今までどおり動かない)。
@@ -5517,6 +5588,10 @@ export function useGridShell<T extends object>({
           columnFilter: columnFilterEnabled,
           sorting: enableSorting,
           changeTracking: changeTrackingActive,
+          // 追加(2.12.0 / アクセシビリティ): 行のドラッグとフィルハンドルを使う表だけ、同じことをする項目を足す。
+          rowDrag: rowDragAvailable,
+          fillHandle: fill.selectionFill !== null,
+          rangeSelection: enableRangeSelection,
         })
       : NO_STANDARD_MENU_AVAILABILITY,
     busy: loading || refetchingRows,
@@ -5566,6 +5641,16 @@ export function useGridShell<T extends object>({
     sortColumn: handleColumnMenuSortChange,
     multiSelectSeparator: localeTexts.multiSelectSeparator,
     getOpenMenuParams: () => contextMenuParams,
+    // 追加(2.12.0 / アクセシビリティ): 引かずに行を動かす・選んだ範囲を埋める(行のドラッグ・フィルハンドルと同じ処理)。
+    //   行のドラッグの hook は後ろで呼ぶので、関数は押したとき・開いたときに引きます。
+    rowMoves: {
+      canMove: (viewIndex: number, direction: 'up' | 'down') => canMoveRow(viewIndex, direction),
+      move: (viewIndex: number, direction: 'up' | 'down') => moveRow(viewIndex, direction),
+    },
+    fill: fill.selectionFill
+      ? { plan: fill.selectionFill.planSelectionFill, run: fill.selectionFill.fillSelection }
+      : undefined,
+    startRangePick,
     closeMenu: closeContextMenu,
   });
 
@@ -5682,7 +5767,19 @@ export function useGridShell<T extends object>({
     motion: resolvedMotion === 'off' ? 'ghost' : columnDragMotion,
     // 追加(1.6.0 / 列見出しの多段化): 列はグループの中でだけ動かし、グループの見出しの掴み手でグループごと動かす。
     columnGroups: columnGroupDragSupport,
+    gridRootRef,
+    localeTexts,
   });
+
+  // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → の、アクティブセルの列の移動。動かせない構成と合成列では false(キーは今までどおり)。
+  const moveColumnOfCell = (cell: CellCoord, direction: 'left' | 'right'): boolean => {
+    const column = orderedColumns[cell.col];
+    if (columnReorder.moveColumn === undefined || column === undefined || isSyntheticColumnKey(column.key)) {
+      return false;
+    }
+    columnReorder.moveColumn(column.key, direction);
+    return true;
+  };
 
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──────────────────
   // 行移動の共通 commit です(ドロップ確定 / 命令的 moveRow)。moveArrayItem が no-op(同一位置 /
@@ -5815,7 +5912,7 @@ export function useGridShell<T extends object>({
   // 変更(差し込み式 段階 2): ゴーストのラベル / controller の接続 / settle の layout effect と、ハンドル列のセル・
   //   ガイド線の描画は機能セットの hook(features/rowDrag.tsx)へ移し、この位置で呼びます(hook の順番は従来どおり)。
   //   機能セットに無い構成では enableRowDrag が false 扱い(createSpreadsheetGrid)で、ハンドル列もガイド線も出ません。
-  const { renderHandleCell: renderRowDragHandleCell, renderDropIndicator: renderRowDropIndicator } =
+  const { renderHandleCell: renderRowDragHandleCell, renderDropIndicator: renderRowDropIndicator, canMoveRow, moveRow } =
     features.rowDrag.useRowDrag<T>({
       enabled: rowDragOperable,
       rowMetrics,
@@ -5924,13 +6021,14 @@ export function useGridShell<T extends object>({
   // 追加(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の Ctrl + クリックで
   //   checkbox 列のセルの値を変えません(範囲を足すたびに承認などの値が切り替わっていた)。足せない表は今までどおり。
   const toggleCheckboxCellOnClick = useCallback(
-    (cell: CellCoord, event: { ctrlKey: boolean; metaKey: boolean }) => {
-      if (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined) {
+    (cell: CellCoord, event: { ctrlKey: boolean; metaKey: boolean; detail: number }) => {
+      // 追加(2.12.0): 「ここから範囲を選ぶ」の終わりのセルを押したときも変えません。
+      if (isRangeEndClick(event) || (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined)) {
         return;
       }
       toggleCheckboxCell(cell);
     },
-    [multiRangeActive, multiRangeParts, toggleCheckboxCell],
+    [isRangeEndClick, multiRangeActive, multiRangeParts, toggleCheckboxCell],
   );
   const renderBaseCellContent = useCallback(
     (
@@ -6064,8 +6162,9 @@ export function useGridShell<T extends object>({
       // 変更(差し込み式 段階 2): 機能セットに条件付き書式が無ければ指定を無視します(素の表示)。
       // 変更(1.13.0 のレビュー DB-4): 削除の行は条件付き書式を使いません(状態チップの関数を呼ばない。値の文字だけ)。
       const conditionalFormat = conditionalFormatFeature && !isRemovedRow ? column.conditionalFormat : undefined;
+      //   帯だけでは値が読み上げに伝わらないので、見えない文字で値を残します(2.12.0。WCAG 1.1.1)。
       if (conditionalFormat?.dataBar?.showValue === false) {
-        return null;
+        return <span className="ssg-visually-hidden">{formattedText}</span>;
       }
       // 追加(F-2): セル内検索のヒットを <mark> にします(既定セルだけ。カレントは --current)。
       const findRanges = findIndex.get(publicRowIndex)?.get(colIndex);
@@ -6172,6 +6271,7 @@ export function useGridShell<T extends object>({
       column: GridColumn<T>,
       colIndex: number,
       cellState: CellRenderState,
+      cellDomId?: string,
     ) => {
       const treeRow = treeStage ? rowModel.getTreeRow?.(rowIndex) : undefined;
       const content = renderBaseCellContent(row, rowIndex, column, colIndex, cellState, treeRow);
@@ -6191,8 +6291,12 @@ export function useGridShell<T extends object>({
             rowNumber={rowIndex + (rowModel.pageStart ?? 0) + 1}
             onToggle={(open) => gridApi.handle.setTreeRowOpen(rowKey, open)}
             onPress={editController.endEditLeftOpen}
+            levelDomId={cellDomId && treeRow.level > 0 ? resolveGridCellLevelDomId(cellDomId) : undefined}
           />
-          {content}
+          {/* 中身だけをセルの名前にする印(セルの aria-labelledby。display: contents なので並び方は変わらない)。 */}
+          <span id={cellDomId && resolveGridCellTextDomId(cellDomId)} className="ssg-tree-content">
+            {content}
+          </span>
         </>
       );
     },
@@ -6395,6 +6499,7 @@ export function useGridShell<T extends object>({
         cells={totalRowCells}
         label={totalRowLabel}
         labelColumnKey={totalRowLabelColumnKey}
+        ariaStitch={ariaStitch}
         ariaRowIndex={ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 0 : pinnedBottomCount) + headerRowDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         renderCell={totalRowRenderCell}
@@ -6430,6 +6535,7 @@ export function useGridShell<T extends object>({
         bodyHeight={position === 'top' || pinnedBelowTotal ? 0 : physicalBodyHeight}
         renderEntries={renderEntries}
         rowKeyGetter={resolvedRowKeyGetter}
+        ariaStitch={ariaStitch}
         ariaRowIndexStart={(position === 'top' ? 2 : ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 1 : 0)) + headerRowDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         getRowClassName={getRowClassName}
@@ -6463,6 +6569,10 @@ export function useGridShell<T extends object>({
     () => ({ left: leftPaneTotalWidth + centerLeadingWidth, right: rightPaneTotalWidth }),
     [leftPaneTotalWidth, centerLeadingWidth, rightPaneTotalWidth],
   );
+  const columnGroupSideEntries = useMemo(
+    () => [leftRenderEntries, rightRenderEntries],
+    [leftRenderEntries, rightRenderEntries],
+  );
   const renderColumnGroupHeader = (pane: GridPaneKind, leadingWidth: number) =>
     ColumnGroupHeader && columnGroupTree ? (
       <ColumnGroupHeader
@@ -6472,6 +6582,8 @@ export function useGridShell<T extends object>({
         leadingWidth={leadingWidth}
         entries={paneLayout[pane].entries}
         renderEntries={pane === 'center' ? centerRenderEntries : undefined}
+        ariaStitch={ariaStitch}
+        sideEntries={pane === 'center' ? columnGroupSideEntries : undefined}
         closedKeys={uiState.closedColumnGroupKeys}
         selectionSnapshot={selectionSnapshot}
         selectedColumnRuns={selectionLookup?.columnRuns}
@@ -6503,6 +6615,7 @@ export function useGridShell<T extends object>({
         height={headerFilterRowHeight}
         stickyTop={columnGroupHeight + columnHeaderHeight}
         ariaRowIndex={columnGroupDepth + 2}
+        ariaStitch={ariaStitch}
         rowHeaderCellStyle={rowHeaderCellStyle}
         renderEntries={renderEntries}
         paneEntries={paneLayout[pane].entries}
@@ -6645,6 +6758,16 @@ export function useGridShell<T extends object>({
         closeColumnMenu();
         dispatch(gridActions.setColumnGroupOpen(groupKey, open));
       }}
+      columnMoves={columnReorder.listColumnMoves?.(openedMenuColumn.key)}
+      onMoveColumn={(direction, groupKey) => {
+        closeColumnMenu();
+        columnReorder.moveColumn?.(openedMenuColumn.key, direction, groupKey);
+      }}
+      isWidthOpen={isColumnWidthOpen}
+      columnWidth={effectiveColumnWidths[openedMenuColumn.key] ?? openedMenuColumn.width}
+      columnWidthLimits={resolveColumnWidthLimits(openedMenuColumn)}
+      onOpenColumnWidth={() => openColumnWidth(createColumnWidthRestorer(gridStore, openedMenuColumn.key))}
+      onColumnWidthChange={(width) => dispatch(gridActions.syncColumnWidths({ [openedMenuColumn.key]: width }))}
       onRequestClose={closeColumnMenu}
     />
   ) : null;
@@ -6913,7 +7036,7 @@ export function useGridShell<T extends object>({
       columns={columns}
       options={cardView}
       activeRow={uiState.activeCell?.row ?? -1}
-      activeDomId={activeCellDomId}
+      activeDomId={activeCardDomId}
       collapsedGroupKeys={uiState.collapsedGroupKeys}
       onGroupToggle={handleGroupToggle}
       TreePrefix={treeStage ? TreeCellPrefix : undefined}
@@ -7085,7 +7208,14 @@ export function useGridShell<T extends object>({
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
         // 変更(1.0.1 の確かめ直し J): コピー範囲の点線を出している間の Escape も、点線を消すのに使う(1 セルのコピーでも)。
-        return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || copiedSelection !== null;
+        return (
+          state.editingCell !== null ||
+          isClearableSelection(state.selection, state.extraSelections) ||
+          copiedSelection !== null ||
+          findSnapshot.open ||
+          isPickingRange() ||
+          isAddingRange()
+        );
       }
       return false;
     },
@@ -7516,6 +7646,21 @@ export function useGridShell<T extends object>({
     },
     'passive',
   );
+  // 追加(2.12.0 / アクセシビリティ): 絞り込みと並べ替えの結果を読み上げる(WCAG 4.1.3)。
+  useControllerLifecycle(
+    engine.viewChangeAnnouncer,
+    {
+      getRoot: () => gridRootRef.current,
+      filters: uiState.filters,
+      sort: uiState.sort,
+      busy: globalFilterStatus === 'filtering' || loading || deferredColumnFilters !== columnFilters,
+      manualRows: manualFiltering ? rows : undefined,
+      getRowCounts: gridApi.handle.getRowCounts,
+      getSortText: () => slotContext.derivedSummary.sortSummaryText,
+      texts: localeTexts,
+    },
+    'passive',
+  );
   // 追加(1.9.0 / ツリーデータ): 木の行の開閉の通知(開閉の印・キー・setTreeRowOpen・revealRow・検索の移動で開閉した行ごと)。
   useControllerLifecycle(engine.treeRowOpenNotifier, { onTreeRowOpenChange }, 'passive');
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(最初の描画では呼ばない)。
@@ -7636,6 +7781,8 @@ export function useGridShell<T extends object>({
         //   role として group。表そのもの(role="grid")は内側のスクロールコンテナ。シェルには検索バー / エラー
         //   バー / 入力受けなど表の行ではない要素も入るため)。
         role="group"
+        // 追加(アクセシビリティ N-15): Tab で入ってまだアクティブセルが無い間も、どの表に入ったかが読まれるように、表の名前を借ります。
+        aria-labelledby={ariaLabel ? resolveGridTableDomId(gridDomId) : undefined}
         aria-activedescendant={activeDescendantId}
         // 追加(フォーカスの枠): アクティブセルがあるか(画面外でも)。無いときだけシェルにフォーカスの枠を出します
         //   (styles.css の .ssg-shell:focus-visible。Tab で入った直後など)。
@@ -7661,7 +7808,10 @@ export function useGridShell<T extends object>({
           //   行番号列 + 視覚順の列。範囲選択できるなら複数選択可、readOnly なら読み取り専用。
           // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
           role={treeStage ? 'treegrid' : 'grid'}
+          id={resolveGridTableDomId(gridDomId)}
           aria-label={ariaLabel}
+          // 追加(アクセシビリティ N-2): 中央のペイン(行のセルをまとめて持つ)を先に読ませます。
+          aria-owns={cardsActive ? undefined : resolveGridPaneOwns(gridDomId)}
           // 変更(合計行 3A): 合計行を表示しているときは 1 行足します(見出し行 + 表示行 + 合計行)。
           // 追加(2.10.0 / カード表示): カードの間は見出しと固定行・合計行が無く、1 行 = カード 1 枚(行選択があればチェックの列も)。
           aria-rowcount={
@@ -7700,6 +7850,7 @@ export function useGridShell<T extends object>({
           {/*   固定列が無いときは hasLeftPane=false で width:0 の空ペイン（従来どおり）。*/}
           <div
             ref={leftPaneScrollRef}
+            id={resolveGridPaneDomId(gridDomId, 'left')}
             // 変更(段階 2 DU-22): 行ヘッダーだけの左ペイン(左固定列なし)は境界線と影を付けません(見た目は今までの行ヘッダーのまま)。
             style={pinnedPaneStyle('left', leftPaneTotalWidth, paneLayout.left.entries.length > 0)}
           >
@@ -7726,6 +7877,7 @@ export function useGridShell<T extends object>({
                 {renderColumnGroupHeader('left', leftLeadingWidth)}
                 <GridHeaderRow
                   {...headerRowGroupProps}
+                  ariaStitch={ariaStitch}
                   pane="left"
                   ownsRowHeader
                   leadingWidth={leftLeadingWidth}
@@ -7901,7 +8053,7 @@ export function useGridShell<T extends object>({
                 />
 
                 <GridBodyLayer
-                  activeCellDomId={activeCellDomId}
+                  ariaStitch={ariaStitch}
                   cellEditorDomId={cellEditorDomId}
                   pane="left"
                   ownsRowHeader
@@ -7993,6 +8145,7 @@ export function useGridShell<T extends object>({
           {/* 変更(10-C): 行ヘッダーは左固定列が無いときだけ中央が持ちます（従来と同一）。*/}
           <div
             ref={bodyScrollRef}
+            id={resolveGridPaneDomId(gridDomId, 'center')}
             className="ssg-center-pane"
             style={{ width: centerContentWidth, minWidth: centerContentWidth }}
           >
@@ -8012,6 +8165,7 @@ export function useGridShell<T extends object>({
               {renderColumnGroupHeader('center', centerLeadingWidth)}
               <GridHeaderRow
                 {...headerRowGroupProps}
+                ariaStitch={ariaStitch}
                 pane="center"
                 ownsRowHeader={centerOwnsRowHeader}
                 leadingWidth={centerLeadingWidth}
@@ -8186,7 +8340,7 @@ export function useGridShell<T extends object>({
                 />
 
                 <GridBodyLayer
-                  activeCellDomId={activeCellDomId}
+                  ariaStitch={ariaStitch}
                   cellEditorDomId={cellEditorDomId}
                   pane="center"
                   ownsRowHeader={centerOwnsRowHeader}
@@ -8282,6 +8436,7 @@ export function useGridShell<T extends object>({
           {/* 変更(10-C): 右固定列があるときだけ描画します。行ヘッダーは持ちません。*/}
           <div
             ref={rightPaneScrollRef}
+            id={resolveGridPaneDomId(gridDomId, 'right')}
             style={pinnedPaneStyle('right', rightPaneTotalWidth, hasRightPane)}
           >
             {hasRightPane && (
@@ -8301,6 +8456,7 @@ export function useGridShell<T extends object>({
                 {renderColumnGroupHeader('right', rightLeadingWidth)}
                 <GridHeaderRow
                   {...headerRowGroupProps}
+                  ariaStitch={ariaStitch}
                   pane="right"
                   ownsRowHeader={false}
                   leadingWidth={rightLeadingWidth}
@@ -8473,7 +8629,7 @@ export function useGridShell<T extends object>({
                 />
 
                 <GridBodyLayer
-                  activeCellDomId={activeCellDomId}
+                  ariaStitch={ariaStitch}
                   cellEditorDomId={cellEditorDomId}
                   pane="right"
                   ownsRowHeader={false}

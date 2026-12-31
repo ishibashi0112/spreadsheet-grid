@@ -54,7 +54,7 @@ A runnable example (an editable inventory table with 10,000 rows) is in [`exampl
 
 Unless you have a reason not to, use the all-in-one `SpreadsheetGrid`. Switch to `/lazy` when you want a lighter first load (on a public site, for example), and to `createSpreadsheetGrid` when you know which features you use and want the smallest bundle. All three take the same props ([how to choose](https://spreadsheet-grid.dev/en/docs/guides/lazy#when-the-full-build-fits)).
 
-`SpreadsheetGrid` includes every feature (about 348KB gzip of initial JS; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 28KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 154KB with no features, about 195KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
+`SpreadsheetGrid` includes every feature (about 358KB gzip of initial JS; the column filter popover, the tool panel, the calendar and the advanced filter builder, about 29KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 158KB with no features, about 201KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid-solid'
@@ -67,7 +67,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 
 ## Loading only what you use (`/lazy`, 2.1.0+)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. The table appears after about 184KB of JS instead of about 348KB; the 9 features that work without a prop (column filters, the column menu and so on) load in the background after that, for about 226KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. The table appears after about 189KB of JS instead of about 358KB; the 9 features that work without a prop (column filters, the column menu and so on) load in the background after that, for about 234KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Differences from the React version
 
@@ -137,11 +137,11 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 特に理由が無ければ、全部入りの `SpreadsheetGrid` を使ってください。公開サイトなどで最初の読み込みを軽くしたいときは `/lazy`、使う機能が決まっていていちばん小さくしたいときは `createSpreadsheetGrid` にします。props は 3 つとも同じです([選び方](https://spreadsheet-grid.dev/docs/guides/lazy#全部入りが向くとき))。
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 348KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 28KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 154KB、プリセット `standardFeatures` で約 195KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 358KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 29KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 158KB、プリセット `standardFeatures` で約 201KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
 
 ### 使う機能だけを後から読む(`/lazy`、2.1.0 から)
 
-`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。表が出るまでに読む JS は、約 348KB から約 184KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)は、表を出した後に裏で読みます(合わせて約 226KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。表が出るまでに読む JS は、約 358KB から約 189KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)は、表を出した後に裏で読みます(合わせて約 234KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### React 版との違い
 

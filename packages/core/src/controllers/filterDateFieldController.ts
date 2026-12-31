@@ -54,6 +54,10 @@ export type FilterDateFieldController = {
   todayKey: () => string;
 };
 
+// 追加(2.12.0 / WCAG 3.3.1): 読めない日付の理由の文字を欄の下に出すまでの間です。読めないと分かるのは欄から出たときなので、
+//   すぐ出すと、押し下げたボタンが下へずれて押せなくなります。
+export const FILTER_DATE_ERROR_DELAY_MS = 250;
+
 export const createFilterDateFieldController = (now: () => Date = () => new Date()): FilterDateFieldController => {
   const today = now();
   const store = createValueStore<FilterDateFieldSnapshot>({

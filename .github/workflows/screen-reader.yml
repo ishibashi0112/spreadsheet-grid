@@ -1,0 +1,91 @@
+name: Screen reader
+
+# 追加(2026-12-31 / アクセシビリティ): NVDA(Windows + Chromium)と VoiceOver(macOS + WebKit)に表を読ませて、読み上げの文を録る。
+#   録った文は成果物(screen-reader-*)とジョブの要約に出る。台本と使い方は audit/screen-reader/README.md。
+#   時間がかかるので PR ごとには回さない(手で回す)。
+on:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 回す場面の名前の一部(空ならすべて)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the page
+        run: pnpm exec vp build --config audit/screen-reader/vite.config.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-reader-page
+          path: audit/screen-reader/.dist
+          include-hidden-files: true
+
+  read:
+    needs: page
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            reader: nvda
+            browser: chromium
+          - os: macos-15
+            reader: voiceover
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: audit/screen-reader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: screen-reader-page
+          path: audit/screen-reader/.dist
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install ${{ matrix.browser }}
+      - run: npx @guidepup/setup setup --ci
+      - run: npx @guidepup/setup install
+      - name: Read
+        env:
+          GREP: ${{ inputs.grep }}
+        shell: bash
+        run: npx playwright test --grep "${GREP:-.}" --pass-with-no-tests
+      - name: Summary
+        if: always()
+        shell: bash
+        run: cat .out/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      # 注記は 1 ステップに 10 個までなので 2 つに分ける(annotate.mjs)。
+      - name: Annotate 1
+        if: always()
+        run: node annotate.mjs 0
+      - name: Annotate 2
+        if: always()
+        run: node annotate.mjs 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-reader-${{ matrix.reader }}
+          path: audit/screen-reader/.out
+          include-hidden-files: true
+          if-no-files-found: warn

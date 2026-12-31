@@ -16,8 +16,11 @@ description: グリッド本体・編集エディタのキーバインド一覧�
 | `PageUp` / `PageDown`(+ `Shift`) | 見えている高さ 1 画面ぶん上 / 下の行へ |
 | `Alt+↓`(Mac は `Option+↓`) | アクティブセルの列の列メニューを開く(`enableColumnMenu` のとき。先頭の項目へフォーカス。メニューの中は `↓` / `↑` / `Home` / `End` で移り、`Enter` / `Space` で実行、`Escape` / `Tab` で閉じ。「列の固定」は `→` / `Enter` / `Space` で小メニューを開いて先頭の項目へ、小メニューの中の `←` で閉じて戻る。列のグループ(`columnGroups`)の開閉できるグループに入った列では、一番上に「… を閉じる」/「… を開く」が出る) |
 | `↑`(表の 1 行目) | [見出しのフィルター欄](/docs/guides/header-filters#キー操作)(`headerFilters`)がある表では、同じ列の欄へ移る(絞り込みで行が 0 件のときは最後にいた欄へ。1.17.0 から) |
-| `Shift+F10` / メニューキー | アクティブセルの右クリックメニューを開く(`enableContextMenu` のとき。下の「右クリックメニュー」。1.1.0 から) |
-| `Shift+F2` | アクティブセルのメモの画面を開く([画面で書けるメモ](/docs/guides/cell-notes) `cellNotes` の表。1.18.0 から。中は `Enter` で改行、`Ctrl/Cmd+Enter` で保存、`Escape` でやめる) |
+| `Shift+F10` / メニューキー | アクティブセルの右クリックメニューを開く(`enableContextMenu` のとき。下の「右クリックメニュー」。1.1.0 から)。行を選んでいるときは行番号のメニュー(2.12.0 から) |
+| `Alt+Shift+←` / `Alt+Shift+→`(Mac は `Option`) | アクティブセルの列を 1 つ左 / 右へ動かす(列を動かせる表 = `onColumnsChange`。2.12.0 から)。固定の列と固定でない列の境・列のグループの境は越えません |
+| `Alt+Shift+↑` / `Alt+Shift+↓`(Mac は `Option`) | アクティブセルの行を 1 つ上 / 下へ動かす([行を動かせる表](/docs/guides/row-drag) = `enableRowDrag`。2.12.0 から)。並べ替え・絞り込みの間は動きません |
+| `Shift+F8` | 離れた範囲を足し始める。続けて矢印で移り、`Shift`+矢印で広げる([複数の範囲の選択](/docs/guides/multi-range-selection)。2.12.0 から) |
+| `Shift+F2` | アクティブセルのメモの画面を開く([画面で書けるメモ](/docs/guides/cell-notes) `cellNotes` の表。1.18.0 から。中は `Enter` で改行、`Ctrl/Cmd+Enter` で保存、`Escape` でやめる。セルにエラー・変更前の値・切れている文字があれば、その文も画面の中に出る)。それ以外のセルでは、マウスを乗せると出るツールチップ(列の `cellNote`・変更前の値・切れている文字の全文)を出す(2.12.0 から) |
 | `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`) | [ツリーデータ](/docs/guides/tree-data#開閉)の木の列のセルで、その行を開く / 閉じる(1.9.0 から。ほかの列では `Shift+↓` / `↑` と同じ範囲の拡張) |
 | `Enter` / `F2` / 印字キー直打ち | 編集開始(印字キーはその 1 文字を初期値に。date の列は文字の入力欄で開き、確定で日付として読む) |
 | `Escape` | 選択解除(1 セルを選んでいるだけなら見た目は変わらない。ダイアログの中では下の「ダイアログの中のグリッド」) |
@@ -25,6 +28,7 @@ description: グリッド本体・編集エディタのキーバインド一覧�
 | `Ctrl/Cmd+V` | 選択範囲の左上から貼り付け(範囲が無ければアクティブセルから。列の選択は列の先頭のデータ行から。readOnly では no-op。Excel / スプレッドシートのセル内改行や空行を含む範囲もそのまま貼れる) |
 | `Ctrl/Cmd+X` | 切り取り(1.10.0 から。既定で効く)。下の「Excel のキー」 |
 | `Ctrl/Cmd+A` | 全体選択(2 回目で解除) |
+| `Shift+Space` → `Space` | 行のチェックボックス(`enableRowSelection`)を付け外しする(2.12.0 から)。すべて付いていれば外し、そうでなければすべて付ける。何行かは `Shift+↓` で広げてから `Shift+Space`。`Ctrl/Cmd+A` の後は見出しの「すべて選ぶ」と同じ。`Shift+Space` を行の選択に使わない表(`excelShortcuts={false}` など)では、`Shift+Space` がそのまま今の行を付け外しする |
 | `Ctrl/Cmd+P` | `printShortcut` の表だけ、表を印刷する([印刷と PDF](/docs/guides/print)。1.21.0 から。エディタの中でも効く)。書いていない表とグリッドの外では、ブラウザのページの印刷 |
 | `Delete` / `Backspace` | 選択セルの値クリア(編集不可セルは対象外) |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo |
@@ -82,7 +86,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 | `Ctrl` / `⌘+R` | `fillRight` | 右へコピー。2 列以上を選んでいれば左端の列を残りの列へ、1 列なら左の列を写す(書く先の列のパーサで読む) |
 | `Ctrl+Enter`(Mac は `⌘+Enter`。エディタの中) | `fillSelection` | 一括入力。範囲を選んでから打ち始め、範囲のすべてのセルへ同じ値を書く(選択は残し、動かない)。複数行の text エディタでは改行のまま |
 | `Ctrl` / `⌘+;` | `today` | アクティブセルへ今日の日付(`YYYY-MM-DD`。範囲を選んでいてもアクティブセルだけ = Excel と同じ)。数値・チェックボックス・選択の列は書かない。編集中は何もしない |
-| `Shift+Space` | `selectRow` | 選んでいる行を行ごと選ぶ(行番号を押したのと同じ範囲の選択。行選択のチェックボックスは変えない) |
+| `Shift+Space` | `selectRow` | 選んでいる行を行ごと選ぶ(行番号を押したのと同じ範囲の選択)。行選択のチェックボックス(`enableRowSelection`)は、続けて `Space` を押すと付け外しします |
 | `Ctrl+Space` | `selectColumn` | 選んでいる列を列ごと選ぶ(Mac も `Ctrl`) |
 
 - 書き込みは貼り付けと同じ規則です(編集できないセル・ラベル行・グループ行は飛ばし、`validationMode: 'reject'` の列は検査で通らない値を書かない)。1 回のキーは 1 回の変更(`onRowsChange` 1 回・元に戻す 1 回)です。
@@ -148,7 +152,7 @@ IME 変換中(`isComposing`)の `Enter` / `Escape` / `Tab` は **IME の操作�
 | `Enter` / `Space` | 項目を実行 |
 | `Escape` / `Tab` | 閉じてグリッドへ戻る |
 
-標準の項目(切り取り・コピー・貼り付け・行の挿入と削除など)は `enableContextMenu="standard"` で出ます([右クリックメニュー](/docs/guides/context-menu))。メニューはマウスの右クリックのほか、アクティブセルで `Shift+F10` / メニューキー(Windows のアプリケーションキー)を押しても開きます(1.1.0 から)。キーで開いたメニューはセルの左下に出て、先頭の項目にフォーカスがあります。`getContextMenuItems` が項目を返さないとき(アクティブセルが無いときも)はブラウザ標準のメニューのままです。行番号のメニューはキーボードでは開きません。
+標準の項目(切り取り・コピー・貼り付け・行の挿入と削除など)は `enableContextMenu="standard"` で出ます([右クリックメニュー](/docs/guides/context-menu))。メニューはマウスの右クリックのほか、アクティブセルで `Shift+F10` / メニューキー(Windows のアプリケーションキー)を押しても開きます(1.1.0 から)。キーで開いたメニューはセルの左下に出て、先頭の項目にフォーカスがあります。`getContextMenuItems` が項目を返さないとき(アクティブセルが無いときも)はブラウザ標準のメニューのままです。行を選んでいるとき(`Shift+Space` か行番号のクリック)は、行番号の右クリックと同じメニューが行番号の左下に開きます(2.12.0 から)。
 
 ## 列フィルターのポップオーバー
 
@@ -169,7 +173,7 @@ IME 変換中(`isComposing`)の `Enter` / `Escape` / `Tab` は **IME の操作�
 <SpreadsheetGrid ariaLabel="受注一覧" rows={rows()} columns={columns} />
 ```
 
-付けている役割と属性の一覧は [API リファレンス](/docs/api/props#アクセシビリティ) を、ポインタでしかできない操作やアプリの側で気をつけることは [アクセシビリティ](/docs/guides/accessibility) を参照してください。
+付けている役割と属性の一覧は [API リファレンス](/docs/api/props#アクセシビリティ) を、引く操作のキーボードでの方法やアプリの側で気をつけることは [アクセシビリティ](/docs/guides/accessibility) を参照してください。
 
 ## タッチ操作(スマホ / タブレット)
 

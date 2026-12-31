@@ -3,6 +3,11 @@ import type { GridResolvedSlots, TotalRowCellContext } from '../model/gridTypes'
 import type { GridPaneKind } from './GridHeaderRow';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { arePropsEqualWithStyleKeys } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import {
   formatTotalRowCellText,
@@ -36,6 +41,8 @@ type GridTotalRowProps<T extends object> = {
   label: string;
   labelColumnKey: string | null;
   ariaRowIndex: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(core の logic/ariaIds)。
+  ariaStitch?: GridAriaRowStitch | undefined;
   rowHeaderCellStyle: CSSProperties;
   renderCell: ((ctx: TotalRowCellContext<T>) => ReactNode) | undefined;
   rowClassName?: string;
@@ -57,6 +64,7 @@ function GridTotalRowInner<T extends object>({
   label,
   labelColumnKey,
   ariaRowIndex,
+  ariaStitch,
   rowHeaderCellStyle,
   renderCell,
   rowClassName,
@@ -73,7 +81,7 @@ function GridTotalRowInner<T extends object>({
   const rowHeaderText = labelColumnKey === null ? label : '';
   const rowHeaderIsCell = ownsRowHeader && rowHeaderText !== '';
   // 見えるセルが無いペインの行は支援技術から隠します(セルを持たない行を表に出さない)。
-  const hasCells = rowHeaderIsCell || entries.length > 0;
+  const hasCells = rowHeaderIsCell || entries.length > 0 || (ariaStitch !== undefined && pane === 'center');
   return (
     <>
       <div aria-hidden="true" style={{ height: bodyHeight }} />
@@ -82,6 +90,7 @@ function GridTotalRowInner<T extends object>({
         data-ssg-total-row=""
         role="row"
         aria-rowindex={ariaRowIndex}
+        aria-owns={ariaStitch && resolvePaneRowOwns(ariaStitch, pane, ariaRowIndex, entries)}
         aria-hidden={hasCells ? undefined : 'true'}
         className={cx('ssg-total-row', slots?.totalRow?.className, rowClassName)}
         onPointerEnter={onPointerEnter}
@@ -95,6 +104,7 @@ function GridTotalRowInner<T extends object>({
         {ownsRowHeader && (
           <div
             role={rowHeaderIsCell ? 'rowheader' : undefined}
+            id={ariaStitch && rowHeaderIsCell ? resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, 1) : undefined}
             aria-colindex={rowHeaderIsCell ? 1 : undefined}
             aria-hidden={rowHeaderIsCell ? undefined : 'true'}
             className={cx(
@@ -140,6 +150,7 @@ function GridTotalRowInner<T extends object>({
               key={`total-${pane}-${column.key}`}
               // 変更(1.2.0 / RV3-L2): 見出しを出したセルは行見出し(上)。
               role={isLabelCell && !cell && label !== '' ? 'rowheader' : 'gridcell'}
+              id={ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, entry.logicalIndex + 2)}
               aria-colindex={entry.logicalIndex + 2}
               data-ssg-col-key={column.key}
               className={cx(

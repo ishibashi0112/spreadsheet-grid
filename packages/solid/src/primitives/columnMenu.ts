@@ -34,6 +34,9 @@ export type ColumnMenu<T extends object> = {
   openFromContextMenu: ColumnMenuController<T>['openFromContextMenu'];
   openFromKeyboard: ColumnMenuController<T>['openFromKeyboard'];
   close: ColumnMenuController<T>['close'];
+  // 追加(2.12.0): 「列の幅…」の、幅を打つ欄(開いているか / 開く。引数は Escape で元の幅へ戻す関数)。
+  isWidthOpen: () => boolean;
+  openWidth: ColumnMenuController<T>['openWidth'];
 };
 
 export function createColumnMenu<T extends object>(inputs: ColumnMenuInputs<T>): ColumnMenu<T> {
@@ -60,5 +63,7 @@ export function createColumnMenu<T extends object>(inputs: ColumnMenuInputs<T>):
     openFromContextMenu: controller.openFromContextMenu,
     openFromKeyboard: controller.openFromKeyboard,
     close: controller.close,
+    isWidthOpen: createMemo(() => snapshot().widthOpen === true),
+    openWidth: controller.openWidth,
   };
 }

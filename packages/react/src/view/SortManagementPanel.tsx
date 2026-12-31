@@ -21,6 +21,8 @@
 //   されるため isOpen prop は不要になり、DnD の後始末も unmount(state 破棄)で足ります。
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { handleSortLevelKey } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/sortLevelKeys';
 import type { PointerEvent } from 'react';
 import type { GridSortEntry } from '../model/gridTypes';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
@@ -244,10 +246,23 @@ export function SortManagementPanel({
                   isDragging && 'ssg-sort-level--dragging',
                 )}
               >
-                {/* ⠿ ドラッグハンドル(MS-3-2) */}
+                {/* ⠿ ドラッグハンドル(MS-3-2)。↑ / ↓ でも動かせます(2.12.0。controllers/sortLevelKeys) */}
                 <span
                   role="button"
-                  aria-label={texts.sortPanelDrag}
+                  tabIndex={canDrag ? 0 : undefined}
+                  aria-disabled={!canDrag || undefined}
+                  aria-label={`${titleOf(entry.columnKey)}: ${texts.sortPanelDrag}`}
+                  onKeyDown={(event) =>
+                    handleSortLevelKey(event, {
+                      handle: event.currentTarget,
+                      index,
+                      count: entries.length,
+                      canMove: canDrag,
+                      column: titleOf(entry.columnKey),
+                      movedText: texts.sortPanelMoved,
+                      onMove,
+                    })
+                  }
                   data-ssg-tooltip={
                     !canSort
                       ? texts.sortPanelDisabled
@@ -281,6 +296,7 @@ export function SortManagementPanel({
                   disabled={!canSort}
                   onChange={(event) => onChangeColumn(index, event.target.value)}
                   className="ssg-sort-select"
+                  aria-label={formatLocaleText(texts.sortPanelColumn, { priority: index + 1 })}
                 >
                   {resolvedOptions.map((column) => (
                     <option key={column.key} value={column.key}>
@@ -298,6 +314,8 @@ export function SortManagementPanel({
                     onClick={() => onChangeDirection(index, 'asc')}
                     aria-label={texts.sortPanelAscending}
                     data-ssg-tooltip={texts.sortPanelAscending}
+                    // 追加(2.12.0 / アクセシビリティ): 今の向きを色だけでなく押された状態でも伝えます(WCAG 1.4.1 / 4.1.2)。
+                    aria-pressed={entry.direction === 'asc'}
                     className={cx(
                       'ssg-sort-dir-btn',
                       entry.direction === 'asc' && 'ssg-sort-dir-btn--active',
@@ -311,6 +329,7 @@ export function SortManagementPanel({
                     onClick={() => onChangeDirection(index, 'desc')}
                     aria-label={texts.sortPanelDescending}
                     data-ssg-tooltip={texts.sortPanelDescending}
+                    aria-pressed={entry.direction === 'desc'}
                     className={cx(
                       'ssg-sort-dir-btn',
                       entry.direction === 'desc' && 'ssg-sort-dir-btn--active',

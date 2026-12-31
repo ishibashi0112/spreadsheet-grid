@@ -3,11 +3,11 @@ title: 必要な機能だけを組み込む(/lite)
 description: createSpreadsheetGrid で使う機能だけを組み込み、初期読み込みの JS を約半分にする
 ---
 
-`SpreadsheetGrid` は全機能入りで、初期読み込みの JS は約 320KB(gzip)です。`@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid` を使うと、渡した機能だけを入れたグリッドを作れます。渡さなかった機能のコードはバンドルに入りません。
+`SpreadsheetGrid` は全機能入りで、初期読み込みの JS は約 329KB(gzip)です。`@ishibashi0112/spreadsheet-grid/lite` の `createSpreadsheetGrid` を使うと、渡した機能だけを入れたグリッドを作れます。渡さなかった機能のコードはバンドルに入りません。
 
 `/lite` は 0.54.0 で追加しました。書き方を変えずに、使わない機能のコードを読まずに済ませたいときは [使う機能だけを後から読む(/lazy)](/docs/guides/lazy)もあります(2.1.0 から)。
 
-Solid 版には `/lite` の入口がありません。`createSpreadsheetGrid` と機能の部品(`standardFeatures` / `findFeature` など、名前は同じ)は本体の入口 `@ishibashi0112/spreadsheet-grid-solid` から import し、使わない部品と全部入りの `SpreadsheetGrid` はバンドラが外します(機能なしで約 154KB、`standardFeatures` で約 195KB、全部入りは約 348KB。solid-js は含めない)。このページのコードは Solid のタブで Solid 版の書き方になります。
+Solid 版には `/lite` の入口がありません。`createSpreadsheetGrid` と機能の部品(`standardFeatures` / `findFeature` など、名前は同じ)は本体の入口 `@ishibashi0112/spreadsheet-grid-solid` から import し、使わない部品と全部入りの `SpreadsheetGrid` はバンドラが外します(機能なしで約 158KB、`standardFeatures` で約 201KB、全部入りは約 358KB。solid-js は含めない)。このページのコードは Solid のタブで Solid 版の書き方になります。
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -44,12 +44,12 @@ export function OrdersTable() {
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 320KB |
-| `/lite` 機能なし | 約 142KB |
-| `/lite` + `standardFeatures` | 約 176KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 182KB |
+| 全部入り(`SpreadsheetGrid`) | 約 329KB |
+| `/lite` 機能なし | 約 146KB |
+| `/lite` + `standardFeatures` | 約 182KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 188KB |
 
-esbuild で minify し、React を外部化して計測した値です。バンドラーによっても変わります(全部入りは、esbuild の約 320KB に対して Vite 8 で約 301KB、webpack 5 で約 307KB、Next.js 16 の Turbopack で約 324KB でした)。機能ごとの増え方は [API リファレンス](/docs/api/lite)の表にあります。
+esbuild で minify し、React を外部化して計測した値です。バンドラーによっても変わります(全部入りは、esbuild の約 329KB に対して Vite 8 で約 301KB、webpack 5 で約 307KB、Next.js 16 の Turbopack で約 324KB でした)。機能ごとの増え方は [API リファレンス](/docs/api/lite)の表にあります。
 
 ## ほかの表と比べる
 
@@ -57,11 +57,11 @@ esbuild で minify し、React を外部化して計測した値です。バン�
 
 | 表 | 最初に読む JS | 測った中身 |
 | --- | --- | --- |
-| SpreadsheetGrid `/lite` 機能なし | 約 142KB | `createSpreadsheetGrid({ features: {} })` |
-| SpreadsheetGrid `/lazy` | 約 169KB | 表が出るまでに読む分(2.11.0 から)。フィルターや列メニューなどは裏で読む(合わせて約 206KB) |
-| SpreadsheetGrid `/lite` + `standardFeatures` | 約 176KB | フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート |
+| SpreadsheetGrid `/lite` 機能なし | 約 146KB | `createSpreadsheetGrid({ features: {} })` |
+| SpreadsheetGrid `/lazy` | 約 173KB | 表が出るまでに読む分(2.11.0 から)。フィルターや列メニューなどは裏で読む(合わせて約 213KB) |
+| SpreadsheetGrid `/lite` + `standardFeatures` | 約 182KB | フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート |
 | MUI X Data Grid Community | 約 240KB | `DataGrid`。Material UI と Emotion を含む(アプリですでに使っていれば約 135KB) |
-| SpreadsheetGrid 全部入り | 約 320KB | `SpreadsheetGrid` |
+| SpreadsheetGrid 全部入り | 約 329KB | `SpreadsheetGrid` |
 | MUI X Data Grid Premium | 約 339KB | `DataGridPremium`。ほかに約 301KB を後から読む |
 | AG Grid Community | 約 377KB | `AllCommunityModule`。モジュールを選ぶと約 235KB から |
 | Handsontable | 約 693KB | `registerAllModules()`。モジュールを選ぶと約 249KB から |
@@ -208,6 +208,6 @@ const Grid = createSpreadsheetGrid({ features });
 - `createSpreadsheetGrid` はモジュールの先頭で呼んでください。コンポーネントの中で呼ぶと描画のたびに別のコンポーネントになり、グリッドの状態(選択・スクロール位置・編集中の値など)が消えます。そうなっているときは開発時に `console.warn` で知らせます(`useMemo` で 1 回だけ作る形は警告しませんが、eslint-plugin-react-hooks の `static-components` が指摘するのでモジュールの先頭を勧めます)。
 - Next.js(App Router)では、`createSpreadsheetGrid` を呼ぶファイルに `'use client'` を付けてください。作ったコンポーネントや `standardFeatures` は関数なので、サーバーコンポーネントから props で渡せません(クライアントコンポーネントの中で import して使います)。
 - 機能の組み合わせは作ったときに決まります。途中で機能を足したいときは、別の組み合わせで作ったコンポーネントに切り替えてください。
-- 全部入りの `SpreadsheetGrid` と同じアプリで混ぜることはできますが、`/lite` は機能ごとのファイルに分けた別のビルドなので共通部分を共有しません。同じページで両方を使うと共通部分が二重に入り(esbuild の実測で、全部入りだけなら約 320KB のところ、`standardFeatures` のグリッドも使うと約 373KB)、ページを分けても `/lite` だけのページが大きくなることがあります(Next.js 16 の Turbopack で確認)。どちらかの入口に揃えてください。
+- 全部入りの `SpreadsheetGrid` と同じアプリで混ぜることはできますが、`/lite` は機能ごとのファイルに分けた別のビルドなので共通部分を共有しません。同じページで両方を使うと共通部分が二重に入り(esbuild の実測で、全部入りだけなら約 329KB のところ、`standardFeatures` のグリッドも使うと約 383KB)、ページを分けても `/lite` だけのページが大きくなることがあります(Next.js 16 の Turbopack で確認)。どちらかの入口に揃えてください。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめています(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要があります)。
 - テストで列フィルターやツールパネルを開くときの `preloadGridPopups()` は、`/lite` から import してください(入口ごとに部品が別なので、全部入りの入口のものでは `/lite` のグリッドの部品は読み込まれません。[テスト](/docs/guides/testing#ポップオーバーを開くテスト))。Solid 版は入口が 1 つなので、本体の入口のものがどちらのグリッドにも効きます。

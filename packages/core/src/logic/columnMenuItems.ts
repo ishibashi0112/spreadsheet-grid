@@ -9,15 +9,28 @@
 //   - この列でグループ化 / グループ化を外す: シェルが決めて渡したときだけ(どちらかがあれば後に区切り)。
 //   - 列の固定(小メニュー: 固定しない / 左に固定 / 右に固定): いつも。固定を変えられない表(onColumnsChange が無い)では
 //     小メニューの項目は押せない形で、理由を hint に。
+//   - 左へ移動 / 右へ移動(2.12.0): 列の並べ替えの機能があるとき(その先へ動かせなければ押せない形)。列のグループに入って
+//     いる列では、動かせるグループごとの「(グループ)を左へ移動」「…右へ移動」も(どちらへも動かせないグループは出さない)。
+//   - 列の幅…(2.12.0): いつも。選ぶとメニューの中身が幅を打つ欄に替わる(閉じるのはその欄)。
 //   - この列の幅を自動調整 / すべての列の幅を自動調整: 幅の自動調整の機能があるとき(2 つ一緒)。
 //   - 列の表示: ツールパネルの機能があるとき。列のリセット: いつも(onColumnsChange が無ければ押せない形)。
 import type { GridColumnPinned, GridMenuActionItem, GridMenuItem, GridSortDirection } from '../model/gridTypes.unbound';
-import type { FeatureLocaleText } from './localeText';
+import type { ColumnStepDirection } from './columnStepMove';
+import { formatLocaleText, type FeatureLocaleText } from './localeText';
+import { formatMoveShortcut } from './moveShortcuts';
 import type { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from './localeTextFeatures';
 
 export type ColumnMenuItemTexts = FeatureLocaleText<typeof DEFAULT_COLUMN_MENU_LOCALE_TEXT>;
 
 export type ColumnMenuGroupToggle = { key: string; label: string; open: boolean };
+
+// 1 つ隣へ動かす項目。groupKey があればそのグループごと。
+export type ColumnMenuMove = {
+  groupKey?: string | undefined;
+  groupTitle?: string | undefined;
+  canMoveLeft: boolean;
+  canMoveRight: boolean;
+};
 
 export type ColumnMenuItemsInput = {
   texts: ColumnMenuItemTexts;
@@ -37,6 +50,11 @@ export type ColumnMenuItemsInput = {
   pinned: GridColumnPinned | undefined;
   canChangePinned: boolean;
   onPinnedChange: (columnKey: string, pinned: GridColumnPinned | undefined) => void;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに動かす項目(先頭がこの列、続きが入っているグループ。外側から)と、そのキーの表示。
+  columnMoves?: readonly ColumnMenuMove[] | undefined;
+  onMoveColumn?: ((direction: ColumnStepDirection, groupKey?: string | undefined) => void) | undefined;
+  isMac?: boolean | undefined;
+  onOpenColumnWidth?: (() => void) | undefined;
   onAutosizeColumn?: ((columnKey: string) => void) | undefined;
   onAutosizeAllColumns?: (() => void) | undefined;
   onOpenColumnChooser?: (() => void) | undefined;
@@ -143,6 +161,38 @@ export const buildColumnMenuItems = (input: ColumnMenuItemsInput): GridMenuItem[
     ),
     ...(pinHint !== undefined ? { hint: pinHint } : null),
   });
+  const { onMoveColumn } = input;
+  if (onMoveColumn !== undefined) {
+    for (const { groupKey, groupTitle, canMoveLeft, canMoveRight } of input.columnMoves ?? []) {
+      if (groupKey !== undefined && !canMoveLeft && !canMoveRight) {
+        continue;
+      }
+      const group = { group: groupTitle ?? groupKey ?? '' };
+      const isColumn = groupKey === undefined;
+      const suffix = isColumn ? '' : `:${groupKey}`;
+      items.push(
+        action({
+          id: `moveLeft${suffix}`,
+          name: isColumn ? 'moveLeft' : 'moveGroupLeft',
+          label: isColumn ? texts.menuMoveLeft : formatLocaleText(texts.menuMoveGroupLeft, group),
+          ...(isColumn ? { shortcut: formatMoveShortcut('left', input.isMac === true) } : null),
+          disabled: !canMoveLeft,
+          run: () => onMoveColumn('left', groupKey),
+        }),
+        action({
+          id: `moveRight${suffix}`,
+          name: isColumn ? 'moveRight' : 'moveGroupRight',
+          label: isColumn ? texts.menuMoveRight : formatLocaleText(texts.menuMoveGroupRight, group),
+          ...(isColumn ? { shortcut: formatMoveShortcut('right', input.isMac === true) } : null),
+          disabled: !canMoveRight,
+          run: () => onMoveColumn('right', groupKey),
+        }),
+      );
+    }
+  }
+  if (input.onOpenColumnWidth !== undefined) {
+    items.push(action({ id: 'columnWidth', name: 'columnWidth', label: texts.menuColumnWidth, run: input.onOpenColumnWidth }));
+  }
   if (input.onAutosizeColumn !== undefined && input.onAutosizeAllColumns !== undefined) {
     const onAutosizeColumn = input.onAutosizeColumn;
     items.push(

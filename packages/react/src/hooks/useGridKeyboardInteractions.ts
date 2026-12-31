@@ -28,7 +28,7 @@ export const useGridKeyboardInteractions = <T extends object,>(
       }),
     [controller],
   );
-  return { handleKeyDown };
+  return { handleKeyDown, isAddingRange: controller.isAddingRange };
 };
 
 export default useGridKeyboardInteractions;

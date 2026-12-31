@@ -36,6 +36,7 @@ import {
 } from '../controllers/noteEditorController';
 import type { ReadonlyElementRef } from '../controllers/popoverSupport';
 import { findBodyCellElement } from '../utils/bodyCellElement';
+import { readCellTooltipBesideNote } from '../controllers/tooltipController';
 
 export type CellNotesControllerArgs<T extends object> = {
   // 効いているか(機能あり・rowKeyGetter がある)。効いていなければ表は空で、開かない。
@@ -239,7 +240,8 @@ export const createCellNotesController = <T extends object,>(): CellNotesControl
         editor.cancelHold();
         return;
       }
-      editor.open(noteTarget, findBodyCellElement(root, noteTarget.rowKey, noteTarget.columnKey));
+      const cell = findBodyCellElement(root, noteTarget.rowKey, noteTarget.columnKey);
+      editor.open(cell === null ? noteTarget : { ...noteTarget, cellInfo: readCellTooltipBesideNote(cell, noteTarget.original) }, cell);
     });
     return true;
   };

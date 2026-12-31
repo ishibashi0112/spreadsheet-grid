@@ -1,6 +1,6 @@
 // React 版(`/lite` に同じ機能を差し込んだもの)と Solid 版のフィルター / 列メニュー / ツールパネルを同じ操作で動かして、
 //   DOM と通知と命令的 API の結果が同じかを見る(段階 2-3)。
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { numberFormatter } from '@ishibashi0112/spreadsheet-grid-core';
@@ -456,6 +456,8 @@ describe('列フィルターのポップオーバー(filtering + columnMenu)', (
         throw new Error(`[${ctx.framework}] 押す要素がありません: ${label}`);
       }
       fireEvent.pointerDown(element, pointer);
+      fireEvent.pointerUp(element, pointer);
+      fireEvent.click(element, { detail: 1 });
     });
   };
   const type = async (ctx: ParityContext, element: Element | null | undefined, value: string) => {
@@ -676,6 +678,28 @@ describe('列フィルターのポップオーバー(filtering + columnMenu)', (
       },
     });
   }, 30_000);
+
+  it('日付のカレンダーは、フォーカスが欄の外へ出たら閉じる(中で移る間は開いたまま)', async () => {
+    const focus = (ctx: ParityContext, find: () => HTMLElement | null | undefined) =>
+      ctx.act(() => {
+        find()?.focus();
+      });
+    await expectParity({
+      features: ['filtering', 'columnMenu'],
+      props: () => ({ rows: makeRows(10), columns: comboColumns, rowKeyGetter: (row: Row) => row.id, height: 300 }),
+      steps: async (ctx) => {
+        await openFilter(ctx, 'day');
+        await type(ctx, inPopover('.ssg-dp-input'), '2020/1/1');
+        await press(ctx, inPopover('.ssg-dp-cal-btn'), 'カレンダー');
+        await focus(ctx, () => inPopover('.ssg-dp-input'));
+        await focus(ctx, () => allInPopover('.ssg-dp-foot-btn')[1]);
+        expect(inPopover('.ssg-dp-panel')).not.toBeNull();
+        await focus(ctx, () => inPopover('.ssg-filter-btn-primary'));
+        expect(inPopover('.ssg-dp-panel')).toBeNull();
+        ctx.snapshot('欄の外へ出た');
+      },
+    });
+  });
 
   it('getFilterOptions(取っている間 / 打ち切り / 失敗と再試行)と renderFilterDateInput', async () => {
     const { createElement } = await import('react');
@@ -1216,6 +1240,35 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
           const chooserHandles = allInPanel<HTMLElement>('[data-chooser-pane="center"] .ssg-chooser-handle');
           await dragHandle(ctx, chooserHandles[0], 100, 300);
           await commit('品名を末尾へ');
+          // フォーカスで出るツールチップは 350ms の時計で出るので、比べる前にスクロールで消します。
+          const hideTooltip = () =>
+            ctx.act(() => {
+              fireEvent.scroll(window);
+            });
+          // ⠿ は ↑ / ↓ でも動き、フォーカスは同じ列のつまみに残る(2.12.0)。区分の端では動かない。
+          for (const key of ['ArrowUp', 'ArrowDown', 'ArrowDown']) {
+            await ctx.act(() => {
+              const handle = inPanel<HTMLElement>('[data-chooser-row="name"] .ssg-chooser-handle');
+              if (handle) {
+                handle.focus();
+                fireEvent.keyDown(handle, { key });
+              }
+            });
+            // 並べ直しで要素が動くと一度フォーカスが外れるので、次のフレームで戻った後を比べます。
+            if (latest !== null) {
+              await ctx.setProps({ columns: latest });
+              latest = null;
+            }
+            await ctx.act(() => {}, 60);
+            await hideTooltip();
+            ctx.snapshot(`列のつまみで ${key}`);
+            ctx.log(`列のつまみで ${key} の後`, {
+              focused: document.activeElement?.closest('[data-chooser-row]')?.getAttribute('data-chooser-row'),
+              name: document.activeElement?.getAttribute('aria-label'),
+              order: allInPanel('[data-chooser-row]').map((row) => row.getAttribute('data-chooser-row')),
+              announced: allInPanel('[data-ssg-announcer]')[0]?.textContent,
+            });
+          }
 
           // 並び替えのタブ: 基準を 2 つ、向き・列を変え、⠿ で入れ替え、削除、すべてクリア。
           await click(ctx, tab('並び替え'), '並び替えのタブ');
@@ -1236,6 +1289,24 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
           ctx.snapshot('1 つ目の列を都市へ');
           await dragHandle(ctx, allInPanel<HTMLElement>('.ssg-sort-handle')[1], 300, 100);
           ctx.snapshot('2 つ目を先頭へ');
+          // つまみは ↑ / ↓ でも動き、フォーカスは同じ列のつまみに残る(2.12.0)。
+          const pressHandle = async (index: number, key: string) => {
+            await ctx.act(() => {
+              const handle = allInPanel<HTMLElement>('.ssg-sort-handle')[index];
+              handle.focus();
+              fireEvent.keyDown(handle, { key });
+            }, 60);
+            ctx.log(`${key} の後`, {
+              focused: allInPanel('.ssg-sort-handle').indexOf(document.activeElement as HTMLElement),
+              announced: allInPanel('[data-ssg-announcer]')[0]?.textContent,
+            });
+            await hideTooltip();
+          };
+          await pressHandle(0, 'ArrowDown');
+          ctx.snapshot('1 つ目を下へ');
+          await pressHandle(1, 'ArrowDown');
+          await pressHandle(1, 'ArrowUp');
+          ctx.snapshot('元の順へ');
           await click(ctx, allInPanel('.ssg-sort-delete')[0], '削除');
           ctx.snapshot('先頭を削除');
           await click(ctx, inPanel('.ssg-sort-footer-btn--clear'), 'すべてクリア');
@@ -1266,6 +1337,25 @@ describe('ツールパネル(toolPanel)とフィルターのチップのバー',
             }
           });
           ctx.snapshot('ヘッダーを掴んで動かした');
+          // 引かずに動かすボタン(2.12.0): 押すと画面の反対側へ、矢印キーで少しずつ。
+          const panelPlace = () => {
+            const style = inPanel('.ssg-toolpanel-move')?.closest<HTMLElement>('.ssg-toolpanel')?.style;
+            return `${style?.left} / ${style?.top}`;
+          };
+          await click(ctx, inPanel('.ssg-toolpanel-move'), 'パネルを反対側へ');
+          ctx.log('反対側へ', panelPlace());
+          await click(ctx, inPanel('.ssg-toolpanel-move'), 'パネルを反対側へ');
+          ctx.log('もう一度', panelPlace());
+          for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Enter']) {
+            await ctx.act(() => {
+              const button = inPanel<HTMLButtonElement>('.ssg-toolpanel-move');
+              if (button) {
+                fireEvent.keyDown(button, { key });
+              }
+            });
+            ctx.log(`ボタンで ${key}`, panelPlace());
+          }
+          ctx.snapshot('ボタンで動かした');
           // Tab はパネルの中で回る。
           await ctx.act(() => {
             const buttons = allInPanel<HTMLButtonElement>('button:not(:disabled)');

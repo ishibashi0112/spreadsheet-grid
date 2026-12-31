@@ -126,7 +126,7 @@ describe('React 版と同じ時刻・日時・カレンダーの日付のエデ�
         await clickInPopup(ctx, '.ssg-dp-cell', (element) => element.textContent === '2027');
         await clickInPopup(ctx, '.ssg-dp-cell', (element) => element.textContent === '3月');
         ctx.snapshot('2027 年 3 月へ');
-        await clickInPopup(ctx, '.ssg-dp-day', (element) => element.getAttribute('aria-label') === '2027-03-15');
+        await clickInPopup(ctx, '.ssg-dp-day', (element) => element.getAttribute('data-ssg-date') === '2027-03-15');
         ctx.snapshot('日を押して確定');
         logRows(ctx, '日を押した後');
         expect(rowAt(ctx, 0).day).toBe('2027-03-15');
@@ -199,7 +199,7 @@ describe('React 版と同じ時刻・日時・カレンダーの日付のエデ�
         await openAt(ctx, 0, 3);
         ctx.snapshot('日時を開いた(カレンダーと時刻の入力欄)');
         await typeInto(ctx, '13:15');
-        await clickInPopup(ctx, '.ssg-dp-day', (element) => element.getAttribute('aria-label') === '2026-11-25');
+        await clickInPopup(ctx, '.ssg-dp-day', (element) => element.getAttribute('data-ssg-date') === '2026-11-25');
         ctx.snapshot('時刻を打って日を押した(編集を続ける)');
         const time = () => document.querySelector<HTMLInputElement>('.ssg-date-editor-time-input');
         await ctx.act(() => {

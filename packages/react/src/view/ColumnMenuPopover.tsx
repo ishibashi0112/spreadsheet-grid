@@ -24,7 +24,15 @@ import type {
   ReactNode,
   RefObject,
 } from 'react';
-import { buildColumnMenuItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import {
+  buildColumnMenuItems,
+  type ColumnMenuMove,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import type { ColumnStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnStepMove';
+import type { ColumnWidthLimits } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnWidthBox';
+import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { toAriaKeyShortcuts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaKeyShortcuts';
+import { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import { MENU_PANEL_CUSTOM_CLASS } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/popoverSupport';
 import type {
   GridColumnPinned,
@@ -33,6 +41,7 @@ import type {
   GridMenuSubmenuItem,
   GridSortDirection,
 } from '../model/gridTypes';
+import { ColumnWidthBox } from './ColumnWidthBox';
 import { usePopupSlots } from '../hooks/usePopupSlots';
 import type { ColumnMenuLayout } from '../hooks/useColumnMenuController';
 import type { GridResolvedSlots } from '../model/gridTypes';
@@ -130,6 +139,15 @@ type ColumnMenuPopoverProps = {
   //   文言から作る)。キーボードだけでも開閉できるように、メニューの一番上に出します。
   columnGroupToggles?: readonly { key: string; label: string; open: boolean }[] | undefined;
   onToggleColumnGroup?: ((groupKey: string, open: boolean) => void) | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに列を動かす項目(この列と、入っているグループ。機能と onColumnsChange があるときだけ)。
+  columnMoves?: readonly ColumnMenuMove[] | undefined;
+  onMoveColumn?: ((direction: ColumnStepDirection, groupKey?: string | undefined) => void) | undefined;
+  // 追加(2.12.0): 「列の幅…」。開いている間は項目の代わりに幅を打つ欄(ColumnWidthBox)を出します。
+  isWidthOpen: boolean;
+  columnWidth: number;
+  columnWidthLimits: ColumnWidthLimits;
+  onOpenColumnWidth: () => void;
+  onColumnWidthChange: (width: number) => void;
   onRequestClose: () => void;
 };
 
@@ -161,6 +179,13 @@ export function ColumnMenuPopover({
   onUngroup,
   columnGroupToggles,
   onToggleColumnGroup,
+  columnMoves,
+  onMoveColumn,
+  isWidthOpen,
+  columnWidth,
+  columnWidthLimits,
+  onOpenColumnWidth,
+  onColumnWidthChange,
   onRequestClose,
 }: ColumnMenuPopoverProps) {
   // 追加(英語対応): 文言(localeText)。
@@ -331,6 +356,10 @@ export function ColumnMenuPopover({
     pinned,
     canChangePinned,
     onPinnedChange,
+    columnMoves,
+    onMoveColumn,
+    isMac: isMacPlatform(),
+    onOpenColumnWidth,
     onAutosizeColumn,
     onAutosizeAllColumns,
     onOpenColumnChooser,
@@ -339,7 +368,7 @@ export function ColumnMenuPopover({
   });
   // 追加(2.4.0 / 2 回目): メニューの中身を描く口(undefined なら今の中身)。描いた中身の枠は中身の幅に合わせます。
   const drawn =
-    renderMenu !== undefined
+    renderMenu !== undefined && !isWidthOpen
       ? renderMenu({
           menu: 'column',
           title,
@@ -351,6 +380,7 @@ export function ColumnMenuPopover({
         } satisfies GridMenuContext<object>)
       : undefined;
   const custom = drawn !== undefined;
+  const widthLabel = formatLocaleText(texts.columnWidthTitle, { column: title });
   // 項目の中身(renderMenuItem が返したもの。undefined なら今の中身)。
   const itemContent = (item: GridMenuActionItem, fallback: ReactNode): ReactNode => {
     const content = renderMenuItem?.(item, { menu: 'column', columnKey });
@@ -414,6 +444,7 @@ export function ColumnMenuPopover({
       );
     }
     // そのほか(列のグループの開閉・フィルター…・並び替えを管理…・フィルターを管理…・グループ化・幅の自動調整・列の表示)。
+    //   列の移動・列の幅… も)。押せない項目(端の列の「左へ移動」)は Tab と ↑↓ で飛ばします。
     //   hover で開いているカスケード(列の固定)を閉じ、✓ 列ぶんのスペーサで他の項目と左端をそろえます。押したときに
     //   列メニューを閉じるのはシェルの処理。
     return (
@@ -421,6 +452,8 @@ export function ColumnMenuPopover({
         key={item.id}
         type="button"
         role="menuitem"
+        disabled={item.disabled}
+        aria-keyshortcuts={item.shortcut === undefined ? undefined : toAriaKeyShortcuts(item.shortcut)}
         onPointerEnter={closeSubmenuOnHover}
         onClick={item.select}
         className={itemClassName()}
@@ -431,6 +464,11 @@ export function ColumnMenuPopover({
           <>
             <span className="ssg-menu-icon" />
             <span className="ssg-menu-label">{item.label}</span>
+            {item.shortcut !== undefined && (
+              <span className="ssg-menu-shortcut" aria-hidden="true">
+                {item.shortcut}
+              </span>
+            )}
           </>,
         )}
       </button>
@@ -582,13 +620,24 @@ export function ColumnMenuPopover({
       }}
       // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): メニューとして支援技術へ伝えます(これまではボタンの並び)。
       //   マウスで開いたときはパネルにフォーカスを置きます(controller。これまでは body のまま)。
-      role="menu"
-      aria-label={title}
+      // 変更(2.12.0): 幅を打つ欄の間はメニューではなくダイアログ(中に入力欄を持つため)。
+      role={isWidthOpen ? 'dialog' : 'menu'}
+      aria-label={isWidthOpen ? widthLabel : title}
       tabIndex={-1}
       className={cx('ssg-menu-panel', custom && MENU_PANEL_CUSTOM_CLASS, themeClassName, slots?.popover?.className)}
       style={{ ...slots?.popover?.style, ...wrapperStyle, ...(custom ? { width: undefined } : null) }}
     >
-      {custom ? (
+      {isWidthOpen ? (
+        <ColumnWidthBox
+          key={columnKey}
+          title={title}
+          label={widthLabel}
+          width={columnWidth}
+          limits={columnWidthLimits}
+          onChange={onColumnWidthChange}
+          onClose={onRequestClose}
+        />
+      ) : custom ? (
         drawn
       ) : (
         <>

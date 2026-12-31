@@ -30,6 +30,11 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
   end: 'End',
   pageup: 'PageUp',
   pagedown: 'PageDown',
+  // 追加(2.12.0): 列と行を 1 つ動かすキー('Alt+Shift+←' など)。
+  '←': 'ArrowLeft',
+  '→': 'ArrowRight',
+  '↑': 'ArrowUp',
+  '↓': 'ArrowDown',
 };
 
 const readKey = (token: string): string | undefined => {

@@ -534,6 +534,7 @@ type Settings = {
   popupSlots: boolean;
   // 追加(1.18.0): 右クリックの標準の項目(enableContextMenu="standard")。ON で切り取り・コピー・貼り付け・行の挿入と削除・
   //   内容を消す・メモ・この値で絞り込む・並び替え・変更の取り消しのメニュー(変更の追跡が ON なら取り消しの項目も)。
+  //   追加(2.12.0): 行ドラッグが ON なら「行を上へ / 下へ動かす」、フィルハンドルが ON なら「連続データで埋める」「コピーで埋める」も出る。
   standardContextMenu: boolean;
   // 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)。ON で右クリックの「メモを追加」と Shift+F2 でセルにメモを書ける
   //   (最初から 1 つのメモ)。

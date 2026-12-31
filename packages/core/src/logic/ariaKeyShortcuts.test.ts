@@ -18,6 +18,13 @@ describe('toAriaKeyShortcuts(キーの表示 → aria-keyshortcuts)', () => {
     expect(toAriaKeyShortcuts('Cmd+V')).toBe('Meta+V');
   });
 
+  it('矢印は Arrow…(引かずに動かす項目。2.12.0)', () => {
+    expect(toAriaKeyShortcuts('Alt+Shift+←')).toBe('Alt+Shift+ArrowLeft');
+    expect(toAriaKeyShortcuts('Alt+Shift+↓')).toBe('Alt+Shift+ArrowDown');
+    expect(toAriaKeyShortcuts('⌥⇧→')).toBe('Alt+Shift+ArrowRight');
+    expect(toAriaKeyShortcuts('⌥⇧↑')).toBe('Alt+Shift+ArrowUp');
+  });
+
   it('読めない文は undefined', () => {
     expect(toAriaKeyShortcuts('Ctrl+V を使う')).toBeUndefined();
     expect(toAriaKeyShortcuts('(Ctrl+V を使う)')).toBeUndefined();

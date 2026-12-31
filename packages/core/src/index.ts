@@ -79,6 +79,7 @@ export { DEFAULT_POPUP_LOCALE_TEXT } from './logic/localeTextPopups';
 export {
   DEFAULT_AGGREGATES_LOCALE_TEXT,
   DEFAULT_COLUMN_MENU_LOCALE_TEXT,
+  DEFAULT_COLUMN_REORDER_LOCALE_TEXT,
   DEFAULT_FILTERING_LOCALE_TEXT,
 } from './logic/localeTextFeatures';
 // 変更(後から読む入口 2026-12-17): 書いたときだけ使う機能の表は logic/localeTextOptionalFeatures へ分けました(公開する名前は同じ)。

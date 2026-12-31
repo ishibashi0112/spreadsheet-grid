@@ -23,6 +23,7 @@ const INERT_FILL_HANDLE: FillHandleFeatureResult = {
   renderLayer: () => null,
   renderPortals: () => null,
   startFill: null,
+  selectionFill: null,
   fillTarget: null,
 };
 
@@ -34,6 +35,8 @@ const INERT_COLUMN_REORDER = {
   onColumnDragHandlePointerDown: undefined,
   renderDropIndicator: () => null,
   onColumnGroupDragHandlePointerDown: undefined,
+  listColumnMoves: undefined,
+  moveColumn: undefined,
 };
 
 const inertColumnReorderFeature: GridShellFeatures['columnReorder'] = {
@@ -43,6 +46,8 @@ const inertColumnReorderFeature: GridShellFeatures['columnReorder'] = {
 // 行ドラッグが無い構成では enableRowDrag を false として扱う(createSpreadsheetGrid)ので、ハンドル列もガイド線も
 //   出ません(代役の描画は呼ばれない)。
 const INERT_ROW_DRAG = {
+  canMoveRow: () => false,
+  moveRow: () => {},
   renderHandleCell: () => null,
   renderDropIndicator: () => null,
 };
@@ -78,7 +83,7 @@ const INERT_CONTEXT_MENU = {
 const inertContextMenuFeature: GridShellFeatures['contextMenu'] = {
   useCellContextMenu: () => INERT_CONTEXT_MENU,
   buildBodyContextMenuParams: () => null,
-  buildCellContextMenuParams: () => null,
+  buildKeyboardContextMenuParams: () => null,
   resolveItemsToOpen: () => null,
   resolveSelectionMove: () => [],
 };
@@ -97,6 +102,8 @@ const INERT_COLUMN_MENU = {
   openColumnMenuFromContextMenu: () => {},
   openColumnMenuFromKeyboard: () => {},
   closeColumnMenu: () => {},
+  isColumnWidthOpen: false,
+  openColumnWidth: () => {},
 };
 
 const inertColumnMenuFeature: GridShellFeatures['columnMenu'] = {

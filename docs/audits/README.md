@@ -6,6 +6,7 @@
 
 | 日付 | 対象の版 | 種類 | 方法と規模 | 結果 | 記録 |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-31 | 2.12.0 向け(アクセシビリティの仕上げ) | 読み上げの録音と改善の確かめ | NVDA(Windows)と VoiceOver(macOS)に本物の表を読ませて GitHub Actions で録る(`audit/screen-reader/`)、描いた画素から文字と印の濃さを測る(ライト・ダーク・付属の 4 つのテーマ)、WCAG 2.2 の A と AA の全 55 項目を 1 つずつ確かめる、別の視点の見直し、全ゲート、ハーネス 56 本を両版 × Chromium、main との `t-diff.mjs`(差なし)、関わる 22 本を両版 × Firefox 162 / WebKitGTK、実アプリ 3 本(126 項目) | 読み上げの不具合 13 件と、見直しの 16 件を直した。VoiceOver の `End` キーの動き(V-2)はどの表でも同じで、説明を書いた。残るのは既知の BR-4 と 100 万行の末尾だけ。確かめていないのは iOS の VoiceOver・TalkBack・JAWS・ナレーターと、障害のある利用者による確認 | `2026-12-31-accessibility/README.md` |
 | 2026-12-28 | 2.11.0(`/lazy` の最初の JS を小さくする) | 改善の確かめ | 全ゲート、別の視点の見直し、ハーネス 53 本を全部入りと `/lazy` × 両版 × Chromium、見直しの修正の後に関わる 11 本を `/lazy` × 両版 × Firefox 162 / WebKitGTK、全部入りを main と乱数の順の操作で比べる(5 場面 × 種 8 × 120 手 × 両版)、本番のビルドの実アプリで後から読むファイルを止めて操作(29 項目 × 両版) | 約 202 → 169KB(Solid 版 約 220 → 184KB)。見直しの 6 件は `/lazy` だけで、5 件を直した。全部入りと main の差は時間の揺れだけ。残りの台本の Firefox / WebKitGTK は回していない | `2026-12-28-lazy-smaller/README.md` |
 | 2026-12-27 | 2.10.0 | ほかの表との大きさの比較 | npm の最新版の AG Grid 37.0 / MUI X 9.20 / Handsontable 19.0 / Glide 6.0 / react-data-grid 7 beta / TanStack Table 9.3 と、最初に読む JS を同じ条件(esbuild、React を除く、gzip)で測る | SpreadsheetGrid は機能なし 142・よく使う機能入り 175・全部入り 320KB。同じくらい機能のある表は MUI X Community 240・Premium 339、AG Grid Community 377・Enterprise 822、Handsontable 693KB。機能の少ない表はもっと小さい(react-data-grid 23KB)。サイトのトップとガイド `guides/lite` に載せた | [2026-12-27-size-compare](2026-12-27-size-compare/README.md) |
 | 2026-12-26 | 2.10.0(カード表示 `view="cards"`) | 新しい機能の点検 | 試作を実機のスマホで触ってもらってから本実装。全ゲート、別の視点の見直し 2 系統、新しいハーネス `t-cards.mjs`(159 項目。本物の指 = CDP。両版 × Chromium / Firefox 162 / WebKitGTK、Solid 版の本番の変換、`/lazy` の両版)、ほかの 52 本を両版 × Chromium、カードを書かない表を main(`touch` の後)と乱数の順の操作で比べる(5 場面 × 種 8 × 120 手 × 両版)、実アプリ 3 本(直した版でもう一度)、4 つのデザインシステムの色 | 見直しで 18 件、実アプリで中と軽いもの 約 20 件を見つけて直した(高は 0 件)。前からの不具合 2 件(Solid 版の選ぶ欄の候補と値が同時に替わったとき・幅 376px より狭い画面のツールパネル)も直した。書かない表の差は時間の揺れだけ。iPhone / Android の実機では試作だけ | `2026-12-26-card-view/README.md` |
@@ -106,6 +107,7 @@
 
 - Safari と iOS / Android の実機(WebKitGTK とエミュレーションまで)。
 - Windows の MS-IME の実機での変換(CDP の模擬まで)。
-- スクリーンリーダー(NVDA / VoiceOver)での読み上げ(axe と role / aria の確認まで)。
+- 読み上げソフトのうち、iOS の VoiceOver・Android の TalkBack・JAWS・Windows のナレーター(NVDA と macOS の VoiceOver は、2026-12-31 に OS のキーを送って読んだ文を録った = `audit/screen-reader/`。画面や読み上げの作りを変えたら、GitHub Actions の「Screen reader」を手で回して録り直す)。
+- 障害のある利用者に使ってもらう確認。
 - 本物の AI での `/ai` の答え(モックと、記録した見本の答えまで)。
 - 実際のバーコードリーダー(数 ms 間隔のキーの模擬まで)。

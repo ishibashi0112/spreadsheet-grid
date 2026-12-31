@@ -82,6 +82,7 @@ Tiers reflect each vendor's public documentation as of 2026-12 (AG Grid 36.3, MU
 - Touch-friendly basics — on touch devices a tap selects a cell, a double tap starts editing (works even where the browser never fires `dblclick`), and swipes scroll instead of starting a range selection. The column menu (`⋮`) is always visible on hover-less devices.
 - Touch mode (`touch`, opt-in) — for phones and tablets: round handles at the corners of the selection that you drag to select a range (the table scrolls at its edges), a long press that opens a small bar right above or below the selection (cut / copy / paste / clear / more) with the rest of the context menu in a bottom sheet, and a finger-sized fill handle. Its code loads only on devices with a touch screen.
 - Card view (`view="cards"`, `cardView`) — for phones: the same rows as a vertical list where one row is one card. Tapping a card opens an edit screen built from the columns' editors (device inputs, switches, pickers), with save-and-next, a swipe back to the list and a question before unsaved edits are lost. Sorting, filters, row selection, undo and unsaved marks are shared with the table, and the app decides when to switch. Its edit screen loads only on screens that show cards.
+- Accessible by default — every mouse operation has a keyboard way, cells are announced by NVDA and VoiceOver, and the default colors meet WCAG 2.2 AA contrast. The docs list [what the grid and your app each take care of](https://spreadsheet-grid.dev/en/docs/guides/accessibility) and a [self-assessment for each WCAG 2.2 A / AA criterion](https://spreadsheet-grid.dev/en/docs/guides/accessibility-conformance).
 - English or Japanese UI — every text the grid draws (bars, menus, filters, tool panel, find, ARIA labels, validation messages) comes from `localeText`. The default is Japanese; pass `localeTextEn` from `@ishibashi0112/spreadsheet-grid/locales/en` for English, or override single keys.
 - TypeScript-first, fully controlled API.
 
@@ -326,7 +327,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 Unless you have a reason not to, use the all-in-one `SpreadsheetGrid`. Switch to `/lazy` when you want a lighter first load (on a public site, for example), and to `/lite` when you know which features you use and want the smallest bundle. All three take the same props ([how to choose](https://spreadsheet-grid.dev/en/docs/guides/lazy#when-the-full-build-fits)).
 
-`SpreadsheetGrid` includes every feature (about 320KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 329KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -338,9 +339,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~320KB |
-| `/lite`, no features | ~142KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~176KB |
+| `SpreadsheetGrid` (everything) | ~329KB |
+| `/lite`, no features | ~146KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~182KB |
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 43 features and their sizes.
 
@@ -352,7 +353,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-The table appears after about 169KB of JS instead of about 320KB (gzip). The 9 features that work without a prop (column filters, the column menu, the tool panel and so on) load in the background after that, for about 206KB in total, and features such as find, pagination, tree data and server-side rows load only when your props use them. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
+The table appears after about 173KB of JS instead of about 329KB (gzip). The 9 features that work without a prop (column filters, the column menu, the tool panel and so on) load in the background after that, for about 213KB in total, and features such as find, pagination, tree data and server-side rows load only when your props use them. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, the grid shows a loading skeleton. In tests, `await preloadGridFeatures()` first. See the [`/lazy` section of the API reference](packages/react/API_REFERENCE.en.md#loading-only-the-features-you-use-later-the-lazy-subpath) for which props load which feature.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -562,6 +563,7 @@ Details: [Versioning](https://spreadsheet-grid.dev/en/docs/versioning).
 - タッチ操作の基本対応 — タッチ端末ではタップでセル選択、ダブルタップで編集開始（`dblclick` を発火しないブラウザでも動作）、スワイプは範囲選択にならずスクロール。列メニュー（`⋮`）はホバー不可の端末で常時表示。
 - タッチ操作（`touch`。書いた表だけ）— スマホやタブレットの指の操作。選んだ範囲の角の丸いつまみを引いて範囲を選べます（表の端まで引くとスクロール）。長押しで選択のすぐ上か下に小さなバー（切り取り・コピー・貼り付け・消す・›）が出て、残りの項目は下からのシートに出ます。フィルハンドルも指で引ける大きさになります。中身は、タッチできる端末でだけ後から読みます。
 - カード表示（`view="cards"` / `cardView`）— スマホ向け。同じ行を「1 行 = 1 枚のカード」の縦の一覧で見せ、押すとその行の編集画面が開きます。欄は列のエディタから作り（端末の入力欄・スイッチ・選ぶ画面）、「保存して次へ」・スワイプで一覧へ・直しかけのまま戻るときの確かめが付きます。並べ替え・絞り込み・行選択・元に戻す・未保存の印は表と共通で、いつカードにするかはアプリが決めます。編集画面は、カードを出した画面でだけ後から読みます。
+- アクセシビリティ — マウスの操作はすべてキーボードでもでき、NVDA と VoiceOver でセルを読み上げ、既定の色は WCAG 2.2 AA の濃さです。[グリッドとアプリの分担](https://spreadsheet-grid.dev/docs/guides/accessibility)と、[WCAG 2.2 の A / AA の達成基準ごとの自己評価](https://spreadsheet-grid.dev/docs/guides/accessibility-conformance)をドキュメントに載せています。
 - 英語の UI — グリッドが出す文言(バー・メニュー・フィルター・ツールパネル・検索・読み上げの名前・検証のメッセージ)はすべて `localeText` から。既定は日本語で、`@ishibashi0112/spreadsheet-grid/locales/en` の `localeTextEn` を渡すと英語、1 つずつの置き換えもできます。
 - TypeScript ファースト、完全 controlled な API。
 
@@ -806,7 +808,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 特に理由が無ければ、全部入りの `SpreadsheetGrid` を使ってください。公開サイトなどで最初の読み込みを軽くしたいときは `/lazy`、使う機能が決まっていていちばん小さくしたいときは `/lite` にします。props は 3 つとも同じです([選び方](https://spreadsheet-grid.dev/docs/guides/lazy#全部入りが向くとき))。
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 329KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -818,9 +820,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 320KB |
-| `/lite` 機能なし | 約 142KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 176KB |
+| `SpreadsheetGrid`(全部入り) | 約 329KB |
+| `/lite` 機能なし | 約 146KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 182KB |
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。43 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 
@@ -832,7 +834,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
 ```
 
-表が出るまでに読む JS は、約 320KB から約 169KB(gzip)になります。書かなくても効く 9 つの機能(列フィルター・列メニュー・ツールパネルなど)は表を出した後に裏で読み(合わせて約 206KB)、検索・ページ送り・ツリーデータ・サーバーサイドなどは props に書いた表だけが読みます。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
+表が出るまでに読む JS は、約 329KB から約 173KB(gzip)になります。書かなくても効く 9 つの機能(列フィルター・列メニュー・ツールパネルなど)は表を出した後に裏で読み(合わせて約 213KB)、検索・ページ送り・ツリーデータ・サーバーサイドなどは props に書いた表だけが読みます。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは [API リファレンスの `/lazy` の節](packages/react/API_REFERENCE.md#使う機能だけを後から読むlazy-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 

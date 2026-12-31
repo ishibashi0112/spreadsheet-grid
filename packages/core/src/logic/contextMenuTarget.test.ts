@@ -5,6 +5,7 @@ import {
   isContextMenuRowSelected,
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
+  buildKeyboardContextMenuParams,
   resolveContextMenuSelectionMove,
 } from './contextMenuTarget';
 import type { GridColumn, GridSelection } from '../model/gridTypes.unbound';
@@ -161,6 +162,46 @@ describe('buildCellContextMenuParams / buildBodyContextMenuParams', () => {
     expect(at(fakeTarget('x', 'a'))).toBeNull();
     expect(at(null)).toBeNull();
     expect(at({} as EventTarget)).toBeNull();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): キー(Shift+F10 / メニューキー)で開くとき。
+  it('キーで開く: アクティブセルの左下。行を選んでいるときは行番号の対象で行番号の左下', () => {
+    const element = (left: number, bottom: number, colKey?: string) => ({
+      dataset: { ssgColKey: colKey },
+      getBoundingClientRect: () => ({ left, bottom, top: 0 }),
+      closest: () => null,
+      parentElement: null,
+    });
+    const root = {
+      querySelectorAll: (selector: string) =>
+        selector.startsWith('[data-row-index="1"]')
+          ? selector.endsWith('.ssg-row-header-cell')
+            ? [element(3, 60)]
+            : [element(50, 61, 'a'), element(130, 62, 'b')]
+          : [],
+      getBoundingClientRect: () => ({ left: 1, top: 2, bottom: 300 }),
+      contains: () => true,
+    } as unknown as HTMLElement;
+    const base = { root, rowModel, orderedColumns: valueCols, activeCell: { row: 1, col: 1 }, resolveDefaultItems: (type: string) => (type === 'rowHeader' ? ['deleteRows' as const] : ['copy' as const]) };
+    const onCell = buildKeyboardContextMenuParams({ ...base, cell: { row: 1, col: 1 }, selection });
+    expect(onCell).toMatchObject({ target: { type: 'cell', colIndex: 1 }, clientX: 130, clientY: 62, isTargetSelected: true, defaultItems: ['copy'] });
+    const rowSelection: GridSelection = { type: 'row', startRow: 0, endRow: 1 };
+    const onRow = buildKeyboardContextMenuParams({ ...base, cell: { row: 1, col: 1 }, selection: rowSelection });
+    expect(onRow).toMatchObject({
+      target: { type: 'rowHeader', rowIndex: 1, rowKey: 11 },
+      clientX: 3,
+      clientY: 60,
+      isTargetSelected: true,
+      defaultItems: ['deleteRows'],
+    });
+    // 足した範囲の行の中でも同じ。選んだ行の外のアクティブセルと、描かれていないセル(表の左上に出す)はセルの対象。
+    expect(
+      buildKeyboardContextMenuParams({ ...base, cell: { row: 1, col: 1 }, selection: { type: 'row', startRow: 0, endRow: 0 }, extraSelections: [{ type: 'row', startRow: 1, endRow: 1 }] })?.target.type,
+    ).toBe('rowHeader');
+    expect(
+      buildKeyboardContextMenuParams({ ...base, cell: { row: 0, col: 0 }, selection: { type: 'row', startRow: 1, endRow: 1 } }),
+    ).toMatchObject({ target: { type: 'cell', rowIndex: 0 }, clientX: 1, clientY: 2, isTargetSelected: false });
+    expect(buildKeyboardContextMenuParams({ ...base, cell: { row: 1, col: 9 }, selection })).toBeNull();
   });
 });
 

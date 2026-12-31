@@ -29,6 +29,11 @@ import {
   type HeaderFilterOperator,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/headerFilter';
 import { revealTooltip } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/tooltipController';
+import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import type {
   HeaderFilterColumnInfo,
   HeaderFilterController,
@@ -60,6 +65,8 @@ type GridHeaderFilterRowProps<T extends object> = {
   // sticky の top(グループの段 + 列見出しの高さ)。
   stickyTop: number;
   ariaRowIndex: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   // 描いている列(中央は横の仮想化の部分集合)と、ペインのすべての列(フォーカスのある欄の列を描き続けるため)。
   renderEntries: readonly PaneColumnEntry<T>[];
   paneEntries: readonly PaneColumnEntry<T>[];
@@ -446,12 +453,14 @@ export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRow
       data-pane={props.pane}
       role="row"
       aria-rowindex={props.ariaRowIndex}
+      aria-owns={resolvePaneRowOwns(props.ariaStitch, props.pane, props.ariaRowIndex, entries())}
       class="ssg-header-filter-row"
       style={{ height: px(props.height), top: px(props.stickyTop) }}
     >
       <Show when={props.ownsRowHeader}>
         <div
           role="gridcell"
+          id={resolveGridCellDomId(props.ariaStitch.gridDomId, props.ariaRowIndex, 1)}
           aria-colindex={1}
           class={['ssg-header-cell', 'ssg-corner-cell', 'ssg-header-filter-corner', props.slots?.rowHeaderCell?.className]}
           style={{
@@ -466,6 +475,7 @@ export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRow
         {(entry) => {
           const key = untrack(() => entry().column.key);
           const info = createMemo(() => props.fields.get(key));
+          const cellDomId = () => resolveGridCellDomId(props.ariaStitch.gridDomId, props.ariaRowIndex, entry().logicalIndex + 2);
           const style = (): JSX.CSSProperties => ({
             left: px(props.leadingWidth + entry().paneLocalStart),
             width: px(entry().paneLocalSize),
@@ -491,6 +501,7 @@ export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRow
                 // 欄の無い列(合成列・filterType の無い列・headerFilter: false)は空のセル。
                 <div
                   role="gridcell"
+                  id={cellDomId()}
                   aria-colindex={entry().logicalIndex + 2}
                   data-ssg-header-filter-key={key}
                   class="ssg-header-cell ssg-header-filter-cell ssg-header-filter-cell--empty"
@@ -500,6 +511,7 @@ export function GridHeaderFilterRow<T extends object>(props: GridHeaderFilterRow
             >
               <div
                 role="gridcell"
+                id={cellDomId()}
                 aria-colindex={entry().logicalIndex + 2}
                 data-ssg-header-filter-key={key}
                 data-ssg-filter-active={view()?.active ? '' : undefined}

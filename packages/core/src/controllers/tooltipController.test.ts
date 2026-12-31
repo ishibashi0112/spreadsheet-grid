@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireTooltipController,
   hideActiveCellTooltip,
+  revealActiveCellTooltip,
   revealTooltip,
   scheduleActiveCellTooltip,
 } from './tooltipController';
@@ -46,6 +47,81 @@ describe('tooltipController', () => {
     target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     vi.advanceTimersByTime(400);
     expect(findTooltip()).toBeNull();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): WCAG 2.1.1(マウスを乗せなくても、キーで同じ文を読める)。
+  it('revealActiveCellTooltip はアクティブセルの文を出す(セルの文言 → 切れている文字の順。無ければ false)', () => {
+    const controller = acquireTooltipController();
+    const shell = document.createElement('div');
+    shell.className = 'ssg-shell';
+    shell.innerHTML = '<div tabindex="0"><div id="a" class="ssg-body-cell"><span data-ssg-tooltip-overflow="">とても長い名前</span></div></div>';
+    document.body.append(shell);
+    const root = shell.firstElementChild as HTMLElement;
+    const cell = shell.querySelector<HTMLElement>('#a')!;
+    const name = cell.firstElementChild as HTMLElement;
+    root.focus();
+    // アクティブセルが無い間は出さない。
+    expect(revealActiveCellTooltip(root)).toBe(false);
+    scheduleActiveCellTooltip('a', shell);
+    vi.advanceTimersByTime(100);
+    // 切れていない文字だけのセルは出さない。
+    expect(revealActiveCellTooltip(root)).toBe(false);
+    Object.defineProperty(name, 'scrollWidth', { value: 200, configurable: true });
+    expect(revealActiveCellTooltip(root)).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(isVisible()).toBe(true);
+    expect(findTooltip()?.textContent).toBe('とても長い名前');
+    // 読み上げのためだけの文字(帯だけのデータバーの値)は、切れた文字と見ない。
+    Object.defineProperty(name, 'scrollWidth', { value: 0, configurable: true });
+    const hidden = name.appendChild(document.createElement('span'));
+    hidden.className = 'ssg-visually-hidden';
+    Object.defineProperty(hidden, 'scrollWidth', { value: 40 });
+    expect(revealActiveCellTooltip(root)).toBe(false);
+    cell.setAttribute('data-ssg-tooltip', '確認済み');
+    expect(revealActiveCellTooltip(root)).toBe(true);
+    expect(findTooltip()?.textContent).toBe('確認済み');
+    // ほかのセルへ移る(文の無いセル)と閉じる。
+    scheduleActiveCellTooltip('b', shell);
+    vi.advanceTimersByTime(100);
+    expect(isVisible()).toBe(false);
+    hideActiveCellTooltip(shell);
+    controller.dispose();
+    shell.remove();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): WCAG 1.4.13(ポインターを吹き出しの上へ動かしても消えない)。
+  it('マウスを吹き出しの上へ動かしている間は消さず、離れたら閉じてそこの対象のものを出す', () => {
+    const controller = acquireTooltipController();
+    const other = document.createElement('div');
+    other.setAttribute('data-ssg-tooltip', '隣');
+    document.body.append(other);
+    const at = (type: string, x: number, y: number, pointerType = 'mouse') => new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerType });
+    target.dispatchEvent(at('pointerover', 50, 110));
+    vi.advanceTimersByTime(400);
+    findTooltip()!.getBoundingClientRect = () => new DOMRect(20, 60, 100, 30);
+
+    // すき間(下へ 7px)と吹き出しの上では残る。下にある別の対象のものへも替わらない。
+    target.dispatchEvent(at('pointerout', 50, 96));
+    other.dispatchEvent(at('pointerover', 50, 96));
+    other.dispatchEvent(at('pointermove', 50, 70));
+    vi.advanceTimersByTime(1000);
+    expect(isVisible()).toBe(true);
+    expect(findTooltip()?.textContent).toBe('ヒント');
+
+    // 吹き出しから出たら、そこの対象のものになる。
+    other.dispatchEvent(at('pointermove', 150, 70));
+    expect(findTooltip()?.textContent).toBe('隣');
+    expect(isVisible()).toBe(true);
+    // 吹き出しの上でも、押す / Esc で閉じる。
+    other.dispatchEvent(at('pointerout', 50, 70));
+    expect(isVisible()).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isVisible()).toBe(false);
+    document.dispatchEvent(at('pointermove', 50, 70));
+    vi.advanceTimersByTime(1000);
+    expect(isVisible()).toBe(false);
+    other.remove();
+    controller.dispose();
   });
 
   it('複数の参照で共有し、最後の dispose まで撤去しない(二重 dispose は no-op)', () => {
@@ -388,6 +464,31 @@ describe('revealTooltip(1.17.0)', () => {
     input.removeAttribute('data-ssg-tooltip');
     vi.advanceTimersByTime(50);
     expect(isVisible()).toBe(false);
+    controller.dispose();
+  });
+
+  it('木の列の中身を包む印(display: contents)の中の切れた文字も、セルの文字として出す(アクセシビリティ N-8)', () => {
+    const controller = acquireTooltipController();
+    const cell = document.createElement('div');
+    cell.setAttribute('data-ssg-tooltip-overflow', '長い名前');
+    const content = document.createElement('span');
+    content.className = 'ssg-tree-content';
+    const text = document.createElement('span');
+    content.appendChild(text);
+    cell.appendChild(content);
+    document.body.appendChild(cell);
+    let scrollWidth = 50;
+    Object.defineProperty(text, 'scrollWidth', { get: () => scrollWidth, configurable: true });
+    Object.defineProperty(text, 'clientWidth', { value: 50, configurable: true });
+    cell.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(isVisible()).toBe(false);
+    cell.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+    scrollWidth = 80;
+    cell.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(findTooltip()?.textContent).toBe('長い名前');
+    cell.remove();
     controller.dispose();
   });
 });

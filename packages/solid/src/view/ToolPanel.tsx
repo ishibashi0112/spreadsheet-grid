@@ -9,7 +9,12 @@
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onSettled, untrack } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import type { JSX } from '@solidjs/web';
-import { createPanelHeaderDragController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/panelHeaderDragController';
+import {
+  canMovePanelAside,
+  createPanelHeaderDragController,
+  movePanelAside,
+  movePanelByKey,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/panelHeaderDragController';
 import type {
   ToolPanelLayout,
   ToolPanelTab,
@@ -192,6 +197,21 @@ export function ToolPanel(props: ToolPanelProps) {
                   }}
                 </For>
               </div>
+              {/* ヘッダーを引かずに動かすボタン(2.12.0 / WCAG 2.5.7)。 */}
+              <Show when={canMovePanelAside(props.layout)}>
+                <button
+                  type="button"
+                  onClick={() => movePanelAside(props.layout, props.onPanelMove)}
+                  onKeyDown={(event) => movePanelByKey(event, props.layout, props.onPanelMove)}
+                  aria-label={texts().toolPanelMove}
+                  data-ssg-tooltip={texts().toolPanelMove}
+                  class="ssg-toolpanel-move"
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 4 1 7l3 3M10 4l3 3-3 3M1.5 7h11" />
+                  </svg>
+                </button>
+              </Show>
               <button
                 type="button"
                 onClick={() => props.onRequestClose()}

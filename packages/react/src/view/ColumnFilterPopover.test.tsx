@@ -257,11 +257,11 @@ describe('ColumnFilterPopover の numberSet 複合 UI(filter-ext B)', () => {
     // 「クリア」ボタンは DOM 順に [条件, 値, フッター全消し] の 3 つです。
     const clearButtons = screen.getAllByRole('button', { name: 'クリア' });
     expect(clearButtons).toHaveLength(3);
-    fireEvent.pointerDown(clearButtons[0]);
+    fireEvent.click(clearButtons[0]);
     expect(props.onComboConditionClear).toHaveBeenCalledTimes(1);
-    fireEvent.pointerDown(clearButtons[1]);
+    fireEvent.click(clearButtons[1]);
     expect(props.onComboSelectionClear).toHaveBeenCalledTimes(1);
-    fireEvent.pointerDown(clearButtons[2]);
+    fireEvent.click(clearButtons[2]);
     expect(props.onSetClear).toHaveBeenCalledTimes(1);
   });
 
@@ -379,7 +379,7 @@ describe('ColumnFilterPopover の dateSet 複合 UI(filter-ext D)', () => {
   it('プリセットチップの選択 / 再クリック解除が draft へ通知される', () => {
     const props = makeDateSetProps(DEFAULT_DATE_FILTER_DRAFT);
     render(<ColumnFilterPopover {...props} />);
-    fireEvent.pointerDown(screen.getByRole('button', { name: '過去 30 日' }));
+    fireEvent.click(screen.getByRole('button', { name: '過去 30 日' }));
     expect(props.onDateConditionDraftChange).toHaveBeenCalledWith({
       ...DEFAULT_DATE_FILTER_DRAFT,
       preset: 'last30days',
@@ -480,7 +480,7 @@ describe('ColumnFilterPopover の候補を集めている間(G-06)', () => {
     const props = { ...makeDateSetProps(DEFAULT_DATE_FILTER_DRAFT), optionsStatus: 'collecting' as const, optionsProgress: 0.42 };
     render(<ColumnFilterPopover {...props} />);
     expect(screen.getByText('候補を収集中… 42%')).toBeTruthy();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '過去 30 日' }));
+    fireEvent.click(screen.getByRole('button', { name: '過去 30 日' }));
     expect(props.onDateConditionDraftChange).toHaveBeenCalledWith({ ...DEFAULT_DATE_FILTER_DRAFT, preset: 'last30days' });
     expect(screen.getByLabelText('条件の演算子')).toBeTruthy();
   });
@@ -525,7 +525,7 @@ describe('ColumnFilterPopover の dateSet プリセット構成(preset-opt)', ()
     };
     render(<ColumnFilterPopover {...props} />);
     expect(screen.queryByRole('button', { name: '過去 30 日' })).toBeNull();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '今週' }));
+    fireEvent.click(screen.getByRole('button', { name: '今週' }));
     expect(props.onDateConditionDraftChange).toHaveBeenCalledWith({
       ...DEFAULT_DATE_FILTER_DRAFT,
       preset: 'thisWeek',
@@ -700,7 +700,7 @@ describe('ColumnFilterPopover の非同期候補(async-options)', () => {
     render(<ColumnFilterPopover {...props} />);
     expect(screen.getByText('候補の取得に失敗しました')).toBeTruthy();
     expect(screen.getByText('ORA-12170: TNS: 接続タイムアウト')).toBeTruthy();
-    fireEvent.pointerDown(screen.getByText('再試行'));
+    fireEvent.click(screen.getByText('再試行'));
     expect(onOptionsRetry).toHaveBeenCalledTimes(1);
     expect(screen.queryByPlaceholderText('検索（Enter で確定）')).toBeNull();
   });
@@ -757,7 +757,7 @@ describe('ColumnFilterPopover の Escape と表示(dogfood)', () => {
     const props = makeDateSetProps({ ...DEFAULT_DATE_FILTER_DRAFT, operator: 'equals' });
     render(<ColumnFilterPopover {...props} />);
     const toggle = screen.getAllByLabelText('カレンダーを開く')[0];
-    fireEvent.keyDown(toggle, { key: 'Enter' });
+    fireEvent.click(toggle);
     const closeToggle = screen.getAllByLabelText('カレンダーを閉じる')[0];
     closeToggle.focus();
     fireEvent.keyDown(closeToggle, { key: 'Escape' });

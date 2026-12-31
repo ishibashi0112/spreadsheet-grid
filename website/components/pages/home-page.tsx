@@ -41,12 +41,14 @@ const BULLETS: Record<Lang, string[]> = {
     'Excel ライクな編集・undo/redo(IME 対応)',
     'Tailwind / Mantine / HeroUI と共存する CSS 設計',
     '全部入りでも、必要な機能だけを足す作り方でも',
+    'キーボードだけで使えて、読み上げにも対応',
   ],
   en: [
     'Virtualized for a million rows + 3-pane pinned columns',
     'Excel-like editing and undo/redo (IME-aware)',
     'CSS that coexists with Tailwind / Mantine / HeroUI',
     'Use everything at once, or add only the features you need',
+    'Works by keyboard alone and with screen readers',
   ],
 };
 
@@ -289,6 +291,47 @@ const TIER_CLASS: Record<Tier, string> = {
   none: 'text-fd-muted-foreground',
 };
 
+// 追加(2026-12-31 / アクセシビリティ): 確かめたことだけを書く(適合状況のページと同じ数)。「WCAG に準拠」とは書かない(自己評価で、
+//   ページ全体の話でもあるため)。項目の結果を変えたら guides/accessibility-conformance とここの数を一緒に直す。
+const ACCESSIBILITY: { kicker: string; title: Text; body: Text; href: Text }[] = [
+  {
+    kicker: 'KEYBOARD',
+    title: { ja: 'キーボードだけで使える', en: 'Usable by keyboard alone' },
+    body: {
+      ja: '移動・編集・コピーから、列の移動や幅の変更まで。マウスで引く操作にも、キーでの方法があります。',
+      en: 'From moving, editing and copying to reordering and resizing columns. Anything you drag with a mouse has a keyboard way too.',
+    },
+    href: { ja: '/docs/guides/accessibility#ポインタの操作をキーボードでする', en: '/docs/guides/accessibility#pointer-actions-from-the-keyboard' },
+  },
+  {
+    kicker: 'SCREEN READER',
+    title: { ja: '読み上げソフトで伝わる', en: 'Heard through screen readers' },
+    body: {
+      ja: 'セルの値と位置、選択、絞り込みの結果まで読み上げます。NVDA(Windows)と VoiceOver(Mac)に実際に読ませて確かめました。',
+      en: 'Cell values and positions, selection, even filter results are announced. Checked by recording what NVDA (Windows) and VoiceOver (Mac) actually say.',
+    },
+    href: { ja: '/docs/guides/accessibility#スクリーンリーダー', en: '/docs/guides/accessibility#screen-readers' },
+  },
+  {
+    kicker: 'CONTRAST',
+    title: { ja: '読みやすい濃さの色', en: 'Colors you can read' },
+    body: {
+      ja: '既定の色は、ライトでもダークでも、文字が AA の基準(4.5:1)を満たします。',
+      en: 'With the default colors, text meets the AA contrast level (4.5:1) in both light and dark.',
+    },
+    href: { ja: '/docs/guides/accessibility-conformance#レベル-aa', en: '/docs/guides/accessibility-conformance#level-aa' },
+  },
+  {
+    kicker: 'WCAG 2.2',
+    title: { ja: '項目ごとの結果を公開', en: 'Results, criterion by criterion' },
+    body: {
+      ja: 'A と AA の全 55 項目を自分たちで確かめました。表に関係する 36 項目をすべて満たします(1 つは設定が要ります)。',
+      en: 'We checked all 55 level A and AA criteria ourselves. The grid meets all 36 that apply to it (one needs a setting).',
+    },
+    href: { ja: '/docs/guides/accessibility-conformance', en: '/docs/guides/accessibility-conformance' },
+  },
+];
+
 const FEATURES: { title: Text; body: Text; href: string }[] = [
   {
     title: { ja: '仮想化', en: 'Virtualization' },
@@ -319,6 +362,11 @@ const TEXT = {
     proofLabel: 'MIT で使える有料級の機能',
     uniqueHeading: '他にない 7 つ',
     uniqueLead: 'ほかのグリッドに無いもの、日本の業務アプリで差が出るところ。',
+    accessHeading: 'アクセシビリティも、はじめから',
+    accessLead:
+      'マウスを使えない人も、画面の文字を読み上げソフトで聞く人も、同じ表で同じ仕事ができるように。見た目を変えても、キー操作と読み上げはそのまま働きます。',
+    accessNote:
+      '結果は開発者の自己評価で、第三者の認証ではありません。自分で描いた中身と上書きした色は、アプリの側で確かめてください。',
     compareHeading: '他社なら有料の機能が、MIT で使えます',
     compareLead:
       '各社の区分は 2026-12-06 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです。価格は記載していません。相違があればお知らせください。',
@@ -331,6 +379,11 @@ const TEXT = {
     proofLabel: 'Paid-tier features you get under MIT',
     uniqueHeading: '7 things you won\'t find elsewhere',
     uniqueLead: 'What other grids don\'t have, and what makes a difference in Japanese business apps.',
+    accessHeading: 'Accessible from the start',
+    accessLead:
+      'People who can\'t use a mouse, and people who listen to the screen, can do the same work in the same grid. Restyle it and the keyboard and screen reader support stays.',
+    accessNote:
+      'These results are our own assessment, not a third-party certification. Check the content you draw and the colors you override in your app.',
     compareHeading: 'Features others charge for, under MIT',
     compareLead:
       'Tiers follow each vendor\'s official documentation as of 2026-12-06 (AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0). Prices are not listed. Please let us know if anything is off.',
@@ -467,6 +520,34 @@ export function HomePage({ lang }: { lang: Lang }) {
 
       {/* 追加(2026-12-31): 見た目なし(unstyled)と部品の差し替え。設計で大事にしている強みなので、大きさの案内より前に置く。 */}
       <LookParts lang={lang} code={lookCodeBlocks(lang)} />
+
+      {/* 追加(2026-12-31): アクセシビリティ。見た目を変えても残ることなので、すぐ上の区画に続けて置く。 */}
+      <section className="border-t" aria-labelledby="access-heading">
+        <div className="mx-auto w-full max-w-6xl px-6 py-10">
+          <h2 id="access-heading" className="text-lg font-semibold">
+            {text.accessHeading}
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm text-fd-muted-foreground">{text.accessLead}</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {ACCESSIBILITY.map((item) => (
+              <Link
+                key={item.kicker}
+                href={withLang(lang, item.href[lang])}
+                className="group rounded-xl border border-fd-border p-4 transition-colors hover:bg-fd-accent"
+              >
+                <p className="text-[10px] font-bold tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
+                  {item.kicker}
+                </p>
+                <p className="mt-1 text-sm font-semibold group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+                  {item.title[lang]}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-fd-muted-foreground">{item.body[lang]}</p>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-fd-muted-foreground">{text.accessNote}</p>
+        </div>
+      </section>
 
       {/* 追加(2026-12-27): 使う機能だけにして小さくする 2 つの方法(/lazy と /lite)。ドキュメントを読み込まなくても気づける
             ように置く。大きさを選べるのはほかの表にもあることなので、「他にない 7 つ」の後の案内にする(2026-12-28)。

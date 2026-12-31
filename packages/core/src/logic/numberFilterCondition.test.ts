@@ -11,9 +11,11 @@ import {
   buildParsedNumberFilterFromDraft,
   filterOptionsByNumberCondition,
   formatParsedNumberFilter,
+  hasUnreadableNumberFilterValue,
   numberFilterOperandCount,
   numberFilterValueToConditionDraft,
   parsedNumberFilterToConditionDraft,
+  resolveUnreadableNumberFilterValues,
   type NumberFilterConditionDraft,
 } from './numberFilterCondition';
 import { buildNumberColumnFilterValue } from './filtering';
@@ -111,6 +113,25 @@ describe('buildParsedNumberFilterFromDraft', () => {
     expect(
       buildParsedNumberFilterFromDraft(draft({ operator: 'notBlank' })),
     ).toEqual({ mode: 'notBlank' });
+  });
+
+  // 追加(2.12.0): 見出しのフィルター欄・詳細フィルターと同じ読み方。
+  it('全角の数字と 3 桁区切りも数として読む', () => {
+    expect(buildParsedNumberFilterFromDraft(draft({ operator: 'gte', value1: '１０' }))).toMatchObject({ value: 10 });
+    expect(buildParsedNumberFilterFromDraft(draft({ operator: 'gte', value1: '1,200' }))).toMatchObject({ value: 1200 });
+  });
+});
+
+// 追加(2.12.0 / WCAG 3.3.1)
+describe('読めない欄(resolveUnreadableNumberFilterValues)', () => {
+  it('打ってあるのに数として読めない欄だけを数える(空の欄と、使わない欄は数えない)', () => {
+    const read = (partial: Partial<NumberFilterConditionDraft>) => resolveUnreadableNumberFilterValues(draft(partial));
+    expect(read({ operator: 'gte', value1: 'abc', value2: 'x' })).toEqual({ value1: true, value2: false });
+    expect(read({ operator: 'between', value1: '10', value2: 'x' })).toEqual({ value1: false, value2: true });
+    expect(read({ operator: 'between', value1: '', value2: ' ' })).toEqual({ value1: false, value2: false });
+    expect(read({ operator: 'blank', value1: 'abc' })).toEqual({ value1: false, value2: false });
+    expect(hasUnreadableNumberFilterValue(draft({ operator: 'gte', value1: '１０' }))).toBe(false);
+    expect(hasUnreadableNumberFilterValue(null)).toBe(false);
   });
 });
 

@@ -97,5 +97,12 @@ describe('cellPlacement', () => {
     // 入力行(getRow は undefined でも描いている。1.10.0 の点検 E4-04)。
     const withEntry = { ...rowModel, newRow: { index: 4 } } as unknown as Pick<RowModel<Row>, 'getRow' | 'newRow'>;
     expect(isActiveCellRendered({ row: 4, col: 0 }, rendered, withEntry, panes)).toBe(true);
+    // 行グループの行(getRow は undefined でも描いている。アクセシビリティ N-7)。
+    const grouped = { ...rowModel, getGroupRow: (i: number) => (i === 4 ? { key: 'g' } : undefined) } as unknown as Pick<
+      RowModel<Row>,
+      'getRow' | 'getGroupRow'
+    >;
+    expect(isActiveCellRendered({ row: 4, col: 0 }, rendered, grouped, panes)).toBe(true);
+    expect(isActiveCellRendered({ row: 7, col: 0 }, rendered, grouped, panes)).toBe(false);
   });
 });

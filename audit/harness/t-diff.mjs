@@ -33,6 +33,9 @@ const VERBOSE = process.env.SSG_DIFF_VERBOSE === '1';
 const ROWS = Number(process.env.SSG_DIFF_ROWS ?? 60);
 const STRICT_HTML = process.env.SSG_DIFF_HTML === '1';
 const SORT_ATTRS = process.env.SSG_DIFF_SORT_ATTRS === '1';
+// 比べない項目(カンマ区切り。snapshot の戻り値のキー)。項目を足した版と前の版を比べるときに、足したことが分かっている所だけを外す
+//   (例: 列メニューに項目を足したら `popups`)。
+const OMIT = (process.env.SSG_DIFF_OMIT ?? '').split(',').filter(Boolean);
 const EXTRA_PROPS = process.env.SSG_DIFF_PROPS ? JSON.parse(process.env.SSG_DIFF_PROPS) : null;
 const [LEFT_LABEL, RIGHT_LABEL] = (process.env.SSG_DIFF_LABELS ?? 'React,Solid').split(',');
 
@@ -301,6 +304,7 @@ async function settle(page) {
 function diffSnapshots(a, b) {
   const out = {};
   for (const key of Object.keys(a)) {
+    if (OMIT.includes(key)) continue;
     const left = a[key];
     const right = b[key];
     if (JSON.stringify(left) === JSON.stringify(right)) continue;

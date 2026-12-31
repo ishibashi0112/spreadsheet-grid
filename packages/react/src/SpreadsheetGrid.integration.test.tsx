@@ -424,6 +424,7 @@ describe('TH-DK-2: theme(カラーテーマ)', () => {
       expect(menuButton).not.toBeNull();
       act(() => {
         fireEvent.pointerDown(menuButton as HTMLElement, { button: 0 });
+        fireEvent.click(menuButton as HTMLElement, { detail: 1 });
       });
       const menu = document.querySelector('.ssg-menu-panel');
       expect(menu?.classList.contains('ssg-theme-class')).toBe(true);

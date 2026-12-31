@@ -132,14 +132,17 @@ const center = async (page, locator) => {
     editingWithFind,
     findBars: await count(page, '.ssg-find-bar'),
   });
-  // A8: グリッドにフォーカスがあるときの Escape は選択の解除で、検索バーは閉じない。
+  // A8: グリッドにフォーカスがあるときの Escape は、選んだ範囲が無ければ検索バーを閉じる(2.12.0 から。WCAG 2.2 の 2.4.11。
+  // 選択はそのまま。それまでは選択を解除して、検索バーを残していた)。
   await page.keyboard.press('Escape');
   await waitIdle(page);
-  check('A8 検索バーを開いたままグリッドで Escape: 選択を解除し、検索バーは残る', (await selection(page)) === null && (await count(page, '.ssg-find-bar')) === 1, {
+  check('A8 検索バーを開いたままグリッドで Escape: 検索バーを閉じ、選択はそのまま', (await selection(page)) !== null && (await count(page, '.ssg-find-bar')) === 0 && (await focusInShell(page)), {
     selection: await selection(page),
     findBars: await count(page, '.ssg-find-bar'),
   });
   // A9: 検索バーの入力欄で Escape → 検索バーを閉じてグリッドへ戻る。
+  await page.keyboard.press('Control+f');
+  await waitIdle(page, 150);
   await page.locator('.ssg-find-bar-input').click();
   await page.keyboard.press('Escape');
   await waitIdle(page, 150);

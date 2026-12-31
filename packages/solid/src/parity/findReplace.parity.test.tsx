@@ -1,7 +1,7 @@
 // 追加(1.12.0 / 検索と置換): React 版と Solid 版の find={{ replace: true }} を同じ操作で動かして、DOM と通知が同じかを見ます。
 //   Ctrl+F / Ctrl+H / ▸ の開閉・置換後の欄の Enter(1 件ずつ)・すべて置換(1 回の onRowsChange・飛ばしたセルの数)・元に戻す・
 //   「選んだ範囲だけ」(範囲が要る知らせ・範囲の色・範囲の中だけ)・ハンドルの replaceNext / replaceAll・読み取り専用にしたら消える。
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { expectParity, type ParityContext } from './harness';
@@ -117,6 +117,26 @@ describe('React 版と同じ検索と置換', () => {
       },
     });
   }, 20_000);
+
+  // 追加(2.12.0 / WCAG 2.4.11)
+  it('表にフォーカスがあるときの Esc は、範囲の選択を外した後で検索バーを閉じる', async () => {
+    await expectParity({
+      features: ['find'],
+      props: props({ find: true }),
+      watch: ['onFindChange', 'onActiveCellChange'],
+      steps: async (ctx) => {
+        const pressEscape = () => ctx.act(() => void fireEvent.keyDown(ctx.shell(), { key: 'Escape' }));
+        await ctx.act(() => void call(ctx, 'openFind', '大阪'), 60);
+        await ctx.act(() => void call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }));
+        await pressEscape();
+        expect(ctx.container.querySelector('.ssg-find-bar')).not.toBeNull();
+        await ctx.act(() => void call(ctx, 'selectCell', 1, 0));
+        await pressEscape();
+        expect(ctx.container.querySelector('.ssg-find-bar')).toBeNull();
+        ctx.snapshot('表の Esc で閉じた');
+      },
+    });
+  });
 
   it('「選んだ範囲だけ」・ハンドルの replaceNext / replaceAll・読み取り専用', async () => {
     await expectParity({

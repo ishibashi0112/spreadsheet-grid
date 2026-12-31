@@ -11,7 +11,7 @@ import { createContextMenuController } from '@ishibashi0112/spreadsheet-grid-cor
 // 変更(1.3.0 / Solid 版の品質の段 2-9): params を作る処理は core(Solid 版と同じ処理)。
 import {
   buildBodyContextMenuParams,
-  buildCellContextMenuParams,
+  buildKeyboardContextMenuParams,
   resolveContextMenuSelectionMove,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 // 追加(1.18.0): 開くときの項目(標準の項目の名前を項目へ広げる)。
@@ -33,7 +33,7 @@ export const contextMenuFeature = {
   localeText: DEFAULT_CONTEXT_MENU_LOCALE_TEXT,
   useCellContextMenu: useCellContextMenuFeature,
   buildBodyContextMenuParams,
-  buildCellContextMenuParams,
+  buildKeyboardContextMenuParams,
   resolveItemsToOpen: resolveContextMenuItemsToOpen,
   // 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す。
   resolveSelectionMove: resolveContextMenuSelectionMove,

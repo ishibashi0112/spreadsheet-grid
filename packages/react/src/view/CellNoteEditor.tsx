@@ -66,6 +66,8 @@ export function CellNoteEditor({
   const { renderNoteEditor } = usePopupSlots();
   // 追加(1.18.0 の見直し): 入力欄の説明 = キーの案内(aria-describedby)。
   const hintId = useId();
+  // 追加(2.12.0 / アクセシビリティ): ツールチップのうちメモのほかの文(cellInfo)も、入力欄の説明にします。
+  const infoId = useId();
   // 描いたら位置を測り直し、入力欄へフォーカスを移します(部品の読み込みが開いた後に終わったときも)。
   const targetKey = target === null ? null : `${String(target.rowKey)}\u0000${target.columnKey}`;
   useEffect(() => {
@@ -77,6 +79,7 @@ export function CellNoteEditor({
     return null;
   }
   const hasNote = target.original !== '';
+  const cellInfo = target.cellInfo || undefined;
   const hintText = target.readOnly ? texts.noteEditorReadOnlyHint : formatLocaleText(texts.noteEditorHint, { key: saveKey });
   const input = (
     <textarea
@@ -85,7 +88,7 @@ export function CellNoteEditor({
       ref={inputRef}
       className="ssg-note-editor-input"
       aria-label={texts.noteEditorInput}
-      aria-describedby={hintId}
+      aria-describedby={cellInfo === undefined ? hintId : `${infoId} ${hintId}`}
       rows={4}
       defaultValue={target.original}
       readOnly={target.readOnly}
@@ -145,6 +148,11 @@ export function CellNoteEditor({
         <>
           {drawn}
           {/* 入力欄の説明(キーの案内)は見えない文で残します。 */}
+          {cellInfo === undefined ? null : (
+            <span id={infoId} className="ssg-visually-hidden">
+              {cellInfo}
+            </span>
+          )}
           <span id={hintId} className="ssg-visually-hidden">
             {hintText}
           </span>
@@ -157,6 +165,11 @@ export function CellNoteEditor({
               {target.cellLabel}
             </span>
           </div>
+          {cellInfo === undefined ? null : (
+            <div id={infoId} className="ssg-note-editor-info">
+              {cellInfo}
+            </div>
+          )}
           {input}
           <div className="ssg-note-editor-actions">
             <span id={hintId} className="ssg-note-editor-hint">

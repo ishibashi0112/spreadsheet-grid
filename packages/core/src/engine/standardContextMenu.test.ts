@@ -368,6 +368,63 @@ describe('standardContextMenu', () => {
   });
 });
 
+describe('引かずに動かす・埋める(2.12.0)', () => {
+  const availability = { ...ALL, moveRows: true, fill: true };
+  const state = (selection: GridSelection) => ({ selection, activeCell: null });
+
+  it('行を動かす: 1 行だけの対象で、動かせる向きだけ押せる。行番号のメニューにも出る', () => {
+    const rowMoves = { canMove: vi.fn((_view: number, direction: 'up' | 'down') => direction === 'down'), move: vi.fn() };
+    const { menu } = setup({ availability, rowMoves });
+    const params = cellParams(1, 0);
+    const up = asAction(menu.expand('moveRowUp', params, state(params.selection)));
+    expect(up).toMatchObject({ id: 'ssg-move-row-up', label: '行を上へ動かす', shortcut: 'Alt+Shift+↑', disabled: true });
+    const down = asAction(menu.expand('moveRowDown', params, state(params.selection)));
+    expect(down).toMatchObject({ id: 'ssg-move-row-down', label: '行を下へ動かす', shortcut: 'Alt+Shift+↓' });
+    expect(down.disabled).not.toBe(true);
+    down.onSelect?.();
+    expect(rowMoves.move).toHaveBeenCalledWith(1, 'down');
+    const range = { ...cellParams(1, 0, true), selection: { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } } } } as GridContextMenuParams<Row>;
+    expect(asAction(menu.expand('moveRowDown', range, state(range.selection))).disabled).toBe(true);
+    expect(asAction(setup({ availability, rowMoves, busy: true }).menu.expand('moveRowDown', params, state(params.selection))).disabled).toBe(true);
+  });
+
+  it('埋める: 見込みの値を項目の名前に入れ、押したらその範囲を埋める。1 つのメニューで見込みは 1 回だけ作る', () => {
+    const plan = vi.fn(() => ({ seriesAvailable: true, preview: { first: '30', second: '40' } }));
+    const fill = { plan, run: vi.fn(() => 8) };
+    const { menu } = setup({ availability, fill });
+    const selection: GridSelection = { type: 'cell', range: { start: { row: 0, col: 1 }, end: { row: 2, col: 1 } } };
+    const params = { ...cellParams(1, 1, true), selection } as GridContextMenuParams<Row>;
+    const series = asAction(menu.expand('fillSeries', params, state(params.selection)));
+    expect(series).toMatchObject({ id: 'ssg-fill-series', label: '連続データで埋める(30、40、…)' });
+    expect(series.disabled).not.toBe(true);
+    const copy = asAction(menu.expand('fillCopy', params, state(params.selection)));
+    expect(copy).toMatchObject({ id: 'ssg-fill-copy', label: 'コピーで埋める' });
+    expect(copy.disabled).not.toBe(true);
+    expect(plan).toHaveBeenCalledTimes(1);
+    copy.onSelect?.();
+    expect(fill.run).toHaveBeenCalledWith(selection, { row: 1, col: 1 }, 'copy');
+  });
+
+  it('埋める: 範囲の外・埋められない範囲・連続データにできない値では押せない形', () => {
+    const selection: GridSelection = { type: 'cell', range: { start: { row: 0, col: 1 }, end: { row: 2, col: 1 } } };
+    const inside = { ...cellParams(1, 1, true), selection } as GridContextMenuParams<Row>;
+    const outside = { ...cellParams(1, 0), selection } as GridContextMenuParams<Row>;
+    const run = vi.fn(() => 0);
+    const open = (plan: { seriesAvailable: boolean; preview: null } | null, params: GridContextMenuParams<Row>) => {
+      const { menu } = setup({ availability, fill: { plan: () => plan, run } });
+      return [asAction(menu.expand('fillSeries', params, state(params.selection))), asAction(menu.expand('fillCopy', params, state(params.selection)))].map((item) => [item.label, item.disabled === true]);
+    };
+    const texts = ['連続データで埋める', 'コピーで埋める'];
+    expect(open({ seriesAvailable: false, preview: null }, inside)).toEqual([[texts[0], true], [texts[1], false]]);
+    expect(open(null, inside)).toEqual([[texts[0], true], [texts[1], true]]);
+    expect(open({ seriesAvailable: true, preview: null }, outside)).toEqual([[texts[0], true], [texts[1], true]]);
+  });
+
+  it('使える項目: 行のドラッグ・フィルハンドルを使う表だけ', () => {
+    expect(ALL).toMatchObject({ moveRows: false, fill: false });
+  });
+});
+
 describe('開いている間に表が変わったとき(2.8.0 の総点検 V1-09 / V1-10)', () => {
   const state = { selection: null, activeCell: null };
   const indexKeyed = (list: readonly Row[]): RowModel<Row> => ({

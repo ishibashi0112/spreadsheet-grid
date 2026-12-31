@@ -148,6 +148,12 @@ shadcn/ui の init が `globals.css` に書く配色の変数(`--background` / `
 @import '@ishibashi0112/spreadsheet-grid/themes/shadcn.css' layer(components);
 ```
 
+## 色の濃さ
+
+テーマは、デザインシステムの色から文字の色を決めるときに、読みやすい濃さ(WCAG 2.2 の AA の 4.5:1 以上)へ寄せます(2.12.0 から)。たとえば Mantine の `dimmed` は白地で 3.3:1 なので、控えめな文字は本文の色へ少し寄せた色になります。入力欄とチェックボックスの枠は 3:1 以上です。
+
+主の色で塗ったボタンや選んだ日付のような「主の色と、その上の文字」は、デザインシステムが決めた組み合わせをそのまま使います。Mantine と HeroUI の既定の青は、上の文字との対比が 3.6:1 で、4.5:1 には届きません。また Mantine のダークの既定の青は、見出しの地の上の枠で 2.8:1 です。基準に合わせる画面では、デザインシステムの側で主の色を選び直してください(Mantine の `primaryColor` / `primaryShade` など)。
+
 ## ほかのデザインシステムや Tailwind CSS だけのとき
 
 Tailwind CSS だけのときは配色の変数が無いので、グリッドのトークン(`--ssg-*`)を直接書きます。[テーマビルダー](/theme-builder)で作った CSS をそのまま貼れます。トークンの一覧は[テーマとスタイリング](/docs/guides/theming)を参照してください。

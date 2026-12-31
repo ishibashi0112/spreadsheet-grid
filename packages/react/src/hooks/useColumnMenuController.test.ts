@@ -44,7 +44,7 @@ const pointerEvent = (button: HTMLButtonElement, init: Partial<{ button: number;
     stopPropagation: vi.fn(),
   }) as unknown as PointerEvent<HTMLButtonElement>;
 const clickEvent = (button: HTMLButtonElement) =>
-  ({ currentTarget: button, preventDefault: vi.fn(), stopPropagation: vi.fn() }) as unknown as MouseEvent<HTMLButtonElement>;
+  ({ detail: 1, currentTarget: button, preventDefault: vi.fn(), stopPropagation: vi.fn() }) as unknown as MouseEvent<HTMLButtonElement>;
 const contextEvent = (x: number, y: number) =>
   ({ clientX: x, clientY: y, preventDefault: vi.fn(), stopPropagation: vi.fn() }) as unknown as MouseEvent<HTMLDivElement>;
 
@@ -56,7 +56,12 @@ const setup = (enableColumnMenu = true) => {
   const view = renderHook(() =>
     useColumnMenuController<Row>({ visibleColumns: columns, enableColumnMenu, gridRootRef }, createColumnMenuController),
   );
-  return { ...view, root };
+  // 人が押すのと同じ順(pointerdown → click)。2.12.0 から離したとき(click)に開き、開いているボタンは押したときに閉じる。
+  const press = (button: HTMLButtonElement, init?: Parameters<typeof pointerEvent>[1]) => {
+    view.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button, init));
+    if ((init?.button ?? 0) === 0) view.result.current.openColumnMenuFromButtonClick(columns[0], clickEvent(button));
+  };
+  return { ...view, root, press };
 };
 
 describe('useColumnMenuController(特性テスト)', () => {
@@ -64,24 +69,24 @@ describe('useColumnMenuController(特性テスト)', () => {
     const t = setup();
     const button = makeButton();
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      t.press(button);
     });
     expect(t.result.current.isColumnMenuOpen).toBe(true);
     expect(t.result.current.openedMenuColumnKey).toBe('a');
     expect(t.result.current.openedMenuColumn?.key).toBe('a');
     expect(t.result.current.columnMenuLayout).toMatchObject({ width: 220 });
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      t.press(button);
     });
     expect(t.result.current.isColumnMenuOpen).toBe(false);
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button, { button: 2 }));
+      t.press(button, { button: 2 });
     });
     expect(t.result.current.isColumnMenuOpen).toBe(false);
 
     const disabled = setup(false);
     act(() => {
-      disabled.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      disabled.press(button);
     });
     expect(disabled.result.current.isColumnMenuOpen).toBe(false);
   });
@@ -113,7 +118,7 @@ describe('useColumnMenuController(特性テスト)', () => {
     const panel = document.createElement('div');
     document.body.appendChild(panel);
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      t.press(button);
     });
     t.result.current.columnMenuRef.current = panel;
     act(() => {
@@ -134,7 +139,7 @@ describe('useColumnMenuController(特性テスト)', () => {
     const outsideInput = document.createElement('input');
     document.body.appendChild(outsideInput);
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      t.press(button);
     });
     act(() => {
       outsideInput.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -147,7 +152,7 @@ describe('useColumnMenuController(特性テスト)', () => {
     expect(document.activeElement).toBe(outsideInput);
 
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      t.press(button);
     });
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -155,7 +160,7 @@ describe('useColumnMenuController(特性テスト)', () => {
     expect(t.result.current.isColumnMenuOpen).toBe(false);
 
     act(() => {
-      t.result.current.openColumnMenuFromButton(columns[0], pointerEvent(button));
+      t.press(button);
     });
     button.remove();
     act(() => {

@@ -92,8 +92,9 @@ describe('F-3: 条件付き書式(conditionalFormat)', () => {
       });
     });
     const cells = cellsOf(container, 'qty');
-    // 10..30 の範囲: 30 が 100%。文字は出さない(帯だけ)。
+    // 10..30 の範囲: 30 が 100%。文字は見せない(帯だけ。値は読み上げ用の見えない文字で残す = 2.12.0)。
     expect(cells.map((cell) => cell.querySelector<HTMLElement>('.ssg-cf-bar')?.style.width ?? null)).toEqual([null, '100%']);
-    expect(cells.map((cell) => cell.textContent)).toEqual(['', '']);
+    expect(cells.map((cell) => cell.querySelector('.ssg-cell-value'))).toEqual([null, null]);
+    expect(cells.map((cell) => cell.querySelector('.ssg-visually-hidden')?.textContent)).toEqual(['10', '30']);
   });
 });

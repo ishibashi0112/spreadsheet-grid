@@ -1,0 +1,4 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+main { padding: 16px; display: grid; gap: 12px; }
+main > button { justify-self: start; min-height: 28px; }

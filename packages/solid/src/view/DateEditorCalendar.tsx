@@ -9,7 +9,9 @@ import {
   buildYearGrid,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
 import {
-  buildCalendarContext, calendarDayContent,
+  buildCalendarContext,
+  calendarDayContent,
+  calendarDayLabel,
   formatCalendarTitle,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import type {
@@ -158,6 +160,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                       type="button"
                       tabindex={-1}
                       class={['ssg-dp-cell', { 'ssg-dp-cell--selected': entry === year() }]}
+                      aria-current={entry === year() ? 'true' : undefined}
                       onClick={() => props.controller.chooseYear(entry)}
                     >
                       {entry}
@@ -172,6 +175,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                     type="button"
                     tabindex={-1}
                     class={['ssg-dp-cell', { 'ssg-dp-cell--selected': index() === month() }]}
+                    aria-current={index() === month() ? 'true' : undefined}
                     onClick={() => props.controller.chooseMonth(untrack(index))}
                   >
                     {label}
@@ -205,7 +209,9 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                     'ssg-dp-day--selected': cell().key === selectedDate(),
                   },
                 ]}
-                aria-label={cell().key}
+                aria-label={calendarDayLabel(cell().key, cell().day, texts().calendarDay)}
+                aria-current={cell().key === todayKey ? 'date' : undefined}
+                data-ssg-date={cell().key}
                 aria-pressed={cell().key === selectedDate() ? 'true' : 'false'}
                 onClick={() => props.controller.chooseDay(untrack(cell).key)}
               >

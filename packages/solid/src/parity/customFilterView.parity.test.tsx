@@ -138,7 +138,9 @@ const click = (ctx: ParityContext, selector: string, index = 0) =>
   }, 30);
 const press = (ctx: ParityContext, selector: string) =>
   ctx.act(() => {
-    fireEvent.pointerDown(panel()!.querySelector(selector)!, { button: 0 });
+    const button = panel()!.querySelector(selector)!;
+    fireEvent.pointerDown(button, { button: 0 });
+    fireEvent.click(button);
   }, 30);
 const focused = () => (document.activeElement as HTMLElement | null)?.className ?? null;
 

@@ -21,6 +21,12 @@ import {
 import { gridActions, type GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import {
+  resolveGridCellDomId,
+  resolveGridCellTextDomId,
+  resolveGridRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { isFromRenderHeaderControl } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
@@ -47,6 +53,10 @@ type GridColumnGroupHeaderProps = {
   entries: readonly GroupPaneEntry[];
   // 中央のペインで描いている列(横の仮想化)。グループの見出しはこれに重なるものだけ描きます。
   renderEntries?: readonly GroupPaneEntry[] | undefined;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(core の logic/ariaIds)。
+  ariaStitch?: GridAriaRowStitch | undefined;
+  // 中央のペインだけ: 左右の固定ペインの列。中央に見出しの無い段でも、左右のどちらかにあれば行を描く(その行がセルを持つため)。
+  sideEntries?: readonly (readonly GroupPaneEntry[])[] | undefined;
   // 閉じているグループ(開閉できるグループのキー)。
   closedKeys: ReadonlySet<string> | undefined;
   selectionSnapshot: SelectionSnapshot;
@@ -110,6 +120,8 @@ function GridColumnGroupHeaderInner({
   leadingWidth,
   entries,
   renderEntries,
+  ariaStitch,
+  sideEntries,
   closedKeys,
   selectionSnapshot,
   selectedColumnRuns,
@@ -135,6 +147,10 @@ function GridColumnGroupHeaderInner({
     const visible = allCells.filter((cell) => cell.start < to && cell.start + cell.size > from);
     return visible.length === allCells.length ? allCells : visible;
   }, [allCells, renderEntries]);
+  const sideLevels = useMemo(
+    () => new Set(sideEntries?.flatMap((side) => resolveColumnGroupCells(tree, side).map((cell) => cell.level))),
+    [sideEntries, tree],
+  );
   const depth = tree.depth;
   const levels: ColumnGroupCell[][] = Array.from({ length: depth }, () => []);
   for (const cell of cells) {
@@ -143,12 +159,17 @@ function GridColumnGroupHeaderInner({
   return (
     <div data-pane={pane} className="ssg-col-group-block" style={{ height: depth * groupRowHeight }}>
       {levels.map((levelCells, level) =>
-        levelCells.length === 0 ? null : (
+        levelCells.length === 0 && !sideLevels.has(level) ? null : (
           <div
             // 段ごとに 1 行(3 ペインの同じ段は同じ行番号)。
             key={level}
             role="row"
             aria-rowindex={level + 1}
+            aria-owns={
+              ariaStitch && pane === 'center'
+                ? resolveGridRowOwns(ariaStitch, level + 1, levelCells.map((cell) => cell.firstColIndex + 2))
+                : undefined
+            }
             className="ssg-col-group-row"
             style={{ top: level * groupRowHeight, height: groupRowHeight }}
           >
@@ -175,10 +196,15 @@ function GridColumnGroupHeaderInner({
               const title = group.title || group.key;
               const toggleLabel = formatLocaleText(open ? texts.collapseColumnGroup : texts.expandColumnGroup, { group: title });
               const resize = resolveResize(entries, cell, enableColumnResize);
+              const cellDomId = ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, level + 1, cell.firstColIndex + 2);
+              const labelDomId = cellDomId && resolveGridCellTextDomId(cellDomId);
               return (
                 <div
                   key={cell.id}
                   role="columnheader"
+                  id={cellDomId}
+                  // 名前は見出しの文字だけ(開閉のボタンの名前を混ぜない。列見出しと同じ)。
+                  aria-labelledby={labelDomId}
                   aria-colindex={cell.firstColIndex + 2}
                   aria-colspan={cell.lastColIndex - cell.firstColIndex + 1}
                   data-ssg-col-group={group.key}
@@ -209,6 +235,7 @@ function GridColumnGroupHeaderInner({
                 >
                   <div className="ssg-col-group-label" style={labelStyle}>
                     <span
+                      id={labelDomId}
                       className={cx('ssg-col-group-title', definition.renderHeader && 'ssg-col-group-title--custom')}
                       data-ssg-tooltip={definition.renderHeader ? undefined : title}
                     >

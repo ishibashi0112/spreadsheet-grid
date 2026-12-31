@@ -14,7 +14,12 @@ import { Portal } from '@solidjs/web';
 import type { ColumnMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnMenuController';
 import type { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type { JSX } from '@solidjs/web';
-import { buildColumnMenuItems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import { buildColumnMenuItems, type ColumnMenuMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import type { ColumnStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnStepMove';
+import type { ColumnWidthLimits } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnWidthBox';
+import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { toAriaKeyShortcuts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaKeyShortcuts';
+import { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/platform';
 import { MENU_PANEL_CUSTOM_CLASS } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/popoverSupport';
 import type { GridColumnPinned, GridSortDirection } from '@ishibashi0112/spreadsheet-grid-core';
 import type {
@@ -31,6 +36,7 @@ import { createLiveObject } from '../primitives/liveObject';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { px } from '../primitives/style';
+import { ColumnWidthBox } from './ColumnWidthBox';
 
 // 小メニューの幅と、ルートのメニューとの間隔(左右どちらへ開くかの判定にも使う。React 版と同じ値)。
 const SUBMENU_WIDTH = 180;
@@ -82,6 +88,14 @@ type ColumnMenuPopoverProps = {
   // この列が入っている列のグループの開閉(1.6.0 の実アプリの点検 G5-02。React 版と同じ)。
   columnGroupToggles?: readonly { key: string; label: string; open: boolean }[] | undefined;
   onToggleColumnGroup?: ((groupKey: string, open: boolean) => void) | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに列を動かす項目と「列の幅…」(React 版と同じ)。
+  columnMoves?: readonly ColumnMenuMove[] | undefined;
+  onMoveColumn?: ((direction: ColumnStepDirection, groupKey?: string | undefined) => void) | undefined;
+  isWidthOpen: boolean;
+  columnWidth: number;
+  columnWidthLimits: ColumnWidthLimits;
+  onOpenColumnWidth: () => void;
+  onColumnWidthChange: (width: number) => void;
   onRequestClose: () => void;
 };
 
@@ -217,6 +231,10 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
       pinned: props.pinned,
       canChangePinned: props.canChangePinned,
       onPinnedChange: props.onPinnedChange,
+      columnMoves: props.columnMoves,
+      onMoveColumn: props.onMoveColumn,
+      isMac: isMacPlatform(),
+      onOpenColumnWidth: props.onOpenColumnWidth,
       onAutosizeColumn: props.onAutosizeColumn,
       onAutosizeAllColumns: props.onAutosizeAllColumns,
       onOpenColumnChooser: props.onOpenColumnChooser,
@@ -241,7 +259,8 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
     }),
     { lazy: true },
   );
-  const renderMenuFn = createMemo(() => popupSlots.renderMenu);
+  // 幅を打つ欄の間は、描く口があっても欄を出します(2.12.0)。
+  const renderMenuFn = createMemo(() => (props.isWidthOpen ? undefined : popupSlots.renderMenu));
   // メニューが閉じた後に、待っていた処理が ctx を初めて読んでも例外にしない(eager)。描く関数が無ければ作らない。
   const liveMenu = createMemo(() =>
     renderMenuFn() ? createLiveObject(MENU_CONTEXT_KEYS, menuContext, { eager: true }) : null,
@@ -403,6 +422,10 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
         <button
           type="button"
           role="menuitem"
+          disabled={entryProps.item.disabled}
+          aria-keyshortcuts={
+            entryProps.item.shortcut === undefined ? undefined : toAriaKeyShortcuts(entryProps.item.shortcut)
+          }
           onPointerEnter={closeSubmenuOnHover}
           onClick={() => entryProps.item.select()}
           class={itemClass()}
@@ -411,6 +434,11 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
           <ItemContent item={entryProps.item}>
             <span class="ssg-menu-icon" />
             <span class="ssg-menu-label">{entryProps.item.label}</span>
+            {entryProps.item.shortcut !== undefined && (
+              <span class="ssg-menu-shortcut" aria-hidden="true">
+                {entryProps.item.shortcut}
+              </span>
+            )}
           </ItemContent>
         </button>
       }
@@ -445,6 +473,8 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
     </Switch>
   );
 
+  const widthLabel = () => formatLocaleText(texts().columnWidthTitle, { column: props.title });
+
   const Entry = (entryProps: { item: GridMenuItem }) => (
     <Switch>
       <Match when={entryProps.item.kind === 'separator'}>
@@ -476,8 +506,9 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
             // メニューの上の右クリックではブラウザの標準のメニューを出しません。
             onContextMenu={(event) => event.preventDefault()}
             // メニューとして支援技術へ伝えます。マウスで開いたときはパネルにフォーカスを置きます(コントローラ)。
-            role="menu"
-            aria-label={props.title}
+            // 変更(2.12.0): 幅を打つ欄の間はメニューではなくダイアログ(中に入力欄を持つため)。
+            role={props.isWidthOpen ? 'dialog' : 'menu'}
+            aria-label={props.isWidthOpen ? widthLabel() : props.title}
             tabindex={-1}
             class={[
               'ssg-menu-panel',
@@ -499,8 +530,7 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
                 : null),
             }}
           >
-            <Show
-              when={custom()}
+            <Switch
               fallback={
                 <>
                   <div class="ssg-menu-title" aria-hidden="true">
@@ -517,8 +547,18 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
                 </>
               }
             >
-              {customContent()}
-            </Show>
+              <Match when={props.isWidthOpen}>
+                <ColumnWidthBox
+                  title={props.title}
+                  label={widthLabel()}
+                  width={props.columnWidth}
+                  limits={props.columnWidthLimits}
+                  onChange={props.onColumnWidthChange}
+                  onClose={props.onRequestClose}
+                />
+              </Match>
+              <Match when={custom()}>{customContent()}</Match>
+            </Switch>
           </div>
         </Portal>
       )}
