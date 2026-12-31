@@ -36,6 +36,18 @@ export function HeroActions({ lang }: { lang: Lang }) {
         </a>
         <InstallCommand lang={lang} />
       </div>
+      {/* 追加(2026-12-31): AI 向けの手順書(Skill)をパッケージに同梱していることと、読ませ方への入口。インストールの直後にする 1 回だけの作業なので、ここに 1 行だけ置く */}
+      <p className="mt-3 text-sm text-fd-muted-foreground">
+        {lang === 'en'
+          ? 'Building with AI? The package includes a guide for it (a Skill). '
+          : 'AI に書かせるなら、同梱の手順書(Skill)を読ませられます。'}
+        <Link
+          href={withLang(lang, '/docs/ai-assistants')}
+          className="whitespace-nowrap font-medium text-fd-foreground underline underline-offset-4 hover:text-emerald-600 dark:hover:text-emerald-400"
+        >
+          {lang === 'en' ? 'Text to paste to your AI' : 'AI に貼る文を見る'}
+        </Link>
+      </p>
     </>
   );
 }
