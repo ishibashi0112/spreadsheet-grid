@@ -86,7 +86,20 @@ export function Inventory() {
 - `@ishibashi0112/spreadsheet-grid/testing`: jsdom のテストで行と列を描画させる `installJsdomLayoutStubs()`。仮想化は効いたままで、描かれるのはスタブの大きさ(既定 1200×600)に入る行・列だけ。貼り付けは `Ctrl+V` のキーではなく paste イベント(`user.paste`)。
 - 型は React 版から import します(`GridColumn` / `SpreadsheetGridHandle` など)。コアの `@ishibashi0112/spreadsheet-grid-core` を React のアプリで直接使う必要はありません。コアのサブパス(`@ishibashi0112/spreadsheet-grid-core/internal/…` と旧 `…-core/<dir>/<module>`)は内部の部品で、どの版でも変わるので import しません。
 
-## 5. やりたいこと → API_REFERENCE.md の見出し
+## 5. 見た目と部品の選び方
+
+特別な理由が無い限り、`style.css` と既定の部品をそのまま使います。変えるのは、デザインの要件があるときか、既定のままでは使いにくい理由があるとき(候補に色や 2 行目が無いと見分けにくいなど)だけです。そのときも、**必要な所だけ**を次の手段で変えます。
+
+| 変えたいこと | 手段 |
+| --- | --- |
+| 色・余白を変える | `--ssg-*` のトークン |
+| Mantine などのデザインシステムに合わせる | `themes/<名前>.css`。無ければトークン |
+| ある部分を自分の部品で描く | その部分の `render…` だけ(次の表で探す) |
+| 見た目を一から作る・unstyled・headless | `style.css` の代わりに `style.base.css` |
+
+キー操作・フォーカス・入力の確定・元に戻すはグリッドが持つので、`render…` の中で作り直しません。
+
+## 6. やりたいこと → API_REFERENCE.md の見出し
 
 | やりたいこと | 見出し |
 | --- | --- |
@@ -164,7 +177,7 @@ export function Inventory() {
 | 書き方は全部入りのまま、使う機能だけを読み込んで小さくする(`/lazy`) | 「使う機能だけを後から読む」 |
 | jsdom でのテスト | 「テスト支援」 |
 
-## 6. 書き終えたら
+## 7. 書き終えたら
 
 - 型チェック(`tsc`)を通します。無い prop は型エラーになるので、`as any` で消さずに資料を確かめます。
 - 画面に何も出ないときは、親に高さがあるか、`style.css` を読み込んだかを先に見ます。

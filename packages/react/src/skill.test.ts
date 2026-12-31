@@ -92,7 +92,7 @@ describe('同梱の Skill(skills/spreadsheet-grid/SKILL.md)', () => {
   });
 
   it('見出しの名前は部分一致では比べない', () => {
-    const table = (name: string) => `\n## 5. 表\n| a | b |\n| x | 「${name}」 |\n## 6. 次`;
+    const table = (name: string) => `\n## 6. 表\n| a | b |\n| x | 「${name}」 |\n## 7. 次`;
     const text = '## 列のグループ(多段)(`columnGroups`)\n### 列\n```sh\n## コードの中\n```\n### 列のグループの幅';
     expect(headingNames('印刷(`print()` / `printShortcut`)')).toEqual(['印刷(`print()` / `printShortcut`)', '印刷']);
     expect(checkSkillTable(table('列のグループ'), text).missing).toEqual(['列', '列のグループの幅']);

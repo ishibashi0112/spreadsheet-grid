@@ -1,4 +1,4 @@
-// 追加(同梱の Skill の載せ忘れの検出): Skill の早見表(「5. やりたいこと → API_REFERENCE.md の見出し」)と API_REFERENCE.md の
+// 追加(同梱の Skill の載せ忘れの検出): Skill の早見表(「6. やりたいこと → API_REFERENCE.md の見出し」)と API_REFERENCE.md の
 //   見出しを突き合わせます。React 版と Solid 版の skill.test.ts が使います(API_REFERENCE.md は両方とも React 版の正本なので、
 //   載せない一覧も 1 つ)。API_REFERENCE.md に `##` / `###` の見出しを足したら、両方の Skill の早見表に行を足します。
 //   早見表の行にするまでもない見出しだけ、理由を付けて下の一覧へ足します。
@@ -64,7 +64,7 @@ export function parseHeadings(reference) {
 
 /** Skill の早見表の右の列にある「見出し」の名前。 */
 export function parseSkillTable(skill) {
-  const table = skill.slice(skill.indexOf('\n## 5.'), skill.indexOf('\n## 6.'));
+  const table = skill.slice(skill.indexOf('\n## 6.'), skill.indexOf('\n## 7.'));
   return table
     .split('\n')
     .filter((line) => line.startsWith('| '))
