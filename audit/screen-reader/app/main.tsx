@@ -74,5 +74,37 @@ function App() {
   );
 }
 
+// 試し(?fix=1): ペインごとに分かれている行を、中央のペインの行に aria-owns でつなぐ(ライブラリを直す前に、読み上げが直るかを見る)。
+const stitch = () => {
+  const container = document.querySelector<HTMLElement>('.ssg-scroll-container');
+  if (!container) return;
+  let count = 0;
+  const idOf = (element: Element) => {
+    if (element.id === '') element.id = `x${(window as unknown as { __n: number }).__n++}`;
+    return element.id;
+  };
+  const cellsOf = (row: Element | null) => (row ? [...row.children].filter((cell) => /cell|header/.test(cell.getAttribute('role') ?? '')) : []);
+  for (const row of container.querySelectorAll<HTMLElement>('[data-pane="center"][role="row"]')) {
+    const index = row.getAttribute('aria-rowindex');
+    const of = (pane: string) => container.querySelector(`[data-pane="${pane}"][role="row"][aria-rowindex="${index}"]`);
+    const owns = [...cellsOf(of('left')), ...cellsOf(row), ...cellsOf(of('right'))].map(idOf).join(' ');
+    if (row.getAttribute('aria-owns') !== owns) row.setAttribute('aria-owns', owns);
+    count += 1;
+  }
+  const panes = [...(container.querySelector('.ssg-inner-row')?.children ?? [])];
+  const paneOf = (name: string) => panes.find((pane) => pane.querySelector(`[data-pane="${name}"]`));
+  const order = ['center', 'left', 'right'].map(paneOf).filter((pane) => pane !== undefined).map((pane) => idOf(pane!)).join(' ');
+  if (count > 0 && container.getAttribute('aria-owns') !== order) container.setAttribute('aria-owns', order);
+};
+if (params.get('fix') === '1') {
+  Object.assign(window, { __n: 1 });
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; stitch(); });
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['id', 'aria-rowindex'] });
+}
+
 void preloadGridPopups();
 createRoot(document.getElementById('root')!).render(<App />);

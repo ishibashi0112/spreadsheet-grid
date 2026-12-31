@@ -55,16 +55,14 @@ const record = (name, query, script) =>
 const intoGrid = async ({ page, step, press }) => {
   await step('表の前のボタンへフォーカス', () => page.locator('main > button').first().focus());
   await press('Tab', 'Tab(上部バーの絞り込みの要約)');
-  await press('Tab', 'Tab(上部バーの並び替えの要約)');
   await press('Tab', 'Tab(上部バーの検索の欄)');
-  await press('Tab', 'Tab(表)');
+  await press('Tab', 'Tab(表へ)');
 };
 
 for (const lang of ['ja', 'en']) {
-  record(`move-${lang}`, `s=edit&lang=${lang}`, async (ctx) => {
+  record(`move-${lang}`, `s=edit&lang=${lang}&fix=${process.env.FIX ?? ''}`, async (ctx) => {
     const { press } = ctx;
     await intoGrid(ctx);
-    await press('ArrowDown', '↓(最初のセル)');
     await press('ArrowRight', '→');
     await press('ArrowRight', '→');
     await press('ArrowDown', '↓');
@@ -78,10 +76,9 @@ for (const lang of ['ja', 'en']) {
   });
 }
 
-record('edit-ja', 's=edit&lang=ja', async (ctx) => {
+record('edit-ja', `s=edit&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
   const { press, step, sr } = ctx;
   await intoGrid(ctx);
-  await press('ArrowDown', '↓(最初のセル)');
   await press('F2', 'F2(編集)');
   await step('文字を打つ', () => sr.type('abc'));
   await press('Enter', 'Enter(確定)');
@@ -104,10 +101,9 @@ record('edit-ja', 's=edit&lang=ja', async (ctx) => {
   await press('Space', 'Space(チェック)');
 });
 
-record('menu-ja', 's=edit&lang=ja', async (ctx) => {
+record('menu-ja', `s=edit&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
   const { press, step, sr } = ctx;
   await intoGrid(ctx);
-  await press('ArrowDown', '↓(最初のセル)');
   await press('ArrowRight', '→(数量)');
   await press('Alt+ArrowDown', 'Alt+↓(列メニュー)');
   await press('ArrowDown', '↓(項目)');
@@ -125,10 +121,9 @@ record('menu-ja', 's=edit&lang=ja', async (ctx) => {
   await press(mac ? 'Meta+z' : 'Control+z', '元に戻す');
 });
 
-record('group-ja', 's=group&lang=ja', async (ctx) => {
+record('group-ja', `s=group&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
-  await press('ArrowDown', '↓(最初のセル)');
   await press('ArrowDown', '↓');
   await press('ArrowRight', '→');
   await press('ArrowUp', '↑');
@@ -137,36 +132,33 @@ record('group-ja', 's=group&lang=ja', async (ctx) => {
   await press('Enter', 'Enter(グループを開く)');
 });
 
-record('tree-ja', 's=tree&lang=ja', async (ctx) => {
+record('tree-ja', `s=tree&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
-  await press('ArrowDown', '↓(最初のセル)');
   await press('ArrowDown', '↓');
   await press('ArrowUp', '↑');
   await press('Alt+Shift+ArrowUp', 'Alt+Shift+↑(閉じる)');
   await press('Alt+Shift+ArrowDown', 'Alt+Shift+↓(開く)');
 });
 
-record('pinned-ja', 's=pinned&lang=ja', async (ctx) => {
+record('pinned-ja', `s=pinned&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
-  await press('ArrowDown', '↓(最初のセル = 左固定)');
   await press('ArrowRight', '→(中央)');
   await press('End', 'End(右固定)');
   await press('ArrowDown', '↓');
   await press('Home', 'Home');
 });
 
-record('big-ja', 's=big&lang=ja', async (ctx) => {
+record('big-ja', `s=big&lang=ja&fix=${process.env.FIX ?? ''}`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
-  await press('ArrowDown', '↓(最初のセル)');
   await press('Control+End', 'Ctrl+End(最後)');
   await press('ArrowUp', '↑');
   await press('PageUp', 'PageUp');
 });
 
 // 閲覧モード(NVDA のブラウズモード / VoiceOver の読み進め)で、表がどう読まれるか。
-record('browse-ja', 's=pinned&lang=ja', async ({ step, sr }) => {
+record('browse-ja', `s=pinned&lang=ja&fix=${process.env.FIX ?? ''}`, async ({ step, sr }) => {
   for (let i = 0; i < 26; i += 1) await step(`次へ ${i + 1}`, () => sr.next());
 });
