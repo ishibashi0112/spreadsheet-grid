@@ -2,6 +2,7 @@
 //   - 列: 列メニューの「左へ移動」「右へ移動」と Alt+Shift+← / →(アクティブセルは列に付いていく・読み上げの文・端では動かない)
 //   - 列のグループ: メニューの「{グループ} を左へ / 右へ移動」
 //   - 押すボタン: 離したときに動くか(押したまま外へずらせばやめられる)・click() でも動くか
+//   - 行のチェック(Space)・ツールパネルのつまみ(↑↓)と位置(⇄)・フォーカスを受ける箱の名前
 //   - 幅: 列メニューの「列の幅…」(↑↓・− ＋・打つ・Enter・Escape で元の幅・押すだけの操作)
 import { open, check, summary, waitIdle, unexpectedPageErrors, header, FRAMEWORK, OUT } from './pw.mjs';
 
@@ -544,6 +545,78 @@ await section('press', async () => {
   await waitIdle(page, 100);
   check('列フィルターのボタン: 押下を伴わない click() でも動く', (await pressed()) === before, await pressed());
   errorsOf('press', pageErrors);
+  await close();
+});
+
+// 行のチェック(Space)・ツールパネルのつまみと位置・表に入った直後の名前。
+await section('panel', async () => {
+  const { page, close, pageErrors } = await open('basic', { viewport: { width: 1300, height: 700 } });
+  await page.evaluate(() => window.__setProps({ enableRowSelection: true, ariaLabel: '在庫表' }));
+  await waitIdle(page, 300);
+  const shellName = await page.evaluate(() => {
+    const shell = document.querySelector('.ssg-shell');
+    const ids = (shell.getAttribute('aria-labelledby') ?? '').split(' ').filter(Boolean);
+    const table = document.querySelector('[role="grid"], [role="treegrid"]');
+    return {
+      borrowed: ids.map((id) => document.getElementById(id)?.getAttribute('aria-label')).join(' '),
+      table: table.getAttribute('aria-label'),
+      labelled: document.querySelectorAll('.ssg-root [aria-label="' + table.getAttribute('aria-label') + '"]').length,
+    };
+  });
+  check('フォーカスを受ける箱は表の名前を借りる(名前を書くのは表の 1 つだけ)', shellName.table !== null && shellName.borrowed === shellName.table && shellName.labelled === 1, shellName);
+
+  const checkedRows = () => page.evaluate(() => window.__grid.getRowSelection().rowKeys.length);
+  await clickCell(page, 1, 'name');
+  await page.keyboard.press('Shift+Space');
+  await page.keyboard.press('Space');
+  await waitIdle(page, 100);
+  check('Shift+Space の後の Space で行のチェックが付く', (await checkedRows()) === 1, await checkedRows());
+  check('チェックの読み上げ', ((await announced(page)) ?? '').includes('チェックを付けました(チェックした行 1)'), await announced(page));
+  await page.keyboard.press('Space');
+  await waitIdle(page, 100);
+  check('もう一度の Space で外れる', (await checkedRows()) === 0 && ((await announced(page)) ?? '').includes('チェックを外しました'), await announced(page));
+
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'name', direction: 'asc' }, { columnKey: 'qty', direction: 'desc' }] }));
+  await page.evaluate(() => window.__grid.openFilterManager());
+  await page.locator('.ssg-toolpanel-seg button', { hasText: '列' }).first().click();
+  await page.waitForSelector('.ssg-toolpanel [data-chooser-row]');
+  await waitIdle(page, 250);
+  const chooserOrder = () => page.evaluate(() => [...document.querySelectorAll('[data-chooser-row]')].map((el) => el.dataset.chooserRow));
+  const focusedRow = () => page.evaluate(() => document.activeElement?.closest('[data-chooser-row]')?.getAttribute('data-chooser-row') ?? null);
+  const order = await chooserOrder();
+  const moved = 'name';
+  await page.locator(`[data-chooser-row="${moved}"] .ssg-chooser-handle`).focus();
+  await page.keyboard.press('ArrowDown');
+  await waitIdle(page, 200);
+  const after = await chooserOrder();
+  check('「列」のつまみは ↓ で 1 つ下へ', after.indexOf(moved) === order.indexOf(moved) + 1, { order: order.slice(0, 6), after: after.slice(0, 6) });
+  check('「列」のつまみ: フォーカスは同じ列に残る', (await focusedRow()) === moved, await focusedRow());
+  await page.keyboard.press('ArrowUp');
+  await waitIdle(page, 200);
+  check('「列」のつまみは ↑ で戻る', JSON.stringify(await chooserOrder()) === JSON.stringify(order), (await chooserOrder()).slice(0, 6));
+
+  const panelLeft = () => page.evaluate(() => Math.round(document.querySelector('.ssg-toolpanel').getBoundingClientRect().left));
+  const left = await panelLeft();
+  await page.locator('.ssg-toolpanel-move').click();
+  await waitIdle(page, 250);
+  const aside = await panelLeft();
+  check('⇄ で画面の反対側へ動く', Math.abs(aside - left) > 200, { left, aside });
+  await page.locator('.ssg-toolpanel-move').focus();
+  await page.keyboard.press(aside < left ? 'ArrowRight' : 'ArrowLeft');
+  await waitIdle(page, 150);
+  const nudged = await panelLeft();
+  check('⇄ の矢印キーで少しずつ動く', nudged !== aside && Math.abs(nudged - aside) < 100, { aside, nudged });
+
+  await page.locator('.ssg-toolpanel-seg button', { hasText: '並び替え' }).first().click();
+  await page.waitForSelector('.ssg-toolpanel [data-sort-level]');
+  const sortKeys = () => page.evaluate(() => window.__grid.getState().sort.map((level) => level.columnKey).join(','));
+  await page.locator('.ssg-sort-handle').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await waitIdle(page, 200);
+  check('「並び替え」のつまみは ↓ で優先順位が下がる', (await sortKeys()) === 'qty,name', await sortKeys());
+  const level = () => page.evaluate(() => [...document.querySelectorAll('[data-sort-level]')].findIndex((el) => el.contains(document.activeElement)));
+  check('「並び替え」のつまみ: フォーカスは動いた段に残る', (await level()) === 1, await level());
+  errorsOf('panel', pageErrors);
   await close();
 });
 

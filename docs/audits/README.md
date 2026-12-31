@@ -106,6 +106,7 @@
 
 - Safari と iOS / Android の実機(WebKitGTK とエミュレーションまで)。
 - Windows の MS-IME の実機での変換(CDP の模擬まで)。
-- スクリーンリーダー(NVDA / VoiceOver)での読み上げ(axe と role / aria の確認まで)。
+- 読み上げソフトのうち、iOS の VoiceOver・Android の TalkBack・JAWS・Windows のナレーター(NVDA と macOS の VoiceOver は、2026-12-31 に OS のキーを送って読んだ文を録った = `audit/screen-reader/`。画面や読み上げの作りを変えたら、GitHub Actions の「Screen reader」を手で回して録り直す)。
+- 障害のある利用者に使ってもらう確認。
 - 本物の AI での `/ai` の答え(モックと、記録した見本の答えまで)。
 - 実際のバーコードリーダー(数 ms 間隔のキーの模擬まで)。

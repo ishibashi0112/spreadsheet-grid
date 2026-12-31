@@ -169,6 +169,7 @@ pnpm run audit:dev & pnpm run audit:dev:solid &
 node audit/harness/t-diff.mjs                    # 既定: basic / grouping / label / detail / rowdrag × 種 8 個 × 120 手
 SSG_DIFF_SCENARIOS=basic SSG_DIFF_SEEDS=20 SSG_DIFF_STEPS=300 node audit/harness/t-diff.mjs
 SSG_DIFF_SCENARIOS=grouping SSG_DIFF_SEED=7 SSG_DIFF_SEEDS=1 SSG_DIFF_VERBOSE=1 node audit/harness/t-diff.mjs  # 1 つの種を 1 手ずつ
+SSG_DIFF_OMIT=popups SSG_DIFF_SOLID=http://127.0.0.1:5197/ node audit/harness/t-diff.mjs  # 前の版と比べるとき、中身を変えた所だけ比べない
 ```
 
 - 比べないもの: 時刻、`onScroll` / `onHoveredRowChange` の通知(フレームの区切りで回数が変わる)と行 / 列のホバーの印の

@@ -333,6 +333,7 @@ class Locator {
     await this._page.mouse.move(x, y);
   }
   async focus() { await this._withElement('(el) => { el.focus(); }'); }
+  async press(key) { await this.focus(); await this._page.keyboard.press(key); }
   async fill(value) {
     // Playwright と同じく、日付などキーで打てない入力欄は value を直接入れて input / change を送る。それ以外は全選択して打つ。
     const direct = await this._withElement(`(el, value) => {
@@ -359,6 +360,8 @@ class Locator {
   async innerText() { return this._withElement('(el) => el.innerText'); }
   async inputValue() { return this._withElement('(el) => el.value'); }
   async getAttribute(name) { return this._withElement('(el, name) => el.getAttribute(name)', name); }
+  // Playwright と同じく、disabled のほか aria-disabled="true" も押せないと数える。
+  async isDisabled() { return this._withElement(`(el) => el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null`); }
   async allTextContents() { return this._page._run(`return __wdResolve(${JSON.stringify(this._chain)}).map((e) => e.textContent);`); }
   async isVisible() {
     return this._page._run(`const els = __wdResolve(${JSON.stringify(this._chain)}); return els.length > 0 && __wdVisible(els[0]);`);
