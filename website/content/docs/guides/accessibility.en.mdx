@@ -5,6 +5,27 @@ description: Keyboard-only use, what screen readers hear, high contrast and redu
 
 The grid follows the WAI-ARIA [grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/). It works with the keyboard alone, and moving the active cell makes screen readers read that cell. This page sums up what the grid does and what your app should add.
 
+## Who takes care of what
+
+The grid takes care of what it draws. Your app takes care of what it draws or changes itself.
+
+| Area | What the grid does | What your app does |
+| --- | --- | --- |
+| Keyboard | Makes everything from moving, selecting, editing and copying to moving columns and rows possible with keys only | Make what the buttons in `renderCell` do reachable by keyboard too |
+| Focus | Outlines where you are, and returns focus when a menu or screen closes | Where focus goes after closing screens you open yourself |
+| Screen readers | Exposes the roles of the table, rows and cells, positions, selection, sorting and validation results | The table's name (`ariaLabel`), and names for images and buttons you draw |
+| Menus and screens | Roles, names, opening and closing, and keys | Roles and names of items when you draw the contents with `renderMenu` and the like ([Drawing popup contents](/en/docs/guides/popup-slots)) |
+| Contrast | Keeps the default colors and the four bundled themes at the required contrast | Colors you override, and colors you add with `cellClassName` and the like |
+| Not by color alone | Adds marks and text to errors, unsaved changes, notes and diffs | Say what your own colors mean with text or symbols |
+| Input errors | Shows which cells fail with a mark, a message and an announcement | Say how to fix the value in the messages of `validate` |
+| Motion | Stops with the OS "reduce motion" setting | Animations you add |
+| Language | Lets you replace every text, on screen and announced, with `localeText` | Match the texts with the page language (`<html lang>`) |
+| The whole page | — | The page title, headings and other parts |
+
+If you only change the look (color tokens, classes, or the [unstyled CSS](/en/docs/guides/unstyled)), keys and announcements keep working as they are. When you draw contents yourself with the render props, the grid still handles keys, focus and opening / closing; your app handles the names and contrast of what it draws.
+
+Results for each WCAG 2.2 success criterion are in [Accessibility conformance](/en/docs/guides/accessibility-conformance).
+
 ## Keyboard
 
 - **One `Tab` in, one `Tab` out.** Buttons inside the grid (the header's `⋮`, group row toggles, detail toggles) aren't in the `Tab` order; inside the grid you move with the arrow keys. `Tab` in the last column / `Shift+Tab` in the first column moves to the next / previous element outside the grid.

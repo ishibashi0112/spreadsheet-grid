@@ -82,6 +82,7 @@ Tiers reflect each vendor's public documentation as of 2026-12 (AG Grid 36.3, MU
 - Touch-friendly basics — on touch devices a tap selects a cell, a double tap starts editing (works even where the browser never fires `dblclick`), and swipes scroll instead of starting a range selection. The column menu (`⋮`) is always visible on hover-less devices.
 - Touch mode (`touch`, opt-in) — for phones and tablets: round handles at the corners of the selection that you drag to select a range (the table scrolls at its edges), a long press that opens a small bar right above or below the selection (cut / copy / paste / clear / more) with the rest of the context menu in a bottom sheet, and a finger-sized fill handle. Its code loads only on devices with a touch screen.
 - Card view (`view="cards"`, `cardView`) — for phones: the same rows as a vertical list where one row is one card. Tapping a card opens an edit screen built from the columns' editors (device inputs, switches, pickers), with save-and-next, a swipe back to the list and a question before unsaved edits are lost. Sorting, filters, row selection, undo and unsaved marks are shared with the table, and the app decides when to switch. Its edit screen loads only on screens that show cards.
+- Accessible by default — every mouse operation has a keyboard way, cells are announced by NVDA and VoiceOver, and the default colors meet WCAG 2.2 AA contrast. The docs list [what the grid and your app each take care of](https://spreadsheet-grid.dev/en/docs/guides/accessibility) and a [self-assessment for each WCAG 2.2 A / AA criterion](https://spreadsheet-grid.dev/en/docs/guides/accessibility-conformance).
 - English or Japanese UI — every text the grid draws (bars, menus, filters, tool panel, find, ARIA labels, validation messages) comes from `localeText`. The default is Japanese; pass `localeTextEn` from `@ishibashi0112/spreadsheet-grid/locales/en` for English, or override single keys.
 - TypeScript-first, fully controlled API.
 
@@ -562,6 +563,7 @@ Details: [Versioning](https://spreadsheet-grid.dev/en/docs/versioning).
 - タッチ操作の基本対応 — タッチ端末ではタップでセル選択、ダブルタップで編集開始（`dblclick` を発火しないブラウザでも動作）、スワイプは範囲選択にならずスクロール。列メニュー（`⋮`）はホバー不可の端末で常時表示。
 - タッチ操作（`touch`。書いた表だけ）— スマホやタブレットの指の操作。選んだ範囲の角の丸いつまみを引いて範囲を選べます（表の端まで引くとスクロール）。長押しで選択のすぐ上か下に小さなバー（切り取り・コピー・貼り付け・消す・›）が出て、残りの項目は下からのシートに出ます。フィルハンドルも指で引ける大きさになります。中身は、タッチできる端末でだけ後から読みます。
 - カード表示（`view="cards"` / `cardView`）— スマホ向け。同じ行を「1 行 = 1 枚のカード」の縦の一覧で見せ、押すとその行の編集画面が開きます。欄は列のエディタから作り（端末の入力欄・スイッチ・選ぶ画面）、「保存して次へ」・スワイプで一覧へ・直しかけのまま戻るときの確かめが付きます。並べ替え・絞り込み・行選択・元に戻す・未保存の印は表と共通で、いつカードにするかはアプリが決めます。編集画面は、カードを出した画面でだけ後から読みます。
+- アクセシビリティ — マウスの操作はすべてキーボードでもでき、NVDA と VoiceOver でセルを読み上げ、既定の色は WCAG 2.2 AA の濃さです。[グリッドとアプリの分担](https://spreadsheet-grid.dev/docs/guides/accessibility)と、[WCAG 2.2 の A / AA の達成基準ごとの自己評価](https://spreadsheet-grid.dev/docs/guides/accessibility-conformance)をドキュメントに載せています。
 - 英語の UI — グリッドが出す文言(バー・メニュー・フィルター・ツールパネル・検索・読み上げの名前・検証のメッセージ)はすべて `localeText` から。既定は日本語で、`@ishibashi0112/spreadsheet-grid/locales/en` の `localeTextEn` を渡すと英語、1 つずつの置き換えもできます。
 - TypeScript ファースト、完全 controlled な API。
 

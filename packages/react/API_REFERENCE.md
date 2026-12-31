@@ -1720,7 +1720,7 @@ IME オンのまま(編集していないセルで)日本語を打ち始める�
 
 ### アクセシビリティ
 
-WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状態を付けている(支援技術向け。`ariaLabel` で表の名前を付けられる)。
+WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状態を付けている(支援技術向け。`ariaLabel` で表の名前を付けられる)。ライブラリとアプリの分担は [アクセシビリティ](https://spreadsheet-grid.dev/docs/guides/accessibility)、WCAG 2.2 の達成基準ごとの結果は [適合状況](https://spreadsheet-grid.dev/docs/guides/accessibility-conformance) にある。
 
 | 要素 | 役割 / 属性 |
 | --- | --- |
