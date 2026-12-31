@@ -11,7 +11,7 @@ const mac = process.platform === 'darwin';
 const reader = mac ? 'voiceover' : 'nvda';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const record = (name, query, script, { path = 'index.html', ready = '.ssg-root' } = {}) =>
+const record = (name, query, script) =>
   test(name, async ({ page, screenReader }) => {
     const log = [];
     let seen = 0;
@@ -39,18 +39,24 @@ const record = (name, query, script, { path = 'index.html', ready = '.ssg-root' 
         const show = (node) => `${node.tagName.toLowerCase()}${node.getAttribute('role') ? `[${node.getAttribute('role')}]` : ''} ${(node.getAttribute('aria-label') ?? node.value ?? node.textContent ?? '').trim().slice(0, 30)}`;
         return element ? `${show(element)}${target ? ` → ${show(target)}` : ''}` : '';
       });
-      log.push({ step: label, said, active });
+      // ページに届いたキー(スクリーンリーダーが先に取ったキーは届かない)。
+      const keys = await page.evaluate(() => (window.__keys ?? []).splice(0));
+      log.push({ step: label, said, active, keys });
       console.log(`  [${reader} ${name}] ${label}: ${said.join(' ⏎ ')}`);
       save();
       return said;
     };
     const press = (key, label = key) => step(label, () => screenReader.press(key));
-    await page.goto(`/${path}?${query}`, { waitUntil: 'load' });
-    await page.locator(ready).first().waitFor();
+    await page.goto(`/index.html?${query}`, { waitUntil: 'load' });
+    await page.locator('.ssg-root').first().waitFor();
     await screenReader.navigateToWebContent();
     // navigateToWebContent は画面の中央をクリックする(そのセルが始まりの位置になってしまう)ので、表を作り直す。
     await page.evaluate(() => window.__resetTable?.());
-    await page.locator(ready).first().waitFor();
+    await page.locator('.ssg-root').first().waitFor();
+    await page.evaluate(() => {
+      window.__keys = [];
+      window.addEventListener('keydown', (event) => window.__keys.push(`${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key}`), true);
+    });
     await wait(500);
     seen = (await screenReader.spokenPhraseLog()).length;
     await script({ page, sr: screenReader, step, press });
@@ -149,14 +155,39 @@ record('pinned-ja', `s=pinned&lang=ja`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
   await press('ArrowRight', '→(中央)');
+  // 右に固定した列まで、まず矢印で(End と分けて見る)。
+  for (let i = 0; i < 5; i += 1) await press('ArrowRight', `→ ${i + 2}`);
+  await press('ArrowDown', '↓(右固定の中)');
+  await press('Home', 'Home');
   await press('End', 'End(右固定)');
   await press('ArrowDown', '↓');
   await press('Home', 'Home');
 });
 
+// End / Ctrl+End / Page の移動(固定列の無い小さな表)。
+record('jump-ja', `s=edit&lang=ja`, async (ctx) => {
+  const { press } = ctx;
+  await intoGrid(ctx);
+  await press('ArrowRight', '→');
+  await press('End', 'End');
+  await press('ArrowDown', '↓');
+  await press('Home', 'Home');
+  await press('Control+End', 'Ctrl+End');
+  await press('ArrowUp', '↑');
+  await press('Control+Home', 'Ctrl+Home');
+  await press('PageDown', 'PageDown');
+  await press('ArrowUp', '↑');
+});
+
+// 描いていない行へ飛ぶ移動(10 万行)。
 record('big-ja', `s=big&lang=ja`, async (ctx) => {
   const { press } = ctx;
   await intoGrid(ctx);
+  await press('ArrowDown', '↓');
+  await press('PageDown', 'PageDown');
+  await press('ArrowDown', '↓');
+  await press('PageDown', 'PageDown(2 回目)');
+  await press('PageUp', 'PageUp');
   await press('Control+End', 'Ctrl+End(最後)');
   await press('ArrowUp', '↑');
   await press('PageUp', 'PageUp');
@@ -166,20 +197,3 @@ record('big-ja', `s=big&lang=ja`, async (ctx) => {
 record('browse-ja', `s=pinned&lang=ja`, async ({ step, sr }) => {
   for (let i = 0; i < 26; i += 1) await step(`次へ ${i + 1}`, () => sr.next());
 });
-
-// どの形なら、矢印キーで移ったセルが読まれるか(app/public/variants.html の見本。ライブラリの部品は使わない)。
-for (const v of ['group', 'grid', 'groupsel', 'app', 'roving', 'late', 'refocus']) {
-  record(`shape-${v}`, `v=${v}`, async ({ page, step, press }) => {
-    await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
-    // NVDA の最初の Tab は、読んでいた位置(ページの先頭)からボタンへ移るだけのことがある。
-    for (let i = 0; i < 3; i += 1) {
-      await press('Tab', `Tab(表へ ${i + 1})`);
-      if (await page.evaluate(() => document.activeElement !== null && !['BUTTON', 'BODY'].includes(document.activeElement.tagName))) break;
-    }
-    await press('ArrowRight', '→');
-    await press('ArrowRight', '→');
-    await press('ArrowDown', '↓');
-    await press('ArrowLeft', '←');
-    await press('ArrowDown', '↓');
-  }, { path: 'variants.html', ready: '[role=grid]' });
-}

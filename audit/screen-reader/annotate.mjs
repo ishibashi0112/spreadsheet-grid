@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const OUT = new URL('./.out/', import.meta.url);
 const text = readdirSync(OUT)
   .filter((name) => name.endsWith('.json'))
-  .map((name) => `## ${name.replace('.json', '')}\n${JSON.parse(readFileSync(new URL(name, OUT), 'utf8')).map((s) => `${s.step} ⇒ ${s.said.join(' ⏎ ')}${s.active.includes('→') ? ` 〔${s.active.split('→')[1].trim()}〕` : ''}`).join('\n')}`)
+  .map((name) => `## ${name.replace('.json', '')}\n${JSON.parse(readFileSync(new URL(name, OUT), 'utf8')).map((s) => `${s.step} ⇒ ${s.said.join(' ⏎ ')}${s.active.includes('→') ? ` 〔${s.active.split('→')[1].trim()}〕` : ` 〔フォーカス: ${s.active.slice(0, 60)}〕`}${s.keys?.length ? ` {${s.keys.join(' ')}}` : ''}`).join('\n')}`)
   .join('\n');
 const SIZE = 3900;
 const chunks = [''];
