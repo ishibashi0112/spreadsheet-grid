@@ -11,7 +11,7 @@
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { CellCoord, GridColumn, GridSelection, GridUiState } from '../model/gridTypes.unbound';
 import { nextSortEntries } from '../logic/sorting';
-import { beginEscapeCancelableDrag } from './escapeClaimController';
+import { refreshEscapeClaims } from './escapeClaimController';
 import { readLiveUiState } from './liveUiState';
 import { isInsideNestedGridOf, isSyntheticColumnKey } from '../logic/detailRow';
 import { mayHaveEditorType } from '../logic/columnEditor';
@@ -155,8 +155,10 @@ export type PointerInteractionsController<T extends object> = {
   startRangePick: () => void;
   // 待っていたらやめて true(Escape)。
   cancelRangePick: () => boolean;
-  // 最後に押したのが範囲の終わりだったか(その click でチェックボックスの列の値を変えない)。
-  pressedRangeEnd: () => boolean;
+  // 待っているか(その間の Escape はこの表が使う)。
+  isPickingRange: () => boolean;
+  // この click が、範囲の終わりを押したものか(チェックボックスの列の値を変えない)。detail が 0 の click(支援技術)は違います。
+  isRangeEndClick: (event: { detail: number }) => boolean;
   dispose: () => void;
 };
 
@@ -176,18 +178,18 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
   let rowSelectionDragging = false;
   let pendingTouchTap: PendingTouchTap | null = null;
   // 追加(2.12.0 / WCAG 2.5.7): 範囲の終わりを押すのを待っている間の、始めたときの選択(待っていなければ undefined)。選択が
-  //   別のものに変わったら待つのを終えます。待っている間は器に印を付けます(style.css がポインタの形を変える)。
-  //   Escape はダイアログではなくこの表が使います(releaseRangePickEscape)。
+  //   別のものに変わったか、表の外を押したら待つのを終えます。待っている間は器に印を付けます(style.css がポインタの形を変える)。
   let rangePickSelection: GridSelection | undefined;
-  let releaseRangePickEscape: (() => void) | null = null;
+  let stopWatchingOutsidePress: (() => void) | null = null;
   // 最後に押したのが範囲の終わりだったか(その click でチェックボックスの値を変えないため)。
   let pressedRangeEnd = false;
   const endRangePick = (): void => {
     if (rangePickSelection !== undefined) {
       rangePickSelection = undefined;
-      releaseRangePickEscape?.();
-      releaseRangePickEscape = null;
+      stopWatchingOutsidePress?.();
+      stopWatchingOutsidePress = null;
       args?.gridRootRef.current?.removeAttribute(RANGE_PICK_ATTRIBUTE);
+      refreshEscapeClaims();
     }
   };
   const isPickingRange = (): boolean => {
@@ -997,15 +999,26 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       }
       endRangePick();
       rangePickSelection = readLiveUiState(args).selection;
-      releaseRangePickEscape = beginEscapeCancelableDrag();
-      args.gridRootRef.current?.setAttribute(RANGE_PICK_ATTRIBUTE, '');
+      const root = args.gridRootRef.current;
+      if (root !== null) {
+        root.setAttribute(RANGE_PICK_ATTRIBUTE, '');
+        const handlePressAnywhere = (event: PointerEvent) => {
+          if (!event.composedPath().includes(root)) {
+            endRangePick();
+          }
+        };
+        window.addEventListener('pointerdown', handlePressAnywhere, true);
+        stopWatchingOutsidePress = () => window.removeEventListener('pointerdown', handlePressAnywhere, true);
+      }
+      refreshEscapeClaims();
     },
     cancelRangePick: () => {
       const picking = isPickingRange();
       endRangePick();
       return picking;
     },
-    pressedRangeEnd: () => pressedRangeEnd,
+    isPickingRange,
+    isRangeEndClick: (event) => event.detail !== 0 && pressedRangeEnd,
     dispose: () => {
       endRangePick();
       handleDrag = null;

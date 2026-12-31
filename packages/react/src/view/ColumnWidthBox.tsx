@@ -38,8 +38,11 @@ export function ColumnWidthBox({ title, label, width, limits, onChange, onClose 
   const stepFromButton = (amount: number) => {
     setAnnouncement(formatLocaleText(texts.columnWidthChanged, { column: title, width: step(amount) }));
   };
+  // 何も変えていなければ書きません(書くと、flex の列や自動の幅の列が、今の幅で固まってしまう)。
   const finish = () => {
-    onChange(current);
+    if (current !== Math.round(width)) {
+      onChange(current);
+    }
     onClose();
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

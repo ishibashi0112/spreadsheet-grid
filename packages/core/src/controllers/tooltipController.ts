@@ -211,6 +211,10 @@ function isClipped(element: Element): boolean {
     return true;
   }
   for (const child of Array.from(element.children)) {
+    // 読み上げのためだけに置いた 1px の文字(帯だけのデータバーの値など)は、切れた文字ではありません。
+    if (child.classList.contains('ssg-visually-hidden')) {
+      continue;
+    }
     // 追加(アクセシビリティ N-8): 木の列の中身を包む印(display: contents)は大きさを持たないので、その中を見ます。
     if (child.classList.contains('ssg-tree-content') ? isClipped(child) : child.scrollWidth > child.clientWidth + 1) {
       return true;

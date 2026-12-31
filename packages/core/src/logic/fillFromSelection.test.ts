@@ -110,4 +110,15 @@ describe('resolveFillFromSelection', () => {
     expect(result).toBeNull();
     expect(getRow.mock.calls.length).toBeLessThan(3000);
   });
+
+  it('いちばん下の行だけ書けない列に値があるときは埋めない(途中の値を上書きしない)', () => {
+    // 予定 100,空,空,空 / 実績 11,22,33,44 で、最後の行の実績だけが書けない表。
+    const cells: Cell[][] = [
+      [100, 11],
+      [null, 22],
+      [null, 33],
+      [null, 44],
+    ];
+    expect(plan(cells, [0, 0, 3, 1], (row, col) => !(row === 3 && col === 1)).result).toBeNull();
+  });
 });

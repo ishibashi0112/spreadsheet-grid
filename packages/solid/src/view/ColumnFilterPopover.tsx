@@ -412,7 +412,8 @@ function NumberConditionEditor(props: NumberConditionEditorProps) {
   // 追加(2.12.0 / WCAG 3.3.1): 数として読めない欄は、赤い枠だけでなく理由も文字で出します(打つ手が止まってから)。
   const errorId = createUniqueId();
   const unreadable = createMemo(() => resolveUnreadableNumberFilterValues(props.draft));
-  const showsError = createDelayedFlag(() => unreadable().value1 || unreadable().value2, FILTER_NUMBER_ERROR_DELAY_MS);
+  const hasUnreadable = createMemo(() => unreadable().value1 || unreadable().value2);
+  const showsError = createDelayedFlag(hasUnreadable, FILTER_NUMBER_ERROR_DELAY_MS);
   const bindOperator = createSettledInputValue<HTMLSelectElement>(() => props.draft.operator);
   // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
   const focusOperator = createAutoFocusRef<HTMLSelectElement>(() => props.operatorAutoFocus);

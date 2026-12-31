@@ -79,6 +79,29 @@ describe('createViewChangeAnnouncer', () => {
     expect(heard()).toBe('5 行');
   });
 
+  it('manualFiltering の親が同じ rows を返し続けたら、待ち切った後に今の件数を読み、次の並べ替えも読む', () => {
+    const announcer = createViewChangeAnnouncer();
+    const filters = { ...NO_FILTERS, globalText: 'a' };
+    const same = [{}];
+    announcer.update({ ...args, manualRows: same });
+    announcer.update({ ...args, filters, manualRows: same });
+    settle(60_000);
+    expect(heard()).toBe('60 行');
+    root.querySelector('[data-ssg-announcer]')?.remove();
+    announcer.update({ ...args, filters, manualRows: same, sort: [{ columnKey: 'price', direction: 'asc' }] });
+    settle();
+    expect(heard()).toBe('並び替え: 単価(昇順)');
+  });
+
+  it('読み込みが終わらないまま待ち切ったら、古い件数は読まない', () => {
+    const announcer = createViewChangeAnnouncer();
+    const filters = { ...NO_FILTERS, globalText: 'a' };
+    announcer.update(args);
+    announcer.update({ ...args, filters, busy: true });
+    settle(60_000);
+    expect(heard()).toBeNull();
+  });
+
   it('並べ替えはバーと同じ文。ツールパネルの中で変えている間は読まない', () => {
     const announcer = createViewChangeAnnouncer();
     announcer.update(args);

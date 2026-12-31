@@ -46,13 +46,19 @@ export const createViewChangeAnnouncer = (): ViewChangeAnnouncer => {
     if (current === null) {
       return;
     }
-    const counts = filtersChanged ? current.getRowCounts() : null;
-    if (counts !== null && (current.busy || counts.loading === true || (staleRows !== undefined && staleRows === current.manualRows))) {
+    let counts = filtersChanged ? current.getRowCounts() : null;
+    const loading = counts !== null && (current.busy || counts.loading === true);
+    if (loading || (counts !== null && staleRows !== undefined && staleRows === current.manualRows)) {
       waits += 1;
       if (waits <= MAX_WAITS) {
         timer = setTimeout(fire, SETTLE_MS);
+        return;
       }
-      return;
+      // 待ち切ったとき。読み込みが終わっていなければ件数は読まない(古い件数)。manualFiltering の親が同じ rows を返し続けた
+      //   (結果が同じだった)なら、今の件数を読む。どちらも印は下で外す(次の並べ替えの知らせまで止めない)。
+      if (loading) {
+        counts = null;
+      }
     }
     const parts: string[] = [];
     if (sortChanged && getDeepActiveElement()?.closest('.ssg-toolpanel') == null) {

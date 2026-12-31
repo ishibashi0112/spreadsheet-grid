@@ -3896,7 +3896,8 @@ export function useGridShell<T extends object>({
     // 追加(2.12.0 / アクセシビリティ): 引かずに範囲を選ぶ(右クリックの「ここから範囲を選ぶ」)。
     startRangePick,
     cancelRangePick,
-    pressedRangeEnd,
+    isPickingRange,
+    isRangeEndClick,
   } = useGridPointerInteractions({
     gridRootRef,
     bodyScrollRef,
@@ -4675,7 +4676,7 @@ export function useGridShell<T extends object>({
     [orderedColumns, gridRootRef, openColumnMenuFromKeyboard],
   );
 
-  const { handleKeyDown } = useGridKeyboardInteractions({
+  const { handleKeyDown, isAddingRange } = useGridKeyboardInteractions({
     uiState,
     // 追加(1.3.0 / S12-05): 端の固定列へ移ったときに中央の横のスクロールを端へ戻す。
     scrollContainerRef,
@@ -6005,14 +6006,14 @@ export function useGridShell<T extends object>({
   // 追加(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の Ctrl + クリックで
   //   checkbox 列のセルの値を変えません(範囲を足すたびに承認などの値が切り替わっていた)。足せない表は今までどおり。
   const toggleCheckboxCellOnClick = useCallback(
-    (cell: CellCoord, event: { ctrlKey: boolean; metaKey: boolean }) => {
+    (cell: CellCoord, event: { ctrlKey: boolean; metaKey: boolean; detail: number }) => {
       // 追加(2.12.0): 「ここから範囲を選ぶ」の終わりのセルを押したときも変えません。
-      if (pressedRangeEnd() || (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined)) {
+      if (isRangeEndClick(event) || (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined)) {
         return;
       }
       toggleCheckboxCell(cell);
     },
-    [multiRangeActive, multiRangeParts, pressedRangeEnd, toggleCheckboxCell],
+    [isRangeEndClick, multiRangeActive, multiRangeParts, toggleCheckboxCell],
   );
   const renderBaseCellContent = useCallback(
     (
@@ -7196,7 +7197,9 @@ export function useGridShell<T extends object>({
           state.editingCell !== null ||
           isClearableSelection(state.selection, state.extraSelections) ||
           copiedSelection !== null ||
-          findSnapshot.open
+          findSnapshot.open ||
+          isPickingRange() ||
+          isAddingRange()
         );
       }
       return false;

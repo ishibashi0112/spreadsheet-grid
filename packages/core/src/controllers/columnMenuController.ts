@@ -325,7 +325,9 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
   };
 
   const openFromButtonClick = (column: GridColumn<T>, event: MenuButtonClickEvent) => {
-    const press = pressed?.button === event.currentTarget ? pressed : null;
+    // detail が 0 の click(支援技術・キーボード)は、押した控えを使いません(閉じるために押し、ボタンの外で離した控えが残っていると、
+    //   次の 1 回を無視していた)。
+    const press = pressed?.button === event.currentTarget && event.detail !== 0 ? pressed : null;
     pressed = null;
     if (!args?.enableColumnMenu || press?.closed) {
       return;

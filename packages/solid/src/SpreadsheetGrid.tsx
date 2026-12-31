@@ -4710,7 +4710,9 @@ function GridShellBody<T extends object>(
             state.editingCell !== null ||
             isClearableSelection(state.selection, state.extraSelections) ||
             untrack(copiedSelection) !== null ||
-            findOpen
+            findOpen ||
+            pointer.isPickingRange() ||
+            keyboard.isAddingRange()
           );
         }
         return false;
@@ -6233,7 +6235,7 @@ function GridShellBody<T extends object>(
         onToggle={(event) => {
           // 追加(2.12.0): 「ここから範囲を選ぶ」の終わりのセルを押したときも変えません。
           if (
-            pointer.pressedRangeEnd() ||
+            pointer.isRangeEndClick(event) ||
             (untrack(multiRangeActive) && untrack(multiRangeParts)?.classifyRangeClick(event) !== undefined)
           ) {
             return;

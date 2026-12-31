@@ -25,6 +25,7 @@ import { getSelectableRowCount, resolveEditRow, resolveFirstEditableColIndex } f
 import { resolveColumnEditor } from '../logic/columnEditor';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 import type { CellSpanIndex, CellSpanRect } from '../logic/cellSpans';
+import { refreshEscapeClaims } from './escapeClaimController';
 
 // 追加(1.16.0 / セルの結合): キーが読む結合(engine/cellSpanController の一部)。結合が無い構成は未指定。
 export type KeyboardCellSpans = {
@@ -165,6 +166,8 @@ export const resolveFirstDataCell = <T extends object,>(rowModel: RowModel<T>, v
 export type KeyboardController<T extends object> = {
   update: (args: KeyboardControllerArgs<T>) => void;
   handleKeyDown: (event: GridKeyboardEventLike) => Promise<void>;
+  // 追加(2.12.0): Shift+F8 で範囲を足している間か(その間の Escape はこの表が使う)。
+  isAddingRange: () => boolean;
 };
 
 export const createKeyboardController = <T extends object,>(): KeyboardController<T> => {
@@ -727,6 +730,7 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     if (event.key === 'F8' && event.shiftKey && !event.altKey && !ctrlOrMeta && args.onAddRangeStart && uiState.activeCell) {
       event.preventDefault();
       addRange = { moved: false, selection: uiState.selection };
+      refreshEscapeClaims();
       args.onAddRangeStart();
       return;
     }
@@ -734,6 +738,7 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       // 追加(2.12.0): 範囲の終わりを押すのを待っている・範囲を足している間は、選択を残してそれだけをやめます。
       if (args.onEscapeRangePick?.() || isAddingRange()) {
         addRange = null;
+        refreshEscapeClaims();
         event.preventDefault();
         return;
       }
@@ -850,5 +855,5 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     }
   };
 
-  return { update, handleKeyDown };
+  return { update, handleKeyDown, isAddingRange };
 };

@@ -103,6 +103,11 @@ describe('columnMenuController', () => {
     // 押下を伴わない click(読み上げソフトや音声入力の「押す」)でも開く。
     c.openFromButtonClick(column, { ...base, detail: 0 });
     expect(c.getSnapshot().columnKey).toBe('a');
+    // 閉じるために押してボタンの外で離しても(click が来ない)、次の読み上げソフトの「押す」は無視しない。
+    press();
+    expect(c.getSnapshot().columnKey).toBeNull();
+    c.openFromButtonClick(column, { ...base, detail: 0 });
+    expect(c.getSnapshot().columnKey).toBe('a');
     c.dispose();
   });
 

@@ -66,11 +66,17 @@ describe('tooltipController', () => {
     vi.advanceTimersByTime(100);
     // 切れていない文字だけのセルは出さない。
     expect(revealActiveCellTooltip(root)).toBe(false);
-    Object.defineProperty(name, 'scrollWidth', { value: 200 });
+    Object.defineProperty(name, 'scrollWidth', { value: 200, configurable: true });
     expect(revealActiveCellTooltip(root)).toBe(true);
     vi.advanceTimersByTime(100);
     expect(isVisible()).toBe(true);
     expect(findTooltip()?.textContent).toBe('とても長い名前');
+    // 読み上げのためだけの文字(帯だけのデータバーの値)は、切れた文字と見ない。
+    Object.defineProperty(name, 'scrollWidth', { value: 0, configurable: true });
+    const hidden = name.appendChild(document.createElement('span'));
+    hidden.className = 'ssg-visually-hidden';
+    Object.defineProperty(hidden, 'scrollWidth', { value: 40 });
+    expect(revealActiveCellTooltip(root)).toBe(false);
     cell.setAttribute('data-ssg-tooltip', '確認済み');
     expect(revealActiveCellTooltip(root)).toBe(true);
     expect(findTooltip()?.textContent).toBe('確認済み');

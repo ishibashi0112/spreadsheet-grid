@@ -40,8 +40,12 @@ export function ColumnWidthBox(props: ColumnWidthBoxProps) {
     const width = step(amount);
     setAnnouncement(formatLocaleText(texts().columnWidthChanged, { column: props.title, width }));
   };
+  // 何も変えていなければ書きません(書くと、flex の列や自動の幅の列が、今の幅で固まってしまう)。
   const finish = () => {
-    props.onChange(current());
+    const width = current();
+    if (width !== Math.round(props.width)) {
+      props.onChange(width);
+    }
     props.onClose();
   };
   const handleKeyDown = (event: KeyboardEvent) => {

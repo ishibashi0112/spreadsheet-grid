@@ -228,6 +228,23 @@ describe('列の幅…', () => {
       },
     });
   });
+
+  it('何も変えずに Enter や「決定」で閉じたら、幅を決めない(flex の列は伸び縮みしたまま)', async () => {
+    await expectParity({
+      features: ['columnMenu'],
+      props: baseProps,
+      steps: async (ctx) => {
+        await openWidth(ctx, 2);
+        await press(ctx, widthInput, 'Enter');
+        expect(widthInput()).toBeNull();
+        expect(widthOf(ctx, 'qty')).toBeUndefined();
+        await openWidth(ctx, 2);
+        await click(ctx, () => document.querySelector<HTMLElement>('.ssg-menu-width .ssg-filter-btn-primary'), '決定');
+        expect(widthInput()).toBeNull();
+        expect(widthOf(ctx, 'qty')).toBeUndefined();
+      },
+    });
+  });
 });
 
 // 行の移動と「埋める」は、利用側が onRowsChange の行を props へ戻す表で比べます。
@@ -476,6 +493,52 @@ describe('引かずに範囲を選ぶ', () => {
         expect(waiting(ctx)).toBe(false);
         await pressCell(ctx, 2, 'qty');
         expect(ranges(ctx)).toEqual(['2:2-2:2']);
+      },
+    });
+  });
+
+  it('待っている間・Shift+F8 の間の Escape は、表の中だけで使う(表の外の Escape は止めない)。表の外を押すとやめる', async () => {
+    // 止めたか(表を入れたダイアログが閉じないか)。
+    const isStopped = (target: Element) => !fireEvent.keyDown(target, { key: 'Escape' });
+    await expectParity({
+      features: rangeFeatures,
+      props: rangeProps,
+      steps: async (ctx) => {
+        const outside = document.body.appendChild(document.createElement('button'));
+        const pick = async () => {
+          await press(ctx, ctx.shell, 'F10', { shiftKey: true });
+          await click(ctx, () => menuItem('ここから範囲を選ぶ'), 'ここから範囲を選ぶ');
+          expect(waiting(ctx)).toBe(true);
+        };
+        await setCell(ctx, 1, 1);
+        await pick();
+        outside.focus();
+        expect(isStopped(outside)).toBe(false);
+        await ctx.act(async () => {
+          ctx.shell().focus();
+          expect(isStopped(ctx.shell())).toBe(true);
+          await nextFrame();
+        });
+        expect(waiting(ctx)).toBe(false);
+        // 1 つのセルだけを選んだ表の Escape は、今までどおりダイアログのもの。
+        expect(isStopped(ctx.shell())).toBe(false);
+
+        await setCell(ctx, 1, 1);
+        await pick();
+        fireEvent.pointerDown(outside, pointer);
+        expect(waiting(ctx)).toBe(false);
+
+        await setCell(ctx, 1, 1);
+        await press(ctx, ctx.shell, 'F8', { shiftKey: true });
+        outside.focus();
+        expect(isStopped(outside)).toBe(false);
+        await ctx.act(async () => {
+          ctx.shell().focus();
+          expect(isStopped(ctx.shell())).toBe(true);
+          await nextFrame();
+        });
+        expect(isStopped(ctx.shell())).toBe(false);
+        outside.remove();
       },
     });
   });
