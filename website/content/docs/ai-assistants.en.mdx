@@ -1,9 +1,9 @@
 ---
-title: Use with AI assistants
-description: Give Claude Code, Cursor, Codex, GitHub Copilot and others the right way to use SpreadsheetGrid
+title: Use with AI coding agents
+description: Give Claude Code, Codex, Grok Build (formerly Cursor), GitHub Copilot and others the right way to use SpreadsheetGrid
 ---
 
-SpreadsheetGrid is a new library, and AI coding tools still know very little about its API. Without documentation, they guess from how other grids such as AG Grid are written and may write props that don't exist. Give them documentation in one of the following three ways. If you are not sure, the first one is enough.
+SpreadsheetGrid is a new library, and AI coding agents still know very little about its API. Without documentation, they guess from how other grids such as AG Grid are written and may write props that don't exist. Give them documentation in one of the following three ways. If you are not sure, the first one is enough.
 
 ## Have the AI read the Skill inside the package (recommended)
 
@@ -45,7 +45,7 @@ The AI reads the file inside `node_modules`, so when you upgrade the package it 
 
 ## Install the Skill into your tool
 
-You can also put the same Skill in your tool's Skill folder. Tools that read `SKILL.md` (Claude Code / Cursor / Codex / GitHub Copilot and others) load it automatically when working with this library, once it is in their Skill folder.
+You can also put the same Skill in your tool's Skill folder. Tools that read `SKILL.md`, such as Claude Code, Codex, Grok Build (formerly Cursor) and GitHub Copilot, load it automatically when working with this library, once it is in their Skill folder.
 
 Install from GitHub (the [skills](https://github.com/vercel-labs/skills) command; you can pick which tools to install it for):
 
@@ -69,7 +69,7 @@ The [Solid version](/en/docs/solid/installation) includes a Skill written for So
 </Callout>
 
 <Callout title="Language">
-  The Skill and the bundled `API_REFERENCE.md` are written in Japanese. AI coding tools read them fine, and the English API reference is on this site ([API reference](/en/docs/api/props); add `.md` to the URL for Markdown).
+  The Skill and the bundled `API_REFERENCE.md` are written in Japanese. AI coding agents read them fine, and the English API reference is on this site ([API reference](/en/docs/api/props); add `.md` to the URL for Markdown).
 </Callout>
 
 ## Give it this site's documentation
@@ -79,4 +79,4 @@ The [Solid version](/en/docs/solid/installation) includes a Skill written for So
 | [llms.txt](https://spreadsheet-grid.dev/en/llms.txt) | A table of contents for every page of the docs (links to each page with a description) |
 | [llms-full.txt](https://spreadsheet-grid.dev/en/llms-full.txt) | Every page in one file. It is large, so giving only the pages you need from the table of contents works better |
 | Any page URL + `.md` | That page in Markdown (for example [/en/docs/react/installation.md](https://spreadsheet-grid.dev/en/docs/react/installation.md)) |
-| The buttons at the top of each page | "Copy Markdown" (copy the page as Markdown) and "Open" (open the page in ChatGPT / Claude / Cursor and others) |
+| The buttons at the top of each page | "Copy Markdown" (copy the page as Markdown) and "Open" (open the page in ChatGPT / Claude / Grok Build (formerly Cursor) and others) |

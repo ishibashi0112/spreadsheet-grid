@@ -26,7 +26,7 @@ export const JA_UI_TRANSLATIONS: Record<string, string> = {
   'Open Sidebar(sidebar)(aria-label)': 'サイドバーを開く',
   'Open in ChatGPT(page actions)': 'ChatGPT で開く',
   'Open in Claude(page actions)': 'Claude で開く',
-  'Open in Cursor(page actions)': 'Cursor で開く',
+  'Open in Cursor(page actions)': 'Grok Build で開く',
   'Open in GitHub(page actions)': 'GitHub で開く',
   'Open in Scira AI(page actions)': 'Scira AI で開く',
   'Open(page actions)': '開く',
@@ -46,4 +46,9 @@ export const JA_UI_TRANSLATIONS: Record<string, string> = {
   'Toggle Theme(theme switcher)(aria-label)': 'テーマを切り替える',
   'Type(type table)': '型',
   'View as Markdown(page actions)': 'Markdown で見る',
+};
+
+// 追加(2026-12-31): 英語は fumadocs の既定のままだが、Cursor は 2026-11-30 に Grok Build へ名前が変わったので、その項目だけ書き換える(行き先は同じ)
+export const EN_UI_TRANSLATIONS: Record<string, string> = {
+  'Open in Cursor(page actions)': 'Open in Grok Build',
 };

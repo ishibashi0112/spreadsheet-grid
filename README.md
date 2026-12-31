@@ -472,9 +472,9 @@ Note: a plain `.ssg-root { --ssg-* }` override wins over **both** themes (theme 
 
 The full prop and type reference lives in [`packages/react/API_REFERENCE.en.md`](./packages/react/API_REFERENCE.en.md) (Japanese: [`API_REFERENCE.md`](./packages/react/API_REFERENCE.md), the one shipped in the npm package). Guides with live demos are on the [docs site](https://spreadsheet-grid.dev/en) (the guides are being translated into English; untranslated pages show the Japanese text), and every release is listed in [`CHANGELOG.md`](./CHANGELOG.md).
 
-### Using with AI coding assistants
+### Using with AI coding agents
 
-AI coding assistants rarely know this new library and tend to guess from other grids. Give them the docs: the package ships an [Agent Skill](https://agentskills.io) ([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md), 0.57.0+; ask your AI once to add "before writing SpreadsheetGrid code, read `node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md`" to your `AGENTS.md` / `CLAUDE.md`, or install it with `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid`), `API_REFERENCE.md` is in the npm package, and the docs site serves [llms.txt](https://spreadsheet-grid.dev/en/llms.txt). Details: [Using with AI assistants](https://spreadsheet-grid.dev/en/docs/ai-assistants).
+AI coding agents rarely know this new library and tend to guess from other grids. Give them the docs: the package ships an [Agent Skill](https://agentskills.io) ([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md), 0.57.0+; ask your AI once to add "before writing SpreadsheetGrid code, read `node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md`" to your `AGENTS.md` / `CLAUDE.md`, or install it with `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid`), `API_REFERENCE.md` is in the npm package, and the docs site serves [llms.txt](https://spreadsheet-grid.dev/en/llms.txt). Details: [Using with AI assistants](https://spreadsheet-grid.dev/en/docs/ai-assistants).
 
 ## Versioning
 
@@ -952,9 +952,9 @@ const colorScheme = useComputedColorScheme('light'); // 'light' | 'dark'
 
 prop と型の完全なリファレンスは [`packages/react/API_REFERENCE.md`](./packages/react/API_REFERENCE.md) にあります。ライブデモ付きのガイドは[ドキュメントサイト](https://spreadsheet-grid.dev)に、各版の変更は [`CHANGELOG.md`](./CHANGELOG.md) にあります。
 
-#### AI アシスタントで使うとき
+#### AI エージェントに書かせるとき
 
-AI コーディングツールは新しいこのライブラリをまだほとんど知らず、ほかのグリッドの書き方で推測しがちです。資料を渡してください。`SKILL.md` を読むツール向けに [Agent Skill](https://agentskills.io)([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md)。0.57.0 から)を npm パッケージに同梱しています。使っている AI に「SpreadsheetGrid のコードを書く前に `node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md` を読む、と `AGENTS.md` か `CLAUDE.md` に書いて」と 1 回頼めば、以後は読んでから書きます(`npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid` でも入ります)。`API_REFERENCE.md` も npm に同梱、ドキュメントサイトには [llms.txt](https://spreadsheet-grid.dev/llms.txt) があります。詳しくは [AI アシスタントで使う](https://spreadsheet-grid.dev/docs/ai-assistants)。
+AI エージェントは新しいこのライブラリをまだほとんど知らず、ほかのグリッドの書き方で推測しがちです。資料を渡してください。`SKILL.md` を読むツール向けに [Agent Skill](https://agentskills.io)([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md)。0.57.0 から)を npm パッケージに同梱しています。使っている AI に「SpreadsheetGrid のコードを書く前に `node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md` を読む、と `AGENTS.md` か `CLAUDE.md` に書いて」と 1 回頼めば、以後は読んでから書きます(`npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid` でも入ります)。`API_REFERENCE.md` も npm に同梱、ドキュメントサイトには [llms.txt](https://spreadsheet-grid.dev/llms.txt) があります。詳しくは [AI アシスタントで使う](https://spreadsheet-grid.dev/docs/ai-assistants)。
 
 ### バージョンの方針
 

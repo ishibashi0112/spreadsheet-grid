@@ -1,9 +1,9 @@
 ---
-title: AI アシスタントで使う
-description: Claude Code・Cursor・Codex・GitHub Copilot などに、SpreadsheetGrid の正しい使い方を渡す
+title: AI エージェントに書かせる
+description: Claude Code・Codex・Grok Build(旧 Cursor)・GitHub Copilot などに、SpreadsheetGrid の正しい使い方を渡す
 ---
 
-SpreadsheetGrid は新しいライブラリで、AI コーディングツールはまだ API をほとんど知りません。資料を渡さないと、AG Grid などほかのグリッドの書き方で推測し、存在しない prop を書くことがあります。次の 3 つのどれかで資料を渡してください。迷ったら 1 つ目で足ります。
+SpreadsheetGrid は新しいライブラリで、AI エージェントはまだ API をほとんど知りません。資料を渡さないと、AG Grid などほかのグリッドの書き方で推測し、存在しない prop を書くことがあります。次の 3 つのどれかで資料を渡してください。迷ったら 1 つ目で足ります。
 
 ## パッケージの中の Skill を読ませる(おすすめ)
 
@@ -45,7 +45,7 @@ printf '\n%s\n' 'SpreadsheetGrid のコードを書く前に node_modules/@ishib
 
 ## Skill をツールに入れる
 
-同じ Skill を、ツールの Skill のフォルダに置くこともできます。`SKILL.md` を読むツール(Claude Code / Cursor / Codex / GitHub Copilot など)は、Skill のフォルダに置くと、このライブラリを使う作業のときに自動で読み込みます。
+同じ Skill を、ツールの Skill のフォルダに置くこともできます。Claude Code・Codex・Grok Build(旧 Cursor)・GitHub Copilot など、`SKILL.md` を読むツールは、Skill のフォルダに置くと、このライブラリを使う作業のときに自動で読み込みます。
 
 GitHub から入れる([skills](https://github.com/vercel-labs/skills) コマンド。入れるツールを選べます):
 
@@ -75,4 +75,4 @@ cp -r node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid .clau
 | [llms.txt](https://spreadsheet-grid.dev/llms.txt) | ドキュメントの全ページの目次(各ページへのリンクと説明) |
 | [llms-full.txt](https://spreadsheet-grid.dev/llms-full.txt) | 全ページを 1 つにまとめたもの。大きいので、目次から要るページだけ渡す方が向いています |
 | 各ページの URL + `.md` | そのページの Markdown(例: [/docs/react/installation.md](https://spreadsheet-grid.dev/docs/react/installation.md)) |
-| 各ページ上部のボタン | 「Copy Markdown」(そのページを Markdown でコピー)と「Open」(ChatGPT / Claude / Cursor などでそのページを開く) |
+| 各ページ上部のボタン | 「Copy Markdown」(そのページを Markdown でコピー)と「Open」(ChatGPT / Claude / Grok Build(旧 Cursor)などでそのページを開く) |
