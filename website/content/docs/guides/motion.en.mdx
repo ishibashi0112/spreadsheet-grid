@@ -62,6 +62,7 @@ The grid's motion (the active cell outline following, popovers appearing, rows m
 - When `rows` changes, cells whose values changed glow briefly in the accent color, and default numeric cells count up from the old value to the new one (displayed through `valueFormatter`). Cell editing, paste, clear, undo / redo and replacing `rows` from outside are all covered.
 - clientSide only (SSRM write-back is covered by "per-cell save state"). Only rendered cells are covered; with more than 200 changed cells it only flashes, and with more than 2,000, with row insertion / removal / reordering, or with more than 5,000 rows whose references changed (data reloads), it does nothing.
 - `renderCell` columns only flash (counting up is for default cells only).
+- However often a value changes, the same cell flashes at most 3 times a second (since 2.12.0; 2.3.1 of WCAG 2.2, for people whose seizures can be triggered by flashing). The values in between still appear right away.
 - On screens that replace `rows` many times a second (price boards, log monitoring and so on), the flash and count-up load the main thread (in a table where many visible cells change every 250ms, main-thread usage was about 2× that without it, in our measurement). We recommend not using it on such screens. Setting the tokens `--ssg-motion-slow` (flash) / `--ssg-motion-base` (count-up) to `0ms` makes it lighter, but affects other motion too.
 
 ## Per-cell save state (`showSaveStatus`)

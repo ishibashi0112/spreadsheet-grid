@@ -25,14 +25,21 @@
   --ssg-ds-surface-muted: var(--color-background-body);
   --ssg-ds-popover: var(--color-background-popover);
   --ssg-ds-text: var(--color-text-primary);
-  --ssg-ds-text-muted: var(--color-text-secondary);
+  /* 変更(アクセシビリティ): 控えめな文字は、本文の色へ少し寄せる(選んだセルや行ホバーの上でも 4.5:1 以上)。 */
+  --ssg-ds-text-muted: color-mix(in srgb, var(--color-text-primary) 20%, var(--color-text-secondary));
   --ssg-ds-text-faint: var(--color-text-disabled);
   --ssg-ds-border: var(--color-border);
   --ssg-ds-border-strong: var(--color-border-emphasized);
+  /* 追加(アクセシビリティ): 入力欄・チェックボックスの枠と、掴み手の印(面と 3:1 以上)。 */
+  --ssg-ds-border-control: color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-background-surface));
   --ssg-ds-accent: var(--color-accent);
   --ssg-ds-accent-contrast: var(--color-on-accent);
+  /* 追加(アクセシビリティ): 強調の文字(絞り込み中の見出し・チップ・「今日」など)。アクセントの塗りの色のままだと文字には薄いので、本文の
+     色へ寄せる。 */
+  --ssg-ds-accent-text: color-mix(in srgb, var(--color-accent) 70%, var(--color-text-primary));
   --ssg-ds-danger: var(--color-error);
-  --ssg-ds-danger-contrast: var(--color-on-error);
+  /* 追加(アクセシビリティ): 赤い文字(読めない値の説明など)。塗りの赤のままだと薄いので、本文の色へ寄せる。 */
+  --ssg-ds-danger-text: color-mix(in srgb, var(--color-error) 90%, var(--color-text-primary));
   --ssg-ds-success: var(--color-success);
   --ssg-ds-success-contrast: var(--color-on-success);
   --ssg-ds-warning: var(--color-warning);
@@ -44,7 +51,7 @@
   /* アクセント(アクティブセルの枠 / 選択範囲 / チェックボックス / パネルの選択中)。小さな文字に使う accent-strong は
      文字色へ寄せて読みやすくする */
   --ssg-accent: var(--ssg-ds-accent);
-  --ssg-accent-strong: color-mix(in srgb, var(--ssg-ds-accent) 70%, var(--ssg-ds-text));
+  --ssg-accent-strong: var(--ssg-ds-accent-text);
 
   /* セルと行 */
   --ssg-cell-bg: var(--ssg-ds-surface);
@@ -52,9 +59,7 @@
   --ssg-readonly-bg: color-mix(in srgb, var(--ssg-ds-text) 3%, var(--ssg-ds-surface));
   --ssg-readonly-text: var(--ssg-ds-text-muted);
   --ssg-readonly-hover-bg: color-mix(in srgb, var(--ssg-ds-text) 6%, var(--ssg-ds-surface));
-  /* 追加(1.9.0 の実アプリの点検 T1-08): ツリーデータの絞り込みで当たっていない親。控えめな文字のままだと Mantine で 3.3:1 だった
-     ので、本文へ少し寄せる(4.5:1 以上) */
-  --ssg-tree-unmatched-text: color-mix(in srgb, var(--ssg-ds-text) 30%, var(--ssg-ds-text-muted));
+  --ssg-tree-unmatched-text: var(--ssg-ds-text-muted);
   --ssg-row-hover-bg: color-mix(in srgb, var(--ssg-ds-text) 4%, var(--ssg-ds-surface));
   --ssg-row-selected-bg: color-mix(in srgb, var(--ssg-ds-accent) 8%, var(--ssg-ds-surface));
   --ssg-select-bg: color-mix(in srgb, var(--ssg-ds-accent) 14%, var(--ssg-ds-surface));
@@ -84,14 +89,14 @@
   /* アイコン */
   --ssg-glyph: var(--ssg-ds-text-muted);
   --ssg-glyph-hover: var(--ssg-ds-text);
-  --ssg-glyph-faint: var(--ssg-ds-text-faint);
+  --ssg-glyph-faint: var(--ssg-ds-border-control);
   --ssg-icon-hover-bg: color-mix(in srgb, var(--ssg-ds-text) 8%, transparent);
   --ssg-icon-active-bg: color-mix(in srgb, var(--ssg-ds-accent) 12%, transparent);
   --ssg-icon-active-bg-hover: color-mix(in srgb, var(--ssg-ds-accent) 18%, transparent);
   --ssg-icon-active-border: color-mix(in srgb, var(--ssg-ds-accent) 30%, transparent);
 
   /* チェックボックス */
-  --ssg-checkbox-border: var(--ssg-ds-border-strong);
+  --ssg-checkbox-border: var(--ssg-ds-border-control);
   --ssg-checkbox-bg: var(--ssg-ds-surface);
   --ssg-checkbox-checked-mark: var(--ssg-ds-accent-contrast);
 
@@ -99,25 +104,26 @@
   --ssg-panel-bg: var(--ssg-ds-popover);
   --ssg-panel-border: var(--ssg-ds-border);
   --ssg-panel-separator: var(--ssg-ds-border);
+  --ssg-input-border: var(--ssg-ds-border-control);
   --ssg-panel-text-strong: var(--ssg-ds-text);
   --ssg-panel-text: var(--ssg-ds-text);
   --ssg-panel-text-sub: var(--ssg-ds-text-muted);
   --ssg-panel-text-muted: var(--ssg-ds-text-muted);
-  --ssg-panel-text-faint: var(--ssg-ds-text-faint);
+  --ssg-panel-text-faint: var(--ssg-ds-text-muted);
   --ssg-panel-text-disabled: var(--ssg-ds-text-faint);
   --ssg-panel-hover-bg: color-mix(in srgb, var(--ssg-ds-text) 6%, transparent);
   --ssg-panel-hover-bg-subtle: color-mix(in srgb, var(--ssg-ds-text) 3%, transparent);
   --ssg-panel-accent: var(--ssg-ds-accent);
   --ssg-panel-accent-bg: color-mix(in srgb, var(--ssg-ds-accent) 10%, var(--ssg-ds-popover));
-  --ssg-panel-accent-text: var(--ssg-ds-text);
+  --ssg-panel-accent-text: var(--ssg-ds-accent-text);
   --ssg-panel-accent-contrast: var(--ssg-ds-accent-contrast);
 
   /* 状態の色 */
-  --ssg-danger: var(--ssg-ds-danger);
+  --ssg-danger: var(--ssg-ds-danger-text);
   --ssg-danger-bg: color-mix(in srgb, var(--ssg-ds-danger) 10%, var(--ssg-ds-popover));
-  --ssg-invalid: var(--ssg-ds-danger);
+  --ssg-invalid: var(--ssg-ds-danger-text);
   --ssg-invalid-bg: color-mix(in srgb, var(--ssg-ds-danger) 10%, transparent);
-  --ssg-invalid-contrast: var(--ssg-ds-danger-contrast);
+  --ssg-invalid-contrast: var(--ssg-ds-surface);
   --ssg-save-ok: var(--ssg-ds-success);
   --ssg-save-ok-contrast: var(--ssg-ds-success-contrast);
   --ssg-note-indicator: var(--ssg-ds-warning);

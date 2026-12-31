@@ -349,6 +349,7 @@ describe('差し込み式: columnAutosize', () => {
     if (!menuButton) throw new Error('列メニューのボタンがありません');
     act(() => {
       fireEvent.pointerDown(menuButton, { button: 0 });
+      fireEvent.click(menuButton, { detail: 1 });
     });
   };
   const menuLabels = () => Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);
@@ -401,6 +402,7 @@ describe('差し込み式: columnMenu', () => {
     expect(button).not.toBeNull();
     act(() => {
       fireEvent.pointerDown(button as HTMLElement, { button: 0 });
+      fireEvent.click(button as HTMLElement, { detail: 1 });
     });
     expect(document.querySelectorAll('.ssg-menu-label').length).toBeGreaterThan(0);
     act(() => {
@@ -418,6 +420,7 @@ describe('差し込み式: toolPanel', () => {
     if (!menuButton) throw new Error('列メニューのボタンがありません');
     act(() => {
       fireEvent.pointerDown(menuButton, { button: 0 });
+      fireEvent.click(menuButton, { detail: 1 });
     });
   };
   const menuLabels = () => Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);
@@ -1454,7 +1457,7 @@ describe('差し込み式: standardContextMenu / cellNotes', () => {
     );
     expect(fireEvent.contextMenu(bodyCell(container, 1), { clientX: 10, clientY: 10 })).toBe(false);
     // createRow が無い表なので行の挿入は出ない。列フィルターと並べ替えの機能(filtering は無い構成)= 並べ替えだけ。
-    expect(menuLabels()).toEqual(['切り取り', 'コピー', '貼り付け', '行を削除', '内容を消す', '昇順で並び替え', '降順で並び替え']);
+    expect(menuLabels()).toEqual(['切り取り', 'コピー', '貼り付け', '行を削除', '内容を消す', 'ここから範囲を選ぶ', '昇順で並び替え', '降順で並び替え']);
     const deleteItem = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
       (element) => element.textContent === '行を削除',
     );
@@ -1562,7 +1565,8 @@ describe('差し込み式: conditionalFormat', () => {
       <ConditionalFormatOnlyGrid rows={taskRows} columns={taskColumns} rowKeyGetter={(r) => r.id} />,
     );
     expect(cellOf(container, 1, 'qty').classList.contains('ssg-body-cell--cf-bar')).toBe(true);
-    expect(cellOf(container, 1, 'qty').textContent).toBe('');
+    expect(cellOf(container, 1, 'qty').querySelector('.ssg-cell-value')).toBeNull();
+    expect(cellOf(container, 1, 'qty').querySelector('.ssg-visually-hidden')?.textContent).toBe('8');
     expect(cellOf(container, 1, 'score').classList.contains('ssg-body-cell--cf-scale')).toBe(true);
     expect(cellOf(container, 0, 'status').querySelector('.ssg-chip')?.textContent).toContain('完了');
   });
@@ -1756,6 +1760,7 @@ describe('差し込み式: filtering', () => {
     if (!menuButton) throw new Error('列メニューのボタンがありません');
     act(() => {
       fireEvent.pointerDown(menuButton, { button: 0 });
+      fireEvent.click(menuButton, { detail: 1 });
     });
   };
   const menuLabels = () => Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);

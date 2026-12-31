@@ -68,6 +68,13 @@ export const DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT = {
   copyMultipleRangesUnavailable: '複数の範囲ではコピーできません',
   cutMultipleRangesUnavailable: '複数の範囲では切り取りできません',
   pasteMultipleRangesUnavailable: '複数の範囲には 1 つのセルだけ貼り付けられます',
+  addRangeHint: '範囲を足します。矢印で移り、Shift+矢印で広げます(Esc でやめる)',
+} satisfies Partial<GridLocaleText>;
+
+// 列の並べ替え(columnReorder の機能)。引かずに動かしたとき(列メニューと Alt+Shift+← / →)に読み上げる文。
+export const DEFAULT_COLUMN_REORDER_LOCALE_TEXT = {
+  columnMoved: '{column} を {position} 列目へ動かしました',
+  columnMoveBlocked: 'これより先へは動かせません',
 } satisfies Partial<GridLocaleText>;
 
 // 列メニュー(columnMenu の機能)
@@ -84,6 +91,17 @@ export const DEFAULT_COLUMN_MENU_LOCALE_TEXT = {
   menuPinLeft: '左に固定',
   menuPinRight: '右に固定',
   menuPinUnavailable: 'この表では列の固定を変えられません',
+  // 追加(2.12.0 / アクセシビリティ): 引かずに列を 1 つ隣へ動かす項目と、幅を打つ欄。
+  menuMoveLeft: '左へ移動',
+  menuMoveRight: '右へ移動',
+  menuMoveGroupLeft: '{group} を左へ移動',
+  menuMoveGroupRight: '{group} を右へ移動',
+  menuColumnWidth: '列の幅…',
+  columnWidthTitle: '{column} の幅',
+  columnWidthNarrower: '狭くする',
+  columnWidthWider: '広くする',
+  columnWidthDone: '決定',
+  columnWidthChanged: '{column} の幅 {width} ピクセル',
   menuAutosize: 'この列の幅を自動調整',
   menuAutosizeAll: 'すべての列の幅を自動調整',
   menuColumns: '列の表示',

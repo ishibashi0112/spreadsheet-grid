@@ -5,11 +5,32 @@ description: Keyboard-only use, what screen readers hear, high contrast and redu
 
 The grid follows the WAI-ARIA [grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/). It works with the keyboard alone, and moving the active cell makes screen readers read that cell. This page sums up what the grid does and what your app should add.
 
+## Who takes care of what
+
+The grid takes care of what it draws. Your app takes care of what it draws or changes itself.
+
+| Area | What the grid does | What your app does |
+| --- | --- | --- |
+| Keyboard | Makes everything from moving, selecting, editing and copying to moving columns and rows possible with keys only | Make what the buttons in `renderCell` do reachable by keyboard too |
+| Focus | Outlines where you are, and returns focus when a menu or screen closes | Where focus goes after closing screens you open yourself |
+| Screen readers | Exposes the roles of the table, rows and cells, positions, selection, sorting and validation results | The table's name (`ariaLabel`), and names for images and buttons you draw |
+| Menus and screens | Roles, names, opening and closing, and keys | Roles and names of items when you draw the contents with `renderMenu` and the like ([Drawing popup contents](/en/docs/guides/popup-slots)) |
+| Contrast | Keeps the default colors and the four bundled themes at the required contrast | Colors you override, colors you add with `cellClassName` and the like, and the [primary color of your design system](/en/docs/guides/design-systems#contrast) |
+| Not by color alone | Adds marks and text to errors, unsaved changes, notes and diffs | Say what your own colors mean with text or symbols |
+| Input errors | Shows which cells fail with a mark, a message and an announcement | Say how to fix the value in the messages of `validate` |
+| Motion | Stops with the OS "reduce motion" setting | Animations you add |
+| Language | Lets you replace every text, on screen and announced, with `localeText` | Match the texts with the page language (`<html lang>`) |
+| The whole page | — | The page title, headings and other parts |
+
+If you only change the look (color tokens, classes, or the [unstyled CSS](/en/docs/guides/unstyled)), keys and announcements keep working as they are. When you draw contents yourself with the render props, the grid still handles keys, focus and opening / closing; your app handles the names and contrast of what it draws.
+
+Results for each WCAG 2.2 success criterion are in [Accessibility conformance](/en/docs/guides/accessibility-conformance).
+
 ## Keyboard
 
 - **One `Tab` in, one `Tab` out.** Buttons inside the grid (the header's `⋮`, group row toggles, detail toggles) aren't in the `Tab` order; inside the grid you move with the arrow keys. `Tab` in the last column / `Shift+Tab` in the first column moves to the next / previous element outside the grid.
-- **Header actions**: `Alt+↓` (`Option+↓` on Mac) on the active cell opens the column menu of that column. Sorting, filters, pinning, autosizing and column visibility are all there.
-- **Context menu**: `Shift+F10` / the Menu key (the application key on Windows) on the active cell opens the context menu of that cell (`enableContextMenu`) (since 1.1.0). The standard items (`enableContextMenu="standard"`) show their keys (`Ctrl+C` and so on) on the right, so the same actions are available from the keyboard.
+- **Header actions**: `Alt+↓` (`Option+↓` on Mac) on the active cell opens the column menu of that column. Sorting, filters, pinning, moving and resizing, and column visibility are all there.
+- **Context menu**: `Shift+F10` / the Menu key (the application key on Windows) on the active cell opens the context menu of that cell (`enableContextMenu`) (since 1.1.0). While rows are selected (`Shift+Space`), it opens the row number menu (since 2.12.0). The standard items (`enableContextMenu="standard"`) show their keys (`Ctrl+C` and so on) on the right, so the same actions are available from the keyboard.
 - **Cell notes**: `Shift+F2` on the active cell opens that cell's [note editor](/en/docs/guides/cell-notes) (since 1.18.0). The editor is a `role="dialog"`; opening it moves focus to the input, and saving with `Ctrl/Cmd+Enter` or closing with `Escape` moves focus back to the grid. Notes are also read as the cell's description (`aria-description`).
 - **Expand and collapse**: group rows and detail toggles use `Enter` / `Space` on the active cell. Rows of [tree data](/en/docs/guides/tree-data) use `Alt+Shift+↓` (expand) / `Alt+Shift+↑` (collapse) on a cell of the tree column (`Enter` edits, so it isn't used).
 - **Popovers and menus**: the column menu and context menu receive focus whether opened by mouse or key; arrow keys move between items and `Escape` / `Tab` closes them. In the column filter popover and the tool panel, `Tab` cycles inside; closing with `Escape` returns focus to the grid for the column filter, and to the part that opened it (such as the filter summary in the top bar) for the tool panel.
@@ -19,22 +40,31 @@ The grid follows the WAI-ARIA [grid pattern](https://www.w3.org/WAI/ARIA/apg/pat
 
 The list of keys is in [Keyboard and touch](/en/docs/guides/keyboard).
 
-### Actions only a pointer can do
+### Pointer actions from the keyboard
 
-The following can be done only with a mouse or touch. If keyboard-only users need them too, make your app's buttons do the same. Opening and closing column groups (`columnGroups`) works from the keyboard too (the "Collapse …" / "Expand …" item at the top of the column menu opened with `Alt+↓` on the active cell).
+Dragging and right-clicking have keyboard ways too (since 2.12.0). All of them work with keys alone, and the ones that use a menu also work with clicks alone (for people who find dragging difficult; 2.1.1 and 2.5.7 of WCAG 2.2).
 
-| Pointer action | What keyboard or your app's buttons can do instead |
+| Pointer action | From the keyboard |
 | --- | --- |
-| Context menu of a row number (`target.type` is `'rowHeader'`) | Keys open only the active cell's menu (`target.type: 'cell'`), so also put row actions in the cell menu or in your app's buttons |
-| Dragging a column width | "Autosize this column" in the column menu. For a fixed width, `applyState({ columnWidths })` from your app's button |
-| Dragging to reorder columns (including the grip of column group headers) | Reorder the `columns` you hold with `onColumnsChange` from your app's buttons |
-| Pressing a column group header (`columnGroups`) to select its columns / dragging its right edge to resize | Select the range of its columns with `Shift+Arrow`. Widths through `applyState({ columnWidths })` from your app's button |
-| Row drag (`enableRowDrag`) | A button that calls the handle's `moveRow` |
-| Fill handle (`fillHandle`) | Copy (`Ctrl/Cmd+C`) and paste (`Ctrl/Cmd+V`) |
+| Dragging to select a range | `Shift`+arrows, or "Select a range from here" in the context menu, then press the last cell |
+| Adding a separate range with `Ctrl` held down | `Shift+F8`, then move with the arrow keys and extend with `Shift`+arrows ([multiple ranges](/en/docs/guides/multi-range-selection)) |
+| Dragging a column header to reorder | `Alt+Shift+←` / `Alt+Shift+→`, or "Move left" / "Move right" in the column menu |
+| Dragging a column group header to move the whole group | "Move (group) left" / "Move (group) right" in the column menu |
+| Dragging the right edge of a column header to resize | "Column width…" in the column menu (type a number, or `↑` / `↓` for 10px steps) and "Autosize this column" |
+| Pressing a column group header to select its columns | Extend the selection over its columns with `Shift+←` / `Shift+→`, then `Ctrl+Space` |
+| Dragging a row by its handle (`enableRowDrag`) | `Alt+Shift+↑` / `Alt+Shift+↓`, or "Move row up" / "Move row down" in the context menu |
+| Dragging the fill handle (`fillHandle`) | Select the original values together with the empty cells, then "Fill series" / "Fill by copying" in the context menu |
+| Hover a cell to read its note, the value before a change, or the full text of a cut-off cell | `Shift+F2` (messages of cells that fail validation appear just by moving there). In tables with [editable notes](/en/docs/guides/cell-notes) it opens the note editor, which shows the same text inside |
+| Clicking row checkboxes (`enableRowSelection`) | Select the row with `Shift+Space`, then `Space` (extend with `Shift+↓` first for several rows). For the "select all" checkbox in the header, `Ctrl+A`, then `Space` |
+| Context menu of a row number | Select the row with `Shift+Space`, then `Shift+F10` / the Menu key |
+| Dragging a grip (⠿) in the tool panel's "Columns" or "Sort" tab | Move to the grip with `Tab`, then `↑` / `↓` |
+| Dragging the tool panel by its header | The ⇄ button in the header (press it to move the panel to the other side of the screen, arrow keys to move it little by little) |
+
+The column menu opens with `Alt+↓` on the active cell, and the context menu with `Shift+F10` / the Menu key. `Alt` is `Option` on Mac. The context menu items come with `enableContextMenu="standard"`. The result of a move ("Moved Unit price to column 3") and the reason when something can't move aren't shown on screen but are announced to screen readers.
 
 ## Screen readers
 
-- **Name of the table**: give the table a name with `ariaLabel`. Always do so when you put several grids on one screen.
+- **Name of the table**: give the table a name with `ariaLabel`. It is also read right after `Tab` enters the table (since 2.12.0). Always do so when you put several grids on one screen.
 
   ```tsx tab="React"
   <SpreadsheetGrid ariaLabel="Orders" rows={rows} columns={columns} />
@@ -43,11 +73,12 @@ The following can be done only with a mouse or touch. If keyboard-only users nee
   <SpreadsheetGrid ariaLabel="Orders" rows={rows()} columns={columns} />
   ```
 
-- **Reading cells**: the `aria-activedescendant` of the focused element points at the active cell, so assistive technology reads the cell every time you move with the arrow keys. Rows and columns not rendered because of virtualization aren't in the DOM, so the position within the whole table is conveyed with `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount`.
+- **Reading cells**: the `aria-activedescendant` of the focused element points at the active cell, so assistive technology reads the cell every time you move with the arrow keys. Rows and columns not rendered because of virtualization aren't in the DOM, so the position within the whole table is conveyed with `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount`. In a table with pinned columns the DOM splits each row into pinned-left, center and pinned-right parts, but the center part takes the row number and the pinned cells as its own through `aria-owns`, so a screen reader meets one row. In checkbox columns the checked state is read as well (both since 2.12.0).
 - **Menus and panels**: the column menu is `role="menu"` (named after the column), its items are `menuitem`, and the ascending / descending sort and "Pin column" items are `menuitemradio` + `aria-checked`. The header's `⋮` has `aria-haspopup="menu"` / `aria-expanded`. The context menu is `role="menu"` too, named "Cell menu" when opened on a cell and "Row menu" when opened on a row number (names since 1.2.0). The tool panel and column filter popover are named `role="dialog"` (non-modal) (roles of the column menu and tool panel since 1.1.0).
-- **Tree data**: with `treeData`, the table is `role="treegrid"`; rows get `aria-level` (top = 1) / `aria-setsize` / `aria-posinset`, and rows with visible children get `aria-expanded`. The toggle is named "Expand Sales" ("Expand Row 3" for rows with an empty name) (since 1.9.0).
+- **Tree data and row groups**: with `treeData`, the table is `role="treegrid"`; rows get `aria-level` (top = 1) / `aria-setsize` / `aria-posinset`, and rows with visible children get `aria-expanded`. The toggle is named "Expand Sales" ("Expand Row 3" for rows with an empty name) (since 1.9.0). For cells of the tree column and heading cells of groups, the name (plus the row count for groups) is followed by whether they are open or closed and, from the second level down, the depth, "2 階層目" (`level 2` with `localeTextEn`) (since 2.12.0).
 - **Header filter fields**: the row of fields (`headerFilters`) is `role="row"` and its cells are `role="gridcell"` (the column's name stays on the column header row). An input's name is "品名 のフィルター" (Item filter); with an unreadable expression it gets `aria-invalid="true"` and an `aria-describedby` that reads the examples. The fields aren't in the `Tab` order; enter them with `↑` on the grid's first row ([Header filter fields](/en/docs/guides/header-filters#keyboard)) (since 1.17.0).
 - **Pagination**: the pager is a `<nav>` (named 「ページ」 = text `paginationLabel`); the current page's number button has `aria-current="page"`, and changing the page announces the row range 「51–100 / 1234 行」 in an invisible region (`aria-live="polite"`). `aria-rowindex` and row numbers are continuous across all pages. With several paginated tables on one screen, give each pager its own name with `paginationLabel` in `localeText` (for example "Order pages"). A pager you draw yourself with `renderBottomBar` isn't announced, so add your own `aria-live` ([Pagination](/en/docs/guides/pagination)) (since 1.15.0).
+- **Filter and sort results**: when a filter or sort changes the table, a hidden region (`aria-live="polite"`) announces the result after a short pause, such as "Showing 24 of 300 rows" or the sorted column and direction (since 2.12.0).
 - **Find bar**: `role="search"`; match counts and replace notices are `aria-live="polite"` (repeated notices with the same text still reach the reader). The ▸ of the replace row has `aria-expanded`.
 - **State**: cells in the selection are `aria-selected`, cells that can't be edited are `aria-readonly`, the header of the first sort key is `aria-sort`, and loading rows (serverSide) are `aria-busy`.
 - **Validation and notes**: cells that fail validation are `aria-invalid`, and messages and notes (`cellNote`) are conveyed through `aria-description` (the same text as the tooltip). Unsaved cells of change tracking (`trackChanges`) also use `aria-description`, "Unsaved (was 120)", and rows with unsaved cells say "Has unsaved changes" in the row number's `aria-description` ([Change tracking](/en/docs/guides/change-tracking)). The message when a `'reject'` column can't be committed is `role="alert"` ([Validation](/en/docs/guides/validation)).
@@ -61,18 +92,19 @@ The list of roles and attributes per element is in ["Accessibility" in Spreadshe
 
 - **Reduce motion**: the default `motion="auto"` stops animations when the OS / browser "reduce motion" setting (`prefers-reduced-motion: reduce`) is on. To always stop them, use `motion="off"` ([Motion](/en/docs/guides/motion)).
 - **High contrast**: where the browser replaces colors with system colors (`forced-colors: active`), such as Windows high contrast, parts that relied on color alone (invalid cells, note marks, unsaved marks, conditional format chips) are drawn with borders and symbols ([Theming](/en/docs/guides/theming#high-contrast-forced-colors)).
-- **Contrast**: among the default colors, secondary text such as in the tool panel doesn't reach WCAG AA's 4.5:1 (conditional format chips have been 5:1 or more in all 5 colors since 1.3.0). Token values to override to meet the standard are in ["Raising contrast" in Theming](/en/docs/guides/theming#raising-contrast).
+- **Contrast**: in the default colors, both light and dark, text is 4.5:1 or more, and the borders of inputs and checkboxes and the marks needed for operation are 3:1 or more (WCAG 2.2 AA; since 2.12.0). For checking colors you override, see ["Contrast" in Theming](/en/docs/guides/theming#contrast). In the [design system themes](/en/docs/guides/design-systems#contrast), text colors are derived from the design system's colors to reach the same contrast.
 - **Row height and padding**: change row height and padding with `density` (`'compact'` / `'standard'` / `'comfortable'`) and `rowHeight`. Make them roomier on screens where ease of pressing comes first.
 
 ## What to take care of in your app
 
-- **Buttons and links you place with `renderCell`** need a name, either visible text or `aria-label`. The grid doesn't know their contents. Buttons in cells aren't stops for `Tab` in the last column, so if keyboard users need to press them, also put the row actions in a detail row card or in your app's buttons.
+- **Buttons and links you place with `renderCell`** need a name, either visible text or `aria-label`. The grid doesn't know their contents. Buttons in cells aren't stops for `Tab` in the last column, so if keyboard users need to press them, also put the row actions in a detail row card or in your app's buttons. Then give the buttons in cells `tabIndex={-1}`. Without it, going back with `Shift+Tab` from after the grid stops at the button of every visible row.
 - **Custom editors** (`editor: { type: 'custom' }`) need a name on their input, like the built-in editors (``aria-label={`Edit ${title}`}`` and so on).
 - **Don't convey meaning by color alone**: when you color cells with `cellClassName` / `getRowClassName` to show a state, add text or a symbol too (the `chips` of conditional formatting show symbols by default).
 - **A grid in a dialog**: the grid's popups (column menu, filters, select options and so on) appear inside the dialog around the grid by default, so they work even when a modal traps focus (since 1.1.0; change the place with `popupContainer`; see [Use it inside a dialog](/en/docs/guides/dialogs)). The `Escape` the grid uses (cancelling an edit and so on) doesn't close the dialog; pressing it again does ([Keyboard and touch](/en/docs/guides/keyboard#a-grid-inside-a-dialog)).
 
 ## Known limitations
 
-- With pinned columns (`pinned`), one row is split into a row (`role="row"`) per left / center / right pane. They all have the same `aria-rowindex`, but the reading order is per pane.
+- With pinned columns (`pinned`), the DOM splits one row into a row (`role="row"`) per left / center / right pane. Assistive technology gets one row (see "Reading cells" above), but when you count `role="row"` elements, in tests for example, there are several rows with the same `aria-rowindex`.
 - The band of a detail row (`detailRow`) has no `aria-rowindex` (so data row numbers don't shift). The copy of a vertically pinned label row (`labelRow.sticky`) is `aria-hidden`, and the real label row is the one read.
-- While editing, checkers such as axe may report `aria-required-children` on the table. The editor is drawn outside the row and linked from the cell being edited with `aria-owns`, so in the browser's accessibility tree it's a child of the cell (checked in Chrome), but checkers count an element moved with `aria-owns` as a child of its original parent too.
+- While editing, checkers such as axe may report `aria-required-children` on the table. The editor is drawn outside the row and linked from the cell being edited with `aria-owns`, so in the browser's accessibility tree it's a child of the cell (checked in Chrome), but checkers count an element moved with `aria-owns` as a child of its original parent too. The "Auto Fill Options" button that appears next to the range after a fill gets the same report (it's a button floating inside the table; it has a name and a menu role).
+- While VoiceOver (Mac) is reading, `End` (`fn+→`) and `Ctrl+End` may move to the end of the page instead of the edge of the table. VoiceOver uses these keys for its own navigation: the same happens on a page that only copies the shape of the grid without any of its code. Use `⌘+arrow keys` to go to the edges of rows and columns (checked to work with VoiceOver).

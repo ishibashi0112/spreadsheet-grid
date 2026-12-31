@@ -153,12 +153,12 @@ export const resolveFillTarget = (
 
 // ラベル行 / グループ行(データでない表示行)か。
 // 変更(1.10.0 の実アプリの点検 E6-06): 入力行(newRow)もデータでない行として扱います(入力行のアクティブセルにハンドルが出ていた)。
-const isStructuralRow = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
+export const isStructuralRow = <T extends object,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
   rowModel.getLabelRow?.(viewIndex) !== undefined ||
   rowModel.getGroupRow?.(viewIndex) !== undefined ||
   rowModel.newRow?.index === viewIndex;
 
-const isFilledCell = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
+export const isFilledCell = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
 
 // 追加(見直し): ハンドルを出せる元の範囲か。合成列(行ドラッグの掴み手 / 展開トグル等)だけ、またはラベル行 /
 //   グループ行だけの範囲は埋める値が無いため出しません(点線は出るのに何も書かれなかった)。

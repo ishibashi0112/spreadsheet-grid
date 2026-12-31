@@ -244,6 +244,42 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
 });
 
 describe('画面で書けるメモ(cellNotes)', () => {
+  it('検査のメッセージと列のメモがあるセルでは、Shift+F2 のメモの画面にその文も出す(2.12.0)', async () => {
+    const infos: Record<string, (string | null | undefined)[]> = { react: [], solid: [] };
+    await expectParity({
+      features: ['cellNotes'],
+      props: () => ({
+        rows,
+        columns: columns.map((column) =>
+          column.key === 'qty' ? { ...column, cellNote: () => '列のメモ', validate: () => '多すぎます' } : column,
+        ),
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 320,
+        cellNotes: [{ rowKey: 1, columnKey: 'qty', text: '確認中' }],
+        onCellNotesChange: () => {},
+      }),
+      steps: async (ctx) => {
+        for (const [row, column] of [
+          [0, 'qty'],
+          [1, 'name'],
+        ] as const) {
+          await select(ctx, row, column);
+          await ctx.act(() => {
+            fireEvent.keyDown(ctx.shell(), { key: 'F2', shiftKey: true });
+          }, 60);
+          ctx.snapshot(`${row} 行目の ${column}`);
+          infos[ctx.framework].push(document.querySelector('.ssg-note-editor-info')?.textContent);
+          await ctx.act(() => {
+            fireEvent.keyDown(editorInput(ctx), { key: 'Escape' });
+          }, 60);
+        }
+      },
+    });
+    expect(infos.react).toEqual(['多すぎます\n列のメモ', undefined]);
+    expect(infos.solid).toEqual(infos.react);
+  }, 30_000);
+
   it('印とツールチップ・Shift+F2・保存・取り消し・右クリックの追加 / 編集 / 削除・openCellNote・エクスポート', async () => {
     let pending: Note[] | null = null;
     const onCellNotesChange = (next: Note[]) => {

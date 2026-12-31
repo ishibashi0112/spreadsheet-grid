@@ -26,6 +26,7 @@ import {
 import { isSetValueSelected, type ColumnFilterSetSelection } from '../logic/setFilterSelection';
 import {
   DEFAULT_NUMBER_FILTER_DRAFT,
+  hasUnreadableNumberFilterValue,
   type NumberFilterConditionDraft,
 } from '../logic/numberFilterCondition';
 import {
@@ -597,6 +598,14 @@ export const createFilterPopoverCommands = <T extends object,>(): FilterPopoverC
       return;
     }
     const filterType = openedFilterType ?? 'text';
+    // 追加(2.12.0 / WCAG 3.3.1): 数として読めない欄があるときは閉じません(条件が黙って消えていた。理由は欄の下に文字で出る)。
+    if (
+      (filterType === 'number' || filterType === 'numberSet') &&
+      (hasUnreadableNumberFilterValue(filterPopoverState.numberDraft) ||
+        hasUnreadableNumberFilterValue(filterPopoverState.second?.number))
+    ) {
+      return;
+    }
     if (filterType === 'set' || filterType === 'numberSet' || filterType === 'textSet' || filterType === 'dateSet') {
       closeColumnFilterPopover();
       return;

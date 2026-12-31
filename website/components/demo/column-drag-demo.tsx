@@ -108,6 +108,12 @@ export function ColumnDragDemo() {
         columnDragMotion={dragMotion}
       />
       <p className="text-sm text-fd-muted-foreground">
+        {t(
+          '引かずに動かすとき: セルを選んで Alt+Shift+← / →(Mac は Option)、または列見出しの ⋮ のメニューの「左へ移動」「右へ移動」',
+          'Without dragging: select a cell and press Alt+Shift+← / → (Option on Mac), or choose “Move left” / “Move right” in the ⋮ menu of the column header',
+        )}
+      </p>
+      <p className="text-sm text-fd-muted-foreground">
         {t('現在の列順:', 'Current column order:')}{' '}
         {columns
           .map((column) => (column.pinned ? `${column.title}(${column.pinned === 'left' ? t('左固定', 'pinned left') : t('右固定', 'pinned right')})` : column.title))

@@ -6,6 +6,11 @@ import { For, Show, createMemo } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import {
   formatTotalRowCellText,
   resolveTotalRowCaption,
   type TotalRowCells,
@@ -28,6 +33,8 @@ type GridTotalRowProps<T extends object> = {
   label: string;
   labelColumnKey: string | null;
   ariaRowIndex: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   renderCell: ((ctx: TotalRowCellContext<T>) => JSX.Element) | undefined;
   rowClassName: string | undefined;
   rowStyle: JSX.CSSProperties | undefined;
@@ -44,7 +51,7 @@ export function GridTotalRow<T extends object>(props: GridTotalRowProps<T>) {
   const rowHeaderText = () => (props.labelColumnKey === null ? props.label : '');
   const rowHeaderIsCell = () => props.ownsRowHeader && rowHeaderText() !== '';
   // 見えるセルが無いペインの行は支援技術から隠す。
-  const hasCells = () => rowHeaderIsCell() || props.entries.length > 0;
+  const hasCells = () => rowHeaderIsCell() || props.entries.length > 0 || props.pane === 'center';
   return (
     <>
       <div aria-hidden="true" style={{ height: px(props.bodyHeight) }} />
@@ -53,6 +60,7 @@ export function GridTotalRow<T extends object>(props: GridTotalRowProps<T>) {
         data-ssg-total-row=""
         role="row"
         aria-rowindex={props.ariaRowIndex}
+        aria-owns={resolvePaneRowOwns(props.ariaStitch, props.pane, props.ariaRowIndex, props.entries)}
         aria-hidden={hasCells() ? undefined : 'true'}
         class={['ssg-total-row', props.slots.totalRow?.className, props.rowClassName]}
         onPointerEnter={() => props.onPointerEnter()}
@@ -66,6 +74,7 @@ export function GridTotalRow<T extends object>(props: GridTotalRowProps<T>) {
         <Show when={props.ownsRowHeader}>
           <div
             role={rowHeaderIsCell() ? 'rowheader' : undefined}
+            id={rowHeaderIsCell() ? resolveGridCellDomId(props.ariaStitch.gridDomId, props.ariaRowIndex, 1) : undefined}
             aria-colindex={rowHeaderIsCell() ? 1 : undefined}
             aria-hidden={rowHeaderIsCell() ? undefined : 'true'}
             class={['ssg-header-cell', 'ssg-row-header-cell', 'ssg-total-row-header', props.slots.rowHeaderCell?.className]}
@@ -119,6 +128,7 @@ export function GridTotalRow<T extends object>(props: GridTotalRowProps<T>) {
               <div
                 // 見出しを出したセルは行見出し(上)。
                 role={isLabelCell() && !cell() && props.label !== '' ? 'rowheader' : 'gridcell'}
+                id={resolveGridCellDomId(props.ariaStitch.gridDomId, props.ariaRowIndex, entry().logicalIndex + 2)}
                 aria-colindex={entry().logicalIndex + 2}
                 data-ssg-col-key={unbound().key}
                 class={[

@@ -58,7 +58,7 @@ Notes are an array of `{ rowKey, columnKey, text, readOnly? }` and attach to cel
 | Action | What happens |
 | --- | --- |
 | Right-click "Add note" / "Edit note" | Opens the note editor (`enableContextMenu="standard"`, or `'note'` in `getContextMenuItems`) |
-| `Shift+F2` | Opens the note editor for the active cell (keys typed before it opens go into the note too) |
+| `Shift+F2` | Opens the note editor for the active cell (keys typed before it opens go into the note too). If the cell has an error, a value before a change or cut-off text, that text is shown above the input (since 2.12.0) |
 | The handle's `openCellNote(viewRowIndex?, colIndex?)` | Opens the note editor for the given cell (the active cell when omitted) and moves the active cell there. Returns `true` when it opened (`false` for cells that can't have notes, cells without a note in a view-only table, while editing, and serverSide rows not loaded yet) |
 | `Enter` | Line break |
 | `Ctrl+Enter` (`⌘+Enter` on a Mac) / "保存" (Save) | Saves and closes |
@@ -130,6 +130,8 @@ const columns: GridColumn<Task>[] = [
   },
 ];
 ```
+
+The text appears when you hover the cell or press `Shift+F2` on the active cell (`Shift+F2` since 2.12.0; `Escape` or moving closes it). Screen readers get it as the cell's description (`aria-description`).
 
 See the [API reference](/en/docs/api/column#cell-notes-cellnote) for details.
 

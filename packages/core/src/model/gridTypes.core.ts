@@ -616,7 +616,8 @@ export type GridMenuKind = 'cell' | 'column';
  * 組み込みの項目の名前(メニューの項目の `name`)。右クリックのメニューは標準の項目の名前(`'cut'` / `'copy'` / … /
  * `'revertChanges'`。メモを消す項目は `'noteDelete'`)、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` /
  * `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pin'`(中に `'pinNone'` / `'pinLeft'` / `'pinRight'`)/
- * `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`。`getContextMenuItems` で足した項目には無い。
+ * `'moveLeft'` / `'moveRight'` / `'moveGroupLeft'` / `'moveGroupRight'` / `'columnWidth'` / `'autosize'` / `'autosizeAll'` /
+ * `'columns'` / `'resetColumns'` / `'columnGroup'`。`getContextMenuItems` で足した項目には無い。
  */
 export type GridMenuItemName =
   | Exclude<GridContextMenuItemName, 'separator'>
@@ -634,7 +635,12 @@ export type GridMenuItemName =
   | 'autosizeAll'
   | 'columns'
   | 'resetColumns'
-  | 'columnGroup';
+  | 'columnGroup'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'moveGroupLeft'
+  | 'moveGroupRight'
+  | 'columnWidth';
 /** メニューの押せる項目。 */
 export type GridMenuActionItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
   kind: 'action';
@@ -3166,6 +3172,10 @@ export type GridLocaleText = {
   rowCount: GridLocaleTextTemplate<{ shown: number; total: number }>;
   /** 列の件数。`{shown}` = 表示中の列数、`{total}` = 全部の列数。既定 `列 {shown} / {total}`、英語 `Columns {shown} of {total}`。 */
   columnCount: GridLocaleTextTemplate<{ shown: number; total: number }>;
+  /** 絞り込みを変えた後に読み上げる結果の行の数(画面には出ない)。すべての行が出ているときと serverSide の表。2.12.0 から。既定 `{rows} 行を表示しています`、英語 `Showing {rows} rows`。 */
+  rowsShown: GridLocaleTextTemplate<{ rows: number; total: number }>;
+  /** 同じく、隠れている行があるとき。並び替えを変えた後は `sortSummary` を読み上げる。2.12.0 から。既定 `{total} 行のうち {rows} 行を表示しています`、英語 `Showing {rows} of {total} rows`。 */
+  rowsFiltered: GridLocaleTextTemplate<{ rows: number; total: number }>;
   /** 絞り込みの要約。`{value}` は `none` / `filterGlobal` / `filterColumns`(両方なら ` + ` でつなぐ)。既定 `絞り込み: {value}`、英語 `Filter: {value}`。 */
   filterSummary: GridLocaleTextTemplate<{ value: string }>;
   /** 検索欄の文字(`{text}`。長いと 16 文字で切る)。既定 `「{text}」`、英語 `"{text}"`。 */
@@ -3240,6 +3250,14 @@ export type GridLocaleText = {
   selectAllRows: string;
   /** 行のチェックボックスの読み上げの名前(`{row}` = 行番号)。既定 `行 {row} を選択`、英語 `Select row {row}`。 */
   selectRow: GridLocaleTextTemplate<{ row: number }>;
+  /** 行のチェックをキー(行を選んで `Space`)で付けた後の読み上げ(`{count}` = チェックした行の数。2.12.0 から)。既定 `チェックを付けました(チェックした行 {count})`、英語 `Checked (rows checked: {count})`。 */
+  rowsChecked: GridLocaleTextTemplate<{ count: number }>;
+  /** 行のチェックをキーで外した後の読み上げ(`{count}` = チェックした行の数。2.12.0 から)。既定 `チェックを外しました(チェックした行 {count})`、英語 `Unchecked (rows checked: {count})`。 */
+  rowsUnchecked: GridLocaleTextTemplate<{ count: number }>;
+  /** チェックボックスの列(`editor: { type: 'checkbox' }`)の、チェックの付いたセルの読み上げ(2.12.0 から)。既定 `チェックあり`、英語 `Checked`。 */
+  checkboxOn: string;
+  /** チェックボックスの列の、チェックの付いていないセルの読み上げ(2.12.0 から)。既定 `チェックなし`、英語 `Not checked`。 */
+  checkboxOff: string;
   /** 見出しの並び替えの印のツールチップ。既定 `昇順で並び替え中`、英語 `Sorted ascending`。 */
   sortedAscending: string;
   /** 見出しの並び替えの印のツールチップ。既定 `降順で並び替え中`、英語 `Sorted descending`。 */
@@ -3264,6 +3282,8 @@ export type GridLocaleText = {
   collapseGroup: GridLocaleTextTemplate<{ group: string }>;
   /** グループ行の件数(`{count}` は桁区切りした文字)。既定 `({count}件)`、英語は数で変わる(関数)。 */
   groupRowCount: GridLocaleTextTemplate<{ count: string }>;
+  /** グループ行の深さの読み上げ(2 段目から。`{level}` は 1 から数えた深さ)。既定 `{level} 階層目`、英語 `level {level}`。 */
+  groupRowLevel: GridLocaleTextTemplate<{ level: number }>;
   /** セルのエディタの読み上げの名前。既定 `{column} を編集`、英語 `Edit {column}`。 */
   editCell: GridLocaleTextTemplate<{ column: string }>;
   /** `imeDirectInput` の入力受けの読み上げの名前。既定 `セルへの入力`、英語 `Cell input`。 */
@@ -3280,6 +3300,10 @@ export type GridLocaleText = {
   dragRowDisabledRemoved: string;
   /** 行を動かしているときの影の文字(先頭の列が空のとき)。既定 `行 {row}`、英語 `Row {row}`。 */
   dragRowLabel: GridLocaleTextTemplate<{ row: number }>;
+  /** 右クリックのメニューか `Alt+Shift+↑` / `↓` で行を動かしたときに読み上げる文。既定 `{row} を {position} 行目へ動かしました`、英語 `Moved {row} to row {position}`。2.12.0 から。 */
+  rowMoved: GridLocaleTextTemplate<{ row: string; position: number }>;
+  /** その先へ動かせないときに読み上げる文。既定 `これより先へは動かせません`、英語 `Can't move any further`。2.12.0 から。 */
+  rowMoveBlocked: string;
   /** スクロールの吹き出しの行番号(`{row}` は桁区切りした文字)。既定 `行 {row}`、英語 `Row {row}`。 */
   scrollHintRow: GridLocaleTextTemplate<{ row: string }>;
   /** スクロールバーの溝を指したときの行番号。既定 `行 {row} へ`、英語 `Go to row {row}`。 */
@@ -3313,6 +3337,30 @@ export type GridLocaleText = {
   menuPinRight: string;
   /** `onColumnsChange` が無いときの固定のツールチップ。既定 `この表では列の固定を変えられません`、英語 `Pinning can't be changed in this grid.`。 */
   menuPinUnavailable: string;
+  /** 列メニューの、列を 1 つ左へ動かす項目。既定 `左へ移動`、英語 `Move left`。 */
+  menuMoveLeft: string;
+  /** 列メニューの、列を 1 つ右へ動かす項目。既定 `右へ移動`、英語 `Move right`。 */
+  menuMoveRight: string;
+  /** 列メニューの、列のグループごと左へ動かす項目。既定 `{group} を左へ移動`、英語 `Move {group} left`。 */
+  menuMoveGroupLeft: GridLocaleTextTemplate<{ group: string }>;
+  /** 列メニューの、列のグループごと右へ動かす項目。既定 `{group} を右へ移動`、英語 `Move {group} right`。 */
+  menuMoveGroupRight: GridLocaleTextTemplate<{ group: string }>;
+  /** 列メニューの、幅を打つ欄を開く項目。既定 `列の幅…`、英語 `Column width…`。 */
+  menuColumnWidth: string;
+  /** 幅を打つ欄の見出しと、欄の名前。既定 `{column} の幅`、英語 `Width of {column}`。 */
+  columnWidthTitle: GridLocaleTextTemplate<{ column: string }>;
+  /** 幅を打つ欄の − ボタンの名前。既定 `狭くする`、英語 `Narrower`。 */
+  columnWidthNarrower: string;
+  /** 幅を打つ欄の ＋ ボタンの名前。既定 `広くする`、英語 `Wider`。 */
+  columnWidthWider: string;
+  /** 幅を打つ欄を閉じるボタン。既定 `決定`、英語 `Done`。 */
+  columnWidthDone: string;
+  /** − ＋ ボタンで幅を変えたときに読み上げる文。既定 `{column} の幅 {width} ピクセル`、英語 `{column} width {width} pixels`。 */
+  columnWidthChanged: GridLocaleTextTemplate<{ column: string; width: number }>;
+  /** 列メニューか `Alt+Shift+←` / `→` で列を動かしたときに読み上げる文。既定 `{column} を {position} 列目へ動かしました`、英語 `Moved {column} to column {position}`。 */
+  columnMoved: GridLocaleTextTemplate<{ column: string; position: number }>;
+  /** その先へ動かせないときに読み上げる文。既定 `これより先へは動かせません`、英語 `Can't move any further`。 */
+  columnMoveBlocked: string;
   /** 列メニューの幅の自動調整。既定 `この列の幅を自動調整`、英語 `Autosize this column`。 */
   menuAutosize: string;
   /** 列メニューのすべての列の幅の自動調整。既定 `すべての列の幅を自動調整`、英語 `Autosize all columns`。 */
@@ -3334,6 +3382,7 @@ export type GridLocaleText = {
   toolPanelColumns: string;
   /** ツールパネル(ダイアログ)の読み上げの名前(1.1.0 から)。既定 `ツールパネル`、英語 `Tool panel`。 */
   toolPanelLabel: string;
+  toolPanelMove: string;
   /** 列のタブの見出し。既定 `左固定`、英語 `Pinned left`。 */
   columnsPinnedLeft: string;
   /** 列のタブの見出し。既定 `固定なし`、英語 `Not pinned`。 */
@@ -3358,6 +3407,7 @@ export type GridLocaleText = {
   columnsToggleGroup: GridLocaleTextTemplate<{ group: string }>;
   /** 列のタブのグループに入っている列のつまみのツールチップ。既定 `ドラッグして並べ替え(同じグループ内のみ)`、英語 `Drag to reorder (within the same group)`。 */
   columnsDragWithinGroup: string;
+  columnsMoved: GridLocaleTextTemplate<{ column: string; position: number }>;
   /** グループ化している列の名前(列のタブ、フィルターを足す列の一覧)。既定 `{column}(グループ化中)`、英語 `{column} (grouped)`。 */
   groupedColumnTitle: GridLocaleTextTemplate<{ column: string }>;
   /** 列のタブの検索欄。既定 `検索...`、英語 `Search…`。 */
@@ -3384,8 +3434,10 @@ export type GridLocaleText = {
   addFilterNone: string;
   /** 並び替えのタブで並び替えが無いとき。既定 `並び替えは設定されていません`、英語 `No sorting`。 */
   sortPanelEmpty: string;
-  /** 並び替えのタブのつまみのツールチップ。既定 `ドラッグして優先順位を変更`、英語 `Drag to change the priority`。 */
+  /** 並び替えのタブのつまみのツールチップ。既定 `ドラッグか ↑ / ↓ で優先順位を変更`、英語 `Drag or press ↑ / ↓ to change the priority`。 */
   sortPanelDrag: string;
+  /** 並び替えのタブのつまみを `↑` / `↓` で動かしたときに読み上げる文。既定 `{column} を優先順位 {priority} へ動かしました`、英語 `Moved {column} to priority {priority}`。 */
+  sortPanelMoved: GridLocaleTextTemplate<{ column: string; priority: number }>;
   /** 並び替えが無効のときのツールチップ。既定 `並び替えが無効です`、英語 `Sorting is turned off`。 */
   sortPanelDisabled: string;
   /** 並び替えのレベルが 1 つのときのつまみのツールチップ。既定 `レベルが 2 件以上のとき並べ替えできます`、英語 `Add a second level to reorder`。 */
@@ -3398,6 +3450,7 @@ export type GridLocaleText = {
   sortPanelDescending: string;
   /** 並び替えのタブの降順のボタンに見せる文字(前に ↓ が付く)。既定 `降順`、英語 `Desc`。 */
   sortPanelDescendingShort: string;
+  sortPanelColumn: GridLocaleTextTemplate<{ priority: number }>;
   /** 並び替えのレベルの ×。既定 `このレベルを削除`、英語 `Remove this level`。 */
   sortPanelRemove: string;
   /** 足せる列が無いときのツールチップ。既定 `すべての列が並び替えに使われています`、英語 `All columns are already used`。 */
@@ -3779,6 +3832,8 @@ export type GridLocaleText = {
   collapseTreeRow: GridLocaleTextTemplate<{ row: string }>;
   /** 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号)。既定 `行 {row}`、英語 `Row {row}`。 */
   treeRowNumber: GridLocaleTextTemplate<{ row: number }>;
+  /** 同上の行の深さの読み上げ(2 段目から。`{level}` は 1 から数えた深さ)。既定 `{level} 階層目`、英語 `level {level}`。 */
+  treeRowLevel: GridLocaleTextTemplate<{ level: number }>;
   /** 入力行(`newRow`)の空の行に出す文字(`newRow.placeholder` を渡せばそちら)。最初の編集できる列に出す。既定 `ここに入力して行を追加`、英語 `Type here to add a row`。 */
   newRowPlaceholder: string;
   /** 同上の行番号の読み上げの名前(印は ＊)。既定 `新しい行`、英語 `New row`。 */
@@ -3827,12 +3882,28 @@ export type GridLocaleText = {
   contextMenuInsertRowBelow: string;
   /** 同上(2 行以上)。既定 `下に {count} 行を挿入`、英語 `Insert {count} rows below`。 */
   contextMenuInsertRowsBelow: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の「行を上へ動かす」。既定 `行を上へ動かす`、英語 `Move row up`。2.12.0 から。 */
+  contextMenuMoveRowUp: string;
+  /** 同上の「行を下へ動かす」。既定 `行を下へ動かす`、英語 `Move row down`。2.12.0 から。 */
+  contextMenuMoveRowDown: string;
   /** 同上の「行を削除」(1 行)。既定 `行を削除`、英語 `Delete row`。 */
   contextMenuDeleteRow: string;
   /** 同上(2 行以上)。既定 `{count} 行を削除`、英語 `Delete {count} rows`。 */
   contextMenuDeleteRows: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の「内容を消す」。既定 `内容を消す`、英語 `Clear contents`。 */
   contextMenuClearContents: string;
+  /** 同上の「ここから範囲を選ぶ」。既定 `ここから範囲を選ぶ`、英語 `Select a range from here`。2.12.0 から。 */
+  contextMenuSelectRange: string;
+  /** 同上を選んだ後に、セルの近くに出す案内。既定 `範囲の終わりのセルを押してください(Esc でやめる)`、英語 `Press the last cell of the range (Esc to cancel)`。2.12.0 から。 */
+  selectRangeHint: string;
+  /** 同上の「連続データで埋める」(埋める値を先に見せられないとき)。既定 `連続データで埋める`、英語 `Fill series`。2.12.0 から。 */
+  contextMenuFillSeries: string;
+  /** 同上の「連続データで埋める」(`{first}` と `{second}` は最初に入る 2 つの値)。既定 `連続データで埋める({first}、{second}、…)`、英語 `Fill series ({first}, {second}, …)`。2.12.0 から。 */
+  contextMenuFillSeriesPreview: GridLocaleTextTemplate<{ first: string; second: string }>;
+  /** 同上の「コピーで埋める」。既定 `コピーで埋める`、英語 `Fill by copying`。2.12.0 から。 */
+  contextMenuFillCopy: string;
+  /** 右クリックのメニューから範囲を埋めたときに読み上げる文。既定 `{count} 個のセルを埋めました`、英語 `Filled {count} cells`。2.12.0 から。 */
+  cellsFilled: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の「メモを追加」(メモが無いセル)。既定 `メモを追加`、英語 `Add note`。 */
   contextMenuAddNote: string;
   /** 同上の「メモを編集」。既定 `メモを編集`、英語 `Edit note`。 */
@@ -3873,6 +3944,8 @@ export type GridLocaleText = {
   cutMultipleRangesUnavailable: string;
   /** 同上で、1 つのセルでないものを貼り付けたときの案内。既定 `複数の範囲には 1 つのセルだけ貼り付けられます`、英語 `Only a single cell can be pasted into multiple ranges`。 */
   pasteMultipleRangesUnavailable: string;
+  /** 同上で、`Shift+F8` で範囲を足し始めたときにセルの近くに出す案内。既定 `範囲を足します。矢印で移り、Shift+矢印で広げます(Esc でやめる)`、英語 `Adding a range: move with the arrow keys, extend with Shift+arrow (Esc to cancel)`。2.12.0 から。 */
+  addRangeHint: string;
   /** 行単位の編集(`editMode: 'row'`。1.20.0 から)の行の下の帯の「保存」のボタン。既定 `保存`、英語 `Save`。 */
   rowEditSave: string;
   /** 同上の「取消」のボタン。既定 `取消`、英語 `Cancel`。 */
@@ -4469,8 +4542,13 @@ export type GridContextMenuItemName =
   | 'paste'
   | 'insertRowAbove'
   | 'insertRowBelow'
+  | 'moveRowUp'
+  | 'moveRowDown'
   | 'deleteRows'
   | 'clearContents'
+  | 'selectRangeFromHere'
+  | 'fillSeries'
+  | 'fillCopy'
   | 'note'
   | 'filterByValue'
   | 'sortAscending'
@@ -6747,8 +6825,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * **セル内検索**。`true` でグリッド右上の検索バー(`.ssg-find-bar`)と
    * `Ctrl/Cmd+F`(グリッドにフォーカスがあるときだけ横取り)が有効になる。表示文字列(`valueFormatter`
    * 適用後)への部分一致で、ヒットをすべて `<mark class="ssg-find-mark">` で強調し、`Enter` / `↓`
-   * で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる。
-   * 行は消さない(絞り込みのフィルターとは別)。`FindOptions` =
+   * で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる(2.12.0
+   * から、表のセルにフォーカスがあるときも)。行は消さない(絞り込みのフィルターとは別)。
+   * `FindOptions` =
    * `{ shortcut?: boolean(既定 true。false でブラウザ標準の検索に譲る), caseSensitive?: boolean(既定 false), replace?: boolean(既定 false。true で置換の段と `Ctrl+H`。1.12.0 から。「検索と置換」節) }`。
    * 走査は時間分割(1 チャンク 10ms)で入力を止めない。SSRM はロード済み範囲だけが対象。ヒットは 10,
    * 000 件で打ち切り(件数に `+`)。詳細は「セル内検索」節。
@@ -7036,7 +7115,8 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * チェックボックス行選択の有効化(マスタースイッチ)。`true` で行ヘッダ(行NO)
    * ガターが行選択のヒット領域になり、Excel 風のガター起点セル範囲選択は
    * off(ボディ側セルのドラッグ範囲選択は不変)。判定は O(1)・全選択は除外集合でキーを列挙しない(1M
-   * 行でも一定コスト)。
+   * 行でも一定コスト)。キーでは `Shift+Space` で行を選んで `Space`(2.12.0 から。
+   * 「キーボードショートカット」)。
    *
    * @defaultValue `false`
    */
@@ -7472,7 +7552,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
   //             onColumnsChange が指定されている場合にのみ反映されます
   //             (未指定時はメニュー項目が無効表示になります)。
   /**
-   * 列メニュー(⋮ + ヘッダー右クリック)。
+   * 列メニュー(⋮ + ヘッダー右クリック。アクティブセルの `Alt+↓` でも開く)。
+   * 並べ替え・絞り込み・固定のほか、引かずに列を動かす「左へ移動」「右へ移動」と、
+   * 幅を打つ「列の幅…」も入る(2.12.0 から)。
    *
    * @defaultValue `true`
    */
@@ -7841,7 +7923,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * 回で埋める前へ)。ハンドルのダブルクリックで隣の列に値が続くところまで下へ埋める。
    * 書き込みは貼り付けと同じ規則(編集できないセル・`validate` の reject は飛ばす / undo の対象)。
    * `readOnly` や書き込み先が無い(`onRowsChange` も `dataSource.updateRows` も無い)ときは出さない。
-   * `true` で既定、オブジェクトで `{ getFillValue? }`。詳細は「フィルハンドル」節。
+   * 引かずに埋めるときは、右クリックの標準の項目「連続データで埋める」「コピーで埋める」
+   * (`enableContextMenu="standard"`。2.12.0 から)。`true` で既定、オブジェクトで
+   * `{ getFillValue? }`。詳細は「フィルハンドル」節。
    *
    * @defaultValue —(無効)
    */
@@ -7892,7 +7976,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * `onRowsChange` へ移動後の**新配列**を渡し(履歴ラッパ経由 = undo/redo 対象)、続けて `onRowMove`
    * を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 /
    * `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 +
-   * 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」
+   * 理由ツールチップにして操作を無効化する(列は残る)。引かずに動かすときは、アクティブセルの
+   * `Alt+Shift+↑` / `↓` か、右クリックの標準の項目「行を上へ動かす」「行を下へ動かす」(2.12.0
+   * から)。詳細は「行ドラッグ並び替え」
    * 節と[ガイド](https://spreadsheet-grid.dev/docs/guides/row-drag)。
    *
    * @defaultValue `false`
@@ -7936,7 +8022,7 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * `false` のあいだは `getContextMenuItems` を渡しても発火せず、
    * 右クリックはブラウザ標準メニューのまま。`true` は `getContextMenuItems`
    * が返した項目のメニュー。`'standard'` は `getContextMenuItems`
-   * が無くても標準の項目(切り取り・コピー・貼り付け・行の挿入と削除・内容を消す・メモ・値で絞り込む・並び替え・変更の取り消し)
+   * が無くても標準の項目(切り取り・コピー・貼り付け・行の挿入と移動と削除・内容を消す・空のセルを埋める・メモ・値で絞り込む・並び替え・変更の取り消し)
    * のメニューを出す(1.18.0 から。`getContextMenuItems` があればその項目。`/lite` では
    * `standardContextMenuFeature` も要る)。詳細は「コンテキストメニュー」節。
    *

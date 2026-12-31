@@ -35,6 +35,9 @@ export type NoteEditorTarget = {
   original: string;
   // 見出しに添えるセルの番地(「B12」など)。読み上げの名前に使います。
   cellLabel: string;
+  // 追加(2.12.0 / アクセシビリティ): セルのツールチップの、メモのほかの文(検査のメッセージ・変更前の値・切れている文字の全文)。
+  //   Shift+F2 でこの画面が開く表では、キーでツールチップを出せないので、ここに出します(WCAG 2.1.1)。
+  cellInfo?: string | undefined;
 };
 
 export type NoteEditorLayout = {

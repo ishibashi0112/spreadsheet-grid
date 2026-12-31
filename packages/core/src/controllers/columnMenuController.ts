@@ -23,6 +23,7 @@ import {
   restoreGridFocus,
   type ReadonlyElementRef,
 } from './popoverSupport';
+import { resolveFocusWrapTarget } from '../logic/focusCycle';
 import { getActiveElement } from '../utils/shadowDom';
 
 export type ColumnMenuLayout = {
@@ -35,6 +36,8 @@ export type ColumnMenuLayout = {
 export type ColumnMenuSnapshot = {
   columnKey: string | null;
   layout: ColumnMenuLayout | null;
+  // 追加(2.12.0 / アクセシビリティ): 「列の幅…」を選んだ後の、幅を打つ欄を出しているか(項目の代わりに出す)。
+  widthOpen?: boolean | undefined;
 };
 
 export type ColumnMenuControllerArgs<T extends object> = {
@@ -75,6 +78,9 @@ export type ColumnMenuController<T extends object> = {
   // 追加(別視点のレビュー): キーボード(アクティブセルの Alt+↓)で開きます。anchor は列の見出しのセル(その下に出す)。
   //   開いた後に先頭の項目へフォーカスを移します。
   openFromKeyboard: (column: GridColumn<T>, anchor: HTMLElement) => void;
+  // 追加(2.12.0 / アクセシビリティ): 開いているメニューの中身を、幅を打つ欄に替えます(その間は表がスクロールしても閉じも
+  //   動きもしない = 幅を変えるたびに ⋮ ボタンについて動くと、続けて押せないため)。Escape は onCancel を呼んでから閉じます。
+  openWidth: (onCancel: () => void) => void;
   close: () => void;
   dispose: () => void;
 };
@@ -101,8 +107,11 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
   // 追加(別視点のレビュー): キーボードで開いたとき、開いた後(実高を測る rAF)に先頭の項目へフォーカスを移す印。
   let focusFirstItem = false;
   let anchorPoint: { x: number; y: number } | null = null;
-  let touchPendingAnchor: HTMLButtonElement | null = null;
+  // ⋮ ボタンの押下(pointerdown)の控え。開くのは続く click で、この押下で閉じたときはその click で開き直しません。
+  let pressed: { button: HTMLButtonElement; closed: boolean } | null = null;
   let measureFrame: number | null = null;
+  // 幅を打つ欄を出している間だけ持つ、Escape で幅を戻す関数。
+  let cancelWidth: (() => void) | null = null;
 
   const setLayout = (next: ColumnMenuLayout | null) => {
     const current = store.getSnapshot();
@@ -129,6 +138,7 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     }
     resizeWatch.disconnect();
     bindings.detach();
+    cancelWidth = null;
     store.setSnapshot({ columnKey: null, layout: null });
   };
 
@@ -204,7 +214,7 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     onScroll: (event) => {
       // 変更(1.1.0 の確かめ直しの見直し): メニュー自身のスクロール(画面に収まらないときのホイール / ↓ / 項目の下に開いた
       //   「列の固定」の小メニューを見せるスクロール)では閉じも動きもしません(右クリックで開いたメニューが閉じていた)。
-      if (event.target instanceof Node && panelRef.current?.contains(event.target)) {
+      if (cancelWidth !== null || (event.target instanceof Node && panelRef.current?.contains(event.target))) {
         return;
       }
       if (anchorPoint) {
@@ -227,7 +237,19 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     onKeyDown: (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        cancelWidth?.();
         close();
+        return;
+      }
+      if (cancelWidth !== null) {
+        // 幅を打つ欄の間は項目の移動をせず、Tab を欄とボタンの中で回します。
+        const box = panelRef.current;
+        const target =
+          event.key === 'Tab' && box !== null ? resolveFocusWrapTarget(box, getActiveElement(box), event.shiftKey) : null;
+        if (target !== null) {
+          event.preventDefault();
+          target.focus();
+        }
         return;
       }
       // 追加(別視点のレビュー): ↓ / ↑ / Home / End で項目を移る(Enter / Space で実行。右クリックメニューと同じ)。
@@ -250,7 +272,8 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
 
   // 状態を立てて配置し、rAF で実高を再測定、リスナーを付けます(旧 open 系 + effect に相当)。
   const openInternal = (columnKey: string) => {
-    store.setSnapshot({ ...store.getSnapshot(), columnKey });
+    cancelWidth = null;
+    store.setSnapshot({ ...store.getSnapshot(), columnKey, widthOpen: false });
     updateLayout();
     if (measureFrame !== null) {
       cancelAnimationFrame(measureFrame);
@@ -292,29 +315,28 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       return;
     }
     const button = event.currentTarget;
-    if (store.getSnapshot().columnKey === column.key && anchorButton === button) {
+    const isOpenHere = store.getSnapshot().columnKey === column.key && anchorButton === button;
+    // 変更(2.12.0 / アクセシビリティ、WCAG 2.5.2): マウスでも押した瞬間には開かず、離したとき(click)に開きます(タッチは前から)。
+    //   押したまま外へずらして離せば、開かずにやめられます。
+    pressed = { button, closed: isOpenHere };
+    if (isOpenHere) {
       close();
-      return;
     }
-    if (event.pointerType === 'touch') {
-      touchPendingAnchor = button;
-      return;
-    }
-    openAtButton(column, button);
   };
 
   const openFromButtonClick = (column: GridColumn<T>, event: MenuButtonClickEvent) => {
-    const pending = touchPendingAnchor;
-    touchPendingAnchor = null;
-    // 変更(別視点のレビュー): ポインタの押下を伴わない click(支援技術の仮想カーソルなど。detail が 0)でも開きます
-    //   (これまではタッチの押下の後の click だけで開き、キーボード / 支援技術からは開けなかった)。
-    const fromKeyboard = pending === null && event.detail === 0;
-    if (!args?.enableColumnMenu || (pending !== event.currentTarget && !fromKeyboard)) {
+    // detail が 0 の click(支援技術・キーボード)は、押した控えを使いません(閉じるために押し、ボタンの外で離した控えが残っていると、
+    //   次の 1 回を無視していた)。
+    const press = pressed?.button === event.currentTarget && event.detail !== 0 ? pressed : null;
+    pressed = null;
+    if (!args?.enableColumnMenu || press?.closed) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    openAtButton(column, event.currentTarget, fromKeyboard);
+    // 変更(別視点のレビュー): ポインタの押下を伴わない click(支援技術の仮想カーソル・キーボードなど。detail が 0)では、開いた後に
+    //   先頭の項目へフォーカスを移します。
+    openAtButton(column, event.currentTarget, press === null && event.detail === 0);
   };
 
   const openFromContextMenu = (column: GridColumn<T>, event: MenuContextEvent) => {
@@ -336,6 +358,25 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     }
   };
 
+  const openWidth = (onCancel: () => void) => {
+    const snapshot = store.getSnapshot();
+    if (snapshot.columnKey === null) {
+      return;
+    }
+    cancelWidth = onCancel;
+    store.setSnapshot({ ...snapshot, widthOpen: true });
+    // 描き替わった後(次のフレーム)に高さを測り直し、欄にフォーカスを移します。
+    requestAnimationFrame(() => {
+      if (cancelWidth !== onCancel) {
+        return;
+      }
+      updateLayout();
+      const input = panelRef.current?.querySelector('input');
+      input?.focus({ preventScroll: true });
+      input?.select();
+    });
+  };
+
   return {
     update: (next) => {
       args = next;
@@ -351,6 +392,7 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
     openFromButtonClick,
     openFromContextMenu,
     openFromKeyboard,
+    openWidth,
     close,
     dispose: () => {
       if (measureFrame !== null) {

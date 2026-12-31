@@ -102,6 +102,38 @@ describe('F-2: セル内検索(find)', () => {
     expect(marks(container)).toEqual([{ text: 'gam', current: true, row: '3' }]);
   });
 
+  // 追加(2.12.0 / WCAG 2.4.11): 浮いた検索バーがアクティブセルを隠していることがあるので、表にいるまま閉じられる。
+  it('表にフォーカスがあるときの Esc は、範囲の選択を外した後で検索バーを閉じ、ダイアログまでは閉じない', async () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(<SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} rowKeyGetter={(r) => r.id} find />);
+    const root = container.querySelector('.ssg-root') as HTMLElement;
+    const pressEscape = () => {
+      let notPrevented = true;
+      act(() => {
+        notPrevented = fireEvent.keyDown(container.querySelector('.ssg-shell') as HTMLElement, { key: 'Escape' });
+      });
+      return notPrevented;
+    };
+    await act(async () => {
+      ref.current?.openFind('alpha');
+    });
+    await flushScan();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } });
+    });
+    expect(pressEscape()).toBe(false);
+    expect(container.querySelector('.ssg-find-bar')).not.toBeNull();
+    act(() => {
+      ref.current?.selectCell(1, 0);
+    });
+    expect(pressEscape()).toBe(false);
+    expect(container.querySelector('.ssg-find-bar')).toBeNull();
+    expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 0 });
+    // 閉じた後の Esc は使わない(外側のダイアログが閉じるのに使える)。
+    expect(pressEscape()).toBe(true);
+    expect(root.isConnected).toBe(true);
+  });
+
   it('既定(find 未指定)では Ctrl+F で何も出ず、openFind も no-op', () => {
     const ref = createRef<SpreadsheetGridHandle<Row>>();
     const { container } = render(<SpreadsheetGrid<Row> ref={ref} rows={rows} columns={columns} />);

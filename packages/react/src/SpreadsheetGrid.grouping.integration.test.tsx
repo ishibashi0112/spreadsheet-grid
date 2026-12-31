@@ -569,6 +569,7 @@ describe('グルーピング中のグループ元列のソート / フィルタ�
     expect(menuButton).not.toBeNull();
     act(() => {
       fireEvent.pointerDown(menuButton as HTMLElement, { button: 0 });
+      fireEvent.click(menuButton as HTMLElement, { detail: 1 });
     });
     const manageItem = Array.from(document.querySelectorAll<HTMLButtonElement>('.ssg-menu-item')).find((item) =>
       item.textContent?.includes('並び替えを管理'),
@@ -630,6 +631,7 @@ describe('列メニューからのグループ化 / 集計値の順(DU-24)', () 
     expect(button).not.toBeNull();
     act(() => {
       fireEvent.pointerDown(button as HTMLElement, { button: 0 });
+      fireEvent.click(button as HTMLElement, { detail: 1 });
     });
   };
   const menuItem = (label: string) =>

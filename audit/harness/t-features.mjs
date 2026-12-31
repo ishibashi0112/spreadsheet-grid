@@ -524,7 +524,7 @@ import { OUT, open, check, skip, SUPPORTS, unexpectedPageErrors, summary, errors
     const before = getComputedStyle(el, '::before');
     return { content: before.content, width: before.borderTopWidth, color: before.borderTopColor, top: before.top, right: before.right, tip: el.getAttribute('data-ssg-tooltip') };
   });
-  check('cell-note: ::before is a 10px amber triangle at the top-right', marker.content === '""' && marker.width === '10px' && marker.color === 'rgb(245, 158, 11)' && marker.top === '0px' && marker.right === '0px', marker);
+  check('cell-note: ::before is a 10px amber triangle at the top-right', marker.content === '""' && marker.width === '10px' && marker.color === 'rgb(201, 106, 4)' && marker.top === '0px' && marker.right === '0px', marker);
   await cell(page, 1, 'name').hover();
   await waitIdle(page, 600);
   // 行数は描画された行の位置で数える(WebKit の innerText は改行が描画されていても空白で返すため)。
@@ -546,7 +546,7 @@ import { OUT, open, check, skip, SUPPORTS, unexpectedPageErrors, summary, errors
     const after = getComputedStyle(el, '::after');
     return { cls: el.className, afterWidth: after.borderTopWidth, afterColor: after.borderTopColor, tip: el.getAttribute('data-ssg-tooltip') };
   });
-  check('cell-note: with invalid → both classes, 6px red ::after over the note', both.cls.includes('ssg-body-cell--invalid') && both.cls.includes('ssg-body-cell--has-note') && both.afterWidth === '6px' && both.afterColor === 'rgb(239, 68, 68)', both);
+  check('cell-note: with invalid → both classes, 6px red ::after over the note', both.cls.includes('ssg-body-cell--invalid') && both.cls.includes('ssg-body-cell--has-note') && both.afterWidth === '6px' && both.afterColor === 'rgb(220, 38, 38)', both);
   check('cell-note: tooltip = error → newline → note', both.tip === '名前は必須です\nメモ 1 行目\nメモ 2 行目', both.tip);
   await page.screenshot({ path: OUT + 'shot-cell-note.png', clip: { x: 0, y: 0, width: 700, height: 300 } });
   const errs = await errorsOf(page);

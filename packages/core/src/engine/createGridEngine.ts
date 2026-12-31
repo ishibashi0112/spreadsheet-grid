@@ -79,6 +79,7 @@ import {
 import { createColumnCommands, type ColumnCommands } from './columnCommands';
 import { createRowSelectionCommands, type RowSelectionCommands } from './rowSelectionCommands';
 import { createEditController, type EditController } from '../controllers/editController';
+import { createViewChangeAnnouncer, type ViewChangeAnnouncer } from '../controllers/viewChangeAnnouncer';
 import { createGridApi, type GridApi } from './gridApi';
 import {
   createGridPageAlignment,
@@ -152,6 +153,8 @@ export type GridEngine<T extends object> = {
   hoverRowNotifier: HoverRowNotifier;
   detailKeysNotifier: DetailKeysNotifier;
   stateChangeNotifier: StateChangeNotifier<T>;
+  // 追加(2.12.0 / アクセシビリティ): 絞り込みと並べ替えの結果の読み上げ(WCAG 4.1.3)。
+  viewChangeAnnouncer: ViewChangeAnnouncer;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(onColumnGroupOpenChange。passive)。
   columnGroupOpenNotifier: ColumnGroupOpenNotifier;
   // 追加(1.9.0 / ツリーデータ): 木の行の開閉の通知(onTreeRowOpenChange。passive)。
@@ -623,6 +626,7 @@ export const createGridEngine = <T extends object>(init: GridEngineInit<T>): Gri
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),
+    viewChangeAnnouncer: createViewChangeAnnouncer(),
     columnGroupOpenNotifier: createColumnGroupOpenNotifier(),
     treeRowOpenNotifier: createTreeRowOpenNotifier(),
     cellEventNotifier: createCellEventNotifier<T>(),

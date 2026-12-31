@@ -25,6 +25,7 @@ export const createIdleColumnMenu: CreateColumnMenuController = () => ({
   openFromButtonClick: noop,
   openFromContextMenu: noop,
   openFromKeyboard: noop,
+  openWidth: noop,
   close: noop,
 });
 
@@ -45,6 +46,7 @@ export const createIdleColumnDrag: CreateColumnHeaderDragController = () => ({
   ...idle,
   onColumnDragHandlePointerDown: (_column, event) => holdColumnGrip(event),
   onColumnGroupDragHandlePointerDown: (_group, _pane, event) => holdColumnGrip(event),
+  moveColumnStep: () => null,
   applyReorderSettle: noop,
 });
 

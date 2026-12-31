@@ -65,6 +65,14 @@ import type { GridPaneKind } from './GridHeaderRow';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { isForeignEventOf, isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
 import { NEW_ROW_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import {
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import { resolveCheckboxCellLabel } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 // 追加(UI CSS移行): className 合成ヘルパー。
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 // 追加(1.20.0 / 文字を折り返す列 wrapText): 行の高さに入る行数。
@@ -169,8 +177,9 @@ type GridBodyRowProps<T extends object> = {
   // 追加(context 拡張): source 行 index(= rowModel.getSourceIndex(rowIndex)。プリミティブ=
   //   memo 安全)。cellClassName / renderCell の各コンテキストへ view index と併せて公開します。
   sourceRowIndex: number;
-  // 追加(audit V-05): アクティブセルに付ける DOM id(シェルの aria-activedescendant が指す。グリッドごとに一定)。
-  activeCellDomId?: string;
+  // 追加(アクセシビリティ N-2): セルの DOM id(シェルの aria-activedescendant が指す)と、3 つのペインに分かれた行を 1 つの行として
+  //   読ませる aria-owns のもと(core logic/ariaIds。列の数だけで決まるので memo 安全)。
+  ariaStitch?: GridAriaRowStitch;
   // 追加(見直し): 編集中のエディタ(行の外に重ねる)の DOM id。編集中のセルが aria-owns で子に持ちます
   //   (支援技術ではエディタがセルの中に入る = grid の直下に行以外を置かない)。グリッドごとに一定。
   cellEditorDomId?: string;
@@ -260,6 +269,8 @@ type GridBodyRowProps<T extends object> = {
     column: GridColumn<T>,
     colIndex: number,
     cellState: CellRenderState,
+    // 追加(アクセシビリティ N-8 / N-13): セルの DOM の id(中のチェックボックス・木の列の文字と深さの id のもと)。
+    cellDomId?: string,
   ) => ReactNode;
   // 追加(1.8.0 / 変更の追跡): この行の控え(列のキー → 保存済みの値。無ければ undefined)。控えが変わると別の参照になる。
   //   比べる列と説明の関数・行番号の説明は trackChanges が効いているときだけ(参照は安定)。
@@ -336,7 +347,7 @@ function GridBodyRowInner<T extends object>({
   rowIndex,
   rowKey,
   sourceRowIndex,
-  activeCellDomId,
+  ariaStitch,
   cellEditorDomId,
   rowNumber,
   ariaRowOffset = 0,
@@ -424,6 +435,11 @@ function GridBodyRowInner<T extends object>({
   const spanExtras = pane === 'center' ? cellSpans?.centerExtras : undefined;
   const rowEntries = spanExtras && spanExtras.length > 0 ? [...spanExtras, ...renderEntries] : renderEntries;
   const spanHost = cellSpans?.host === true;
+  // 結合に隠れたセルは描かないので、行の持ち物(aria-owns)にも入れません。
+  const ownedEntries =
+    cellSpans && cellSpans.hidden.size > 0
+      ? rowEntries.filter((entry) => entry && !cellSpans.hidden.has(entry.logicalIndex))
+      : rowEntries;
   return (
     <div
       data-pane={pane}
@@ -433,6 +449,10 @@ function GridBodyRowInner<T extends object>({
       role="row"
       aria-rowindex={rowIndex + 2 + ariaRowOffset}
       aria-selected={showRowCheckbox ? isRowChecked : undefined}
+      // 追加(アクセシビリティ N-2): 中央の行が、左固定・中央・右固定のセルを 1 つの行として持つ。
+      aria-owns={ariaStitch && resolvePaneRowOwns(ariaStitch, pane, rowIndex + 2 + ariaRowOffset, ownedEntries)}
+      // 追加(アクセシビリティ): セルが 1 つも無いペインの行は、中身の無い行として読ませない。
+      aria-hidden={(!ownsRowHeader && rowEntries.length === 0 && !(ariaStitch && pane === 'center')) || undefined}
       // 追加(1.9.0 / ツリーデータ): treegrid の行(深さは 1 から)・開閉・きょうだいの中の位置と数。
       aria-level={treeLevel !== undefined ? treeLevel + 1 : undefined}
       aria-expanded={treeExpanded}
@@ -479,6 +499,7 @@ function GridBodyRowInner<T extends object>({
           // 追加(行選択): enableRowSelection 時はガター全体がチェックボックスとして振る舞います。
           // 変更(audit V-05 / RD-10): 行番号セルは rowheader。チェックボックスの役割は中の glyph(名前付き)へ。
           role="rowheader"
+          id={ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, rowIndex + 2 + ariaRowOffset, 1)}
           aria-colindex={1}
           // 追加(1.8.0): 未保存のセルがある行は「未保存の変更あり」を説明として読ませます(点は見た目だけ)。
           //   変更(1.10.0): グリッドで足した行は「追加した行(未保存)」(足した行のセルは未保存に数えない)。
@@ -779,6 +800,9 @@ function GridBodyRowInner<T extends object>({
           hasRenderCell: column.renderCell !== undefined,
         });
 
+        const isTreeCell = treeLevel !== undefined && column.key === treeColumnKey;
+        const cellDomId =
+          ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, rowIndex + 2 + ariaRowOffset, colIndex + 2);
         return (
           <div
             key={`${String(rowKey)}-${column.key}`}
@@ -791,7 +815,19 @@ function GridBodyRowInner<T extends object>({
             //   読ませます(これまではマウスのホバーのツールチップでしか分からなかった)。
             aria-invalid={invalidMessage !== null || rowEditError || undefined}
             aria-description={cellDescription ?? undefined}
-            id={isActive ? activeCellDomId : undefined}
+            id={cellDomId}
+            // 追加(アクセシビリティ N-8): 木の列のセルは、中身だけを名前にして(開閉のボタンの名前を混ぜない)、開閉の状態と深さも読ませます。
+            aria-expanded={isTreeCell ? treeExpanded : undefined}
+            // 追加(アクセシビリティ N-14): checkbox の列のセルは、チェックが付いているかを名前にします。
+            aria-label={
+              isTreeAggregateCell || blankNewRow || newRowSynthetic || removedRowDescription !== undefined
+                ? undefined
+                : resolveCheckboxCellLabel(column, row, getCellValue(row, column), texts)
+            }
+            aria-labelledby={isTreeCell && !isEditing ? cellDomId && resolveGridCellTextDomId(cellDomId) : undefined}
+            aria-describedby={
+              isTreeCell && treeLevel > 0 && !cellDescription && cellDomId ? resolveGridCellLevelDomId(cellDomId) : undefined
+            }
             aria-owns={colIndex === editingColInRow ? cellEditorDomId : undefined}
             aria-rowspan={spanDraw && spanDraw.rowSpan > 1 ? spanDraw.rowSpan : undefined}
             aria-colspan={spanDraw && spanDraw.colSpan > 1 ? spanDraw.colSpan : undefined}
@@ -873,7 +909,7 @@ function GridBodyRowInner<T extends object>({
                   isSelected,
                   isEditing,
                   readOnly: readOnlyCell,
-                })}
+                }, cellDomId)}
               </div>
             ) : newRowSynthetic ? null : blankNewRow ? (
               // 追加(1.10.0 / 入力行): 値を書いていない入力行は空の入力行の文字だけ(編集中のセルは出さない)。
@@ -885,7 +921,7 @@ function GridBodyRowInner<T extends object>({
                   isSelected,
                   isEditing,
                   readOnly: readOnlyCell,
-                })}
+                }, cellDomId)}
               </div>
             ) : (
               renderCellContent(row, rowIndex, column, colIndex, {
@@ -893,7 +929,7 @@ function GridBodyRowInner<T extends object>({
                 isSelected,
                 isEditing,
                 readOnly: readOnlyCell,
-              })
+              }, cellDomId)
             )}
             {/* 追加(1.13.0 / showOriginal): 前の値(CSS の order で文字の前に見せる。既定セルの文字の span は先頭のまま)。 */}
             {originalText !== null && (
@@ -944,6 +980,8 @@ type GridBodySkeletonRowProps<T extends object> = {
   rowHeight: number;
   // 追加(1.1.0 / 固定行): aria-rowindex に足す数(上の固定行の数)。
   ariaRowOffset?: number;
+  // 追加(アクセシビリティ N-2): セルの id と aria-owns のもと。
+  ariaStitch?: GridAriaRowStitch;
   renderEntries: PaneColumnEntry<T>[];
   rowHeaderCellStyle: CSSProperties;
   isRowHovered: boolean;
@@ -987,6 +1025,7 @@ function GridBodySkeletonRowInner<T extends object>({
   top,
   rowHeight,
   ariaRowOffset = 0,
+  ariaStitch,
   renderEntries,
   rowHeaderCellStyle,
   isRowHovered,
@@ -1010,7 +1049,14 @@ function GridBodySkeletonRowInner<T extends object>({
       role={placeholder ? undefined : 'row'}
       aria-rowindex={placeholder ? undefined : rowIndex + 2 + ariaRowOffset}
       aria-busy={placeholder ? undefined : 'true'}
-      aria-hidden={placeholder || undefined}
+      aria-owns={
+        placeholder || !ariaStitch
+          ? undefined
+          : resolvePaneRowOwns(ariaStitch, pane, rowIndex + 2 + ariaRowOffset, renderEntries)
+      }
+      aria-hidden={
+        placeholder || (!ownsRowHeader && renderEntries.length === 0 && !(ariaStitch && pane === 'center')) || undefined
+      }
       className={cx('ssg-body-row', placeholder && 'ssg-body-row--placeholder', slots?.bodyRow?.className)}
       style={{
         ...slots?.bodyRow?.style,
@@ -1020,7 +1066,13 @@ function GridBodySkeletonRowInner<T extends object>({
     >
       {ownsRowHeader && (
         <div
-          role={placeholder ? undefined : 'rowheader'}
+          // 変更(アクセシビリティ): 行番号の代わりにチェックボックスを出す骨組みは文字が無いので、行見出しにしない。
+          role={placeholder ? undefined : showRowCheckbox ? 'gridcell' : 'rowheader'}
+          id={
+            placeholder || !ariaStitch
+              ? undefined
+              : resolveGridCellDomId(ariaStitch.gridDomId, rowIndex + 2 + ariaRowOffset, 1)
+          }
           aria-colindex={placeholder ? undefined : 1}
           onPointerDown={(event) => onRowHeaderPointerDown(rowIndex, event)}
           onPointerEnter={(event) => onRowHeaderPointerEnter(rowIndex, event)}
@@ -1065,6 +1117,11 @@ function GridBodySkeletonRowInner<T extends object>({
           <div
             key={`skeleton-${pane}-${colIndex}`}
             role={placeholder ? undefined : 'gridcell'}
+            id={
+              placeholder || !ariaStitch
+                ? undefined
+                : resolveGridCellDomId(ariaStitch.gridDomId, rowIndex + 2 + ariaRowOffset, colIndex + 2)
+            }
             aria-colindex={placeholder ? undefined : colIndex + 2}
             className={cx(
               'ssg-body-cell',
@@ -1106,7 +1163,7 @@ type GridBodyLayerProps<T extends object> = {
   // 追加(10-C): 描画対象のペイン種別です。
   pane: GridPaneKind;
   // 追加(audit V-05): アクティブセルに付ける DOM id(シェルの aria-activedescendant が指す)。
-  activeCellDomId?: string;
+  ariaStitch?: GridAriaRowStitch;
   // 追加(見直し): 編集中のエディタの DOM id(編集中のセルの aria-owns)。
   cellEditorDomId?: string;
   // 追加(10-C): true のときだけ行番号セルを描画します。
@@ -1214,6 +1271,8 @@ type GridBodyLayerProps<T extends object> = {
     column: GridColumn<T>,
     colIndex: number,
     cellState: CellRenderState,
+    // 追加(アクセシビリティ N-8 / N-13): セルの DOM の id(中のチェックボックス・木の列の文字と深さの id のもと)。
+    cellDomId?: string,
   ) => ReactNode;
   // 追加(UI CSS移行): 条件付き行スタイル + 本体スロット。getRowClassName は本層(毎レンダー)で
   //   行ごとに解決し、結果文字列を GridBodyRow へ渡します(memo 安全)。
@@ -1288,7 +1347,7 @@ export function GridBodyLayer<T extends object>({
   renderCellContent,
   getRowClassName,
   slots,
-  activeCellDomId,
+  ariaStitch,
   cellEditorDomId,
   cellSpans,
 }: GridBodyLayerProps<T>) {
@@ -1371,7 +1430,7 @@ export function GridBodyLayer<T extends object>({
         rowIndex={rowIndex}
         rowKey={rowKey}
         sourceRowIndex={sourceRowIndex}
-        activeCellDomId={activeCellDomId}
+        ariaStitch={ariaStitch}
         cellEditorDomId={cellEditorDomId}
         rowNumber={
           labelViewIndexes
@@ -1454,7 +1513,9 @@ export function GridBodyLayer<T extends object>({
       {spanGhostTop &&
         cellSpans?.ghosts.map((ghost) => {
           const ghostRow = rowModel.getRow(ghost.row);
-          return ghostRow && renderEntries.some((entry) => ghost.cols.has(entry.logicalIndex))
+          // 中央のペインは、結合の列が無くても行だけを置く(左右のペインの結合のセルを 1 つの行として持つ = N-2)。
+          return ghostRow &&
+            ((pane === 'center' && ariaStitch) || renderEntries.some((entry) => ghost.cols.has(entry.logicalIndex)))
             ? renderDataRow(ghost.row, ghostRow, spanGhostTop.start, spanGhostTop.size ?? rowHeight, ghost.cols)
             : null;
         })}
@@ -1487,6 +1548,7 @@ export function GridBodyLayer<T extends object>({
               top={virtualRow.start}
               rowHeight={rowSize}
               ariaRowOffset={rowAriaOffset}
+              ariaStitch={ariaStitch}
               rowNumberOffset={rowOffset}
               renderEntries={renderEntries}
               rowHeaderCellStyle={rowHeaderCellStyle}
@@ -1520,7 +1582,7 @@ export function GridBodyLayer<T extends object>({
               rowIndex={rowIndex}
               rowKey={removedKey}
               sourceRowIndex={-1}
-              activeCellDomId={activeCellDomId}
+              ariaStitch={ariaStitch}
               cellEditorDomId={cellEditorDomId}
               rowNumber={0}
               ariaRowOffset={rowAriaOffset}
@@ -1626,7 +1688,7 @@ export function GridBodyLayer<T extends object>({
               rowIndex={rowIndex}
               rowKey={entryKey}
               sourceRowIndex={-1}
-              activeCellDomId={activeCellDomId}
+              ariaStitch={ariaStitch}
               cellEditorDomId={cellEditorDomId}
               rowNumber={rowIndex + rowOffset + 1}
               ariaRowOffset={rowAriaOffset}
@@ -1702,6 +1764,7 @@ export function GridBodyLayer<T extends object>({
               top={virtualRow.start}
               rowHeight={rowSize}
               ariaRowOffset={rowAriaOffset}
+              ariaStitch={ariaStitch}
               renderEntries={renderEntries}
               rowHeaderCellStyle={rowHeaderCellStyle}
               isRowHovered={!placeholderRows && hoveredRowIndex === rowIndex}

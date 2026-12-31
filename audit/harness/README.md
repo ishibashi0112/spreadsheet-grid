@@ -67,6 +67,10 @@ HARNESS_BASE=http://127.0.0.1:5178/ node audit/harness/perf-big.mjs  # 本番ビ
 - `t-v281.mjs` は 2.8.1 で直した 2.8.0 の総点検(`docs/audits/2026-12-25-sweep/`)の急ぎの所見の確かめ: 標準の右クリックのメニューを開いている間に行が減っても(削除・空・絞り込み・グループを閉じる)落ちずにメニューを閉じる(V1-05)/ メモを書いている間に行が減っても保存して閉じる(V3-02)/ 数値のエディタの上でホイールを回しながら打っても数字が落ちない(V1-08)/ 1 秒を超えてページを止める処理をはさんだ書き込みが両方残る(V1-03)。`/lazy` の V1-01 / V1-02 は単体のテストだけ。
 - `t-touch.mjs` は 2.10.0 のタッチ操作(`touch`。`docs/audits/2026-12-25-touch/`)の実ブラウザでの確かめ: つまみの位置・引いて広げる・端の自動スクロール・固定列 / 結合 / 行ごとの高さ / 100 万行 / 右から左、長押しのバーとシート(出る場所・項目・切り取り / コピー / 貼り付け / 消す・元に戻す・閉じ方・フォーカス)、フィルのつまみ、マウスと指の切り替え、スワイプとダブルタップが今までどおりか、`touch` を書かない表。Chromium は CDP の本物のタッチ(`Input.dispatchTouchEvent`)、Firefox / WebKitGTK は合成した PointerEvent / TouchEvent を送る。`ONLY=<名前の一部>` でその部だけ、`SHARD=1/4` … `4/4` で部を分けて別のプロセスで、`TIMES=1` で部ごとの時間を出して回す。Chromium は 1 つのプロセスで 5 つのページを同時に開くので、ほかの重い仕事と一緒に回すとダブルタップの間が空く(押し直すが時間はかかる)。展開行の中の表は `?s=detail&nested=1`、ダイアログの中は `?s=dialog&host=<native|radixlike|mantinelike>`。
 - `t-cards.mjs` は 2.10.0 のカード表示(`view="cards"`。`docs/audits/2026-12-26-card-view/`)の実ブラウザでの確かめ: 一覧(大きさ・スクロール・行の選択・グループ・ラベル行・ツリー・100 万行・serverSide)、編集画面(欄の種類ごとの書き方・検証・元に戻す・前へ / 次へ・右へ払って戻る・Tab の巡回・確かめの画面)、標準の検索窓、ページ送り、表とカードの切り替え、キーボードだけの操作、表の箱の中に開く形、読み取り専用、Shadow DOM とダイアログの中、右から左、英語、ダークと小さい画面、`view` を書かない表。部は独立しているので `ONLY=<部の名前の一部>`・`SHARD=1/2`(WebDriver は `1/4` ほど)で分けて回せる。`TIMES=1` で部ごとの時間を出す。指は `finger.mjs`(Chromium は CDP の本物の指、ほかは合成の指)で `t-touch.mjs` と共用。
+- `t-contrast.mjs` は文字と枠の濃さ(`docs/audits/2026-12-31-accessibility/`)の実測: 約 117 の画面(本体・メニュー・フィルター・エディタ・カレンダー・検索・差分・読み込み中・タッチ・カードなど)をライトとダークで出し、画面の画像から文字の下の色を読んで、WCAG 2.2 の AA(文字 4.5:1、印と枠 3:1)に届かない所を出す(測り方は `contrast.mjs`)。Chromium だけ。`ONLY=<部の名前の一部>`、`VERBOSE=1` で届かない所を全部、`COVERAGE=1` で測れたクラス、`SHOTS=1` で画像を `.out/` に、`JOBS=<同時に開くページの数>`。`SSG_CONTRAST_THEME=mantine|heroui|shadcn|astryx` でデザインシステムのテーマ(`themes/*.css`)を測る(website の依存の CSS を読む)。色のトークンや `themes/*.css` を変えたら、既定と 4 つのテーマを回す。
+- `t-keyboard-moves.mjs` は引かずに動かす方法(`docs/audits/2026-12-31-accessibility/` の 3)の確かめ: 列の移動と幅(列メニュー・`Alt+Shift+←/→`)、行の移動、範囲を埋める、行番号のメニュー、並び替えのタブのつまみ、押した所と違う所で離したら動かないボタン(WCAG 2.5.2)、読み上げへの知らせ。`ONLY=<部の名前>`(`columns` / `groups` / `width` / `rows` / `fill` / `rowmenu` / `sortpanel` / `press`)。
+- `t-focus-order.mjs` はフォーカスの順番と閉じ込め(同じ記録の 4-1。WCAG 2.4.3 / 2.1.2 / 2.4.11 / 3.3.1)の確かめ: 表の前から `Tab` で入って後ろへ出られる・`Shift+Tab` で戻れる・止まる順番が見た目の並びと同じ、開いた画面は `Escape` で閉じて開いた所へ戻る、検索バーに隠れたセルを表にいるまま見える形に戻せる、列フィルターの読めない値の理由。`ONLY=page` / `popups` / `hidden`、`VERBOSE=1` で止まりを全部出す。
+- `t-contrast.mjs` に `LAYOUT=size|spacing|focus|reflow|names` を付けると、濃さの代わりに同じ画面で、押す所の大きさ(2.5.8)・文字の間隔を広げたときの欠け(1.4.12)・フォーカスの見え方(2.4.7 / 2.4.11)・幅 320px での収まり(1.4.10)・名前の無い部品と見える文字と違う名前(4.1.2 / 2.5.3)を測る(中身は `a11y-layout.mjs`)。
 - `t-verify.mjs` は監査所見(RD-1 / RD-2 / C-1 / L-01 / C-3 / B-01 / B-02 / B-03 / V-02 …)の再現スクリプト。修正後は FAIL → PASS に変わることを確認する回帰テストとして使う。
 
 ## 他のブラウザで回す(2026-10-28 追加)
@@ -165,6 +169,7 @@ pnpm run audit:dev & pnpm run audit:dev:solid &
 node audit/harness/t-diff.mjs                    # 既定: basic / grouping / label / detail / rowdrag × 種 8 個 × 120 手
 SSG_DIFF_SCENARIOS=basic SSG_DIFF_SEEDS=20 SSG_DIFF_STEPS=300 node audit/harness/t-diff.mjs
 SSG_DIFF_SCENARIOS=grouping SSG_DIFF_SEED=7 SSG_DIFF_SEEDS=1 SSG_DIFF_VERBOSE=1 node audit/harness/t-diff.mjs  # 1 つの種を 1 手ずつ
+SSG_DIFF_OMIT=popups SSG_DIFF_SOLID=http://127.0.0.1:5197/ node audit/harness/t-diff.mjs  # 前の版と比べるとき、中身を変えた所だけ比べない
 ```
 
 - 比べないもの: 時刻、`onScroll` / `onHoveredRowChange` の通知(フレームの区切りで回数が変わる)と行 / 列のホバーの印の

@@ -100,7 +100,7 @@ import type { createCellContextMenu } from '../primitives/contextMenu';
 import type { CellContextMenuPopover } from '../view/CellContextMenuPopover';
 import type {
   BodyContextMenuInput,
-  CellContextMenuInput,
+  KeyboardContextMenuInput,
   resolveContextMenuSelectionMove,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { GridContextMenuParams } from '../model/gridTypes';
@@ -315,7 +315,7 @@ export type SolidGridFeatures = {
   // 列幅の自動調整: 計測の時間分割ランナー(core)の接続。描画の部品は無い(計測中の overlay はシェルが描く)。
   columnAutosize?: { createColumnAutosize: typeof createColumnAutosize } | undefined;
   // 列見出しのドラッグによる並べ替え: ドラッグのコントローラ(core)の接続。見出しの grip とドロップの縦線はシェルが描く。
-  columnReorder?: { createColumnReorder: typeof createColumnReorder } | undefined;
+  columnReorder?: (FeatureLocaleDefaults & { createColumnReorder: typeof createColumnReorder }) | undefined;
   // 行ドラッグによる並べ替え: ドラッグのコントローラ(core)の接続 + ハンドル列のセルの部品。ガイド線はシェルが描く。
   rowDrag?: (FeatureLocaleDefaults & { createRowDrag: typeof createRowDrag; RowDragHandle: typeof RowDragHandle }) | undefined;
   // フィルハンドル: コントローラ(core)の接続と位置の計算 + 各ペインのハンドル / 点線 / ボタンとメニュー / ツールチップの部品。
@@ -332,7 +332,7 @@ export type SolidGridFeatures = {
         createCellContextMenu: typeof createCellContextMenu;
         CellContextMenuPopover: typeof CellContextMenuPopover;
         buildBodyContextMenuParams: <T extends object>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
-        buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+        buildKeyboardContextMenuParams: <T extends object>(input: KeyboardContextMenuInput<T>) => GridContextMenuParams<T> | null;
         // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
         resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
         // 追加(2.0.0): 選んだ範囲の外の右クリックで選択をそこへ移す action(範囲の中なら空)。

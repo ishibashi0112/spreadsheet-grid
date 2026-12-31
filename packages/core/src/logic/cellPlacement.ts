@@ -88,11 +88,11 @@ export const resolveColumnHoverRect = <T extends object,>(
 };
 
 // シェルの aria-activedescendant でアクティブセルを指してよいか(audit V-05)。参照先のセルが描かれているときだけ
-//   true です(縦横の仮想化で外れた / グループ行・ラベル行・読み込んでいない行は描かれない = 存在しない id を指さない)。
+//   true です(縦横の仮想化で外れた / ラベル行・読み込んでいない行は描かれない = 存在しない id を指さない)。
 export const isActiveCellRendered = <T extends object,>(
   cell: CellCoord | null,
   renderedRows: { has: (row: number) => boolean },
-  rowModel: Pick<RowModel<T>, 'getRow' | 'newRow'>,
+  rowModel: Pick<RowModel<T>, 'getRow' | 'newRow' | 'getGroupRow'>,
   paneEntries: ReadonlyArray<ReadonlyArray<PaneColumnEntry<T> | undefined>>,
 ): boolean => {
   // 変更(1.10.0 の実アプリの点検 E4-04): 入力行(getRow は undefined)のセルも描いているので数えます(入力行にいる間、
@@ -100,7 +100,10 @@ export const isActiveCellRendered = <T extends object,>(
   if (
     cell === null ||
     !renderedRows.has(cell.row) ||
-    (rowModel.getRow(cell.row) === undefined && rowModel.newRow?.index !== cell.row)
+    // 変更(アクセシビリティ N-7): 行グループの行のセルも描いているので数えます(グループの行にいる間、何も読まれなかった)。
+    (rowModel.getRow(cell.row) === undefined &&
+      rowModel.newRow?.index !== cell.row &&
+      rowModel.getGroupRow?.(cell.row) === undefined)
   ) {
     return false;
   }

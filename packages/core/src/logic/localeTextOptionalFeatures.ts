@@ -25,6 +25,8 @@ export const DEFAULT_GROUPING_LOCALE_TEXT = {
   expandGroup: '{group} を展開',
   collapseGroup: '{group} を折りたたみ',
   groupRowCount: '({count}件)',
+  // 追加(アクセシビリティ N-7): 2 段目より深いグループの見出しのセルの説明(読み上げだけ)。
+  groupRowLevel: '{level} 階層目',
 } satisfies Partial<GridLocaleText>;
 
 // 行ドラッグのハンドル(rowDrag の機能)
@@ -34,6 +36,9 @@ export const DEFAULT_ROW_DRAG_LOCALE_TEXT = {
   // 追加(1.13.0 のレビュー DB-1): 差分の表示で削除の行を出している間。
   dragRowDisabledRemoved: '削除した行を表示している間は行を並び替えできません',
   dragRowLabel: '行 {row}',
+  // 追加(2.12.0 / アクセシビリティ): 引かずに動かしたときの読み上げ(画面には出さない)。
+  rowMoved: '{row} を {position} 行目へ動かしました',
+  rowMoveBlocked: 'これより先へは動かせません',
 } satisfies Partial<GridLocaleText>;
 
 // 追加(1.1.0): 固定行の行見出しの読み上げの名前(pinnedRows の機能)
@@ -55,6 +60,8 @@ export const DEFAULT_TREE_DATA_LOCALE_TEXT = {
   collapseTreeRow: '{row} を閉じる',
   // 追加(1.9.0 の実アプリの点検 T4-10): 木の列の値が空か空白だけの行の {row}(展開行の印の「行 3」とそろえる)。
   treeRowNumber: '行 {row}',
+  // 追加(アクセシビリティ N-8): 2 段目より深い行の木の列のセルの説明(読み上げだけ)。
+  treeRowLevel: '{level} 階層目',
 } satisfies Partial<GridLocaleText>;
 
 // 追加(1.10.0): 入力行の空の行の文字と行番号の読み上げの名前(newRow の機能)
@@ -139,9 +146,19 @@ export const DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuInsertRowsAbove: '上に {count} 行を挿入',
   contextMenuInsertRowBelow: '下に行を挿入',
   contextMenuInsertRowsBelow: '下に {count} 行を挿入',
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を動かす・範囲を埋める項目。
+  contextMenuMoveRowUp: '行を上へ動かす',
+  contextMenuMoveRowDown: '行を下へ動かす',
   contextMenuDeleteRow: '行を削除',
   contextMenuDeleteRows: '{count} 行を削除',
   contextMenuClearContents: '内容を消す',
+  contextMenuSelectRange: 'ここから範囲を選ぶ',
+  selectRangeHint: '範囲の終わりのセルを押してください(Esc でやめる)',
+  contextMenuFillSeries: '連続データで埋める',
+  contextMenuFillSeriesPreview: '連続データで埋める({first}、{second}、…)',
+  contextMenuFillCopy: 'コピーで埋める',
+  // 埋めたときの読み上げ(画面には出さない)。
+  cellsFilled: '{count} 個のセルを埋めました',
   contextMenuAddNote: 'メモを追加',
   contextMenuEditNote: 'メモを編集',
   contextMenuDeleteNote: 'メモを削除',

@@ -11,6 +11,14 @@ import type { CellCoord, GridGroupRow } from '@ishibashi0112/spreadsheet-grid-co
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import {
+  resolveGridCellCountDomId,
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
+import {
   formatTotalRowCellText,
   formatTotalRowNumber,
   resolveTotalRowCaption,
@@ -34,6 +42,8 @@ type GridBodyGroupRowProps<T extends object> = {
   entries: readonly PaneColumnEntry<T>[];
   // aria-rowindex に足す数(上の固定行の数)。
   ariaRowOffset: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   // 追加(1.15.0 の実アプリの点検 PG6-02): 行番号に足す数(ページ送りの今のページの先頭の行。React 版と同じ)。
   rowNumberOffset?: number | undefined;
   isRowHovered: boolean;
@@ -59,14 +69,16 @@ export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<
   // 行の選択のチェックボックスを出す表のグループ行の行番号の欄は空なので、見た目だけにします(文字の無い行見出しを作らない)。
   //   見えるセルが無いペインの行は支援技術から隠します(合計行と同じ)。
   const rowHeaderIsCell = () => props.ownsRowHeader && !props.showRowCheckbox;
-  const hasCells = () => rowHeaderIsCell() || props.entries.length > 0;
+  const hasCells = () => rowHeaderIsCell() || props.entries.length > 0 || props.pane === 'center';
+  const ariaRowIndex = () => props.rowIndex + 2 + props.ariaRowOffset;
   return (
     <div
       data-pane={props.pane}
       data-row-index={props.rowIndex}
       data-ssg-group-row=""
       role="row"
-      aria-rowindex={props.rowIndex + 2 + props.ariaRowOffset}
+      aria-rowindex={ariaRowIndex()}
+      aria-owns={resolvePaneRowOwns(props.ariaStitch, props.pane, ariaRowIndex(), props.entries)}
       aria-hidden={hasCells() ? undefined : 'true'}
       class={['ssg-body-row', props.slots.bodyRow?.className, props.slots.groupRow?.className]}
       style={{
@@ -80,6 +92,7 @@ export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<
       <Show when={props.ownsRowHeader}>
         <div
           role={rowHeaderIsCell() ? 'rowheader' : undefined}
+          id={rowHeaderIsCell() ? resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), 1) : undefined}
           aria-colindex={rowHeaderIsCell() ? 1 : undefined}
           aria-hidden={rowHeaderIsCell() ? undefined : 'true'}
           onPointerEnter={(event) => props.onRowHeaderPointerEnter(props.rowIndex, event)}
@@ -121,9 +134,21 @@ export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<
             return { text: formatTotalRowCellText(current, { value, kind }), caption: resolveTotalRowCaption(kind, texts()) };
           }, { equals: sameFields });
           const cell = (): CellCoord => ({ row: props.rowIndex, col: entry().logicalIndex });
+          const cellDomId = () => resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), entry().logicalIndex + 2);
+          // 見出しのセルは「営業部 (3件)」と開閉の状態・深さで読ませます(開閉のボタンの名前を混ぜない。React 版と同じ)。
+          const levelDomId = () =>
+            isAutoGroupColumn() && props.groupRow.level > 0 ? resolveGridCellLevelDomId(cellDomId()) : undefined;
           return (
             <div
               role="gridcell"
+              id={cellDomId()}
+              aria-expanded={isAutoGroupColumn() ? (props.isCollapsed ? 'false' : 'true') : undefined}
+              aria-labelledby={
+                isAutoGroupColumn()
+                  ? `${resolveGridCellTextDomId(cellDomId())} ${resolveGridCellCountDomId(cellDomId())}`
+                  : undefined
+              }
+              aria-describedby={levelDomId()}
               aria-colindex={entry().logicalIndex + 2}
               data-ssg-col-key={column().key}
               onPointerDown={(event) => props.onCellPointerDown(cell(), event)}
@@ -175,6 +200,9 @@ export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<
               >
                 <span
                   aria-hidden="true"
+                  // 字下げは見た目だけ。深さは、セルの説明(aria-describedby)としてだけ読まれる。
+                  id={resolveGridCellLevelDomId(cellDomId())}
+                  aria-label={levelDomId() && formatLocaleText(texts().groupRowLevel, { level: props.groupRow.level + 1 })}
                   class="ssg-group-indent"
                   style={{ width: px(props.groupRow.level * GROUP_INDENT_PX) }}
                 />
@@ -192,8 +220,10 @@ export function GridBodyGroupRow<T extends object>(props: GridBodyGroupRowProps<
                 >
                   {props.isCollapsed ? '▸' : '▾'}
                 </button>
-                <span class="ssg-group-label">{groupLabel()}</span>
-                <span class="ssg-group-count">
+                <span id={resolveGridCellTextDomId(cellDomId())} class="ssg-group-label">
+                  {groupLabel()}
+                </span>
+                <span id={resolveGridCellCountDomId(cellDomId())} class="ssg-group-count">
                   {formatLocaleText(texts().groupRowCount, { count: formatTotalRowNumber(props.groupRow.leafCount) })}
                 </span>
               </Show>

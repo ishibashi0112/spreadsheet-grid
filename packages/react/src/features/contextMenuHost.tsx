@@ -76,7 +76,7 @@ export const useCellContextMenuHost = <T extends object,>(
 export const contextMenuHostFeature: GridShellFeatures['contextMenu'] = {
   useCellContextMenu: <T extends object,>(args: CellContextMenuFeatureArgs) => useCellContextMenuHost<T>(args, undefined),
   buildBodyContextMenuParams: () => null,
-  buildCellContextMenuParams: () => null,
+  buildKeyboardContextMenuParams: () => null,
   resolveItemsToOpen: () => null,
   resolveSelectionMove: () => [],
 };

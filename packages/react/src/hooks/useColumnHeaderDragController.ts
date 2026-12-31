@@ -49,5 +49,6 @@ export const useColumnHeaderDragController = <T extends object,>(
     centerIndicatorRef,
     rightIndicatorRef,
     applyReorderSettle: controller.applyReorderSettle,
+    moveColumnStep: controller.moveColumnStep,
   };
 };

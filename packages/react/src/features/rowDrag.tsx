@@ -16,6 +16,7 @@ import {
   locateDragRowToken,
   resolveRowDragLabel,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowDragTarget';
+import { ROW_STEP_MOVES } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowStepMoves';
 import { useRowDragHost, type RowDragImpl } from './rowDragHost';
 import type { GridFeature, GridFeatureParts, RowDragFeatureArgs } from './types';
 
@@ -25,6 +26,8 @@ const rowDragImpl: RowDragImpl = {
   getDragRowToken,
   locateDragRowToken,
   resolveRowDragLabel,
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を 1 つ動かす操作。
+  rowStepMoves: ROW_STEP_MOVES,
 };
 
 const useRowDragFeature = <T extends object,>(args: RowDragFeatureArgs<T>) => useRowDragHost(args, rowDragImpl);

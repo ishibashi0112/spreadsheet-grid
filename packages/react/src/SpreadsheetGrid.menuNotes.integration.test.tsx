@@ -145,6 +145,7 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
       '下に行を挿入',
       '行を削除',
       '内容を消す',
+      'ここから範囲を選ぶ',
       '「alpha」で絞り込む',
       '昇順で並び替え',
       '降順で並び替え',
@@ -171,7 +172,13 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
   it('読み取り専用の表は書き換える項目を出さない(コピー・絞り込み・並び替えは出る)', () => {
     const { container } = setup({ extra: { readOnly: true, cellNotes: undefined, onCellNotesChange: undefined } });
     openMenu(container, 0, 'name');
-    expect(menuLabels()).toEqual(['コピー', '「alpha」で絞り込む', '昇順で並び替え', '降順で並び替え']);
+    expect(menuLabels()).toEqual([
+      'コピー',
+      'ここから範囲を選ぶ',
+      '「alpha」で絞り込む',
+      '昇順で並び替え',
+      '降順で並び替え',
+    ]);
   });
 
   it('下に行を挿入は createRow の行を対象の行の下に足し、元に戻す 1 回で消える', async () => {

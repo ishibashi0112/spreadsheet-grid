@@ -43,6 +43,10 @@ import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/lo
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+import {
+  createColumnWidthRestorer,
+  resolveColumnWidthLimits,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnWidthBox';
 // 追加(1.17.0 / 見出しのフィルター欄)
 import type {
   HeaderFilterColumnInfo,
@@ -95,6 +99,15 @@ import {
   resolvePaneBandRect,
   resolvePaneSegmentRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellPlacement';
+import {
+  createGridAriaRowStitch,
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolveGridPaneDomId,
+  resolveGridPaneOwns,
+  resolveGridTableDomId,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import { resolveGridHeightLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridHeight';
 import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/theme';
@@ -138,7 +151,6 @@ import {
   DETAIL_TOGGLE_COLUMN_KEY,
   isControlColumnKey,
   isDetailRowExpandable,
-  isInsideDetailCardOf,
   isForeignEventOf,
   isInsideNestedGridOf,
   isSyntheticColumnKey,
@@ -213,6 +225,7 @@ import {
   isClearableSelection,
   isEscapeClaimedByGrid,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/escapeClaimController';
+import { toggleRowChecksFromKeyboard } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowCheckKeys';
 import type {
   CellRenderContext,
   GridAdvancedFilter,
@@ -318,6 +331,9 @@ const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   filterByValue: false,
   sort: false,
   revert: false,
+  moveRows: false,
+  fill: false,
+  rangePick: false,
 };
 // 欄のある列の表が同じか(打っている間に列フィルターや行が変わって作り直しても、同じなら欄の段を描き直さない)。
 const sameHeaderFilterColumns = (a: HeaderFilterColumnInfo[], b: HeaderFilterColumnInfo[]): boolean =>
@@ -2591,8 +2607,32 @@ function GridShellBody<T extends object>(
 
   // ── ツールチップ(data-ssg-tooltip の委譲。core controllers/tooltipController) ──
   const gridDomId = createUniqueId();
-  const activeCellDomId = `${gridDomId}-active-cell`;
+  // 変更(アクセシビリティ N-2): 表のセルはどれも行と列の番号の id を持ちます(core の logic/ariaIds)。カードの間だけ、アクティブセルの行の
+  //   カードがこの決まった id を持ちます(React 版と同じ)。
+  const activeCardDomId = `${gridDomId}-active-cell`;
   const cellEditorDomId = `${gridDomId}-cell-editor`;
+  // 追加(アクセシビリティ N-2): ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(固定の列の数が変わるまで同じ参照)。
+  const ariaStitch = createMemo(
+    () =>
+      createGridAriaRowStitch(
+        gridDomId,
+        paneLayout().left.entries.length,
+        paneLayout().right.entries.length,
+        orderedColumns().length,
+      ),
+    { equals: sameFields },
+  );
+  // 行の aria-rowindex は、見出しの行 1 つと番号の始まり 1 のぶんの 2 と、上の固定行・見出しの段・前のページの行数を足した番号
+  //   (GridBodyLayer と同じ数え方)。aria-colindex は行番号の列が 1。
+  const activeCellDomId = createMemo(() => {
+    if (cardsActive()) {
+      return activeCardDomId;
+    }
+    const active = ui().activeCell;
+    return active === null
+      ? undefined
+      : resolveGridCellDomId(gridDomId, active.row + 2 + pinnedTopCount() + headerRowDepth() + pageStart(), active.col + 2);
+  });
   let tooltipController: TooltipController | null = null;
   onGridMounted(() => {
     const controller = acquireTooltipController(undefined, gridRootRef.current);
@@ -2615,13 +2655,13 @@ function GridShellBody<T extends object>(
     const active = ui().activeCell;
     return active === null || ui().editingCell !== null ? null : `${active.row}:${active.col}`;
   });
-  createEffect(activeCellTooltipKey, {
-    effect: (key) => {
-      if (key === null) {
+  createEffect(() => (activeCellTooltipKey() === null ? undefined : activeCellDomId()), {
+    effect: (domId) => {
+      if (domId === undefined) {
         hideActiveCellTooltip(gridRootRef.current);
         return undefined;
       }
-      return scheduleActiveCellTooltip(activeCellDomId, gridRootRef.current);
+      return scheduleActiveCellTooltip(domId, gridRootRef.current);
     },
     error: passErrorToBoundary,
   }, { name: 'activeCellTooltip' });
@@ -3013,6 +3053,7 @@ function GridShellBody<T extends object>(
     enableRowSelection: enableRowSelection(),
     onGutterRowSelect: rowSelectionCommands.handleGutterRowSelect,
     onGutterRowSelectDrag: rowSelectionCommands.handleGutterRowSelectDrag,
+    resolveGutterRowKey: rowSelectionCommands.resolveGutterRowKey,
   }), 'render', 'pointer');
 
   // ── 元に戻す(履歴) ──
@@ -3335,6 +3376,16 @@ function GridShellBody<T extends object>(
   const fillSelectionEnabled = createMemo(
     () => excelShortcutsPart() !== undefined && resolvedExcelShortcuts().fillSelection,
   );
+  // 複数の範囲の案内(できない操作・Shift+F8 で範囲を足し始めたとき)。イベントの中で呼ぶ。
+  const showMultiRangeNotice = (kind: 'copy' | 'cut' | 'paste' | 'add') =>
+    untrack(multiRangeParts)?.showMultiRangeNotice({
+      root: gridRootRef.current,
+      kind,
+      activeCell: store.getState().activeCell,
+      rowModel: untrack(rowModel),
+      columns: untrack(orderedColumns),
+      texts: untrack(localeTexts) as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+    });
   const clipboard = createClipboardController<T>();
   connectController(clipboard, () => ({
     // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します。React 版と同じ)。
@@ -3411,17 +3462,7 @@ function GridShellBody<T extends object>(
     // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内(React 版と同じ)。
     multiRange: multiRangeActive() ? multiRangeParts() : undefined,
     guardTyping: edit.guardTyping,
-    onMultiRangeUnavailable: multiRangeParts() !== undefined
-      ? (kind: 'copy' | 'cut' | 'paste') =>
-          untrack(multiRangeParts)?.showMultiRangeUnavailableNotice({
-            root: gridRootRef.current,
-            kind,
-            activeCell: store.getState().activeCell,
-            rowModel: untrack(rowModel),
-            columns: untrack(orderedColumns),
-            texts: untrack(localeTexts) as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
-          })
-      : undefined,
+    onMultiRangeUnavailable: multiRangeParts() !== undefined ? showMultiRangeNotice : undefined,
     dispatch,
   }), 'render', 'clipboard');
   // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで(React 版と同じ)。
@@ -4024,25 +4065,18 @@ function GridShellBody<T extends object>(
   let keyboardContextMenu: { at: number; opened: boolean } | null = null;
   const openContextMenuForCell = (cell: CellCoord): boolean => {
     const root = gridRootRef.current;
-    const columnsNow = untrack(orderedColumns);
-    const column = columnsNow[cell.col];
     const feature = untrack(contextMenuPart);
     const menu = untrack(contextMenu);
-    if (!contextMenuActive() || !feature || !menu || !root || !column) {
+    if (!contextMenuActive() || !feature || !menu || !root) {
       return false;
     }
-    // 展開行のカードの中の入れ子のグリッドのセルは数えません。セルが描かれていない(画面の外)ときは表の左上に出します。
-    const cellEl = Array.from(
-      root.querySelectorAll<HTMLElement>(`[data-row-index="${cell.row}"] [data-ssg-col-key]`),
-    ).find((element) => element.dataset.ssgColKey === column.key && !isInsideDetailCardOf(root, element));
-    const rect = (cellEl ?? root).getBoundingClientRect();
     const state = untrack(ui);
-    const params = feature.buildCellContextMenuParams<T>({
+    // 位置と対象(セルか、行を選んでいれば行番号)は core(2.12.0。React 版と共通)。
+    const params = feature.buildKeyboardContextMenuParams<T>({
       cell,
-      clientX: rect.left,
-      clientY: cellEl ? rect.bottom : rect.top,
+      root,
       rowModel: untrack(rowModel),
-      orderedColumns: columnsNow,
+      orderedColumns: untrack(orderedColumns),
       selection: state.selection,
       activeCell: state.activeCell,
       // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
@@ -4357,6 +4391,28 @@ function GridShellBody<T extends object>(
     handleCut: resolvedExcelShortcuts().cut ? clipboard.handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive() ? engine.newRow.discardAt : undefined,
+    // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape は、表にいるまま検索バーを閉じる(React 版と同じ)。
+    onEscapeFind: findSnapshot().open
+      ? () => {
+          engine.find.close();
+          return true;
+        }
+      : undefined,
+    // 追加(2.12.0 / WCAG 2.5.7・2.1.1): 範囲の終わりを待つのをやめる Escape と、範囲を足す Shift+F8(React 版と同じ)。
+    onEscapeRangePick: pointer.cancelRangePick,
+    // 追加(2.12.0 / WCAG 2.1.1): 行のチェックボックスを、行を選んでからの Space で付け外しする(React 版と同じ)。
+    onToggleRowChecks: enableRowSelection()
+      ? (target, activeRow) =>
+          toggleRowChecksFromKeyboard(
+            rowSelectionCommands,
+            enableSelectAllRows(),
+            gridRootRef.current,
+            localeTexts(),
+            target,
+            activeRow,
+          )
+      : undefined,
+    onAddRangeStart: multiRangeActive() ? () => showMultiRangeNotice('add') : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から(React 版と同じ)。
     getChangeNavOrigin: diffActive()
       ? () => resolveChangeNavOrigin(store.getViewState(), store.getState().activeCell, rowModel())
@@ -4385,6 +4441,17 @@ function GridShellBody<T extends object>(
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
     onToggleTreeRow: treeStage() ? engine.gridApi.toggleTreeCell : undefined,
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ(合成列は動かさない。React 版と同じ)。
+    //   moveColumnOfCell は下で作るので、キーが押されたときに読みます。
+    onMoveColumn: (cell, direction) => moveColumnOfCell(cell, direction),
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+↑ / ↓ でアクティブセルの行を 1 つ隣へ(行のドラッグを使う表だけ)。
+    onMoveRow: (cell, direction) => {
+      if (!rowDragAvailable()) {
+        return false;
+      }
+      rowDrag()?.moveRow(cell.row, direction);
+      return true;
+    },
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     onArrowUpFromFirstRow: arrowUpToHeaderFilter(),
@@ -4626,6 +4693,7 @@ function GridShellBody<T extends object>(
   //   たびの update で同じ)。
   connectController(escapeClaim, () => {
     const state = ui();
+    const findOpen = findSnapshot().open;
     return {
       gridRootRef,
       isClaimedTarget: (target: Element, root: HTMLElement) => {
@@ -4653,7 +4721,14 @@ function GridShellBody<T extends object>(
         }
         if (target === root || target.hasAttribute('data-ssg-ime-input')) {
           // 1 セルのコピーの後の Escape も(コピー範囲の点線を消す。React 版と同じ)。
-          return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || untrack(copiedSelection) !== null;
+          return (
+            state.editingCell !== null ||
+            isClearableSelection(state.selection, state.extraSelections) ||
+            untrack(copiedSelection) !== null ||
+            findOpen ||
+            pointer.isPickingRange() ||
+            keyboard.isAddingRange()
+          );
         }
         return false;
       },
@@ -4757,6 +4832,12 @@ function GridShellBody<T extends object>(
   }, 'cellNotesConnect');
   // 右クリックの標準の項目(機能 standardContextMenu): 押したときの動きは今あるキーの処理(クリップボード・Delete・列メニューの
   //   並べ替え・列フィルター)と、行の挿入と削除(履歴の包み = 元に戻す 1 回)。
+  const standardMenuFill = () => {
+    const state = fill();
+    return state?.enabled() === true
+      ? { plan: state.controller.planSelectionFill, run: state.controller.fillSelection }
+      : undefined;
+  };
   connectFeature(standardContextMenu, (standard) => {
     connectController(standard, () => ({
       availability: standardContextMenuPart()
@@ -4772,6 +4853,10 @@ function GridShellBody<T extends object>(
             columnFilter: columnFilterEnabled(),
             sorting: enableSorting(),
             changeTracking: changeTrackingActive(),
+            // 追加(2.12.0 / アクセシビリティ): 行のドラッグとフィルハンドルを使う表だけ、同じことをする項目を足す。
+            rowDrag: rowDragAvailable(),
+            fillHandle: fill()?.enabled() === true,
+            rangeSelection: enableRangeSelection(),
           })
         : NO_STANDARD_MENU_AVAILABILITY,
       busy: loading() || refetchingRows(),
@@ -4825,6 +4910,14 @@ function GridShellBody<T extends object>(
       // 追加(1.18.0 の点検 MN4-04): 読み込みが始まったら書き換える項目のメニューを閉じる(React 版と同じ)。
       getOpenMenuParams: () => untrack(contextMenu)?.snapshot().state?.params ?? null,
       closeMenu: () => untrack(contextMenu)?.close(),
+      // 追加(2.12.0 / アクセシビリティ): 引かずに行を動かす・選んだ範囲を埋める(行のドラッグ・フィルハンドルと同じ処理)。
+      //   行のドラッグは後ろで作るので、関数は押したとき・開いたときに引きます。
+      rowMoves: {
+        canMove: (viewIndex: number, direction: 'up' | 'down') => rowDrag()?.canMoveRow(viewIndex, direction) ?? false,
+        move: (viewIndex: number, direction: 'up' | 'down') => rowDrag()?.moveRow(viewIndex, direction),
+      },
+      fill: standardMenuFill(),
+      startRangePick: pointer.startRangePick,
     }), 'render', 'standardContextMenu');
   }, 'standardContextMenuConnect');
 
@@ -5034,7 +5127,18 @@ function GridShellBody<T extends object>(
     motion: resolvedMotion() === 'off' ? 'ghost' : (props.columnDragMotion ?? 'ghost'),
     // 列のグループ(1.6.0): 列はグループの中でだけ動かし、グループの見出しの掴み手でグループごと動かす。
     columnGroups: columnGroupDragSupport(),
+    gridRootRef,
+    localeTexts: localeTexts(),
   }));
+  const moveColumnOfCell = (cell: CellCoord, direction: 'left' | 'right'): boolean => {
+    const column = orderedColumns()[cell.col];
+    return (
+      columnReorder !== undefined &&
+      column !== undefined &&
+      !isSyntheticColumnKey(column.key) &&
+      columnReorder.moveColumn(column.key, direction)
+    );
+  };
   const columnDragHandler = createMemo(() =>
     columnReorder && isAvailable(columnReorder) && props.onColumnsChange ? columnReorder.onColumnDragHandlePointerDown : undefined,
   );
@@ -5196,6 +5300,9 @@ function GridShellBody<T extends object>(
         hasRowKeys: () => props.rowKeyGetter !== undefined,
         dragRowLabel: () => (localeTexts() as unknown as { dragRowLabel: string }).dragRowLabel,
         rowOffset: pageStart,
+        isRowDraggable: () => props.isRowDraggable,
+        blockedByRemovedRows: () => orderResolution().rowDragBlockedByRemovedRows,
+        localeTexts,
       }),
     'rowDrag',
   );
@@ -5505,6 +5612,22 @@ function GridShellBody<T extends object>(
     }),
     'effect',
     'stateChangeNotifier',
+  );
+  // 追加(2.12.0 / アクセシビリティ): 絞り込みと並べ替えの結果を読み上げる(WCAG 4.1.3。React 版と同じ)。
+  connectController(
+    engine.viewChangeAnnouncer,
+    () => ({
+      getRoot: () => gridRootRef.current,
+      filters: ui().filters,
+      sort: ui().sort,
+      busy: globalFilterStatus() === 'filtering' || loading(),
+      manualRows: manualFiltering() ? rows() : undefined,
+      getRowCounts: engine.gridApi.handle.getRowCounts,
+      getSortText: () => untrack(() => derivedSummary().sortSummaryText),
+      texts: localeTexts(),
+    }),
+    'effect',
+    'viewChangeAnnouncer',
   );
   // 列のグループの開閉の通知(onColumnGroupOpenChange。最初の描画では呼ばない)。
   connectController(
@@ -6125,7 +6248,11 @@ function GridShellBody<T extends object>(
         // 変更(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の
         //   Ctrl + クリックで値を変えません(React 版と同じ)。
         onToggle={(event) => {
-          if (untrack(multiRangeActive) && untrack(multiRangeParts)?.classifyRangeClick(event) !== undefined) {
+          // 追加(2.12.0): 「ここから範囲を選ぶ」の終わりのセルを押したときも変えません。
+          if (
+            pointer.isRangeEndClick(event) ||
+            (untrack(multiRangeActive) && untrack(multiRangeParts)?.classifyRangeClick(event) !== undefined)
+          ) {
             return;
           }
           cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex });
@@ -6257,9 +6384,9 @@ function GridShellBody<T extends object>(
     const conditionalFormatFeature = conditionalFormatPart();
     const multiSelectParts = multiSelectPart();
     const formatRules = conditionalFormatFeature ? unbound.conditionalFormat : undefined;
+    //   帯だけでは値が読み上げに伝わらないので、見えない文字で値を残します(2.12.0。WCAG 1.1.1)。
     if (formatRules?.dataBar?.showValue === false) {
-      textOf(currentRow());
-      return null;
+      return <span class="ssg-visually-hidden">{textOf(currentRow())}</span>;
     }
     // 追加(1.11.0 / 複数選択): 複数選択のセルは、選んだ値の名前のチップ(multiSelect の機能。valueFormatter の列は文字のまま。
     //   React 版と同じ)。名前とセル内検索の印は読んだときに引くので、行や値が替わったら中身だけが追従します。
@@ -6383,10 +6510,16 @@ function GridShellBody<T extends object>(
               rowNumber={cell.rowIndex + pageStart() + 1}
               onToggle={(open) => engine.gridApi.handle.setTreeRowOpen(cell.rowKey, open)}
               onPress={edit.endEditLeftOpen}
+              levelDomId={cell.cellDomId && tree().level > 0 ? resolveGridCellLevelDomId(cell.cellDomId) : undefined}
             />
           )}
         </Show>
-        {content}
+        {/* 中身だけをセルの名前にする印(セルの aria-labelledby。display: contents なので並び方は変わらない)。 */}
+        <Show when={cell.treeRow} fallback={content}>
+          <span id={cell.cellDomId && resolveGridCellTextDomId(cell.cellDomId)} class="ssg-tree-content">
+            {content}
+          </span>
+        </Show>
       </>
     );
   };
@@ -6419,7 +6552,7 @@ function GridShellBody<T extends object>(
         columns={columns()}
         options={cardViewOptions()}
         activeRow={ui().activeCell?.row ?? -1}
-        activeDomId={activeCellDomId}
+        activeDomId={activeCardDomId}
         collapsedGroupKeys={ui().collapsedGroupKeys}
         onGroupToggle={handleGroupToggle}
         TreePrefix={TreePrefix()}
@@ -6543,6 +6676,7 @@ function GridShellBody<T extends object>(
           bodyHeight={position === 'top' || pinnedBelowTotal() ? 0 : vertical().physicalBodyHeight}
           entries={entries()}
           rowKeyGetter={resolvedRowKeyGetter()}
+          ariaStitch={ariaStitch()}
           ariaRowIndexStart={
             (position === 'top' ? 2 : ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
             headerRowDepth()
@@ -6573,6 +6707,7 @@ function GridShellBody<T extends object>(
           cells={totalRowCells()}
           label={totalRowLabel()}
           labelColumnKey={totalRowLabelColumnKey()}
+          ariaStitch={ariaStitch()}
           ariaRowIndex={
             ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + headerRowDepth()
           }
@@ -6606,6 +6741,8 @@ function GridShellBody<T extends object>(
               leadingWidth={leadingWidth()}
               entries={paneLayout()[pane].entries}
               renderEntries={pane === 'center' ? centerRenderEntries() : undefined}
+              ariaStitch={ariaStitch()}
+              sideEntries={pane === 'center' ? [paneLayout().left.entries, paneLayout().right.entries] : undefined}
               closedKeys={ui().closedColumnGroupKeys}
               selection={selectionSnapshot()}
               selectedColumnRuns={selectedColumnRuns()}
@@ -6627,6 +6764,7 @@ function GridShellBody<T extends object>(
           headerHeight={columnHeaderHeight()}
           stickyTop={columnGroupTree() ? columnGroupHeight() : undefined}
           ariaRowIndex={columnGroupTree() ? columnGroupDepth() + 1 : undefined}
+          ariaStitch={ariaStitch()}
           groupRowHeight={columnGroupTree() ? columnGroupRowHeight() : undefined}
           getHeaderSpanRows={columnGroupTree() ? getColumnHeaderSpanRows : undefined}
           rowHeaderWidth={rowHeaderWidth()}
@@ -6673,6 +6811,7 @@ function GridShellBody<T extends object>(
               height={headerFilterRowHeight()}
               stickyTop={columnGroupHeight() + columnHeaderHeight()}
               ariaRowIndex={columnGroupDepth() + 2}
+              ariaStitch={ariaStitch()}
               renderEntries={entries()}
               paneEntries={paneLayout()[pane].entries}
               fields={headerFilterFields()}
@@ -6875,7 +7014,7 @@ function GridShellBody<T extends object>(
             showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
             getRowClassName={props.getRowClassName}
             slots={slots()}
-            activeCellDomId={activeCellDomId}
+            ariaStitch={ariaStitch()}
             cellEditorDomId={cellEditorDomId}
             renderCellContent={renderCellContent}
             isTextCellColumn={isTextCellColumn()!}
@@ -6920,7 +7059,7 @@ function GridShellBody<T extends object>(
   };
 
   // aria-activedescendant は参照先のセルが描かれているときだけ(activeCellRendered)。
-  const activeDescendantId = () => (activeCellRendered() ? activeCellDomId : undefined);
+  const activeDescendantId = () => (activeCellRendered() ? activeCellDomId() : undefined);
 
   // サーバーサイドは rows がいつも空なので、絞り込みの条件があるかで文言を分ける(React 版と同じ)。
   // 変更(1.13.0 の実アプリでの点検 RD2-10 / RD3-08): changedOnly の空の表は「変更はありません」/「比べています…」(React 版と同じ)。
@@ -7048,6 +7187,8 @@ function GridShellBody<T extends object>(
           // ポップアップを出している間はシェルを Tab の止まる先から外します(React 版と同じ)。
           tabindex={isAnyGridPopupOpen() ? -1 : 0}
           role="group"
+          // 追加(アクセシビリティ N-15): Tab で入ってまだアクティブセルが無い間も、どの表に入ったかが読まれるように、表の名前を借ります。
+          aria-labelledby={props.ariaLabel ? resolveGridTableDomId(gridDomId) : undefined}
           aria-activedescendant={activeDescendantId()}
           data-ssg-has-active-cell={ui().activeCell === null ? undefined : ''}
           onKeyDown={handleShellKeyDown}
@@ -7102,7 +7243,10 @@ function GridShellBody<T extends object>(
             }}
             // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
             role={treeStage() ? 'treegrid' : 'grid'}
+            id={resolveGridTableDomId(gridDomId)}
             aria-label={props.ariaLabel}
+            // 追加(アクセシビリティ N-2): 中央のペイン(行のセルをまとめて持つ)を先に読ませます。
+            aria-owns={cardsActive() ? undefined : resolveGridPaneOwns(gridDomId)}
             // 変更(2.10.0 / カード表示): カードの間は見出しと固定行・合計行が無く、1 行 = カード 1 枚(行選択があればチェックの列も)。
             aria-rowcount={
               cardsActive()
@@ -7137,6 +7281,7 @@ function GridShellBody<T extends object>(
                 ref={(element) => {
                   leftPaneScrollRef.current = element;
                 }}
+                id={resolveGridPaneDomId(gridDomId, 'left')}
                 style={pinnedPaneStyle('left', paneResolution().leftPaneTotalWidth, paneLayout().left.entries.length > 0)}
               >
                 <Show when={paneResolution().hasLeftPane}>
@@ -7154,6 +7299,7 @@ function GridShellBody<T extends object>(
                 ref={(element) => {
                   bodyScrollRef.current = element;
                 }}
+                id={resolveGridPaneDomId(gridDomId, 'center')}
                 class="ssg-center-pane"
                 style={{
                   width: px(paneResolution().centerContentWidth),
@@ -7172,6 +7318,7 @@ function GridShellBody<T extends object>(
                 ref={(element) => {
                   rightPaneScrollRef.current = element;
                 }}
+                id={resolveGridPaneDomId(gridDomId, 'right')}
                 style={pinnedPaneStyle('right', paneResolution().rightPaneTotalWidth, paneLayout().right.entries.length > 0)}
               >
                 <Show when={paneResolution().hasRightPane}>
@@ -7410,6 +7557,17 @@ function GridShellBody<T extends object>(
                       columnMenu.close();
                       dispatch(gridActions.setColumnGroupOpen(groupKey, open));
                     }}
+                    columnMoves={columnReorder?.listColumnMoves(column().key)}
+                    onMoveColumn={(direction, groupKey) => {
+                      const { key } = column();
+                      columnMenu.close();
+                      columnReorder?.moveColumn(key, direction, groupKey);
+                    }}
+                    isWidthOpen={columnMenu.isWidthOpen()}
+                    columnWidth={paneResolution().effectiveColumnWidths[column().key] ?? column().width}
+                    columnWidthLimits={resolveColumnWidthLimits(column())}
+                    onOpenColumnWidth={() => columnMenu.openWidth(createColumnWidthRestorer(store, column().key))}
+                    onColumnWidthChange={(width) => dispatch(gridActions.syncColumnWidths({ [column().key]: width }))}
                     onRequestClose={columnMenu.close}
                   />
                 )}

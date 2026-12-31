@@ -74,19 +74,23 @@ const MANTINE_STOP_ATTRIBUTE = 'data-mantine-stop-propagation';
 let activeEscapeDrags = 0;
 // 前もって付ける印を見直す口(グリッドごと)。ドラッグを始めた・終えたときにも見直します。
 const standingRefreshers = new Set<() => void>();
-export const beginEscapeCancelableDrag = (): (() => void) => {
-  activeEscapeDrags += 1;
+// 追加(2.12.0): store に現れない状態(範囲の終わりを押すのを待っている・Shift+F8 で範囲を足し始めた)が変わったときに呼びます。
+//   その間の Escape はその表の中だけで使うので、どの表の中でも効くドラッグとは別に、isClaimedTarget で答えます。
+export const refreshEscapeClaims = (): void => {
   for (const refresh of standingRefreshers) {
     refresh();
   }
+};
+
+export const beginEscapeCancelableDrag = (): (() => void) => {
+  activeEscapeDrags += 1;
+  refreshEscapeClaims();
   let released = false;
   return () => {
     if (!released) {
       released = true;
       activeEscapeDrags -= 1;
-      for (const refresh of standingRefreshers) {
-        refresh();
-      }
+      refreshEscapeClaims();
     }
   };
 };

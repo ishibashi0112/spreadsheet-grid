@@ -23,7 +23,7 @@ const columns: GridColumn<Row>[] = [
 Shows the size of a value with a band in the background. Without `min` / `max`, the minimum / maximum of the numbers in the **view rows** (after filtering and sorting; the loaded range with SSRM) are used, and they're recomputed when editing or filtering changes them. Columns with negative values extend left from a 0 axis, and columns with only negative values use the right edge as the axis (the same as Excel).
 
 - `color` / `negativeColor`: band colors (by default the tokens `--ssg-cf-bar` / `--ssg-cf-bar-negative`).
-- `showValue: false`: show only the band without text.
+- `showValue: false`: show only the band without text. The value stays as visually hidden text for screen readers (since 2.12.0).
 
 ## Color scales (`colorScale`)
 

@@ -86,11 +86,13 @@ describe('S6-21: 2 つのグリッドのメニュー', () => {
     const pointer = { button: 0, pointerType: 'mouse', pointerId: 1 };
     await act(async () => {
       fireEvent.pointerDown(screen.getByLabelText('Name の列メニュー'), pointer);
+      fireEvent.click(screen.getByLabelText('Name の列メニュー'), { detail: 1 });
       await nextFrame();
     });
     expect(screen.getAllByRole('menu')).toHaveLength(1);
     await act(async () => {
       fireEvent.pointerDown(screen.getByLabelText('B-Name の列メニュー'), pointer);
+      fireEvent.click(screen.getByLabelText('B-Name の列メニュー'), { detail: 1 });
       await nextFrame();
     });
     expect(screen.getAllByRole('menu')).toHaveLength(1);

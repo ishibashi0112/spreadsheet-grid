@@ -7,8 +7,18 @@ import { OUT, open, check, unexpectedPageErrors, summary, cell, focusGrid, waitI
 
 // ハンドル(1 つだけのはず)の中心座標と数。press は実際に押せる点(固定ペインや表の端で半分隠れるときは
 //   見えている側。当たり判定は ::before で広げてある)。
-const handleInfo = (page) =>
-  page.evaluate(() => {
+const handleInfo = async (page) => {
+  // 枠は前の場所から滑ってくるので、止まってから測る(遅いブラウザでは途中の位置を押していた)。
+  for (let i = 0, last = ''; i < 20; i += 1) {
+    const now = await page.evaluate(() => {
+      const r = document.querySelector('.ssg-fill-handle')?.getBoundingClientRect();
+      return r === undefined ? '' : `${r.x},${r.y}`;
+    });
+    if (now === last) break;
+    last = now;
+    await waitIdle(page, 40);
+  }
+  return page.evaluate(() => {
     const els = [...document.querySelectorAll('.ssg-fill-handle')];
     if (els.length !== 1) return { count: els.length };
     const r = els[0].getBoundingClientRect();
@@ -18,6 +28,7 @@ const handleInfo = (page) =>
     const press = candidates.find(([x, y]) => document.elementFromPoint(x, y) === els[0]) ?? null;
     return { count: 1, x: cx, y: cy, w: r.width, h: r.height, press };
   });
+};
 const cellCenter = async (page, rowIndex, key) => {
   const box = await cell(page, rowIndex, key).boundingBox();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

@@ -1,0 +1,15 @@
+{
+  "name": "ssg-screen-reader",
+  "private": true,
+  "type": "module",
+  "description": "NVDA / VoiceOver の読み上げを録る台本(GitHub Actions の Windows / macOS で動かす。pnpm の workspace の外)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@guidepup/guidepup": "0.41.1",
+    "@guidepup/playwright": "0.22.0",
+    "@guidepup/setup": "0.30.0",
+    "@playwright/test": "1.62.1"
+  }
+}

@@ -26,7 +26,7 @@
 // 既知の制約(実機確認ポイント):
 //   - `disabled` 属性付きフォーム要素上の pointer イベントはブラウザ差があります(近年の
 //     Chrome / Edge は pointerover が発火・旧挙動のブラウザは抑止)。
-import { computeTooltipPlacement } from '../logic/tooltipGeometry';
+import { TOOLTIP_GAP_PX, computeTooltipPlacement } from '../logic/tooltipGeometry';
 import { applySlotToElement, type AppliedSlot } from '../logic/slotDom';
 import type { GridResolvedSlot } from '../model/gridTypes.unbound';
 import { syncPortalTokens } from '../utils/portalTokens';
@@ -120,8 +120,12 @@ function watchTarget() {
       return;
     }
     // 追加(1.17.0): キーボードで出したツールチップ(revealTooltip / アクティブセル)は、対象の文言が消えたら閉じます
-    //   (見出しのフィルター欄の読めない式を打ち直して読めるようになった)。
-    if (currentTarget === activatedTarget && (currentTarget.getAttribute(TOOLTIP_ATTRIBUTE) ?? '') === '') {
+    //   (見出しのフィルター欄の読めない式を打ち直して読めるようになった)。切れている文字のマーカーは、中の文字が文言です。
+    if (
+      currentTarget === activatedTarget &&
+      !currentTarget.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) &&
+      (currentTarget.getAttribute(TOOLTIP_ATTRIBUTE) ?? '') === ''
+    ) {
       hideTooltip();
       return;
     }
@@ -133,6 +137,7 @@ function watchTarget() {
 function hideTooltip() {
   clearShowTimer();
   stopWatchingTarget();
+  stopWatchingPointer();
   if (currentTarget !== null) {
     // 表示中からの hide のみウォームアップを開始します(未表示の hide で延長しないため)。
     warmupUntil = Date.now() + WARMUP_MS;
@@ -145,22 +150,20 @@ function hideTooltip() {
   }
 }
 
+// 静的 data-ssg-tooltip があればその値を、無ければ overflow マーカーとみなし textContent を使います。
+//   追加(見直し): overflow マーカーに値があれば(合計行の「平均 482.1」のように表示を組み立てたセル)その値を使います。
+const readTooltipText = (target: Element): string =>
+  target.getAttribute(TOOLTIP_ATTRIBUTE) ||
+  target.getAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) ||
+  (target.textContent ?? '').trim();
+
 function showTooltipFor(target: Element) {
   // 修正(audit C-10): 表示待ちの間に対象が再描画で DOM から外れたら出しません(外れた要素の矩形は 0 で、
   //   画面左上に出て pointerout も来ないまま残るため)。
   if (!target.isConnected) {
     return;
   }
-  // 静的 data-ssg-tooltip があればその値を、無ければ overflow マーカーとみなし textContent を使います。
-  //   追加(見直し): overflow マーカーに値があれば(合計行の「平均 482.1」のように表示を組み立てたセル)その値を使います。
-  const staticText = target.getAttribute(TOOLTIP_ATTRIBUTE);
-  const overflowText = target.getAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE);
-  const text =
-    staticText !== null && staticText !== ''
-      ? staticText
-      : overflowText !== null && overflowText !== ''
-        ? overflowText
-        : (target.textContent ?? '').trim();
+  const text = readTooltipText(target);
   if (text === '') {
     return;
   }
@@ -206,7 +209,12 @@ function isClipped(element: Element): boolean {
     return true;
   }
   for (const child of Array.from(element.children)) {
-    if (child.scrollWidth > child.clientWidth + 1) {
+    // 読み上げのためだけに置いた 1px の文字(帯だけのデータバーの値など)は、切れた文字ではありません。
+    if (child.classList.contains('ssg-visually-hidden')) {
+      continue;
+    }
+    // 追加(アクセシビリティ N-8): 木の列の中身を包む印(display: contents)は大きさを持たないので、その中を見ます。
+    if (child.classList.contains('ssg-tree-content') ? isClipped(child) : child.scrollWidth > child.clientWidth + 1) {
       return true;
     }
   }
@@ -217,6 +225,46 @@ function isClipped(element: Element): boolean {
 //   その木へ付け替えて見ます(セルの中に置いた Web Component の中の要素ではなく、その host = セルの中)。
 const eventTree = (event: Event): Node | Window | null => event.currentTarget as Node | Window | null;
 
+// 追加(2.12.0 / アクセシビリティ): マウスを吹き出しの上へ動かしても消しません(WCAG 1.4.13。画面を拡大している人が、吹き出しの
+//   続きを読むためにポインターを動かせるように)。吹き出しは pointer-events: none のまま = 下のセルはふつうに押せます(押すと消える)。
+//   対象と吹き出しの間のすき間も、吹き出しの続きとして数えます。離れたら閉じ、そこにある対象のものを出します。
+function isOverTooltip(event: Event): boolean {
+  if (tooltipEl === null || currentTarget === null || !(event instanceof MouseEvent) || (event as PointerEvent).pointerType === 'touch') {
+    return false;
+  }
+  const rect = tooltipEl.getBoundingClientRect();
+  return (
+    rect.width > 0 &&
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top - TOOLTIP_GAP_PX &&
+    event.clientY <= rect.bottom + TOOLTIP_GAP_PX
+  );
+}
+
+function handlePointerMoveOverTooltip(event: Event) {
+  if (currentTarget !== null && isOverTooltip(event)) {
+    return;
+  }
+  stopWatchingPointer();
+  const node = getEventTarget(event, eventTree(event));
+  if (currentTarget === null || (node instanceof Node && currentTarget.contains(node))) {
+    return;
+  }
+  hideTooltip();
+  handlePointerOverOrFocusIn(event);
+}
+
+let watchingPointer = false;
+
+function stopWatchingPointer() {
+  if (!watchingPointer) {
+    return;
+  }
+  watchingPointer = false;
+  window.removeEventListener('pointermove', handlePointerMoveOverTooltip, true);
+}
+
 function handlePointerOverOrFocusIn(event: Event) {
   const node = getEventTarget(event, eventTree(event));
   if (!(node instanceof Element)) {
@@ -225,6 +273,9 @@ function handlePointerOverOrFocusIn(event: Event) {
   // 修正(M-12 fix): ボタンを押したまま(列 / 行のドラッグ、範囲選択)の移動では出しません。押下で一度消えても、
   //   直後のウォームアップ中にドラッグ先の列名ラベルや grip の上を通ると即時に出て、ドラッグ中に残っていました。
   if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent && event.buttons !== 0) {
+    return;
+  }
+  if (event.type === 'pointerover' && isOverTooltip(event)) {
     return;
   }
   // overflow マーカーだけの要素は、実際に省略(クリップ)されているときだけ表示します。
@@ -288,6 +339,11 @@ function handlePointerOutOrFocusOut(event: Event) {
   // 対象内部への移動(子要素間)では閉じません。
   const related = (event as PointerEvent | FocusEvent).relatedTarget;
   if (related instanceof Node && target.contains(related)) {
+    return;
+  }
+  if (event.type === 'pointerout' && isOverTooltip(event)) {
+    watchingPointer = true;
+    window.addEventListener('pointermove', handlePointerMoveOverTooltip, true);
     return;
   }
   hideTooltip();
@@ -465,6 +521,60 @@ export function revealTooltip(target: Element): void {
     activatedTarget = target;
     activatedFocusRoot = target.closest('.ssg-shell');
   }
+}
+
+// セルのツールチップの要素。セルの文言(エラー・メモ・未保存)が先で、無ければ、切れている文字のマーカー(セルか、その中の名前や
+//   チップ)。
+const findCellTooltipTarget = (cell: Element): Element | undefined =>
+  [cell, ...Array.from(cell.querySelectorAll(TOOLTIP_SELECTOR))].find((element) =>
+    element.hasAttribute(TOOLTIP_ATTRIBUTE)
+      ? element.getAttribute(TOOLTIP_ATTRIBUTE) !== ''
+      : element.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) && isClipped(element),
+  );
+
+// 追加(2.12.0 / アクセシビリティ): セルのツールチップの文のうち、画面で書いたメモの文を除いたもの(検査のメッセージ・列のメモ・
+//   変更前の値。どれも無ければ切れている文字の全文)。Shift+F2 でメモの画面が開く表では、ツールチップの代わりにメモの画面に出します。
+export function readCellTooltipBesideNote(cell: Element, note: string): string {
+  const own = (cell.getAttribute(TOOLTIP_ATTRIBUTE) ?? '').split('\n');
+  const noteLines = note === '' ? [] : note.split('\n');
+  const start = noteLines.length === 0 ? -1 : own.findIndex((_, index) => noteLines.every((line, i) => own[index + i] === line));
+  if (start >= 0) {
+    own.splice(start, noteLines.length);
+  }
+  const rest = own.join('\n').trim();
+  if (rest !== '') {
+    return rest;
+  }
+  const clipped = [cell, ...Array.from(cell.querySelectorAll(TOOLTIP_SELECTOR))].find(
+    (element) => element.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) && isClipped(element),
+  );
+  return clipped === undefined ? '' : clipped.getAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) || (clipped.textContent ?? '').trim();
+}
+
+// 追加(2.12.0 / アクセシビリティ): アクティブセルのツールチップをキー(Shift+F2)で出します。マウスを乗せたときと同じ文(メモ・
+//   変更前の値・切れている文字の全文)で、乗せなくても読めるように(WCAG 2.1.1)。出す文が無ければ false です。
+//   消え方は検査 NG のツールチップと同じ(ほかのセルへ移る・押す・スクロール・Escape・グリッドの外へ出る)。
+export function revealActiveCellTooltip(node: Element): boolean {
+  const focusRoot = node.closest('.ssg-shell');
+  const cellId = focusRoot === null ? undefined : activeCellIds.get(focusRoot);
+  const cell = focusRoot === null || cellId === undefined ? null : findElementById(focusRoot, cellId);
+  if (refCount === 0 || cell === null) {
+    return false;
+  }
+  const target = findCellTooltipTarget(cell);
+  if (target === undefined) {
+    return false;
+  }
+  if (currentTarget !== target) {
+    hideTooltip();
+    showTooltipFor(target);
+  }
+  if (currentTarget !== target) {
+    return false;
+  }
+  activatedTarget = target;
+  activatedFocusRoot = focusRoot;
+  return true;
 }
 
 // 追加(1.0.1 / AP-35): アクティブセルのために出したツールチップを閉じます(編集を始めた / 検査 NG でないセルへ移った)。

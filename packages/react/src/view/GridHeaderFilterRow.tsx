@@ -29,6 +29,11 @@ import {
   type SyntheticEvent,
 } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import {
   HEADER_FILTER_OPERATOR_LABEL_KEYS,
@@ -66,6 +71,8 @@ type GridHeaderFilterRowProps<T extends object> = {
   // sticky の top(グループの段 + 列見出しの高さ)。
   stickyTop: number;
   ariaRowIndex: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(core の logic/ariaIds)。
+  ariaStitch?: GridAriaRowStitch | undefined;
   rowHeaderCellStyle: CSSProperties;
   // 描いている列(中央は横の仮想化の部分集合)と、ペインのすべての列(フォーカスのある欄の列を描き続けるため)。
   renderEntries: PaneColumnEntry<T>[];
@@ -323,6 +330,7 @@ function GridHeaderFilterRowInner<T extends object>({
   height,
   stickyTop,
   ariaRowIndex,
+  ariaStitch,
   rowHeaderCellStyle,
   renderEntries,
   paneEntries,
@@ -371,12 +379,14 @@ function GridHeaderFilterRowInner<T extends object>({
       data-pane={pane}
       role="row"
       aria-rowindex={ariaRowIndex}
+      aria-owns={ariaStitch && resolvePaneRowOwns(ariaStitch, pane, ariaRowIndex, entries)}
       className="ssg-header-filter-row"
       style={{ height, top: stickyTop }}
     >
       {ownsRowHeader && (
         <div
           role="gridcell"
+          id={ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, 1)}
           aria-colindex={1}
           className={cx('ssg-header-cell', 'ssg-corner-cell', 'ssg-header-filter-corner', slots?.rowHeaderCell?.className)}
           style={{ ...slots?.rowHeaderCell?.style, ...rowHeaderCellStyle, height }}
@@ -385,6 +395,8 @@ function GridHeaderFilterRowInner<T extends object>({
       {entries.map((entry) => {
         const column = entry.column;
         const info = fields.get(column.key);
+        const cellDomId =
+          ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, entry.logicalIndex + 2);
         const style: CSSProperties = {
           left: leadingWidth + entry.paneLocalStart,
           width: entry.paneLocalSize,
@@ -397,6 +409,7 @@ function GridHeaderFilterRowInner<T extends object>({
             <div
               key={column.key}
               role="gridcell"
+              id={cellDomId}
               aria-colindex={entry.logicalIndex + 2}
               data-ssg-header-filter-key={column.key}
               className="ssg-header-cell ssg-header-filter-cell ssg-header-filter-cell--empty"
@@ -411,6 +424,7 @@ function GridHeaderFilterRowInner<T extends object>({
           <div
             key={column.key}
             role="gridcell"
+            id={cellDomId}
             aria-colindex={entry.logicalIndex + 2}
             data-ssg-header-filter-key={column.key}
             data-ssg-filter-active={view.active ? '' : undefined}

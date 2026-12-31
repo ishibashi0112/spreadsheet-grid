@@ -4,7 +4,7 @@
 //   構成では multiRangeSelection は効かず(開発時に警告)、範囲は 1 つのままです。
 import {
   createMultiRangeSelectionController,
-  showMultiRangeUnavailableNotice,
+  showMultiRangeNotice,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
 import {
   createSelectionRangesLookup,
@@ -41,6 +41,6 @@ export const multiRangeSelectionFeature = {
   summarizeSelectionRangesForBar,
   createSelectionRangesLookup,
   resolveSelectionsPaneRects,
-  showMultiRangeUnavailableNotice,
+  showMultiRangeNotice,
   localeText: DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
 } satisfies GridFeatureParts<'multiRangeSelection'> as unknown as GridFeature<'multiRangeSelection'>;

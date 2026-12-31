@@ -83,10 +83,10 @@ const setSelect = (page, selector, value) =>
     },
     { selector, value },
   );
-// 欄の中の文字を選んで消す(Ctrl+A は欄の中の全選択)。
+// 欄の中の文字を打ち直す準備(Ctrl+A は欄の中の全選択)。選ぶだけにして、続けて打つ文字で置き換えます(先に消すと、キーの送りが遅いブラウザでは、
+// 空の欄のまま 300ms が過ぎて条件が外れる)。
 const clearTyped = async (page) => {
   await page.keyboard.press('Control+a');
-  await page.keyboard.press('Backspace');
 };
 
 // ── 段の形・打つ・式・Esc・キー・フィルター画面 ──

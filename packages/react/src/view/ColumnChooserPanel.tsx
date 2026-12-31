@@ -40,6 +40,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { PointerEvent, ReactNode } from 'react';
+import {
+  computeSectionReorderedKeys,
+  handleChooserHandleKey,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/chooserHandleKeys';
 // 追加(13-B3-1.5): セクション分けの所属ペイン種別です(pinned 由来)。
 import type { ColumnPane } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
@@ -140,50 +144,6 @@ const SECTION_LABELS = {
   center: 'columnsUnpinned',
   right: 'columnsPinnedRight',
 } as const satisfies Record<ColumnPane, string>;
-
-// 変更(13-B3-1.5): セクション内(= fromKey と同一ペイン)でのみ並べ替え、確定時に
-//   left 群 → center 群 → right 群を各セクションの表示順で連結した「全列キー順」を返します
-//   (合意ポイント①=A: 書き戻すと columns 配列が pane 順へ正規化されます)。
-//   dropIndexInPane は「ソースペイン内での挿入位置(0..そのペインの件数)」です。
-//   セクション内が実際に動かない no-op の場合は正規化も行わず null を返します。
-//   ※ ドラッグは検索語が空のときのみ可能なため、items は常に「全列(絞り込み前)」です。
-function computeSectionReorderedKeys(
-  items: ColumnChooserItem[],
-  fromKey: string,
-  dropIndexInPane: number,
-): string[] | null {
-  const from = items.find((item) => item.key === fromKey);
-  if (!from) {
-    return null;
-  }
-  const sourcePane = from.pane;
-
-  // items 順を保ったままペインごとのキー配列へ分割します。
-  const groups: Record<ColumnPane, string[]> = { left: [], center: [], right: [] };
-  for (const item of items) {
-    groups[item.pane].push(item.key);
-  }
-
-  const src = groups[sourcePane];
-  const fromIndex = src.indexOf(fromKey);
-  if (fromIndex < 0) {
-    return null;
-  }
-  // 挿入位置は除去前基準。除去で fromIndex 以降が 1 つ詰まるため to を補正します。
-  let to = dropIndexInPane;
-  if (to > fromIndex) {
-    to -= 1;
-  }
-  to = Math.max(0, Math.min(to, src.length - 1));
-  if (to === fromIndex) {
-    // セクション内 no-op → 正規化もしません(no-op ドラッグで配列を動かさないため)。
-    return null;
-  }
-  const [moved] = src.splice(fromIndex, 1);
-  src.splice(to, 0, moved);
-
-  return [...groups.left, ...groups.center, ...groups.right];
-}
 
 type CheckState = 'checked' | 'unchecked' | 'indeterminate';
 
@@ -547,7 +507,7 @@ export function ColumnChooserPanel({
     return (
       <div
         key={item.key}
-        data-chooser-row=""
+        data-chooser-row={item.key}
         data-chooser-pane={pane}
         className={cx(
           'ssg-chooser-row',
@@ -555,10 +515,23 @@ export function ColumnChooserPanel({
           isDragging && 'ssg-chooser-row--dragging',
         )}
       >
-        {/* ⠿ ドラッグハンドル(13-B3-1) */}
+        {/* ⠿ ドラッグハンドル(13-B3-1)。↑ / ↓ でも動かせます(2.12.0。controllers/chooserHandleKeys) */}
         <span
           role="button"
-          aria-label={texts.columnsDragToReorder}
+          tabIndex={canDrag ? 0 : undefined}
+          aria-disabled={!canDrag || undefined}
+          aria-label={`${item.title}: ${texts.columnsDragToReorder}`}
+          onKeyDown={(event) =>
+            handleChooserHandleKey(event, {
+              handle: event.currentTarget,
+              items,
+              item,
+              canMove: canDrag,
+              clampDropIndex,
+              movedText: texts.columnsMoved,
+              onReorderColumns,
+            })
+          }
           data-ssg-tooltip={
             !canToggle
               ? texts.columnsReorderUnavailable
