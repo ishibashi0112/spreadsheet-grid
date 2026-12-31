@@ -11,7 +11,7 @@ const mac = process.platform === 'darwin';
 const reader = mac ? 'voiceover' : 'nvda';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const record = (name, query, script) =>
+const record = (name, query, script, { path = 'index.html', ready = '.ssg-root' } = {}) =>
   test(name, async ({ page, screenReader }) => {
     const log = [];
     let seen = 0;
@@ -47,12 +47,12 @@ const record = (name, query, script) =>
       return said;
     };
     const press = (key, label = key) => step(label, () => screenReader.press(key));
-    await page.goto(`/index.html?${query}`, { waitUntil: 'load' });
-    await page.locator('.ssg-root').first().waitFor();
+    await page.goto(`/${path}?${query}`, { waitUntil: 'load' });
+    await page.locator(ready).first().waitFor();
     await screenReader.navigateToWebContent();
     // navigateToWebContent は画面の中央をクリックする(そのセルが始まりの位置になってしまう)ので、表を作り直す。
     await page.evaluate(() => window.__resetTable?.());
-    await page.locator('.ssg-root').first().waitFor();
+    await page.locator(ready).first().waitFor();
     await page.evaluate(() => {
       window.__keys = [];
       window.addEventListener('keydown', (event) => window.__keys.push(`${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key}`), true);
@@ -197,3 +197,32 @@ record('big-ja', `s=big&lang=ja`, async (ctx) => {
 record('browse-ja', `s=pinned&lang=ja`, async ({ step, sr }) => {
   for (let i = 0; i < 26; i += 1) await step(`次へ ${i + 1}`, () => sr.next());
 });
+
+// End / Ctrl+End で VoiceOver がページの最後へ移るのが、ライブラリのせいかどうか。部品を使わない小さな見本(セルそのものがフォーカスを
+// 持つ形と、ライブラリと同じ形)と、代わりになる ⌘+矢印を録る。
+for (const v of ['roving', 'group']) {
+  record(`plain-end-${v}`, `v=${v}`, async ({ page, step, press }) => {
+    await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
+    for (let i = 0; i < 3; i += 1) {
+      await press('Tab', `Tab(表へ ${i + 1})`);
+      if (await page.evaluate(() => document.activeElement !== null && !['BUTTON', 'BODY'].includes(document.activeElement.tagName))) break;
+    }
+    await press('ArrowDown', '↓');
+    await press('End', 'End');
+    await press('ArrowUp', '↑');
+    await press('Control+End', 'Ctrl+End');
+  }, { path: 'variants.html', ready: '[role=grid]' });
+}
+
+if (mac) {
+  record('mac-jump-ja', 's=edit&lang=ja', async (ctx) => {
+    const { press } = ctx;
+    await intoGrid(ctx);
+    await press('ArrowDown', '↓');
+    await press('Command+ArrowRight', '⌘+→');
+    await press('ArrowDown', '↓');
+    await press('Command+ArrowDown', '⌘+↓');
+    await press('Command+ArrowLeft', '⌘+←');
+    await press('Command+ArrowUp', '⌘+↑');
+  });
+}
