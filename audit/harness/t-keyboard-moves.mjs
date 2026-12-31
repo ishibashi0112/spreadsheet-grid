@@ -146,4 +146,210 @@ await section('width', async () => {
   await close();
 });
 
+// ── 行の移動(行のドラッグを使う表) ──
+const cellBox = (page, rowIndex, key) =>
+  page.locator(`.ssg-body-row[data-row-index="${rowIndex}"] .ssg-body-cell[data-ssg-col-key="${key}"]`).first().boundingBox();
+const clickCell = async (page, rowIndex, key, options = {}) => {
+  const box = await cellBox(page, rowIndex, key);
+  await page.mouse.click(box.x + Math.min(box.width / 2, 30), box.y + box.height / 2, options);
+  await waitIdle(page, 200);
+};
+const ids = (page, count = 8) => page.evaluate((c) => window.__rows().slice(0, c).map((row) => row.id), count);
+const activeRowKey = (page) => page.evaluate(() => window.__grid.getRowKey(window.__grid.getActiveCell()?.row ?? -1));
+const activeCell = (page) => page.evaluate(() => window.__grid.getActiveCell());
+const disabledOf = async (page, name) => {
+  const item = menuItem(page, name).first();
+  return (await item.count()) === 0 ? null : (await item.isDisabled()) || (await item.getAttribute('aria-disabled')) === 'true';
+};
+const standardMenu = (page, extra = {}) =>
+  page.evaluate((e) => window.__setProps({ enableContextMenu: 'standard', getContextMenuItems: undefined, ...e }), extra);
+
+await section('rows', async () => {
+  const { page, close, pageErrors } = await open('rowdrag', { query: 'n=60', viewport: { width: 1200, height: 700 } });
+  await standardMenu(page);
+  await waitIdle(page, 300);
+  const before = await ids(page);
+  // 動かせない行(id が 10 の倍数)を避けて 3 行目から。
+  await clickCell(page, 3, 'name');
+  const key = await activeRowKey(page);
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await waitIdle(page, 400);
+  const after = await ids(page);
+  check('Alt+Shift+↓ で 1 行下へ', after[4] === before[3] && after[3] === before[4], { before, after });
+  check('アクティブセルは動いた行に付いていく', (await activeRowKey(page)) === key && (await activeCell(page)).row === 4, await activeCell(page));
+  check('動かした後の読み上げの文', (await announced(page))?.includes('5 行目へ動かしました'), await announced(page));
+  await page.keyboard.press('Alt+Shift+ArrowUp');
+  await waitIdle(page, 400);
+  check('Alt+Shift+↑ で元の位置へ', JSON.stringify(await ids(page)) === JSON.stringify(before), await ids(page));
+  // メニュー(押すだけの操作)。
+  await clickCell(page, 3, 'name', { button: 'right' });
+  const down = menuItem(page, '行を下へ動かす').first();
+  check('右クリックのメニューに項目とショートカット', (await down.getAttribute('aria-keyshortcuts')) === 'Alt+Shift+ArrowDown', await down.getAttribute('aria-keyshortcuts'));
+  await page.screenshot({ path: `${OUT}/keyboard-moves-rowmenu-${FRAMEWORK}.png` });
+  await down.click();
+  await waitIdle(page, 400);
+  check('メニューから 1 行下へ', (await ids(page))[4] === before[3], await ids(page));
+  check('メニューの後のフォーカスはグリッド', await page.evaluate(() => document.activeElement?.closest('.ssg-root') !== null && document.activeElement !== document.body));
+  await page.keyboard.press('Control+z');
+  await waitIdle(page, 400);
+  check('元に戻す 1 回で戻る', JSON.stringify(await ids(page)) === JSON.stringify(before), await ids(page));
+  // 端と動かせない行。
+  const first = await page.evaluate(() => window.__rows().findIndex((row) => row.id % 10 !== 0));
+  const locked = await page.evaluate(() => window.__rows().findIndex((row) => row.id % 10 === 0));
+  await clickCell(page, locked, 'name', { button: 'right' });
+  check('isRowDraggable が false の行は押せない形', (await disabledOf(page, '行を下へ動かす')) === true, { locked });
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  if (first === 0) {
+    await clickCell(page, 0, 'name');
+    await page.keyboard.press('Alt+Shift+ArrowUp');
+    await waitIdle(page, 200);
+    check('先頭の行はこれより上へ動かない', JSON.stringify(await ids(page)) === JSON.stringify(before), await announced(page));
+  }
+  // 見えている範囲の下の端で続けて押すと、動いた行を見せるためにスクロールする。
+  await page.evaluate(() => window.__grid.selectCell(1, window.__grid.getColIndex('name')));
+  await clickCell(page, 1, 'name');
+  const walker = await activeRowKey(page);
+  for (let i = 0; i < 25; i += 1) {
+    await page.keyboard.press('Alt+Shift+ArrowDown');
+    await page.waitForTimeout(30);
+  }
+  await waitIdle(page, 500);
+  const seen = await page.evaluate(() => {
+    const cell = window.__grid.getActiveCell();
+    const el = document.querySelector(`.ssg-body-row[data-row-index="${cell.row}"] .ssg-body-cell[data-ssg-col-key="name"]`)?.getBoundingClientRect();
+    const box = document.querySelector('.ssg-root').getBoundingClientRect();
+    return { row: cell.row, inside: el !== undefined && el.top >= box.top && el.bottom <= box.bottom };
+  });
+  check('続けて 25 回押すと 25 行下へ動き、見える所に居る', seen.row === 26 && seen.inside && (await activeRowKey(page)) === walker, seen);
+  // 並べ替えている間は動かさず、理由を読み上げる。
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'name', direction: 'desc' }] }));
+  await waitIdle(page, 300);
+  const sorted = await ids(page, 60);
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await waitIdle(page, 200);
+  check('並べ替えている間は動かない', JSON.stringify(await ids(page, 60)) === JSON.stringify(sorted), await announced(page));
+  check('動かせない理由を読み上げる', ((await announced(page)) ?? '').length > 0 && !(await announced(page)).includes('行目へ動かしました'), await announced(page));
+  errorsOf('rows', pageErrors);
+  await close();
+});
+
+// ── 連続データで埋める・コピーで埋める(フィルハンドルを使う表) ──
+await section('fill', async () => {
+  const { page, close, pageErrors } = await open('basic', { query: 'n=60', viewport: { width: 1200, height: 700 } });
+  await standardMenu(page, { fillHandle: true });
+  await waitIdle(page, 300);
+  const qty = (count = 8) => page.evaluate((c) => window.__rows().slice(0, c).map((row) => row.qty), count);
+  const col = await page.evaluate(() => window.__grid.getColIndex('qty'));
+  await page.evaluate(() =>
+    window.__setRows(window.__rows().map((row, i) => (i === 0 ? { ...row, qty: 10 } : i === 1 ? { ...row, qty: 20 } : i < 6 ? { ...row, qty: null } : row))),
+  );
+  await waitIdle(page, 300);
+  const rest = (await qty(8)).slice(6);
+  const select = (from, to) => page.evaluate(([a, b, c]) => window.__grid.selectRange({ start: { row: a, col: c }, end: { row: b, col: c } }), [from, to, col]);
+  await select(0, 5);
+  await waitIdle(page, 200);
+  await clickCell(page, 2, 'qty', { button: 'right' });
+  const series = menuItem(page, '連続データで埋める').first();
+  check('見込みの値が項目の名前に入る', (await series.textContent()).includes('30') && (await series.textContent()).includes('40'), await series.textContent());
+  await page.screenshot({ path: `${OUT}/keyboard-moves-fillmenu-${FRAMEWORK}.png` });
+  await series.click();
+  await waitIdle(page, 300);
+  check('連続データで埋まる', JSON.stringify(await qty(6)) === '[10,20,30,40,50,60]' && JSON.stringify((await qty(8)).slice(6)) === JSON.stringify(rest), await qty(8));
+  check('埋めた数を読み上げる', (await announced(page))?.includes('4 個のセルを埋めました'), await announced(page));
+  await page.keyboard.press('Control+z');
+  await waitIdle(page, 300);
+  check('元に戻す 1 回で戻る(埋める)', JSON.stringify(await qty(6)) === '[10,20,null,null,null,null]', await qty(6));
+  // キーだけの道: Shift+矢印で選び、Shift+F10 で開いて選ぶ。
+  await clickCell(page, 0, 'qty');
+  for (let i = 0; i < 5; i += 1) {
+    await page.keyboard.press('Shift+ArrowDown');
+  }
+  await page.keyboard.press('Shift+F10');
+  await waitIdle(page, 250);
+  for (let i = 0; i < 20; i += 1) {
+    if (await page.evaluate(() => document.activeElement?.textContent?.startsWith('コピーで埋める') === true)) {
+      break;
+    }
+    await page.keyboard.press('ArrowDown');
+  }
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 300);
+  check('キーだけで「コピーで埋める」', JSON.stringify(await qty(6)) === '[10,20,10,20,10,20]', await qty(6));
+  // 空の無い範囲・1 セルでは押せない形。
+  await clickCell(page, 2, 'qty', { button: 'right' });
+  check('空のセルが無い範囲では押せない形', (await disabledOf(page, 'コピーで埋める')) === true);
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  await clickCell(page, 9, 'name', { button: 'right' });
+  check('1 セルだけでは押せない形', (await disabledOf(page, '連続データで埋める')) === true);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__setProps({ fillHandle: false }));
+  await waitIdle(page, 200);
+  await clickCell(page, 3, 'qty', { button: 'right' });
+  check('fillHandle を外すと項目は出ない', (await disabledOf(page, 'コピーで埋める')) === null);
+  errorsOf('fill', pageErrors);
+  await close();
+});
+
+// ── 行番号のメニューをキーで開く(Shift+Space で行を選び、Shift+F10) ──
+await section('rowmenu', async () => {
+  const { page, close, pageErrors } = await open('rowdrag', { query: 'n=60', viewport: { width: 1200, height: 700 } });
+  await standardMenu(page);
+  await waitIdle(page, 300);
+  const menuBox = () => page.evaluate(() => {
+    const el = document.querySelector('[role="menu"]');
+    const box = el?.getBoundingClientRect();
+    return box ? { left: Math.round(box.left), top: Math.round(box.top) } : null;
+  });
+  const headerBox = (row) => page.evaluate((index) => {
+    const box = document.querySelector(`[data-row-index="${index}"] .ssg-row-header-cell`).getBoundingClientRect();
+    return { left: Math.round(box.left), bottom: Math.round(box.bottom) };
+  }, row);
+  const labels = () => page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((el) => el.textContent));
+  await clickCell(page, 2, 'name');
+  await page.keyboard.press('Shift+F10');
+  await waitIdle(page, 250);
+  const cellLabels = await labels();
+  check('セルを選んでいるときは今までどおりセルのメニュー', cellLabels.some((label) => label.includes('で絞り込む')), cellLabels);
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  // 行番号の右クリックと同じ項目か。
+  await page.locator('[data-row-index="2"] .ssg-row-header-cell').first().click({ button: 'right' });
+  await waitIdle(page, 250);
+  const pointerLabels = await labels();
+  await page.keyboard.press('Escape');
+  await clickCell(page, 2, 'name');
+  await page.keyboard.press('Shift+Space');
+  await waitIdle(page, 100);
+  await page.keyboard.press('Shift+F10');
+  await waitIdle(page, 250);
+  const keyLabels = await labels();
+  check('Shift+Space → Shift+F10 で、行番号の右クリックと同じ項目', keyLabels.length > 0 && JSON.stringify(keyLabels) === JSON.stringify(pointerLabels), { keyLabels, pointerLabels });
+  check('絞り込みなどセルの項目は出ない', !keyLabels.some((label) => label.includes('で絞り込む')), keyLabels);
+  const [menuAt, headerAt] = [await menuBox(), await headerBox(2)];
+  check('行番号の左下に出る', Math.abs(menuAt.left - headerAt.left) <= 6 && Math.abs(menuAt.top - headerAt.bottom) <= 6, { menuAt, headerAt });
+  check('先頭の項目にフォーカス', await page.evaluate(() => document.activeElement?.closest('[role="menu"]') !== null && document.activeElement?.getAttribute('role') === 'menuitem'));
+  await page.screenshot({ path: `${OUT}/keyboard-moves-rowheadermenu-${FRAMEWORK}.png` });
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 200);
+  check('Escape で閉じて表へ戻る(行は選んだまま)', await page.evaluate(() => document.querySelector('[role="menu"]') === null && document.querySelector('.ssg-root').contains(document.activeElement) && window.__grid.getState !== undefined) && (await activeCell(page))?.row === 2, await activeCell(page));
+  // キーだけで行を消す。
+  const before = await ids(page, 60);
+  await page.keyboard.press('ContextMenu');
+  await waitIdle(page, 250);
+  for (let i = 0; i < 20; i += 1) {
+    if (await page.evaluate(() => document.activeElement?.textContent?.startsWith('行を削除') === true)) {
+      break;
+    }
+    await page.keyboard.press('ArrowDown');
+  }
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 400);
+  const after = await ids(page, 60);
+  check('メニューキーで開いて、選んだ行だけを消せる', after.length === before.length - 1 && !after.includes(before[2]), { was: before.slice(0, 4), now: after.slice(0, 4) });
+  errorsOf('rowmenu', pageErrors);
+  await close();
+});
+
 summary();

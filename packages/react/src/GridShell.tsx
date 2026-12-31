@@ -213,7 +213,6 @@ import {
   DETAIL_TOGGLE_COLUMN_KEY,
   isControlColumnKey,
   isDetailRowExpandable,
-  isInsideDetailCardOf,
   isForeignEventOf,
   isInsideNestedGridOf,
   isSyntheticColumnKey,
@@ -1493,7 +1492,7 @@ export function useGridShell<T extends object>({
     contextMenuRef,
   } = features.contextMenu.useCellContextMenu<T>({ gridRootRef, localeTexts });
   const buildBodyContextMenuParams = features.contextMenu.buildBodyContextMenuParams;
-  const buildCellContextMenuParams = features.contextMenu.buildCellContextMenuParams;
+  const buildKeyboardContextMenuParams = features.contextMenu.buildKeyboardContextMenuParams;
   // 追加(2.0.0): 範囲の外の右クリックで選択をそこへ移す action。
   const resolveContextMenuSelectionMove = features.contextMenu.resolveSelectionMove;
   // 追加(1.18.0): 開くときの項目(標準の項目の名前は項目へ広げる。機能の部品 = 機能なしの構成の初期 JS に入れない)。
@@ -2872,7 +2871,7 @@ export function useGridShell<T extends object>({
   //   ヘッダーは [data-row-index] を持たないため必ず早期 return し、列メニューと自然排他になります。
   //   本ハンドラは常時再レンダーされる shell 上に置くため latest-ref 不要(参照安定は不問)です。
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルの右クリックメニューを
-  //   開きます。メニューはセルの左下に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
+  //   開きます。メニューはセルの左下(行を選んでいるときは行番号の左下。2.12.0)に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
   //   開かず false(ブラウザの既定のまま)。セルが描かれていない(画面の外)ときは表の左上に出します。
   // 追加(1.8.0 / 変更の追跡): 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
   //   readOnly の間も空(ほかの書き換える項目と同じく、利用者が値を変えられない。別視点のレビュー CT-R5)。
@@ -2906,19 +2905,13 @@ export function useGridShell<T extends object>({
   const openContextMenuForCell = useCallback(
     (cell: CellCoord): boolean => {
       const root = gridRootRef.current;
-      const column = orderedColumns[cell.col];
-      if (!contextMenuEnabled || !root || !column) {
+      if (!contextMenuEnabled || !root) {
         return false;
       }
-      // 修正(1.1.0 の見直し): 展開行のカードの中の入れ子のグリッドのセルは数えません。
-      const cellEl = Array.from(
-        root.querySelectorAll<HTMLElement>(`[data-row-index="${cell.row}"] [data-ssg-col-key]`),
-      ).find((element) => element.dataset.ssgColKey === column.key && !isInsideDetailCardOf(root, element));
-      const rect = (cellEl ?? root).getBoundingClientRect();
-      const params = buildCellContextMenuParams<T>({
+      // 位置と対象(セルか、行を選んでいれば行番号)は core(2.12.0。Solid 版と共通)。
+      const params = buildKeyboardContextMenuParams<T>({
         cell,
-        clientX: rect.left,
-        clientY: cellEl ? rect.bottom : rect.top,
+        root,
         rowModel,
         orderedColumns,
         selection: uiState.selection,
@@ -2949,7 +2942,7 @@ export function useGridShell<T extends object>({
       enableContextMenu,
       getContextMenuItems,
       onContextMenuOpen,
-      buildCellContextMenuParams,
+      buildKeyboardContextMenuParams,
       rowModel,
       orderedColumns,
       uiState.selection,

@@ -435,11 +435,11 @@ export type BodyContextMenuInput<T extends object> = {
   // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象の標準の項目の名前(params.defaultItems。機能が無ければ省略 = 空)。
   resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
-// 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標とメニューを出す位置)。
-export type CellContextMenuInput<T extends object> = Omit<BodyContextMenuInput<T>, 'event'> & {
+// 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標と、位置を決める要素を探す表のルート。2.12.0 から
+//   行を選んでいるときは行番号のメニュー = core の buildKeyboardContextMenuParams)。
+export type KeyboardContextMenuInput<T extends object> = Omit<BodyContextMenuInput<T>, 'event'> & {
   cell: CellCoord;
-  clientX: number;
-  clientY: number;
+  root: HTMLElement;
 };
 
 // 条件付き書式のうち本体の行(GridBodyLayer)が使う部品(データバーの幾何 / カラースケールの背景色)。
@@ -660,7 +660,7 @@ export type ReactGridFeatures = {
   contextMenu?: FeatureLocaleDefaults & {
     useCellContextMenu: <T extends object>(args: CellContextMenuFeatureArgs) => CellContextMenuFeatureResult<T>;
     buildBodyContextMenuParams: <T extends object>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
-    buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+    buildKeyboardContextMenuParams: <T extends object>(input: KeyboardContextMenuInput<T>) => GridContextMenuParams<T> | null;
     // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
     resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
     // 追加(2.0.0): 選んだ範囲の外の右クリックで選択をそこへ移す action(範囲の中なら空)。

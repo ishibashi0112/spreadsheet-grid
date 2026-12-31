@@ -150,7 +150,6 @@ import {
   DETAIL_TOGGLE_COLUMN_KEY,
   isControlColumnKey,
   isDetailRowExpandable,
-  isInsideDetailCardOf,
   isForeignEventOf,
   isInsideNestedGridOf,
   isSyntheticColumnKey,
@@ -4062,25 +4061,18 @@ function GridShellBody<T extends object>(
   let keyboardContextMenu: { at: number; opened: boolean } | null = null;
   const openContextMenuForCell = (cell: CellCoord): boolean => {
     const root = gridRootRef.current;
-    const columnsNow = untrack(orderedColumns);
-    const column = columnsNow[cell.col];
     const feature = untrack(contextMenuPart);
     const menu = untrack(contextMenu);
-    if (!contextMenuActive() || !feature || !menu || !root || !column) {
+    if (!contextMenuActive() || !feature || !menu || !root) {
       return false;
     }
-    // 展開行のカードの中の入れ子のグリッドのセルは数えません。セルが描かれていない(画面の外)ときは表の左上に出します。
-    const cellEl = Array.from(
-      root.querySelectorAll<HTMLElement>(`[data-row-index="${cell.row}"] [data-ssg-col-key]`),
-    ).find((element) => element.dataset.ssgColKey === column.key && !isInsideDetailCardOf(root, element));
-    const rect = (cellEl ?? root).getBoundingClientRect();
     const state = untrack(ui);
-    const params = feature.buildCellContextMenuParams<T>({
+    // 位置と対象(セルか、行を選んでいれば行番号)は core(2.12.0。React 版と共通)。
+    const params = feature.buildKeyboardContextMenuParams<T>({
       cell,
-      clientX: rect.left,
-      clientY: cellEl ? rect.bottom : rect.top,
+      root,
       rowModel: untrack(rowModel),
-      orderedColumns: columnsNow,
+      orderedColumns: untrack(orderedColumns),
       selection: state.selection,
       activeCell: state.activeCell,
       // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。

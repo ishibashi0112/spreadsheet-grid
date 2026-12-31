@@ -83,7 +83,7 @@ const INERT_CONTEXT_MENU = {
 const inertContextMenuFeature: GridShellFeatures['contextMenu'] = {
   useCellContextMenu: () => INERT_CONTEXT_MENU,
   buildBodyContextMenuParams: () => null,
-  buildCellContextMenuParams: () => null,
+  buildKeyboardContextMenuParams: () => null,
   resolveItemsToOpen: () => null,
   resolveSelectionMove: () => [],
 };
