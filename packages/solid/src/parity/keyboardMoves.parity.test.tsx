@@ -1,4 +1,4 @@
-// 追加(2.12.0 / アクセシビリティ): 引かずに動かす操作(列メニューの「左へ移動」「列の幅…」と Alt+Shift+矢印)を React 版と Solid 版で
+// 追加(2.12.0 / アクセシビリティ): 引かずに動かす操作(列メニューの「左へ移動」「列の幅…」、右クリックの「行を上へ動かす」「連続データで埋める」と Alt+Shift+矢印)を React 版と Solid 版で
 //   比べるテストです。行き先の決め方は core の columnStepMove.test.ts、値の決め方は columnWidthBox.test.ts、実ブラウザでの
 //   フォーカスとスクロールは audit/harness/t-keyboard-moves.mjs。
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -225,6 +225,158 @@ describe('列の幅…', () => {
         expect(widthInput()).toBeNull();
         expect(widthOf(ctx, 'city')).toBe(before);
         ctx.snapshot('取り消した');
+      },
+    });
+  });
+});
+
+// 行の移動と「埋める」は、利用側が onRowsChange の行を props へ戻す表で比べます。
+const controlledRows = (initial: Row[] = rows) => {
+  let latest: Row[] | null = null;
+  return {
+    initial,
+    onRowsChange: (next: Row[]) => {
+      latest = next;
+    },
+    apply: async (ctx: ParityContext, label: string, read: (row: Row) => unknown = (row) => row.id) => {
+      const next = latest;
+      latest = null;
+      ctx.log(label, next?.map(read) ?? null);
+      if (next !== null) {
+        await ctx.setProps({ rows: next });
+      }
+      return next?.map(read) ?? null;
+    },
+  };
+};
+const rightClick = (ctx: ParityContext, row: number, key: string) =>
+  ctx.act(async () => {
+    fireEvent.contextMenu(ctx.cell(row, key) as Element, { button: 2, clientX: 20, clientY: 20 });
+    await nextFrame();
+    await nextFrame();
+  });
+const menuLabels = () => menuItems().map((item) => item.querySelector('.ssg-menu-label')?.textContent ?? '');
+
+describe('引かずに行を動かす', () => {
+  const features = ['rowDrag', 'contextMenu', 'standardContextMenu', 'excelShortcuts'];
+
+  it('Alt+Shift+↑ / ↓ で 1 行。アクティブセルは付いていき、表の端・並べ替えの間は理由を読み上げて動かない', async () => {
+    const consumer = controlledRows();
+    await expectParity({
+      features,
+      props: () => ({ ...baseProps(), rows: consumer.initial, enableRowDrag: true, onRowsChange: consumer.onRowsChange }),
+      steps: async (ctx) => {
+        await setCell(ctx, 1, 2);
+        await press(ctx, ctx.shell, 'ArrowDown', moveKeys);
+        expect(await consumer.apply(ctx, '↓')).toEqual([1, 3, 2, 4]);
+        expect(call(ctx, 'getActiveCell')).toEqual({ row: 2, col: 2 });
+        expect(announced()).toBe('2 を 3 行目へ動かしました');
+        ctx.snapshot('下へ動かした');
+        await press(ctx, ctx.shell, 'ArrowDown', moveKeys);
+        await consumer.apply(ctx, '↓ 2 回目');
+        await press(ctx, ctx.shell, 'ArrowDown', moveKeys);
+        expect(await consumer.apply(ctx, '端で ↓')).toBeNull();
+        ctx.log('端の読み上げ', announced());
+        await ctx.act(() => {
+          call(ctx, 'applyState', { sort: [{ columnKey: 'name', direction: 'desc' }] });
+        });
+        await press(ctx, ctx.shell, 'ArrowUp', moveKeys);
+        expect(await consumer.apply(ctx, '並べ替えの間の ↑')).toBeNull();
+        ctx.log('並べ替えの間の読み上げ', announced());
+      },
+    });
+  });
+
+  it('右クリックの項目からも動かせる。動かせない行と端の向きは押せない形', async () => {
+    const consumer = controlledRows();
+    await expectParity({
+      features,
+      props: () => ({
+        ...baseProps(),
+        rows: consumer.initial,
+        enableRowDrag: true,
+        isRowDraggable: (row: Row) => row.id !== 4,
+        enableContextMenu: 'standard',
+        onRowsChange: consumer.onRowsChange,
+      }),
+      steps: async (ctx) => {
+        await rightClick(ctx, 0, 'name');
+        ctx.snapshot('右クリックのメニュー');
+        expect(menuItem('行を上へ動かす')?.disabled).toBe(true);
+        expect(menuItem('行を下へ動かす')?.getAttribute('aria-keyshortcuts')).toBe('Alt+Shift+ArrowDown');
+        await click(ctx, () => menuItem('行を下へ動かす'), '「行を下へ動かす」');
+        expect(await consumer.apply(ctx, '下へ')).toEqual([2, 1, 3, 4]);
+        await rightClick(ctx, 3, 'name');
+        expect(menuItem('行を上へ動かす')?.disabled).toBe(true);
+      },
+    });
+  });
+
+  it('行を選んで Shift+F10 を押すと行番号のメニュー。セルを選んでいるときはセルのメニュー', async () => {
+    const opened: string[] = [];
+    await expectParity({
+      features,
+      props: () => ({
+        ...baseProps(),
+        enableRowDrag: true,
+        enableContextMenu: 'standard',
+        onRowsChange: () => {},
+        onContextMenuOpen: (params: { target: { type: string; rowIndex: number } }) => {
+          opened.push(`${params.target.type} ${params.target.rowIndex}`);
+        },
+      }),
+      steps: async (ctx) => {
+        opened.length = 0;
+        await setCell(ctx, 1, 1);
+        await press(ctx, ctx.shell, 'F10', { shiftKey: true });
+        const cellMenu = menuLabels();
+        await press(ctx, () => document.activeElement, 'Escape');
+        await press(ctx, ctx.shell, ' ', { shiftKey: true });
+        await press(ctx, ctx.shell, 'F10', { shiftKey: true });
+        ctx.snapshot('行番号のメニュー');
+        const rowMenu = menuLabels();
+        expect(opened).toEqual(['cell 1', 'rowHeader 1']);
+        expect(cellMenu).toContain('昇順で並び替え');
+        expect(rowMenu).toContain('行を下へ動かす');
+        expect(rowMenu).not.toContain('昇順で並び替え');
+      },
+    });
+  });
+});
+
+describe('引かずに埋める', () => {
+  const blanks: Row[] = Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1,
+    name: `品目 ${i + 1}`,
+    qty: (i < 2 ? (i + 1) * 10 : null) as number,
+    city: '東京',
+  }));
+
+  it('選んだ範囲の空のセルを、連続データかコピーで埋める。空が無ければ押せない形', async () => {
+    const consumer = controlledRows(blanks);
+    const qty = (row: Row) => row.qty;
+    await expectParity({
+      features: ['fillHandle', 'contextMenu', 'standardContextMenu'],
+      props: () => ({ ...baseProps(), rows: consumer.initial, fillHandle: true, enableContextMenu: 'standard', onRowsChange: consumer.onRowsChange }),
+      steps: async (ctx) => {
+        const select = (to: number) =>
+          ctx.act(() => {
+            call(ctx, 'selectRange', { start: { row: 0, col: 2 }, end: { row: to, col: 2 } });
+          });
+        await select(3);
+        await rightClick(ctx, 1, 'qty');
+        ctx.snapshot('範囲の右クリック');
+        const series = menuLabels().find((label) => label.startsWith('連続データで埋める'));
+        expect(series).toBe('連続データで埋める(30、40、…)');
+        await click(ctx, () => menuItem(series ?? ''), '「連続データで埋める」');
+        expect(await consumer.apply(ctx, '連続データ', qty)).toEqual([10, 20, 30, 40, null, null]);
+        expect(announced()).toContain('2 個のセルを埋めました');
+        await select(5);
+        await rightClick(ctx, 1, 'qty');
+        await click(ctx, () => menuItem('コピーで埋める'), '「コピーで埋める」');
+        expect(await consumer.apply(ctx, 'コピー', qty)).toEqual([10, 20, 30, 40, 10, 20]);
+        await rightClick(ctx, 1, 'qty');
+        expect(menuItem('コピーで埋める')?.disabled).toBe(true);
       },
     });
   });
