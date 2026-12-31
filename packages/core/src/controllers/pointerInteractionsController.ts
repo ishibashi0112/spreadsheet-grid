@@ -9,8 +9,9 @@
 //     latest-ref のため { current } の構造的型で受けます。イベントも構造的型(React 合成イベントを
 //     そのまま渡せます)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
-import type { CellCoord, GridColumn, GridUiState } from '../model/gridTypes.unbound';
+import type { CellCoord, GridColumn, GridSelection, GridUiState } from '../model/gridTypes.unbound';
 import { nextSortEntries } from '../logic/sorting';
+import { beginEscapeCancelableDrag } from './escapeClaimController';
 import { readLiveUiState } from './liveUiState';
 import { isInsideNestedGridOf, isSyntheticColumnKey } from '../logic/detailRow';
 import { mayHaveEditorType } from '../logic/columnEditor';
@@ -35,6 +36,9 @@ import {
 // タッチのタップ確定: pointerdown から pointerup までの許容移動量(px)と、ダブルタップ判定の間隔(ms)。
 export const TOUCH_TAP_SLOP_PX = 10;
 export const TOUCH_DOUBLE_TAP_MS = 300;
+
+// 追加(2.12.0): 範囲の終わりを押すのを待っている間、器(.ssg-root)に付ける印。
+export const RANGE_PICK_ATTRIBUTE = 'data-ssg-range-pick';
 
 type MutableRef<V> = { current: V };
 type ReadonlyRef<V> = { readonly current: V };
@@ -146,6 +150,13 @@ export type PointerInteractionsController<T extends object> = {
   cancelPendingTouchTap: () => void;
   // 追加(2.10.0 / タッチ操作): 表を最後に押したのが指か。
   wasTouched: () => boolean;
+  // 追加(2.12.0 / WCAG 2.5.7): 次に押したセル(行番号・列見出し)まで選びます(引かずに範囲を選ぶ。右クリックの
+  //   「ここから範囲を選ぶ」)。押すか、選択が動くか、編集を始めると終わります。
+  startRangePick: () => void;
+  // 待っていたらやめて true(Escape)。
+  cancelRangePick: () => boolean;
+  // 最後に押したのが範囲の終わりだったか(その click でチェックボックスの列の値を変えない)。
+  pressedRangeEnd: () => boolean;
   dispose: () => void;
 };
 
@@ -164,6 +175,34 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
   let listenersAttached = false;
   let rowSelectionDragging = false;
   let pendingTouchTap: PendingTouchTap | null = null;
+  // 追加(2.12.0 / WCAG 2.5.7): 範囲の終わりを押すのを待っている間の、始めたときの選択(待っていなければ undefined)。選択が
+  //   別のものに変わったら待つのを終えます。待っている間は器に印を付けます(style.css がポインタの形を変える)。
+  //   Escape はダイアログではなくこの表が使います(releaseRangePickEscape)。
+  let rangePickSelection: GridSelection | undefined;
+  let releaseRangePickEscape: (() => void) | null = null;
+  // 最後に押したのが範囲の終わりだったか(その click でチェックボックスの値を変えないため)。
+  let pressedRangeEnd = false;
+  const endRangePick = (): void => {
+    if (rangePickSelection !== undefined) {
+      rangePickSelection = undefined;
+      releaseRangePickEscape?.();
+      releaseRangePickEscape = null;
+      args?.gridRootRef.current?.removeAttribute(RANGE_PICK_ATTRIBUTE);
+    }
+  };
+  const isPickingRange = (): boolean => {
+    if (args === null || rangePickSelection === undefined) {
+      return false;
+    }
+    const { selection, editingCell } = readLiveUiState(args);
+    return selection === rangePickSelection && editingCell === null;
+  };
+  // 押したときに 1 回だけ読む(待っていたら終えて true)。
+  const takeRangePick = (): boolean => {
+    pressedRangeEnd = isPickingRange();
+    endRangePick();
+    return pressedRangeEnd;
+  };
   let lastTouchTap: { cell: CellCoord; time: number } | null = null;
   let lastPointerType = 'mouse';
   let gutterAutoScrollFrame: number | null = null;
@@ -360,6 +399,11 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
         return;
       }
       lastTouchTap = { cell: target.cell, time };
+      if (takeRangePick() && enableRangeSelection) {
+        extendToCell(target.cell);
+        dispatch(gridActions.endSelection());
+        return;
+      }
       dispatch(gridActions.activateCell(target.cell));
       if (enableRangeSelection) {
         dispatch(gridActions.startSelection(target.cell));
@@ -370,12 +414,21 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       return;
     }
     lastTouchTap = null;
+    const picked = takeRangePick();
     if (target.kind === 'row') {
       if (enableRowSelection) {
-        onGutterRowSelect(target.rowIndex, { shiftKey: false });
+        onGutterRowSelect(target.rowIndex, { shiftKey: picked });
+        return;
+      }
+      if (picked && extendToRow(target.rowIndex)) {
+        dispatch(gridActions.endSelection());
         return;
       }
       dispatch(gridActions.startRowSelection(target.rowIndex, resolveFirstDataCell?.().col));
+      dispatch(gridActions.endSelection());
+      return;
+    }
+    if (picked && extendToColumn(target.lastColIndex ?? target.colIndex)) {
       dispatch(gridActions.endSelection());
       return;
     }
@@ -670,6 +723,48 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     args?.addsSelectionRange?.(event) === 'add' ? 'add' : undefined;
   const keepsRanges = (): 'keep' | undefined => (args?.addsSelectionRange ? 'keep' : undefined);
 
+  // 今の選択の起点(無ければアクティブセル)から、押したセル / 行 / 列までを選びます(Shift+クリックと、2.12.0 の「ここから範囲を
+  //   選ぶ」)。起点が無ければ false。
+  const extendToCell = (cell: CellCoord): boolean => {
+    if (args === null) {
+      return false;
+    }
+    const { selection, activeCell } = readLiveUiState(args);
+    const anchor = selection?.type === 'cell' ? selection.range.start : activeCell;
+    if (!anchor) {
+      return false;
+    }
+    args.dispatch(gridActions.startSelection(anchor, keepsRanges()));
+    args.dispatch(gridActions.updateSelection(cell));
+    return true;
+  };
+  const extendToRow = (rowIndex: number): boolean => {
+    if (args === null) {
+      return false;
+    }
+    const { selection, activeCell } = readLiveUiState(args);
+    const anchorRow = selection?.type === 'row' ? selection.startRow : activeCell?.row;
+    if (anchorRow === undefined) {
+      return false;
+    }
+    args.dispatch(gridActions.startRowSelection(anchorRow, args.resolveFirstDataCell?.().col, keepsRanges()));
+    args.dispatch(gridActions.updateRowSelection(rowIndex));
+    return true;
+  };
+  const extendToColumn = (colIndex: number): boolean => {
+    if (args === null) {
+      return false;
+    }
+    const { selection, activeCell } = readLiveUiState(args);
+    const anchorCol = selection?.type === 'col' ? selection.startCol : activeCell?.col;
+    if (anchorCol === undefined) {
+      return false;
+    }
+    args.dispatch(gridActions.startColumnSelection(anchorCol, args.resolveFirstDataCell?.().row, keepsRanges()));
+    args.dispatch(gridActions.updateColumnSelection(colIndex));
+    return true;
+  };
+
   const handleCellPointerDown = (cell: CellCoord, event: GridPointerEventLike) => {
     if (!beginPointerDown(event, { kind: 'cell', cell }) || args === null) {
       return;
@@ -677,14 +772,9 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     // 追加(dogfood DU-15): Shift+クリックは、今の範囲の起点(無ければアクティブセル)から押したセルまでを選びます
     //   (起点からそのセルまでドラッグしたのと同じ。そのまま動かせば範囲が広がる。Shift+矢印と同じ起点)。
     //   これまでは Shift を見ず、押したセルだけの選択になっていました。
-    if (event.shiftKey && args.enableRangeSelection) {
-      const { selection, activeCell } = readLiveUiState(args);
-      const anchor = selection?.type === 'cell' ? selection.range.start : activeCell;
-      if (anchor) {
-        args.dispatch(gridActions.startSelection(anchor, keepsRanges()));
-        args.dispatch(gridActions.updateSelection(cell));
-        return;
-      }
+    const picked = takeRangePick();
+    if ((picked || event.shiftKey) && args.enableRangeSelection && extendToCell(cell)) {
+      return;
     }
     args.dispatch(gridActions.activateCell(cell));
     if (args.enableRangeSelection) {
@@ -725,20 +815,15 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     }
     if (args.enableRowSelection) {
       rowSelectionDragging = true;
-      args.onGutterRowSelect(rowIndex, { shiftKey: event.shiftKey });
+      args.onGutterRowSelect(rowIndex, { shiftKey: takeRangePick() || event.shiftKey });
       startGutterRowSelectionAutoScroll();
       return;
     }
     // 追加(段階 2 の確かめ直し): Shift+クリックは、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選びます
     //   (起点からドラッグしたのと同じ。セルの Shift+クリック = DU-15 と同じ考え方)。これまでは押した行だけでした。
-    if (event.shiftKey) {
-      const { selection, activeCell } = readLiveUiState(args);
-      const anchorRow = selection?.type === 'row' ? selection.startRow : activeCell?.row;
-      if (anchorRow !== undefined) {
-        args.dispatch(gridActions.startRowSelection(anchorRow, args.resolveFirstDataCell?.().col, keepsRanges()));
-        args.dispatch(gridActions.updateRowSelection(rowIndex));
-        return;
-      }
+    const picked = takeRangePick();
+    if ((picked || event.shiftKey) && extendToRow(rowIndex)) {
+      return;
     }
     args.dispatch(
       gridActions.startRowSelection(rowIndex, args.resolveFirstDataCell?.().col, event.shiftKey ? undefined : addsRange(event)),
@@ -769,6 +854,9 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     if (!beginPointerDown(event, { kind: 'col', colIndex }) || args === null) {
       return;
     }
+    if (takeRangePick() && extendToColumn(colIndex)) {
+      return;
+    }
     // Shift+クリックは複数ソートのトグル(合成列は対象外)。
     if (event.shiftKey && args.enableSorting) {
       const column = args.orderedColumns[colIndex];
@@ -797,7 +885,8 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
     //   (これまではグループだけを選び直していた)。
     const { selection, activeCell } = readLiveUiState(args);
     const cellAnchor = selection?.type === 'cell' ? selection.range.start.col : (activeCell?.col ?? null);
-    if (event.shiftKey && (selection?.type === 'col' || cellAnchor !== null)) {
+    const picked = takeRangePick();
+    if ((picked || event.shiftKey) && (selection?.type === 'col' || cellAnchor !== null)) {
       let anchorLo: number;
       let anchorHi: number;
       const block = columnGroupAnchorBlock;
@@ -860,6 +949,9 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       args = next;
       attachListeners();
       syncSelectionAutoScroll();
+      if (rangePickSelection !== undefined && !isPickingRange()) {
+        endRangePick();
+      }
     },
     getCellCoordFromClientPoint,
     handleGridPointerMove: (event) => {
@@ -899,7 +991,23 @@ export const createPointerInteractionsController = <T extends object,>(): Pointe
       lastTouchTap = null;
     },
     wasTouched: () => lastPointerType === 'touch',
+    startRangePick: () => {
+      if (args === null || !args.enableRangeSelection) {
+        return;
+      }
+      endRangePick();
+      rangePickSelection = readLiveUiState(args).selection;
+      releaseRangePickEscape = beginEscapeCancelableDrag();
+      args.gridRootRef.current?.setAttribute(RANGE_PICK_ATTRIBUTE, '');
+    },
+    cancelRangePick: () => {
+      const picking = isPickingRange();
+      endRangePick();
+      return picking;
+    },
+    pressedRangeEnd: () => pressedRangeEnd,
     dispose: () => {
+      endRangePick();
       handleDrag = null;
       detachListeners();
       stopSelectionAutoScroll();

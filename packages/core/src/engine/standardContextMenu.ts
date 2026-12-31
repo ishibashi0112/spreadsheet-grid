@@ -128,6 +128,8 @@ export type StandardContextMenuArgs<T extends object> = {
   rowMoves?: StandardContextMenuRowMoves | undefined;
   // 追加(2.12.0 / アクセシビリティ): 引かずに範囲を埋める(フィルハンドルの機能の口。controllers/fillHandleController)。
   fill?: StandardContextMenuFill | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 次に押したセルまで選ぶ(引かずに範囲を選ぶ。pointerInteractionsController の startRangePick)。
+  startRangePick?: (() => void) | undefined;
   // この値で絞り込む: 列の種類('auto' は決めた種類。列フィルターが使えない列は null)と、適用(その列の記述子を置き換える)。
   resolveFilterType?: ((column: GridColumn<T>) => ColumnFilterUiType | null) | undefined;
   applyColumnFilter?: ((columnKey: string, descriptor: ColumnFilterValue) => void) | undefined;
@@ -210,6 +212,9 @@ const unionSelectionRows = (ranges: readonly NonNullable<GridSelection>[], targe
 
 // 切り取り・内容を消すを押せる形にするか決めるときに、書けるセルを探すセルの数の上限(超える範囲は押せる形)。
 const WRITABLE_SCAN_LIMIT = 2000;
+
+// 範囲の終わりを押すのを待つ案内を出しておく時間(案内が消えても、押すか Escape まで待っている)。
+const RANGE_PICK_NOTICE_MS = 10_000;
 
 // 読み込み中に押せない項目(書き換える項目)。
 const BUSY_SENSITIVE_ITEMS: ReadonlySet<GridContextMenuItemName> = /* @__PURE__ */ new Set<GridContextMenuItemName>([
@@ -520,6 +525,18 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
     return false;
   };
 
+  // そのセルの近くに数秒の案内を出します(読み上げにも届く)。
+  const showNoticeAt = (current: StandardContextMenuArgs<T>, cell: CellCoord, text: string, durationMs?: number) => {
+    const root = current.gridRootRef?.current ?? null;
+    if (root === null) {
+      return;
+    }
+    const rowKey = current.rowModel.getRowKey(cell.row);
+    const column = current.orderedColumns[cell.col];
+    const anchor = rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
+    showGridNotice(root, anchor, text, durationMs);
+  };
+
   const selectSingleCell = (current: StandardContextMenuArgs<T>, cell: CellCoord) => {
     current.dispatch(gridActions.startSelection(cell));
     current.dispatch(gridActions.endSelection());
@@ -679,6 +696,32 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
       }),
     ];
   };
+
+  // 追加(2.12.0 / WCAG 2.5.7): 右クリックしたセルを起点に、次に押したセルまでを選びます(引く・Shift を押すの代わり)。
+  const expandRangePick = (
+    current: StandardContextMenuArgs<T>,
+    target: ResolvedTarget,
+    locate: () => ResolvedTarget | null,
+  ): GridContextMenuItem[] =>
+    target.rowHeader
+      ? []
+      : [
+          action({
+            id: 'ssg-select-range',
+            label: current.texts.contextMenuSelectRange,
+            onSelect: () => {
+              const latest = args;
+              const now = locate();
+              if (latest === null || now === null || !latest.startRangePick) {
+                return;
+              }
+              selectSingleCell(latest, now.cell);
+              latest.dispatch(gridActions.activateCell(now.cell));
+              latest.startRangePick();
+              showNoticeAt(latest, now.cell, latest.texts.selectRangeHint, RANGE_PICK_NOTICE_MS);
+            },
+          }),
+        ];
 
   // 追加(2.12.0 / アクセシビリティ): 選んだ範囲の空のセルを、範囲の初めの値から埋める。埋められない範囲(空のセルが無い・間に値が
   //   ある など)と、範囲の外・足した範囲で開いたときは押せない形。見込みは 1 つのメニューで 1 回だけ作ります(大きな範囲を 2 回読まない)。
@@ -918,15 +961,7 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
             failed.onPasteFailed(cell);
             return;
           }
-          const root = failed.gridRootRef?.current ?? null;
-          if (root === null) {
-            return;
-          }
-          const rowKey = failed.rowModel.getRowKey(cell.row);
-          const column = failed.orderedColumns[cell.col];
-          const anchor =
-            rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
-          showGridNotice(root, anchor, state.pasteFailedText ?? formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
+          showNoticeAt(failed, cell, state.pasteFailedText ?? formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
         };
         return [
           action({
@@ -983,6 +1018,8 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
       case 'moveRowUp':
       case 'moveRowDown':
         return availability.moveRows ? expandMoveRow(current, target, name === 'moveRowUp' ? 'up' : 'down', locate) : [];
+      case 'selectRangeFromHere':
+        return availability.rangePick ? expandRangePick(current, target, locate) : [];
       case 'fillSeries':
       case 'fillCopy':
         return availability.fill ? expandFill(current, params, target, name === 'fillSeries' ? 'series' : 'copy', locate) : [];
@@ -1057,6 +1094,8 @@ export const resolveStandardContextMenuAvailability = (input: {
   // 行のドラッグの掴み手 / フィルハンドルを出しているか(省けば出していない)。
   rowDrag?: boolean | undefined;
   fillHandle?: boolean | undefined;
+  // 範囲の選択(enableRangeSelection)を使う表か。
+  rangeSelection?: boolean | undefined;
 }): StandardContextMenuAvailability => {
   const clientRows = !input.isServerSide && input.hasRowsChange && !input.readOnly && !input.treeData;
   return {
@@ -1064,6 +1103,7 @@ export const resolveStandardContextMenuAvailability = (input: {
     insertRows: clientRows && input.hasCreateRow && !input.grouping,
     deleteRows: clientRows,
     moveRows: input.rowDrag === true,
+    rangePick: input.rangeSelection === true,
     fill: input.fillHandle === true,
     note: input.notes,
     filterByValue: input.columnFilter,

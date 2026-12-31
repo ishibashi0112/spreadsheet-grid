@@ -55,6 +55,9 @@ export const useGridPointerInteractions = <T extends object,>(args: UseGridPoint
     startHandleDrag: controller.startHandleDrag,
     cancelPendingTouchTap: controller.cancelPendingTouchTap,
     wasTouched: controller.wasTouched,
+    startRangePick: controller.startRangePick,
+    cancelRangePick: controller.cancelRangePick,
+    pressedRangeEnd: controller.pressedRangeEnd,
     handleColumnHeaderPointerEnter: controller.handleColumnHeaderPointerEnter,
   };
 };

@@ -331,6 +331,7 @@ const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   revert: false,
   moveRows: false,
   fill: false,
+  rangePick: false,
 };
 // 欄のある列の表が同じか(打っている間に列フィルターや行が変わって作り直しても、同じなら欄の段を描き直さない)。
 const sameHeaderFilterColumns = (a: HeaderFilterColumnInfo[], b: HeaderFilterColumnInfo[]): boolean =>
@@ -3372,6 +3373,16 @@ function GridShellBody<T extends object>(
   const fillSelectionEnabled = createMemo(
     () => excelShortcutsPart() !== undefined && resolvedExcelShortcuts().fillSelection,
   );
+  // 複数の範囲の案内(できない操作・Shift+F8 で範囲を足し始めたとき)。イベントの中で呼ぶ。
+  const showMultiRangeNotice = (kind: 'copy' | 'cut' | 'paste' | 'add') =>
+    untrack(multiRangeParts)?.showMultiRangeNotice({
+      root: gridRootRef.current,
+      kind,
+      activeCell: store.getState().activeCell,
+      rowModel: untrack(rowModel),
+      columns: untrack(orderedColumns),
+      texts: untrack(localeTexts) as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+    });
   const clipboard = createClipboardController<T>();
   connectController(clipboard, () => ({
     // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します。React 版と同じ)。
@@ -3448,17 +3459,7 @@ function GridShellBody<T extends object>(
     // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内(React 版と同じ)。
     multiRange: multiRangeActive() ? multiRangeParts() : undefined,
     guardTyping: edit.guardTyping,
-    onMultiRangeUnavailable: multiRangeParts() !== undefined
-      ? (kind: 'copy' | 'cut' | 'paste') =>
-          untrack(multiRangeParts)?.showMultiRangeUnavailableNotice({
-            root: gridRootRef.current,
-            kind,
-            activeCell: store.getState().activeCell,
-            rowModel: untrack(rowModel),
-            columns: untrack(orderedColumns),
-            texts: untrack(localeTexts) as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
-          })
-      : undefined,
+    onMultiRangeUnavailable: multiRangeParts() !== undefined ? showMultiRangeNotice : undefined,
     dispatch,
   }), 'render', 'clipboard');
   // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで(React 版と同じ)。
@@ -4394,6 +4395,9 @@ function GridShellBody<T extends object>(
           return true;
         }
       : undefined,
+    // 追加(2.12.0 / WCAG 2.5.7・2.1.1): 範囲の終わりを待つのをやめる Escape と、範囲を足す Shift+F8(React 版と同じ)。
+    onEscapeRangePick: pointer.cancelRangePick,
+    onAddRangeStart: multiRangeActive() ? () => showMultiRangeNotice('add') : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から(React 版と同じ)。
     getChangeNavOrigin: diffActive()
       ? () => resolveChangeNavOrigin(store.getViewState(), store.getState().activeCell, rowModel())
@@ -4835,6 +4839,7 @@ function GridShellBody<T extends object>(
             // 追加(2.12.0 / アクセシビリティ): 行のドラッグとフィルハンドルを使う表だけ、同じことをする項目を足す。
             rowDrag: rowDragAvailable(),
             fillHandle: fill()?.enabled() === true,
+            rangeSelection: enableRangeSelection(),
           })
         : NO_STANDARD_MENU_AVAILABILITY,
       busy: loading() || refetchingRows(),
@@ -4895,6 +4900,7 @@ function GridShellBody<T extends object>(
         move: (viewIndex: number, direction: 'up' | 'down') => rowDrag()?.moveRow(viewIndex, direction),
       },
       fill: standardMenuFill(),
+      startRangePick: pointer.startRangePick,
     }), 'render', 'standardContextMenu');
   }, 'standardContextMenuConnect');
 
@@ -6225,7 +6231,11 @@ function GridShellBody<T extends object>(
         // 変更(1.19.0 / 実アプリの点検 MR1-02): 範囲を足せる表では、範囲を足す Ctrl(Mac は ⌘)+ クリックと Mac の
         //   Ctrl + クリックで値を変えません(React 版と同じ)。
         onToggle={(event) => {
-          if (untrack(multiRangeActive) && untrack(multiRangeParts)?.classifyRangeClick(event) !== undefined) {
+          // 追加(2.12.0): 「ここから範囲を選ぶ」の終わりのセルを押したときも変えません。
+          if (
+            pointer.pressedRangeEnd() ||
+            (untrack(multiRangeActive) && untrack(multiRangeParts)?.classifyRangeClick(event) !== undefined)
+          ) {
             return;
           }
           cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex });

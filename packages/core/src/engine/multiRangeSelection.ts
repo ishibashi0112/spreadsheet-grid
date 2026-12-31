@@ -99,9 +99,10 @@ export const createMultiRangeSelectionController = <T extends object,>(): MultiR
 
 // 複数の範囲でコピー / 切り取り / 貼り付けができなかったときの案内(アクティブセルの下。描かれていなければ器の左上。
 //   クリップボードと点線は変えない)。React 版・Solid 版のシェルが clipboardController の onMultiRangeUnavailable で呼びます。
-export const showMultiRangeUnavailableNotice = <T extends object,>(params: {
+export const showMultiRangeNotice = <T extends object,>(params: {
   root: HTMLElement | null;
-  kind: 'copy' | 'cut' | 'paste';
+  // 'add' は Shift+F8 で範囲を足し始めたとき(2.12.0)。
+  kind: 'copy' | 'cut' | 'paste' | 'add';
   activeCell: CellCoord | null;
   rowModel: RowModel<T>;
   columns: readonly { key: string }[];
@@ -124,7 +125,9 @@ export const showMultiRangeUnavailableNotice = <T extends object,>(params: {
       ? params.texts.copyMultipleRangesUnavailable
       : params.kind === 'cut'
         ? params.texts.cutMultipleRangesUnavailable
-        : params.texts.pasteMultipleRangesUnavailable;
+        : params.kind === 'paste'
+          ? params.texts.pasteMultipleRangesUnavailable
+          : params.texts.addRangeHint;
   showGridNotice(root, anchor, text);
 };
 
@@ -146,7 +149,7 @@ export type MultiRangeSelectionCore = {
   summarizeSelectionRangesForBar: typeof summarizeSelectionRangesForBar;
   createSelectionRangesLookup: typeof createSelectionRangesLookup;
   resolveSelectionsPaneRects: typeof resolveSelectionsPaneRects;
-  showMultiRangeUnavailableNotice: typeof showMultiRangeUnavailableNotice;
+  showMultiRangeNotice: typeof showMultiRangeNotice;
 };
 
 export const multiRangeSelectionCore: MultiRangeSelectionCore = {
@@ -164,5 +167,5 @@ export const multiRangeSelectionCore: MultiRangeSelectionCore = {
   summarizeSelectionRangesForBar,
   createSelectionRangesLookup,
   resolveSelectionsPaneRects,
-  showMultiRangeUnavailableNotice,
+  showMultiRangeNotice,
 };

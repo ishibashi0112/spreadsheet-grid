@@ -12,6 +12,7 @@ import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
   GridColumn,
+  GridSelection,
   GridUiState,
   RowModel,
   SpreadsheetGridProps,
@@ -77,6 +78,10 @@ export type KeyboardControllerArgs<T extends object> = {
   onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
   // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape(外す選択が無いとき)。閉じたら true。
   onEscapeFind?: (() => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.5.7): 範囲の終わりを押すのを待っている間の Escape。やめたら true(pointerInteractionsController)。
+  onEscapeRangePick?: (() => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.1.1): Shift+F8 で範囲を足せる表(複数の範囲)だけ渡します。始めたとき(案内を出す)に呼びます。
+  onAddRangeStart?: (() => void) | undefined;
   // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の最初の
   //   編集できる列(firstCol)へ移り true(エディタの Tab と同じ。グリッドの外へ出していた)。
   onTabPastNewRowDraft?: ((cell: CellCoord, firstCol: number) => boolean) | undefined;
@@ -181,6 +186,17 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     return skipLabelRows(rowModel, last, -1, last);
   };
 
+  // 追加(2.12.0 / WCAG 2.1.1): Shift+F8 の「範囲を足す」(Excel と同じキー)。始めた後の初めの移動で今の範囲を残して新しい範囲を
+  //   作り('add')、そのまま移る間は新しい範囲だけが動きます('keep')。Shift+移動で広げるか、Escape で終わります。selection は
+  //   最後に自分が置いた選択で、ほかの操作で変わっていたら終わっています。
+  let addRange: { moved: boolean; selection: GridSelection } | null = null;
+  const isAddingRange = (): boolean => {
+    if (addRange !== null && (!args?.onAddRangeStart || readLiveUiState(args).selection !== addRange.selection)) {
+      addRange = null;
+    }
+    return addRange !== null;
+  };
+
   // 移動先のセルへアクティブセルを移します(Shift で範囲拡張。起点は今の範囲の起点か、無ければアクティブセル)。
   const commitMove = (currentCell: CellCoord, nextCell: CellCoord, extendSelection: boolean) => {
     if (args === null) {
@@ -200,9 +216,13 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       dispatch(gridActions.activateCell(nextCell));
       return;
     }
-    dispatch(gridActions.startSelection(nextCell));
+    const extra = isAddingRange() ? (addRange?.moved ? 'keep' : 'add') : undefined;
+    dispatch(gridActions.startSelection(nextCell, extra));
     dispatch(gridActions.endSelection());
     dispatch(gridActions.activateCell(nextCell));
+    if (extra !== undefined) {
+      addRange = { moved: true, selection: readLiveUiState(args).selection };
+    }
   };
 
   // 追加(dogfood DU-16): アクティブセルが無いとき(Tab でグリッドに入った直後など)の最初の移動キーは、先頭のセル
@@ -702,7 +722,20 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       moveActiveCell(0, event.shiftKey ? -1 : 1, false);
       return;
     }
+    // 追加(2.12.0 / WCAG 2.1.1): Shift+F8 で範囲を足します(引いて足す Ctrl+ドラッグの代わり)。
+    if (event.key === 'F8' && event.shiftKey && !event.altKey && !ctrlOrMeta && args.onAddRangeStart && uiState.activeCell) {
+      event.preventDefault();
+      addRange = { moved: false, selection: uiState.selection };
+      args.onAddRangeStart();
+      return;
+    }
     if (event.key === 'Escape') {
+      // 追加(2.12.0): 範囲の終わりを押すのを待っている・範囲を足している間は、選択を残してそれだけをやめます。
+      if (args.onEscapeRangePick?.() || isAddingRange()) {
+        addRange = null;
+        event.preventDefault();
+        return;
+      }
       // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てます(利用側には何も届かない)。
       if (uiState.activeCell && args.onEscapeNewRow?.(uiState.activeCell)) {
         event.preventDefault();

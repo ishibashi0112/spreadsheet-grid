@@ -68,6 +68,7 @@ export const DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT = {
   copyMultipleRangesUnavailable: '複数の範囲ではコピーできません',
   cutMultipleRangesUnavailable: '複数の範囲では切り取りできません',
   pasteMultipleRangesUnavailable: '複数の範囲には 1 つのセルだけ貼り付けられます',
+  addRangeHint: '範囲を足します。矢印で移り、Shift+矢印で広げます(Esc でやめる)',
 } satisfies Partial<GridLocaleText>;
 
 // 列の並べ替え(columnReorder の機能)。引かずに動かしたとき(列メニューと Alt+Shift+← / →)に読み上げる文。

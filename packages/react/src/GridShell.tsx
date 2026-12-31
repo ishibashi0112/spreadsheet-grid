@@ -389,6 +389,7 @@ const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   revert: false,
   moveRows: false,
   fill: false,
+  rangePick: false,
 };
 const getClosedNoteEditorSnapshot = () => CLOSED_NOTE_EDITOR_SNAPSHOT;
 
@@ -3892,6 +3893,10 @@ export function useGridShell<T extends object>({
     startHandleDrag,
     cancelPendingTouchTap,
     wasTouched,
+    // 追加(2.12.0 / アクセシビリティ): 引かずに範囲を選ぶ(右クリックの「ここから範囲を選ぶ」)。
+    startRangePick,
+    cancelRangePick,
+    pressedRangeEnd,
   } = useGridPointerInteractions({
     gridRootRef,
     bodyScrollRef,
@@ -4278,6 +4283,19 @@ export function useGridShell<T extends object>({
   const excelShortcutCommandsEnabled =
     features.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts);
   const fillSelectionEnabled = features.excelShortcuts !== undefined && resolvedExcelShortcuts.fillSelection;
+  // 複数の範囲の案内(できない操作・Shift+F8 で範囲を足し始めたとき)。範囲を足せる機能のある構成だけ。
+  const showMultiRangeNotice = multiRangeParts
+    ? (kind: 'copy' | 'cut' | 'paste' | 'add') =>
+        multiRangeParts.showMultiRangeNotice({
+          root: gridRootRef.current,
+          kind,
+          activeCell: gridStore.getState().activeCell,
+          rowModel,
+          columns: orderedColumns,
+          texts: localeTexts as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+        })
+    : undefined;
+
   const { isWholeGridSelected, handleCopy, handleCut, handlePaste, pasteText: pasteClipboardText, canCopyScope } =
     useGridClipboardController({
       // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します)。
@@ -4362,17 +4380,7 @@ export function useGridShell<T extends object>({
       // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内。
       multiRange: multiRangeActive ? multiRangeParts : undefined,
       guardTyping: editController.guardTyping,
-      onMultiRangeUnavailable: multiRangeParts
-        ? (kind) =>
-            multiRangeParts.showMultiRangeUnavailableNotice({
-              root: gridRootRef.current,
-              kind,
-              activeCell: gridStore.getState().activeCell,
-              rowModel,
-              columns: orderedColumns,
-              texts: localeTexts as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
-            })
-        : undefined,
+      onMultiRangeUnavailable: showMultiRangeNotice,
       // 追加(SSRM 書き戻し): serverSide の paste 書き込み口です(updateRows 指定時のみ定義)。
       applyServerSideCellEdits: writeServerSideEdits,
       // 追加(proposals ⑪): コピー(TSV)の出力対象行フィルタです。
@@ -4706,6 +4714,9 @@ export function useGridShell<T extends object>({
           return true;
         }
       : undefined,
+    // 追加(2.12.0 / WCAG 2.5.7・2.1.1): 範囲の終わりを待つのをやめる Escape と、範囲を足す Shift+F8。
+    onEscapeRangePick: cancelRangePick,
+    onAddRangeStart: multiRangeActive ? () => showMultiRangeNotice?.('add') : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から。
     getChangeNavOrigin: diffActive
       ? () => resolveChangeNavOrigin(gridStore.getViewState(), gridStore.getState().activeCell, rowModel)
@@ -5564,6 +5575,7 @@ export function useGridShell<T extends object>({
           // 追加(2.12.0 / アクセシビリティ): 行のドラッグとフィルハンドルを使う表だけ、同じことをする項目を足す。
           rowDrag: rowDragAvailable,
           fillHandle: fill.selectionFill !== null,
+          rangeSelection: enableRangeSelection,
         })
       : NO_STANDARD_MENU_AVAILABILITY,
     busy: loading || refetchingRows,
@@ -5622,6 +5634,7 @@ export function useGridShell<T extends object>({
     fill: fill.selectionFill
       ? { plan: fill.selectionFill.planSelectionFill, run: fill.selectionFill.fillSelection }
       : undefined,
+    startRangePick,
     closeMenu: closeContextMenu,
   });
 
@@ -5993,12 +6006,13 @@ export function useGridShell<T extends object>({
   //   checkbox 列のセルの値を変えません(範囲を足すたびに承認などの値が切り替わっていた)。足せない表は今までどおり。
   const toggleCheckboxCellOnClick = useCallback(
     (cell: CellCoord, event: { ctrlKey: boolean; metaKey: boolean }) => {
-      if (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined) {
+      // 追加(2.12.0): 「ここから範囲を選ぶ」の終わりのセルを押したときも変えません。
+      if (pressedRangeEnd() || (multiRangeActive && multiRangeParts?.classifyRangeClick(event) !== undefined)) {
         return;
       }
       toggleCheckboxCell(cell);
     },
-    [multiRangeActive, multiRangeParts, toggleCheckboxCell],
+    [multiRangeActive, multiRangeParts, pressedRangeEnd, toggleCheckboxCell],
   );
   const renderBaseCellContent = useCallback(
     (

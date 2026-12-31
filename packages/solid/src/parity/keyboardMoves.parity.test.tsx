@@ -381,3 +381,114 @@ describe('引かずに埋める', () => {
     });
   });
 });
+
+// 追加(2.12.0 / WCAG 2.1.1・2.5.7): 離れた範囲を足すキー Shift+F8 と、右クリックの「ここから範囲を選ぶ」。
+describe('引かずに範囲を選ぶ', () => {
+  const pointer = { button: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' };
+  const rangeProps = () => ({ ...baseProps(), enableContextMenu: 'standard', onRowsChange: () => {} });
+  const rangeFeatures = ['rowDrag', 'contextMenu', 'standardContextMenu', 'excelShortcuts', 'multiRangeSelection'];
+  // 範囲を「行:列-行:列」の文字で(足した順)。
+  const ranges = (ctx: ParityContext) =>
+    (call(ctx, 'getSelectionRanges') as { type: string; range?: Record<'start' | 'end', { row: number; col: number }> }[]).map((it) =>
+      it.range === undefined ? it.type : `${it.range.start.row}:${it.range.start.col}-${it.range.end.row}:${it.range.end.col}`,
+    );
+  const notice = () => document.querySelector('.ssg-grid-notice')?.textContent ?? null;
+  const pressCell = (ctx: ParityContext, row: number, columnKey: string) =>
+    ctx.act(async () => {
+      const cell = ctx.container.querySelector(`.ssg-body-row[data-row-index="${row}"] [data-ssg-col-key="${columnKey}"]`);
+      if (!cell) {
+        throw new Error(`[${ctx.framework}] セルがありません: ${row} ${columnKey}`);
+      }
+      fireEvent.pointerDown(cell, pointer);
+      fireEvent.pointerUp(window, pointer);
+      await nextFrame();
+    });
+  const waiting = (ctx: ParityContext) => ctx.container.querySelector('[data-ssg-range-pick]') !== null;
+
+  it('Shift+F8 → 矢印で移ると今の範囲を残して足し、Shift+矢印で広げる。もう一度の Shift+F8 で 3 つ目', async () => {
+    await expectParity({
+      features: rangeFeatures,
+      props: rangeProps,
+      steps: async (ctx) => {
+        await setCell(ctx, 0, 1);
+        await press(ctx, ctx.shell, 'ArrowDown', { shiftKey: true });
+        await press(ctx, ctx.shell, 'F8', { shiftKey: true });
+        expect(notice()).toContain('範囲を足します');
+        await press(ctx, ctx.shell, 'ArrowDown');
+        await press(ctx, ctx.shell, 'ArrowRight');
+        // 移っている間は、足した範囲が一緒に動くだけ(通った所は残らない)
+        expect(ranges(ctx)).toEqual(['0:1-1:1', '2:2-2:2']);
+        await press(ctx, ctx.shell, 'ArrowRight', { shiftKey: true });
+        expect(ranges(ctx)).toEqual(['0:1-1:1', '2:2-2:3']);
+        await press(ctx, ctx.shell, 'F8', { shiftKey: true });
+        await press(ctx, ctx.shell, 'ArrowDown');
+        await press(ctx, ctx.shell, ' ', { shiftKey: true });
+        expect(ranges(ctx).slice(0, 2)).toEqual(['0:1-1:1', '2:2-2:3']);
+        expect(ranges(ctx)).toHaveLength(3);
+        ctx.snapshot('3 つの範囲');
+        // 足した後のふつうの矢印は、いつもどおり 1 つのセルだけを選ぶ
+        await press(ctx, ctx.shell, 'ArrowUp');
+        expect(ranges(ctx)).toHaveLength(1);
+      },
+    });
+  });
+
+  it('Shift+F8 の後の Escape はやめるだけ(選んだ範囲は残る)。複数の範囲を使わない表では何もしない', async () => {
+    await expectParity({
+      features: rangeFeatures,
+      props: rangeProps,
+      steps: async (ctx) => {
+        await setCell(ctx, 0, 1);
+        await press(ctx, ctx.shell, 'ArrowDown', { shiftKey: true });
+        await press(ctx, ctx.shell, 'F8', { shiftKey: true });
+        await press(ctx, ctx.shell, 'Escape');
+        expect(ranges(ctx)).toEqual(['0:1-1:1']);
+        await press(ctx, ctx.shell, 'ArrowDown');
+        expect(ranges(ctx)).toHaveLength(1);
+        await ctx.setProps({ ...rangeProps(), multiRangeSelection: false });
+        await press(ctx, ctx.shell, 'F8', { shiftKey: true });
+        await press(ctx, ctx.shell, 'ArrowDown');
+        expect(ranges(ctx)).toHaveLength(1);
+      },
+    });
+  });
+
+  it('「ここから範囲を選ぶ」→ 終わりのセルを押すと範囲になる。Escape でやめられ、やめた後は 1 つのセル', async () => {
+    await expectParity({
+      features: rangeFeatures,
+      props: rangeProps,
+      steps: async (ctx) => {
+        await setCell(ctx, 1, 1);
+        await press(ctx, ctx.shell, 'F10', { shiftKey: true });
+        await click(ctx, () => menuItem('ここから範囲を選ぶ'), 'ここから範囲を選ぶ');
+        expect(waiting(ctx)).toBe(true);
+        expect(notice()).toContain('終わりのセル');
+        ctx.snapshot('終わりを待っている');
+        await pressCell(ctx, 3, 'city');
+        expect(ranges(ctx)).toEqual(['1:1-3:3']);
+        expect(waiting(ctx)).toBe(false);
+        // 次に押したセルは、いつもどおり 1 つだけ
+        await pressCell(ctx, 0, 'name');
+        expect(ranges(ctx)).toEqual(['0:1-0:1']);
+        await press(ctx, ctx.shell, 'F10', { shiftKey: true });
+        await click(ctx, () => menuItem('ここから範囲を選ぶ'), 'ここから範囲を選ぶ');
+        await press(ctx, ctx.shell, 'Escape');
+        expect(waiting(ctx)).toBe(false);
+        await pressCell(ctx, 2, 'qty');
+        expect(ranges(ctx)).toEqual(['2:2-2:2']);
+      },
+    });
+  });
+
+  it('範囲の選択を止めた表には「ここから範囲を選ぶ」を出さない', async () => {
+    await expectParity({
+      features: rangeFeatures,
+      props: () => ({ ...rangeProps(), enableRangeSelection: false }),
+      steps: async (ctx) => {
+        await setCell(ctx, 1, 1);
+        await press(ctx, ctx.shell, 'F10', { shiftKey: true });
+        expect(menuLabels()).not.toContain('ここから範囲を選ぶ');
+      },
+    });
+  });
+});

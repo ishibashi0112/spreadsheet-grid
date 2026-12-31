@@ -3886,6 +3886,10 @@ export type GridLocaleText = {
   contextMenuDeleteRows: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の「内容を消す」。既定 `内容を消す`、英語 `Clear contents`。 */
   contextMenuClearContents: string;
+  /** 同上の「ここから範囲を選ぶ」。既定 `ここから範囲を選ぶ`、英語 `Select a range from here`。2.12.0 から。 */
+  contextMenuSelectRange: string;
+  /** 同上を選んだ後に、セルの近くに出す案内。既定 `範囲の終わりのセルを押してください(Esc でやめる)`、英語 `Press the last cell of the range (Esc to cancel)`。2.12.0 から。 */
+  selectRangeHint: string;
   /** 同上の「連続データで埋める」(埋める値を先に見せられないとき)。既定 `連続データで埋める`、英語 `Fill series`。2.12.0 から。 */
   contextMenuFillSeries: string;
   /** 同上の「連続データで埋める」(`{first}` と `{second}` は最初に入る 2 つの値)。既定 `連続データで埋める({first}、{second}、…)`、英語 `Fill series ({first}, {second}, …)`。2.12.0 から。 */
@@ -3934,6 +3938,8 @@ export type GridLocaleText = {
   cutMultipleRangesUnavailable: string;
   /** 同上で、1 つのセルでないものを貼り付けたときの案内。既定 `複数の範囲には 1 つのセルだけ貼り付けられます`、英語 `Only a single cell can be pasted into multiple ranges`。 */
   pasteMultipleRangesUnavailable: string;
+  /** 同上で、`Shift+F8` で範囲を足し始めたときにセルの近くに出す案内。既定 `範囲を足します。矢印で移り、Shift+矢印で広げます(Esc でやめる)`、英語 `Adding a range: move with the arrow keys, extend with Shift+arrow (Esc to cancel)`。2.12.0 から。 */
+  addRangeHint: string;
   /** 行単位の編集(`editMode: 'row'`。1.20.0 から)の行の下の帯の「保存」のボタン。既定 `保存`、英語 `Save`。 */
   rowEditSave: string;
   /** 同上の「取消」のボタン。既定 `取消`、英語 `Cancel`。 */
@@ -4534,6 +4540,7 @@ export type GridContextMenuItemName =
   | 'moveRowDown'
   | 'deleteRows'
   | 'clearContents'
+  | 'selectRangeFromHere'
   | 'fillSeries'
   | 'fillCopy'
   | 'note'

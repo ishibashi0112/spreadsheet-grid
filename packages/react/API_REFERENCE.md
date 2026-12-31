@@ -711,6 +711,8 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `contextMenuMoveRowUp` | `行を上へ動かす` | `Move row up` | 同上(行を動かせる表 `enableRowDrag`)。 |
 | `contextMenuMoveRowDown` | `行を下へ動かす` | `Move row down` | 同上。 |
 | `contextMenuClearContents` | `内容を消す` | `Clear contents` | 同上。 |
+| `contextMenuSelectRange` | `ここから範囲を選ぶ` | `Select a range from here` | 同上(範囲を選べる表。2.12.0 から)。 |
+| `selectRangeHint` | `範囲の終わりのセルを押してください(Esc でやめる)` | `Press the last cell of the range (Esc to cancel)` | 「ここから範囲を選ぶ」を選んだ後に、セルの近くに出す案内(2.12.0 から)。 |
 | `contextMenuFillSeries` | `連続データで埋める` | `Fill series` | 同上(フィルハンドルを使う表 `fillHandle`)。埋める値が決まらないとき(押せない形)の名前。 |
 | `contextMenuFillSeriesPreview` | `連続データで埋める({first}、{second}、…)` | `Fill series ({first}, {second}, …)` | 同上。初めに埋める 2 つの値を見せる名前。 |
 | `contextMenuFillCopy` | `コピーで埋める` | `Fill by copying` | 同上。 |
@@ -735,6 +737,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `copyMultipleRangesUnavailable` | `複数の範囲ではコピーできません` | `Can't copy these ranges together` | 範囲の行も列もそろわないときの `Ctrl+C` の案内(アクティブセルの下に出す)。 |
 | `cutMultipleRangesUnavailable` | `複数の範囲では切り取りできません` | `Can't cut multiple ranges` | 範囲が 2 つ以上のときの `Ctrl+X` の案内。 |
 | `pasteMultipleRangesUnavailable` | `複数の範囲には 1 つのセルだけ貼り付けられます` | `Only a single cell can be pasted into multiple ranges` | 範囲が 2 つ以上のときに 2 つ以上のセルを貼ろうとしたときの案内。 |
+| `addRangeHint` | `範囲を足します。矢印で移り、Shift+矢印で広げます(Esc でやめる)` | `Adding a range: move with the arrow keys, extend with Shift+arrow (Esc to cancel)` | `Shift+F8` で範囲を足し始めたときの案内(2.12.0 から)。 |
 | `rowEditSave` | `保存` | `Save` | 行単位の編集(`editMode: 'row'`)の行の下の帯のボタン(1.20.0 から)。 |
 | `rowEditCancel` | `取消` | `Cancel` | 同上。 |
 | `rowEditLabel` | `行の編集` | `Row editing` | 同上の帯の読み上げの名前。 |
@@ -844,6 +847,7 @@ gridRef.current?.selectRanges([
 ```
 
 - **見た目**: 最後に足した範囲は今までどおりの枠、前に足した範囲は 1px の枠(`.ssg-selection-overlay--extra`)。塗りは範囲ごとに重ねるので、重なった所は濃くなる。アクティブセルとフィルハンドルは最後の範囲にある。範囲に入るセルには `aria-selected="true"`。
+- **キーボード**(2.12.0 から): `Shift+F8` を押してから矢印キー(`Ctrl+矢印` / `Home` / `End` なども)で移ると、今の範囲を残したまま、移った先のセルから範囲を足す(Excel と同じキー)。続けて `Shift`+矢印で広げ、`Shift+Space` / `Ctrl+Space` で行・列の範囲にする。もう 1 つ足すときはもう一度 `Shift+F8`、足さずにやめるときは `Esc`。押したときにセルの近くへ案内を出し、スクリーンリーダーにも伝える(文言 `addRangeHint`)。
 - **広げ方と戻り方**: `Shift`+クリック・`Shift`+矢印・`Shift+Space` / `Ctrl+Space`(`excelShortcuts`)は最後の範囲だけを広げる。選んだ範囲の上で `Ctrl` を押しながら押しても、もう 1 つ範囲を足す(外さない)。足した範囲は、普通のクリック・矢印キー・`Tab`(動いた先の 1 セルになる)・`Ctrl+A`(表全体)・ページ替え(アクティブセルの 1 セル)で外れ、並べ替え・絞り込み・列の移動や隠し方・`rows` の差し替え(範囲の端の行が変わったとき)では最後の範囲だけが残る。`Esc` ですべての範囲を外す。元に戻す / やり直すは値と一緒に範囲も戻す。
 - **すべての範囲に効くもの**: `Delete`・1 つのセルをコピーした貼り付け(どの範囲もいっぱいに埋める。`pasteFillsSelection={false}` の表と切り取ったセルの貼り付けは案内だけ)・`Ctrl+Enter`(`excelShortcuts`)・右クリックの「内容を消す」(元に戻す 1 回)、選択範囲の集計と下部バーの数(重なったセルは 1 回)、検索と置換の「選んだ範囲だけ」、右クリックの標準の項目(範囲の中で開いたとき。行の削除は範囲にかかる行で、コピーはつなげるときだけ押せ、切り取りと行の挿入は押せない形)、`getSelectedRows()`、AI の道具の `read_selection` / `get_view`(`ranges`)。
 - **最後の範囲だけに効くもの**: フィルハンドル・`Ctrl+D` / `Ctrl+R`・`Shift` での広げ方・ハンドルの `getSelection()`。
@@ -1268,6 +1272,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `moveRowUp` / `moveRowDown` | 行を上へ動かす / 行を下へ動かす | `Alt+Shift+↑` / `Alt+Shift+↓` | その行を 1 つ上 / 下へ動かす(行のドラッグで離したときと同じ = `onRowsChange` と `onRowMove`、元に戻す 1 回)。2.12.0 から | 行を動かせる表(`enableRowDrag` が効いている表。`/lite` では `rowDragFeature` も要る)だけ。並べ替え・絞り込みの間、2 行以上を選んでいるとき、`isRowDraggable` / `canDropRow` で動かせないとき、端の行では押せない |
 | `deleteRows` | 行を削除(2 行以上なら「3 行を削除」。赤) | — | 対象の行を消す(確かめずに消す。`Ctrl+Z` で戻せる) | clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない表だけ |
 | `clearContents` | 内容を消す | `Delete` | `Delete` と同じ | 書けない表には出さない |
+| `selectRangeFromHere` | ここから範囲を選ぶ | — | そのセルを選んで、範囲の終わりのセルが押されるのを待つ(引かずに範囲を選ぶ方法。`Shift`+クリックと同じ範囲になる)。待っている間もスクロールでき、行番号・列見出しを押せば行・列の範囲になる。`Esc` でやめる。2.12.0 から | 範囲を選べる表(`enableRangeSelection`)だけ。行番号では出さない |
 | `fillSeries` / `fillCopy` | 連続データで埋める(埋める値があれば「連続データで埋める(30、40、…)」)/ コピーで埋める | — | 選んだ範囲の空のセルを、範囲の初めの値から埋める(「フィルハンドル」節の「引かずに埋める」)。2.12.0 から | フィルハンドルを使う表(`fillHandle`。`/lite` では `fillHandleFeature` も要る)だけで、行番号では出さない。埋める空のセルが無いとき・元の値の残りに値があるとき・選んでいる範囲の外では押せない |
 | `note` | メモを追加 / メモを編集とメモを削除 / メモを見る | `Shift+F2` | メモの画面を開く・メモを消す(「画面で書けるメモ(`cellNotes`)」節) | `cellNotes` / `onCellNotesChange` の無い表と行番号では出さない。メモの無いセルで、書けない表(`onCellNotesChange` が無い)では「メモを見る」を押せない形 |
 | `filterByValue` | 「値」で絞り込む(空なら「空白で絞り込む」) | — | その列の列フィルターを「この値に等しい」で置き換える(ほかの列の条件は残る) | 列フィルター(`enableColumnFilter`)の無い表と行番号では出さない。`filterType` の無い列・`custom` の列・合成列では押せない |
@@ -1686,6 +1691,7 @@ if (result?.status === 'tooMany') showMessage('絞り込んでから印刷して
 | `Ctrl/Cmd+C` / ペースト(`Ctrl/Cmd+V`) | 選択範囲の TSV コピー(範囲の選択が無いとき(`Escape` で外した後など)はアクティブセルの 1 セル。1.3.0 から。`isRowExportable` 指定時は `false` の行を除く)/ 貼り付け(readOnly では no-op)。貼り付けは選択範囲の左上から(列の選択は列の先頭のデータ行、行の選択は行の先頭から。選択の外にアクティブセルがあるときはアクティブセルから)。1 セルのコピー(と、範囲がコピーの大きさの倍数)はセルの範囲いっぱいに繰り返す(Excel と同じ。1.2.0 から。`pasteFillsSelection={false}` で 1 回だけ)。ラベル行・グループ行は飛ばして次のデータ行へ貼る。TSV は Excel / Google スプレッドシート互換(改行・タブ・`"` を含むセルは `"…"` で囲み `"` は `""`。貼り付けはこの引用符を解釈し、途中の空行も行として保持する。最後の行のセルがすべて空なら、コピーの文字の末尾に改行を 1 つ足す = Excel のコピーと同じ形で、貼り付けで最後の空の行が消えない。1.0.2 から)。合成列(行ドラッグのハンドル列・展開トグル列・自動グループ列)はコピーの列に数えず(TSV に空の列を作らない)、貼り付けでも飛ばす(合成列のセルから貼るとその右のデータ列から書く)。`copyFormat="rich"` で書式つきの表(text/html)も一緒に書き、`copyHeaders` で列の名前の行を先頭に入れる(1.12.0 から。「書式つきのコピー」節)。 |
 | `Ctrl/Cmd+X` | 切り取り(1.10.0 から。既定で効く)。選んだ範囲をコピーして点線で囲み、このグリッドへ同じ文字を貼ると元のセルを空にする(「Excel のキー(`excelShortcuts`)」節)。`excelShortcuts={false}` か `{ cut: false }` で何もしない(1.9 までと同じ)。 |
 | `Ctrl+D` / `Ctrl+R` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` | 下へコピー / 右へコピー / 今日の日付 / 行を選ぶ / 列を選ぶ(1.10.0 から。2.0.0 から既定で効く。「Excel のキー(`excelShortcuts`)」節)。`excelShortcuts={false}` か、そのキーを `false` と書いた表ではグリッドは受けない(1.x の既定と同じ)。 |
+| `Shift+F8` | 離れた範囲を足し始める(続けて矢印で移り、`Shift`+矢印で広げる。`multiRangeSelection` の表。2.12.0 から)。 |
 | `Ctrl/Cmd+F` | セル内検索バーを開く(`find` が有効なとき。無効ならブラウザ標準の検索)。 |
 | `Ctrl+H` | 置換の段を開いた検索バーを開く(`find={{ replace: true }}` で置換が使えるとき。1.12.0 から。`Cmd+H` は macOS のアプリを隠すキーなので使わない)。 |
 | `Ctrl/Cmd+P` | 表を印刷する(`printShortcut` の表だけ。1.21.0 から。ハンドルの `print()` と同じ = 絞り込み・並べ替えの後のすべての行。エディタの中でも効き、IME の変換中は効かない。Mac は `⌘P` だけ)。書いていない表とグリッドの外では、ブラウザのページの印刷(「印刷(`print()` / `printShortcut`)」節)。 |

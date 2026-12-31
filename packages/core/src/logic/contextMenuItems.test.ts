@@ -16,6 +16,7 @@ const ALL: StandardContextMenuAvailability = {
   deleteRows: true,
   moveRows: false,
   fill: false,
+  rangePick: false,
   note: true,
   filterByValue: true,
   sort: true,
@@ -66,6 +67,7 @@ describe('resolveDefaultContextMenuItems', () => {
       deleteRows: false,
       moveRows: false,
       fill: false,
+      rangePick: false,
       note: false,
       filterByValue: true,
       sort: true,
@@ -81,6 +83,26 @@ describe('resolveDefaultContextMenuItems', () => {
     expect(resolveDefaultContextMenuItems('rowHeader', readOnly)).toEqual(['copy']);
   });
 
+  it('範囲の選択ができる表では、セルに「ここから範囲を選ぶ」が入る(行番号には出さない。2.12.0)', () => {
+    const items = resolveDefaultContextMenuItems('cell', { ...ALL, rangePick: true, fill: true });
+    expect(items.slice(items.indexOf('clearContents'))).toEqual([
+      'clearContents',
+      'separator',
+      'selectRangeFromHere',
+      'fillSeries',
+      'fillCopy',
+      'separator',
+      'note',
+      'separator',
+      'filterByValue',
+      'sortAscending',
+      'sortDescending',
+      'separator',
+      'revertChanges',
+    ]);
+    expect(resolveDefaultContextMenuItems('rowHeader', { ...ALL, rangePick: true })).not.toContain('selectRangeFromHere');
+  });
+
   it('メモだけの表(書き込み口が無い)はコピーとメモ', () => {
     expect(
       resolveDefaultContextMenuItems('cell', {
@@ -89,6 +111,7 @@ describe('resolveDefaultContextMenuItems', () => {
         deleteRows: false,
         moveRows: false,
         fill: false,
+        rangePick: false,
         note: true,
         filterByValue: false,
         sort: false,

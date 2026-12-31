@@ -579,6 +579,11 @@
     outline: none;
   }
 
+  /* 追加(2.12.0 / WCAG 2.5.7): 「ここから範囲を選ぶ」の後、範囲の終わりが押されるのを待っている間のポインタの形。 */
+  :where([data-ssg-range-pick]) .ssg-body-cell {
+    cursor: cell;
+  }
+
   /* auto-height 駆動セル: 折り返し表示。変更(段階 2 DU-32): 箱は行の高さで、中身は器(.ssg-autoheight-content)に
      入れて器の高さを測ります。縦の揃えはほかのセルと同じく真ん中で、背の高い行では --valign-top で上にそろえます。 */
   .ssg-body-cell--autoheight {

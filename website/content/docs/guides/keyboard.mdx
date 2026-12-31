@@ -19,6 +19,7 @@ description: グリッド本体・編集エディタのキーバインド一覧�
 | `Shift+F10` / メニューキー | アクティブセルの右クリックメニューを開く(`enableContextMenu` のとき。下の「右クリックメニュー」。1.1.0 から)。行を選んでいるときは行番号のメニュー(2.12.0 から) |
 | `Alt+Shift+←` / `Alt+Shift+→`(Mac は `Option`) | アクティブセルの列を 1 つ左 / 右へ動かす(列を動かせる表 = `onColumnsChange`。2.12.0 から)。固定の列と固定でない列の境・列のグループの境は越えません |
 | `Alt+Shift+↑` / `Alt+Shift+↓`(Mac は `Option`) | アクティブセルの行を 1 つ上 / 下へ動かす([行を動かせる表](/docs/guides/row-drag) = `enableRowDrag`。2.12.0 から)。並べ替え・絞り込みの間は動きません |
+| `Shift+F8` | 離れた範囲を足し始める。続けて矢印で移り、`Shift`+矢印で広げる([複数の範囲の選択](/docs/guides/multi-range-selection)。2.12.0 から) |
 | `Shift+F2` | アクティブセルのメモの画面を開く([画面で書けるメモ](/docs/guides/cell-notes) `cellNotes` の表。1.18.0 から。中は `Enter` で改行、`Ctrl/Cmd+Enter` で保存、`Escape` でやめる) |
 | `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`) | [ツリーデータ](/docs/guides/tree-data#開閉)の木の列のセルで、その行を開く / 閉じる(1.9.0 から。ほかの列では `Shift+↓` / `↑` と同じ範囲の拡張) |
 | `Enter` / `F2` / 印字キー直打ち | 編集開始(印字キーはその 1 文字を初期値に。date の列は文字の入力欄で開き、確定で日付として読む) |

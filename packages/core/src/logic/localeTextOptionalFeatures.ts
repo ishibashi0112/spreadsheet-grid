@@ -152,6 +152,8 @@ export const DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuDeleteRow: '行を削除',
   contextMenuDeleteRows: '{count} 行を削除',
   contextMenuClearContents: '内容を消す',
+  contextMenuSelectRange: 'ここから範囲を選ぶ',
+  selectRangeHint: '範囲の終わりのセルを押してください(Esc でやめる)',
   contextMenuFillSeries: '連続データで埋める',
   contextMenuFillSeriesPreview: '連続データで埋める({first}、{second}、…)',
   contextMenuFillCopy: 'コピーで埋める',

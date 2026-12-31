@@ -25,6 +25,8 @@ Dragging and right-clicking have keyboard ways too (since 2.12.0). All of them w
 
 | Pointer action | From the keyboard |
 | --- | --- |
+| Dragging to select a range | `Shift`+arrows, or "Select a range from here" in the context menu, then press the last cell |
+| Adding a separate range with `Ctrl` held down | `Shift+F8`, then move with the arrow keys and extend with `Shift`+arrows ([multiple ranges](/en/docs/guides/multi-range-selection)) |
 | Dragging a column header to reorder | `Alt+Shift+←` / `Alt+Shift+→`, or "Move left" / "Move right" in the column menu |
 | Dragging a column group header to move the whole group | "Move (group) left" / "Move (group) right" in the column menu |
 | Dragging the right edge of a column header to resize | "Column width…" in the column menu (type a number, or `↑` / `↓` for 10px steps) and "Autosize this column" |
@@ -35,8 +37,6 @@ Dragging and right-clicking have keyboard ways too (since 2.12.0). All of them w
 | Dragging a grip in the tool panel's "Sort" tab | Move to the grip with `Tab`, then `↑` / `↓` |
 
 The column menu opens with `Alt+↓` on the active cell, and the context menu with `Shift+F10` / the Menu key. `Alt` is `Option` on Mac. The context menu items come with `enableContextMenu="standard"`. The result of a move ("Moved Unit price to column 3") and the reason when something can't move aren't shown on screen but are announced to screen readers.
-
-The one action without a keyboard way is adding separate ranges to the selection (`Ctrl+click`; [multiple ranges](/en/docs/guides/multi-range-selection)). Select the ranges one at a time and repeat the action, or call the handle's `selectRanges` from your app's button.
 
 ## Screen readers
 

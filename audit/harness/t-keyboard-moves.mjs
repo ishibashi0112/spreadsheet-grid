@@ -34,6 +34,7 @@ const openMenu = async (page, key) => {
   await header(page, key).locator('.ssg-icon-btn').click();
   await page.waitForSelector('.ssg-menu-panel');
 };
+const count_ = (page, selector) => page.evaluate((q) => document.querySelectorAll(q).length, selector);
 const errorsOf = (label, pageErrors) =>
   check(`${label}: ページのエラーなし`, unexpectedPageErrors(pageErrors).length === 0, pageErrors);
 
@@ -290,6 +291,79 @@ await section('fill', async () => {
   await clickCell(page, 3, 'qty', { button: 'right' });
   check('fillHandle を外すと項目は出ない', (await disabledOf(page, 'コピーで埋める')) === null);
   errorsOf('fill', pageErrors);
+  await close();
+});
+
+// ── 引かずに範囲を選ぶ(Shift+F8 で足す・右クリックの「ここから範囲を選ぶ」) ──
+await section('ranges', async () => {
+  const { page, close, pageErrors } = await open('basic', { query: 'n=60', viewport: { width: 1200, height: 700 } });
+  await standardMenu(page, {});
+  await waitIdle(page, 300);
+  const ranges = () =>
+    page.evaluate(() =>
+      window.__grid.getSelectionRanges().map((it) => (it.range ? `${it.range.start.row}:${it.range.start.col}-${it.range.end.row}:${it.range.end.col}` : it.type)),
+    );
+  const col = (key) => page.evaluate((k) => window.__grid.getColIndex(k), key);
+  const qty = await col('qty');
+  const name = await col('name');
+  const notice = () => page.evaluate(() => document.querySelector('.ssg-grid-notice')?.textContent ?? null);
+  await clickCell(page, 0, 'name');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+F8');
+  await waitIdle(page, 150);
+  check('Shift+F8 で案内が出る', (await notice())?.includes('範囲を足します') === true, await notice());
+  await page.screenshot({ path: `${OUT}/keyboard-moves-addrange-${FRAMEWORK}.png` });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await waitIdle(page, 150);
+  check('矢印で移って足し、Shift+矢印で広げる', JSON.stringify(await ranges()) === JSON.stringify([`0:${name}-1:${name}`, `3:${name}-4:${name}`]), await ranges());
+  await page.keyboard.press('Shift+F8');
+  await page.keyboard.press('Control+End');
+  await waitIdle(page, 300);
+  check('Shift+F8 の後の Ctrl+End も足す', (await ranges()).length === 3, await ranges());
+  await page.keyboard.press('Shift+F8');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowUp');
+  await waitIdle(page, 150);
+  check('Escape でやめた後の矢印は 1 つだけ選ぶ', (await ranges()).length === 1, await ranges());
+  // 右クリックの「ここから範囲を選ぶ」: 途中でスクロールしてから、終わりを押す。
+  await page.keyboard.press('Control+Home');
+  await waitIdle(page, 300);
+  await clickCell(page, 2, 'name', { button: 'right' });
+  await menuItem(page, 'ここから範囲を選ぶ').click();
+  await waitIdle(page, 150);
+  check('終わりを待つ案内とポインタの形', (await notice())?.includes('終わりのセル') === true && (await page.evaluate(() => getComputedStyle(document.querySelector('.ssg-body-row [data-ssg-col-key="name"]')).cursor)) === 'cell', await page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-row-index="3"] .ssg-body-cell')].map((el) => `${el.className} ${getComputedStyle(el).cursor}`).slice(0, 3)));
+  await page.screenshot({ path: `${OUT}/keyboard-moves-rangepick-${FRAMEWORK}.png` });
+  await page.evaluate(() => window.__grid.scrollToRow(40));
+  await waitIdle(page, 300);
+  await clickCell(page, 40, 'qty');
+  await waitIdle(page, 150);
+  check('スクロールしてから押しても範囲になる', JSON.stringify(await ranges()) === JSON.stringify([`2:${name}-40:${qty}`]), await ranges());
+  await clickCell(page, 37, 'name');
+  check('その次に押したセルは 1 つだけ', JSON.stringify(await ranges()) === JSON.stringify([`37:${name}-37:${name}`]), await ranges());
+  // チェックボックスのセルを終わりに押しても、値は変わらない。
+  const flag = await page.evaluate(() => (window.__grid.getColIndex('active') >= 0 ? 'active' : null));
+  if (flag !== null) {
+    const value = () => page.evaluate((k) => window.__rows()[39][k], flag);
+    const before = await value();
+    await clickCell(page, 37, 'name', { button: 'right' });
+    await menuItem(page, 'ここから範囲を選ぶ').click();
+    await clickCell(page, 39, flag);
+    await waitIdle(page, 150);
+    check('チェックボックスのセルで終えても値は変わらない', (await value()) === before && (await ranges()).length === 1, { ranges: await ranges(), before, after: await value() });
+  }
+  // キーで項目を選び、Escape でやめる。
+  await clickCell(page, 37, 'name');
+  await page.keyboard.press('Shift+F10');
+  await waitIdle(page, 200);
+  await menuItem(page, 'ここから範囲を選ぶ').press('Enter');
+  await waitIdle(page, 150);
+  const onGrid = await page.evaluate(() => document.activeElement?.closest('.ssg-root') !== null && document.activeElement !== document.body);
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  check('キーで選んだ後はフォーカスが表に戻り、Escape でやめる', onGrid && (await count_(page, '[data-ssg-range-pick]')) === 0, { onGrid });
+  errorsOf('ranges', pageErrors);
   await close();
 });
 
