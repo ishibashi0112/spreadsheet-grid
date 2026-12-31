@@ -361,6 +361,18 @@ List of keys (default and English):
 | `menuPinLeft` | `左に固定` | `Pin left` | Left in the pin submenu. |
 | `menuPinRight` | `右に固定` | `Pin right` | Right in the pin submenu. |
 | `menuPinUnavailable` | `この表では列の固定を変えられません` | `Pinning can't be changed in this grid.` | The pin tooltip when there is no `onColumnsChange`. |
+| `menuMoveLeft` | `左へ移動` | `Move left` | The column menu item that moves the column one place left. |
+| `menuMoveRight` | `右へ移動` | `Move right` | The column menu item that moves the column one place right. |
+| `menuMoveGroupLeft` | `{group} を左へ移動` | `Move {group} left` | The column menu item that moves the whole column group left. |
+| `menuMoveGroupRight` | `{group} を右へ移動` | `Move {group} right` | The column menu item that moves the whole column group right. |
+| `menuColumnWidth` | `列の幅…` | `Column width…` | The column menu item that opens the width box. |
+| `columnWidthTitle` | `{column} の幅` | `Width of {column}` | The heading of the width box and the name of its input. |
+| `columnWidthNarrower` | `狭くする` | `Narrower` | The name of the − button in the width box. |
+| `columnWidthWider` | `広くする` | `Wider` | The name of the `＋` button in the width box. |
+| `columnWidthDone` | `決定` | `Done` | The button that closes the width box. |
+| `columnWidthChanged` | `{column} の幅 {width} ピクセル` | `{column} width {width} pixels` | What is announced when the − and `＋` buttons change the width. |
+| `columnMoved` | `{column} を {position} 列目へ動かしました` | `Moved {column} to column {position}` | What is announced when a column moves with the column menu or `Alt+Shift+←` / `→`. |
+| `columnMoveBlocked` | `これより先へは動かせません` | `Can't move any further` | What is announced when the column can't move any further. |
 | `menuAutosize` | `この列の幅を自動調整` | `Autosize this column` | Auto-sizing the width in the column menu. |
 | `menuAutosizeAll` | `すべての列の幅を自動調整` | `Autosize all columns` | Auto-sizing all column widths in the column menu. |
 | `menuColumns` | `列の表示` | `Choose columns` | "Choose columns" in the column menu (opens the tool panel's columns tab). |
@@ -1972,7 +1984,7 @@ Pressable items (`GridMenuActionItem`; also the first argument of `renderMenuIte
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `id` / `name` | `string` / `GridMenuItemName \| undefined` | The item id, and the name of a built-in item (the standard right-click items use the same names as `GridContextMenuItemName` such as `'copy'` / `'insertRowBelow'`, plus `'noteDelete'` for deleting a note; the column menu uses `'filter'` / `'sortAscending'` / `'sortDescending'` / `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pinNone'` / `'pinLeft'` / `'pinRight'` / `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`). Items added with `getContextMenuItems` have no `name`. |
+| `id` / `name` | `string` / `GridMenuItemName \| undefined` | The item id, and the name of a built-in item (the standard right-click items use the same names as `GridContextMenuItemName` such as `'copy'` / `'insertRowBelow'`, plus `'noteDelete'` for deleting a note; the column menu uses `'filter'` / `'sortAscending'` / `'sortDescending'` / `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pinNone'` / `'pinLeft'` / `'pinRight'` / `'moveLeft'` / `'moveRight'` / `'moveGroupLeft'` / `'moveGroupRight'` / `'columnWidth'` / `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`). Items added with `getContextMenuItems` have no `name`. |
 | `label` / `icon` / `shortcut` / `hint` | node / node / `string` / `string` | The label, the icon of an added item, the key text shown on the right (`'Ctrl+C'` and so on; display only), and a note (why it cannot be pressed and so on; the built-in menu shows it as a tooltip). |
 | `disabled` / `danger` / `checked` | `boolean` / `boolean` / `boolean \| undefined` | Whether it cannot be pressed, whether it is a highlighted item such as a delete, and whether a choice item (sort direction, column pin) is chosen (absent for non-choice items). |
 | `select()` | function | Runs it and closes the menu (does nothing for items that cannot be pressed). |

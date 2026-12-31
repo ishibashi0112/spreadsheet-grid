@@ -64,6 +64,8 @@ import type {
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { ColumnMenuMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import type { ColumnStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnStepMove';
 import type { createAdvancedFilterDraftStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterDraftStore';
 import type { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
 import type { AdvancedFilterSection } from '../view/AdvancedFilterSection';
@@ -318,7 +320,10 @@ export type ServerSideFeatureResult<T extends object> = UseServerSideRowModelRes
 };
 
 // 列ヘッダーのドラッグによる並べ替え(columnReorder)の hook が受け取る値(コントローラの引数そのまま)と返す値です。
-export type ColumnReorderFeatureArgs<T extends object> = UseColumnHeaderDragControllerArgs<T>;
+export type ColumnReorderFeatureArgs<T extends object> = UseColumnHeaderDragControllerArgs<T> & {
+  gridRootRef: RefObject<HTMLDivElement | null>;
+  localeTexts: ResolvedGridLocaleText;
+};
 export type ColumnReorderFeatureResult<T extends object> = {
   // 見出しの grip の pointerdown(無い構成では undefined = grip を出さない)。
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'] | undefined;
@@ -326,6 +331,10 @@ export type ColumnReorderFeatureResult<T extends object> = {
   renderDropIndicator: (pane: ColumnPane, style: CSSProperties) => ReactNode;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出しの掴み手の pointerdown(無い構成では undefined = 掴み手を出さない)。
   onColumnGroupDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnGroupDragHandlePointerDown'] | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに 1 つ隣へ動かす(列メニューの項目と Alt+Shift+← / →。動かして読み上げる。無い構成と
+  //   onColumnsChange の無い表では undefined)。
+  listColumnMoves: ((columnKey: string) => ColumnMenuMove[]) | undefined;
+  moveColumn: ((columnKey: string, direction: ColumnStepDirection, groupKey?: string | undefined) => void) | undefined;
 };
 
 // 行ドラッグによる並べ替え(rowDrag)の hook が受け取る値(コントローラの引数 + ラベル / ハンドルの描画に使う値)と
@@ -457,7 +466,7 @@ export type ReactGridFeatures = {
     useFillHandle: <T extends object>(args: FillHandleFeatureArgs<T>) => FillHandleFeatureResult;
   } | undefined;
   // 列ヘッダーのドラッグによる列の並べ替え(13-B3 / M-12): grip / ドロップの縦線 / live 方式。
-  columnReorder?: {
+  columnReorder?: FeatureLocaleDefaults & {
     useColumnReorder: <T extends object>(args: ColumnReorderFeatureArgs<T>) => ColumnReorderFeatureResult<T>;
   } | undefined;
   // IME オンのままの直接入力(G-2): core の部品そのまま(入力受けのコントローラ + 判定 / 初期値の関数)。

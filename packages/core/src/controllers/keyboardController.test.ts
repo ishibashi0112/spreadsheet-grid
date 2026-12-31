@@ -102,6 +102,35 @@ describe('keyboardController', () => {
     expect(noCell.preventDefault).toHaveBeenCalled();
   });
 
+  it('Alt+Shift+← / → は列を動かす。動かせない列ではふつうの矢印(範囲を広げる)のまま(2.12.0)', async () => {
+    const c = createKeyboardController<Row>();
+    const rowModel: RowModel<Row> = {
+      getRow: (i) => rows[i],
+      getRowCount: () => rows.length,
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => rows[i]?.id ?? i,
+    };
+    const t = makeArgs(rowModel);
+    const onMoveColumn = vi.fn(() => true);
+    c.update({ ...t.args, onMoveColumn });
+    const right = { ...ev('ArrowRight'), altKey: true, shiftKey: true };
+    await c.handleKeyDown(right);
+    expect(onMoveColumn).toHaveBeenCalledWith(t.args.uiState.activeCell, 'right');
+    expect(right.preventDefault).toHaveBeenCalled();
+    expect(t.dispatch).not.toHaveBeenCalled();
+    // Ctrl / ⌘ が付いたもの、Shift か Alt だけのものは別のキー。
+    for (const keys of [{ altKey: true, shiftKey: true, ctrlKey: true }, { altKey: true }, { shiftKey: true }]) {
+      await c.handleKeyDown({ ...ev('ArrowLeft'), ...keys });
+    }
+    expect(onMoveColumn).toHaveBeenCalledTimes(1);
+
+    t.dispatch.mockClear();
+    onMoveColumn.mockReturnValue(false);
+    await c.handleKeyDown({ ...ev('ArrowRight'), altKey: true, shiftKey: true });
+    expect(onMoveColumn).toHaveBeenCalledTimes(2);
+    expect(t.dispatch).toHaveBeenCalled();
+  });
+
   it('Tab / Shift+Tab: 列の端では preventDefault せずフォーカスを外へ出す(監査 C-5)', async () => {
     const twoColumns: GridColumn<Row>[] = [
       { key: 'id', title: 'ID', width: 60 },

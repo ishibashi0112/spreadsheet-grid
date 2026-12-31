@@ -36,7 +36,7 @@ const move = (
 ) => {
   const { definitions, groupKey, ...layout } = options;
   const columnGroups = definitions && {
-    tree: buildColumnGroupTree(definitions),
+    tree: buildColumnGroupTree(definitions)!,
     resolveColumnDragItem,
     resolveColumnGroupDragItem,
     resolveColumnGroupDropPlacement,

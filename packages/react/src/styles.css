@@ -5693,6 +5693,25 @@
     display: flex;
     justify-content: flex-end;
   }
+  /* 追加(2.12.0 / アクセシビリティ): 列メニューの「列の幅…」の、幅を打つ欄。 */
+  .ssg-menu-width {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+  }
+  .ssg-menu-width .ssg-filter-input {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .ssg-menu-width button {
+    flex: 0 0 auto;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
   .ssg-menu-close-btn {
     border: 1px solid var(--ssg-panel-border);
     background-color: var(--ssg-panel-bg);

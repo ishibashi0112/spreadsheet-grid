@@ -197,6 +197,8 @@ export const createLazyHosts = (
         openFromContextMenu: (...args) => (now() ?? pending).openFromContextMenu(...args),
         openFromKeyboard: (...args) => (now() ?? pending).openFromKeyboard(...args),
         close: (...args) => (now() ?? pending).close(...args),
+        isWidthOpen: () => made()?.isWidthOpen() ?? false,
+        openWidth: (...args) => now()?.openWidth(...args),
       };
     },
     ColumnMenuPopover: featureComponent(true, () => getPart('columnMenu')?.ColumnMenuPopover),
@@ -324,6 +326,8 @@ export const createLazyHosts = (
           indicators.set(pane, element);
           now()?.setIndicator(pane, element);
         },
+        listColumnMoves: (columnKey) => made()?.listColumnMoves(columnKey),
+        moveColumn: (...args) => now()?.moveColumn(...args) ?? false,
       };
     },
   },

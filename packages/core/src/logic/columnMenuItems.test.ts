@@ -156,6 +156,49 @@ describe('buildColumnMenuItems', () => {
     expect(locked.onPinnedChange).not.toHaveBeenCalled();
   });
 
+  it('左へ移動 / 右へ移動: 渡したときだけ。端では押せない形で、グループごとの項目は動かせるものだけ(2.12.0)', () => {
+    const onMoveColumn = vi.fn();
+    const columnMoves = [
+      { canMoveLeft: false, canMoveRight: true },
+      { groupKey: 'y', groupTitle: '年度', canMoveLeft: false, canMoveRight: false },
+      { groupKey: 'q1', groupTitle: 'Q1', canMoveLeft: true, canMoveRight: false },
+    ];
+    expect(ids(buildColumnMenuItems(base({ columnMoves })))).toEqual(['pin', 'resetColumns']);
+    const items = buildColumnMenuItems(base({ columnMoves, onMoveColumn }));
+    expect(ids(items)).toEqual(['pin', 'moveLeft', 'moveRight', 'moveLeft:q1', 'moveRight:q1', 'resetColumns']);
+    expect(action(items, 'moveLeft')).toMatchObject({ label: '左へ移動', shortcut: 'Alt+Shift+←', disabled: true, name: 'moveLeft' });
+    expect(action(items, 'moveRight')).toMatchObject({ label: '右へ移動', shortcut: 'Alt+Shift+→', disabled: false });
+    expect(action(items, 'moveLeft:q1')).toMatchObject({ label: 'Q1 を左へ移動', disabled: false, name: 'moveGroupLeft' });
+    expect(action(items, 'moveLeft:q1').shortcut).toBeUndefined();
+    action(items, 'moveLeft').select();
+    expect(onMoveColumn).not.toHaveBeenCalled();
+    action(items, 'moveRight').select();
+    action(items, 'moveLeft:q1').select();
+    expect(onMoveColumn.mock.calls).toEqual([
+      ['right', undefined],
+      ['left', 'q1'],
+    ]);
+    const mac = buildColumnMenuItems(base({ columnMoves, onMoveColumn, isMac: true }));
+    expect(action(mac, 'moveRight').shortcut).toBe('⌥⇧→');
+  });
+
+  it('列の幅… は渡したときだけ。列の固定・移動の後、自動調整の前(2.12.0)', () => {
+    const onOpenColumnWidth = vi.fn();
+    const items = buildColumnMenuItems(
+      base({
+        onOpenColumnWidth,
+        onMoveColumn: vi.fn(),
+        columnMoves: [{ canMoveLeft: true, canMoveRight: true }],
+        onAutosizeColumn: vi.fn(),
+        onAutosizeAllColumns: vi.fn(),
+      }),
+    );
+    const order = ids(items);
+    expect(order.slice(0, order.indexOf('columnWidth') + 2)).toEqual(['pin', 'moveLeft', 'moveRight', 'columnWidth', 'autosize']);
+    action(items, 'columnWidth').select();
+    expect(onOpenColumnWidth).toHaveBeenCalledTimes(1);
+  });
+
   it('列のリセットは onColumnsChange が無い表では押せない形(理由は hint)', () => {
     const input = base({ canResetColumns: false });
     const reset = action(buildColumnMenuItems(input), 'resetColumns');

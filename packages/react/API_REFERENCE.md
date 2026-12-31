@@ -361,6 +361,18 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `menuPinLeft` | `左に固定` | `Pin left` | 固定の小メニューの左。 |
 | `menuPinRight` | `右に固定` | `Pin right` | 固定の小メニューの右。 |
 | `menuPinUnavailable` | `この表では列の固定を変えられません` | `Pinning can't be changed in this grid.` | `onColumnsChange` が無いときの固定のツールチップ。 |
+| `menuMoveLeft` | `左へ移動` | `Move left` | 列メニューの、列を 1 つ左へ動かす項目。 |
+| `menuMoveRight` | `右へ移動` | `Move right` | 列メニューの、列を 1 つ右へ動かす項目。 |
+| `menuMoveGroupLeft` | `{group} を左へ移動` | `Move {group} left` | 列メニューの、列のグループごと左へ動かす項目。 |
+| `menuMoveGroupRight` | `{group} を右へ移動` | `Move {group} right` | 列メニューの、列のグループごと右へ動かす項目。 |
+| `menuColumnWidth` | `列の幅…` | `Column width…` | 列メニューの、幅を打つ欄を開く項目。 |
+| `columnWidthTitle` | `{column} の幅` | `Width of {column}` | 幅を打つ欄の見出しと、欄の名前。 |
+| `columnWidthNarrower` | `狭くする` | `Narrower` | 幅を打つ欄の − ボタンの名前。 |
+| `columnWidthWider` | `広くする` | `Wider` | 幅を打つ欄の ＋ ボタンの名前。 |
+| `columnWidthDone` | `決定` | `Done` | 幅を打つ欄を閉じるボタン。 |
+| `columnWidthChanged` | `{column} の幅 {width} ピクセル` | `{column} width {width} pixels` | − ＋ ボタンで幅を変えたときに読み上げる文。 |
+| `columnMoved` | `{column} を {position} 列目へ動かしました` | `Moved {column} to column {position}` | 列メニューか `Alt+Shift+←` / `→` で列を動かしたときに読み上げる文。 |
+| `columnMoveBlocked` | `これより先へは動かせません` | `Can't move any further` | その先へ動かせないときに読み上げる文。 |
 | `menuAutosize` | `この列の幅を自動調整` | `Autosize this column` | 列メニューの幅の自動調整。 |
 | `menuAutosizeAll` | `すべての列の幅を自動調整` | `Autosize all columns` | 列メニューのすべての列の幅の自動調整。 |
 | `menuColumns` | `列の表示` | `Choose columns` | 列メニューの「列の表示」(ツールパネルの列を開く)。 |
@@ -1972,7 +1984,7 @@ renderFindBar={(ctx) => (
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `id` / `name` | `string` / `GridMenuItemName \| undefined` | 項目の id、組み込みの項目の名前(右クリックの標準の項目は `'copy'` / `'insertRowBelow'` など `GridContextMenuItemName` と同じ名前とメモを消す `'noteDelete'`、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` / `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pinNone'` / `'pinLeft'` / `'pinRight'` / `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`)。`getContextMenuItems` で足した項目には `name` が無い。 |
+| `id` / `name` | `string` / `GridMenuItemName \| undefined` | 項目の id、組み込みの項目の名前(右クリックの標準の項目は `'copy'` / `'insertRowBelow'` など `GridContextMenuItemName` と同じ名前とメモを消す `'noteDelete'`、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` / `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pinNone'` / `'pinLeft'` / `'pinRight'` / `'moveLeft'` / `'moveRight'` / `'moveGroupLeft'` / `'moveGroupRight'` / `'columnWidth'` / `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`)。`getContextMenuItems` で足した項目には `name` が無い。 |
 | `label` / `icon` / `shortcut` / `hint` | 描くもの / 描くもの / `string` / `string` | 名前、足した項目のアイコン、右に出すキーの文字(`'Ctrl+C'` など。表示だけ)、補足の文(押せない理由など。内製のメニューはツールチップに出す)。 |
 | `disabled` / `danger` / `checked` | `boolean` / `boolean` / `boolean \| undefined` | 押せないか、消す操作などの目立たせる項目か、選ぶ項目(並べ替えの向き・列の固定)の選ばれているか(選ぶ項目でなければ無い)。 |
 | `select()` | 関数 | 動かしてメニューを閉じる(押せない項目では何もしない)。 |

@@ -305,6 +305,10 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowHeights';
 import { getSelectableRowCount, peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import {
+  createColumnWidthRestorer,
+  resolveColumnWidthLimits,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnWidthBox';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { CheckboxCell } from './editors/CheckboxCell';
 // 変更(lazy-popups): 列フィルターポップオーバーとツールパネル(+ 3 タブ)は別チャンクへ分けて遅延読み込みします
@@ -1387,6 +1391,8 @@ export function useGridShell<T extends object>({
     openColumnMenuFromContextMenu,
     openColumnMenuFromKeyboard,
     closeColumnMenu,
+    isColumnWidthOpen,
+    openColumnWidth,
   } = features.columnMenu.useColumnMenu<T>({
     visibleColumns,
     enableColumnMenu,
@@ -4736,6 +4742,8 @@ export function useGridShell<T extends object>({
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
     onToggleTreeRow: treeStage ? gridApi.toggleTreeCell : undefined,
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ。
+    onMoveColumn: (cell: CellCoord, direction: 'left' | 'right') => moveColumnOfCell(cell, direction),
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     // 追加(1.17.0 / 見出しのフィルター欄): 表の 1 行目の ↑ で、その列の欄へ(欄の無い列は今までどおり動かない)。
@@ -5709,7 +5717,19 @@ export function useGridShell<T extends object>({
     motion: resolvedMotion === 'off' ? 'ghost' : columnDragMotion,
     // 追加(1.6.0 / 列見出しの多段化): 列はグループの中でだけ動かし、グループの見出しの掴み手でグループごと動かす。
     columnGroups: columnGroupDragSupport,
+    gridRootRef,
+    localeTexts,
   });
+
+  // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → の、アクティブセルの列の移動。動かせない構成と合成列では false(キーは今までどおり)。
+  const moveColumnOfCell = (cell: CellCoord, direction: 'left' | 'right'): boolean => {
+    const column = orderedColumns[cell.col];
+    if (columnReorder.moveColumn === undefined || column === undefined || isSyntheticColumnKey(column.key)) {
+      return false;
+    }
+    columnReorder.moveColumn(column.key, direction);
+    return true;
+  };
 
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──────────────────
   // 行移動の共通 commit です(ドロップ確定 / 命令的 moveRow)。moveArrayItem が no-op(同一位置 /
@@ -6686,6 +6706,16 @@ export function useGridShell<T extends object>({
         closeColumnMenu();
         dispatch(gridActions.setColumnGroupOpen(groupKey, open));
       }}
+      columnMoves={columnReorder.listColumnMoves?.(openedMenuColumn.key)}
+      onMoveColumn={(direction, groupKey) => {
+        closeColumnMenu();
+        columnReorder.moveColumn?.(openedMenuColumn.key, direction, groupKey);
+      }}
+      isWidthOpen={isColumnWidthOpen}
+      columnWidth={effectiveColumnWidths[openedMenuColumn.key] ?? openedMenuColumn.width}
+      columnWidthLimits={resolveColumnWidthLimits(openedMenuColumn)}
+      onOpenColumnWidth={() => openColumnWidth(createColumnWidthRestorer(gridStore, openedMenuColumn.key))}
+      onColumnWidthChange={(width) => dispatch(gridActions.syncColumnWidths({ [openedMenuColumn.key]: width }))}
       onRequestClose={closeColumnMenu}
     />
   ) : null;

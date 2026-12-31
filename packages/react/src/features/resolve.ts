@@ -34,6 +34,8 @@ const INERT_COLUMN_REORDER = {
   onColumnDragHandlePointerDown: undefined,
   renderDropIndicator: () => null,
   onColumnGroupDragHandlePointerDown: undefined,
+  listColumnMoves: undefined,
+  moveColumn: undefined,
 };
 
 const inertColumnReorderFeature: GridShellFeatures['columnReorder'] = {
@@ -97,6 +99,8 @@ const INERT_COLUMN_MENU = {
   openColumnMenuFromContextMenu: () => {},
   openColumnMenuFromKeyboard: () => {},
   closeColumnMenu: () => {},
+  isColumnWidthOpen: false,
+  openColumnWidth: () => {},
 };
 
 const inertColumnMenuFeature: GridShellFeatures['columnMenu'] = {

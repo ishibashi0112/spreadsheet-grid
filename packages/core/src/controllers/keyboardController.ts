@@ -102,6 +102,8 @@ export type KeyboardControllerArgs<T extends object> = {
   // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓(開く)/ Alt+Shift+↑(閉じる)。木の列のセルなら true(キーを使う)。
   //   ツリーデータが無い構成は未指定。
   onToggleTreeRow?: ((cell: CellCoord, open: boolean) => boolean) | undefined;
+  // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ動かす(動かせない表・列では false)。
+  onMoveColumn?: ((cell: CellCoord, direction: 'left' | 'right') => boolean) | undefined;
   // 追加(別視点のレビュー): Alt+↓ でアクティブセルの列の列メニューを開く。開いたら true(列メニューが無い構成は未指定)。
   openColumnMenu?: (col: number) => boolean;
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): Shift+F10 / メニューキーでアクティブセルの右クリックメニューを開く。
@@ -536,6 +538,18 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       !ctrlOrMeta &&
       uiState.activeCell &&
       args.onToggleTreeRow?.(uiState.activeCell, event.key === 'ArrowDown')
+    ) {
+      event.preventDefault();
+      return;
+    }
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / →(Mac は Option)で、引かずに列を動かします。
+    if (
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+      event.altKey &&
+      event.shiftKey &&
+      !ctrlOrMeta &&
+      uiState.activeCell &&
+      args.onMoveColumn?.(uiState.activeCell, event.key === 'ArrowLeft' ? 'left' : 'right')
     ) {
       event.preventDefault();
       return;

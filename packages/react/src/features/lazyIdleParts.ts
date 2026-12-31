@@ -25,6 +25,7 @@ export const createIdleColumnMenu: CreateColumnMenuController = () => ({
   openFromButtonClick: noop,
   openFromContextMenu: noop,
   openFromKeyboard: noop,
+  openWidth: noop,
   close: noop,
 });
 

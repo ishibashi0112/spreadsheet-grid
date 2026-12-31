@@ -11,12 +11,16 @@ import {
   type ColumnHeaderDragArgs,
   type ColumnHeaderDragController,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
+import { COLUMN_STEP_MOVES, type ColumnStepMoveTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnStepMoves';
+import type { ColumnMenuMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import type { ColumnStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnStepMove';
 import { connectController } from './controller';
 
 export type ColumnReorderArgs<T extends object> = Omit<
   ColumnHeaderDragArgs<T>,
   'leftIndicatorRef' | 'centerIndicatorRef' | 'rightIndicatorRef'
->;
+> &
+  Pick<ColumnStepMoveTarget<T>, 'gridRootRef' | 'localeTexts'>;
 
 export type ColumnReorder<T extends object> = {
   // 使えるか(/lazy で読めなかったときだけ false。省略 = 使える)。
@@ -27,6 +31,10 @@ export type ColumnReorder<T extends object> = {
   onColumnGroupDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnGroupDragHandlePointerDown'];
   // ドロップの縦線の要素を受け取る ref(ペインごと)。表示 / 位置はコントローラが直接書きます。
   setIndicator: (pane: 'left' | 'center' | 'right', element: HTMLDivElement) => void;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに 1 つ隣へ動かす(列メニューの項目と Alt+Shift+← / →。動かして読み上げる)。
+  //   onColumnsChange の無い表と、/lazy で中身が届く前は undefined / false(項目を出さず、キーも受けない)。
+  listColumnMoves: (columnKey: string) => ColumnMenuMove[] | undefined;
+  moveColumn: (columnKey: string, direction: ColumnStepDirection, groupKey?: string | undefined) => boolean;
 };
 
 export function createColumnReorder<T extends object>(args: () => ColumnReorderArgs<T>): ColumnReorder<T> {
@@ -50,6 +58,14 @@ export function createColumnReorder<T extends object>(args: () => ColumnReorderA
   return {
     onColumnDragHandlePointerDown: controller.onColumnDragHandlePointerDown,
     onColumnGroupDragHandlePointerDown: controller.onColumnGroupDragHandlePointerDown,
+    listColumnMoves: (columnKey) => (args().enabled ? COLUMN_STEP_MOVES.list(args(), columnKey) : undefined),
+    moveColumn: (columnKey, direction, groupKey) => {
+      if (!args().enabled) {
+        return false;
+      }
+      COLUMN_STEP_MOVES.run(controller.moveColumnStep, args(), columnKey, direction, groupKey);
+      return true;
+    },
     setIndicator: (pane, element) => {
       if (pane === 'left') {
         leftIndicatorRef.current = element;

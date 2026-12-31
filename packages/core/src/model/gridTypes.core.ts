@@ -616,7 +616,8 @@ export type GridMenuKind = 'cell' | 'column';
  * 組み込みの項目の名前(メニューの項目の `name`)。右クリックのメニューは標準の項目の名前(`'cut'` / `'copy'` / … /
  * `'revertChanges'`。メモを消す項目は `'noteDelete'`)、列メニューは `'filter'` / `'sortAscending'` / `'sortDescending'` /
  * `'manageSort'` / `'manageFilters'` / `'groupBy'` / `'ungroup'` / `'pin'`(中に `'pinNone'` / `'pinLeft'` / `'pinRight'`)/
- * `'autosize'` / `'autosizeAll'` / `'columns'` / `'resetColumns'` / `'columnGroup'`。`getContextMenuItems` で足した項目には無い。
+ * `'moveLeft'` / `'moveRight'` / `'moveGroupLeft'` / `'moveGroupRight'` / `'columnWidth'` / `'autosize'` / `'autosizeAll'` /
+ * `'columns'` / `'resetColumns'` / `'columnGroup'`。`getContextMenuItems` で足した項目には無い。
  */
 export type GridMenuItemName =
   | Exclude<GridContextMenuItemName, 'separator'>
@@ -634,7 +635,12 @@ export type GridMenuItemName =
   | 'autosizeAll'
   | 'columns'
   | 'resetColumns'
-  | 'columnGroup';
+  | 'columnGroup'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'moveGroupLeft'
+  | 'moveGroupRight'
+  | 'columnWidth';
 /** メニューの押せる項目。 */
 export type GridMenuActionItem<F extends GridFrameworkTypes = GridFrameworkTypes> = {
   kind: 'action';
@@ -3319,6 +3325,30 @@ export type GridLocaleText = {
   menuPinRight: string;
   /** `onColumnsChange` が無いときの固定のツールチップ。既定 `この表では列の固定を変えられません`、英語 `Pinning can't be changed in this grid.`。 */
   menuPinUnavailable: string;
+  /** 列メニューの、列を 1 つ左へ動かす項目。既定 `左へ移動`、英語 `Move left`。 */
+  menuMoveLeft: string;
+  /** 列メニューの、列を 1 つ右へ動かす項目。既定 `右へ移動`、英語 `Move right`。 */
+  menuMoveRight: string;
+  /** 列メニューの、列のグループごと左へ動かす項目。既定 `{group} を左へ移動`、英語 `Move {group} left`。 */
+  menuMoveGroupLeft: GridLocaleTextTemplate<{ group: string }>;
+  /** 列メニューの、列のグループごと右へ動かす項目。既定 `{group} を右へ移動`、英語 `Move {group} right`。 */
+  menuMoveGroupRight: GridLocaleTextTemplate<{ group: string }>;
+  /** 列メニューの、幅を打つ欄を開く項目。既定 `列の幅…`、英語 `Column width…`。 */
+  menuColumnWidth: string;
+  /** 幅を打つ欄の見出しと、欄の名前。既定 `{column} の幅`、英語 `Width of {column}`。 */
+  columnWidthTitle: GridLocaleTextTemplate<{ column: string }>;
+  /** 幅を打つ欄の − ボタンの名前。既定 `狭くする`、英語 `Narrower`。 */
+  columnWidthNarrower: string;
+  /** 幅を打つ欄の ＋ ボタンの名前。既定 `広くする`、英語 `Wider`。 */
+  columnWidthWider: string;
+  /** 幅を打つ欄を閉じるボタン。既定 `決定`、英語 `Done`。 */
+  columnWidthDone: string;
+  /** − ＋ ボタンで幅を変えたときに読み上げる文。既定 `{column} の幅 {width} ピクセル`、英語 `{column} width {width} pixels`。 */
+  columnWidthChanged: GridLocaleTextTemplate<{ column: string; width: number }>;
+  /** 列メニューか `Alt+Shift+←` / `→` で列を動かしたときに読み上げる文。既定 `{column} を {position} 列目へ動かしました`、英語 `Moved {column} to column {position}`。 */
+  columnMoved: GridLocaleTextTemplate<{ column: string; position: number }>;
+  /** その先へ動かせないときに読み上げる文。既定 `これより先へは動かせません`、英語 `Can't move any further`。 */
+  columnMoveBlocked: string;
   /** 列メニューの幅の自動調整。既定 `この列の幅を自動調整`、英語 `Autosize this column`。 */
   menuAutosize: string;
   /** 列メニューのすべての列の幅の自動調整。既定 `すべての列の幅を自動調整`、英語 `Autosize all columns`。 */

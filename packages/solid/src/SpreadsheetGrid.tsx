@@ -43,6 +43,10 @@ import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/lo
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+import {
+  createColumnWidthRestorer,
+  resolveColumnWidthLimits,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnWidthBox';
 // 追加(1.17.0 / 見出しのフィルター欄)
 import type {
   HeaderFilterColumnInfo,
@@ -4417,6 +4421,9 @@ function GridShellBody<T extends object>(
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
     onToggleTreeRow: treeStage() ? engine.gridApi.toggleTreeCell : undefined,
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ(合成列は動かさない。React 版と同じ)。
+    //   moveColumnOfCell は下で作るので、キーが押されたときに読みます。
+    onMoveColumn: (cell, direction) => moveColumnOfCell(cell, direction),
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     onArrowUpFromFirstRow: arrowUpToHeaderFilter(),
@@ -5066,7 +5073,18 @@ function GridShellBody<T extends object>(
     motion: resolvedMotion() === 'off' ? 'ghost' : (props.columnDragMotion ?? 'ghost'),
     // 列のグループ(1.6.0): 列はグループの中でだけ動かし、グループの見出しの掴み手でグループごと動かす。
     columnGroups: columnGroupDragSupport(),
+    gridRootRef,
+    localeTexts: localeTexts(),
   }));
+  const moveColumnOfCell = (cell: CellCoord, direction: 'left' | 'right'): boolean => {
+    const column = orderedColumns()[cell.col];
+    return (
+      columnReorder !== undefined &&
+      column !== undefined &&
+      !isSyntheticColumnKey(column.key) &&
+      columnReorder.moveColumn(column.key, direction)
+    );
+  };
   const columnDragHandler = createMemo(() =>
     columnReorder && isAvailable(columnReorder) && props.onColumnsChange ? columnReorder.onColumnDragHandlePointerDown : undefined,
   );
@@ -7459,6 +7477,17 @@ function GridShellBody<T extends object>(
                       columnMenu.close();
                       dispatch(gridActions.setColumnGroupOpen(groupKey, open));
                     }}
+                    columnMoves={columnReorder?.listColumnMoves(column().key)}
+                    onMoveColumn={(direction, groupKey) => {
+                      const { key } = column();
+                      columnMenu.close();
+                      columnReorder?.moveColumn(key, direction, groupKey);
+                    }}
+                    isWidthOpen={columnMenu.isWidthOpen()}
+                    columnWidth={paneResolution().effectiveColumnWidths[column().key] ?? column().width}
+                    columnWidthLimits={resolveColumnWidthLimits(column())}
+                    onOpenColumnWidth={() => columnMenu.openWidth(createColumnWidthRestorer(store, column().key))}
+                    onColumnWidthChange={(width) => dispatch(gridActions.syncColumnWidths({ [column().key]: width }))}
                     onRequestClose={columnMenu.close}
                   />
                 )}

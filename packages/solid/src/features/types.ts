@@ -315,7 +315,7 @@ export type SolidGridFeatures = {
   // 列幅の自動調整: 計測の時間分割ランナー(core)の接続。描画の部品は無い(計測中の overlay はシェルが描く)。
   columnAutosize?: { createColumnAutosize: typeof createColumnAutosize } | undefined;
   // 列見出しのドラッグによる並べ替え: ドラッグのコントローラ(core)の接続。見出しの grip とドロップの縦線はシェルが描く。
-  columnReorder?: { createColumnReorder: typeof createColumnReorder } | undefined;
+  columnReorder?: (FeatureLocaleDefaults & { createColumnReorder: typeof createColumnReorder }) | undefined;
   // 行ドラッグによる並べ替え: ドラッグのコントローラ(core)の接続 + ハンドル列のセルの部品。ガイド線はシェルが描く。
   rowDrag?: (FeatureLocaleDefaults & { createRowDrag: typeof createRowDrag; RowDragHandle: typeof RowDragHandle }) | undefined;
   // フィルハンドル: コントローラ(core)の接続と位置の計算 + 各ペインのハンドル / 点線 / ボタンとメニュー / ツールチップの部品。
