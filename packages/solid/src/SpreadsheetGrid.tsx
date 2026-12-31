@@ -5577,6 +5577,22 @@ function GridShellBody<T extends object>(
     'effect',
     'stateChangeNotifier',
   );
+  // 追加(2.12.0 / アクセシビリティ): 絞り込みと並べ替えの結果を読み上げる(WCAG 4.1.3。React 版と同じ)。
+  connectController(
+    engine.viewChangeAnnouncer,
+    () => ({
+      getRoot: () => gridRootRef.current,
+      filters: ui().filters,
+      sort: ui().sort,
+      busy: globalFilterStatus() === 'filtering' || loading(),
+      manualRows: manualFiltering() ? rows() : undefined,
+      getRowCounts: engine.gridApi.handle.getRowCounts,
+      getSortText: () => untrack(() => derivedSummary().sortSummaryText),
+      texts: localeTexts(),
+    }),
+    'effect',
+    'viewChangeAnnouncer',
+  );
   // 列のグループの開閉の通知(onColumnGroupOpenChange。最初の描画では呼ばない)。
   connectController(
     engine.columnGroupOpenNotifier,

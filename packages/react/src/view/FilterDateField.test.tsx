@@ -4,7 +4,7 @@
 //   検証します(pointer 操作はコンポーネントの規約どおり pointerDown で発火します)。
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 
 import { FilterDateField } from './FilterDateField';
 import { formatDateKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
@@ -134,6 +134,26 @@ describe('FilterDateField のカレンダー', () => {
     expect(screen.getByText('2026年 7月')).toBeTruthy();
     fireEvent.keyDown(getInput(), { key: 'Escape' });
     expect(screen.queryByText('2026年 7月')).toBeNull();
+    expect(props.onRequestClose).not.toHaveBeenCalled();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): 残すと、次に止まるボタンがカレンダーの下に隠れる(WCAG 2.4.11)。
+  it('Tab で欄とカレンダーの外へ出たら閉じる(中で移る間は開いたまま)', () => {
+    const props = makeProps();
+    render(
+      <>
+        <FilterDateField {...props} />
+        <button type="button">次の欄</button>
+      </>,
+    );
+    openCalendar();
+    getInput().focus();
+    const clear = screen.getByRole('button', { name: 'クリア' });
+    act(() => clear.focus());
+    expect(screen.queryByRole('button', { name: 'カレンダーを閉じる' })).not.toBeNull();
+    act(() => screen.getByRole('button', { name: '次の欄' }).focus());
+    expect(screen.queryByRole('button', { name: 'カレンダーを閉じる' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '次の欄' }));
     expect(props.onRequestClose).not.toHaveBeenCalled();
   });
 

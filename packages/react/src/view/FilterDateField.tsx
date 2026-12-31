@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -141,6 +142,15 @@ export function FilterDateField({
       return;
     }
     onRequestClose();
+  };
+
+  // 追加(2.12.0 / アクセシビリティ): Tab で欄とカレンダーの外へ出たら閉じます。残すと、次に止まるボタンがカレンダーの下に隠れて
+  //   見えません(WCAG 2.4.11)。外を押したときと同じ扱いです。
+  const handleRootBlur = (event: FocusEvent<HTMLElement>) => {
+    if (panelOpen && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+      focusKeeper.noteOutsidePress();
+      controller.closePanel();
+    }
   };
 
   // ── パネル内ボタン共通(pointerdown で発火・フォーカスを奪わない) ──
@@ -345,7 +355,7 @@ export function FilterDateField({
   }
 
   return (
-    <div ref={rootRef} className="ssg-dp-root">
+    <div ref={rootRef} className="ssg-dp-root" onBlur={handleRootBlur}>
       <div
         className={cx(
           'ssg-dp-field',

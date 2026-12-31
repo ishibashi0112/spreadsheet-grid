@@ -140,6 +140,15 @@ export function FilterDateField(props: FilterDateFieldProps) {
     props.onRequestClose();
   };
 
+  // 追加(2.12.0 / アクセシビリティ): Tab で欄とカレンダーの外へ出たら閉じます。残すと、次に止まるボタンがカレンダーの下に隠れて
+  //   見えません(WCAG 2.4.11)。外を押したときと同じ扱いです。
+  const handleRootFocusOut = (event: FocusEvent & { currentTarget: HTMLElement }) => {
+    if (untrack(panelOpen) && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+      focusKeeper.noteOutsidePress();
+      controller.closePanel();
+    }
+  };
+
   // ── カレンダーの中のボタン(pointerdown で押す = フォーカスを奪わない。Enter / Space でも押せる) ──
   const press = (action: () => void) => ({
     onPointerDown: (event: PointerEvent) => {
@@ -341,7 +350,7 @@ export function FilterDateField(props: FilterDateFieldProps) {
   };
 
   return (
-    <div ref={(node) => (rootElement = node)} class="ssg-dp-root">
+    <div ref={(node) => (rootElement = node)} class="ssg-dp-root" onFocusOut={handleRootFocusOut}>
       <div class={['ssg-dp-field', { 'ssg-dp-field--open': panelOpen(), 'ssg-dp-field--invalid': isInvalid() }]}>
         <input
           ref={(node) => {

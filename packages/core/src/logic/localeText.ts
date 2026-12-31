@@ -13,6 +13,8 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   ...DEFAULT_FILTER_LOCALE_TEXT,
   rowCount: '行 {shown} / {total}',
   columnCount: '列 {shown} / {total}',
+  rowsShown: '{rows} 行を表示しています',
+  rowsFiltered: '{total} 行のうち {rows} 行を表示しています',
   filterSummary: '絞り込み: {value}',
   filterGlobal: '「{text}」',
   filterColumns: '{count} 列',

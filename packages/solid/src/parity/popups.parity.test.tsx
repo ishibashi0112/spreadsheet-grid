@@ -1,6 +1,6 @@
 // React 版(`/lite` に同じ機能を差し込んだもの)と Solid 版のフィルター / 列メニュー / ツールパネルを同じ操作で動かして、
 //   DOM と通知と命令的 API の結果が同じかを見る(段階 2-3)。
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { numberFormatter } from '@ishibashi0112/spreadsheet-grid-core';
@@ -676,6 +676,28 @@ describe('列フィルターのポップオーバー(filtering + columnMenu)', (
       },
     });
   }, 30_000);
+
+  it('日付のカレンダーは、フォーカスが欄の外へ出たら閉じる(中で移る間は開いたまま)', async () => {
+    const focus = (ctx: ParityContext, find: () => HTMLElement | null | undefined) =>
+      ctx.act(() => {
+        find()?.focus();
+      });
+    await expectParity({
+      features: ['filtering', 'columnMenu'],
+      props: () => ({ rows: makeRows(10), columns: comboColumns, rowKeyGetter: (row: Row) => row.id, height: 300 }),
+      steps: async (ctx) => {
+        await openFilter(ctx, 'day');
+        await type(ctx, inPopover('.ssg-dp-input'), '2020/1/1');
+        await press(ctx, inPopover('.ssg-dp-cal-btn'), 'カレンダー');
+        await focus(ctx, () => inPopover('.ssg-dp-input'));
+        await focus(ctx, () => allInPopover('.ssg-dp-foot-btn')[1]);
+        expect(inPopover('.ssg-dp-panel')).not.toBeNull();
+        await focus(ctx, () => inPopover('.ssg-filter-btn-primary'));
+        expect(inPopover('.ssg-dp-panel')).toBeNull();
+        ctx.snapshot('欄の外へ出た');
+      },
+    });
+  });
 
   it('getFilterOptions(取っている間 / 打ち切り / 失敗と再試行)と renderFilterDateInput', async () => {
     const { createElement } = await import('react');

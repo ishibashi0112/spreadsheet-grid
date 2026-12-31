@@ -42,6 +42,8 @@ const FILTER_LOCALE_TEXT_EN = {
 const GRID_LOCALE_TEXT_EN = {
   rowCount: 'Rows {shown} of {total}',
   columnCount: 'Columns {shown} of {total}',
+  rowsShown: ({ rows }) => `Showing ${rows} ${rows === 1 ? 'row' : 'rows'}`,
+  rowsFiltered: 'Showing {rows} of {total} rows',
   filterSummary: 'Filter: {value}',
   filterGlobal: '"{text}"',
   filterColumns: ({ count }) => (count === 1 ? '1 column' : `${count} columns`),

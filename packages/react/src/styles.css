@@ -4320,8 +4320,15 @@
     cursor: pointer;
     outline: none;
   }
-  .ssg-filter-manage-add:focus {
+  /* 変更(2.12.0 / アクセシビリティ): ポップアップの入力欄と選ぶ欄は、フォーカスがあると分かるように枠をアクセント色の 2px にする
+     (詳細フィルターの欄と同じ形。前は列フィルターの欄の枠が変わらず、選ぶ欄ではどこにいるか分からなかった。WCAG 2.4.7)。 */
+  .ssg-filter-manage-add:focus,
+  .ssg-chooser-search-input:focus,
+  .ssg-filter-input:focus,
+  .ssg-filter-select:focus,
+  .ssg-dp-field:has(> .ssg-dp-input:focus) {
     border-color: var(--ssg-panel-accent);
+    box-shadow: inset 0 0 0 1px var(--ssg-panel-accent);
   }
   .ssg-filter-manage-add:disabled {
     color: var(--ssg-panel-text-disabled);
@@ -5279,6 +5286,11 @@
   }
   .ssg-dp-field--invalid {
     border-color: #d64545;
+  }
+  /* 読めない日付のままフォーカスがある間も赤いまま(太さで、いまいる所と分かる)。 */
+  .ssg-dp-field--invalid:has(> .ssg-dp-input:focus) {
+    border-color: var(--ssg-danger);
+    box-shadow: inset 0 0 0 1px var(--ssg-danger);
   }
   /* 注記(date-picker B): 範囲時は 1 フィールド約 97px。'2024/06/10'(10 字)が収まるよう
      フォント 11px + 横 padding 6px + 2px + ボタン 24px に抑えます(compact 密度の他要素とも整合)。 */

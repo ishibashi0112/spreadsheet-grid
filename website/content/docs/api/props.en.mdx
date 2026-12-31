@@ -232,6 +232,8 @@ List of keys (default and English):
 | `rowCount` | `行 {shown} / {total}` | `Rows {shown} of {total}` | The row count. `{shown}` = rows shown, `{total}` = all rows (label rows aren't counted). |
 | `loadingRows` | `読み込み中` | `Loading…` | The text where the counts are in the default bottom bar while loading (`loading`) (since 1.15.0). |
 | `columnCount` | `列 {shown} / {total}` | `Columns {shown} of {total}` | The column count. `{shown}` = columns shown, `{total}` = all columns. |
+| `rowsShown` | `{rows} 行を表示しています` | `Showing {rows} rows` | The result count read out after filters change (not shown on screen), when every row is shown and for serverSide grids. Since 2.12.0. |
+| `rowsFiltered` | `{total} 行のうち {rows} 行を表示しています` | `Showing {rows} of {total} rows` | The same, when some rows are hidden. After the sort changes, `sortSummary` is read out. Since 2.12.0. |
 | `filterSummary` | `絞り込み: {value}` | `Filter: {value}` | The filter summary. `{value}` is `none` / `filterGlobal` / `filterColumns` (joined with ` + ` when both). |
 | `filterGlobal` | `「{text}」` | `"{text}"` | The text in the search box (`{text}`; cut at 16 characters when long). |
 | `filterColumns` | `{count} 列` | (depends on the number) | The number of column filters (`{count}`). |

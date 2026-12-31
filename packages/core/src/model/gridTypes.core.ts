@@ -3172,6 +3172,10 @@ export type GridLocaleText = {
   rowCount: GridLocaleTextTemplate<{ shown: number; total: number }>;
   /** 列の件数。`{shown}` = 表示中の列数、`{total}` = 全部の列数。既定 `列 {shown} / {total}`、英語 `Columns {shown} of {total}`。 */
   columnCount: GridLocaleTextTemplate<{ shown: number; total: number }>;
+  /** 絞り込みを変えた後に読み上げる結果の行の数(画面には出ない)。すべての行が出ているときと serverSide の表。2.12.0 から。既定 `{rows} 行を表示しています`、英語 `Showing {rows} rows`。 */
+  rowsShown: GridLocaleTextTemplate<{ rows: number; total: number }>;
+  /** 同じく、隠れている行があるとき。並び替えを変えた後は `sortSummary` を読み上げる。2.12.0 から。既定 `{total} 行のうち {rows} 行を表示しています`、英語 `Showing {rows} of {total} rows`。 */
+  rowsFiltered: GridLocaleTextTemplate<{ rows: number; total: number }>;
   /** 絞り込みの要約。`{value}` は `none` / `filterGlobal` / `filterColumns`(両方なら ` + ` でつなぐ)。既定 `絞り込み: {value}`、英語 `Filter: {value}`。 */
   filterSummary: GridLocaleTextTemplate<{ value: string }>;
   /** 検索欄の文字(`{text}`。長いと 16 文字で切る)。既定 `「{text}」`、英語 `"{text}"`。 */

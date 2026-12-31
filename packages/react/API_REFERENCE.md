@@ -230,6 +230,8 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `rowCount` | `行 {shown} / {total}` | `Rows {shown} of {total}` | 行の件数。`{shown}` = 表示中の行数、`{total}` = 全部の行数(ラベル行は数えない)。 |
 | `loadingRows` | `読み込み中` | `Loading…` | 読み込み中(`loading`)の既定の下部バーの件数の所の文字(1.15.0 から)。 |
 | `columnCount` | `列 {shown} / {total}` | `Columns {shown} of {total}` | 列の件数。`{shown}` = 表示中の列数、`{total}` = 全部の列数。 |
+| `rowsShown` | `{rows} 行を表示しています` | `Showing {rows} rows` | 絞り込みを変えた後に読み上げる結果の行の数(画面には出ない)。すべての行が出ているときと serverSide の表。2.12.0 から。 |
+| `rowsFiltered` | `{total} 行のうち {rows} 行を表示しています` | `Showing {rows} of {total} rows` | 同じく、隠れている行があるとき。並び替えを変えた後は `sortSummary` を読み上げる。2.12.0 から。 |
 | `filterSummary` | `絞り込み: {value}` | `Filter: {value}` | 絞り込みの要約。`{value}` は `none` / `filterGlobal` / `filterColumns`(両方なら ` + ` でつなぐ)。 |
 | `filterGlobal` | `「{text}」` | `"{text}"` | 検索欄の文字(`{text}`。長いと 16 文字で切る)。 |
 | `filterColumns` | `{count} 列` | (数で変わる) | 列の絞り込みの数(`{count}`)。 |

@@ -7601,6 +7601,21 @@ export function useGridShell<T extends object>({
     },
     'passive',
   );
+  // 追加(2.12.0 / アクセシビリティ): 絞り込みと並べ替えの結果を読み上げる(WCAG 4.1.3)。
+  useControllerLifecycle(
+    engine.viewChangeAnnouncer,
+    {
+      getRoot: () => gridRootRef.current,
+      filters: uiState.filters,
+      sort: uiState.sort,
+      busy: globalFilterStatus === 'filtering' || loading || deferredColumnFilters !== columnFilters,
+      manualRows: manualFiltering ? rows : undefined,
+      getRowCounts: gridApi.handle.getRowCounts,
+      getSortText: () => slotContext.derivedSummary.sortSummaryText,
+      texts: localeTexts,
+    },
+    'passive',
+  );
   // 追加(1.9.0 / ツリーデータ): 木の行の開閉の通知(開閉の印・キー・setTreeRowOpen・revealRow・検索の移動で開閉した行ごと)。
   useControllerLifecycle(engine.treeRowOpenNotifier, { onTreeRowOpenChange }, 'passive');
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(最初の描画では呼ばない)。
