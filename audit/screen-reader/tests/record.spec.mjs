@@ -240,7 +240,7 @@ const intoTable = async ({ page, step, press }) => {
   await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
   for (let i = 0; i < 4; i += 1) {
     await press('Tab', `Tab ${i + 1}`);
-    if (await page.evaluate(() => document.activeElement?.getAttribute('role') === 'group')) break;
+    if (await page.evaluate(() => document.activeElement?.getAttribute('role') ?? '').then((role) => ['group', 'grid', 'gridcell'].includes(role))) break;
   }
   await press('ArrowDown', '↓');
   await press('ArrowDown', '↓');
@@ -260,6 +260,10 @@ if (mac) {
 if (mac) {
   for (const cut of ['mute', 'static', 'static,css', 'static,aria', 'static,shell', 'static,small', 'static,css,aria,shell,small']) {
     record(`cut2-${cut.replaceAll(',', '+')}`, `s=edit&lang=ja&short=1&cut=${cut}`, intoTable);
+  }
+  // 3 回目: ページのせいか・枠のせいか・フォーカスの持ち方のせいかを見分ける。
+  for (const cut of ['plain', 'plain,roving', 'plain,hull', 'static,roving', 'static,nogroup', 'static,css,aria,shell,small,bare', 'noreset', 'plain,noreset']) {
+    record(`cut3-${cut.replaceAll(',', '+')}`, `s=edit&lang=ja&short=1&cut=${cut}`, intoTable);
   }
   record('cut2-other-grid', '', intoTable, { path: 'other.html', ready: '[role=grid]' });
 }

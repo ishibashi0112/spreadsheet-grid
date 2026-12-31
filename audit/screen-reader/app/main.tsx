@@ -83,6 +83,64 @@ void preloadGridPopups();
 const cuts = new Set((params.get('cut') ?? '').split(',').filter(Boolean));
 // static = 描いた DOM の写しに差し替え、小さな見本と同じ簡単なキーの処理だけを付ける(ライブラリの JS は動かない)。
 //   css = 見た目なし / aria = 位置と選択の属性なし / shell = 表の枠だけ(バー・知らせの箱なし)/ small = 3 行 × 3 列。
+// 3 回目: ライブラリを使わない小さな表を、同じページ・同じ枠に入れる。
+//   plain = 表ごと小さな表に替える(ページのせいかを見分ける)/ hull = 表の枠(.ssg-shell)は残し、中身だけ小さな表に / roving = セルそのものがフォーカスを持つ
+//   nogroup = 枠ではなく role=grid の要素がフォーカスを持つ / bare = ページを「題名・ボタン・表・ボタン」だけにする / noreset = 録り始めの作り直しをしない
+const make = (tag: string, attrs: Record<string, string>, ...kids: (string | Element)[]) => {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
+  element.append(...kids);
+  return element;
+};
+const plainGrid = () => {
+  const words = [['りんご', '東京', '新規'], ['バナナ', '大阪', '出荷済み'], ['さくらんぼ', '名古屋', '完了'], ['ぶどう', '福岡', '保留']];
+  const titles = ['品名', '届け先', '状態'];
+  const css = 'display:inline-block;width:120px;padding:6px;border:1px solid #ccc';
+  return make('div', { role: 'grid', 'aria-label': '見本' },
+    make('div', { role: 'row' }, ...titles.map((title) => make('div', { role: 'columnheader', style: css }, title))),
+    ...words.map((line, r) => make('div', { role: 'row' }, ...line.map((text, c) => make('div', { role: 'gridcell', id: `p-r${r}c${c}`, style: css }, text)))));
+};
+// 矢印と Home / End だけの簡単なキーの処理。roving のときはセルへフォーカスを移し、ほかは aria-activedescendant で指す。
+const wireKeys = (holder: HTMLElement, table: HTMLElement[][]) => {
+  const roving = cuts.has('roving');
+  let r = roving ? 0 : -1;
+  let c = 0;
+  if (roving) {
+    holder.removeAttribute('tabindex');
+    table.flat().forEach((cell) => { cell.tabIndex = -1; });
+    table[0][0].tabIndex = 0;
+  }
+  holder.addEventListener('keydown', (event) => {
+    const step = ({ ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], End: [0, 99], Home: [0, -99] } as Record<string, number[]>)[event.key];
+    if (!step) return;
+    event.preventDefault();
+    r = Math.max(0, Math.min(table.length - 1, r + step[0]));
+    c = Math.max(0, Math.min(table[r].length - 1, c + step[1]));
+    if (roving) {
+      table.flat().forEach((cell) => { cell.tabIndex = -1; });
+      table[r][c].tabIndex = 0;
+      table[r][c].focus();
+      return;
+    }
+    holder.setAttribute('aria-activedescendant', table[r][c].id);
+  });
+};
+const plainCells = (grid: Element) => [...grid.querySelectorAll('[role=row]')].slice(1).map((row) => [...row.children] as HTMLElement[]);
+const makePlain = (root: Element) => {
+  const inner = plainGrid();
+  if (cuts.has('hull')) {
+    const copy = root.cloneNode(true) as HTMLElement;
+    root.replaceWith(copy);
+    const shell = copy.querySelector<HTMLElement>('.ssg-shell')!;
+    copy.replaceChildren(shell);
+    shell.replaceChildren(inner);
+    wireKeys(shell, plainCells(inner));
+    return;
+  }
+  const outer = make('div', { role: 'group', 'aria-label': '見本', tabindex: '0' }, inner);
+  root.replaceWith(outer);
+  wireKeys(outer, plainCells(inner));
+};
 const makeStatic = (root: Element) => {
   const copy = root.cloneNode(true) as HTMLElement;
   root.replaceWith(copy);
@@ -114,16 +172,14 @@ const makeStatic = (root: Element) => {
       for (const name of ['aria-selected', 'aria-multiselectable', 'aria-readonly', 'aria-rowindex', 'aria-colindex', 'aria-rowcount', 'aria-colcount', 'aria-owns', 'aria-sort', 'aria-live', 'aria-busy', 'aria-description', 'aria-keyshortcuts']) e.removeAttribute(name);
     });
   }
-  let r = -1;
-  let c = 0;
-  shell.addEventListener('keydown', (event) => {
-    const step = ({ ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], End: [0, 99], Home: [0, -99] } as Record<string, number[]>)[event.key];
-    if (!step) return;
-    event.preventDefault();
-    r = Math.max(0, Math.min(table.length - 1, r + step[0]));
-    c = Math.max(0, Math.min(table[r].length - 1, c + step[1]));
-    shell.setAttribute('aria-activedescendant', table[r][c].id);
-  });
+  let holder = shell;
+  if (cuts.has('nogroup')) {
+    holder = shell.querySelector<HTMLElement>('[role=grid]') ?? shell;
+    for (const name of ['tabindex', 'role', 'aria-label', 'aria-activedescendant']) shell.removeAttribute(name);
+    holder.tabIndex = 0;
+  }
+  if (cuts.has('bare')) document.body.replaceChildren(make('h1', {}, '受注の画面'), make('button', { type: 'button' }, '表の前のボタン'), copy, make('button', { type: 'button' }, '表の後のボタン'));
+  wireKeys(holder, table);
 };
 const cutParts = () => {
   const root = document.querySelector('.ssg-root');
@@ -141,6 +197,7 @@ const cutParts = () => {
     }, true);
   }
   if (cuts.has('static')) makeStatic(root);
+  else if (cuts.has('plain')) makePlain(root);
   if (cuts.has('select')) document.head.insertAdjacentHTML('beforeend', '<style>.ssg-root, .ssg-root * { user-select: text !important; -webkit-user-select: text !important }</style>');
 };
 // 録る側が最初に画面の中央をクリックするので、押されたセルが始まりの位置になる。録り始める前に表を作り直す。
@@ -150,5 +207,5 @@ const draw = () => {
   root.render(<App key={(drawn += 1)} />);
   setTimeout(cutParts, 200);
 };
-(window as unknown as { __resetTable: () => void }).__resetTable = draw;
+if (!cuts.has('noreset')) (window as unknown as { __resetTable: () => void }).__resetTable = draw;
 draw();

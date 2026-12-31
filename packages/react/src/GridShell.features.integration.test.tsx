@@ -1457,7 +1457,7 @@ describe('差し込み式: standardContextMenu / cellNotes', () => {
     );
     expect(fireEvent.contextMenu(bodyCell(container, 1), { clientX: 10, clientY: 10 })).toBe(false);
     // createRow が無い表なので行の挿入は出ない。列フィルターと並べ替えの機能(filtering は無い構成)= 並べ替えだけ。
-    expect(menuLabels()).toEqual(['切り取り', 'コピー', '貼り付け', '行を削除', '内容を消す', '昇順で並び替え', '降順で並び替え']);
+    expect(menuLabels()).toEqual(['切り取り', 'コピー', '貼り付け', '行を削除', '内容を消す', 'ここから範囲を選ぶ', '昇順で並び替え', '降順で並び替え']);
     const deleteItem = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
       (element) => element.textContent === '行を削除',
     );
