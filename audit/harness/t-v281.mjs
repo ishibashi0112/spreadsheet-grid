@@ -169,16 +169,17 @@ for (const refetch of ['skeleton', 'keep']) {
   await page.evaluate((value) => window.__setProps({ serverSideRefetch: value }), refetch);
   await waitIdle(page, 400);
   await cell(page, 4, 'name').click();
-  await page.evaluate(() => {
+  // WebDriver は 1 回の往復が遅いので、打ち始める前に取り直しが終わらないように応答を遅くする。
+  await page.evaluate((latency) => {
     const { server } = window.__ssrm;
     server.unshift({ ...server[0], id: 99001, name: '新しい行' });
-    window.__ssrm.latency = 400;
+    window.__ssrm.latency = latency;
     window.__grid.refreshServerSide();
-  });
+  }, SUPPORTS.cdp === false ? 900 : 400);
   await waitIdle(page, 150);
   await page.keyboard.type('123456', { delay: 90 });
   await page.keyboard.press('Enter');
-  await waitIdle(page, 500);
+  await waitIdle(page, 900);
   const sent = () => page.evaluate(() => window.__ssrm.updates.flat().map((update) => update.changes.map((change) => change.newValue)));
   check(`取り直し(${refetch}): 途中から打った文字の後ろだけを書かない`, (await sent()).length === 0, await sent());
   await page.evaluate(() => {
