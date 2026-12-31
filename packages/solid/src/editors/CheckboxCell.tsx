@@ -7,7 +7,7 @@ type CheckboxCellProps = {
   checked: boolean;
   readOnly: boolean;
   // 変更(1.19.0 / 実アプリの点検 MR1-02): 押したときの修飾キーを渡します(範囲を足す Ctrl / ⌘ + クリックでは値を変えないため)。
-  onToggle: (event: { ctrlKey: boolean; metaKey: boolean }) => void;
+  onToggle: (event: { ctrlKey: boolean; metaKey: boolean; detail: number }) => void;
   slot?: GridResolvedSlot | undefined;
   label?: string | undefined;
 };

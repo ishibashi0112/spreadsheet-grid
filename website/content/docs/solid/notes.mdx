@@ -31,7 +31,7 @@ Solid 版(`@ishibashi0112/spreadsheet-grid-solid`)を使うときに気をつけ
 
 ## 機能を選んで組み込む
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 348KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 28KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 154KB、プリセット `standardFeatures` で約 195KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は[必要な機能だけを組み込む](/docs/guides/lite)のとおりです(部品の名前も同じ)。全部入りと同じ書き方のまま使う機能だけを後から読む入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` もあります(後から読む機能を使わない表で約 184KB。[使う機能だけを後から読む](/docs/guides/lazy))。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 358KB gzip。列フィルターのポップオーバーとツールパネル・カレンダー・詳細フィルターの組み立ての画面の約 29KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 158KB、プリセット `standardFeatures` で約 201KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は[必要な機能だけを組み込む](/docs/guides/lite)のとおりです(部品の名前も同じ)。全部入りと同じ書き方のまま使う機能だけを後から読む入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` もあります(後から読む機能を使わない表で約 189KB。[使う機能だけを後から読む](/docs/guides/lazy))。
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid-solid'
@@ -44,4 +44,4 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 Solid 版は 1.4.0 から React 版・コアと同じ版で出し(0.1.2 の次が 1.4.0)、コアには同じ版で依存します。0.1.x から上げるときは、`^0.1.2` の範囲に 1.4.0 は入らないので、package.json の範囲を `^1.4.0` へ書き換え、Solid 版の変更履歴の 1.4.0 の「挙動の変化」を確かめてください。版の上げ方は React 版と同じで、1.4.0 からは壊す変更を major でだけ出します(その前の 0.1.x では minor でも出していました。[バージョンと互換性](/docs/versioning))。React 版と共通の変更は [CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md)、Solid 版だけの変更は [Solid 版の変更履歴](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md)にあり、GitHub の Releases には両方を載せます。TypeScript は 5.8 以上(`moduleResolution` は `bundler` / `nodenext`、`jsx: "preserve"`・`jsxImportSource: "@solidjs/web"`)です。Solid 版の上に作ったライブラリが推論した型を export するときは、Solid 版と core(Solid 版が依存する版)を `peerDependencies` に入れてください。
 
-README は npm の [`@ishibashi0112/spreadsheet-grid-solid`](https://www.npmjs.com/package/@ishibashi0112/spreadsheet-grid-solid) にあります(英語と日本語)。パッケージには API リファレンス(`API_REFERENCE.md`。React 版と同じ文書で、先頭に Solid 版での読み替え)と、AI コーディングツール向けの Skill(`skills/spreadsheet-grid-solid/SKILL.md`)も同梱しています(0.1.2 から。[AI コーディングツールで使う](/docs/ai-assistants))。
+README は npm の [`@ishibashi0112/spreadsheet-grid-solid`](https://www.npmjs.com/package/@ishibashi0112/spreadsheet-grid-solid) にあります(英語と日本語)。パッケージには API リファレンス(`API_REFERENCE.md`。React 版と同じ文書で、先頭に Solid 版での読み替え)と、AI エージェント向けの Skill(`skills/spreadsheet-grid-solid/SKILL.md`)も同梱しています(0.1.2 から。[AI エージェントに書かせる](/docs/ai-assistants))。

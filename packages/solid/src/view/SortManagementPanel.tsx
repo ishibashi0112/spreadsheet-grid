@@ -4,6 +4,8 @@
 //   - 優先度の入れ替えは ⠿ のポインタ(pointer capture)で、行の中ほどより上 / 下で落とし先を決めます。基準が 2 つ以上のときだけ。
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import type { GridSortEntry } from '@ishibashi0112/spreadsheet-grid-core';
+import { handleSortLevelKey } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/sortLevelKeys';
+import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { usePopupLocaleText } from '../context/localeText';
 import { createSettledInputValue } from '../primitives/inputValue';
 import { DragHandleGlyph } from './DragHandleGlyph';
@@ -32,12 +34,14 @@ function SortColumnSelect(props: {
   value: string;
   options: SortManagementColumn[];
   disabled: boolean;
+  label: string;
   onChange: (columnKey: string) => void;
 }) {
   const bindValue = createSettledInputValue<HTMLSelectElement>(() => props.value);
   return (
     <select
       ref={bindValue}
+      aria-label={props.label}
       disabled={props.disabled}
       onChange={(event) => props.onChange(event.currentTarget.value)}
       class="ssg-sort-select"
@@ -160,10 +164,23 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                     'ssg-sort-level--dragging': isDragging(),
                   }}
                 >
-                  {/* ⠿ ドラッグハンドル */}
+                  {/* ⠿ ドラッグハンドル。↑ / ↓ でも動かせます(2.12.0。controllers/sortLevelKeys) */}
                   <span
                     role="button"
-                    aria-label={texts().sortPanelDrag}
+                    tabindex={canDrag() ? 0 : undefined}
+                    aria-disabled={canDrag() ? undefined : 'true'}
+                    aria-label={`${titleOf(entry().columnKey)}: ${texts().sortPanelDrag}`}
+                    onKeyDown={(event) =>
+                      handleSortLevelKey(event, {
+                        handle: event.currentTarget,
+                        index: index(),
+                        count: props.entries.length,
+                        canMove: canDrag(),
+                        column: titleOf(entry().columnKey),
+                        movedText: texts().sortPanelMoved,
+                        onMove: props.onMove,
+                      })
+                    }
                     data-ssg-tooltip={
                       !props.canSort
                         ? texts().sortPanelDisabled
@@ -193,6 +210,7 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                     value={entry().columnKey}
                     options={options()}
                     disabled={!props.canSort}
+                    label={formatLocaleText(texts().sortPanelColumn, { priority: index() + 1 })}
                     onChange={(columnKey) => props.onChangeColumn(index(), columnKey)}
                   />
 
@@ -204,6 +222,7 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                       onClick={() => props.onChangeDirection(index(), 'asc')}
                       aria-label={texts().sortPanelAscending}
                       data-ssg-tooltip={texts().sortPanelAscending}
+                      aria-pressed={entry().direction === 'asc' ? 'true' : 'false'}
                       class={{ 'ssg-sort-dir-btn': true, 'ssg-sort-dir-btn--active': entry().direction === 'asc' }}
                     >
                       ↑ {texts().sortPanelAscendingShort}
@@ -214,6 +233,7 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                       onClick={() => props.onChangeDirection(index(), 'desc')}
                       aria-label={texts().sortPanelDescending}
                       data-ssg-tooltip={texts().sortPanelDescending}
+                      aria-pressed={entry().direction === 'desc' ? 'true' : 'false'}
                       class={{ 'ssg-sort-dir-btn': true, 'ssg-sort-dir-btn--active': entry().direction === 'desc' }}
                     >
                       ↓ {texts().sortPanelDescendingShort}

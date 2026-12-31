@@ -140,6 +140,8 @@ export function RowDragDemo() {
         height={360}
         theme="class"
         enableRowDrag
+        // 引かずに動かす項目「行を上へ動かす」「行を下へ動かす」も右クリックで出す(キーは Alt+Shift+↑ / ↓)。
+        enableContextMenu="standard"
         rowDragMotion={dragMotion}
         // 「確定」のタスクは順番を固定(ハンドルを出さない)
         isRowDraggable={(row) => row.status !== locked}
@@ -147,6 +149,12 @@ export function RowDragDemo() {
         // 落とした後に下の行が「確定」なら落とせない(確定のタスクは先頭にまとめておく)。
         canDropRow={limitDrop ? ({ rowBelow }: RowDropParams<Task>) => rowBelow?.status !== locked : undefined}
       />
+      <p className="text-sm text-fd-muted-foreground">
+        {t(
+          '引かずに動かすとき: セルを選んで Alt+Shift+↑ / ↓(Mac は Option)、または右クリックの「行を上へ動かす」「行を下へ動かす」',
+          'Without dragging: select a cell and press Alt+Shift+↑ / ↓ (Option on Mac), or right-click and choose “Move row up” / “Move row down”',
+        )}
+      </p>
       <p className="text-sm text-fd-muted-foreground">
         {t('現在の順序:', 'Current order:')} {tasks.map((task) => task.id).join(' → ')}
       </p>

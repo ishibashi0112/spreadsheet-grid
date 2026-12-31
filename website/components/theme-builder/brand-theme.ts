@@ -114,8 +114,9 @@ export function buildBrandTheme(input: BrandThemeInput): BrandTheme {
     if (ov.line) base = { ...base, border: ov.line };
     if (ov.divider) base = { ...base, borderStrong: ov.divider };
 
-    const fx = (what: string, whatEn: string, color: string, bg: string, min: number): string => {
-      const fixed = ensureContrast(color, bg, min);
+    // 下に来る面が何通りかあるときは、どの面でも足りるまで直す。
+    const fx = (what: string, whatEn: string, color: string, bg: string | string[], min: number): string => {
+      const fixed = (Array.isArray(bg) ? bg : [bg]).reduce((current, face) => ensureContrast(current, face, min), color);
       if (fixed !== color) notes.push({ mode, what, whatEn, from: color, to: fixed });
       return fixed;
     };
@@ -151,12 +152,17 @@ export function buildBrandTheme(input: BrandThemeInput): BrandTheme {
     const bandBg = s === 'subtle' ? surfaceMuted : s === 'standard' ? headerBg : mix(surface, accent, dark ? 0.1 : 0.06);
     const selectBg = mix(surface, accent, sel);
     const panelAccentBg = mix(popover, accent, dark ? 0.2 : 0.1);
-    const accentStrong = fx('強調の文字(パネルの選択中)', 'Emphasis text (selected panel items)', mix(accent, text, dark ? 0.2 : 0.3), panelAccentBg, 4.5);
+    const accentStrong = fx('強調の文字(パネルの選択中)', 'Emphasis text (selected panel items)', mix(accent, text, dark ? 0.2 : 0.3), [panelAccentBg, headerBg], 4.5);
     const readonlyBg = mix(surface, text, dark ? 0.03 : 0.025);
-    const readonlyText = fx('読み取り専用の文字', 'Read-only text', textMuted, readonlyBg, 4.5);
-    const glyph = fx('見出しのアイコン', 'Header icons', mix(textMuted, textFaint, dark ? 0.2 : 0.4), headerBg, 3);
-    const checkboxBorder = fx('チェックボックスの枠', 'Checkbox border', mix(textMuted, textFaint, dark ? 0.6 : 0.45), surface, 3);
-    const panelTextFaint = fx('パネルの補足の文字', 'Panel helper text', mix(textMuted, textFaint, 0.08), popover, 4.5);
+    const readonlyText = fx('読み取り専用の文字', 'Read-only text', textMuted, selectBg, 4.5);
+    // 見出しのアイコンの色は、グループ行の件数や合計の見出しの文字にも使うので 4.5:1。
+    const bandHover = mix(bandBg, text, 0.05);
+    const glyph = fx('見出しのアイコンと件数の文字', 'Header icons and counts', mix(textMuted, textFaint, dark ? 0.2 : 0.4), [headerBg, bandHover], 4.5);
+    const checkboxBorder = fx('チェックボックスの枠', 'Checkbox border', mix(textMuted, textFaint, dark ? 0.6 : 0.45), selectBg, 3);
+    const panelHoverBg = mix(popover, text, 0.055);
+    const inputBorder = fx('入力欄の枠', 'Input borders', mix(textMuted, textFaint, 0.6), [panelHoverBg, headerBg], 3);
+    const panelTextMuted = fx('パネルの控えめな文字', 'Panel muted text', textMuted, panelAccentBg, 4.5);
+    const panelTextFaint = fx('パネルの補足の文字', 'Panel helper text', mix(textMuted, textFaint, 0.08), panelHoverBg, 4.5);
     const cfInfoBg = mix(surface, accent, dark ? 0.22 : 0.14);
     const cfInfo = fx('チップの文字(info)', 'Chip text (info)', accentStrong, cfInfoBg, 4.5);
     const cfNeutralBg = mix(surface, text, dark ? 0.14 : 0.09);
@@ -183,7 +189,7 @@ export function buildBrandTheme(input: BrandThemeInput): BrandTheme {
       ['--ssg-header-text', headerText],
       ['--ssg-header-hover-bg', mix(headerBg, text, dark ? 0.07 : 0.06)],
       ['--ssg-group-row-bg', bandBg],
-      ['--ssg-group-row-hover-bg', mix(bandBg, text, 0.05)],
+      ['--ssg-group-row-hover-bg', bandHover],
       ['--ssg-label-row-bg', s === 'subtle' ? surfaceMuted : mix(surface, accent, dark ? 0.12 : 0.08)],
       ['--ssg-label-row-text', text],
       ['--ssg-total-row-bg', bandBg],
@@ -196,7 +202,7 @@ export function buildBrandTheme(input: BrandThemeInput): BrandTheme {
       ['--ssg-drop-indicator', text],
       ['--ssg-glyph', glyph],
       ['--ssg-glyph-hover', mix(text, textMuted, 0.3)],
-      ['--ssg-glyph-faint', textFaint],
+      ['--ssg-glyph-faint', inputBorder],
       ['--ssg-icon-hover-bg', mix(headerBg, text, 0.1)],
       ['--ssg-icon-active-bg', mix(headerBg, accent, 0.14)],
       ['--ssg-icon-active-bg-hover', mix(headerBg, accent, 0.22)],
@@ -207,13 +213,14 @@ export function buildBrandTheme(input: BrandThemeInput): BrandTheme {
       ['--ssg-panel-bg', popover],
       ['--ssg-panel-border', borderStrong],
       ['--ssg-panel-separator', border],
+      ['--ssg-input-border', inputBorder],
       ['--ssg-panel-text-strong', text],
       ['--ssg-panel-text', mix(text, textMuted, 0.25)],
       ['--ssg-panel-text-sub', mix(text, textMuted, 0.6)],
-      ['--ssg-panel-text-muted', textMuted],
+      ['--ssg-panel-text-muted', panelTextMuted],
       ['--ssg-panel-text-faint', panelTextFaint],
       ['--ssg-panel-text-disabled', textFaint],
-      ['--ssg-panel-hover-bg', mix(popover, text, 0.055)],
+      ['--ssg-panel-hover-bg', panelHoverBg],
       ['--ssg-panel-hover-bg-subtle', mix(popover, text, 0.028)],
       ['--ssg-panel-accent', accent],
       ['--ssg-panel-accent-bg', panelAccentBg],
@@ -260,12 +267,13 @@ export function buildBrandTheme(input: BrandThemeInput): BrandTheme {
       check('text', '文字 / セルの背景', 'Text / cell background', text, surface, 4.5, '文字'),
       check('header', '見出しの文字 / 見出しの背景', 'Header text / header background', headerText, headerBg, 4.5, '見出しの文字'),
       check('selected', '選んだセルの文字 / 選択の色', 'Selected cell text / selection color', selectedText, selectBg, 4.5, '選択の色'),
-      check('readonly', '読み取り専用の文字', 'Read-only text', readonlyText, readonlyBg, 4.5, '読み取り専用の文字'),
+      check('readonly', '読み取り専用の文字 / 選択の色', 'Read-only text / selection color', readonlyText, selectBg, 4.5, '読み取り専用の文字'),
       check('accent', 'アクティブセルの枠 / セルの背景', 'Active cell border / cell background', accent, surface, 3, 'アクセント(アクティブセルの枠・チェックボックス)'),
       check('mark', 'チェックの印 / チェックの塗り', 'Check mark / checkbox fill', accentContrast, accent, 3),
       check('strong', 'パネルの選択中の文字', 'Selected panel item text', accentStrong, panelAccentBg, 4.5, '強調の文字(パネルの選択中)'),
-      check('glyph', '見出しのアイコン', 'Header icons', glyph, headerBg, 3, '見出しのアイコン'),
+      check('glyph', '見出しのアイコンと件数の文字', 'Header icons and counts', glyph, headerBg, 4.5, '見出しのアイコンと件数の文字'),
       check('checkbox', 'チェックボックスの枠', 'Checkbox border', checkboxBorder, surface, 3, 'チェックボックスの枠'),
+      check('input', '入力欄の枠', 'Input borders', inputBorder, popover, 3, '入力欄の枠'),
       check('faint', 'パネルの補足の文字', 'Panel helper text', panelTextFaint, popover, 4.5, 'パネルの補足の文字'),
       check('chip', 'チップの文字(info)', 'Chip text (info)', cfInfo, cfInfoBg, 4.5, 'チップの文字(info)'),
     ];

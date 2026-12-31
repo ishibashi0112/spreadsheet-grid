@@ -142,7 +142,7 @@ const columnGroups: GridColumnGroup[] = [
 - Columns hidden by closing aren't part of selection, copy, find or export, the same as hidden columns. The column's `visible` doesn't change.
 - Every time the open state changes, `onColumnGroupOpenChange({ groupKey, open, closedGroups })` is called (from the open / close button, `setColumnGroupOpen` or `applyState`; not on the first render).
 
-With the keyboard, open and close from the items at the top of the column menu opened with `Alt+↓` on the active cell (the same as `⋮` on the header): "Collapse Tokyo warehouse" / "Expand Tokyo warehouse". The collapsible groups containing that column are listed from the outside in, and groups inside closed groups aren't listed.
+With the keyboard, open and close from the items at the top of the column menu opened with `Alt+↓` on the active cell (the same as `⋮` on the header): "Collapse Tokyo warehouse" / "Expand Tokyo warehouse". The collapsible groups containing that column are listed from the outside in, and groups inside closed groups aren't listed. The same menu has "Move Tokyo warehouse left" / "… right" to move the whole group (since 2.12.0).
 
 You can open and close from the handle too.
 

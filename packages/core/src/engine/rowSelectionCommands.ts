@@ -19,10 +19,12 @@ import type { RowOrder } from '../logic/filtering';
 import {
   addRowRange,
   clearRowSelection,
+  countSelectedRows,
   countSelectedRowsInOrder,
   getSelectAllState,
   rowSelectionFromModel,
   removeRowKeys,
+  resolveIsRowSelected,
   rowSelectionStateEquals,
   rowSelectionToModel,
   selectAllRows,
@@ -89,8 +91,16 @@ export type RowSelectionCommands<T extends object> = {
   pendingRowSelection: () => RowSelectionState | null;
   handleGutterRowSelect: (viewIndex: number, opts: { shiftKey: boolean }) => void;
   handleGutterRowSelectDrag: (viewIndex: number) => void;
+  // 追加(2.12.0): その行のキー(離したときに同じ行かを見る。controllers/pointerInteractionsController)。
+  resolveGutterRowKey: (viewIndex: number) => GridRowKey | undefined;
   handleToggleSelectAllRows: () => void;
+  // 追加(2.12.0 / WCAG 2.1.1): キーで行のチェックを付け外しします(行ごと選んで Space。controllers/keyboardController)。
+  //   'all' は見出しのチェックと同じ、行の範囲は「すべて付いていれば外す、そうでなければすべて付ける」です。single は今の行を
+  //   選びます(押したときと同じ)。付け外しできる行が無ければ何もせず null。
+  toggleChecks: (target: RowCheckTarget, activeRow: number | null) => { checked: boolean; count: number } | null;
 };
+
+export type RowCheckTarget = 'all' | readonly { startRow: number; endRow: number }[];
 
 export const createRowSelectionCommands = <T extends object,>(): RowSelectionCommands<T> => {
   let args: RowSelectionCommandsArgs<T> | null = null;
@@ -198,7 +208,12 @@ export const createRowSelectionCommands = <T extends object,>(): RowSelectionCom
     commitRowSelection(selectRowRange(resolveRowKeysBetween(rowModel, anchorIndex, viewIndex)));
   };
 
-  const handleToggleSelectAllRows = () => {
+  const resolveGutterRowKey = (pageIndex: number): GridRowKey | undefined => {
+    const { rowModel, rowOffset = 0 } = requireArgs();
+    return rowModel.getRowKey(pageIndex + rowOffset) ?? undefined;
+  };
+
+  const resolveToggledAllRows = (): RowSelectionState => {
     const { rowSelectionState, leafRowCount, filteredDataRows } = requireArgs();
     if (filteredDataRows) {
       const { rows, order, rowKeyGetter } = filteredDataRows;
@@ -209,15 +224,54 @@ export const createRowSelectionCommands = <T extends object,>(): RowSelectionCom
       }
       const selectedCount = countSelectedRowsInOrder(rowSelectionState, rows, order, rowKeyGetter);
       const allVisibleSelected = visibleKeys.length > 0 && selectedCount >= visibleKeys.length;
-      commitRowSelection(
-        allVisibleSelected
-          ? removeRowKeys(rowSelectionState, visibleKeys)
-          : addRowRange(rowSelectionState, visibleKeys),
-      );
-      return;
+      return allVisibleSelected
+        ? removeRowKeys(rowSelectionState, visibleKeys)
+        : addRowRange(rowSelectionState, visibleKeys);
     }
     const current = getSelectAllState(rowSelectionState, leafRowCount);
-    commitRowSelection(current === 'all' ? clearRowSelection() : selectAllRows());
+    return current === 'all' ? clearRowSelection() : selectAllRows();
+  };
+  const handleToggleSelectAllRows = () => commitRowSelection(resolveToggledAllRows());
+
+  const toggleChecks: RowSelectionCommands<T>['toggleChecks'] = (target, activeRow) => {
+    const { rowModel, rowSelectionMode, rowSelectionState, rowOffset = 0, leafRowCount } = requireArgs();
+    if (target === 'all') {
+      const next = resolveToggledAllRows();
+      const count = countSelectedRows(next, leafRowCount);
+      const checked = count > countSelectedRows(rowSelectionState, leafRowCount);
+      commitRowSelection(next);
+      return { checked, count };
+    }
+    const keys: GridRowKey[] = [];
+    let activeKey: GridRowKey | undefined;
+    for (const { startRow, endRow } of target) {
+      for (let row = Math.min(startRow, endRow); row <= Math.max(startRow, endRow); row += 1) {
+        const viewIndex = row + rowOffset;
+        // グループ行・入力行・まだ読み込んでいない行は getRow が無い。ラベル行(と差分の削除の行)にはチェックボックスが無い。
+        if (rowModel.getRow(viewIndex) && !rowModel.getLabelRow?.(viewIndex)) {
+          const key = rowModel.getRowKey(viewIndex) ?? viewIndex;
+          keys.push(key);
+          if (row === activeRow || activeKey === undefined) {
+            activeKey = key;
+          }
+        }
+      }
+    }
+    if (activeKey === undefined) {
+      return null;
+    }
+    if (activeRow !== null) {
+      anchorIndex = activeRow + rowOffset;
+    }
+    const checked = rowSelectionMode === 'single' || !keys.every((key) => resolveIsRowSelected(rowSelectionState, key));
+    const next =
+      rowSelectionMode === 'single'
+        ? selectSingleRow(activeKey)
+        : checked
+          ? addRowRange(rowSelectionState, keys)
+          : removeRowKeys(rowSelectionState, keys);
+    commitRowSelection(next);
+    return { checked, count: countSelectedRows(next, leafRowCount) };
   };
 
   // 追加(2.0.0): 合わせ直しで変えた選択の知らせ(描いた後の update で onRowSelectionChange へ)。
@@ -308,6 +362,8 @@ export const createRowSelectionCommands = <T extends object,>(): RowSelectionCom
     pendingRowSelection: () => pending,
     handleGutterRowSelect,
     handleGutterRowSelectDrag,
+    resolveGutterRowKey,
     handleToggleSelectAllRows,
+    toggleChecks,
   };
 };

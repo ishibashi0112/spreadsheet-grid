@@ -28,7 +28,10 @@
     /* ネイティブ UI(スクロールバー / select 等)の描画をテーマへ揃えます(TH-DK-2)。
        ダーク時は .ssg-theme-dark 側で dark に切替。:where のため利用側上書きが常に勝ちます。 */
     color-scheme: light;
-    /* 色トークン */
+    /* 色トークン。
+       変更(アクセシビリティ): 既定の色は、文字(控えめな文字と打つ前の案内の文字も)が面・ホバー・選択の地の色に対して 4.5:1 以上、
+       操作に要るアイコンと枠が 3:1 以上(WCAG 2.2 の AA)。使えない(disabled)項目は対象外なので薄いまま。値を変えるときは
+       defaultContrast.test.ts とハーネス audit/harness/t-contrast.mjs で確かめます。 */
     --ssg-accent: #3461c9;
     --ssg-accent-strong: #1d4ed8;
     --ssg-line: #f1f5f9;
@@ -36,7 +39,7 @@
     --ssg-divider: #d7dce3;
     --ssg-header-bg: #f8fafc;
     --ssg-row-hover-bg: #f1f5f9;
-    --ssg-glyph: #94a3b8;
+    --ssg-glyph: #5d6c82;
     --ssg-glyph-hover: #475569;
     --ssg-icon-hover-bg: #d6dee8;
     --ssg-icon-active-bg: #e3e9f5;
@@ -46,7 +49,7 @@
     --ssg-cell-bg: #ffffff;
     --ssg-cell-text: #0f172a;
     --ssg-readonly-bg: #f8fafc;
-    --ssg-readonly-text: #64748b;
+    --ssg-readonly-text: #526077;
     --ssg-readonly-hover-bg: #eef2f7;
     /* ヘッダー */
     --ssg-header-text: #334155;
@@ -69,7 +72,7 @@
     /* 追加(1.1.0 / 固定行): 上下に固定する行(pinnedTopRows / pinnedBottomRows)の背景と、本体との境の線。 */
     --ssg-pinned-row-bg: #f1f4f8;
     --ssg-pinned-row-border: #8b97a8;
-    --ssg-checkbox-border: #94a3b8;
+    --ssg-checkbox-border: #75849a;
     --ssg-checkbox-bg: #ffffff;
     --ssg-checkbox-checked-bg: var(--ssg-accent);
     --ssg-checkbox-checked-mark: #ffffff;
@@ -91,13 +94,16 @@
     --ssg-panel-bg: #ffffff;
     --ssg-panel-border: #cbd5e1;
     --ssg-panel-separator: #e2e8f0;
+    /* 追加(アクセシビリティ): 入力欄と選ぶ欄の枠(検索・フィルターの値・メモなど)。枠だけが「ここに打てる」目印になるので、
+       面との対比を 3:1 以上にする(WCAG 1.4.11)。ポップアップの外枠とボタンの枠は --ssg-panel-border のまま。 */
+    --ssg-input-border: #7f8da2;
     /* パネル文字(強→弱の 6 段階) */
     --ssg-panel-text-strong: #1e293b;
     --ssg-panel-text: #334155;
     --ssg-panel-text-sub: #475569;
-    --ssg-panel-text-muted: #64748b;
-    --ssg-panel-text-faint: #94a3b8;
-    --ssg-panel-text-disabled: #cbd5e1;
+    --ssg-panel-text-muted: #526077;
+    --ssg-panel-text-faint: #5d6c82;
+    --ssg-panel-text-disabled: #94a3b8;
     /* パネル hover 面 */
     --ssg-panel-hover-bg: #f1f5f9;
     --ssg-panel-hover-bg-subtle: #f8fafc;
@@ -107,7 +113,7 @@
     --ssg-panel-accent-text: var(--ssg-accent-strong);
     --ssg-panel-accent-contrast: #ffffff;
     /* 危険操作(削除系 hover) */
-    --ssg-danger: #dc2626;
+    --ssg-danger: #c81e1e;
     --ssg-danger-bg: #fef2f2;
     /* SegmentedControl(UP-1 / 統合ツールパネルのタブ切替。Mantine 風のトラック + 白インジケータ) */
     --ssg-seg-track-bg: #f1f3f5;
@@ -139,13 +145,13 @@
     --ssg-tooltip-text: #f8fafc;
     --ssg-tooltip-shadow: 0 4px 12px rgba(2, 6, 23, 0.25);
     /* バリデーション(validation): invalid セル / reject エラーバブル */
-    --ssg-invalid: #ef4444;
+    --ssg-invalid: #dc2626;
     --ssg-invalid-bg: rgba(239, 68, 68, 0.08);
     /* 追加(デザインシステムのテーマ): invalid / save-ok を塗った上の文字色(セル編集のエラーの吹き出し / 保存の印)。
        デザインシステムのダークでは塗りが明るい色になることがあるため、文字色もトークンにする。 */
     --ssg-invalid-contrast: #ffffff;
     /* 追加(G-3): セルのメモ(cellNote)の右上の印 */
-    --ssg-note-indicator: #f59e0b;
+    --ssg-note-indicator: #c96a04;
     /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
     --ssg-unsaved-indicator: var(--ssg-accent);
     /* 追加(1.13.0): 差分の表示(trackChanges の baseline)の追加の行・削除の行・変更のセルの色(薄く混ぜて塗り、印と下部バーの
@@ -163,7 +169,7 @@
     --ssg-tree-unmatched-text: var(--ssg-readonly-text);
     /* 追加(motion-7 / M-9): セル単位の保存状態(SSRM 書き戻し)の色。 */
     --ssg-save-pending: var(--ssg-accent);
-    --ssg-save-ok: #16a34a;
+    --ssg-save-ok: #15803d;
     --ssg-save-ok-contrast: #ffffff;
     --ssg-save-failed: var(--ssg-invalid);
     /* 追加(F-2): セル内検索のヒット(通常 / カレント)。 */
@@ -196,7 +202,7 @@
     --ssg-cf-critical-bg: #fee2e2;
     /* その他 */
     --ssg-drop-indicator: #0f172a;
-    --ssg-glyph-faint: #cbd5e1;
+    --ssg-glyph-faint: #7f8da2;
     /* 追加(motion-5 / M-6): クロスヘア(hoverHighlight='cross')の列の帯。行ホバー色の上に重ねても破綻しない薄い墨。 */
     --ssg-col-hover-bg: rgba(15, 23, 42, 0.04);
     --ssg-skeleton-bar: #e2e8f0;
@@ -292,9 +298,9 @@
     --ssg-divider: #373a40;
     --ssg-header-bg: #25262b;
     --ssg-row-hover-bg: #25262b;
-    --ssg-glyph: #909296;
+    --ssg-glyph: #9a9ca1;
     --ssg-glyph-hover: #c1c2c5;
-    --ssg-glyph-faint: #5c5f66;
+    --ssg-glyph-faint: #7a7d85;
     --ssg-icon-hover-bg: #2c2e33;
     --ssg-icon-active-bg: #24344d;
     --ssg-icon-active-bg-hover: #2b3f5e;
@@ -303,7 +309,7 @@
     --ssg-cell-bg: #1a1b1e;
     --ssg-cell-text: #c1c2c5;
     --ssg-readonly-bg: #1f2023;
-    --ssg-readonly-text: #909296;
+    --ssg-readonly-text: #a3a5aa;
     --ssg-readonly-hover-bg: #26272c;
     /* ヘッダー */
     --ssg-header-text: #c1c2c5;
@@ -324,7 +330,7 @@
     /* 追加(1.1.0 / 固定行): 固定行の背景と、本体との境の線。 */
     --ssg-pinned-row-bg: #1f2530;
     --ssg-pinned-row-border: #6b778a;
-    --ssg-checkbox-border: #5c5f66;
+    --ssg-checkbox-border: #7a7d85;
     --ssg-checkbox-bg: #1a1b1e;
     --ssg-checkbox-checked-mark: #141517;
     /* オーバーレイ */
@@ -333,13 +339,14 @@
     --ssg-panel-bg: #25262b;
     --ssg-panel-border: #373a40;
     --ssg-panel-separator: #2c2e33;
+    --ssg-input-border: #7a7d85;
     /* パネル文字 */
     --ssg-panel-text-strong: #f1f3f5;
     --ssg-panel-text: #c1c2c5;
-    --ssg-panel-text-sub: #a6a7ab;
-    --ssg-panel-text-muted: #909296;
-    --ssg-panel-text-faint: #5c5f66;
-    --ssg-panel-text-disabled: #43464d;
+    --ssg-panel-text-sub: #adafb4;
+    --ssg-panel-text-muted: #a3a5aa;
+    --ssg-panel-text-faint: #9a9ca1;
+    --ssg-panel-text-disabled: #6b6e75;
     /* パネル hover 面 */
     --ssg-panel-hover-bg: #2c2e33;
     --ssg-panel-hover-bg-subtle: #26272c;
@@ -379,16 +386,19 @@
     /* バリデーション */
     --ssg-invalid: #f87171;
     --ssg-invalid-bg: rgba(248, 113, 113, 0.14);
+    /* 追加(アクセシビリティ): ダークの塗りは明るいので、上の文字と印は濃い色(白は 2.8:1 / 1.7:1 だった)。 */
+    --ssg-invalid-contrast: #141517;
     /* セルのメモ(cellNote) */
     --ssg-note-indicator: #fbbf24;
     --ssg-save-ok: #4ade80;
+    --ssg-save-ok-contrast: #141517;
     /* 追加(1.13.0): 差分の表示の色と範囲の飾りの名札の文字(ダークのアクセント色は明るいので濃い文字)。 */
     --ssg-diff-added: #4ade80;
     --ssg-diff-removed: #f87171;
     --ssg-diff-changed: #fbbf24;
     --ssg-range-decoration-contrast: #0b1220;
-    --ssg-find-mark-bg: rgba(251, 191, 36, 0.35);
-    --ssg-find-mark-current-bg: rgba(77, 171, 247, 0.35);
+    --ssg-find-mark-bg: rgba(251, 191, 36, 0.22);
+    --ssg-find-mark-current-bg: rgba(77, 171, 247, 0.24);
     /* 条件付き書式(F-3)。ダークは段を選び直す(反転ではない)。 */
     --ssg-cf-bar: rgba(77, 171, 247, 0.3);
     --ssg-cf-bar-negative: rgba(255, 107, 107, 0.32);
@@ -465,6 +475,7 @@
   .ssg-multi-select-chip-remove,
   .ssg-pager-button,
   .ssg-popover-close,
+  .ssg-toolpanel-move,
   .ssg-row-edit-strip-button,
   .ssg-row-edit-strip-error,
   .ssg-select-editor-retry,
@@ -569,6 +580,11 @@
     outline: none;
   }
 
+  /* 追加(2.12.0 / WCAG 2.5.7): 「ここから範囲を選ぶ」の後、範囲の終わりが押されるのを待っている間のポインタの形。 */
+  :where([data-ssg-range-pick]) .ssg-body-cell {
+    cursor: cell;
+  }
+
   /* auto-height 駆動セル: 折り返し表示。変更(段階 2 DU-32): 箱は行の高さで、中身は器(.ssg-autoheight-content)に
      入れて器の高さを測ります。縦の揃えはほかのセルと同じく真ん中で、背の高い行では --valign-top で上にそろえます。 */
   .ssg-body-cell--autoheight {
@@ -609,7 +625,8 @@
     line-height: 1.4;
     padding-block: 0.4em;
   }
-  .ssg-body-cell--wrap > .ssg-cell-value {
+  .ssg-body-cell--wrap > .ssg-cell-value,
+  .ssg-body-cell--wrap > .ssg-tree-content > .ssg-cell-value {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--ssg-wrap-lines);
@@ -633,7 +650,9 @@
      先頭側(上位桁)がクリップされていた(「123,456,789」が「56,789」に見える)。内容 span をセル幅に
      収めて末尾側を省略記号で切る(短い値の寄せは不変。autoHeight 折り返しセルは対象外)。 */
   .ssg-body-cell--align-right:not(.ssg-body-cell--autoheight) > span,
-  .ssg-body-cell--align-center:not(.ssg-body-cell--autoheight) > span {
+  .ssg-body-cell--align-center:not(.ssg-body-cell--autoheight) > span,
+  .ssg-body-cell--align-right:not(.ssg-body-cell--autoheight) > .ssg-tree-content > span,
+  .ssg-body-cell--align-center:not(.ssg-body-cell--autoheight) > .ssg-tree-content > span {
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -646,6 +665,7 @@
   /* 変更(1.16.0 の実アプリの点検 CS3-03): 結合のセルの中身の器(.ssg-cell-span-content)の中の文字も「…」で切ります。 */
   /* 変更(1.20.0): 折り返す列(.ssg-body-cell--wrap)の文字は行数で切るので除きます(余白で次の行が覗かないように)。 */
   .ssg-body-cell:not(.ssg-body-cell--autoheight, .ssg-body-cell--wrap) > .ssg-cell-value,
+  .ssg-body-cell:not(.ssg-body-cell--autoheight, .ssg-body-cell--wrap) > .ssg-tree-content > .ssg-cell-value,
   .ssg-body-cell--spanned > .ssg-cell-span-content > .ssg-cell-value {
     min-width: 0;
     max-width: calc(100% + 4px);
@@ -729,6 +749,42 @@
     cursor: pointer;
   }
 
+  /* 追加(2.12.0 / WCAG 2.5.8): セルや列見出しの中の小さい的(開閉の印 18px・見出しの ⋮ とグループの開閉 20px・チェックと
+     チップの × 16px)は、見た目のまま押せる範囲だけ 24 × 24px にします(周りを押したときの選択や並べ替えと押し間違えないように)。
+     タッチの端末ではさらに広げます(下の pointer: coarse)。 */
+  .ssg-tree-toggle,
+  .ssg-group-toggle,
+  .ssg-detail-toggle,
+  .ssg-header-actions .ssg-icon-btn,
+  .ssg-col-group-toggle,
+  .ssg-cell-checkbox,
+  .ssg-multi-select-chip-remove {
+    position: relative;
+  }
+  .ssg-tree-toggle::after,
+  .ssg-group-toggle::after,
+  .ssg-detail-toggle::after,
+  .ssg-header-actions .ssg-icon-btn::after,
+  .ssg-col-group-toggle::after,
+  .ssg-cell-checkbox::after,
+  .ssg-multi-select-chip-remove::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+  .ssg-cell-checkbox::after,
+  .ssg-multi-select-chip-remove::after {
+    inset: -4px;
+  }
+  /* 位置は 1px の枠線の内側から測るので、(大きさ - 24px)/ 2 からもう 1px 広げます。グループの開閉は、すぐ右の掴み手より上に。 */
+  .ssg-header-actions .ssg-icon-btn::after,
+  .ssg-col-group-toggle::after {
+    inset: calc((var(--ssg-icon-btn-size) - 26px) / 2);
+  }
+  .ssg-col-group-toggle {
+    z-index: 1;
+  }
+
   .ssg-group-toggle:hover {
     background-color: var(--ssg-icon-hover-bg);
     color: var(--ssg-accent);
@@ -749,6 +805,10 @@
   .ssg-tree-indent {
     flex: none;
     display: inline-block;
+  }
+  /* 追加(アクセシビリティ N-8): 木の列の中身を包む印(セルの読み上げの名前に使う)。並べ方は変えない。 */
+  .ssg-tree-content {
+    display: contents;
   }
 
   .ssg-tree-toggle {
@@ -1303,7 +1363,7 @@
     height: 100%;
     min-height: 0;
     margin: 0;
-    border: 1px solid var(--ssg-line);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 4px;
     background-color: var(--ssg-cell-bg);
     color: var(--ssg-cell-text);
@@ -1323,6 +1383,20 @@
     color: var(--ssg-glyph);
     opacity: 1;
   }
+  /* 追加(アクセシビリティ): 打つ前の案内の文字。決めないとブラウザの灰色(#757575)になり、ダークでは 2.4〜3.7:1 だった。
+     opacity は Firefox が薄くするのを戻す。 */
+  .ssg-bar-input::placeholder,
+  .ssg-find-bar-input::placeholder,
+  .ssg-filter-input::placeholder,
+  .ssg-chooser-search-input::placeholder,
+  .ssg-advanced-filter-input::placeholder,
+  .ssg-date-editor-time-input::placeholder,
+  .ssg-dp-input::placeholder,
+  .ssg-ask-input::placeholder,
+  .ssg-card-picker-search > input::placeholder {
+    color: var(--ssg-panel-text-faint);
+    opacity: 1;
+  }
   /* 空白 / 空白でない(値を打たない条件)の欄は読み取り専用。条件の名前を薄く見せます。 */
   .ssg-header-filter-input[readonly] {
     cursor: default;
@@ -1330,7 +1404,7 @@
   /* × がある欄は右に × のぶん空けます。 */
   .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-input,
   .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-summary {
-    padding-right: 22px;
+    padding-right: 26px;
   }
   /* 条件が掛かっている列はアクセント色の枠、フォーカスは太い枠(内側の影 = セルの外へはみ出さない)。 */
   .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input,
@@ -1414,12 +1488,14 @@
   .ssg-header-filter-clear {
     position: absolute;
     top: 50%;
-    right: 8px;
+    right: 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    /* アクセシビリティ: 押せる所は 24px 以上(WCAG 2.5.8)。 */
+    width: 24px;
+    height: 24px;
+    max-height: 100%;
     margin: 0;
     padding: 0;
     border: 0;
@@ -1446,7 +1522,7 @@
       padding-right: 4px;
     }
     .ssg-header-filter-clear {
-      right: 6px;
+      right: 2px;
       background-color: var(--ssg-cell-bg);
     }
     .ssg-header-filter-cell:not(:hover):not(:focus-within) > .ssg-header-filter-clear {
@@ -1601,7 +1677,8 @@
     align-items: center;
     gap: 4px;
     padding: 4px 6px 4px 8px;
-    border: 1px solid var(--ssg-panel-border);
+    /* 変更(アクセシビリティ): 中の入力欄に枠が無いので、バーの外枠を入力欄の枠の色に。 */
+    border: 1px solid var(--ssg-input-border);
     border-radius: 9px;
     background-color: var(--ssg-panel-bg);
     color: var(--ssg-panel-text);
@@ -1637,8 +1714,9 @@
     color: var(--ssg-danger);
   }
   .ssg-find-bar-btn {
-    width: 22px;
-    height: 22px;
+    /* アクセシビリティ: 押せる所は 24px 以上(WCAG 2.5.8)。 */
+    width: 24px;
+    height: 24px;
     border: 0;
     border-radius: 5px;
     background: transparent;
@@ -1750,6 +1828,7 @@
   .ssg-find-bar-check {
     display: inline-flex;
     align-items: center;
+    min-height: 24px;
     gap: 5px;
     white-space: nowrap;
     cursor: pointer;
@@ -1979,7 +2058,7 @@
     height: 12px;
     border-radius: 50%;
     background-color: var(--ssg-cf-chip-fg, var(--ssg-cf-neutral));
-    color: #fff;
+    color: var(--ssg-cell-bg);
   }
   .ssg-chip-icon svg {
     width: 12px;
@@ -2233,7 +2312,7 @@
     justify-content: center;
     gap: 3px;
     width: 36px;
-    height: 22px;
+    height: 24px;
     padding: 0;
     box-sizing: border-box;
     border: 1px solid var(--ssg-panel-border);
@@ -2615,7 +2694,7 @@
     font: inherit;
     font-size: 12px;
     line-height: 16px;
-    opacity: 0.6;
+    opacity: 0.8;
     cursor: pointer;
   }
   .ssg-multi-select-chip-remove:hover {
@@ -2645,9 +2724,9 @@
     box-sizing: border-box;
     width: 14px;
     height: 14px;
-    border: 1.5px solid color-mix(in srgb, var(--ssg-panel-text-muted) 70%, transparent);
+    border: 1.5px solid var(--ssg-checkbox-border);
     border-radius: 3px;
-    color: #ffffff;
+    color: var(--ssg-panel-accent-contrast);
   }
   .ssg-select-editor-option--checked .ssg-multi-select-check {
     border-color: var(--ssg-panel-accent);
@@ -2748,7 +2827,7 @@
     box-sizing: border-box;
     width: 72px;
     padding: 3px 6px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 6px;
     background-color: var(--ssg-panel-bg);
     color: var(--ssg-panel-text);
@@ -2814,6 +2893,10 @@
     display: inline-flex;
     align-items: center;
     cursor: pointer;
+  }
+  /* 中央 / 右寄せのセルの文字を切る指定(.ssg-body-cell--align-center > span)が効くと、広げた押せる範囲も切れるので戻します。 */
+  span.ssg-cell-checkbox.ssg-cell-checkbox {
+    overflow: visible;
   }
   .ssg-cell-checkbox[aria-disabled='true'] {
     cursor: default;
@@ -3048,7 +3131,7 @@
      赤い地で 4.06:1 と 4.5:1 に届かなかった)。 */
   .ssg-body-row--removed > .ssg-body-cell {
     background-color: color-mix(in srgb, var(--ssg-diff-removed) 10%, var(--ssg-cell-bg));
-    color: color-mix(in srgb, var(--ssg-cell-text) 75%, var(--ssg-cell-bg));
+    color: color-mix(in srgb, var(--ssg-cell-text) 82%, var(--ssg-cell-bg));
     text-decoration: line-through;
     text-decoration-color: color-mix(in srgb, var(--ssg-diff-removed) 70%, transparent);
   }
@@ -3075,7 +3158,8 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     margin-right: 6px;
-    color: var(--ssg-readonly-text);
+    /* 変更(アクセシビリティ): 控えめな文字のままだと、ダークで変更のセルを選んだとき 3.2:1 だったので、本文へ少し寄せる。 */
+    color: color-mix(in srgb, var(--ssg-cell-text) 40%, var(--ssg-readonly-text));
     text-decoration-color: color-mix(in srgb, var(--ssg-diff-removed) 70%, transparent);
   }
   /* 下部バーの差分の件数(追加・削除・変更の色の点)と、変更を回る ▲ ▼(ユーザー判断 D)。 */
@@ -3085,7 +3169,6 @@
     align-items: center;
   }
   .ssg-bar-diff-sep {
-    opacity: 0.6;
     /* 変更(1.13.0 の実アプリでの点検 RD2-04): 区切りの後ろの空白を残します(英語の「, 」の空白が flex で消えていた)。 */
     white-space: pre;
   }
@@ -3460,7 +3543,7 @@
     max-width: 380px;
     box-sizing: border-box;
     padding: 0 8px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 6px;
     background-color: var(--ssg-cell-bg);
   }
@@ -3527,8 +3610,10 @@
     background-color: var(--ssg-icon-active-bg);
     overflow: hidden;
   }
+  /* 非表示の列の条件のチップ。変更(アクセシビリティ): 全体を薄くすると文字が 3.6:1 になるので、点線の枠と塗りなしで分ける。 */
   .ssg-filter-chip--hidden {
-    opacity: 0.75;
+    border-style: dashed;
+    background-color: transparent;
   }
   /* 追加(1.21.0): 詳細フィルターのチップ(1 つ)。要約が長いので少し広く(はみ出しは … で、全文はツールチップ)。 */
   .ssg-filter-chip--advanced .ssg-filter-chip-label {
@@ -3571,7 +3656,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
+    width: 24px;
     align-self: stretch;
     border: none;
     background-color: transparent;
@@ -3582,7 +3667,7 @@
   }
   .ssg-filter-chip-clear:disabled {
     cursor: default;
-    color: var(--ssg-glyph);
+    color: var(--ssg-panel-text-disabled);
   }
   .ssg-filter-chip-clear:not(:disabled):hover {
     background-color: var(--ssg-icon-active-bg-hover);
@@ -3600,7 +3685,7 @@
     white-space: nowrap;
   }
   .ssg-filter-chip-bar-clear-all:disabled {
-    color: var(--ssg-glyph);
+    color: var(--ssg-panel-text-disabled);
     cursor: default;
   }
   .ssg-filter-chip-bar-clear-all:not(:disabled):hover {
@@ -3675,6 +3760,14 @@
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
+  /* 追加(2.12.0 / アクセシビリティ): セルのツールチップの、メモのほかの文(検査のメッセージ・変更前の値・切れている文字の全文)。 */
+  .ssg-note-editor-info {
+    color: var(--ssg-panel-text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
   .ssg-note-editor-input {
     width: 100%;
     box-sizing: border-box;
@@ -3682,7 +3775,7 @@
     max-height: 40vh;
     margin: 0;
     padding: 6px 8px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 7px;
     outline: none;
     resize: vertical;
@@ -3800,7 +3893,9 @@
     display: none;
   }
 
-  .ssg-popover-close {
+  .ssg-popover-close,
+  .ssg-toolpanel-move {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3814,7 +3909,8 @@
     font-size: 16px;
     line-height: 1;
   }
-  .ssg-popover-close:hover {
+  .ssg-popover-close:hover,
+  .ssg-toolpanel-move:hover {
     background-color: var(--ssg-panel-hover-bg);
   }
 
@@ -3878,6 +3974,11 @@
     border-bottom: 1px solid var(--ssg-panel-separator);
   }
 
+  /* 追加(2.12.0): ⇄ を足したぶん狭くなったタブの文字が枠に付かないように、⇄ と × の間を詰める(24px の押せる所は重ならない)。 */
+  .ssg-toolpanel-move {
+    margin: 0 -6px 0 -2px;
+  }
+
   /* SegmentedControl(Mantine 風)。セグメントは等幅で、インジケータは CSS 変数
      (--ssg-seg-count / --ssg-seg-index。ToolPanel が inline style で与える)駆動の
      translateX だけで追従する(実測不要 = resize / タブ数変化に自動追従)。 */
@@ -3910,7 +4011,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     padding: 4px 6px;
     border: none;
     border-radius: 7px;
@@ -4017,6 +4118,10 @@
   .ssg-sort-handle:not(.ssg-sort-handle--disabled):hover {
     background-color: var(--ssg-panel-hover-bg);
   }
+  .ssg-sort-handle:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: -1px;
+  }
 
   .ssg-sort-badge {
     flex: 0 0 auto;
@@ -4027,7 +4132,7 @@
     height: 18px;
     border-radius: 9px;
     background-color: var(--ssg-panel-accent-bg);
-    color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-text);
     font-size: 11px;
     font-weight: 700;
     user-select: none;
@@ -4038,7 +4143,7 @@
     min-width: 0;
     box-sizing: border-box;
     padding: 5px 6px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 6px;
     font-size: 13px;
     color: var(--ssg-panel-text);
@@ -4270,18 +4375,25 @@
     min-width: 0;
     font-size: 12px;
     padding: 5px 6px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 6px;
     background-color: var(--ssg-panel-bg);
     color: var(--ssg-panel-text);
     cursor: pointer;
     outline: none;
   }
-  .ssg-filter-manage-add:focus {
+  /* 変更(2.12.0 / アクセシビリティ): ポップアップの入力欄と選ぶ欄は、フォーカスがあると分かるように枠をアクセント色の 2px にする
+     (詳細フィルターの欄と同じ形。前は列フィルターの欄の枠が変わらず、選ぶ欄ではどこにいるか分からなかった。WCAG 2.4.7)。 */
+  .ssg-filter-manage-add:focus,
+  .ssg-chooser-search-input:focus,
+  .ssg-filter-input:focus,
+  .ssg-filter-select:focus,
+  .ssg-dp-field:has(> .ssg-dp-input:focus) {
     border-color: var(--ssg-panel-accent);
+    box-shadow: inset 0 0 0 1px var(--ssg-panel-accent);
   }
   .ssg-filter-manage-add:disabled {
-    color: var(--ssg-panel-text-faint);
+    color: var(--ssg-panel-text-disabled);
     cursor: default;
   }
   .ssg-filter-manage-clear-all {
@@ -4383,7 +4495,7 @@
     box-sizing: border-box;
     height: 28px;
     padding: 2px 6px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 6px;
     background-color: var(--ssg-panel-bg);
     color: var(--ssg-panel-text);
@@ -4592,7 +4704,12 @@
   /* 全選択チェックボックスのボタン枠。 */
   .ssg-chooser-master-btn {
     display: flex;
+    /* アクセシビリティ: 押せる所は 24px 以上(WCAG 2.5.8)。 */
     align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+    margin: -3px;
     border: none;
     background: transparent;
     padding: 0;
@@ -4621,10 +4738,11 @@
     width: 100%;
     box-sizing: border-box;
     padding: 7px 10px 7px 26px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 8px;
     font-size: 13px;
     color: var(--ssg-panel-text);
+    background-color: var(--ssg-panel-bg);
     outline: none;
   }
 
@@ -4674,7 +4792,7 @@
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: 18px;
+    width: 24px;
     height: 28px;
     border-radius: 6px;
     cursor: grab;
@@ -4688,6 +4806,10 @@
   }
   .ssg-chooser-handle:not(.ssg-chooser-handle--disabled):hover {
     background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-chooser-handle:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: -1px;
   }
 
   /* 表示/非表示トグル(チェックボックス + ラベル)。 */
@@ -4915,19 +5037,21 @@
     width: 100%;
     box-sizing: border-box;
     padding: 5px 8px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 7px;
     outline: none;
     margin-bottom: 6px;
     font-size: 12.5px;
-    /* 追加(1.0.1 / AP-27): 文字色を決める(Tailwind v4 の preflight の color: inherit でダークのとき黒くなっていた)。 */
+    /* 追加(1.0.1 / AP-27): 文字色を決める(Tailwind v4 の preflight の color: inherit でダークのとき黒くなっていた)。
+       地の色も決める(決めないとダークではブラウザの灰色になり、案内の文字が読みにくかった)。 */
     color: var(--ssg-panel-text);
+    background-color: var(--ssg-panel-bg);
   }
   .ssg-filter-select {
     width: 100%;
     box-sizing: border-box;
     padding: 5px 8px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 7px;
     outline: none;
     margin-bottom: 6px;
@@ -4942,6 +5066,30 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  /* 追加(2.12.0): カレンダーのボタンを 24px にした分、日付の 2 つの欄の間を詰める(年月日が切れないように)。 */
+  .ssg-filter-cond-values:has(> .ssg-dp-root) {
+    gap: 2px;
+  }
+  /* 追加(2.12.0 / WCAG 3.3.1): 読めない値の欄と、欄の下に出す理由。日付の 2 つの欄は、理由が出た方の欄の下で折り返す。 */
+  .ssg-filter-input[aria-invalid='true'] {
+    border-color: var(--ssg-danger);
+  }
+  .ssg-filter-input[aria-invalid='true']:focus {
+    border-color: var(--ssg-danger);
+    box-shadow: inset 0 0 0 1px var(--ssg-danger);
+  }
+  .ssg-filter-input-error {
+    margin: -1px 0 6px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--ssg-danger);
+  }
+  .ssg-filter-cond-values:has(.ssg-filter-input-error) {
+    align-items: flex-start;
+  }
+  .ssg-filter-cond-values:has(.ssg-filter-input-error) .ssg-filter-cond-tilde {
+    margin-top: 6px;
   }
   .ssg-filter-cond-values .ssg-filter-input {
     flex: 1 1 0;
@@ -5052,7 +5200,7 @@
     background: none;
     padding: 0;
     font-size: 10.5px;
-    color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-text);
     cursor: pointer;
   }
   .ssg-filter-sec-clear:disabled {
@@ -5093,9 +5241,9 @@
     cursor: pointer;
   }
   .ssg-filter-preset-chip--active {
-    border-color: var(--ssg-panel-accent);
+    border-color: var(--ssg-panel-accent-text);
     background-color: var(--ssg-panel-accent-bg);
-    color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-text);
   }
 
   /* dateSet(filter-ext D): 年月日ツリーの展開トグル(▸/▾)。リーフは位置合わせの空白。 */
@@ -5213,7 +5361,7 @@
   .ssg-dp-field {
     display: flex;
     align-items: stretch;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 7px;
     background-color: var(--ssg-panel-bg);
     margin-bottom: 6px;
@@ -5225,29 +5373,31 @@
   .ssg-dp-field--invalid {
     border-color: #d64545;
   }
+  /* 読めない日付のままフォーカスがある間も赤いまま(太さで、いまいる所と分かる)。 */
+  .ssg-dp-field--invalid:has(> .ssg-dp-input:focus) {
+    border-color: var(--ssg-danger);
+    box-shadow: inset 0 0 0 1px var(--ssg-danger);
+  }
   /* 注記(date-picker B): 範囲時は 1 フィールド約 97px。'2024/06/10'(10 字)が収まるよう
-     フォント 11px + 横 padding 5px + ボタン 20px に抑えます(compact 密度の他要素とも整合)。 */
+     フォント 11px + 横 padding 6px + 2px + ボタン 24px に抑えます(compact 密度の他要素とも整合)。 */
   .ssg-dp-input {
     flex: 1 1 0;
     min-width: 0;
     border: none;
     outline: none;
-    padding: 5px 5px 5px 6px;
+    padding: 5px 2px 5px 6px;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     font-family: inherit;
     color: var(--ssg-panel-text);
     background: transparent;
   }
-  .ssg-dp-input::placeholder {
-    color: var(--ssg-panel-text-faint);
-  }
   .ssg-dp-cal-btn {
     flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
+    width: 24px;
     border: none;
     border-left: 1px solid var(--ssg-panel-separator);
     background: transparent;
@@ -5287,8 +5437,8 @@
   .ssg-dp-nav-btn {
     flex: none;
     padding: 0;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border: none;
     border-radius: 5px;
     background: transparent;
@@ -5332,10 +5482,10 @@
     padding: 2px 0;
   }
   .ssg-dp-dow .ssg-dp-dow--sun {
-    color: #d67979;
+    color: color-mix(in srgb, #d64545 70%, var(--ssg-panel-text-strong));
   }
   .ssg-dp-dow .ssg-dp-dow--sat {
-    color: #7996d6;
+    color: color-mix(in srgb, #3b6fd4 70%, var(--ssg-panel-text-strong));
   }
   .ssg-dp-days {
     display: grid;
@@ -5362,7 +5512,7 @@
   }
   .ssg-dp-day--today {
     box-shadow: inset 0 0 0 1px var(--ssg-panel-accent);
-    color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-text);
     font-weight: 700;
   }
   .ssg-dp-day--selected {
@@ -5436,7 +5586,7 @@
     border-radius: 4px;
     font-size: 10.5px;
     font-family: inherit;
-    color: var(--ssg-panel-accent);
+    color: var(--ssg-panel-accent-text);
     cursor: pointer;
   }
   .ssg-dp-foot-btn--muted {
@@ -5541,7 +5691,7 @@
   }
   .ssg-menu-item:disabled,
   .ssg-menu-item--disabled {
-    color: var(--ssg-panel-text-faint);
+    color: var(--ssg-panel-text-disabled);
     cursor: default;
   }
   .ssg-menu-item--active {
@@ -5657,6 +5807,25 @@
     padding-top: 6px;
     display: flex;
     justify-content: flex-end;
+  }
+  /* 追加(2.12.0 / アクセシビリティ): 列メニューの「列の幅…」の、幅を打つ欄。 */
+  .ssg-menu-width {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+  }
+  .ssg-menu-width .ssg-filter-input {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .ssg-menu-width button {
+    flex: 0 0 auto;
+    padding-left: 10px;
+    padding-right: 10px;
   }
   .ssg-menu-close-btn {
     border: 1px solid var(--ssg-panel-border);
@@ -5916,7 +6085,7 @@
     align-items: center;
     gap: 1px;
     flex: 0 0 auto;
-    color: var(--ssg-accent);
+    color: var(--ssg-accent-strong);
     font-size: 12px;
     font-weight: 700;
     line-height: 1;
@@ -6175,7 +6344,7 @@
     background-color: var(--ssg-header-hover-bg);
   }
   .ssg-pager-button:disabled {
-    color: var(--ssg-glyph-faint);
+    color: var(--ssg-panel-text-disabled);
     cursor: default;
   }
   .ssg-pager-button:focus-visible {
@@ -6207,7 +6376,7 @@
     height: 22px;
     box-sizing: border-box;
     padding: 0 2px;
-    border: 1px solid var(--ssg-panel-border);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 5px;
     background-color: var(--ssg-cell-bg);
     color: var(--ssg-cell-text);
@@ -6461,6 +6630,8 @@
     appearance: none;
     background: none;
     border: none;
+    min-width: 24px;
+    min-height: 24px;
     padding: 2px 6px;
     font-size: 13px;
     line-height: 1;
@@ -6801,9 +6972,6 @@
     font-size: 14px;
     padding: 6px 0;
   }
-  .ssg-ask-input::placeholder {
-    color: var(--ssg-panel-text-faint);
-  }
   .ssg-ask-button {
     flex: none;
     border: 1px solid var(--ssg-panel-border);
@@ -7089,37 +7257,30 @@
       padding-left: 14px;
       padding-right: 14px;
     }
-    .ssg-header-actions .ssg-icon-btn,
-    .ssg-popover-close {
+    .ssg-popover-close,
+    .ssg-toolpanel-move {
       position: relative;
     }
-    .ssg-header-actions .ssg-icon-btn::after,
-    .ssg-popover-close::after {
+    .ssg-popover-close::after,
+    .ssg-toolpanel-move::after {
       content: '';
       position: absolute;
       inset: -8px -6px;
     }
     /* 追加(1.9.0 の実アプリの点検 T3-06 / T4-05): ツリーデータ・行グルーピング・展開行の開閉の印(18px)も、見た目のまま押せる
        範囲を広げます(行の高さの中に収まる上下 8px)。 */
-    .ssg-tree-toggle,
-    .ssg-group-toggle,
-    .ssg-detail-toggle {
-      position: relative;
-    }
     .ssg-tree-toggle::after,
     .ssg-group-toggle::after,
     .ssg-detail-toggle::after {
-      content: '';
-      position: absolute;
       inset: -8px -6px;
     }
     /* 見出しの ⋮ の左はつまみ(grip)なので、左へは隙間のぶんだけ広げます。 */
     .ssg-header-actions .ssg-icon-btn::after {
-      inset: -8px -6px -8px -2px;
+      inset: -8px -6px -8px -3px;
     }
     /* 追加(1.2.0 の見直し QH-4): 右寄せの見出しは並びが逆(つまみが ⋮ の右)なので、広げる向きも逆にします。 */
     .ssg-header-cell--align-right .ssg-header-actions .ssg-icon-btn::after {
-      inset: -8px -2px -8px -6px;
+      inset: -8px -3px -8px -6px;
     }
     /* 追加(1.2.0 の見直し QH-5): 列フィルターの中の小さい的(節の「クリア」・日付のプリセット・日付のツリーの開閉・日付の
        入力欄のカレンダーのボタンとカレンダーの日 / 前後の月)と、ツールパネルの列の表示の切り替えも大きくします。 */
@@ -7633,7 +7794,7 @@
   .ssg-touch-sheet-quick-item:disabled,
   .ssg-touch-sheet-history-item:disabled {
     background-color: var(--ssg-panel-bg);
-    color: var(--ssg-panel-text-faint);
+    color: var(--ssg-panel-text-disabled);
     cursor: default;
   }
   .ssg-touch-sheet-quick-item:disabled .ssg-touch-icon,
@@ -7906,7 +8067,7 @@
     border: 1px solid var(--ssg-panel-border);
     border-radius: 10px;
     background-color: var(--ssg-cell-bg);
-    color: var(--ssg-accent);
+    color: var(--ssg-accent-strong);
     touch-action: manipulation;
   }
   .ssg-root--cards > .ssg-bar--bottom > .ssg-bar-container {
@@ -7995,7 +8156,7 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    color: var(--ssg-accent);
+    color: var(--ssg-accent-strong);
     font: inherit;
     letter-spacing: normal;
     text-shadow: none;
@@ -8146,7 +8307,7 @@
     overflow-wrap: anywhere;
   }
   .ssg-card-field--changed > .ssg-card-field-label {
-    color: var(--ssg-accent);
+    color: var(--ssg-accent-strong);
   }
   .ssg-card-field--invalid > .ssg-card-field-label,
   .ssg-card-field-message {
@@ -8231,7 +8392,7 @@
     border: none;
     border-radius: 15px;
     background: radial-gradient(circle, #fff 12.5px, transparent 13px) 0 0 / 30px 30px no-repeat
-      color-mix(in srgb, var(--ssg-cell-text) 42%, var(--ssg-cell-bg));
+      color-mix(in srgb, var(--ssg-cell-text) 50%, var(--ssg-cell-bg));
     box-shadow: none;
     cursor: pointer;
     transition:
@@ -8352,7 +8513,7 @@
     min-height: 44px;
     margin: 0;
     padding: 0 14px;
-    border: 1px solid var(--ssg-line-strong);
+    border: 1px solid var(--ssg-input-border);
     border-radius: 10px;
     background-color: var(--ssg-cell-bg);
     box-shadow: none;

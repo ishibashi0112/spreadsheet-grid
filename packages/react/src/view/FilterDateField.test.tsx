@@ -1,10 +1,10 @@
 // 追加(date-picker B): 内製日付フィールド(FilterDateField)の view テストです。
 //   カレンダー計算そのものは logic/datePickerCalendar.test.ts でカバー済みのため、
 //   ここでは 自由入力の正規化と確定規則 / カレンダーの開閉とドリルアップ / 今日・クリア を
-//   検証します(pointer 操作はコンポーネントの規約どおり pointerDown で発火します)。
+//   検証します(ボタンは離したとき = click で動きます。WCAG 2.5.2)。
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 
 import { FilterDateField } from './FilterDateField';
 import { formatDateKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
@@ -22,7 +22,7 @@ const makeProps = () => ({
 
 const getInput = () => screen.getByLabelText('開始日') as HTMLInputElement;
 const openCalendar = () =>
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'カレンダーを開く' }));
+  fireEvent.click(screen.getByRole('button', { name: 'カレンダーを開く' }));
 
 describe('FilterDateField の自由入力', () => {
   it('value は YYYY/MM/DD 表示になり、表記ゆれ入力は Enter で正規化して確定する', () => {
@@ -84,10 +84,24 @@ describe('FilterDateField のカレンダー', () => {
     render(<FilterDateField {...props} />);
     openCalendar();
     expect(screen.getByText('2026年 8月')).toBeTruthy();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '2026-08-15' }));
+    fireEvent.click(screen.getByRole('button', { name: '2026年8月15日' }));
     expect(props.onCommit).toHaveBeenCalledWith('2026-08-15');
     // パネルは閉じています。
     expect(screen.queryByText('2026年 8月')).toBeNull();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ、WCAG 2.5.2): 押した瞬間には動かず、離したとき(click)に動く。フォーカスは入力欄に残る。
+  it('押しただけでは何も起きず、押下はフォーカスを動かさない', () => {
+    const props = makeProps();
+    render(<FilterDateField {...props} />);
+    const button = screen.getByRole('button', { name: 'カレンダーを開く' });
+    // preventDefault されると fireEvent は false を返す(= ブラウザがボタンへフォーカスを移さない)。
+    expect(fireEvent.pointerDown(button)).toBe(false);
+    expect(screen.queryByText('2026年 8月')).toBeNull();
+    openCalendar();
+    fireEvent.pointerDown(screen.getByRole('button', { name: '2026年8月15日' }));
+    expect(props.onCommit).not.toHaveBeenCalled();
+    expect(screen.getByText('2026年 8月')).toBeTruthy();
   });
 
   it('ドリルアップ: タイトル → 月一覧 → 年一覧、選択で下の段へ戻る', () => {
@@ -96,14 +110,14 @@ describe('FilterDateField のカレンダー', () => {
     openCalendar();
     const title = () =>
       screen.getByRole('button', { name: /表示単位を切り替える$/ });
-    fireEvent.pointerDown(title());
+    fireEvent.click(title());
     expect(screen.getByRole('button', { name: '3月' })).toBeTruthy();
-    fireEvent.pointerDown(title());
+    fireEvent.click(title());
     // 2026 の 12 年ページは 2016–2027 です。
     expect(screen.getByRole('button', { name: '2016' })).toBeTruthy();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '2020' }));
+    fireEvent.click(screen.getByRole('button', { name: '2020' }));
     // 年選択 → 月一覧へ。
-    fireEvent.pointerDown(screen.getByRole('button', { name: '5月' }));
+    fireEvent.click(screen.getByRole('button', { name: '5月' }));
     // 月選択 → 日ビュー(2020 年 5 月)へ。
     expect(screen.getByText('2020年 5月')).toBeTruthy();
   });
@@ -116,12 +130,12 @@ describe('FilterDateField のカレンダー', () => {
     expect(screen.queryByRole('button', { name: '← 戻る' })).toBeNull();
     const title = () =>
       screen.getByRole('button', { name: /表示単位を切り替える$/ });
-    fireEvent.pointerDown(title());
-    fireEvent.pointerDown(title());
+    fireEvent.click(title());
+    fireEvent.click(title());
     // 年ビュー → 戻る → 月ビュー → 戻る → 日ビュー(値は変わらない)。
-    fireEvent.pointerDown(screen.getByRole('button', { name: '← 戻る' }));
+    fireEvent.click(screen.getByRole('button', { name: '← 戻る' }));
     expect(screen.getByRole('button', { name: '3月' })).toBeTruthy();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '← 戻る' }));
+    fireEvent.click(screen.getByRole('button', { name: '← 戻る' }));
     expect(screen.getByText('2026年 8月')).toBeTruthy();
     expect(props.onCommit).not.toHaveBeenCalled();
   });
@@ -130,10 +144,30 @@ describe('FilterDateField のカレンダー', () => {
     const props = makeProps();
     render(<FilterDateField {...props} />);
     openCalendar();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '前へ' }));
+    fireEvent.click(screen.getByRole('button', { name: '前へ' }));
     expect(screen.getByText('2026年 7月')).toBeTruthy();
     fireEvent.keyDown(getInput(), { key: 'Escape' });
     expect(screen.queryByText('2026年 7月')).toBeNull();
+    expect(props.onRequestClose).not.toHaveBeenCalled();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): 残すと、次に止まるボタンがカレンダーの下に隠れる(WCAG 2.4.11)。
+  it('Tab で欄とカレンダーの外へ出たら閉じる(中で移る間は開いたまま)', () => {
+    const props = makeProps();
+    render(
+      <>
+        <FilterDateField {...props} />
+        <button type="button">次の欄</button>
+      </>,
+    );
+    openCalendar();
+    getInput().focus();
+    const clear = screen.getByRole('button', { name: 'クリア' });
+    act(() => clear.focus());
+    expect(screen.queryByRole('button', { name: 'カレンダーを閉じる' })).not.toBeNull();
+    act(() => screen.getByRole('button', { name: '次の欄' }).focus());
+    expect(screen.queryByRole('button', { name: 'カレンダーを閉じる' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '次の欄' }));
     expect(props.onRequestClose).not.toHaveBeenCalled();
   });
 
@@ -141,11 +175,11 @@ describe('FilterDateField のカレンダー', () => {
     const props = makeProps();
     render(<FilterDateField {...props} />);
     openCalendar();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '今日' }));
+    fireEvent.click(screen.getByRole('button', { name: '今日' }));
     expect(props.onCommit).toHaveBeenCalledWith(formatDateKey(new Date()));
 
     openCalendar();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'クリア' }));
+    fireEvent.click(screen.getByRole('button', { name: 'クリア' }));
     expect(props.onCommit).toHaveBeenCalledWith('');
   });
 });

@@ -39,7 +39,7 @@ description: ダークテーマ(light / dark / auto / class)、密度(density)�
   --ssg-accent: #7c3aed;          /* アクセント(選択枠など) */
   --ssg-header-bg: #f8fafc;       /* ヘッダー背景 */
   --ssg-invalid: #dc2626;         /* バリデーション NG の色 */
-  --ssg-note-indicator: #f59e0b;  /* セルのメモ(cellNote)の印 */
+  --ssg-note-indicator: #c96a04;  /* セルのメモ(cellNote)の印 */
   --ssg-cf-bar: rgba(124, 58, 237, 0.26); /* 条件付き書式のデータバー。既定は固定の青でアクセントに追従しない(--ssg-cf-seq-* / --ssg-cf-div-* / --ssg-cf-good 等も) */
   --ssg-tooltip-bg: #1e293b;      /* ツールチップ背景 */
 }
@@ -56,17 +56,51 @@ description: ダークテーマ(light / dark / auto / class)、密度(density)�
 - 開いている間に `<html>` / `<body>` の属性(ダークモードのクラスなど)や OS の配色が変わったときは写し直します。それ以外の方法で利用側の CSS を差し替えたときは、次に開いたときに合います。
 - 前の版で案内していた、同じクラスを `classNames` の `popover` / `tooltip` / `dragGhost` にも渡す書き方もそのまま動きます。
 
-### コントラストを上げる
+### コントラスト
 
-既定の色のうち、パネルの補足の文字(フィルターの件数、「並び替えはありません」のような空の表示、列の選び方の節の見出し、ツールパネルの選んでいないタブ)は、WCAG AA の 4.5:1 に届きません(白地で 2.56:1 / 4.27:1)。アクセシビリティの基準に合わせるときは、次の値で上書きしてください(既定の色を変えると見た目が変わるため、既定は変えていません)。
+既定の色(ライトとダーク)は、WCAG 2.2 の AA の濃さに合わせてあります(2.12.0 から)。何も書かなくても、次のようになります。
+
+- **文字は 4.5:1 以上**: 読み取り専用の列、件数や空の表示のような控えめな文字、入力欄の案内の文字(プレースホルダー)も含みます。行のホバーや選択範囲の色の上でも届きます。
+- **枠と印は 3:1 以上**: 入力欄とチェックボックスの枠、並べ替えの矢印、掴み手、メモの印などです。
+- 使えない(押せない)ボタンと項目は基準の対象外なので、見分けが付くように薄くしてあります。
+
+ご自分で色を上書きしたときは、上書きした色の濃さがそのまま出ます。背景と文字の組み合わせを確かめてください。[テーマビルダー](/theme-builder)で作る配色は、足りない所を自動で直します。
+
+2.11 までの色に戻したいときは、次の値を書きます(控えめな文字と枠が 4.5:1 / 3:1 に届かなくなります)。
 
 ```css
 .my-grid {
-  --ssg-panel-text-muted: #475569;  /* ツールパネルのタブなど(6.8:1) */
-  --ssg-panel-text-faint: #64748b;  /* 件数・空の表示・節の見出し(4.8:1) */
+  --ssg-readonly-text: #64748b;
+  --ssg-glyph: #94a3b8;
+  --ssg-glyph-faint: #cbd5e1;
+  --ssg-checkbox-border: #94a3b8;
+  --ssg-input-border: #cbd5e1;
+  --ssg-panel-text-muted: #64748b;
+  --ssg-panel-text-faint: #94a3b8;
+  --ssg-panel-text-disabled: #cbd5e1;
+  --ssg-danger: #dc2626;
+  --ssg-invalid: #ef4444;
+  --ssg-save-ok: #16a34a;
+  --ssg-note-indicator: #f59e0b;
 }
 .my-grid.ssg-theme-dark {
-  --ssg-panel-text-faint: #909296;  /* ダークの件数・空の表示・節の見出し(4.8:1) */
+  --ssg-readonly-text: #909296;
+  --ssg-glyph: #909296;
+  --ssg-glyph-faint: #5c5f66;
+  --ssg-checkbox-border: #5c5f66;
+  --ssg-input-border: #373a40;
+  --ssg-panel-text-sub: #a6a7ab;
+  --ssg-panel-text-muted: #909296;
+  --ssg-panel-text-faint: #5c5f66;
+  --ssg-panel-text-disabled: #43464d;
+  --ssg-danger: #ff6b6b;
+  --ssg-invalid: #f87171;
+  --ssg-invalid-contrast: #ffffff;
+  --ssg-save-ok: #4ade80;
+  --ssg-save-ok-contrast: #ffffff;
+  --ssg-note-indicator: #fbbf24;
+  --ssg-find-mark-bg: rgba(251, 191, 36, 0.35);
+  --ssg-find-mark-current-bg: rgba(77, 171, 247, 0.35);
 }
 ```
 
@@ -90,7 +124,7 @@ Windows のハイコントラストなど、ブラウザが色をシステムの
 - ブランドの色は、アクティブセルの枠・範囲の選択・選んだ行・チェックボックス・パネルの選択中・データバーとカラースケール・`info` のチップ・検索の今の当たりに届きます。「ブランドの出し方」(控えめ / 標準 / しっかり)で、見出しやグループ行・合計行の帯にどれだけ効かせるかを選べます。
 - 「グレーの色味」で、面・罫線・控えめな文字のグレーをブランドの色相へ寄せられます(0 で無彩色)。
 - ダークでは、暗い面でも見えるようにブランドカラーを明るくします。書き出す CSS はライトとダークの 2 つの塊で、ダークの塊は `theme="dark"` / `"auto"` と、`theme="class"` で祖先が `.dark` か `[data-theme="dark"]` のときに効きます。
-- 読みにくい組み合わせ(WCAG のコントラスト比が文字で 4.5:1、枠やアイコンで 3:1 に届かないもの)は、色相と鮮やかさを保ったまま明るさだけを動かして直し、直したことを表に出します。上の「コントラストを上げる」の上書きも要りません。
+- 読みにくい組み合わせ(WCAG のコントラスト比が文字で 4.5:1、枠やアイコンで 3:1 に届かないもの)は、色相と鮮やかさを保ったまま明るさだけを動かして直し、直したことを表に出します。
 - 入力エラー・保存・差分の色や `good` / `warning` / `critical` のチップは意味の色なので、ブランドに合わせずライブラリの既定のままです。ブランドカラーがそれらに近いときは知らせます。
 - セル背景・文字色・ヘッダー背景・罫線・外枠は「詳しく」でライトとダークごとに決められます。見本(既定 / Mantine 風 / HeroUI 風 / 業務グレー / Excel 風)から始めることもでき、状態は URL に載るのでチームで共有できます。
 

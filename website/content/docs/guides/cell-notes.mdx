@@ -58,7 +58,7 @@ const [notes, setNotes] = createSignal<GridCellNote[]>([]);
 | 操作 | 動き |
 | --- | --- |
 | 右クリックの「メモを追加」「メモを編集」 | メモの画面を開く(`enableContextMenu="standard"` か、`getContextMenuItems` に `'note'`) |
-| `Shift+F2` | アクティブセルのメモの画面を開く(開くまでに打った文字もメモに入る) |
+| `Shift+F2` | アクティブセルのメモの画面を開く(開くまでに打った文字もメモに入る)。セルにエラー・変更前の値・切れている文字があれば、その文も入力欄の上に出る(2.12.0 から) |
 | ハンドルの `openCellNote(viewRowIndex?, colIndex?)` | 指定のセル(省くとアクティブセル)のメモの画面を開き、アクティブセルもそのセルへ移す。開いたら `true`(メモを付けられないセル・見るだけの表のメモの無いセル・編集中・serverSide の読み込んでいない行は `false`) |
 | `Enter` | 改行 |
 | `Ctrl+Enter`(Mac は `⌘+Enter`)・「保存」 | 保存して閉じる |
@@ -130,6 +130,8 @@ const columns: GridColumn<Task>[] = [
   },
 ];
 ```
+
+文字は、セルにマウスを乗せるか、アクティブセルで `Shift+F2` を押すと出ます(`Shift+F2` は 2.12.0 から。`Escape` か移動で閉じます)。読み上げソフトには、セルの説明(`aria-description`)として伝わります。
 
 詳しくは [API リファレンス](/docs/api/column#セルのメモcellnote)にあります。
 

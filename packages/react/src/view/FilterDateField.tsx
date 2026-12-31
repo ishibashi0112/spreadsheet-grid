@@ -10,11 +10,12 @@
 import {
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
+  type FocusEvent,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -24,12 +25,14 @@ import {
   buildYearGrid,
   formatFilterDateDisplay,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
-import { buildCalendarContext, calendarDayContent, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
-import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
+import { buildCalendarContext, calendarDayContent, calendarDayLabel, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
+import { FILTER_DATE_ERROR_DELAY_MS, createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
+import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { FilterDateColumnContext, usePopupSlots } from '../hooks/usePopupSlots';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { pressHandlers } from './pressHandlers';
 import { getEventTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 import { createFilterDateFocusKeeper } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/filterDateFocus';
 
@@ -66,6 +69,9 @@ export function FilterDateField({
   });
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { editingText, invalid: isInvalid, panelOpen, view, year: visibleYear, month: visibleMonth } = snapshot;
+  // 追加(2.12.0 / WCAG 3.3.1): 日付として読めないときは、赤い枠だけでなく理由も文字で出します。
+  const errorId = useId();
+  const showsError = useDelayedFlag(isInvalid, FILTER_DATE_ERROR_DELAY_MS);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -143,22 +149,20 @@ export function FilterDateField({
     onRequestClose();
   };
 
-  // ── パネル内ボタン共通(pointerdown で発火・フォーカスを奪わない) ──
-  // 変更(audit V-03): pointerdown 専用だったためキーボード(Enter / Space)で押せず、カレンダーを開くことも
-  //   できなかった。onPointerDown と onKeyDown の両方を返し、スプレッドで button に渡す。
+  // 追加(2.12.0 / アクセシビリティ): Tab で欄とカレンダーの外へ出たら閉じます。残すと、次に止まるボタンがカレンダーの下に隠れて
+  //   見えません(WCAG 2.4.11)。外を押したときと同じ扱いです。
+  const handleRootBlur = (event: FocusEvent<HTMLElement>) => {
+    if (panelOpen && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+      focusKeeper.noteOutsidePress();
+      controller.closePanel();
+    }
+  };
+
+  // ── パネル内ボタン共通(フォーカスを奪わず、離したときに動く = pressHandlers) ──
   const pressHandler = (action: () => void) => ({
-    onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-      action();
-    },
+    ...pressHandlers(action),
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       event.stopPropagation();
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        action();
-        return;
-      }
       // 追加(dogfood DF-05): ボタンにフォーカスがあるときの Escape も入力欄と同じく扱います。
       if (event.key === 'Escape') {
         handlePanelEscape(event);
@@ -264,7 +268,10 @@ export function FilterDateField({
                       cell.key === todayKey && 'ssg-dp-day--today',
                       cell.key === value && 'ssg-dp-day--selected',
                     )}
-                    aria-label={cell.key}
+                    aria-label={calendarDayLabel(cell.key, cell.day, texts.calendarDay)}
+                    aria-current={cell.key === todayKey ? 'date' : undefined}
+                    aria-pressed={cell.key === value}
+                    data-ssg-date={cell.key}
                     {...pressHandler(() => controller.chooseDay(cell.key))}
                   >
                     {calendarDayContent(renderDay && dayContext && dayLabels ? renderDay(dayLabels[index], dayContext) : undefined, cell.day)}
@@ -285,6 +292,7 @@ export function FilterDateField({
                   'ssg-dp-cell',
                   monthIndex === visibleMonth && 'ssg-dp-cell--selected',
                 )}
+                aria-current={monthIndex === visibleMonth ? 'true' : undefined}
                 {...pressHandler(() => controller.chooseMonth(monthIndex))}
               >
                 {label}
@@ -303,6 +311,7 @@ export function FilterDateField({
                   'ssg-dp-cell',
                   year === visibleYear && 'ssg-dp-cell--selected',
                 )}
+                aria-current={year === visibleYear ? 'true' : undefined}
                 {...pressHandler(() => controller.chooseYear(year))}
               >
                 {year}
@@ -342,7 +351,7 @@ export function FilterDateField({
   }
 
   return (
-    <div ref={rootRef} className="ssg-dp-root">
+    <div ref={rootRef} className="ssg-dp-root" onBlur={handleRootBlur}>
       <div
         className={cx(
           'ssg-dp-field',
@@ -358,6 +367,7 @@ export function FilterDateField({
           placeholder="yyyy/mm/dd"
           aria-label={ariaLabel}
           aria-invalid={isInvalid || undefined}
+          aria-describedby={showsError ? errorId : undefined}
           className="ssg-dp-input"
           onChange={(event) => controller.input(event.target.value)}
           onKeyDown={handleInputKeyDown}
@@ -385,6 +395,11 @@ export function FilterDateField({
           </svg>
         </button>
       </div>
+      {showsError && (
+        <div id={errorId} className="ssg-filter-input-error" role="alert">
+          {texts.enterDate}
+        </div>
+      )}
 
       {panelOpen && (
         <div

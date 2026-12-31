@@ -36,7 +36,9 @@ import type {
   resolveTotalRowLabelColumnKey,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import type { FillTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillHandle';
+import type { RowStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowStepMoves';
 import type {
+  FillHandleController,
   FillHandleControllerArgs,
   FillHandlePointerEvent,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';
@@ -64,6 +66,8 @@ import type {
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { ColumnMenuMove } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnMenuItems';
+import type { ColumnStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnStepMove';
 import type { createAdvancedFilterDraftStore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/advancedFilterDraftStore';
 import type { describeAdvancedFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/advancedFilterSummary';
 import type { AdvancedFilterSection } from '../view/AdvancedFilterSection';
@@ -198,6 +202,8 @@ export type FillHandleFeatureResult = {
   renderPortals: () => ReactNode;
   // 追加(2.10.0 / touch): 今の選択からフィルを始める関数(四角いハンドルを出さないときは null)。
   startFill: ((event: FillHandlePointerEvent) => void) | null;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに埋める操作(右クリックの「連続データで埋める」「コピーで埋める」)。埋められないときは null。
+  selectionFill: Pick<FillHandleController<object>, 'planSelectionFill' | 'fillSelection'> | null;
   // 追加(2.10.0 / touch): 引いている間の、今の指の位置で埋まる範囲(引いていない・元の範囲の中では null)。
   fillTarget: FillTarget | null;
 };
@@ -318,7 +324,10 @@ export type ServerSideFeatureResult<T extends object> = UseServerSideRowModelRes
 };
 
 // 列ヘッダーのドラッグによる並べ替え(columnReorder)の hook が受け取る値(コントローラの引数そのまま)と返す値です。
-export type ColumnReorderFeatureArgs<T extends object> = UseColumnHeaderDragControllerArgs<T>;
+export type ColumnReorderFeatureArgs<T extends object> = UseColumnHeaderDragControllerArgs<T> & {
+  gridRootRef: RefObject<HTMLDivElement | null>;
+  localeTexts: ResolvedGridLocaleText;
+};
 export type ColumnReorderFeatureResult<T extends object> = {
   // 見出しの grip の pointerdown(無い構成では undefined = grip を出さない)。
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'] | undefined;
@@ -326,6 +335,10 @@ export type ColumnReorderFeatureResult<T extends object> = {
   renderDropIndicator: (pane: ColumnPane, style: CSSProperties) => ReactNode;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出しの掴み手の pointerdown(無い構成では undefined = 掴み手を出さない)。
   onColumnGroupDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnGroupDragHandlePointerDown'] | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに 1 つ隣へ動かす(列メニューの項目と Alt+Shift+← / →。動かして読み上げる。無い構成と
+  //   onColumnsChange の無い表では undefined)。
+  listColumnMoves: ((columnKey: string) => ColumnMenuMove[]) | undefined;
+  moveColumn: ((columnKey: string, direction: ColumnStepDirection, groupKey?: string | undefined) => void) | undefined;
 };
 
 // 行ドラッグによる並べ替え(rowDrag)の hook が受け取る値(コントローラの引数 + ラベル / ハンドルの描画に使う値)と
@@ -356,6 +369,10 @@ export type RowDragFeatureResult<T> = {
   renderHandleCell: (row: T, rowIndex: number) => ReactNode;
   // 各ペインの行ドロップ位置のガイド線。
   renderDropIndicator: (pane: ColumnPane, className: string) => ReactNode;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を 1 つ上 / 下へ(番号はページの中の番号)。canMoveRow が false のときに moveRow を
+  //   呼ぶと、動かさずに理由を読み上げます。
+  canMoveRow: (viewIndex: number, direction: RowStepDirection) => boolean;
+  moveRow: (viewIndex: number, direction: RowStepDirection) => void;
 };
 
 // 列幅の自動調整(columnAutosize)の hook が受け取る値(ランナーの引数そのまま)と返す値です。
@@ -418,11 +435,11 @@ export type BodyContextMenuInput<T extends object> = {
   // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象の標準の項目の名前(params.defaultItems。機能が無ければ省略 = 空)。
   resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
-// 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標とメニューを出す位置)。
-export type CellContextMenuInput<T extends object> = Omit<BodyContextMenuInput<T>, 'event'> & {
+// 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標と、位置を決める要素を探す表のルート。2.12.0 から
+//   行を選んでいるときは行番号のメニュー = core の buildKeyboardContextMenuParams)。
+export type KeyboardContextMenuInput<T extends object> = Omit<BodyContextMenuInput<T>, 'event'> & {
   cell: CellCoord;
-  clientX: number;
-  clientY: number;
+  root: HTMLElement;
 };
 
 // 条件付き書式のうち本体の行(GridBodyLayer)が使う部品(データバーの幾何 / カラースケールの背景色)。
@@ -457,7 +474,7 @@ export type ReactGridFeatures = {
     useFillHandle: <T extends object>(args: FillHandleFeatureArgs<T>) => FillHandleFeatureResult;
   } | undefined;
   // 列ヘッダーのドラッグによる列の並べ替え(13-B3 / M-12): grip / ドロップの縦線 / live 方式。
-  columnReorder?: {
+  columnReorder?: FeatureLocaleDefaults & {
     useColumnReorder: <T extends object>(args: ColumnReorderFeatureArgs<T>) => ColumnReorderFeatureResult<T>;
   } | undefined;
   // IME オンのままの直接入力(G-2): core の部品そのまま(入力受けのコントローラ + 判定 / 初期値の関数)。
@@ -643,7 +660,7 @@ export type ReactGridFeatures = {
   contextMenu?: FeatureLocaleDefaults & {
     useCellContextMenu: <T extends object>(args: CellContextMenuFeatureArgs) => CellContextMenuFeatureResult<T>;
     buildBodyContextMenuParams: <T extends object>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
-    buildCellContextMenuParams: <T extends object>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+    buildKeyboardContextMenuParams: <T extends object>(input: KeyboardContextMenuInput<T>) => GridContextMenuParams<T> | null;
     // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
     resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
     // 追加(2.0.0): 選んだ範囲の外の右クリックで選択をそこへ移す action(範囲の中なら空)。

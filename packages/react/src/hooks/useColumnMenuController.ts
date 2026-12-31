@@ -44,6 +44,9 @@ export const useColumnMenuController = <T extends object,>(
     isColumnMenuOpen: openedMenuColumnKey !== null,
     openedMenuColumnKey,
     openedMenuColumn,
+    // 追加(2.12.0): 「列の幅…」の、幅を打つ欄。
+    isColumnWidthOpen: snapshot.widthOpen === true,
+    openColumnWidth: controller.openWidth,
     openColumnMenuFromButton: controller.openFromButton,
     openColumnMenuFromButtonClick: controller.openFromButtonClick,
     openColumnMenuFromContextMenu: controller.openFromContextMenu,

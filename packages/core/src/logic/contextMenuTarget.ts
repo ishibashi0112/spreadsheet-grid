@@ -3,6 +3,7 @@
 //   colIndex / isTargetSelected へ変換する部分だけを副作用なしで切り出しています(テスト対象)。
 //   メニューの開閉・配線は useCellContextMenuController / SpreadsheetGrid 側が担います。
 //   変更(1.3.0 / 段 2-9): params を作る処理(下の buildCellContextMenuParams / buildBodyContextMenuParams)もここ。
+import { isInsideDetailCardOf } from './detailRow';
 import { getCellValue } from '../utils/permissions';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
@@ -190,6 +191,74 @@ export const buildCellContextMenuParams = <T extends object,>({
   };
 };
 
+// 行番号の対象(行番号の右クリックと、行を選んでキーで開くとき)。
+const buildRowHeaderContextMenuParams = <T extends object,>(
+  {
+    clientX,
+    clientY,
+    rowModel,
+    selection,
+    activeCell,
+    extraSelections,
+    resolveRevertItems,
+    resolveDefaultItems,
+  }: Omit<CellContextMenuInput<T>, 'cell' | 'orderedColumns'>,
+  rowIndex: number,
+): GridContextMenuParams<T> | null => {
+  const row = rowModel.getRow(rowIndex);
+  if (!row) {
+    return null;
+  }
+  const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+  const offset = rowModel.pageStart ?? 0;
+  const target: GridContextMenuTarget<T> = { type: 'rowHeader', rowIndex: rowIndex + offset, rowKey, row };
+  const isTargetSelected =
+    isContextMenuRowSelected(selection, rowIndex) ||
+    (extraSelections?.some((range) => isContextMenuRowSelected(range, rowIndex)) ?? false);
+  return {
+    target,
+    clientX,
+    clientY,
+    selection: shiftSelection(selection, offset),
+    selectionRanges: toSelectionRanges(selection, extraSelections, offset),
+    activeCell: shiftCell(activeCell, offset),
+    isTargetSelected,
+    revertItems: resolveRevertItems?.(target, isTargetSelected, { selection, extraSelections }) ?? [],
+    defaultItems: resolveDefaultItems?.('rowHeader') ?? [],
+  };
+};
+
+// 追加(2.12.0 / アクセシビリティ): キー(Shift+F10 / メニューキー)で開くときの params です。アクティブセルの左下に出します(セルが
+//   描かれていない = 画面の外のときは表の左上)。行を選んでいる(Shift+Space・行番号を押した)ときは、行番号を右クリックしたのと
+//   同じ行番号のメニューにします(行番号はアクティブセルになれないので、キーで開く道がこれまで無かった)。
+//   位置を決める要素の探し方は、展開行のカードの中の入れ子のグリッドのセルを数えません(1.1.0 の見直し)。
+export type KeyboardContextMenuInput<T extends object> = Omit<CellContextMenuInput<T>, 'clientX' | 'clientY'> & {
+  root: HTMLElement;
+};
+
+export const buildKeyboardContextMenuParams = <T extends object,>({
+  root,
+  ...input
+}: KeyboardContextMenuInput<T>): GridContextMenuParams<T> | null => {
+  const { cell, orderedColumns, selection, extraSelections } = input;
+  const column = orderedColumns[cell.col];
+  if (!column) {
+    return null;
+  }
+  const selectsRow = (range: GridSelection): boolean => range?.type === 'row' && isContextMenuRowSelected(range, cell.row);
+  const onRowHeader = selectsRow(selection) || (extraSelections?.some(selectsRow) ?? false);
+  const anchor = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      `[data-row-index="${cell.row}"] ${onRowHeader ? '.ssg-row-header-cell' : '[data-ssg-col-key]'}`,
+    ),
+  ).find((element) => (onRowHeader || element.dataset.ssgColKey === column.key) && !isInsideDetailCardOf(root, element));
+  const rect = (anchor ?? root).getBoundingClientRect();
+  const point = { clientX: rect.left, clientY: anchor ? rect.bottom : rect.top };
+  return onRowHeader
+    ? buildRowHeaderContextMenuParams({ ...input, ...point }, cell.row)
+    : buildCellContextMenuParams({ ...input, ...point });
+};
+
 export const buildBodyContextMenuParams = <T extends object,>({
   event,
   rowModel,
@@ -217,12 +286,10 @@ export const buildBodyContextMenuParams = <T extends object,>({
   if (!Number.isInteger(rowIndex)) {
     return null;
   }
-  const row = rowModel.getRow(rowIndex);
   // SSRM の未ロード行 / 範囲外は開きません(標準のメニューへ)。
-  if (!row) {
+  if (!rowModel.getRow(rowIndex)) {
     return null;
   }
-  const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
   // セル(data-ssg-col-key あり)か、行番号(なし)かで対象を分けます。
   const cellEl = targetEl.closest<HTMLElement>('[data-ssg-col-key]');
   const colKey = cellEl?.dataset.ssgColKey;
@@ -244,22 +311,19 @@ export const buildBodyContextMenuParams = <T extends object,>({
       resolveDefaultItems,
     });
   }
-  const offset = rowModel.pageStart ?? 0;
-  const target: GridContextMenuTarget<T> = { type: 'rowHeader', rowIndex: rowIndex + offset, rowKey, row };
-  const isTargetSelected =
-    isContextMenuRowSelected(selection, rowIndex) ||
-    (extraSelections?.some((range) => isContextMenuRowSelected(range, rowIndex)) ?? false);
-  return {
-    target,
-    clientX: event.clientX,
-    clientY: event.clientY,
-    selection: shiftSelection(selection, offset),
-    selectionRanges: toSelectionRanges(selection, extraSelections, offset),
-    activeCell: shiftCell(activeCell, offset),
-    isTargetSelected,
-    revertItems: resolveRevertItems?.(target, isTargetSelected, { selection, extraSelections }) ?? [],
-    defaultItems: resolveDefaultItems?.('rowHeader') ?? [],
-  };
+  return buildRowHeaderContextMenuParams(
+    {
+      clientX: event.clientX,
+      clientY: event.clientY,
+      rowModel,
+      selection,
+      activeCell,
+      extraSelections,
+      resolveRevertItems,
+      resolveDefaultItems,
+    },
+    rowIndex,
+  );
 };
 
 // 追加(2.0.0): 選んだ範囲の外(足した範囲のどれにも入らない所)を右クリックしたら、選択をそこへ移します(Excel・Google スプレッド

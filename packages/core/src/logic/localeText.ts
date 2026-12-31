@@ -13,6 +13,8 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   ...DEFAULT_FILTER_LOCALE_TEXT,
   rowCount: '行 {shown} / {total}',
   columnCount: '列 {shown} / {total}',
+  rowsShown: '{rows} 行を表示しています',
+  rowsFiltered: '{total} 行のうち {rows} 行を表示しています',
   filterSummary: '絞り込み: {value}',
   filterGlobal: '「{text}」',
   filterColumns: '{count} 列',
@@ -44,6 +46,12 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   loadingRows: '読み込み中',
   selectAllRows: 'すべての行を選択',
   selectRow: '行 {row} を選択',
+  // 追加(2.12.0 / WCAG 4.1.3): 行のチェックをキーで付け外しした後の読み上げ(controllers/rowCheckKeys)。
+  rowsChecked: 'チェックを付けました(チェックした行 {count})',
+  rowsUnchecked: 'チェックを外しました(チェックした行 {count})',
+  // 追加(アクセシビリティ N-14): checkbox の列のセルの読み上げ。
+  checkboxOn: 'チェックあり',
+  checkboxOff: 'チェックなし',
   sortedAscending: '昇順で並び替え中',
   sortedDescending: '降順で並び替え中',
   sortPriority: ' (優先度 {priority})',

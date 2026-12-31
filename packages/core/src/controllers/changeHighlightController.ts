@@ -39,6 +39,9 @@ export const MAX_FLASH_CELLS = 2000;
 export const MAX_TWEEN_CELLS = 200;
 // animationend が届かないときのフォールバック。
 export const CHANGED_FALLBACK_MS = 1500;
+// 追加(2.12.0 / アクセシビリティ): 同じセルを光らせ直すまでの間。値が 1 秒に何度も変わる表で画面が点滅しないように、1 秒に 3 回までに
+//   抑えます(WCAG 2.3.1「3 回の閃光」)。間が短い変化では、光っている途中の光りをそのまま続けます(値は変わる)。
+export const MIN_FLASH_INTERVAL_MS = 400;
 // トゥイーンの既定継続時間(--ssg-motion-base が読めない環境)。
 const DEFAULT_TWEEN_MS = 260;
 
@@ -158,7 +161,14 @@ export const createChangeHighlightController = <T extends object,>(): ChangeHigh
     });
   };
 
+  const flashedAt = new WeakMap<HTMLElement, number>();
   const flash = (el: HTMLElement) => {
+    const now = performance.now();
+    const last = flashedAt.get(el);
+    if (last !== undefined && now - last < MIN_FLASH_INTERVAL_MS) {
+      return;
+    }
+    flashedAt.set(el, now);
     // 連続変更でも再生し直す(クラスを外して reflow を挟む)。
     clear(el);
     void el.offsetWidth;

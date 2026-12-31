@@ -10,6 +10,12 @@ import {
 } from 'react';
 // 追加(UI CSS移行): className 合成ヘルパー。
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import {
+  resolveGridCellDomId,
+  resolveGridCellTextDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 // 変更(11-A): uiState 丸ごと依存を撤廃し、正規化済み SelectionSnapshot を受け取ります。
 // 変更理由: GridBodyRow と同じく、uiState のあらゆる更新で props が変わるのを防ぎ、
 //           将来ヘッダー行を memo 化する際の布石にもなります。
@@ -137,6 +143,8 @@ type GridHeaderRowProps<T extends object> = {
   //   列・浅いグループの列)、groupRowHeight は 1 段の高さ。どれも親で安定した値を渡します(memo を保つ)。
   stickyTop?: number | undefined;
   ariaRowIndex?: number | undefined;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(core の logic/ariaIds)。
+  ariaStitch?: GridAriaRowStitch | undefined;
   getHeaderSpanRows?: ((columnKey: string) => number) | undefined;
   groupRowHeight?: number | undefined;
 };
@@ -240,6 +248,7 @@ function GridHeaderRowInner<T extends object>({
   onColumnDragHandlePointerDown,
   stickyTop = 0,
   ariaRowIndex = 1,
+  ariaStitch,
   getHeaderSpanRows,
   groupRowHeight = 0,
 }: GridHeaderRowProps<T>) {
@@ -251,6 +260,9 @@ function GridHeaderRowInner<T extends object>({
       // 追加(audit V-05): ARIA の表構造(見出し行 = 1 行目。3 ペインの見出し行はいずれも同じ行番号)。
       role="row"
       aria-rowindex={ariaRowIndex}
+      aria-owns={ariaStitch && resolvePaneRowOwns(ariaStitch, pane, ariaRowIndex, renderEntries)}
+      // 追加(アクセシビリティ): セルが 1 つも無いペイン(中央に列が無い表など)の行は、中身の無い行として読ませない。
+      aria-hidden={(!ownsRowHeader && renderEntries.length === 0 && !(ariaStitch && pane === 'center')) || undefined}
       className={cx('ssg-header-row', stickyTop > 0 && 'ssg-header-row--grouped', slots?.headerRow?.className)}
       style={{
         ...slots?.headerRow?.style,
@@ -264,6 +276,7 @@ function GridHeaderRowInner<T extends object>({
           // 変更(audit V-05 / RD-10): コーナーは行番号列の見出し(columnheader)。全選択チェック表示時の
           //   tri-state チェックの役割は中のチェックボックス(アクセシブル名付き)へ移しました。
           role="columnheader"
+          id={ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, 1)}
           aria-colindex={1}
           onPointerDown={onCornerPointerDown}
           onPointerEnter={onCornerPointerEnter}
@@ -370,6 +383,8 @@ function GridHeaderRowInner<T extends object>({
         const headerAlign = column.headerAlign ?? column.align;
         // 追加(1.6.0 / 列見出しの多段化): グループに入らない列・浅いグループの列は上の段まで伸ばし、中身は一番下の段に置く。
         const extend = getHeaderSpanRows ? getHeaderSpanRows(column.key) * groupRowHeight : 0;
+        const cellDomId = ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, colIndex + 2);
+        const labelDomId = cellDomId && resolveGridCellTextDomId(cellDomId);
 
         return (
           <div
@@ -378,7 +393,12 @@ function GridHeaderRowInner<T extends object>({
             // 追加(audit V-05): 列見出し。aria-colindex は行番号列(1)の次から数える視覚順。aria-sort は
             //   第 1 ソートキーの列だけに付けます(ARIA の推奨どおり 1 列のみ)。
             role="columnheader"
+            id={cellDomId}
             aria-colindex={colIndex + 2}
+            // 追加(アクセシビリティ N-1): 名前は見出しの文字だけ(中の ⋮ ボタンの名前「数量 の列メニュー」を混ぜない。セルを横に移るたびに
+            //   読まれる)。見出しの文字が空の列(renderHeader の絵だけの中身など)は、ブラウザがこれまでどおり中身から名前を作る。
+            aria-labelledby={labelDomId}
+            aria-description={isColumnFiltered ? texts.columnFiltered : undefined}
             aria-sort={
               sortIndex === 0 && sortEntry
                 ? sortEntry.direction === 'asc'
@@ -438,6 +458,7 @@ function GridHeaderRowInner<T extends object>({
                 title 属性で省略時のツールチップを出します(renderHeader 使用時はカスタム JSX の
                 ため付けません)。フィルター適用中はテキストがアクセント色になります。 */}
             <div
+              id={labelDomId}
               className={cx(
                 'ssg-header-label',
                 isColumnFiltered && 'ssg-header-label--filtered',

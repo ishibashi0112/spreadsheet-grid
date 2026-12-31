@@ -333,6 +333,7 @@ class Locator {
     await this._page.mouse.move(x, y);
   }
   async focus() { await this._withElement('(el) => { el.focus(); }'); }
+  async press(key) { await this.focus(); await this._page.keyboard.press(key); }
   async fill(value) {
     // Playwright と同じく、日付などキーで打てない入力欄は value を直接入れて input / change を送る。それ以外は全選択して打つ。
     const direct = await this._withElement(`(el, value) => {
@@ -359,6 +360,8 @@ class Locator {
   async innerText() { return this._withElement('(el) => el.innerText'); }
   async inputValue() { return this._withElement('(el) => el.value'); }
   async getAttribute(name) { return this._withElement('(el, name) => el.getAttribute(name)', name); }
+  // Playwright と同じく、disabled のほか aria-disabled="true" も押せないと数える。
+  async isDisabled() { return this._withElement(`(el) => el.matches(':disabled') || el.closest('[aria-disabled="true"]') !== null`); }
   async allTextContents() { return this._page._run(`return __wdResolve(${JSON.stringify(this._chain)}).map((e) => e.textContent);`); }
   async isVisible() {
     return this._page._run(`const els = __wdResolve(${JSON.stringify(this._chain)}); return els.length > 0 && __wdVisible(els[0]);`);
@@ -455,6 +458,16 @@ class Keyboard {
   constructor(page) { this._page = page; }
   _key(actions) { return { type: 'key', id: 'keyboard', actions }; }
   async press(combo, { delay = 0 } = {}) {
+    // メニューキーは WebDriver のキーの表に無いので、同じイベントをフォーカスのある要素へ送る。
+    if (combo === 'ContextMenu') {
+      await this._page.evaluate(() => {
+        const target = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup']) {
+          target.dispatchEvent(new KeyboardEvent(type, { key: 'ContextMenu', code: 'ContextMenu', bubbles: true, cancelable: true, composed: true }));
+        }
+      });
+      return;
+    }
     const parts = combo === '+' ? ['+'] : combo.split('+').map((p) => p || '+');
     const values = parts.map(keyValue);
     const main = values.pop();

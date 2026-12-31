@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { HeroShowcase } from '@/components/demo/hero-showcase';
 import { HeroActions } from '@/components/hero-actions';
+import { LookParts, type LookMode } from '@/components/look-parts';
 import { PickFeatures } from '@/components/pick-features';
 import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 import type { Framework } from '@/lib/framework-names';
@@ -40,12 +41,14 @@ const BULLETS: Record<Lang, string[]> = {
     'Excel ライクな編集・undo/redo(IME 対応)',
     'Tailwind / Mantine / HeroUI と共存する CSS 設計',
     '全部入りでも、必要な機能だけを足す作り方でも',
+    'キーボードだけで使えて、読み上げにも対応',
   ],
   en: [
     'Virtualized for a million rows + 3-pane pinned columns',
     'Excel-like editing and undo/redo (IME-aware)',
     'CSS that coexists with Tailwind / Mantine / HeroUI',
     'Use everything at once, or add only the features you need',
+    'Works by keyboard alone and with screen readers',
   ],
 };
 
@@ -203,7 +206,7 @@ const UNIQUE: { kicker: string; title: Text; body: Text; href: string }[] = [
   },
 ];
 
-// 他社比較(各社の区分は 2026-12-03 時点の公式ドキュメントの把握 = AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0。価格は記載しない)。
+// 他社比較(各社の区分は 2026-12-06 時点の公式ドキュメントの把握 = AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0。価格は記載しない)。
 type Tier = 'mit' | 'free' | 'paid' | 'ent' | 'none';
 // notes はセルの下に小さく添える注記(列 index は cells と同じ)。
 // feature は [日本語, 英語]。cells と notes の日本語の言葉は英語の表示で COMPARE_WORDS_EN に置き換える。
@@ -229,6 +232,9 @@ const COMPARE_WORDS_EN: Record<string, string> = {
   'ページ単位の取得は Community': 'Page-based fetching is Community',
   'Filter by value 相当': 'Like "Filter by value"',
   'isAnyOf 演算子は Community': 'isAnyOf operator is Community',
+  'exportFile(17.1〜)': 'exportFile (17.1+)',
+  'IME の説明あり': 'IME documented',
+  'imeFastEdit。変換中の Enter は明示なし': 'imeFastEdit; Enter during composition not stated',
 };
 function compareWord(lang: Lang, word: string): string {
   return lang === 'en' ? (COMPARE_WORDS_EN[word] ?? word) : word;
@@ -260,8 +266,20 @@ const COMPARE: CompareRow[] = [
   // 変更(2026-12-03): MUI X の元に戻す / やり直すは Premium。
   { feature: ['undo / redo', 'Undo / redo'], cells: ['MIT', 'Community', '商用有料', 'Premium'], tiers: ['mit', 'free', 'paid', 'ent'] },
   { feature: ['行ドラッグ並び替え', 'Reorder rows by dragging'], cells: ['MIT', 'Community', '商用有料', 'Pro'], tiers: ['mit', 'free', 'paid', 'ent'] },
-  { feature: ['Excel エクスポート', 'Excel export'], cells: ['MIT(任意ライター)', 'Enterprise', '—', 'Premium'], tiers: ['mit', 'ent', 'none', 'ent'] },
-  { feature: ['IME 対応の編集(変換中 Enter を確定しない)', 'IME-aware editing (Enter during composition doesn\'t commit)'], cells: ['MIT(明示)', '明示なし', '明示なし', '明示なし'], tiers: ['mit', 'none', 'none', 'none'] },
+  // 変更(2026-12-06): Handsontable は 17.1 から Excel への書き出し(exportFile。ExcelJS を渡す)、19.0 で XLSX の処理を内蔵。
+  {
+    feature: ['Excel エクスポート', 'Excel export'],
+    cells: ['MIT(任意ライター)', 'Enterprise', '商用有料', 'Premium'],
+    tiers: ['mit', 'ent', 'paid', 'ent'],
+    notes: { 2: 'exportFile(17.1〜)' },
+  },
+  // 変更(2026-12-06): Handsontable は公式ドキュメントに IME support のページがある(選んだセルに IME のまま打ち始める imeFastEdit。変換中の Enter の扱いは書いていない)。
+  {
+    feature: ['IME 対応の編集(変換中 Enter を確定しない)', 'IME-aware editing (Enter during composition doesn\'t commit)'],
+    cells: ['MIT(明示)', '明示なし', 'IME の説明あり', '明示なし'],
+    tiers: ['mit', 'none', 'paid', 'none'],
+    notes: { 2: 'imeFastEdit。変換中の Enter は明示なし' },
+  },
   { feature: ['ラベル行 / スクロール位置インジケーター', 'Label rows / scroll position indicator'], cells: ['MIT(独自)', '—', '—', '—'], tiers: ['mit', 'none', 'none', 'none'] },
 ];
 
@@ -272,6 +290,47 @@ const TIER_CLASS: Record<Tier, string> = {
   ent: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
   none: 'text-fd-muted-foreground',
 };
+
+// 追加(2026-12-31 / アクセシビリティ): 確かめたことだけを書く(適合状況のページと同じ数)。「WCAG に準拠」とは書かない(自己評価で、
+//   ページ全体の話でもあるため)。項目の結果を変えたら guides/accessibility-conformance とここの数を一緒に直す。
+const ACCESSIBILITY: { kicker: string; title: Text; body: Text; href: Text }[] = [
+  {
+    kicker: 'KEYBOARD',
+    title: { ja: 'キーボードだけで使える', en: 'Usable by keyboard alone' },
+    body: {
+      ja: '移動・編集・コピーから、列の移動や幅の変更まで。マウスで引く操作にも、キーでの方法があります。',
+      en: 'From moving, editing and copying to reordering and resizing columns. Anything you drag with a mouse has a keyboard way too.',
+    },
+    href: { ja: '/docs/guides/accessibility#ポインタの操作をキーボードでする', en: '/docs/guides/accessibility#pointer-actions-from-the-keyboard' },
+  },
+  {
+    kicker: 'SCREEN READER',
+    title: { ja: '読み上げソフトで伝わる', en: 'Heard through screen readers' },
+    body: {
+      ja: 'セルの値と位置、選択、絞り込みの結果まで読み上げます。NVDA(Windows)と VoiceOver(Mac)に実際に読ませて確かめました。',
+      en: 'Cell values and positions, selection, even filter results are announced. Checked by recording what NVDA (Windows) and VoiceOver (Mac) actually say.',
+    },
+    href: { ja: '/docs/guides/accessibility#スクリーンリーダー', en: '/docs/guides/accessibility#screen-readers' },
+  },
+  {
+    kicker: 'CONTRAST',
+    title: { ja: '読みやすい濃さの色', en: 'Colors you can read' },
+    body: {
+      ja: '既定の色は、ライトでもダークでも、文字が AA の基準(4.5:1)を満たします。',
+      en: 'With the default colors, text meets the AA contrast level (4.5:1) in both light and dark.',
+    },
+    href: { ja: '/docs/guides/accessibility-conformance#レベル-aa', en: '/docs/guides/accessibility-conformance#level-aa' },
+  },
+  {
+    kicker: 'WCAG 2.2',
+    title: { ja: '項目ごとの結果を公開', en: 'Results, criterion by criterion' },
+    body: {
+      ja: 'A と AA の全 55 項目を自分たちで確かめました。表に関係する 36 項目をすべて満たします(1 つは設定が要ります)。',
+      en: 'We checked all 55 level A and AA criteria ourselves. The grid meets all 36 that apply to it (one needs a setting).',
+    },
+    href: { ja: '/docs/guides/accessibility-conformance', en: '/docs/guides/accessibility-conformance' },
+  },
+];
 
 const FEATURES: { title: Text; body: Text; href: string }[] = [
   {
@@ -303,9 +362,14 @@ const TEXT = {
     proofLabel: 'MIT で使える有料級の機能',
     uniqueHeading: '他にない 7 つ',
     uniqueLead: 'ほかのグリッドに無いもの、日本の業務アプリで差が出るところ。',
+    accessHeading: 'アクセシビリティも、はじめから',
+    accessLead:
+      'マウスを使えない人も、画面の文字を読み上げソフトで聞く人も、同じ表で同じ仕事ができるように。見た目を変えても、キー操作と読み上げはそのまま働きます。',
+    accessNote:
+      '結果は開発者の自己評価で、第三者の認証ではありません。自分で描いた中身と上書きした色は、アプリの側で確かめてください。',
     compareHeading: '他社なら有料の機能が、MIT で使えます',
     compareLead:
-      '各社の区分は 2026-12-03 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです。価格は記載していません。相違があればお知らせください。',
+      '各社の区分は 2026-12-06 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです。価格は記載していません。相違があればお知らせください。',
     compareNote:
       'SpreadsheetGrid の「MIT」はすべて追加ライセンス不要。AG Grid の Community は MIT、Enterprise は商用ライセンス。Handsontable は非商用のみ無料。MUI X の Community は MIT、Pro / Premium は商用ライセンス。',
   },
@@ -315,15 +379,65 @@ const TEXT = {
     proofLabel: 'Paid-tier features you get under MIT',
     uniqueHeading: '7 things you won\'t find elsewhere',
     uniqueLead: 'What other grids don\'t have, and what makes a difference in Japanese business apps.',
+    accessHeading: 'Accessible from the start',
+    accessLead:
+      'People who can\'t use a mouse, and people who listen to the screen, can do the same work in the same grid. Restyle it and the keyboard and screen reader support stays.',
+    accessNote:
+      'These results are our own assessment, not a third-party certification. Check the content you draw and the colors you override in your app.',
     compareHeading: 'Features others charge for, under MIT',
     compareLead:
-      'Tiers follow each vendor\'s official documentation as of 2026-12-03 (AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0). Prices are not listed. Please let us know if anything is off.',
+      'Tiers follow each vendor\'s official documentation as of 2026-12-06 (AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0). Prices are not listed. Please let us know if anything is off.',
     compareNote:
       'Every "MIT" for SpreadsheetGrid needs no extra license. AG Grid Community is MIT and Enterprise is a commercial license. Handsontable is free for non-commercial use only. MUI X Community is MIT and Pro / Premium are commercial licenses.',
   },
 } satisfies Record<Lang, unknown>;
 
 // トップページ(2026-12-05 英語版から言語ごと。日本語は app/(ja)/(home)、英語は app/en/(home) が呼ぶ)。
+// 「操作は表に任せて、見た目と部品は自分のものに」のコード。React と Solid で違うのはパッケージ名と、値の読み方だけ。
+function lookCode(lang: Lang, framework: Framework): Record<LookMode, string> {
+  const solid = framework === 'solid';
+  const pkg = solid ? '@ishibashi0112/spreadsheet-grid-solid' : '@ishibashi0112/spreadsheet-grid';
+  const data = solid ? 'rows={rows()} columns={columns}' : 'rows={rows} columns={columns}';
+  const cell = solid ? '(ctx) => <Owner id={ctx.value} />' : '({ value }) => <Owner id={value} />';
+  const say = lang === 'en'
+    ? { column: 'A column', grid: 'The grid', instead: 'Instead of style.css', mine: 'Your own CSS', owner: 'Owner' }
+    : { column: '列', grid: '表', instead: 'style.css の代わりに読み込む', mine: '自分の CSS', owner: '担当' };
+  return {
+    standard: `import '${pkg}/style.css';
+
+<SpreadsheetGrid ${data} />`,
+    parts: `// ${say.column}
+{ key: 'owner', title: '${say.owner}', width: 160,
+  renderCell: ${cell} }
+
+// ${say.grid}
+<SpreadsheetGrid ${data}
+  renderMenu={(ctx) => <MyMenu ctx={ctx} />}
+  renderCalendar={(ctx) => <MyCalendar ctx={ctx} />} />`,
+    bare: `// ${say.instead}
+import '${pkg}/style.base.css';
+
+<SpreadsheetGrid ${data} />`,
+    own: `import '${pkg}/style.base.css';
+import './my-grid.css'; // ${say.mine}
+
+<SpreadsheetGrid ${data}
+  className="my-grid"
+  renderMenu={(ctx) => <MyMenu ctx={ctx} />}
+  renderCalendar={(ctx) => <MyCalendar ctx={ctx} />} />`,
+  };
+}
+
+function lookCodeBlocks(lang: Lang) {
+  const react = lookCode(lang, 'react');
+  const solid = lookCode(lang, 'solid');
+  const blocks = (mode: LookMode) => ({
+    react: <ServerCodeBlock lang="tsx" code={react[mode]} />,
+    solid: <ServerCodeBlock lang="tsx" code={solid[mode]} />,
+  });
+  return { standard: blocks('standard'), parts: blocks('parts'), bare: blocks('bare'), own: blocks('own') };
+}
+
 export function HomePage({ lang }: { lang: Lang }) {
   const text = TEXT[lang];
   return (
@@ -401,6 +515,37 @@ export function HomePage({ lang }: { lang: Lang }) {
               </Link>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* 追加(2026-12-31): 見た目なし(unstyled)と部品の差し替え。設計で大事にしている強みなので、大きさの案内より前に置く。 */}
+      <LookParts lang={lang} code={lookCodeBlocks(lang)} />
+
+      {/* 追加(2026-12-31): アクセシビリティ。見た目を変えても残ることなので、すぐ上の区画に続けて置く。 */}
+      <section className="border-t" aria-labelledby="access-heading">
+        <div className="mx-auto w-full max-w-6xl px-6 py-10">
+          <h2 id="access-heading" className="text-lg font-semibold">
+            {text.accessHeading}
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm text-fd-muted-foreground">{text.accessLead}</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {ACCESSIBILITY.map((item) => (
+              <Link
+                key={item.kicker}
+                href={withLang(lang, item.href[lang])}
+                className="group rounded-xl border border-fd-border p-4 transition-colors hover:bg-fd-accent"
+              >
+                <p className="text-[10px] font-bold tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
+                  {item.kicker}
+                </p>
+                <p className="mt-1 text-sm font-semibold group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+                  {item.title[lang]}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-fd-muted-foreground">{item.body[lang]}</p>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-fd-muted-foreground">{text.accessNote}</p>
         </div>
       </section>
 

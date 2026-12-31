@@ -37,9 +37,9 @@ import '@ishibashi0112/spreadsheet-grid-solid/style.css'
 
 | 作り方 | import するもの | 最初に読む JS(gzip) | 向いているとき |
 | --- | --- | --- | --- |
-| 全部入り | `@ishibashi0112/spreadsheet-grid-solid` の `SpreadsheetGrid` | 約 348KB | 特に理由が無いとき。機能が最初からそろっていて、表がすぐ出る([全部入りが向くとき](/docs/guides/lazy#全部入りが向くとき)) |
-| [使う機能だけを後から読む](/docs/guides/lazy) | `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` | 約 184KB から | 公開サイトなどで、最初の読み込みを軽くしたいとき。書き方は変わらない |
-| [必要な機能だけを組み込む](/docs/guides/lite) | `@ishibashi0112/spreadsheet-grid-solid` の `createSpreadsheetGrid` | 約 154KB から | 使う機能が決まっていて、いちばん小さくしたいとき |
+| 全部入り | `@ishibashi0112/spreadsheet-grid-solid` の `SpreadsheetGrid` | 約 358KB | 特に理由が無いとき。機能が最初からそろっていて、表がすぐ出る([全部入りが向くとき](/docs/guides/lazy#全部入りが向くとき)) |
+| [使う機能だけを後から読む](/docs/guides/lazy) | `@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` | 約 189KB から | 公開サイトなどで、最初の読み込みを軽くしたいとき。書き方は変わらない |
+| [必要な機能だけを組み込む](/docs/guides/lite) | `@ishibashi0112/spreadsheet-grid-solid` の `createSpreadsheetGrid` | 約 158KB から | 使う機能が決まっていて、いちばん小さくしたいとき |
 
 すでにアプリで使っている作り方があれば、それに合わせてください。`/lazy` とほかの 2 つを混ぜると、共通の部分が二重に入ります。
 
@@ -59,6 +59,17 @@ TypeScript は 5.8 以上で、`moduleResolution` は `bundler` / `nodenext`、`
 import { preloadGridPopups } from '@ishibashi0112/spreadsheet-grid-solid'
 
 void preloadGridPopups()
+```
+
+## AI エージェントに書かせるとき
+
+パッケージには AI 向けの短い手順書(Skill)を同梱しています。使っている AI に次の文を 1 回貼っておくと、以後はこの手順書を読んでから書くようになります。ほかの渡し方は [AI エージェントに書かせる](/docs/ai-assistants)にあります。
+
+```txt
+node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid/SKILL.md を読んでください。
+今後も SpreadsheetGrid のコードを書く前にこのファイルを読むように、
+このプロジェクトの AGENTS.md と CLAUDE.md のうち、すでにあるほうへ一文足してください
+(両方あれば両方へ、どちらも無ければ AGENTS.md を作る)。
 ```
 
 ## 次に読む

@@ -1,0 +1,87 @@
+/* トップの「見た目と部品」の見本。前半は差し替えた部品、後半は自分の見た目(style.base.css の上)。
+   部品の色は --ssg-accent(グリッドのアクセント色。ポップアップにも写る)に合わせる。 */
+:root {
+  --lk-mute: #5c5c5c;
+  --lk-track: #e5e5e5;
+  --lk-soft: #f3f4f6;
+  --lk-star: #c2700a;
+  --lk-star-off: #d4d4d4;
+  --lk-danger: #b91c1c;
+  --lk-on-accent: #fff;
+}
+:root.dark {
+  --lk-mute: #a3a3a3;
+  --lk-track: #404040;
+  --lk-soft: #2a2a2a;
+  --lk-star: #fbbf24;
+  --lk-star-off: #525252;
+  --lk-danger: #f87171;
+  --lk-on-accent: #111;
+}
+
+.lk-avatar { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; }
+.lk-owner { display: flex; align-items: center; gap: 8px; }
+.lk-stars button { padding: 0 2px; font-size: 17px; line-height: 1; color: var(--lk-star-off); cursor: pointer; }
+.lk-stars button[data-on='true'] { color: var(--lk-star); }
+.lk-progress { display: flex; align-items: center; gap: 8px; width: 100%; font-variant-numeric: tabular-nums; }
+.lk-progress > span { flex: 1; height: 7px; overflow: hidden; border-radius: 9px; background: var(--lk-track); }
+.lk-progress i { display: block; height: 100%; border-radius: 9px; background: var(--ssg-accent); }
+.lk-head { display: inline-flex; gap: 6px; }
+.lk-head i { font-style: normal; color: var(--ssg-accent); }
+
+.lk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; width: 100%; padding: 8px 12px; font-size: 14px; }
+.lk-bar span { font-size: 13px; color: var(--lk-mute); }
+.lk-bar button { margin-left: auto; padding: 5px 14px; border-radius: 8px; background: var(--ssg-accent); color: var(--lk-on-accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+
+.lk-option { display: flex; align-items: center; gap: 10px; width: 100%; line-height: 1.25; }
+.lk-option b, .lk-option small { display: block; }
+.lk-option small { opacity: 0.7; }
+.lk-option > i { margin-left: auto; font-style: normal; color: var(--ssg-accent); }
+
+.lk-calendar { width: 252px; padding: 6px; font-size: 14px; }
+.lk-calendar button { height: 32px; border-radius: 16px; cursor: pointer; }
+.lk-calendar button:hover { background: var(--lk-soft); }
+.lk-calendar button[aria-pressed='true'] { background: var(--ssg-accent); color: var(--lk-on-accent); }
+.lk-calendar-head { display: flex; justify-content: space-between; }
+.lk-calendar-head button { min-width: 32px; padding: 0 10px; }
+.lk-calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.lk-calendar-days [data-out='true'] { opacity: 0.5; }
+.lk-calendar-days [data-today='true'] { box-shadow: inset 0 0 0 1px var(--ssg-accent); }
+.lk-calendar-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+
+.lk-menu { display: grid; gap: 2px; min-width: 236px; font-size: 14px; }
+.lk-menu button { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; text-align: left; cursor: pointer; }
+.lk-menu button:hover, .lk-menu button:focus-visible { background: var(--lk-soft); }
+.lk-menu button:disabled { opacity: 0.45; cursor: default; }
+.lk-menu button[data-danger='true'] { color: var(--lk-danger); }
+.lk-menu kbd { margin-left: auto; font: inherit; font-size: 12px; opacity: 0.7; }
+.lk-menu-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 4px; }
+.lk-menu-quick button { flex-direction: column; gap: 0; background: var(--lk-soft); font-size: 12px; }
+.lk-menu-quick button span { font-size: 17px; }
+
+/* 自分の見た目。色はトークンで決め(選択・印・ポップアップにも写る)、線と角と文字はクラスで書く。 */
+.my-look {
+  --ssg-accent: #c2410c;
+  --ssg-selection-fill: rgb(194 65 12 / 0.1);
+  --ssg-grid-bg: #fff8f1;
+  --ssg-cell-bg: #fff8f1;
+  --ssg-header-bg: #ffe8d3;
+  --ssg-header-text: #7c2d12;
+  --ssg-row-hover-bg: #fff0e0;
+  border-radius: 18px;
+  background: #fff8f1;
+  font-size: 14px;
+}
+.my-look .ssg-header-row > .ssg-header-cell { font-weight: 700; }
+.my-look .ssg-body-cell { border-bottom: 1px dashed #f3cfae; }
+.dark .my-look {
+  --ssg-accent: #fb923c;
+  --ssg-selection-fill: rgb(251 146 60 / 0.15);
+  --ssg-grid-bg: #231a14;
+  --ssg-cell-bg: #231a14;
+  --ssg-header-bg: #3a281c;
+  --ssg-header-text: #fed7aa;
+  --ssg-row-hover-bg: #2e2119;
+  background: #231a14;
+}
+.dark .my-look .ssg-body-cell { border-bottom-color: #4d3626; }

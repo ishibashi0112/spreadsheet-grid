@@ -54,6 +54,8 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   // 追加(1.18.0 の見直し): 入力欄の説明 = キーの案内(aria-describedby。React 版と同じ)。
   const hintId = createUniqueId();
+  // 追加(2.12.0 / アクセシビリティ): ツールチップのうちメモのほかの文(cellInfo)も、入力欄の説明にします。
+  const infoId = createUniqueId();
   let panelElement: HTMLDivElement | undefined;
   onCleanup(() => {
     if (props.panelRef.current === panelElement) {
@@ -95,7 +97,7 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                         }}
                         class="ssg-note-editor-input"
                         aria-label={props.texts.noteEditorInput}
-                        aria-describedby={hintId}
+                        aria-describedby={target().cellInfo ? `${infoId} ${hintId}` : hintId}
                         rows={4}
                         // 初期値だけ(値は追わない。閉じるときにコントローラが入力欄から読む)。
                         value={untrack(() => target().original)}
@@ -188,6 +190,11 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                             {target().cellLabel}
                           </span>
                         </div>
+                        <Show when={target().cellInfo}>
+                          <div id={infoId} class="ssg-note-editor-info">
+                            {target().cellInfo}
+                          </div>
+                        </Show>
                         {input}
                         <div class="ssg-note-editor-actions">
                           <span id={hintId} class="ssg-note-editor-hint">
@@ -216,6 +223,11 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                   >
                     {customContent()}
                     {/* 入力欄の説明(キーの案内)は見えない文で残します。 */}
+                    <Show when={target().cellInfo}>
+                      <span id={infoId} class="ssg-visually-hidden">
+                        {target().cellInfo}
+                      </span>
+                    </Show>
                     <span id={hintId} class="ssg-visually-hidden">
                       {hintText()}
                     </span>

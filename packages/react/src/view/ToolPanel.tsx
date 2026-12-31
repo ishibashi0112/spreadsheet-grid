@@ -25,6 +25,11 @@ import { usePanelHeaderDrag } from '../hooks/usePanelHeaderDrag';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
+import {
+  canMovePanelAside,
+  movePanelAside,
+  movePanelByKey,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/panelHeaderDragController';
 import { getActiveElement } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 
 // 追加(UP-1): SegmentedControl の 1 セグメント分の表示情報です。
@@ -239,6 +244,21 @@ export function ToolPanel({
             );
           })}
         </div>
+        {/* 追加(2.12.0 / WCAG 2.5.7): ヘッダーを引かずに動かすボタン。 */}
+        {canMovePanelAside(layout) && (
+          <button
+            type="button"
+            onClick={() => movePanelAside(layout, onPanelMove)}
+            onKeyDown={(event) => movePanelByKey(event, layout, onPanelMove)}
+            aria-label={texts.toolPanelMove}
+            data-ssg-tooltip={texts.toolPanelMove}
+            className="ssg-toolpanel-move"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4 4 1 7l3 3M10 4l3 3-3 3M1.5 7h11" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           onClick={onRequestClose}

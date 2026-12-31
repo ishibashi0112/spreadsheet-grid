@@ -118,7 +118,15 @@ export function FillHandleDemo() {
         rowKeyGetter={(row) => row.id}
         height={360}
         fillHandle
+        // 引かずに埋める項目「連続データで埋める」「コピーで埋める」も右クリックで出す。
+        enableContextMenu="standard"
       />
+      <p className="text-sm text-fd-muted-foreground">
+        {t(
+          '引かずに埋めるとき: 元の値と下の空のセルを一緒に選んで右クリック(または Shift+F10)し、「連続データで埋める」「コピーで埋める」を選ぶ',
+          'Without dragging: select the original values together with the empty cells below, right-click (or press Shift+F10), and choose “Fill series” / “Fill by copying”',
+        )}
+      </p>
     </div>
   );
 }

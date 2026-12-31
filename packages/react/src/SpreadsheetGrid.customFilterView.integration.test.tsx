@@ -189,14 +189,14 @@ describe('列の自前のフィルター画面: 打ちかけ', () => {
     expect(input.value).toBe('300');
     expect(shown()).toBe(4);
     act(() => {
-      fireEvent.pointerDown(button('適用'), { button: 0 });
+      fireEvent.click(button('適用'));
     });
     expect(shown()).toBe(2);
     expect(panel()).toBeNull();
     await open('price');
     expect(ctx?.draft).toEqual({ min: 300 });
     act(() => {
-      fireEvent.pointerDown(button('クリア'), { button: 0 });
+      fireEvent.click(button('クリア'));
     });
     expect(shown()).toBe(4);
     expect(panel()).toBeNull();
@@ -382,7 +382,7 @@ describe('列の自前のフィルター画面: 見直しで直したもの', ()
     expect(document.activeElement).toBe(input);
     act(() => {
       input.value = '300';
-      fireEvent.pointerDown(button('適用'), { button: 0 });
+      fireEvent.click(button('適用'));
     });
     expect(shown()).toBe(2);
     expect(panel()).toBeNull();

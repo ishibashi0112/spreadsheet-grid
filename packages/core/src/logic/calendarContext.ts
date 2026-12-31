@@ -143,6 +143,12 @@ export const formatCalendarTitle = (
       ? formatLocaleText(texts.calendarYear, { year })
       : `${yearGridStart(year)} – ${yearGridStart(year) + 11}`;
 
+// 日のマスの読み上げの名前(「2026年12月1日」)。見えている日の数をそのまま含むので、音声入力でも押せます(WCAG 2.5.3)。
+export const calendarDayLabel = (key: string, day: number, calendarDay: CalendarLocaleTexts['calendarDay']): string => {
+  const [year, month] = key.split('-');
+  return formatLocaleText(calendarDay, { year: Number(year), month: Number(month), day });
+};
+
 export const buildCalendarDays = (
   year: number,
   monthIndex: number,
@@ -150,17 +156,14 @@ export const buildCalendarDays = (
   todayKey: string,
   calendarDay: CalendarLocaleTexts['calendarDay'],
 ): GridCalendarDay[] =>
-  buildCalendarDayCells(year, monthIndex).map((cell) => {
-    const [cellYear, cellMonth] = cell.key.split('-');
-    return {
-      key: cell.key,
-      day: cell.day,
-      inMonth: cell.inCurrentMonth,
-      today: cell.key === todayKey,
-      selected: cell.key === selected,
-      label: formatLocaleText(calendarDay, { year: Number(cellYear), month: Number(cellMonth), day: cell.day }),
-    };
-  });
+  buildCalendarDayCells(year, monthIndex).map((cell) => ({
+    key: cell.key,
+    day: cell.day,
+    inMonth: cell.inCurrentMonth,
+    today: cell.key === todayKey,
+    selected: cell.key === selected,
+    label: calendarDayLabel(cell.key, cell.day, calendarDay),
+  }));
 
 export const buildCalendarContext = (input: CalendarContextInput): GridCalendarContext => {
   const { view, year, monthIndex, selected, todayKey, texts, previous } = input;

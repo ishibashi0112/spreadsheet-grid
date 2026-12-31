@@ -103,6 +103,11 @@ const serialize = (node: Node, depth: number, ids: IdMap, lines: string[]): void
     }
     flushText();
     const element = child as Element;
+    // 読み上げだけの領域(core controllers/liveAnnouncer)は、変化から時間を置いて足すので DOM としては比べない。読む文は
+    //   keyboardMoves / popups / viewChangeAnnouncement のテストで比べる。
+    if (element.hasAttribute('data-ssg-announcer')) {
+      continue;
+    }
     const tag = element.tagName.toLowerCase();
     const attributes = normalizeAttributes(element, ids);
     lines.push(`${indent}<${tag}${attributes ? ` ${attributes}` : ''}>`);

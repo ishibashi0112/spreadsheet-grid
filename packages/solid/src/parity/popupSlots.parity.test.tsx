@@ -226,6 +226,7 @@ const openFilterCalendar = async (ctx: ParityContext) => {
       throw new Error(`[${ctx.framework}] 開始日のカレンダーのボタンがありません`);
     }
     fireEvent.pointerDown(button, pointer);
+    fireEvent.click(button);
   });
 };
 
@@ -294,7 +295,7 @@ describe('React 版と同じポップアップの差し替え口', () => {
         expect(document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day .my-day-inner')).toHaveLength(42);
         await press(ctx, 'ArrowDown');
         ctx.snapshot('↓ で前の日');
-        await clickIn(ctx, '.ssg-date-editor-popover .ssg-dp-day', (element) => element.getAttribute('aria-label') === '2026-12-25');
+        await clickIn(ctx, '.ssg-date-editor-popover .ssg-dp-day', (element) => element.getAttribute('data-ssg-date') === '2026-12-25');
         logRow(ctx, '25 日を押した後');
         expect(rowAt(ctx, 0).day).toBe('2026-12-25');
       },
@@ -435,7 +436,7 @@ describe('React 版と同じポップアップの差し替え口', () => {
         ctx.snapshot('12 月へ戻る');
         expect(document.querySelector('.ssg-date-editor-standard')).toBeNull();
         await clickIn(ctx, '.my-prev');
-        await clickIn(ctx, '.ssg-dp-day', (element) => element.getAttribute('aria-label') === '2026-11-20');
+        await clickIn(ctx, '.ssg-dp-day', (element) => element.getAttribute('data-ssg-date') === '2026-11-20');
         expect(rowAt(ctx, 0).day).toBe('2026-11-20');
       },
     });

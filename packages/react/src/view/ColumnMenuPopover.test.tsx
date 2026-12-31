@@ -24,12 +24,21 @@ afterEach(() => {
 });
 
 const noop = () => {};
+// 「列の幅…」の欄の props(2.12.0。ここの場面では開かない)。
+const widthProps = {
+  isWidthOpen: false,
+  columnWidth: 100,
+  columnWidthLimits: { min: 60, max: 400 },
+  onOpenColumnWidth: noop,
+  onColumnWidthChange: noop,
+};
 
 describe('ColumnMenuPopover の menuItem スロット', () => {
   // 修正(audit V-15): 「列のリセット」だけ menuItem スロットが付いていなかった。
   it.each([true, false])('ルートの全項目に menuItem の className / style が付く(canResetColumns=%s)', (canResetColumns) => {
     render(
       <ColumnMenuPopover
+        {...widthProps}
         isOpen
         slots={{ menuItem: { className: 'my-item', style: { letterSpacing: '1px' } } }}
         title="列 A"
@@ -69,6 +78,7 @@ describe('ColumnMenuPopover の menuItem スロット', () => {
 
 describe('ColumnMenuPopover のツールパネルを開く項目(差し込み式 段階 3)', () => {
   const baseProps = (): ComponentProps<typeof ColumnMenuPopover> => ({
+    ...widthProps,
     isOpen: true,
     title: '列 A',
     columnKey: 'a',
@@ -127,6 +137,7 @@ describe('ColumnMenuPopover のツールパネルを開く項目(差し込み式
 // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-31): 「列の固定」の小メニューをタッチ・クリック・キーボードで開ける。
 describe('「列の固定」の小メニュー(AP-31)', () => {
   const props = (): ComponentProps<typeof ColumnMenuPopover> => ({
+    ...widthProps,
     isOpen: true,
     title: '列 A',
     columnKey: 'a',

@@ -1,7 +1,12 @@
 // 追加(非依存化 ③-4): panelHeaderDragController のテストです(React 非依存で直接呼ぶ)。
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { createPanelHeaderDragController } from './panelHeaderDragController';
+import {
+  canMovePanelAside,
+  createPanelHeaderDragController,
+  movePanelAside,
+  movePanelByKey,
+} from './panelHeaderDragController';
 
 const pointerDown = (overrides: Partial<{
   button: number;
@@ -73,5 +78,38 @@ describe('panelHeaderDragController', () => {
     expect(onMove).not.toHaveBeenCalled();
     // 二重 dispose は無害。
     controller.dispose();
+  });
+});
+
+describe('引かずにパネルを動かすボタン(2.12.0 / WCAG 2.1.1・2.5.7)', () => {
+  const layout = { top: 100, left: 600, width: 360 };
+
+  it('押すと画面の反対側へ動かし、余りの無い画面ではボタンを出さない', () => {
+    window.innerWidth = 1024;
+    const onMove = vi.fn();
+    movePanelAside(layout, onMove);
+    expect(onMove).toHaveBeenLastCalledWith(100, 0);
+    movePanelAside({ ...layout, left: 8 }, onMove);
+    expect(onMove).toHaveBeenLastCalledWith(100, 1024);
+    expect(canMovePanelAside(layout)).toBe(true);
+    window.innerWidth = 390;
+    expect(canMovePanelAside(layout)).toBe(false);
+    window.innerWidth = 1024;
+  });
+
+  it('矢印キーで 40px ずつ動かし、ほかのキーと修飾キーは見ない', () => {
+    const onMove = vi.fn();
+    const press = (key: string, shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', { key, shiftKey, cancelable: true });
+      movePanelByKey(event, layout, onMove);
+      return event.defaultPrevented;
+    };
+    expect(press('ArrowLeft')).toBe(true);
+    expect(onMove).toHaveBeenLastCalledWith(100, 560);
+    expect(press('ArrowDown')).toBe(true);
+    expect(onMove).toHaveBeenLastCalledWith(140, 600);
+    expect(press('ArrowDown', true)).toBe(false);
+    expect(press('Enter')).toBe(false);
+    expect(onMove).toHaveBeenCalledTimes(2);
   });
 });

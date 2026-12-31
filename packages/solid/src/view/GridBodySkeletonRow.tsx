@@ -6,6 +6,11 @@
 //   行の要素はシェルの keyed の For で `__ssg_skeleton__:<位置>` のキー(データ行のキーと名前空間を分ける)。
 //   追加(1.15.0 / loading): 行がまだ 1 行も無い読み込み中(loading)の骨組みにも使う(placeholder。行ではないので読み上げず、
 //   行番号も出さず、押しても何もしない。この部品は本体で読み込む = serverSide の機能が無い構成でも描ける。React 版と同じ)。
+import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { For, Show } from 'solid-js';
 import type { CellCoord } from '@ishibashi0112/spreadsheet-grid-core';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
@@ -23,6 +28,8 @@ type GridBodySkeletonRowProps<T extends object> = {
   rowHeight: number;
   // aria-rowindex に足す数(上の固定行の数)。
   ariaRowOffset: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   rowHeaderWidth: number;
   entries: readonly PaneColumnEntry<T>[];
   isRowHovered: boolean;
@@ -44,6 +51,7 @@ type GridBodySkeletonRowProps<T extends object> = {
 const SKELETON_BAR_WIDTHS = ['62%', '46%', '78%', '54%'] as const;
 
 export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRowProps<T>) {
+  const ariaRowIndex = () => props.rowIndex + 2 + props.ariaRowOffset;
   return (
     <div
       data-pane={props.pane}
@@ -51,9 +59,15 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
       data-skeleton-row=""
       // 変更(1.15.0 / loading): 行が無い読み込み中の骨組みは読み上げない(表の aria-busy で読み込み中を伝える)。
       role={props.placeholder ? undefined : 'row'}
-      aria-rowindex={props.placeholder ? undefined : props.rowIndex + 2 + props.ariaRowOffset}
+      aria-rowindex={props.placeholder ? undefined : ariaRowIndex()}
+      // 追加(アクセシビリティ N-2): 中央の行が、左固定・中央・右固定のセルを 1 つの行として持つ。
+      aria-owns={props.placeholder ? undefined : resolvePaneRowOwns(props.ariaStitch, props.pane, ariaRowIndex(), props.entries)}
       aria-busy={props.placeholder ? undefined : 'true'}
-      aria-hidden={props.placeholder ? 'true' : undefined}
+      aria-hidden={
+        props.placeholder || (!props.ownsRowHeader && props.entries.length === 0 && props.pane !== 'center')
+          ? 'true'
+          : undefined
+      }
       class={['ssg-body-row', { 'ssg-body-row--placeholder': props.placeholder === true }, props.slots.bodyRow?.className]}
       style={{
         ...props.slots.bodyRow?.style,
@@ -63,8 +77,10 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
     >
       <Show when={props.ownsRowHeader}>
         <div
-          role={props.placeholder ? undefined : 'rowheader'}
+          // 変更(アクセシビリティ): 行番号の代わりにチェックボックスを出す骨組みは文字が無いので、行見出しにしない。
+          role={props.placeholder ? undefined : props.showRowCheckbox ? 'gridcell' : 'rowheader'}
           aria-colindex={props.placeholder ? undefined : 1}
+          id={props.placeholder ? undefined : resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), 1)}
           onPointerDown={(event) => props.onRowHeaderPointerDown(props.rowIndex, event)}
           onPointerEnter={(event) => props.onRowHeaderPointerEnter(props.rowIndex, event)}
           onPointerLeave={() => props.onRowHeaderPointerLeave(props.rowIndex)}
@@ -99,6 +115,11 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
             <div
               role={props.placeholder ? undefined : 'gridcell'}
               aria-colindex={props.placeholder ? undefined : entry().logicalIndex + 2}
+              id={
+                props.placeholder
+                  ? undefined
+                  : resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), entry().logicalIndex + 2)
+              }
               class={[
                 'ssg-body-cell',
                 { 'ssg-body-cell--row-hovered': props.isRowHovered },

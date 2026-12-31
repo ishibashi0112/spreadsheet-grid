@@ -73,8 +73,8 @@ const dtEditor = (page) =>
             visible: getComputedStyle(popover).visibility !== 'hidden',
             rect: rect(popover),
             title: popover.querySelector('.ssg-dp-nav-title')?.textContent ?? null,
-            selectedDay: popover.querySelector('.ssg-dp-day--selected')?.getAttribute('aria-label') ?? null,
-            pressed: popover.querySelector('.ssg-dp-day[aria-pressed="true"]')?.getAttribute('aria-label') ?? null,
+            selectedDay: popover.querySelector('.ssg-dp-day--selected')?.getAttribute('data-ssg-date') ?? null,
+            pressed: popover.querySelector('.ssg-dp-day[aria-pressed="true"]')?.getAttribute('data-ssg-date') ?? null,
             cells: popover.querySelectorAll('.ssg-dp-cell').length,
             timeInput: timeInput ? timeInput.value : null,
             setsize: options[0]?.getAttribute('aria-setsize') ?? null,
@@ -130,7 +130,7 @@ const chipsOf = (page, rowIndex, key) =>
 const clickInPopover = async (page, selector, text) => {
   const point = await page.evaluate(
     async ({ selector, text }) => {
-      const find = () => [...document.querySelectorAll(selector)].find((candidate) => text === undefined || candidate.textContent === text || candidate.getAttribute('aria-label') === text);
+      const find = () => [...document.querySelectorAll(selector)].find((candidate) => text === undefined || candidate.textContent === text || candidate.getAttribute('aria-label') === text || candidate.getAttribute('data-ssg-date') === text);
       const found = find();
       if (!found) return null;
       found.scrollIntoView({ block: 'nearest' });

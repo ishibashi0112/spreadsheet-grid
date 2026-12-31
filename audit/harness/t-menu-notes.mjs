@@ -162,11 +162,11 @@ const useStandardMenu = (page) =>
   check(
     'メニュー: 標準の項目の並び(切り取り〜降順で並び替え。メモの機能を使わない表はメモを出さない)',
     JSON.stringify(m?.labels) ===
-      JSON.stringify(['切り取り', 'コピー', '貼り付け', '上に行を挿入', '下に行を挿入', '行を削除', '内容を消す', '「item-000003」で絞り込む', '昇順で並び替え', '降順で並び替え']),
+      JSON.stringify(['切り取り', 'コピー', '貼り付け', '上に行を挿入', '下に行を挿入', '行を削除', '内容を消す', 'ここから範囲を選ぶ', '「item-000003」で絞り込む', '昇順で並び替え', '降順で並び替え']),
     m?.labels,
   );
   const seps = m?.entries.filter((e) => e.sep).length;
-  check('メニュー: 区切りは 2 つ(メモの項目が無い所の続いた区切りは詰める)', seps === 2, m?.entries.map((e) => (e.sep ? '|' : e.label)));
+  check('メニュー: 区切りは 3 つ(メモの項目が無い所の続いた区切りは詰める)', seps === 3, m?.entries.map((e) => (e.sep ? '|' : e.label)));
   const byLabel = (label) => m?.entries.find((e) => e.label === label);
   check(
     'メニュー: キーの表示は Ctrl+X / Ctrl+C / Ctrl+V / Delete(読み上げの名前に入れない aria-hidden と aria-keyshortcuts)',
@@ -380,7 +380,7 @@ const useStandardMenu = (page) =>
   await waitIdle(page, 150);
   await rightClick(page, 1, 'name');
   const mro = await menu(page);
-  check('読み取り専用: コピー・絞り込み・並び替えだけ', JSON.stringify(mro?.labels) === JSON.stringify(['コピー', '「item-000002」で絞り込む', '昇順で並び替え', '降順で並び替え']), mro?.labels);
+  check('読み取り専用: コピー・絞り込み・並び替えだけ', JSON.stringify(mro?.labels) === JSON.stringify(['コピー', 'ここから範囲を選ぶ', '「item-000002」で絞り込む', '昇順で並び替え', '降順で並び替え']), mro?.labels);
   await closeMenu(page);
   await page.evaluate(() => window.__setProps({ readOnly: false, loading: true }));
   await waitIdle(page, 150);

@@ -363,12 +363,78 @@ describe('pointerInteractionsController', () => {
     controller.dispose();
   });
 
+  it('見出しの Shift+クリックと行のチェックは、押した所の外で離すと何もしない(WCAG 2.5.2)', () => {
+    const controller = createPointerInteractionsController<Row>();
+    const onGutterRowSelect = vi.fn();
+    const onGutterRowSelectDrag = vi.fn();
+    const keys = ['a', 'b', 'c'];
+    const args = makeArgs({
+      enableRowSelection: true,
+      onGutterRowSelect,
+      onGutterRowSelectDrag,
+      resolveGutterRowKey: (row) => keys[row],
+    });
+    controller.update(args);
+    const make = (className: string) => {
+      const element = document.createElement('div');
+      element.className = className;
+      element.append(document.createElement('span'));
+      document.body.append(element);
+      return element;
+    };
+    const header = make('ssg-header-cell');
+    const gutter = make('ssg-row-header-cell');
+    const other = make('ssg-body-cell');
+    const release = (target: Element | null, type = 'pointerup') =>
+      (target ?? window).dispatchEvent(new PointerEvent(type, { pointerId: 1, bubbles: true, composed: true }));
+
+    controller.handleColumnHeaderPointerDown(1, pointerEvent({ shiftKey: true, target: header.firstChild }));
+    release(other);
+    expect(args.actions.some((action) => action.type === 'sort/set')).toBe(false);
+
+    const press = (row: number) => controller.handleRowHeaderPointerDown(row, pointerEvent({ target: gutter.firstChild }));
+    press(0);
+    expect(onGutterRowSelect).not.toHaveBeenCalled();
+    release(other);
+    press(0);
+    release(gutter, 'pointercancel');
+    release(gutter);
+    expect(onGutterRowSelect).not.toHaveBeenCalled();
+
+    // 押している間に別の行に入れ替わったら、離しても何もしない。
+    press(0);
+    keys.unshift('z');
+    release(gutter);
+    expect(onGutterRowSelect).not.toHaveBeenCalled();
+
+    press(0);
+    release(gutter.firstElementChild);
+    expect(onGutterRowSelect.mock.calls).toEqual([[0, { shiftKey: false }]]);
+
+    // 引いてほかの行へ移ったら、押した行から始まる(同じ行へ入り直しただけでは始まらない)。離しても二度は効かない。
+    onGutterRowSelect.mockClear();
+    press(1);
+    controller.handleRowHeaderPointerEnter(1, pointerEvent());
+    expect(onGutterRowSelect).not.toHaveBeenCalled();
+    controller.handleRowHeaderPointerEnter(2, pointerEvent());
+    expect(onGutterRowSelect.mock.calls).toEqual([[1, { shiftKey: false }]]);
+    expect(onGutterRowSelectDrag.mock.calls).toEqual([[2]]);
+    release(gutter);
+    expect(onGutterRowSelect).toHaveBeenCalledTimes(1);
+    [header, gutter, other].forEach((element) => element.remove());
+    controller.dispose();
+  });
+
   it('列ヘッダーの Shift+クリックは複数ソートをトグルする', () => {
     const controller = createPointerInteractionsController<Row>();
     const args = makeArgs();
     controller.update(args);
+    // 2.12.0 から、押しただけでは並べ替えず、離したときに効かせます(WCAG 2.5.2)。
+    const sorts = () => args.actions.filter((action) => action.type.startsWith('sort/'));
     controller.handleColumnHeaderPointerDown(1, pointerEvent({ shiftKey: true }));
-    expect(args.actions).toEqual([
+    expect(sorts()).toEqual([]);
+    firePointerUp({ pointerId: 1 });
+    expect(sorts()).toEqual([
       { type: 'sort/set', entries: [{ columnKey: 'name', direction: 'asc' }] },
     ]);
 
@@ -382,7 +448,8 @@ describe('pointerInteractionsController', () => {
       },
     });
     controller.handleColumnHeaderPointerDown(1, pointerEvent({ shiftKey: true }));
-    expect(args.actions).toEqual([
+    firePointerUp({ pointerId: 1 });
+    expect(sorts()).toEqual([
       { type: 'sort/set', entries: [{ columnKey: 'name', direction: 'desc' }] },
     ]);
     args.actions.length = 0;

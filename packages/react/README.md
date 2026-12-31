@@ -56,7 +56,7 @@ More runnable examples (server-side row model, Astryx) are in [`examples/`](http
 
 Unless you have a reason not to, use the all-in-one `SpreadsheetGrid`. Switch to `/lazy` when you want a lighter first load (on a public site, for example), and to `/lite` when you know which features you use and want the smallest bundle. All three take the same props ([how to choose](https://spreadsheet-grid.dev/en/docs/guides/lazy#when-the-full-build-fits)).
 
-`SpreadsheetGrid` includes every feature (about 320KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 142KB with no features, about 176KB with the `standardFeatures` preset).
+`SpreadsheetGrid` includes every feature (about 329KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 146KB with no features, about 182KB with the `standardFeatures` preset).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -70,7 +70,7 @@ Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of fe
 
 ## Load only what you use: `/lazy` (2.1.0+)
 
-`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). The table appears after about 169KB of JS instead of about 320KB; the 9 features that work without a prop (column filters, the column menu and so on) load in the background after that, for about 206KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from the `/lazy` entry takes the same props, `ref` handle and types as the all-in-one, and loads only the code of the features its props use (change the import line: `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'`). The table appears after about 173KB of JS instead of about 329KB; the 9 features that work without a prop (column filters, the column menu and so on) load in the background after that, for about 213KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Natural-language filtering: `/ai` (0.57.0+)
 
@@ -95,13 +95,13 @@ Everything below ships inside the npm package, so it is available offline (for e
 | Docs in English and Japanese (the guides are being translated into English), guides with live demos, playground, theme builder | [spreadsheet-grid.dev/en](https://spreadsheet-grid.dev/en) |
 | Design notes, changelog | [GitHub README](https://github.com/ishibashi0112/spreadsheet-grid#readme) / [CHANGELOG.md](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) |
 
-## Using with AI coding assistants
+## Using with AI coding agents
 
-This library is new, so AI coding assistants rarely know its API and tend to guess from other grids. Point them at the docs:
+This library is new, so AI coding agents rarely know its API and tend to guess from other grids. Point them at the docs:
 
-- **Skill.** The package ships an [Agent Skill](https://agentskills.io) at `skills/spreadsheet-grid/SKILL.md` (0.57.0+): a short guide with the rules below and where to look in `API_REFERENCE.md`. Tools that read `SKILL.md` (Claude Code, Cursor, Codex, GitHub Copilot and others) use it once it is in their skills folder. Install it from GitHub with `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid`, or copy the folder from `node_modules` (for Claude Code, into `.claude/skills/`).
+- **Skill.** The package ships an [Agent Skill](https://agentskills.io) at `skills/spreadsheet-grid/SKILL.md` (0.57.0+): a short guide with the rules below and where to look in `API_REFERENCE.md`. Tools that read `SKILL.md`, such as Claude Code, Codex, Grok Build (formerly Cursor) and GitHub Copilot, use it once it is in their skills folder. Install it from GitHub with `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid`, or copy the folder from `node_modules` (for Claude Code, into `.claude/skills/`).
 - **One line for `AGENTS.md` / `CLAUDE.md`:** "Before writing grid code, read `node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md` and use only the props and methods it lists."
-- **Docs for LLMs:** [llms.txt](https://spreadsheet-grid.dev/en/llms.txt) lists every docs page (add `.md` to a page URL to get its Markdown), and [llms-full.txt](https://spreadsheet-grid.dev/en/llms-full.txt) has all pages in one (large) file. Each docs page also has "Copy Markdown" and "Open" (in ChatGPT / Claude / Cursor).
+- **Docs for LLMs:** [llms.txt](https://spreadsheet-grid.dev/en/llms.txt) lists every docs page (add `.md` to a page URL to get its Markdown), and [llms-full.txt](https://spreadsheet-grid.dev/en/llms-full.txt) has all pages in one (large) file. Each docs page also has "Copy Markdown" and "Open" (in ChatGPT / Claude / Grok Build, formerly Cursor).
 
 ## Rules that are easy to get wrong
 
@@ -147,7 +147,7 @@ Astryx / Mantine / HeroUI v3 / shadcn/ui の中で使うときは、`style.css` 
 
 特に理由が無ければ、全部入りの `SpreadsheetGrid` を使ってください。公開サイトなどで最初の読み込みを軽くしたいときは `/lazy`、使う機能が決まっていていちばん小さくしたいときは `/lite` にします。props は 3 つとも同じです([選び方](https://spreadsheet-grid.dev/docs/guides/lazy#全部入りが向くとき))。
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 320KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 142KB、プリセット `standardFeatures` で約 176KB)。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 329KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 146KB、プリセット `standardFeatures` で約 182KB)。
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -161,7 +161,7 @@ props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡し�
 
 ### 使う機能だけを後から読む: `/lazy`(2.1.0 から)
 
-`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。表が出るまでに読む JS は、約 320KB から約 169KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)は、表を出した後に裏で読みます(合わせて約 206KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`/lazy` の入口の `SpreadsheetGrid` は、全部入りと同じ props・`ref` ハンドル・型のまま、props が使う機能のコードだけを読み込みます(import の行を `import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy'` に書き換えるだけ)。表が出るまでに読む JS は、約 329KB から約 173KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)は、表を出した後に裏で読みます(合わせて約 213KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### ことばで絞り込み: `/ai`(0.57.0 から)
 
@@ -184,13 +184,13 @@ npm パッケージに同梱されているため、オフライン(`node_module
 | ライブデモ付きのガイド / プレイグラウンド / テーマビルダー | [spreadsheet-grid.dev](https://spreadsheet-grid.dev) |
 | 設計メモ / 変更履歴 | [GitHub の README](https://github.com/ishibashi0112/spreadsheet-grid#readme) / [CHANGELOG.md](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md) |
 
-### AI アシスタントで使うとき
+### AI エージェントに書かせるとき
 
-このライブラリは新しく、AI コーディングツールはまだ API をほとんど知りません。ほかのグリッドの書き方で推測しがちなので、資料を渡してください。
+このライブラリは新しく、AI エージェントはまだ API をほとんど知りません。ほかのグリッドの書き方で推測しがちなので、資料を渡してください。
 
-- **Skill。** パッケージに [Agent Skill](https://agentskills.io) を同梱しています(`skills/spreadsheet-grid/SKILL.md`。0.57.0 から)。下の間違えやすいルールと、`API_REFERENCE.md` のどこを読めばよいかをまとめた短い手順書です。`SKILL.md` を読むツール(Claude Code / Cursor / Codex / GitHub Copilot など)の Skill のフォルダへ置くと使われます。GitHub から `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid` で入れるか、`node_modules` からフォルダを写してください(Claude Code なら `.claude/skills/` へ)。
+- **Skill。** パッケージに [Agent Skill](https://agentskills.io) を同梱しています(`skills/spreadsheet-grid/SKILL.md`。0.57.0 から)。下の間違えやすいルールと、`API_REFERENCE.md` のどこを読めばよいかをまとめた短い手順書です。Claude Code・Codex・Grok Build(旧 Cursor)・GitHub Copilot など、`SKILL.md` を読むツールの Skill のフォルダへ置くと使われます。GitHub から `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid` で入れるか、`node_modules` からフォルダを写してください(Claude Code なら `.claude/skills/` へ)。
 - **`AGENTS.md` / `CLAUDE.md` に一文。** 「グリッドのコードを書く前に `node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md` を読み、そこにある props とメソッドだけを使う。」
-- **AI 向けの資料。** [llms.txt](https://spreadsheet-grid.dev/llms.txt) はドキュメントの全ページの目次(ページの URL の末尾に `.md` を付けると Markdown で読めます)、[llms-full.txt](https://spreadsheet-grid.dev/llms-full.txt) は全ページを 1 つにまとめたもの(大きい)です。ドキュメントの各ページの上にも「Copy Markdown」と「Open」(ChatGPT / Claude / Cursor で開く)があります。
+- **AI 向けの資料。** [llms.txt](https://spreadsheet-grid.dev/llms.txt) はドキュメントの全ページの目次(ページの URL の末尾に `.md` を付けると Markdown で読めます)、[llms-full.txt](https://spreadsheet-grid.dev/llms-full.txt) は全ページを 1 つにまとめたもの(大きい)です。ドキュメントの各ページの上にも「Copy Markdown」と「Open」(ChatGPT / Claude / Grok Build(旧 Cursor)で開く)があります。
 
 ### 間違えやすいルール
 

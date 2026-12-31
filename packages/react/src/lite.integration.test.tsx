@@ -79,6 +79,7 @@ describe('/lite の入口', () => {
     expect(menuButton).not.toBeNull();
     act(() => {
       fireEvent.pointerDown(menuButton as HTMLElement, { button: 0 });
+      fireEvent.click(menuButton as HTMLElement, { detail: 1 });
     });
     const labels = Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);
     expect(labels).toContain('フィルター…');

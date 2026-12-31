@@ -483,6 +483,33 @@ describe('fillHandleController: 書かなかった埋め(1.20.0 の見直し QA-
   });
 });
 
+describe('fillHandleController: 引かずに埋める(2.12.0)', () => {
+  it('選んだ範囲の空のセルを連続データで埋め、書いたセルの数を返す', () => {
+    const { args, applyRowsChange } = makeArgs();
+    const controller = createFillHandleController<Row>();
+    controller.update(args);
+    const selection = cellSelection(0, 0, 4, 0);
+    expect(controller.planSelectionFill(selection, null)).toEqual({ seriesAvailable: true, preview: { first: '3', second: '4' } });
+    expect(controller.fillSelection(selection, null, 'series')).toBe(3);
+    expect(applyRowsChange.mock.calls[0]?.[0].map((row) => row.no)).toEqual([1, 2, 3, 4, 5, null, null, null]);
+    // 種類を選んで埋めたので、埋め方を選び直すボタンは出さない(ドラッグの後と同じ形で出す)。
+    expect(controller.getSnapshot().status).toBe('filled');
+  });
+
+  it('コピーで埋める・埋められない範囲・編集中', () => {
+    const { args, applyRowsChange } = makeArgs();
+    const controller = createFillHandleController<Row>();
+    controller.update(args);
+    expect(controller.fillSelection(cellSelection(0, 0, 3, 0), null, 'copy')).toBe(2);
+    expect(applyRowsChange.mock.calls[0]?.[0].slice(0, 4).map((row) => row.no)).toEqual([1, 2, 1, 2]);
+    expect(controller.planSelectionFill(cellSelection(2, 0, 5, 0), null)).toBeNull();
+    expect(controller.fillSelection(cellSelection(2, 0, 5, 0), null, 'copy')).toBe(0);
+    controller.update({ ...args, editing: true });
+    expect(controller.planSelectionFill(cellSelection(0, 0, 3, 0), null)).toBeNull();
+    expect(applyRowsChange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('fillHandleController: serverSide', () => {
   it('applyServerSideCellEdits へ渡し、選び直しは行キーが同じときだけ上書きする', () => {
     const controller = createFillHandleController<Row>();

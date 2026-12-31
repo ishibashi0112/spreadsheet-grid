@@ -19,6 +19,12 @@ import {
 import { gridActions, type GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import {
+  resolveGridCellDomId,
+  resolveGridCellTextDomId,
+  resolveGridRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { isFromRenderHeaderControl } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextOptionalFeatures';
 import type { ColumnGroupHeaderRenderContext, GridColumnGroup, GridResolvedSlots } from '../model/gridTypes';
@@ -46,6 +52,10 @@ type GridColumnGroupHeaderProps = {
   entries: readonly GroupPaneEntry[];
   // 中央のペインで描いている列(横の仮想化)。グループの見出しはこれに重なるものだけ描きます。
   renderEntries?: readonly GroupPaneEntry[] | undefined;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
+  // 中央のペインだけ: 左右の固定ペインの列。中央に見出しの無い段でも、左右のどちらかにあれば行を描く(その行がセルを持つため)。
+  sideEntries?: readonly (readonly GroupPaneEntry[])[] | undefined;
   // 閉じているグループ(開閉できるグループのキー)。
   closedKeys: ReadonlySet<string> | undefined;
   selection: SelectionSnapshot;
@@ -108,12 +118,17 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
     const visible = all.filter((cell) => cell.start < to && cell.start + cell.size > from);
     return visible.length === all.length ? all : visible;
   }, { equals: sameFields });
+  const sideLevels = createMemo(
+    () => new Set(props.sideEntries?.flatMap((side) => resolveColumnGroupCells(tree(), side).map((cell) => cell.level))),
+  );
   const levels = createMemo(() => {
     const result: ColumnGroupCell[][] = Array.from({ length: tree().depth }, () => []);
     for (const cell of cells()) {
       result[cell.level]?.push(cell);
     }
-    return result.map((levelCells, level) => ({ level, cells: levelCells })).filter((entry) => entry.cells.length > 0);
+    return result
+      .map((levelCells, level) => ({ level, cells: levelCells }))
+      .filter((entry) => entry.cells.length > 0 || sideLevels().has(entry.level));
   }, { equals: sameFields });
   return (
     <div data-pane={props.pane} class="ssg-col-group-block" style={{ height: px(tree().depth * props.groupRowHeight) }}>
@@ -123,6 +138,11 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
           <div
             role="row"
             aria-rowindex={entry().level + 1}
+            aria-owns={
+              props.pane === 'center'
+                ? resolveGridRowOwns(props.ariaStitch, entry().level + 1, entry().cells.map((cell) => cell.firstColIndex + 2))
+                : undefined
+            }
             class="ssg-col-group-row"
             style={{ top: px(entry().level * props.groupRowHeight), height: px(props.groupRowHeight) }}
           >
@@ -153,6 +173,7 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
                     : { position: 'sticky', left: px(inset.left + 6) };
                 };
                 const title = () => group().title || group().key;
+                const cellDomId = () => resolveGridCellDomId(props.ariaStitch.gridDomId, cell().level + 1, cell().firstColIndex + 2);
                 // renderHeader へ渡す文脈は読んだときに引く形にする(幅や開閉が変わるたびに中身を作り直さないように)。
                 const context: ColumnGroupHeaderRenderContext = {
                   get group() {
@@ -174,6 +195,9 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
                 return (
                   <div
                     role="columnheader"
+                    id={cellDomId()}
+                    // 名前は見出しの文字だけ(開閉のボタンの名前を混ぜない。列見出しと同じ)。
+                    aria-labelledby={resolveGridCellTextDomId(cellDomId())}
                     aria-colindex={cell().firstColIndex + 2}
                     aria-colspan={cell().lastColIndex - cell().firstColIndex + 1}
                     data-ssg-col-group={group().key}
@@ -206,6 +230,7 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
                   >
                     <div class="ssg-col-group-label" style={labelStyle()}>
                       <span
+                        id={resolveGridCellTextDomId(cellDomId())}
                         class={['ssg-col-group-title', { 'ssg-col-group-title--custom': Boolean(definition().renderHeader) }]}
                         data-ssg-tooltip={definition().renderHeader ? undefined : title()}
                       >

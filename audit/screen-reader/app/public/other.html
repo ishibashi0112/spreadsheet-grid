@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>ほかの表(比べるため)</title>
+<script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
+</head>
+<body>
+<h1>ほかの表</h1>
+<button type="button">表の前のボタン</button>
+<div id="host" style="height:320px"></div>
+<button type="button">表の後のボタン</button>
+<script>
+// VoiceOver の End の動きが、ほかの表(AG Grid Community)でも起きるかを比べるためのページ。
+const words = [['りんご', '東京', '新規'], ['バナナ', '大阪', '出荷済み'], ['さくらんぼ', '名古屋', '完了'], ['ぶどう', '福岡', '保留']];
+agGrid.createGrid(document.getElementById('host'), {
+  columnDefs: ['品名', '届け先', '状態'].map((headerName, i) => ({ headerName, field: 'c' + i })),
+  rowData: words.map((line) => Object.fromEntries(line.map((text, i) => ['c' + i, text]))),
+});
+</script>
+</body>
+</html>

@@ -49,6 +49,7 @@ Reordering rows has the same displays too (`rowDragMotion`; see [row drag](/en/d
 ## Key points of the behavior
 
 - **When it's on** — the grip appears only when you pass `onColumnsChange` (otherwise column range selection and so on work as before).
+- **Moving without dragging** — `Alt+Shift+←` / `Alt+Shift+→` (`Option` on Mac) on the active cell, or "Move left" / "Move right" in the column menu (`⋮` / `Alt+↓`), moves the column one place. It doesn't cross the border between pinned and unpinned columns (change pinning with "Pin column" in the column menu). Since 2.12.0.
 - **Column groups** — with [column groups](/en/docs/guides/column-groups) (`columnGroups`), columns can move only within the same group. The handle on a group header moves the whole group (since 1.6.0).
 - **Columns excluded** — the auto group column, the detail toggle column and the row drag handle column are synthetic, so they have no grip.
 - **Dropping into a pinned pane** — releasing over the left or right pinned pane places the column at that position and pins it. With no pinned columns at all, a thin strip (32px) at the left or right edge of the grid is the drop target for the pinned pane.
