@@ -253,7 +253,13 @@ function handlePointerMoveOverTooltip(event: Event) {
   handlePointerOverOrFocusIn(event);
 }
 
+let watchingPointer = false;
+
 function stopWatchingPointer() {
+  if (!watchingPointer) {
+    return;
+  }
+  watchingPointer = false;
   window.removeEventListener('pointermove', handlePointerMoveOverTooltip, true);
 }
 
@@ -334,6 +340,7 @@ function handlePointerOutOrFocusOut(event: Event) {
     return;
   }
   if (event.type === 'pointerout' && isOverTooltip(event)) {
+    watchingPointer = true;
     window.addEventListener('pointermove', handlePointerMoveOverTooltip, true);
     return;
   }

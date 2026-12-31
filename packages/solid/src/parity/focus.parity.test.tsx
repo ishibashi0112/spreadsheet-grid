@@ -747,6 +747,7 @@ describe('日付のプリセットを押した後のフォーカス(S5-02)', () 
           if (chip) {
             fireEvent.pointerDown(chip, pointer);
             fireEvent.pointerUp(chip, pointer);
+            fireEvent.click(chip);
           }
         });
         if (document.activeElement !== chip) {

@@ -448,6 +448,7 @@ describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () 
         });
         await ctx.act(() => {
           fireEvent.pointerDown(inside(ctx, popover(ctx), '.ssg-filter-add-cond'), pointer);
+          fireEvent.click(inside(ctx, popover(ctx), '.ssg-filter-add-cond'));
         });
         ctx.log('足した後のフォーカス', (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? null);
         ctx.snapshot('2 つ目を足した');
@@ -457,6 +458,7 @@ describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () 
             throw new Error(`[${ctx.framework}] または がありません`);
           }
           fireEvent.pointerDown(or, pointer);
+          fireEvent.click(or);
         });
         const second = () => inside(ctx, popover(ctx), '.ssg-filter-second');
         await ctx.act(() => {
@@ -475,6 +477,7 @@ describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () 
         ctx.snapshot('開き直した');
         await ctx.act(() => {
           fireEvent.pointerDown(inside(ctx, popover(ctx), '.ssg-filter-second-remove'), pointer);
+          fireEvent.click(inside(ctx, popover(ctx), '.ssg-filter-second-remove'));
         });
         ctx.snapshot('2 つ目を消した');
         await ctx.act(() => {

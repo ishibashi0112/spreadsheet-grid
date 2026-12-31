@@ -226,6 +226,7 @@ const openFilterCalendar = async (ctx: ParityContext) => {
       throw new Error(`[${ctx.framework}] 開始日のカレンダーのボタンがありません`);
     }
     fireEvent.pointerDown(button, pointer);
+    fireEvent.click(button);
   });
 };
 
