@@ -178,6 +178,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
   let focusFrame2: number | null = null;
   // フォーカス予約の条件キー(旧 effect deps: openedFilterColumn / layout の top・left・width)。
   let lastFocusKey: string | null = null;
+  let lastFocusIdentity: string | null = null;
   // 追加(1.17.0 の実アプリの点検 HF3-02): 入れたい欄がまだ無い(大きな列の候補を集めている間など)のでパネルにフォーカスを
   //   置いた。欄が描かれたら、フォーカスがパネルのままなら欄へ移します。
   let focusFallbackPending = false;
@@ -532,6 +533,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     if (!state || !column || !layout) {
       cancelFocusFrames();
       lastFocusKey = null;
+      lastFocusIdentity = null;
       return;
     }
     // 追加(lazy-popups): パネルがまだ描画されていない間(ポップオーバー部品の遅延読み込み中)は予約しません。
@@ -539,6 +541,7 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     if (panelRef.current === null) {
       cancelFocusFrames();
       lastFocusKey = null;
+      lastFocusIdentity = null;
       return;
     }
     // 旧 useMemo の deps(columnKey / visibleColumns 参照 / filterType)と layout 座標で判定します。
@@ -551,8 +554,18 @@ export const createFilterPopoverController = <T extends object,>(): FilterPopove
     if (!visibleColumnsChanged && lastFocusKey === key) {
       return;
     }
+    // 追加(2.12.0 / アクセシビリティ、WCAG 2.4.3): 同じ列の画面のまま位置か列の定義だけが変わったときは、画面の中にある
+    //   フォーカスを動かしません(日付のプリセットを Enter で外すと欄が増えて画面の位置が変わり、フォーカスが最初の欄へ
+    //   移っていた。続けて押す・次の項目へ進むことができなかった)。
+    const identity = `${state.columnKey}|${state.filterType}`;
+    const sameScreen = lastFocusIdentity === identity;
     lastFocusKey = key;
+    lastFocusIdentity = identity;
     lastVisibleColumns = args?.visibleColumns ?? null;
+    const focused = getActiveElement(panelRef.current);
+    if (sameScreen && focused !== null && focused !== panelRef.current && panelRef.current.contains(focused)) {
+      return;
+    }
     cancelFocusFrames();
     stopFallbackWatch();
     // 変更(1.17.0 の実アプリの点検 HF3-02): 'auto' の列は推定した後の種類で見ます(select と推定した列で select へ入れなかった)。

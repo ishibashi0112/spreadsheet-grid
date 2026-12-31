@@ -304,6 +304,30 @@ describe('フォーカスの行き先(1.17.0 の実アプリの点検)', () => {
     c.dispose();
   });
 
+  it('開いたままの画面の列の定義や位置が変わっても、画面の中のフォーカスを最初の欄へ戻さない(2.12.0)', () => {
+    const { c, args, panel } = setup();
+    const select = document.createElement('select');
+    const chip = document.createElement('button');
+    panel.append(select, chip);
+    c.selectRef.current = select;
+    c.update(args);
+    flushRaf();
+    expect(document.activeElement).toBe(select);
+    // 日付の候補などを押した後に columns の参照が変わる(利用側の再描画)。
+    chip.focus();
+    c.update({ ...args, visibleColumns: [...selectColumns] });
+    flushRaf();
+    expect(document.activeElement).toBe(chip);
+    // 開き直したら、また最初の欄へ。
+    c.close('none');
+    c.open(selectColumns[0]!);
+    c.selectRef.current = select;
+    c.update(args);
+    flushRaf();
+    expect(document.activeElement).toBe(select);
+    c.dispose();
+  });
+
   it("close('none') はフォーカスを戻さない(見出しのフィルター欄を押して閉じたとき)", () => {
     const { c, panel } = setup();
     flushRaf();

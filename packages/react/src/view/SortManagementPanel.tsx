@@ -314,6 +314,8 @@ export function SortManagementPanel({
                     onClick={() => onChangeDirection(index, 'asc')}
                     aria-label={texts.sortPanelAscending}
                     data-ssg-tooltip={texts.sortPanelAscending}
+                    // 追加(2.12.0 / アクセシビリティ): 今の向きを色だけでなく押された状態でも伝えます(WCAG 1.4.1 / 4.1.2)。
+                    aria-pressed={entry.direction === 'asc'}
                     className={cx(
                       'ssg-sort-dir-btn',
                       entry.direction === 'asc' && 'ssg-sort-dir-btn--active',
@@ -327,6 +329,7 @@ export function SortManagementPanel({
                     onClick={() => onChangeDirection(index, 'desc')}
                     aria-label={texts.sortPanelDescending}
                     data-ssg-tooltip={texts.sortPanelDescending}
+                    aria-pressed={entry.direction === 'desc'}
                     className={cx(
                       'ssg-sort-dir-btn',
                       entry.direction === 'desc' && 'ssg-sort-dir-btn--active',

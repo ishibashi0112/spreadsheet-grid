@@ -52,6 +52,9 @@ const SCENES: Record<string, { rows: number; props: Props }> = {
 const grid = createRef<SpreadsheetGridHandle<Row>>();
 Object.assign(window, { __grid: grid });
 
+// short=1 のときは、ページを画面に収まる高さにする(VoiceOver の End の動きを見分けるため)。
+if (params.has('short')) document.body.style.minHeight = '0';
+
 function App() {
   const { rows: count, props } = SCENES[scene] ?? SCENES.edit;
   const [rows, setRows] = useState<Row[]>(() => makeRows(count));

@@ -103,6 +103,7 @@ import {
 //   ネイティブ <input type="date"> を置き換える既定 UI で、renderFilterDateInput
 //   (利用側スロット)指定時はそちらが優先されます。
 import { FilterDateField } from './FilterDateField';
+import { pressHandlers } from './pressHandlers';
 import { FilterDateColumnContext } from '../hooks/usePopupSlots';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
 // 追加(filter-ext D): dateSet の年月日ツリー(平坦化された可視行)です。
@@ -844,28 +845,17 @@ function DateConditionEditor({
             <button
               key={option.id}
               type="button"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
+              {...popoverButton((target) => {
                 // 同じチップの再クリックは解除(トグル)です。
                 onDraftChange({
                   ...draft,
                   preset: draft.preset === option.id ? null : option.id,
                 });
                 // 追加(1.3.0 / S5-02): プリセットにすると日付の入力欄が消える(フォーカスがあれば body へ落ちる)ので、チップへ置く。
-                keepFocusAfterPress(event.currentTarget);
-              }}
-              onKeyDown={(event) => {
-                stopButtonKeyPropagation(event);
-                // 追加(audit V-02): pointerdown 専用だったためキーボード(Enter / Space)で押せなかった。
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onDraftChange({
-                    ...draft,
-                    preset: draft.preset === option.id ? null : option.id,
-                  });
-                }
-              }}
+                keepFocusAfterPress(target);
+              })}
+              // 追加(2.12.0 / アクセシビリティ): 選んでいるかを色だけでなく押された状態でも伝えます(WCAG 1.4.1 / 4.1.2)。
+              aria-pressed={draft.preset === option.id}
               className={cx(
                 'ssg-filter-preset-chip',
                 draft.preset === option.id && 'ssg-filter-preset-chip--active',
@@ -897,20 +887,10 @@ type SecondConditionSectionProps = {
   onRequestClose: () => void;
 };
 
-// ポップオーバーの中のボタン(押してもフォーカスを動かさず、Enter / Space でも押せる)。
-const pressHandlers = (onPress: (target: HTMLElement) => void) => ({
-  onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    onPress(event.currentTarget);
-  },
-  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
-    stopButtonKeyPropagation(event);
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onPress(event.currentTarget);
-    }
-  },
+// ポップオーバーの中のボタン(押し方は pressHandlers。キーはグリッド側へ流さない)。
+const popoverButton = (onPress: (target: HTMLElement) => void) => ({
+  ...pressHandlers(onPress),
+  onKeyDown: stopButtonKeyPropagation,
 });
 
 function SecondConditionSection({
@@ -934,7 +914,7 @@ function SecondConditionSection({
     return canAdd ? (
       <button
         type="button"
-        {...pressHandlers(() => {
+        {...popoverButton(() => {
           setJustAdded(true);
           onAdd();
         })}
@@ -981,7 +961,7 @@ function SecondConditionSection({
             <button
               key={join}
               type="button"
-              {...pressHandlers(() => {
+              {...popoverButton(() => {
                 if (second.join !== join) {
                   onChange({ ...second, join });
                 }
@@ -995,7 +975,7 @@ function SecondConditionSection({
         </div>
         <button
           type="button"
-          {...pressHandlers((target) => {
+          {...popoverButton((target) => {
             const panel = panelOf(target);
             setJustAdded(false);
             onRemove();
@@ -1166,19 +1146,7 @@ function DateSetFilterBody({
         {row.type === 'group' ? (
           <button
             type="button"
-            onPointerDown={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              toggleExpanded(row.key);
-            }}
-            onKeyDown={(event) => {
-              stopButtonKeyPropagation(event);
-              // 追加(audit V-02): キーボード(Enter / Space)でも開閉できるようにする。
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                toggleExpanded(row.key);
-              }
-            }}
+            {...popoverButton(() => toggleExpanded(row.key))}
             className="ssg-filter-tree-toggle"
             aria-label={row.expanded ? texts.treeCollapse : texts.treeExpand}
           >
@@ -1382,18 +1350,7 @@ function OptionsPendingBody({
       {onRetry ? (
         <button
           type="button"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRetry();
-          }}
-          onKeyDown={(event) => {
-            stopButtonKeyPropagation(event);
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onRetry();
-            }
-          }}
+          {...popoverButton(() => onRetry())}
           className="ssg-filter-btn-secondary"
         >
           {texts.retry}
@@ -1427,19 +1384,7 @@ function ComboFilterLayout({
         <span className="ssg-filter-sec-label">{texts.filterConditionSection}</span>
         <button
           type="button"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onConditionClear();
-          }}
-          onKeyDown={(event) => {
-            stopButtonKeyPropagation(event);
-            // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onConditionClear();
-            }
-          }}
+          {...popoverButton(() => onConditionClear())}
           className="ssg-filter-sec-clear"
           disabled={!conditionActive}
         >
@@ -1456,19 +1401,7 @@ function ComboFilterLayout({
         </span>
         <button
           type="button"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onSelectionClear();
-          }}
-          onKeyDown={(event) => {
-            stopButtonKeyPropagation(event);
-            // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onSelectionClear();
-            }
-          }}
+          {...popoverButton(() => onSelectionClear())}
           className="ssg-filter-sec-clear"
           disabled={setSelection === null}
         >
@@ -1488,40 +1421,14 @@ function ApplyFooterButtons({ onClear, onApply }: { onClear: () => void; onApply
     <>
       <button
         type="button"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onClear();
-        }}
-        onKeyDown={(event) => {
-          // 追加: popover 内 button の key 操作を grid 側へ流しません。
-          stopButtonKeyPropagation(event);
-          // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onClear();
-          }
-        }}
+        {...popoverButton(() => onClear())}
         className="ssg-filter-btn-secondary"
       >
         {texts.clear}
       </button>
       <button
         type="button"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onApply();
-        }}
-        onKeyDown={(event) => {
-          // 追加: popover 内 button の key 操作を grid 側へ流しません。
-          stopButtonKeyPropagation(event);
-          // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onApply();
-          }
-        }}
+        {...popoverButton(() => onApply())}
         className="ssg-filter-btn-primary"
       >
         {texts.apply}
@@ -2095,39 +2002,14 @@ export function ColumnFilterPopover({
               <>
                 <button
                   type="button"
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onSetClear();
-                  }}
-                  onKeyDown={(event) => {
-                    // 追加: popover 内 button の key 操作を grid 側へ流しません。
-                    stopButtonKeyPropagation(event);
-                    // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onSetClear();
-                    }
-                  }}
+                  {...popoverButton(() => onSetClear())}
                   className="ssg-filter-btn-secondary"
                 >
                   {texts.clear}
                 </button>
                 <button
                   type="button"
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onRequestClose();
-                  }}
-                  onKeyDown={(event) => {
-                    stopButtonKeyPropagation(event);
-                    // 追加(audit V-02): キーボード(Enter / Space)でも押せるようにする。
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onRequestClose();
-                    }
-                  }}
+                  {...popoverButton(() => onRequestClose())}
                   className="ssg-filter-btn-primary"
                 >
                   {texts.close}

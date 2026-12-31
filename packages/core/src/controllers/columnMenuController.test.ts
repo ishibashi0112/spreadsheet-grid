@@ -74,7 +74,7 @@ describe('columnMenuController', () => {
     vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({
       top: 700, bottom: 720, left: 300, right: 400, width: 100, height: 20, x: 300, y: 700, toJSON: () => ({}),
     } as DOMRect);
-    c.openFromButton(column, { button: 0, pointerType: 'mouse', currentTarget: button, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    c.openFromButtonClick(column, { detail: 1, currentTarget: button, preventDefault: vi.fn(), stopPropagation: vi.fn() });
     const layout = c.getSnapshot().layout;
     expect(layout?.left).toBe(180);
     // 下(720 + 6 + 289 > 760)にも上(700 - 289 - 6 = 405 ≥ 8)へ反転できる → 反転。
@@ -82,6 +82,28 @@ describe('columnMenuController', () => {
     c.dispose();
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(c.getSnapshot().columnKey).toBe('a');
+  });
+
+  // 追加(2.12.0 / アクセシビリティ、WCAG 2.5.2): 押した瞬間ではなく離したとき(click)に開きます。
+  it('⋮ ボタン: 押しただけでは開かず click で開く。開いているときの押下は閉じて、続く click では開き直さない', () => {
+    const c = createColumnMenuController<object>();
+    c.update({ visibleColumns: [column], enableColumnMenu: true, gridRootRef: { current: null } });
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    const base = { currentTarget: button, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    const press = () => c.openFromButton(column, { ...base, button: 0, pointerType: 'mouse' });
+    press();
+    expect(c.getSnapshot().columnKey).toBeNull();
+    c.openFromButtonClick(column, { ...base, detail: 1 });
+    expect(c.getSnapshot().columnKey).toBe('a');
+    press();
+    expect(c.getSnapshot().columnKey).toBeNull();
+    c.openFromButtonClick(column, { ...base, detail: 1 });
+    expect(c.getSnapshot().columnKey).toBeNull();
+    // 押下を伴わない click(読み上げソフトや音声入力の「押す」)でも開く。
+    c.openFromButtonClick(column, { ...base, detail: 0 });
+    expect(c.getSnapshot().columnKey).toBe('a');
+    c.dispose();
   });
 
   // 追加(2.12.0 / アクセシビリティ): 「列の幅…」の欄。

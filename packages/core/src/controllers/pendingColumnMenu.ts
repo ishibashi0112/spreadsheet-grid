@@ -1,6 +1,6 @@
 // 追加(/lazy の初回を軽くする 2026-12-28): 列メニューの中身(controllers/columnMenuController)が届く前に押された「開く」操作を
 //   控えに積む窓口です。イベントの currentTarget はイベントの後で null になるので、ここで取り出しておきます。判定(左ボタン
-//   だけ・タッチは click で開く・押下を伴わない click)は columnMenuController と同じです。React 版と Solid 版で共有します。
+//   だけ・離したとき = click で開く・押下を伴わない click)は columnMenuController と同じです。React 版と Solid 版で共有します。
 import type { GridColumn } from '../model/gridTypes.unbound';
 import type {
   ColumnMenuController,
@@ -20,14 +20,14 @@ const noop = () => undefined;
 export const createPendingColumnMenu = <T extends object,>(
   queue: Pick<LateCommandQueue<PendingColumnMenu<T>>, 'push' | 'clear'>,
 ): PendingColumnMenu<T> => {
-  let touchAnchor: HTMLButtonElement | null = null;
+  let pressedAnchor: HTMLButtonElement | null = null;
 
   const openLater = (column: GridColumn<T>, anchor: HTMLButtonElement) => {
     queue.push((controller) => {
       if (anchor.isConnected) {
-        controller.openFromButton(column, {
-          button: 0,
-          pointerType: 'mouse',
+        controller.openFromButtonClick(column, {
+          // 押して開いた(= 先頭の項目へフォーカスを移さない)形で渡します。
+          detail: 1,
           currentTarget: anchor,
           preventDefault: noop,
           stopPropagation: noop,
@@ -44,28 +44,21 @@ export const createPendingColumnMenu = <T extends object,>(
   };
 
   return {
-    openFromButton: (column, event: MenuButtonPointerEvent) => {
+    openFromButton: (_column, event: MenuButtonPointerEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (event.button !== 0) {
-        return;
+      if (event.button === 0) {
+        pressedAnchor = event.currentTarget;
       }
-      if (event.pointerType === 'touch') {
-        touchAnchor = event.currentTarget;
-        return;
-      }
-      openLater(column, event.currentTarget);
     },
     openFromButtonClick: (column, event: MenuButtonClickEvent) => {
       const anchor = event.currentTarget;
-      const touched = touchAnchor === anchor;
-      touchAnchor = null;
-      if (touched) {
-        openLater(column, anchor);
-      } else if (event.detail === 0) {
+      const fromKeyboard = pressedAnchor !== anchor && event.detail === 0;
+      pressedAnchor = null;
+      if (fromKeyboard) {
         openFromKeyboard(column, anchor);
       } else {
-        return;
+        openLater(column, anchor);
       }
       event.preventDefault();
       event.stopPropagation();

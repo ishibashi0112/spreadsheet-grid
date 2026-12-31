@@ -470,7 +470,7 @@ describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () 
       fireEvent.change(firstInput, { target: { value: '10' } });
     });
     act(() => {
-      fireEvent.pointerDown(add!);
+      fireEvent.click(add!);
     });
     const second = popover.querySelector<HTMLElement>('.ssg-filter-second');
     expect(second).not.toBeNull();
@@ -478,7 +478,7 @@ describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () 
       (button) => button.textContent === 'または(OR)',
     );
     act(() => {
-      fireEvent.pointerDown(orButton!);
+      fireEvent.click(orButton!);
     });
     expect(orButton?.getAttribute('aria-pressed')).toBe('true');
     const secondSelect = second!.querySelector<HTMLSelectElement>('select')!;

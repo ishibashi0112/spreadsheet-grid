@@ -174,7 +174,7 @@ describe('列フィルターの日付の欄', () => {
         </FilterDateColumnContext.Provider>
       </PopupSlotsContext.Provider>,
     );
-    fireEvent.pointerDown(utils.container.querySelector('.ssg-dp-cal-btn')!);
+    fireEvent.click(utils.container.querySelector('.ssg-dp-cal-btn')!);
     return { ...utils, onCommit };
   };
 
@@ -242,7 +242,7 @@ describe('列フィルターの日付の欄', () => {
     );
     fireEvent.change(container.querySelector('.ssg-dp-input')!, { target: { value: '2026/12/0' } });
     expect(renderCalendar).not.toHaveBeenCalled();
-    fireEvent.pointerDown(container.querySelector('.ssg-dp-cal-btn')!);
+    fireEvent.click(container.querySelector('.ssg-dp-cal-btn')!);
     expect(renderCalendar).toHaveBeenCalled();
   });
 
@@ -254,7 +254,7 @@ describe('列フィルターの日付の欄', () => {
     expect(day.querySelector<HTMLElement>('.inner')?.dataset.column).toBe('due');
     // 日のマスだけのときは内製の枠のまま
     expect(container.querySelector('.ssg-dp-panel')!.classList.contains('ssg-dp-panel--custom')).toBe(false);
-    fireEvent.pointerDown(day);
+    fireEvent.click(day);
     expect(onCommit).toHaveBeenCalledWith('2026-12-31');
   });
 });

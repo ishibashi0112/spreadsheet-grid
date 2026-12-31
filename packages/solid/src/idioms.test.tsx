@@ -1278,6 +1278,7 @@ describe('1 ページに複数のグリッド', () => {
     // A の列メニューを開くとダークのテーマで出て、B を押すと閉じる。
     const menuButton = a.querySelector<HTMLElement>('.ssg-header-cell[data-ssg-col-key="name"] .ssg-icon-btn') as HTMLElement;
     fireEvent.pointerDown(menuButton, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(menuButton, { detail: 1 });
     fireEvent.pointerUp(menuButton, { button: 0, pointerId: 1, pointerType: 'mouse' });
     fireEvent.click(menuButton, { detail: 1 });
     await settle(60);

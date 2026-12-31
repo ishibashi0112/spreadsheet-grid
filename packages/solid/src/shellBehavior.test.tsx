@@ -199,6 +199,7 @@ describe('シェルの振る舞い', () => {
     const menuButton = container.querySelector<HTMLElement>('.ssg-header-cell[data-ssg-col-key="name"] .ssg-icon-btn');
     expect(menuButton).not.toBeNull();
     fireEvent.pointerDown(menuButton as HTMLElement, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.click(menuButton as HTMLElement, { detail: 1 });
     fireEvent.pointerUp(menuButton as HTMLElement, { button: 0, pointerId: 1, pointerType: 'mouse' });
     fireEvent.click(menuButton as HTMLElement, { detail: 1 });
     flush();

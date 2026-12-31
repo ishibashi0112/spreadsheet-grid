@@ -14,7 +14,11 @@
 // ライブラリの部品を使わない小さな表。スクリーンリーダーの動き(End / Ctrl+End など)がライブラリのせいかどうかを見分けるために使う。
 //   group   = 今のライブラリと同じ(role=group の要素がフォーカスを持ち、aria-activedescendant が中の role=grid のセルを指す)
 //   roving  = セルそのものがフォーカスを持つ(WAI-ARIA の手引きの grid の例と同じ形)
-const v = new URLSearchParams(location.search).get('v') ?? 'group';
+//   tall=1    = ページを縦に長くする(ページ自体がスクロールできる。ライブラリの見本のページと同じ)
+//   scroll=1  = 表を縦横にスクロールする箱に入れる(ライブラリと同じ)
+const query = new URLSearchParams(location.search);
+const v = query.get('v') ?? 'group';
+if (query.has('tall')) document.body.style.minHeight = '1800px';
 const words = [['りんご', '東京', '新規'], ['バナナ', '大阪', '出荷済み'], ['さくらんぼ', '名古屋', '完了'], ['ぶどう', '福岡', '保留']];
 const titles = ['品名', '届け先', '状態'];
 const make = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, x] of Object.entries(attrs)) e.setAttribute(k, x); e.append(...kids); return e; };
@@ -22,13 +26,20 @@ const grid = make('div', { role: 'grid', 'aria-label': '見本', 'aria-rowcount'
   make('div', { role: 'row', class: 'row', 'aria-rowindex': '1' }, ...titles.map((t, c) => make('div', { role: 'columnheader', class: 'cell', 'aria-colindex': String(c + 1) }, t))),
   ...words.map((line, r) => make('div', { role: 'row', class: 'row', 'aria-rowindex': String(r + 2) }, ...line.map((t, c) => make('div', { role: 'gridcell', id: `c${r}-${c}`, class: 'cell', 'aria-colindex': String(c + 1) }, t)))));
 const outer = v === 'roving' ? grid : make('div', { role: 'group', 'aria-label': '見本' }, grid);
-document.getElementById('host').append(outer);
+if (query.has('scroll')) {
+  const box = make('div', { style: 'overflow:auto;width:260px;height:110px' });
+  grid.replaceWith(box);
+  if (v === 'roving') document.getElementById('host').append(box); else outer.append(box);
+  box.append(grid);
+}
+if (v !== 'roving' || !query.has('scroll')) document.getElementById('host').append(outer);
 let r = 0, c = 0;
 const cell = () => document.getElementById(`c${r}-${c}`);
 if (v !== 'roving') outer.tabIndex = 0; else cell().tabIndex = 0;
 const show = () => {
   document.querySelectorAll('.on').forEach((e) => { e.classList.remove('on'); if (v === 'roving') e.tabIndex = -1; });
   const e = cell(); e.classList.add('on');
+  if (query.has('scroll')) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (v === 'roving') { e.tabIndex = 0; e.focus(); return; }
   outer.setAttribute('aria-activedescendant', e.id);
 };

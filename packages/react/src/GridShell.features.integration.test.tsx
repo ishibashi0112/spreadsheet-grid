@@ -349,6 +349,7 @@ describe('差し込み式: columnAutosize', () => {
     if (!menuButton) throw new Error('列メニューのボタンがありません');
     act(() => {
       fireEvent.pointerDown(menuButton, { button: 0 });
+      fireEvent.click(menuButton, { detail: 1 });
     });
   };
   const menuLabels = () => Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);
@@ -401,6 +402,7 @@ describe('差し込み式: columnMenu', () => {
     expect(button).not.toBeNull();
     act(() => {
       fireEvent.pointerDown(button as HTMLElement, { button: 0 });
+      fireEvent.click(button as HTMLElement, { detail: 1 });
     });
     expect(document.querySelectorAll('.ssg-menu-label').length).toBeGreaterThan(0);
     act(() => {
@@ -418,6 +420,7 @@ describe('差し込み式: toolPanel', () => {
     if (!menuButton) throw new Error('列メニューのボタンがありません');
     act(() => {
       fireEvent.pointerDown(menuButton, { button: 0 });
+      fireEvent.click(menuButton, { detail: 1 });
     });
   };
   const menuLabels = () => Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);
@@ -1756,6 +1759,7 @@ describe('差し込み式: filtering', () => {
     if (!menuButton) throw new Error('列メニューのボタンがありません');
     act(() => {
       fireEvent.pointerDown(menuButton, { button: 0 });
+      fireEvent.click(menuButton, { detail: 1 });
     });
   };
   const menuLabels = () => Array.from(document.querySelectorAll('.ssg-menu-label')).map((el) => el.textContent);

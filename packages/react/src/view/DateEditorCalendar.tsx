@@ -173,6 +173,7 @@ export function DateEditorCalendar({
                   type="button"
                   tabIndex={-1}
                   className={cx('ssg-dp-cell', index === month && 'ssg-dp-cell--selected')}
+                  aria-current={index === month ? 'true' : undefined}
                   onClick={() => controller.chooseMonth(index)}
                 >
                   {label}
@@ -184,6 +185,7 @@ export function DateEditorCalendar({
                   type="button"
                   tabIndex={-1}
                   className={cx('ssg-dp-cell', entry === year && 'ssg-dp-cell--selected')}
+                  aria-current={entry === year ? 'true' : undefined}
                   onClick={() => controller.chooseYear(entry)}
                 >
                   {entry}

@@ -92,6 +92,7 @@ import { createColumnVirtualizer } from '../primitives/columnVirtualizer';
 import { controlledToggle, createIndeterminate, createInputValue, createSettledInputValue } from '../primitives/inputValue';
 import { px } from '../primitives/style';
 import { FilterDateField } from './FilterDateField';
+import { pressHandlers } from './pressHandlers';
 import { connectController } from '../primitives/controller';
 import { createExternalStoreSignal } from '../primitives/externalStore';
 import { readEventKey } from '../primitives/eventKey';
@@ -168,20 +169,10 @@ const stopButtonKeyPropagation = (event: KeyboardEvent) => {
   }
 };
 
-// pointerdown で押すボタン(フォーカスを奪わない)。Enter / Space でも押せます。
-const pressHandlers = (action: (element: HTMLElement) => void) => ({
-  onPointerDown: (event: PointerEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    action(event.currentTarget as HTMLElement);
-  },
-  onKeyDown: (event: KeyboardEvent) => {
-    stopButtonKeyPropagation(event);
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      action(event.currentTarget as HTMLElement);
-    }
-  },
+// ポップオーバーの中のボタン(押し方は pressHandlers。キーはグリッド側へ流さない)。
+const popoverButton = (onPress: (target: HTMLElement) => void) => ({
+  ...pressHandlers(onPress),
+  onKeyDown: stopButtonKeyPropagation,
 });
 
 // IME の変換中の打鍵は下書きだけ変えて、絞り込みは確定まで待ちます(commit: false)。
@@ -677,11 +668,12 @@ function DateConditionEditor(props: DateConditionEditorProps) {
             {(option) => (
               <button
                 type="button"
-                {...pressHandlers((element) => {
+                {...popoverButton((element) => {
                   togglePreset(option().id);
                   // 追加(Solid 版 0.1.2 / S5-02): プリセットにすると日付の入力欄が消える(フォーカスがあれば body へ落ちる)ので、チップへ置く。
                   keepFocusAfterPress(element);
                 })}
+                aria-pressed={props.draft.preset === option().id ? 'true' : 'false'}
                 class={['ssg-filter-preset-chip', { 'ssg-filter-preset-chip--active': props.draft.preset === option().id }]}
               >
                 {option().label}
@@ -726,7 +718,7 @@ function SecondConditionSection(props: SecondConditionSectionProps) {
         <Show when={props.canAdd}>
           <button
             type="button"
-            {...pressHandlers(() => {
+            {...popoverButton(() => {
               setJustAdded(true);
               props.onAdd();
             })}
@@ -745,7 +737,7 @@ function SecondConditionSection(props: SecondConditionSectionProps) {
                 {(join) => (
                   <button
                     type="button"
-                    {...pressHandlers(() => {
+                    {...popoverButton(() => {
                       const current = second();
                       if (current.join !== join) {
                         props.onChange({ ...current, join });
@@ -761,7 +753,7 @@ function SecondConditionSection(props: SecondConditionSectionProps) {
             </div>
             <button
               type="button"
-              {...pressHandlers((target) => {
+              {...popoverButton((target) => {
                 const panel = panelOf(target);
                 setJustAdded(false);
                 props.onRemove();
@@ -951,7 +943,7 @@ function DateSetFilterBody(props: DateSetFilterBodyProps) {
         >
           <button
             type="button"
-            {...pressHandlers(() => toggleExpanded(untrack(rowProps.row).key))}
+            {...popoverButton(() => toggleExpanded(untrack(rowProps.row).key))}
             class="ssg-filter-tree-toggle"
             aria-label={rowProps.row().expanded ? texts().treeCollapse : texts().treeExpand}
           >
@@ -1105,7 +1097,7 @@ function OptionsPendingBody(props: {
         </Show>
         <Show when={props.onRetry}>
           {(retry) => (
-            <button type="button" {...pressHandlers(() => retry()())} class="ssg-filter-btn-secondary">
+            <button type="button" {...popoverButton(() => retry()())} class="ssg-filter-btn-secondary">
               {texts().retry}
             </button>
           )}
@@ -1236,7 +1228,7 @@ function ComboFilterLayout(props: ComboFilterLayoutProps) {
         <span class="ssg-filter-sec-label">{texts().filterConditionSection}</span>
         <button
           type="button"
-          {...pressHandlers(() => props.onConditionClear())}
+          {...popoverButton(() => props.onConditionClear())}
           class="ssg-filter-sec-clear"
           disabled={!props.conditionActive}
         >
@@ -1255,7 +1247,7 @@ function ComboFilterLayout(props: ComboFilterLayoutProps) {
         </span>
         <button
           type="button"
-          {...pressHandlers(() => props.onSelectionClear())}
+          {...popoverButton(() => props.onSelectionClear())}
           class="ssg-filter-sec-clear"
           disabled={props.setSelection === null}
         >
@@ -1698,10 +1690,10 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
   // 「クリア」「適用」の 2 つのボタン(今の画面のフッターと、自前のフィルター画面の ctx.footer で共有)。
   const applyFooterButtons = (onClear: () => void, onApply: () => void): JSX.Element => (
     <>
-      <button type="button" {...pressHandlers(() => onClear())} class="ssg-filter-btn-secondary">
+      <button type="button" {...popoverButton(() => onClear())} class="ssg-filter-btn-secondary">
         {texts().clear}
       </button>
-      <button type="button" {...pressHandlers(() => onApply())} class="ssg-filter-btn-primary">
+      <button type="button" {...popoverButton(() => onApply())} class="ssg-filter-btn-primary">
         {texts().apply}
       </button>
     </>
@@ -1832,10 +1824,10 @@ export function ColumnFilterPopover(props: ColumnFilterPopoverProps) {
                   <div class="ssg-filter-footer">
                     <Show when={isImmediateFilter()} fallback={applyFooterButtons(props.onClear, props.onApply)}>
                       {/* クリアは閉じずにすべて選択へ戻し、閉じるで終わる。 */}
-                      <button type="button" {...pressHandlers(() => props.onSetClear())} class="ssg-filter-btn-secondary">
+                      <button type="button" {...popoverButton(() => props.onSetClear())} class="ssg-filter-btn-secondary">
                         {texts().clear}
                       </button>
-                      <button type="button" {...pressHandlers(() => props.onRequestClose())} class="ssg-filter-btn-primary">
+                      <button type="button" {...popoverButton(() => props.onRequestClose())} class="ssg-filter-btn-primary">
                         {texts().close}
                       </button>
                     </Show>

@@ -55,7 +55,14 @@ const record = (name, query, script, { path = 'index.html', ready = '.ssg-root' 
     await page.locator(ready).first().waitFor();
     await page.evaluate(() => {
       window.__keys = [];
-      window.addEventListener('keydown', (event) => window.__keys.push(`${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key}`), true);
+      // 表が止めたキー(preventDefault)には「止」を付ける。ページのスクロールとフォーカスの移り先も一緒に残す。
+      const note = (text) => window.__keys.push(text);
+      window.addEventListener('keydown', (event) => {
+        const name = `${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key}`;
+        setTimeout(() => note(`${name}${event.defaultPrevented ? '(止)' : ''}`));
+      }, true);
+      window.addEventListener('scroll', () => note(`ページ ${Math.round(window.scrollY)}px`));
+      window.addEventListener('focusout', (event) => { if (event.relatedTarget) note('フォーカスが移った'); }, true);
     });
     await wait(500);
     seen = (await screenReader.spokenPhraseLog()).length;
@@ -200,8 +207,10 @@ record('browse-ja', `s=pinned&lang=ja`, async ({ step, sr }) => {
 
 // End / Ctrl+End で VoiceOver がページの最後へ移るのが、ライブラリのせいかどうか。部品を使わない小さな見本(セルそのものがフォーカスを
 // 持つ形と、ライブラリと同じ形)と、代わりになる ⌘+矢印を録る。
-for (const v of ['roving', 'group']) {
-  record(`plain-end-${v}`, `v=${v}`, async ({ page, step, press }) => {
+//   ページが縦に長いか(tall)、表がスクロールする箱の中か(scroll)でも分ける。
+const PLAIN = { roving: 'v=roving', group: 'v=group', 'roving-tall': 'v=roving&tall=1', 'group-tall': 'v=group&tall=1', 'group-scroll': 'v=group&scroll=1', 'group-tall-scroll': 'v=group&tall=1&scroll=1' };
+for (const [v, query] of Object.entries(PLAIN)) {
+  record(`plain-end-${v}`, query, async ({ page, step, press }) => {
     await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
     for (let i = 0; i < 3; i += 1) {
       await press('Tab', `Tab(表へ ${i + 1})`);
@@ -212,6 +221,18 @@ for (const v of ['roving', 'group']) {
     await press('ArrowUp', '↑');
     await press('Control+End', 'Ctrl+End');
   }, { path: 'variants.html', ready: '[role=grid]' });
+}
+
+// 同じ表を、縦に長いページと画面に収まるページで。
+for (const [name, query] of [['tall', 's=edit&lang=ja'], ['short', 's=edit&lang=ja&short=1']]) {
+  record(`grid-end-${name}`, query, async (ctx) => {
+    const { press } = ctx;
+    await intoGrid(ctx);
+    await press('ArrowDown', '↓');
+    await press('End', 'End');
+    await press('ArrowDown', '↓');
+    await press('Control+End', 'Ctrl+End');
+  });
 }
 
 if (mac) {

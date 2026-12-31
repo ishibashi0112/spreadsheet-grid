@@ -8,12 +8,12 @@
 import { readFileSync } from 'node:fs';
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, focusGrid, scrollTo, BROWSER, OUT, FRAMEWORK } from './pw.mjs';
 import { failuresOf, measureContrast } from './contrast.mjs';
-import { measureFocus, measureReflow, measureSpacing, measureTargets } from './a11y-layout.mjs';
+import { measureFocus, measureNames, measureReflow, measureSpacing, measureTargets } from './a11y-layout.mjs';
 import { createHand } from './finger.mjs';
 
 const THEME = process.env.SSG_CONTRAST_THEME ?? '';
 const only = process.env.ONLY;
-// LAYOUT=size(押せる所の大きさ)/ spacing(文字の間隔)/ focus(フォーカスの見え方)/ reflow(幅 320px)で、色の代わりに同じ画面で測る
+// LAYOUT=size(押せる所の大きさ)/ spacing(文字の間隔)/ focus(フォーカスの見え方)/ reflow(幅 320px)/ names(名前と見えている文字)で、色の代わりに同じ画面で測る
 //   (a11y-layout.mjs)。
 const LAYOUT = process.env.LAYOUT ?? '';
 const LAYOUTS = {
@@ -21,6 +21,7 @@ const LAYOUTS = {
   spacing: { title: '文字の間隔を広げても切れない', measure: measureSpacing },
   focus: { title: 'フォーカスが見える', measure: measureFocus },
   reflow: { title: '幅 320px に収まる', measure: measureReflow },
+  names: { title: '名前に見えている文字が入っている・選んだ状態が色だけでない', measure: measureNames },
 };
 const seen = new Set();
 

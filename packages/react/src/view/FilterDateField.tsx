@@ -15,7 +15,6 @@ import {
   useSyncExternalStore,
   type FocusEvent,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -31,6 +30,7 @@ import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/int
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { FilterDateColumnContext, usePopupSlots } from '../hooks/usePopupSlots';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
+import { pressHandlers } from './pressHandlers';
 import { getEventTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 import { createFilterDateFocusKeeper } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/filterDateFocus';
 
@@ -153,22 +153,11 @@ export function FilterDateField({
     }
   };
 
-  // ── パネル内ボタン共通(pointerdown で発火・フォーカスを奪わない) ──
-  // 変更(audit V-03): pointerdown 専用だったためキーボード(Enter / Space)で押せず、カレンダーを開くことも
-  //   できなかった。onPointerDown と onKeyDown の両方を返し、スプレッドで button に渡す。
+  // ── パネル内ボタン共通(フォーカスを奪わず、離したときに動く = pressHandlers) ──
   const pressHandler = (action: () => void) => ({
-    onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-      action();
-    },
+    ...pressHandlers(action),
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       event.stopPropagation();
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        action();
-        return;
-      }
       // 追加(dogfood DF-05): ボタンにフォーカスがあるときの Escape も入力欄と同じく扱います。
       if (event.key === 'Escape') {
         handlePanelEscape(event);
@@ -298,6 +287,7 @@ export function FilterDateField({
                   'ssg-dp-cell',
                   monthIndex === visibleMonth && 'ssg-dp-cell--selected',
                 )}
+                aria-current={monthIndex === visibleMonth ? 'true' : undefined}
                 {...pressHandler(() => controller.chooseMonth(monthIndex))}
               >
                 {label}
@@ -316,6 +306,7 @@ export function FilterDateField({
                   'ssg-dp-cell',
                   year === visibleYear && 'ssg-dp-cell--selected',
                 )}
+                aria-current={year === visibleYear ? 'true' : undefined}
                 {...pressHandler(() => controller.chooseYear(year))}
               >
                 {year}

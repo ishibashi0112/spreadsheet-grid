@@ -456,6 +456,8 @@ describe('列フィルターのポップオーバー(filtering + columnMenu)', (
         throw new Error(`[${ctx.framework}] 押す要素がありません: ${label}`);
       }
       fireEvent.pointerDown(element, pointer);
+      fireEvent.pointerUp(element, pointer);
+      fireEvent.click(element, { detail: 1 });
     });
   };
   const type = async (ctx: ParityContext, element: Element | null | undefined, value: string) => {

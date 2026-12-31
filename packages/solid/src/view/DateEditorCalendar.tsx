@@ -160,6 +160,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                       type="button"
                       tabindex={-1}
                       class={['ssg-dp-cell', { 'ssg-dp-cell--selected': entry === year() }]}
+                      aria-current={entry === year() ? 'true' : undefined}
                       onClick={() => props.controller.chooseYear(entry)}
                     >
                       {entry}
@@ -174,6 +175,7 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                     type="button"
                     tabindex={-1}
                     class={['ssg-dp-cell', { 'ssg-dp-cell--selected': index() === month() }]}
+                    aria-current={index() === month() ? 'true' : undefined}
                     onClick={() => props.controller.chooseMonth(untrack(index))}
                   >
                     {label}

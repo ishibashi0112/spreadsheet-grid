@@ -222,6 +222,7 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                       onClick={() => props.onChangeDirection(index(), 'asc')}
                       aria-label={texts().sortPanelAscending}
                       data-ssg-tooltip={texts().sortPanelAscending}
+                      aria-pressed={entry().direction === 'asc' ? 'true' : 'false'}
                       class={{ 'ssg-sort-dir-btn': true, 'ssg-sort-dir-btn--active': entry().direction === 'asc' }}
                     >
                       ↑ {texts().sortPanelAscendingShort}
@@ -232,6 +233,7 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                       onClick={() => props.onChangeDirection(index(), 'desc')}
                       aria-label={texts().sortPanelDescending}
                       data-ssg-tooltip={texts().sortPanelDescending}
+                      aria-pressed={entry().direction === 'desc' ? 'true' : 'false'}
                       class={{ 'ssg-sort-dir-btn': true, 'ssg-sort-dir-btn--active': entry().direction === 'desc' }}
                     >
                       ↓ {texts().sortPanelDescendingShort}

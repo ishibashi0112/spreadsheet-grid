@@ -71,7 +71,7 @@ jobs:
       - run: npx @guidepup/setup install
       - name: Read
         env:
-          GREP: ${{ inputs.grep }}
+          GREP: ${{ inputs.grep || 'end-' }}
         shell: bash
         run: npx playwright test --grep "${GREP:-.}"
       - name: Summary

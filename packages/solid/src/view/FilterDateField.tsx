@@ -25,6 +25,7 @@ import type { GridCalendarContext } from '@ishibashi0112/spreadsheet-grid-core';
 import { usePopupLocaleText } from '../context/localeText';
 import { CALENDAR_CONTEXT_KEYS, useFilterDateColumnKey, usePopupSlots } from '../context/popupSlots';
 import { createInputValue } from '../primitives/inputValue';
+import { pressHandlers } from './pressHandlers';
 import { createLiveObject } from '../primitives/liveObject';
 import { getEventTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/shadowDom';
 
@@ -149,20 +150,11 @@ export function FilterDateField(props: FilterDateFieldProps) {
     }
   };
 
-  // ── カレンダーの中のボタン(pointerdown で押す = フォーカスを奪わない。Enter / Space でも押せる) ──
+  // ── カレンダーの中のボタン(フォーカスを奪わず、離したときに動く = pressHandlers) ──
   const press = (action: () => void) => ({
-    onPointerDown: (event: PointerEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      action();
-    },
+    ...pressHandlers(action),
     onKeyDown: (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
       event.stopPropagation();
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        action();
-        return;
-      }
       if (event.key === 'Escape') {
         handlePanelEscape(event);
       }
@@ -288,6 +280,7 @@ export function FilterDateField(props: FilterDateFieldProps) {
                     <button
                       type="button"
                       class={['ssg-dp-cell', { 'ssg-dp-cell--selected': monthIndex() === visibleMonth() }]}
+                      aria-current={monthIndex() === visibleMonth() ? 'true' : undefined}
                       {...press(() => controller.chooseMonth(untrack(monthIndex)))}
                     >
                       {label}
@@ -304,6 +297,7 @@ export function FilterDateField(props: FilterDateFieldProps) {
                     <button
                       type="button"
                       class={['ssg-dp-cell', { 'ssg-dp-cell--selected': year === visibleYear() }]}
+                      aria-current={year === visibleYear() ? 'true' : undefined}
                       {...press(() => controller.chooseYear(year))}
                     >
                       {year}

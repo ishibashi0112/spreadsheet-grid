@@ -230,3 +230,46 @@ export async function measureReflow(page) {
     return { count, bad };
   }, { floating: FLOATING });
 }
+
+// 名前と見えている文字(2.5.3 名前(name)のラベル)・名前の無い部品(4.1.2)・選んだ状態が色だけの部品(1.4.1)。
+//   見えている文字は、記号だけのもの(⋮ × ▸ など)と、キーの表示(Ctrl+C など。aria-keyshortcuts で伝える)を除いて、名前にそのまま入っていること。
+export async function measureNames(page) {
+  return page.evaluate(({ surfaces }) => {
+    const bad = [];
+    let count = 0;
+    const plain = (text) => (text ?? '').replace(/\s+/g, '').toLowerCase();
+    const readable = (text) => /[\p{L}\p{N}]/u.test(text);
+    const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const seenEl = new Set();
+    for (const surface of document.querySelectorAll(surfaces)) {
+      for (const el of surface.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"], [role="separator"][tabindex]')) {
+        if (seenEl.has(el) || !shown(el) || el.closest('[aria-hidden="true"]') !== null) continue;
+        seenEl.add(el);
+        count += 1;
+        const where = String(el.className).split(' ').filter((c) => c.startsWith('ssg-')).slice(0, 2).join('.') || `${el.closest('[class*="ssg-"]')?.classList[0]} ${el.tagName.toLowerCase()}`;
+        const field = el.matches('input, select, textarea');
+        const byId = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        const labels = field ? [...(el.labels ?? [])].map((l) => l.textContent).join(' ') : '';
+        const name = byId || el.getAttribute('aria-label') || labels || (field ? el.getAttribute('title') ?? '' : el.textContent) || '';
+        const push = (size, label) => bad.push({ where, size, clash: surface.classList[0], label: String(label).trim().slice(0, 40) });
+        if (!readable(name)) push(field && el.placeholder ? '名前が案内の文字だけ' : '名前が無い', el.outerHTML.slice(0, 80));
+        if (!field) {
+          const copy = [];
+          const walk = (node) => {
+            for (const child of node.childNodes) {
+              if (child.nodeType === 3) copy.push(child.textContent);
+              else if (child.nodeType === 1 && shown(child) && !child.matches('.ssg-visually-hidden, .ssg-menu-item-shortcut, kbd')) walk(child);
+            }
+          };
+          walk(el);
+          for (const piece of copy.map((t) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})%]+$/gu, ''))) {
+            if (!el.matches('[role="combobox"]') && readable(piece) && !plain(name).includes(plain(piece))) push(`見えている「${piece}」が名前「${name.trim().slice(0, 30)}」に無い`, piece);
+          }
+        }
+        const state = [...el.classList].find((c) => /--(active|selected|current|checked|on|open)$/.test(c));
+        if (state !== undefined && !['aria-pressed', 'aria-selected', 'aria-checked', 'aria-current', 'aria-expanded'].some((a) => el.hasAttribute(a))) push(`状態が見た目だけ ${state}`, name);
+      }
+    }
+    return { count, bad };
+  }, { surfaces: SURFACES });
+}

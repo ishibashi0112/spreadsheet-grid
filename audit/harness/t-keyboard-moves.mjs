@@ -1,6 +1,7 @@
 // 追加(2.12.0 / アクセシビリティ): 引かずに動かす操作(案 A)の実ブラウザでの確かめ。
 //   - 列: 列メニューの「左へ移動」「右へ移動」と Alt+Shift+← / →(アクティブセルは列に付いていく・読み上げの文・端では動かない)
 //   - 列のグループ: メニューの「{グループ} を左へ / 右へ移動」
+//   - 押すボタン: 離したときに動くか(押したまま外へずらせばやめられる)・click() でも動くか
 //   - 幅: 列メニューの「列の幅…」(↑↓・− ＋・打つ・Enter・Escape で元の幅・押すだけの操作)
 import { open, check, summary, waitIdle, unexpectedPageErrors, header, FRAMEWORK, OUT } from './pw.mjs';
 
@@ -379,6 +380,65 @@ await section('sortpanel', async () => {
   await waitIdle(page, 200);
   check('続けて ↑ で戻る', (await sortKeys()) === 'name,category' && (await focusedHandle()) === 0, [await sortKeys(), await focusedHandle()]);
   errorsOf('sortpanel', pageErrors);
+  await close();
+});
+
+// 押した瞬間ではなく離したときに動くか(WCAG 2.5.2)。押したまま外へずらして離せばやめられ、Enter / Space と、押下を伴わない
+//   click()(読み上げソフトや音声入力の「押す」)でも動くこと。
+await section('press', async () => {
+  const { page, close, pageErrors } = await open('');
+  const count = (selector) => page.locator(selector).count();
+  const abort = async (locator) => {
+    const box = await locator.boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 5, y + 300, { steps: 4 });
+    await page.mouse.up();
+    await waitIdle(page, 100);
+  };
+  const button = header(page, 'date').locator('.ssg-icon-btn');
+  await header(page, 'date').hover();
+  await abort(button);
+  check('⋮: 押して外で離したら開かない', (await count('.ssg-menu-panel')) === 0);
+  await header(page, 'date').hover();
+  await button.click();
+  await waitIdle(page, 100);
+  check('⋮: 押して離すと開く', (await count('.ssg-menu-panel')) === 1);
+  await button.click();
+  await waitIdle(page, 200);
+  check('⋮: もう一度押すと閉じたまま', (await count('.ssg-menu-panel')) === 0);
+  await button.evaluate((el) => el.click());
+  await waitIdle(page, 200);
+  check('⋮: 押下を伴わない click() でも開く', (await count('.ssg-menu-panel')) === 1);
+
+  await page.locator('.ssg-menu-panel [role="menuitem"]', { hasText: 'フィルター' }).first().click();
+  await page.waitForSelector('.ssg-filter-popover input');
+  await waitIdle(page, 200);
+  const preset = page.locator('.ssg-filter-popover button', { hasText: '今月' }).first();
+  const filtered = () => page.evaluate(() => window.__grid.getState().filters.columnFilters.date?.condition?.preset ?? null);
+  const pressed = () => preset.evaluate((el) => `${el.getAttribute('aria-pressed')} ${el.className}`);
+  const before = await pressed();
+  const popoverOpen = async () => (await count('.ssg-filter-popover')) === 1;
+  await abort(preset);
+  check('列フィルターのボタン: 押して外で離したら何も変わらない', (await pressed()) === before && (await filtered()) === null && (await popoverOpen()), await pressed());
+  const inInput = () => page.evaluate(() => document.activeElement?.tagName === 'INPUT');
+  check('列フィルターのボタン: 押してもフォーカスは入力欄に残る', await inInput());
+  await preset.click();
+  await waitIdle(page, 100);
+  const on = await pressed();
+  check('列フィルターのボタン: 押して離すと動く', on !== before, on);
+  await preset.focus();
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 100);
+  check('列フィルターのボタン: Enter で動く(1 回だけ)', (await pressed()) === before, await pressed());
+  await page.keyboard.press('Space');
+  await waitIdle(page, 100);
+  check('列フィルターのボタン: Space で動く(1 回だけ)', (await pressed()) === on, await pressed());
+  await preset.evaluate((el) => el.click());
+  await waitIdle(page, 100);
+  check('列フィルターのボタン: 押下を伴わない click() でも動く', (await pressed()) === before, await pressed());
+  errorsOf('press', pageErrors);
   await close();
 });
 

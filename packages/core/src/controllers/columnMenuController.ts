@@ -107,7 +107,8 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
   // 追加(別視点のレビュー): キーボードで開いたとき、開いた後(実高を測る rAF)に先頭の項目へフォーカスを移す印。
   let focusFirstItem = false;
   let anchorPoint: { x: number; y: number } | null = null;
-  let touchPendingAnchor: HTMLButtonElement | null = null;
+  // ⋮ ボタンの押下(pointerdown)の控え。開くのは続く click で、この押下で閉じたときはその click で開き直しません。
+  let pressed: { button: HTMLButtonElement; closed: boolean } | null = null;
   let measureFrame: number | null = null;
   // 幅を打つ欄を出している間だけ持つ、Escape で幅を戻す関数。
   let cancelWidth: (() => void) | null = null;
@@ -314,29 +315,26 @@ export const createColumnMenuController = <T extends object,>(): ColumnMenuContr
       return;
     }
     const button = event.currentTarget;
-    if (store.getSnapshot().columnKey === column.key && anchorButton === button) {
+    const isOpenHere = store.getSnapshot().columnKey === column.key && anchorButton === button;
+    // 変更(2.12.0 / アクセシビリティ、WCAG 2.5.2): マウスでも押した瞬間には開かず、離したとき(click)に開きます(タッチは前から)。
+    //   押したまま外へずらして離せば、開かずにやめられます。
+    pressed = { button, closed: isOpenHere };
+    if (isOpenHere) {
       close();
-      return;
     }
-    if (event.pointerType === 'touch') {
-      touchPendingAnchor = button;
-      return;
-    }
-    openAtButton(column, button);
   };
 
   const openFromButtonClick = (column: GridColumn<T>, event: MenuButtonClickEvent) => {
-    const pending = touchPendingAnchor;
-    touchPendingAnchor = null;
-    // 変更(別視点のレビュー): ポインタの押下を伴わない click(支援技術の仮想カーソルなど。detail が 0)でも開きます
-    //   (これまではタッチの押下の後の click だけで開き、キーボード / 支援技術からは開けなかった)。
-    const fromKeyboard = pending === null && event.detail === 0;
-    if (!args?.enableColumnMenu || (pending !== event.currentTarget && !fromKeyboard)) {
+    const press = pressed?.button === event.currentTarget ? pressed : null;
+    pressed = null;
+    if (!args?.enableColumnMenu || press?.closed) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    openAtButton(column, event.currentTarget, fromKeyboard);
+    // 変更(別視点のレビュー): ポインタの押下を伴わない click(支援技術の仮想カーソル・キーボードなど。detail が 0)では、開いた後に
+    //   先頭の項目へフォーカスを移します。
+    openAtButton(column, event.currentTarget, press === null && event.detail === 0);
   };
 
   const openFromContextMenu = (column: GridColumn<T>, event: MenuContextEvent) => {

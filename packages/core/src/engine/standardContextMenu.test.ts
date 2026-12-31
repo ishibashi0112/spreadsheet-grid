@@ -381,7 +381,7 @@ describe('引かずに動かす・埋める(2.12.0)', () => {
     const down = asAction(menu.expand('moveRowDown', params, state(params.selection)));
     expect(down).toMatchObject({ id: 'ssg-move-row-down', label: '行を下へ動かす', shortcut: 'Alt+Shift+↓' });
     expect(down.disabled).not.toBe(true);
-    down.onSelect?.(params);
+    down.onSelect?.();
     expect(rowMoves.move).toHaveBeenCalledWith(1, 'down');
     const range = { ...cellParams(1, 0, true), selection: { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } } } } as GridContextMenuParams<Row>;
     expect(asAction(menu.expand('moveRowDown', range, state(range.selection))).disabled).toBe(true);
@@ -401,7 +401,7 @@ describe('引かずに動かす・埋める(2.12.0)', () => {
     expect(copy).toMatchObject({ id: 'ssg-fill-copy', label: 'コピーで埋める' });
     expect(copy.disabled).not.toBe(true);
     expect(plan).toHaveBeenCalledTimes(1);
-    copy.onSelect?.(params);
+    copy.onSelect?.();
     expect(fill.run).toHaveBeenCalledWith(selection, { row: 1, col: 1 }, 'copy');
   });
 
