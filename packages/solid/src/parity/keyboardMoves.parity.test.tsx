@@ -492,3 +492,35 @@ describe('引かずに範囲を選ぶ', () => {
     });
   });
 });
+
+// 追加(2.12.0 / WCAG 2.1.1): 列のメモ(cellNote)など、マウスを乗せると出るツールチップをキーで出す Shift+F2。
+describe('ツールチップをキーで出す(Shift+F2)', () => {
+  it('文のあるセルはツールチップを出し、無いセルは今までどおり編集を始める。Escape と移動で閉じる', async () => {
+    const tip = () => document.querySelector('.ssg-tooltip--visible')?.textContent ?? null;
+    await expectParity({
+      features: [],
+      props: () => ({
+        ...baseProps(),
+        columns: columns.map((column) =>
+          column.key === 'name' ? { ...column, cellNote: (ctx: { row: Row }) => (ctx.row.id === 2 ? '確認済み' : undefined) } : column,
+        ),
+        onRowsChange: () => {},
+      }),
+      steps: async (ctx) => {
+        await setCell(ctx, 1, 1);
+        expect(tip()).toBeNull();
+        await press(ctx, ctx.shell, 'F2', { shiftKey: true });
+        expect(tip()).toBe('確認済み');
+        expect(ctx.container.querySelector('.ssg-editor-layer input, .ssg-body-cell input')).toBeNull();
+        await press(ctx, ctx.shell, 'Escape');
+        expect(tip()).toBeNull();
+        await press(ctx, ctx.shell, 'F2', { shiftKey: true });
+        await press(ctx, ctx.shell, 'ArrowDown');
+        expect(tip()).toBeNull();
+        await press(ctx, ctx.shell, 'F2', { shiftKey: true });
+        expect(tip()).toBeNull();
+        expect(ctx.container.querySelector('input:not([type="checkbox"])')).not.toBeNull();
+      },
+    });
+  });
+});

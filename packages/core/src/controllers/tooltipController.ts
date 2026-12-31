@@ -120,8 +120,12 @@ function watchTarget() {
       return;
     }
     // 追加(1.17.0): キーボードで出したツールチップ(revealTooltip / アクティブセル)は、対象の文言が消えたら閉じます
-    //   (見出しのフィルター欄の読めない式を打ち直して読めるようになった)。
-    if (currentTarget === activatedTarget && (currentTarget.getAttribute(TOOLTIP_ATTRIBUTE) ?? '') === '') {
+    //   (見出しのフィルター欄の読めない式を打ち直して読めるようになった)。切れている文字のマーカーは、中の文字が文言です。
+    if (
+      currentTarget === activatedTarget &&
+      !currentTarget.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) &&
+      (currentTarget.getAttribute(TOOLTIP_ATTRIBUTE) ?? '') === ''
+    ) {
       hideTooltip();
       return;
     }
@@ -508,6 +512,37 @@ export function revealTooltip(target: Element): void {
     activatedTarget = target;
     activatedFocusRoot = target.closest('.ssg-shell');
   }
+}
+
+// 追加(2.12.0 / アクセシビリティ): アクティブセルのツールチップをキー(Shift+F2)で出します。マウスを乗せたときと同じ文(メモ・
+//   変更前の値・切れている文字の全文)で、乗せなくても読めるように(WCAG 2.1.1)。出す文が無ければ false です。
+//   消え方は検査 NG のツールチップと同じ(ほかのセルへ移る・押す・スクロール・Escape・グリッドの外へ出る)。
+export function revealActiveCellTooltip(node: Element): boolean {
+  const focusRoot = node.closest('.ssg-shell');
+  const cellId = focusRoot === null ? undefined : activeCellIds.get(focusRoot);
+  const cell = focusRoot === null || cellId === undefined ? null : findElementById(focusRoot, cellId);
+  if (refCount === 0 || cell === null) {
+    return false;
+  }
+  // セルの文言(エラー・メモ・未保存)が先。無ければ、切れている文字のマーカー(セルか、その中の名前やチップ)。
+  const target = [cell, ...Array.from(cell.querySelectorAll(TOOLTIP_SELECTOR))].find((element) =>
+    element.hasAttribute(TOOLTIP_ATTRIBUTE)
+      ? element.getAttribute(TOOLTIP_ATTRIBUTE) !== ''
+      : element.hasAttribute(TOOLTIP_OVERFLOW_ATTRIBUTE) && isClipped(element),
+  );
+  if (target === undefined) {
+    return false;
+  }
+  if (currentTarget !== target) {
+    hideTooltip();
+    showTooltipFor(target);
+  }
+  if (currentTarget !== target) {
+    return false;
+  }
+  activatedTarget = target;
+  activatedFocusRoot = focusRoot;
+  return true;
 }
 
 // 追加(1.0.1 / AP-35): アクティブセルのために出したツールチップを閉じます(編集を始めた / 検査 NG でないセルへ移った)。

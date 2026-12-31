@@ -81,6 +81,50 @@ function App() {
 void preloadGridPopups();
 // cut=<名前,…> は、ライブラリの作りを 1 つずつ外して録るためのもの(VoiceOver の動きがどの作りから来るかを見分ける)。
 const cuts = new Set((params.get('cut') ?? '').split(',').filter(Boolean));
+// static = 描いた DOM の写しに差し替え、小さな見本と同じ簡単なキーの処理だけを付ける(ライブラリの JS は動かない)。
+//   css = 見た目なし / aria = 位置と選択の属性なし / shell = 表の枠だけ(バー・知らせの箱なし)/ small = 3 行 × 3 列。
+const makeStatic = (root: Element) => {
+  const copy = root.cloneNode(true) as HTMLElement;
+  root.replaceWith(copy);
+  const shell = copy.querySelector<HTMLElement>('.ssg-shell')!;
+  if (cuts.has('shell')) copy.replaceChildren(shell);
+  const cellsOf = () => {
+    const lines = new Map<number, HTMLElement[]>();
+    shell.querySelectorAll<HTMLElement>('[role=gridcell][aria-colindex]').forEach((cell) => {
+      const line = Number(/r(\d+)c\d+$/.exec(cell.id)?.[1] ?? NaN);
+      if (Number.isNaN(line)) return;
+      lines.set(line, [...(lines.get(line) ?? []), cell]);
+    });
+    return [...lines].sort((a, b) => a[0] - b[0]).map(([, list]) => list.sort((a, b) => Number(a.getAttribute('aria-colindex')) - Number(b.getAttribute('aria-colindex'))));
+  };
+  if (cuts.has('small')) {
+    cellsOf().forEach((line, i) => line.forEach((cell, n) => {
+      if (i > 2) (cell.closest('[role=row]') ?? cell).remove();
+      else if (n > 2) cell.remove();
+    }));
+    shell.querySelectorAll('[role=columnheader]').forEach((cell, n) => { if (n > 3) cell.remove(); });
+  }
+  const table = cellsOf();
+  if (cuts.has('css')) {
+    document.querySelectorAll('style, link[rel=stylesheet]').forEach((e) => e.remove());
+    copy.querySelectorAll('[style]').forEach((e) => e.removeAttribute('style'));
+  }
+  if (cuts.has('aria')) {
+    copy.querySelectorAll('*').forEach((e) => {
+      for (const name of ['aria-selected', 'aria-multiselectable', 'aria-readonly', 'aria-rowindex', 'aria-colindex', 'aria-rowcount', 'aria-colcount', 'aria-owns', 'aria-sort', 'aria-live', 'aria-busy', 'aria-description', 'aria-keyshortcuts']) e.removeAttribute(name);
+    });
+  }
+  let r = -1;
+  let c = 0;
+  shell.addEventListener('keydown', (event) => {
+    const step = ({ ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], End: [0, 99], Home: [0, -99] } as Record<string, number[]>)[event.key];
+    if (!step) return;
+    event.preventDefault();
+    r = Math.max(0, Math.min(table.length - 1, r + step[0]));
+    c = Math.max(0, Math.min(table[r].length - 1, c + step[1]));
+    shell.setAttribute('aria-activedescendant', table[r][c].id);
+  });
+};
 const cutParts = () => {
   const root = document.querySelector('.ssg-root');
   if (!root) return;
@@ -88,6 +132,15 @@ const cutParts = () => {
   if (cuts.has('exit')) root.querySelectorAll('.ssg-tab-exit').forEach((e) => e.remove());
   if (cuts.has('buttons')) root.querySelectorAll('.ssg-header-actions, .ssg-header-resize').forEach((e) => e.remove());
   if (cuts.has('box')) root.querySelectorAll('[role=grid]').forEach((e) => e.removeAttribute('tabindex'));
+  if (cuts.has('mute')) {
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'End') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
+  }
+  if (cuts.has('static')) makeStatic(root);
   if (cuts.has('select')) document.head.insertAdjacentHTML('beforeend', '<style>.ssg-root, .ssg-root * { user-select: text !important; -webkit-user-select: text !important }</style>');
 };
 // 録る側が最初に画面の中央をクリックするので、押されたセルが始まりの位置になる。録り始める前に表を作り直す。

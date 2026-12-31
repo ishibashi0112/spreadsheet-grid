@@ -8,6 +8,7 @@
 import { isClearableSelection } from './escapeClaimController';
 import { computeIsWholeGridSelected } from './clipboardController';
 import { isEditingAtEvent, readLiveUiState } from './liveUiState';
+import { revealActiveCellTooltip } from './tooltipController';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
@@ -783,6 +784,8 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
     if (event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault();
       // 追加(1.18.0 / 画面で書けるメモ): Shift+F2 はメモ(Excel と同じキー)。
+      //   変更(2.12.0 / アクセシビリティ): 画面で書けるメモが無ければ、セルのツールチップ(列の cellNote のメモ・変更前の値・
+      //   切れている文字の全文)を出します。どちらも無いセルは今までどおり F2 と同じです。
       if (
         event.key === 'F2' &&
         event.shiftKey &&
@@ -790,7 +793,8 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
         !event.metaKey &&
         !event.altKey &&
         uiState.activeCell &&
-        args.onOpenCellNote?.(uiState.activeCell)
+        (args.onOpenCellNote?.(uiState.activeCell) ||
+          (event.target instanceof Element && revealActiveCellTooltip(event.target)))
       ) {
         return;
       }

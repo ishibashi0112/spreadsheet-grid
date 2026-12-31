@@ -256,6 +256,14 @@ if (mac) {
   }
 }
 
+// 2 回目の絞り込み: キーを表へ渡さない / 描いた DOM の写しだけ / 写しから見た目・属性・バー・行と列を外す。最後はほかの表(比べるため)。
+if (mac) {
+  for (const cut of ['mute', 'static', 'static,css', 'static,aria', 'static,shell', 'static,small', 'static,css,aria,shell,small']) {
+    record(`cut2-${cut.replaceAll(',', '+')}`, `s=edit&lang=ja&short=1&cut=${cut}`, intoTable);
+  }
+  record('cut2-other-grid', '', intoTable, { path: 'other.html', ready: '[role=grid]' });
+}
+
 if (mac) {
   record('mac-jump-ja', 's=edit&lang=ja', async (ctx) => {
     const { press } = ctx;

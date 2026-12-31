@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireTooltipController,
   hideActiveCellTooltip,
+  revealActiveCellTooltip,
   revealTooltip,
   scheduleActiveCellTooltip,
 } from './tooltipController';
@@ -46,6 +47,40 @@ describe('tooltipController', () => {
     target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     vi.advanceTimersByTime(400);
     expect(findTooltip()).toBeNull();
+  });
+
+  // 追加(2.12.0 / アクセシビリティ): WCAG 2.1.1(マウスを乗せなくても、キーで同じ文を読める)。
+  it('revealActiveCellTooltip はアクティブセルの文を出す(セルの文言 → 切れている文字の順。無ければ false)', () => {
+    const controller = acquireTooltipController();
+    const shell = document.createElement('div');
+    shell.className = 'ssg-shell';
+    shell.innerHTML = '<div tabindex="0"><div id="a" class="ssg-body-cell"><span data-ssg-tooltip-overflow="">とても長い名前</span></div></div>';
+    document.body.append(shell);
+    const root = shell.firstElementChild as HTMLElement;
+    const cell = shell.querySelector<HTMLElement>('#a')!;
+    const name = cell.firstElementChild as HTMLElement;
+    root.focus();
+    // アクティブセルが無い間は出さない。
+    expect(revealActiveCellTooltip(root)).toBe(false);
+    scheduleActiveCellTooltip('a', shell);
+    vi.advanceTimersByTime(100);
+    // 切れていない文字だけのセルは出さない。
+    expect(revealActiveCellTooltip(root)).toBe(false);
+    Object.defineProperty(name, 'scrollWidth', { value: 200 });
+    expect(revealActiveCellTooltip(root)).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(isVisible()).toBe(true);
+    expect(findTooltip()?.textContent).toBe('とても長い名前');
+    cell.setAttribute('data-ssg-tooltip', '確認済み');
+    expect(revealActiveCellTooltip(root)).toBe(true);
+    expect(findTooltip()?.textContent).toBe('確認済み');
+    // ほかのセルへ移る(文の無いセル)と閉じる。
+    scheduleActiveCellTooltip('b', shell);
+    vi.advanceTimersByTime(100);
+    expect(isVisible()).toBe(false);
+    hideActiveCellTooltip(shell);
+    controller.dispose();
+    shell.remove();
   });
 
   // 追加(2.12.0 / アクセシビリティ): WCAG 1.4.13(ポインターを吹き出しの上へ動かしても消えない)。

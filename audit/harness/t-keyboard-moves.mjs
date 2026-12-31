@@ -367,6 +367,37 @@ await section('ranges', async () => {
   await close();
 });
 
+// ── マウスを乗せると出るツールチップをキーで出す(Shift+F2。WCAG 2.1.1) ──
+await section('tooltip', async () => {
+  const { page, close, pageErrors } = await open('basic', { query: 'n=60', viewport: { width: 1200, height: 700 } });
+  const tip = () => page.evaluate(() => document.querySelector('.ssg-tooltip--visible')?.textContent ?? null);
+  // 切れている文字のセルを作る(幅を縮める)。
+  await openMenu(page, 'name');
+  await menuItem(page, '列の幅…').click();
+  await page.waitForSelector('.ssg-menu-width');
+  await page.locator('.ssg-menu-width input').fill('60');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 300);
+  await clickCell(page, 1, 'name');
+  const text = await page.evaluate(() => document.querySelector('[data-row-index="1"] [data-ssg-col-key="name"]').textContent);
+  await page.mouse.move(5, 5);
+  await waitIdle(page, 200);
+  check('移っただけでは出ない(マウスは外)', (await tip()) === null, await tip());
+  await page.keyboard.press('Shift+F2');
+  await waitIdle(page, 100);
+  check('Shift+F2 で切れている文字の全文が出る', (await tip()) === text, { tip: await tip(), text });
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 100);
+  check('Escape で閉じ、アクティブセルはそのまま', (await tip()) === null && (await count_(page, '[data-ssg-has-active-cell]')) >= 1, await tip());
+  await page.keyboard.press('Shift+F2');
+  await waitIdle(page, 100);
+  await page.keyboard.press('ArrowDown');
+  await waitIdle(page, 200);
+  check('ほかのセルへ移ると閉じる', (await tip()) === null, await tip());
+  errorsOf('tooltip', pageErrors);
+  await close();
+});
+
 // ── 行番号のメニューをキーで開く(Shift+Space で行を選び、Shift+F10) ──
 await section('rowmenu', async () => {
   const { page, close, pageErrors } = await open('rowdrag', { query: 'n=60', viewport: { width: 1200, height: 700 } });
