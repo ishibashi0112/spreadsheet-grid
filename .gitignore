@@ -28,6 +28,9 @@ repomix-output.xml
 *.tgz
 # 監査ハーネスの出力(スクリーンショット等)
 audit/harness/.out
+audit/screen-reader/.dist
+audit/screen-reader/.out
+audit/screen-reader/package-lock.json
 # サンプル(examples/*)は lockfile を置かない(StackBlitz / 手元の npm install で作られるもの)
 examples/*/package-lock.json
 # Solid 版の npm に同梱する API_REFERENCE.md(React 版から build:lib で作る。packages/solid/scripts/emit-docs.mjs)
