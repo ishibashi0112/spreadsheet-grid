@@ -36,7 +36,9 @@ import type {
   resolveTotalRowLabelColumnKey,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import type { FillTarget } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/fillHandle';
+import type { RowStepDirection } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowStepMoves';
 import type {
+  FillHandleController,
   FillHandleControllerArgs,
   FillHandlePointerEvent,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';
@@ -200,6 +202,8 @@ export type FillHandleFeatureResult = {
   renderPortals: () => ReactNode;
   // 追加(2.10.0 / touch): 今の選択からフィルを始める関数(四角いハンドルを出さないときは null)。
   startFill: ((event: FillHandlePointerEvent) => void) | null;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに埋める操作(右クリックの「連続データで埋める」「コピーで埋める」)。埋められないときは null。
+  selectionFill: Pick<FillHandleController<object>, 'planSelectionFill' | 'fillSelection'> | null;
   // 追加(2.10.0 / touch): 引いている間の、今の指の位置で埋まる範囲(引いていない・元の範囲の中では null)。
   fillTarget: FillTarget | null;
 };
@@ -365,6 +369,10 @@ export type RowDragFeatureResult<T> = {
   renderHandleCell: (row: T, rowIndex: number) => ReactNode;
   // 各ペインの行ドロップ位置のガイド線。
   renderDropIndicator: (pane: ColumnPane, className: string) => ReactNode;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を 1 つ上 / 下へ(番号はページの中の番号)。canMoveRow が false のときに moveRow を
+  //   呼ぶと、動かさずに理由を読み上げます。
+  canMoveRow: (viewIndex: number, direction: RowStepDirection) => boolean;
+  moveRow: (viewIndex: number, direction: RowStepDirection) => void;
 };
 
 // 列幅の自動調整(columnAutosize)の hook が受け取る値(ランナーの引数そのまま)と返す値です。

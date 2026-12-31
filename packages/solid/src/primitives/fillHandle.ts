@@ -69,6 +69,8 @@ export type FillHandleInputs<T extends object> = {
 export type FillOverlayRect = { left: number; top: number; width: number; height: number };
 
 export type FillHandleState = {
+  // フィルハンドルを使う表か(readOnly などでは false)。右クリックのメニューの「埋める」の項目も同じ条件で出します(2.12.0)。
+  enabled: () => boolean;
   controller: Pick<
     FillHandleController<object>,
     | 'handlePointerDown'
@@ -79,6 +81,8 @@ export type FillHandleState = {
     | 'getPointerSnapshot'
     | 'menuPanel'
     | 'chipElement'
+    | 'planSelectionFill'
+    | 'fillSelection'
   >;
   snapshot: () => FillHandleSnapshot;
   // ドラッグ中か(ルートの .ssg-root--filling)。
@@ -254,6 +258,7 @@ export function createFillHandle<T extends object>(inputs: FillHandleInputs<T>):
   });
 
   return {
+    enabled,
     controller: controller as unknown as FillHandleState['controller'],
     snapshot,
     // 真偽値が変わったときだけ知らせます(ルートの class の描き直しを、ボタンが消えただけでは起こさない)。

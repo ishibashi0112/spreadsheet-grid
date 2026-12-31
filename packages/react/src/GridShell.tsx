@@ -388,6 +388,8 @@ const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   filterByValue: false,
   sort: false,
   revert: false,
+  moveRows: false,
+  fill: false,
 };
 const getClosedNoteEditorSnapshot = () => CLOSED_NOTE_EDITOR_SNAPSHOT;
 
@@ -4744,6 +4746,13 @@ export function useGridShell<T extends object>({
     onToggleTreeRow: treeStage ? gridApi.toggleTreeCell : undefined,
     // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ。
     onMoveColumn: (cell: CellCoord, direction: 'left' | 'right') => moveColumnOfCell(cell, direction),
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+↑ / ↓ でアクティブセルの行を 1 つ隣へ(行のドラッグを使う表だけ)。
+    onMoveRow: (cell: CellCoord, direction: 'up' | 'down') => {
+      if (rowDragAvailable) {
+        moveRow(cell.row, direction);
+      }
+      return rowDragAvailable;
+    },
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     // 追加(1.17.0 / 見出しのフィルター欄): 表の 1 行目の ↑ で、その列の欄へ(欄の無い列は今までどおり動かない)。
@@ -5552,6 +5561,9 @@ export function useGridShell<T extends object>({
           columnFilter: columnFilterEnabled,
           sorting: enableSorting,
           changeTracking: changeTrackingActive,
+          // 追加(2.12.0 / アクセシビリティ): 行のドラッグとフィルハンドルを使う表だけ、同じことをする項目を足す。
+          rowDrag: rowDragAvailable,
+          fillHandle: fill.selectionFill !== null,
         })
       : NO_STANDARD_MENU_AVAILABILITY,
     busy: loading || refetchingRows,
@@ -5601,6 +5613,15 @@ export function useGridShell<T extends object>({
     sortColumn: handleColumnMenuSortChange,
     multiSelectSeparator: localeTexts.multiSelectSeparator,
     getOpenMenuParams: () => contextMenuParams,
+    // 追加(2.12.0 / アクセシビリティ): 引かずに行を動かす・選んだ範囲を埋める(行のドラッグ・フィルハンドルと同じ処理)。
+    //   行のドラッグの hook は後ろで呼ぶので、関数は押したとき・開いたときに引きます。
+    rowMoves: {
+      canMove: (viewIndex: number, direction: 'up' | 'down') => canMoveRow(viewIndex, direction),
+      move: (viewIndex: number, direction: 'up' | 'down') => moveRow(viewIndex, direction),
+    },
+    fill: fill.selectionFill
+      ? { plan: fill.selectionFill.planSelectionFill, run: fill.selectionFill.fillSelection }
+      : undefined,
     closeMenu: closeContextMenu,
   });
 
@@ -5862,7 +5883,7 @@ export function useGridShell<T extends object>({
   // 変更(差し込み式 段階 2): ゴーストのラベル / controller の接続 / settle の layout effect と、ハンドル列のセル・
   //   ガイド線の描画は機能セットの hook(features/rowDrag.tsx)へ移し、この位置で呼びます(hook の順番は従来どおり)。
   //   機能セットに無い構成では enableRowDrag が false 扱い(createSpreadsheetGrid)で、ハンドル列もガイド線も出ません。
-  const { renderHandleCell: renderRowDragHandleCell, renderDropIndicator: renderRowDropIndicator } =
+  const { renderHandleCell: renderRowDragHandleCell, renderDropIndicator: renderRowDropIndicator, canMoveRow, moveRow } =
     features.rowDrag.useRowDrag<T>({
       enabled: rowDragOperable,
       rowMetrics,

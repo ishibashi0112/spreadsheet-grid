@@ -22,6 +22,11 @@ import {
 import type { GridColumn as UnboundGridColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { GridRowKey, RowModel, SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid-core';
 import { connectController } from './controller';
+import {
+  ROW_STEP_MOVES,
+  type RowStepDirection,
+  type RowStepMoveInput,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowStepMoves';
 import { passErrorToBoundary } from './effectApply';
 
 export type RowDragInputs<T extends object> = {
@@ -40,12 +45,20 @@ export type RowDragInputs<T extends object> = {
   dragRowLabel: () => string;
   // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号(controller の index はページの中の番号)。
   rowOffset?: (() => number) | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに 1 つ動かす操作(右クリックのメニューと Alt+Shift+↑ / ↓)が読む値。
+  isRowDraggable: () => SpreadsheetGridProps<T>['isRowDraggable'];
+  blockedByRemovedRows: () => boolean;
+  localeTexts: () => object;
 };
 
 export type RowDrag = {
   onRowDragHandlePointerDown: RowDragController['onRowDragHandlePointerDown'];
   // ガイド線の要素を受け取る ref(ペインごと)。表示 / 位置はコントローラが直接書きます。
   setIndicator: (pane: 'left' | 'center' | 'right', element: HTMLDivElement) => void;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を 1 つ動かす操作(core の rowStepMoves)。メニューの項目を押せるかは
+  //   canMoveRow、動かして読み上げるのは moveRow。
+  canMoveRow: (viewIndex: number, direction: RowStepDirection) => boolean;
+  moveRow: (viewIndex: number, direction: RowStepDirection) => void;
 };
 
 export function createRowDrag<T extends object>(inputs: RowDragInputs<T>): RowDrag {
@@ -102,7 +115,25 @@ export function createRowDrag<T extends object>(inputs: RowDragInputs<T>): RowDr
     error: passErrorToBoundary,
   }, { name: 'rowDragSettle' });
 
+  // 追加(2.12.0 / アクセシビリティ): 引かずに動かす操作。動かせる条件と確定はドラッグと同じ値で、呼ばれた時点のものを読みます。
+  const rowStepInput = (): RowStepMoveInput<T> => {
+    const controllerInputs = inputs.controller();
+    return {
+      operable: controllerInputs.enabled,
+      blockedByRemovedRows: inputs.blockedByRemovedRows(),
+      rowModel: inputs.rowModel(),
+      visibleColumns: inputs.visibleColumns(),
+      isRowDraggable: inputs.isRowDraggable(),
+      canDropAt: canDropAt(),
+      commitRowMove: controllerInputs.commitRowMove,
+      gridRootRef: controllerInputs.gridRootRef,
+      localeTexts: inputs.localeTexts(),
+    };
+  };
+
   return {
+    canMoveRow: (viewIndex, direction) => ROW_STEP_MOVES.resolve(untrack(rowStepInput), viewIndex, direction) !== null,
+    moveRow: (viewIndex, direction) => ROW_STEP_MOVES.run(untrack(rowStepInput), viewIndex, direction),
     onRowDragHandlePointerDown: controller.onRowDragHandlePointerDown,
     setIndicator: (pane, element) => {
       if (pane === 'left') {

@@ -15,6 +15,7 @@ import type {
   locateDragRowToken,
   resolveRowDragLabel,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowDragTarget';
+import type { RowStepMoves } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/rowStepMoves';
 import { useRowDragController, type CreateRowDragController } from '../hooks/useRowDragController';
 import type { GridShellFeatures, RowDragFeatureArgs, RowDragFeatureResult } from './types';
 
@@ -27,6 +28,7 @@ export type RowDragImpl = {
   getDragRowToken: typeof getDragRowToken;
   locateDragRowToken: typeof locateDragRowToken;
   resolveRowDragLabel: typeof resolveRowDragLabel;
+  rowStepMoves: RowStepMoves;
 };
 
 export const useRowDragHost = <T extends object,>(
@@ -146,7 +148,25 @@ export const useRowDragHost = <T extends object,>(
     [isRowDraggable, rowModel, rowDragOperable, blockedByRemovedRows, onRowDragHandlePointerDown, localeTexts],
   );
 
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を 1 つ動かす操作(右クリックのメニューと Alt+Shift+↑ / ↓)。動かせる条件と確定は
+  //   ドラッグと同じ(コントローラへ渡しているものと同じ値)。
+  const rowStepMoves = impl?.rowStepMoves;
+  const rowStepInput = {
+    operable: rowDragOperable,
+    blockedByRemovedRows,
+    rowModel,
+    visibleColumns,
+    isRowDraggable,
+    canDropAt,
+    commitRowMove: controllerArgs.commitRowMove,
+    gridRootRef: controllerArgs.gridRootRef,
+    localeTexts,
+  };
+
   return {
+    canMoveRow: (viewIndex, direction) =>
+      rowStepMoves !== undefined && rowStepMoves.resolve(rowStepInput, viewIndex, direction) !== null,
+    moveRow: (viewIndex, direction) => rowStepMoves?.run(rowStepInput, viewIndex, direction),
     renderHandleCell,
     // 行ドロップ位置のガイド線(各ペイン分)。class はペインごとにシェルが決めます(左端のペインはキャップ付き)。
     renderDropIndicator: (pane, className) => (

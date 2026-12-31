@@ -330,6 +330,8 @@ const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
   filterByValue: false,
   sort: false,
   revert: false,
+  moveRows: false,
+  fill: false,
 };
 // 欄のある列の表が同じか(打っている間に列フィルターや行が変わって作り直しても、同じなら欄の段を描き直さない)。
 const sameHeaderFilterColumns = (a: HeaderFilterColumnInfo[], b: HeaderFilterColumnInfo[]): boolean =>
@@ -4424,6 +4426,14 @@ function GridShellBody<T extends object>(
     // 追加(2.12.0 / アクセシビリティ): Alt+Shift+← / → でアクティブセルの列を 1 つ隣へ(合成列は動かさない。React 版と同じ)。
     //   moveColumnOfCell は下で作るので、キーが押されたときに読みます。
     onMoveColumn: (cell, direction) => moveColumnOfCell(cell, direction),
+    // 追加(2.12.0 / アクセシビリティ): Alt+Shift+↑ / ↓ でアクティブセルの行を 1 つ隣へ(行のドラッグを使う表だけ)。
+    onMoveRow: (cell, direction) => {
+      if (!rowDragAvailable()) {
+        return false;
+      }
+      rowDrag()?.moveRow(cell.row, direction);
+      return true;
+    },
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
     onArrowUpFromFirstRow: arrowUpToHeaderFilter(),
@@ -4796,6 +4806,12 @@ function GridShellBody<T extends object>(
   }, 'cellNotesConnect');
   // 右クリックの標準の項目(機能 standardContextMenu): 押したときの動きは今あるキーの処理(クリップボード・Delete・列メニューの
   //   並べ替え・列フィルター)と、行の挿入と削除(履歴の包み = 元に戻す 1 回)。
+  const standardMenuFill = () => {
+    const state = fill();
+    return state?.enabled() === true
+      ? { plan: state.controller.planSelectionFill, run: state.controller.fillSelection }
+      : undefined;
+  };
   connectFeature(standardContextMenu, (standard) => {
     connectController(standard, () => ({
       availability: standardContextMenuPart()
@@ -4811,6 +4827,9 @@ function GridShellBody<T extends object>(
             columnFilter: columnFilterEnabled(),
             sorting: enableSorting(),
             changeTracking: changeTrackingActive(),
+            // 追加(2.12.0 / アクセシビリティ): 行のドラッグとフィルハンドルを使う表だけ、同じことをする項目を足す。
+            rowDrag: rowDragAvailable(),
+            fillHandle: fill()?.enabled() === true,
           })
         : NO_STANDARD_MENU_AVAILABILITY,
       busy: loading() || refetchingRows(),
@@ -4864,6 +4883,13 @@ function GridShellBody<T extends object>(
       // 追加(1.18.0 の点検 MN4-04): 読み込みが始まったら書き換える項目のメニューを閉じる(React 版と同じ)。
       getOpenMenuParams: () => untrack(contextMenu)?.snapshot().state?.params ?? null,
       closeMenu: () => untrack(contextMenu)?.close(),
+      // 追加(2.12.0 / アクセシビリティ): 引かずに行を動かす・選んだ範囲を埋める(行のドラッグ・フィルハンドルと同じ処理)。
+      //   行のドラッグは後ろで作るので、関数は押したとき・開いたときに引きます。
+      rowMoves: {
+        canMove: (viewIndex: number, direction: 'up' | 'down') => rowDrag()?.canMoveRow(viewIndex, direction) ?? false,
+        move: (viewIndex: number, direction: 'up' | 'down') => rowDrag()?.moveRow(viewIndex, direction),
+      },
+      fill: standardMenuFill(),
     }), 'render', 'standardContextMenu');
   }, 'standardContextMenuConnect');
 
@@ -5246,6 +5272,9 @@ function GridShellBody<T extends object>(
         hasRowKeys: () => props.rowKeyGetter !== undefined,
         dragRowLabel: () => (localeTexts() as unknown as { dragRowLabel: string }).dragRowLabel,
         rowOffset: pageStart,
+        isRowDraggable: () => props.isRowDraggable,
+        blockedByRemovedRows: () => orderResolution().rowDragBlockedByRemovedRows,
+        localeTexts,
       }),
     'rowDrag',
   );

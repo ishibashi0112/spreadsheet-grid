@@ -3292,6 +3292,10 @@ export type GridLocaleText = {
   dragRowDisabledRemoved: string;
   /** 行を動かしているときの影の文字(先頭の列が空のとき)。既定 `行 {row}`、英語 `Row {row}`。 */
   dragRowLabel: GridLocaleTextTemplate<{ row: number }>;
+  /** 右クリックのメニューか `Alt+Shift+↑` / `↓` で行を動かしたときに読み上げる文。既定 `{row} を {position} 行目へ動かしました`、英語 `Moved {row} to row {position}`。2.12.0 から。 */
+  rowMoved: GridLocaleTextTemplate<{ row: string; position: number }>;
+  /** その先へ動かせないときに読み上げる文。既定 `これより先へは動かせません`、英語 `Can't move any further`。2.12.0 から。 */
+  rowMoveBlocked: string;
   /** スクロールの吹き出しの行番号(`{row}` は桁区切りした文字)。既定 `行 {row}`、英語 `Row {row}`。 */
   scrollHintRow: GridLocaleTextTemplate<{ row: string }>;
   /** スクロールバーの溝を指したときの行番号。既定 `行 {row} へ`、英語 `Go to row {row}`。 */
@@ -3866,12 +3870,24 @@ export type GridLocaleText = {
   contextMenuInsertRowBelow: string;
   /** 同上(2 行以上)。既定 `下に {count} 行を挿入`、英語 `Insert {count} rows below`。 */
   contextMenuInsertRowsBelow: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の「行を上へ動かす」。既定 `行を上へ動かす`、英語 `Move row up`。2.12.0 から。 */
+  contextMenuMoveRowUp: string;
+  /** 同上の「行を下へ動かす」。既定 `行を下へ動かす`、英語 `Move row down`。2.12.0 から。 */
+  contextMenuMoveRowDown: string;
   /** 同上の「行を削除」(1 行)。既定 `行を削除`、英語 `Delete row`。 */
   contextMenuDeleteRow: string;
   /** 同上(2 行以上)。既定 `{count} 行を削除`、英語 `Delete {count} rows`。 */
   contextMenuDeleteRows: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の「内容を消す」。既定 `内容を消す`、英語 `Clear contents`。 */
   contextMenuClearContents: string;
+  /** 同上の「連続データで埋める」(埋める値を先に見せられないとき)。既定 `連続データで埋める`、英語 `Fill series`。2.12.0 から。 */
+  contextMenuFillSeries: string;
+  /** 同上の「連続データで埋める」(`{first}` と `{second}` は最初に入る 2 つの値)。既定 `連続データで埋める({first}、{second}、…)`、英語 `Fill series ({first}, {second}, …)`。2.12.0 から。 */
+  contextMenuFillSeriesPreview: GridLocaleTextTemplate<{ first: string; second: string }>;
+  /** 同上の「コピーで埋める」。既定 `コピーで埋める`、英語 `Fill by copying`。2.12.0 から。 */
+  contextMenuFillCopy: string;
+  /** 右クリックのメニューから範囲を埋めたときに読み上げる文。既定 `{count} 個のセルを埋めました`、英語 `Filled {count} cells`。2.12.0 から。 */
+  cellsFilled: GridLocaleTextTemplate<{ count: number }>;
   /** 同上の「メモを追加」(メモが無いセル)。既定 `メモを追加`、英語 `Add note`。 */
   contextMenuAddNote: string;
   /** 同上の「メモを編集」。既定 `メモを編集`、英語 `Edit note`。 */
@@ -4508,8 +4524,12 @@ export type GridContextMenuItemName =
   | 'paste'
   | 'insertRowAbove'
   | 'insertRowBelow'
+  | 'moveRowUp'
+  | 'moveRowDown'
   | 'deleteRows'
   | 'clearContents'
+  | 'fillSeries'
+  | 'fillCopy'
   | 'note'
   | 'filterByValue'
   | 'sortAscending'

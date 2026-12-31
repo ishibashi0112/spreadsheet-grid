@@ -49,6 +49,7 @@ const INERT_FILL_HANDLE_RESULT: FillHandleFeatureResult = {
   renderLayer: () => null,
   renderPortals: () => null,
   startFill: null,
+  selectionFill: null,
   fillTarget: null,
 };
 
@@ -282,6 +283,7 @@ export const useFillHandleHost = <T extends object,>(
 
   return {
     filling: fillSnapshot.status === 'dragging',
+    selectionFill: fillHandleEnabled ? fillController : null,
     startFill: fillHandleCorner === null ? null : fillController.handlePointerDown,
     fillTarget: fillSnapshot.status === 'dragging' ? fillSnapshot.target : null,
     renderLayer: renderFillHandleLayer,

@@ -29,6 +29,10 @@ import type {
   RowModel,
 } from '../model/gridTypes.unbound';
 import type { SortDirection } from './columnCommands';
+import type { FillMenuPlan } from '../controllers/fillHandleController';
+import { announce } from '../controllers/liveAnnouncer';
+import { formatMoveShortcut } from '../logic/moveShortcuts';
+import type { GridFillKind } from '../model/gridTypes.core';
 import {
   formatContextMenuShortcut,
   resolveDefaultContextMenuItems,
@@ -63,6 +67,16 @@ export type StandardContextMenuNotes = {
   isWritable: () => boolean;
   open: (cell: CellCoord) => boolean;
   remove: (cell: CellCoord) => void;
+};
+
+export type StandardContextMenuRowMoves = {
+  canMove: (viewIndex: number, direction: 'up' | 'down') => boolean;
+  move: (viewIndex: number, direction: 'up' | 'down') => void;
+};
+
+export type StandardContextMenuFill = {
+  plan: (selection: GridSelection, activeCell: CellCoord | null) => FillMenuPlan | null;
+  run: (selection: GridSelection, activeCell: CellCoord | null, kind: GridFillKind) => number;
 };
 
 export type StandardContextMenuArgs<T extends object> = {
@@ -110,6 +124,10 @@ export type StandardContextMenuArgs<T extends object> = {
   // 今の並べ替え(同じ向きの並べ替えをもう一度押しても外さないため。1.18.0 の点検 MN1-04)。
   getSort?: (() => readonly { columnKey: string; direction: SortDirection }[]) | undefined;
   notes?: StandardContextMenuNotes | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに行を動かす(行のドラッグの機能の口。Alt+Shift+↑ / ↓ と同じ)。番号はグリッドの中の番号。
+  rowMoves?: StandardContextMenuRowMoves | undefined;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに範囲を埋める(フィルハンドルの機能の口。controllers/fillHandleController)。
+  fill?: StandardContextMenuFill | undefined;
   // この値で絞り込む: 列の種類('auto' は決めた種類。列フィルターが使えない列は null)と、適用(その列の記述子を置き換える)。
   resolveFilterType?: ((column: GridColumn<T>) => ColumnFilterUiType | null) | undefined;
   applyColumnFilter?: ((columnKey: string, descriptor: ColumnFilterValue) => void) | undefined;
@@ -200,7 +218,11 @@ const BUSY_SENSITIVE_ITEMS: ReadonlySet<GridContextMenuItemName> = /* @__PURE__ 
   'clearContents',
   'insertRowAbove',
   'insertRowBelow',
+  'moveRowUp',
+  'moveRowDown',
   'deleteRows',
+  'fillSeries',
+  'fillCopy',
 ]);
 
 // 修正(2.7.1 / 総点検 C2-04): メニューを開いている間に行や列が動いたときの読み替えです。開いたときの番号の区間を、行のキー /
@@ -626,6 +648,82 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
     ];
   };
 
+  // 追加(2.12.0 / アクセシビリティ): 行を上へ / 下へ動かす。1 行だけを動かすので、何行かの範囲の中で開いたときは押せない形
+  //   (結合のセルを開いたときは、結合の左上の行)。
+  const expandMoveRow = (
+    current: StandardContextMenuArgs<T>,
+    target: ResolvedTarget,
+    direction: 'up' | 'down',
+    locate: () => ResolvedTarget | null,
+  ): GridContextMenuItem[] => {
+    const isSingleRow = ({ rowRuns, inSelection, rows, cell }: ResolvedTarget): boolean => {
+      if (rowRuns !== undefined || !inSelection || rows[0] === rows[1]) {
+        return rowRuns === undefined;
+      }
+      const span = args?.getSpan?.(cell.row, cell.col) ?? null;
+      return span !== null && rows[0] >= span.top && rows[1] <= span.bottom;
+    };
+    const { texts } = current;
+    return [
+      action({
+        id: direction === 'up' ? 'ssg-move-row-up' : 'ssg-move-row-down',
+        label: direction === 'up' ? texts.contextMenuMoveRowUp : texts.contextMenuMoveRowDown,
+        shortcut: formatMoveShortcut(direction, current.isMac),
+        disabled: current.busy || !isSingleRow(target) || !current.rowMoves?.canMove(target.cell.row, direction),
+        onSelect: () => {
+          const now = locate();
+          if (args !== null && now !== null && !args.busy && args.availability.moveRows && isSingleRow(now)) {
+            args.rowMoves?.move(now.cell.row, direction);
+          }
+        },
+      }),
+    ];
+  };
+
+  // 追加(2.12.0 / アクセシビリティ): 選んだ範囲の空のセルを、範囲の初めの値から埋める。埋められない範囲(空のセルが無い・間に値が
+  //   ある など)と、範囲の外・足した範囲で開いたときは押せない形。見込みは 1 つのメニューで 1 回だけ作ります(大きな範囲を 2 回読まない)。
+  let fillPlanCache: { params: GridContextMenuParams<T>; plan: FillMenuPlan | null } | null = null;
+  const expandFill = (
+    current: StandardContextMenuArgs<T>,
+    params: GridContextMenuParams<T>,
+    target: ResolvedTarget,
+    kind: GridFillKind,
+    locate: () => ResolvedTarget | null,
+  ): GridContextMenuItem[] => {
+    if (target.rowHeader) {
+      return [];
+    }
+    if (fillPlanCache?.params !== params) {
+      const { scope } = target;
+      const plan =
+        target.inSelection && target.rowRuns === undefined ? (current.fill?.plan(scope.selection, scope.activeCell) ?? null) : null;
+      fillPlanCache = { params, plan };
+    }
+    const { plan } = fillPlanCache;
+    const { texts } = current;
+    return [
+      action({
+        id: kind === 'series' ? 'ssg-fill-series' : 'ssg-fill-copy',
+        label:
+          kind === 'copy'
+            ? texts.contextMenuFillCopy
+            : plan?.seriesAvailable && plan.preview !== null
+              ? formatLocaleText(texts.contextMenuFillSeriesPreview, plan.preview)
+              : texts.contextMenuFillSeries,
+        disabled: current.busy || plan === null || (kind === 'series' && !plan.seriesAvailable),
+        onSelect: () => {
+          const latest = args;
+          const now = locate();
+          if (latest === null || now === null || latest.busy || !latest.availability.fill || !latest.fill) {
+            return;
+          }
+          const count = latest.fill.run(now.scope.selection, now.scope.activeCell, kind);
+          announce(latest.gridRootRef?.current ?? null, formatLocaleText(latest.texts.cellsFilled, { count }));
+        },
+      }),
+    ];
+  };
+
   const expandNote = (
     current: StandardContextMenuArgs<T>,
     target: ResolvedTarget,
@@ -882,6 +980,12 @@ export const createStandardContextMenu = <T extends object,>(): StandardContextM
         return availability.insertRows ? expandInsert(current, target, name === 'insertRowAbove' ? 'above' : 'below', locate) : [];
       case 'deleteRows':
         return availability.deleteRows ? expandDelete(current, target, locate) : [];
+      case 'moveRowUp':
+      case 'moveRowDown':
+        return availability.moveRows ? expandMoveRow(current, target, name === 'moveRowUp' ? 'up' : 'down', locate) : [];
+      case 'fillSeries':
+      case 'fillCopy':
+        return availability.fill ? expandFill(current, params, target, name === 'fillSeries' ? 'series' : 'copy', locate) : [];
       case 'note':
         return availability.note ? expandNote(current, target, locate) : [];
       case 'filterByValue':
@@ -950,12 +1054,17 @@ export const resolveStandardContextMenuAvailability = (input: {
   columnFilter: boolean;
   sorting: boolean;
   changeTracking: boolean;
+  // 行のドラッグの掴み手 / フィルハンドルを出しているか(省けば出していない)。
+  rowDrag?: boolean | undefined;
+  fillHandle?: boolean | undefined;
 }): StandardContextMenuAvailability => {
   const clientRows = !input.isServerSide && input.hasRowsChange && !input.readOnly && !input.treeData;
   return {
     write: !input.readOnly && input.canWriteCells,
     insertRows: clientRows && input.hasCreateRow && !input.grouping,
     deleteRows: clientRows,
+    moveRows: input.rowDrag === true,
+    fill: input.fillHandle === true,
     note: input.notes,
     filterByValue: input.columnFilter,
     sort: input.sorting,

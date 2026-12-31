@@ -1,6 +1,6 @@
 // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の並び・区切りの詰め方・キーの表示です(React 非依存)。
-//   - 既定の並び(params.defaultItems): cut copy paste | insertRowAbove insertRowBelow deleteRows clearContents | note |
-//     filterByValue sortAscending sortDescending | revertChanges(| は 'separator')。行番号ではメモ・絞り込み・並べ替えを出さない。
+//   - 既定の並び(params.defaultItems): cut copy paste | insertRowAbove insertRowBelow moveRowUp moveRowDown deleteRows
+//     clearContents | fillSeries fillCopy | note | filterByValue sortAscending sortDescending | revertChanges(| は 'separator')。行番号では埋める・メモ・絞り込み・並べ替えを出さない。
 //     表として使えない項目は入れません(StandardContextMenuAvailability)。
 //   - 区切りを詰める: 先頭と末尾の区切り・続いた区切りを 1 つにします(出さない項目のせいで残った区切り)。
 //   - キーの表示: Windows / Linux は Ctrl+X、Mac は ⌘X。
@@ -14,6 +14,10 @@ export type StandardContextMenuAvailability = {
   insertRows: boolean;
   // 行を削除(clientSide・onRowsChange がある・読み取り専用でない・ツリーデータでない)。
   deleteRows: boolean;
+  // 追加(2.12.0 / アクセシビリティ): 行を上へ / 下へ動かす(行のドラッグの掴み手を出している表)。
+  moveRows: boolean;
+  // 追加(2.12.0 / アクセシビリティ): 連続データで / コピーで埋める(フィルハンドルを出している表)。
+  fill: boolean;
   // メモ(画面で書けるメモの機能が効いている)。
   note: boolean;
   // この値で絞り込む(列フィルターが使える表)。
@@ -31,8 +35,13 @@ const CELL_ORDER: readonly GridContextMenuItemName[] = [
   'separator',
   'insertRowAbove',
   'insertRowBelow',
+  'moveRowUp',
+  'moveRowDown',
   'deleteRows',
   'clearContents',
+  'separator',
+  'fillSeries',
+  'fillCopy',
   'separator',
   'note',
   'separator',
@@ -50,6 +59,8 @@ const ROW_HEADER_ORDER: readonly GridContextMenuItemName[] = [
   'separator',
   'insertRowAbove',
   'insertRowBelow',
+  'moveRowUp',
+  'moveRowDown',
   'deleteRows',
   'clearContents',
   'separator',
@@ -70,6 +81,12 @@ const isNameAvailable = (name: GridContextMenuItemName, availability: StandardCo
       return availability.insertRows;
     case 'deleteRows':
       return availability.deleteRows;
+    case 'moveRowUp':
+    case 'moveRowDown':
+      return availability.moveRows;
+    case 'fillSeries':
+    case 'fillCopy':
+      return availability.fill;
     case 'note':
       return availability.note;
     case 'filterByValue':

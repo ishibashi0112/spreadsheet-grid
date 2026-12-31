@@ -59,6 +59,7 @@ import {
 } from './popoverSupport';
 import { getActiveElement } from '../utils/shadowDom';
 import type { FillPointer } from '../logic/fillTooltip';
+import { resolveFillFromSelection } from '../logic/fillFromSelection';
 import { getSelectableRowCount } from '../logic/newRow';
 import { formatCellText } from '../logic/cellText';
 import { valueText } from '../utils/valueText';
@@ -144,6 +145,14 @@ export type FillHandlePointerEvent = {
   stopPropagation?: () => void;
 };
 
+// 追加(2.12.0 / アクセシビリティ): 選んだ範囲を右クリックのメニューから埋めるときの見込み。
+export type FillMenuPlan = {
+  // 連続データにできるか(できなければ「連続データで埋める」を押せない形に)。
+  seriesAvailable: boolean;
+  // 連続データで最初に入る 2 つの値の文字(2 つ無い・空のときは null)。
+  preview: { first: string; second: string } | null;
+};
+
 export type FillHandleController<T extends object> = {
   update: (args: FillHandleControllerArgs<T>) => void;
   subscribe: (listener: () => void) => () => void;
@@ -154,6 +163,10 @@ export type FillHandleController<T extends object> = {
   handlePointerDown: (event: FillHandlePointerEvent) => void;
   // ハンドルのダブルクリック(左隣 / 右隣の列に値が続くところまで下へ)。押下の間隔でも判定します。
   handleDoubleClick: () => void;
+  // 追加(2.12.0 / アクセシビリティ): 引かずに埋める(右クリックのメニュー)。選んだ範囲を元の値と空のセルに分けます
+  //   (logic/fillFromSelection)。埋められない範囲なら planSelectionFill は null、fillSelection は 0 を返します(戻り値は書いたセルの数)。
+  planSelectionFill: (selection: GridSelection, activeCell: CellCoord | null) => FillMenuPlan | null;
+  fillSelection: (selection: GridSelection, activeCell: CellCoord | null, kind: GridFillKind) => number;
   // ボタン(chip)の押下でメニューを開閉します(anchor はボタンの矩形)。
   toggleMenu: (anchor: { left: number; top: number; bottom: number }) => void;
   closeMenu: () => void;
@@ -497,9 +510,9 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     target: FillTarget,
     fillRequest: FillRequest,
     activeCell: CellCoord | null,
-  ) => {
+  ): number => {
     if (args === null || !args.enabled) {
-      return;
+      return 0;
     }
     const current = args;
     const result = buildFillEdits({
@@ -512,7 +525,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       getFillValue: current.getFillValue,
     });
     if (result.edits.length === 0) {
-      return;
+      return 0;
     }
     const range = unionFillRange(source, target);
     let baseRows: readonly T[] | null = null;
@@ -520,21 +533,21 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     let rowKeys: GridRowKey[] | null = null;
     if (current.isServerSide) {
       if (!current.applyServerSideCellEdits) {
-        return;
+        return 0;
       }
       rowKeys = collectRowKeys(current.rowModel, range);
       current.applyServerSideCellEdits(result.edits);
     } else {
       if (!current.applyRowsChange) {
-        return;
+        return 0;
       }
       const nextRows = applyFillEditsToRows(current.rows, current.rowModel, result.edits);
       if (nextRows === current.rows) {
-        return;
+        return 0;
       }
       const before = current.rows;
       if (current.applyRowsChange(nextRows) === false) {
-        return;
+        return 0;
       }
       baseRows = before;
       emittedRows.push(nextRows);
@@ -562,6 +575,7 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
       seriesAvailable: result.seriesAvailable,
       menu: null,
     });
+    return result.edits.length;
   };
 
   // ── 埋めたあとのボタン ──
@@ -907,6 +921,54 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     applyFill(source, target, 'auto', args.activeCell);
   };
 
+  // 選んだ範囲の埋め方(元の値と埋める先)。埋められなければ null。
+  const resolveSelectionFill = (current: FillHandleControllerArgs<T>, selection: GridSelection, activeCell: CellCoord | null) => {
+    if (drag !== null || !current.enabled || current.editing) {
+      return null;
+    }
+    const { rowModel, columns } = current;
+    const range = resolveFillSource(selection, activeCell, getSelectableRowCount(rowModel), columns.length);
+    return range === null ? null : resolveFillFromSelection({ range, rowModel, columns, canWriteCell: canWriteCell(current) });
+  };
+
+  const planSelectionFill = (selection: GridSelection, activeCell: CellCoord | null): FillMenuPlan | null => {
+    const current = args;
+    const plan = current && resolveSelectionFill(current, selection, activeCell);
+    if (!current || !plan) {
+      return null;
+    }
+    const { rowModel, columns, getFillValue } = current;
+    const { edits, seriesAvailable } = buildFillEdits({
+      rowModel,
+      columns,
+      ...plan.preview,
+      request: 'series',
+      canWriteCell: canWriteCell(current),
+      getFillValue,
+    });
+    // 初めの列(右へなら初めの行)に入る 2 つの値。
+    const vertical = plan.target.direction === 'down';
+    const first = edits[0];
+    const second = first && edits.find((edit) =>
+      vertical
+        ? edit.column === first.column && edit.viewIndex !== first.viewIndex
+        : edit.viewIndex === first.viewIndex && edit.column !== first.column,
+    );
+    const textOf = (edit: FillCellEdit<T> | undefined): string =>
+      edit ? formatPreview(edit.column, rowModel.getRow(edit.viewIndex) as T | undefined, edit.value) : '';
+    const texts = { first: textOf(first), second: textOf(second) };
+    return { seriesAvailable, preview: texts.first !== '' && texts.second !== '' ? texts : null };
+  };
+
+  const fillSelection = (selection: GridSelection, activeCell: CellCoord | null, kind: GridFillKind): number => {
+    const plan = args && resolveSelectionFill(args, selection, activeCell);
+    if (!plan) {
+      return 0;
+    }
+    hideChip();
+    return applyFill(plan.source, plan.target, kind, activeCell);
+  };
+
   return {
     update: (next) => {
       args = next;
@@ -925,6 +987,8 @@ export const createFillHandleController = <T extends object,>(): FillHandleContr
     getPointerSnapshot: pointerStore.getSnapshot,
     handlePointerDown,
     handleDoubleClick,
+    planSelectionFill,
+    fillSelection,
     toggleMenu,
     closeMenu: () => closeMenuWith(true),
     chooseKind,
