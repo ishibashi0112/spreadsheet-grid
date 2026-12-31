@@ -3974,6 +3974,11 @@
     border-bottom: 1px solid var(--ssg-panel-separator);
   }
 
+  /* 追加(2.12.0): ⇄ を足したぶん狭くなったタブの文字が枠に付かないように、⇄ と × の間を詰める(24px の押せる所は重ならない)。 */
+  .ssg-toolpanel-move {
+    margin: 0 -6px 0 -2px;
+  }
+
   /* SegmentedControl(Mantine 風)。セグメントは等幅で、インジケータは CSS 変数
      (--ssg-seg-count / --ssg-seg-index。ToolPanel が inline style で与える)駆動の
      translateX だけで追従する(実測不要 = resize / タブ数変化に自動追従)。 */
@@ -4006,7 +4011,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     padding: 4px 6px;
     border: none;
     border-radius: 7px;
