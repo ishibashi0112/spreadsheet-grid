@@ -60,13 +60,16 @@ describe('読み上げの名前(アクセシビリティ)', () => {
     expect(screen.getByRole('combobox', { name: '条件の値' })).toBeTruthy();
   });
 
-  it('列をすべて左に固定した表では、中央の空の行を読ませない', () => {
+  it('列をすべて左に固定した表では、中央の空の行が左のセルを自分のセルとして持つ', () => {
     const { container } = render(<SpreadsheetGrid rows={rows} columns={columns.map((column) => ({ ...column, pinned: 'left' as const }))} rowKeyGetter={(row) => row.id} />);
     const center = [...container.querySelectorAll<HTMLElement>('[data-pane="center"][role="row"]')];
     expect(center.length).toBeGreaterThan(0);
-    expect(center.every((row) => row.childElementCount === 0 && row.getAttribute('aria-hidden') === 'true')).toBe(true);
-    // 読み上げの対象の行はどれもセルを持つ。
-    expect(screen.getAllByRole('row').every((row) => row.childElementCount > 0)).toBe(true);
+    for (const row of center) {
+      expect(row.childElementCount).toBe(0);
+      expect(row.getAttribute('aria-hidden')).toBeNull();
+      const owned = row.getAttribute('aria-owns')!.split(' ').map((id) => document.getElementById(id));
+      expect(owned.map((cell) => cell?.getAttribute('aria-colindex'))).toEqual(['1', ...columns.map((_, index) => String(index + 2))]);
+    }
   });
 
   it('ふつうの表の行は隠さない', () => {

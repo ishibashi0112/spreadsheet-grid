@@ -3264,6 +3264,8 @@ export type GridLocaleText = {
   collapseGroup: GridLocaleTextTemplate<{ group: string }>;
   /** グループ行の件数(`{count}` は桁区切りした文字)。既定 `({count}件)`、英語は数で変わる(関数)。 */
   groupRowCount: GridLocaleTextTemplate<{ count: string }>;
+  /** グループ行の深さの読み上げ(2 段目から。`{level}` は 1 から数えた深さ)。既定 `{level} 階層目`、英語 `level {level}`。 */
+  groupRowLevel: GridLocaleTextTemplate<{ level: number }>;
   /** セルのエディタの読み上げの名前。既定 `{column} を編集`、英語 `Edit {column}`。 */
   editCell: GridLocaleTextTemplate<{ column: string }>;
   /** `imeDirectInput` の入力受けの読み上げの名前。既定 `セルへの入力`、英語 `Cell input`。 */
@@ -3780,6 +3782,8 @@ export type GridLocaleText = {
   collapseTreeRow: GridLocaleTextTemplate<{ row: string }>;
   /** 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号)。既定 `行 {row}`、英語 `Row {row}`。 */
   treeRowNumber: GridLocaleTextTemplate<{ row: number }>;
+  /** 同上の行の深さの読み上げ(2 段目から。`{level}` は 1 から数えた深さ)。既定 `{level} 階層目`、英語 `level {level}`。 */
+  treeRowLevel: GridLocaleTextTemplate<{ level: number }>;
   /** 入力行(`newRow`)の空の行に出す文字(`newRow.placeholder` を渡せばそちら)。最初の編集できる列に出す。既定 `ここに入力して行を追加`、英語 `Type here to add a row`。 */
   newRowPlaceholder: string;
   /** 同上の行番号の読み上げの名前(印は ＊)。既定 `新しい行`、英語 `New row`。 */

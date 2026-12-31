@@ -58,12 +58,22 @@ import { createCellCommands, writeCellValueTo } from '@ishibashi0112/spreadsheet
 import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import {
   isActiveCellRendered,
+  isDefaultCheckboxCell,
   placementRectInPane,
   resolveCellPlacement,
   resolveColumnHoverRect,
   resolvePaneBandRect,
   resolvePaneSegmentRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellPlacement';
+import {
+  createGridAriaRowStitch,
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolveGridCellWidgetDomId,
+  resolveGridPaneDomId,
+  resolveGridPaneOwns,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import {
   GRID_POPUP_SELECTOR,
   createEscapeClaimController,
@@ -3513,14 +3523,35 @@ export function useGridShell<T extends object>({
 
   // 追加(audit V-05): アクティブセルの DOM id と、シェルの aria-activedescendant。フォーカスはシェル(またはエディタ /
   //   入力受け)に置いたままなので、支援技術へはアクティブセルを aria-activedescendant で伝えます。参照先が描画されて
-  //   いないとき(縦横の仮想化で外れた / グループ行・ラベル行・未ロード行)は付けません(存在しない id を指さない)。
+  //   いないとき(縦横の仮想化で外れた / ラベル行・未ロード行)は付けません(存在しない id を指さない)。
   const gridDomId = useId();
-  const activeCellDomId = `${gridDomId}-active-cell`;
+  // 変更(アクセシビリティ N-2): 表のセルはどれも行と列の番号の id を持ち(core の logic/ariaIds)、アクティブセルの id もその 1 つです。
+  //   カードの間だけ、アクティブセルの行のカードがこの決まった id を持ちます。
+  const activeCardDomId = `${gridDomId}-active-cell`;
   // 追加(見直し): 編集中のエディタの DOM id(編集中のセルが aria-owns で子に持つ)。
   const cellEditorDomId = `${gridDomId}-cell-editor`;
+  // 追加(アクセシビリティ N-2): ペインに分かれた行を 1 つの行として読ませる aria-owns のもと。固定の列の数が変わるまで同じ参照(行の memo を保つ)。
+  const leftColumnCount = leftRenderEntries.length;
+  const rightColumnCount = rightRenderEntries.length;
+  const visibleColumnCount = orderedColumns.length;
+  const ariaStitch = useMemo(
+    () => createGridAriaRowStitch(gridDomId, leftColumnCount, rightColumnCount, visibleColumnCount),
+    [gridDomId, leftColumnCount, rightColumnCount, visibleColumnCount],
+  );
   const activeCellForAria = uiState.activeCell;
+  // 行の aria-rowindex は、見出しの行 1 つと番号の始まり 1 のぶんの 2 と、上の固定行・見出しの段・前のページの行数を足した番号
+  //   (GridBodyLayer と同じ数え方)。aria-colindex は行番号の列が 1。
+  const activeCellDomId = cardsActive
+    ? activeCardDomId
+    : activeCellForAria === null
+      ? undefined
+      : resolveGridCellDomId(
+          gridDomId,
+          activeCellForAria.row + 2 + pinnedTopCount + headerRowDepth + pageStart,
+          activeCellForAria.col + 2,
+        );
   // 変更(Solid 版 段階 0-3): 判断は core logic/cellPlacement の isActiveCellRendered(Solid 版と共用)。
-  const activeDescendantId = useMemo(
+  const isActiveCellDrawn = useMemo(
     () =>
       // 追加(2.10.0 / カード表示): カードの間は、アクティブセルの行のカードを指します。
       (cardsActive && activeCellForAria !== null && virtualRowIndexes.has(activeCellForAria.row)) ||
@@ -3530,9 +3561,7 @@ export function useGridShell<T extends object>({
         rightRenderEntries,
       ]) ||
       // 追加(1.16.0): 窓より上の結合の左上・横の窓の外の結合の左の列も描いている。
-      (activeCellForAria !== null && cellSpanLayout?.drawsCell(activeCellForAria) === true)
-        ? activeCellDomId
-        : undefined,
+      (activeCellForAria !== null && cellSpanLayout?.drawsCell(activeCellForAria) === true),
     [
       cardsActive,
       activeCellForAria,
@@ -3541,10 +3570,18 @@ export function useGridShell<T extends object>({
       leftRenderEntries,
       centerRenderEntries,
       rightRenderEntries,
-      activeCellDomId,
       cellSpanLayout,
     ],
   );
+  // 追加(アクセシビリティ N-13): checkbox の列では、セルの中のチェックボックスを指します(チェックが付いているかが読まれる)。
+  const activeDescendantId =
+    !isActiveCellDrawn || activeCellDomId === undefined
+      ? undefined
+      : !cardsActive &&
+          activeCellForAria !== null &&
+          isDefaultCheckboxCell(orderedColumns[activeCellForAria.col], rowModel, activeCellForAria.row)
+        ? resolveGridCellWidgetDomId(activeCellDomId)
+        : activeCellDomId;
 
   // ── active cell placement（10-D: ペイン別座標系） ──────
   // 追加(10-D): active cell が属するペインと、そのペインローカル矩形を求めます。
@@ -3677,7 +3714,7 @@ export function useGridShell<T extends object>({
   const tooltipActiveCol = uiState.activeCell?.col;
   const tooltipEditing = uiState.editingCell !== null;
   useEffect(() => {
-    if (tooltipActiveRow === undefined || tooltipActiveCol === undefined || tooltipEditing) {
+    if (tooltipActiveRow === undefined || tooltipActiveCol === undefined || tooltipEditing || activeCellDomId === undefined) {
       hideActiveCellTooltip(gridRootRef.current);
       return undefined;
     }
@@ -5940,6 +5977,7 @@ export function useGridShell<T extends object>({
       colIndex: number,
       cellState: CellRenderState,
       treeRow: GridTreeRow | undefined,
+      cellDomId?: string,
     ) => {
       // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のある列(aggFunc)は、下にある末端の行の集計値です。
       const treeAggregates = treeRow?.aggregates;
@@ -6046,6 +6084,7 @@ export function useGridShell<T extends object>({
       if (cellEditor?.type === 'checkbox') {
         return (
           <CheckboxCell
+            id={cellDomId && resolveGridCellWidgetDomId(cellDomId)}
             slot={slots.checkbox}
             label={column.title || column.key}
             checked={isCheckboxChecked(value, cellEditor)}
@@ -6172,9 +6211,10 @@ export function useGridShell<T extends object>({
       column: GridColumn<T>,
       colIndex: number,
       cellState: CellRenderState,
+      cellDomId?: string,
     ) => {
       const treeRow = treeStage ? rowModel.getTreeRow?.(rowIndex) : undefined;
-      const content = renderBaseCellContent(row, rowIndex, column, colIndex, cellState, treeRow);
+      const content = renderBaseCellContent(row, rowIndex, column, colIndex, cellState, treeRow, cellDomId);
       if (!treeRow || !TreeCellPrefix || column.key !== treeColumnKey) {
         return content;
       }
@@ -6191,8 +6231,12 @@ export function useGridShell<T extends object>({
             rowNumber={rowIndex + (rowModel.pageStart ?? 0) + 1}
             onToggle={(open) => gridApi.handle.setTreeRowOpen(rowKey, open)}
             onPress={editController.endEditLeftOpen}
+            levelDomId={cellDomId && treeRow.level > 0 ? resolveGridCellLevelDomId(cellDomId) : undefined}
           />
-          {content}
+          {/* 中身だけをセルの名前にする印(セルの aria-labelledby。display: contents なので並び方は変わらない)。 */}
+          <span id={cellDomId && resolveGridCellTextDomId(cellDomId)} className="ssg-tree-content">
+            {content}
+          </span>
         </>
       );
     },
@@ -6395,6 +6439,7 @@ export function useGridShell<T extends object>({
         cells={totalRowCells}
         label={totalRowLabel}
         labelColumnKey={totalRowLabelColumnKey}
+        ariaStitch={ariaStitch}
         ariaRowIndex={ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 0 : pinnedBottomCount) + headerRowDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         renderCell={totalRowRenderCell}
@@ -6430,6 +6475,7 @@ export function useGridShell<T extends object>({
         bodyHeight={position === 'top' || pinnedBelowTotal ? 0 : physicalBodyHeight}
         renderEntries={renderEntries}
         rowKeyGetter={resolvedRowKeyGetter}
+        ariaStitch={ariaStitch}
         ariaRowIndexStart={(position === 'top' ? 2 : ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 1 : 0)) + headerRowDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         getRowClassName={getRowClassName}
@@ -6463,6 +6509,10 @@ export function useGridShell<T extends object>({
     () => ({ left: leftPaneTotalWidth + centerLeadingWidth, right: rightPaneTotalWidth }),
     [leftPaneTotalWidth, centerLeadingWidth, rightPaneTotalWidth],
   );
+  const columnGroupSideEntries = useMemo(
+    () => [leftRenderEntries, rightRenderEntries],
+    [leftRenderEntries, rightRenderEntries],
+  );
   const renderColumnGroupHeader = (pane: GridPaneKind, leadingWidth: number) =>
     ColumnGroupHeader && columnGroupTree ? (
       <ColumnGroupHeader
@@ -6472,6 +6522,8 @@ export function useGridShell<T extends object>({
         leadingWidth={leadingWidth}
         entries={paneLayout[pane].entries}
         renderEntries={pane === 'center' ? centerRenderEntries : undefined}
+        ariaStitch={ariaStitch}
+        sideEntries={pane === 'center' ? columnGroupSideEntries : undefined}
         closedKeys={uiState.closedColumnGroupKeys}
         selectionSnapshot={selectionSnapshot}
         selectedColumnRuns={selectionLookup?.columnRuns}
@@ -6503,6 +6555,7 @@ export function useGridShell<T extends object>({
         height={headerFilterRowHeight}
         stickyTop={columnGroupHeight + columnHeaderHeight}
         ariaRowIndex={columnGroupDepth + 2}
+        ariaStitch={ariaStitch}
         rowHeaderCellStyle={rowHeaderCellStyle}
         renderEntries={renderEntries}
         paneEntries={paneLayout[pane].entries}
@@ -6913,7 +6966,7 @@ export function useGridShell<T extends object>({
       columns={columns}
       options={cardView}
       activeRow={uiState.activeCell?.row ?? -1}
-      activeDomId={activeCellDomId}
+      activeDomId={activeCardDomId}
       collapsedGroupKeys={uiState.collapsedGroupKeys}
       onGroupToggle={handleGroupToggle}
       TreePrefix={treeStage ? TreeCellPrefix : undefined}
@@ -7662,6 +7715,8 @@ export function useGridShell<T extends object>({
           // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
           role={treeStage ? 'treegrid' : 'grid'}
           aria-label={ariaLabel}
+          // 追加(アクセシビリティ N-2): 中央のペイン(行のセルをまとめて持つ)を先に読ませます。
+          aria-owns={cardsActive ? undefined : resolveGridPaneOwns(gridDomId)}
           // 変更(合計行 3A): 合計行を表示しているときは 1 行足します(見出し行 + 表示行 + 合計行)。
           // 追加(2.10.0 / カード表示): カードの間は見出しと固定行・合計行が無く、1 行 = カード 1 枚(行選択があればチェックの列も)。
           aria-rowcount={
@@ -7700,6 +7755,7 @@ export function useGridShell<T extends object>({
           {/*   固定列が無いときは hasLeftPane=false で width:0 の空ペイン（従来どおり）。*/}
           <div
             ref={leftPaneScrollRef}
+            id={resolveGridPaneDomId(gridDomId, 'left')}
             // 変更(段階 2 DU-22): 行ヘッダーだけの左ペイン(左固定列なし)は境界線と影を付けません(見た目は今までの行ヘッダーのまま)。
             style={pinnedPaneStyle('left', leftPaneTotalWidth, paneLayout.left.entries.length > 0)}
           >
@@ -7726,6 +7782,7 @@ export function useGridShell<T extends object>({
                 {renderColumnGroupHeader('left', leftLeadingWidth)}
                 <GridHeaderRow
                   {...headerRowGroupProps}
+                  ariaStitch={ariaStitch}
                   pane="left"
                   ownsRowHeader
                   leadingWidth={leftLeadingWidth}
@@ -7901,7 +7958,7 @@ export function useGridShell<T extends object>({
                 />
 
                 <GridBodyLayer
-                  activeCellDomId={activeCellDomId}
+                  ariaStitch={ariaStitch}
                   cellEditorDomId={cellEditorDomId}
                   pane="left"
                   ownsRowHeader
@@ -7993,6 +8050,7 @@ export function useGridShell<T extends object>({
           {/* 変更(10-C): 行ヘッダーは左固定列が無いときだけ中央が持ちます（従来と同一）。*/}
           <div
             ref={bodyScrollRef}
+            id={resolveGridPaneDomId(gridDomId, 'center')}
             className="ssg-center-pane"
             style={{ width: centerContentWidth, minWidth: centerContentWidth }}
           >
@@ -8012,6 +8070,7 @@ export function useGridShell<T extends object>({
               {renderColumnGroupHeader('center', centerLeadingWidth)}
               <GridHeaderRow
                 {...headerRowGroupProps}
+                ariaStitch={ariaStitch}
                 pane="center"
                 ownsRowHeader={centerOwnsRowHeader}
                 leadingWidth={centerLeadingWidth}
@@ -8186,7 +8245,7 @@ export function useGridShell<T extends object>({
                 />
 
                 <GridBodyLayer
-                  activeCellDomId={activeCellDomId}
+                  ariaStitch={ariaStitch}
                   cellEditorDomId={cellEditorDomId}
                   pane="center"
                   ownsRowHeader={centerOwnsRowHeader}
@@ -8282,6 +8341,7 @@ export function useGridShell<T extends object>({
           {/* 変更(10-C): 右固定列があるときだけ描画します。行ヘッダーは持ちません。*/}
           <div
             ref={rightPaneScrollRef}
+            id={resolveGridPaneDomId(gridDomId, 'right')}
             style={pinnedPaneStyle('right', rightPaneTotalWidth, hasRightPane)}
           >
             {hasRightPane && (
@@ -8301,6 +8361,7 @@ export function useGridShell<T extends object>({
                 {renderColumnGroupHeader('right', rightLeadingWidth)}
                 <GridHeaderRow
                   {...headerRowGroupProps}
+                  ariaStitch={ariaStitch}
                   pane="right"
                   ownsRowHeader={false}
                   leadingWidth={rightLeadingWidth}
@@ -8473,7 +8534,7 @@ export function useGridShell<T extends object>({
                 />
 
                 <GridBodyLayer
-                  activeCellDomId={activeCellDomId}
+                  ariaStitch={ariaStitch}
                   cellEditorDomId={cellEditorDomId}
                   pane="right"
                   ownsRowHeader={false}

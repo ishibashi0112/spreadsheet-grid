@@ -329,6 +329,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `expandGroup` | `{group} を展開` | `Expand {group}` | グループ行の ▸ の読み上げの名前。 |
 | `collapseGroup` | `{group} を折りたたみ` | `Collapse {group}` | グループ行の ▾ の読み上げの名前。 |
 | `groupRowCount` | `({count}件)` | (数で変わる) | グループ行の件数(`{count}` は桁区切りした文字)。 |
+| `groupRowLevel` | `{level} 階層目` | `level {level}` | グループ行の深さの読み上げ(2.12.0 から)。2 段目から、自動グループ列のセルの説明として読まれます。`{level}` は一番上を 1 とした深さ。 |
 | `editCell` | `{column} を編集` | `Edit {column}` | セルのエディタの読み上げの名前。 |
 | `cellInput` | `セルへの入力` | `Cell input` | `imeDirectInput` の入力受けの読み上げの名前。 |
 | `sizingColumns` | `列幅を計算中…` | `Sizing columns…` | 列の幅を自動調整している間。 |
@@ -720,6 +721,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
 | `collapseTreeRow` | `{row} を閉じる` | `Collapse {row}` | 同上(開いた行の閉じる印)。 |
 | `treeRowNumber` | `行 {row}` | `Row {row}` | 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号。1.9.0 から)。 |
+| `treeRowLevel` | `{level} 階層目` | `level {level}` | 同上の行の深さの読み上げ(2.12.0 から)。2 段目から、木の列のセルの説明として読まれます。`{level}` は一番上を 1 とした深さ。 |
 | `dragColumnGroup` | `ドラッグで {group} を移動` | `Drag to move {group}` | 列のグループの見出しの掴み手(グループの列をまとめて動かす)の読み上げの名前とツールチップ(1.6.0 から)。 |
 | `exportSubtotal` | `{label} 小計` | `{label} subtotal` | エクスポートの小計の行(`includeGroupRows`)。 |
 | `unsavedChanges` | `未保存 {rows} 行・{cells} セル` | (数で変わる) | 変更の追跡(`trackChanges`)の既定の下部バーの件数(1.8.0 から)。`{rows}` は未保存のセルがある行の数、`{cells}` はセルの数。 |
@@ -1687,14 +1689,14 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 要素 | 役割 / 属性 |
 | --- | --- |
 | 表本体(`.ssg-scroll-container`) | `role="grid"`。`aria-label`(`ariaLabel`)/ `aria-rowcount`(見出し行を含む表示中の行数。固定行(`pinnedTopRows` / `pinnedBottomRows`)と合計行(`totalRow`)があればそれも含む)/ `aria-colcount`(行番号列を含む列数)/ `aria-multiselectable`(`enableRangeSelection` 時)/ `aria-readonly`(`readOnly` 時)。 |
-| フォーカスを受ける要素(`.ssg-shell`) | `role="group"`。`aria-activedescendant` はアクティブセルが描画されているときだけ、そのセルの `id`(キーボードでセルを移動すると支援技術がそのセルを読み上げる)。 |
-| 見出し行 / データ行 | `role="row"`。`aria-rowindex` は見出し行が 1、データ行は表示順 + 2(上の固定行があればその数も足す。列のグループの段があれば、見出し行もデータ行もその数だけ後ろ)。行選択のチェックボックスがあるときは `aria-selected`。未ロード行(SSRM のスケルトン)は `aria-busy`。 |
-| 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 |
+| フォーカスを受ける要素(`.ssg-shell`) | `role="group"`。`aria-activedescendant` はアクティブセルが描画されているときだけ、そのセルの `id`(キーボードでセルを移動すると支援技術がそのセルを読み上げる)。 チェックボックスの列では、セルの中のチェックボックスの `id`(チェックが付いているかも読まれる。2.12.0 から)。 |
+| 見出し行 / データ行 | `role="row"`。`aria-rowindex` は見出し行が 1、データ行は表示順 + 2(上の固定行があればその数も足す。列のグループの段があれば、見出し行もデータ行もその数だけ後ろ)。行選択のチェックボックスがあるときは `aria-selected`。未ロード行(SSRM のスケルトン)は `aria-busy`。 DOM の行は左固定・中央・右固定に分かれるが、中央の行が `aria-owns` で行番号の欄と左右のセルも持つので、支援技術には 1 つの行に見える(固定行・合計行・見出しの段も同じ。2.12.0 から)。 |
+| 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 名前は見出しの文字だけで、中の `⋮` の名前は混ざらない(`aria-labelledby`。2.12.0 から)。 |
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |
 | 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`(キーボードでは列メニュー(`Alt+↓`)の一番上の同じ名前の項目で開閉する)。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
 | 見出しのフィルター欄の段(`headerFilters`) | `role="row"`(`aria-rowindex` は列見出しの行の次で、データ行・固定行・合計行はその後ろへ 1 つずれる。`aria-rowcount` にも数える)。欄のセルは `role="gridcell"` + `aria-colindex`(列見出しの名前は列見出しの行が持つ。欄の無い列と行番号の角も文字の無い `gridcell`)。入力欄の名前は「品名 のフィルター」(`localeText` の `headerFilterLabel`)、条件のボタンは「品名 の条件の種類」(`headerFilterOperator`)、× は「品名 の条件を消す」(`headerFilterClear`)で、読めない式の入力欄は `aria-invalid="true"` と、書き方の例を読む `aria-describedby`。要約と選ぶ型のボタンは `aria-haspopup="dialog"` と `aria-expanded`。欄の部品はどれも `tabindex="-1"`(グリッドの `Tab` の止まりは 1 つのまま。表の 1 行目の `↑` で入る。1.17.0 から)。 |
 | ラベル行(`labelRow`) | 行は `role="row"` で `aria-label` は行の見出しの文(`getLabel` の値)。見出しの文が見える中身の欄が `role="rowheader"`(`aria-colindex="1"`)。左の行番号の欄と、中身を持たないペイン(固定列のペイン)の帯は `aria-hidden`(1.1.0 から。1.0.2 は文字の無い行番号の欄を `role="rowheader"` + `aria-label` にしていて、axe が空の見出し(`empty-table-header`)を出していた)。 |
-| ツリーデータ(`treeData`) | 表本体は `role="treegrid"`(1.9.0 から)。データ行に `aria-level`(一番上 = 1)/ `aria-setsize` / `aria-posinset`(きょうだいの数と中の位置)、見えている子がある行に `aria-expanded`。開閉の印はボタン(`tabindex="-1"`、`aria-label` は「(行の名前)を開く / 閉じる」= `localeText` の `expandTreeRow` / `collapseTreeRow`)で、キーボードでは木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`。 |
+| ツリーデータ(`treeData`) | 表本体は `role="treegrid"`(1.9.0 から)。データ行に `aria-level`(一番上 = 1)/ `aria-setsize` / `aria-posinset`(きょうだいの数と中の位置)、見えている子がある行に `aria-expanded`。開閉の印はボタン(`tabindex="-1"`、`aria-label` は「(行の名前)を開く / 閉じる」= `localeText` の `expandTreeRow` / `collapseTreeRow`)で、キーボードでは木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`。 木の列のセルの名前は中身だけで(開閉の印の名前を混ぜない)、開閉の状態を `aria-expanded`、2 段目からの深さを `aria-describedby`(「2 階層目」= `localeText` の `treeRowLevel`)で伝える(2.12.0 から)。行グループの見出しのセルも同じで、名前は「営業部 (3件)」、深さは `groupRowLevel`。 |
 | 入力行(`newRow`) | `role="row"`(表の最後のデータ行の次)。行番号は `role="rowheader"` で、印(「＊」/ 下書きは「✎」)は見た目だけ(`aria-hidden`)、名前は `aria-label`(「新しい行」/「新しい行(下書き)」= `localeText` の `newRowHeader` / `newRowDraftHeader`)。行のチェックボックスと `aria-selected` は付けない(1.10.0 から)。 |
 | 上部バーの絞り込みの要約 / フィルターのチップ | 押せるボタン。読み上げの名前は見えている文字の後ろに操作の説明(`aria-labelledby`。例: `絞り込み: 1 列 フィルター管理パネルを開閉`、`単価 >= 1000 単価 のフィルターを編集`。1.0.2 から。1.0.1 までは操作の説明だけ)。`getByLabelText('単価 のフィルターを編集')` のように操作の説明だけでも見つかる。 |
 | ツールパネルの「列」タブ | 列の表示 / 非表示のボタンは `aria-pressed`(表示中なら `true`。押せないときも付く。1.0.2 から)。`onColumnsChange` が無い表では、スクロールする一覧に `tabindex="0"`(中の項目が押せないため。1.0.2 から)。 |
@@ -3153,7 +3155,7 @@ const columns: GridColumn<Dept>[] = [
 - **検索(`find`)**: 閉じた中の行にも当たり、その結果へ移るときに親を開きます。
 - **エクスポート**: scope `'view'` は開閉に関わらず、見せる行(絞り込みで当たった行とそこまでの親)を親から順に出します(行グルーピングと同じ。`isRowExportable` の `viewRowIndex` は全部開いたときのビューの行の番号)。`getExportData` の `treeLevels` に行ごとの深さ(一番上 = 0)が入り、絞り込みで当たらない親を出したときは `treeMatched` で当たった行(`true`)と親(`false`)を分けられます(2.2.0 から)。CSV の木の列の字下げは既定でしません(`exportCsv({ treeIndent: true })` で深さ 1 つに全角の空白 1 つ、文字列ならその文字を深さの数だけ)。
 - **`renderCell` / `cellClassName` / `cellNote`**: ツリーデータの行のセルの `ctx.tree` に `{ level, hasChildren, open, aggregate, setOpen }` が入ります(`hasChildren` は見えている子があるか、`aggregate` は子を持つ行の集計のセルか。`cellClassName` / `cellNote` の `ctx.tree` は `setOpen` の無い `CellTreeState`)。子を持つ行の集計のセルでは `ctx.value` が集計値です。木の列はグリッドが字下げと印を描き、`renderCell` が描くのはその右の中身です。
-- **読み上げ**: 本体は `role="treegrid"` で、行に `aria-level` / `aria-expanded`(見えている子がある行)/ `aria-setsize` / `aria-posinset`。開閉の印の名前は「(行の名前)を開く / 閉じる」(`localeText` の `expandTreeRow` / `collapseTreeRow`。名前が空か空白だけの行は「行 3 を開く」= `treeRowNumber`)。
+- **読み上げ**: 本体は `role="treegrid"` で、行に `aria-level` / `aria-expanded`(見えている子がある行)/ `aria-setsize` / `aria-posinset`。開閉の印の名前は「(行の名前)を開く / 閉じる」(`localeText` の `expandTreeRow` / `collapseTreeRow`。名前が空か空白だけの行は「行 3 を開く」= `treeRowNumber`)。 木の列のセルは、名前が中身だけで、開閉の状態(`aria-expanded`)と 2 段目からの深さ(「2 階層目」= `treeRowLevel`)も読まれます(2.12.0 から)。
 - **一緒に使えないもの**: `rowGroup` / `labelRow` / `enableRowDrag`(ツリーデータを使い、それらは効かない)、serverSide(`dataSource`。ツリーデータが効かない)。どれも開発時に警告します。`rowKeyGetter` が無いときは平らな表のままです(開発時に警告)。
 - **見た目**: 字下げは深さ 1 つに `--ssg-tree-indent`(既定 `16px`)。列幅の自動調整は、木の列に見えている行の一番深い字下げと印の幅を足します。木の列のセルに `.ssg-tree-cell`、開閉の印に `.ssg-tree-toggle`、行に `data-ssg-tree-level`(深さ。一番上 = 0)、当たっていない親の行に `.ssg-body-row--tree-unmatched`、子を持つ行の集計のセルに `.ssg-body-cell--tree-aggregate` が付きます。集計のセルの見た目は行グルーピングの集計と同じで、編集できないことを見せたいときはこのクラスへ色を当てます(例: `.ssg-body-cell--tree-aggregate { color: var(--ssg-readonly-text); }`)。
 - **最初の版に入れないもの**: SSRM での子の後読み・親の付け替え(ドラッグ / キー)・親のチェックで子をまとめて選ぶ・入れ子の `children`。

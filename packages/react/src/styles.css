@@ -619,7 +619,8 @@
     line-height: 1.4;
     padding-block: 0.4em;
   }
-  .ssg-body-cell--wrap > .ssg-cell-value {
+  .ssg-body-cell--wrap > .ssg-cell-value,
+  .ssg-body-cell--wrap > .ssg-tree-content > .ssg-cell-value {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--ssg-wrap-lines);
@@ -643,7 +644,9 @@
      先頭側(上位桁)がクリップされていた(「123,456,789」が「56,789」に見える)。内容 span をセル幅に
      収めて末尾側を省略記号で切る(短い値の寄せは不変。autoHeight 折り返しセルは対象外)。 */
   .ssg-body-cell--align-right:not(.ssg-body-cell--autoheight) > span,
-  .ssg-body-cell--align-center:not(.ssg-body-cell--autoheight) > span {
+  .ssg-body-cell--align-center:not(.ssg-body-cell--autoheight) > span,
+  .ssg-body-cell--align-right:not(.ssg-body-cell--autoheight) > .ssg-tree-content > span,
+  .ssg-body-cell--align-center:not(.ssg-body-cell--autoheight) > .ssg-tree-content > span {
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -656,6 +659,7 @@
   /* 変更(1.16.0 の実アプリの点検 CS3-03): 結合のセルの中身の器(.ssg-cell-span-content)の中の文字も「…」で切ります。 */
   /* 変更(1.20.0): 折り返す列(.ssg-body-cell--wrap)の文字は行数で切るので除きます(余白で次の行が覗かないように)。 */
   .ssg-body-cell:not(.ssg-body-cell--autoheight, .ssg-body-cell--wrap) > .ssg-cell-value,
+  .ssg-body-cell:not(.ssg-body-cell--autoheight, .ssg-body-cell--wrap) > .ssg-tree-content > .ssg-cell-value,
   .ssg-body-cell--spanned > .ssg-cell-span-content > .ssg-cell-value {
     min-width: 0;
     max-width: calc(100% + 4px);
@@ -759,6 +763,10 @@
   .ssg-tree-indent {
     flex: none;
     display: inline-block;
+  }
+  /* 追加(アクセシビリティ N-8): 木の列の中身を包む印(セルの読み上げの名前に使う)。並べ方は変えない。 */
+  .ssg-tree-content {
+    display: contents;
   }
 
   .ssg-tree-toggle {

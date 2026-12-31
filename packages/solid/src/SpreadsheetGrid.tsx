@@ -89,12 +89,22 @@ import {
 import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/findScope';
 import {
   isActiveCellRendered,
+  isDefaultCheckboxCell,
   placementRectInPane,
   resolveCellPlacement,
   resolveColumnHoverRect,
   resolvePaneBandRect,
   resolvePaneSegmentRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellPlacement';
+import {
+  createGridAriaRowStitch,
+  resolveGridCellDomId,
+  resolveGridCellLevelDomId,
+  resolveGridCellTextDomId,
+  resolveGridCellWidgetDomId,
+  resolveGridPaneDomId,
+  resolveGridPaneOwns,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import { resolveGridHeightLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridHeight';
 import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/theme';
@@ -2591,8 +2601,32 @@ function GridShellBody<T extends object>(
 
   // ── ツールチップ(data-ssg-tooltip の委譲。core controllers/tooltipController) ──
   const gridDomId = createUniqueId();
-  const activeCellDomId = `${gridDomId}-active-cell`;
+  // 変更(アクセシビリティ N-2): 表のセルはどれも行と列の番号の id を持ちます(core の logic/ariaIds)。カードの間だけ、アクティブセルの行の
+  //   カードがこの決まった id を持ちます(React 版と同じ)。
+  const activeCardDomId = `${gridDomId}-active-cell`;
   const cellEditorDomId = `${gridDomId}-cell-editor`;
+  // 追加(アクセシビリティ N-2): ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(固定の列の数が変わるまで同じ参照)。
+  const ariaStitch = createMemo(
+    () =>
+      createGridAriaRowStitch(
+        gridDomId,
+        paneLayout().left.entries.length,
+        paneLayout().right.entries.length,
+        orderedColumns().length,
+      ),
+    { equals: sameFields },
+  );
+  // 行の aria-rowindex は、見出しの行 1 つと番号の始まり 1 のぶんの 2 と、上の固定行・見出しの段・前のページの行数を足した番号
+  //   (GridBodyLayer と同じ数え方)。aria-colindex は行番号の列が 1。
+  const activeCellDomId = createMemo(() => {
+    if (cardsActive()) {
+      return activeCardDomId;
+    }
+    const active = ui().activeCell;
+    return active === null
+      ? undefined
+      : resolveGridCellDomId(gridDomId, active.row + 2 + pinnedTopCount() + headerRowDepth() + pageStart(), active.col + 2);
+  });
   let tooltipController: TooltipController | null = null;
   onGridMounted(() => {
     const controller = acquireTooltipController(undefined, gridRootRef.current);
@@ -2615,13 +2649,13 @@ function GridShellBody<T extends object>(
     const active = ui().activeCell;
     return active === null || ui().editingCell !== null ? null : `${active.row}:${active.col}`;
   });
-  createEffect(activeCellTooltipKey, {
-    effect: (key) => {
-      if (key === null) {
+  createEffect(() => (activeCellTooltipKey() === null ? undefined : activeCellDomId()), {
+    effect: (domId) => {
+      if (domId === undefined) {
         hideActiveCellTooltip(gridRootRef.current);
         return undefined;
       }
-      return scheduleActiveCellTooltip(activeCellDomId, gridRootRef.current);
+      return scheduleActiveCellTooltip(domId, gridRootRef.current);
     },
     error: passErrorToBoundary,
   }, { name: 'activeCellTooltip' });
@@ -6118,6 +6152,7 @@ function GridShellBody<T extends object>(
     //   ダブルクリックの 2 回目の的が外れた要素になり、onCellDoubleClick が届かなかった(React 版は同じ要素を使い回す)。
     const renderCheckbox = (editor: () => Parameters<typeof isCheckboxChecked>[1]) => (
       <CheckboxCell
+        id={cell.cellDomId && resolveGridCellWidgetDomId(cell.cellDomId)}
         slot={slots().checkbox}
         label={column.title || column.key}
         checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor())}
@@ -6383,10 +6418,16 @@ function GridShellBody<T extends object>(
               rowNumber={cell.rowIndex + pageStart() + 1}
               onToggle={(open) => engine.gridApi.handle.setTreeRowOpen(cell.rowKey, open)}
               onPress={edit.endEditLeftOpen}
+              levelDomId={cell.cellDomId && tree().level > 0 ? resolveGridCellLevelDomId(cell.cellDomId) : undefined}
             />
           )}
         </Show>
-        {content}
+        {/* 中身だけをセルの名前にする印(セルの aria-labelledby。display: contents なので並び方は変わらない)。 */}
+        <Show when={cell.treeRow} fallback={content}>
+          <span id={cell.cellDomId && resolveGridCellTextDomId(cell.cellDomId)} class="ssg-tree-content">
+            {content}
+          </span>
+        </Show>
       </>
     );
   };
@@ -6419,7 +6460,7 @@ function GridShellBody<T extends object>(
         columns={columns()}
         options={cardViewOptions()}
         activeRow={ui().activeCell?.row ?? -1}
-        activeDomId={activeCellDomId}
+        activeDomId={activeCardDomId}
         collapsedGroupKeys={ui().collapsedGroupKeys}
         onGroupToggle={handleGroupToggle}
         TreePrefix={TreePrefix()}
@@ -6543,6 +6584,7 @@ function GridShellBody<T extends object>(
           bodyHeight={position === 'top' || pinnedBelowTotal() ? 0 : vertical().physicalBodyHeight}
           entries={entries()}
           rowKeyGetter={resolvedRowKeyGetter()}
+          ariaStitch={ariaStitch()}
           ariaRowIndexStart={
             (position === 'top' ? 2 : ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
             headerRowDepth()
@@ -6573,6 +6615,7 @@ function GridShellBody<T extends object>(
           cells={totalRowCells()}
           label={totalRowLabel()}
           labelColumnKey={totalRowLabelColumnKey()}
+          ariaStitch={ariaStitch()}
           ariaRowIndex={
             ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + headerRowDepth()
           }
@@ -6606,6 +6649,8 @@ function GridShellBody<T extends object>(
               leadingWidth={leadingWidth()}
               entries={paneLayout()[pane].entries}
               renderEntries={pane === 'center' ? centerRenderEntries() : undefined}
+              ariaStitch={ariaStitch()}
+              sideEntries={pane === 'center' ? [paneLayout().left.entries, paneLayout().right.entries] : undefined}
               closedKeys={ui().closedColumnGroupKeys}
               selection={selectionSnapshot()}
               selectedColumnRuns={selectedColumnRuns()}
@@ -6627,6 +6672,7 @@ function GridShellBody<T extends object>(
           headerHeight={columnHeaderHeight()}
           stickyTop={columnGroupTree() ? columnGroupHeight() : undefined}
           ariaRowIndex={columnGroupTree() ? columnGroupDepth() + 1 : undefined}
+          ariaStitch={ariaStitch()}
           groupRowHeight={columnGroupTree() ? columnGroupRowHeight() : undefined}
           getHeaderSpanRows={columnGroupTree() ? getColumnHeaderSpanRows : undefined}
           rowHeaderWidth={rowHeaderWidth()}
@@ -6673,6 +6719,7 @@ function GridShellBody<T extends object>(
               height={headerFilterRowHeight()}
               stickyTop={columnGroupHeight() + columnHeaderHeight()}
               ariaRowIndex={columnGroupDepth() + 2}
+              ariaStitch={ariaStitch()}
               renderEntries={entries()}
               paneEntries={paneLayout()[pane].entries}
               fields={headerFilterFields()}
@@ -6875,7 +6922,7 @@ function GridShellBody<T extends object>(
             showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
             getRowClassName={props.getRowClassName}
             slots={slots()}
-            activeCellDomId={activeCellDomId}
+            ariaStitch={ariaStitch()}
             cellEditorDomId={cellEditorDomId}
             renderCellContent={renderCellContent}
             isTextCellColumn={isTextCellColumn()!}
@@ -6920,7 +6967,17 @@ function GridShellBody<T extends object>(
   };
 
   // aria-activedescendant は参照先のセルが描かれているときだけ(activeCellRendered)。
-  const activeDescendantId = () => (activeCellRendered() ? activeCellDomId : undefined);
+  //   checkbox の列では、セルの中のチェックボックスを指します(チェックが付いているかが読まれる = N-13。React 版と同じ)。
+  const activeDescendantId = () => {
+    const cellDomId = activeCellDomId();
+    const active = ui().activeCell;
+    if (!activeCellRendered() || cellDomId === undefined || active === null) {
+      return undefined;
+    }
+    return !cardsActive() && isDefaultCheckboxCell(orderedColumns()[active.col], bodyRowModel(), active.row)
+      ? resolveGridCellWidgetDomId(cellDomId)
+      : cellDomId;
+  };
 
   // サーバーサイドは rows がいつも空なので、絞り込みの条件があるかで文言を分ける(React 版と同じ)。
   // 変更(1.13.0 の実アプリでの点検 RD2-10 / RD3-08): changedOnly の空の表は「変更はありません」/「比べています…」(React 版と同じ)。
@@ -7103,6 +7160,8 @@ function GridShellBody<T extends object>(
             // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
             role={treeStage() ? 'treegrid' : 'grid'}
             aria-label={props.ariaLabel}
+            // 追加(アクセシビリティ N-2): 中央のペイン(行のセルをまとめて持つ)を先に読ませます。
+            aria-owns={cardsActive() ? undefined : resolveGridPaneOwns(gridDomId)}
             // 変更(2.10.0 / カード表示): カードの間は見出しと固定行・合計行が無く、1 行 = カード 1 枚(行選択があればチェックの列も)。
             aria-rowcount={
               cardsActive()
@@ -7137,6 +7196,7 @@ function GridShellBody<T extends object>(
                 ref={(element) => {
                   leftPaneScrollRef.current = element;
                 }}
+                id={resolveGridPaneDomId(gridDomId, 'left')}
                 style={pinnedPaneStyle('left', paneResolution().leftPaneTotalWidth, paneLayout().left.entries.length > 0)}
               >
                 <Show when={paneResolution().hasLeftPane}>
@@ -7154,6 +7214,7 @@ function GridShellBody<T extends object>(
                 ref={(element) => {
                   bodyScrollRef.current = element;
                 }}
+                id={resolveGridPaneDomId(gridDomId, 'center')}
                 class="ssg-center-pane"
                 style={{
                   width: px(paneResolution().centerContentWidth),
@@ -7172,6 +7233,7 @@ function GridShellBody<T extends object>(
                 ref={(element) => {
                   rightPaneScrollRef.current = element;
                 }}
+                id={resolveGridPaneDomId(gridDomId, 'right')}
                 style={pinnedPaneStyle('right', paneResolution().rightPaneTotalWidth, paneLayout().right.entries.length > 0)}
               >
                 <Show when={paneResolution().hasRightPane}>

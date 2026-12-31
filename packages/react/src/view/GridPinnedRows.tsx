@@ -26,6 +26,11 @@ import type { GridPaneKind } from './GridHeaderRow';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormatStats';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { arePropsEqualWithStyleKeys, resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
@@ -60,6 +65,8 @@ type GridPinnedRowsProps<T extends object> = {
   rowKeyGetter: (row: T, index: number) => GridRowKey;
   // 1 行目の aria-rowindex。
   ariaRowIndexStart: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(core の logic/ariaIds)。
+  ariaStitch?: GridAriaRowStitch | undefined;
   rowHeaderCellStyle: CSSProperties;
   getRowClassName: SpreadsheetGridProps<T>['getRowClassName'];
   showCellOverflowTooltip: boolean;
@@ -100,6 +107,7 @@ function GridPinnedRowsInner<T extends object>({
   renderEntries,
   rowKeyGetter,
   ariaRowIndexStart,
+  ariaStitch,
   rowHeaderCellStyle,
   getRowClassName,
   showCellOverflowTooltip,
@@ -112,7 +120,7 @@ function GridPinnedRowsInner<T extends object>({
   const texts = useFeatureLocaleText<typeof DEFAULT_PINNED_ROWS_LOCALE_TEXT>();
   const entries = renderEntries.filter(Boolean);
   // 見えるセルが無いペインの行は支援技術から隠します(セルを持たない行を表に出さない)。
-  const hidden = !ownsRowHeader && entries.length === 0;
+  const hidden = !ownsRowHeader && entries.length === 0 && !(ariaStitch && pane === 'center');
   // 行ごとの高さと上端(行ごとの高さが無ければ rowHeight の等間隔)。
   const heightOf = (index: number): number => rowHeights?.[index] ?? rowHeight;
   const tops: number[] = [];
@@ -176,6 +184,7 @@ function GridPinnedRowsInner<T extends object>({
         {rows.map((row, index) => {
           const rowKey = rowKeyGetter(row, index);
           const height = heightOf(index);
+          const ariaRowIndex = ariaRowIndexStart + index;
           const rowSlot = resolveSlotProps<CSSProperties>(
             getRowClassName?.(row, index, { row, rowIndex: index, sourceRowIndex: index, rowKey, isSelected: false, pinned: position }),
           );
@@ -185,7 +194,8 @@ function GridPinnedRowsInner<T extends object>({
               data-pane={pane}
               data-ssg-pinned={position}
               role="row"
-              aria-rowindex={ariaRowIndexStart + index}
+              aria-rowindex={ariaRowIndex}
+              aria-owns={ariaStitch && resolvePaneRowOwns(ariaStitch, pane, ariaRowIndex, entries)}
               aria-hidden={hidden || undefined}
               className={cx('ssg-pinned-row', rowSlot.className)}
               style={{ ...rowSlot.style, height, top: tops[index] }}
@@ -193,6 +203,7 @@ function GridPinnedRowsInner<T extends object>({
               {ownsRowHeader && (
                 <div
                   role="rowheader"
+                  id={ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, 1)}
                   aria-colindex={1}
                   className={cx(
                     'ssg-header-cell',
@@ -247,6 +258,7 @@ function GridPinnedRowsInner<T extends object>({
                   <div
                     key={column.key}
                     role="gridcell"
+                    id={ariaStitch && resolveGridCellDomId(ariaStitch.gridDomId, ariaRowIndex, entry.logicalIndex + 2)}
                     aria-colindex={entry.logicalIndex + 2}
                     aria-readonly
                     data-ssg-col-key={column.key}

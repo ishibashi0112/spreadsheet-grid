@@ -206,7 +206,8 @@ function isClipped(element: Element): boolean {
     return true;
   }
   for (const child of Array.from(element.children)) {
-    if (child.scrollWidth > child.clientWidth + 1) {
+    // 追加(アクセシビリティ N-8): 木の列の中身を包む印(display: contents)は大きさを持たないので、その中を見ます。
+    if (child.classList.contains('ssg-tree-content') ? isClipped(child) : child.scrollWidth > child.clientWidth + 1) {
       return true;
     }
   }

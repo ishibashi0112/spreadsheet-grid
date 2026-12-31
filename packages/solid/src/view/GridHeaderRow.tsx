@@ -11,6 +11,12 @@ import type {
   SelectAllState,
 } from '@ishibashi0112/spreadsheet-grid-core';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
+import {
+  resolveGridCellDomId,
+  resolveGridCellTextDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { isActiveColumnFilterValue } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
 import {
@@ -76,6 +82,8 @@ type GridHeaderRowProps<T extends object> = {
   //   入らない列・浅いグループの列)、groupRowHeight は 1 段の高さ。
   stickyTop?: number | undefined;
   ariaRowIndex?: number | undefined;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   getHeaderSpanRows?: ((columnKey: string) => number) | undefined;
   groupRowHeight?: number | undefined;
 };
@@ -86,13 +94,15 @@ const SVG_NOT_FOCUSABLE = { focusable: 'false' } as Record<string, string>;
 export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
   const texts = useGridLocaleText();
   const stickyTop = () => props.stickyTop ?? 0;
+  const ariaRowIndex = () => props.ariaRowIndex ?? 1;
   return (
     <div
       data-pane={props.pane}
       role="row"
-      aria-rowindex={props.ariaRowIndex ?? 1}
+      aria-rowindex={ariaRowIndex()}
+      aria-owns={resolvePaneRowOwns(props.ariaStitch, props.pane, ariaRowIndex(), props.entries)}
       // 追加(アクセシビリティ): セルが 1 つも無いペイン(中央に列が無い表など)の行は、中身の無い行として読ませない。
-      aria-hidden={!props.ownsRowHeader && props.entries.length === 0 ? 'true' : undefined}
+      aria-hidden={!props.ownsRowHeader && props.entries.length === 0 && props.pane !== 'center' ? 'true' : undefined}
       class={['ssg-header-row', { 'ssg-header-row--grouped': stickyTop() > 0 }, props.slots.headerRow?.className]}
       style={{
         ...props.slots.headerRow?.style,
@@ -104,6 +114,7 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
       <Show when={props.ownsRowHeader}>
         <div
           role="columnheader"
+          id={resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), 1)}
           aria-colindex={1}
           onPointerDown={(event) => props.onCornerPointerDown(event)}
           onPointerEnter={() => props.onCornerPointerEnter()}
@@ -167,6 +178,7 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
           const isDetailToggleColumn = () =>
             column().key === DETAIL_TOGGLE_COLUMN_KEY || column().key === ROW_DRAG_HANDLE_COLUMN_KEY;
           const headerAlign = () => column().headerAlign ?? column().align;
+          const cellDomId = () => resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), colIndex() + 2);
           // 追加(1.6.0 / 列見出しの多段化): グループに入らない列・浅いグループの列は上の段まで伸ばし、中身は一番下の段に置く。
           const extend = () => (props.getHeaderSpanRows ? props.getHeaderSpanRows(column().key) * (props.groupRowHeight ?? 0) : 0);
           // renderHeader へ渡す文脈は読んだときに引く形にする(幅やフィルターが変わるたびに中身を作り直さないように。
@@ -192,7 +204,11 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
             <div
               data-ssg-col-key={column().key}
               role="columnheader"
+              id={cellDomId()}
               aria-colindex={colIndex() + 2}
+              // 追加(アクセシビリティ N-1): 名前は見出しの文字だけ(中の ⋮ ボタンの名前を混ぜない)。絞り込み中は説明に出す(React 版と同じ)。
+              aria-labelledby={resolveGridCellTextDomId(cellDomId())}
+              aria-description={isFiltered() ? texts().columnFiltered : undefined}
               aria-sort={
                 sortIndex() === 0 && sortEntry() ? (sortEntry()?.direction === 'asc' ? 'ascending' : 'descending') : undefined
               }
@@ -240,6 +256,7 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
               }}
             >
               <div
+                id={resolveGridCellTextDomId(cellDomId())}
                 class={[
                   'ssg-header-label',
                   { 'ssg-header-label--filtered': isFiltered(), 'ssg-header-label--custom': Boolean(column().renderHeader) },

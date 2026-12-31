@@ -135,7 +135,7 @@ describe('ARIA(audit V-05 / RD-10 / V-14)', () => {
     const target = document.getElementById(id as string);
     expect(target).toBe(cellAt(grid, 3, 3));
     expect(target?.getAttribute('aria-selected')).toBe('true');
-    // id を持つのはアクティブセルだけ。
+    // その id を持つのは 1 つだけ。
     expect(grid.querySelectorAll(`[id="${id}"]`).length).toBe(1);
     // キー操作で移動すると追従する。
     fireEvent.keyDown(shell, { key: 'ArrowUp' });
@@ -264,7 +264,7 @@ describe('ARIA(audit V-05 / RD-10 / V-14)', () => {
     expect(cellAt(setupGrid(shell), 2, 3).getAttribute('aria-owns')).toBe(group?.id);
     expect(document.querySelectorAll(`[aria-owns="${group?.id}"]`).length).toBe(1);
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(document.querySelectorAll('[aria-owns]').length).toBe(0);
+    expect(document.querySelectorAll('[role="gridcell"][aria-owns]').length).toBe(0);
   });
 
   // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-34): 組み込みのエディタの入力欄にも同じ名前。

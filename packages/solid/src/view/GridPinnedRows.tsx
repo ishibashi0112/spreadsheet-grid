@@ -10,6 +10,11 @@ import { For, Show, createMemo } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import type { CellStyleContext, GridPinnedRowPosition, GridRowKey, GridVerticalAlign } from '@ishibashi0112/spreadsheet-grid-core';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
+import {
+  resolveGridCellDomId,
+  resolvePaneRowOwns,
+  type GridAriaRowStitch,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormatStats';
 import { resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
@@ -51,6 +56,8 @@ type GridPinnedRowsProps<T extends object> = {
   rowKeyGetter: (row: T, index: number) => GridRowKey;
   // 1 行目の aria-rowindex。
   ariaRowIndexStart: number;
+  // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
+  ariaStitch: GridAriaRowStitch;
   getRowClassName: SpreadsheetGridProps<T>['getRowClassName'];
   showCellOverflowTooltip: boolean;
   conditionalFormat: SolidGridFeatures['conditionalFormat'];
@@ -71,7 +78,7 @@ const PIN_ICON_PATH = 'M9.8 1.5 14.5 6.2l-1.4 1.4-1-.9-2.6 2.6.3 3.2-1.4 1.4-2.6
 export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) {
   const texts = useFeatureLocaleText<typeof DEFAULT_PINNED_ROWS_LOCALE_TEXT>();
   // 見えるセルが無いペインの行は支援技術から隠す(セルを持たない行を表に出さない)。
-  const hidden = () => !props.ownsRowHeader && props.entries.length === 0;
+  const hidden = () => !props.ownsRowHeader && props.entries.length === 0 && props.pane !== 'center';
   // 行ごとの高さと上端(行ごとの高さが無ければ rowHeight の等間隔。React 版と同じ)。
   const layout = createMemo(() => {
     const heights = props.rowHeights;
@@ -99,6 +106,7 @@ export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) 
         <For each={props.rows} keyed={false}>
           {(row, index) => {
             const rowKey = () => props.rowKeyGetter(row(), index);
+            const ariaRowIndex = () => props.ariaRowIndexStart + index;
             const height = createMemo(() => layout().sizes[index] ?? props.rowHeight);
             const top = createMemo(() => layout().tops[index] ?? index * props.rowHeight);
             const rowSlot = createMemo(() =>
@@ -118,7 +126,8 @@ export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) 
                 data-pane={props.pane}
                 data-ssg-pinned={props.position}
                 role="row"
-                aria-rowindex={props.ariaRowIndexStart + index}
+                aria-rowindex={ariaRowIndex()}
+                aria-owns={resolvePaneRowOwns(props.ariaStitch, props.pane, ariaRowIndex(), props.entries)}
                 aria-hidden={hidden() ? 'true' : undefined}
                 class={['ssg-pinned-row', rowSlot().className]}
                 style={{ ...rowSlot().style, height: px(height()), top: px(top()) }}
@@ -126,6 +135,7 @@ export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) 
                 <Show when={props.ownsRowHeader}>
                   <div
                     role="rowheader"
+                    id={resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), 1)}
                     aria-colindex={1}
                     class={[
                       'ssg-header-cell',
@@ -265,6 +275,7 @@ export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) 
                     return (
                       <div
                         role="gridcell"
+                        id={resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), entry().logicalIndex + 2)}
                         aria-colindex={entry().logicalIndex + 2}
                         aria-readonly="true"
                         data-ssg-col-key={unbound().key}

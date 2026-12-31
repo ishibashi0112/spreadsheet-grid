@@ -390,4 +390,29 @@ describe('revealTooltip(1.17.0)', () => {
     expect(isVisible()).toBe(false);
     controller.dispose();
   });
+
+  it('木の列の中身を包む印(display: contents)の中の切れた文字も、セルの文字として出す(アクセシビリティ N-8)', () => {
+    const controller = acquireTooltipController();
+    const cell = document.createElement('div');
+    cell.setAttribute('data-ssg-tooltip-overflow', '長い名前');
+    const content = document.createElement('span');
+    content.className = 'ssg-tree-content';
+    const text = document.createElement('span');
+    content.appendChild(text);
+    cell.appendChild(content);
+    document.body.appendChild(cell);
+    let scrollWidth = 50;
+    Object.defineProperty(text, 'scrollWidth', { get: () => scrollWidth, configurable: true });
+    Object.defineProperty(text, 'clientWidth', { value: 50, configurable: true });
+    cell.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(isVisible()).toBe(false);
+    cell.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+    scrollWidth = 80;
+    cell.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(findTooltip()?.textContent).toBe('長い名前');
+    cell.remove();
+    controller.dispose();
+  });
 });

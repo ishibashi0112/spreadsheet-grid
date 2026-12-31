@@ -25,6 +25,8 @@ export type GridTreeCellPrefixProps = {
   onToggle: (open: boolean) => void;
   // 押してフォーカスをグリッドへ移した直後に呼びます(開いたままの custom エディタの編集を終える。展開行の印と同じ)。
   onPress?: (() => void) | undefined;
+  // 追加(アクセシビリティ N-8): 深さの読み上げの id(セルが aria-describedby で指す。2 段目から)。
+  levelDomId?: string | undefined;
 };
 
 // 字下げと開閉の印。印は Tab の順番に入れません(キーボードでは木の列のセルで Alt+Shift+↓ / ↑)。ダブルクリックは
@@ -40,6 +42,7 @@ export function GridTreeCellPrefix({
   rowNumber,
   onToggle,
   onPress,
+  levelDomId,
 }: GridTreeCellPrefixProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_TREE_DATA_LOCALE_TEXT>();
   // 変更(1.9.0 の実アプリの点検 T4-10): 前後の空白を除き、空なら「行 3」(展開行の印と同じ番号の言い方)。
@@ -54,6 +57,9 @@ export function GridTreeCellPrefix({
       {level > 0 && (
         <span
           aria-hidden="true"
+          // 字下げは見た目だけ。深さは、セルの説明(aria-describedby)としてだけ読まれる。
+          id={levelDomId}
+          aria-label={levelDomId && formatLocaleText(texts.treeRowLevel, { level: level + 1 })}
           className="ssg-tree-indent"
           style={{ width: `calc(var(--ssg-tree-indent) * ${level})` }}
         />
