@@ -71,6 +71,7 @@ function App() {
         height={320}
         localeText={en ? localeTextEn : undefined}
         {...props}
+        {...(cuts.has('bars') ? { showTopBar: false, showBottomBar: false } : null)}
       />
       <button type="button">{t('表の後のボタン', 'Button after the grid')}</button>
     </main>
@@ -78,9 +79,23 @@ function App() {
 }
 
 void preloadGridPopups();
+// cut=<名前,…> は、ライブラリの作りを 1 つずつ外して録るためのもの(VoiceOver の動きがどの作りから来るかを見分ける)。
+const cuts = new Set((params.get('cut') ?? '').split(',').filter(Boolean));
+const cutParts = () => {
+  const root = document.querySelector('.ssg-root');
+  if (!root) return;
+  if (cuts.has('owns')) root.querySelectorAll('[aria-owns]').forEach((e) => e.removeAttribute('aria-owns'));
+  if (cuts.has('exit')) root.querySelectorAll('.ssg-tab-exit').forEach((e) => e.remove());
+  if (cuts.has('buttons')) root.querySelectorAll('.ssg-header-actions, .ssg-header-resize').forEach((e) => e.remove());
+  if (cuts.has('box')) root.querySelectorAll('[role=grid]').forEach((e) => e.removeAttribute('tabindex'));
+  if (cuts.has('select')) document.head.insertAdjacentHTML('beforeend', '<style>.ssg-root, .ssg-root * { user-select: text !important; -webkit-user-select: text !important }</style>');
+};
 // 録る側が最初に画面の中央をクリックするので、押されたセルが始まりの位置になる。録り始める前に表を作り直す。
 const root = createRoot(document.getElementById('root')!);
 let drawn = 0;
-const draw = () => root.render(<App key={(drawn += 1)} />);
+const draw = () => {
+  root.render(<App key={(drawn += 1)} />);
+  setTimeout(cutParts, 200);
+};
 (window as unknown as { __resetTable: () => void }).__resetTable = draw;
 draw();

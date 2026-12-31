@@ -235,6 +235,27 @@ for (const [name, query] of [['tall', 's=edit&lang=ja'], ['short', 's=edit&lang=
   });
 }
 
+// VoiceOver の End の動きがどの作りから来るかの絞り込み。ライブラリの表から 1 つずつ外したものと、小さな見本に 1 つずつ足したもの。
+const intoTable = async ({ page, step, press }) => {
+  await step('表の前のボタンへフォーカス', () => page.locator('button').first().focus());
+  for (let i = 0; i < 4; i += 1) {
+    await press('Tab', `Tab ${i + 1}`);
+    if (await page.evaluate(() => document.activeElement?.getAttribute('role') === 'group')) break;
+  }
+  await press('ArrowDown', '↓');
+  await press('ArrowDown', '↓');
+  await press('End', 'End');
+  await press('ArrowUp', '↑');
+};
+if (mac) {
+  for (const cut of ['none', 'bars', 'owns', 'exit', 'buttons', 'box', 'select', 'bars,owns,exit,buttons,box,select']) {
+    record(`cut-${cut.replaceAll(',', '+')}`, `s=edit&lang=ja&short=1&cut=${cut}`, intoTable);
+  }
+  for (const add of ['input', 'late', 'buttons', 'noselect', 'exit', 'owns', 'input,late,buttons,noselect,exit,owns']) {
+    record(`cut-add-${add.replaceAll(',', '+')}`, `v=group&add=${add}`, intoTable, { path: 'variants.html', ready: '[role=grid]' });
+  }
+}
+
 if (mac) {
   record('mac-jump-ja', 's=edit&lang=ja', async (ctx) => {
     const { press } = ctx;

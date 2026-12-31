@@ -15,9 +15,12 @@
 //   group   = 今のライブラリと同じ(role=group の要素がフォーカスを持ち、aria-activedescendant が中の role=grid のセルを指す)
 //   roving  = セルそのものがフォーカスを持つ(WAI-ARIA の手引きの grid の例と同じ形)
 //   tall=1    = ページを縦に長くする(ページ自体がスクロールできる。ライブラリの見本のページと同じ)
+//   下の add=<名前,…> は、ライブラリの作りを 1 つずつ足す(input = 前に入力欄 / late = 矢印を押すまでセルを指さない / buttons = 見出しの中のボタン /
+//   noselect = 文字を選べない / exit = 表の後ろの隠した目印 / owns = 行を 2 つに分けて aria-owns でつなぐ)
 //   scroll=1  = 表を縦横にスクロールする箱に入れる(ライブラリと同じ)
 const query = new URLSearchParams(location.search);
 const v = query.get('v') ?? 'group';
+const adds = new Set((query.get('add') ?? '').split(','));
 if (query.has('tall')) document.body.style.minHeight = '1800px';
 const words = [['りんご', '東京', '新規'], ['バナナ', '大阪', '出荷済み'], ['さくらんぼ', '名古屋', '完了'], ['ぶどう', '福岡', '保留']];
 const titles = ['品名', '届け先', '状態'];
@@ -33,6 +36,22 @@ if (query.has('scroll')) {
   box.append(grid);
 }
 if (v !== 'roving' || !query.has('scroll')) document.getElementById('host').append(outer);
+if (adds.has('input')) document.getElementById('host').before(make('input', { type: 'text', 'aria-label': '検索' }));
+if (adds.has('buttons')) grid.querySelectorAll('[role=columnheader]').forEach((e) => e.append(make('button', { type: 'button', tabindex: '-1', 'aria-label': 'メニュー' }, '⋮')));
+if (adds.has('noselect')) outer.style.cssText = 'user-select:none;-webkit-user-select:none';
+if (adds.has('exit')) outer.append(make('span', { tabindex: '-1', 'aria-hidden': 'true' }));
+if (adds.has('owns')) {
+  const left = make('div', {}), center = make('div', { style: 'display:inline-block' });
+  left.style.cssText = 'display:inline-block';
+  [...grid.children].forEach((row, i) => {
+    const head = row.firstElementChild;
+    head.id ||= `h${i}`;
+    row.setAttribute('aria-owns', [...row.children].map((e, n) => (e.id ||= `h${i}-${n}`)).join(' '));
+    left.append(make('div', { role: 'row', class: 'row', 'aria-rowindex': String(i + 1) }, head));
+    center.append(row);
+  });
+  grid.append(left, center);
+}
 let r = 0, c = 0;
 const cell = () => document.getElementById(`c${r}-${c}`);
 if (v !== 'roving') outer.tabIndex = 0; else cell().tabIndex = 0;
@@ -43,7 +62,7 @@ const show = () => {
   if (v === 'roving') { e.tabIndex = 0; e.focus(); return; }
   outer.setAttribute('aria-activedescendant', e.id);
 };
-outer.addEventListener('focus', () => { if (!document.querySelector('.on')) show(); });
+outer.addEventListener('focus', () => { if (!adds.has('late') && !document.querySelector('.on')) show(); });
 outer.addEventListener('keydown', (event) => {
   if (event.key === 'End' || event.key === 'Home') {
     event.preventDefault();
