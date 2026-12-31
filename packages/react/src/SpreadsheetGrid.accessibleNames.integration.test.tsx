@@ -51,6 +51,16 @@ describe('読み上げの名前(アクセシビリティ)', () => {
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '並び替え 2 の列' }).value).toBe('status');
   });
 
+  it('フォーカスを受ける要素は表の名前を借りる(N-15。aria-label は 1 つだけ)', () => {
+    const { rerender } = render(<SpreadsheetGrid rows={rows} columns={columns} ariaLabel="在庫の表" />);
+    const shell = screen.getByRole('group', { name: '在庫の表' });
+    expect(shell.classList.contains('ssg-shell')).toBe(true);
+    // 利用側のテストで `getByLabelText(表の名前)` が 2 つ見つけない。
+    expect(screen.getByLabelText('在庫の表')).toBe(screen.getByRole('grid', { name: '在庫の表' }));
+    rerender(<SpreadsheetGrid rows={rows} columns={columns} />);
+    expect(shell.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
   it('選ぶ型の列フィルターの、値を選ぶ欄に名前がある', () => {
     const ref = createRef<SpreadsheetGridHandle<Row>>();
     const { container } = render(<SpreadsheetGrid ref={ref} rows={rows} columns={columns} rowKeyGetter={(row) => row.id} />);

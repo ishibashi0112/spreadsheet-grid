@@ -71,6 +71,7 @@ import {
   resolveGridCellTextDomId,
   resolveGridPaneDomId,
   resolveGridPaneOwns,
+  resolveGridTableDomId,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import {
   GRID_POPUP_SELECTOR,
@@ -7780,6 +7781,8 @@ export function useGridShell<T extends object>({
         //   role として group。表そのもの(role="grid")は内側のスクロールコンテナ。シェルには検索バー / エラー
         //   バー / 入力受けなど表の行ではない要素も入るため)。
         role="group"
+        // 追加(アクセシビリティ N-15): Tab で入ってまだアクティブセルが無い間も、どの表に入ったかが読まれるように、表の名前を借ります。
+        aria-labelledby={ariaLabel ? resolveGridTableDomId(gridDomId) : undefined}
         aria-activedescendant={activeDescendantId}
         // 追加(フォーカスの枠): アクティブセルがあるか(画面外でも)。無いときだけシェルにフォーカスの枠を出します
         //   (styles.css の .ssg-shell:focus-visible。Tab で入った直後など)。
@@ -7805,6 +7808,7 @@ export function useGridShell<T extends object>({
           //   行番号列 + 視覚順の列。範囲選択できるなら複数選択可、readOnly なら読み取り専用。
           // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
           role={treeStage ? 'treegrid' : 'grid'}
+          id={resolveGridTableDomId(gridDomId)}
           aria-label={ariaLabel}
           // 追加(アクセシビリティ N-2): 中央のペイン(行のセルをまとめて持つ)を先に読ませます。
           aria-owns={cardsActive ? undefined : resolveGridPaneOwns(gridDomId)}

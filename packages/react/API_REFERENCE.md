@@ -1730,7 +1730,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 要素 | 役割 / 属性 |
 | --- | --- |
 | 表本体(`.ssg-scroll-container`) | `role="grid"`。`aria-label`(`ariaLabel`)/ `aria-rowcount`(見出し行を含む表示中の行数。固定行(`pinnedTopRows` / `pinnedBottomRows`)と合計行(`totalRow`)があればそれも含む)/ `aria-colcount`(行番号列を含む列数)/ `aria-multiselectable`(`enableRangeSelection` 時)/ `aria-readonly`(`readOnly` 時)。 |
-| フォーカスを受ける要素(`.ssg-shell`) | `role="group"`。`aria-activedescendant` はアクティブセルが描画されているときだけ、そのセルの `id`(キーボードでセルを移動すると支援技術がそのセルを読み上げる)。 チェックボックスの列(既定の描き方)のセルは、チェックが付いているかを `aria-label` に持つ(`localeText` の `checkboxOn` / `checkboxOff`。2.12.0 から)。 |
+| フォーカスを受ける要素(`.ssg-shell`) | `role="group"`。名前は表本体の `ariaLabel` を借りる(`aria-labelledby`。`Tab` で表に入った直後に、どの表かが読まれる。2.12.0 から)。`aria-activedescendant` はアクティブセルが描画されているときだけ、そのセルの `id`(キーボードでセルを移動すると支援技術がそのセルを読み上げる)。 チェックボックスの列(既定の描き方)のセルは、チェックが付いているかを `aria-label` に持つ(`localeText` の `checkboxOn` / `checkboxOff`。2.12.0 から)。 |
 | 見出し行 / データ行 | `role="row"`。`aria-rowindex` は見出し行が 1、データ行は表示順 + 2(上の固定行があればその数も足す。列のグループの段があれば、見出し行もデータ行もその数だけ後ろ)。行選択のチェックボックスがあるときは `aria-selected`。未ロード行(SSRM のスケルトン)は `aria-busy`。 DOM の行は左固定・中央・右固定に分かれるが、中央の行が `aria-owns` で行番号の欄と左右のセルも持つので、支援技術には 1 つの行に見える(固定行・合計行・見出しの段も同じ。2.12.0 から)。 |
 | 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 名前は見出しの文字だけで、中の `⋮` の名前は混ざらない(`aria-labelledby`。2.12.0 から)。 |
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |
@@ -4020,9 +4020,9 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | キー | 部品 | 中身(関係する prop) | 目安(gzip) |
 | --- | --- | --- | --- |
 | `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +20.1KB(+ 遅延 11.4KB) |
-| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`) | +11.7KB |
-| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`) | +6.7KB |
-| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.5KB |
+| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`)。引かずに埋める右クリックの項目(2.12.0 から)は `contextMenu` と `standardContextMenu` も要る | +11.7KB |
+| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`)と、キーやクリックで列を動かす方法(`Alt+Shift+←` / `→`・列メニューの「左へ移動」「右へ移動」。2.12.0 から。メニューは `columnMenu` も要る。ツールパネルの「列」タブでの並べ替えは `toolPanel` だけで使える) | +6.7KB |
+| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える)と、キーで行を動かす方法(`Alt+Shift+↑` / `↓`。2.12.0 から。右クリックの項目は `contextMenu` と `standardContextMenu` も要る) | +5.5KB |
 | `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +6.0KB |
 | `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +5.5KB |
 | `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.2KB |

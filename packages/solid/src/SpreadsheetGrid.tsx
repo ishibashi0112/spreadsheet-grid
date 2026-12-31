@@ -106,6 +106,7 @@ import {
   resolveGridCellTextDomId,
   resolveGridPaneDomId,
   resolveGridPaneOwns,
+  resolveGridTableDomId,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { resolveGridDimension } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import { resolveGridHeightLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridHeight';
@@ -7186,6 +7187,8 @@ function GridShellBody<T extends object>(
           // ポップアップを出している間はシェルを Tab の止まる先から外します(React 版と同じ)。
           tabindex={isAnyGridPopupOpen() ? -1 : 0}
           role="group"
+          // 追加(アクセシビリティ N-15): Tab で入ってまだアクティブセルが無い間も、どの表に入ったかが読まれるように、表の名前を借ります。
+          aria-labelledby={props.ariaLabel ? resolveGridTableDomId(gridDomId) : undefined}
           aria-activedescendant={activeDescendantId()}
           data-ssg-has-active-cell={ui().activeCell === null ? undefined : ''}
           onKeyDown={handleShellKeyDown}
@@ -7240,6 +7243,7 @@ function GridShellBody<T extends object>(
             }}
             // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
             role={treeStage() ? 'treegrid' : 'grid'}
+            id={resolveGridTableDomId(gridDomId)}
             aria-label={props.ariaLabel}
             // 追加(アクセシビリティ N-2): 中央のペイン(行のセルをまとめて持つ)を先に読ませます。
             aria-owns={cardsActive() ? undefined : resolveGridPaneOwns(gridDomId)}

@@ -16,6 +16,12 @@ export const resolveGridCellTextDomId = (cellDomId: string): string => `${cellDo
 // 行グループの見出しの件数(「(3件)」)の id。見出しのセルの名前は「名前 + 件数」。
 export const resolveGridCellCountDomId = (cellDomId: string): string => `${cellDomId}-n`;
 
+/**
+ * 表(`role="grid"`)の要素の id。フォーカスを受けるシェル(`role="group"`)の `aria-labelledby` が、表の名前(`ariaLabel`)を
+ * ここから借ります。`aria-label` を両方に書くと、利用側のテストの `getByLabelText(表の名前)` が 2 つ見つけてしまうためです。
+ */
+export const resolveGridTableDomId = (gridDomId: string): string => `${gridDomId}-table`;
+
 // 木の行・グループの行の深さ(「2 階層目」。見た目には出さない)の id。
 export const resolveGridCellLevelDomId = (cellDomId: string): string => `${cellDomId}-l`;
 

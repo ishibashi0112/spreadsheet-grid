@@ -64,7 +64,7 @@ The column menu opens with `Alt+↓` on the active cell, and the context menu wi
 
 ## Screen readers
 
-- **Name of the table**: give the table a name with `ariaLabel`. Always do so when you put several grids on one screen.
+- **Name of the table**: give the table a name with `ariaLabel`. It is also read right after `Tab` enters the table (since 2.12.0). Always do so when you put several grids on one screen.
 
   ```tsx tab="React"
   <SpreadsheetGrid ariaLabel="Orders" rows={rows} columns={columns} />
@@ -97,7 +97,7 @@ The list of roles and attributes per element is in ["Accessibility" in Spreadshe
 
 ## What to take care of in your app
 
-- **Buttons and links you place with `renderCell`** need a name, either visible text or `aria-label`. The grid doesn't know their contents. Buttons in cells aren't stops for `Tab` in the last column, so if keyboard users need to press them, also put the row actions in a detail row card or in your app's buttons.
+- **Buttons and links you place with `renderCell`** need a name, either visible text or `aria-label`. The grid doesn't know their contents. Buttons in cells aren't stops for `Tab` in the last column, so if keyboard users need to press them, also put the row actions in a detail row card or in your app's buttons. Then give the buttons in cells `tabIndex={-1}`. Without it, going back with `Shift+Tab` from after the grid stops at the button of every visible row.
 - **Custom editors** (`editor: { type: 'custom' }`) need a name on their input, like the built-in editors (``aria-label={`Edit ${title}`}`` and so on).
 - **Don't convey meaning by color alone**: when you color cells with `cellClassName` / `getRowClassName` to show a state, add text or a symbol too (the `chips` of conditional formatting show symbols by default).
 - **A grid in a dialog**: the grid's popups (column menu, filters, select options and so on) appear inside the dialog around the grid by default, so they work even when a modal traps focus (since 1.1.0; change the place with `popupContainer`; see [Use it inside a dialog](/en/docs/guides/dialogs)). The `Escape` the grid uses (cancelling an edit and so on) doesn't close the dialog; pressing it again does ([Keyboard and touch](/en/docs/guides/keyboard#a-grid-inside-a-dialog)).

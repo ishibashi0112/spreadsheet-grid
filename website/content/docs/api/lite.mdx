@@ -38,9 +38,9 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | キー | 部品 | 中身(関係する prop) | 目安(gzip) |
 | --- | --- | --- | --- |
 | `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +20.1KB(+ 遅延 11.4KB) |
-| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`) | +11.7KB |
-| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`) | +6.7KB |
-| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.5KB |
+| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`)。引かずに埋める右クリックの項目(2.12.0 から)は `contextMenu` と `standardContextMenu` も要る | +11.7KB |
+| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`)と、キーやクリックで列を動かす方法(`Alt+Shift+←` / `→`・列メニューの「左へ移動」「右へ移動」。2.12.0 から。メニューは `columnMenu` も要る。ツールパネルの「列」タブでの並べ替えは `toolPanel` だけで使える) | +6.7KB |
+| `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える)と、キーで行を動かす方法(`Alt+Shift+↑` / `↓`。2.12.0 から。右クリックの項目は `contextMenu` と `standardContextMenu` も要る) | +5.5KB |
 | `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +6.0KB |
 | `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +5.5KB |
 | `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.2KB |
