@@ -1,13 +1,51 @@
 ---
-title: Use with AI assistants
-description: Give Claude Code, Cursor, Codex, GitHub Copilot and others the right way to use SpreadsheetGrid
+title: Use with AI coding agents
+description: Give Claude Code, Codex, Grok Build (formerly Cursor), GitHub Copilot and others the right way to use SpreadsheetGrid
 ---
 
-SpreadsheetGrid is a new library, and AI coding tools still know very little about its API. Without documentation, they guess from how other grids such as AG Grid are written and may write props that don't exist. Give them documentation in one of the following three ways (the higher ones work better).
+SpreadsheetGrid is a new library, and AI coding agents still know very little about its API. Without documentation, they guess from how other grids such as AG Grid are written and may write props that don't exist. Give them documentation in one of the following three ways. If you are not sure, the first one is enough.
 
-## Install the Skill
+## Have the AI read the Skill inside the package (recommended)
 
-The npm package includes an [Agent Skill](https://agentskills.io) (`skills/spreadsheet-grid/SKILL.md`, since 0.57.0). It is a short guide to the rules that are easy to get wrong, the minimal form, and which headings of `API_REFERENCE.md` to read. Tools that read `SKILL.md` (Claude Code / Cursor / Codex / GitHub Copilot and others) load it automatically when working with this library, once it is in their Skill folder.
+The npm package ships with an [Agent Skill](https://agentskills.io) (since 0.57.0 for React and 0.1.2 for Solid). It is a short guide to the rules that are easy to get wrong, the minimal form, and which headings of `API_REFERENCE.md` to read. Installing the package alone does not make an AI read it, so once, at the start, your project's instruction file (`AGENTS.md`, `CLAUDE.md` and so on) needs to say "read this first".
+
+You don't have to write that by hand. Paste this to the AI you use, and it reads the Skill and adds the sentence to the instruction file too.
+
+```txt tab="React"
+Read node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md.
+Then add one sentence to this project's AGENTS.md or CLAUDE.md, whichever already exists
+(both if both exist; create AGENTS.md if neither does), so that this file is read
+every time before writing SpreadsheetGrid code.
+```
+
+```txt tab="Solid"
+Read node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid/SKILL.md.
+Then add one sentence to this project's AGENTS.md or CLAUDE.md, whichever already exists
+(both if both exist; create AGENTS.md if neither does), so that this file is read
+every time before writing SpreadsheetGrid code.
+```
+
+To add it without asking an AI, run this in the folder that has your `package.json` (macOS / Linux). It adds the sentence to whichever of `AGENTS.md` and `CLAUDE.md` exists (both if both exist, and it creates `AGENTS.md` if neither does).
+
+```sh tab="React"
+printf '\n%s\n' 'Before writing SpreadsheetGrid code, read node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md and follow it.' | tee -a $(ls AGENTS.md CLAUDE.md 2>/dev/null | grep . || echo AGENTS.md)
+```
+
+```sh tab="Solid"
+printf '\n%s\n' 'Before writing SpreadsheetGrid code, read node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid/SKILL.md and follow it.' | tee -a $(ls AGENTS.md CLAUDE.md 2>/dev/null | grep . || echo AGENTS.md)
+```
+
+<Callout title="AGENTS.md or CLAUDE.md?">
+  Use the one you already have. Note that Claude Code does not read `AGENTS.md` in a project that has a `CLAUDE.md` (by default; it does if `CLAUDE.md` imports it with `@AGENTS.md`), so when you have both, write the sentence in both. Without a `CLAUDE.md`, Claude Code reads `AGENTS.md` too, since 2.1.277 ([Claude Code docs](https://code.claude.com/docs/en/memory#agents-md)).
+</Callout>
+
+The AI reads the file inside `node_modules`, so when you upgrade the package it reads the new version's Skill. There is nothing to copy again.
+
+`API_REFERENCE.md` covers the whole public API of the version you installed (the fields of the main types are also explained in the type definitions (JSDoc) your editor shows on hover). It is long, so it is faster to have the AI list the headings first and then read only the sections it needs (the Skill describes this too).
+
+## Install the Skill into your tool
+
+You can also put the same Skill in your tool's Skill folder. Tools that read `SKILL.md`, such as Claude Code, Codex, Grok Build (formerly Cursor) and GitHub Copilot, load it automatically when working with this library, once it is in their Skill folder.
 
 Install from GitHub (the [skills](https://github.com/vercel-labs/skills) command; you can pick which tools to install it for):
 
@@ -31,19 +69,8 @@ The [Solid version](/en/docs/solid/installation) includes a Skill written for So
 </Callout>
 
 <Callout title="Language">
-  The Skill and the bundled `API_REFERENCE.md` are written in Japanese. AI coding tools read them fine, and the English API reference is on this site ([API reference](/en/docs/api/props); add `.md` to the URL for Markdown).
+  The Skill and the bundled `API_REFERENCE.md` are written in Japanese. AI coding agents read them fine, and the English API reference is on this site ([API reference](/en/docs/api/props); add `.md` to the URL for Markdown).
 </Callout>
-
-## Add one sentence to AGENTS.md / CLAUDE.md
-
-Even with tools that don't use Skills, writing this sentence in your project's instruction file (`AGENTS.md` / `CLAUDE.md` / `.cursor/rules` and so on) makes them read the bundled documentation before writing code.
-
-```md
-Before writing grid code, read node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md
-and use only the props and methods listed there.
-```
-
-`API_REFERENCE.md` covers the whole public API of the version you installed (the fields of the main types are also explained in the type definitions (JSDoc) your editor shows on hover). It is long, so it is faster to have the AI list the headings first and then read only the sections it needs (the Skill describes this too).
 
 ## Give it this site's documentation
 
@@ -52,4 +79,4 @@ and use only the props and methods listed there.
 | [llms.txt](https://spreadsheet-grid.dev/en/llms.txt) | A table of contents for every page of the docs (links to each page with a description) |
 | [llms-full.txt](https://spreadsheet-grid.dev/en/llms-full.txt) | Every page in one file. It is large, so giving only the pages you need from the table of contents works better |
 | Any page URL + `.md` | That page in Markdown (for example [/en/docs/react/installation.md](https://spreadsheet-grid.dev/en/docs/react/installation.md)) |
-| The buttons at the top of each page | "Copy Markdown" (copy the page as Markdown) and "Open" (open the page in ChatGPT / Claude / Cursor and others) |
+| The buttons at the top of each page | "Copy Markdown" (copy the page as Markdown) and "Open" (open the page in ChatGPT / Claude / Grok Build (formerly Cursor) and others) |

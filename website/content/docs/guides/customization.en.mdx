@@ -216,6 +216,17 @@ Items are a discriminated union (`action` / `label` / `separator` / `custom`), a
 
 ## Which to choose
 
+The grid works as it is with `style.css` and the standard parts. When you want to change something, change only that, with the means below. Whichever you choose, the grid keeps handling the keyboard, focus, committing input and undo.
+
+| What to change | How |
+| --- | --- |
+| Colors and spacing | the `--ssg-*` tokens ([Theming and styling](/en/docs/guides/theming)) |
+| Matching a design system such as Mantine | `themes/<name>.css`, or the tokens if there is none ([Matching a design system](/en/docs/guides/design-systems)) |
+| Drawing one part with your own component | only the `render…` for that part (the table below) |
+| Building the look from scratch (unstyled) | `style.base.css` instead of `style.css` ([Building the look from scratch](/en/docs/guides/unstyled)) |
+
+Part by part:
+
 | What you want | How |
 | --- | --- |
 | Formatting the displayed text (thousands separators and so on) | `valueFormatter` |
@@ -227,4 +238,5 @@ Items are a discriminated union (`action` / `label` / `separator` / `custom`), a
 | Toggling parts of the bars | the `showTopBar*` / `showBottomBar*` props |
 | Building a bar from scratch | `renderTopBar` / `renderBottomBar` |
 | A right-click menu | `enableContextMenu="standard"` / `getContextMenuItems` |
-| Adjusting color and size tokens at once | [Theming and styling](/en/docs/guides/theming) |
+| Drawing the contents of menus, calendars, options, the find bar and the note editor | `renderMenu` / `renderCalendar` / `renderOption` / `renderFindBar` / `renderNoteEditor` ([Rendering popup contents](/en/docs/guides/popup-slots)) |
+| Your own filter screen for a column | `filterType: 'custom'` + `renderFilter` ([Rendering popup contents](/en/docs/guides/popup-slots)) |

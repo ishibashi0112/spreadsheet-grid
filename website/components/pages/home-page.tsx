@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { HeroShowcase } from '@/components/demo/hero-showcase';
 import { HeroActions } from '@/components/hero-actions';
+import { LookParts, type LookMode } from '@/components/look-parts';
 import { PickFeatures } from '@/components/pick-features';
 import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 import type { Framework } from '@/lib/framework-names';
@@ -324,6 +325,51 @@ const TEXT = {
 } satisfies Record<Lang, unknown>;
 
 // トップページ(2026-12-05 英語版から言語ごと。日本語は app/(ja)/(home)、英語は app/en/(home) が呼ぶ)。
+// 「操作は表に任せて、見た目と部品は自分のものに」のコード。React と Solid で違うのはパッケージ名と、値の読み方だけ。
+function lookCode(lang: Lang, framework: Framework): Record<LookMode, string> {
+  const solid = framework === 'solid';
+  const pkg = solid ? '@ishibashi0112/spreadsheet-grid-solid' : '@ishibashi0112/spreadsheet-grid';
+  const data = solid ? 'rows={rows()} columns={columns}' : 'rows={rows} columns={columns}';
+  const cell = solid ? '(ctx) => <Owner id={ctx.value} />' : '({ value }) => <Owner id={value} />';
+  const say = lang === 'en'
+    ? { column: 'A column', grid: 'The grid', instead: 'Instead of style.css', mine: 'Your own CSS', owner: 'Owner' }
+    : { column: '列', grid: '表', instead: 'style.css の代わりに読み込む', mine: '自分の CSS', owner: '担当' };
+  return {
+    standard: `import '${pkg}/style.css';
+
+<SpreadsheetGrid ${data} />`,
+    parts: `// ${say.column}
+{ key: 'owner', title: '${say.owner}', width: 160,
+  renderCell: ${cell} }
+
+// ${say.grid}
+<SpreadsheetGrid ${data}
+  renderMenu={(ctx) => <MyMenu ctx={ctx} />}
+  renderCalendar={(ctx) => <MyCalendar ctx={ctx} />} />`,
+    bare: `// ${say.instead}
+import '${pkg}/style.base.css';
+
+<SpreadsheetGrid ${data} />`,
+    own: `import '${pkg}/style.base.css';
+import './my-grid.css'; // ${say.mine}
+
+<SpreadsheetGrid ${data}
+  className="my-grid"
+  renderMenu={(ctx) => <MyMenu ctx={ctx} />}
+  renderCalendar={(ctx) => <MyCalendar ctx={ctx} />} />`,
+  };
+}
+
+function lookCodeBlocks(lang: Lang) {
+  const react = lookCode(lang, 'react');
+  const solid = lookCode(lang, 'solid');
+  const blocks = (mode: LookMode) => ({
+    react: <ServerCodeBlock lang="tsx" code={react[mode]} />,
+    solid: <ServerCodeBlock lang="tsx" code={solid[mode]} />,
+  });
+  return { standard: blocks('standard'), parts: blocks('parts'), bare: blocks('bare'), own: blocks('own') };
+}
+
 export function HomePage({ lang }: { lang: Lang }) {
   const text = TEXT[lang];
   return (
@@ -403,6 +449,9 @@ export function HomePage({ lang }: { lang: Lang }) {
           </div>
         </div>
       </section>
+
+      {/* 追加(2026-12-31): 見た目なし(unstyled)と部品の差し替え。設計で大事にしている強みなので、大きさの案内より前に置く。 */}
+      <LookParts lang={lang} code={lookCodeBlocks(lang)} />
 
       {/* 追加(2026-12-27): 使う機能だけにして小さくする 2 つの方法(/lazy と /lite)。ドキュメントを読み込まなくても気づける
             ように置く。大きさを選べるのはほかの表にもあることなので、「他にない 7 つ」の後の案内にする(2026-12-28)。

@@ -91,7 +91,22 @@ export function Inventory() {
   カスタムした表は、列の `ai` と道具の `actions` で AI に伝えます(2.6.0 から): `renderCell` で値と違うものを見せる列・値がオブジェクトの列は `ai: { read: (row) => 画面と同じ文字 }`、`filterType: 'custom'` の列は `ai: { filter: { description, schema, parse } }`、「承認する」などのボタンは `actions: [{ name, title, description, available, run }]`(`confirm` を渡さないと動かない)。伝え忘れは `/testing` の `findAiGaps(container, tools)` で見つかります。
 - 型は Solid 版から import します。コアの `@ishibashi0112/spreadsheet-grid-core` を直接使う必要はありません(`…-core/internal/…` は内部の部品で、どの版でも変わるので import しません)。
 
-## 5. やりたいこと → API_REFERENCE.md の見出し
+## 5. 見た目と部品の選び方
+
+特別な理由が無い限り、`style.css` と既定の部品をそのまま使います。
+
+デザインの要件があるときや、既定のままでは使いにくい理由があるとき(候補に色や 2 行目が無いと見分けにくいなど)は、柔軟に変えられます。色だけの調整から、部品の差し替え、見た目を一から作ることまでできるので、「できない」と断ったり別の表を探したりする前に次の表を見ます。変えるのは**必要な所だけ**にします。
+
+| 変えたいこと | 手段 |
+| --- | --- |
+| 色・余白を変える | `--ssg-*` のトークン |
+| Mantine などのデザインシステムに合わせる | `themes/<名前>.css`。無ければトークン |
+| ある部分を自分の部品で描く | その部分の `render…` だけ(次の表で探す) |
+| 見た目を一から作る・unstyled・headless | `style.css` の代わりに `style.base.css` |
+
+キー操作・フォーカス・入力の確定・元に戻すはグリッドが持つので、`render…` の中で作り直しません。
+
+## 6. やりたいこと → API_REFERENCE.md の見出し
 
 | やりたいこと | 見出し |
 | --- | --- |
@@ -168,7 +183,7 @@ export function Inventory() {
 | 書き方は全部入りのまま、使う機能だけを読み込んで小さくする(`/lazy`) | 「使う機能だけを後から読む」 |
 | jsdom でのテスト | 「テスト支援」 |
 
-## 6. 書き終えたら
+## 7. 書き終えたら
 
 - 型チェック(`tsc`)を通します。無い prop は型エラーになるので、`as any` で消さずに資料を確かめます。
 - 画面に何も出ないときは、親に高さがあるか、`style.css` を読み込んだか、`rows={rows()}` と signal を呼んで渡しているかを先に見ます。

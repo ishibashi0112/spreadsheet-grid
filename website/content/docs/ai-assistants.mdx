@@ -1,13 +1,51 @@
 ---
-title: AI アシスタントで使う
-description: Claude Code・Cursor・Codex・GitHub Copilot などに、SpreadsheetGrid の正しい使い方を渡す
+title: AI エージェントに書かせる
+description: Claude Code・Codex・Grok Build(旧 Cursor)・GitHub Copilot などに、SpreadsheetGrid の正しい使い方を渡す
 ---
 
-SpreadsheetGrid は新しいライブラリで、AI コーディングツールはまだ API をほとんど知りません。資料を渡さないと、AG Grid などほかのグリッドの書き方で推測し、存在しない prop を書くことがあります。次の 3 つのどれかで資料を渡してください(上ほどよく効きます)。
+SpreadsheetGrid は新しいライブラリで、AI エージェントはまだ API をほとんど知りません。資料を渡さないと、AG Grid などほかのグリッドの書き方で推測し、存在しない prop を書くことがあります。次の 3 つのどれかで資料を渡してください。迷ったら 1 つ目で足ります。
 
-## Skill を入れる
+## パッケージの中の Skill を読ませる(おすすめ)
 
-npm パッケージに [Agent Skill](https://agentskills.io) を同梱しています(`skills/spreadsheet-grid/SKILL.md`。0.57.0 から)。間違えやすいルール、最小の形、`API_REFERENCE.md` のどの見出しを読めばよいかをまとめた短い手順書です。`SKILL.md` を読むツール(Claude Code / Cursor / Codex / GitHub Copilot など)は、Skill のフォルダに置くと、このライブラリを使う作業のときに自動で読み込みます。
+npm パッケージに [Agent Skill](https://agentskills.io) を同梱しています(React 版は 0.57.0、Solid 版は 0.1.2 から)。間違えやすいルール、最小の形、`API_REFERENCE.md` のどの見出しを読めばよいかをまとめた短い手順書です。パッケージを入れただけでは AI は読まないので、最初に 1 回だけ、プロジェクトの指示ファイル(`AGENTS.md` / `CLAUDE.md` など)に「先にこれを読む」と書いておきます。
+
+手で書く必要はありません。使っている AI に次の文を貼ると、読んだうえで指示ファイルにも書き足します。
+
+```txt tab="React"
+node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md を読んでください。
+今後も SpreadsheetGrid のコードを書く前にこのファイルを読むように、
+このプロジェクトの AGENTS.md と CLAUDE.md のうち、すでにあるほうへ一文足してください
+(両方あれば両方へ、どちらも無ければ AGENTS.md を作る)。
+```
+
+```txt tab="Solid"
+node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid/SKILL.md を読んでください。
+今後も SpreadsheetGrid のコードを書く前にこのファイルを読むように、
+このプロジェクトの AGENTS.md と CLAUDE.md のうち、すでにあるほうへ一文足してください
+(両方あれば両方へ、どちらも無ければ AGENTS.md を作る)。
+```
+
+AI に頼まずに足すときは、`package.json` のあるフォルダで次を実行します(macOS / Linux)。`AGENTS.md` と `CLAUDE.md` のうち、あるほうへ足します(両方あれば両方へ、どちらも無ければ `AGENTS.md` を作ります)。
+
+```sh tab="React"
+printf '\n%s\n' 'SpreadsheetGrid のコードを書く前に node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid/SKILL.md を読み、その手順に従う。' | tee -a $(ls AGENTS.md CLAUDE.md 2>/dev/null | grep . || echo AGENTS.md)
+```
+
+```sh tab="Solid"
+printf '\n%s\n' 'SpreadsheetGrid のコードを書く前に node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid/SKILL.md を読み、その手順に従う。' | tee -a $(ls AGENTS.md CLAUDE.md 2>/dev/null | grep . || echo AGENTS.md)
+```
+
+<Callout title="AGENTS.md と CLAUDE.md のどちらに書くか">
+  今使っているほうで構いません。ただし Claude Code は、`CLAUDE.md` があるプロジェクトでは `AGENTS.md` を読みません(既定の設定。`CLAUDE.md` に `@AGENTS.md` と書いて取り込んでいれば読みます)。両方あるときは両方に書いておくと確かです。`CLAUDE.md` が無ければ、Claude Code も 2.1.277 から `AGENTS.md` を読みます([Claude Code の資料](https://code.claude.com/docs/en/memory#agents-md))。
+</Callout>
+
+`node_modules` の中を直接読むので、パッケージを上げれば新しい版の Skill が読まれます。写し直しは要りません。
+
+`API_REFERENCE.md` はインストールした版の公開 API すべてです(主な型のフィールドの説明は、エディタのホバーで出る型定義の説明(JSDoc)にもあります)。長いので、AI には見出しを一覧してから要る節だけ読ませると速く済みます(Skill にはその手順も書いてあります)。
+
+## Skill をツールに入れる
+
+同じ Skill を、ツールの Skill のフォルダに置くこともできます。Claude Code・Codex・Grok Build(旧 Cursor)・GitHub Copilot など、`SKILL.md` を読むツールは、Skill のフォルダに置くと、このライブラリを使う作業のときに自動で読み込みます。
 
 GitHub から入れる([skills](https://github.com/vercel-labs/skills) コマンド。入れるツールを選べます):
 
@@ -30,17 +68,6 @@ cp -r node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid .clau
   Skill の中身は短い手順だけで、詳しい API は同梱の `API_REFERENCE.md` を読みに行かせます。パッケージを上げたら、写した Skill も写し直してください。
 </Callout>
 
-## AGENTS.md / CLAUDE.md に一文を足す
-
-Skill を使わないツールでも、プロジェクトの指示ファイル(`AGENTS.md` / `CLAUDE.md` / `.cursor/rules` など)に次の一文を書いておくと、同梱の資料を読んでから書くようになります。
-
-```md
-グリッドのコードを書く前に node_modules/@ishibashi0112/spreadsheet-grid/API_REFERENCE.md を読み、
-そこにある props とメソッドだけを使う。
-```
-
-`API_REFERENCE.md` はインストールした版の公開 API すべてです(主な型のフィールドの説明は、エディタのホバーで出る型定義の説明(JSDoc)にもあります)。長いので、AI には見出しを一覧してから要る節だけ読ませると速く済みます(Skill にはその手順も書いてあります)。
-
 ## このサイトの資料を渡す
 
 | 資料 | 内容 |
@@ -48,4 +75,4 @@ Skill を使わないツールでも、プロジェクトの指示ファイル(`
 | [llms.txt](https://spreadsheet-grid.dev/llms.txt) | ドキュメントの全ページの目次(各ページへのリンクと説明) |
 | [llms-full.txt](https://spreadsheet-grid.dev/llms-full.txt) | 全ページを 1 つにまとめたもの。大きいので、目次から要るページだけ渡す方が向いています |
 | 各ページの URL + `.md` | そのページの Markdown(例: [/docs/react/installation.md](https://spreadsheet-grid.dev/docs/react/installation.md)) |
-| 各ページ上部のボタン | 「Copy Markdown」(そのページを Markdown でコピー)と「Open」(ChatGPT / Claude / Cursor などでそのページを開く) |
+| 各ページ上部のボタン | 「Copy Markdown」(そのページを Markdown でコピー)と「Open」(ChatGPT / Claude / Grok Build(旧 Cursor)などでそのページを開く) |

@@ -9,7 +9,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Analytics } from '@vercel/analytics/next';
 import { RootProvider } from 'fumadocs-ui/provider/next';
 import { isLang, stripLang, withLang, type Lang } from '@/lib/i18n';
-import { JA_UI_TRANSLATIONS } from '@/lib/ui-translations';
+import { EN_UI_TRANSLATIONS, JA_UI_TRANSLATIONS } from '@/lib/ui-translations';
 import { EnglishVersionBanner } from '@/components/english-version-banner';
 
 const LOCALES = [
@@ -27,7 +27,7 @@ export function SiteProvider({ lang, children }: { lang: Lang; children: ReactNo
       i18n={{
         locale: lang,
         locales: LOCALES,
-        translations: lang === 'ja' ? JA_UI_TRANSLATIONS : undefined,
+        translations: lang === 'ja' ? JA_UI_TRANSLATIONS : EN_UI_TRANSLATIONS,
         // 同じページのもう片方の言語へ(fumadocs の既定は /ja/… を経由して転送されるので、頭の無い URL へ直接)。
         onLocaleChange: (next) => {
           if (!isLang(next) || next === lang) return;
