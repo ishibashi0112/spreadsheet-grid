@@ -35,6 +35,15 @@ export const saleColumns: GridColumn<Sale>[] = [
   },
 ];
 
+// 列の並べ替え順(2.12.0): 値の配列(as const も)か、比べる値を返す関数。row はグループ行の集計値のとき undefined
+export const sortByColumns: GridColumn<Sale>[] = [
+  { key: 'name', width: 160, sortBy: ['低', '中', '高'] as const },
+  { key: 'amount', width: 120, sortBy: (value: number, row) => (row?.kind === 'sale' ? -value : null) },
+  { key: 'date', width: 120, sortBy: undefined },
+];
+// @ts-expect-error 文字だけは渡せない
+export const wrongSortBy: GridColumn<Sale> = { key: 'name', width: 100, sortBy: 'label' };
+
 // @ts-expect-error width は必須
 export const missingWidth: GridColumn<Sale> = { key: 'name', title: '名前' };
 // @ts-expect-error エディタの種類の打ち間違い

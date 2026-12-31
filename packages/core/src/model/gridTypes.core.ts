@@ -2880,6 +2880,18 @@ export type GridColumn<T extends object, F extends GridFrameworkTypes = GridFram
    * `undefined`(型は `T | undefined`。`row` を読むときは `row?.x` と書く)。
    */
   valueFormatter?: CellValueFormatter<T, F> | undefined;
+  // 追加(列の並べ替え順): logic/sorting の applySortBy。
+  /**
+   * この列の並べ替え順(2.12.0 から)。配列は値を並べたい順に書く(`['低', '中', '高']`)。
+   * 昇順で配列の順、降順でその逆になり、配列に無い値は、昇順では配列の値の後ろにいつもの順で並ぶ。
+   * 値は `===` で比べる(選択肢の列は `label` ではなく `value` を書く)。
+   * 関数は並べ替えで比べる値(数値・文字列)を返す(例: `(value) => value.length`)。
+   * 空白(関数なら返り値の `null` / `undefined` / 空文字)は昇順でも降順でも末尾。
+   * 変わるのは並び順だけで、表示・フィルター・コピーは元の値のまま。
+   * グループ行の集計値を並べるときにも使い、そのときは `row` が `undefined`。
+   * `dataSource`(serverSide)と `manualSorting` では使わない。
+   */
+  sortBy?: readonly unknown[] | ((value: any, row: T | undefined) => unknown) | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any -- 利用側が引数に型を書けるように(unknown だと書けない)
   /**
    * カスタムヘッダー描画。中に置いたボタン / 入力欄 / リンク等(`button` / `input` / `select` /
    * `textarea` / `a[href]` / `label` / `contenteditable` / `role="button"` 等)

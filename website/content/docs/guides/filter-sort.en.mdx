@@ -11,7 +11,7 @@ Sort and filter from the column menu in the header. The kind of filter UI is set
 
 - **Product** — `textSet`: a combined filter of **condition AND selection** (text). It combines the conditions "contains / equals / starts with / ends with / blank / not blank" with a set list
 - **Category** — `select`: single selection (options are collected from rows automatically)
-- **Status** — `set`: multiple selection with checkboxes (Excel style)
+- **Status** — `set`: multiple selection with checkboxes (Excel style). Sorts by how much is in stock ([`sortBy`](#sort-order-per-column-sortby))
 - **Qty** — `numberSet`: a combined filter of **condition AND selection** (numbers). It combines number conditions (greater than or equal to / between and so on) with a set list in one popover (for example, "of those 10 or more, exclude only 12")
 - **Unit price** — `auto`: no kind is set; it's decided automatically from the column's values (all values are numbers, so it opens as `numberSet`)
 - **Registered** — `dateSet`: a combined filter of **condition AND selection** (dates). It combines date conditions (between / on or after / on or before and so on), relative presets (Today / This month / Last 30 days) and a set list as a **three-level year / month / day tree**
@@ -50,9 +50,28 @@ const columns: GridColumn<Row>[] = [
   You can also render the contents of the filter screen yourself, with chips, sliders and so on (the column's `renderFilter`, since 2.5.0). See [Rendering popup contents](/en/docs/guides/popup-slots#column-filter-screens-since-250).
 
   The input's placeholder stays "Contains…", so when it means something else, explain how to use it in the column header or a tooltip.
-- Sorting is ordered by value: values that can be read as numbers → strings → blank cells (null / undefined / empty string), and **blank cells go last in both ascending and descending order** (as in Excel).
+- Sorting is ordered by value: values that can be read as numbers → strings → blank cells (null / undefined / empty string), and **blank cells go last in both ascending and descending order** (as in Excel). For columns with a fixed order, such as Low / Medium / High, use [sort order per column](#sort-order-per-column-sortby) below.
 - Pressing a column header while holding `Shift` adds that column to the sort (each press goes ascending → descending → removed; sorting on other columns stays). Pressing a header normally selects the column.
 - Sorting / filtering / the global filter can be turned off with `enableSorting` / `enableColumnFilter` / `enableGlobalFilter` (all default `true`).
+
+## Sort order per column (`sortBy`)
+
+For columns where text order isn't the order you want, such as Low / Medium / High, S / M / L or the steps of a process, set the order with the column's `sortBy` (since 2.12.0). "Status" in the demo above sorts as In stock → Low → Backorder → Out of stock.
+
+```tsx
+const columns: GridColumn<Row>[] = [
+  // List the values in the order you want
+  { key: 'priority', title: 'Priority', width: 120, sortBy: ['Low', 'Medium', 'High'] },
+  // A function returns the value to compare when sorting (here, the text length)
+  { key: 'name', title: 'Product', width: 180, sortBy: (value) => value.length },
+]
+```
+
+- Ascending follows the array and descending reverses it. In ascending order, values not in the array come after the listed ones in the usual order. Blanks go last either way.
+- Values are compared with `===`. On select columns (`editor: { type: 'select' }`), write the `value`, not the displayed `label`.
+- Only the order changes. Display, filters and copy keep the original value.
+- On the column you group by in [row grouping](/en/docs/guides/grouping), sorting that column puts the groups in the same order.
+- With `dataSource` (serverSide) the server sorts the rows, so `sortBy` isn't used. Sort in the same order on the server.
 
 ## Configuring relative presets (`dateFilterPresets`)
 
