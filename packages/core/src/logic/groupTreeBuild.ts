@@ -4,7 +4,7 @@
 import type { GridAggFunc, GridAggFuncName, GridColumn, GridGroupRow, GridSortState } from '../model/gridTypes.unbound';
 import type { RowOrder } from './filtering';
 import { getCellValue } from '../utils/permissions';
-import { compareSortValues } from './sorting';
+import { applySortBy, compareSortValues } from './sorting';
 import { accumulateBuiltinAgg, createBuiltinAggAccumulator, finalizeBuiltinAgg, isBuiltinAggFuncName, type BuiltinAggAccumulator } from './aggregation';
 import { formatCellText } from './cellText';
 import type { GroupTree, GroupTreeNode } from './grouping';
@@ -487,7 +487,7 @@ const sortGroupSiblings = <T extends object,>(
   if (siblings.length === 0) {
     return;
   }
-  const comparators: { key: string; multiplier: number }[] = [];
+  const comparators: { column: GridColumn<T>; multiplier: number }[] = [];
   for (const entry of sort) {
     if (groupColumns[level]?.key === entry.columnKey) {
       break;
@@ -495,14 +495,20 @@ const sortGroupSiblings = <T extends object,>(
     if (groupColumns.some((column) => column.key === entry.columnKey)) {
       continue;
     }
-    if (aggColumns.some((column) => column.key === entry.columnKey)) {
-      comparators.push({ key: entry.columnKey, multiplier: entry.direction === 'asc' ? 1 : -1 });
+    const column = aggColumns.find((item) => item.key === entry.columnKey);
+    if (column) {
+      comparators.push({ column, multiplier: entry.direction === 'asc' ? 1 : -1 });
     }
   }
   if (comparators.length > 0 && siblings.length > 1) {
     siblings.sort((left, right) => {
-      for (const { key, multiplier } of comparators) {
-        const result = compareSortValues(left.groupRow.aggregates[key], right.groupRow.aggregates[key], multiplier);
+      for (const { column, multiplier } of comparators) {
+        // 変更(列の並べ替え順 sortBy): 集計値も列の並び順で比べます(元の行は無いので row は undefined)。
+        const result = compareSortValues(
+          applySortBy(column, left.groupRow.aggregates[column.key], undefined),
+          applySortBy(column, right.groupRow.aggregates[column.key], undefined),
+          multiplier,
+        );
         if (result !== 0) {
           return result;
         }

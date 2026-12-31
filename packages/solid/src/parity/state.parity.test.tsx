@@ -253,6 +253,24 @@ describe('値の見せ方(valueLabels)', () => {
   });
 
   it.each([
+    ['配列', ['kanto', 'chubu']],
+    ['関数', (value: unknown) => String(value).length],
+  ] as const)('列の並べ替え順 sortBy: %s', async (_label, sortBy) => {
+    await expectParity({
+      features: ['filtering'],
+      props: () => ({ rows: SALES, columns: saleColumns({ sortBy }), rowKeyGetter: (row: Sale) => row.id }),
+      steps: async (ctx) => {
+        for (const direction of ['asc', 'desc']) {
+          await ctx.act(() => {
+            call(ctx, 'applyState', { sort: [{ columnKey: 'region', direction }] });
+          });
+          ctx.snapshot(direction);
+        }
+      },
+    });
+  });
+
+  it.each([
     ["既定('value')", undefined],
     ["'label'", 'label'],
   ] as const)('select エディタの clipboard: %s のコピー・書き出し・貼り付け', async (_label, clipboard) => {

@@ -7,7 +7,9 @@
 //   - 非有限混在 / 文字列二次キー → fallback を踏む。
 //   どちらのデータでも参照と一致すれば、fast path ≡ fallback ≡ 旧実装が担保されます。
 import { describe, it, expect } from 'vitest';
-import { compareSortValues, compareUnknownValues, sortOrder } from './sorting';
+import { compareSortValues, compareUnknownValues, createRowSortComparator, sortOrder } from './sorting';
+import { buildGroupTree } from './groupTreeBuild';
+import { createSortedOrderResolver } from '../engine/rowPipeline';
 import { createSourceOrder, type RowOrder } from './filtering';
 import { getCellValue } from '../utils/permissions';
 import type { GridColumn, GridSortState } from '../model/gridTypes.unbound';
@@ -307,5 +309,79 @@ describe('2^53 を超える整数(2.8.0 の総点検 V2-04)', () => {
     ];
     expect(ids(rows)).toEqual([3, 2, 1, 0]);
     expect(compareUnknownValues('9007199254740993', '9007199254740992')).toBeGreaterThan(0);
+  });
+});
+
+describe('列の並べ替え順(sortBy)', () => {
+  type Task = { id: number; level: unknown };
+  const sorted = (rows: Task[], sortBy: GridColumn<Task>['sortBy'], direction: 'asc' | 'desc' = 'asc') =>
+    Array.from(
+      sortOrder(rows, createSourceOrder(rows.length), [{ key: 'level', width: 100, sortBy }], [{ columnKey: 'level', direction }]),
+      (index) => rows[index]?.level,
+    );
+  const rowsOf = (...levels: unknown[]): Task[] => levels.map((level, id) => ({ id, level }));
+
+  it('配列は書いた順、降順はその逆。空白はどちらでも末尾', () => {
+    const rows = rowsOf('高', null, '低', '中', '', '低');
+    expect(sorted(rows, ['低', '中', '高'])).toEqual(['低', '低', '中', '高', null, '']);
+    expect(sorted(rows, ['低', '中', '高'], 'desc')).toEqual(['高', '中', '低', '低', null, '']);
+  });
+
+  it('配列に無い値は後ろにいつもの順(負の数・文字も)。空の配列は今までどおり', () => {
+    const rows = rowsOf('b', -500, 3, 'a', 10, 1);
+    expect(sorted(rows, [3, 1])).toEqual([3, 1, -500, 10, 'a', 'b']);
+    expect(sorted(rows, [])).toEqual(sorted(rows, undefined));
+  });
+
+  it('=== で比べる(数の 1 と文字の 1 は別)。同じ値を 2 回書いたら先の位置', () => {
+    expect(sorted(rowsOf('1', 2, 1), [2, 1, 2])).toEqual([2, 1, '1']);
+  });
+
+  it('配列に空白を書けば、その位置に並ぶ', () => {
+    expect(sorted(rowsOf('済', null, '未'), [null, '未', '済'])).toEqual([null, '未', '済']);
+  });
+
+  it('関数は返した値で比べる。空を返した行は末尾', () => {
+    const rows = rowsOf('ccc', 'a', 'x', 'bb');
+    const byLength = (value: string) => (value === 'x' ? null : value.length);
+    expect(sorted(rows, byLength)).toEqual(['a', 'bb', 'ccc', 'x']);
+    expect(sorted(rows, byLength, 'desc')).toEqual(['ccc', 'bb', 'a', 'x']);
+  });
+
+  it('削除の行を差し込む比較子(createRowSortComparator)も同じ順', () => {
+    const rows = rowsOf('高', '低', null, '中');
+    const compare = createRowSortComparator<Task>([{ key: 'level', width: 100, sortBy: ['低', '中', '高'] }], [{ columnKey: 'level', direction: 'desc' }]);
+    expect(rows.slice().sort(compare!).map((row) => row.level)).toEqual(['高', '中', '低', null]);
+  });
+
+  it('1 行だけ変わったときの差分ソートも、全部を並べ直した結果と同じ', () => {
+    const columns: GridColumn<Task>[] = [{ key: 'level', width: 100, sortBy: ['低', '中', '高'] }];
+    const sort: GridSortState = [{ columnKey: 'level', direction: 'asc' }];
+    const resolve = createSortedOrderResolver<Task>();
+    const order = createSourceOrder(5);
+    const before = rowsOf('高', '低', '中', '低', null);
+    resolve(before, order, columns, sort);
+    for (const level of ['低', 'その他', null]) {
+      const after = before.map((row, i) => (i === 0 ? { ...row, level } : row));
+      expect(Array.from(resolve(after, order, columns, sort))).toEqual(Array.from(sortOrder(after, order, columns, sort)));
+    }
+  });
+
+  it('グループ: 集計値もグループ元の列も、列の並び順で並ぶ', () => {
+    type Item = { team: string; level: string };
+    const rows: Item[] = [
+      { team: 'A', level: '高' },
+      { team: 'B', level: '低' },
+      { team: 'C', level: '中' },
+    ];
+    const team: GridColumn<Item> = { key: 'team', width: 100, rowGroup: true, sortBy: ['C', 'A', 'B'] };
+    const level: GridColumn<Item> = { key: 'level', width: 100, sortBy: ['低', '中', '高'], aggFunc: ({ values }) => values[0] };
+    const labels = (sort: GridSortState) =>
+      buildGroupTree(rows, sortOrder(rows, createSourceOrder(3), [team, level], sort), [team], [level], sort).roots.map(
+        (node) => node.groupRow.value,
+      );
+    expect(labels([{ columnKey: 'level', direction: 'asc' }])).toEqual(['B', 'C', 'A']);
+    expect(labels([{ columnKey: 'level', direction: 'desc' }])).toEqual(['A', 'C', 'B']);
+    expect(labels([{ columnKey: 'team', direction: 'asc' }])).toEqual(['C', 'A', 'B']);
   });
 });

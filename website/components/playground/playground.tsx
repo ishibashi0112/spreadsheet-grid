@@ -208,6 +208,8 @@ function makeData(w: Words) {
         type: 'select',
         options: w.statuses.map((v) => ({ label: v, value: v })),
       },
+      // 並べ替えは文字の順ではなく、受注から出荷までの順。
+      sortBy: w.statuses,
     },
     {
       key: 'qty',
