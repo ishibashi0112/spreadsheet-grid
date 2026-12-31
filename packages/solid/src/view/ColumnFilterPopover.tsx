@@ -18,6 +18,7 @@ import {
   Switch,
   createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
   onSettled,
   untrack,
@@ -49,8 +50,10 @@ import {
 import {
   DEFAULT_NUMBER_FILTER_DRAFT,
   NUMBER_FILTER_OPERATOR_OPTIONS,
+  FILTER_NUMBER_ERROR_DELAY_MS,
   filterOptionsByNumberCondition,
   numberFilterOperandCount,
+  resolveUnreadableNumberFilterValues,
   type NumberFilterConditionDraft,
   type NumberFilterOperator,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/numberFilterCondition';
@@ -89,6 +92,7 @@ import { useGridPortal } from '../context/portal';
 import { usePopupLocaleText } from '../context/localeText';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { createColumnVirtualizer } from '../primitives/columnVirtualizer';
+import { createDelayedFlag } from '../primitives/delayedFlag';
 import { controlledToggle, createIndeterminate, createInputValue, createSettledInputValue } from '../primitives/inputValue';
 import { px } from '../primitives/style';
 import { FilterDateField } from './FilterDateField';
@@ -405,6 +409,10 @@ type NumberConditionEditorProps = {
 function NumberConditionEditor(props: NumberConditionEditorProps) {
   const texts = usePopupLocaleText();
   const operandCount = createMemo(() => numberFilterOperandCount(props.draft.operator));
+  // 追加(2.12.0 / WCAG 3.3.1): 数として読めない欄は、赤い枠だけでなく理由も文字で出します(打つ手が止まってから)。
+  const errorId = createUniqueId();
+  const unreadable = createMemo(() => resolveUnreadableNumberFilterValues(props.draft));
+  const showsError = createDelayedFlag(() => unreadable().value1 || unreadable().value2, FILTER_NUMBER_ERROR_DELAY_MS);
   const bindOperator = createSettledInputValue<HTMLSelectElement>(() => props.draft.operator);
   // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
   const focusOperator = createAutoFocusRef<HTMLSelectElement>(() => props.operatorAutoFocus);
@@ -438,6 +446,7 @@ function NumberConditionEditor(props: NumberConditionEditorProps) {
             onKeyDown={props.onKeyDown}
             placeholder={operandCount() === 2 ? texts().filterMin : texts().filterValuePlaceholder}
             ariaLabel={operandCount() === 2 ? texts().filterMin : texts().filterValue}
+            errorId={showsError() && unreadable().value1 ? errorId : undefined}
           />
           <Show when={operandCount() === 2}>
             <span class="ssg-filter-cond-tilde">{texts().filterRangeSeparator}</span>
@@ -449,8 +458,14 @@ function NumberConditionEditor(props: NumberConditionEditorProps) {
               onKeyDown={props.onKeyDown}
               placeholder={texts().filterMax}
               ariaLabel={texts().filterMax}
+              errorId={showsError() && unreadable().value2 ? errorId : undefined}
             />
           </Show>
+        </div>
+      </Show>
+      <Show when={showsError()}>
+        <div id={errorId} class="ssg-filter-input-error" role="alert">
+          {texts().enterNumber}
         </div>
       </Show>
     </>
@@ -467,6 +482,8 @@ type ConditionValueInputProps = {
   onKeyDown: (event: KeyboardEvent) => void;
   placeholder: string;
   ariaLabel: string;
+  // 読めない値のときの、理由の文字の id(読めるときは undefined)。
+  errorId?: string | undefined;
 };
 
 function ConditionValueInput(props: ConditionValueInputProps) {
@@ -487,6 +504,8 @@ function ConditionValueInput(props: ConditionValueInputProps) {
       placeholder={props.placeholder}
       class="ssg-filter-input"
       aria-label={props.ariaLabel}
+      aria-invalid={props.errorId === undefined ? undefined : 'true'}
+      aria-describedby={props.errorId}
     />
   );
 }

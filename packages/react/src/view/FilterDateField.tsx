@@ -10,6 +10,7 @@
 import {
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -25,8 +26,9 @@ import {
   formatFilterDateDisplay,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
 import { buildCalendarContext, calendarDayContent, calendarDayLabel, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
-import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
+import { FILTER_DATE_ERROR_DELAY_MS, createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
+import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { FilterDateColumnContext, usePopupSlots } from '../hooks/usePopupSlots';
 import { useIsomorphicLayoutEffect } from '../hooks/useController';
@@ -67,6 +69,9 @@ export function FilterDateField({
   });
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { editingText, invalid: isInvalid, panelOpen, view, year: visibleYear, month: visibleMonth } = snapshot;
+  // 追加(2.12.0 / WCAG 3.3.1): 日付として読めないときは、赤い枠だけでなく理由も文字で出します。
+  const errorId = useId();
+  const showsError = useDelayedFlag(isInvalid, FILTER_DATE_ERROR_DELAY_MS);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -362,6 +367,7 @@ export function FilterDateField({
           placeholder="yyyy/mm/dd"
           aria-label={ariaLabel}
           aria-invalid={isInvalid || undefined}
+          aria-describedby={showsError ? errorId : undefined}
           className="ssg-dp-input"
           onChange={(event) => controller.input(event.target.value)}
           onKeyDown={handleInputKeyDown}
@@ -389,6 +395,11 @@ export function FilterDateField({
           </svg>
         </button>
       </div>
+      {showsError && (
+        <div id={errorId} className="ssg-filter-input-error" role="alert">
+          {texts.enterDate}
+        </div>
+      )}
 
       {panelOpen && (
         <div

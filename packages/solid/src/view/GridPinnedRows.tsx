@@ -243,7 +243,8 @@ export function GridPinnedRows<T extends object>(props: GridPinnedRowsProps<T>) 
                       const feature = props.conditionalFormat;
                       const format = rules();
                       if (format?.dataBar?.showValue === false) {
-                        return null;
+                        // 帯だけでは値が読み上げに伝わらないので、見えない文字で値を残します(2.12.0。WCAG 1.1.1)。
+                        return <span class="ssg-visually-hidden">{formatCellText(current, context.value, context.row, texts().multiSelectSeparator)}</span>;
                       }
                       // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルは本体と同じチップ(valueFormatter の列は文字のまま)。
                       const multiSelect = props.multiSelect;

@@ -23,7 +23,7 @@ const columns: GridColumn<Row>[] = [
 値の大きさを背景の帯で示します。`min` / `max` を省略すると、**ビュー行**(フィルター / ソート適用後。SSRM はロード済み範囲)の数値の最小 / 最大を使い、編集やフィルターで変われば取り直します。負の値を含む列は 0 を軸に左へ伸び、負だけの列は右端が軸です(Excel と同じ)。
 
 - `color` / `negativeColor`: 帯の色(既定はトークン `--ssg-cf-bar` / `--ssg-cf-bar-negative`)。
-- `showValue: false`: 文字を出さず帯だけにする。
+- `showValue: false`: 文字を出さず帯だけにする。値は、読み上げソフト向けの見えない文字として残ります(2.12.0 から)。
 
 ## カラースケール(`colorScale`)
 

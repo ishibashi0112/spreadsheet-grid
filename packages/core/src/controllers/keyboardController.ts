@@ -75,6 +75,8 @@ export type KeyboardControllerArgs<T extends object> = {
   getChangeNavOrigin?: (() => number | null) | undefined;
   // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
   onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
+  // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape(外す選択が無いとき)。閉じたら true。
+  onEscapeFind?: (() => boolean) | undefined;
   // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の最初の
   //   編集できる列(firstCol)へ移り true(エディタの Tab と同じ。グリッドの外へ出していた)。
   onTabPastNewRowDraft?: ((cell: CellCoord, firstCol: number) => boolean) | undefined;
@@ -710,6 +712,10 @@ export const createKeyboardController = <T extends object,>(): KeyboardControlle
       //   <dialog> などが閉じるのに使えるように)。
       if (isClearableSelection(uiState.selection, uiState.extraSelections)) {
         event.preventDefault();
+      } else if (args.onEscapeFind?.()) {
+        // 追加(2.12.0 / WCAG 2.4.11): 表の上に浮いた検索バーがセルを隠していることがあるので、表にいるまま閉じられるように。
+        event.preventDefault();
+        return;
       }
       dispatch(gridActions.clearSelection());
       return;

@@ -1565,7 +1565,8 @@ describe('差し込み式: conditionalFormat', () => {
       <ConditionalFormatOnlyGrid rows={taskRows} columns={taskColumns} rowKeyGetter={(r) => r.id} />,
     );
     expect(cellOf(container, 1, 'qty').classList.contains('ssg-body-cell--cf-bar')).toBe(true);
-    expect(cellOf(container, 1, 'qty').textContent).toBe('');
+    expect(cellOf(container, 1, 'qty').querySelector('.ssg-cell-value')).toBeNull();
+    expect(cellOf(container, 1, 'qty').querySelector('.ssg-visually-hidden')?.textContent).toBe('8');
     expect(cellOf(container, 1, 'score').classList.contains('ssg-body-cell--cf-scale')).toBe(true);
     expect(cellOf(container, 0, 'status').querySelector('.ssg-chip')?.textContent).toContain('完了');
   });

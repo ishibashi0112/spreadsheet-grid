@@ -6,7 +6,7 @@
 //     押下で閉じます(ポップオーバーが押下の伝播を止めるので、document の capture 相で見る)。
 //   - renderFilterDateInput(利用側の部品)を渡したときは使いません。
 import type { JSX } from '@solidjs/web';
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, untrack } from 'solid-js';
 import {
   buildCalendarDayCells,
   buildYearGrid,
@@ -18,12 +18,13 @@ import {
   calendarDayLabel,
   formatCalendarTitle,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
-import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
+import { FILTER_DATE_ERROR_DELAY_MS, createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
 import { createFilterDateFocusKeeper } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/filterDateFocus';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { GridCalendarContext } from '@ishibashi0112/spreadsheet-grid-core';
 import { usePopupLocaleText } from '../context/localeText';
 import { CALENDAR_CONTEXT_KEYS, useFilterDateColumnKey, usePopupSlots } from '../context/popupSlots';
+import { createDelayedFlag } from '../primitives/delayedFlag';
 import { createInputValue } from '../primitives/inputValue';
 import { pressHandlers } from './pressHandlers';
 import { createLiveObject } from '../primitives/liveObject';
@@ -64,6 +65,9 @@ export function FilterDateField(props: FilterDateFieldProps) {
   // 項目ごとに値が変わったときだけ知らせます(打つたびに替わる snapshot で日の一覧やカレンダーを作り直さない)。
   const editingText = createMemo(() => snapshot().editingText);
   const isInvalid = createMemo(() => snapshot().invalid);
+  // 追加(2.12.0 / WCAG 3.3.1): 日付として読めないときは、赤い枠だけでなく理由も文字で出します。
+  const errorId = createUniqueId();
+  const showsError = createDelayedFlag(isInvalid, FILTER_DATE_ERROR_DELAY_MS);
   const panelOpen = createMemo(() => snapshot().panelOpen);
   const view = createMemo(() => snapshot().view);
   const visibleYear = createMemo(() => snapshot().year);
@@ -359,6 +363,7 @@ export function FilterDateField(props: FilterDateFieldProps) {
           placeholder="yyyy/mm/dd"
           aria-label={props.ariaLabel}
           aria-invalid={isInvalid() ? 'true' : undefined}
+          aria-describedby={showsError() ? errorId : undefined}
           class="ssg-dp-input"
           onInput={(event) => controller.input(event.currentTarget.value)}
           onKeyDown={handleInputKeyDown}
@@ -382,6 +387,11 @@ export function FilterDateField(props: FilterDateFieldProps) {
           </svg>
         </button>
       </div>
+      <Show when={showsError()}>
+        <div id={errorId} class="ssg-filter-input-error" role="alert">
+          {texts().enterDate}
+        </div>
+      </Show>
 
       <Show when={panelOpen()}>
         <CalendarPanel />

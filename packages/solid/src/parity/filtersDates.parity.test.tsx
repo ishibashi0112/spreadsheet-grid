@@ -79,3 +79,62 @@ describe('S8-02 列フィルターの日付の入力欄', () => {
     });
   });
 });
+
+// 追加(2.12.0 / WCAG 3.3.1): 読めない数と日付の理由の文字。React 版の振る舞いは SpreadsheetGrid.filterErrors.integration.test.tsx。
+describe('列フィルターの読めない値', () => {
+  const inputOf = (label: string) => document.querySelector<HTMLInputElement>(`.ssg-filter-popover input[aria-label="${label}"]`)!;
+  const reasonOf = (label: string) => {
+    const id = inputOf(label).getAttribute('aria-describedby');
+    return id === null ? null : (document.getElementById(id)?.textContent ?? '(行き先が無い)');
+  };
+
+  it('数: 理由を文字で出し、「適用」では閉じない。直すと消えて適用できる', async () => {
+    await expectParity({
+      features: ['filtering', 'columnMenu'],
+      props: () => ({
+        rows: makeRows(10),
+        columns: [columns[0], { key: 'id', title: '番号', width: 100, filterType: 'number' }],
+        rowKeyGetter: (row: Row) => row.id,
+        height: 300,
+      }),
+      watch: ['onFiltersChange'],
+      steps: async (ctx) => {
+        await openFilter(ctx, 'id');
+        const pressApply = () =>
+          ctx.act(() => {
+            const button = Array.from(document.querySelectorAll<HTMLButtonElement>('.ssg-filter-popover button')).find(
+              (element) => element.textContent === '適用',
+            );
+            fireEvent.click(button!, { detail: 1 });
+          });
+        await ctx.act(() => void fireEvent.input(inputOf('条件の値'), { target: { value: 'abc' } }), 500);
+        expect(inputOf('条件の値').getAttribute('aria-invalid')).toBe('true');
+        expect(reasonOf('条件の値')).toBe('数値で入力してください');
+        await pressApply();
+        expect(document.querySelector('.ssg-filter-popover')).not.toBeNull();
+        await ctx.act(() => void fireEvent.input(inputOf('条件の値'), { target: { value: '８' } }));
+        expect(inputOf('条件の値').hasAttribute('aria-invalid')).toBe(false);
+        expect(reasonOf('条件の値')).toBeNull();
+        await pressApply();
+        expect(document.querySelector('.ssg-filter-popover')).toBeNull();
+      },
+    });
+  });
+
+  it('日付: 欄から出ると理由を文字で出す', async () => {
+    await expectParity({
+      features: ['filtering', 'columnMenu'],
+      props: () => ({ rows: makeRows(10), columns, rowKeyGetter: (row: Row) => row.id, height: 300 }),
+      steps: async (ctx) => {
+        await openFilter(ctx, 'due');
+        await ctx.act(() => {
+          inputOf('開始日').focus();
+          fireEvent.input(inputOf('開始日'), { target: { value: 'abc' } });
+          inputOf('開始日').blur();
+        }, 350);
+        expect(reasonOf('開始日')).toBe('日付で入力してください(例: 2026/3/15)');
+        expect(reasonOf('終了日')).toBeNull();
+      },
+    });
+  });
+});

@@ -6812,8 +6812,9 @@ export type SpreadsheetGridProps<T extends object, F extends GridFrameworkTypes 
    * **セル内検索**。`true` でグリッド右上の検索バー(`.ssg-find-bar`)と
    * `Ctrl/Cmd+F`(グリッドにフォーカスがあるときだけ横取り)が有効になる。表示文字列(`valueFormatter`
    * 適用後)への部分一致で、ヒットをすべて `<mark class="ssg-find-mark">` で強調し、`Enter` / `↓`
-   * で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる。
-   * 行は消さない(絞り込みのフィルターとは別)。`FindOptions` =
+   * で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる(2.12.0
+   * から、表のセルにフォーカスがあるときも)。行は消さない(絞り込みのフィルターとは別)。
+   * `FindOptions` =
    * `{ shortcut?: boolean(既定 true。false でブラウザ標準の検索に譲る), caseSensitive?: boolean(既定 false), replace?: boolean(既定 false。true で置換の段と `Ctrl+H`。1.12.0 から。「検索と置換」節) }`。
    * 走査は時間分割(1 チャンク 10ms)で入力を止めない。SSRM はロード済み範囲だけが対象。ヒットは 10,
    * 000 件で打ち切り(件数に `+`)。詳細は「セル内検索」節。

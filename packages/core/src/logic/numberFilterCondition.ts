@@ -4,6 +4,7 @@ import type {
   ParsedNumberFilter,
 } from '../model/gridTypes.unbound';
 import { joinConditionPredicates } from './columnFilterConditions';
+import { parseNumberText } from './editorValues';
 // 追加(filter-ext B): 候補連動(条件で Set 候補一覧を絞る)の単一値判定です。
 //   行 predicate(compileParsedNumberPredicate)と同一の意味論を共有します。
 import { matchesParsedNumberFilter } from './filtering';
@@ -76,14 +77,29 @@ export const numberFilterOperandCount = (
   return operator === 'between' ? 2 : 1;
 };
 
-// 入力文字列を有限数値へ解釈します(trim 後空 / 非有限は null。Number('') === 0 対策)。
-const parseFiniteNumber = (text: string): number | null => {
-  const normalized = text.trim();
-  if (!normalized) {
-    return null;
+// 変更(2.12.0 / WCAG 3.3.1): 値は parseNumberText で読みます(見出しのフィルター欄・詳細フィルターと同じ。全角の数字と 3 桁区切りも数)。
+//   空・数として読めない文字は null です。
+// 追加(2.12.0 / WCAG 3.3.1): 数として読めない理由の文字を出すまでの間です(「-」や「1,」など、打っている途中には出さない)。
+export const FILTER_NUMBER_ERROR_DELAY_MS = 400;
+
+// 追加(2.12.0 / WCAG 3.3.1): 打ってあるのに数として読めない欄です(空の欄は「まだ」なので数えない。使わない欄も見ない)。
+//   読めない欄があるまま「適用」すると、条件が黙って消えて閉じていたので、フィルター画面はこれで止めて理由を文字で出します。
+export const resolveUnreadableNumberFilterValues = (
+  draft: NumberFilterConditionDraft,
+): { value1: boolean; value2: boolean } => {
+  const operandCount = numberFilterOperandCount(draft.operator);
+  const isUnreadable = (text: string): boolean => text.trim() !== '' && parseNumberText(text) === null;
+  return {
+    value1: operandCount > 0 && isUnreadable(draft.value1),
+    value2: operandCount === 2 && isUnreadable(draft.value2),
+  };
+};
+export const hasUnreadableNumberFilterValue = (draft: NumberFilterConditionDraft | null | undefined): boolean => {
+  if (!draft) {
+    return false;
   }
-  const value = Number(normalized);
-  return Number.isFinite(value) ? value : null;
+  const { value1, value2 } = resolveUnreadableNumberFilterValues(draft);
+  return value1 || value2;
 };
 
 const COMPARISON_BY_OPERATOR = {
@@ -104,8 +120,8 @@ export const buildParsedNumberFilterFromDraft = (
     return { mode: draft.operator };
   }
   if (draft.operator === 'between') {
-    const first = parseFiniteNumber(draft.value1);
-    const second = parseFiniteNumber(draft.value2);
+    const first = parseNumberText(draft.value1);
+    const second = parseNumberText(draft.value2);
     if (first !== null && second !== null) {
       return {
         mode: 'range',
@@ -121,7 +137,7 @@ export const buildParsedNumberFilterFromDraft = (
     }
     return null;
   }
-  const value = parseFiniteNumber(draft.value1);
+  const value = parseNumberText(draft.value1);
   if (value === null) {
     return null;
   }

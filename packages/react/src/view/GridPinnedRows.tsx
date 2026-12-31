@@ -153,7 +153,8 @@ function GridPinnedRowsInner<T extends object>({
     }
     const rules = conditionalFormat ? column.conditionalFormat : undefined;
     if (rules?.dataBar?.showValue === false) {
-      return null;
+      // 帯だけでは値が読み上げに伝わらないので、見えない文字で値を残します(2.12.0。WCAG 1.1.1)。
+      return <span className="ssg-visually-hidden">{formatCellText(column, ctx.value, row, texts.multiSelectSeparator)}</span>;
     }
     // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルは本体と同じチップ(valueFormatter の列は文字のまま)。
     const chipLabels =

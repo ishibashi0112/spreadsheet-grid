@@ -14,7 +14,7 @@ With `find`, `Ctrl/Cmd+F` while the grid has focus (or `handle.openFind()`) show
 
 - It does partial matching on the display text (after `valueFormatter` = the text visible on screen) and highlights all matches. It's case-insensitive (`find={{ caseSensitive: true }}` makes it case-sensitive).
 - `Enter` / `↓` go to the next match and `Shift+Enter` / `↑` to the previous one (wrapping around). The active cell and scrolling follow. Retyping the query moves to the first match.
-- `Esc` / × close it, and focus returns to the grid body.
+- `Esc` / × close it, and focus returns to the grid body. `Esc` also closes the find bar while a cell has focus (since 2.12.0; when a range is selected, it clears the selection first).
 - Scanning is time-sliced (10ms per chunk), so typing never stalls even with 100,000 rows. Matches stop at 10,000 (the count shows `+`).
 - When edits, sorting or filtering change the contents, it rescans automatically and keeps the current match if it's still there.
 

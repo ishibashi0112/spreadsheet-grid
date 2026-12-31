@@ -4387,6 +4387,13 @@ function GridShellBody<T extends object>(
     handleCut: resolvedExcelShortcuts().cut ? clipboard.handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive() ? engine.newRow.discardAt : undefined,
+    // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape は、表にいるまま検索バーを閉じる(React 版と同じ)。
+    onEscapeFind: findSnapshot().open
+      ? () => {
+          engine.find.close();
+          return true;
+        }
+      : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から(React 版と同じ)。
     getChangeNavOrigin: diffActive()
       ? () => resolveChangeNavOrigin(store.getViewState(), store.getState().activeCell, rowModel())
@@ -4667,6 +4674,7 @@ function GridShellBody<T extends object>(
   //   たびの update で同じ)。
   connectController(escapeClaim, () => {
     const state = ui();
+    const findOpen = findSnapshot().open;
     return {
       gridRootRef,
       isClaimedTarget: (target: Element, root: HTMLElement) => {
@@ -4694,7 +4702,12 @@ function GridShellBody<T extends object>(
         }
         if (target === root || target.hasAttribute('data-ssg-ime-input')) {
           // 1 セルのコピーの後の Escape も(コピー範囲の点線を消す。React 版と同じ)。
-          return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || untrack(copiedSelection) !== null;
+          return (
+            state.editingCell !== null ||
+            isClearableSelection(state.selection, state.extraSelections) ||
+            untrack(copiedSelection) !== null ||
+            findOpen
+          );
         }
         return false;
       },
@@ -6344,9 +6357,9 @@ function GridShellBody<T extends object>(
     const conditionalFormatFeature = conditionalFormatPart();
     const multiSelectParts = multiSelectPart();
     const formatRules = conditionalFormatFeature ? unbound.conditionalFormat : undefined;
+    //   帯だけでは値が読み上げに伝わらないので、見えない文字で値を残します(2.12.0。WCAG 1.1.1)。
     if (formatRules?.dataBar?.showValue === false) {
-      textOf(currentRow());
-      return null;
+      return <span class="ssg-visually-hidden">{textOf(currentRow())}</span>;
     }
     // 追加(1.11.0 / 複数選択): 複数選択のセルは、選んだ値の名前のチップ(multiSelect の機能。valueFormatter の列は文字のまま。
     //   React 版と同じ)。名前とセル内検索の印は読んだときに引くので、行や値が替わったら中身だけが追従します。

@@ -21,6 +21,7 @@ export type ColumnFilterDateInputRenderer = (
 //             本体グリッドの列と同じ仮想化(useVirtualizerCore = core の axisVirtualizer)で行仮想化します。
 import {
   useDeferredValue,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -68,8 +69,10 @@ import {
 import {
   DEFAULT_NUMBER_FILTER_DRAFT,
   NUMBER_FILTER_OPERATOR_OPTIONS,
+  FILTER_NUMBER_ERROR_DELAY_MS,
   filterOptionsByNumberCondition,
   numberFilterOperandCount,
+  resolveUnreadableNumberFilterValues,
   type NumberFilterConditionDraft,
   type NumberFilterOperator,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/numberFilterCondition';
@@ -114,6 +117,7 @@ import {
 import type { GridFilterContext, GridResolvedSlot } from '../model/gridTypes';
 import { blurInside, isApplyOnEnterTarget, isExpandedCombobox } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/customFilter';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
+import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { DEFAULT_FILTER_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFilters';
@@ -554,6 +558,10 @@ function NumberConditionEditor({
 }: NumberConditionEditorProps) {
   const texts = usePopupLocaleText();
   const operandCount = numberFilterOperandCount(draft.operator);
+  // 追加(2.12.0 / WCAG 3.3.1): 数として読めない欄は、赤い枠だけでなく理由も文字で出します(打つ手が止まってから)。
+  const errorId = useId();
+  const unreadable = resolveUnreadableNumberFilterValues(draft);
+  const showsError = useDelayedFlag(unreadable.value1 || unreadable.value2, FILTER_NUMBER_ERROR_DELAY_MS);
   return (
     <>
       <select
@@ -601,6 +609,8 @@ function NumberConditionEditor({
             placeholder={operandCount === 2 ? texts.filterMin : texts.filterValuePlaceholder}
             className="ssg-filter-input"
             aria-label={operandCount === 2 ? texts.filterMin : texts.filterValue}
+            aria-invalid={showsError && unreadable.value1 ? true : undefined}
+            aria-describedby={showsError && unreadable.value1 ? errorId : undefined}
           />
           {operandCount === 2 && (
             <>
@@ -623,12 +633,19 @@ function NumberConditionEditor({
                 placeholder={texts.filterMax}
                 className="ssg-filter-input"
                 aria-label={texts.filterMax}
+                aria-invalid={showsError && unreadable.value2 ? true : undefined}
+                aria-describedby={showsError && unreadable.value2 ? errorId : undefined}
               />
             </>
           )}
         </div>
       ) : (
         <div className="ssg-filter-meta">{texts.filterNoValue}</div>
+      )}
+      {showsError && (
+        <div id={errorId} className="ssg-filter-input-error" role="alert">
+          {texts.enterNumber}
+        </div>
       )}
     </>
   );

@@ -4699,6 +4699,13 @@ export function useGridShell<T extends object>({
     handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive ? engine.newRow.discardAt : undefined,
+    // 追加(2.12.0 / WCAG 2.4.11): 検索バーを開いている間の Escape は、表にいるまま検索バーを閉じる。
+    onEscapeFind: findSnapshot.open
+      ? () => {
+          engine.find.close();
+          return true;
+        }
+      : undefined,
     // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から。
     getChangeNavOrigin: diffActive
       ? () => resolveChangeNavOrigin(gridStore.getViewState(), gridStore.getState().activeCell, rowModel)
@@ -6125,8 +6132,9 @@ export function useGridShell<T extends object>({
       // 変更(差し込み式 段階 2): 機能セットに条件付き書式が無ければ指定を無視します(素の表示)。
       // 変更(1.13.0 のレビュー DB-4): 削除の行は条件付き書式を使いません(状態チップの関数を呼ばない。値の文字だけ)。
       const conditionalFormat = conditionalFormatFeature && !isRemovedRow ? column.conditionalFormat : undefined;
+      //   帯だけでは値が読み上げに伝わらないので、見えない文字で値を残します(2.12.0。WCAG 1.1.1)。
       if (conditionalFormat?.dataBar?.showValue === false) {
-        return null;
+        return <span className="ssg-visually-hidden">{formattedText}</span>;
       }
       // 追加(F-2): セル内検索のヒットを <mark> にします(既定セルだけ。カレントは --current)。
       const findRanges = findIndex.get(publicRowIndex)?.get(colIndex);
@@ -7170,7 +7178,12 @@ export function useGridShell<T extends object>({
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
         // 変更(1.0.1 の確かめ直し J): コピー範囲の点線を出している間の Escape も、点線を消すのに使う(1 セルのコピーでも)。
-        return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || copiedSelection !== null;
+        return (
+          state.editingCell !== null ||
+          isClearableSelection(state.selection, state.extraSelections) ||
+          copiedSelection !== null ||
+          findSnapshot.open
+        );
       }
       return false;
     },
