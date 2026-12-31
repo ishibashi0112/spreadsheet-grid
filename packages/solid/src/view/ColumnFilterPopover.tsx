@@ -1135,6 +1135,7 @@ function SelectFilterField(props: {
           holdSelect(node);
           bindValue(node);
         }}
+        aria-label={texts().filterValue}
         onChange={(event) => props.onDraftChange(event.currentTarget.value)}
         onKeyDown={(event) => {
           // select の中のキーはグリッドへ流しません。

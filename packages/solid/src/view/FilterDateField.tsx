@@ -13,7 +13,9 @@ import {
   formatFilterDateDisplay,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
 import {
-  buildCalendarContext, calendarDayContent,
+  buildCalendarContext,
+  calendarDayContent,
+  calendarDayLabel,
   formatCalendarTitle,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
@@ -257,7 +259,10 @@ export function FilterDateField(props: FilterDateFieldProps) {
                           'ssg-dp-day--selected': cell.key === props.value,
                         },
                       ]}
-                      aria-label={cell.key}
+                      aria-label={calendarDayLabel(cell.key, cell.day, texts().calendarDay)}
+                      aria-current={cell.key === todayKey() ? 'date' : undefined}
+                      aria-pressed={cell.key === props.value ? 'true' : 'false'}
+                      data-ssg-date={cell.key}
                       {...press(() => controller.chooseDay(cell.key))}
                     >
                       {dayContent(cell.day, index())}

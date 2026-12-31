@@ -46,6 +46,8 @@ export const DEFAULT_POPUP_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts
   sortPanelAscendingShort: '昇順',
   sortPanelDescending: '降順',
   sortPanelDescendingShort: '降順',
+  // 追加(アクセシビリティ): 並び替えのタブの、列を選ぶ欄の読み上げの名前。
+  sortPanelColumn: '並び替え {priority} の列',
   sortPanelRemove: 'このレベルを削除',
   sortPanelAllUsed: 'すべての列が並び替えに使われています',
   sortPanelAddHint: '並び替えの基準を追加します',

@@ -2012,6 +2012,7 @@ export function ColumnFilterPopover({
             <>
               <select
                 ref={selectRef}
+                aria-label={texts.filterValue}
                 value={draftValue}
                 onChange={(event) => onDraftChange(event.target.value)}
                 onKeyDown={(event) => {

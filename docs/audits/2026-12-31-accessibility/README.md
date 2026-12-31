@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 1 | 既定の文字と枠を WCAG 2.2 の AA の濃さへ(既定の色・`themes/*.css`・テーマビルダー・文書) | 済み |
 | 2 | NVDA と VoiceOver の読み上げを GitHub Actions で録り、見つかった問題を直す(`audit/screen-reader/`) | 作業中 |
-| 3 | マウスだけの操作に、キーボードでの方法を足す(案を見本で見せて、選んでもらってから) | まだ |
+| 3 | マウスだけの操作に、キーボードでの方法を足す(案を見本で見せて、選んでもらってから) | 見本 https://claude.ai/artifact/CbVG5SJuZ1ixRqS5FtR7dQ を出して返事待ち(元は project-files の `a11y-keyboard/`) |
 | 4 | 分担の表と、WCAG の項目ごとの結果をサイトに載せる(日本語・英語) | まだ |
 
 再開のしかた: ブランチは `claude/project-thread-neacz6`。下の「所見」の表の「状況」と、このブランチのコミットを見る。
@@ -49,8 +49,8 @@
 
 | ID | 重さ | 中身 | 見つけた方法 | 状況 |
 | --- | --- | --- | --- | --- |
-| A-01 | 中 | ツールパネルの「並び替え」の列を選ぶ欄に、読み上げの名前が無い | axe `select-name` | まだ |
-| A-02 | 中 | 列フィルターの `filterType: 'select'` の値を選ぶ欄に、読み上げの名前が無い | axe `select-name` | まだ |
-| A-03 | 低 | カレンダーの日のボタンの名前が `2026-12-01` で、見えている「1」と合わない(音声入力で押せない。WCAG 2.5.3) | axe `label-content-name-mismatch` | まだ |
-| A-04 | 低 | 中央に列が 1 つも無い表で、中身の無い `role="row"` が出る | axe `aria-required-children` | まだ |
-| A-05 | 低 | 骨組みの行のチェックボックスだけの行見出しが、名前の無い `rowheader` になる | axe `empty-table-header` | まだ |
+| A-01 | 中 | ツールパネルの「並び替え」の列を選ぶ欄に、読み上げの名前が無い | axe `select-name` | 直した(2.12.0 向け) |
+| A-02 | 中 | 列フィルターの `filterType: 'select'` の値を選ぶ欄に、読み上げの名前が無い | axe `select-name` | 直した(2.12.0 向け) |
+| A-03 | 低 | カレンダーの日のボタンの名前が `2026-12-01` で、見えている「1」と合わない(音声入力で押せない。WCAG 2.5.3) | axe `label-content-name-mismatch` | 直した(2.12.0 向け) |
+| A-04 | 低 | 中央に列が 1 つも無い表で、中身の無い `role="row"` が出る | axe `aria-required-children` | 直した(2.12.0 向け) |
+| A-05 | 低 | 骨組みの行のチェックボックスだけの行見出しが、名前の無い `rowheader` になる | axe `empty-table-header` | 直した(2.12.0 向け) |

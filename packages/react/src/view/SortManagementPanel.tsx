@@ -21,6 +21,7 @@
 //   されるため isOpen prop は不要になり、DnD の後始末も unmount(state 破棄)で足ります。
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { PointerEvent } from 'react';
 import type { GridSortEntry } from '../model/gridTypes';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
@@ -281,6 +282,7 @@ export function SortManagementPanel({
                   disabled={!canSort}
                   onChange={(event) => onChangeColumn(index, event.target.value)}
                   className="ssg-sort-select"
+                  aria-label={formatLocaleText(texts.sortPanelColumn, { priority: index + 1 })}
                 >
                   {resolvedOptions.map((column) => (
                     <option key={column.key} value={column.key}>

@@ -91,6 +91,8 @@ export function GridHeaderRow<T extends object>(props: GridHeaderRowProps<T>) {
       data-pane={props.pane}
       role="row"
       aria-rowindex={props.ariaRowIndex ?? 1}
+      // 追加(アクセシビリティ): セルが 1 つも無いペイン(中央に列が無い表など)の行は、中身の無い行として読ませない。
+      aria-hidden={!props.ownsRowHeader && props.entries.length === 0 ? 'true' : undefined}
       class={['ssg-header-row', { 'ssg-header-row--grouped': stickyTop() > 0 }, props.slots.headerRow?.className]}
       style={{
         ...props.slots.headerRow?.style,

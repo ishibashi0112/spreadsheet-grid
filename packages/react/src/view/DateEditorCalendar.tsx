@@ -16,7 +16,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateTimeEditorController';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
 import { usePopupSlots } from '../hooks/usePopupSlots';
-import { buildCalendarContext, calendarDayContent, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
+import { buildCalendarContext, calendarDayContent, calendarDayLabel, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 
 export type DateEditorCalendarProps = {
   controller: DateTimeEditorController;
@@ -153,7 +153,9 @@ export function DateEditorCalendar({
                   cell.key === todayKey && 'ssg-dp-day--today',
                   cell.key === selectedDate && 'ssg-dp-day--selected',
                 )}
-                aria-label={cell.key}
+                aria-label={calendarDayLabel(cell.key, cell.day, texts.calendarDay)}
+                aria-current={cell.key === todayKey ? 'date' : undefined}
+                data-ssg-date={cell.key}
                 aria-pressed={cell.key === selectedDate}
                 onClick={() => controller.chooseDay(cell.key)}
               >

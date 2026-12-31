@@ -24,7 +24,7 @@ import {
   buildYearGrid,
   formatFilterDateDisplay,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/datePickerCalendar';
-import { buildCalendarContext, calendarDayContent, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
+import { buildCalendarContext, calendarDayContent, calendarDayLabel, formatCalendarTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/calendarContext';
 import { createFilterDateFieldController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterDateFieldController';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { usePopupLocaleText } from '../hooks/usePopupLocaleText';
@@ -264,7 +264,10 @@ export function FilterDateField({
                       cell.key === todayKey && 'ssg-dp-day--today',
                       cell.key === value && 'ssg-dp-day--selected',
                     )}
-                    aria-label={cell.key}
+                    aria-label={calendarDayLabel(cell.key, cell.day, texts.calendarDay)}
+                    aria-current={cell.key === todayKey ? 'date' : undefined}
+                    aria-pressed={cell.key === value}
+                    data-ssg-date={cell.key}
                     {...pressHandler(() => controller.chooseDay(cell.key))}
                   >
                     {calendarDayContent(renderDay && dayContext && dayLabels ? renderDay(dayLabels[index], dayContext) : undefined, cell.day)}

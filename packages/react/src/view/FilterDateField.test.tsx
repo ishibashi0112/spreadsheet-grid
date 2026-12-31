@@ -84,7 +84,7 @@ describe('FilterDateField のカレンダー', () => {
     render(<FilterDateField {...props} />);
     openCalendar();
     expect(screen.getByText('2026年 8月')).toBeTruthy();
-    fireEvent.pointerDown(screen.getByRole('button', { name: '2026-08-15' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: '2026年8月15日' }));
     expect(props.onCommit).toHaveBeenCalledWith('2026-08-15');
     // パネルは閉じています。
     expect(screen.queryByText('2026年 8月')).toBeNull();

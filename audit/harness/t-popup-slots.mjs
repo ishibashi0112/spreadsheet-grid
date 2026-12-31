@@ -389,7 +389,7 @@ await close();
   );
   // 内製の日のボタンの読み上げの名前は日付のキー(YYYY-MM-DD)。
   const target = await page.evaluate(() => document.querySelectorAll('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)')[10]?.getAttribute('aria-label') ?? null);
-  const clicked = await clickAt(page, `.ssg-date-editor-popover .ssg-dp-day[aria-label="${target}"]`);
+  const clicked = await clickAt(page, `.ssg-date-editor-popover .ssg-dp-day[data-ssg-date="${target}"]`);
   await waitIdle(page, 200);
   const date = (await rowAt(page, 1)).date;
   check('renderCalendarDay: 日のボタンを押すと確定する', clicked && !(await editorCal(page)).open && (await rowsChanges(page)) === 1 && target !== null && date === target, { clicked, date, target });

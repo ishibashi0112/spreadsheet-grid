@@ -433,6 +433,8 @@ function GridBodyRowInner<T extends object>({
       role="row"
       aria-rowindex={rowIndex + 2 + ariaRowOffset}
       aria-selected={showRowCheckbox ? isRowChecked : undefined}
+      // 追加(アクセシビリティ): セルが 1 つも無いペイン(中央に列が無い表など)の行は、中身の無い行として読ませない。
+      aria-hidden={(!ownsRowHeader && rowEntries.length === 0) || undefined}
       // 追加(1.9.0 / ツリーデータ): treegrid の行(深さは 1 から)・開閉・きょうだいの中の位置と数。
       aria-level={treeLevel !== undefined ? treeLevel + 1 : undefined}
       aria-expanded={treeExpanded}
@@ -1010,7 +1012,7 @@ function GridBodySkeletonRowInner<T extends object>({
       role={placeholder ? undefined : 'row'}
       aria-rowindex={placeholder ? undefined : rowIndex + 2 + ariaRowOffset}
       aria-busy={placeholder ? undefined : 'true'}
-      aria-hidden={placeholder || undefined}
+      aria-hidden={placeholder || (!ownsRowHeader && renderEntries.length === 0) || undefined}
       className={cx('ssg-body-row', placeholder && 'ssg-body-row--placeholder', slots?.bodyRow?.className)}
       style={{
         ...slots?.bodyRow?.style,
@@ -1020,7 +1022,8 @@ function GridBodySkeletonRowInner<T extends object>({
     >
       {ownsRowHeader && (
         <div
-          role={placeholder ? undefined : 'rowheader'}
+          // 変更(アクセシビリティ): 行番号の代わりにチェックボックスを出す骨組みは文字が無いので、行見出しにしない。
+          role={placeholder ? undefined : showRowCheckbox ? 'gridcell' : 'rowheader'}
           aria-colindex={placeholder ? undefined : 1}
           onPointerDown={(event) => onRowHeaderPointerDown(rowIndex, event)}
           onPointerEnter={(event) => onRowHeaderPointerEnter(rowIndex, event)}

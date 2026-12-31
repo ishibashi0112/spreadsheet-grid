@@ -53,7 +53,7 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
       role={props.placeholder ? undefined : 'row'}
       aria-rowindex={props.placeholder ? undefined : props.rowIndex + 2 + props.ariaRowOffset}
       aria-busy={props.placeholder ? undefined : 'true'}
-      aria-hidden={props.placeholder ? 'true' : undefined}
+      aria-hidden={props.placeholder || (!props.ownsRowHeader && props.entries.length === 0) ? 'true' : undefined}
       class={['ssg-body-row', { 'ssg-body-row--placeholder': props.placeholder === true }, props.slots.bodyRow?.className]}
       style={{
         ...props.slots.bodyRow?.style,
@@ -63,7 +63,8 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
     >
       <Show when={props.ownsRowHeader}>
         <div
-          role={props.placeholder ? undefined : 'rowheader'}
+          // 変更(アクセシビリティ): 行番号の代わりにチェックボックスを出す骨組みは文字が無いので、行見出しにしない。
+          role={props.placeholder ? undefined : props.showRowCheckbox ? 'gridcell' : 'rowheader'}
           aria-colindex={props.placeholder ? undefined : 1}
           onPointerDown={(event) => props.onRowHeaderPointerDown(props.rowIndex, event)}
           onPointerEnter={(event) => props.onRowHeaderPointerEnter(props.rowIndex, event)}

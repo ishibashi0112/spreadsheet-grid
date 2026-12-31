@@ -407,6 +407,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `sortPanelAscendingShort` | `昇順` | `Asc` | 並び替えのタブの昇順のボタンに見せる文字(前に ↑ が付く。列の選択の幅を取りすぎないよう短く)。 |
 | `sortPanelDescending` | `降順` | `Descending` | 並び替えのタブの降順のボタンのツールチップと読み上げの名前。 |
 | `sortPanelDescendingShort` | `降順` | `Desc` | 並び替えのタブの降順のボタンに見せる文字(前に ↓ が付く)。 |
+| `sortPanelColumn` | `並び替え {priority} の列` | `Column of sort level {priority}` | 並び替えのタブの、列を選ぶ欄の読み上げの名前(`{priority}` は 1 から。2.12.0 から)。 |
 | `sortPanelRemove` | `このレベルを削除` | `Remove this level` | 並び替えのレベルの ×。 |
 | `sortPanelAllUsed` | `すべての列が並び替えに使われています` | `All columns are already used` | 足せる列が無いときのツールチップ。 |
 | `sortPanelAddHint` | `並び替えの基準を追加します` | `Add a sort level` | 「基準を追加」のツールチップ。 |
@@ -2593,6 +2594,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-filter-active]` | 条件が掛かっている見出しのフィルター欄のセル(1.17.0 から)。 |
 | `[data-ssg-range-decoration]` | 範囲の飾りの枠(`.ssg-range-decoration`)。値は飾りの `id`(1.13.0 から)。 |
 | `[data-ssg-card-field]` | カードの編集画面の、書ける欄の入力の要素(入力欄・選ぶ欄・スイッチ・ボタン)。値は列の `key`(2.10.0 から)。 |
+| `[data-ssg-date]` | カレンダー(日付のエディタと列フィルター)の日のボタン。値は `YYYY-MM-DD`(2.12.0 から)。読み上げの名前は「2026年12月1日」なので、テストで日を選ぶときはこの属性が使える。 |
 | `[data-pane="left" \| "center" \| "right"]` | 行(`.ssg-body-row`)と見出しの行が属するペイン(左固定 / 中央 / 右固定)。行は左右の固定ペインにも同じ行が描かれ、行番号「#」は左のペインの行にある(0.63.0 から、左固定列が無い表でも)。テストで行を数えるときは `[data-pane="center"].ssg-body-row`。 |
 | `[data-ssg-save="pending" \| "ok" \| "failed"]` | SSRM の書き戻しで保存中 / 保存できた / 保存できなかったセル。 |
 | `[data-ssg-detail]` | 展開行のカード(`.ssg-detail-card`)。この中のキーボード / クリップボード / コンテキストメニュー / ドラッグ開始のイベントはグリッドへ伝わらない。 |

@@ -157,7 +157,7 @@ describe('renderCalendarDay(日のマスの中身だけ)', () => {
     expect(popup.classList.contains('ssg-date-editor-popover--custom')).toBe(false);
     const buttons = popup.querySelectorAll<HTMLElement>('.ssg-dp-day');
     expect(buttons).toHaveLength(42);
-    const christmas = Array.from(buttons).find((b) => b.getAttribute('aria-label') === '2026-12-25')!;
+    const christmas = Array.from(buttons).find((b) => b.getAttribute('aria-label') === '2026年12月25日')!;
     expect(christmas.querySelector('.my-day-inner .dot')).not.toBeNull();
     expect(christmas.querySelector<HTMLElement>('.my-day-inner')!.dataset).toMatchObject({ where: 'editor', column: 'day' });
     fireEvent.click(christmas);
@@ -250,7 +250,7 @@ describe('列フィルターの日付の欄', () => {
     const { container, onCommit } = renderField({
       renderCalendarDay: (day, ctx) => <b className="inner" data-column={ctx.columnKey}>{day.day}</b>,
     });
-    const day = container.querySelector<HTMLElement>('.ssg-dp-day[aria-label="2026-12-31"]')!;
+    const day = container.querySelector<HTMLElement>('.ssg-dp-day[data-ssg-date="2026-12-31"]')!;
     expect(day.querySelector<HTMLElement>('.inner')?.dataset.column).toBe('due');
     // 日のマスだけのときは内製の枠のまま
     expect(container.querySelector('.ssg-dp-panel')!.classList.contains('ssg-dp-panel--custom')).toBe(false);

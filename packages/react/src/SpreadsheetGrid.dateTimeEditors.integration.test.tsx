@@ -86,9 +86,9 @@ describe('カレンダーの日付(date の picker: calendar)', () => {
     const calendar = popup()!;
     expect(calendar.getAttribute('role')).toBe('dialog');
     expect(calendar.getAttribute('aria-label')).toBe('日付 のカレンダー');
-    expect(calendar.querySelector('.ssg-dp-day--selected')?.getAttribute('aria-label')).toBe('2026-12-05');
+    expect(calendar.querySelector('.ssg-dp-day--selected')?.getAttribute('data-ssg-date')).toBe('2026-12-05');
     fireEvent.change(input, { target: { value: '12/24' } });
-    expect(popup()!.querySelector('.ssg-dp-day--selected')?.getAttribute('aria-label')).toBe('2026-12-24');
+    expect(popup()!.querySelector('.ssg-dp-day--selected')?.getAttribute('data-ssg-date')).toBe('2026-12-24');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(currentRows[0]?.day).toBe('2026-12-24');
     expect(popup()).toBeNull();
@@ -103,10 +103,10 @@ describe('カレンダーの日付(date の picker: calendar)', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(currentRows[1]?.day).toBeNull();
     const day = Array.from(popup()!.querySelectorAll<HTMLElement>('.ssg-dp-day')).find(
-      (button) => button.getAttribute('aria-label')?.endsWith('-15') && !button.classList.contains('ssg-dp-day--out'),
+      (button) => button.getAttribute('data-ssg-date')?.endsWith('-15') && !button.classList.contains('ssg-dp-day--out'),
     )!;
     fireEvent.click(day);
-    expect(currentRows[1]?.day).toBe(day.getAttribute('aria-label'));
+    expect(currentRows[1]?.day).toBe(day.getAttribute('data-ssg-date'));
   });
 });
 
@@ -116,7 +116,7 @@ describe('テストでの取り方', () => {
     const { openAt } = setup();
     openAt(0, 1);
     const calendar = screen.getByRole('dialog', { name: '日付 のカレンダー' });
-    expect(within(calendar).getByRole('button', { name: '2026-12-05' })).toBeTruthy();
+    expect(within(calendar).getByRole('button', { name: '2026年12月5日' })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('combobox', { name: '日付 を編集' }), { key: 'Escape' });
     openAt(0, 3);
     expect(within(screen.getByRole('dialog', { name: '確認 のカレンダー' })).getByRole('textbox', { name: '時刻' })).toBeTruthy();
@@ -170,7 +170,7 @@ describe('日時(datetime)', () => {
     expect(input.value).toBe('2026-11-20 08:00');
     fireEvent.change(input, { target: { value: '13:15' } });
     const day = Array.from(popup()!.querySelectorAll<HTMLElement>('.ssg-dp-day')).find(
-      (button) => button.getAttribute('aria-label') === '2026-11-25',
+      (button) => button.getAttribute('data-ssg-date') === '2026-11-25',
     )!;
     fireEvent.click(day);
     expect(input.value).toBe('2026-11-25 13:15');

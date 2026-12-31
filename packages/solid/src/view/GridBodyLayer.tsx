@@ -1398,6 +1398,8 @@ export function GridBodyLayer<T extends object>(props: GridBodyLayerProps<T>) {
                     aria-selected={
                       props.enableRowSelection && !isEntry && !isRemoved ? (isRowChecked() ? 'true' : 'false') : undefined
                     }
+                    // 追加(アクセシビリティ): セルが 1 つも無いペイン(中央に列が無い表など)の行は、中身の無い行として読ませない。
+                    aria-hidden={!props.ownsRowHeader && props.entries.length === 0 ? 'true' : undefined}
                     data-row-key={String(rowKey())}
                     data-ssg-new-row={newRowState?.()}
                     // 追加(1.9.0 / ツリーデータ): 深さ(一番上 = 1)・開閉(見えている子がある行)・きょうだいの中の位置と数。

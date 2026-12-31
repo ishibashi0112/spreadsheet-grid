@@ -251,6 +251,8 @@ function GridHeaderRowInner<T extends object>({
       // 追加(audit V-05): ARIA の表構造(見出し行 = 1 行目。3 ペインの見出し行はいずれも同じ行番号)。
       role="row"
       aria-rowindex={ariaRowIndex}
+      // 追加(アクセシビリティ): セルが 1 つも無いペイン(中央に列が無い表など)の行は、中身の無い行として読ませない。
+      aria-hidden={(!ownsRowHeader && renderEntries.length === 0) || undefined}
       className={cx('ssg-header-row', stickyTop > 0 && 'ssg-header-row--grouped', slots?.headerRow?.className)}
       style={{
         ...slots?.headerRow?.style,

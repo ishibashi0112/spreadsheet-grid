@@ -4,6 +4,7 @@
 //   - 優先度の入れ替えは ⠿ のポインタ(pointer capture)で、行の中ほどより上 / 下で落とし先を決めます。基準が 2 つ以上のときだけ。
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import type { GridSortEntry } from '@ishibashi0112/spreadsheet-grid-core';
+import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { usePopupLocaleText } from '../context/localeText';
 import { createSettledInputValue } from '../primitives/inputValue';
 import { DragHandleGlyph } from './DragHandleGlyph';
@@ -32,12 +33,14 @@ function SortColumnSelect(props: {
   value: string;
   options: SortManagementColumn[];
   disabled: boolean;
+  label: string;
   onChange: (columnKey: string) => void;
 }) {
   const bindValue = createSettledInputValue<HTMLSelectElement>(() => props.value);
   return (
     <select
       ref={bindValue}
+      aria-label={props.label}
       disabled={props.disabled}
       onChange={(event) => props.onChange(event.currentTarget.value)}
       class="ssg-sort-select"
@@ -193,6 +196,7 @@ export function SortManagementPanel(props: SortManagementPanelProps) {
                     value={entry().columnKey}
                     options={options()}
                     disabled={!props.canSort}
+                    label={formatLocaleText(texts().sortPanelColumn, { priority: index() + 1 })}
                     onChange={(columnKey) => props.onChangeColumn(index(), columnKey)}
                   />
 

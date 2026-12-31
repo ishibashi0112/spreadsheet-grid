@@ -3398,6 +3398,7 @@ export type GridLocaleText = {
   sortPanelDescending: string;
   /** 並び替えのタブの降順のボタンに見せる文字(前に ↓ が付く)。既定 `降順`、英語 `Desc`。 */
   sortPanelDescendingShort: string;
+  sortPanelColumn: GridLocaleTextTemplate<{ priority: number }>;
   /** 並び替えのレベルの ×。既定 `このレベルを削除`、英語 `Remove this level`。 */
   sortPanelRemove: string;
   /** 足せる列が無いときのツールチップ。既定 `すべての列が並び替えに使われています`、英語 `All columns are already used`。 */

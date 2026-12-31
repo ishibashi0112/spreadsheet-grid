@@ -405,6 +405,7 @@ List of keys (default and English):
 | `sortPanelAscendingShort` | `昇順` | `Asc` | The text shown on the ascending button in the sort tab (preceded by ↑; kept short so it doesn't take too much width from the column select). |
 | `sortPanelDescending` | `降順` | `Descending` | The tooltip and screen reader name of the descending button in the sort tab. |
 | `sortPanelDescendingShort` | `降順` | `Desc` | The text shown on the descending button in the sort tab (preceded by ↓). |
+| `sortPanelColumn` | `並び替え {priority} の列` | `Column of sort level {priority}` | The accessible name of the column select in the sort tab (`{priority}` starts at 1; since 2.12.0). |
 | `sortPanelRemove` | `このレベルを削除` | `Remove this level` | The × of a sort level. |
 | `sortPanelAllUsed` | `すべての列が並び替えに使われています` | `All columns are already used` | The tooltip when no columns can be added. |
 | `sortPanelAddHint` | `並び替えの基準を追加します` | `Add a sort level` | The tooltip of "Add level". |
@@ -4917,6 +4918,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `[data-ssg-filter-active]` | A header filter field's cell whose column has a condition (since 1.17.0). |
 | `[data-ssg-range-decoration]` | The frame of a range decoration (`.ssg-range-decoration`). The value is the decoration's `id` (since 1.13.0). |
 | `[data-ssg-card-field]` | The input element of an editable field on a card's edit screen (input, select, switch or button). The value is the column's `key` (since 2.10.0). |
+| `[data-ssg-date]` | The day buttons of calendars (date editors and column filters). The value is `YYYY-MM-DD` (since 2.12.0). Their accessible name is like "December 1, 2026", so this attribute is handy for picking a day in tests. |
 | `[data-pane="left" \| "center" \| "right"]` | The pane a row (`.ssg-body-row`) or header row belongs to (left pinned / center / right pinned). Rows are drawn in the left and right pinned panes too, and the row number "#" is in the rows of the left pane (since 0.63.0, even in tables without left-pinned columns). To count rows in tests, use `[data-pane="center"].ssg-body-row`. |
 | `[data-ssg-save="pending" \| "ok" \| "failed"]` | Cells being saved / saved / not saved in SSRM write-back. |
 | `[data-ssg-detail]` | The card of expandable rows (`.ssg-detail-card`). Keyboard / clipboard / context menu / drag-start events inside it don't reach the grid. |

@@ -356,6 +356,7 @@ const GRID_LOCALE_TEXT_EN = {
   sortPanelAscendingShort: 'Asc',
   sortPanelDescending: 'Descending',
   sortPanelDescendingShort: 'Desc',
+  sortPanelColumn: 'Column of sort level {priority}',
   sortPanelRemove: 'Remove this level',
   sortPanelAllUsed: 'All columns are already used',
   sortPanelAddHint: 'Add a sort level',
