@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GridColumn } from '../model/gridTypes.unbound';
 import {
+  canLabelCheckboxCell,
   isCheckboxChecked,
   parseCheckboxEditorValue,
   resolveCheckboxCellLabel,
@@ -90,5 +91,16 @@ describe('resolveCheckboxCellLabel', () => {
     };
     expect(label(perRow, 'x')).toBe('あり');
     expect(label(perRow, 't')).toBeUndefined();
+  });
+});
+
+describe('canLabelCheckboxCell', () => {
+  it('行と値を読まずに、名前を付けうる列かを決める', () => {
+    const base = { key: 'done', title: '済み' };
+    expect(canLabelCheckboxCell({ ...base, editor: { type: 'checkbox' } })).toBe(true);
+    expect(canLabelCheckboxCell({ ...base, editorForRow: () => undefined })).toBe(true);
+    expect(canLabelCheckboxCell(base)).toBe(false);
+    expect(canLabelCheckboxCell({ ...base, editor: { type: 'number' } })).toBe(false);
+    expect(canLabelCheckboxCell({ ...base, editor: { type: 'checkbox' }, renderCell: () => null })).toBe(false);
   });
 });

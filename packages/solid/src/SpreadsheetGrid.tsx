@@ -38,7 +38,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core';
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
-import type { GridColumn as UnboundGridColumn, GridUiState } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
+import type { GridColumn as UnboundGridColumn, GridUiState, RowModel } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
@@ -254,6 +254,7 @@ import { createFeaturePart, featureComponent, type GridFeatureSource } from './p
 import { px, toSolidStyle } from './primitives/style';
 import { createLiveObject } from './primitives/liveObject';
 import { createHeldValue } from './primitives/heldValue';
+import { assignRowSlots, type RowSlotKind, type RowSlotState } from './primitives/rowSlots';
 import { readEventKey } from './primitives/eventKey';
 import { createSnapshotProps, revealServerFrame } from './primitives/serverSnapshot';
 import { passErrorToBoundary } from './primitives/effectApply';
@@ -2078,7 +2079,7 @@ function GridShellBody<T extends object>(
   );
 
   // 追加(大量行と Solid のスクロール 2026-12-17): 表をスクロールしている間か(core の scrollSyncController が印を付け外しする
-  //   時機に書く)。本体の行の層はこの間だけ行の DOM の並びを保ちます(GridBodyLayer / primitives/rowSlots)。
+  //   時機に書く)。この間だけ行の DOM の並びを保ち、使い回した行のセルの id を書き換えません(primitives/rowSlots)。
   const [bodyScrolling, setBodyScrolling] = createSignal(false, { name: 'bodyScrolling' });
   // ── スクロールの同期(見える大きさ / scrollTop を view スライスへ) ──
   //   'effect' の時機で渡す(React 版のレイアウト effect と同じく DOM を書き終えた後)。合計行 / 下の固定行が出たり高くなったり
@@ -2321,6 +2322,33 @@ function GridShellBody<T extends object>(
     }
     return ghosts.length === 0 ? items : [...ghosts, ...items];
   }, { equals: sameFields });
+  // 行の枠(本体の層の For のキー)。行の並び(行モデル)が前と同じときだけ、範囲から出たデータ行の枠を入ってきた行に使い回します
+  //   (primitives/rowSlots)。グループ行とラベル行は使い回さない(行のキーのまま)。
+  // 変更(大量行と Solid のスクロール 2026-12-17): 使い回すときにスクロールの間なら、前の並びのまま返します(For が行の要素を
+  //   DOM の中で動かさない)。止まると bodyScrolling が false になってこの memo が走り直し、行の順へ 1 回だけ並べ直します。
+  // 変更(2.12.0 の遅れの直し): ペインごとの割り当てをここの 1 回に(スクロールの間のセルの id のもとになるので、中央の行の
+  //   aria-owns が指す左右のセルも同じ枠でなければならない)。
+  const bodySlotKindOf = (row: GridBodyRowItem): RowSlotKind => {
+    if (row.skeleton) {
+      return 'skeleton';
+    }
+    // 入力行は使い回さない(キーのまま。React 版も key が一定)。結合の窓より上の左上の行も(キーのまま)。
+    if (row.newRow === true || row.spanGhost !== undefined) {
+      return 'keyed';
+    }
+    const model = bodyRowModel();
+    return model.getGroupRow?.(row.index) !== undefined || model.getLabelRow?.(row.index) !== undefined ? 'keyed' : 'data';
+  };
+  const bodyRowSlots = createMemo(
+    (prev: { state: RowSlotState<GridBodyRowItem>; model: RowModel<T> } | undefined) => {
+      const model = bodyRowModel();
+      const reuse = prev?.model === model;
+      return {
+        state: assignRowSlots(prev?.state, bodyRowsWithSpans(), bodySlotKindOf, reuse, reuse && bodyScrolling()),
+        model,
+      };
+    },
+  );
   // アクティブセルが描かれているか(core logic/cellPlacement。React 版と共用)。aria-activedescendant と、IME の入力受けを
   //   描かれたセルへ合わせ直す合図に使います。
   const activeCellRendered = createMemo(
@@ -6995,7 +7023,7 @@ function GridShellBody<T extends object>(
             rowEditState={rowEditState()}
             wrapTextMetrics={wrapTextShownMetrics()}
             rowHeaderWidth={rowHeaderWidth()}
-            rows={bodyRowsWithSpans()}
+            rows={bodyRowSlots().state.items}
             entries={entries()}
             rowModel={bodyRowModel()}
             scrolling={bodyScrolling()}

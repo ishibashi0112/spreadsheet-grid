@@ -5,10 +5,15 @@
 //   順に持ち、表の要素が aria-owns で中央のペインを先に持つことで、1 行 = 1 つの row として読まれるようにします。DOM の形
 //   (ペインごとの行)と CSS は変わりません。
 
+// セルの id の、行のぶん。行の aria-rowindex。行の要素をほかの行へ使い回す Solid 版は、スクロールの間に使い回した行(アクティブ
+//   セルの行を除く)だけ、要素ごとに決まった名前(文字)にします。1 回の移動で見えているセルの数だけ id と aria-owns を書き換えると、
+//   その分だけスクロールが遅くなるためです。止まったら行の番号に戻します。
+export type GridRowDomKey = number | string;
+
 // セルの DOM の id(表の id + 行の aria-rowindex + 列の aria-colindex)。シェルの aria-activedescendant もこの id を指します
 //   (セルを移るたびに指す先の id が変わるので、id の値だけを見るブラウザでも移動が伝わる)。
-export const resolveGridCellDomId = (gridDomId: string, ariaRowIndex: number, ariaColIndex: number): string =>
-  `${gridDomId}-r${ariaRowIndex}c${ariaColIndex}`;
+export const resolveGridCellDomId = (gridDomId: string, rowDomKey: GridRowDomKey, ariaColIndex: number): string =>
+  `${gridDomId}-r${rowDomKey}c${ariaColIndex}`;
 
 // セルの中の文字(ツリーデータの木の列・行グループの見出しの名前。開閉の印を除いた部分)の id。
 export const resolveGridCellTextDomId = (cellDomId: string): string => `${cellDomId}-t`;
@@ -54,10 +59,10 @@ export const createGridAriaRowStitch = (
 //   描いていないセル(結合に隠れたセルなど)の id は、指す先が無いのでブラウザが読み飛ばします。
 export const resolveGridRowOwns = (
   { gridDomId, leftCount, rightStart, columnCount }: GridAriaRowStitch,
-  ariaRowIndex: number,
+  rowDomKey: GridRowDomKey,
   ownAriaColIndexes: readonly number[],
 ): string => {
-  const prefix = `${gridDomId}-r${ariaRowIndex}c`;
+  const prefix = `${gridDomId}-r${rowDomKey}c`;
   // 1 = 行番号の列(左のペインか、左のペインが無い表では中央のペインが描く)。
   let owns = `${prefix}1`;
   for (let index = 2; index <= leftCount + 1; index += 1) {
@@ -76,7 +81,7 @@ export const resolveGridRowOwns = (
 export const resolvePaneRowOwns = (
   stitch: GridAriaRowStitch,
   pane: GridDomPane,
-  ariaRowIndex: number,
+  rowDomKey: GridRowDomKey,
   entries: readonly ({ logicalIndex: number } | undefined)[],
 ): string | undefined => {
   if (pane !== 'center') {
@@ -88,5 +93,5 @@ export const resolvePaneRowOwns = (
       own.push(entry.logicalIndex + 2);
     }
   }
-  return resolveGridRowOwns(stitch, ariaRowIndex, own);
+  return resolveGridRowOwns(stitch, rowDomKey, own);
 };
