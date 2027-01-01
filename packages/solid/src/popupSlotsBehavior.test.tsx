@@ -1,9 +1,9 @@
 // 追加(2.3.0 / ポップアップの差し替え口の 1 回目。別視点の見直し S-中1 / S-中2 / S-低2 / S-低3 / R-中1): Solid 版だけの動き
 //   (口を呼ぶ時・描き直しの量・描いたボタンのフォーカス)を固定します。React 版と同じ DOM になるかは parity/popupSlots。
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { For, createSignal, flush } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import { fireEvent, render } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import type {
   GridCalendarContext,
@@ -17,6 +17,11 @@ import { SpreadsheetGrid, type GridColumn, type GridFilterContext, type GridMenu
 
 beforeAll(() => {
   installJsdomLayoutStubs({ width: 800, height: 400 });
+});
+
+// 表を外してから次へ進みます(絞り込みの読み上げの待ち時間が、テストの環境を片付けた後に鳴らないように)。
+afterEach(() => {
+  cleanup();
 });
 
 // 関数の本体で操作を分割代入し、日は <For> で描く(よくある書き方)。

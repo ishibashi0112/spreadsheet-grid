@@ -11,6 +11,7 @@ import { resolveLateEditorFeature } from '@ishibashi0112/spreadsheet-grid-core/i
 import { valueText } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/valueText';
 import type { CellEditorPart } from '../features/cellEditorPart';
 import { featureLoader } from '../lazyFeatureLoader';
+import { passErrorToBoundary } from '../primitives/effectApply';
 import type { CellEditorLayer } from './CellEditorLayer';
 
 const cellEditorLatePart = /* @__PURE__ */ createLatePart<CellEditorPart, 'cellEditor'>(featureLoader, 'cellEditor');
@@ -67,13 +68,17 @@ export function LateCellEditorLayer<T extends object>(props: Parameters<typeof C
   // 画面が届いて描かれたら控えを入れ直し、届く前に編集が終わったら捨てます。
   createEffect(
     () => (editingSession() === null ? 'idle' : readyPart() === undefined ? 'waiting' : 'arrived'),
-    (state) => {
-      if (state === 'idle') {
-        dropWait();
-      } else if (state === 'arrived') {
-        wait?.arrive();
-        wait = null;
-      }
+    {
+      effect: (state) => {
+        if (state === 'idle') {
+          dropWait();
+        } else if (state === 'arrived') {
+          wait?.arrive();
+          wait = null;
+        }
+      },
+      // 行の非同期の取り直しが失敗したとき、同じエラーを console へ出さずに <Errored> へ渡します(S7-02)。
+      error: passErrorToBoundary,
     },
   );
   onCleanup(dropWait);
