@@ -30,6 +30,7 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
     const { createUnregisteredFeatureWarnings, withMethodWarningFeatures } = await import('./src/devWarnings');
     const { LAZY_FEATURE_NAMES } = await import('@ishibashi0112/spreadsheet-grid-core/internal/logic/lazyFeatures');
     const { createLazyHosts } = await import('./src/features/lazyHosts');
+    const { staticBaseParts } = await import('./src/baseParts');
     const { createSignal, onSettled } = await import('solid-js');
     const { featureSwap } = await import('@ishibashi0112/spreadsheet-grid-core/internal/engine/featureSwap');
     type Features = Parameters<typeof GridShell>[1];
@@ -60,12 +61,11 @@ if (mode === 'lazy' && !SKIP.some((name) => testPath.endsWith(name))) {
         featureSwap,
         getSnapshot: () => late,
         subscribe: () => () => {},
-        editPaused: () => false,
         findPending: () => false,
         filterPending: () => false,
         rangesPending: () => false,
       };
-      return GridShell(props, { ...initial, ...hosts } as Features, source);
+      return GridShell(props, { ...initial, ...hosts } as Features, staticBaseParts, source);
     }
     return { SpreadsheetGrid: LateSpreadsheetGrid };
   });

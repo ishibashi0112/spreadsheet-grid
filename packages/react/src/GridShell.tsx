@@ -124,7 +124,7 @@ import SelectionOverlay, {
 import ActiveCellOverlay, {
   type ActiveCellOverlayRect,
 } from './ActiveCellOverlay';
-import CellEditorLayer from './CellEditorLayer';
+import type { GridBaseParts } from './baseParts';
 // 追加(13-A): 列メニュー(「⋮」+ 右クリック)の popover controller です。
 import { useGridClipboardController } from './hooks/useGridClipboardController';
 import { useGridBarContext } from './hooks/useGridBarContext';
@@ -715,6 +715,8 @@ export function useGridShell<T extends object>({
   cardView = EMPTY_CARD_VIEW as GridCardViewOptions<T>,
 }: SpreadsheetGridProps<T>,
   features: GridShellFeatures,
+  // 追加(2027-01-01): 基本の部品(コピーと貼り付け・エディタの画面)。全部入りと /lite は最初から、/lazy は後から読みます。
+  base: GridBaseParts,
   // 追加(後から読む入口 段 7): 作った後に機能セットを差し替える仕組み(core engine/featureSwap)。入口 /lazy だけが渡します
   //   (全部入りと createSpreadsheetGrid は機能セットが変わらないので渡さない = 差し替えのコードを初期 JS に入れない)。
   featureSwap?: FeatureSwap,
@@ -2057,9 +2059,6 @@ export function useGridShell<T extends object>({
   const refetchingRows = isServerSide && serverSide.refetching;
   // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない)。
   const editLocked = readOnly || refetchingRows || loading;
-  // 追加(2.8.0): 新しい編集だけを始めさせないか。入口 /lazy がエディタの機能を読んでいる間は、`Delete`・貼り付け・ハンドルの書き込みは
-  //   効き、エディタだけを開きません(無いまま開くと別のエディタになるため)。
-  const editStartLocked = editLocked || lazyHost?.editPaused === true;
   // 変更(1.15.0 の実アプリの点検 PG1-01 / PG2-02 / PG5-01): 確定の時点の編集可否(editController)には loading を入れません。
   //   読み込みが始まったときに開いていたエディタは、そのまま打って確定すると書きます(新しい編集の開始・貼り付け・Delete などは
   //   止める)。入れていたときは確定しても書かず、打った文字が知らせなく消えていました。
@@ -4301,7 +4300,7 @@ export function useGridShell<T extends object>({
     : undefined;
 
   const { isWholeGridSelected, handleCopy, handleCut, handlePaste, pasteText: pasteClipboardText, canCopyScope } =
-    useGridClipboardController({
+    useGridClipboardController<T>(base.createClipboardController, {
       // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します)。
       rows: editRows,
       // 変更(DS-3-3): filteredRows / filteredRowSourceIndexes 配列 → rowModel シームを渡します
@@ -4690,7 +4689,7 @@ export function useGridShell<T extends object>({
     // 変更(10-E): キーボード移動/編集開始の col は論理 index 空間。
     //             clamp は同数なので不変、indexing 整合のため orderedColumns を渡します。
     visibleColumns: orderedColumns,
-    readOnly: editStartLocked,
+    readOnly: editLocked,
     // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後に続けて打ったキーを、別の行へ入れない。
     guardKey: editController.guardKey,
     canEditCell,
@@ -4831,13 +4830,13 @@ export function useGridShell<T extends object>({
     editorActionGuardRef,
     // 追加(監査 RD-6): 確定時の編集可否の再評価に使います。
     readOnly: editCommitLocked,
-    startLocked: loading || cardsActive || lazyHost?.editPaused === true,
+    startLocked: loading || cardsActive,
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す。
     refetching: refetchingRows,
     // 追加(2.8.1 / 総点検 A3-04): 待てば打てるようになる間に打ち始めた文字の続きを、届いた行へ入れない。
     typing: {
       readOnly,
-      waiting: editStartLocked && !readOnly,
+      waiting: editLocked && !readOnly,
       loadsRows: isServerSide,
       quiet: !refetchingRows && !loading && !isServerSide,
     },
@@ -4978,7 +4977,7 @@ export function useGridShell<T extends object>({
       return column ? { colKey: column.key, align: column.align } : null;
     },
     canStartEdit: (cell: CellCoord) =>
-      imeFeature?.canStartImeEdit({ rowModel, columns: orderedColumns, readOnly: editStartLocked, canEditCell }, cell) === true,
+      imeFeature?.canStartImeEdit({ rowModel, columns: orderedColumns, readOnly: editLocked, canEditCell }, cell) === true,
     startEdit: startEditWithValue,
     // 追加(2.8.1 / 総点検 V3-08・A3-04): 変換の間に行が動いても始めた行へ入れ、途切れた後の変換は受けない。
     guardTyping: editController.guardTyping,
@@ -8026,7 +8025,7 @@ export function useGridShell<T extends object>({
                 {/* 追加(フィルハンドル 1A): ハンドル / ドラッグ中の点線 / 埋めたあとのボタン。 */}
                 {fill.renderLayer('left', leftLeadingWidth)}
 
-                <CellEditorLayer
+                <base.CellEditorLayer
                   slots={slots}
                   rect={editorRectForPane('left')}
                   headerHeight={headerHeight}
@@ -8313,7 +8312,7 @@ export function useGridShell<T extends object>({
                 {/* 追加(フィルハンドル 1A): ハンドル / ドラッグ中の点線 / 埋めたあとのボタン。 */}
                 {fill.renderLayer('center', centerLeadingWidth)}
 
-                <CellEditorLayer
+                <base.CellEditorLayer
                   slots={slots}
                   rect={editorRectForPane('center')}
                   headerHeight={headerHeight}
@@ -8602,7 +8601,7 @@ export function useGridShell<T extends object>({
                 {/* 追加(フィルハンドル 1A): ハンドル / ドラッグ中の点線 / 埋めたあとのボタン。 */}
                 {fill.renderLayer('right', rightLeadingWidth)}
 
-                <CellEditorLayer
+                <base.CellEditorLayer
                   slots={slots}
                   rect={editorRectForPane('right')}
                   headerHeight={headerHeight}

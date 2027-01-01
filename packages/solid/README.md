@@ -67,7 +67,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 
 ## Loading only what you use (`/lazy`, 2.1.0+)
 
-`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. The table appears after about 189KB of JS instead of about 358KB; the 9 features that work without a prop (column filters, the column menu and so on) load in the background after that, for about 234KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
+`SpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid-solid/lazy` takes the same props, `ref` and types as the all-in-one, and loads only the code of the features its props use. The table appears after about 177KB of JS instead of about 358KB; the 9 features that work without a prop (column filters, the column menu and so on), copy and paste and the cell editor load in the background after that, for about 236KB in total. While a feature that affects the first render (pagination, tree data, SSRM and so on) is loading, it shows a loading skeleton; in tests, `await preloadGridFeatures()` first. Which props load which feature is in the bundled `API_REFERENCE.md` (「使う機能だけを後から読む」).
 
 ## Differences from the React version
 
@@ -141,7 +141,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 ### 使う機能だけを後から読む(`/lazy`、2.1.0 から)
 
-`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。表が出るまでに読む JS は、約 358KB から約 189KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)は、表を出した後に裏で読みます(合わせて約 234KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
+`@ishibashi0112/spreadsheet-grid-solid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・`ref`・型のまま、props が使う機能のコードだけを読み込みます。表が出るまでに読む JS は、約 358KB から約 177KB になります。書かなくても効く 9 つの機能(列フィルター・列メニューなど)とコピー・セルのエディタは、表を出した後に裏で読みます(合わせて約 236KB)。最初の描画に効く機能(ページ送り・ツリー・SSRM など)を読み込む間は読み込み中の骨組みを出します。テストでは先に `await preloadGridFeatures()` してください。どの prop でどの機能を読むかは同梱の `API_REFERENCE.md` の「使う機能だけを後から読む」にあります。
 
 ### React 版との違い
 

@@ -262,6 +262,15 @@ const checkLiteDistShape = () => {
   return problems;
 };
 
+// core の後から読むものの名前(/lazy の dist の形の検査が使う)。
+const LAZY_FEATURE_NAMES = [
+  ...readFileSync(`${ROOT}packages/core/src/logic/lazyFeatures.ts`, 'utf8')
+    .match(/export const LAZY_FEATURE_NAMES = \[([^\]]*)\]/)[1]
+    .matchAll(/'([A-Za-z]+)'/g),
+].map((match) => match[1]);
+// 機能ではない基本の部品(core の LazyBasePartName)。部品のファイルの名前は <名前>Part。
+const LAZY_BASE_PARTS = ['clipboard', 'cellEditor'];
+
 // 追加(後から読む入口 2026-12-17): /lazy の dist の形を確かめ、崩れていれば理由を返します。
 //   1. 入口 dist/lazy.js は import / export の文だけ(/lite と同じ理由。Turbopack は入口の import をすべて残す)。
 //   2. 後から読む機能(dist/lite/lazyFeatureLoader.js が import() で読む部品)を定義するファイルが、入口から静的 import で
@@ -286,6 +295,25 @@ const checkLazyDistShape = () => {
   for (const file of staticClosure(`${LITE_DIST}lazy.js`)) {
     if (lazyFiles.has(file)) {
       problems.push(`/lazy の入口が後から読む機能(${lazyFiles.get(file)}Feature)のファイルを静的 import しています`);
+    }
+  }
+  // 追加(2027-01-01): 基本の部品(コピーと貼り付け・エディタの画面)は、受け渡しのファイル(features/<名前>Part.js)が読む中身
+  //   (CellEditorLayer のチャンク・core の clipboardController)も、入口から静的 import でたどれないこと。
+  const importsOf = (file) =>
+    [...readFileSync(file, 'utf8').matchAll(/(?:from|import)\s*"([^"]+)"/g)].map((match) =>
+      match[1].startsWith('.') ? resolvePath(dirname(file), match[1]) : match[1],
+    );
+  const initialImports = new Set([...staticClosure(`${LITE_DIST}lazy.js`)].flatMap(importsOf));
+  for (const name of LAZY_BASE_PARTS) {
+    const facade = `${FEATURE_DIR}${name}Part.js`;
+    if (!lazyFacades.includes(facade)) {
+      problems.push(`/lazy の入口が ${name} の部品(${name}Part)を import() で読んでいません`);
+      continue;
+    }
+    for (const target of importsOf(facade)) {
+      if (initialImports.has(target)) {
+        problems.push(`/lazy の入口が後から読む部品(${name}Part)の中身(${target.replace(ROOT, '')})を静的 import しています`);
+      }
     }
   }
   return problems;
@@ -341,16 +369,11 @@ const checkSolidDistShape = () => {
 
 // 追加(後から読む入口 段 6): Solid 版の入口 /lazy の dist の形を確かめ、崩れていれば理由を返します(DOM 向けの dist/lazy.js と、
 //   solid 条件の dist/source/lazy.jsx)。
-//   1. 入口から静的 import でたどれるファイルが、後から読む 33 の機能(core の LAZY_FEATURE_NAMES)と 2 つのポップアップの
+//   1. 入口から静的 import でたどれるファイルが、後から読むもの(core の LAZY_FEATURE_NAMES)と 2 つのポップアップの
 //      部品をそれぞれ import() で読む(機能の部品が入口の初期 JS に入っていない)。
 //   2. import() で読むファイルが、入口から静的 import でたどれない。
 //   3. 全部入り(dist/index.js / dist/source/index.jsx)とファイルを共有しない(/lazy は別のビルド。vite.lazy.config.ts と
 //      scripts/build-source.mjs の 2 つ目)。共有すると全部入りの形が変わる。
-const LAZY_FEATURE_NAMES = [
-  ...readFileSync(`${ROOT}packages/core/src/logic/lazyFeatures.ts`, 'utf8')
-    .match(/export const LAZY_FEATURE_NAMES = \[([^\]]*)\]/)[1]
-    .matchAll(/'([A-Za-z]+)'/g),
-].map((match) => match[1]);
 const checkSolidLazyDistShape = () => {
   const problems = [];
   if (LAZY_FEATURE_NAMES.length === 0) problems.push('core の LAZY_FEATURE_NAMES を読めませんでした');
@@ -376,7 +399,8 @@ const checkSolidLazyDistShape = () => {
     }
     const targetNames = [...lazyTargets].map((target) => target.split('/').pop());
     for (const name of [...LAZY_FEATURE_NAMES, ...SOLID_LAZY_CHUNKS]) {
-      if (!targetNames.some((file) => file.startsWith(`${name}-`))) {
+      const fileName = LAZY_BASE_PARTS.includes(name) ? `${name}Part` : name;
+      if (!targetNames.some((file) => file.startsWith(`${fileName}-`))) {
         problems.push(`Solid 版の dist/${entry} が ${name} の部品を import() で読んでいません`);
       }
     }
@@ -466,9 +490,9 @@ async function measure(config, { splitting = true } = {}) {
   };
   walk(entryKey);
   // 追加(2026-12-29): 後から読む機能のうち、alsoLoad の機能(/lazy が裏で読むもの)まで読み終えたときの大きさも数えます。
-  //   機能のファイル名は「機能の名前(+ Late)(-ハッシュ).js」です。見つからなければ、黙って小さく数えないように止めます。
+  //   機能のファイル名は「機能の名前(+ Late か、基本の部品なら Part)(-ハッシュ).js」です。見つからなければ、黙って小さく数えないように止めます。
   for (const name of config.alsoLoad ?? []) {
-    const pattern = new RegExp(`/${name}(?:Late)?(?:-[\\w-]+)?\\.js$`);
+    const pattern = new RegExp(`/${name}(?:Late|Part)?(?:-[\\w-]+)?\\.js$`);
     const featureKeys = Object.keys(outputs).filter((key) => pattern.test(outputs[key].entryPoint ?? ''));
     if (featureKeys.length === 0) {
       throw new Error(`size: 後から読む機能 ${name} のファイルが見つかりません`);

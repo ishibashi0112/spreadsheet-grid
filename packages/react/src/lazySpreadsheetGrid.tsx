@@ -27,6 +27,7 @@ import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/interna
 import {
   LAZY_FEATURE_NAMES,
   createLazyFeatureRequests,
+  isLazyBasePart,
   reportLazyFeatureLoadError,
   resolveLazyFeatureWait,
   resolveLazyPlaceholderRowCount,
@@ -45,6 +46,7 @@ import { resolveGridShellFeatures } from './features/resolve';
 import { rowDragHostFeature } from './features/rowDragHost';
 import { serverSideHostFeature } from './features/serverSideHost';
 import type { GridFeatureName, GridFeatures, GridShellFeatures, ReactGridFeatures } from './features/types';
+import { lazyBaseParts } from './lazyBaseParts';
 import { featureLoader } from './lazyFeatureLoader';
 import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
 import { withRefProp } from './withRefProp';
@@ -120,7 +122,8 @@ const resolveFeatureSet = (
   names: readonly LazyFeatureName[],
   lost: readonly LazyFeatureName[],
 ): GridShellFeatures => {
-  const available = names.filter((name) => loaded[name] !== undefined);
+  // 基本の部品(コピー・エディタの画面)は機能セットに入れません(lazyBaseParts が自分で受け取る)。
+  const available = names.filter((name) => loaded[name] !== undefined && !isLazyBasePart(name));
   // Excel のキーを受け止めるかは、使う機能(読んでいなくても)で決まるので、控えのキーに入れます(入れないと、先に描いた
   //   excelShortcuts={false} の表の機能セットを次の表が使い、届く前の Ctrl+R がページの再読み込みになる)。
   const holdsExcelKeys = names.includes('excelShortcuts') && !lost.includes('excelShortcuts');
@@ -191,8 +194,8 @@ const getPlaceholderParts = () => {
  * 後から読む機能を読み込めなかったときの知らせです(`onFeatureLoadError`)。
  */
 export type GridFeatureLoadError = {
-  /** 読めなかった機能の名前。 */
-  features: readonly GridFeatureName[];
+  /** 読めなかった機能の名前(`'clipboard'` = コピーと貼り付け、`'cellEditor'` = セルのエディタ)。 */
+  features: readonly (GridFeatureName | 'clipboard' | 'cellEditor')[];
   /** 動的 import の失敗の理由。 */
   error: unknown;
   /** 読めなかったために、表を読み取り専用(サーバーの行なら読み込み中のまま)にしたか。 */
@@ -218,7 +221,7 @@ type GridShellHostProps<T extends object> = {
 // シェルを持つ部品です(骨組みと本物の表を key で分け、本物の表は新しく作る)。ref は gridProps の中で渡します
 //   (JSX の ref にすると React 18 で props から外れるため)。
 function GridShellHost<T extends object>({ gridProps, features, host }: GridShellHostProps<T>) {
-  return useGridShell(gridProps, features, featureSwap, host);
+  return useGridShell(gridProps, features, lazyBaseParts, featureSwap, host);
 }
 
 // L は labelRow のラベル行の型です(全部入りの SpreadsheetGrid と同じ)。
@@ -299,7 +302,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
       </div>
     );
   }
-  // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。
+  // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能のうちエディタの機能は、届くまで打った文字を控える)。
   const overrides = resolveOverrides(features, lost);
   // 修正(2.8.1 / 総点検 V1-02): 読めなかった機能の prop を外したら、読み取り専用も戻します(今の props が使う機能だけを見る)。
   const lock = resolveLostFeatureLock(lost.filter((name) => needed.includes(name)), props);
