@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://spreadsheet-grid.dev/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 列の多い表を縦に大きく動かすときの処理が、2.12.0 で約 2 倍に重くなっていたのを直しました(約 200 列の表で、2.12.0 の約 7 割の時間になります)。読み上げソフトのために 2.12.0 でセルに付けた `id` を、スクロールのたびに、使い回したすべてのセルで書き直していたためです。スクロールの間は書き直さず、止まったときに行の番号の `id` へ戻します。読み上げと、止まっているときの DOM は 2.12.0 と同じです。
+
 ## 2.12.0 — 2026-12-31
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 2.12.0)。

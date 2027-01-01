@@ -55,6 +55,11 @@ export const parseCheckboxEditorValue = (
   return uncheckedValue;
 };
 
+// 読み上げの名前(下の resolveCheckboxCellLabel)を付けうる列か。行と値を読まずに列だけで決めます(Solid 版は、付けえない列の
+//   セルで行と値を読むと、行が替わるたびにセルの属性をすべて計算し直すため)。
+export const canLabelCheckboxCell = <T extends object,>(column: GridColumn<T>): boolean =>
+  column.renderCell === undefined && (column.editorForRow !== undefined || column.editor?.type === 'checkbox');
+
 // 追加(アクセシビリティ N-13 / N-14): checkbox の列のセル(既定のチェックボックスを描くセル)の読み上げの名前です。
 //   セルの名前は中のチェックボックスの名前(列の見出し)になり、チェックが付いているかが読まれません。
 //   中のチェックボックスを aria-activedescendant で指すと、NVDA が表の操作をやめて(ブラウズモードに戻って)矢印キーが
@@ -66,7 +71,7 @@ export const resolveCheckboxCellLabel = <T extends object,>(
   value: unknown,
   texts: Pick<GridLocaleText, 'checkboxOn' | 'checkboxOff'>,
 ): string | undefined => {
-  if (column.renderCell !== undefined || (column.editor === undefined && column.editorForRow === undefined)) {
+  if (!canLabelCheckboxCell(column)) {
     return undefined;
   }
   const editor = resolveColumnEditor(column, row);

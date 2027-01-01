@@ -1,6 +1,6 @@
 // 追加(1.5.0 / 速さの案 B): 行の枠の割り当て(primitives/rowSlots)。
 import { describe, expect, it } from 'vitest';
-import { assignRowSlots, type RowSlotKind } from './rowSlots';
+import { assignRowSlots, resolveRowDomKey, type RowSlotKind } from './rowSlots';
 
 type Item = { key: string; kind: RowSlotKind };
 const items = (...specs: string[]): Item[] =>
@@ -78,5 +78,20 @@ describe('assignRowSlots', () => {
     // g1 が出て、新しいグループ行 g2 と行 c が入る。
     const next = assignRowSlots(first, items('a', 's:p1', 'b', 'k:g2', 'c'), kindOf, true, true);
     expect(slotsOf(next)).toEqual(['r0', 's1', 'r2', 'kg2', 'r3']);
+  });
+});
+
+describe('resolveRowDomKey', () => {
+  it('ふだんは行の番号。スクロールの間に別の行になった要素だけ枠の名前で、次に使い回しても変わらない', () => {
+    expect(resolveRowDomKey(undefined, 5, 'r3', true)).toBe(5);
+    expect(resolveRowDomKey(5, 5, 'r3', true)).toBe(5);
+    expect(resolveRowDomKey(5, 100, 'r3', true)).toBe('r3');
+    expect(resolveRowDomKey('r3', 200, 'r3', true)).toBe('r3');
+    // 止まったとき・アクティブセルの行になったとき(keep が false)は行の番号。
+    expect(resolveRowDomKey('r3', 200, 'r3', false)).toBe(200);
+  });
+
+  it('使い回さない行の枠(行のキー)は id に使わない', () => {
+    expect(resolveRowDomKey(5, 6, 'k行 のキー', true)).toBe(6);
   });
 });

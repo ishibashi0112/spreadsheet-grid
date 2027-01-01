@@ -22,6 +22,7 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
+import { explainMissingSpeedCheck } from './speed-record.mjs';
 
 const kind = process.argv[2];
 const EXPLICIT = /^\d+\.\d+\.\d+$/;
@@ -71,6 +72,15 @@ if (compareVersions(next, current) <= 0) {
 if (alignsSolid && next !== ALIGNED_FROM) {
   console.error(
     `bump-version: Solid 版をそろえる最初の版は ${ALIGNED_FROM} です(${next} ではなく minor か ${ALIGNED_FROM} を指定してください。CHANGELOG とドキュメントが ${ALIGNED_FROM} と書いています)`,
+  );
+  process.exit(1);
+}
+// 追加(2.12.0 の遅れの直し 2027-01-01): 公開済みの今の版と速さを比べた記録(scripts/check-speed.mjs)が、今のソースのものでなければ
+//   止めます(2.12.0 の遅れに公開の後で気づいたため)。
+const speedProblem = explainMissingSpeedCheck('.', current);
+if (speedProblem !== null) {
+  console.error(
+    `bump-version: ${speedProblem}。\`pnpm run speed:check\` を実行し(約 3 分。ほかの重い処理を止めて)、scripts/speed-check.json をコミットしてから版を上げてください。`,
   );
   process.exit(1);
 }

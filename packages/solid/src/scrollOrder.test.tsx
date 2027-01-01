@@ -101,3 +101,101 @@ describe('スクロールの間は行の要素を DOM の中で動かさない',
     await wait(SCROLLING_IDLE_MS + 30);
   });
 });
+
+// 追加(2.12.0 の遅れの直し): 使い回した行のセルの id を、スクロールの間は書き換えない。
+describe('スクロールの間のセルの id', () => {
+  const setup = () => {
+    let handle: SpreadsheetGridHandle<Row> | undefined;
+    const { container } = render(() => (
+      <SpreadsheetGrid<Row>
+        rows={rows}
+        columns={[{ ...columns[0]!, pinned: 'left' }, columns[1]!, { key: 'id', title: '番号', width: 80, pinned: 'right' }]}
+        rowKeyGetter={(row) => row.id}
+        height={400}
+        ref={(h) => {
+          handle = h;
+        }}
+      />
+    ));
+    flush();
+    const scroller = container.querySelector<HTMLElement>('.ssg-scroll-container')!;
+    const scrollTo = (top: number) => {
+      scroller.scrollTop = top;
+      scroller.dispatchEvent(new Event('scroll'));
+      flush();
+    };
+    const row = (pane: string, index: number) =>
+      container.querySelector<HTMLElement>(`.ssg-body-row[data-pane="${pane}"][data-row-index="${index}"]`)!;
+    const centerRows = () => [...container.querySelectorAll<HTMLElement>('.ssg-body-row[data-pane="center"]')];
+    // どの行も、中央の行の aria-owns が同じ行の左固定・中央・右固定のセルを指し、同じ id が 2 つ無い。
+    const expectStitched = () => {
+      const ids = [...container.querySelectorAll('[id]')].map((element) => element.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const center of centerRows()) {
+        const owned = center.getAttribute('aria-owns')!.split(' ').map((id) => document.getElementById(id));
+        expect(owned).toHaveLength(4);
+        for (const cell of owned) {
+          expect(cell?.closest<HTMLElement>('.ssg-body-row')?.dataset.rowIndex).toBe(center.dataset.rowIndex);
+        }
+      }
+    };
+    const expectRowNumberIds = () => {
+      for (const center of centerRows()) {
+        expect(center.querySelector('.ssg-body-cell')!.id).toContain(`-r${center.getAttribute('aria-rowindex')}c`);
+      }
+    };
+    return { container, scroller, scrollTo, row, centerRows, expectStitched, expectRowNumberIds, handle: () => handle! };
+  };
+
+  it('大きく動かし続けても id と aria-owns を書き換えず、止まると行の番号の id に戻る', async () => {
+    const { container, scrollTo, centerRows, expectStitched, expectRowNumberIds } = setup();
+    expectStitched();
+    expectRowNumberIds();
+    // 使い回した要素の id は、最初の使い回しのときに 1 回だけ変わる(ここで足された要素は次の移動で)。
+    scrollTo(4000);
+    expectStitched();
+    scrollTo(7000);
+    expectStitched();
+    const body = container.querySelector('.ssg-scroll-container')!;
+    const observer = new MutationObserver(() => {});
+    observer.observe(body, { subtree: true, attributes: true, attributeFilter: ['id', 'aria-owns'] });
+    for (const top of [9000, 3000, 15000, 6000]) {
+      scrollTo(top);
+      expectStitched();
+    }
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+    expect(centerRows()[0]!.querySelector('.ssg-body-cell')!.id).not.toContain(
+      `-r${centerRows()[0]!.getAttribute('aria-rowindex')}c`,
+    );
+    await wait(SCROLLING_IDLE_MS + 30);
+    flush();
+    expectStitched();
+    expectRowNumberIds();
+  });
+
+  it('スクロールの間に移したアクティブセルの id は行の番号で、aria-activedescendant が実在のセルを指す', async () => {
+    const { container, scrollTo, expectStitched, expectRowNumberIds, handle } = setup();
+    const active = () => container.querySelector('[aria-activedescendant]')?.getAttribute('aria-activedescendant');
+    scrollTo(4000);
+    scrollTo(9000);
+    const first = Number(container.querySelector<HTMLElement>('.ssg-body-row[data-pane="center"]')!.dataset.rowIndex) + 8;
+    const seen = new Set<string>();
+    for (const index of [first, first + 1]) {
+      handle().setActiveCell({ row: index, col: 1 });
+      flush();
+      const id = active()!;
+      seen.add(id);
+      expect(document.getElementById(id)?.closest<HTMLElement>('.ssg-body-row')?.dataset.rowIndex).toBe(String(index));
+      expectStitched();
+    }
+    expect(seen.size).toBe(2);
+    // アクティブセルの行が見えなくなって、要素がほかの行に使い回されても、古い id を残さない。
+    scrollTo(20000);
+    expectStitched();
+    await wait(SCROLLING_IDLE_MS + 30);
+    flush();
+    expectStitched();
+    expectRowNumberIds();
+  });
+});
