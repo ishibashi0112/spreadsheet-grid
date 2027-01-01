@@ -75,3 +75,4 @@ export const StateDemo = dynamic(() => import('./state-demo').then((m) => m.Stat
 export const LiveSortDemo = dynamic(() => import('./live-sort-demo').then((m) => m.LiveSortDemo));
 export const LogTailDemo = dynamic(() => import('./log-tail-demo').then((m) => m.LogTailDemo));
 export const SolidBasicGridDemo = dynamic(() => import('./solid-basic-grid-demo').then((m) => m.SolidBasicGridDemo));
+export const BomDemo = dynamic(() => import('./bom-demo').then((m) => m.BomDemo));

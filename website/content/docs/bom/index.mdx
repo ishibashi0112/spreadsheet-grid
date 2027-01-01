@@ -1,0 +1,82 @@
+---
+title: BOM(部品構成表)
+description: 部品構成表の正展開・逆展開・比較の見本。いろいろな持ち方のデータを読む計算と、React の画面のコードを、写して書き換えて使う
+full: true
+---
+
+BOM(部品構成表)の画面を、このグリッドで作った見本です。コードをまるごと自分のアプリへ写し、書き換えて使います。どんな持ち方のデータでもそのまま読み込み、**正展開**(上から下へ開く)・**逆展開**(使っている所を下から上へたどる)・**比較**(2 つの構成の違いを出す)をします。
+
+## デモ
+
+架空の卓上ファンと、部品を分け合うほかの製品です。「比較」では、設計変更の前と後を並べています。
+
+<BomDemo />
+
+- **正展開**: 「台数」を増やすと、累積数がその台数分になります。「部品ごとの合計」では、散らばった同じ部品を 1 行にまとめます。
+- **逆展開**: 「使われている所」を押すと、その部品からすぐ上の組立、製品へとたどれます。
+- **比較**: 「次の違い」で違いを順に回れます。違いのあった組立を使うほかの製品も、下に出ます。
+
+## 写すもの
+
+| | 中身 | 写す先 |
+| --- | --- | --- |
+| 計算 | 読み込み・正展開・逆展開・比較・合計・積み上げ・点検 | `src/bom/calc/` |
+| 画面 | 上のデモの 3 画面 | `src/bom/` |
+
+見せる列や並び、数え方の決まりは、会社ごとに違います。そのため npm のパッケージにはせず、コードのまま渡しています。写した後は自分のコードです。こちらの見本が後で変わっても、写したものは変わりません。
+
+計算はほかのパッケージに依存せず、React・Solid・サーバー(Node.js 18 以上)のどこでも同じように動きます。画面のコードは React だけです。
+
+## 始め方
+
+アプリのフォルダで、次のコマンドを実行します。コードが `src/bom` に入り、グリッドもまだなら一緒に入ります。shadcn/ui を使っていないアプリでも動きます。
+
+```sh
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom
+```
+
+データを読み込んで、画面に渡します。
+
+```tsx
+import '@ishibashi0112/spreadsheet-grid/style.css'
+import { useState } from 'react'
+import { readBom } from './bom/calc'
+import { BomExplosion } from './bom/BomExplosion'
+import { BomWhereUsed } from './bom/BomWhereUsed'
+
+const lines = [
+  { parent: '', code: 'TF-100', qty: 1, name: '卓上ファン' }, // 製品の行は、親を空にする
+  { parent: 'TF-100', code: 'A100', qty: 1, name: 'ヘッド組立' },
+  { parent: 'TF-100', code: 'A400', qty: 1, name: '台座組立' },
+  { parent: 'A100', code: 'P330', qty: 2, name: '軸受' },
+  { parent: 'A100', code: 'S900', qty: 6, name: 'ねじ' },
+  { parent: 'A400', code: 'S900', qty: 8, name: 'ねじ' },
+]
+const bom = readBom(lines, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+
+export function BomPage() {
+  const [screen, setScreen] = useState({ name: 'explosion', code: 'TF-100' })
+  return screen.name === 'explosion' ? (
+    <BomExplosion key={screen.code} bom={bom} code={screen.code} onOpenWhereUsed={(code) => setScreen({ name: 'whereUsed', code })} />
+  ) : (
+    <BomWhereUsed key={screen.code} bom={bom} code={screen.code} onOpenExplosion={(code) => setScreen({ name: 'explosion', code })} />
+  )
+}
+```
+
+始める品目は製品でなくてもかまいません。装置やモジュールの途中の組立から始めれば、そこが階層 0・累積数 1 になります。
+
+コードはすべて手元にあるので、AI のエージェントにも「`src/bom` を、うちのデータの列に合わせて直して」のように頼めます。
+
+## 含まないもの
+
+- 版や有効日による絞り込み、品目マスタとの結合、歩留まりや端数の丸めは、アプリの側で済ませてから渡してください。
+- 承認・図面・在庫・版の管理は扱いません。
+- 逆展開は、読み込んだデータの中だけを探します。全部の製品から探すときは、データベースに問い合わせた結果を渡してください。
+
+## 次に読む
+
+- [データを読み込む](/docs/bom/data) — 7 つの持ち方の読み方と、サーバーで展開した行の渡し方
+- [計算](/docs/bom/calculations) — 正展開・逆展開・比較・合計・点検の関数
+- [画面](/docs/bom/screens) — 写した画面を自分の会社の形に直す
+- [画面のコード](/docs/bom/code) — 写す前に、コードの全文を読む

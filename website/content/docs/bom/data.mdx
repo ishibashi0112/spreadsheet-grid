@@ -1,0 +1,176 @@
+---
+title: データを読み込む
+description: 親子の表・行の ID・階層の深さ・階層キー・階層ごとの列・入れ子・サーバーでそろえた行を readBom で読む
+---
+
+`readBom(rows, { shape, … })` に、データの持ち方と、どの列に何が入っているかを渡します。どの持ち方で読んでも同じ形になるので、前は階層キーの CSV、後は構成マスタ、のように持ち方の違うデータどうしも比べられます。
+
+列は名前でも、`(row) => row.item.no` のような関数でもかまいません。
+
+## 持ち方を選ぶ
+
+### 親の品番の列がある
+
+データベースの構成マスタの形です。組立の中身は 1 回だけ書きます。
+
+```ts
+import { readBom } from './bom/calc'
+
+const rows = [
+  { parent: 'FAN', code: 'HEAD', qty: 1 },
+  { parent: 'HEAD', code: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+```
+
+製品そのものの行(品名などを入れる行)は、親を空にします。無くても読めます。
+
+組立の中身を使う所ごとに繰り返した「展開済みの一覧」も読めます。並びから見分けて、そう読んだことを[知らせ](#読んだ結果を確かめる)に残します。決まっているなら `exploded: true` か `false` を渡してください。
+
+### 行の ID と、親の行の ID がある
+
+```ts
+import { readBom } from './bom/calc'
+
+const rows = [
+  { id: 1, parentId: null, code: 'FAN', qty: 1 },
+  { id: 2, parentId: 1, code: 'HEAD', qty: 1 },
+  { id: 3, parentId: 2, code: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'id', id: 'id', parentId: 'parentId', code: 'code', qty: 'qty' })
+```
+
+### 階層の深さがある
+
+`2`・`..2`・`レベル2` のどれでも読みます。親のすぐ後に子が続く順に並べてください。
+
+```ts
+import { readBom } from './bom/calc'
+
+const rows = [
+  { level: 0, code: 'FAN', qty: 1 },
+  { level: 1, code: 'HEAD', qty: 1 },
+  { level: 2, code: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'level', level: 'level', code: 'code', qty: 'qty' })
+```
+
+### 階層キーか、階層番号がある
+
+`111_222_333` のようなキーなら、一番後ろを品番として読みます。`1.2.3` のような番号のときは、品番の列を `code` に渡します。
+
+```ts
+import { readBom } from './bom/calc'
+
+const rows = [
+  { key: 'FAN', qty: 1 },
+  { key: 'FAN_HEAD', qty: 1 },
+  { key: 'FAN_HEAD_BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'path', path: 'key', qty: 'qty' })
+```
+
+区切りは値から見つけます。`001002003` のように桁の数で区切るときは `separator: 3`、キーが親を指すときは `pathOf: 'parent'` を渡します。
+
+### 階層ごとに列が分かれている
+
+```ts
+import { readBom } from './bom/calc'
+
+const rows = [
+  { L1: 'FAN', L2: '', L3: '', qty: 1 },
+  { L1: '', L2: 'HEAD', L3: '', qty: 1 },
+  { L1: '', L2: '', L3: 'BEARING', qty: 2 },
+]
+readBom(rows, { shape: 'columns', columns: ['L1', 'L2', 'L3'], qty: 'qty' })
+```
+
+### 入れ子になっている
+
+```ts
+import { readBom } from './bom/calc'
+
+type Node = { code: string; qty: number; parts?: Node[] }
+const tree: Node[] = [{ code: 'FAN', qty: 1, parts: [{ code: 'HEAD', qty: 1, parts: [{ code: 'BEARING', qty: 2 }] }] }]
+readBom(tree, { shape: 'nested', children: 'parts', code: 'code', qty: 'qty' })
+```
+
+### サーバーで展開した行
+
+次の形の行を、親のすぐ後に子が続く順のまま渡します。`'ready'` は推測も補いもせず、形が違えば何行目の何が違うかを知らせます。
+
+```ts
+import { readBom, type BomRowInput } from './bom/calc'
+
+const rows: BomRowInput<{ name: string }>[] = [
+  { level: 0, code: 'HEAD', parent: null, qty: 1, data: { name: 'ヘッド組立' } },
+  { level: 1, code: 'MOTOR', parent: 'HEAD', qty: 2, hasMore: true, data: { name: 'モーター組立' } },
+  { level: 1, code: 'SCREW', parent: 'HEAD', qty: 6, data: { name: 'ねじ' } },
+]
+readBom(rows, { shape: 'ready' })
+```
+
+| 項目 | 中身 |
+| --- | --- |
+| `level` | 階層。一番上が 0 |
+| `code` | 品番 |
+| `parent` | すぐ上の行の品番。一番上は `null` |
+| `qty` | 員数(親 1 つあたり) |
+| `totalQty` | 累積数(省略可)。書けば、計算した数と合うかを確かめます |
+| `pos`・`replaces`・`hasMore` | 下の「どの持ち方でも足せる列」と同じ(省略可) |
+| `data` | 品名など、アプリの項目(省略可) |
+
+`explode` の行もこの形です。サーバーにも `calc` を写して展開し、`rows` を JSON で送ることもできます。
+
+## どの持ち方でも足せる列
+
+| 設定 | 中身 |
+| --- | --- |
+| `qty` | 員数。書かなければ、すべて 1 と数えます |
+| `pos` | 位置番号。同じ組立に同じ品番が 2 行あるときの見分けに使います |
+| `replaces` | 旧品番。比較で、後継品を「品番違い」の 1 行にします |
+| `hasMore` | この先に中身があるのに、渡したデータには入れていない印 |
+
+員数の列に累積数しか無いときは、`qtyPer: 'top'` を渡すと、親 1 つあたりに直して読みます(`'parent'` と `'ready'` 以外)。
+
+渡した行はそのまま `data` に残るので、品名・材質・仕入先などの列は、画面や比較で `row.data?.name` のように読めます。
+
+## 読んだ結果を確かめる
+
+補った所や気になった所は、黙って直さずに `notices` に入れます。列の名前の書き間違いなど、読めないデータは `BomReadError` を投げます。どちらも `describeBomIssue` で文になります。文を直すときは、`calc/issues.ts` を書き換えます。
+
+```ts
+import { BomReadError, describeBomIssue, readBom } from './bom/calc'
+
+export const load = (rows: { parent: string; code: string; qty: string }[]) => {
+  try {
+    const bom = readBom(rows, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+    // 例: 員数が空の行が 3 行あり、1 としました(最初は 12 行目)。
+    return { bom, messages: bom.notices.map((issue) => describeBomIssue(issue)) }
+  } catch (error) {
+    if (!(error instanceof BomReadError)) throw error
+    // 例: code に書いた「hinban」という列が、どの行にもありません。ある列: …
+    return { bom: undefined, messages: error.issues.map((issue) => describeBomIssue(issue)) }
+  }
+}
+```
+
+データの中身の点検(親子の輪・表記ゆれなど)は [`checkBom`](/docs/bom/calculations#データを点検する) です。
+
+## 要る分だけ渡す
+
+全部の階層や、全部の製品を読み込む必要はありません。
+
+- 正展開・合計・比較は、始める品目より下の行だけで動きます。
+- 中身を渡していない組立には `hasMore` の印を付けてください。部品と区別して「続きあり」と出し、比較では、その下を「比べていない」とします。
+- 逆展開と、ほかの製品への影響は、読み込んだデータの中だけを探します。
+
+中身を後から足すときは、足した行も合わせて `readBom` し直します。行のキーは品番を上からつないだものなので、読み直しても、画面で開いていた所はそのままです。
+
+## 大きなデータ
+
+100 万明細の読み込みは約 2 秒、20 万行ほどの展開は画面に出るまで約 0.6 秒、20 万行どうしの比較は約 0.9 秒でした(4 コアの Linux の Chromium、本番のビルド、作り物のデータ)。メモリは、元の行を含めて 100 万明細で約 150MB です。
+
+- 組立の中身は 1 回だけ持ち、使う所の数だけの行は展開するときに作ります。
+- `explode` と `whereUsed` は 20 万行で止まり、結果の `truncated` が `true` になります。`maxRows` で変えられます。
+- `partTotals`・`productsUsing`・`rollUp` は行を作らずに数えるので、20 万行を超える構成でもそのまま使えます。

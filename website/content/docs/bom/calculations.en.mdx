@@ -1,0 +1,168 @@
+---
+title: Calculations
+description: Functions for explosion, where-used, part totals, products using a part, roll-up, comparison, effect on other products, and data checks
+---
+
+Every function takes the result of [`readBom`](/en/docs/bom/data) and returns plain rows. Nothing touches the screen, so the same functions work on a server. In your copy they live in `src/bom/calc`.
+
+The examples on this page use this data.
+
+```ts
+import { readBom } from './bom/calc'
+
+const lines = [
+  { parent: 'FAN', code: 'HEAD', qty: 1 },
+  { parent: 'FAN', code: 'BASE', qty: 1 },
+  { parent: 'HEAD', code: 'MOTOR', qty: 2 },
+  { parent: 'HEAD', code: 'SCREW', qty: 6 },
+  { parent: 'MOTOR', code: 'BEARING', qty: 2 },
+  { parent: 'BASE', code: 'SCREW', qty: 4 },
+]
+export const bom = readBom(lines, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+```
+
+## Explosion
+
+`explode(bom, partNumber)` opens the structure below that item.
+
+```ts
+import { explode } from './bom/calc'
+
+explode(bom, 'FAN').rows
+```
+
+| `level` | `code` | `qty` | `totalQty` |
+| --- | --- | --- | --- |
+| 0 | FAN | 1 | 1 |
+| 1 | HEAD | 1 | 1 |
+| 2 | MOTOR | 2 | 2 |
+| 3 | BEARING | 2 | 4 |
+| 2 | SCREW | 6 | 6 |
+| 1 | BASE | 1 | 1 |
+| 2 | SCREW | 4 | 4 |
+
+`qty` is the quantity per parent, and `totalQty` is the total per one top item. The same part may appear in many places: rows are told apart by their place, and `key` is the chain of part numbers from the top (`FAN/HEAD/SCREW`).
+
+| Option | Content |
+| --- | --- |
+| `depth` | How many levels to open. `1` opens only the level right below |
+| `units` | How many units. Multiplies the total quantities |
+| `stopAt` | Items for which it returns `true` are not opened (supplied parts, purchased units) |
+| `maxRows` | The maximum number of rows. 200,000 by default |
+
+When `truncated` in the result is `true`, the list was cut at the limit. `loops` is the number of rows where the structure loops back on itself and was stopped.
+
+## Where-used
+
+`whereUsed(bom, partNumber)` goes up through everything that contains the part. With `depth: 1` you get only the assemblies right above it.
+
+```ts
+import { whereUsed } from './bom/calc'
+
+whereUsed(bom, 'BEARING').rows
+```
+
+| `level` | `code` | `qty` | `totalQty` |
+| --- | --- | --- | --- |
+| 0 | BEARING | 1 | 1 |
+| 1 | MOTOR | 2 | 2 |
+| 2 | HEAD | 2 | 4 |
+| 3 | FAN | 1 | 4 |
+
+Here `totalQty` is how many of the searched part go into one of that assembly. Several lines in the same assembly become one row, and `places` says how many lines were gathered.
+
+## Totals and products using a part
+
+```ts
+import { partTotals, productsUsing } from './bom/calc'
+
+partTotals(bom, 'FAN', { units: 100 }).rows // totals by part for 100 units
+productsUsing(bom, 'SCREW').rows // which products use it, and how many per product
+```
+
+`partTotals` counts only the lowest parts. Pass `assemblies: true` to list assemblies as well, and `stopAt` for items to count as one part without looking inside.
+
+Both results have `uncounted`: part numbers that could not be counted because the structure loops. If it is not empty, the totals are too low.
+
+## Roll up cost or weight
+
+```ts
+import { readBom, rollUp } from './bom/calc'
+
+const priced = readBom(
+  [
+    { parent: 'FAN', code: 'MOTOR', qty: 2, price: 1200 },
+    { parent: 'FAN', code: 'SCREW', qty: 6, price: 5 },
+  ],
+  { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' },
+)
+rollUp(priced, 'FAN', (row) => row?.price) // { total: 2430, missing: [], uncounted: [] }
+```
+
+Parts without a value are listed in `missing`. If it is not empty, the total is too low.
+
+## Comparison
+
+Pass two explosions to `compareBom`. The two can come from data stored in different shapes, or start from different items, such as product A and product B.
+
+```ts
+import { compareBom, explode, readBom } from './bom/calc'
+
+const next = readBom(
+  lines.map((line) => (line.code === 'BEARING' ? { ...line, qty: 3 } : line)),
+  { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' },
+)
+const comparison = compareBom(explode(bom, 'FAN'), explode(next, 'FAN'))
+
+comparison.summary // { same: 6, changed: 1, added: 0, removed: 0, distinct: 1, uncompared: 0 }
+comparison.rows.filter((row) => row.kind === 'changed').map((row) => row.changes)
+// [[{ field: 'qty', before: 2, after: 3 }]]
+```
+
+The rows combine both sides into one list. `kind` is `same`, `changed`, `added` or `removed`, and `before` and `after` hold the explosion rows of each side.
+
+### How rows are paired
+
+- Parents are paired from the top, then the rows below them. The order is: same part number and position, same part number, then a successor linked by the old part number (`replaces`).
+- Quantities are compared per parent. When the quantity of an assembly changes, the rows below it do not count as changed.
+- An added or removed assembly counts as one difference, not one per row inside it.
+- `summary.distinct` is the number of places that were actually edited. The same difference in an assembly used in several places counts once.
+
+| Option | Content |
+| --- | --- |
+| `fields` | Compare your own fields too. `{ material: 'material' }` maps the name used in the result to the column to read. Use `{ before, after }` when the two sides have different columns |
+| `totalQty` | Also report differences in total quantity. `false` by default |
+| `successors` | Show a successor part as one row with a changed part number. With `false`, it becomes one removed and one added row |
+
+If `summary.uncompared` is not 0, some assemblies had contents that were not loaded. Below them, rows are not "the same"; they were not compared.
+
+### Keep only the differences, move to the next one
+
+For building your own comparison screen.
+
+```ts
+import { changedRows, findChange } from './bom/calc'
+
+changedRows(comparison.rows) // rows with differences, and the parents leading to them
+findChange(comparison.rows, undefined, 'next') // { key: 'FAN/HEAD/MOTOR/BEARING', number: 1 }
+```
+
+The second argument of `findChange` is the `key` of the current row. `'previous'` moves back, and both wrap around at the ends.
+
+### Effect on other products
+
+```ts
+import { affectedProducts } from './bom/calc'
+
+affectedProducts(next, comparison) // other products that contain a changed assembly
+```
+
+## Check the data
+
+```ts
+import { checkBom, describeBomIssue } from './bom/calc'
+
+checkBom(bom).map((issue) => describeBomIssue(issue))
+```
+
+It finds loops, part numbers that differ only in spelling (such as full-width and half-width characters), quantities of 0 or less, duplicate lines that the position does not tell apart, and part numbers whose contents differ from place to place.

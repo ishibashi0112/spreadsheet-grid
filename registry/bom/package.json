@@ -1,0 +1,14 @@
+{
+  "name": "registry-bom",
+  "version": "0.0.0",
+  "private": true,
+  "description": "写して使う BOM(部品構成表)の見本です。npm には出しません。ここの依存は、このリポジトリで型とテストを確かめるためのものです。",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@ishibashi0112/spreadsheet-grid": "workspace:*",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

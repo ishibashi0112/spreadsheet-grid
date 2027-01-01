@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.bom-screens.tsbuildinfo",
+    "lib": ["ES2023", "DOM"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    // 表は npm の名前で import するので、ビルドの前でも通るように src へ向けます。src まで検査に入るので、厳しい設定は src と同じ所まで戻します。
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "noPropertyAccessFromIndexSignature": false,
+    "noImplicitOverride": false,
+    "noImplicitReturns": false,
+    "paths": {
+      "@ishibashi0112/spreadsheet-grid": ["../../packages/react/src/index.ts"],
+      "@ishibashi0112/spreadsheet-grid/locales/en": ["../../packages/react/src/locales/en.ts"],
+      "@ishibashi0112/spreadsheet-grid/testing": ["../../packages/react/src/testing/index.ts"]
+    }
+  },
+  "include": ["ja", "en"]
+}

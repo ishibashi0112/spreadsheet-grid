@@ -1,0 +1,82 @@
+---
+title: Bills of materials (BOM)
+description: Sample screens for bills of materials, with multi-level explosion, where-used and comparison. Copy the calculations and the React screens, then rewrite them as you like
+full: true
+---
+
+A sample of bill of materials screens built with this grid. You copy all of the code into your app and change it. It reads BOM data the way you already store it and does three things: **explosion** (from the top down), **where-used** (from a part up to everything that contains it) and **comparison** (what differs between two structures).
+
+## Demo
+
+A made-up desk fan, and the other products that share its parts. The comparison shows the fan before and after an engineering change.
+
+<BomDemo />
+
+- **Explosion**: raise the number of units and the total quantities follow. "Totals by part" gathers the same part from every place into one row.
+- **Where-used**: press the link in the "Used in" column to go from a part to its assemblies and up to the products.
+- **Comparison**: "Next" walks through the differences one by one. Other products that contain a changed assembly are listed below the table.
+
+## What you copy
+
+| | What it is | Where it goes |
+| --- | --- | --- |
+| Calculations | Reading, explosion, where-used, comparison, totals, roll-up, data checks | `src/bom/calc/` |
+| Screens | The three screens in the demo | `src/bom/` |
+
+Every company shows different columns and counts by its own rules. So this is not an npm package: you get the code itself. Once copied it is your code, and later changes to this sample do not touch it.
+
+The calculations have no dependencies and work the same in React, in Solid and on a server (Node.js 18 or later). The screen code is React only.
+
+## Getting started
+
+Run this in the folder of your app. It puts the code in `src/bom` and installs the grid if you do not have it yet. It also works in apps that do not use shadcn/ui.
+
+```sh
+npx shadcn@latest add ishibashi0112/spreadsheet-grid/bom-en
+```
+
+Read your data and pass it to the screens.
+
+```tsx
+import '@ishibashi0112/spreadsheet-grid/style.css'
+import { useState } from 'react'
+import { readBom } from './bom/calc'
+import { BomExplosion } from './bom/BomExplosion'
+import { BomWhereUsed } from './bom/BomWhereUsed'
+
+const lines = [
+  { parent: '', code: 'TF-100', qty: 1, name: 'Desk fan' }, // the product itself has no parent
+  { parent: 'TF-100', code: 'A100', qty: 1, name: 'Head assembly' },
+  { parent: 'TF-100', code: 'A400', qty: 1, name: 'Base assembly' },
+  { parent: 'A100', code: 'P330', qty: 2, name: 'Bearing' },
+  { parent: 'A100', code: 'S900', qty: 6, name: 'Screw' },
+  { parent: 'A400', code: 'S900', qty: 8, name: 'Screw' },
+]
+const bom = readBom(lines, { shape: 'parent', parent: 'parent', code: 'code', qty: 'qty' })
+
+export function BomPage() {
+  const [screen, setScreen] = useState({ name: 'explosion', code: 'TF-100' })
+  return screen.name === 'explosion' ? (
+    <BomExplosion key={screen.code} bom={bom} code={screen.code} onOpenWhereUsed={(code) => setScreen({ name: 'whereUsed', code })} />
+  ) : (
+    <BomWhereUsed key={screen.code} bom={bom} code={screen.code} onOpenExplosion={(code) => setScreen({ name: 'explosion', code })} />
+  )
+}
+```
+
+The starting item does not have to be a finished product. Start from a unit or module in the middle, and that item becomes level 0 with a total quantity of 1.
+
+All of the code is in your project, so you can also ask an AI agent to change it, for example "adapt `src/bom` to the columns of our data".
+
+## What is not included
+
+- Filter by revision or effective date, join your item master, and apply scrap rates or rounding in your app before passing the data in.
+- Approval, drawings, stock and revision management are out of scope.
+- Where-used searches only the data you loaded. To search every product, query your database and pass the result.
+
+## Next steps
+
+- [Reading data](/en/docs/bom/data): the seven data shapes, and rows already exploded on the server
+- [Calculations](/en/docs/bom/calculations): explosion, where-used, comparison, totals and data checks
+- [Screens](/en/docs/bom/screens): turn the copied screens into your own
+- [Screen code](/en/docs/bom/code): read the full code before you copy it

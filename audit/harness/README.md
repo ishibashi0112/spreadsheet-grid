@@ -72,6 +72,7 @@ HARNESS_BASE=http://127.0.0.1:5178/ node audit/harness/perf-big.mjs  # 本番ビ
 - `t-keyboard-moves.mjs` は引かずに動かす方法(`docs/audits/2026-12-31-accessibility/` の 3)の確かめ: 列の移動と幅(列メニュー・`Alt+Shift+←/→`)、行の移動、範囲を埋める、行番号のメニュー、並び替えのタブのつまみ、押した所と違う所で離したら動かないボタン(WCAG 2.5.2)、読み上げへの知らせ。`ONLY=<部の名前>`(`columns` / `groups` / `width` / `rows` / `fill` / `rowmenu` / `sortpanel` / `press`)。
 - `t-focus-order.mjs` はフォーカスの順番と閉じ込め(同じ記録の 4-1。WCAG 2.4.3 / 2.1.2 / 2.4.11 / 3.3.1)の確かめ: 表の前から `Tab` で入って後ろへ出られる・`Shift+Tab` で戻れる・止まる順番が見た目の並びと同じ、開いた画面は `Escape` で閉じて開いた所へ戻る、検索バーに隠れたセルを表にいるまま見える形に戻せる、列フィルターの読めない値の理由。`ONLY=page` / `popups` / `hidden`、`VERBOSE=1` で止まりを全部出す。
 - `t-contrast.mjs` に `LAYOUT=size|spacing|focus|reflow|names` を付けると、濃さの代わりに同じ画面で、押す所の大きさ(2.5.8)・文字の間隔を広げたときの欠け(1.4.12)・フォーカスの見え方(2.4.7 / 2.4.11)・幅 320px での収まり(1.4.10)・名前の無い部品と見える文字と違う名前(4.1.2 / 2.5.3)を測る(中身は `a11y-layout.mjs`)。
+- `t-bom.mjs` は BOM の見本(`registry/bom/ja` の正展開・逆展開・比較)の実ブラウザでの確かめ: 別のページ `/bom/`(`bom/main.tsx`。`?s=fan` / `?s=loop` / `?s=big` / `?s=compare` / `?s=compare-same` / `?s=compare-big`)。字下げ・開閉・段数・台数の欄・部品ごとの合計・2 つの画面の行き来・検索・CSV の中身・狭い画面・文字の濃さ(ライト / ダーク / `color-scheme` を書いていないダーク)・8 万行の構成・比較(次の違いの一周・違いだけの表示)。部は独立なので `ONLY=explosion,links` のように分けて同時に回せる。React 版だけで、`audit:test` には入れていない。
 - `t-verify.mjs` は監査所見(RD-1 / RD-2 / C-1 / L-01 / C-3 / B-01 / B-02 / B-03 / V-02 …)の再現スクリプト。修正後は FAIL → PASS に変わることを確認する回帰テストとして使う。
 
 ## 他のブラウザで回す(2026-10-28 追加)
