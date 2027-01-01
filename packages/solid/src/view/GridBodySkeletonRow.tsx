@@ -9,6 +9,7 @@
 import {
   resolveGridCellDomId,
   resolvePaneRowOwns,
+  type GridRowDomKey,
   type GridAriaRowStitch,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 import { For, Show } from 'solid-js';
@@ -30,6 +31,8 @@ type GridBodySkeletonRowProps<T extends object> = {
   ariaRowOffset: number;
   // 追加(アクセシビリティ N-2): セルの id と、ペインに分かれた行を 1 つの行として読ませる aria-owns のもと(React 版と同じ)。
   ariaStitch: GridAriaRowStitch;
+  // セルの id のもと(スクロールの間に使い回した行では、行の番号ではなく枠の名前。view/GridBodyLayer)。
+  rowDomKey: GridRowDomKey;
   rowHeaderWidth: number;
   entries: readonly PaneColumnEntry<T>[];
   isRowHovered: boolean;
@@ -61,7 +64,7 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
       role={props.placeholder ? undefined : 'row'}
       aria-rowindex={props.placeholder ? undefined : ariaRowIndex()}
       // 追加(アクセシビリティ N-2): 中央の行が、左固定・中央・右固定のセルを 1 つの行として持つ。
-      aria-owns={props.placeholder ? undefined : resolvePaneRowOwns(props.ariaStitch, props.pane, ariaRowIndex(), props.entries)}
+      aria-owns={props.placeholder ? undefined : resolvePaneRowOwns(props.ariaStitch, props.pane, props.rowDomKey, props.entries)}
       aria-busy={props.placeholder ? undefined : 'true'}
       aria-hidden={
         props.placeholder || (!props.ownsRowHeader && props.entries.length === 0 && props.pane !== 'center')
@@ -80,7 +83,7 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
           // 変更(アクセシビリティ): 行番号の代わりにチェックボックスを出す骨組みは文字が無いので、行見出しにしない。
           role={props.placeholder ? undefined : props.showRowCheckbox ? 'gridcell' : 'rowheader'}
           aria-colindex={props.placeholder ? undefined : 1}
-          id={props.placeholder ? undefined : resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), 1)}
+          id={props.placeholder ? undefined : resolveGridCellDomId(props.ariaStitch.gridDomId, props.rowDomKey, 1)}
           onPointerDown={(event) => props.onRowHeaderPointerDown(props.rowIndex, event)}
           onPointerEnter={(event) => props.onRowHeaderPointerEnter(props.rowIndex, event)}
           onPointerLeave={() => props.onRowHeaderPointerLeave(props.rowIndex)}
@@ -118,7 +121,7 @@ export function GridBodySkeletonRow<T extends object>(props: GridBodySkeletonRow
               id={
                 props.placeholder
                   ? undefined
-                  : resolveGridCellDomId(props.ariaStitch.gridDomId, ariaRowIndex(), entry().logicalIndex + 2)
+                  : resolveGridCellDomId(props.ariaStitch.gridDomId, props.rowDomKey, entry().logicalIndex + 2)
               }
               class={[
                 'ssg-body-cell',

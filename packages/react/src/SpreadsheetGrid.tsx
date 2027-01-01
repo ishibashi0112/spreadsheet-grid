@@ -3,13 +3,15 @@
 //   機能セット(features/full.ts)を渡すだけにしました。挙動 / props / ref ハンドルは従来と同じです。
 import { useGridShell } from './GridShell';
 import { fullGridFeatures } from './features/full';
+// この import は GridShell より後に置きます(前に置くと束ねたときの並びが変わり、全部入りの gzip が約 0.5KB 増える)。
+import { staticBaseParts } from './baseParts';
 import type { SpreadsheetGridProps } from './model/gridTypes';
 import { withRefProp } from './withRefProp';
 
 // 変更(段階 2 DU-27): L は labelRow のラベル行の型です(isLabelRow の型ガードから推論)。シェルは L を区別しません
 //   (getLabel などはラベル行にだけ呼ぶので、T として扱って構いません)。
 function SpreadsheetGridBase<T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) {
-  return useGridShell(props as SpreadsheetGridProps<T>, fullGridFeatures);
+  return useGridShell(props as SpreadsheetGridProps<T>, fullGridFeatures, staticBaseParts);
 }
 
 // 追加(api-docs): 公開コンポーネントの JSDoc です(d.ts に残り、エディタ / AI が最初に読む説明になります)。

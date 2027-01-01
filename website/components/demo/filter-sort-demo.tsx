@@ -38,6 +38,8 @@ const columns: GridColumn<Row>[] = [
     title: 'ステータス',
     width: 130,
     filterType: 'set',
+    // 追加(列の並べ替え順): 文字の順ではなく、在庫の状態の順に並べる。
+    sortBy: ['在庫あり', '残りわずか', '取り寄せ', '欠品'],
   },
   {
     key: 'qty',

@@ -6,7 +6,7 @@
 //   - update(args) はレンダー後に毎回呼ばれる前提(hooks/useController)。handleKeyDown はイベント時点の
 //     最新 args(uiState / rowModel / 列 / コールバック)を読みます。
 import { isClearableSelection } from './escapeClaimController';
-import { computeIsWholeGridSelected } from './clipboardController';
+import { computeIsWholeGridSelected } from './clipboardSupport';
 import { isEditingAtEvent, readLiveUiState } from './liveUiState';
 import { revealActiveCellTooltip } from './tooltipController';
 import { gridActions, type GridUiAction } from '../model/gridActions';
@@ -68,10 +68,10 @@ export type KeyboardControllerArgs<T extends object> = {
   // 追加(2.10.0 / カード表示): カードの間だけ渡す、カードのキー(logic/cardView の handleCardKeyDown)。true = そこで済んだ。渡した表では
   //   Home / End が先頭 / 末尾の行へ動きます(列は見えていないので)。
   onCardKeyDown?: ((event: GridKeyboardEventLike, activeRow: number | null) => boolean) | undefined;
-  handleCopy: () => Promise<void>;
+  handleCopy: () => Promise<unknown>;
   // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(コピーして点線を出し、このグリッドへ貼ったときに元のセルを空にする)。
   //   未指定(excelShortcuts で切り取りを外した表)はブラウザの既定のまま。
-  handleCut?: (() => Promise<void>) | undefined;
+  handleCut?: (() => Promise<unknown>) | undefined;
   // 追加(1.10.0 / Excel のキー): 切り取り以外の Excel のキー(機能の部品 excelShortcutsFeature のコマンド)。キーを使ったら
   //   true(既定の動きは部品が止める)。編集中・入力部品の中・IME の変換中には呼びません。
   onShortcutKeyDown?: ((event: GridKeyboardEventLike) => boolean) | undefined;

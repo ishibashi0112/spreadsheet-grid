@@ -13,8 +13,6 @@ import type { PrintCommands } from './printCommands';
 
 // 入口 `/lazy` が、機能が届くまでの間だけシェルに渡す指示です。
 export type LazyHostState = {
-  // 編集を始めさせない(エディタの機能が届くまで。表示は変えない)。
-  editPaused?: boolean | undefined;
   // 検索(と置換)の機能を読んでいる間か(openFind() を控えて、届いたら開く)。
   findPending?: boolean | undefined;
   // 行が無い間に出す骨組みの行の数。

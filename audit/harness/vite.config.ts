@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { slowParts } from './slowParts';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 // 追加(後から読む入口 2026-12-17): SSG_AUDIT_LAZY=1 で、本体の入口を `/lazy`(packages/react/src/lazy.ts)に替えて同じテストを
@@ -17,7 +18,7 @@ const CSS_FILE = BASE_CSS ? `${REPO}/packages/react/dist/style.base.css` : `${RE
 const CACHE_SUFFIX = `${LAZY ? '-lazy' : ''}${BASE_CSS ? '-base' : ''}`;
 export default defineConfig({
   ...(CACHE_SUFFIX !== '' ? { cacheDir: `${REPO}/node_modules/.vite-audit-harness${CACHE_SUFFIX}` } : {}),
-  plugins: [react()],
+  plugins: [react(), ...(LAZY ? [slowParts()] : [])],
   resolve: {
     alias: [
       { find: /^@ishibashi0112\/spreadsheet-grid$/, replacement: `${REPO}/packages/react/src/${LAZY ? 'lazy' : 'index'}.ts` },

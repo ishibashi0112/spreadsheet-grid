@@ -16,8 +16,6 @@ export type GridFeatureSource = {
   // 追加(段 7): エンジンの部品を差し替える仕組み(core engine/featureSwap)。出どころが持ってくるので、出どころの無い全部入りと
   //   createSpreadsheetGrid の初期 JS には入りません。
   featureSwap: FeatureSwap;
-  // 追加(2.8.0): 機能が届くまで編集を始めさせないか(読んだときの値)。
-  editPaused: () => LazyHostState['editPaused'];
   // 検索の機能を読んでいる間か(その間の openFind() は届いたら開く)。
   findPending: () => LazyHostState['findPending'];
   // 追加(/lazy の初回を軽くする 2026-12-28): 列フィルターなどの絞り込みの機能を読んでいる間か(その間に絞り込みが掛かったら、

@@ -14,10 +14,10 @@ import {
 } from './lazyFeatures';
 
 const base: LazyFeatureNeedProps = { columns: [{}] };
-// 書かなくても効く 9 つの機能(下の「切った props があるときだけ読まない」で確かめる)は除いて比べる。
+// 書かなくても効く 9 つの機能と基本の部品 2 つ(下の「切った props があるときだけ読まない」で確かめる)は除いて比べる。
 const DEFAULT_ON: readonly LazyFeatureName[] = [
   'excelShortcuts', 'multiRangeSelection', 'motionExtras', 'filtering', 'columnMenu', 'columnAutosize',
-  'columnReorder', 'selectionAggregates', 'toolPanel',
+  'columnReorder', 'selectionAggregates', 'toolPanel', 'clipboard', 'cellEditor',
 ];
 const needs = (props: Partial<LazyFeatureNeedProps>) =>
   resolveNeededLazyFeatures({ ...base, ...props }).filter((name) => !DEFAULT_ON.includes(name));
@@ -160,15 +160,17 @@ describe('待ち方と読み直し', () => {
         .map(([key]) => key);
     expect(wait([])).toEqual([]);
     expect(wait(['find', 'fillHandle', 'contextMenu', 'standardContextMenu', 'touch', 'print'])).toEqual(['findPending']);
-    expect(wait(['find', 'dateTimeEditors'])).toEqual(['editPaused', 'findPending']);
+    expect(wait(['find', 'dateTimeEditors'])).toEqual(['findPending']);
     expect(wait(['findReplace'])).toEqual(['findPending']);
-    expect(wait(['selectSearch', 'totalRow'])).toEqual(['blocked', 'editPaused']);
+    expect(wait(['selectSearch', 'totalRow'])).toEqual(['blocked']);
     expect(wait(['multiSelect'])).toEqual(['blocked']);
     // 追加(2026-12-28): 書かなくても効く 9 つの機能は待たない。最初の描画に出る使い方のときだけ待つ。
     expect(
       wait(['excelShortcuts', 'motionExtras', 'columnMenu', 'columnReorder', 'selectionAggregates', 'toolPanel', 'columnAutosize']),
     ).toEqual([]);
     expect(wait(['multiRangeSelection'])).toEqual(['rangesPending']);
+    // 追加(2027-01-01): 基本の部品も待たない。届く前の編集の開始は止めずに控える。
+    expect(wait(['clipboard', 'cellEditor'])).toEqual([]);
     expect(wait(['columnAutosize'], { autoSizeColumns: 'onDataLoaded' })).toEqual(['blocked']);
     const empty = { filters: { globalText: '', columnFilters: {}, advancedFilter: null } };
     expect(wait(['filtering'], { initialState: empty })).toEqual(['filterPending']);
@@ -183,12 +185,14 @@ describe('待ち方と読み直し', () => {
     }
   });
 
-  it('書かなくても効く 9 つの機能は、切った props があるときだけ読まない', () => {
+  it('書かなくても効く 9 つの機能と基本の部品は、切った props があるときだけ読まない', () => {
     const dropped = (props: Partial<LazyFeatureNeedProps>) => {
       const needed = resolveNeededLazyFeatures({ columns: [], onColumnsChange: () => {}, ...props });
       return DEFAULT_ON.filter((name) => !needed.includes(name));
     };
     expect(dropped({})).toEqual([]);
+    expect(dropped({ readOnly: true })).toEqual(['cellEditor']);
+    expect(dropped({ readOnly: false })).toEqual([]);
     expect(dropped({ onColumnsChange: undefined })).toEqual(['columnReorder']);
     expect(dropped({ excelShortcuts: false })).toEqual(['excelShortcuts']);
     expect(dropped({ multiRangeSelection: false })).toEqual(['multiRangeSelection']);

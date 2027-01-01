@@ -7,6 +7,8 @@ import { useGridShell } from './GridShell';
 import { resolveGridShellFeatures } from './features/resolve';
 import type { GridFeatures, ReactGridFeatures } from './features/types';
 import { resolveDisabledFeatureProps } from './disabledFeatureProps';
+// この import は GridShell より後に置きます(前に置くと束ねたときの並びが変わり、全部入りの gzip が約 0.5KB 増える)。
+import { staticBaseParts } from './baseParts';
 import { traceGridFactory, useRecreatedGridWarning } from './hooks/useRecreatedGridWarning';
 import { useUnregisteredFeatureWarnings } from './hooks/useUnregisteredFeatureWarnings';
 import type { SpreadsheetGridProps } from './model/gridTypes';
@@ -44,7 +46,7 @@ export function createSpreadsheetGrid(options: CreateSpreadsheetGridOptions) {
     const props = labelTypedProps as SpreadsheetGridProps<T>;
     useUnregisteredFeatureWarnings(props, features);
     useRecreatedGridWarning(trace, props.rows);
-    return useGridShell(hasOverrides ? { ...props, ...(overrides as Partial<SpreadsheetGridProps<T>>) } : props, shellFeatures);
+    return useGridShell(hasOverrides ? { ...props, ...(overrides as Partial<SpreadsheetGridProps<T>>) } : props, shellFeatures, staticBaseParts);
   }
   // dist では関数名が縮められるので、React の開発ツールと警告に出す名前を付けます。
   SpreadsheetGrid.displayName = 'SpreadsheetGrid';

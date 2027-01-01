@@ -30,15 +30,45 @@ const SORT_KIND_BLANK = 2;
 const isBlankSortValue = (value: unknown): boolean =>
   value === null || value === undefined || valueText(value).trim() === '';
 
+// 追加(列の並べ替え順 sortBy): 並び順の配列 → 「値 → 比べる数」の表(配列ごとに 1 回だけ作る)。
+//   配列にある値は、ふつうの値と重ならない小さな整数(-(2^53 - 1) から順に +1)にします。配列に無い値は元の値のままなので、
+//   昇順では「並び順にある値 → 残り(いつもの順)→ 空白」になり、キーの前計算・差分ソートはいつもの数の経路のまま動きます。
+const sortRankCache = /* @__PURE__ */ new WeakMap<readonly unknown[], Map<unknown, number>>();
+const resolveSortRanks = (values: readonly unknown[]): Map<unknown, number> => {
+  let ranks = sortRankCache.get(values);
+  if (ranks === undefined) {
+    ranks = new Map();
+    for (const value of values) {
+      if (!ranks.has(value)) {
+        ranks.set(value, ranks.size - Number.MAX_SAFE_INTEGER);
+      }
+    }
+    sortRankCache.set(values, ranks);
+  }
+  return ranks;
+};
+
+// 追加(列の並べ替え順 sortBy): 列の値を、並べ替えで比べる値に変えます(sortBy が無ければそのまま)。
+//   グループ行の集計値を比べるとき(logic/groupTreeBuild)は元の行が無いので row は undefined です。
+export const applySortBy = <T extends object,>(column: GridColumn<T>, value: unknown, row: T | undefined): unknown => {
+  const { sortBy } = column;
+  if (sortBy == null) {
+    return value;
+  }
+  return typeof sortBy === 'function' ? sortBy(value, row) : (resolveSortRanks(sortBy).get(value) ?? value);
+};
+
 // 追加(1.11.0 の実アプリの点検 ED3-09 / ED2-10): 複数選択の列(値が配列)は画面の文字(候補の順に並べた名前を「、」で
 //   つないだ文字)で並べます(値のコードをつないだ文字の順になり、画面からは読めない並びだった)。何も選んでいなければ空。
 const toSortValue = <T extends object,>(column: GridColumn<T>, value: unknown, row: T | undefined): unknown => {
-  if (!Array.isArray(value)) {
-    return value;
+  // 変更(列の並べ替え順 sortBy): 先に列の並び順を当てます。関数が配列を返したときと、並び順に無い配列は下の複数選択の扱い。
+  const sortValue = applySortBy(column, value, row);
+  if (!Array.isArray(sortValue)) {
+    return sortValue;
   }
-  const labels = resolveMultiSelectChipLabels(resolveColumnEditor(column, row), value, row);
+  const labels = resolveMultiSelectChipLabels(resolveColumnEditor(column, row), sortValue, row);
   if (labels === undefined) {
-    return value;
+    return sortValue;
   }
   return labels.length === 0 ? null : labels.join(DEFAULT_MULTI_SELECT_SEPARATOR);
 };

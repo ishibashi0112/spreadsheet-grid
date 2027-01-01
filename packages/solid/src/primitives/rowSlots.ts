@@ -9,13 +9,16 @@
 //     枠を作ります(React 版と同じく、別の行の要素が別の行に替わらない)。
 //   - 使い回すのはデータ行どうしと読み込み中の行(serverSide)どうしだけ。グループ行とラベル行は軽いので使い回さず、行の
 //     キーをそのまま枠にします(1.4 までと同じ)。
-//   ここは描く行の配列(1 ペインの数十行)だけを見る純粋な関数で、DOM には触りません。
+//   割り当てはシェルで 1 回だけ行い、同じ行は 3 つのペインで同じ枠になります(2.12.0 まではペインごとでした)。
+//   ここは描く行の配列(数十行)だけを見る純粋な関数で、DOM には触りません。
 // 追加(大量行と Solid のスクロール 2026-12-17): keepOrder のとき(スクロールの間)は、返す配列を前の並び(枠の順)のままに
 //   します。使い回した枠は前と同じ位置、新しく作った枠は後ろへ足します。これまでは行の順に並べ直していたので、少しずつ
 //   スクロールするたびに上から出た行の枠が下へ移り、For がその行の要素を DOM の中で動かしていました(動かした行の中の
 //   すべての要素のスタイルを計算し直す = 本番のビルドで少しずつの 120 回のスクロールのスタイルの計算が React 版の約 1.6 倍)。
 //   行は transform で置くので、DOM の並びは見た目に関わりません。止まったら(keepOrder でなくなったら)行の順へ戻します
 //   (読み上げの順と、React 版と同じ DOM の並び)。
+
+import type { GridRowDomKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaIds';
 
 export type RowSlotKind = 'data' | 'skeleton' | 'keyed';
 export type RowSlotItem = { readonly key: string };
@@ -108,3 +111,21 @@ const keepPreviousOrder = <R extends RowSlotItem>(
   kept.sort((a, b) => position.get(a.slot)! - position.get(b.slot)!);
   return added.length === 0 ? kept : kept.concat(added);
 };
+
+// 追加(2.12.0 の遅れの直し): 行のセルの id のもと(core logic/ariaIds の GridRowDomKey)。ふだんは行の番号です。
+//   使い回した行の id をそのつど新しい行の番号へ書き換えると、列の多い表では 1 回の移動で約 1,000 個の id と、それを指す中央の行の
+//   aria-owns を書くことになり、縦の大きな移動の JS が約 2 倍になっていました(2.12.0)。
+//   - keep(スクロールの間で、アクティブセルの行ではない)のとき、前と違う行になった要素は、行の番号の代わりに枠の名前を使います。
+//     同じ要素の枠は変わらないので、次に使い回しても書き換えは起きません。枠の名前は表の中で 1 つだけで、行の番号(数字だけ)とも
+//     重ならないので、同じ id が 2 つできることもありません。
+//   - 前と同じ行のままの要素と、新しく作った要素(prev が無い)は行の番号のまま。アクティブセルの行もいつも行の番号です
+//     (aria-activedescendant の指す先。セルを移るたびに値が変わることも保つ)。
+//   - 止まると行の番号に戻ります(React 版と同じ DOM)。
+//   使い回さない行(グループ行・入力行など)の枠は行のキー(空白を含みうる)なので、id には使いません。
+export const resolveRowDomKey = (
+  prev: GridRowDomKey | undefined,
+  ariaRowIndex: number,
+  slot: string,
+  keep: boolean,
+): GridRowDomKey =>
+  keep && prev !== undefined && prev !== ariaRowIndex && slot[0] !== PREFIX.keyed ? slot : ariaRowIndex;

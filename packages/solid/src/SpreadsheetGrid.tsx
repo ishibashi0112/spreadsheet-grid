@@ -38,7 +38,7 @@ import type {
 } from '@ishibashi0112/spreadsheet-grid-core';
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
 import { sameFields } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/memo';
-import type { GridColumn as UnboundGridColumn, GridUiState } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
+import type { GridColumn as UnboundGridColumn, GridUiState, RowModel } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
@@ -188,10 +188,7 @@ import {
   createKeyboardController,
   resolveFirstDataCell,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
-import {
-  computeIsWholeGridSelected,
-  createClipboardController,
-} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
+import { computeIsWholeGridSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardSupport';
 import { createPointerInteractionsController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pointerInteractionsController';
 import {
   createHistoryRowLocator,
@@ -254,6 +251,7 @@ import { createFeaturePart, featureComponent, type GridFeatureSource } from './p
 import { px, toSolidStyle } from './primitives/style';
 import { createLiveObject } from './primitives/liveObject';
 import { createHeldValue } from './primitives/heldValue';
+import { assignRowSlots, type RowSlotKind, type RowSlotState } from './primitives/rowSlots';
 import { readEventKey } from './primitives/eventKey';
 import { createSnapshotProps, revealServerFrame } from './primitives/serverSnapshot';
 import { passErrorToBoundary } from './primitives/effectApply';
@@ -281,7 +279,8 @@ import { Overlay, type OverlayRect } from './view/Overlay';
 import { GridDetailLayer } from './view/GridDetailLayer';
 import { DetailToggleButton } from './view/DetailToggleButton';
 import { CheckboxCell } from './editors/CheckboxCell';
-import { CellEditorLayer, type CellEditorSession } from './editors/CellEditorLayer';
+import type { CellEditorSession } from './editors/CellEditorLayer';
+import type { GridBaseParts } from './baseParts';
 import { GridPortalContext } from './context/portal';
 import { DefaultGridTopBar } from './view/DefaultGridTopBar';
 import { DefaultGridBottomBar } from './view/DefaultGridBottomBar';
@@ -449,6 +448,8 @@ const DERIVED_SUMMARY_KEYS = Object.keys({
 export function GridShell<T extends object>(
   props: SpreadsheetGridProps<T>,
   features: SolidGridFeatures,
+  // 追加(2027-01-01): 基本の部品(コピーと貼り付け・エディタの画面)。入口 /lazy だけが後から読む版を渡します(baseParts.ts)。
+  base: GridBaseParts,
   source?: GridFeatureSource,
   // 追加(2.8.0): 行が無い間に出す骨組みの行の数(入口 /lazy の骨組みだけが渡す)。
   placeholderRows?: () => number | undefined,
@@ -459,7 +460,7 @@ export function GridShell<T extends object>(
   // 追加(0.1.0 の前の実アプリ点検 S5-01): 本体の間だけ、描き終わった後の最初の処理の登録先をこのグリッドの待ち行列にします。
   const mountGate = createMountGate();
   const frame = runInMountGate(mountGate, () =>
-    GridShellBody(props, features, source, mountGate, serverSnapshot ? 'hiddenFrame' : 'normal', placeholderRows),
+    GridShellBody(props, features, base, source, mountGate, serverSnapshot ? 'hiddenFrame' : 'normal', placeholderRows),
   );
   // NoHydration はクライアントでも同じ位置に置く(利用者の部品の中の id の並びをサーバーとそろえる)。クライアントでは何も描かない。
   const snapshot = (
@@ -468,7 +469,7 @@ export function GridShell<T extends object>(
         ? (() => {
             const snapshotGate = createMountGate();
             return runInMountGate(snapshotGate, () =>
-              GridShellBody(createSnapshotProps(props), features, source, snapshotGate, 'snapshot', placeholderRows),
+              GridShellBody(createSnapshotProps(props), features, base, source, snapshotGate, 'snapshot', placeholderRows),
             );
           })()
         : null}
@@ -483,6 +484,7 @@ type GridShellMode = 'normal' | 'hiddenFrame' | 'snapshot';
 function GridShellBody<T extends object>(
   props: SpreadsheetGridProps<T>,
   initialFeatures: SolidGridFeatures,
+  base: GridBaseParts,
   source: GridFeatureSource | undefined,
   mountGate: MountGate,
   mode: GridShellMode,
@@ -1363,8 +1365,6 @@ function GridShellBody<T extends object>(
         appliedAdvancedFilter() !== null));
   const editLocked = () => readOnly() || refetchingRows() || loading();
   // 追加(2.8.0): 新しい編集だけを始めさせないか(入口 /lazy がエディタの機能を読んでいる間。React 版と同じ)。
-  const editPaused = () => source?.editPaused() === true;
-  const editStartLocked = () => editLocked() || editPaused();
   // 変更(1.15.0 の実アプリの点検 PG1-01 / PG5-01): 確定の時点の編集可否(editController)には loading を入れない(読み込みが
   //   始まったときに開いていたエディタの確定は書く。React 版と同じ)。
   const editCommitLocked = () => readOnly() || refetchingRows();
@@ -2078,7 +2078,7 @@ function GridShellBody<T extends object>(
   );
 
   // 追加(大量行と Solid のスクロール 2026-12-17): 表をスクロールしている間か(core の scrollSyncController が印を付け外しする
-  //   時機に書く)。本体の行の層はこの間だけ行の DOM の並びを保ちます(GridBodyLayer / primitives/rowSlots)。
+  //   時機に書く)。この間だけ行の DOM の並びを保ち、使い回した行のセルの id を書き換えません(primitives/rowSlots)。
   const [bodyScrolling, setBodyScrolling] = createSignal(false, { name: 'bodyScrolling' });
   // ── スクロールの同期(見える大きさ / scrollTop を view スライスへ) ──
   //   'effect' の時機で渡す(React 版のレイアウト effect と同じく DOM を書き終えた後)。合計行 / 下の固定行が出たり高くなったり
@@ -2321,6 +2321,33 @@ function GridShellBody<T extends object>(
     }
     return ghosts.length === 0 ? items : [...ghosts, ...items];
   }, { equals: sameFields });
+  // 行の枠(本体の層の For のキー)。行の並び(行モデル)が前と同じときだけ、範囲から出たデータ行の枠を入ってきた行に使い回します
+  //   (primitives/rowSlots)。グループ行とラベル行は使い回さない(行のキーのまま)。
+  // 変更(大量行と Solid のスクロール 2026-12-17): 使い回すときにスクロールの間なら、前の並びのまま返します(For が行の要素を
+  //   DOM の中で動かさない)。止まると bodyScrolling が false になってこの memo が走り直し、行の順へ 1 回だけ並べ直します。
+  // 変更(2.12.0 の遅れの直し): ペインごとの割り当てをここの 1 回に(スクロールの間のセルの id のもとになるので、中央の行の
+  //   aria-owns が指す左右のセルも同じ枠でなければならない)。
+  const bodySlotKindOf = (row: GridBodyRowItem): RowSlotKind => {
+    if (row.skeleton) {
+      return 'skeleton';
+    }
+    // 入力行は使い回さない(キーのまま。React 版も key が一定)。結合の窓より上の左上の行も(キーのまま)。
+    if (row.newRow === true || row.spanGhost !== undefined) {
+      return 'keyed';
+    }
+    const model = bodyRowModel();
+    return model.getGroupRow?.(row.index) !== undefined || model.getLabelRow?.(row.index) !== undefined ? 'keyed' : 'data';
+  };
+  const bodyRowSlots = createMemo(
+    (prev: { state: RowSlotState<GridBodyRowItem>; model: RowModel<T> } | undefined) => {
+      const model = bodyRowModel();
+      const reuse = prev?.model === model;
+      return {
+        state: assignRowSlots(prev?.state, bodyRowsWithSpans(), bodySlotKindOf, reuse, reuse && bodyScrolling()),
+        model,
+      };
+    },
+  );
   // アクティブセルが描かれているか(core logic/cellPlacement。React 版と共用)。aria-activedescendant と、IME の入力受けを
   //   描かれたセルへ合わせ直す合図に使います。
   const activeCellRendered = createMemo(
@@ -3386,7 +3413,7 @@ function GridShellBody<T extends object>(
       columns: untrack(orderedColumns),
       texts: untrack(localeTexts) as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
     });
-  const clipboard = createClipboardController<T>();
+  const clipboard = base.createClipboardController<T>();
   connectController(clipboard, () => ({
     // 変更(1.20.0): 編集中の行は下書きを重ねた行(書き込みは writeRowsChange が下書きへ回します。React 版と同じ)。
     rows: editRows(),
@@ -4380,7 +4407,7 @@ function GridShellBody<T extends object>(
     getUiState: store.getState,
     rowModel: rowModel(),
     visibleColumns: orderedColumns(),
-    readOnly: editStartLocked(),
+    readOnly: editLocked(),
     // 追加(2.8.1 / 総点検 V3-03・A3-04): 外の都合で入力が途切れた後に続けて打ったキーを、別の行へ入れない(React 版と同じ)。
     guardKey: edit.guardKey,
     canEditCell: canEditCell(),
@@ -4473,13 +4500,13 @@ function GridShellBody<T extends object>(
     cellSpans: engine.cellSpan,
     editorActionGuardRef,
     readOnly: editCommitLocked(),
-    startLocked: loading() || cardsActive() || editPaused(),
+    startLocked: loading() || cardsActive(),
     // 追加(2.0.2 / 総点検 P4-01): serverSideRefetch: 'keep' の取り直しが始まったら、開いているエディタを閉じて案内を出す(React 版と同じ)。
     refetching: refetchingRows(),
     // 追加(2.8.1 / 総点検 A3-04): 待てば打てるようになる間に打ち始めた文字の続きを、届いた行へ入れない(React 版と同じ)。
     typing: {
       readOnly: readOnly(),
-      waiting: editStartLocked() && !readOnly(),
+      waiting: editLocked() && !readOnly(),
       loadsRows: isServerSide(),
       quiet: !refetchingRows() && !loading() && !isServerSide(),
     },
@@ -4650,7 +4677,7 @@ function GridShellBody<T extends object>(
             {
               rowModel: untrack(rowModel),
               columns: untrack(orderedColumns),
-              readOnly: untrack(editStartLocked),
+              readOnly: untrack(editLocked),
               canEditCell: untrack(canEditCell),
             },
             cell,
@@ -6933,7 +6960,7 @@ function GridShellBody<T extends object>(
               baseOffset={vertical().overlayBaseOffset}
             />
           ))}
-          <CellEditorLayer<T>
+          <base.CellEditorLayer<T>
             rect={editorRect()}
             sessionId={editorSessionId()}
             headerHeight={headerHeight()}
@@ -6995,7 +7022,7 @@ function GridShellBody<T extends object>(
             rowEditState={rowEditState()}
             wrapTextMetrics={wrapTextShownMetrics()}
             rowHeaderWidth={rowHeaderWidth()}
-            rows={bodyRowsWithSpans()}
+            rows={bodyRowSlots().state.items}
             entries={entries()}
             rowModel={bodyRowModel()}
             scrolling={bodyScrolling()}

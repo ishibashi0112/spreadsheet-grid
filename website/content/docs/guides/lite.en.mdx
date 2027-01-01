@@ -49,7 +49,7 @@ Choose features, and the grid switches to one built with that combination. Props
 | `/lite` + `standardFeatures` | About 182KB |
 | `/lite` + `standardFeatures` + `serverSideFeature` | About 188KB |
 
-Measured with esbuild minification and React externalized. It also varies per bundler (the full build was about 329KB with esbuild, about 301KB with Vite 8, about 307KB with webpack 5 and about 324KB with Next.js 16's Turbopack). How much each feature adds is in the table in the [API reference](/en/docs/api/lite).
+Measured with esbuild minification and React externalized. It also varies per bundler (the full build was about 329KB with esbuild, about 309KB with Vite 8, about 317KB with webpack 5 and about 333KB with Next.js 16's Turbopack). How much each feature adds is in the table in the [API reference](/en/docs/api/lite).
 
 ## How it compares with other grids
 
@@ -58,7 +58,7 @@ The JS loaded up front (gzip) for feature-rich grids, measured the same way on 2
 | Grid | JS loaded up front | What was measured |
 | --- | --- | --- |
 | SpreadsheetGrid `/lite` with no features | About 146KB | `createSpreadsheetGrid({ features: {} })` |
-| SpreadsheetGrid `/lazy` | About 173KB | What loads before the table appears (since 2.11.0); filters, the column menu and so on load in the background (about 213KB in total) |
+| SpreadsheetGrid `/lazy` | About 163KB | What loads before the table appears (since 2.11.0); filters, the column menu and so on load in the background (about 216KB in total) |
 | SpreadsheetGrid `/lite` + `standardFeatures` | About 182KB | Filters, column menu, tool panel, column autosize, export |
 | MUI X Data Grid Community | About 240KB | `DataGrid`, including Material UI and Emotion (about 135KB if your app already uses them) |
 | SpreadsheetGrid with everything | About 329KB | `SpreadsheetGrid` |
@@ -68,7 +68,7 @@ The JS loaded up front (gzip) for feature-rich grids, measured the same way on 2
 | AG Grid Enterprise | About 822KB | `AllEnterpriseModule` (without charts) |
 
 - Each grid includes different features. Some include features SpreadsheetGrid doesn't have, such as pivoting in AG Grid Enterprise. For which features fall in which tier, see the [comparison table on the top page](/en#compare-heading).
-- Bundled and minified with esbuild, excluding `react` and `react-dom`. It varies by bundler (SpreadsheetGrid with everything is about 301-324KB with Vite, webpack and Next.js).
+- Bundled and minified with esbuild, excluding `react` and `react-dom`. It varies by bundler (SpreadsheetGrid with everything is about 309-333KB with Vite, webpack and Next.js).
 - CSS is not included. SpreadsheetGrid ships about 23KB separately and Handsontable about 29KB. AG Grid and MUI X include their styles in the JS.
 - The measuring script is in the [repository](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/docs/audits/2026-12-27-size-compare).
 
@@ -209,6 +209,6 @@ Some features behave differently when missing.
 - Call `createSpreadsheetGrid` at the top of the module. Calling it inside a component makes a different component on every render, and the grid's state (selection, scroll position, values being edited and so on) is lost. When that happens, a development `console.warn` tells you (creating it once with `useMemo` doesn't warn, but eslint-plugin-react-hooks' `static-components` flags it, so the top of the module is recommended).
 - In Next.js (App Router), add `'use client'` to the file that calls `createSpreadsheetGrid`. The created component and `standardFeatures` are functions, so they can't be passed as props from server components (import and use them inside client components).
 - The feature combination is fixed at creation. To add features later, switch to a component created with a different combination.
-- You can mix it with the full `SpreadsheetGrid` in the same app, but `/lite` is a separate build split into files per feature, so they don't share common parts. Using both on the same page includes the common parts twice (in esbuild measurements, about 329KB for the full build alone and about 383KB with a `standardFeatures` grid as well), and even on separate pages, pages using only `/lite` may get larger (seen with Next.js 16's Turbopack). Stick to one of the entries.
+- You can mix it with the full `SpreadsheetGrid` in the same app, but `/lite` is a separate build split into files per feature, so they don't share common parts. Using both on the same page includes the common parts twice (in esbuild measurements, about 329KB for the full build alone and about 384KB with a `standardFeatures` grid as well), and even on separate pages, pages using only `/lite` may get larger (seen with Next.js 16's Turbopack). Stick to one of the entries.
 - Unused features being dropped from the bundle has been checked with Vite 8, webpack 5, Next.js 16 (default Turbopack) and esbuild (the bundler needs to understand `sideEffects` in `package.json` and `/* @__PURE__ */`).
 - In tests, import `preloadGridPopups()` for opening column filters or the tool panel from `/lite` (each entry has separate parts, so the one from the full entry doesn't load the parts of `/lite` grids; [Testing](/en/docs/guides/testing#tests-that-open-popovers)). The Solid version has one entry, so the one from the main entry works for both grids.
