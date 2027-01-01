@@ -2,27 +2,27 @@
   "base": "2.12.0",
   "date": "2027-01-01",
   "sources": {
-    "packages/core/src": "736899cb70c87a8e",
-    "packages/react/src": "2932b050f922fa2c",
-    "packages/solid/src": "862cf3463a10fada"
+    "packages/core/src": "32bcd71ad8acafc8",
+    "packages/react/src": "52c6ee703379ab30",
+    "packages/solid/src": "42817b6372ebd5ea"
   },
   "results": [
     {
       "framework": "react",
       "scene": "縦の大きな移動",
-      "oldMs": 1467,
-      "newMs": 1462,
-      "timeRatio": 1,
-      "oldWrites": 10640,
-      "newWrites": 10639,
+      "oldMs": 1550,
+      "newMs": 1425,
+      "timeRatio": 0.93,
+      "oldWrites": 10639,
+      "newWrites": 10641,
       "slow": false
     },
     {
       "framework": "react",
       "scene": "縦に少しずつ",
-      "oldMs": 370,
-      "newMs": 350,
-      "timeRatio": 0.94,
+      "oldMs": 387,
+      "newMs": 372,
+      "timeRatio": 0.96,
       "oldWrites": 1440,
       "newWrites": 1440,
       "slow": false
@@ -30,18 +30,18 @@
     {
       "framework": "react",
       "scene": "横の大きな移動",
-      "oldMs": 743,
-      "newMs": 811,
-      "timeRatio": 1.09,
+      "oldMs": 739,
+      "newMs": 772,
+      "timeRatio": 1.04,
       "oldWrites": 47917,
-      "newWrites": 47919,
+      "newWrites": 47917,
       "slow": false
     },
     {
       "framework": "react",
       "scene": "アクティブセルの移動",
-      "oldMs": 294,
-      "newMs": 276,
+      "oldMs": 299,
+      "newMs": 297,
       "timeRatio": 0.94,
       "oldWrites": 4038,
       "newWrites": 4038,
@@ -50,9 +50,9 @@
     {
       "framework": "react",
       "scene": "セルの書き込み",
-      "oldMs": 162,
-      "newMs": 167,
-      "timeRatio": 1.04,
+      "oldMs": 172,
+      "newMs": 165,
+      "timeRatio": 1.01,
       "oldWrites": 80,
       "newWrites": 80,
       "slow": false
@@ -60,9 +60,9 @@
     {
       "framework": "react",
       "scene": "並べ替え",
-      "oldMs": 278,
-      "newMs": 304,
-      "timeRatio": 1.09,
+      "oldMs": 328,
+      "newMs": 289,
+      "timeRatio": 0.88,
       "oldWrites": 1943,
       "newWrites": 1943,
       "slow": false
@@ -70,9 +70,9 @@
     {
       "framework": "solid",
       "scene": "縦の大きな移動",
-      "oldMs": 1213,
-      "newMs": 913,
-      "timeRatio": 0.75,
+      "oldMs": 1223,
+      "newMs": 890,
+      "timeRatio": 0.73,
       "oldWrites": 114321,
       "newWrites": 71514,
       "slow": false
@@ -80,9 +80,9 @@
     {
       "framework": "solid",
       "scene": "縦に少しずつ",
-      "oldMs": 289,
-      "newMs": 336,
-      "timeRatio": 1.16,
+      "oldMs": 300,
+      "newMs": 323,
+      "timeRatio": 1.12,
       "oldWrites": 13415,
       "newWrites": 9716,
       "slow": false
@@ -90,19 +90,19 @@
     {
       "framework": "solid",
       "scene": "横の大きな移動",
-      "oldMs": 1051,
-      "newMs": 1083,
-      "timeRatio": 1.04,
-      "oldWrites": 47892,
-      "newWrites": 47890,
+      "oldMs": 1034,
+      "newMs": 960,
+      "timeRatio": 0.95,
+      "oldWrites": 47894,
+      "newWrites": 47891,
       "slow": false
     },
     {
       "framework": "solid",
       "scene": "アクティブセルの移動",
-      "oldMs": 352,
-      "newMs": 362,
-      "timeRatio": 1.04,
+      "oldMs": 360,
+      "newMs": 360,
+      "timeRatio": 1,
       "oldWrites": 9089,
       "newWrites": 10493,
       "slow": false,
@@ -114,8 +114,8 @@
       "framework": "solid",
       "scene": "セルの書き込み",
       "oldMs": 79,
-      "newMs": 73,
-      "timeRatio": 0.93,
+      "newMs": 77,
+      "timeRatio": 0.96,
       "oldWrites": 20,
       "newWrites": 20,
       "slow": false
@@ -123,9 +123,9 @@
     {
       "framework": "solid",
       "scene": "並べ替え",
-      "oldMs": 395,
-      "newMs": 415,
-      "timeRatio": 1.05,
+      "oldMs": 455,
+      "newMs": 443,
+      "timeRatio": 0.97,
       "oldWrites": 1946,
       "newWrites": 1946,
       "slow": false
