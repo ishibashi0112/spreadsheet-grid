@@ -96,7 +96,7 @@ describe('resolveCheckboxCellLabel', () => {
 
 describe('canLabelCheckboxCell', () => {
   it('行と値を読まずに、名前を付けうる列かを決める', () => {
-    const base = { key: 'done', title: '済み' };
+    const base = { key: 'done', title: '済み', width: 60 };
     expect(canLabelCheckboxCell({ ...base, editor: { type: 'checkbox' } })).toBe(true);
     expect(canLabelCheckboxCell({ ...base, editorForRow: () => undefined })).toBe(true);
     expect(canLabelCheckboxCell(base)).toBe(false);
