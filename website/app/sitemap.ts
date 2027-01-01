@@ -4,7 +4,7 @@ import { siteUrl } from '@/lib/shared';
 import { withLang } from '@/lib/i18n';
 import { TRANSLATED_APP_PAGES } from '@/lib/translated-pages';
 
-// 追加(SEO): Google などに渡すページの一覧(/sitemap.xml)。ドキュメントのページはすべて、ほかはトップ・プレイグラウンド・テーマビルダー。
+// 追加(SEO): Google などに渡すページの一覧(/sitemap.xml)。ドキュメントのページはすべて、ほかはトップ・見本帳・プレイグラウンド・テーマビルダー。
 //   デザインシステムのデモの iframe(/ds-frame/…)は noindex なので入れない。
 // 変更(英語版): 英語のあるページは日本語と英語の両方を入れ、互いを対(hreflang)として書く。英語の URL で日本語を出している
 //   だけのページは noindex なので入れない。
@@ -24,6 +24,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
       const english = source.getPage(page.slugs, 'en');
       return entries(page.url, english !== undefined && isTranslated(english));
     }),
+    ...entries('/samples', TRANSLATED_APP_PAGES.samples),
+    ...entries('/samples/fun', TRANSLATED_APP_PAGES.samples),
     ...entries('/playground', TRANSLATED_APP_PAGES.playground),
     ...entries('/theme-builder', TRANSLATED_APP_PAGES.themeBuilder),
   ];

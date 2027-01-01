@@ -1,0 +1,20 @@
+.moon-poster { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 36px; align-items: center; }
+.moon {
+  --ssg-cell-bg: #aeb5c0; --ssg-readonly-bg: #aeb5c0; --ssg-cell-text: #2a2f3a; --ssg-readonly-text: #2a2f3a;
+  --ssg-header-bg: #aeb5c0; --ssg-header-text: #2a2f3a; --ssg-accent: #2a2f3a; --ssg-selection-fill: rgb(255 255 255 / .3); --ssg-cell-pad-x: 0;
+  --ssg-pane-border: none; --ssg-pane-shadow-left: none;
+  background: #aeb5c0; font: 500 14px/1 "Jost", "Zen Kaku Gothic New", sans-serif;
+}
+.moon .ssg-body-cell, .moon .ssg-header-cell { padding: 0; }
+.moon-disc { display: block; width: 24px; height: 24px; margin: auto; overflow: visible; }
+/* 影の面はへこませ、光る面はふくらませる */
+.moon-disc circle { fill: #969eab; }
+.moon-disc path { fill: #fff; filter: drop-shadow(0 1px 1.2px rgb(30 35 50 / .45)); }
+.moon-disc[data-full] path { fill: #ffd84a; }
+.moon-now { display: grid; gap: 22px; color: #2a2f3a; }
+.moon-now .moon-disc { width: 100%; height: auto; margin: 0; }
+.moon-now p { display: grid; line-height: 1.5; }
+.moon-now span { font-size: 27px; font-weight: 700; }
+@media (max-width: 900px) { .moon-poster { grid-template-columns: minmax(0, 1fr); gap: 18px; } .moon-now { grid-template-columns: 96px 1fr; align-items: center; } }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.moon :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

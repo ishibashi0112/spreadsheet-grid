@@ -1,0 +1,57 @@
+.gantt {
+  --ssg-cell-bg: #ffffff;
+  --ssg-cell-text: #1c1c1c;
+  --ssg-readonly-bg: #ffffff;
+  --ssg-readonly-text: #1c1c1c;
+  --ssg-header-bg: #ffffff;
+  --ssg-header-text: #1c1c1c;
+  --ssg-accent: #1c1c1c;
+  --ssg-selection-fill: rgb(28 28 28 / .1);
+  --ssg-select-bg: #fff0b8;
+  --ssg-pane-border: 2px solid #1c1c1c;
+  --ssg-pane-shadow-left: none;
+  border: 2px solid #1c1c1c;
+  font: 500 14px/1.2 "Zen Kaku Gothic New", sans-serif;
+}
+.gantt .ssg-col-group-cell { font-weight: 900; border-left: 2px solid #1c1c1c; }
+.gantt .ssg-header-row { font-weight: 700; }
+.gantt .ssg-header-row > .ssg-header-cell { border-bottom: 2px solid #1c1c1c; }
+.gantt .day { padding: 0; border-left: 1px solid #ececec; }
+.gantt .ssg-body-cell { border-bottom: 1px solid #ececec; }
+.gantt .sat { background: #eef5ff; }
+.gantt .sun { background: #ffefee; }
+.gantt .today { background: #ffe48a; }
+.gantt .dh { display: grid; justify-items: center; gap: 2px; width: 100%; font-size: 14px; }
+.gantt .dh small { font-size: 11px; font-weight: 500; }
+.gantt .dh[data-w="6"] { color: #1660c4; }
+.gantt .dh[data-w="0"] { color: #cf2b20; }
+.gantt .dh-today { padding: 3px 0; border-radius: 6px; background: #1c1c1c; color: #ffd21f !important; }
+/* 結合したセル(colSpan)の中のバー */
+.gantt .ssg-body-cell--spanned, .gantt .ssg-cell-span-content { width: 100%; }
+.gantt .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: calc(100% - 6px);
+  height: 26px;
+  margin: 0 3px;
+  padding: 0 9px;
+  border-radius: 13px;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--b);
+}
+.gantt .bar[data-one] { padding: 0; justify-content: center; font-size: 11px; border-radius: 5px; }
+.gantt .bar small { font-weight: 500; font-size: 12px; }
+.gantt .bar[data-tone="sky"]    { --b: #a9dcff; color: #0b3a5c; }
+.gantt .bar[data-tone="orange"] { --b: #d9480f; }
+.gantt .bar[data-tone="pale"]   { --b: repeating-linear-gradient(-45deg, #ffd9c2 0 7px, #ffe9dc 7px 14px); color: #8a2f06; }
+.gantt .bar[data-tone="green"]  { --b: #1f7a43; }
+.gantt .bar[data-tone="red"]    { --b: #d01f1f; }
+.gantt .bar[data-tone="blue"]   { --b: #1660c4; }
+.gantt .bar[data-tone="purple"] { --b: #7437c8; }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.gantt :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

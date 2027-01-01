@@ -1,0 +1,40 @@
+.records {
+  --ssg-cell-bg: #f7b9c4;
+  --ssg-cell-text: #2a0a12;
+  --ssg-readonly-bg: #f7b9c4;
+  --ssg-readonly-text: #2a0a12;
+  --ssg-header-bg: #f7b9c4;
+  --ssg-header-text: #2a0a12;
+  --ssg-header-hover-bg: #ffcdd6;
+  --ssg-row-hover-bg: #ffcdd6;
+  --ssg-readonly-hover-bg: #ffcdd6;
+  --ssg-accent: #2a0a12;
+  --ssg-selection-fill: rgb(42 10 18 / .08);
+  --ssg-select-bg: #ffcdd6;
+  --ssg-panel-accent: #a3123a;
+  --ssg-panel-accent-bg: #ffe3e8;
+  --ssg-cell-pad-x: 14px;
+  background: #f7b9c4;
+  font: 500 15px/1.4 "Zen Kaku Gothic New", sans-serif;
+}
+.records .ssg-header-row { font-weight: 700; font-size: 14px; }
+.records .ssg-body-cell { border-top: 2px solid #2a0a12; }
+.records .disc { display: flex; align-items: center; gap: 44px; }
+.records .disc b { display: block; font: 800 22px/1.25 "Syne", "Zen Kaku Gothic New", sans-serif; font-weight: 900; }
+/* ジャケットの後ろから盤がのぞく。行にポインタを乗せると出てくる */
+.records .sleeve { position: relative; flex: none; width: 88px; height: 88px; }
+.records .sleeve::before {
+  content: ""; position: absolute; inset: 2px; border-radius: 50%;
+  background: radial-gradient(circle, #f7b9c4 0 5%, #d3224a 5.5% 17%, #1b1518 17.5% 19%, transparent 19.5%), repeating-radial-gradient(circle, #1b1518 0 2px, #383033 2.4px 3px);
+  transform: translateX(18px); transition: transform .4s cubic-bezier(.2, .8, .2, 1);
+}
+.records .ssg-body-cell--row-hovered .sleeve::before { transform: translateX(34px) rotate(200deg); }
+.records .cover { position: relative; display: block; width: 88px; height: 88px; }
+.records .year { font: 700 22px/1 "Syne", sans-serif; }
+.records .price { font: 700 21px/1 "Syne", sans-serif; }
+.records .play { display: flex; align-items: center; gap: 12px; width: 100%; white-space: nowrap; }
+.records .groove { flex: 1; min-width: 60px; height: 40px; fill: #a3123a; }
+.records .lastone { padding: 5px 9px; border-radius: 99px; color: #fff; background: #a3123a; font: 700 12px/1 "Zen Kaku Gothic New", sans-serif; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .records .sleeve::before { transition: none; } }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.records :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

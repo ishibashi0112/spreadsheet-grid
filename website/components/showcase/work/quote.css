@@ -1,0 +1,35 @@
+.quote {
+  --ssg-cell-bg: #fff;
+  --ssg-cell-text: #1a1a1a;
+  --ssg-readonly-bg: #fff;
+  --ssg-readonly-text: #1a1a1a;
+  --ssg-header-bg: #2f3a56;
+  --ssg-header-text: #fff;
+  --ssg-header-hover-bg: #2f3a56;
+  --ssg-accent: #2f3a56;
+  --ssg-selection-fill: rgb(47 58 86 / .07);
+  font: 400 15px/1.3 "BIZ UDPMincho", serif;
+}
+.quote .ssg-header-cell--selected { background: #46547a; color: #fff; }
+.quote .ssg-header-row > .ssg-header-cell { padding-inline: 10px; }
+.quote .ssg-header-row { font-size: 14px; letter-spacing: .2em; }
+/* 横の線だけ。印刷した紙と同じ見え方にする */
+.quote .ssg-body-cell { border-bottom: 1px solid #c9cdd8; font-variant-numeric: tabular-nums; }
+.quote .ssg-body-row--new .ssg-body-cell { border-bottom-style: dashed; }
+
+.paper { max-width: 860px; margin: auto; padding: clamp(20px, 5vw, 58px); background: #fff; color: #1a1a1a; box-shadow: 0 2px 3px rgb(20 26 45 / .18), 0 18px 40px -18px rgb(20 26 45 / .45); font: 400 15px/1.7 "BIZ UDPMincho", serif; }
+.paper p { margin: 0; }
+.paper h3 { margin: 0 0 30px; text-align: center; font: 400 30px/1.2 "BIZ UDPMincho", serif; letter-spacing: .5em; text-indent: .5em; }
+.paper-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px 40px; margin-bottom: 28px; }
+.paper .to { font-size: 21px; padding-bottom: 4px; margin-bottom: 12px; border-bottom: 1px solid #1a1a1a; }
+.paper .to small { margin-left: 1.5em; font-size: 15px; }
+.paper .sum-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin-top: 16px; padding-bottom: 5px; border-bottom: 3px double #1a1a1a; }
+.paper .sum-top b { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.paper .from { position: relative; display: grid; gap: 14px; padding-right: 74px; }
+.paper .from i { position: absolute; right: 0; bottom: 0; padding: 5px; border: 2px solid #c5302a; border-radius: 3px; color: #c5302a; font: 700 14px/1.15 "BIZ UDPMincho", serif; }
+.paper dl { width: min(290px, 100%); margin: 14px 0 0 auto; }
+.paper dl div { display: flex; justify-content: space-between; padding: 7px 8px; border-bottom: 1px solid #c9cdd8; }
+.paper dl div:last-child { border-bottom: 3px double #1a1a1a; font-weight: 700; font-size: 18px; }
+.paper dd { margin: 0; font-variant-numeric: tabular-nums; }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.quote :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

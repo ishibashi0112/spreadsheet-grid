@@ -1,0 +1,38 @@
+.ledger {
+  --g: #3f8f6d;
+  --ssg-cell-bg: #fbfdf9;
+  --ssg-cell-text: #1d2a4d;
+  --ssg-readonly-bg: #fbfdf9;
+  --ssg-readonly-text: #1d2a4d;
+  --ssg-header-bg: #fbfdf9;
+  --ssg-header-text: #2c7354;
+  --ssg-header-hover-bg: #eaf5ef;
+  --ssg-row-hover-bg: #eef7f2;
+  --ssg-readonly-hover-bg: #eef7f2;
+  --ssg-total-row-bg: #fbfdf9;
+  --ssg-total-row-text: #1d2a4d;
+  --ssg-accent: #c5303a;
+  --ssg-selection-fill: rgb(197 48 58 / .1);
+  --ssg-select-bg: #eaf5ef;
+  background: #fbfdf9;
+  padding: 26px 26px 30px;
+  font: 600 18px/1.2 "Klee One", "Zen Kaku Gothic New", sans-serif;
+}
+.ledger .ssg-header-row { font: 700 14px/1 "Shippori Mincho", serif; }
+.ledger .ssg-header-row > .ssg-header-cell { border-top: 3px solid var(--g); border-bottom: 1px solid var(--g); border-right: 1px solid var(--g); }
+.ledger .ssg-body-cell { border-bottom: 1px solid #a9d3bf; border-right: 1px solid var(--g); }
+.ledger .ssg-total-cell { border-top: 1px solid #c5303a; border-bottom: 4px double #c5303a; }
+.ledger :is(.yen, .yen-h), .ledger .ssg-total-cell:has(.digits) { padding: 0; }
+.ledger .digits { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; height: 100%; }
+.ledger .digits i { display: grid; place-items: center; font-style: normal; border-left: 1px solid #cfe6db; }
+/* 3 けたごとの線だけ濃く */
+.ledger .digits i:nth-child(3n + 2) { border-left-color: var(--g); }
+.ledger .digits i:first-child { border-left: 0; }
+.ledger .cost .digits { color: #b3262f; }
+.ledger .digits[data-minus] { color: #b3262f; }
+.ledger .units { display: grid; width: 100%; height: 100%; grid-template-rows: 1fr 22px; }
+.ledger .units b { display: grid; place-items: center; }
+.ledger .units > span { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid var(--g); }
+.ledger .units i { display: grid; place-items: center; font: 500 11px/1 "Shippori Mincho", serif; }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.ledger :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

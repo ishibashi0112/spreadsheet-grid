@@ -1,0 +1,46 @@
+.orders {
+  --ssg-cell-bg: #fff;
+  --ssg-cell-text: #1c2b3a;
+  --ssg-readonly-bg: #fff;
+  --ssg-readonly-text: #1c2b3a;
+  --ssg-header-bg: #e9ecf0;
+  --ssg-header-text: #1c2b3a;
+  --ssg-row-hover-bg: #f3f7fa;
+  --ssg-readonly-hover-bg: #f3f7fa;
+  --ssg-accent: #1f4e79;
+  --ssg-selection-fill: rgb(31 78 121 / .08);
+  font: 400 13px/1.35 "BIZ UDPGothic", sans-serif;
+}
+.orders .ssg-header-cell--selected { background: #cfdbe7; color: #1f4e79; }
+/* 罫線は縦横とも引き、見出しは灰色の帯にする */
+.orders .ssg-header-row > .ssg-header-cell { padding-inline: 10px; border-right: 1px solid #c2c8cf; border-bottom: 1px solid #8f98a3; }
+.orders .ssg-body-cell, .orders .ssg-row-header-cell { border-right: 1px solid #dde1e6; border-bottom: 1px solid #dde1e6; }
+.orders .ssg-header-row { font-weight: 700; font-size: 13px; }
+.orders .num { font-variant-numeric: tabular-nums; }
+.orders .two { display: grid; }
+.orders .two b { font-weight: 400; }
+.orders .two small { font-size: 11px; color: #5a6b7b; }
+/* 色を付けるのは、手を打つ必要のある納期だけ */
+.orders .due { font-variant-numeric: tabular-nums; }
+.orders .due em { margin-left: 8px; padding: 2px 6px; border-radius: 2px; font: 700 12px/1.3 "BIZ UDPGothic", sans-serif; }
+.orders .due[data-k="late"] em { background: #b3261e; color: #fff; }
+.orders .due[data-k="soon"] em { background: #f5e3b0; color: #4a3400; }
+/* 進み具合は 4 つの目盛り。文字も必ず添える */
+.orders .steps4 { display: flex; align-items: center; gap: 12px; }
+.orders .steps4 > span { display: flex; gap: 2px; }
+.orders .steps4 i { width: 22px; height: 7px; background: #dbe4ea; }
+.orders .steps4 i[data-on] { background: #1f4e79; }
+.orders .steps4[data-late] i[data-on] { background: #b3261e; }
+.orders .steps4[data-done] { color: #5a6b7b; }
+.orders .steps4[data-done] i { background: #9fb3c0; }
+
+.orders-app { border: 1px solid #8f98a3; overflow: hidden; background: #fff; color: #1c2b3a; font: 400 14px/1.5 "BIZ UDPGothic", sans-serif; }
+.orders-tabs { display: flex; gap: 4px; padding: 0 12px; overflow-x: auto; border-bottom: 1px solid #c2c8cf; }
+.orders-tabs button { flex: none; padding: 13px 12px 10px; border: 0; border-bottom: 3px solid transparent; background: none; font-weight: 500; color: #5a6b7b; }
+.orders-tabs button:focus-visible { outline-offset: -4px; }
+.orders-tabs b { margin-left: 7px; font-variant-numeric: tabular-nums; }
+.orders-tabs [data-hot] b { color: #b3261e; }
+.orders-tabs [aria-pressed="true"] { border-color: #1f4e79; color: #1c2b3a; }
+.orders-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; padding: 10px 16px; border-top: 1px solid #c2c8cf; }
+.orders-foot button { padding: 8px 16px; border: 0; border-radius: 3px; background: #1f4e79; color: #fff; font-weight: 700; }
+.orders-foot button:disabled { background: #e8eef2; color: #5a6b7b; cursor: default; }

@@ -1,0 +1,44 @@
+/* 1. 色 */
+.race {
+  --ssg-cell-bg: #ffffff;
+  --ssg-cell-text: #15161a;
+  --ssg-readonly-bg: #ffffff;
+  --ssg-readonly-text: #15161a;
+  --ssg-header-bg: #15161a;
+  --ssg-header-text: #ffffff;
+  --ssg-header-hover-bg: #33353d;
+  --ssg-row-hover-bg: #ffe9ec;
+  --ssg-readonly-hover-bg: #ffe9ec;
+  --ssg-accent: #d4122b;
+  --ssg-selection-fill: rgb(212 18 43 / .12);
+  --ssg-pane-border: none;
+  --ssg-pane-shadow-left: none;
+}
+/* 2. 線と文字 */
+:is(.race-2, .race-3, .race-4) {
+  font: italic 700 23px/1 "Barlow Condensed", "Zen Kaku Gothic New", sans-serif;
+  font-variant-numeric: tabular-nums;
+  --ssg-motion-base: 520ms;
+}
+:is(.race-2, .race-3, .race-4) .ssg-header-row { font: 700 13px/1 "Zen Kaku Gothic New", sans-serif; }
+:is(.race-2, .race-3, .race-4) .ssg-body-cell { border-bottom: 3px solid #e7e8ec; }
+/* 3. セルの中身(renderCell が返す要素) */
+.race .pos { display: grid; place-items: center; width: 50px; height: 100%; font-size: 31px; }
+.race .driver { display: flex; height: 100%; align-items: center; gap: 14px; }
+.race .driver em { width: 54px; padding: 9px 0; text-align: center; font-size: 27px; color: #fff; background: var(--team); transform: skewX(-10deg); }
+.race .driver b { display: block; font: 900 17px/1.2 "Zen Kaku Gothic New", sans-serif; }
+.race .driver small { display: block; font: 500 12px/1.2 "Zen Kaku Gothic New", sans-serif; color: #63656f; }
+.race .move { color: #8a8c96; }
+.race .move[data-d="1"] { color: #00854f; }
+.race .move[data-d="-1"] { color: #d4122b; }
+.race .sectors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
+.race .sectors i { height: 20px; transform: skewX(-10deg); background: #ffc400; }
+.race .sectors i[data-s="good"] { background: #00b86b; }
+.race .sectors i[data-s="best"] { background: #b620e0; }
+.race .hist { width: 100%; height: 30px; overflow: visible; }
+.race .hist polyline { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.race .tyre { display: grid; place-items: center; width: 32px; height: 32px; margin: auto; border: 5px solid #d4122b; border-radius: 50%; font: 800 14px/1 "Barlow Condensed", sans-serif; }
+.race .tyre[data-t="M"] { border-color: #ffc400; }
+.race .tyre[data-t="H"] { border-color: #b4b8c0; }
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+:is(.race-2, .race-3, .race-4) :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

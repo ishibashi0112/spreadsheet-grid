@@ -1,0 +1,49 @@
+.roles {
+  --ssg-cell-bg: #fff;
+  --ssg-cell-text: #1d2329;
+  --ssg-readonly-bg: #fff;
+  --ssg-readonly-text: #1d2329;
+  --ssg-header-bg: #e9ecf0;
+  --ssg-header-text: #1d2329;
+  --ssg-row-hover-bg: #f3f5f7;
+  --ssg-readonly-hover-bg: #f3f5f7;
+  --ssg-accent: #1f4e79;
+  --ssg-selection-fill: rgb(31 78 121 / .07);
+  --ssg-unsaved-indicator: #d98200;
+  --ssg-pane-border: 0;
+  --ssg-pane-shadow-left: none;
+  font: 400 13px/1.35 "BIZ UDPGothic", sans-serif;
+}
+.roles .ssg-header-cell--selected { background: #cfdbe7; color: #1f4e79; }
+/* 罫線は縦横とも引き、見出しは灰色の帯にする */
+.roles .ssg-header-row > .ssg-header-cell { padding-inline: 10px; border-right: 1px solid #c2c8cf; border-bottom: 1px solid #8f98a3; }
+.roles .ssg-body-cell, .roles .ssg-row-header-cell { border-right: 1px solid #dde1e6; border-bottom: 1px solid #dde1e6; }
+.roles .role { display: grid; justify-items: center; width: 100%; }
+.roles .role small, .roles .perm small { font-size: 11px; color: #59626c; }
+.roles .perm { display: grid; }
+.roles .perm b { font-weight: 400; }
+.roles [data-ssg-label-row] { background: #dfe4ea; font-weight: 700; border-bottom: 1px solid #c2c8cf; }
+/* 許可は塗り、不許可は枠だけ。色が分からなくても形で読める */
+.roles .chk { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid #7b8590; border-radius: 2px; background: #fff; }
+.roles .chk:hover { border-color: #1f4e79; }
+.roles .chk[aria-checked="true"] { border-color: #1f4e79; background: #1f4e79; }
+.roles .chk svg { width: 16px; fill: none; stroke: #fff; stroke-width: 2.400; stroke-linecap: round; stroke-linejoin: round; }
+.roles .lock { color: #59626c; }
+.roles .lock svg { display: block; width: 15px; }
+.roles .ssg-body-cell--unsaved { background: #fbf1d5; }
+
+.roles-app { border: 1px solid #8f98a3; background: #fff; color: #1d2329; }
+.roles-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; }
+.roles-foot p { flex: 1 1 260px; font-size: 14px; }
+.roles-foot button { padding: 8px 18px; border: 1px solid #1f4e79; border-radius: 3px; background: #1f4e79; color: #fff; font-weight: 700; }
+.roles-foot .sub { background: #fff; color: #1f4e79; }
+.roles-foot button:disabled { border-color: #dde1e6; background: #eef0f3; color: #59626c; cursor: default; }
+/* 狭い画面では説明を畳んで、5 つの役割を横に並べきる */
+@media (max-width: 640px) {
+  .roles .ssg-body-cell, .roles .ssg-header-row > .ssg-header-cell { padding-inline: 2px; }
+  .roles .perm { white-space: normal; }
+  .roles .perm small { display: none; }
+  .roles .role b { font-size: 10px; }
+}
+/* 行番号の列は使わないので見えなくする(rowHeaderWidth は 0) */
+.roles :is(.ssg-row-header-cell, .ssg-corner-cell) { visibility: hidden; padding: 0; border: 0; min-width: 0; }

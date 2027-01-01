@@ -12,6 +12,7 @@ export function baseOptions(lang: Lang): BaseLayoutProps {
     links: [
       { text: pick(lang, 'ドキュメント', 'Docs'), url: withLang(lang, '/docs') },
       { text: pick(lang, 'API リファレンス', 'API reference'), url: withLang(lang, '/docs/api/props') },
+      { text: pick(lang, '見本帳', 'Samples'), url: withLang(lang, '/samples') },
       { text: pick(lang, 'プレイグラウンド', 'Playground'), url: withLang(lang, '/playground') },
       { text: pick(lang, 'テーマビルダー', 'Theme builder'), url: withLang(lang, '/theme-builder') },
     ],

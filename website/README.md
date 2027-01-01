@@ -23,12 +23,13 @@ cd website && vp exec next start
 
 - `content/docs/` — MDX コンテンツ(`meta.json` がサイドバー順)
 - `components/demo/` — ライブデモ(`'use client'`。`components/demo/docs-demos.tsx` に 1 行足すと MDX から `<XxxDemo />` で埋め込める。`components/mdx.tsx` で直接 import すると全ページがそのデモの JS を読むので、必ずここから遅延読み込みする。`style.css` は各デモが自分で import する)
+- `components/showcase/` — 見本帳(`/samples` = 仕事で使う表 7 つ、`/samples/fun` = 遊びの表 15 個。2026-12-26)。`style.base.css` に CSS と `renderCell` を足して作った表。見本の一覧は `samples.ts`(1 つ足すと、ページ・目次・「CSS を見る」に出る)、表の部品は近づいたときに読む。ほかのページの `style.css` が混ざらないように、一番上のレイアウトを分けている(`app/(samples)` / `app/(samples-en)`)。画面に出す CSS は `app/api/samples-css/[name]` がファイルをそのまま返す(ビルド時に作る)。仕事の表は中の言葉も英語にし、遊びの表は中身の一部を日本語のまま出す
 - `app/api/ssrm/` — SSRM デモ用 Route Handler(シード固定 50,000 行・ステートレス。遅延 / 失敗は body パラメータでシミュレート)
 - `lib/shared.ts` — サイト名 / GitHub リポジトリ設定
 
 ## 英語版(2026-12-05)
 
-- 日本語は今までの URL(`/docs/…`)のまま、英語は `/en` の下(`/en`・`/en/docs/…`・`/en/playground`・`/en/theme-builder`・`/en/llms.txt`)。Fumadocs の i18n(`lib/i18n.ts` の `defineI18n`。`parser: 'dot'`)で、英語のページは同じフォルダの `X.en.mdx`、サイドバーの名前は `meta.en.json`。英語のページが無いときは日本語のページに「まだ英語になっていません」の案内を付けて出し、`noindex` にする。
+- 日本語は今までの URL(`/docs/…`)のまま、英語は `/en` の下(`/en`・`/en/docs/…`・`/en/samples`・`/en/playground`・`/en/theme-builder`・`/en/llms.txt`)。Fumadocs の i18n(`lib/i18n.ts` の `defineI18n`。`parser: 'dot'`)で、英語のページは同じフォルダの `X.en.mdx`、サイドバーの名前は `meta.en.json`。英語のページが無いときは日本語のページに「まだ英語になっていません」の案内を付けて出し、`noindex` にする。
 - ルートは 2 つの木に分けている: `app/(ja)/…`(接頭辞なし)と `app/en/…`。それぞれがルートのレイアウト(`<html lang>`)を持つ。ページの中身は `components/pages/` で共有する。`app/[lang]` + proxy の書き換えで作ると本番で日本語のドキュメントのページがハイドレーションのエラー(React #418)になったため。`proxy.ts` は Markdown(`.md` / `Accept: text/markdown`)を `/llms.mdx/<lang>/docs/…/content.md` へ書き換えるだけ。
 - 言語は自動では切り替えない(Accept-Language での転送はしない)。hreflang(ja / en / x-default)とサイトマップの alternates で検索エンジンに知らせ、日本語でないブラウザには日本語のページの上に閉じられる英語版の案内を出す。ヘッダーに言語の切り替え。
 - デモの中の言葉は `lib/demo-text.ts` の `tr(lang, text)`、言語は `lib/use-lang.ts` の `useLang()`。リンクは `lib/i18n.ts` の `withLang` で言語の接頭辞を付ける。
