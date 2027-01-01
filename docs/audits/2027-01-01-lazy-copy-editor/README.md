@@ -47,8 +47,10 @@
 
 - 全ゲート(型・eslint・テスト・SSR・Solid 版の本番の変換・大きさ・文書の例・サンプル・利用側の型): 通過。
 - 新しいテスト: 両版の `lazyBaseParts`(12 件ずつ)と、core の控えの部品。
-- 実アプリ `audit/dogfood/2027-01-01-lazy-copy-editor/`(受注の表。後から読むファイルを全部止めて操作): 両版とも 19 / 19。前からの `2026-12-28-lazy-smaller` の台本(29 項目)も両版で通過(日付の列の直しの前)。
-- ハーネス: 実行中。
+- 実アプリ `audit/dogfood/2027-01-01-lazy-copy-editor/`(受注の表。後から読むファイルを全部止めて操作): 両版とも 19 / 19。前からの `2026-12-28-lazy-smaller` の台本(29 項目)も両版で通過。どちらも最後のコードで回した。
+- ハーネス(Chromium): 57 本のうち `t-lazy-early` を除く 56 本を、`/lazy` と全部入り × 両版(全部入りの Solid 版は本番の変換)で回した。失敗は全部入りの Solid 版の `t-contrast` の 1 件だけで、ツールチップを描く瞬間の撮り方の揺れ(単独で 2 回回し直してどちらも 234 / 234)。`t-lazy-early` は両版 24 / 24。Solid 版の `/lazy` は、エラーの渡し方を直した後に `t-basic`・`t-editors`・`t-select-search`・`t-lazy-early` を回し直して通過。
+- ハーネス(Firefox / WebKitGTK): `/lazy` に関わる 9 本(`t-basic`・`t-lazy`・`t-editors`・`t-entry-row`・`t-features`・`t-replace-copy`・`t-popups`・`t-select-search`・`t-lazy-early`)を `/lazy` × 両版で。`t-lazy` は WebDriver では全部 SKIP。Firefox は失敗なし。WebKitGTK は、何本も並べて回したときに `t-popups` だけが落ちた(ツールチップ 2 回・列のドラッグのゴースト 1 回・select の候補が開かない 1 回。毎回ちがう項目)。単独では Solid 版 1 回・React 版 3 回とも 54 / 54、6 つ並べて混ませた 12 回(`/lazy` と全部入りを 6 回ずつ)も 54 / 54 で、再現しない。原因は突き止めていない(自動操作の時間の揺れと見ている)。
+- 回していないもの: ほかの 48 本の Firefox / WebKitGTK、実機、遅い回線での速さの測り直し。
 
 ## 進み具合
 
@@ -57,4 +59,4 @@
 | React 版・Solid 版・テスト | 済み |
 | 説明(API リファレンス・ガイド・Skill・README・CHANGELOG・CLAUDE.md) | 済み |
 | 見直しと修正・実アプリ | 済み |
-| ハーネス(3 つのブラウザ) | 実行中 |
+| ハーネス(3 つのブラウザ) | 済み |
