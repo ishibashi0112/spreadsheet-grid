@@ -641,10 +641,10 @@ ${PAGE_PRELUDE}
 }
 
 // open() から呼ぶ: セッションを作ってページを返す。
-export async function launchWebDriver(kind, { viewport }) {
+export async function launchWebDriver(kind, { viewport, loadStrategy = 'normal' }) {
   const driver = await startDriver(kind);
   const session = await request(driver.url, 'POST', '/session', {
-    capabilities: { alwaysMatch: { ...driver.def.capabilities(), pageLoadStrategy: 'normal', timeouts: { script: 60000, pageLoad: 60000, implicit: 0 } } },
+    capabilities: { alwaysMatch: { ...driver.def.capabilities(), pageLoadStrategy: loadStrategy, timeouts: { script: 60000, pageLoad: 60000, implicit: 0 } } },
   });
   const caps = session.capabilities ?? {};
   const page = new Page(driver.url, session.sessionId, `${caps.browserName} ${caps.browserVersion}`, kind);

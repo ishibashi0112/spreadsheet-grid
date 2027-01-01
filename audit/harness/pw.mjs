@@ -67,7 +67,9 @@ let announced = false;
 // beforeGoto(page): ページを開く前に呼ぶ(page.clock.install で時計を差し替える等。監査 L-15 の確認で使う)。
 // 追加(2.10.0): contextOptions はページの設定(Playwright のときだけ。t-touch の hasTouch / isMobile = 指の端末)。
 // 追加(1.14.0): args はブラウザの起動の引数(Playwright のときだけ。t-agent-tools の本物の WebMCP = --enable-features=WebMCP)。
-export async function open(scenario, { query = '', viewport = { width: 1400, height: 800 }, headless = true, beforeGoto, args, contextOptions } = {}) {
+// 追加(2.13.0): loadStrategy はページを開くときに何を待つか(WebDriver のときだけ。t-lazy-early は部品の応答を止めるので、Firefox の
+//   load イベントが来ない = 'eager')。
+export async function open(scenario, { query = '', viewport = { width: 1400, height: 800 }, headless = true, beforeGoto, args, contextOptions, loadStrategy } = {}) {
   let page;
   let closeBrowser;
   let version;
@@ -94,7 +96,7 @@ export async function open(scenario, { query = '', viewport = { width: 1400, hei
     closeBrowser = () => browser.close();
   } else {
     const { launchWebDriver } = await import('./wd.mjs');
-    const launched = await launchWebDriver(BROWSER, { viewport });
+    const launched = await launchWebDriver(BROWSER, { viewport, loadStrategy });
     page = launched.page;
     version = `${BROWSER} (${launched.version})`;
     closeBrowser = launched.close;

@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 
+import { staticBaseParts } from './baseParts';
 import { useGridShell } from './GridShell';
 import { fullGridFeatures } from './features/full';
 import type { GridColumn, SpreadsheetGridProps } from './model/gridTypes';
@@ -21,7 +22,7 @@ const columns: GridColumn<Row>[] = [
 ];
 
 function FullGrid(props: SpreadsheetGridProps<Row>) {
-  return useGridShell(props, fullGridFeatures);
+  return useGridShell(props, fullGridFeatures, staticBaseParts);
 }
 
 describe('カード表示(SSR)', () => {

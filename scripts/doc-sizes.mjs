@@ -47,9 +47,9 @@ const DOC_PATHSPECS = [
 // ここでは測れない大きさ。書き直すときは手で直します(値を変えたら、この一覧も直す)。
 const OTHER_SIZES = [
   {
-    what: 'バンドラーごとの値(Vite 8 / webpack 5 / Next.js 16 の Turbopack。2026-12-29 に手で計測。順に 全部入り → /lazy、裏で読む分も含めた合計)',
+    what: 'バンドラーごとの値(Vite 8 / webpack 5 / Next.js 16 の Turbopack。2027-01-01 に手で計測。順に 全部入り → /lazy、裏で読む分も含めた合計)',
     files: /guides\/(?:lazy|lite)\.|API_REFERENCE/,
-    values: [301, 158, 219, 307, 162, 231, 324, 167, 242],
+    values: [309, 153, 234, 317, 155, 243, 333, 162, 256],
   },
   {
     what: 'ほかの表(docs/audits/2026-12-27-size-compare/measure.mjs。pick-features.tsx の OTHERS と同じ値)',

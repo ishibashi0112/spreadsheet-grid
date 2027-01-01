@@ -3,6 +3,7 @@
 //   readOnly / activeCell なし / 空テキストの no-op を検証します。コピーは既存の
 //   isRowExportable テストが 4 経路を固定済みです。
 // @vitest-environment jsdom
+import { createClipboardController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { ClipboardEvent } from 'react';
@@ -56,7 +57,7 @@ const setup = (overrides: {
     (edits: ServerSideCellEditInput<Row>[]) => number
   >(() => 1);
   const view = renderHook(() =>
-    useGridClipboardController<Row>({
+    useGridClipboardController<Row>(createClipboardController, {
       rows,
       rowModel: makeRowModel(rows),
       visibleColumns: columns,
@@ -177,7 +178,7 @@ describe('useGridClipboardController ペースト × ラベル行', () => {
     const onRowsChange = vi.fn();
     const applyServerSideCellEdits = vi.fn<(edits: ServerSideCellEditInput<LRow>[]) => number>(() => 1);
     const view = renderHook(() =>
-      useGridClipboardController<LRow>({
+      useGridClipboardController<LRow>(createClipboardController, {
         rows,
         rowModel: makeLabelRowModel(rows),
         visibleColumns: labelColumns,

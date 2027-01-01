@@ -4,10 +4,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  computeIsWholeGridSelected,
   createClipboardController,
   type ClipboardControllerArgs,
 } from './clipboardController';
+import { computeIsWholeGridSelected } from './clipboardSupport';
 import { createInitialGridUiState } from '../model/gridReducer';
 import type { GridUiAction } from '../model/gridActions';
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';

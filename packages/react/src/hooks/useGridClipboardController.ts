@@ -3,18 +3,20 @@
 //   読む値(ヘッダーの全選択表示 / Ctrl+A の判定)のため純関数で毎回計算します。handlePaste は React の
 //   合成 ClipboardEvent を構造的型へ詰め替えます。
 import { useCallback, type ClipboardEvent } from 'react';
-import {
-  computeIsWholeGridSelected,
-  createClipboardController,
-  type ClipboardControllerArgs,
+import type {
+  ClipboardController,
+  ClipboardControllerArgs,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
+import { computeIsWholeGridSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardSupport';
 import { getSelectableRowCount } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { useController } from './useController';
 
 export const useGridClipboardController = <T extends object>(
+  // 変更(2027-01-01): コントローラは入口から受け取ります(/lazy は後から読む。baseParts)。
+  create: () => ClipboardController<T>,
   args: ClipboardControllerArgs<T>,
 ) => {
-  const controller = useController(() => createClipboardController<T>(), args);
+  const controller = useController(create, args);
   const isWholeGridSelected = computeIsWholeGridSelected(
     args.uiState.selection,
     // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで。

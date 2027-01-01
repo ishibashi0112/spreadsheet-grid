@@ -7,6 +7,7 @@
 import { merge } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { GridShell } from './SpreadsheetGrid';
+import { staticBaseParts } from './baseParts';
 import { createUnregisteredFeatureWarnings, withMethodWarningFeatures } from './devWarnings';
 import { DISABLED_FEATURE_PROPS } from './disabledFeatureProps';
 import type { GridFeatureName, GridFeatures, SolidGridFeatures } from './features/types';
@@ -48,6 +49,6 @@ export function createSpreadsheetGrid(options: CreateSpreadsheetGridOptions) {
     // 機能が無いときの置き換えの前の props で見る(使われたのに効かない prop を知らせる)。
     createUnregisteredFeatureWarnings(props, features);
     // merge は props の getter を保ったまま上書きします(スプレッドで写すと props の追従が切れる)。
-    return GridShell<T>(hasOverrides ? merge(props, overrides as Partial<SpreadsheetGridProps<T>>) : props, shellFeatures);
+    return GridShell<T>(hasOverrides ? merge(props, overrides as Partial<SpreadsheetGridProps<T>>) : props, shellFeatures, staticBaseParts);
   };
 }

@@ -4,6 +4,7 @@
 //   (viewRowIndex / rowKey)の値、isWholeGridSelected 判定へ影響しないことを
 //   renderHook 直叩きで検証します(navigator.clipboard.writeText は stub)。
 // @vitest-environment jsdom
+import { createClipboardController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 
@@ -70,7 +71,7 @@ const copyWith = async (
     selection,
   };
   const { result } = renderHook(() =>
-    useGridClipboardController<Row>({
+    useGridClipboardController<Row>(createClipboardController, {
       rows,
       rowModel,
       visibleColumns: columns,
@@ -136,7 +137,7 @@ describe('コピーの isRowExportable(proposals ⑪)', () => {
       selection: wholeGridSelection,
     };
     const { result } = renderHook(() =>
-      useGridClipboardController<Row>({
+      useGridClipboardController<Row>(createClipboardController, {
         rows,
         rowModel,
         visibleColumns: columns,

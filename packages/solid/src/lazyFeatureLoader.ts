@@ -13,7 +13,9 @@ import {
 import type { GridFeature, GridFeatureName } from './features/types';
 
 // 後から読む機能の読み込み(機能ごとのチャンク)。
-const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeature<K>> } = {
+const FEATURE_LOADERS: {
+  readonly [K in LazyFeatureName]: () => Promise<K extends GridFeatureName ? GridFeature<K> : unknown>;
+} = {
   find: () => import('./features/find').then((module) => module.findFeature),
   findReplace: () => import('./features/findReplace').then((module) => module.findReplaceFeature),
   richCopy: () => import('./features/richCopy').then((module) => module.richCopyFeature),
@@ -61,14 +63,18 @@ const FEATURE_LOADERS: { readonly [K in LazyFeatureName]: () => Promise<GridFeat
   rowDrag: () => import('./features/rowDrag').then((module) => module.rowDragFeature),
   contextMenu: () => import('./features/contextMenu').then((module) => module.contextMenuFeature),
   serverSide: () => import('./features/serverSide').then((module) => module.serverSideFeature),
+  // 追加(2027-01-01): 基本の部品(lazyBaseParts が受け取る)。
+  clipboard: () => import('./features/clipboardPart').then((module) => module.clipboardPart),
+  cellEditor: () => import('./features/cellEditorPart').then((module) => module.cellEditorPart),
 };
 
 export const featureLoader = /* @__PURE__ */ createLazyFeatureLoader<LazyFeatureName, unknown>(FEATURE_LOADERS);
+// 基本の部品の名前は文字で書きます(core の型の名前を使うと、利用側が書き出す d.ts に core の内部のパスが出る)。
 /**
  * `/lazy` のグリッドが後から読む機能を先に読み込みます(名前を省くとすべて)。テストで描いた直後に同期で表を確かめたいとき・
  * 画面を開く前の先読みに使います。どれかの読み込みに失敗したら reject します。
  */
-export const preloadGridFeatures = (names?: readonly GridFeatureName[]): Promise<void> =>
+export const preloadGridFeatures = (names?: readonly (GridFeatureName | 'clipboard' | 'cellEditor')[]): Promise<void> =>
   featureLoader.load(
     names === undefined ? LAZY_FEATURE_NAMES : LAZY_FEATURE_NAMES.filter((name) => names.includes(name)),
   );

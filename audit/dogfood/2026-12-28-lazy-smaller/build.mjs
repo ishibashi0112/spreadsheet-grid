@@ -1,4 +1,4 @@
-// 使い方: node build.mjs <react|solid> <出力先>(先にルートで `vp run build:lib`)。公開する dist を本番の形で束ねる。
+// 使い方: node build.mjs <react|solid> <出力先> [app-react.jsx / app-solid.js のあるフォルダ](先にルートで `vp run build:lib`)。公開する dist を本番の形で束ねる。
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const { build } = createRequire(`${ROOT}/`)('esbuild');
-const [, , framework, out] = process.argv;
+const [, , framework, out, app = HERE] = process.argv;
 const own = `${ROOT}/packages/${framework}`;
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const { metafile } = await build({
-  entryPoints: { entry: `${HERE}/app-${framework}.${framework === 'react' ? 'jsx' : 'js'}` },
+  entryPoints: { entry: `${resolve(app)}/app-${framework}.${framework === 'react' ? 'jsx' : 'js'}` },
   bundle: true, minify: true, format: 'esm', splitting: true, metafile: true, outdir: out, jsx: 'automatic', logLevel: 'error',
   define: { 'process.env.NODE_ENV': '"production"' },
   nodePaths: [`${own}/node_modules`, `${ROOT}/node_modules`],

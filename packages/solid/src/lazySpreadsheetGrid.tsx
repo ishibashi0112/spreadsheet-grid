@@ -40,6 +40,7 @@ import type { PrintCommands } from '@ishibashi0112/spreadsheet-grid-core/interna
 import {
   LAZY_FEATURE_NAMES,
   createLazyFeatureRequests,
+  isLazyBasePart,
   reportLazyFeatureLoadError,
   resolveLazyFeatureWait,
   resolveLazyPlaceholderRowCount,
@@ -52,6 +53,7 @@ import { DISABLED_FEATURE_PROPS } from './disabledFeatureProps';
 import { exportFeature } from './features/export';
 import { LAZY_HOST_NAMES, createLazyHosts, pendingExcelShortcuts, type LazyHosts } from './features/lazyHosts';
 import type { GridFeatureName, GridFeatures, SolidGridFeatures } from './features/types';
+import { lazyBaseParts } from './lazyBaseParts';
 import { featureLoader } from './lazyFeatureLoader';
 import type { GridPrintResult, SpreadsheetGridProps } from './model/gridTypes';
 import type { GridFeatureSource } from './primitives/featureSource';
@@ -136,7 +138,8 @@ const createFeatureSetResolver = (hosts: LazyHosts) => {
     names: readonly LazyFeatureName[],
     lost: readonly LazyFeatureName[],
   ): SolidGridFeatures => {
-    const available = names.filter((name) => loaded[name] !== undefined);
+    // 基本の部品(コピー・エディタの画面)は機能セットに入れません(lazyBaseParts が自分で受け取る)。
+    const available = names.filter((name) => loaded[name] !== undefined && !isLazyBasePart(name));
     const holdsExcelKeys = names.includes('excelShortcuts') && !lost.includes('excelShortcuts');
     const key = `${available.join(',')}|${holdsExcelKeys}`;
     let features = featureSets.get(key);
@@ -203,8 +206,8 @@ const createPlaceholderOverrides = <T extends object>(props: SpreadsheetGridProp
  * 後から読む機能を読み込めなかったときの知らせです(`onFeatureLoadError`)。
  */
 export type GridFeatureLoadError = {
-  /** 読めなかった機能の名前。 */
-  features: readonly GridFeatureName[];
+  /** 読めなかった機能の名前(`'clipboard'` = コピーと貼り付け、`'cellEditor'` = セルのエディタ)。 */
+  features: readonly (GridFeatureName | 'clipboard' | 'cellEditor')[];
   /** 動的 import の失敗の理由。 */
   error: unknown;
   /** 読めなかったために、表を読み取り専用(サーバーの行なら読み込み中のまま)にしたか。 */
@@ -223,7 +226,7 @@ export type LazySpreadsheetGridProps<T extends object, L extends T = T> = Spread
 
 // シェルを部品として描きます(部品の本体は反応の外 = 表を描き直さない。シェルの最初の機能セットは作った時点の値)。
 function LazyGridShell<T extends object>(host: { gridProps: SpreadsheetGridProps<T>; source: GridFeatureSource }): JSX.Element {
-  return GridShell<T>(host.gridProps, host.source.getSnapshot(), host.source);
+  return GridShell<T>(host.gridProps, host.source.getSnapshot(), lazyBaseParts, host.source);
 }
 // 骨組みのシェル(最初からの機能だけ。機能の出どころを渡さないので差し替えない)。
 function PlaceholderGridShell<T extends object>(host: {
@@ -235,7 +238,7 @@ function PlaceholderGridShell<T extends object>(host: {
     () => false,
   );
   const features = createFeatureSetResolver(hosts)(NOTHING_LOADED, NO_NAMES, NO_NAMES);
-  return GridShell<T>(host.gridProps, features, undefined, () => host.rowCount);
+  return GridShell<T>(host.gridProps, features, lazyBaseParts, undefined, () => host.rowCount);
 }
 
 // L は labelRow のラベル行の型です(全部入りの SpreadsheetGrid と同じ)。
@@ -272,7 +275,6 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   const source: GridFeatureSource = {
     featureSwap,
     getSnapshot: () => featureSet,
-    editPaused: () => wait().editPaused,
     findPending: () => wait().findPending,
     filterPending: () => wait().filterPending,
     rangesPending: () => wait().rangesPending,
@@ -335,7 +337,6 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
   const wait = createMemo(() => resolveLazyFeatureWait(missing(), props), {
     equals: (a, b) =>
       a.blocked === b.blocked &&
-      a.editPaused === b.editPaused &&
       a.findPending === b.findPending &&
       a.filterPending === b.filterPending &&
       a.rangesPending === b.rangesPending,
@@ -382,7 +383,7 @@ function LazySpreadsheetGridBase<T extends object, L extends T = T>(labelTypedPr
     () => resolveLostFeatureLock(failed().filter((name) => loaded()[name] === undefined && needed().includes(name)), props),
     { name: 'lazyLostFeatureLock' },
   );
-  // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能は、エディタの機能のときに編集の開始だけを止める)。
+  // 表ができた後に増えた機能は、届くまで読み込み中にします(待たない機能のうちエディタの機能は、届くまで打った文字を控える)。
   const gridProps = merge(props, featureOverrides, {
     get readOnly() {
       return props.readOnly === true || lock().readOnly;

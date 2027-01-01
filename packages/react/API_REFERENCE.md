@@ -4016,57 +4016,57 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 - **画面の入口は機能の組み合わせで決まる**: 列フィルターを画面から掛ける入口は列メニューの「フィルター…」と、適用中フィルターのチップ(ツールパネル)なので、`filtering` だけでは列フィルターを追加できない(グローバル検索欄は使える)。ツールパネルを開く入口は列メニューの項目、適用中フィルターのチップ、`openFilterManager` なので、`toolPanel` は `columnMenu` か `filtering` と一緒に使う(どちらも無いと代役になり、部品も読み込まない)。列メニューの「幅の自動調整」は `columnAutosize` があるときだけ出る。
 - **機能が無いときの扱い(注意が要るもの)**: `filtering` が無いとグローバル / 列フィルターは無効(`enableGlobalFilter` / `enableColumnFilter` を false として扱う)で、`applyState` で渡したフィルターは状態には残るが行には効かない(開発時に警告。上部 / 下部バーの「絞り込み: …」にも数えない)。`serverSide` が無いと `dataSource` を無視して clientSide で動く。`labelRow` が無いとラベル行の述語に当たる行もデータ行として並ぶ。`rowGroup` の列は `grouping` が無ければグループ化せずそのまま表示。`autoHeight` が無いと行の高さは一定(`rowHeight`)。`toolPanel` があっても `filtering` が無ければフィルタータブは出ず、`openFilterManager` は何もしない(全部入りで `enableColumnFilter={false}` にしたときと同じ。開発時に警告)。
 - Next.js(App Router)では、`createSpreadsheetGrid` を呼ぶファイルに `'use client'` を付ける。作ったコンポーネントや `standardFeatures` は関数なので、サーバーコンポーネントから props で渡せない(クライアントコンポーネントの中で import して使う)。
-- 全部入りの `SpreadsheetGrid` と同じアプリで混ぜることはできるが、`/lite` は機能ごとのファイルに分けた別のビルドなので共通部分を共有しない。同じページで両方を使うと共通部分が二重に入り(esbuild の実測で、全部入りだけなら約 329KB のところ、`standardFeatures` のグリッドも使うと約 383KB)、ページを分けても `/lite` だけのページが大きくなることがある(Next.js 16 の Turbopack で確認)。どちらかの入口に揃える。
+- 全部入りの `SpreadsheetGrid` と同じアプリで混ぜることはできるが、`/lite` は機能ごとのファイルに分けた別のビルドなので共通部分を共有しない。同じページで両方を使うと共通部分が二重に入り(esbuild の実測で、全部入りだけなら約 329KB のところ、`standardFeatures` のグリッドも使うと約 384KB)、ページを分けても `/lite` だけのページが大きくなることがある(Next.js 16 の Turbopack で確認)。どちらかの入口に揃える。
 
 | キー | 部品 | 中身(関係する prop) | 目安(gzip) |
 | --- | --- | --- | --- |
-| `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +20.0KB(+ 遅延 11.7KB) |
-| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`)。引かずに埋める右クリックの項目(2.12.0 から)は `contextMenu` と `standardContextMenu` も要る | +12.6KB |
-| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`)と、キーやクリックで列を動かす方法(`Alt+Shift+←` / `→`・列メニューの「左へ移動」「右へ移動」。2.12.0 から。メニューは `columnMenu` も要る。ツールパネルの「列」タブでの並べ替えは `toolPanel` だけで使える) | +8.0KB |
+| `filtering` | `filteringFeature` | グローバル / 列フィルター、フィルターのポップオーバー(遅延読み込み)、チップバー、非同期の候補(`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / 2 つの条件 `filterConditions` ほか) | +20.1KB(+ 遅延 11.7KB) |
+| `fillHandle` | `fillHandleFeature` | フィルハンドル(`fillHandle`)。引かずに埋める右クリックの項目(2.12.0 から)は `contextMenu` と `standardContextMenu` も要る | +12.5KB |
+| `columnReorder` | `columnReorderFeature` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時 / `columnDragMotion`)と、キーやクリックで列を動かす方法(`Alt+Shift+←` / `→`・列メニューの「左へ移動」「右へ移動」。2.12.0 から。メニューは `columnMenu` も要る。ツールパネルの「列」タブでの並べ替えは `toolPanel` だけで使える) | +8.1KB |
 | `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える)と、キーで行を動かす方法(`Alt+Shift+↑` / `↓`。2.12.0 から。右クリックの項目は `contextMenu` と `standardContextMenu` も要る) | +6.1KB |
-| `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +6.0KB |
-| `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +7.7KB |
+| `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +6.1KB |
+| `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +7.8KB |
 | `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.4KB |
 | `headerFilters` | `headerFiltersFeature` | 見出しのフィルター欄(`headerFilters` / `headerFilterHeight`、列の `headerFilter`。`filtering` も要る。2 つの条件 `filterConditions` は `filtering` にある) | +6.9KB |
-| `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +5.5KB |
-| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +5.5KB |
-| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +6.7KB |
-| `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +4.0KB |
-| `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +5.2KB |
-| `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +3.2KB |
+| `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +5.4KB |
+| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +5.4KB |
+| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +6.8KB |
+| `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +3.9KB |
+| `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +5.1KB |
+| `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +3.1KB |
 | `grouping` | `groupingFeature` | 行グルーピングと集計(`columns[].rowGroup` / `aggFunc`) | +4.2KB |
-| `columnAutosize` | `columnAutosizeFeature` | 列幅の自動調整(境界のダブルクリック・列メニューの項目・`autoSizeColumns`) | +2.9KB |
+| `columnAutosize` | `columnAutosizeFeature` | 列幅の自動調整(境界のダブルクリック・列メニューの項目・`autoSizeColumns`) | +2.8KB |
 | `scrollHint` | `scrollHintFeature` | スクロール位置インジケーター(`scrollHint`) | +2.3KB |
-| `toolPanel` | `toolPanelFeature` | ツールパネル(フィルター管理 / 列の表示 / 並び替え。部品は遅延読み込み) | +2.3KB(+ 遅延 10.3KB) |
+| `toolPanel` | `toolPanelFeature` | ツールパネル(フィルター管理 / 列の表示 / 並び替え。部品は遅延読み込み) | +2.4KB(+ 遅延 10.3KB) |
 | `selectionAggregates` | `selectionAggregatesFeature` | 選択範囲の集計(`showSelectionAggregates`) | +2.8KB |
 | `labelRow` | `labelRowFeature` | ラベル行(`labelRow`) | +1.8KB |
 | `totalRow` | `totalRowFeature` | 合計行(`totalRow`) | +2.3KB |
 | `motionExtras` | `motionExtrasFeature` | 変更のハイライト、コピー範囲の点線(切り取りの点線は本体)、十字ホバー(`highlightChanges` / `showCopyRange` / `hoverHighlight`) | +1.3KB |
 | `pinnedRows` | `pinnedRowsFeature` | 固定行(`pinnedTopRows` / `pinnedBottomRows`) | +1.7KB |
 | `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.5KB |
-| `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.4KB |
-| `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date のカレンダー(2.0.0 から既定)。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.6KB(+ 遅延 5.2KB) |
-| `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.5KB |
+| `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.0KB |
+| `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date のカレンダー(2.0.0 から既定)。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.2KB(+ 遅延 5.2KB) |
+| `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.0KB |
 | `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +7.7KB |
-| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.4KB |
+| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.5KB |
 | `rangeDecorations` | `rangeDecorationsFeature` | 範囲の飾り(`rangeDecorations`) | +2.6KB |
-| `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +2.3KB |
-| `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.5KB |
-| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.6KB |
+| `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +2.2KB |
+| `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.3KB |
+| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +6.0KB |
 | `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote` / `getCellNotes` / `setCellNotes`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 1.2KB) |
 | `touch` | `touchFeature` | タッチ操作(`touch`。つまみ・バー・シートは遅延読み込み。長押しのバーとシートには `contextMenu` と `standardContextMenu` も要る) | +0.8KB(+ 遅延 11.0KB) |
 | `cardView` | `cardViewFeature` | カード表示(`view="cards"` / `cardView`、ハンドルの `openCard` / `closeCard`。編集画面は遅延読み込み) | +3.0KB(+ 遅延 14.1KB) |
-| `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.2KB |
+| `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.0KB |
 | `rowHeights` | `rowHeightsFeature` | 行ごとの高さ(`getRowHeight`。固定行の高さも。列の `wrapText` は本体にある) | +0.5KB |
-| `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.4KB |
+| `rowEdit` | `rowEditFeature` | 行単位の編集と行の検査(`editMode: 'row'` / `validateRow` / `onRowEditStart` / `onRowEditStop`、行の下の帯、ハンドルの `stopRowEdit`) | +10.3KB |
 | `advancedFilter` | `advancedFilterFeature` | 詳細フィルター(`enableAdvancedFilter` / ハンドルの `openAdvancedFilter`、ツールパネルの組み立ての画面、チップ「詳細: …」。`filtering` と `toolPanel` も要る) | +1.2KB(+ 遅延 5.3KB) |
 | `print` | `printFeature` | 印刷(ハンドルの `print()` / `printShortcut`、印刷用の表・要約・たくさんの行の確認) | +15.4KB(`exportFeature` と `richCopyFeature` と同じ部分を使うので、その 7.1 つがあれば +?KB) |
-| `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +2.1KB |
+| `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.9KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.3KB |
 
-サイズ(初期読み込みの JS の gzip。esbuild で minify・React は外部化。2026-12-31 の dist で計測):
+サイズ(初期読み込みの JS の gzip。esbuild で minify・React は外部化。2027-01-01 の dist で計測):
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
@@ -4075,12 +4075,12 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `/lite` + `standardFeatures` | 約 182KB |
 | `/lite` + `standardFeatures` + `serverSideFeature` | 約 188KB |
 
-- 各機能の目安は「機能なし」に 1 つだけ足したときの増え方(ほかの機能も要る部品は、その機能の上に足したときの増え方)で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによっても変わる(全部入りは、esbuild の約 329KB に対して Vite 8 で約 301KB、webpack 5 で約 307KB、Next.js 16 の Turbopack で約 324KB)。
+- 各機能の目安は「機能なし」に 1 つだけ足したときの増え方(ほかの機能も要る部品は、その機能の上に足したときの増え方)で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによっても変わる(全部入りは、esbuild の約 329KB に対して Vite 8 で約 309KB、webpack 5 で約 317KB、Next.js 16 の Turbopack で約 333KB)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
 
 ## 使う機能だけを後から読む(`/lazy` サブパス)
 
-`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(表が出るまでに読む JS は約 329KB → 約 173KB)。機能を自分で選んで組み込むなら `/lite`。
+`@ishibashi0112/spreadsheet-grid/lazy` の `SpreadsheetGrid` は、全部入りと同じ props・ref ハンドル・型のまま、props が使う機能のコードだけを表が自分で後から読み込む(2.1.0 で追加)。全部入りから移るときは import の行を書き換えるだけで、使わない機能のコードは読み込まない(表が出るまでに読む JS は約 329KB → 約 163KB)。機能を自分で選んで組み込むなら `/lite`。
 
 ```tsx
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid/lazy';
@@ -4093,25 +4093,26 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | 公開物 | 説明 |
 | --- | --- |
 | `SpreadsheetGrid` | 全部入りと同じ props・ref ハンドル・型のグリッド(`onFeatureLoadError` だけ足してある)。props が使う機能(下の表)を自分で読み込む。 |
-| `preloadGridFeatures(names?: readonly GridFeatureName[]): Promise<void>` | 後から読む機能を先に読み込む(名前を省くとすべて)。どれかの読み込みに失敗したら reject する。テストで描いた直後に同期で表を確かめるとき(`beforeAll` で `await`)や、画面を開く前に読んでおきたいときに使う。後から読む機能でない名前(`export`。最初から入っている)は何もしない。 |
+| `preloadGridFeatures(names?: readonly (GridFeatureName \| 'clipboard' \| 'cellEditor')[]): Promise<void>` | 後から読む機能を先に読み込む(名前を省くとすべて。コピーと貼り付け・セルのエディタも名前で渡せる。2.13.0 から)。どれかの読み込みに失敗したら reject する。テストで描いた直後に同期で表を確かめるとき(`beforeAll` で `await`)や、画面を開く前に読んでおきたいときに使う。後から読む機能でない名前(`export`。最初から入っている)は何もしない。 |
 | 型 `GridFeatureName` | 機能のキー(`/lite` と同じ)。 |
 | prop `onFeatureLoadError?: (event: GridFeatureLoadError) => void` | 機能を読み込めなかったとき(自動の読み直しにも失敗した後)に呼ぶ(2.8.0 から)。`event` は `{ features, error, locked, retry }` = 読めなかった機能の名前・失敗の理由・表を読み取り専用か読み込み中のままにしたか・もう一度読み込む関数(読めたら表を作り直さずに差し込み、読み取り専用も戻る)。 |
 | 型 `GridFeatureLoadError` / `LazySpreadsheetGridProps` | 上の知らせと、`/lazy` の `SpreadsheetGrid` の props(全部入りの props + `onFeatureLoadError`)。 |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` と公開型すべて | 全部入りの入口と同じ名前・使い方。`preloadGridPopups` は同じ入口のグリッドの部品を読み込むので、`/lazy` のグリッドには `/lazy` から import したものを使う。 |
 
 - **最初から入っている機能**: 本体と、全部入りで prop を書かずに効く 1 つの機能(エクスポート。`exportCsv()` / `getExportData()` は呼んだその場で値を返すため)。prop を書かずに効くほかの 9 つ(下の「書かなくても効く 9 つの機能」)は、表をすぐ描いてから読む(2.11.0 から。2.10 までは最初から入っていた)。
-- **後から読む機能**: 下の表の 44 の機能。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
-- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu` と、書かなくても効く 9 つの機能は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。検索を読み込んでいる間に呼んだ `openFind()` は、届いたら開く(その前に `closeFind()` を呼べば開かない)。`selectSearch` / `dateTimeEditors` が届くまではエディタが開かない(貼り付けや `Delete` は使える)。
+- **後から読む機能**: 下の表の 46 個(44 の機能と、2.13.0 からはコピーと貼り付け・セルのエディタの画面)。props を見て要る機能を決め、まだ読んでいなければ読み込む。同じページの表は読んだ機能を共有し、読んだ後はすぐ描く。
+- **待たない機能**(2.8.0 から): 操作したときに初めて効く `find` / `findReplace` / `richCopy` / `scrollHint` / `imeDirectInput` / `selectSearch` / `dateTimeEditors` / `print` / `standardContextMenu` / `touch` / `fillHandle` / `contextMenu` と、書かなくても効く 9 つの機能と、コピーと貼り付け・セルのエディタの画面は待たずに表を描き、届いたら差し込む(`ref` も最初の effect から使える)。検索を読み込んでいる間に呼んだ `openFind()` は、届いたら開く(その前に `closeFind()` を呼べば開かない)。検索できる選択の列は `selectSearch`、日付と時刻の列は `dateTimeEditors` も届いてからエディタが開き、それまでに打った文字は控えて順に入れる(2.13.0 から。2.12 までは捨てていた)。
 - **書かなくても効く 9 つの機能**(2.11.0 から後で読む): 列フィルター / グローバルフィルター・列メニュー・ツールパネル・列幅の自動調整・列のドラッグ並べ替え・Excel のキー・複数の範囲・コピー範囲の点線ほかの動き・選択範囲の集計。使わないと分かる prop(`enableColumnMenu={false}` など。下の表)を書けば読まない。ボタンや検索の欄は最初から同じ場所に出し、届く前に押した列メニュー・フィルター・パネルは届いたら開く(その前にほかの所を押せば開かない)。届く前の `Ctrl+R` / `Ctrl+D` などの Excel のキーは何もしない(ブラウザの再読み込みやブックマークにもしない)。初めから絞り込みのある表(`initialState`)・`showFilterChipBar` か `headerFilters` の表はフィルターを、`autoSizeColumns` の表は自動調整を待ち、それまで骨組みを出す。届く前に `applyState()` などで絞り込むと、届くまで `loading` と同じ見た目になる(その間の `getExportData()` は絞り込む前の行を返す)。
+- **コピーと貼り付け・セルのエディタの画面**(2.13.0 から後で読む。2.12 までは最初から入っていた): 表を描いた後に裏で読み、届く前の操作は控えて続きから行う。届く前にセルをダブルクリックしたり文字を打ったりすると、届いたときにエディタが開き、打った文字と `Enter` / `Tab` を打った順に入れる(`Esc` なら取り消す)。届く前のコピー・切り取り・貼り付けは、そのときに選んでいたセルに対して届いてから行う(その間に行や列が動いて別のセルを指すようになっていたら行わない)。コピーは届いてからクリップボードに書くので、ブラウザによっては断られることがある。画面が出た直後からコピーを確実に使わせたい画面では、先に `await preloadGridFeatures(['clipboard'])` する。`readOnly` の表はエディタの画面を読まない。
 - **最初の描画に効く機能**(残りの 23)は、そろうまで読み込み中の骨組み(`loading` と同じ見た目。高さは `rows` の数に合わせる)を出し、行・通知・操作は無く、`ref` は `null`(React の `lazy` と同じ)。そろったら表を新しく描く(骨組みの間の状態は持ち越さない)。描いた直後の `useEffect` で `ref.current` を使っていたなら、最初の状態は `initialState` で渡すか、`ref` を関数で受け取って表ができたときに使うか、先に `await preloadGridFeatures([...])` する(Solid 版の `ref` の関数は表ができたときに呼ぶ)。
 - **表ができた後に props で機能を足したとき**: 表を作り直さずに差し込む(選択・スクロール位置・元に戻すの履歴などは残る)。最初の描画に効く機能なら届くまで `loading` と同じく編集を止める(待たない機能では止めない)。その機能のハンドルのメソッド(`setPage()` など。`openFind()` は届いたら開く)は、届くまで機能が無いときと同じにしか動かない(開発時は `console.warn` で知らせる。足した直後に呼ぶときは先に `await preloadGridFeatures(['pagination'])` のように読む)。一度使った機能はその表では外さない(prop を外せば全部入りと同じく何もしない)。
 - **ハンドルの `print()`** は呼ばれたときに印刷の機能を読む(`printShortcut` を渡した表は最初から読む)。ほかのメソッドは全部入りと同じで、その機能の prop が無ければ動かない。
-- **読み込みに失敗した機能**は 1 秒後に 1 回だけ自動で読み直し(2.8.0 から)、それでも読めなければ `console.error` と `onFeatureLoadError` で知らせ、その表ではその機能なしで描く(`/lite` で入れなかったときと同じ)。無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・サーバーの行)を読めなかった表は読み取り専用にし、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままにする(2.7.1 から)。初めから絞り込みのある表がフィルターを読めなかったときも、絞り込む前の行を見せずに読み込み中のままにする(2.11.0 から)。もう一度読むには、知らせの `retry()` を呼ぶ(Safari はサーバーがエラーを返したファイルを、ページを再読み込みするまで読み直さない)。
+- **読み込みに失敗した機能**は 1 秒後に 1 回だけ自動で読み直し(2.8.0 から)、それでも読めなければ `console.error` と `onFeatureLoadError` で知らせ、その表ではその機能なしで描く(`/lite` で入れなかったときと同じ)。無いと誤った値を書きかねない機能(行の編集・変更の追跡・差分の表示・ラベル行・ツリーデータ・セルの結合・複数選択 / 検索できる選択 / 日付と時刻のエディタ・セルのエディタの画面・サーバーの行)を読めなかった表は読み取り専用にし、コピーと貼り付けを読めなかった表ではその 2 つだけが効かず、サーバーの行(`dataSource`)を読めなかった表は読み込み中のままにする(2.7.1 から)。初めから絞り込みのある表がフィルターを読めなかったときも、絞り込む前の行を見せずに読み込み中のままにする(2.11.0 から)。もう一度読むには、知らせの `retry()` を呼ぶ(Safari はサーバーがエラーを返したファイルを、ページを再読み込みするまで読み直さない)。
 - **サーバーで描くとき(SSR)**: 最初の描画に効く機能を使う表(初めから絞り込みのある表なども。2.11.0 から)は、サーバーとハイドレーションの最初の描画で骨組みを描き、ブラウザで読み込んでから表を描く(食い違わない)。ほかの表は全部入りと同じに描く。
 - テストで描いた直後に表を確かめるときは、先に `await preloadGridFeatures()` する(読み込むまでは骨組みで行が無い)。
 - 全部入りの入口とはファイルを共有しないので、同じページで両方を使うと共通部分が二重に入る。`/lite` とは同じビルドで機能ごとのファイルを共有する(同じページで `/lite` と混ぜても二重にならない)。
 - 動的 import(`import()`)に対応したバンドラー(Vite / webpack / Next.js / Rollup / esbuild など)が前提。Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている。
-- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 358KB → 約 189KB。solid-js は含めない)。
+- Solid 版も同じ使い方の入口 `@ishibashi0112/spreadsheet-grid-solid/lazy` がある(全部入りの約 358KB → 約 177KB。solid-js は含めない)。
 
 | キー | 読み込む条件(props) |
 | --- | --- |
@@ -4159,18 +4160,20 @@ export const OrdersTable = () => <SpreadsheetGrid rows={rows} columns={columns} 
 | `columnReorder` | `onColumnsChange` |
 | `selectionAggregates` | いつも(`showSelectionAggregates={false}` なら読まない。`showBottomBar={false}` で `renderTopBar` も無いときも) |
 | `toolPanel` | いつも(`enableColumnFilter={false}`・`enableColumnMenu={false}`・`enableSorting={false}` のすべてなら読まない) |
+| `clipboard` | いつも |
+| `cellEditor` | いつも(`readOnly` なら読まない) |
 
 - 真偽値の prop は `true`(や設定のオブジェクト)のときだけ読む(`find={false}` では読まない)。
 - 1 つの機能で増える大きさの目安は、esbuild では `/lite` の表の「目安」とほぼ同じ。webpack や Turbopack は機能のファイルごとに共通の部分を重ねて持つので、その 2〜4 倍ほどになることがある(初期 JS は小さいまま)。SSRM(`dataSource`)の表は SSRM の機能を読んでから行を取りに行くので、早く行を出したい画面では `preloadGridFeatures(['serverSide'])` を先に呼んでおく。
 
-サイズ(初期読み込みの JS の gzip。`/lite` の表と同じ条件。2026-12-31 の dist で計測):
+サイズ(初期読み込みの JS の gzip。`/lite` の表と同じ条件。2027-01-01 の dist で計測):
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
 | 全部入り(`SpreadsheetGrid`) | 約 329KB |
-| `/lazy` の `SpreadsheetGrid`(表が出るまでに読む分。最初の描画に効く機能を使わない表) | 約 173KB |
+| `/lazy` の `SpreadsheetGrid`(表が出るまでに読む分。最初の描画に効く機能を使わない表) | 約 163KB |
 
-- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 329 → 約 173KB、Vite 8 約 301 → 約 158KB、webpack 5 約 307 → 約 162KB、Next.js 16 の Turbopack 約 324 → 約 167KB。書かなくても効く 9 つの機能を裏で読み終えた合計は、esbuild で約 213KB(Solid 版は約 234KB)、ほかの 3 つで約 219〜242KB。
+- バンドラーごとの実測(全部入り → `/lazy`): esbuild 約 329 → 約 163KB、Vite 8 約 309 → 約 153KB、webpack 5 約 317 → 約 155KB、Next.js 16 の Turbopack 約 333 → 約 162KB。書かなくても効く 9 つの機能とコピー・エディタの画面を裏で読み終えた合計は、esbuild で約 216KB(Solid 版は約 236KB)、ほかの 3 つで約 234〜256KB。
 - 後から読む機能をすべて使うと、共通部分を機能ごとに分けて持つぶん全部入りより大きくなる。多くの機能を使う表は全部入りの方が小さいこともある。
 
 ## ポップオーバー部品の遅延読み込み(`preloadGridPopups`)

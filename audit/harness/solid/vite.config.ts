@@ -4,6 +4,7 @@
 //   パッケージ(packages/solid)から解決する(同じ実体を使うため。別の実体になると Solid の状態が 2 つに分かれる)。
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { slowParts } from '../slowParts';
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 const SOLID_PACKAGE = `${REPO}/packages/solid`;
@@ -52,6 +53,7 @@ export default defineConfig({
   //   もう片方の dev サーバーが 504 Outdated Optimize Dep で開けなくなる)。
   cacheDir: `${REPO}/node_modules/.vite-audit-harness-solid${TRACKS ? '-tracks' : ''}${PROD ? '-prod' : ''}${LAZY ? '-lazy' : ''}${BASE_CSS ? '-base' : ''}`,
   plugins: [
+    ...(LAZY ? [slowParts()] : []),
     resolveFromSolidPackage(),
     solid({ ...(TRACKS ? {} : { performanceTracks: false }), ...(PROD ? { dev: false } : {}) }),
   ],

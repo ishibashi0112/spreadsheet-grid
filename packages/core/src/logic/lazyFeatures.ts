@@ -60,9 +60,18 @@ export const LAZY_FEATURE_NAMES = [
   'columnReorder',
   'selectionAggregates',
   'toolPanel',
+  // 追加(2027-01-01): どの表でも使う基本の部品のうち、表を描いた後でよいもの(下の isLazyBasePart)。
+  'clipboard',
+  'cellEditor',
 ] as const;
 
 export type LazyFeatureName = (typeof LAZY_FEATURE_NAMES)[number];
+
+// 基本の部品(コピーと貼り付け・エディタの画面)です。/lite で選ぶ機能ではないので機能セットには入れず、シェルへ別に渡します
+//   (届く前の操作は controllers/lateClipboardController と controllers/editorWaitController が控える)。
+export type LazyBasePartName = 'clipboard' | 'cellEditor';
+export const isLazyBasePart = (name: LazyFeatureName): name is LazyBasePartName =>
+  name === 'clipboard' || name === 'cellEditor';
 
 // 判定に読む列の項目です(React 版・Solid 版の GridColumn をそのまま渡せる形)。
 type NeedColumn = {
@@ -132,6 +141,7 @@ export type LazyFeatureNeedProps = {
   highlightChanges?: unknown;
   showFilterChipBar?: boolean | undefined;
   initialState?: unknown;
+  readOnly?: boolean | undefined;
 };
 
 const isSet = (value: unknown): boolean => value !== undefined && value !== null && value !== false;
@@ -214,6 +224,9 @@ const NEEDS: { [K in LazyFeatureName]: (props: LazyFeatureNeedProps) => boolean 
   // 開けるタブ(フィルター・列・並び替え)が 1 つも無ければ読みません。
   toolPanel: (props) =>
     props.enableColumnFilter !== false || props.enableColumnMenu !== false || props.enableSorting !== false,
+  clipboard: () => true,
+  // 編集できる列があるかはセルごとの関数でも決まるので、表が読み取り専用のときだけ読みません。
+  cellEditor: (props) => props.readOnly !== true,
 };
 
 // 追加(段 9 / D3-02): 後から読む機能の命令的 API のメソッドです。機能を読み終わるまでは何もしないので、入口 /lazy のハンドルは
@@ -266,13 +279,13 @@ const BACKGROUND_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new Se
   'columnReorder',
   'selectionAggregates',
   'toolPanel',
+  'clipboard',
+  'cellEditor',
 ]);
 
 export type LazyFeatureWait = {
   // 届くまで表を描かない(表ができた後なら loading を立てる)か。
   blocked: boolean;
-  // 届くまで編集を始めさせないか(エディタの機能。無いまま開くと別のエディタになるため)。
-  editPaused: boolean;
   // 検索(と置換)がまだ届いていないか(その間に呼ばれた openFind() は、届いたら開く)。
   findPending: boolean;
   // フィルターが届いていない(絞り込みが掛かっている間だけ、シェルが読み込み中として扱う)。
@@ -301,13 +314,19 @@ const blocksFirstPaint = (name: LazyFeatureName, props: LazyFeatureNeedProps): b
     (props.showFilterChipBar === true || isSet(props.headerFilters) || hasInitialFilter(props.initialState))) ||
   (name === 'columnAutosize' && isSet(props.autoSizeColumns));
 
+// 追加(2027-01-01): 届くまで画面を開けないエディタの機能です(無いまま開くと別のエディタになる)。編集の開始は止めず、基本の部品
+//   'cellEditor' と同じに届くまで打った文字を控えます(両版の LateCellEditorLayer。それまでは編集の開始を止め、打った文字を捨てていた)。
+export const resolveLateEditorFeature = (
+  editor: Parameters<typeof isSearchSelectEditor>[0] & Parameters<typeof isDateTimeEditor>[0],
+): 'selectSearch' | 'dateTimeEditors' | undefined =>
+  isSearchSelectEditor(editor) ? 'selectSearch' : isDateTimeEditor(editor) ? 'dateTimeEditors' : undefined;
+
 // 足りない機能を、待ち方に分けます。
 export const resolveLazyFeatureWait = (
   missing: readonly LazyFeatureName[],
   props: LazyFeatureNeedProps,
 ): LazyFeatureWait => ({
   blocked: missing.some((name) => blocksFirstPaint(name, props)),
-  editPaused: missing.includes('selectSearch') || missing.includes('dateTimeEditors'),
   findPending: missing.includes('find') || missing.includes('findReplace'),
   filterPending: missing.includes('filtering'),
   rangesPending: missing.includes('multiRangeSelection'),
@@ -346,6 +365,7 @@ const WRITE_GUARD_FEATURES: ReadonlySet<LazyFeatureName> = /* @__PURE__ */ new S
   'dateTimeEditors',
   'selectSearch',
   'serverSide',
+  'cellEditor',
 ]);
 
 // 読めなかった機能があるときに表をどう止めるか。サーバーの行を読む機能が無い表は、「表示する行がありません」と出すと行が無いように
